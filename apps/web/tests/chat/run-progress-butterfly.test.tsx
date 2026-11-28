@@ -149,7 +149,8 @@ describe("RunProgressButterfly（issue #2785）", () => {
     expect(panelBody).not.toContain('data-testid="copilotkit-v2-thinking-stage"');
     expect(panelBody).toContain("useCopilotKitV2RunProgress(agent, agent.isRunning)");
     expect(panelBody).toContain('import { CopilotKitV2PanelView } from "./copilotkit-v2-panel-view"');
-    expect(panelBody).toContain("<CopilotKitV2PanelView {...useCopilotKitV2PanelController(props)} />");
+    expect(panelBody).toContain("const view = useCopilotKitV2PanelController(props);");
+    expect(panelBody).toContain("<CopilotKitV2PanelView {...view}");
     expect(panelView).not.toContain("<RunProgressCard");
     expect(panelView).not.toContain('data-testid="copilotkit-v2-thinking-stage"');
     expect(panelView).toContain('className="sr-only" role="status" data-testid="copilotkit-v2-running-indicator"');
