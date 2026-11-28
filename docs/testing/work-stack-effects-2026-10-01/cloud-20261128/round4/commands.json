@@ -1,0 +1,43 @@
+{
+  "baseline": "0d9f04a652ed98b4677a485d4bad53bb9b4ab8a9",
+  "init": {
+    "exit": 0
+  },
+  "isolatedComponents": {
+    "exit": 0,
+    "files": 5,
+    "passed": 32
+  },
+  "bareList": {
+    "exit": 1,
+    "reason": "missing isolation environment"
+  },
+  "isolatedList": {
+    "exit": 0,
+    "discovered": 1
+  },
+  "rootLint": {
+    "exit": 254,
+    "reason": "root script absent"
+  },
+  "webTypecheck": {
+    "exit": 0
+  },
+  "webLint": {
+    "exit": 0
+  },
+  "browserFirst": {
+    "exit": 1,
+    "passed": 0,
+    "failed": 1,
+    "reason": "test SQL referenced tool_policy on agents"
+  },
+  "browserFinal": {
+    "exit": 0,
+    "passed": 1,
+    "failed": 0,
+    "skipped": 0,
+    "flaky": 0,
+    "durationMs": 19518
+  }
+}

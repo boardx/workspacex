@@ -202,7 +202,7 @@ flowchart TD
 | CLOUD-R1 | 当前 develop；组织管理员真实启用→普通成员目录/卡片详情→选角色→消息/run 回执→刷新 | A03、B19/T19；真实 Chromium+Next+Nest+隔离 PG/Redis，回环上游只证明技术链路；无角色/跨权限分支独立报告 | TECHNICAL_PASS；本SHA七角色普通成员真实浏览器58.3s通过，系统deep-agent/loopback-echo回执、范围、刷新恢复通过；辅助追问建议503另记未通过 |
 | CLOUD-R2 | R1；D002 精确角色版本、Skill pins/pending、执行证据与产物 | B18–B20、A04/C06；读取真实固定字节与版本，待验证保持不可用；领域质量需真实模型，缺凭据 BLOCKED | PARTIAL_TECHNICAL_PASS；R2原失败不改写；R3复用正式research普通成员合成fixture，D002/W001v3固定5个1.0.0 Skill、G2独立审核、简报保存/刷新通过；S169及S0031.0.0 G5仍fail，不作官方可用/真实质量通过 |
 | CLOUD-R3 | R1/R2；优先 D003/W029 四审批、16阶段、PRD与刷新回执；评估 W001 差距 | B16/B17、A05；真实隔离库持久化与 finalized effects；旧 W001 6/6 仅历史组件线索 | PARTIAL；W029历史技术通过不重复计进度；R3 W001v3至简报保存/刷新及G1/G2技术片段通过，分发保持待门；D003/W001按白名单403，真实专业质量仍缺 |
-| CLOUD-R4 | R1；MCP/D005 最小权限实际只读查询与工具收据、刷新追溯 | A06、D005 基础链；完整销售/CRM仍 DEFERRED；不写 CRM、不发邮件；未注册销售 Workflow 不绕过 | PARTIAL；MCP合成HTTPS只读协议5/5通过，未接D005浏览器/持久化收据；默认图无销售注册，不绕过 |
+| CLOUD-R4 | R1；MCP/D005 最小权限实际只读查询与工具收据、刷新追溯 | A06、D005 基础链；完整销售/CRM仍 DEFERRED；不写 CRM、不发邮件；未注册销售 Workflow 不绕过 | PARTIAL / D005全链BLOCKED；本轮既有MCP SDK/审批/执行收据/隔离/默认关闭32/32组件通过；D005仅crm.read分类、不增加逐工具白名单，浏览器安全边界1/1通过（无实际MCP执行），CRM查询全链仍BLOCKED；默认图无销售注册，不绕过 |
 | CLOUD-R5 | R1–R4 证据；扩大已验证角色覆盖，目录/任务入口/版本/记录/拒绝分支统一回归 | A07/A08/A11–A13、C03–C06；每角色/Skill精确版本和独立状态；无报告不得 PASS | PARTIAL；原清单刷新+check通过，200项当前0PASS/55FAIL/28BLOCKED/117NOT_IMPLEMENTED；统一发布/浏览器门尚未完成 |
 
 重排理由：当前浏览器用例在组织权限入口与卡片交互上已落后源码，先修验收入口可避免将陈旧测试当产品故障；保留已有七角色样本，优先 D002/D003/D005 深链，实时语音不作为本次第一轮前置条件。历史第16轮 3/3 不转记为此 SHA 的通过。
@@ -263,3 +263,21 @@ flowchart TD
 - **资格分母不混**：本次org查到S0031.0.0，G2 SCHEMA_INVALID/G5 PRIOR_GATE_FAILED；没有1.0.1安装行，未借用其任何G5证据。S169仍candidate/G5 fail；D002 direct pins仍0、pending10，执行Workflow不回填官方资格。合成模型/检索材料/11-token usage声明只验证技术和正常扣费，非真实供应商计量或研究质量。
 - Trace逐事件核数：D002有95条expect完成无error、另5次轮询中间未满足后通过；D003有28条expect完成无error。123条成功记录包含setup/helper，不作独立功能分母，最终用例判定仍以2/2、0flaky为准。
 - 后续：若目标确是D003/W001，先明确角色设计意图，不改现有权限强行跑通；合法研究路径为D002/W001。继续逐版本补S0031.0.0及其余候选G2–G5/真实质量，保持S169不晋升。CLOUD-R2-FOLLOWUP辅助追问503仍独立待核，本轮未复验或宣称修复。正式新证据见[round3](cloud-20261128/round3/README.md)。
+
+
+### CLOUD-R4 开工：D005只读MCP边界（基线0d9f04a，2026-11-28）
+
+实际产品说明仍为CRM接入/销售工作流尚未启用，crm.read仅能力分类。MCP capture另需具体whitelist、精确schema审批与服务器/调用人范围，invoke另经运行授权；不为跑通测试改官方权限。沿用户允许退路执行D005浏览器拒绝/刷新边界及独立真实SDK/PG组件，不报角色查询全链通过。
+
+五个既有MCP测试文件32/32、exit0：SDK HTTPS worker5、冻结审批/权限/执行收据10、PG服务器持久化/跨组织3、新工具默认关闭8、服务器/工具范围6。query_contact仅合成协议回显，不是CRM查询；通用测试agent的fixture授权不移植给D005，回环使用既有testNetwork/CA seam，生产私网拒绝仍有断言。新增D005浏览器安全边界正在跑，真实终态写回本节；未触碰D003/W001权限、销售图、S003/S169资格或辅助追问待核项。命令与精确边界见[round4](cloud-20261128/round4/README.md)。
+
+
+### CLOUD-R4 终态：安全边界通过，销售MCP全链保留阻塞（2026-11-28）
+
+**32/32既有MCP组件＋1/1新真实浏览器安全边界，exit0、0skip/0flaky**。首轮浏览器真实失败0/1：新增SQL误查agents.tool_policy（该字段属于agent_versions），修正测试查询后在新隔离库跑通；原失败trace/JSON不删除。Web typecheck、完整Web lint、init/隔离--list通过；裸--list缺隔离env和根lint脚本不存在的命令错误也已记录。
+
+实际D005发布版本`agent-version-05bc7b59-27a0-4c5f-97c3-d973c1b16a1f`、逐工具whitelist=[]，管理API crm.read只是分类，readiness统一unknown占位，不单凭UI空工具下结论。普通成员真实卡片/详情、销售runnable=[]、管理读取403/ROLE_INSUFFICIENT、刷新profile/发布版本不变；正式guidedResearch有限测试钱包20000不变、MCP执行数0。另一工作区合法成员在真实UI看到两条已持久化合成目标，当前成员请求同一实例404且不泄露目标；这是既有Workflow资料隔离，不是CRM行过滤。Trace30条成功expect含setup/helpers，最终功能分母1条。
+
+完整D005查询→工具结果/来源→审计→刷新仍**BLOCKED**。独立真实SDK query_contact为已有合成协议回显、非CRM读取，PG执行收据/审批链属于通用测试agent；没有移植其fixture授权给D005，没有实际D005工具调用，没有外部写入。写工具未开放的证据限于空whitelist＋默认关闭/范围组件，不能宣称CRM写拒绝已全链实测。完整证据与命令、失败/成功trace、快照/hash见[round4](cloud-20261128/round4/README.md)。自有隔离栈已清理，无推送/部署。
+
+下一动作：产品明确具名只读MCP工具、数据来源与最小租户范围，并按既有流程获正式角色授权后补真实合成查询完整链；当前不增加whitelist/销售图。可安全进入CLOUD-R5统一入口/版本/记录/拒绝分支门槛，目录64/工程D001–D060/Skills200各自计数；D003/W001设计决策、S003各版本资格、S169未晋升、辅助追问503/uptime待核继续保留，不借本轮边界通过清除它们。

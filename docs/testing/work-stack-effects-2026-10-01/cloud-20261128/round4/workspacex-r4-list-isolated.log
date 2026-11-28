@@ -1,0 +1,24 @@
+[stack-admission] load1=0.98 cores=5 perCore=0.20 running=2/2
+[stack-admission] 排队中：已有 2 个隔离栈在跑（上限 2）。已等 0s，5s 后重试。（这不是卡死，也不是你的代码有问题）
+[stack-admission] 排队中：已有 2 个隔离栈在跑（上限 2）。已等 5s，5s 后重试。（这不是卡死，也不是你的代码有问题）
+[stack-admission] 排队中：已有 2 个隔离栈在跑（上限 2）。已等 10s，5s 后重试。（这不是卡死，也不是你的代码有问题）
+[stack-admission] 排队中：已有 2 个隔离栈在跑（上限 2）。已等 15s，5s 后重试。（这不是卡死，也不是你的代码有问题）
+[stack-admission] 排队中：已有 2 个隔离栈在跑（上限 2）。已等 20s，5s 后重试。（这不是卡死，也不是你的代码有问题）
+[stack-admission] 排队中：已有 2 个隔离栈在跑（上限 2）。已等 25s，5s 后重试。（这不是卡死，也不是你的代码有问题）
+[stack-admission] 排队中：已有 2 个隔离栈在跑（上限 2）。已等 30s，5s 后重试。（这不是卡死，也不是你的代码有问题）
+[stack-admission] 排队中：已有 2 个隔离栈在跑（上限 2）。已等 35s，5s 后重试。（这不是卡死，也不是你的代码有问题）
+[stack-admission] 排队中：已有 2 个隔离栈在跑（上限 2）。已等 40s，5s 后重试。（这不是卡死，也不是你的代码有问题）
+[stack-admission] 排队中：已有 2 个隔离栈在跑（上限 2）。已等 45s，5s 后重试。（这不是卡死，也不是你的代码有问题）
+[stack-admission] 排队中：已有 2 个隔离栈在跑（上限 2）。已等 50s，5s 后重试。（这不是卡死，也不是你的代码有问题）
+[stack-admission] 排到了，等了 55s
+[test-isolation] id=run-mx0mrydp-2220706a-6a9c43c5347b db=wsx_6a9c43c5347bdde49bfb compose=wsx-6a9c43c5347bdde49bfb pg=20861 redis=21861 api=24861 web=25861 sandbox=26861 model=27861 deep-agent=28861 asr=29861 vision=30861 loopback-sandbox=31861 mail=19861
+Listing tests:
+  [work-stack-sales] › d005-mcp-boundary.spec.ts:8:5 › D005 has no authorized CRM tools; member boundary and refresh preserve the gap
+Total: 1 test in 1 file
+[timing] pnpm --filter web exec playwright test --config playwright.work-stack-sales.config.ts --list
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：55s
+  命令执行：2s
+  清理：0s
+  总计：58s

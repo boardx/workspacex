@@ -1,0 +1,11 @@
+{
+  "workspacex-r4-init.log": "72c8f5addd2b527700997077273fa44d2e30be715c60655f140d67f4cc9e4184",
+  "workspacex-r4-components.log": "9c263531b217be0625d87d735c27387b0210e2f790b75e12f07604d890d39dcf",
+  "workspacex-r4-list.log": "47000d47ce39fe4eda23c2a6bd57521c381d1b4f74c974b7b4f7655c947ff7f5",
+  "workspacex-r4-list-isolated.log": "f53a6295e9db357cca8a6b6e2c5bc3966a263f10c62c1ff6dc648d089fb9b474",
+  "workspacex-r4-lint.log": "11202a3a1b8ed9cece2942850c90977661a3fc1d1abadfd148d91d0f35f59d6d",
+  "workspacex-r4-web-typecheck-final.log": "41c396a003ac1724ee08bc78e52ec1908cedc48e48aa6d52398d0c5100ace817",
+  "workspacex-r4-web-lint-final.log": "96a849938579b3b303bbab48ff54401264b9e8dde4084407041814dbdff179e5",
+  "workspacex-r4-browser-first-failure.log": "3171f3671f4881034f1060de09d5dac8b9a7cd5e835fcf38effc6c89aa3f3b23",
+  "workspacex-r4-browser.log": "5ca5d96a10ad506403ae9557a979db5c29233d08c269143120fc79b00bc56cb3"
+}

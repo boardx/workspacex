@@ -1,0 +1,187 @@
+{
+  "config": {
+    "argv": [
+      "/workspace/.tooling/npm/_npx/dfb3a9df98450982/node_modules/node/bin/node",
+      "/workspace/workspacex/apps/web/node_modules/@playwright/test/cli.js",
+      "test",
+      "--config",
+      "playwright.work-stack-sales.config.ts",
+      "--project=work-stack-sales",
+      "--max-failures=1"
+    ],
+    "configFile": "/workspace/workspacex/apps/web/playwright.work-stack-sales.config.ts",
+    "rootDir": "/workspace/workspacex/apps/web/e2e",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 1,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/workspace/workspacex/apps/web/test-results/work-stack-sales",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "work-stack-sales",
+        "name": "work-stack-sales",
+        "testDir": "/workspace/workspacex/apps/web/e2e",
+        "testIgnore": [
+          "**/aidt-v2-student-journey.spec.ts",
+          "**/aidt-v2-courses.spec.ts",
+          "**/aidt-v2-context-prepared.spec.ts",
+          "**/aidt-v2-completion.spec.ts",
+          "**/aidt-v2-completion-continuation.spec.ts",
+          "**/aidt-v2-deliverables.spec.ts",
+          "**/aidt-v2-s2-supplement.spec.ts",
+          "**/aidt-native-draft-zero.spec.ts",
+          "**/aidt-member-existing-zero.spec.ts"
+        ],
+        "testMatch": [
+          "d005-mcp-boundary.spec.ts"
+        ],
+        "timeout": 30000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "test-results/work-stack-sales-summary.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.62.0",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "d005-mcp-boundary.spec.ts",
+      "file": "d005-mcp-boundary.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "D005 has no authorized CRM tools; member boundary and refresh preserve the gap",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 300000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "work-stack-sales",
+              "projectName": "work-stack-sales",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 13566,
+                  "error": {
+                    "message": "error: column \"tool_policy\" does not exist",
+                    "stack": "error: column \"tool_policy\" does not exist\n    at /workspace/workspacex/node_modules/.pnpm/pg@8.22.0/node_modules/pg/lib/client.js:652:17\n    at persistedFacts (/workspace/workspacex/apps/web/e2e/d005-mcp-boundary.spec.ts:14:14)\n    at /workspace/workspacex/apps/web/e2e/d005-mcp-boundary.spec.ts:27:20",
+                    "location": {
+                      "file": "/workspace/workspacex/apps/web/e2e/d005-mcp-boundary.spec.ts",
+                      "column": 14,
+                      "line": 14
+                    },
+                    "snippet": "  12 |  const db=new Client({host:process.env.PGHOST,port:Number(process.env.PGPORT),database:process.env.WORKSPACEX_DB,user:process.env.MIGRATION_DB_USER??'postgres',password:process.env.MIGRATION_DB_PASSWORD??'postgres_dev'});\n  13 |  await db.connect();try{\n> 14 |  const role=(await db.query('SELECT id,org_id,tool_policy,tool_whitelist FROM agents WHERE org_id=$1 AND id=$2',[F.orgId,agentId])).rows[0];\n     |              ^\n  15 |  const wallets=(await db.query(\"SELECT owner_id,balance::text FROM credit_wallets WHERE owner_type='user' AND owner_id=$1\",[F.guidedResearchUserId])).rows;\n  16 |  const executions=(await db.query('SELECT count(*)::int AS n FROM mcp_tool_executions WHERE org_id=$1',[F.orgId])).rows[0].n;\n  17 |  return {role,wallets,executions};"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "/workspace/workspacex/apps/web/e2e/d005-mcp-boundary.spec.ts",
+                        "column": 14,
+                        "line": 14
+                      },
+                      "message": "error: column \"tool_policy\" does not exist\n\n  12 |  const db=new Client({host:process.env.PGHOST,port:Number(process.env.PGPORT),database:process.env.WORKSPACEX_DB,user:process.env.MIGRATION_DB_USER??'postgres',password:process.env.MIGRATION_DB_PASSWORD??'postgres_dev'});\n  13 |  await db.connect();try{\n> 14 |  const role=(await db.query('SELECT id,org_id,tool_policy,tool_whitelist FROM agents WHERE org_id=$1 AND id=$2',[F.orgId,agentId])).rows[0];\n     |              ^\n  15 |  const wallets=(await db.query(\"SELECT owner_id,balance::text FROM credit_wallets WHERE owner_type='user' AND owner_id=$1\",[F.guidedResearchUserId])).rows;\n  16 |  const executions=(await db.query('SELECT count(*)::int AS n FROM mcp_tool_executions WHERE org_id=$1',[F.orgId])).rows[0].n;\n  17 |  return {role,wallets,executions};\n    at /workspace/workspacex/node_modules/.pnpm/pg@8.22.0/node_modules/pg/lib/client.js:652:17\n    at persistedFacts (/workspace/workspacex/apps/web/e2e/d005-mcp-boundary.spec.ts:14:14)\n    at /workspace/workspacex/apps/web/e2e/d005-mcp-boundary.spec.ts:27:20"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-28T16:41:17.386Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "01-workflow-admin-login",
+                      "contentType": "image/png",
+                      "path": "/workspace/workspacex/apps/web/test-results/work-stack-sales/d005-mcp-boundary-D005-has-dc8b7-nd-refresh-preserve-the-gap-work-stack-sales/attachments/01-workflow-admin-login-2f89c0ad1e65c50c55be5bd77b09a0468b60db66.png"
+                    },
+                    {
+                      "name": "02-workflow-official-pack-ready",
+                      "contentType": "image/png",
+                      "path": "/workspace/workspacex/apps/web/test-results/work-stack-sales/d005-mcp-boundary-D005-has-dc8b7-nd-refresh-preserve-the-gap-work-stack-sales/attachments/02-workflow-official-pack-ready-931708668252d3537f9db53549c07d5dc80174fe.png"
+                    },
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "/workspace/workspacex/apps/web/test-results/work-stack-sales/d005-mcp-boundary-D005-has-dc8b7-nd-refresh-preserve-the-gap-work-stack-sales/test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "/workspace/workspacex/apps/web/test-results/work-stack-sales/d005-mcp-boundary-D005-has-dc8b7-nd-refresh-preserve-the-gap-work-stack-sales/error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/workspace/workspacex/apps/web/test-results/work-stack-sales/d005-mcp-boundary-D005-has-dc8b7-nd-refresh-preserve-the-gap-work-stack-sales/trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "/workspace/workspacex/apps/web/e2e/d005-mcp-boundary.spec.ts",
+                    "column": 14,
+                    "line": 14
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "49a9f235c9d6247e78b1-e70a3975c8727603068b",
+          "file": "d005-mcp-boundary.spec.ts",
+          "line": 21,
+          "column": 5
+        }
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "message": "\u001b[31mTesting stopped early after 1 maximum allowed failures.\u001b[39m"
+    }
+  ],
+  "stats": {
+    "startTime": "2026-11-28T16:34:36.822Z",
+    "duration": 414987.635,
+    "expected": 0,
+    "skipped": 0,
+    "unexpected": 1,
+    "flaky": 0
+  }
+}

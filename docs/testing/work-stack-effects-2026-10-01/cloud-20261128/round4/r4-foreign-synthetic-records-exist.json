@@ -1,0 +1,31 @@
+{
+  "items": [
+    {
+      "instanceId": "wi-localized-vo-d988fc57-d44697d37f29-failed",
+      "workflowKey": "localized-list-vo-d988fc57-d44697d37f29",
+      "definitionVersion": 1,
+      "agentId": "read-only-fixture-agent",
+      "initiatorUserId": "user-workflow-runs-vo-d988fc57-d44697d37f29",
+      "goal": "原文目标 {goal}",
+      "status": "failed",
+      "stateVersion": 2,
+      "reasonCode": null,
+      "createdAt": "2026-11-28T16:42:26.663Z",
+      "updatedAt": "2026-11-28T16:42:26.663Z"
+    },
+    {
+      "instanceId": "wi-localized-vo-d988fc57-d44697d37f29",
+      "workflowKey": "localized-list-vo-d988fc57-d44697d37f29",
+      "definitionVersion": 1,
+      "agentId": "read-only-fixture-agent",
+      "initiatorUserId": "user-workflow-runs-vo-d988fc57-d44697d37f29",
+      "goal": "原文目标 {goal}",
+      "status": "succeeded",
+      "stateVersion": 2,
+      "reasonCode": null,
+      "createdAt": "2026-11-28T16:42:26.663Z",
+      "updatedAt": "2026-11-28T16:42:26.663Z"
+    }
+  ],
+  "nextCursor": null
+}
