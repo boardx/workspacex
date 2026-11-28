@@ -1,0 +1,45 @@
+{
+  "testedCommit": "2a381b3fb67d019bee8a9b54429a2942ceeb3363",
+  "initExit": 0,
+  "listExit": 0,
+  "inventoryCheckExit": 0,
+  "webLintExit": 0,
+  "browserExit": 0,
+  "stats": {
+    "startTime": "2026-11-28T16:51:19.101Z",
+    "duration": 413604.206,
+    "expected": 4,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "cases": [
+    {
+      "project": "release-sales-boundary",
+      "title": "D005 has no authorized CRM tools; member boundary and refresh preserve the gap",
+      "status": "passed",
+      "durationMs": 18032
+    },
+    {
+      "project": "release-research",
+      "title": "D003 refuses W001 without creating an instance or charging the funded member",
+      "status": "passed",
+      "durationMs": 6091
+    },
+    {
+      "project": "release-research",
+      "title": "D002 W001 v3: pinned Skill stages, independent review, saved brief and refresh; distribution held",
+      "status": "passed",
+      "durationMs": 11009
+    },
+    {
+      "project": "release-product",
+      "title": "W029 direct role launch: real grants, four real approval confirmations, persisted PRD and reload",
+      "status": "passed",
+      "durationMs": 9705
+    }
+  ],
+  "releaseEligible": false,
+  "realModelQuality": "NOT_VERIFIED",
+  "d005CrmQueryChain": "BLOCKED"
+}

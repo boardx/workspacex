@@ -1,0 +1,8 @@
+{
+  "apps/web/playwright.work-stack-release-gates.config.ts": "c0f87b6fcad42f019abbcd58693185c25ffefe145c0441b5c285000e7058c9e6",
+  "apps/web/e2e/d005-mcp-boundary.spec.ts": "bb2f7f87db20be95d98c8c5de70bbc3cb3f0a9cf756e09f52828aca03a381ec8",
+  "apps/web/e2e/w001-browser-journey.spec.ts": "9ab62b74d8505f6c431bb76004094c7c607e2cf77e95b4e7ac34b21371739d14",
+  "apps/web/e2e/w029-browser-journey.spec.ts": "9b45b3eacaca8f282c2d10f076152d4ddb2fd4afec7fe2a7076512c0d2450dcd",
+  "apps/api/src/domain/agent/official-role-packs.ts": "a27971cb8f9720a37da4d2afdba951f15eb10b4f97a95f7366131be20ab4e68a",
+  "apps/api/scripts/loopback-model-provider.ts": "e3de9b6c19ae921095e1f9a7e3faa8fb1cc1285c402d413be1c6ca21b47b0947"
+}

@@ -1,0 +1,392 @@
+{
+  "admin": {
+    "agentId": "agent-a509abfb-3003-4030-8546-4f88780cc4b8",
+    "draft": {
+      "avatar": {
+        "kind": "illustration",
+        "key": "dh-05-sales-representative",
+        "alt": "销售代表"
+      },
+      "roleCategory": "sales",
+      "catalogSource": "official",
+      "workflowAllowlist": [
+        "W011",
+        "W012",
+        "W013",
+        "W014",
+        "W015",
+        "W016",
+        "W018"
+      ],
+      "delegationPolicy": {
+        "allowedTargets": [
+          "D001",
+          "D002",
+          "D003",
+          "D006",
+          "D007",
+          "D011"
+        ],
+        "maxDepth": 1,
+        "requireApproval": true
+      },
+      "escalationPolicy": {
+        "rules": [
+          {
+            "matter": "超出职责范围的事项",
+            "target": "requester"
+          },
+          {
+            "matter": "删除或覆盖组织数据",
+            "target": "org_admin"
+          },
+          {
+            "matter": "代表组织对客户或外部作出承诺",
+            "target": "org_admin"
+          },
+          {
+            "matter": "报价、折扣或价格承诺",
+            "target": "org_admin"
+          },
+          {
+            "matter": "合同或交付条款承诺",
+            "target": "org_admin"
+          }
+        ]
+      },
+      "kpi": [],
+      "tags": [
+        "销售",
+        "客户",
+        "商机"
+      ]
+    },
+    "published": {
+      "avatar": {
+        "kind": "illustration",
+        "key": "dh-05-sales-representative",
+        "alt": "销售代表"
+      },
+      "roleCategory": "sales",
+      "catalogSource": "official",
+      "workflowAllowlist": [
+        "W011",
+        "W012",
+        "W013",
+        "W014",
+        "W015",
+        "W016",
+        "W018"
+      ],
+      "delegationPolicy": {
+        "allowedTargets": [
+          "D001",
+          "D002",
+          "D003",
+          "D006",
+          "D007",
+          "D011"
+        ],
+        "maxDepth": 1,
+        "requireApproval": true
+      },
+      "escalationPolicy": {
+        "rules": [
+          {
+            "matter": "超出职责范围的事项",
+            "target": "requester"
+          },
+          {
+            "matter": "删除或覆盖组织数据",
+            "target": "org_admin"
+          },
+          {
+            "matter": "代表组织对客户或外部作出承诺",
+            "target": "org_admin"
+          },
+          {
+            "matter": "报价、折扣或价格承诺",
+            "target": "org_admin"
+          },
+          {
+            "matter": "合同或交付条款承诺",
+            "target": "org_admin"
+          }
+        ]
+      },
+      "kpi": [],
+      "tags": [
+        "销售",
+        "客户",
+        "商机"
+      ]
+    },
+    "editable": false,
+    "toolPolicy": [
+      "crm.read"
+    ],
+    "capabilityReadiness": [
+      {
+        "category": "crm.read",
+        "status": "unknown",
+        "grantedToolNames": [],
+        "isWrite": false
+      }
+    ],
+    "version": 0
+  },
+  "before": {
+    "agentId": "agent-a509abfb-3003-4030-8546-4f88780cc4b8",
+    "skillScope": "agent_pins",
+    "duty": null,
+    "mountedSkillIds": [],
+    "pinnedSkillVersionIds": [],
+    "pinnedSkills": [],
+    "pendingSkillBindings": [
+      {
+        "stableId": "S021",
+        "stableName": "customer-intelligence",
+        "contentDigest": "4be1b63753441394a11aa73f8913e1c65c10f2d9fc92a6458167dfd99494b73c",
+        "reason": "awaiting_verification",
+        "skillId": "skill-5c890a40-0bdb-4dd7-ae8e-bf7ce0f5da37",
+        "versionId": "skill-version-63732a1c-6142-4887-aa41-52901589f368",
+        "displayName": "客户情报（S021）"
+      },
+      {
+        "stableId": "S022",
+        "stableName": "account-tiering",
+        "contentDigest": "a0b4ec418875f21487fd610d1b6549a929585ff5cd47834ff79de89ebe05f2da",
+        "reason": "awaiting_verification",
+        "skillId": "skill-cc237882-6a8d-4eac-8157-0da930917246",
+        "versionId": "skill-version-c4bab6ba-c3a3-4d3f-83cc-e600a5ae8125",
+        "displayName": "账户分层（S022）"
+      },
+      {
+        "stableId": "S023",
+        "stableName": "account-planning",
+        "contentDigest": "d84d112ea073779746627e0044a3b04e89f6b1f4df856fe5600a98c83d6cafe5",
+        "reason": "awaiting_verification",
+        "skillId": "skill-c4c06208-f9fa-4d51-9f25-dd41e9f35d9b",
+        "versionId": "skill-version-d30a61bc-55d0-459b-bbf8-0fc691790241",
+        "displayName": "客户计划（S023）"
+      },
+      {
+        "stableId": "S024",
+        "stableName": "prospecting",
+        "contentDigest": "39e0042c534b3f67dc97ff6a7d0ca1aed0280621174b42366dc50b654dc6389e",
+        "reason": "awaiting_verification",
+        "skillId": "skill-846dd5c6-8554-4d0b-8dc8-ae08cf8712eb",
+        "versionId": "skill-version-9ffdc1f4-7664-4f8b-9592-79d9b0870cbb",
+        "displayName": "拓客名单构建（S024）"
+      },
+      {
+        "stableId": "S025",
+        "stableName": "lead-triage",
+        "contentDigest": "c92bf1065cf41c6c3abb5f4dea0399f527de1526659327ed998a4b4eb706c87b",
+        "reason": "awaiting_verification",
+        "skillId": "skill-486dc2de-69cd-44ac-bf6e-249d48389eb8",
+        "versionId": "skill-version-1ee95056-2869-4701-b77a-1e64ee46a21b",
+        "displayName": "线索分诊（S025）"
+      },
+      {
+        "stableId": "S026",
+        "stableName": "outreach",
+        "contentDigest": "e6dba3139d9c2ad201f3728d2291ec051a186141141b53b47d410ed03d97c722",
+        "reason": "awaiting_verification",
+        "skillId": "skill-b18720ac-bce7-4ec3-ae9b-25511b564ddf",
+        "versionId": "skill-version-328059b3-cdaf-44c6-a9d9-600aecdd17f9",
+        "displayName": "外联文案起草（S026）"
+      },
+      {
+        "stableId": "S005",
+        "stableName": "meeting-prep",
+        "contentDigest": "5ba2364bee638ac162cc49f246141cc7d021d6154d71c0cb37bbb8f35e506c68",
+        "reason": "awaiting_verification",
+        "skillId": "skill-b155244b-ec7d-4c9d-8d4d-048f1dc89f1e",
+        "versionId": "skill-version-74a6b5f6-9c69-44ff-8168-c361914a6b39",
+        "displayName": "会前简报（S005）"
+      },
+      {
+        "stableId": "S028",
+        "stableName": "sales-call-summary",
+        "contentDigest": "d13240cbcd93d0ee56e7d5c039ec9e80f40e5c6974fb3a77b0ec7a02e7a9667d",
+        "reason": "awaiting_verification",
+        "skillId": "skill-292b6f56-4869-47c0-ac1f-96e12348a6be",
+        "versionId": "skill-version-e1f00057-a272-42b5-8d19-693a79e86a8c",
+        "displayName": "销售通话纪要（S028）"
+      },
+      {
+        "stableId": "S029",
+        "stableName": "opportunity-update",
+        "contentDigest": "a5335577bc9c3ad6958b8723821b814f2ed548d65e3c0a983d968927ae9c405e",
+        "reason": "awaiting_verification",
+        "skillId": "skill-51ac4973-ea53-493d-a390-81bb12657f90",
+        "versionId": "skill-version-ef600223-d068-44b4-91a9-8dd404ac09b9",
+        "displayName": "商机更新（S029）"
+      },
+      {
+        "stableId": "S030",
+        "stableName": "pipeline-review",
+        "contentDigest": "e3b97fa6e103aa3d4818f97f37492c4956b16561486942cd760b23f50f9326b8",
+        "reason": "awaiting_verification",
+        "skillId": "skill-4e6621ce-d48d-43aa-948e-26d865b9cbb4",
+        "versionId": "skill-version-a45487ce-78a2-4e6f-8ead-1d43bd823b90",
+        "displayName": "管道审阅（S030）"
+      },
+      {
+        "stableId": "S031",
+        "stableName": "forecasting",
+        "contentDigest": "cbe9cedf5deaec7ad224dbbb5ae0a35a80616d7e00423646900a78301f499c50",
+        "reason": "awaiting_verification",
+        "skillId": "skill-b2b0c8e1-a2d6-451a-9a20-2faf25fc3ab9",
+        "versionId": "skill-version-1a873c1b-66b0-4cf7-8a47-25147ffb318d",
+        "displayName": "预测汇总（S031）"
+      },
+      {
+        "stableId": "S032",
+        "stableName": "close-plan",
+        "contentDigest": "e9b8dd35a1d8d92fdf1b3e1ddb3898b5f7d9656e8d2479bf0256ad4592fe2b12",
+        "reason": "awaiting_verification",
+        "skillId": "skill-eeddf655-d6bb-48ea-96b2-8e7dbca82c3d",
+        "versionId": "skill-version-0c906ceb-3c99-4758-a454-a704f483a8e0",
+        "displayName": "成交计划（S032）"
+      },
+      {
+        "stableId": "S034",
+        "stableName": "crm-hygiene",
+        "contentDigest": "575a56d201dfa4a7a635b5c43487c2bedc4117727e6e270ea2851e6d97568e95",
+        "reason": "awaiting_verification",
+        "skillId": "skill-5e37d373-4e80-49fa-bec8-a632e1e792dd",
+        "versionId": "skill-version-d002cc8c-6a06-4f0f-a1c8-5d9baec9e75e",
+        "displayName": "CRM 卫生检查（S034）"
+      },
+      {
+        "stableId": "S036",
+        "stableName": "proposal-builder",
+        "contentDigest": "8246ce8c7a70a59b210c24fc7c78dfd5bb35c69874ddbb9162a41d1d88ce179d",
+        "reason": "awaiting_verification",
+        "skillId": "skill-f143c7c2-348d-4ff0-9119-955c286d9bfd",
+        "versionId": "skill-version-e6744e90-bb23-4d81-9bce-5f711f456f65",
+        "displayName": "方案/报价构建（S036）"
+      }
+    ],
+    "delegationTargets": [
+      {
+        "agentId": "agent-6e15b6e1-0155-4265-85b6-5b5512909bd3",
+        "name": "产品经理",
+        "initials": "产",
+        "roleLabel": "产品经理",
+        "avatar": {
+          "kind": "illustration",
+          "key": "dh-03-product-manager",
+          "alt": "产品经理"
+        }
+      },
+      {
+        "agentId": "agent-2bba3a23-5ecf-484b-a49f-b212d8affce2",
+        "name": "客户成功专员",
+        "initials": "客",
+        "roleLabel": "客户成功专员",
+        "avatar": {
+          "kind": "illustration",
+          "key": "dh-06-customer-success-specialist",
+          "alt": "客户成功专员"
+        }
+      },
+      {
+        "agentId": "agent-6d764b17-ae96-4361-add2-f73db9a1a675",
+        "name": "研究与知识分析师",
+        "initials": "研",
+        "roleLabel": "研究与知识分析师",
+        "avatar": {
+          "kind": "illustration",
+          "key": "dh-02-research-knowledge-analyst",
+          "alt": "研究与知识分析师"
+        }
+      },
+      {
+        "agentId": "agent-45ba700b-4571-4122-8b0b-ee21ce1a323d",
+        "name": "设计思维专家",
+        "initials": "设",
+        "roleLabel": "设计思维专家",
+        "avatar": {
+          "kind": "illustration",
+          "key": "dh-11-design-thinking-expert",
+          "alt": "设计思维专家"
+        }
+      },
+      {
+        "agentId": "agent-aa90ca90-eee1-4830-87cb-4f4f97defb02",
+        "name": "项目与运营经理",
+        "initials": "项",
+        "roleLabel": "项目与运营经理",
+        "avatar": {
+          "kind": "illustration",
+          "key": "dh-07-project-operations-manager",
+          "alt": "项目与运营经理"
+        }
+      },
+      {
+        "agentId": "agent-d214fcf7-c459-4414-a65f-21e987da8388",
+        "name": "高管与战略伙伴",
+        "initials": "高",
+        "roleLabel": "高管与战略伙伴",
+        "avatar": {
+          "kind": "illustration",
+          "key": "dh-01-executive-strategy-partner",
+          "alt": "高管与战略伙伴"
+        }
+      }
+    ],
+    "requireApprovalForHandoff": true
+  },
+  "runnable": {
+    "items": []
+  },
+  "denied": {
+    "status": 403,
+    "body": {
+      "error": "forbidden",
+      "traceId": "7a86fa5c-f2e8-4b8b-ad6a-4c80440b01c4",
+      "reasonCode": "ROLE_INSUFFICIENT"
+    }
+  },
+  "foreign": {
+    "status": 404,
+    "body": {
+      "code": "workflow_not_found",
+      "message": "workflow_not_found"
+    }
+  },
+  "factsBefore": {
+    "role": {
+      "id": "agent-a509abfb-3003-4030-8546-4f88780cc4b8",
+      "org_id": "org-fullstack-3l-8ae9ab95-552ff005f61f",
+      "published_version_id": "agent-version-d03274a7-738b-4a2e-b752-d4833ba988b0",
+      "tool_whitelist": []
+    },
+    "wallets": [
+      {
+        "owner_id": "user-fullstack-guided-research-3l-8ae9ab95-552ff005f61f",
+        "balance": "20000.00"
+      }
+    ],
+    "executions": 0
+  },
+  "factsAfter": {
+    "role": {
+      "id": "agent-a509abfb-3003-4030-8546-4f88780cc4b8",
+      "org_id": "org-fullstack-3l-8ae9ab95-552ff005f61f",
+      "published_version_id": "agent-version-d03274a7-738b-4a2e-b752-d4833ba988b0",
+      "tool_whitelist": []
+    },
+    "wallets": [
+      {
+        "owner_id": "user-fullstack-guided-research-3l-8ae9ab95-552ff005f61f",
+        "balance": "20000.00"
+      }
+    ],
+    "executions": 0
+  },
+  "fullD005McpChain": false
+}
