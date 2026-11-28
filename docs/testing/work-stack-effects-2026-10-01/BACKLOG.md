@@ -200,8 +200,8 @@ flowchart TD
 | 轮次 | 依赖与目标 | 既有验收与出口 | 状态 / 下一动作 |
 |---|---|---|---|
 | CLOUD-R1 | 当前 develop；组织管理员真实启用→普通成员目录/卡片详情→选角色→消息/run 回执→刷新 | A03、B19/T19；真实 Chromium+Next+Nest+隔离 PG/Redis，回环上游只证明技术链路；无角色/跨权限分支独立报告 | TECHNICAL_PASS；本SHA七角色普通成员真实浏览器58.3s通过，系统deep-agent/loopback-echo回执、范围、刷新恢复通过；辅助追问建议503另记未通过 |
-| CLOUD-R2 | R1；D002 精确角色版本、Skill pins/pending、执行证据与产物 | B18–B20、A04/C06；读取真实固定字节与版本，待验证保持不可用；领域质量需真实模型，缺凭据 BLOCKED | BLOCKED；第二轮D002→W001 v3真实目录/提交/G1/scope落库后，search计费准入credit_required；实例failed且effect=0。S169实际G2/G3/G4/G5 fail，未晋升；完整Skill执行/简报/刷新未验 |
-| CLOUD-R3 | R1/R2；优先 D003/W029 四审批、16阶段、PRD与刷新回执；评估 W001 差距 | B16/B17、A05；真实隔离库持久化与 finalized effects；旧 W001 6/6 仅历史组件线索 | PARTIAL；W029 v2真实组织管理员浏览器四审批/16阶段/两finalized回执/PRD刷新通过（10.2s）；W001当前真实PG回环6/6通过，v2已注册但浏览器全链及专业质量仍缺 |
+| CLOUD-R2 | R1；D002 精确角色版本、Skill pins/pending、执行证据与产物 | B18–B20、A04/C06；读取真实固定字节与版本，待验证保持不可用；领域质量需真实模型，缺凭据 BLOCKED | PARTIAL_TECHNICAL_PASS；R2原失败不改写；R3复用正式research普通成员合成fixture，D002/W001v3固定5个1.0.0 Skill、G2独立审核、简报保存/刷新通过；S169及S0031.0.0 G5仍fail，不作官方可用/真实质量通过 |
+| CLOUD-R3 | R1/R2；优先 D003/W029 四审批、16阶段、PRD与刷新回执；评估 W001 差距 | B16/B17、A05；真实隔离库持久化与 finalized effects；旧 W001 6/6 仅历史组件线索 | PARTIAL；W029历史技术通过不重复计进度；R3 W001v3至简报保存/刷新及G1/G2技术片段通过，分发保持待门；D003/W001按白名单403，真实专业质量仍缺 |
 | CLOUD-R4 | R1；MCP/D005 最小权限实际只读查询与工具收据、刷新追溯 | A06、D005 基础链；完整销售/CRM仍 DEFERRED；不写 CRM、不发邮件；未注册销售 Workflow 不绕过 | PARTIAL；MCP合成HTTPS只读协议5/5通过，未接D005浏览器/持久化收据；默认图无销售注册，不绕过 |
 | CLOUD-R5 | R1–R4 证据；扩大已验证角色覆盖，目录/任务入口/版本/记录/拒绝分支统一回归 | A07/A08/A11–A13、C03–C06；每角色/Skill精确版本和独立状态；无报告不得 PASS | PARTIAL；原清单刷新+check通过，200项当前0PASS/55FAIL/28BLOCKED/117NOT_IMPLEMENTED；统一发布/浏览器门尚未完成 |
 
@@ -241,3 +241,25 @@ flowchart TD
 实际S169记录：candidate、versionId=`skill-version-4fdc75e2-5fe7-42ea-ab91-c4432219382f`；G0/G1 pass（原机械门接受声明的许可证），G2 SCHEMA_INVALID、G3 INJECTION_OR_DENIAL_CASE_MISSING、G4 NO_SUITE、G5 PRIOR_GATE_FAILED。上游license字节仍未独立核验；无官方晋升、无改gate、无伪造pass。
 
 按本轮指令，遇真实阻塞回父任务：下一最小动作是只读诊断Workflow内容调用的实际payer/计费上下文与合成测试fixture，不能仅由credit_required断定钱包余额不足；禁止关闭计费门、真实充值、付费模型或直接改余额。若可按既有合成fixture合法建立前置，再从独立新库复跑同一入口，收齐G2、原生文件及刷新证据。全部截图、原始失败trace、HTTP提交/审批/最终投影与数据库快照见[round2证据](cloud-20261128/round2/README.md)。未推远端，隔离栈已清理。
+
+
+### CLOUD-R3 开工：计费归属与 W001 续验（基线a60c2b3，2026-11-28）
+
+本轮先解R2实际credit_required，不重复W029浏览器冒充新进度。指令出现D003/W001，与既有D003白名单不含W001冲突，已询问角色口径；不扩大白名单。按已有授权复现D002原案的计费问题，同时单测D003拒绝边界，两者不得混报为D003成功。
+
+源码核对：HTTP信用主体来自已认证Principal的AsyncLocalStorage；无runId的内容调用按当前主体绑定userId/orgId。PgCreditConsumption先查本组织membership，当前非enterprise组织走本人personal wallet。历史R2原库已清理，快照不含wallet，不据credit_required单独反推余额；用同规则隔离复现核验。原fullstack通用member没有预置wallet；现有guidedResearch专用普通成员已由正式fixture预置有限20000合成credits，复用它，不给旧member补余额，不改配额、不充值。
+
+新隔离PG回归3项通过：实际membership/payer、无额度在dispatch前拒绝、一次有限2.02测试账本经正常准入扣0.02+2.00至0后继续拒绝。另10项gateway与4项内容适配/W029必要回归通过，共17/17；production payer、配额、计费设置和回退规则均未改。
+
+回环内容请求新增明确声明的合成11-token usage收据，目标是经原信用准入与结算器证明扣费；不是供应商实测token或真实费用。浏览器待验：D003/UI无W001且直接请求403/无实例无扣费；D002用已正式预置的普通成员fixture完成G1、5个固定1.0.0 Skill内容与引用、独立管理员G2、简报保存/刷新，默认不分发。S003 1.0.0/1.0.1资格逐版本留证，S169不晋升。
+
+
+### CLOUD-R3 终态：正常计费补验与角色边界（2026-11-28）
+
+- **17/17组件、2/2真实浏览器、0skip/0flaky，均exit0**；API/Web typecheck、完整lint、标准--list均exit0。17项为3个新真实PG归属/准入/有限账本测试＋10个既有gateway边界＋4个内容/W029必要回归，不是17个Skill通过。浏览器D003拒绝16.1s，D002安全片段11.7s，标准外壳6m57s。
+- **D003/W001未跑成成功，不扩大白名单**：真实目录/详情/运行列表无W001，直接POST返回403 workflow_not_allowed＋workflow_not_allowlisted，实例0、账务快照不变。指令角色口径疑问已保留；D002正向用于原案计费复验，不冒充D003成功。
+- **计费前置实证**：当前fresh fixture组织kind=organization，plan/billing_generation=null，普通成员org_role=consultant。原通用member未预置wallet；正式guidedResearch fixture预置20000有限合成余额。HTTP principal/本次org上下文→无runId的auxiliary内容请求→本人personal payer，5条实际请求均settled，user_id/org_id/wallet owner逐条相符，合计扣0.10（每笔0.02），research余额20000→19999.90，admin仍20000，原通用member请求0。未改生产payer规则、未改配额/计费开关、未充值；原R2库已清理，不伪称恢复了其历史余额行。
+- **D002/W001 v3技术片段通过**：普通成员真实卡片选择/问题提交/G1，固定S003/S063/S171/S010/S020@1.0.0、精确已导入versionId与SKILL.md hash留证；合成引用贯穿五阶段，G2独立组织管理员确认，原生Markdown及provenance落库，版本/contentHash与对象回读一致，整页刷新仍同一文件/回执。结果with_holds，G3 distribute仍未批准，只有1条finalized artifact.write，无分发外发。
+- **资格分母不混**：本次org查到S0031.0.0，G2 SCHEMA_INVALID/G5 PRIOR_GATE_FAILED；没有1.0.1安装行，未借用其任何G5证据。S169仍candidate/G5 fail；D002 direct pins仍0、pending10，执行Workflow不回填官方资格。合成模型/检索材料/11-token usage声明只验证技术和正常扣费，非真实供应商计量或研究质量。
+- Trace逐事件核数：D002有95条expect完成无error、另5次轮询中间未满足后通过；D003有28条expect完成无error。123条成功记录包含setup/helper，不作独立功能分母，最终用例判定仍以2/2、0flaky为准。
+- 后续：若目标确是D003/W001，先明确角色设计意图，不改现有权限强行跑通；合法研究路径为D002/W001。继续逐版本补S0031.0.0及其余候选G2–G5/真实质量，保持S169不晋升。CLOUD-R2-FOLLOWUP辅助追问503仍独立待核，本轮未复验或宣称修复。正式新证据见[round3](cloud-20261128/round3/README.md)。

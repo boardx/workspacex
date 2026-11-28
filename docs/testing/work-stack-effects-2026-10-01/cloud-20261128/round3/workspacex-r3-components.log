@@ -1,0 +1,43 @@
+[stack-admission] load1=0.11 cores=5 perCore=0.02 running=0/2
+[test-isolation] id=run-mx0m2lsv-80193950-006bd04816e4 db=wsx_006bd04816e4a11f4a36 compose=wsx-006bd04816e4a11f4a36 pg=20672 redis=21672 api=24672 web=25672 sandbox=26672 model=27672 deep-agent=28672 asr=29672 vision=30672 loopback-sandbox=31672 mail=19672
+ Network wsx-006bd04816e4a11f4a36_default  Creating
+ Network wsx-006bd04816e4a11f4a36_default  Created
+ Container wsx-006bd04816e4a11f4a36-minio-1  Creating
+ Container wsx-006bd04816e4a11f4a36-redis-1  Creating
+ Container wsx-006bd04816e4a11f4a36-postgres-1  Creating
+ Container wsx-006bd04816e4a11f4a36-redis-1  Created
+ Container wsx-006bd04816e4a11f4a36-minio-1  Created
+ Container wsx-006bd04816e4a11f4a36-postgres-1  Created
+ Container wsx-006bd04816e4a11f4a36-minio-1  Starting
+ Container wsx-006bd04816e4a11f4a36-postgres-1  Starting
+ Container wsx-006bd04816e4a11f4a36-redis-1  Starting
+ Container wsx-006bd04816e4a11f4a36-minio-1  Started
+ Container wsx-006bd04816e4a11f4a36-redis-1  Started
+ Container wsx-006bd04816e4a11f4a36-postgres-1  Started
+ Container wsx-006bd04816e4a11f4a36-postgres-1  Waiting
+ Container wsx-006bd04816e4a11f4a36-minio-1  Waiting
+ Container wsx-006bd04816e4a11f4a36-redis-1  Waiting
+ Container wsx-006bd04816e4a11f4a36-redis-1  Healthy
+ Container wsx-006bd04816e4a11f4a36-minio-1  Healthy
+ Container wsx-006bd04816e4a11f4a36-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_006bd04816e4a11f4a36 capacity=100 current=6 required=32
+ ✓ tests/billing/credit-model-gateway.test.ts (10 tests) 15ms
+ ✓ tests/billing/work-stack-credit-admission-pg.test.ts (3 tests) 16859ms
+ ✓ tests/work-content/loopback-content-skill.test.ts (4 tests) 8ms
+
+ Test Files  3 passed (3)
+      Tests  17 passed (17)
+   Start at  16:15:09
+   Duration  20.96s (transform 1.56s, setup 18ms, collect 2.62s, tests 16.88s, environment 0ms, prepare 148ms)
+
+[db-isolation] db=wsx_006bd04816e4a11f4a36 peak_connections=2
+[timing] bash /tmp/workspacex-r3-components.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：30s
+  清理：1s
+  总计：31s

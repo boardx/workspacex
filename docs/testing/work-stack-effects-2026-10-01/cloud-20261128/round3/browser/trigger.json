@@ -1,0 +1,10 @@
+{
+  "path": "/__fullstack_api/workflows/research-to-brief/instances",
+  "status": 201,
+  "request": {
+    "mimeType": "application/json",
+    "text": "",
+    "params": [],
+    "_sha1": "dd5cf8bb161a5ab7410774dbdd32bb149e648543.json"
+  }
+}

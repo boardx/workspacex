@@ -1,0 +1,56 @@
+[
+  {
+    "file": "workspacex-r3-web-lint.log",
+    "rawPath": "/tmp/workspacex-r3-web-lint.log",
+    "rawSha256": "96a849938579b3b303bbab48ff54401264b9e8dde4084407041814dbdff179e5",
+    "normalization": "trailing whitespace/CR/empty EOF lines only"
+  },
+  {
+    "file": "workspacex-r3-api-lint.log",
+    "rawPath": "/tmp/workspacex-r3-api-lint.log",
+    "rawSha256": "b8d30d139a277bfd2307731c655a7063535f63a03cf489e5f3ad5dbe186b7db7",
+    "normalization": "trailing whitespace/CR/empty EOF lines only"
+  },
+  {
+    "file": "workspacex-r3-browser.log",
+    "rawPath": "/tmp/workspacex-r3-browser.log",
+    "rawSha256": "dd849e81e94ec2d58975ad058f26bf1e6c141cb05391c70a35df0005061475f6",
+    "normalization": "trailing whitespace/CR/empty EOF lines only"
+  },
+  {
+    "file": "workspacex-r3-web-types.log",
+    "rawPath": "/tmp/workspacex-r3-web-types.log",
+    "rawSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "normalization": "trailing whitespace/CR/empty EOF lines only"
+  },
+  {
+    "file": "workspacex-r3-api-types.log",
+    "rawPath": "/tmp/workspacex-r3-api-types.log",
+    "rawSha256": "aa204eb2120d27ca65892cd93f977fc06ed350ad275115c05441246c782aae41",
+    "normalization": "trailing whitespace/CR/empty EOF lines only"
+  },
+  {
+    "file": "workspacex-r3-list-final.log",
+    "rawPath": "/tmp/workspacex-r3-list-final.log",
+    "rawSha256": "908bdfedfeab98ac94acb3d0edaef7a374cd41358ee129b974636f19de8b1c65",
+    "normalization": "trailing whitespace/CR/empty EOF lines only"
+  },
+  {
+    "file": "workspacex-r3-list.log",
+    "rawPath": "/tmp/workspacex-r3-list.log",
+    "rawSha256": "06aac3aa1a18d6bb24df1fbb5020ae9880b6b446648e38034cfedede8100ad6a",
+    "normalization": "trailing whitespace/CR/empty EOF lines only"
+  },
+  {
+    "file": "workspacex-r3-components.log",
+    "rawPath": "/tmp/workspacex-r3-components.log",
+    "rawSha256": "fc838374ffa246e3f0fc1d66511793dee8c2cb0e2a220530b98e6514de44ef66",
+    "normalization": "trailing whitespace/CR/empty EOF lines only"
+  },
+  {
+    "file": "workspacex-r3-init.log",
+    "rawPath": "/tmp/workspacex-r3-init.log",
+    "rawSha256": "671d665022ff91042915f5aa2af44f9663fe346cf629cc46f5300dad397f72cc",
+    "normalization": "trailing whitespace/CR/empty EOF lines only"
+  }
+]

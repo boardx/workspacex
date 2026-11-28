@@ -1,0 +1,21 @@
+
+> agentic-harness-template@ verify:work-stack-research /workspace/workspacex
+> pnpm exec tsx .harness/scripts/with-test-isolation.ts -- pnpm run verify:work-stack-research:raw "--list"
+
+[stack-admission] load1=0.23 cores=5 perCore=0.05 running=0/2
+[test-isolation] id=run-mx0m6p7v-692a6db8-a42261334915 db=wsx_a42261334915cec498ad compose=wsx-a42261334915cec498ad pg=20531 redis=21531 api=24531 web=25531 sandbox=26531 model=27531 deep-agent=28531 asr=29531 vision=30531 loopback-sandbox=31531 mail=19531
+
+> agentic-harness-template@ verify:work-stack-research:raw /workspace/workspacex
+> pnpm --filter web exec playwright test --config playwright.work-stack-research.config.ts --max-failures=1 "--list"
+
+Listing tests:
+  [work-stack-research] › w001-browser-journey.spec.ts:53:5 › D003 refuses W001 without creating an instance or charging the funded member
+  [work-stack-research] › w001-browser-journey.spec.ts:85:5 › D002 W001 v3: pinned Skill stages, independent review, saved brief and refresh; distribution held
+Total: 2 tests in 1 file
+[timing] pnpm run verify:work-stack-research:raw --list
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：3s
+  清理：0s
+  总计：3s

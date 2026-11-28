@@ -1,0 +1,14 @@
+[
+  {
+    "case": "w001-browser-journey-D002--2959c-d-refresh-distribution-held-work-stack-research",
+    "expectRecords": 100,
+    "completedWithoutError": 95,
+    "countingRule": "trace before(method=expect) matched to after with same file/callId and no error; includes setup/helper assertions, not a feature count"
+  },
+  {
+    "case": "w001-browser-journey-D003--b77cb--charging-the-funded-member-work-stack-research",
+    "expectRecords": 28,
+    "completedWithoutError": 28,
+    "countingRule": "trace before(method=expect) matched to after with same file/callId and no error; includes setup/helper assertions, not a feature count"
+  }
+]
