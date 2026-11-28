@@ -1,0 +1,400 @@
+{
+  "display": {
+    "sourceRevision": "2b2bcad5ad1638eb34bba79b7cece1d162392f9647b600b222c1f62ff81357e0",
+    "sourceLocale": "zh-CN",
+    "requestedLocale": "zh-CN",
+    "versionId": "agent-version-a9105d62-cdc1-4bcd-bbbc-de1de754b733",
+    "fields": {
+      "name": {
+        "value": "研究与知识分析师",
+        "resolvedLocale": "zh-CN",
+        "fallback": false
+      },
+      "summary": {
+        "value": null,
+        "resolvedLocale": "zh-CN",
+        "fallback": false
+      },
+      "duty": {
+        "value": "研究与知识分析师",
+        "resolvedLocale": "zh-CN",
+        "fallback": false
+      },
+      "roleLabel": {
+        "value": "研究与知识分析师",
+        "resolvedLocale": "zh-CN",
+        "fallback": false
+      },
+      "avatarAlt": {
+        "value": "研究与知识分析师",
+        "resolvedLocale": "zh-CN",
+        "fallback": false
+      }
+    }
+  },
+  "agentId": "agent-8b137471-752c-4c75-b490-e29c94bf1f08",
+  "skillScope": "agent_pins",
+  "duty": null,
+  "mountedSkillIds": [],
+  "pinnedSkillVersionIds": [],
+  "pinnedSkills": [],
+  "pendingSkillBindings": [
+    {
+      "stableId": "S003",
+      "stableName": "enterprise-search",
+      "contentDigest": "180e71f8e550429926ae8aacd543de0404efdd6c76c2f3b54ff7ce34a36a0cf5",
+      "reason": "awaiting_verification",
+      "skillId": "skill-0ef41618-5f03-40d6-9174-2f07ca1b0871",
+      "versionId": "skill-version-3eb231be-bd81-44b0-aaff-49b1d172c128",
+      "displayName": "企业内部检索（S003）"
+    },
+    {
+      "stableId": "S063",
+      "stableName": "research-synthesis",
+      "contentDigest": "90f6b367d548d04cf0ecc7d462b661d109f9cb4fa4304bf1dd3f120e484a5d95",
+      "reason": "awaiting_verification",
+      "skillId": "skill-f2408539-19b7-4754-8538-ff8e5a631b49",
+      "versionId": "skill-version-38b3d1ee-4ea5-4975-87c6-21f4d1265a00",
+      "displayName": "研究综合（S063）"
+    },
+    {
+      "stableId": "S171",
+      "stableName": "evidence-review",
+      "contentDigest": "0a6364f0a8939fa83be1291685d1d79b9972135aec7baa0a299347de94a56ff0",
+      "reason": "awaiting_verification",
+      "skillId": "skill-49af6da1-4851-4266-bf61-7db7698dd148",
+      "versionId": "skill-version-652bb25d-639a-46cb-95d4-f9443d333e12",
+      "displayName": "证据评审（S171）"
+    },
+    {
+      "stableId": "S169",
+      "stableName": "knowledge-synthesis-review",
+      "contentDigest": "4c2802003b71663d045964899e3e0c62f003758ba8cf60cf79925e6e6d00c3c7",
+      "reason": "awaiting_verification",
+      "skillId": "skill-f4de2f00-af30-4efe-be8e-ea024678fdb4",
+      "versionId": "skill-version-4fdc75e2-5fe7-42ea-ab91-c4432219382f",
+      "displayName": "知识综合（S169）"
+    },
+    {
+      "stableId": "S172",
+      "stableName": "data-storytelling",
+      "contentDigest": "da9711447256ad318c6474be4003c53410099cc292a3d7b5697e193f629387a0",
+      "reason": "awaiting_verification",
+      "skillId": "skill-916fbb4e-e255-41bc-9434-8550fa2ea9d9",
+      "versionId": "skill-version-16c14a5e-3ad1-40d8-9e56-7fd020456296",
+      "displayName": "数据叙事（S172）"
+    },
+    {
+      "stableId": "S170",
+      "stableName": "scientific-research-planning",
+      "contentDigest": "61e8e694dfebf787648cbe72adf628d0085d80bd6484253497330418735b43c1",
+      "reason": "awaiting_verification",
+      "skillId": "skill-6a5f8d33-8b00-47c8-b5b3-7a895c6b4346",
+      "versionId": "skill-version-10170ce3-4e01-4ccd-a849-b3ad8fedc716",
+      "displayName": "科研规划（S170）"
+    },
+    {
+      "stableId": "S016",
+      "stableName": "knowledge-capture",
+      "contentDigest": "b778a7c4edf65ebe6045a5af1e741b45278b6516dc5763c0a4aa838dfefc1833",
+      "reason": "awaiting_verification",
+      "skillId": "skill-259db4d5-a016-4142-b05a-a989084b9f70",
+      "versionId": "skill-version-acb6233e-11dc-4222-9b5b-f5e4c8d5cdc7",
+      "displayName": "知识捕获（S016）"
+    },
+    {
+      "stableId": "S020",
+      "stableName": "executive-briefing",
+      "contentDigest": "2acb4beb39672e03fb519a7e3d89c1349e4d8980320dded42f83426f17f1f3c7",
+      "reason": "awaiting_verification",
+      "skillId": "skill-03581971-ab17-48c1-a159-db14a724ed5e",
+      "versionId": "skill-version-60eeb4d9-9b78-40cc-8943-3b2b96933b0f",
+      "displayName": "高管简报（S020）"
+    },
+    {
+      "stableId": "S168",
+      "stableName": "trend-analysis",
+      "contentDigest": "5a868e9cf6094066580db66357b87379841ade2332701ddbff01055476f41bb0",
+      "reason": "awaiting_verification",
+      "skillId": "skill-b9913132-b9d7-4996-9c92-856d5aff12e2",
+      "versionId": "skill-version-1f894e01-8303-4002-9185-8a47df6eab93",
+      "displayName": "趋势分析（S168）"
+    },
+    {
+      "stableId": "S167",
+      "stableName": "market-sizing",
+      "contentDigest": "7a1ce55aa468b484f5b53358e58e98225804e6df9003e9d1014e09b6436629ce",
+      "reason": "awaiting_verification",
+      "skillId": "skill-34283249-4a6b-43cc-8a7b-72be4acbc5ac",
+      "versionId": "skill-version-74ffb0f5-d643-4221-8f3f-60cb2e3365ec",
+      "displayName": "市场规模测算（S167）"
+    }
+  ],
+  "delegationTargets": [
+    {
+      "display": {
+        "sourceRevision": "e3623a175b4e28ac22913e33798694ccff1d4fe03fec246ed103b1584bbdbb51",
+        "sourceLocale": "zh-CN",
+        "requestedLocale": "zh-CN",
+        "versionId": "agent-version-d6036315-1028-4fcf-9f3d-a83f5995cc33",
+        "fields": {
+          "name": {
+            "value": "产品经理",
+            "resolvedLocale": "zh-CN",
+            "fallback": false
+          },
+          "summary": {
+            "value": null,
+            "resolvedLocale": "zh-CN",
+            "fallback": false
+          },
+          "duty": {
+            "value": "产品经理",
+            "resolvedLocale": "zh-CN",
+            "fallback": false
+          },
+          "roleLabel": {
+            "value": "产品经理",
+            "resolvedLocale": "zh-CN",
+            "fallback": false
+          },
+          "avatarAlt": {
+            "value": "产品经理",
+            "resolvedLocale": "zh-CN",
+            "fallback": false
+          }
+        }
+      },
+      "agentId": "agent-c4205776-ff4e-4530-a579-3f071559593a",
+      "name": "产品经理",
+      "initials": "产",
+      "roleLabel": "产品经理",
+      "avatar": {
+        "kind": "illustration",
+        "key": "dh-03-product-manager",
+        "alt": "产品经理"
+      }
+    },
+    {
+      "display": {
+        "sourceRevision": "6783b08945bb894004949a251029f658c819fd477257851c21936cfc2009bd42",
+        "sourceLocale": "zh-CN",
+        "requestedLocale": "zh-CN",
+        "versionId": "agent-version-2a907986-41a5-4907-ba7c-a68951a9a795",
+        "fields": {
+          "name": {
+            "value": "客户成功专员",
+            "resolvedLocale": "zh-CN",
+            "fallback": false
+          },
+          "summary": {
+            "value": null,
+            "resolvedLocale": "zh-CN",
+            "fallback": false
+          },
+          "duty": {
+            "value": "客户成功专员",
+            "resolvedLocale": "zh-CN",
+            "fallback": false
+          },
+          "roleLabel": {
+            "value": "客户成功专员",
+            "resolvedLocale": "zh-CN",
+            "fallback": false
+          },
+          "avatarAlt": {
+            "value": "客户成功专员",
+            "resolvedLocale": "zh-CN",
+            "fallback": false
+          }
+        }
+      },
+      "agentId": "agent-f157c667-95c1-45c6-9e6c-78374c6f04a7",
+      "name": "客户成功专员",
+      "initials": "客",
+      "roleLabel": "客户成功专员",
+      "avatar": {
+        "kind": "illustration",
+        "key": "dh-06-customer-success-specialist",
+        "alt": "客户成功专员"
+      }
+    },
+    {
+      "display": {
+        "sourceRevision": "4d4376596b5d4cdb543c7564c09018c30b1c78827925ed1b77d0f37764aaf17a",
+        "sourceLocale": "zh-CN",
+        "requestedLocale": "zh-CN",
+        "versionId": "agent-version-861b1bf4-5313-4fee-96a3-e012e8d05d82",
+        "fields": {
+          "name": {
+            "value": "设计思维专家",
+            "resolvedLocale": "zh-CN",
+            "fallback": false
+          },
+          "summary": {
+            "value": null,
+            "resolvedLocale": "zh-CN",
+            "fallback": false
+          },
+          "duty": {
+            "value": "设计思维专家",
+            "resolvedLocale": "zh-CN",
+            "fallback": false
+          },
+          "roleLabel": {
+            "value": "设计思维专家",
+            "resolvedLocale": "zh-CN",
+            "fallback": false
+          },
+          "avatarAlt": {
+            "value": "设计思维专家",
+            "resolvedLocale": "zh-CN",
+            "fallback": false
+          }
+        }
+      },
+      "agentId": "agent-3827cb70-2bcc-4818-b4e0-c46420049377",
+      "name": "设计思维专家",
+      "initials": "设",
+      "roleLabel": "设计思维专家",
+      "avatar": {
+        "kind": "illustration",
+        "key": "dh-11-design-thinking-expert",
+        "alt": "设计思维专家"
+      }
+    },
+    {
+      "display": {
+        "sourceRevision": "c9a967e1e032c3dd2272548e67a46daec8133870ec05208aea39f4103f4e3df7",
+        "sourceLocale": "zh-CN",
+        "requestedLocale": "zh-CN",
+        "versionId": "agent-version-7aa43f07-f184-4471-ac18-26dfc20e4e01",
+        "fields": {
+          "name": {
+            "value": "销售代表",
+            "resolvedLocale": "zh-CN",
+            "fallback": false
+          },
+          "summary": {
+            "value": null,
+            "resolvedLocale": "zh-CN",
+            "fallback": false
+          },
+          "duty": {
+            "value": "销售代表",
+            "resolvedLocale": "zh-CN",
+            "fallback": false
+          },
+          "roleLabel": {
+            "value": "销售代表",
+            "resolvedLocale": "zh-CN",
+            "fallback": false
+          },
+          "avatarAlt": {
+            "value": "销售代表",
+            "resolvedLocale": "zh-CN",
+            "fallback": false
+          }
+        }
+      },
+      "agentId": "agent-84fd5ba8-cb9f-4a3f-9088-dcf699da07f2",
+      "name": "销售代表",
+      "initials": "销",
+      "roleLabel": "销售代表",
+      "avatar": {
+        "kind": "illustration",
+        "key": "dh-05-sales-representative",
+        "alt": "销售代表"
+      }
+    },
+    {
+      "display": {
+        "sourceRevision": "3d7412ce3bab7ad043a423d7f1aac425db5385e414470b05aaa7bfb9ae3542c1",
+        "sourceLocale": "zh-CN",
+        "requestedLocale": "zh-CN",
+        "versionId": "agent-version-a695f5e0-6ebf-45ec-b873-22c612d10db9",
+        "fields": {
+          "name": {
+            "value": "项目与运营经理",
+            "resolvedLocale": "zh-CN",
+            "fallback": false
+          },
+          "summary": {
+            "value": null,
+            "resolvedLocale": "zh-CN",
+            "fallback": false
+          },
+          "duty": {
+            "value": "项目与运营经理",
+            "resolvedLocale": "zh-CN",
+            "fallback": false
+          },
+          "roleLabel": {
+            "value": "项目与运营经理",
+            "resolvedLocale": "zh-CN",
+            "fallback": false
+          },
+          "avatarAlt": {
+            "value": "项目与运营经理",
+            "resolvedLocale": "zh-CN",
+            "fallback": false
+          }
+        }
+      },
+      "agentId": "agent-b09145f0-ff5d-4cf6-bb09-235cba1af435",
+      "name": "项目与运营经理",
+      "initials": "项",
+      "roleLabel": "项目与运营经理",
+      "avatar": {
+        "kind": "illustration",
+        "key": "dh-07-project-operations-manager",
+        "alt": "项目与运营经理"
+      }
+    },
+    {
+      "display": {
+        "sourceRevision": "abbd30dc2c96aa8c22eb1f0aebbb3dcf7ca1fff898d93e4ff54784a85351fda1",
+        "sourceLocale": "zh-CN",
+        "requestedLocale": "zh-CN",
+        "versionId": "agent-version-c0d8ca87-0726-4467-b9c2-ccd5211b28c4",
+        "fields": {
+          "name": {
+            "value": "高管与战略伙伴",
+            "resolvedLocale": "zh-CN",
+            "fallback": false
+          },
+          "summary": {
+            "value": null,
+            "resolvedLocale": "zh-CN",
+            "fallback": false
+          },
+          "duty": {
+            "value": "高管与战略伙伴",
+            "resolvedLocale": "zh-CN",
+            "fallback": false
+          },
+          "roleLabel": {
+            "value": "高管与战略伙伴",
+            "resolvedLocale": "zh-CN",
+            "fallback": false
+          },
+          "avatarAlt": {
+            "value": "高管与战略伙伴",
+            "resolvedLocale": "zh-CN",
+            "fallback": false
+          }
+        }
+      },
+      "agentId": "agent-99ddd765-e79e-402d-934f-99ece453a349",
+      "name": "高管与战略伙伴",
+      "initials": "高",
+      "roleLabel": "高管与战略伙伴",
+      "avatar": {
+        "kind": "illustration",
+        "key": "dh-01-executive-strategy-partner",
+        "alt": "高管与战略伙伴"
+      }
+    }
+  ],
+  "requireApprovalForHandoff": true
+}

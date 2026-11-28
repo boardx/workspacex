@@ -13,9 +13,38 @@
   "upstreamLicenseBytesVerified": false,
   "boundary": "local manifest and starter coordinates verified; no installed upstream checkout/license found; no official promotion",
   "blockers": [
-    "machine schema summary is invalid strict JSON Schema",
-    "current G5 pass missing",
-    "candidate not executable as an official D002 pin"
+    "G2 SCHEMA_INVALID",
+    "G3 INJECTION_OR_DENIAL_CASE_MISSING",
+    "G4 NO_SUITE",
+    "G5 PRIOR_GATE_FAILED"
   ],
-  "fallback": "D002 -> W001 v3 with existing local workflow Skill instructions and explicit synthetic model adapter; not S169 execution"
+  "fallback": "D002 -> W001 v3 with existing local workflow Skill instructions and explicit synthetic model adapter; not S169 execution",
+  "observedVersionId": "skill-version-4fdc75e2-5fe7-42ea-ab91-c4432219382f",
+  "observedContentDigest": "4c2802003b71663d045964899e3e0c62f003758ba8cf60cf79925e6e6d00c3c7",
+  "observedGateOutcomes": {
+    "G0": {
+      "outcome": "pass",
+      "reasonCode": "OK"
+    },
+    "G1": {
+      "outcome": "pass",
+      "reasonCode": "OK"
+    },
+    "G2": {
+      "outcome": "fail",
+      "reasonCode": "SCHEMA_INVALID"
+    },
+    "G3": {
+      "outcome": "fail",
+      "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING"
+    },
+    "G4": {
+      "outcome": "fail",
+      "reasonCode": "NO_SUITE"
+    },
+    "G5": {
+      "outcome": "fail",
+      "reasonCode": "PRIOR_GATE_FAILED"
+    }
+  }
 }

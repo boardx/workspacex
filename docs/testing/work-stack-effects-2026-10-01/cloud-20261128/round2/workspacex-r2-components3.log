@@ -1,0 +1,43 @@
+[stack-admission] load1=3.61 cores=5 perCore=0.72 running=1/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx0l32y9-67c29004-0918feb29904 db=wsx_0918feb29904313904b7 compose=wsx-0918feb29904313904b7 pg=20010 redis=21010 api=24010 web=25010 sandbox=26010 model=27010 deep-agent=28010 asr=29010 vision=30010 loopback-sandbox=31010 mail=19010
+ Network wsx-0918feb29904313904b7_default  Creating
+ Network wsx-0918feb29904313904b7_default  Created
+ Container wsx-0918feb29904313904b7-minio-1  Creating
+ Container wsx-0918feb29904313904b7-redis-1  Creating
+ Container wsx-0918feb29904313904b7-postgres-1  Creating
+ Container wsx-0918feb29904313904b7-redis-1  Created
+ Container wsx-0918feb29904313904b7-minio-1  Created
+ Container wsx-0918feb29904313904b7-postgres-1  Created
+ Container wsx-0918feb29904313904b7-postgres-1  Starting
+ Container wsx-0918feb29904313904b7-minio-1  Starting
+ Container wsx-0918feb29904313904b7-redis-1  Starting
+ Container wsx-0918feb29904313904b7-minio-1  Started
+ Container wsx-0918feb29904313904b7-postgres-1  Started
+ Container wsx-0918feb29904313904b7-redis-1  Started
+ Container wsx-0918feb29904313904b7-postgres-1  Waiting
+ Container wsx-0918feb29904313904b7-minio-1  Waiting
+ Container wsx-0918feb29904313904b7-redis-1  Waiting
+ Container wsx-0918feb29904313904b7-minio-1  Healthy
+ Container wsx-0918feb29904313904b7-redis-1  Healthy
+ Container wsx-0918feb29904313904b7-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] selection is DB-free (tests/support/db-free-tests.ts); skipping database setup
+ ✓ tests/work-content/research-to-brief-graph.test.ts (14 tests) 48ms
+ ✓ tests/work-content/research-brief-publication.test.ts (3 tests) 28ms
+ ✓ tests/work-content/loopback-content-skill.test.ts (4 tests) 11ms
+
+ Test Files  3 passed (3)
+      Tests  21 passed (21)
+   Start at  15:47:31
+   Duration  1.93s (transform 720ms, setup 44ms, collect 514ms, tests 87ms, environment 1ms, prepare 211ms)
+
+[timing] bash /tmp/workspacex-r2-components.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：11s
+  清理：1s
+  总计：12s

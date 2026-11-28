@@ -1,0 +1,172 @@
+{
+  "instanceId": "f4aae587-acc1-4af7-b326-1fa3786f6d63",
+  "orgId": "org-fullstack-9m-7f9c2e36-42fd985ea872",
+  "workflowKey": "research-to-brief",
+  "definitionVersion": 3,
+  "agentId": "agent-8b137471-752c-4c75-b490-e29c94bf1f08",
+  "agentVersionId": "agent-version-a9105d62-cdc1-4bcd-bbbc-de1de754b733",
+  "initiatorUserId": "user-fullstack-member-9m-7f9c2e36-42fd985ea872",
+  "triggerKind": "manual",
+  "status": "failed",
+  "stateVersion": 9,
+  "reasonCode": "stage_attempts_exhausted",
+  "goal": "请仅分析合成 Atlas 的首次导入反馈，不查询外部资料。",
+  "stages": [
+    {
+      "stageId": "scope",
+      "title": "范围与用途",
+      "status": "succeeded",
+      "attempt": 1,
+      "pinnedSkills": [],
+      "outputs": [
+        {
+          "outputId": "c0db2f08-5ce5-4bbe-99f9-e755810356c1",
+          "label": "W001/scope",
+          "href": "/workflows/runs/f4aae587-acc1-4af7-b326-1fa3786f6d63/result?output=c0db2f08-5ce5-4bbe-99f9-e755810356c1"
+        }
+      ],
+      "reasonCode": null,
+      "startedAt": "2026-11-28T16:05:20.199Z",
+      "finishedAt": "2026-11-28T16:05:20.220Z"
+    },
+    {
+      "stageId": "search",
+      "title": "检索证据",
+      "status": "failed",
+      "attempt": 1,
+      "pinnedSkills": [
+        {
+          "stageId": "search",
+          "stableId": "S003",
+          "version": "1.0.0"
+        }
+      ],
+      "outputs": [],
+      "reasonCode": "stage_attempts_exhausted",
+      "startedAt": "2026-11-28T16:05:20.233Z",
+      "finishedAt": "2026-11-28T16:05:20.279Z"
+    },
+    {
+      "stageId": "synthesize",
+      "title": "研究综合",
+      "status": "pending",
+      "attempt": 1,
+      "pinnedSkills": [
+        {
+          "stageId": "synthesize",
+          "stableId": "S063",
+          "version": "1.0.0"
+        }
+      ],
+      "outputs": [],
+      "reasonCode": null,
+      "startedAt": null,
+      "finishedAt": null
+    },
+    {
+      "stageId": "audit",
+      "title": "证据评审",
+      "status": "pending",
+      "attempt": 1,
+      "pinnedSkills": [
+        {
+          "stageId": "audit",
+          "stableId": "S171",
+          "version": "1.0.0"
+        }
+      ],
+      "outputs": [],
+      "reasonCode": null,
+      "startedAt": null,
+      "finishedAt": null
+    },
+    {
+      "stageId": "risk",
+      "title": "风险评估",
+      "status": "pending",
+      "attempt": 1,
+      "pinnedSkills": [
+        {
+          "stageId": "risk",
+          "stableId": "S010",
+          "version": "1.0.0"
+        }
+      ],
+      "outputs": [],
+      "reasonCode": null,
+      "startedAt": null,
+      "finishedAt": null
+    },
+    {
+      "stageId": "draft",
+      "title": "起草简报",
+      "status": "pending",
+      "attempt": 1,
+      "pinnedSkills": [
+        {
+          "stageId": "draft",
+          "stableId": "S020",
+          "version": "1.0.0"
+        }
+      ],
+      "outputs": [],
+      "reasonCode": null,
+      "startedAt": null,
+      "finishedAt": null
+    },
+    {
+      "stageId": "citation_check",
+      "title": "引用校验",
+      "status": "pending",
+      "attempt": 1,
+      "pinnedSkills": [],
+      "outputs": [],
+      "reasonCode": null,
+      "startedAt": null,
+      "finishedAt": null
+    },
+    {
+      "stageId": "review_brief",
+      "title": "简报审阅",
+      "status": "pending",
+      "attempt": 1,
+      "pinnedSkills": [],
+      "outputs": [],
+      "reasonCode": null,
+      "startedAt": null,
+      "finishedAt": null
+    },
+    {
+      "stageId": "publish",
+      "title": "发布",
+      "status": "pending",
+      "attempt": 1,
+      "pinnedSkills": [],
+      "outputs": [],
+      "reasonCode": null,
+      "startedAt": null,
+      "finishedAt": null
+    },
+    {
+      "stageId": "distribute",
+      "title": "分发",
+      "status": "pending",
+      "attempt": 1,
+      "pinnedSkills": [],
+      "outputs": [],
+      "reasonCode": null,
+      "startedAt": null,
+      "finishedAt": null
+    }
+  ],
+  "openGate": null,
+  "effects": [],
+  "lastSeq": 9,
+  "viewerCapabilities": {
+    "canCancel": false,
+    "canRetryStage": false,
+    "canResume": false
+  },
+  "createdAt": "2026-11-28T16:05:19.520Z",
+  "updatedAt": "2026-11-28T16:05:20.281Z"
+}

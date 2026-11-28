@@ -2,6 +2,7 @@
  * Official candidate Skills remain pending. No distribution approval or external send. */
 import { expect, test, type Page } from "@playwright/test";
 import { createRequire } from "node:module";
+import { resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { agentRole, workflowRuntime, workContent } from "@repo/contracts";
 import { FULLSTACK_E2E } from "./fullstack-smoke-fixture";
@@ -79,7 +80,7 @@ test("D002 W001 v3: pinned Skill stages, independent review, saved brief and ref
     const held=await projection(); expect(held.status).toBe("awaiting_gate_decision");
     const effect=held.effects.find(e=>e.stageId==="publish"); expect(effect).toMatchObject({capabilityCategory:"artifact.write",status:"finalized"});
     expect(held.effects).toHaveLength(1);
-    const require=createRequire(new URL("../../api/package.json",import.meta.url));
+    const require=createRequire(resolve(process.cwd(),"../api/package.json"));
     const {Client}=require("pg");
     expect(process.env.WORKSPACEX_DB).toMatch(/^wsx_/);
     expect(process.env.PGHOST).toBe("127.0.0.1");
@@ -96,7 +97,9 @@ test("D002 W001 v3: pinned Skill stages, independent review, saved brief and ref
       const methods=await db.query("SELECT e.stable_id,v.id,v.semantic_label,f.content FROM skill_catalog_entries e JOIN skill_versions v ON v.org_id=e.org_id AND v.skill_id=e.skill_id JOIN skill_version_files f ON f.org_id=v.org_id AND f.version_id=v.id WHERE e.org_id=$1 AND e.stable_id=ANY($2) AND v.semantic_label=$3 AND f.path=$4",[held.orgId,["S003","S063","S171","S010","S020"],"1.0.0","SKILL.md"]);
       expect(new Set(methods.rows.map((r: {stable_id:string})=>r.stable_id)).size).toBe(5);
       const pinnedMethods=methods.rows.map((r: {stable_id:string;id:string;semantic_label:string;content:Buffer})=>({stableId:r.stable_id,versionId:r.id,semanticVersion:r.semantic_label,sha256:createHash("sha256").update(r.content).digest("hex")}));
-      persisted={stageOutput:rows.rows[0],version:version.rows[0],pinnedMethods};
+      const candidate=await db.query("SELECT e.stable_id,e.channel,v.id,v.semantic_label,v.content_digest,g.status AS gate_status FROM skill_catalog_entries e JOIN skill_versions v ON v.org_id=e.org_id AND v.skill_id=e.skill_id LEFT JOIN skill_gate_records g ON g.org_id=v.org_id AND g.skill_id=v.skill_id AND g.skill_version_id=v.id WHERE e.org_id=$1 AND e.stable_id=$2 AND v.semantic_label=$3",[held.orgId,"S169","1.0.0"]);
+      expect(candidate.rows[0]).toMatchObject({stable_id:"S169",channel:"candidate",semantic_label:"1.0.0"});
+      persisted={stageOutput:rows.rows[0],version:version.rows[0],pinnedMethods,candidateVerification:candidate.rows};
     } finally {await db.end();}
     const outputPath=fill(workContent.operations.getInstanceOutput.path,{instanceId});
     const output=workContent.operations.getInstanceOutput.out.parse(await readApi(member,outputPath));
@@ -113,9 +116,12 @@ test("D002 W001 v3: pinned Skill stages, independent review, saved brief and ref
     expect((await projection()).effects).toEqual(held.effects);
     expect((await projection()).openGate?.gateId).toBe(held.openGate!.gateId);
     await shot(member,info,"r2-04-brief-after-reload");
+    const afterProfile=agentRole.operations.getAgentDirectoryProfile.out.parse(await readApi(member,profilePath));
+    expect(afterProfile.pinnedSkillVersionIds).toEqual([]);
+    expect((afterProfile as typeof scope).pendingSkillBindings).toEqual(scope.pendingSkillBindings);
     await info.attach("r2-research-evidence",{contentType:"application/json",body:Buffer.from(JSON.stringify({
       instanceId,role,profile,review,held,output,persisted,question:QUESTION,
-      boundary:{real:"browser/API/PG/role/Skill runner/pinned instructions/materialization",controlled:"W001-only synthetic model JSON adapter",officialSkillPromotion:false,distribution:"held, not approved or executed",realModelQuality:"NOT_VERIFIED"},
+      boundary:{real:"browser/API/PG/role/Skill runner/pinned instructions/materialization",controlled:"W001-only synthetic model outputs and search materials; no external or knowledge lookup",officialSkillPromotion:false,distribution:"held, not approved or executed",realModelQuality:"NOT_VERIFIED"},
     },null,2))});
   } finally {await context.close();}
 });

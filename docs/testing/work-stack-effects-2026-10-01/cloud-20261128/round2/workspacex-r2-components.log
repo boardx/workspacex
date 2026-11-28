@@ -1,0 +1,73 @@
+[stack-admission] load1=0.65 cores=5 perCore=0.13 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx0kxfm2-c6e0db66-8af759701855 db=wsx_8af759701855c7de590d compose=wsx-8af759701855c7de590d pg=20096 redis=21096 api=24096 web=25096 sandbox=26096 model=27096 deep-agent=28096 asr=29096 vision=30096 loopback-sandbox=31096 mail=19096
+ Network wsx-8af759701855c7de590d_default  Creating
+ Network wsx-8af759701855c7de590d_default  Created
+ Container wsx-8af759701855c7de590d-minio-1  Creating
+ Container wsx-8af759701855c7de590d-postgres-1  Creating
+ Container wsx-8af759701855c7de590d-redis-1  Creating
+ Container wsx-8af759701855c7de590d-redis-1  Created
+ Container wsx-8af759701855c7de590d-minio-1  Created
+ Container wsx-8af759701855c7de590d-postgres-1  Created
+ Container wsx-8af759701855c7de590d-postgres-1  Starting
+ Container wsx-8af759701855c7de590d-minio-1  Starting
+ Container wsx-8af759701855c7de590d-redis-1  Starting
+ Container wsx-8af759701855c7de590d-postgres-1  Started
+ Container wsx-8af759701855c7de590d-minio-1  Started
+ Container wsx-8af759701855c7de590d-redis-1  Started
+ Container wsx-8af759701855c7de590d-postgres-1  Waiting
+ Container wsx-8af759701855c7de590d-minio-1  Waiting
+ Container wsx-8af759701855c7de590d-redis-1  Waiting
+ Container wsx-8af759701855c7de590d-redis-1  Healthy
+ Container wsx-8af759701855c7de590d-minio-1  Healthy
+ Container wsx-8af759701855c7de590d-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] selection is DB-free (tests/support/db-free-tests.ts); skipping database setup
+ ✓ tests/work-content/research-to-brief-graph.test.ts (14 tests) 59ms
+ ✓ tests/work-content/loopback-content-skill.test.ts (4 tests) 14ms
+ ❯ tests/work-content/research-brief-publication.test.ts (2 tests | 1 failed) 30ms
+   × W001 real file materialization (no DB/services/model) > writes and reopens Markdown plus truthful provenance with matching immutable version hash 26ms
+     → expected { id: 'ver-2', …(16) } to match object { creatorKind: 'user', …(1) }
+(16 matching properties omitted from actual)
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/work-content/research-brief-publication.test.ts > W001 real file materialization (no DB/services/model) > writes and reopens Markdown plus truthful provenance with matching immutable version hash
+AssertionError: expected { id: 'ver-2', …(16) } to match object { creatorKind: 'user', …(1) }
+(16 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  Object {
+-   "creatorId": "initiator",
+    "creatorKind": "user",
+  }
+
+ ❯ tests/work-content/research-brief-publication.test.ts:28:52
+     26|       expect(result.contentHash).toBe(versionContentHash(reopened.map(…
+     27|       expect(repo.createArtifact.mock.calls[0]![0]).toMatchObject({ or…
+     28|       expect(repo.createVersion.mock.calls[0]![0]).toMatchObject({ cre…
+       |                                                    ^
+     29|     } finally { await rm(root, { recursive: true, force: true }); }
+     30|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed | 2 passed (3)
+      Tests  1 failed | 19 passed (20)
+   Start at  15:43:10
+   Duration  2.83s (transform 1.21s, setup 46ms, collect 797ms, tests 102ms, environment 1ms, prepare 271ms)
+
+undefined
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: vitest run tests/work-content/loopback-content-skill.test.ts tests/work-content/research-to-brief-graph.test.ts tests/work-content/research-brief-publication.test.ts --maxWorkers=1 --minWorkers=1
+[timing] bash /tmp/workspacex-r2-components.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：14s
+  清理：1s
+  总计：15s

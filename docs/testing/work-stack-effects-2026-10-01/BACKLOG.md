@@ -200,7 +200,7 @@ flowchart TD
 | 轮次 | 依赖与目标 | 既有验收与出口 | 状态 / 下一动作 |
 |---|---|---|---|
 | CLOUD-R1 | 当前 develop；组织管理员真实启用→普通成员目录/卡片详情→选角色→消息/run 回执→刷新 | A03、B19/T19；真实 Chromium+Next+Nest+隔离 PG/Redis，回环上游只证明技术链路；无角色/跨权限分支独立报告 | TECHNICAL_PASS；本SHA七角色普通成员真实浏览器58.3s通过，系统deep-agent/loopback-echo回执、范围、刷新恢复通过；辅助追问建议503另记未通过 |
-| CLOUD-R2 | R1；D002 精确角色版本、Skill pins/pending、执行证据与产物 | B18–B20、A04/C06；读取真实固定字节与版本，待验证保持不可用；领域质量需真实模型，缺凭据 BLOCKED | BLOCKED；本轮真实profile D002可用0/待验证10（全七角色pins均0）；精确候选version/digest已留证；缺真实模型/验证，不伪造pin或执行专业任务 |
+| CLOUD-R2 | R1；D002 精确角色版本、Skill pins/pending、执行证据与产物 | B18–B20、A04/C06；读取真实固定字节与版本，待验证保持不可用；领域质量需真实模型，缺凭据 BLOCKED | BLOCKED；第二轮D002→W001 v3真实目录/提交/G1/scope落库后，search计费准入credit_required；实例failed且effect=0。S169实际G2/G3/G4/G5 fail，未晋升；完整Skill执行/简报/刷新未验 |
 | CLOUD-R3 | R1/R2；优先 D003/W029 四审批、16阶段、PRD与刷新回执；评估 W001 差距 | B16/B17、A05；真实隔离库持久化与 finalized effects；旧 W001 6/6 仅历史组件线索 | PARTIAL；W029 v2真实组织管理员浏览器四审批/16阶段/两finalized回执/PRD刷新通过（10.2s）；W001当前真实PG回环6/6通过，v2已注册但浏览器全链及专业质量仍缺 |
 | CLOUD-R4 | R1；MCP/D005 最小权限实际只读查询与工具收据、刷新追溯 | A06、D005 基础链；完整销售/CRM仍 DEFERRED；不写 CRM、不发邮件；未注册销售 Workflow 不绕过 | PARTIAL；MCP合成HTTPS只读协议5/5通过，未接D005浏览器/持久化收据；默认图无销售注册，不绕过 |
 | CLOUD-R5 | R1–R4 证据；扩大已验证角色覆盖，目录/任务入口/版本/记录/拒绝分支统一回归 | A07/A08/A11–A13、C03–C06；每角色/Skill精确版本和独立状态；无报告不得 PASS | PARTIAL；原清单刷新+check通过，200项当前0PASS/55FAIL/28BLOCKED/117NOT_IMPLEMENTED；统一发布/浏览器门尚未完成 |
@@ -230,3 +230,14 @@ flowchart TD
 - 当前新浏览器用例运行中；命令/候选来源/失败与结果留在原证据目录round2，不另建总表。
 
 - 第二轮浏览器首跑0测试失败：测试跨包导入migrationConfig把cloud-deploy带入Next类型检查，缺NODE_ENV报错；已移除跨包配置导入，按原迁移测试默认凭据只读本次wsx_隔离库，断言loopback host。第二次使用独立work-stack-research配置重跑。旧临时trace目录被首跑清理，第一轮Git中的截图/JSON/日志仍在；不重跑Mac补证、不冒认第二轮trace。
+
+
+### CLOUD-R2 真实阻塞终态（2026-11-28）
+
+第三次标准隔离浏览器真正执行1条：**0 PASS / 1 FAIL / 0 skip / 0 flaky，exit1**。前两次均0测试启动/加载失败；标准`verify:work-stack-research --list` exit0后才启第三次。组件37/37、API/Web typecheck与完整lint通过，不能替代本项浏览器失败。
+
+真实普通成员经D002目录→卡片详情→W001 v3问题表单→HTTP201→G1审批→scope输出已持久化，实例`f4aae587-acc1-4af7-b326-1fa3786f6d63`冻结实际agentVersionId及5个Workflow Skill@1.0.0；随后search抛`CreditConsumptionError(code=credit_required, reason=null)`，最终failed/stage_attempts_exhausted。真实DB只读快照和trace反复GET一致，只有scope输出、effect收据0。没有到G2，没有Skill成功结果、简报文件或刷新成功证据，不把新reader/归属修复的单测通过说成完整链路通过。
+
+实际S169记录：candidate、versionId=`skill-version-4fdc75e2-5fe7-42ea-ab91-c4432219382f`；G0/G1 pass（原机械门接受声明的许可证），G2 SCHEMA_INVALID、G3 INJECTION_OR_DENIAL_CASE_MISSING、G4 NO_SUITE、G5 PRIOR_GATE_FAILED。上游license字节仍未独立核验；无官方晋升、无改gate、无伪造pass。
+
+按本轮指令，遇真实阻塞回父任务：下一最小动作是只读诊断Workflow内容调用的实际payer/计费上下文与合成测试fixture，不能仅由credit_required断定钱包余额不足；禁止关闭计费门、真实充值、付费模型或直接改余额。若可按既有合成fixture合法建立前置，再从独立新库复跑同一入口，收齐G2、原生文件及刷新证据。全部截图、原始失败trace、HTTP提交/审批/最终投影与数据库快照见[round2证据](cloud-20261128/round2/README.md)。未推远端，隔离栈已清理。

@@ -1,0 +1,197 @@
+{
+  "config": {
+    "argv": [
+      "/workspace/.tooling/npm/_npx/dfb3a9df98450982/node_modules/node/bin/node",
+      "/workspace/workspacex/apps/web/node_modules/@playwright/test/cli.js",
+      "test",
+      "--config",
+      "playwright.work-stack-research.config.ts",
+      "--project=work-stack-research",
+      "--max-failures=1"
+    ],
+    "configFile": "/workspace/workspacex/apps/web/playwright.work-stack-research.config.ts",
+    "rootDir": "/workspace/workspacex/apps/web/e2e",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 1,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/workspace/workspacex/apps/web/test-results/work-stack-research",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "work-stack-research",
+        "name": "work-stack-research",
+        "testDir": "/workspace/workspacex/apps/web/e2e",
+        "testIgnore": [
+          "**/aidt-v2-student-journey.spec.ts",
+          "**/aidt-v2-courses.spec.ts",
+          "**/aidt-v2-context-prepared.spec.ts",
+          "**/aidt-v2-completion.spec.ts",
+          "**/aidt-v2-completion-continuation.spec.ts",
+          "**/aidt-v2-deliverables.spec.ts",
+          "**/aidt-v2-s2-supplement.spec.ts",
+          "**/aidt-native-draft-zero.spec.ts",
+          "**/aidt-member-existing-zero.spec.ts"
+        ],
+        "testMatch": [
+          "w001-browser-journey.spec.ts"
+        ],
+        "timeout": 30000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "test-results/work-stack-research-summary.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.62.0",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "w001-browser-journey.spec.ts",
+      "file": "w001-browser-journey.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "D002 W001 v3: pinned Skill stages, independent review, saved brief and refresh; distribution held",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 600000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "work-stack-research",
+              "projectName": "work-stack-research",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 136015,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m\"review_brief\"\u001b[39m\nReceived: \u001b[31mundefined\u001b[39m\n\nCall Log:\n- Timeout 120000ms exceeded while waiting on the predicate",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m\"review_brief\"\u001b[39m\nReceived: \u001b[31mundefined\u001b[39m\n\nCall Log:\n- Timeout 120000ms exceeded while waiting on the predicate\n    at /workspace/workspacex/apps/web/e2e/w001-browser-journey.spec.ts:72:90",
+                    "location": {
+                      "file": "/workspace/workspacex/apps/web/e2e/w001-browser-journey.spec.ts",
+                      "column": 90,
+                      "line": 72
+                    },
+                    "snippet": "  70 |     await expect.poll(async()=>(await projection()).openGate?.stageId).toBe(\"scope\");\n  71 |     expect((await approve(member,instanceId,\"scope\")).decidedBy).toBe(FULLSTACK_E2E.memberUserId);\n> 72 |     await expect.poll(async()=>(await projection()).openGate?.stageId,{timeout:120_000}).toBe(\"review_brief\");\n     |                                                                                          ^\n  73 |     const pending=await projection(); expect(pending.openGate?.viewerCanDecide).toBe(false);\n  74 |     expect(pending.stages.filter(s=>s.status===\"succeeded\").map(s=>s.stageId)).toEqual([\"scope\",\"search\",\"synthesize\",\"audit\",\"risk\",\"draft\",\"citation_check\"]);\n  75 |     await shot(member,info,\"r2-02-independent-review-required\");"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "/workspace/workspacex/apps/web/e2e/w001-browser-journey.spec.ts",
+                        "column": 90,
+                        "line": 72
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m\"review_brief\"\u001b[39m\nReceived: \u001b[31mundefined\u001b[39m\n\nCall Log:\n- Timeout 120000ms exceeded while waiting on the predicate\n\n  70 |     await expect.poll(async()=>(await projection()).openGate?.stageId).toBe(\"scope\");\n  71 |     expect((await approve(member,instanceId,\"scope\")).decidedBy).toBe(FULLSTACK_E2E.memberUserId);\n> 72 |     await expect.poll(async()=>(await projection()).openGate?.stageId,{timeout:120_000}).toBe(\"review_brief\");\n     |                                                                                          ^\n  73 |     const pending=await projection(); expect(pending.openGate?.viewerCanDecide).toBe(false);\n  74 |     expect(pending.stages.filter(s=>s.status===\"succeeded\").map(s=>s.stageId)).toEqual([\"scope\",\"search\",\"synthesize\",\"audit\",\"risk\",\"draft\",\"citation_check\"]);\n  75 |     await shot(member,info,\"r2-02-independent-review-required\");\n    at /workspace/workspacex/apps/web/e2e/w001-browser-journey.spec.ts:72:90"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-28T16:05:03.464Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "01-workflow-admin-login",
+                      "contentType": "image/png",
+                      "path": "/workspace/workspacex/apps/web/test-results/work-stack-research/w001-browser-journey-D002--2959c-d-refresh-distribution-held-work-stack-research/attachments/01-workflow-admin-login-0ece1d3545fee04f5daf897601b9dd5fbea51683.png"
+                    },
+                    {
+                      "name": "02-workflow-official-pack-ready",
+                      "contentType": "image/png",
+                      "path": "/workspace/workspacex/apps/web/test-results/work-stack-research/w001-browser-journey-D002--2959c-d-refresh-distribution-held-work-stack-research/attachments/02-workflow-official-pack-ready-57d2de1da1db0d113b0f630f572cea1fe5e410be.png"
+                    },
+                    {
+                      "name": "r2-01-D002-question-form",
+                      "contentType": "image/png",
+                      "path": "/workspace/workspacex/apps/web/test-results/work-stack-research/w001-browser-journey-D002--2959c-d-refresh-distribution-held-work-stack-research/attachments/r2-01-D002-question-form-5dfa1f0ae9f59c9fd10aca976930a8ed58f18bac.png"
+                    },
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "/workspace/workspacex/apps/web/test-results/work-stack-research/w001-browser-journey-D002--2959c-d-refresh-distribution-held-work-stack-research/test-failed-1.png"
+                    },
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "/workspace/workspacex/apps/web/test-results/work-stack-research/w001-browser-journey-D002--2959c-d-refresh-distribution-held-work-stack-research/test-failed-2.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "/workspace/workspacex/apps/web/test-results/work-stack-research/w001-browser-journey-D002--2959c-d-refresh-distribution-held-work-stack-research/error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/workspace/workspacex/apps/web/test-results/work-stack-research/w001-browser-journey-D002--2959c-d-refresh-distribution-held-work-stack-research/trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "/workspace/workspacex/apps/web/e2e/w001-browser-journey.spec.ts",
+                    "column": 90,
+                    "line": 72
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "f97b43bd953ba170c406-231a27bc918b1cf790fb",
+          "file": "w001-browser-journey.spec.ts",
+          "line": 34,
+          "column": 5
+        }
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "message": "\u001b[31mTesting stopped early after 1 maximum allowed failures.\u001b[39m"
+    }
+  ],
+  "stats": {
+    "startTime": "2026-11-28T15:58:57.849Z",
+    "duration": 503049.75100000005,
+    "expected": 0,
+    "skipped": 0,
+    "unexpected": 1,
+    "flaky": 0
+  }
+}

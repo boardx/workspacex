@@ -1,0 +1,11 @@
+const fs=require('node:fs');const {Client}=require('/workspace/workspacex/apps/api/node_modules/pg');
+(async()=>{const log=fs.readFileSync('/tmp/workspacex-r2-browser3.log','utf8');const database=/db=(wsx_[a-z0-9]+)/.exec(log)[1];const port=Number(/ pg=(\d+)/.exec(log)[1]);const id='f4aae587-acc1-4af7-b326-1fa3786f6d63';const c=new Client({host:'127.0.0.1',port,database,user:'postgres',password:'postgres_dev'});await c.connect();try{
+ const instance=(await c.query('SELECT * FROM workflow_instances WHERE id=$1',[id])).rows[0];
+ const events=(await c.query('SELECT seq,type,stage_id,reason_code,data FROM workflow_events WHERE instance_id=$1 ORDER BY seq',[id])).rows;
+ const outputs=(await c.query('SELECT stage_id,attempt,output_id,content FROM workflow_stage_outputs WHERE instance_id=$1',[id])).rows;
+ const receipts=(await c.query('SELECT scope,status,request_key,stable_response FROM workflow_receipts WHERE instance_id=$1',[id])).rows;
+ const candidate=(await c.query('SELECT e.stable_id,e.channel,v.id,v.semantic_label,v.content_digest,g.status AS gate_status FROM skill_catalog_entries e JOIN skill_versions v ON v.org_id=e.org_id AND v.skill_id=e.skill_id LEFT JOIN skill_gate_records g ON g.org_id=v.org_id AND g.skill_id=v.skill_id AND g.skill_version_id=v.id WHERE e.org_id=$1 AND e.stable_id=$2 AND v.semantic_label=$3',[instance.org_id,'S169','1.0.0'])).rows;
+ const evidence={observedAt:new Date().toISOString(),database,instance,events,outputs,receipts,candidate,boundary:'read-only snapshot of this test isolation database; credit_required root cause not diagnosed; no balance, permission or gate writes'};
+ fs.writeFileSync('/workspace/workspacex/docs/testing/work-stack-effects-2026-10-01/cloud-20261128/round2/credit-blocker-snapshot.json',JSON.stringify(evidence,null,2)+'\n');
+ process.stdout.write(JSON.stringify({status:instance.status,reason:instance.reason_code,events:events.map(e=>({type:e.type,stage:e.stage_id,reason:e.reason_code})),outputs:outputs.map(x=>x.stage_id),effectReceipts:receipts.filter(r=>r.scope==='effect').length,candidate:candidate.map(x=>({id:x.id,channel:x.channel,gates:x.gate_status?.gates}))}));
+}finally{await c.end()}})().catch(e=>{process.stderr.write(e.message);process.exitCode=1});

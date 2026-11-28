@@ -1,0 +1,44 @@
+[stack-admission] load1=3.65 cores=5 perCore=0.73 running=1/2
+[test-isolation] id=run-mx0l3t32-4e459736-2aa9a8bcb448 db=wsx_2aa9a8bcb44870fa4b26 compose=wsx-2aa9a8bcb44870fa4b26 pg=20852 redis=21852 api=24852 web=25852 sandbox=26852 model=27852 deep-agent=28852 asr=29852 vision=30852 loopback-sandbox=31852 mail=19852
+ Network wsx-2aa9a8bcb44870fa4b26_default  Creating
+ Network wsx-2aa9a8bcb44870fa4b26_default  Created
+ Container wsx-2aa9a8bcb44870fa4b26-minio-1  Creating
+ Container wsx-2aa9a8bcb44870fa4b26-redis-1  Creating
+ Container wsx-2aa9a8bcb44870fa4b26-postgres-1  Creating
+ Container wsx-2aa9a8bcb44870fa4b26-redis-1  Created
+ Container wsx-2aa9a8bcb44870fa4b26-minio-1  Created
+ Container wsx-2aa9a8bcb44870fa4b26-postgres-1  Created
+ Container wsx-2aa9a8bcb44870fa4b26-postgres-1  Starting
+ Container wsx-2aa9a8bcb44870fa4b26-minio-1  Starting
+ Container wsx-2aa9a8bcb44870fa4b26-redis-1  Starting
+ Container wsx-2aa9a8bcb44870fa4b26-redis-1  Started
+ Container wsx-2aa9a8bcb44870fa4b26-minio-1  Started
+ Container wsx-2aa9a8bcb44870fa4b26-postgres-1  Started
+ Container wsx-2aa9a8bcb44870fa4b26-postgres-1  Waiting
+ Container wsx-2aa9a8bcb44870fa4b26-minio-1  Waiting
+ Container wsx-2aa9a8bcb44870fa4b26-redis-1  Waiting
+ Container wsx-2aa9a8bcb44870fa4b26-minio-1  Healthy
+ Container wsx-2aa9a8bcb44870fa4b26-redis-1  Healthy
+ Container wsx-2aa9a8bcb44870fa4b26-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] selection is DB-free (tests/support/db-free-tests.ts); skipping database setup
+ ✓ tests/work-content/discovery-execution.test.ts (13 tests) 229ms
+ ✓ tests/work-content/research-to-brief-graph.test.ts (14 tests) 41ms
+ ✓ tests/work-content/research-brief-publication.test.ts (3 tests) 64ms
+ ✓ tests/work-content/prd-file-publication.test.ts (3 tests) 40ms
+ ✓ tests/work-content/loopback-content-skill.test.ts (4 tests) 9ms
+
+ Test Files  5 passed (5)
+      Tests  37 passed (37)
+   Start at  15:48:14
+   Duration  9.68s (transform 4.34s, setup 70ms, collect 6.68s, tests 384ms, environment 1ms, prepare 403ms)
+
+[timing] bash /tmp/workspacex-r2-components.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：28s
+  清理：1s
+  总计：29s

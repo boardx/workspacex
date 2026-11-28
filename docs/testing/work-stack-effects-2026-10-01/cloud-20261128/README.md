@@ -31,7 +31,7 @@
 
 模型断言依据本 SHA 的 pg-chat-message-command-repository.ts 普通会话系统默认逻辑。Work Stack 专用配置明确 `KERNEL_DEFAULT_AGENT_MODEL_ID=FULLSTACK_E2E.agentModelId`（loopback-echo），真实 run 严格 deep-agent/loopback-echo；管理员先实际读取 organization/core-model 并断言 selection=null，作为无组织覆盖的前提；不再将作者旧 dashscope pin 当 run 模型。Mac 新回传旧 pin 2/2 仅作线索，未拷贝或重启其测试，不计此 SHA 通过。
 
-## 本轮执行投影
+## 第一轮执行投影（历史；第二轮见原BACKLOG）
 
 ```mermaid
 flowchart TD

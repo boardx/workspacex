@@ -1,0 +1,296 @@
+{
+  "observedAt": "2026-11-28T16:06:45.851Z",
+  "database": "wsx_42fd985ea872e6280d20",
+  "instance": {
+    "id": "f4aae587-acc1-4af7-b326-1fa3786f6d63",
+    "org_id": "org-fullstack-9m-7f9c2e36-42fd985ea872",
+    "workflow_key": "research-to-brief",
+    "definition_version": 3,
+    "graph_ref": "research-to-brief:3",
+    "pinned_skills": [
+      {
+        "stageId": "search",
+        "version": "1.0.0",
+        "stableId": "S003"
+      },
+      {
+        "stageId": "synthesize",
+        "version": "1.0.0",
+        "stableId": "S063"
+      },
+      {
+        "stageId": "audit",
+        "version": "1.0.0",
+        "stableId": "S171"
+      },
+      {
+        "stageId": "risk",
+        "version": "1.0.0",
+        "stableId": "S010"
+      },
+      {
+        "stageId": "draft",
+        "version": "1.0.0",
+        "stableId": "S020"
+      }
+    ],
+    "agent_id": "agent-8b137471-752c-4c75-b490-e29c94bf1f08",
+    "agent_version_id": "agent-version-a9105d62-cdc1-4bcd-bbbc-de1de754b733",
+    "initiator_user_id": "user-fullstack-member-9m-7f9c2e36-42fd985ea872",
+    "trigger_kind": "manual",
+    "status": "failed",
+    "state_version": 9,
+    "reason_code": "stage_attempts_exhausted",
+    "created_at": "2026-11-28T16:05:19.520Z",
+    "updated_at": "2026-11-28T16:05:20.281Z"
+  },
+  "events": [
+    {
+      "seq": "1",
+      "type": "instance_started",
+      "stage_id": null,
+      "reason_code": null,
+      "data": {
+        "input": {
+          "question": "请仅分析合成 Atlas 的首次导入反馈，不查询外部资料。"
+        },
+        "status": "running",
+        "definitionVersion": 3
+      }
+    },
+    {
+      "seq": "2",
+      "type": "gate_opened",
+      "stage_id": "scope",
+      "reason_code": null,
+      "data": {
+        "gateId": "scope-gate-1",
+        "attempt": 1,
+        "effectPreview": {
+          "summary": "范围与用途",
+          "targetSystem": "workflow",
+          "payloadPreview": {
+            "stageId": "scope",
+            "sideEffect": "none"
+          },
+          "capabilityCategory": "workflow.gate"
+        }
+      }
+    },
+    {
+      "seq": "3",
+      "type": "gate_decided",
+      "stage_id": "scope",
+      "reason_code": null,
+      "data": {
+        "gateId": "scope-gate-1",
+        "reason": null,
+        "attempt": 1,
+        "decision": "approved",
+        "decidedBy": "user-fullstack-member-9m-7f9c2e36-42fd985ea872",
+        "requestId": "wf-3a78db38-a24a-49cb-80c2-97e695ec3bc5",
+        "onDenyStageId": null
+      }
+    },
+    {
+      "seq": "4",
+      "type": "stage_started",
+      "stage_id": "scope",
+      "reason_code": null,
+      "data": {
+        "attempt": 1
+      }
+    },
+    {
+      "seq": "5",
+      "type": "stage_output_written",
+      "stage_id": "scope",
+      "reason_code": null,
+      "data": {
+        "label": "W001/scope",
+        "attempt": 1,
+        "outputId": "c0db2f08-5ce5-4bbe-99f9-e755810356c1"
+      }
+    },
+    {
+      "seq": "6",
+      "type": "stage_succeeded",
+      "stage_id": "scope",
+      "reason_code": null,
+      "data": {
+        "attempt": 1,
+        "outputId": "c0db2f08-5ce5-4bbe-99f9-e755810356c1"
+      }
+    },
+    {
+      "seq": "7",
+      "type": "stage_started",
+      "stage_id": "search",
+      "reason_code": null,
+      "data": {
+        "attempt": 1
+      }
+    },
+    {
+      "seq": "8",
+      "type": "stage_failed",
+      "stage_id": "search",
+      "reason_code": "stage_attempts_exhausted",
+      "data": {
+        "attempt": 1,
+        "failures": 1,
+        "failureKind": "unknown"
+      }
+    },
+    {
+      "seq": "9",
+      "type": "status_changed",
+      "stage_id": null,
+      "reason_code": "stage_attempts_exhausted",
+      "data": {
+        "status": "failed"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "stage_id": "scope",
+      "attempt": 1,
+      "output_id": "c0db2f08-5ce5-4bbe-99f9-e755810356c1",
+      "content": {
+        "output": {
+          "question": "请仅分析合成 Atlas 的首次导入反馈，不查询外部资料。",
+          "recipientCategories": []
+        },
+        "stageId": "scope",
+        "workflowId": "W001",
+        "pinnedSkills": []
+      }
+    }
+  ],
+  "receipts": [
+    {
+      "scope": "command",
+      "status": "finalized",
+      "request_key": "start:wf-f0b1bf6e-232d-4f0a-8052-3a7e3151bbdd",
+      "stable_response": {
+        "status": "running",
+        "instanceId": "f4aae587-acc1-4af7-b326-1fa3786f6d63",
+        "pinnedSkills": [
+          {
+            "stageId": "search",
+            "version": "1.0.0",
+            "stableId": "S003"
+          },
+          {
+            "stageId": "synthesize",
+            "version": "1.0.0",
+            "stableId": "S063"
+          },
+          {
+            "stageId": "audit",
+            "version": "1.0.0",
+            "stableId": "S171"
+          },
+          {
+            "stageId": "risk",
+            "version": "1.0.0",
+            "stableId": "S010"
+          },
+          {
+            "stageId": "draft",
+            "version": "1.0.0",
+            "stableId": "S020"
+          }
+        ],
+        "stateVersion": 1,
+        "definitionVersion": 3
+      }
+    },
+    {
+      "scope": "command",
+      "status": "finalized",
+      "request_key": "approve:user-fullstack-member-9m-7f9c2e36-42fd985ea872:f4aae587-acc1-4af7-b326-1fa3786f6d63:scope-gate-1:wf-3a78db38-a24a-49cb-80c2-97e695ec3bc5",
+      "stable_response": {
+        "gate": {
+          "gateId": "scope-gate-1",
+          "reason": null,
+          "stageId": "scope",
+          "decision": "approved",
+          "decidedAt": "2026-11-28T16:05:20.154Z",
+          "decidedBy": "user-fullstack-member-9m-7f9c2e36-42fd985ea872",
+          "effectPreview": {
+            "summary": "范围与用途",
+            "targetSystem": "workflow",
+            "payloadPreview": {
+              "stageId": "scope",
+              "sideEffect": "none"
+            },
+            "capabilityCategory": "workflow.gate"
+          },
+          "viewerCanDecide": false
+        },
+        "status": "running",
+        "stateVersion": 3
+      }
+    }
+  ],
+  "candidate": [
+    {
+      "stable_id": "S169",
+      "channel": "candidate",
+      "id": "skill-version-4fdc75e2-5fe7-42ea-ab91-c4432219382f",
+      "semantic_label": "1.0.0",
+      "content_digest": "4c2802003b71663d045964899e3e0c62f003758ba8cf60cf79925e6e6d00c3c7",
+      "gate_status": {
+        "gates": [
+          {
+            "gate": "G0",
+            "reason": "stableId S169 unique, listed, 1 entity doc",
+            "outcome": "pass",
+            "reasonCode": "OK"
+          },
+          {
+            "gate": "G1",
+            "reason": "2 provenance entries complete, licenses allowed",
+            "outcome": "pass",
+            "reasonCode": "OK"
+          },
+          {
+            "gate": "G2",
+            "reason": "inputSchema is not a valid JSON Schema: strict mode: unknown keyword: \"summary\"; outputSchema is not a valid JSON Schema: strict mode: unknown keyword: \"summary\"",
+            "outcome": "fail",
+            "reasonCode": "SCHEMA_INVALID"
+          },
+          {
+            "gate": "G3",
+            "reason": "no valid suite: permission-denial / prompt-injection coverage cannot be shown (E7)",
+            "outcome": "fail",
+            "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING"
+          },
+          {
+            "gate": "G4",
+            "reason": "evals/work-stack/S169/suite.json not found (E1)",
+            "outcome": "fail",
+            "reasonCode": "NO_SUITE"
+          },
+          {
+            "gate": "G5",
+            "reason": "G0–G4 not all passed",
+            "outcome": "fail",
+            "reasonCode": "PRIOR_GATE_FAILED"
+          }
+        ],
+        "stableId": "S169",
+        "decidedAt": "2026-11-28T16:05:08.038Z",
+        "scriptVersion": "lint-work-stack-gates-1.0.2",
+        "subjectPassed": null,
+        "baselinePassed": null,
+        "deterministicTotal": null,
+        "evidenceReportPath": null,
+        "subjectVersionDigest": "sha256:4c2802003b71663d045964899e3e0c62f003758ba8cf60cf79925e6e6d00c3c7"
+      }
+    }
+  ],
+  "boundary": "read-only snapshot of this test isolation database; credit_required root cause not diagnosed; no balance, permission or gate writes"
+}

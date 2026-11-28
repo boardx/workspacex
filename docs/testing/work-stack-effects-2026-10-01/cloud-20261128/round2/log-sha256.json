@@ -1,0 +1,116 @@
+[
+  {
+    "file": "workspacex-r2-browser3.log",
+    "originalSha256": "5fa299ad6ecae335199f656a71cd53504596444846c1a9effc60aed35fd20415",
+    "originalPath": "/tmp/workspacex-r2-browser3.log",
+    "normalization": "trailing whitespace/CR only"
+  },
+  {
+    "file": "workspacex-r2-list.log",
+    "originalSha256": "ea46869eb75ff185cce4c3851e80bd6ba2fa668fca771e79dfd674372327b3b1",
+    "originalPath": "/tmp/workspacex-r2-list.log",
+    "normalization": "trailing whitespace/CR only"
+  },
+  {
+    "file": "workspacex-r2-web-lint-final.log",
+    "originalSha256": "96a849938579b3b303bbab48ff54401264b9e8dde4084407041814dbdff179e5",
+    "originalPath": "/tmp/workspacex-r2-web-lint-final.log",
+    "normalization": "trailing whitespace/CR only"
+  },
+  {
+    "file": "workspacex-r2-api-lint-final.log",
+    "originalSha256": "7990d7f0f8de70bfe71d20ed55880ef52751b012cdb58a5dfd20c3be28f71c8b",
+    "originalPath": "/tmp/workspacex-r2-api-lint-final.log",
+    "normalization": "trailing whitespace/CR only"
+  },
+  {
+    "file": "workspacex-r2-web-types-final.log",
+    "originalSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "originalPath": "/tmp/workspacex-r2-web-types-final.log",
+    "normalization": "trailing whitespace/CR only"
+  },
+  {
+    "file": "workspacex-r2-browser2.log",
+    "originalSha256": "80954bab8325eb040322d4ddd3296c01d7fb3484e58b277dcddedb1927a0cfdb",
+    "originalPath": "/tmp/workspacex-r2-browser2.log",
+    "normalization": "trailing whitespace/CR only"
+  },
+  {
+    "file": "workspacex-r2-api-types-final.log",
+    "originalSha256": "aa204eb2120d27ca65892cd93f977fc06ed350ad275115c05441246c782aae41",
+    "originalPath": "/tmp/workspacex-r2-api-types-final.log",
+    "normalization": "trailing whitespace/CR only"
+  },
+  {
+    "file": "workspacex-r2-components4.log",
+    "originalSha256": "33d64ea74244e25fe2a75ca50add7e67c45c4924ed3c88b6afaf2e02df0f846b",
+    "originalPath": "/tmp/workspacex-r2-components4.log",
+    "normalization": "trailing whitespace/CR only"
+  },
+  {
+    "file": "workspacex-r2-components3.log",
+    "originalSha256": "dc5b9e7087bdcefc1b899bbc1457615deb5f14c05191992774414d27af28317d",
+    "originalPath": "/tmp/workspacex-r2-components3.log",
+    "normalization": "trailing whitespace/CR only"
+  },
+  {
+    "file": "workspacex-r2-components-final.log",
+    "originalSha256": "f191a8bf5361f56b8504f418afa779d3676b3dee262276bdbbfaab28be2964a2",
+    "originalPath": "/tmp/workspacex-r2-components-final.log",
+    "normalization": "trailing whitespace/CR only"
+  },
+  {
+    "file": "workspacex-r2-api-types2.log",
+    "originalSha256": "aa204eb2120d27ca65892cd93f977fc06ed350ad275115c05441246c782aae41",
+    "originalPath": "/tmp/workspacex-r2-api-types2.log",
+    "normalization": "trailing whitespace/CR only"
+  },
+  {
+    "file": "workspacex-r2-web-lint.log",
+    "originalSha256": "96a849938579b3b303bbab48ff54401264b9e8dde4084407041814dbdff179e5",
+    "originalPath": "/tmp/workspacex-r2-web-lint.log",
+    "normalization": "trailing whitespace/CR only"
+  },
+  {
+    "file": "workspacex-r2-api-lint.log",
+    "originalSha256": "7990d7f0f8de70bfe71d20ed55880ef52751b012cdb58a5dfd20c3be28f71c8b",
+    "originalPath": "/tmp/workspacex-r2-api-lint.log",
+    "normalization": "trailing whitespace/CR only"
+  },
+  {
+    "file": "workspacex-r2-browser.log",
+    "originalSha256": "491878b06ed33fc1a2a7fdef6cf1607e98ffe6643b3f7ecf17f0a71d46751ee5",
+    "originalPath": "/tmp/workspacex-r2-browser.log",
+    "normalization": "trailing whitespace/CR only"
+  },
+  {
+    "file": "workspacex-r2-components2.log",
+    "originalSha256": "beb0c8eab104e3836b9da3fccddaf76e7742640d8e2acec3af75a52e2dcc2fad",
+    "originalPath": "/tmp/workspacex-r2-components2.log",
+    "normalization": "trailing whitespace/CR only"
+  },
+  {
+    "file": "workspacex-r2-components.log",
+    "originalSha256": "a3f047b6bc9fa599b63bf9edce55787f2b981164f2a216a2fe0b427e4b089277",
+    "originalPath": "/tmp/workspacex-r2-components.log",
+    "normalization": "trailing whitespace/CR only"
+  },
+  {
+    "file": "workspacex-r2-web-types.log",
+    "originalSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "originalPath": "/tmp/workspacex-r2-web-types.log",
+    "normalization": "trailing whitespace/CR only"
+  },
+  {
+    "file": "workspacex-r2-api-types.log",
+    "originalSha256": "d15a1594aed715664db581a7b4d0f4476c7adb95b897472bfa7ea10a5c01d199",
+    "originalPath": "/tmp/workspacex-r2-api-types.log",
+    "normalization": "trailing whitespace/CR only"
+  },
+  {
+    "file": "workspacex-r2-init.log",
+    "originalSha256": "fac67fd6f01728e6c44a6b728dfda3bad93fd662054f12d75289e4017c631dd9",
+    "originalPath": "/tmp/workspacex-r2-init.log",
+    "normalization": "trailing whitespace/CR only"
+  }
+]

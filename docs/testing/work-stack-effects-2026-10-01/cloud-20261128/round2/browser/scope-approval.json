@@ -1,0 +1,25 @@
+{
+  "status": 200,
+  "body": {
+    "gate": {
+      "gateId": "scope-gate-1",
+      "stageId": "scope",
+      "effectPreview": {
+        "capabilityCategory": "workflow.gate",
+        "targetSystem": "workflow",
+        "summary": "范围与用途",
+        "payloadPreview": {
+          "stageId": "scope",
+          "sideEffect": "none"
+        }
+      },
+      "decision": "approved",
+      "decidedBy": "user-fullstack-member-9m-7f9c2e36-42fd985ea872",
+      "decidedAt": "2026-11-28T16:05:20.154Z",
+      "reason": null,
+      "viewerCanDecide": false
+    },
+    "status": "running",
+    "stateVersion": 3
+  }
+}
