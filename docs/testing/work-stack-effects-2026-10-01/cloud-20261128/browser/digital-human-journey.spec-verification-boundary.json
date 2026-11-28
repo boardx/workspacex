@@ -1,0 +1,15 @@
+{
+  "upstream": "existing fullstack loopback",
+  "browserApiAndDatabase": "real",
+  "realModelQuality": "BLOCKED: no model credentials",
+  "salesWorkflowAndCrm": "excluded by user authorization",
+  "roles": [
+    "D001",
+    "D002",
+    "D003",
+    "D005",
+    "D006",
+    "D007",
+    "D011"
+  ]
+}

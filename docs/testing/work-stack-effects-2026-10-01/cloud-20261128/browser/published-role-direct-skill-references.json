@@ -1,0 +1,862 @@
+[
+  {
+    "roleRef": "D001",
+    "stableIds": [
+      "S195",
+      "S008",
+      "S063",
+      "S012",
+      "S013",
+      "S020",
+      "S199",
+      "S198",
+      "S010",
+      "S196",
+      "S197",
+      "S007"
+    ],
+    "scope": {
+      "pins": [],
+      "pending": [
+        {
+          "stableId": "S195",
+          "stableName": "strategy-review",
+          "contentDigest": "ad12ceb564016f0518d5a1bdca02a1b7aff3411605baaa3113e6db5ba6a6869d",
+          "reason": "awaiting_verification",
+          "skillId": "skill-bbf1a9eb-6f90-448a-8f2a-ea8ad0236ead",
+          "versionId": "skill-version-49cf4e26-d1f1-4b88-942b-6515d7c18c27",
+          "displayName": "战略复盘（S195）"
+        },
+        {
+          "stableId": "S008",
+          "stableName": "competitive-analysis",
+          "contentDigest": "7d427460c3cb156dc22b2db0c9501dbc055639dc4d338ec16a06ee86ac4691d2",
+          "reason": "awaiting_verification",
+          "skillId": "skill-c87348ea-5c32-4a26-a46a-38a4f54c5a5f",
+          "versionId": "skill-version-747dacf7-d543-4885-954a-de4bb99ac8c6",
+          "displayName": "竞品分析（S008）"
+        },
+        {
+          "stableId": "S063",
+          "stableName": "research-synthesis",
+          "contentDigest": "90f6b367d548d04cf0ecc7d462b661d109f9cb4fa4304bf1dd3f120e484a5d95",
+          "reason": "awaiting_verification",
+          "skillId": "skill-6b5d56e3-a7ac-47c3-9070-5e7e760984b7",
+          "versionId": "skill-version-79bbc325-2db6-4604-bba1-7b1759d79415",
+          "displayName": "研究综合（S063）"
+        },
+        {
+          "stableId": "S012",
+          "stableName": "decision-brief",
+          "contentDigest": "05f06cc280d748c586c9e768d3fed8029648c7c16df806db22e4814d4ce85fbf",
+          "reason": "awaiting_verification",
+          "skillId": "skill-3dac850b-96de-49ba-b844-0cd207ba7697",
+          "versionId": "skill-version-8f84bf38-79d0-4f99-91cb-75e1c607daa1",
+          "displayName": "决策简报（S012）"
+        },
+        {
+          "stableId": "S013",
+          "stableName": "scenario-analysis",
+          "contentDigest": "08ea63b63601e82a1405b4dbde0f4604b0d66b364bb58eff0f4c1ee6a36505b2",
+          "reason": "awaiting_verification",
+          "skillId": "skill-fab2db9e-3cd3-4898-968c-34d1fe46d658",
+          "versionId": "skill-version-650118a2-023e-45dd-ab08-5f76eda46c12",
+          "displayName": "情景分析（S013）"
+        },
+        {
+          "stableId": "S020",
+          "stableName": "executive-briefing",
+          "contentDigest": "2acb4beb39672e03fb519a7e3d89c1349e4d8980320dded42f83426f17f1f3c7",
+          "reason": "awaiting_verification",
+          "skillId": "skill-c20e35e6-02c0-480e-9855-9697f9e4d6b9",
+          "versionId": "skill-version-3f8342fc-a1a7-49e1-9d0f-c1020ff3673f",
+          "displayName": "高管简报（S020）"
+        },
+        {
+          "stableId": "S199",
+          "stableName": "business-model-analysis",
+          "contentDigest": "b3f82503b3d2c233f131f1b32f30cd8aaea7e4317225ff7e5aad9a6b64f6ce97",
+          "reason": "awaiting_verification",
+          "skillId": "skill-c3037d93-e6b8-42e1-9225-f47151df80da",
+          "versionId": "skill-version-c3b94ad4-58e7-47f6-9351-d6f48371957e",
+          "displayName": "商业模式分析（S199）"
+        },
+        {
+          "stableId": "S198",
+          "stableName": "okr-alignment",
+          "contentDigest": "d2d25b73b08d39f89a725d9f5d3dd4e5a09ecf68bbabc2e34e6028a8e2b3878f",
+          "reason": "awaiting_verification",
+          "skillId": "skill-a9853a4b-12cc-47ad-b5d5-ee3e375c326a",
+          "versionId": "skill-version-a12788cb-d223-4b6f-b4ad-f093c5630201",
+          "displayName": "OKR 对齐（S198）"
+        },
+        {
+          "stableId": "S010",
+          "stableName": "risk-assessment",
+          "contentDigest": "070d089fb35253464496ee86a07dec5efb6596f4f3804faaf9e581858756b946",
+          "reason": "awaiting_verification",
+          "skillId": "skill-da839ea2-9096-4313-9c74-c3212a65ec6d",
+          "versionId": "skill-version-a4aa51f0-a961-4686-a343-9120533b5ff9",
+          "displayName": "风险评估（S010）"
+        },
+        {
+          "stableId": "S196",
+          "stableName": "board-meeting-preparation",
+          "contentDigest": "c0b599dce75f7cadff2aaa54d72e6d99f6d98bcae98c161aca12c5de16be1863",
+          "reason": "awaiting_verification",
+          "skillId": "skill-96d22fa7-7f5f-4825-a1e1-b5026f72e900",
+          "versionId": "skill-version-9052c249-eb56-4a3a-8931-f919ab919d96",
+          "displayName": "董事会会议准备（S196）"
+        },
+        {
+          "stableId": "S197",
+          "stableName": "decision-logging",
+          "contentDigest": "1098bed511a612d2fa7fabd0540818b7685bc642a7f184073da7c96cbcfc4fa5",
+          "reason": "awaiting_verification",
+          "skillId": "skill-f01048f2-5d6d-4c4b-bbc3-ad369d28d941",
+          "versionId": "skill-version-cac3d04b-954e-44b1-b228-2ec59a01c4f6",
+          "displayName": "决策记账（S197）"
+        },
+        {
+          "stableId": "S007",
+          "stableName": "status-update",
+          "contentDigest": "817a4e16708b36d0ab0cf26fb8484a66016cee66e555d632ecae7b4d798860cd",
+          "reason": "awaiting_verification",
+          "skillId": "skill-b7e801de-c5b4-4bc2-b383-0244d10939e1",
+          "versionId": "skill-version-936b15bb-fabc-45c8-937a-d6afd8d1755a",
+          "displayName": "状态更新（S007）"
+        }
+      ]
+    }
+  },
+  {
+    "roleRef": "D002",
+    "stableIds": [
+      "S003",
+      "S063",
+      "S171",
+      "S169",
+      "S172",
+      "S170",
+      "S016",
+      "S020",
+      "S168",
+      "S167"
+    ],
+    "scope": {
+      "pins": [],
+      "pending": [
+        {
+          "stableId": "S003",
+          "stableName": "enterprise-search",
+          "contentDigest": "180e71f8e550429926ae8aacd543de0404efdd6c76c2f3b54ff7ce34a36a0cf5",
+          "reason": "awaiting_verification",
+          "skillId": "skill-c4147cb6-33f0-40a5-9f61-8f8be1b265d8",
+          "versionId": "skill-version-7be00d25-0e00-402c-990d-b9ae54e4da3e",
+          "displayName": "企业内部检索（S003）"
+        },
+        {
+          "stableId": "S063",
+          "stableName": "research-synthesis",
+          "contentDigest": "90f6b367d548d04cf0ecc7d462b661d109f9cb4fa4304bf1dd3f120e484a5d95",
+          "reason": "awaiting_verification",
+          "skillId": "skill-6b5d56e3-a7ac-47c3-9070-5e7e760984b7",
+          "versionId": "skill-version-79bbc325-2db6-4604-bba1-7b1759d79415",
+          "displayName": "研究综合（S063）"
+        },
+        {
+          "stableId": "S171",
+          "stableName": "evidence-review",
+          "contentDigest": "0a6364f0a8939fa83be1291685d1d79b9972135aec7baa0a299347de94a56ff0",
+          "reason": "awaiting_verification",
+          "skillId": "skill-71a8fc64-7a04-4e90-8b82-71b2dcad744b",
+          "versionId": "skill-version-a88dfadd-4b36-4eac-959e-b62cd4d1aad9",
+          "displayName": "证据评审（S171）"
+        },
+        {
+          "stableId": "S169",
+          "stableName": "knowledge-synthesis-review",
+          "contentDigest": "4c2802003b71663d045964899e3e0c62f003758ba8cf60cf79925e6e6d00c3c7",
+          "reason": "awaiting_verification",
+          "skillId": "skill-3294a757-6635-402c-aec3-6227d6471261",
+          "versionId": "skill-version-e59ebf0b-6270-428d-8ad1-f0f56f46737c",
+          "displayName": "知识综合（S169）"
+        },
+        {
+          "stableId": "S172",
+          "stableName": "data-storytelling",
+          "contentDigest": "da9711447256ad318c6474be4003c53410099cc292a3d7b5697e193f629387a0",
+          "reason": "awaiting_verification",
+          "skillId": "skill-c2dac234-7b8b-45b2-8845-28ab427b7079",
+          "versionId": "skill-version-1fb87f29-c3ee-4626-9a69-776773121992",
+          "displayName": "数据叙事（S172）"
+        },
+        {
+          "stableId": "S170",
+          "stableName": "scientific-research-planning",
+          "contentDigest": "61e8e694dfebf787648cbe72adf628d0085d80bd6484253497330418735b43c1",
+          "reason": "awaiting_verification",
+          "skillId": "skill-c455a0a9-3222-42ac-bd03-b824c2ef1877",
+          "versionId": "skill-version-1fba16cf-c0ae-423d-acbe-b8b49ae350b1",
+          "displayName": "科研规划（S170）"
+        },
+        {
+          "stableId": "S016",
+          "stableName": "knowledge-capture",
+          "contentDigest": "b778a7c4edf65ebe6045a5af1e741b45278b6516dc5763c0a4aa838dfefc1833",
+          "reason": "awaiting_verification",
+          "skillId": "skill-f68c1a35-a927-418e-b76c-ed76180873cc",
+          "versionId": "skill-version-86f54761-fc8f-439f-99ca-73f0876ecd07",
+          "displayName": "知识捕获（S016）"
+        },
+        {
+          "stableId": "S020",
+          "stableName": "executive-briefing",
+          "contentDigest": "2acb4beb39672e03fb519a7e3d89c1349e4d8980320dded42f83426f17f1f3c7",
+          "reason": "awaiting_verification",
+          "skillId": "skill-c20e35e6-02c0-480e-9855-9697f9e4d6b9",
+          "versionId": "skill-version-3f8342fc-a1a7-49e1-9d0f-c1020ff3673f",
+          "displayName": "高管简报（S020）"
+        },
+        {
+          "stableId": "S168",
+          "stableName": "trend-analysis",
+          "contentDigest": "5a868e9cf6094066580db66357b87379841ade2332701ddbff01055476f41bb0",
+          "reason": "awaiting_verification",
+          "skillId": "skill-5373278a-71ff-4b77-8ca1-3a712c321f68",
+          "versionId": "skill-version-6a5cc8a2-d8b0-424f-99fe-f359e81d55c5",
+          "displayName": "趋势分析（S168）"
+        },
+        {
+          "stableId": "S167",
+          "stableName": "market-sizing",
+          "contentDigest": "7a1ce55aa468b484f5b53358e58e98225804e6df9003e9d1014e09b6436629ce",
+          "reason": "awaiting_verification",
+          "skillId": "skill-b5ab7d92-5c0e-4960-b761-aaaeadd25a36",
+          "versionId": "skill-version-53037c0d-95d7-4dc5-bbd4-a7bc95120221",
+          "displayName": "市场规模测算（S167）"
+        }
+      ]
+    }
+  },
+  {
+    "roleRef": "D003",
+    "stableIds": [
+      "S061",
+      "S009",
+      "S064",
+      "S065",
+      "S067",
+      "S068",
+      "S069",
+      "S070",
+      "S071",
+      "S072",
+      "S073",
+      "S074",
+      "S008",
+      "S075"
+    ],
+    "scope": {
+      "pins": [],
+      "pending": [
+        {
+          "stableId": "S061",
+          "stableName": "product-discovery",
+          "contentDigest": "216b22fa7cfe08cfaa912dadc810dc88918f96c2c394cc02c7d9b26dc2dfbe4f",
+          "reason": "awaiting_verification",
+          "skillId": "skill-5ed67193-6b6b-41bb-9986-1f06146ac454",
+          "versionId": "skill-version-92da1ad3-d399-43ac-bcb3-f0d36a755282",
+          "displayName": "产品探索（S061）"
+        },
+        {
+          "stableId": "S009",
+          "stableName": "customer-research",
+          "contentDigest": "d6e9401cab699c8c517dce1798ac53f9fad6cb16ec6b819c43a603d61ef1685d",
+          "reason": "awaiting_verification",
+          "skillId": "skill-e4c3f46d-f6d9-4d6b-a2a3-47f670dc5270",
+          "versionId": "skill-version-04161daa-8b49-41f6-af90-00e5b7dfc5dc",
+          "displayName": "客户研究（S009）"
+        },
+        {
+          "stableId": "S064",
+          "stableName": "problem-framing",
+          "contentDigest": "3138587d36650bc589506d2b15e3be032a687d41fd0597533a0e35289889941b",
+          "reason": "awaiting_verification",
+          "skillId": "skill-a633a29f-7eff-4d3c-8019-79337cf48d97",
+          "versionId": "skill-version-86c3d98d-2bf1-42e7-b46f-c645c7510b31",
+          "displayName": "问题框定（S064）"
+        },
+        {
+          "stableId": "S065",
+          "stableName": "opportunity-mapping",
+          "contentDigest": "de1e4ef8a4ca3564fb2d204c2348daa3b1bc080b10eba5cba78205ce2234c5c2",
+          "reason": "awaiting_verification",
+          "skillId": "skill-9e6d2262-9572-46cd-848f-ee22a6222ddb",
+          "versionId": "skill-version-24981cbc-d063-4c19-b179-0c332ce23df8",
+          "displayName": "机会地图（S065）"
+        },
+        {
+          "stableId": "S067",
+          "stableName": "prd-spec-writing",
+          "contentDigest": "585192c7c41ce9e21a5d00ba37469093749fee43512f28c5ac84aeda84ff0059",
+          "reason": "awaiting_verification",
+          "skillId": "skill-e812eee5-daa4-4699-baed-e09d8bd9b14b",
+          "versionId": "skill-version-ccad1360-b550-4aca-80b9-55f244c26b10",
+          "displayName": "PRD 撰写（S067）"
+        },
+        {
+          "stableId": "S068",
+          "stableName": "prioritization",
+          "contentDigest": "909f5d5d2c64e58aac5f6e825eabf278e8599dd2fa46a99f14e55a2b92092512",
+          "reason": "awaiting_verification",
+          "skillId": "skill-d7eb68c4-fee6-4bf3-b2b6-df735af0fbb9",
+          "versionId": "skill-version-1ad3c1d4-bd51-4293-90cb-e5905592991a",
+          "displayName": "优先级排序（S068）"
+        },
+        {
+          "stableId": "S069",
+          "stableName": "roadmap-planning",
+          "contentDigest": "a380a8953b1831316fbf603e4d3d646d6dd1ab3c88022346439235501d449d8c",
+          "reason": "awaiting_verification",
+          "skillId": "skill-04c4bb14-c43c-402c-98e3-930565178eea",
+          "versionId": "skill-version-51e0b6c4-ece3-4062-8a4f-492d9d70a7a2",
+          "displayName": "路线图规划（S069）"
+        },
+        {
+          "stableId": "S070",
+          "stableName": "sprint-planning",
+          "contentDigest": "632e67ca8acd667882939556996556c453dd1ae9885d84ec6852ba0fbe324bd8",
+          "reason": "awaiting_verification",
+          "skillId": "skill-9802bd5f-b6fd-48aa-94ef-d31c7a32c3f0",
+          "versionId": "skill-version-08dcaf5a-1ea2-4c1d-90dc-6fb48b831eab",
+          "displayName": "冲刺规划（S070）"
+        },
+        {
+          "stableId": "S071",
+          "stableName": "experiment-design",
+          "contentDigest": "2d9ef109b651b68614423a56754caad15686f8dc57364654f2197b6a7f54501e",
+          "reason": "awaiting_verification",
+          "skillId": "skill-a7d05fc8-17e9-43fd-ba2a-73ee549ba1e0",
+          "versionId": "skill-version-63222f10-f679-4406-8048-ce2eab231012",
+          "displayName": "实验设计（S071）"
+        },
+        {
+          "stableId": "S072",
+          "stableName": "metrics-review",
+          "contentDigest": "f850ffe15397672868545d86b71181a7ac619080cda8045e2de566db95d94273",
+          "reason": "awaiting_verification",
+          "skillId": "skill-ee09da65-8df1-4394-89ab-de07badac8c6",
+          "versionId": "skill-version-7bf67521-903d-411f-b0f3-bf3df3b3e5c6",
+          "displayName": "指标复盘（S072）"
+        },
+        {
+          "stableId": "S073",
+          "stableName": "product-launch",
+          "contentDigest": "8718a7f18432378f852d59689530403e5cc762dbe4630db810fa170cd10b3b62",
+          "reason": "awaiting_verification",
+          "skillId": "skill-9595bf46-525c-4479-8ccf-4ef69e1fe950",
+          "versionId": "skill-version-b04e733c-2a9d-4d2d-9932-28b07d933b19",
+          "displayName": "产品发布（S073）"
+        },
+        {
+          "stableId": "S074",
+          "stableName": "user-activation",
+          "contentDigest": "e6938ceb5fbe4ca4ce52ec665e3afb6218b281d1c707cf359c986f628dc3e51c",
+          "reason": "awaiting_verification",
+          "skillId": "skill-7f5017bf-706f-407a-83f4-0fbcfc7f0375",
+          "versionId": "skill-version-cdc30df6-b9b3-496d-884e-eb8c1e64d45c",
+          "displayName": "用户激活分析（S074）"
+        },
+        {
+          "stableId": "S008",
+          "stableName": "competitive-analysis",
+          "contentDigest": "7d427460c3cb156dc22b2db0c9501dbc055639dc4d338ec16a06ee86ac4691d2",
+          "reason": "awaiting_verification",
+          "skillId": "skill-c87348ea-5c32-4a26-a46a-38a4f54c5a5f",
+          "versionId": "skill-version-747dacf7-d543-4885-954a-de4bb99ac8c6",
+          "displayName": "竞品分析（S008）"
+        },
+        {
+          "stableId": "S075",
+          "stableName": "design-critique",
+          "contentDigest": "4f8c53db49ecacfe83c2fe263a42da5f8d05a0b024934f96fc2205e70b8ae9b6",
+          "reason": "awaiting_verification",
+          "skillId": "skill-db621482-f832-4b94-bf56-5ce94abee407",
+          "versionId": "skill-version-c7f6e91d-3a17-47c7-b8a3-d9d27bb2cabe",
+          "displayName": "设计评审（S075）"
+        }
+      ]
+    }
+  },
+  {
+    "roleRef": "D005",
+    "stableIds": [
+      "S021",
+      "S022",
+      "S023",
+      "S024",
+      "S025",
+      "S026",
+      "S005",
+      "S028",
+      "S029",
+      "S030",
+      "S031",
+      "S032",
+      "S034",
+      "S036"
+    ],
+    "scope": {
+      "pins": [],
+      "pending": [
+        {
+          "stableId": "S021",
+          "stableName": "customer-intelligence",
+          "contentDigest": "4be1b63753441394a11aa73f8913e1c65c10f2d9fc92a6458167dfd99494b73c",
+          "reason": "awaiting_verification",
+          "skillId": "skill-3e31f506-a3f3-4927-8127-754bda489106",
+          "versionId": "skill-version-e293663d-bb60-4766-84d0-347bdc14d345",
+          "displayName": "客户情报（S021）"
+        },
+        {
+          "stableId": "S022",
+          "stableName": "account-tiering",
+          "contentDigest": "a0b4ec418875f21487fd610d1b6549a929585ff5cd47834ff79de89ebe05f2da",
+          "reason": "awaiting_verification",
+          "skillId": "skill-8b993c30-fef7-4033-a416-9e376d171e5b",
+          "versionId": "skill-version-2f572e7f-3bad-4188-aaaa-2f362965e280",
+          "displayName": "账户分层（S022）"
+        },
+        {
+          "stableId": "S023",
+          "stableName": "account-planning",
+          "contentDigest": "d84d112ea073779746627e0044a3b04e89f6b1f4df856fe5600a98c83d6cafe5",
+          "reason": "awaiting_verification",
+          "skillId": "skill-2973c5d8-4821-4519-80d5-41271049f688",
+          "versionId": "skill-version-b1e70821-e107-4677-8907-cba3643b2438",
+          "displayName": "客户计划（S023）"
+        },
+        {
+          "stableId": "S024",
+          "stableName": "prospecting",
+          "contentDigest": "39e0042c534b3f67dc97ff6a7d0ca1aed0280621174b42366dc50b654dc6389e",
+          "reason": "awaiting_verification",
+          "skillId": "skill-45fbc98a-635f-4b77-a5f8-c43f0424339e",
+          "versionId": "skill-version-b01e7598-3fce-43ab-874d-0904e68f8040",
+          "displayName": "拓客名单构建（S024）"
+        },
+        {
+          "stableId": "S025",
+          "stableName": "lead-triage",
+          "contentDigest": "c92bf1065cf41c6c3abb5f4dea0399f527de1526659327ed998a4b4eb706c87b",
+          "reason": "awaiting_verification",
+          "skillId": "skill-1b7db760-c389-4c16-838f-442ac62b7d1e",
+          "versionId": "skill-version-9dd0d8e6-9c53-4982-af69-38815088daee",
+          "displayName": "线索分诊（S025）"
+        },
+        {
+          "stableId": "S026",
+          "stableName": "outreach",
+          "contentDigest": "e6dba3139d9c2ad201f3728d2291ec051a186141141b53b47d410ed03d97c722",
+          "reason": "awaiting_verification",
+          "skillId": "skill-ac6b1abe-6856-40c5-9bd1-521fa6f04d6c",
+          "versionId": "skill-version-7575fa12-70cc-45d1-bcec-112a7b2c5e24",
+          "displayName": "外联文案起草（S026）"
+        },
+        {
+          "stableId": "S005",
+          "stableName": "meeting-prep",
+          "contentDigest": "5ba2364bee638ac162cc49f246141cc7d021d6154d71c0cb37bbb8f35e506c68",
+          "reason": "awaiting_verification",
+          "skillId": "skill-17e92edc-970a-47dc-b81c-4e9bdbc3d58f",
+          "versionId": "skill-version-08e54f93-a5ab-4eb7-9fe6-ad43d117aff3",
+          "displayName": "会前简报（S005）"
+        },
+        {
+          "stableId": "S028",
+          "stableName": "sales-call-summary",
+          "contentDigest": "d13240cbcd93d0ee56e7d5c039ec9e80f40e5c6974fb3a77b0ec7a02e7a9667d",
+          "reason": "awaiting_verification",
+          "skillId": "skill-9a4affc7-eac2-4f61-80cd-c118179ed5c1",
+          "versionId": "skill-version-e6911df5-9130-407c-a404-a53034002713",
+          "displayName": "销售通话纪要（S028）"
+        },
+        {
+          "stableId": "S029",
+          "stableName": "opportunity-update",
+          "contentDigest": "a5335577bc9c3ad6958b8723821b814f2ed548d65e3c0a983d968927ae9c405e",
+          "reason": "awaiting_verification",
+          "skillId": "skill-4598e1e3-a042-414b-823d-5595c48fc069",
+          "versionId": "skill-version-dbb5c2eb-5d16-44bc-b785-bd1a52c41917",
+          "displayName": "商机更新（S029）"
+        },
+        {
+          "stableId": "S030",
+          "stableName": "pipeline-review",
+          "contentDigest": "e3b97fa6e103aa3d4818f97f37492c4956b16561486942cd760b23f50f9326b8",
+          "reason": "awaiting_verification",
+          "skillId": "skill-573020a3-a2d2-4747-8655-faf293645d60",
+          "versionId": "skill-version-8bbf07e1-af05-494f-ba57-279e5780e71d",
+          "displayName": "管道审阅（S030）"
+        },
+        {
+          "stableId": "S031",
+          "stableName": "forecasting",
+          "contentDigest": "cbe9cedf5deaec7ad224dbbb5ae0a35a80616d7e00423646900a78301f499c50",
+          "reason": "awaiting_verification",
+          "skillId": "skill-f48ee0db-7880-4569-9254-3f982b759775",
+          "versionId": "skill-version-cb476ab5-55af-4c13-9cbe-1434a3bd0715",
+          "displayName": "预测汇总（S031）"
+        },
+        {
+          "stableId": "S032",
+          "stableName": "close-plan",
+          "contentDigest": "e9b8dd35a1d8d92fdf1b3e1ddb3898b5f7d9656e8d2479bf0256ad4592fe2b12",
+          "reason": "awaiting_verification",
+          "skillId": "skill-a09c8383-2c57-4c42-93cc-516d89fde86f",
+          "versionId": "skill-version-914c009a-dd61-4a35-b0e8-24c9b0ad908e",
+          "displayName": "成交计划（S032）"
+        },
+        {
+          "stableId": "S034",
+          "stableName": "crm-hygiene",
+          "contentDigest": "575a56d201dfa4a7a635b5c43487c2bedc4117727e6e270ea2851e6d97568e95",
+          "reason": "awaiting_verification",
+          "skillId": "skill-ac90a27f-e768-45bb-8a6d-4ced2b0a54ac",
+          "versionId": "skill-version-37d6d45b-63b8-4f3f-b617-cf15af2df2af",
+          "displayName": "CRM 卫生检查（S034）"
+        },
+        {
+          "stableId": "S036",
+          "stableName": "proposal-builder",
+          "contentDigest": "8246ce8c7a70a59b210c24fc7c78dfd5bb35c69874ddbb9162a41d1d88ce179d",
+          "reason": "awaiting_verification",
+          "skillId": "skill-28dc6f3e-4f64-4092-a599-97edf3d8f4b0",
+          "versionId": "skill-version-22a08fb2-51b8-4b2c-a032-c6a8fc8b9463",
+          "displayName": "方案/报价构建（S036）"
+        }
+      ]
+    }
+  },
+  {
+    "roleRef": "D006",
+    "stableIds": [
+      "S187",
+      "S188",
+      "S189",
+      "S190",
+      "S191",
+      "S192",
+      "S193",
+      "S194",
+      "S035",
+      "S007"
+    ],
+    "scope": {
+      "pins": [],
+      "pending": [
+        {
+          "stableId": "S187",
+          "stableName": "support-triage",
+          "contentDigest": "0d4a08985f23fd1bf94424a5effc9c4ec7e45940fc8e60171a617782e2fcd579",
+          "reason": "awaiting_verification",
+          "skillId": "skill-fb0dcc4c-4aba-4c54-bf85-5acd587c77a8",
+          "versionId": "skill-version-dec4fa27-422a-49fd-9712-8b91c30576f9",
+          "displayName": "支持分诊（S187）"
+        },
+        {
+          "stableId": "S188",
+          "stableName": "draft-support-response",
+          "contentDigest": "c8ea8706927de69d4cc64d4f015765ca8b5948703c2c573eb8a5c958fa112b31",
+          "reason": "awaiting_verification",
+          "skillId": "skill-4f0e7f92-c5f3-44e7-9ed1-eb4edc298e5d",
+          "versionId": "skill-version-99fc883b-9fb7-4f00-9e4e-34f8e22b7fd7",
+          "displayName": "支持回复起草（S188）"
+        },
+        {
+          "stableId": "S189",
+          "stableName": "customer-escalation",
+          "contentDigest": "b64d5926da64bd8c91a142530299dbe4fa5aeab665a27991c94d384030131a0b",
+          "reason": "awaiting_verification",
+          "skillId": "skill-a1276b9a-2f2b-436c-b216-42ef2667f051",
+          "versionId": "skill-version-b7be8536-f3fd-4a0f-a2ec-2180dae9a3b0",
+          "displayName": "客户升级（S189）"
+        },
+        {
+          "stableId": "S190",
+          "stableName": "kb-article",
+          "contentDigest": "3e3b497e92f9742dfe94900d93d9b1f9361e97a65f0739c68fe062fb118f6449",
+          "reason": "awaiting_verification",
+          "skillId": "skill-91dfc780-0dad-4aba-b7bd-aca95a149a4f",
+          "versionId": "skill-version-73156e8e-170b-4ad9-b99b-220c310a059e",
+          "displayName": "知识库文章（S190）"
+        },
+        {
+          "stableId": "S191",
+          "stableName": "qbr-preparation",
+          "contentDigest": "89f6aae387178e22f9e968ff87b2acc3b1abb7a89cc277a657c7997b67e819b7",
+          "reason": "awaiting_verification",
+          "skillId": "skill-efd82eab-038c-467f-a3cc-461d0671317e",
+          "versionId": "skill-version-5886622a-07fa-4378-a0bd-22ad5590d98c",
+          "displayName": "QBR 准备（S191）"
+        },
+        {
+          "stableId": "S192",
+          "stableName": "renewal-risk",
+          "contentDigest": "19962b9b97d1817a865d11fb3e602542e515ee139dd2c6b537702cd053a4e40e",
+          "reason": "awaiting_verification",
+          "skillId": "skill-6ac9f903-b8e8-4222-ac9d-cafabaccea40",
+          "versionId": "skill-version-fee8f995-389a-4db8-b35b-cfadb19f4320",
+          "displayName": "续约风险挽留方案（S192）"
+        },
+        {
+          "stableId": "S193",
+          "stableName": "voice-of-customer",
+          "contentDigest": "35423581d5e9db6d2a04271a2d0520151f7fa4c3f476d913e5883761cb7d4132",
+          "reason": "awaiting_verification",
+          "skillId": "skill-3e3cac92-1b19-4bd9-b097-0c4869d6ad46",
+          "versionId": "skill-version-b2ab96ea-692b-4eb6-ae3d-55363cd3f364",
+          "displayName": "客户声音（S193）"
+        },
+        {
+          "stableId": "S194",
+          "stableName": "support-operations",
+          "contentDigest": "b49002f631808f228a50f89ffbe32db3750ce7318c19b34a314fdb9a54e2bbb3",
+          "reason": "awaiting_verification",
+          "skillId": "skill-029b8568-aaa4-4c05-ae80-043b98fabb2c",
+          "versionId": "skill-version-d2ea298c-92f8-4a50-b216-6e7fe0eb099f",
+          "displayName": "支持运营（S194）"
+        },
+        {
+          "stableId": "S035",
+          "stableName": "customer-health",
+          "contentDigest": "d05222f972fec25dc18e3efa3f866683caf2549faf787fd0513272534b84e9c2",
+          "reason": "awaiting_verification",
+          "skillId": "skill-d082ab74-85d7-4728-8d40-adfe5fc74e24",
+          "versionId": "skill-version-71b9ceed-977a-4b94-abb5-21f6c331240b",
+          "displayName": "客户健康度（S035）"
+        },
+        {
+          "stableId": "S007",
+          "stableName": "status-update",
+          "contentDigest": "817a4e16708b36d0ab0cf26fb8484a66016cee66e555d632ecae7b4d798860cd",
+          "reason": "awaiting_verification",
+          "skillId": "skill-b7e801de-c5b4-4bc2-b383-0244d10939e1",
+          "versionId": "skill-version-936b15bb-fabc-45c8-937a-d6afd8d1755a",
+          "displayName": "状态更新（S007）"
+        }
+      ]
+    }
+  },
+  {
+    "roleRef": "D007",
+    "stableIds": [
+      "S141",
+      "S142",
+      "S143",
+      "S144",
+      "S145",
+      "S148",
+      "S153",
+      "S154",
+      "S155",
+      "S010"
+    ],
+    "scope": {
+      "pins": [],
+      "pending": [
+        {
+          "stableId": "S141",
+          "stableName": "project-planning",
+          "contentDigest": "769e48d30443807bcaefc75bf56bf003308a7ce77cd1aaabe970f82826d5e03b",
+          "reason": "awaiting_verification",
+          "skillId": "skill-7e79f09a-2ce6-4e67-994c-c3232cb1ed5c",
+          "versionId": "skill-version-f5f9f83d-b40a-44fa-ad8f-9561b728f6f9",
+          "displayName": "立项受理与项目章程（S141）"
+        },
+        {
+          "stableId": "S142",
+          "stableName": "work-item-management",
+          "contentDigest": "174d3883c59fffc49c1445eac45b4dc4ac1de1448f49d51c7f2e4f97268ebce6",
+          "reason": "awaiting_verification",
+          "skillId": "skill-2c37a3d9-1bd5-4d6e-9f10-564a9b384979",
+          "versionId": "skill-version-c7058972-73f3-4564-ab89-dd937ceb110b",
+          "displayName": "工作项管理（S142）"
+        },
+        {
+          "stableId": "S143",
+          "stableName": "status-reporting",
+          "contentDigest": "8302f978eb2a702935aafd416ec9ec439e8c78148ee89177da608df8d04e6544",
+          "reason": "awaiting_verification",
+          "skillId": "skill-10b3ca04-3c5b-4856-a52f-dcba2daf9f62",
+          "versionId": "skill-version-3807c3fb-5f0f-41d3-baf1-33f084cb291a",
+          "displayName": "基线偏差状态汇报（S143）"
+        },
+        {
+          "stableId": "S144",
+          "stableName": "capacity-planning",
+          "contentDigest": "2689f7aa391becfa5734112c6da099478f43f14cca1a9f1368d7be82c94db83b",
+          "reason": "awaiting_verification",
+          "skillId": "skill-91fc3afb-ea74-40c5-a610-4ec01fb31d40",
+          "versionId": "skill-version-e0bbb336-f89d-409b-9d5f-788951c3b924",
+          "displayName": "容量规划（S144）"
+        },
+        {
+          "stableId": "S145",
+          "stableName": "change-request",
+          "contentDigest": "5b9113a8d791c2df1929cb9d5428a2af265e7b37649ff7de32cd844c6fc2e239",
+          "reason": "awaiting_verification",
+          "skillId": "skill-5263b084-a5b9-42d7-ba64-f443a8c80b97",
+          "versionId": "skill-version-86483a65-0cba-43b3-802c-901eb4aaad4b",
+          "displayName": "变更请求（S145）"
+        },
+        {
+          "stableId": "S148",
+          "stableName": "process-documentation",
+          "contentDigest": "8139453335ef2f7f8279867f11c501f2cd25df55135b850a9ac70b12e77d25bf",
+          "reason": "awaiting_verification",
+          "skillId": "skill-81185928-bd2f-449d-b379-b03031fba5e1",
+          "versionId": "skill-version-cddff882-2610-4509-b986-8ac9488c05ec",
+          "displayName": "流程说明文档（S148）"
+        },
+        {
+          "stableId": "S153",
+          "stableName": "meeting-facilitation",
+          "contentDigest": "9e53ead0152b1dfb7eeae68481dd2b7bc1afa882535f8389cb8483a74cd2e5a8",
+          "reason": "awaiting_verification",
+          "skillId": "skill-b230e7e8-33b3-4d0a-a3e4-743371ea7aa4",
+          "versionId": "skill-version-c6bd51d5-fa75-4e16-8043-4bbce03085c4",
+          "displayName": "会议主持与引导（S153）"
+        },
+        {
+          "stableId": "S154",
+          "stableName": "execution-plan",
+          "contentDigest": "8a41fdcc6d24eb125fb2ef4a203aff2d77ef0ff428acdb6dc6bdfd9f007fedfc",
+          "reason": "awaiting_verification",
+          "skillId": "skill-5f61ef22-62fb-420c-92fd-e33a037308a5",
+          "versionId": "skill-version-7867dab9-2fd4-43bd-90c6-643a1af0ec42",
+          "displayName": "执行计划（S154）"
+        },
+        {
+          "stableId": "S155",
+          "stableName": "business-review",
+          "contentDigest": "874b1e7e9f6b4dc0c5b2b413b5ab848226bf0f9f04965af888ab3793ee095b22",
+          "reason": "awaiting_verification",
+          "skillId": "skill-aaf5fd99-1ddc-45dd-8a90-95a429003455",
+          "versionId": "skill-version-494757d9-ac80-48da-8899-caec70364549",
+          "displayName": "业务复盘（S155）"
+        },
+        {
+          "stableId": "S010",
+          "stableName": "risk-assessment",
+          "contentDigest": "070d089fb35253464496ee86a07dec5efb6596f4f3804faaf9e581858756b946",
+          "reason": "awaiting_verification",
+          "skillId": "skill-da839ea2-9096-4313-9c74-c3212a65ec6d",
+          "versionId": "skill-version-a4aa51f0-a961-4686-a343-9120533b5ff9",
+          "displayName": "风险评估（S010）"
+        }
+      ]
+    }
+  },
+  {
+    "roleRef": "D011",
+    "stableIds": [
+      "S062",
+      "S009",
+      "S064",
+      "S065",
+      "S066",
+      "S071",
+      "S063",
+      "S075",
+      "S018"
+    ],
+    "scope": {
+      "pins": [],
+      "pending": [
+        {
+          "stableId": "S062",
+          "stableName": "user-interview-planning",
+          "contentDigest": "022b81bd1f7ce6e13171382a0e46fa4145340db2358beb8d4d6c881e30e5e971",
+          "reason": "awaiting_verification",
+          "skillId": "skill-37c68edc-f468-4476-9d20-4f4f05913b5c",
+          "versionId": "skill-version-b335e5b9-8d19-44e0-abb7-76d59e242417",
+          "displayName": "用户访谈规划（S062）"
+        },
+        {
+          "stableId": "S009",
+          "stableName": "customer-research",
+          "contentDigest": "d6e9401cab699c8c517dce1798ac53f9fad6cb16ec6b819c43a603d61ef1685d",
+          "reason": "awaiting_verification",
+          "skillId": "skill-e4c3f46d-f6d9-4d6b-a2a3-47f670dc5270",
+          "versionId": "skill-version-04161daa-8b49-41f6-af90-00e5b7dfc5dc",
+          "displayName": "客户研究（S009）"
+        },
+        {
+          "stableId": "S064",
+          "stableName": "problem-framing",
+          "contentDigest": "3138587d36650bc589506d2b15e3be032a687d41fd0597533a0e35289889941b",
+          "reason": "awaiting_verification",
+          "skillId": "skill-a633a29f-7eff-4d3c-8019-79337cf48d97",
+          "versionId": "skill-version-86c3d98d-2bf1-42e7-b46f-c645c7510b31",
+          "displayName": "问题框定（S064）"
+        },
+        {
+          "stableId": "S065",
+          "stableName": "opportunity-mapping",
+          "contentDigest": "de1e4ef8a4ca3564fb2d204c2348daa3b1bc080b10eba5cba78205ce2234c5c2",
+          "reason": "awaiting_verification",
+          "skillId": "skill-9e6d2262-9572-46cd-848f-ee22a6222ddb",
+          "versionId": "skill-version-24981cbc-d063-4c19-b179-0c332ce23df8",
+          "displayName": "机会地图（S065）"
+        },
+        {
+          "stableId": "S066",
+          "stableName": "product-brainstorming",
+          "contentDigest": "4df53895bfb6a3ad38387fdb6962b5f7b9201b8610c4f49d2280f91b28c1a96d",
+          "reason": "awaiting_verification",
+          "skillId": "skill-f355e33e-f1a1-46af-8e99-d6bafaf4c3b6",
+          "versionId": "skill-version-f177975a-7c25-4fa3-9177-f50f31199944",
+          "displayName": "产品头脑风暴（S066）"
+        },
+        {
+          "stableId": "S071",
+          "stableName": "experiment-design",
+          "contentDigest": "2d9ef109b651b68614423a56754caad15686f8dc57364654f2197b6a7f54501e",
+          "reason": "awaiting_verification",
+          "skillId": "skill-a7d05fc8-17e9-43fd-ba2a-73ee549ba1e0",
+          "versionId": "skill-version-63222f10-f679-4406-8048-ce2eab231012",
+          "displayName": "实验设计（S071）"
+        },
+        {
+          "stableId": "S063",
+          "stableName": "research-synthesis",
+          "contentDigest": "90f6b367d548d04cf0ecc7d462b661d109f9cb4fa4304bf1dd3f120e484a5d95",
+          "reason": "awaiting_verification",
+          "skillId": "skill-6b5d56e3-a7ac-47c3-9070-5e7e760984b7",
+          "versionId": "skill-version-79bbc325-2db6-4604-bba1-7b1759d79415",
+          "displayName": "研究综合（S063）"
+        },
+        {
+          "stableId": "S075",
+          "stableName": "design-critique",
+          "contentDigest": "4f8c53db49ecacfe83c2fe263a42da5f8d05a0b024934f96fc2205e70b8ae9b6",
+          "reason": "awaiting_verification",
+          "skillId": "skill-db621482-f832-4b94-bf56-5ce94abee407",
+          "versionId": "skill-version-c7f6e91d-3a17-47c7-b8a3-d9d27bb2cabe",
+          "displayName": "设计评审（S075）"
+        },
+        {
+          "stableId": "S018",
+          "stableName": "process-mapping",
+          "contentDigest": "c4450b0f829e0a61e1dc5a3740e950b09e95d7cfb1744c54b1665ea08d0e4c09",
+          "reason": "awaiting_verification",
+          "skillId": "skill-3b9669a9-081e-4559-b715-5abda976b510",
+          "versionId": "skill-version-e7e3624a-b5b6-4f0f-9e4e-c0cdbf39f995",
+          "displayName": "流程建模（S018）"
+        }
+      ]
+    }
+  }
+]

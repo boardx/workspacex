@@ -1,0 +1,44 @@
+[
+  {
+    "roleRef": "D001",
+    "threadId": "thr-e7ef9651-be93-47b0-ba50-c5d778923c31",
+    "runId": "eca7dd4f-f42d-4135-a1cc-802e229db0c3",
+    "resultMessageId": "3c6a5c06-84bd-49d8-8a17-2620c70915d6"
+  },
+  {
+    "roleRef": "D002",
+    "threadId": "thr-eb24bd63-f03a-4386-a48d-8145116158f5",
+    "runId": "0215ab32-e1ac-45e5-b447-5be386090ac6",
+    "resultMessageId": "942ef573-a4a9-44a0-9568-0f45747e4c9c"
+  },
+  {
+    "roleRef": "D003",
+    "threadId": "thr-0f3b6ad3-9b94-4dfc-a34e-cb76a3c7f5e9",
+    "runId": "8a153eea-0cfc-4c56-8cdc-a21fbf3504e1",
+    "resultMessageId": "80431ddf-f315-4de9-8541-45286f365196"
+  },
+  {
+    "roleRef": "D005",
+    "threadId": "thr-f0870117-d0b3-4a8d-951d-ebd7039e91a3",
+    "runId": "5e660945-c30a-4260-b950-f04c633d3787",
+    "resultMessageId": "0257f96e-2cb6-4d7c-b638-628721313508"
+  },
+  {
+    "roleRef": "D006",
+    "threadId": "thr-ea5c9ec7-7195-402e-b234-dd1ba45b3fd1",
+    "runId": "a9b23b77-759a-4dea-9103-aa7f05c33715",
+    "resultMessageId": "d63f2072-4739-4504-8ef6-53e74dd49c77"
+  },
+  {
+    "roleRef": "D007",
+    "threadId": "thr-6b61d321-b996-406d-8005-ad936ee033a9",
+    "runId": "a54a6b48-8b74-448b-9e24-e52a4682d214",
+    "resultMessageId": "c9553dae-8873-44ec-86e9-5d9fcdabfefe"
+  },
+  {
+    "roleRef": "D011",
+    "threadId": "thr-cfafd66b-adaf-46e7-a53d-1244a28af7d8",
+    "runId": "adf08781-cbd1-4c31-8598-c78395642aaa",
+    "resultMessageId": "9f6fd6e9-0265-4630-8f91-950de5cd254d"
+  }
+]

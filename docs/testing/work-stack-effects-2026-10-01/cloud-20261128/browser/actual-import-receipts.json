@@ -1,0 +1,56 @@
+[
+  {
+    "path": "/admin/skills/starter-pack-imports",
+    "packId": "work-research",
+    "packVersion": "1.0.0",
+    "status": 201
+  },
+  {
+    "path": "/admin/skills/starter-pack-imports",
+    "packId": "work-product",
+    "packVersion": "1.0.0",
+    "status": 201
+  },
+  {
+    "path": "/admin/skills/starter-pack-imports",
+    "packId": "work-operations",
+    "packVersion": "1.0.0",
+    "status": 201
+  },
+  {
+    "path": "/admin/skills/starter-pack-imports",
+    "packId": "work-executive",
+    "packVersion": "1.0.0",
+    "status": 201
+  },
+  {
+    "path": "/admin/skills/starter-pack-imports",
+    "packId": "work-customer-success",
+    "packVersion": "1.0.0",
+    "status": 201
+  },
+  {
+    "path": "/admin/skills/starter-pack-imports",
+    "packId": "work-resolution",
+    "packVersion": "1.0.0",
+    "status": 201
+  },
+  {
+    "path": "/admin/skills/starter-pack-imports",
+    "packId": "work-engineering",
+    "packVersion": "1.0.0",
+    "status": 201
+  },
+  {
+    "path": "/admin/skills/starter-pack-imports",
+    "packId": "work-sales",
+    "packVersion": "1.1.0",
+    "status": 201
+  },
+  {
+    "path": "/admin/agents/starter-pack-imports",
+    "packId": "official-digitalhuman-roles",
+    "packVersion": "2.0.0",
+    "status": 201
+  }
+]

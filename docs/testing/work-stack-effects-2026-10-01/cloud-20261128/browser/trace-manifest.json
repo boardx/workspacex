@@ -1,0 +1,12 @@
+[
+  {
+    "path": "apps/web/test-results/work-stack-browser/digital-human-journey-offi-47b1f-independent-persisted-chats-work-stack-digital-human/trace.zip",
+    "sha256": "50a6c974744daeb6863d40e0f7b43fcb5f83c090ecc294824911ce2bd6936d7f",
+    "bytes": 40681698
+  },
+  {
+    "path": "apps/web/test-results/work-stack-browser/w029-browser-journey-W029--aba08-ns-persisted-PRD-and-reload-work-stack-workflow/trace.zip",
+    "sha256": "9bcf2786c039401a27aa6ec1d96284dbca212018211412f30ff1f9d67309e567",
+    "bytes": 8586075
+  }
+]

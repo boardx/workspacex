@@ -1,0 +1,12 @@
+{
+  "stats": {
+    "startTime": "2026-11-28T15:26:54.471Z",
+    "duration": 480844.455,
+    "expected": 2,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "baseline": "c694d0dea1d30e9c1757a66677b19a288f6a839e",
+  "codeCommit": "9fba374d57e60318b9beb41d8438472ee972c4d8"
+}

@@ -199,12 +199,21 @@ flowchart TD
 
 | 轮次 | 依赖与目标 | 既有验收与出口 | 状态 / 下一动作 |
 |---|---|---|---|
-| CLOUD-R1 | 当前 develop；组织管理员真实启用→普通成员目录/卡片详情→选角色→消息/run 回执→刷新 | A03、B19/T19；真实 Chromium+Next+Nest+隔离 PG/Redis，回环上游只证明技术链路；无角色/跨权限分支独立报告 | IN_PROGRESS；先修过时入口，标准浏览器入口实跑，再据实际 run 契约核对模型断言 |
-| CLOUD-R2 | R1；D002 精确角色版本、Skill pins/pending、执行证据与产物 | B18–B20、A04/C06；读取真实固定字节与版本，待验证保持不可用；领域质量需真实模型，缺凭据 BLOCKED | NOT_RUN；复用 R1 已冻结版本定位 D002/S003，不伪造已验证 Skill |
-| CLOUD-R3 | R1/R2；优先 D003/W029 四审批、16阶段、PRD与刷新回执；评估 W001 差距 | B16/B17、A05；真实隔离库持久化与 finalized effects；旧 W001 6/6 仅历史组件线索 | NOT_RUN；先跑既有 w029-browser-journey，再比较 W001 注册/契约/执行入口 |
-| CLOUD-R4 | R1；MCP/D005 最小权限实际只读查询与工具收据、刷新追溯 | A06、D005 基础链；完整销售/CRM仍 DEFERRED；不写 CRM、不发邮件；未注册销售 Workflow 不绕过 | NOT_RUN；先核实 MCP 只读工具注册与授权；可用合成只读样板，不冒充完整销售流程 |
-| CLOUD-R5 | R1–R4 证据；扩大已验证角色覆盖，目录/任务入口/版本/记录/拒绝分支统一回归 | A07/A08/A11–A13、C03–C06；每角色/Skill精确版本和独立状态；无报告不得 PASS | NOT_RUN；复用 skills-all 清单重新生成当前库存及差距，不承诺五轮完成64/200 |
+| CLOUD-R1 | 当前 develop；组织管理员真实启用→普通成员目录/卡片详情→选角色→消息/run 回执→刷新 | A03、B19/T19；真实 Chromium+Next+Nest+隔离 PG/Redis，回环上游只证明技术链路；无角色/跨权限分支独立报告 | TECHNICAL_PASS；本SHA七角色普通成员真实浏览器58.3s通过，系统deep-agent/loopback-echo回执、范围、刷新恢复通过；辅助追问建议503另记未通过 |
+| CLOUD-R2 | R1；D002 精确角色版本、Skill pins/pending、执行证据与产物 | B18–B20、A04/C06；读取真实固定字节与版本，待验证保持不可用；领域质量需真实模型，缺凭据 BLOCKED | BLOCKED；本轮真实profile D002可用0/待验证10（全七角色pins均0）；精确候选version/digest已留证；缺真实模型/验证，不伪造pin或执行专业任务 |
+| CLOUD-R3 | R1/R2；优先 D003/W029 四审批、16阶段、PRD与刷新回执；评估 W001 差距 | B16/B17、A05；真实隔离库持久化与 finalized effects；旧 W001 6/6 仅历史组件线索 | PARTIAL；W029 v2真实组织管理员浏览器四审批/16阶段/两finalized回执/PRD刷新通过（10.2s）；W001当前真实PG回环6/6通过，v2已注册但浏览器全链及专业质量仍缺 |
+| CLOUD-R4 | R1；MCP/D005 最小权限实际只读查询与工具收据、刷新追溯 | A06、D005 基础链；完整销售/CRM仍 DEFERRED；不写 CRM、不发邮件；未注册销售 Workflow 不绕过 | PARTIAL；MCP合成HTTPS只读协议5/5通过，未接D005浏览器/持久化收据；默认图无销售注册，不绕过 |
+| CLOUD-R5 | R1–R4 证据；扩大已验证角色覆盖，目录/任务入口/版本/记录/拒绝分支统一回归 | A07/A08/A11–A13、C03–C06；每角色/Skill精确版本和独立状态；无报告不得 PASS | PARTIAL；原清单刷新+check通过，200项当前0PASS/55FAIL/28BLOCKED/117NOT_IMPLEMENTED；统一发布/浏览器门尚未完成 |
 
 重排理由：当前浏览器用例在组织权限入口与卡片交互上已落后源码，先修验收入口可避免将陈旧测试当产品故障；保留已有七角色样本，优先 D002/D003/D005 深链，实时语音不作为本次第一轮前置条件。历史第16轮 3/3 不转记为此 SHA 的通过。
 
 本轮命令、退出状态与交接见 [cloud-20261128/README.md](cloud-20261128/README.md)，此处是唯一五轮状态账。
+
+
+### 云端本轮终态与后续入口（2026-11-28）
+
+- 原标准入口两次启动失败均0测试，保留失败日志；基础环境恢复后原隔离外壳+真实PG/Redis/MinIO+生产Next/Nest+Chromium运行 **2/2 PASS，0 skip / 0 flaky，exit 0**。源码为上述develop基线加本分支测试修订，不计旧Mac结果。七角色与W029属于回环技术验收，不是真实模型专业质量。
+- 当前固定回执与profile JSON、截图、trace SHA256清单位于 [cloud-20261128/browser](cloud-20261128/browser)；完整trace仍保留 `apps/web/test-results/work-stack-browser`（共约47MB的zip，未塞入Git）。7个真实run均有精确agentVersionId、独立threadId/resultMessageId、deep-agent/loopback-echo与succeeded。
+- 完整三条业务链仍只有产品W029技术链已有浏览器证据；D002/W001、D005/MCP角色浏览器全链均未完成，不能报3/3。真实模型质量三者均未验。
+- 后续优先CLOUD-R2：按已导出D002的10个候选精确版本、digest核验S003及运行权限/验证证据；缺凭据保持BLOCKED，不改验证状态或远端许可。然后补W001真实浏览器入口与产物回读。R4只能从最小只读工具接线开始，默认无销售图注册，不改CRM、不外发。R5延续当前200项逐版本库存，不复制旧56FAIL/27BLOCKED聚合。
+- 附带发现：普通对话后辅助追问建议模型调用失败/503，另有uptime probe down日志，未纳入本轮通过；下一次应单独诊断配置与供应方契约，不得靠主消息通过把它们勾选。协调网关未配置仍为独立环境阻塞。
