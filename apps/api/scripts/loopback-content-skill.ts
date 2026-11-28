@@ -10,11 +10,11 @@
  */
 import { CONTENT_SKILL_REPLY_INSTRUCTION } from "../src/application/work-content/content-skill-runner";
 
-export function isContentSkillRequest(system: unknown): boolean {
+export function isContentSkillRequest(system: unknown): system is string {
   return typeof system === "string" && system.startsWith("Workflow ") && system.includes(CONTENT_SKILL_REPLY_INSTRUCTION);
 }
 
-export function contentSkillReply(userText: string): string {
+export function contentSkillReply(userText: string, system?: string): string {
   let stageId = "stage";
   let skill = "skill";
   try {
@@ -23,6 +23,15 @@ export function contentSkillReply(userText: string): string {
     if (typeof u.skill === "string" && u.skill) skill = u.skill;
   } catch {
     /* 非 JSON 用户消息：仍回合法形状 */
+  }
+  // Explicit W001-only synthetic evidence; never an external search or a
+  // quality evaluation. The production runner still reads pinned Skill bytes.
+  if (system?.startsWith("Workflow W001 stage ")) {
+    const claim = { text: "合成 Atlas 样本中，12 条反馈有 7 条涉及首次导入。",
+      evidenceRefs: ["synthetic:cloud-r2-atlas"], confidence: "low" };
+    return JSON.stringify({ loopback: true, stageId, skill,
+      materials: [{ ref: "synthetic:cloud-r2-atlas", text: claim.text }],
+      claims: [claim], risks: [], title: "合成 Atlas 导入研究简报" });
   }
   return JSON.stringify({
     loopback: true,

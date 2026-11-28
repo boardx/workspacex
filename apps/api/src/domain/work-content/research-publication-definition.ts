@@ -8,3 +8,13 @@ export function researchPublicationDefinition() {
     ? { ...stage, humanGate: { approverRoles: ["admin"], approverUserIds: [], allowSelfApproval: false, onDenyStageId: null } }
     : stage.stageId === "publish" ? { ...stage, capabilityCategories: ["artifact.write" as const], sideEffect: "write" as const } : stage) };
 }
+
+/** Keep v1/v2 immutable; the real role entry needs a question before starting. */
+export function researchInputDefinition() {
+  const definition = researchPublicationDefinition();
+  return { ...definition, version: 3, graphRef: "research-to-brief:3", inputSchema: {
+    type: "object", required: ["question"], properties: {
+      question: { type: "string", title: "研究问题", minLength: 1, maxLength: 2000 },
+    },
+  } };
+}

@@ -633,7 +633,7 @@ const server = createServer((req, res) => {
      * 影响面：正文里不带那个哨兵的请求，走到的分支与改动前逐字节相同。
      */
     // 内容线 Skill 阶段（W029 等）：runner 只收单个 JSON 对象，回显前缀会让阶段必然失败。
-    const contentReply = isContentSkillRequest(researchSystem) ? contentSkillReply(echoed) : null;
+    const contentReply = isContentSkillRequest(researchSystem) ? contentSkillReply(echoed, researchSystem) : null;
     const fullText = loopbackAidtProblemReply(echoed) ?? contentReply ?? surveyReply ?? loopbackInterviewWorkflow(typeof researchSystem === "string" ? researchSystem : "", echoed) ?? researchReply ?? (isKgExtractionRequest(parsed.messages)
       ? EMPTY_KG_EXTRACTION_REPLY
       : isFollowUpSuggestionsRequest(parsed.messages)

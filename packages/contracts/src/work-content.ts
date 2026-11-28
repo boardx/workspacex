@@ -196,7 +196,7 @@ export const DeferredProposal = z
 
 export const WorkContentOutput = z.discriminatedUnion("kind", [ResearchBrief, DataNeedsStatement, PrdArtifact, DiscoveryArtifact]);
 
-/** W029 immutable file receipt; storage keys remain server-side. */
+/** Immutable workflow file receipt (W029 PRD / published W001 brief); storage keys remain server-side. */
 export const PrdFileReceipt = z.object({
   artifactId: z.string().min(1), versionId: z.string().min(1), versionNumber: z.number().int().positive(),
   materializedKeys: z.array(z.string().min(1)).length(2), contentHash: Sha256Digest,
@@ -361,7 +361,7 @@ export const operations = {
         instanceId: z.string(),
         outcome: WorkContentOutcome,
         output: WorkContentOutput.nullable(),
-        /** Present only for file-backed W029 outputs; bytes are reopened from the immutable version. */
+        /** File-backed PRD / published research brief; bytes reopen from the immutable version. */
         file: SavedPrdFile.optional(),
         crmItems: z.array(LeadDecisionItemView), // 非销售线为空
         manualChecklist: z.array(z.string()), // A5 / W013 决策 6

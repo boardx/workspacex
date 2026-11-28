@@ -129,7 +129,7 @@ export function WorkflowOutputViewer({ instanceId, outputId }: WorkflowOutputVie
         </div>
       )}
 
-      {output.file && output.output?.kind === "prd" ? <SavedPrdFileView file={output.file} title={output.output.title} /> : null}
+      {output.file && (output.output?.kind === "prd" || output.output?.kind === "research_brief") ? <SavedPrdFileView file={output.file} title={output.output.title} /> : null}
 
       {output.manualChecklist.length > 0 ? (
         <Block title="待人工核对" testId="workflow-output-checklist">

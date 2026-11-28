@@ -217,3 +217,16 @@ flowchart TD
 - 完整三条业务链仍只有产品W029技术链已有浏览器证据；D002/W001、D005/MCP角色浏览器全链均未完成，不能报3/3。真实模型质量三者均未验。
 - 后续优先CLOUD-R2：按已导出D002的10个候选精确版本、digest核验S003及运行权限/验证证据；缺凭据保持BLOCKED，不改验证状态或远端许可。然后补W001真实浏览器入口与产物回读。R4只能从最小只读工具接线开始，默认无销售图注册，不改CRM、不外发。R5延续当前200项逐版本库存，不复制旧56FAIL/27BLOCKED聚合。
 - 附带发现：普通对话后辅助追问建议模型调用失败/503，另有uptime probe down日志，未纳入本轮通过；下一次应单独诊断配置与供应方契约，不得靠主消息通过把它们勾选。协调网关未配置仍为独立环境阻塞。
+
+
+### CLOUD-R2 续研开工（基线5fce21c，2026-11-28）
+
+- 候选优先核对S169 knowledge-synthesis-review@1.0.0：本地SKILL.md及starter坐标、sha256已记录；仅有Apache-2.0/MIT来源声明，无本地上游clone/license字节，且strict机器schema无效、无当前G5通过记录。因此没有标verified、没有改官方pin、没有代做生产发布审批；按用户允许的退路执行D002→W001技术切片。
+- CLOUD-R2-W001-INPUT：v2的inputSchema仅object，UI提交{}，scope代码要求question；新增v3必填研究问题，保持v1/v2字节契约与独立审阅门。原始验证v2接受空输入/v3拒绝的反证纳入专项。
+- CLOUD-R2-W001-FILE：Workflow不是agent_run，修复简报版本creatorKind为发起用户，AI/synthesized及来源provenance仍保留，不伪造run、不放宽数据库约束。
+- CLOUD-R2-W001-READBACK：原接口仅读产品persist；新增只在W001 publish成功后读已审阅简报，并校验不可变版本及对象hash。分发停在门上仍with_holds，未发布/损坏文件不展示；产品/探索回归另跑。
+- 受控边界：W001-only回环适配器返回明确synthetic Atlas材料与引用；真实ModelContentSkillRunner、PgContentSkillInstructions、Workflow门/副作用/PG/原生文件均保留。本路径走既有Workflow固定版本解析器（published且非deprecated），不同于官方角色direct Skill的verified/G5门；不把Workflow运行结果回填官方Skill可用。
+- CLOUD-R2-FOLLOWUP（独立待核）：第一轮普通对话后7次辅助追问503及uptime probe down原日志保留。未诊断原因、未修、未报PASS，不阻断本轮受控W001检查。
+- 当前新浏览器用例运行中；命令/候选来源/失败与结果留在原证据目录round2，不另建总表。
+
+- 第二轮浏览器首跑0测试失败：测试跨包导入migrationConfig把cloud-deploy带入Next类型检查，缺NODE_ENV报错；已移除跨包配置导入，按原迁移测试默认凭据只读本次wsx_隔离库，断言loopback host。第二次使用独立work-stack-research配置重跑。旧临时trace目录被首跑清理，第一轮Git中的截图/JSON/日志仍在；不重跑Mac补证、不冒认第二轮trace。

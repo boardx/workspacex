@@ -21,11 +21,20 @@ const call = (stageId: string) => ({
 const loopbackPort = (seen: string[]): ModelCallPort => ({
   complete: async (req: { system: string; user: string }) => {
     seen.push(req.system);
-    return { text: isContentSkillRequest(req.system) ? contentSkillReply(req.user) : `[loopback] ${req.user}` };
+    return { text: isContentSkillRequest(req.system) ? contentSkillReply(req.user, req.system) : `[loopback] ${req.user}` };
   },
 }) as unknown as ModelCallPort;
 
 describe("loopback content-skill reply", () => {
+  it("runs W001 through the real content runner with explicitly synthetic cited materials", async () => {
+    const seen: string[] = [];
+    const out = await new ModelContentSkillRunner(loopbackPort(seen), agents, skills).run({ ...call("search"),
+      workflowId: "W001", skillId: "S003", input: { question: "合成 Atlas 导入反馈" } });
+    expect(seen[0]).toContain("Workflow W001 stage search: run Skill S003@1.0.0.");
+    expect(out).toMatchObject({ loopback: true, materials: [{ ref: "synthetic:cloud-r2-atlas" }],
+      claims: [{ evidenceRefs: ["synthetic:cloud-r2-atlas"], confidence: "low" }] });
+    expect(contentSkillReply(JSON.stringify({ stageId: "search" }))).not.toContain("synthetic:cloud-r2-atlas");
+  });
   it("recognises the runner's own stage prompt and returns one JSON object valid for every W029 stage contract", async () => {
     const seen: string[] = [];
     const out = await new ModelContentSkillRunner(loopbackPort(seen), agents, skills).run(call("frame"));

@@ -1,4 +1,4 @@
-import { researchPublicationDefinition } from "../../domain/work-content/research-publication-definition";
+import { researchPublicationDefinition, researchInputDefinition } from "../../domain/work-content/research-publication-definition";
 import { publishResearchBrief } from "../../application/work-content/research-brief-publication";
 import type { MaterializeDeps } from "../../application/artifact/materialize-artifact";
 /**
@@ -79,6 +79,7 @@ export function builtInWorkflowDefinitions(): WorkflowDefinitionVersionInput[] {
     discoveryExecutionDefinition(),
     ...RESEARCH_WORKFLOW_DEFINITIONS.map(toResearchRuntimeDefinition),
     researchPublicationDefinition(),
+    researchInputDefinition(),
   ];
 }
 
@@ -91,6 +92,8 @@ export function defaultWorkflowGraphs(): LinearWorkflowGraph[] {
     { ...productWorkflowGraphs().find((graph) => graph.graphRef === "problem-to-prd:1")!, graphRef: "problem-to-prd:2" },
     ...RESEARCH_WORKFLOW_DEFINITIONS.map(toLinearGraph),
     { graphRef: "research-to-brief:2", stages: researchPublicationDefinition().stages.map(stage => ({ stageId: stage.stageId,
+      work: async () => { throw new Error("W001_PUBLICATION_NOT_CONFIGURED"); } })) },
+    { graphRef: "research-to-brief:3", stages: researchInputDefinition().stages.map(stage => ({ stageId: stage.stageId,
       work: async () => { throw new Error("W001_PUBLICATION_NOT_CONFIGURED"); } })) },
   ];
 }
@@ -174,6 +177,11 @@ export function createWorkflowRuntime(db: DatabasePort, pool: pg.Pool, opts: Wor
         publishArtifact: async (args) => ({ ...await publishResearchBrief(opts.content!.materialization!, args) }) } : {}),
     }, 2);
     graphs = [...graphs.filter((g) => g.graphRef !== publication.graphRef), publication];
+    const withInput = researchToBriefGraph({ skills: opts.content.skills, outputs, instances,
+      ...(opts.content.materialization ? { effects: () => effectGateway,
+        publishArtifact: async (args) => ({ ...await publishResearchBrief(opts.content!.materialization!, args) }) } : {}),
+    }, 3);
+    graphs = [...graphs.filter((g) => g.graphRef !== withInput.graphRef), withInput];
   }
   const registry = new WorkflowGraphRegistry(graphs, defaultCommandWorkflowGraphs());
   const capability = new PgEffectCapabilityAuthority(db);

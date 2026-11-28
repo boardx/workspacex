@@ -1,0 +1,21 @@
+{
+  "candidate": "S169",
+  "path": "skills/work-research/knowledge-synthesis-review/SKILL.md",
+  "version": "1.0.0",
+  "sha256": "5a5af6ec428e6077e7306f36cf2f36c5e4fc14b82134f76aaf50b465f465c536",
+  "dependencies": [
+    "knowledge.read"
+  ],
+  "declaredLicenses": [
+    "Apache-2.0",
+    "MIT"
+  ],
+  "upstreamLicenseBytesVerified": false,
+  "boundary": "local manifest and starter coordinates verified; no installed upstream checkout/license found; no official promotion",
+  "blockers": [
+    "machine schema summary is invalid strict JSON Schema",
+    "current G5 pass missing",
+    "candidate not executable as an official D002 pin"
+  ],
+  "fallback": "D002 -> W001 v3 with existing local workflow Skill instructions and explicit synthetic model adapter; not S169 execution"
+}

@@ -218,6 +218,20 @@ describe("W001 native publication bridge", () => {
 
 
 describe("W001 v2 actual approval admission", () => {
+  it("adds a question form in v3 while preserving historical v2 metadata and independent review", async () => {
+    const { researchPublicationDefinition, researchInputDefinition } = await import("../../src/domain/work-content/research-publication-definition");
+    const v2 = researchPublicationDefinition(); const v3 = researchInputDefinition();
+    const { validateTriggerInput } = await import("../../src/domain/workflow/trigger-input");
+    expect(v2).toMatchObject({ version: 2, graphRef: "research-to-brief:2", inputSchema: { type: "object" } });
+    expect(v2.inputSchema).not.toHaveProperty("required");
+    expect(v3).toMatchObject({ version: 3, graphRef: "research-to-brief:3", inputSchema: {
+      required: ["question"], properties: { question: { type: "string", minLength: 1, maxLength: 2000 } } } });
+    expect(v3.stages).toEqual(v2.stages);
+    expect(validateTriggerInput(v2.inputSchema, {})).toEqual([]);
+    expect(validateTriggerInput(v3.inputSchema, {})).not.toEqual([]);
+    expect(validateTriggerInput(v3.inputSchema, { question: "" })).not.toEqual([]);
+    expect(validateTriggerInput(v3.inputSchema, { question: "合成研究问题" })).toEqual([]);
+  });
   it("admits independent designated organization reviewer and refuses self/outsider; legacy v1 unchanged", async () => {
     const { researchPublicationDefinition } = await import("../../src/domain/work-content/research-publication-definition");
     const { gateEligibility } = await import("../../src/application/workflow/human-gate-state");

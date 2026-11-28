@@ -16,7 +16,9 @@ export function publishResearchBrief(deps: MaterializeDeps, args: ResearchBriefP
     `${c.text}\n来源：${c.evidenceRefs.join("、")}；置信度：${c.confidence}`)];
   return materializeArtifact(deps, {
     orgId: toOrgId(args.orgId), projectId: null, source: "ai-generated", title: args.brief.title,
-    actorId: args.initiatorUserId, versionCreatorKind: "agent", versionChangeSource: "materialize",
+    // A workflow instance is not an agent_run. Preserve AI provenance without
+    // claiming the agent creator kind, which requires a real agentRunId (F44).
+    actorId: args.initiatorUserId, versionCreatorKind: "user", versionChangeSource: "materialize",
     parts: {
       "content.md": Buffer.from(lines.join("\n\n") + "\n", "utf8"),
       "provenance.json": Buffer.from(JSON.stringify({ ...args.provenance, synthesized: true, briefDigest: args.brief.digest }) + "\n", "utf8"),
