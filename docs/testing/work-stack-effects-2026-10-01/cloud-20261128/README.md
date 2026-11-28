@@ -64,6 +64,6 @@ flowchart TD
 
 实际JSON导出：browser/persisted-run-snapshots.json含7个精确角色版本、run/thread/message及系统模型；published-role-direct-skill-references.json含每候选Skill真实skillId/versionId/contentDigest。D002 pins=0/pending=10；其余角色同样0个已验证pin：12/14/14/10/10/9项pending。据此R2不能冒充研究任务完成，后续依现有权限/质量验证逐版本推进。W029证据含实际instance、approved gates、16阶段、effect receipts、产物version/contentHash及Markdown；没有CRM写入或邮件外发。
 
-辅助followup suggestions发生8次模型调用失败并返回503，uptime probe也有down日志；这两项不作PASS。真实供应方质量、D002/W001浏览器全链、D005/MCP角色回执与刷新仍未验；MCP5/5仅合成只读协议组件。无收费模型请求、生产部署或迁移、远端push/审批。
+辅助followup suggestions发生7次模型调用失败并返回503，uptime probe也有down日志；这两项不作PASS。真实供应方质量、D002/W001浏览器全链、D005/MCP角色回执与刷新仍未验；MCP5/5仅合成只读协议组件。无收费模型请求、生产部署或迁移、远端push/审批。
 
 清理：标准外壳已清理两套本会话compose栈；docker ps为空；Next自动添加的tsconfig distDir include已恢复，只保留有意改动。Web最终类型检查（补coreModel断言后）exit0；完整Web lint exit0；git diff --check exit0。当前余项及下一动作均在原BACKLOG，不另维护完成表。
