@@ -1,0 +1,237 @@
+
+> agentic-harness-template@ verify:work-stack-browser /workspace/workspacex
+> pnpm exec tsx .harness/scripts/with-test-isolation.ts -- pnpm run verify:work-stack-browser:raw "--project=work-stack-digital-human"
+
+[stack-admission] load1=0.58 cores=5 perCore=0.12 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx0k6exv-85c0c488-4c6c38d5703f db=wsx_4c6c38d5703f87769b7d compose=wsx-4c6c38d5703f87769b7d pg=20853 redis=21853 api=24853 web=25853 sandbox=26853 model=27853 deep-agent=28853 asr=29853 vision=30853 loopback-sandbox=31853 mail=19853
+
+> agentic-harness-template@ verify:work-stack-browser:raw /workspace/workspacex
+> pnpm --filter web exec playwright test --config playwright.work-stack-browser.config.ts --project=work-stack-workflow --project=work-stack-realtime-voice --max-failures=1 "--project=work-stack-digital-human"
+
+[WebServer] (node:2314) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:2326) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:2342) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:2367) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:2381) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:2397) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:2459) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:2471) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:2487) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:2510) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:2522) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:2538) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:2560) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:2572) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:2588) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer]  minio Pulling 
+[WebServer]  redis Pulling 
+[WebServer]  36948833ad34 Pulling fs layer 
+[WebServer]  471e9774f830 Pulling fs layer 
+[WebServer]  9df48a3782bd Pulling fs layer 
+[WebServer]  353fe07a386a Pulling fs layer 
+[WebServer]  5c1752e586ee Pulling fs layer 
+[WebServer]  71579b7b15c3 Pulling fs layer 
+[WebServer]  989d36e97388 Pulling fs layer 
+[WebServer]  353fe07a386a Waiting 
+[WebServer]  4ed27edae447 Pulling fs layer 
+[WebServer]  5c1752e586ee Waiting 
+[WebServer]  621b1503e421 Pulling fs layer 
+[WebServer]  02b9677ad135 Pulling fs layer 
+[WebServer]  f9a781101cae Pulling fs layer 
+[WebServer]  71579b7b15c3 Waiting 
+[WebServer]  989d36e97388 Waiting 
+[WebServer]  4ed27edae447 Waiting 
+[WebServer]  621b1503e421 Waiting 
+[WebServer]  02b9677ad135 Waiting 
+[WebServer]  f9a781101cae Waiting 
+[WebServer]  9df48a3782bd Downloading [>                                                  ]  48.81kB/4.817MB
+[WebServer]  471e9774f830 Downloading [>                                                  ]  131.1kB/12.54MB
+[WebServer]  9df48a3782bd Downloading [====================================>              ]  3.493MB/4.817MB
+[WebServer]  36948833ad34 Downloading [>                                                  ]    426kB/41.2MB
+[WebServer]  9df48a3782bd Verifying Checksum 
+[WebServer]  9df48a3782bd Download complete 
+[WebServer]  471e9774f830 Downloading [=========>                                         ]   2.49MB/12.54MB
+[WebServer]  36948833ad34 Downloading [====>                                              ]  3.817MB/41.2MB
+[WebServer]  471e9774f830 Downloading [=========================>                         ]  6.291MB/12.54MB
+[WebServer]  36948833ad34 Downloading [=========>                                         ]  7.651MB/41.2MB
+[WebServer]  471e9774f830 Downloading [=======================================>           ]   9.83MB/12.54MB
+[WebServer]  471e9774f830 Verifying Checksum 
+[WebServer]  471e9774f830 Download complete 
+[WebServer]  36948833ad34 Downloading [=============>                                     ]  11.49MB/41.2MB
+[WebServer]  353fe07a386a Downloading [>                                                  ]  43.74kB/3.359MB
+[WebServer]  36948833ad34 Downloading [====================>                              ]  17.02MB/41.2MB
+[WebServer]  353fe07a386a Downloading [==============================>                    ]  2.064MB/3.359MB
+[WebServer]  36948833ad34 Downloading [============================>                      ]  23.41MB/41.2MB
+[WebServer]  353fe07a386a Downloading [===============================================>   ]  3.195MB/3.359MB
+[WebServer]  353fe07a386a Verifying Checksum 
+[WebServer]  353fe07a386a Download complete 
+[WebServer]  5c1752e586ee Downloading [>                                                  ]  13.67kB/699.5kB
+[WebServer]  5c1752e586ee Downloading [==================================================>]  699.5kB/699.5kB
+[WebServer]  5c1752e586ee Verifying Checksum 
+[WebServer]  5c1752e586ee Download complete 
+[WebServer]  36948833ad34 Downloading [====================================>              ]  30.23MB/41.2MB
+[WebServer]  36948833ad34 Downloading [=============================================>     ]  37.47MB/41.2MB
+[WebServer]  71579b7b15c3 Downloading [=>                                                 ]  16.38kB/810.2kB
+[WebServer]  71579b7b15c3 Verifying Checksum 
+[WebServer]  71579b7b15c3 Download complete 
+[WebServer]  36948833ad34 Verifying Checksum 
+[WebServer]  36948833ad34 Download complete 
+[WebServer]  36948833ad34 Extracting [>                                                  ]    426kB/41.2MB
+[WebServer]  989d36e97388 Downloading [=>                                                 ]  16.38kB/775.8kB
+[WebServer]  710f3da1112f Pulling fs layer 
+[WebServer]  6c0bde7286d0 Pulling fs layer 
+[WebServer]  ad83137ff0b2 Pulling fs layer 
+[WebServer]  f55179448640 Pulling fs layer 
+[WebServer]  0e50696bc150 Pulling fs layer 
+[WebServer]  710f3da1112f Waiting 
+[WebServer]  6c0bde7286d0 Waiting 
+[WebServer]  4f4fb700ef54 Pulling fs layer 
+[WebServer]  ad83137ff0b2 Waiting 
+[WebServer]  4a603bc2424c Pulling fs layer 
+[WebServer]  f55179448640 Waiting 
+[WebServer]  0e50696bc150 Waiting 
+[WebServer]  4f4fb700ef54 Waiting 
+[WebServer]  4a603bc2424c Waiting 
+[WebServer]  989d36e97388 Verifying Checksum 
+[WebServer]  989d36e97388 Download complete 
+[WebServer]  36948833ad34 Extracting [=========>                                         ]  7.668MB/41.2MB
+[WebServer]  36948833ad34 Extracting [===================>                               ]  16.19MB/41.2MB
+[WebServer]  621b1503e421 Downloading [=>                                                 ]  16.38kB/447.9kB
+[WebServer]  621b1503e421 Downloading [==================================================>]  447.9kB/447.9kB
+[WebServer]  621b1503e421 Verifying Checksum 
+[WebServer]  621b1503e421 Download complete 
+[WebServer]  4ed27edae447 Downloading [=>                                                 ]  16.38kB/513.5kB
+[WebServer]  4ed27edae447 Downloading [==================================================>]  513.5kB/513.5kB
+[WebServer]  4ed27edae447 Verifying Checksum 
+[WebServer]  4ed27edae447 Download complete 
+[WebServer]  36948833ad34 Extracting [=================================>                 ]  27.69MB/41.2MB
+[WebServer]  f9a781101cae Downloading [=================================>                 ]  16.38kB/24.39kB
+[WebServer]  f9a781101cae Downloading [==================================================>]  24.39kB/24.39kB
+[WebServer]  f9a781101cae Verifying Checksum 
+[WebServer]  f9a781101cae Download complete 
+[WebServer]  02b9677ad135 Downloading [>                                                  ]  16.38kB/923.5kB
+[WebServer]  36948833ad34 Extracting [===============================================>   ]  38.76MB/41.2MB
+[WebServer]  02b9677ad135 Verifying Checksum 
+[WebServer]  02b9677ad135 Download complete 
+[WebServer]  36948833ad34 Extracting [==================================================>]   41.2MB/41.2MB
+[WebServer]  36948833ad34 Pull complete 
+[WebServer]  471e9774f830 Extracting [>                                                  ]  131.1kB/12.54MB
+[WebServer]  471e9774f830 Extracting [====================>                              ]  5.112MB/12.54MB
+[WebServer]  471e9774f830 Extracting [==================================================>]  12.54MB/12.54MB
+[WebServer]  471e9774f830 Pull complete 
+[WebServer]  9df48a3782bd Extracting [>                                                  ]  65.54kB/4.817MB
+[WebServer]  9df48a3782bd Extracting [==================================================>]  4.817MB/4.817MB
+[WebServer]  9df48a3782bd Pull complete 
+[WebServer]  353fe07a386a Extracting [>                                                  ]  65.54kB/3.359MB
+[WebServer]  710f3da1112f Downloading [>                                                  ]  40.96kB/3.794MB
+[WebServer]  353fe07a386a Extracting [==================================================>]  3.359MB/3.359MB
+[WebServer]  353fe07a386a Pull complete 
+[WebServer]  5c1752e586ee Extracting [==>                                                ]  32.77kB/699.5kB
+[WebServer]  710f3da1112f Downloading [==================================>                ]  2.638MB/3.794MB
+[WebServer]  ad83137ff0b2 Downloading [>                                                  ]  3.466kB/200.3kB
+[WebServer]  710f3da1112f Verifying Checksum 
+[WebServer]  710f3da1112f Download complete 
+[WebServer]  710f3da1112f Extracting [>                                                  ]  65.54kB/3.794MB
+[WebServer]  ad83137ff0b2 Downloading [==================================================>]  200.3kB/200.3kB
+[WebServer]  ad83137ff0b2 Verifying Checksum 
+[WebServer]  ad83137ff0b2 Download complete 
+[WebServer]  6c0bde7286d0 Download complete 
+[WebServer]  5c1752e586ee Extracting [================>                                  ]  229.4kB/699.5kB
+[WebServer]  5c1752e586ee Extracting [==================================================>]  699.5kB/699.5kB
+[WebServer]  5c1752e586ee Extracting [==================================================>]  699.5kB/699.5kB
+[WebServer]  710f3da1112f Extracting [==================================================>]  3.794MB/3.794MB
+[WebServer]  710f3da1112f Extracting [==================================================>]  3.794MB/3.794MB
+[WebServer]  5c1752e586ee Pull complete 
+[WebServer]  71579b7b15c3 Extracting [==>                                                ]  32.77kB/810.2kB
+[WebServer]  710f3da1112f Pull complete 
+[WebServer]  6c0bde7286d0 Extracting [==================================================>]     948B/948B
+[WebServer]  6c0bde7286d0 Extracting [==================================================>]     948B/948B
+[WebServer]  6c0bde7286d0 Pull complete 
+[WebServer]  ad83137ff0b2 Extracting [========>                                          ]  32.77kB/200.3kB
+[WebServer]  71579b7b15c3 Extracting [==================================================>]  810.2kB/810.2kB
+[WebServer]  71579b7b15c3 Extracting [==================================================>]  810.2kB/810.2kB
+[WebServer]  f55179448640 Downloading [>                                                  ]  139.3kB/12.42MB
+[WebServer]  ad83137ff0b2 Extracting [==================================================>]  200.3kB/200.3kB
+[WebServer]  71579b7b15c3 Pull complete 
+[WebServer]  989d36e97388 Extracting [==>                                                ]  32.77kB/775.8kB
+[WebServer]  ad83137ff0b2 Extracting [==================================================>]  200.3kB/200.3kB
+[WebServer]  4f4fb700ef54 Downloading [==================================================>]      32B/32B
+[WebServer]  4f4fb700ef54 Verifying Checksum 
+[WebServer]  4f4fb700ef54 Download complete 
+[WebServer]  989d36e97388 Extracting [==================================================>]  775.8kB/775.8kB
+[WebServer]  989d36e97388 Extracting [==================================================>]  775.8kB/775.8kB
+[WebServer]  0e50696bc150 Downloading [==================================================>]      99B/99B
+[WebServer]  0e50696bc150 Verifying Checksum 
+[WebServer]  0e50696bc150 Download complete 
+[WebServer]  989d36e97388 Pull complete 
+[WebServer]  4ed27edae447 Extracting [===>                                               ]  32.77kB/513.5kB
+[WebServer]  ad83137ff0b2 Pull complete 
+[WebServer]  f55179448640 Downloading [===============>                                   ]  3.744MB/12.42MB
+[WebServer]  4ed27edae447 Extracting [==================================================>]  513.5kB/513.5kB
+[WebServer]  4ed27edae447 Extracting [==================================================>]  513.5kB/513.5kB
+[WebServer]  4ed27edae447 Pull complete 
+[WebServer]  621b1503e421 Extracting [===>                                               ]  32.77kB/447.9kB
+[WebServer]  621b1503e421 Extracting [==================================================>]  447.9kB/447.9kB
+[WebServer]  621b1503e421 Extracting [==================================================>]  447.9kB/447.9kB
+[WebServer]  f55179448640 Downloading [==============================>                    ]  7.676MB/12.42MB
+[WebServer]  621b1503e421 Pull complete 
+[WebServer]  02b9677ad135 Extracting [=>                                                 ]  32.77kB/923.5kB
+[WebServer]  02b9677ad135 Extracting [==================================================>]  923.5kB/923.5kB
+[WebServer]  02b9677ad135 Pull complete 
+[WebServer]  f9a781101cae Extracting [==================================================>]  24.39kB/24.39kB
+[WebServer]  f9a781101cae Extracting [==================================================>]  24.39kB/24.39kB
+[WebServer]  f55179448640 Downloading [==============================================>    ]  11.63MB/12.42MB
+[WebServer]  f55179448640 Verifying Checksum 
+[WebServer]  f55179448640 Download complete 
+[WebServer]  f55179448640 Extracting [>                                                  ]  131.1kB/12.42MB
+[WebServer]  f9a781101cae Pull complete 
+[WebServer]  minio Pulled 
+[WebServer]  f55179448640 Extracting [=========================>                         ]  6.291MB/12.42MB
+[WebServer]  4a603bc2424c Downloading [==================================================>]     600B/600B
+[WebServer]  4a603bc2424c Verifying Checksum 
+[WebServer]  4a603bc2424c Download complete 
+[WebServer]  f55179448640 Extracting [==================================================>]  12.42MB/12.42MB
+[WebServer]  f55179448640 Pull complete 
+[WebServer]  0e50696bc150 Extracting [==================================================>]      99B/99B
+[WebServer]  0e50696bc150 Extracting [==================================================>]      99B/99B
+[WebServer]  0e50696bc150 Pull complete 
+[WebServer]  4f4fb700ef54 Extracting [==================================================>]      32B/32B
+[WebServer]  4f4fb700ef54 Extracting [==================================================>]      32B/32B
+[WebServer]  4f4fb700ef54 Pull complete 
+[WebServer]  4a603bc2424c Extracting [==================================================>]     600B/600B
+[WebServer]  4a603bc2424c Extracting [==================================================>]     600B/600B
+[WebServer]  4a603bc2424c Pull complete 
+[WebServer]  redis Pulled 
+[WebServer] mkdir /home/agent/.docker/buildx: read-only file system
+[WebServer] 
+Error: Process from config.webServer was not able to start. Exit code: 1
+
+undefined
+/workspace/workspacex/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --config playwright.work-stack-browser.config.ts --project=work-stack-workflow --project=work-stack-realtime-voice --max-failures=1 --project=work-stack-digital-human
+ ELIFECYCLE  Command failed with exit code 1.
+[timing] pnpm run verify:work-stack-browser:raw --project=work-stack-digital-human
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：15s
+  清理：0s
+  总计：15s
+[test-isolation] 零测试执行：Playwright webServer 启动失败。检查端口占用/服务就绪；这不是测试断言失败。
+ ELIFECYCLE  Command failed with exit code 1.

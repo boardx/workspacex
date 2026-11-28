@@ -7,6 +7,7 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { agentRole, skills, wave2Runtime } from "@repo/contracts";
 import { operations as skillFiles } from "@repo/contracts/skill-file-edit";
+import { operations as coreModel } from "@repo/contracts/organization-core-model";
 import { FULLSTACK_E2E } from "./fullstack-smoke-fixture";
 import { selectWorkbenchAgent, submitWorkbenchRun } from "./support/workbench-run-evidence";
 import { expectSendNotBlockedOnRun } from "./support/chat-path-coverage";
@@ -137,6 +138,9 @@ test("official roles: administrator enables dependencies; member checks seven ro
   }, null, 2)) });
   await test.step("administrator logs in through the real form", async () => {
     await login(page, FULLSTACK_E2E.adminEmail, FULLSTACK_E2E.adminPassword);
+    const modelState = coreModel.get.out.parse(await readApi(page, coreModel.get.path));
+    expect(modelState.selection, "this lane exercises the system default without an organization override").toBeNull();
+    await info.attach("organization-core-model", { contentType: "application/json", body: Buffer.from(JSON.stringify(modelState)) });
     await screenshot(page, info, "01-admin-login");
   });
   const offer = agentRole.operations.getOfficialRolePackOffer.out.parse(
@@ -156,7 +160,7 @@ test("official roles: administrator enables dependencies; member checks seven ro
   };
   page.on("response", observeImports);
   await test.step("administrator enables official roles and dependency packs through the UI", async () => {
-    await page.goto("/platform-admin/agent");
+    await page.goto("/org-admin/agent?screen=manage");
     await expect(page.getByTestId("admin-agent-catalog")).toBeVisible();
     await page.getByRole("button", { name: "官方数字人", exact: true }).click();
     const modal = page.getByTestId("official-digital-human-modal");
@@ -232,7 +236,10 @@ test("official roles: administrator enables dependencies; member checks seven ro
         expect(card, `${role.ref} must be published and member-visible`).toBeDefined();
         const directoryCard = member.getByTestId(`agent-card-${card!.agentId}`);
         await expect(directoryCard).toBeVisible();
-        await directoryCard.getByTestId("agent-card-view-detail").click();
+        await directoryCard.click();
+        const cardDetails = member.getByTestId("agent-card-details");
+        await expect(cardDetails).toBeVisible();
+        await cardDetails.getByTestId("agent-card-view-detail").click();
         await expect(member.getByTestId("agent-detail-name")).toContainText(role.name);
         const detailScope = scopesByRole.get(role.ref)!;
         if (detailScope.pending.length > 0) {
@@ -294,7 +301,7 @@ test("official roles: administrator enables dependencies; member checks seven ro
         const completed = await submitWorkbenchRun(member);
         const run = wave2Runtime.AgentRunView.parse(await readApi(member, `/agent-runs/${completed.runId}`));
         expect(run).toMatchObject({ status: "succeeded", agentId: card!.agentId,
-          agentVersionId: card!.versionId, modelProvider: "dashscope", modelId: "qwen3.8-max", threadId });
+          agentVersionId: card!.versionId, modelProvider: "deep-agent", modelId: FULLSTACK_E2E.agentModelId, threadId });
         const messages = await storedMessages(member, threadId);
         const answer = messages.find(m => m.id === completed.resultMessageId && m.authorKind === "agent" && m.agentRunId === run.runId);
         expect(messages.some(m => m.authorKind === "human" && m.text === prompt)).toBe(true);

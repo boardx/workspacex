@@ -189,3 +189,22 @@ flowchart TD
 第16轮生产三project浏览器已实际3/3 PASS、0skip/0flaky，source `ec3e4ae73033afe98c755eb312a1711644ab0778`；2026-10-01 12:28:37 UTC（北京时间20:28:37）开始，耗时10.6分钟。七角色中文标题/pendingaware就绪/精确skills/持久化、W029与本地语音技术通过；70PNG含4语音截图。第15轮打断过短失败保留。真实vendor VOICE整条仍BLOCKED，不能把本地测试上游当供应方。上述库存聚合状态与浏览器技术链路、模型质量分列记录。正式库存与审计见 skills-all/README.md、MACHINE-SCHEMA-STANDARD.md、runtime/README.md。
 
 - [x] T22 第16轮生产浏览器本地语音技术链路：61二进制帧/181292字节、12次原生播放/57408非零sample，3WS固定模型、cancel1，最终2tracksended/4contextsclosed/allconnectionsclosed。只勾本地技术项，A10真实vendor继续open，详见browser-role-scope/REPORT.md。
+
+
+## 云端五轮续研（2026-11-28；当前迭代账）
+
+基线：`origin/develop@c694d0dea1d30e9c1757a66677b19a288f6a839e`；独立分支 `worker/cloud-digital-human-five-rounds-20261128`。初始 checkout 为 main 配置的 `eeef0cf35`，未改旧 work 分支。GitHub repo ID 1000328649 的开放 PR 查询本轮返回 0 项。用户明确本地交付，因此不创建 issue/PR、不推远端，不代审批、部署、迁移；与 Mac shell 20917、旧 pin 3620a79f、暂停的 AIDT 验收完全分开。readiness 队列为 #2307/#2272/#2275/#2278/#2281；本轮队列外工作依据用户明确续研指令。
+
+五轮编号只用于此账的迭代，不新增实体完成表：继续引用 A03–A13、B18–B20、T18–T22、C03–C06 与原验收。原目录 64 角色/200 Skills 是目录分母；v2 工程 D001–D060 / S001–S200 / W001–W060 是需求分母；七角色浏览器测试是样本分母，彼此不能换算为完成率。
+
+| 轮次 | 依赖与目标 | 既有验收与出口 | 状态 / 下一动作 |
+|---|---|---|---|
+| CLOUD-R1 | 当前 develop；组织管理员真实启用→普通成员目录/卡片详情→选角色→消息/run 回执→刷新 | A03、B19/T19；真实 Chromium+Next+Nest+隔离 PG/Redis，回环上游只证明技术链路；无角色/跨权限分支独立报告 | IN_PROGRESS；先修过时入口，标准浏览器入口实跑，再据实际 run 契约核对模型断言 |
+| CLOUD-R2 | R1；D002 精确角色版本、Skill pins/pending、执行证据与产物 | B18–B20、A04/C06；读取真实固定字节与版本，待验证保持不可用；领域质量需真实模型，缺凭据 BLOCKED | NOT_RUN；复用 R1 已冻结版本定位 D002/S003，不伪造已验证 Skill |
+| CLOUD-R3 | R1/R2；优先 D003/W029 四审批、16阶段、PRD与刷新回执；评估 W001 差距 | B16/B17、A05；真实隔离库持久化与 finalized effects；旧 W001 6/6 仅历史组件线索 | NOT_RUN；先跑既有 w029-browser-journey，再比较 W001 注册/契约/执行入口 |
+| CLOUD-R4 | R1；MCP/D005 最小权限实际只读查询与工具收据、刷新追溯 | A06、D005 基础链；完整销售/CRM仍 DEFERRED；不写 CRM、不发邮件；未注册销售 Workflow 不绕过 | NOT_RUN；先核实 MCP 只读工具注册与授权；可用合成只读样板，不冒充完整销售流程 |
+| CLOUD-R5 | R1–R4 证据；扩大已验证角色覆盖，目录/任务入口/版本/记录/拒绝分支统一回归 | A07/A08/A11–A13、C03–C06；每角色/Skill精确版本和独立状态；无报告不得 PASS | NOT_RUN；复用 skills-all 清单重新生成当前库存及差距，不承诺五轮完成64/200 |
+
+重排理由：当前浏览器用例在组织权限入口与卡片交互上已落后源码，先修验收入口可避免将陈旧测试当产品故障；保留已有七角色样本，优先 D002/D003/D005 深链，实时语音不作为本次第一轮前置条件。历史第16轮 3/3 不转记为此 SHA 的通过。
+
+本轮命令、退出状态与交接见 [cloud-20261128/README.md](cloud-20261128/README.md)，此处是唯一五轮状态账。

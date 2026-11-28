@@ -1,5 +1,6 @@
 import { defineConfig } from "@playwright/test";
 import fullstack from "./playwright.fullstack-smoke.config";
+import { FULLSTACK_E2E } from "./e2e/fullstack-smoke-fixture";
 
 // Reuse the isolated real-service seed and upstream wiring; do not duplicate infra.
 const webPort = process.env.WORKSPACEX_WEB_PORT!;
@@ -14,11 +15,15 @@ const prepareBuildCache = buildCacheDir
 const servers = (
   Array.isArray(fullstack.webServer) ? fullstack.webServer : [fullstack.webServer]
 ).filter((server) => server !== undefined).map((server) => {
-  if (server.url !== `http://127.0.0.1:${webPort}/login`) return server;
+  // Ordinary conversations use the system model, independently of the immutable
+  // official role's historical provider pin. Freeze that system choice in this
+  // loopback lane so host configuration cannot change the acceptance result.
+  const env = { ...server.env, KERNEL_DEFAULT_AGENT_MODEL_ID: FULLSTACK_E2E.agentModelId };
+  if (server.url !== `http://127.0.0.1:${webPort}/login`) return { ...server, env };
   return {
     ...server,
     command: `rm -rf ${distDir} && ${prepareBuildCache}next build && next start -p ${webPort}`,
-    env: { ...server.env, NEXT_DIST_DIR: distDir },
+    env: { ...env, NEXT_DIST_DIR: distDir },
   };
 });
 

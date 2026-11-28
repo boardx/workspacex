@@ -1,0 +1,114 @@
+==> 工作目录: /workspace/workspacex
+==> 安装依赖: pnpm install
+ WARN  This project is configured to use v9.15.0 of pnpm. Your current pnpm is v9.0.0
+Scope: all 22 workspace projects
+Lockfile is up to date, resolution step is skipped
+Progress: resolved 1, reused 0, downloaded 0, added 0
+Packages: +1921
+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+   ╭───────────────────────────────────────────────────────────────────╮
+   │                                                                   │
+   │                Update available! 9.0.0 → 12.23.0.                 │
+   │   Changelog: https://github.com/pnpm/pnpm/releases/tag/v12.23.0   │
+   │                 Run "pnpm add -g pnpm" to update.                 │
+   │                                                                   │
+   │      Follow @pnpmjs for updates: https://twitter.com/pnpmjs       │
+   │                                                                   │
+   ╰───────────────────────────────────────────────────────────────────╯
+
+Progress: resolved 1921, reused 0, downloaded 23, added 23
+Progress: resolved 1921, reused 0, downloaded 74, added 79
+Progress: resolved 1921, reused 0, downloaded 143, added 147
+Progress: resolved 1921, reused 0, downloaded 212, added 218
+Progress: resolved 1921, reused 0, downloaded 282, added 288
+Progress: resolved 1921, reused 0, downloaded 342, added 348
+Progress: resolved 1921, reused 0, downloaded 411, added 417
+Progress: resolved 1921, reused 0, downloaded 481, added 487
+Progress: resolved 1921, reused 0, downloaded 553, added 559
+Progress: resolved 1921, reused 0, downloaded 606, added 612
+Progress: resolved 1921, reused 0, downloaded 653, added 658
+Progress: resolved 1921, reused 0, downloaded 723, added 729
+Progress: resolved 1921, reused 0, downloaded 796, added 801
+Progress: resolved 1921, reused 0, downloaded 845, added 851
+Progress: resolved 1921, reused 0, downloaded 902, added 908
+Progress: resolved 1921, reused 0, downloaded 955, added 961
+Progress: resolved 1921, reused 0, downloaded 1009, added 1014
+Progress: resolved 1921, reused 0, downloaded 1056, added 1062
+Progress: resolved 1921, reused 0, downloaded 1121, added 1125
+Progress: resolved 1921, reused 0, downloaded 1200, added 1206
+Progress: resolved 1921, reused 0, downloaded 1279, added 1285
+Progress: resolved 1921, reused 0, downloaded 1358, added 1364
+Progress: resolved 1921, reused 0, downloaded 1432, added 1432
+Progress: resolved 1921, reused 0, downloaded 1507, added 1513
+Progress: resolved 1921, reused 0, downloaded 1576, added 1582
+Progress: resolved 1921, reused 0, downloaded 1639, added 1645
+Progress: resolved 1921, reused 0, downloaded 1716, added 1722
+Progress: resolved 1921, reused 0, downloaded 1790, added 1795
+Progress: resolved 1921, reused 0, downloaded 1865, added 1871
+Progress: resolved 1921, reused 0, downloaded 1914, added 1920
+Progress: resolved 1921, reused 0, downloaded 1915, added 1921, done
+.../esbuild@0.28.1/node_modules/esbuild postinstall$ node install.js
+.../node_modules/@nestjs/core postinstall$ opencollective || exit 0
+.../esbuild@0.21.5/node_modules/esbuild postinstall$ node install.js
+.../esbuild@0.27.3/node_modules/esbuild postinstall$ node install.js
+.../canvas@3.2.3/node_modules/canvas install$ prebuild-install -r napi || node-gyp rebuild
+.../esbuild@0.28.1/node_modules/esbuild postinstall: Done
+.../esbuild@0.21.5/node_modules/esbuild postinstall: Done
+.../sharp@0.34.5/node_modules/sharp install$ node install/check.js || npm run build
+.../esbuild@0.27.3/node_modules/esbuild postinstall: Done
+.../node_modules/workerd postinstall$ node install.js
+.../node_modules/workerd postinstall$ node install.js
+.../node_modules/workerd postinstall: Done
+.../node_modules/workerd postinstall: Done
+.../sharp@0.34.5/node_modules/sharp install: Done
+.../node_modules/electron postinstall$ node install.js
+.../esbuild@0.24.2/node_modules/esbuild postinstall$ node install.js
+.../esbuild@0.15.18/node_modules/esbuild postinstall$ node install.js
+.../esbuild@0.24.2/node_modules/esbuild postinstall: Done
+.../node_modules/workerd postinstall$ node install.js
+.../esbuild@0.15.18/node_modules/esbuild postinstall: Done
+.../esbuild@0.14.47/node_modules/esbuild postinstall$ node install.js
+.../node_modules/workerd postinstall: Done
+.../esbuild@0.14.47/node_modules/esbuild postinstall: Done
+.../node_modules/unrs-resolver postinstall$ node postinstall.js
+.../node_modules/unrs-resolver postinstall: Done
+.../node_modules/@scarf/scarf postinstall$ node ./report.js
+.../core-js@3.50.0/node_modules/core-js postinstall$ node -e "try{require('./postinstall')}catch(e){}"
+.../core-js@3.50.0/node_modules/core-js postinstall: Thank you for using core-js ( https://github.com/zloirock/core-js ) for polyfilling JavaScript standard library!
+.../core-js@3.50.0/node_modules/core-js postinstall: The project needs your help! Please consider supporting core-js:
+.../core-js@3.50.0/node_modules/core-js postinstall: > https://opencollective.com/core-js 
+.../core-js@3.50.0/node_modules/core-js postinstall: > https://patreon.com/zloirock 
+.../core-js@3.50.0/node_modules/core-js postinstall: > https://boosty.to/zloirock 
+.../core-js@3.50.0/node_modules/core-js postinstall: > bitcoin: bc1qlea7544qtsmj2rayg0lthvza9fau63ux0fstcz 
+.../core-js@3.50.0/node_modules/core-js postinstall: I highly recommend reading this: https://github.com/zloirock/core-js/blob/master/docs/2023-02-14-so-whats-next.md 
+.../core-js@3.50.0/node_modules/core-js postinstall: Done
+.../canvas@3.2.3/node_modules/canvas install: Done
+.../node_modules/@scarf/scarf postinstall: Done
+.../node_modules/@nestjs/core postinstall:                            Thanks for installing nest 
+.../node_modules/@nestjs/core postinstall:                  Please consider donating to our open collective
+.../node_modules/@nestjs/core postinstall:                         to help us maintain this package.
+.../node_modules/@nestjs/core postinstall:                                          
+.../node_modules/@nestjs/core postinstall:                                          
+.../node_modules/@nestjs/core postinstall:              Become a partner: https://opencollective.com/nest/donate
+.../node_modules/@nestjs/core postinstall:                                          
+.../node_modules/@nestjs/core postinstall: Done
+.../node_modules/electron postinstall: RequestError: connect ECONNREFUSED 140.82.112.3:443
+.../node_modules/electron postinstall:     at ClientRequest.<anonymous> (/workspace/workspacex/node_modules/.pnpm/got@11.8.6/node_modules/got/dist/source/core/index.js:970:111)
+.../node_modules/electron postinstall:     at Object.onceWrapper (node:events:634:26)
+.../node_modules/electron postinstall:     at ClientRequest.emit (node:events:531:35)
+.../node_modules/electron postinstall:     at origin.emit (/workspace/workspacex/node_modules/.pnpm/@szmarczak+http-timer@4.0.6/node_modules/@szmarczak/http-timer/dist/source/index.js:43:20)
+.../node_modules/electron postinstall:     at emitErrorEvent (node:_http_client:108:11)
+.../node_modules/electron postinstall:     at TLSSocket.socketErrorListener (node:_http_client:575:5)
+.../node_modules/electron postinstall:     at TLSSocket.emit (node:events:519:28)
+.../node_modules/electron postinstall:     at emitErrorNT (node:internal/streams/destroy:170:8)
+.../node_modules/electron postinstall:     at emitErrorCloseNT (node:internal/streams/destroy:129:3)
+.../node_modules/electron postinstall:     at process.processTicksAndRejections (node:internal/process/task_queues:89:21)
+.../node_modules/electron postinstall:     at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1638:16)
+.../node_modules/electron postinstall: Failed
+ ELIFECYCLE  Command failed with exit code 1.
+npm notice
+npm notice New major version of npm available! 11.9.0 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice

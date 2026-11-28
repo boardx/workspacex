@@ -1,0 +1,66 @@
+[stack-admission] load1=1.35 cores=5 perCore=0.27 running=1/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx0kddmv-186d6b8b-ea837fdd92fd db=wsx_ea837fdd92fd4b4c0b76 compose=wsx-ea837fdd92fd4b4c0b76 pg=20493 redis=21493 api=24493 web=25493 sandbox=26493 model=27493 deep-agent=28493 asr=29493 vision=30493 loopback-sandbox=31493 mail=19493
+ Network wsx-ea837fdd92fd4b4c0b76_default  Creating
+ Network wsx-ea837fdd92fd4b4c0b76_default  Created
+ Container wsx-ea837fdd92fd4b4c0b76-minio-1  Creating
+ Container wsx-ea837fdd92fd4b4c0b76-redis-1  Creating
+ Container wsx-ea837fdd92fd4b4c0b76-postgres-1  Creating
+ Container wsx-ea837fdd92fd4b4c0b76-redis-1  Created
+ Container wsx-ea837fdd92fd4b4c0b76-minio-1  Created
+ Container wsx-ea837fdd92fd4b4c0b76-postgres-1  Created
+ Container wsx-ea837fdd92fd4b4c0b76-minio-1  Starting
+ Container wsx-ea837fdd92fd4b4c0b76-redis-1  Starting
+ Container wsx-ea837fdd92fd4b4c0b76-postgres-1  Starting
+ Container wsx-ea837fdd92fd4b4c0b76-minio-1  Started
+ Container wsx-ea837fdd92fd4b4c0b76-redis-1  Started
+ Container wsx-ea837fdd92fd4b4c0b76-postgres-1  Started
+ Container wsx-ea837fdd92fd4b4c0b76-minio-1  Waiting
+ Container wsx-ea837fdd92fd4b4c0b76-redis-1  Waiting
+ Container wsx-ea837fdd92fd4b4c0b76-postgres-1  Waiting
+ Container wsx-ea837fdd92fd4b4c0b76-minio-1  Healthy
+ Container wsx-ea837fdd92fd4b4c0b76-redis-1  Healthy
+ Container wsx-ea837fdd92fd4b4c0b76-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_ea837fdd92fd4b4c0b76 capacity=100 current=6 required=32
+ ✓ tests/work-content/research-to-brief-e2e.test.ts (6 tests) 23057ms
+   ✓ CT03 research line e2e: W001 research → brief > V3: S003→S063→S171→S020→S010 → G2 → G3 dual-sign → effect-gateway publishes exactly once → succeeded/complete with evidenced claims 398ms
+   ✓ CT03 research line e2e: W001 research → brief > G3 with an external recipient category and only one approver: stays awaiting_gate_decision, nothing published 356ms
+   ✓ CT03 research line e2e: W001 research → brief > effect-gateway rechecks publish permission: revoked artifact.write grant → blocked_permission, publish never called 375ms
+   ✓ CT03 research line e2e: W001 research → brief > G2 denied → rejected, zero effects 410ms
+   ✓ CT03 research line e2e: W001 research → brief > A4: no retrievable material → data needs statement, succeeded with_holds, no claims, no gates, no publish 383ms
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"http exception","traceId":"8b8401e3-30e5-495e-b796-3ab12106fb66","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at AgentStarterImportController.importOfficial (/workspace/workspacex/apps/api/src/interface/controllers/agent-starter-import.controller.ts:74:75)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"603a0157-d6ae-4761-b0a8-30b0088306ef","detail":{"name":"ForbiddenException","message":"Forbidden","stack":"ForbiddenException: Forbidden\n    at AgentStarterImportController.import (/workspace/workspacex/apps/api/src/interface/controllers/agent-starter-import.controller.ts:37:91)\n    at /workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/router/router-execution-context.js:38:29\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+stdout | tests/agent/official-role-enable-chain-http.test.ts > an organization with installed localized Skill packages can enable roles through the legacy dependency request sequence
+{"fixture":"preinstalled-localized","dependencyStatusCounts":{"200":0,"201":8,"409":0}}
+
+ ✓ tests/agent/official-role-enable-chain-http.test.ts (2 tests) 50062ms
+   ✓ the actual shipped offer dependency chain enables localized official roles and replays safely in an existing organization 11928ms
+   ✓ an organization with installed localized Skill packages can enable roles through the legacy dependency request sequence 14126ms
+ ✓ tests/agent-run/capability-runtime-routing.test.ts (9 tests) 4ms
+ ✓ tests/mcp/mcp-execution-worker-real-protocol.test.ts (5 tests) 18812ms
+   ✓ official SDK worker really lists, fingerprints and executes HTTPS tool with structured output 4274ms
+   ✓ schema mutation and invalid arguments refuse without reporting tool success 4054ms
+   ✓ production DNS gate rejects loopback and worker deadline settles, leaving slots reusable 2396ms
+   ✓ bounded worker concurrency refuses excess calls and waits for terminated workers before reuse 4039ms
+   ✓ schema regex CPU cannot block the API thread and timed-out worker is terminated before slot reuse 4047ms
+ ✓ tests/model/org-core-model-snapshot.test.ts (8 tests) 11ms
+
+ Test Files  5 passed (5)
+      Tests  30 passed (30)
+   Start at  15:27:28
+   Duration  99.83s (transform 15.89s, setup 34ms, collect 5.45s, tests 91.95s, environment 1ms, prepare 705ms)
+
+[db-isolation] db=wsx_ea837fdd92fd4b4c0b76 peak_connections=6
+[timing] bash /tmp/workspacex-cloud-components.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：1m45s
+  清理：1s
+  总计：1m46s

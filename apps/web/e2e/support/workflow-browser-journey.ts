@@ -27,7 +27,7 @@ export async function prepareOfficialWorkflowAdmin(page: Page, info: TestInfo): 
   const offer = agentRole.operations.getOfficialRolePackOffer.out.parse(
     await readWorkflowJourneyApi(page, agentRole.operations.getOfficialRolePackOffer.path),
   );
-  await page.goto("/platform-admin/agent");
+  await page.goto("/org-admin/agent?screen=manage");
   await expect(page.getByTestId("admin-agent-catalog")).toBeVisible();
   await page.getByRole("button", { name: "官方数字人", exact: true }).click();
   const modal = page.getByTestId("official-digital-human-modal");

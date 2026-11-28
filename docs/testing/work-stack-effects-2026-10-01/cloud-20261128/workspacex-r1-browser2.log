@@ -1,0 +1,266 @@
+
+> agentic-harness-template@ verify:work-stack-browser /workspace/workspacex
+> pnpm exec tsx .harness/scripts/with-test-isolation.ts -- pnpm run verify:work-stack-browser:raw "--project=work-stack-digital-human"
+
+[stack-admission] load1=0.86 cores=5 perCore=0.17 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx0k6zv4-dffb6fab-63bafc922fe2 db=wsx_63bafc922fe2d4373475 compose=wsx-63bafc922fe2d4373475 pg=20738 redis=21738 api=24738 web=25738 sandbox=26738 model=27738 deep-agent=28738 asr=29738 vision=30738 loopback-sandbox=31738 mail=19738
+
+> agentic-harness-template@ verify:work-stack-browser:raw /workspace/workspacex
+> pnpm --filter web exec playwright test --config playwright.work-stack-browser.config.ts --project=work-stack-workflow --project=work-stack-realtime-voice --max-failures=1 "--project=work-stack-digital-human"
+
+[WebServer] (node:3043) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:3055) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:3071) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:3084) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:3098) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:3114) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:3127) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:3160) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:3176) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:3192) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:3205) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:3221) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:3236) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:3248) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:3264) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] #1 [internal] load local bake definitions
+[WebServer] #1 reading from stdin 609B done
+[WebServer] #1 DONE 0.0s
+[WebServer] 
+[WebServer] #2 [internal] load build definition from Dockerfile
+[WebServer] #2 transferring dockerfile: 2.76kB done
+[WebServer] #2 DONE 0.0s
+[WebServer] 
+[WebServer] #3 [internal] load metadata for docker.io/pgvector/pgvector:pg16
+[WebServer] #3 DONE 2.3s
+[WebServer] 
+[WebServer] #4 [internal] load .dockerignore
+[WebServer] #4 transferring context: 2B done
+[WebServer] #4 DONE 0.0s
+[WebServer] 
+[WebServer] #5 [1/2] FROM docker.io/pgvector/pgvector:pg16@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f
+[WebServer] #5 resolve docker.io/pgvector/pgvector:pg16@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f done
+[WebServer] #5 sha256:03a9acd43566f4cdbbdc276d56312914cd0f3e26fe1b3c996409adf41fe9397d 0B / 4.53MB 0.1s
+[WebServer] #5 sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f 1.61kB / 1.61kB done
+[WebServer] #5 sha256:018b4a92e634c3a5715f613dd43497e3d8028ae051be7ba6fd127bcffb0e7957 3.34kB / 3.34kB done
+[WebServer] #5 sha256:eee1703e0e36e5d988a7e23cd1aa31d242e42793e58c1689f7fd5e764c476423 0B / 1.17kB 0.1s
+[WebServer] #5 sha256:b0108689bf51bd54d3129130967d4adf7ba58b395a9ff6653aa598b5fe7d7ba3 11.37kB / 11.37kB done
+[WebServer] #5 sha256:dd051e1b8c92ff101fa3071ab97ea4924885942f15644e01c3dc095764e863e3 0B / 28.25MB 0.1s
+[WebServer] #5 sha256:dd051e1b8c92ff101fa3071ab97ea4924885942f15644e01c3dc095764e863e3 5.24MB / 28.25MB 0.4s
+[WebServer] #5 sha256:eee1703e0e36e5d988a7e23cd1aa31d242e42793e58c1689f7fd5e764c476423 1.17kB / 1.17kB 0.5s done
+[WebServer] #5 sha256:dd051e1b8c92ff101fa3071ab97ea4924885942f15644e01c3dc095764e863e3 12.58MB / 28.25MB 0.6s
+[WebServer] #5 sha256:85320d1bc0489dc7db52e492623b6d9ff92641b799fbcc46336bf814dd3d5524 0B / 1.25MB 0.6s
+[WebServer] #5 sha256:03a9acd43566f4cdbbdc276d56312914cd0f3e26fe1b3c996409adf41fe9397d 4.53MB / 4.53MB 0.7s done
+[WebServer] #5 sha256:dd051e1b8c92ff101fa3071ab97ea4924885942f15644e01c3dc095764e863e3 18.87MB / 28.25MB 0.8s
+[WebServer] #5 sha256:dacdcfbc697e9eff4b411ab6d86e5fc18c7a7fb3470687c627308a03761dc128 0B / 8.07MB 0.8s
+[WebServer] #5 sha256:dd051e1b8c92ff101fa3071ab97ea4924885942f15644e01c3dc095764e863e3 22.02MB / 28.25MB 0.9s
+[WebServer] #5 sha256:dd051e1b8c92ff101fa3071ab97ea4924885942f15644e01c3dc095764e863e3 27.26MB / 28.25MB 1.1s
+[WebServer] #5 sha256:85320d1bc0489dc7db52e492623b6d9ff92641b799fbcc46336bf814dd3d5524 1.25MB / 1.25MB 1.1s done
+[WebServer] #5 sha256:705db54eb6f920e86df4f1e8602c88a0d5a1783f0d4b317e4e07708001f52c6c 0B / 1.20MB 1.1s
+[WebServer] #5 sha256:dd051e1b8c92ff101fa3071ab97ea4924885942f15644e01c3dc095764e863e3 28.25MB / 28.25MB 1.1s done
+[WebServer] #5 extracting sha256:dd051e1b8c92ff101fa3071ab97ea4924885942f15644e01c3dc095764e863e3
+[WebServer] #5 sha256:40a1c034d09831d0d632395ddd6e60a224e434b90e9c0c5b9e88ae56116f7a54 0B / 116B 1.2s
+[WebServer] #5 sha256:dacdcfbc697e9eff4b411ab6d86e5fc18c7a7fb3470687c627308a03761dc128 3.15MB / 8.07MB 1.4s
+[WebServer] #5 sha256:dacdcfbc697e9eff4b411ab6d86e5fc18c7a7fb3470687c627308a03761dc128 6.29MB / 8.07MB 1.5s
+[WebServer] #5 sha256:705db54eb6f920e86df4f1e8602c88a0d5a1783f0d4b317e4e07708001f52c6c 1.20MB / 1.20MB 1.4s done
+[WebServer] #5 sha256:a0c21698d15909b528aa38b3550e21ab6853fccdb7bca917ce1aa0d646d98569 0B / 3.14kB 1.5s
+[WebServer] #5 sha256:dacdcfbc697e9eff4b411ab6d86e5fc18c7a7fb3470687c627308a03761dc128 8.07MB / 8.07MB 1.5s done
+[WebServer] #5 sha256:40a1c034d09831d0d632395ddd6e60a224e434b90e9c0c5b9e88ae56116f7a54 116B / 116B 1.5s done
+[WebServer] #5 sha256:53b079a925c4353dadfa58072a5c49b2731dbe24dc5597fc170756702eaeda61 0B / 10.02kB 1.6s
+[WebServer] #5 sha256:d66fa994cd3b06f6f9036c3fd3133945b1de4fcebf6a08203ff032a39dcba69c 0B / 118.05MB 1.6s
+[WebServer] #5 sha256:a0c21698d15909b528aa38b3550e21ab6853fccdb7bca917ce1aa0d646d98569 3.14kB / 3.14kB 1.8s done
+[WebServer] #5 sha256:bbc81ca93e43b65f4dfc7268a593b250006fd29e0af6598642360a341d5df91b 0B / 128B 1.9s
+[WebServer] #5 extracting sha256:dd051e1b8c92ff101fa3071ab97ea4924885942f15644e01c3dc095764e863e3 0.8s done
+[WebServer] #5 extracting sha256:eee1703e0e36e5d988a7e23cd1aa31d242e42793e58c1689f7fd5e764c476423
+[WebServer] #5 sha256:53b079a925c4353dadfa58072a5c49b2731dbe24dc5597fc170756702eaeda61 10.02kB / 10.02kB 2.0s done
+[WebServer] #5 extracting sha256:eee1703e0e36e5d988a7e23cd1aa31d242e42793e58c1689f7fd5e764c476423 done
+[WebServer] #5 sha256:02082338f6fc6e4131ea911b280030d8d338e64284e9b46e4152e4abaedf9528 0B / 171B 2.1s
+[WebServer] #5 extracting sha256:03a9acd43566f4cdbbdc276d56312914cd0f3e26fe1b3c996409adf41fe9397d
+[WebServer] #5 sha256:bbc81ca93e43b65f4dfc7268a593b250006fd29e0af6598642360a341d5df91b 128B / 128B 2.2s done
+[WebServer] #5 sha256:88d6e4059ddbd5d87705ec1e5fa3ff7954bb43a44c2dd3b4503c692cb5162d75 0B / 6.11kB 2.3s
+[WebServer] #5 extracting sha256:03a9acd43566f4cdbbdc276d56312914cd0f3e26fe1b3c996409adf41fe9397d 0.2s done
+[WebServer] #5 extracting sha256:85320d1bc0489dc7db52e492623b6d9ff92641b799fbcc46336bf814dd3d5524
+[WebServer] #5 sha256:d66fa994cd3b06f6f9036c3fd3133945b1de4fcebf6a08203ff032a39dcba69c 8.39MB / 118.05MB 2.5s
+[WebServer] #5 sha256:02082338f6fc6e4131ea911b280030d8d338e64284e9b46e4152e4abaedf9528 171B / 171B 2.6s done
+[WebServer] #5 sha256:88d6e4059ddbd5d87705ec1e5fa3ff7954bb43a44c2dd3b4503c692cb5162d75 6.11kB / 6.11kB 2.7s
+[WebServer] #5 extracting sha256:85320d1bc0489dc7db52e492623b6d9ff92641b799fbcc46336bf814dd3d5524 0.2s done
+[WebServer] #5 extracting sha256:dacdcfbc697e9eff4b411ab6d86e5fc18c7a7fb3470687c627308a03761dc128
+[WebServer] #5 sha256:85a95895b8141f8d7317c4e608fbf93a113f1a84c955682df29ae520c552e531 0B / 185B 2.7s
+[WebServer] #5 sha256:88d6e4059ddbd5d87705ec1e5fa3ff7954bb43a44c2dd3b4503c692cb5162d75 6.11kB / 6.11kB 2.8s done
+[WebServer] #5 sha256:85a95895b8141f8d7317c4e608fbf93a113f1a84c955682df29ae520c552e531 185B / 185B 2.8s done
+[WebServer] #5 sha256:c8474e93cf4334a46938e232165c4e15a30bcd1d7946c0c0f1dcd2564735c129 0B / 950.26kB 2.8s
+[WebServer] #5 sha256:ae3b39dd856e4d56f4e433c3ffa07894cb1c68889c1be25d510dd58b4ddddf66 0B / 132.94kB 2.8s
+[WebServer] #5 sha256:d66fa994cd3b06f6f9036c3fd3133945b1de4fcebf6a08203ff032a39dcba69c 15.73MB / 118.05MB 2.9s
+[WebServer] #5 extracting sha256:dacdcfbc697e9eff4b411ab6d86e5fc18c7a7fb3470687c627308a03761dc128 0.4s done
+[WebServer] #5 extracting sha256:705db54eb6f920e86df4f1e8602c88a0d5a1783f0d4b317e4e07708001f52c6c
+[WebServer] #5 sha256:d66fa994cd3b06f6f9036c3fd3133945b1de4fcebf6a08203ff032a39dcba69c 24.12MB / 118.05MB 3.3s
+[WebServer] #5 sha256:c8474e93cf4334a46938e232165c4e15a30bcd1d7946c0c0f1dcd2564735c129 950.26kB / 950.26kB 3.2s done
+[WebServer] #5 sha256:ae3b39dd856e4d56f4e433c3ffa07894cb1c68889c1be25d510dd58b4ddddf66 132.94kB / 132.94kB 3.2s done
+[WebServer] #5 extracting sha256:705db54eb6f920e86df4f1e8602c88a0d5a1783f0d4b317e4e07708001f52c6c 0.2s done
+[WebServer] #5 extracting sha256:40a1c034d09831d0d632395ddd6e60a224e434b90e9c0c5b9e88ae56116f7a54 done
+[WebServer] #5 extracting sha256:a0c21698d15909b528aa38b3550e21ab6853fccdb7bca917ce1aa0d646d98569 done
+[WebServer] #5 sha256:d66fa994cd3b06f6f9036c3fd3133945b1de4fcebf6a08203ff032a39dcba69c 30.41MB / 118.05MB 3.6s
+[WebServer] #5 sha256:d66fa994cd3b06f6f9036c3fd3133945b1de4fcebf6a08203ff032a39dcba69c 36.70MB / 118.05MB 3.9s
+[WebServer] #5 sha256:d66fa994cd3b06f6f9036c3fd3133945b1de4fcebf6a08203ff032a39dcba69c 45.09MB / 118.05MB 4.3s
+[WebServer] #5 sha256:d66fa994cd3b06f6f9036c3fd3133945b1de4fcebf6a08203ff032a39dcba69c 52.43MB / 118.05MB 4.7s
+[WebServer] #5 sha256:d66fa994cd3b06f6f9036c3fd3133945b1de4fcebf6a08203ff032a39dcba69c 60.82MB / 118.05MB 5.1s
+[WebServer] #5 sha256:d66fa994cd3b06f6f9036c3fd3133945b1de4fcebf6a08203ff032a39dcba69c 70.25MB / 118.05MB 5.5s
+[WebServer] #5 sha256:d66fa994cd3b06f6f9036c3fd3133945b1de4fcebf6a08203ff032a39dcba69c 79.69MB / 118.05MB 6.0s
+[WebServer] #5 sha256:d66fa994cd3b06f6f9036c3fd3133945b1de4fcebf6a08203ff032a39dcba69c 88.08MB / 118.05MB 6.4s
+[WebServer] #5 sha256:d66fa994cd3b06f6f9036c3fd3133945b1de4fcebf6a08203ff032a39dcba69c 96.47MB / 118.05MB 6.8s
+[WebServer] #5 sha256:d66fa994cd3b06f6f9036c3fd3133945b1de4fcebf6a08203ff032a39dcba69c 105.91MB / 118.05MB 7.3s
+[WebServer] #5 sha256:d66fa994cd3b06f6f9036c3fd3133945b1de4fcebf6a08203ff032a39dcba69c 112.20MB / 118.05MB 7.6s
+[WebServer] #5 sha256:d66fa994cd3b06f6f9036c3fd3133945b1de4fcebf6a08203ff032a39dcba69c 118.05MB / 118.05MB 7.9s done
+[WebServer] #5 extracting sha256:d66fa994cd3b06f6f9036c3fd3133945b1de4fcebf6a08203ff032a39dcba69c
+[WebServer] #5 extracting sha256:d66fa994cd3b06f6f9036c3fd3133945b1de4fcebf6a08203ff032a39dcba69c 2.2s done
+[WebServer] #5 extracting sha256:53b079a925c4353dadfa58072a5c49b2731dbe24dc5597fc170756702eaeda61 done
+[WebServer] #5 extracting sha256:bbc81ca93e43b65f4dfc7268a593b250006fd29e0af6598642360a341d5df91b
+[WebServer] #5 extracting sha256:bbc81ca93e43b65f4dfc7268a593b250006fd29e0af6598642360a341d5df91b done
+[WebServer] #5 extracting sha256:02082338f6fc6e4131ea911b280030d8d338e64284e9b46e4152e4abaedf9528
+[WebServer] #5 extracting sha256:02082338f6fc6e4131ea911b280030d8d338e64284e9b46e4152e4abaedf9528 done
+[WebServer] #5 extracting sha256:88d6e4059ddbd5d87705ec1e5fa3ff7954bb43a44c2dd3b4503c692cb5162d75
+[WebServer] #5 extracting sha256:88d6e4059ddbd5d87705ec1e5fa3ff7954bb43a44c2dd3b4503c692cb5162d75 done
+[WebServer] #5 extracting sha256:85a95895b8141f8d7317c4e608fbf93a113f1a84c955682df29ae520c552e531
+[WebServer] #5 extracting sha256:85a95895b8141f8d7317c4e608fbf93a113f1a84c955682df29ae520c552e531 done
+[WebServer] #5 extracting sha256:ae3b39dd856e4d56f4e433c3ffa07894cb1c68889c1be25d510dd58b4ddddf66
+[WebServer] #5 extracting sha256:ae3b39dd856e4d56f4e433c3ffa07894cb1c68889c1be25d510dd58b4ddddf66 1.2s done
+[WebServer] #5 extracting sha256:c8474e93cf4334a46938e232165c4e15a30bcd1d7946c0c0f1dcd2564735c129
+[WebServer] #5 extracting sha256:c8474e93cf4334a46938e232165c4e15a30bcd1d7946c0c0f1dcd2564735c129 1.3s done
+[WebServer] #5 DONE 15.6s
+[WebServer] 
+[WebServer] #6 [2/2] RUN set -eux;     apt_host="deb.debian.org"; apt_host="${apt_host%%/*}";     sed -Ei "s#//deb\.debian\.org#//${apt_host}#g" /etc/apt/sources.list.d/debian.sources;     apt-get update;     apt-get install -y --no-install-recommends       build-essential ca-certificates git flex bison postgresql-server-dev-16;     git init /tmp/age;     git -C /tmp/age fetch --depth 1 "https://github.com/apache/age.git" "2db2f060c4c9265a14d40f007eb8c56febf31e4c";     git -C /tmp/age checkout FETCH_HEAD;     test "$(git -C /tmp/age rev-parse HEAD)" = "2db2f060c4c9265a14d40f007eb8c56febf31e4c";     make -C /tmp/age;     make -C /tmp/age install;     rm -rf /tmp/age;     apt-get purge -y --auto-remove build-essential git flex bison postgresql-server-dev-16;     rm -rf /var/lib/apt/lists/*
+[WebServer] #6 1.218 + apt_host=deb.debian.org
+[WebServer] #6 1.218 + apt_host=deb.debian.org
+[WebServer] #6 1.218 + sed -Ei s#//deb\.debian\.org#//deb.debian.org#g /etc/apt/sources.list.d/debian.sources
+[WebServer] #6 1.223 + apt-get update
+[WebServer] #6 1.256 Ign:1 http://deb.debian.org/debian bookworm InRelease
+[WebServer] #6 1.256 Ign:2 http://deb.debian.org/debian bookworm-updates InRelease
+[WebServer] #6 1.256 Ign:3 http://deb.debian.org/debian-security bookworm-security InRelease
+[WebServer] #6 1.267 Ign:4 http://apt.postgresql.org/pub/repos/apt bookworm-pgdg InRelease
+[WebServer] #6 2.256 Ign:1 http://deb.debian.org/debian bookworm InRelease
+[WebServer] #6 2.256 Ign:2 http://deb.debian.org/debian bookworm-updates InRelease
+[WebServer] #6 2.256 Ign:3 http://deb.debian.org/debian-security bookworm-security InRelease
+[WebServer] #6 2.267 Ign:4 http://apt.postgresql.org/pub/repos/apt bookworm-pgdg InRelease
+[WebServer] #6 4.257 Ign:1 http://deb.debian.org/debian bookworm InRelease
+[WebServer] #6 4.257 Ign:2 http://deb.debian.org/debian bookworm-updates InRelease
+[WebServer] #6 4.257 Ign:3 http://deb.debian.org/debian-security bookworm-security InRelease
+[WebServer] #6 4.268 Ign:4 http://apt.postgresql.org/pub/repos/apt bookworm-pgdg InRelease
+[WebServer] #6 8.258 Err:1 http://deb.debian.org/debian bookworm InRelease
+[WebServer] #6 8.258   Could not connect to deb.debian.org:80 (199.232.154.132). - connect (111: Connection refused)
+[WebServer] #6 8.258 Err:2 http://deb.debian.org/debian bookworm-updates InRelease
+[WebServer] #6 8.258   Unable to connect to deb.debian.org:http:
+[WebServer] #6 8.258 Err:3 http://deb.debian.org/debian-security bookworm-security InRelease
+[WebServer] #6 8.258   Unable to connect to deb.debian.org:http:
+[WebServer] #6 8.268 Err:4 http://apt.postgresql.org/pub/repos/apt bookworm-pgdg InRelease
+[WebServer] #6 8.268   Could not connect to apt.postgresql.org:80 (151.101.75.52). - connect (111: Connection refused)
+[WebServer] #6 8.271 Reading package lists...
+[WebServer] #6 8.278 W: Failed to fetch http://deb.debian.org/debian/dists/bookworm/InRelease  Could not connect to deb.debian.org:80 (199.232.154.132). - connect (111: Connection refused)
+[WebServer] #6 8.278 W: Failed to fetch http://deb.debian.org/debian/dists/bookworm-updates/InRelease  Unable to connect to deb.debian.org:http:
+[WebServer] #6 8.278 W: Failed to fetch http://deb.debian.org/debian-security/dists/bookworm-security/InRelease  Unable to connect to deb.debian.org:http:
+[WebServer] #6 8.278 W: Failed to fetch http://apt.postgresql.org/pub/repos/apt/dists/bookworm-pgdg/InRelease  Could not connect to apt.postgresql.org:80 (151.101.75.52). - connect (111: Connection refused)
+[WebServer] #6 8.278 W: Some index files failed to download. They have been ignored, or old ones used instead.
+[WebServer] #6 8.279 + apt-get install -y --no-install-recommends build-essential ca-certificates git flex bison postgresql-server-dev-16
+[WebServer] #6 8.289 Reading package lists...
+[WebServer] #6 8.295 Building dependency tree...
+[WebServer] #6 8.296 Reading state information...
+[WebServer] #6 8.297 Package ca-certificates is not available, but is referred to by another package.
+[WebServer] #6 8.297 This may mean that the package is missing, has been obsoleted, or
+[WebServer] #6 8.297 is only available from another source
+[WebServer] #6 8.297 
+[WebServer] #6 8.297 Package build-essential is not available, but is referred to by another package.
+[WebServer] #6 8.297 This may mean that the package is missing, has been obsoleted, or
+[WebServer] #6 8.297 is only available from another source
+[WebServer] #6 8.297 
+[WebServer] #6 8.297 E: Package 'build-essential' has no installation candidate
+[WebServer] #6 8.297 E: Package 'ca-certificates' has no installation candidate
+[WebServer] #6 8.297 E: Unable to locate package git
+[WebServer] #6 8.297 E: Unable to locate package flex
+[WebServer] #6 8.297 E: Unable to locate package bison
+[WebServer] #6 8.297 E: Unable to locate package postgresql-server-dev-16
+[WebServer] #6 ERROR: process "/bin/sh -c set -eux;     apt_host=\"${APT_MIRROR#*://}\"; apt_host=\"${apt_host%%/*}\";     sed -Ei \"s#//deb\\.debian\\.org#//${apt_host}#g\" /etc/apt/sources.list.d/debian.sources;     apt-get update;     apt-get install -y --no-install-recommends       build-essential ca-certificates git flex bison postgresql-server-dev-16;     git init /tmp/age;     git -C /tmp/age fetch --depth 1 \"${AGE_REPOSITORY}\" \"${AGE_COMMIT}\";     git -C /tmp/age checkout FETCH_HEAD;     test \"$(git -C /tmp/age rev-parse HEAD)\" = \"${AGE_COMMIT}\";     make -C /tmp/age;     make -C /tmp/age install;     rm -rf /tmp/age;     apt-get purge -y --auto-remove build-essential git flex bison postgresql-server-dev-16;     rm -rf /var/lib/apt/lists/*" did not complete successfully: exit code: 100
+[WebServer] ------
+[WebServer]  > [2/2] RUN set -eux;     apt_host="deb.debian.org"; apt_host="${apt_host%%/*}";     sed -Ei "s#//deb\.debian\.org#//${apt_host}#g" /etc/apt/sources.list.d/debian.sources;     apt-get update;     apt-get install -y --no-install-recommends       build-essential ca-certificates git flex bison postgresql-server-dev-16;     git init /tmp/age;     git -C /tmp/age fetch --depth 1 "https://github.com/apache/age.git" "2db2f060c4c9265a14d40f007eb8c56febf31e4c";     git -C /tmp/age checkout FETCH_HEAD;     test "$(git -C /tmp/age rev-parse HEAD)" = "2db2f060c4c9265a14d40f007eb8c56febf31e4c";     make -C /tmp/age;     make -C /tmp/age install;     rm -rf /tmp/age;     apt-get purge -y --auto-remove build-essential git flex bison postgresql-server-dev-16;     rm -rf /var/lib/apt/lists/*:
+[WebServer] 8.297 Package build-essential is not available, but is referred to by another package.
+[WebServer] 8.297 This may mean that the package is missing, has been obsoleted, or
+[WebServer] 8.297 is only available from another source
+[WebServer] 8.297 
+[WebServer] 8.297 E: Package 'build-essential' has no installation candidate
+[WebServer] 8.297 E: Package 'ca-certificates' has no installation candidate
+[WebServer] 8.297 E: Unable to locate package git
+[WebServer] 8.297 E: Unable to locate package flex
+[WebServer] 8.297 E: Unable to locate package bison
+[WebServer] 8.297 E: Unable to locate package postgresql-server-dev-16
+[WebServer] ------
+[WebServer] Dockerfile:28
+[WebServer] 
+[WebServer] --------------------
+[WebServer] 
+[WebServer]   27 |     # through the signed Release files, not TLS. With the default mirror this is a no-op.
+[WebServer] 
+[WebServer]   28 | >>> RUN set -eux; \
+[WebServer] 
+[WebServer]   29 | >>>     apt_host="${APT_MIRROR#*://}"; apt_host="${apt_host%%/*}"; \
+[WebServer] 
+[WebServer]   30 | >>>     sed -Ei "s#//deb\.debian\.org#//${apt_host}#g" /etc/apt/sources.list.d/debian.sources; \
+[WebServer] 
+[WebServer]   31 | >>>     apt-get update; \
+[WebServer] 
+[WebServer]   32 | >>>     apt-get install -y --no-install-recommends \
+[WebServer] 
+[WebServer]   33 | >>>       build-essential ca-certificates git flex bison postgresql-server-dev-16; \
+[WebServer] 
+[WebServer]   34 | >>>     git init /tmp/age; \
+[WebServer] 
+[WebServer]   35 | >>>     git -C /tmp/age fetch --depth 1 "${AGE_REPOSITORY}" "${AGE_COMMIT}"; \
+[WebServer] 
+[WebServer]   36 | >>>     git -C /tmp/age checkout FETCH_HEAD; \
+[WebServer] 
+[WebServer]   37 | >>>     test "$(git -C /tmp/age rev-parse HEAD)" = "${AGE_COMMIT}"; \
+[WebServer] 
+[WebServer]   38 | >>>     make -C /tmp/age; \
+[WebServer] 
+[WebServer]   39 | >>>     make -C /tmp/age install; \
+[WebServer] 
+[WebServer]   40 | >>>     rm -rf /tmp/age; \
+[WebServer] 
+[WebServer]   41 | >>>     apt-get purge -y --auto-remove build-essential git flex bison postgresql-server-dev-16; \
+[WebServer] 
+[WebServer]   42 | >>>     rm -rf /var/lib/apt/lists/*
+[WebServer] 
+[WebServer]   43 |     
+[WebServer] 
+[WebServer] --------------------
+[WebServer] 
+[WebServer] failed to solve: process "/bin/sh -c set -eux;     apt_host=\"${APT_MIRROR#*://}\"; apt_host=\"${apt_host%%/*}\";     sed -Ei \"s#//deb\\.debian\\.org#//${apt_host}#g\" /etc/apt/sources.list.d/debian.sources;     apt-get update;     apt-get install -y --no-install-recommends       build-essential ca-certificates git flex bison postgresql-server-dev-16;     git init /tmp/age;     git -C /tmp/age fetch --depth 1 \"${AGE_REPOSITORY}\" \"${AGE_COMMIT}\";     git -C /tmp/age checkout FETCH_HEAD;     test \"$(git -C /tmp/age rev-parse HEAD)\" = \"${AGE_COMMIT}\";     make -C /tmp/age;     make -C /tmp/age install;     rm -rf /tmp/age;     apt-get purge -y --auto-remove build-essential git flex bison postgresql-server-dev-16;     rm -rf /var/lib/apt/lists/*" did not complete successfully: exit code: 100
+[WebServer] 
+Error: Process from config.webServer was not able to start. Exit code: 1
+
+undefined
+/workspace/workspacex/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --config playwright.work-stack-browser.config.ts --project=work-stack-workflow --project=work-stack-realtime-voice --max-failures=1 --project=work-stack-digital-human
+ ELIFECYCLE  Command failed with exit code 1.
+[timing] pnpm run verify:work-stack-browser:raw --project=work-stack-digital-human
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：34s
+  清理：0s
+  总计：34s
+[test-isolation] 零测试执行：Playwright webServer 启动失败。检查端口占用/服务就绪；这不是测试断言失败。
+ ELIFECYCLE  Command failed with exit code 1.
