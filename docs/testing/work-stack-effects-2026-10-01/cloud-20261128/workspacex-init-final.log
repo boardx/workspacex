@@ -21,13 +21,13 @@ Progress: resolved 1921, reused 1914, downloaded 1, added 1, done
 .../node_modules/electron postinstall$ node install.js
 .../node_modules/electron postinstall: Done
 .../canvas@3.2.3/node_modules/canvas install: Done
-.../node_modules/@nestjs/core postinstall:                            Thanks for installing nest 
+.../node_modules/@nestjs/core postinstall:                            Thanks for installing nest
 .../node_modules/@nestjs/core postinstall:                  Please consider donating to our open collective
 .../node_modules/@nestjs/core postinstall:                         to help us maintain this package.
-.../node_modules/@nestjs/core postinstall:                                          
-.../node_modules/@nestjs/core postinstall:                                          
+.../node_modules/@nestjs/core postinstall:
+.../node_modules/@nestjs/core postinstall:
 .../node_modules/@nestjs/core postinstall:              Become a partner: https://opencollective.com/nest/donate
-.../node_modules/@nestjs/core postinstall:                                          
+.../node_modules/@nestjs/core postinstall:
 .../node_modules/@nestjs/core postinstall: Done
 
 Done in 14.3s

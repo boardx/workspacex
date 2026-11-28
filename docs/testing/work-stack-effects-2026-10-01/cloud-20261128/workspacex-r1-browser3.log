@@ -79,19 +79,19 @@
 [WebServer]   ▲ Next.js 14.2.15
 [WebServer]   - Experiments (use with caution):
 [WebServer]     · proxyTimeout
-[WebServer] 
+[WebServer]
 [WebServer]    Creating an optimized production build ...
 [WebServer] {"level":"error","msg":"service uptime check: target reported down","traceId":"service-uptime-poll-worker","detail":{"raw":"fetch failed"}}
 [WebServer] {"level":"error","msg":"service uptime check: target reported down","traceId":"service-uptime-poll-worker","detail":{"raw":"fetch failed"}}
 [WebServer] {"level":"error","msg":"service uptime check: target reported down","traceId":"service-uptime-poll-worker","detail":{"raw":"fetch failed"}}
 [WebServer]  ✓ Compiled successfully
 [WebServer]    Linting and checking validity of types ...
-[WebServer] 
+[WebServer]
 [WebServer]    We detected TypeScript in your project and reconfigured your tsconfig.json file for you. Strict-mode is set to false by default.
 [WebServer]    The following suggested values were added to your tsconfig.json. These values can be changed to fit your project's needs:
-[WebServer] 
+[WebServer]
 [WebServer]    	- include was updated to add '.next-work-stack-browser/types/**/*.ts'
-[WebServer] 
+[WebServer]
 [WebServer] (node:21271) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 [WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
 [WebServer] (node:21278) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
@@ -117,13 +117,13 @@
 [WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
 [WebServer] (node:22757) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 [WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
-[WebServer]    Generating static pages (34/137) 
-[WebServer]    Generating static pages (68/137) 
-[WebServer]    Generating static pages (102/137) 
+[WebServer]    Generating static pages (34/137)
+[WebServer]    Generating static pages (68/137)
+[WebServer]    Generating static pages (102/137)
 [WebServer]  ✓ Generating static pages (137/137)
 [WebServer]    Finalizing page optimization ...
 [WebServer]    Collecting build traces ...
-[WebServer] 
+[WebServer]
 [WebServer] Route (app)                                         Size     First Load JS
 [WebServer] ┌ ƒ /                                               201 B          94.6 kB
 [WebServer] ├ ƒ /_not-found                                     881 B          95.3 kB
@@ -290,18 +290,18 @@
 [WebServer]   ├ chunks/45909-147f44d5835d3a85.js                31.8 kB
 [WebServer]   ├ chunks/9c965e05-5e00deeb75f21abd.js             53.6 kB
 [WebServer]   └ other shared chunks (total)                     8.98 kB
-[WebServer] 
-[WebServer] 
+[WebServer]
+[WebServer]
 [WebServer] ƒ Middleware                                        24.9 kB
-[WebServer] 
+[WebServer]
 [WebServer] ●  (SSG)      prerendered as static HTML (uses getStaticProps)
 [WebServer] ƒ  (Dynamic)  server-rendered on demand
-[WebServer] 
+[WebServer]
 [WebServer] (node:23282) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 [WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
 [WebServer]   ▲ Next.js 14.2.15
 [WebServer]   - Local:        http://localhost:25059
-[WebServer] 
+[WebServer]
 [WebServer]  ✓ Starting...
 [WebServer]  ✓ Ready in 303ms
 

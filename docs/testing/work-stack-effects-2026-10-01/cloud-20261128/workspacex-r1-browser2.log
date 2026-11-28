@@ -42,18 +42,18 @@
 [WebServer] #1 [internal] load local bake definitions
 [WebServer] #1 reading from stdin 609B done
 [WebServer] #1 DONE 0.0s
-[WebServer] 
+[WebServer]
 [WebServer] #2 [internal] load build definition from Dockerfile
 [WebServer] #2 transferring dockerfile: 2.76kB done
 [WebServer] #2 DONE 0.0s
-[WebServer] 
+[WebServer]
 [WebServer] #3 [internal] load metadata for docker.io/pgvector/pgvector:pg16
 [WebServer] #3 DONE 2.3s
-[WebServer] 
+[WebServer]
 [WebServer] #4 [internal] load .dockerignore
 [WebServer] #4 transferring context: 2B done
 [WebServer] #4 DONE 0.0s
-[WebServer] 
+[WebServer]
 [WebServer] #5 [1/2] FROM docker.io/pgvector/pgvector:pg16@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f
 [WebServer] #5 resolve docker.io/pgvector/pgvector:pg16@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f done
 [WebServer] #5 sha256:03a9acd43566f4cdbbdc276d56312914cd0f3e26fe1b3c996409adf41fe9397d 0B / 4.53MB 0.1s
@@ -143,7 +143,7 @@
 [WebServer] #5 extracting sha256:c8474e93cf4334a46938e232165c4e15a30bcd1d7946c0c0f1dcd2564735c129
 [WebServer] #5 extracting sha256:c8474e93cf4334a46938e232165c4e15a30bcd1d7946c0c0f1dcd2564735c129 1.3s done
 [WebServer] #5 DONE 15.6s
-[WebServer] 
+[WebServer]
 [WebServer] #6 [2/2] RUN set -eux;     apt_host="deb.debian.org"; apt_host="${apt_host%%/*}";     sed -Ei "s#//deb\.debian\.org#//${apt_host}#g" /etc/apt/sources.list.d/debian.sources;     apt-get update;     apt-get install -y --no-install-recommends       build-essential ca-certificates git flex bison postgresql-server-dev-16;     git init /tmp/age;     git -C /tmp/age fetch --depth 1 "https://github.com/apache/age.git" "2db2f060c4c9265a14d40f007eb8c56febf31e4c";     git -C /tmp/age checkout FETCH_HEAD;     test "$(git -C /tmp/age rev-parse HEAD)" = "2db2f060c4c9265a14d40f007eb8c56febf31e4c";     make -C /tmp/age;     make -C /tmp/age install;     rm -rf /tmp/age;     apt-get purge -y --auto-remove build-essential git flex bison postgresql-server-dev-16;     rm -rf /var/lib/apt/lists/*
 [WebServer] #6 1.218 + apt_host=deb.debian.org
 [WebServer] #6 1.218 + apt_host=deb.debian.org
@@ -182,11 +182,11 @@
 [WebServer] #6 8.297 Package ca-certificates is not available, but is referred to by another package.
 [WebServer] #6 8.297 This may mean that the package is missing, has been obsoleted, or
 [WebServer] #6 8.297 is only available from another source
-[WebServer] #6 8.297 
+[WebServer] #6 8.297
 [WebServer] #6 8.297 Package build-essential is not available, but is referred to by another package.
 [WebServer] #6 8.297 This may mean that the package is missing, has been obsoleted, or
 [WebServer] #6 8.297 is only available from another source
-[WebServer] #6 8.297 
+[WebServer] #6 8.297
 [WebServer] #6 8.297 E: Package 'build-essential' has no installation candidate
 [WebServer] #6 8.297 E: Package 'ca-certificates' has no installation candidate
 [WebServer] #6 8.297 E: Unable to locate package git
@@ -199,7 +199,7 @@
 [WebServer] 8.297 Package build-essential is not available, but is referred to by another package.
 [WebServer] 8.297 This may mean that the package is missing, has been obsoleted, or
 [WebServer] 8.297 is only available from another source
-[WebServer] 8.297 
+[WebServer] 8.297
 [WebServer] 8.297 E: Package 'build-essential' has no installation candidate
 [WebServer] 8.297 E: Package 'ca-certificates' has no installation candidate
 [WebServer] 8.297 E: Unable to locate package git
@@ -208,47 +208,47 @@
 [WebServer] 8.297 E: Unable to locate package postgresql-server-dev-16
 [WebServer] ------
 [WebServer] Dockerfile:28
-[WebServer] 
+[WebServer]
 [WebServer] --------------------
-[WebServer] 
+[WebServer]
 [WebServer]   27 |     # through the signed Release files, not TLS. With the default mirror this is a no-op.
-[WebServer] 
+[WebServer]
 [WebServer]   28 | >>> RUN set -eux; \
-[WebServer] 
+[WebServer]
 [WebServer]   29 | >>>     apt_host="${APT_MIRROR#*://}"; apt_host="${apt_host%%/*}"; \
-[WebServer] 
+[WebServer]
 [WebServer]   30 | >>>     sed -Ei "s#//deb\.debian\.org#//${apt_host}#g" /etc/apt/sources.list.d/debian.sources; \
-[WebServer] 
+[WebServer]
 [WebServer]   31 | >>>     apt-get update; \
-[WebServer] 
+[WebServer]
 [WebServer]   32 | >>>     apt-get install -y --no-install-recommends \
-[WebServer] 
+[WebServer]
 [WebServer]   33 | >>>       build-essential ca-certificates git flex bison postgresql-server-dev-16; \
-[WebServer] 
+[WebServer]
 [WebServer]   34 | >>>     git init /tmp/age; \
-[WebServer] 
+[WebServer]
 [WebServer]   35 | >>>     git -C /tmp/age fetch --depth 1 "${AGE_REPOSITORY}" "${AGE_COMMIT}"; \
-[WebServer] 
+[WebServer]
 [WebServer]   36 | >>>     git -C /tmp/age checkout FETCH_HEAD; \
-[WebServer] 
+[WebServer]
 [WebServer]   37 | >>>     test "$(git -C /tmp/age rev-parse HEAD)" = "${AGE_COMMIT}"; \
-[WebServer] 
+[WebServer]
 [WebServer]   38 | >>>     make -C /tmp/age; \
-[WebServer] 
+[WebServer]
 [WebServer]   39 | >>>     make -C /tmp/age install; \
-[WebServer] 
+[WebServer]
 [WebServer]   40 | >>>     rm -rf /tmp/age; \
-[WebServer] 
+[WebServer]
 [WebServer]   41 | >>>     apt-get purge -y --auto-remove build-essential git flex bison postgresql-server-dev-16; \
-[WebServer] 
+[WebServer]
 [WebServer]   42 | >>>     rm -rf /var/lib/apt/lists/*
-[WebServer] 
-[WebServer]   43 |     
-[WebServer] 
+[WebServer]
+[WebServer]   43 |
+[WebServer]
 [WebServer] --------------------
-[WebServer] 
+[WebServer]
 [WebServer] failed to solve: process "/bin/sh -c set -eux;     apt_host=\"${APT_MIRROR#*://}\"; apt_host=\"${apt_host%%/*}\";     sed -Ei \"s#//deb\\.debian\\.org#//${apt_host}#g\" /etc/apt/sources.list.d/debian.sources;     apt-get update;     apt-get install -y --no-install-recommends       build-essential ca-certificates git flex bison postgresql-server-dev-16;     git init /tmp/age;     git -C /tmp/age fetch --depth 1 \"${AGE_REPOSITORY}\" \"${AGE_COMMIT}\";     git -C /tmp/age checkout FETCH_HEAD;     test \"$(git -C /tmp/age rev-parse HEAD)\" = \"${AGE_COMMIT}\";     make -C /tmp/age;     make -C /tmp/age install;     rm -rf /tmp/age;     apt-get purge -y --auto-remove build-essential git flex bison postgresql-server-dev-16;     rm -rf /var/lib/apt/lists/*" did not complete successfully: exit code: 100
-[WebServer] 
+[WebServer]
 Error: Process from config.webServer was not able to start. Exit code: 1
 
 undefined

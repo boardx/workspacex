@@ -67,3 +67,5 @@ flowchart TD
 辅助followup suggestions发生7次模型调用失败并返回503，uptime probe也有down日志；这两项不作PASS。真实供应方质量、D002/W001浏览器全链、D005/MCP角色回执与刷新仍未验；MCP5/5仅合成只读协议组件。无收费模型请求、生产部署或迁移、远端push/审批。
 
 清理：标准外壳已清理两套本会话compose栈；docker ps为空；Next自动添加的tsconfig distDir include已恢复，只保留有意改动。Web最终类型检查（补coreModel断言后）exit0；完整Web lint exit0；git diff --check exit0。当前余项及下一动作均在原BACKLOG，不另维护完成表。
+
+归档日志仅规范化行尾空白及CR进度控制，原始日志仍在/tmp，原字节SHA256见log-normalization.json；执行结果不变。全分支diff whitespace检查发现日志行尾后已纠正。最后一次amend被仓库共享checkout的非快进保护hook拒绝，未绕过，改用普通追加提交保留历史。

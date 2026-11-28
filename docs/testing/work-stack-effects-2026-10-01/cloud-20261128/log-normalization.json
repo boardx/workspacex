@@ -1,0 +1,32 @@
+[
+  {
+    "file": "workspacex-r1-browser3.log",
+    "originalSha256": "5e1b8477b27233c1d602350eac04ba3f48ec2158331bda06cde3d5105ea0dce9",
+    "normalization": "strip trailing whitespace and CR progress controls only; original retained in /tmp"
+  },
+  {
+    "file": "workspacex-init-retry2.log",
+    "originalSha256": "0cb8a169a9d5154d558e0daf1d19f51f3931d64d51f8058559cc01265a393c7e",
+    "normalization": "strip trailing whitespace and CR progress controls only; original retained in /tmp"
+  },
+  {
+    "file": "workspacex-r1-browser.log",
+    "originalSha256": "5ad708568bd846c2f8cda73a195ca6628f920f09f9288197784e08e6620bdc8c",
+    "normalization": "strip trailing whitespace and CR progress controls only; original retained in /tmp"
+  },
+  {
+    "file": "workspacex-init-final.log",
+    "originalSha256": "e44f387aa479600cfc0941bc42ae13ce30264994e475a93e2fcc0dcddc4b09d1",
+    "normalization": "strip trailing whitespace and CR progress controls only; original retained in /tmp"
+  },
+  {
+    "file": "workspacex-postgres-build3.log",
+    "originalSha256": "9564035ed944e4fa695eedb71fd23c751f0144c073b2eaa4c5e5b78b704bf643",
+    "normalization": "strip trailing whitespace and CR progress controls only; original retained in /tmp"
+  },
+  {
+    "file": "workspacex-r1-browser2.log",
+    "originalSha256": "a3dae62c0387e4f76dfa412628bcfd958947494b7478a54e018e645838f17955",
+    "normalization": "strip trailing whitespace and CR progress controls only; original retained in /tmp"
+  }
+]

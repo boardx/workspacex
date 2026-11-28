@@ -77,21 +77,21 @@ Progress: resolved 1921, reused 0, downloaded 1915, added 1921, done
 .../core-js@3.50.0/node_modules/core-js postinstall$ node -e "try{require('./postinstall')}catch(e){}"
 .../core-js@3.50.0/node_modules/core-js postinstall: Thank you for using core-js ( https://github.com/zloirock/core-js ) for polyfilling JavaScript standard library!
 .../core-js@3.50.0/node_modules/core-js postinstall: The project needs your help! Please consider supporting core-js:
-.../core-js@3.50.0/node_modules/core-js postinstall: > https://opencollective.com/core-js 
-.../core-js@3.50.0/node_modules/core-js postinstall: > https://patreon.com/zloirock 
-.../core-js@3.50.0/node_modules/core-js postinstall: > https://boosty.to/zloirock 
-.../core-js@3.50.0/node_modules/core-js postinstall: > bitcoin: bc1qlea7544qtsmj2rayg0lthvza9fau63ux0fstcz 
-.../core-js@3.50.0/node_modules/core-js postinstall: I highly recommend reading this: https://github.com/zloirock/core-js/blob/master/docs/2023-02-14-so-whats-next.md 
+.../core-js@3.50.0/node_modules/core-js postinstall: > https://opencollective.com/core-js
+.../core-js@3.50.0/node_modules/core-js postinstall: > https://patreon.com/zloirock
+.../core-js@3.50.0/node_modules/core-js postinstall: > https://boosty.to/zloirock
+.../core-js@3.50.0/node_modules/core-js postinstall: > bitcoin: bc1qlea7544qtsmj2rayg0lthvza9fau63ux0fstcz
+.../core-js@3.50.0/node_modules/core-js postinstall: I highly recommend reading this: https://github.com/zloirock/core-js/blob/master/docs/2023-02-14-so-whats-next.md
 .../core-js@3.50.0/node_modules/core-js postinstall: Done
 .../canvas@3.2.3/node_modules/canvas install: Done
 .../node_modules/@scarf/scarf postinstall: Done
-.../node_modules/@nestjs/core postinstall:                            Thanks for installing nest 
+.../node_modules/@nestjs/core postinstall:                            Thanks for installing nest
 .../node_modules/@nestjs/core postinstall:                  Please consider donating to our open collective
 .../node_modules/@nestjs/core postinstall:                         to help us maintain this package.
-.../node_modules/@nestjs/core postinstall:                                          
-.../node_modules/@nestjs/core postinstall:                                          
+.../node_modules/@nestjs/core postinstall:
+.../node_modules/@nestjs/core postinstall:
 .../node_modules/@nestjs/core postinstall:              Become a partner: https://opencollective.com/nest/donate
-.../node_modules/@nestjs/core postinstall:                                          
+.../node_modules/@nestjs/core postinstall:
 .../node_modules/@nestjs/core postinstall: Done
 .../node_modules/electron postinstall: RequestError: connect ECONNREFUSED 140.82.112.3:443
 .../node_modules/electron postinstall:     at ClientRequest.<anonymous> (/workspace/workspacex/node_modules/.pnpm/got@11.8.6/node_modules/got/dist/source/core/index.js:970:111)
