@@ -316,3 +316,17 @@ D005后续隔离验收方案：真实SDK服务器读取真实隔离PG中的合�
 研究固定5个1.0.0 Skill仍通过真实执行器、G1/独立G2、保存/刷新，分发未批准；5条正常结算合计0.10合成credits，个人20000→19999.90、admin仍20000。S003@1.0.0 G5仍fail、1.0.1无安装行，S169不晋升。产品四审批/PRD/刷新通过、受控模型语义质量未验。销售PG具体白名单空/MCP执行0，管理403、其他组织合法成员可见同一合成记录而本成员404；不是实际CRM查询。没有把setup断言加到4条中，没有把旧组件32项或七角色样本当成本提交新用例。
 
 [round5证据附件](cloud-20261128/round5/README.md)包含4份原始trace、PNG、原始Playwright JSON、逐用例命令/退出码、精确发布版本/Skill资格/账务快照、受测源码及文件SHA清单；第一至四轮证据保留，不覆盖失败历史。自有隔离栈已清理、Next生成的tsconfig已复原。最终提交只追加文档/证据，未改受测运行源码。交付与发布判定仍按上节：**本地测试分支可审查；发布门未过，不可发布**。后续从D005具名工具/正式授权和真实合成查询、版本资格与真实模型质量、辅助503及正式发布前复核继续；不得由本摘要自行扩权/批准或恢复AIDT。
+
+### CLOUD-R6 首个增量：真实合成查询与辅助计费错误透传（2026-11-29）
+
+保存分支确认HEAD=`be612a1e710bb108c79700ce4daa58b970a8f204`、工作区干净。GitHub只读接口与git fetch均核实develop=`a866b9ff816ed3b946059102260b42d9c5ac5645`，比原c694d0d前进10个提交/6个测试文件，无本分支重叠；以普通本地merge `6fbe91563`保留双方提交，不reset、不推送。上游含AIDT测试文件同步不代表恢复AIDT工作；本轮未跑其验收。
+
+D005产品正向仍存在正式契约缺口：AgentRoleAdminView明确official白名单/策略只读；setToolWhitelist只有PUT契约、没有后端写入口，成员UI没有完整绑定旅程。当前私网endpoint guard也不允许生产客户端直接连回环。不能用SQL给官方D005赋权、私放白名单、换成通用agent冒充D005，或放宽SSRF。此处保留未决产品绑定决策；以下增量不声称D005产品UI→CRM完整链通过。
+
+新增测试专用具名工具`mcp:crm-readonly.lookup_account`真实HTTPS/MCP SDK服务器，读取真实隔离PG的合成账户行。租户/工作区在服务端固定，参数只有accountRef；查询使用真实RLS/绑定参数、输出sourceRef和version；没有写工具，app_rw对该测试表只有SELECT。fixture仅wsx_隔离库/回环host可建立，不是生产连接器或生产迁移。3个新真实协议测试通过：实际PG行更新后返回版本1→2证明非回显；其他工作区/组织返回空；写名称/额外org参数拒绝且查询计数不增加。
+
+把原通用agent的冻结审批→运行授权→真实内部HTTP→SDK→PG审计组件从query_contact回显升级为该合成PG查询：真实输出sourceRef/version在mcp_tool_executions持久化并由新事务回读；使用原通用测试fixture权限，不移植给D005。首轮18/18组件通过（旧5追问用例），最终本次组件19/19通过（新增1条计费拒绝HTTP回归）；API typecheck通过。
+
+辅助503的可逆修复：generateFollowUpSuggestions原catch把CreditConsumptionError包装成AGENT_DEPENDENCY_FAILED，丢失实际payer，导致计费拒绝伪装模型503。复用既有rethrowCreditConsumption保留类型，正常全局filter返回402 credit_required/实际owner/rechargePath；未改payer、余额、配额、preventPersonalCreditFallback或模型失败503规则。新HTTP用例用原隔离wallet置0，证明402且模型请求0；另5条原追问真实HTTP/PG/模型适配回归通过。旧R1七条503的历史DB已清理，不能仅凭新复现宣布每条历史根因已重建；真实供应方质量/uptime仍未验。
+
+下一步：同提交从真实聊天UI验证D005普通对话后无额度402与正式已预置有限钱包的追问建议200，沿用既有CREDIT_AUDIT_03声明合成usage；并重跑R5四条代表用例（D005拒绝/刷新、D003/W001拒绝、D002/W001研究、D003/W029产品）。合成模型仍非真实质量；正式D005 CRM查询UI全链继续BLOCKED，不能据组件成功改写为第三条旅程通过。证据放cloud-20261129/round6附件，此处仍是唯一账。

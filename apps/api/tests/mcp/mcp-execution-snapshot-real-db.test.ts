@@ -114,19 +114,20 @@ it('production createApp DI and internal HTTP reject untrusted identity without 
  expect((await fetch(url,{method:'POST',headers,body:JSON.stringify({...input(),snapshotId:randomUUID()})})).status).toBe(400);
  const denied=await fetch(url,{method:'POST',headers,body:JSON.stringify({...input(),orgId:'foreign-org'})});expect(denied.status).toBe(503);expect(await denied.text()).not.toMatch(/mcp-test-key|SELECT|endpoint/);
 });
-it('real HTTPS MCP worker, frozen PG review, shared authority and actual internal HTTP controller form one execution chain',async()=>{
- const {startLocalMcpHttpServer}=await import('./support/local-mcp-http-server');
+it('real HTTPS MCP worker, frozen PG review, shared authority and actual internal HTTP controller read synthetic PG data with a persisted source receipt',async()=>{
+ const {seedSyntheticCrmAccounts,startSyntheticCrmHttpServer}=await import('./support/synthetic-crm-http-server');
  const {createHttpMcpGateway}=await import('../../src/infrastructure/mcp/http-mcp-gateway');
  const {createHttpMcpExecution}=await import('../../src/infrastructure/mcp/http-mcp-execution');
  const {McpExecutionSnapshotController}=await import('../../src/interface/controllers/mcp-execution-snapshot.controller');
  const {NestFactory}=await import('@nestjs/core'),{Module}=await import('@nestjs/common');
  const {testTlsMaterial}=await import('../support/tls');
- const server=await startLocalMcpHttpServer('allowed.example');
+ await seedSyntheticCrmAccounts([{orgId:org,workspaceId:'a',accountRef:'atlas',name:'Synthetic Atlas from PG',version:1}]);
+ const server=await startSyntheticCrmHttpServer(db,{orgId:org,workspaceId:'a'});
  let httpApp:Awaited<ReturnType<typeof NestFactory.create>>|undefined;
  try{
   const lookup=((_host:unknown,opts:{all?:boolean},cb:Function)=>opts?.all?cb(null,[{address:'127.0.0.1',family:4}]):cb(null,'127.0.0.1',4)) as unknown as typeof import('node:dns').lookup;
   const discovered=await createHttpMcpGateway({credential:null,policy:{localOnlyOrg:false},extraTrustedCa:testTlsMaterial().cert,seams:{lookup,checkAddress:()=>{}}}).listTools('mcp-native',server.url);
-  const remoteTool=toContractTool('mcp-native',discovered.find(t=>t.name==='query_contact')!);
+  const remoteTool=toContractTool('mcp-native',discovered.find(t=>t.name==='lookup_account')!);
   await createPgMcpServerStore(db).upsertDiscovered({orgId:org,serverId:'mcp-native',endpoint:server.url,registeredByActorId:'actor',toolCount:1,discoveredAt:new Date().toISOString(),initialStatus:{reviewStatus:'待安全评审',connectionStatus:'已隔离'},sealedCredential:null});
   await createPgMcpToolStore(db,org).replace('mcp-native',[remoteTool]);
   const reader=new PgParentRunControlReader(db),real=new PgMcpExecutionSnapshot(db,reader,new ToolExecutionAuthority(reader,new PgAgentRunRepository(db),grants),{repo:new PgIdentityRepository(db),ids:{next:()=>randomUUID()},chat:new PgChatRepository(db)},createHttpMcpExecution({extraTrustedCa:testTlsMaterial().cert.toString(),testNetwork:{lookupAddress:'127.0.0.1',allowPrivateAddress:true}}));
@@ -137,13 +138,13 @@ it('real HTTPS MCP worker, frozen PG review, shared authority and actual interna
    await c.query("INSERT INTO agent_runs(id,org_id,thread_id,input_message_id,agent_id,agent_version_id,skill_version_ids,model_provider,model_id,status,started_at,lease_epoch,lease_expires_at) VALUES($1,$2,$3,$4,$5,$6,'[]','test','test','running',now(),1,now()+interval '10 minutes')",[remoteRun,org,thread,'message-'+remoteRun,agent,version]);
    await c.query("INSERT INTO agent_run_steps(id,org_id,run_id,seq,kind,status,started_at,ended_at) VALUES($1,$2,$3,1,'context_built','succeeded',now(),now())",[randomUUID(),org,remoteRun]);
   });
-  expect((await real.capture({...context,parentRunId:remoteRun,attemptId:remoteRun+':0'})).tools.map(t=>t.name)).toEqual(['mcp__native__query_contact']);
-  await grants.grantForRun(org,remoteRun,'mcp__native__query_contact');
+  expect((await real.capture({...context,parentRunId:remoteRun,attemptId:remoteRun+':0'})).tools.map(t=>t.name)).toEqual(['mcp__native__lookup_account']);
+  await grants.grantForRun(org,remoteRun,'mcp__native__lookup_account');
   class FixtureModule{};Module({controllers:[McpExecutionSnapshotController],providers:[{provide:MCP_EXECUTION_SNAPSHOT,useValue:real}]})(FixtureModule);
   httpApp=await NestFactory.create(FixtureModule,{logger:false});await httpApp.listen(0,'127.0.0.1');
-  const callId=randomUUID(),response=await fetch(`${await httpApp.getUrl()}/internal/agent-runs/${remoteRun}/mcp/invoke`,{method:'POST',headers:{'content-type':'application/json','x-deep-agent-internal-key':'mcp-test-key'},body:JSON.stringify({orgId:org,attemptId:remoteRun+':0',leaseEpoch:1,toolCallId:callId,toolName:'mcp__native__query_contact',toolArgs:{company:'full-chain'}})});
-  expect(response.status).toBe(200);expect(await response.json()).toMatchObject({structuredContent:{result:'queried full-chain'}});
-  await asApp(org,async c=>{const row=(await c.query('SELECT status,result FROM mcp_tool_executions WHERE org_id=$1 AND run_id=$2 AND tool_call_id=$3',[org,remoteRun,callId])).rows[0];expect(row.status).toBe('succeeded');expect(row.result.structuredContent.result).toBe('queried full-chain');});
+  const callId=randomUUID(),response=await fetch(`${await httpApp.getUrl()}/internal/agent-runs/${remoteRun}/mcp/invoke`,{method:'POST',headers:{'content-type':'application/json','x-deep-agent-internal-key':'mcp-test-key'},body:JSON.stringify({orgId:org,attemptId:remoteRun+':0',leaseEpoch:1,toolCallId:callId,toolName:'mcp__native__lookup_account',toolArgs:{accountRef:'atlas'}})});
+  expect(response.status).toBe(200);expect(await response.json()).toMatchObject({structuredContent:{accounts:[{name:'Synthetic Atlas from PG',sourceRef:'synthetic-crm:a/atlas@1'}]}});
+  await asApp(org,async c=>{const row=(await c.query('SELECT status,result FROM mcp_tool_executions WHERE org_id=$1 AND run_id=$2 AND tool_call_id=$3',[org,remoteRun,callId])).rows[0];expect(row.status).toBe('succeeded');expect(row.result.structuredContent.accounts[0]).toMatchObject({name:'Synthetic Atlas from PG',sourceRef:'synthetic-crm:a/atlas@1',version:1});});
  }finally{await httpApp?.close();await server.close();}
 });
 it('local organization still captures an empty snapshot and invisible or stale runs remain errors',async()=>{

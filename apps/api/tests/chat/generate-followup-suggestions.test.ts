@@ -324,3 +324,16 @@ describe("POST /chat/threads/:threadId/followup-suggestions", () => {
     expect(userTurns.some((c) => c.includes("竞争格局"))).toBe(true);
   });
 });
+
+
+it("credit refusal keeps the actual payer and HTTP 402 without dispatching the model", async () => {
+  const thread = "followup-credit-refused";
+  await addChatThread({ orgId: ORG, id: thread, projectId: PROJECT, visibilityScope: "plenary", createdBy: FACILITATOR });
+  await addChatMessage({ orgId: ORG, id: "followup-credit-input", threadId: thread, authorId: FACILITATOR, body: "Synthetic credit admission check" });
+  // Existing isolated wallet only; consume no real balance and never disable admission.
+  await asOwner(c => c.query("UPDATE credit_wallets SET balance=0 WHERE owner_type='user' AND owner_id=$1", [FACILITATOR]));
+  const response = await postFollowUp(thread);
+  expect(response.status).toBe(402);
+  expect(await response.json()).toMatchObject({ code: "credit_required", ownerType: "user", ownerId: FACILITATOR, rechargePath: "/billing?purchase=1" });
+  expect(calls).toHaveLength(0);
+});

@@ -43,6 +43,7 @@
  * （`computeFollowUpSuggestions`），因为「没有真实建议时该说什么」是一个 UI 决定，
  * 不是这个用例该管的事。
  */
+import { rethrowCreditConsumption } from "../billing/credit-consumption";
 import type { OrgId } from "../../domain/org-id";
 import { discloseDecided, isDisclosed } from "../security/permission-filter";
 import type { ChatRepository } from "./ports";
@@ -205,6 +206,9 @@ export async function generateFollowUpSuggestions(
       preventPersonalCreditFallback: true,
     });
   } catch (e) {
+    // Admission failures retain their authoritative payer and HTTP recovery code.
+    // Do not disguise a credit refusal as an unavailable model.
+    rethrowCreditConsumption(e);
     const detail = e instanceof ModelCallError ? e.detail : "unexpected model call failure";
     deps.log("followup suggestions model call failed", {
       threadId: input.threadId,
