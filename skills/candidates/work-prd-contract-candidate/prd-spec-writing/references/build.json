@@ -1,0 +1,11 @@
+{
+  "scope": "Structural contract candidate only, not an independent evaluation baseline or Runtime",
+  "sourceHashes": {
+    "packages/contracts/src/prd-candidate.ts": "534546ac69fe6025e62728117b92cddd2943c4be9a5a0b2c170875f094ff95f9",
+    "requirements/work-stack-v2/skills/S067-prd-spec-writing.md": "4a127cc21feba7255dc92d9b366e4722a3c5f34b36e4ab5847fee1f39bc6335a",
+    "requirements/work-stack-v2/skills/S063-research-synthesis.md": "b12bd3e6850fc85d29907f71c9fae9c1f961650adc26d5badf60c580b41ff45c",
+    "skills/work-product/prd-spec-writing/SKILL.md": "9f07bf66196cd60e63636f298ca6e8a9f3dd71dd6f46eaa3fa4677e9f076523b",
+    "pnpm-lock.yaml": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+    "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+  }
+}

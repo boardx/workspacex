@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 /** Execute the same strict compiler as G2 for the full authoritative 200-Skill denominator. */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve, relative, dirname } from "node:path";
@@ -73,7 +74,7 @@ const uniqueSuiteSamples = {
   outputsValid: samples.reduce((n, sample) => n + sample.outputsValid, 0),
   missingOutputSamples: samples.reduce((n, sample) => n + sample.missingOutputSamples, 0),
 };
-const report = { scriptVersion: WORK_STACK_GATES_SCRIPT_VERSION,
+const report = { sourceSHA: execFileSync('git', ['rev-parse', 'HEAD'], {cwd:root, encoding:'utf8'}).trim(), scriptVersion: WORK_STACK_GATES_SCRIPT_VERSION,
   compilerImplementationSha256: sha256(readFileSync(resolve(root, "apps/api/src/application/work-eval/machine-schema-validator.ts"))),
   scannerImplementationSha256: sha256(readFileSync(fileURLToPath(import.meta.url))),
   denominatorSourceSha256: sha256(readFileSync(denominatorFile)),

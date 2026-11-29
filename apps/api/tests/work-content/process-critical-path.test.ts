@@ -1,0 +1,8 @@
+import {expect,it} from 'vitest';
+import {processSample as sample} from '../support/r20-business-samples';
+import {evaluateProcessPath as run} from '../../src/domain/work-content/process-critical-path';
+it('D050 parallel branches do not sum as serial lead time',()=>{const r=run(sample());expect(r.elapsedMinutes).toBe(40);expect(r.criticalPath).toEqual(['intake','review','finish']);expect(r.waitingSteps).toEqual(['review']);expect(r.sideEffects).toEqual([]);});
+it('D050 reduced review queue shifts longest path to check branch',()=>{const s=sample(),first=run(s);s.steps[1]!.waitMinutes=5;const r=run(s);expect(r.elapsedMinutes).toBe(30);expect(r.criticalPath).toEqual(['intake','check','finish']);expect(r.contentHash).not.toBe(first.contentHash);});
+it('D050 unknown timing cannot be replaced with zero',()=>{const s=sample();s.steps[1]!.waitMinutes=null;const r=run(s);expect(r.elapsedMinutes).toBeNull();expect(r.criticalPath).toBeNull();expect(r.longestWait).toBeNull();});
+it('D050 stable tie selection and disconnected paths use maximum completion',()=>{const s=sample();s.steps[1]!.waitMinutes=10;expect(run(s).criticalPath).toEqual(['intake','check','finish']);s.steps.push({id:'standalone',after:[],touchMinutes:100,waitMinutes:0});expect(run(s).elapsedMinutes).toBe(100);});
+it('D050 cycles, missing/duplicate predecessors and negative timing reject',()=>{const s=sample();for(const steps of [[{...s.steps[0],after:['finish']},...s.steps.slice(1)],[{...s.steps[0],after:['no-such-step']}],[{...s.steps[1],after:['intake','intake']},s.steps[0]],[{...s.steps[0],waitMinutes:-1}]])expect(()=>run({...s,steps})).toThrow();expect(()=>run({...s,sourceProjectId:'other'})).toThrow();});
