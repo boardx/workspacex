@@ -1,0 +1,28 @@
+{
+  "base": "45d7e9aa7d686f1f35ceddcf13bb967d4540a076",
+  "codeCommit": "90fa6532d7eb2d90be7dad5fece1901a922a2b1d",
+  "unchangedSkillPackagesAndProductionPins": true,
+  "originalBranch": "12390756e732057dd459030f4bd5ba6fe3614e76",
+  "S010": {
+    "candidateDigest": "sha256:ff3658ee2181b89b14c9c51c9018303d896d6cdaf6d1241ea568682a3216f1fb",
+    "privateChatNotMigrated": true,
+    "normalTrialCoexistenceRegression": "2 cases in components-summary.json",
+    "facts": [
+      "Official role resolver only mounts exact tenant-local published+verified coordinates; D001/D007 still authored1.0.0.",
+      "Native remote call_skill takes task string and invokes a separate model; trial request is not the same runtime input.",
+      "Current S010 runtime subject accepts RiskCandidateInput and executes trial sandbox, with no trusted native tool-permission adapter.",
+      "Existing suite toolsUnderTest=[] and baseline=null; G3 requires current digest report covering actual permission-denial plus injection. A source-scope refusal or administrative403 cannot be relabelled as formal G3."
+    ],
+    "minimumNextStep": [
+      "Define explicit synthetic-only candidate private-task envelope and trusted mounted/version/role context at remote call_skill boundary without promoting candidate.",
+      "Provide independent runtime fixture through real per-call authorization; assert denied tool dispatch count0 and persistent refusal identity.",
+      "Register that exact runtime in formal suite; retain G5 baseline and gate-write permission restrictions."
+    ]
+  },
+  "D005": {
+    "decision": "DO_NOT_PULL_OR_BUILD",
+    "reason": "No new authoritative VFS unpacked cumulative/staging/writable footprint bound; prior matched inputs do not establish adequate disk space.",
+    "priorEvidence": "../round14/d005-readonly-decision.json",
+    "newImageOperations": []
+  }
+}

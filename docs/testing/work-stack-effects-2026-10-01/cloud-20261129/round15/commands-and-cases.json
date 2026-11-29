@@ -1,0 +1,61 @@
+{
+  "testedCommit": "90fa6532d7eb2d90be7dad5fece1901a922a2b1d",
+  "browserCommit": "90fa6532d7eb2d90be7dad5fece1901a922a2b1d",
+  "commands": [
+    {
+      "command": "./init.sh (initial attempt without XDG_DATA_HOME)",
+      "exitCode": 254,
+      "reason": "pnpm store path unavailable; no app code failure"
+    },
+    {
+      "command": "XDG_DATA_HOME=/workspace/.tooling XDG_CACHE_HOME=/workspace/.tooling/cache ./init.sh",
+      "exitCode": 0,
+      "evidence": "init.log"
+    },
+    {
+      "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash components.sh",
+      "exitCode": 0,
+      "tests": 27,
+      "evidence": "components-summary.json",
+      "scope": "6 files: two role domain5 each, HTTP5 each, S010 coexistence2, G0 counterproof5"
+    },
+    {
+      "command": "pnpm --filter @repo/api typecheck; pnpm --filter web typecheck; pnpm --filter @repo/api lint",
+      "exitCode": 0
+    },
+    {
+      "command": "node --test roles/journey-evidence.test.mjs",
+      "exitCode": 0,
+      "tests": 12,
+      "scope": "Evidence infrastructure, separate from product cases"
+    },
+    {
+      "command": "node skills-all/generate-inventory.mjs --check",
+      "exitCode": 0,
+      "scope": "No Skill source or formal suite changes; current-byte match to existing R14 strict scan; not a new all200 Runtime run"
+    },
+    {
+      "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash browser.sh",
+      "exitCode": 0,
+      "tests": 15,
+      "scope": "13 prior standard regressions plus D0311 and D0341; real browser/API/PG/native artifacts; controlled upstream, no external quality claim",
+      "evidence": "browser-summary.json"
+    },
+    {
+      "command": "node roles/generate-baseline.mjs (first mapping attempt)",
+      "exitCode": 1,
+      "reason": "D034 source mapping missing, failed closed before writing derived baseline",
+      "evidence": "roles-first-failure.log"
+    },
+    {
+      "command": "node roles/generate-baseline.mjs; node roles/generate-baseline.mjs --check (after explicit D034 mapping)",
+      "exitCode": 0,
+      "evidence": "roles-check.log"
+    }
+  ],
+  "browserRawFiles": {
+    "traces": 15,
+    "pngIncludingAttachmentDuplicates": 205
+  },
+  "derivedGeneratorSha256": "201bc35858a42328a61b53aa3eef2dc3f894dfee9671e7cf6dc2082767d833bf"
+}

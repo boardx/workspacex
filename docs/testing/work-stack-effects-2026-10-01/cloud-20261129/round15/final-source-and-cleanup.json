@@ -1,0 +1,9 @@
+{
+  "applicationFreeze": "90fa6532d7eb2d90be7dad5fece1901a922a2b1d",
+  "applicationDiffAfterFreeze": [],
+  "derivedGeneratorChangedAfterFreeze": true,
+  "derivedChange": "Only explicit D034 adapter/kernel map; separate corrected generator/check logs and source hash",
+  "baseIsAncestor": true,
+  "originalBranch": "12390756e732057dd459030f4bd5ba6fe3614e76",
+  "containersRemaining": []
+}

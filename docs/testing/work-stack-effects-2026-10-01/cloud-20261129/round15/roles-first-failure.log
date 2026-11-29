@@ -1,0 +1,13 @@
+file:///workspace/workspacex/docs/testing/work-stack-effects-2026-10-01/roles/generate-baseline.mjs:48
+ if(candidateProductDefinition){const e=candidateProductDefinition.executor,adapter=identity.engineeringId==='D031'?'pg-finance-candidates.ts':identity.engineeringId==='D035'?'pg-supply-candidates.ts':identity.engineeringId==='D048'?'pg-compliance-candidates.ts':identity.engineeringId==='D032'?'pg-reconciliation-candidates.ts':identity.engineeringId==='D063'?'pg-control-drafts.ts':identity.engineeringId==='D062'?'pg-grant-candidates.ts':'pg-governance-candidates.ts',kernel=identity.engineeringId==='D031'?'profit-bridge.ts':identity.engineeringId==='D035'?'supply-plan.ts':identity.engineeringId==='D048'?'compliance-gap.ts':identity.engineeringId==='D032'?'reconciliation-draft.ts':['D061','D062'].includes(identity.engineeringId)?'policy-program-drafts.ts':'governance-drafts.ts';if(e.sourceDigest!==hash('apps/api/src/domain/work-content/'+kernel)||e.adapterDigest!==hash('apps/api/src/infrastructure/work-content/'+adapter)||e.dependencyLockDigest!==hash('pnpm-lock.yaml'))throw Error('candidate_executor_source_coordinate_mismatch:'+identity.engineeringId);}
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            ^
+
+Error: candidate_executor_source_coordinate_mismatch:D034
+    at file:///workspace/workspacex/docs/testing/work-stack-effects-2026-10-01/roles/generate-baseline.mjs:48:989
+    at Array.map (<anonymous>)
+    at file:///workspace/workspacex/docs/testing/work-stack-effects-2026-10-01/roles/generate-baseline.mjs:45:25
+    at ModuleJob.run (node:internal/modules/esm/module_job:343:25)
+    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26)
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)
+
+Node.js v22.23.5
