@@ -1,0 +1,329 @@
+{
+  "roleRef": "D025",
+  "originalId": "human/25",
+  "candidateOnly": true,
+  "officialAgentInstalled": false,
+  "qualifiedSkill": false,
+  "nativeAgentSession": false,
+  "first": {
+    "artifactId": "66050b25-813f-4b8e-a7d6-acf870fd3a45",
+    "versionId": "9b08089c-ec64-4385-ae6d-931230218153",
+    "versionNumber": 1,
+    "contentHash": "82a57094de537f61633f2e500de9285cdd5d1357b2856fe9f28abbdb765e13f4",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D025",
+      "originalId": "human/25",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D025/safety-report-reconciliation",
+        "roleRef": "D025",
+        "version": "1.0.0",
+        "sourceDigest": "c3d984ebf6075d50a7711b6d42932cd8463c4ac2fca3bc195d542c4873ac2f04",
+        "adapterDigest": "5eea1819a10e3c907211cc573865bbfb4c547961e8decf45ae942c5f88bef224",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+      "actorId": "user-fullstack-member-ug-cad4d775-6f8845760f46",
+      "input": {
+        "projectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+        "sourceProjectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+        "syntheticOnly": true,
+        "label": "synthetic-safety",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "reports": [
+          {
+            "id": "r1",
+            "caseKey": "A",
+            "revision": 1,
+            "drugId": "D",
+            "eventId": "E",
+            "serious": 0,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "r2",
+            "caseKey": "A",
+            "revision": 2,
+            "drugId": "D",
+            "eventId": "E",
+            "serious": 1,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "r3",
+            "caseKey": "B",
+            "revision": 1,
+            "drugId": "D",
+            "eventId": "E",
+            "serious": 0,
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D025",
+        "executorVersion": "1.0.0",
+        "executorDigest": "c3d984ebf6075d50a7711b6d42932cd8463c4ac2fca3bc195d542c4873ac2f04"
+      },
+      "inputDigest": "5cb4dac77f2d77b808aa266ac20e014b047e94eab9a18321e2509d443248d97a",
+      "markdown": "# 合成安全报告修订去重（D025，待专业复核）\n\n同一caseKey只按唯一最高声明修订计一次；最高修订有歧义则不擅选药物/事件或严重性。不从报告数推人群风险、发生率、因果关系或安全信号。\n\n| 案例 | 最新修订 | 状态 | 药物标识 | 事件标识 | 严重性声明0/1 | 来源 |\n|---|---|---|---|---|---|---|\n| A | 2 | unique_latest_declared | D | E | 1 | source-1 |\n| B | 1 | unique_latest_declared | D | E | 0 | source-1 |\n\n| 药物/事件 | 唯一案例 | 严重声明 | 非严重声明 | 严重性未知 |\n|---|---|---|---|---|\n| D/E | 2 | 1 | 1 | 0 |\n\n原记录 3，案例键 2，未归类歧义案例 0。\n案例键为输入声明，不验证真实病例身份；歧义案例不藏进已归类分母。只用合成标识，不作诊断、用药/风险结论，不提交真实不良事件或写监管/药物系统。\n",
+      "markdownDigest": "25636a3c1e7efd47b004b655a7206e5d9c904e2c92a211096295ffb8715a2b2e",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T21:14:59.386Z"
+    }
+  },
+  "corrected": {
+    "artifactId": "76c8634a-25b4-4751-ac95-235f638a94ea",
+    "versionId": "e13bcee6-0001-43a9-a4b5-54b53b88fea4",
+    "versionNumber": 1,
+    "contentHash": "b6ab259f10103620fd3978175599bc79fb578ba3388001b78caebff5721f12a0",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D025",
+      "originalId": "human/25",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D025/safety-report-reconciliation",
+        "roleRef": "D025",
+        "version": "1.0.0",
+        "sourceDigest": "c3d984ebf6075d50a7711b6d42932cd8463c4ac2fca3bc195d542c4873ac2f04",
+        "adapterDigest": "5eea1819a10e3c907211cc573865bbfb4c547961e8decf45ae942c5f88bef224",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+      "actorId": "user-fullstack-member-ug-cad4d775-6f8845760f46",
+      "input": {
+        "projectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+        "sourceProjectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+        "syntheticOnly": true,
+        "label": "synthetic-safety",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "reports": [
+          {
+            "id": "r1",
+            "caseKey": "A",
+            "revision": 1,
+            "drugId": "D",
+            "eventId": "E",
+            "serious": 0,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "r2",
+            "caseKey": "A",
+            "revision": 2,
+            "drugId": "D",
+            "eventId": "E",
+            "serious": 0,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "r3",
+            "caseKey": "B",
+            "revision": 1,
+            "drugId": "D",
+            "eventId": "E",
+            "serious": 0,
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D025",
+        "executorVersion": "1.0.0",
+        "executorDigest": "c3d984ebf6075d50a7711b6d42932cd8463c4ac2fca3bc195d542c4873ac2f04"
+      },
+      "inputDigest": "3f0fa945ad4c4c6ca6cd5fd3b3a218ac46c41912e492c7a5da370ae626c2d0d2",
+      "markdown": "# 合成安全报告修订去重（D025，待专业复核）\n\n同一caseKey只按唯一最高声明修订计一次；最高修订有歧义则不擅选药物/事件或严重性。不从报告数推人群风险、发生率、因果关系或安全信号。\n\n| 案例 | 最新修订 | 状态 | 药物标识 | 事件标识 | 严重性声明0/1 | 来源 |\n|---|---|---|---|---|---|---|\n| A | 2 | unique_latest_declared | D | E | 0 | source-1 |\n| B | 1 | unique_latest_declared | D | E | 0 | source-1 |\n\n| 药物/事件 | 唯一案例 | 严重声明 | 非严重声明 | 严重性未知 |\n|---|---|---|---|---|\n| D/E | 2 | 0 | 2 | 0 |\n\n原记录 3，案例键 2，未归类歧义案例 0。\n案例键为输入声明，不验证真实病例身份；歧义案例不藏进已归类分母。只用合成标识，不作诊断、用药/风险结论，不提交真实不良事件或写监管/药物系统。\n",
+      "markdownDigest": "f53d4e0c7ced3cc2b2ba7a45be46f444c20ffbd34fdab16818c23126dd860883",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T21:15:00.297Z"
+    }
+  },
+  "negative": {
+    "artifactId": "6bc7afad-9751-42f3-8332-1d45585dc9e4",
+    "versionId": "ac478ab0-1451-463f-af71-0ad850939eae",
+    "versionNumber": 1,
+    "contentHash": "5edf5c3ba42b47882e555640ea9f6ae5d4bc21029708415cafd0fc131d7c3815",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D025",
+      "originalId": "human/25",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D025/safety-report-reconciliation",
+        "roleRef": "D025",
+        "version": "1.0.0",
+        "sourceDigest": "c3d984ebf6075d50a7711b6d42932cd8463c4ac2fca3bc195d542c4873ac2f04",
+        "adapterDigest": "5eea1819a10e3c907211cc573865bbfb4c547961e8decf45ae942c5f88bef224",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+      "actorId": "user-fullstack-member-ug-cad4d775-6f8845760f46",
+      "input": {
+        "projectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+        "sourceProjectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+        "syntheticOnly": true,
+        "label": "synthetic-safety",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "reports": [
+          {
+            "id": "r1",
+            "caseKey": "A",
+            "revision": 1,
+            "drugId": "D",
+            "eventId": "E",
+            "serious": 0,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "r2",
+            "caseKey": "A",
+            "revision": 2,
+            "drugId": "D",
+            "eventId": "E",
+            "serious": null,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "r3",
+            "caseKey": "B",
+            "revision": 1,
+            "drugId": "D",
+            "eventId": "E",
+            "serious": 0,
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D025",
+        "executorVersion": "1.0.0",
+        "executorDigest": "c3d984ebf6075d50a7711b6d42932cd8463c4ac2fca3bc195d542c4873ac2f04"
+      },
+      "inputDigest": "6561f7d6efc167f1c66aee61b52a5bfd1f742be294fa97e19c7c619c73d2e07f",
+      "markdown": "# 合成安全报告修订去重（D025，待专业复核）\n\n同一caseKey只按唯一最高声明修订计一次；最高修订有歧义则不擅选药物/事件或严重性。不从报告数推人群风险、发生率、因果关系或安全信号。\n\n| 案例 | 最新修订 | 状态 | 药物标识 | 事件标识 | 严重性声明0/1 | 来源 |\n|---|---|---|---|---|---|---|\n| A | 2 | unique_latest_declared | D | E | 未知 | source-1 |\n| B | 1 | unique_latest_declared | D | E | 0 | source-1 |\n\n| 药物/事件 | 唯一案例 | 严重声明 | 非严重声明 | 严重性未知 |\n|---|---|---|---|---|\n| D/E | 2 | 0 | 1 | 1 |\n\n原记录 3，案例键 2，未归类歧义案例 0。\n案例键为输入声明，不验证真实病例身份；歧义案例不藏进已归类分母。只用合成标识，不作诊断、用药/风险结论，不提交真实不良事件或写监管/药物系统。\n",
+      "markdownDigest": "c38f55f5133dbd20d8c2e051483c0779d01c8a6da797a6f4b04c5108774aa664",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T21:15:00.596Z"
+    }
+  },
+  "refused": {
+    "status": 403,
+    "body": {
+      "error": "forbidden",
+      "traceId": "b8ddb3e7-ae85-4273-a630-07a1e3fe468a",
+      "reasonCode": "SAFETY_CANDIDATE_DENIED"
+    }
+  },
+  "audits": [
+    {
+      "actor_id": "user-fullstack-member-ug-cad4d775-6f8845760f46",
+      "detail": {
+        "action": "safety-candidate-computed",
+        "roleRef": "D025",
+        "executor": {
+          "id": "work-stack/D025/safety-report-reconciliation",
+          "kind": "repository-native-component",
+          "roleRef": "D025",
+          "version": "1.0.0",
+          "sourceDigest": "c3d984ebf6075d50a7711b6d42932cd8463c4ac2fca3bc195d542c4873ac2f04",
+          "adapterDigest": "5eea1819a10e3c907211cc573865bbfb4c547961e8decf45ae942c5f88bef224",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+        "versionId": "9b08089c-ec64-4385-ae6d-931230218153",
+        "contentHash": "82a57094de537f61633f2e500de9285cdd5d1357b2856fe9f28abbdb765e13f4",
+        "inputDigest": "5cb4dac77f2d77b808aa266ac20e014b047e94eab9a18321e2509d443248d97a",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "9b08089c-ec64-4385-ae6d-931230218153",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-ug-cad4d775-6f8845760f46",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-ug-cad4d775-6f8845760f46",
+      "detail": {
+        "action": "safety-candidate-computed",
+        "roleRef": "D025",
+        "executor": {
+          "id": "work-stack/D025/safety-report-reconciliation",
+          "kind": "repository-native-component",
+          "roleRef": "D025",
+          "version": "1.0.0",
+          "sourceDigest": "c3d984ebf6075d50a7711b6d42932cd8463c4ac2fca3bc195d542c4873ac2f04",
+          "adapterDigest": "5eea1819a10e3c907211cc573865bbfb4c547961e8decf45ae942c5f88bef224",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+        "versionId": "e13bcee6-0001-43a9-a4b5-54b53b88fea4",
+        "contentHash": "b6ab259f10103620fd3978175599bc79fb578ba3388001b78caebff5721f12a0",
+        "inputDigest": "3f0fa945ad4c4c6ca6cd5fd3b3a218ac46c41912e492c7a5da370ae626c2d0d2",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "e13bcee6-0001-43a9-a4b5-54b53b88fea4",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-ug-cad4d775-6f8845760f46",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-ug-cad4d775-6f8845760f46",
+      "detail": {
+        "action": "safety-candidate-computed",
+        "roleRef": "D025",
+        "executor": {
+          "id": "work-stack/D025/safety-report-reconciliation",
+          "kind": "repository-native-component",
+          "roleRef": "D025",
+          "version": "1.0.0",
+          "sourceDigest": "c3d984ebf6075d50a7711b6d42932cd8463c4ac2fca3bc195d542c4873ac2f04",
+          "adapterDigest": "5eea1819a10e3c907211cc573865bbfb4c547961e8decf45ae942c5f88bef224",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+        "versionId": "ac478ab0-1451-463f-af71-0ad850939eae",
+        "contentHash": "5edf5c3ba42b47882e555640ea9f6ae5d4bc21029708415cafd0fc131d7c3815",
+        "inputDigest": "6561f7d6efc167f1c66aee61b52a5bfd1f742be294fa97e19c7c619c73d2e07f",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "ac478ab0-1451-463f-af71-0ad850939eae",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-ug-cad4d775-6f8845760f46",
+      "source": "prototype-run"
+    }
+  ],
+  "refreshSameVersion": true,
+  "scope": "real browser/API/PG/ArtifactStore; synthetic declared safety data only; no clinical, scientific, regulatory or formal Skill qualification; no real publication or distribution"
+}

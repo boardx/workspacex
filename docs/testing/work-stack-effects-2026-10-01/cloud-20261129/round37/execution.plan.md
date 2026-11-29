@@ -25,18 +25,21 @@ flowchart TD
 
   G --> S1 --> S2 --> S3 --> S4 --> S5
 
+  %% evidence S4: commands-and-cases.json
+  %% evidence S5: integrity-check.json
+  %% evidence G: commands-and-cases.json
   classDef todo fill:#e5e7eb,stroke:#6b7280,color:#111827
   classDef doing fill:#fde68a,stroke:#d97706,color:#111827
   classDef done fill:#bbf7d0,stroke:#16a34a,color:#111827
   classDef tested fill:#ddd6fe,stroke:#7c3aed,color:#111827
   classDef blocked fill:#fecaca,stroke:#dc2626,color:#111827
 
-  class G doing
+  class G tested
   class S1 done
   class S2 done
   class S3 done
-  class S4 doing
-  class S5 todo
+  class S4 tested
+  class S5 tested
 ```
 
 ## 进度日志（append-only，每次改颜色追加一行）

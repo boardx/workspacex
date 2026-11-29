@@ -1,0 +1,296 @@
+{
+  "roleRef": "D054",
+  "originalId": "human/54",
+  "candidateOnly": true,
+  "officialAgentInstalled": false,
+  "qualifiedSkill": false,
+  "nativeAgentSession": false,
+  "first": {
+    "artifactId": "99d2251c-7f7d-4995-9efe-655bfb65d587",
+    "versionId": "48af036e-bf25-479f-a3ed-dbe559eec8dc",
+    "versionNumber": 1,
+    "contentHash": "c26d2f3f1b1b836907cdf1d115914896c69e8a03f719eda42a3014a9786343a1",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D054",
+      "originalId": "human/54",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D054/endpoint-missingness",
+        "roleRef": "D054",
+        "version": "1.0.0",
+        "sourceDigest": "fe4c3b32c201100b208a9f94af4809da2582f9f2797cc5e0420a55f1ace89a48",
+        "adapterDigest": "a849611d11577405de19f49b291b45bbf0b62b4e3b7e70f2661af9c408f77c0d",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+      "actorId": "user-fullstack-member-ug-cad4d775-6f8845760f46",
+      "input": {
+        "projectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+        "sourceProjectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+        "syntheticOnly": true,
+        "label": "synthetic-endpoint",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "endpointId": "E",
+        "horizonDays": 30,
+        "arms": [
+          {
+            "id": "A",
+            "allocated": 100,
+            "observed": 80,
+            "responders": 40,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "B",
+            "allocated": 100,
+            "observed": 100,
+            "responders": 45,
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D054",
+        "executorVersion": "1.0.0",
+        "executorDigest": "fe4c3b32c201100b208a9f94af4809da2582f9f2797cc5e0420a55f1ace89a48"
+      },
+      "inputDigest": "6c2aff18b80a9fbcfb010e6e9fdb01490cefcadba35a9a668f9ade629ee649cd",
+      "markdown": "# 合成端点分母与缺测边界（D054，待研究复核）\n\n共同声明端点 E、时点日 30。已观察响应比例分母是observed；allocated上的上下界仅把所有未观察设为不响应/响应的极端算术界限，不是插补估计或临床疗效推断。\n\n| 组 | allocated | observed | responders | 缺测 | 已观察比例 | 极端下界 | 极端上界 | 来源 |\n|---|---|---|---|---|---|---|---|---|\n| A | 100 | 80 | 40 | 20 | 0.5 | 0.4 | 0.6 | source-1 |\n| B | 100 | 100 | 45 | 0 | 0.45 | 0.45 | 0.45 | source-1 |\n\n已观察比例差（第一输入组减第二输入组） 0.04999999999999999。未知计数不补0，零分母不作0率；不同分母不可混用。只核合成汇总计数，不含真实受试者资料；不证明随机化、统计显著性、优效/安全/临床效能，不提供诊疗、试验操作或实际决策。\n",
+      "markdownDigest": "a274c7f44297e8245990fc2943c9201e1d2f6e0d487fe5d546dab1442430c58e",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T21:15:09.455Z"
+    }
+  },
+  "corrected": {
+    "artifactId": "a02132f4-efa2-4943-9486-b0a32fafee9b",
+    "versionId": "dde4ad42-df32-4bb3-a492-4319d50bd792",
+    "versionNumber": 1,
+    "contentHash": "4358d3280344654c67cdd0659f2e588d4386de0ce44ccd90942c7d88a3606f27",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D054",
+      "originalId": "human/54",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D054/endpoint-missingness",
+        "roleRef": "D054",
+        "version": "1.0.0",
+        "sourceDigest": "fe4c3b32c201100b208a9f94af4809da2582f9f2797cc5e0420a55f1ace89a48",
+        "adapterDigest": "a849611d11577405de19f49b291b45bbf0b62b4e3b7e70f2661af9c408f77c0d",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+      "actorId": "user-fullstack-member-ug-cad4d775-6f8845760f46",
+      "input": {
+        "projectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+        "sourceProjectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+        "syntheticOnly": true,
+        "label": "synthetic-endpoint",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "endpointId": "E",
+        "horizonDays": 30,
+        "arms": [
+          {
+            "id": "A",
+            "allocated": 100,
+            "observed": 80,
+            "responders": 60,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "B",
+            "allocated": 100,
+            "observed": 100,
+            "responders": 45,
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D054",
+        "executorVersion": "1.0.0",
+        "executorDigest": "fe4c3b32c201100b208a9f94af4809da2582f9f2797cc5e0420a55f1ace89a48"
+      },
+      "inputDigest": "09d35e9a9ba0aad668dbcad87cf4cef92b5233136ef7d6a73f44b9ecda42ef3b",
+      "markdown": "# 合成端点分母与缺测边界（D054，待研究复核）\n\n共同声明端点 E、时点日 30。已观察响应比例分母是observed；allocated上的上下界仅把所有未观察设为不响应/响应的极端算术界限，不是插补估计或临床疗效推断。\n\n| 组 | allocated | observed | responders | 缺测 | 已观察比例 | 极端下界 | 极端上界 | 来源 |\n|---|---|---|---|---|---|---|---|---|\n| A | 100 | 80 | 60 | 20 | 0.75 | 0.6 | 0.8 | source-1 |\n| B | 100 | 100 | 45 | 0 | 0.45 | 0.45 | 0.45 | source-1 |\n\n已观察比例差（第一输入组减第二输入组） 0.3。未知计数不补0，零分母不作0率；不同分母不可混用。只核合成汇总计数，不含真实受试者资料；不证明随机化、统计显著性、优效/安全/临床效能，不提供诊疗、试验操作或实际决策。\n",
+      "markdownDigest": "282424b5e15cb4bcdced8c123b3309a5ac38d122c3909f99d00217522b4c2e7e",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T21:15:10.434Z"
+    }
+  },
+  "negative": {
+    "artifactId": "79d760af-7b61-4202-a850-02e56c89671a",
+    "versionId": "55764373-4c25-4c07-9e3b-107bc6e25d4e",
+    "versionNumber": 1,
+    "contentHash": "b1da395dbfd220f87a1e8014f595d238fb1eca11f58d854e073f2ddf68a94db5",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D054",
+      "originalId": "human/54",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D054/endpoint-missingness",
+        "roleRef": "D054",
+        "version": "1.0.0",
+        "sourceDigest": "fe4c3b32c201100b208a9f94af4809da2582f9f2797cc5e0420a55f1ace89a48",
+        "adapterDigest": "a849611d11577405de19f49b291b45bbf0b62b4e3b7e70f2661af9c408f77c0d",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+      "actorId": "user-fullstack-member-ug-cad4d775-6f8845760f46",
+      "input": {
+        "projectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+        "sourceProjectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+        "syntheticOnly": true,
+        "label": "synthetic-endpoint",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "endpointId": "E",
+        "horizonDays": 30,
+        "arms": [
+          {
+            "id": "A",
+            "allocated": 100,
+            "observed": 80,
+            "responders": null,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "B",
+            "allocated": 100,
+            "observed": 100,
+            "responders": 45,
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D054",
+        "executorVersion": "1.0.0",
+        "executorDigest": "fe4c3b32c201100b208a9f94af4809da2582f9f2797cc5e0420a55f1ace89a48"
+      },
+      "inputDigest": "5dfbbfeef3f1475a37371c5107c979cd2ea1d9a7aa9f5c9dd974ec53c6b3375e",
+      "markdown": "# 合成端点分母与缺测边界（D054，待研究复核）\n\n共同声明端点 E、时点日 30。已观察响应比例分母是observed；allocated上的上下界仅把所有未观察设为不响应/响应的极端算术界限，不是插补估计或临床疗效推断。\n\n| 组 | allocated | observed | responders | 缺测 | 已观察比例 | 极端下界 | 极端上界 | 来源 |\n|---|---|---|---|---|---|---|---|---|\n| A | 100 | 80 | 未知 | 20 | 未知 | 未知 | 未知 | source-1 |\n| B | 100 | 100 | 45 | 0 | 0.45 | 0.45 | 0.45 | source-1 |\n\n已观察比例差（第一输入组减第二输入组） 未知。未知计数不补0，零分母不作0率；不同分母不可混用。只核合成汇总计数，不含真实受试者资料；不证明随机化、统计显著性、优效/安全/临床效能，不提供诊疗、试验操作或实际决策。\n",
+      "markdownDigest": "006a9cdaf304d83a823a4c6d9e039f1026dd9598f25460b0ac5d8b57aa864e26",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T21:15:10.766Z"
+    }
+  },
+  "refused": {
+    "status": 403,
+    "body": {
+      "error": "forbidden",
+      "traceId": "eebb2290-967d-4ca0-a0a0-f2efc8ce7c9d",
+      "reasonCode": "ENDPOINT_CANDIDATE_DENIED"
+    }
+  },
+  "audits": [
+    {
+      "actor_id": "user-fullstack-member-ug-cad4d775-6f8845760f46",
+      "detail": {
+        "action": "endpoint-candidate-computed",
+        "roleRef": "D054",
+        "executor": {
+          "id": "work-stack/D054/endpoint-missingness",
+          "kind": "repository-native-component",
+          "roleRef": "D054",
+          "version": "1.0.0",
+          "sourceDigest": "fe4c3b32c201100b208a9f94af4809da2582f9f2797cc5e0420a55f1ace89a48",
+          "adapterDigest": "a849611d11577405de19f49b291b45bbf0b62b4e3b7e70f2661af9c408f77c0d",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+        "versionId": "48af036e-bf25-479f-a3ed-dbe559eec8dc",
+        "contentHash": "c26d2f3f1b1b836907cdf1d115914896c69e8a03f719eda42a3014a9786343a1",
+        "inputDigest": "6c2aff18b80a9fbcfb010e6e9fdb01490cefcadba35a9a668f9ade629ee649cd",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "48af036e-bf25-479f-a3ed-dbe559eec8dc",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-ug-cad4d775-6f8845760f46",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-ug-cad4d775-6f8845760f46",
+      "detail": {
+        "action": "endpoint-candidate-computed",
+        "roleRef": "D054",
+        "executor": {
+          "id": "work-stack/D054/endpoint-missingness",
+          "kind": "repository-native-component",
+          "roleRef": "D054",
+          "version": "1.0.0",
+          "sourceDigest": "fe4c3b32c201100b208a9f94af4809da2582f9f2797cc5e0420a55f1ace89a48",
+          "adapterDigest": "a849611d11577405de19f49b291b45bbf0b62b4e3b7e70f2661af9c408f77c0d",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+        "versionId": "dde4ad42-df32-4bb3-a492-4319d50bd792",
+        "contentHash": "4358d3280344654c67cdd0659f2e588d4386de0ce44ccd90942c7d88a3606f27",
+        "inputDigest": "09d35e9a9ba0aad668dbcad87cf4cef92b5233136ef7d6a73f44b9ecda42ef3b",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "dde4ad42-df32-4bb3-a492-4319d50bd792",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-ug-cad4d775-6f8845760f46",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-ug-cad4d775-6f8845760f46",
+      "detail": {
+        "action": "endpoint-candidate-computed",
+        "roleRef": "D054",
+        "executor": {
+          "id": "work-stack/D054/endpoint-missingness",
+          "kind": "repository-native-component",
+          "roleRef": "D054",
+          "version": "1.0.0",
+          "sourceDigest": "fe4c3b32c201100b208a9f94af4809da2582f9f2797cc5e0420a55f1ace89a48",
+          "adapterDigest": "a849611d11577405de19f49b291b45bbf0b62b4e3b7e70f2661af9c408f77c0d",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+        "versionId": "55764373-4c25-4c07-9e3b-107bc6e25d4e",
+        "contentHash": "b1da395dbfd220f87a1e8014f595d238fb1eca11f58d854e073f2ddf68a94db5",
+        "inputDigest": "5dfbbfeef3f1475a37371c5107c979cd2ea1d9a7aa9f5c9dd974ec53c6b3375e",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "55764373-4c25-4c07-9e3b-107bc6e25d4e",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-ug-cad4d775-6f8845760f46",
+      "source": "prototype-run"
+    }
+  ],
+  "refreshSameVersion": true,
+  "scope": "real browser/API/PG/ArtifactStore; synthetic declared endpoint data only; no clinical, scientific, regulatory or formal Skill qualification; no real publication or distribution"
+}

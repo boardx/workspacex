@@ -1041,3 +1041,21 @@ D025为合成安全报告caseKey最新修订去重/严重性声明计数，非�
 源候选1.0.0只有本地代码/adapter/lock坐标，不安装官方Agent、不伪造Runtime/Skill资格。开发暂60/64=93.75%，正式0/64=0%，必须逐角色产品证据通过才计；源定义补齐不当覆盖或结项。kernel4112行仅20行既有DI延伸，系列2026-12-06且发布前处理要求保持。S067独立材料、D005容量/隔离/准入无新增证据，不原样重试；辅助503/线上探活未声称解决。原64/200严格分母不变。
 
 R37真实空值红灯：初冻结64e58f组件240/240未覆盖字面标识null与内部null碰撞；纯probe在A最高修订歧义、B药物/事件标识为合法字符串null时，把A也归入null/null分母，实际2而期望1，退出1、无API/DB。原null-probe-red.log保留。显式过滤未知药物/事件后才按已归类pair分组，新增独立回归；未安装/发布的候选重算source摘要，不动生产pin。只停止正在build且未执行case的本轮浏览器，143/0case不算通过；仅本轮compose wsx-c117ba450a1170178dd7清理0，原240/240与中断日志分列。修复后重新冻结、重跑同组，不借用旧绿灯。
+
+### GOAL-64 R37 — 四项受控候选及继续循环判定已封存
+
+最终受测应用/测试冻结 `daff47bd6d3b01dc95c802ff85eccadd456769b4`，初冻结64e58f、起点6903e77。D025最高修订案例去重/声明严重性，D054观察分母/缺测极端界，D055共同字段/精确文档版本锚点，D056问题范围/数值引用保真，各有独立内核、至少三种产物与普通成员实际/agent入口、原生不可变保存/刷新、隔离真实HTTP/PG、generated审计和项目/来源拒绝。四项只是未安装/未晋升候选，不是科学/监管/医疗结论、正式Skill或真实外部服务；全部合成汇总标识，不外发、不操作机构/医疗/账户。
+
+原始红灯保留：字面标识null与内部未知归因拼接碰撞，probe期望已归类1/实际2、退出1、无API/DB；已显式过滤未知归因再分组，同probe退出0并有新单元回归。初组件240/240绿灯不覆盖此边界，仍在build的旧浏览器主动中断143/0case不算通过；本轮独立compose清理0，旧summary/红灯/中断日志分列。该边界用单元/probe验证，不冒称专门UI空值ID输入。
+
+最终组件/真实HTTP/PG **241/241，47文件，退出0**；新增业务21条包含在241内，不加成262。最终关键浏览器 **12/12，11文件，退出0**，无跳过/意外失败/flaky；最终API/Web类型、API lint、完整Web构建0。原证据判定12/12，新增GOAL-64控制判定后独立全组 **16/16**，不是额外角色/Skill资格或独立医学基准；测试fixture的完成状态只测控制逻辑，不作真实资格回执。setup expect/多输入/probe/截图/trace不增case。
+
+容量真实达到183MB后，完整build结束/192页完成/Web Ready/BUILD_ID及本轮缓存归属核实才移除可再生webpack缓存2745970790逻辑字节（退出0），余量2.8GB，原编译运行文件/隔离服务/数据/证据保留。复跑小容量实例需在同一浏览器运行Ready后执行round37/trim-completed-build-cache.py（脚本未Ready退出2且不删）；实际脚本/日志/cache-trim.json留存，不买资源或降低隔离。测试最终租约清理，Docker运行列表空，只清本轮停止的Next/cache，经JSON等价核对还原tsconfig自动项，未知旧服务不动，余量约4.0GB。R35探活时间线与R36窗口证据原处不改，本轮仍观察构建期fetchfailed，不声称线上/辅助503修复。
+
+开发覆盖 **64/64=100%**（7运行源码+57已验证受控候选，去重），仅规格0；正式验收 **0/64=0%**。重要：正向受控业务旅程只有 **59/64=92.1875%**（57候选+2标准受控业务，去重），D001/D005/D006/D007/D011仍无正向业务证据，不能把7条普通聊天或D005拒绝算正向旅程。真实外部0、发布0；原200 Skills仍0PASS/56FAIL/28BLOCKED/116未实现，93manifest/84唯一、29套件/3注册不变。
+
+为继续循环，已在原roles/journey-evidence.mjs及原baseline生成器加入可执行GOAL-64完成判定，仍为同一机器派生视图，不维护第二表：64个稳定身份校验、覆盖/正向旅程去重、正式记录与计数一致且全64完成才可isComplete；开发100/聊天/拒绝/计数不一致都不结项。真实baseline.goal当前developmentMilestoneComplete=true、isComplete=false、remainingPositiveBusinessJourneyRoleIds为上述5个、remainingFormalRoles=64、releaseAuthorized=false。该控制源码/测试在最终文档检查点，应用代码与受测冻结一致。
+
+下一可执行顺序：先核D006 work-customer-success@1.0.0的onboarding-success/qbr-preparation/renewal-risk/voice-of-customer/support-operations及D011 work-product@1.0.0访谈/问题框定/机会/实验的真实合约、原生执行与资格前置，选择不需外部服务的正常业务切片，不把矩阵W007/W017/W018或W027/W028/W029/W031登记当执行/授权证据，不擅改角色政策。D001/D007的S010迁移仍需合法资格与正常许可；D005具名只读MCP与VFS容量/同等隔离/普通准入无新证据不硬试。S067合法独立参考/许可/预期基线和G3/G5、S086独立基线、S003精确版本、S169等旧门继续保留；57个候选尚需真实Agent身份/精确批准依赖/多Skill、10意图、记忆/交接/撤权/升级/avatar/KPI/G0–G6，不能因为源码全覆盖而清零。GOAL-64未完成，继续合法可逆工作，不代审批/放宽门槛/发布。
+
+证据/实际命令/退出码见round37/commands-and-cases.json、四角色-journey.json、原summary/log与browser-artifacts，完整性见SHA256SUMS。原云端、本地检查点，无Mac、新环境、付费、真实租户、推送/合并/部署。

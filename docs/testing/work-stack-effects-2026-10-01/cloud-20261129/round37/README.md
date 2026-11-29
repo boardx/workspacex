@@ -23,3 +23,7 @@ D056 human/56：问题范围population/endpoint/30日，合成C1记录绝对比�
 不触真实机构、医疗或账户数据，不提供实际医疗/投资/法律决定，不外部执行、购买、Mac、新环境、推送/合并/部署/代审批。S067、D005无合法新增证据不硬试，辅助503/探活不宣称修复。
 
 首轮240/240绿灯后，纯probe发现合法字面标识null/null与内部未知值拼接碰撞：歧义案例被误归类，分母实际2/期望1，退出1、无API/DB。显式排除未知归因后再匹配pair，新增单元回归，source摘要更新。正在build的本轮浏览器主动停止143/0case，独立compose清理0；原组件summary/中断/红灯保留，全部以修复后冻结和最终验证计数为准。空值边界是单元/probe，不冒称专门UI输入边界。
+
+终态：冻结daff47bd6d3b01dc95c802ff85eccadd456769b4；组件241/241（47文件）、浏览器12/12（11文件），退出0，无skipped/unexpected/flaky；新增业务21在241内。最终API/Web类型、API lint/完整Web构建0。源空值红灯/240旧绿灯/143中断/清理0分列保留。控制判定16/16另计，fixture不作角色资格证据。开发64/64=100%，正向受控业务59/64=92.1875%，正式0/64=0%；baseline.goal.isComplete=false，剩正向D001/D005/D006/D007/D011，仍64角色待完整门。GOAL-64不结项、不发布。
+
+本轮小容量复跑额外步骤：浏览器完整build、Web Ready后另终端运行 `python3 docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round37/trim-completed-build-cache.py`，只清本轮可再生webpack缓存（约2.6GB），有BUILD_ID/所有权/Ready保护；不触运行文件、数据或证据。实际退出0记cache-trim.log/json。最终服务正常清理、闲置缓存移除、tsconfig恢复，约4.0GB。

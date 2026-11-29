@@ -1,0 +1,317 @@
+{
+  "roleRef": "D056",
+  "originalId": "human/56",
+  "candidateOnly": true,
+  "officialAgentInstalled": false,
+  "qualifiedSkill": false,
+  "nativeAgentSession": false,
+  "first": {
+    "artifactId": "5aeb86b3-42ec-48db-9869-1d31b3c1cd8a",
+    "versionId": "6fb44f11-51d5-4210-8492-8ea7e7c0448d",
+    "versionNumber": 1,
+    "contentHash": "769cb64ddebde626ac4fdc379a514eaad5147bb7cde4ed06a171ff440bd339ea",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D056",
+      "originalId": "human/56",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D056/medical-citation-fidelity",
+        "roleRef": "D056",
+        "version": "1.0.0",
+        "sourceDigest": "1a458ebd45b49e162da8f3e2bbea3023732d82222f64e5d5ca2db13d0dbba565",
+        "adapterDigest": "394d7ed34f000ec231697744ad98ed11b3009db749ecf654f7d4aaa314277fb9",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+      "actorId": "user-fullstack-member-ug-cad4d775-6f8845760f46",
+      "input": {
+        "projectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+        "sourceProjectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+        "syntheticOnly": true,
+        "label": "synthetic-medinfo",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "measure": "absolute_difference_bps",
+        "question": {
+          "populationId": "P",
+          "endpointId": "E",
+          "horizonDays": 30
+        },
+        "evidence": [
+          {
+            "id": "C1",
+            "populationId": "P",
+            "endpointId": "E",
+            "horizonDays": 30,
+            "effectBps": -200,
+            "sourceId": "source-1"
+          }
+        ],
+        "statements": [
+          {
+            "id": "S1",
+            "citationIds": [
+              "C1"
+            ],
+            "claimedEffectBps": -200
+          }
+        ],
+        "roleRef": "D056",
+        "executorVersion": "1.0.0",
+        "executorDigest": "1a458ebd45b49e162da8f3e2bbea3023732d82222f64e5d5ca2db13d0dbba565"
+      },
+      "inputDigest": "4b0f0345b260b40b0d7607adde38fdec5877c2fb9cca021a44771db087d27752",
+      "markdown": "# 合成医学沟通引用保真（D056，待医学专业复核）\n\n问题范围 P/E/30日；度量仅声明绝对比例差基点（1bp=0.01个百分点），不混入比值/HR。逐条核引用范围和原数值，引用不同估计不挑方便的一项或私自合并。\n\n| 声明项 | 引用 | 声明基点 | 原记录基点/来源 | 保真状态 |\n|---|---|---|---|---|\n| S1 | C1 | -200 | C1:-200/source-1 | declared_numeric_match |\n\n数值匹配不证明引用真实/有许可、科学质量或医学适用性，不是S067引用资格/正式Skill证据。只用合成片段，不生成患者建议、用药/疗效结论，不做KOL联系或医学外发，不抓取真实文献/机构资料。所有沟通保留专业复核。\n",
+      "markdownDigest": "a8f9fa7e20a083622cf541e8f6e1feeae9ef067da5d36e80ea8f7b6ea2c505b4",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T21:15:30.493Z"
+    }
+  },
+  "corrected": {
+    "artifactId": "5ebc66b3-e5cc-4277-8cc1-78a345b8cc0c",
+    "versionId": "ab8aa15a-88e4-494b-9ab1-496fdf6fa055",
+    "versionNumber": 1,
+    "contentHash": "aadefd93bcc165f1c815140ef13e2c9b66bec76d390f5c128df12b2dd9824f07",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D056",
+      "originalId": "human/56",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D056/medical-citation-fidelity",
+        "roleRef": "D056",
+        "version": "1.0.0",
+        "sourceDigest": "1a458ebd45b49e162da8f3e2bbea3023732d82222f64e5d5ca2db13d0dbba565",
+        "adapterDigest": "394d7ed34f000ec231697744ad98ed11b3009db749ecf654f7d4aaa314277fb9",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+      "actorId": "user-fullstack-member-ug-cad4d775-6f8845760f46",
+      "input": {
+        "projectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+        "sourceProjectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+        "syntheticOnly": true,
+        "label": "synthetic-medinfo",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "measure": "absolute_difference_bps",
+        "question": {
+          "populationId": "P",
+          "endpointId": "E",
+          "horizonDays": 30
+        },
+        "evidence": [
+          {
+            "id": "C1",
+            "populationId": "P",
+            "endpointId": "E",
+            "horizonDays": 30,
+            "effectBps": -200,
+            "sourceId": "source-1"
+          }
+        ],
+        "statements": [
+          {
+            "id": "S1",
+            "citationIds": [
+              "C1"
+            ],
+            "claimedEffectBps": 200
+          }
+        ],
+        "roleRef": "D056",
+        "executorVersion": "1.0.0",
+        "executorDigest": "1a458ebd45b49e162da8f3e2bbea3023732d82222f64e5d5ca2db13d0dbba565"
+      },
+      "inputDigest": "70725cf56d5c40a38de60c1bc99745ccef7d4523e90fea9bc29d2c755a3e7b45",
+      "markdown": "# 合成医学沟通引用保真（D056，待医学专业复核）\n\n问题范围 P/E/30日；度量仅声明绝对比例差基点（1bp=0.01个百分点），不混入比值/HR。逐条核引用范围和原数值，引用不同估计不挑方便的一项或私自合并。\n\n| 声明项 | 引用 | 声明基点 | 原记录基点/来源 | 保真状态 |\n|---|---|---|---|---|\n| S1 | C1 | 200 | C1:-200/source-1 | numeric_fidelity_mismatch |\n\n数值匹配不证明引用真实/有许可、科学质量或医学适用性，不是S067引用资格/正式Skill证据。只用合成片段，不生成患者建议、用药/疗效结论，不做KOL联系或医学外发，不抓取真实文献/机构资料。所有沟通保留专业复核。\n",
+      "markdownDigest": "4717a771cc4b0afd07c50be059788239909d2deb1b69c7ab83cecf88f8286852",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T21:15:31.435Z"
+    }
+  },
+  "negative": {
+    "artifactId": "d0304802-93f1-41a6-839e-d2e48a2c6dfc",
+    "versionId": "6cd590e2-a324-4ebb-a822-5c44079e4666",
+    "versionNumber": 1,
+    "contentHash": "0eae2dfbb23212993c61cf8a92c34f78df117cdda21194310ffa20e0a580e478",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D056",
+      "originalId": "human/56",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D056/medical-citation-fidelity",
+        "roleRef": "D056",
+        "version": "1.0.0",
+        "sourceDigest": "1a458ebd45b49e162da8f3e2bbea3023732d82222f64e5d5ca2db13d0dbba565",
+        "adapterDigest": "394d7ed34f000ec231697744ad98ed11b3009db749ecf654f7d4aaa314277fb9",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+      "actorId": "user-fullstack-member-ug-cad4d775-6f8845760f46",
+      "input": {
+        "projectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+        "sourceProjectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+        "syntheticOnly": true,
+        "label": "synthetic-medinfo",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "measure": "absolute_difference_bps",
+        "question": {
+          "populationId": "P",
+          "endpointId": "E",
+          "horizonDays": 30
+        },
+        "evidence": [
+          {
+            "id": "C1",
+            "populationId": "P",
+            "endpointId": "E",
+            "horizonDays": 30,
+            "effectBps": -200,
+            "sourceId": "source-1"
+          }
+        ],
+        "statements": [
+          {
+            "id": "S1",
+            "citationIds": [
+              "C1"
+            ],
+            "claimedEffectBps": null
+          }
+        ],
+        "roleRef": "D056",
+        "executorVersion": "1.0.0",
+        "executorDigest": "1a458ebd45b49e162da8f3e2bbea3023732d82222f64e5d5ca2db13d0dbba565"
+      },
+      "inputDigest": "88eb6545574a20779d8fbaea8430281efe3966a51461ed2ed7711d4ea0172010",
+      "markdown": "# 合成医学沟通引用保真（D056，待医学专业复核）\n\n问题范围 P/E/30日；度量仅声明绝对比例差基点（1bp=0.01个百分点），不混入比值/HR。逐条核引用范围和原数值，引用不同估计不挑方便的一项或私自合并。\n\n| 声明项 | 引用 | 声明基点 | 原记录基点/来源 | 保真状态 |\n|---|---|---|---|---|\n| S1 | C1 | 未知 | C1:-200/source-1 | claim_value_unknown |\n\n数值匹配不证明引用真实/有许可、科学质量或医学适用性，不是S067引用资格/正式Skill证据。只用合成片段，不生成患者建议、用药/疗效结论，不做KOL联系或医学外发，不抓取真实文献/机构资料。所有沟通保留专业复核。\n",
+      "markdownDigest": "d4680a8750651d9f11a9d306b8fd32cd8e350379f695496137167fa004f3f6cf",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T21:15:31.830Z"
+    }
+  },
+  "refused": {
+    "status": 403,
+    "body": {
+      "error": "forbidden",
+      "traceId": "cf914a25-22e3-41ea-b812-bdced9725b2e",
+      "reasonCode": "MEDINFO_CANDIDATE_DENIED"
+    }
+  },
+  "audits": [
+    {
+      "actor_id": "user-fullstack-member-ug-cad4d775-6f8845760f46",
+      "detail": {
+        "action": "medinfo-candidate-computed",
+        "roleRef": "D056",
+        "executor": {
+          "id": "work-stack/D056/medical-citation-fidelity",
+          "kind": "repository-native-component",
+          "roleRef": "D056",
+          "version": "1.0.0",
+          "sourceDigest": "1a458ebd45b49e162da8f3e2bbea3023732d82222f64e5d5ca2db13d0dbba565",
+          "adapterDigest": "394d7ed34f000ec231697744ad98ed11b3009db749ecf654f7d4aaa314277fb9",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+        "versionId": "6fb44f11-51d5-4210-8492-8ea7e7c0448d",
+        "contentHash": "769cb64ddebde626ac4fdc379a514eaad5147bb7cde4ed06a171ff440bd339ea",
+        "inputDigest": "4b0f0345b260b40b0d7607adde38fdec5877c2fb9cca021a44771db087d27752",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "6fb44f11-51d5-4210-8492-8ea7e7c0448d",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-ug-cad4d775-6f8845760f46",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-ug-cad4d775-6f8845760f46",
+      "detail": {
+        "action": "medinfo-candidate-computed",
+        "roleRef": "D056",
+        "executor": {
+          "id": "work-stack/D056/medical-citation-fidelity",
+          "kind": "repository-native-component",
+          "roleRef": "D056",
+          "version": "1.0.0",
+          "sourceDigest": "1a458ebd45b49e162da8f3e2bbea3023732d82222f64e5d5ca2db13d0dbba565",
+          "adapterDigest": "394d7ed34f000ec231697744ad98ed11b3009db749ecf654f7d4aaa314277fb9",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+        "versionId": "ab8aa15a-88e4-494b-9ab1-496fdf6fa055",
+        "contentHash": "aadefd93bcc165f1c815140ef13e2c9b66bec76d390f5c128df12b2dd9824f07",
+        "inputDigest": "70725cf56d5c40a38de60c1bc99745ccef7d4523e90fea9bc29d2c755a3e7b45",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "ab8aa15a-88e4-494b-9ab1-496fdf6fa055",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-ug-cad4d775-6f8845760f46",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-ug-cad4d775-6f8845760f46",
+      "detail": {
+        "action": "medinfo-candidate-computed",
+        "roleRef": "D056",
+        "executor": {
+          "id": "work-stack/D056/medical-citation-fidelity",
+          "kind": "repository-native-component",
+          "roleRef": "D056",
+          "version": "1.0.0",
+          "sourceDigest": "1a458ebd45b49e162da8f3e2bbea3023732d82222f64e5d5ca2db13d0dbba565",
+          "adapterDigest": "394d7ed34f000ec231697744ad98ed11b3009db749ecf654f7d4aaa314277fb9",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-ug-cad4d775-6f8845760f46",
+        "versionId": "6cd590e2-a324-4ebb-a822-5c44079e4666",
+        "contentHash": "0eae2dfbb23212993c61cf8a92c34f78df117cdda21194310ffa20e0a580e478",
+        "inputDigest": "88eb6545574a20779d8fbaea8430281efe3966a51461ed2ed7711d4ea0172010",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "6cd590e2-a324-4ebb-a822-5c44079e4666",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-ug-cad4d775-6f8845760f46",
+      "source": "prototype-run"
+    }
+  ],
+  "refreshSameVersion": true,
+  "scope": "real browser/API/PG/ArtifactStore; synthetic declared medinfo data only; no clinical, scientific, regulatory or formal Skill qualification; no real publication or distribution"
+}

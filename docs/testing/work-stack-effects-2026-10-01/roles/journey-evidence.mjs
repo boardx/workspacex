@@ -55,3 +55,15 @@ export function assessCandidateProductJourney(identity, observed){
  if(d.refused?.status!==403||!Array.isArray(d.audits)||![a,b].every(r=>d.audits.some(e=>e.version_id===r?.versionId&&e.creator_kind==='user'&&e.agent_run_id===null)))reasons.push('NATIVE_ARTIFACT_OR_DENIAL_AUDIT_MISSING');
  return {technicalStatus:reasons.length?'INCOMPLETE':'CONTROLLED_CANDIDATE_PRODUCT_PASS',readiness:'BLOCKED',reasons:[...new Set([...reasons,'OFFICIAL_ROLE_INSTALLATION_AND_SKILL_QUALIFICATION_NOT_ESTABLISHED'])]};
 }
+
+/** Completion guard only. Consumes existing classifiers; never grants role/Skill qualification. */
+export function assessGoal64(roles,formalAcceptanceCount){
+ const ids=roles.map(r=>r.engineeringId),expected=Array.from({length:64},(_,i)=>'D'+String(i+1).padStart(3,'0'));
+ if(roles.length!==64||new Set(ids).size!==64||expected.some(id=>!ids.includes(id)))throw Error('GOAL64_IDENTITY_DENOMINATOR_INVALID');
+ if(!Number.isInteger(formalAcceptanceCount)||formalAcceptanceCount<0||formalAcceptanceCount>64)throw Error('GOAL64_FORMAL_COUNT_INVALID');
+ const candidate=r=>r.candidateProductAssessment?.technicalStatus==='CONTROLLED_CANDIDATE_PRODUCT_PASS';
+ const business=r=>candidate(r)||r.businessAssessment?.technicalStatus==='CONTROLLED_TECHNICAL_PASS';
+ const coverage=roles.filter(r=>r.runtimeDefinition||candidate(r)).length,positive=roles.filter(business).length,declaredComplete=roles.filter(r=>r.fullRoleAcceptance==='COMPLETE').length;
+ const consistent=declaredComplete===formalAcceptanceCount;
+ return {id:'GOAL-64',isComplete:consistent&&coverage===64&&positive===64&&formalAcceptanceCount===64,developmentMilestoneComplete:coverage===64,formalEvidenceConsistent:consistent,controlledPositiveBusinessJourneys:{numerator:positive,denominator:64,percent:positive/64*100,rule:'Distinct controlled candidate/business journeys only; source definitions, ordinary chat and refusal-only evidence excluded.'},remainingPositiveBusinessJourneyRoleIds:roles.filter(r=>!business(r)).map(r=>r.engineeringId),remainingFormalRoles:64-formalAcceptanceCount,releaseAuthorized:false,continuationRule:'Continue missing positive role journeys and legitimate formal gates; preserve external prerequisites and human approval boundaries. Development100 is not goal completion.'};
+}

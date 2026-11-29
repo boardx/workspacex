@@ -4,7 +4,7 @@ import {resolve,dirname,relative} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {assessBusinessJourney,duplicateBusinessOutputs,assessCandidateProductJourney} from './journey-evidence.mjs';
+import {assessBusinessJourney,duplicateBusinessOutputs,assessCandidateProductJourney,assessGoal64} from './journey-evidence.mjs';
 const here=dirname(fileURLToPath(import.meta.url)),root=resolve(here,'../../../..'),testing=resolve(here,'..');
 const read=p=>readFileSync(resolve(root,p),'utf8'),json=p=>JSON.parse(read(p));
 const hash=p=>createHash('sha256').update(readFileSync(resolve(root,p))).digest('hex');
@@ -70,6 +70,7 @@ const output={schemaVersion:1,authority:'BACKLOG.md is the single iteration ledg
 if(output.counts.runtimeRoleSourceDefinitions+output.counts.specOnly+output.counts.catalogOnly+output.counts.localBusinessComponentsNotIntegrated+output.counts.candidateProductSourceDefinitions!==64)throw Error('role_source_state_partition_invalid');
 const covered=new Set(rows.filter(r=>r.runtimeDefinition||r.candidateProductAssessment.technicalStatus==='CONTROLLED_CANDIDATE_PRODUCT_PASS').map(r=>r.engineeringId));
 output.progress={developmentCoverage:{numerator:covered.size,denominator:64,percent:covered.size/64*100,rule:'distinct runtime source definitions or verified controlled candidates; not formal completion'},formalAcceptance:{numerator:output.counts.fullRoleAcceptance,denominator:64,percent:output.counts.fullRoleAcceptance/64*100}};
+output.goal=assessGoal64(output.roles,output.counts.fullRoleAcceptance);
 const target=resolve(here,'baseline.generated.json'),text=JSON.stringify(output,null,2)+'\n';
 if(process.argv.includes('--check')){if(!existsSync(target)||readFileSync(target,'utf8')!==text)throw Error('role_baseline_stale: regenerate from the canonical sources');}else writeFileSync(target,text);
 console.log(JSON.stringify(output.counts));

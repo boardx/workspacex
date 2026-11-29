@@ -1,0 +1,109 @@
+{
+  "round": "R37",
+  "baselineCommit": "6903e77ad44a8b31238c8d88bb34fd58e17bce86",
+  "browserCommit": "daff47bd6d3b01dc95c802ff85eccadd456769b4",
+  "componentSourceCommit": "daff47bd6d3b01dc95c802ff85eccadd456769b4",
+  "components": {
+    "cases": 241,
+    "passed": 241,
+    "files": 47,
+    "exitCode": 0,
+    "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round37/components.sh"
+  },
+  "browser": {
+    "cases": 12,
+    "passed": 12,
+    "files": 11,
+    "exitCode": 0,
+    "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round37/browser.sh",
+    "setupAssertionsAreNotCases": true,
+    "cache": "fresh full Next build seed unset; isolated API/PG; synthetic upstream"
+  },
+  "apiTypecheckExit": 0,
+  "webTypecheckExit": 0,
+  "apiLintExit": 0,
+  "webBuildTypecheckExit": 0,
+  "newPureBusinessUnits": {
+    "cases": 21,
+    "passed": 21,
+    "includedInComponentCount": true
+  },
+  "evidencePredicateTests": {
+    "cases": 16,
+    "passed": 16,
+    "exitCode": 0,
+    "separateCount": true,
+    "log": "evidence-predicate-final.log",
+    "scope": "Existing evidence classifiers plus GOAL64 completion guard control fixtures only, no role qualification or independent benchmark evidence"
+  },
+  "developmentCoverage": {
+    "numerator": 64,
+    "denominator": 64,
+    "percent": 100
+  },
+  "formalAcceptance": {
+    "numerator": 0,
+    "denominator": 64,
+    "percent": 0
+  },
+  "scope": "Unpublished native candidate components. D025 synthetic case revision reconciliation, D054 synthetic endpoint arithmetic, D055 declared cross-document facts and references, D056 declared citation scope/numeric fidelity. No real medical/scientific/regulatory evidence or external action. Coverage100 does not complete GOAL-64. No formal Skill/role qualification.",
+  "initialFailures": "Standalone pure null-identifier collision probe exit1, resolved cases2 expected1, no API/DB. First browser intentionally stopped during build exit143/0cases; first component240/240 not final acceptance. Raw records retained; final fixed source independently rerun.",
+  "preFix": {
+    "codeCommit": "64e58f2674c10036c94ec6f1d9497cdbe4055c66",
+    "components": {
+      "passed": 240,
+      "cases": 240,
+      "exitCode": 0,
+      "notFinalAcceptance": true
+    },
+    "browser": {
+      "exitCode": 143,
+      "executedCases": 0,
+      "reason": "intentional stop during build after pure probe found defect"
+    },
+    "ownedComposeCleanupExit": 0,
+    "nullProbe": {
+      "exitCode": 1,
+      "expectedResolvedCases": 1,
+      "actualResolvedCases": 2,
+      "apiOrDb": false
+    }
+  },
+  "nullProbeFixed": {
+    "exitCode": 0,
+    "expectedResolvedCases": 1,
+    "actualResolvedCases": 1,
+    "separateProbeNotAdditionalCase": true
+  },
+  "finalApiTypecheckExit": 0,
+  "finalWebTypecheckExit": 0,
+  "finalApiLintExit": 0,
+  "browserScope": "Key D005 refusal, D002/W001/D003 role policy, W029 approvals/ordinary member/revision/canonical questions, four new R37 candidates and historical audit compatibility. Older candidate browser cases not rerun; retained component/HTTP and historical evidence separately.",
+  "capacityMaintenance": {
+    "exitCode": 0,
+    "afterFullBuildAndWebReady": true,
+    "logicalWebpackCacheBytesRemoved": 2745970790,
+    "script": "trim-completed-build-cache.py",
+    "log": "cache-trim.log",
+    "isolationAndRuntimeFilesUnchanged": true
+  },
+  "controlledPositiveBusinessJourneys": {
+    "numerator": 59,
+    "denominator": 64,
+    "percent": 92.1875,
+    "missingRoleIds": [
+      "D001",
+      "D005",
+      "D006",
+      "D007",
+      "D011"
+    ]
+  },
+  "goalComplete": false,
+  "goalGuardScope": "Documentation/control-plane helper added after runtime freeze and tested separately16/16; application source remains exact browserCommit. Canonical generated baseline.goal is the completion contract, not another tracker.",
+  "goalGuardSourceHashes": {
+    "docs/testing/work-stack-effects-2026-10-01/roles/journey-evidence.mjs": "5c0e775af8be6528173d491217e0c68e60c92bb66469de3835e370caa881379a",
+    "docs/testing/work-stack-effects-2026-10-01/roles/journey-evidence.test.mjs": "7be7f06bafad28dc17c3de71c700272f146ca93c71aec6ca645effd7d050ea2c",
+    "docs/testing/work-stack-effects-2026-10-01/roles/generate-baseline.mjs": "7004f30f9b573e8bad191dacd2d77d0581a506eb0700c7d89809c16e329edb37"
+  }
+}

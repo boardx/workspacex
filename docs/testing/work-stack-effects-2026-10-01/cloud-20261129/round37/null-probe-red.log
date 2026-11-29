@@ -1,0 +1,4 @@
+{"expectedResolvedCases":1,"actual":[{"pair":"null/null","cases":2,"serious":0,"nonSerious":1,"unknown":1}],"ambiguous":1,"scope":"pure local calculation; no API/DB"}
+undefined
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: tsx -e import {evaluateSafety} from './src/domain/work-content/safety-report-reconciliation';import {safetySample} from './tests/support/r37-business-samples';const a=safetySample();a.reports.push({...a.reports[1],id:'r4'});a.reports[2].drugId='null';a.reports[2].eventId='null';const r=evaluateSafety(a);console.log(JSON.stringify({expectedResolvedCases:1,actual:r.pairs,ambiguous:r.ambiguous,scope:'pure local calculation; no API/DB'}));if(r.pairs[0].cases!==1)process.exit(1);

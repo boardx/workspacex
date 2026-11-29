@@ -1,0 +1,7 @@
+{
+  "stage": "full build completed, Web Ready observed",
+  "target": "/workspace/.tooling/cache/workspacex-r37-next-cache/build.bOqZvJej/webpack",
+  "filesRemoved": 7,
+  "logicalBytesRemoved": 2745970790,
+  "scope": "only disposable webpack cache; emitted runtime files, isolation services/data and test evidence retained"
+}
