@@ -1,12 +1,13 @@
 'use client';
 import '@repo/fabric-markdown/templates';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { WhiteboardObject } from '@repo/contracts/whiteboard-document';
 import { modelToMermaid } from '@repo/fabric-markdown/mermaid-serializer';
 import { diagramModelFromBoardObjects } from '@/lib/board-diagram-source';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
+import { useI18n } from '@/lib/i18n/provider';
 
 export function BoardDiagramSourceExport({ objects }: { objects: WhiteboardObject[] }) {
   const [open, setOpen] = useState(false);
@@ -31,8 +32,11 @@ export function BoardDiagramSourceExport({ objects }: { objects: WhiteboardObjec
 }
 
 function DiagramSourceDownload({ id, objects }: { id: string; objects: WhiteboardObject[] }) {
+  const { t } = useI18n();
   const [status, setStatus] = useState('');
   const [downloadFailed, setDownloadFailed] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
+  const preview = useRef<HTMLTextAreaElement>(null);
   let source: string;
   try {
     const model = diagramModelFromBoardObjects(objects, id);
@@ -44,6 +48,7 @@ function DiagramSourceDownload({ id, objects }: { id: string; objects: Whiteboar
   function download() {
     setStatus('');
     setDownloadFailed(false);
+    setCopyFailed(false);
     try {
       const link = document.createElement('a');
       const url = URL.createObjectURL(new Blob([source], { type: 'text/markdown;charset=utf-8' }));
@@ -61,10 +66,27 @@ function DiagramSourceDownload({ id, objects }: { id: string; objects: Whiteboar
       setDownloadFailed(true);
     }
   }
+  async function copySource() {
+    setStatus('');
+    setDownloadFailed(false);
+    setCopyFailed(false);
+    try {
+      await navigator.clipboard.writeText(source);
+      setStatus(t('englishCleanup.boardDiagramSourceCopied'));
+    } catch {
+      setCopyFailed(true);
+      preview.current?.focus();
+      preview.current?.select();
+    }
+  }
   return <>
-    <Textarea aria-label="源码预览" data-testid="board-diagram-source" readOnly value={source} rows={14}/>
-    <Button onClick={download}>下载 Markdown 源码</Button>
+    <Textarea ref={preview} aria-label="源码预览" data-testid="board-diagram-source" readOnly value={source} rows={14}/>
+    <div className="flex flex-wrap gap-2">
+      <Button data-testid="board-diagram-copy" onClick={() => void copySource()}>{t('englishCleanup.boardDiagramSourceCopy')}</Button>
+      <Button variant="outline" onClick={download}>下载 Markdown 源码</Button>
+    </div>
     <p role="status" className="break-words text-12 empty:hidden">{status}</p>
     {downloadFailed && <p role="alert">源码下载失败。可重试，或从预览中复制源码。</p>}
+    {copyFailed && <p role="alert">{t('englishCleanup.boardDiagramSourceCopyFailed')}</p>}
   </>;
 }

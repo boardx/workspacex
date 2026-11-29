@@ -14,13 +14,18 @@ let commands:readonly WhiteboardCommand[]=[];
 if(kind==='sticky'||kind==='text'||kind==='multi')commands=[{type:'create',object:make('target',kind==='text'?'text':'sticky')}];
 else if(kind==='shape')commands=content({version:1,type:'shape',variant:'rectangle',fill:'#BFE7CB',borderColor:'#18181B',borderWidth:2,borderStyle:'solid',radius:20,opacity:1,textColor:'#18181B',horizontalAlign:'center',verticalAlign:'middle'});
 else if(kind==='drawing')commands=content({version:1,type:'drawing',strokes:[{id:'ink',tool:'pen',points:[{x:0,y:70,pressure:.5},{x:180,y:70,pressure:.5}],color:'#18181B',width:4,opacity:1}]});
+else if (kind === 'appearance-mixed-drawing') commands = content({version:1,type:'drawing',strokes:[
+  {id:'light-ink',tool:'pen',points:[{x:15,y:45,pressure:.5},{x:165,y:45,pressure:.5}],color:'#18181B',width:8,opacity:.25},
+  {id:'strong-ink',tool:'pen',points:[{x:15,y:85,pressure:.5},{x:165,y:85,pressure:.5}],color:'#2563EB',width:8,opacity:.85},
+  {id:'mask',tool:'eraser',points:[{x:95,y:75,pressure:.5},{x:95,y:95,pressure:.5}],color:'#18181B',width:12,opacity:1,erases:['strong-ink']},
+]});
 else if(kind==='image')commands=content({version:1,type:'image',status:'failed',assetId:null,sourceUrl:null,mimeType:'image/png',intrinsicWidth:0,intrinsicHeight:0,crop:{x:0,y:0,width:1,height:1},opacity:1,borderColor:'#18181B',borderWidth:0,cornerRadius:0,fileName:params.get('fileName')??'audit.png',replacementOf:null,failureCode:'AUDIT_PLACEHOLDER'});
 else if(kind==='connector')commands=[{type:'create',object:{...make('target','connector'),text:'',style:{stroke:'#18181B'},connector:{fromPoint:{x,y:y+30},toPoint:{x:x+180,y:y+100},type:'straight',label:'',lineStyle:'solid',startStyle:'none',endStyle:'arrow',strokeWidth:2}}}];
 else if(kind==='frame')commands=[{type:'create',object:{...make('target','frame'),extensionData:{spatial:{version:1,mode:'freeform',autoExpand:false,clipContent:false,padding:24,gap:24,columns:2,flowDirection:'vertical',shape:'rectangle',template:'blank'}}}}];
 if(kind==='multi')commands=[...commands,{type:'create',object:make('second','sticky',{...geometry,x:x+12,y:y+160,width:160,height:120})}];
 if (kind === 'editing-link' || kind === 'editing-layout') {
   const left = make('left-note', 'sticky', { ...geometry, x: x - 240, y: y - 100, width: 120, height: 96 });
-  const center = make('middle-note', 'sticky', { ...geometry, x: x - 40, y: y + 20, width: 136, height: 100 });
+  const center = { ...make('middle-note', 'sticky', { ...geometry, x: x - 40, y: y + 20, width: 136, height: 100 }), ...(params.has('mixedLock') ? { locked: true } : {}) };
   const right = make('right-note', 'sticky', { ...geometry, x: x + 230, y: y - 20, width: 112, height: 90 });
   commands = kind === 'editing-layout'
     ? [left, center, right].map(object => ({ type: 'create', object }))

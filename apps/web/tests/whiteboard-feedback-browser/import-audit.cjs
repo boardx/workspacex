@@ -60,7 +60,10 @@ async function run() {
       await page.getByTestId('board-help-open').click();
       const help = page.getByRole('dialog', {name: '白板帮助'});
       await help.getByRole('heading', {name: '工具快捷键'}).waitFor();
-      assert.equal(await help.locator('kbd').count(), 8);
+      const toolKeys = help.getByRole('heading', {name:'工具快捷键',exact:true}).locator('..').locator('kbd');
+      assert.deepEqual(await toolKeys.allTextContents(), ['V','H','N','T','S','P','L','E','I']);
+      await help.getByRole('heading', {name:'编辑与对象',exact:true}).waitFor();
+      await help.getByRole('heading', {name:'导航与菜单',exact:true}).waitFor();
       await settle(help);
       await page.screenshot({path: path.join(out, `help-${width}.png`)});
       await help.press('Escape');

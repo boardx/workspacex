@@ -35,3 +35,27 @@ it('exports the chosen diagram and clears its feedback when another source is se
   expect(dialog.getByRole('status')).toBeEmptyDOMElement();
   expect((dialog.getByRole('textbox', { name: '源码预览' }) as HTMLTextAreaElement).value).toContain('Second');
 });
+
+it('copies the current diagram and selects its preview if clipboard access is denied', async () => {
+  const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('denied'));
+  vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+  try {
+    render(<BoardDiagramSourceExport objects={[diagram('one', 'First'), diagram('two', 'Second')]}/>);
+    fireEvent.click(screen.getByRole('button', { name: '导出图形源码…' }));
+    const dialog = within(screen.getByRole('dialog', { name: '导出图形源码' }));
+    fireEvent.change(dialog.getByRole('combobox', { name: '源图形' }), { target: { value: 'two' } });
+    const textarea = dialog.getByRole('textbox', { name: '源码预览' }) as HTMLTextAreaElement;
+    const button = dialog.getByRole('button', { name: '复制 Markdown 源码' });
+    fireEvent.click(button);
+    expect(await dialog.findByText('Markdown 源码已复制。')).toBeVisible();
+    expect(writeText).toHaveBeenCalledWith(textarea.value);
+    expect(textarea.value).toContain('Second');
+    fireEvent.click(button);
+    expect(await dialog.findByRole('alert')).toHaveTextContent('已选中源码');
+    expect(textarea).toHaveFocus();
+    expect(textarea.selectionStart).toBe(0);
+    expect(textarea.selectionEnd).toBe(textarea.value.length);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
