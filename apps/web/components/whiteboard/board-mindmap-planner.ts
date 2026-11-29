@@ -1,5 +1,5 @@
 import { canonicalSceneBounds, createStickyBatchEnvelope, type WhiteboardCommand, type WhiteboardObject } from '@repo/whiteboard-core';
-import { computeMindmapLayout, readMindmapMetadata, readMindmapTree } from '@repo/whiteboard-core';
+import { computeMindmapLayout, readMindmapMetadata, readMindmapTree, type MindmapTree } from '@repo/whiteboard-core';
 import type { DiagramModel } from '@repo/fabric-markdown/model';
 
 export type MindmapAction =
@@ -66,7 +66,8 @@ export function planBoardMindmap(objects: readonly WhiteboardObject[], input: Mi
         if (oldMeta.role === 'edge' && oldMeta.siblingOrder !== key) changeMeta(old, { ...oldMeta, siblingOrder: key });
       }); selectedId = input.id;
     } else if (input.action === 'reparent') {
-      const parent = byId.get(input.newParentId), parentMeta = parent && readMindmapMetadata(parent);
+      const parent = mindmapReparentCandidates(tree, object.id).find(candidate => candidate.id === input.newParentId);
+      const parentMeta = parent && readMindmapMetadata(parent);
       if (!parent || parentMeta?.role !== 'node' || parentMeta.treeId !== treeId || object.id === treeId) throw new Error('MINDMAP_REPARENT_INVALID');
       const incoming = tree.incoming.get(object.id)!;
       incoming.connector = { ...incoming.connector!, from: parent.id };
@@ -115,15 +116,27 @@ export function planBoardMindmap(objects: readonly WhiteboardObject[], input: Mi
   return { action: input.action, treeId, selectedId, commands };
 }
 
+/** Structural moves affect the layout of the whole tree. */
+export function mindmapReparentCandidates(tree: MindmapTree, nodeId: string): WhiteboardObject[] {
+  const currentParent = tree.incoming.get(nodeId)?.connector?.from;
+  if (!currentParent || [...tree.nodes.values(), ...tree.edges.values()].some(object => object.locked)) return [];
+
+  const excluded = new Set([currentParent]);
+  const excludeBranch = (id: string) => {
+    excluded.add(id);
+    for (const child of tree.children.get(id) ?? []) excludeBranch(child);
+  };
+  excludeBranch(nodeId);
+  return [...tree.nodes.values()].filter(candidate => !excluded.has(candidate.id));
+}
+
 /** A narrow central drop zone previews explicit tree reparenting, not free movement. */
 export function mindmapReparentTarget(objects: readonly WhiteboardObject[], id: string, geometry: WhiteboardObject['geometry']): string|null {
   const object=objects.find(object=>object.id===id),meta=object&&readMindmapMetadata(object);
   if(!object||meta?.role!=='node'||id===meta.treeId)return null;
-  const tree=readMindmapTree(objects,meta.treeId),excluded=new Set<string>();
-  const visit=(id:string)=>{excluded.add(id);for(const child of tree.children.get(id)??[])visit(child);};visit(id);
+  const tree=readMindmapTree(objects,meta.treeId);
   const x=geometry.x+geometry.width/2,y=geometry.y+geometry.height/2;
-  for(const candidate of tree.nodes.values()){
-    if(excluded.has(candidate.id)||candidate.locked||candidate.id===tree.incoming.get(id)?.connector?.from)continue;
+  for(const candidate of mindmapReparentCandidates(tree,id)){
     const g=candidate.geometry;
     if(x>=g.x+g.width*0.25&&x<=g.x+g.width*0.75&&y>=g.y+g.height*0.25&&y<=g.y+g.height*0.75)return candidate.id;
   }

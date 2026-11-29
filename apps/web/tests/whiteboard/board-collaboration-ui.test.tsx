@@ -35,3 +35,20 @@ it("renders identity/presenter presence and waits for authoritative comment resu
 });
 
 it("keeps peer updates outside the local undo stack",async()=>{const local=createWhiteboardDocument(),peerDoc=createWhiteboardDocument();const view=render(<CollaborativeEditor boardId={boardId} clientId="client-1" currentUserId="owner-1" doc={local} readOnly={false} role="owner" title="协作板" status="已同步"/>);executeCommands(peerDoc,[{type:"create",object:{...object,id:"remote-note"}}],"peer");Y.applyUpdate(local,Y.encodeStateAsUpdate(peerDoc),Symbol("remote"));await waitFor(()=>expect(readObjects(local).map(item=>item.id)).toEqual(["remote-note"]));fireEvent.click(screen.getByRole("button",{name:"撤销"}));expect(readObjects(local).map(item=>item.id)).toEqual(["remote-note"]);view.unmount();local.destroy();peerDoc.destroy();});
+
+it("ends member follow on departure and requires a new request after rejoin", async () => {
+  const doc = createWhiteboardDocument();
+  const awareness = vi.fn();
+  const props = {boardId, clientId:"client", currentUserId:"owner", doc, readOnly:false, title:"协作板", status:"已同步", onAwareness:awareness};
+  const view = render(<CollaborativeEditor {...props} peers={[peer]}/>);
+  fireEvent.click(screen.getByRole("button", {name:"跟随Grace（成员）"}));
+  expect(screen.getByRole("button", {name:"退出跟随 Grace"})).toBeVisible();
+  expect(awareness.mock.lastCall?.[3].followingActorId).toBe(peer.actorId);
+  view.rerender(<CollaborativeEditor {...props} peers={[]}/>);
+  await waitFor(() => expect(awareness.mock.lastCall?.[3].followingActorId).toBeNull());
+  view.rerender(<CollaborativeEditor {...props} peers={[peer]}/>);
+  expect(screen.queryByRole("button", {name:"退出跟随 Grace"})).toBeNull();
+  expect(screen.getByRole("button", {name:"跟随Grace（成员）"})).toHaveAttribute("aria-pressed","false");
+  view.unmount();
+  doc.destroy();
+});

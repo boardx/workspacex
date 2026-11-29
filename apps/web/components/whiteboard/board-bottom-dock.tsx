@@ -72,7 +72,7 @@ export function BoardBottomDock({ editing=false,connectorEnabled=false,stickyCol
     if (readOnly || heldToolPointer.current !== event.pointerId || !dockRef.current?.contains(event.target as Node)) return;
     if (event.type === 'lostpointercapture' && event.buttons === 0) return;
     heldToolPointer.current = null;
-    setPickerOpen(false);
+    setOpenPicker(null);
     onCreationToolChange(null);
     onToolChange('select');
   };
@@ -91,23 +91,51 @@ export function BoardBottomDock({ editing=false,connectorEnabled=false,stickyCol
   const capturePortalEvent = (event: React.SyntheticEvent<HTMLElement>) => {
     if (!dockRef.current?.contains(event.target as Node)) portalEvents.current.add(event.nativeEvent);
   };
-  useEffect(() => { const closeOutside = (event: PointerEvent) => { if (!portalEvents.current.has(event) && !dockRef.current?.contains(event.target as Node)) setPickerOpen(false); }; window.addEventListener("pointerdown", closeOutside); return () => window.removeEventListener("pointerdown", closeOutside); }, []);
-  const [pickerOpen, setPickerOpen] = useState(false);
+  useEffect(() => { const closeOutside = (event: PointerEvent) => { if (!portalEvents.current.has(event) && !dockRef.current?.contains(event.target as Node)) setOpenPicker(null); }; window.addEventListener("pointerdown", closeOutside); return () => window.removeEventListener("pointerdown", closeOutside); }, []);
+  const [openPicker, setOpenPicker] = useState<NonNullable<BoardCreationTool>["kind"] | null>(null);
+  const pickerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const focusPicker = useRef(false);
+  const togglePicker = (event: React.MouseEvent<HTMLButtonElement>, kind: NonNullable<BoardCreationTool>["kind"]) => {
+    triggerRef.current = event.currentTarget;
+    focusPicker.current = event.detail === 0;
+    setOpenPicker(previous => previous === kind ? null : kind);
+  };
   // A cleared one-shot mode ends its explicit dock menu. Shortcut arming must
   // not revive the previous menu merely because the same tool is selected.
-  useEffect(() => { if (creationTool === null) setPickerOpen(false); }, [creationTool]);
+  useEffect(() => {
+    setOpenPicker(previous => {
+      if (readOnly) return null;
+      if (previous === "content" && activeTool === "select" && (!creationTool || creationTool.kind === "content")) return previous;
+      return previous === creationTool?.kind ? previous : null;
+    });
+  }, [activeTool, creationTool, readOnly]);
   const recent = useRef({sticky:{kind:"sticky",variant:"square"} as Exclude<BoardCreationTool,null>,text:{kind:"text",preset:"body"} as Exclude<BoardCreationTool,null>,shape:{kind:"shape",variant:"rounded-rectangle"} as Exclude<BoardCreationTool,null>});
   useEffect(()=>{if(creationTool?.kind==="sticky"||creationTool?.kind==="text"||creationTool?.kind==="shape")recent.current[creationTool.kind]=creationTool;},[creationTool]);
-  useEffect(() => { const close = (event: KeyboardEvent) => { if (event.key === "Escape" && !portalEvents.current.has(event)) setPickerOpen(false); }; window.addEventListener("keydown", close); return () => window.removeEventListener("keydown", close); }, []);
+  useEffect(() => {
+    const close = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || portalEvents.current.has(event)) return;
+      if (pickerRef.current?.contains(document.activeElement)) triggerRef.current?.focus();
+      setOpenPicker(null);
+    };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, []);
   const stickyOpen = creationTool?.kind === "sticky";
   const stickyPreviewVariant = stickyOpen ? creationTool.variant : recent.current.sticky.kind === "sticky" ? recent.current.sticky.variant : "square";
   const textOpen = creationTool?.kind === "text";
   const shapeOpen = creationTool?.kind === "shape";
-  const contentOpen = creationTool?.kind === "content";
+  const contentOpen = openPicker === "content" && (!creationTool || creationTool.kind === "content") && activeTool === "select";
   const drawOpen = activeTool.startsWith("draw-") || activeTool === "erase";
   const connectorOpen = creationTool?.kind === "connector";
   const [pickerPosition, setPickerPosition] = useState({ left: 16, bottom: 0, width: 420, maxHeight: 320 });
-  const pickerKind = creationTool?.kind;
+  const pickerKind = contentOpen ? "content" : creationTool?.kind;
+  const pickerOpen = !readOnly && Boolean(pickerKind && openPicker === pickerKind);
+  useLayoutEffect(() => {
+    if (!pickerOpen || !focusPicker.current) return;
+    focusPicker.current = false;
+    pickerRef.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+  }, [pickerOpen, pickerKind]);
   useLayoutEffect(() => {
     if (!pickerOpen || !pickerKind) return;
     const dock = dockRef.current;
@@ -131,17 +159,21 @@ export function BoardBottomDock({ editing=false,connectorEnabled=false,stickyCol
   }, [pickerOpen, pickerKind]);
   return (
     <nav data-testid="board-creation-dock" data-board-chrome="dock" ref={dockRef} onPointerDownCapture={startToolPointer} onPointerUpCapture={finishToolPointer} onPointerCancel={cancelToolPointer} onLostPointerCapture={cancelToolPointer} onKeyDownCapture={capturePortalEvent}
+      onKeyDown={event => {
+        // Keep the native Space activation on dock buttons ahead of canvas panning.
+        if (event.code === "Space" && event.target instanceof HTMLButtonElement && dockRef.current?.contains(event.target)) event.stopPropagation();
+      }}
       onDragStart={(event) => { transferToolPointerToDrag(event); toolDragActive.current = Boolean(dockRef.current?.contains(event.target as Node) && Array.from(event.dataTransfer.types ?? []).includes("application/x-workspacex-board-tool")); }}
       onDragEnd={() => {
         if (!toolDragActive.current) return;
         toolDragActive.current = false;
-        setPickerOpen(false);
+        setOpenPicker(null);
         onCreationToolChange(null);
         onToolChange("select");
       }}
       aria-label="白板工具" style={{left:BOARD_CHROME_SPACING.edge,right:BOARD_CHROME_SPACING.edge,bottom:BOARD_CHROME_SPACING.dockBottom,maxWidth:`calc(100vw - ${BOARD_CHROME_SPACING.edge*2}px)`}} className={cn("absolute bottom-5 inset-x-4 z-30 mx-auto w-max max-w-[calc(100vw-2rem)]",editing&&"max-sm:hidden")}>
       {pickerOpen && (stickyOpen || textOpen || shapeOpen || contentOpen || connectorOpen) && (
-        <div data-testid="board-tool-picker" data-board-chrome="tool-picker" data-picker-anchor={creationTool?.kind} style={{ position: "fixed", bottom: pickerPosition.bottom, left: pickerPosition.left, width: pickerPosition.width, maxHeight: Math.min(320, pickerPosition.maxHeight) }} className="flex min-w-0 flex-wrap items-center justify-center gap-2 overflow-auto rounded-lg border border-border-subtle bg-card p-2 shadow-lg motion-safe:animate-in motion-safe:slide-in-from-bottom-2 motion-safe:fade-in">
+        <div ref={pickerRef} data-testid="board-tool-picker" data-board-chrome="tool-picker" data-picker-anchor={pickerKind} style={{ position: "fixed", bottom: pickerPosition.bottom, left: pickerPosition.left, width: pickerPosition.width, maxHeight: Math.min(320, pickerPosition.maxHeight) }} className="flex min-w-0 flex-wrap items-center justify-center gap-2 overflow-auto rounded-lg border border-border-subtle bg-card p-2 shadow-lg motion-safe:animate-in motion-safe:slide-in-from-bottom-2 motion-safe:fade-in">
           {stickyOpen ? <BoardStickyPicker color={stickyColor} variant={creationTool.variant} readOnly={readOnly} onColorChange={value=>onStickyColorChange?.(value)} onVariantChange={variant=>onCreationToolChange({kind:"sticky",variant})} onBulk={onBulkSticky}/> : textOpen ? TEXT_PRESETS.map(({ preset, label }) => (
             <button
               key={preset}
@@ -154,29 +186,37 @@ export function BoardBottomDock({ editing=false,connectorEnabled=false,stickyCol
               className={cn("min-h-11 rounded-xl px-3 text-13 transition duration-fast motion-safe:hover:-translate-y-0.5 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:bg-disabled disabled:text-disabled-foreground", creationTool.preset === preset && "bg-primary text-primary-foreground hover:bg-primary-hover hover:text-primary-foreground")}
             ><span style={{fontSize:Math.max(12,Math.round(validateTextAttributes({preset}).fontSize*.75)),fontWeight:validateTextAttributes({preset}).bold?700:400}}>{label}</span></button>
           )) : shapeOpen ? <BoardShapePicker variant={creationTool.variant} readOnly={readOnly} onVariantChange={variant=>onCreationToolChange({kind:"shape",variant})}/>
-            : contentOpen ? <>{MORE.map(({ contentType, label }) => <button key={contentType} type="button" data-testid={`board-content-${contentType}`} aria-pressed={creationTool.contentType === contentType} disabled={readOnly} onClick={() => { setPickerOpen(true); const next = { kind: "content", contentType } as const; onCreationToolChange(next); onQuickCreate(next); }} className={cn("min-h-11 rounded-xl px-3 text-13 transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring", creationTool.contentType === contentType && "bg-primary text-primary-foreground hover:bg-primary-hover hover:text-primary-foreground")}>{label}</button>)}{extension}</>
+            : contentOpen ? <>{MORE.map(({ contentType, label }) => <button
+                key={contentType} type="button" data-testid={`board-content-${contentType}`} disabled={readOnly}
+                onClick={() => {
+                  setOpenPicker(null);
+                  triggerRef.current?.focus();
+                  onQuickCreate({ kind: "content", contentType });
+                }}
+                className="min-h-11 rounded-xl px-3 text-13 transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+              >{label}</button>)}{extension}</>
               : connectorOpen ? <BoardConnectorPicker value={creationTool.connectorType} disabled={readOnly} onChange={connectorType=>onCreationToolChange({kind:"connector",connectorType})}/> : null}
 
         </div>
       )}
       <div style={{padding:BOARD_CHROME_SPACING.padding,gap:BOARD_CHROME_SPACING.gap,borderRadius:16}} className="flex w-max max-w-full items-end gap-0.5 overflow-x-auto rounded-2xl border border-border bg-card p-1 shadow-xl xl:gap-1 xl:p-1.5">
-        <DockButton testId="board-tool-select" label="选择" shortcut="V" pressed={activeTool === "select" && !creationTool} onClick={() => { onCreationToolChange(null); onToolChange("select"); }}><MousePointer2 className="h-5 w-5" /></DockButton>
-        <DockButton testId="board-tool-hand" label="移动画布" shortcut="H" pressed={activeTool === "hand"} onClick={() => { onCreationToolChange(null); onToolChange("hand"); }}><Hand className="h-5 w-5" /></DockButton>
+        <DockButton testId="board-tool-select" label="选择" shortcut="V" pressed={activeTool === "select" && !creationTool} onClick={() => { setOpenPicker(null); onCreationToolChange(null); onToolChange("select"); }}><MousePointer2 className="h-5 w-5" /></DockButton>
+        <DockButton testId="board-tool-hand" label="移动画布" shortcut="H" pressed={activeTool === "hand"} onClick={() => { setOpenPicker(null); onCreationToolChange(null); onToolChange("hand"); }}><Hand className="h-5 w-5" /></DockButton>
         <span aria-hidden="true" className="mx-1 h-10 w-px bg-border" />
-        <DockButton testId="board-add-sticky" dragTool={{...(creationTool?.kind==="sticky"?creationTool:recent.current.sticky),color:stickyColor}} submenu submenuOpen={pickerOpen && stickyOpen} label="便利贴" shortcut="N" pressed={stickyOpen} disabled={readOnly} onClick={() => { setPickerOpen(!(pickerOpen && stickyOpen)); const next = stickyOpen ? creationTool : recent.current.sticky; onToolChange("select"); onCreationToolChange(next); }}><StickyToolPreview variant={stickyPreviewVariant} color={stickyColor}/></DockButton>
-        <DockButton testId="board-add-text" dragTool={creationTool?.kind==="text"?creationTool:recent.current.text} submenu submenuOpen={pickerOpen && textOpen} label="文字" shortcut="T" pressed={textOpen} disabled={readOnly} onClick={() => { setPickerOpen(!(pickerOpen && textOpen)); const next = textOpen ? creationTool : recent.current.text; onToolChange("select"); onCreationToolChange(next); }}><Type className="h-5 w-5" /></DockButton>
-        <DockButton testId="board-add-shape" dragTool={creationTool?.kind==="shape"?creationTool:recent.current.shape} submenu submenuOpen={pickerOpen && shapeOpen} label="形状" shortcut="S" pressed={shapeOpen} disabled={readOnly} onClick={() => { setPickerOpen(!(pickerOpen && shapeOpen)); const next = shapeOpen ? creationTool : recent.current.shape; onToolChange("select"); onCreationToolChange(next); }}><ShapeToolPreview variant={shapeOpen?creationTool.variant:recent.current.shape.kind==="shape"?recent.current.shape.variant:"rounded-rectangle"}/></DockButton>
-        <DockButton testId="board-add-draw" submenu submenuOpen={drawOpen && !creationTool} label="绘制" shortcut="P" pressed={drawOpen} disabled={readOnly} onClick={() => { setPickerOpen(false); onCreationToolChange(null); onToolChange(drawOpen && !creationTool ? "select" : "draw-pen"); }}><Brush className="h-5 w-5" /></DockButton>
-        <DockButton testId="board-add-image" label="图片" shortcut="I" pressed={false} disabled={readOnly} onClick={onImageRequest}><ImagePlus className="h-5 w-5" /></DockButton>
-        {connectorEnabled&&<DockButton testId="board-add-connector" submenu submenuOpen={pickerOpen && connectorOpen} label="连接线" shortcut="" pressed={connectorOpen} disabled={readOnly} onClick={()=>{setPickerOpen(!(pickerOpen && connectorOpen));onToolChange("select");onCreationToolChange({kind:"connector",connectorType:connectorOpen?creationTool.connectorType:"straight"});}}><ConnectorToolPreview type={connectorOpen?creationTool.connectorType:"straight"}/></DockButton>}
-        <DockButton testId="board-add-more" submenu submenuOpen={pickerOpen && contentOpen} label="更多" shortcut="" pressed={contentOpen} disabled={readOnly} onClick={() => { setPickerOpen(!(pickerOpen && contentOpen)); const next = { kind: "content", contentType: contentOpen ? creationTool.contentType : "tile" } as const; onToolChange("select"); onCreationToolChange(next); }}><span className="relative" style={{width:24,height:24}}><MoreHorizontal style={{width:24,height:24}} /></span></DockButton>
+        <DockButton testId="board-add-sticky" dragTool={{...(creationTool?.kind==="sticky"?creationTool:recent.current.sticky),color:stickyColor}} submenu submenuOpen={pickerOpen && stickyOpen} label="便利贴" shortcut="N" pressed={stickyOpen} disabled={readOnly} onClick={event => { togglePicker(event, "sticky"); const next = stickyOpen ? creationTool : recent.current.sticky; onToolChange("select"); onCreationToolChange(next); }}><StickyToolPreview variant={stickyPreviewVariant} color={stickyColor}/></DockButton>
+        <DockButton testId="board-add-text" dragTool={creationTool?.kind==="text"?creationTool:recent.current.text} submenu submenuOpen={pickerOpen && textOpen} label="文字" shortcut="T" pressed={textOpen} disabled={readOnly} onClick={event => { togglePicker(event, "text"); const next = textOpen ? creationTool : recent.current.text; onToolChange("select"); onCreationToolChange(next); }}><Type className="h-5 w-5" /></DockButton>
+        <DockButton testId="board-add-shape" dragTool={creationTool?.kind==="shape"?creationTool:recent.current.shape} submenu submenuOpen={pickerOpen && shapeOpen} label="形状" shortcut="S" pressed={shapeOpen} disabled={readOnly} onClick={event => { togglePicker(event, "shape"); const next = shapeOpen ? creationTool : recent.current.shape; onToolChange("select"); onCreationToolChange(next); }}><ShapeToolPreview variant={shapeOpen?creationTool.variant:recent.current.shape.kind==="shape"?recent.current.shape.variant:"rounded-rectangle"}/></DockButton>
+        <DockButton testId="board-add-draw" submenu submenuOpen={drawOpen && !creationTool} label="绘制" shortcut="P" pressed={drawOpen} disabled={readOnly} onClick={() => { setOpenPicker(null); onCreationToolChange(null); onToolChange(drawOpen && !creationTool ? "select" : "draw-pen"); }}><Brush className="h-5 w-5" /></DockButton>
+        <DockButton testId="board-add-image" label="图片" shortcut="I" pressed={false} disabled={readOnly} onClick={() => { setOpenPicker(null); onImageRequest(); }}><ImagePlus className="h-5 w-5" /></DockButton>
+        {connectorEnabled&&<DockButton testId="board-add-connector" submenu submenuOpen={pickerOpen && connectorOpen} label="连接线" shortcut="" pressed={connectorOpen} disabled={readOnly} onClick={event=>{togglePicker(event, "connector");onToolChange("select");onCreationToolChange({kind:"connector",connectorType:connectorOpen?creationTool.connectorType:"straight"});}}><ConnectorToolPreview type={connectorOpen?creationTool.connectorType:"straight"}/></DockButton>}
+        <DockButton testId="board-add-more" submenu submenuOpen={pickerOpen && contentOpen} label="更多创建工具" shortcut="" pressed={contentOpen} disabled={readOnly} onClick={event => { togglePicker(event, "content"); onToolChange("select"); onCreationToolChange(null); }}><span className="relative" style={{width:24,height:24}}><MoreHorizontal style={{width:24,height:24}} /></span></DockButton>
 
       </div>
     </nav>
   );
 }
 
-function DockButton({ testId, label, shortcut, pressed, disabled, onClick, children, dragTool, submenu, submenuOpen = false }: { dragTool?: Exclude<BoardCreationTool,null> & {color?:string}; submenu?: boolean; submenuOpen?: boolean; testId?: string; label: string; shortcut: string; pressed: boolean; disabled?: boolean; onClick: () => void; children: React.ReactNode }) {
+function DockButton({ testId, label, shortcut, pressed, disabled, onClick, children, dragTool, submenu, submenuOpen = false }: { dragTool?: Exclude<BoardCreationTool,null> & {color?:string}; submenu?: boolean; submenuOpen?: boolean; testId?: string; label: string; shortcut: string; pressed: boolean; disabled?: boolean; onClick: (event: React.MouseEvent<HTMLButtonElement>) => void; children: React.ReactNode }) {
   return <button type="button" draggable={Boolean(dragTool)&&!disabled} onDragStart={event=>{if(!dragTool||disabled)return;event.dataTransfer.setData(BOARD_TOOL_DRAG_MIME,JSON.stringify(dragTool));event.dataTransfer.effectAllowed="copy";const preview=event.currentTarget.querySelector<HTMLElement>("[data-board-drag-preview]");if(preview)event.dataTransfer.setDragImage?.(preview,preview.offsetWidth/2,preview.offsetHeight/2);}} data-testid={testId} data-board-create-tool={dragTool?.kind} title={shortcut ? `${label} (${shortcut})` : label} aria-label={shortcut ? `${label}，快捷键 ${shortcut}` : label} aria-pressed={pressed} aria-expanded={submenu ? submenuOpen : undefined} disabled={disabled} onClick={onClick} style={{minHeight:56,minWidth:56,paddingInline:8}} className={cn("group relative flex shrink-0 flex-col items-center justify-center gap-1 rounded-xl text-11 transition-colors duration-fast hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:bg-disabled disabled:text-disabled-foreground", pressed && "bg-primary text-primary-foreground shadow-md hover:bg-primary-hover hover:text-primary-foreground")}>
     <span style={{width:24,height:24}} className="relative grid shrink-0 place-items-center transition-transform motion-safe:group-hover:scale-110 [&>svg:not(.submenu)]:!h-full [&>svg:not(.submenu)]:!w-full"><span data-board-drag-preview className="grid h-full w-full place-items-center [&>svg]:!h-full [&>svg]:!w-full">{children}</span></span>{submenu?<BoardSubmenuChevron open={submenuOpen} direction="above" testId={`${testId}-submenu`} className="absolute right-[6px] top-1/2 -translate-y-1/2"/>:null}<span className="sr-only">{label}</span>
   </button>;

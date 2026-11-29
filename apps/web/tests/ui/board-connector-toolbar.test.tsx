@@ -113,3 +113,27 @@ it('uses standard palette swatches that update the line and endpoint previews',(
  expect(screen.getByTestId('board-connector-path-open').querySelector('marker')).toHaveAttribute('fill',color);
  for(const icon of screen.getByRole('toolbar').querySelectorAll('.lucide-chevron-right'))expect(icon).toHaveClass('right-0.5','top-1/2');
 });
+
+it.each([
+  ['path', '连接线路径'],
+  ['width', '连接线粗细预设'],
+  ['color', '连接线颜色'],
+  ['pattern', '连接线型预设'],
+  ['endpoints', '连接起点'],
+  ['endpoints', '连接终点'],
+])('keeps keyboard browsing inside %s / %s without applying a change', (trigger, groupName) => {
+  const { change, color } = mount();
+  fireEvent.click(screen.getByTestId(`board-connector-${trigger}-open`));
+  const group = screen.getByRole('group', { name: groupName });
+  const options = group.querySelectorAll<HTMLButtonElement>('button[aria-pressed]');
+  expect(options.length).toBeGreaterThan(1);
+  const first = options[0]!;
+  const last = options[options.length - 1]!;
+  first.focus();
+  fireEvent.keyDown(first, { key: 'ArrowLeft' });
+  expect(last).toHaveFocus();
+  fireEvent.keyDown(last, { key: 'ArrowRight' });
+  expect(first).toHaveFocus();
+  expect(change).not.toHaveBeenCalled();
+  expect(color).not.toHaveBeenCalled();
+});

@@ -10,7 +10,7 @@ import { Link2, Users } from 'lucide-react';
 import { whiteboard as C } from '@repo/contracts';
 import { apiRequest } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { Dialog, DialogTrigger, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 
 const days = C.BOARD_SHARE_TTL_MS / 86_400_000;
 
@@ -18,9 +18,9 @@ export function BoardShareDialog({ boardId, canManage }: { boardId: string; canM
   const [open, setOpen] = useState(false);
   if (!canManage) return null;
   return <Dialog open={open} onOpenChange={setOpen}>
-    <Button data-testid="board-share-open" aria-label="分享白板" title="分享白板" className="min-h-11 min-w-11 shrink-0 gap-2 rounded-xl" variant="primary" onClick={() => setOpen(true)}>
+    <DialogTrigger asChild><Button data-testid="board-share-open" aria-label="分享白板" title="分享白板" className="min-h-11 min-w-11 shrink-0 gap-2 rounded-xl" variant="primary">
       <Users className="h-4 w-4" /><span className="hidden md:inline">分享</span>
-    </Button>
+    </Button></DialogTrigger>
     {open && <BoardShareContent key={boardId} boardId={boardId} />}
   </Dialog>;
 }

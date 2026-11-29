@@ -22,3 +22,5 @@
 ## 开发进度
 
 用户已要求在 Studio 增加顶级 Board 并分十轮实施。见 [十轮交付计划](implementation-plan.md)、[第一轮界面审阅](ui-review.md)和[浏览器证据](ui-preview/browser-verification.md)。当前交付为第一轮 UI 预览，后端能力未实现。
+
+2026-11-29 的板内菜单行为和验收任务见 [菜单体验规范](menu-experience/standard.md) 与 [五维评审和十轮改进](menu-experience/review-2026-11-29.md)。

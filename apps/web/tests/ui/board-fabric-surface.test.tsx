@@ -101,6 +101,7 @@ vi.mock("fabric", async () => {
       }
     }
     getObjects() { return probe.objects as Array<MockObject>; }
+    searchPossibleTargets() { return { target: probe.objects[0] }; }
     on(name: string, handler: (event: { target?: MockProjectedObject }) => void) { probe.handlers.set(name, handler); }
     dispose() {} requestRenderAll() { probe.renderCalls += 1; } setDimensions() {}
     moveObjectTo(object: MockProjectedObject, index: number) {
@@ -312,6 +313,19 @@ describe("BoardFabricSurface", () => {
     probe.handlers.get("mouse:move")?.({ e: new MouseEvent("mousemove", { clientX: 200, clientY: 200 }) });
     probe.handlers.get("mouse:up")?.({ e: new MouseEvent("mouseup", { button, clientX: 200, clientY: 200 }) });
     expect(onViewportChange).toHaveBeenCalledTimes(callsAfterCancel);
+  });
+
+  it("opens the hit object's context commands on secondary click and preserves secondary drag navigation", () => {
+    const onCanvasContextCommand = vi.fn(), onViewportChange = vi.fn();
+    const view = renderSurface({ onCanvasContextCommand, onViewportChange });
+    const canvas = view.container.querySelector("canvas")!;
+    const mouse = (type: string, x: number) => canvas.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 2, clientX: x, clientY: 100 }));
+    act(() => { mouse("mousedown", 100); mouse("mouseup", 101); });
+    expect(onCanvasContextCommand).toHaveBeenCalledWith("s-1", { x: 101, y: 100 }, expect.any(HTMLElement));
+    expect(onViewportChange).not.toHaveBeenCalled();
+    act(() => { mouse("mousedown", 100); mouse("mousemove", 120); mouse("mouseup", 100); });
+    expect(onCanvasContextCommand).toHaveBeenCalledTimes(1);
+    expect(onViewportChange).toHaveBeenCalledTimes(1);
   });
 
   it.each([1,2])("commits one absolute auxiliary pan for button %s despite repeated move and release samples", button => {
