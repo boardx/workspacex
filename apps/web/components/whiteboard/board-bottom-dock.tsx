@@ -94,7 +94,7 @@ export function BoardBottomDock({ editing=false,connectorEnabled=false,stickyCol
   useEffect(() => { const closeOutside = (event: PointerEvent) => { if (!portalEvents.current.has(event) && !dockRef.current?.contains(event.target as Node)) setOpenPicker(null); }; window.addEventListener("pointerdown", closeOutside); return () => window.removeEventListener("pointerdown", closeOutside); }, []);
   const [openPicker, setOpenPicker] = useState<NonNullable<BoardCreationTool>["kind"] | null>(null);
   const pickerRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
   const focusPicker = useRef(false);
   const togglePicker = (event: React.MouseEvent<HTMLButtonElement>, kind: NonNullable<BoardCreationTool>["kind"]) => {
     triggerRef.current = event.currentTarget;

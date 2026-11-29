@@ -32,12 +32,31 @@ async function run() {
       await page.getByRole('menu').waitFor({state: 'hidden'});
       assert.equal(await title.innerText(), newName);
       const header = page.getByTestId('board-editor-header');
+      const more = page.getByRole('button', {name: '更多白板操作', exact:true});
+      if (width < 1280) await more.click();
+      await page.getByRole('button', {name:'跟随Grace（成员）', exact:true}).click();
+      if (width < 1280) await page.keyboard.press('Escape');
+      const stop = header.getByRole('button', {name:'退出跟随 Grace', exact:true});
+      await stop.waitFor();
+      assert(await stop.getByText('Grace', {exact:true}).isVisible());
+      await page.screenshot({path: path.join(out, `following-${width}.png`)});
       const buttons = await header.getByRole('button').all();
       for (const button of buttons) {
         if (!await button.isVisible()) continue;
         const bounds = await button.boundingBox();
         assert(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width, JSON.stringify(bounds));
       }
+      await stop.click();
+      await stop.waitFor({state:'hidden'});
+      assert(await more.evaluate(button => document.activeElement === button));
+      const share = page.getByTestId('board-share-open');
+      await share.click();
+      const shareDialog = page.getByTestId('board-share-dialog');
+      await shareDialog.waitFor();
+      assert(await shareDialog.getByTestId('board-share-copy').isEnabled());
+      await shareDialog.press('Escape');
+      await shareDialog.waitFor({state:'hidden'});
+      await page.locator('[data-testid="board-share-open"]:focus').waitFor();
       await page.getByTestId('board-help-open').click();
       const help = page.getByRole('dialog', {name: '白板帮助'});
       await help.getByRole('heading', {name: '工具快捷键'}).waitFor();
@@ -48,7 +67,6 @@ async function run() {
       await help.waitFor({state: 'hidden'});
       await page.locator('[data-testid="board-help-open"]:focus').waitFor();
       if (width < 640) {
-        const more = page.getByRole('button', {name: '更多白板操作', exact:true});
         await more.click();
         const history = page.getByRole('region', {name: '编辑历史'});
         for (const name of ['撤销', '重做']) {
@@ -74,7 +92,7 @@ async function run() {
       await page.screenshot({path: path.join(out, `import-panel-${width}.png`)});
       await panel.getByRole('button', {name:'关闭', exact:true}).click();
       await panel.waitFor({state:'hidden'});
-      receipts.push({width, bounds, sourceSelected:'mural', fileSelected:true, submitEnabled:true, renamed:true, helpFocusReturned:true});
+      receipts.push({width, bounds, sourceSelected:'mural', fileSelected:true, submitEnabled:true, renamed:true, helpFocusReturned:true, shareFocusReturned:true, followedPeer:'Grace', stoppedFollowing:true});
     }
     assert.deepEqual(errors, []);
     assert.deepEqual(hashes(), manifest);

@@ -27,7 +27,7 @@ function navigatePresetGroup(event: ReactKeyboardEvent<HTMLDivElement>) {
   if (event.key === "ArrowRight") next = (index + 1) % options.length;
   event.preventDefault();
   event.stopPropagation();
-  options[next].focus();
+  options[next]?.focus();
 }
 
 /** Non-modal inspector: explicit entry, Escape/outside dismissal and focus return. */

@@ -57,19 +57,19 @@ export function BoardEditorHeader({boardId,canManageSharing,title,status,readOnl
  useEffect(()=>setDraftTitle(title),[title]);
  const compact=useSyncExternalStore(compactHeader.subscribe,compactHeader.matches,serverMatches);
  const narrow=useSyncExternalStore(narrowHeader.subscribe,narrowHeader.matches,serverMatches);
- return <header data-testid="board-editor-header" data-board-chrome="header" style={{height:64,paddingInline:12,gap:8}} className="absolute inset-x-0 top-0 z-40 flex items-center border-b border-border-subtle bg-background shadow-sm sm:gap-3 sm:px-5">
+ return <header data-testid="board-editor-header" data-board-chrome="header" style={{height:64,paddingInline:narrow ? 8 : 12,gap:narrow ? 4 : 8}} className="absolute inset-x-0 top-0 z-40 flex items-center border-b border-border-subtle bg-background shadow-sm sm:gap-3 sm:px-5">
   {(!narrow || !following) && <Button variant="ghost" aria-label="返回白板" title="返回白板" disabled={!onBack} onClick={onBack} style={{minHeight:44,minWidth:44,paddingInline:4}} className="shrink-0 rounded-xl"><WorkspaceXWordmark className="hidden h-10 w-32 object-contain xl:block"/><span className="xl:hidden" style={{width:20,height:20}}><ArrowLeft style={{width:20,height:20}}/></span></Button>}
-  <span className="sr-only" role="status">{following ? `正在跟随 ${following.name}` : ''}</span>
+  <span className="sr-only" aria-live="polite">{following ? `正在跟随 ${following.name}` : ''}</span>
   {following && <Button variant="outline" data-testid="board-follow-stop" title={`正在跟随 ${following.name}，点击退出`}
    aria-label={`退出跟随 ${following.name}`} onClick={()=>{following.stop();moreButtonRef.current?.focus();}}
-   className="min-h-11 min-w-11 max-w-20 shrink gap-1 rounded-xl px-2 sm:max-w-44">
+   className="min-h-11 w-[72px] shrink-0 gap-1 rounded-xl px-1.5 sm:w-auto sm:max-w-44">
    <span className="grid min-w-0 text-left leading-tight"><span className="text-11 text-muted-foreground">跟随中</span><span className="truncate">{following.name}</span></span><X aria-hidden className="h-3.5 w-3.5 shrink-0"/>
   </Button>}
   <span className="hidden h-6 w-px shrink-0 bg-border sm:block"/>
   <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" data-testid="board-title-menu" title={title} className="min-h-11 min-w-11 max-w-56 gap-2 px-2"><span className="truncate font-medium">{title}</span><ChevronDown className="h-4 w-4 shrink-0"/></Button></DropdownMenuTrigger><DropdownMenuContent align="start">{onBack?<DropdownMenuItem onSelect={onBack}><ArrowLeft className="h-4 w-4"/>返回白板浏览</DropdownMenuItem>:null}{onImport?<DropdownMenuItem data-testid="board-import-open" disabled={readOnly} onSelect={onImport}><FileInput className="h-4 w-4"/>导入 Miro / Mural</DropdownMenuItem>:null}{<div className="p-2"><label className="block text-12">重命名白板<Input aria-label="白板名称" aria-describedby={readOnly||!onTitleChange?"board-title-guidance":undefined} value={draftTitle} disabled={readOnly||!onTitleChange||renaming} onChange={event=>{cancelRename.current=false;setDraftTitle(event.target.value);}} onBlur={()=>void commitTitle()} onKeyDown={event=>{if(event.nativeEvent.isComposing||event.keyCode===229)return;if(event.key==="Enter")event.currentTarget.blur();if(event.key==="Escape"){cancelRename.current=true;setDraftTitle(title);event.currentTarget.blur();}}}/></label>{renameError?<p role="alert" className="mt-2 text-12 text-destructive">白板重命名失败，请重试。</p>:null}{readOnly||!onTitleChange?<p id="board-title-guidance" className="mt-2 max-w-56 text-12 text-muted-foreground">{readOnly?"当前白板为只读，无法修改名称。":"请返回白板列表，通过更多操作重命名。"}</p>:null}</div>}</DropdownMenuContent></DropdownMenu>
   {!narrow && <div className="flex shrink-0 items-center gap-1 border-l border-border pl-2 max-sm:hidden [&_button]:min-h-10 [&_button]:min-w-10 [&_button]:rounded-xl [&_button]:px-2">{history}</div>}
   <BoardSyncIndicator status={status} readOnly={readOnly} syncState={syncState} syncPhase={syncPhase} syncDetails={syncDetails} onRetry={onRetrySync}/>
-  <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
+  <div className="ml-auto flex shrink-0 items-center gap-0 min-[360px]:gap-1 sm:gap-2">
    {!compact && peers}
    <BoardShareDialog boardId={boardId} canManage={canManageSharing}/>
    <BoardToolPopover label="白板操作" trigger={
