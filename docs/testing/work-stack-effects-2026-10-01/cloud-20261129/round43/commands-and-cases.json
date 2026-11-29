@@ -1,0 +1,65 @@
+{
+  "baseline": "1520fa95d967fe2d6a243e9cb0e8cc97a985dbfd",
+  "frozen": "ce44af76cda2843ee3eb9d618ae156cee8fd2408",
+  "tests": {
+    "first": {
+      "passed": 17,
+      "files": 3,
+      "exit": 0
+    },
+    "frozen": {
+      "passed": 30,
+      "files": 6,
+      "exit": 0,
+      "cases": {
+        "role-workflow-unconfigured": 3,
+        "w006-unconfigured": 2,
+        "research-workflow-definitions": 12,
+        "product-workflow-definitions": 7,
+        "controlled-sprint": 5,
+        "prd-approval-readback": 1
+      }
+    },
+    "database": false,
+    "HTTP": false,
+    "browser": false,
+    "realModelOrSkill": false
+  },
+  "checks": {
+    "typecheck": 0,
+    "lint": 0,
+    "baseline": 0,
+    "plan": 0,
+    "diff": 0,
+    "sourceDiffSinceFreeze": 0,
+    "readonlyAudit": 0
+  },
+  "originalFailures": [],
+  "newServices": [],
+  "newPositiveJourneys": 0,
+  "remainingAuthorizedEngineeringExhausted": false,
+  "canonicalUnlockSections": [
+    "R43-UNLOCK-D001",
+    "R43-UNLOCK-D005",
+    "R43-UNLOCK-D006",
+    "R43-UNLOCK-D007"
+  ],
+  "progress": {
+    "development": [
+      64,
+      64,
+      100
+    ],
+    "controlledPositive": [
+      60,
+      64,
+      93.75
+    ],
+    "formal": [
+      0,
+      64,
+      0
+    ],
+    "goalComplete": false
+  }
+}

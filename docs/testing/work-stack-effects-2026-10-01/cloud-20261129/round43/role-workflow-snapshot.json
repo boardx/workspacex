@@ -1,0 +1,313 @@
+{
+  "at": "2026-11-29T22:47:01.275Z",
+  "scope": "read-only actual allowlists and default registrations; no service start, model, permission change or qualification inference",
+  "roles": [
+    {
+      "id": "D001",
+      "allowlist": [
+        "W001",
+        "W004",
+        "W009",
+        "W003"
+      ],
+      "workflows": [
+        {
+          "id": "W003",
+          "key": "decision-to-execution",
+          "pins": [
+            {
+              "stableId": "S012",
+              "versionRange": "1.0.0"
+            },
+            {
+              "stableId": "S154",
+              "versionRange": "1.0.0"
+            },
+            {
+              "stableId": "S010",
+              "versionRange": "1.0.0"
+            },
+            {
+              "stableId": "S142",
+              "versionRange": "1.0.0"
+            },
+            {
+              "stableId": "S143",
+              "versionRange": "1.0.0"
+            }
+          ],
+          "builtinPublishedCandidates": [],
+          "defaultGraphRefs": []
+        },
+        {
+          "id": "W004",
+          "key": "weekly-executive-digest",
+          "pins": [
+            {
+              "stableId": "S162",
+              "versionRange": "1.0.0"
+            },
+            {
+              "stableId": "S007",
+              "versionRange": "1.0.0"
+            },
+            {
+              "stableId": "S155",
+              "versionRange": "1.0.0"
+            },
+            {
+              "stableId": "S197",
+              "versionRange": "1.0.0"
+            },
+            {
+              "stableId": "S020",
+              "versionRange": "1.0.0"
+            }
+          ],
+          "builtinPublishedCandidates": [],
+          "defaultGraphRefs": []
+        },
+        {
+          "id": "W001",
+          "key": "research-to-brief",
+          "pins": {
+            "S003": "1.0.0",
+            "S063": "1.0.0",
+            "S171": "1.0.0",
+            "S010": "1.0.0",
+            "S020": "1.0.0"
+          },
+          "builtinPublishedCandidates": [
+            1,
+            2,
+            3
+          ],
+          "defaultGraphRefs": [
+            "research-to-brief:1",
+            "research-to-brief:2",
+            "research-to-brief:3"
+          ]
+        },
+        {
+          "id": "W009",
+          "key": "evidence-to-recommendation",
+          "pins": {
+            "S003": "1.0.0",
+            "S171": "1.0.0",
+            "S063": "1.0.0",
+            "S012": "1.0.0",
+            "S010": "1.0.0"
+          },
+          "builtinPublishedCandidates": [
+            1
+          ],
+          "defaultGraphRefs": [
+            "evidence-to-recommendation:1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "D007",
+      "allowlist": [
+        "W052",
+        "W053",
+        "W055",
+        "W056",
+        "W002",
+        "W003"
+      ],
+      "workflows": [
+        {
+          "id": "W003",
+          "key": "decision-to-execution",
+          "pins": [
+            {
+              "stableId": "S012",
+              "versionRange": "1.0.0"
+            },
+            {
+              "stableId": "S154",
+              "versionRange": "1.0.0"
+            },
+            {
+              "stableId": "S010",
+              "versionRange": "1.0.0"
+            },
+            {
+              "stableId": "S142",
+              "versionRange": "1.0.0"
+            },
+            {
+              "stableId": "S143",
+              "versionRange": "1.0.0"
+            }
+          ],
+          "builtinPublishedCandidates": [],
+          "defaultGraphRefs": []
+        },
+        {
+          "id": "W052",
+          "key": "request-to-project",
+          "pins": [
+            {
+              "stableId": "S141",
+              "versionRange": "1.0.0"
+            },
+            {
+              "stableId": "S154",
+              "versionRange": "1.0.0"
+            },
+            {
+              "stableId": "S142",
+              "versionRange": "1.0.0"
+            },
+            {
+              "stableId": "S144",
+              "versionRange": "1.0.0"
+            },
+            {
+              "stableId": "S010",
+              "versionRange": "1.0.0"
+            }
+          ],
+          "builtinPublishedCandidates": [],
+          "defaultGraphRefs": []
+        },
+        {
+          "id": "W053",
+          "key": "weekly-pmo-review",
+          "pins": [
+            {
+              "stableId": "S143",
+              "versionRange": "1.0.0"
+            },
+            {
+              "stableId": "S142",
+              "versionRange": "1.0.0"
+            },
+            {
+              "stableId": "S144",
+              "versionRange": "1.0.0"
+            },
+            {
+              "stableId": "S145",
+              "versionRange": "1.0.0"
+            },
+            {
+              "stableId": "S010",
+              "versionRange": "1.0.0"
+            },
+            {
+              "stableId": "S155",
+              "versionRange": "1.0.0"
+            }
+          ],
+          "builtinPublishedCandidates": [],
+          "defaultGraphRefs": []
+        },
+        {
+          "id": "W055",
+          "key": "process-improvement",
+          "pins": [
+            {
+              "stableId": "S018",
+              "versionRange": "1.0.0"
+            },
+            {
+              "stableId": "S011",
+              "versionRange": "1.0.0"
+            },
+            {
+              "stableId": "S156",
+              "versionRange": "1.0.0"
+            },
+            {
+              "stableId": "S162",
+              "versionRange": "1.0.0"
+            },
+            {
+              "stableId": "S156",
+              "versionRange": "1.0.0"
+            },
+            {
+              "stableId": "S162",
+              "versionRange": "1.0.0"
+            },
+            {
+              "stableId": "S019",
+              "versionRange": "1.0.0"
+            }
+          ],
+          "builtinPublishedCandidates": [],
+          "defaultGraphRefs": []
+        },
+        {
+          "id": "W056",
+          "key": "incident-to-postmortem",
+          "pins": [
+            {
+              "stableId": "S177",
+              "versionRange": "1.0.0"
+            },
+            {
+              "stableId": "S011",
+              "versionRange": "1.0.0"
+            },
+            {
+              "stableId": "S179",
+              "versionRange": "1.0.0"
+            },
+            {
+              "stableId": "S143",
+              "versionRange": "1.0.0"
+            },
+            {
+              "stableId": "S016",
+              "versionRange": "1.0.0"
+            },
+            {
+              "stableId": "S143",
+              "versionRange": "1.0.0"
+            }
+          ],
+          "builtinPublishedCandidates": [],
+          "defaultGraphRefs": []
+        },
+        {
+          "id": "W002",
+          "key": "meeting-to-actions",
+          "pins": [
+            {
+              "stableId": "S006",
+              "versionRange": "1.0.0"
+            },
+            {
+              "stableId": "S017",
+              "versionRange": "1.0.0"
+            },
+            {
+              "stableId": "S142",
+              "versionRange": "1.0.0"
+            },
+            {
+              "stableId": "S142",
+              "versionRange": "1.0.0"
+            },
+            {
+              "stableId": "S007",
+              "versionRange": "1.0.0"
+            }
+          ],
+          "builtinPublishedCandidates": [
+            1
+          ],
+          "defaultGraphRefs": [
+            "meeting-to-actions:1"
+          ]
+        }
+      ]
+    }
+  ],
+  "positiveJourneysAdded": 0
+}

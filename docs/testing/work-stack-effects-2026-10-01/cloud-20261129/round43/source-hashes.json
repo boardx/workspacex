@@ -1,0 +1,26 @@
+[
+  {
+    "path": "requirements/work-stack-v2/digital-humans/D001-executive-strategy-partner.md",
+    "sha256": "e039b0deab9ae93172d98eebb3e7a87ec43c0de7247c0524fcdbfc4e3476ad4f"
+  },
+  {
+    "path": "requirements/work-stack-v2/digital-humans/D007-project-operations-manager.md",
+    "sha256": "bc38e9af7056e7d4b2d5534ea2261cd239f7e2929ef376fd6d56dc3527264332"
+  },
+  {
+    "path": "apps/api/src/domain/agent/official-role-packs.ts",
+    "sha256": "a27971cb8f9720a37da4d2afdba951f15eb10b4f97a95f7366131be20ab4e68a"
+  },
+  {
+    "path": "apps/api/src/infrastructure/workflow/create-workflow-runtime.ts",
+    "sha256": "6f4a5b6da0b7a3e86cde50bd064196f3191c6857a3820b1b344be6876361b82c"
+  },
+  {
+    "path": "apps/api/src/infrastructure/workflow/work-content-graphs.ts",
+    "sha256": "79b1e2917c1f1fa4bc3c4168bb38e163ef2e7c11f9a52c28a02a5bd9b920b48c"
+  },
+  {
+    "path": "apps/api/src/infrastructure/workflow/product-workflow-graphs.ts",
+    "sha256": "f69c4dee432d19fef34d6314d6ef3ff363a355aa8c7e8ddf4673ac5543cf009b"
+  }
+]
