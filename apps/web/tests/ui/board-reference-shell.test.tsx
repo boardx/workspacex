@@ -10,7 +10,7 @@ const api = vi.hoisted(() => ({ request: vi.fn() }));
 vi.mock('@/lib/api-client', () => ({ apiRequest: api.request }));
 afterEach(() => { cleanup(); vi.restoreAllMocks(); api.request.mockReset(); });
 it('generates and copies an expiring public URL for the board owner', async () => {
-  api.request.mockResolvedValue({ token: 'signed-link', expiresAt: '2026-11-20T12:00:00Z' });
+  api.request.mockResolvedValue({ token: 'signed-link', expiresAt: new Date(Date.now() + 86_400_000).toISOString() });
   const copy = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: copy } });
   render(<BoardShareDialog boardId="board-real" canManage />);
@@ -20,9 +20,18 @@ it('generates and copies an expiring public URL for the board owner', async () =
   expect(await screen.findByText('链接已复制')).toBeVisible();
   expect(api.request).toHaveBeenCalledWith('/whiteboards/board-real/share-links', { method: 'POST' });
   expect(copy).toHaveBeenCalledWith(`${window.location.origin}/share/board/signed-link`);
+  fireEvent.click(screen.getByRole('button', { name: '复制当前链接' }));
+  expect(await screen.findByText('链接已复制')).toBeVisible();
+  expect(api.request).toHaveBeenCalledTimes(1);
+  expect(copy.mock.calls[1]).toEqual(copy.mock.calls[0]);
+  api.request.mockResolvedValue({ token: 'next-link', expiresAt: new Date(Date.now() + 86_400_000).toISOString() });
+  fireEvent.click(screen.getByRole('button', { name: '生成并复制新链接' }));
+  expect(await screen.findByText('链接已复制')).toBeVisible();
+  expect(api.request).toHaveBeenCalledTimes(2);
+  expect(copy).toHaveBeenLastCalledWith(`${window.location.origin}/share/board/next-link`);
 });
 it('keeps the generated link available when clipboard access fails', async () => {
-  api.request.mockResolvedValue({ token: 'signed-link', expiresAt: '2026-11-20T12:00:00Z' });
+  api.request.mockResolvedValue({ token: 'signed-link', expiresAt: new Date(Date.now() + 86_400_000).toISOString() });
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn().mockRejectedValue(new Error('blocked')) } });
   render(<BoardShareDialog boardId="board-real" canManage />);
   fireEvent.click(screen.getByTestId('board-share-open'));

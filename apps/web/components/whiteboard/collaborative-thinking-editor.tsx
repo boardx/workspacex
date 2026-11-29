@@ -63,7 +63,7 @@ import { BoardContentObjectInspector } from "./board-content-object-inspector";
 import { toBoardFabricObjects } from "./whiteboard-fabric-projection";
 import { textSplice, useWhiteboardDocument } from "./use-whiteboard-document";
 import { dispatchBoardCommentCommand, listBoardCommentThreads, listBoardMentionableMembers, type BoardMentionMember } from "./board-comments";
-import type { WhiteboardCommentThread } from "@repo/contracts/whiteboard-collaboration";
+import type { WhiteboardCommentCommand, WhiteboardCommentThread } from "@repo/contracts/whiteboard-collaboration";
 import { BoardStructuredEditor, mergeStructuredEdits, type StructuredContent } from "./board-structured-editor";
 import { type BoardContentData, type BoardShapeVariant, type BoardStructuredKind, type VerifiedBoardImage } from "./board-content-adapter";
 import { BoardImageUploadDialog } from "./board-image-upload-dialog";
@@ -548,7 +548,29 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
   const commentReadOnly=commentsReadOnly||role==="viewer";
   const objectThreads = commentObjectId ? commentThreads.filter((thread) => thread.objectId === commentObjectId) : [];
   const mentions = () => mentionIds.map((userId) => ({ userId }));
-  const commentAction = async (command: unknown) => { setCommentPending(true);setNotice("正在等待服务器确认评论…");try { const accepted=await dispatchBoardCommentCommand(boardId,command);setCommentThreads(current=>{const changed=new Map(accepted.threads.map(item=>[item.id,item]));return[...current.filter(item=>!changed.has(item.id)),...accepted.threads];}); setCommentBody(""); setMentionIds([]); setNotice(accepted.replayed?"评论已由服务器确认（重复请求未重复执行）。":"评论已由服务器持久化并确认。"); } catch (error) { setNotice(error instanceof Error && (error.message === "COMMENT_CONFLICT"||error.message==="http_409") ? "评论已被其他成员更新，请核对后重试。" : "评论尚未得到服务器确认，请保持内容后重试。"); }finally{setCommentPending(false);} };
+  const commentAction = async (command: WhiteboardCommentCommand) => {
+    const submittedDraft = commentBody;
+    setCommentPending(true);
+    setNotice("正在等待服务器确认评论…");
+    try {
+      const accepted = await dispatchBoardCommentCommand(boardId, command);
+      setCommentThreads(current => {
+        const changed = new Map(accepted.threads.map(thread => [thread.id, thread]));
+        return [...current.filter(thread => !changed.has(thread.id)), ...accepted.threads];
+      });
+      if (command.type === "create-comment" || command.type === "reply") {
+        setCommentBody(current => current === submittedDraft ? "" : current);
+        setMentionIds(current => current.length === command.mentions.length &&
+          current.every((id, index) => id === command.mentions[index]?.userId) ? [] : current);
+      }
+      setNotice(accepted.replayed ? "评论已由服务器确认（重复请求未重复执行）。" : "评论已由服务器持久化并确认。");
+    } catch (error) {
+      const conflict = error instanceof Error && (error.message === "COMMENT_CONFLICT" || error.message === "http_409");
+      setNotice(conflict ? "评论已被其他成员更新，请核对后重试。" : "评论尚未得到服务器确认，请保持内容后重试。");
+    } finally {
+      setCommentPending(false);
+    }
+  };
   const commitVerifiedImage = useCallback(async (verified: VerifiedBoardImage, fileName: string, point: Point, targetId?: string, targetState?: string, signal?:AbortSignal) => {
     if(imageMutationBlocked.current || signal?.aborted || imageScopeRef.current !== imageScope)return false;
     if(targetId&&!readObjects(doc).some(object=>object.id===targetId&&!object.locked&&!object.hidden&&readContentObject(object)?.type==='image'))throw new Error('IMAGE_TARGET_UNAVAILABLE');

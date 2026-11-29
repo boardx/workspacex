@@ -43,3 +43,21 @@ it('dismisses after pointer selection and keeps suggestion blur out of document 
   fireEvent.mouseDown(submit);fireEvent.blur(input,{relatedTarget:submit});fireEvent.mouseUp(submit);fireEvent.click(submit);
   expect(publish).toHaveBeenCalledOnce();expect(screen.getByRole('button',{name:'移除提及 张三'})).toBeTruthy();
 });
+
+it('waits for IME confirmation and leaves the suggestion list with one Tab', () => {
+  render(<Harness/>);
+  const input = screen.getByRole('combobox');
+  fireEvent.focus(input);
+  fireEvent.compositionStart(input);
+  fireEvent.change(input, { target: { value: '张' } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  expect(screen.queryByRole('button', { name: '移除提及 张三' })).toBeNull();
+  fireEvent.compositionEnd(input);
+  fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 });
+  expect(screen.getByRole('option')).toHaveAttribute('tabindex', '-1');
+  fireEvent.keyDown(input, { key: 'Tab' });
+  expect(screen.queryByRole('listbox')).toBeNull();
+  fireEvent.keyDown(input, { key: 'ArrowDown' });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  expect(screen.getByRole('button', { name: '移除提及 张三' })).toBeVisible();
+});

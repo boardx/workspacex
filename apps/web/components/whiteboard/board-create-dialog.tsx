@@ -27,6 +27,8 @@ export function BoardCreateDialog({ open, tags, tagsUnavailable, onRetryTags, on
     onClose(created ? '白板已创建并保留，标签尚未保存。再次打开新建窗口可继续。' : pending ? '创建结果尚未确认，再次打开新建窗口可安全重试。' : '');
     if (!pending && !created && !pendingTag) { setName(null); setSelected([]); setSearch(''); setError(''); }
   };
+  const normalizedSearch = search.trim().toLocaleLowerCase();
+  const matchingTag = tags.find(tag => tag.name.toLocaleLowerCase() === normalizedSearch);
   const addTag = async () => {
     if (inFlight.current || frozen) return;
     const input = pendingTag ?? { requestId: crypto.randomUUID(), name: search.trim() };
@@ -66,9 +68,18 @@ export function BoardCreateDialog({ open, tags, tagsUnavailable, onRetryTags, on
       <div className="space-y-2"><label htmlFor="new-board-name" className="text-14 font-medium">{t("englishCleanup.boardName")}</label><Input id="new-board-name" ref={nameInput} data-testid="board-create-name" value={name ?? t("englishCleanup.untitledBoard")} onChange={event => setName(event.target.value)} maxLength={200} disabled={busy || frozen} className="min-h-11" /></div>
       <fieldset disabled={busy || frozen || !!pendingTag} className="space-y-3"><legend className="mb-2 flex items-center gap-2 text-14 font-medium"><Tag className="size-4" aria-hidden />{t("englishCleanup.tags")} <span className="font-normal text-muted-foreground">{t("englishCleanup.tagLimit")}</span></legend>
         {tagsUnavailable && <div role="status" className="text-13">{t("englishCleanup.tagsUnavailable")}<Button type="button" variant="ghost" onClick={onRetryTags}>{t("englishCleanup.retryLoad")}</Button></div>}
-        <Input aria-label={t("englishCleanup.tagSearch")} placeholder={t("englishCleanup.tagSearch")} maxLength={40} value={pendingTag?.name ?? search} disabled={!!pendingTag || busy || frozen} onChange={event => setSearch(event.target.value)} />
-        <div className="flex max-h-40 flex-wrap gap-2 overflow-auto">{tags.filter(tag => tag.name.toLocaleLowerCase().includes(search.toLocaleLowerCase())).map(tag => <label key={tag.id} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-control border border-border px-3 text-14"><input type="checkbox" checked={selected.includes(tag.id)} disabled={!selected.includes(tag.id) && selected.length >= 20} onChange={event => { setSelected(value => event.target.checked ? [...value, tag.id] : value.filter(id => id !== tag.id)); setSearch(''); }} />{tag.name}</label>)}</div>
-        {(!pendingTag && search.trim() && !tags.some(tag => tag.name === search.trim())) && <Button type="button" variant="outline" className="min-h-11" disabled={busy || frozen || selected.length >= 20} onClick={() => void addTag()}><Plus className="mr-1 size-4" aria-hidden />{t("englishCleanup.addTag", { name: search.trim() })}</Button>}
+        <Input aria-label={t("englishCleanup.tagSearch")} placeholder={t("englishCleanup.tagSearch")} maxLength={40} value={pendingTag?.name ?? search} disabled={!!pendingTag || busy || frozen} onChange={event => setSearch(event.target.value)}
+          onKeyDown={event => {
+            if (event.key !== 'Enter' || !search.trim()) return;
+            if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+            event.preventDefault();
+            if (!matchingTag) return;
+            if (!selected.includes(matchingTag.id) && !C.BoardTagIds.safeParse([...selected, matchingTag.id]).success) return;
+            setSelected(value => value.includes(matchingTag.id) ? value : [...value, matchingTag.id]);
+            setSearch(''); setError('');
+          }} />
+        <div className="flex max-h-40 flex-wrap gap-2 overflow-auto">{tags.filter(tag => tag.name.toLocaleLowerCase().includes(normalizedSearch)).map(tag => <label key={tag.id} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-control border border-border px-3 text-14"><input type="checkbox" checked={selected.includes(tag.id)} disabled={!selected.includes(tag.id) && selected.length >= 20} onChange={event => { setSelected(value => event.target.checked ? [...value, tag.id] : value.filter(id => id !== tag.id)); setSearch(''); }} />{tag.name}</label>)}</div>
+        {(!pendingTag && search.trim() && !matchingTag) && <Button type="button" variant="outline" className="min-h-11" disabled={busy || frozen || selected.length >= 20} onClick={() => void addTag()}><Plus className="mr-1 size-4" aria-hidden />{t("englishCleanup.addTag", { name: search.trim() })}</Button>}
         <p className="text-12 text-muted-foreground">{t("englishCleanup.selectedTags", { count: selected.length })}</p>
       </fieldset>
       {pendingTag && <div className="space-y-2 rounded-control border border-border p-3 text-13"><p>标签“{pendingTag.name}”的创建结果尚未确认。可以重试确认，或不关联该标签继续；组织中可能已保留该标签。</p><div className="flex flex-wrap gap-2"><Button type="button" variant="outline" disabled={busy} onClick={() => void addTag()}>重试添加标签</Button><Button type="button" variant="ghost" disabled={busy} onClick={() => { setPendingTag(null); setSearch(''); setError(''); }}>不关联此标签，继续</Button></div></div>}

@@ -32,17 +32,23 @@ function BoardShareContent({ boardId }: { boardId: string }) {
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
 
-  async function generate() {
+  async function copyShareLink(createNew = false) {
     if (busy) return;
     setBusy(true);
     setError('');
     setCopied(false);
     try {
-      const result = C.CreatedBoardShare.parse(await apiRequest(C.sharePaths.create.replace(':boardId', encodeURIComponent(boardId)), { method: 'POST' }));
-      const url = `${window.location.origin}/share/board/${encodeURIComponent(result.token)}`;
-      setLink({ url, expiresAt: result.expiresAt });
+      let current = link;
+      if (!current || createNew) {
+        const result = C.CreatedBoardShare.parse(await apiRequest(C.sharePaths.create.replace(':boardId', encodeURIComponent(boardId)), { method: 'POST' }));
+        current = { url: `${window.location.origin}/share/board/${encodeURIComponent(result.token)}`, expiresAt: result.expiresAt };
+        setLink(current);
+      } else if (Date.parse(current.expiresAt) <= Date.now()) {
+        setError('此链接已到期，请生成新链接。');
+        return;
+      }
       try {
-        await navigator.clipboard.writeText(url);
+        await navigator.clipboard.writeText(current.url);
         setCopied(true);
       } catch {
         setError('无法自动复制，请手动复制下方链接。');
@@ -63,9 +69,10 @@ function BoardShareContent({ boardId }: { boardId: string }) {
     </label>}
     {error && <p role="alert">{error}</p>}
     {copied && <p role="status">链接已复制</p>}
-    <Button data-testid="board-share-copy" disabled={busy} onClick={() => void generate()}>
-      <Link2 className="mr-2 h-4 w-4" />{busy ? '正在生成…' : link ? '生成并复制新链接' : '生成并复制链接'}
+    <Button data-testid="board-share-copy" disabled={busy} onClick={() => void copyShareLink()}>
+      <Link2 className="mr-2 h-4 w-4" />{busy ? '正在处理…' : link ? '复制当前链接' : '生成并复制链接'}
     </Button>
+    {link && <Button variant="outline" disabled={busy} onClick={() => void copyShareLink(true)}>生成并复制新链接</Button>}
     {session && <details className="border-t border-border pt-3">
       <summary className="cursor-pointer text-13">管理组织成员权限</summary>
       <MemberAccess key={JSON.stringify([session.currentOrgId, session.userId])} boardId={boardId}

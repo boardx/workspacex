@@ -210,3 +210,64 @@ describe('Board library', () => {
     fireEvent.click(await screen.findByRole('button', { name: '取消' })); await waitFor(() => expect(screen.getByTestId(`board-menu-${board.id}`)).toHaveFocus());
   });
 });
+
+describe('library menu tasks #7124', () => {
+  it('recovers the same archive tab after a combined search and tag filter returns no match', async () => {
+    vi.mocked(api.listBoards).mockImplementation(async input =>
+      result(input?.archived === 'archived' && !input.query && !input.tagIds?.length ? [{...board, archived:true}] : []));
+    render(<WhiteboardLibrary />);
+    fireEvent.click(await screen.findByTestId('board-filter-archived'));
+    await screen.findByTestId(`board-card-${board.id}`);
+    fireEvent.click(screen.getByTestId(`board-filter-tag-${tag.id}`));
+    fireEvent.change(screen.getByTestId('board-search'), {target:{value:'无匹配'}});
+    await waitFor(() => expect(api.listBoards).toHaveBeenLastCalledWith(expect.objectContaining({query:'无匹配',tagIds:[tag.id]}),expect.anything()));
+    fireEvent.click(screen.getByRole('button',{name:'清除搜索与筛选'}));
+    await screen.findByTestId(`board-card-${board.id}`);
+    expect(screen.getByTestId('board-filter-archived')).toHaveAttribute('aria-pressed','true');
+    expect(screen.getByTestId('board-search')).toHaveFocus();
+  });
+
+  it('keeps a rejected rename visible inside its dialog and retries the same name', async () => {
+    vi.mocked(api.listBoards).mockResolvedValue(result([board]));
+    vi.mocked(api.updateBoard).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({...board,name:'第二版'});
+    render(<WhiteboardLibrary />); await openMenu();
+    fireEvent.click(screen.getByTestId(`board-action-rename-${board.id}`));
+    fireEvent.change(screen.getByTestId('board-dialog-name'),{target:{value:'第二版'}});
+    fireEvent.click(screen.getByTestId('board-dialog-confirm'));
+    const dialog = screen.getByRole('dialog');
+    await waitFor(()=>expect(dialog.querySelector('[role="alert"]')).toHaveTextContent('重试'));
+    expect(screen.getByTestId('board-dialog-name')).toHaveValue('第二版');
+    fireEvent.click(screen.getByTestId('board-dialog-confirm'));
+    await waitFor(()=>expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(api.updateBoard).toHaveBeenCalledTimes(2);
+  });
+
+  it('finds a tag in a large catalog and preserves checked tags hidden by the search', async () => {
+    const target = {...tag, id:crypto.randomUUID(), name:'最后一个标签'};
+    vi.mocked(api.listBoards).mockResolvedValue(result([board]));
+    vi.mocked(api.listBoardTags).mockResolvedValue([tag,...Array.from({length:22},(_,i)=>({...tag,id:crypto.randomUUID(),name:`标签${i}`})),target]);
+    render(<WhiteboardLibrary />); await openMenu();
+    fireEvent.click(screen.getByTestId(`board-action-tags-${board.id}`));
+    fireEvent.change(screen.getByRole('searchbox'),{target:{value:'最后'}});
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('checkbox',{name:target.name}));
+    fireEvent.click(screen.getByTestId('board-tags-save'));
+    await waitFor(()=>expect(api.updateBoard).toHaveBeenCalledWith(board.id,{tagIds:[tag.id,target.id],expectedTagsRevision:board.tagsRevision}));
+  });
+
+  it('selects an exact existing tag with Enter before creating the board, respecting IME confirmation', async () => {
+    vi.mocked(api.createBoard).mockResolvedValue({...board,tagIds:[]});
+    render(<WhiteboardLibrary />); await screen.findByTestId('empty');
+    fireEvent.click(screen.getByTestId('board-create'));
+    const search=screen.getByRole('textbox',{name:'搜索或添加标签'});
+    fireEvent.change(search,{target:{value:`  ${tag.name}  `}});
+    fireEvent.keyDown(search,{key:'Enter',isComposing:true,keyCode:229});
+    expect(screen.getByRole('checkbox',{name:tag.name})).not.toBeChecked();
+    fireEvent.keyDown(search,{key:'Enter'});
+    expect(screen.getByRole('checkbox',{name:tag.name})).toBeChecked();
+    expect(api.createBoardTag).not.toHaveBeenCalled();expect(api.createBoard).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('board-create-confirm'));
+    await waitFor(()=>expect(push).toHaveBeenCalledWith(`/studio/board/${board.id}`));
+    expect(api.updateBoard).toHaveBeenCalledWith(board.id,{tagIds:[tag.id],expectedTagsRevision:board.tagsRevision});
+  });
+});
