@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "stableId": "S086",
+  "entityKind": "skill",
+  "targetVersionRange": "=0.1.0",
+  "toolsUnderTest": [],
+  "baseline": null,
+  "mustPassCaseIds": [
+    "E3",
+    "E6",
+    "E7"
+  ],
+  "caseTimeoutMs": 60000,
+  "llmJudge": null,
+  "graderVersion": "s086-field-presence-0.1.0"
+}

@@ -1,3 +1,4 @@
+import {s086RuntimeSubject,type ExactSkillRuntime} from '../../application/work-eval/s086-runtime-subject';
 /**
  * EV02 `pnpm harness eval` 的 IO 侧：读 `evals/work-stack/<ID>/`、定位被测固定版本并算 digest、
  * 加载套件自带 grader、写 `reports/<runId>.json`。编排逻辑在 application/work-eval/eval-runner.ts。
@@ -24,6 +25,8 @@ export const EXIT = Object.fromEntries(WorkEvalCliExit.options.map((k, i) => [k,
 export interface EvalCommandOptions {
   repoRoot: string;
   entity: string;
+  /** Trusted isolated runtime composition; never sourced from suite/case JSON. */
+  runtimes?: Readonly<Record<string,ExactSkillRuntime>>;
   /** 默认 `<repoRoot>/evals/work-stack`；测试指向临时副本以免污染仓库。 */
   evalsRoot?: string;
   baseline?: boolean;
@@ -174,7 +177,7 @@ export async function runEvalCommand(opts: EvalCommandOptions): Promise<EvalComm
     return none(EXIT.FIXTURE_REAL_DATA_SUSPECTED);
   }
 
-  const subject = LOOPBACK_SUBJECTS[opts.entity];
+  const subject = opts.entity==='S086'?s086RuntimeSubject(opts.runtimes?.S086):LOOPBACK_SUBJECTS[opts.entity];
   if (!subject) {
     err(`SUITE_INVALID ${opts.entity}: no loopback subject registered for this entity`);
     return none(EXIT.SUITE_INVALID);
