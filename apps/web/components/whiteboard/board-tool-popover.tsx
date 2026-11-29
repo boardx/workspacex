@@ -2,10 +2,33 @@
 
 import * as Dialog from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useId, useRef, useState, type ReactNode, cloneElement, isValidElement } from "react";
+import { useCallback, useEffect, useLayoutEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, cloneElement, isValidElement } from "react";
 import { BoardSubmenuChevron } from "./board-submenu-chevron";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+
+// Preset groups contain normal toggle buttons. Moving focus previews the option
+// name; only Space/Enter commits it. Native fields retain their own editing keys.
+function navigatePresetGroup(event: ReactKeyboardEvent<HTMLDivElement>) {
+  if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.nativeEvent.isComposing) return;
+  const button = event.target;
+  if (!(button instanceof HTMLButtonElement) || !button.hasAttribute("aria-pressed")) return;
+  const group = button.closest('[role="group"]');
+  if (!group || !event.currentTarget.contains(group)) return;
+  const keys = ["ArrowLeft", "ArrowRight", "Home", "End"];
+  if (!keys.includes(event.key)) return;
+  const options = Array.from(group.querySelectorAll<HTMLButtonElement>('button[aria-pressed]:not(:disabled)'))
+    .filter(option => option.closest('[role="group"]') === group && !option.closest('[hidden], [inert], [aria-hidden="true"]'));
+  const index = options.indexOf(button);
+  if (index < 0 || options.length < 2) return;
+  let next = 0;
+  if (event.key === "End") next = options.length - 1;
+  if (event.key === "ArrowLeft") next = (index + options.length - 1) % options.length;
+  if (event.key === "ArrowRight") next = (index + 1) % options.length;
+  event.preventDefault();
+  event.stopPropagation();
+  options[next].focus();
+}
 
 /** Non-modal inspector: explicit entry, Escape/outside dismissal and focus return. */
 export function BoardToolPopover({ label, children, trigger, open, onOpenChange, placement = "right", compact = false, hideTitle = false, onEscapeKeyDown }: { label: string; children: ReactNode; trigger?: ReactNode; open?: boolean; onOpenChange?: (open: boolean) => void; placement?: "left" | "right" | "above"; compact?: boolean; hideTitle?: boolean; onEscapeKeyDown?: (event: KeyboardEvent) => void }) {
@@ -45,6 +68,18 @@ export function BoardToolPopover({ label, children, trigger, open, onOpenChange,
       setAnchor(previous => previous.left === next.left && previous.top === next.top && previous.maxHeight === next.maxHeight && previous.side === next.side ? previous : next);
   }, [isOpen, placement, compact, content]);
   useLayoutEffect(update);
+  const positioned = isOpen && anchor.maxHeight >= 2;
+  useLayoutEffect(() => {
+    if (!positioned || !content || content.contains(document.activeElement)) return;
+    // The portal mounts hidden until its anchor is measured. Browsers ignore
+    // autofocus during that first frame; jsdom accepts it even while hidden.
+    const controls = content.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [tabindex]');
+    for (const control of controls) {
+      if (control.tabIndex < 0 || control.closest('[hidden], [inert], [aria-hidden="true"]')) continue;
+      control.focus({ preventScroll: true });
+      if (document.activeElement === control) break;
+    }
+  }, [content, positioned]);
   useEffect(() => {
     if (!isOpen || !content) return;
     const trigger = triggerRef.current;
@@ -69,10 +104,18 @@ export function BoardToolPopover({ label, children, trigger, open, onOpenChange,
       width: compact ? 208 : undefined,
       visibility: anchor.maxHeight < 2 ? "hidden" : undefined,
       pointerEvents: anchor.maxHeight < 2 ? "none" : undefined,
-    }} aria-describedby={undefined} onEscapeKeyDown={onEscapeKeyDown} className={`fixed z-50 max-h-[calc(100dvh-12rem)] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto [&_button]:min-h-11 [&_button]:min-w-11 [&_input]:min-h-11 [&_select]:min-h-11 rounded-2xl border border-border bg-card text-foreground shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-safe:animate-in motion-safe:fade-in`}>
-      <div ref={setContent} className={compact ? "p-2" : "p-4"}>
-        <div className={compact ? "mb-1 flex items-center justify-between gap-2" : "mb-4 flex items-center justify-between gap-2"}><Dialog.Title className={hideTitle ? "sr-only" : compact ? "text-12 font-medium" : "text-14 font-semibold"}>{label}</Dialog.Title><Dialog.Close asChild><Button variant="ghost" size="icon" aria-label={`关闭${label}`} className={`${hideTitle ? "ml-auto " : ""}${compact ? "h-6 w-6 !min-h-6 !min-w-6" : "min-h-11 min-w-11"}`}><X className="h-4 w-4" /></Button></Dialog.Close></div>
-        {children}
+    }} aria-describedby={undefined} onKeyDown={navigatePresetGroup} onEscapeKeyDown={event => {
+      if (event.isComposing || event.keyCode === 229) event.preventDefault();
+      onEscapeKeyDown?.(event);
+    }} className={`fixed z-50 max-h-[calc(100dvh-12rem)] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto [&_button]:min-h-11 [&_button]:min-w-11 [&_input]:min-h-11 [&_select]:min-h-11 rounded-2xl border border-border bg-card text-foreground shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-safe:animate-in motion-safe:fade-in`}>
+      <div ref={setContent} className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2", compact ? "gap-y-1 p-2" : "gap-y-4 p-4")}>
+        <Dialog.Title className={hideTitle ? "sr-only" : cn("col-start-1 row-start-1 font-medium", compact ? "text-12" : "text-14")}>{label}</Dialog.Title>
+        <div className="col-span-2 col-start-1 row-start-2 min-w-0">{children}</div>
+        <Dialog.Close asChild>
+          <Button variant="ghost" size="icon" aria-label={`关闭${label}`} className={cn("col-start-2 row-start-1", compact ? "h-6 w-6 !min-h-6 !min-w-6" : "min-h-11 min-w-11")}>
+            <X className="h-4 w-4" />
+          </Button>
+        </Dialog.Close>
       </div>
     </Dialog.Content></Dialog.Portal>
   </Dialog.Root>;

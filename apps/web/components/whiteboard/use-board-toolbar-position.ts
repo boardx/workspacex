@@ -44,9 +44,11 @@ export function boardToolbarPosition(geometry: Geometry, viewport: BoardViewport
 
 export function useBoardToolbarPosition(geometry: Geometry | undefined, viewport: BoardViewport, controlLayoutKey?: string) {
   const ref = useRef<HTMLElement>(null);
-  const [windowSize, setWindowSize] = useState<Size>({ width: 1024, height: 768 });
-  const [chrome, setChrome] = useState<Rect[]>([]);
-  const [toolbarSize, setToolbarSize] = useState<Size>({ width: 640, height: 54 });
+  const [measurement, setMeasurement] = useState({
+    windowSize: { width: 1024, height: 768 }, toolbarSize: { width: 640, height: 54 }, chrome: [] as Rect[],
+  });
+  const lastMeasurement = useRef(measurement);
+  const { windowSize, toolbarSize, chrome } = measurement;
   const [submenuHeight, setSubmenuHeight] = useState(0);
   const submenuOwner = useRef<HTMLElement|null>(null);
   useLayoutEffect(() => {
@@ -75,13 +77,23 @@ export function useBoardToolbarPosition(geometry: Geometry | undefined, viewport
         width: Math.min(frame?.width || window.innerWidth, Math.max(1, window.innerWidth - Math.max(0, frame?.left ?? 0))),
         height: Math.min(frame?.height || window.innerHeight, Math.max(1, window.innerHeight - Math.max(0, frame?.top ?? 0))),
       };
-      setWindowSize(current => current.width === size.width && current.height === size.height ? current : size);
       const controlRoot = ref.current?.closest('[data-testid="collaborative-editor"]') ?? parent;
       const controls = controlLayoutKey ? Array.from(controlRoot?.querySelectorAll<HTMLElement>("[data-testid^='board-connector-handle-'][data-handle-kind]") ?? []) : [];
       const boundsInFrame = [...Array.from(document.querySelectorAll<HTMLElement>("[data-board-chrome]")), ...controls].map((element) => { const rect = element.getBoundingClientRect(); return { x: rect.left - (frame?.left ?? 0), y: rect.top - (frame?.top ?? 0), width: rect.width, height: rect.height }; }).filter((rect) => rect.width > 0 && rect.height > 0);
-      setChrome((current) => JSON.stringify(current) === JSON.stringify(boundsInFrame) ? current : boundsInFrame);
       const bounds = ref.current?.getBoundingClientRect();
-      if (bounds && bounds.width > 0 && bounds.height > 0) setToolbarSize((current) => current.width === bounds.width && current.height === bounds.height ? current : { width: bounds.width, height: bounds.height });
+      const previous = lastMeasurement.current;
+      const toolbar = bounds && bounds.width > 0 && bounds.height > 0 ? bounds : previous.toolbarSize;
+      // This layout effect also runs after its own update so a keyed toolbar can rebind.
+      // Compare before dispatch: a queued no-op can still schedule another layout pass.
+      if (previous.windowSize.width === size.width && previous.windowSize.height === size.height &&
+        previous.toolbarSize.width === toolbar.width && previous.toolbarSize.height === toolbar.height &&
+        previous.chrome.length === boundsInFrame.length && previous.chrome.every((rect, index) => {
+          const next = boundsInFrame[index]!;
+          return rect.x === next.x && rect.y === next.y && rect.width === next.width && rect.height === next.height;
+        })) return;
+      const next = { windowSize: size, toolbarSize: { width: toolbar.width, height: toolbar.height }, chrome: boundsInFrame };
+      lastMeasurement.current = next;
+      setMeasurement(next);
     };
     update();
     const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null;

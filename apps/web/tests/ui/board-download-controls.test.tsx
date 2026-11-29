@@ -10,8 +10,11 @@ describe("Board download controls", () => {
     renderImage.mockResolvedValue({ blob: new Blob(["png"], { type: "image/png" }), width: 500, height: 300 });
     const objects: never[] = [];
     render(<BoardDownloadControls boardId="board" title="Board" objects={objects}/>);
-    fireEvent.click(screen.getByTestId("board-download-png"));
+    expect(screen.getByRole("region", { name: "导出整张白板" })).toHaveTextContent("当前视野之外的对象");
+    expect(screen.getByRole("button", { name: "下载单页 PDF" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "下载 PNG 图片" }));
     await waitFor(() => expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledOnce());
+    expect(screen.getByRole("status")).toHaveTextContent("已发起下载：Board.png");
     expect(renderImage).toHaveBeenCalledWith(expect.objectContaining({ boardId: "board", objects }));
     expect(screen.queryByText("演示视图")).toBeNull();
   });
@@ -21,9 +24,11 @@ describe("Board download controls", () => {
     render(<BoardDownloadControls boardId="board" title="Board" objects={[]}/>);
     fireEvent.click(screen.getByTestId("board-download-png"));
     expect(screen.getByTestId("board-download-pdf").hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("status")).toHaveTextContent("正在准备 PNG");
     reject(new Error("IMAGE_ACCESS_DENIED"));
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("下载失败"));
     expect(HTMLAnchorElement.prototype.click).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "下载 PNG 图片" })).toBeEnabled();
   });
 });
 

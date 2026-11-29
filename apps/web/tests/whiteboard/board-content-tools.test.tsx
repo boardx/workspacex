@@ -106,6 +106,36 @@ function openImagePicker() {
   return screen.getByLabelText("上传图片");
 }
 
+it("opens More from the keyboard without arming a card, then inserts and undoes exactly one chosen item", async () => {
+  const doc = await setup();
+  const more = screen.getByTestId("board-add-more");
+  const canvas = screen.getByTestId("canvas-click");
+  more.focus();
+  expect(fireEvent.keyDown(more, { key: " ", code: "Space" })).toBe(true);
+  expect(screen.getByTestId("board-tool-hand")).toHaveAttribute("aria-pressed", "false");
+  fireEvent.click(more, { detail: 0 });
+  expect(screen.getByTestId("board-content-tile")).toHaveFocus();
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  expect(more).toHaveFocus();
+  expect(screen.queryByTestId("board-tool-picker")).toBeNull();
+
+  fireEvent.click(more);
+  fireEvent.pointerDown(canvas);
+  fireEvent.click(canvas);
+  expect(readObjects(doc)).toHaveLength(0);
+
+  fireEvent.click(more);
+  fireEvent.click(screen.getByTestId("board-content-icon"));
+  expect(screen.queryByTestId("board-tool-picker")).toBeNull();
+  expect(more).toHaveFocus();
+  fireEvent.click(canvas);
+  expect(readObjects(doc)).toHaveLength(1);
+  expect(readObjects(doc)[0]?.extensionData?.contentObject).toMatchObject({ type: "icon" });
+  fireEvent.click(screen.getByRole("button", { name: "撤销", exact: true }));
+  expect(readObjects(doc)).toHaveLength(0);
+  doc.destroy();
+});
+
 it("creates a real shape and structured Tile from the touch-first dock", async () => {
   const doc = await setup();
   fireEvent.click(screen.getByTestId("board-add-shape"));
