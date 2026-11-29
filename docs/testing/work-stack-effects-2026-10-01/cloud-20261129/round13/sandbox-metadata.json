@@ -1,0 +1,15 @@
+{
+  "artifactId": 14947908353,
+  "zipSha256": "61158063376247e35cccc79da055b0a201ca9ce952ee76b89de39df4be603803",
+  "zipBytes": 362,
+  "files": {
+    "sandbox.json": {
+      "service": "sandbox",
+      "sourceRevision": "da369530c2d611f386c1030a33e36c61088c5283",
+      "tag": "45449287530-1",
+      "image": "workspacex-cn-prod-registry.cn-shanghai.cr.aliyuncs.com/workspacex-prod/skill-sandbox@sha256:55798adca07f59cf08955f02c0ffc9542ff5c957ae3c08425b0bba861e9337fe",
+      "imageId": "sha256:55798adca07f59cf08955f02c0ffc9542ff5c957ae3c08425b0bba861e9337fe"
+    }
+  },
+  "scope": "Metadata archive only, not OCI layers or compressed image size"
+}

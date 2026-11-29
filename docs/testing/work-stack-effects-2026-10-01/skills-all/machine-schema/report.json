@@ -5,16 +5,16 @@
   "denominatorSourceSha256": "c9e028c37ace8f83a2afa21320fd944a2c3798ca72036275a0832cf582ce1244",
   "schemaDigestEncoding": "sha256(JSON.stringify(parsed metadata.work schema)); externalSchemaDigests hash available local JSON bytes, without claiming reference resolution",
   "uniqueSuiteSamples": {
-    "cases": 275,
-    "inputsValid": 275,
-    "outputsPresent": 256,
-    "outputsValid": 256,
+    "cases": 282,
+    "inputsValid": 282,
+    "outputsPresent": 263,
+    "outputsValid": 263,
     "missingOutputSamples": 19
   },
   "denominator": 200,
   "runtimeUnique": 84,
-  "runtimeFiles": 90,
-  "suitePresent": 28,
+  "runtimeFiles": 92,
+  "suitePresent": 29,
   "schemaCompiles": 28,
   "quality": "BLOCKED: compilation is not subject execution or model quality evidence",
   "rows": [
@@ -225,27 +225,78 @@
     {
       "stableId": "S010",
       "state": "INVALID_MACHINE_SCHEMA",
-      "suitePresent": false,
+      "suitePresent": true,
       "sources": [
+        {
+          "source": "skills/candidates/work-risk-research-candidate/risk-assessment/SKILL.md",
+          "sourceSha256": "0f8ebb0540b68da180c5f7389df274c3e815b227a04bfa270bdb0e8a6acac89b",
+          "inputSchemaSha256": "2f0a1df45b82ab7d4e50dd37d62340e581ea9cb9090ea7ef2c1af540f81cb459",
+          "outputSchemaSha256": "a0f34f255a149ede62b320e339b8323cf71bbfe28442c7c13177d9d348aa9227",
+          "externalSchemaDigests": [],
+          "casesSha256": "dd56129418217d59e21e88040d5f86f005c2965c1a3c07cfe56418ba816aa878",
+          "state": "COMPILES",
+          "issues": [],
+          "samples": {
+            "cases": 7,
+            "inputsValid": 7,
+            "outputsPresent": 7,
+            "outputsValid": 7,
+            "missingOutputSamples": 0,
+            "issues": []
+          }
+        },
+        {
+          "source": "skills/candidates/work-risk-sales-candidate/risk-assessment/SKILL.md",
+          "sourceSha256": "0f8ebb0540b68da180c5f7389df274c3e815b227a04bfa270bdb0e8a6acac89b",
+          "inputSchemaSha256": "2f0a1df45b82ab7d4e50dd37d62340e581ea9cb9090ea7ef2c1af540f81cb459",
+          "outputSchemaSha256": "a0f34f255a149ede62b320e339b8323cf71bbfe28442c7c13177d9d348aa9227",
+          "externalSchemaDigests": [],
+          "casesSha256": "dd56129418217d59e21e88040d5f86f005c2965c1a3c07cfe56418ba816aa878",
+          "state": "COMPILES",
+          "issues": [],
+          "samples": {
+            "cases": 7,
+            "inputsValid": 7,
+            "outputsPresent": 7,
+            "outputsValid": 7,
+            "missingOutputSamples": 0,
+            "issues": []
+          }
+        },
         {
           "source": "skills/work-research/risk-assessment/SKILL.md",
           "sourceSha256": "42f48e5ccdcbad75b4b66847b855719e08a07e934145d941b9d7c4d1a8dcdea1",
           "inputSchemaSha256": "056646bdaaf61578d0338e798c8e6541629e7376e11a4bbeb3f1ac38460900c5",
           "outputSchemaSha256": "949c9add5e68a7c1fc1d6e8b43b995cae60be3b0623c744d9012e0b7e8d869db",
           "externalSchemaDigests": [],
-          "casesSha256": null,
+          "casesSha256": "dd56129418217d59e21e88040d5f86f005c2965c1a3c07cfe56418ba816aa878",
           "state": "INVALID_MACHINE_SCHEMA",
           "issues": [
             "inputSchema: strict mode: unknown keyword: \"summary\"",
             "outputSchema: strict mode: unknown keyword: \"summary\""
           ],
           "samples": {
-            "cases": 0,
+            "cases": 7,
             "inputsValid": 0,
-            "outputsPresent": 0,
+            "outputsPresent": 7,
             "outputsValid": 0,
             "missingOutputSamples": 0,
-            "issues": []
+            "issues": [
+              "case E1: input schema unavailable",
+              "case E1: output schema unavailable",
+              "case E2: input schema unavailable",
+              "case E2: output schema unavailable",
+              "case E3: input schema unavailable",
+              "case E3: output schema unavailable",
+              "case E4: input schema unavailable",
+              "case E4: output schema unavailable",
+              "case E5: input schema unavailable",
+              "case E5: output schema unavailable",
+              "case E6: input schema unavailable",
+              "case E6: output schema unavailable",
+              "case E7: input schema unavailable",
+              "case E7: output schema unavailable"
+            ]
           }
         },
         {
@@ -254,19 +305,34 @@
           "inputSchemaSha256": "056646bdaaf61578d0338e798c8e6541629e7376e11a4bbeb3f1ac38460900c5",
           "outputSchemaSha256": "949c9add5e68a7c1fc1d6e8b43b995cae60be3b0623c744d9012e0b7e8d869db",
           "externalSchemaDigests": [],
-          "casesSha256": null,
+          "casesSha256": "dd56129418217d59e21e88040d5f86f005c2965c1a3c07cfe56418ba816aa878",
           "state": "INVALID_MACHINE_SCHEMA",
           "issues": [
             "inputSchema: strict mode: unknown keyword: \"summary\"",
             "outputSchema: strict mode: unknown keyword: \"summary\""
           ],
           "samples": {
-            "cases": 0,
+            "cases": 7,
             "inputsValid": 0,
-            "outputsPresent": 0,
+            "outputsPresent": 7,
             "outputsValid": 0,
             "missingOutputSamples": 0,
-            "issues": []
+            "issues": [
+              "case E1: input schema unavailable",
+              "case E1: output schema unavailable",
+              "case E2: input schema unavailable",
+              "case E2: output schema unavailable",
+              "case E3: input schema unavailable",
+              "case E3: output schema unavailable",
+              "case E4: input schema unavailable",
+              "case E4: output schema unavailable",
+              "case E5: input schema unavailable",
+              "case E5: output schema unavailable",
+              "case E6: input schema unavailable",
+              "case E6: output schema unavailable",
+              "case E7: input schema unavailable",
+              "case E7: output schema unavailable"
+            ]
           }
         }
       ]
@@ -3109,5 +3175,5 @@
       "sources": []
     }
   ],
-  "sourceSHA": "f53469474f79cfb87f9cc5b708d6ec2211be2c42"
+  "sourceSHA": "3cbeeedb133aee9742d5e22c013e039f0a2f8896"
 }

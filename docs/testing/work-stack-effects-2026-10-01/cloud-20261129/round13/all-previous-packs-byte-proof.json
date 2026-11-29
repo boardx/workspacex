@@ -1,0 +1,316 @@
+{
+  "baseline": "f5b4f9a28c664ccb67835bd78353c2e84846e108",
+  "oldPackFiles": [
+    {
+      "path": "skills/starter-packs/aidt-methods/1.0.0.json",
+      "sha256": "66e421d4dcc2831857ab5985bcf86a5797541a6da2a1ea28fb26b5e638f3eef0",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/aidt-methods/1.1.0.json",
+      "sha256": "e27b320e7643ca8457ddef4588490025747f1308f180c5d780f5b4e166d96ddf",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/aidt-methods/1.2.0.json",
+      "sha256": "2c71c9c30ddcf4b9d69f697e12a274de25c3bbec977b4f1528e590fea119bed5",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/aidt-methods/1.3.0.json",
+      "sha256": "43bd0807885fb9a47d2c4dc56c5403969d2be7fda665b10d83a34a99409d40af",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/aidt-methods/1.3.1.json",
+      "sha256": "f0371a57c32b4bec955d83267a5f4f3d1c8c63f2460dcd685727d4503b55020b",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/aidt-methods/1.3.2.json",
+      "sha256": "29761367b76188265725b552636baf897be4f20d470fb7b2ebd1b0e8d1becf8a",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/aidt-methods/1.4.0.json",
+      "sha256": "586bda7fe5224f0ebc9fb74aab0a720ce8e880d50b805bf50945930343d80129",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/aidt-methods/1.4.1.json",
+      "sha256": "96144b44b20c9424ad921e2dfe112bd4eb073d6c745c4007f8a4f42724b2bb50",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/aidt-methods/1.4.2.json",
+      "sha256": "ad113e0414d21d6c5c25fc012b7d5522b2168ffaab905f35c77fd1c09dce5327",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/aidt-project-summary/1.0.0.json",
+      "sha256": "ccf956f35998325fe48586c8d7372b5225435eb2489193baa6d1eeb44f8dffb7",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/aidt-project-summary/1.0.1.json",
+      "sha256": "3ea83de72863f7c2550984fc988515460e5f35a940237c74d2ef3c28b8ba05ba",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/aidt-project-summary/1.0.2.json",
+      "sha256": "f36fb81cb4c742fc59b96b50f81721d2bf1a70a03d4c776376aadeabaf008cb2",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/aidt-project-summary/1.0.3.json",
+      "sha256": "0c892d6a8cbb8ac335796e44ecc4928508dbb5e324b60b7600794624fa547de2",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/aidt-project-summary/1.0.4.json",
+      "sha256": "395a04d248b06b082af0d713ac355e4b0a6ebf9f943c343bd1ca384590e374e5",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/data-workflows/1.0.0.json",
+      "sha256": "6d121b503dc066ad6d84b6ae94af2b87d60236d6a65391e63564546a30d8bfd7",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/maau-diagnostics/1.0.0.json",
+      "sha256": "563314f714746c21c6fe8195d8597e91e0b7a41d6450b8e91220b33f5f7d317c",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/maau-diagnostics/2.0.0.json",
+      "sha256": "6681ec0bfe4021707ea6ea5c11f8ec78903accd52302926687a54a2349561686",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/maau-diagnostics/2.0.1.json",
+      "sha256": "562294c09b607dabdc412440794eea3620372e3f6a30e3822cbb81476982831f",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/standard-audio/1.0.0.json",
+      "sha256": "0e9e237508326653454d8a522d5849eca5ef9a6b0cfaac5cc7203a8755050a50",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/standard-audio/1.1.0.json",
+      "sha256": "e63f3fd840b428a75d04fe19c38512f6c913cfe495dd280daefa58898d0488ee",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/standard-audio/1.1.1.json",
+      "sha256": "c2f68538090d63ec0aea1271d5057fb98e72a067e62f4b3eeb2dec8b47209786",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/standard-audio/1.1.2.json",
+      "sha256": "6b0d52e3f8771a0d5bc4344e4f0faec4fed02f2788c9678b55bb4828bac5eb48",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/standard-authoring/1.0.0.json",
+      "sha256": "463dc19fbf26ba84666f7c2bb1c28ddc503b224c3f985dc2e9ab5bffa3be1c9e",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/standard-canvas/1.0.0.json",
+      "sha256": "9ad4ee6a6a5eadfad2e536d45307668a92e01096593b247a126109ece4d8b5f3",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/standard-canvas/1.0.1.json",
+      "sha256": "6712292bab755c24d74d541fddc687025eac78b44778e985d4d18bb7e3e1abfa",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/standard-context/1.0.0.json",
+      "sha256": "7dd4cdefaec44888952e34e4deca3a4e13c0cafbe7d58a3f1895b5a9be6029eb",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/standard-context/1.1.0.json",
+      "sha256": "82729d7edf472bf4e2dc7b4da5f7ec6127464aeb929ee1a4404d6d8aae0afe62",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/standard-context/1.1.1.json",
+      "sha256": "345640979bc2d7c51ab98f2b12fd8bbef12d18a3808161dcd88700931bf8ee16",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/standard-document/1.0.0.json",
+      "sha256": "cff899c7b1d6808f2bc7650038545c844fbddd15c24631f356b13544fffe512b",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/standard-document/1.1.0.json",
+      "sha256": "2baba50a753cbcca583864c19e94340de090048e0bd883359124312568f194c5",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/standard-document/1.2.0.json",
+      "sha256": "b812402769821d7652e814ea02833e6943137fe5cbb7520e6dc05ffdbe89ce3a",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/standard-methods/1.0.0.json",
+      "sha256": "b882004a553690e34ab9b4ed0f639251c4f2343bbf0efae4b774dae793f75fcc",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/standard-methods/1.0.1.json",
+      "sha256": "1b59b08910d8f33b5a90c8a6a943d833fbf7c78c8b99498395fd964e4a959daf",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/standard-methods/1.1.0.json",
+      "sha256": "44b6d2cdd5f6d7240420dbd7b698301345e325224b452a27d3ac634b992ca47a",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/standard-methods/1.2.0.json",
+      "sha256": "cfb04d8e8ad7c54c62f16b274c41a16614f2d19aeea9f4897ee83fbe1e41672e",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/standard-methods/1.3.0.json",
+      "sha256": "ebd38c706521b556d1e7c8d003269383e53a97d837ef25a41829400eac120b21",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/standard-methods/1.4.0.json",
+      "sha256": "079144940f5a103f4f4a276c908d1e42804d150d085ad85c5d04e77e0b47e370",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/standard-methods/1.5.0.json",
+      "sha256": "5358219664d74b1fc17096547cebf6aa29fc86c891f93b9c9ee5af9e83bb1336",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/standard-methods/1.5.1.json",
+      "sha256": "5c974dfb4a2d16298a39e260e35f215c048d9e5d5dc60e88789b13b6563f360f",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/standard-methods/1.5.2.json",
+      "sha256": "67e738fbdc36b101b6e2c7abdbe7fa833108e4441d02982ad5c970e593d634dd",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/standard-methods/1.5.3.json",
+      "sha256": "845aaa3110c8a4380f33f46cbf4c5ae8c6264c05984d0e5a00cd841228d74ec1",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/standard-visual/1.0.0.json",
+      "sha256": "b30113622ded29ef90cf6102939150942b5989eb53c40705fe7bb180a7f5ac2a",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/standard-visual/1.0.1.json",
+      "sha256": "f666809caffd71e3b877bf801e7e44b718a5986b1b582d85e90a763aef3cf81b",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/standard-visual/1.0.2.json",
+      "sha256": "17cd6a6903d34b651e30714158df783047329c3859d3b87a6e23149bd1010edc",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/standard-web/1.0.0.json",
+      "sha256": "19def88e5b95ab67a61522477db0c90c3f8ad2af32a1b7e12ca8cf5324d96022",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/standard-web/1.1.0.json",
+      "sha256": "b8e4c5df94348627b7014ed700a9b25aa5211c152b0bbca74066e0fae577e2dc",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/standard-web/1.1.1.json",
+      "sha256": "3a3007fe2b467b436538125f7cd4ea91899ed83223ef82fba96410ed66521d87",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/standard-web/1.1.2.json",
+      "sha256": "1bb84811b4e956f74277fa3afd55cb1b3c5b3bbef672885e3cc0e3b369ce6635",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/work-audit/0.1.0.json",
+      "sha256": "baeb5b57fc8794c4c0ab779448009ca7eb55303e9f0c7a40f2b91fc0f4273f0b",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/work-customer-success/1.0.0.json",
+      "sha256": "d8f9e3c3c579c29fabd7fe2ceff1fb202c97377cae62d62fc2a3c9031e25e04c",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/work-discovery-execution/1.2.0.json",
+      "sha256": "5d7bce552297f2fac5df451b7e4794bc0bb0e2e39d3f151afe7e444b2b628536",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/work-engineering/1.0.0.json",
+      "sha256": "efb6e28adbb0c2cb1e2b42c34967fee22bcd33ea62d83990312f9286c952fa33",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/work-executive/1.0.0.json",
+      "sha256": "c4cc79a14e3aa689d80b6ec060c027617a3c91c0902019d342112bf3eecc81c9",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/work-operations/1.0.0.json",
+      "sha256": "a4fa228446901dc0d47f43a6b6702fa5c12fcdd4a5054c3ea9e678e2cbb06a5e",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/work-product/1.0.0.json",
+      "sha256": "ac8826046fb2b26e8b2ed413cabb63b955daa40200be1c0e546b4a925b9c2ae6",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/work-product/1.1.0.json",
+      "sha256": "eb43d9000d5f59317e9dac02f93f65f7635d73df12dfd672fcbc125515f10b26",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/work-research/1.0.0.json",
+      "sha256": "445c83bbdbdb70d512c5f52bb0310c8cbb1e2a184ef1ba053e95e94b0f533c9e",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/work-research/1.0.1.json",
+      "sha256": "fd9a9e5fc7a91cc3b794073cca84f270f694bfcb46fcc77ce49d4a0c7ea84bec",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/work-resolution/1.0.0.json",
+      "sha256": "d288efe3d1bdb0285ebe5c300fa3fa9d24d7e03fc7f00791d38dbd4c4827b7bd",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/work-sales/1.0.0.json",
+      "sha256": "52386ad5abf5f6390847f9cf0c2667fc6a6da3e4fd3ace28da284876b642cb10",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/work-sales/1.0.1.json",
+      "sha256": "b21d34a8d9a397df0cb36b96639a02f271f523176baab286626a6034aeff9488",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/work-sales/1.1.0.json",
+      "sha256": "ea89d92ce0b287cf7514a4f1057885dec7943c241f6969eadb7263d04590465f",
+      "unchanged": true
+    }
+  ],
+  "scope": "Existing committed packs unchanged; additive candidate namespaces excluded from this old-pack inventory"
+}

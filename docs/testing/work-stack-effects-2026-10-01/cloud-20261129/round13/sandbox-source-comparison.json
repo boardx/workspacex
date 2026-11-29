@@ -1,0 +1,562 @@
+{
+  "sourceRevision": "da369530c2d611f386c1030a33e36c61088c5283",
+  "candidateCodeRevision": "3cbeeedb133aee9742d5e22c013e039f0a2f8896",
+  "sourceSandboxGitTree": "254eb212c8590bc86ba7f9d897f36cf700708217",
+  "candidateSandboxGitTree": "254eb212c8590bc86ba7f9d897f36cf700708217",
+  "onlineDockerfileBlob": "688d59eb3e5e697f9456a3a45057e9c07739cf5f",
+  "rows": [
+    {
+      "path": "apps/skill-sandbox/.gitignore",
+      "sourceSha256": "e83c7e1c3074a4d23e54ea3ae10a16d557c5751a6cd85dfa76186e1f12529109",
+      "candidateSha256": "e83c7e1c3074a4d23e54ea3ae10a16d557c5751a6cd85dfa76186e1f12529109",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/Dockerfile",
+      "sourceSha256": "77166a2a204845916a48eb88dbe6d5751abd8bc3b0d3d70b44c5e95e8e1ab2cc",
+      "candidateSha256": "77166a2a204845916a48eb88dbe6d5751abd8bc3b0d3d70b44c5e95e8e1ab2cc",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/LICENSE",
+      "sourceSha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "candidateSha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/analysis/AnalysisSans.NOTICE",
+      "sourceSha256": "296fba088cab08abfbd95bed4418d527cccf172169f27c2f263a74893218b5dd",
+      "candidateSha256": "296fba088cab08abfbd95bed4418d527cccf172169f27c2f263a74893218b5dd",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/analysis/AnalysisSans.ttf",
+      "sourceSha256": "910a3152dfc32dfa63db8d1dc8bac55c526bb9ae4729274dd76d41524894c9fd",
+      "candidateSha256": "910a3152dfc32dfa63db8d1dc8bac55c526bb9ae4729274dd76d41524894c9fd",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/analysis/README.md",
+      "sourceSha256": "88336c7db7880389d4ebf28a6592e1eee716f06481855a8ae741d2c2a3824fc9",
+      "candidateSha256": "88336c7db7880389d4ebf28a6592e1eee716f06481855a8ae741d2c2a3824fc9",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/analysis/font-LICENSE",
+      "sourceSha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2",
+      "candidateSha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/analysis/prepare-font.py",
+      "sourceSha256": "ffd744afb02212ecd68c8825ce51618b167b1d79a224b1712990e4598d759a5c",
+      "candidateSha256": "ffd744afb02212ecd68c8825ce51618b167b1d79a224b1712990e4598d759a5c",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/analysis/requirements.in",
+      "sourceSha256": "c4f4526733551c23314561a5f4adcd27305ed5bdcea7e9d6bbd5fa1002a44a11",
+      "candidateSha256": "c4f4526733551c23314561a5f4adcd27305ed5bdcea7e9d6bbd5fa1002a44a11",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/analysis/requirements.lock",
+      "sourceSha256": "4c8f1f24e323d9866bc449dd4759dbf18bd290e3c0d06e16350c934d09d35d10",
+      "candidateSha256": "4c8f1f24e323d9866bc449dd4759dbf18bd290e3c0d06e16350c934d09d35d10",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/docker-compose.sandbox.yml",
+      "sourceSha256": "6441553333b888c0681e14dac8d70343cc7462438ab812b5668d2f41e6202a5b",
+      "candidateSha256": "6441553333b888c0681e14dac8d70343cc7462438ab812b5668d2f41e6202a5b",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/docker-compose.sessions.yml",
+      "sourceSha256": "2c03a71f958bac3691e6f6becf173f4b16ebf83212d85e6cd25e45134a78d818",
+      "candidateSha256": "2c03a71f958bac3691e6f6becf173f4b16ebf83212d85e6cd25e45134a78d818",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/package-lock.json",
+      "sourceSha256": "7ffde796eb889605d4bef8817b6e4a3be76f35b81e254c950d70da9192b46ec0",
+      "candidateSha256": "7ffde796eb889605d4bef8817b6e4a3be76f35b81e254c950d70da9192b46ec0",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/package.json",
+      "sourceSha256": "af4159f2041f5a3a3f24ddc9aebea2dd0daeb681d61deb84ba6fa0aa6a4ab9d5",
+      "candidateSha256": "af4159f2041f5a3a3f24ddc9aebea2dd0daeb681d61deb84ba6fa0aa6a4ab9d5",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/scripts/decode-audio.py",
+      "sourceSha256": "364b0e86c640bff68c092cb56842e0887b290048517eaf46baeac6d22bac76f2",
+      "candidateSha256": "364b0e86c640bff68c092cb56842e0887b290048517eaf46baeac6d22bac76f2",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/scripts/document-structure-limits.json",
+      "sourceSha256": "207de3781a2d0644752b811e2e7523514debaff30c4ffb9dace4639521d172a3",
+      "candidateSha256": "207de3781a2d0644752b811e2e7523514debaff30c4ffb9dace4639521d172a3",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/scripts/materialize-office-config.py",
+      "sourceSha256": "d6d08514fc7fd583f9cd8c4552367783ccddb7fe2582fc6d361762eff30488a1",
+      "candidateSha256": "d6d08514fc7fd583f9cd8c4552367783ccddb7fe2582fc6d361762eff30488a1",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/scripts/ocr-document.py",
+      "sourceSha256": "280832e5856dcf2c1409ea8fed6c0c9927949c1498bb2ed28dcdbadc58d2f362",
+      "candidateSha256": "280832e5856dcf2c1409ea8fed6c0c9927949c1498bb2ed28dcdbadc58d2f362",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/scripts/structure-document.py",
+      "sourceSha256": "dba95fafa633dc22adc918972888f8d9da54492fc73217740c43f2bc49b6741c",
+      "candidateSha256": "dba95fafa633dc22adc918972888f8d9da54492fc73217740c43f2bc49b6741c",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/security/MOBY-LICENSE",
+      "sourceSha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "candidateSha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/security/README.md",
+      "sourceSha256": "f623092aed1e8b0efe16492afe60993030ac16f1da307ec77f78b437fd648757",
+      "candidateSha256": "f623092aed1e8b0efe16492afe60993030ac16f1da307ec77f78b437fd648757",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/security/compose.apparmor-ci.yml",
+      "sourceSha256": "85b1e881fb4a311b3ec2cac7220394dbe77d620cc067f551f6a9d3a698a858f1",
+      "candidateSha256": "85b1e881fb4a311b3ec2cac7220394dbe77d620cc067f551f6a9d3a698a858f1",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/security/docker-apparmor-sessions",
+      "sourceSha256": "10784b976ee29bbe3f4ce76fb4fe629ea982a74dd4eb5c276818655787f6e05c",
+      "candidateSha256": "10784b976ee29bbe3f4ce76fb4fe629ea982a74dd4eb5c276818655787f6e05c",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/security/docker-seccomp.json",
+      "sourceSha256": "1489fd3feb3152d70b83b3088b3e0cf039c57790c916afc58ae9c81615d6e46e",
+      "candidateSha256": "1489fd3feb3152d70b83b3088b3e0cf039c57790c916afc58ae9c81615d6e46e",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/security/generate-seccomp.py",
+      "sourceSha256": "9c23201f1e36b4238e7923168b25786e3776389204ed54272e53915af33a92e0",
+      "candidateSha256": "9c23201f1e36b4238e7923168b25786e3776389204ed54272e53915af33a92e0",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/src/capacity-config.ts",
+      "sourceSha256": "052152e1c8d7fa045134d919c63435ceabf396b7d5614e6f71986fffb6ae94ba",
+      "candidateSha256": "052152e1c8d7fa045134d919c63435ceabf396b7d5614e6f71986fffb6ae94ba",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/src/execute-script.ts",
+      "sourceSha256": "0326e4309d1c1db4d1bb7c88159294d433303b4fd658eb6ebba606e667a074a8",
+      "candidateSha256": "0326e4309d1c1db4d1bb7c88159294d433303b4fd658eb6ebba606e667a074a8",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/src/execution-capacity.ts",
+      "sourceSha256": "4c39c719f687402ee9ebe4820c7fee2aa900dfa865c4c2df14826f1caac3b245",
+      "candidateSha256": "4c39c719f687402ee9ebe4820c7fee2aa900dfa865c4c2df14826f1caac3b245",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/src/generated/sandbox-session-schema.json",
+      "sourceSha256": "4980cb5aa0749b05153e1dcee68a2c7a7fe38bcb7da9bb6f34cf576854cc819c",
+      "candidateSha256": "4980cb5aa0749b05153e1dcee68a2c7a7fe38bcb7da9bb6f34cf576854cc819c",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/src/input-files.ts",
+      "sourceSha256": "a69d795073adf95a1cb5250bcbf938897678700fb9f73ceabea9246534d13756",
+      "candidateSha256": "a69d795073adf95a1cb5250bcbf938897678700fb9f73ceabea9246534d13756",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/src/inspect-pdf.ts",
+      "sourceSha256": "5ae22a76c2ef5002ba454df3a570a03ab900896991b2091fbdc26eb81cc6409e",
+      "candidateSha256": "5ae22a76c2ef5002ba454df3a570a03ab900896991b2091fbdc26eb81cc6409e",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/src/main.ts",
+      "sourceSha256": "98b0ce8d366e80279db45b7fa7472ac49a2eb26361305750e640661952f0b1a5",
+      "candidateSha256": "98b0ce8d366e80279db45b7fa7472ac49a2eb26361305750e640661952f0b1a5",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/src/ooxml.ts",
+      "sourceSha256": "12a2ff0c42f8e4ec8c9e249b8c248517662ddc63d77172ba7f7d22523cac9b7c",
+      "candidateSha256": "12a2ff0c42f8e4ec8c9e249b8c248517662ddc63d77172ba7f7d22523cac9b7c",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/src/preinstalled-modules.ts",
+      "sourceSha256": "57ce8e2a24c50b136f283e3d009d3df4b4ab628e830e6438ddcab965a28b8153",
+      "candidateSha256": "57ce8e2a24c50b136f283e3d009d3df4b4ab628e830e6438ddcab965a28b8153",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/src/request-cancellation.ts",
+      "sourceSha256": "b3d2138a38f4cad586aebb0bc9310b27b190d11ec96674d02a679b3af5e67828",
+      "candidateSha256": "b3d2138a38f4cad586aebb0bc9310b27b190d11ec96674d02a679b3af5e67828",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/src/server.ts",
+      "sourceSha256": "5d5e850102b8045d915773c66499b3648310254534deb3697bb5466397fd119b",
+      "candidateSha256": "5d5e850102b8045d915773c66499b3648310254534deb3697bb5466397fd119b",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/src/session/http.ts",
+      "sourceSha256": "d6090e9909a41ff6bf55be357e43f36f6678489b748f140fe1088386774b9d09",
+      "candidateSha256": "d6090e9909a41ff6bf55be357e43f36f6678489b748f140fe1088386774b9d09",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/src/session/manager.ts",
+      "sourceSha256": "1aa65db1563c218d0c6dd0f10f46f345d8787f9226ee4e7f4cd9b2d06c2c90c7",
+      "candidateSha256": "1aa65db1563c218d0c6dd0f10f46f345d8787f9226ee4e7f4cd9b2d06c2c90c7",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/src/session/paths.ts",
+      "sourceSha256": "e892ef2758abc4ba368ba9a75eb4c2d3b9fbf708f7c4a07b2d689cbc2312f0b5",
+      "candidateSha256": "e892ef2758abc4ba368ba9a75eb4c2d3b9fbf708f7c4a07b2d689cbc2312f0b5",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/src/session/provider.ts",
+      "sourceSha256": "0edcc3260989eba1df6d56992ff6d6bb560690f743d53aed7ef3b231a839ecda",
+      "candidateSha256": "0edcc3260989eba1df6d56992ff6d6bb560690f743d53aed7ef3b231a839ecda",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/src/session/schema.ts",
+      "sourceSha256": "61c8efbe0731d46991c55307d35ba2850a892d215b8cd657bbde759239e724fa",
+      "candidateSha256": "61c8efbe0731d46991c55307d35ba2850a892d215b8cd657bbde759239e724fa",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/audio-corruption-container.mjs",
+      "sourceSha256": "76fe9cb6468c84c77d44fe9c22095392befabe1cafaf7962f96a4380e19936fb",
+      "candidateSha256": "76fe9cb6468c84c77d44fe9c22095392befabe1cafaf7962f96a4380e19936fb",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/audio-decode-container.mjs",
+      "sourceSha256": "5d02ead3b2dd3943ec8fa034f6e336f714437225c1a5a825cdad8a07a881fe45",
+      "candidateSha256": "5d02ead3b2dd3943ec8fa034f6e336f714437225c1a5a825cdad8a07a881fe45",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/capacity-config.test.ts",
+      "sourceSha256": "2011eceead78753aaf826cbeeb2eafd241c45a0c7c308d8f374f340f1febc94a",
+      "candidateSha256": "2011eceead78753aaf826cbeeb2eafd241c45a0c7c308d8f374f340f1febc94a",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/capacity-http.test.ts",
+      "sourceSha256": "1b75f5cc5de599ada10dc2f0be25e7182a4058e7aa4fd342c35306f40a9ed9d4",
+      "candidateSha256": "1b75f5cc5de599ada10dc2f0be25e7182a4058e7aa4fd342c35306f40a9ed9d4",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/container-network-isolation.test.ts",
+      "sourceSha256": "09dbe8230bed98625cc486dfa04dad232442073da4bc81afecb9c61e840bade9",
+      "candidateSha256": "09dbe8230bed98625cc486dfa04dad232442073da4bc81afecb9c61e840bade9",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/data-workflows-container.mjs",
+      "sourceSha256": "e4d5baf5da878dbbd94bb67ad5e374bcbe89c0e9221cb86725e4afc10c67d80f",
+      "candidateSha256": "e4d5baf5da878dbbd94bb67ad5e374bcbe89c0e9221cb86725e4afc10c67d80f",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/data-workflows-fixture.py",
+      "sourceSha256": "71890eea98f48e481922d2b8d65cde97d5b1eafe9c6ebfec91d6bad3a1a085a0",
+      "candidateSha256": "71890eea98f48e481922d2b8d65cde97d5b1eafe9c6ebfec91d6bad3a1a085a0",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/docker-npm-lock.test.ts",
+      "sourceSha256": "819f6fa858b5f6ee16e57efab41a022ee2fc74c94cce418310c8664016310ce0",
+      "candidateSha256": "819f6fa858b5f6ee16e57efab41a022ee2fc74c94cce418310c8664016310ce0",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/document-ocr-container.mjs",
+      "sourceSha256": "2f6c9b86c0d2e5618bc942d809fe4d152fe7013c1e7dcd2d1963f7f351cceda0",
+      "candidateSha256": "2f6c9b86c0d2e5618bc942d809fe4d152fe7013c1e7dcd2d1963f7f351cceda0",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/document-parse-container.mjs",
+      "sourceSha256": "2e89954894fbfcb89854f0d7e308a4746e107887a6607da26376af70dc74ae86",
+      "candidateSha256": "2e89954894fbfcb89854f0d7e308a4746e107887a6607da26376af70dc74ae86",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/document-structure-container.mjs",
+      "sourceSha256": "36090fe1fd8fd9a24f4f2f91d17cddb1ddc3a88fb7e4835f11900250357ef6b4",
+      "candidateSha256": "36090fe1fd8fd9a24f4f2f91d17cddb1ddc3a88fb7e4835f11900250357ef6b4",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/electron-as-node-child.test.ts",
+      "sourceSha256": "63dd107f0ab7ba5c8efaf7e115c33aca21f7a08dd7f2f42d053d826d2ad750d2",
+      "candidateSha256": "63dd107f0ab7ba5c8efaf7e115c33aca21f7a08dd7f2f42d053d826d2ad750d2",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/execute-script-isolation.test.ts",
+      "sourceSha256": "2dc6fbeb26854a7d526a128e60b3ae35525523b946692823e44be7f66ba63e39",
+      "candidateSha256": "2dc6fbeb26854a7d526a128e60b3ae35525523b946692823e44be7f66ba63e39",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/execution-capacity.test.ts",
+      "sourceSha256": "bfda22130c2709d91d4b5a28f6a11ea2c1cbc6503545f3d2bc605a64063e3fed",
+      "candidateSha256": "bfda22130c2709d91d4b5a28f6a11ea2c1cbc6503545f3d2bc605a64063e3fed",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/fixtures/document-structure/cross-page-table.pdf",
+      "sourceSha256": "454b1bfbf7a7bf93d6f1d29e94e9404d0fa3a91144c3bc6a5e0f57f44b8d547d",
+      "candidateSha256": "454b1bfbf7a7bf93d6f1d29e94e9404d0fa3a91144c3bc6a5e0f57f44b8d547d",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/fixtures/document-structure/generate-fixtures.py",
+      "sourceSha256": "9e1738d5acd8f4dd54e7cf74ca0a169851ef46e3a3e460c527640436f31d8ec1",
+      "candidateSha256": "9e1738d5acd8f4dd54e7cf74ca0a169851ef46e3a3e460c527640436f31d8ec1",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/fixtures/document-structure/native-locators.docx",
+      "sourceSha256": "a47bc770c343f233ce5307efc28bbe2f4ef706aa6e95c6a7c52ad2443c2837ae",
+      "candidateSha256": "a47bc770c343f233ce5307efc28bbe2f4ef706aa6e95c6a7c52ad2443c2837ae",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/fixtures/document-structure/native-locators.pptx",
+      "sourceSha256": "8725c2f6ffccead209ecc15d92c03dde86352a3a314346146f13547fc5e0baee",
+      "candidateSha256": "8725c2f6ffccead209ecc15d92c03dde86352a3a314346146f13547fc5e0baee",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/fixtures/document-structure/native-locators.xlsx",
+      "sourceSha256": "43cf3f914022dc6dddedc32b8b134f0ef634177fe2bbe5335296ca31ae2aa56f",
+      "candidateSha256": "43cf3f914022dc6dddedc32b8b134f0ef634177fe2bbe5335296ca31ae2aa56f",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/input-files.test.ts",
+      "sourceSha256": "e13335d46f381d64a6093d4f87ea440848228b4d774e591d0ec95e2cfe811bc5",
+      "candidateSha256": "e13335d46f381d64a6093d4f87ea440848228b4d774e591d0ec95e2cfe811bc5",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/legacy-container.mjs",
+      "sourceSha256": "a190ac1de71bde8ad209c28baf643b6bd880f97df280181a8c7b7e9819be93c2",
+      "candidateSha256": "a190ac1de71bde8ad209c28baf643b6bd880f97df280181a8c7b7e9819be93c2",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/modules-dir-startup-gate.test.ts",
+      "sourceSha256": "7957804c2e52e0de6f741065562c97e71d9846f65dc75cba2cc63c1e133412f7",
+      "candidateSha256": "7957804c2e52e0de6f741065562c97e71d9846f65dc75cba2cc63c1e133412f7",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/office-libs-preinstalled.test.ts",
+      "sourceSha256": "b0dcf67c42c8b8c8c94e5ad17732ed518d89e32be0b07e8f3087a0abadd33e57",
+      "candidateSha256": "b0dcf67c42c8b8c8c94e5ad17732ed518d89e32be0b07e8f3087a0abadd33e57",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/office-packages-container.mjs",
+      "sourceSha256": "3882bc61598014645cc8c381cd1ee0d4ce4992c76a81da263772bfd1212a1cdd",
+      "candidateSha256": "3882bc61598014645cc8c381cd1ee0d4ce4992c76a81da263772bfd1212a1cdd",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/office-renderer-container.mjs",
+      "sourceSha256": "0f0fea82e1a4fb912bab2b0122845e489d27e34a57302ffce8ac0f84a038f938",
+      "candidateSha256": "0f0fea82e1a4fb912bab2b0122845e489d27e34a57302ffce8ac0f84a038f938",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/office-skills-container-network-isolation.test.ts",
+      "sourceSha256": "403fa3c763cc23b21d68b786fc0af438a82e8315cf0c29c9fe28d4ef99211af9",
+      "candidateSha256": "403fa3c763cc23b21d68b786fc0af438a82e8315cf0c29c9fe28d4ef99211af9",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/office-skills-l2-isolation.test.ts",
+      "sourceSha256": "b5f67f0729713cb0818032a9b2250cad7d9973cc9f5b74032ff065211194761d",
+      "candidateSha256": "b5f67f0729713cb0818032a9b2250cad7d9973cc9f5b74032ff065211194761d",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/permission-notice.test.ts",
+      "sourceSha256": "8d7351ade79c87450675b5fcdf2c64520a92224a82bf4b086e250702db488e70",
+      "candidateSha256": "8d7351ade79c87450675b5fcdf2c64520a92224a82bf4b086e250702db488e70",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/produces-real-cjk-pdf.test.ts",
+      "sourceSha256": "441842a846b7ca02ebe8ecf19b69cdb15774926558bf799ec761f822bce37abe",
+      "candidateSha256": "441842a846b7ca02ebe8ecf19b69cdb15774926558bf799ec761f822bce37abe",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/produces-real-docx.test.ts",
+      "sourceSha256": "89bcf9a5fc952d53d82382ff1407c9afa79a119d587016260b4e245d2f0c6444",
+      "candidateSha256": "89bcf9a5fc952d53d82382ff1407c9afa79a119d587016260b4e245d2f0c6444",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/produces-real-pdf.test.ts",
+      "sourceSha256": "0bad53b19814479f11445710cefcc664ce5fff31786100bf10bc9a6c7cd6bb5c",
+      "candidateSha256": "0bad53b19814479f11445710cefcc664ce5fff31786100bf10bc9a6c7cd6bb5c",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/produces-real-pptx.test.ts",
+      "sourceSha256": "c573d3c037682405805ee3672a9087a8a7ebfc721a03be0ee590199afd1e56cb",
+      "candidateSha256": "c573d3c037682405805ee3672a9087a8a7ebfc721a03be0ee590199afd1e56cb",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/produces-real-xlsx.test.ts",
+      "sourceSha256": "e267cb27761bb0ea6d893345962b9836bc707e2e4a5892dbf7d13bdd237f89a6",
+      "candidateSha256": "e267cb27761bb0ea6d893345962b9836bc707e2e4a5892dbf7d13bdd237f89a6",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/produces-usable-docx-table.test.ts",
+      "sourceSha256": "b6a7233f5841e8f520cfedb617d31ef3f2bb336351fc68466f65fafb3327c251",
+      "candidateSha256": "b6a7233f5841e8f520cfedb617d31ef3f2bb336351fc68466f65fafb3327c251",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/session-capacity.test.ts",
+      "sourceSha256": "90f4a26640848d7d395b9cc0c03d8a32d0359ca1253f783e898616d1b4529b75",
+      "candidateSha256": "90f4a26640848d7d395b9cc0c03d8a32d0359ca1253f783e898616d1b4529b75",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/session-command-outcome.test.ts",
+      "sourceSha256": "131edf7bb332370af1330875247e1fc28e7ce0b04e88eb864b7fef4cae67fa93",
+      "candidateSha256": "131edf7bb332370af1330875247e1fc28e7ce0b04e88eb864b7fef4cae67fa93",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/session-container.mjs",
+      "sourceSha256": "90740c53c13f982373365a05178a24deb72ef2af3060db877bccb7d8e2870512",
+      "candidateSha256": "90740c53c13f982373365a05178a24deb72ef2af3060db877bccb7d8e2870512",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/session-http.test.ts",
+      "sourceSha256": "e5883adb6b533e5db7182cb6c1c2bd301b715fd553ed1bf5fe17cdf26fb2295d",
+      "candidateSha256": "e5883adb6b533e5db7182cb6c1c2bd301b715fd553ed1bf5fe17cdf26fb2295d",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/session-inputs-container.mjs",
+      "sourceSha256": "e45b3115b23d769949853dd83fa737cc2c5d41e05234b7f1396fa2159c1a0de1",
+      "candidateSha256": "e45b3115b23d769949853dd83fa737cc2c5d41e05234b7f1396fa2159c1a0de1",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/session-inputs.test.ts",
+      "sourceSha256": "9c08a4db67384e3bf7d010a361d21134e19ead58d190d17cca5829739eea9596",
+      "candidateSha256": "9c08a4db67384e3bf7d010a361d21134e19ead58d190d17cca5829739eea9596",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/session-lifecycle-container.mjs",
+      "sourceSha256": "59b6518c0cd7746d56b952adb78bb04ed23116e012c6a1673916060918f83f51",
+      "candidateSha256": "59b6518c0cd7746d56b952adb78bb04ed23116e012c6a1673916060918f83f51",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/session-limits-config.test.ts",
+      "sourceSha256": "98918e0f63b8b86e9d4e87b087eb2b519413545bc27eb499b2ac698f4a2c2639",
+      "candidateSha256": "98918e0f63b8b86e9d4e87b087eb2b519413545bc27eb499b2ac698f4a2c2639",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/session-manager.test.ts",
+      "sourceSha256": "9e2de40f45123f961c05cc534804b39947b8e7fd018b13337932241dd050f6cf",
+      "candidateSha256": "9e2de40f45123f961c05cc534804b39947b8e7fd018b13337932241dd050f6cf",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/session-paths.test.ts",
+      "sourceSha256": "92bf1b4c2e57c5a1960f9f4bbcfea6d2d86873cd1c078e531cd75b154aa2a431",
+      "candidateSha256": "92bf1b4c2e57c5a1960f9f4bbcfea6d2d86873cd1c078e531cd75b154aa2a431",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/support/flat-modules.ts",
+      "sourceSha256": "3288ef594a894d942039db8828d61d209a9fe58d0514a7f84262773682df1a91",
+      "candidateSha256": "3288ef594a894d942039db8828d61d209a9fe58d0514a7f84262773682df1a91",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/verify-anydoc-real-fixtures.py",
+      "sourceSha256": "ebfbc020ec2945e1e15755f8e175a7f86fa741cc9c1d0b8cc769479da0b4c8c5",
+      "candidateSha256": "ebfbc020ec2945e1e15755f8e175a7f86fa741cc9c1d0b8cc769479da0b4c8c5",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/verify-audio-real-fixtures.py",
+      "sourceSha256": "141e438910d5df665ff2b659d6fd9484e750d43393f25e9a27fbaa16b55ee381",
+      "candidateSha256": "141e438910d5df665ff2b659d6fd9484e750d43393f25e9a27fbaa16b55ee381",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/verify-document-structure-fixtures.py",
+      "sourceSha256": "c0ac34015c7aec2a79315a37e76ff603cf4721b2caa8238a6006124a840b6b83",
+      "candidateSha256": "c0ac34015c7aec2a79315a37e76ff603cf4721b2caa8238a6006124a840b6b83",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tsconfig.build.json",
+      "sourceSha256": "dd8bdf03b2ecca316d18fe3f151c15b9bb406f3f1c31db0ab7816d72b6cf91af",
+      "candidateSha256": "dd8bdf03b2ecca316d18fe3f151c15b9bb406f3f1c31db0ab7816d72b6cf91af",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/skill-sandbox/tsconfig.json",
+      "sourceSha256": "8b1c0001e4e25f851ced8d21fdddb54049b3eaf0b58c20e34f621305e0c288c8",
+      "candidateSha256": "8b1c0001e4e25f851ced8d21fdddb54049b3eaf0b58c20e34f621305e0c288c8",
+      "byteIdentical": true
+    },
+    {
+      "path": "pnpm-lock.yaml",
+      "sourceSha256": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+      "candidateSha256": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+      "byteIdentical": true
+    }
+  ],
+  "scope": "Static source, Dockerfile, npm/pip locks, all sandbox source/security/compose files and root pnpm lock; not running image equivalence or disk proof"
+}

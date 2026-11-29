@@ -1,0 +1,171 @@
+{
+  "testedCommit": "3cbeeedb133aee9742d5e22c013e039f0a2f8896",
+  "files": [
+    {
+      "path": "apps/api/scripts/build-risk-assessment-candidates.ts",
+      "sha256": "63b4ff95329671436503f00c69405cf011e046d841b7548537cc134b98241b61",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "apps/api/scripts/risk-candidate-entry.ts",
+      "sha256": "6e4e807da65e7ddf5adea6a1a9998c85958cdd39f406157cfb1a24d723bfe5f2",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "apps/api/src/application/compliance-candidates/ports.ts",
+      "sha256": "c2cf18a27460ec9b1819105d16039190a4a42fa512625d5dd8a65477d92c2900",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "apps/api/src/application/work-eval/loopback-agents.ts",
+      "sha256": "a893fe28b565e54aeb0296ca42487b5c9cfd51f563e80a6baa3755a998f3349d",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "apps/api/src/application/work-eval/s010-runtime-subject.ts",
+      "sha256": "f4a823211bd961dab961b52b19afb76aa0f9084f0601c18982cf3079852b618c",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "apps/api/src/domain/work-content/compliance-gap.ts",
+      "sha256": "04d1375cf05abf844cd2bf73f581ef6cf82209211aa2c09c7439fbd04e8955d7",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "apps/api/src/domain/work-content/risk-assessment-candidate.ts",
+      "sha256": "4f1ef869922e1de7d6c0303f70d9ea57ff80e898203836a52c7bb10ed621f4a3",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "apps/api/src/infrastructure/work-content/pg-compliance-candidates.ts",
+      "sha256": "3cdd0db9764c5cd5980d9c5cc7fd5e64d5229317a9ff5cd674840999ebeda842",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "apps/api/src/infrastructure/work-eval/fs-eval-suite.ts",
+      "sha256": "e024620045792a96cafade9bcdeb09f7ca4f3f093d4f41ffe044e53a5abd6c13",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "apps/api/src/interface/controllers/compliance-candidates.controller.ts",
+      "sha256": "9523a1f83335d7ce09bd6bf45782c5d3fb8f27590a55409b3fc643b413f54b5b",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "apps/api/src/interface/filters/all-exceptions.filter.ts",
+      "sha256": "c64b18ecd5fc4b872a484681074e7afe9aeca10e0ecbf0f973913e1af2befcb4",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "apps/api/src/kernel.module.ts",
+      "sha256": "ab44b0a3e2bd92f69e7570500160281208ff89cb4f483847645a8a929294ce77",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "apps/api/tests/files/compliance-candidates-http.test.ts",
+      "sha256": "8341ecfd4a50b919a56beda7b713257e2268ce9702f280e0ae5b64136b210837",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "apps/api/tests/files/s010-candidate-runtime.test.ts",
+      "sha256": "a5a9133147e72a4cb7d96e0af12350fe3da72ca7846061c08bf67308c98fde28",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "apps/api/tests/work-content/compliance-gap.test.ts",
+      "sha256": "baf216343ec5dea64d5c630dabe1ebd5bb8b6f205e73db9410fcfd180341f639",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "apps/api/tests/work-content/risk-assessment-candidate.test.ts",
+      "sha256": "a44bf25ecc89d7eeb1351a95441eba9f3587eac9ee541f4cd412770b5acba0fa",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "apps/api/tests/work-eval/s010-runtime-subject.test.ts",
+      "sha256": "5e40193f9e0187923d09f617b24d733ebe472bc786b0eccca0e3f2fd3a8cd52a",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "apps/api/tests/work-eval/subject-version-selection.test.ts",
+      "sha256": "b6706dc5975af3b08f28bff74ba2574be00b43d89cde36bd5c2635cb69055987",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "apps/web/app/work-stack/compliance/page.tsx",
+      "sha256": "30089746e44df3d746fa38991ed9c38959365d229a684598a77276edc3033dd6",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "apps/web/components/admin/organization-ai-catalog.tsx",
+      "sha256": "edec51e839bf4883c90dc648468fe8275a136196cb05dc4751c4182a19cd075b",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "apps/web/e2e/compliance-candidate-journey.spec.ts",
+      "sha256": "8675aef137464b025c7e328994b89d0266ddcec9eb65751f29b7ff1994427ad6",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "packages/contracts/src/compliance-candidates.ts",
+      "sha256": "d6b2a4ddca5975ac09c075851d60c2578fa233bcdbc2fc0bf88cbf6b20154383",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "packages/contracts/src/risk-assessment-candidate.ts",
+      "sha256": "70073e139b93ce30627bc0855b88074370536ad9811b66cbd565fbac2081c4b2",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "skills/candidates/work-risk-research-candidate/risk-assessment/SKILL.md",
+      "sha256": "0f8ebb0540b68da180c5f7389df274c3e815b227a04bfa270bdb0e8a6acac89b",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "skills/candidates/work-risk-research-candidate/risk-assessment/references/ZOD-LICENSE.txt",
+      "sha256": "3f1189b28e3866e0d979968d466b78f813f76827cfdca1fbb124cc0a5c8841f8",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "skills/candidates/work-risk-research-candidate/risk-assessment/references/build.json",
+      "sha256": "6996364bfdb401de202e0bfca71c46b3f1582217c3271db523f004bf47122db8",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "skills/candidates/work-risk-research-candidate/risk-assessment/scripts/assess.cjs",
+      "sha256": "9bd2ee45dd3c3caa17ce4712aaae5f0461b1d609351f8a83dcaa4ac2b59b83b1",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "skills/candidates/work-risk-sales-candidate/risk-assessment/SKILL.md",
+      "sha256": "0f8ebb0540b68da180c5f7389df274c3e815b227a04bfa270bdb0e8a6acac89b",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "skills/candidates/work-risk-sales-candidate/risk-assessment/references/ZOD-LICENSE.txt",
+      "sha256": "3f1189b28e3866e0d979968d466b78f813f76827cfdca1fbb124cc0a5c8841f8",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "skills/candidates/work-risk-sales-candidate/risk-assessment/references/build.json",
+      "sha256": "6996364bfdb401de202e0bfca71c46b3f1582217c3271db523f004bf47122db8",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "skills/candidates/work-risk-sales-candidate/risk-assessment/scripts/assess.cjs",
+      "sha256": "9bd2ee45dd3c3caa17ce4712aaae5f0461b1d609351f8a83dcaa4ac2b59b83b1",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "skills/starter-packs/work-risk-research-candidate/0.1.0.json",
+      "sha256": "6295999de81c6e2bd213d746f4cd049301230204afabb5076680ab0721bb1106",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "skills/starter-packs/work-risk-sales-candidate/0.1.0.json",
+      "sha256": "336cdcbda8ed3078fd0e2aa76eb55c59be9c68d05b66d6252c218de2321e231e",
+      "matchesTestedCommit": true
+    }
+  ],
+  "afterFreeze": "Only derived metadata view and evidence documentation changed; application, contracts, candidate packs and tests unchanged."
+}

@@ -1,0 +1,48 @@
+{
+  "status": "NOT_ELIGIBLE_PRECONDITIONS_UNPROVEN",
+  "repo": "boardx/workspacex",
+  "repositoryId": 1000328649,
+  "runId": 45449287530,
+  "jobId": 138642414132,
+  "artifactId": 14947908353,
+  "verifiedMetadata": {
+    "service": "sandbox",
+    "sourceRevision": "da369530c2d611f386c1030a33e36c61088c5283",
+    "tag": "45449287530-1",
+    "image": "workspacex-cn-prod-registry.cn-shanghai.cr.aliyuncs.com/workspacex-prod/skill-sandbox@sha256:55798adca07f59cf08955f02c0ffc9542ff5c957ae3c08425b0bba861e9337fe",
+    "imageId": "sha256:55798adca07f59cf08955f02c0ffc9542ff5c957ae3c08425b0bba861e9337fe"
+  },
+  "sourceComparison": "sandbox-source-comparison.json: entire sandbox Git tree and root lock byte-identical, 92 files",
+  "jobLogSha256": "b1a51b37550437dc3f4dde6492aa9549fb58f59ee3293c7926549296cae95ec8",
+  "baseReferences": [
+    "NODE_IMAGE: workspacex-cn-prod-registry-vpc.cn-shanghai.cr.aliyuncs.com/workspacex-prod/build-base-node@sha256:d20a7b8b4184bf74fe77499b5460a3d69e582bc733d50287e40c3fe791764851",
+    "PYTHON_IMAGE: workspacex-cn-prod-registry-vpc.cn-shanghai.cr.aliyuncs.com/workspacex-prod/build-base-python@sha256:b701198cb708b68d9413ca67d6311bd97c9389a2c5fe4da0511fc652642366cd"
+  ],
+  "baseEquivalence": "Job immutable mirrored base references confirmed. Candidate Dockerfile defaults use mutable node:22-slim/python:3.11-slim; current tag contents not resolved and binary base equivalence not claimed.",
+  "diskProof": "Current VFS root approximately14.45GB free at read-only measurement; exact image layer count/uncompressed cumulative rootfs/writable copy/temp requirements unavailable. Prior full-build ENOSPC does not prove this final-image pull cannot fit; sufficiency remains UNKNOWN. ZIP362 bytes and manifest5811 bytes are metadata, not compressed or unpacked image size.",
+  "vfsConservativeBound": "If per-layer unpacked additions u_j and N layers were known, sum_j((N-j+1)*u_j) plus compressed staging, writable-layer rootfs copy and reserve is a conservative no-deletion bound. Do not estimate from compressed bytes alone.",
+  "notVerified": [
+    "Current registry image availability/pull authorization",
+    "Unpacked layer and cumulative VFS footprint",
+    "Native host seccomp/bwrap/no-network/read-only/non-root/caps/resource probe",
+    "D005 ordinary native session to synthetic CRM and project artifact audit/readback"
+  ],
+  "actionsTaken": [
+    "Existing GitHub read-only repository/jobs/artifacts/commit/file/log calls",
+    "Downloaded and SHA-verified metadata ZIP only",
+    "Read local git objects and Docker disk/image metadata"
+  ],
+  "actionsNotTaken": [
+    "No OCI layer pull/run/build",
+    "No registry login or credential inspection/permission request",
+    "No workflow dispatch, build_only or write to ACR",
+    "No online DevApp invocation",
+    "No actual CRM query or external action"
+  ],
+  "vetoConditions": [
+    "Source/lock/runtime contract mismatch",
+    "No bounded VFS free-space adequacy proof",
+    "Unknown or incompatible base/runtime requirements",
+    "Requires broader authorization, security relaxation, shared services or new expense"
+  ]
+}

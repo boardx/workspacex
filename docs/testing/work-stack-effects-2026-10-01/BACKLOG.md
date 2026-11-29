@@ -573,3 +573,26 @@ D005本批没有重建镜像：只读确认32GB vfs、当前约14.8GB空闲和�
 R12构建期间新增观察KG projection/extraction的Connection terminated due to connection timeout和queue_scan_failed，连同既有uptime fetch failed原样保留，根因未验证，不因业务测试成功推导后台全部健康。最终API/Web typecheck及API lint exit0。
 
 R12最终同冻结应用标准浏览器11/11（原10回归+新D0321）、0 flaky/skipped；D032实际普通项目成员UI三种结果、三份独立原生产物各version1、同版本刷新、无项目权限管理员拒绝与PG审计已留证，11份trace和157个原PNG（含附件重复）。候选受控产品现5；原受控角色业务仍2，不相加成正式7角色。来源7运行源码+52仅规格+0未集成本地组件+5候选=64；完整0/64、真实外部0、发布0。200 Skill仍0PASS/56FAIL/28BLOCKED/116未实现。下一批：S010不可变新版本完整契约及S171复用/跨字段验证；S086合法基线协议与独立评测材料/正常操作者门流程；D032正式依赖和角色组合，不将候选扩大为官方资格。D005保留安全构建前置，资源已按隔离流程清理。
+### CLOUD-R13：S010双候选精确Runtime与门红灯、D048专项产品入口（2026-11-29）
+
+从f5b4f9a28c664ccb67835bd78353c2e84846e108同云端分支继续，应用/测试/套件冻结3cbeeedb133aee9742d5e22c013e039f0a2f8896。新增work-risk-research-candidate@0.1.0与work-risk-sales-candidate@0.1.0内risk-assessment@1.0.1；两份同字节、同digest sha256:ff3658ee2181b89b14c9c51c9018303d896d6cdaf6d1241ea568682a3216f1fb，代表同一个S010，不计两项Skill。共享contracts单源生成平台接受的metadata和自包含机器schema，保留第三方Zod MIT通知、原方法溯源，250KB真实bundle由既有sandbox加载；旧两份1.0.0、全部旧pack、D001/D007 source pin不改。
+
+新候选明确为supplied synthetic risk annotations，不是旧1.0.0无缝替换：新增必需candidateProfile、syntheticOnly、project与sourceProject、declaredRisks。实际执行3×3矩阵、judgment似然上限、S171内联低证据的epistemic floor、共同原因计数/保留多后果、只截低中档、拒绝缺触发、伪造cluster和不存在claim/options、拒绝缺已授权上下文的复评/更严格策略。只生成proposed，owner=null且待人工决定；不发现风险、不读真实资料、不假定组织阈值或司法专业可用。S171复用既有research冲突/coverage类型，接收报告不等于完成S171资格或源权限核验。
+
+两独立合成组织分别走真实HTTP正常导入、普通成员提交试跑、PG排队、不可变版本/整包读取、真实UDS sandbox/实际L2进程、ObjectStore字节与PG终态、HTTP二次读回。每份7次正向、1次声明范围拒绝；其他提交人及另一组织404。生成上游受控、手动tick既有执行函数，不是原生call_skill/L1容器网络隔离/真实模型质量。源PG digest实际读取、与打包digest及注册对象固定值一致，不用硬编码替代真实版本证据。正式评测入口两份各7/7；输出schema验证来自实际字节。完整输出样本是已观测schema例子，有run/version/objectKey/hash溯源；行为判分仍用预先独立作者化的字面断言，不把实际输出回填为行为oracle或基线。
+
+补评测工程缺口：版本查找按平台YAML/JSON元数据解析、多个不同digest必须显式--version，未知digest或坏目标元数据不退到别的版本；S010注册对象只支持精确1.0.1，缺Runtime失败封闭。普通默认CLI实际exit2（版本歧义），指定新digest但无可信Runtime实际exit1、0/7 error，红报告保留。最终受控Runtime回放再取得7/7，未用默认CLI无执行算通过。现有G0/G3/G5规则文件、基线与晋升门槛保持字节不变；新源G1/G2/G4机械pass，G0 STABLE_ID_MISMATCH（旧新source共存按现有冲突规则红）、G3 INJECTION_OR_DENIAL_CASE_MISSING（未伪装声明拒绝为正式工具拒绝）、G5 PRIOR_GATE_FAILED。普通组织管理员写门结果403，晋升409 WORK_EVAL_G5_NOT_PASSED；PG导入快照不被越权写回。格式、14次执行、7/7均不是S010正式PASS。
+
+D001/D007源精确S010 pin仍work-research@1.0.0/risk-assessment digest070d089fb35253464496ee86a07dec5efb6596f4f3804faaf9e581858756b946。附件d001-d007-pending-migration.json仅待审批提案：依赖试跑已隔离验证，角色旅程/迁移未应用；必须先完成合法版本共存资格处理、G3真实工具/拒绝、独立G5基线、调用方新profile适配及正常审批。没有改source pin或声称实际生产pin已被检查，潜在共享覆盖不算角色通过。
+
+D048/human48独立实现监管声明→控制证据→有效日缺口，work-stack/D048/regulatory-control-gap@1.0.0，/agent→/work-stack/compliance。规则辖区/行业、逐条要求、控制实施/证据到期和UTC实际日期产生overdue-gap、declared-controls-mapped或not-applicable-declared，不解释法律或认证控制。真实项目Files权限、写前再核、原生不可变run.json、generated审计、同版本读回；项目观察者、无项目角色组织管理员、跨项目声明拒绝，复制真实JSON无审计404。D048 HTTP5+专项内核5通过；实际所需正式Skills/Workflows逐行由原矩阵附录保存，原生候选组件没有调用这些尚未合格的依赖。
+
+同冻结源码组件/资格/选择器/回归9文件93/93；两份各7 eval样本包含在2个集成测试里，不额外加14。证据设施12/12另计；API/Web typecheck、API完整lint通过。初次2集成测试因我误查不存在semantic_version列失败，改查真实semantic_label；两次类型错误为测试work元数据类型及resetOrgs非元组展开，修测试不迁移数据库，失败日志保留。最终实际重跑93/93，不以早期局部成功替终态。
+
+200 Skill严格schema重新跑exit1：92份manifest、84个有运行源码ID、29套suite；282有效输入、263有效输出样本、19缺输出。两份新候选source可编译，旧两份S010仍summary/Markdown引用失败；唯一库存解析也改用YAML/JSON元数据而非只识别旧文本正则，避免漏掉合法新格式。严格库存仍0PASS/56FAIL/28BLOCKED/116未实现，注册评测对象3不等于3正式可用。原64、工程矩阵60分母不改。
+
+D005新增线索只读核实：GitHub仓库ID1000328649，run45449287530/job138642414132成功，metadata artifact14947908353的362字节ZIP SHA256=61158063376247e35cccc79da055b0a201ca9ce952ee76b89de39df4be603803，记录tag45449287530-1/source da369530c2d611f386c1030a33e36c61088c5283/image manifest55798adca07f59cf08955f02c0ffc9542ff5c957ae3c08425b0bba861e9337fe。在线固定ref Dockerfile与本地source Git对象核对；整个sandbox树及根锁92文件与候选字节相同。历史job使用不可变镜像base引用，当前Dockerfile默认浮动base未解析，不宣称二进制base等同。14.45GB空闲/VFS下尚无镜像各层解包、父层深拷贝、临时下载与可写副本的容量上界；362/5811字节只是metadata/manifest大小。旧完整构建失败也不能直接证明此最终镜像拉取一定失败，只能说余量充分性仍未知。因此没有OCI pull/run/build、registry登录/读凭据、远程权限或费用申请、DevApp调用、workflow/build_only触发或ACR写入。明确否决条件与待补证明在d005-readonly-reuse-decision.json；不把源码相同或历史构建成功当D005全链通过。
+
+[round13证据附件](cloud-20261129/round13/README.md)提供真实版本、门、失败、原始命令/产物与迁移材料，不另建tracker。S086不重复排查/不代签，D003/W001角色决定、S003精确G5、S169、辅助503/uptime与真实模型原边界继续保留。当前可交评审测试分支，不可发布；无生产操作、push/merge/deploy、真实CRM/外发/付费、Mac或AIDT恢复。
+
+R13最终同冻结应用标准浏览器12/12（原11回归+新D0481）、0 flaky/skipped；D048普通项目成员UI产生过期缺口/当前映射/声明不适用三份独立原生产物，各version1，刷新同版、项目拒绝及generated审计留证。12份trace、169个原PNG（含附件重复）归档。64来源7运行源码+51仅规格+0未集成本地组件+6候选=64；候选受控6，原受控角色业务2与历史普通聊天7另列；完整0/64、真实外部0、发布0。当前可交评审测试分支，不可发布，隔离资源正常清理。下一批优先合法处理S010多版本G0身份/精确资格、真正G3工具许可/拒绝和独立G5基线；D001/D007先适配新输入再正常迁移评审，D048正式依赖与角色组合仍未完成。D005镜像只读事实已取得，进一步使用前必须给VFS解包占用上界和等同运行边界证明，不拉取试错。

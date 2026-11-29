@@ -1,0 +1,72 @@
+{
+  "testedCommit": "3cbeeedb133aee9742d5e22c013e039f0a2f8896",
+  "browserCommit": "3cbeeedb133aee9742d5e22c013e039f0a2f8896",
+  "commands": [
+    {
+      "command": "./init.sh",
+      "exitCode": 0,
+      "scope": "Fast path only",
+      "evidence": "init.log"
+    },
+    {
+      "command": "pnpm --filter @repo/api exec tsx scripts/build-risk-assessment-candidates.ts; --check via shared test",
+      "exitCode": 0,
+      "scope": "Generated contracts/bundles/pack byte consistency, not qualification"
+    },
+    {
+      "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash components.sh",
+      "exitCode": 0,
+      "tests": 93,
+      "evidence": "components-final.log; components-summary.json",
+      "scope": "9 files; each line formal7 cases is inside one runtime integration test; do not add14 to93"
+    },
+    {
+      "command": "pnpm harness eval --entity S010 --version sha256:ff3658ee2181b89b14c9c51c9018303d896d6cdaf6d1241ea568682a3216f1fb",
+      "exitCode": 1,
+      "evidence": "unconfigured-cli.log",
+      "scope": "Registered but no trusted runtime:0/7,error; red report retained"
+    },
+    {
+      "command": "pnpm harness eval --entity S010",
+      "exitCode": 2,
+      "evidence": "ambiguous-cli.log",
+      "scope": "Multiple versions require exact digest, no implicit upgrade"
+    },
+    {
+      "command": "pnpm --filter @repo/api exec tsx scripts/check-all-work-skill-schemas.ts --output /tmp/workspacex-r13-machine-schema.json",
+      "exitCode": 1,
+      "evidence": "machine-schema.json",
+      "scope": "Full200 strict scan remains red; new per-version2 schemas compile, old2 remain invalid"
+    },
+    {
+      "command": "pnpm --filter @repo/api typecheck; pnpm --filter web typecheck; pnpm --filter @repo/api lint",
+      "exitCode": 0,
+      "evidence": [
+        "final-api-typecheck.log",
+        "final-web-typecheck.log",
+        "api-lint.log"
+      ]
+    },
+    {
+      "command": "node --test roles/journey-evidence.test.mjs",
+      "exitCode": 0,
+      "tests": 12,
+      "scope": "Evidence infrastructure separate from product cases"
+    },
+    {
+      "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash browser.sh",
+      "exitCode": 0,
+      "tests": 12,
+      "evidence": "browser-summary.json",
+      "scope": "11 prior regressions + D0481; controlled upstream; native candidate products distinct from official roles"
+    },
+    {
+      "command": "node roles/generate-baseline.mjs --check; node skills-all/generate-inventory.mjs --check",
+      "exitCode": 0,
+      "evidence": [
+        "roles-check.log",
+        "inventory-check.log"
+      ]
+    }
+  ]
+}

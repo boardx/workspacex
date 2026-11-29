@@ -1,0 +1,6 @@
+
+> agentic-harness-template@ harness /workspace/workspacex
+> tsx .harness/scripts/cli.ts "eval" "--entity" "S010"
+
+SUITE_INVALID S010: cannot locate an unambiguous subject; specify --version with an available exact digest
+ ELIFECYCLE  Command failed with exit code 2.

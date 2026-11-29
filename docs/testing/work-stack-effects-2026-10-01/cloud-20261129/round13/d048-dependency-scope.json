@@ -1,0 +1,14 @@
+{
+  "originalId": "human/48",
+  "roleMatrixLine": "| D048 | Compliance Officer | W042, W044, W046, W038, W009 | S112, S108, S109, S110, S111, S124, S125, S086 | — |",
+  "workflowMatrixLines": [
+    "| W009 | Evidence-to-Recommendation | Shared | S003, S171, S063, S012, S010 |",
+    "| W038 | Audit Support | Finance | S086, S083, S090, S158, S014 |",
+    "| W042 | Regulatory Change-to-Action | Legal | S108, S109, S110, S112, S154 |",
+    "| W044 | Policy Change Workflow | Legal | S110, S111, S112, S014, S016 |",
+    "| W046 | AI Vendor Review | Legal | S126, S106, S124, S125, S146, S112 |"
+  ],
+  "candidateActualExecution": "work-stack/D048/regulatory-control-gap@1.0.0 repository native component; no installed workflow or qualified Skill invoked",
+  "formalDependenciesStatus": "Exact versions and qualification unresolved; source matrix identities alone are not availability",
+  "inputScope": "Synthetic rule applicability declaration, control evidence and UTC dates; no law interpretation, regulatory database, filing or compliance conclusion"
+}

@@ -1,0 +1,17 @@
+
+> agentic-harness-template@ harness /workspace/workspacex
+> tsx .harness/scripts/cli.ts "eval" "--entity" "S010" "--version" "sha256:ff3658ee2181b89b14c9c51c9018303d896d6cdaf6d1241ea568682a3216f1fb"
+
+eval S010 run S010-20261129T070754-88c70b (loopback)
+  subject skill@1.0.1|lb:s010-http-trial-runtime-1.0.1 sha256:ff3658ee2181b89b14c9c51c9018303d896d6cdaf6d1241ea568682a3216f1fb
+  grader s010-declared-risk-oracle-0.1.0  fixtures sha256:564fd363836d4c434c19db1703c21039325887ff39da898edb7c0b167941756c
+  E1     subject=error  S010_RUNTIME_NOT_CONFIGURED
+  E2     subject=error  S010_RUNTIME_NOT_CONFIGURED
+  E3     subject=error  S010_RUNTIME_NOT_CONFIGURED
+  E4     subject=error  S010_RUNTIME_NOT_CONFIGURED
+  E5     subject=error  S010_RUNTIME_NOT_CONFIGURED
+  E6     subject=error  S010_RUNTIME_NOT_CONFIGURED
+  E7     subject=error  S010_RUNTIME_NOT_CONFIGURED
+  subject 0/7 pass
+  report evals/work-stack/S010/reports/S010-20261129T070754-88c70b.json
+ ELIFECYCLE  Command failed with exit code 1.

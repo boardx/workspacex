@@ -1,0 +1,28 @@
+{
+  "source": "browser-summary.json actual attachment and PG audit",
+  "ordinaryMember": "user-fullstack-member-80-be5844ce-cd9761e16412",
+  "runs": [
+    {
+      "artifactId": "8ef013ec-2f80-4fa2-a0a9-29535e91e672",
+      "versionId": "5c661c43-10c4-477c-8511-98790eedd262",
+      "versionNumber": 1,
+      "contentHash": "2ad5040ceddf16de04cb0f73ac88e6566c41d18ad3f1e1d257d63d5a9d7e6b2a"
+    },
+    {
+      "artifactId": "d6c606de-185c-428d-a6eb-cd616a159178",
+      "versionId": "31d13b12-8259-4dc6-8c2c-c4828db84e50",
+      "versionNumber": 1,
+      "contentHash": "139a37602fbd584c9ed82ee76a7162e968ec61fad9158305a2240d7f9fa32b2a"
+    },
+    {
+      "artifactId": "2fa3e53f-f9d2-4ca0-85fc-f7be3fb366d2",
+      "versionId": "88b1c06a-7fa6-45fd-8c88-c7cba46461b5",
+      "versionNumber": 1,
+      "contentHash": "1909df88a48b8b258a818d1bb7b0380758c50f8fc6f21d4e756e81ca437be8f5"
+    }
+  ],
+  "scopeRefusal": 403,
+  "refreshSameVersion": true,
+  "audits": 3,
+  "qualification": "CANDIDATE_ONLY, not installed/qualified role or jurisdiction opinion; three separate artifacts, not three revisions of one artifact"
+}

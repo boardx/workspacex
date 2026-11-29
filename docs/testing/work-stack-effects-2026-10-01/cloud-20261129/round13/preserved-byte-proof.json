@@ -1,0 +1,540 @@
+{
+  "baseline": "f5b4f9a28c664ccb67835bd78353c2e84846e108",
+  "files": [
+    {
+      "path": "apps/api/src/domain/agent/official-role-skill-coordinates.generated.ts",
+      "sha256": "c8c5f7469b1a83a6aa6dd46f148b72096f0c6fb217310a3bd620043faf12646b",
+      "unchanged": true
+    },
+    {
+      "path": "apps/api/src/domain/work-eval/gate-policy.ts",
+      "sha256": "8f63485634dcb30618d410dc2356f3bfe37baec23cc06d610942497f38151f86",
+      "unchanged": true
+    },
+    {
+      "path": "apps/api/src/infrastructure/work-eval/fs-work-stack-gates.ts",
+      "sha256": "d93792ca8dc132595dde32e8ec05e1ed796515735be2fa9da18611ecfc73cb9a",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/.gitignore",
+      "sha256": "e83c7e1c3074a4d23e54ea3ae10a16d557c5751a6cd85dfa76186e1f12529109",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/Dockerfile",
+      "sha256": "77166a2a204845916a48eb88dbe6d5751abd8bc3b0d3d70b44c5e95e8e1ab2cc",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/LICENSE",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/analysis/AnalysisSans.NOTICE",
+      "sha256": "296fba088cab08abfbd95bed4418d527cccf172169f27c2f263a74893218b5dd",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/analysis/AnalysisSans.ttf",
+      "sha256": "910a3152dfc32dfa63db8d1dc8bac55c526bb9ae4729274dd76d41524894c9fd",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/analysis/README.md",
+      "sha256": "88336c7db7880389d4ebf28a6592e1eee716f06481855a8ae741d2c2a3824fc9",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/analysis/font-LICENSE",
+      "sha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/analysis/prepare-font.py",
+      "sha256": "ffd744afb02212ecd68c8825ce51618b167b1d79a224b1712990e4598d759a5c",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/analysis/requirements.in",
+      "sha256": "c4f4526733551c23314561a5f4adcd27305ed5bdcea7e9d6bbd5fa1002a44a11",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/analysis/requirements.lock",
+      "sha256": "4c8f1f24e323d9866bc449dd4759dbf18bd290e3c0d06e16350c934d09d35d10",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/docker-compose.sandbox.yml",
+      "sha256": "6441553333b888c0681e14dac8d70343cc7462438ab812b5668d2f41e6202a5b",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/docker-compose.sessions.yml",
+      "sha256": "2c03a71f958bac3691e6f6becf173f4b16ebf83212d85e6cd25e45134a78d818",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/package-lock.json",
+      "sha256": "7ffde796eb889605d4bef8817b6e4a3be76f35b81e254c950d70da9192b46ec0",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/package.json",
+      "sha256": "af4159f2041f5a3a3f24ddc9aebea2dd0daeb681d61deb84ba6fa0aa6a4ab9d5",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/scripts/decode-audio.py",
+      "sha256": "364b0e86c640bff68c092cb56842e0887b290048517eaf46baeac6d22bac76f2",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/scripts/document-structure-limits.json",
+      "sha256": "207de3781a2d0644752b811e2e7523514debaff30c4ffb9dace4639521d172a3",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/scripts/materialize-office-config.py",
+      "sha256": "d6d08514fc7fd583f9cd8c4552367783ccddb7fe2582fc6d361762eff30488a1",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/scripts/ocr-document.py",
+      "sha256": "280832e5856dcf2c1409ea8fed6c0c9927949c1498bb2ed28dcdbadc58d2f362",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/scripts/structure-document.py",
+      "sha256": "dba95fafa633dc22adc918972888f8d9da54492fc73217740c43f2bc49b6741c",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/security/MOBY-LICENSE",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/security/README.md",
+      "sha256": "f623092aed1e8b0efe16492afe60993030ac16f1da307ec77f78b437fd648757",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/security/compose.apparmor-ci.yml",
+      "sha256": "85b1e881fb4a311b3ec2cac7220394dbe77d620cc067f551f6a9d3a698a858f1",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/security/docker-apparmor-sessions",
+      "sha256": "10784b976ee29bbe3f4ce76fb4fe629ea982a74dd4eb5c276818655787f6e05c",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/security/docker-seccomp.json",
+      "sha256": "1489fd3feb3152d70b83b3088b3e0cf039c57790c916afc58ae9c81615d6e46e",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/security/generate-seccomp.py",
+      "sha256": "9c23201f1e36b4238e7923168b25786e3776389204ed54272e53915af33a92e0",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/src/capacity-config.ts",
+      "sha256": "052152e1c8d7fa045134d919c63435ceabf396b7d5614e6f71986fffb6ae94ba",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/src/execute-script.ts",
+      "sha256": "0326e4309d1c1db4d1bb7c88159294d433303b4fd658eb6ebba606e667a074a8",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/src/execution-capacity.ts",
+      "sha256": "4c39c719f687402ee9ebe4820c7fee2aa900dfa865c4c2df14826f1caac3b245",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/src/generated/sandbox-session-schema.json",
+      "sha256": "4980cb5aa0749b05153e1dcee68a2c7a7fe38bcb7da9bb6f34cf576854cc819c",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/src/input-files.ts",
+      "sha256": "a69d795073adf95a1cb5250bcbf938897678700fb9f73ceabea9246534d13756",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/src/inspect-pdf.ts",
+      "sha256": "5ae22a76c2ef5002ba454df3a570a03ab900896991b2091fbdc26eb81cc6409e",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/src/main.ts",
+      "sha256": "98b0ce8d366e80279db45b7fa7472ac49a2eb26361305750e640661952f0b1a5",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/src/ooxml.ts",
+      "sha256": "12a2ff0c42f8e4ec8c9e249b8c248517662ddc63d77172ba7f7d22523cac9b7c",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/src/preinstalled-modules.ts",
+      "sha256": "57ce8e2a24c50b136f283e3d009d3df4b4ab628e830e6438ddcab965a28b8153",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/src/request-cancellation.ts",
+      "sha256": "b3d2138a38f4cad586aebb0bc9310b27b190d11ec96674d02a679b3af5e67828",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/src/server.ts",
+      "sha256": "5d5e850102b8045d915773c66499b3648310254534deb3697bb5466397fd119b",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/src/session/http.ts",
+      "sha256": "d6090e9909a41ff6bf55be357e43f36f6678489b748f140fe1088386774b9d09",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/src/session/manager.ts",
+      "sha256": "1aa65db1563c218d0c6dd0f10f46f345d8787f9226ee4e7f4cd9b2d06c2c90c7",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/src/session/paths.ts",
+      "sha256": "e892ef2758abc4ba368ba9a75eb4c2d3b9fbf708f7c4a07b2d689cbc2312f0b5",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/src/session/provider.ts",
+      "sha256": "0edcc3260989eba1df6d56992ff6d6bb560690f743d53aed7ef3b231a839ecda",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/src/session/schema.ts",
+      "sha256": "61c8efbe0731d46991c55307d35ba2850a892d215b8cd657bbde759239e724fa",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/audio-corruption-container.mjs",
+      "sha256": "76fe9cb6468c84c77d44fe9c22095392befabe1cafaf7962f96a4380e19936fb",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/audio-decode-container.mjs",
+      "sha256": "5d02ead3b2dd3943ec8fa034f6e336f714437225c1a5a825cdad8a07a881fe45",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/capacity-config.test.ts",
+      "sha256": "2011eceead78753aaf826cbeeb2eafd241c45a0c7c308d8f374f340f1febc94a",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/capacity-http.test.ts",
+      "sha256": "1b75f5cc5de599ada10dc2f0be25e7182a4058e7aa4fd342c35306f40a9ed9d4",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/container-network-isolation.test.ts",
+      "sha256": "09dbe8230bed98625cc486dfa04dad232442073da4bc81afecb9c61e840bade9",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/data-workflows-container.mjs",
+      "sha256": "e4d5baf5da878dbbd94bb67ad5e374bcbe89c0e9221cb86725e4afc10c67d80f",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/data-workflows-fixture.py",
+      "sha256": "71890eea98f48e481922d2b8d65cde97d5b1eafe9c6ebfec91d6bad3a1a085a0",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/docker-npm-lock.test.ts",
+      "sha256": "819f6fa858b5f6ee16e57efab41a022ee2fc74c94cce418310c8664016310ce0",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/document-ocr-container.mjs",
+      "sha256": "2f6c9b86c0d2e5618bc942d809fe4d152fe7013c1e7dcd2d1963f7f351cceda0",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/document-parse-container.mjs",
+      "sha256": "2e89954894fbfcb89854f0d7e308a4746e107887a6607da26376af70dc74ae86",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/document-structure-container.mjs",
+      "sha256": "36090fe1fd8fd9a24f4f2f91d17cddb1ddc3a88fb7e4835f11900250357ef6b4",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/electron-as-node-child.test.ts",
+      "sha256": "63dd107f0ab7ba5c8efaf7e115c33aca21f7a08dd7f2f42d053d826d2ad750d2",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/execute-script-isolation.test.ts",
+      "sha256": "2dc6fbeb26854a7d526a128e60b3ae35525523b946692823e44be7f66ba63e39",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/execution-capacity.test.ts",
+      "sha256": "bfda22130c2709d91d4b5a28f6a11ea2c1cbc6503545f3d2bc605a64063e3fed",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/fixtures/document-structure/cross-page-table.pdf",
+      "sha256": "454b1bfbf7a7bf93d6f1d29e94e9404d0fa3a91144c3bc6a5e0f57f44b8d547d",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/fixtures/document-structure/generate-fixtures.py",
+      "sha256": "9e1738d5acd8f4dd54e7cf74ca0a169851ef46e3a3e460c527640436f31d8ec1",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/fixtures/document-structure/native-locators.docx",
+      "sha256": "a47bc770c343f233ce5307efc28bbe2f4ef706aa6e95c6a7c52ad2443c2837ae",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/fixtures/document-structure/native-locators.pptx",
+      "sha256": "8725c2f6ffccead209ecc15d92c03dde86352a3a314346146f13547fc5e0baee",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/fixtures/document-structure/native-locators.xlsx",
+      "sha256": "43cf3f914022dc6dddedc32b8b134f0ef634177fe2bbe5335296ca31ae2aa56f",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/input-files.test.ts",
+      "sha256": "e13335d46f381d64a6093d4f87ea440848228b4d774e591d0ec95e2cfe811bc5",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/legacy-container.mjs",
+      "sha256": "a190ac1de71bde8ad209c28baf643b6bd880f97df280181a8c7b7e9819be93c2",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/modules-dir-startup-gate.test.ts",
+      "sha256": "7957804c2e52e0de6f741065562c97e71d9846f65dc75cba2cc63c1e133412f7",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/office-libs-preinstalled.test.ts",
+      "sha256": "b0dcf67c42c8b8c8c94e5ad17732ed518d89e32be0b07e8f3087a0abadd33e57",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/office-packages-container.mjs",
+      "sha256": "3882bc61598014645cc8c381cd1ee0d4ce4992c76a81da263772bfd1212a1cdd",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/office-renderer-container.mjs",
+      "sha256": "0f0fea82e1a4fb912bab2b0122845e489d27e34a57302ffce8ac0f84a038f938",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/office-skills-container-network-isolation.test.ts",
+      "sha256": "403fa3c763cc23b21d68b786fc0af438a82e8315cf0c29c9fe28d4ef99211af9",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/office-skills-l2-isolation.test.ts",
+      "sha256": "b5f67f0729713cb0818032a9b2250cad7d9973cc9f5b74032ff065211194761d",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/permission-notice.test.ts",
+      "sha256": "8d7351ade79c87450675b5fcdf2c64520a92224a82bf4b086e250702db488e70",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/produces-real-cjk-pdf.test.ts",
+      "sha256": "441842a846b7ca02ebe8ecf19b69cdb15774926558bf799ec761f822bce37abe",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/produces-real-docx.test.ts",
+      "sha256": "89bcf9a5fc952d53d82382ff1407c9afa79a119d587016260b4e245d2f0c6444",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/produces-real-pdf.test.ts",
+      "sha256": "0bad53b19814479f11445710cefcc664ce5fff31786100bf10bc9a6c7cd6bb5c",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/produces-real-pptx.test.ts",
+      "sha256": "c573d3c037682405805ee3672a9087a8a7ebfc721a03be0ee590199afd1e56cb",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/produces-real-xlsx.test.ts",
+      "sha256": "e267cb27761bb0ea6d893345962b9836bc707e2e4a5892dbf7d13bdd237f89a6",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/produces-usable-docx-table.test.ts",
+      "sha256": "b6a7233f5841e8f520cfedb617d31ef3f2bb336351fc68466f65fafb3327c251",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/session-capacity.test.ts",
+      "sha256": "90f4a26640848d7d395b9cc0c03d8a32d0359ca1253f783e898616d1b4529b75",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/session-command-outcome.test.ts",
+      "sha256": "131edf7bb332370af1330875247e1fc28e7ce0b04e88eb864b7fef4cae67fa93",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/session-container.mjs",
+      "sha256": "90740c53c13f982373365a05178a24deb72ef2af3060db877bccb7d8e2870512",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/session-http.test.ts",
+      "sha256": "e5883adb6b533e5db7182cb6c1c2bd301b715fd553ed1bf5fe17cdf26fb2295d",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/session-inputs-container.mjs",
+      "sha256": "e45b3115b23d769949853dd83fa737cc2c5d41e05234b7f1396fa2159c1a0de1",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/session-inputs.test.ts",
+      "sha256": "9c08a4db67384e3bf7d010a361d21134e19ead58d190d17cca5829739eea9596",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/session-lifecycle-container.mjs",
+      "sha256": "59b6518c0cd7746d56b952adb78bb04ed23116e012c6a1673916060918f83f51",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/session-limits-config.test.ts",
+      "sha256": "98918e0f63b8b86e9d4e87b087eb2b519413545bc27eb499b2ac698f4a2c2639",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/session-manager.test.ts",
+      "sha256": "9e2de40f45123f961c05cc534804b39947b8e7fd018b13337932241dd050f6cf",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/session-paths.test.ts",
+      "sha256": "92bf1b4c2e57c5a1960f9f4bbcfea6d2d86873cd1c078e531cd75b154aa2a431",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/support/flat-modules.ts",
+      "sha256": "3288ef594a894d942039db8828d61d209a9fe58d0514a7f84262773682df1a91",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/verify-anydoc-real-fixtures.py",
+      "sha256": "ebfbc020ec2945e1e15755f8e175a7f86fa741cc9c1d0b8cc769479da0b4c8c5",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/verify-audio-real-fixtures.py",
+      "sha256": "141e438910d5df665ff2b659d6fd9484e750d43393f25e9a27fbaa16b55ee381",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tests/verify-document-structure-fixtures.py",
+      "sha256": "c0ac34015c7aec2a79315a37e76ff603cf4721b2caa8238a6006124a840b6b83",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tsconfig.build.json",
+      "sha256": "dd8bdf03b2ecca316d18fe3f151c15b9bb406f3f1c31db0ab7816d72b6cf91af",
+      "unchanged": true
+    },
+    {
+      "path": "apps/skill-sandbox/tsconfig.json",
+      "sha256": "8b1c0001e4e25f851ced8d21fdddb54049b3eaf0b58c20e34f621305e0c288c8",
+      "unchanged": true
+    },
+    {
+      "path": "packages/contracts/src/work-eval.ts",
+      "sha256": "8a064317e50bc614066eaa31e1ad8861ab859d69db5bdf4e6385cf75be92c31d",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/work-research/1.0.0.json",
+      "sha256": "445c83bbdbdb70d512c5f52bb0310c8cbb1e2a184ef1ba053e95e94b0f533c9e",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/work-research/1.0.1.json",
+      "sha256": "fd9a9e5fc7a91cc3b794073cca84f270f694bfcb46fcc77ce49d4a0c7ea84bec",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/work-sales/1.0.0.json",
+      "sha256": "52386ad5abf5f6390847f9cf0c2667fc6a6da3e4fd3ace28da284876b642cb10",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/work-sales/1.0.1.json",
+      "sha256": "b21d34a8d9a397df0cb36b96639a02f271f523176baab286626a6034aeff9488",
+      "unchanged": true
+    },
+    {
+      "path": "skills/starter-packs/work-sales/1.1.0.json",
+      "sha256": "ea89d92ce0b287cf7514a4f1057885dec7943c241f6969eadb7263d04590465f",
+      "unchanged": true
+    },
+    {
+      "path": "skills/work-audit/audit-support/SKILL.md",
+      "sha256": "998955241f65c377299058d011bcfc342123094ffb3efa7c0f805c80bbb5d611",
+      "unchanged": true
+    },
+    {
+      "path": "skills/work-audit/audit-support/references/provenance.json",
+      "sha256": "88fef69c7461a6f900ffc766be5cba77447dffe97d6cfed589e344cd57a6e72a",
+      "unchanged": true
+    },
+    {
+      "path": "skills/work-audit/audit-support/scripts/check.cjs",
+      "sha256": "33df792f59b397d2d66ba5659834253caffcf1143e00860bd80782ec7e718732",
+      "unchanged": true
+    },
+    {
+      "path": "skills/work-research/risk-assessment/SKILL.md",
+      "sha256": "42f48e5ccdcbad75b4b66847b855719e08a07e934145d941b9d7c4d1a8dcdea1",
+      "unchanged": true
+    },
+    {
+      "path": "skills/work-research/risk-assessment/references/notes.md",
+      "sha256": "507920b1decaefbec831fe3e4ee887248b3ded1f86c998f9bfc19608a5a263bf",
+      "unchanged": true
+    },
+    {
+      "path": "skills/work-sales/risk-assessment/SKILL.md",
+      "sha256": "42f48e5ccdcbad75b4b66847b855719e08a07e934145d941b9d7c4d1a8dcdea1",
+      "unchanged": true
+    },
+    {
+      "path": "skills/work-sales/risk-assessment/references/notes.md",
+      "sha256": "507920b1decaefbec831fe3e4ee887248b3ded1f86c998f9bfc19608a5a263bf",
+      "unchanged": true
+    }
+  ]
+}

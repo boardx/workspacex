@@ -1,0 +1,48 @@
+{
+  "roles": [
+    {
+      "roleRef": "D001",
+      "pins": [
+        {
+          "stableId": "S010",
+          "stableName": "risk-assessment",
+          "packId": "work-research",
+          "packVersion": "1.0.0",
+          "digest": "070d089fb35253464496ee86a07dec5efb6596f4f3804faaf9e581858756b946",
+          "displayName": "风险评估（S010）"
+        }
+      ]
+    },
+    {
+      "roleRef": "D007",
+      "pins": [
+        {
+          "stableId": "S010",
+          "stableName": "risk-assessment",
+          "packId": "work-research",
+          "packVersion": "1.0.0",
+          "digest": "070d089fb35253464496ee86a07dec5efb6596f4f3804faaf9e581858756b946",
+          "displayName": "风险评估（S010）"
+        }
+      ]
+    }
+  ],
+  "candidates": [
+    {
+      "line": "research",
+      "packId": "work-risk-research-candidate",
+      "packVersion": "0.1.0",
+      "stableName": "risk-assessment",
+      "semanticVersion": "1.0.1",
+      "digest": "sha256:ff3658ee2181b89b14c9c51c9018303d896d6cdaf6d1241ea568682a3216f1fb"
+    },
+    {
+      "line": "sales",
+      "packId": "work-risk-sales-candidate",
+      "packVersion": "0.1.0",
+      "stableName": "risk-assessment",
+      "semanticVersion": "1.0.1",
+      "digest": "sha256:ff3658ee2181b89b14c9c51c9018303d896d6cdaf6d1241ea568682a3216f1fb"
+    }
+  ]
+}

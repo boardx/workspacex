@@ -1,0 +1,24 @@
+2026-11-24T17:31:38.2633355Z   NODE_IMAGE: workspacex-cn-prod-registry-vpc.cn-shanghai.cr.aliyuncs.com/workspacex-prod/build-base-node@sha256:d20a7b8b4184bf74fe77499b5460a3d69e582bc733d50287e40c3fe791764851
+2026-11-24T17:31:38.2635045Z   PYTHON_IMAGE: workspacex-cn-prod-registry-vpc.cn-shanghai.cr.aliyuncs.com/workspacex-prod/build-base-python@sha256:b701198cb708b68d9413ca67d6311bd97c9389a2c5fe4da0511fc652642366cd
+2026-11-24T17:33:40.4646575Z   NODE_IMAGE: workspacex-cn-prod-registry-vpc.cn-shanghai.cr.aliyuncs.com/workspacex-prod/build-base-node@sha256:d20a7b8b4184bf74fe77499b5460a3d69e582bc733d50287e40c3fe791764851
+2026-11-24T17:33:40.4647686Z   PYTHON_IMAGE: workspacex-cn-prod-registry-vpc.cn-shanghai.cr.aliyuncs.com/workspacex-prod/build-base-python@sha256:b701198cb708b68d9413ca67d6311bd97c9389a2c5fe4da0511fc652642366cd
+2026-11-24T17:33:40.6921629Z   NODE_IMAGE: workspacex-cn-prod-registry-vpc.cn-shanghai.cr.aliyuncs.com/workspacex-prod/build-base-node@sha256:d20a7b8b4184bf74fe77499b5460a3d69e582bc733d50287e40c3fe791764851
+2026-11-24T17:33:40.6923240Z   PYTHON_IMAGE: workspacex-cn-prod-registry-vpc.cn-shanghai.cr.aliyuncs.com/workspacex-prod/build-base-python@sha256:b701198cb708b68d9413ca67d6311bd97c9389a2c5fe4da0511fc652642366cd
+2026-11-24T17:33:40.6930681Z   IMAGE_TAG: 45449287530-1
+2026-11-24T17:33:40.6931050Z   SOURCE_REVISION: da369530c2d611f386c1030a33e36c61088c5283
+2026-11-24T17:33:40.6931429Z   TARGET_ENVIRONMENT: devapp
+2026-11-24T17:33:43.8579565Z #5 [internal] load metadata for workspacex-cn-prod-registry-vpc.cn-shanghai.cr.aliyuncs.com/workspacex-prod/build-base-node@sha256:d20a7b8b4184bf74fe77499b5460a3d69e582bc733d50287e40c3fe791764851
+2026-11-24T17:33:44.2589375Z #6 [internal] load metadata for workspacex-cn-prod-registry-vpc.cn-shanghai.cr.aliyuncs.com/workspacex-prod/build-base-python@sha256:b701198cb708b68d9413ca67d6311bd97c9389a2c5fe4da0511fc652642366cd
+2026-11-24T17:33:44.3597005Z #5 [internal] load metadata for workspacex-cn-prod-registry-vpc.cn-shanghai.cr.aliyuncs.com/workspacex-prod/build-base-node@sha256:d20a7b8b4184bf74fe77499b5460a3d69e582bc733d50287e40c3fe791764851
+2026-11-24T17:33:44.4612233Z #10 [analysis 1/3] FROM workspacex-cn-prod-registry-vpc.cn-shanghai.cr.aliyuncs.com/workspacex-prod/build-base-python@sha256:b701198cb708b68d9413ca67d6311bd97c9389a2c5fe4da0511fc652642366cd
+2026-11-24T17:33:44.4616934Z #11 [build-dependencies 1/5] FROM workspacex-cn-prod-registry-vpc.cn-shanghai.cr.aliyuncs.com/workspacex-prod/build-base-node@sha256:d20a7b8b4184bf74fe77499b5460a3d69e582bc733d50287e40c3fe791764851
+2026-11-24T17:33:44.9640902Z #10 [analysis 1/3] FROM workspacex-cn-prod-registry-vpc.cn-shanghai.cr.aliyuncs.com/workspacex-prod/build-base-python@sha256:b701198cb708b68d9413ca67d6311bd97c9389a2c5fe4da0511fc652642366cd
+2026-11-24T17:33:46.9713624Z #10 [analysis 1/3] FROM workspacex-cn-prod-registry-vpc.cn-shanghai.cr.aliyuncs.com/workspacex-prod/build-base-python@sha256:b701198cb708b68d9413ca67d6311bd97c9389a2c5fe4da0511fc652642366cd
+2026-11-24T17:38:51.5115318Z #50 exporting manifest sha256:55798adca07f59cf08955f02c0ffc9542ff5c957ae3c08425b0bba861e9337fe 0.0s done
+2026-11-24T17:38:51.5118184Z #50 exporting config sha256:044b166aa1768424077eb317e39560d6226092b264b54bb79eceae195f8fabc0 0.0s done
+2026-11-24T17:39:35.1823395Z #52 ERROR: error writing manifest blob: unknown: The requested tag already exists and cannot be overwritten. - tag[buildkit-cache-linux-amd64] is already existed.
+2026-11-24T17:39:36.7675670Z 45449287530-1: digest: sha256:55798adca07f59cf08955f02c0ffc9542ff5c957ae3c08425b0bba861e9337fe size: 5811
+2026-11-24T17:39:41.6244057Z   NODE_IMAGE: workspacex-cn-prod-registry-vpc.cn-shanghai.cr.aliyuncs.com/workspacex-prod/build-base-node@sha256:d20a7b8b4184bf74fe77499b5460a3d69e582bc733d50287e40c3fe791764851
+2026-11-24T17:39:41.6245195Z   PYTHON_IMAGE: workspacex-cn-prod-registry-vpc.cn-shanghai.cr.aliyuncs.com/workspacex-prod/build-base-python@sha256:b701198cb708b68d9413ca67d6311bd97c9389a2c5fe4da0511fc652642366cd
+2026-11-24T17:39:45.5943565Z   NODE_IMAGE: workspacex-cn-prod-registry-vpc.cn-shanghai.cr.aliyuncs.com/workspacex-prod/build-base-node@sha256:d20a7b8b4184bf74fe77499b5460a3d69e582bc733d50287e40c3fe791764851
+2026-11-24T17:39:45.5944855Z   PYTHON_IMAGE: workspacex-cn-prod-registry-vpc.cn-shanghai.cr.aliyuncs.com/workspacex-prod/build-base-python@sha256:b701198cb708b68d9413ca67d6311bd97c9389a2c5fe4da0511fc652642366cd

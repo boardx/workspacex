@@ -1,0 +1,72 @@
+{
+  "roles": [
+    {
+      "roleRef": "D001",
+      "pins": [
+        {
+          "stableId": "S010",
+          "stableName": "risk-assessment",
+          "packId": "work-research",
+          "packVersion": "1.0.0",
+          "digest": "070d089fb35253464496ee86a07dec5efb6596f4f3804faaf9e581858756b946",
+          "displayName": "风险评估（S010）"
+        }
+      ]
+    },
+    {
+      "roleRef": "D007",
+      "pins": [
+        {
+          "stableId": "S010",
+          "stableName": "risk-assessment",
+          "packId": "work-research",
+          "packVersion": "1.0.0",
+          "digest": "070d089fb35253464496ee86a07dec5efb6596f4f3804faaf9e581858756b946",
+          "displayName": "风险评估（S010）"
+        }
+      ]
+    }
+  ],
+  "candidates": [
+    {
+      "line": "research",
+      "packId": "work-risk-research-candidate",
+      "packVersion": "0.1.0",
+      "stableName": "risk-assessment",
+      "semanticVersion": "1.0.1",
+      "digest": "sha256:ff3658ee2181b89b14c9c51c9018303d896d6cdaf6d1241ea568682a3216f1fb"
+    },
+    {
+      "line": "sales",
+      "packId": "work-risk-sales-candidate",
+      "packVersion": "0.1.0",
+      "stableName": "risk-assessment",
+      "semanticVersion": "1.0.1",
+      "digest": "sha256:ff3658ee2181b89b14c9c51c9018303d896d6cdaf6d1241ea568682a3216f1fb"
+    }
+  ],
+  "status": "PROPOSED_NOT_APPROVED_NOT_APPLIED",
+  "scope": "Source pin inventory only, not production inspection. Candidate dependency trial execution is isolated evidence, not a D001/D007 role journey.",
+  "proposedTarget": "work-risk-research-candidate@0.1.0/risk-assessment@1.0.1; sales equivalent separately imported/tested, no target selected by publication",
+  "breakingInputChanges": [
+    "candidateProfile=synthetic-declared-risks-v1",
+    "syntheticOnly=true",
+    "subjectRef.projectId and matching sourceProjectId",
+    "declaredRisks supplied explicitly, no autonomous risk identification"
+  ],
+  "retainedUnavailableContexts": [
+    "Authorized server-side policy thresholds and stricter appetite",
+    "Resolved project owner membership",
+    "Prior-assessment lineage and reassessment lookup",
+    "Verified source access and jurisdiction-specific professional method"
+  ],
+  "approvalPrerequisites": [
+    "Resolve version-coexistence G0 source identity conflict through legitimate engineering/review, do not delete old or waive gate",
+    "Actual G3 authorized tool/refusal evidence and valid independent G5 baseline",
+    "Consumer adapter for new input profile and independent method review",
+    "Normal authorized gate-status and promotion, then separate source-pin proposal/review"
+  ],
+  "productionPinsChanged": false,
+  "roleSourcePinsChanged": false,
+  "fullRoleValidation": false
+}

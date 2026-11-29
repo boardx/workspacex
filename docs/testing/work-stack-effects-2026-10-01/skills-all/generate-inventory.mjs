@@ -11,7 +11,7 @@ const walk=p=>fs.readdirSync(path.join(root,p),{withFileTypes:true}).flatMap(e=>
 const planning=read('requirements/work-stack-v2/WORK-STACK-320-LIST.md').split('\n').map(l=>l.split('|').map(x=>x.trim())).filter(c=>/^S\d{3}$/.test(c[2]??''));
 if(planning.length!==200 || new Set(planning.map(c=>c[2])).size!==200)throw Error('Expected 200 unique planned Skills');
 const sources=[];
-for(const p of walk('skills').filter(p=>p.endsWith('/SKILL.md'))){const body=read(p);if(!/stableId:\s*S\d{3}/.test(body))continue;const front=body.match(/^---\r?\n([\s\S]*?)\r?\n---/);const m=parse(front[1]);sources.push({path:p,version:m.version,work:m.metadata?.work??m.work});}
+for(const p of walk('skills').filter(p=>p.endsWith('/SKILL.md'))){const front=read(p).match(/^---\r?\n([\s\S]*?)\r?\n---/);if(!front)continue;const m=parse(front[1]);const work=m?.metadata?.work??m?.work;if(!/^S\d{3}$/.test(work?.stableId??''))continue;sources.push({path:p,version:m.version,work});}
 const packs=[];
 for(const p of walk('skills/starter-packs').filter(p=>p.endsWith('.json'))){const pack=JSON.parse(read(p));for(const s of pack.skills??[]){const id=s.manifest?.work?.stableId;if(id)packs.push({id,path:p,coordinate:`${pack.packId}@${pack.packVersion}:${s.stableName}@${s.semanticVersion}`,digest:s.contentDigest??'',work:s.manifest.work});}}
 const roles=read('requirements/work-stack-v2/DIGITALHUMAN-COMPOSITION-MATRIX.md').split('\n').filter(l=>/^\| D\d{3} /.test(l));
