@@ -35,6 +35,32 @@ describe("durable research orchestration", () => {
     expect(search.mock.calls.some(([query]) => query.includes("Which policy?"))).toBe(true);
   });
 
+  it.each([{ queries: [] }, { queries: ["Grid EU grid permit exceptions"] }])("uses accepted original text to decide follow-up searches ($queries)", async ({ queries }) => {
+    const f = fixture();
+    f.state.tasks = [{ id: "t", sectionId: "o", query: "Grid EU policy", status: "pending", attempts: 0, errorCode: null }];
+    const original = "Grid permits are required for commissioning.";
+    const search = vi.fn(async (query: string) => [{ title: "Grid policy", url: `https://example.org/${encodeURIComponent(query)}`, content: "Search snippet" }]);
+    const read = vi.fn(async () => ({ text: original, contentKind: "text" as const, truncated: false }));
+    const decisions: unknown[] = [];
+    const model = { complete: vi.fn(async (input: { user: string }) => {
+      const context = JSON.parse(input.user);
+      if (context.evidence) {
+        decisions.push(context.evidence);
+        return { text: JSON.stringify({ queries }) };
+      }
+      return { text: JSON.stringify({ evaluations: context.chunks.map((chunk: { sourceId: string; chunkId: string; quoteOptions: { quoteRef: string }[] }) => ({
+        sourceId: chunk.sourceId, chunkId: chunk.chunkId, irrelevant: false,
+        matches: [{ questionId: context.questions[0].id, quoteRef: chunk.quoteOptions[0]!.quoteRef, insight: "Policy evidence", relevance: "direct" }],
+      })) }) };
+    }) };
+    const service = new GuidedRuntimeService(f.store, model, { search, read }, { provider: "test", id: "test" });
+    const result = await service.execute(f.actor, f.session, { sessionId: "session", node: "research", action: "start", requestId: "evidence-decision", expectedVersion: 0 });
+    expect(result.errorCode).toBeNull();
+    expect(decisions).toEqual([[{ title: "Grid policy", excerpt: original }]]);
+    expect(search.mock.calls.map(([query]) => query)).toEqual(["Grid EU policy", ...queries]);
+    expect(read).toHaveBeenCalledTimes(1 + queries.length);
+  });
+
   it.each(["task", "question"])("keeps long %s supplemental queries valid through strict persistence", async (field) => {
     const f = fixture();
     f.state.brief.topic = "题".repeat(200); f.state.brief.region = "区".repeat(200);

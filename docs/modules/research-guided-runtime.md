@@ -55,3 +55,39 @@ Reports are generated in separate model calls for each enabled outline chapter, 
 All chapter calls belong to the same durable command. The report stream accumulates actual provider fragments in outline order. Each model attempt is persisted; reloading the browser resumes the stored preview and does not dispatch another generation command. Failure in any chapter or final synthesis retains an unfinished preview and never publishes a complete report.
 
 New report bodies identify sources beside the relevant claims with `[[source:<id>]]` markers. The UI renders validated retained-source references as linked superscript numbers and produces one reference entry per normalized URL. Repeated sources reuse their number. Markdown exports retain the same citation mapping. Existing reports with section-level source IDs remain readable through section-level references. Source records, not model-supplied URLs, remain authoritative.
+
+## Evidence-directed acquisition
+
+The confirmed plan defines the research questions, scope and permitted
+sources. The research agent's decision instructions guide whether existing
+evidence is sufficient and what targeted query would address a remaining gap.
+The runtime owns source authorization, query validation, deduplication, read
+and model concurrency, attempt limits, persistence and citation verification.
+
+The first implementation keeps the original search and recovery path. When
+an eligible task has accepted original documents and spare acquisition
+capacity, the agent receives bounded excerpts and makes one follow-up
+decision. It can stop or return up to two targeted queries. Runtime checks
+preserve the original site's constraints, discard repeated queries and
+enforce the existing limits. If no original is available or the model
+decision cannot be used, the runtime retains the existing scoped supplement
+path. Search snippets remain useful for discovery. The report evidence
+pipeline still verifies supporting excerpts against the original text.
+
+Earlier delivery of cited findings, iterative reassessment after each
+follow-up, and overlapping acquisition with chapter writing are subsequent
+design steps.
+
+```mermaid
+flowchart LR
+    A["Confirmed questions"] --> B["Search, read and screen a batch"]
+    B --> C["Assess evidence and remaining gaps"]
+    C -->|Targeted query within budget| B
+    C -->|Sufficient evidence or budget reached| D["Generate report and disclose gaps"]
+```
+
+Compare runs with the same confirmed plan. Record search attempts, unique
+originals opened, time to first verifiable finding, acquisition duration and
+report delivery time. Check question coverage and quote integrity alongside
+latency. A fixture run can demonstrate fewer external requests, while timing
+claims for production require representative live runs.

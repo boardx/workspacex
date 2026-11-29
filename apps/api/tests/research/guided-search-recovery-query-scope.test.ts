@@ -76,3 +76,20 @@ describe("recovery retains explicit confirmed query site constraints", () => {
   });
 
 });
+
+describe("evidence-directed follow-up", () => {
+  it("lets the agent stop and preserves scope for a targeted follow-up", async () => {
+    const state = initialRuntime(session);
+    const task = C.GuidedResearchTask.parse({ id: "task", sectionId: "section", query: "site:official.example/API original", status: "succeeded", attempts: 1, errorCode: null });
+    const evidence = [{ title: "API reference", excerpt: "Original document excerpt" }];
+    const model = vi.fn(async (_system: string, _context: unknown, validate: (value: unknown) => void) => {
+      const result = { queries: [] };
+      validate(result);
+      return result;
+    });
+    await expect(recoveryQueries(state, task, model, evidence)).resolves.toEqual([]);
+    expect(model).toHaveBeenCalledWith(expect.stringContaining("another web search"), expect.objectContaining({ evidence }), expect.any(Function));
+    await expect(recoveryQueries(state, task, async () => ({ queries: ["site:other.example documented limits"] }), evidence))
+      .resolves.toEqual(["(documented limits) site:official.example/API"]);
+  });
+});

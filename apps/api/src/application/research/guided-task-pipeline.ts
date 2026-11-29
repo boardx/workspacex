@@ -341,10 +341,34 @@ export async function executeTaskPipeline(state: ResearchRuntime, persist: Runti
     // its own remaining quota sequentially against already committed sources.
     await workers([...state.outline].filter(section => section.enabled).sort((a, b) => a.order - b.order), async section => {
       if (!search.read) return;
+      const decided = new Set<string>();
+      const fallback = new Set<string>();
       for (const { task, query } of scopedSupplementQueries(state, section, ordered)) {
-        check(); if (chapterUrls(section.id).size >= chapterSourceTarget(state, section.id)) break;
+        check();
         if (!supplementAllowance(task)) continue;
-        if ((task.searchAttempts ?? []).some(record => record.query.trim().toLowerCase() === query.trim().toLowerCase()) || (task.searchAttempts?.length ?? 0) >= C.GUIDED_RESEARCH_SEARCH_ATTEMPT_LIMIT) continue;
+        const remaining = C.GUIDED_RESEARCH_SEARCH_ATTEMPT_LIMIT - (task.searchAttempts?.length ?? 0);
+        if (remaining <= 0) continue;
+        if (!decided.has(task.id)) {
+          decided.add(task.id);
+          const evidence = state.sources.filter(source => source.decision === "accepted" && source.document
+            && sourceTaskIds(source).includes(task.id)).slice(0, 9)
+            .map(source => ({ title: source.title, excerpt: source.document!.text.slice(0, 1800) }));
+          if (evidence.length) {
+            let queries: string[] | undefined;
+            try { queries = await recoveryQueries(state, task, model(false), evidence); }
+            catch (error) { check(); rethrowCreditConsumption(error); }
+            if (queries) {
+              for (const targeted of queries.slice(0, remaining)) {
+                if (!supplementAllowance(task)) break;
+                await attempt(task, targeted, false);
+              }
+              continue;
+            }
+          }
+          fallback.add(task.id);
+        }
+        if (!fallback.has(task.id)) continue;
+        if ((task.searchAttempts ?? []).some(record => record.query.trim().toLowerCase() === query.trim().toLowerCase())) continue;
         await attempt(task, query, false);
       }
     });
