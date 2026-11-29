@@ -120,6 +120,20 @@ it('switches regular straight and elbow paths directly without offering to reset
   expect(screen.queryByRole('button', { name: '改为直线' })).not.toBeInTheDocument();
 });
 
+it('offers quick centering only for offset labels and returns focus to the label menu', () => {
+  const change = vi.fn();
+  const props = { relationship, color: '#123456', disabled: false, onRelationshipChange: change, onColorChange: vi.fn() };
+  const view = render(<BoardConnectorToolbar {...props} />);
+  expect(screen.queryByTestId('board-connector-label-quick-center')).not.toBeInTheDocument();
+  view.rerender(<BoardConnectorToolbar {...props} relationship={{ ...relationship, labelPosition: { t: .3, normalOffset: 20 } }} />);
+  fireEvent.click(screen.getByRole('button', { name: '连接标签居中' }));
+  expect(change).toHaveBeenCalledOnce();
+  expect(change).toHaveBeenCalledWith({ labelPosition: { t: .5, normalOffset: 0 } });
+  expect(screen.getByTestId('board-connector-label-open')).toHaveFocus();
+  view.rerender(<BoardConnectorToolbar {...props} relationship={{ ...relationship, labelPosition: { t: .5, normalOffset: 0 } }} />);
+  expect(screen.queryByTestId('board-connector-label-quick-center')).not.toBeInTheDocument();
+});
+
 it('uses standard palette swatches that update the line and endpoint previews',()=>{
  const onColorChange=vi.fn<(color:string)=>void>(),props={relationship,color:'#123456',disabled:false,onRelationshipChange:vi.fn(),onColorChange};
  const view=render(<BoardConnectorToolbar {...props}/>);fireEvent.click(screen.getByTestId('board-connector-color-open'));

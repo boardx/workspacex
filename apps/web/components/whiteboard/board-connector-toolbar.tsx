@@ -27,6 +27,7 @@ export function BoardConnectorToolbar({relationship,color,disabled,onRelationshi
  const [labelBase,setLabelBase]=useState(relationship.label);
  const [labelError,setLabelError]=useState<string|null>(null);
  const composing=useRef(false);
+ const labelTrigger = useRef<HTMLButtonElement>(null);
  const labelConflict=labelBase!==relationship.label&&label!==relationship.label;
 
  useEffect(()=>{if(label===labelBase){setLabel(relationship.label);setLabelBase(relationship.label);}else if(label===relationship.label)setLabelBase(relationship.label);},[label,labelBase,relationship.label]);
@@ -39,6 +40,9 @@ export function BoardConnectorToolbar({relationship,color,disabled,onRelationshi
  const changeRouteType = (type: ConnectorRelationship['type']) => {
   if (type !== relationship.type) onRelationshipChange({ type, route: undefined });
  };
+ const labelPosition = relationship.labelPosition;
+ const showQuickCenter = relationship.label.trim() && labelPosition && (labelPosition.t !== .5 || labelPosition.normalOffset !== 0);
+ const centerLabel = () => onRelationshipChange({ labelPosition: { t: .5, normalOffset: 0 } });
  const commitLabel=()=>{
   if(disabled||composing.current)return;
   if(labelConflict){setLabelError('标签已被其他用户修改，您的草稿已保留。');return;}
@@ -76,14 +80,22 @@ export function BoardConnectorToolbar({relationship,color,disabled,onRelationshi
    </Button>
   </BoardToolPopover>
   <span aria-hidden="true" className="mx-1 h-5 shrink-0 border-l border-border"/>
-  <BoardToolPopover placement="above" label="连接标签" onEscapeKeyDown={event=>{if(event.isComposing||composing.current)event.preventDefault();}} trigger={<Button data-testid="board-connector-label-open" aria-label="连接标签" title="连接标签" size="icon" variant="ghost" className="h-11 w-11" disabled={disabled}><Type className="h-4 w-4"/></Button>}>
+  {showQuickCenter && <Button type="button" size="icon" variant="ghost"
+    data-testid="board-connector-label-quick-center" className="hidden h-11 w-11 lg:inline-flex"
+    aria-label={t("englishCleanup.boardMenuCenterConnectorLabel")} title={t("englishCleanup.boardMenuCenterConnectorLabel")}
+    disabled={disabled} onClick={() => {
+      if (centerLabel() !== false) labelTrigger.current?.focus({ preventScroll: true });
+    }}>
+    <AlignCenter aria-hidden className="h-4 w-4"/>
+  </Button>}
+  <BoardToolPopover placement="above" label="连接标签" onEscapeKeyDown={event=>{if(event.isComposing||composing.current)event.preventDefault();}} trigger={<Button ref={labelTrigger} data-testid="board-connector-label-open" aria-label="连接标签" title="连接标签" size="icon" variant="ghost" className="h-11 w-11" disabled={disabled}><Type className="h-4 w-4"/></Button>}>
    <form onSubmit={event=>{event.preventDefault();commitLabel();}} className="space-y-2"><textarea data-testid="board-connector-label" aria-label="连接标签" value={label} disabled={disabled} onChange={event=>{setLabel(event.target.value);setLabelError(null);}} onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={()=>{composing.current=false;}} onKeyDown={event=>{if(event.nativeEvent.isComposing||composing.current){if(event.key==='Escape')event.stopPropagation();return;}
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey) {
       event.preventDefault();
       if (!event.repeat && !disabled) event.currentTarget.form?.requestSubmit();
       return;
     }
-    if(event.key==='Escape'){event.stopPropagation();setLabel(relationship.label);setLabelBase(relationship.label);setLabelError(null);}}} className="min-h-24 w-full resize-y rounded-lg border border-input bg-card p-2 text-13"/>{labelConflict||labelError?<p role="alert" className="text-12 text-destructive">{labelError??'标签已被其他用户修改，您的草稿已保留。'}</p>:null}<div className="flex gap-1"><Button type="submit" data-testid="board-connector-label-save" aria-label={t("englishCleanup.boardMenuSaveLabel")} title={t("englishCleanup.boardMenuSaveLabelKeys")} aria-keyshortcuts="Control+Enter Meta+Enter" size="icon" disabled={disabled||label===relationship.label}><Check className="h-4 w-4"/></Button>{labelConflict?<Button type="button" data-testid="board-connector-label-reload" aria-label="放弃草稿并载入最新标签" title="放弃草稿并载入最新标签" size="icon" variant="ghost" disabled={disabled} onClick={()=>{setLabel(relationship.label);setLabelBase(relationship.label);setLabelError(null);}}><RotateCcw className="h-4 w-4"/></Button>:null}<Button type="button" data-testid="board-connector-label-center" aria-label="标签沿路径居中" title="标签沿路径居中" size="icon" variant="ghost" disabled={disabled||!relationship.label.trim()} onClick={()=>onRelationshipChange({labelPosition:{t:.5,normalOffset:0}})}><AlignCenter className="h-4 w-4"/></Button></div></form>
+    if(event.key==='Escape'){event.stopPropagation();setLabel(relationship.label);setLabelBase(relationship.label);setLabelError(null);}}} className="min-h-24 w-full resize-y rounded-lg border border-input bg-card p-2 text-13"/>{labelConflict||labelError?<p role="alert" className="text-12 text-destructive">{labelError??'标签已被其他用户修改，您的草稿已保留。'}</p>:null}<div className="flex gap-1"><Button type="submit" data-testid="board-connector-label-save" aria-label={t("englishCleanup.boardMenuSaveLabel")} title={t("englishCleanup.boardMenuSaveLabelKeys")} aria-keyshortcuts="Control+Enter Meta+Enter" size="icon" disabled={disabled||label===relationship.label}><Check className="h-4 w-4"/></Button>{labelConflict?<Button type="button" data-testid="board-connector-label-reload" aria-label="放弃草稿并载入最新标签" title="放弃草稿并载入最新标签" size="icon" variant="ghost" disabled={disabled} onClick={()=>{setLabel(relationship.label);setLabelBase(relationship.label);setLabelError(null);}}><RotateCcw className="h-4 w-4"/></Button>:null}<Button type="button" data-testid="board-connector-label-center" aria-label="标签沿路径居中" title="标签沿路径居中" size="icon" variant="ghost" disabled={disabled||!relationship.label.trim()} onClick={centerLabel}><AlignCenter className="h-4 w-4"/></Button></div></form>
   </BoardToolPopover>
  </div>;
 }

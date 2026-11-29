@@ -41,7 +41,17 @@ function BoardShareContent({ boardId, open }: { boardId: string; open: boolean }
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | { expired: true }>('');
   const [clipboardFailed, setClipboardFailed] = useState(false);
+  const [expirationTick, setExpirationTick] = useState(0);
   const linkField = useRef<HTMLInputElement>(null);
+  const expiresAt = link ? Date.parse(link.expiresAt) : null;
+  const expired = expiresAt !== null && expiresAt <= Date.now();
+
+  useEffect(() => {
+    if (!open || expiresAt === null || expired) return;
+    const delay = Math.min(2_147_483_647, Math.max(1, expiresAt - Date.now()));
+    const timer = window.setTimeout(() => setExpirationTick(tick => tick + 1), delay);
+    return () => window.clearTimeout(timer);
+  }, [open, expiresAt, expired, expirationTick]);
 
   useEffect(() => {
     if (!open) {
@@ -70,7 +80,8 @@ function BoardShareContent({ boardId, open }: { boardId: string; open: boolean }
         const result = C.CreatedBoardShare.parse(await apiRequest(C.sharePaths.create.replace(':boardId', encodeURIComponent(boardId)), { method: 'POST' }));
         current = { url: `${window.location.origin}/share/board/${encodeURIComponent(result.token)}`, expiresAt: result.expiresAt };
         setLink(current);
-      } else if (Date.parse(current.expiresAt) <= Date.now()) {
+      }
+      if (Date.parse(current.expiresAt) <= Date.now()) {
         setError({ expired: true });
         return;
       }
@@ -91,17 +102,18 @@ function BoardShareContent({ boardId, open }: { boardId: string; open: boolean }
   return <DialogContent data-testid="board-share-dialog">
     <DialogTitle>分享白板</DialogTitle>
     <DialogDescription>任何拿到链接的人都可以查看白板，无需登录。链接自生成起 {days} 天内有效。</DialogDescription>
-    {link && <label className="grid gap-1 text-13">只读链接
+    {link && !expired && <label className="grid gap-1 text-13">只读链接
       <input ref={linkField} className="w-full rounded-md border border-border bg-background p-2" readOnly value={link.url} onFocus={event => event.currentTarget.select()} />
       <span className="text-muted-foreground">到期时间：{new Date(link.expiresAt).toLocaleString()}</span>
     </label>}
-    {error && <p role="alert">{typeof error === "string" ? error : t("englishCleanup.boardMenuShareExpired")}</p>}
-    {clipboardFailed && <p role="alert">{t("englishCleanup.boardMenuManualCopy")}</p>}
-    {copied && <p role="status">链接已复制</p>}
-    <Button data-testid="board-share-copy" disabled={busy} onClick={() => void copyShareLink()}>
+    {expired && <p role="status">{t("englishCleanup.boardMenuShareExpired")}</p>}
+    {error && (typeof error === "string" || !expired) && <p role="alert">{typeof error === "string" ? error : t("englishCleanup.boardMenuShareExpired")}</p>}
+    {clipboardFailed && !expired && <p role="alert">{t("englishCleanup.boardMenuManualCopy")}</p>}
+    {copied && !expired && <p role="status">链接已复制</p>}
+    <Button data-testid="board-share-copy" disabled={busy || expired} onClick={() => void copyShareLink()}>
       <Link2 className="mr-2 h-4 w-4" />{busy ? t("englishCleanup.boardMenuShareBusy") : link ? t("englishCleanup.boardMenuCopyCurrent") : t("englishCleanup.boardMenuShareGenerate")}
     </Button>
-    {link && <Button variant="outline" disabled={busy} onClick={() => void copyShareLink(true)}>{t("englishCleanup.boardMenuCopyNew")}</Button>}
+    {link && <Button variant={expired ? "primary" : "outline"} disabled={busy} onClick={() => void copyShareLink(true)}>{t("englishCleanup.boardMenuCopyNew")}</Button>}
     {session && <details className="border-t border-border pt-3">
       <summary className="cursor-pointer text-13">管理组织成员权限</summary>
       <MemberAccess key={JSON.stringify([session.currentOrgId, session.userId])} boardId={boardId}
