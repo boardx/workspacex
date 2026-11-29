@@ -1,0 +1,46 @@
+{
+  "baseline": "65b8da2a713e49a0bb8bce28e088845555c26156",
+  "files": [
+    {
+      "path": "skills/work-audit/audit-support/SKILL.md",
+      "sha256": "998955241f65c377299058d011bcfc342123094ffb3efa7c0f805c80bbb5d611",
+      "unchangedFromBaseline": true
+    },
+    {
+      "path": "skills/work-audit/audit-support/references/provenance.json",
+      "sha256": "88fef69c7461a6f900ffc766be5cba77447dffe97d6cfed589e344cd57a6e72a",
+      "unchangedFromBaseline": true
+    },
+    {
+      "path": "skills/work-audit/audit-support/scripts/check.cjs",
+      "sha256": "33df792f59b397d2d66ba5659834253caffcf1143e00860bd80782ec7e718732",
+      "unchangedFromBaseline": true
+    },
+    {
+      "path": "skills/work-research/risk-assessment/SKILL.md",
+      "sha256": "42f48e5ccdcbad75b4b66847b855719e08a07e934145d941b9d7c4d1a8dcdea1",
+      "unchangedFromBaseline": true
+    },
+    {
+      "path": "skills/work-research/risk-assessment/references/notes.md",
+      "sha256": "507920b1decaefbec831fe3e4ee887248b3ded1f86c998f9bfc19608a5a263bf",
+      "unchangedFromBaseline": true
+    },
+    {
+      "path": "skills/work-sales/risk-assessment/SKILL.md",
+      "sha256": "42f48e5ccdcbad75b4b66847b855719e08a07e934145d941b9d7c4d1a8dcdea1",
+      "unchangedFromBaseline": true
+    },
+    {
+      "path": "skills/work-sales/risk-assessment/references/notes.md",
+      "sha256": "507920b1decaefbec831fe3e4ee887248b3ded1f86c998f9bfc19608a5a263bf",
+      "unchangedFromBaseline": true
+    },
+    {
+      "path": "apps/skill-sandbox/Dockerfile",
+      "sha256": "77166a2a204845916a48eb88dbe6d5751abd8bc3b0d3d70b44c5e95e8e1ab2cc",
+      "unchangedFromBaseline": true
+    }
+  ],
+  "protectedBranch": "12390756e732057dd459030f4bd5ba6fe3614e76"
+}

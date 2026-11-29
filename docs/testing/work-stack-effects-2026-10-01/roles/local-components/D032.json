@@ -1,0 +1,51 @@
+{
+  "originalId": "human/32",
+  "input": {
+    "projectId": "synthetic-project",
+    "syntheticOnly": true,
+    "ledger": [
+      {
+        "id": "ledger1",
+        "projectId": "synthetic-project",
+        "reference": "invoice1",
+        "currency": "USD",
+        "amountMinor": 1250,
+        "sourceRef": "synthetic:ledger1"
+      }
+    ],
+    "statement": [
+      {
+        "id": "statement1",
+        "projectId": "synthetic-project",
+        "reference": "invoice1",
+        "currency": "USD",
+        "amountMinor": 1200,
+        "sourceRef": "synthetic:statement1"
+      }
+    ]
+  },
+  "output": {
+    "roleRef": "D032",
+    "status": "draft",
+    "humanReviewRequired": true,
+    "results": [
+      {
+        "currency": "USD",
+        "reference": "invoice1",
+        "status": "amount-mismatch",
+        "ledgerKnownMinor": 1250,
+        "statementKnownMinor": 1200,
+        "deltaMinor": 50,
+        "sources": [
+          "synthetic:ledger1",
+          "synthetic:statement1"
+        ]
+      }
+    ],
+    "deniedCount": 0,
+    "sideEffects": [],
+    "markdown": "# 合成对账草稿（D032，待人工复核）\n\n金额单位为声明币种最小单位；不做汇率转换，不认证来源，不形成审计意见或账务过账。\n\n| 币种 | 对账引用 | 状态 | 账簿已知额 | 对单已知额 | 差额 |\n|---|---|---|---|---|---|\n| USD | invoice1 | amount-mismatch | 1250 | 1200 | 50 |\n\n范围不符行数：0。这些行的内容与来源不写入产物。缺失金额不作为零，不自动冲销或生成凭证。\n",
+    "contentHash": "d00d58137c1c4e117a013504491ef3a7f7fb5d4d3168db530f2d3c27178acb12"
+  },
+  "scope": "LOCAL_DOMAIN_COMPONENT_ONLY; no role UI, installed Skill, workflow or native artifact-store evidence"
+}

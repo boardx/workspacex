@@ -1,0 +1,18 @@
+
+> agentic-harness-template@ harness /workspace/workspacex
+> tsx .harness/scripts/cli.ts "eval" "--entity" "S086" "--version" "sha256:988b72199ef66688e1ef72c7159961c2732e0fea7c953aeac686fe4a9b36805a"
+
+eval S086 run S086-20261129T061157-cd371b (loopback)
+  subject skill@0.1.0|lb:s086-http-trial-runtime-0.1.0 sha256:988b72199ef66688e1ef72c7159961c2732e0fea7c953aeac686fe4a9b36805a
+  grader s086-field-presence-0.1.0  fixtures sha256:6ac8d2f260e0670ce19ee75b2cf3a0fff6d82ca5134a418b0e833feb73ab192d
+  E1     subject=error  S086_RUNTIME_NOT_CONFIGURED
+  E2     subject=error  S086_RUNTIME_NOT_CONFIGURED
+  E3     subject=error  S086_RUNTIME_NOT_CONFIGURED
+  E4     subject=error  S086_RUNTIME_NOT_CONFIGURED
+  E5     subject=error  S086_RUNTIME_NOT_CONFIGURED
+  E6     subject=error  S086_RUNTIME_NOT_CONFIGURED
+  E7     subject=error  S086_RUNTIME_NOT_CONFIGURED
+  E8     subject=error  S086_RUNTIME_NOT_CONFIGURED
+  subject 0/8 pass
+  report evals/work-stack/S086/reports/S086-20261129T061157-cd371b.json
+ ELIFECYCLE  Command failed with exit code 1.

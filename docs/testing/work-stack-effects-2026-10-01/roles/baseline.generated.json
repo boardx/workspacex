@@ -22,15 +22,15 @@
     "requirements/work-stack-v2/DIGITALHUMAN-COMPOSITION-MATRIX.md": "0931d0405468b60e34298f998d7f739d8e7603fe5a3e8b9fd63c85af3335acd9",
     "apps/api/src/domain/agent/official-role-packs.ts": "a27971cb8f9720a37da4d2afdba951f15eb10b4f97a95f7366131be20ab4e68a",
     "apps/api/src/domain/agent/official-role-skill-coordinates.generated.ts": "c8c5f7469b1a83a6aa6dd46f148b72096f0c6fb217310a3bd620043faf12646b",
-    "docs/testing/work-stack-effects-2026-10-01/skills-all/inventory.csv": "b759e51759d3b8c2b3141b37b9becc19f8c6058c20a6df0cbcf2baa3a0e01f15"
+    "docs/testing/work-stack-effects-2026-10-01/skills-all/inventory.csv": "7db1dcd06324a861e32b631098aa7bcffe4d33f7f8d326bfd0b2347a30cb82a6"
   },
   "counts": {
     "originalCatalog": 64,
     "engineeringMatrix": 60,
     "runtimeRoleSourceDefinitions": 7,
-    "specOnly": 53,
+    "specOnly": 52,
     "catalogOnly": 0,
-    "localBusinessComponentsNotIntegrated": 0,
+    "localBusinessComponentsNotIntegrated": 1,
     "candidateProductSourceDefinitions": 4,
     "controlledCandidateProductJourneys": 4,
     "historicalOrdinaryChatSamples": 7,
@@ -8885,8 +8885,21 @@
       "mission": "总账、分录、月结、对账、财务报表",
       "roadmapSourceRow": 33,
       "masterSourceRow": 33,
-      "sourceState": "SPEC_ONLY",
-      "localBusinessComponent": null,
+      "sourceState": "LOCAL_COMPONENT_NOT_INTEGRATED",
+      "localBusinessComponent": {
+        "scope": "LOCAL_DOMAIN_COMPONENT_RECEIPT_ONLY; this receipt alone is not installation, qualification, UI or role journey evidence",
+        "source": "apps/api/src/domain/work-content/reconciliation-draft.ts",
+        "unitPassed": 7,
+        "testEvidence": "docs/testing/work-stack-effects-2026-10-01/roles/local-components/tests.json",
+        "sample": "docs/testing/work-stack-effects-2026-10-01/roles/local-components/D032.json",
+        "artifact": {
+          "roleRef": "D032",
+          "artifact": "reconciliation-draft.md",
+          "contentHash": "d00d58137c1c4e117a013504491ef3a7f7fb5d4d3168db530f2d3c27178acb12",
+          "readback": "local-filesystem-only"
+        },
+        "reviewRequired": true
+      },
       "candidateProductDefinition": null,
       "candidateProductAssessment": {
         "technicalStatus": "NOT_RUN",

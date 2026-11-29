@@ -5,16 +5,16 @@
   "denominatorSourceSha256": "c9e028c37ace8f83a2afa21320fd944a2c3798ca72036275a0832cf582ce1244",
   "schemaDigestEncoding": "sha256(JSON.stringify(parsed metadata.work schema)); externalSchemaDigests hash available local JSON bytes, without claiming reference resolution",
   "uniqueSuiteSamples": {
-    "cases": 267,
-    "inputsValid": 267,
-    "outputsPresent": 248,
-    "outputsValid": 248,
+    "cases": 275,
+    "inputsValid": 275,
+    "outputsPresent": 256,
+    "outputsValid": 256,
     "missingOutputSamples": 19
   },
   "denominator": 200,
   "runtimeUnique": 84,
   "runtimeFiles": 90,
-  "suitePresent": 27,
+  "suitePresent": 28,
   "schemaCompiles": 28,
   "quality": "BLOCKED: compilation is not subject execution or model quality evidence",
   "rows": [
@@ -1615,7 +1615,7 @@
     {
       "stableId": "S086",
       "state": "COMPILES",
-      "suitePresent": false,
+      "suitePresent": true,
       "sources": [
         {
           "source": "skills/work-audit/audit-support/SKILL.md",
@@ -1623,14 +1623,14 @@
           "inputSchemaSha256": "c28f326011bcacbf779f9177df2a46a7a4ac3e5d505b4c7470fc31391bf596ec",
           "outputSchemaSha256": "250d35dba0b74975d03fd5b31706e78237a70a22f9b89ce9c97c4486891588b4",
           "externalSchemaDigests": [],
-          "casesSha256": null,
+          "casesSha256": "e10cf6a084ac23bacc3d7d828a2e350ec3b2c01a8f37bcd2e9ae7b939cd7c9a2",
           "state": "COMPILES",
           "issues": [],
           "samples": {
-            "cases": 0,
-            "inputsValid": 0,
-            "outputsPresent": 0,
-            "outputsValid": 0,
+            "cases": 8,
+            "inputsValid": 8,
+            "outputsPresent": 8,
+            "outputsValid": 8,
             "missingOutputSamples": 0,
             "issues": []
           }
@@ -3109,5 +3109,5 @@
       "sources": []
     }
   ],
-  "sourceSHA": "7770dc5109438908a1a91e376970ab5a95608c9a"
+  "sourceSHA": "5041828520bb577437b716cdc234b1ac89e03952"
 }

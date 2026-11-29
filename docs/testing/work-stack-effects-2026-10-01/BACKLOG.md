@@ -535,3 +535,21 @@ flowchart LR
 原64互斥来源计数7运行源码+53仅规格+0未集成本地组件+4候选产品定义=64；原受控角色业务样本2，候选受控产品旅程4单列。完整角色0/64、真实外部0、发布0，工程矩阵仍60；200 Skill严格状态仍0PASS/56FAIL/28BLOCKED/116NOT_IMPLEMENTED，仅S086作者文档路径增加，不因试跑把G4注册对象的NOT_RUN改PASS。旧D061/D063/D064固定字节、S0860.1.0与两份S010旧1.0.0及原分支12390756均保留。D003/W001角色决定、S003精确版本G5、S169、辅助503/uptime fetch failed、真实模型及发布前复核沿原边界，不在本批宣称已解。
 
 [round10原始证据](cloud-20261129/round10/README.md)含最终10份trace/145原PNG、初次失败另10份trace/PNG、真实版本门/试跑/SDK/PG JSON、命令与退出状态。下一批先按原S086专业契约完成suite、实际注册固定执行对象、有效无Skill基线与专业评审；D005安全sandbox镜像/seccomp与native回调、该注入端口及wx_artifact_publish组合；D032/D048各自全部精确依赖有效后才做正式窄旅程，不借S086候选跳过W038其他依赖。当前可交本地评审分支，不可发布；未推送、合并、部署、改生产授权、接真实CRM、付费模型、使用Mac或恢复AIDT。
+
+### CLOUD-R11：S086真实注册评测、G3/G4与G5红灯、D032业务内核（2026-11-29）
+
+从65b8da2a713e49a0bb8bce28e088845555c26156继续，同一云端分支；受测应用冻结5041828520bb577437b716cdc234b1ac89e03952。正式S086套件新增8份独立输入/期望、声明式grader、合成fixture，注册精确版本Runtime端口。可信组合根绑定后，经HTTP提交、真实PG排队、不可变版本读取、真实UDS sandbox服务/HttpSkillSandbox及L2进程执行原包脚本，ObjectStore保存实际产物，HTTP原提交人读回、其他提交人404。脚本生成上游受控，手动推进既有执行函数；不声称真实模型、L1无网络容器、原生call_skill或专业审计质量。
+
+固定S086 0.1.0 digest sha256:988b72199ef66688e1ef72c7159961c2732e0fea7c953aeac686fe4a9b36805a，实际正式评测8/8，源gate runner G0–G4机械pass，G5 fail/NO_BASELINE。gate命令exit0只表示G0–G4，不表示G5。默认CLI虽注册但未配置可信Runtime，仍exit1、0/8、S086_RUNTIME_NOT_CONFIGURED；红报告保留。--baseline真实exit2/report=null。当前自包含包tools=[]，既有基线契约要求至少一项工具，且没有合法同工具财务基线；保留契约，不借S003基线、不编造基准。套件只证明字段检查候选，不覆盖原专业Audit Support完整范围。
+
+普通组织管理员写gate-status真实403 WORK_EVAL_PLATFORM_ADMIN_REQUIRED，原PG门记录不变；candidate→verified实际409 WORK_EVAL_G5_NOT_PASSED。未种平台管理员、代审批或改晋升规则。真实运行与资格拒绝等6个文件58/58测试，8份正式eval是其中一个集成测试的样本，不能相加成66测试。初次测试错误预期管理员200而实际403，已修测试预期并保留失败记录。
+
+D032 / human/32新增独立本地对账内核：整数minor-unit、金额未知不等于0、币种分组、单边记录、重复引用歧义、真实差额、声明项目外来源抑制、Markdown和摘要随输入变化。新7/7、连同旧治理/政策内核21/21。样本和源码哈希在既有roles/local-components；没有安装S083、打通W033/W038、产品UI、实际银行/角色权限或持久化，因此仅本地组件，不计角色完整旅程。
+
+D005尝试原仓库完整sandbox镜像；依次修复隔离构建网络、既有代理和公有CA信任（不关TLS、不复制私钥、不改运行安全）。最终Docker vfs在32GB盘完整依赖分层时ENOSPC，镜像未成，不能执行安全native probe及普通用户原生CRM正向。仅精确清理本任务reclaimable cache和忽略的本轮Web构建缓存，保留原PG/Redis/MinIO镜像与代码证据，恢复约16GB可用。禁止以组件或会签回归替代全链；下一步需足够构建空间或等效节省分层的完整构建，然后原生安全probe→会话逐次许可→具名只读合成CRM→wx_artifact_publish→UI读回与审计。没有新增生产默认连接或授权。
+
+库存派生修正：suite输入摘要排除生成reports目录，仍校验suite/cases/grader/fixtures等所有作者输入及原机器编译器字节，不改G门或资格。重新运行全200严格schema：exit1，84个具manifest ID/90份manifest，28套suite、28可编译；275输入有效、256输出有效、19缺输出样本，不能当运行成功。注册对象2；严格状态仍0PASS/56FAIL/28BLOCKED/116NOT_IMPLEMENTED。旧运行索引因源码变化显示STALE_EVIDENCE，不改成真实模型已验证。S010两份1.0.0及S086原0.1.0字节保持，新版本工作未冒充完成。
+
+64互斥来源现7运行源码+52仅规格+1未集成本地组件D032+4候选产品定义；原角色受控业务2，候选产品受控4，历史聊天7另列；完整0/64、真实外部0、发布0。D003/W001角色决策、S003精确G5、S169、辅助503/uptime、真实模型及发布前复核仍待核。当前可交本地评审测试分支，不可发布。原始结果、失败、命令、截图/trace与后续动作见[round11证据附件](cloud-20261129/round11/README.md)，只此BACKLOG维护任务结论。
+
+本轮最终标准浏览器同冻结应用源码10/10通过（含受控D002/W001、D003/W029、D005拒绝/配置边界及四治理候选回归）；没有新增正式角色计数。API/Web typecheck和API完整lint exit0；证据设施12/12、派生库存与角色--check exit0。原始trace 10 份、PNG 145 个（含附件重复）在round11/browser，初次构建零用例失败另留证。旧分支12390756保持，隔离资源正常清理。

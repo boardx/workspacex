@@ -1,0 +1,79 @@
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 14.26kB done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/python:3.11-slim
+#2 DONE 0.4s
+
+#3 [internal] load metadata for docker.io/library/node:22-slim
+#3 DONE 0.5s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 2B done
+#4 DONE 0.0s
+
+#5 [build-dependencies 1/5] FROM docker.io/library/node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
+#5 CACHED
+
+#6 [analysis 1/3] FROM docker.io/library/python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34
+#6 DONE 0.0s
+
+#7 [internal] load build context
+#7 transferring context: 1.38kB done
+#7 DONE 0.0s
+
+#8 [analysis 2/3] COPY analysis/requirements.lock /tmp/analysis-requirements.lock
+#8 CACHED
+
+#9 [build-dependencies 3/5] WORKDIR /build
+#9 CACHED
+
+#10 [build-dependencies 2/5] RUN node -e "require('node:fs').writeFileSync('/tmp/ca-certificates.crt', require('node:tls').rootCertificates.join('\n') + '\n')"
+#10 CACHED
+
+#11 [build-dependencies 4/5] COPY package.json package-lock.json ./
+#11 CACHED
+
+#12 [build-dependencies 5/5] RUN npm_config_registry="https://registry.npmjs.org" npm ci
+#12 ...
+
+#13 [analysis 3/3] RUN --mount=type=cache,target=/root/.cache/pip PIP_INDEX_URL="https://pypi.org/simple" pip install --only-binary=:all: --require-hashes       --target /analysis -r /tmp/analysis-requirements.lock  && PIP_INDEX_URL="https://pypi.org/simple" pip download --only-binary=:all: --require-hashes --no-deps       --platform manylinux_2_28_x86_64 --platform manylinux2014_x86_64       --python-version 311 --implementation cp --abi cp311       --dest /tmp/analysis-amd64 -r /tmp/analysis-requirements.lock
+#13 8.224 WARNING: Retrying (Retry(total=4, connect=None, read=None, redirect=None, status=None)) after connection broken by 'SSLError(SSLCertVerificationError(1, '[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate in certificate chain (_ssl.c:1018)'))': /simple/cffi/
+#13 8.754 WARNING: Retrying (Retry(total=3, connect=None, read=None, redirect=None, status=None)) after connection broken by 'SSLError(SSLCertVerificationError(1, '[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate in certificate chain (_ssl.c:1018)'))': /simple/cffi/
+#13 9.822 WARNING: Retrying (Retry(total=2, connect=None, read=None, redirect=None, status=None)) after connection broken by 'SSLError(SSLCertVerificationError(1, '[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate in certificate chain (_ssl.c:1018)'))': /simple/cffi/
+#13 11.91 WARNING: Retrying (Retry(total=1, connect=None, read=None, redirect=None, status=None)) after connection broken by 'SSLError(SSLCertVerificationError(1, '[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate in certificate chain (_ssl.c:1018)'))': /simple/cffi/
+#13 15.97 WARNING: Retrying (Retry(total=0, connect=None, read=None, redirect=None, status=None)) after connection broken by 'SSLError(SSLCertVerificationError(1, '[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate in certificate chain (_ssl.c:1018)'))': /simple/cffi/
+#13 16.02 Could not fetch URL https://pypi.org/simple/cffi/: There was a problem confirming the ssl certificate: HTTPSConnectionPool(host='pypi.org', port=443): Max retries exceeded with url: /simple/cffi/ (Caused by SSLError(SSLCertVerificationError(1, '[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate in certificate chain (_ssl.c:1018)'))) - skipping
+#13 16.05 ERROR: Could not find a version that satisfies the requirement cffi==2.1.1 (from versions: none)
+#13 16.05 ERROR: No matching distribution found for cffi==2.1.1
+#13 16.09 Could not fetch URL https://pypi.org/simple/pip/: There was a problem confirming the ssl certificate: HTTPSConnectionPool(host='pypi.org', port=443): Max retries exceeded with url: /simple/pip/ (Caused by SSLError(SSLCertVerificationError(1, '[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate in certificate chain (_ssl.c:1018)'))) - skipping
+#13 ERROR: process "/bin/sh -c PIP_INDEX_URL=\"$PYPI_INDEX_URL\" pip install --only-binary=:all: --require-hashes       --target /analysis -r /tmp/analysis-requirements.lock  && PIP_INDEX_URL=\"$PYPI_INDEX_URL\" pip download --only-binary=:all: --require-hashes --no-deps       --platform manylinux_2_28_x86_64 --platform manylinux2014_x86_64       --python-version 311 --implementation cp --abi cp311       --dest /tmp/analysis-amd64 -r /tmp/analysis-requirements.lock" did not complete successfully: exit code: 1
+
+#12 [build-dependencies 5/5] RUN npm_config_registry="https://registry.npmjs.org" npm ci
+#12 CANCELED
+------
+ > [analysis 3/3] RUN --mount=type=cache,target=/root/.cache/pip PIP_INDEX_URL="https://pypi.org/simple" pip install --only-binary=:all: --require-hashes       --target /analysis -r /tmp/analysis-requirements.lock  && PIP_INDEX_URL="https://pypi.org/simple" pip download --only-binary=:all: --require-hashes --no-deps       --platform manylinux_2_28_x86_64 --platform manylinux2014_x86_64       --python-version 311 --implementation cp --abi cp311       --dest /tmp/analysis-amd64 -r /tmp/analysis-requirements.lock:
+8.224 WARNING: Retrying (Retry(total=4, connect=None, read=None, redirect=None, status=None)) after connection broken by 'SSLError(SSLCertVerificationError(1, '[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate in certificate chain (_ssl.c:1018)'))': /simple/cffi/
+8.754 WARNING: Retrying (Retry(total=3, connect=None, read=None, redirect=None, status=None)) after connection broken by 'SSLError(SSLCertVerificationError(1, '[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate in certificate chain (_ssl.c:1018)'))': /simple/cffi/
+9.822 WARNING: Retrying (Retry(total=2, connect=None, read=None, redirect=None, status=None)) after connection broken by 'SSLError(SSLCertVerificationError(1, '[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate in certificate chain (_ssl.c:1018)'))': /simple/cffi/
+11.91 WARNING: Retrying (Retry(total=1, connect=None, read=None, redirect=None, status=None)) after connection broken by 'SSLError(SSLCertVerificationError(1, '[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate in certificate chain (_ssl.c:1018)'))': /simple/cffi/
+15.97 WARNING: Retrying (Retry(total=0, connect=None, read=None, redirect=None, status=None)) after connection broken by 'SSLError(SSLCertVerificationError(1, '[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate in certificate chain (_ssl.c:1018)'))': /simple/cffi/
+16.02 Could not fetch URL https://pypi.org/simple/cffi/: There was a problem confirming the ssl certificate: HTTPSConnectionPool(host='pypi.org', port=443): Max retries exceeded with url: /simple/cffi/ (Caused by SSLError(SSLCertVerificationError(1, '[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate in certificate chain (_ssl.c:1018)'))) - skipping
+16.05 ERROR: Could not find a version that satisfies the requirement cffi==2.1.1 (from versions: none)
+16.05 ERROR: No matching distribution found for cffi==2.1.1
+16.09 Could not fetch URL https://pypi.org/simple/pip/: There was a problem confirming the ssl certificate: HTTPSConnectionPool(host='pypi.org', port=443): Max retries exceeded with url: /simple/pip/ (Caused by SSLError(SSLCertVerificationError(1, '[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate in certificate chain (_ssl.c:1018)'))) - skipping
+------
+Dockerfile:44
+--------------------
+  43 |     COPY analysis/requirements.lock /tmp/analysis-requirements.lock
+  44 | >>> RUN --mount=type=cache,target=/root/.cache/pip PIP_INDEX_URL="$PYPI_INDEX_URL" pip install --only-binary=:all: --require-hashes \
+  45 | >>>       --target /analysis -r /tmp/analysis-requirements.lock \
+  46 | >>>  && PIP_INDEX_URL="$PYPI_INDEX_URL" pip download --only-binary=:all: --require-hashes --no-deps \
+  47 | >>>       --platform manylinux_2_28_x86_64 --platform manylinux2014_x86_64 \
+  48 | >>>       --python-version 311 --implementation cp --abi cp311 \
+  49 | >>>       --dest /tmp/analysis-amd64 -r /tmp/analysis-requirements.lock
+  50 |     
+--------------------
+ERROR: failed to build: failed to solve: process "/bin/sh -c PIP_INDEX_URL=\"$PYPI_INDEX_URL\" pip install --only-binary=:all: --require-hashes       --target /analysis -r /tmp/analysis-requirements.lock  && PIP_INDEX_URL=\"$PYPI_INDEX_URL\" pip download --only-binary=:all: --require-hashes --no-deps       --platform manylinux_2_28_x86_64 --platform manylinux2014_x86_64       --python-version 311 --implementation cp --abi cp311       --dest /tmp/analysis-amd64 -r /tmp/analysis-requirements.lock" did not complete successfully: exit code: 1

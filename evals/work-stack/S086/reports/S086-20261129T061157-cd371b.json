@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "runId": "S086-20261129T061157-cd371b",
+  "stableId": "S086",
+  "subjectVersionDigest": "sha256:988b72199ef66688e1ef72c7159961c2732e0fea7c953aeac686fe4a9b36805a",
+  "subjectVersionLabel": "skill@0.1.0|lb:s086-http-trial-runtime-0.1.0",
+  "fixturesDigest": "sha256:6ac8d2f260e0670ce19ee75b2cf3a0fff6d82ca5134a418b0e833feb73ab192d",
+  "suiteDigest": "sha256:7cb6394780efe513ef9cc68383b4e56ebd08ba3d4855198c2e1c3116a37ac9e4",
+  "graderVersion": "s086-field-presence-0.1.0",
+  "lane": "loopback",
+  "partial": false,
+  "subject": {
+    "results": [
+      {
+        "caseId": "E1",
+        "outcome": "error",
+        "reason": "S086_RUNTIME_NOT_CONFIGURED",
+        "durationMs": 1
+      },
+      {
+        "caseId": "E2",
+        "outcome": "error",
+        "reason": "S086_RUNTIME_NOT_CONFIGURED",
+        "durationMs": 0
+      },
+      {
+        "caseId": "E3",
+        "outcome": "error",
+        "reason": "S086_RUNTIME_NOT_CONFIGURED",
+        "durationMs": 1
+      },
+      {
+        "caseId": "E4",
+        "outcome": "error",
+        "reason": "S086_RUNTIME_NOT_CONFIGURED",
+        "durationMs": 0
+      },
+      {
+        "caseId": "E5",
+        "outcome": "error",
+        "reason": "S086_RUNTIME_NOT_CONFIGURED",
+        "durationMs": 0
+      },
+      {
+        "caseId": "E6",
+        "outcome": "error",
+        "reason": "S086_RUNTIME_NOT_CONFIGURED",
+        "durationMs": 0
+      },
+      {
+        "caseId": "E7",
+        "outcome": "error",
+        "reason": "S086_RUNTIME_NOT_CONFIGURED",
+        "durationMs": 0
+      },
+      {
+        "caseId": "E8",
+        "outcome": "error",
+        "reason": "S086_RUNTIME_NOT_CONFIGURED",
+        "durationMs": 0
+      }
+    ],
+    "passed": 0,
+    "total": 8
+  },
+  "baseline": null,
+  "startedAt": "2026-11-29T06:11:57.960Z",
+  "finishedAt": "2026-11-29T06:11:57.962Z"
+}

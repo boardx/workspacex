@@ -1,0 +1,560 @@
+[
+  {
+    "CreatedAt": "2026-11-29 06:12:27.462604002 +0000 UTC",
+    "Description": "mount / from exec /bin/sh -c export PIP_CERT=/run/secrets/cloud_build_ca SSL_CERT_FILE=/run/secrets/cloud_build_ca REQUESTS_CA_BUNDLE=/run/secrets/cloud_build_ca CURL_CA_BUNDLE=/run/secrets/cloud_build_ca NODE_EXTRA_CA_CERTS=/run/secrets/cloud_build_ca; echo \"910a3152dfc32dfa63db8d1dc8bac55c526bb9ae4729274dd76d41524894c9fd  /font/AnalysisSans.ttf\" | sha256sum --check --strict",
+    "ID": "20ujpv3qav8sea0262rsd4df0",
+    "LastUsedAt": "43 seconds ago",
+    "Mutable": false,
+    "Parents": [
+      "ddehog15kz9y12hwo76qphmci"
+    ],
+    "Reclaimable": true,
+    "Shared": false,
+    "Size": "0B",
+    "Type": "regular",
+    "UsageCount": 1
+  },
+  {
+    "CreatedAt": "2026-11-29 06:11:42.06634751 +0000 UTC",
+    "Description": "[build-dependencies 3/5] WORKDIR /build",
+    "ID": "5kfqa3izgllpp4ur54o9m6b6x",
+    "LastUsedAt": "43 seconds ago",
+    "Mutable": false,
+    "Parents": [
+      "nosrc388m055hvbp681eaot89"
+    ],
+    "Reclaimable": true,
+    "Shared": false,
+    "Size": "0B",
+    "Type": "regular",
+    "UsageCount": 1
+  },
+  {
+    "CreatedAt": "2026-11-29 06:11:38.798246217 +0000 UTC",
+    "Description": "pulled from docker.io/library/node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb",
+    "ID": "7exoscsk2ow4nur8k5qelijjo",
+    "LastUsedAt": "4 minutes ago",
+    "Mutable": false,
+    "Parents": [
+      "mg48c61553ixvy6gwbfi2map2"
+    ],
+    "Reclaimable": true,
+    "Shared": false,
+    "Size": "0B",
+    "Type": "regular",
+    "UsageCount": 1
+  },
+  {
+    "CreatedAt": "2026-11-29 06:11:37.125957842 +0000 UTC",
+    "Description": "pulled from docker.io/library/python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34",
+    "ID": "b61bezaz58rs0b7mmftsky91o",
+    "LastUsedAt": "4 minutes ago",
+    "Mutable": false,
+    "Parents": [
+      "ws037hfv6z6fwo73dsx5okdz4"
+    ],
+    "Reclaimable": true,
+    "Shared": false,
+    "Size": "0B",
+    "Type": "regular",
+    "UsageCount": 1
+  },
+  {
+    "CreatedAt": "2026-11-29 06:11:27.800950406 +0000 UTC",
+    "Description": "local source for context",
+    "ID": "ehsswgz329keb9bhttxyh946j",
+    "LastUsedAt": "43 seconds ago",
+    "Mutable": true,
+    "Parents": null,
+    "Reclaimable": true,
+    "Shared": false,
+    "Size": "0B",
+    "Type": "source.local",
+    "UsageCount": 1
+  },
+  {
+    "CreatedAt": "2026-11-29 06:11:37.13014876 +0000 UTC",
+    "Description": "pulled from docker.io/library/python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34",
+    "ID": "im4d03k3pdujgvjjvbyjnx1va",
+    "LastUsedAt": "4 minutes ago",
+    "Mutable": false,
+    "Parents": [
+      "b61bezaz58rs0b7mmftsky91o"
+    ],
+    "Reclaimable": true,
+    "Shared": false,
+    "Size": "0B",
+    "Type": "regular",
+    "UsageCount": 1
+  },
+  {
+    "CreatedAt": "2026-11-29 06:11:38.793904786 +0000 UTC",
+    "Description": "pulled from docker.io/library/node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb",
+    "ID": "mg48c61553ixvy6gwbfi2map2",
+    "LastUsedAt": "4 minutes ago",
+    "Mutable": false,
+    "Parents": [
+      "w4q2u95sw8w9um00e2bs0l1b0"
+    ],
+    "Reclaimable": true,
+    "Shared": false,
+    "Size": "0B",
+    "Type": "regular",
+    "UsageCount": 1
+  },
+  {
+    "CreatedAt": "2026-11-29 06:11:58.032410435 +0000 UTC",
+    "Description": "[runtime-dependencies  3/19] WORKDIR /opt/sandbox",
+    "ID": "orqzery15dck31wrdep2ffh5x",
+    "LastUsedAt": "43 seconds ago",
+    "Mutable": false,
+    "Parents": [
+      "yzjm864nbtqtqs8x3cq2uleyt"
+    ],
+    "Reclaimable": true,
+    "Shared": false,
+    "Size": "0B",
+    "Type": "regular",
+    "UsageCount": 1
+  },
+  {
+    "CreatedAt": "2026-11-29 06:11:38.801869834 +0000 UTC",
+    "Description": "pulled from docker.io/library/node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb",
+    "ID": "sanq9bphy622sywf5k2k1beyh",
+    "LastUsedAt": "4 minutes ago",
+    "Mutable": false,
+    "Parents": [
+      "7exoscsk2ow4nur8k5qelijjo"
+    ],
+    "Reclaimable": true,
+    "Shared": false,
+    "Size": "0B",
+    "Type": "regular",
+    "UsageCount": 1
+  },
+  {
+    "CreatedAt": "2026-11-29 06:11:38.8054585 +0000 UTC",
+    "Description": "pulled from docker.io/library/node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb",
+    "ID": "u7i5lnj7pds2fecvne3fsa0f4",
+    "LastUsedAt": "43 seconds ago",
+    "Mutable": false,
+    "Parents": [
+      "sanq9bphy622sywf5k2k1beyh"
+    ],
+    "Reclaimable": true,
+    "Shared": false,
+    "Size": "0B",
+    "Type": "regular",
+    "UsageCount": 1
+  },
+  {
+    "CreatedAt": "2026-11-29 06:11:38.790917611 +0000 UTC",
+    "Description": "pulled from docker.io/library/node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb",
+    "ID": "w4q2u95sw8w9um00e2bs0l1b0",
+    "LastUsedAt": "4 minutes ago",
+    "Mutable": false,
+    "Parents": null,
+    "Reclaimable": true,
+    "Shared": false,
+    "Size": "0B",
+    "Type": "regular",
+    "UsageCount": 1
+  },
+  {
+    "CreatedAt": "2026-11-29 06:11:37.122519434 +0000 UTC",
+    "Description": "pulled from docker.io/library/python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34",
+    "ID": "ws037hfv6z6fwo73dsx5okdz4",
+    "LastUsedAt": "4 minutes ago",
+    "Mutable": false,
+    "Parents": null,
+    "Reclaimable": true,
+    "Shared": false,
+    "Size": "0B",
+    "Type": "regular",
+    "UsageCount": 1
+  },
+  {
+    "CreatedAt": "2026-11-29 06:11:37.134560826 +0000 UTC",
+    "Description": "pulled from docker.io/library/python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34",
+    "ID": "xpsfq6fwfudhgrmke6getwsv1",
+    "LastUsedAt": "43 seconds ago",
+    "Mutable": false,
+    "Parents": [
+      "im4d03k3pdujgvjjvbyjnx1va"
+    ],
+    "Reclaimable": true,
+    "Shared": false,
+    "Size": "0B",
+    "Type": "regular",
+    "UsageCount": 1
+  },
+  {
+    "CreatedAt": "2026-11-29 06:12:35.767733717 +0000 UTC",
+    "Description": "[analysis-font 4/4] COPY analysis/AnalysisSans.NOTICE /font/NOTICE",
+    "ID": "wfsy42rw04hxw8bxcmriam6lg",
+    "LastUsedAt": "43 seconds ago",
+    "Mutable": true,
+    "Parents": [
+      "s9sxs9mtfrz4kb0p8p4ko4d9x"
+    ],
+    "Reclaimable": true,
+    "Shared": false,
+    "Size": "966B",
+    "Type": "regular",
+    "UsageCount": 1
+  },
+  {
+    "CreatedAt": "2026-11-29 06:14:35.028063176 +0000 UTC",
+    "Description": "[runtime-dependencies  8/19] COPY scripts/materialize-office-config.py ./scripts/materialize-office-config.py",
+    "ID": "fnrbpsocpljvr3dcl447hxtf4",
+    "LastUsedAt": "43 seconds ago",
+    "Mutable": false,
+    "Parents": [
+      "xbhtlf31wjel5b7eqrxjbks4o"
+    ],
+    "Reclaimable": true,
+    "Shared": false,
+    "Size": "1.121kB",
+    "Type": "regular",
+    "UsageCount": 1
+  },
+  {
+    "CreatedAt": "2026-11-29 06:15:05.834590475 +0000 UTC",
+    "Description": "[runtime-dependencies 14/19] COPY security/generate-seccomp.py ./security/generate-seccomp.py",
+    "ID": "x79khmnubiy7d5pcr5whfejbr",
+    "LastUsedAt": "43 seconds ago",
+    "Mutable": false,
+    "Parents": [
+      "t7r1dlqxhixogkfdsaqyedq3g"
+    ],
+    "Reclaimable": true,
+    "Shared": false,
+    "Size": "1.733kB",
+    "Type": "regular",
+    "UsageCount": 1
+  },
+  {
+    "CreatedAt": "2026-11-29 06:12:31.904875689 +0000 UTC",
+    "Description": "[analysis-font 3/4] COPY analysis/font-LICENSE /font/LICENSE",
+    "ID": "s9sxs9mtfrz4kb0p8p4ko4d9x",
+    "LastUsedAt": "43 seconds ago",
+    "Mutable": false,
+    "Parents": [
+      "20ujpv3qav8sea0262rsd4df0"
+    ],
+    "Reclaimable": true,
+    "Shared": false,
+    "Size": "4.301kB",
+    "Type": "regular",
+    "UsageCount": 1
+  },
+  {
+    "CreatedAt": "2026-11-29 06:11:25.797607592 +0000 UTC",
+    "Description": "local source for dockerfile",
+    "ID": "t5udk0cxmj4h8o4uvs5ogkdts",
+    "LastUsedAt": "43 seconds ago",
+    "Mutable": true,
+    "Parents": null,
+    "Reclaimable": true,
+    "Shared": false,
+    "Size": "18.85kB",
+    "Type": "source.local",
+    "UsageCount": 1
+  },
+  {
+    "CreatedAt": "2026-11-29 06:15:01.414989745 +0000 UTC",
+    "Description": "mount / from exec /bin/sh -c export PIP_CERT=/run/secrets/cloud_build_ca SSL_CERT_FILE=/run/secrets/cloud_build_ca REQUESTS_CA_BUNDLE=/run/secrets/cloud_build_ca CURL_CA_BUNDLE=/run/secrets/cloud_build_ca NODE_EXTRA_CA_CERTS=/run/secrets/cloud_build_ca; OPENBLAS_NUM_THREADS=1 python3 -c \"import numpy, pandas, matplotlib, seaborn, openpyxl; print('offline analysis dependencies available')\"",
+    "ID": "t7r1dlqxhixogkfdsaqyedq3g",
+    "LastUsedAt": "43 seconds ago",
+    "Mutable": false,
+    "Parents": [
+      "mlhlep7rk5zeq2y0132qbd5ce"
+    ],
+    "Reclaimable": true,
+    "Shared": false,
+    "Size": "32.39kB",
+    "Type": "regular",
+    "UsageCount": 1
+  },
+  {
+    "CreatedAt": "2026-11-29 06:12:02.788577754 +0000 UTC",
+    "Description": "mount / from exec /bin/sh -c export PIP_CERT=/run/secrets/cloud_build_ca SSL_CERT_FILE=/run/secrets/cloud_build_ca REQUESTS_CA_BUNDLE=/run/secrets/cloud_build_ca CURL_CA_BUNDLE=/run/secrets/cloud_build_ca NODE_EXTRA_CA_CERTS=/run/secrets/cloud_build_ca; ./node_modules/.bin/tsc src/*.ts src/session/*.ts       --types node --module NodeNext --moduleResolution NodeNext       --target ES2022 --strict --skipLibCheck       --outDir dist",
+    "ID": "l5btam9634vgp3h64beda9vjz",
+    "LastUsedAt": "43 seconds ago",
+    "Mutable": true,
+    "Parents": [
+      "kai72z9xduyy2kw9k5gvxgkkv"
+    ],
+    "Reclaimable": true,
+    "Shared": false,
+    "Size": "77.36kB",
+    "Type": "regular",
+    "UsageCount": 1
+  },
+  {
+    "CreatedAt": "2026-11-29 06:11:58.184028139 +0000 UTC",
+    "Description": "[build 1/2] COPY src ./src",
+    "ID": "kai72z9xduyy2kw9k5gvxgkkv",
+    "LastUsedAt": "43 seconds ago",
+    "Mutable": false,
+    "Parents": [
+      "cnuhbnryobdttj4f3dr4bmoxo"
+    ],
+    "Reclaimable": true,
+    "Shared": false,
+    "Size": "88.95kB",
+    "Type": "regular",
+    "UsageCount": 1
+  },
+  {
+    "CreatedAt": "2026-11-29 06:11:38.861837546 +0000 UTC",
+    "Description": "[analysis 2/3] COPY analysis/requirements.lock /tmp/analysis-requirements.lock",
+    "ID": "41atzz2ahvkqpbwx0juma38y3",
+    "LastUsedAt": "43 seconds ago",
+    "Mutable": false,
+    "Parents": [
+      "xpsfq6fwfudhgrmke6getwsv1"
+    ],
+    "Reclaimable": true,
+    "Shared": false,
+    "Size": "91.26kB",
+    "Type": "regular",
+    "UsageCount": 1
+  },
+  {
+    "CreatedAt": "2026-11-29 06:14:55.358334472 +0000 UTC",
+    "Description": "[runtime-dependencies 12/19] COPY analysis/requirements.lock ./analysis/requirements.lock",
+    "ID": "mlhlep7rk5zeq2y0132qbd5ce",
+    "LastUsedAt": "43 seconds ago",
+    "Mutable": false,
+    "Parents": [
+      "ukytp93db59jtkvg6tm1z0vzj"
+    ],
+    "Reclaimable": true,
+    "Shared": false,
+    "Size": "91.26kB",
+    "Type": "regular",
+    "UsageCount": 1
+  },
+  {
+    "CreatedAt": "2026-11-29 06:11:43.706519534 +0000 UTC",
+    "Description": "[build-dependencies 4/5] COPY package.json package-lock.json ./",
+    "ID": "250fbsjabyvgzxcuygchqpf9x",
+    "LastUsedAt": "43 seconds ago",
+    "Mutable": false,
+    "Parents": [
+      "5kfqa3izgllpp4ur54o9m6b6x"
+    ],
+    "Reclaimable": true,
+    "Shared": false,
+    "Size": "128.4kB",
+    "Type": "regular",
+    "UsageCount": 1
+  },
+  {
+    "CreatedAt": "2026-11-29 06:12:00.264452427 +0000 UTC",
+    "Description": "[runtime-dependencies  4/19] COPY package.json package-lock.json ./",
+    "ID": "ryb7mu1ssht4lynb81go0asco",
+    "LastUsedAt": "43 seconds ago",
+    "Mutable": false,
+    "Parents": [
+      "orqzery15dck31wrdep2ffh5x"
+    ],
+    "Reclaimable": true,
+    "Shared": false,
+    "Size": "128.4kB",
+    "Type": "regular",
+    "UsageCount": 1
+  },
+  {
+    "CreatedAt": "2026-11-29 06:11:40.329185182 +0000 UTC",
+    "Description": "mount / from exec /bin/sh -c export PIP_CERT=/run/secrets/cloud_build_ca SSL_CERT_FILE=/run/secrets/cloud_build_ca REQUESTS_CA_BUNDLE=/run/secrets/cloud_build_ca CURL_CA_BUNDLE=/run/secrets/cloud_build_ca NODE_EXTRA_CA_CERTS=/run/secrets/cloud_build_ca; node -e \"require('node:fs').writeFileSync('/tmp/ca-certificates.crt', require('node:tls').rootCertificates.join('\\\\n') + '\\\\n')\"",
+    "ID": "nosrc388m055hvbp681eaot89",
+    "LastUsedAt": "43 seconds ago",
+    "Mutable": false,
+    "Parents": [
+      "u7i5lnj7pds2fecvne3fsa0f4"
+    ],
+    "Reclaimable": true,
+    "Shared": false,
+    "Size": "176kB",
+    "Type": "regular",
+    "UsageCount": 1
+  },
+  {
+    "CreatedAt": "2026-11-29 06:11:56.516021919 +0000 UTC",
+    "Description": "[runtime-dependencies  2/19] COPY --from=build-dependencies /tmp/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt",
+    "ID": "yzjm864nbtqtqs8x3cq2uleyt",
+    "LastUsedAt": "43 seconds ago",
+    "Mutable": false,
+    "Parents": [
+      "u7i5lnj7pds2fecvne3fsa0f4"
+    ],
+    "Reclaimable": true,
+    "Shared": false,
+    "Size": "176kB",
+    "Type": "regular",
+    "UsageCount": 1
+  },
+  {
+    "CreatedAt": "2026-11-29 06:14:39.719694767 +0000 UTC",
+    "Description": "mount / from exec /bin/sh -c export PIP_CERT=/run/secrets/cloud_build_ca SSL_CERT_FILE=/run/secrets/cloud_build_ca REQUESTS_CA_BUNDLE=/run/secrets/cloud_build_ca CURL_CA_BUNDLE=/run/secrets/cloud_build_ca NODE_EXTRA_CA_CERTS=/run/secrets/cloud_build_ca; python3 scripts/materialize-office-config.py",
+    "ID": "6eofd9rm15s73n56wegda8yi8",
+    "LastUsedAt": "43 seconds ago",
+    "Mutable": false,
+    "Parents": [
+      "fnrbpsocpljvr3dcl447hxtf4"
+    ],
+    "Reclaimable": true,
+    "Shared": false,
+    "Size": "3.39MB",
+    "Type": "regular",
+    "UsageCount": 1
+  },
+  {
+    "CreatedAt": "2026-11-29 06:12:23.243536345 +0000 UTC",
+    "Description": "[analysis-font 1/4] COPY analysis/AnalysisSans.ttf /font/AnalysisSans.ttf",
+    "ID": "ddehog15kz9y12hwo76qphmci",
+    "LastUsedAt": "43 seconds ago",
+    "Mutable": false,
+    "Parents": [
+      "n1yx8c3jskzc23cl6ymcpoidq"
+    ],
+    "Reclaimable": true,
+    "Shared": false,
+    "Size": "7.336MB",
+    "Type": "regular",
+    "UsageCount": 1
+  },
+  {
+    "CreatedAt": "2026-11-29 06:14:50.884205006 +0000 UTC",
+    "Description": "[runtime-dependencies 11/19] COPY --from=analysis-font /font /usr/share/fonts/workspacex/analysis",
+    "ID": "ukytp93db59jtkvg6tm1z0vzj",
+    "LastUsedAt": "43 seconds ago",
+    "Mutable": false,
+    "Parents": [
+      "tgtisj4yvua0o7edqg9s7ohym"
+    ],
+    "Reclaimable": true,
+    "Shared": false,
+    "Size": "7.341MB",
+    "Type": "regular",
+    "UsageCount": 1
+  },
+  {
+    "CreatedAt": "2026-11-29 06:11:27.827596934 +0000 UTC",
+    "Description": "local source for context",
+    "ID": "tvh1nx062hzaobu21jtxm15bs",
+    "LastUsedAt": "43 seconds ago",
+    "Mutable": true,
+    "Parents": null,
+    "Reclaimable": true,
+    "Shared": false,
+    "Size": "7.672MB",
+    "Type": "source.local",
+    "UsageCount": 1
+  },
+  {
+    "CreatedAt": "2026-11-29 06:13:36.157292836 +0000 UTC",
+    "Description": "mount / from exec /bin/sh -c export PIP_CERT=/run/secrets/cloud_build_ca SSL_CERT_FILE=/run/secrets/cloud_build_ca REQUESTS_CA_BUNDLE=/run/secrets/cloud_build_ca CURL_CA_BUNDLE=/run/secrets/cloud_build_ca NODE_EXTRA_CA_CERTS=/run/secrets/cloud_build_ca; sed -Ei \"s#https?://deb.debian.org#${APT_MIRROR}#g\" /etc/apt/sources.list.d/debian.sources  && apt-get -o Acquire::https::CaInfo=/run/secrets/cloud_build_ca update  && apt-get -o Acquire::https::CaInfo=/run/secrets/cloud_build_ca install -y --no-install-recommends ca-certificates fonts-noto-cjk fonttools python3 bubblewrap bash  && mkdir -p /usr/share/fonts/workspacex  && python3 -c \"from fontTools.ttLib import TTCollection; ttc = TTCollection('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc', lazy=True); name = lambda x: (x['name'].getDebugName(6) or '').lower(); f = next(x for x in ttc.fonts if 'sc-' in name(x) and 'mono' not in name(x)); f.save('/tmp/noto-sc-full.otf'); print('extracted', f['name'].getDebugName(6))\"  && python3 -c \"chars = [chr(c) for c in range(0x20, 0x7F)] + list('\u3000\uff0c\u3002\u3001\uff1b\uff1a\uff1f\uff01\u201c\u201d\u2018\u2019\uff08\uff09\u300a\u300b\u3010\u3011\u2026\u2014\uff5e\u00b7\u00a5\uff05\u2103\u00d7\u00f7\u00b1\u00b0\u00a7\u2116') + [chr(c) for c in range(0x4E00, 0xA000)]; open('/tmp/charset.txt', 'w', encoding='utf-8').write(''.join(dict.fromkeys(chars))); print('charset', len(set(chars)))\"  && pyftsubset /tmp/noto-sc-full.otf --text-file=/tmp/charset.txt       --output-file=/usr/share/fonts/workspacex/NotoSansSC-Common.otf       --layout-features='' --no-hinting --desubroutinize --drop-tables+=DSIG  && rm -f /tmp/noto-sc-full.otf /tmp/charset.txt  && apt-get -o Acquire::https::CaInfo=/run/secrets/cloud_build_ca purge -y fonts-noto-cjk fonttools  && apt-get -o Acquire::https::CaInfo=/run/secrets/cloud_build_ca autoremove -y  && rm -rf /var/lib/apt/lists/*  && node -e \"const fontkit = require('/opt/sandbox/node_modules/@pdf-lib/fontkit'); const fs = require('fs'); const path = '/usr/share/fonts/workspacex/NotoSansSC-Common.otf'; const bytes = fs.readFileSync(path); const font = fontkit.create(bytes); if (font.fonts) throw new Error('font is a collection; pdf-lib embedFont will reject it'); const sample = '\u5b63\u5ea6\u7ecf\u8425\u56de\u987e 2026 Q3 mixed English 18% \uff08\u4e2d\u82f1\u6587\uff09\u6dfc\u5586'; const missing = [...new Set(sample)].filter((ch) => ch !== ' ' && (font.glyphsForString(ch)[0] || {}).id === 0); if (missing.length) throw new Error('font is missing glyphs for: ' + missing.join('')); console.log('CJK font OK', (bytes.length / 1048576).toFixed(1) + 'MB', font.postscriptName)\"",
+    "ID": "6tcs653v2o1ytfm58e8m7w5q8",
+    "LastUsedAt": "43 seconds ago",
+    "Mutable": false,
+    "Parents": [
+      "xne0di7j16a5sjafpyo31irk9"
+    ],
+    "Reclaimable": true,
+    "Shared": false,
+    "Size": "52.15MB",
+    "Type": "regular",
+    "UsageCount": 1
+  },
+  {
+    "CreatedAt": "2026-11-29 06:11:39.789353884 +0000 UTC",
+    "Description": "cached mount /root/.cache/pip from exec /bin/sh -c export PIP_CERT=/run/secrets/cloud_build_ca SSL_CERT_FILE=/run/secrets/cloud_build_ca REQUESTS_CA_BUNDLE=/run/secrets/cloud_build_ca CURL_CA_BUNDLE=/run/secrets/cloud_build_ca NODE_EXTRA_CA_CERTS=/run/secrets/cloud_build_ca; PIP_INDEX_URL=\"$PYPI_INDEX_URL\" pip install --only-binary=:all: --require-hashes       --target /analysis -r /tmp/analysis-requirements.lock  && PIP_INDEX_URL=\"$PYPI_INDEX_URL\" pip download --only-binary=:all: --require-hashes --no-deps       --platform manylinux_2_28_x86_64 --platform manylinux2014_x86_64       --python-version 311 --implementation cp --abi cp311       --dest /tmp/analysis-amd64 -r /tmp/analysis-requirements.lock with id \"//root/.cache/pip\"",
+    "ID": "yuc4deykw3bgmcmyy6i84tt02",
+    "LastUsedAt": "42 seconds ago",
+    "Mutable": true,
+    "Parents": null,
+    "Reclaimable": true,
+    "Shared": false,
+    "Size": "85.43MB",
+    "Type": "exec.cachemount",
+    "UsageCount": 2
+  },
+  {
+    "CreatedAt": "2026-11-29 06:12:11.540403831 +0000 UTC",
+    "Description": "mount / from exec /bin/sh -c export PIP_CERT=/run/secrets/cloud_build_ca SSL_CERT_FILE=/run/secrets/cloud_build_ca REQUESTS_CA_BUNDLE=/run/secrets/cloud_build_ca CURL_CA_BUNDLE=/run/secrets/cloud_build_ca NODE_EXTRA_CA_CERTS=/run/secrets/cloud_build_ca; npm_config_registry=\"$NPM_REGISTRY\" npm ci --omit=dev  && npm cache clean --force  && node -e \"require.resolve('pptxgenjs'); console.log('pptxgenjs preinstalled OK')\"  && node -e \"require.resolve('docx'); console.log('docx preinstalled OK')\"  && node -e \"require.resolve('exceljs'); console.log('exceljs preinstalled OK')\"  && node -e \"require.resolve('pdf-lib'); console.log('pdf-lib preinstalled OK')\"  && node -e \"require.resolve('@pdf-lib/fontkit'); console.log('@pdf-lib/fontkit preinstalled OK')\"",
+    "ID": "xne0di7j16a5sjafpyo31irk9",
+    "LastUsedAt": "43 seconds ago",
+    "Mutable": false,
+    "Parents": [
+      "ryb7mu1ssht4lynb81go0asco"
+    ],
+    "Reclaimable": true,
+    "Shared": false,
+    "Size": "89.29MB",
+    "Type": "regular",
+    "UsageCount": 1
+  },
+  {
+    "CreatedAt": "2026-11-29 06:11:55.02167718 +0000 UTC",
+    "Description": "mount / from exec /bin/sh -c export PIP_CERT=/run/secrets/cloud_build_ca SSL_CERT_FILE=/run/secrets/cloud_build_ca REQUESTS_CA_BUNDLE=/run/secrets/cloud_build_ca CURL_CA_BUNDLE=/run/secrets/cloud_build_ca NODE_EXTRA_CA_CERTS=/run/secrets/cloud_build_ca; npm_config_registry=\"$NPM_REGISTRY\" npm ci",
+    "ID": "cnuhbnryobdttj4f3dr4bmoxo",
+    "LastUsedAt": "43 seconds ago",
+    "Mutable": false,
+    "Parents": [
+      "250fbsjabyvgzxcuygchqpf9x"
+    ],
+    "Reclaimable": true,
+    "Shared": false,
+    "Size": "212.6MB",
+    "Type": "regular",
+    "UsageCount": 1
+  },
+  {
+    "CreatedAt": "2026-11-29 06:14:44.785589513 +0000 UTC",
+    "Description": "[runtime-dependencies 10/19] COPY --from=analysis /analysis /usr/local/lib/python3.11/dist-packages",
+    "ID": "tgtisj4yvua0o7edqg9s7ohym",
+    "LastUsedAt": "43 seconds ago",
+    "Mutable": false,
+    "Parents": [
+      "6eofd9rm15s73n56wegda8yi8"
+    ],
+    "Reclaimable": true,
+    "Shared": false,
+    "Size": "302.2MB",
+    "Type": "regular",
+    "UsageCount": 1
+  },
+  {
+    "CreatedAt": "2026-11-29 06:12:19.132054921 +0000 UTC",
+    "Description": "mount / from exec /bin/sh -c export PIP_CERT=/run/secrets/cloud_build_ca SSL_CERT_FILE=/run/secrets/cloud_build_ca REQUESTS_CA_BUNDLE=/run/secrets/cloud_build_ca CURL_CA_BUNDLE=/run/secrets/cloud_build_ca NODE_EXTRA_CA_CERTS=/run/secrets/cloud_build_ca; PIP_INDEX_URL=\"$PYPI_INDEX_URL\" pip install --only-binary=:all: --require-hashes       --target /analysis -r /tmp/analysis-requirements.lock  && PIP_INDEX_URL=\"$PYPI_INDEX_URL\" pip download --only-binary=:all: --require-hashes --no-deps       --platform manylinux_2_28_x86_64 --platform manylinux2014_x86_64       --python-version 311 --implementation cp --abi cp311       --dest /tmp/analysis-amd64 -r /tmp/analysis-requirements.lock",
+    "ID": "n1yx8c3jskzc23cl6ymcpoidq",
+    "LastUsedAt": "43 seconds ago",
+    "Mutable": false,
+    "Parents": [
+      "41atzz2ahvkqpbwx0juma38y3"
+    ],
+    "Reclaimable": true,
+    "Shared": false,
+    "Size": "389.3MB",
+    "Type": "regular",
+    "UsageCount": 1
+  },
+  {
+    "CreatedAt": "2026-11-29 06:14:30.304111225 +0000 UTC",
+    "Description": "mount / from exec /bin/sh -c export PIP_CERT=/run/secrets/cloud_build_ca SSL_CERT_FILE=/run/secrets/cloud_build_ca REQUESTS_CA_BUNDLE=/run/secrets/cloud_build_ca CURL_CA_BUNDLE=/run/secrets/cloud_build_ca NODE_EXTRA_CA_CERTS=/run/secrets/cloud_build_ca; sed -Ei \"s#https?://deb.debian.org#${APT_MIRROR}#g\" /etc/apt/sources.list.d/debian.sources  && apt-get -o Acquire::https::CaInfo=/run/secrets/cloud_build_ca update  && apt-get -o Acquire::https::CaInfo=/run/secrets/cloud_build_ca install -y --no-install-recommends libreoffice-writer libreoffice-impress libreoffice-calc poppler-utils fontconfig  && fc-cache -f  && dpkg-query -W libreoffice-core libreoffice-writer libreoffice-impress libreoffice-calc poppler-utils fontconfig > /opt/sandbox/renderer-versions.txt  && rm -rf /var/lib/apt/lists/*",
+    "ID": "xbhtlf31wjel5b7eqrxjbks4o",
+    "LastUsedAt": "43 seconds ago",
+    "Mutable": false,
+    "Parents": [
+      "6tcs653v2o1ytfm58e8m7w5q8"
+    ],
+    "Reclaimable": true,
+    "Shared": false,
+    "Size": "459.2MB",
+    "Type": "regular",
+    "UsageCount": 1
+  }
+]

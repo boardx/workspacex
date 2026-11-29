@@ -1,0 +1,26 @@
+{
+  "testedCommit": "5041828520bb577437b716cdc234b1ac89e03952",
+  "changedApplicationSources": [
+    {
+      "path": "apps/api/src/application/work-eval/loopback-agents.ts",
+      "sha256": "3bc77dc3b87f028b6b0af21f39e28bd2b021da6ff301f4ccd2b7056f65637cd6",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "apps/api/src/application/work-eval/s086-runtime-subject.ts",
+      "sha256": "98aa2c4af5967877c9d7237c6a8a2310ac22ac8ae022f3a632565eaa2c26aefd",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "apps/api/src/domain/work-content/reconciliation-draft.ts",
+      "sha256": "4573bb1c01c3fc12931a74d219518635a2d52b0e24ff9a0b98b930835d5e063b",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "apps/api/src/infrastructure/work-eval/fs-eval-suite.ts",
+      "sha256": "cdbdb24fc7f3988c7aafea07d51cc907659f2ecc7220f45bff2e9463109a9a1d",
+      "matchesTestedCommit": true
+    }
+  ],
+  "testOnlyDifference": "old exact-runtime-qualification test title clarified after freeze; assertion logic unchanged"
+}

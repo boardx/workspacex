@@ -146,6 +146,36 @@
         "no automatic risk acceptance"
       ],
       "dependencyMapping": "S010 risk-assessment is only a proposed alignment; no D064 role binding installed"
+    },
+    {
+      "originalId": "human/32",
+      "roleRef": "D032",
+      "input": {
+        "projectId": "synthetic-project",
+        "syntheticOnly": true,
+        "ledger": [
+          {
+            "id": "ledger1",
+            "projectId": "synthetic-project",
+            "reference": "invoice1",
+            "currency": "USD",
+            "amountMinor": 1250,
+            "sourceRef": "synthetic:ledger1"
+          }
+        ],
+        "statement": [
+          {
+            "id": "statement1",
+            "projectId": "synthetic-project",
+            "reference": "invoice1",
+            "currency": "USD",
+            "amountMinor": 1200,
+            "sourceRef": "synthetic:statement1"
+          }
+        ]
+      },
+      "expectedArtifact": "reconciliation-draft.md",
+      "scope": "local supplied-ledger calculation only; no role/Skill installation or bank query"
     }
   ]
 }

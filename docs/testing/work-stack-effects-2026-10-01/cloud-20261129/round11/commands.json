@@ -1,0 +1,81 @@
+[
+  {
+    "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash /tmp/workspacex-r11-runtime.sh",
+    "result": "58/58 tests in 6 files; formal suite 8/8 inside one integration test",
+    "exitCode": 0,
+    "evidence": "runtime-final.log"
+  },
+  {
+    "command": "isolated vitest reconciliation-draft, governance and policy domain tests",
+    "result": "21/21, new D032 7/7",
+    "exitCode": 0,
+    "evidence": "domain.log",
+    "testFiles": [
+      "/workspace/workspacex/apps/api/tests/work-content/governance-drafts.test.ts",
+      "/workspace/workspacex/apps/api/tests/work-content/policy-program-drafts.test.ts",
+      "/workspace/workspacex/apps/api/tests/work-content/reconciliation-draft.test.ts"
+    ]
+  },
+  {
+    "command": "pnpm harness eval --entity S086 --version sha256:988b72199ef66688e1ef72c7159961c2732e0fea7c953aeac686fe4a9b36805a",
+    "exitCode": 1,
+    "result": "8/8 error without trusted runtime binding",
+    "evidence": "unconfigured-cli.log"
+  },
+  {
+    "command": "pnpm harness eval --entity S086 --baseline --version sha256:988b72199ef66688e1ef72c7159961c2732e0fea7c953aeac686fe4a9b36805a",
+    "exitCode": 2,
+    "result": "no baseline declared",
+    "evidence": "baseline-refusal.log"
+  },
+  {
+    "command": "pnpm --filter @repo/api exec tsx scripts/check-all-work-skill-schemas.ts --output /tmp/workspacex-r11-machine-schema.json",
+    "exitCode": 1,
+    "result": "strict 200 scan retains invalid schemas",
+    "evidence": "machine-schema.log"
+  },
+  {
+    "command": "pnpm --filter @repo/api typecheck; pnpm --filter web typecheck",
+    "exitCode": 0,
+    "evidence": "final-api-typecheck.log and web-typecheck.log"
+  },
+  {
+    "command": "pnpm --filter @repo/api lint",
+    "exitCode": 0,
+    "evidence": "api-lint.log"
+  },
+  {
+    "command": "node --test docs/testing/work-stack-effects-2026-10-01/roles/journey-evidence.test.mjs",
+    "exitCode": 0,
+    "result": "12/12 evidence infrastructure tests; separate denominator",
+    "evidence": "evidence-facility.log"
+  },
+  {
+    "command": "node roles/generate-baseline.mjs --check; node skills-all/generate-inventory.mjs --check (from canonical documentation directory)",
+    "exitCode": 0,
+    "evidence": "roles-check.log and inventory-check.log"
+  },
+  {
+    "command": "full original sandbox Dockerfile build with build-only existing CA secret and host networking",
+    "exitCode": "nonzero, ResourceExhausted ENOSPC",
+    "result": "no complete image; D005 native full chain NOT_RUN",
+    "evidence": "native-build-final.log"
+  },
+  {
+    "command": "standard browser R10 config first attempt",
+    "exitCode": "nonzero",
+    "result": "Next build ENOSPC; zero tests executed",
+    "evidence": "browser-resource-failure.log"
+  },
+  {
+    "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash /tmp/workspacex-r11-browser.sh",
+    "exitCode": 0,
+    "result": "10/10 standard browser tests; actual PG/synthetic upstream; cleanup completed",
+    "evidence": "browser.log and browser-summary.json"
+  },
+  {
+    "command": "initial roles/generate-baseline.mjs without pinned pnpm PATH",
+    "exitCode": "nonzero",
+    "result": "tool version/dependency check error; rerun with pinned project PATH exits0; no role execution occurred"
+  }
+]

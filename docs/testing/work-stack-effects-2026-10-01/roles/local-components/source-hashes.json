@@ -1,13 +1,21 @@
 {
   "scope": "local domain kernels, not end-to-end role completion",
   "sources": {
+    "apps/api/src/domain/work-content/reconciliation-draft.ts": "4573bb1c01c3fc12931a74d219518635a2d52b0e24ff9a0b98b930835d5e063b",
+    "apps/api/tests/work-content/reconciliation-draft.test.ts": "4a3543c6931c27cd9442b2ca5fef86844f68a1dbe03f2bfae1a60405696dee89",
     "apps/api/src/domain/work-content/policy-program-drafts.ts": "09f90997f7c3df658d41ba88baebed8cde6919fdc86ad85407f1d1bee37ce789",
     "apps/api/tests/work-content/policy-program-drafts.test.ts": "d84d88dc468bd17f4196d17f08905e1baee732e826dd9fd4820f41fc3d40cecd",
     "apps/api/src/domain/work-content/governance-drafts.ts": "bc96592f4f927baa9f5cd448b2874159f6d07f3024556695591eb52bad32b7ae",
     "apps/api/tests/work-content/governance-drafts.test.ts": "68e78af64db21fa57a54dcb17f850d2b108258aec0d59cf795389cfb93089c1b",
-    "docs/testing/work-stack-effects-2026-10-01/roles/next-role-cases.json": "9b9d894a594a56a5149e9f97b4cdaa77323e2a97e7864931767431a30aeefe7e"
+    "docs/testing/work-stack-effects-2026-10-01/roles/next-role-cases.json": "bb4752269bb802c649f68ce94141c4c74edf3adbf3920ba230d83aa9991f037c"
   },
   "outputs": [
+    {
+      "roleRef": "D032",
+      "artifact": "reconciliation-draft.md",
+      "contentHash": "d00d58137c1c4e117a013504491ef3a7f7fb5d4d3168db530f2d3c27178acb12",
+      "readback": "local-filesystem-only"
+    },
     {
       "roleRef": "D061",
       "artifact": "policy-options-memo.md",

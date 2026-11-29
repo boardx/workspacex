@@ -1,0 +1,14 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] selection is DB-free (tests/support/db-free-tests.ts); skipping database setup
+ ✓ tests/work-content/policy-program-drafts.test.ts (7 tests) 16ms
+ ✓ tests/work-content/governance-drafts.test.ts (7 tests) 9ms
+ ✓ tests/work-content/reconciliation-draft.test.ts (7 tests) 15ms
+
+ Test Files  3 passed (3)
+      Tests  21 passed (21)
+   Start at  05:56:57
+   Duration  1.36s (transform 397ms, setup 18ms, collect 63ms, tests 40ms, environment 0ms, prepare 158ms)
+
+JSON report written to /tmp/workspacex-r11-domain-summary.json

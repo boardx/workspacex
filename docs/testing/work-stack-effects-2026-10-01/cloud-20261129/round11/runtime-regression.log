@@ -1,0 +1,73 @@
+[stack-admission] load1=0.65 cores=5 perCore=0.13 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx1flrfl-4e952ae8-4040f6b83365 db=wsx_4040f6b83365bcfd696e compose=wsx-4040f6b83365bcfd696e pg=20288 redis=21288 api=24288 web=25288 sandbox=26288 model=27288 deep-agent=28288 asr=29288 vision=30288 loopback-sandbox=31288 mail=19288
+ Network wsx-4040f6b83365bcfd696e_default  Creating
+ Network wsx-4040f6b83365bcfd696e_default  Created
+ Container wsx-4040f6b83365bcfd696e-redis-1  Creating
+ Container wsx-4040f6b83365bcfd696e-postgres-1  Creating
+ Container wsx-4040f6b83365bcfd696e-minio-1  Creating
+ Container wsx-4040f6b83365bcfd696e-redis-1  Created
+ Container wsx-4040f6b83365bcfd696e-minio-1  Created
+ Container wsx-4040f6b83365bcfd696e-postgres-1  Created
+ Container wsx-4040f6b83365bcfd696e-redis-1  Starting
+ Container wsx-4040f6b83365bcfd696e-postgres-1  Starting
+ Container wsx-4040f6b83365bcfd696e-minio-1  Starting
+ Container wsx-4040f6b83365bcfd696e-postgres-1  Started
+ Container wsx-4040f6b83365bcfd696e-minio-1  Started
+ Container wsx-4040f6b83365bcfd696e-redis-1  Started
+ Container wsx-4040f6b83365bcfd696e-redis-1  Waiting
+ Container wsx-4040f6b83365bcfd696e-postgres-1  Waiting
+ Container wsx-4040f6b83365bcfd696e-minio-1  Waiting
+ Container wsx-4040f6b83365bcfd696e-minio-1  Healthy
+ Container wsx-4040f6b83365bcfd696e-redis-1  Healthy
+ Container wsx-4040f6b83365bcfd696e-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_4040f6b83365bcfd696e capacity=100 current=6 required=32
+ ✓ tests/work-eval/eval-runner.test.ts (19 tests) 6873ms
+   ✓ harness eval runner (EV02) > refuses changed grader bytes in the same process instead of reusing its cached module 1769ms
+   ✓ harness eval runner (EV02) > UC-2 --version: current digest runs; any other digest → SUITE_INVALID; unknown flags are reported 1454ms
+   ✓ harness eval runner (EV02) > CLI: `harness eval --entity S003` prints a summary and exits 0; broken suite exits 2 2946ms
+ ✓ tests/work-eval/gates-counterproof.test.ts (19 tests) 706ms
+ ✓ tests/work-eval/gates-g0-g4.test.ts (12 tests) 5063ms
+   ✓ lint-work-stack-gates G0–G4 (EV03) > the .mjs entry runs against the repo and passes through the exit code; bad args are rejected 4813ms
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"http exception","traceId":"71ad25a5-5ede-4d6a-afa0-14da54da2235","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:119:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"928bbf66-0fd9-4b24-abd7-83b9518aa3d4","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:119:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"137bfcc0-4052-4945-984e-911e97bdb2ed","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:119:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"3e55dda8-8b10-4231-a9dc-3aaee8a8c315","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:119:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"408e3292-931d-4d11-8116-ea75417682be","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:119:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"7df0df41-5d58-4448-9b20-01d0158c6678","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:119:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"a9f1da7b-f15e-4540-8569-553b8e4163bc","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:119:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"1ac17bf7-cfe5-4146-8e19-e744d16b2f2f","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:119:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"49a84957-6026-42a7-87f6-582ba5949544","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at workEvalError (/workspace/workspacex/apps/api/src/interface/controllers/work-gate-status.controller.ts:57:10)\n    at mapError (/workspace/workspacex/apps/api/src/interface/controllers/work-gate-status.controller.ts:68:11)\n    at WorkGateStatusController.writeBack (/workspace/workspacex/apps/api/src/interface/controllers/work-gate-status.controller.ts:110:14)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"95f20bbb-295c-4d65-8b0f-7b7b29eafc0a","detail":{"name":"ConflictException","message":"Conflict Exception","stack":"ConflictException: Conflict Exception\n    at mapError (/workspace/workspacex/apps/api/src/interface/controllers/work-skill-catalog.controller.ts:108:11)\n    at WorkSkillCatalogController.update (/workspace/workspacex/apps/api/src/interface/controllers/work-skill-catalog.controller.ts:239:14)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+ ✓ tests/files/s086-registered-runtime-eval.test.ts (1 test) 45269ms
+   ✓ registered formal suite drives exact HTTP queued runtime and real UDS sandbox, leaving G5 red without baseline 4294ms
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"http exception","traceId":"8d7d1a22-3dd1-4bb2-8a86-3b0171887f7a","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:119:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"c7d4a603-4a95-41dc-9439-99a866f73c07","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:119:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"b9a0a0a6-0948-49ab-869d-0aefb3de2555","detail":{"name":"ConflictException","message":"Conflict Exception","stack":"ConflictException: Conflict Exception\n    at mapError (/workspace/workspacex/apps/api/src/interface/controllers/work-skill-catalog.controller.ts:108:11)\n    at WorkSkillCatalogController.update (/workspace/workspacex/apps/api/src/interface/controllers/work-skill-catalog.controller.ts:239:14)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+ ✓ tests/files/s086-exact-runtime-qualification.test.ts (2 tests) 9426ms
+   ✓ real exact-version qualification stays failed; missing suite and prior gates cannot be bypassed into Verified 2143ms
+ ✓ tests/work-eval/s086-runtime-subject.test.ts (5 tests) 19ms
+
+ Test Files  6 passed (6)
+      Tests  58 passed (58)
+   Start at  06:01:53
+   Duration  74.43s (transform 13.93s, setup 204ms, collect 4.88s, tests 67.35s, environment 1ms, prepare 355ms)
+
+JSON report written to /tmp/workspacex-r11-runtime-summary.json
+[db-isolation] db=wsx_4040f6b83365bcfd696e peak_connections=7
+[timing] bash /tmp/workspacex-r11-runtime.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：1m25s
+  清理：4s
+  总计：1m29s

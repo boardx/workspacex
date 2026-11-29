@@ -1,0 +1,113 @@
+[stack-admission] load1=0.14 cores=5 perCore=0.03 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx1fy8sn-07502392-6970bcdf9bdf db=wsx_6970bcdf9bdfd73d1e7e compose=wsx-6970bcdf9bdfd73d1e7e pg=20063 redis=21063 api=24063 web=25063 sandbox=26063 model=27063 deep-agent=28063 asr=29063 vision=30063 loopback-sandbox=31063 mail=19063
+ Network wsx-6970bcdf9bdfd73d1e7e_default  Creating
+ Network wsx-6970bcdf9bdfd73d1e7e_default  Created
+ Container wsx-6970bcdf9bdfd73d1e7e-postgres-1  Creating
+ Container wsx-6970bcdf9bdfd73d1e7e-redis-1  Creating
+ Container wsx-6970bcdf9bdfd73d1e7e-minio-1  Creating
+ Container wsx-6970bcdf9bdfd73d1e7e-redis-1  Created
+ Container wsx-6970bcdf9bdfd73d1e7e-minio-1  Created
+ Container wsx-6970bcdf9bdfd73d1e7e-postgres-1  Created
+ Container wsx-6970bcdf9bdfd73d1e7e-minio-1  Starting
+ Container wsx-6970bcdf9bdfd73d1e7e-postgres-1  Starting
+ Container wsx-6970bcdf9bdfd73d1e7e-redis-1  Starting
+ Container wsx-6970bcdf9bdfd73d1e7e-redis-1  Started
+ Container wsx-6970bcdf9bdfd73d1e7e-postgres-1  Started
+ Container wsx-6970bcdf9bdfd73d1e7e-minio-1  Started
+ Container wsx-6970bcdf9bdfd73d1e7e-postgres-1  Waiting
+ Container wsx-6970bcdf9bdfd73d1e7e-minio-1  Waiting
+ Container wsx-6970bcdf9bdfd73d1e7e-redis-1  Waiting
+ Container wsx-6970bcdf9bdfd73d1e7e-minio-1  Healthy
+ Container wsx-6970bcdf9bdfd73d1e7e-redis-1  Healthy
+ Container wsx-6970bcdf9bdfd73d1e7e-postgres-1  Healthy
+[WebServer] (node:147354) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:147366) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:147382) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:147416) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:147488) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:147504) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:147517) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:147531) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:147547) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:147580) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:147592) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:147608) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:147641) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:147686) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:147702) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] 127.0.0.1:5432 - accepting connections
+[WebServer] (node:147760) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:147793) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:147809) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] [fullstack-fixture] recording thread=thread-466-sn-07502392-6970bcdf9bdf title=FULLSTACK_RECORDING_THREAD_sn-07502392-6970bcdf9bdf
+[WebServer] [fullstack-fixture] db=wsx_6970bcdf9bdfd73d1e7e project=project-fullstack-sn-07502392-6970bcdf9bdf sentinel=FULLSTACK_SENTINEL_sn-07502392-6970bcdf9bdf.md
+[WebServer] [workflow-runs-i18n-fixture] org=org-workflow-runs-sn-07502392-6970bcdf9bdf persisted=3 actorOwned=2 execution=not-tested
+[WebServer] [about-me-i18n-fixture] org=about-org-fullstack-sn-07502392-6970bcdf9bdf actor=consultant personal=2 accepted-by-promotion sources=2 canonical-executor extraction=disabled
+[WebServer] (node:148557) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:148569) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:148585) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] {"level":"info","msg":"instance telemetry disabled (kill_switch)","traceId":"instance-telemetry"}
+[WebServer] {"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+[WebServer] {"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+[WebServer] api listening on 24063
+[WebServer] {"level":"error","msg":"service uptime check: target reported down","traceId":"service-uptime-poll-worker","detail":{"raw":"fetch failed"}}
+[WebServer] platform skill catalog: org created, skills created=[pptx-create,docx-create,xlsx-create,pdf-create] alreadyExisted=[]
+[WebServer] fullstack test API listening on 24063; voice supplier LOCAL_PROTOCOL
+[WebServer] (node:148743) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer]   ▲ Next.js 14.2.15
+[WebServer]   - Experiments (use with caution):
+[WebServer]     · proxyTimeout
+[WebServer] 
+[WebServer]    Creating an optimized production build ...
+[WebServer] {"level":"error","msg":"service uptime check: target reported down","traceId":"service-uptime-poll-worker","detail":{"raw":"fetch failed"}}
+[WebServer] {"level":"error","msg":"service uptime check: target reported down","traceId":"service-uptime-poll-worker","detail":{"raw":"fetch failed"}}
+[WebServer] {"level":"info","msg":"database_connection_error","traceId":"database","code":"unknown"}
+[WebServer] {"level":"info","msg":"database_connection_error","traceId":"database","code":"unknown"}
+[WebServer] {"level":"info","msg":"database_connection_error","traceId":"database","code":"unknown"}
+[WebServer] {"level":"info","msg":"database_connection_error","traceId":"database","code":"unknown"}
+[WebServer] {"level":"error","msg":"message queue scan retry","traceId":"65112b0c-24c2-44e1-b67d-66757d86ff64","detail":{"raw":"queue_scan_failed"}}
+[WebServer] {"level":"error","msg":"message queue scan retry","traceId":"7a216639-6829-47a9-95db-6f8b6ff27396","detail":{"raw":"queue_scan_failed"}}
+[WebServer] {"level":"error","msg":"service uptime check: target reported down","traceId":"service-uptime-poll-worker","detail":{"raw":"fetch failed"}}
+[WebServer] uncaughtException [Error: ENOSPC: no space left on device, write] {
+[WebServer]   errno: -28,
+[WebServer]   code: 'ENOSPC',
+[WebServer]   syscall: 'write'
+[WebServer] }
+Error: Process from config.webServer was not able to start. Exit code: 1
+
+Error: ENOSPC: no space left on device, write
+Error: ENOSPC: no space left on device, mkdir '/workspace/workspacex/apps/web/test-results/work-stack-r10'
+undefined
+/workspace/workspacex/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --config playwright.work-stack-r10.config.ts --max-failures=1
+[timing] bash /tmp/workspacex-r11-browser.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：4m2s
+  清理：1s
+  总计：4m3s
+[test-isolation] 零测试执行：Playwright webServer 启动失败。检查端口占用/服务就绪；这不是测试断言失败。

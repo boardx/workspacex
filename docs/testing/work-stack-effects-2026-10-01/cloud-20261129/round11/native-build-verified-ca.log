@@ -1,0 +1,276 @@
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from workspacex-r11-native-Dockerfile
+#1 transferring dockerfile: 18.77kB done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/python:3.11-slim
+#2 DONE 0.4s
+
+#3 [internal] load metadata for docker.io/library/node:22-slim
+#3 DONE 0.5s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 2B done
+#4 DONE 0.0s
+
+#5 [analysis 1/3] FROM docker.io/library/python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34
+#5 DONE 0.0s
+
+#6 [build-dependencies 1/5] FROM docker.io/library/node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
+#6 CACHED
+
+#7 [internal] load build context
+#7 transferring context: 1.38kB done
+#7 DONE 0.0s
+
+#8 [analysis 2/3] COPY analysis/requirements.lock /tmp/analysis-requirements.lock
+#8 CACHED
+
+#9 [analysis 3/3] RUN --mount=type=secret,id=cloud_build_ca --mount=type=cache,target=/root/.cache/pip export PIP_CERT=/run/secrets/cloud_build_ca SSL_CERT_FILE=/run/secrets/cloud_build_ca REQUESTS_CA_BUNDLE=/run/secrets/cloud_build_ca CURL_CA_BUNDLE=/run/secrets/cloud_build_ca NODE_EXTRA_CA_CERTS=/run/secrets/cloud_build_ca; PIP_INDEX_URL="https://pypi.org/simple" pip install --only-binary=:all: --require-hashes       --target /analysis -r /tmp/analysis-requirements.lock  && PIP_INDEX_URL="https://pypi.org/simple" pip download --only-binary=:all: --require-hashes --no-deps       --platform manylinux_2_28_x86_64 --platform manylinux2014_x86_64       --python-version 311 --implementation cp --abi cp311       --dest /tmp/analysis-amd64 -r /tmp/analysis-requirements.lock
+#9 ...
+
+#10 [build-dependencies 2/5] RUN --mount=type=secret,id=cloud_build_ca export PIP_CERT=/run/secrets/cloud_build_ca SSL_CERT_FILE=/run/secrets/cloud_build_ca REQUESTS_CA_BUNDLE=/run/secrets/cloud_build_ca CURL_CA_BUNDLE=/run/secrets/cloud_build_ca NODE_EXTRA_CA_CERTS=/run/secrets/cloud_build_ca; node -e "require('node:fs').writeFileSync('/tmp/ca-certificates.crt', require('node:tls').rootCertificates.join('\n') + '\n')"
+#10 DONE 1.9s
+
+#11 [build-dependencies 3/5] WORKDIR /build
+#11 DONE 1.1s
+
+#9 [analysis 3/3] RUN --mount=type=secret,id=cloud_build_ca --mount=type=cache,target=/root/.cache/pip export PIP_CERT=/run/secrets/cloud_build_ca SSL_CERT_FILE=/run/secrets/cloud_build_ca REQUESTS_CA_BUNDLE=/run/secrets/cloud_build_ca CURL_CA_BUNDLE=/run/secrets/cloud_build_ca NODE_EXTRA_CA_CERTS=/run/secrets/cloud_build_ca; PIP_INDEX_URL="https://pypi.org/simple" pip install --only-binary=:all: --require-hashes       --target /analysis -r /tmp/analysis-requirements.lock  && PIP_INDEX_URL="https://pypi.org/simple" pip download --only-binary=:all: --require-hashes --no-deps       --platform manylinux_2_28_x86_64 --platform manylinux2014_x86_64       --python-version 311 --implementation cp --abi cp311       --dest /tmp/analysis-amd64 -r /tmp/analysis-requirements.lock
+#9 ...
+
+#12 [build-dependencies 4/5] COPY package.json package-lock.json ./
+#12 DONE 1.0s
+
+#13 [build-dependencies 5/5] RUN --mount=type=secret,id=cloud_build_ca export PIP_CERT=/run/secrets/cloud_build_ca SSL_CERT_FILE=/run/secrets/cloud_build_ca REQUESTS_CA_BUNDLE=/run/secrets/cloud_build_ca CURL_CA_BUNDLE=/run/secrets/cloud_build_ca NODE_EXTRA_CA_CERTS=/run/secrets/cloud_build_ca; npm_config_registry="https://registry.npmjs.org" npm ci
+#13 ...
+
+#9 [analysis 3/3] RUN --mount=type=secret,id=cloud_build_ca --mount=type=cache,target=/root/.cache/pip export PIP_CERT=/run/secrets/cloud_build_ca SSL_CERT_FILE=/run/secrets/cloud_build_ca REQUESTS_CA_BUNDLE=/run/secrets/cloud_build_ca CURL_CA_BUNDLE=/run/secrets/cloud_build_ca NODE_EXTRA_CA_CERTS=/run/secrets/cloud_build_ca; PIP_INDEX_URL="https://pypi.org/simple" pip install --only-binary=:all: --require-hashes       --target /analysis -r /tmp/analysis-requirements.lock  && PIP_INDEX_URL="https://pypi.org/simple" pip download --only-binary=:all: --require-hashes --no-deps       --platform manylinux_2_28_x86_64 --platform manylinux2014_x86_64       --python-version 311 --implementation cp --abi cp311       --dest /tmp/analysis-amd64 -r /tmp/analysis-requirements.lock
+#9 8.015 Collecting cffi==2.1.1 (from -r /tmp/analysis-requirements.lock (line 3))
+#9 8.016   Using cached cffi-2.1.1-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (217 kB)
+#9 8.258 Collecting charset-normalizer==3.5.1 (from -r /tmp/analysis-requirements.lock (line 105))
+#9 8.259   Using cached charset_normalizer-3.5.1-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (262 kB)
+#9 8.340 Collecting contourpy==1.3.3 (from -r /tmp/analysis-requirements.lock (line 279))
+#9 8.342   Using cached contourpy-1.3.3-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl (355 kB)
+#9 8.605 Collecting cryptography==50.0.1 (from -r /tmp/analysis-requirements.lock (line 353))
+#9 8.607   Using cached cryptography-50.0.1-cp311-abi3-manylinux_2_34_x86_64.whl (4.7 MB)
+#9 8.760 Collecting cycler==0.12.1 (from -r /tmp/analysis-requirements.lock (line 401))
+#9 8.761   Using cached cycler-0.12.1-py3-none-any.whl (8.3 kB)
+#9 8.874 Collecting defusedxml==0.7.1 (from -r /tmp/analysis-requirements.lock (line 405))
+#9 8.875   Using cached defusedxml-0.7.1-py2.py3-none-any.whl (25 kB)
+#9 8.910 Collecting et-xmlfile==2.0.0 (from -r /tmp/analysis-requirements.lock (line 409))
+#9 8.911   Using cached et_xmlfile-2.0.0-py3-none-any.whl (18 kB)
+#9 9.101 Collecting fonttools==4.64.0 (from -r /tmp/analysis-requirements.lock (line 413))
+#9 9.102   Using cached fonttools-4.64.0-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (5.5 MB)
+#9 9.271 Collecting kiwisolver==1.5.1 (from -r /tmp/analysis-requirements.lock (line 481))
+#9 9.272   Using cached kiwisolver-1.5.1-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (1.4 MB)
+#9 9.579 Collecting lxml==6.1.3 (from -r /tmp/analysis-requirements.lock (line 624))
+#9 9.580   Using cached lxml-6.1.3-cp311-cp311-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl (5.2 MB)
+#9 9.754 Collecting matplotlib==3.10.3 (from -r /tmp/analysis-requirements.lock (line 804))
+#9 9.756   Using cached matplotlib-3.10.3-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (8.6 MB)
+#9 10.08 Collecting numpy==2.2.6 (from -r /tmp/analysis-requirements.lock (line 842))
+#9 10.08   Using cached numpy-2.2.6-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (16.8 MB)
+#9 10.21 Collecting openpyxl==3.1.5 (from -r /tmp/analysis-requirements.lock (line 904))
+#9 10.21   Using cached openpyxl-3.1.5-py2.py3-none-any.whl (250 kB)
+#9 10.25 Collecting packaging==26.3 (from -r /tmp/analysis-requirements.lock (line 908))
+#9 10.25   Using cached packaging-26.3-py3-none-any.whl (129 kB)
+#9 10.44 Collecting pandas==2.2.3 (from -r /tmp/analysis-requirements.lock (line 912))
+#9 10.45   Using cached pandas-2.2.3-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (13.1 MB)
+#9 10.58 Collecting pdfminer-six==20260107 (from -r /tmp/analysis-requirements.lock (line 958))
+#9 10.58   Using cached pdfminer_six-20260107-py3-none-any.whl (6.6 MB)
+#9 10.79 Collecting pdfplumber==0.11.10 (from -r /tmp/analysis-requirements.lock (line 962))
+#9 10.79   Using cached pdfplumber-0.11.10-py3-none-any.whl (60 kB)
+#9 11.31 Collecting pillow==12.3.0 (from -r /tmp/analysis-requirements.lock (line 966))
+#9 11.31   Using cached pillow-12.3.0-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl (6.9 MB)
+#9 11.46 Collecting pycparser==3.0 (from -r /tmp/analysis-requirements.lock (line 1058))
+#9 11.46   Using cached pycparser-3.0-py3-none-any.whl (48 kB)
+#9 11.60 Collecting pyparsing==3.3.2 (from -r /tmp/analysis-requirements.lock (line 1062))
+#9 11.60   Using cached pyparsing-3.3.2-py3-none-any.whl (122 kB)
+#9 11.80 Collecting pypdfium2==5.13.0 (from -r /tmp/analysis-requirements.lock (line 1066))
+#9 11.80   Using cached pypdfium2-5.13.0-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (3.7 MB)
+#9 11.88 Collecting python-dateutil==2.9.0.post0 (from -r /tmp/analysis-requirements.lock (line 1090))
+#9 11.88   Using cached python_dateutil-2.9.0.post0-py2.py3-none-any.whl (229 kB)
+#9 11.98 Collecting python-docx==1.2.0 (from -r /tmp/analysis-requirements.lock (line 1096))
+#9 11.99   Using cached python_docx-1.2.0-py3-none-any.whl (252 kB)
+#9 12.12 Collecting python-pptx==1.0.2 (from -r /tmp/analysis-requirements.lock (line 1100))
+#9 12.13   Using cached python_pptx-1.0.2-py3-none-any.whl (472 kB)
+#9 12.28 Collecting pytz==2026.3.post1 (from -r /tmp/analysis-requirements.lock (line 1104))
+#9 12.28   Using cached pytz-2026.3.post1-py2.py3-none-any.whl (508 kB)
+#9 12.40 Collecting seaborn==0.13.2 (from -r /tmp/analysis-requirements.lock (line 1108))
+#9 12.40   Using cached seaborn-0.13.2-py3-none-any.whl (294 kB)
+#9 12.53 Collecting six==1.17.0 (from -r /tmp/analysis-requirements.lock (line 1112))
+#9 12.53   Using cached six-1.17.0-py2.py3-none-any.whl (11 kB)
+#9 12.65 Collecting typing-extensions==4.16.0 (from -r /tmp/analysis-requirements.lock (line 1116))
+#9 12.66   Using cached typing_extensions-4.16.0-py3-none-any.whl (45 kB)
+#9 12.73 Collecting tzdata==2026.3 (from -r /tmp/analysis-requirements.lock (line 1122))
+#9 12.74   Using cached tzdata-2026.3-py2.py3-none-any.whl (348 kB)
+#9 12.79 Collecting xlsxwriter==3.2.9 (from -r /tmp/analysis-requirements.lock (line 1126))
+#9 12.79   Using cached xlsxwriter-3.2.9-py3-none-any.whl (175 kB)
+#9 13.28 Installing collected packages: pytz, xlsxwriter, tzdata, typing-extensions, six, pypdfium2, pyparsing, pycparser, pillow, packaging, numpy, lxml, kiwisolver, fonttools, et-xmlfile, defusedxml, cycler, charset-normalizer, python-pptx, python-docx, python-dateutil, openpyxl, contourpy, cffi, pandas, matplotlib, cryptography, seaborn, pdfminer-six, pdfplumber
+#9 ...
+
+#13 [build-dependencies 5/5] RUN --mount=type=secret,id=cloud_build_ca export PIP_CERT=/run/secrets/cloud_build_ca SSL_CERT_FILE=/run/secrets/cloud_build_ca REQUESTS_CA_BUNDLE=/run/secrets/cloud_build_ca CURL_CA_BUNDLE=/run/secrets/cloud_build_ca NODE_EXTRA_CA_CERTS=/run/secrets/cloud_build_ca; npm_config_registry="https://registry.npmjs.org" npm ci
+#13 7.178 npm warn deprecated rimraf@2.7.1: Rimraf versions prior to v4 are no longer supported
+#13 7.446 npm warn deprecated lodash.isequal@4.5.0: This package is deprecated. Use require('node:util').isDeepStrictEqual instead.
+#13 7.572 npm warn deprecated inflight@1.0.6: This module is not supported, and leaks memory. Do not use it. Check out lru-cache if you want a good and tested way to coalesce async requests by a key value, which is much more comprehensive and powerful.
+#13 7.656 npm warn deprecated fstream@1.0.12: This package is no longer supported.
+#13 7.759 npm warn deprecated glob@7.2.3: Glob versions prior to v9 are no longer supported
+#13 10.52 
+#13 10.52 added 176 packages, and audited 177 packages in 9s
+#13 10.52 
+#13 10.52 21 packages are looking for funding
+#13 10.52   run `npm fund` for details
+#13 10.54 
+#13 10.54 13 vulnerabilities (6 moderate, 5 high, 2 critical)
+#13 10.54 
+#13 10.54 To address issues that do not require attention, run:
+#13 10.54   npm audit fix
+#13 10.54 
+#13 10.54 To address all issues (including breaking changes), run:
+#13 10.54   npm audit fix --force
+#13 10.54 
+#13 10.54 Run `npm audit` for details.
+#13 10.54 npm notice
+#13 10.54 npm notice New major version of npm available! 10.9.9 -> 12.2.3
+#13 10.54 npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+#13 10.54 npm notice To update run: npm install -g npm@12.2.3
+#13 10.54 npm notice
+#13 DONE 10.6s
+
+#14 [runtime-dependencies  2/19] COPY --from=build-dependencies /tmp/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+#14 CACHED
+
+#15 [runtime-dependencies  3/19] WORKDIR /opt/sandbox
+#15 CACHED
+
+#16 [runtime-dependencies  4/19] COPY package.json package-lock.json ./
+#16 CACHED
+
+#17 [runtime-dependencies  5/19] RUN --mount=type=secret,id=cloud_build_ca export PIP_CERT=/run/secrets/cloud_build_ca SSL_CERT_FILE=/run/secrets/cloud_build_ca REQUESTS_CA_BUNDLE=/run/secrets/cloud_build_ca CURL_CA_BUNDLE=/run/secrets/cloud_build_ca NODE_EXTRA_CA_CERTS=/run/secrets/cloud_build_ca; npm_config_registry="https://registry.npmjs.org" npm ci --omit=dev  && npm cache clean --force  && node -e "require.resolve('pptxgenjs'); console.log('pptxgenjs preinstalled OK')"  && node -e "require.resolve('docx'); console.log('docx preinstalled OK')"  && node -e "require.resolve('exceljs'); console.log('exceljs preinstalled OK')"  && node -e "require.resolve('pdf-lib'); console.log('pdf-lib preinstalled OK')"  && node -e "require.resolve('@pdf-lib/fontkit'); console.log('@pdf-lib/fontkit preinstalled OK')"
+#17 ...
+
+#18 [build 1/2] COPY src ./src
+#18 DONE 1.7s
+
+#19 [build 2/2] RUN --mount=type=secret,id=cloud_build_ca export PIP_CERT=/run/secrets/cloud_build_ca SSL_CERT_FILE=/run/secrets/cloud_build_ca REQUESTS_CA_BUNDLE=/run/secrets/cloud_build_ca CURL_CA_BUNDLE=/run/secrets/cloud_build_ca NODE_EXTRA_CA_CERTS=/run/secrets/cloud_build_ca; ./node_modules/.bin/tsc src/*.ts src/session/*.ts       --types node --module NodeNext --moduleResolution NodeNext       --target ES2022 --strict --skipLibCheck       --outDir dist
+#19 DONE 2.2s
+
+#9 [analysis 3/3] RUN --mount=type=secret,id=cloud_build_ca --mount=type=cache,target=/root/.cache/pip export PIP_CERT=/run/secrets/cloud_build_ca SSL_CERT_FILE=/run/secrets/cloud_build_ca REQUESTS_CA_BUNDLE=/run/secrets/cloud_build_ca CURL_CA_BUNDLE=/run/secrets/cloud_build_ca NODE_EXTRA_CA_CERTS=/run/secrets/cloud_build_ca; PIP_INDEX_URL="https://pypi.org/simple" pip install --only-binary=:all: --require-hashes       --target /analysis -r /tmp/analysis-requirements.lock  && PIP_INDEX_URL="https://pypi.org/simple" pip download --only-binary=:all: --require-hashes --no-deps       --platform manylinux_2_28_x86_64 --platform manylinux2014_x86_64       --python-version 311 --implementation cp --abi cp311       --dest /tmp/analysis-amd64 -r /tmp/analysis-requirements.lock
+#9 ...
+
+#17 [runtime-dependencies  5/19] RUN --mount=type=secret,id=cloud_build_ca export PIP_CERT=/run/secrets/cloud_build_ca SSL_CERT_FILE=/run/secrets/cloud_build_ca REQUESTS_CA_BUNDLE=/run/secrets/cloud_build_ca CURL_CA_BUNDLE=/run/secrets/cloud_build_ca NODE_EXTRA_CA_CERTS=/run/secrets/cloud_build_ca; npm_config_registry="https://registry.npmjs.org" npm ci --omit=dev  && npm cache clean --force  && node -e "require.resolve('pptxgenjs'); console.log('pptxgenjs preinstalled OK')"  && node -e "require.resolve('docx'); console.log('docx preinstalled OK')"  && node -e "require.resolve('exceljs'); console.log('exceljs preinstalled OK')"  && node -e "require.resolve('pdf-lib'); console.log('pdf-lib preinstalled OK')"  && node -e "require.resolve('@pdf-lib/fontkit'); console.log('@pdf-lib/fontkit preinstalled OK')"
+#17 6.703 npm warn deprecated rimraf@2.7.1: Rimraf versions prior to v4 are no longer supported
+#17 6.991 npm warn deprecated lodash.isequal@4.5.0: This package is deprecated. Use require('node:util').isDeepStrictEqual instead.
+#17 7.156 npm warn deprecated inflight@1.0.6: This module is not supported, and leaks memory. Do not use it. Check out lru-cache if you want a good and tested way to coalesce async requests by a key value, which is much more comprehensive and powerful.
+#17 7.196 npm warn deprecated glob@7.2.3: Glob versions prior to v9 are no longer supported
+#17 7.208 npm warn deprecated fstream@1.0.12: This package is no longer supported.
+#17 8.711 
+#17 8.711 added 126 packages, and audited 127 packages in 8s
+#17 8.712 
+#17 8.712 9 packages are looking for funding
+#17 8.712   run `npm fund` for details
+#17 8.716 
+#17 8.716 6 vulnerabilities (3 moderate, 3 high)
+#17 8.716 
+#17 8.716 To address issues that do not require attention, run:
+#17 8.716   npm audit fix
+#17 8.716 
+#17 8.716 To address all issues (including breaking changes), run:
+#17 8.716   npm audit fix --force
+#17 8.716 
+#17 8.716 Run `npm audit` for details.
+#17 8.717 npm notice
+#17 8.717 npm notice New major version of npm available! 10.9.9 -> 12.2.3
+#17 8.717 npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+#17 8.717 npm notice To update run: npm install -g npm@12.2.3
+#17 8.717 npm notice
+#17 8.802 npm warn using --force Recommended protections disabled.
+#17 8.966 pptxgenjs preinstalled OK
+#17 8.988 docx preinstalled OK
+#17 9.009 exceljs preinstalled OK
+#17 9.030 pdf-lib preinstalled OK
+#17 9.053 @pdf-lib/fontkit preinstalled OK
+#17 DONE 9.1s
+
+#20 [runtime-dependencies  6/19] RUN --mount=type=secret,id=cloud_build_ca export PIP_CERT=/run/secrets/cloud_build_ca SSL_CERT_FILE=/run/secrets/cloud_build_ca REQUESTS_CA_BUNDLE=/run/secrets/cloud_build_ca CURL_CA_BUNDLE=/run/secrets/cloud_build_ca NODE_EXTRA_CA_CERTS=/run/secrets/cloud_build_ca; sed -Ei "s#https?://deb.debian.org#https://deb.debian.org#g" /etc/apt/sources.list.d/debian.sources  && apt-get -o Acquire::https::CaInfo=/run/secrets/cloud_build_ca update  && apt-get -o Acquire::https::CaInfo=/run/secrets/cloud_build_ca install -y --no-install-recommends ca-certificates fonts-noto-cjk fonttools python3 bubblewrap bash  && mkdir -p /usr/share/fonts/workspacex  && python3 -c "from fontTools.ttLib import TTCollection; ttc = TTCollection('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc', lazy=True); name = lambda x: (x['name'].getDebugName(6) or '').lower(); f = next(x for x in ttc.fonts if 'sc-' in name(x) and 'mono' not in name(x)); f.save('/tmp/noto-sc-full.otf'); print('extracted', f['name'].getDebugName(6))"  && python3 -c "chars = [chr(c) for c in range(0x20, 0x7F)] + list('　，。、；：？！“”‘’（）《》【】…—～·¥％℃×÷±°§№') + [chr(c) for c in range(0x4E00, 0xA000)]; open('/tmp/charset.txt', 'w', encoding='utf-8').write(''.join(dict.fromkeys(chars))); print('charset', len(set(chars)))"  && pyftsubset /tmp/noto-sc-full.otf --text-file=/tmp/charset.txt       --output-file=/usr/share/fonts/workspacex/NotoSansSC-Common.otf       --layout-features='' --no-hinting --desubroutinize --drop-tables+=DSIG  && rm -f /tmp/noto-sc-full.otf /tmp/charset.txt  && apt-get -o Acquire::https::CaInfo=/run/secrets/cloud_build_ca purge -y fonts-noto-cjk fonttools  && apt-get -o Acquire::https::CaInfo=/run/secrets/cloud_build_ca autoremove -y  && rm -rf /var/lib/apt/lists/*  && node -e "const fontkit = require('/opt/sandbox/node_modules/@pdf-lib/fontkit'); const fs = require('fs'); const path = '/usr/share/fonts/workspacex/NotoSansSC-Common.otf'; const bytes = fs.readFileSync(path); const font = fontkit.create(bytes); if (font.fonts) throw new Error('font is a collection; pdf-lib embedFont will reject it'); const sample = '季度经营回顾 2026 Q3 mixed English 18% （中英文）淼喆'; const missing = [...new Set(sample)].filter((ch) => ch !== ' ' && (font.glyphsForString(ch)[0] || {}).id === 0); if (missing.length) throw new Error('font is missing glyphs for: ' + missing.join('')); console.log('CJK font OK', (bytes.length / 1048576).toFixed(1) + 'MB', font.postscriptName)"
+#20 ...
+
+#9 [analysis 3/3] RUN --mount=type=secret,id=cloud_build_ca --mount=type=cache,target=/root/.cache/pip export PIP_CERT=/run/secrets/cloud_build_ca SSL_CERT_FILE=/run/secrets/cloud_build_ca REQUESTS_CA_BUNDLE=/run/secrets/cloud_build_ca CURL_CA_BUNDLE=/run/secrets/cloud_build_ca NODE_EXTRA_CA_CERTS=/run/secrets/cloud_build_ca; PIP_INDEX_URL="https://pypi.org/simple" pip install --only-binary=:all: --require-hashes       --target /analysis -r /tmp/analysis-requirements.lock  && PIP_INDEX_URL="https://pypi.org/simple" pip download --only-binary=:all: --require-hashes --no-deps       --platform manylinux_2_28_x86_64 --platform manylinux2014_x86_64       --python-version 311 --implementation cp --abi cp311       --dest /tmp/analysis-amd64 -r /tmp/analysis-requirements.lock
+#9 22.07 Successfully installed cffi-2.1.1 charset-normalizer-3.5.1 contourpy-1.3.3 cryptography-50.0.1 cycler-0.12.1 defusedxml-0.7.1 et-xmlfile-2.0.0 fonttools-4.64.0 kiwisolver-1.5.1 lxml-6.1.3 matplotlib-3.10.3 numpy-2.2.6 openpyxl-3.1.5 packaging-26.3 pandas-2.2.3 pdfminer-six-20260107 pdfplumber-0.11.10 pillow-12.3.0 pycparser-3.0 pyparsing-3.3.2 pypdfium2-5.13.0 python-dateutil-2.9.0.post0 python-docx-1.2.0 python-pptx-1.0.2 pytz-2026.3.post1 seaborn-0.13.2 six-1.17.0 typing-extensions-4.16.0 tzdata-2026.3 xlsxwriter-3.2.9
+#9 22.07 WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv
+#9 22.08 
+#9 22.08 [notice] A new release of pip is available: 24.0 -> 26.3
+#9 22.08 [notice] To update, run: pip install --upgrade pip
+#9 28.63 Collecting cffi==2.1.1 (from -r /tmp/analysis-requirements.lock (line 3))
+#9 28.64   Using cached cffi-2.1.1-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (217 kB)
+#9 28.85 Collecting charset-normalizer==3.5.1 (from -r /tmp/analysis-requirements.lock (line 105))
+#9 28.86   Using cached charset_normalizer-3.5.1-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (262 kB)
+#9 28.93 Collecting contourpy==1.3.3 (from -r /tmp/analysis-requirements.lock (line 279))
+#9 28.94   Using cached contourpy-1.3.3-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl (355 kB)
+#9 29.20 Collecting cryptography==50.0.1 (from -r /tmp/analysis-requirements.lock (line 353))
+#9 29.20   Using cached cryptography-50.0.1-cp311-abi3-manylinux_2_28_x86_64.whl (4.7 MB)
+#9 29.26 Collecting cycler==0.12.1 (from -r /tmp/analysis-requirements.lock (line 401))
+#9 29.26   Using cached cycler-0.12.1-py3-none-any.whl (8.3 kB)
+#9 29.36 Collecting defusedxml==0.7.1 (from -r /tmp/analysis-requirements.lock (line 405))
+#9 29.37   Using cached defusedxml-0.7.1-py2.py3-none-any.whl (25 kB)
+#9 29.47 Collecting et-xmlfile==2.0.0 (from -r /tmp/analysis-requirements.lock (line 409))
+#9 29.47   Using cached et_xmlfile-2.0.0-py3-none-any.whl (18 kB)
+#9 29.63 Collecting fonttools==4.64.0 (from -r /tmp/analysis-requirements.lock (line 413))
+#9 29.63   Using cached fonttools-4.64.0-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (5.5 MB)
+#9 29.72 Collecting kiwisolver==1.5.1 (from -r /tmp/analysis-requirements.lock (line 481))
+#9 29.72   Using cached kiwisolver-1.5.1-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (1.4 MB)
+#9 ...
+
+#20 [runtime-dependencies  6/19] RUN --mount=type=secret,id=cloud_build_ca export PIP_CERT=/run/secrets/cloud_build_ca SSL_CERT_FILE=/run/secrets/cloud_build_ca REQUESTS_CA_BUNDLE=/run/secrets/cloud_build_ca CURL_CA_BUNDLE=/run/secrets/cloud_build_ca NODE_EXTRA_CA_CERTS=/run/secrets/cloud_build_ca; sed -Ei "s#https?://deb.debian.org#https://deb.debian.org#g" /etc/apt/sources.list.d/debian.sources  && apt-get -o Acquire::https::CaInfo=/run/secrets/cloud_build_ca update  && apt-get -o Acquire::https::CaInfo=/run/secrets/cloud_build_ca install -y --no-install-recommends ca-certificates fonts-noto-cjk fonttools python3 bubblewrap bash  && mkdir -p /usr/share/fonts/workspacex  && python3 -c "from fontTools.ttLib import TTCollection; ttc = TTCollection('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc', lazy=True); name = lambda x: (x['name'].getDebugName(6) or '').lower(); f = next(x for x in ttc.fonts if 'sc-' in name(x) and 'mono' not in name(x)); f.save('/tmp/noto-sc-full.otf'); print('extracted', f['name'].getDebugName(6))"  && python3 -c "chars = [chr(c) for c in range(0x20, 0x7F)] + list('　，。、；：？！“”‘’（）《》【】…—～·¥％℃×÷±°§№') + [chr(c) for c in range(0x4E00, 0xA000)]; open('/tmp/charset.txt', 'w', encoding='utf-8').write(''.join(dict.fromkeys(chars))); print('charset', len(set(chars)))"  && pyftsubset /tmp/noto-sc-full.otf --text-file=/tmp/charset.txt       --output-file=/usr/share/fonts/workspacex/NotoSansSC-Common.otf       --layout-features='' --no-hinting --desubroutinize --drop-tables+=DSIG  && rm -f /tmp/noto-sc-full.otf /tmp/charset.txt  && apt-get -o Acquire::https::CaInfo=/run/secrets/cloud_build_ca purge -y fonts-noto-cjk fonttools  && apt-get -o Acquire::https::CaInfo=/run/secrets/cloud_build_ca autoremove -y  && rm -rf /var/lib/apt/lists/*  && node -e "const fontkit = require('/opt/sandbox/node_modules/@pdf-lib/fontkit'); const fs = require('fs'); const path = '/usr/share/fonts/workspacex/NotoSansSC-Common.otf'; const bytes = fs.readFileSync(path); const font = fontkit.create(bytes); if (font.fonts) throw new Error('font is a collection; pdf-lib embedFont will reject it'); const sample = '季度经营回顾 2026 Q3 mixed English 18% （中英文）淼喆'; const missing = [...new Set(sample)].filter((ch) => ch !== ' ' && (font.glyphsForString(ch)[0] || {}).id === 0); if (missing.length) throw new Error('font is missing glyphs for: ' + missing.join('')); console.log('CJK font OK', (bytes.length / 1048576).toFixed(1) + 'MB', font.postscriptName)"
+#20 6.307 Ign:1 https://deb.debian.org/debian bookworm InRelease
+#20 6.327 Ign:2 https://deb.debian.org/debian bookworm-updates InRelease
+#20 6.343 Ign:3 https://deb.debian.org/debian-security bookworm-security InRelease
+#20 6.359 Err:4 https://deb.debian.org/debian bookworm Release
+#20 6.359   Could not load certificates from /run/secrets/cloud_build_ca (CaInfo option): Error while reading file. [IP: 172.31.0.141 8080]
+#20 6.375 Err:5 https://deb.debian.org/debian bookworm-updates Release
+#20 6.375   Could not load certificates from /run/secrets/cloud_build_ca (CaInfo option): Error while reading file. [IP: 172.31.0.141 8080]
+#20 6.386 Err:6 https://deb.debian.org/debian-security bookworm-security Release
+#20 6.386   Could not load certificates from /run/secrets/cloud_build_ca (CaInfo option): Error while reading file. [IP: 172.31.0.141 8080]
+#20 6.390 Reading package lists...
+#20 6.396 E: The repository 'https://deb.debian.org/debian bookworm Release' does not have a Release file.
+#20 6.396 E: The repository 'https://deb.debian.org/debian bookworm-updates Release' does not have a Release file.
+#20 6.396 E: The repository 'https://deb.debian.org/debian-security bookworm-security Release' does not have a Release file.
+#20 ERROR: process "/bin/sh -c export PIP_CERT=/run/secrets/cloud_build_ca SSL_CERT_FILE=/run/secrets/cloud_build_ca REQUESTS_CA_BUNDLE=/run/secrets/cloud_build_ca CURL_CA_BUNDLE=/run/secrets/cloud_build_ca NODE_EXTRA_CA_CERTS=/run/secrets/cloud_build_ca; sed -Ei \"s#https?://deb.debian.org#${APT_MIRROR}#g\" /etc/apt/sources.list.d/debian.sources  && apt-get -o Acquire::https::CaInfo=/run/secrets/cloud_build_ca update  && apt-get -o Acquire::https::CaInfo=/run/secrets/cloud_build_ca install -y --no-install-recommends ca-certificates fonts-noto-cjk fonttools python3 bubblewrap bash  && mkdir -p /usr/share/fonts/workspacex  && python3 -c \"from fontTools.ttLib import TTCollection; ttc = TTCollection('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc', lazy=True); name = lambda x: (x['name'].getDebugName(6) or '').lower(); f = next(x for x in ttc.fonts if 'sc-' in name(x) and 'mono' not in name(x)); f.save('/tmp/noto-sc-full.otf'); print('extracted', f['name'].getDebugName(6))\"  && python3 -c \"chars = [chr(c) for c in range(0x20, 0x7F)] + list('\u3000，。、；：？！“”‘’（）《》【】…—～·¥％℃×÷±°§№') + [chr(c) for c in range(0x4E00, 0xA000)]; open('/tmp/charset.txt', 'w', encoding='utf-8').write(''.join(dict.fromkeys(chars))); print('charset', len(set(chars)))\"  && pyftsubset /tmp/noto-sc-full.otf --text-file=/tmp/charset.txt       --output-file=/usr/share/fonts/workspacex/NotoSansSC-Common.otf       --layout-features='' --no-hinting --desubroutinize --drop-tables+=DSIG  && rm -f /tmp/noto-sc-full.otf /tmp/charset.txt  && apt-get -o Acquire::https::CaInfo=/run/secrets/cloud_build_ca purge -y fonts-noto-cjk fonttools  && apt-get -o Acquire::https::CaInfo=/run/secrets/cloud_build_ca autoremove -y  && rm -rf /var/lib/apt/lists/*  && node -e \"const fontkit = require('/opt/sandbox/node_modules/@pdf-lib/fontkit'); const fs = require('fs'); const path = '/usr/share/fonts/workspacex/NotoSansSC-Common.otf'; const bytes = fs.readFileSync(path); const font = fontkit.create(bytes); if (font.fonts) throw new Error('font is a collection; pdf-lib embedFont will reject it'); const sample = '季度经营回顾 2026 Q3 mixed English 18% （中英文）淼喆'; const missing = [...new Set(sample)].filter((ch) => ch !== ' ' && (font.glyphsForString(ch)[0] || {}).id === 0); if (missing.length) throw new Error('font is missing glyphs for: ' + missing.join('')); console.log('CJK font OK', (bytes.length / 1048576).toFixed(1) + 'MB', font.postscriptName)\"" did not complete successfully: exit code: 100
+
+#9 [analysis 3/3] RUN --mount=type=secret,id=cloud_build_ca --mount=type=cache,target=/root/.cache/pip export PIP_CERT=/run/secrets/cloud_build_ca SSL_CERT_FILE=/run/secrets/cloud_build_ca REQUESTS_CA_BUNDLE=/run/secrets/cloud_build_ca CURL_CA_BUNDLE=/run/secrets/cloud_build_ca NODE_EXTRA_CA_CERTS=/run/secrets/cloud_build_ca; PIP_INDEX_URL="https://pypi.org/simple" pip install --only-binary=:all: --require-hashes       --target /analysis -r /tmp/analysis-requirements.lock  && PIP_INDEX_URL="https://pypi.org/simple" pip download --only-binary=:all: --require-hashes --no-deps       --platform manylinux_2_28_x86_64 --platform manylinux2014_x86_64       --python-version 311 --implementation cp --abi cp311       --dest /tmp/analysis-amd64 -r /tmp/analysis-requirements.lock
+#9 29.99 Collecting lxml==6.1.3 (from -r /tmp/analysis-requirements.lock (line 624))
+#9 29.99   Using cached lxml-6.1.3-cp311-cp311-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl (5.2 MB)
+#9 CANCELED
+------
+ > [runtime-dependencies  6/19] RUN --mount=type=secret,id=cloud_build_ca export PIP_CERT=/run/secrets/cloud_build_ca SSL_CERT_FILE=/run/secrets/cloud_build_ca REQUESTS_CA_BUNDLE=/run/secrets/cloud_build_ca CURL_CA_BUNDLE=/run/secrets/cloud_build_ca NODE_EXTRA_CA_CERTS=/run/secrets/cloud_build_ca; sed -Ei "s#https?://deb.debian.org#https://deb.debian.org#g" /etc/apt/sources.list.d/debian.sources  && apt-get -o Acquire::https::CaInfo=/run/secrets/cloud_build_ca update  && apt-get -o Acquire::https::CaInfo=/run/secrets/cloud_build_ca install -y --no-install-recommends ca-certificates fonts-noto-cjk fonttools python3 bubblewrap bash  && mkdir -p /usr/share/fonts/workspacex  && python3 -c "from fontTools.ttLib import TTCollection; ttc = TTCollection('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc', lazy=True); name = lambda x: (x['name'].getDebugName(6) or '').lower(); f = next(x for x in ttc.fonts if 'sc-' in name(x) and 'mono' not in name(x)); f.save('/tmp/noto-sc-full.otf'); print('extracted', f['name'].getDebugName(6))"  && python3 -c "chars = [chr(c) for c in range(0x20, 0x7F)] + list('　，。、；：？！“”‘’（）《》【】…—～·¥％℃×÷±°§№') + [chr(c) for c in range(0x4E00, 0xA000)]; open('/tmp/charset.txt', 'w', encoding='utf-8').write(''.join(dict.fromkeys(chars))); print('charset', len(set(chars)))"  && pyftsubset /tmp/noto-sc-full.otf --text-file=/tmp/charset.txt       --output-file=/usr/share/fonts/workspacex/NotoSansSC-Common.otf       --layout-features='' --no-hinting --desubroutinize --drop-tables+=DSIG  && rm -f /tmp/noto-sc-full.otf /tmp/charset.txt  && apt-get -o Acquire::https::CaInfo=/run/secrets/cloud_build_ca purge -y fonts-noto-cjk fonttools  && apt-get -o Acquire::https::CaInfo=/run/secrets/cloud_build_ca autoremove -y  && rm -rf /var/lib/apt/lists/*  && node -e "const fontkit = require('/opt/sandbox/node_modules/@pdf-lib/fontkit'); const fs = require('fs'); const path = '/usr/share/fonts/workspacex/NotoSansSC-Common.otf'; const bytes = fs.readFileSync(path); const font = fontkit.create(bytes); if (font.fonts) throw new Error('font is a collection; pdf-lib embedFont will reject it'); const sample = '季度经营回顾 2026 Q3 mixed English 18% （中英文）淼喆'; const missing = [...new Set(sample)].filter((ch) => ch !== ' ' && (font.glyphsForString(ch)[0] || {}).id === 0); if (missing.length) throw new Error('font is missing glyphs for: ' + missing.join('')); console.log('CJK font OK', (bytes.length / 1048576).toFixed(1) + 'MB', font.postscriptName)":
+6.359 Err:4 https://deb.debian.org/debian bookworm Release
+6.359   Could not load certificates from /run/secrets/cloud_build_ca (CaInfo option): Error while reading file. [IP: 172.31.0.141 8080]
+6.375 Err:5 https://deb.debian.org/debian bookworm-updates Release
+6.375   Could not load certificates from /run/secrets/cloud_build_ca (CaInfo option): Error while reading file. [IP: 172.31.0.141 8080]
+6.386 Err:6 https://deb.debian.org/debian-security bookworm-security Release
+6.386   Could not load certificates from /run/secrets/cloud_build_ca (CaInfo option): Error while reading file. [IP: 172.31.0.141 8080]
+6.390 Reading package lists...
+6.396 E: The repository 'https://deb.debian.org/debian bookworm Release' does not have a Release file.
+6.396 E: The repository 'https://deb.debian.org/debian bookworm-updates Release' does not have a Release file.
+6.396 E: The repository 'https://deb.debian.org/debian-security bookworm-security Release' does not have a Release file.
+------
+workspacex-r11-native-Dockerfile:119
+--------------------
+ 118 |     # 时用内置 StandardFonts（0 字节），出现任何非拉丁字符才用这份嵌入字体。
+ 119 | >>> RUN --mount=type=secret,id=cloud_build_ca export PIP_CERT=/run/secrets/cloud_build_ca SSL_CERT_FILE=/run/secrets/cloud_build_ca REQUESTS_CA_BUNDLE=/run/secrets/cloud_build_ca CURL_CA_BUNDLE=/run/secrets/cloud_build_ca NODE_EXTRA_CA_CERTS=/run/secrets/cloud_build_ca; sed -Ei "s#https?://deb.debian.org#${APT_MIRROR}#g" /etc/apt/sources.list.d/debian.sources \
+ 120 | >>>  && apt-get -o Acquire::https::CaInfo=/run/secrets/cloud_build_ca update \
+ 121 | >>>  && apt-get -o Acquire::https::CaInfo=/run/secrets/cloud_build_ca install -y --no-install-recommends ca-certificates fonts-noto-cjk fonttools python3 bubblewrap bash \
+ 122 | >>>  && mkdir -p /usr/share/fonts/workspacex \
+ 123 | >>>  && python3 -c "from fontTools.ttLib import TTCollection; ttc = TTCollection('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc', lazy=True); name = lambda x: (x['name'].getDebugName(6) or '').lower(); f = next(x for x in ttc.fonts if 'sc-' in name(x) and 'mono' not in name(x)); f.save('/tmp/noto-sc-full.otf'); print('extracted', f['name'].getDebugName(6))" \
+ 124 | >>>  && python3 -c "chars = [chr(c) for c in range(0x20, 0x7F)] + list('　，。、；：？！“”‘’（）《》【】…—～·¥％℃×÷±°§№') + [chr(c) for c in range(0x4E00, 0xA000)]; open('/tmp/charset.txt', 'w', encoding='utf-8').write(''.join(dict.fromkeys(chars))); print('charset', len(set(chars)))" \
+ 125 | >>>  && pyftsubset /tmp/noto-sc-full.otf --text-file=/tmp/charset.txt \
+ 126 | >>>       --output-file=/usr/share/fonts/workspacex/NotoSansSC-Common.otf \
+ 127 | >>>       --layout-features='' --no-hinting --desubroutinize --drop-tables+=DSIG \
+ 128 | >>>  && rm -f /tmp/noto-sc-full.otf /tmp/charset.txt \
+ 129 | >>>  && apt-get -o Acquire::https::CaInfo=/run/secrets/cloud_build_ca purge -y fonts-noto-cjk fonttools \
+ 130 | >>>  && apt-get -o Acquire::https::CaInfo=/run/secrets/cloud_build_ca autoremove -y \
+ 131 | >>>  && rm -rf /var/lib/apt/lists/* \
+ 132 | >>>  && node -e "const fontkit = require('/opt/sandbox/node_modules/@pdf-lib/fontkit'); const fs = require('fs'); const path = '/usr/share/fonts/workspacex/NotoSansSC-Common.otf'; const bytes = fs.readFileSync(path); const font = fontkit.create(bytes); if (font.fonts) throw new Error('font is a collection; pdf-lib embedFont will reject it'); const sample = '季度经营回顾 2026 Q3 mixed English 18% （中英文）淼喆'; const missing = [...new Set(sample)].filter((ch) => ch !== ' ' && (font.glyphsForString(ch)[0] || {}).id === 0); if (missing.length) throw new Error('font is missing glyphs for: ' + missing.join('')); console.log('CJK font OK', (bytes.length / 1048576).toFixed(1) + 'MB', font.postscriptName)"
+ 133 |     
+--------------------
+ERROR: failed to build: failed to solve: process "/bin/sh -c export PIP_CERT=/run/secrets/cloud_build_ca SSL_CERT_FILE=/run/secrets/cloud_build_ca REQUESTS_CA_BUNDLE=/run/secrets/cloud_build_ca CURL_CA_BUNDLE=/run/secrets/cloud_build_ca NODE_EXTRA_CA_CERTS=/run/secrets/cloud_build_ca; sed -Ei \"s#https?://deb.debian.org#${APT_MIRROR}#g\" /etc/apt/sources.list.d/debian.sources  && apt-get -o Acquire::https::CaInfo=/run/secrets/cloud_build_ca update  && apt-get -o Acquire::https::CaInfo=/run/secrets/cloud_build_ca install -y --no-install-recommends ca-certificates fonts-noto-cjk fonttools python3 bubblewrap bash  && mkdir -p /usr/share/fonts/workspacex  && python3 -c \"from fontTools.ttLib import TTCollection; ttc = TTCollection('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc', lazy=True); name = lambda x: (x['name'].getDebugName(6) or '').lower(); f = next(x for x in ttc.fonts if 'sc-' in name(x) and 'mono' not in name(x)); f.save('/tmp/noto-sc-full.otf'); print('extracted', f['name'].getDebugName(6))\"  && python3 -c \"chars = [chr(c) for c in range(0x20, 0x7F)] + list('\u3000，。、；：？！“”‘’（）《》【】…—～·¥％℃×÷±°§№') + [chr(c) for c in range(0x4E00, 0xA000)]; open('/tmp/charset.txt', 'w', encoding='utf-8').write(''.join(dict.fromkeys(chars))); print('charset', len(set(chars)))\"  && pyftsubset /tmp/noto-sc-full.otf --text-file=/tmp/charset.txt       --output-file=/usr/share/fonts/workspacex/NotoSansSC-Common.otf       --layout-features='' --no-hinting --desubroutinize --drop-tables+=DSIG  && rm -f /tmp/noto-sc-full.otf /tmp/charset.txt  && apt-get -o Acquire::https::CaInfo=/run/secrets/cloud_build_ca purge -y fonts-noto-cjk fonttools  && apt-get -o Acquire::https::CaInfo=/run/secrets/cloud_build_ca autoremove -y  && rm -rf /var/lib/apt/lists/*  && node -e \"const fontkit = require('/opt/sandbox/node_modules/@pdf-lib/fontkit'); const fs = require('fs'); const path = '/usr/share/fonts/workspacex/NotoSansSC-Common.otf'; const bytes = fs.readFileSync(path); const font = fontkit.create(bytes); if (font.fonts) throw new Error('font is a collection; pdf-lib embedFont will reject it'); const sample = '季度经营回顾 2026 Q3 mixed English 18% （中英文）淼喆'; const missing = [...new Set(sample)].filter((ch) => ch !== ' ' && (font.glyphsForString(ch)[0] || {}).id === 0); if (missing.length) throw new Error('font is missing glyphs for: ' + missing.join('')); console.log('CJK font OK', (bytes.length / 1048576).toFixed(1) + 'MB', font.postscriptName)\"" did not complete successfully: exit code: 100
