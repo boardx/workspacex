@@ -1,5 +1,4 @@
 a3cb7589f6ae4a0673310cc14c9c03a2d76c85aba9e45d59dfd31ee034bb5604  README.md
-dd6c025676f908f23be0630b258b72da35e5311ad8ece8afb88aae19de1010a6  browser-summary.json
 91d1c43004802cd49950d78eb11c8fa7d05da8ffffe219a8b13b2f561bc00903  browser/.last-run.json
 c87f8db71e4197d97af872464126edee3c455993c68ebea6c860bd148e446bc7  browser/agent-tool-binding-request-c4718--and-no-permission-issuance-r6b-admin-bindings/01-workflow-admin-login.png
 1b708f8984359dec1952dd15ec02fffc358dc1f38047a53ffd0bae8b127cb34b  browser/agent-tool-binding-request-c4718--and-no-permission-issuance-r6b-admin-bindings/02-workflow-official-pack-ready.png
@@ -101,8 +100,8 @@ fa93b2dd5a36ab92af778822c88eb9cbe99e639cc2a37e0003f61fab447f20ef  browser/w029-b
 866d9f66f19edf3322d745b5863edb294a59abf9c6b25d548f5aaf1996b6b2e8  browser/w029-browser-journey-W029--aba08-ns-persisted-PRD-and-reload-release-product/attachments/09-prd-after-reload-ab7e9d6448945bb830f65fb9331520021a4bbd1e.png
 866d9f66f19edf3322d745b5863edb294a59abf9c6b25d548f5aaf1996b6b2e8  browser/w029-browser-journey-W029--aba08-ns-persisted-PRD-and-reload-release-product/test-finished-1.png
 0df5c5b6ce890ca57cdbf80fdd9a21386940399231f7c0dd3ccbf35e1abe9654  browser/w029-browser-journey-W029--aba08-ns-persisted-PRD-and-reload-release-product/trace.zip
+dd6c025676f908f23be0630b258b72da35e5311ad8ece8afb88aae19de1010a6  browser-summary.json
 5f3b9cacc85ac55bc79c6012131d62ccb6eb50fc5d4a07e892b9cefaed81e99f  commands-and-cases.json
-7a286ad8bdb8886aa5bd2055b4210287e96edc5de156e74e518400e5864ea148  first-browser-pass/browser-summary.json
 91d1c43004802cd49950d78eb11c8fa7d05da8ffffe219a8b13b2f561bc00903  first-browser-pass/browser/.last-run.json
 d3c4244bb7d57e4d4452ae4ec366c69340889025b5cbacbc39b9e796f01c6725  first-browser-pass/browser/agent-tool-binding-request-c4718--and-no-permission-issuance-r6b-admin-bindings/01-workflow-admin-login.png
 1b708f8984359dec1952dd15ec02fffc358dc1f38047a53ffd0bae8b127cb34b  first-browser-pass/browser/agent-tool-binding-request-c4718--and-no-permission-issuance-r6b-admin-bindings/02-workflow-official-pack-ready.png
@@ -204,6 +203,7 @@ fa93b2dd5a36ab92af778822c88eb9cbe99e639cc2a37e0003f61fab447f20ef  first-browser-
 866d9f66f19edf3322d745b5863edb294a59abf9c6b25d548f5aaf1996b6b2e8  first-browser-pass/browser/w029-browser-journey-W029--aba08-ns-persisted-PRD-and-reload-release-product/attachments/09-prd-after-reload-ab7e9d6448945bb830f65fb9331520021a4bbd1e.png
 866d9f66f19edf3322d745b5863edb294a59abf9c6b25d548f5aaf1996b6b2e8  first-browser-pass/browser/w029-browser-journey-W029--aba08-ns-persisted-PRD-and-reload-release-product/test-finished-1.png
 2c9fe6d2bcb806792ebf04cb01be83063db5cd632038d2a3ca6c39b4b16ea862  first-browser-pass/browser/w029-browser-journey-W029--aba08-ns-persisted-PRD-and-reload-release-product/trace.zip
+7a286ad8bdb8886aa5bd2055b4210287e96edc5de156e74e518400e5864ea148  first-browser-pass/browser-summary.json
 8bfc520e4de2af5bc8e547e13884ec7262e39f455532163b85b01f927818c74e  first-browser-pass/commands-and-cases.json
 aecf82b7e115ab4eb4cacd37c7bc5171a589d6b67772a5b79293f7b1c0f79b75  first-browser-pass/snapshots/r6b-admin-bindings/r6b-binding-evidence.json
 af2c3d7470d746ff0b80234b551a53838d03eb96a0e35b31098c6f0ae3d4433d  first-browser-pass/snapshots/r6b-admin-bindings/r6b-existing-server-review-precondition.json
@@ -239,7 +239,7 @@ b3cfd8faf60dd23e496d56e86bc226818e0a0434a23600aea7e29492baeccdc4  snapshots/rele
 ed704753ddf8db9040b1933784e36df51b82d5c5dd35f606613b39e796cdeab7  workspacex-governance-samples.log
 6d73aea60b9ec3bcf89de645d970dde77f11c95860988424150d6b368c14b27d  workspacex-r6b-api-lint-first-failure.log
 8c6d3bef266a79a5ca9a8532ef6a09221d0eae68773544c8b792167ed289d6c1  workspacex-r6b-api-lint.log
-aa204eb2120d27ca65892cd93f977fc06ed350ad275115c05441246c782aae41  workspacex-r6b-api-typecheck.log
+7649acac94de755bd69f4debf51adb76ee1b8da57e48c77295189962c1a26a94  workspacex-r6b-api-typecheck.log
 6ce4a57fef2f32c2050f37fd71a0126251325c5c0f68ddb786ae05bb05131ffe  workspacex-r6b-browser-pre-guard.log
 7941c46494842c2803e883f10fbaf8ab4529afbc77ec988a902b2bb6ebaec3a0  workspacex-r6b-browser.log
 fd28a4e3bef48f40f79e6151f83cef746adf4e3b36505c0e6d2b06adeb4f5136  workspacex-r6b-browser.sh
@@ -251,15 +251,15 @@ bd1292c8533d2f507192ce9d972f573bc1dbae6e7f1d6599a741bea73fecd200  workspacex-r6b
 0440af568acb9d052d4f62ddb9e10cfef751b97e119042194cfa8a8c85a97995  workspacex-r6b-components.sh
 9a33ff6385214698284ac36d4d2202abea44d0c7c7ae7c3cbc916cd3a957a9aa  workspacex-r6b-facility-commit.log
 95960f26a5233c1bc0aefe71d1f0127e8247c8a1725479725536b7a4cd55fb90  workspacex-r6b-final-api-lint.log
-aa204eb2120d27ca65892cd93f977fc06ed350ad275115c05441246c782aae41  workspacex-r6b-final-api-typecheck.log
+7649acac94de755bd69f4debf51adb76ee1b8da57e48c77295189962c1a26a94  workspacex-r6b-final-api-typecheck.log
 96a849938579b3b303bbab48ff54401264b9e8dde4084407041814dbdff179e5  workspacex-r6b-final-web-lint.log
-41c396a003ac1724ee08bc78e52ec1908cedc48e48aa6d52398d0c5100ace817  workspacex-r6b-final-web-typecheck.log
+6ec5b48ac2c6aa8341afd7acd814d84ea20384519b26d2b94e97e88bef6c8b1f  workspacex-r6b-final-web-typecheck.log
 8c8a443e93778a1a298e98f27165e3fc4b934b909040d66fb0eb19f17bf07c55  workspacex-r6b-governance-test-type-failure.log
 eb030d81cdddebe9191c2167b4a9d6fe5e5066df343c7f709d732be57abda7bc  workspacex-r6b-init.log
 4d8ea64f4063cd124763fe3c557358524d592c9605107e805775a7c0e1167507  workspacex-r6b-inventory.log
 84e2d6e9ac2811b1664fa132da61e36cd9f333849738ec229a72ad08dab1463c  workspacex-r6b-list.log
 96a849938579b3b303bbab48ff54401264b9e8dde4084407041814dbdff179e5  workspacex-r6b-web-lint.log
-41c396a003ac1724ee08bc78e52ec1908cedc48e48aa6d52398d0c5100ace817  workspacex-r6b-web-typecheck.log
+6ec5b48ac2c6aa8341afd7acd814d84ea20384519b26d2b94e97e88bef6c8b1f  workspacex-r6b-web-typecheck.log
 d9f0b74d87afaab89eab9e24f2270eda5b2eb359031beb7d3efa01731d1b1f23  workspacex-role-baseline-check.log
 85ddc93a661696053e4fccf88b9ed5899b8c27adf4eaffc2af123163cfd5d96d  workspacex-role-baseline-digest-correction.log
 d9f0b74d87afaab89eab9e24f2270eda5b2eb359031beb7d3efa01731d1b1f23  workspacex-role-baseline.log
