@@ -1,6 +1,6 @@
 {
   "baseline": "90d9b3e38b30626f802b0b8ed51532dc4b1fd594",
-  "productCommit": "6c86a198a030fa367b8ae99c382450c16d943fae",
+  "productCommit": "15c3bd4e951b1e7254d7a583092bad1f1017ec98",
   "viewport": [
     1440,
     900
@@ -274,22 +274,22 @@
     {
       "round": 43,
       "beforeMs": [
-        309.6,
-        253.4,
-        357.9,
-        329.3,
-        240.9
+        117.5,
+        120.8,
+        100,
+        116.8,
+        99.3
       ],
       "afterMs": [
-        316.3,
-        129.2,
-        202.1,
-        122.4,
-        168.1
+        57.6,
+        67.3,
+        81.5,
+        68.1,
+        57.7
       ],
-      "beforeMedianMs": 309.6,
-      "afterMedianMs": 168.1,
-      "limitMs": 309.6,
+      "beforeMedianMs": 116.8,
+      "afterMedianMs": 67.3,
+      "limitMs": 116.8,
       "passed": true,
       "progressPercent": 65
     },
@@ -303,14 +303,14 @@
         null
       ],
       "afterMs": [
-        99.4,
-        100.1,
-        90.3,
-        45.6,
-        96.8
+        24.6,
+        25,
+        24.3,
+        22.7,
+        27.4
       ],
       "beforeMedianMs": null,
-      "afterMedianMs": 96.8,
+      "afterMedianMs": 24.6,
       "limitMs": 10000,
       "passed": true,
       "progressPercent": 70
@@ -325,14 +325,14 @@
         null
       ],
       "afterMs": [
-        223.8,
-        160.1,
-        116.4,
-        184.3,
-        155.3
+        62.4,
+        92.3,
+        60,
+        73.5,
+        59.2
       ],
       "beforeMedianMs": null,
-      "afterMedianMs": 160.1,
+      "afterMedianMs": 62.4,
       "limitMs": 10000,
       "passed": true,
       "progressPercent": 75
@@ -347,14 +347,14 @@
         null
       ],
       "afterMs": [
-        294.2,
-        321.8,
-        212.2,
-        269.9,
-        225.4
+        96.7,
+        144.7,
+        91.9,
+        108.7,
+        110.7
       ],
       "beforeMedianMs": null,
-      "afterMedianMs": 269.9,
+      "afterMedianMs": 108.7,
       "limitMs": 10000,
       "passed": true,
       "progressPercent": 80
