@@ -1,3 +1,4 @@
+import {RiskCallerEnvelope} from "@repo/contracts/risk-caller-compat";
 /**
  * `POST /skill-versions/:versionId/trial-run` + `GET /skill-trial-runs/:trialRunId`
  * （契约 `skills.operations.runTrialRun`/`getTrialRun`）的前端薄封装——
@@ -149,3 +150,6 @@ export async function pollSkillTrialRun(
     delay = Math.min(delay * POLL_BACKOFF, POLL_MAX_DELAY_MS);
   }
 }
+
+/** Explicit candidate trial caller, not an Agent pin migration. Server selects the actual immutable path version. */
+export async function runRoleRiskTrialRun(versionId:string,input:z.input<typeof RiskCallerEnvelope>){return runSkillTrialRun(versionId,JSON.stringify(RiskCallerEnvelope.parse(input)));}

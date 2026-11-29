@@ -1,3 +1,5 @@
+import {ErrorCode as SupplyCandidateErrorCode} from "@repo/contracts/supply-candidates";
+import {ErrorCode as RiskCallerErrorCode} from "@repo/contracts/risk-caller-compat";
 import {ErrorCode as ComplianceCandidateErrorCode} from "@repo/contracts/compliance-candidates";
 import {ErrorCode as ReconciliationCandidateErrorCode} from "@repo/contracts/reconciliation-candidates";
 import {ErrorCode as GrantCandidateErrorCode} from "@repo/contracts/grant-candidates";
@@ -423,6 +425,10 @@ function permissionReasonOf(exception: HttpException): { reasonCode?: string; cu
    *
    * ⚠ 该枚举本身仍标注**未签核**（ADR-023，草案登记在 #595）。
    */
+  const riskCaller=RiskCallerErrorCode.safeParse(raw);
+  if(riskCaller.success)return {reasonCode:riskCaller.data};
+  const supplyCandidate=SupplyCandidateErrorCode.safeParse(raw);
+  if(supplyCandidate.success)return {reasonCode:supplyCandidate.data};
   const complianceCandidate=ComplianceCandidateErrorCode.safeParse(raw);
   if(complianceCandidate.success)return {reasonCode:complianceCandidate.data};
   const reconciliationCandidate=ReconciliationCandidateErrorCode.safeParse(raw);

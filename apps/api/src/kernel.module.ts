@@ -1,3 +1,6 @@
+import {SupplyCandidatesController} from './interface/controllers/supply-candidates.controller';
+import {SUPPLY_CANDIDATES} from './application/supply-candidates/ports';
+import {PgSupplyCandidates} from './infrastructure/work-content/pg-supply-candidates';
 import {ComplianceCandidatesController} from './interface/controllers/compliance-candidates.controller';
 import {COMPLIANCE_CANDIDATES} from './application/compliance-candidates/ports';
 import {PgComplianceCandidates} from './infrastructure/work-content/pg-compliance-candidates';
@@ -1319,6 +1322,7 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     GrantCandidatesController,
     ReconciliationCandidatesController,
     ComplianceCandidatesController,
+    SupplyCandidatesController,
     GovernanceCandidatesController,
     AgentStarterImportController,
     OfficialRoleUpgradeController,
@@ -1440,6 +1444,7 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     ModelController,
   ],
   providers: [
+    {provide:SUPPLY_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgSupplyCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:COMPLIANCE_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgComplianceCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:RECONCILIATION_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgReconciliationCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:GRANT_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgGrantCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},

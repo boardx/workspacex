@@ -1,3 +1,5 @@
+import {AGENT_RUN_STORE,type AgentRunStore} from '../../application/agent-run/ports';
+import {isRiskCallerEnvelope,prepareRiskCallerInput,RiskCallerInputError} from '../../application/skill/prepare-risk-caller-input';
 /**
  * `POST /skill-versions/:versionId/trial-run` —— 契约 `skills.operations.runTrialRun`
  * `GET  /skill-trial-runs/:trialRunId`       —— 契约 `skills.operations.getTrialRun`
@@ -25,6 +27,7 @@
  */
 import { randomUUID } from "node:crypto";
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -60,6 +63,7 @@ export const SKILL_TRIALRUN_MODEL_ID = Symbol("SkillTrialRunModelId");
 @Controller()
 export class SkillTrialRunController {
   constructor(
+    @Inject(AGENT_RUN_STORE) private readonly runs:AgentRunStore,
     @Inject(IDENTITY_REPOSITORY) private readonly identities: IdentityRepository,
     @Inject(SKILL_TRIAL_RUN_STORE) private readonly store: SkillTrialRunStore,
     @Inject(SKILL_TRIAL_RUN_EXECUTOR) private readonly executor: SkillTrialRunExecutorPort,
@@ -80,13 +84,20 @@ export class SkillTrialRunController {
     // Path is authoritative, same discipline as `agent-trial-run.controller.ts`.
     void body.versionId;
     try {
+      let sampleInput=body.sampleInput;
+      if(isRiskCallerEnvelope(sampleInput)){
+        if(!await this.identities.findOrgMembership(principal.userId,toOrgId(principal.orgId)))throw new NotFoundException();
+        const skill=(await this.runs.readPinnedSkills(toOrgId(principal.orgId),[versionId]))[0];
+        if(!skill||skill.versionId!==versionId)throw new NotFoundException();
+        try{sampleInput=prepareRiskCallerInput(sampleInput,skill).sampleInput;}catch(e){if(e instanceof RiskCallerInputError)throw new BadRequestException({reasonCode:e.code});throw e;}
+      }
       const { asyncTaskId } = await submitTrialRun(
         { identities: this.identities, store: this.store, executor: this.executor },
         {
           orgId: toOrgId(principal.orgId),
           actorId: principal.userId,
           versionId,
-          sampleInput: body.sampleInput,
+          sampleInput,
         },
       );
       // ⚠ `trialRun` 恒为 null —— 结果只从 `getTrialRun` 轮询取，见文件头。

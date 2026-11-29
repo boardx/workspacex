@@ -1,3 +1,4 @@
+import {parseSkillFrontmatter} from '../../domain/skill/skill-frontmatter';
 /**
  * EV03 `pnpm run lint:work-stack-gates [--entity <ID>] [--json]` 的 IO 侧（04-eval-gates R3.5–3.6）。
  *
@@ -148,6 +149,7 @@ export function collectGateSubjects(repoRoot: string, evalsRoot = join(repoRoot,
   const packages = discoverWorkSkillPackages(repoRoot);
   const listed = listedIds(repoRoot);
   const digests = new Map(packages.map(p => [p, skillPackageVersion(p.skillMd).digest]));
+  const coordinates=new Map(packages.map(p=>{try{const c=parseSkillFrontmatter(readFileSync(p.skillMd,'utf8'));return [p,{name:c.stableName,version:c.semanticVersion,capabilityId:c.capabilityId}] as const;}catch{return [p,null] as const;}}));
   return packages.map(pkg => {
     const suiteDir = join(evalsRoot, pkg.stableId);
     return {
@@ -163,7 +165,11 @@ export function collectGateSubjects(repoRoot: string, evalsRoot = join(repoRoot,
         // 同一实体在多个内容线 pack 里的**逐字节相同**副本（ADR-118：同一 stableName@version 只有一份内容，
         // 如 S063 同在 work-product / work-research）不是身份冲突；只有内容分叉的同 ID 包才判 G0。
         duplicatePackages: packages
-          .filter(o => o !== pkg && o.stableId === pkg.stableId && digests.get(o) !== digests.get(pkg))
+          .filter(o => {if(o===pkg||o.stableId!==pkg.stableId||digests.get(o)===digests.get(pkg))return false;
+            const a=coordinates.get(pkg),b=coordinates.get(o);
+            // Normal immutable versions coexist; a fork within one label or a renamed identity remains red.
+            return !a||!b||a.name!==b.name||a.capabilityId!==b.capabilityId||a.version===b.version;
+          })
           .map(o => posix(relative(repoRoot, o.skillMd))),
       },
       suite: /^[SWD]\d{3}$/.test(pkg.stableId) ? loadSuite(suiteDir, pkg.stableId) : { state: "missing" as const },
