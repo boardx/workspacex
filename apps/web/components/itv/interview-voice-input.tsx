@@ -26,7 +26,7 @@ export function InterviewVoiceInput({ sessionToken, onAppend, onPreview, onBusyC
   const intent = React.useRef<"finish" | "cancel" | null>(null);
   const finalText = appendTranscript(speech.baseText, speech.committedText);
   const active = ["connecting", "listening", "stopping", "paused"].includes(voice.phase);
-  const recoverable = !recovered && (speech.status === "error" || (voice.phase === "done" && intent.current !== "finish")) && Boolean(finalText.trim());
+  const recoverable = !recovered && (speech.status === "error" || (speech.status === "idle" && intent.current === null)) && Boolean(finalText.trim());
   const preview = active ? appendTranscript(finalText, speech.partialText) : recoverable ? finalText : "";
   const busyCallback = React.useRef(onBusyChange); busyCallback.current = onBusyChange;
   const previewCallback = React.useRef(onPreview); previewCallback.current = onPreview;
@@ -37,6 +37,7 @@ export function InterviewVoiceInput({ sessionToken, onAppend, onPreview, onBusyC
     if (voice.phase !== "done" || intent.current !== "finish" || speech.status !== "idle") return;
     intent.current = null;
     previewCallback.current?.("");
+    setRecovered(true);
     if (finalText.trim()) onAppend(finalText);
     setDraft(""); voice.dismiss();
   }, [voice.phase, speech.status, finalText, onAppend, voice]);
