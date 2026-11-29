@@ -37,7 +37,8 @@ export function BoardShapePicker({ variant, readOnly, onVariantChange }: {
         onKeyDown={event => moveTab(event, index)} onClick={() => setCategoryIndex(index)}
         className={cn("flex-1 rounded-lg px-3 py-2 text-13 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", index === categoryIndex ? "bg-accent font-medium" : "text-muted-foreground hover:bg-accent")}>{item.label}</button>)}
     </div>
-    <div role="tabpanel" onBlur={shapeFocus.onBlur} aria-description="方向键浏览形状，按 Enter 或空格选用" onKeyDown={event => navigateCreationGroup(event, 4)} id={`${id}-panel-${category.id}`} aria-labelledby={`${id}-tab-${category.id}`} className="grid grid-cols-4 gap-1.5">
+    <span id={`${id}-instructions`} className="sr-only">方向键浏览形状，按 Enter 或空格选用</span>
+    <div role="tabpanel" onBlur={shapeFocus.onBlur} aria-describedby={`${id}-instructions`} onKeyDown={event => navigateCreationGroup(event, 4)} id={`${id}-panel-${category.id}`} aria-labelledby={`${id}-tab-${category.id}`} className="grid grid-cols-4 gap-1.5">
       {category.shapes.map(shape => <button key={shape.variant} type="button" data-testid={`board-shape-${shape.variant}`} data-board-create-tool="shape"
         {...shapeFocus.option(shape.variant)} aria-label={shape.label} title={shape.label} aria-pressed={variant === shape.variant} disabled={readOnly} draggable={!readOnly}
         onClick={() => onVariantChange(shape.variant)}
