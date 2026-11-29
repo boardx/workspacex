@@ -1,0 +1,311 @@
+{
+  "roleRef": "D020",
+  "originalId": "human/20",
+  "candidateOnly": true,
+  "officialAgentInstalled": false,
+  "qualifiedSkill": false,
+  "nativeAgentSession": false,
+  "first": {
+    "artifactId": "15108fe6-f1b1-4b1d-ab80-548cd338910c",
+    "versionId": "353afc81-109b-488b-ab88-98273876018e",
+    "versionNumber": 1,
+    "contentHash": "390d8eacdba0ed6580f91f0dfbfe515c1194591a6800b108936c9e18d41cf9aa",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D020",
+      "originalId": "human/20",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D020/supplier-resilience",
+        "roleRef": "D020",
+        "version": "1.0.0",
+        "sourceDigest": "ea1824df846f50f10c67aa377ee2e8bf6cf91465253cfdab97c172b0e3c06673",
+        "adapterDigest": "70c93309d41d2c82567ee9bcf758ceedaddb56ce065b172a4f13c4857681b692",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-cw-f72897cd-b58ce60b9da6",
+      "actorId": "user-fullstack-member-cw-f72897cd-b58ce60b9da6",
+      "input": {
+        "projectId": "project-fullstack-cw-f72897cd-b58ce60b9da6",
+        "sourceProjectId": "project-fullstack-cw-f72897cd-b58ce60b9da6",
+        "syntheticOnly": true,
+        "label": "synthetic-sourcing",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-cw-f72897cd-b58ce60b9da6",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "requiredUnits": 400,
+        "disruptedIds": [
+          "A"
+        ],
+        "suppliers": [
+          {
+            "id": "A",
+            "plannedUnits": 250,
+            "capacity": 300,
+            "backupAllowed": true,
+            "priority": 1,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "B",
+            "plannedUnits": 150,
+            "capacity": 200,
+            "backupAllowed": true,
+            "priority": 2,
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D020",
+        "executorVersion": "1.0.0",
+        "executorDigest": "ea1824df846f50f10c67aa377ee2e8bf6cf91465253cfdab97c172b0e3c06673"
+      },
+      "inputDigest": "5bdaec9b9f259f21f29a75b2cb3028de44495df5f1ad6f1ea7b9279d4969b75a",
+      "markdown": "# 多源供应中断额度与缺口（D020，合成待复核）\n\n同一声明容量窗口，基线额度不是库存或采购单。移除中断方额度后，只对允许备援者按声明优先次序填剩余容量，同优先级按ID稳定排序；不是成本最优或供货承诺。容量未知不默认零或无限。\n\n| 来源方 | 基线额度 | 中断 | 容量 | 优先次序 | 允许备援 | 场景额度 | 备援增加 | 来源 |\n|---|---|---|---|---|---|---|---|---|\n| A | 250 | true | 300 | 1 | true | 0 | 0 | source-1 |\n| B | 150 | false | 200 | 2 | true | 200 | 50 | source-1 |\n\n状态 uncovered_demand；声明需求 400；中断基线暴露 250；原分配份额平方和 0.53125；场景覆盖 200；缺口 200。\n\n未分配基线需求也计入缺口。份额平方和只描述这组声明额度集中程度，不构成供应商信用/风险评级。不比较报价、不预测需求或按日净算库存，不联系供应方、改合同、发采购单或改库存。\n",
+      "markdownDigest": "69116f1e2ae6ffbc22aa623b27ee31d70e3bee910d6153b7969f42b46bfca7d4",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T18:13:27.569Z"
+    }
+  },
+  "corrected": {
+    "artifactId": "51a4fef0-9c4a-4e54-b2f7-fccc78856427",
+    "versionId": "89d91909-5445-4811-b0bb-0a5714febc4f",
+    "versionNumber": 1,
+    "contentHash": "63a22a05dfc5e3bb0965d939a7995262f34abeab2fce92171eb26cbdf80b4510",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D020",
+      "originalId": "human/20",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D020/supplier-resilience",
+        "roleRef": "D020",
+        "version": "1.0.0",
+        "sourceDigest": "ea1824df846f50f10c67aa377ee2e8bf6cf91465253cfdab97c172b0e3c06673",
+        "adapterDigest": "70c93309d41d2c82567ee9bcf758ceedaddb56ce065b172a4f13c4857681b692",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-cw-f72897cd-b58ce60b9da6",
+      "actorId": "user-fullstack-member-cw-f72897cd-b58ce60b9da6",
+      "input": {
+        "projectId": "project-fullstack-cw-f72897cd-b58ce60b9da6",
+        "sourceProjectId": "project-fullstack-cw-f72897cd-b58ce60b9da6",
+        "syntheticOnly": true,
+        "label": "synthetic-sourcing",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-cw-f72897cd-b58ce60b9da6",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "requiredUnits": 400,
+        "disruptedIds": [
+          "A"
+        ],
+        "suppliers": [
+          {
+            "id": "A",
+            "plannedUnits": 250,
+            "capacity": 300,
+            "backupAllowed": true,
+            "priority": 1,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "B",
+            "plannedUnits": 150,
+            "capacity": 450,
+            "backupAllowed": true,
+            "priority": 2,
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D020",
+        "executorVersion": "1.0.0",
+        "executorDigest": "ea1824df846f50f10c67aa377ee2e8bf6cf91465253cfdab97c172b0e3c06673"
+      },
+      "inputDigest": "d65aca93bc4a7877535a2e26acdc406ad9444c79924a170b714e5a8865fe6bb6",
+      "markdown": "# 多源供应中断额度与缺口（D020，合成待复核）\n\n同一声明容量窗口，基线额度不是库存或采购单。移除中断方额度后，只对允许备援者按声明优先次序填剩余容量，同优先级按ID稳定排序；不是成本最优或供货承诺。容量未知不默认零或无限。\n\n| 来源方 | 基线额度 | 中断 | 容量 | 优先次序 | 允许备援 | 场景额度 | 备援增加 | 来源 |\n|---|---|---|---|---|---|---|---|---|\n| A | 250 | true | 300 | 1 | true | 0 | 0 | source-1 |\n| B | 150 | false | 450 | 2 | true | 400 | 250 | source-1 |\n\n状态 covered_in_declared_scenario；声明需求 400；中断基线暴露 250；原分配份额平方和 0.53125；场景覆盖 400；缺口 0。\n\n未分配基线需求也计入缺口。份额平方和只描述这组声明额度集中程度，不构成供应商信用/风险评级。不比较报价、不预测需求或按日净算库存，不联系供应方、改合同、发采购单或改库存。\n",
+      "markdownDigest": "f6f5e4ebe0fe4ec9dc544c8d85d2ac234ba6b91ab8ba10781590a67a92d71a49",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T18:13:28.475Z"
+    }
+  },
+  "negative": {
+    "artifactId": "2ce9b66d-965a-45b6-b8bf-e78b791cc6fc",
+    "versionId": "04d6a644-9f44-4ae1-8687-03f91bcdbf08",
+    "versionNumber": 1,
+    "contentHash": "d07310ef8071d5b629de37c73942929ca206f21ec5172b34708f72a412c0f44e",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D020",
+      "originalId": "human/20",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D020/supplier-resilience",
+        "roleRef": "D020",
+        "version": "1.0.0",
+        "sourceDigest": "ea1824df846f50f10c67aa377ee2e8bf6cf91465253cfdab97c172b0e3c06673",
+        "adapterDigest": "70c93309d41d2c82567ee9bcf758ceedaddb56ce065b172a4f13c4857681b692",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-cw-f72897cd-b58ce60b9da6",
+      "actorId": "user-fullstack-member-cw-f72897cd-b58ce60b9da6",
+      "input": {
+        "projectId": "project-fullstack-cw-f72897cd-b58ce60b9da6",
+        "sourceProjectId": "project-fullstack-cw-f72897cd-b58ce60b9da6",
+        "syntheticOnly": true,
+        "label": "synthetic-sourcing",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-cw-f72897cd-b58ce60b9da6",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "requiredUnits": 400,
+        "disruptedIds": [
+          "A"
+        ],
+        "suppliers": [
+          {
+            "id": "A",
+            "plannedUnits": 250,
+            "capacity": 300,
+            "backupAllowed": true,
+            "priority": 1,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "B",
+            "plannedUnits": 150,
+            "capacity": null,
+            "backupAllowed": true,
+            "priority": 2,
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D020",
+        "executorVersion": "1.0.0",
+        "executorDigest": "ea1824df846f50f10c67aa377ee2e8bf6cf91465253cfdab97c172b0e3c06673"
+      },
+      "inputDigest": "a7b36adbd847d9c2dba7dfb95e4d8108b28a05e4afa6fced90fa0a9f584ffba7",
+      "markdown": "# 多源供应中断额度与缺口（D020，合成待复核）\n\n同一声明容量窗口，基线额度不是库存或采购单。移除中断方额度后，只对允许备援者按声明优先次序填剩余容量，同优先级按ID稳定排序；不是成本最优或供货承诺。容量未知不默认零或无限。\n\n| 来源方 | 基线额度 | 中断 | 容量 | 优先次序 | 允许备援 | 场景额度 | 备援增加 | 来源 |\n|---|---|---|---|---|---|---|---|---|\n| A | 250 | true | 300 | 1 | true | 0 | 0 | source-1 |\n| B | 150 | false | 未知 | 2 | true | 未知 | 未知 | source-1 |\n\n状态 needs_capacity_or_demand_data；声明需求 400；中断基线暴露 250；原分配份额平方和 0.53125；场景覆盖 未知；缺口 未知。\n\n未分配基线需求也计入缺口。份额平方和只描述这组声明额度集中程度，不构成供应商信用/风险评级。不比较报价、不预测需求或按日净算库存，不联系供应方、改合同、发采购单或改库存。\n",
+      "markdownDigest": "083328fa4bc69d664e953b9a5fe8cf63fe75d1d4f811eaab1b5c130980f567c6",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T18:13:28.816Z"
+    }
+  },
+  "refused": {
+    "status": 403,
+    "body": {
+      "error": "forbidden",
+      "traceId": "eebdb60a-d2e6-4fb9-b0de-8599df80d5f8",
+      "reasonCode": "SOURCING_CANDIDATE_DENIED"
+    }
+  },
+  "audits": [
+    {
+      "actor_id": "user-fullstack-member-cw-f72897cd-b58ce60b9da6",
+      "detail": {
+        "action": "sourcing-candidate-computed",
+        "roleRef": "D020",
+        "executor": {
+          "id": "work-stack/D020/supplier-resilience",
+          "kind": "repository-native-component",
+          "roleRef": "D020",
+          "version": "1.0.0",
+          "sourceDigest": "ea1824df846f50f10c67aa377ee2e8bf6cf91465253cfdab97c172b0e3c06673",
+          "adapterDigest": "70c93309d41d2c82567ee9bcf758ceedaddb56ce065b172a4f13c4857681b692",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-cw-f72897cd-b58ce60b9da6",
+        "versionId": "353afc81-109b-488b-ab88-98273876018e",
+        "contentHash": "390d8eacdba0ed6580f91f0dfbfe515c1194591a6800b108936c9e18d41cf9aa",
+        "inputDigest": "5bdaec9b9f259f21f29a75b2cb3028de44495df5f1ad6f1ea7b9279d4969b75a",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "353afc81-109b-488b-ab88-98273876018e",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-cw-f72897cd-b58ce60b9da6",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-cw-f72897cd-b58ce60b9da6",
+      "detail": {
+        "action": "sourcing-candidate-computed",
+        "roleRef": "D020",
+        "executor": {
+          "id": "work-stack/D020/supplier-resilience",
+          "kind": "repository-native-component",
+          "roleRef": "D020",
+          "version": "1.0.0",
+          "sourceDigest": "ea1824df846f50f10c67aa377ee2e8bf6cf91465253cfdab97c172b0e3c06673",
+          "adapterDigest": "70c93309d41d2c82567ee9bcf758ceedaddb56ce065b172a4f13c4857681b692",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-cw-f72897cd-b58ce60b9da6",
+        "versionId": "89d91909-5445-4811-b0bb-0a5714febc4f",
+        "contentHash": "63a22a05dfc5e3bb0965d939a7995262f34abeab2fce92171eb26cbdf80b4510",
+        "inputDigest": "d65aca93bc4a7877535a2e26acdc406ad9444c79924a170b714e5a8865fe6bb6",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "89d91909-5445-4811-b0bb-0a5714febc4f",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-cw-f72897cd-b58ce60b9da6",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-cw-f72897cd-b58ce60b9da6",
+      "detail": {
+        "action": "sourcing-candidate-computed",
+        "roleRef": "D020",
+        "executor": {
+          "id": "work-stack/D020/supplier-resilience",
+          "kind": "repository-native-component",
+          "roleRef": "D020",
+          "version": "1.0.0",
+          "sourceDigest": "ea1824df846f50f10c67aa377ee2e8bf6cf91465253cfdab97c172b0e3c06673",
+          "adapterDigest": "70c93309d41d2c82567ee9bcf758ceedaddb56ce065b172a4f13c4857681b692",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-cw-f72897cd-b58ce60b9da6",
+        "versionId": "04d6a644-9f44-4ae1-8687-03f91bcdbf08",
+        "contentHash": "d07310ef8071d5b629de37c73942929ca206f21ec5172b34708f72a412c0f44e",
+        "inputDigest": "a7b36adbd847d9c2dba7dfb95e4d8108b28a05e4afa6fced90fa0a9f584ffba7",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "04d6a644-9f44-4ae1-8687-03f91bcdbf08",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-cw-f72897cd-b58ce60b9da6",
+      "source": "prototype-run"
+    }
+  ],
+  "disruptionShortfallVerified": true,
+  "businessInvalidRefused": true,
+  "invalidValue": 149,
+  "refreshSameVersion": true,
+  "scope": "real browser/API/PG/ArtifactStore; multi-source disruption exposure and priority backup allocation from declared synthetic data only; no real publication or distribution"
+}

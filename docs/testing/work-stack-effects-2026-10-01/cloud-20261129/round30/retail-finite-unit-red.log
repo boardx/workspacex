@@ -1,0 +1,32 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] selection is DB-free (tests/support/db-free-tests.ts); skipping database setup
+ ❯ tests/work-content/retail-contribution.test.ts (5 tests | 1 failed) 18ms
+   × valid but unrepresentable subnormal contribution rate refuses instead of persisting Infinity 6ms
+     → expected [Function] to throw an error
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/work-content/retail-contribution.test.ts > valid but unrepresentable subnormal contribution rate refuses instead of persisting Infinity
+AssertionError: expected [Function] to throw an error
+
+- Expected: 
+null
+
++ Received: 
+undefined
+
+ ❯ tests/work-content/retail-contribution.test.ts:9:291
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 4 passed (5)
+   Start at  17:59:57
+   Duration  1.12s (transform 711ms, setup 8ms, collect 40ms, tests 18ms, environment 0ms, prepare 53ms)
+
+undefined
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: vitest run tests/work-content/retail-contribution.test.ts --maxWorkers=1 --minWorkers=1

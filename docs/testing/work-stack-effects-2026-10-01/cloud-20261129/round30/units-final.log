@@ -1,0 +1,12 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] selection is DB-free (tests/support/db-free-tests.ts); skipping database setup
+ ✓ tests/work-content/retail-contribution.test.ts (5 tests) 52ms
+ ✓ tests/work-content/supplier-resilience.test.ts (4 tests) 29ms
+
+ Test Files  2 passed (2)
+      Tests  9 passed (9)
+   Start at  18:00:30
+   Duration  1.29s (transform 455ms, setup 18ms, collect 72ms, tests 81ms, environment 0ms, prepare 138ms)
+

@@ -1,0 +1,65 @@
+{
+  "round": "R30",
+  "baselineCommit": "e9098bf8d340aad1d9ba5e4d39bb6422612c545b",
+  "initialFrozenCommit": "cf79b603f51866b32e5520551f05cb7c3f16a5ee",
+  "browserCommit": "01aedafefa7f2aaa30eaaf2f319d782bb198bb5d",
+  "componentSourceCommit": "01aedafefa7f2aaa30eaaf2f319d782bb198bb5d",
+  "components": {
+    "cases": 46,
+    "passed": 46,
+    "files": 12,
+    "exitCode": 0,
+    "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round30/components.sh"
+  },
+  "browser": {
+    "cases": 10,
+    "files": 9,
+    "passed": 10,
+    "exitCode": 0,
+    "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round30/browser.sh",
+    "setupAssertionsAreNotCases": true,
+    "cache": "fresh full Next build with seed unset; isolated API/PG and synthetic upstream"
+  },
+  "apiLintExit": 0,
+  "pureBusinessUnits": {
+    "cases": 9,
+    "passed": 9,
+    "exitCode": 0,
+    "includedInComponentCount": true
+  },
+  "finiteProbeRed": {
+    "exitCode": 1,
+    "actual": "Generated markdown contains -Infinity for legal subnormal revenue; local probe performed no storage/service writes"
+  },
+  "finiteUnitRed": {
+    "cases": 5,
+    "passed": 4,
+    "failed": 1,
+    "exitCode": 1
+  },
+  "interruptedComponents": {
+    "exitCode": 143,
+    "noWholeSuitePassClaim": true,
+    "browserStarted": false,
+    "ownedComposeCleanupExit": 0
+  },
+  "evidencePredicateTests": {
+    "cases": 12,
+    "passed": 12,
+    "exitCode": 0,
+    "separateCount": true
+  },
+  "developmentCoverage": {
+    "numerator": 47,
+    "denominator": 64,
+    "percent": 73.4375
+  },
+  "formalAcceptance": {
+    "numerator": 0,
+    "denominator": 64,
+    "percent": 0
+  },
+  "scope": "Native candidate slices only; D020 quote draft superseded because it overlaps D034. Final D020 disruption allocation distinct from D034/D035. No qualified Skill/official Agent or external production verification.",
+  "apiTypecheckExit": 0,
+  "webBuildTypecheckExit": 0
+}

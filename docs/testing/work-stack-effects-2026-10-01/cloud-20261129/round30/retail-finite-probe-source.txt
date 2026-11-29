@@ -1,0 +1,5 @@
+import {evaluateRetail} from '/workspace/workspacex/apps/api/src/domain/work-content/retail-contribution';
+import {retailSample} from '/workspace/workspacex/apps/api/tests/support/r30-business-samples';
+const input=retailSample();Object.assign(input.skus[0]!,{soldUnits:1,returnedUnits:0,unitPrice:5e-324,discount:0,refund:0,recoveryPerReturn:0,fulfillment:0,fees:0});
+const r=evaluateRetail(input);console.log(JSON.stringify({revenue:r.revenue,contribution:r.contribution,rateText:String(r.rate),markdownHasInfinity:r.markdown.includes('Infinity'),scope:'synthetic local numeric fault probe, no services or writes'}));
+if(r.markdown.includes('Infinity'))process.exitCode=1;
