@@ -17,10 +17,12 @@ export function isContentSkillRequest(system: unknown): system is string {
 export function contentSkillReply(userText: string, system?: string): string {
   let stageId = "stage";
   let skill = "skill";
+  let declaredRawInput: string | null = null;
   try {
-    const u = JSON.parse(userText) as { stageId?: unknown; skill?: unknown };
+    const u = JSON.parse(userText) as { stageId?: unknown; skill?: unknown; input?: {rawInput?:unknown} };
     if (typeof u.stageId === "string" && u.stageId) stageId = u.stageId;
     if (typeof u.skill === "string" && u.skill) skill = u.skill;
+    if (typeof u.input?.rawInput === "string" && u.input.rawInput.trim()) declaredRawInput = u.input.rawInput;
   } catch {
     /* 非 JSON 用户消息：仍回合法形状 */
   }
@@ -37,7 +39,8 @@ export function contentSkillReply(userText: string, system?: string): string {
     loopback: true,
     stageId,
     skill,
-    problemStatement: "团队在需求评审中反复返工，需要一份统一的问题定义与验收口径。",
+    // Test upstream echoes the declared problem; no inference, reference verification or quality claim.
+    problemStatement: declaredRawInput ?? "团队在需求评审中反复返工，需要一份统一的问题定义与验收口径。",
     evidenceRefs: [`loopback:${stageId}`],
     confidence: "medium",
     ranking: [{ id: "R1", priority: "P0" }],

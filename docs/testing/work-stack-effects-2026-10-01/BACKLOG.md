@@ -1059,3 +1059,13 @@ R37真实空值红灯：初冻结64e58f组件240/240未覆盖字面标识null与
 下一可执行顺序：先核D006 work-customer-success@1.0.0的onboarding-success/qbr-preparation/renewal-risk/voice-of-customer/support-operations及D011 work-product@1.0.0访谈/问题框定/机会/实验的真实合约、原生执行与资格前置，选择不需外部服务的正常业务切片，不把矩阵W007/W017/W018或W027/W028/W029/W031登记当执行/授权证据，不擅改角色政策。D001/D007的S010迁移仍需合法资格与正常许可；D005具名只读MCP与VFS容量/同等隔离/普通准入无新证据不硬试。S067合法独立参考/许可/预期基线和G3/G5、S086独立基线、S003精确版本、S169等旧门继续保留；57个候选尚需真实Agent身份/精确批准依赖/多Skill、10意图、记忆/交接/撤权/升级/avatar/KPI/G0–G6，不能因为源码全覆盖而清零。GOAL-64未完成，继续合法可逆工作，不代审批/放宽门槛/发布。
 
 证据/实际命令/退出码见round37/commands-and-cases.json、四角色-journey.json、原summary/log与browser-artifacts，完整性见SHA256SUMS。原云端、本地检查点，无Mac、新环境、付费、真实租户、推送/合并/部署。
+
+### GOAL-64 R38 — 原生验收差距与 S067 精确只读核对开始
+
+从干净c00c4aaa16993de57352bc469a74f9626ef3c2b9，同一原云端/分支/执行者，64/64开发、59/64受控正向、0/64正式、goal.isComplete=false不提前变更。无活跃测试容器，旧回环进程不复用不动；逐文件核实R30–R33真实封存目录browser及R37 browser-artifacts，完整匹配才删除忽略临时重复输出，原历史证据保留，余量由3.8恢复约4.5GB，详情round38/archived-output-cleanup.json。D005不拉镜像/购买/改权限，无新VFS隔离证明不重试。
+
+D011白名单已有W029（W030仍拒绝），复用原生角色而非再造候选。新增普通成员D011实际入口/四门/PG/不可变产物/重开/隔离证据；测试模型回环改为通用地回显请求中的声明rawInput，避免给不同任务同一固定问题文本，生产ModelContentSkillRunner/工作流/角色权限/Skills/pin未改。回显不是语义推理或科学/专业质量；只计明确受控的本地集成，不冒充真实模型或1.1执行。D011合成Cedar访谈声明与D003合成Atlas问题分开，需真实来源贯穿和不同产物，未验证前不计正向。
+
+S067只读于2026-11-29T21:22:45.272Z，见round38/s067-current-gates.json及s067-branch-interpretation.json：当前1.1.0源digest sha256:127027d9899e8048282bf465ec4d33f56f076f7c94a0a1d31d5c6d8310d1c84e；suiteDigest/fixturesDigest/graderVersion全部null（对应文件/套件不存在，不填假digest）；最新完整loopback路径/时间/元组为null、报告数0。G0/G1/G2 pass（G2只有schema/0案例），G3 INJECTION_OR_DENIAL_CASE_MISSING detail=no valid suite，G4 NO_SUITE，G5 PRIOR_GATE_FAILED detail=G0–G4 not all passed。实际不是INJECTION_OR_DENIAL_CASE_FAILED，不能按同名标签推断有用例失败，更不是已失败独立基线。源码两条FAILED分支分别是无当前匹配报告、当前标记用例不pass，后者detail列实际case/outcome；本源在更早missing-suite分支。审计命令退出0（完成读取），门禁自身退出1，未执行eval/未写报告/不晋升。
+
+先需合法固定1.1套件/cases/fixtures/grader和真实可注册执行主体、caller授权不可变frame/PRD引用，随后精确同三digest+graderVersion完整loopback逐项过G3/G4；G5前门真全过后若NO_BASELINE，再需同输入/参考快照、等价实际能力、无此Skill的独立对照及许可/人工校准。S003只参考文件格式，其声明subject四工具/baseline两工具不能套作等价能力，S067当前声明required knowledge.read/optional sandbox.exec须按实际执行匹配。当前未运行无意义重试，不造套件通过、基线或批准。旧1.0.0源digest另列且schema unknown summary失败，不把历史已发布测试通道当新1.1资格。

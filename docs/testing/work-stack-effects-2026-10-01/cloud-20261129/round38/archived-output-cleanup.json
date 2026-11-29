@@ -1,0 +1,72 @@
+[
+  {
+    "round": 30,
+    "source": "apps/web/test-results/work-stack-r30",
+    "files": 195,
+    "bytes": 111553694,
+    "removed": true,
+    "attempts": [
+      {
+        "archive": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round30/browser",
+        "mismatches": []
+      }
+    ],
+    "matchedArchive": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round30/browser"
+  },
+  {
+    "round": 31,
+    "source": "apps/web/test-results/work-stack-r31",
+    "files": 209,
+    "bytes": 121044938,
+    "removed": true,
+    "attempts": [
+      {
+        "archive": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round31/browser",
+        "mismatches": []
+      }
+    ],
+    "matchedArchive": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round31/browser"
+  },
+  {
+    "round": 32,
+    "source": "apps/web/test-results/work-stack-r32",
+    "files": 237,
+    "bytes": 140923504,
+    "removed": true,
+    "attempts": [
+      {
+        "archive": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round32/browser",
+        "mismatches": []
+      }
+    ],
+    "matchedArchive": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round32/browser"
+  },
+  {
+    "round": 33,
+    "source": "apps/web/test-results/work-stack-r33",
+    "files": 281,
+    "bytes": 171751564,
+    "removed": true,
+    "attempts": [
+      {
+        "archive": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round33/browser",
+        "mismatches": []
+      }
+    ],
+    "matchedArchive": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round33/browser"
+  },
+  {
+    "round": 37,
+    "source": "apps/web/test-results/work-stack-r37",
+    "files": 219,
+    "bytes": 129580096,
+    "removed": true,
+    "attempts": [
+      {
+        "archive": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round37/browser-artifacts",
+        "mismatches": []
+      }
+    ],
+    "matchedArchive": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round37/browser-artifacts"
+  }
+]

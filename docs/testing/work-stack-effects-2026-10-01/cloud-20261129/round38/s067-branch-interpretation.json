@@ -1,0 +1,42 @@
+{
+  "scope": "read-only classifier interpretation, not an evaluation or qualification",
+  "sourceHead": "c00c4aaa16993de57352bc469a74f9626ef3c2b9",
+  "sourceHashes": {
+    "apps/api/src/application/work-eval/work-stack-gates.ts": "c9a577c551fd50aaad0a4dfbe7b7ae1f83c6bffb830043ad3959d4961d7bbe74",
+    "apps/api/src/infrastructure/work-eval/fs-work-stack-gates.ts": "b3addc4d5cb9862336fcd2f1bcacd48d0faa6a0fa503fb188842838e788f18ba",
+    "apps/api/src/infrastructure/work-eval/fs-eval-suite.ts": "e024620045792a96cafade9bcdeb09f7ca4f3f093d4f41ffe044e53a5abd6c13",
+    "evals/work-stack/S003/suite.json": "c74484cf68ea3296dd95b8a3fe3c095ff876a24ad0ceaa4e5cd3a1588bc2c67d"
+  },
+  "G3_failedBranches": {
+    "noMatchingCurrent": "INJECTION_OR_DENIAL_CASE_FAILED: no loopback report for the current version digest shows the denial/injection cases passing",
+    "taggedCasesNotPassing": "same code, detail enumerates case IDs and pass/fail/missing outcomes in current.path"
+  },
+  "observedCurrent": "Earlier suite-missing branch, INJECTION_OR_DENIAL_CASE_MISSING; no report tuple exists, so neither FAILED branch can be inferred.",
+  "G5": "PRIOR_GATE_FAILED due absent suite/current G3/G4. Independent baseline has not been reached or evaluated.",
+  "S003FormatOnly": {
+    "subjectTools": [
+      "wx_knowledge_search",
+      "wx_knowledge_read",
+      "wx_project_list",
+      "wx_project_read"
+    ],
+    "baselineTools": [
+      "wx_knowledge_search",
+      "wx_knowledge_read"
+    ],
+    "notEquivalentToolsForS067": true
+  },
+  "currentS067Dependencies": {
+    "required": [
+      "knowledge.read"
+    ],
+    "optional": [
+      "sandbox.exec"
+    ]
+  },
+  "unlockOrder": [
+    "Legal version-pinned S0671.1 suite/cases/fixtures/grader and required denial/injection tags, registered executable actual1.1 subject with caller-authorized immutable frame/PRD references; no inline fake refs.",
+    "One complete loopback with exact version/suite/fixtures digests and graderVersion, inspect every tagged/deterministic case and each prior gate first.",
+    "Only once prior gates truly pass, if NO_BASELINE: independent comparison without S067 on identical inputs/reference snapshots, actual equivalent allowed capabilities including sandbox if used, frozen comparator/model version/budget/timeouts and licensed independent reference/human calibration; do not copy mismatched S003 tool declarations."
+  ]
+}

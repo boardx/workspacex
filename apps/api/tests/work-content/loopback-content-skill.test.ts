@@ -45,6 +45,14 @@ describe("loopback content-skill reply", () => {
     expect(assemblePrdArtifact(prdStageOutputsFrom(all)).problem.evidenceRefs).toEqual(["loopback:frame"]);
   });
 
+  it("echoes distinct declared raw problems through the real runner without implying semantic validation", async()=>{
+    const runner=new ModelContentSkillRunner(loopbackPort([]),agents,skills);
+    const a=await runner.run({...call('frame'),input:{rawInput:'synthetic Cedar interviews: repeated review handoff'}});
+    const b=await runner.run({...call('frame'),input:{rawInput:'synthetic Maple interviews: missing acceptance criteria'}});
+    expect(a.problemStatement).toBe('synthetic Cedar interviews: repeated review handoff');
+    expect(b.problemStatement).not.toBe(a.problemStatement);expect(a.loopback).toBe(true);
+  });
+
   it("does not hijack ordinary chat / other system prompts", () => {
     expect(isContentSkillRequest("You are a helpful agent.")).toBe(false);
     expect(isContentSkillRequest(undefined)).toBe(false);
