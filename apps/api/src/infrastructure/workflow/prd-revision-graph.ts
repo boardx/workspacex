@@ -33,14 +33,16 @@ export function prdRevisionGraph(deps:Deps):LinearWorkflowGraph{
   const instance=await deps.instances.find(orgId,exec.instanceId);if(!instance)throw Error('PRD_REVISION_INSTANCE_MISSING');
   const source=await getContentInstanceOutput({runtime:{get:deps.get},outputs:deps.outputs,files:deps.files},orgId,instance.initiatorUserId,input.sourceInstanceId);
   const original=await deps.instances.find(orgId,input.sourceInstanceId);
-  if(!original||original.initiatorUserId!==instance.initiatorUserId||source.output?.kind!=='prd'||!source.file||!source.prdApproval||source.file.versionId!==input.expectedVersionId||source.prdApproval.currentHeadVersion!==input.expectedHeadVersion)throw Error('PRD_REVISION_SOURCE_DENIED_OR_STALE');
+  if(!original||original.initiatorUserId!==instance.initiatorUserId||source.output?.kind!=='prd'||!source.file||!source.prdApproval||source.file.versionId!==input.expectedVersionId)throw Error('PRD_REVISION_SOURCE_DENIED_OR_STALE');
   const texts=new Map(input.requirementTexts.map(r=>[r.id,r.text]));
   if(texts.size!==input.requirementTexts.length||texts.size!==source.output.requirements.length||source.output.requirements.some(r=>!texts.has(r.id)))throw Error('PRD_REVISION_REQUIREMENT_ID_MISMATCH');
   const {digest:_digest,...originalBody}=source.output;
   const body={...originalBody,title:input.title,requirements:source.output.requirements.map(r=>({...r,text:texts.get(r.id)!}))};
   const prd=C.PrdArtifact.parse({...body,digest:createHash('sha256').update(JSON.stringify(body)).digest('hex')});
   const result=await deps.effects().execute(exec.lease,{orgId,instanceId:exec.instanceId,stageId:'edit',workflowKey:'problem-to-prd',sideEffect:'write',initiatorUserId:instance.initiatorUserId,agentId:instance.agentId,agentVersionId:instance.agentVersionId,approvalRequestId:null,effectKey:'user-revision-'+fingerprint(input),capabilityCategory:'artifact.write',fingerprint:fingerprint(input),args:{prd}},async()=>{
-   // CAS version number plus unique-index protection; normal capability recheck ran in gateway.
+   // Check live head only for a fresh effect. A finalized effect can replay after a lost
+   // stage output even though its own write advanced the head. Fresh edits still CAS
+   // here plus the native unique index; normal capability recheck ran in gateway.
    await deps.get(orgId,instance.initiatorUserId,input.sourceInstanceId);
    if(await deps.files.repo.headVersionNumber(toOrgId(orgId),source.file!.artifactId)!==input.expectedHeadVersion)throw Error('PRD_REVISION_VERSION_CHANGED');
    const file=await materializeArtifact(deps.files,{orgId:toOrgId(orgId),artifactId:source.file!.artifactId,versionNumber:input.expectedHeadVersion+1,projectId:null,source:'ai-generated',title:prd.title,actorId:instance.initiatorUserId,versionCreatorKind:'user',versionChangeSource:'materialize',parts:prdPublicationParts({instanceId:exec.instanceId,initiatorUserId:instance.initiatorUserId,prd,humanRevision:{sourceInstanceId:input.sourceInstanceId,sourceVersionId:input.expectedVersionId}})});
