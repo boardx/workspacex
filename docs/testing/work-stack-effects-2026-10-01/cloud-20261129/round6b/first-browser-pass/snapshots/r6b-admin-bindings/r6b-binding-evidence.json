@@ -1,0 +1,128 @@
+{
+  "before": {
+    "agent": {
+      "id": "agent-34e91cdf-d89c-40b9-aaba-c021883f4fcb",
+      "published_version_id": "agent-version-84817518-9c24-4160-9657-683bcd384f26",
+      "tool_whitelist": []
+    },
+    "audit": [],
+    "calls": 0
+  },
+  "saved": {
+    "agent": {
+      "id": "agent-34e91cdf-d89c-40b9-aaba-c021883f4fcb",
+      "published_version_id": "agent-version-84817518-9c24-4160-9657-683bcd384f26",
+      "tool_whitelist": [
+        {
+          "state": "越权申请待确认",
+          "toolFullName": "mcp:crm-readonly.lookup_account",
+          "elevationDecision": null
+        }
+      ]
+    },
+    "audit": [
+      {
+        "type": "capability-updated",
+        "actor_id": "user-fullstack-admin-ro-18a88d54-1dbb5ee41c66",
+        "target_id": "agent-34e91cdf-d89c-40b9-aaba-c021883f4fcb",
+        "detail": {
+          "after": [
+            {
+              "state": "越权申请待确认",
+              "toolFullName": "mcp:crm-readonly.lookup_account",
+              "elevationDecision": null
+            }
+          ],
+          "action": "tool-bindings-requested",
+          "before": [],
+          "effectiveAuthorizationIssued": false
+        }
+      }
+    ],
+    "calls": 0
+  },
+  "refused": {
+    "status": 403,
+    "body": {
+      "error": "forbidden",
+      "traceId": "2b16ec0c-ad8f-4fe2-8de1-b817128771b5",
+      "reasonCode": "ROLE_INSUFFICIENT"
+    }
+  },
+  "fullD005CrmChain": false,
+  "fixture": {
+    "serverId": "mcp-crm-readonly",
+    "endpoint": "https://allowed.example:34475/mcp",
+    "result": {
+      "tools": [
+        {
+          "description": "Read one synthetic account in the server-bound workspace",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "accountRef": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              }
+            },
+            "required": [
+              "accountRef"
+            ],
+            "additionalProperties": false,
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "outputSchema": {
+            "type": "object",
+            "properties": {
+              "accounts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "accountRef": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "number"
+                    },
+                    "sourceRef": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "accountRef",
+                    "name",
+                    "version",
+                    "sourceRef"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "accounts"
+            ],
+            "additionalProperties": false,
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "fullName": "mcp:crm-readonly.lookup_account",
+          "serverId": "mcp-crm-readonly",
+          "signature": "lookup_account(accountRef) -> object",
+          "schemaFingerprint": "v2:25368b3b96db2c85a40129ff2f9a39f98abcea669bb9d17314ac9bb2033e839a",
+          "sideEffect": "只读",
+          "authScope": "未开放"
+        }
+      ],
+      "added": [
+        "mcp:crm-readonly.lookup_account"
+      ],
+      "removed": [],
+      "signatureChanged": [],
+      "tightenedByCapRecheck": []
+    }
+  }
+}

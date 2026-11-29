@@ -1,0 +1,15 @@
+file:///workspace/workspacex/docs/testing/work-stack-effects-2026-10-01/roles/generate-baseline.mjs:42
+ const coordinateRows=(runtime.coordinates[identity.engineeringId]??[]).map(c=>{const packPath=`skills/starter-packs/${c.packId}/${c.packVersion}.json`,pack=json(packPath),skill=pack.skills.find(s=>s.stableName===c.stableName);if(!skill)throw Error('missing_exact_source_coordinate:'+identity.engineeringId+'/'+c.stableId);const file=skill.files?.find(f=>f.path==='SKILL.md');if(file?.digest!==c.digest)throw Error('coordinate_digest_mismatch:'+c.stableId);return {...c,skillSemanticVersion:skill.semanticVersion,sourceManifest:packPath,sourceManifestSha256:hash(packPath),qualification:'NOT_ESTABLISHED_BY_SOURCE_EXISTENCE'};});
+                                                                                                                                                                                                                                                                                                                                                                                                                         ^
+
+Error: coordinate_digest_mismatch:S195
+    at file:///workspace/workspacex/docs/testing/work-stack-effects-2026-10-01/roles/generate-baseline.mjs:42:410
+    at Array.map (<anonymous>)
+    at file:///workspace/workspacex/docs/testing/work-stack-effects-2026-10-01/roles/generate-baseline.mjs:42:73
+    at Array.map (<anonymous>)
+    at file:///workspace/workspacex/docs/testing/work-stack-effects-2026-10-01/roles/generate-baseline.mjs:40:25
+    at ModuleJob.run (node:internal/modules/esm/module_job:343:25)
+    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26)
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)
+
+Node.js v22.23.5

@@ -1,0 +1,12 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] selection is DB-free (tests/support/db-free-tests.ts); skipping database setup
+ ✓ tests/work-content/governance-drafts.test.ts (7 tests) 13ms
+
+ Test Files  1 passed (1)
+      Tests  7 passed (7)
+   Start at  03:30:33
+   Duration  859ms (transform 419ms, setup 9ms, collect 26ms, tests 13ms, environment 0ms, prepare 60ms)
+
+JSON report written to /tmp/workspacex-governance-drafts-summary.json

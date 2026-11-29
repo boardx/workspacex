@@ -2,7 +2,7 @@
   "scope": "local domain kernels, not end-to-end role completion",
   "sources": {
     "apps/api/src/domain/work-content/governance-drafts.ts": "bc96592f4f927baa9f5cd448b2874159f6d07f3024556695591eb52bad32b7ae",
-    "apps/api/tests/work-content/governance-drafts.test.ts": "30fa629b80971862ec51b1a51c507feb79b644ec5e757883c03abd6f32e19fd5",
+    "apps/api/tests/work-content/governance-drafts.test.ts": "68e78af64db21fa57a54dcb17f850d2b108258aec0d59cf795389cfb93089c1b",
     "docs/testing/work-stack-effects-2026-10-01/roles/next-role-cases.json": "399d52341e3cee2933aaf0c2585f29eefb442459c1b488bc9f0abaabe59b284e"
   },
   "outputs": [

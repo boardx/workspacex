@@ -1,0 +1,125 @@
+[stack-admission] load1=0.70 cores=5 perCore=0.14 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx192fpb-74177961-960a7fd09339 db=wsx_960a7fd09339b2b0f9da compose=wsx-960a7fd09339b2b0f9da pg=20480 redis=21480 api=24480 web=25480 sandbox=26480 model=27480 deep-agent=28480 asr=29480 vision=30480 loopback-sandbox=31480 mail=19480
+ Network wsx-960a7fd09339b2b0f9da_default  Creating
+ Network wsx-960a7fd09339b2b0f9da_default  Created
+ Container wsx-960a7fd09339b2b0f9da-postgres-1  Creating
+ Container wsx-960a7fd09339b2b0f9da-redis-1  Creating
+ Container wsx-960a7fd09339b2b0f9da-minio-1  Creating
+ Container wsx-960a7fd09339b2b0f9da-redis-1  Created
+ Container wsx-960a7fd09339b2b0f9da-minio-1  Created
+ Container wsx-960a7fd09339b2b0f9da-postgres-1  Created
+ Container wsx-960a7fd09339b2b0f9da-minio-1  Starting
+ Container wsx-960a7fd09339b2b0f9da-redis-1  Starting
+ Container wsx-960a7fd09339b2b0f9da-postgres-1  Starting
+ Container wsx-960a7fd09339b2b0f9da-redis-1  Started
+ Container wsx-960a7fd09339b2b0f9da-postgres-1  Started
+ Container wsx-960a7fd09339b2b0f9da-minio-1  Started
+ Container wsx-960a7fd09339b2b0f9da-minio-1  Waiting
+ Container wsx-960a7fd09339b2b0f9da-redis-1  Waiting
+ Container wsx-960a7fd09339b2b0f9da-postgres-1  Waiting
+ Container wsx-960a7fd09339b2b0f9da-redis-1  Healthy
+ Container wsx-960a7fd09339b2b0f9da-minio-1  Healthy
+ Container wsx-960a7fd09339b2b0f9da-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_960a7fd09339b2b0f9da capacity=100 current=6 required=32
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+stderr | tests/mcp/mcp-execution-snapshot-real-db.test.ts > shared real authority denies first, grant allows once; receipts refuse replay with changed args or unknown outcome
+[tool-approval] once refused: missing_binding
+
+stderr | tests/mcp/mcp-execution-snapshot-real-db.test.ts > one actual approval remains idempotently valid through predispatch and result rechecks
+[tool-approval] once refused: call_mismatch
+
+{"level":"error","msg":"http exception","traceId":"43c6c5e1-9c42-4392-b5cc-3526ce114d8b","detail":{"name":"UnauthorizedException","message":"Unauthorized","stack":"UnauthorizedException: Unauthorized\n    at McpExecutionSnapshotController.invoke (/workspace/workspacex/apps/api/src/interface/controllers/mcp-execution-snapshot.controller.ts:34:97)\n    at /workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/router/router-execution-context.js:38:29\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"7c20118e-1e8d-4bd8-ba2f-4e330df9b05e","detail":{"name":"BadRequestException","message":"mcp_input_invalid","stack":"BadRequestException: mcp_input_invalid\n    at McpExecutionSnapshotController.invoke (/workspace/workspacex/apps/api/src/interface/controllers/mcp-execution-snapshot.controller.ts:35:72)\n    at /workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/router/router-execution-context.js:38:29\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"548e4ae7-5b1f-4920-8618-6b676626082c","detail":{"name":"ServiceUnavailableException","message":"mcp_execution_unavailable_or_unconfirmed","stack":"ServiceUnavailableException: mcp_execution_unavailable_or_unconfirmed\n    at McpExecutionSnapshotController.invoke (/workspace/workspacex/apps/api/src/interface/controllers/mcp-execution-snapshot.controller.ts:37:15)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+ ✓ tests/mcp/mcp-execution-snapshot-real-db.test.ts (10 tests) 32443ms
+   ✓ real review rejects non-admin and self review; persists exact approved tool schemas 957ms
+   ✓ real HTTPS MCP worker, frozen PG review, shared authority and actual internal HTTP controller read synthetic PG data with a persisted source receipt 1140ms
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"followup suggestions model call failed","traceId":"68cc35b0-7b2d-49cd-aae3-0338ca38593b","detail":{"raw":"model provider responded with HTTP 500"}}
+{"level":"error","msg":"http exception","traceId":"200b0d4c-b62d-4dee-8955-84760e4bb171","detail":{"name":"ServiceUnavailableException","message":"Service Unavailable Exception","stack":"ServiceUnavailableException: Service Unavailable Exception\n    at ChatFollowUpSuggestionsController.generate (/workspace/workspacex/apps/api/src/interface/controllers/chat-followup-suggestions.controller.ts:89:15)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"c9a47f9a-a210-4d70-a85a-ef0cd46f3b05","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at ChatFollowUpSuggestionsController.generate (/workspace/workspacex/apps/api/src/interface/controllers/chat-followup-suggestions.controller.ts:87:53)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"info","msg":"credit_consumption_request_refused","traceId":"70cacfb0-4148-40ce-bf6a-eee4d30becaf","code":"credit_required"}
+ ✓ tests/chat/generate-followup-suggestions.test.ts (6 tests) 6011ms
+   ✓ POST /chat/threads/:threadId/followup-suggestions > ① 真的把线程正文送进模型调用——两条不同线程收到各自的对话内容，不是固定 prompt 326ms
+   ✓ POST /chat/threads/:threadId/followup-suggestions > ② 模型回复被如实解析成建议数组 367ms
+   ✓ POST /chat/threads/:threadId/followup-suggestions > ③ 模型调用失败 ⇒ 503 AGENT_DEPENDENCY_FAILED，不编造建议 337ms
+   ✓ POST /chat/threads/:threadId/followup-suggestions > ④ 观察者对线程无权可见 ⇒ 404，不进入模型调用 316ms
+   ✓ POST /chat/threads/:threadId/followup-suggestions > ⑤ 根因回归：选中的 Agent 是 deep-agent provider 时，追问建议仍走标准 provider 拿到真实建议——不因为快照 modelProvider="deep-agent" 而 503/超时/回退模板 369ms
+   ✓ credit refusal keeps the actual payer and HTTP 402 without dispatching the model 316ms
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"info","msg":"credit_receipts_pending","traceId":"credit-receipt-replay","pending":5}
+{"level":"error","msg":"http exception","traceId":"fadf9efd-4e50-4f1a-aba0-75ddda92bfa8","detail":{"name":"ForbiddenException","message":"mcp_review_refused","stack":"ForbiddenException: mcp_review_refused\n    at McpExecutionSnapshotController.review (/workspace/workspacex/apps/api/src/interface/controllers/mcp-execution-snapshot.controller.ts:18:121)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"0502770f-b5c2-4aba-8e34-139fdd5dc66b","detail":{"name":"ForbiddenException","message":"mcp_review_refused","stack":"ForbiddenException: mcp_review_refused\n    at McpExecutionSnapshotController.review (/workspace/workspacex/apps/api/src/interface/controllers/mcp-execution-snapshot.controller.ts:18:121)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"fa3321bc-0fce-409c-af3b-d26232c54832","detail":{"name":"ForbiddenException","message":"mcp_review_refused","stack":"ForbiddenException: mcp_review_refused\n    at McpExecutionSnapshotController.review (/workspace/workspacex/apps/api/src/interface/controllers/mcp-execution-snapshot.controller.ts:18:121)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"35d7399c-07c1-42e5-8ade-81653cf37ab4","detail":{"name":"ForbiddenException","message":"mcp_review_refused","stack":"ForbiddenException: mcp_review_refused\n    at McpExecutionSnapshotController.review (/workspace/workspacex/apps/api/src/interface/controllers/mcp-execution-snapshot.controller.ts:18:121)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"31ac9911-20c4-4bba-89aa-8987a184295b","detail":{"name":"ForbiddenException","message":"mcp_review_refused","stack":"ForbiddenException: mcp_review_refused\n    at McpExecutionSnapshotController.review (/workspace/workspacex/apps/api/src/interface/controllers/mcp-execution-snapshot.controller.ts:18:121)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"380091de-0e37-4253-a799-c828f6496e06","detail":{"name":"ForbiddenException","message":"mcp_review_refused","stack":"ForbiddenException: mcp_review_refused\n    at McpExecutionSnapshotController.review (/workspace/workspacex/apps/api/src/interface/controllers/mcp-execution-snapshot.controller.ts:18:121)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"e417735b-4255-48c9-bad8-3ec417739e37","detail":{"name":"ForbiddenException","message":"mcp_review_refused","stack":"ForbiddenException: mcp_review_refused\n    at McpExecutionSnapshotController.review (/workspace/workspacex/apps/api/src/interface/controllers/mcp-execution-snapshot.controller.ts:18:121)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+ ❯ tests/mcp/agent-tool-binding-http.test.ts (7 tests | 7 failed) 5826ms
+   × administrator saves only a pending request, no signatures or effective tool permission 184ms
+     → expected 403 to be 200 // Object.is equality
+   × ordinary member cannot list candidate tools, probe missing agents or change configuration 211ms
+     → expected 403 to be 200 // Object.is equality
+   × idempotent save leaves the audit and updated_at unchanged 218ms
+     → expected 403 to be 200 // Object.is equality
+   × unknown/cross-tenant names and agents cannot be bound 140ms
+     → expected 403 to be 200 // Object.is equality
+   × changed schema and isolated server fail atomically without overwriting existing requests 137ms
+     → expected 403 to be 200 // Object.is equality
+   × client cannot supply approval states or signatures 147ms
+     → expected 403 to be 200 // Object.is equality
+   × candidate filtering is tenant-bound and newly requested names cannot inherit another decision 167ms
+     → expected 403 to be 200 // Object.is equality
+ ✓ tests/mcp/synthetic-crm-real-protocol.test.ts (3 tests) 3303ms
+   ✓ SDK reads actual PG data and immutable source version instead of echoing input 912ms
+   ✓ other workspace and tenant accounts are absent under the fixed server scope 1048ms
+   ✓ write tools and extra scope arguments cannot dispatch a database read 753ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/mcp/agent-tool-binding-http.test.ts > administrator saves only a pending request, no signatures or effective tool permission
+ FAIL  tests/mcp/agent-tool-binding-http.test.ts > ordinary member cannot list candidate tools, probe missing agents or change configuration
+ FAIL  tests/mcp/agent-tool-binding-http.test.ts > idempotent save leaves the audit and updated_at unchanged
+ FAIL  tests/mcp/agent-tool-binding-http.test.ts > unknown/cross-tenant names and agents cannot be bound
+ FAIL  tests/mcp/agent-tool-binding-http.test.ts > changed schema and isolated server fail atomically without overwriting existing requests
+ FAIL  tests/mcp/agent-tool-binding-http.test.ts > client cannot supply approval states or signatures
+ FAIL  tests/mcp/agent-tool-binding-http.test.ts > candidate filtering is tenant-bound and newly requested names cannot inherit another decision
+AssertionError: expected 403 to be 200 // Object.is equality
+
+- Expected
++ Received
+
+- 200
++ 403
+
+ ❯ tests/mcp/agent-tool-binding-http.test.ts:24:300
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/7]⎯
+
+ Test Files  1 failed | 3 passed (4)
+      Tests  7 failed | 19 passed (26)
+   Start at  02:58:52
+   Duration  52.40s (transform 8.75s, setup 26ms, collect 3.05s, tests 47.58s, environment 0ms, prepare 201ms)
+
+[db-isolation] db=wsx_960a7fd09339b2b0f9da peak_connections=8
+undefined
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: vitest run tests/mcp/agent-tool-binding-http.test.ts tests/mcp/synthetic-crm-real-protocol.test.ts tests/mcp/mcp-execution-snapshot-real-db.test.ts tests/chat/generate-followup-suggestions.test.ts --maxWorkers=1 --minWorkers=1
+[timing] bash /tmp/workspacex-r6b-components.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：1m1s
+  清理：1s
+  总计：1m2s

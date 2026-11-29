@@ -1,0 +1,17 @@
+{
+  "actor": "user-fullstack-member-gp-f51cd303-3e9607d7cf7d",
+  "run": {
+    "runId": "9ef064ac-fa07-4741-b9aa-23a1434df0af",
+    "resultMessageId": "2882e6e3-569b-49e5-8d92-9cae32d1e425"
+  },
+  "status": 402,
+  "body": {
+    "code": "credit_required",
+    "ownerType": "user",
+    "ownerId": "user-fullstack-member-gp-f51cd303-3e9607d7cf7d",
+    "rechargePath": "/billing?purchase=1",
+    "traceId": "c239d581-1eae-4f48-9b01-3d1d3b921c28"
+  },
+  "upstream": "synthetic",
+  "crmQueried": false
+}

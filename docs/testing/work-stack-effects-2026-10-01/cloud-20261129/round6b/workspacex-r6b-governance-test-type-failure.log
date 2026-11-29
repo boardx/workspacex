@@ -1,0 +1,14 @@
+
+> @repo/api@0.0.0 typecheck /workspace/workspacex/apps/api
+> tsc --noEmit
+
+tests/work-content/governance-drafts.test.ts(6,145): error TS2532: Object is possibly 'undefined'.
+tests/work-content/governance-drafts.test.ts(6,253): error TS2532: Object is possibly 'undefined'.
+tests/work-content/governance-drafts.test.ts(7,100): error TS2532: Object is possibly 'undefined'.
+tests/work-content/governance-drafts.test.ts(7,152): error TS2532: Object is possibly 'undefined'.
+tests/work-content/governance-drafts.test.ts(8,113): error TS2345: Argument of type '{ sampleId: string; controlId: string; evidence: { workspaceId: string; sourceRef: string; contentHash: string; fields: { reviewDate: string; approver: string; }; }; } | undefined' is not assignable to parameter of type '{ sampleId: string; controlId: string; evidence: { workspaceId: string; sourceRef: string; contentHash: string; fields: { reviewDate: string; approver: string; }; }; }'.
+  Type 'undefined' is not assignable to type '{ sampleId: string; controlId: string; evidence: { workspaceId: string; sourceRef: string; contentHash: string; fields: { reviewDate: string; approver: string; }; }; }'.
+tests/work-content/governance-drafts.test.ts(8,235): error TS2532: Object is possibly 'undefined'.
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL  @repo/api@0.0.0 typecheck: `tsc --noEmit`
+Exit status 2

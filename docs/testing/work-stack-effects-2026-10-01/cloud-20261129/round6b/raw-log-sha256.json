@@ -1,0 +1,23 @@
+{
+  "workspacex-r6b-init.log": "eb030d81cdddebe9191c2167b4a9d6fe5e5066df343c7f709d732be57abda7bc",
+  "workspacex-r6b-components-first-failure.log": "bd1292c8533d2f507192ce9d972f573bc1dbae6e7f1d6599a741bea73fecd200",
+  "workspacex-r6b-components-second-failure.log": "6b6b0181eae647671440360cec9f6877afb124d52a574223226bf84ebf718b3d",
+  "workspacex-r6b-components-pre-guard.log": "89a0476595f87b26c5e2fff7c27a759cf0b887d03b90e7ea43981e23ca802283",
+  "workspacex-r6b-components.log": "538bfe6d6d826be1a592cb940f4c9937ecc59b0fede533dbdbc94569da10b298",
+  "workspacex-r6b-api-lint-first-failure.log": "6d73aea60b9ec3bcf89de645d970dde77f11c95860988424150d6b368c14b27d",
+  "workspacex-r6b-governance-test-type-failure.log": "8c8a443e93778a1a298e98f27165e3fc4b934b909040d66fb0eb19f17bf07c55",
+  "workspacex-r6b-final-api-typecheck.log": "aa204eb2120d27ca65892cd93f977fc06ed350ad275115c05441246c782aae41",
+  "workspacex-r6b-final-web-typecheck.log": "41c396a003ac1724ee08bc78e52ec1908cedc48e48aa6d52398d0c5100ace817",
+  "workspacex-r6b-final-api-lint.log": "95960f26a5233c1bc0aefe71d1f0127e8247c8a1725479725536b7a4cd55fb90",
+  "workspacex-r6b-final-web-lint.log": "96a849938579b3b303bbab48ff54401264b9e8dde4084407041814dbdff179e5",
+  "workspacex-r6b-inventory.log": "4d8ea64f4063cd124763fe3c557358524d592c9605107e805775a7c0e1167507",
+  "workspacex-r6b-list.log": "84e2d6e9ac2811b1664fa132da61e36cd9f333849738ec229a72ad08dab1463c",
+  "workspacex-r6b-browser-pre-guard.log": "23a75964655ade4346c86982c5da0c052cedf42f84bbad59d5ba08ee46351cff",
+  "workspacex-r6b-browser.log": "151f4b81f7f38ee0e00529afe3314816ccf9fbc7701d41fceb3e1b0df9dcf6e8",
+  "workspacex-role-evidence-tests.log": "f2395a3f8a13288cc175d90883443abf9774e796a81df55796950a343ec46cfd",
+  "workspacex-role-baseline.log": "d9f0b74d87afaab89eab9e24f2270eda5b2eb359031beb7d3efa01731d1b1f23",
+  "workspacex-role-baseline-check.log": "d9f0b74d87afaab89eab9e24f2270eda5b2eb359031beb7d3efa01731d1b1f23",
+  "workspacex-role-baseline-digest-correction.log": "85ddc93a661696053e4fccf88b9ed5899b8c27adf4eaffc2af123163cfd5d96d",
+  "workspacex-governance-drafts.log": "6f4b76daed2ee38b34df7dd4f6411b598582e0f304c121e564c8f249ce002ed0",
+  "workspacex-governance-samples.log": "ed704753ddf8db9040b1933784e36df51b82d5c5dd35f606613b39e796cdeab7"
+}

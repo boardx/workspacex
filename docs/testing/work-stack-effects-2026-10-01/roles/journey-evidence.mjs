@@ -17,9 +17,9 @@ export function assessBusinessJourney(identity, facts) {
   if(!facts.ordinaryMemberBusinessEntryVerified)blockers.push('ORDINARY_MEMBER_BUSINESS_ENTRY_NOT_VERIFIED');
   if(!facts.isolationDenialEvidence)blockers.push('BUSINESS_RESOURCE_ISOLATION_NOT_VERIFIED');
   const pins=facts.dependencyVersions??[];
-  if(!pins.length||pins.some(p=>!p.stableId||!p.versionId||!p.semanticVersion||!/^[a-f0-9]{64}$/.test(p.digest??'')))blockers.push('EXACT_DEPENDENCY_PINS_NOT_CAPTURED');
+  if(!pins.length||pins.some(p=>!p.stableId||!p.versionId||!p.semanticVersion||!p.digestKind||!/^[a-f0-9]{64}$/.test(p.digest??'')))blockers.push('EXACT_DEPENDENCY_PINS_NOT_CAPTURED');
   const qualification=facts.exactVersionQualificationEvidence;
-  if(!qualification?.allPassed||pins.some(p=>!qualification.bindings?.some(q=>q.stableId===p.stableId&&q.versionId===p.versionId&&q.digest===p.digest)))blockers.push('EXACT_VERSION_QUALIFICATION_NOT_VERIFIED');
+  if(!qualification?.allPassed||pins.some(p=>!qualification.bindings?.some(q=>q.stableId===p.stableId&&q.versionId===p.versionId&&q.semanticVersion===p.semanticVersion&&q.digest===p.digest&&q.digestKind===p.digestKind)))blockers.push('EXACT_VERSION_QUALIFICATION_NOT_VERIFIED');
   if(!facts.professionalQualityEvidence?.passed||!facts.professionalQualityEvidence?.reportRef)blockers.push('PROFESSIONAL_QUALITY_NOT_VERIFIED');
   if(facts.upstream==='controlled')blockers.push('CONTROLLED_UPSTREAM_ONLY');
   return {technicalStatus,readiness:blockers.length?'BLOCKED':'REVIEWABLE',reasons:blockers};

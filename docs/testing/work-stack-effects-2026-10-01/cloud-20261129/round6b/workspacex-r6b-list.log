@@ -1,0 +1,18 @@
+[stack-admission] load1=2.48 cores=5 perCore=0.50 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx196ddp-10fd19f5-4d57366da60e db=wsx_4d57366da60e64ed77cf compose=wsx-4d57366da60e64ed77cf pg=20197 redis=21197 api=24197 web=25197 sandbox=26197 model=27197 deep-agent=28197 asr=29197 vision=30197 loopback-sandbox=31197 mail=19197
+Listing tests:
+  [release-sales-boundary] › d005-mcp-boundary.spec.ts:21:5 › D005 has no authorized CRM tools; member boundary and refresh preserve the gap
+  [release-research] › w001-browser-journey.spec.ts:54:5 › D003 refuses W001 without creating an instance or charging the funded member
+  [release-research] › w001-browser-journey.spec.ts:86:5 › D002 W001 v3: pinned Skill stages, independent review, saved brief and refresh; distribution held
+  [release-product] › w029-browser-journey.spec.ts:16:5 › W029 direct role launch: real grants, four real approval confirmations, persisted PRD and reload
+  [round6-followup] › followup-credit-boundary.spec.ts:8:5 › D005 chat follow-up preserves unfunded refusal and displays funded synthetic suggestions
+  [r6b-admin-bindings] › agent-tool-binding-requests.spec.ts:26:5 › D005 admin saves a pending read-only binding; refresh, ordinary-member denial and no permission issuance
+Total: 6 tests in 5 files
+[timing] pnpm --filter web exec playwright test --config playwright.work-stack-r6b.config.ts --list
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：2s
+  清理：0s
+  总计：2s

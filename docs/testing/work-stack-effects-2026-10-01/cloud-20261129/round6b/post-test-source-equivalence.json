@@ -1,0 +1,16 @@
+{
+  "testedCommit": "c932cc727a98aa99485283b2d43c90642f9eaf7e",
+  "scope": "Only app/package changes after tested commit are these two files; documentation/evidence tooling changes separately checked.",
+  "records": [
+    {
+      "file": "apps/api/tests/work-content/governance-drafts.test.ts",
+      "identicalEmittedJavaScript": true,
+      "sha256": "7b56571a8a981a02f6b5ec83b3d44d8fe05d2c5e95a616a68b53218c6d06997b"
+    },
+    {
+      "file": "packages/contracts/src/agent-runtime.ts",
+      "identicalEmittedJavaScript": true,
+      "sha256": "f3aedeaf304e32bdb7b9618d1597148fc0581105ac412590424146f79145b46b"
+    }
+  ]
+}

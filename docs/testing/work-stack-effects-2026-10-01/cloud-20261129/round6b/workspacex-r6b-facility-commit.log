@@ -1,0 +1,17 @@
+[worker/cloud-digital-human-r6b-binding-20261129 c932cc727] feat(work-stack): guard binding reads and establish all-role evidence baseline
+ 17 files changed, 15292 insertions(+), 7 deletions(-)
+ create mode 100644 apps/api/scripts/render-governance-draft-samples.ts
+ create mode 100644 apps/api/src/domain/work-content/governance-drafts.ts
+ create mode 100644 apps/api/tests/work-content/governance-drafts.test.ts
+ create mode 100644 docs/testing/work-stack-effects-2026-10-01/roles/baseline.generated.json
+ create mode 100644 docs/testing/work-stack-effects-2026-10-01/roles/generate-baseline.mjs
+ create mode 100644 docs/testing/work-stack-effects-2026-10-01/roles/journey-evidence.mjs
+ create mode 100644 docs/testing/work-stack-effects-2026-10-01/roles/journey-evidence.test.mjs
+ create mode 100644 docs/testing/work-stack-effects-2026-10-01/roles/local-components/D063.json
+ create mode 100644 docs/testing/work-stack-effects-2026-10-01/roles/local-components/D064.json
+ create mode 100644 docs/testing/work-stack-effects-2026-10-01/roles/local-components/control-test-workpaper.md
+ create mode 100644 docs/testing/work-stack-effects-2026-10-01/roles/local-components/enterprise-risk-register.md
+ create mode 100644 docs/testing/work-stack-effects-2026-10-01/roles/local-components/source-hashes.json
+ create mode 100644 docs/testing/work-stack-effects-2026-10-01/roles/local-components/tests.json
+ create mode 100644 docs/testing/work-stack-effects-2026-10-01/roles/next-role-cases.json
+ create mode 100644 docs/testing/work-stack-effects-2026-10-01/roles/original-64-source.json

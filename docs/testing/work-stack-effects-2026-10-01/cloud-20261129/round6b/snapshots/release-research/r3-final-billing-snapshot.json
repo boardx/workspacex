@@ -1,0 +1,279 @@
+{
+  "organization": {
+    "id": "org-fullstack-gp-f51cd303-3e9607d7cf7d",
+    "kind": "organization",
+    "plan": null,
+    "billing_generation": null
+  },
+  "members": [
+    {
+      "org_id": "org-fullstack-gp-f51cd303-3e9607d7cf7d",
+      "user_id": "user-fullstack-admin-gp-f51cd303-3e9607d7cf7d",
+      "org_role": "admin"
+    },
+    {
+      "org_id": "org-fullstack-gp-f51cd303-3e9607d7cf7d",
+      "user_id": "user-fullstack-guided-research-gp-f51cd303-3e9607d7cf7d",
+      "org_role": "consultant"
+    },
+    {
+      "org_id": "org-fullstack-gp-f51cd303-3e9607d7cf7d",
+      "user_id": "user-fullstack-member-gp-f51cd303-3e9607d7cf7d",
+      "org_role": "consultant"
+    }
+  ],
+  "wallets": [
+    {
+      "wallet_id": "434df0f1-4bea-4094-b62e-0a12e6a6adda",
+      "owner_type": "user",
+      "owner_id": "user-fullstack-admin-gp-f51cd303-3e9607d7cf7d",
+      "balance": "20000.00",
+      "total_purchased": 0,
+      "total_granted": "0.00"
+    },
+    {
+      "wallet_id": "9db80f5d-6419-4edb-9c07-d2bc7c00c4a1",
+      "owner_type": "user",
+      "owner_id": "user-fullstack-guided-research-gp-f51cd303-3e9607d7cf7d",
+      "balance": "19999.90",
+      "total_purchased": 0,
+      "total_granted": "0.00"
+    }
+  ],
+  "requests": [
+    {
+      "request_id": "fc9ec264-fb4c-4d7a-8f7e-365fec061988",
+      "user_id": "user-fullstack-guided-research-gp-f51cd303-3e9607d7cf7d",
+      "org_id": "org-fullstack-gp-f51cd303-3e9607d7cf7d",
+      "model_provider": "dashscope",
+      "model_id": "qwen3.8-max",
+      "run_id": null,
+      "state": "settled",
+      "start_facts": {
+        "orgId": "org-fullstack-gp-f51cd303-3e9607d7cf7d",
+        "runId": null,
+        "userId": "user-fullstack-guided-research-gp-f51cd303-3e9607d7cf7d",
+        "agentId": null,
+        "modelId": "qwen3.8-max",
+        "threadId": null,
+        "projectId": null,
+        "callPurpose": "auxiliary",
+        "modelProvider": "dashscope",
+        "settleAtTerminal": true,
+        "maximumTokenBound": 7721,
+        "executionAttemptId": null,
+        "nativeMaximumBound": null,
+        "tokenBoundRequired": false
+      },
+      "usage_facts": {
+        "native": null,
+        "prompt": 7,
+        "source": "reported",
+        "tokens": 11,
+        "outcome": "succeeded",
+        "completion": 4
+      },
+      "debited_hundredths": "2",
+      "owner_type": "user",
+      "owner_id": "user-fullstack-guided-research-gp-f51cd303-3e9607d7cf7d"
+    },
+    {
+      "request_id": "d84d075d-63d4-4195-bebe-f99ad23c3729",
+      "user_id": "user-fullstack-guided-research-gp-f51cd303-3e9607d7cf7d",
+      "org_id": "org-fullstack-gp-f51cd303-3e9607d7cf7d",
+      "model_provider": "dashscope",
+      "model_id": "qwen3.8-max",
+      "run_id": null,
+      "state": "settled",
+      "start_facts": {
+        "orgId": "org-fullstack-gp-f51cd303-3e9607d7cf7d",
+        "runId": null,
+        "userId": "user-fullstack-guided-research-gp-f51cd303-3e9607d7cf7d",
+        "agentId": null,
+        "modelId": "qwen3.8-max",
+        "threadId": null,
+        "projectId": null,
+        "callPurpose": "auxiliary",
+        "modelProvider": "dashscope",
+        "settleAtTerminal": true,
+        "maximumTokenBound": 8291,
+        "executionAttemptId": null,
+        "nativeMaximumBound": null,
+        "tokenBoundRequired": false
+      },
+      "usage_facts": {
+        "native": null,
+        "prompt": 7,
+        "source": "reported",
+        "tokens": 11,
+        "outcome": "succeeded",
+        "completion": 4
+      },
+      "debited_hundredths": "2",
+      "owner_type": "user",
+      "owner_id": "user-fullstack-guided-research-gp-f51cd303-3e9607d7cf7d"
+    },
+    {
+      "request_id": "01de1e28-69c5-4feb-b8c0-3b82364e8746",
+      "user_id": "user-fullstack-guided-research-gp-f51cd303-3e9607d7cf7d",
+      "org_id": "org-fullstack-gp-f51cd303-3e9607d7cf7d",
+      "model_provider": "dashscope",
+      "model_id": "qwen3.8-max",
+      "run_id": null,
+      "state": "settled",
+      "start_facts": {
+        "orgId": "org-fullstack-gp-f51cd303-3e9607d7cf7d",
+        "runId": null,
+        "userId": "user-fullstack-guided-research-gp-f51cd303-3e9607d7cf7d",
+        "agentId": null,
+        "modelId": "qwen3.8-max",
+        "threadId": null,
+        "projectId": null,
+        "callPurpose": "auxiliary",
+        "modelProvider": "dashscope",
+        "settleAtTerminal": true,
+        "maximumTokenBound": 8073,
+        "executionAttemptId": null,
+        "nativeMaximumBound": null,
+        "tokenBoundRequired": false
+      },
+      "usage_facts": {
+        "native": null,
+        "prompt": 7,
+        "source": "reported",
+        "tokens": 11,
+        "outcome": "succeeded",
+        "completion": 4
+      },
+      "debited_hundredths": "2",
+      "owner_type": "user",
+      "owner_id": "user-fullstack-guided-research-gp-f51cd303-3e9607d7cf7d"
+    },
+    {
+      "request_id": "c9aec7ce-4e1f-40a3-a42f-b1ddaa7866de",
+      "user_id": "user-fullstack-guided-research-gp-f51cd303-3e9607d7cf7d",
+      "org_id": "org-fullstack-gp-f51cd303-3e9607d7cf7d",
+      "model_provider": "dashscope",
+      "model_id": "qwen3.8-max",
+      "run_id": null,
+      "state": "settled",
+      "start_facts": {
+        "orgId": "org-fullstack-gp-f51cd303-3e9607d7cf7d",
+        "runId": null,
+        "userId": "user-fullstack-guided-research-gp-f51cd303-3e9607d7cf7d",
+        "agentId": null,
+        "modelId": "qwen3.8-max",
+        "threadId": null,
+        "projectId": null,
+        "callPurpose": "auxiliary",
+        "modelProvider": "dashscope",
+        "settleAtTerminal": true,
+        "maximumTokenBound": 8274,
+        "executionAttemptId": null,
+        "nativeMaximumBound": null,
+        "tokenBoundRequired": false
+      },
+      "usage_facts": {
+        "native": null,
+        "prompt": 7,
+        "source": "reported",
+        "tokens": 11,
+        "outcome": "succeeded",
+        "completion": 4
+      },
+      "debited_hundredths": "2",
+      "owner_type": "user",
+      "owner_id": "user-fullstack-guided-research-gp-f51cd303-3e9607d7cf7d"
+    },
+    {
+      "request_id": "d553926e-836a-445d-b7ac-857f2454d505",
+      "user_id": "user-fullstack-guided-research-gp-f51cd303-3e9607d7cf7d",
+      "org_id": "org-fullstack-gp-f51cd303-3e9607d7cf7d",
+      "model_provider": "dashscope",
+      "model_id": "qwen3.8-max",
+      "run_id": null,
+      "state": "settled",
+      "start_facts": {
+        "orgId": "org-fullstack-gp-f51cd303-3e9607d7cf7d",
+        "runId": null,
+        "userId": "user-fullstack-guided-research-gp-f51cd303-3e9607d7cf7d",
+        "agentId": null,
+        "modelId": "qwen3.8-max",
+        "threadId": null,
+        "projectId": null,
+        "callPurpose": "auxiliary",
+        "modelProvider": "dashscope",
+        "settleAtTerminal": true,
+        "maximumTokenBound": 8588,
+        "executionAttemptId": null,
+        "nativeMaximumBound": null,
+        "tokenBoundRequired": false
+      },
+      "usage_facts": {
+        "native": null,
+        "prompt": 7,
+        "source": "reported",
+        "tokens": 11,
+        "outcome": "succeeded",
+        "completion": 4
+      },
+      "debited_hundredths": "2",
+      "owner_type": "user",
+      "owner_id": "user-fullstack-guided-research-gp-f51cd303-3e9607d7cf7d"
+    }
+  ],
+  "transactions": [
+    {
+      "source_id": "fc9ec264-fb4c-4d7a-8f7e-365fec061988",
+      "credits": "0.02",
+      "direction": -1,
+      "balance_after": "19999.98",
+      "owner_type": "user",
+      "owner_id": "user-fullstack-guided-research-gp-f51cd303-3e9607d7cf7d"
+    },
+    {
+      "source_id": "d84d075d-63d4-4195-bebe-f99ad23c3729",
+      "credits": "0.02",
+      "direction": -1,
+      "balance_after": "19999.96",
+      "owner_type": "user",
+      "owner_id": "user-fullstack-guided-research-gp-f51cd303-3e9607d7cf7d"
+    },
+    {
+      "source_id": "01de1e28-69c5-4feb-b8c0-3b82364e8746",
+      "credits": "0.02",
+      "direction": -1,
+      "balance_after": "19999.94",
+      "owner_type": "user",
+      "owner_id": "user-fullstack-guided-research-gp-f51cd303-3e9607d7cf7d"
+    },
+    {
+      "source_id": "c9aec7ce-4e1f-40a3-a42f-b1ddaa7866de",
+      "credits": "0.02",
+      "direction": -1,
+      "balance_after": "19999.92",
+      "owner_type": "user",
+      "owner_id": "user-fullstack-guided-research-gp-f51cd303-3e9607d7cf7d"
+    },
+    {
+      "source_id": "d553926e-836a-445d-b7ac-857f2454d505",
+      "credits": "0.02",
+      "direction": -1,
+      "balance_after": "19999.90",
+      "owner_type": "user",
+      "owner_id": "user-fullstack-guided-research-gp-f51cd303-3e9607d7cf7d"
+    }
+  ],
+  "instances": [
+    {
+      "id": "66baf07d-954b-47a1-be96-55a788f21500",
+      "agent_id": "agent-b607a79c-7d05-42d5-9c04-c794dc3cc817",
+      "agent_version_id": "agent-version-e81a17d8-4aa0-4aa4-a756-20cce86df68e",
+      "initiator_user_id": "user-fullstack-guided-research-gp-f51cd303-3e9607d7cf7d",
+      "workflow_key": "research-to-brief",
+      "definition_version": 3,
+      "status": "awaiting_gate_decision",
+      "reason_code": null
+    }
+  ]
+}

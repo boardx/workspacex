@@ -1,0 +1,435 @@
+{
+  "instanceId": "6e1652cb-1fd5-4151-9780-282f9b94af14",
+  "approved": [
+    {
+      "gateId": "frame_gate-gate-1",
+      "stageId": "frame_gate",
+      "decidedBy": "user-fullstack-admin-gp-f51cd303-3e9607d7cf7d"
+    },
+    {
+      "gateId": "target_gate-gate-1",
+      "stageId": "target_gate",
+      "decidedBy": "user-fullstack-admin-gp-f51cd303-3e9607d7cf7d"
+    },
+    {
+      "gateId": "solution_gate-gate-1",
+      "stageId": "solution_gate",
+      "decidedBy": "user-fullstack-admin-gp-f51cd303-3e9607d7cf7d"
+    },
+    {
+      "gateId": "prd_gate-gate-1",
+      "stageId": "prd_gate",
+      "decidedBy": "user-fullstack-admin-gp-f51cd303-3e9607d7cf7d"
+    }
+  ],
+  "finishedProjection": {
+    "instanceId": "6e1652cb-1fd5-4151-9780-282f9b94af14",
+    "orgId": "org-fullstack-gp-f51cd303-3e9607d7cf7d",
+    "workflowKey": "problem-to-prd",
+    "definitionVersion": 2,
+    "agentId": "agent-93ce1395-39b7-4e87-81fa-cc0c9bc5b9a4",
+    "agentVersionId": "agent-version-47eb0a6b-7def-44ac-949e-8d993b981d1f",
+    "initiatorUserId": "user-fullstack-admin-gp-f51cd303-3e9607d7cf7d",
+    "triggerKind": "manual",
+    "status": "succeeded",
+    "stateVersion": 62,
+    "reasonCode": null,
+    "goal": "团队反馈白板首次导入流程太复杂，请定义问题与PRD",
+    "stages": [
+      {
+        "stageId": "intake",
+        "title": "intake",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [
+          {
+            "outputId": "1ff88b93-cb71-487b-884a-d62b0f0574da",
+            "label": "W029/intake",
+            "href": "/workflows/runs/6e1652cb-1fd5-4151-9780-282f9b94af14/result?output=1ff88b93-cb71-487b-884a-d62b0f0574da"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T03:34:50.790Z",
+        "finishedAt": "2026-11-29T03:34:50.812Z"
+      },
+      {
+        "stageId": "frame",
+        "title": "frame",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [
+          {
+            "stageId": "frame",
+            "stableId": "S064",
+            "version": "1.0.0"
+          }
+        ],
+        "outputs": [
+          {
+            "outputId": "b47ce960-faf9-475b-af1b-e41f9f50287e",
+            "label": "W029/frame",
+            "href": "/workflows/runs/6e1652cb-1fd5-4151-9780-282f9b94af14/result?output=b47ce960-faf9-475b-af1b-e41f9f50287e"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T03:34:50.831Z",
+        "finishedAt": "2026-11-29T03:34:50.863Z"
+      },
+      {
+        "stageId": "frame_gate",
+        "title": "frame_gate",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [
+          {
+            "outputId": "9b46a487-5084-4865-bbed-ae91222d393c",
+            "label": "W029/frame_gate",
+            "href": "/workflows/runs/6e1652cb-1fd5-4151-9780-282f9b94af14/result?output=9b46a487-5084-4865-bbed-ae91222d393c"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T03:34:51.503Z",
+        "finishedAt": "2026-11-29T03:34:51.522Z"
+      },
+      {
+        "stageId": "map",
+        "title": "map",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [
+          {
+            "stageId": "map",
+            "stableId": "S065",
+            "version": "1.0.0"
+          }
+        ],
+        "outputs": [
+          {
+            "outputId": "2edb903c-c403-4a88-913e-99c87919387f",
+            "label": "W029/map",
+            "href": "/workflows/runs/6e1652cb-1fd5-4151-9780-282f9b94af14/result?output=2edb903c-c403-4a88-913e-99c87919387f"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T03:34:51.534Z",
+        "finishedAt": "2026-11-29T03:34:51.613Z"
+      },
+      {
+        "stageId": "target_gate",
+        "title": "target_gate",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [
+          {
+            "outputId": "71f99d25-f596-4d69-89c5-d01f96990cf3",
+            "label": "W029/target_gate",
+            "href": "/workflows/runs/6e1652cb-1fd5-4151-9780-282f9b94af14/result?output=71f99d25-f596-4d69-89c5-d01f96990cf3"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T03:34:52.221Z",
+        "finishedAt": "2026-11-29T03:34:52.235Z"
+      },
+      {
+        "stageId": "solutions_fill",
+        "title": "solutions_fill",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [
+          {
+            "stageId": "solutions_fill",
+            "stableId": "S065",
+            "version": "1.0.0"
+          }
+        ],
+        "outputs": [
+          {
+            "outputId": "e5962ed3-1b94-4de1-b844-f4121a19af83",
+            "label": "W029/solutions_fill",
+            "href": "/workflows/runs/6e1652cb-1fd5-4151-9780-282f9b94af14/result?output=e5962ed3-1b94-4de1-b844-f4121a19af83"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T03:34:52.244Z",
+        "finishedAt": "2026-11-29T03:34:52.287Z"
+      },
+      {
+        "stageId": "estimate",
+        "title": "estimate",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [
+          {
+            "outputId": "186a24a6-4948-4ff4-b204-bf3d8db42781",
+            "label": "W029/estimate",
+            "href": "/workflows/runs/6e1652cb-1fd5-4151-9780-282f9b94af14/result?output=186a24a6-4948-4ff4-b204-bf3d8db42781"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T03:34:52.294Z",
+        "finishedAt": "2026-11-29T03:34:52.304Z"
+      },
+      {
+        "stageId": "prioritize",
+        "title": "prioritize",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [
+          {
+            "stageId": "prioritize",
+            "stableId": "S068",
+            "version": "1.0.0"
+          }
+        ],
+        "outputs": [
+          {
+            "outputId": "bbf19893-6f35-4337-8719-5d3a2690f1bf",
+            "label": "W029/prioritize",
+            "href": "/workflows/runs/6e1652cb-1fd5-4151-9780-282f9b94af14/result?output=bbf19893-6f35-4337-8719-5d3a2690f1bf"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T03:34:52.313Z",
+        "finishedAt": "2026-11-29T03:34:52.366Z"
+      },
+      {
+        "stageId": "solution_gate",
+        "title": "solution_gate",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [
+          {
+            "outputId": "8d0bfe42-59a9-485e-8e04-11c94dcb532e",
+            "label": "W029/solution_gate",
+            "href": "/workflows/runs/6e1652cb-1fd5-4151-9780-282f9b94af14/result?output=8d0bfe42-59a9-485e-8e04-11c94dcb532e"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T03:34:52.834Z",
+        "finishedAt": "2026-11-29T03:34:52.847Z"
+      },
+      {
+        "stageId": "draft",
+        "title": "draft",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [
+          {
+            "stageId": "draft",
+            "stableId": "S067",
+            "version": "1.0.0"
+          }
+        ],
+        "outputs": [
+          {
+            "outputId": "f51c5614-e64f-4f39-b981-35725c8b4cab",
+            "label": "W029/draft",
+            "href": "/workflows/runs/6e1652cb-1fd5-4151-9780-282f9b94af14/result?output=f51c5614-e64f-4f39-b981-35725c8b4cab"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T03:34:52.857Z",
+        "finishedAt": "2026-11-29T03:34:52.899Z"
+      },
+      {
+        "stageId": "kpi",
+        "title": "kpi",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [
+          {
+            "stageId": "kpi",
+            "stableId": "S162",
+            "version": "1.0.0"
+          }
+        ],
+        "outputs": [
+          {
+            "outputId": "8385e7b7-f6d7-42b1-b485-bfd25cd3c99b",
+            "label": "W029/kpi",
+            "href": "/workflows/runs/6e1652cb-1fd5-4151-9780-282f9b94af14/result?output=8385e7b7-f6d7-42b1-b485-bfd25cd3c99b"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T03:34:52.905Z",
+        "finishedAt": "2026-11-29T03:34:52.948Z"
+      },
+      {
+        "stageId": "kpi_bind",
+        "title": "kpi_bind",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [
+          {
+            "outputId": "aa8e9d00-b011-4a57-ba0c-7f152938426a",
+            "label": "W029/kpi_bind",
+            "href": "/workflows/runs/6e1652cb-1fd5-4151-9780-282f9b94af14/result?output=aa8e9d00-b011-4a57-ba0c-7f152938426a"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T03:34:52.961Z",
+        "finishedAt": "2026-11-29T03:34:52.972Z"
+      },
+      {
+        "stageId": "revise",
+        "title": "revise",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [
+          {
+            "stageId": "revise",
+            "stableId": "S067",
+            "version": "1.0.0"
+          }
+        ],
+        "outputs": [
+          {
+            "outputId": "00dc617b-9c85-4f11-910e-6fbbd29319cb",
+            "label": "W029/revise",
+            "href": "/workflows/runs/6e1652cb-1fd5-4151-9780-282f9b94af14/result?output=00dc617b-9c85-4f11-910e-6fbbd29319cb"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T03:34:52.981Z",
+        "finishedAt": "2026-11-29T03:34:53.046Z"
+      },
+      {
+        "stageId": "prd_gate",
+        "title": "prd_gate",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [
+          {
+            "outputId": "82a94e28-8842-4e78-97e3-507e4ae387dc",
+            "label": "W029/prd_gate",
+            "href": "/workflows/runs/6e1652cb-1fd5-4151-9780-282f9b94af14/result?output=82a94e28-8842-4e78-97e3-507e4ae387dc"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T03:34:53.563Z",
+        "finishedAt": "2026-11-29T03:34:53.579Z"
+      },
+      {
+        "stageId": "persist",
+        "title": "persist",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [
+          {
+            "outputId": "b2ce961c-5548-4cfa-9d5a-dc170f852ba9",
+            "label": "W029/persist",
+            "href": "/workflows/runs/6e1652cb-1fd5-4151-9780-282f9b94af14/result?output=b2ce961c-5548-4cfa-9d5a-dc170f852ba9"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T03:34:53.587Z",
+        "finishedAt": "2026-11-29T03:34:53.622Z"
+      },
+      {
+        "stageId": "notify",
+        "title": "notify",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [
+          {
+            "outputId": "d05d915b-ee37-4e16-bb0b-9abf5a844a7b",
+            "label": "W029/notify",
+            "href": "/workflows/runs/6e1652cb-1fd5-4151-9780-282f9b94af14/result?output=d05d915b-ee37-4e16-bb0b-9abf5a844a7b"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T03:34:53.633Z",
+        "finishedAt": "2026-11-29T03:34:53.669Z"
+      }
+    ],
+    "openGate": null,
+    "effects": [
+      {
+        "effectKey": "prd-50795e42c9b38a615cb0c7bf482b81c91a02f53b05bcadfc1d69f2e5a664656e",
+        "stageId": "persist",
+        "capabilityCategory": "artifact.write",
+        "status": "finalized",
+        "initiatorUserId": "user-fullstack-admin-gp-f51cd303-3e9607d7cf7d",
+        "agentId": "agent-93ce1395-39b7-4e87-81fa-cc0c9bc5b9a4",
+        "agentVersionId": "agent-version-47eb0a6b-7def-44ac-949e-8d993b981d1f",
+        "skillVersion": null,
+        "gateId": null,
+        "finalizedAt": null
+      },
+      {
+        "effectKey": "notify-/workflow-instances/6e1652cb-1fd5-4151-9780-282f9b94af14/output",
+        "stageId": "notify",
+        "capabilityCategory": "notify.inapp",
+        "status": "finalized",
+        "initiatorUserId": "user-fullstack-admin-gp-f51cd303-3e9607d7cf7d",
+        "agentId": "agent-93ce1395-39b7-4e87-81fa-cc0c9bc5b9a4",
+        "agentVersionId": "agent-version-47eb0a6b-7def-44ac-949e-8d993b981d1f",
+        "skillVersion": null,
+        "gateId": null,
+        "finalizedAt": null
+      }
+    ],
+    "lastSeq": 62,
+    "viewerCapabilities": {
+      "canCancel": false,
+      "canRetryStage": false,
+      "canResume": false
+    },
+    "createdAt": "2026-11-29T03:34:50.765Z",
+    "updatedAt": "2026-11-29T03:34:53.677Z"
+  },
+  "output": {
+    "instanceId": "6e1652cb-1fd5-4151-9780-282f9b94af14",
+    "outcome": "complete",
+    "output": {
+      "kind": "prd",
+      "title": "需求评审提效 PRD",
+      "problem": {
+        "claimId": "problem",
+        "text": "团队在需求评审中反复返工，需要一份统一的问题定义与验收口径。",
+        "evidenceRefs": [
+          "loopback:frame"
+        ],
+        "confidence": "medium"
+      },
+      "requirements": [
+        {
+          "id": "R1",
+          "text": "支持在评审前自动汇总需求背景、影响范围与验收标准。",
+          "priority": "P0"
+        }
+      ],
+      "metrics": [
+        {
+          "name": "评审返工率",
+          "definition": "每个需求在评审中被退回修改的次数，目标下降 30%。"
+        }
+      ],
+      "digest": "50795e42c9b38a615cb0c7bf482b81c91a02f53b05bcadfc1d69f2e5a664656e"
+    },
+    "file": {
+      "artifactId": "art-68c4900f-620b-49dc-96ec-c6b015d28367",
+      "versionId": "ver-7775b6d9-bce0-4824-8c03-a9212c920a23",
+      "versionNumber": 1,
+      "contentHash": "fe528aac13bed7b45ccc7aaa0c3b27e45ad64a434e4340d008a4b278be06275f",
+      "markdown": "# 需求评审提效 PRD\n\n## 问题陈述\n团队在需求评审中反复返工，需要一份统一的问题定义与验收口径。\n来源：loopback:frame；置信度：medium\n\n## 需求\n- R1 [P0] 支持在评审前自动汇总需求背景、影响范围与验收标准。\n\n## 衡量指标\n- 评审返工率：每个需求在评审中被退回修改的次数，目标下降 30%。\n"
+    },
+    "crmItems": [],
+    "manualChecklist": [],
+    "deferredProposals": []
+  },
+  "realModelQuality": "BLOCKED",
+  "submittedRawInput": "团队反馈白板首次导入流程太复杂，请定义问题与PRD",
+  "inputSubmission": "PASS: v2 real UI/POST",
+  "stageInputEvidence": "Separate PostgreSQL/API integration test",
+  "semanticQuality": "BLOCKED: loopback is not a real model quality evaluation"
+}

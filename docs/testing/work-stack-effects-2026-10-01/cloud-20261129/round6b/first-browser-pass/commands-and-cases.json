@@ -1,0 +1,55 @@
+{
+  "browserCommit": "6e3ade140a7ee9a31d9a2a141798ab5077c6ba3f",
+  "browserExit": 0,
+  "stats": {
+    "startTime": "2026-11-29T03:06:47.470Z",
+    "duration": 418722.84699999995,
+    "expected": 6,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "cases": [
+    {
+      "project": "release-sales-boundary",
+      "title": "D005 has no authorized CRM tools; member boundary and refresh preserve the gap",
+      "status": "passed",
+      "durationMs": 17015
+    },
+    {
+      "project": "release-research",
+      "title": "D003 refuses W001 without creating an instance or charging the funded member",
+      "status": "passed",
+      "durationMs": 5856
+    },
+    {
+      "project": "release-research",
+      "title": "D002 W001 v3: pinned Skill stages, independent review, saved brief and refresh; distribution held",
+      "status": "passed",
+      "durationMs": 11098
+    },
+    {
+      "project": "release-product",
+      "title": "W029 direct role launch: real grants, four real approval confirmations, persisted PRD and reload",
+      "status": "passed",
+      "durationMs": 9406
+    },
+    {
+      "project": "round6-followup",
+      "title": "D005 chat follow-up preserves unfunded refusal and displays funded synthetic suggestions",
+      "status": "passed",
+      "durationMs": 15093
+    },
+    {
+      "project": "r6b-admin-bindings",
+      "title": "D005 admin saves a pending read-only binding; refresh, ordinary-member denial and no permission issuance",
+      "status": "passed",
+      "durationMs": 11429
+    }
+  ],
+  "components": {
+    "passed": 26,
+    "exit": 0
+  },
+  "d005CrmProductChain": "NOT_COMPLETED"
+}

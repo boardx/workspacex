@@ -1,0 +1,30 @@
+
+> @repo/api@0.0.0 lint /workspace/workspacex/apps/api
+> node scripts/lint-error-leak.mjs && node scripts/lint-permission-paths.mjs && node scripts/lint-no-builtin-capabilities.mjs && node scripts/lint-global-scope-test-fixtures.mjs && node scripts/lint-design-facet-single-source.mjs && tsx scripts/gen-design-facet-catalog.ts --check && tsx scripts/gen-agenda-tier-catalog.ts --check && node scripts/lint-skill-context-api-only.mjs && node scripts/lint-naming-single-source.mjs && tsx scripts/lint-work-skill-manifests.ts && node ../../.harness/scripts/lint-arch-deps.mjs apps/api/src
+
+✅ lint-error-leak: 222 files in the interface layer, no error detail reaches a response
+scanned=222
+✗ src/infrastructure/agent/pg-agent-tool-bindings.ts:11  reads tenant table `org_memberships` outside the guarded read path
+    It is in infrastructure/ but does not import application/security/permission-filter: it returns raw rows, so whatever calls it has nothing forcing a permission decision.
+    Why: UC-0.3 R7 -- a scope on an Artifact must reach its segments, embeddings, graph nodes, cache entries and Context Pack items. An unguarded read is how "you cannot see the original but the summary launders it out" happens.
+✗ src/infrastructure/agent/pg-agent-tool-bindings.ts:17  reads tenant table `mcp_tools` outside the guarded read path
+    It is in infrastructure/ but does not import application/security/permission-filter: it returns raw rows, so whatever calls it has nothing forcing a permission decision.
+    Why: UC-0.3 R7 -- a scope on an Artifact must reach its segments, embeddings, graph nodes, cache entries and Context Pack items. An unguarded read is how "you cannot see the original but the summary launders it out" happens.
+✗ src/infrastructure/agent/pg-agent-tool-bindings.ts:25  reads tenant table `agents` outside the guarded read path
+    It is in infrastructure/ but does not import application/security/permission-filter: it returns raw rows, so whatever calls it has nothing forcing a permission decision.
+    Why: UC-0.3 R7 -- a scope on an Artifact must reach its segments, embeddings, graph nodes, cache entries and Context Pack items. An unguarded read is how "you cannot see the original but the summary launders it out" happens.
+✗ src/infrastructure/agent/pg-agent-tool-bindings.ts:29  reads tenant table `mcp_tools` outside the guarded read path
+    It is in infrastructure/ but does not import application/security/permission-filter: it returns raw rows, so whatever calls it has nothing forcing a permission decision.
+    Why: UC-0.3 R7 -- a scope on an Artifact must reach its segments, embeddings, graph nodes, cache entries and Context Pack items. An unguarded read is how "you cannot see the original but the summary launders it out" happens.
+✗ src/infrastructure/agent/pg-agent-tool-bindings.ts:40  reads tenant table `agents` outside the guarded read path
+    It is in infrastructure/ but does not import application/security/permission-filter: it returns raw rows, so whatever calls it has nothing forcing a permission decision.
+    Why: UC-0.3 R7 -- a scope on an Artifact must reach its segments, embeddings, graph nodes, cache entries and Context Pack items. An unguarded read is how "you cannot see the original but the summary launders it out" happens.
+✗ src/infrastructure/agent/pg-agent-tool-bindings.ts:41  reads tenant table `provenance_events` outside the guarded read path
+    It is in infrastructure/ but does not import application/security/permission-filter: it returns raw rows, so whatever calls it has nothing forcing a permission decision.
+    Why: UC-0.3 R7 -- a scope on an Artifact must reach its segments, embeddings, graph nodes, cache entries and Context Pack items. An unguarded read is how "you cannot see the original but the summary launders it out" happens.
+
+❌ 6 unguarded tenant read(s). See UC-0.3 R7 / coherence X-1.
+scanned=2333 tenant-tables=344 allowlisted=166
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL  @repo/api@0.0.0 lint: `node scripts/lint-error-leak.mjs && node scripts/lint-permission-paths.mjs && node scripts/lint-no-builtin-capabilities.mjs && node scripts/lint-global-scope-test-fixtures.mjs && node scripts/lint-design-facet-single-source.mjs && tsx scripts/gen-design-facet-catalog.ts --check && tsx scripts/gen-agenda-tier-catalog.ts --check && node scripts/lint-skill-context-api-only.mjs && node scripts/lint-naming-single-source.mjs && tsx scripts/lint-work-skill-manifests.ts && node ../../.harness/scripts/lint-arch-deps.mjs apps/api/src`
+Exit status 1
