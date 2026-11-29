@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { BoardMinimapScene } from "@/components/whiteboard/board-minimap-scene";
@@ -138,4 +139,55 @@ it("offers one-click zoom steps and presets without changing fit behavior", () =
  expect(screen.getByTestId("board-zoom-direct-in")).toBeDisabled();
  view.rerender(<BoardViewportControls zoom={.05} {...props} />);
  expect(screen.getByTestId("board-zoom-direct-out")).toBeDisabled();
+});
+
+it("marks the exact zoom preset and restores the plain camera state before fitting", () => {
+ const zoom = vi.fn();
+ const fit = vi.fn();
+ const restore = vi.fn();
+ const original = { zoom: 1.5, panX: 60, panY: -35, fitRequest: 2 };
+ const props = { onZoom: zoom, onFitBoard: fit, onFitSelection: vi.fn(), hasSelection: true, onRestoreCamera: restore };
+ const view = render(<BoardViewportControls zoom={original.zoom} camera={original} {...props} />);
+ fireEvent.pointerDown(screen.getByTestId("board-zoom-menu"), { button: 0, ctrlKey: false, pointerType: "mouse" });
+ expect(screen.getByRole("menuitemradio", { checked: true })).toHaveTextContent("150%");
+ fireEvent.click(screen.getByTestId("board-zoom-preset-200"));
+ expect(zoom).toHaveBeenLastCalledWith(2);
+ fireEvent.click(screen.getByTestId("board-zoom-fit-board"));
+ expect(fit).toHaveBeenCalledOnce();
+ view.rerender(<BoardViewportControls zoom={.43} camera={{ zoom: .43, panX: -400, panY: 350 }} {...props} />);
+ fireEvent.pointerDown(screen.getByTestId("board-zoom-menu"), { button: 0, ctrlKey: false, pointerType: "mouse" });
+ expect(screen.queryByRole("menuitemradio", { checked: true })).toBeNull();
+ fireEvent.click(screen.getByTestId("board-zoom-restore-view"));
+ expect(restore).toHaveBeenCalledWith({ zoom: 1.5, panX: 60, panY: -35 });
+});
+
+
+it("advertises and handles board-only Fit shortcuts while leaving editing keys available", () => {
+ const fitBoard = vi.fn();
+ const fitSelection = vi.fn();
+ function Harness({ selected }: { selected: boolean }) {
+   const scope = useRef<HTMLDivElement>(null);
+   return <>
+     <button>外部控件</button>
+     <div ref={scope}>
+       <button>画布控件</button><textarea aria-label="白板文字"/>
+       <BoardViewportControls zoom={1} onZoom={vi.fn()} onFitBoard={fitBoard} onFitSelection={fitSelection} hasSelection={selected} shortcutScope={scope} />
+     </div>
+   </>;
+ }
+ const view = render(<Harness selected={false} />);
+ const outside = screen.getByRole("button", { name: "外部控件" });
+ const inside = screen.getByRole("button", { name: "画布控件" });
+ expect(screen.getByTestId("board-zoom-fit-board")).toHaveAttribute("aria-keyshortcuts", "1");
+ fireEvent.keyDown(outside, { key: "1" });
+ fireEvent.keyDown(screen.getByRole("textbox"), { key: "1" });
+ fireEvent.keyDown(inside, { key: "1", isComposing: true });
+ fireEvent.keyDown(inside, { key: "2" });
+ expect(fitBoard).not.toHaveBeenCalled();
+ expect(fitSelection).not.toHaveBeenCalled();
+ fireEvent.keyDown(inside, { key: "1" });
+ expect(fitBoard).toHaveBeenCalledOnce();
+ view.rerender(<Harness selected={true} />);
+ fireEvent.keyDown(inside, { key: "2" });
+ expect(fitSelection).toHaveBeenCalledOnce();
 });

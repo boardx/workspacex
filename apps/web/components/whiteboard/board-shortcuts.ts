@@ -21,3 +21,40 @@ function ownsShortcut(event: KeyboardEvent, host: HTMLElement | null, allowedDia
     !path.some(node => node !== allowedDialog && node instanceof Element && node.matches(editable));
 }
 export const BOARD_TOOL_SHORTCUTS = { v: "select", h: "hand", n: "sticky", t: "text", s: "shape", p: "pen", l: "connector", e: "eraser" } as const;
+
+export const BOARD_UNDO_KEYS = "Control+Z Meta+Z";
+export const BOARD_REDO_KEYS = "Control+Shift+Z Meta+Shift+Z Control+Y";
+
+export const BOARD_HELP_COMMAND_GROUPS = [
+  {
+    label: "englishCleanup.boardShortcutEditing",
+    commands: [
+      ["englishCleanup.boardShortcutUndo", "⌘ / Ctrl + Z"],
+      ["englishCleanup.boardShortcutRedo", "⌘ / Ctrl + Shift + Z"],
+      ["englishCleanup.boardShortcutSelectAll", "⌘ / Ctrl + A"],
+      ["englishCleanup.boardShortcutCopy", "⌘ / Ctrl + C"],
+      ["englishCleanup.boardShortcutPaste", "⌘ / Ctrl + V"],
+      ["englishCleanup.boardShortcutDuplicate", "⌘ / Ctrl + D"],
+      ["englishCleanup.boardShortcutGroup", "⌘ / Ctrl + G"],
+      ["englishCleanup.boardShortcutUngroup", "⌘ / Ctrl + Shift + G"],
+      ["englishCleanup.boardShortcutLayer", "⌘ / Ctrl + ↑"],
+      ["englishCleanup.boardShortcutNudge", "Shift + ↑ ↓ ← →"],
+      ["englishCleanup.boardShortcutDelete", "Delete / Backspace"],
+      ["englishCleanup.boardShortcutBatch", "Shift + N"],
+      ["englishCleanup.boardShortcutContinue", "Tab"],
+    ],
+  },
+  {
+    label: "englishCleanup.boardShortcutNavigation",
+    commands: [
+      ["englishCleanup.boardMenuFitBoard", "1"],
+      ["englishCleanup.boardNavFitSelection", "2"],
+      ["englishCleanup.boardShortcutMinimap", "↑ ↓ ← → / Shift"],
+      ["englishCleanup.boardShortcutContext", "Shift + F10"],
+      ["englishCleanup.boardShortcutMenuOpen", "Enter / Space"],
+      ["englishCleanup.boardShortcutMenuMove", "↑ ↓ ← →"],
+      ["englishCleanup.boardShortcutMenuClose", "Esc"],
+      ["englishCleanup.boardHelpTitle", "?"],
+    ],
+  },
+] as const;

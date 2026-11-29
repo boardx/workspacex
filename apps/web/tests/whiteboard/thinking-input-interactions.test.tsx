@@ -304,8 +304,11 @@ it("persists tags, per-person reactions and a safe link preview without losing u
   expect(screen.getByLabelText("新标签")).toHaveValue("");
   expect(screen.getByLabelText("预览链接")).toHaveValue("https://old.example");
   expect(readObjects(doc)[0]!.extensionData).toEqual(original);
-  fireEvent.change(screen.getByLabelText("新标签"), { target: { value: "洞察" } });
-  fireEvent.click(screen.getByLabelText("添加标签"));
+  const tagInput = screen.getByLabelText("新标签");
+  fireEvent.change(tagInput, { target: { value: "洞察" } });
+  fireEvent.keyDown(tagInput, { key: "Enter", isComposing: true });
+  expect(readObjects(doc)[0]!.extensionData).toEqual(original);
+  fireEvent.keyDown(tagInput, { key: "Enter" });
   fireEvent.click(screen.getByRole("button", { name: /👍 回应 1/ }));
   fireEvent.change(screen.getByLabelText("预览链接"), { target: { value: "https://example.com/research" } });
   fireEvent.change(screen.getByLabelText("预览标题"), { target: { value: "研究资料" } });
@@ -393,5 +396,20 @@ it("leaves Space to the focused header control and restores draw-tool focus on E
   fireEvent.keyDown(pen, { key: "Escape" });
   expect(drawing).toHaveFocus();
   expect(screen.queryByTestId("board-draw-tool-panel")).not.toBeInTheDocument();
+  doc.destroy();
+});
+
+it("ignores the image shortcut in sibling controls and opens it from the board", async () => {
+  const doc = createWhiteboardDocument();
+  render(<><button type="button">外部工具</button><CollaborativeEditor boardId="thinking-board" clientId="thinking-client"
+    doc={doc} readOnly={false} title="想法板" status="已连接" /></>);
+  const external = screen.getByRole("button", { name: "外部工具" });
+  external.focus();
+  fireEvent.keyDown(external, { key: "i" });
+  expect(screen.queryByTestId("board-image-upload-dialog")).not.toBeInTheDocument();
+  const board = screen.getByTestId("collaborative-editor");
+  board.focus();
+  fireEvent.keyDown(board, { key: "i" });
+  expect(await screen.findByTestId("board-image-upload-dialog")).toBeVisible();
   doc.destroy();
 });

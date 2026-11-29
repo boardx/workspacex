@@ -108,8 +108,8 @@ export interface BoardViewport {
   panY: number;
   /** Increment to request a fit-to-board calculation. This is local UI state. */
   fitRequest: number;
-  /** Selection fitting is ignored when the controlled selection is empty. */
-  fitMode?: "board" | "selection";
+  /** Selection requires an active selection. Returning to a prior view suspends fitting on resize. */
+  fitMode?: "board" | "selection" | "none";
 }
 
 export type BoardSelectionSource = "canvas" | "outline";

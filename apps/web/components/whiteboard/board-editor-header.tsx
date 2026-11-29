@@ -1,12 +1,12 @@
 'use client';
-import {useSyncExternalStore,useState,useEffect,useRef,type ReactNode} from 'react';
-import {ChevronDown,MoreHorizontal,ArrowLeft,FileInput,CircleHelp,X} from 'lucide-react';
+import {useSyncExternalStore,useState,useEffect,useRef,type ReactNode,type RefObject} from 'react';
+import {ChevronDown,MoreHorizontal,ArrowLeft,FileInput,X} from 'lucide-react';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {WorkspaceXWordmark} from '@/components/shell/workspacex-logo';
 import {DropdownMenu,DropdownMenuTrigger,DropdownMenuContent,DropdownMenuItem} from '@/components/ui/dropdown-menu';
 import {BoardToolPopover} from './board-tool-popover';
-import {BOARD_TOOL_SHORTCUTS} from './board-shortcuts';
+import {BoardHelp} from './board-help';
 import {BoardShareDialog} from './board-share-dialog';
 import {BoardSyncIndicator,type BoardSyncVisualState,type BoardSyncPhase} from './board-sync-indicator';
 function mediaStore(query: string) {
@@ -23,24 +23,7 @@ function mediaStore(query: string) {
 const compactHeader = mediaStore('(max-width: 1279px)');
 const narrowHeader = mediaStore('(max-width: 639px)');
 const serverMatches = () => false;
-const toolNames: Record<(typeof BOARD_TOOL_SHORTCUTS)[keyof typeof BOARD_TOOL_SHORTCUTS], string> = {
- select: '选择', hand: '移动画布', sticky: '便利贴', text: '文字', shape: '形状', pen: '画笔', connector: '连接线', eraser: '橡皮擦',
-};
-
-function BoardHelp() {
- return <BoardToolPopover label="白板帮助" trigger={
-  <Button data-testid="board-help-open" variant="ghost" size="icon" aria-label="白板帮助" title="白板帮助" className="min-h-11 min-w-11 rounded-full"><CircleHelp className="h-5 w-5"/></Button>
- }>
-  <h3 className="mb-2 text-13 font-medium">工具快捷键</h3>
-  <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-13">
-   {Object.entries(BOARD_TOOL_SHORTCUTS).map(([key, tool]) =>
-    <div key={key} className="flex items-center justify-between gap-2"><dt>{toolNames[tool]}</dt><dd><kbd className="rounded border px-1.5">{key.toUpperCase()}</kbd></dd></div>
-   )}
-  </dl>
-  <p className="mt-4 text-13 text-muted-foreground">按住空格拖动画布，按 1 适应内容。Shift + N 批量创建便利贴，Tab 创建相邻便利贴。在便利贴旁双击可沿用样式并对齐。编辑文字时工具快捷键不会触发。</p>
- </BoardToolPopover>;
-}
-export function BoardEditorHeader({boardId,canManageSharing,title,status,readOnly,syncState,syncPhase,syncDetails,onRetrySync,onBack,onImport,onTitleChange,history,peers,following,more,userAvatar}:{boardId:string;canManageSharing?:boolean;title:string;status:string;readOnly:boolean;syncState?:BoardSyncVisualState;syncPhase?:BoardSyncPhase;syncDetails?:string;onRetrySync?:()=>void;onBack?:()=>void;onImport?:()=>void;onTitleChange?:(value:string)=>void;history:ReactNode;peers:ReactNode;following?:{name:string;stop:()=>void};presentation?:ReactNode;more:ReactNode;userAvatar?:ReactNode}){
+export function BoardEditorHeader({boardId,canManageSharing,title,status,readOnly,syncState,syncPhase,syncDetails,onRetrySync,onBack,onImport,onTitleChange,history,peers,following,more,userAvatar,shortcutScope}:{boardId:string;canManageSharing?:boolean;title:string;status:string;readOnly:boolean;syncState?:BoardSyncVisualState;syncPhase?:BoardSyncPhase;syncDetails?:string;onRetrySync?:()=>void;onBack?:()=>void;onImport?:()=>void;onTitleChange?:(value:string)=>void;history:ReactNode;peers:ReactNode;following?:{name:string;stop:()=>void};presentation?:ReactNode;more:ReactNode;userAvatar?:ReactNode;shortcutScope?:RefObject<HTMLElement>}){
  const moreButtonRef=useRef<HTMLButtonElement>(null);
  const [draftTitle,setDraftTitle]=useState(title);
  const [renaming,setRenaming]=useState(false);
@@ -82,7 +65,7 @@ export function BoardEditorHeader({boardId,canManageSharing,title,status,readOnl
     {compact && <section aria-label="在线成员" className="mb-4 space-y-2"><h3 className="text-13 font-medium">在线成员</h3>{peers}</section>}
     {more}
    </BoardToolPopover>
-   <BoardHelp/>
+   <BoardHelp shortcutScope={shortcutScope}/>
    {userAvatar && <span data-testid="board-user-avatar" className="hidden shrink-0 sm:inline-flex">{userAvatar}</span>}
   </div>
  </header>;

@@ -30,10 +30,16 @@ it("renders deterministic before/after preview, cancels without mutation, and co
   expect(geometry(doc)).toEqual(before);
   const firstPreview = projected();
   expect(firstPreview).not.toEqual(before);
-  fireEvent.click(screen.getByTestId("board-layout-preview-cancel"));
+  const launcher = screen.getByTestId("board-inspector-layout");
+  const cancel = screen.getByTestId("board-layout-preview-cancel");
+  cancel.focus();
+  fireEvent.keyDown(cancel, { key: "Escape" });
   expect(geometry(doc)).toEqual(before);
   expect(projected()).toEqual(before);
+  expect(launcher).toHaveFocus();
+  expect(screen.queryByTestId("board-layout-preview")).not.toBeInTheDocument();
 
+  fireEvent.click(launcher);
   fireEvent.mouseDown(screen.getByTestId("board-layout-tab-smart"), { button: 0, ctrlKey: false });
   fireEvent.click(screen.getByTestId("board-layout-smart-preview"));
   expect(projected()).toEqual(firstPreview);

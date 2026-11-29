@@ -1543,7 +1543,7 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
 
   React.useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || viewport.fitRequest === 0) return;
+    if (!canvas || viewport.fitRequest === 0 || viewport.fitMode === "none") return;
     const width = canvas.getWidth(), height = canvas.getHeight();
     const applied = appliedFitRef.current;
     // Changing selection chrome cannot replay a completed Fit gesture. A real
@@ -1572,7 +1572,7 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
     canvas.setViewportTransform([zoom, 0, 0, zoom, panX, panY]);
     callbacksRef.current.onViewportChange({ ...currentViewport, zoom, panX, panY }, "fit");
     canvas.requestRenderAll();
-  }, [viewport.fitRequest,fitInsets,surfaceSize.width,surfaceSize.height]);
+  }, [viewport.fitRequest,viewport.fitMode,fitInsets,surfaceSize.width,surfaceSize.height]);
 
   const selectFromOutline = React.useCallback((objectId: string) => onSelectionChange([objectId], "outline"), [onSelectionChange]);
   return (
