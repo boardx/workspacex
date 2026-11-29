@@ -1,7 +1,8 @@
 {
+  "sourceSHA": "fed786457f0b92c554b8a94b236ec021a7c853a9",
   "scriptVersion": "lint-work-stack-gates-1.0.3",
   "compilerImplementationSha256": "0fa3c916ea72fc3e9440920e2a95cff3c68b0c6a43b03360ec3ac435fe7cae3c",
-  "scannerImplementationSha256": "0690a7539d4d4dc9aed5ee64c1174d900643189ff722028ab492bce3f64b37a9",
+  "scannerImplementationSha256": "d08a26f991236d64fb2c5b154263b36ad6ad0432da184974adc9f4658df9a7f9",
   "denominatorSourceSha256": "c9e028c37ace8f83a2afa21320fd944a2c3798ca72036275a0832cf582ce1244",
   "schemaDigestEncoding": "sha256(JSON.stringify(parsed metadata.work schema)); externalSchemaDigests hash available local JSON bytes, without claiming reference resolution",
   "uniqueSuiteSamples": {
@@ -13,7 +14,7 @@
   },
   "denominator": 200,
   "runtimeUnique": 84,
-  "runtimeFiles": 92,
+  "runtimeFiles": 93,
   "suitePresent": 29,
   "schemaCompiles": 28,
   "quality": "BLOCKED: compilation is not subject execution or model quality evidence",
@@ -1349,6 +1350,24 @@
       "state": "INVALID_MACHINE_SCHEMA",
       "suitePresent": false,
       "sources": [
+        {
+          "source": "skills/candidates/work-prd-contract-candidate/prd-spec-writing/SKILL.md",
+          "sourceSha256": "b676f3bc6ad63d18cf1b6c68035dd205496b0742faf7fff5934c9dbddee6d101",
+          "inputSchemaSha256": "cdbb29f1000c4c903900896f0eb71b61953d20b8326fa1b94488bfaf90f7f1df",
+          "outputSchemaSha256": "8736882361e8f134eaa729a1ed5979c6f4093f5b58ec6221b43244e785cce55e",
+          "externalSchemaDigests": [],
+          "casesSha256": null,
+          "state": "COMPILES",
+          "issues": [],
+          "samples": {
+            "cases": 0,
+            "inputsValid": 0,
+            "outputsPresent": 0,
+            "outputsValid": 0,
+            "missingOutputSamples": 0,
+            "issues": []
+          }
+        },
         {
           "source": "skills/work-product/prd-spec-writing/SKILL.md",
           "sourceSha256": "9f07bf66196cd60e63636f298ca6e8a9f3dd71dd6f46eaa3fa4677e9f076523b",
@@ -3174,6 +3193,5 @@
       "suitePresent": false,
       "sources": []
     }
-  ],
-  "sourceSHA": "d5911de5dcc77d2251c5efcfe17a8b16bd088a4c"
+  ]
 }

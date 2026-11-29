@@ -1,0 +1,246 @@
+{
+  "scope": "Real HTTP/PG import and immutable package loader/schema/gate refusal only; no Runtime/model/reference resolver/G3/G5 success",
+  "records": [
+    {
+      "imported": {
+        "importId": "skill-import-05b3ce2b-da4d-44fc-86d8-369b81309642",
+        "packId": "work-prd-contract-candidate",
+        "packVersion": "0.1.0",
+        "packDigest": "9ffa9fa50be99c9180b6b373c54a1fb223551544465f992340e25a29f78fa5c8",
+        "status": "succeeded",
+        "skillIds": [
+          "skill-e454c1f5-fdab-4fd9-89de-50733527c728"
+        ],
+        "versionIds": [
+          "skill-version-1ec3c53f-a66e-4656-853e-78fdc8d7e834"
+        ],
+        "importedAt": "2026-11-29T10:52:36.389Z"
+      },
+      "oldVersionsBefore": [
+        {
+          "id": "skill-version-0c7113a9-d6e9-4726-a1d5-71e33fa9fe77",
+          "content_digest": "2d9ef109b651b68614423a56754caad15686f8dc57364654f2197b6a7f54501e"
+        },
+        {
+          "id": "skill-version-0fcface8-0384-40d2-a566-a451a2851fd3",
+          "content_digest": "909f5d5d2c64e58aac5f6e825eabf278e8599dd2fa46a99f14e55a2b92092512"
+        },
+        {
+          "id": "skill-version-18ef3ca5-8412-4df3-99ef-04ffb78c08cc",
+          "content_digest": "abfdfdde37f3cb975048470f97b912129f88ac2e9eb2160c13f4a857f20fb19c"
+        },
+        {
+          "id": "skill-version-1ad00beb-eb02-4d43-840c-307f66568858",
+          "content_digest": "1df323947e4b0b6580b146ab7afecacdc6c559ee99c98ef8e77babd92dd09cf4"
+        },
+        {
+          "id": "skill-version-30d3ee82-ad2d-4700-b60a-2b1737c9b135",
+          "content_digest": "174d3883c59fffc49c1445eac45b4dc4ac1de1448f49d51c7f2e4f97268ebce6"
+        },
+        {
+          "id": "skill-version-681edb5c-365c-483a-b473-405cdf41babe",
+          "content_digest": "e6938ceb5fbe4ca4ce52ec665e3afb6218b281d1c707cf359c986f628dc3e51c"
+        },
+        {
+          "id": "skill-version-7052ad2f-a6a0-4462-8d4a-a46e1d4ed1ad",
+          "content_digest": "216b22fa7cfe08cfaa912dadc810dc88918f96c2c394cc02c7d9b26dc2dfbe4f"
+        },
+        {
+          "id": "skill-version-739f7272-800d-4c5d-9fcb-a8ebc765e244",
+          "content_digest": "a7a8895bd832b66c5c4e74f0a8f69b12ab1d1546d18dc208f4b46a86d82146a3"
+        },
+        {
+          "id": "skill-version-77fd24db-5acc-4a70-9340-f4b3283d965b",
+          "content_digest": "4df53895bfb6a3ad38387fdb6962b5f7b9201b8610c4f49d2280f91b28c1a96d"
+        },
+        {
+          "id": "skill-version-7cdab739-dfbe-4c27-b6c2-abe6313e876d",
+          "content_digest": "f850ffe15397672868545d86b71181a7ac619080cda8045e2de566db95d94273"
+        },
+        {
+          "id": "skill-version-8ead85b9-2f2f-48cd-a407-2837a00d1e3f",
+          "content_digest": "7d427460c3cb156dc22b2db0c9501dbc055639dc4d338ec16a06ee86ac4691d2"
+        },
+        {
+          "id": "skill-version-9ac64485-1377-44c4-bd9f-a92f2c55668a",
+          "content_digest": "a380a8953b1831316fbf603e4d3d646d6dd1ab3c88022346439235501d449d8c"
+        },
+        {
+          "id": "skill-version-a27e749b-21b6-4d5f-a823-57e0fcad7fa9",
+          "content_digest": "79db726734eeb51d015d5c97d2734e0be48415165d88ecc010bf9500e82220af"
+        },
+        {
+          "id": "skill-version-a9fd710b-2e10-4825-a2f5-27d97980f0cc",
+          "content_digest": "022b81bd1f7ce6e13171382a0e46fa4145340db2358beb8d4d6c881e30e5e971"
+        },
+        {
+          "id": "skill-version-ac599fbe-60b2-40ec-992e-c2dc5ec85008",
+          "content_digest": "3138587d36650bc589506d2b15e3be032a687d41fd0597533a0e35289889941b"
+        },
+        {
+          "id": "skill-version-b0466d6c-550a-491f-81d8-8a69f349a7db",
+          "content_digest": "585192c7c41ce9e21a5d00ba37469093749fee43512f28c5ac84aeda84ff0059"
+        },
+        {
+          "id": "skill-version-b3fe9fe9-1705-4762-a149-b9455892e74f",
+          "content_digest": "810a08a746121f8a2de825dbc727ebf9fd589201e9fc096643200d8df66b9765"
+        },
+        {
+          "id": "skill-version-c2999b2d-ded3-40ed-9ca7-fce137935a7d",
+          "content_digest": "de1e4ef8a4ca3564fb2d204c2348daa3b1bc080b10eba5cba78205ce2234c5c2"
+        },
+        {
+          "id": "skill-version-c68d6e5e-ae6c-4e77-8562-296929c94d49",
+          "content_digest": "4f8c53db49ecacfe83c2fe263a42da5f8d05a0b024934f96fc2205e70b8ae9b6"
+        },
+        {
+          "id": "skill-version-c8947490-c35b-4fa4-a03e-926b6609aafe",
+          "content_digest": "8718a7f18432378f852d59689530403e5cc762dbe4630db810fa170cd10b3b62"
+        },
+        {
+          "id": "skill-version-ce978710-e02c-4d8e-a4d2-5415df99cc48",
+          "content_digest": "c4450b0f829e0a61e1dc5a3740e950b09e95d7cfb1744c54b1665ea08d0e4c09"
+        },
+        {
+          "id": "skill-version-d7e801a7-80bc-444f-afed-df8d822989ed",
+          "content_digest": "90f6b367d548d04cf0ecc7d462b661d109f9cb4fa4304bf1dd3f120e484a5d95"
+        },
+        {
+          "id": "skill-version-de071ac8-7c0d-46c2-9064-139103f6e1b3",
+          "content_digest": "817a4e16708b36d0ab0cf26fb8484a66016cee66e555d632ecae7b4d798860cd"
+        },
+        {
+          "id": "skill-version-e12299bb-a164-4e95-9d88-def59f1e5b1e",
+          "content_digest": "d6e9401cab699c8c517dce1798ac53f9fad6cb16ec6b819c43a603d61ef1685d"
+        },
+        {
+          "id": "skill-version-f674c1c8-269c-4094-b049-4766d00d3052",
+          "content_digest": "632e67ca8acd667882939556996556c453dd1ae9885d84ec6852ba0fbe324bd8"
+        },
+        {
+          "id": "skill-version-f6d593fa-0f9b-4029-b062-eebd7fd81e7b",
+          "content_digest": "874b1e7e9f6b4dc0c5b2b413b5ab848226bf0f9f04965af888ab3793ee095b22"
+        },
+        {
+          "id": "skill-version-fdd2b400-a335-4d91-86be-1db752c71568",
+          "content_digest": "ad0d317778ebff923979aa381fa076eca39d6dd16fca1d5762777f7c142d3897"
+        }
+      ],
+      "newVersion": {
+        "id": "skill-version-1ec3c53f-a66e-4656-853e-78fdc8d7e834",
+        "semantic_label": "1.1.0",
+        "content_digest": "127027d9899e8048282bf465ec4d33f56f076f7c94a0a1d31d5c6d8310d1c84e"
+      }
+    },
+    {
+      "versionId": "skill-version-1ec3c53f-a66e-4656-853e-78fdc8d7e834",
+      "sourceMdDigest": "b676f3bc6ad63d18cf1b6c68035dd205496b0742faf7fff5934c9dbddee6d101",
+      "crossOrgLoaded": 0
+    },
+    {
+      "candidate": {
+        "stableId": "S067",
+        "sourcePath": "skills/candidates/work-prd-contract-candidate/prd-spec-writing/SKILL.md",
+        "gates": [
+          {
+            "gate": "G0",
+            "outcome": "pass",
+            "reasonCode": "OK",
+            "reason": "stableId S067 unique, listed, 1 entity doc"
+          },
+          {
+            "gate": "G1",
+            "outcome": "pass",
+            "reasonCode": "OK",
+            "reason": "3 provenance entries complete, licenses allowed"
+          },
+          {
+            "gate": "G2",
+            "outcome": "pass",
+            "reasonCode": "OK",
+            "reason": "schemas valid; 0 case inputs/outputs conform"
+          },
+          {
+            "gate": "G3",
+            "outcome": "fail",
+            "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING",
+            "reason": "no valid suite: permission-denial / prompt-injection coverage cannot be shown (E7)"
+          },
+          {
+            "gate": "G4",
+            "outcome": "fail",
+            "reasonCode": "NO_SUITE",
+            "reason": "evals/work-stack/S067/suite.json not found (E1)"
+          },
+          {
+            "gate": "G5",
+            "outcome": "fail",
+            "reasonCode": "PRIOR_GATE_FAILED",
+            "reason": "G0–G4 not all passed"
+          }
+        ],
+        "failedG0toG4": true,
+        "status": {
+          "stableId": "S067",
+          "subjectVersionDigest": "sha256:127027d9899e8048282bf465ec4d33f56f076f7c94a0a1d31d5c6d8310d1c84e",
+          "gates": [
+            {
+              "gate": "G0",
+              "outcome": "pass",
+              "reasonCode": "OK",
+              "reason": "stableId S067 unique, listed, 1 entity doc"
+            },
+            {
+              "gate": "G1",
+              "outcome": "pass",
+              "reasonCode": "OK",
+              "reason": "3 provenance entries complete, licenses allowed"
+            },
+            {
+              "gate": "G2",
+              "outcome": "pass",
+              "reasonCode": "OK",
+              "reason": "schemas valid; 0 case inputs/outputs conform"
+            },
+            {
+              "gate": "G3",
+              "outcome": "fail",
+              "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING",
+              "reason": "no valid suite: permission-denial / prompt-injection coverage cannot be shown (E7)"
+            },
+            {
+              "gate": "G4",
+              "outcome": "fail",
+              "reasonCode": "NO_SUITE",
+              "reason": "evals/work-stack/S067/suite.json not found (E1)"
+            },
+            {
+              "gate": "G5",
+              "outcome": "fail",
+              "reasonCode": "PRIOR_GATE_FAILED",
+              "reason": "G0–G4 not all passed"
+            }
+          ],
+          "evidenceReportPath": null,
+          "subjectPassed": null,
+          "baselinePassed": null,
+          "deterministicTotal": null,
+          "decidedAt": "2026-11-29T10:52:37.207Z",
+          "scriptVersion": "lint-work-stack-gates-1.0.3"
+        },
+        "statusError": null
+      },
+      "gatesExit": 1,
+      "promotion": {
+        "status": 409,
+        "body": {
+          "error": "conflict",
+          "traceId": "559193a2-72de-4581-9e71-436e1be4f59b",
+          "code": "WORK_EVAL_G5_NOT_PASSED",
+          "message": "G5 has not passed for the current version"
+        }
+      },
+      "runtimeInvocations": 0
+    }
+  ]
+}

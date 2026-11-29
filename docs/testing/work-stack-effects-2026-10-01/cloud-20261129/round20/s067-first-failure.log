@@ -1,0 +1,70 @@
+[stack-admission] load1=0.08 cores=5 perCore=0.02 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx1powqr-5e95e33f-f5652d10fa66 db=wsx_f5652d10fa66512a539f compose=wsx-f5652d10fa66512a539f pg=20592 redis=21592 api=24592 web=25592 sandbox=26592 model=27592 deep-agent=28592 asr=29592 vision=30592 loopback-sandbox=31592 mail=19592
+ Network wsx-f5652d10fa66512a539f_default  Creating
+ Network wsx-f5652d10fa66512a539f_default  Created
+ Container wsx-f5652d10fa66512a539f-minio-1  Creating
+ Container wsx-f5652d10fa66512a539f-postgres-1  Creating
+ Container wsx-f5652d10fa66512a539f-redis-1  Creating
+ Container wsx-f5652d10fa66512a539f-redis-1  Created
+ Container wsx-f5652d10fa66512a539f-minio-1  Created
+ Container wsx-f5652d10fa66512a539f-postgres-1  Created
+ Container wsx-f5652d10fa66512a539f-minio-1  Starting
+ Container wsx-f5652d10fa66512a539f-postgres-1  Starting
+ Container wsx-f5652d10fa66512a539f-redis-1  Starting
+ Container wsx-f5652d10fa66512a539f-redis-1  Started
+ Container wsx-f5652d10fa66512a539f-minio-1  Started
+ Container wsx-f5652d10fa66512a539f-postgres-1  Started
+ Container wsx-f5652d10fa66512a539f-postgres-1  Waiting
+ Container wsx-f5652d10fa66512a539f-minio-1  Waiting
+ Container wsx-f5652d10fa66512a539f-redis-1  Waiting
+ Container wsx-f5652d10fa66512a539f-redis-1  Healthy
+ Container wsx-f5652d10fa66512a539f-minio-1  Healthy
+ Container wsx-f5652d10fa66512a539f-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_f5652d10fa66512a539f capacity=100 current=6 required=32
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"http exception","traceId":"9de44269-87c1-449f-8095-35e0a4acd8fa","detail":{"name":"ConflictException","message":"Conflict Exception","stack":"ConflictException: Conflict Exception\n    at mapError (/workspace/workspacex/apps/api/src/interface/controllers/work-skill-catalog.controller.ts:108:11)\n    at WorkSkillCatalogController.update (/workspace/workspacex/apps/api/src/interface/controllers/work-skill-catalog.controller.ts:239:14)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+ ❯ tests/files/s067-contract-import.test.ts (3 tests | 1 failed) 32972ms
+   × S067 actual new candidate import preserves all immutable old version contents 611ms
+     → column "semantic_version" does not exist
+   ✓ S067 new version mechanical G0-G2 do not remove G3-G5 red gates or normal promotion refusal 682ms
+ ✓ tests/work-content/prd-contract-candidate.test.ts (3 tests) 165ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/files/s067-contract-import.test.ts > S067 actual new candidate import preserves all immutable old version contents
+error: column "semantic_version" does not exist
+ ❯ ../../node_modules/.pnpm/pg@8.22.0/node_modules/pg/lib/client.js:652:17
+ ❯ Module.asApp tests/support/db.ts:263:17
+    261|     await c.query("BEGIN");
+    262|     if (orgId !== null) await c.query("SELECT set_config('app.current_…
+    263|     const out = await fn(c);
+       |                 ^
+    264|     await c.query("COMMIT");
+    265|     return out;
+ ❯ tests/files/s067-contract-import.test.ts:17:448
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  1 failed | 5 passed (6)
+   Start at  10:44:15
+   Duration  36.77s (transform 9.45s, setup 15ms, collect 2.45s, tests 33.14s, environment 0ms, prepare 90ms)
+
+JSON report written to /tmp/workspacex-r20-s067-summary.json
+[db-isolation] db=wsx_f5652d10fa66512a539f peak_connections=7
+undefined
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: vitest run tests/files/s067-contract-import.test.ts tests/work-content/prd-contract-candidate.test.ts --maxWorkers=1 --minWorkers=1 --reporter=default --reporter=json --outputFile=/tmp/workspacex-r20-s067-summary.json
+[timing] bash /tmp/workspacex-r20-s067.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：46s
+  清理：1s
+  总计：47s

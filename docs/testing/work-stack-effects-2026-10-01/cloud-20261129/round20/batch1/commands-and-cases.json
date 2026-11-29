@@ -1,0 +1,9 @@
+{
+  "testedCommit": "fed786457f0b92c554b8a94b236ec021a7c853a9",
+  "browserCommit": "fed786457f0b92c554b8a94b236ec021a7c853a9",
+  "exitCode": 0,
+  "tests": 9,
+  "traces": 9,
+  "pngIncludingDuplicates": 157,
+  "scope": "7 prior representative regressions plus D049/D050, real browser/API/PG/Artifact, controlled model upstream; native candidates NOT official roles/Skills"
+}

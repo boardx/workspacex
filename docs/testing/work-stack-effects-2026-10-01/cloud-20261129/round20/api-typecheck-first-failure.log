@@ -1,0 +1,11 @@
+
+> @repo/api@0.0.0 typecheck /workspace/workspacex/apps/api
+> tsc --noEmit
+
+tests/work-content/prd-contract-candidate.test.ts(6,210): error TS2339: Property 'inputSchema' does not exist on type '{}'.
+tests/work-content/prd-contract-candidate.test.ts(6,269): error TS2339: Property 'outputSchema' does not exist on type '{}'.
+tests/work-content/prd-contract-candidate.test.ts(7,394): error TS2339: Property 'inputSchema' does not exist on type '{}'.
+tests/work-content/prd-contract-candidate.test.ts(8,294): error TS2339: Property 'outputSchema' does not exist on type '{}'.
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL  @repo/api@0.0.0 typecheck: `tsc --noEmit`
+Exit status 2
