@@ -1,0 +1,44 @@
+{
+  "round": "R27",
+  "baselineCommit": "c5ad2567d168fc2141e6944233a77253b8648a05",
+  "browserCommit": "63cb93c79f83ff81d472c55e379d16cb3be351fe",
+  "componentSourceCommit": "63cb93c79f83ff81d472c55e379d16cb3be351fe",
+  "components": {
+    "cases": 40,
+    "passed": 40,
+    "files": 13,
+    "exitCode": 0,
+    "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round27/components.sh"
+  },
+  "browser": {
+    "status": "PENDING_IDENTITY_RETEST"
+  },
+  "apiTypecheckExit": 0,
+  "webTypecheckExit": 0,
+  "apiLintExit": 0,
+  "evidencePredicateTests": {
+    "cases": 12,
+    "passed": 12,
+    "exitCode": 0,
+    "separateCount": true
+  },
+  "formalAcceptance": {
+    "numerator": 0,
+    "denominator": 64,
+    "percent": 0
+  },
+  "scope": "Controlled candidates and approved-input bridge only; NOT S067 qualification, independent G3/G5 or original Skill E2 PASS. No real external services or production.",
+  "developmentCoverage": {
+    "numerator": 40,
+    "denominator": 64,
+    "percent": 62.5
+  },
+  "initialBrowser": {
+    "cases": 9,
+    "passed": 9,
+    "files": 8,
+    "exitCode": 0,
+    "commit": "63cb93c79f83ff81d472c55e379d16cb3be351fe",
+    "identityMismatch": "D004 human/4 versus canonical human/04; not counted"
+  }
+}

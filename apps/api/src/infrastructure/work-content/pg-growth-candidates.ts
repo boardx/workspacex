@@ -28,7 +28,7 @@ export class PgGrowthCandidates implements GrowthCandidates{
   if(input.sourceProjectId!==input.projectId||input.sources.some(line=>line.sourceProjectId!==input.projectId))throw new GrowthCandidateError('GROWTH_CANDIDATE_DENIED');
   let output:{markdown:string;contentHash:string};
   try{output=evaluateGrowth(C.BusinessInput.parse(Object.fromEntries(Object.entries(input).filter(([key])=>!["roleRef","executorVersion","executorDigest"].includes(key)))));}catch{throw new GrowthCandidateError('GROWTH_CANDIDATE_INVALID');}
-  const run=C.Run.parse({schemaVersion:1,roleRef:input.roleRef,originalId:'human/4',qualification:'CANDIDATE_NOT_INSTALLED_OR_QUALIFIED',executor:expected,projectId:input.projectId,actorId,input,inputDigest:hash(JSON.stringify(input)),markdown:output.markdown,markdownDigest:output.contentHash,reviewRequired:true,sourceVerification:'DECLARED_SYNTHETIC_FIELDS_ONLY',createdAt:new Date().toISOString()});
+  const run=C.Run.parse({schemaVersion:1,roleRef:input.roleRef,originalId:'human/04',qualification:'CANDIDATE_NOT_INSTALLED_OR_QUALIFIED',executor:expected,projectId:input.projectId,actorId,input,inputDigest:hash(JSON.stringify(input)),markdown:output.markdown,markdownDigest:output.contentHash,reviewRequired:true,sourceVerification:'DECLARED_SYNTHETIC_FIELDS_ONLY',createdAt:new Date().toISOString()});
   // Recheck immediately before committing content. No AgentRun or Skill PASS is invented.
   await this.permission(orgId,actorId,input.projectId,true);
   let file;
