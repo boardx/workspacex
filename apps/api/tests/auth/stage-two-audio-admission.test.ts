@@ -87,11 +87,27 @@ it('composition start port injects transaction ownership without duplicating leg
  expect(d.reserve).toHaveBeenCalledOnce();expect(d.startRequest).toHaveBeenCalledOnce();expect(f.connected).toHaveBeenCalledOnce();
 });
 
-it('provider finish retries only failed immutable accounting terminal after transport closes',async()=>{
- const d=deps(),f=await transport(d.dependencies);d.settle.mockRejectedValueOnce(new Error('temporary-write'));
- const session=await f.provider.open(f.handlers,audio,{turnDetection:'manual',accountingContext:context});
- await session.finish();await vi.waitFor(()=>expect(d.settle).toHaveBeenCalledTimes(1));
+it('provider recovers the immutable accounting receipt before opening another transport', async () => {
+ const d = deps();
+ const f = await transport(d.dependencies);
+ const options = {turnDetection: 'manual' as const, accountingContext: context};
+ d.settle.mockRejectedValueOnce(new Error('temporary-write'));
+ const session = await f.provider.open(f.handlers, audio, options);
  await session.finish();
- expect(d.settle).toHaveBeenCalledTimes(2);expect(d.record.mock.calls[0]).toEqual(d.record.mock.calls[1]);
- expect(f.connected).toHaveBeenCalledOnce();expect(d.reserve).toHaveBeenCalledOnce();expect(d.startRequest).toHaveBeenCalledOnce();
+ await session.finish();
+ expect(d.settle).toHaveBeenCalledOnce();
+
+ d.settle.mockRejectedValueOnce(new Error('still-unavailable'));
+ await expect(f.provider.open(f.handlers, audio, options)).rejects.toThrow('ASR_ACCOUNTING_REPAIR_REQUIRED');
+ expect(f.connected).toHaveBeenCalledOnce();
+ expect(d.reserve).toHaveBeenCalledOnce();
+ expect(d.startRequest).toHaveBeenCalledOnce();
+
+ const nextSession = await f.provider.open(f.handlers, audio, options);
+ expect(d.settle).toHaveBeenCalledTimes(3);
+ expect(d.record.mock.calls.slice(0, 3)).toEqual(Array(3).fill(d.record.mock.calls[0]));
+ expect(f.connected).toHaveBeenCalledTimes(2);
+ expect(d.reserve).toHaveBeenCalledTimes(2);
+ expect(d.startRequest).toHaveBeenCalledTimes(2);
+ await nextSession.finish();
 });
