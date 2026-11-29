@@ -1,0 +1,50 @@
+{
+  "baseline": "63ff43cf9af15f26b7cba3cfecc6f21e81e86f46",
+  "frozenSource": "4336602a048299c84309d9ed4be5156cc7a8e226",
+  "tests": {
+    "files": 2,
+    "passed": 17,
+    "new": 14,
+    "existingSchema": 3,
+    "exitCode": 0,
+    "database": false,
+    "browser": false,
+    "SkillRuntime": false,
+    "qualification": false
+  },
+  "checks": {
+    "typecheck": 0,
+    "lint": 0,
+    "baselineCheck": 0,
+    "diffCheck": 0,
+    "executionPlanCheck": 0,
+    "canonicalAuditCollector": 0,
+    "canonicalGate": 1
+  },
+  "progress": {
+    "development": [
+      64,
+      64,
+      100
+    ],
+    "controlledPositive": [
+      60,
+      64,
+      93.75
+    ],
+    "formal": [
+      0,
+      64,
+      0
+    ],
+    "isComplete": false
+  },
+  "originalFailures": [],
+  "limitations": [
+    "developer-authored expectations",
+    "in-memory reader, not PG permission verification",
+    "no semantic execution, professional reference or independent baseline",
+    "no new native role journey"
+  ],
+  "servicesStarted": []
+}

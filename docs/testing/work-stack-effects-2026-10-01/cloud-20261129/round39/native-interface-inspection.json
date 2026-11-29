@@ -1,0 +1,44 @@
+{
+  "head": "4336602a048299c84309d9ed4be5156cc7a8e226",
+  "mode": "read-only source inspection; NOT browser or runtime pass",
+  "D006": {
+    "allowlist": [
+      "W007",
+      "W018",
+      "W002",
+      "W006"
+    ],
+    "W017": "explicitly deferred; not in allowlist",
+    "W007": "definition exists but not default runtime graph; uploaded draft still needs real execution and permission bridge",
+    "W018": "not builtin-published; CRM write/external-send stages; no external access attempted",
+    "W002": "default product graph only records pinnedSkills; no real content method",
+    "W006": "default research graph only records skill pointers; no real content method"
+  },
+  "D001_D007": "No new actual execution authority or qualified dependencies identified; S010 private bridge old blocker retained, no substitute chain rerun",
+  "sources": [
+    {
+      "path": "apps/api/src/infrastructure/workflow/create-workflow-runtime.ts",
+      "sha256": "6f4a5b6da0b7a3e86cde50bd064196f3191c6857a3820b1b344be6876361b82c"
+    },
+    {
+      "path": "apps/api/src/infrastructure/workflow/work-content-graphs.ts",
+      "sha256": "236d7e88abdb789f3b5638279955d117b47ad5253302ff1f0c4416830dcc1b68"
+    },
+    {
+      "path": "apps/api/src/infrastructure/workflow/product-workflow-graphs.ts",
+      "sha256": "a8acc50dd5371c141215e01bb050fc0a85dadf8916754cb7705a43e18aa0d8a5"
+    },
+    {
+      "path": "apps/api/src/domain/work-content/definitions/shared/w007.ts",
+      "sha256": "744db7d99e700e0e34da4900be73924be33ecffd5a2733c4efb13515ef392b98"
+    },
+    {
+      "path": "apps/api/src/domain/work-content/definitions/sales/w018.ts",
+      "sha256": "dc032cc69d6eec9ed7b104c630f2c9441f94ad29ced36e36536fa0c1bf8e3619"
+    },
+    {
+      "path": "apps/api/src/domain/agent/official-role-packs.ts",
+      "sha256": "a27971cb8f9720a37da4d2afdba951f15eb10b4f97a95f7366131be20ab4e68a"
+    }
+  ]
+}
