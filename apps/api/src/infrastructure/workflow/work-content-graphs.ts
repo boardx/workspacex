@@ -12,6 +12,7 @@ import {
   type SkillPinLookup,
   type WorkContentWorkflowDefinition,
 } from "../../domain/work-content/workflow-definition";
+import {ContentExecutorNotConfiguredError} from "./pinned-content-stage";
 import type { LinearWorkflowGraph } from "./workflow-graph-registry";
 
 export function toLinearGraph(def: WorkContentWorkflowDefinition): LinearWorkflowGraph {
@@ -20,10 +21,15 @@ export function toLinearGraph(def: WorkContentWorkflowDefinition): LinearWorkflo
     graphRef: graphRefOf(def),
     stages: def.stages.map((s) => ({
       stageId: s.stageId,
-      work: async () => ({
+      work: async () => {
+        // W006 needs real source-scoped capture/staging and human receipts. Pointers
+        // cannot stand in for a private draft, a Skill execution or confirmed knowledge.
+        if(def.id === "W006") throw new ContentExecutorNotConfiguredError("W006");
+        return ({
         label: s.title,
         content: { workflowId: def.id, stageId: s.stageId, skills: s.skills.map((id) => ({ skillId: id, semanticVersion: versions.get(id) })) },
-      }),
+      });
+      },
     })),
   };
 }

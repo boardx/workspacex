@@ -47,7 +47,13 @@ it('real PG native service: two project owners reopen exact bytes; peers, wrong 
  const a=await service.nativePrdReference(ORG,A,refs[0]);const b=await service.nativePrdReference(ORG,B,refs[1]);
  expect(a.file.markdown).toContain('Synthetic Cedar PDF');expect(b.file.markdown).toContain('Synthetic Cedar CSV');expect(a.prd.digest).not.toBe(b.prd.digest);
  expect(await createService().nativePrdReference(ORG,A,refs[0])).toEqual(a);
- expect(a.approval).toBeUndefined();expect(a.file).not.toHaveProperty('materializedKeys');
+ expect(a.approval).toBeUndefined();
+ // Existing internal handoff path must not promote readable fixture bytes to approval.
+ const before=await asOwner(c=>c.query('SELECT (SELECT count(*)::int FROM workflow_instances WHERE org_id=$1) AS instances,(SELECT count(*)::int FROM workflow_stage_outputs WHERE org_id=$1) AS outputs,(SELECT count(*)::int FROM tasks WHERE org_id=$1) AS tasks,(SELECT count(*)::int FROM artifact_versions WHERE org_id=$1) AS files,(SELECT count(*)::int FROM workflow_receipts WHERE org_id=$1) AS receipts',[ORG]));
+ await expect(service.checkPrdHandoff(ORG,A,refs[0]!.documentId,{artifactId:a.file.artifactId,versionId:a.file.versionId,contentHash:a.file.contentHash})).rejects.toMatchObject({code:'prd_review_required'});
+ const after=await asOwner(c=>c.query('SELECT (SELECT count(*)::int FROM workflow_instances WHERE org_id=$1) AS instances,(SELECT count(*)::int FROM workflow_stage_outputs WHERE org_id=$1) AS outputs,(SELECT count(*)::int FROM tasks WHERE org_id=$1) AS tasks,(SELECT count(*)::int FROM artifact_versions WHERE org_id=$1) AS files,(SELECT count(*)::int FROM workflow_receipts WHERE org_id=$1) AS receipts',[ORG]));
+ expect(after.rows).toEqual(before.rows);expect(after.rows[0]).toMatchObject({instances:2,outputs:2,tasks:0,files:2,receipts:0});
+expect(a.file).not.toHaveProperty('materializedKeys');
  for(const [org,user,ref] of [[ORG,B,refs[0]],[ORG,A,refs[1]],[FOREIGN,A,refs[0]],[ORG,A,{...refs[0],versionId:'absent-version'}]] as const){
   const error=await service.nativePrdReference(org,user,ref).catch(e=>e);
   expect(error.code).toBe('PRD_REFERENCE_UNAVAILABLE');expect(error.message).toBe('PRD_REFERENCE_UNAVAILABLE');expect(error.cause).toBeUndefined();expect(JSON.stringify(error)).not.toMatch(/Cedar|storage|markdown/);
@@ -58,7 +64,7 @@ it('real PG native service: two project owners reopen exact bytes; peers, wrong 
  const count=await asOwner(c=>c.query('SELECT count(*)::int AS n FROM artifact_versions WHERE org_id=$1',[ORG]));expect(count.rows[0]?.n).toBe(2);
  if(process.env.WORK_STACK_EVIDENCE_FILE){
   const stored=await asOwner(c=>c.query('SELECT a.id,a.project_id,v.id AS version_id,v.content_hash,v.pinned_by FROM artifacts a JOIN artifact_versions v ON v.artifact_id=a.id AND v.org_id=a.org_id WHERE a.org_id=$1 ORDER BY a.project_id',[ORG]));
-  await writeFile(process.env.WORK_STACK_EVIDENCE_FILE,JSON.stringify({scope:'R41 real isolated PostgreSQL/runtime service/FsObjectStore; fixture-generated PRDs, no Skill/model/HTTP/browser/human approval',database:process.env.WORKSPACEX_DB,orgId:ORG,members:[A,B],projectIds:projects,references:refs,stored:stored.rows,readback:{firstHash:a.file.contentHash,secondHash:b.file.contentHash,differentPrdDigests:a.prd.digest!==b.prd.digest,reopenedSame:true},denied:['same-org other initiator (both directions)','foreign org','wrong version','org membership revoked'],error:'PRD_REFERENCE_UNAVAILABLE',hasCause:false,artifactVersionCount:count.rows[0]?.n,newReadAuditEvents:false,approvalCreated:false},null,2)+'\n');
+  await writeFile(process.env.WORK_STACK_EVIDENCE_FILE,JSON.stringify({scope:'R41/R42 real isolated PostgreSQL/runtime service/FsObjectStore; fixture-generated PRDs, no Skill/model/HTTP/browser/human approval',database:process.env.WORKSPACEX_DB,orgId:ORG,members:[A,B],projectIds:projects,references:refs,stored:stored.rows,readback:{firstHash:a.file.contentHash,secondHash:b.file.contentHash,differentPrdDigests:a.prd.digest!==b.prd.digest,reopenedSame:true},denied:['same-org other initiator (both directions)','foreign org','wrong version','org membership revoked'],error:'PRD_REFERENCE_UNAVAILABLE',hasCause:false,artifactVersionCount:count.rows[0]?.n,handoffRefusedNoWrites:{before:before.rows[0],after:after.rows[0]},newReadAuditEvents:false,approvalCreated:false},null,2)+'\n');
  }
 
 },60000);
