@@ -1,0 +1,56 @@
+{
+  "originalId": "human/63",
+  "input": {
+    "workspaceId": "workspace-a",
+    "engagementRef": "synthetic-audit-01",
+    "controls": [
+      {
+        "controlId": "access-review",
+        "requiredFields": [
+          "approver",
+          "reviewDate"
+        ]
+      }
+    ],
+    "samples": [
+      {
+        "sampleId": "sample-01",
+        "controlId": "access-review",
+        "evidence": {
+          "workspaceId": "workspace-a",
+          "sourceRef": "synthetic:approval-01",
+          "contentHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "fields": {
+            "reviewDate": "2026-11-01",
+            "approver": ""
+          }
+        }
+      }
+    ]
+  },
+  "output": {
+    "roleRef": "D063",
+    "status": "draft",
+    "humanReviewRequired": true,
+    "results": [
+      {
+        "sampleId": "sample-01",
+        "controlId": "access-review",
+        "status": "exception",
+        "reason": "REQUIRED_FIELDS_MISSING",
+        "missingFields": [
+          "approver"
+        ],
+        "sources": [
+          {
+            "sourceRef": "synthetic:approval-01",
+            "contentHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ]
+      }
+    ],
+    "markdown": "# 控制测试底稿（待人工审核）\n\n委托：synthetic-audit-01\n\n本底稿只核验声明的样本字段和来源，不构成控制有效性或审计意见。\n\n| 样本 | 控制 | 检查结果 | 缺失字段 | 来源 |\n|---|---|---|---|---|\n| sample-01 | access-review | exception / REQUIRED_FIELDS_MISSING | approver | synthetic:approval-01 (aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa) |\n",
+    "contentHash": "36d5fe250941ebb871c9122eb445427f0c9dd66adab888a93ed8812fc3cc9bda"
+  },
+  "scope": "LOCAL_DOMAIN_COMPONENT_ONLY; no role UI, installed Skill, workflow or native artifact-store evidence"
+}

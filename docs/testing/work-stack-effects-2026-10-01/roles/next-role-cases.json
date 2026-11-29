@@ -1,0 +1,150 @@
+{
+  "purpose": "Differentiated synthetic inputs for the next batch. No executed role journey is implied.",
+  "cases": [
+    {
+      "originalId": "human/61",
+      "roleRef": "D061",
+      "input": {
+        "policyQuestion": "Compare three synthetic office-access policies",
+        "options": [
+          {
+            "id": "p1",
+            "cost": 10,
+            "coverage": 60
+          },
+          {
+            "id": "p2",
+            "cost": 18,
+            "coverage": 85
+          },
+          {
+            "id": "p3",
+            "cost": 28,
+            "coverage": 93
+          }
+        ],
+        "budget": 20,
+        "sources": [
+          "synthetic:budget-01",
+          "synthetic:stakeholders-01"
+        ]
+      },
+      "expectedArtifact": "policy-options-memo.md",
+      "requiredChecks": [
+        "budget tradeoffs linked to sources",
+        "unknown impacts kept explicit",
+        "no policy approval or publication"
+      ],
+      "dependencyMapping": "NOT_AUTHORED"
+    },
+    {
+      "originalId": "human/62",
+      "roleRef": "D062",
+      "input": {
+        "programRef": "synthetic-program-01",
+        "deadline": "2026-12-15",
+        "requirements": [
+          "eligible_region",
+          "current_registration",
+          "matching_funds"
+        ],
+        "applicant": {
+          "eligible_region": true,
+          "current_registration": false,
+          "matching_funds": null
+        },
+        "milestones": [
+          {
+            "id": "m1",
+            "days": 5,
+            "dependsOn": []
+          },
+          {
+            "id": "m2",
+            "days": 8,
+            "dependsOn": [
+              "m1"
+            ]
+          }
+        ]
+      },
+      "expectedArtifact": "grant-eligibility-and-milestones.md",
+      "requiredChecks": [
+        "ineligible condition distinguished from missing evidence",
+        "dependency dates checked",
+        "no application submission"
+      ],
+      "dependencyMapping": "NOT_AUTHORED"
+    },
+    {
+      "originalId": "human/63",
+      "roleRef": "D063",
+      "input": {
+        "workspaceId": "workspace-a",
+        "engagementRef": "synthetic-audit-01",
+        "controls": [
+          {
+            "controlId": "access-review",
+            "requiredFields": [
+              "approver",
+              "reviewDate"
+            ]
+          }
+        ],
+        "samples": [
+          {
+            "sampleId": "sample-01",
+            "controlId": "access-review",
+            "evidence": {
+              "workspaceId": "workspace-a",
+              "sourceRef": "synthetic:approval-01",
+              "contentHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "fields": {
+                "reviewDate": "2026-11-01",
+                "approver": ""
+              }
+            }
+          }
+        ]
+      },
+      "expectedArtifact": "control-test-workpaper.md",
+      "requiredChecks": [
+        "specific missing approver reported",
+        "source hash preserved",
+        "foreign workspace evidence withheld",
+        "human audit review remains required"
+      ],
+      "dependencyMapping": "S086 audit-support is only a proposed alignment; no package or role binding installed"
+    },
+    {
+      "originalId": "human/64",
+      "roleRef": "D064",
+      "input": {
+        "workspaceId": "workspace-a",
+        "registerRef": "synthetic-risk-01",
+        "appetite": {
+          "lowMax": 4,
+          "mediumMax": 12
+        },
+        "risks": [
+          {
+            "riskId": "vendor-outage",
+            "description": "Synthetic vendor service interruption",
+            "sourceRef": "synthetic:dependency-01",
+            "likelihood": 4,
+            "impact": 5,
+            "ownerRef": null,
+            "residual": null
+          }
+        ]
+      },
+      "expectedArtifact": "enterprise-risk-register.md",
+      "requiredChecks": [
+        "declared score is 20/high",
+        "missing owner and residual evidence explicit",
+        "no automatic risk acceptance"
+      ],
+      "dependencyMapping": "S010 risk-assessment is only a proposed alignment; no D064 role binding installed"
+    }
+  ]
+}

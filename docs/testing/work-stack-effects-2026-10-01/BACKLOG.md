@@ -358,3 +358,13 @@ CLOUD-R6 本地集成纠正：将本轮“不合并”过窄理解成“不合�
 复用/org-admin/agent/:id的管理详情新增只读工具申请/记录面板：空工具、加载/错误重读、未就绪禁选、保存pending、刷新回读。普通成员仍无配置控件，直接写接口也403。第一/二次API尝试各7新用例卡在手写/错误组合schema指纹的测试前置而失败（原19通过），不放宽既有review；修为标准fingerprint精确schema投影后26/26真实HTTP/PG组件通过。原始失败日志留档，不计作通过。
 
 下一验收：同提交6条真实浏览器（前段5条＋新管理员申请/刷新/普通成员拒绝1条）。隔离测试组合根在独立child进程用真实SDK发现本地合成CRM，经既有发现服务登记，再由独立合成管理员通过既有server-review API准备“需人工确认每次”前置；这不是D005角色申请会签，也不是生产默认。新配置面板只登记pending，不能据此把D005 CRM产品执行全链标通过。全链仍缺角色会签/执行及产物同链实际证据。角色64/Skills200分母和逐版本资格维持严格口径。
+
+CLOUD-R6B 扩围后的设施与下一批实际组件：已核读原Roadmap（Library libfile_5c2cfcf361108191998bbee7dc5928d7，All_64）和Master Catalog（libfile_049b8b2bfe6c81919e25f607a4a819b4，09_DigitalHumans_64），64名称/序号逐项一致，保留原始human/01…human/64，不丢前导零。工程前60项与矩阵逐项核对；原61 Policy Analyst、62 Grant / Program Analyst、63 Internal Audit Analyst、64 Enterprise Risk Specialist，别名D061–D064。本分支查无重复定义。原目录来源/行号在roles/original-64-source.json；先前缺出处的问题已解决，不再作为停止开发的理由。
+
+唯一角色视图为[roles/baseline.generated.json](roles/baseline.generated.json)，由[生成器](roles/generate-baseline.mjs)从上述身份、现行矩阵、真实源码角色包/Workflow定义、200 Skill库存和原始浏览器报告生成，不手改状态、不建第二backlog。每行记录稳定ID、实现/入口、精确源码Skill包版本/digest与实际安装证据的区别、普通成员/拒绝覆盖、标准输入/冻结Workflow/原生产物与回读、资格缺口及未验证范围；旧acceptance-all-entities.csv的NOT_RUN只作历史基线。--check可检测源或证据变更。新证据校验器及6个确定性验证检查角色错配、缺产物/刷新替换、借用其他版本资格、跨角色共用相同Markdown等，不能自行批准角色/Skill/权限/发布。
+
+已开始下一批D063/D064的实际领域代码（apps/api/src/domain/work-content/governance-drafts.ts）：D063按声明的样本字段识别缺失审批、保留来源hash，外工作区证据不写入底稿；D064按输入声明的量表/阈值计算风险登记、缺责任人/剩余评估明确待核，不自动接受风险。7项纯组件测试通过，真实执行产生不同本地Markdown并读回校验hash，样例及JSON在roles/local-components。**这只是已授权元数据的本地业务内核，不读取/认证外部证据字节，不是已安装Skill/角色，也没有产品UI或原生文件存储全链，不能把这两项算成角色通过。** S086 Audit Support/S010 Risk Assessment仅为待评审对齐建议，没有注册新Skill或生成第201项。
+
+下一批差异化合成输入见roles/next-role-cases.json：D061政策预算/覆盖权衡备忘录，D062资助资格false与unknown/里程碑依赖，D063控制测试底稿，D064企业风险登记册。这是输入/验收约束，不是执行结果；D061/D062尚无领域实现，四条精确Skill/Workflow组合仍需作者化和资格验证，不自动填充不存在的依赖。
+
+管理员绑定切片首轮真实浏览器6/6通过（code6e3ade140，first-browser-pass保留）。完整lint要求返回数据走Guarded披露路径，已复用现有canMutateCapabilities判定接入guard/discloseDecided，不加allowlist豁免、不改变管理员准入或执行权限。修正后26/26组件及API lint/typecheck通过；接下来冻结修正后的代码重跑同6条浏览器，再记录最终终态。所有角色的原200项Skill严口径及生产/发布限制不变。

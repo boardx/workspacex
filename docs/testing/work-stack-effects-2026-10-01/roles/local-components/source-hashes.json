@@ -1,0 +1,22 @@
+{
+  "scope": "local domain kernels, not end-to-end role completion",
+  "sources": {
+    "apps/api/src/domain/work-content/governance-drafts.ts": "bc96592f4f927baa9f5cd448b2874159f6d07f3024556695591eb52bad32b7ae",
+    "apps/api/tests/work-content/governance-drafts.test.ts": "30fa629b80971862ec51b1a51c507feb79b644ec5e757883c03abd6f32e19fd5",
+    "docs/testing/work-stack-effects-2026-10-01/roles/next-role-cases.json": "399d52341e3cee2933aaf0c2585f29eefb442459c1b488bc9f0abaabe59b284e"
+  },
+  "outputs": [
+    {
+      "roleRef": "D063",
+      "artifact": "control-test-workpaper.md",
+      "contentHash": "36d5fe250941ebb871c9122eb445427f0c9dd66adab888a93ed8812fc3cc9bda",
+      "readback": "local-filesystem-only"
+    },
+    {
+      "roleRef": "D064",
+      "artifact": "enterprise-risk-register.md",
+      "contentHash": "a2896179c000a960e1fee49294589df1e28dc153eed8743012c5a4f84f696330",
+      "readback": "local-filesystem-only"
+    }
+  ]
+}

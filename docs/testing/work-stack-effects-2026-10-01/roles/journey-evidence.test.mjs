@@ -1,0 +1,12 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {assessBusinessJourney,duplicateBusinessOutputs} from './journey-evidence.mjs';
+const identity={originalId:'human/61',engineeringId:'D061'};
+const fixture=()=>({caseStatus:'passed',originalId:'human/61',roleRef:'D061',agentId:'synthetic-agent',agentVersionId:'synthetic-v1',businessInput:'Compare synthetic access-policy options with cited budget evidence',workflow:{key:'synthetic-policy-fixture',version:1},artifact:{artifactId:'a',versionId:'v',contentHash:'h',markdown:'Fixture output; not evidence of a real D061 implementation'},refresh:{verified:true,artifactId:'a',versionId:'v',contentHash:'h'},sourceEvidence:'unit-fixture-only',upstream:'controlled'});
+test('a catalog identity or absent report never becomes a journey pass',()=>{assert.equal(assessBusinessJourney(identity,null).technicalStatus,'NOT_RUN');});
+test('controlled successful flow remains blocked for qualification, isolation and real quality',()=>{const result=assessBusinessJourney(identity,fixture());assert.equal(result.technicalStatus,'CONTROLLED_TECHNICAL_PASS');assert.equal(result.readiness,'BLOCKED');assert(result.reasons.includes('CONTROLLED_UPSTREAM_ONLY'));});
+test('another role cannot reuse a successful report',()=>{const facts=fixture();facts.roleRef='D062';assert.equal(assessBusinessJourney(identity,facts).technicalStatus,'INCOMPLETE');});
+test('freshly generated replacement is not refresh persistence',()=>{const facts=fixture();facts.refresh.versionId='new-version';assert(assessBusinessJourney(identity,facts).reasons.includes('READBACK_MISMATCH'));});
+test('shared generic content is detected across roles despite different storage hashes',()=>{const a=fixture(),b=fixture();b.roleRef='D062';b.artifact={...b.artifact,contentHash:'different-storage-hash'};assert.deepEqual(duplicateBusinessOutputs([a,b])[0].roles,['D061','D062']);assert.equal(duplicateBusinessOutputs([a,a]).length,0);});
+
+test('qualification of another digest cannot qualify the executed version',()=>{const facts=fixture();facts.upstream='native';facts.dependencyVersions=[{stableId:'S111',versionId:'executed-v1',semanticVersion:'1.0.0',digest:'a'.repeat(64)}];facts.exactVersionQualificationEvidence={allPassed:true,bindings:[{stableId:'S111',versionId:'other-v2',digest:'b'.repeat(64)}]};assert(assessBusinessJourney(identity,facts).reasons.includes('EXACT_VERSION_QUALIFICATION_NOT_VERIFIED'));});
