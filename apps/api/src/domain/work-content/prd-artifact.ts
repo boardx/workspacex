@@ -70,6 +70,14 @@ function pick<T>(schema: z.ZodType<T>, value: unknown, field: string): T {
   return r.data;
 }
 
+/** Records selection, not semantic correctness or Skill qualification. */
+export function selectPrdStage(skillOutputs: Readonly<Record<string, unknown>>) {
+  const sourceStage = skillOutputs.revise == null ? "draft" as const : "revise" as const;
+  // A present but malformed revision must fail rather than silently publishing a draft.
+  const prd = pick(PrdDraftStageOutput, skillOutputs[sourceStage], sourceStage);
+  return { prd, sourceStage, draftFallback: sourceStage === "draft" };
+}
+
 /**
  * W029 阶段产出 → 装配输入：问题 = frame(S064)，优先级 = prioritize(S068)，正文 = revise(S067)
  * （revise 缺席时退回 draft，§5 阶段 12「diff 越界 → revised(=草稿版)」），指标 = kpi(S162)。
@@ -77,7 +85,7 @@ function pick<T>(schema: z.ZodType<T>, value: unknown, field: string): T {
 export function prdStageOutputsFrom(skillOutputs: Readonly<Record<string, unknown>>): PrdStageOutputs {
   const frame = pick(PrdFrameStageOutput, skillOutputs.frame, "frame");
   const priorities = pick(PrdPriorityStageOutput, skillOutputs.prioritize, "prioritize").ranking;
-  const prd = pick(PrdDraftStageOutput, skillOutputs.revise ?? skillOutputs.draft, "revise");
+  const { prd } = selectPrdStage(skillOutputs);
   const metrics = pick(PrdKpiStageOutput, skillOutputs.kpi, "kpi").kpis;
   return { frame, priorities, prd, metrics };
 }

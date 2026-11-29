@@ -15,7 +15,7 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { resolve } from "node:path";
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PrdArtifact, WorkflowNotAllowedErrorBody, operations as wc } from "@repo/contracts/work-content";
 import { WorkflowInstanceProjection, workflowRuntime as C } from "@repo/contracts/workflow-runtime";
@@ -269,6 +269,20 @@ describe("CT06 · 产品线端到端（生产合成 + HTTP）：问题到 PRD（
     expect(prd.problem.text).toBe("新用户在首次导入时流失：客户反馈导入太难");
     expect(prd.problem.evidenceRefs).toEqual(["kb:survey-2026-q3#12", "ticket:4411"]);
     expect(prd.title).toContain("（修订）");
+    const selected = await asApp(ORG, c => c.query<{ content: { prdSelection: { sources: unknown[] } } }>(
+      "SELECT content FROM workflow_stage_outputs WHERE instance_id=$1 AND stage_id='persist'", [started.instanceId]));
+    expect(selected.rows[0]!.content.prdSelection).toMatchObject({ sourceStage: "revise", draftFallback: false,
+      pinnedSkills: [{ stableId: "S067", version: "1.0.0" }], semanticSupportVerified: false });
+    const stageRows = await asApp(ORG, c => c.query<{ stage_id: string; attempt: number; output_id: string; content: { output: unknown } }>(
+      "SELECT stage_id,attempt,output_id,content FROM workflow_stage_outputs WHERE instance_id=$1 AND stage_id=ANY($2)",
+      [started.instanceId, ["frame", "prioritize", "draft", "revise", "kpi"]]));
+    const expectedSkill: Record<string,string> = { frame: "S064", prioritize: "S068", draft: "S067", revise: "S067", kpi: "S162" };
+    expect(selected.rows[0]!.content.prdSelection.sources).toHaveLength(5);
+    expect(selected.rows[0]!.content.prdSelection.sources).toEqual(expect.arrayContaining(stageRows.rows.map(row => ({
+      stageId: row.stage_id, attempt: row.attempt, outputId: row.output_id,
+      serializedOutputDigest: createHash("sha256").update(JSON.stringify(row.content.output)).digest("hex"),
+      pinnedSkills: [{ stableId: expectedSkill[row.stage_id], version: "1.0.0" }],
+    }))));
     expect(prd.requirements).toEqual([
       { id: "REQ-1", text: "提供三种导入模板", priority: "must" },
       { id: "REQ-2", text: "导入失败时给出可操作的修复提示（绑定 KPI-1）", priority: "should" },
@@ -276,6 +290,7 @@ describe("CT06 · 产品线端到端（生产合成 + HTTP）：问题到 PRD（
     expect(prd.metrics.map((m) => m.name)).toEqual(["KPI-1 首次导入成功率"]);
     expect(body.file?.markdown).toContain(prd.problem.text);
     expect(body.file?.markdown).toContain("REQ-2 [should]");
+    expect(body.file?.markdown).toContain("可操作的修复提示（绑定 KPI-1）");
     const version = await asApp(ORG, c => c.query<{ content_hash: string; source: string; synthesized: boolean; creator_kind: string; agent_run_id: string | null }>(
       "SELECT v.content_hash, a.source, a.synthesized, v.creator_kind, v.agent_run_id FROM artifact_versions v JOIN artifacts a ON a.id=v.artifact_id AND a.org_id=v.org_id WHERE v.org_id=$1 AND v.id=$2",
       [ORG, body.file!.versionId]));

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 /**
  * CT06 —— W029 Problem-to-PRD 的执行图（05-content-lines.md R3 步骤 6；W029 实体文档 §5；契约束 work-content V4）。
  *
@@ -14,7 +15,7 @@ import type { EffectGateway } from "../../application/workflow/effect-gateway";
 import type { StageExecution, StageWork } from "../../application/workflow/run-instance";
 import type { WorkflowInstanceRepository } from "../../application/workflow/workflow-ports";
 import type { WorkflowStageOutputStore } from "../../application/workflow/workflow-runtime-ports";
-import { assemblePrdArtifact, prdStageOutputsFrom } from "../../domain/work-content/prd-artifact";
+import { assemblePrdArtifact, prdStageOutputsFrom, selectPrdStage } from "../../domain/work-content/prd-artifact";
 import { graphRefOf, PRODUCT_LINE_WORKFLOWS } from "../../domain/work-content/product-workflow-definitions";
 import type { LinearWorkflowGraph } from "./workflow-graph-registry";
 import type { PrdFileReceipt } from "@repo/contracts/work-content";
@@ -89,13 +90,33 @@ function effectWork(deps: ProblemToPrdGraphDeps, stageId: "persist" | "notify"):
       approvalRequestId: exec.approval?.gateId ?? null,
     };
     if (stageId === "persist") {
-      const prd = assemblePrdArtifact(prdStageOutputsFrom(await priorSkillOutputs(deps, exec)));
+      const prior = await priorSkillOutputs(deps, exec);
+      const selection = selectPrdStage(prior);
+      const prd = assemblePrdArtifact(prdStageOutputsFrom(prior));
+      const sources = [];
+      for (const stageId of ["frame", "prioritize", "draft", "revise", "kpi"]) {
+        const row = await deps.outputs.find(orgId, exec.instanceId, stageId, 1);
+        if (!row) continue; // Historical contract allows missing revise, explicitly marked below.
+        sources.push({ stageId, attempt: row.attempt, outputId: row.outputId,
+          serializedOutputDigest: createHash("sha256").update(JSON.stringify(row.content.output)).digest("hex"),
+          pinnedSkills: instance.pinnedSkills.filter(p => p.stageId === stageId)
+            .map(p => ({ stableId: p.stableId, version: p.version })),
+        });
+      }
+      const prdSelection = {
+        sourceStage: selection.sourceStage,
+        draftFallback: selection.draftFallback,
+        pinnedSkills: instance.pinnedSkills.filter(p => p.stageId === selection.sourceStage)
+          .map(p => ({ stableId: p.stableId, version: p.version })),
+        sources,
+        semanticSupportVerified: false,
+      };
       const out = await deps.effects().execute(
         exec.lease,
         { ...base, effectKey: `prd-${prd.digest}`, capabilityCategory: "artifact.write", fingerprint: prd.digest, args: { prd } },
         async (args) => deps.publishArtifact({ orgId, instanceId: exec.instanceId, initiatorUserId: instance.initiatorUserId, prd: args.prd as Record<string, unknown> }),
       );
-      return { label: "W029/persist", content: { workflowId: "W029", stageId, prd, artifactRef: out.result.artifactRef,
+      return { label: "W029/persist", content: { workflowId: "W029", stageId, prd, prdSelection, artifactRef: out.result.artifactRef,
         ...(out.result.file ? { file: out.result.file } : {}) } };
     }
     const persisted = await deps.outputs.find(orgId, exec.instanceId, "persist", 1);

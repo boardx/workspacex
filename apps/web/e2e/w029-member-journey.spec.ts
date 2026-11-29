@@ -138,6 +138,8 @@ test("D003 funded ordinary member W029: existing initiator gates, immutable PRD,
     await page.getByTestId("workflow-stage-persist").locator('a[data-testid^="workflow-output-"]').click();
     await expect(page.getByTestId("workflow-output-prd")).toBeVisible();
     expect(output.file?.markdown).toContain("## 需求");
+    expect(output.file?.markdown).toContain("合成修订标记");
+    expect(output.file?.markdown).not.toContain("合成草稿标记");
     await expect(page.getByTestId("workflow-saved-file")).toHaveAttribute("data-version-id", output.file!.versionId);
     await page.getByTestId("workflow-saved-file-preview").locator("summary").click();
     await expect(page.getByTestId("workflow-saved-file-preview")).toHaveAttribute("open", "");
@@ -173,7 +175,21 @@ test("D003 funded ordinary member W029: existing initiator gates, immutable PRD,
       expect(methods.length).toBeGreaterThan(0);expect(methods.every((m:any)=>m.semantic_version==='1.0.0'&&/^[a-f0-9]{64}$/.test(m.content_digest))).toBe(true);
       const wallets=(await db.query("SELECT owner_type,owner_id,balance::text FROM credit_wallets WHERE owner_type='user' AND owner_id=$1",[FULLSTACK_E2E.guidedResearchUserId])).rows;
       expect(wallets).toHaveLength(1);expect(Number(wallets[0].balance)).toBeGreaterThan(0);expect(Number(wallets[0].balance)).toBeLessThan(20000);
-      persisted={instance,member,methods,wallets};
+      const stageOutputs=(await db.query("SELECT stage_id,attempt,output_id,content FROM workflow_stage_outputs WHERE org_id=$1 AND instance_id=$2 AND stage_id=ANY($3)",[FULLSTACK_E2E.orgId,instanceId,['frame','prioritize','draft','revise','kpi','persist']])).rows;
+      const byStage=Object.fromEntries(stageOutputs.map((r:any)=>[r.stage_id,r]));
+      expect(byStage.draft.content.output.title).toContain('合成草稿');
+      expect(byStage.revise.content.output.title).toContain('合成修订');
+      expect(byStage.persist.content.prdSelection).toMatchObject({sourceStage:'revise',draftFallback:false,pinnedSkills:[{stableId:'S067',version:'1.0.0'}],semanticSupportVerified:false});
+      expect(byStage.persist.content.prdSelection.sources).toHaveLength(5);
+      for(const source of byStage.persist.content.prdSelection.sources){
+        expect(source.outputId).toBe(byStage[source.stageId].output_id);
+        expect(source.pinnedSkills.length).toBeGreaterThan(0);
+      }
+      expect(byStage.persist.content.prd.title).toBe(byStage.revise.content.output.title);
+      expect(byStage.persist.content.prd.problem.text).toBe(byStage.frame.content.output.problemStatement);
+      expect(byStage.persist.content.prd.requirements[0].priority).toBe(byStage.prioritize.content.output.ranking[0].priority);
+      expect(byStage.persist.content.prd.metrics).toEqual(byStage.kpi.content.output.kpis);
+      persisted={instance,member,methods,wallets,stageOutputs};
     }finally{await db.end();}
     const uniqueMethods=persisted.methods.filter((m:any)=>persisted.methods.filter((other:any)=>other.stable_id===m.stable_id&&other.semantic_version===m.semantic_version).length===1);
     const dependencyVersions=uniqueMethods.map((m:any)=>({stableId:m.stable_id,versionId:m.version_id,semanticVersion:m.semantic_version,digest:m.content_digest,digestKind:'immutable-skill-package-content-digest'}));

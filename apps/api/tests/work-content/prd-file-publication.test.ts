@@ -9,11 +9,11 @@ import { publishPrdArtifact } from "../../src/application/work-content/prd-publi
 import { getContentInstanceOutput } from "../../src/application/work-content/get-content-instance-output";
 import { FsObjectStore } from "../../src/infrastructure/storage/fs-object-store";
 import { resolveObjectPath } from "../../src/infrastructure/storage/object-store-path";
-import { assemblePrdArtifact } from "../../src/domain/work-content/prd-artifact";
+import { assemblePrdArtifact, prdStageOutputsFrom } from "../../src/domain/work-content/prd-artifact";
 
-const prd = assemblePrdArtifact({ frame: { problemStatement: "离线时无法保存访谈草稿", evidenceRefs: ["interview:offline-1"], confidence: "medium" },
-  priorities: [{ id: "R1", priority: "must" }], prd: { title: "离线草稿 PRD", requirements: [{ id: "R1", text: "重连后恢复草稿" }] },
-  metrics: [{ name: "恢复率", definition: "重连后成功恢复的草稿占比" }] });
+const prd = assemblePrdArtifact(prdStageOutputsFrom({ frame: { problemStatement: "离线时无法保存访谈草稿", evidenceRefs: ["interview:offline-1"], confidence: "medium" },
+  prioritize: { ranking: [{ id: "R1", priority: "must" }] }, draft: { title: "Unrevised draft", requirements: [{ id: "R1", text: "Draft bytes must not be saved" }] }, revise: { title: "离线草稿 PRD", requirements: [{ id: "R1", text: "重连后恢复草稿" }] },
+  kpi: { kpis: [{ name: "恢复率", definition: "重连后成功恢复的草稿占比" }] } }));
 const projection = { status: "succeeded", workflowKey: "problem-to-prd", definitionVersion: 2 } as WorkflowInstanceProjection;
 
 describe("W029 saved PRD bytes", () => {
@@ -34,6 +34,7 @@ describe("W029 saved PRD bytes", () => {
       const first = await getContentInstanceOutput(deps, "org-w029-file", "w029-file-author", "w029-file-instance");
       expect(first.file).toMatchObject({ artifactId: published.file.artifactId, versionId: published.file.versionId,
         markdown: expect.stringContaining("## 需求\n- R1 [must] 重连后恢复草稿") });
+      expect(first.file?.markdown).not.toContain("Draft bytes must not be saved");
       expect(first.file?.markdown).toContain("interview:offline-1");
       expect(first.file?.markdown).toContain("恢复率：重连后成功恢复的草稿占比");
       expect(first.file).not.toHaveProperty("materializedKeys");

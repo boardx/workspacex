@@ -41,8 +41,8 @@ export function contentSkillReply(userText: string, system?: string): string {
     evidenceRefs: [`loopback:${stageId}`],
     confidence: "medium",
     ranking: [{ id: "R1", priority: "P0" }],
-    title: "需求评审提效 PRD",
-    requirements: [{ id: "R1", text: "支持在评审前自动汇总需求背景、影响范围与验收标准。" }],
+    title: stageId === "revise" ? "需求评审提效 PRD（合成修订）" : "需求评审提效 PRD（合成草稿）",
+    requirements: [{ id: "R1", text: stageId === "revise" ? "合成修订标记：支持在评审前汇总需求背景、影响范围与验收标准，并保留指标复核。" : "合成草稿标记：支持在评审前自动汇总需求背景、影响范围与验收标准。" }],
     kpis: [{ name: "评审返工率", definition: "每个需求在评审中被退回修改的次数，目标下降 30%。" }],
   });
 }

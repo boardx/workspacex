@@ -1,0 +1,7 @@
+import {expect,it} from 'vitest';
+import {creditSample as sample} from '../support/r21-business-samples';
+import {evaluateCreditCovenants as run} from '../../src/domain/work-content/credit-covenants';
+it('D051 computes cash after maintenance, declared DSCR covenant and monetary headroom',()=>{expect(run(sample()).rows[0]).toMatchObject({availableCash:120,dscr:1.2,requiredCash:130,cashHeadroom:-10,status:'declared-covenant-shortfall'});});
+it('D051 changed cash changes business outcome, equality meets the declared boundary',()=>{const s=sample();s.periods[0]!.operatingCash=180;expect(run(s).rows[0]).toMatchObject({dscr:1.5,cashHeadroom:20,status:'declared-covenant-met'});s.periods[0]!.operatingCash=160;expect(run(s).rows[0]!.status).toBe('declared-covenant-met');});
+it('D051 missing inputs and zero debt are unknown, negative available cash is retained',()=>{for(const key of ['operatingCash','maintenanceCapex','debtService','minimumDscr'] as const){const s=sample();s.periods[0]![key]=null;expect(run(s).rows[0]!.status).toBe('unknown');}const s=sample();s.periods[0]!.debtService=0;expect(run(s).rows[0]!.dscr).toBeNull();s.periods[0]!.debtService=100;s.periods[0]!.operatingCash=10;expect(run(s).rows[0]!.availableCash).toBe(-20);});
+it('D051 rejects duplicated periods, invalid amounts and cross-project declarations',()=>{const s=sample();for(const x of [{...s,periods:[s.periods[0],s.periods[0]]},{...s,periods:[{...s.periods[0],debtService:-1}]},{...s,sourceProjectId:'foreign'}])expect(()=>run(x)).toThrow();expect(run(s).sideEffects).toEqual([]);});

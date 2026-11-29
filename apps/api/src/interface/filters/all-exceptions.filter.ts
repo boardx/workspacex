@@ -1,3 +1,5 @@
+import {ErrorCode as ValuationCandidateErrorCode} from "@repo/contracts/valuation-candidates";
+import {ErrorCode as CreditCandidateErrorCode} from "@repo/contracts/credit-candidates";
 import {ErrorCode as ProcessCandidateErrorCode} from "@repo/contracts/process-candidates";
 import {ErrorCode as TraceabilityCandidateErrorCode} from "@repo/contracts/traceability-candidates";
 import {ErrorCode as LearningCandidateErrorCode} from "@repo/contracts/learning-candidates";
@@ -448,6 +450,10 @@ function permissionReasonOf(exception: HttpException): { reasonCode?: string; cu
   if(traceabilityCandidate.success)return {reasonCode:traceabilityCandidate.data};
   const processCandidate=ProcessCandidateErrorCode.safeParse(raw);
   if(processCandidate.success)return {reasonCode:processCandidate.data};
+  const creditCandidate=CreditCandidateErrorCode.safeParse(raw);
+  if(creditCandidate.success)return {reasonCode:creditCandidate.data};
+  const valuationCandidate=ValuationCandidateErrorCode.safeParse(raw);
+  if(valuationCandidate.success)return {reasonCode:valuationCandidate.data};
   const supportCandidate=SupportCandidateErrorCode.safeParse(raw);
   const pipelineCandidate=PipelineCandidateErrorCode.safeParse(raw);
   const analyticsCandidate=AnalyticsCandidateErrorCode.safeParse(raw);
