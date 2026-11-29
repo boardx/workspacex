@@ -43,7 +43,7 @@ await resetOrgs(org,other);
 });
 
 
-it('D042 exact kernel adapter and lock coordinates match source bytes',()=>{for(const [p,h] of [['src/domain/work-content/iam-coverage.ts',C.executor.sourceDigest],['src/infrastructure/work-content/pg-iam-candidates.ts',C.executor.adapterDigest],['../../pnpm-lock.yaml',C.executor.dependencyLockDigest]])expect(createHash('sha256').update(readFileSync(p!)).digest('hex')).toBe(h);
+it('D042 exact kernel adapter and lock coordinates match source bytes',()=>{for(const [p,h] of [['src/domain/work-content/iam-path-review.ts',C.executor.sourceDigest],['src/infrastructure/work-content/pg-iam-candidates.ts',C.executor.adapterDigest],['../../pnpm-lock.yaml',C.executor.dependencyLockDigest]])expect(createHash('sha256').update(readFileSync(p!)).digest('hex')).toBe(h);
 });
 
 
