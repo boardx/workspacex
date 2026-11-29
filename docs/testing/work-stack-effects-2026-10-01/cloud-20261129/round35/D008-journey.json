@@ -1,0 +1,328 @@
+{
+  "roleRef": "D008",
+  "originalId": "human/08",
+  "candidateOnly": true,
+  "officialAgentInstalled": false,
+  "qualifiedSkill": false,
+  "nativeAgentSession": false,
+  "first": {
+    "artifactId": "9445465e-7d7a-4136-a8ac-ae43bd624e4a",
+    "versionId": "ae7e06c9-e02f-4fbe-ba74-5c64e23f9baa",
+    "versionNumber": 1,
+    "contentHash": "4203e7e27552518476a77806af3f4117b0299f9955b9017c23f3d84e143875f1",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D008",
+      "originalId": "human/08",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D008/statement-bridges",
+        "roleRef": "D008",
+        "version": "1.0.0",
+        "sourceDigest": "be151559bb52e9454003c1f581305ed562c5cdb8faab878683c2e77447924682",
+        "adapterDigest": "c09c1118a01082da799c2ba86f9b63da7c103672883d51e27cc956a41bb38a2a",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+      "actorId": "user-fullstack-member-fp-34213ac1-d0ef3d1d6ccc",
+      "input": {
+        "projectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+        "sourceProjectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+        "syntheticOnly": true,
+        "label": "synthetic-statements",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "periodId": "2026-Q4",
+        "currency": "CNY",
+        "balance": {
+          "periodId": "2026-Q4",
+          "sourceId": "source-1",
+          "assets": 10000,
+          "liabilities": 4400,
+          "equity": 5600
+        },
+        "cashflow": {
+          "periodId": "2026-Q4",
+          "sourceId": "source-1",
+          "opening": 1000,
+          "closing": 1200,
+          "operating": 300,
+          "investing": -200,
+          "financing": 100,
+          "fx": 0
+        },
+        "equity": {
+          "periodId": "2026-Q4",
+          "sourceId": "source-1",
+          "opening": 5000,
+          "profit": 800,
+          "oci": -100,
+          "ownerContributions": 200,
+          "dividends": 300
+        },
+        "roleRef": "D008",
+        "executorVersion": "1.0.0",
+        "executorDigest": "be151559bb52e9454003c1f581305ed562c5cdb8faab878683c2e77447924682"
+      },
+      "inputDigest": "2611d6c24e20cd5651e742d8e57333d703eaa245aadad80020d1baace250337c",
+      "markdown": "# 同期间报表勾稽（D008，合成待复核）\n\n只核对声明数据的恒等关系，金额为声明币种最小单位；不审计来源、不推导缺值或生成平账分录。不是预算利润差异、逐笔对账或未来现金预测。\n\n| 勾稽 | 声明额 | 计算参照额 | 差额 | 来源 |\n|---|---|---|---|---|\n| 资产=负债+权益 | 10000 | 10000 | 0 | source-1 |\n| 期末现金=期初+经营+投资+筹资+汇兑 | 1200 | 1200 | 0 | source-1 |\n| 期末权益=期初+利润+OCI+所有者投入-分红 | 5600 | 5600 | 0 | source-1 |\n\n状态 declared_bridges_reconcile；期间 2026-Q4；币种 CNY。\n\n相符只说明这份合成数据算术勾稽，不是已结账、会计准则合规、审计意见或真实报表认证。不记账、不调账、不外发。\n",
+      "markdownDigest": "947930d755f64e88e34cc164988039297c2df0523f93f572935b3332a3e4647a",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T20:13:14.800Z"
+    }
+  },
+  "corrected": {
+    "artifactId": "1231a9b4-fa68-493f-9d82-7eea9a6b62f7",
+    "versionId": "7ac2c894-7e8f-486b-b462-b28cbd602bee",
+    "versionNumber": 1,
+    "contentHash": "8180bd3c6e096c3556ce0e11eaa92400bde617bb3427d178795cb5003fbb8361",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D008",
+      "originalId": "human/08",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D008/statement-bridges",
+        "roleRef": "D008",
+        "version": "1.0.0",
+        "sourceDigest": "be151559bb52e9454003c1f581305ed562c5cdb8faab878683c2e77447924682",
+        "adapterDigest": "c09c1118a01082da799c2ba86f9b63da7c103672883d51e27cc956a41bb38a2a",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+      "actorId": "user-fullstack-member-fp-34213ac1-d0ef3d1d6ccc",
+      "input": {
+        "projectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+        "sourceProjectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+        "syntheticOnly": true,
+        "label": "synthetic-statements",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "periodId": "2026-Q4",
+        "currency": "CNY",
+        "balance": {
+          "periodId": "2026-Q4",
+          "sourceId": "source-1",
+          "assets": 10000,
+          "liabilities": 4400,
+          "equity": 5600
+        },
+        "cashflow": {
+          "periodId": "2026-Q4",
+          "sourceId": "source-1",
+          "opening": 1000,
+          "closing": 1300,
+          "operating": 300,
+          "investing": -200,
+          "financing": 100,
+          "fx": 0
+        },
+        "equity": {
+          "periodId": "2026-Q4",
+          "sourceId": "source-1",
+          "opening": 5000,
+          "profit": 800,
+          "oci": -100,
+          "ownerContributions": 200,
+          "dividends": 300
+        },
+        "roleRef": "D008",
+        "executorVersion": "1.0.0",
+        "executorDigest": "be151559bb52e9454003c1f581305ed562c5cdb8faab878683c2e77447924682"
+      },
+      "inputDigest": "f267217fd46459eb353f955c6b592a800e721cb2457c1bf78f63a27697d560fd",
+      "markdown": "# 同期间报表勾稽（D008，合成待复核）\n\n只核对声明数据的恒等关系，金额为声明币种最小单位；不审计来源、不推导缺值或生成平账分录。不是预算利润差异、逐笔对账或未来现金预测。\n\n| 勾稽 | 声明额 | 计算参照额 | 差额 | 来源 |\n|---|---|---|---|---|\n| 资产=负债+权益 | 10000 | 10000 | 0 | source-1 |\n| 期末现金=期初+经营+投资+筹资+汇兑 | 1300 | 1200 | 100 | source-1 |\n| 期末权益=期初+利润+OCI+所有者投入-分红 | 5600 | 5600 | 0 | source-1 |\n\n状态 declared_bridge_mismatch；期间 2026-Q4；币种 CNY。\n\n相符只说明这份合成数据算术勾稽，不是已结账、会计准则合规、审计意见或真实报表认证。不记账、不调账、不外发。\n",
+      "markdownDigest": "fa89bfb237a025101253fd1ecc675478e09b45ad2180ba9e2ce2f8a2e3b34669",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T20:13:15.602Z"
+    }
+  },
+  "negative": {
+    "artifactId": "32dccaaf-1b28-44a8-87d1-673d75129c52",
+    "versionId": "23f9b1bc-7ee6-4fd9-b035-9160d754881e",
+    "versionNumber": 1,
+    "contentHash": "cec74035c8bcaae01c57e944523d476c76d69961c9a3a25d3debcbca672bd75b",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D008",
+      "originalId": "human/08",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D008/statement-bridges",
+        "roleRef": "D008",
+        "version": "1.0.0",
+        "sourceDigest": "be151559bb52e9454003c1f581305ed562c5cdb8faab878683c2e77447924682",
+        "adapterDigest": "c09c1118a01082da799c2ba86f9b63da7c103672883d51e27cc956a41bb38a2a",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+      "actorId": "user-fullstack-member-fp-34213ac1-d0ef3d1d6ccc",
+      "input": {
+        "projectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+        "sourceProjectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+        "syntheticOnly": true,
+        "label": "synthetic-statements",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "periodId": "2026-Q4",
+        "currency": "CNY",
+        "balance": {
+          "periodId": "2026-Q4",
+          "sourceId": "source-1",
+          "assets": 10000,
+          "liabilities": 4400,
+          "equity": 5600
+        },
+        "cashflow": {
+          "periodId": "2026-Q4",
+          "sourceId": "source-1",
+          "opening": 1000,
+          "closing": null,
+          "operating": 300,
+          "investing": -200,
+          "financing": 100,
+          "fx": 0
+        },
+        "equity": {
+          "periodId": "2026-Q4",
+          "sourceId": "source-1",
+          "opening": 5000,
+          "profit": 800,
+          "oci": -100,
+          "ownerContributions": 200,
+          "dividends": 300
+        },
+        "roleRef": "D008",
+        "executorVersion": "1.0.0",
+        "executorDigest": "be151559bb52e9454003c1f581305ed562c5cdb8faab878683c2e77447924682"
+      },
+      "inputDigest": "819915683dd6bc56464ffe40d62cad4a89cf6a602ee8b62d0e2383e88ef84f7f",
+      "markdown": "# 同期间报表勾稽（D008，合成待复核）\n\n只核对声明数据的恒等关系，金额为声明币种最小单位；不审计来源、不推导缺值或生成平账分录。不是预算利润差异、逐笔对账或未来现金预测。\n\n| 勾稽 | 声明额 | 计算参照额 | 差额 | 来源 |\n|---|---|---|---|---|\n| 资产=负债+权益 | 10000 | 10000 | 0 | source-1 |\n| 期末现金=期初+经营+投资+筹资+汇兑 | 未知 | 1200 | 未知 | source-1 |\n| 期末权益=期初+利润+OCI+所有者投入-分红 | 5600 | 5600 | 0 | source-1 |\n\n状态 needs_statement_data；期间 2026-Q4；币种 CNY。\n\n相符只说明这份合成数据算术勾稽，不是已结账、会计准则合规、审计意见或真实报表认证。不记账、不调账、不外发。\n",
+      "markdownDigest": "8d6beb154ce7e11e8be03047c4711047e257c79798d01a20656d02315ef855f6",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T20:13:15.927Z"
+    }
+  },
+  "refused": {
+    "status": 403,
+    "body": {
+      "error": "forbidden",
+      "traceId": "dbc98dba-afcc-4224-8638-09f1c15b06b5",
+      "reasonCode": "STATEMENTS_CANDIDATE_DENIED"
+    }
+  },
+  "audits": [
+    {
+      "actor_id": "user-fullstack-member-fp-34213ac1-d0ef3d1d6ccc",
+      "detail": {
+        "action": "statements-candidate-computed",
+        "roleRef": "D008",
+        "executor": {
+          "id": "work-stack/D008/statement-bridges",
+          "kind": "repository-native-component",
+          "roleRef": "D008",
+          "version": "1.0.0",
+          "sourceDigest": "be151559bb52e9454003c1f581305ed562c5cdb8faab878683c2e77447924682",
+          "adapterDigest": "c09c1118a01082da799c2ba86f9b63da7c103672883d51e27cc956a41bb38a2a",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+        "versionId": "ae7e06c9-e02f-4fbe-ba74-5c64e23f9baa",
+        "contentHash": "4203e7e27552518476a77806af3f4117b0299f9955b9017c23f3d84e143875f1",
+        "inputDigest": "2611d6c24e20cd5651e742d8e57333d703eaa245aadad80020d1baace250337c",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "ae7e06c9-e02f-4fbe-ba74-5c64e23f9baa",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-fp-34213ac1-d0ef3d1d6ccc",
+      "detail": {
+        "action": "statements-candidate-computed",
+        "roleRef": "D008",
+        "executor": {
+          "id": "work-stack/D008/statement-bridges",
+          "kind": "repository-native-component",
+          "roleRef": "D008",
+          "version": "1.0.0",
+          "sourceDigest": "be151559bb52e9454003c1f581305ed562c5cdb8faab878683c2e77447924682",
+          "adapterDigest": "c09c1118a01082da799c2ba86f9b63da7c103672883d51e27cc956a41bb38a2a",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+        "versionId": "7ac2c894-7e8f-486b-b462-b28cbd602bee",
+        "contentHash": "8180bd3c6e096c3556ce0e11eaa92400bde617bb3427d178795cb5003fbb8361",
+        "inputDigest": "f267217fd46459eb353f955c6b592a800e721cb2457c1bf78f63a27697d560fd",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "7ac2c894-7e8f-486b-b462-b28cbd602bee",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-fp-34213ac1-d0ef3d1d6ccc",
+      "detail": {
+        "action": "statements-candidate-computed",
+        "roleRef": "D008",
+        "executor": {
+          "id": "work-stack/D008/statement-bridges",
+          "kind": "repository-native-component",
+          "roleRef": "D008",
+          "version": "1.0.0",
+          "sourceDigest": "be151559bb52e9454003c1f581305ed562c5cdb8faab878683c2e77447924682",
+          "adapterDigest": "c09c1118a01082da799c2ba86f9b63da7c103672883d51e27cc956a41bb38a2a",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+        "versionId": "23f9b1bc-7ee6-4fd9-b035-9160d754881e",
+        "contentHash": "cec74035c8bcaae01c57e944523d476c76d69961c9a3a25d3debcbca672bd75b",
+        "inputDigest": "819915683dd6bc56464ffe40d62cad4a89cf6a602ee8b62d0e2383e88ef84f7f",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "23f9b1bc-7ee6-4fd9-b035-9160d754881e",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+      "source": "prototype-run"
+    }
+  ],
+  "cashMismatchVerified": true,
+  "noAdjustingEntry": true,
+  "refreshSameVersion": true,
+  "scope": "real browser/API/PG/ArtifactStore; same-period statement arithmetic bridges from declared synthetic data only; no real publication or distribution"
+}

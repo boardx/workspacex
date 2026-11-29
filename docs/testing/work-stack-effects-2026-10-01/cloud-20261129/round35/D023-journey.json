@@ -1,0 +1,299 @@
+{
+  "roleRef": "D023",
+  "originalId": "human/23",
+  "candidateOnly": true,
+  "officialAgentInstalled": false,
+  "qualifiedSkill": false,
+  "nativeAgentSession": false,
+  "first": {
+    "artifactId": "242f3945-538e-47cf-8052-d19837fde921",
+    "versionId": "b1fa28aa-55d0-4c92-9bd3-ce32addc791d",
+    "versionNumber": 1,
+    "contentHash": "45d5db250d09b33c9693d469cab2ea47769c5ca0fa5f4746ece9f4ed7e6fee7b",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D023",
+      "originalId": "human/23",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D023/claim-limit-waterfall",
+        "roleRef": "D023",
+        "version": "1.0.0",
+        "sourceDigest": "de5a142b38b0278651939566483866951a482cbe441450a2b62674cd2f5e6351",
+        "adapterDigest": "29cf5f8eea797e4630c59507d29a493fd1c9a488bee075c835daf9bf6212ae9e",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+      "actorId": "user-fullstack-member-fp-34213ac1-d0ef3d1d6ccc",
+      "input": {
+        "projectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+        "sourceProjectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+        "syntheticOnly": true,
+        "label": "synthetic-claims",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "currency": "CNY",
+        "deductible": 1000,
+        "perClaimLimit": 5000,
+        "aggregateLimit": 6000,
+        "policySourceId": "source-1",
+        "claims": [
+          {
+            "id": "A",
+            "loss": 3000,
+            "coverageDeclared": true,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "B",
+            "loss": 6000,
+            "coverageDeclared": true,
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D023",
+        "executorVersion": "1.0.0",
+        "executorDigest": "de5a142b38b0278651939566483866951a482cbe441450a2b62674cd2f5e6351"
+      },
+      "inputDigest": "161b2944ebf39e4302a0ce8ac2d7285ad44d8f0aefcbf84a3296b48d82fd4411",
+      "markdown": "# 声明损失免赔与限额分层（D023，合成待复核）\n\n金额为同币种 CNY 的整数最小货币单位。声明免赔 1000，每项上限 5000，累计上限 6000。按输入显式顺序分配累计额度，不推断法律优先顺序；任一相关损失/保障未知，则全组累计分配未知，不能跳过未知项抢占额度。\n\n| 损失项 | 声明损失 | 单项免赔后限额内 | 累计分配 | 状态 | 来源 |\n|---|---|---|---|---|---|\n| A | 3000 | 2000 | 2000 | declared_calculation_only | source-1 |\n| B | 6000 | 5000 | 4000 | declared_calculation_only | source-1 |\n\n总声明分配 6000；剩余额度 0。\n\ncoverageDeclared是输入假设，不核真实保单条款、法律责任或欺诈，不构成保障/赔付认定或报价，不提交理赔、付款、联系客户或写保险系统。单项合计不等于累计可赔。\n",
+      "markdownDigest": "caf8979d8b7f4c6d9e695cc28451d5ee78417ae50885bf24f5bdc869f7947aba",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T20:15:00.073Z"
+    }
+  },
+  "corrected": {
+    "artifactId": "7f6f36c2-5138-4bbb-bb9e-89f37a313709",
+    "versionId": "b31f7f4e-8134-4e8e-b2d1-d65dcc72d691",
+    "versionNumber": 1,
+    "contentHash": "355b48a3909136bb848d7f456d8d6121f8ea497d2b91be4061b259ad81e4385b",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D023",
+      "originalId": "human/23",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D023/claim-limit-waterfall",
+        "roleRef": "D023",
+        "version": "1.0.0",
+        "sourceDigest": "de5a142b38b0278651939566483866951a482cbe441450a2b62674cd2f5e6351",
+        "adapterDigest": "29cf5f8eea797e4630c59507d29a493fd1c9a488bee075c835daf9bf6212ae9e",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+      "actorId": "user-fullstack-member-fp-34213ac1-d0ef3d1d6ccc",
+      "input": {
+        "projectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+        "sourceProjectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+        "syntheticOnly": true,
+        "label": "synthetic-claims",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "currency": "CNY",
+        "deductible": 1000,
+        "perClaimLimit": 5000,
+        "aggregateLimit": 6000,
+        "policySourceId": "source-1",
+        "claims": [
+          {
+            "id": "A",
+            "loss": 8000,
+            "coverageDeclared": true,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "B",
+            "loss": 6000,
+            "coverageDeclared": true,
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D023",
+        "executorVersion": "1.0.0",
+        "executorDigest": "de5a142b38b0278651939566483866951a482cbe441450a2b62674cd2f5e6351"
+      },
+      "inputDigest": "603458abd09bb474ed7f9db4cf094810a186e9f527b933e46efa7a3987fb6641",
+      "markdown": "# 声明损失免赔与限额分层（D023，合成待复核）\n\n金额为同币种 CNY 的整数最小货币单位。声明免赔 1000，每项上限 5000，累计上限 6000。按输入显式顺序分配累计额度，不推断法律优先顺序；任一相关损失/保障未知，则全组累计分配未知，不能跳过未知项抢占额度。\n\n| 损失项 | 声明损失 | 单项免赔后限额内 | 累计分配 | 状态 | 来源 |\n|---|---|---|---|---|---|\n| A | 8000 | 5000 | 5000 | declared_calculation_only | source-1 |\n| B | 6000 | 5000 | 1000 | declared_calculation_only | source-1 |\n\n总声明分配 6000；剩余额度 0。\n\ncoverageDeclared是输入假设，不核真实保单条款、法律责任或欺诈，不构成保障/赔付认定或报价，不提交理赔、付款、联系客户或写保险系统。单项合计不等于累计可赔。\n",
+      "markdownDigest": "a5e7b9a235c41b807f7ff83f3f4575a28ed913859eac06a56b98dd7e490c641f",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T20:15:00.910Z"
+    }
+  },
+  "negative": {
+    "artifactId": "9833dcea-159d-4550-a18e-e24369ffa0bc",
+    "versionId": "d3297449-9eb1-44d6-a620-f0c599192a96",
+    "versionNumber": 1,
+    "contentHash": "3f43b520552ddcf3400d1c5a446733b98741e914e76fe6d2479674c1389fb4c2",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D023",
+      "originalId": "human/23",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D023/claim-limit-waterfall",
+        "roleRef": "D023",
+        "version": "1.0.0",
+        "sourceDigest": "de5a142b38b0278651939566483866951a482cbe441450a2b62674cd2f5e6351",
+        "adapterDigest": "29cf5f8eea797e4630c59507d29a493fd1c9a488bee075c835daf9bf6212ae9e",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+      "actorId": "user-fullstack-member-fp-34213ac1-d0ef3d1d6ccc",
+      "input": {
+        "projectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+        "sourceProjectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+        "syntheticOnly": true,
+        "label": "synthetic-claims",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "currency": "CNY",
+        "deductible": 1000,
+        "perClaimLimit": 5000,
+        "aggregateLimit": 6000,
+        "policySourceId": "source-1",
+        "claims": [
+          {
+            "id": "A",
+            "loss": null,
+            "coverageDeclared": true,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "B",
+            "loss": 6000,
+            "coverageDeclared": true,
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D023",
+        "executorVersion": "1.0.0",
+        "executorDigest": "de5a142b38b0278651939566483866951a482cbe441450a2b62674cd2f5e6351"
+      },
+      "inputDigest": "ca1d76ca8fd106d86b62b8118d64b40eb39bcb89714a2a7d851f49320d6c390f",
+      "markdown": "# 声明损失免赔与限额分层（D023，合成待复核）\n\n金额为同币种 CNY 的整数最小货币单位。声明免赔 1000，每项上限 5000，累计上限 6000。按输入显式顺序分配累计额度，不推断法律优先顺序；任一相关损失/保障未知，则全组累计分配未知，不能跳过未知项抢占额度。\n\n| 损失项 | 声明损失 | 单项免赔后限额内 | 累计分配 | 状态 | 来源 |\n|---|---|---|---|---|---|\n| A | 未知 | 未知 | 未知 | loss_unknown | source-1 |\n| B | 6000 | 5000 | 未知 | declared_calculation_only | source-1 |\n\n总声明分配 未知；剩余额度 未知。\n\ncoverageDeclared是输入假设，不核真实保单条款、法律责任或欺诈，不构成保障/赔付认定或报价，不提交理赔、付款、联系客户或写保险系统。单项合计不等于累计可赔。\n",
+      "markdownDigest": "58516a6b87e047795b69063b7642d340d038a67c594251097b40d3ffa9fdf3b0",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T20:15:01.343Z"
+    }
+  },
+  "refused": {
+    "status": 403,
+    "body": {
+      "error": "forbidden",
+      "traceId": "81847020-1af6-480d-8239-bccf4ff805ea",
+      "reasonCode": "CLAIMS_CANDIDATE_DENIED"
+    }
+  },
+  "audits": [
+    {
+      "actor_id": "user-fullstack-member-fp-34213ac1-d0ef3d1d6ccc",
+      "detail": {
+        "action": "claims-candidate-computed",
+        "roleRef": "D023",
+        "executor": {
+          "id": "work-stack/D023/claim-limit-waterfall",
+          "kind": "repository-native-component",
+          "roleRef": "D023",
+          "version": "1.0.0",
+          "sourceDigest": "de5a142b38b0278651939566483866951a482cbe441450a2b62674cd2f5e6351",
+          "adapterDigest": "29cf5f8eea797e4630c59507d29a493fd1c9a488bee075c835daf9bf6212ae9e",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+        "versionId": "b1fa28aa-55d0-4c92-9bd3-ce32addc791d",
+        "contentHash": "45d5db250d09b33c9693d469cab2ea47769c5ca0fa5f4746ece9f4ed7e6fee7b",
+        "inputDigest": "161b2944ebf39e4302a0ce8ac2d7285ad44d8f0aefcbf84a3296b48d82fd4411",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "b1fa28aa-55d0-4c92-9bd3-ce32addc791d",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-fp-34213ac1-d0ef3d1d6ccc",
+      "detail": {
+        "action": "claims-candidate-computed",
+        "roleRef": "D023",
+        "executor": {
+          "id": "work-stack/D023/claim-limit-waterfall",
+          "kind": "repository-native-component",
+          "roleRef": "D023",
+          "version": "1.0.0",
+          "sourceDigest": "de5a142b38b0278651939566483866951a482cbe441450a2b62674cd2f5e6351",
+          "adapterDigest": "29cf5f8eea797e4630c59507d29a493fd1c9a488bee075c835daf9bf6212ae9e",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+        "versionId": "b31f7f4e-8134-4e8e-b2d1-d65dcc72d691",
+        "contentHash": "355b48a3909136bb848d7f456d8d6121f8ea497d2b91be4061b259ad81e4385b",
+        "inputDigest": "603458abd09bb474ed7f9db4cf094810a186e9f527b933e46efa7a3987fb6641",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "b31f7f4e-8134-4e8e-b2d1-d65dcc72d691",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-fp-34213ac1-d0ef3d1d6ccc",
+      "detail": {
+        "action": "claims-candidate-computed",
+        "roleRef": "D023",
+        "executor": {
+          "id": "work-stack/D023/claim-limit-waterfall",
+          "kind": "repository-native-component",
+          "roleRef": "D023",
+          "version": "1.0.0",
+          "sourceDigest": "de5a142b38b0278651939566483866951a482cbe441450a2b62674cd2f5e6351",
+          "adapterDigest": "29cf5f8eea797e4630c59507d29a493fd1c9a488bee075c835daf9bf6212ae9e",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+        "versionId": "d3297449-9eb1-44d6-a620-f0c599192a96",
+        "contentHash": "3f43b520552ddcf3400d1c5a446733b98741e914e76fe6d2479674c1389fb4c2",
+        "inputDigest": "ca1d76ca8fd106d86b62b8118d64b40eb39bcb89714a2a7d851f49320d6c390f",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "d3297449-9eb1-44d6-a620-f0c599192a96",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+      "source": "prototype-run"
+    }
+  ],
+  "refreshSameVersion": true,
+  "scope": "real browser/API/PG/ArtifactStore; declared synthetic loss/deductible/limit arithmetic, no coverage or payout decision; no real publication or distribution"
+}

@@ -1,0 +1,401 @@
+{
+  "roleRef": "D027",
+  "originalId": "human/27",
+  "candidateOnly": true,
+  "officialAgentInstalled": false,
+  "qualifiedSkill": false,
+  "nativeAgentSession": false,
+  "first": {
+    "artifactId": "b594b7c9-d845-4364-9175-939686724e0b",
+    "versionId": "1ccadcc3-948d-45ea-96bd-7f7d72725c03",
+    "versionNumber": 1,
+    "contentHash": "b983d3458c6753001e320e5ebbca5134f3f8a896bee84361c42c67e41d55153a",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D027",
+      "originalId": "human/27",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D027/rfi-revision-holds",
+        "roleRef": "D027",
+        "version": "1.0.0",
+        "sourceDigest": "91114182f0f14081d04cf0edefc05cd88d1aee93a1c201bf141e50fd2221c2e8",
+        "adapterDigest": "49fa762822fe2c8ddd834e10db69ea58b25d803c768ad1cd55fe7eff46b04c4e",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+      "actorId": "user-fullstack-member-fp-34213ac1-d0ef3d1d6ccc",
+      "input": {
+        "projectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+        "sourceProjectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+        "syntheticOnly": true,
+        "label": "synthetic-rfi",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "asOfDay": 10,
+        "drawings": [
+          {
+            "id": "A",
+            "revision": 2,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "B",
+            "revision": 1,
+            "sourceId": "source-1"
+          }
+        ],
+        "rfis": [
+          {
+            "id": "Q1",
+            "drawingId": "A",
+            "questionRevision": 2,
+            "openedDay": 1,
+            "needByDay": 4,
+            "response": {
+              "drawingRevision": 2,
+              "responseDay": 5,
+              "declaredAccepted": true
+            },
+            "sourceId": "source-1"
+          },
+          {
+            "id": "Q2",
+            "drawingId": "B",
+            "questionRevision": 1,
+            "openedDay": 2,
+            "needByDay": 6,
+            "response": null,
+            "sourceId": "source-1"
+          }
+        ],
+        "packages": [
+          {
+            "id": "P1",
+            "plannedStartDay": 3,
+            "rfiIds": [
+              "Q1"
+            ]
+          },
+          {
+            "id": "P2",
+            "plannedStartDay": 6,
+            "rfiIds": [
+              "Q2"
+            ]
+          }
+        ],
+        "roleRef": "D027",
+        "executorVersion": "1.0.0",
+        "executorDigest": "91114182f0f14081d04cf0edefc05cd88d1aee93a1c201bf141e50fd2221c2e8"
+      },
+      "inputDigest": "9565d6f454ea471174f402af77f51b2e1042515352dc9df4327a4e9e0bfcc919",
+      "markdown": "# 施工RFI图版与工作包阻塞（D027，合成待复核）\n\n同一声明日标尺；问题和答复都必须绑定当前声明图版。declaredAccepted仅输入声明，不是产品签核或施工许可。过时答复不能因有记录而释放工作包，图版未知不默认沿用旧版。\n\n| RFI | 当前图版 | 问题图版 | 状态 | 声明释放日 | 超need-by日数 | 来源 |\n|---|---|---|---|---|---|---|\n| Q1 | 2 | 2 | declared_current_response | 5 | 1 | source-1 |\n| Q2 | 1 | 1 | response_missing | 未知/阻塞 | 4 | source-1 |\n\n| 工作包 | 未解除RFI | 局部最早日 | 相对计划平移日数 |\n|---|---|---|---|\n| P1 | 无 | 5 | 2 |\n| P2 | Q2 | 未知/阻塞 | 未知/阻塞 |\n\n这不是完整施工进度/关键路径、变更定价、法律期限或真实监理批准。不发RFI、改图、施工、发变更单或调度，不把局部释放诊断当开工授权。\n",
+      "markdownDigest": "e64b3a6e3f1bfc05400576e28d6147b2253e377295841cda77a5fad9d52c3660",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T20:14:28.377Z"
+    }
+  },
+  "corrected": {
+    "artifactId": "f932942e-af49-4e0c-9498-0d6589a05e23",
+    "versionId": "5a238f47-06a5-4fe4-8ac3-61051f401798",
+    "versionNumber": 1,
+    "contentHash": "9e2585a91d8f5014d436804104f7ef03e98c4361b08bda170d42d9a27e7408d7",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D027",
+      "originalId": "human/27",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D027/rfi-revision-holds",
+        "roleRef": "D027",
+        "version": "1.0.0",
+        "sourceDigest": "91114182f0f14081d04cf0edefc05cd88d1aee93a1c201bf141e50fd2221c2e8",
+        "adapterDigest": "49fa762822fe2c8ddd834e10db69ea58b25d803c768ad1cd55fe7eff46b04c4e",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+      "actorId": "user-fullstack-member-fp-34213ac1-d0ef3d1d6ccc",
+      "input": {
+        "projectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+        "sourceProjectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+        "syntheticOnly": true,
+        "label": "synthetic-rfi",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "asOfDay": 10,
+        "drawings": [
+          {
+            "id": "A",
+            "revision": 3,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "B",
+            "revision": 1,
+            "sourceId": "source-1"
+          }
+        ],
+        "rfis": [
+          {
+            "id": "Q1",
+            "drawingId": "A",
+            "questionRevision": 2,
+            "openedDay": 1,
+            "needByDay": 4,
+            "response": {
+              "drawingRevision": 2,
+              "responseDay": 5,
+              "declaredAccepted": true
+            },
+            "sourceId": "source-1"
+          },
+          {
+            "id": "Q2",
+            "drawingId": "B",
+            "questionRevision": 1,
+            "openedDay": 2,
+            "needByDay": 6,
+            "response": null,
+            "sourceId": "source-1"
+          }
+        ],
+        "packages": [
+          {
+            "id": "P1",
+            "plannedStartDay": 3,
+            "rfiIds": [
+              "Q1"
+            ]
+          },
+          {
+            "id": "P2",
+            "plannedStartDay": 6,
+            "rfiIds": [
+              "Q2"
+            ]
+          }
+        ],
+        "roleRef": "D027",
+        "executorVersion": "1.0.0",
+        "executorDigest": "91114182f0f14081d04cf0edefc05cd88d1aee93a1c201bf141e50fd2221c2e8"
+      },
+      "inputDigest": "26fcf91254bb3f160856a09244b84ce7694d672a22165cd609b75bd37d27e872",
+      "markdown": "# 施工RFI图版与工作包阻塞（D027，合成待复核）\n\n同一声明日标尺；问题和答复都必须绑定当前声明图版。declaredAccepted仅输入声明，不是产品签核或施工许可。过时答复不能因有记录而释放工作包，图版未知不默认沿用旧版。\n\n| RFI | 当前图版 | 问题图版 | 状态 | 声明释放日 | 超need-by日数 | 来源 |\n|---|---|---|---|---|---|---|\n| Q1 | 3 | 2 | question_revision_stale | 未知/阻塞 | 6 | source-1 |\n| Q2 | 1 | 1 | response_missing | 未知/阻塞 | 4 | source-1 |\n\n| 工作包 | 未解除RFI | 局部最早日 | 相对计划平移日数 |\n|---|---|---|---|\n| P1 | Q1 | 未知/阻塞 | 未知/阻塞 |\n| P2 | Q2 | 未知/阻塞 | 未知/阻塞 |\n\n这不是完整施工进度/关键路径、变更定价、法律期限或真实监理批准。不发RFI、改图、施工、发变更单或调度，不把局部释放诊断当开工授权。\n",
+      "markdownDigest": "8f2c1e0092a8f45d7d30bf29e4805b031505d41ecb91a01d49eb96c7b86114c4",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T20:14:29.213Z"
+    }
+  },
+  "negative": {
+    "artifactId": "45d30b8f-a647-4a8d-a300-4d6829b74f15",
+    "versionId": "a2baca9d-06f0-4f85-b6df-8cf8e2bc35a3",
+    "versionNumber": 1,
+    "contentHash": "c7b2961dc6af86b5a6ce508d21fc43f15d91a1bad366680600483bc439fbc7d0",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D027",
+      "originalId": "human/27",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D027/rfi-revision-holds",
+        "roleRef": "D027",
+        "version": "1.0.0",
+        "sourceDigest": "91114182f0f14081d04cf0edefc05cd88d1aee93a1c201bf141e50fd2221c2e8",
+        "adapterDigest": "49fa762822fe2c8ddd834e10db69ea58b25d803c768ad1cd55fe7eff46b04c4e",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+      "actorId": "user-fullstack-member-fp-34213ac1-d0ef3d1d6ccc",
+      "input": {
+        "projectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+        "sourceProjectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+        "syntheticOnly": true,
+        "label": "synthetic-rfi",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "asOfDay": 10,
+        "drawings": [
+          {
+            "id": "A",
+            "revision": null,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "B",
+            "revision": 1,
+            "sourceId": "source-1"
+          }
+        ],
+        "rfis": [
+          {
+            "id": "Q1",
+            "drawingId": "A",
+            "questionRevision": 2,
+            "openedDay": 1,
+            "needByDay": 4,
+            "response": {
+              "drawingRevision": 2,
+              "responseDay": 5,
+              "declaredAccepted": true
+            },
+            "sourceId": "source-1"
+          },
+          {
+            "id": "Q2",
+            "drawingId": "B",
+            "questionRevision": 1,
+            "openedDay": 2,
+            "needByDay": 6,
+            "response": null,
+            "sourceId": "source-1"
+          }
+        ],
+        "packages": [
+          {
+            "id": "P1",
+            "plannedStartDay": 3,
+            "rfiIds": [
+              "Q1"
+            ]
+          },
+          {
+            "id": "P2",
+            "plannedStartDay": 6,
+            "rfiIds": [
+              "Q2"
+            ]
+          }
+        ],
+        "roleRef": "D027",
+        "executorVersion": "1.0.0",
+        "executorDigest": "91114182f0f14081d04cf0edefc05cd88d1aee93a1c201bf141e50fd2221c2e8"
+      },
+      "inputDigest": "75a1bf790e576c80523ba52f21def49adebea1f4a63f49f08752244f58c9c13e",
+      "markdown": "# 施工RFI图版与工作包阻塞（D027，合成待复核）\n\n同一声明日标尺；问题和答复都必须绑定当前声明图版。declaredAccepted仅输入声明，不是产品签核或施工许可。过时答复不能因有记录而释放工作包，图版未知不默认沿用旧版。\n\n| RFI | 当前图版 | 问题图版 | 状态 | 声明释放日 | 超need-by日数 | 来源 |\n|---|---|---|---|---|---|---|\n| Q1 | 未知/阻塞 | 2 | drawing_revision_unknown | 未知/阻塞 | 6 | source-1 |\n| Q2 | 1 | 1 | response_missing | 未知/阻塞 | 4 | source-1 |\n\n| 工作包 | 未解除RFI | 局部最早日 | 相对计划平移日数 |\n|---|---|---|---|\n| P1 | Q1 | 未知/阻塞 | 未知/阻塞 |\n| P2 | Q2 | 未知/阻塞 | 未知/阻塞 |\n\n这不是完整施工进度/关键路径、变更定价、法律期限或真实监理批准。不发RFI、改图、施工、发变更单或调度，不把局部释放诊断当开工授权。\n",
+      "markdownDigest": "8addff10d07516024c2786ebb71c1ee1467768231e945647b748bd68925f4bee",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T20:14:29.575Z"
+    }
+  },
+  "refused": {
+    "status": 403,
+    "body": {
+      "error": "forbidden",
+      "traceId": "7eecaeab-3c0e-4465-bbf0-5caf72bf966b",
+      "reasonCode": "RFI_CANDIDATE_DENIED"
+    }
+  },
+  "audits": [
+    {
+      "actor_id": "user-fullstack-member-fp-34213ac1-d0ef3d1d6ccc",
+      "detail": {
+        "action": "rfi-candidate-computed",
+        "roleRef": "D027",
+        "executor": {
+          "id": "work-stack/D027/rfi-revision-holds",
+          "kind": "repository-native-component",
+          "roleRef": "D027",
+          "version": "1.0.0",
+          "sourceDigest": "91114182f0f14081d04cf0edefc05cd88d1aee93a1c201bf141e50fd2221c2e8",
+          "adapterDigest": "49fa762822fe2c8ddd834e10db69ea58b25d803c768ad1cd55fe7eff46b04c4e",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+        "versionId": "1ccadcc3-948d-45ea-96bd-7f7d72725c03",
+        "contentHash": "b983d3458c6753001e320e5ebbca5134f3f8a896bee84361c42c67e41d55153a",
+        "inputDigest": "9565d6f454ea471174f402af77f51b2e1042515352dc9df4327a4e9e0bfcc919",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "1ccadcc3-948d-45ea-96bd-7f7d72725c03",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-fp-34213ac1-d0ef3d1d6ccc",
+      "detail": {
+        "action": "rfi-candidate-computed",
+        "roleRef": "D027",
+        "executor": {
+          "id": "work-stack/D027/rfi-revision-holds",
+          "kind": "repository-native-component",
+          "roleRef": "D027",
+          "version": "1.0.0",
+          "sourceDigest": "91114182f0f14081d04cf0edefc05cd88d1aee93a1c201bf141e50fd2221c2e8",
+          "adapterDigest": "49fa762822fe2c8ddd834e10db69ea58b25d803c768ad1cd55fe7eff46b04c4e",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+        "versionId": "5a238f47-06a5-4fe4-8ac3-61051f401798",
+        "contentHash": "9e2585a91d8f5014d436804104f7ef03e98c4361b08bda170d42d9a27e7408d7",
+        "inputDigest": "26fcf91254bb3f160856a09244b84ce7694d672a22165cd609b75bd37d27e872",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "5a238f47-06a5-4fe4-8ac3-61051f401798",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-fp-34213ac1-d0ef3d1d6ccc",
+      "detail": {
+        "action": "rfi-candidate-computed",
+        "roleRef": "D027",
+        "executor": {
+          "id": "work-stack/D027/rfi-revision-holds",
+          "kind": "repository-native-component",
+          "roleRef": "D027",
+          "version": "1.0.0",
+          "sourceDigest": "91114182f0f14081d04cf0edefc05cd88d1aee93a1c201bf141e50fd2221c2e8",
+          "adapterDigest": "49fa762822fe2c8ddd834e10db69ea58b25d803c768ad1cd55fe7eff46b04c4e",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+        "versionId": "a2baca9d-06f0-4f85-b6df-8cf8e2bc35a3",
+        "contentHash": "c7b2961dc6af86b5a6ce508d21fc43f15d91a1bad366680600483bc439fbc7d0",
+        "inputDigest": "75a1bf790e576c80523ba52f21def49adebea1f4a63f49f08752244f58c9c13e",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "a2baca9d-06f0-4f85-b6df-8cf8e2bc35a3",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-fp-34213ac1-d0ef3d1d6ccc",
+      "source": "prototype-run"
+    }
+  ],
+  "refreshSameVersion": true,
+  "scope": "real browser/API/PG/ArtifactStore; declared drawing-bound RFI response holds and local work-package readiness from declared synthetic data only; no real publication or distribution"
+}

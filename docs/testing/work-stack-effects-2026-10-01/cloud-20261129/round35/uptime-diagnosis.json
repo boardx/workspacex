@@ -1,0 +1,34 @@
+{
+  "scope": "Read-only diagnosis, no production config change or monitoring suppression. Auxiliary follow-up 503 is separate and not fixed.",
+  "config": "APP_PUBLIC_URL is allocated loopback webPort; optional uptime worker falls back to APP_PUBLIC_URL; API starts before full Web build/listener.",
+  "sourceHashes": {
+    "apps/web/playwright.fullstack-smoke.config.ts": "185d8f0f9fae46f40e43fa1e0d8d8dc7338f4a4f1d89868dc289587f4de4e9ca",
+    "apps/api/src/infrastructure/system/service-uptime-config.ts": "9dc6e2d3f41a76bfb28bff3cb4ee20fd365a44e5dc86aa97032732d238bcddc7",
+    "apps/api/src/infrastructure/system/service-uptime-poll-worker.ts": "4f6f5ef82ef1c313803c62a94e5158c0faa922efd52451b79166c27cbfab5862",
+    "apps/api/src/application/system/record-service-uptime-check.ts": "260b5e7c2f814446560f00b4f5df844a834cd1f6ad8fa03728a805b5cf490c0d",
+    "apps/api/src/infrastructure/system/http-service-uptime-probe.ts": "7ec6a09c1b4eeddddd0a68004d5fcbce8434a00c25029009aa9acd39b78fa612"
+  },
+  "webReadyLogLine": 359,
+  "downLogLines": [
+    75,
+    85,
+    86,
+    97,
+    100,
+    101,
+    127
+  ],
+  "downBeforeReady": 7,
+  "downAfterReady": 0,
+  "rawDownLogs": [
+    "[WebServer] {\"level\":\"error\",\"msg\":\"service uptime check: target reported down\",\"traceId\":\"service-uptime-poll-worker\",\"detail\":{\"raw\":\"fetch failed\"}}",
+    "[WebServer] {\"level\":\"error\",\"msg\":\"service uptime check: target reported down\",\"traceId\":\"service-uptime-poll-worker\",\"detail\":{\"raw\":\"fetch failed\"}}",
+    "[WebServer] {\"level\":\"error\",\"msg\":\"service uptime check: target reported down\",\"traceId\":\"service-uptime-poll-worker\",\"detail\":{\"raw\":\"fetch failed\"}}",
+    "[WebServer] {\"level\":\"error\",\"msg\":\"service uptime check: target reported down\",\"traceId\":\"service-uptime-poll-worker\",\"detail\":{\"raw\":\"fetch failed\"}}",
+    "[WebServer] {\"level\":\"error\",\"msg\":\"service uptime check: target reported down\",\"traceId\":\"service-uptime-poll-worker\",\"detail\":{\"raw\":\"fetch failed\"}}",
+    "[WebServer] {\"level\":\"error\",\"msg\":\"service uptime check: target reported down\",\"traceId\":\"service-uptime-poll-worker\",\"detail\":{\"raw\":\"fetch failed\"}}",
+    "[WebServer] {\"level\":\"error\",\"msg\":\"service uptime check: target reported down\",\"traceId\":\"service-uptime-poll-worker\",\"detail\":{\"raw\":\"fetch failed\"}}"
+  ],
+  "verification": "real loopback HTTP503 then200 using HttpServiceUptimeProbe and record usecase; in-memory telemetry repository/logger substitutes explicitly, not PG telemetry qualification. Existing config/probe/record tests retained.",
+  "limits": "Business tests passing do not establish operational telemetry target health or resolve auxiliary follow-up failures; log order is not a timestamped network trace."
+}

@@ -1,0 +1,22 @@
+Listing tests:
+  [release-sales-boundary] › d005-mcp-boundary.spec.ts:21:5 › D005 has no authorized CRM tools; member boundary and refresh preserve the gap
+  [release-research] › w001-browser-journey.spec.ts:54:5 › D003 refuses W001 without creating an instance or charging the funded member
+  [release-research] › w001-browser-journey.spec.ts:86:5 › D002 W001 v3: pinned Skill stages, independent review, saved brief and refresh; distribution held
+  [release-product] › w029-browser-journey.spec.ts:16:5 › W029 direct role launch: real grants, four real approval confirmations, persisted PRD and reload
+  [r21-member-revise] › w029-member-journey.spec.ts:18:5 › D003 funded ordinary member W029: existing initiator gates, immutable PRD, method coordinates and other-member isolation
+  [r24-prd-user-revision] › w029-user-revision-journey.spec.ts:13:5 › W029 ordinary user edits actual file v2; old and unapproved references fail; normal G4 approves exact v2 and refresh
+  [r27-canonical] › w029-canonical-questions-journey.spec.ts:17:5 › actual human question bytes receive normal G4; clear source plans, approved blocking source refuses in UI and server before planning; stale source refuses
+  [r30-retail] › retail-candidate-journey.spec.ts:13:5 › D021 candidate: retail 零售贡献与退货成本分解, changed declared input and explicit unknown, immutable readback and denial
+  [r31-statements] › statements-candidate-journey.spec.ts:13:5 › D008 candidate: statements 报表现金与权益勾稽, changed declared input and explicit unknown, immutable readback and denial
+  [r31-repricing] › repricing-candidate-journey.spec.ts:13:5 › D022 candidate: repricing 银行声明重定价期限与敏感性, changed declared input and explicit unknown, immutable readback and denial
+  [r32-compat] › compat-candidate-journey.spec.ts:13:5 › D038 candidate: compat 声明API版本兼容方向, changed declared input and explicit unknown, immutable readback and denial
+  [r32-availability] › availability-candidate-journey.spec.ts:13:5 › D039 candidate: availability 架构依赖可用性与不可用预算, changed declared input and explicit unknown, immutable readback and denial
+  [r33-allocation] › allocation-candidate-journey.spec.ts:13:5 › D018 candidate: allocation 人机复核工作量场景, changed declared input and explicit unknown, immutable readback and denial
+  [r33-assessment] › assessment-candidate-journey.spec.ts:13:5 › D026 candidate: assessment 题目作答覆盖与题余相关, changed declared input and explicit unknown, immutable readback and denial
+  [r33-load] › load-candidate-journey.spec.ts:13:5 › D028 candidate: load 负荷一步回测与配对误差, changed declared input and explicit unknown, immutable readback and denial
+  [r34-rfi] › rfi-candidate-journey.spec.ts:13:5 › D027 candidate: rfi 施工RFI图版绑定与阻塞, changed declared input and explicit unknown, immutable readback and denial
+  [r34-intake] › intake-candidate-journey.spec.ts:13:5 › D030 candidate: intake 公共服务声明材料包检查, changed declared input and explicit unknown, immutable readback and denial
+  [r35-talent] › talent-candidate-journey.spec.ts:13:5 › D010 candidate: talent 岗位能力证据差距, changed declared input and explicit unknown, immutable readback and denial
+  [r35-claims] › claims-candidate-journey.spec.ts:13:5 › D023 candidate: claims 声明损失免赔与限额分层, changed declared input and explicit unknown, immutable readback and denial
+  [r28-audit] › project-creation-audit-read-journey.spec.ts:12:5 › ordinary project member sees honest missing creation record and real new record; read/reload has no backfill and foreign reader refuses
+Total: 20 tests in 19 files

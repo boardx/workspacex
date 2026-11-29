@@ -1,0 +1,69 @@
+{
+  "round": "R35",
+  "baselineCommit": "6b4479ba94e900c43769b28392d523c327be39e2",
+  "browserCommit": "4483397b3804abc56565ed60de0dc52aca5974b5",
+  "componentSourceCommit": "4483397b3804abc56565ed60de0dc52aca5974b5",
+  "components": {
+    "cases": 173,
+    "passed": 173,
+    "files": 35,
+    "exitCode": 0,
+    "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round35/components.sh"
+  },
+  "browser": {
+    "cases": 20,
+    "passed": 20,
+    "files": 19,
+    "exitCode": 0,
+    "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round35/browser.sh",
+    "setupAssertionsAreNotCases": true,
+    "cache": "fresh full Next build seed unset; isolated API/PG; synthetic upstream"
+  },
+  "apiTypecheckExit": 0,
+  "webTypecheckExit": 0,
+  "apiLintExit": 0,
+  "webBuildTypecheckExit": 0,
+  "newPureBusinessUnits": {
+    "cases": 10,
+    "passed": 10,
+    "includedInComponentCount": true
+  },
+  "evidencePredicateTests": {
+    "cases": 12,
+    "passed": 12,
+    "exitCode": 0,
+    "separateCount": true
+  },
+  "developmentCoverage": {
+    "numerator": 58,
+    "denominator": 64,
+    "percent": 90.625
+  },
+  "formalAcceptance": {
+    "numerator": 0,
+    "denominator": 64,
+    "percent": 0
+  },
+  "scope": "Unpublished native candidate components. D010 declared capability evidence gaps not hiring/ranking or true capability qualification; D023 declared arithmetic not real policy coverage or payout decision. No formal Skill/role qualification.",
+  "initialFailures": "Initial bare Vitest exited1 before any cases due isolation guard, zero shared DB connections; original first.log retained. Subsequent formal isolation results recorded separately; historical R30 red remains in round30.",
+  "initialAttempt": {
+    "command": "bare vitest without isolation wrapper",
+    "exitCode": 1,
+    "executedCases": 0,
+    "reason": "global setup isolation guard refused before DB connection",
+    "log": "first.log",
+    "sharedDatabaseConnection": false
+  },
+  "apiTypecheckNode22Exit": 0,
+  "webTypecheckNode22Exit": 0,
+  "uptimeChecks": {
+    "cases": 15,
+    "passed": 15,
+    "includedInComponentCount": true,
+    "realLoopbackHttpCases": 1,
+    "telemetryRepository": "in-memory substitute, not PG telemetry proof",
+    "beforeWebReadyDownLogs": 7,
+    "afterWebReadyDownLogs": 0,
+    "scope": "pre-listener probe failures, no business assertion failures or production fix claimed"
+  }
+}
