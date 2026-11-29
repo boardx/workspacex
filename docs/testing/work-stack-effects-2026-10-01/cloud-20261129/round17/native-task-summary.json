@@ -1,0 +1,146 @@
+{
+  "derivedFrom": "s010-evidence/s010-caller-coexistence.json",
+  "records": [
+    {
+      "nativeTaskPreparation": {
+        "prepared": {
+          "status": 200,
+          "body": {
+            "allowed": true,
+            "preparedSkillTask": {
+              "task": "{\"subjectKind\":\"plan\",\"subjectRef\":{\"projectId\":\"p-s010-compat-01fb894d-793b-4b1c-a7de-0c21ee728bf6\"},\"unknowns\":[],\"horizon\":\"2026-Q4\",\"jurisdictions\":[\"CN\"],\"maxRisks\":10,\"requestedStricterAppetite\":false,\"candidateProfile\":\"synthetic-declared-risks-v1\",\"syntheticOnly\":true,\"sourceProjectId\":\"p-s010-compat-01fb894d-793b-4b1c-a7de-0c21ee728bf6\",\"declaredRisks\":[{\"riskId\":\"R1\",\"commonCauseClusterId\":\"C1\",\"cause\":\"Synthetic supplier dependency\",\"event\":\"Synthetic delivery delay\",\"consequence\":\"Synthetic schedule impact\",\"category\":\"operational\",\"likelihood\":\"medium\",\"likelihoodBasis\":{\"kind\":\"base-rate\",\"claimIds\":[],\"baseRate\":\"Synthetic 3 of 8 periods\"},\"epistemic\":false,\"severityByDimension\":{\"schedule\":\"high\"},\"treatment\":\"accept-proposed\",\"treatmentDetail\":\"Human decision required; no automatic acceptance\",\"triggers\":[{\"indicator\":\"Synthetic delay\",\"threshold\":\"more than 5 days\",\"cadence\":\"weekly\"}],\"whatWouldChangeIt\":\"Synthetic independent delivery evidence\",\"derivedFromSourceIds\":[\"synthetic:source-1\"]}]}",
+              "originalTaskDigest": "c637ab2c28c3df7d9b16b2c683624223657c1533ab469adadb02297f99a76bd4",
+              "versionId": "skill-version-5799aa9a-c3b9-42c5-8c54-76e0414a8240",
+              "versionDigest": "sha256:ff3658ee2181b89b14c9c51c9018303d896d6cdaf6d1241ea568682a3216f1fb"
+            }
+          }
+        },
+        "preparedNativeBridge": {
+          "scope": "Real Python middleware and HTTP transport to isolated live Node API/PG; no model or Skill method execution; positive handler only captures prepared task",
+          "results": [
+            {
+              "mode": "sync",
+              "reason": "prepared-task-accepted",
+              "dispatched": 1,
+              "task": "{\"subjectKind\":\"plan\",\"subjectRef\":{\"projectId\":\"p-s010-compat-01fb894d-793b-4b1c-a7de-0c21ee728bf6\"},\"unknowns\":[],\"horizon\":\"2026-Q4\",\"jurisdictions\":[\"CN\"],\"maxRisks\":10,\"requestedStricterAppetite\":false,\"candidateProfile\":\"synthetic-declared-risks-v1\",\"syntheticOnly\":true,\"sourceProjectId\":\"p-s010-compat-01fb894d-793b-4b1c-a7de-0c21ee728bf6\",\"declaredRisks\":[{\"riskId\":\"R1\",\"commonCauseClusterId\":\"C1\",\"cause\":\"Synthetic supplier dependency\",\"event\":\"Synthetic delivery delay\",\"consequence\":\"Synthetic schedule impact\",\"category\":\"operational\",\"likelihood\":\"medium\",\"likelihoodBasis\":{\"kind\":\"base-rate\",\"claimIds\":[],\"baseRate\":\"Synthetic 3 of 8 periods\"},\"epistemic\":false,\"severityByDimension\":{\"schedule\":\"high\"},\"treatment\":\"accept-proposed\",\"treatmentDetail\":\"Human decision required; no automatic acceptance\",\"triggers\":[{\"indicator\":\"Synthetic delay\",\"threshold\":\"more than 5 days\",\"cadence\":\"weekly\"}],\"whatWouldChangeIt\":\"Synthetic independent delivery evidence\",\"derivedFromSourceIds\":[\"synthetic:source-1\"]}]}"
+            },
+            {
+              "mode": "async",
+              "reason": "prepared-task-accepted",
+              "dispatched": 1,
+              "task": "{\"subjectKind\":\"plan\",\"subjectRef\":{\"projectId\":\"p-s010-compat-01fb894d-793b-4b1c-a7de-0c21ee728bf6\"},\"unknowns\":[],\"horizon\":\"2026-Q4\",\"jurisdictions\":[\"CN\"],\"maxRisks\":10,\"requestedStricterAppetite\":false,\"candidateProfile\":\"synthetic-declared-risks-v1\",\"syntheticOnly\":true,\"sourceProjectId\":\"p-s010-compat-01fb894d-793b-4b1c-a7de-0c21ee728bf6\",\"declaredRisks\":[{\"riskId\":\"R1\",\"commonCauseClusterId\":\"C1\",\"cause\":\"Synthetic supplier dependency\",\"event\":\"Synthetic delivery delay\",\"consequence\":\"Synthetic schedule impact\",\"category\":\"operational\",\"likelihood\":\"medium\",\"likelihoodBasis\":{\"kind\":\"base-rate\",\"claimIds\":[],\"baseRate\":\"Synthetic 3 of 8 periods\"},\"epistemic\":false,\"severityByDimension\":{\"schedule\":\"high\"},\"treatment\":\"accept-proposed\",\"treatmentDetail\":\"Human decision required; no automatic acceptance\",\"triggers\":[{\"indicator\":\"Synthetic delay\",\"threshold\":\"more than 5 days\",\"cadence\":\"weekly\"}],\"whatWouldChangeIt\":\"Synthetic independent delivery evidence\",\"derivedFromSourceIds\":[\"synthetic:source-1\"]}]}"
+            }
+          ]
+        },
+        "oversized": {
+          "status": 200,
+          "body": {
+            "allowed": false,
+            "reason": "skill_task_invalid"
+          }
+        },
+        "foreign": {
+          "status": 200,
+          "body": {
+            "allowed": false,
+            "reason": "skill_task_invalid"
+          }
+        },
+        "noProject": {
+          "status": 200,
+          "body": {
+            "allowed": false,
+            "reason": "skill_task_invalid"
+          }
+        },
+        "oldPrepared": {
+          "status": 200,
+          "body": {
+            "allowed": true,
+            "preparedSkillTask": {
+              "task": "{\"subjectKind\":\"plan\",\"subjectRef\":{\"projectId\":\"p-s010-compat-01fb894d-793b-4b1c-a7de-0c21ee728bf6\"},\"unknowns\":[],\"horizon\":\"2026-Q4\",\"jurisdictions\":[\"CN\"],\"maxRisks\":10,\"requestedStricterAppetite\":false}",
+              "originalTaskDigest": "c637ab2c28c3df7d9b16b2c683624223657c1533ab469adadb02297f99a76bd4",
+              "versionId": "skill-version-6005890e-76cb-42e9-b47a-ab87343f32a8",
+              "versionDigest": "sha256:070d089fb35253464496ee86a07dec5efb6596f4f3804faaf9e581858756b946"
+            }
+          }
+        },
+        "cancelled": {
+          "status": 200,
+          "body": {
+            "allowed": false,
+            "reason": "cancel_requested"
+          }
+        },
+        "scope": "Explicit synthetic compatibility profile only; real middleware prepared-task handler, not a model/Skill execution, ordinary-member private chat or official role installation"
+      }
+    },
+    {
+      "nativeS010Authorization": {
+        "runId": "r16-run-e33971d7-1236-4e8d-8ce9-71cc8662cdfe",
+        "exactVersions": [
+          "skill-version-6005890e-76cb-42e9-b47a-ab87343f32a8",
+          "skill-version-5799aa9a-c3b9-42c5-8c54-76e0414a8240"
+        ],
+        "ambiguous": {
+          "status": 200,
+          "body": {
+            "allowed": false,
+            "reason": "skill_version_ambiguous"
+          }
+        },
+        "nativeBridge": {
+          "scope": "Real Python middleware and HTTP transport to isolated live Node API/PG; no model or Skill method execution; positive handler only captures prepared task",
+          "results": [
+            {
+              "mode": "sync",
+              "reason": "skill_version_ambiguous",
+              "dispatched": 0
+            },
+            {
+              "mode": "async",
+              "reason": "skill_version_ambiguous",
+              "dispatched": 0
+            }
+          ]
+        },
+        "single": {
+          "status": 200,
+          "body": {
+            "allowed": true
+          }
+        },
+        "scope": {
+          "status": 200,
+          "body": {
+            "allowed": false,
+            "reason": "run_unavailable"
+          }
+        },
+        "unmounted": {
+          "status": 200,
+          "body": {
+            "allowed": false,
+            "reason": "skill_not_mounted"
+          }
+        },
+        "stale": {
+          "status": 200,
+          "body": {
+            "allowed": false,
+            "reason": "lease_lost"
+          }
+        },
+        "steps": [
+          {
+            "id": "r16-step-e33971d7-1236-4e8d-8ce9-71cc8662cdfe",
+            "kind": "context_built",
+            "status": "succeeded"
+          }
+        ],
+        "scopeNote": "Real internal pre-dispatch HTTP/PG; nativeBridge reports whether real Python middleware/HTTP sync+async executed. Synthetic live context fixture; no model, skill method dispatch, private task adaptation or formal G3 suite PASS"
+      }
+    }
+  ],
+  "scope": "Handler captures prepared input only; no model/Skill-method/private-user journey claim"
+}

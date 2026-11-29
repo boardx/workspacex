@@ -1,0 +1,423 @@
+{
+  "scope": "Explicit normal trial caller protocol, role labels only; not private Agent chat migration, no production pin change; controlled upstream; actual queue/UDS/L2/PG/ObjectStore",
+  "legacy": "skill-version-70ad6749-f72c-44e7-a496-b7082eb6023f",
+  "fresh": "skill-version-a59a2f30-bd04-403c-be5c-d1f29a774176",
+  "records": [
+    {
+      "roleRef": "D001",
+      "versionId": "skill-version-70ad6749-f72c-44e7-a496-b7082eb6023f",
+      "queued": {
+        "id": "tr_30a3096f-ce42-4ed8-bb91-8d1aa238b17c",
+        "actorId": "member",
+        "versionId": "skill-version-70ad6749-f72c-44e7-a496-b7082eb6023f",
+        "sampleInput": "  {\"subjectKind\":\"plan\",\"subjectRef\":{\"projectId\":\"synthetic-project\"},\"unknowns\":[],\"horizon\":\"2026-Q4\",\"jurisdictions\":[\"CN\"],\"maxRisks\":10,\"requestedStricterAppetite\":false}\n",
+        "status": "queued",
+        "output": null,
+        "durationMs": null,
+        "tokens": null,
+        "artifacts": [],
+        "failureCode": null,
+        "failureStderr": null,
+        "attempts": 0
+      },
+      "row": {
+        "id": "tr_30a3096f-ce42-4ed8-bb91-8d1aa238b17c",
+        "actorId": "member",
+        "versionId": "skill-version-70ad6749-f72c-44e7-a496-b7082eb6023f",
+        "sampleInput": "  {\"subjectKind\":\"plan\",\"subjectRef\":{\"projectId\":\"synthetic-project\"},\"unknowns\":[],\"horizon\":\"2026-Q4\",\"jurisdictions\":[\"CN\"],\"maxRisks\":10,\"requestedStricterAppetite\":false}\n",
+        "status": "succeeded",
+        "output": "{\"controlledLegacy\":true,\"received\":\"  {\\\"subjectKind\\\":\\\"plan\\\",\\\"subjectRef\\\":{\\\"projectId\\\":\\\"synthetic-project\\\"},\\\"unknowns\\\":[],\\\"horizon\\\":\\\"2026-Q4\\\",\\\"jurisdictions\\\":[\\\"CN\\\"],\\\"maxRisks\\\":10,\\\"requestedStricterAppetite\\\":false}\\n\"}\n",
+        "durationMs": 62,
+        "tokens": 0,
+        "artifacts": [
+          {
+            "mime": "application/octet-stream",
+            "name": "legacy-generated.json",
+            "objectKey": "skill-trial-runs/tr_30a3096f-ce42-4ed8-bb91-8d1aa238b17c/legacy-generated.json",
+            "sizeBytes": 241
+          }
+        ],
+        "failureCode": null,
+        "failureStderr": null,
+        "attempts": 1
+      },
+      "actual": {
+        "controlledLegacy": true,
+        "received": "  {\"subjectKind\":\"plan\",\"subjectRef\":{\"projectId\":\"synthetic-project\"},\"unknowns\":[],\"horizon\":\"2026-Q4\",\"jurisdictions\":[\"CN\"],\"maxRisks\":10,\"requestedStricterAppetite\":false}\n"
+      },
+      "pinnedVersionId": "skill-version-70ad6749-f72c-44e7-a496-b7082eb6023f",
+      "readback": {
+        "trialRunId": "tr_30a3096f-ce42-4ed8-bb91-8d1aa238b17c",
+        "status": "succeeded",
+        "trialRun": {
+          "trialRunId": "tr_30a3096f-ce42-4ed8-bb91-8d1aa238b17c",
+          "versionId": "skill-version-70ad6749-f72c-44e7-a496-b7082eb6023f",
+          "input": "  {\"subjectKind\":\"plan\",\"subjectRef\":{\"projectId\":\"synthetic-project\"},\"unknowns\":[],\"horizon\":\"2026-Q4\",\"jurisdictions\":[\"CN\"],\"maxRisks\":10,\"requestedStricterAppetite\":false}\n",
+          "output": "{\"controlledLegacy\":true,\"received\":\"  {\\\"subjectKind\\\":\\\"plan\\\",\\\"subjectRef\\\":{\\\"projectId\\\":\\\"synthetic-project\\\"},\\\"unknowns\\\":[],\\\"horizon\\\":\\\"2026-Q4\\\",\\\"jurisdictions\\\":[\\\"CN\\\"],\\\"maxRisks\\\":10,\\\"requestedStricterAppetite\\\":false}\\n\"}\n",
+          "durationMs": 62,
+          "tokens": 0,
+          "hitDataScope": [],
+          "artifacts": [
+            {
+              "name": "legacy-generated.json",
+              "mime": "application/octet-stream",
+              "sizeBytes": 241,
+              "objectKey": "skill-trial-runs/tr_30a3096f-ce42-4ed8-bb91-8d1aa238b17c/legacy-generated.json"
+            }
+          ],
+          "attempts": 1
+        },
+        "failure": null
+      }
+    },
+    {
+      "roleRef": "D001",
+      "versionId": "skill-version-a59a2f30-bd04-403c-be5c-d1f29a774176",
+      "queued": {
+        "id": "tr_2e85513b-7eee-4bc4-8efd-e286b67a6333",
+        "actorId": "member",
+        "versionId": "skill-version-a59a2f30-bd04-403c-be5c-d1f29a774176",
+        "sampleInput": "{\"subjectKind\":\"plan\",\"subjectRef\":{\"projectId\":\"synthetic-project\"},\"unknowns\":[],\"horizon\":\"2026-Q4\",\"jurisdictions\":[\"CN\"],\"maxRisks\":10,\"requestedStricterAppetite\":false,\"candidateProfile\":\"synthetic-declared-risks-v1\",\"syntheticOnly\":true,\"sourceProjectId\":\"synthetic-project\",\"declaredRisks\":[{\"riskId\":\"R1\",\"commonCauseClusterId\":\"C1\",\"cause\":\"Synthetic supplier dependency\",\"event\":\"Synthetic delivery delay\",\"consequence\":\"Synthetic schedule impact\",\"category\":\"operational\",\"likelihood\":\"medium\",\"likelihoodBasis\":{\"kind\":\"base-rate\",\"claimIds\":[],\"baseRate\":\"Synthetic 3 of 8 periods\"},\"epistemic\":false,\"severityByDimension\":{\"schedule\":\"high\"},\"treatment\":\"accept-proposed\",\"treatmentDetail\":\"Human decision required; no automatic acceptance\",\"triggers\":[{\"indicator\":\"Synthetic delay\",\"threshold\":\"more than 5 days\",\"cadence\":\"weekly\"}],\"whatWouldChangeIt\":\"Synthetic independent delivery evidence\",\"derivedFromSourceIds\":[\"synthetic:source-1\"]}]}",
+        "status": "queued",
+        "output": null,
+        "durationMs": null,
+        "tokens": null,
+        "artifacts": [],
+        "failureCode": null,
+        "failureStderr": null,
+        "attempts": 0
+      },
+      "row": {
+        "id": "tr_2e85513b-7eee-4bc4-8efd-e286b67a6333",
+        "actorId": "member",
+        "versionId": "skill-version-a59a2f30-bd04-403c-be5c-d1f29a774176",
+        "sampleInput": "{\"subjectKind\":\"plan\",\"subjectRef\":{\"projectId\":\"synthetic-project\"},\"unknowns\":[],\"horizon\":\"2026-Q4\",\"jurisdictions\":[\"CN\"],\"maxRisks\":10,\"requestedStricterAppetite\":false,\"candidateProfile\":\"synthetic-declared-risks-v1\",\"syntheticOnly\":true,\"sourceProjectId\":\"synthetic-project\",\"declaredRisks\":[{\"riskId\":\"R1\",\"commonCauseClusterId\":\"C1\",\"cause\":\"Synthetic supplier dependency\",\"event\":\"Synthetic delivery delay\",\"consequence\":\"Synthetic schedule impact\",\"category\":\"operational\",\"likelihood\":\"medium\",\"likelihoodBasis\":{\"kind\":\"base-rate\",\"claimIds\":[],\"baseRate\":\"Synthetic 3 of 8 periods\"},\"epistemic\":false,\"severityByDimension\":{\"schedule\":\"high\"},\"treatment\":\"accept-proposed\",\"treatmentDetail\":\"Human decision required; no automatic acceptance\",\"triggers\":[{\"indicator\":\"Synthetic delay\",\"threshold\":\"more than 5 days\",\"cadence\":\"weekly\"}],\"whatWouldChangeIt\":\"Synthetic independent delivery evidence\",\"derivedFromSourceIds\":[\"synthetic:source-1\"]}]}",
+        "status": "succeeded",
+        "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path'),s=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/assess.cjs');fs.writeFileSync('request.json',\"{\\\"subjectKind\\\":\\\"plan\\\",\\\"subjectRef\\\":{\\\"projectId\\\":\\\"synthetic-project\\\"},\\\"unknowns\\\":[],\\\"horizon\\\":\\\"2026-Q4\\\",\\\"jurisdictions\\\":[\\\"CN\\\"],\\\"maxRisks\\\":10,\\\"requestedStricterAppetite\\\":false,\\\"candidateProfile\\\":\\\"synthetic-declared-risks-v1\\\",\\\"syntheticOnly\\\":true,\\\"sourceProjectId\\\":\\\"synthetic-project\\\",\\\"declaredRisks\\\":[{\\\"riskId\\\":\\\"R1\\\",\\\"commonCauseClusterId\\\":\\\"C1\\\",\\\"cause\\\":\\\"Synthetic supplier dependency\\\",\\\"event\\\":\\\"Synthetic delivery delay\\\",\\\"consequence\\\":\\\"Synthetic schedule impact\\\",\\\"category\\\":\\\"operational\\\",\\\"likelihood\\\":\\\"medium\\\",\\\"likelihoodBasis\\\":{\\\"kind\\\":\\\"base-rate\\\",\\\"claimIds\\\":[],\\\"baseRate\\\":\\\"Synthetic 3 of 8 periods\\\"},\\\"epistemic\\\":false,\\\"severityByDimension\\\":{\\\"schedule\\\":\\\"high\\\"},\\\"treatment\\\":\\\"accept-proposed\\\",\\\"treatmentDetail\\\":\\\"Human decision required; no automatic acceptance\\\",\\\"triggers\\\":[{\\\"indicator\\\":\\\"Synthetic delay\\\",\\\"threshold\\\":\\\"more than 5 days\\\",\\\"cadence\\\":\\\"weekly\\\"}],\\\"whatWouldChangeIt\\\":\\\"Synthetic independent delivery evidence\\\",\\\"derivedFromSourceIds\\\":[\\\"synthetic:source-1\\\"]}]}\");process.env.SKILL_SANDBOX_INPUT_DIR=process.env.SKILL_SANDBOX_OUT_DIR;try{require(s);}finally{fs.unlinkSync('request.json');}\n```",
+        "durationMs": 99,
+        "tokens": 0,
+        "artifacts": [
+          {
+            "mime": "application/octet-stream",
+            "name": "risk-assessment.json",
+            "objectKey": "skill-trial-runs/tr_2e85513b-7eee-4bc4-8efd-e286b67a6333/risk-assessment.json",
+            "sizeBytes": 1259
+          }
+        ],
+        "failureCode": null,
+        "failureStderr": null,
+        "attempts": 1
+      },
+      "actual": {
+        "assessmentId": "synthetic-risk-assessment",
+        "subjectKind": "plan",
+        "horizon": "2026-Q4",
+        "appetiteSource": "platform-default",
+        "audienceTierEcho": null,
+        "risks": [
+          {
+            "riskId": "R1",
+            "commonCauseClusterId": "C1",
+            "cause": "Synthetic supplier dependency",
+            "event": "Synthetic delivery delay",
+            "consequence": "Synthetic schedule impact",
+            "category": "operational",
+            "likelihood": "medium",
+            "likelihoodBasis": {
+              "kind": "base-rate",
+              "claimIds": [],
+              "baseRate": "Synthetic 3 of 8 periods"
+            },
+            "epistemic": false,
+            "severityByDimension": {
+              "schedule": "high"
+            },
+            "treatment": "accept-proposed",
+            "treatmentDetail": "Human decision required; no automatic acceptance",
+            "triggers": [
+              {
+                "indicator": "Synthetic delay",
+                "threshold": "more than 5 days",
+                "cadence": "weekly"
+              }
+            ],
+            "whatWouldChangeIt": "Synthetic independent delivery evidence",
+            "derivedFromSourceIds": [
+              "synthetic:source-1"
+            ],
+            "severity": "high",
+            "severityAnchoring": "qualitative",
+            "level": "high",
+            "owner": null,
+            "ownerNeeded": true,
+            "acceptanceAuthority": "Unresolved: authorized human review required",
+            "status": "proposed",
+            "jurisdictionNotes": [
+              {
+                "jurisdiction": "CN",
+                "note": "Synthetic declared fields only; no jurisdiction-specific professional overlay verified."
+              }
+            ]
+          }
+        ],
+        "truncated": null,
+        "carriedForward": [],
+        "warnings": [
+          "APPETITE_DEFAULTED",
+          "SEVERITY_QUALITATIVE",
+          "OWNER_UNRESOLVED"
+        ]
+      },
+      "pinnedVersionId": "skill-version-a59a2f30-bd04-403c-be5c-d1f29a774176",
+      "readback": {
+        "trialRunId": "tr_2e85513b-7eee-4bc4-8efd-e286b67a6333",
+        "status": "succeeded",
+        "trialRun": {
+          "trialRunId": "tr_2e85513b-7eee-4bc4-8efd-e286b67a6333",
+          "versionId": "skill-version-a59a2f30-bd04-403c-be5c-d1f29a774176",
+          "input": "{\"subjectKind\":\"plan\",\"subjectRef\":{\"projectId\":\"synthetic-project\"},\"unknowns\":[],\"horizon\":\"2026-Q4\",\"jurisdictions\":[\"CN\"],\"maxRisks\":10,\"requestedStricterAppetite\":false,\"candidateProfile\":\"synthetic-declared-risks-v1\",\"syntheticOnly\":true,\"sourceProjectId\":\"synthetic-project\",\"declaredRisks\":[{\"riskId\":\"R1\",\"commonCauseClusterId\":\"C1\",\"cause\":\"Synthetic supplier dependency\",\"event\":\"Synthetic delivery delay\",\"consequence\":\"Synthetic schedule impact\",\"category\":\"operational\",\"likelihood\":\"medium\",\"likelihoodBasis\":{\"kind\":\"base-rate\",\"claimIds\":[],\"baseRate\":\"Synthetic 3 of 8 periods\"},\"epistemic\":false,\"severityByDimension\":{\"schedule\":\"high\"},\"treatment\":\"accept-proposed\",\"treatmentDetail\":\"Human decision required; no automatic acceptance\",\"triggers\":[{\"indicator\":\"Synthetic delay\",\"threshold\":\"more than 5 days\",\"cadence\":\"weekly\"}],\"whatWouldChangeIt\":\"Synthetic independent delivery evidence\",\"derivedFromSourceIds\":[\"synthetic:source-1\"]}]}",
+          "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path'),s=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/assess.cjs');fs.writeFileSync('request.json',\"{\\\"subjectKind\\\":\\\"plan\\\",\\\"subjectRef\\\":{\\\"projectId\\\":\\\"synthetic-project\\\"},\\\"unknowns\\\":[],\\\"horizon\\\":\\\"2026-Q4\\\",\\\"jurisdictions\\\":[\\\"CN\\\"],\\\"maxRisks\\\":10,\\\"requestedStricterAppetite\\\":false,\\\"candidateProfile\\\":\\\"synthetic-declared-risks-v1\\\",\\\"syntheticOnly\\\":true,\\\"sourceProjectId\\\":\\\"synthetic-project\\\",\\\"declaredRisks\\\":[{\\\"riskId\\\":\\\"R1\\\",\\\"commonCauseClusterId\\\":\\\"C1\\\",\\\"cause\\\":\\\"Synthetic supplier dependency\\\",\\\"event\\\":\\\"Synthetic delivery delay\\\",\\\"consequence\\\":\\\"Synthetic schedule impact\\\",\\\"category\\\":\\\"operational\\\",\\\"likelihood\\\":\\\"medium\\\",\\\"likelihoodBasis\\\":{\\\"kind\\\":\\\"base-rate\\\",\\\"claimIds\\\":[],\\\"baseRate\\\":\\\"Synthetic 3 of 8 periods\\\"},\\\"epistemic\\\":false,\\\"severityByDimension\\\":{\\\"schedule\\\":\\\"high\\\"},\\\"treatment\\\":\\\"accept-proposed\\\",\\\"treatmentDetail\\\":\\\"Human decision required; no automatic acceptance\\\",\\\"triggers\\\":[{\\\"indicator\\\":\\\"Synthetic delay\\\",\\\"threshold\\\":\\\"more than 5 days\\\",\\\"cadence\\\":\\\"weekly\\\"}],\\\"whatWouldChangeIt\\\":\\\"Synthetic independent delivery evidence\\\",\\\"derivedFromSourceIds\\\":[\\\"synthetic:source-1\\\"]}]}\");process.env.SKILL_SANDBOX_INPUT_DIR=process.env.SKILL_SANDBOX_OUT_DIR;try{require(s);}finally{fs.unlinkSync('request.json');}\n```",
+          "durationMs": 99,
+          "tokens": 0,
+          "hitDataScope": [],
+          "artifacts": [
+            {
+              "name": "risk-assessment.json",
+              "mime": "application/octet-stream",
+              "sizeBytes": 1259,
+              "objectKey": "skill-trial-runs/tr_2e85513b-7eee-4bc4-8efd-e286b67a6333/risk-assessment.json"
+            }
+          ],
+          "attempts": 1
+        },
+        "failure": null
+      }
+    },
+    {
+      "roleRef": "D007",
+      "versionId": "skill-version-70ad6749-f72c-44e7-a496-b7082eb6023f",
+      "queued": {
+        "id": "tr_72520144-5555-40fe-9234-f014ac85ede6",
+        "actorId": "member",
+        "versionId": "skill-version-70ad6749-f72c-44e7-a496-b7082eb6023f",
+        "sampleInput": "  {\"subjectKind\":\"plan\",\"subjectRef\":{\"projectId\":\"synthetic-project\"},\"unknowns\":[],\"horizon\":\"2026-Q4\",\"jurisdictions\":[\"CN\"],\"maxRisks\":10,\"requestedStricterAppetite\":false}\n",
+        "status": "queued",
+        "output": null,
+        "durationMs": null,
+        "tokens": null,
+        "artifacts": [],
+        "failureCode": null,
+        "failureStderr": null,
+        "attempts": 0
+      },
+      "row": {
+        "id": "tr_72520144-5555-40fe-9234-f014ac85ede6",
+        "actorId": "member",
+        "versionId": "skill-version-70ad6749-f72c-44e7-a496-b7082eb6023f",
+        "sampleInput": "  {\"subjectKind\":\"plan\",\"subjectRef\":{\"projectId\":\"synthetic-project\"},\"unknowns\":[],\"horizon\":\"2026-Q4\",\"jurisdictions\":[\"CN\"],\"maxRisks\":10,\"requestedStricterAppetite\":false}\n",
+        "status": "succeeded",
+        "output": "{\"controlledLegacy\":true,\"received\":\"  {\\\"subjectKind\\\":\\\"plan\\\",\\\"subjectRef\\\":{\\\"projectId\\\":\\\"synthetic-project\\\"},\\\"unknowns\\\":[],\\\"horizon\\\":\\\"2026-Q4\\\",\\\"jurisdictions\\\":[\\\"CN\\\"],\\\"maxRisks\\\":10,\\\"requestedStricterAppetite\\\":false}\\n\"}\n",
+        "durationMs": 37,
+        "tokens": 0,
+        "artifacts": [
+          {
+            "mime": "application/octet-stream",
+            "name": "legacy-generated.json",
+            "objectKey": "skill-trial-runs/tr_72520144-5555-40fe-9234-f014ac85ede6/legacy-generated.json",
+            "sizeBytes": 241
+          }
+        ],
+        "failureCode": null,
+        "failureStderr": null,
+        "attempts": 1
+      },
+      "actual": {
+        "controlledLegacy": true,
+        "received": "  {\"subjectKind\":\"plan\",\"subjectRef\":{\"projectId\":\"synthetic-project\"},\"unknowns\":[],\"horizon\":\"2026-Q4\",\"jurisdictions\":[\"CN\"],\"maxRisks\":10,\"requestedStricterAppetite\":false}\n"
+      },
+      "pinnedVersionId": "skill-version-70ad6749-f72c-44e7-a496-b7082eb6023f",
+      "readback": {
+        "trialRunId": "tr_72520144-5555-40fe-9234-f014ac85ede6",
+        "status": "succeeded",
+        "trialRun": {
+          "trialRunId": "tr_72520144-5555-40fe-9234-f014ac85ede6",
+          "versionId": "skill-version-70ad6749-f72c-44e7-a496-b7082eb6023f",
+          "input": "  {\"subjectKind\":\"plan\",\"subjectRef\":{\"projectId\":\"synthetic-project\"},\"unknowns\":[],\"horizon\":\"2026-Q4\",\"jurisdictions\":[\"CN\"],\"maxRisks\":10,\"requestedStricterAppetite\":false}\n",
+          "output": "{\"controlledLegacy\":true,\"received\":\"  {\\\"subjectKind\\\":\\\"plan\\\",\\\"subjectRef\\\":{\\\"projectId\\\":\\\"synthetic-project\\\"},\\\"unknowns\\\":[],\\\"horizon\\\":\\\"2026-Q4\\\",\\\"jurisdictions\\\":[\\\"CN\\\"],\\\"maxRisks\\\":10,\\\"requestedStricterAppetite\\\":false}\\n\"}\n",
+          "durationMs": 37,
+          "tokens": 0,
+          "hitDataScope": [],
+          "artifacts": [
+            {
+              "name": "legacy-generated.json",
+              "mime": "application/octet-stream",
+              "sizeBytes": 241,
+              "objectKey": "skill-trial-runs/tr_72520144-5555-40fe-9234-f014ac85ede6/legacy-generated.json"
+            }
+          ],
+          "attempts": 1
+        },
+        "failure": null
+      }
+    },
+    {
+      "roleRef": "D007",
+      "versionId": "skill-version-a59a2f30-bd04-403c-be5c-d1f29a774176",
+      "queued": {
+        "id": "tr_fbf894e9-57f1-4eba-a6e2-aaf813a3d449",
+        "actorId": "member",
+        "versionId": "skill-version-a59a2f30-bd04-403c-be5c-d1f29a774176",
+        "sampleInput": "{\"subjectKind\":\"plan\",\"subjectRef\":{\"projectId\":\"synthetic-project\"},\"unknowns\":[],\"horizon\":\"2026-Q4\",\"jurisdictions\":[\"CN\"],\"maxRisks\":10,\"requestedStricterAppetite\":false,\"candidateProfile\":\"synthetic-declared-risks-v1\",\"syntheticOnly\":true,\"sourceProjectId\":\"synthetic-project\",\"declaredRisks\":[{\"riskId\":\"R1\",\"commonCauseClusterId\":\"C1\",\"cause\":\"Synthetic supplier dependency\",\"event\":\"Synthetic delivery delay\",\"consequence\":\"Synthetic schedule impact\",\"category\":\"operational\",\"likelihood\":\"low\",\"likelihoodBasis\":{\"kind\":\"base-rate\",\"claimIds\":[],\"baseRate\":\"Synthetic 3 of 8 periods\"},\"epistemic\":true,\"severityByDimension\":{\"schedule\":\"high\"},\"treatment\":\"accept-proposed\",\"treatmentDetail\":\"Human decision required; no automatic acceptance\",\"triggers\":[{\"indicator\":\"Synthetic delay\",\"threshold\":\"more than 5 days\",\"cadence\":\"weekly\"}],\"whatWouldChangeIt\":\"Synthetic independent delivery evidence\",\"derivedFromSourceIds\":[\"synthetic:source-1\"]}]}",
+        "status": "queued",
+        "output": null,
+        "durationMs": null,
+        "tokens": null,
+        "artifacts": [],
+        "failureCode": null,
+        "failureStderr": null,
+        "attempts": 0
+      },
+      "row": {
+        "id": "tr_fbf894e9-57f1-4eba-a6e2-aaf813a3d449",
+        "actorId": "member",
+        "versionId": "skill-version-a59a2f30-bd04-403c-be5c-d1f29a774176",
+        "sampleInput": "{\"subjectKind\":\"plan\",\"subjectRef\":{\"projectId\":\"synthetic-project\"},\"unknowns\":[],\"horizon\":\"2026-Q4\",\"jurisdictions\":[\"CN\"],\"maxRisks\":10,\"requestedStricterAppetite\":false,\"candidateProfile\":\"synthetic-declared-risks-v1\",\"syntheticOnly\":true,\"sourceProjectId\":\"synthetic-project\",\"declaredRisks\":[{\"riskId\":\"R1\",\"commonCauseClusterId\":\"C1\",\"cause\":\"Synthetic supplier dependency\",\"event\":\"Synthetic delivery delay\",\"consequence\":\"Synthetic schedule impact\",\"category\":\"operational\",\"likelihood\":\"low\",\"likelihoodBasis\":{\"kind\":\"base-rate\",\"claimIds\":[],\"baseRate\":\"Synthetic 3 of 8 periods\"},\"epistemic\":true,\"severityByDimension\":{\"schedule\":\"high\"},\"treatment\":\"accept-proposed\",\"treatmentDetail\":\"Human decision required; no automatic acceptance\",\"triggers\":[{\"indicator\":\"Synthetic delay\",\"threshold\":\"more than 5 days\",\"cadence\":\"weekly\"}],\"whatWouldChangeIt\":\"Synthetic independent delivery evidence\",\"derivedFromSourceIds\":[\"synthetic:source-1\"]}]}",
+        "status": "succeeded",
+        "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path'),s=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/assess.cjs');fs.writeFileSync('request.json',\"{\\\"subjectKind\\\":\\\"plan\\\",\\\"subjectRef\\\":{\\\"projectId\\\":\\\"synthetic-project\\\"},\\\"unknowns\\\":[],\\\"horizon\\\":\\\"2026-Q4\\\",\\\"jurisdictions\\\":[\\\"CN\\\"],\\\"maxRisks\\\":10,\\\"requestedStricterAppetite\\\":false,\\\"candidateProfile\\\":\\\"synthetic-declared-risks-v1\\\",\\\"syntheticOnly\\\":true,\\\"sourceProjectId\\\":\\\"synthetic-project\\\",\\\"declaredRisks\\\":[{\\\"riskId\\\":\\\"R1\\\",\\\"commonCauseClusterId\\\":\\\"C1\\\",\\\"cause\\\":\\\"Synthetic supplier dependency\\\",\\\"event\\\":\\\"Synthetic delivery delay\\\",\\\"consequence\\\":\\\"Synthetic schedule impact\\\",\\\"category\\\":\\\"operational\\\",\\\"likelihood\\\":\\\"low\\\",\\\"likelihoodBasis\\\":{\\\"kind\\\":\\\"base-rate\\\",\\\"claimIds\\\":[],\\\"baseRate\\\":\\\"Synthetic 3 of 8 periods\\\"},\\\"epistemic\\\":true,\\\"severityByDimension\\\":{\\\"schedule\\\":\\\"high\\\"},\\\"treatment\\\":\\\"accept-proposed\\\",\\\"treatmentDetail\\\":\\\"Human decision required; no automatic acceptance\\\",\\\"triggers\\\":[{\\\"indicator\\\":\\\"Synthetic delay\\\",\\\"threshold\\\":\\\"more than 5 days\\\",\\\"cadence\\\":\\\"weekly\\\"}],\\\"whatWouldChangeIt\\\":\\\"Synthetic independent delivery evidence\\\",\\\"derivedFromSourceIds\\\":[\\\"synthetic:source-1\\\"]}]}\");process.env.SKILL_SANDBOX_INPUT_DIR=process.env.SKILL_SANDBOX_OUT_DIR;try{require(s);}finally{fs.unlinkSync('request.json');}\n```",
+        "durationMs": 70,
+        "tokens": 0,
+        "artifacts": [
+          {
+            "mime": "application/octet-stream",
+            "name": "risk-assessment.json",
+            "objectKey": "skill-trial-runs/tr_fbf894e9-57f1-4eba-a6e2-aaf813a3d449/risk-assessment.json",
+            "sizeBytes": 1280
+          }
+        ],
+        "failureCode": null,
+        "failureStderr": null,
+        "attempts": 1
+      },
+      "actual": {
+        "assessmentId": "synthetic-risk-assessment",
+        "subjectKind": "plan",
+        "horizon": "2026-Q4",
+        "appetiteSource": "platform-default",
+        "audienceTierEcho": null,
+        "risks": [
+          {
+            "riskId": "R1",
+            "commonCauseClusterId": "C1",
+            "cause": "Synthetic supplier dependency",
+            "event": "Synthetic delivery delay",
+            "consequence": "Synthetic schedule impact",
+            "category": "operational",
+            "likelihood": "low",
+            "likelihoodBasis": {
+              "kind": "base-rate",
+              "claimIds": [],
+              "baseRate": "Synthetic 3 of 8 periods"
+            },
+            "epistemic": true,
+            "severityByDimension": {
+              "schedule": "high"
+            },
+            "treatment": "accept-proposed",
+            "treatmentDetail": "Human decision required; no automatic acceptance",
+            "triggers": [
+              {
+                "indicator": "Synthetic delay",
+                "threshold": "more than 5 days",
+                "cadence": "weekly"
+              }
+            ],
+            "whatWouldChangeIt": "Synthetic independent delivery evidence",
+            "derivedFromSourceIds": [
+              "synthetic:source-1"
+            ],
+            "severity": "high",
+            "severityAnchoring": "qualitative",
+            "level": "high",
+            "owner": null,
+            "ownerNeeded": true,
+            "acceptanceAuthority": "Unresolved: authorized human review required",
+            "status": "proposed",
+            "jurisdictionNotes": [
+              {
+                "jurisdiction": "CN",
+                "note": "Synthetic declared fields only; no jurisdiction-specific professional overlay verified."
+              }
+            ]
+          }
+        ],
+        "truncated": null,
+        "carriedForward": [],
+        "warnings": [
+          "APPETITE_DEFAULTED",
+          "SEVERITY_QUALITATIVE",
+          "OWNER_UNRESOLVED",
+          "EVIDENCE_CERTAINTY_LOW"
+        ]
+      },
+      "pinnedVersionId": "skill-version-a59a2f30-bd04-403c-be5c-d1f29a774176",
+      "readback": {
+        "trialRunId": "tr_fbf894e9-57f1-4eba-a6e2-aaf813a3d449",
+        "status": "succeeded",
+        "trialRun": {
+          "trialRunId": "tr_fbf894e9-57f1-4eba-a6e2-aaf813a3d449",
+          "versionId": "skill-version-a59a2f30-bd04-403c-be5c-d1f29a774176",
+          "input": "{\"subjectKind\":\"plan\",\"subjectRef\":{\"projectId\":\"synthetic-project\"},\"unknowns\":[],\"horizon\":\"2026-Q4\",\"jurisdictions\":[\"CN\"],\"maxRisks\":10,\"requestedStricterAppetite\":false,\"candidateProfile\":\"synthetic-declared-risks-v1\",\"syntheticOnly\":true,\"sourceProjectId\":\"synthetic-project\",\"declaredRisks\":[{\"riskId\":\"R1\",\"commonCauseClusterId\":\"C1\",\"cause\":\"Synthetic supplier dependency\",\"event\":\"Synthetic delivery delay\",\"consequence\":\"Synthetic schedule impact\",\"category\":\"operational\",\"likelihood\":\"low\",\"likelihoodBasis\":{\"kind\":\"base-rate\",\"claimIds\":[],\"baseRate\":\"Synthetic 3 of 8 periods\"},\"epistemic\":true,\"severityByDimension\":{\"schedule\":\"high\"},\"treatment\":\"accept-proposed\",\"treatmentDetail\":\"Human decision required; no automatic acceptance\",\"triggers\":[{\"indicator\":\"Synthetic delay\",\"threshold\":\"more than 5 days\",\"cadence\":\"weekly\"}],\"whatWouldChangeIt\":\"Synthetic independent delivery evidence\",\"derivedFromSourceIds\":[\"synthetic:source-1\"]}]}",
+          "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path'),s=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/assess.cjs');fs.writeFileSync('request.json',\"{\\\"subjectKind\\\":\\\"plan\\\",\\\"subjectRef\\\":{\\\"projectId\\\":\\\"synthetic-project\\\"},\\\"unknowns\\\":[],\\\"horizon\\\":\\\"2026-Q4\\\",\\\"jurisdictions\\\":[\\\"CN\\\"],\\\"maxRisks\\\":10,\\\"requestedStricterAppetite\\\":false,\\\"candidateProfile\\\":\\\"synthetic-declared-risks-v1\\\",\\\"syntheticOnly\\\":true,\\\"sourceProjectId\\\":\\\"synthetic-project\\\",\\\"declaredRisks\\\":[{\\\"riskId\\\":\\\"R1\\\",\\\"commonCauseClusterId\\\":\\\"C1\\\",\\\"cause\\\":\\\"Synthetic supplier dependency\\\",\\\"event\\\":\\\"Synthetic delivery delay\\\",\\\"consequence\\\":\\\"Synthetic schedule impact\\\",\\\"category\\\":\\\"operational\\\",\\\"likelihood\\\":\\\"low\\\",\\\"likelihoodBasis\\\":{\\\"kind\\\":\\\"base-rate\\\",\\\"claimIds\\\":[],\\\"baseRate\\\":\\\"Synthetic 3 of 8 periods\\\"},\\\"epistemic\\\":true,\\\"severityByDimension\\\":{\\\"schedule\\\":\\\"high\\\"},\\\"treatment\\\":\\\"accept-proposed\\\",\\\"treatmentDetail\\\":\\\"Human decision required; no automatic acceptance\\\",\\\"triggers\\\":[{\\\"indicator\\\":\\\"Synthetic delay\\\",\\\"threshold\\\":\\\"more than 5 days\\\",\\\"cadence\\\":\\\"weekly\\\"}],\\\"whatWouldChangeIt\\\":\\\"Synthetic independent delivery evidence\\\",\\\"derivedFromSourceIds\\\":[\\\"synthetic:source-1\\\"]}]}\");process.env.SKILL_SANDBOX_INPUT_DIR=process.env.SKILL_SANDBOX_OUT_DIR;try{require(s);}finally{fs.unlinkSync('request.json');}\n```",
+          "durationMs": 70,
+          "tokens": 0,
+          "hitDataScope": [],
+          "artifacts": [
+            {
+              "name": "risk-assessment.json",
+              "mime": "application/octet-stream",
+              "sizeBytes": 1280,
+              "objectKey": "skill-trial-runs/tr_fbf894e9-57f1-4eba-a6e2-aaf813a3d449/risk-assessment.json"
+            }
+          ],
+          "attempts": 1
+        },
+        "failure": null
+      }
+    },
+    {
+      "coexistingVersions": [
+        {
+          "id": "skill-version-70ad6749-f72c-44e7-a496-b7082eb6023f",
+          "semantic_label": "1.0.0",
+          "content_digest": "070d089fb35253464496ee86a07dec5efb6596f4f3804faaf9e581858756b946"
+        },
+        {
+          "id": "skill-version-a59a2f30-bd04-403c-be5c-d1f29a774176",
+          "semantic_label": "1.0.1",
+          "content_digest": "ff3658ee2181b89b14c9c51c9018303d896d6cdaf6d1241ea568682a3216f1fb"
+        }
+      ]
+    },
+    {
+      "rejectedCaller": {
+        "error": "bad_request",
+        "traceId": "2e2e7a86-8965-4394-9161-5db9117cf883",
+        "reasonCode": "S010_COMPAT_INPUT_REQUIRED"
+      }
+    },
+    {
+      "rejectedCaller": {
+        "error": "bad_request",
+        "traceId": "e23d3a9b-8115-4ae9-809c-740b98e2ee9b",
+        "reasonCode": "S010_COMPAT_INPUT_REQUIRED"
+      }
+    },
+    {
+      "rejectedCaller": {
+        "error": "bad_request",
+        "traceId": "69e75767-aae8-4976-a2c4-079e3d111060",
+        "reasonCode": "S010_COMPAT_SCOPE_MISMATCH"
+      }
+    }
+  ]
+}

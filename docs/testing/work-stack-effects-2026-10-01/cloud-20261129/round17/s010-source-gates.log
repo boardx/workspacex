@@ -1,0 +1,370 @@
+{
+  "statuses": [
+    {
+      "stableId": "S010",
+      "subjectVersionDigest": "sha256:ff3658ee2181b89b14c9c51c9018303d896d6cdaf6d1241ea568682a3216f1fb",
+      "gates": [
+        {
+          "gate": "G0",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "stableId S010 unique, listed, 1 entity doc"
+        },
+        {
+          "gate": "G1",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "2 provenance entries complete, licenses allowed"
+        },
+        {
+          "gate": "G2",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "schemas valid; 7 case inputs/outputs conform"
+        },
+        {
+          "gate": "G3",
+          "outcome": "fail",
+          "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING",
+          "reason": "suite lacks permission-denial case (E7 coverage insufficient)"
+        },
+        {
+          "gate": "G4",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "7/7 deterministic cases pass in evals/work-stack/S010/reports/S010-R13-sales-1795938567233.json"
+        },
+        {
+          "gate": "G5",
+          "outcome": "fail",
+          "reasonCode": "PRIOR_GATE_FAILED",
+          "reason": "G0–G4 not all passed"
+        }
+      ],
+      "evidenceReportPath": "evals/work-stack/S010/reports/S010-R13-sales-1795938567233.json",
+      "subjectPassed": 7,
+      "baselinePassed": null,
+      "deterministicTotal": 7,
+      "decidedAt": "2026-11-29T08:54:58.562Z",
+      "scriptVersion": "lint-work-stack-gates-1.0.3"
+    },
+    {
+      "stableId": "S010",
+      "subjectVersionDigest": "sha256:ff3658ee2181b89b14c9c51c9018303d896d6cdaf6d1241ea568682a3216f1fb",
+      "gates": [
+        {
+          "gate": "G0",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "stableId S010 unique, listed, 1 entity doc"
+        },
+        {
+          "gate": "G1",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "2 provenance entries complete, licenses allowed"
+        },
+        {
+          "gate": "G2",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "schemas valid; 7 case inputs/outputs conform"
+        },
+        {
+          "gate": "G3",
+          "outcome": "fail",
+          "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING",
+          "reason": "suite lacks permission-denial case (E7 coverage insufficient)"
+        },
+        {
+          "gate": "G4",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "7/7 deterministic cases pass in evals/work-stack/S010/reports/S010-R13-sales-1795938567233.json"
+        },
+        {
+          "gate": "G5",
+          "outcome": "fail",
+          "reasonCode": "PRIOR_GATE_FAILED",
+          "reason": "G0–G4 not all passed"
+        }
+      ],
+      "evidenceReportPath": "evals/work-stack/S010/reports/S010-R13-sales-1795938567233.json",
+      "subjectPassed": 7,
+      "baselinePassed": null,
+      "deterministicTotal": 7,
+      "decidedAt": "2026-11-29T08:54:58.640Z",
+      "scriptVersion": "lint-work-stack-gates-1.0.3"
+    },
+    {
+      "stableId": "S010",
+      "subjectVersionDigest": "sha256:070d089fb35253464496ee86a07dec5efb6596f4f3804faaf9e581858756b946",
+      "gates": [
+        {
+          "gate": "G0",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "stableId S010 unique, listed, 1 entity doc"
+        },
+        {
+          "gate": "G1",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "1 provenance entries complete, licenses allowed"
+        },
+        {
+          "gate": "G2",
+          "outcome": "fail",
+          "reasonCode": "SCHEMA_INVALID",
+          "reason": "inputSchema is not a valid JSON Schema: strict mode: unknown keyword: \"summary\"; outputSchema is not a valid JSON Schema: strict mode: unknown keyword: \"summary\""
+        },
+        {
+          "gate": "G3",
+          "outcome": "fail",
+          "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING",
+          "reason": "suite lacks permission-denial case (E7 coverage insufficient)"
+        },
+        {
+          "gate": "G4",
+          "outcome": "fail",
+          "reasonCode": "REPORT_STALE",
+          "reason": "latest report evals/work-stack/S010/reports/S010-R13-sales-1795938567233.json is for sha256:ff3658ee2181b89b14c9c51c9018303d896d6cdaf6d1241ea568682a3216f1fb, current version is sha256:070d089fb35253464496ee86a07dec5efb6596f4f3804faaf9e581858756b946; suite, fixtures and grader identity must also match (report stale, E4)"
+        },
+        {
+          "gate": "G5",
+          "outcome": "fail",
+          "reasonCode": "PRIOR_GATE_FAILED",
+          "reason": "G0–G4 not all passed"
+        }
+      ],
+      "evidenceReportPath": null,
+      "subjectPassed": null,
+      "baselinePassed": null,
+      "deterministicTotal": null,
+      "decidedAt": "2026-11-29T08:54:58.682Z",
+      "scriptVersion": "lint-work-stack-gates-1.0.3"
+    },
+    {
+      "stableId": "S010",
+      "subjectVersionDigest": "sha256:070d089fb35253464496ee86a07dec5efb6596f4f3804faaf9e581858756b946",
+      "gates": [
+        {
+          "gate": "G0",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "stableId S010 unique, listed, 1 entity doc"
+        },
+        {
+          "gate": "G1",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "1 provenance entries complete, licenses allowed"
+        },
+        {
+          "gate": "G2",
+          "outcome": "fail",
+          "reasonCode": "SCHEMA_INVALID",
+          "reason": "inputSchema is not a valid JSON Schema: strict mode: unknown keyword: \"summary\"; outputSchema is not a valid JSON Schema: strict mode: unknown keyword: \"summary\""
+        },
+        {
+          "gate": "G3",
+          "outcome": "fail",
+          "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING",
+          "reason": "suite lacks permission-denial case (E7 coverage insufficient)"
+        },
+        {
+          "gate": "G4",
+          "outcome": "fail",
+          "reasonCode": "REPORT_STALE",
+          "reason": "latest report evals/work-stack/S010/reports/S010-R13-sales-1795938567233.json is for sha256:ff3658ee2181b89b14c9c51c9018303d896d6cdaf6d1241ea568682a3216f1fb, current version is sha256:070d089fb35253464496ee86a07dec5efb6596f4f3804faaf9e581858756b946; suite, fixtures and grader identity must also match (report stale, E4)"
+        },
+        {
+          "gate": "G5",
+          "outcome": "fail",
+          "reasonCode": "PRIOR_GATE_FAILED",
+          "reason": "G0–G4 not all passed"
+        }
+      ],
+      "evidenceReportPath": null,
+      "subjectPassed": null,
+      "baselinePassed": null,
+      "deterministicTotal": null,
+      "decidedAt": "2026-11-29T08:54:58.688Z",
+      "scriptVersion": "lint-work-stack-gates-1.0.3"
+    }
+  ],
+  "judgements": [
+    {
+      "stableId": "S010",
+      "sourcePath": "skills/candidates/work-risk-research-candidate/risk-assessment/SKILL.md",
+      "gates": [
+        {
+          "gate": "G0",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "stableId S010 unique, listed, 1 entity doc"
+        },
+        {
+          "gate": "G1",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "2 provenance entries complete, licenses allowed"
+        },
+        {
+          "gate": "G2",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "schemas valid; 7 case inputs/outputs conform"
+        },
+        {
+          "gate": "G3",
+          "outcome": "fail",
+          "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING",
+          "reason": "suite lacks permission-denial case (E7 coverage insufficient)"
+        },
+        {
+          "gate": "G4",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "7/7 deterministic cases pass in evals/work-stack/S010/reports/S010-R13-sales-1795938567233.json"
+        },
+        {
+          "gate": "G5",
+          "outcome": "fail",
+          "reasonCode": "PRIOR_GATE_FAILED",
+          "reason": "G0–G4 not all passed"
+        }
+      ]
+    },
+    {
+      "stableId": "S010",
+      "sourcePath": "skills/candidates/work-risk-sales-candidate/risk-assessment/SKILL.md",
+      "gates": [
+        {
+          "gate": "G0",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "stableId S010 unique, listed, 1 entity doc"
+        },
+        {
+          "gate": "G1",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "2 provenance entries complete, licenses allowed"
+        },
+        {
+          "gate": "G2",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "schemas valid; 7 case inputs/outputs conform"
+        },
+        {
+          "gate": "G3",
+          "outcome": "fail",
+          "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING",
+          "reason": "suite lacks permission-denial case (E7 coverage insufficient)"
+        },
+        {
+          "gate": "G4",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "7/7 deterministic cases pass in evals/work-stack/S010/reports/S010-R13-sales-1795938567233.json"
+        },
+        {
+          "gate": "G5",
+          "outcome": "fail",
+          "reasonCode": "PRIOR_GATE_FAILED",
+          "reason": "G0–G4 not all passed"
+        }
+      ]
+    },
+    {
+      "stableId": "S010",
+      "sourcePath": "skills/work-research/risk-assessment/SKILL.md",
+      "gates": [
+        {
+          "gate": "G0",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "stableId S010 unique, listed, 1 entity doc"
+        },
+        {
+          "gate": "G1",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "1 provenance entries complete, licenses allowed"
+        },
+        {
+          "gate": "G2",
+          "outcome": "fail",
+          "reasonCode": "SCHEMA_INVALID",
+          "reason": "inputSchema is not a valid JSON Schema: strict mode: unknown keyword: \"summary\"; outputSchema is not a valid JSON Schema: strict mode: unknown keyword: \"summary\""
+        },
+        {
+          "gate": "G3",
+          "outcome": "fail",
+          "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING",
+          "reason": "suite lacks permission-denial case (E7 coverage insufficient)"
+        },
+        {
+          "gate": "G4",
+          "outcome": "fail",
+          "reasonCode": "REPORT_STALE",
+          "reason": "latest report evals/work-stack/S010/reports/S010-R13-sales-1795938567233.json is for sha256:ff3658ee2181b89b14c9c51c9018303d896d6cdaf6d1241ea568682a3216f1fb, current version is sha256:070d089fb35253464496ee86a07dec5efb6596f4f3804faaf9e581858756b946; suite, fixtures and grader identity must also match (report stale, E4)"
+        },
+        {
+          "gate": "G5",
+          "outcome": "fail",
+          "reasonCode": "PRIOR_GATE_FAILED",
+          "reason": "G0–G4 not all passed"
+        }
+      ]
+    },
+    {
+      "stableId": "S010",
+      "sourcePath": "skills/work-sales/risk-assessment/SKILL.md",
+      "gates": [
+        {
+          "gate": "G0",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "stableId S010 unique, listed, 1 entity doc"
+        },
+        {
+          "gate": "G1",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "1 provenance entries complete, licenses allowed"
+        },
+        {
+          "gate": "G2",
+          "outcome": "fail",
+          "reasonCode": "SCHEMA_INVALID",
+          "reason": "inputSchema is not a valid JSON Schema: strict mode: unknown keyword: \"summary\"; outputSchema is not a valid JSON Schema: strict mode: unknown keyword: \"summary\""
+        },
+        {
+          "gate": "G3",
+          "outcome": "fail",
+          "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING",
+          "reason": "suite lacks permission-denial case (E7 coverage insufficient)"
+        },
+        {
+          "gate": "G4",
+          "outcome": "fail",
+          "reasonCode": "REPORT_STALE",
+          "reason": "latest report evals/work-stack/S010/reports/S010-R13-sales-1795938567233.json is for sha256:ff3658ee2181b89b14c9c51c9018303d896d6cdaf6d1241ea568682a3216f1fb, current version is sha256:070d089fb35253464496ee86a07dec5efb6596f4f3804faaf9e581858756b946; suite, fixtures and grader identity must also match (report stale, E4)"
+        },
+        {
+          "gate": "G5",
+          "outcome": "fail",
+          "reasonCode": "PRIOR_GATE_FAILED",
+          "reason": "G0–G4 not all passed"
+        }
+      ]
+    }
+  ]
+}
+✗ work-stack gates: G0–G4 failed for S010, S010, S010, S010
+undefined
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: tsx scripts/work-stack-gates.ts --entity S010 --json

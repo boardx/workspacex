@@ -1,0 +1,18 @@
+{
+  "base": "71479abddb5a4296ea8cdf41e3bf7ede5fbf3cd8",
+  "testedFreeze": "f631f3bdd18b547d1cb928ec818120ca3f4de061",
+  "runtimeFreeze": "3dcecdb729706fc960f877fec2c9a549ea11ccaa",
+  "runtimeDiff": [],
+  "unchangedSkillPackagesAndOfficialPins": true,
+  "unchangedPermissionGuardAndReader": true,
+  "D005": {
+    "decision": "DO_NOT_PULL_OR_BUILD",
+    "reason": "No new authoritative VFS unpacked/staging/writable footprint bound",
+    "newImageOperations": []
+  },
+  "G3": "Formal source gate remains missing permission-denial case; native task handler evidence not a substitute",
+  "G5": "Not passing; no new baseline or approval",
+  "pythonEnvironment": "Reused /tmp/workspacex-r16-python-env, existing uv.lock unchanged",
+  "fullPrivateRoleJourneyVerified": false,
+  "fullModelOrSkillMethodVerified": false
+}

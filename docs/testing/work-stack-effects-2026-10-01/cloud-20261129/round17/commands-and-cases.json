@@ -1,0 +1,86 @@
+{
+  "testedCommit": "f631f3bdd18b547d1cb928ec818120ca3f4de061",
+  "browserCommit": "f631f3bdd18b547d1cb928ec818120ca3f4de061",
+  "commands": [
+    {
+      "command": "./init.sh (existing workspace tooling)",
+      "exitCode": 0
+    },
+    {
+      "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash components.sh",
+      "exitCode": 0,
+      "tests": 43,
+      "evidence": "components-frozen.log; components-summary.json",
+      "scope": "8 API files; native sync/async probes inside one integration case, not extra cases"
+    },
+    {
+      "command": "pnpm --filter @repo/contracts exec vitest run tests/tool-authority-schema.test.ts",
+      "exitCode": 0,
+      "tests": 1,
+      "scope": "Generated cross-language schema consistency, separately counted"
+    },
+    {
+      "command": "Python pytest test_native_tool_authority.py --junitxml=python-authority.xml -q",
+      "exitCode": 0,
+      "tests": 28,
+      "scope": "Middleware regression including source-task mismatch refusal; separate from API cases"
+    },
+    {
+      "command": "pnpm --filter @repo/api lint (initial)",
+      "exitCode": 1,
+      "evidence": "api-lint-first-failure.log",
+      "scope": "Forbidden new chat_threads reader query; reverted, no whitelist expansion"
+    },
+    {
+      "command": "pnpm --filter @repo/api lint; pnpm --filter @repo/api typecheck; pnpm --filter web typecheck",
+      "exitCode": 0,
+      "scope": "Runtime-freeze byte-equivalent tests corrected only literal size fixture; final same-freeze API check will be recorded separately"
+    },
+    {
+      "command": "components final attempt before fixture correction",
+      "exitCode": 1,
+      "testsPassed": 42,
+      "testsFailed": 1,
+      "evidence": "components-size-fixture-failure.log",
+      "scope": "Schema-invalid oversize test fixture; fixed input, retained schema and budget"
+    },
+    {
+      "command": "pnpm --filter @repo/api exec tsx scripts/work-stack-gates.ts --entity S010 --json",
+      "exitCode": 1,
+      "evidence": "s010-source-gates.log",
+      "scope": "Formal G3/G5 red; no suite tag/threshold/baseline changes"
+    },
+    {
+      "command": "pnpm --filter @repo/api typecheck (final frozen f631f3bd)",
+      "exitCode": 0,
+      "evidence": "api-typecheck-final.log"
+    },
+    {
+      "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash browser.sh",
+      "exitCode": 0,
+      "tests": 19,
+      "evidence": "browser-summary.json",
+      "scope": "17 prior regressions + D0361/D0401; controlled upstream, real browser/API/PG/artifacts; no genuine model/external service quality claim"
+    },
+    {
+      "command": "node --test roles/journey-evidence.test.mjs",
+      "exitCode": 0,
+      "tests": 12,
+      "scope": "Evidence infrastructure separate from product tests"
+    },
+    {
+      "command": "node skills-all/generate-inventory.mjs --check",
+      "exitCode": 0,
+      "scope": "Existing strict machine inventory byte-match, not an all200 Runtime run"
+    },
+    {
+      "command": "node roles/generate-baseline.mjs; node roles/generate-baseline.mjs --check",
+      "exitCode": 0,
+      "evidence": "roles-check.log"
+    }
+  ],
+  "browserRawFiles": {
+    "traces": 19,
+    "pngIncludingAttachmentDuplicates": 253
+  }
+}

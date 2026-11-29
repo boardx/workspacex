@@ -1,0 +1,82 @@
+TAP version 13
+# Subtest: a catalog identity or absent report never becomes a journey pass
+ok 1 - a catalog identity or absent report never becomes a journey pass
+  ---
+  duration_ms: 0.981294
+  type: 'test'
+  ...
+# Subtest: controlled successful flow remains blocked for qualification, isolation and real quality
+ok 2 - controlled successful flow remains blocked for qualification, isolation and real quality
+  ---
+  duration_ms: 0.279333
+  type: 'test'
+  ...
+# Subtest: another role cannot reuse a successful report
+ok 3 - another role cannot reuse a successful report
+  ---
+  duration_ms: 0.118626
+  type: 'test'
+  ...
+# Subtest: freshly generated replacement is not refresh persistence
+ok 4 - freshly generated replacement is not refresh persistence
+  ---
+  duration_ms: 0.095271
+  type: 'test'
+  ...
+# Subtest: shared generic content is detected across roles despite different storage hashes
+ok 5 - shared generic content is detected across roles despite different storage hashes
+  ---
+  duration_ms: 1.161341
+  type: 'test'
+  ...
+# Subtest: qualification of another digest cannot qualify the executed version
+ok 6 - qualification of another digest cannot qualify the executed version
+  ---
+  duration_ms: 0.199416
+  type: 'test'
+  ...
+# Subtest: a manifest/content digest cannot be substituted for a runtime instruction digest
+ok 7 - a manifest/content digest cannot be substituted for a runtime instruction digest
+  ---
+  duration_ms: 0.220587
+  type: 'test'
+  ...
+# Subtest: candidate product evidence never qualifies an installed role
+ok 8 - candidate product evidence never qualifies an installed role
+  ---
+  duration_ms: 0.378351
+  type: 'test'
+  ...
+# Subtest: candidate kernel or source existence without product evidence remains NOT_RUN
+ok 9 - candidate kernel or source existence without product evidence remains NOT_RUN
+  ---
+  duration_ms: 0.507552
+  type: 'test'
+  ...
+# Subtest: failed browser result or borrowed role identity cannot pass a candidate product journey
+ok 10 - failed browser result or borrowed role identity cannot pass a candidate product journey
+  ---
+  duration_ms: 0.668931
+  type: 'test'
+  ...
+# Subtest: candidate output replacement or missing native storage audit is refused
+ok 11 - candidate output replacement or missing native storage audit is refused
+  ---
+  duration_ms: 0.311471
+  type: 'test'
+  ...
+# Subtest: candidate flags cannot silently promote installation or Skill qualification
+ok 12 - candidate flags cannot silently promote installation or Skill qualification
+  ---
+  duration_ms: 1.391601
+  type: 'test'
+  ...
+1..12
+# tests 12
+# suites 0
+# pass 12
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 89.986174

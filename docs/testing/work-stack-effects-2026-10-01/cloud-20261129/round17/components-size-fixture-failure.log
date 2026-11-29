@@ -1,0 +1,366 @@
+[stack-admission] load1=1.40 cores=5 perCore=0.28 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx1lpj81-709f3841-4dc5cad89fc2 db=wsx_4dc5cad89fc29355d941 compose=wsx-4dc5cad89fc29355d941 pg=20152 redis=21152 api=24152 web=25152 sandbox=26152 model=27152 deep-agent=28152 asr=29152 vision=30152 loopback-sandbox=31152 mail=19152
+ Network wsx-4dc5cad89fc29355d941_default  Creating
+ Network wsx-4dc5cad89fc29355d941_default  Created
+ Container wsx-4dc5cad89fc29355d941-minio-1  Creating
+ Container wsx-4dc5cad89fc29355d941-redis-1  Creating
+ Container wsx-4dc5cad89fc29355d941-postgres-1  Creating
+ Container wsx-4dc5cad89fc29355d941-redis-1  Created
+ Container wsx-4dc5cad89fc29355d941-minio-1  Created
+ Container wsx-4dc5cad89fc29355d941-postgres-1  Created
+ Container wsx-4dc5cad89fc29355d941-minio-1  Starting
+ Container wsx-4dc5cad89fc29355d941-redis-1  Starting
+ Container wsx-4dc5cad89fc29355d941-postgres-1  Starting
+ Container wsx-4dc5cad89fc29355d941-postgres-1  Started
+ Container wsx-4dc5cad89fc29355d941-minio-1  Started
+ Container wsx-4dc5cad89fc29355d941-redis-1  Started
+ Container wsx-4dc5cad89fc29355d941-redis-1  Waiting
+ Container wsx-4dc5cad89fc29355d941-postgres-1  Waiting
+ Container wsx-4dc5cad89fc29355d941-minio-1  Waiting
+ Container wsx-4dc5cad89fc29355d941-redis-1  Healthy
+ Container wsx-4dc5cad89fc29355d941-minio-1  Healthy
+ Container wsx-4dc5cad89fc29355d941-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_4dc5cad89fc29355d941 capacity=100 current=6 required=32
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"http exception","traceId":"eca23295-359b-4ab2-9496-08342d61bd1a","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:130:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"6cec2b5e-bae9-4a42-8ee9-f271099d4cdf","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:130:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"7bf91e73-b13a-490b-9c4b-64dbb2241dda","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:130:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"fe12e93b-1ae1-479f-ba80-5ff373ea594b","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:130:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"2e2e7a86-8965-4394-9161-5db9117cf883","detail":{"name":"BadRequestException","message":"Bad Request Exception","stack":"BadRequestException: Bad Request Exception\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:92:132)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"e23d3a9b-8115-4ae9-809c-740b98e2ee9b","detail":{"name":"BadRequestException","message":"Bad Request Exception","stack":"BadRequestException: Bad Request Exception\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:92:132)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"69e75767-aae8-4976-a2c4-079e3d111060","detail":{"name":"BadRequestException","message":"Bad Request Exception","stack":"BadRequestException: Bad Request Exception\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:92:132)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"b0dbc725-4da0-4186-be64-24d97be80781","detail":{"name":"UnauthorizedException","message":"run_control_unauthorized","stack":"UnauthorizedException: run_control_unauthorized\n    at RunInterjectionController.assertInternalKey (/workspace/workspacex/apps/api/src/interface/controllers/run-interjection.controller.ts:26:13)\n    at RunInterjectionController.checkTool (/workspace/workspacex/apps/api/src/interface/controllers/run-interjection.controller.ts:34:10)\n    at /workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/router/router-execution-context.js:38:29\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+ ❯ tests/files/s010-caller-coexistence.test.ts (3 tests | 1 failed) 42740ms
+   ✓ D001/D007 old and new exact versions execute through normal caller while preserving legacy bytes 539ms
+   × native S010 authority refuses ambiguous immutable versions before dispatch and preserves exact single-version behavior 2775ms
+     → [
+  {
+    "code": "too_big",
+    "maximum": 200,
+    "type": "string",
+    "inclusive": true,
+    "exact": false,
+    "message": "String must contain at most 200 character(s)",
+    "path": [
+      "declaredRisks",
+      0,
+      "cause"
+    ]
+  },
+  {
+    "code": "too_big",
+    "maximum": 200,
+    "type": "string",
+    "inclusive": true,
+    "exact": false,
+    "message": "String must contain at most 200 character(s)",
+    "path": [
+      "declaredRisks",
+      1,
+      "cause"
+    ]
+  },
+  {
+    "code": "too_big",
+    "maximum": 200,
+    "type": "string",
+    "inclusive": true,
+    "exact": false,
+    "message": "String must contain at most 200 character(s)",
+    "path": [
+      "declaredRisks",
+      2,
+      "cause"
+    ]
+  },
+  {
+    "code": "too_big",
+    "maximum": 200,
+    "type": "string",
+    "inclusive": true,
+    "exact": false,
+    "message": "String must contain at most 200 character(s)",
+    "path": [
+      "declaredRisks",
+      3,
+      "cause"
+    ]
+  },
+  {
+    "code": "too_big",
+    "maximum": 200,
+    "type": "string",
+    "inclusive": true,
+    "exact": false,
+    "message": "String must contain at most 200 character(s)",
+    "path": [
+      "declaredRisks",
+      4,
+      "cause"
+    ]
+  },
+  {
+    "code": "too_big",
+    "maximum": 200,
+    "type": "string",
+    "inclusive": true,
+    "exact": false,
+    "message": "String must contain at most 200 character(s)",
+    "path": [
+      "declaredRisks",
+      5,
+      "cause"
+    ]
+  },
+  {
+    "code": "too_big",
+    "maximum": 200,
+    "type": "string",
+    "inclusive": true,
+    "exact": false,
+    "message": "String must contain at most 200 character(s)",
+    "path": [
+      "declaredRisks",
+      6,
+      "cause"
+    ]
+  },
+  {
+    "code": "too_big",
+    "maximum": 200,
+    "type": "string",
+    "inclusive": true,
+    "exact": false,
+    "message": "String must contain at most 200 character(s)",
+    "path": [
+      "declaredRisks",
+      7,
+      "cause"
+    ]
+  },
+  {
+    "code": "too_big",
+    "maximum": 200,
+    "type": "string",
+    "inclusive": true,
+    "exact": false,
+    "message": "String must contain at most 200 character(s)",
+    "path": [
+      "declaredRisks",
+      8,
+      "cause"
+    ]
+  }
+]
+stderr | tests/agent-run/parent-run-control.test.ts > binds once permission to real call, args and attempt; repeats are idempotent but other identities are refused
+[tool-approval] once refused: call_mismatch
+
+stderr | tests/agent-run/parent-run-control.test.ts > binds once permission to real call, args and attempt; repeats are idempotent but other identities are refused
+[tool-approval] once refused: digest_mismatch
+
+stderr | tests/agent-run/parent-run-control.test.ts > binds once permission to real call, args and attempt; repeats are idempotent but other identities are refused
+[tool-approval] once refused: permission_mismatch
+
+stderr | tests/agent-run/parent-run-control.test.ts > binds once permission to real call, args and attempt; repeats are idempotent but other identities are refused
+[tool-approval] once refused: attempt_mismatch
+
+stderr | tests/agent-run/parent-run-control.test.ts > edited approval accepts only the explicitly edited arguments
+[tool-approval] once refused: digest_mismatch
+
+ ✓ tests/agent-run/parent-run-control.test.ts (10 tests) 3172ms
+   ✓ binds once permission to real call, args and attempt; repeats are idempotent but other identities are refused 714ms
+   ✓ edited approval accepts only the explicitly edited arguments 313ms
+   ✓ explicit denial beats existing grant even when call identity is omitted or changed 380ms
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"contract validation failed","traceId":"9a782935-589c-4cdc-9d6d-8b9cf777999a","detail":{"name":"ContractValidationError","message":"validation_failed","stack":"ContractValidationError: validation_failed\n    at ZodBodyPipe.transform (/workspace/workspacex/apps/api/src/interface/pipes/zod-body.pipe.ts:41:11)\n    at /workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/pipes/pipes-consumer.js:16:33\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"e1318aad-c492-426e-aeb3-80eabf26a69f","detail":{"name":"BadRequestException","message":"Bad Request Exception","stack":"BadRequestException: Bad Request Exception\n    at QualityCandidatesController.fail (/workspace/workspacex/apps/api/src/interface/controllers/quality-candidates.controller.ts:9:308)\n    at QualityCandidatesController.create (/workspace/workspacex/apps/api/src/interface/controllers/quality-candidates.controller.ts:11:324)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"contract validation failed","traceId":"93661c4c-a038-43b8-b55e-e92f425d5ae3","detail":{"name":"ContractValidationError","message":"validation_failed","stack":"ContractValidationError: validation_failed\n    at ZodBodyPipe.transform (/workspace/workspacex/apps/api/src/interface/pipes/zod-body.pipe.ts:41:11)\n    at /workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/pipes/pipes-consumer.js:16:33\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"34767438-01f4-4ef3-bba0-6e1a6a930cad","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at QualityCandidatesController.fail (/workspace/workspacex/apps/api/src/interface/controllers/quality-candidates.controller.ts:9:157)\n    at QualityCandidatesController.create (/workspace/workspacex/apps/api/src/interface/controllers/quality-candidates.controller.ts:11:324)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"b806a7e8-0a35-4247-be19-3483b2ebcc9c","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at QualityCandidatesController.fail (/workspace/workspacex/apps/api/src/interface/controllers/quality-candidates.controller.ts:9:157)\n    at QualityCandidatesController.create (/workspace/workspacex/apps/api/src/interface/controllers/quality-candidates.controller.ts:11:324)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"fdbd6f59-fdd9-423b-ae1a-93eb604a59d9","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at QualityCandidatesController.fail (/workspace/workspacex/apps/api/src/interface/controllers/quality-candidates.controller.ts:9:157)\n    at QualityCandidatesController.read (/workspace/workspacex/apps/api/src/interface/controllers/quality-candidates.controller.ts:13:215)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"8d8dae53-ca4e-46e0-9366-40e119708a61","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at QualityCandidatesController.fail (/workspace/workspacex/apps/api/src/interface/controllers/quality-candidates.controller.ts:9:157)\n    at QualityCandidatesController.create (/workspace/workspacex/apps/api/src/interface/controllers/quality-candidates.controller.ts:11:324)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"3c166a84-de33-4b2b-bb13-0b752964fbdc","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at QualityCandidatesController.fail (/workspace/workspacex/apps/api/src/interface/controllers/quality-candidates.controller.ts:9:157)\n    at QualityCandidatesController.read (/workspace/workspacex/apps/api/src/interface/controllers/quality-candidates.controller.ts:13:215)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"1d73851c-3e70-4ebd-b3c5-a784bf51283f","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at QualityCandidatesController.fail (/workspace/workspacex/apps/api/src/interface/controllers/quality-candidates.controller.ts:9:157)\n    at QualityCandidatesController.create (/workspace/workspacex/apps/api/src/interface/controllers/quality-candidates.controller.ts:11:324)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"1a1ed7d5-df8a-4f4a-b1ee-f5c274549090","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at QualityCandidatesController.fail (/workspace/workspacex/apps/api/src/interface/controllers/quality-candidates.controller.ts:9:157)\n    at QualityCandidatesController.read (/workspace/workspacex/apps/api/src/interface/controllers/quality-candidates.controller.ts:13:215)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"contract validation failed","traceId":"8669ed56-9599-49bc-96a9-5648e3c3aefd","detail":{"name":"ContractValidationError","message":"validation_failed","stack":"ContractValidationError: validation_failed\n    at ZodBodyPipe.transform (/workspace/workspacex/apps/api/src/interface/pipes/zod-body.pipe.ts:41:11)\n    at /workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/pipes/pipes-consumer.js:16:33\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"57881432-29d9-4e44-98f0-7a38c0b503b2","detail":{"name":"BadRequestException","message":"Bad Request Exception","stack":"BadRequestException: Bad Request Exception\n    at QualityCandidatesController.fail (/workspace/workspacex/apps/api/src/interface/controllers/quality-candidates.controller.ts:9:308)\n    at QualityCandidatesController.create (/workspace/workspacex/apps/api/src/interface/controllers/quality-candidates.controller.ts:11:324)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"93a6e180-84fc-4a1f-ad03-f301446bcf72","detail":{"name":"NotFoundException","message":"Not Found Exception","stack":"NotFoundException: Not Found Exception\n    at QualityCandidatesController.fail (/workspace/workspacex/apps/api/src/interface/controllers/quality-candidates.controller.ts:9:234)\n    at QualityCandidatesController.read (/workspace/workspacex/apps/api/src/interface/controllers/quality-candidates.controller.ts:13:215)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+ ✓ tests/files/quality-candidates-http.test.ts (5 tests) 7113ms
+   ✓ D036 independent business variants persist distinct artifacts and execution audit 484ms
+   ✓ D036 role/version and project boundaries retain current Files authorization 499ms
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"contract validation failed","traceId":"28a73926-39d6-4e61-b88b-c0bb18fb5a82","detail":{"name":"ContractValidationError","message":"validation_failed","stack":"ContractValidationError: validation_failed\n    at ZodBodyPipe.transform (/workspace/workspacex/apps/api/src/interface/pipes/zod-body.pipe.ts:41:11)\n    at /workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/pipes/pipes-consumer.js:16:33\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"0feae220-9448-4c6a-bead-6a1c0f99550e","detail":{"name":"BadRequestException","message":"Bad Request Exception","stack":"BadRequestException: Bad Request Exception\n    at AnalyticsCandidatesController.fail (/workspace/workspacex/apps/api/src/interface/controllers/analytics-candidates.controller.ts:9:316)\n    at AnalyticsCandidatesController.create (/workspace/workspacex/apps/api/src/interface/controllers/analytics-candidates.controller.ts:11:324)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"contract validation failed","traceId":"9a5ca189-0bce-4d1d-a0bc-cee3497dfff7","detail":{"name":"ContractValidationError","message":"validation_failed","stack":"ContractValidationError: validation_failed\n    at ZodBodyPipe.transform (/workspace/workspacex/apps/api/src/interface/pipes/zod-body.pipe.ts:41:11)\n    at /workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/pipes/pipes-consumer.js:16:33\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"8385c491-ce16-4f5e-8a62-7eb54f7d6161","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at AnalyticsCandidatesController.fail (/workspace/workspacex/apps/api/src/interface/controllers/analytics-candidates.controller.ts:9:161)\n    at AnalyticsCandidatesController.create (/workspace/workspacex/apps/api/src/interface/controllers/analytics-candidates.controller.ts:11:324)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"eb0a1677-9fdc-403e-99af-de27a480a130","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at AnalyticsCandidatesController.fail (/workspace/workspacex/apps/api/src/interface/controllers/analytics-candidates.controller.ts:9:161)\n    at AnalyticsCandidatesController.create (/workspace/workspacex/apps/api/src/interface/controllers/analytics-candidates.controller.ts:11:324)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"51a64080-8d44-48db-862d-73908529020e","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at AnalyticsCandidatesController.fail (/workspace/workspacex/apps/api/src/interface/controllers/analytics-candidates.controller.ts:9:161)\n    at AnalyticsCandidatesController.read (/workspace/workspacex/apps/api/src/interface/controllers/analytics-candidates.controller.ts:13:215)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"3d0ccb59-ee5b-4ea9-b1ae-1cf34495a13f","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at AnalyticsCandidatesController.fail (/workspace/workspacex/apps/api/src/interface/controllers/analytics-candidates.controller.ts:9:161)\n    at AnalyticsCandidatesController.create (/workspace/workspacex/apps/api/src/interface/controllers/analytics-candidates.controller.ts:11:324)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"d2a51a97-af2c-4004-9fbd-d8e794cec0c2","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at AnalyticsCandidatesController.fail (/workspace/workspacex/apps/api/src/interface/controllers/analytics-candidates.controller.ts:9:161)\n    at AnalyticsCandidatesController.read (/workspace/workspacex/apps/api/src/interface/controllers/analytics-candidates.controller.ts:13:215)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"fcd4ed43-ff27-40f8-ba80-ee8c6a88bb39","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at AnalyticsCandidatesController.fail (/workspace/workspacex/apps/api/src/interface/controllers/analytics-candidates.controller.ts:9:161)\n    at AnalyticsCandidatesController.create (/workspace/workspacex/apps/api/src/interface/controllers/analytics-candidates.controller.ts:11:324)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"78a9a00c-cbab-489f-8b3d-40b484ef8c2c","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at AnalyticsCandidatesController.fail (/workspace/workspacex/apps/api/src/interface/controllers/analytics-candidates.controller.ts:9:161)\n    at AnalyticsCandidatesController.read (/workspace/workspacex/apps/api/src/interface/controllers/analytics-candidates.controller.ts:13:215)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"contract validation failed","traceId":"1eb90021-febd-40d2-a29c-4d89d54bb8f1","detail":{"name":"ContractValidationError","message":"validation_failed","stack":"ContractValidationError: validation_failed\n    at ZodBodyPipe.transform (/workspace/workspacex/apps/api/src/interface/pipes/zod-body.pipe.ts:41:11)\n    at /workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/pipes/pipes-consumer.js:16:33\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"3a7a1aa4-550d-4c99-a71b-6054de41e47c","detail":{"name":"BadRequestException","message":"Bad Request Exception","stack":"BadRequestException: Bad Request Exception\n    at AnalyticsCandidatesController.fail (/workspace/workspacex/apps/api/src/interface/controllers/analytics-candidates.controller.ts:9:316)\n    at AnalyticsCandidatesController.create (/workspace/workspacex/apps/api/src/interface/controllers/analytics-candidates.controller.ts:11:324)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"0e2b1156-99b6-44a7-acbc-9afa21af4151","detail":{"name":"NotFoundException","message":"Not Found Exception","stack":"NotFoundException: Not Found Exception\n    at AnalyticsCandidatesController.fail (/workspace/workspacex/apps/api/src/interface/controllers/analytics-candidates.controller.ts:9:240)\n    at AnalyticsCandidatesController.read (/workspace/workspacex/apps/api/src/interface/controllers/analytics-candidates.controller.ts:13:215)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+ ✓ tests/files/analytics-candidates-http.test.ts (5 tests) 6057ms
+ ✓ tests/agent-run/run-control-unit.test.ts (6 tests) 10ms
+ ✓ tests/work-content/fmea-review.test.ts (5 tests) 7ms
+ ✓ tests/work-content/metric-denominators.test.ts (5 tests) 7ms
+ ✓ tests/work-eval/s010-runtime-subject.test.ts (4 tests) 6ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/files/s010-caller-coexistence.test.ts > native S010 authority refuses ambiguous immutable versions before dispatch and preserves exact single-version behavior
+ZodError: [
+  {
+    "code": "too_big",
+    "maximum": 200,
+    "type": "string",
+    "inclusive": true,
+    "exact": false,
+    "message": "String must contain at most 200 character(s)",
+    "path": [
+      "declaredRisks",
+      0,
+      "cause"
+    ]
+  },
+  {
+    "code": "too_big",
+    "maximum": 200,
+    "type": "string",
+    "inclusive": true,
+    "exact": false,
+    "message": "String must contain at most 200 character(s)",
+    "path": [
+      "declaredRisks",
+      1,
+      "cause"
+    ]
+  },
+  {
+    "code": "too_big",
+    "maximum": 200,
+    "type": "string",
+    "inclusive": true,
+    "exact": false,
+    "message": "String must contain at most 200 character(s)",
+    "path": [
+      "declaredRisks",
+      2,
+      "cause"
+    ]
+  },
+  {
+    "code": "too_big",
+    "maximum": 200,
+    "type": "string",
+    "inclusive": true,
+    "exact": false,
+    "message": "String must contain at most 200 character(s)",
+    "path": [
+      "declaredRisks",
+      3,
+      "cause"
+    ]
+  },
+  {
+    "code": "too_big",
+    "maximum": 200,
+    "type": "string",
+    "inclusive": true,
+    "exact": false,
+    "message": "String must contain at most 200 character(s)",
+    "path": [
+      "declaredRisks",
+      4,
+      "cause"
+    ]
+  },
+  {
+    "code": "too_big",
+    "maximum": 200,
+    "type": "string",
+    "inclusive": true,
+    "exact": false,
+    "message": "String must contain at most 200 character(s)",
+    "path": [
+      "declaredRisks",
+      5,
+      "cause"
+    ]
+  },
+  {
+    "code": "too_big",
+    "maximum": 200,
+    "type": "string",
+    "inclusive": true,
+    "exact": false,
+    "message": "String must contain at most 200 character(s)",
+    "path": [
+      "declaredRisks",
+      6,
+      "cause"
+    ]
+  },
+  {
+    "code": "too_big",
+    "maximum": 200,
+    "type": "string",
+    "inclusive": true,
+    "exact": false,
+    "message": "String must contain at most 200 character(s)",
+    "path": [
+      "declaredRisks",
+      7,
+      "cause"
+    ]
+  },
+  {
+    "code": "too_big",
+    "maximum": 200,
+    "type": "string",
+    "inclusive": true,
+    "exact": false,
+    "message": "String must contain at most 200 character(s)",
+    "path": [
+      "declaredRisks",
+      8,
+      "cause"
+    ]
+  }
+]
+ ❯ Object.get error [as error] ../../node_modules/.pnpm/zod@3.25.76/node_modules/zod/v3/types.js:39:31
+ ❯ ZodObject.parse ../../node_modules/.pnpm/zod@3.25.76/node_modules/zod/v3/types.js:114:22
+ ❯ tests/files/s010-caller-coexistence.test.ts:61:131
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed | 7 passed (8)
+      Tests  1 failed | 42 passed (43)
+   Start at  08:52:48
+   Duration  65.91s (transform 13.31s, setup 52ms, collect 4.13s, tests 59.11s, environment 1ms, prepare 376ms)
+
+JSON report written to /tmp/workspacex-r17-components-summary.json
+[db-isolation] db=wsx_4dc5cad89fc29355d941 peak_connections=8
+undefined
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: vitest run tests/files/quality-candidates-http.test.ts tests/files/analytics-candidates-http.test.ts tests/work-content/fmea-review.test.ts tests/work-content/metric-denominators.test.ts tests/files/s010-caller-coexistence.test.ts tests/agent-run/parent-run-control.test.ts tests/agent-run/run-control-unit.test.ts tests/work-eval/s010-runtime-subject.test.ts --maxWorkers=1 --minWorkers=1 --reporter=default --reporter=json --outputFile=/tmp/workspacex-r17-components-summary.json
+[timing] bash /tmp/workspacex-r17-components.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：1m17s
+  清理：1s
+  总计：1m18s
