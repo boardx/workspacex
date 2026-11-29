@@ -1,0 +1,46 @@
+[
+  {
+    "run": "firstFailed",
+    "trace": "first-browser-failure/browser/grant-candidate-journey-D0-d2839-mutable-readback-and-denial-r10-grant-candidate/trace.zip",
+    "fundingClicks": 1,
+    "missingSelectionClicks": 0,
+    "actions": [
+      {
+        "method": "click",
+        "params": {
+          "selector": "internal:testid=[data-testid=\"grant-funding\"s]",
+          "strict": true
+        }
+      }
+    ]
+  },
+  {
+    "run": "final",
+    "trace": "browser/grant-candidate-journey-D0-d2839-mutable-readback-and-denial-r10-grant-candidate/trace.zip",
+    "fundingClicks": 2,
+    "missingSelectionClicks": 1,
+    "actions": [
+      {
+        "method": "click",
+        "params": {
+          "selector": "internal:testid=[data-testid=\"grant-funding\"s]",
+          "strict": true
+        }
+      },
+      {
+        "method": "click",
+        "params": {
+          "selector": "internal:testid=[data-testid=\"grant-funding\"s]",
+          "strict": true
+        }
+      },
+      {
+        "method": "click",
+        "params": {
+          "selector": "internal:role=menuitemradio[name=\"证据缺失\"s]",
+          "strict": true
+        }
+      }
+    ]
+  }
+]

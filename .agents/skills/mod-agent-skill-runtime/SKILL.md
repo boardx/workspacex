@@ -55,6 +55,7 @@ MCP 接线、模型路由、context-pack、provenance；不含对话 UI 本身�
 3. 交付：`verify --sprint` 门控；PR 描述里写清对上述契约的影响面。
 
 ## 踩坑与经验（append-only，最新在上）
+- 2026-11-29：原生MCP组合根可注入传输，但必须保留同一冻结、逐次许可与回执管线；canonical配置名与runtime toolName由runtimeDescriptor单源转换，不能混用。Skill试跑的固定整包/真实进程/持久化成功仍不替代G3–G5，真实版本门拒绝与HTTP409要分别留证（[CLOUD-R10](../../../docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round10/README.md)）。
 - 2026-11-29：新增具名候选包时，schema证据的新鲜度必须同时核对来源路径集合与每份字节摘要；旧空sources不能以every空真值继续证明缺包。真实executeScript进程执行仅证明L2，不能代替L1网络隔离、正式SkillRuntime或G5；候选组件与已安装角色旅程分开计数（[CLOUD-R9证据](../../../docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round9/README.md)）。
 - 2026-11-20：阶段 Skill 的“学生先做”原则需补可操作的空白开场、按已有材料续接、单项修订及显式成果确认；固定包升级必须保留旧字节与旧线程 pin，并追加可信上下文坐标。指令检查、独立 agent 作答与真实原生模型验收分别留证，不能相互替代（[六步交互修订](../../../docs/evidence/aidt-native/skill-ux-20261120/README.md)；关联 PR #6767）。
 - 2026-11-18（#6715）：AIDT 已改为全环境默认可见并自动引导技能包；旧 Web/API 模块开关不再隐藏它，发布工作流不再提供 opt-in 或历史配置激活选项。入口可见性不替代原有组织/项目鉴权，复用旧 immutable tag 也不会更新旧镜像代码。

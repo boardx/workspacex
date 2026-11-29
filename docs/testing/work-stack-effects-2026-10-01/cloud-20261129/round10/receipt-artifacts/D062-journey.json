@@ -1,0 +1,293 @@
+{
+  "roleRef": "D062",
+  "originalId": "human/62",
+  "candidateOnly": true,
+  "officialAgentInstalled": false,
+  "qualifiedSkill": false,
+  "nativeAgentSession": false,
+  "first": {
+    "artifactId": "517c337b-bc20-4ca5-9c63-036a851b5c39",
+    "versionId": "17b2d8a6-d94f-4387-b9ae-f996e199220c",
+    "versionNumber": 1,
+    "contentHash": "bc10d94e904c2ff1ef7b16d79fe28ed1461c995cc559c7a42edfb3b41a443793",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D062",
+      "originalId": "human/62",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D062/grant-eligibility-milestones",
+        "roleRef": "D062",
+        "version": "1.0.0",
+        "sourceDigest": "09f90997f7c3df658d41ba88baebed8cde6919fdc86ad85407f1d1bee37ce789",
+        "adapterDigest": "c52077a7235f24f1a050812568b8971048a150d3781aa13cd4a7b38d127493d0",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-w9-ac8c021f-0e2d4899a4c7",
+      "actorId": "user-fullstack-member-w9-ac8c021f-0e2d4899a4c7",
+      "input": {
+        "roleRef": "D062",
+        "projectId": "project-fullstack-w9-ac8c021f-0e2d4899a4c7",
+        "sourceProjectId": "project-fullstack-w9-ac8c021f-0e2d4899a4c7",
+        "executorVersion": "1.0.0",
+        "executorDigest": "09f90997f7c3df658d41ba88baebed8cde6919fdc86ad85407f1d1bee37ce789",
+        "syntheticOnly": true,
+        "programRef": "synthetic-program",
+        "startDate": "2026-11-01",
+        "deadline": "2026-11-15",
+        "requirements": [
+          "registered",
+          "matchFunding"
+        ],
+        "applicant": {
+          "registered": true,
+          "matchFunding": null
+        },
+        "milestones": [
+          {
+            "id": "prepare",
+            "days": 10,
+            "dependsOn": []
+          },
+          {
+            "id": "submit",
+            "days": 10,
+            "dependsOn": [
+              "prepare"
+            ]
+          }
+        ]
+      },
+      "inputDigest": "0a32dd2eb1acddddbda185af78e19ec1c8b8a30f92f94b7a6d065efa2f7b097c",
+      "markdown": "# 资助资格与里程碑草稿（待人工审核）\n\n项目：synthetic-program；开始：2026-11-01；截止：2026-11-15。\n\n声明资格：undetermined。false与缺失证据独立列出；不是机构作出的资格决定，不提交申请。\n\n| 要求 | 声明/证据状态 |\n|---|---|\n| registered | declared_met |\n| matchFunding | evidence_missing |\n\n时程采用UTC日历天、前置完成后开始（可并行），不包含节假日或资源可用性。\n\n| 里程碑 | 前置 | 开始 | 完成 | 超期 |\n|---|---|---|---|---|\n| prepare |  | 2026-11-01 | 2026-11-11 | 否 |\n| submit | prepare | 2026-11-11 | 2026-11-21 | 是 |\n",
+      "markdownDigest": "f27d42eddcb52ce6c9b8b4b00921ddaec9d52873947a243cfe359d443ebb7959",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T05:43:56.186Z"
+    }
+  },
+  "corrected": {
+    "artifactId": "390ddad7-34db-43a3-88c8-94293dde6f58",
+    "versionId": "7f35ec3c-bd4c-4c90-908f-0860e88a5131",
+    "versionNumber": 1,
+    "contentHash": "dc8aa676e11e3cdd9b3139dd41f4554d4138a20a18ef127f366926c9874d85a9",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D062",
+      "originalId": "human/62",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D062/grant-eligibility-milestones",
+        "roleRef": "D062",
+        "version": "1.0.0",
+        "sourceDigest": "09f90997f7c3df658d41ba88baebed8cde6919fdc86ad85407f1d1bee37ce789",
+        "adapterDigest": "c52077a7235f24f1a050812568b8971048a150d3781aa13cd4a7b38d127493d0",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-w9-ac8c021f-0e2d4899a4c7",
+      "actorId": "user-fullstack-member-w9-ac8c021f-0e2d4899a4c7",
+      "input": {
+        "roleRef": "D062",
+        "projectId": "project-fullstack-w9-ac8c021f-0e2d4899a4c7",
+        "sourceProjectId": "project-fullstack-w9-ac8c021f-0e2d4899a4c7",
+        "executorVersion": "1.0.0",
+        "executorDigest": "09f90997f7c3df658d41ba88baebed8cde6919fdc86ad85407f1d1bee37ce789",
+        "syntheticOnly": true,
+        "programRef": "synthetic-program",
+        "startDate": "2026-11-01",
+        "deadline": "2026-12-15",
+        "requirements": [
+          "registered",
+          "matchFunding"
+        ],
+        "applicant": {
+          "registered": true,
+          "matchFunding": true
+        },
+        "milestones": [
+          {
+            "id": "prepare",
+            "days": 10,
+            "dependsOn": []
+          },
+          {
+            "id": "submit",
+            "days": 10,
+            "dependsOn": [
+              "prepare"
+            ]
+          }
+        ]
+      },
+      "inputDigest": "6c75f82ee60d9cd5e126fd66ac8b4f24a089d36b3d18a72c39ec275c29292ec8",
+      "markdown": "# 资助资格与里程碑草稿（待人工审核）\n\n项目：synthetic-program；开始：2026-11-01；截止：2026-12-15。\n\n声明资格：declared_conditions_met。false与缺失证据独立列出；不是机构作出的资格决定，不提交申请。\n\n| 要求 | 声明/证据状态 |\n|---|---|\n| registered | declared_met |\n| matchFunding | declared_met |\n\n时程采用UTC日历天、前置完成后开始（可并行），不包含节假日或资源可用性。\n\n| 里程碑 | 前置 | 开始 | 完成 | 超期 |\n|---|---|---|---|---|\n| prepare |  | 2026-11-01 | 2026-11-11 | 否 |\n| submit | prepare | 2026-11-11 | 2026-11-21 | 否 |\n",
+      "markdownDigest": "935f4d98937ec239b02cf527df4996f1dcb2b19528109d6eec2b6f4557992f6c",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T05:43:57.301Z"
+    }
+  },
+  "negative": {
+    "artifactId": "8079ca52-5fc5-4281-8916-2f6e0d3c0ae3",
+    "versionId": "40c0dcc7-436f-426a-aca2-8ab1c60e1d18",
+    "versionNumber": 1,
+    "contentHash": "77ac7c0f9c7adf621a5ec6b9efdc5fec3f84c1d865658cd57b70078d27bbd7b7",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D062",
+      "originalId": "human/62",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D062/grant-eligibility-milestones",
+        "roleRef": "D062",
+        "version": "1.0.0",
+        "sourceDigest": "09f90997f7c3df658d41ba88baebed8cde6919fdc86ad85407f1d1bee37ce789",
+        "adapterDigest": "c52077a7235f24f1a050812568b8971048a150d3781aa13cd4a7b38d127493d0",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-w9-ac8c021f-0e2d4899a4c7",
+      "actorId": "user-fullstack-member-w9-ac8c021f-0e2d4899a4c7",
+      "input": {
+        "roleRef": "D062",
+        "projectId": "project-fullstack-w9-ac8c021f-0e2d4899a4c7",
+        "sourceProjectId": "project-fullstack-w9-ac8c021f-0e2d4899a4c7",
+        "executorVersion": "1.0.0",
+        "executorDigest": "09f90997f7c3df658d41ba88baebed8cde6919fdc86ad85407f1d1bee37ce789",
+        "syntheticOnly": true,
+        "programRef": "synthetic-program",
+        "startDate": "2026-11-01",
+        "deadline": "2026-12-15",
+        "requirements": [
+          "registered",
+          "matchFunding"
+        ],
+        "applicant": {
+          "registered": false,
+          "matchFunding": null
+        },
+        "milestones": [
+          {
+            "id": "prepare",
+            "days": 10,
+            "dependsOn": []
+          },
+          {
+            "id": "submit",
+            "days": 10,
+            "dependsOn": [
+              "prepare"
+            ]
+          }
+        ]
+      },
+      "inputDigest": "819f7ca65908911abdeb9f97fb8682e9301f977d66b195160f3a6fd1cc889b1f",
+      "markdown": "# 资助资格与里程碑草稿（待人工审核）\n\n项目：synthetic-program；开始：2026-11-01；截止：2026-12-15。\n\n声明资格：declared_ineligible。false与缺失证据独立列出；不是机构作出的资格决定，不提交申请。\n\n| 要求 | 声明/证据状态 |\n|---|---|\n| registered | declared_not_met |\n| matchFunding | evidence_missing |\n\n时程采用UTC日历天、前置完成后开始（可并行），不包含节假日或资源可用性。\n\n| 里程碑 | 前置 | 开始 | 完成 | 超期 |\n|---|---|---|---|---|\n| prepare |  | 2026-11-01 | 2026-11-11 | 否 |\n| submit | prepare | 2026-11-11 | 2026-11-21 | 否 |\n",
+      "markdownDigest": "534ec45fb872a3abfea787af85968b43153fab3dc567c8b80494c0eda70228c7",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T05:43:57.975Z"
+    }
+  },
+  "refused": {
+    "status": 403,
+    "body": {
+      "error": "forbidden",
+      "traceId": "7ae2769d-1838-4ed5-83f9-8c9ba3404170",
+      "reasonCode": "GRANT_CANDIDATE_DENIED"
+    }
+  },
+  "audits": [
+    {
+      "actor_id": "user-fullstack-member-w9-ac8c021f-0e2d4899a4c7",
+      "detail": {
+        "action": "grant-candidate-computed",
+        "roleRef": "D062",
+        "executor": {
+          "id": "work-stack/D062/grant-eligibility-milestones",
+          "kind": "repository-native-component",
+          "roleRef": "D062",
+          "version": "1.0.0",
+          "sourceDigest": "09f90997f7c3df658d41ba88baebed8cde6919fdc86ad85407f1d1bee37ce789",
+          "adapterDigest": "c52077a7235f24f1a050812568b8971048a150d3781aa13cd4a7b38d127493d0",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-w9-ac8c021f-0e2d4899a4c7",
+        "versionId": "17b2d8a6-d94f-4387-b9ae-f996e199220c",
+        "contentHash": "bc10d94e904c2ff1ef7b16d79fe28ed1461c995cc559c7a42edfb3b41a443793",
+        "inputDigest": "0a32dd2eb1acddddbda185af78e19ec1c8b8a30f92f94b7a6d065efa2f7b097c",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "17b2d8a6-d94f-4387-b9ae-f996e199220c",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-w9-ac8c021f-0e2d4899a4c7",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-w9-ac8c021f-0e2d4899a4c7",
+      "detail": {
+        "action": "grant-candidate-computed",
+        "roleRef": "D062",
+        "executor": {
+          "id": "work-stack/D062/grant-eligibility-milestones",
+          "kind": "repository-native-component",
+          "roleRef": "D062",
+          "version": "1.0.0",
+          "sourceDigest": "09f90997f7c3df658d41ba88baebed8cde6919fdc86ad85407f1d1bee37ce789",
+          "adapterDigest": "c52077a7235f24f1a050812568b8971048a150d3781aa13cd4a7b38d127493d0",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-w9-ac8c021f-0e2d4899a4c7",
+        "versionId": "7f35ec3c-bd4c-4c90-908f-0860e88a5131",
+        "contentHash": "dc8aa676e11e3cdd9b3139dd41f4554d4138a20a18ef127f366926c9874d85a9",
+        "inputDigest": "6c75f82ee60d9cd5e126fd66ac8b4f24a089d36b3d18a72c39ec275c29292ec8",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "7f35ec3c-bd4c-4c90-908f-0860e88a5131",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-w9-ac8c021f-0e2d4899a4c7",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-w9-ac8c021f-0e2d4899a4c7",
+      "detail": {
+        "action": "grant-candidate-computed",
+        "roleRef": "D062",
+        "executor": {
+          "id": "work-stack/D062/grant-eligibility-milestones",
+          "kind": "repository-native-component",
+          "roleRef": "D062",
+          "version": "1.0.0",
+          "sourceDigest": "09f90997f7c3df658d41ba88baebed8cde6919fdc86ad85407f1d1bee37ce789",
+          "adapterDigest": "c52077a7235f24f1a050812568b8971048a150d3781aa13cd4a7b38d127493d0",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-w9-ac8c021f-0e2d4899a4c7",
+        "versionId": "40c0dcc7-436f-426a-aca2-8ab1c60e1d18",
+        "contentHash": "77ac7c0f9c7adf621a5ec6b9efdc5fec3f84c1d865658cd57b70078d27bbd7b7",
+        "inputDigest": "819f7ca65908911abdeb9f97fb8682e9301f977d66b195160f3a6fd1cc889b1f",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "40c0dcc7-436f-426a-aca2-8ab1c60e1d18",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-w9-ac8c021f-0e2d4899a4c7",
+      "source": "prototype-run"
+    }
+  ],
+  "refreshSameVersion": true,
+  "scope": "real browser/API/PG/ArtifactStore; declared synthetic eligibility and UTC calendar days only"
+}

@@ -1,0 +1,15 @@
+{
+  "sourceCommit": "87f6f98f4dbaf1735a504538c4ca71a09b8c80da",
+  "candidateComponents": {
+    "passed": 35,
+    "failed": 0,
+    "files": 5
+  },
+  "runtimeAndMcp": {
+    "passed": 20,
+    "failed": 0,
+    "files": 4
+  },
+  "setupExpectCounted": false,
+  "qualificationPassInferred": false
+}

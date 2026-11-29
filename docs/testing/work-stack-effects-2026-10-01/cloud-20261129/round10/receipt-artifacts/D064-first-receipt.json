@@ -1,0 +1,54 @@
+{
+  "artifactId": "07f011fd-a3fe-42da-b223-77f1199f14dc",
+  "versionId": "b4641ed5-9530-4c19-abea-73ca3c9d838a",
+  "versionNumber": 1,
+  "contentHash": "159a2f93b805e30c1c74bf4fa5e2b364cd39ee6092a09a4e88f8fed1b05a088b",
+  "run": {
+    "schemaVersion": 1,
+    "roleRef": "D064",
+    "originalId": "human/64",
+    "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+    "executor": {
+      "id": "work-stack/D064/declared-risk-register",
+      "roleRef": "D064",
+      "version": "1.0.0",
+      "sourceDigest": "bc96592f4f927baa9f5cd448b2874159f6d07f3024556695591eb52bad32b7ae",
+      "adapterDigest": "3865ddee57b11bca77ab6740fab6005cdcd584dd07a19921d62b69160f1e54d4",
+      "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+      "kind": "repository-native-component",
+      "skillQualification": "NOT_A_QUALIFIED_SKILL"
+    },
+    "projectId": "project-fullstack-w9-ac8c021f-0e2d4899a4c7",
+    "actorId": "user-fullstack-member-w9-ac8c021f-0e2d4899a4c7",
+    "input": {
+      "projectId": "project-fullstack-w9-ac8c021f-0e2d4899a4c7",
+      "sourceProjectId": "project-fullstack-w9-ac8c021f-0e2d4899a4c7",
+      "executorVersion": "1.0.0",
+      "executorDigest": "bc96592f4f927baa9f5cd448b2874159f6d07f3024556695591eb52bad32b7ae",
+      "syntheticOnly": true,
+      "roleRef": "D064",
+      "registerRef": "synthetic-risk-register",
+      "appetite": {
+        "lowMax": 4,
+        "mediumMax": 12
+      },
+      "risks": [
+        {
+          "riskId": "vendor-outage",
+          "description": "合成供应商服务中断",
+          "sourceRef": "synthetic:dependency-01",
+          "likelihood": 4,
+          "impact": 5,
+          "ownerRef": null,
+          "residual": null
+        }
+      ]
+    },
+    "inputDigest": "24d8b2d5a639a0156df665f917bcb35042ee5beb491a5309f72f4cd3a9a06a13",
+    "markdown": "# 企业风险登记册（待人工审核）\n\n登记册：synthetic-risk-register\n\n分层仅采用输入中声明的1–5量表和阈值，不构成风险接受、控制有效性或治理批准。\n\n| 风险 | 描述 | 固有分数/等级 | 剩余分数/等级 | 责任人 | 待核 | 来源 |\n|---|---|---|---|---|---|---|\n| vendor-outage | 合成供应商服务中断 | 20/high | 未评估 | 待指定 | OWNER_MISSING, RESIDUAL_NOT_ASSESSED, ABOVE_DECLARED_APPETITE | synthetic:dependency-01 |\n",
+    "markdownDigest": "d0fcff73433a0f919221e9b0ed8dab598ece3aced45d62b90507d423cfca274f",
+    "reviewRequired": true,
+    "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+    "createdAt": "2026-11-29T05:43:41.887Z"
+  }
+}

@@ -1,0 +1,8 @@
+# 初始失败与实际处理
+
+- 运行组首次20条中2条失败：新增MCP接线测试错误使用配置canonical全名作为McpInvokeInput.toolName，真实契约regex拒绝。只修测试为runtimeDescriptor(tool).name，不改变产品拒绝、许可或白名单。最终运行组20/20，first-failure原日志/JSON保留。
+- API类型检查首次exit2：隔离导入返回数组启用noUncheckedIndexedAccess，索引可能undefined。测试先检查恰有一个skill/version再取非空值，最终类型检查exit0；原日志保留。
+- API首次lint的design-facet检测将同一超长测试行里的日期15与完整性字样误判为分母硬编码。将测试语句换行，不添加豁免、不改lint规则。该首次完整日志未保存，只有本项观察摘要；最终完整lint原日志保存。
+- 浏览器首次9/10、exit1：第三个D062场景沿用资金条件true，而测试要求同时有明确不满足与缺失证据。执行中修改文件未进入已收集的测试体，错误栈展示新源行不代表新测试执行过。此为测试输入缺陷；原产物正确报告输入中的declared_met。first-browser-failure保留全部原trace/PNG/JSON，不能计D062通过。修正提交bb3222869明确选择资金证据缺失，在全新标准隔离构建中重跑。未降低任何业务断言或更改候选内核。
+
+S086真实资格门失败是预期的产品保护结果，不当作待修的拒绝策略。身份文档前后两份隔离导入的versionId不同、内容digest相同；分别保留原始PG资格记录，未手工改G5或把旧记录迁成新通过。

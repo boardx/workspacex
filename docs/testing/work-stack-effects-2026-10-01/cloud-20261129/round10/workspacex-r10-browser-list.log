@@ -1,0 +1,12 @@
+Listing tests:
+  [release-sales-boundary] › d005-mcp-boundary.spec.ts:21:5 › D005 has no authorized CRM tools; member boundary and refresh preserve the gap
+  [release-research] › w001-browser-journey.spec.ts:54:5 › D003 refuses W001 without creating an instance or charging the funded member
+  [release-research] › w001-browser-journey.spec.ts:86:5 › D002 W001 v3: pinned Skill stages, independent review, saved brief and refresh; distribution held
+  [release-product] › w029-browser-journey.spec.ts:16:5 › W029 direct role launch: real grants, four real approval confirmations, persisted PRD and reload
+  [round6-followup] › followup-credit-boundary.spec.ts:8:5 › D005 chat follow-up preserves unfunded refusal and displays funded synthetic suggestions
+  [r6b-admin-bindings] › agent-tool-binding-requests.spec.ts:27:5 › D005 binding request and independent two-duty countersign: refresh, member denial and no MCP execution
+  [r8-control-workpaper] › control-workpaper-journey.spec.ts:14:5 › D063 candidate: ordinary project member computes distinct workpapers, native artifact persistence, refresh and denied project access
+  [r9-governance-candidates] › governance-candidate-journeys.spec.ts:12:48 › D064 candidate: distinct business inputs, actual native artifacts, refresh and project denial
+  [r9-governance-candidates] › governance-candidate-journeys.spec.ts:12:48 › D061 candidate: distinct business inputs, actual native artifacts, refresh and project denial
+  [r10-grant-candidate] › grant-candidate-journey.spec.ts:12:5 › D062 candidate: missing evidence, declared eligibility, real milestone differences, immutable readback and denial
+Total: 10 tests in 8 files

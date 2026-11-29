@@ -1,0 +1,56 @@
+{
+  "scope": "Kernel injected transport + real PG permissions/receipts + real SDK local HTTPS protocol fixture; not a D005 native UI CRM journey",
+  "records": [
+    {
+      "request": {
+        "orgId": "mcp-wiring-dbfd193f-f43b-49e5-ad27-d3bd5452189b",
+        "attemptId": "run-db19d936-5eba-434d-a97f-0fa81e5a99f0:0",
+        "leaseEpoch": 1,
+        "toolName": "mcp__fixture__query_contact",
+        "toolCallId": "6e65e096-b2df-4f9d-8f93-5cc54b9e1fd9",
+        "toolArgs": {
+          "company": "synthetic-company"
+        }
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "queried synthetic-company"
+          }
+        ],
+        "structuredContent": {
+          "result": "queried synthetic-company"
+        }
+      },
+      "rows": [
+        {
+          "status": "succeeded",
+          "result": {
+            "content": [
+              {
+                "text": "queried synthetic-company",
+                "type": "text"
+              }
+            ],
+            "structuredContent": {
+              "result": "queried synthetic-company"
+            }
+          }
+        }
+      ],
+      "beforeConnections": 4,
+      "afterConnections": 7,
+      "replayMadeNoConnection": true,
+      "initialDeniedBeforeNetwork": true
+    },
+    {
+      "denial": "private-default-or-current-revocation",
+      "connectionsUnchanged": true
+    },
+    {
+      "denial": "private-default-or-current-revocation",
+      "connectionsUnchanged": true
+    }
+  ]
+}

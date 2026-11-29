@@ -1,0 +1,47 @@
+{
+  "artifactId": "a08b5f59-483c-4472-8ce7-25f0853eb6b9",
+  "versionId": "b5c98812-a88f-4695-b6a7-20bb35f3ed2b",
+  "versionNumber": 1,
+  "contentHash": "754bb5d867216de270534ea0f17acfddbe4d2ea4196bbc656920f68ef6de76c1",
+  "run": {
+    "schemaVersion": 1,
+    "roleRef": "D063",
+    "originalId": "human/63",
+    "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+    "executor": {
+      "id": "work-stack/D063/control-field-checks",
+      "version": "1.0.1",
+      "sourceDigest": "bc96592f4f927baa9f5cd448b2874159f6d07f3024556695591eb52bad32b7ae",
+      "adapterDigest": "64bdf8d581ba5d64956eff205091f9a92dbf5fd298e6d4a7979edd1f9622c787",
+      "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+      "kind": "repository-native-component",
+      "skillQualification": "NOT_A_QUALIFIED_SKILL"
+    },
+    "projectId": "project-fullstack-w9-ac8c021f-0e2d4899a4c7",
+    "actorId": "user-fullstack-member-w9-ac8c021f-0e2d4899a4c7",
+    "input": {
+      "projectId": "project-fullstack-w9-ac8c021f-0e2d4899a4c7",
+      "executorDigest": "bc96592f4f927baa9f5cd448b2874159f6d07f3024556695591eb52bad32b7ae",
+      "executorVersion": "1.0.1",
+      "syntheticOnly": true,
+      "engagementRef": "synthetic-browser-audit-02",
+      "controlId": "access-review",
+      "samples": [
+        {
+          "sampleId": "sample-01",
+          "sourceProjectId": "project-fullstack-w9-ac8c021f-0e2d4899a4c7",
+          "sourceRef": "synthetic:sample-01",
+          "approver": "synthetic-reviewer-01",
+          "reviewDate": "2026-11-01",
+          "evidencePresent": true
+        }
+      ]
+    },
+    "inputDigest": "bb744e91d1263e2005c5b5b26aa22560d69a68d7cf6864e218fb883a1a817edc",
+    "markdown": "# 控制测试底稿（待人工审核）\n\n委托：synthetic-browser-audit-02\n\n本底稿只核验声明的样本字段和来源，不构成控制有效性或审计意见。\n\n| 样本 | 控制 | 检查结果 | 缺失字段 | 来源 |\n|---|---|---|---|---|\n| sample-01 | access-review | fields_present_for_sample / DECLARED_FIELD_CHECKS_ONLY |  | synthetic:sample-01 (9d564cd1b3cff1e849a10f8ef62c8de243802980fdd802c171fc9fe5849efca1) |\n",
+    "markdownDigest": "adc54252f848277fd8975496e5af1f4b80c6845ae57033eebba02091b51b997d",
+    "reviewRequired": true,
+    "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+    "createdAt": "2026-11-29T05:43:35.131Z"
+  }
+}

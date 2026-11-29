@@ -1,0 +1,61 @@
+{
+  "anchor": "3a11e83705f67488d55e3d0a6c6ac0ad69fc8f8a",
+  "files": [
+    {
+      "path": "apps/api/src/infrastructure/work-content/pg-control-drafts.ts",
+      "sha256": "64bdf8d581ba5d64956eff205091f9a92dbf5fd298e6d4a7979edd1f9622c787",
+      "byteIdenticalToAnchor": true
+    },
+    {
+      "path": "apps/api/src/infrastructure/work-content/pg-governance-candidates.ts",
+      "sha256": "3865ddee57b11bca77ab6740fab6005cdcd584dd07a19921d62b69160f1e54d4",
+      "byteIdenticalToAnchor": true
+    },
+    {
+      "path": "packages/contracts/src/control-drafts.ts",
+      "sha256": "eaeb87b18176e03fd8467e8983b82dad142ee3adf0352c76389ba0b9f90f7c14",
+      "byteIdenticalToAnchor": true
+    },
+    {
+      "path": "packages/contracts/src/governance-candidates.ts",
+      "sha256": "1358777ac3d922dfe8ea1eeec96087d372e59eed07255d9d2d457cdfc7b4bf54",
+      "byteIdenticalToAnchor": true
+    },
+    {
+      "path": "apps/api/src/domain/work-content/governance-drafts.ts",
+      "sha256": "bc96592f4f927baa9f5cd448b2874159f6d07f3024556695591eb52bad32b7ae",
+      "byteIdenticalToAnchor": true
+    },
+    {
+      "path": "apps/api/src/domain/work-content/policy-program-drafts.ts",
+      "sha256": "09f90997f7c3df658d41ba88baebed8cde6919fdc86ad85407f1d1bee37ce789",
+      "byteIdenticalToAnchor": true
+    },
+    {
+      "path": "skills/starter-packs/work-audit/0.1.0.json",
+      "sha256": "baeb5b57fc8794c4c0ab779448009ca7eb55303e9f0c7a40f2b91fc0f4273f0b",
+      "byteIdenticalToAnchor": true
+    },
+    {
+      "path": "skills/work-audit/audit-support/SKILL.md",
+      "sha256": "998955241f65c377299058d011bcfc342123094ffb3efa7c0f805c80bbb5d611",
+      "byteIdenticalToAnchor": true
+    },
+    {
+      "path": "skills/work-research/risk-assessment/SKILL.md",
+      "sha256": "42f48e5ccdcbad75b4b66847b855719e08a07e934145d941b9d7c4d1a8dcdea1",
+      "byteIdenticalToAnchor": true
+    },
+    {
+      "path": "skills/work-sales/risk-assessment/SKILL.md",
+      "sha256": "42f48e5ccdcbad75b4b66847b855719e08a07e934145d941b9d7c4d1a8dcdea1",
+      "byteIdenticalToAnchor": true
+    },
+    {
+      "path": "pnpm-lock.yaml",
+      "sha256": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+      "byteIdenticalToAnchor": true
+    }
+  ],
+  "oldBranch": "12390756e732057dd459030f4bd5ba6fe3614e76"
+}

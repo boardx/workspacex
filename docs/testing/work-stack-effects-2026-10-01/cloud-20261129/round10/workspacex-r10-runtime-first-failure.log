@@ -1,0 +1,123 @@
+[stack-admission] load1=1.40 cores=5 perCore=0.28 running=1/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx1ebrs3-7cd31eed-00d405cb961b db=wsx_00d405cb961bd7ec6ffa compose=wsx-00d405cb961bd7ec6ffa pg=20115 redis=21115 api=24115 web=25115 sandbox=26115 model=27115 deep-agent=28115 asr=29115 vision=30115 loopback-sandbox=31115 mail=19115
+ Network wsx-00d405cb961bd7ec6ffa_default  Creating
+ Network wsx-00d405cb961bd7ec6ffa_default  Created
+ Container wsx-00d405cb961bd7ec6ffa-minio-1  Creating
+ Container wsx-00d405cb961bd7ec6ffa-redis-1  Creating
+ Container wsx-00d405cb961bd7ec6ffa-postgres-1  Creating
+ Container wsx-00d405cb961bd7ec6ffa-redis-1  Created
+ Container wsx-00d405cb961bd7ec6ffa-minio-1  Created
+ Container wsx-00d405cb961bd7ec6ffa-postgres-1  Created
+ Container wsx-00d405cb961bd7ec6ffa-minio-1  Starting
+ Container wsx-00d405cb961bd7ec6ffa-redis-1  Starting
+ Container wsx-00d405cb961bd7ec6ffa-postgres-1  Starting
+ Container wsx-00d405cb961bd7ec6ffa-minio-1  Started
+ Container wsx-00d405cb961bd7ec6ffa-postgres-1  Started
+ Container wsx-00d405cb961bd7ec6ffa-redis-1  Started
+ Container wsx-00d405cb961bd7ec6ffa-redis-1  Waiting
+ Container wsx-00d405cb961bd7ec6ffa-postgres-1  Waiting
+ Container wsx-00d405cb961bd7ec6ffa-minio-1  Waiting
+ Container wsx-00d405cb961bd7ec6ffa-redis-1  Healthy
+ Container wsx-00d405cb961bd7ec6ffa-minio-1  Healthy
+ Container wsx-00d405cb961bd7ec6ffa-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_00d405cb961bd7ec6ffa capacity=100 current=6 required=32
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+stderr | tests/mcp/mcp-execution-snapshot-real-db.test.ts > shared real authority denies first, grant allows once; receipts refuse replay with changed args or unknown outcome
+[tool-approval] once refused: missing_binding
+
+stderr | tests/mcp/mcp-execution-snapshot-real-db.test.ts > one actual approval remains idempotently valid through predispatch and result rechecks
+[tool-approval] once refused: call_mismatch
+
+{"level":"error","msg":"http exception","traceId":"962541b7-30e5-426a-95bf-45eae5ce5f13","detail":{"name":"UnauthorizedException","message":"Unauthorized","stack":"UnauthorizedException: Unauthorized\n    at McpExecutionSnapshotController.invoke (/workspace/workspacex/apps/api/src/interface/controllers/mcp-execution-snapshot.controller.ts:34:97)\n    at /workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/router/router-execution-context.js:38:29\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"25c98be6-741e-47fa-a6b0-de7fc07fbf7e","detail":{"name":"BadRequestException","message":"mcp_input_invalid","stack":"BadRequestException: mcp_input_invalid\n    at McpExecutionSnapshotController.invoke (/workspace/workspacex/apps/api/src/interface/controllers/mcp-execution-snapshot.controller.ts:35:72)\n    at /workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/router/router-execution-context.js:38:29\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"ebe1b721-53ac-4a00-855a-433ef386922d","detail":{"name":"ServiceUnavailableException","message":"mcp_execution_unavailable_or_unconfirmed","stack":"ServiceUnavailableException: mcp_execution_unavailable_or_unconfirmed\n    at McpExecutionSnapshotController.invoke (/workspace/workspacex/apps/api/src/interface/controllers/mcp-execution-snapshot.controller.ts:37:15)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+ ✓ tests/mcp/mcp-execution-snapshot-real-db.test.ts (10 tests) 56843ms
+   ✓ real review rejects non-admin and self review; persists exact approved tool schemas 2718ms
+   ✓ shared real authority denies first, grant allows once; receipts refuse replay with changed args or unknown outcome 391ms
+   ✓ real HTTPS MCP worker, frozen PG review, shared authority and actual internal HTTP controller read synthetic PG data with a persisted source receipt 2806ms
+ ❯ tests/mcp/kernel-mcp-transport-real-protocol.test.ts (3 tests | 2 failed) 10920ms
+   × Kernel transport injection invokes real SDK only after current per-call grant and preserves receipt replay 10ms
+     → expected [Function] to throw error including 'denied' but got '[\n  {\n    "validation": "regex",\n …'
+   ✓ Kernel default transport still refuses private endpoint without the composition-only test seam 642ms
+   × current whitelist revocation denies injected SDK before any new connection 25ms
+     → expected [Function] to throw error including 'revoked' but got '[\n  {\n    "validation": "regex",\n …'
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"http exception","traceId":"30a65ea2-3d3f-4d06-8b1e-9bf75a82b10c","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:119:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"fc33d591-7401-489e-80ba-20b7adc7f8da","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:119:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"365e7e9d-27ba-4110-bfc0-1956c9f3d724","detail":{"name":"ConflictException","message":"Conflict Exception","stack":"ConflictException: Conflict Exception\n    at mapError (/workspace/workspacex/apps/api/src/interface/controllers/work-skill-catalog.controller.ts:108:11)\n    at WorkSkillCatalogController.update (/workspace/workspacex/apps/api/src/interface/controllers/work-skill-catalog.controller.ts:239:14)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+ ✓ tests/files/s086-exact-runtime-qualification.test.ts (2 tests) 9970ms
+   ✓ real exact-version qualification stays failed; missing suite and prior gates cannot be bypassed into Verified 1977ms
+ ✓ tests/mcp/mcp-execution-worker-real-protocol.test.ts (5 tests) 17963ms
+   ✓ official SDK worker really lists, fingerprints and executes HTTPS tool with structured output 4318ms
+   ✓ schema mutation and invalid arguments refuse without reporting tool success 4286ms
+   ✓ production DNS gate rejects loopback and worker deadline settles, leaving slots reusable 1217ms
+   ✓ bounded worker concurrency refuses excess calls and waits for terminated workers before reuse 4040ms
+   ✓ schema regex CPU cannot block the API thread and timed-out worker is terminated before slot reuse 4097ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/mcp/kernel-mcp-transport-real-protocol.test.ts > Kernel transport injection invokes real SDK only after current per-call grant and preserves receipt replay
+AssertionError: expected [Function] to throw error including 'denied' but got '[\n  {\n    "validation": "regex",\n …'
+
+- Expected
++ Received
+
+- denied
++ [
++   {
++     "validation": "regex",
++     "code": "invalid_string",
++     "message": "Invalid",
++     "path": [
++       "toolName"
++     ]
++   }
++ ]
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/mcp/kernel-mcp-transport-real-protocol.test.ts > current whitelist revocation denies injected SDK before any new connection
+AssertionError: expected [Function] to throw error including 'revoked' but got '[\n  {\n    "validation": "regex",\n …'
+
+- Expected
++ Received
+
+- revoked
++ [
++   {
++     "validation": "regex",
++     "code": "invalid_string",
++     "message": "Invalid",
++     "path": [
++       "toolName"
++     ]
++   }
++ ]
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+ Test Files  1 failed | 3 passed (4)
+      Tests  2 failed | 18 passed (20)
+   Start at  05:26:05
+   Duration  103.98s (transform 19.42s, setup 31ms, collect 6.42s, tests 95.70s, environment 1ms, prepare 221ms)
+
+JSON report written to /tmp/workspacex-r10-runtime-summary.json
+[db-isolation] db=wsx_00d405cb961bd7ec6ffa peak_connections=8
+undefined
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: vitest run tests/files/s086-exact-runtime-qualification.test.ts tests/mcp/kernel-mcp-transport-real-protocol.test.ts tests/mcp/mcp-execution-snapshot-real-db.test.ts tests/mcp/mcp-execution-worker-real-protocol.test.ts --maxWorkers=1 --minWorkers=1 --reporter=default --reporter=json --outputFile=/tmp/workspacex-r10-runtime-summary.json
+[timing] bash /tmp/workspacex-r10-runtime.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：1m52s
+  清理：1s
+  总计：1m53s

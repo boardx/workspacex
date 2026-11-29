@@ -1,0 +1,7 @@
+{
+  "applicationBuildCommit": "bb322286954bc0b983d8bec013741cb11f46ff4e",
+  "testCommit": "bb322286954bc0b983d8bec013741cb11f46ff4e",
+  "firstFailedBuildCommit": "aaf2e3038f761e1fcd5a74922e19b6d7eb90d4bb",
+  "applicationDiffBetweenFirstAndFinalSource": [],
+  "testChange": "Explicitly select missing funding evidence in the third input; first run had collected the earlier body. Final standard run collects committed source before execution. No test-JS equivalence claim."
+}

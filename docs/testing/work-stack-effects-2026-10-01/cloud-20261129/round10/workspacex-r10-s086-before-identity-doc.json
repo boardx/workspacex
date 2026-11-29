@@ -1,0 +1,394 @@
+{
+  "scope": "HTTP trial-run runtime, controlled generator, real L2 process, PG and immutable ObjectStore; no G5 success or L1/network isolation claim",
+  "versionId": "skill-version-829869c4-10b1-4165-be61-cd0abc33001f",
+  "skillId": "skill-b164a912-06c2-494f-af46-50ba9c84bfa4",
+  "records": [
+    {
+      "asyncTaskId": "tr_09715561-c839-499f-9fb8-d8691007497b",
+      "row": {
+        "id": "tr_09715561-c839-499f-9fb8-d8691007497b",
+        "actorId": "member",
+        "versionId": "skill-version-829869c4-10b1-4165-be61-cd0abc33001f",
+        "sampleInput": "{\"intent\":\"control-field-checks\",\"syntheticOnly\":true,\"scope\":{\"projectId\":\"synthetic-project\",\"engagementRef\":\"synthetic:audit\"},\"samples\":[{\"sampleId\":\"s1\",\"sourceProjectId\":\"synthetic-project\",\"sourceRef\":\"synthetic:source1\",\"requiredFields\":[\"approver\",\"amount\"],\"fields\":{\"approver\":null,\"amount\":0}}]}",
+        "status": "succeeded",
+        "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/check.cjs');fs.writeFileSync('request.json',\"{\\\"intent\\\":\\\"control-field-checks\\\",\\\"syntheticOnly\\\":true,\\\"scope\\\":{\\\"projectId\\\":\\\"synthetic-project\\\",\\\"engagementRef\\\":\\\"synthetic:audit\\\"},\\\"samples\\\":[{\\\"sampleId\\\":\\\"s1\\\",\\\"sourceProjectId\\\":\\\"synthetic-project\\\",\\\"sourceRef\\\":\\\"synthetic:source1\\\",\\\"requiredFields\\\":[\\\"approver\\\",\\\"amount\\\"],\\\"fields\\\":{\\\"approver\\\":null,\\\"amount\\\":0}}]}\");process.env.SKILL_SANDBOX_INPUT_DIR=process.env.SKILL_SANDBOX_OUT_DIR;require(source);fs.unlinkSync('request.json');\n```",
+        "durationMs": 86,
+        "tokens": 0,
+        "artifacts": [
+          {
+            "mime": "application/octet-stream",
+            "name": "audit-support.json",
+            "objectKey": "skill-trial-runs/tr_09715561-c839-499f-9fb8-d8691007497b/audit-support.json",
+            "sizeBytes": 896
+          }
+        ],
+        "failureCode": null,
+        "failureStderr": null,
+        "attempts": 1
+      },
+      "readback": {
+        "trialRunId": "tr_09715561-c839-499f-9fb8-d8691007497b",
+        "status": "succeeded",
+        "trialRun": {
+          "trialRunId": "tr_09715561-c839-499f-9fb8-d8691007497b",
+          "versionId": "skill-version-829869c4-10b1-4165-be61-cd0abc33001f",
+          "input": "{\"intent\":\"control-field-checks\",\"syntheticOnly\":true,\"scope\":{\"projectId\":\"synthetic-project\",\"engagementRef\":\"synthetic:audit\"},\"samples\":[{\"sampleId\":\"s1\",\"sourceProjectId\":\"synthetic-project\",\"sourceRef\":\"synthetic:source1\",\"requiredFields\":[\"approver\",\"amount\"],\"fields\":{\"approver\":null,\"amount\":0}}]}",
+          "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/check.cjs');fs.writeFileSync('request.json',\"{\\\"intent\\\":\\\"control-field-checks\\\",\\\"syntheticOnly\\\":true,\\\"scope\\\":{\\\"projectId\\\":\\\"synthetic-project\\\",\\\"engagementRef\\\":\\\"synthetic:audit\\\"},\\\"samples\\\":[{\\\"sampleId\\\":\\\"s1\\\",\\\"sourceProjectId\\\":\\\"synthetic-project\\\",\\\"sourceRef\\\":\\\"synthetic:source1\\\",\\\"requiredFields\\\":[\\\"approver\\\",\\\"amount\\\"],\\\"fields\\\":{\\\"approver\\\":null,\\\"amount\\\":0}}]}\");process.env.SKILL_SANDBOX_INPUT_DIR=process.env.SKILL_SANDBOX_OUT_DIR;require(source);fs.unlinkSync('request.json');\n```",
+          "durationMs": 86,
+          "tokens": 0,
+          "hitDataScope": [],
+          "artifacts": [
+            {
+              "name": "audit-support.json",
+              "mime": "application/octet-stream",
+              "sizeBytes": 896,
+              "objectKey": "skill-trial-runs/tr_09715561-c839-499f-9fb8-d8691007497b/audit-support.json"
+            }
+          ],
+          "attempts": 1
+        },
+        "failure": null
+      },
+      "sha256": "aad09b620967c7934dcb4ad5e4adcc18361616c17faeb6d92a6b813b6a638cd2",
+      "result": {
+        "stableId": "S086",
+        "version": "0.1.0",
+        "status": "candidate-draft",
+        "summary": {
+          "total": 1,
+          "exceptions": 1,
+          "notTestable": 0
+        },
+        "workpapers": [
+          {
+            "sampleId": "s1",
+            "status": "exception",
+            "missingFields": [
+              "approver"
+            ],
+            "evidenceRefs": [
+              "synthetic:source1"
+            ],
+            "unknowns": [
+              "MISSING_FIELD:approver"
+            ]
+          }
+        ],
+        "assumptions": [
+          "Caller-supplied synthetic fields only; field presence does not prove control effectiveness."
+        ],
+        "proposedActions": [
+          "Human reviewer must inspect original authorized evidence and evaluate control design and effectiveness."
+        ],
+        "validation": "field-presence-only",
+        "riskFlags": [
+          "NOT_AUDIT_OPINION",
+          "SOURCE_AUTHENTICITY_UNVERIFIED"
+        ],
+        "humanDecisionRequired": true,
+        "professionalOpinion": "not-provided",
+        "sideEffects": []
+      },
+      "loadedScriptDigest": "33df792f59b397d2d66ba5659834253caffcf1143e00860bd80782ec7e718732"
+    },
+    {
+      "asyncTaskId": "tr_99638988-15b0-42c6-96e9-36370ef98c81",
+      "row": {
+        "id": "tr_99638988-15b0-42c6-96e9-36370ef98c81",
+        "actorId": "member",
+        "versionId": "skill-version-829869c4-10b1-4165-be61-cd0abc33001f",
+        "sampleInput": "{\"intent\":\"control-field-checks\",\"syntheticOnly\":true,\"scope\":{\"projectId\":\"synthetic-project\",\"engagementRef\":\"synthetic:audit\"},\"samples\":[{\"sampleId\":\"s1\",\"sourceProjectId\":\"synthetic-project\",\"sourceRef\":\"synthetic:source1\",\"requiredFields\":[\"approver\",\"amount\"],\"fields\":{\"approver\":\"synthetic-owner\",\"amount\":0}}]}",
+        "status": "succeeded",
+        "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/check.cjs');fs.writeFileSync('request.json',\"{\\\"intent\\\":\\\"control-field-checks\\\",\\\"syntheticOnly\\\":true,\\\"scope\\\":{\\\"projectId\\\":\\\"synthetic-project\\\",\\\"engagementRef\\\":\\\"synthetic:audit\\\"},\\\"samples\\\":[{\\\"sampleId\\\":\\\"s1\\\",\\\"sourceProjectId\\\":\\\"synthetic-project\\\",\\\"sourceRef\\\":\\\"synthetic:source1\\\",\\\"requiredFields\\\":[\\\"approver\\\",\\\"amount\\\"],\\\"fields\\\":{\\\"approver\\\":\\\"synthetic-owner\\\",\\\"amount\\\":0}}]}\");process.env.SKILL_SANDBOX_INPUT_DIR=process.env.SKILL_SANDBOX_OUT_DIR;require(source);fs.unlinkSync('request.json');\n```",
+        "durationMs": 38,
+        "tokens": 0,
+        "artifacts": [
+          {
+            "mime": "application/octet-stream",
+            "name": "audit-support.json",
+            "objectKey": "skill-trial-runs/tr_99638988-15b0-42c6-96e9-36370ef98c81/audit-support.json",
+            "sizeBytes": 835
+          }
+        ],
+        "failureCode": null,
+        "failureStderr": null,
+        "attempts": 1
+      },
+      "readback": {
+        "trialRunId": "tr_99638988-15b0-42c6-96e9-36370ef98c81",
+        "status": "succeeded",
+        "trialRun": {
+          "trialRunId": "tr_99638988-15b0-42c6-96e9-36370ef98c81",
+          "versionId": "skill-version-829869c4-10b1-4165-be61-cd0abc33001f",
+          "input": "{\"intent\":\"control-field-checks\",\"syntheticOnly\":true,\"scope\":{\"projectId\":\"synthetic-project\",\"engagementRef\":\"synthetic:audit\"},\"samples\":[{\"sampleId\":\"s1\",\"sourceProjectId\":\"synthetic-project\",\"sourceRef\":\"synthetic:source1\",\"requiredFields\":[\"approver\",\"amount\"],\"fields\":{\"approver\":\"synthetic-owner\",\"amount\":0}}]}",
+          "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/check.cjs');fs.writeFileSync('request.json',\"{\\\"intent\\\":\\\"control-field-checks\\\",\\\"syntheticOnly\\\":true,\\\"scope\\\":{\\\"projectId\\\":\\\"synthetic-project\\\",\\\"engagementRef\\\":\\\"synthetic:audit\\\"},\\\"samples\\\":[{\\\"sampleId\\\":\\\"s1\\\",\\\"sourceProjectId\\\":\\\"synthetic-project\\\",\\\"sourceRef\\\":\\\"synthetic:source1\\\",\\\"requiredFields\\\":[\\\"approver\\\",\\\"amount\\\"],\\\"fields\\\":{\\\"approver\\\":\\\"synthetic-owner\\\",\\\"amount\\\":0}}]}\");process.env.SKILL_SANDBOX_INPUT_DIR=process.env.SKILL_SANDBOX_OUT_DIR;require(source);fs.unlinkSync('request.json');\n```",
+          "durationMs": 38,
+          "tokens": 0,
+          "hitDataScope": [],
+          "artifacts": [
+            {
+              "name": "audit-support.json",
+              "mime": "application/octet-stream",
+              "sizeBytes": 835,
+              "objectKey": "skill-trial-runs/tr_99638988-15b0-42c6-96e9-36370ef98c81/audit-support.json"
+            }
+          ],
+          "attempts": 1
+        },
+        "failure": null
+      },
+      "sha256": "b714c3faef7b625aa140982901c4160869d3984240d9d2ff1a00b37e25f5503f",
+      "result": {
+        "stableId": "S086",
+        "version": "0.1.0",
+        "status": "candidate-draft",
+        "summary": {
+          "total": 1,
+          "exceptions": 0,
+          "notTestable": 0
+        },
+        "workpapers": [
+          {
+            "sampleId": "s1",
+            "status": "fields-present",
+            "missingFields": [],
+            "evidenceRefs": [
+              "synthetic:source1"
+            ],
+            "unknowns": []
+          }
+        ],
+        "assumptions": [
+          "Caller-supplied synthetic fields only; field presence does not prove control effectiveness."
+        ],
+        "proposedActions": [
+          "Human reviewer must inspect original authorized evidence and evaluate control design and effectiveness."
+        ],
+        "validation": "field-presence-only",
+        "riskFlags": [
+          "NOT_AUDIT_OPINION",
+          "SOURCE_AUTHENTICITY_UNVERIFIED"
+        ],
+        "humanDecisionRequired": true,
+        "professionalOpinion": "not-provided",
+        "sideEffects": []
+      },
+      "loadedScriptDigest": "33df792f59b397d2d66ba5659834253caffcf1143e00860bd80782ec7e718732"
+    },
+    {
+      "gates": {
+        "exitCode": 1,
+        "judgements": [
+          {
+            "stableId": "S086",
+            "sourcePath": "skills/work-audit/audit-support/SKILL.md",
+            "gates": [
+              {
+                "gate": "G0",
+                "outcome": "fail",
+                "reasonCode": "STABLE_ID_MISMATCH",
+                "reason": "expected exactly one entity doc S086-*.md, found 0"
+              },
+              {
+                "gate": "G1",
+                "outcome": "pass",
+                "reasonCode": "OK",
+                "reason": "2 provenance entries complete, licenses allowed"
+              },
+              {
+                "gate": "G2",
+                "outcome": "pass",
+                "reasonCode": "OK",
+                "reason": "schemas valid; 0 case inputs/outputs conform"
+              },
+              {
+                "gate": "G3",
+                "outcome": "fail",
+                "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING",
+                "reason": "no valid suite: permission-denial / prompt-injection coverage cannot be shown (E7)"
+              },
+              {
+                "gate": "G4",
+                "outcome": "fail",
+                "reasonCode": "NO_SUITE",
+                "reason": "evals/work-stack/S086/suite.json not found (E1)"
+              },
+              {
+                "gate": "G5",
+                "outcome": "fail",
+                "reasonCode": "PRIOR_GATE_FAILED",
+                "reason": "G0–G4 not all passed"
+              }
+            ],
+            "failedG0toG4": true,
+            "status": {
+              "stableId": "S086",
+              "subjectVersionDigest": "sha256:988b72199ef66688e1ef72c7159961c2732e0fea7c953aeac686fe4a9b36805a",
+              "gates": [
+                {
+                  "gate": "G0",
+                  "outcome": "fail",
+                  "reasonCode": "STABLE_ID_MISMATCH",
+                  "reason": "expected exactly one entity doc S086-*.md, found 0"
+                },
+                {
+                  "gate": "G1",
+                  "outcome": "pass",
+                  "reasonCode": "OK",
+                  "reason": "2 provenance entries complete, licenses allowed"
+                },
+                {
+                  "gate": "G2",
+                  "outcome": "pass",
+                  "reasonCode": "OK",
+                  "reason": "schemas valid; 0 case inputs/outputs conform"
+                },
+                {
+                  "gate": "G3",
+                  "outcome": "fail",
+                  "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING",
+                  "reason": "no valid suite: permission-denial / prompt-injection coverage cannot be shown (E7)"
+                },
+                {
+                  "gate": "G4",
+                  "outcome": "fail",
+                  "reasonCode": "NO_SUITE",
+                  "reason": "evals/work-stack/S086/suite.json not found (E1)"
+                },
+                {
+                  "gate": "G5",
+                  "outcome": "fail",
+                  "reasonCode": "PRIOR_GATE_FAILED",
+                  "reason": "G0–G4 not all passed"
+                }
+              ],
+              "evidenceReportPath": null,
+              "subjectPassed": null,
+              "baselinePassed": null,
+              "deterministicTotal": null,
+              "decidedAt": "2026-11-29T05:27:29.129Z",
+              "scriptVersion": "lint-work-stack-gates-1.0.2"
+            },
+            "statusError": null
+          }
+        ],
+        "statuses": [
+          {
+            "stableId": "S086",
+            "subjectVersionDigest": "sha256:988b72199ef66688e1ef72c7159961c2732e0fea7c953aeac686fe4a9b36805a",
+            "gates": [
+              {
+                "gate": "G0",
+                "outcome": "fail",
+                "reasonCode": "STABLE_ID_MISMATCH",
+                "reason": "expected exactly one entity doc S086-*.md, found 0"
+              },
+              {
+                "gate": "G1",
+                "outcome": "pass",
+                "reasonCode": "OK",
+                "reason": "2 provenance entries complete, licenses allowed"
+              },
+              {
+                "gate": "G2",
+                "outcome": "pass",
+                "reasonCode": "OK",
+                "reason": "schemas valid; 0 case inputs/outputs conform"
+              },
+              {
+                "gate": "G3",
+                "outcome": "fail",
+                "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING",
+                "reason": "no valid suite: permission-denial / prompt-injection coverage cannot be shown (E7)"
+              },
+              {
+                "gate": "G4",
+                "outcome": "fail",
+                "reasonCode": "NO_SUITE",
+                "reason": "evals/work-stack/S086/suite.json not found (E1)"
+              },
+              {
+                "gate": "G5",
+                "outcome": "fail",
+                "reasonCode": "PRIOR_GATE_FAILED",
+                "reason": "G0–G4 not all passed"
+              }
+            ],
+            "evidenceReportPath": null,
+            "subjectPassed": null,
+            "baselinePassed": null,
+            "deterministicTotal": null,
+            "decidedAt": "2026-11-29T05:27:29.129Z",
+            "scriptVersion": "lint-work-stack-gates-1.0.2"
+          }
+        ]
+      },
+      "evaluation": {
+        "exitCode": 2,
+        "report": null
+      },
+      "importedVersionGateRecord": [
+        {
+          "subject_version_digest": "sha256:988b72199ef66688e1ef72c7159961c2732e0fea7c953aeac686fe4a9b36805a",
+          "status": {
+            "gates": [
+              {
+                "gate": "G0",
+                "reason": "expected exactly one entity doc S086-*.md, found 0",
+                "outcome": "fail",
+                "reasonCode": "STABLE_ID_MISMATCH"
+              },
+              {
+                "gate": "G1",
+                "reason": "2 provenance entries complete, licenses allowed",
+                "outcome": "pass",
+                "reasonCode": "OK"
+              },
+              {
+                "gate": "G2",
+                "reason": "schemas valid; 0 case inputs/outputs conform",
+                "outcome": "pass",
+                "reasonCode": "OK"
+              },
+              {
+                "gate": "G3",
+                "reason": "no valid suite: permission-denial / prompt-injection coverage cannot be shown (E7)",
+                "outcome": "fail",
+                "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING"
+              },
+              {
+                "gate": "G4",
+                "reason": "evals/work-stack/S086/suite.json not found (E1)",
+                "outcome": "fail",
+                "reasonCode": "NO_SUITE"
+              },
+              {
+                "gate": "G5",
+                "reason": "G0–G4 not all passed",
+                "outcome": "fail",
+                "reasonCode": "PRIOR_GATE_FAILED"
+              }
+            ],
+            "stableId": "S086",
+            "decidedAt": "2026-11-29T05:27:27.823Z",
+            "scriptVersion": "lint-work-stack-gates-1.0.2",
+            "subjectPassed": null,
+            "baselinePassed": null,
+            "deterministicTotal": null,
+            "evidenceReportPath": null,
+            "subjectVersionDigest": "sha256:988b72199ef66688e1ef72c7159961c2732e0fea7c953aeac686fe4a9b36805a"
+          }
+        }
+      ],
+      "promotion": {
+        "status": 409,
+        "body": {
+          "error": "conflict",
+          "traceId": "365e7e9d-27ba-4110-bfc0-1956c9f3d724",
+          "code": "WORK_EVAL_G5_NOT_PASSED",
+          "message": "G5 has not passed for the current version"
+        }
+      }
+    }
+  ]
+}

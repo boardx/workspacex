@@ -1,0 +1,63 @@
+{
+  "artifactId": "390ddad7-34db-43a3-88c8-94293dde6f58",
+  "versionId": "7f35ec3c-bd4c-4c90-908f-0860e88a5131",
+  "versionNumber": 1,
+  "contentHash": "dc8aa676e11e3cdd9b3139dd41f4554d4138a20a18ef127f366926c9874d85a9",
+  "run": {
+    "schemaVersion": 1,
+    "roleRef": "D062",
+    "originalId": "human/62",
+    "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+    "executor": {
+      "id": "work-stack/D062/grant-eligibility-milestones",
+      "roleRef": "D062",
+      "version": "1.0.0",
+      "sourceDigest": "09f90997f7c3df658d41ba88baebed8cde6919fdc86ad85407f1d1bee37ce789",
+      "adapterDigest": "c52077a7235f24f1a050812568b8971048a150d3781aa13cd4a7b38d127493d0",
+      "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+      "kind": "repository-native-component",
+      "skillQualification": "NOT_A_QUALIFIED_SKILL"
+    },
+    "projectId": "project-fullstack-w9-ac8c021f-0e2d4899a4c7",
+    "actorId": "user-fullstack-member-w9-ac8c021f-0e2d4899a4c7",
+    "input": {
+      "roleRef": "D062",
+      "projectId": "project-fullstack-w9-ac8c021f-0e2d4899a4c7",
+      "sourceProjectId": "project-fullstack-w9-ac8c021f-0e2d4899a4c7",
+      "executorVersion": "1.0.0",
+      "executorDigest": "09f90997f7c3df658d41ba88baebed8cde6919fdc86ad85407f1d1bee37ce789",
+      "syntheticOnly": true,
+      "programRef": "synthetic-program",
+      "startDate": "2026-11-01",
+      "deadline": "2026-12-15",
+      "requirements": [
+        "registered",
+        "matchFunding"
+      ],
+      "applicant": {
+        "registered": true,
+        "matchFunding": true
+      },
+      "milestones": [
+        {
+          "id": "prepare",
+          "days": 10,
+          "dependsOn": []
+        },
+        {
+          "id": "submit",
+          "days": 10,
+          "dependsOn": [
+            "prepare"
+          ]
+        }
+      ]
+    },
+    "inputDigest": "6c75f82ee60d9cd5e126fd66ac8b4f24a089d36b3d18a72c39ec275c29292ec8",
+    "markdown": "# 资助资格与里程碑草稿（待人工审核）\n\n项目：synthetic-program；开始：2026-11-01；截止：2026-12-15。\n\n声明资格：declared_conditions_met。false与缺失证据独立列出；不是机构作出的资格决定，不提交申请。\n\n| 要求 | 声明/证据状态 |\n|---|---|\n| registered | declared_met |\n| matchFunding | declared_met |\n\n时程采用UTC日历天、前置完成后开始（可并行），不包含节假日或资源可用性。\n\n| 里程碑 | 前置 | 开始 | 完成 | 超期 |\n|---|---|---|---|---|\n| prepare |  | 2026-11-01 | 2026-11-11 | 否 |\n| submit | prepare | 2026-11-11 | 2026-11-21 | 否 |\n",
+    "markdownDigest": "935f4d98937ec239b02cf527df4996f1dcb2b19528109d6eec2b6f4557992f6c",
+    "reviewRequired": true,
+    "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+    "createdAt": "2026-11-29T05:43:57.301Z"
+  }
+}

@@ -493,3 +493,45 @@ D064首份version194fbacd-93c4-4acd-8ca5-fe9344c83538，补齐声明后2bc68eee-
 同冻结应用源码组件38/38（D064/D061 HTTP/PG8+D063 HTTP/PG8+四治理内核14+S086实际进程8），证据设施12/12另计；API/Web typecheck、完整lint、候选schema生成和pack一致性、唯一库存/逐角色视图--check均exit0。全量200机器schema仍exit1；doctor虽然exit0但UNREACHABLE/GitHub检查跳过/phase20未就绪，不称全部门槛绿。uptime fetch failed和辅助503待核边界保留，不用浏览器成功推导生产健康。
 
 派生64清单现为7运行源码定义+53仅规格+1本地组件D062+3候选产品定义D061/D063/D064=64。原角色受控业务样本仍2，候选受控产品旅程3单列，历史普通聊天7另列；真实外部0、完整角色0/64、发布0。工程矩阵仍60，200 Skill严格库存0PASS/56FAIL/28BLOCKED/116NOT_IMPLEMENTED。当前可交评审本地测试分支，不能发布；D005原生CRM正向0、D061/D063/D064正式组合与精确资格未完成。下一批优先D062资助资格/里程碑入口及真实回读，然后按附件next-dependency-facts.json推进D032/D048所需全部精确依赖与S086资格，S010用新不可变版本完整适配既有契约。9份trace、133个原PNG文件（含附件重复）、原始JSON/命令/失败记录/哈希均归档到同一[round9附件](cloud-20261129/round9/README.md)。旧分支12390756保持，隔离服务清理，未push/merge/deploy/改生产授权/触碰Mac或AIDT。
+
+### CLOUD-R10：D062原生候选入口、S086精确运行与真实资格拒绝、D005组合根注入（2026-11-29）
+
+从干净3a11e83705f67488d55e3d0a6c6ac0ad69fc8f8a同一云端分支继续。D062 / human/62接/agent→/work-stack/grant-program，独立work-stack/D062/grant-eligibility-milestones@1.0.0，固定领域内核/独立适配器/lock；不改旧治理执行器或旧Skill包。输入包括明确true/false/缺失资格声明、前置依赖日历天和截止日期，实际产生不同资格草稿、日期与超期结果。正常项目Files权限、native不可变run.json、generated审计、刷新、跨项目与观察者/无项目权限管理员拒绝均按既有契约实现；不是已安装数字人、机构资格决定或外发申请。
+
+不只新增候选：S086真实0.1.0经正常导入、HTTP异步试跑、PG排队、真实版本哈希读取/整包挂载、executeQueuedTrialRuns和实际L2进程运行，输出字节进真实ObjectStore和PG终态，再HTTP读回并拒绝别的提交人。脚本生成上游受控且手动推动同一执行函数，未把它写成原生call_skill/L1无网络容器/真实模型或后台自动执行已通过。两种输入的真实结果各自留证。初次发现S086 v2实体身份文档缺失，补文档指向原v1专业契约和当前窄候选，旧0.1.0字节不改、原专业验收不减。
+
+更新后真实导入器对固定content digest sha256:988b72199ef66688e1ef72c7159961c2732e0fea7c953aeac686fe4a9b36805a的PG资格记录：G0–G2机械pass（G2只有schema、0 suite cases）；G3缺权限/注入suite、G4 NO_SUITE、G5 PRIOR_GATE_FAILED。实际harness eval退出2/report=null，真实candidate→verified请求409 WORK_EVAL_G5_NOT_PASSED。源资格与导入后版本同一digest，未替代为其它版本、未伪造基线或晋升。S086库存仍BLOCKED、正式角色完整仍0。下一小步是按原专业范围作者化suite、可注册真实执行对象、有效无Skill基线和独立专业审查；不能以当前字段存在检查冒充全部Audit Support，也不把S003回环策略拿来充财务基线。
+
+D005只做一个明确原生组合根增量：把Kernel里硬编码createHttpMcpExecution()改为组合专用MCP_EXECUTION_TRANSPORT注入，共享工厂保留原PgMcpExecutionSnapshot权限/冻结/回执；生产默认出口与全部拒绝策略原样。真实Kernel工厂+真实SDK本地HTTPS+真实PG许可及回执新断言3/3已通过，覆盖未授权拒绝、实际调用、幂等重放、私网默认拒绝和撤权拒绝。测试TLS/DNS仅传给隔离组合，未暴露产品配置或放宽白名单；不是D005 UI正向CRM链，凭据broker仍独立、未验证。后续需构建项目安全sandbox镜像与seccomp并把真实native上游工具回调接到该端口及wx_artifact_publish，不再把会签次数当查询进度。
+
+首轮35条D062/原治理组件通过；运行组首次因测试把canonical MCP全名当runtime toolName而2条失败，已改为runtimeDescriptor单源，不修改产品拒绝；实际重跑20/20（新接线3、S086运行/拒绝2、原PG许可/内部HTTP10、真实worker协议5）。身份文档前后原始G0和PG门结果同时保留。类型检查的导入数组索引未证明问题只补测试长度检查，初始失败原日志保留。完整浏览器与最终回执见[同一证据附件](cloud-20261129/round10/README.md)，实际终态下文追加。原64/工程60/200 Skill分母不变。
+
+R10浏览器首轮真实9/10、exit1：D062前两份实际产物和刷新通过，第三份输入沿用资金true，故缺失证据断言失败；已收集的旧测试体不会因磁盘源行变更自动替换。原trace只有一次grant-funding选择动作，错误栈指向新磁盘文本不是新测试已执行的证据。只补测试明确选择资金证据缺失，不改变业务计算或放宽断言。冻结bb3222869后启动全新标准隔离构建重跑，首轮失败截图/trace原样保留，D062尚不因前两份产物存在就记完整通过。
+
+```mermaid
+flowchart LR
+ A[核对3a11锚点及不可变字节] --> B[D062真实资格/里程碑入口]
+ B --> C[固定bb322标准浏览器重跑]
+ A --> D[S086真实试跑及精确门结果]
+ A --> E[D005组合根传输注入]
+ D --> G[G3-G5与原生call_skill仍缺]
+ E --> H[安全native沙箱/工具/发布组合仍缺]
+ C --> F[单一账及证据提交]
+ classDef tested fill:#ddd6fe,stroke:#7c3aed,color:#111827
+ classDef doing fill:#fde68a,stroke:#d97706,color:#111827
+ classDef blocked fill:#fecaca,stroke:#dc2626,color:#111827
+ class A,B,D,E tested
+ class C,F tested
+ class G,H blocked
+ %% B: 35/35 components after shared DI change; not full role qualification
+ %% D: exact imported digest 988b7219; runtime mechanical 2/2, actual G5 rejected
+ %% E: real Kernel factory/SDK/PG 3/3 + existing regression; no D005 UI positive chain
+```
+
+**CLOUD-R10最终实际终态**：固定bb3222869全新标准隔离构建浏览器10/10、0skip/0flaky/0retry、exit0（整壳8m30s），新D062完整候选用例包括缺证据/声明满足/明确不满足三种输入、UTC前置日期与超期差异、同一旧版本读回、项目403无额外写入和无项目角色管理员真实UI拒绝；原9条均回归。trace已核对新测试有两次资金选择且一次明确选缺失，实际第三份输入registered=false/matchFunding=null，首轮旧trace只有一次。三份独立native版本17b2d8a6-d94f-4387-b9ae-f996e199220c、7f35ec3c-bd4c-4c90-908f-0860e88a5131、40c0dcc7-436f-426a-aca2-8ab1c60e1d18，各不同产物/摘要、均versionNumber1；不混称同一artifact的三版。PG各generated审计、creator_kind=user/agent_run_id=null与原始产物均留证，截图已实际查看，提取MD来自run.json。
+
+共享DI改动后同应用冻结源治理组件35/35（原30+新增D062 HTTP5）、运行/MCP20/20（既有15+新接线3+S086精确运行/资格拒绝2）、证据设施12/12另计。S086两次真实L2执行不是两项Skill资格PASS；G0–G2机械pass、G3/G4/G5fail和晋升409的精确PG记录保留，真实CLI退出2/report=null。API/Web类型和完整lint、固定包/schema检查、库存/角色视图核对通过；doctor虽exit0但UNREACHABLE，不推导发布绿。当前未证实供应方或外部权限是唯一前置；主要缺工程执行、合法专业评测与角色组合，不用外部授权当借口，也不自行改角色政策。
+
+原64互斥来源计数7运行源码+53仅规格+0未集成本地组件+4候选产品定义=64；原受控角色业务样本2，候选受控产品旅程4单列。完整角色0/64、真实外部0、发布0，工程矩阵仍60；200 Skill严格状态仍0PASS/56FAIL/28BLOCKED/116NOT_IMPLEMENTED，仅S086作者文档路径增加，不因试跑把G4注册对象的NOT_RUN改PASS。旧D061/D063/D064固定字节、S0860.1.0与两份S010旧1.0.0及原分支12390756均保留。D003/W001角色决定、S003精确版本G5、S169、辅助503/uptime fetch failed、真实模型及发布前复核沿原边界，不在本批宣称已解。
+
+[round10原始证据](cloud-20261129/round10/README.md)含最终10份trace/145原PNG、初次失败另10份trace/PNG、真实版本门/试跑/SDK/PG JSON、命令与退出状态。下一批先按原S086专业契约完成suite、实际注册固定执行对象、有效无Skill基线与专业评审；D005安全sandbox镜像/seccomp与native回调、该注入端口及wx_artifact_publish组合；D032/D048各自全部精确依赖有效后才做正式窄旅程，不借S086候选跳过W038其他依赖。当前可交本地评审分支，不可发布；未推送、合并、部署、改生产授权、接真实CRM、付费模型、使用Mac或恢复AIDT。
