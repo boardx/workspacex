@@ -1,0 +1,128 @@
+[
+  {
+    "round": 22,
+    "source": "apps/web/test-results/work-stack-r22",
+    "archive": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round22/browser",
+    "files": 188,
+    "bytes": 103487838
+  },
+  {
+    "round": 13,
+    "source": "apps/web/test-results/work-stack-r13",
+    "archive": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round13/browser",
+    "files": 182,
+    "bytes": 110831014
+  },
+  {
+    "round": 9,
+    "source": "apps/web/test-results/work-stack-r9",
+    "archive": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round9/browser",
+    "files": 143,
+    "bytes": 85335194
+  },
+  {
+    "round": 28,
+    "source": "apps/web/test-results/work-stack-r28",
+    "archive": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round28/browser",
+    "files": 191,
+    "bytes": 108635509
+  },
+  {
+    "round": 27,
+    "source": "apps/web/test-results/work-stack-r27",
+    "archive": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round27/browser",
+    "files": 182,
+    "bytes": 105686150
+  },
+  {
+    "round": 21,
+    "source": "apps/web/test-results/work-stack-r21",
+    "archive": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round21/browser",
+    "files": 147,
+    "bytes": 78473558
+  },
+  {
+    "round": 7,
+    "source": "apps/web/test-results/work-stack-r7",
+    "archive": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round7/browser",
+    "files": 109,
+    "bytes": 63767806
+  },
+  {
+    "round": 16,
+    "source": "apps/web/test-results/work-stack-r16",
+    "archive": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round16/browser",
+    "files": 247,
+    "bytes": 153649313
+  },
+  {
+    "round": 15,
+    "source": "apps/web/test-results/work-stack-r15",
+    "archive": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round15/browser",
+    "files": 221,
+    "bytes": 133586897
+  },
+  {
+    "round": 14,
+    "source": "apps/web/test-results/work-stack-r14",
+    "archive": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round14/browser",
+    "files": 195,
+    "bytes": 119447981
+  },
+  {
+    "round": 26,
+    "source": "apps/web/test-results/work-stack-r26",
+    "archive": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round26/browser",
+    "files": 191,
+    "bytes": 108145497
+  },
+  {
+    "round": 23,
+    "source": "apps/web/test-results/work-stack-r23",
+    "archive": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round23/browser",
+    "files": 220,
+    "bytes": 121875964
+  },
+  {
+    "round": 24,
+    "source": "apps/web/test-results/work-stack-r24",
+    "archive": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round24/browser",
+    "files": 265,
+    "bytes": 158037618
+  },
+  {
+    "round": 18,
+    "source": "apps/web/test-results/work-stack-r18",
+    "archive": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round18/browser",
+    "files": 299,
+    "bytes": 183081914
+  },
+  {
+    "round": 29,
+    "source": "apps/web/test-results/work-stack-r29",
+    "archive": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round29/browser",
+    "files": 195,
+    "bytes": 110725368
+  },
+  {
+    "round": 17,
+    "source": "apps/web/test-results/work-stack-r17",
+    "archive": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round17/browser",
+    "files": 273,
+    "bytes": 169786422
+  },
+  {
+    "round": 8,
+    "source": "apps/web/test-results/work-stack-r8",
+    "archive": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round8/browser",
+    "files": 121,
+    "bytes": 71719502
+  },
+  {
+    "round": 12,
+    "source": "apps/web/test-results/work-stack-r12",
+    "archive": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round12/browser",
+    "files": 169,
+    "bytes": 103220481
+  }
+]

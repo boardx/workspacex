@@ -1071,3 +1071,5 @@ S067只读于2026-11-29T21:22:45.272Z，见round38/s067-current-gates.json及s06
 先需合法固定1.1套件/cases/fixtures/grader和真实可注册执行主体、caller授权不可变frame/PRD引用，随后精确同三digest+graderVersion完整loopback逐项过G3/G4；G5前门真全过后若NO_BASELINE，再需同输入/参考快照、等价实际能力、无此Skill的独立对照及许可/人工校准。S003只参考文件格式，其声明subject四工具/baseline两工具不能套作等价能力，S067当前声明required knowledge.read/optional sandbox.exec须按实际执行匹配。当前未运行无意义重试，不造套件通过、基线或批准。旧1.0.0源digest另列且schema unknown summary失败，不把历史已发布测试通道当新1.1资格。
 
 R38首次浏览器真实红灯：7pass/1fail/1skip，退出1；D011发起前目录version期望2/实际4。前序R24/R27在同一合成组织显式发布了修订专用v3/v4，v4要求sourceInstanceId/expectedVersionId/人工requirementTexts/openQuestions，不是原生草稿v2升级。保留browser-first-failure-summary、截图/trace、原日志，不把4改成2强行POST、不降低断言、不扩权限。默认v2入口验证重排到显式发布修订定义之前，之后照常回归v3/v4；首次失败中未创建D011业务实例。限定本次正向若通过只证明新隔离组织默认v2链，修订定义发布后最新目录遮蔽草稿选择的可用性缺口保留，不能假称v4正常草稿入口已过。重新冻结与同组验证，进度未提高。
+
+R38第二次浏览器：D011默认v2真实成员路径已通过（原回执/trace保留），全组仍7pass/1fail/1skip、退出1；失败在后续D003/W030 canonical回归。旧测试按最近v2/v3取源，新增D011后拿到D011链，W030正常拒绝D011，不能改权限消红。修正R24与R27测试源SQL明确匹配官方D003 avatar/组织/版本/发起人，保持原回归角色职责；保留browser-second-failure、原D011成功证据，不提前报全组绿。应用API/方法源码与47/47受测冻结一致，本次只改Web测试的数据归属，API组件不重复冒称新增。剩余目录版本选择限制继续保留。
