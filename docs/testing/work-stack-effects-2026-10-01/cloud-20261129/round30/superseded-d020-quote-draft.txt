@@ -1,0 +1,19 @@
+import {createHash} from 'node:crypto';
+import {BusinessInput} from '@repo/contracts/sourcing-candidates';
+export function evaluateSourcing(raw:unknown){
+ const input=BusinessInput.parse(raw);if(input.sourceProjectId!==input.projectId||input.sources.some(s=>s.sourceProjectId!==input.projectId))throw Error('DECLARED_SCOPE_REFUSED');
+ const sourceIds=new Set(input.sources.map(s=>s.id));if(sourceIds.size!==input.sources.length)throw Error('DUPLICATE_SOURCE');
+ if(new Set(input.quotes.map(q=>q.id)).size!==input.quotes.length)throw Error('DUPLICATE_QUOTE');if(input.quotes.some(q=>!sourceIds.has(q.sourceId)))throw Error('UNKNOWN_SOURCE');
+ const rows=input.quotes.map(q=>{const quantity=input.requiredUnits===null||q.moq===null||q.lotSize===null?null:Math.ceil(Math.max(input.requiredUnits,q.moq)/q.lotSize)*q.lotSize;
+ const reasons=[...(q.leadDays!==null&&q.leadDays>input.deadlineDays?['lead_time_exceeds_deadline']:[]),...(quantity!==null&&q.capacity!==null&&quantity>q.capacity?['lot_exceeds_capacity']:[])];
+ const landed=quantity===null||q.unitPrice===null||q.freight===null||q.tariffRate===null?null:quantity*q.unitPrice*(1+q.tariffRate)+q.freight;
+ if(quantity!==null&&!Number.isSafeInteger(quantity)||landed!==null&&(!Number.isFinite(landed)||Math.abs(landed)>Number.MAX_SAFE_INTEGER))throw Error('NUMERIC_RANGE_EXCEEDED');
+ const status=reasons.length?'infeasible':quantity===null||landed===null||q.capacity===null||q.leadDays===null?'unknown':'feasible';return {...q,quantity,landed,status,reasons,surplus:quantity===null||input.requiredUnits===null?null:quantity-input.requiredUnits};});
+ const ranked=rows.filter(q=>q.status==='feasible').sort((a,b)=>a.landed!-b.landed!||a.id.localeCompare(b.id)),hasUnknown=rows.some(q=>q.status==='unknown');
+ const tied=ranked.length>1&&ranked[0]!.landed===ranked[1]!.landed;
+ const conclusion=hasUnknown?'needs_complete_quotes':!ranked.length?'no_feasible_quote':tied?'equal_cost_requires_review':'quoted_comparison_only';
+ const candidate=conclusion==='quoted_comparison_only'?ranked[0]!.id:null;
+ const fmt=(x:number|null)=>x===null?'未知':Number(x.toFixed(6)).toString();
+ const markdown='# 供应报价可行性与落地成本（D020，合成待复核）\n\n固定需求量与交付天数；采购量按max(需求,MOQ)向上取整到批量，不能超过声明容量。成本口径为货值*(1+声明税费率)+固定运费，同币种、不换汇、不证明实际关税适用。\n\n| 报价 | 批量采购量 | 超需求量 | 落地成本 | 交期天 | 状态 | 原因 | 来源 |\n|---|---|---|---|---|---|---|---|\n'+rows.map(q=>`| ${q.id} | ${fmt(q.quantity)} | ${fmt(q.surplus)} | ${fmt(q.landed)} | ${fmt(q.leadDays)} | ${q.status} | ${q.reasons.join(',')||'无或未知'} | ${q.sourceId} |`).join('\n')+`\n\n结论 ${conclusion}；待复核供应方 ${candidate??'未选择'}；币种 ${input.currency}。\n\n未知报价不能被默认为不参与竞争；等价报价交由人审。仅比较声明报价，不证明供应商信誉、供货承诺或全球最优，不联系供应方、不发询价或采购单、不改库存。\n`;
+ return {rows,conclusion,candidate,markdown,contentHash:createHash('sha256').update(markdown).digest('hex')};
+}

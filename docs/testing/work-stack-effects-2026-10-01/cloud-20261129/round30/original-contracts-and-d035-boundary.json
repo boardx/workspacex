@@ -1,0 +1,63 @@
+{
+  "baselineCommit": "e9098bf8d340aad1d9ba5e4d39bb6422612c545b",
+  "matrixSha256": "0931d0405468b60e34298f998d7f739d8e7603fe5a3e8b9fd63c85af3335acd9",
+  "roles": [
+    {
+      "originalId": "human/20",
+      "engineeringId": "D020",
+      "ordinal": 20,
+      "name": "Supply Chain & Procurement Expert",
+      "category": "行业专家",
+      "phase": "Phase 2",
+      "mission": "需求、库存、供应商、采购、物流、S&OP",
+      "roadmapSourceRow": 21,
+      "masterSourceRow": 21
+    },
+    {
+      "originalId": "human/21",
+      "engineeringId": "D021",
+      "ordinal": 21,
+      "name": "Retail & E-commerce Expert",
+      "category": "行业专家",
+      "phase": "Phase 2",
+      "mission": "SKU、商品、促销、定价、库存、全渠道",
+      "roadmapSourceRow": 22,
+      "masterSourceRow": 22
+    },
+    {
+      "originalId": "human/35",
+      "engineeringId": "D035",
+      "ordinal": 35,
+      "name": "Supply Chain Planner",
+      "category": "专业职能",
+      "phase": "Phase 3",
+      "mission": "需求预测、库存、补货、计划平衡",
+      "roadmapSourceRow": 36,
+      "masterSourceRow": 36
+    }
+  ],
+  "matrixRows": [
+    "| D020 | Supply Chain & Procurement Expert | W054, W052, W059, W053 | S151, S152, S146, S147, S144, S010, S157 | S&OP; Demand planning; Supplier risk; Logistics optimization |",
+    "| D021 | Retail & E-commerce Expert | W025, W019, W058, W007 | S039, S056, S058, S059, S009, S035, S151, S164, S053 | Merchandising; Assortment planning; Pricing optimization; Conversion optimization |",
+    "| D035 | Supply Chain Planner | W059, W057, W054 | S151, S144, S157, S161, S010 | Demand planning; S&OP |"
+  ],
+  "existingD035": {
+    "sourcePath": "apps/api/src/domain/work-content/supply-plan.ts",
+    "sourceSha256": "071f5a9c6136d706c46c65a85e6fa17b77d4ea9b7abea97cb2f1581321c32765",
+    "input": "dated demands/receipts, opening/safety stock and lead days",
+    "action": "dated stock/backlog netting and earliest replenishment proposal",
+    "output": "dated balances and earliest gap; no purchase"
+  },
+  "D020DistinctSlice": {
+    "input": "baseline allocated quantities, disruption ids, same-window declared capacities, backup permission and human priority",
+    "action": "remove disrupted allocations and fill remaining deficit by permitted priority capacity",
+    "output": "contingency allocation table, lost exposure, share-square concentration and uncovered demand/unknown; no quote ranking, dated stock netting or order"
+  },
+  "scope": "Native candidates only, no matrix Workflow/Skill installation or qualification",
+  "existingD034": {
+    "sourcePath": "apps/api/src/domain/work-content/procurement-compare.ts",
+    "sourceSha256": "5d2e0b91b26efe0c62f3dbb0971b96399de7a4a11a466e49cbf581625d548f30",
+    "business": "mandatory evidence and lead-time eligibility, total quote cost and shortlist"
+  },
+  "supersededDraft": "Initial quote route overlapped D034; unpublished source/tests retained as .txt, not runtime or acceptance evidence."
+}
