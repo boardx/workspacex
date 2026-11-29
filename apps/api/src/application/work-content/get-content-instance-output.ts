@@ -1,3 +1,4 @@
+import * as Q from '@repo/contracts/canonical-prd-questions';
 /**
  * UC-WC-3: authorize through the runtime before reading durable output.
  * Product/discovery outputs require successful completion. A W001 brief is
@@ -9,7 +10,7 @@ import type { WorkflowInstanceProjection } from "@repo/contracts/workflow-runtim
 import type { z } from "zod";
 import type { WorkflowStageOutputStore } from "../workflow/workflow-runtime-ports";
 import { MaterializationFailedError, type MaterializeDeps } from "../artifact/materialize-artifact";
-import { readSavedContentFile } from "./read-saved-content-file";
+import { readSavedContentParts } from "./read-saved-content-file";
 import { toOrgId } from "../../domain/org-id";
 
 export type ContentInstanceOutput = z.infer<typeof workContent.operations.getInstanceOutput.out>;
@@ -40,10 +41,11 @@ export async function getContentInstanceOutput(
   const researchBody = research && row ? row.content.output as Record<string, unknown> : null;
   const output = row ? workContent.WorkContentOutput.parse(research ? researchBody?.brief : discovery ? row.content.output : row.content.prd) : null;
   let file: z.infer<typeof workContent.SavedPrdFile> | undefined;
+  let verifiedProvenance:Uint8Array|null|undefined;
   const savedReceipt = research ? researchBody?.artifact : row?.content.file;
   if ((output?.kind === "prd" || output?.kind === "research_brief") && savedReceipt) {
     const receipt = workContent.PrdFileReceipt.parse(savedReceipt);
-    file = await readSavedContentFile(deps.files, orgId, receipt);
+    const saved=await readSavedContentParts(deps.files,orgId,receipt);file=saved.file;verifiedProvenance=saved.parts[1];
   }
   let prdApproval:z.infer<typeof workContent.PrdApprovalBinding>|undefined;
   if(output?.kind==='prd'&&file&&row?.content.approvedContent){
@@ -54,12 +56,20 @@ export async function getContentInstanceOutput(
     if(head<file.versionNumber)throw new MaterializationFailedError('PRD version head unavailable');
     prdApproval=workContent.PrdApprovalBinding.parse({status:head===file.versionNumber?'approved_current':'superseded_requires_reapproval',gateId:decision.gateId,decidedBy:decision.decidedBy,snapshot,artifactId:file.artifactId,versionId:file.versionId,versionNumber:file.versionNumber,contentHash:file.contentHash,currentHeadVersion:head});
   }
+  let canonicalQuestions: ReturnType<typeof Q.BoundRecord.parse>|undefined;
+  if(output?.kind==='prd'&&file&&prdApproval&&row?.content.file){
+    // Consume the very same immutable byte snapshot whose hash was checked above.
+    // Re-reading storage here would permit changed provenance after verification.
+    const provenance=JSON.parse(Buffer.from(verifiedProvenance!).toString('utf8'));
+    if(provenance.canonicalQuestions!==undefined)canonicalQuestions=Q.BoundRecord.parse({reference:{artifactId:file.artifactId,versionId:file.versionId,contentHash:file.contentHash},record:provenance.canonicalQuestions});
+  }
   return workContent.operations.getInstanceOutput.out.parse({
     instanceId,
     outcome: output && projection.status === "succeeded" ? "complete" : "with_holds",
     output,
     ...(file ? { file } : {}),
     ...(prdApproval?{prdApproval}:{}),
+    ...(canonicalQuestions?{canonicalQuestions}:{}),
     crmItems: [],
     manualChecklist: publishedResearch && projection.status !== "succeeded" ? ["研究简报已保存；分发仍待处理，尚未发送。"] : [],
     deferredProposals: [],

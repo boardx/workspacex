@@ -342,6 +342,8 @@ export function failureKindOf(e: unknown): StageFailureKind {
   let cur: unknown = e;
   for (let depth = 0; depth < 5 && cur && typeof cur === "object"; depth++) {
     const code = (cur as { code?: unknown }).code;
+    if (code === "APPROVED_PRD_STALE") return "stale_prd";
+    if (code === "APPROVED_PRD_NOT_READY") return "prd_not_ready";
     if (code === "WORKFLOW_CONTENT_EXECUTOR_NOT_CONFIGURED") return "content_not_configured";
     if (code === "MODEL_PROVIDER_NOT_CONFIGURED") return "provider_not_configured";
     // 内容线 Skill 阶段：模型回了东西，但不是约定的单个 JSON 对象（ContentSkillRunError）。

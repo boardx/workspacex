@@ -1,3 +1,4 @@
+import {BoundRecord as CanonicalQuestionsRecord} from './canonical-prd-questions';
 /**
  * work-content.ts —— 三条内容线（研究 / 产品 / 销售）+ Board 运行卡投影 + 81 实体对账的
  * API 契约单一事实源（ADR-020 / ADR-023 签核③）。
@@ -374,6 +375,7 @@ export const operations = {
         file: SavedPrdFile.optional(),
         /** Absent on historical unbound PRDs. Superseded approval cannot authorize handoff. */
         prdApproval:PrdApprovalBinding.optional(),
+        canonicalQuestions:z.lazy(()=>CanonicalQuestionsRecord).optional(),
         crmItems: z.array(LeadDecisionItemView), // 非销售线为空
         manualChecklist: z.array(z.string()), // A5 / W013 决策 6
         deferredProposals: z.array(DeferredProposal),

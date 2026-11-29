@@ -1,0 +1,4 @@
+import {defineConfig} from '@playwright/test';
+import prior from './playwright.work-stack-r26.config';
+const names=['release-sales-boundary','release-research','release-product','r21-member-revise','r24-prd-user-revision'];
+export default defineConfig({...prior,projects:[...names.map((name,i)=>({...prior.projects!.find(p=>p.name===name)!,dependencies:i?[names[i-1]!]:[]})),{name:'r27-canonical',testMatch:['w029-canonical-questions-journey.spec.ts'],dependencies:['r24-prd-user-revision']},{name:'r27-growth',testMatch:['growth-candidate-journey.spec.ts'],dependencies:['r27-canonical']},{name:'r27-redesign',testMatch:['redesign-candidate-journey.spec.ts'],dependencies:['r27-growth']}],outputDir:'test-results/work-stack-r27',reporter:[['list'],['json',{outputFile:'test-results/work-stack-r27-summary.json'}]]});

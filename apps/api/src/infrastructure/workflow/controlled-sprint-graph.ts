@@ -19,6 +19,7 @@ export function controlledSprintGraph(deps:Deps):LinearWorkflowGraph {
   const instance=await deps.instances.find(org,exec.instanceId);if(!instance)throw Error('SPRINT_INSTANCE_MISSING');
   await deps.assertProject(org,instance.initiatorUserId,input.projectId,write);
   const source=await loadCurrentApprovedPrd({runtime:{get:deps.get},outputs:deps.outputs,files:deps.files},org,instance.initiatorUserId,input.sourceInstanceId,input.reference);
+  if(source.canonicalQuestions?.record.questions.some(q=>q.blocking))throw Object.assign(Error('Approved file contains blocking questions; input boundary, not S067'),{code:'APPROVED_PRD_NOT_READY'});
   return {input,org,instance,source};
  };
  const proposal=async(exec:Omit<StageExecution,'approval'>)=>{const row=await deps.outputs.find(exec.lease.orgId,exec.instanceId,'planning',1);return C.Proposal.parse(row?.content.proposal);};

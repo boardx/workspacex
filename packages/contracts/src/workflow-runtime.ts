@@ -234,7 +234,7 @@ export const WorkflowGateView = z
   .strict();
 
 /** Sanitized persisted stage failure category, never raw provider/user error text. */
-export const WorkflowStageFailureKind = z.enum(["content_not_configured", "provider_not_configured", "model_call_failed", "skill_output_invalid", "unknown"]);
+export const WorkflowStageFailureKind = z.enum(["content_not_configured", "provider_not_configured", "model_call_failed", "skill_output_invalid", "prd_not_ready", "stale_prd", "unknown"]);
 export type WorkflowStageFailureKind = z.infer<typeof WorkflowStageFailureKind>;
 
 export const WorkflowStageView = z

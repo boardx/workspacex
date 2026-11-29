@@ -1,3 +1,4 @@
+import * as canonicalQuestions from '@repo/contracts/canonical-prd-questions';
 import * as controlledPrdBoundary from '@repo/contracts/controlled-prd-boundary';
 import * as controlledSprint from '@repo/contracts/controlled-sprint';
 /**
@@ -158,6 +159,11 @@ export class WorkflowRuntimeController {
     try {
       res.status(200).json(workContentOps.getInstanceOutput.out.parse(await this.runtime.contentOutput(principal.orgId, principal.userId, instanceId)));
     } catch (failure) { res.json(sendFailure(failure, res)); }
+  }
+
+  @Post(canonicalQuestions.check.path)
+  async canonicalPrdQuestions(@CurrentPrincipal() p:Principal,@Param("instanceId") id:string,@Body() raw:unknown,@Res() res:Response){
+    assertPrincipal(p);try{res.status(200).json(await this.runtime.canonicalPrdQuestions(p.orgId,p.userId,id,raw));}catch(failure){res.json(sendFailure(failure,res));}
   }
 
   @Post(controlledPrdBoundary.check.path)

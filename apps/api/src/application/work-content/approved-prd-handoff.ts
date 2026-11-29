@@ -5,6 +5,7 @@ import {getContentInstanceOutput,type GetContentInstanceOutputDeps} from './get-
 export async function loadCurrentApprovedPrd(deps:GetContentInstanceOutputDeps,orgId:string,userId:string,instanceId:string,reference:{artifactId:string;versionId:string;contentHash:string}){
  const output=await getContentInstanceOutput(deps,orgId,userId,instanceId);
  const binding=C.PrdApprovalBinding.safeParse(output.prdApproval);
+ if(binding.success&&binding.data.status==='superseded_requires_reapproval')throw Object.assign(Error('W030_PRD_REVIEW_REQUIRED'),{code:'APPROVED_PRD_STALE'});
  if(!binding.success||binding.data.status!=='approved_current'||binding.data.artifactId!==reference.artifactId||binding.data.versionId!==reference.versionId||binding.data.contentHash!==reference.contentHash)throw Error('W030_PRD_REVIEW_REQUIRED');
- return {prd:C.PrdArtifact.parse(output.output),file:output.file!,approval:binding.data};
+ return {prd:C.PrdArtifact.parse(output.output),file:output.file!,approval:binding.data,...(output.canonicalQuestions?{canonicalQuestions:output.canonicalQuestions}:{} )};
 }

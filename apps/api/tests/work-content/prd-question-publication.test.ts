@@ -1,0 +1,11 @@
+import {it,expect} from 'vitest';
+import * as C from '@repo/contracts/work-content';
+import * as Q from '@repo/contracts/canonical-prd-questions';
+import {prdPublicationParts} from '../../src/application/work-content/prd-publication';
+import {prdQuestionPublicationParts} from '../../src/application/work-content/prd-question-publication';
+import {prdQuestionRevisionDefinition} from '../../src/domain/work-content/prd-question-revision-definition';
+import {builtInWorkflowDefinitions,defaultWorkflowGraphs} from '../../src/infrastructure/workflow/create-workflow-runtime';
+import {WorkflowDefinitionVersionInput} from '@repo/contracts/workflow-runtime';
+const args={instanceId:'i',initiatorUserId:'u',prd:{kind:'prd',title:'t',problem:{text:'p',evidenceRefs:['synthetic:source'],confidence:'high',claimId:'c'},requirements:[{id:'R1',text:'r',priority:'must'}],metrics:[{name:'m',definition:'d'}],digest:'a'.repeat(64)}};
+it('question bytes and provenance carry identical authored input, while existing publication stays byte-identical',()=>{const old=prdPublicationParts(args),questions=[{id:'Q1',blocking:true,text:'actual question'}],parts=prdQuestionPublicationParts(args,questions);expect(parts['content.md'].toString()).toContain('Q1 [blocking=true] actual question');expect(Q.Record.parse(JSON.parse(parts['provenance.json'].toString()).canonicalQuestions)).toMatchObject({authorUserId:'u',questions});expect(prdPublicationParts(args)).toEqual(old);expect(prdQuestionPublicationParts(args,[])['content.md'].toString()).toContain('无待解决问题');});
+it('opt-in version4 is registered without Skill execution or automatic publication; schema cycle safely parses public outputs',()=>{const d=WorkflowDefinitionVersionInput.parse(prdQuestionRevisionDefinition());expect(d.version).toBe(4);expect(defaultWorkflowGraphs().find(g=>g.graphRef===d.graphRef)!.stages.map(s=>s.stageId)).toEqual(d.stages.map(s=>s.stageId));expect(builtInWorkflowDefinitions().filter(d=>d.key==='problem-to-prd').map(d=>d.version)).not.toContain(4);expect(d.stages.flatMap(s=>s.skills)).toEqual([]);expect(C.operations.getInstanceOutput.out.shape.canonicalQuestions).toBeDefined();expect(()=>Q.Questions.parse([{id:'Q',blocking:true,text:'a'},{id:'Q',blocking:false,text:'b'}])).toThrow();});

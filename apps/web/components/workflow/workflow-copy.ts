@@ -72,6 +72,8 @@ export function describeWorkflowError(code: WorkflowErrorCode | null, locale: Lo
 
 /** E9：阶段失败分类（运行时写进 stage_failed 事件 data.failureKind）→ 用户可读说明。未知分类不展示。 */
 const STAGE_FAILURE_KIND_KEYS: Record<string, MessageKey> = {
+  stale_prd: "workflows.stageFailure.stale_prd",
+  prd_not_ready: "workflows.stageFailure.prd_not_ready",
   content_not_configured: "workflows.stageFailure.content_not_configured",
   provider_not_configured: "workflows.stageFailure.provider_not_configured",
   model_call_failed: "workflows.stageFailure.model_call_failed",

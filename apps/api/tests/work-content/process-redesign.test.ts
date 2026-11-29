@@ -1,0 +1,6 @@
+import {it,expect} from 'vitest';
+import {redesignSample} from '../support/r27-business-samples';
+import {evaluateRedesign as run} from '../../src/domain/work-content/process-redesign';
+it('D014 compares time independently of declared cash savings and upfront cost',()=>{const x=redesignSample(),a=run(x);expect(a).toMatchObject({baselineLead:60,proposalLead:20,leadSaved:40,costSaved:20,periodSavings:2000,paybackPeriods:2,breakEvenCases:200});x.proposal.costPerCase=70;expect(run(x)).toMatchObject({leadSaved:40,periodSavings:-1000,paybackPeriods:null,recovery:'not_recouped_from_declared_savings'});});
+it('D014 missing costs never turn shorter lead time into a cash benefit',()=>{const x=redesignSample();x.proposal.costPerCase=null;expect(run(x)).toMatchObject({leadSaved:40,costSaved:null,periodSavings:null,paybackPeriods:null,recovery:'unknown'});x.baseline.steps[0]!.waitMinutes=null;expect(run(x).leadSaved).toBeNull();});
+it('D014 rejects ambiguous scenarios and missing assumptions source',()=>{const x=redesignSample();x.proposal.id=x.baseline.id;expect(()=>run(x)).toThrow('SCENARIOS_NOT_DISTINCT');const y=redesignSample();y.costSourceId='missing';expect(()=>run(y)).toThrow('UNKNOWN_SOURCE');});

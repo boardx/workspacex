@@ -1,3 +1,5 @@
+import {Questions} from '@repo/contracts/canonical-prd-questions';
+import {prdQuestionPublicationParts} from '../../application/work-content/prd-question-publication';
 import {createHash} from 'node:crypto';
 import * as C from '@repo/contracts/work-content';
 import type {WorkflowInstanceProjection} from '@repo/contracts/workflow-runtime';
@@ -15,7 +17,7 @@ import {toOrgId} from '../../domain/org-id';
 import type {LinearWorkflowGraph} from './workflow-graph-registry';
 interface Deps{instances:WorkflowInstanceRepository;outputs:WorkflowStageOutputStore;files:MaterializeDeps;effects:()=>EffectGateway;get(org:string,user:string,id:string):Promise<WorkflowInstanceProjection>}
 /** User-authored text revisions preserve the source's problem, evidence, priorities and metrics. */
-export function prdRevisionGraph(deps:Deps):LinearWorkflowGraph{
+export function prdRevisionGraph(deps:Deps,questionRevision=false):LinearWorkflowGraph{
  const readEdit=async(exec:Pick<StageExecution,'lease'|'instanceId'>)=>{
   const row=await deps.outputs.find(exec.lease.orgId,exec.instanceId,'edit',1);
   if(!row)throw Error('PRD_REVISION_NOT_SAVED');
@@ -28,10 +30,12 @@ export function prdRevisionGraph(deps:Deps):LinearWorkflowGraph{
   const snapshot=C.PrdApprovalSnapshot.parse({kind:'w029-prd-review',documentId:exec.instanceId,reviewVersion:fingerprint({prd,fileVersionId:file.versionId}),prdDigest:prd.digest,contentHash:file.contentHash,sources});
   return {prd,file,snapshot,markdown:Buffer.from(parts[0]!).toString('utf8')};
  };
- return {graphRef:'problem-to-prd:3',stages:[{stageId:'edit',work:async exec=>{
-  const input=C.PrdRevisionInput.parse(exec.input),orgId=exec.lease.orgId;
+ return {graphRef:questionRevision?'problem-to-prd:4':'problem-to-prd:3',stages:[{stageId:'edit',work:async exec=>{
+  const questionInput=questionRevision?C.PrdRevisionInput.extend({openQuestions:Questions}).parse(exec.input):null;
+  const input=questionInput??C.PrdRevisionInput.parse(exec.input),orgId=exec.lease.orgId;
   const instance=await deps.instances.find(orgId,exec.instanceId);if(!instance)throw Error('PRD_REVISION_INSTANCE_MISSING');
   const source=await getContentInstanceOutput({runtime:{get:deps.get},outputs:deps.outputs,files:deps.files},orgId,instance.initiatorUserId,input.sourceInstanceId);
+  const questionValues=questionInput?.openQuestions??source.canonicalQuestions?.record.questions;
   const original=await deps.instances.find(orgId,input.sourceInstanceId);
   if(!original||original.initiatorUserId!==instance.initiatorUserId||source.output?.kind!=='prd'||!source.file||!source.prdApproval||source.file.versionId!==input.expectedVersionId)throw Error('PRD_REVISION_SOURCE_DENIED_OR_STALE');
   const texts=new Map(input.requirementTexts.map(r=>[r.id,r.text]));
@@ -45,7 +49,7 @@ export function prdRevisionGraph(deps:Deps):LinearWorkflowGraph{
    // here plus the native unique index; normal capability recheck ran in gateway.
    await deps.get(orgId,instance.initiatorUserId,input.sourceInstanceId);
    if(await deps.files.repo.headVersionNumber(toOrgId(orgId),source.file!.artifactId)!==input.expectedHeadVersion)throw Error('PRD_REVISION_VERSION_CHANGED');
-   const file=await materializeArtifact(deps.files,{orgId:toOrgId(orgId),artifactId:source.file!.artifactId,versionNumber:input.expectedHeadVersion+1,projectId:null,source:'ai-generated',title:prd.title,actorId:instance.initiatorUserId,versionCreatorKind:'user',versionChangeSource:'materialize',parts:prdPublicationParts({instanceId:exec.instanceId,initiatorUserId:instance.initiatorUserId,prd,humanRevision:{sourceInstanceId:input.sourceInstanceId,sourceVersionId:input.expectedVersionId}})});
+   const file=await materializeArtifact(deps.files,{orgId:toOrgId(orgId),artifactId:source.file!.artifactId,versionNumber:input.expectedHeadVersion+1,projectId:null,source:'ai-generated',title:prd.title,actorId:instance.initiatorUserId,versionCreatorKind:'user',versionChangeSource:'materialize',parts:questionValues!==undefined?prdQuestionPublicationParts({instanceId:exec.instanceId,initiatorUserId:instance.initiatorUserId,prd,humanRevision:{sourceInstanceId:input.sourceInstanceId,sourceVersionId:input.expectedVersionId}},questionValues):prdPublicationParts({instanceId:exec.instanceId,initiatorUserId:instance.initiatorUserId,prd,humanRevision:{sourceInstanceId:input.sourceInstanceId,sourceVersionId:input.expectedVersionId}})});
    return {file:C.PrdFileReceipt.parse(file)};
   });
   return {label:'用户修订已保存，未批准',content:{prd,file:result.result.file,sourceApproval:source.prdApproval.snapshot,humanEdited:true,sourceInstanceId:input.sourceInstanceId}};
