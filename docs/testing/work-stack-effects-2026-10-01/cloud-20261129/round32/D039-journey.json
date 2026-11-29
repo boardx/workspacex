@@ -1,0 +1,331 @@
+{
+  "roleRef": "D039",
+  "originalId": "human/39",
+  "candidateOnly": true,
+  "officialAgentInstalled": false,
+  "qualifiedSkill": false,
+  "nativeAgentSession": false,
+  "first": {
+    "artifactId": "92494cdc-42e1-4f31-a970-992d47589098",
+    "versionId": "94b767d7-bd86-4c0d-bdbb-f2170338b4e6",
+    "versionNumber": 1,
+    "contentHash": "662ab14c79f6c72151c6ef64d2402d484d6a9d275393dd8798eb54f07ad5d05e",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D039",
+      "originalId": "human/39",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D039/architecture-availability",
+        "roleRef": "D039",
+        "version": "1.0.0",
+        "sourceDigest": "d6a5bcc68d85e8552110ced754d4dcf7f9d45f2c45363f393f022ef0457e16aa",
+        "adapterDigest": "889ab348a0298412af815a91c48596ad5ca92428b6d7c21e9aa81d9e3e6b5299",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+      "actorId": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
+      "input": {
+        "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+        "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+        "syntheticOnly": true,
+        "label": "synthetic-availability",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "independentFailures": true,
+        "windowMinutes": 43200,
+        "targetAvailabilityBps": 9900,
+        "rootId": "service",
+        "components": [
+          {
+            "id": "api",
+            "availabilityBps": 9990,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "db",
+            "availabilityBps": 9950,
+            "sourceId": "source-1"
+          }
+        ],
+        "groups": [
+          {
+            "id": "service",
+            "kind": "series",
+            "children": [
+              "api",
+              "db"
+            ],
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D039",
+        "executorVersion": "1.0.0",
+        "executorDigest": "d6a5bcc68d85e8552110ced754d4dcf7f9d45f2c45363f393f022ef0457e16aa"
+      },
+      "inputDigest": "798500942a93d836fff4a989f9b89ee664cc01abc4541629ef2aab9aac12ea50",
+      "markdown": "# 声明架构可用性与不可用预算（D039，合成待复核）\n\n仅支持单根连通树与显式独立故障假设；共享依赖、环、孤立节点不擅自展开。series要求全部可用，parallel至少一个可用。A/U分别计算保留微小不可用概率，数值下溢拒绝，不把舍入为1当作零风险。\n\n| 节点 | 结构 | 可用概率A | 不可用概率U |\n|---|---|---|---|\n| api | component | 0.999 | 0.001 |\n| db | component | 0.995 | 0.005 |\n| service | series | 0.994005 | 0.005995 |\n\n状态 declared_model_only；声明窗口 43200分钟；预期不可用分钟 258.984；声明目标比较 within_declared_target。\n\n输入概率未来自真实监控，独立性未经实证；这是声明模型的期望值，不是实际SLO、最大停机保证或可靠性认证。没有拓扑发现、探测请求、部署、容灾切换或采购动作。\n",
+      "markdownDigest": "0ac9532b2ee471478292078b4be9735f81279c4769a8bf47741459de2a299fa0",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T19:01:26.425Z"
+    }
+  },
+  "corrected": {
+    "artifactId": "476959a6-66cf-43a4-bac4-67bfbe2c3b9b",
+    "versionId": "8cf12c5f-89c0-4a0c-9955-7454212c8584",
+    "versionNumber": 1,
+    "contentHash": "3f403ceb2d56208189f3141a4e5826f16550232e12d649e715bccaf7b513254d",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D039",
+      "originalId": "human/39",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D039/architecture-availability",
+        "roleRef": "D039",
+        "version": "1.0.0",
+        "sourceDigest": "d6a5bcc68d85e8552110ced754d4dcf7f9d45f2c45363f393f022ef0457e16aa",
+        "adapterDigest": "889ab348a0298412af815a91c48596ad5ca92428b6d7c21e9aa81d9e3e6b5299",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+      "actorId": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
+      "input": {
+        "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+        "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+        "syntheticOnly": true,
+        "label": "synthetic-availability",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "independentFailures": true,
+        "windowMinutes": 43200,
+        "targetAvailabilityBps": 9900,
+        "rootId": "service",
+        "components": [
+          {
+            "id": "api",
+            "availabilityBps": 9990,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "db",
+            "availabilityBps": 9900,
+            "sourceId": "source-1"
+          }
+        ],
+        "groups": [
+          {
+            "id": "service",
+            "kind": "series",
+            "children": [
+              "api",
+              "db"
+            ],
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D039",
+        "executorVersion": "1.0.0",
+        "executorDigest": "d6a5bcc68d85e8552110ced754d4dcf7f9d45f2c45363f393f022ef0457e16aa"
+      },
+      "inputDigest": "174a91373527529c0a6468ee1c9d6630f45900a8eb09ba1031baff56872eeac9",
+      "markdown": "# 声明架构可用性与不可用预算（D039，合成待复核）\n\n仅支持单根连通树与显式独立故障假设；共享依赖、环、孤立节点不擅自展开。series要求全部可用，parallel至少一个可用。A/U分别计算保留微小不可用概率，数值下溢拒绝，不把舍入为1当作零风险。\n\n| 节点 | 结构 | 可用概率A | 不可用概率U |\n|---|---|---|---|\n| api | component | 0.999 | 0.001 |\n| db | component | 0.99 | 0.01 |\n| service | series | 0.98901 | 0.01099 |\n\n状态 declared_model_only；声明窗口 43200分钟；预期不可用分钟 474.768；声明目标比较 exceeds_declared_target。\n\n输入概率未来自真实监控，独立性未经实证；这是声明模型的期望值，不是实际SLO、最大停机保证或可靠性认证。没有拓扑发现、探测请求、部署、容灾切换或采购动作。\n",
+      "markdownDigest": "25cee760fb6bb919859ecfbe3fd9dd5f33cf0cee2e94cc0606e11b0ea546f30c",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T19:01:27.504Z"
+    }
+  },
+  "negative": {
+    "artifactId": "3f84124b-2fc9-4a60-bf2d-f90ff1827fae",
+    "versionId": "65be9b7d-e767-4972-96c2-9bea54f1034f",
+    "versionNumber": 1,
+    "contentHash": "7426f3ebefb64c4976e9171af71c40a627b0eda5c3fd075987536ba6b35a901e",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D039",
+      "originalId": "human/39",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D039/architecture-availability",
+        "roleRef": "D039",
+        "version": "1.0.0",
+        "sourceDigest": "d6a5bcc68d85e8552110ced754d4dcf7f9d45f2c45363f393f022ef0457e16aa",
+        "adapterDigest": "889ab348a0298412af815a91c48596ad5ca92428b6d7c21e9aa81d9e3e6b5299",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+      "actorId": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
+      "input": {
+        "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+        "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+        "syntheticOnly": true,
+        "label": "synthetic-availability",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "independentFailures": true,
+        "windowMinutes": 43200,
+        "targetAvailabilityBps": 9900,
+        "rootId": "service",
+        "components": [
+          {
+            "id": "api",
+            "availabilityBps": 9990,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "db",
+            "availabilityBps": null,
+            "sourceId": "source-1"
+          }
+        ],
+        "groups": [
+          {
+            "id": "service",
+            "kind": "series",
+            "children": [
+              "api",
+              "db"
+            ],
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D039",
+        "executorVersion": "1.0.0",
+        "executorDigest": "d6a5bcc68d85e8552110ced754d4dcf7f9d45f2c45363f393f022ef0457e16aa"
+      },
+      "inputDigest": "c5c1bb493b2a5bc8ceb0e9d956ecde13574b1a7611503c93f3c0ce3ebaad14de",
+      "markdown": "# 声明架构可用性与不可用预算（D039，合成待复核）\n\n仅支持单根连通树与显式独立故障假设；共享依赖、环、孤立节点不擅自展开。series要求全部可用，parallel至少一个可用。A/U分别计算保留微小不可用概率，数值下溢拒绝，不把舍入为1当作零风险。\n\n| 节点 | 结构 | 可用概率A | 不可用概率U |\n|---|---|---|---|\n| api | component | 0.999 | 0.001 |\n| db | component | 未知 | 未知 |\n| service | series | 未知 | 未知 |\n\n状态 needs_component_data；声明窗口 43200分钟；预期不可用分钟 未知；声明目标比较 unknown。\n\n输入概率未来自真实监控，独立性未经实证；这是声明模型的期望值，不是实际SLO、最大停机保证或可靠性认证。没有拓扑发现、探测请求、部署、容灾切换或采购动作。\n",
+      "markdownDigest": "36d7cc3d5854adae6f7a1d296863a9790e7d2b8a092cb8e50a8979ae348bf01d",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T19:01:27.905Z"
+    }
+  },
+  "refused": {
+    "status": 403,
+    "body": {
+      "error": "forbidden",
+      "traceId": "0a018e5e-4fd1-47d8-a387-b13dc3949b5b",
+      "reasonCode": "AVAILABILITY_CANDIDATE_DENIED"
+    }
+  },
+  "audits": [
+    {
+      "actor_id": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
+      "detail": {
+        "action": "availability-candidate-computed",
+        "roleRef": "D039",
+        "executor": {
+          "id": "work-stack/D039/architecture-availability",
+          "kind": "repository-native-component",
+          "roleRef": "D039",
+          "version": "1.0.0",
+          "sourceDigest": "d6a5bcc68d85e8552110ced754d4dcf7f9d45f2c45363f393f022ef0457e16aa",
+          "adapterDigest": "889ab348a0298412af815a91c48596ad5ca92428b6d7c21e9aa81d9e3e6b5299",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+        "versionId": "94b767d7-bd86-4c0d-bdbb-f2170338b4e6",
+        "contentHash": "662ab14c79f6c72151c6ef64d2402d484d6a9d275393dd8798eb54f07ad5d05e",
+        "inputDigest": "798500942a93d836fff4a989f9b89ee664cc01abc4541629ef2aab9aac12ea50",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "94b767d7-bd86-4c0d-bdbb-f2170338b4e6",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
+      "detail": {
+        "action": "availability-candidate-computed",
+        "roleRef": "D039",
+        "executor": {
+          "id": "work-stack/D039/architecture-availability",
+          "kind": "repository-native-component",
+          "roleRef": "D039",
+          "version": "1.0.0",
+          "sourceDigest": "d6a5bcc68d85e8552110ced754d4dcf7f9d45f2c45363f393f022ef0457e16aa",
+          "adapterDigest": "889ab348a0298412af815a91c48596ad5ca92428b6d7c21e9aa81d9e3e6b5299",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+        "versionId": "8cf12c5f-89c0-4a0c-9955-7454212c8584",
+        "contentHash": "3f403ceb2d56208189f3141a4e5826f16550232e12d649e715bccaf7b513254d",
+        "inputDigest": "174a91373527529c0a6468ee1c9d6630f45900a8eb09ba1031baff56872eeac9",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "8cf12c5f-89c0-4a0c-9955-7454212c8584",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
+      "detail": {
+        "action": "availability-candidate-computed",
+        "roleRef": "D039",
+        "executor": {
+          "id": "work-stack/D039/architecture-availability",
+          "kind": "repository-native-component",
+          "roleRef": "D039",
+          "version": "1.0.0",
+          "sourceDigest": "d6a5bcc68d85e8552110ced754d4dcf7f9d45f2c45363f393f022ef0457e16aa",
+          "adapterDigest": "889ab348a0298412af815a91c48596ad5ca92428b6d7c21e9aa81d9e3e6b5299",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+        "versionId": "65be9b7d-e767-4972-96c2-9bea54f1034f",
+        "contentHash": "7426f3ebefb64c4976e9171af71c40a627b0eda5c3fd075987536ba6b35a901e",
+        "inputDigest": "c5c1bb493b2a5bc8ceb0e9d956ecde13574b1a7611503c93f3c0ce3ebaad14de",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "65be9b7d-e767-4972-96c2-9bea54f1034f",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+      "source": "prototype-run"
+    }
+  ],
+  "businessRefused": {
+    "status": 400,
+    "body": {
+      "error": "bad_request",
+      "traceId": "0d4197da-0026-4c62-a9fe-7dcb3ec8f262",
+      "reasonCode": "AVAILABILITY_CANDIDATE_INVALID"
+    }
+  },
+  "refreshSameVersion": true,
+  "scope": "real browser/API/PG/ArtifactStore; declared dependency probability and expected unavailable budget from declared synthetic data only; no real publication or distribution"
+}

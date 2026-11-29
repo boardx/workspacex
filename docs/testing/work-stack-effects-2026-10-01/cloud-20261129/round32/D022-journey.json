@@ -1,0 +1,358 @@
+{
+  "roleRef": "D022",
+  "originalId": "human/22",
+  "candidateOnly": true,
+  "officialAgentInstalled": false,
+  "qualifiedSkill": false,
+  "nativeAgentSession": false,
+  "first": {
+    "artifactId": "550e22f9-e03e-48bd-9d68-3e42c915756a",
+    "versionId": "ec44d6ba-0980-4847-8d32-b72e8587112c",
+    "versionNumber": 1,
+    "contentHash": "a117965ee442379d11352475318c1c60abd6190c8f8e3bc246027d3ae4654f55",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D022",
+      "originalId": "human/22",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D022/repricing-gap",
+        "roleRef": "D022",
+        "version": "1.0.0",
+        "sourceDigest": "284f05fbb54fff516d3eaff88073faaee3aeaf4722717ca600d2273bd6809b7e",
+        "adapterDigest": "c16b00d6ef4078eb375f8385c9092e1d068c47f09f1dc93593c3f055d9dcd8aa",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+      "actorId": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
+      "input": {
+        "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+        "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+        "syntheticOnly": true,
+        "label": "synthetic-repricing",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "currency": "CNY",
+        "horizonDays": 365,
+        "yearDays": 365,
+        "shockBps": 100,
+        "buckets": [
+          {
+            "id": "short",
+            "throughDays": 30
+          },
+          {
+            "id": "medium",
+            "throughDays": 90
+          },
+          {
+            "id": "long",
+            "throughDays": 365
+          }
+        ],
+        "positions": [
+          {
+            "id": "A",
+            "side": "asset",
+            "balanceMinor": 100000,
+            "reprices": true,
+            "resetDays": 30,
+            "betaBps": 10000,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "L",
+            "side": "liability",
+            "balanceMinor": 80000,
+            "reprices": true,
+            "resetDays": 90,
+            "betaBps": 10000,
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D022",
+        "executorVersion": "1.0.0",
+        "executorDigest": "284f05fbb54fff516d3eaff88073faaee3aeaf4722717ca600d2273bd6809b7e"
+      },
+      "inputDigest": "fa1df55a9d74818f37379787f8cdf837bc8f084c5c7a90239a17355ae978b940",
+      "markdown": "# 声明重定价期限与利率敏感性（D022，合成待复核）\n\n固定余额、单次平行利率冲击、声明传导比例与日数约定；不是KYC/AML、授信、监管计量或投资建议。仅分析在窗口内重定价的声明头寸，窗口外必须显式标不重定价；归期未知不推断完整分桶。\n\n| 桶（截至日，含边界） | 资产最小单位 | 负债最小单位 | 净缺口 | ΔNII最小单位 |\n|---|---|---|---|---|\n| short (30) | 100000 | 0 | 100000 | 917.808219 |\n| medium (90) | 0 | 80000 | -80000 | -602.739726 |\n| long (365) | 0 | 0 | 0 | 0 |\n\n总ΔNII 315.068493；状态 declared_sensitivity_only；未归期 无；冲击bps 100；窗口 365日；年基数 365；币种 CNY。\n\n- A: asset, 桶 short, reset 30, beta bps 10000, ΔNII 917.808219, 来源 source-1\n- L: liability, 桶 medium, reset 90, beta bps 10000, ΔNII -602.739726, 来源 source-1\n\n冲击从下一重定价日至窗口末按简单计息近似；不含余额迁移、利率底限、复利、行为校准或经济价值估值。不交易、不联系账户、不改变利率或银行记录。\n",
+      "markdownDigest": "7302b6ebe3993441b27b9f5d30a427b622abbc9e290d23df3b0b9a37a0cd41dd",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T19:01:03.395Z"
+    }
+  },
+  "corrected": {
+    "artifactId": "f9813b05-f68f-45c6-bb06-a03d96d5ee5d",
+    "versionId": "00cc2bc9-a06a-4343-aa89-7308919a265f",
+    "versionNumber": 1,
+    "contentHash": "3b30a6c26406888fadd9bd62c6941b5b2c8f1aab259768f7618ea1a22bbdc837",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D022",
+      "originalId": "human/22",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D022/repricing-gap",
+        "roleRef": "D022",
+        "version": "1.0.0",
+        "sourceDigest": "284f05fbb54fff516d3eaff88073faaee3aeaf4722717ca600d2273bd6809b7e",
+        "adapterDigest": "c16b00d6ef4078eb375f8385c9092e1d068c47f09f1dc93593c3f055d9dcd8aa",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+      "actorId": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
+      "input": {
+        "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+        "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+        "syntheticOnly": true,
+        "label": "synthetic-repricing",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "currency": "CNY",
+        "horizonDays": 365,
+        "yearDays": 365,
+        "shockBps": 100,
+        "buckets": [
+          {
+            "id": "short",
+            "throughDays": 30
+          },
+          {
+            "id": "medium",
+            "throughDays": 90
+          },
+          {
+            "id": "long",
+            "throughDays": 365
+          }
+        ],
+        "positions": [
+          {
+            "id": "A",
+            "side": "asset",
+            "balanceMinor": 100000,
+            "reprices": true,
+            "resetDays": 180,
+            "betaBps": 10000,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "L",
+            "side": "liability",
+            "balanceMinor": 80000,
+            "reprices": true,
+            "resetDays": 90,
+            "betaBps": 10000,
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D022",
+        "executorVersion": "1.0.0",
+        "executorDigest": "284f05fbb54fff516d3eaff88073faaee3aeaf4722717ca600d2273bd6809b7e"
+      },
+      "inputDigest": "bd2abdad75d85a20379f5c9d15a47466f6a51d9bd883be6380199fbcf6dafd37",
+      "markdown": "# 声明重定价期限与利率敏感性（D022，合成待复核）\n\n固定余额、单次平行利率冲击、声明传导比例与日数约定；不是KYC/AML、授信、监管计量或投资建议。仅分析在窗口内重定价的声明头寸，窗口外必须显式标不重定价；归期未知不推断完整分桶。\n\n| 桶（截至日，含边界） | 资产最小单位 | 负债最小单位 | 净缺口 | ΔNII最小单位 |\n|---|---|---|---|---|\n| short (30) | 0 | 0 | 0 | 0 |\n| medium (90) | 0 | 80000 | -80000 | -602.739726 |\n| long (365) | 100000 | 0 | 100000 | 506.849315 |\n\n总ΔNII -95.890411；状态 declared_sensitivity_only；未归期 无；冲击bps 100；窗口 365日；年基数 365；币种 CNY。\n\n- A: asset, 桶 long, reset 180, beta bps 10000, ΔNII 506.849315, 来源 source-1\n- L: liability, 桶 medium, reset 90, beta bps 10000, ΔNII -602.739726, 来源 source-1\n\n冲击从下一重定价日至窗口末按简单计息近似；不含余额迁移、利率底限、复利、行为校准或经济价值估值。不交易、不联系账户、不改变利率或银行记录。\n",
+      "markdownDigest": "6f5c554e6a34760585192d80dc8546848de5e05c5aa4e01aa9d21c6867a38ab3",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T19:01:04.382Z"
+    }
+  },
+  "negative": {
+    "artifactId": "259eca30-80f4-47b0-8dfe-8fd5806d60ab",
+    "versionId": "b3c9990e-afbf-4d81-8306-05203e7a521f",
+    "versionNumber": 1,
+    "contentHash": "3dc77bd21f5bbfce71ab38af1a9a877bf9fe8a66a331447c8cb5041d79077eb2",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D022",
+      "originalId": "human/22",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D022/repricing-gap",
+        "roleRef": "D022",
+        "version": "1.0.0",
+        "sourceDigest": "284f05fbb54fff516d3eaff88073faaee3aeaf4722717ca600d2273bd6809b7e",
+        "adapterDigest": "c16b00d6ef4078eb375f8385c9092e1d068c47f09f1dc93593c3f055d9dcd8aa",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+      "actorId": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
+      "input": {
+        "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+        "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+        "syntheticOnly": true,
+        "label": "synthetic-repricing",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "currency": "CNY",
+        "horizonDays": 365,
+        "yearDays": 365,
+        "shockBps": 100,
+        "buckets": [
+          {
+            "id": "short",
+            "throughDays": 30
+          },
+          {
+            "id": "medium",
+            "throughDays": 90
+          },
+          {
+            "id": "long",
+            "throughDays": 365
+          }
+        ],
+        "positions": [
+          {
+            "id": "A",
+            "side": "asset",
+            "balanceMinor": 100000,
+            "reprices": true,
+            "resetDays": null,
+            "betaBps": 10000,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "L",
+            "side": "liability",
+            "balanceMinor": 80000,
+            "reprices": true,
+            "resetDays": 90,
+            "betaBps": 10000,
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D022",
+        "executorVersion": "1.0.0",
+        "executorDigest": "284f05fbb54fff516d3eaff88073faaee3aeaf4722717ca600d2273bd6809b7e"
+      },
+      "inputDigest": "794f49868dd0c114609b9df67b66916aa5f169c8f76459fa51d1d632f50ab473",
+      "markdown": "# 声明重定价期限与利率敏感性（D022，合成待复核）\n\n固定余额、单次平行利率冲击、声明传导比例与日数约定；不是KYC/AML、授信、监管计量或投资建议。仅分析在窗口内重定价的声明头寸，窗口外必须显式标不重定价；归期未知不推断完整分桶。\n\n| 桶（截至日，含边界） | 资产最小单位 | 负债最小单位 | 净缺口 | ΔNII最小单位 |\n|---|---|---|---|---|\n| short (30) | 未知 | 未知 | 未知 | 未知 |\n| medium (90) | 未知 | 未知 | 未知 | 未知 |\n| long (365) | 未知 | 未知 | 未知 | 未知 |\n\n总ΔNII 未知；状态 needs_position_data；未归期 A；冲击bps 100；窗口 365日；年基数 365；币种 CNY。\n\n- A: asset, 桶 unknown-reset, reset 未知, beta bps 10000, ΔNII 未知, 来源 source-1\n- L: liability, 桶 medium, reset 90, beta bps 10000, ΔNII -602.739726, 来源 source-1\n\n冲击从下一重定价日至窗口末按简单计息近似；不含余额迁移、利率底限、复利、行为校准或经济价值估值。不交易、不联系账户、不改变利率或银行记录。\n",
+      "markdownDigest": "6cfd6a4473eb93ca893be7b1e98e9a413f0562c36815287b712ff006edea9eb2",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T19:01:05.003Z"
+    }
+  },
+  "refused": {
+    "status": 403,
+    "body": {
+      "error": "forbidden",
+      "traceId": "569fc2b5-1149-4c79-9e59-3cf4a038af98",
+      "reasonCode": "REPRICING_CANDIDATE_DENIED"
+    }
+  },
+  "audits": [
+    {
+      "actor_id": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
+      "detail": {
+        "action": "repricing-candidate-computed",
+        "roleRef": "D022",
+        "executor": {
+          "id": "work-stack/D022/repricing-gap",
+          "kind": "repository-native-component",
+          "roleRef": "D022",
+          "version": "1.0.0",
+          "sourceDigest": "284f05fbb54fff516d3eaff88073faaee3aeaf4722717ca600d2273bd6809b7e",
+          "adapterDigest": "c16b00d6ef4078eb375f8385c9092e1d068c47f09f1dc93593c3f055d9dcd8aa",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+        "versionId": "ec44d6ba-0980-4847-8d32-b72e8587112c",
+        "contentHash": "a117965ee442379d11352475318c1c60abd6190c8f8e3bc246027d3ae4654f55",
+        "inputDigest": "fa1df55a9d74818f37379787f8cdf837bc8f084c5c7a90239a17355ae978b940",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "ec44d6ba-0980-4847-8d32-b72e8587112c",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
+      "detail": {
+        "action": "repricing-candidate-computed",
+        "roleRef": "D022",
+        "executor": {
+          "id": "work-stack/D022/repricing-gap",
+          "kind": "repository-native-component",
+          "roleRef": "D022",
+          "version": "1.0.0",
+          "sourceDigest": "284f05fbb54fff516d3eaff88073faaee3aeaf4722717ca600d2273bd6809b7e",
+          "adapterDigest": "c16b00d6ef4078eb375f8385c9092e1d068c47f09f1dc93593c3f055d9dcd8aa",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+        "versionId": "00cc2bc9-a06a-4343-aa89-7308919a265f",
+        "contentHash": "3b30a6c26406888fadd9bd62c6941b5b2c8f1aab259768f7618ea1a22bbdc837",
+        "inputDigest": "bd2abdad75d85a20379f5c9d15a47466f6a51d9bd883be6380199fbcf6dafd37",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "00cc2bc9-a06a-4343-aa89-7308919a265f",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
+      "detail": {
+        "action": "repricing-candidate-computed",
+        "roleRef": "D022",
+        "executor": {
+          "id": "work-stack/D022/repricing-gap",
+          "kind": "repository-native-component",
+          "roleRef": "D022",
+          "version": "1.0.0",
+          "sourceDigest": "284f05fbb54fff516d3eaff88073faaee3aeaf4722717ca600d2273bd6809b7e",
+          "adapterDigest": "c16b00d6ef4078eb375f8385c9092e1d068c47f09f1dc93593c3f055d9dcd8aa",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+        "versionId": "b3c9990e-afbf-4d81-8306-05203e7a521f",
+        "contentHash": "3dc77bd21f5bbfce71ab38af1a9a877bf9fe8a66a331447c8cb5041d79077eb2",
+        "inputDigest": "794f49868dd0c114609b9df67b66916aa5f169c8f76459fa51d1d632f50ab473",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "b3c9990e-afbf-4d81-8306-05203e7a521f",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+      "source": "prototype-run"
+    }
+  ],
+  "businessInvalidRefused": true,
+  "invalidValue": 366,
+  "refreshSameVersion": true,
+  "scope": "real browser/API/PG/ArtifactStore; declared bank repricing buckets and incremental interest sensitivity from declared synthetic data only; no real publication or distribution"
+}

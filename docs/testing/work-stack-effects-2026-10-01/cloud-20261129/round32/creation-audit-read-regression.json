@@ -1,0 +1,57 @@
+{
+  "missing": {
+    "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+    "status": "missing",
+    "eventId": null,
+    "recordedAt": null
+  },
+  "created": {
+    "id": "prj-d07f5701-d17a-4f5e-a7fc-966bf43b01a0",
+    "kind": "workshop",
+    "status": "active",
+    "provenanceEventId": "1cd3ef73-41f4-4033-b76d-1546e1ce4dc1"
+  },
+  "recorded": {
+    "projectId": "prj-d07f5701-d17a-4f5e-a7fc-966bf43b01a0",
+    "status": "recorded",
+    "eventId": "1cd3ef73-41f4-4033-b76d-1546e1ce4dc1",
+    "recordedAt": "2026-11-29T19:01:35.805Z"
+  },
+  "before": [
+    {
+      "id": "c94e2deb-5065-4184-a075-25401bf8008f",
+      "actor_id": "user-fullstack-h7-eb54e379-4a823dfadd8f",
+      "target_id": "prj-c3d063fc-bc96-4e20-8956-2eb1f19758f4",
+      "at": "2026-11-29T19:00:21.563Z",
+      "detail": {
+        "kind": "workshop",
+        "creationFingerprint": "90c31a69ffae6e677c8ab6245278eac7a57040728a72ddf29d465a6df877f1be"
+      }
+    }
+  ],
+  "afterCreate": [
+    {
+      "id": "1cd3ef73-41f4-4033-b76d-1546e1ce4dc1",
+      "actor_id": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
+      "target_id": "prj-d07f5701-d17a-4f5e-a7fc-966bf43b01a0",
+      "at": "2026-11-29T19:01:35.805Z",
+      "detail": {
+        "kind": "workshop",
+        "creationFingerprint": "0632207d23325840507cd7efa52b042b3b2d75b100923fffb5388df376c401bd"
+      }
+    },
+    {
+      "id": "c94e2deb-5065-4184-a075-25401bf8008f",
+      "actor_id": "user-fullstack-h7-eb54e379-4a823dfadd8f",
+      "target_id": "prj-c3d063fc-bc96-4e20-8956-2eb1f19758f4",
+      "at": "2026-11-29T19:00:21.563Z",
+      "detail": {
+        "kind": "workshop",
+        "creationFingerprint": "90c31a69ffae6e677c8ab6245278eac7a57040728a72ddf29d465a6df877f1be"
+      }
+    }
+  ],
+  "readOnlyVerified": true,
+  "foreignDenied": true,
+  "scope": "real member browser/API/PG; missing fixture has no original event; only normal creation writes actual event; no historical backfill"
+}

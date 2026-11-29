@@ -1,0 +1,12 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] selection is DB-free (tests/support/db-free-tests.ts); skipping database setup
+ ✓ tests/work-content/architecture-availability.test.ts (6 tests) 22ms
+ ✓ tests/work-content/api-compatibility.test.ts (5 tests) 16ms
+
+ Test Files  2 passed (2)
+      Tests  11 passed (11)
+   Start at  18:45:53
+   Duration  1.16s (transform 405ms, setup 15ms, collect 63ms, tests 38ms, environment 0ms, prepare 144ms)
+

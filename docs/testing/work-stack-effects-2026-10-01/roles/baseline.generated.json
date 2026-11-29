@@ -28,11 +28,11 @@
     "originalCatalog": 64,
     "engineeringMatrix": 60,
     "runtimeRoleSourceDefinitions": 7,
-    "specOnly": 15,
+    "specOnly": 13,
     "catalogOnly": 0,
     "localBusinessComponentsNotIntegrated": 0,
-    "candidateProductSourceDefinitions": 42,
-    "controlledCandidateProductJourneys": 42,
+    "candidateProductSourceDefinitions": 44,
+    "controlledCandidateProductJourneys": 44,
     "historicalOrdinaryChatSamples": 7,
     "controlledBusinessJourneys": 2,
     "realExternalValidated": 0,
@@ -1204,27 +1204,27 @@
         "roleRef": "D002",
         "caseStatus": "passed",
         "caseTitle": "D002 W001 v3: pinned Skill stages, independent review, saved brief and refresh; distribution held",
-        "sourceEvidence": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round31/browser-summary.json",
-        "codeCommit": "40aeb61c7b6e29da058c71e2dadabc47430999e8",
-        "agentId": "agent-b10972a5-1543-462f-99b0-b0b674426a9a",
-        "agentVersionId": "agent-version-d380c9f1-bbca-411b-ada2-bf7ce4f8bb56",
+        "sourceEvidence": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round32/browser-summary.json",
+        "codeCommit": "8d790f028dec879a50ff7cfe359f2d7c37533e7a",
+        "agentId": "agent-f3e357f3-2c3d-40ae-9bd3-b4c388b8e4a8",
+        "agentVersionId": "agent-version-0c8cecf3-dd38-4b4c-9b0e-c74165d078bb",
         "businessInput": "请仅分析合成 Atlas 的首次导入反馈，不查询外部资料。",
         "workflow": {
           "key": "research-to-brief",
           "version": 3
         },
         "artifact": {
-          "artifactId": "art-f1e9b354-1d07-4263-8c6e-54ac0cd78941",
-          "versionId": "ver-d0ebb211-f123-4181-9115-d063e46f0755",
+          "artifactId": "art-fec06715-d78d-45a9-bb9b-0bd27559367e",
+          "versionId": "ver-08ed7fa6-4095-4d65-9ec4-7cb829e664fb",
           "versionNumber": 1,
-          "contentHash": "ef9f088db9897abb7c2670ff9a674579a451493bb0f9b42067000242496f106e",
+          "contentHash": "3f7b13b8901e57de3d8d9d6ad8169d231c789f972451d50525208c7c67cc74ce",
           "markdown": "合成 Atlas 导入研究简报\n\n\n\n结论\n\n合成 Atlas 样本中，12 条反馈有 7 条涉及首次导入。\n来源：synthetic:cloud-r2-atlas；置信度：low\n\n\n\n风险\n"
         },
         "refresh": {
           "verified": true,
-          "artifactId": "art-f1e9b354-1d07-4263-8c6e-54ac0cd78941",
-          "versionId": "ver-d0ebb211-f123-4181-9115-d063e46f0755",
-          "contentHash": "ef9f088db9897abb7c2670ff9a674579a451493bb0f9b42067000242496f106e",
+          "artifactId": "art-fec06715-d78d-45a9-bb9b-0bd27559367e",
+          "versionId": "ver-08ed7fa6-4095-4d65-9ec4-7cb829e664fb",
+          "contentHash": "3f7b13b8901e57de3d8d9d6ad8169d231c789f972451d50525208c7c67cc74ce",
           "evidenceMethod": "legacy passing browser case asserts exact refresh equality; see raw trace"
         },
         "upstream": "controlled",
@@ -1234,35 +1234,35 @@
         "dependencyVersions": [
           {
             "stableId": "S003",
-            "versionId": "skill-version-1f00d69f-0c67-4941-ab0b-af206692699e",
+            "versionId": "skill-version-9bdb4a22-f0c2-445a-b8ff-00a5bfa64fae",
             "semanticVersion": "1.0.0",
             "digest": "d7cd6813ec83886b461fc1530e10c400d30a004b91d0faef09ee485a68693e02",
             "digestKind": "runtime-instruction-sha256"
           },
           {
-            "stableId": "S171",
-            "versionId": "skill-version-5108df5c-8384-40da-89d8-cb0dd4a7120b",
-            "semanticVersion": "1.0.0",
-            "digest": "716a6c7da8067029fea0c12c9143a4e9d919288d516bc3da08fdb2ddc67cb740",
-            "digestKind": "runtime-instruction-sha256"
-          },
-          {
             "stableId": "S020",
-            "versionId": "skill-version-369e6087-b4f9-485c-86ea-262c8f3ebe0d",
+            "versionId": "skill-version-d6464432-678a-4c70-bfce-a91f316af42a",
             "semanticVersion": "1.0.0",
             "digest": "40173344c9e95094b2d3d7f7dc5649b7d67762da4d55d773e047079f20b01fc8",
             "digestKind": "runtime-instruction-sha256"
           },
           {
             "stableId": "S063",
-            "versionId": "skill-version-f55b0815-10fa-407d-bc71-2695506835b7",
+            "versionId": "skill-version-c68e5f97-9f99-4a00-83a1-5e9c1e6e45b7",
             "semanticVersion": "1.0.0",
             "digest": "414b9c0be8495d0f085756fec633162b5806a1afad7d68bfd6788ca198d2672e",
             "digestKind": "runtime-instruction-sha256"
           },
           {
+            "stableId": "S171",
+            "versionId": "skill-version-886e110c-d1a3-4123-97dd-19f6de79e6c7",
+            "semanticVersion": "1.0.0",
+            "digest": "716a6c7da8067029fea0c12c9143a4e9d919288d516bc3da08fdb2ddc67cb740",
+            "digestKind": "runtime-instruction-sha256"
+          },
+          {
             "stableId": "S010",
-            "versionId": "skill-version-7128f74f-9ace-4cf9-9464-67290fe6d46e",
+            "versionId": "skill-version-5b7d77d3-d3c2-4173-a14c-6076f69dad9d",
             "semanticVersion": "1.0.0",
             "digest": "42f48e5ccdcbad75b4b66847b855719e08a07e934145d941b9d7c4d1a8dcdea1",
             "digestKind": "runtime-instruction-sha256"
@@ -1275,7 +1275,7 @@
             {
               "stable_id": "S169",
               "channel": "candidate",
-              "id": "skill-version-95cd8d31-03e1-45c4-be8e-433b2f69946e",
+              "id": "skill-version-514dd49c-f60f-482a-93e0-e05a9c551d32",
               "semantic_label": "1.0.0",
               "content_digest": "4c2802003b71663d045964899e3e0c62f003758ba8cf60cf79925e6e6d00c3c7",
               "gate_status": {
@@ -1318,7 +1318,7 @@
                   }
                 ],
                 "stableId": "S169",
-                "decidedAt": "2026-11-29T18:33:40.209Z",
+                "decidedAt": "2026-11-29T18:58:53.293Z",
                 "scriptVersion": "lint-work-stack-gates-1.0.3",
                 "subjectPassed": null,
                 "baselinePassed": null,
@@ -1332,7 +1332,7 @@
             {
               "stable_id": "S003",
               "channel": "candidate",
-              "id": "skill-version-1f00d69f-0c67-4941-ab0b-af206692699e",
+              "id": "skill-version-9bdb4a22-f0c2-445a-b8ff-00a5bfa64fae",
               "semantic_label": "1.0.0",
               "content_digest": "180e71f8e550429926ae8aacd543de0404efdd6c76c2f3b54ff7ce34a36a0cf5",
               "gate_status": {
@@ -1375,7 +1375,7 @@
                   }
                 ],
                 "stableId": "S003",
-                "decidedAt": "2026-11-29T18:33:40.209Z",
+                "decidedAt": "2026-11-29T18:58:53.293Z",
                 "scriptVersion": "lint-work-stack-gates-1.0.3",
                 "subjectPassed": null,
                 "baselinePassed": null,
@@ -3718,25 +3718,25 @@
       "businessJourney": {
         "roleRef": "D003",
         "originalId": "human/03",
-        "agentId": "agent-bbd6d190-1c29-472f-a3a7-9f2040852de7",
-        "agentVersionId": "agent-version-ef471b76-2a6d-491c-bf1d-2526a4eb03f6",
+        "agentId": "agent-604af91d-d5ad-4ffa-91fc-5138bc7fd776",
+        "agentVersionId": "agent-version-3802f95c-b391-4c93-9a89-338af07af242",
         "businessInput": "请仅为合成 Atlas 项目定义减少重复填写的问题与PRD，不查询外部资料",
         "workflow": {
           "key": "problem-to-prd",
           "version": 2
         },
         "artifact": {
-          "artifactId": "art-4c061587-b6e0-44cb-9e53-c167e3cfed01",
-          "versionId": "ver-159db223-1b5c-41a3-8ea8-49227ee88e89",
+          "artifactId": "art-9001511e-ca36-489b-b268-a2027f79f377",
+          "versionId": "ver-c58b79cb-2359-442e-a3b9-2014fdadda7a",
           "versionNumber": 1,
-          "contentHash": "f7fadaaa7a79367f303ff16c5722311d8d84fe922a9dbc1c8cf99db99bcc02e3",
+          "contentHash": "a1bd69582a524f33a68de1c0249333406697de308228570dcc6f0e05d29256b4",
           "markdown": "# 需求评审提效 PRD（合成修订）\n\n## 问题陈述\n团队在需求评审中反复返工，需要一份统一的问题定义与验收口径。\n来源：loopback:frame；置信度：medium\n\n## 需求\n- R1 [P0] 合成修订标记：支持在评审前汇总需求背景、影响范围与验收标准，并保留指标复核。\n\n## 衡量指标\n- 评审返工率：每个需求在评审中被退回修改的次数，目标下降 30%。\n"
         },
         "refresh": {
           "verified": true,
-          "artifactId": "art-4c061587-b6e0-44cb-9e53-c167e3cfed01",
-          "versionId": "ver-159db223-1b5c-41a3-8ea8-49227ee88e89",
-          "contentHash": "f7fadaaa7a79367f303ff16c5722311d8d84fe922a9dbc1c8cf99db99bcc02e3"
+          "artifactId": "art-9001511e-ca36-489b-b268-a2027f79f377",
+          "versionId": "ver-c58b79cb-2359-442e-a3b9-2014fdadda7a",
+          "contentHash": "a1bd69582a524f33a68de1c0249333406697de308228570dcc6f0e05d29256b4"
         },
         "upstream": "controlled",
         "actorRole": "ordinary-member",
@@ -3744,7 +3744,7 @@
         "isolationDenialEvidence": [
           {
             "scope": "same-org other ordinary member",
-            "path": "/workflow-instances/bea6bcde-b17b-4a76-9657-a7b73d2992f8",
+            "path": "/workflow-instances/59a633a8-9438-4a90-ade7-5c19aa67f619",
             "status": 404,
             "body": {
               "code": "workflow_not_found",
@@ -3753,7 +3753,7 @@
           },
           {
             "scope": "same-org other ordinary member",
-            "path": "/workflow-instances/bea6bcde-b17b-4a76-9657-a7b73d2992f8/output",
+            "path": "/workflow-instances/59a633a8-9438-4a90-ade7-5c19aa67f619/output",
             "status": 404,
             "body": {
               "code": "workflow_not_found",
@@ -3772,35 +3772,35 @@
         "dependencyVersions": [
           {
             "stableId": "S064",
-            "versionId": "skill-version-1f993cf1-ebc5-496f-b900-fd187902ab60",
+            "versionId": "skill-version-726e3469-2798-4099-ac61-b5895d53aa3e",
             "semanticVersion": "1.0.0",
             "digest": "3138587d36650bc589506d2b15e3be032a687d41fd0597533a0e35289889941b",
             "digestKind": "immutable-skill-package-content-digest"
           },
           {
             "stableId": "S065",
-            "versionId": "skill-version-570ddd9c-b030-4854-b162-7edeab4c2ab6",
+            "versionId": "skill-version-7b3fff7b-f281-4c7b-8631-3d8f8200ada0",
             "semanticVersion": "1.0.0",
             "digest": "de1e4ef8a4ca3564fb2d204c2348daa3b1bc080b10eba5cba78205ce2234c5c2",
             "digestKind": "immutable-skill-package-content-digest"
           },
           {
             "stableId": "S067",
-            "versionId": "skill-version-738c1ca1-e3cc-43d3-9d36-b8a3ca74129d",
+            "versionId": "skill-version-0c4d5766-9c17-4383-9f26-7b6e2e17a422",
             "semanticVersion": "1.0.0",
             "digest": "585192c7c41ce9e21a5d00ba37469093749fee43512f28c5ac84aeda84ff0059",
             "digestKind": "immutable-skill-package-content-digest"
           },
           {
             "stableId": "S068",
-            "versionId": "skill-version-a866ddf4-a288-47df-a4e5-853d21406185",
+            "versionId": "skill-version-14b264c4-5d44-4904-b6b4-7096f2c49b1c",
             "semanticVersion": "1.0.0",
             "digest": "909f5d5d2c64e58aac5f6e825eabf278e8599dd2fa46a99f14e55a2b92092512",
             "digestKind": "immutable-skill-package-content-digest"
           },
           {
             "stableId": "S162",
-            "versionId": "skill-version-2f92476e-6f15-4de1-9ac2-d24ee9dc5af4",
+            "versionId": "skill-version-7ee032bd-0989-4ea2-b09b-ae8628d5b9ee",
             "semanticVersion": "1.0.0",
             "digest": "a7a8895bd832b66c5c4e74f0a8f69b12ab1d1546d18dc208f4b46a86d82146a3",
             "digestKind": "immutable-skill-package-content-digest"
@@ -3818,31 +3818,31 @@
           {
             "gateId": "frame_gate-gate-1",
             "stageId": "frame_gate",
-            "decidedBy": "user-fullstack-guided-research-pc-12c81170-d7fdeb52e62f"
+            "decidedBy": "user-fullstack-guided-research-h7-eb54e379-4a823dfadd8f"
           },
           {
             "gateId": "target_gate-gate-1",
             "stageId": "target_gate",
-            "decidedBy": "user-fullstack-guided-research-pc-12c81170-d7fdeb52e62f"
+            "decidedBy": "user-fullstack-guided-research-h7-eb54e379-4a823dfadd8f"
           },
           {
             "gateId": "solution_gate-gate-1",
             "stageId": "solution_gate",
-            "decidedBy": "user-fullstack-guided-research-pc-12c81170-d7fdeb52e62f"
+            "decidedBy": "user-fullstack-guided-research-h7-eb54e379-4a823dfadd8f"
           },
           {
-            "gateId": "prd_gate-gate-1-review-8cbd3b59bad19e70c46766aae6c86970167e529fa95de0a5c2fc86e89377316c-r1",
+            "gateId": "prd_gate-gate-1-review-2ea33d195544da2e7d2d45304b8d399bbabbc4ddd31c86b30908c09f908335e5-r1",
             "stageId": "prd_gate",
-            "decidedBy": "user-fullstack-guided-research-pc-12c81170-d7fdeb52e62f"
+            "decidedBy": "user-fullstack-guided-research-h7-eb54e379-4a823dfadd8f"
           }
         ],
         "persisted": {
           "instance": {
-            "id": "bea6bcde-b17b-4a76-9657-a7b73d2992f8",
-            "org_id": "org-fullstack-pc-12c81170-d7fdeb52e62f",
-            "agent_id": "agent-bbd6d190-1c29-472f-a3a7-9f2040852de7",
-            "agent_version_id": "agent-version-ef471b76-2a6d-491c-bf1d-2526a4eb03f6",
-            "initiator_user_id": "user-fullstack-guided-research-pc-12c81170-d7fdeb52e62f",
+            "id": "59a633a8-9438-4a90-ade7-5c19aa67f619",
+            "org_id": "org-fullstack-h7-eb54e379-4a823dfadd8f",
+            "agent_id": "agent-604af91d-d5ad-4ffa-91fc-5138bc7fd776",
+            "agent_version_id": "agent-version-3802f95c-b391-4c93-9a89-338af07af242",
+            "initiator_user_id": "user-fullstack-guided-research-h7-eb54e379-4a823dfadd8f",
             "pinned_skills": [
               {
                 "stageId": "frame",
@@ -3888,87 +3888,46 @@
             {
               "stable_id": "S064",
               "semantic_version": "1.0.0",
-              "version_id": "skill-version-1f993cf1-ebc5-496f-b900-fd187902ab60",
+              "version_id": "skill-version-726e3469-2798-4099-ac61-b5895d53aa3e",
               "content_digest": "3138587d36650bc589506d2b15e3be032a687d41fd0597533a0e35289889941b"
             },
             {
               "stable_id": "S065",
               "semantic_version": "1.0.0",
-              "version_id": "skill-version-570ddd9c-b030-4854-b162-7edeab4c2ab6",
+              "version_id": "skill-version-7b3fff7b-f281-4c7b-8631-3d8f8200ada0",
               "content_digest": "de1e4ef8a4ca3564fb2d204c2348daa3b1bc080b10eba5cba78205ce2234c5c2"
             },
             {
               "stable_id": "S067",
               "semantic_version": "1.0.0",
-              "version_id": "skill-version-738c1ca1-e3cc-43d3-9d36-b8a3ca74129d",
+              "version_id": "skill-version-0c4d5766-9c17-4383-9f26-7b6e2e17a422",
               "content_digest": "585192c7c41ce9e21a5d00ba37469093749fee43512f28c5ac84aeda84ff0059"
             },
             {
               "stable_id": "S068",
               "semantic_version": "1.0.0",
-              "version_id": "skill-version-a866ddf4-a288-47df-a4e5-853d21406185",
+              "version_id": "skill-version-14b264c4-5d44-4904-b6b4-7096f2c49b1c",
               "content_digest": "909f5d5d2c64e58aac5f6e825eabf278e8599dd2fa46a99f14e55a2b92092512"
             },
             {
               "stable_id": "S162",
               "semantic_version": "1.0.0",
-              "version_id": "skill-version-2f92476e-6f15-4de1-9ac2-d24ee9dc5af4",
+              "version_id": "skill-version-7ee032bd-0989-4ea2-b09b-ae8628d5b9ee",
               "content_digest": "a7a8895bd832b66c5c4e74f0a8f69b12ab1d1546d18dc208f4b46a86d82146a3"
             }
           ],
           "wallets": [
             {
               "owner_type": "user",
-              "owner_id": "user-fullstack-guided-research-pc-12c81170-d7fdeb52e62f",
+              "owner_id": "user-fullstack-guided-research-h7-eb54e379-4a823dfadd8f",
               "balance": "19999.76"
             }
           ],
           "stageOutputs": [
             {
-              "stage_id": "prioritize",
-              "attempt": 1,
-              "output_id": "7abc8b25-59e4-43a0-8dc1-261c4340f0f5",
-              "content": {
-                "output": {
-                  "kpis": [
-                    {
-                      "name": "评审返工率",
-                      "definition": "每个需求在评审中被退回修改的次数，目标下降 30%。"
-                    }
-                  ],
-                  "skill": "S068@1.0.0",
-                  "title": "需求评审提效 PRD（合成草稿）",
-                  "ranking": [
-                    {
-                      "id": "R1",
-                      "priority": "P0"
-                    }
-                  ],
-                  "stageId": "prioritize",
-                  "loopback": true,
-                  "confidence": "medium",
-                  "evidenceRefs": [
-                    "loopback:prioritize"
-                  ],
-                  "requirements": [
-                    {
-                      "id": "R1",
-                      "text": "合成草稿标记：支持在评审前自动汇总需求背景、影响范围与验收标准。"
-                    }
-                  ],
-                  "problemStatement": "团队在需求评审中反复返工，需要一份统一的问题定义与验收口径。"
-                },
-                "stageId": "prioritize",
-                "workflowId": "W029",
-                "pinnedSkills": [
-                  "S068@1.0.0"
-                ]
-              }
-            },
-            {
               "stage_id": "draft",
               "attempt": 1,
-              "output_id": "8af60bbe-a482-4f4b-afdb-0c6caf0d4f10",
+              "output_id": "e4494c5a-b6bd-41e3-baf2-bc9fc4a85c0f",
               "content": {
                 "output": {
                   "kpis": [
@@ -4007,50 +3966,9 @@
               }
             },
             {
-              "stage_id": "frame",
-              "attempt": 1,
-              "output_id": "309032fb-ecee-4426-8930-93cc2db69a6d",
-              "content": {
-                "output": {
-                  "kpis": [
-                    {
-                      "name": "评审返工率",
-                      "definition": "每个需求在评审中被退回修改的次数，目标下降 30%。"
-                    }
-                  ],
-                  "skill": "S064@1.0.0",
-                  "title": "需求评审提效 PRD（合成草稿）",
-                  "ranking": [
-                    {
-                      "id": "R1",
-                      "priority": "P0"
-                    }
-                  ],
-                  "stageId": "frame",
-                  "loopback": true,
-                  "confidence": "medium",
-                  "evidenceRefs": [
-                    "loopback:frame"
-                  ],
-                  "requirements": [
-                    {
-                      "id": "R1",
-                      "text": "合成草稿标记：支持在评审前自动汇总需求背景、影响范围与验收标准。"
-                    }
-                  ],
-                  "problemStatement": "团队在需求评审中反复返工，需要一份统一的问题定义与验收口径。"
-                },
-                "stageId": "frame",
-                "workflowId": "W029",
-                "pinnedSkills": [
-                  "S064@1.0.0"
-                ]
-              }
-            },
-            {
               "stage_id": "kpi",
               "attempt": 1,
-              "output_id": "a493f036-9840-42d2-b71f-e2267c5f0a2a",
+              "output_id": "dfda764d-562d-46f7-b7eb-b6922679d0e1",
               "content": {
                 "output": {
                   "kpis": [
@@ -4089,9 +4007,91 @@
               }
             },
             {
+              "stage_id": "frame",
+              "attempt": 1,
+              "output_id": "e52dffa2-5d57-4ca9-a43f-e090bb20a71a",
+              "content": {
+                "output": {
+                  "kpis": [
+                    {
+                      "name": "评审返工率",
+                      "definition": "每个需求在评审中被退回修改的次数，目标下降 30%。"
+                    }
+                  ],
+                  "skill": "S064@1.0.0",
+                  "title": "需求评审提效 PRD（合成草稿）",
+                  "ranking": [
+                    {
+                      "id": "R1",
+                      "priority": "P0"
+                    }
+                  ],
+                  "stageId": "frame",
+                  "loopback": true,
+                  "confidence": "medium",
+                  "evidenceRefs": [
+                    "loopback:frame"
+                  ],
+                  "requirements": [
+                    {
+                      "id": "R1",
+                      "text": "合成草稿标记：支持在评审前自动汇总需求背景、影响范围与验收标准。"
+                    }
+                  ],
+                  "problemStatement": "团队在需求评审中反复返工，需要一份统一的问题定义与验收口径。"
+                },
+                "stageId": "frame",
+                "workflowId": "W029",
+                "pinnedSkills": [
+                  "S064@1.0.0"
+                ]
+              }
+            },
+            {
+              "stage_id": "prioritize",
+              "attempt": 1,
+              "output_id": "9cd51424-0d7d-402e-9b52-e2fe35665098",
+              "content": {
+                "output": {
+                  "kpis": [
+                    {
+                      "name": "评审返工率",
+                      "definition": "每个需求在评审中被退回修改的次数，目标下降 30%。"
+                    }
+                  ],
+                  "skill": "S068@1.0.0",
+                  "title": "需求评审提效 PRD（合成草稿）",
+                  "ranking": [
+                    {
+                      "id": "R1",
+                      "priority": "P0"
+                    }
+                  ],
+                  "stageId": "prioritize",
+                  "loopback": true,
+                  "confidence": "medium",
+                  "evidenceRefs": [
+                    "loopback:prioritize"
+                  ],
+                  "requirements": [
+                    {
+                      "id": "R1",
+                      "text": "合成草稿标记：支持在评审前自动汇总需求背景、影响范围与验收标准。"
+                    }
+                  ],
+                  "problemStatement": "团队在需求评审中反复返工，需要一份统一的问题定义与验收口径。"
+                },
+                "stageId": "prioritize",
+                "workflowId": "W029",
+                "pinnedSkills": [
+                  "S068@1.0.0"
+                ]
+              }
+            },
+            {
               "stage_id": "revise",
               "attempt": 1,
-              "output_id": "db67d8ee-3a3c-4f36-9e78-f932dd8d893a",
+              "output_id": "216c73cb-1c9e-443b-9f16-0eb9a6b11f94",
               "content": {
                 "output": {
                   "kpis": [
@@ -4132,7 +4132,7 @@
             {
               "stage_id": "persist",
               "attempt": 1,
-              "output_id": "4d76d362-d32c-4aa2-8cb9-e72ab5996560",
+              "output_id": "e8ac4806-05f8-4169-baa5-76ac40e79502",
               "content": {
                 "prd": {
                   "kind": "prd",
@@ -4161,19 +4161,19 @@
                   ]
                 },
                 "file": {
-                  "versionId": "ver-159db223-1b5c-41a3-8ea8-49227ee88e89",
-                  "artifactId": "art-4c061587-b6e0-44cb-9e53-c167e3cfed01",
-                  "contentHash": "f7fadaaa7a79367f303ff16c5722311d8d84fe922a9dbc1c8cf99db99bcc02e3",
+                  "versionId": "ver-c58b79cb-2359-442e-a3b9-2014fdadda7a",
+                  "artifactId": "art-9001511e-ca36-489b-b268-a2027f79f377",
+                  "contentHash": "a1bd69582a524f33a68de1c0249333406697de308228570dcc6f0e05d29256b4",
                   "versionNumber": 1,
                   "materializedKeys": [
-                    "org-fullstack-pc-12c81170-d7fdeb52e62f/artifacts/art-4c061587-b6e0-44cb-9e53-c167e3cfed01/v1/content.md",
-                    "org-fullstack-pc-12c81170-d7fdeb52e62f/artifacts/art-4c061587-b6e0-44cb-9e53-c167e3cfed01/v1/provenance.json"
+                    "org-fullstack-h7-eb54e379-4a823dfadd8f/artifacts/art-9001511e-ca36-489b-b268-a2027f79f377/v1/content.md",
+                    "org-fullstack-h7-eb54e379-4a823dfadd8f/artifacts/art-9001511e-ca36-489b-b268-a2027f79f377/v1/provenance.json"
                   ]
                 },
                 "stageId": "persist",
                 "approval": {
-                  "gateId": "prd_gate-gate-1-review-8cbd3b59bad19e70c46766aae6c86970167e529fa95de0a5c2fc86e89377316c-r1",
-                  "decidedBy": "user-fullstack-guided-research-pc-12c81170-d7fdeb52e62f",
+                  "gateId": "prd_gate-gate-1-review-2ea33d195544da2e7d2d45304b8d399bbabbc4ddd31c86b30908c09f908335e5-r1",
+                  "decidedBy": "user-fullstack-guided-research-h7-eb54e379-4a823dfadd8f",
                   "effectPreview": {
                     "summary": "批准此修订PRD的冻结内容；变更需重新审批",
                     "targetSystem": "artifact",
@@ -4185,7 +4185,7 @@
                         "sources": [
                           {
                             "stageId": "frame",
-                            "outputId": "309032fb-ecee-4426-8930-93cc2db69a6d",
+                            "outputId": "e52dffa2-5d57-4ca9-a43f-e090bb20a71a",
                             "outputDigest": "28a54a76e018e175d191f17f85841e7180f79d95d897b2c1e81ab2e606b4639e",
                             "pinnedSkills": [
                               {
@@ -4196,7 +4196,7 @@
                           },
                           {
                             "stageId": "prioritize",
-                            "outputId": "7abc8b25-59e4-43a0-8dc1-261c4340f0f5",
+                            "outputId": "9cd51424-0d7d-402e-9b52-e2fe35665098",
                             "outputDigest": "ab7dfeb949f1bd3c0f78f04608b4be2d943c40d9f41ade44111993f229b5d348",
                             "pinnedSkills": [
                               {
@@ -4207,7 +4207,7 @@
                           },
                           {
                             "stageId": "draft",
-                            "outputId": "8af60bbe-a482-4f4b-afdb-0c6caf0d4f10",
+                            "outputId": "e4494c5a-b6bd-41e3-baf2-bc9fc4a85c0f",
                             "outputDigest": "2cf12801bde1bbb281496885a402990b2f22eb75021faa8c34e0bd487c458f8e",
                             "pinnedSkills": [
                               {
@@ -4218,7 +4218,7 @@
                           },
                           {
                             "stageId": "revise",
-                            "outputId": "db67d8ee-3a3c-4f36-9e78-f932dd8d893a",
+                            "outputId": "216c73cb-1c9e-443b-9f16-0eb9a6b11f94",
                             "outputDigest": "874d5874eb575f79d2536490417c5d042b1b656a00333735bb8e861ccd068ad4",
                             "pinnedSkills": [
                               {
@@ -4229,7 +4229,7 @@
                           },
                           {
                             "stageId": "kpi",
-                            "outputId": "a493f036-9840-42d2-b71f-e2267c5f0a2a",
+                            "outputId": "dfda764d-562d-46f7-b7eb-b6922679d0e1",
                             "outputDigest": "3190c490f29461e109902c31a4245c48f553cd6ecfb12cda16f0ca8cd1462e56",
                             "pinnedSkills": [
                               {
@@ -4240,22 +4240,22 @@
                           }
                         ],
                         "prdDigest": "0014d320c1e426aeca7074cb4b97bfda133e068f4911ffd38827f8b44f254073",
-                        "documentId": "bea6bcde-b17b-4a76-9657-a7b73d2992f8",
-                        "contentHash": "f7fadaaa7a79367f303ff16c5722311d8d84fe922a9dbc1c8cf99db99bcc02e3",
-                        "reviewVersion": "043c4cc98150885264264e8ac65b244fc3d5504e4d6894b6eb9fc3db268b6c1e"
+                        "documentId": "59a633a8-9438-4a90-ade7-5c19aa67f619",
+                        "contentHash": "a1bd69582a524f33a68de1c0249333406697de308228570dcc6f0e05d29256b4",
+                        "reviewVersion": "15819b8d91f421a66605cf0b412dd3ef1b5c9910713abe7fce5379f62dd99321"
                       }
                     },
                     "capabilityCategory": "artifact.write"
                   }
                 },
                 "workflowId": "W029",
-                "artifactRef": "/workflow-instances/bea6bcde-b17b-4a76-9657-a7b73d2992f8/output",
+                "artifactRef": "/workflow-instances/59a633a8-9438-4a90-ade7-5c19aa67f619/output",
                 "prdSelection": {
                   "sources": [
                     {
                       "attempt": 1,
                       "stageId": "frame",
-                      "outputId": "309032fb-ecee-4426-8930-93cc2db69a6d",
+                      "outputId": "e52dffa2-5d57-4ca9-a43f-e090bb20a71a",
                       "pinnedSkills": [
                         {
                           "version": "1.0.0",
@@ -4267,7 +4267,7 @@
                     {
                       "attempt": 1,
                       "stageId": "prioritize",
-                      "outputId": "7abc8b25-59e4-43a0-8dc1-261c4340f0f5",
+                      "outputId": "9cd51424-0d7d-402e-9b52-e2fe35665098",
                       "pinnedSkills": [
                         {
                           "version": "1.0.0",
@@ -4279,7 +4279,7 @@
                     {
                       "attempt": 1,
                       "stageId": "draft",
-                      "outputId": "8af60bbe-a482-4f4b-afdb-0c6caf0d4f10",
+                      "outputId": "e4494c5a-b6bd-41e3-baf2-bc9fc4a85c0f",
                       "pinnedSkills": [
                         {
                           "version": "1.0.0",
@@ -4291,7 +4291,7 @@
                     {
                       "attempt": 1,
                       "stageId": "revise",
-                      "outputId": "db67d8ee-3a3c-4f36-9e78-f932dd8d893a",
+                      "outputId": "216c73cb-1c9e-443b-9f16-0eb9a6b11f94",
                       "pinnedSkills": [
                         {
                           "version": "1.0.0",
@@ -4303,7 +4303,7 @@
                     {
                       "attempt": 1,
                       "stageId": "kpi",
-                      "outputId": "a493f036-9840-42d2-b71f-e2267c5f0a2a",
+                      "outputId": "dfda764d-562d-46f7-b7eb-b6922679d0e1",
                       "pinnedSkills": [
                         {
                           "version": "1.0.0",
@@ -4328,7 +4328,7 @@
                   "sources": [
                     {
                       "stageId": "frame",
-                      "outputId": "309032fb-ecee-4426-8930-93cc2db69a6d",
+                      "outputId": "e52dffa2-5d57-4ca9-a43f-e090bb20a71a",
                       "outputDigest": "28a54a76e018e175d191f17f85841e7180f79d95d897b2c1e81ab2e606b4639e",
                       "pinnedSkills": [
                         {
@@ -4339,7 +4339,7 @@
                     },
                     {
                       "stageId": "prioritize",
-                      "outputId": "7abc8b25-59e4-43a0-8dc1-261c4340f0f5",
+                      "outputId": "9cd51424-0d7d-402e-9b52-e2fe35665098",
                       "outputDigest": "ab7dfeb949f1bd3c0f78f04608b4be2d943c40d9f41ade44111993f229b5d348",
                       "pinnedSkills": [
                         {
@@ -4350,7 +4350,7 @@
                     },
                     {
                       "stageId": "draft",
-                      "outputId": "8af60bbe-a482-4f4b-afdb-0c6caf0d4f10",
+                      "outputId": "e4494c5a-b6bd-41e3-baf2-bc9fc4a85c0f",
                       "outputDigest": "2cf12801bde1bbb281496885a402990b2f22eb75021faa8c34e0bd487c458f8e",
                       "pinnedSkills": [
                         {
@@ -4361,7 +4361,7 @@
                     },
                     {
                       "stageId": "revise",
-                      "outputId": "db67d8ee-3a3c-4f36-9e78-f932dd8d893a",
+                      "outputId": "216c73cb-1c9e-443b-9f16-0eb9a6b11f94",
                       "outputDigest": "874d5874eb575f79d2536490417c5d042b1b656a00333735bb8e861ccd068ad4",
                       "pinnedSkills": [
                         {
@@ -4372,7 +4372,7 @@
                     },
                     {
                       "stageId": "kpi",
-                      "outputId": "a493f036-9840-42d2-b71f-e2267c5f0a2a",
+                      "outputId": "dfda764d-562d-46f7-b7eb-b6922679d0e1",
                       "outputDigest": "3190c490f29461e109902c31a4245c48f553cd6ecfb12cda16f0ca8cd1462e56",
                       "pinnedSkills": [
                         {
@@ -4383,9 +4383,9 @@
                     }
                   ],
                   "prdDigest": "0014d320c1e426aeca7074cb4b97bfda133e068f4911ffd38827f8b44f254073",
-                  "documentId": "bea6bcde-b17b-4a76-9657-a7b73d2992f8",
-                  "contentHash": "f7fadaaa7a79367f303ff16c5722311d8d84fe922a9dbc1c8cf99db99bcc02e3",
-                  "reviewVersion": "043c4cc98150885264264e8ac65b244fc3d5504e4d6894b6eb9fc3db268b6c1e"
+                  "documentId": "59a633a8-9438-4a90-ade7-5c19aa67f619",
+                  "contentHash": "a1bd69582a524f33a68de1c0249333406697de308228570dcc6f0e05d29256b4",
+                  "reviewVersion": "15819b8d91f421a66605cf0b412dd3ef1b5c9910713abe7fce5379f62dd99321"
                 }
               }
             }
@@ -4393,8 +4393,8 @@
         },
         "scope": "Real member UI/API/PG, current workflow_initiator allowSelfApproval policy, legitimate finite synthetic test wallet; controlled model only; no S0671.1 runtime/G3/G5/professional/release claim. Runtime pins store semantics, exact DB candidates recorded; ambiguous candidates never assigned a fabricated versionId.",
         "caseStatus": "passed",
-        "sourceEvidence": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round31/browser-summary.json",
-        "codeCommit": "40aeb61c7b6e29da058c71e2dadabc47430999e8"
+        "sourceEvidence": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round32/browser-summary.json",
+        "codeCommit": "8d790f028dec879a50ff7cfe359f2d7c37533e7a"
       },
       "businessAssessment": {
         "technicalStatus": "CONTROLLED_TECHNICAL_PASS",
@@ -4407,8 +4407,8 @@
       },
       "permissionBoundaryEvidence": {
         "status": "passed",
-        "source": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round31/browser-summary.json",
-        "codeCommit": "40aeb61c7b6e29da058c71e2dadabc47430999e8",
+        "source": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round32/browser-summary.json",
+        "codeCommit": "8d790f028dec879a50ff7cfe359f2d7c37533e7a",
         "scope": "D003/W001 expected403; not W029 ordinary-member initiation"
       },
       "configurationEvidence": null,
@@ -5407,8 +5407,8 @@
       },
       "permissionBoundaryEvidence": {
         "status": "passed",
-        "source": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round31/browser-summary.json",
-        "codeCommit": "40aeb61c7b6e29da058c71e2dadabc47430999e8",
+        "source": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round32/browser-summary.json",
+        "codeCommit": "8d790f028dec879a50ff7cfe359f2d7c37533e7a",
         "scope": "management403/other-workspace record404; not CRM row filtering"
       },
       "configurationEvidence": {
@@ -6526,8 +6526,8 @@
       },
       "candidateProductEvidence": {
         "caseStatus": "passed",
-        "source": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round31/browser-summary.json",
-        "codeCommit": "40aeb61c7b6e29da058c71e2dadabc47430999e8",
+        "source": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round32/browser-summary.json",
+        "codeCommit": "8d790f028dec879a50ff7cfe359f2d7c37533e7a",
         "data": {
           "roleRef": "D008",
           "originalId": "human/08",
@@ -6536,10 +6536,10 @@
           "qualifiedSkill": false,
           "nativeAgentSession": false,
           "first": {
-            "artifactId": "23e6680d-04e1-4e37-b76c-adb4f39c1fa5",
-            "versionId": "bc9d88f2-d05a-48c3-b5fe-1340a72057a6",
+            "artifactId": "e03232af-33ca-4d0c-aada-510d07d331e1",
+            "versionId": "8bc2e8dc-a7d6-438d-b0fe-f2e73d4df7df",
             "versionNumber": 1,
-            "contentHash": "dd202917d1a143b4f5ca5970a0be606053b5990a624fc6d9fc66c97921d7cf02",
+            "contentHash": "ec38927d60bce7ed5c814b673408156845166d07a156d9ae892745cc45f87e90",
             "run": {
               "schemaVersion": 1,
               "roleRef": "D008",
@@ -6555,17 +6555,17 @@
                 "kind": "repository-native-component",
                 "skillQualification": "NOT_A_QUALIFIED_SKILL"
               },
-              "projectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
-              "actorId": "user-fullstack-member-pc-12c81170-d7fdeb52e62f",
+              "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+              "actorId": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
               "input": {
-                "projectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
-                "sourceProjectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+                "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
                 "syntheticOnly": true,
                 "label": "synthetic-statements",
                 "sources": [
                   {
                     "id": "source-1",
-                    "sourceProjectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+                    "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
                     "sourceRef": "synthetic:source-1"
                   }
                 ],
@@ -6601,19 +6601,19 @@
                 "executorVersion": "1.0.0",
                 "executorDigest": "be151559bb52e9454003c1f581305ed562c5cdb8faab878683c2e77447924682"
               },
-              "inputDigest": "767fa6815179a819639f7547d2d60fea2de3f63decf3a296205788912954d543",
+              "inputDigest": "a9e4b0e44daf4d589f5dff36b0c086390b4d47ce09d8de4e4c58002b5b18bdf7",
               "markdown": "# 同期间报表勾稽（D008，合成待复核）\n\n只核对声明数据的恒等关系，金额为声明币种最小单位；不审计来源、不推导缺值或生成平账分录。不是预算利润差异、逐笔对账或未来现金预测。\n\n| 勾稽 | 声明额 | 计算参照额 | 差额 | 来源 |\n|---|---|---|---|---|\n| 资产=负债+权益 | 10000 | 10000 | 0 | source-1 |\n| 期末现金=期初+经营+投资+筹资+汇兑 | 1200 | 1200 | 0 | source-1 |\n| 期末权益=期初+利润+OCI+所有者投入-分红 | 5600 | 5600 | 0 | source-1 |\n\n状态 declared_bridges_reconcile；期间 2026-Q4；币种 CNY。\n\n相符只说明这份合成数据算术勾稽，不是已结账、会计准则合规、审计意见或真实报表认证。不记账、不调账、不外发。\n",
               "markdownDigest": "947930d755f64e88e34cc164988039297c2df0523f93f572935b3332a3e4647a",
               "reviewRequired": true,
               "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
-              "createdAt": "2026-11-29T18:35:42.681Z"
+              "createdAt": "2026-11-29T19:00:51.922Z"
             }
           },
           "corrected": {
-            "artifactId": "d8ba8f86-22b5-4f01-87c2-f3fb90afdacb",
-            "versionId": "f1462321-3b26-4b10-b67e-07cada154d25",
+            "artifactId": "8e366599-540b-4fe5-a2e0-1e9f512a2356",
+            "versionId": "e6389170-5167-4842-a1d2-f83c96ec9a1b",
             "versionNumber": 1,
-            "contentHash": "57b79eabd9de8cb6006636d6fae11eadcac0c35a35c9d28860d1c30521077dbd",
+            "contentHash": "d4dcd5767b782187f52910d71c4187ae0fb60d32e08af67b4debe476debc2f54",
             "run": {
               "schemaVersion": 1,
               "roleRef": "D008",
@@ -6629,17 +6629,17 @@
                 "kind": "repository-native-component",
                 "skillQualification": "NOT_A_QUALIFIED_SKILL"
               },
-              "projectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
-              "actorId": "user-fullstack-member-pc-12c81170-d7fdeb52e62f",
+              "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+              "actorId": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
               "input": {
-                "projectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
-                "sourceProjectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+                "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
                 "syntheticOnly": true,
                 "label": "synthetic-statements",
                 "sources": [
                   {
                     "id": "source-1",
-                    "sourceProjectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+                    "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
                     "sourceRef": "synthetic:source-1"
                   }
                 ],
@@ -6675,19 +6675,19 @@
                 "executorVersion": "1.0.0",
                 "executorDigest": "be151559bb52e9454003c1f581305ed562c5cdb8faab878683c2e77447924682"
               },
-              "inputDigest": "443d9f1cab9a03ad24d981258a074f3ea3db9e27d07753cfc2008951ef7ef188",
+              "inputDigest": "c75b427910ac763f20c7393bb4803eb73333301aaabad05d2422ac486746a2fc",
               "markdown": "# 同期间报表勾稽（D008，合成待复核）\n\n只核对声明数据的恒等关系，金额为声明币种最小单位；不审计来源、不推导缺值或生成平账分录。不是预算利润差异、逐笔对账或未来现金预测。\n\n| 勾稽 | 声明额 | 计算参照额 | 差额 | 来源 |\n|---|---|---|---|---|\n| 资产=负债+权益 | 10000 | 10000 | 0 | source-1 |\n| 期末现金=期初+经营+投资+筹资+汇兑 | 1300 | 1200 | 100 | source-1 |\n| 期末权益=期初+利润+OCI+所有者投入-分红 | 5600 | 5600 | 0 | source-1 |\n\n状态 declared_bridge_mismatch；期间 2026-Q4；币种 CNY。\n\n相符只说明这份合成数据算术勾稽，不是已结账、会计准则合规、审计意见或真实报表认证。不记账、不调账、不外发。\n",
               "markdownDigest": "fa89bfb237a025101253fd1ecc675478e09b45ad2180ba9e2ce2f8a2e3b34669",
               "reviewRequired": true,
               "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
-              "createdAt": "2026-11-29T18:35:43.884Z"
+              "createdAt": "2026-11-29T19:00:52.797Z"
             }
           },
           "negative": {
-            "artifactId": "2fe4d670-f69a-4c6f-ad1f-527978ac4e85",
-            "versionId": "dd979b47-1274-42ae-9fc5-31d90dd71eed",
+            "artifactId": "a686e0bb-4a2c-496f-a993-0266d0dce8fc",
+            "versionId": "4ad0ddf7-ede0-4c25-be9b-03cd3ac8fee3",
             "versionNumber": 1,
-            "contentHash": "f8464482e371bf715a8890e185504bb9874e6d668f14c8f7729776deb130c2c9",
+            "contentHash": "c34b45cdb3f7ab2d70149fd29edb3434e7c00a168e3eae60458ad82ec2677043",
             "run": {
               "schemaVersion": 1,
               "roleRef": "D008",
@@ -6703,17 +6703,17 @@
                 "kind": "repository-native-component",
                 "skillQualification": "NOT_A_QUALIFIED_SKILL"
               },
-              "projectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
-              "actorId": "user-fullstack-member-pc-12c81170-d7fdeb52e62f",
+              "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+              "actorId": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
               "input": {
-                "projectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
-                "sourceProjectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+                "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
                 "syntheticOnly": true,
                 "label": "synthetic-statements",
                 "sources": [
                   {
                     "id": "source-1",
-                    "sourceProjectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+                    "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
                     "sourceRef": "synthetic:source-1"
                   }
                 ],
@@ -6749,25 +6749,25 @@
                 "executorVersion": "1.0.0",
                 "executorDigest": "be151559bb52e9454003c1f581305ed562c5cdb8faab878683c2e77447924682"
               },
-              "inputDigest": "51caf0c9cc901ba724539ec751a70adc1996dd0e30f044b77af161bc4f5280bd",
+              "inputDigest": "1dfa49ebc78f608ead1562b866505dfd3cc9ead41ff5de0fb15b87159d04523e",
               "markdown": "# 同期间报表勾稽（D008，合成待复核）\n\n只核对声明数据的恒等关系，金额为声明币种最小单位；不审计来源、不推导缺值或生成平账分录。不是预算利润差异、逐笔对账或未来现金预测。\n\n| 勾稽 | 声明额 | 计算参照额 | 差额 | 来源 |\n|---|---|---|---|---|\n| 资产=负债+权益 | 10000 | 10000 | 0 | source-1 |\n| 期末现金=期初+经营+投资+筹资+汇兑 | 未知 | 1200 | 未知 | source-1 |\n| 期末权益=期初+利润+OCI+所有者投入-分红 | 5600 | 5600 | 0 | source-1 |\n\n状态 needs_statement_data；期间 2026-Q4；币种 CNY。\n\n相符只说明这份合成数据算术勾稽，不是已结账、会计准则合规、审计意见或真实报表认证。不记账、不调账、不外发。\n",
               "markdownDigest": "8d6beb154ce7e11e8be03047c4711047e257c79798d01a20656d02315ef855f6",
               "reviewRequired": true,
               "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
-              "createdAt": "2026-11-29T18:35:44.237Z"
+              "createdAt": "2026-11-29T19:00:53.190Z"
             }
           },
           "refused": {
             "status": 403,
             "body": {
               "error": "forbidden",
-              "traceId": "635a8e5e-65c1-4ad8-a23e-7952b88cffc7",
+              "traceId": "c52bb980-25cd-4c39-b4d5-4698ecbcf21b",
               "reasonCode": "STATEMENTS_CANDIDATE_DENIED"
             }
           },
           "audits": [
             {
-              "actor_id": "user-fullstack-member-pc-12c81170-d7fdeb52e62f",
+              "actor_id": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
               "detail": {
                 "action": "statements-candidate-computed",
                 "roleRef": "D008",
@@ -6781,21 +6781,21 @@
                   "skillQualification": "NOT_A_QUALIFIED_SKILL",
                   "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
                 },
-                "projectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
-                "versionId": "bc9d88f2-d05a-48c3-b5fe-1340a72057a6",
-                "contentHash": "dd202917d1a143b4f5ca5970a0be606053b5990a624fc6d9fc66c97921d7cf02",
-                "inputDigest": "767fa6815179a819639f7547d2d60fea2de3f63decf3a296205788912954d543",
+                "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                "versionId": "8bc2e8dc-a7d6-438d-b0fe-f2e73d4df7df",
+                "contentHash": "ec38927d60bce7ed5c814b673408156845166d07a156d9ae892745cc45f87e90",
+                "inputDigest": "a9e4b0e44daf4d589f5dff36b0c086390b4d47ce09d8de4e4c58002b5b18bdf7",
                 "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
                 "officialRoleEnabled": false
               },
-              "version_id": "bc9d88f2-d05a-48c3-b5fe-1340a72057a6",
+              "version_id": "8bc2e8dc-a7d6-438d-b0fe-f2e73d4df7df",
               "creator_kind": "user",
               "agent_run_id": null,
-              "project_id": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+              "project_id": "project-fullstack-h7-eb54e379-4a823dfadd8f",
               "source": "prototype-run"
             },
             {
-              "actor_id": "user-fullstack-member-pc-12c81170-d7fdeb52e62f",
+              "actor_id": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
               "detail": {
                 "action": "statements-candidate-computed",
                 "roleRef": "D008",
@@ -6809,21 +6809,21 @@
                   "skillQualification": "NOT_A_QUALIFIED_SKILL",
                   "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
                 },
-                "projectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
-                "versionId": "f1462321-3b26-4b10-b67e-07cada154d25",
-                "contentHash": "57b79eabd9de8cb6006636d6fae11eadcac0c35a35c9d28860d1c30521077dbd",
-                "inputDigest": "443d9f1cab9a03ad24d981258a074f3ea3db9e27d07753cfc2008951ef7ef188",
+                "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                "versionId": "e6389170-5167-4842-a1d2-f83c96ec9a1b",
+                "contentHash": "d4dcd5767b782187f52910d71c4187ae0fb60d32e08af67b4debe476debc2f54",
+                "inputDigest": "c75b427910ac763f20c7393bb4803eb73333301aaabad05d2422ac486746a2fc",
                 "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
                 "officialRoleEnabled": false
               },
-              "version_id": "f1462321-3b26-4b10-b67e-07cada154d25",
+              "version_id": "e6389170-5167-4842-a1d2-f83c96ec9a1b",
               "creator_kind": "user",
               "agent_run_id": null,
-              "project_id": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+              "project_id": "project-fullstack-h7-eb54e379-4a823dfadd8f",
               "source": "prototype-run"
             },
             {
-              "actor_id": "user-fullstack-member-pc-12c81170-d7fdeb52e62f",
+              "actor_id": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
               "detail": {
                 "action": "statements-candidate-computed",
                 "roleRef": "D008",
@@ -6837,17 +6837,17 @@
                   "skillQualification": "NOT_A_QUALIFIED_SKILL",
                   "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
                 },
-                "projectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
-                "versionId": "dd979b47-1274-42ae-9fc5-31d90dd71eed",
-                "contentHash": "f8464482e371bf715a8890e185504bb9874e6d668f14c8f7729776deb130c2c9",
-                "inputDigest": "51caf0c9cc901ba724539ec751a70adc1996dd0e30f044b77af161bc4f5280bd",
+                "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                "versionId": "4ad0ddf7-ede0-4c25-be9b-03cd3ac8fee3",
+                "contentHash": "c34b45cdb3f7ab2d70149fd29edb3434e7c00a168e3eae60458ad82ec2677043",
+                "inputDigest": "1dfa49ebc78f608ead1562b866505dfd3cc9ead41ff5de0fb15b87159d04523e",
                 "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
                 "officialRoleEnabled": false
               },
-              "version_id": "dd979b47-1274-42ae-9fc5-31d90dd71eed",
+              "version_id": "4ad0ddf7-ede0-4c25-be9b-03cd3ac8fee3",
               "creator_kind": "user",
               "agent_run_id": null,
-              "project_id": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+              "project_id": "project-fullstack-h7-eb54e379-4a823dfadd8f",
               "source": "prototype-run"
             }
           ],
@@ -12462,8 +12462,8 @@
       },
       "candidateProductEvidence": {
         "caseStatus": "passed",
-        "source": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round31/browser-summary.json",
-        "codeCommit": "40aeb61c7b6e29da058c71e2dadabc47430999e8",
+        "source": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round32/browser-summary.json",
+        "codeCommit": "8d790f028dec879a50ff7cfe359f2d7c37533e7a",
         "data": {
           "roleRef": "D021",
           "originalId": "human/21",
@@ -12472,10 +12472,10 @@
           "qualifiedSkill": false,
           "nativeAgentSession": false,
           "first": {
-            "artifactId": "2e4b95d8-5218-49ae-9898-3e3152a05784",
-            "versionId": "a972f660-8302-4843-807d-fc6d3a930bdb",
+            "artifactId": "1a8d314a-359e-4856-8d7c-0d4709ce7d3b",
+            "versionId": "c54c54af-124d-43e4-bce3-5a457b58252f",
             "versionNumber": 1,
-            "contentHash": "cf8a1520aa97e02d8f8a329ef226f5da436c34dba0bdf48a339e2768e0810424",
+            "contentHash": "c608209495d57a59fb81164b6adadc8dcd9e67d5d071cf546bfa69e232b7d344",
             "run": {
               "schemaVersion": 1,
               "roleRef": "D021",
@@ -12491,17 +12491,17 @@
                 "kind": "repository-native-component",
                 "skillQualification": "NOT_A_QUALIFIED_SKILL"
               },
-              "projectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
-              "actorId": "user-fullstack-member-pc-12c81170-d7fdeb52e62f",
+              "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+              "actorId": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
               "input": {
-                "projectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
-                "sourceProjectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+                "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
                 "syntheticOnly": true,
                 "label": "synthetic-retail",
                 "sources": [
                   {
                     "id": "source-1",
-                    "sourceProjectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+                    "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
                     "sourceRef": "synthetic:source-1"
                   }
                 ],
@@ -12525,19 +12525,19 @@
                 "executorVersion": "1.0.0",
                 "executorDigest": "87d6afffccca241f844090f199883fbea2cc506c141dc23c49a3d337dc20a75a"
               },
-              "inputDigest": "0a153723e674e72bfb5c62f4abc281f42131fa639119fa9e1a84f7c584f5779a",
+              "inputDigest": "43fbe24f7fec31b4d4fd9d2dbbdfdb44a7f71c86891fb408f32d2308f772ee40",
               "markdown": "# 同批零售贡献与退货成本（D021，合成待复核）\n\n仅同一销售批次、同声明币种和未含税口径；退款含声明让价，退货不自动视为全额可回收库存。成本回收必须单独声明且不高于原成本。\n\n| SKU | 折前销售 | 退款后收入 | 声明退货成本回收 | 净货品成本 | 贡献 | 贡献率 | 来源 |\n|---|---|---|---|---|---|---|---|\n| A | 1000 | 810 | 20 | 380 | 360 | 0.444444 | source-1 |\n\n合计收入 810；贡献 360；整体贡献率 0.444444；币种 CNY。\n\n贡献扣除净货品成本、声明履约成本和支付费，不等同会计利润或现金余额；未知不按零，整体比率不平均SKU比率。未发退款、改价格或库存，不外发。\n",
               "markdownDigest": "13da9ebc992c92646748dd5dc3ae74d729a89e4e55de69c11a8f64d8493a9cfa",
               "reviewRequired": true,
               "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
-              "createdAt": "2026-11-29T18:35:30.953Z"
+              "createdAt": "2026-11-29T19:00:39.790Z"
             }
           },
           "corrected": {
-            "artifactId": "e12567b6-20a8-4939-9f28-21137af4c557",
-            "versionId": "7cb1b78f-9b40-43b7-8002-a81233c1c6af",
+            "artifactId": "8cf3786a-b568-4518-9ea3-987717c734d2",
+            "versionId": "900ae1e5-f529-412c-8175-b8e2f5c9312f",
             "versionNumber": 1,
-            "contentHash": "c52862631d8d0c2b95e44e7cc36116c743a075c056b8709a6fc9806021a5f46d",
+            "contentHash": "8fffa4f129600f7123328065aba26ee84c876d01e80a5e84810937ac726a796e",
             "run": {
               "schemaVersion": 1,
               "roleRef": "D021",
@@ -12553,17 +12553,17 @@
                 "kind": "repository-native-component",
                 "skillQualification": "NOT_A_QUALIFIED_SKILL"
               },
-              "projectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
-              "actorId": "user-fullstack-member-pc-12c81170-d7fdeb52e62f",
+              "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+              "actorId": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
               "input": {
-                "projectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
-                "sourceProjectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+                "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
                 "syntheticOnly": true,
                 "label": "synthetic-retail",
                 "sources": [
                   {
                     "id": "source-1",
-                    "sourceProjectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+                    "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
                     "sourceRef": "synthetic:source-1"
                   }
                 ],
@@ -12587,19 +12587,19 @@
                 "executorVersion": "1.0.0",
                 "executorDigest": "87d6afffccca241f844090f199883fbea2cc506c141dc23c49a3d337dc20a75a"
               },
-              "inputDigest": "c046c0369dbeab071cce42ccf7456cc3e3f15afc02b67b353324d042ece569b0",
+              "inputDigest": "0fa98aeedba5ae1af8d11ad9dba4d7e8f381c537eb4cf72c0a62b2a6a4440ed2",
               "markdown": "# 同批零售贡献与退货成本（D021，合成待复核）\n\n仅同一销售批次、同声明币种和未含税口径；退款含声明让价，退货不自动视为全额可回收库存。成本回收必须单独声明且不高于原成本。\n\n| SKU | 折前销售 | 退款后收入 | 声明退货成本回收 | 净货品成本 | 贡献 | 贡献率 | 来源 |\n|---|---|---|---|---|---|---|---|\n| A | 1000 | 720 | 20 | 380 | 270 | 0.375 | source-1 |\n\n合计收入 720；贡献 270；整体贡献率 0.375；币种 CNY。\n\n贡献扣除净货品成本、声明履约成本和支付费，不等同会计利润或现金余额；未知不按零，整体比率不平均SKU比率。未发退款、改价格或库存，不外发。\n",
               "markdownDigest": "da7a083e96d5e069e4385560b4beacf4108932293efb0ca916afbf9ab070cd9e",
               "reviewRequired": true,
               "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
-              "createdAt": "2026-11-29T18:35:32.251Z"
+              "createdAt": "2026-11-29T19:00:40.739Z"
             }
           },
           "negative": {
-            "artifactId": "bdb1c655-67f0-48e6-a3cb-d16da88bded7",
-            "versionId": "4f99dfd4-3a29-443b-8419-5e088454719e",
+            "artifactId": "ca0a4ef2-ae15-441c-8b46-b6c73a9c37ef",
+            "versionId": "4e86538c-753c-4cd7-8642-428050cd932d",
             "versionNumber": 1,
-            "contentHash": "b19ea46687bc88dbcbeb58521561b2b422c8c270b763ef9dc31a120a857e251c",
+            "contentHash": "1fed44f456b239ffdf46b35b090c8f1c5ceaa08d86e0d605fdae22cbb9f21e0e",
             "run": {
               "schemaVersion": 1,
               "roleRef": "D021",
@@ -12615,17 +12615,17 @@
                 "kind": "repository-native-component",
                 "skillQualification": "NOT_A_QUALIFIED_SKILL"
               },
-              "projectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
-              "actorId": "user-fullstack-member-pc-12c81170-d7fdeb52e62f",
+              "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+              "actorId": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
               "input": {
-                "projectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
-                "sourceProjectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+                "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
                 "syntheticOnly": true,
                 "label": "synthetic-retail",
                 "sources": [
                   {
                     "id": "source-1",
-                    "sourceProjectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+                    "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
                     "sourceRef": "synthetic:source-1"
                   }
                 ],
@@ -12649,25 +12649,25 @@
                 "executorVersion": "1.0.0",
                 "executorDigest": "87d6afffccca241f844090f199883fbea2cc506c141dc23c49a3d337dc20a75a"
               },
-              "inputDigest": "7b39ea4eeaec6a9b8b401435b12979cf9e42578fa1af4c209d1845d6606a1c8e",
+              "inputDigest": "a95e9f9937e3bea4b112d62bc3874f232ab31a0e2d30c3d2055801669ff511fc",
               "markdown": "# 同批零售贡献与退货成本（D021，合成待复核）\n\n仅同一销售批次、同声明币种和未含税口径；退款含声明让价，退货不自动视为全额可回收库存。成本回收必须单独声明且不高于原成本。\n\n| SKU | 折前销售 | 退款后收入 | 声明退货成本回收 | 净货品成本 | 贡献 | 贡献率 | 来源 |\n|---|---|---|---|---|---|---|---|\n| A | 1000 | 未知 | 20 | 380 | 未知 | 未知 | source-1 |\n\n合计收入 未知；贡献 未知；整体贡献率 未知；币种 CNY。\n\n贡献扣除净货品成本、声明履约成本和支付费，不等同会计利润或现金余额；未知不按零，整体比率不平均SKU比率。未发退款、改价格或库存，不外发。\n",
               "markdownDigest": "6cb1edc46bbff3168b860e768cde3d4c8fa4e43ace4b3823b53243a79ab3f667",
               "reviewRequired": true,
               "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
-              "createdAt": "2026-11-29T18:35:32.563Z"
+              "createdAt": "2026-11-29T19:00:41.091Z"
             }
           },
           "refused": {
             "status": 403,
             "body": {
               "error": "forbidden",
-              "traceId": "58ea98f0-9b5d-4531-b903-1c9e2655e91c",
+              "traceId": "19a595ae-3b89-443e-a89f-72caf7b70f69",
               "reasonCode": "RETAIL_CANDIDATE_DENIED"
             }
           },
           "audits": [
             {
-              "actor_id": "user-fullstack-member-pc-12c81170-d7fdeb52e62f",
+              "actor_id": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
               "detail": {
                 "action": "retail-candidate-computed",
                 "roleRef": "D021",
@@ -12681,21 +12681,21 @@
                   "skillQualification": "NOT_A_QUALIFIED_SKILL",
                   "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
                 },
-                "projectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
-                "versionId": "a972f660-8302-4843-807d-fc6d3a930bdb",
-                "contentHash": "cf8a1520aa97e02d8f8a329ef226f5da436c34dba0bdf48a339e2768e0810424",
-                "inputDigest": "0a153723e674e72bfb5c62f4abc281f42131fa639119fa9e1a84f7c584f5779a",
+                "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                "versionId": "c54c54af-124d-43e4-bce3-5a457b58252f",
+                "contentHash": "c608209495d57a59fb81164b6adadc8dcd9e67d5d071cf546bfa69e232b7d344",
+                "inputDigest": "43fbe24f7fec31b4d4fd9d2dbbdfdb44a7f71c86891fb408f32d2308f772ee40",
                 "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
                 "officialRoleEnabled": false
               },
-              "version_id": "a972f660-8302-4843-807d-fc6d3a930bdb",
+              "version_id": "c54c54af-124d-43e4-bce3-5a457b58252f",
               "creator_kind": "user",
               "agent_run_id": null,
-              "project_id": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+              "project_id": "project-fullstack-h7-eb54e379-4a823dfadd8f",
               "source": "prototype-run"
             },
             {
-              "actor_id": "user-fullstack-member-pc-12c81170-d7fdeb52e62f",
+              "actor_id": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
               "detail": {
                 "action": "retail-candidate-computed",
                 "roleRef": "D021",
@@ -12709,21 +12709,21 @@
                   "skillQualification": "NOT_A_QUALIFIED_SKILL",
                   "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
                 },
-                "projectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
-                "versionId": "7cb1b78f-9b40-43b7-8002-a81233c1c6af",
-                "contentHash": "c52862631d8d0c2b95e44e7cc36116c743a075c056b8709a6fc9806021a5f46d",
-                "inputDigest": "c046c0369dbeab071cce42ccf7456cc3e3f15afc02b67b353324d042ece569b0",
+                "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                "versionId": "900ae1e5-f529-412c-8175-b8e2f5c9312f",
+                "contentHash": "8fffa4f129600f7123328065aba26ee84c876d01e80a5e84810937ac726a796e",
+                "inputDigest": "0fa98aeedba5ae1af8d11ad9dba4d7e8f381c537eb4cf72c0a62b2a6a4440ed2",
                 "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
                 "officialRoleEnabled": false
               },
-              "version_id": "7cb1b78f-9b40-43b7-8002-a81233c1c6af",
+              "version_id": "900ae1e5-f529-412c-8175-b8e2f5c9312f",
               "creator_kind": "user",
               "agent_run_id": null,
-              "project_id": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+              "project_id": "project-fullstack-h7-eb54e379-4a823dfadd8f",
               "source": "prototype-run"
             },
             {
-              "actor_id": "user-fullstack-member-pc-12c81170-d7fdeb52e62f",
+              "actor_id": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
               "detail": {
                 "action": "retail-candidate-computed",
                 "roleRef": "D021",
@@ -12737,17 +12737,17 @@
                   "skillQualification": "NOT_A_QUALIFIED_SKILL",
                   "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
                 },
-                "projectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
-                "versionId": "4f99dfd4-3a29-443b-8419-5e088454719e",
-                "contentHash": "b19ea46687bc88dbcbeb58521561b2b422c8c270b763ef9dc31a120a857e251c",
-                "inputDigest": "7b39ea4eeaec6a9b8b401435b12979cf9e42578fa1af4c209d1845d6606a1c8e",
+                "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                "versionId": "4e86538c-753c-4cd7-8642-428050cd932d",
+                "contentHash": "1fed44f456b239ffdf46b35b090c8f1c5ceaa08d86e0d605fdae22cbb9f21e0e",
+                "inputDigest": "a95e9f9937e3bea4b112d62bc3874f232ab31a0e2d30c3d2055801669ff511fc",
                 "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
                 "officialRoleEnabled": false
               },
-              "version_id": "4f99dfd4-3a29-443b-8419-5e088454719e",
+              "version_id": "4e86538c-753c-4cd7-8642-428050cd932d",
               "creator_kind": "user",
               "agent_run_id": null,
-              "project_id": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+              "project_id": "project-fullstack-h7-eb54e379-4a823dfadd8f",
               "source": "prototype-run"
             }
           ],
@@ -12933,8 +12933,8 @@
       },
       "candidateProductEvidence": {
         "caseStatus": "passed",
-        "source": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round31/browser-summary.json",
-        "codeCommit": "40aeb61c7b6e29da058c71e2dadabc47430999e8",
+        "source": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round32/browser-summary.json",
+        "codeCommit": "8d790f028dec879a50ff7cfe359f2d7c37533e7a",
         "data": {
           "roleRef": "D022",
           "originalId": "human/22",
@@ -12943,10 +12943,10 @@
           "qualifiedSkill": false,
           "nativeAgentSession": false,
           "first": {
-            "artifactId": "f38cdbbc-f042-467a-bb43-c137cbda0c32",
-            "versionId": "2ee33e1d-e828-413d-b2b6-2a4cc96298c0",
+            "artifactId": "550e22f9-e03e-48bd-9d68-3e42c915756a",
+            "versionId": "ec44d6ba-0980-4847-8d32-b72e8587112c",
             "versionNumber": 1,
-            "contentHash": "a03c4e50d5825ae201aafe0248725348fce34a21bff5b918c2e0a2a2b3ad1bd6",
+            "contentHash": "a117965ee442379d11352475318c1c60abd6190c8f8e3bc246027d3ae4654f55",
             "run": {
               "schemaVersion": 1,
               "roleRef": "D022",
@@ -12962,17 +12962,17 @@
                 "kind": "repository-native-component",
                 "skillQualification": "NOT_A_QUALIFIED_SKILL"
               },
-              "projectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
-              "actorId": "user-fullstack-member-pc-12c81170-d7fdeb52e62f",
+              "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+              "actorId": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
               "input": {
-                "projectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
-                "sourceProjectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+                "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
                 "syntheticOnly": true,
                 "label": "synthetic-repricing",
                 "sources": [
                   {
                     "id": "source-1",
-                    "sourceProjectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+                    "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
                     "sourceRef": "synthetic:source-1"
                   }
                 ],
@@ -13018,19 +13018,19 @@
                 "executorVersion": "1.0.0",
                 "executorDigest": "284f05fbb54fff516d3eaff88073faaee3aeaf4722717ca600d2273bd6809b7e"
               },
-              "inputDigest": "8c490914042e9ad32e046c8bcf5d2b62d8ab18f1c864ab3ba5b6015094bb6e5a",
+              "inputDigest": "fa1df55a9d74818f37379787f8cdf837bc8f084c5c7a90239a17355ae978b940",
               "markdown": "# 声明重定价期限与利率敏感性（D022，合成待复核）\n\n固定余额、单次平行利率冲击、声明传导比例与日数约定；不是KYC/AML、授信、监管计量或投资建议。仅分析在窗口内重定价的声明头寸，窗口外必须显式标不重定价；归期未知不推断完整分桶。\n\n| 桶（截至日，含边界） | 资产最小单位 | 负债最小单位 | 净缺口 | ΔNII最小单位 |\n|---|---|---|---|---|\n| short (30) | 100000 | 0 | 100000 | 917.808219 |\n| medium (90) | 0 | 80000 | -80000 | -602.739726 |\n| long (365) | 0 | 0 | 0 | 0 |\n\n总ΔNII 315.068493；状态 declared_sensitivity_only；未归期 无；冲击bps 100；窗口 365日；年基数 365；币种 CNY。\n\n- A: asset, 桶 short, reset 30, beta bps 10000, ΔNII 917.808219, 来源 source-1\n- L: liability, 桶 medium, reset 90, beta bps 10000, ΔNII -602.739726, 来源 source-1\n\n冲击从下一重定价日至窗口末按简单计息近似；不含余额迁移、利率底限、复利、行为校准或经济价值估值。不交易、不联系账户、不改变利率或银行记录。\n",
               "markdownDigest": "7302b6ebe3993441b27b9f5d30a427b622abbc9e290d23df3b0b9a37a0cd41dd",
               "reviewRequired": true,
               "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
-              "createdAt": "2026-11-29T18:35:54.120Z"
+              "createdAt": "2026-11-29T19:01:03.395Z"
             }
           },
           "corrected": {
-            "artifactId": "c6b6084e-3457-4ec0-8a6e-3416472245e7",
-            "versionId": "335118b1-4aaf-4f20-9f83-f112245a8bca",
+            "artifactId": "f9813b05-f68f-45c6-bb06-a03d96d5ee5d",
+            "versionId": "00cc2bc9-a06a-4343-aa89-7308919a265f",
             "versionNumber": 1,
-            "contentHash": "d0d332a11328d2203e08c9065ad8a9f5d17d7f1870e985f01ad40377c310ebf6",
+            "contentHash": "3b30a6c26406888fadd9bd62c6941b5b2c8f1aab259768f7618ea1a22bbdc837",
             "run": {
               "schemaVersion": 1,
               "roleRef": "D022",
@@ -13046,17 +13046,17 @@
                 "kind": "repository-native-component",
                 "skillQualification": "NOT_A_QUALIFIED_SKILL"
               },
-              "projectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
-              "actorId": "user-fullstack-member-pc-12c81170-d7fdeb52e62f",
+              "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+              "actorId": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
               "input": {
-                "projectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
-                "sourceProjectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+                "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
                 "syntheticOnly": true,
                 "label": "synthetic-repricing",
                 "sources": [
                   {
                     "id": "source-1",
-                    "sourceProjectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+                    "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
                     "sourceRef": "synthetic:source-1"
                   }
                 ],
@@ -13102,19 +13102,19 @@
                 "executorVersion": "1.0.0",
                 "executorDigest": "284f05fbb54fff516d3eaff88073faaee3aeaf4722717ca600d2273bd6809b7e"
               },
-              "inputDigest": "8e3e9b7b0e713d98d9d821e3310f9865beebbe2369b7ac12bd9f238296fb4357",
+              "inputDigest": "bd2abdad75d85a20379f5c9d15a47466f6a51d9bd883be6380199fbcf6dafd37",
               "markdown": "# 声明重定价期限与利率敏感性（D022，合成待复核）\n\n固定余额、单次平行利率冲击、声明传导比例与日数约定；不是KYC/AML、授信、监管计量或投资建议。仅分析在窗口内重定价的声明头寸，窗口外必须显式标不重定价；归期未知不推断完整分桶。\n\n| 桶（截至日，含边界） | 资产最小单位 | 负债最小单位 | 净缺口 | ΔNII最小单位 |\n|---|---|---|---|---|\n| short (30) | 0 | 0 | 0 | 0 |\n| medium (90) | 0 | 80000 | -80000 | -602.739726 |\n| long (365) | 100000 | 0 | 100000 | 506.849315 |\n\n总ΔNII -95.890411；状态 declared_sensitivity_only；未归期 无；冲击bps 100；窗口 365日；年基数 365；币种 CNY。\n\n- A: asset, 桶 long, reset 180, beta bps 10000, ΔNII 506.849315, 来源 source-1\n- L: liability, 桶 medium, reset 90, beta bps 10000, ΔNII -602.739726, 来源 source-1\n\n冲击从下一重定价日至窗口末按简单计息近似；不含余额迁移、利率底限、复利、行为校准或经济价值估值。不交易、不联系账户、不改变利率或银行记录。\n",
               "markdownDigest": "6f5c554e6a34760585192d80dc8546848de5e05c5aa4e01aa9d21c6867a38ab3",
               "reviewRequired": true,
               "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
-              "createdAt": "2026-11-29T18:35:55.060Z"
+              "createdAt": "2026-11-29T19:01:04.382Z"
             }
           },
           "negative": {
-            "artifactId": "ac364b46-b59b-4f6c-8ac8-bf2d3da6ada4",
-            "versionId": "dc10e648-0a8d-4e1f-9875-fcee1df07266",
+            "artifactId": "259eca30-80f4-47b0-8dfe-8fd5806d60ab",
+            "versionId": "b3c9990e-afbf-4d81-8306-05203e7a521f",
             "versionNumber": 1,
-            "contentHash": "e0021a965dd8dbc35225a83555a5a08b233b930b3771f24342de49c28474af8e",
+            "contentHash": "3dc77bd21f5bbfce71ab38af1a9a877bf9fe8a66a331447c8cb5041d79077eb2",
             "run": {
               "schemaVersion": 1,
               "roleRef": "D022",
@@ -13130,17 +13130,17 @@
                 "kind": "repository-native-component",
                 "skillQualification": "NOT_A_QUALIFIED_SKILL"
               },
-              "projectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
-              "actorId": "user-fullstack-member-pc-12c81170-d7fdeb52e62f",
+              "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+              "actorId": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
               "input": {
-                "projectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
-                "sourceProjectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+                "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
                 "syntheticOnly": true,
                 "label": "synthetic-repricing",
                 "sources": [
                   {
                     "id": "source-1",
-                    "sourceProjectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+                    "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
                     "sourceRef": "synthetic:source-1"
                   }
                 ],
@@ -13186,25 +13186,25 @@
                 "executorVersion": "1.0.0",
                 "executorDigest": "284f05fbb54fff516d3eaff88073faaee3aeaf4722717ca600d2273bd6809b7e"
               },
-              "inputDigest": "be157a6a675eacdcfa46b077aa41fad4b90b085d770993d2b99eb486fc1ef3e6",
+              "inputDigest": "794f49868dd0c114609b9df67b66916aa5f169c8f76459fa51d1d632f50ab473",
               "markdown": "# 声明重定价期限与利率敏感性（D022，合成待复核）\n\n固定余额、单次平行利率冲击、声明传导比例与日数约定；不是KYC/AML、授信、监管计量或投资建议。仅分析在窗口内重定价的声明头寸，窗口外必须显式标不重定价；归期未知不推断完整分桶。\n\n| 桶（截至日，含边界） | 资产最小单位 | 负债最小单位 | 净缺口 | ΔNII最小单位 |\n|---|---|---|---|---|\n| short (30) | 未知 | 未知 | 未知 | 未知 |\n| medium (90) | 未知 | 未知 | 未知 | 未知 |\n| long (365) | 未知 | 未知 | 未知 | 未知 |\n\n总ΔNII 未知；状态 needs_position_data；未归期 A；冲击bps 100；窗口 365日；年基数 365；币种 CNY。\n\n- A: asset, 桶 unknown-reset, reset 未知, beta bps 10000, ΔNII 未知, 来源 source-1\n- L: liability, 桶 medium, reset 90, beta bps 10000, ΔNII -602.739726, 来源 source-1\n\n冲击从下一重定价日至窗口末按简单计息近似；不含余额迁移、利率底限、复利、行为校准或经济价值估值。不交易、不联系账户、不改变利率或银行记录。\n",
               "markdownDigest": "6cfd6a4473eb93ca893be7b1e98e9a413f0562c36815287b712ff006edea9eb2",
               "reviewRequired": true,
               "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
-              "createdAt": "2026-11-29T18:35:55.770Z"
+              "createdAt": "2026-11-29T19:01:05.003Z"
             }
           },
           "refused": {
             "status": 403,
             "body": {
               "error": "forbidden",
-              "traceId": "c84ccedb-bca3-471b-9cfa-86799c7924e8",
+              "traceId": "569fc2b5-1149-4c79-9e59-3cf4a038af98",
               "reasonCode": "REPRICING_CANDIDATE_DENIED"
             }
           },
           "audits": [
             {
-              "actor_id": "user-fullstack-member-pc-12c81170-d7fdeb52e62f",
+              "actor_id": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
               "detail": {
                 "action": "repricing-candidate-computed",
                 "roleRef": "D022",
@@ -13218,21 +13218,21 @@
                   "skillQualification": "NOT_A_QUALIFIED_SKILL",
                   "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
                 },
-                "projectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
-                "versionId": "2ee33e1d-e828-413d-b2b6-2a4cc96298c0",
-                "contentHash": "a03c4e50d5825ae201aafe0248725348fce34a21bff5b918c2e0a2a2b3ad1bd6",
-                "inputDigest": "8c490914042e9ad32e046c8bcf5d2b62d8ab18f1c864ab3ba5b6015094bb6e5a",
+                "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                "versionId": "ec44d6ba-0980-4847-8d32-b72e8587112c",
+                "contentHash": "a117965ee442379d11352475318c1c60abd6190c8f8e3bc246027d3ae4654f55",
+                "inputDigest": "fa1df55a9d74818f37379787f8cdf837bc8f084c5c7a90239a17355ae978b940",
                 "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
                 "officialRoleEnabled": false
               },
-              "version_id": "2ee33e1d-e828-413d-b2b6-2a4cc96298c0",
+              "version_id": "ec44d6ba-0980-4847-8d32-b72e8587112c",
               "creator_kind": "user",
               "agent_run_id": null,
-              "project_id": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+              "project_id": "project-fullstack-h7-eb54e379-4a823dfadd8f",
               "source": "prototype-run"
             },
             {
-              "actor_id": "user-fullstack-member-pc-12c81170-d7fdeb52e62f",
+              "actor_id": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
               "detail": {
                 "action": "repricing-candidate-computed",
                 "roleRef": "D022",
@@ -13246,21 +13246,21 @@
                   "skillQualification": "NOT_A_QUALIFIED_SKILL",
                   "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
                 },
-                "projectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
-                "versionId": "335118b1-4aaf-4f20-9f83-f112245a8bca",
-                "contentHash": "d0d332a11328d2203e08c9065ad8a9f5d17d7f1870e985f01ad40377c310ebf6",
-                "inputDigest": "8e3e9b7b0e713d98d9d821e3310f9865beebbe2369b7ac12bd9f238296fb4357",
+                "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                "versionId": "00cc2bc9-a06a-4343-aa89-7308919a265f",
+                "contentHash": "3b30a6c26406888fadd9bd62c6941b5b2c8f1aab259768f7618ea1a22bbdc837",
+                "inputDigest": "bd2abdad75d85a20379f5c9d15a47466f6a51d9bd883be6380199fbcf6dafd37",
                 "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
                 "officialRoleEnabled": false
               },
-              "version_id": "335118b1-4aaf-4f20-9f83-f112245a8bca",
+              "version_id": "00cc2bc9-a06a-4343-aa89-7308919a265f",
               "creator_kind": "user",
               "agent_run_id": null,
-              "project_id": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+              "project_id": "project-fullstack-h7-eb54e379-4a823dfadd8f",
               "source": "prototype-run"
             },
             {
-              "actor_id": "user-fullstack-member-pc-12c81170-d7fdeb52e62f",
+              "actor_id": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
               "detail": {
                 "action": "repricing-candidate-computed",
                 "roleRef": "D022",
@@ -13274,17 +13274,17 @@
                   "skillQualification": "NOT_A_QUALIFIED_SKILL",
                   "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
                 },
-                "projectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
-                "versionId": "dc10e648-0a8d-4e1f-9875-fcee1df07266",
-                "contentHash": "e0021a965dd8dbc35225a83555a5a08b233b930b3771f24342de49c28474af8e",
-                "inputDigest": "be157a6a675eacdcfa46b077aa41fad4b90b085d770993d2b99eb486fc1ef3e6",
+                "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                "versionId": "b3c9990e-afbf-4d81-8306-05203e7a521f",
+                "contentHash": "3dc77bd21f5bbfce71ab38af1a9a877bf9fe8a66a331447c8cb5041d79077eb2",
+                "inputDigest": "794f49868dd0c114609b9df67b66916aa5f169c8f76459fa51d1d632f50ab473",
                 "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
                 "officialRoleEnabled": false
               },
-              "version_id": "dc10e648-0a8d-4e1f-9875-fcee1df07266",
+              "version_id": "b3c9990e-afbf-4d81-8306-05203e7a521f",
               "creator_kind": "user",
               "agent_run_id": null,
-              "project_id": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+              "project_id": "project-fullstack-h7-eb54e379-4a823dfadd8f",
               "source": "prototype-run"
             }
           ],
@@ -18713,17 +18713,471 @@
       "mission": "需求理解、编码、测试、代码审查、调试",
       "roadmapSourceRow": 39,
       "masterSourceRow": 39,
-      "sourceState": "SPEC_ONLY",
+      "sourceState": "CANDIDATE_PRODUCT_IMPLEMENTATION",
       "localBusinessComponent": null,
-      "candidateProductDefinition": null,
-      "candidateProductAssessment": {
-        "technicalStatus": "NOT_RUN",
-        "readiness": "BLOCKED",
-        "reasons": [
-          "NO_CANDIDATE_PRODUCT_EVIDENCE"
+      "candidateProductDefinition": {
+        "entry": "/agent -> /work-stack/compat",
+        "executor": {
+          "id": "work-stack/D038/api-compatibility",
+          "roleRef": "D038",
+          "version": "1.0.0",
+          "sourceDigest": "31d75c1977b43bda710ce92d3913cb768582b1a3db2d9f20fab7229d4fcc8f9e",
+          "adapterDigest": "483b63c3b8dc2e3891a460fa0c6fc8e0a10dc6c10928c4fcc76cf8da6102e3a8",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+          "kind": "repository-native-component",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL"
+        },
+        "officialAgentInstalled": false,
+        "qualifiedSkill": false,
+        "sourcePaths": [
+          "packages/contracts/src/compat-candidates.ts",
+          "apps/api/src/infrastructure/work-content/pg-compat-candidates.ts",
+          "apps/api/src/domain/work-content/api-compatibility.ts",
+          "apps/web/app/work-stack/compat/page.tsx"
         ]
       },
-      "candidateProductEvidence": null,
+      "candidateProductAssessment": {
+        "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "OFFICIAL_ROLE_INSTALLATION_AND_SKILL_QUALIFICATION_NOT_ESTABLISHED"
+        ]
+      },
+      "candidateProductEvidence": {
+        "caseStatus": "passed",
+        "source": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round32/browser-summary.json",
+        "codeCommit": "8d790f028dec879a50ff7cfe359f2d7c37533e7a",
+        "data": {
+          "roleRef": "D038",
+          "originalId": "human/38",
+          "candidateOnly": true,
+          "officialAgentInstalled": false,
+          "qualifiedSkill": false,
+          "nativeAgentSession": false,
+          "first": {
+            "artifactId": "623902b6-b5e5-48ef-a63f-6b689fdcdfaa",
+            "versionId": "abeab9c3-1e2a-4455-93b1-12381d5dbfdf",
+            "versionNumber": 1,
+            "contentHash": "d0da33cb563d7ad92a6f5996bdc9cb79d77cbcdc14226831d9c685fc76536325",
+            "run": {
+              "schemaVersion": 1,
+              "roleRef": "D038",
+              "originalId": "human/38",
+              "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+              "executor": {
+                "id": "work-stack/D038/api-compatibility",
+                "roleRef": "D038",
+                "version": "1.0.0",
+                "sourceDigest": "31d75c1977b43bda710ce92d3913cb768582b1a3db2d9f20fab7229d4fcc8f9e",
+                "adapterDigest": "483b63c3b8dc2e3891a460fa0c6fc8e0a10dc6c10928c4fcc76cf8da6102e3a8",
+                "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+                "kind": "repository-native-component",
+                "skillQualification": "NOT_A_QUALIFIED_SKILL"
+              },
+              "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+              "actorId": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
+              "input": {
+                "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                "syntheticOnly": true,
+                "label": "synthetic-compat",
+                "sources": [
+                  {
+                    "id": "source-1",
+                    "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                    "sourceRef": "synthetic:source-1"
+                  }
+                ],
+                "before": {
+                  "versionId": "v1",
+                  "sourceId": "source-1",
+                  "input": {
+                    "allowUnknownFields": false,
+                    "fields": [
+                      {
+                        "id": "name",
+                        "type": "string",
+                        "required": false,
+                        "nullable": false,
+                        "allowedValues": "any"
+                      }
+                    ]
+                  },
+                  "output": {
+                    "allowUnknownFields": false,
+                    "fields": [
+                      {
+                        "id": "status",
+                        "type": "string",
+                        "required": true,
+                        "nullable": false,
+                        "allowedValues": [
+                          "ok"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "after": {
+                  "versionId": "v2",
+                  "sourceId": "source-1",
+                  "input": {
+                    "allowUnknownFields": false,
+                    "fields": [
+                      {
+                        "id": "name",
+                        "type": "string",
+                        "required": false,
+                        "nullable": false,
+                        "allowedValues": "any"
+                      }
+                    ]
+                  },
+                  "output": {
+                    "allowUnknownFields": false,
+                    "fields": [
+                      {
+                        "id": "status",
+                        "type": "string",
+                        "required": true,
+                        "nullable": false,
+                        "allowedValues": [
+                          "ok"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "roleRef": "D038",
+                "executorVersion": "1.0.0",
+                "executorDigest": "31d75c1977b43bda710ce92d3913cb768582b1a3db2d9f20fab7229d4fcc8f9e"
+              },
+              "inputDigest": "e81003cdef6a7396bf86d451629f33593ee05607b8da8e944055fc18b81085b3",
+              "markdown": "# 声明API版本兼容方向（D038，合成待复核）\n\n只支持顶层对象基础类型/可空/必填/字符串枚举与额外字段声明；不解析代码、任意JSON Schema、ref、嵌套验证或真实客户端。旧请求集合须被新请求接受，新响应集合须被旧响应接受，两个方向不能互换。\n\n版本 v1 → v2；状态 compatible_in_supported_subset。\n\n| 方向 | 字段 | 已知不兼容原因 |\n|---|---|---|\n\n\n数据缺口：无\n\n仅在支持的声明子集内推演，不等于实际代码测试通过、通用兼容认证或允许发布。不执行代码、不改仓库、不调用真实API、不外联。\n",
+              "markdownDigest": "f194e5861fd7931de1e6bef2e3bf69bf4809a99b8e2be3c545bbba8c5337e6f1",
+              "reviewRequired": true,
+              "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+              "createdAt": "2026-11-29T19:01:15.716Z"
+            }
+          },
+          "corrected": {
+            "artifactId": "ec9293dd-325f-42d1-b597-66e788230b27",
+            "versionId": "5af4d320-a5fd-4cdd-8b04-84f597033742",
+            "versionNumber": 1,
+            "contentHash": "1aec452084b41d5edad53ce49004a0784c4015866ebbcec6f37857fd6706f881",
+            "run": {
+              "schemaVersion": 1,
+              "roleRef": "D038",
+              "originalId": "human/38",
+              "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+              "executor": {
+                "id": "work-stack/D038/api-compatibility",
+                "roleRef": "D038",
+                "version": "1.0.0",
+                "sourceDigest": "31d75c1977b43bda710ce92d3913cb768582b1a3db2d9f20fab7229d4fcc8f9e",
+                "adapterDigest": "483b63c3b8dc2e3891a460fa0c6fc8e0a10dc6c10928c4fcc76cf8da6102e3a8",
+                "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+                "kind": "repository-native-component",
+                "skillQualification": "NOT_A_QUALIFIED_SKILL"
+              },
+              "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+              "actorId": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
+              "input": {
+                "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                "syntheticOnly": true,
+                "label": "synthetic-compat",
+                "sources": [
+                  {
+                    "id": "source-1",
+                    "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                    "sourceRef": "synthetic:source-1"
+                  }
+                ],
+                "before": {
+                  "versionId": "v1",
+                  "sourceId": "source-1",
+                  "input": {
+                    "allowUnknownFields": false,
+                    "fields": [
+                      {
+                        "id": "name",
+                        "type": "string",
+                        "required": false,
+                        "nullable": false,
+                        "allowedValues": "any"
+                      }
+                    ]
+                  },
+                  "output": {
+                    "allowUnknownFields": false,
+                    "fields": [
+                      {
+                        "id": "status",
+                        "type": "string",
+                        "required": true,
+                        "nullable": false,
+                        "allowedValues": [
+                          "ok"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "after": {
+                  "versionId": "v2",
+                  "sourceId": "source-1",
+                  "input": {
+                    "allowUnknownFields": false,
+                    "fields": [
+                      {
+                        "id": "name",
+                        "type": "string",
+                        "required": true,
+                        "nullable": false,
+                        "allowedValues": "any"
+                      }
+                    ]
+                  },
+                  "output": {
+                    "allowUnknownFields": false,
+                    "fields": [
+                      {
+                        "id": "status",
+                        "type": "string",
+                        "required": true,
+                        "nullable": false,
+                        "allowedValues": [
+                          "ok"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "roleRef": "D038",
+                "executorVersion": "1.0.0",
+                "executorDigest": "31d75c1977b43bda710ce92d3913cb768582b1a3db2d9f20fab7229d4fcc8f9e"
+              },
+              "inputDigest": "c0c97c01548ab45f9d21aa9cd890e7556731b089b0a08b2bb9ee0a04b5697968",
+              "markdown": "# 声明API版本兼容方向（D038，合成待复核）\n\n只支持顶层对象基础类型/可空/必填/字符串枚举与额外字段声明；不解析代码、任意JSON Schema、ref、嵌套验证或真实客户端。旧请求集合须被新请求接受，新响应集合须被旧响应接受，两个方向不能互换。\n\n版本 v1 → v2；状态 breaking_changes。\n\n| 方向 | 字段 | 已知不兼容原因 |\n|---|---|---|\n| request_old_to_new | name | field_newly_required |\n\n数据缺口：无\n\n仅在支持的声明子集内推演，不等于实际代码测试通过、通用兼容认证或允许发布。不执行代码、不改仓库、不调用真实API、不外联。\n",
+              "markdownDigest": "042e1a61f6a798c747d420f8176f8cd7c1064c1b41cb5faed05e04fbc2a10236",
+              "reviewRequired": true,
+              "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+              "createdAt": "2026-11-29T19:01:16.826Z"
+            }
+          },
+          "negative": {
+            "artifactId": "c745c759-ca5a-4739-9088-daa1ff382d28",
+            "versionId": "c9e2a7dd-1c52-4066-b536-d204566dcd22",
+            "versionNumber": 1,
+            "contentHash": "252a348dda03984dee8c188595aad43987298d7a208e0bdf7005c747db295e9d",
+            "run": {
+              "schemaVersion": 1,
+              "roleRef": "D038",
+              "originalId": "human/38",
+              "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+              "executor": {
+                "id": "work-stack/D038/api-compatibility",
+                "roleRef": "D038",
+                "version": "1.0.0",
+                "sourceDigest": "31d75c1977b43bda710ce92d3913cb768582b1a3db2d9f20fab7229d4fcc8f9e",
+                "adapterDigest": "483b63c3b8dc2e3891a460fa0c6fc8e0a10dc6c10928c4fcc76cf8da6102e3a8",
+                "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+                "kind": "repository-native-component",
+                "skillQualification": "NOT_A_QUALIFIED_SKILL"
+              },
+              "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+              "actorId": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
+              "input": {
+                "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                "syntheticOnly": true,
+                "label": "synthetic-compat",
+                "sources": [
+                  {
+                    "id": "source-1",
+                    "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                    "sourceRef": "synthetic:source-1"
+                  }
+                ],
+                "before": {
+                  "versionId": "v1",
+                  "sourceId": "source-1",
+                  "input": {
+                    "allowUnknownFields": false,
+                    "fields": [
+                      {
+                        "id": "name",
+                        "type": "string",
+                        "required": false,
+                        "nullable": false,
+                        "allowedValues": "any"
+                      }
+                    ]
+                  },
+                  "output": {
+                    "allowUnknownFields": false,
+                    "fields": [
+                      {
+                        "id": "status",
+                        "type": "string",
+                        "required": true,
+                        "nullable": false,
+                        "allowedValues": [
+                          "ok"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "after": {
+                  "versionId": "v2",
+                  "sourceId": "source-1",
+                  "input": {
+                    "allowUnknownFields": false,
+                    "fields": [
+                      {
+                        "id": "name",
+                        "type": "string",
+                        "required": null,
+                        "nullable": false,
+                        "allowedValues": "any"
+                      }
+                    ]
+                  },
+                  "output": {
+                    "allowUnknownFields": false,
+                    "fields": [
+                      {
+                        "id": "status",
+                        "type": "string",
+                        "required": true,
+                        "nullable": false,
+                        "allowedValues": [
+                          "ok"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "roleRef": "D038",
+                "executorVersion": "1.0.0",
+                "executorDigest": "31d75c1977b43bda710ce92d3913cb768582b1a3db2d9f20fab7229d4fcc8f9e"
+              },
+              "inputDigest": "500375e2c6007e88a4b8cd4cca71056c903e2e15ebee924b035bb86f81be8691",
+              "markdown": "# 声明API版本兼容方向（D038，合成待复核）\n\n只支持顶层对象基础类型/可空/必填/字符串枚举与额外字段声明；不解析代码、任意JSON Schema、ref、嵌套验证或真实客户端。旧请求集合须被新请求接受，新响应集合须被旧响应接受，两个方向不能互换。\n\n版本 v1 → v2；状态 needs_contract_data。\n\n| 方向 | 字段 | 已知不兼容原因 |\n|---|---|---|\n\n\n数据缺口：request_old_to_new:name:field_contract_unknown\n\n仅在支持的声明子集内推演，不等于实际代码测试通过、通用兼容认证或允许发布。不执行代码、不改仓库、不调用真实API、不外联。\n",
+              "markdownDigest": "76807ec5a63d2c8a52c5e10b02ddaac5ae4a3ebabc607e165c27d05d2b6daa8c",
+              "reviewRequired": true,
+              "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+              "createdAt": "2026-11-29T19:01:17.338Z"
+            }
+          },
+          "refused": {
+            "status": 403,
+            "body": {
+              "error": "forbidden",
+              "traceId": "b84235bd-0293-467a-a7bb-01f578ea6272",
+              "reasonCode": "COMPAT_CANDIDATE_DENIED"
+            }
+          },
+          "audits": [
+            {
+              "actor_id": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
+              "detail": {
+                "action": "compat-candidate-computed",
+                "roleRef": "D038",
+                "executor": {
+                  "id": "work-stack/D038/api-compatibility",
+                  "kind": "repository-native-component",
+                  "roleRef": "D038",
+                  "version": "1.0.0",
+                  "sourceDigest": "31d75c1977b43bda710ce92d3913cb768582b1a3db2d9f20fab7229d4fcc8f9e",
+                  "adapterDigest": "483b63c3b8dc2e3891a460fa0c6fc8e0a10dc6c10928c4fcc76cf8da6102e3a8",
+                  "skillQualification": "NOT_A_QUALIFIED_SKILL",
+                  "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+                },
+                "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                "versionId": "abeab9c3-1e2a-4455-93b1-12381d5dbfdf",
+                "contentHash": "d0da33cb563d7ad92a6f5996bdc9cb79d77cbcdc14226831d9c685fc76536325",
+                "inputDigest": "e81003cdef6a7396bf86d451629f33593ee05607b8da8e944055fc18b81085b3",
+                "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+                "officialRoleEnabled": false
+              },
+              "version_id": "abeab9c3-1e2a-4455-93b1-12381d5dbfdf",
+              "creator_kind": "user",
+              "agent_run_id": null,
+              "project_id": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+              "source": "prototype-run"
+            },
+            {
+              "actor_id": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
+              "detail": {
+                "action": "compat-candidate-computed",
+                "roleRef": "D038",
+                "executor": {
+                  "id": "work-stack/D038/api-compatibility",
+                  "kind": "repository-native-component",
+                  "roleRef": "D038",
+                  "version": "1.0.0",
+                  "sourceDigest": "31d75c1977b43bda710ce92d3913cb768582b1a3db2d9f20fab7229d4fcc8f9e",
+                  "adapterDigest": "483b63c3b8dc2e3891a460fa0c6fc8e0a10dc6c10928c4fcc76cf8da6102e3a8",
+                  "skillQualification": "NOT_A_QUALIFIED_SKILL",
+                  "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+                },
+                "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                "versionId": "5af4d320-a5fd-4cdd-8b04-84f597033742",
+                "contentHash": "1aec452084b41d5edad53ce49004a0784c4015866ebbcec6f37857fd6706f881",
+                "inputDigest": "c0c97c01548ab45f9d21aa9cd890e7556731b089b0a08b2bb9ee0a04b5697968",
+                "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+                "officialRoleEnabled": false
+              },
+              "version_id": "5af4d320-a5fd-4cdd-8b04-84f597033742",
+              "creator_kind": "user",
+              "agent_run_id": null,
+              "project_id": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+              "source": "prototype-run"
+            },
+            {
+              "actor_id": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
+              "detail": {
+                "action": "compat-candidate-computed",
+                "roleRef": "D038",
+                "executor": {
+                  "id": "work-stack/D038/api-compatibility",
+                  "kind": "repository-native-component",
+                  "roleRef": "D038",
+                  "version": "1.0.0",
+                  "sourceDigest": "31d75c1977b43bda710ce92d3913cb768582b1a3db2d9f20fab7229d4fcc8f9e",
+                  "adapterDigest": "483b63c3b8dc2e3891a460fa0c6fc8e0a10dc6c10928c4fcc76cf8da6102e3a8",
+                  "skillQualification": "NOT_A_QUALIFIED_SKILL",
+                  "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+                },
+                "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                "versionId": "c9e2a7dd-1c52-4066-b536-d204566dcd22",
+                "contentHash": "252a348dda03984dee8c188595aad43987298d7a208e0bdf7005c747db295e9d",
+                "inputDigest": "500375e2c6007e88a4b8cd4cca71056c903e2e15ebee924b035bb86f81be8691",
+                "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+                "officialRoleEnabled": false
+              },
+              "version_id": "c9e2a7dd-1c52-4066-b536-d204566dcd22",
+              "creator_kind": "user",
+              "agent_run_id": null,
+              "project_id": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+              "source": "prototype-run"
+            }
+          ],
+          "businessRefused": {
+            "status": 400,
+            "body": {
+              "error": "bad_request",
+              "traceId": "35e1ed76-025d-4e70-8efe-08bfb4cc38ef",
+              "reasonCode": "COMPAT_CANDIDATE_INVALID"
+            }
+          },
+          "refreshSameVersion": true,
+          "scope": "real browser/API/PG/ArtifactStore; directional accepted-set compatibility within a declared shallow subset from declared synthetic data only; no real publication or distribution"
+        }
+      },
       "specification": {
         "composition": "requirements/work-stack-v2/DIGITALHUMAN-COMPOSITION-MATRIX.md",
         "requirementsV1": [
@@ -18889,17 +19343,372 @@
       "mission": "系统设计、选型、接口、非功能需求、权衡",
       "roadmapSourceRow": 40,
       "masterSourceRow": 40,
-      "sourceState": "SPEC_ONLY",
+      "sourceState": "CANDIDATE_PRODUCT_IMPLEMENTATION",
       "localBusinessComponent": null,
-      "candidateProductDefinition": null,
-      "candidateProductAssessment": {
-        "technicalStatus": "NOT_RUN",
-        "readiness": "BLOCKED",
-        "reasons": [
-          "NO_CANDIDATE_PRODUCT_EVIDENCE"
+      "candidateProductDefinition": {
+        "entry": "/agent -> /work-stack/availability",
+        "executor": {
+          "id": "work-stack/D039/architecture-availability",
+          "roleRef": "D039",
+          "version": "1.0.0",
+          "sourceDigest": "d6a5bcc68d85e8552110ced754d4dcf7f9d45f2c45363f393f022ef0457e16aa",
+          "adapterDigest": "889ab348a0298412af815a91c48596ad5ca92428b6d7c21e9aa81d9e3e6b5299",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+          "kind": "repository-native-component",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL"
+        },
+        "officialAgentInstalled": false,
+        "qualifiedSkill": false,
+        "sourcePaths": [
+          "packages/contracts/src/availability-candidates.ts",
+          "apps/api/src/infrastructure/work-content/pg-availability-candidates.ts",
+          "apps/api/src/domain/work-content/architecture-availability.ts",
+          "apps/web/app/work-stack/availability/page.tsx"
         ]
       },
-      "candidateProductEvidence": null,
+      "candidateProductAssessment": {
+        "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "OFFICIAL_ROLE_INSTALLATION_AND_SKILL_QUALIFICATION_NOT_ESTABLISHED"
+        ]
+      },
+      "candidateProductEvidence": {
+        "caseStatus": "passed",
+        "source": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round32/browser-summary.json",
+        "codeCommit": "8d790f028dec879a50ff7cfe359f2d7c37533e7a",
+        "data": {
+          "roleRef": "D039",
+          "originalId": "human/39",
+          "candidateOnly": true,
+          "officialAgentInstalled": false,
+          "qualifiedSkill": false,
+          "nativeAgentSession": false,
+          "first": {
+            "artifactId": "92494cdc-42e1-4f31-a970-992d47589098",
+            "versionId": "94b767d7-bd86-4c0d-bdbb-f2170338b4e6",
+            "versionNumber": 1,
+            "contentHash": "662ab14c79f6c72151c6ef64d2402d484d6a9d275393dd8798eb54f07ad5d05e",
+            "run": {
+              "schemaVersion": 1,
+              "roleRef": "D039",
+              "originalId": "human/39",
+              "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+              "executor": {
+                "id": "work-stack/D039/architecture-availability",
+                "roleRef": "D039",
+                "version": "1.0.0",
+                "sourceDigest": "d6a5bcc68d85e8552110ced754d4dcf7f9d45f2c45363f393f022ef0457e16aa",
+                "adapterDigest": "889ab348a0298412af815a91c48596ad5ca92428b6d7c21e9aa81d9e3e6b5299",
+                "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+                "kind": "repository-native-component",
+                "skillQualification": "NOT_A_QUALIFIED_SKILL"
+              },
+              "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+              "actorId": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
+              "input": {
+                "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                "syntheticOnly": true,
+                "label": "synthetic-availability",
+                "sources": [
+                  {
+                    "id": "source-1",
+                    "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                    "sourceRef": "synthetic:source-1"
+                  }
+                ],
+                "independentFailures": true,
+                "windowMinutes": 43200,
+                "targetAvailabilityBps": 9900,
+                "rootId": "service",
+                "components": [
+                  {
+                    "id": "api",
+                    "availabilityBps": 9990,
+                    "sourceId": "source-1"
+                  },
+                  {
+                    "id": "db",
+                    "availabilityBps": 9950,
+                    "sourceId": "source-1"
+                  }
+                ],
+                "groups": [
+                  {
+                    "id": "service",
+                    "kind": "series",
+                    "children": [
+                      "api",
+                      "db"
+                    ],
+                    "sourceId": "source-1"
+                  }
+                ],
+                "roleRef": "D039",
+                "executorVersion": "1.0.0",
+                "executorDigest": "d6a5bcc68d85e8552110ced754d4dcf7f9d45f2c45363f393f022ef0457e16aa"
+              },
+              "inputDigest": "798500942a93d836fff4a989f9b89ee664cc01abc4541629ef2aab9aac12ea50",
+              "markdown": "# 声明架构可用性与不可用预算（D039，合成待复核）\n\n仅支持单根连通树与显式独立故障假设；共享依赖、环、孤立节点不擅自展开。series要求全部可用，parallel至少一个可用。A/U分别计算保留微小不可用概率，数值下溢拒绝，不把舍入为1当作零风险。\n\n| 节点 | 结构 | 可用概率A | 不可用概率U |\n|---|---|---|---|\n| api | component | 0.999 | 0.001 |\n| db | component | 0.995 | 0.005 |\n| service | series | 0.994005 | 0.005995 |\n\n状态 declared_model_only；声明窗口 43200分钟；预期不可用分钟 258.984；声明目标比较 within_declared_target。\n\n输入概率未来自真实监控，独立性未经实证；这是声明模型的期望值，不是实际SLO、最大停机保证或可靠性认证。没有拓扑发现、探测请求、部署、容灾切换或采购动作。\n",
+              "markdownDigest": "0ac9532b2ee471478292078b4be9735f81279c4769a8bf47741459de2a299fa0",
+              "reviewRequired": true,
+              "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+              "createdAt": "2026-11-29T19:01:26.425Z"
+            }
+          },
+          "corrected": {
+            "artifactId": "476959a6-66cf-43a4-bac4-67bfbe2c3b9b",
+            "versionId": "8cf12c5f-89c0-4a0c-9955-7454212c8584",
+            "versionNumber": 1,
+            "contentHash": "3f403ceb2d56208189f3141a4e5826f16550232e12d649e715bccaf7b513254d",
+            "run": {
+              "schemaVersion": 1,
+              "roleRef": "D039",
+              "originalId": "human/39",
+              "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+              "executor": {
+                "id": "work-stack/D039/architecture-availability",
+                "roleRef": "D039",
+                "version": "1.0.0",
+                "sourceDigest": "d6a5bcc68d85e8552110ced754d4dcf7f9d45f2c45363f393f022ef0457e16aa",
+                "adapterDigest": "889ab348a0298412af815a91c48596ad5ca92428b6d7c21e9aa81d9e3e6b5299",
+                "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+                "kind": "repository-native-component",
+                "skillQualification": "NOT_A_QUALIFIED_SKILL"
+              },
+              "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+              "actorId": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
+              "input": {
+                "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                "syntheticOnly": true,
+                "label": "synthetic-availability",
+                "sources": [
+                  {
+                    "id": "source-1",
+                    "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                    "sourceRef": "synthetic:source-1"
+                  }
+                ],
+                "independentFailures": true,
+                "windowMinutes": 43200,
+                "targetAvailabilityBps": 9900,
+                "rootId": "service",
+                "components": [
+                  {
+                    "id": "api",
+                    "availabilityBps": 9990,
+                    "sourceId": "source-1"
+                  },
+                  {
+                    "id": "db",
+                    "availabilityBps": 9900,
+                    "sourceId": "source-1"
+                  }
+                ],
+                "groups": [
+                  {
+                    "id": "service",
+                    "kind": "series",
+                    "children": [
+                      "api",
+                      "db"
+                    ],
+                    "sourceId": "source-1"
+                  }
+                ],
+                "roleRef": "D039",
+                "executorVersion": "1.0.0",
+                "executorDigest": "d6a5bcc68d85e8552110ced754d4dcf7f9d45f2c45363f393f022ef0457e16aa"
+              },
+              "inputDigest": "174a91373527529c0a6468ee1c9d6630f45900a8eb09ba1031baff56872eeac9",
+              "markdown": "# 声明架构可用性与不可用预算（D039，合成待复核）\n\n仅支持单根连通树与显式独立故障假设；共享依赖、环、孤立节点不擅自展开。series要求全部可用，parallel至少一个可用。A/U分别计算保留微小不可用概率，数值下溢拒绝，不把舍入为1当作零风险。\n\n| 节点 | 结构 | 可用概率A | 不可用概率U |\n|---|---|---|---|\n| api | component | 0.999 | 0.001 |\n| db | component | 0.99 | 0.01 |\n| service | series | 0.98901 | 0.01099 |\n\n状态 declared_model_only；声明窗口 43200分钟；预期不可用分钟 474.768；声明目标比较 exceeds_declared_target。\n\n输入概率未来自真实监控，独立性未经实证；这是声明模型的期望值，不是实际SLO、最大停机保证或可靠性认证。没有拓扑发现、探测请求、部署、容灾切换或采购动作。\n",
+              "markdownDigest": "25cee760fb6bb919859ecfbe3fd9dd5f33cf0cee2e94cc0606e11b0ea546f30c",
+              "reviewRequired": true,
+              "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+              "createdAt": "2026-11-29T19:01:27.504Z"
+            }
+          },
+          "negative": {
+            "artifactId": "3f84124b-2fc9-4a60-bf2d-f90ff1827fae",
+            "versionId": "65be9b7d-e767-4972-96c2-9bea54f1034f",
+            "versionNumber": 1,
+            "contentHash": "7426f3ebefb64c4976e9171af71c40a627b0eda5c3fd075987536ba6b35a901e",
+            "run": {
+              "schemaVersion": 1,
+              "roleRef": "D039",
+              "originalId": "human/39",
+              "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+              "executor": {
+                "id": "work-stack/D039/architecture-availability",
+                "roleRef": "D039",
+                "version": "1.0.0",
+                "sourceDigest": "d6a5bcc68d85e8552110ced754d4dcf7f9d45f2c45363f393f022ef0457e16aa",
+                "adapterDigest": "889ab348a0298412af815a91c48596ad5ca92428b6d7c21e9aa81d9e3e6b5299",
+                "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+                "kind": "repository-native-component",
+                "skillQualification": "NOT_A_QUALIFIED_SKILL"
+              },
+              "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+              "actorId": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
+              "input": {
+                "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                "syntheticOnly": true,
+                "label": "synthetic-availability",
+                "sources": [
+                  {
+                    "id": "source-1",
+                    "sourceProjectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                    "sourceRef": "synthetic:source-1"
+                  }
+                ],
+                "independentFailures": true,
+                "windowMinutes": 43200,
+                "targetAvailabilityBps": 9900,
+                "rootId": "service",
+                "components": [
+                  {
+                    "id": "api",
+                    "availabilityBps": 9990,
+                    "sourceId": "source-1"
+                  },
+                  {
+                    "id": "db",
+                    "availabilityBps": null,
+                    "sourceId": "source-1"
+                  }
+                ],
+                "groups": [
+                  {
+                    "id": "service",
+                    "kind": "series",
+                    "children": [
+                      "api",
+                      "db"
+                    ],
+                    "sourceId": "source-1"
+                  }
+                ],
+                "roleRef": "D039",
+                "executorVersion": "1.0.0",
+                "executorDigest": "d6a5bcc68d85e8552110ced754d4dcf7f9d45f2c45363f393f022ef0457e16aa"
+              },
+              "inputDigest": "c5c1bb493b2a5bc8ceb0e9d956ecde13574b1a7611503c93f3c0ce3ebaad14de",
+              "markdown": "# 声明架构可用性与不可用预算（D039，合成待复核）\n\n仅支持单根连通树与显式独立故障假设；共享依赖、环、孤立节点不擅自展开。series要求全部可用，parallel至少一个可用。A/U分别计算保留微小不可用概率，数值下溢拒绝，不把舍入为1当作零风险。\n\n| 节点 | 结构 | 可用概率A | 不可用概率U |\n|---|---|---|---|\n| api | component | 0.999 | 0.001 |\n| db | component | 未知 | 未知 |\n| service | series | 未知 | 未知 |\n\n状态 needs_component_data；声明窗口 43200分钟；预期不可用分钟 未知；声明目标比较 unknown。\n\n输入概率未来自真实监控，独立性未经实证；这是声明模型的期望值，不是实际SLO、最大停机保证或可靠性认证。没有拓扑发现、探测请求、部署、容灾切换或采购动作。\n",
+              "markdownDigest": "36d7cc3d5854adae6f7a1d296863a9790e7d2b8a092cb8e50a8979ae348bf01d",
+              "reviewRequired": true,
+              "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+              "createdAt": "2026-11-29T19:01:27.905Z"
+            }
+          },
+          "refused": {
+            "status": 403,
+            "body": {
+              "error": "forbidden",
+              "traceId": "0a018e5e-4fd1-47d8-a387-b13dc3949b5b",
+              "reasonCode": "AVAILABILITY_CANDIDATE_DENIED"
+            }
+          },
+          "audits": [
+            {
+              "actor_id": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
+              "detail": {
+                "action": "availability-candidate-computed",
+                "roleRef": "D039",
+                "executor": {
+                  "id": "work-stack/D039/architecture-availability",
+                  "kind": "repository-native-component",
+                  "roleRef": "D039",
+                  "version": "1.0.0",
+                  "sourceDigest": "d6a5bcc68d85e8552110ced754d4dcf7f9d45f2c45363f393f022ef0457e16aa",
+                  "adapterDigest": "889ab348a0298412af815a91c48596ad5ca92428b6d7c21e9aa81d9e3e6b5299",
+                  "skillQualification": "NOT_A_QUALIFIED_SKILL",
+                  "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+                },
+                "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                "versionId": "94b767d7-bd86-4c0d-bdbb-f2170338b4e6",
+                "contentHash": "662ab14c79f6c72151c6ef64d2402d484d6a9d275393dd8798eb54f07ad5d05e",
+                "inputDigest": "798500942a93d836fff4a989f9b89ee664cc01abc4541629ef2aab9aac12ea50",
+                "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+                "officialRoleEnabled": false
+              },
+              "version_id": "94b767d7-bd86-4c0d-bdbb-f2170338b4e6",
+              "creator_kind": "user",
+              "agent_run_id": null,
+              "project_id": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+              "source": "prototype-run"
+            },
+            {
+              "actor_id": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
+              "detail": {
+                "action": "availability-candidate-computed",
+                "roleRef": "D039",
+                "executor": {
+                  "id": "work-stack/D039/architecture-availability",
+                  "kind": "repository-native-component",
+                  "roleRef": "D039",
+                  "version": "1.0.0",
+                  "sourceDigest": "d6a5bcc68d85e8552110ced754d4dcf7f9d45f2c45363f393f022ef0457e16aa",
+                  "adapterDigest": "889ab348a0298412af815a91c48596ad5ca92428b6d7c21e9aa81d9e3e6b5299",
+                  "skillQualification": "NOT_A_QUALIFIED_SKILL",
+                  "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+                },
+                "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                "versionId": "8cf12c5f-89c0-4a0c-9955-7454212c8584",
+                "contentHash": "3f403ceb2d56208189f3141a4e5826f16550232e12d649e715bccaf7b513254d",
+                "inputDigest": "174a91373527529c0a6468ee1c9d6630f45900a8eb09ba1031baff56872eeac9",
+                "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+                "officialRoleEnabled": false
+              },
+              "version_id": "8cf12c5f-89c0-4a0c-9955-7454212c8584",
+              "creator_kind": "user",
+              "agent_run_id": null,
+              "project_id": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+              "source": "prototype-run"
+            },
+            {
+              "actor_id": "user-fullstack-member-h7-eb54e379-4a823dfadd8f",
+              "detail": {
+                "action": "availability-candidate-computed",
+                "roleRef": "D039",
+                "executor": {
+                  "id": "work-stack/D039/architecture-availability",
+                  "kind": "repository-native-component",
+                  "roleRef": "D039",
+                  "version": "1.0.0",
+                  "sourceDigest": "d6a5bcc68d85e8552110ced754d4dcf7f9d45f2c45363f393f022ef0457e16aa",
+                  "adapterDigest": "889ab348a0298412af815a91c48596ad5ca92428b6d7c21e9aa81d9e3e6b5299",
+                  "skillQualification": "NOT_A_QUALIFIED_SKILL",
+                  "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+                },
+                "projectId": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+                "versionId": "65be9b7d-e767-4972-96c2-9bea54f1034f",
+                "contentHash": "7426f3ebefb64c4976e9171af71c40a627b0eda5c3fd075987536ba6b35a901e",
+                "inputDigest": "c5c1bb493b2a5bc8ceb0e9d956ecde13574b1a7611503c93f3c0ce3ebaad14de",
+                "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+                "officialRoleEnabled": false
+              },
+              "version_id": "65be9b7d-e767-4972-96c2-9bea54f1034f",
+              "creator_kind": "user",
+              "agent_run_id": null,
+              "project_id": "project-fullstack-h7-eb54e379-4a823dfadd8f",
+              "source": "prototype-run"
+            }
+          ],
+          "businessRefused": {
+            "status": 400,
+            "body": {
+              "error": "bad_request",
+              "traceId": "0d4197da-0026-4c62-a9fe-7dcb3ec8f262",
+              "reasonCode": "AVAILABILITY_CANDIDATE_INVALID"
+            }
+          },
+          "refreshSameVersion": true,
+          "scope": "real browser/API/PG/ArtifactStore; declared dependency probability and expected unavailable budget from declared synthetic data only; no real publication or distribution"
+        }
+      },
       "specification": {
         "composition": "requirements/work-stack-v2/DIGITALHUMAN-COMPOSITION-MATRIX.md",
         "requirementsV1": [
@@ -31257,9 +32066,9 @@
   ],
   "progress": {
     "developmentCoverage": {
-      "numerator": 49,
+      "numerator": 51,
       "denominator": 64,
-      "percent": 76.5625,
+      "percent": 79.6875,
       "rule": "distinct runtime source definitions or verified controlled candidates; not formal completion"
     },
     "formalAcceptance": {

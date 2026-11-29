@@ -1,0 +1,48 @@
+{
+  "round": "R32",
+  "baselineCommit": "90d37cd4e8e5d711985007f62314b9387d392d4b",
+  "browserCommit": "8d790f028dec879a50ff7cfe359f2d7c37533e7a",
+  "componentSourceCommit": "8d790f028dec879a50ff7cfe359f2d7c37533e7a",
+  "components": {
+    "cases": 81,
+    "passed": 81,
+    "files": 18,
+    "exitCode": 0,
+    "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round32/components.sh"
+  },
+  "browser": {
+    "cases": 13,
+    "files": 12,
+    "passed": 13,
+    "exitCode": 0,
+    "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round32/browser.sh",
+    "setupAssertionsAreNotCases": true,
+    "cache": "fresh full Next build with seed unset; isolated API/PG and synthetic upstream"
+  },
+  "apiTypecheckExit": 0,
+  "webTypecheckExit": 0,
+  "apiLintExit": 0,
+  "newPureBusinessUnits": {
+    "cases": 11,
+    "passed": 11,
+    "includedInComponentCount": true
+  },
+  "evidencePredicateTests": {
+    "cases": 12,
+    "passed": 12,
+    "exitCode": 0,
+    "separateCount": true
+  },
+  "developmentCoverage": {
+    "numerator": 51,
+    "denominator": 64,
+    "percent": 79.6875
+  },
+  "formalAcceptance": {
+    "numerator": 0,
+    "denominator": 64,
+    "percent": 0
+  },
+  "scope": "Controlled native project candidates. D038 declared shallow API acceptance sets; D039 declared independent tree expectation. No real code execution or monitoring/SLO certification, no official role/Skill qualification.",
+  "webBuildTypecheckExit": 0
+}
