@@ -1,0 +1,28 @@
+{
+  "source": "post-run extraction from actual raw trace network resources; not extra test cases",
+  "zipSha256": "284b6890550abc936f799fbd4bc4dd9d9d1d1aec343275f1b1935d3dc0d9d664",
+  "officialD005": {
+    "id": "agent-0d66e813-f233-4a71-9d4d-9783e9e91086",
+    "org_id": "org-fullstack-w2-a7b7a960-c808c482d9e0",
+    "published_version_id": "agent-version-4509aa71-223f-4299-9408-be88a647b678",
+    "tool_whitelist": []
+  },
+  "terminalRuns": [
+    {
+      "runId": "7006dddd-ed5c-48d2-8b1b-d5f78d60afcc",
+      "agentId": "agent-0d66e813-f233-4a71-9d4d-9783e9e91086",
+      "agentVersionId": "agent-version-4509aa71-223f-4299-9408-be88a647b678",
+      "threadId": "thr-03922acc-55a3-4e33-bf58-c150a60e1c6f",
+      "status": "succeeded",
+      "resultMessageId": "6410112e-5521-416f-9712-78024adcf96c"
+    },
+    {
+      "runId": "48978dca-21ad-4d12-b624-594e0c09b80a",
+      "agentId": "agent-0d66e813-f233-4a71-9d4d-9783e9e91086",
+      "agentVersionId": "agent-version-4509aa71-223f-4299-9408-be88a647b678",
+      "threadId": "thr-891b8eb1-a455-458a-9979-006610e5d55e",
+      "status": "succeeded",
+      "resultMessageId": "3afc953a-155b-497f-9540-bb12bcb8d30e"
+    }
+  ]
+}

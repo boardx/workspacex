@@ -1,0 +1,55 @@
+{
+  "browserCommit": "62b703619b1ed8e14604aa66b77b1f513c76e1e5",
+  "browserExit": 0,
+  "stats": {
+    "startTime": "2026-11-29T02:40:36.482Z",
+    "duration": 374475.085,
+    "expected": 5,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "cases": [
+    {
+      "project": "release-sales-boundary",
+      "title": "D005 has no authorized CRM tools; member boundary and refresh preserve the gap",
+      "status": "passed",
+      "durationMs": 16544
+    },
+    {
+      "project": "release-research",
+      "title": "D003 refuses W001 without creating an instance or charging the funded member",
+      "status": "passed",
+      "durationMs": 5612
+    },
+    {
+      "project": "release-research",
+      "title": "D002 W001 v3: pinned Skill stages, independent review, saved brief and refresh; distribution held",
+      "status": "passed",
+      "durationMs": 10364
+    },
+    {
+      "project": "release-product",
+      "title": "W029 direct role launch: real grants, four real approval confirmations, persisted PRD and reload",
+      "status": "passed",
+      "durationMs": 9208
+    },
+    {
+      "project": "round6-followup",
+      "title": "D005 chat follow-up preserves unfunded refusal and displays funded synthetic suggestions",
+      "status": "passed",
+      "durationMs": 14432
+    }
+  ],
+  "componentExit": 0,
+  "componentCases": 19,
+  "initExit": 0,
+  "listExit": 0,
+  "apiTypecheckExit": 0,
+  "webTypecheckExit": 0,
+  "apiLintExit": 0,
+  "webLintExit": 0,
+  "inventoryCheckExit": 0,
+  "d005CrmProductChain": "NOT_COMPLETED",
+  "realModelQuality": "NOT_VERIFIED"
+}

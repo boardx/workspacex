@@ -1,0 +1,9 @@
+{
+  "apps/api/src/application/chat/generate-followup-suggestions.ts": "42785b79828e349ac3a5f912db5c97631cbf7c17dcc95e20f2e2ed9e973a8267",
+  "apps/api/tests/chat/generate-followup-suggestions.test.ts": "a3381be1fed4edaa0d8d254373f15a49bc1bc747ba0e45c8de6227bb41dffeca",
+  "apps/api/tests/mcp/mcp-execution-snapshot-real-db.test.ts": "d4ad57a71609dd09c0d5e16a57cd0fae20f8dbddb0eb09bc96ace341dac0bd67",
+  "apps/api/tests/mcp/support/synthetic-crm-http-server.ts": "aaa12c81c4b0c8728e9c82ae4a97f0705c7bbbfe39db32a25eb5f013c9931ea1",
+  "apps/api/tests/mcp/synthetic-crm-real-protocol.test.ts": "a32851d7ce4f45a9cb128a17dd49c7aad98ac13a8f907f718f5f10e0694442e9",
+  "apps/web/e2e/followup-credit-boundary.spec.ts": "3922328de2d93e990a9c8cde0a6a85d7ec7ad41936f48cae52b77e7027c92824",
+  "apps/web/playwright.work-stack-round6.config.ts": "39ef62873a9fd498ebc8627b141a22bd3680c1ac4d588d38a727d7dee4e75fbc"
+}

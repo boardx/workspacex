@@ -1,0 +1,15 @@
+{
+  "savedHead": "be612a1e710bb108c79700ce4daa58b970a8f204",
+  "develop": "a866b9ff816ed3b946059102260b42d9c5ac5645",
+  "oldBase": "c694d0dea1d30e9c1757a66677b19a288f6a839e",
+  "commitsAhead": 10,
+  "changedFiles": [
+    "apps/api/tests/auth/kg-accounting-forwarding.test.ts",
+    "apps/api/tests/auth/stage-two-audio-admission.test.ts",
+    "apps/api/tests/whiteboard/collaboration-repository-guard.test.ts",
+    "apps/web/tests/chat/run-progress-butterfly.test.tsx",
+    "apps/web/tests/ui/aidt-s2-completion-gate.test.tsx",
+    "apps/web/tests/ui/project-aidt.test.tsx"
+  ],
+  "localMerge": "6fbe915635bbf9d1e5578d7fa3e955e04af8650f"
+}

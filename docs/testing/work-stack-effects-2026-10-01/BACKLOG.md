@@ -321,7 +321,7 @@ D005后续隔离验收方案：真实SDK服务器读取真实隔离PG中的合�
 
 保存分支确认HEAD=`be612a1e710bb108c79700ce4daa58b970a8f204`、工作区干净。GitHub只读接口与git fetch均核实develop=`a866b9ff816ed3b946059102260b42d9c5ac5645`，比原c694d0d前进10个提交/6个测试文件，无本分支重叠；以普通本地merge `6fbe91563`保留双方提交，不reset、不推送。上游含AIDT测试文件同步不代表恢复AIDT工作；本轮未跑其验收。
 
-D005产品正向仍存在正式契约缺口：AgentRoleAdminView明确official白名单/策略只读；setToolWhitelist只有PUT契约、没有后端写入口，成员UI没有完整绑定旅程。当前私网endpoint guard也不允许生产客户端直接连回环。不能用SQL给官方D005赋权、私放白名单、换成通用agent冒充D005，或放宽SSRF。此处保留未决产品绑定决策；以下增量不声称D005产品UI→CRM完整链通过。
+D005产品正向仍有工程接线缺口：setToolWhitelist只有PUT契约、没有后端写入口，成员/管理UI没有完整绑定旅程。AgentRoleAdminView的official白名单/策略只读涉及角色字段，不能仅由该注释推导具体MCP工具绑定一律禁止；早期口头表述过宽，此处更正，不把工程缺口说成已确认的外部授权阻塞。当前私网endpoint guard也不允许生产客户端直接连回环。下一增量应实现既有契约下正常注册/评审/最小绑定UI及隔离测试组合根，而非SQL给官方D005赋权、私放白名单、通用agent冒充D005或放宽SSRF。D003/W001角色决策仍未改变；以下增量不声称D005产品UI→CRM完整链通过。
 
 新增测试专用具名工具`mcp:crm-readonly.lookup_account`真实HTTPS/MCP SDK服务器，读取真实隔离PG的合成账户行。租户/工作区在服务端固定，参数只有accountRef；查询使用真实RLS/绑定参数、输出sourceRef和version；没有写工具，app_rw对该测试表只有SELECT。fixture仅wsx_隔离库/回环host可建立，不是生产连接器或生产迁移。3个新真实协议测试通过：实际PG行更新后返回版本1→2证明非回显；其他工作区/组织返回空；写名称/额外org参数拒绝且查询计数不增加。
 
@@ -330,3 +330,16 @@ D005产品正向仍存在正式契约缺口：AgentRoleAdminView明确official�
 辅助503的可逆修复：generateFollowUpSuggestions原catch把CreditConsumptionError包装成AGENT_DEPENDENCY_FAILED，丢失实际payer，导致计费拒绝伪装模型503。复用既有rethrowCreditConsumption保留类型，正常全局filter返回402 credit_required/实际owner/rechargePath；未改payer、余额、配额、preventPersonalCreditFallback或模型失败503规则。新HTTP用例用原隔离wallet置0，证明402且模型请求0；另5条原追问真实HTTP/PG/模型适配回归通过。旧R1七条503的历史DB已清理，不能仅凭新复现宣布每条历史根因已重建；真实供应方质量/uptime仍未验。
 
 下一步：同提交从真实聊天UI验证D005普通对话后无额度402与正式已预置有限钱包的追问建议200，沿用既有CREDIT_AUDIT_03声明合成usage；并重跑R5四条代表用例（D005拒绝/刷新、D003/W001拒绝、D002/W001研究、D003/W029产品）。合成模型仍非真实质量；正式D005 CRM查询UI全链继续BLOCKED，不能据组件成功改写为第三条旅程通过。证据放cloud-20261129/round6附件，此处仍是唯一账。
+
+
+### CLOUD-R6 首增量终态（2026-11-29）
+
+受测代码 **`62b703619b1ed8e14604aa66b77b1f513c76e1e5`**。**19/19 API组件、5/5真实浏览器、0skip/0flaky，均exit0**；API/Web typecheck、完整lint、init、标准--list（5条）与库存--check通过。首次/tmp脚本已随环境恢复清空导致cp/命令exit127，从Git证据副本恢复后重跑；这不是测试通过记录。首轮探索18/18与最终19/19分开留档，不相加。
+
+真实浏览器沿用四条代表回归（D005安全边界、D003/W001预期拒绝、D002/W001受控研究、D003/W029受控产品）全部通过；新增第5条真实D005目录→聊天→辅助追问，未预置额度的普通成员返回402/实际个人payer，有正式有限wallet的普通成员返回200且两条建议与UI一致；两条主run刷新仍同resultMessageId。原trace终态agentId/versionId事后提取与D005 PG快照交叉一致。两个身份子分支/setup/expect不计额外用例。标准外壳6m27s；5条用例16.544/5.612/10.364/9.208/14.432s。
+
+**D005产品CRM查询链仍未完成，不报第三条标准旅程正向通过。** 新具名工具在真实SDK/PG组件中查询及审计通过，服务器租户/工作区固定、跨范围返回空、写名称/额外org参数拒绝；通用fixture审计别名mcp:native.lookup_account，具名协议测试mcp:crm-readonly.lookup_account，不是D005实际工具调用。没有生产CRM、官方SQL赋权/白名单或SSRF放宽，没有销售图注册。工程缺口是既有工具绑定写接口/配置UI及隔离产品组合根尚未补齐，不能伪称已确认的外部授权障碍；下一步实现该正常接线，再从D005实际UI取得查询结果、来源/产物、审计与刷新全链。角色字段只读与具体MCP绑定不可混为一谈；D003/W001未决角色决策保持不变。
+
+辅助修复限于可复现的CreditConsumptionError→泛503错误分类：现在透传实际payer/402，原模型失败仍503，原准入/扣费/个人fallback限制均不改。旧七条503未逐条恢复历史DB，辅助uptime down本轮仍出现，不宣称全部修复。64目录角色/200Skills、工程D001–D060、83打包/27suite/1subject、库存0PASS/55FAIL/28BLOCKED/117NOT_IMPLEMENTED与S003/S169逐版本资格不变；未扩大官方已验证角色覆盖、未证明真实模型质量。
+
+全部代码与原始命令/退出码、5份trace/PNG、Playwright JSON、版本/账务快照、402/200响应及hash见[round6证据附件](cloud-20261129/round6/README.md)。本地代码增量可审查，**不可发布**；最终证据提交不改受测运行源码，自有隔离栈清理、tsconfig复原，未推送/合并远端/部署，未动Mac或恢复AIDT。
