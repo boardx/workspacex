@@ -19,7 +19,7 @@ The actor credential cannot grant access the human session does not already have
 
 ## Activation gate
 
-The schemas, application service, controller contract and unit tests are implemented. The controller is deliberately not registered in `KernelModule`, and no executable migration is present. Activation requires a separate, explicit review of the digest-only credential table, tenant RLS policies and `app_rw` privileges described in [the persistence proposal](../../phases/phase-19-board-visual-workspace/design-deltas/2026-09-28-service-actor-persistence-proposal.md).
+The schemas, application service, controller contract and unit tests are implemented. The controller is registered in `KernelModule` only in the board agent API acceptance mode, which uses an in-memory actor repository. Production activation still requires persistent storage. Activation requires a separate, explicit review of the digest-only credential table, tenant RLS policies and `app_rw` privileges described in [the persistence proposal](../../phases/phase-19-board-visual-workspace/design-deltas/2026-09-28-service-actor-persistence-proposal.md).
 
 Do not expose these routes until that gate is complete. This prevents an HTTP surface from being registered against missing or over-privileged storage.
 

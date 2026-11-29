@@ -1,8 +1,42 @@
-# Devapp billing activation
+# 支付与订阅
+
+购买渠道开关、环境配置和 devapp 激活流程。
+
+## Payment purchase channels
+
+`BILLING_WECHAT_ENABLED` and `BILLING_STRIPE_ENABLED` independently control the
+providers returned by `/billing/config`. The billing UI displays only returned
+channels. Disabled channels reject new purchase requests; configured credentials
+remain available for existing payment notifications and Stripe renewal callbacks.
+Existing subscribers retain their management link, including cancellation, even
+when new Stripe purchases are disabled.
+
+| Deployment | Purchase channels allowed by deployment policy |
+| --- | --- |
+| CN | WeChat |
+| US | Stripe with live-mode credentials |
+| devapp, `BILLING_CATALOG_MARKET=cn` or unset | WeChat and test-mode Stripe |
+| devapp, `BILLING_CATALOG_MARKET=us` | Test-mode Stripe |
+
+Both credentials and an enabled switch are required to advertise a channel.
+Unset or empty switches preserve the previous credential-based behavior for
+compatibility. `true`/`1` enable a channel; `false`/`0` and invalid nonempty values
+disable it. Values are trimmed and case insensitive. Both switches are read once
+at API startup; persist them in the environment's deployment configuration and
+recreate the API container to apply environment changes. Restarting a Docker
+container alone does not replace its environment. Do not remove provider keys to
+hide a purchase channel: that would also disable outstanding payment callbacks.
+
+Do not assume a local test key proves the deployed environment is in test mode.
+Verify the running credential mode, matching payment-link/webhook resources,
+public channel response and service health. Retain a private configuration backup
+and the exact running image identity for rollback.
+
+## Devapp billing activation
 
 Target: `https://devapp.boardx.us`. Run the local commands from the repository root with Node 22+, Python 3 on macOS or Linux, and an authenticated GitHub CLI. The commands below prepare and activate real provider resources when executed. Keep the source `.env.local`, generated payload and preparation state private; never print them or attach them to an issue.
 
-## Prepare Stripe independently
+### Prepare Stripe independently
 
 The existing Stripe secret key and reference payment link in `.env.local` are inputs. Preparation reads the reference price and quantity, creates or reuses resources tagged `application=workspacex,target=devapp,config_version=1`, and stages the owned link inactive and webhook disabled. It does not repoint the reference link or webhook. Stripe preparation state includes the webhook signing secret, which Stripe returns only when creating the webhook; retain the protected state file for retries.
 
@@ -17,16 +51,16 @@ The first command reports readiness without creating resources. The second write
 
 Stripe's [payment link creation API](https://docs.stripe.com/api/payment-link/create) does not accept `active=false`; its [webhook creation API](https://docs.stripe.com/api/webhook_endpoints/create) does not accept `disabled=true`. New objects therefore have an unavoidable active interval between creation and the immediate staging update. Keep the new link private until configuration completes. A crash or connection loss during that interval can require an operator to inspect and disable the owned objects before retrying; staging cannot guarantee that creation is inactive atomically.
 
-## Deliver through the protected environment
+### Deliver through the protected environment
 
-After the changes are merged, install the updated trusted scripts before configuring billing. The API deployment must also include the compatibility migration. If the automatic main deployment stops at the trusted-copy drift check, finish the installer first and rerun that failed deployment. Use the existing GitHub environment `devapp-trusted-scripts` and store the payload as its secret through stdin:
+After the changes are merged, install the updated trusted scripts before configuring billing. The API deployment must also include the compatibility migration. If the API deployment stops at the trusted-copy drift check, finish the installer first and rerun that failed deployment. Use the existing GitHub environment `devapp-trusted-scripts` and store the payload as its secret through stdin:
 
 ```bash
 gh secret set DEVAPP_BILLING_CONFIG_JSON --env devapp-trusted-scripts < .harness/state/.cache/billing/devapp-stripe.json
 gh workflow run devapp-install-trusted-scripts.yml --ref main
 ```
 
-Approve the installer in GitHub and wait for its successful completion. Confirm the matching main API deployment and migration have completed before dispatching billing configuration. To find and watch the runs:
+Approve the installer in GitHub and wait for its successful completion. Confirm the matching API deployment and migration have completed before dispatching billing configuration. To find and watch the runs:
 
 ```bash
 gh run list --workflow devapp-install-trusted-scripts.yml --branch main --limit 5
@@ -52,7 +86,7 @@ curl --fail --silent --show-error https://devapp.boardx.us/api/billing/config
 
 Expect `enabledProviders` to contain `stripe`. This confirms runtime availability, not a completed payment. A customer checkout and signed webhook that update the intended user's subscription are the separate end-to-end acceptance check. Stripe subscriptions do not add recharge credits.
 
-## Add WeChat using the reference compatibility behavior
+### Add WeChat using the reference compatibility behavior
 
 Supply these mandatory `.env.local` fields: `WECHAT_PAY_APP_ID`, `WECHAT_PAY_MCH_ID`, `WECHAT_PAY_API_V3_KEY`, `WECHAT_PAY_MCH_SERIAL_NO`, and `WECHAT_PAY_PRIVATE_KEY` (or `WECHAT_PAY_PRIVATE_KEY_PATH`). The merchant private key signs outbound requests. Paths are resolved locally; the payload contains PEM contents and never arbitrary server file paths. The tool pins the notification URL to `https://devapp.boardx.us/api/billing/webhooks/wechat`.
 
