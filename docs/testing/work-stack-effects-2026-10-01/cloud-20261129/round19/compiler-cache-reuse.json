@@ -1,0 +1,9 @@
+{
+  "sourceCommit": "7feb2393283362631d096568a8f56e8ae0faf985",
+  "retryCommit": "6501465a73783e2d0c2cfecc7efc6c288cd020e3",
+  "seedPath": "/workspace/.tooling/cache/workspacex-r19-next-cache/build.6XTngmwc",
+  "seedBuildId": "a7wv2wMq_sTz38d3GYGFN",
+  "seedBuildManifestSHA256": "10ad56b3a84678603c5fcca7d95677c6d1144307d567dd5588b1dacc2f6118a7",
+  "runtimeSourceDiff": "",
+  "scope": "Compiler cache COPY into fresh per-run cache; new next build, type validation, API/PG and fixture seed all run. No service/runtime share or assertion bypass."
+}

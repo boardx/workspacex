@@ -1,0 +1,20 @@
+✔ a catalog identity or absent report never becomes a journey pass (3.887529ms)
+✔ controlled successful flow remains blocked for qualification, isolation and real quality (0.441975ms)
+✔ another role cannot reuse a successful report (0.17565ms)
+✔ freshly generated replacement is not refresh persistence (0.13456ms)
+✔ shared generic content is detected across roles despite different storage hashes (1.494394ms)
+✔ qualification of another digest cannot qualify the executed version (0.205895ms)
+✔ a manifest/content digest cannot be substituted for a runtime instruction digest (0.188389ms)
+✔ candidate product evidence never qualifies an installed role (1.836922ms)
+✔ candidate kernel or source existence without product evidence remains NOT_RUN (0.33068ms)
+✔ failed browser result or borrowed role identity cannot pass a candidate product journey (0.333214ms)
+✔ candidate output replacement or missing native storage audit is refused (0.213796ms)
+✔ candidate flags cannot silently promote installation or Skill qualification (0.395796ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 103.793039

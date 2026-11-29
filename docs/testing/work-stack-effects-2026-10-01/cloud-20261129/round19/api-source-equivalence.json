@@ -1,0 +1,8 @@
+{
+  "apiTestsExecutedAtCommit": "3ae863133a176af4eb2c97c422a0b57c2aaf044c",
+  "finalBrowserRuntimeCommit": "6501465a73783e2d0c2cfecc7efc6c288cd020e3",
+  "apiContractsSkillsDiffBetweenCommits": "",
+  "APIComponentCases": 20,
+  "scope": "Final change only Web empty probability interpretation, browser assertion error codes/configuration and derived evidence projection; API/contract/Skill bytes identical. Do not present prior API invocation as executed after final commit.",
+  "finalWebRuntimeSourceCommit": "7feb2393283362631d096568a8f56e8ae0faf985"
+}

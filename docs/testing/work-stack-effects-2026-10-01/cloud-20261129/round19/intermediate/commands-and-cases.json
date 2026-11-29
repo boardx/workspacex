@@ -1,0 +1,10 @@
+{
+  "testedCommit": "3ae863133a176af4eb2c97c422a0b57c2aaf044c",
+  "browserCommit": "3ae863133a176af4eb2c97c422a0b57c2aaf044c",
+  "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash browser.sh [r19 config]",
+  "exitCode": 1,
+  "expectedPassed": 21,
+  "unexpectedFailed": 1,
+  "skippedAfterMaxFailures": 2,
+  "failure": "D045 UI correctly returned REVENUE_CANDIDATE_DENIED; copied browser assertion expected SUPPORT_CANDIDATE_DENIED. D047/new W029 case did not run. Not 24/24."
+}

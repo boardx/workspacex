@@ -1,0 +1,1551 @@
+{
+  "roleRef": "D003",
+  "workflow": "W029@2",
+  "instanceId": "ee18fc9f-24cd-47d4-b16e-0f3868b713af",
+  "agentId": "agent-2290fb16-c3bc-4cc8-b603-07410dbd5056",
+  "agentVersionId": "agent-version-971e5d2c-2448-436e-8061-b23d496f5e72",
+  "approved": [
+    {
+      "gateId": "frame_gate-gate-1",
+      "stageId": "frame_gate",
+      "decidedBy": "user-fullstack-admin-93-8e2de7f1-54b457e0112d"
+    },
+    {
+      "gateId": "target_gate-gate-1",
+      "stageId": "target_gate",
+      "decidedBy": "user-fullstack-admin-93-8e2de7f1-54b457e0112d"
+    },
+    {
+      "gateId": "solution_gate-gate-1",
+      "stageId": "solution_gate",
+      "decidedBy": "user-fullstack-admin-93-8e2de7f1-54b457e0112d"
+    },
+    {
+      "gateId": "prd_gate-gate-1",
+      "stageId": "prd_gate",
+      "decidedBy": "user-fullstack-admin-93-8e2de7f1-54b457e0112d"
+    }
+  ],
+  "revoked": {
+    "workflows": [
+      {
+        "workflowId": "W027",
+        "workflowKey": "discovery-to-opportunity",
+        "title": "Discovery-to-Opportunity",
+        "capabilities": [
+          {
+            "capabilityCategory": "interview.write",
+            "requiredCap": "write",
+            "stageIds": [
+              "import_outline"
+            ]
+          },
+          {
+            "capabilityCategory": "artifact.write",
+            "requiredCap": "write",
+            "stageIds": [
+              "publish"
+            ]
+          }
+        ]
+      },
+      {
+        "workflowId": "W028",
+        "workflowKey": "research-to-insight",
+        "title": "Research-to-Insight",
+        "capabilities": [
+          {
+            "capabilityCategory": "interview.outline.write",
+            "requiredCap": "write",
+            "stageIds": [
+              "import_outline"
+            ]
+          },
+          {
+            "capabilityCategory": "artifact.write",
+            "requiredCap": "write",
+            "stageIds": [
+              "publish"
+            ]
+          },
+          {
+            "capabilityCategory": "notify.inapp",
+            "requiredCap": "write",
+            "stageIds": [
+              "notify"
+            ]
+          }
+        ]
+      },
+      {
+        "workflowId": "W029",
+        "workflowKey": "problem-to-prd",
+        "title": "Problem-to-PRD",
+        "capabilities": [
+          {
+            "capabilityCategory": "notify.inapp",
+            "requiredCap": "write",
+            "stageIds": [
+              "estimate",
+              "notify"
+            ]
+          },
+          {
+            "capabilityCategory": "artifact.write",
+            "requiredCap": "write",
+            "stageIds": [
+              "persist"
+            ]
+          }
+        ]
+      },
+      {
+        "workflowId": "W030",
+        "workflowKey": "prd-to-sprint",
+        "title": "PRD-to-Sprint",
+        "capabilities": [
+          {
+            "capabilityCategory": "team.roster.read",
+            "requiredCap": "write",
+            "stageIds": [
+              "estimation_gate"
+            ]
+          },
+          {
+            "capabilityCategory": "project.read",
+            "requiredCap": "write",
+            "stageIds": [
+              "plan_gate"
+            ]
+          },
+          {
+            "capabilityCategory": "board.write",
+            "requiredCap": "write",
+            "stageIds": [
+              "commit_gate"
+            ]
+          },
+          {
+            "capabilityCategory": "artifact.write",
+            "requiredCap": "write",
+            "stageIds": [
+              "publish_plan"
+            ]
+          },
+          {
+            "capabilityCategory": "notify.inapp",
+            "requiredCap": "write",
+            "stageIds": [
+              "publish_plan"
+            ]
+          }
+        ]
+      },
+      {
+        "workflowId": "W031",
+        "workflowKey": "experiment-loop",
+        "title": "Experiment Loop",
+        "capabilities": [
+          {
+            "capabilityCategory": "workflow.record.write",
+            "requiredCap": "write",
+            "stageIds": [
+              "preregister",
+              "launch_attest"
+            ]
+          },
+          {
+            "capabilityCategory": "artifact.write",
+            "requiredCap": "write",
+            "stageIds": [
+              "record"
+            ]
+          },
+          {
+            "capabilityCategory": "notify.inapp",
+            "requiredCap": "write",
+            "stageIds": [
+              "record"
+            ]
+          }
+        ]
+      },
+      {
+        "workflowId": "W032",
+        "workflowKey": "roadmap-review",
+        "title": "Roadmap Review",
+        "capabilities": [
+          {
+            "capabilityCategory": "artifact.write",
+            "requiredCap": "external_send",
+            "stageIds": [
+              "publish",
+              "external_view"
+            ]
+          },
+          {
+            "capabilityCategory": "notify.inapp",
+            "requiredCap": "external_send",
+            "stageIds": [
+              "notify"
+            ]
+          }
+        ]
+      },
+      {
+        "workflowId": "W002",
+        "workflowKey": "meeting-to-actions",
+        "title": "Meeting-to-Actions",
+        "capabilities": [
+          {
+            "capabilityCategory": "board.write",
+            "requiredCap": "write",
+            "stageIds": [
+              "apply"
+            ]
+          },
+          {
+            "capabilityCategory": "artifact.write",
+            "requiredCap": "write",
+            "stageIds": [
+              "publish_record"
+            ]
+          }
+        ]
+      },
+      {
+        "workflowId": "W003",
+        "workflowKey": "decision-to-execution",
+        "title": "决策到执行（Decision-to-Execution）",
+        "capabilities": [
+          {
+            "capabilityCategory": "knowledge.graph.write",
+            "requiredCap": "write",
+            "stageIds": [
+              "decide"
+            ]
+          },
+          {
+            "capabilityCategory": "board.write",
+            "requiredCap": "write",
+            "stageIds": [
+              "write_cards"
+            ]
+          },
+          {
+            "capabilityCategory": "notify.inapp",
+            "requiredCap": "write",
+            "stageIds": [
+              "notify",
+              "publish_report"
+            ]
+          },
+          {
+            "capabilityCategory": "artifact.write",
+            "requiredCap": "write",
+            "stageIds": [
+              "publish_report"
+            ]
+          }
+        ]
+      },
+      {
+        "workflowId": "W004",
+        "workflowKey": "weekly-executive-digest",
+        "title": "高管周报（Weekly Executive Digest）",
+        "capabilities": [
+          {
+            "capabilityCategory": "artifact.write",
+            "requiredCap": "write",
+            "stageIds": [
+              "publish"
+            ]
+          },
+          {
+            "capabilityCategory": "notify.inapp",
+            "requiredCap": "write",
+            "stageIds": [
+              "publish"
+            ]
+          },
+          {
+            "capabilityCategory": "mail.send",
+            "requiredCap": "external_send",
+            "stageIds": [
+              "publish_mail"
+            ]
+          }
+        ]
+      },
+      {
+        "workflowId": "W007",
+        "workflowKey": "issue-to-resolution",
+        "title": "问题到解决（Issue-to-Resolution）",
+        "capabilities": [
+          {
+            "capabilityCategory": "ticket.write",
+            "requiredCap": "external_send",
+            "stageIds": [
+              "apply_triage",
+              "escalate_decide",
+              "send_reply",
+              "resolve"
+            ]
+          },
+          {
+            "capabilityCategory": "tracker.write",
+            "requiredCap": "write",
+            "stageIds": [
+              "escalate_decide"
+            ]
+          },
+          {
+            "capabilityCategory": "notify.inapp",
+            "requiredCap": "write",
+            "stageIds": [
+              "escalate_decide"
+            ]
+          },
+          {
+            "capabilityCategory": "mail.send",
+            "requiredCap": "external_send",
+            "stageIds": [
+              "send_reply"
+            ]
+          },
+          {
+            "capabilityCategory": "artifact.write",
+            "requiredCap": "write",
+            "stageIds": [
+              "kb_review"
+            ]
+          },
+          {
+            "capabilityCategory": "kb.publish",
+            "requiredCap": "write",
+            "stageIds": [
+              "kb_review"
+            ]
+          }
+        ]
+      },
+      {
+        "workflowId": "W052",
+        "workflowKey": "request-to-project",
+        "title": "请求到项目（Request-to-Project）",
+        "capabilities": [
+          {
+            "capabilityCategory": "notify.inapp",
+            "requiredCap": "write",
+            "stageIds": [
+              "clarify",
+              "notify"
+            ]
+          },
+          {
+            "capabilityCategory": "project.write",
+            "requiredCap": "write",
+            "stageIds": [
+              "create_project"
+            ]
+          },
+          {
+            "capabilityCategory": "project.member.write",
+            "requiredCap": "write",
+            "stageIds": [
+              "create_project"
+            ]
+          },
+          {
+            "capabilityCategory": "board.write",
+            "requiredCap": "write",
+            "stageIds": [
+              "write_cards"
+            ]
+          },
+          {
+            "capabilityCategory": "artifact.write",
+            "requiredCap": "write",
+            "stageIds": [
+              "register_baseline"
+            ]
+          }
+        ]
+      },
+      {
+        "workflowId": "W053",
+        "workflowKey": "weekly-pmo-review",
+        "title": "PMO 周度复核（Weekly PMO Review）",
+        "capabilities": [
+          {
+            "capabilityCategory": "artifact.write",
+            "requiredCap": "write",
+            "stageIds": [
+              "assemble",
+              "change_decisions",
+              "publish"
+            ]
+          },
+          {
+            "capabilityCategory": "board.write",
+            "requiredCap": "write",
+            "stageIds": [
+              "apply_board"
+            ]
+          },
+          {
+            "capabilityCategory": "notify.inapp",
+            "requiredCap": "write",
+            "stageIds": [
+              "publish"
+            ]
+          }
+        ]
+      },
+      {
+        "workflowId": "W055",
+        "workflowKey": "process-improvement",
+        "title": "流程改进（Process Improvement）",
+        "capabilities": [
+          {
+            "capabilityCategory": "artifact.write",
+            "requiredCap": "write",
+            "stageIds": [
+              "publish",
+              "pilot_publish"
+            ]
+          },
+          {
+            "capabilityCategory": "notify.inapp",
+            "requiredCap": "write",
+            "stageIds": [
+              "publish",
+              "pilot_publish"
+            ]
+          }
+        ]
+      },
+      {
+        "workflowId": "W056",
+        "workflowKey": "incident-to-postmortem",
+        "title": "事件到复盘（Incident-to-Postmortem）",
+        "capabilities": [
+          {
+            "capabilityCategory": "board.write",
+            "requiredCap": "write",
+            "stageIds": [
+              "materialize_actions"
+            ]
+          },
+          {
+            "capabilityCategory": "artifact.write",
+            "requiredCap": "write",
+            "stageIds": [
+              "materialize_actions",
+              "publish",
+              "publish_report"
+            ]
+          },
+          {
+            "capabilityCategory": "notify.inapp",
+            "requiredCap": "write",
+            "stageIds": [
+              "publish",
+              "publish_report"
+            ]
+          }
+        ]
+      }
+    ],
+    "grants": [
+      {
+        "capabilityCategory": "artifact.write",
+        "configured": false,
+        "authorized": true,
+        "sideEffectCap": "read",
+        "updatedAt": null,
+        "updatedBy": null
+      },
+      {
+        "capabilityCategory": "board.write",
+        "configured": false,
+        "authorized": true,
+        "sideEffectCap": "read",
+        "updatedAt": null,
+        "updatedBy": null
+      },
+      {
+        "capabilityCategory": "docs.publish",
+        "configured": false,
+        "authorized": true,
+        "sideEffectCap": "read",
+        "updatedAt": null,
+        "updatedBy": null
+      },
+      {
+        "capabilityCategory": "interview.outline.write",
+        "configured": false,
+        "authorized": true,
+        "sideEffectCap": "read",
+        "updatedAt": null,
+        "updatedBy": null
+      },
+      {
+        "capabilityCategory": "interview.write",
+        "configured": false,
+        "authorized": true,
+        "sideEffectCap": "read",
+        "updatedAt": null,
+        "updatedBy": null
+      },
+      {
+        "capabilityCategory": "kb.publish",
+        "configured": false,
+        "authorized": true,
+        "sideEffectCap": "read",
+        "updatedAt": null,
+        "updatedBy": null
+      },
+      {
+        "capabilityCategory": "knowledge.graph.write",
+        "configured": false,
+        "authorized": true,
+        "sideEffectCap": "read",
+        "updatedAt": null,
+        "updatedBy": null
+      },
+      {
+        "capabilityCategory": "mail.send",
+        "configured": false,
+        "authorized": true,
+        "sideEffectCap": "read",
+        "updatedAt": null,
+        "updatedBy": null
+      },
+      {
+        "capabilityCategory": "notify.inapp",
+        "configured": true,
+        "authorized": true,
+        "sideEffectCap": "write",
+        "updatedAt": "2026-11-29T10:32:02.311Z",
+        "updatedBy": "user-fullstack-admin-93-8e2de7f1-54b457e0112d"
+      },
+      {
+        "capabilityCategory": "project.member.write",
+        "configured": false,
+        "authorized": true,
+        "sideEffectCap": "read",
+        "updatedAt": null,
+        "updatedBy": null
+      },
+      {
+        "capabilityCategory": "project.read",
+        "configured": false,
+        "authorized": true,
+        "sideEffectCap": "read",
+        "updatedAt": null,
+        "updatedBy": null
+      },
+      {
+        "capabilityCategory": "project.write",
+        "configured": false,
+        "authorized": true,
+        "sideEffectCap": "read",
+        "updatedAt": null,
+        "updatedBy": null
+      },
+      {
+        "capabilityCategory": "team.roster.read",
+        "configured": false,
+        "authorized": true,
+        "sideEffectCap": "read",
+        "updatedAt": null,
+        "updatedBy": null
+      },
+      {
+        "capabilityCategory": "ticket.write",
+        "configured": false,
+        "authorized": true,
+        "sideEffectCap": "read",
+        "updatedAt": null,
+        "updatedBy": null
+      },
+      {
+        "capabilityCategory": "tracker.write",
+        "configured": false,
+        "authorized": true,
+        "sideEffectCap": "read",
+        "updatedAt": null,
+        "updatedBy": null
+      },
+      {
+        "capabilityCategory": "workflow.record.write",
+        "configured": false,
+        "authorized": true,
+        "sideEffectCap": "read",
+        "updatedAt": null,
+        "updatedBy": null
+      }
+    ],
+    "audit": [
+      {
+        "eventId": "b5027b60-a6ad-45f8-83e1-73a4299b22d9",
+        "capabilityCategory": "artifact.write",
+        "action": "revoked",
+        "fromCap": "write",
+        "toCap": "read",
+        "actorId": "user-fullstack-admin-93-8e2de7f1-54b457e0112d",
+        "at": "2026-11-29T10:32:42.665Z"
+      },
+      {
+        "eventId": "f4d22a29-26a1-4c40-883f-5042e86bbe3f",
+        "capabilityCategory": "notify.inapp",
+        "action": "granted",
+        "fromCap": "read",
+        "toCap": "write",
+        "actorId": "user-fullstack-admin-93-8e2de7f1-54b457e0112d",
+        "at": "2026-11-29T10:32:02.311Z"
+      },
+      {
+        "eventId": "ccfd3ac7-005d-4798-beed-b2786a263b6b",
+        "capabilityCategory": "artifact.write",
+        "action": "granted",
+        "fromCap": "read",
+        "toCap": "write",
+        "actorId": "user-fullstack-admin-93-8e2de7f1-54b457e0112d",
+        "at": "2026-11-29T10:31:48.617Z"
+      }
+    ]
+  },
+  "blocked": {
+    "instanceId": "ee18fc9f-24cd-47d4-b16e-0f3868b713af",
+    "orgId": "org-fullstack-93-8e2de7f1-54b457e0112d",
+    "workflowKey": "problem-to-prd",
+    "definitionVersion": 2,
+    "agentId": "agent-2290fb16-c3bc-4cc8-b603-07410dbd5056",
+    "agentVersionId": "agent-version-971e5d2c-2448-436e-8061-b23d496f5e72",
+    "initiatorUserId": "user-fullstack-admin-93-8e2de7f1-54b457e0112d",
+    "triggerKind": "manual",
+    "status": "blocked_permission",
+    "stateVersion": 53,
+    "reasonCode": "capability_exceeds_side_effect_cap",
+    "goal": "团队反馈白板首次导入流程太复杂，请定义问题与PRD",
+    "stages": [
+      {
+        "stageId": "intake",
+        "title": "intake",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [
+          {
+            "outputId": "352cb807-f902-4d51-be7b-054cc35be912",
+            "label": "W029/intake",
+            "href": "/workflows/runs/ee18fc9f-24cd-47d4-b16e-0f3868b713af/result?output=352cb807-f902-4d51-be7b-054cc35be912"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T10:32:37.749Z",
+        "finishedAt": "2026-11-29T10:32:37.777Z"
+      },
+      {
+        "stageId": "frame",
+        "title": "frame",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [
+          {
+            "stageId": "frame",
+            "stableId": "S064",
+            "version": "1.0.0"
+          }
+        ],
+        "outputs": [
+          {
+            "outputId": "eae73ed7-c503-4e5a-b3b9-421b152e3156",
+            "label": "W029/frame",
+            "href": "/workflows/runs/ee18fc9f-24cd-47d4-b16e-0f3868b713af/result?output=eae73ed7-c503-4e5a-b3b9-421b152e3156"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T10:32:37.787Z",
+        "finishedAt": "2026-11-29T10:32:37.837Z"
+      },
+      {
+        "stageId": "frame_gate",
+        "title": "frame_gate",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [
+          {
+            "outputId": "bd9e0ce5-9587-4698-ba8f-cae9e5b81aa5",
+            "label": "W029/frame_gate",
+            "href": "/workflows/runs/ee18fc9f-24cd-47d4-b16e-0f3868b713af/result?output=bd9e0ce5-9587-4698-ba8f-cae9e5b81aa5"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T10:32:39.049Z",
+        "finishedAt": "2026-11-29T10:32:39.066Z"
+      },
+      {
+        "stageId": "map",
+        "title": "map",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [
+          {
+            "stageId": "map",
+            "stableId": "S065",
+            "version": "1.0.0"
+          }
+        ],
+        "outputs": [
+          {
+            "outputId": "33a1dffa-0e54-47ee-ad28-5f535771e2f2",
+            "label": "W029/map",
+            "href": "/workflows/runs/ee18fc9f-24cd-47d4-b16e-0f3868b713af/result?output=33a1dffa-0e54-47ee-ad28-5f535771e2f2"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T10:32:39.082Z",
+        "finishedAt": "2026-11-29T10:32:39.129Z"
+      },
+      {
+        "stageId": "target_gate",
+        "title": "target_gate",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [
+          {
+            "outputId": "a92686f5-acdc-4a7e-85ee-601381a4262a",
+            "label": "W029/target_gate",
+            "href": "/workflows/runs/ee18fc9f-24cd-47d4-b16e-0f3868b713af/result?output=a92686f5-acdc-4a7e-85ee-601381a4262a"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T10:32:39.687Z",
+        "finishedAt": "2026-11-29T10:32:39.707Z"
+      },
+      {
+        "stageId": "solutions_fill",
+        "title": "solutions_fill",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [
+          {
+            "stageId": "solutions_fill",
+            "stableId": "S065",
+            "version": "1.0.0"
+          }
+        ],
+        "outputs": [
+          {
+            "outputId": "298f33ad-a0f5-4e95-a2c3-f83001057085",
+            "label": "W029/solutions_fill",
+            "href": "/workflows/runs/ee18fc9f-24cd-47d4-b16e-0f3868b713af/result?output=298f33ad-a0f5-4e95-a2c3-f83001057085"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T10:32:39.719Z",
+        "finishedAt": "2026-11-29T10:32:39.799Z"
+      },
+      {
+        "stageId": "estimate",
+        "title": "estimate",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [
+          {
+            "outputId": "29a00e44-c4e4-4022-b545-a2bbfff76fbd",
+            "label": "W029/estimate",
+            "href": "/workflows/runs/ee18fc9f-24cd-47d4-b16e-0f3868b713af/result?output=29a00e44-c4e4-4022-b545-a2bbfff76fbd"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T10:32:39.814Z",
+        "finishedAt": "2026-11-29T10:32:39.843Z"
+      },
+      {
+        "stageId": "prioritize",
+        "title": "prioritize",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [
+          {
+            "stageId": "prioritize",
+            "stableId": "S068",
+            "version": "1.0.0"
+          }
+        ],
+        "outputs": [
+          {
+            "outputId": "943b327e-3803-4eb5-bbaf-cf6a3e3e38bf",
+            "label": "W029/prioritize",
+            "href": "/workflows/runs/ee18fc9f-24cd-47d4-b16e-0f3868b713af/result?output=943b327e-3803-4eb5-bbaf-cf6a3e3e38bf"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T10:32:39.858Z",
+        "finishedAt": "2026-11-29T10:32:39.919Z"
+      },
+      {
+        "stageId": "solution_gate",
+        "title": "solution_gate",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [
+          {
+            "outputId": "b9786dd3-b127-443d-a3e1-d8bca07ea2f2",
+            "label": "W029/solution_gate",
+            "href": "/workflows/runs/ee18fc9f-24cd-47d4-b16e-0f3868b713af/result?output=b9786dd3-b127-443d-a3e1-d8bca07ea2f2"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T10:32:40.454Z",
+        "finishedAt": "2026-11-29T10:32:40.476Z"
+      },
+      {
+        "stageId": "draft",
+        "title": "draft",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [
+          {
+            "stageId": "draft",
+            "stableId": "S067",
+            "version": "1.0.0"
+          }
+        ],
+        "outputs": [
+          {
+            "outputId": "6081c788-1806-4d0c-a78c-afc1ed5354d7",
+            "label": "W029/draft",
+            "href": "/workflows/runs/ee18fc9f-24cd-47d4-b16e-0f3868b713af/result?output=6081c788-1806-4d0c-a78c-afc1ed5354d7"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T10:32:40.517Z",
+        "finishedAt": "2026-11-29T10:32:40.936Z"
+      },
+      {
+        "stageId": "kpi",
+        "title": "kpi",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [
+          {
+            "stageId": "kpi",
+            "stableId": "S162",
+            "version": "1.0.0"
+          }
+        ],
+        "outputs": [
+          {
+            "outputId": "e38de172-83e2-46ca-80e3-92ce61fc655f",
+            "label": "W029/kpi",
+            "href": "/workflows/runs/ee18fc9f-24cd-47d4-b16e-0f3868b713af/result?output=e38de172-83e2-46ca-80e3-92ce61fc655f"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T10:32:40.955Z",
+        "finishedAt": "2026-11-29T10:32:41.035Z"
+      },
+      {
+        "stageId": "kpi_bind",
+        "title": "kpi_bind",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [
+          {
+            "outputId": "8eb338d1-8d52-4c9e-aebd-0a1d5a042fc9",
+            "label": "W029/kpi_bind",
+            "href": "/workflows/runs/ee18fc9f-24cd-47d4-b16e-0f3868b713af/result?output=8eb338d1-8d52-4c9e-aebd-0a1d5a042fc9"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T10:32:41.048Z",
+        "finishedAt": "2026-11-29T10:32:41.061Z"
+      },
+      {
+        "stageId": "revise",
+        "title": "revise",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [
+          {
+            "stageId": "revise",
+            "stableId": "S067",
+            "version": "1.0.0"
+          }
+        ],
+        "outputs": [
+          {
+            "outputId": "24d8b456-4885-4070-a2db-704ee37c2237",
+            "label": "W029/revise",
+            "href": "/workflows/runs/ee18fc9f-24cd-47d4-b16e-0f3868b713af/result?output=24d8b456-4885-4070-a2db-704ee37c2237"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T10:32:41.078Z",
+        "finishedAt": "2026-11-29T10:32:41.185Z"
+      },
+      {
+        "stageId": "prd_gate",
+        "title": "prd_gate",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [
+          {
+            "outputId": "e7ee2b3f-a13a-4268-9823-2466605bfc22",
+            "label": "W029/prd_gate",
+            "href": "/workflows/runs/ee18fc9f-24cd-47d4-b16e-0f3868b713af/result?output=e7ee2b3f-a13a-4268-9823-2466605bfc22"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T10:32:43.368Z",
+        "finishedAt": "2026-11-29T10:32:43.388Z"
+      },
+      {
+        "stageId": "persist",
+        "title": "persist",
+        "status": "blocked_permission",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [],
+        "reasonCode": "capability_exceeds_side_effect_cap",
+        "startedAt": "2026-11-29T10:32:43.397Z",
+        "finishedAt": null
+      },
+      {
+        "stageId": "notify",
+        "title": "notify",
+        "status": "pending",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [],
+        "reasonCode": null,
+        "startedAt": null,
+        "finishedAt": null
+      }
+    ],
+    "openGate": null,
+    "effects": [],
+    "lastSeq": 53,
+    "viewerCapabilities": {
+      "canCancel": true,
+      "canRetryStage": false,
+      "canResume": true
+    },
+    "createdAt": "2026-11-29T10:32:37.701Z",
+    "updatedAt": "2026-11-29T10:32:43.416Z"
+  },
+  "output": {
+    "instanceId": "ee18fc9f-24cd-47d4-b16e-0f3868b713af",
+    "outcome": "with_holds",
+    "output": null,
+    "crmItems": [],
+    "manualChecklist": [],
+    "deferredProposals": []
+  },
+  "persisted": {
+    "receipts": [],
+    "events": [
+      {
+        "seq": "1",
+        "type": "instance_started",
+        "stage_id": null,
+        "reason_code": null,
+        "data": {
+          "input": {
+            "rawInput": "团队反馈白板首次导入流程太复杂，请定义问题与PRD"
+          },
+          "status": "running",
+          "definitionVersion": 2
+        }
+      },
+      {
+        "seq": "2",
+        "type": "stage_started",
+        "stage_id": "intake",
+        "reason_code": null,
+        "data": {
+          "attempt": 1
+        }
+      },
+      {
+        "seq": "3",
+        "type": "stage_output_written",
+        "stage_id": "intake",
+        "reason_code": null,
+        "data": {
+          "label": "W029/intake",
+          "attempt": 1,
+          "outputId": "352cb807-f902-4d51-be7b-054cc35be912"
+        }
+      },
+      {
+        "seq": "4",
+        "type": "stage_succeeded",
+        "stage_id": "intake",
+        "reason_code": null,
+        "data": {
+          "attempt": 1,
+          "outputId": "352cb807-f902-4d51-be7b-054cc35be912"
+        }
+      },
+      {
+        "seq": "5",
+        "type": "stage_started",
+        "stage_id": "frame",
+        "reason_code": null,
+        "data": {
+          "attempt": 1
+        }
+      },
+      {
+        "seq": "6",
+        "type": "stage_output_written",
+        "stage_id": "frame",
+        "reason_code": null,
+        "data": {
+          "label": "W029/frame",
+          "attempt": 1,
+          "outputId": "eae73ed7-c503-4e5a-b3b9-421b152e3156"
+        }
+      },
+      {
+        "seq": "7",
+        "type": "stage_succeeded",
+        "stage_id": "frame",
+        "reason_code": null,
+        "data": {
+          "attempt": 1,
+          "outputId": "eae73ed7-c503-4e5a-b3b9-421b152e3156"
+        }
+      },
+      {
+        "seq": "8",
+        "type": "gate_opened",
+        "stage_id": "frame_gate",
+        "reason_code": null,
+        "data": {
+          "gateId": "frame_gate-gate-1",
+          "attempt": 1,
+          "effectPreview": {
+            "summary": "frame_gate",
+            "targetSystem": "workflow",
+            "payloadPreview": {
+              "stageId": "frame_gate",
+              "sideEffect": "write"
+            },
+            "capabilityCategory": "workflow.gate"
+          }
+        }
+      },
+      {
+        "seq": "9",
+        "type": "gate_decided",
+        "stage_id": "frame_gate",
+        "reason_code": null,
+        "data": {
+          "gateId": "frame_gate-gate-1",
+          "reason": null,
+          "attempt": 1,
+          "decision": "approved",
+          "decidedBy": "user-fullstack-admin-93-8e2de7f1-54b457e0112d",
+          "requestId": "wf-69f1180f-37c9-49a8-84bf-04665367574c",
+          "onDenyStageId": null
+        }
+      },
+      {
+        "seq": "10",
+        "type": "stage_started",
+        "stage_id": "frame_gate",
+        "reason_code": null,
+        "data": {
+          "attempt": 1
+        }
+      },
+      {
+        "seq": "11",
+        "type": "stage_output_written",
+        "stage_id": "frame_gate",
+        "reason_code": null,
+        "data": {
+          "label": "W029/frame_gate",
+          "attempt": 1,
+          "outputId": "bd9e0ce5-9587-4698-ba8f-cae9e5b81aa5"
+        }
+      },
+      {
+        "seq": "12",
+        "type": "stage_succeeded",
+        "stage_id": "frame_gate",
+        "reason_code": null,
+        "data": {
+          "attempt": 1,
+          "outputId": "bd9e0ce5-9587-4698-ba8f-cae9e5b81aa5"
+        }
+      },
+      {
+        "seq": "13",
+        "type": "stage_started",
+        "stage_id": "map",
+        "reason_code": null,
+        "data": {
+          "attempt": 1
+        }
+      },
+      {
+        "seq": "14",
+        "type": "stage_output_written",
+        "stage_id": "map",
+        "reason_code": null,
+        "data": {
+          "label": "W029/map",
+          "attempt": 1,
+          "outputId": "33a1dffa-0e54-47ee-ad28-5f535771e2f2"
+        }
+      },
+      {
+        "seq": "15",
+        "type": "stage_succeeded",
+        "stage_id": "map",
+        "reason_code": null,
+        "data": {
+          "attempt": 1,
+          "outputId": "33a1dffa-0e54-47ee-ad28-5f535771e2f2"
+        }
+      },
+      {
+        "seq": "16",
+        "type": "gate_opened",
+        "stage_id": "target_gate",
+        "reason_code": null,
+        "data": {
+          "gateId": "target_gate-gate-1",
+          "attempt": 1,
+          "effectPreview": {
+            "summary": "target_gate",
+            "targetSystem": "workflow",
+            "payloadPreview": {
+              "stageId": "target_gate",
+              "sideEffect": "write"
+            },
+            "capabilityCategory": "workflow.gate"
+          }
+        }
+      },
+      {
+        "seq": "17",
+        "type": "gate_decided",
+        "stage_id": "target_gate",
+        "reason_code": null,
+        "data": {
+          "gateId": "target_gate-gate-1",
+          "reason": null,
+          "attempt": 1,
+          "decision": "approved",
+          "decidedBy": "user-fullstack-admin-93-8e2de7f1-54b457e0112d",
+          "requestId": "wf-032888ac-904a-445b-8402-7ae76faef5a2",
+          "onDenyStageId": null
+        }
+      },
+      {
+        "seq": "18",
+        "type": "stage_started",
+        "stage_id": "target_gate",
+        "reason_code": null,
+        "data": {
+          "attempt": 1
+        }
+      },
+      {
+        "seq": "19",
+        "type": "stage_output_written",
+        "stage_id": "target_gate",
+        "reason_code": null,
+        "data": {
+          "label": "W029/target_gate",
+          "attempt": 1,
+          "outputId": "a92686f5-acdc-4a7e-85ee-601381a4262a"
+        }
+      },
+      {
+        "seq": "20",
+        "type": "stage_succeeded",
+        "stage_id": "target_gate",
+        "reason_code": null,
+        "data": {
+          "attempt": 1,
+          "outputId": "a92686f5-acdc-4a7e-85ee-601381a4262a"
+        }
+      },
+      {
+        "seq": "21",
+        "type": "stage_started",
+        "stage_id": "solutions_fill",
+        "reason_code": null,
+        "data": {
+          "attempt": 1
+        }
+      },
+      {
+        "seq": "22",
+        "type": "stage_output_written",
+        "stage_id": "solutions_fill",
+        "reason_code": null,
+        "data": {
+          "label": "W029/solutions_fill",
+          "attempt": 1,
+          "outputId": "298f33ad-a0f5-4e95-a2c3-f83001057085"
+        }
+      },
+      {
+        "seq": "23",
+        "type": "stage_succeeded",
+        "stage_id": "solutions_fill",
+        "reason_code": null,
+        "data": {
+          "attempt": 1,
+          "outputId": "298f33ad-a0f5-4e95-a2c3-f83001057085"
+        }
+      },
+      {
+        "seq": "24",
+        "type": "stage_started",
+        "stage_id": "estimate",
+        "reason_code": null,
+        "data": {
+          "attempt": 1
+        }
+      },
+      {
+        "seq": "25",
+        "type": "stage_output_written",
+        "stage_id": "estimate",
+        "reason_code": null,
+        "data": {
+          "label": "W029/estimate",
+          "attempt": 1,
+          "outputId": "29a00e44-c4e4-4022-b545-a2bbfff76fbd"
+        }
+      },
+      {
+        "seq": "26",
+        "type": "stage_succeeded",
+        "stage_id": "estimate",
+        "reason_code": null,
+        "data": {
+          "attempt": 1,
+          "outputId": "29a00e44-c4e4-4022-b545-a2bbfff76fbd"
+        }
+      },
+      {
+        "seq": "27",
+        "type": "stage_started",
+        "stage_id": "prioritize",
+        "reason_code": null,
+        "data": {
+          "attempt": 1
+        }
+      },
+      {
+        "seq": "28",
+        "type": "stage_output_written",
+        "stage_id": "prioritize",
+        "reason_code": null,
+        "data": {
+          "label": "W029/prioritize",
+          "attempt": 1,
+          "outputId": "943b327e-3803-4eb5-bbaf-cf6a3e3e38bf"
+        }
+      },
+      {
+        "seq": "29",
+        "type": "stage_succeeded",
+        "stage_id": "prioritize",
+        "reason_code": null,
+        "data": {
+          "attempt": 1,
+          "outputId": "943b327e-3803-4eb5-bbaf-cf6a3e3e38bf"
+        }
+      },
+      {
+        "seq": "30",
+        "type": "gate_opened",
+        "stage_id": "solution_gate",
+        "reason_code": null,
+        "data": {
+          "gateId": "solution_gate-gate-1",
+          "attempt": 1,
+          "effectPreview": {
+            "summary": "solution_gate",
+            "targetSystem": "workflow",
+            "payloadPreview": {
+              "stageId": "solution_gate",
+              "sideEffect": "write"
+            },
+            "capabilityCategory": "workflow.gate"
+          }
+        }
+      },
+      {
+        "seq": "31",
+        "type": "gate_decided",
+        "stage_id": "solution_gate",
+        "reason_code": null,
+        "data": {
+          "gateId": "solution_gate-gate-1",
+          "reason": null,
+          "attempt": 1,
+          "decision": "approved",
+          "decidedBy": "user-fullstack-admin-93-8e2de7f1-54b457e0112d",
+          "requestId": "wf-10de08d9-af7a-4cad-9fc7-7d35c249238e",
+          "onDenyStageId": null
+        }
+      },
+      {
+        "seq": "32",
+        "type": "stage_started",
+        "stage_id": "solution_gate",
+        "reason_code": null,
+        "data": {
+          "attempt": 1
+        }
+      },
+      {
+        "seq": "33",
+        "type": "stage_output_written",
+        "stage_id": "solution_gate",
+        "reason_code": null,
+        "data": {
+          "label": "W029/solution_gate",
+          "attempt": 1,
+          "outputId": "b9786dd3-b127-443d-a3e1-d8bca07ea2f2"
+        }
+      },
+      {
+        "seq": "34",
+        "type": "stage_succeeded",
+        "stage_id": "solution_gate",
+        "reason_code": null,
+        "data": {
+          "attempt": 1,
+          "outputId": "b9786dd3-b127-443d-a3e1-d8bca07ea2f2"
+        }
+      },
+      {
+        "seq": "35",
+        "type": "stage_started",
+        "stage_id": "draft",
+        "reason_code": null,
+        "data": {
+          "attempt": 1
+        }
+      },
+      {
+        "seq": "36",
+        "type": "stage_output_written",
+        "stage_id": "draft",
+        "reason_code": null,
+        "data": {
+          "label": "W029/draft",
+          "attempt": 1,
+          "outputId": "6081c788-1806-4d0c-a78c-afc1ed5354d7"
+        }
+      },
+      {
+        "seq": "37",
+        "type": "stage_succeeded",
+        "stage_id": "draft",
+        "reason_code": null,
+        "data": {
+          "attempt": 1,
+          "outputId": "6081c788-1806-4d0c-a78c-afc1ed5354d7"
+        }
+      },
+      {
+        "seq": "38",
+        "type": "stage_started",
+        "stage_id": "kpi",
+        "reason_code": null,
+        "data": {
+          "attempt": 1
+        }
+      },
+      {
+        "seq": "39",
+        "type": "stage_output_written",
+        "stage_id": "kpi",
+        "reason_code": null,
+        "data": {
+          "label": "W029/kpi",
+          "attempt": 1,
+          "outputId": "e38de172-83e2-46ca-80e3-92ce61fc655f"
+        }
+      },
+      {
+        "seq": "40",
+        "type": "stage_succeeded",
+        "stage_id": "kpi",
+        "reason_code": null,
+        "data": {
+          "attempt": 1,
+          "outputId": "e38de172-83e2-46ca-80e3-92ce61fc655f"
+        }
+      },
+      {
+        "seq": "41",
+        "type": "stage_started",
+        "stage_id": "kpi_bind",
+        "reason_code": null,
+        "data": {
+          "attempt": 1
+        }
+      },
+      {
+        "seq": "42",
+        "type": "stage_output_written",
+        "stage_id": "kpi_bind",
+        "reason_code": null,
+        "data": {
+          "label": "W029/kpi_bind",
+          "attempt": 1,
+          "outputId": "8eb338d1-8d52-4c9e-aebd-0a1d5a042fc9"
+        }
+      },
+      {
+        "seq": "43",
+        "type": "stage_succeeded",
+        "stage_id": "kpi_bind",
+        "reason_code": null,
+        "data": {
+          "attempt": 1,
+          "outputId": "8eb338d1-8d52-4c9e-aebd-0a1d5a042fc9"
+        }
+      },
+      {
+        "seq": "44",
+        "type": "stage_started",
+        "stage_id": "revise",
+        "reason_code": null,
+        "data": {
+          "attempt": 1
+        }
+      },
+      {
+        "seq": "45",
+        "type": "stage_output_written",
+        "stage_id": "revise",
+        "reason_code": null,
+        "data": {
+          "label": "W029/revise",
+          "attempt": 1,
+          "outputId": "24d8b456-4885-4070-a2db-704ee37c2237"
+        }
+      },
+      {
+        "seq": "46",
+        "type": "stage_succeeded",
+        "stage_id": "revise",
+        "reason_code": null,
+        "data": {
+          "attempt": 1,
+          "outputId": "24d8b456-4885-4070-a2db-704ee37c2237"
+        }
+      },
+      {
+        "seq": "47",
+        "type": "gate_opened",
+        "stage_id": "prd_gate",
+        "reason_code": null,
+        "data": {
+          "gateId": "prd_gate-gate-1",
+          "attempt": 1,
+          "effectPreview": {
+            "summary": "prd_gate",
+            "targetSystem": "workflow",
+            "payloadPreview": {
+              "stageId": "prd_gate",
+              "sideEffect": "write"
+            },
+            "capabilityCategory": "workflow.gate"
+          }
+        }
+      },
+      {
+        "seq": "48",
+        "type": "gate_decided",
+        "stage_id": "prd_gate",
+        "reason_code": null,
+        "data": {
+          "gateId": "prd_gate-gate-1",
+          "reason": null,
+          "attempt": 1,
+          "decision": "approved",
+          "decidedBy": "user-fullstack-admin-93-8e2de7f1-54b457e0112d",
+          "requestId": "wf-f787b7fc-5384-4c84-9dd3-fceca8dcf52a",
+          "onDenyStageId": null
+        }
+      },
+      {
+        "seq": "49",
+        "type": "stage_started",
+        "stage_id": "prd_gate",
+        "reason_code": null,
+        "data": {
+          "attempt": 1
+        }
+      },
+      {
+        "seq": "50",
+        "type": "stage_output_written",
+        "stage_id": "prd_gate",
+        "reason_code": null,
+        "data": {
+          "label": "W029/prd_gate",
+          "attempt": 1,
+          "outputId": "e7ee2b3f-a13a-4268-9823-2466605bfc22"
+        }
+      },
+      {
+        "seq": "51",
+        "type": "stage_succeeded",
+        "stage_id": "prd_gate",
+        "reason_code": null,
+        "data": {
+          "attempt": 1,
+          "outputId": "e7ee2b3f-a13a-4268-9823-2466605bfc22"
+        }
+      },
+      {
+        "seq": "52",
+        "type": "stage_started",
+        "stage_id": "persist",
+        "reason_code": null,
+        "data": {
+          "attempt": 1
+        }
+      },
+      {
+        "seq": "53",
+        "type": "effect_blocked",
+        "stage_id": "persist",
+        "reason_code": "capability_exceeds_side_effect_cap",
+        "data": {
+          "effectKey": "prd-50795e42c9b38a615cb0c7bf482b81c91a02f53b05bcadfc1d69f2e5a664656e",
+          "capabilityCategory": "artifact.write"
+        }
+      }
+    ]
+  },
+  "refreshSameProjection": true,
+  "scope": "real product UI/API/PG; synthetic org; four legitimate test-admin decisions, actual capability withdrawal; upstream generation controlled, no Skill G3/G5 or professional/model quality claim"
+}

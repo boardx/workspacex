@@ -1,0 +1,9 @@
+{
+  "testedCommit": "7feb2393283362631d096568a8f56e8ae0faf985",
+  "browserCommit": "7feb2393283362631d096568a8f56e8ae0faf985",
+  "exitCode": 1,
+  "passed": 4,
+  "failed": 1,
+  "notRun": 2,
+  "reason": "Fresh representative suite did not assign the synthetic ordinary member to the workshop. Prior full-suite D063 case had supplied this normal API precondition. No product permission weakening."
+}

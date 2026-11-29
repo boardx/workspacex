@@ -1,0 +1,117 @@
+[stack-admission] load1=2.24 cores=5 perCore=0.45 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx1notit-65593319-f4365bad1060 db=wsx_f4365bad10608dd63be9 compose=wsx-f4365bad10608dd63be9 pg=20117 redis=21117 api=24117 web=25117 sandbox=26117 model=27117 deep-agent=28117 asr=29117 vision=30117 loopback-sandbox=31117 mail=19117
+ Network wsx-f4365bad10608dd63be9_default  Creating
+ Network wsx-f4365bad10608dd63be9_default  Created
+ Container wsx-f4365bad10608dd63be9-redis-1  Creating
+ Container wsx-f4365bad10608dd63be9-postgres-1  Creating
+ Container wsx-f4365bad10608dd63be9-minio-1  Creating
+ Container wsx-f4365bad10608dd63be9-redis-1  Created
+ Container wsx-f4365bad10608dd63be9-minio-1  Created
+ Container wsx-f4365bad10608dd63be9-postgres-1  Created
+ Container wsx-f4365bad10608dd63be9-postgres-1  Starting
+ Container wsx-f4365bad10608dd63be9-minio-1  Starting
+ Container wsx-f4365bad10608dd63be9-redis-1  Starting
+ Container wsx-f4365bad10608dd63be9-postgres-1  Started
+ Container wsx-f4365bad10608dd63be9-minio-1  Started
+ Container wsx-f4365bad10608dd63be9-redis-1  Started
+ Container wsx-f4365bad10608dd63be9-postgres-1  Waiting
+ Container wsx-f4365bad10608dd63be9-minio-1  Waiting
+ Container wsx-f4365bad10608dd63be9-redis-1  Waiting
+ Container wsx-f4365bad10608dd63be9-minio-1  Healthy
+ Container wsx-f4365bad10608dd63be9-redis-1  Healthy
+ Container wsx-f4365bad10608dd63be9-postgres-1  Healthy
+[WebServer] (node:299078) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:299090) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:299106) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:299140) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:299152) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:299168) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:299181) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:299193) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:299226) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:299241) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:299253) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:299269) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:299303) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:299315) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:299331) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] 127.0.0.1:5432 - accepting connections
+[WebServer] (node:299389) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:299421) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:299437) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] [fullstack-fixture] recording thread=thread-466-it-65593319-f4365bad1060 title=FULLSTACK_RECORDING_THREAD_it-65593319-f4365bad1060
+[WebServer] [fullstack-fixture] db=wsx_f4365bad10608dd63be9 project=project-fullstack-it-65593319-f4365bad1060 sentinel=FULLSTACK_SENTINEL_it-65593319-f4365bad1060.md
+[WebServer] [workflow-runs-i18n-fixture] org=org-workflow-runs-it-65593319-f4365bad1060 persisted=3 actorOwned=2 execution=not-tested
+[WebServer] [about-me-i18n-fixture] org=about-org-fullstack-it-65593319-f4365bad1060 actor=consultant personal=2 accepted-by-promotion sources=2 canonical-executor extraction=disabled
+[WebServer] (node:299885) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:299897) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:299913) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] {"level":"info","msg":"instance telemetry disabled (kill_switch)","traceId":"instance-telemetry"}
+[WebServer] {"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+[WebServer] {"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+[WebServer] api listening on 24117
+[WebServer] {"level":"error","msg":"service uptime check: target reported down","traceId":"service-uptime-poll-worker","detail":{"raw":"fetch failed"}}
+[WebServer] platform skill catalog: org created, skills created=[pptx-create,docx-create,xlsx-create,pdf-create] alreadyExisted=[]
+[WebServer] fullstack test API listening on 24117; voice supplier LOCAL_PROTOCOL
+[WebServer] (node:300012) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer]   ▲ Next.js 14.2.15
+[WebServer]   - Experiments (use with caution):
+[WebServer]     · proxyTimeout
+[WebServer] 
+[WebServer]    Creating an optimized production build ...
+[WebServer] {"level":"error","msg":"service uptime check: target reported down","traceId":"service-uptime-poll-worker","detail":{"raw":"fetch failed"}}
+[WebServer] {"level":"error","msg":"service uptime check: target reported down","traceId":"service-uptime-poll-worker","detail":{"raw":"fetch failed"}}
+[WebServer] {"level":"error","msg":"service uptime check: target reported down","traceId":"service-uptime-poll-worker","detail":{"raw":"fetch failed"}}
+[WebServer]  ✓ Compiled successfully
+[WebServer]    Linting and checking validity of types ...
+[WebServer] 
+[WebServer]    We detected TypeScript in your project and reconfigured your tsconfig.json file for you. Strict-mode is set to false by default.
+[WebServer]    The following suggested values were added to your tsconfig.json. These values can be changed to fit your project's needs:
+[WebServer] 
+[WebServer]    	- include was updated to add '.next-work-stack-browser/types/**/*.ts'
+[WebServer] 
+[WebServer] (node:302660) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] {"level":"error","msg":"kg extraction slo check failed","traceId":"kg-extraction-slo","detail":{"name":"Error","message":"timeout exceeded when trying to connect","stack":"Error: timeout exceeded when trying to connect\n    at /workspace/workspacex/node_modules/.pnpm/pg-pool@3.14.0_pg@8.22.0/node_modules/pg-pool/index.js:45:11\n    at runNextTicks (node:internal/process/task_queues:64:5)\n    at listOnTimeout (node:internal/timers:547:9)\n    at process.processTimers (node:internal/timers:521:7)\n    at async PgDatabase.inTx (/workspace/workspacex/apps/api/src/infrastructure/db/pg-database.ts:48:20)\n    at async PgKgExtractionSloCounts.counts (/workspace/workspacex/apps/api/src/infrastructure/knowledge-graph/pg-kg-consolidation.ts:179:15)\n    at async KgExtractionWorker.checkSlo (/workspace/workspacex/apps/api/src/infrastructure/knowledge-graph/kg-extraction-worker.ts:227:29)\n    at async KgExtractionWorker.poll (/workspace/workspacex/apps/api/src/infrastructure/knowledge-graph/kg-extraction-worker.ts:249:7)"}}
+[WebServer] {"level":"error","msg":"workflow.run_failed","traceId":"workflow:(expired-lease-scan)","detail":{"name":"Error","message":"timeout exceeded when trying to connect","stack":"Error: timeout exceeded when trying to connect\n    at /workspace/workspacex/node_modules/.pnpm/pg-pool@3.14.0_pg@8.22.0/node_modules/pg-pool/index.js:45:11\n    at runNextTicks (node:internal/process/task_queues:64:5)\n    at process.processTimers (node:internal/timers:518:9)\n    at async PgDatabase.inTx (/workspace/workspacex/apps/api/src/infrastructure/db/pg-database.ts:48:20)\n    at async PgWorkflowExpiredLeaseScanner.expired (/workspace/workspacex/apps/api/src/infrastructure/workflow/pg-workflow-expired-lease-scanner.ts:12:15)\n    at async WorkflowRuntimeService.takeOverExpired (/workspace/workspacex/apps/api/src/application/workflow/workflow-runtime-service.ts:181:41)"}}
+[WebServer] {"level":"error","msg":"kg extraction tick exceeded watchdog; abandoned so the next tick can run","traceId":"kg-extraction","detail":{"name":"Error","message":"kg_extraction_tick_watchdog (300000ms)","stack":"Error: kg_extraction_tick_watchdog (300000ms)\n    at KgExtractionWorker.runOnce (/workspace/workspacex/apps/api/src/infrastructure/knowledge-graph/kg-extraction-worker.ts:205:14)\n    at runNextTicks (node:internal/process/task_queues:64:5)\n    at process.processTimers (node:internal/timers:518:9)\n    at async KgExtractionWorker.poll (/workspace/workspacex/apps/api/src/infrastructure/knowledge-graph/kg-extraction-worker.ts:244:7)"}}
+[WebServer] {"level":"error","msg":"kg projection poll failed","traceId":"kg-projection","detail":{"name":"error","message":"canceling statement due to user request","stack":"error: canceling statement due to user request\n    at /workspace/workspacex/node_modules/.pnpm/pg@8.22.0/node_modules/pg/lib/client.js:652:17\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at async Object.query (/workspace/workspacex/apps/api/src/infrastructure/db/pg-database.ts:62:21)\n    at async PgDatabase.inTx (/workspace/workspacex/apps/api/src/infrastructure/db/pg-database.ts:75:19)\n    at async PgGraphProjection.pendingOrgs (/workspace/workspacex/apps/api/src/infrastructure/knowledge-graph/pg-graph-projection.ts:14:15)\n    at async projectPendingGraph (/workspace/workspacex/apps/api/src/application/knowledge-graph/project-pending-graph.ts:32:23)\n    at async KgProjectionWorker.runOnce (/workspace/workspacex/apps/api/src/infrastructure/knowledge-graph/kg-projection-worker.ts:41:17)\n    at async KgProjectionWorker.poll (/workspace/workspacex/apps/api/src/infrastructure/knowledge-graph/kg-projection-worker.ts:58:7)"}}
+[WebServer] {"level":"error","msg":"message queue scan retry","traceId":"c770811e-d62c-4acc-8f2d-3bd09b423e65","detail":{"raw":"queue_scan_failed"}}
+[WebServer] {"level":"error","msg":"abandoned kg extraction tick failed","traceId":"kg-extraction","detail":{"name":"error","message":"canceling statement due to statement timeout","stack":"error: canceling statement due to statement timeout\n    at /workspace/workspacex/node_modules/.pnpm/pg@8.22.0/node_modules/pg/lib/client.js:652:17\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at async Object.query (/workspace/workspacex/apps/api/src/infrastructure/db/pg-database.ts:62:21)\n    at async PgDatabase.inTx (/workspace/workspacex/apps/api/src/infrastructure/db/pg-database.ts:75:19)\n    at async PgKgExtraction.pendingOrgs (/workspace/workspacex/apps/api/src/infrastructure/knowledge-graph/pg-kg-extraction.ts:22:15)\n    at async runExtractionTick (/workspace/workspacex/apps/api/src/application/knowledge-graph/extract-message-knowledge.ts:155:23)\n    at async <anonymous> (/workspace/workspacex/apps/api/src/infrastructure/knowledge-graph/kg-extraction-worker.ts:179:20)\n    at async KgExtractionWorker.runOnce (/workspace/workspacex/apps/api/src/infrastructure/knowledge-graph/kg-extraction-worker.ts:200:23)\n    at async KgExtractionWorker.poll (/workspace/workspacex/apps/api/src/infrastructure/knowledge-graph/kg-extraction-worker.ts:244:7)"}}
+[WebServer] {"level":"error","msg":"service uptime check: target reported down","traceId":"service-uptime-poll-worker","detail":{"raw":"fetch failed"}}
+Error: Timed out waiting 600000ms from config.webServer.
+
+undefined
+/workspace/workspacex/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --config playwright.work-stack-r19.config.ts --max-failures=1
+[timing] bash /tmp/workspacex-r19-browser.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：10m55s
+  清理：1s
+  总计：10m56s
+[test-isolation] 零测试执行：Playwright webServer 启动失败。检查端口占用/服务就绪；这不是测试断言失败。

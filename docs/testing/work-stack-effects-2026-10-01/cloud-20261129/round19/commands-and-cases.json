@@ -1,0 +1,119 @@
+{
+  "testedCommit": "6501465a73783e2d0c2cfecc7efc6c288cd020e3",
+  "browserCommit": "6501465a73783e2d0c2cfecc7efc6c288cd020e3",
+  "commands": [
+    {
+      "command": "./init.sh (existing tooling fast path)",
+      "exitCode": 0
+    },
+    {
+      "command": "pnpm --filter @repo/api typecheck (initial)",
+      "exitCode": 2,
+      "scope": "Wrong added error envelope, corrected before first freeze",
+      "evidence": "api-typecheck-first-failure.log"
+    },
+    {
+      "command": "pnpm --filter @repo/api typecheck",
+      "exitCode": 0,
+      "executedAtCommit": "3ae863133a176af4eb2c97c422a0b57c2aaf044c",
+      "sourceEquivalentToFinal": true,
+      "evidence": "api-typecheck-frozen.log"
+    },
+    {
+      "command": "pnpm --filter @repo/api lint",
+      "exitCode": 0,
+      "executedAtCommit": "3ae863133a176af4eb2c97c422a0b57c2aaf044c",
+      "sourceEquivalentToFinal": true,
+      "evidence": "api-lint-frozen.log"
+    },
+    {
+      "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash components.sh",
+      "exitCode": 0,
+      "tests": 20,
+      "executedAtCommit": "3ae863133a176af4eb2c97c422a0b57c2aaf044c",
+      "sourceEquivalentToFinal": true,
+      "evidence": "components-frozen.log; components-summary.json; api-source-equivalence.json"
+    },
+    {
+      "command": "pnpm --filter web typecheck",
+      "exitCode": 0,
+      "executedAtCommit": "7feb2393283362631d096568a8f56e8ae0faf985",
+      "evidence": "web-typecheck-final.log"
+    },
+    {
+      "command": "node --test docs/testing/work-stack-effects-2026-10-01/roles/journey-evidence.test.mjs",
+      "exitCode": 0,
+      "tests": 12,
+      "scope": "Evidence infrastructure, counted separately",
+      "evidence": "evidence-tests.log"
+    },
+    {
+      "command": "node docs/testing/work-stack-effects-2026-10-01/skills-all/generate-inventory.mjs --check",
+      "exitCode": 0,
+      "scope": "Byte-match source inventory, no all200 Runtime revalidation",
+      "evidence": "inventory-check.log"
+    },
+    {
+      "command": "pnpm --filter @repo/api exec tsx scripts/work-stack-gates.ts --entity S067 --json",
+      "exitCode": 1,
+      "scope": "Actual source gate red; not runtime/exact-other-version qualification",
+      "evidence": "s067-source-gates.log"
+    },
+    {
+      "command": "first browser startup with tmpfs cache",
+      "exitCode": 1,
+      "testsExecuted": 0,
+      "scope": "600000ms webServer startup timeout; no browser pass",
+      "evidence": "browser-first-startup-failure.log; browser-first-startup-failure-summary.json; build-cache-recovery.json"
+    },
+    {
+      "command": "intermediate r19 browser full list24",
+      "exitCode": 1,
+      "testsPassed": 21,
+      "testsFailed": 1,
+      "testsNotRun": 2,
+      "scope": "D045 assertion wrong role error code; actual refusal correct; not24/24. Final candidate blank-input fix came later.",
+      "evidence": "intermediate/browser-summary.json"
+    },
+    {
+      "command": "representative final suite before explicit member fixture",
+      "exitCode": 1,
+      "executedAtCommit": "7feb2393283362631d096568a8f56e8ae0faf985",
+      "testsPassed": 4,
+      "testsFailed": 1,
+      "testsNotRun": 2,
+      "evidence": "final-precondition-failure/browser-summary.json"
+    },
+    {
+      "command": "pnpm --filter web typecheck (explicit fixture/cache-copy config)",
+      "exitCode": 0,
+      "sourceBytesCommittedAs": "6501465a73783e2d0c2cfecc7efc6c288cd020e3",
+      "evidence": "web-typecheck-fixture.log"
+    },
+    {
+      "command": "pnpm harness tick --session cloud-work-stack-64-r19 --json",
+      "exitCode": 1,
+      "scope": "Coordinator gateway unconfigured, no lease claimed; separate user-requested managed continuation automation confirmed created",
+      "evidence": "loop-tick-unconfigured.log"
+    },
+    {
+      "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash browser-retry.sh",
+      "exitCode": 0,
+      "executedAtCommit": "6501465a73783e2d0c2cfecc7efc6c288cd020e3",
+      "tests": 7,
+      "scope": "Real isolated browser/API/PG/Artifact; controlled upstream; explicit synthetic-member fixture; D003 live revocation actual gateway. No real model/G3/G5/CRM/full-role claim.",
+      "evidence": "browser-summary.json; D003-revocation-receipt.json",
+      "uncachedReproduction": "browser-final.sh without WORK_STACK_BROWSER_BUILD_CACHE_SEED"
+    },
+    {
+      "command": "node docs/testing/work-stack-effects-2026-10-01/roles/generate-baseline.mjs [then --check]",
+      "exitCode": 0,
+      "evidence": "roles-generate.log; roles-check.log"
+    }
+  ],
+  "finalBrowserPending": false,
+  "finalBrowserRawFiles": {
+    "traces": 7,
+    "pngIncludingAttachmentDuplicates": 131
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "testedCommit": "6501465a73783e2d0c2cfecc7efc6c288cd020e3",
+  "branch": "worker/cloud-digital-human-r6b-binding-20261129",
+  "baseAncestor": "5856496028d40db5e3b3c6ff30fd0c370a2ae6b6",
+  "runtimeSourceDiffAfterFreeze": [],
+  "protectedOriginalBranch": "12390756e732057dd459030f4bd5ba6fe3614e76",
+  "runningContainers": "",
+  "screenshotsManuallyInspected": [
+    "D045-01-business-result.png",
+    "D047-01-business-result.png",
+    "R19-02-approved-but-persistence-blocked.png"
+  ],
+  "fullRoleAcceptance": 0,
+  "releaseEligible": false,
+  "goal64Complete": false,
+  "continuationTaskCreated": true
+}

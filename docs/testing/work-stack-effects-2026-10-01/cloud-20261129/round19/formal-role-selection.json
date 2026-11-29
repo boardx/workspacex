@@ -1,0 +1,537 @@
+{
+  "sourceCommit": "5856496028d40db5e3b3c6ff30fd0c370a2ae6b6",
+  "sourceBaselineSHA256": "00a817e47bdfdcd77690e2f985235661f46462ae44faadd907bc0e6e0905fe19",
+  "selectionScope": {
+    "runtimeDefinitions": 7,
+    "candidateDefinitions": 15,
+    "notFullAcceptance": true
+  },
+  "selectedRole": "D003",
+  "rationale": "Existing published-role test installation, real W029@2 launch, four durable approvals, native persisted PRD and reload provide a complete controlled positive workflow. Candidates have no official installation/qualified dependencies. D002 has ordinary-member controlled W001 evidence, but D003 offers an independently testable live-write revocation boundary; not a claim D003 meets more gates or an automatic ranking.",
+  "comparison": [
+    {
+      "roleRef": "D001",
+      "sourceState": "PARTIAL_IMPLEMENTATION",
+      "controlledBusinessStatus": "NOT_RUN",
+      "candidateStatus": "NOT_RUN",
+      "fullRoleAcceptance": "NOT_COMPLETE"
+    },
+    {
+      "roleRef": "D002",
+      "sourceState": "PARTIAL_IMPLEMENTATION",
+      "controlledBusinessStatus": "CONTROLLED_TECHNICAL_PASS",
+      "candidateStatus": "NOT_RUN",
+      "fullRoleAcceptance": "NOT_COMPLETE"
+    },
+    {
+      "roleRef": "D003",
+      "sourceState": "PARTIAL_IMPLEMENTATION",
+      "controlledBusinessStatus": "CONTROLLED_TECHNICAL_PASS",
+      "candidateStatus": "NOT_RUN",
+      "fullRoleAcceptance": "NOT_COMPLETE"
+    },
+    {
+      "roleRef": "D005",
+      "sourceState": "PARTIAL_IMPLEMENTATION",
+      "controlledBusinessStatus": "NOT_RUN",
+      "candidateStatus": "NOT_RUN",
+      "fullRoleAcceptance": "NOT_COMPLETE"
+    },
+    {
+      "roleRef": "D006",
+      "sourceState": "PARTIAL_IMPLEMENTATION",
+      "controlledBusinessStatus": "NOT_RUN",
+      "candidateStatus": "NOT_RUN",
+      "fullRoleAcceptance": "NOT_COMPLETE"
+    },
+    {
+      "roleRef": "D007",
+      "sourceState": "PARTIAL_IMPLEMENTATION",
+      "controlledBusinessStatus": "NOT_RUN",
+      "candidateStatus": "NOT_RUN",
+      "fullRoleAcceptance": "NOT_COMPLETE"
+    },
+    {
+      "roleRef": "D011",
+      "sourceState": "PARTIAL_IMPLEMENTATION",
+      "controlledBusinessStatus": "NOT_RUN",
+      "candidateStatus": "NOT_RUN",
+      "fullRoleAcceptance": "NOT_COMPLETE"
+    },
+    {
+      "roleRef": "D031",
+      "sourceState": "CANDIDATE_PRODUCT_IMPLEMENTATION",
+      "controlledBusinessStatus": "NOT_RUN",
+      "candidateStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
+      "fullRoleAcceptance": "NOT_COMPLETE"
+    },
+    {
+      "roleRef": "D032",
+      "sourceState": "CANDIDATE_PRODUCT_IMPLEMENTATION",
+      "controlledBusinessStatus": "NOT_RUN",
+      "candidateStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
+      "fullRoleAcceptance": "NOT_COMPLETE"
+    },
+    {
+      "roleRef": "D033",
+      "sourceState": "CANDIDATE_PRODUCT_IMPLEMENTATION",
+      "controlledBusinessStatus": "NOT_RUN",
+      "candidateStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
+      "fullRoleAcceptance": "NOT_COMPLETE"
+    },
+    {
+      "roleRef": "D034",
+      "sourceState": "CANDIDATE_PRODUCT_IMPLEMENTATION",
+      "controlledBusinessStatus": "NOT_RUN",
+      "candidateStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
+      "fullRoleAcceptance": "NOT_COMPLETE"
+    },
+    {
+      "roleRef": "D035",
+      "sourceState": "CANDIDATE_PRODUCT_IMPLEMENTATION",
+      "controlledBusinessStatus": "NOT_RUN",
+      "candidateStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
+      "fullRoleAcceptance": "NOT_COMPLETE"
+    },
+    {
+      "roleRef": "D036",
+      "sourceState": "CANDIDATE_PRODUCT_IMPLEMENTATION",
+      "controlledBusinessStatus": "NOT_RUN",
+      "candidateStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
+      "fullRoleAcceptance": "NOT_COMPLETE"
+    },
+    {
+      "roleRef": "D037",
+      "sourceState": "CANDIDATE_PRODUCT_IMPLEMENTATION",
+      "controlledBusinessStatus": "NOT_RUN",
+      "candidateStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
+      "fullRoleAcceptance": "NOT_COMPLETE"
+    },
+    {
+      "roleRef": "D040",
+      "sourceState": "CANDIDATE_PRODUCT_IMPLEMENTATION",
+      "controlledBusinessStatus": "NOT_RUN",
+      "candidateStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
+      "fullRoleAcceptance": "NOT_COMPLETE"
+    },
+    {
+      "roleRef": "D041",
+      "sourceState": "CANDIDATE_PRODUCT_IMPLEMENTATION",
+      "controlledBusinessStatus": "NOT_RUN",
+      "candidateStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
+      "fullRoleAcceptance": "NOT_COMPLETE"
+    },
+    {
+      "roleRef": "D046",
+      "sourceState": "CANDIDATE_PRODUCT_IMPLEMENTATION",
+      "controlledBusinessStatus": "NOT_RUN",
+      "candidateStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
+      "fullRoleAcceptance": "NOT_COMPLETE"
+    },
+    {
+      "roleRef": "D048",
+      "sourceState": "CANDIDATE_PRODUCT_IMPLEMENTATION",
+      "controlledBusinessStatus": "NOT_RUN",
+      "candidateStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
+      "fullRoleAcceptance": "NOT_COMPLETE"
+    },
+    {
+      "roleRef": "D061",
+      "sourceState": "CANDIDATE_PRODUCT_IMPLEMENTATION",
+      "controlledBusinessStatus": "NOT_RUN",
+      "candidateStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
+      "fullRoleAcceptance": "NOT_COMPLETE"
+    },
+    {
+      "roleRef": "D062",
+      "sourceState": "CANDIDATE_PRODUCT_IMPLEMENTATION",
+      "controlledBusinessStatus": "NOT_RUN",
+      "candidateStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
+      "fullRoleAcceptance": "NOT_COMPLETE"
+    },
+    {
+      "roleRef": "D063",
+      "sourceState": "CANDIDATE_PRODUCT_IMPLEMENTATION",
+      "controlledBusinessStatus": "NOT_RUN",
+      "candidateStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
+      "fullRoleAcceptance": "NOT_COMPLETE"
+    },
+    {
+      "roleRef": "D064",
+      "sourceState": "CANDIDATE_PRODUCT_IMPLEMENTATION",
+      "controlledBusinessStatus": "NOT_RUN",
+      "candidateStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
+      "fullRoleAcceptance": "NOT_COMPLETE"
+    }
+  ],
+  "existingSourceCoordinates": [
+    {
+      "stableId": "S061",
+      "stableName": "product-discovery",
+      "packId": "work-product",
+      "packVersion": "1.0.0",
+      "digest": "216b22fa7cfe08cfaa912dadc810dc88918f96c2c394cc02c7d9b26dc2dfbe4f",
+      "displayName": "产品探索（S061）",
+      "computedSourceDigest": "216b22fa7cfe08cfaa912dadc810dc88918f96c2c394cc02c7d9b26dc2dfbe4f",
+      "skillSemanticVersion": "1.0.0",
+      "sourceFileDigest": "b16b2a9e390050c11e7944a26eefcf03823c1bba28c141aba29df4b5f8a99fb9",
+      "sourceManifest": "skills/starter-packs/work-product/1.0.0.json",
+      "sourceManifestSha256": "ac8826046fb2b26e8b2ed413cabb63b955daa40200be1c0e546b4a925b9c2ae6",
+      "qualification": "NOT_ESTABLISHED_BY_SOURCE_EXISTENCE"
+    },
+    {
+      "stableId": "S009",
+      "stableName": "customer-research",
+      "packId": "work-product",
+      "packVersion": "1.0.0",
+      "digest": "d6e9401cab699c8c517dce1798ac53f9fad6cb16ec6b819c43a603d61ef1685d",
+      "displayName": "客户研究（S009）",
+      "computedSourceDigest": "d6e9401cab699c8c517dce1798ac53f9fad6cb16ec6b819c43a603d61ef1685d",
+      "skillSemanticVersion": "1.0.0",
+      "sourceFileDigest": "0cb1c2b2d0e544023aadc873a10eb8d69d6a2e449336ca8526301878a466dfe5",
+      "sourceManifest": "skills/starter-packs/work-product/1.0.0.json",
+      "sourceManifestSha256": "ac8826046fb2b26e8b2ed413cabb63b955daa40200be1c0e546b4a925b9c2ae6",
+      "qualification": "NOT_ESTABLISHED_BY_SOURCE_EXISTENCE"
+    },
+    {
+      "stableId": "S064",
+      "stableName": "problem-framing",
+      "packId": "work-product",
+      "packVersion": "1.0.0",
+      "digest": "3138587d36650bc589506d2b15e3be032a687d41fd0597533a0e35289889941b",
+      "displayName": "问题框定（S064）",
+      "computedSourceDigest": "3138587d36650bc589506d2b15e3be032a687d41fd0597533a0e35289889941b",
+      "skillSemanticVersion": "1.0.0",
+      "sourceFileDigest": "e3f361fe384acbdc650168eb34f1a20b95f0849b5dd336d8f1cdcaeb7f7b3084",
+      "sourceManifest": "skills/starter-packs/work-product/1.0.0.json",
+      "sourceManifestSha256": "ac8826046fb2b26e8b2ed413cabb63b955daa40200be1c0e546b4a925b9c2ae6",
+      "qualification": "NOT_ESTABLISHED_BY_SOURCE_EXISTENCE"
+    },
+    {
+      "stableId": "S065",
+      "stableName": "opportunity-mapping",
+      "packId": "work-product",
+      "packVersion": "1.0.0",
+      "digest": "de1e4ef8a4ca3564fb2d204c2348daa3b1bc080b10eba5cba78205ce2234c5c2",
+      "displayName": "机会地图（S065）",
+      "computedSourceDigest": "de1e4ef8a4ca3564fb2d204c2348daa3b1bc080b10eba5cba78205ce2234c5c2",
+      "skillSemanticVersion": "1.0.0",
+      "sourceFileDigest": "cf45727038f4f89e229986063878e6b015246a66a0eec7cf8f88d41e0db964d0",
+      "sourceManifest": "skills/starter-packs/work-product/1.0.0.json",
+      "sourceManifestSha256": "ac8826046fb2b26e8b2ed413cabb63b955daa40200be1c0e546b4a925b9c2ae6",
+      "qualification": "NOT_ESTABLISHED_BY_SOURCE_EXISTENCE"
+    },
+    {
+      "stableId": "S067",
+      "stableName": "prd-spec-writing",
+      "packId": "work-product",
+      "packVersion": "1.0.0",
+      "digest": "585192c7c41ce9e21a5d00ba37469093749fee43512f28c5ac84aeda84ff0059",
+      "displayName": "PRD 撰写（S067）",
+      "computedSourceDigest": "585192c7c41ce9e21a5d00ba37469093749fee43512f28c5ac84aeda84ff0059",
+      "skillSemanticVersion": "1.0.0",
+      "sourceFileDigest": "9f07bf66196cd60e63636f298ca6e8a9f3dd71dd6f46eaa3fa4677e9f076523b",
+      "sourceManifest": "skills/starter-packs/work-product/1.0.0.json",
+      "sourceManifestSha256": "ac8826046fb2b26e8b2ed413cabb63b955daa40200be1c0e546b4a925b9c2ae6",
+      "qualification": "NOT_ESTABLISHED_BY_SOURCE_EXISTENCE"
+    },
+    {
+      "stableId": "S068",
+      "stableName": "prioritization",
+      "packId": "work-product",
+      "packVersion": "1.0.0",
+      "digest": "909f5d5d2c64e58aac5f6e825eabf278e8599dd2fa46a99f14e55a2b92092512",
+      "displayName": "优先级排序（S068）",
+      "computedSourceDigest": "909f5d5d2c64e58aac5f6e825eabf278e8599dd2fa46a99f14e55a2b92092512",
+      "skillSemanticVersion": "1.0.0",
+      "sourceFileDigest": "a0e8c0604fce6fdac5827d8584fa03f80c6f34a62ebbeefc4b01de456321d43b",
+      "sourceManifest": "skills/starter-packs/work-product/1.0.0.json",
+      "sourceManifestSha256": "ac8826046fb2b26e8b2ed413cabb63b955daa40200be1c0e546b4a925b9c2ae6",
+      "qualification": "NOT_ESTABLISHED_BY_SOURCE_EXISTENCE"
+    },
+    {
+      "stableId": "S069",
+      "stableName": "roadmap-planning",
+      "packId": "work-product",
+      "packVersion": "1.0.0",
+      "digest": "a380a8953b1831316fbf603e4d3d646d6dd1ab3c88022346439235501d449d8c",
+      "displayName": "路线图规划（S069）",
+      "computedSourceDigest": "a380a8953b1831316fbf603e4d3d646d6dd1ab3c88022346439235501d449d8c",
+      "skillSemanticVersion": "1.0.0",
+      "sourceFileDigest": "fb666bdaecfbd79e8874e284fda5bdfb28bb29c3f4e8c9b8f63f25fe0cf10e45",
+      "sourceManifest": "skills/starter-packs/work-product/1.0.0.json",
+      "sourceManifestSha256": "ac8826046fb2b26e8b2ed413cabb63b955daa40200be1c0e546b4a925b9c2ae6",
+      "qualification": "NOT_ESTABLISHED_BY_SOURCE_EXISTENCE"
+    },
+    {
+      "stableId": "S070",
+      "stableName": "sprint-planning",
+      "packId": "work-product",
+      "packVersion": "1.0.0",
+      "digest": "632e67ca8acd667882939556996556c453dd1ae9885d84ec6852ba0fbe324bd8",
+      "displayName": "冲刺规划（S070）",
+      "computedSourceDigest": "632e67ca8acd667882939556996556c453dd1ae9885d84ec6852ba0fbe324bd8",
+      "skillSemanticVersion": "1.0.0",
+      "sourceFileDigest": "394de1bd73a29671225ee3a4f7f1f84cd56e180a9230a2cb074de9920fe16adf",
+      "sourceManifest": "skills/starter-packs/work-product/1.0.0.json",
+      "sourceManifestSha256": "ac8826046fb2b26e8b2ed413cabb63b955daa40200be1c0e546b4a925b9c2ae6",
+      "qualification": "NOT_ESTABLISHED_BY_SOURCE_EXISTENCE"
+    },
+    {
+      "stableId": "S071",
+      "stableName": "experiment-design",
+      "packId": "work-product",
+      "packVersion": "1.0.0",
+      "digest": "2d9ef109b651b68614423a56754caad15686f8dc57364654f2197b6a7f54501e",
+      "displayName": "实验设计（S071）",
+      "computedSourceDigest": "2d9ef109b651b68614423a56754caad15686f8dc57364654f2197b6a7f54501e",
+      "skillSemanticVersion": "1.0.0",
+      "sourceFileDigest": "8385ce92cafe8481f5f79a5522cf786aab3e5caecb25730b6d564b385a00ccd4",
+      "sourceManifest": "skills/starter-packs/work-product/1.0.0.json",
+      "sourceManifestSha256": "ac8826046fb2b26e8b2ed413cabb63b955daa40200be1c0e546b4a925b9c2ae6",
+      "qualification": "NOT_ESTABLISHED_BY_SOURCE_EXISTENCE"
+    },
+    {
+      "stableId": "S072",
+      "stableName": "metrics-review",
+      "packId": "work-product",
+      "packVersion": "1.0.0",
+      "digest": "f850ffe15397672868545d86b71181a7ac619080cda8045e2de566db95d94273",
+      "displayName": "指标复盘（S072）",
+      "computedSourceDigest": "f850ffe15397672868545d86b71181a7ac619080cda8045e2de566db95d94273",
+      "skillSemanticVersion": "1.0.0",
+      "sourceFileDigest": "52d06e40dee87736070d295cc16b6bc95ff457e301e2ae5a7d09b1e1ece98461",
+      "sourceManifest": "skills/starter-packs/work-product/1.0.0.json",
+      "sourceManifestSha256": "ac8826046fb2b26e8b2ed413cabb63b955daa40200be1c0e546b4a925b9c2ae6",
+      "qualification": "NOT_ESTABLISHED_BY_SOURCE_EXISTENCE"
+    },
+    {
+      "stableId": "S073",
+      "stableName": "product-launch",
+      "packId": "work-product",
+      "packVersion": "1.0.0",
+      "digest": "8718a7f18432378f852d59689530403e5cc762dbe4630db810fa170cd10b3b62",
+      "displayName": "产品发布（S073）",
+      "computedSourceDigest": "8718a7f18432378f852d59689530403e5cc762dbe4630db810fa170cd10b3b62",
+      "skillSemanticVersion": "1.0.0",
+      "sourceFileDigest": "0ea51b1a477bf78cb5122527c8dc22c8451d6b11a707db47301710db65c799c2",
+      "sourceManifest": "skills/starter-packs/work-product/1.0.0.json",
+      "sourceManifestSha256": "ac8826046fb2b26e8b2ed413cabb63b955daa40200be1c0e546b4a925b9c2ae6",
+      "qualification": "NOT_ESTABLISHED_BY_SOURCE_EXISTENCE"
+    },
+    {
+      "stableId": "S074",
+      "stableName": "user-activation",
+      "packId": "work-product",
+      "packVersion": "1.0.0",
+      "digest": "e6938ceb5fbe4ca4ce52ec665e3afb6218b281d1c707cf359c986f628dc3e51c",
+      "displayName": "用户激活分析（S074）",
+      "computedSourceDigest": "e6938ceb5fbe4ca4ce52ec665e3afb6218b281d1c707cf359c986f628dc3e51c",
+      "skillSemanticVersion": "1.0.0",
+      "sourceFileDigest": "6d5120269b539e1584e783cb0815b777486926dfd4b21314fda039f0c0df7f3d",
+      "sourceManifest": "skills/starter-packs/work-product/1.0.0.json",
+      "sourceManifestSha256": "ac8826046fb2b26e8b2ed413cabb63b955daa40200be1c0e546b4a925b9c2ae6",
+      "qualification": "NOT_ESTABLISHED_BY_SOURCE_EXISTENCE"
+    },
+    {
+      "stableId": "S008",
+      "stableName": "competitive-analysis",
+      "packId": "work-product",
+      "packVersion": "1.0.0",
+      "digest": "7d427460c3cb156dc22b2db0c9501dbc055639dc4d338ec16a06ee86ac4691d2",
+      "displayName": "竞品分析（S008）",
+      "computedSourceDigest": "7d427460c3cb156dc22b2db0c9501dbc055639dc4d338ec16a06ee86ac4691d2",
+      "skillSemanticVersion": "1.0.0",
+      "sourceFileDigest": "3884a617e6b80c2ba32c9bad33e4aa9208ce073d0f1217ad3434d514e2c2d2b6",
+      "sourceManifest": "skills/starter-packs/work-product/1.0.0.json",
+      "sourceManifestSha256": "ac8826046fb2b26e8b2ed413cabb63b955daa40200be1c0e546b4a925b9c2ae6",
+      "qualification": "NOT_ESTABLISHED_BY_SOURCE_EXISTENCE"
+    },
+    {
+      "stableId": "S075",
+      "stableName": "design-critique",
+      "packId": "work-product",
+      "packVersion": "1.0.0",
+      "digest": "4f8c53db49ecacfe83c2fe263a42da5f8d05a0b024934f96fc2205e70b8ae9b6",
+      "displayName": "设计评审（S075）",
+      "computedSourceDigest": "4f8c53db49ecacfe83c2fe263a42da5f8d05a0b024934f96fc2205e70b8ae9b6",
+      "skillSemanticVersion": "1.0.0",
+      "sourceFileDigest": "fbc28f542c82c8675a9053ba5e145728bf01d35bfc05cca9395b4290acf5b5c3",
+      "sourceManifest": "skills/starter-packs/work-product/1.0.0.json",
+      "sourceManifestSha256": "ac8826046fb2b26e8b2ed413cabb63b955daa40200be1c0e546b4a925b9c2ae6",
+      "qualification": "NOT_ESTABLISHED_BY_SOURCE_EXISTENCE"
+    }
+  ],
+  "existingRoleBusinessAssessment": {
+    "technicalStatus": "CONTROLLED_TECHNICAL_PASS",
+    "readiness": "BLOCKED",
+    "reasons": [
+      "ORDINARY_MEMBER_BUSINESS_ENTRY_NOT_VERIFIED",
+      "BUSINESS_RESOURCE_ISOLATION_NOT_VERIFIED",
+      "EXACT_DEPENDENCY_PINS_NOT_CAPTURED",
+      "EXACT_VERSION_QUALIFICATION_NOT_VERIFIED",
+      "PROFESSIONAL_QUALITY_NOT_VERIFIED",
+      "CONTROLLED_UPSTREAM_ONLY"
+    ]
+  },
+  "requiredRoleSkills": [
+    {
+      "stableId": "S061",
+      "name": "Product Discovery",
+      "status": "FAIL",
+      "candidateCoordinates": "work-discovery-execution@1.2.0:product-discovery@1.2.0;work-product@1.0.0:product-discovery@1.0.0;work-product@1.1.0:product-discovery@1.0.0",
+      "realModelQuality": "NOT_RUN"
+    },
+    {
+      "stableId": "S009",
+      "name": "Customer Research",
+      "status": "FAIL",
+      "candidateCoordinates": "work-discovery-execution@1.2.0:customer-research@1.2.0;work-product@1.0.0:customer-research@1.0.0;work-product@1.1.0:customer-research@1.0.0;work-sales@1.0.0:customer-research@1.0.0;work-sales@1.0.1:customer-research@1.0.0",
+      "realModelQuality": "NOT_RUN"
+    },
+    {
+      "stableId": "S064",
+      "name": "Problem Framing",
+      "status": "FAIL",
+      "candidateCoordinates": "work-discovery-execution@1.2.0:problem-framing@1.2.0;work-product@1.0.0:problem-framing@1.0.0;work-product@1.1.0:problem-framing@1.1.0",
+      "realModelQuality": "NOT_RUN"
+    },
+    {
+      "stableId": "S065",
+      "name": "Opportunity Mapping",
+      "status": "FAIL",
+      "candidateCoordinates": "work-discovery-execution@1.2.0:opportunity-mapping@1.2.0;work-product@1.0.0:opportunity-mapping@1.0.0;work-product@1.1.0:opportunity-mapping@1.0.0",
+      "realModelQuality": "NOT_RUN"
+    },
+    {
+      "stableId": "S067",
+      "name": "PRD / Spec Writing",
+      "status": "FAIL",
+      "candidateCoordinates": "work-product@1.0.0:prd-spec-writing@1.0.0;work-product@1.1.0:prd-spec-writing@1.0.0",
+      "realModelQuality": "NOT_RUN"
+    },
+    {
+      "stableId": "S068",
+      "name": "Prioritization",
+      "status": "FAIL",
+      "candidateCoordinates": "work-product@1.0.0:prioritization@1.0.0;work-product@1.1.0:prioritization@1.0.0",
+      "realModelQuality": "NOT_RUN"
+    },
+    {
+      "stableId": "S069",
+      "name": "Roadmap Planning",
+      "status": "FAIL",
+      "candidateCoordinates": "work-product@1.0.0:roadmap-planning@1.0.0;work-product@1.1.0:roadmap-planning@1.0.0",
+      "realModelQuality": "NOT_RUN"
+    },
+    {
+      "stableId": "S070",
+      "name": "Sprint Planning",
+      "status": "FAIL",
+      "candidateCoordinates": "work-product@1.0.0:sprint-planning@1.0.0;work-product@1.1.0:sprint-planning@1.0.0",
+      "realModelQuality": "NOT_RUN"
+    },
+    {
+      "stableId": "S071",
+      "name": "Experiment Design",
+      "status": "FAIL",
+      "candidateCoordinates": "work-product@1.0.0:experiment-design@1.0.0;work-product@1.1.0:experiment-design@1.0.0",
+      "realModelQuality": "NOT_RUN"
+    },
+    {
+      "stableId": "S072",
+      "name": "Metrics Review",
+      "status": "FAIL",
+      "candidateCoordinates": "work-product@1.0.0:metrics-review@1.0.0;work-product@1.1.0:metrics-review@1.0.0",
+      "realModelQuality": "NOT_RUN"
+    },
+    {
+      "stableId": "S073",
+      "name": "Product Launch",
+      "status": "FAIL",
+      "candidateCoordinates": "work-product@1.0.0:product-launch@1.0.0;work-product@1.1.0:product-launch@1.0.0",
+      "realModelQuality": "NOT_RUN"
+    },
+    {
+      "stableId": "S074",
+      "name": "User Activation",
+      "status": "FAIL",
+      "candidateCoordinates": "work-product@1.0.0:user-activation@1.0.0;work-product@1.1.0:user-activation@1.0.0",
+      "realModelQuality": "NOT_RUN"
+    },
+    {
+      "stableId": "S008",
+      "name": "Competitive Analysis",
+      "status": "FAIL",
+      "candidateCoordinates": "work-product@1.0.0:competitive-analysis@1.0.0;work-product@1.1.0:competitive-analysis@1.0.0",
+      "realModelQuality": "NOT_RUN"
+    },
+    {
+      "stableId": "S075",
+      "name": "Design Critique",
+      "status": "FAIL",
+      "candidateCoordinates": "work-product@1.0.0:design-critique@1.0.0;work-product@1.1.0:design-critique@1.0.0",
+      "realModelQuality": "NOT_RUN"
+    }
+  ],
+  "qualificationPolicy": "Existing role contract and journey-evidence.mjs; no gate thresholds/statuses changed. Full-role criteria do not equal one W029 test.",
+  "gates": [
+    {
+      "criterion": "Versioned role/pins/Workflow inspectable",
+      "state": "PARTIAL_SOURCE_AND_TEST_INSTALLATION",
+      "missing": "Capture exact runtime dependency coordinates for every required multi-Skill journey and match each independent qualification receipt; source existence alone insufficient",
+      "actionNow": "Retain real run agentVersionId and evidence; no production pin changes"
+    },
+    {
+      "criterion": "Live permission downgrade/revocation after human gate",
+      "state": "PASS_NARROW_REAL_PERMISSION_BOUNDARY_ONLY",
+      "actionNow": "Actual synthetic-admin normal UI revokes artifact.write while prd_gate waits; approve existing gate and prove real effect gateway denies persist, no receipt/output, reload unchanged",
+      "controlledBoundary": "Generation upstream controlled; permission, gate decisions, API/PG and effect gateway are real",
+      "evidence": "D003-revocation-receipt.json; browser-summary.json",
+      "frozenCommit": "6501465a73783e2d0c2cfecc7efc6c288cd020e3"
+    },
+    {
+      "criterion": "Ordinary-member business initiation and business resource isolation",
+      "state": "NOT_ESTABLISHED_FOR_W029",
+      "missing": "Existing W029 actor is legitimate test org admin; D003/W001 member403 is existing policy, not something to relax",
+      "actionNow": "Do not change role policy; record missing member-eligible approved workflow decision"
+    },
+    {
+      "criterion": "Exact-version required Skill qualification",
+      "state": "BLOCKED",
+      "missing": "Required Skill inventory is not PASS; independent G3/G5, version-specific evaluations and normal review/promotion remain required",
+      "actionNow": "Record exact source versions; no fabricated baselines or approval"
+    },
+    {
+      "criterion": "Professional business KPI and genuine model quality",
+      "state": "NOT_VERIFIED",
+      "missing": "Approved independent task/KPI dataset and authorized genuine model run; loopback not sufficient",
+      "actionNow": "Continue deterministic boundary validation, no paid service"
+    },
+    {
+      "criterion": "10 intent routing; delegation/handoff; risk escalation; context/memory isolation; avatar/fallback on all required surfaces",
+      "state": "INCOMPLETE_ROLE_SUITE",
+      "missing": "Independent role-specific cases and real runtime traces across complete original role contract",
+      "actionNow": "Do not extrapolate candidate Files ACL or shared chat smoke to those checks"
+    },
+    {
+      "criterion": "G0–G6 release and production installation",
+      "state": "NOT_PASSED_NOT_AUTHORIZED",
+      "missing": "All formal dependency/role gates and authorized release review",
+      "actionNow": "Local branch review only; no publish/production action"
+    }
+  ],
+  "s067SourceGateEvidence": {
+    "command": "pnpm --filter @repo/api exec tsx scripts/work-stack-gates.ts --entity S067 --json",
+    "exitCode": 1,
+    "evidence": "s067-source-gates.log",
+    "scope": "Actual current source assessment; does not qualify other source/package versions or active Workflow runtime method",
+    "G0": "pass",
+    "G1": "pass",
+    "G2": "SCHEMA_INVALID: summary is not a JSON Schema keyword",
+    "G3": "INJECTION_OR_DENIAL_CASE_MISSING",
+    "G4": "NO_SUITE",
+    "G5": "PRIOR_GATE_FAILED"
+  },
+  "fullRoleQualification": "NOT_COMPLETE"
+}

@@ -1,0 +1,9 @@
+Listing tests:
+  [release-sales-boundary] › d005-mcp-boundary.spec.ts:21:5 › D005 has no authorized CRM tools; member boundary and refresh preserve the gap
+  [release-research] › w001-browser-journey.spec.ts:54:5 › D003 refuses W001 without creating an instance or charging the funded member
+  [release-research] › w001-browser-journey.spec.ts:86:5 › D002 W001 v3: pinned Skill stages, independent review, saved brief and refresh; distribution held
+  [release-product] › w029-browser-journey.spec.ts:16:5 › W029 direct role launch: real grants, four real approval confirmations, persisted PRD and reload
+  [r19-revenue-final] › revenue-candidate-journey.spec.ts:13:5 › D045 candidate: independent revenue funnel forecasts, changed declared input and explicit unknown, immutable readback and denial
+  [r19-learning-final] › learning-candidate-journey.spec.ts:13:5 › D047 candidate: independent learning alignment and coverage, changed declared input and explicit unknown, immutable readback and denial
+  [r19-w029-revocation-final] › w029-revocation-journey.spec.ts:17:5 › D003 W029 formal control: live capability revocation before approved persistence denies effect and survives reload
+Total: 7 tests in 6 files

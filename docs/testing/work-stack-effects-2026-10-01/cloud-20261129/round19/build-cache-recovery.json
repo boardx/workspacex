@@ -1,0 +1,22 @@
+{
+  "failure": "Timed out waiting 600000ms config.webServer; ZERO test execution",
+  "firstExitCode": 1,
+  "memoryMaxBytes": 17179869184,
+  "memoryEventsBeforeRecovery": {
+    "max": 3859605,
+    "oom": 0,
+    "oom_kill": 0
+  },
+  "tmpFilesystem": "tmpfs; 9220048 KiB total, 5632260 KiB used before cleanup",
+  "oldR18BuildCache": "/tmp/workspacex-r18-next-cache; 2.5 GiB; no active reader; removed generated cache only",
+  "activeR19CacheBeforeCleanup": "/tmp/workspacex-r19-next-cache/build.2cpJ8fbE",
+  "memoryCurrentBytesAfterR18CacheRemoval": 14742564864,
+  "recovery": "After first run cleanup, remove unreferenced failed R19 cache. Use existing supported WORK_STACK_BROWSER_BUILD_CACHE_DIR under workspace disk overlay; no source, timeout, assertion, isolation, image or resource provisioning changes.",
+  "retryCache": "/workspace/.tooling/cache/workspacex-r19-next-cache",
+  "sameRuntimeCommit": "3ae863133a176af4eb2c97c422a0b57c2aaf044c",
+  "memoryEventsAfterR18CacheRemoval": {
+    "max": 4236526,
+    "oom": 0,
+    "oom_kill": 0
+  }
+}

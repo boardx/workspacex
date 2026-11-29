@@ -1,0 +1,133 @@
+{
+  "sourceCommit": "5856496028d40db5e3b3c6ff30fd0c370a2ae6b6",
+  "roles": [
+    {
+      "roleRef": "D045",
+      "originalId": "human/45",
+      "mission": "CRM、漏斗、流程、预测、销售效率",
+      "requirements": [
+        "requirements/work-stack-v1/digital-humans/D045-revenue-operations-analyst.md"
+      ],
+      "workflowIds": [
+        "W011",
+        "W015",
+        "W016",
+        "W058",
+        "W059"
+      ],
+      "skills": [
+        {
+          "stableId": "S038",
+          "name": "Revenue Operations",
+          "status": "NOT_IMPLEMENTED",
+          "candidateCoordinates": "",
+          "realModelQuality": "NOT_RUN"
+        },
+        {
+          "stableId": "S034",
+          "name": "CRM Hygiene",
+          "status": "FAIL",
+          "candidateCoordinates": "work-sales@1.0.0:crm-hygiene@1.0.0;work-sales@1.0.1:crm-hygiene@1.0.0;work-sales@1.1.0:crm-hygiene@1.0.0",
+          "realModelQuality": "NOT_RUN"
+        },
+        {
+          "stableId": "S030",
+          "name": "Pipeline Review",
+          "status": "FAIL",
+          "candidateCoordinates": "work-sales@1.0.0:pipeline-review@1.0.0;work-sales@1.0.1:pipeline-review@1.0.0;work-sales@1.1.0:pipeline-review@1.0.0",
+          "realModelQuality": "NOT_RUN"
+        },
+        {
+          "stableId": "S031",
+          "name": "Forecasting",
+          "status": "FAIL",
+          "candidateCoordinates": "work-sales@1.0.0:forecasting@1.0.0;work-sales@1.0.1:forecasting@1.0.0;work-sales@1.1.0:forecasting@1.0.0",
+          "realModelQuality": "NOT_RUN"
+        },
+        {
+          "stableId": "S158",
+          "name": "Data Validation",
+          "status": "FAIL",
+          "candidateCoordinates": "work-research@1.0.0:data-validation@1.0.0;work-research@1.0.1:data-validation@1.0.0",
+          "realModelQuality": "NOT_RUN"
+        },
+        {
+          "stableId": "S162",
+          "name": "KPI Design",
+          "status": "FAIL",
+          "candidateCoordinates": "work-product@1.0.0:kpi-design@1.0.0;work-product@1.1.0:kpi-design@1.0.0",
+          "realModelQuality": "NOT_RUN"
+        },
+        {
+          "stableId": "S058",
+          "name": "Attribution",
+          "status": "NOT_IMPLEMENTED",
+          "candidateCoordinates": "",
+          "realModelQuality": "NOT_RUN"
+        }
+      ],
+      "declaredGaps": "—",
+      "status": "CANDIDATE_ONLY_NO_FORMAL_DEPENDENCY_SUBSTITUTION"
+    },
+    {
+      "roleRef": "D047",
+      "originalId": "human/47",
+      "mission": "学习目标、内容、活动、评估、学习体验",
+      "requirements": [
+        "requirements/work-stack-v1/digital-humans/D047-learning-experience-designer.md"
+      ],
+      "workflowIds": [
+        "W028",
+        "W008",
+        "W006",
+        "W031"
+      ],
+      "skills": [
+        {
+          "stableId": "S062",
+          "name": "User Interview Planning",
+          "status": "FAIL",
+          "candidateCoordinates": "work-discovery-execution@1.2.0:user-interview-planning@1.2.0;work-product@1.0.0:user-interview-planning@1.0.0;work-product@1.1.0:user-interview-planning@1.0.0",
+          "realModelQuality": "NOT_RUN"
+        },
+        {
+          "stableId": "S042",
+          "name": "Content Strategy",
+          "status": "NOT_IMPLEMENTED",
+          "candidateCoordinates": "",
+          "realModelQuality": "NOT_RUN"
+        },
+        {
+          "stableId": "S043",
+          "name": "Content Creation",
+          "status": "NOT_IMPLEMENTED",
+          "candidateCoordinates": "",
+          "realModelQuality": "NOT_RUN"
+        },
+        {
+          "stableId": "S169",
+          "name": "Knowledge Synthesis",
+          "status": "FAIL",
+          "candidateCoordinates": "work-research@1.0.0:knowledge-synthesis-review@1.0.0;work-research@1.0.1:knowledge-synthesis-review@1.0.0",
+          "realModelQuality": "NOT_RUN"
+        },
+        {
+          "stableId": "S071",
+          "name": "Experiment Design",
+          "status": "FAIL",
+          "candidateCoordinates": "work-product@1.0.0:experiment-design@1.0.0;work-product@1.1.0:experiment-design@1.0.0",
+          "realModelQuality": "NOT_RUN"
+        },
+        {
+          "stableId": "S172",
+          "name": "Data Storytelling",
+          "status": "FAIL",
+          "candidateCoordinates": "work-research@1.0.0:data-storytelling@1.0.0;work-research@1.0.1:data-storytelling@1.0.0",
+          "realModelQuality": "NOT_RUN"
+        }
+      ],
+      "declaredGaps": "Assessment design; Learning objective taxonomy; Learning analytics",
+      "status": "CANDIDATE_ONLY_NO_FORMAL_DEPENDENCY_SUBSTITUTION"
+    }
+  ]
+}
