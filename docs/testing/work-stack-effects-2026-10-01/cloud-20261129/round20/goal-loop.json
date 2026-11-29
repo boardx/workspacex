@@ -1,0 +1,11 @@
+{
+  "goal": "GOAL-64 original64 real development and all authorized pre-release technical acceptance, not candidate count",
+  "taskTitle": "完成64数字人验收",
+  "existingManagedAutomation": "Automation_d4f602801d1081918e9b8670198e033d",
+  "updatedAndEnabledConfirmed": true,
+  "cadence": "HOURLY condition_watch, same cloud and branch; no concurrent writes when active/dirty/uncertain",
+  "goalComplete": false,
+  "futureRunSuccessNotClaimed": true,
+  "stopRule": "Only after all64 meet actual existing authorized technical criteria; retain human/release gates, no false fullRoleAcceptance",
+  "currentLoopActualWork": "R20 batch1 source+25 components+9 browser checkpoint followed by batch2 ordinary-member W029+10 browser; local commits preserved"
+}

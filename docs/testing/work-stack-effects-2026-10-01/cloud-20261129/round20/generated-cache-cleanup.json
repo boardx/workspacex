@@ -1,0 +1,10 @@
+{
+  "deletedOnlyOwnedInactiveGeneratedPaths": [
+    "/workspace/.tooling/cache/workspacex-r20-next-cache",
+    "/workspace/.tooling/cache/workspacex-r20b-next-cache",
+    "/workspace/workspacex/apps/web/.next-work-stack-browser"
+  ],
+  "sourceEvidenceAndToolingPreserved": true,
+  "noD005OrNativeImageOperation": true,
+  "uncachedReproduction": "browser-member-uncached.sh"
+}

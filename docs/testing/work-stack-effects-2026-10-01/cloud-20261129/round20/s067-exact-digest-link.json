@@ -1,0 +1,16 @@
+{
+  "versionId": "skill-version-1ec3c53f-a66e-4656-853e-78fdc8d7e834",
+  "semanticVersion": "1.1.0",
+  "immutableContentDigest": "127027d9899e8048282bf465ec4d33f56f076f7c94a0a1d31d5c6d8310d1c84e",
+  "sourceGateSubjectDigest": "sha256:127027d9899e8048282bf465ec4d33f56f076f7c94a0a1d31d5c6d8310d1c84e",
+  "equal": true,
+  "source": "s067-evidence/s067-import.json",
+  "mechanicalGatesPassed": [
+    "G0",
+    "G1",
+    "G2"
+  ],
+  "G2SuiteSampleCount": 0,
+  "professionalOrIndependentQualificationPassed": false,
+  "runtimeExecutions": 0
+}

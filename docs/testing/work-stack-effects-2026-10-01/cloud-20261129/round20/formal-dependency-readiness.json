@@ -1,0 +1,123 @@
+{
+  "sourceView": "roles/baseline.generated.json at R20 batch1 checkpoint5d078d",
+  "formallyDependencyQualifiedRoles": [],
+  "emptyCompositionDoesNotCountAsReady": true,
+  "selectedRoles": [
+    {
+      "roleRef": "D049",
+      "requirements": [
+        "requirements/work-stack-v1/digital-humans/D049-business-analyst.md"
+      ],
+      "workflowIds": [
+        "W052",
+        "W029",
+        "W009",
+        "W055"
+      ],
+      "skillInventory": [
+        {
+          "stableId": "S018",
+          "name": "Process Mapping",
+          "status": "FAIL",
+          "candidateCoordinates": "work-product@1.0.0:process-mapping@1.0.0;work-product@1.1.0:process-mapping@1.0.0",
+          "realModelQuality": "NOT_RUN"
+        },
+        {
+          "stableId": "S014",
+          "name": "Document Review",
+          "status": "NOT_IMPLEMENTED",
+          "candidateCoordinates": "",
+          "realModelQuality": "NOT_RUN"
+        },
+        {
+          "stableId": "S063",
+          "name": "Research Synthesis",
+          "status": "FAIL",
+          "candidateCoordinates": "work-discovery-execution@1.2.0:research-synthesis@1.2.0;work-product@1.0.0:research-synthesis@1.0.0;work-product@1.1.0:research-synthesis@1.0.0;work-research@1.0.0:research-synthesis@1.0.0;work-research@1.0.1:research-synthesis@1.0.0",
+          "realModelQuality": "NOT_RUN"
+        },
+        {
+          "stableId": "S012",
+          "name": "Decision Brief",
+          "status": "FAIL",
+          "candidateCoordinates": "work-research@1.0.0:decision-brief@1.0.0;work-research@1.0.1:decision-brief@1.0.0",
+          "realModelQuality": "NOT_RUN"
+        },
+        {
+          "stableId": "S141",
+          "name": "Project Planning",
+          "status": "BLOCKED",
+          "candidateCoordinates": "work-operations@1.0.0:project-planning@1.0.0",
+          "realModelQuality": "NOT_RUN"
+        },
+        {
+          "stableId": "S162",
+          "name": "KPI Design",
+          "status": "FAIL",
+          "candidateCoordinates": "work-product@1.0.0:kpi-design@1.0.0;work-product@1.1.0:kpi-design@1.0.0",
+          "realModelQuality": "NOT_RUN"
+        }
+      ],
+      "nativeCandidateOnly": true,
+      "availableNativeRuntimeDependencies": "Existing locked Node/Zod + real Files/PG/ObjectStore and existing project permission ports; tested, not a substitute for listed Skills/Workflows"
+    },
+    {
+      "roleRef": "D050",
+      "requirements": [
+        "requirements/work-stack-v1/digital-humans/D050-process-analyst.md"
+      ],
+      "workflowIds": [
+        "W055",
+        "W059",
+        "W052",
+        "W056"
+      ],
+      "skillInventory": [
+        {
+          "stableId": "S018",
+          "name": "Process Mapping",
+          "status": "FAIL",
+          "candidateCoordinates": "work-product@1.0.0:process-mapping@1.0.0;work-product@1.1.0:process-mapping@1.0.0",
+          "realModelQuality": "NOT_RUN"
+        },
+        {
+          "stableId": "S011",
+          "name": "Root Cause Analysis",
+          "status": "BLOCKED",
+          "candidateCoordinates": "work-resolution@1.0.0:root-cause-analysis@1.0.0",
+          "realModelQuality": "NOT_RUN"
+        },
+        {
+          "stableId": "S156",
+          "name": "Continuous Improvement",
+          "status": "BLOCKED",
+          "candidateCoordinates": "work-operations@1.0.0:continuous-improvement@1.0.0",
+          "realModelQuality": "NOT_RUN"
+        },
+        {
+          "stableId": "S162",
+          "name": "KPI Design",
+          "status": "FAIL",
+          "candidateCoordinates": "work-product@1.0.0:kpi-design@1.0.0;work-product@1.1.0:kpi-design@1.0.0",
+          "realModelQuality": "NOT_RUN"
+        },
+        {
+          "stableId": "S148",
+          "name": "Process Documentation",
+          "status": "BLOCKED",
+          "candidateCoordinates": "work-operations@1.0.0:process-documentation@1.0.0",
+          "realModelQuality": "NOT_RUN"
+        },
+        {
+          "stableId": "S164",
+          "name": "Data Visualization",
+          "status": "FAIL",
+          "candidateCoordinates": "work-research@1.0.0:data-visualization-report@1.0.0;work-research@1.0.1:data-visualization-report@1.0.0",
+          "realModelQuality": "NOT_RUN"
+        }
+      ],
+      "nativeCandidateOnly": true,
+      "availableNativeRuntimeDependencies": "Existing locked Node/Zod + real Files/PG/ObjectStore and existing project permission ports; tested, not a substitute for listed Skills/Workflows"
+    }
+  ]
+}

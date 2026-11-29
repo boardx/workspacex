@@ -1,0 +1,9 @@
+{
+  "sourceCommit": "fed786457f0b92c554b8a94b236ec021a7c853a9",
+  "memberTestCommit": "e065b0d4c81044aacd48e630181a43444cf2aed5",
+  "seedPath": "/workspace/.tooling/cache/workspacex-r20-next-cache/build.gB3SM2BU",
+  "seedBuildId": "aeR6CyvVlLOa3cvYUv0tm",
+  "seedBuildManifestSHA256": "0179d2d34de7f2ba6aca1813d3610ceae094d6bb7288f04bbf27b7d414673c11",
+  "runtimeSourceDiff": "",
+  "scope": "Copy completed compiler cache to newly allocated per-run cache; no service reuse; fresh database/API/build/checks/browser. User is a regular fixture member; no policy/threshold change."
+}

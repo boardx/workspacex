@@ -1,0 +1,27 @@
+{
+  "base": "138bd9d000f43c96d38ee8090534afc7dd81a5d1",
+  "componentAndInitialBrowserSource": "fed786457f0b92c554b8a94b236ec021a7c853a9",
+  "initialEvidenceCheckpoint": "5d078d552ec8d60093accc9dbeccb7c8433519fc",
+  "finalTestedCommit": "e065b0d4c81044aacd48e630181a43444cf2aed5",
+  "runtimeDiffAfterFreeze": [],
+  "oldVersionProductionPinPermissionPolicyAndEvalSuitesDiff": [],
+  "unchangedPaths": [
+    "skills/work-product",
+    "skills/starter-packs/work-product",
+    "apps/api/src/domain/agent/official-role-skill-coordinates.generated.ts",
+    "apps/api/src/application/security",
+    "apps/api/src/application/workflow/effect-permission-recheck.ts",
+    "apps/api/src/domain/work-eval/gate-policy.ts",
+    "apps/api/src/application/agent-run/tool-execution-authority.ts",
+    "evals/work-stack"
+  ],
+  "protectedOriginalBranch": "12390756e732057dd459030f4bd5ba6fe3614e76",
+  "runningContainers": [],
+  "manuallyViewed": [
+    "D049-01-business-result.png",
+    "D050-01-business-result.png",
+    "R20-member-PRD-after-isolation-check.png"
+  ],
+  "fullRoleAcceptance": 0,
+  "releaseEligible": false
+}

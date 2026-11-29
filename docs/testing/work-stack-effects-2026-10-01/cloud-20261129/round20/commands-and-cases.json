@@ -1,0 +1,35 @@
+{
+  "testedCommit": "e065b0d4c81044aacd48e630181a43444cf2aed5",
+  "browserCommit": "e065b0d4c81044aacd48e630181a43444cf2aed5",
+  "commands": [
+    {
+      "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash browser-member.sh",
+      "exitCode": 0,
+      "tests": 10,
+      "scope": "9 regression cases plus ordinary-member W029. Real browser/API/PG/Files, controlled model upstream; no new S0671.1 runtime/G3/G5 or real external services claim"
+    },
+    {
+      "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash components.sh",
+      "exitCode": 0,
+      "tests": 25,
+      "executedAtCommit": "fed786457f0b92c554b8a94b236ec021a7c853a9",
+      "scope": "API/contract/Skill runtime-source bytes unchanged through final member test; not an invocation at later SHA"
+    },
+    {
+      "command": "check-all-work-skill-schemas.ts --output [report]",
+      "exitCode": 1,
+      "scope": "Actual authoritative200 machine scan, not200 Runtime; old invalid packages and missing packages persist"
+    },
+    {
+      "command": "API typecheck/lint, Web typecheck/build, inventory and role checks",
+      "exitCode": 0,
+      "scope": "Exact individual logs retained"
+    }
+  ],
+  "browserRawFiles": {
+    "traces": 10,
+    "pngIncludingAttachmentDuplicates": 200
+  },
+  "sourceEquivalenceEvidence": "member-source-equivalence.json",
+  "batch1": "batch1/browser-summary.json;9/9 at fed7864;overlaps final10, not cumulative tests or roles"
+}
