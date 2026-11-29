@@ -319,7 +319,9 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, deviceId,
           // A new socket cannot finalize the previous socket's last visible words.
           // Keep that snapshot once, before accepting deltas from the replacement socket.
           if (!discardRef.current && partialRef.current !== "") {
-            committedRef.current = appendTranscript(committedRef.current, partialRef.current);
+            if (reason !== "AUDIO_FORMAT_REJECTED") {
+              committedRef.current = appendTranscript(committedRef.current, partialRef.current);
+            }
             partialRef.current = "";
             setSegments((s) => ({ ...s, committedText: committedRef.current, partialText: "" }));
             onTranscriptRef.current(appendTranscript(baseTextRef.current, committedRef.current));
