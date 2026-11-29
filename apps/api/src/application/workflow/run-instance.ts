@@ -15,7 +15,7 @@
  * 续跑，重进该阶段时看到已批准的门才执行工作；阶段内副作用照常走 effect-gateway 重查权限。
  * 被拒绝（前向 onDenyStageId）越过的阶段只记 skipped，不执行工作、不产生 effect receipt。
  */
-import type { PinnedSkillVersion, WorkflowInstanceStatus } from "@repo/contracts/workflow-runtime";
+import type { PinnedSkillVersion, WorkflowInstanceStatus, WorkflowStageFailureKind } from "@repo/contracts/workflow-runtime";
 import { EffectInFlightError, EffectPermissionBlockedError, type EffectGateway } from "./effect-gateway";
 import { defaultGatePreview, deriveGates, gateIdOf, skippedByDenial, type GateEffectPreview } from "./human-gate-state";
 import { isTerminal } from "./instance-projection";
@@ -316,7 +316,7 @@ function isControlFlowError(e: unknown): boolean {
 }
 
 /** 失败分类（写进事件 data，给界面挑友好文案）；只看错误码，不读 message。 */
-export type StageFailureKind = "content_not_configured" | "provider_not_configured" | "model_call_failed" | "skill_output_invalid" | "unknown";
+export type StageFailureKind = WorkflowStageFailureKind;
 
 export function failureKindOf(e: unknown): StageFailureKind {
   let cur: unknown = e;

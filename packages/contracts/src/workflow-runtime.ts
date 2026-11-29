@@ -232,11 +232,16 @@ export const WorkflowGateView = z
   })
   .strict();
 
+/** Sanitized persisted stage failure category, never raw provider/user error text. */
+export const WorkflowStageFailureKind = z.enum(["content_not_configured", "provider_not_configured", "model_call_failed", "skill_output_invalid", "unknown"]);
+export type WorkflowStageFailureKind = z.infer<typeof WorkflowStageFailureKind>;
+
 export const WorkflowStageView = z
   .object({
     stageId: WorkflowStageId,
     title: z.string().min(1),
     status: WorkflowStageStatus,
+    failureKind: WorkflowStageFailureKind.nullable().optional(),
     attempt: z.number().int().positive(),
     pinnedSkills: z.array(PinnedSkillVersion),
     /** 业务产出链接（workflow_stage_outputs 指针）。 */

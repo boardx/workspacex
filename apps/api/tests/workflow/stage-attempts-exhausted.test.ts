@@ -1,3 +1,4 @@
+import {WorkflowStageView} from '@repo/contracts/workflow-runtime';
 /**
  * E9 —— 阶段工作失败：未到 maxAttempts 记 stage_retried 并冒泡（lease 保留待接管）；到上限或
  * 不可重试（MODEL_PROVIDER_NOT_CONFIGURED）→ stage_failed + 实例终态 failed（stage_attempts_exhausted）。
@@ -81,6 +82,17 @@ describe("E9 stage attempts exhausted", () => {
     expect(s.events.find(e => e.type === "stage_failed")?.data).toMatchObject({attempt:1,failureKind:"content_not_configured"});
     expect(s.events.filter(e => e.type === "stage_retried")).toHaveLength(0);
     expect(s.projection().status).toBe("failed");
+    expect(s.projection().stages[0]?.failureKind).toBe("content_not_configured");
+  });
+
+  it("reads historical stage snapshots and never projects arbitrary failure details", async () => {
+    const s=setup(1,()=>new CodedError("WORKFLOW_CONTENT_EXECUTOR_NOT_CONFIGURED"));
+    await runInstance(s.deps,s.lease);
+    const p=s.projection();const {failureKind:_kind,...historical}=p.stages[0]!;
+    expect(WorkflowStageView.safeParse(historical).success).toBe(true);
+    s.events.find(e=>e.type==='stage_failed')!.data.failureKind={private:'must-not-leak'};
+    expect(s.projection().stages[0]?.failureKind).toBeUndefined();
+    expect(JSON.stringify(s.projection())).not.toContain('must-not-leak');
   });
 
   it("fails immediately on a non-retryable provider-not-configured error", async () => {

@@ -311,7 +311,7 @@ describe("CT06 · 产品线端到端（生产合成 + HTTP）：问题到 PRD（
     expect(response.status).toBe(201);
     const id=response.body.instanceId;
     const first=WorkflowInstanceProjection.parse((await settled(id)).body);
-    expect(first.status).toBe("failed");expect(first.stages.find(s=>s.stageId==='intake')?.status).toBe('failed');
+    expect(first.status).toBe("failed");expect(first.stages.find(s=>s.stageId==='intake')).toMatchObject({status:'failed',failureKind:'content_not_configured'});
     expect(first.openGate).toBeNull();expect(first.effects).toEqual([]);expect(modelCalls).toEqual([]);
     const events=await asApp(ORG,c=>c.query("SELECT type,data FROM workflow_events WHERE instance_id=$1",[id]));
     expect(events.rows.find(r=>r.type==='stage_failed')?.data).toMatchObject({attempt:1,failureKind:'content_not_configured'});

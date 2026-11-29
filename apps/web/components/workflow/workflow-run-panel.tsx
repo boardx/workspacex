@@ -202,7 +202,7 @@ export function WorkflowRunPanel(props: WorkflowRunPanelProps) {
   const terminal = TERMINAL.has(p.status);
   const failedStage = p.status === "failed" ? [...p.stages].reverse().find((s) => s.status === "failed") ?? null : null;
   const failureKindHint = failedStage
-    ? stageFailureKindText([...log].reverse().find((e) => e.payload.event === "stage_failed" && e.payload.stageId === failedStage.stageId)?.payload.data.failureKind)
+    ? stageFailureKindText(failedStage.failureKind ?? [...log].reverse().find((e) => e.payload.event === "stage_failed" && e.payload.stageId === failedStage.stageId)?.payload.data.failureKind)
     : null;
 
   const name = workflowDisplayName(p.workflowKey);

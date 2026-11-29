@@ -8,6 +8,7 @@
 import {
   WORKFLOW_TERMINAL_STATUSES,
   WorkflowEffectProvenance,
+  WorkflowStageFailureKind,
   type WorkflowDefinitionVersionView,
   type WorkflowInstanceProjection,
   type WorkflowInstanceStatus,
@@ -66,16 +67,22 @@ export function buildProjection(
     stage.attempt = Math.max(stage.attempt, attempt);
     if (e.type === "stage_started") {
       stage.status = "running";
+      delete stage.failureKind;
       stage.startedAt ??= e.createdAt;
     } else if (e.type === "stage_succeeded") {
+      delete stage.failureKind;
       // WF05：拒绝后被 onDenyStageId 越过的阶段记 skipped（data.skipped），不是真的成功。
       stage.status = e.data.skipped === true ? "skipped" : "succeeded";
       stage.finishedAt = e.createdAt;
     } else if (e.type === "stage_retried") {
+      delete stage.failureKind;
       // E9：失败后等待重试——阶段仍在进行，attempt 已由上面按 data.attempt 抬高。
       stage.status = "running";
     } else if (e.type === "stage_failed") {
       stage.status = "failed";
+      const failure = WorkflowStageFailureKind.safeParse(e.data.failureKind);
+      if (failure.success) stage.failureKind = failure.data;
+      else delete stage.failureKind;
       stage.reasonCode = e.reasonCode;
       stage.finishedAt = e.createdAt;
     } else if (e.type === "effect_blocked") {
