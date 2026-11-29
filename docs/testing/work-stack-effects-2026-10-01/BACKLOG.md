@@ -1073,3 +1073,5 @@ S067只读于2026-11-29T21:22:45.272Z，见round38/s067-current-gates.json及s06
 R38首次浏览器真实红灯：7pass/1fail/1skip，退出1；D011发起前目录version期望2/实际4。前序R24/R27在同一合成组织显式发布了修订专用v3/v4，v4要求sourceInstanceId/expectedVersionId/人工requirementTexts/openQuestions，不是原生草稿v2升级。保留browser-first-failure-summary、截图/trace、原日志，不把4改成2强行POST、不降低断言、不扩权限。默认v2入口验证重排到显式发布修订定义之前，之后照常回归v3/v4；首次失败中未创建D011业务实例。限定本次正向若通过只证明新隔离组织默认v2链，修订定义发布后最新目录遮蔽草稿选择的可用性缺口保留，不能假称v4正常草稿入口已过。重新冻结与同组验证，进度未提高。
 
 R38第二次浏览器：D011默认v2真实成员路径已通过（原回执/trace保留），全组仍7pass/1fail/1skip、退出1；失败在后续D003/W030 canonical回归。旧测试按最近v2/v3取源，新增D011后拿到D011链，W030正常拒绝D011，不能改权限消红。修正R24与R27测试源SQL明确匹配官方D003 avatar/组织/版本/发起人，保持原回归角色职责；保留browser-second-failure、原D011成功证据，不提前报全组绿。应用API/方法源码与47/47受测冻结一致，本次只改Web测试的数据归属，API组件不重复冒称新增。剩余目录版本选择限制继续保留。
+
+R38第三次浏览器8pass/1fail/0skip、退出1：D011与D003产品链均通过，末尾旧项目审计用例的F.member没有项目成员关系，产品正确403，未呈现审计卡。旧组曾隐式靠候选用例建立该关系，本轮不扩候选遂暴露测试依赖。显式复用已存在normal facilitator API合成成员前置（projectRole=member、isHost=false，仅该测试项目；不改组织角色/产品权限/外工作区拒绝），不是给D011开放W030。第三次原summary/trace保留；独立report.errors只是max-fail早停通知，非另一项未捕获产品异常。API47条受测源码未改，仅Web测试前置修正。

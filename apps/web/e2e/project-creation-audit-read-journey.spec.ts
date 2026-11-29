@@ -1,3 +1,4 @@
+import {ensureCandidateProjectMember as ensureSyntheticProjectMember} from './support/candidate-project-member';
 import {test,expect,type Page} from '@playwright/test';
 import {project as P} from '@repo/contracts';
 import * as C from '@repo/contracts/project-creation-audit';
@@ -10,6 +11,7 @@ async function login(p:Page,email:string,password:string){await p.goto('/login')
 async function facts(){const {Client}=createRequire(resolve(process.cwd(),'../api/package.json'))('pg');expect(process.env.WORKSPACEX_DB).toMatch(/^wsx_/);expect(process.env.PGHOST).toBe('127.0.0.1');const db=new Client({host:process.env.PGHOST,port:Number(process.env.PGPORT),database:process.env.WORKSPACEX_DB,user:process.env.MIGRATION_DB_USER??'postgres',password:process.env.MIGRATION_DB_PASSWORD??'postgres_dev'});await db.connect();try{return (await db.query("SELECT id::text,actor_id,target_id,at,detail FROM provenance_events WHERE org_id=$1 AND type='project-created' ORDER BY id",[F.orgId])).rows;}finally{await db.end();}}
 test.setTimeout(180_000);
 test('ordinary project member sees honest missing creation record and real new record; read/reload has no backfill and foreign reader refuses',async({page,browser},info)=>{
+ await ensureSyntheticProjectMember(browser,info);
  await login(page,F.memberEmail,F.memberPassword);const before=await facts();expect(before.filter((r:{target_id:string})=>r.target_id===F.projectId)).toEqual([]);
  await page.goto(`/projects/${F.projectId}?org=${F.orgId}`);await expect(page.getByTestId('project-creation-audit')).toContainText('缺少原始创建审计记录');const missing=C.Output.parse((await api(page,C.read.path.replace(':projectId',F.projectId))).body);expect(missing).toEqual({projectId:F.projectId,status:'missing',eventId:null,recordedAt:null});await shot(page,info,'R28-legacy-audit-missing-not-fabricated');await page.reload();await expect(page.getByTestId('project-creation-audit')).toContainText('不补造、不回写');expect(await facts()).toEqual(before);
  const body={orgId:F.orgId,name:'R28 genuine creation audit readonly',kind:'workshop',blueprintVersionId:null};const r=await api(page,P.operations.createProject.path,'POST',body);expect(r.status).toBe(201);const created=P.operations.createProject.out.parse(r.body),afterCreate=await facts();expect(afterCreate.filter((r:{target_id:string})=>r.target_id===created.id)).toHaveLength(1);
