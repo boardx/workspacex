@@ -1,0 +1,74 @@
+{
+  "originalId": "human/61",
+  "input": {
+    "policyQuestion": "Compare three synthetic office-access policies",
+    "options": [
+      {
+        "id": "p1",
+        "cost": 10,
+        "coverage": 60
+      },
+      {
+        "id": "p2",
+        "cost": 18,
+        "coverage": 85
+      },
+      {
+        "id": "p3",
+        "cost": 28,
+        "coverage": 93
+      }
+    ],
+    "budget": 20,
+    "sources": [
+      "synthetic:budget-01",
+      "synthetic:stakeholders-01"
+    ]
+  },
+  "output": {
+    "roleRef": "D061",
+    "status": "draft",
+    "humanReviewRequired": true,
+    "options": [
+      {
+        "id": "p1",
+        "cost": 10,
+        "coverage": 60,
+        "withinDeclaredBudget": true,
+        "budgetGap": 0,
+        "dominatedBy": []
+      },
+      {
+        "id": "p2",
+        "cost": 18,
+        "coverage": 85,
+        "withinDeclaredBudget": true,
+        "budgetGap": 0,
+        "dominatedBy": []
+      },
+      {
+        "id": "p3",
+        "cost": 28,
+        "coverage": 93,
+        "withinDeclaredBudget": false,
+        "budgetGap": 8,
+        "dominatedBy": []
+      }
+    ],
+    "highestCoverageWithinDeclaredBudget": [
+      "p2"
+    ],
+    "unknownImpacts": [
+      "equity",
+      "implementation_risk",
+      "legal_constraints"
+    ],
+    "sources": [
+      "synthetic:budget-01",
+      "synthetic:stakeholders-01"
+    ],
+    "markdown": "# 政策选项备忘录（待人工审核）\n\n问题：Compare three synthetic office-access policies\n\n声明预算：20；成本单位须由使用者核实。覆盖率为输入声明百分比，未独立验证。\n\n| 选项 | 成本 | 覆盖率 | 预算内 | 预算缺口 | 被支配于 |\n|---|---|---|---|---|---|\n| p1 | 10 | 60% | 是 | 0 |  |\n| p2 | 18 | 85% | 是 | 0 |  |\n| p3 | 28 | 93% | 否 | 8 |  |\n\n预算内声明覆盖率最高：p2。这不是政策批准或建议自动采纳。\n\n待核：公平性、执行风险、法律约束及其他未提供的影响均未知；不得将缺失影响视为零。\n\n声明来源（未抓取/认证）：synthetic:budget-01, synthetic:stakeholders-01\n",
+    "contentHash": "7d445b496f56cbc5e09782dbf1f38164cb72f6d2e6c8311cfe0d7eaae676c8c2"
+  },
+  "scope": "LOCAL_DOMAIN_COMPONENT_ONLY; no role UI, installed Skill, workflow or native artifact-store evidence"
+}

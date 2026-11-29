@@ -8,3 +8,7 @@ export async function requestToolBindings(agentId:string,names:readonly string[]
  const body=C.operations.setToolWhitelist.in.parse({agentId,entries:names.map(toolFullName=>({toolFullName,requested:true}))});
  return C.operations.setToolWhitelist.out.parse(await apiRequest(C.operations.setToolWhitelist.path.replace(':agentId',encodeURIComponent(agentId)),{method:'PUT',body}));
 }
+export async function decideToolBinding(input:z.infer<typeof C.operations.decideElevationRequest.in>){
+ const body=C.operations.decideElevationRequest.in.parse(input);
+ return C.operations.decideElevationRequest.out.parse(await apiRequest(C.operations.decideElevationRequest.path.replace(':agentId',encodeURIComponent(input.agentId)),{method:'POST',body}));
+}

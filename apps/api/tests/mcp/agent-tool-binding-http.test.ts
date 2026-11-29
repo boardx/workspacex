@@ -54,3 +54,39 @@ it('candidate filtering is tenant-bound and newly requested names cannot inherit
  const pending=requestedBindings([tool],[{toolFullName:'mcp:other.old',state:'已准',elevationDecision:{verdict:'准',reason:'old',securityReviewerSig:'s',orgAdminSig:'a'}}]);expect(pending.entries[0]).toMatchObject({state:'越权申请待确认',elevationDecision:null});
  const half=requestedBindings([tool],[{toolFullName:tool,state:'已准',elevationDecision:{verdict:'准',reason:'incomplete',securityReviewerSig:'s',orgAdminSig:null}}]);expect(half.elevationRequests).toBe(1);expect(whitelistEntryGrants(half.entries[0]!)).toBe(false);
 });
+const decide=(actor:string,role:'securityReviewer'|'orgAdmin',verdict:'准'|'否'='准',actorId=actor,id=agent)=>fetch(`${base}/agents/${id}/elevation-requests/decide`,{method:'POST',headers:headers(actor),body:JSON.stringify({agentId:id,toolFullName:tool,verdict,reason:'Synthetic independent review',signature:{role,actorId}})});
+async function assign(actor:string,reviewerFunction:'security-reviewer'|'methodology-reviewer'){
+ const r=await fetch(`${base}/organizations/${org}/members/${actor}/skill-reviewer-function`,{method:'POST',headers:headers(),body:JSON.stringify({orgId:org,userId:actor,reviewerFunction})});expect(r.status,await r.text()).toBe(201);
+}
+async function reviewAudits(){return asApp(org,async c=>(await c.query("SELECT actor_id,detail FROM provenance_events WHERE org_id=$1 AND target_id=$2 AND detail->>'action'='tool-binding-reviewed' ORDER BY at",[org,agent])).rows);}
+it('normal assigned security reviewer and independent administrator persist both signatures; one signature never grants',async()=>{
+ expect((await request(selected)).status).toBe(200);await assign('member','security-reviewer');
+ const first=await decide('member','securityReviewer');expect(first.status).toBe(200);expect(await first.json()).toMatchObject({securityReviewerSig:'member',orgAdminSig:null,effective:false});expect(whitelistEntryGrants((await state()).agent.tool_whitelist[0])).toBe(false);
+ const second=await decide('reviewer','orgAdmin');expect(second.status).toBe(200);expect(await second.json()).toMatchObject({securityReviewerSig:'member',orgAdminSig:'reviewer',effective:true});expect(whitelistEntryGrants((await state()).agent.tool_whitelist[0])).toBe(true);
+ expect(await reviewAudits()).toMatchObject([{actor_id:'member',detail:{effective:false,requesterId:'admin'}},{actor_id:'reviewer',detail:{effective:true,requesterId:'admin'}}]);
+ const read=await fetch(`${base}/agents/${agent}`,{headers:headers('member')});expect(read.status).toBe(200);expect(await read.json()).toMatchObject({toolWhitelist:[{state:'已准',elevationDecision:{securityReviewerSig:'member',orgAdminSig:'reviewer'}}]});
+});
+it('unassigned, wrong-duty, forged identity and request self-review are rejected without mutation',async()=>{
+ await request(selected);const before=await state();expect((await decide('member','securityReviewer')).status).toBe(403);await assign('member','methodology-reviewer');expect((await decide('member','securityReviewer')).status).toBe(403);expect((await decide('reviewer','orgAdmin','准','admin')).status).toBe(403);expect((await decide('admin','orgAdmin')).status).toBe(403);expect(await state()).toEqual(before);expect(await reviewAudits()).toEqual([]);
+});
+it('changing duties cannot let a natural person fill both signing slots',async()=>{
+ await request(selected);await assign('reviewer','security-reviewer');expect((await decide('reviewer','securityReviewer')).status).toBe(200);
+ const revoke=await fetch(`${base}/organizations/${org}/members/reviewer/skill-reviewer-function/revoke`,{method:'POST',headers:headers(),body:JSON.stringify({orgId:org,userId:'reviewer'})});expect(revoke.status).toBe(201);
+ const before=await state();const r=await decide('reviewer','orgAdmin');expect(r.status).toBe(403);expect(await r.json()).toMatchObject({reasonCode:'SELF_REVIEW_FORBIDDEN'});expect(await state()).toEqual(before);expect(await reviewAudits()).toHaveLength(1);
+});
+it('a different admin resaving an existing request cannot change its original requester',async()=>{
+ await request(selected);await request(selected,'reviewer');const before=await state();expect((await decide('admin','orgAdmin')).status).toBe(403);expect(await state()).toEqual(before);
+});
+it('independent refusal is final, and a changed schema cannot receive a second signature',async()=>{
+ await request(selected);await assign('member','security-reviewer');expect((await decide('member','securityReviewer','否')).status).toBe(200);expect((await state()).agent.tool_whitelist[0].state).toBe('已否');expect((await decide('reviewer','orgAdmin')).status).toBe(409);
+ await request([]);await request(selected);expect((await decide('member','securityReviewer')).status).toBe(200);const before=await state();await asApp(org,c=>c.query("UPDATE mcp_tools SET schema_fingerprint='new-schema' WHERE org_id=$1",[org]));const r=await decide('reviewer','orgAdmin');expect(r.status).toBe(409);expect(await r.json()).toMatchObject({reasonCode:'TOOL_SIGNATURE_CHANGED'});expect(await state()).toEqual(before);
+});
+it('review cannot probe cross-tenant agents or approve entries lacking a genuine request receipt',async()=>{
+ expect((await decide('reviewer','orgAdmin','准','reviewer','foreign-agent')).status).toBe(404);
+ await asApp(org,c=>c.query('UPDATE agents SET tool_whitelist=$3::jsonb WHERE org_id=$1 AND id=$2',[org,agent,JSON.stringify([{toolFullName:tool,state:'越权申请待确认',elevationDecision:null}])]));const before=await state();const r=await decide('reviewer','orgAdmin');expect(r.status).toBe(409);expect(await r.json()).toMatchObject({reasonCode:'REQUEST_NOT_FOUND'});expect(await state()).toEqual(before);
+});
+it('a revoked first signer cannot be carried into an effective second signature',async()=>{
+ await request(selected);await assign('member','security-reviewer');expect((await decide('member','securityReviewer')).status).toBe(200);
+ const revoke=await fetch(`${base}/organizations/${org}/members/member/skill-reviewer-function/revoke`,{method:'POST',headers:headers(),body:JSON.stringify({orgId:org,userId:'member'})});expect(revoke.status).toBe(201);
+ const before=await state();const r=await decide('reviewer','orgAdmin');expect(r.status).toBe(403);expect(await r.json()).toMatchObject({reasonCode:'WRONG_REVIEW_FUNCTION'});expect(await state()).toEqual(before);
+});

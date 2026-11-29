@@ -1,5 +1,6 @@
 "use client";
 
+import { ToolBindingReviewPanel } from "@/components/agent/tool-binding-review-panel";
 import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/shell/app-shell";
 import { AgentDetail } from "@/components/agent/agent-detail";
@@ -18,6 +19,7 @@ export default function AgentDetailPage({ params }: { params: { id: string } }) 
         agentId={decodeURIComponent(params.id)}
         onStartChat={(agentId, prefill) => router.push(agentChatHref(agentId, prefill))}
       />
+      <ToolBindingReviewPanel key={params.id} agentId={decodeURIComponent(params.id)} />
     </AppShell>
   );
 }

@@ -1885,6 +1885,13 @@ export const operations = {
       "SELF_REVIEW_FORBIDDEN",
       "COUNTERSIGN_MISSING",
       "REVIEW_REASON_REQUIRED",
+      "ROLE_INSUFFICIENT",
+      "AGENT_NOT_FOUND",
+      "SIGNATURE_ACTOR_MISMATCH",
+      "REQUEST_NOT_FOUND",
+      "REQUEST_STATE_CONFLICT",
+      "MCP_SERVER_ISOLATED",
+      "TOOL_SIGNATURE_CHANGED",
     ] as const,
   },
 

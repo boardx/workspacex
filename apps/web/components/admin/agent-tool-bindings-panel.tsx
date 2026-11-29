@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import Link from 'next/link';
 import {Button} from '@/components/ui/button';
 import {getAgentCapabilityGraph} from '@/lib/live-agent-capability-graph';
 import {listMcpServers} from '@/lib/live-mcp-admin';
@@ -35,6 +36,7 @@ export function AgentToolBindingsPanel({agentId}:{agentId:string}){
    {currentData.tools.length===0?<p data-testid="agent-tool-bindings-empty" className="text-12 text-muted-foreground">当前组织没有可申请的只读工具。请先连接并评审服务器。</p>:currentData.tools.map(tool=><label key={tool.fullName} className="flex items-center gap-2 text-12"><input type="checkbox" data-testid={`agent-tool-binding-${tool.fullName}`} checked={selected.has(tool.fullName)} disabled={saving||!currentData.available.has(tool.fullName)} onChange={e=>setSelected(old=>{const next=new Set(old);if(e.target.checked)next.add(tool.fullName);else next.delete(tool.fullName);return next;})}/><span>{tool.fullName}{currentData.available.has(tool.fullName)?'':' · 服务器未就绪'}</span></label>)}
    <Button type="button" data-testid="agent-tool-bindings-save" disabled={saving||!!error||currentData.tools.length===0} onClick={()=>void save()}>{saving?'保存中…':'保存绑定申请'}</Button>
   </>:null}
+  <Link href={`/agent/${encodeURIComponent(agentId)}`} className="text-12 underline">查看申请并按已分配职能会签</Link>
   {notice?<p role="status" data-testid="agent-tool-bindings-notice" className="text-12">{notice}</p>:null}
  </section>;
 }

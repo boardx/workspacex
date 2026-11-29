@@ -74,7 +74,7 @@ import {
   whiteboardImport,
   whiteboard,
 } from "@repo/contracts";
-import type { z } from "zod";
+import { z } from "zod";
 import type { Response } from "express";
 import { errorDetailOf, LOGGER_PORT, type LoggerPort } from "../../application/ports/logger.port";
 import { ERROR_LOG_PORT, type ErrorLogPort } from "../../application/ports/error-log.port";
@@ -418,6 +418,9 @@ function permissionReasonOf(exception: HttpException): { reasonCode?: string; cu
    *
    * ⚠ 该枚举本身仍标注**未签核**（ADR-023，草案登记在 #595）。
    */
+  const elevationReview = z.enum(agentRuntime.operations.decideElevationRequest.err).safeParse(raw);
+  if (elevationReview.success) return { reasonCode: elevationReview.data };
+
   const agentSkillPins = agentRuntime.AgentSkillPinsError.safeParse(raw);
   if (agentSkillPins.success) return { reasonCode: agentSkillPins.data };
 
