@@ -1,0 +1,1415 @@
+{
+  "issue": 7124,
+  "baselineCommit": "dd17285540569137d2ac42777f8c4fb98c83f3ab",
+  "protocol": "rounds-11-30.md",
+  "measurement": "Chromium；每轮在两种宽度各测一次。失败样本的 completionSteps 为 null。步骤包含约定起点后的用户输入；不含准备、等待和断言。",
+  "scope": "生产 UI 组件；按场景使用内存 Yjs、模拟 API、路由或剪贴板。数据不代表真实用户抽样、正式环境持久化或竞品成绩。",
+  "notes": {
+    "round26": "基线借助全选和粘贴达到字号终点；直接逐字键入基线失败，结果另存于 directTypingCountercheck。",
+    "round29": "两次名单起点均为第一人高亮。基线正文为空，终态有正文，故以是否离开名单为焦点终点；最终下一控件名称须结合正文状态。",
+    "round30": "保留夹具路径以核对每次复制的值；这些路径不含实际访问凭据。"
+  },
+  "summary": {
+    "before": {
+      "completed": 16,
+      "withinBudget": 0,
+      "attempts": 40
+    },
+    "after": {
+      "completed": 40,
+      "withinBudget": 40,
+      "attempts": 40
+    },
+    "comparableCompletions": {
+      "pairs": 16,
+      "beforeSteps": 112,
+      "afterSteps": 60
+    }
+  },
+  "samples": [
+    {
+      "round": 11,
+      "task": "保留归档范围清除搜索与筛选",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "stepBudget": 1,
+      "before": {
+        "completed": false,
+        "completionSteps": null,
+        "withinBudget": false,
+        "observation": {
+          "stoppedAt": "No one-step recovery control"
+        }
+      },
+      "after": {
+        "completed": true,
+        "completionSteps": 1,
+        "withinBudget": true,
+        "observation": {
+          "activeArchiveFilter": "archived",
+          "visibleBoard": "归档白板",
+          "focusedControl": "board-search",
+          "query": ""
+        }
+      }
+    },
+    {
+      "round": 11,
+      "task": "保留归档范围清除搜索与筛选",
+      "viewport": {
+        "width": 390,
+        "height": 900
+      },
+      "stepBudget": 1,
+      "before": {
+        "completed": false,
+        "completionSteps": null,
+        "withinBudget": false,
+        "observation": {
+          "stoppedAt": "No one-step recovery control"
+        }
+      },
+      "after": {
+        "completed": true,
+        "completionSteps": 1,
+        "withinBudget": true,
+        "observation": {
+          "activeArchiveFilter": "archived",
+          "visibleBoard": "归档白板",
+          "focusedControl": "board-search",
+          "query": ""
+        }
+      }
+    },
+    {
+      "round": 12,
+      "task": "改名失败后原窗口重试",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "stepBudget": 5,
+      "before": {
+        "completed": false,
+        "completionSteps": null,
+        "withinBudget": false,
+        "observation": {
+          "stoppedAt": "Error outside modal",
+          "actionsBeforeStop": 4
+        }
+      },
+      "after": {
+        "completed": true,
+        "completionSteps": 5,
+        "withinBudget": true,
+        "observation": {
+          "alertInsideDialog": true,
+          "retainedInput": "第二版",
+          "visibleBoardAfterRetry": "第二版"
+        }
+      }
+    },
+    {
+      "round": 12,
+      "task": "改名失败后原窗口重试",
+      "viewport": {
+        "width": 390,
+        "height": 900
+      },
+      "stepBudget": 5,
+      "before": {
+        "completed": false,
+        "completionSteps": null,
+        "withinBudget": false,
+        "observation": {
+          "stoppedAt": "Error outside modal",
+          "actionsBeforeStop": 4
+        }
+      },
+      "after": {
+        "completed": true,
+        "completionSteps": 5,
+        "withinBudget": true,
+        "observation": {
+          "alertInsideDialog": true,
+          "retainedInput": "第二版",
+          "visibleBoardAfterRetry": "第二版"
+        }
+      }
+    },
+    {
+      "round": 13,
+      "task": "搜索标签并保留原绑定",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "stepBudget": 5,
+      "before": {
+        "completed": false,
+        "completionSteps": null,
+        "withinBudget": false,
+        "observation": {
+          "stoppedAt": "24 items, no search field",
+          "actionsBeforeStop": 2
+        }
+      },
+      "after": {
+        "completed": true,
+        "completionSteps": 5,
+        "withinBudget": true,
+        "observation": {
+          "matchingCheckboxes": 1,
+          "checkedLabel": "最后一个标签",
+          "submittedTagIds": 2
+        }
+      }
+    },
+    {
+      "round": 13,
+      "task": "搜索标签并保留原绑定",
+      "viewport": {
+        "width": 390,
+        "height": 900
+      },
+      "stepBudget": 5,
+      "before": {
+        "completed": false,
+        "completionSteps": null,
+        "withinBudget": false,
+        "observation": {
+          "stoppedAt": "24 items, no search field",
+          "actionsBeforeStop": 2
+        }
+      },
+      "after": {
+        "completed": true,
+        "completionSteps": 5,
+        "withinBudget": true,
+        "observation": {
+          "matchingCheckboxes": 1,
+          "checkedLabel": "最后一个标签",
+          "submittedTagIds": 2
+        }
+      }
+    },
+    {
+      "round": 14,
+      "task": "新建时按回车选已有标签",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "stepBudget": 4,
+      "before": {
+        "completed": false,
+        "completionSteps": null,
+        "withinBudget": false,
+        "observation": {
+          "stoppedAt": "Unfinished tag validation on Enter",
+          "actionsBeforeStop": 3
+        }
+      },
+      "after": {
+        "completed": true,
+        "completionSteps": 4,
+        "withinBudget": true,
+        "observation": {
+          "existingTagCheckedAfterEnter": true,
+          "requestsBeforeCreate": 0,
+          "requestSequence": [
+            "create",
+            "update"
+          ],
+          "navigation": "/studio/board/new"
+        }
+      }
+    },
+    {
+      "round": 14,
+      "task": "新建时按回车选已有标签",
+      "viewport": {
+        "width": 390,
+        "height": 900
+      },
+      "stepBudget": 4,
+      "before": {
+        "completed": false,
+        "completionSteps": null,
+        "withinBudget": false,
+        "observation": {
+          "stoppedAt": "Unfinished tag validation on Enter",
+          "actionsBeforeStop": 3
+        }
+      },
+      "after": {
+        "completed": true,
+        "completionSteps": 4,
+        "withinBudget": true,
+        "observation": {
+          "existingTagCheckedAfterEnter": true,
+          "requestsBeforeCreate": 0,
+          "requestSequence": [
+            "create",
+            "update"
+          ],
+          "navigation": "/studio/board/new"
+        }
+      }
+    },
+    {
+      "round": 15,
+      "task": "键盘插入信息卡片",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "stepBudget": 3,
+      "before": {
+        "completed": true,
+        "completionSteps": 10,
+        "withinBudget": false,
+        "observation": {
+          "inputs": [
+            "Tab",
+            "Tab",
+            "Tab",
+            "Tab",
+            "Tab",
+            "Tab",
+            "Tab",
+            "Tab",
+            "Enter",
+            "Enter"
+          ],
+          "createdContentType": "tile"
+        }
+      },
+      "after": {
+        "completed": true,
+        "completionSteps": 3,
+        "withinBudget": true,
+        "observation": {
+          "inputs": [
+            "End",
+            "Enter",
+            "Enter"
+          ],
+          "createdContentType": "tile"
+        }
+      }
+    },
+    {
+      "round": 15,
+      "task": "键盘插入信息卡片",
+      "viewport": {
+        "width": 390,
+        "height": 900
+      },
+      "stepBudget": 3,
+      "before": {
+        "completed": true,
+        "completionSteps": 10,
+        "withinBudget": false,
+        "observation": {
+          "inputs": [
+            "Tab",
+            "Tab",
+            "Tab",
+            "Tab",
+            "Tab",
+            "Tab",
+            "Tab",
+            "Tab",
+            "Enter",
+            "Enter"
+          ],
+          "createdContentType": "tile"
+        }
+      },
+      "after": {
+        "completed": true,
+        "completionSteps": 3,
+        "withinBudget": true,
+        "observation": {
+          "inputs": [
+            "End",
+            "Enter",
+            "Enter"
+          ],
+          "createdContentType": "tile"
+        }
+      }
+    },
+    {
+      "round": 16,
+      "task": "从形状网格放置六边形",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "stepBudget": 5,
+      "before": {
+        "completed": true,
+        "completionSteps": 10,
+        "withinBudget": false,
+        "observation": {
+          "inputs": [
+            "Enter",
+            "Tab",
+            "Tab",
+            "Tab",
+            "Tab",
+            "Tab",
+            "Tab",
+            "Tab",
+            "Enter",
+            "画布点放"
+          ],
+          "shapeVariant": "hexagon"
+        }
+      },
+      "after": {
+        "completed": true,
+        "completionSteps": 5,
+        "withinBudget": true,
+        "observation": {
+          "inputs": [
+            "Enter",
+            "Tab",
+            "End",
+            "Enter",
+            "画布点放"
+          ],
+          "shapeVariant": "hexagon"
+        }
+      }
+    },
+    {
+      "round": 16,
+      "task": "从形状网格放置六边形",
+      "viewport": {
+        "width": 390,
+        "height": 900
+      },
+      "stepBudget": 5,
+      "before": {
+        "completed": true,
+        "completionSteps": 10,
+        "withinBudget": false,
+        "observation": {
+          "inputs": [
+            "Enter",
+            "Tab",
+            "Tab",
+            "Tab",
+            "Tab",
+            "Tab",
+            "Tab",
+            "Tab",
+            "Enter",
+            "画布点放"
+          ],
+          "shapeVariant": "hexagon"
+        }
+      },
+      "after": {
+        "completed": true,
+        "completionSteps": 5,
+        "withinBudget": true,
+        "observation": {
+          "inputs": [
+            "Enter",
+            "Tab",
+            "End",
+            "Enter",
+            "画布点放"
+          ],
+          "shapeVariant": "hexagon"
+        }
+      }
+    },
+    {
+      "round": 17,
+      "task": "键盘放置圆形便签",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "stepBudget": 5,
+      "before": {
+        "completed": true,
+        "completionSteps": 13,
+        "withinBudget": false,
+        "observation": {
+          "inputs": [
+            "Enter",
+            "Tab",
+            "Tab",
+            "Tab",
+            "Tab",
+            "Tab",
+            "Tab",
+            "Tab",
+            "Tab",
+            "Tab",
+            "Tab",
+            "Enter",
+            "画布点放"
+          ],
+          "stickyVariant": "circle"
+        }
+      },
+      "after": {
+        "completed": true,
+        "completionSteps": 5,
+        "withinBudget": true,
+        "observation": {
+          "inputs": [
+            "Enter",
+            "Tab",
+            "End",
+            "Enter",
+            "画布点放"
+          ],
+          "stickyVariant": "circle"
+        }
+      }
+    },
+    {
+      "round": 17,
+      "task": "键盘放置圆形便签",
+      "viewport": {
+        "width": 390,
+        "height": 900
+      },
+      "stepBudget": 5,
+      "before": {
+        "completed": true,
+        "completionSteps": 13,
+        "withinBudget": false,
+        "observation": {
+          "inputs": [
+            "Enter",
+            "Tab",
+            "Tab",
+            "Tab",
+            "Tab",
+            "Tab",
+            "Tab",
+            "Tab",
+            "Tab",
+            "Tab",
+            "Tab",
+            "Enter",
+            "画布点放"
+          ],
+          "stickyVariant": "circle"
+        }
+      },
+      "after": {
+        "completed": true,
+        "completionSteps": 5,
+        "withinBudget": true,
+        "observation": {
+          "inputs": [
+            "Enter",
+            "Tab",
+            "End",
+            "Enter",
+            "画布点放"
+          ],
+          "stickyVariant": "circle"
+        }
+      }
+    },
+    {
+      "round": 18,
+      "task": "切换橡皮后恢复画笔参数",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "stepBudget": 6,
+      "before": {
+        "completed": true,
+        "completionSteps": 8,
+        "withinBudget": false,
+        "observation": {
+          "inputs": [
+            "board-add-draw",
+            "board-draw-stroke-8",
+            "board-draw-color-ef4444",
+            "board-draw-eraser",
+            "board-draw-pen",
+            "board-draw-stroke-8",
+            "board-draw-color-ef4444",
+            "画一笔"
+          ],
+          "settingsRetained": false,
+          "stroke": [
+            {
+              "width": 8,
+              "color": "#EF4444"
+            }
+          ]
+        }
+      },
+      "after": {
+        "completed": true,
+        "completionSteps": 6,
+        "withinBudget": true,
+        "observation": {
+          "inputs": [
+            "board-add-draw",
+            "board-draw-stroke-8",
+            "board-draw-color-ef4444",
+            "board-draw-eraser",
+            "board-draw-pen",
+            "画一笔"
+          ],
+          "settingsRetained": true,
+          "stroke": [
+            {
+              "width": 8,
+              "color": "#EF4444"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "round": 18,
+      "task": "切换橡皮后恢复画笔参数",
+      "viewport": {
+        "width": 390,
+        "height": 900
+      },
+      "stepBudget": 6,
+      "before": {
+        "completed": true,
+        "completionSteps": 8,
+        "withinBudget": false,
+        "observation": {
+          "inputs": [
+            "board-add-draw",
+            "board-draw-stroke-8",
+            "board-draw-color-ef4444",
+            "board-draw-eraser",
+            "board-draw-pen",
+            "board-draw-stroke-8",
+            "board-draw-color-ef4444",
+            "画一笔"
+          ],
+          "settingsRetained": false,
+          "stroke": [
+            {
+              "width": 8,
+              "color": "#EF4444"
+            }
+          ]
+        }
+      },
+      "after": {
+        "completed": true,
+        "completionSteps": 6,
+        "withinBudget": true,
+        "observation": {
+          "inputs": [
+            "board-add-draw",
+            "board-draw-stroke-8",
+            "board-draw-color-ef4444",
+            "board-draw-eraser",
+            "board-draw-pen",
+            "画一笔"
+          ],
+          "settingsRetained": true,
+          "stroke": [
+            {
+              "width": 8,
+              "color": "#EF4444"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "round": 19,
+      "task": "RTB 错误后改选 JSON",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "stepBudget": 2,
+      "before": {
+        "completed": false,
+        "completionSteps": null,
+        "withinBudget": false,
+        "observation": {
+          "immediate": false,
+          "oldError": true,
+          "submit": true
+        }
+      },
+      "after": {
+        "completed": true,
+        "completionSteps": 2,
+        "withinBudget": true,
+        "observation": {
+          "immediate": true,
+          "oldError": false,
+          "submit": true
+        }
+      }
+    },
+    {
+      "round": 19,
+      "task": "RTB 错误后改选 JSON",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "stepBudget": 2,
+      "before": {
+        "completed": false,
+        "completionSteps": null,
+        "withinBudget": false,
+        "observation": {
+          "immediate": false,
+          "oldError": true,
+          "submit": true
+        }
+      },
+      "after": {
+        "completed": true,
+        "completionSteps": 2,
+        "withinBudget": true,
+        "observation": {
+          "immediate": true,
+          "oldError": false,
+          "submit": true
+        }
+      }
+    },
+    {
+      "round": 20,
+      "task": "导入时锁定当前来源和文件",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "stepBudget": 3,
+      "before": {
+        "completed": false,
+        "completionSteps": null,
+        "withinBudget": false,
+        "observation": {
+          "locked": false,
+          "final": "导入完成 · 1 个对象 · 0 张图片"
+        }
+      },
+      "after": {
+        "completed": true,
+        "completionSteps": 3,
+        "withinBudget": true,
+        "observation": {
+          "locked": true,
+          "final": "导入完成 · 1 个对象 · 0 张图片"
+        }
+      }
+    },
+    {
+      "round": 20,
+      "task": "导入时锁定当前来源和文件",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "stepBudget": 3,
+      "before": {
+        "completed": false,
+        "completionSteps": null,
+        "withinBudget": false,
+        "observation": {
+          "locked": false,
+          "final": "导入完成 · 1 个对象 · 0 张图片"
+        }
+      },
+      "after": {
+        "completed": true,
+        "completionSteps": 3,
+        "withinBudget": true,
+        "observation": {
+          "locked": true,
+          "final": "导入完成 · 1 个对象 · 0 张图片"
+        }
+      }
+    },
+    {
+      "round": 21,
+      "task": "失败后更换图片地址重试",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "stepBudget": 4,
+      "before": {
+        "completed": false,
+        "completionSteps": null,
+        "withinBudget": false,
+        "observation": {
+          "badHits": 2,
+          "goodHits": 0,
+          "totalObjectsIncludingSeed": 1
+        }
+      },
+      "after": {
+        "completed": true,
+        "completionSteps": 4,
+        "withinBudget": true,
+        "observation": {
+          "badHits": 1,
+          "goodHits": 1,
+          "images": 1
+        }
+      }
+    },
+    {
+      "round": 21,
+      "task": "失败后更换图片地址重试",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "stepBudget": 4,
+      "before": {
+        "completed": false,
+        "completionSteps": null,
+        "withinBudget": false,
+        "observation": {
+          "badHits": 2,
+          "goodHits": 0,
+          "totalObjectsIncludingSeed": 1
+        }
+      },
+      "after": {
+        "completed": true,
+        "completionSteps": 4,
+        "withinBudget": true,
+        "observation": {
+          "badHits": 1,
+          "goodHits": 1,
+          "images": 1
+        }
+      }
+    },
+    {
+      "round": 22,
+      "task": "从可见焦点键盘提交图片",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "stepBudget": 3,
+      "before": {
+        "completed": false,
+        "completionSteps": null,
+        "withinBudget": false,
+        "observation": {
+          "initial": "board-image-input",
+          "tabTarget": "board-image-dropzone",
+          "goodHits": 0,
+          "totalObjectsIncludingSeed": 1
+        }
+      },
+      "after": {
+        "completed": true,
+        "completionSteps": 3,
+        "withinBudget": true,
+        "observation": {
+          "initial": "board-image-dropzone",
+          "tabTarget": "board-image-url",
+          "goodHits": 1,
+          "images": 1
+        }
+      }
+    },
+    {
+      "round": 22,
+      "task": "从可见焦点键盘提交图片",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "stepBudget": 3,
+      "before": {
+        "completed": false,
+        "completionSteps": null,
+        "withinBudget": false,
+        "observation": {
+          "initial": "board-image-input",
+          "tabTarget": "board-image-dropzone",
+          "goodHits": 0,
+          "totalObjectsIncludingSeed": 1
+        }
+      },
+      "after": {
+        "completed": true,
+        "completionSteps": 3,
+        "withinBudget": true,
+        "observation": {
+          "initial": "board-image-dropzone",
+          "tabTarget": "board-image-url",
+          "goodHits": 1,
+          "images": 1
+        }
+      }
+    },
+    {
+      "round": 23,
+      "task": "多选便签排列为一列",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "stepBudget": 3,
+      "before": {
+        "completed": true,
+        "completionSteps": 4,
+        "withinBudget": false,
+        "observation": {
+          "columns": 1,
+          "x": [
+            630,
+            630
+          ],
+          "distinctY": true
+        }
+      },
+      "after": {
+        "completed": true,
+        "completionSteps": 3,
+        "withinBudget": true,
+        "observation": {
+          "columns": 1,
+          "x": [
+            630,
+            630
+          ],
+          "distinctY": true
+        }
+      }
+    },
+    {
+      "round": 23,
+      "task": "多选便签排列为一列",
+      "viewport": {
+        "width": 390,
+        "height": 900
+      },
+      "stepBudget": 3,
+      "before": {
+        "completed": true,
+        "completionSteps": 4,
+        "withinBudget": false,
+        "observation": {
+          "columns": 1,
+          "x": [
+            105,
+            105
+          ],
+          "distinctY": true
+        }
+      },
+      "after": {
+        "completed": true,
+        "completionSteps": 3,
+        "withinBudget": true,
+        "observation": {
+          "columns": 1,
+          "x": [
+            105,
+            105
+          ],
+          "distinctY": true
+        }
+      }
+    },
+    {
+      "round": 24,
+      "task": "交换连接线两端装饰",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "stepBudget": 2,
+      "before": {
+        "completed": true,
+        "completionSteps": 3,
+        "withinBudget": false,
+        "observation": {
+          "start": "arrow",
+          "end": "none",
+          "endpointGeometryAndIdsPreserved": true
+        }
+      },
+      "after": {
+        "completed": true,
+        "completionSteps": 2,
+        "withinBudget": true,
+        "observation": {
+          "start": "arrow",
+          "end": "none",
+          "endpointGeometryAndIdsPreserved": true,
+          "oneUndoRestoredRelationship": true
+        }
+      }
+    },
+    {
+      "round": 24,
+      "task": "交换连接线两端装饰",
+      "viewport": {
+        "width": 390,
+        "height": 900
+      },
+      "stepBudget": 2,
+      "before": {
+        "completed": true,
+        "completionSteps": 3,
+        "withinBudget": false,
+        "observation": {
+          "start": "arrow",
+          "end": "none",
+          "endpointGeometryAndIdsPreserved": true
+        }
+      },
+      "after": {
+        "completed": true,
+        "completionSteps": 2,
+        "withinBudget": true,
+        "observation": {
+          "start": "arrow",
+          "end": "none",
+          "endpointGeometryAndIdsPreserved": true,
+          "oneUndoRestoredRelationship": true
+        }
+      }
+    },
+    {
+      "round": 25,
+      "task": "键盘保存两行连接标签",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "stepBudget": 3,
+      "before": {
+        "completed": true,
+        "completionSteps": 4,
+        "withinBudget": false,
+        "observation": {
+          "label": "一行\n二行"
+        }
+      },
+      "after": {
+        "completed": true,
+        "completionSteps": 3,
+        "withinBudget": true,
+        "observation": {
+          "label": "一行\n二行"
+        }
+      }
+    },
+    {
+      "round": 25,
+      "task": "键盘保存两行连接标签",
+      "viewport": {
+        "width": 390,
+        "height": 900
+      },
+      "stepBudget": 3,
+      "before": {
+        "completed": true,
+        "completionSteps": 4,
+        "withinBudget": false,
+        "observation": {
+          "label": "一行\n二行"
+        }
+      },
+      "after": {
+        "completed": true,
+        "completionSteps": 3,
+        "withinBudget": true,
+        "observation": {
+          "label": "一行\n二行"
+        }
+      }
+    },
+    {
+      "round": 26,
+      "task": "便签字号改为 36",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "stepBudget": 3,
+      "before": {
+        "completed": true,
+        "completionSteps": 4,
+        "withinBudget": false,
+        "observation": {
+          "fontSize": 36,
+          "inputMethod": "pasteAfterSelectAll",
+          "directTypingCountercheck": {
+            "displayed": "20",
+            "storedFontSize": null,
+            "reached36": false
+          }
+        }
+      },
+      "after": {
+        "completed": true,
+        "completionSteps": 3,
+        "withinBudget": true,
+        "observation": {
+          "fontSize": 36,
+          "inputMethod": "typed"
+        }
+      }
+    },
+    {
+      "round": 26,
+      "task": "便签字号改为 36",
+      "viewport": {
+        "width": 390,
+        "height": 900
+      },
+      "stepBudget": 3,
+      "before": {
+        "completed": true,
+        "completionSteps": 4,
+        "withinBudget": false,
+        "observation": {
+          "fontSize": 36,
+          "inputMethod": "pasteAfterSelectAll",
+          "directTypingCountercheck": {
+            "displayed": "20",
+            "storedFontSize": null,
+            "reached36": false
+          }
+        }
+      },
+      "after": {
+        "completed": true,
+        "completionSteps": 3,
+        "withinBudget": true,
+        "observation": {
+          "fontSize": 36,
+          "inputMethod": "typed"
+        }
+      }
+    },
+    {
+      "round": 27,
+      "task": "解决讨论时保留未发送草稿",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "stepBudget": 1,
+      "before": {
+        "completed": false,
+        "completionSteps": null,
+        "withinBudget": false,
+        "observation": {
+          "body": "",
+          "mentions": 0,
+          "commands": [
+            "resolve"
+          ],
+          "attemptedSteps": 1
+        }
+      },
+      "after": {
+        "completed": true,
+        "completionSteps": 1,
+        "withinBudget": true,
+        "observation": {
+          "body": "本周的下一步",
+          "mentions": 1,
+          "commands": [
+            "resolve"
+          ]
+        }
+      }
+    },
+    {
+      "round": 27,
+      "task": "解决讨论时保留未发送草稿",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "stepBudget": 1,
+      "before": {
+        "completed": false,
+        "completionSteps": null,
+        "withinBudget": false,
+        "observation": {
+          "body": "",
+          "mentions": 0,
+          "commands": [
+            "resolve"
+          ],
+          "attemptedSteps": 1
+        }
+      },
+      "after": {
+        "completed": true,
+        "completionSteps": 1,
+        "withinBudget": true,
+        "observation": {
+          "body": "本周的下一步",
+          "mentions": 1,
+          "commands": [
+            "resolve"
+          ]
+        }
+      }
+    },
+    {
+      "round": 28,
+      "task": "输入法确认后提及成员",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "stepBudget": 3,
+      "before": {
+        "completed": false,
+        "completionSteps": null,
+        "withinBudget": false,
+        "observation": {
+          "afterCompositionEnter": 1,
+          "afterConfirm": 1,
+          "attemptedSteps": 3
+        }
+      },
+      "after": {
+        "completed": true,
+        "completionSteps": 3,
+        "withinBudget": true,
+        "observation": {
+          "afterCompositionEnter": 0,
+          "afterConfirm": 1
+        }
+      }
+    },
+    {
+      "round": 28,
+      "task": "输入法确认后提及成员",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "stepBudget": 3,
+      "before": {
+        "completed": false,
+        "completionSteps": null,
+        "withinBudget": false,
+        "observation": {
+          "afterCompositionEnter": 1,
+          "afterConfirm": 1,
+          "attemptedSteps": 3
+        }
+      },
+      "after": {
+        "completed": true,
+        "completionSteps": 3,
+        "withinBudget": true,
+        "observation": {
+          "afterCompositionEnter": 0,
+          "afterConfirm": 1
+        }
+      }
+    },
+    {
+      "round": 29,
+      "task": "第九人滚入视图且 Tab 离开名单",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "stepBudget": 9,
+      "before": {
+        "completed": false,
+        "completionSteps": null,
+        "withinBudget": false,
+        "observation": {
+          "list": {
+            "option": "成员8",
+            "visible": false,
+            "scroll": 0,
+            "options": 12
+          },
+          "next": {
+            "role": "option",
+            "text": "陈晓"
+          },
+          "closed": false,
+          "selected": 0,
+          "attemptedSteps": 9,
+          "draftFilled": false
+        }
+      },
+      "after": {
+        "completed": true,
+        "completionSteps": 9,
+        "withinBudget": true,
+        "observation": {
+          "list": {
+            "option": "成员8",
+            "visible": true,
+            "scroll": 226,
+            "options": 12
+          },
+          "next": {
+            "role": null,
+            "text": "发布评论"
+          },
+          "closed": true,
+          "selected": 0,
+          "draftFilled": true
+        }
+      }
+    },
+    {
+      "round": 29,
+      "task": "第九人滚入视图且 Tab 离开名单",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "stepBudget": 9,
+      "before": {
+        "completed": false,
+        "completionSteps": null,
+        "withinBudget": false,
+        "observation": {
+          "list": {
+            "option": "成员8",
+            "visible": false,
+            "scroll": 0,
+            "options": 12
+          },
+          "next": {
+            "role": "option",
+            "text": "陈晓"
+          },
+          "closed": false,
+          "selected": 0,
+          "attemptedSteps": 9,
+          "draftFilled": false
+        }
+      },
+      "after": {
+        "completed": true,
+        "completionSteps": 9,
+        "withinBudget": true,
+        "observation": {
+          "list": {
+            "option": "成员8",
+            "visible": true,
+            "scroll": 226,
+            "options": 12
+          },
+          "next": {
+            "role": null,
+            "text": "发布评论"
+          },
+          "closed": true,
+          "selected": 0,
+          "draftFilled": true
+        }
+      }
+    },
+    {
+      "round": 30,
+      "task": "重复复制同一分享链接",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "stepBudget": 2,
+      "before": {
+        "completed": false,
+        "completionSteps": null,
+        "withinBudget": false,
+        "observation": {
+          "attemptedSteps": 2,
+          "copies": 2,
+          "sameUrlCopiedTwice": false,
+          "shareCreationRequests": 2,
+          "copiedPaths": [
+            "/share/board/fixture-1",
+            "/share/board/fixture-2"
+          ]
+        }
+      },
+      "after": {
+        "completed": true,
+        "completionSteps": 2,
+        "withinBudget": true,
+        "observation": {
+          "copies": 2,
+          "sameUrlCopiedTwice": true,
+          "shareCreationRequests": 1,
+          "copiedPaths": [
+            "/share/board/fixture-1",
+            "/share/board/fixture-1"
+          ]
+        }
+      }
+    },
+    {
+      "round": 30,
+      "task": "重复复制同一分享链接",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "stepBudget": 2,
+      "before": {
+        "completed": false,
+        "completionSteps": null,
+        "withinBudget": false,
+        "observation": {
+          "attemptedSteps": 2,
+          "copies": 2,
+          "sameUrlCopiedTwice": false,
+          "shareCreationRequests": 2,
+          "copiedPaths": [
+            "/share/board/fixture-1",
+            "/share/board/fixture-2"
+          ]
+        }
+      },
+      "after": {
+        "completed": true,
+        "completionSteps": 2,
+        "withinBudget": true,
+        "observation": {
+          "copies": 2,
+          "sameUrlCopiedTwice": true,
+          "shareCreationRequests": 1,
+          "copiedPaths": [
+            "/share/board/fixture-1",
+            "/share/board/fixture-1"
+          ]
+        }
+      }
+    }
+  ]
+}

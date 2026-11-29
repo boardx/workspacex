@@ -41,3 +41,73 @@ it('retries a portable package with the same identity without entering vendor co
  await screen.findByText('ack lost');rerender(<BoardImportPanel boardId="target" expectedEpoch={3} onClose={()=>{}}/>);fireEvent.click(screen.getByTestId('board-import-submit'));
  await screen.findByText('导入完成 · 401 个对象 · 1 张图片');expect(mocks.portable.mock.calls[1]).toEqual(mocks.portable.mock.calls[0]);expect(mocks.upload).not.toHaveBeenCalled();expect(mocks.execute).not.toHaveBeenCalled();
 });
+
+it('rejects RTB immediately and clears stale feedback when a supported file is chosen', () => {
+ render(<BoardImportPanel boardId="board" expectedEpoch={1} onClose={() => {}}/>);
+ const picker = screen.getByTestId('board-import-file');
+ fireEvent.change(picker, {target:{files:[new File(['rtb'], 'backup.RTB')]}});
+ expect(screen.getByRole('alert')).toHaveTextContent('不支持 Miro RTB');
+ expect(screen.getByTestId('board-import-submit')).toBeDisabled();
+ fireEvent.change(picker, {target:{files:[new File(['{}'], 'export.json')]}});
+ expect(screen.queryByRole('alert')).toBeNull();
+ expect(screen.getByTestId('board-import-submit')).toBeEnabled();
+ expect(screen.getByRole('status')).toHaveTextContent('export.json');
+});
+
+it('keeps file and provider fixed during the pending import and releases them on failure', async () => {
+ let reject!: (error: Error) => void;
+ mocks.portable.mockImplementation(() => new Promise((_, fail) => { reject = fail; }));
+ vi.stubGlobal('crypto',{randomUUID:()=> 'id',subtle:{digest:async()=>new ArrayBuffer(32)}});
+ render(<BoardImportPanel boardId="board" expectedEpoch={1} onClose={() => {}}/>);
+ const source = screen.getByTestId('board-import-source'), picker = screen.getByTestId('board-import-file');
+ fireEvent.change(source, {target:{value:'workspacex'}});
+ const file=new File(['{}'],'board.json');Object.defineProperty(file,'arrayBuffer',{value:async()=>new ArrayBuffer(2)});
+ fireEvent.change(picker, {target:{files:[file]}});
+ const submit = screen.getByTestId('board-import-submit');
+ submit.focus();
+ fireEvent.click(submit);
+ await waitFor(() => expect(mocks.portable).toHaveBeenCalledOnce());
+ expect(source).toBeDisabled();
+ expect(picker).toBeDisabled();
+ submit.blur();
+ reject(new Error('connection lost'));
+ await screen.findByText('connection lost');
+ expect(source).toBeEnabled();
+ expect(picker).toBeEnabled();
+ expect(submit).toHaveFocus();
+});
+
+it('clears incompatible files on source changes and keeps compatible JSON in both directions', () => {
+ render(<BoardImportPanel boardId="b" expectedEpoch={1} onClose={()=>{}}/>);
+ const picker = screen.getByTestId('board-import-file'), source = screen.getByTestId('board-import-source');
+ const submit = screen.getByTestId('board-import-submit');
+ fireEvent.change(picker, {target:{files:[new File(['a'], 'notes.csv')]}});
+ fireEvent.change(source, {target:{value:'workspacex'}});
+ expect(submit).toBeDisabled();
+ expect(screen.getByRole('status')).toHaveTextContent('已清除 notes.csv。当前来源支持 .json');
+ fireEvent.change(picker, {target:{files:[new File(['{}'], 'board.JSON')]}});
+ for (const value of ['mural', 'workspacex']) {
+   fireEvent.change(source, {target:{value}});
+   expect(screen.getByRole('status')).toHaveTextContent('board.JSON');
+   expect(submit).toBeEnabled();
+ }
+ fireEvent.change(picker, {target:{files:[new File(['a'], 'notes.csv')]}});
+ expect(submit).toBeDisabled();
+ fireEvent.change(source, {target:{value:'miro'}});
+ expect(screen.getByRole('status')).toHaveTextContent('notes.csv');
+ expect(submit).toBeEnabled();
+});
+
+it('connects the file picker to guidance for only the current source', () => {
+  render(<BoardImportPanel boardId="board" expectedEpoch={1} onClose={() => {}} />);
+  const picker = screen.getByTestId('board-import-file');
+  const source = screen.getByTestId('board-import-source');
+  expect(picker).toHaveAccessibleDescription(/Miro REST/);
+  expect(picker).not.toHaveAccessibleDescription(/Mural REST/);
+  fireEvent.change(source, { target: { value: 'mural' } });
+  expect(picker).toHaveAccessibleDescription(/Mural REST/);
+  expect(picker).not.toHaveAccessibleDescription(/Miro REST/);
+  fireEvent.change(source, { target: { value: 'workspacex' } });
+  expect(picker).toHaveAccessibleDescription(/WorkspaceX 可移植包/);
+  expect(picker).toHaveAttribute('accept', '.json');
+});

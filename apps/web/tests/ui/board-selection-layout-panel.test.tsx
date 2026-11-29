@@ -28,3 +28,30 @@ it('prevents all command paths when selection is read only, locked or invalid', 
   const p = props(); render(<BoardSelectionLayoutPanel {...p} disabled />);
   expect(screen.getByTestId('board-layout-align-left')).toBeDisabled(); tab('排列'); expect(screen.getByTestId('board-layout-grid')).toBeDisabled(); tab('智能布局'); expect(screen.getByTestId('board-smart-flow')).toBeDisabled(); expect(screen.getByTestId('board-layout-gap')).toBeDisabled();
 });
+
+it('applies horizontal spacing from the settings without opening the arrange tab', () => {
+  const p = props();
+  const view = render(<BoardSelectionLayoutPanel {...p} />);
+  expect(screen.queryByTestId('board-layout-row')).toBeNull();
+  const apply = screen.getByRole('button', { name: '按此间距横排' });
+  fireEvent.click(apply);
+  expect(p.onArrange).toHaveBeenCalledOnce();
+  expect(p.onArrange).toHaveBeenCalledWith('row');
+  view.rerender(<BoardSelectionLayoutPanel {...p} disabled />);
+  expect(apply).toBeDisabled();
+});
+
+it('applies the edited grid from its columns field once, preserving IME and read-only handling', () => {
+  const p = props();
+  const view = render(<BoardSelectionLayoutPanel {...p} />);
+  const columns = screen.getByRole('spinbutton', { name: '网格列数' });
+  fireEvent.keyDown(columns, { key: 'Enter', isComposing: true });
+  fireEvent.keyDown(columns, { key: 'Enter', repeat: true });
+  expect(p.onArrange).not.toHaveBeenCalled();
+  fireEvent.keyDown(columns, { key: 'Enter' });
+  expect(p.onArrange).toHaveBeenCalledTimes(1);
+  expect(p.onArrange).toHaveBeenCalledWith('grid');
+  view.rerender(<BoardSelectionLayoutPanel {...p} disabled />);
+  fireEvent.keyDown(columns, { key: 'Enter' });
+  expect(p.onArrange).toHaveBeenCalledTimes(1);
+});

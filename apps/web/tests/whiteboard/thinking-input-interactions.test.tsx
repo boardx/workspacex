@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { createWhiteboardDocument, executeCommands, readObjects, WhiteboardCommandOrigin, type WhiteboardObject } from "@repo/whiteboard-core";
 import { CollaborativeEditor } from "@/components/whiteboard/collaborative-editor";
@@ -11,7 +11,7 @@ vi.mock("@/components/whiteboard/fabric/board-fabric-surface", () => ({
     onCanvasDoubleClick?: (point: { x: number; y: number }) => void;
     onObjectDoubleClick?: (id: string) => void;
     onToolDrop?: (point: { x: number; y: number }, payload: string) => void;
-  }) => <div data-testid="board-fabric-surface">
+  }) => <div data-testid="board-fabric-surface" data-object-count={objects.length}>
     <canvas data-testid="board-fabric-canvas" />
     <button data-testid="mock-canvas-click" onClick={() => onCanvasClick?.({ x: 100, y: 120 })}>canvas click</button>
     <button data-testid="mock-canvas-double" onClick={() => onCanvasDoubleClick?.({ x: 200, y: 220 })}>canvas double</button>
@@ -92,6 +92,28 @@ it("creates twenty 24px-spaced stickies by typing and pressing Tab without openi
   expect(notes.every((note) => note.kind === "sticky")).toBe(true);
   const xPositions = notes.map((note) => note.geometry.x).sort((left, right) => left - right);
   for (let index = 1; index < xPositions.length; index++) expect(xPositions[index]! - xPositions[index - 1]!).toBe(204);
+  doc.destroy();
+});
+
+it("reveals a locally continued note on a narrow board while a peer viewing the same document keeps its camera", async () => {
+  const measure = HTMLElement.prototype.getBoundingClientRect;
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    if (this.dataset.testid === "collaborative-editor") return new DOMRect(0, 0, 390, 900);
+    return measure.call(this);
+  });
+  const doc = createWhiteboardDocument();
+  const localCamera = vi.fn(), peerCamera = vi.fn();
+  const local = render(<CollaborativeEditor boardId="shared" clientId="author" role="owner" doc={doc} readOnly={false} title="作者" status="已连接" onViewportObserved={localCamera} />);
+  const peer = render(<CollaborativeEditor boardId="shared" clientId="observer" role="viewer" doc={doc} readOnly title="观察者" status="已连接" onViewportObserved={peerCamera} />);
+  const author = within(local.container);
+  fireEvent.click(author.getByTestId("mock-canvas-double"));
+  fireEvent.keyDown(author.getByLabelText("对象文字"), {key:"Tab"});
+  await waitFor(() => expect(localCamera.mock.lastCall?.[0].x).toBeLessThan(0));
+  expect(peerCamera).toHaveBeenLastCalledWith({x:0,y:0,zoom:1});
+  expect(within(peer.container).getByTestId("board-fabric-surface")).toHaveAttribute("data-object-count","2");
+  expect(readObjects(doc).map(note => note.geometry.x).sort((a,b) => a-b)).toEqual([110,314]);
+  local.unmount();
+  peer.unmount();
   doc.destroy();
 });
 
@@ -273,6 +295,15 @@ it("persists tags, per-person reactions and a safe link preview without losing u
   await openInspectorProperties();
   fireEvent.click(screen.getByTestId("board-widget-advanced-format").querySelector("summary")!);
   fireEvent.click(screen.getByTestId("board-inspector-metadata"));
+  const original = readObjects(doc)[0]!.extensionData;
+  fireEvent.change(screen.getByLabelText("新标签"), { target: { value: "待放弃" } });
+  fireEvent.change(screen.getByLabelText("预览链接"), { target: { value: "https://draft.example" } });
+  fireEvent.keyDown(screen.getByLabelText("新标签"), { key: "Escape" });
+  await waitFor(() => expect(screen.queryByLabelText("新标签")).not.toBeInTheDocument());
+  fireEvent.click(screen.getByTestId("board-inspector-metadata"));
+  expect(screen.getByLabelText("新标签")).toHaveValue("");
+  expect(screen.getByLabelText("预览链接")).toHaveValue("https://old.example");
+  expect(readObjects(doc)[0]!.extensionData).toEqual(original);
   fireEvent.change(screen.getByLabelText("新标签"), { target: { value: "洞察" } });
   fireEvent.click(screen.getByLabelText("添加标签"));
   fireEvent.click(screen.getByRole("button", { name: /👍 回应 1/ }));
@@ -343,4 +374,24 @@ it("shows contextual data in read-only mode but disables every mutation control"
 
 it("keeps creation palette defaults separate from the selected sticky's canonical color",()=>{
  const doc=editor();fireEvent.click(screen.getByTestId("board-add-sticky"));fireEvent.click(screen.getByTestId("board-sticky-default-blue"));expect(readObjects(doc)).toHaveLength(0);fireEvent.click(screen.getByTestId("mock-canvas-click"));const first=readObjects(doc)[0]!;const originalFill=first.style.fill;expect(originalFill).toBeTruthy();fireEvent.keyDown(screen.getByLabelText("对象文字"),{key:"Escape"});fireEvent.click(screen.getByTestId("board-add-sticky"));fireEvent.click(screen.getByTestId("board-sticky-default-pink"));expect(readObjects(doc)[0]!.style.fill).toBe(originalFill);fireEvent.click(screen.getByTestId("mock-canvas-click"));expect(readObjects(doc)).toHaveLength(2);expect(readObjects(doc).find(object=>object.id!==first.id)!.style.fill).not.toBe(originalFill);doc.destroy();
+});
+
+it("leaves Space to the focused header control and restores draw-tool focus on Escape", () => {
+  const doc = editor();
+  const undo = screen.getByRole("button", { name: /^撤销$/ });
+  undo.focus();
+  expect(fireEvent.keyDown(undo, { key: " ", code: "Space" })).toBe(true);
+  expect(screen.getByTestId("board-tool-hand")).toHaveAttribute("aria-pressed", "false");
+  const canvas = screen.getByTestId("board-fabric-canvas");
+  expect(fireEvent.keyDown(canvas, { key: " ", code: "Space" })).toBe(false);
+  expect(screen.getByTestId("board-tool-hand")).toHaveAttribute("aria-pressed", "true");
+
+  const drawing = screen.getByTestId("board-add-draw");
+  fireEvent.click(drawing);
+  const pen = screen.getByTestId("board-draw-pen");
+  pen.focus();
+  fireEvent.keyDown(pen, { key: "Escape" });
+  expect(drawing).toHaveFocus();
+  expect(screen.queryByTestId("board-draw-tool-panel")).not.toBeInTheDocument();
+  doc.destroy();
 });

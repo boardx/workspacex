@@ -169,3 +169,31 @@ it("stops the queue on server access denial before a stale UI role can send furt
   expect(result.current.items.map(item => item.status)).toEqual(["failed", "cancelled"]);
   expect(result.current.error).toContain("访问权限");
 });
+
+it('retries a corrected URL, while an unchanged URL retries the frozen original request', () => {
+ const onUrl=vi.fn(), onRetry=vi.fn();
+ render(<BoardImageUploadDialog open replacing={false} busy={false} error="请求失败" onClose={vi.fn()} onFile={vi.fn()} onUrl={onUrl} onRetry={onRetry}/>);
+ const input=screen.getByLabelText('HTTPS 图片地址');
+ fireEvent.change(input,{target:{value:'https://example.com/first.png'}});
+ fireEvent.click(screen.getByTestId('board-image-url-apply'));
+ fireEvent.click(screen.getByRole('button',{name:'重试'}));
+ expect(onRetry).toHaveBeenCalledOnce();
+ fireEvent.change(input,{target:{value:'https://example.com/fixed.png'}});
+ fireEvent.click(screen.getByRole('button',{name:'使用新地址重试'}));
+ expect(onRetry).toHaveBeenCalledOnce();
+ expect(onUrl.mock.calls).toEqual([['https://example.com/first.png'],['https://example.com/fixed.png']]);
+});
+
+it('submits the image URL with Enter and preserves composition confirmation', () => {
+ const onUrl=vi.fn();
+ render(<BoardImageUploadDialog open replacing={false} busy={false} error={null} onClose={vi.fn()} onFile={vi.fn()} onUrl={onUrl} onRetry={vi.fn()}/>);
+ const input=screen.getByLabelText('HTTPS 图片地址');
+ expect(screen.getByTestId('board-image-input')).toHaveAttribute('tabindex', '-1');
+ expect(screen.getByTestId('board-image-input')).toHaveAccessibleName('上传图片');
+ expect(screen.getByTestId('board-image-dropzone')).toHaveFocus();
+ fireEvent.change(input,{target:{value:'  https://example.com/a.png  '}});
+ fireEvent.keyDown(input,{key:'Enter',isComposing:true});
+ expect(onUrl).not.toHaveBeenCalled();
+ fireEvent.keyDown(input,{key:'Enter'});
+ expect(onUrl.mock.calls).toEqual([['https://example.com/a.png']]);
+});

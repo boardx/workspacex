@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from "vitest";
-import { shouldHandleBoardShortcut } from "@/components/whiteboard/board-shortcuts";
+import { shouldHandleBoardPopoverHistory, shouldHandleBoardShortcut } from "@/components/whiteboard/board-shortcuts";
 const disposers: Array<() => void> = [];
 afterEach(() => { disposers.splice(0).forEach(dispose => dispose()); document.body.replaceChildren(); });
 function dispatchScope({ outside = false, input = false, dialog = false, menu = false, composing = false, repeat = false, prevented = false } = {}) {
@@ -33,3 +33,19 @@ it("continues to reject IME, repeat and already handled events", () => {
 });
 
 it("preserves native menu keys even after the menu detaches", () => { expect(dispatchScope({ menu: true }).handled).toBe(false); });
+
+it("handles history on a popover button and leaves undo to editable fields", () => {
+  const dialog = document.createElement("div");
+  dialog.setAttribute("role", "dialog");
+  const button = document.createElement("button");
+  const field = document.createElement("textarea");
+  dialog.append(button, field);
+  document.body.append(dialog);
+
+  const decisions: boolean[] = [];
+  dialog.addEventListener("keydown", event => decisions.push(shouldHandleBoardPopoverHistory(event, dialog)));
+  for (const control of [button, field]) {
+    control.dispatchEvent(new KeyboardEvent("keydown", { key: "z", metaKey: true, bubbles: true }));
+  }
+  expect(decisions).toEqual([true, false]);
+});

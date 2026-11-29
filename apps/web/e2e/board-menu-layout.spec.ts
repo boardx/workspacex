@@ -73,6 +73,20 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
    expect(await contextual.count()).toBeGreaterThan(0);
    for(let i=0;i<await contextual.count();i++)await checkPopover(page,contextual.nth(i));
    await select(page,'menu-edge');await expect(page.getByTestId('board-connector-toolbar')).toBeVisible();
+   // Use the real, initially hidden portal. jsdom accepts focus while hidden.
+   const pathButton = page.getByTestId('board-connector-path-open');
+   await pathButton.focus();
+   await page.keyboard.press('Enter');
+   const straight = page.getByTestId('board-connector-straight');
+   const elbow = page.getByTestId('board-connector-elbow');
+   await expect(straight).toBeFocused();
+   await page.keyboard.press('ArrowRight');
+   await expect(elbow).toBeFocused();
+   await expect(straight).toHaveAttribute('aria-pressed', 'true');
+   await page.keyboard.press('Space');
+   await expect(elbow).toHaveAttribute('aria-pressed', 'true');
+   await page.keyboard.press('Escape');
+   await expect(pathButton).toBeFocused();
    const connectorTriggers=page.getByTestId('board-connector-toolbar').locator('button').filter({has:page.locator('svg.submenu')});
    expect(await connectorTriggers.count()).toBeGreaterThanOrEqual(5);
    for(let i=0;i<await connectorTriggers.count();i++)await checkPopover(page,connectorTriggers.nth(i));

@@ -104,6 +104,36 @@ it('emits a single type-and-route patch without rewriting endpoints, width or la
  expect(custom.route).toEqual({kind:'curve',startOffset:{x:30,y:40},endOffset:{x:-30,y:-40}});
 });
 
+it('switches regular straight and elbow paths directly without offering to reset a custom route', () => {
+  const change = vi.fn();
+  const props = { relationship, color: '#123456', disabled: false, onRelationshipChange: change, onColorChange: vi.fn() };
+  const view = render(<BoardConnectorToolbar {...props} />);
+  fireEvent.click(screen.getByRole('button', { name: '改为折线' }));
+  expect(change).toHaveBeenCalledOnce();
+  expect(change).toHaveBeenCalledWith({ type: 'elbow', route: undefined });
+  view.rerender(<BoardConnectorToolbar {...props} relationship={{ ...relationship, type: 'elbow' }} disabled />);
+  expect(screen.getByRole('button', { name: '改为直线' })).toBeDisabled();
+  view.rerender(<BoardConnectorToolbar {...props} relationship={{
+    ...relationship, type: 'curve',
+    route: { kind: 'curve', startOffset: { x: 30, y: 40 }, endOffset: { x: -30, y: -40 } },
+  }} />);
+  expect(screen.queryByRole('button', { name: '改为直线' })).not.toBeInTheDocument();
+});
+
+it('offers quick centering only for offset labels and returns focus to the label menu', () => {
+  const change = vi.fn();
+  const props = { relationship, color: '#123456', disabled: false, onRelationshipChange: change, onColorChange: vi.fn() };
+  const view = render(<BoardConnectorToolbar {...props} />);
+  expect(screen.queryByTestId('board-connector-label-quick-center')).not.toBeInTheDocument();
+  view.rerender(<BoardConnectorToolbar {...props} relationship={{ ...relationship, labelPosition: { t: .3, normalOffset: 20 } }} />);
+  fireEvent.click(screen.getByRole('button', { name: '连接标签居中' }));
+  expect(change).toHaveBeenCalledOnce();
+  expect(change).toHaveBeenCalledWith({ labelPosition: { t: .5, normalOffset: 0 } });
+  expect(screen.getByTestId('board-connector-label-open')).toHaveFocus();
+  view.rerender(<BoardConnectorToolbar {...props} relationship={{ ...relationship, labelPosition: { t: .5, normalOffset: 0 } }} />);
+  expect(screen.queryByTestId('board-connector-label-quick-center')).not.toBeInTheDocument();
+});
+
 it('uses standard palette swatches that update the line and endpoint previews',()=>{
  const onColorChange=vi.fn<(color:string)=>void>(),props={relationship,color:'#123456',disabled:false,onRelationshipChange:vi.fn(),onColorChange};
  const view=render(<BoardConnectorToolbar {...props}/>);fireEvent.click(screen.getByTestId('board-connector-color-open'));
@@ -112,4 +142,57 @@ it('uses standard palette swatches that update the line and endpoint previews',(
  expect(screen.getByTestId('board-connector-path-open').querySelector('[data-connector-path]')).toHaveAttribute('stroke',color);
  expect(screen.getByTestId('board-connector-path-open').querySelector('marker')).toHaveAttribute('fill',color);
  for(const icon of screen.getByRole('toolbar').querySelectorAll('.lucide-chevron-right'))expect(icon).toHaveClass('right-0.5','top-1/2');
+});
+
+it.each([
+  ['path', '连接线路径'],
+  ['width', '连接线粗细预设'],
+  ['color', '连接线颜色'],
+  ['pattern', '连接线型预设'],
+  ['endpoints', '连接起点'],
+  ['endpoints', '连接终点'],
+])('keeps keyboard browsing inside %s / %s without applying a change', (trigger, groupName) => {
+  const { change, color } = mount();
+  fireEvent.click(screen.getByTestId(`board-connector-${trigger}-open`));
+  const group = screen.getByRole('group', { name: groupName });
+  const options = group.querySelectorAll<HTMLButtonElement>('button[aria-pressed]');
+  expect(options.length).toBeGreaterThan(1);
+  const first = options[0]!;
+  const last = options[options.length - 1]!;
+  first.focus();
+  fireEvent.keyDown(first, { key: 'ArrowLeft' });
+  expect(last).toHaveFocus();
+  fireEvent.keyDown(last, { key: 'ArrowRight' });
+  expect(first).toHaveFocus();
+  expect(change).not.toHaveBeenCalled();
+  expect(color).not.toHaveBeenCalled();
+});
+
+it('swaps both endpoint decorations with one command, disabling equal or read-only tips', () => {
+  const change = vi.fn();
+  const props = { relationship, color: '#123456', disabled: false, onRelationshipChange: change, onColorChange: vi.fn() };
+  const view = render(<BoardConnectorToolbar {...props}/>);
+  fireEvent.click(screen.getByTestId('board-connector-endpoints-open'));
+  const swap = screen.getByRole('button', { name: '交换起点与终点样式' });
+  fireEvent.click(swap);
+  expect(change).toHaveBeenCalledTimes(1);
+  expect(change).toHaveBeenCalledWith({ startStyle: 'arrow', endStyle: 'none' });
+  view.rerender(<BoardConnectorToolbar {...props} relationship={{...relationship, startStyle: 'arrow'}}/>);
+  expect(swap).toBeDisabled();
+  view.rerender(<BoardConnectorToolbar {...props} disabled/>);
+  expect(swap).toBeDisabled();
+});
+
+it.each(['ctrlKey', 'metaKey'])('uses %s+Enter to submit multiline labels through the normal form', modifier => {
+  const { change } = mount();
+  fireEvent.click(screen.getByTestId('board-connector-label-open'));
+  const input = screen.getByRole('textbox', { name: '连接标签' });
+  fireEvent.change(input, { target: { value: 'A\nB' } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  fireEvent.keyDown(input, { key: 'Enter', [modifier]: true, repeat: true });
+  fireEvent.keyDown(input, { key: 'Enter', [modifier]: true, isComposing: true });
+  expect(change).not.toHaveBeenCalled();
+  fireEvent.keyDown(input, { key: 'Enter', [modifier]: true });
+  expect(change).toHaveBeenCalledTimes(1);
+  expect(change).toHaveBeenCalledWith({ label: 'A\nB' });
 });

@@ -86,3 +86,56 @@ it("shows the shared empty scene when every object is hidden and retains overlay
  expect(screen.getByTestId("empty-placement").querySelectorAll("rect")).toHaveLength(1);
  expect(screen.getByTestId("empty-overlay")).toBeVisible();
 });
+
+it("keeps minimap Escape local and returns keyboard focus to its trigger", () => {
+ const zoom = vi.fn();
+ render(<BoardViewportControls
+   zoom={1} onZoom={zoom} onFitBoard={vi.fn()} onFitSelection={vi.fn()} hasSelection={false}
+   minimap={<BoardMinimap objects={[object]} viewport={viewport} frame={frame} onViewportChange={vi.fn()} />}
+ />);
+ const trigger = screen.getByTestId("board-overview-fit");
+ fireEvent.click(trigger, { detail: 0 });
+ const minimap = screen.getByTestId("board-minimap");
+ expect(minimap).toHaveFocus();
+ const globalKey = vi.fn();
+ window.addEventListener("keydown", globalKey);
+ try {
+   fireEvent.keyDown(minimap, { key: "Escape" });
+   expect(globalKey).not.toHaveBeenCalled();
+ } finally {
+   window.removeEventListener("keydown", globalKey);
+ }
+ expect(trigger).toHaveFocus();
+ expect(trigger).toHaveAttribute("aria-expanded", "false");
+ expect(screen.queryByTestId("board-minimap")).toBeNull();
+ expect(zoom).not.toHaveBeenCalled();
+});
+
+it("pans the minimap faster with Shift and ignores system modifiers", () => {
+ const changed = vi.fn();
+ render(<BoardMinimap objects={[object]} viewport={viewport} frame={frame} onViewportChange={changed} />);
+ const map = screen.getByTestId("board-minimap");
+ fireEvent.keyDown(map, { key: "ArrowRight", shiftKey: true });
+ expect(changed).toHaveBeenLastCalledWith({ ...viewport, panX: 80 });
+ fireEvent.keyDown(map, { key: "ArrowRight", altKey: true });
+ expect(changed).toHaveBeenCalledOnce();
+});
+
+it("offers one-click zoom steps and presets without changing fit behavior", () => {
+ const zoom = vi.fn();
+ const fit = vi.fn();
+ const props = { onZoom: zoom, onFitBoard: fit, onFitSelection: vi.fn(), hasSelection: false };
+ const view = render(<BoardViewportControls zoom={1} {...props} />);
+ fireEvent.click(screen.getByTestId("board-zoom-direct-in"));
+ expect(zoom).toHaveBeenLastCalledWith(1.1);
+ fireEvent.click(screen.getByTestId("board-zoom-direct-out"));
+ expect(zoom).toHaveBeenLastCalledWith(.9);
+ fireEvent.pointerDown(screen.getByTestId("board-zoom-menu"), { button: 0, ctrlKey: false, pointerType: "mouse" });
+ fireEvent.click(screen.getByTestId("board-zoom-preset-150"));
+ expect(zoom).toHaveBeenLastCalledWith(1.5);
+ expect(fit).not.toHaveBeenCalled();
+ view.rerender(<BoardViewportControls zoom={8} {...props} />);
+ expect(screen.getByTestId("board-zoom-direct-in")).toBeDisabled();
+ view.rerender(<BoardViewportControls zoom={.05} {...props} />);
+ expect(screen.getByTestId("board-zoom-direct-out")).toBeDisabled();
+});

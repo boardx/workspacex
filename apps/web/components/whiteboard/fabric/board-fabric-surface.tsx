@@ -88,6 +88,7 @@ export interface BoardFabricSurfaceProps {
   onObjectsTransform?: (items: readonly { id: string; geometry: BoardFabricGeometry; parentId?: string | null }[], options?: { duplicate: boolean }) => boolean | Promise<boolean>;
   onViewportChange: (viewport: BoardViewport, source: BoardViewportSource) => void;
   onCanvasClick?: (point: { x: number; y: number }) => void;
+  onCanvasContextCommand?: (objectId: string | null, client: { x: number; y: number }, source: HTMLElement) => void;
   onCanvasDoubleClick?: (point: { x: number; y: number }) => void;
   onObjectDoubleClick?: (objectId: string) => void;
   onToolDrop?: (point: { x: number; y: number }, payload: string) => void;
@@ -607,7 +608,7 @@ export function geometryFromFabricSceneTransform(projected: TaggedFabricObject):
   return { x: canonicalTransformNumber(x), y: canonicalTransformNumber(y), width: canonicalTransformNumber(width), height: canonicalTransformNumber(height), rotation: canonicalTransformNumber(rotation) };
 }
 
-export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool, creationMode = false, viewport, drawingAppearance, editingObjectId, onSelectionChange, onObjectTransform, onObjectsTransform, onTransformPreview, onViewportChange, onCanvasClick, onCanvasDoubleClick, onObjectDoubleClick, onToolDrop, onDrawingComplete, onPanelHoverChange, onObjectReparent, onObjectHoverChange, fitInsets, className }: BoardFabricSurfaceProps) {
+export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool, creationMode = false, viewport, drawingAppearance, editingObjectId, onSelectionChange, onObjectTransform, onObjectsTransform, onTransformPreview, onViewportChange, onCanvasClick, onCanvasContextCommand, onCanvasDoubleClick, onObjectDoubleClick, onToolDrop, onDrawingComplete, onPanelHoverChange, onObjectReparent, onObjectHoverChange, fitInsets, className }: BoardFabricSurfaceProps) {
   const hostRef = React.useRef<HTMLDivElement>(null);
   const canvasElementRef = React.useRef<HTMLCanvasElement>(null);
   const canvasRef = React.useRef<Canvas | null>(null);
@@ -628,9 +629,9 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
   const cancelDrawingRef = React.useRef<() => void>(() => undefined);
   const refreshEraserPreviewRef = React.useRef<() => void>(() => undefined);
   const cancelTransformRef = React.useRef<() => void>(() => undefined);
-  const callbacksRef = React.useRef({ onSelectionChange, onObjectTransform, onObjectsTransform, onTransformPreview, onViewportChange, onCanvasClick, onCanvasDoubleClick, onObjectDoubleClick, onToolDrop, onDrawingComplete, onPanelHoverChange, onObjectReparent, onObjectHoverChange });
+  const callbacksRef = React.useRef({ onSelectionChange, onObjectTransform, onObjectsTransform, onTransformPreview, onViewportChange, onCanvasClick, onCanvasContextCommand, onCanvasDoubleClick, onObjectDoubleClick, onToolDrop, onDrawingComplete, onPanelHoverChange, onObjectReparent, onObjectHoverChange });
   const stateRef = React.useRef({ readOnly, tool, creationMode, viewport, drawingAppearance });
-  callbacksRef.current = { onSelectionChange, onObjectTransform, onObjectsTransform, onTransformPreview, onViewportChange, onCanvasClick, onCanvasDoubleClick, onObjectDoubleClick, onToolDrop, onDrawingComplete, onPanelHoverChange, onObjectReparent, onObjectHoverChange };
+  callbacksRef.current = { onSelectionChange, onObjectTransform, onObjectsTransform, onTransformPreview, onViewportChange, onCanvasClick, onCanvasContextCommand, onCanvasDoubleClick, onObjectDoubleClick, onToolDrop, onDrawingComplete, onPanelHoverChange, onObjectReparent, onObjectHoverChange };
   const clearTransformPreviewRef = React.useRef<() => void>(() => undefined);
   stateRef.current = { readOnly, tool, creationMode, viewport, drawingAppearance };
   selectedObjectIdsRef.current = selectedObjectIds;
@@ -1081,19 +1082,36 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
     inputDocument.addEventListener("keydown", cancelOnEscape, true);
     // Capture auxiliary mouse navigation before Fabric can start a selection or
     // transform. Document listeners finish the drag even outside the canvas.
-    let auxiliaryPan: { origin: FabricInput; start: typeof canvas.viewportTransform; button: number } | null = null;
+    let auxiliaryPan: { origin: FabricInput; start: typeof canvas.viewportTransform; button: number; dragged: boolean } | null = null;
     const auxiliaryMouse = (event: MouseEvent) => {
       if (event.type === "mousedown") {
         if (auxiliaryPan || !host.contains(event.target as Node) || !(event.target instanceof HTMLCanvasElement) || ![1, 2].includes(event.button)) return;
         const input = readFabricInput({ clientX: event.clientX, clientY: event.clientY });
         if (!input) return;
         abortNativeInput(event);
-        auxiliaryPan = { origin: input, start: [...canvas.viewportTransform], button: event.button };
+        auxiliaryPan = { origin: input, start: [...canvas.viewportTransform], button: event.button, dragged: false };
       } else if (!auxiliaryPan) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       const input = readFabricInput({ clientX: event.clientX, clientY: event.clientY });
       if (!input || !auxiliaryPan) return;
+      if (auxiliaryPan.button === 2 && callbacksRef.current.onCanvasContextCommand) {
+        auxiliaryPan.dragged ||= Math.hypot(input.x - auxiliaryPan.origin.x, input.y - auxiliaryPan.origin.y) >= 4;
+        if (!auxiliaryPan.dragged) {
+          if (event.type !== "mouseup" || event.button !== 2) return;
+          auxiliaryPan = null;
+          if (!(event.target instanceof HTMLCanvasElement) || !host.contains(event.target)) return;
+          const point = canvas.getScenePoint(event);
+          const projected = canvas.getObjects() as TaggedFabricObject[];
+          // Read-only and placement modes disable Fabric pointer events for transforms.
+          // They still expose visible objects for inspecting the context commands.
+          const target = stateRef.current.readOnly || stateRef.current.creationMode || stateRef.current.tool !== "select"
+            ? projected.slice().reverse().find(object => object.visible && object.data?.boardObjectId && object.containsPoint(point))
+            : canvas.searchPossibleTargets(projected, point).target as TaggedFabricObject | undefined;
+          callbacksRef.current.onCanvasContextCommand(target?.data?.boardObjectId ?? null, { x: input.x, y: input.y }, host);
+          return;
+        }
+      }
       const transform = panFabricViewport(auxiliaryPan.start, auxiliaryPan.origin, input);
       if (transform) canvas.setViewportTransform(transform as typeof canvas.viewportTransform);
       if (event.type === "mouseup" && event.button === auxiliaryPan.button) {

@@ -88,3 +88,36 @@ it('keeps a custom icon and its cue as separate trigger children, with a cue on 
  render(<BoardToolPopover label="默认菜单">Action</BoardToolPopover>);
  expect(screen.getByRole('button',{name:'默认菜单'}).querySelector('svg.submenu')).toHaveAttribute('data-direction','right');
 });
+
+it('opens a named dialog at the first action and returns focus to its trigger on Escape',async()=>{
+ render(<BoardToolPopover label="连接线型"><button disabled>暂不可用</button><button>实线</button></BoardToolPopover>);
+ const trigger=screen.getByRole('button',{name:'连接线型'});
+ expect(trigger).toHaveAttribute('aria-haspopup','dialog');
+ trigger.focus();fireEvent.click(trigger);
+ const dialog=screen.getByRole('dialog',{name:'连接线型'});
+ expect(trigger).toHaveAttribute('aria-controls',dialog.id);
+ expect(trigger).toHaveAttribute('aria-expanded','true');
+ expect(screen.getByRole('button',{name:'实线'})).toHaveFocus();
+ fireEvent.keyDown(document.activeElement!,{key:'Escape',isComposing:true});
+ expect(dialog).toBeInTheDocument();
+ fireEvent.keyDown(document.activeElement!,{key:'Escape'});
+ await vi.waitFor(()=>expect(trigger).toHaveFocus());
+ expect(trigger).toHaveAttribute('aria-expanded','false');
+});
+
+it('moves focus within enabled presets without applying changes or consuming native editing keys',()=>{
+ const apply=vi.fn();
+ render(<BoardToolPopover label="端点样式">
+  <div role="group" aria-label="连接起点">
+   <button aria-pressed={true}>无</button><button aria-pressed={false} disabled>占位</button><button aria-pressed={false} onClick={apply}>箭头</button>
+  </div><input aria-label="标签"/>
+ </BoardToolPopover>);
+ fireEvent.click(screen.getByRole('button',{name:'端点样式'}));
+ const first=screen.getByRole('button',{name:'无'}),last=screen.getByRole('button',{name:'箭头'});
+ fireEvent.keyDown(first,{key:'ArrowRight'});expect(last).toHaveFocus();expect(apply).not.toHaveBeenCalled();
+ fireEvent.keyDown(last,{key:'ArrowRight'});expect(first).toHaveFocus();
+ fireEvent.keyDown(first,{key:'End'});expect(last).toHaveFocus();
+ fireEvent.keyDown(last,{key:'Home'});expect(first).toHaveFocus();
+ const input=screen.getByRole('textbox');input.focus();
+ expect(fireEvent.keyDown(input,{key:'ArrowLeft'})).toBe(true);expect(input).toHaveFocus();
+});

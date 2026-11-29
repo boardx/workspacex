@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode, type KeyboardEvent, type CSSProperties, type Ref } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode, type KeyboardEvent, type CSSProperties, type Ref } from "react";
 import { ChevronDown, MoveDiagonal2, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,6 +11,41 @@ const WIDTH_MIN = 288;
 const WIDTH_MAX = 640;
 const HEIGHT_MIN = 288;
 const HEIGHT_MAX = 960;
+const RESIZE_STEP = 24;
+const dimensions: ReadonlyArray<[keyof WhiteboardGeometry, string]> = [["x", "X"], ["y", "Y"], ["width", "宽度"], ["height", "高度"], ["rotation", "旋转"]];
+
+function GeometryField({ name, label, value, readOnly, onCommit }: { name: keyof WhiteboardGeometry; label: string; value: number; readOnly: boolean; onCommit: (value: number) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  useEffect(() => { if (readOnly) setDraft(null); }, [readOnly]);
+  const commit = () => {
+    if (draft === null) return;
+    setDraft(null);
+    if (readOnly || draft.trim() === "") return;
+    const parsed = Number(draft);
+    if (Number.isFinite(parsed) && parsed !== value) onCommit(parsed);
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key !== "Enter" && event.key !== "Escape") return;
+    if (event.key === "Escape" && draft === null) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === "Escape") setDraft(null);
+    else commit();
+  };
+  return <label className="grid gap-1 text-11 text-muted-foreground">
+    {name === "rotation" ? "旋转（°）" : label}
+    <Input data-testid={"board-inspector-geometry-" + name} aria-label={label} type="number" step={name === "rotation" ? 1 : 8} disabled={readOnly}
+      value={draft ?? String(value)} onChange={event => setDraft(event.currentTarget.value)} onBlur={commit} onKeyDown={onKeyDown}
+      className="h-9 text-13 text-foreground focus-visible:ring-2 focus-visible:ring-ring" />
+  </label>;
+}
+
+function ResizeReadout({ value, className }: { value: number; className: string }) {
+  return <span aria-hidden="true" data-board-inspector-size-value className={cn("pointer-events-none invisible absolute z-10 whitespace-nowrap rounded-md border border-border bg-popover px-2 py-1 text-11 font-medium tabular-nums text-popover-foreground shadow-sm group-focus-visible:visible group-hover:visible group-active:visible", className)}>
+    {Math.round(value)} px
+  </span>;
+}
 
 interface BoardSelectedObjectPanelProps {
   title: string;
@@ -32,6 +67,32 @@ interface BoardSelectedObjectPanelProps {
 /** Resizable, scrollable inspector keeps selection controls in one predictable place. */
 export function BoardSelectedObjectPanel({ title, typeLabel, object, readOnly, onClose, onGeometryChange, panelRef, floatingStyle, compactActions, collapsedControls = true, expandRequest = 0, footerActions, children,className }: BoardSelectedObjectPanelProps) {
   const [expanded, setExpanded] = useState(false);
+  const expandControl = useRef<HTMLButtonElement>(null);
+  const collapseControl = useRef<HTMLButtonElement>(null);
+  const scrollContent = useRef<HTMLDivElement>(null);
+  const geometryDetails = useRef<HTMLDetailsElement>(null);
+  const inspectorMemory = useRef<{ objectId: string; scrollTop: number; geometryOpen: boolean } | null>(null);
+  const returnToggleFocus = useRef(false);
+  useLayoutEffect(() => {
+    const memory = inspectorMemory.current;
+    if (memory && memory.objectId !== object.id) inspectorMemory.current = null;
+    else if (expanded && memory && scrollContent.current && geometryDetails.current) {
+      geometryDetails.current.open = memory.geometryOpen;
+      scrollContent.current.scrollTop = memory.scrollTop;
+    }
+    if (!returnToggleFocus.current) return;
+    returnToggleFocus.current = false;
+    (expanded ? collapseControl : expandControl).current?.focus({ preventScroll: true });
+  }, [expanded, object.id]);
+  const toggleExpanded = (next: boolean) => {
+    if (!next && scrollContent.current && geometryDetails.current) inspectorMemory.current = {
+      objectId: object.id,
+      scrollTop: scrollContent.current.scrollTop,
+      geometryOpen: geometryDetails.current.open,
+    };
+    returnToggleFocus.current = true;
+    setExpanded(next);
+  };
   const [width, setWidth] = useState(320);
   const [height, setHeight] = useState(440);
   useEffect(() => { if (expandRequest > 0) setExpanded(true); }, [expandRequest]);
@@ -74,15 +135,18 @@ export function BoardSelectedObjectPanel({ title, typeLabel, object, readOnly, o
     }
   };
   const resizeEnd = () => { drag.current = null; };
-  const resizeKey = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+  const resizeKey = (event: KeyboardEvent<HTMLDivElement>, axis: "x" | "y") => {
+    const decrease = axis === "x" ? "ArrowLeft" : "ArrowUp";
+    const increase = axis === "x" ? "ArrowRight" : "ArrowDown";
+    if (![decrease, increase, "Home", "End"].includes(event.key)) return;
     event.preventDefault();
-    setWidth((current) => Math.max(minWidth, Math.min(maxWidth, fittedWidth + (event.key === "ArrowRight" ? 24 : -24))));
+    event.stopPropagation();
+    const [current, min, max] = axis === "x" ? [fittedWidth, minWidth, maxWidth] : [fittedHeight, minHeight, maxHeight];
+    const size = event.key === "Home" ? min : event.key === "End" ? max : Math.max(min, Math.min(max, current + (event.key === increase ? RESIZE_STEP : -RESIZE_STEP)));
+    if (axis === "x") setWidth(size);
+    else setHeight(size);
   };
-  const dimensions: Array<[keyof WhiteboardGeometry, string]> = [["x", "X"], ["y", "Y"], ["width", "宽度"], ["height", "高度"], ["rotation", "旋转"]];
-  const setGeometryField = (key: keyof WhiteboardGeometry, raw: string) => {
-    const value = Number(raw);
-    if (!Number.isFinite(value)) return;
+  const setGeometryField = (key: keyof WhiteboardGeometry, value: number) => {
     const next = { ...object.geometry, [key]: key === "width" || key === "height" ? Math.max(24, value) : value };
     onGeometryChange(next);
   };
@@ -90,25 +154,25 @@ export function BoardSelectedObjectPanel({ title, typeLabel, object, readOnly, o
   return <aside ref={panelRef} data-testid="board-context-toolbar" data-board-selected-object-panel="true" data-expanded={expanded} aria-label={`${typeLabel}${expanded ? "属性" : "快捷工具"}`} className={cn(expanded ? "absolute z-40 flex h-[min(var(--board-inspector-height),var(--board-inspector-max-height))] max-h-[var(--board-inspector-max-height)] w-[min(var(--board-inspector-width),var(--board-inspector-max-width))] flex-col overflow-clip rounded-xl border border-border/80 bg-card shadow-lg max-sm:w-[min(var(--board-inspector-width),var(--board-inspector-max-width))]" : "absolute z-40 w-fit max-w-[min(27rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-border/80 bg-card px-1 shadow-lg",className)} style={expanded ? { ...responsiveFloatingStyle, "--board-inspector-width": `${fittedWidth}px`, "--board-inspector-height": `${fittedHeight}px`, "--board-inspector-max-width": `${maxWidth}px`, "--board-inspector-max-height": `${maxHeight}px` } as CSSProperties : responsiveFloatingStyle}>
     {!expanded ? <div className="flex min-h-[44px] max-w-full items-center gap-0.5 overflow-hidden">
       <div className="min-w-0 flex-1 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{compactActions ?? <span className="px-2 text-12 font-medium">{title || "未命名对象"}</span>}</div>
-      {collapsedControls ? <><Button type="button" variant="ghost" size="icon" className="min-h-11 min-w-11" data-testid="board-inspector-expand" aria-label={`编辑${typeLabel}属性`} title="打开详细属性" aria-expanded={false} onClick={() => setExpanded(true)}><SlidersHorizontal className="h-4 w-4" /></Button>
+      {collapsedControls ? <><Button type="button" variant="ghost" size="icon" className="min-h-11 min-w-11" ref={expandControl} data-testid="board-inspector-expand" aria-label={`编辑${typeLabel}属性`} title="打开详细属性" aria-expanded={false} onClick={() => toggleExpanded(true)}><SlidersHorizontal className="h-4 w-4" /></Button>
       <Button type="button" variant="ghost" size="icon" className="min-h-11 min-w-11" data-testid="board-inspector-close" aria-label="取消选择" onClick={onClose}><X className="h-4 w-4" /></Button></> : null}
     </div> : <>
     <div className="flex min-h-12 shrink-0 items-center justify-between gap-3 border-b border-border/70 px-3">
       <div className="min-w-0"><p className="text-10 font-medium uppercase tracking-wide text-muted-foreground">{typeLabel}</p><h2 className="truncate text-13 font-semibold">{title || "未命名对象"}</h2></div>
-      <div className="flex items-center gap-0.5"><Button type="button" variant="ghost" size="icon" className="h-8 w-8" data-testid="board-inspector-collapse" aria-label="收起属性" title="收起属性" onClick={() => setExpanded(false)}><ChevronDown className="h-4 w-4" /></Button><Button type="button" variant="ghost" size="icon" className="h-8 w-8" data-testid="board-inspector-close" aria-label="取消选择" onClick={onClose}><X className="h-4 w-4" /></Button></div>
+      <div className="flex items-center gap-0.5"><Button type="button" variant="ghost" size="icon" className="h-8 w-8" ref={collapseControl} data-testid="board-inspector-collapse" aria-label="收起属性" title="收起属性" onClick={() => toggleExpanded(false)}><ChevronDown className="h-4 w-4" /></Button><Button type="button" variant="ghost" size="icon" className="h-8 w-8" data-testid="board-inspector-close" aria-label="取消选择" onClick={onClose}><X className="h-4 w-4" /></Button></div>
     </div>
-    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3" data-testid="board-inspector-scroll-content">
+    <div ref={scrollContent} className="mb-6 min-h-0 flex-1 space-y-3 overflow-y-auto border-b border-border/70 p-3 pl-4" data-testid="board-inspector-scroll-content">
       <fieldset disabled={readOnly} className="min-w-0 space-y-4 disabled:text-muted-foreground"><legend className="sr-only">对象编辑属性</legend>{children}</fieldset>
-      <details data-testid="board-inspector-geometry" className="group rounded-lg border border-border/70">
-        <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-3 py-2 transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden"><span className="flex items-center gap-2 text-12 font-semibold"><MoveDiagonal2 aria-hidden="true" className="h-3.5 w-3.5 text-muted-foreground" />位置与尺寸</span><span className="text-10 text-muted-foreground">X {Math.round(object.geometry.x)} · Y {Math.round(object.geometry.y)}</span></summary>
+      <details ref={geometryDetails} data-testid="board-inspector-geometry" className="group rounded-lg border border-border/70">
+        <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-3 py-2 transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden"><span className="flex items-center gap-2 text-12 font-semibold"><MoveDiagonal2 aria-hidden="true" className="h-3.5 w-3.5 text-muted-foreground" />位置与尺寸</span><span className="flex items-center gap-1.5 text-10 tabular-nums text-muted-foreground">X {Math.round(object.geometry.x)} · Y {Math.round(object.geometry.y)}<ChevronDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0 transition-transform group-open:rotate-180" /></span></summary>
         <div aria-label="位置与尺寸" className="grid grid-cols-2 gap-2 border-t border-border p-3">
-        {dimensions.map(([key, label]) => <label key={key} className="grid gap-1 text-11 text-muted-foreground">{label}<Input data-testid={`board-inspector-geometry-${key}`} aria-label={label} type="number" step={key === "rotation" ? 1 : 8} disabled={readOnly} defaultValue={object.geometry[key]} key={`${object.id}:${key}:${object.geometry[key]}`} onBlur={(event) => setGeometryField(key, event.currentTarget.value)} className="h-9 text-13 text-foreground focus-visible:ring-2 focus-visible:ring-ring" /></label>)}
+        {dimensions.map(([key, label]) => <GeometryField key={object.id + ":" + key} name={key} label={label} value={object.geometry[key]} readOnly={readOnly} onCommit={value => setGeometryField(key, value)} />)}
         </div>
       </details>
       {footerActions ? <div data-testid="board-inspector-footer-actions">{footerActions}</div> : null}
     </div>
-    <div role="separator" aria-label="调整属性面板宽度" aria-orientation="vertical" aria-valuemin={minWidth} aria-valuemax={maxWidth} aria-valuenow={Math.round(fittedWidth)} tabIndex={0} data-testid="board-inspector-resize" onPointerDown={resizeStart} onPointerMove={resizeMove} onPointerUp={resizeEnd} onPointerCancel={resizeEnd} onLostPointerCapture={resizeEnd} onKeyDown={resizeKey} className="absolute bottom-6 left-0 top-16 z-10 flex w-3 cursor-ew-resize touch-none items-center justify-center rounded-full bg-transparent transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><span className="h-8 w-0.5 rounded-full bg-border/60" /></div>
-    <div role="separator" aria-label="调整属性面板高度" aria-orientation="horizontal" aria-valuemin={minHeight} aria-valuemax={maxHeight} aria-valuenow={Math.round(fittedHeight)} tabIndex={0} data-testid="board-inspector-resize-height" onPointerDown={(event) => { event.preventDefault(); drag.current = { pointerX: event.clientX, pointerY: event.clientY, width: fittedWidth, height: fittedHeight, axis: "y" }; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={resizeMove} onPointerUp={resizeEnd} onPointerCancel={resizeEnd} onLostPointerCapture={resizeEnd} onKeyDown={(event) => { if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return; event.preventDefault(); setHeight((current) => Math.max(minHeight, Math.min(maxHeight, fittedHeight + (event.key === "ArrowDown" ? 24 : -24)))); }} className="absolute bottom-0 left-1/2 z-10 flex h-6 w-20 -translate-x-1/2 cursor-ns-resize touch-none items-center justify-center rounded-full bg-transparent transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><span className="h-1 w-10 rounded-full bg-border" /></div>
+    <div role="separator" aria-label="调整属性面板宽度" aria-orientation="vertical" aria-valuemin={minWidth} aria-valuemax={maxWidth} aria-valuenow={Math.round(fittedWidth)} aria-valuetext={Math.round(fittedWidth) + " 像素"} tabIndex={0} data-testid="board-inspector-resize" onPointerDown={resizeStart} onPointerMove={resizeMove} onPointerUp={resizeEnd} onPointerCancel={resizeEnd} onLostPointerCapture={resizeEnd} onKeyDown={event => resizeKey(event, "x")} className="group absolute bottom-6 left-0 top-16 z-10 flex w-3 cursor-ew-resize touch-none items-center justify-center rounded-full bg-transparent transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><span className="h-8 w-0.5 rounded-full bg-border/60" /><ResizeReadout value={fittedWidth} className="left-4 top-1/2 -translate-y-1/2" /></div>
+    <div role="separator" aria-label="调整属性面板高度" aria-orientation="horizontal" aria-valuemin={minHeight} aria-valuemax={maxHeight} aria-valuenow={Math.round(fittedHeight)} aria-valuetext={Math.round(fittedHeight) + " 像素"} tabIndex={0} data-testid="board-inspector-resize-height" onPointerDown={(event) => { event.preventDefault(); drag.current = { pointerX: event.clientX, pointerY: event.clientY, width: fittedWidth, height: fittedHeight, axis: "y" }; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={resizeMove} onPointerUp={resizeEnd} onPointerCancel={resizeEnd} onLostPointerCapture={resizeEnd} onKeyDown={event => resizeKey(event, "y")} className="group absolute bottom-0 left-1/2 z-10 flex h-6 w-20 -translate-x-1/2 cursor-ns-resize touch-none items-center justify-center rounded-full bg-transparent transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><span className="h-1 w-10 rounded-full bg-border" /><ResizeReadout value={fittedHeight} className="bottom-0 left-full ml-2" /></div>
     </>}
   </aside>;
 }

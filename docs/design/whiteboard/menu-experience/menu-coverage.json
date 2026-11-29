@@ -1,0 +1,752 @@
+{
+  "productCommit": "f39a0b609c8c947851b493778bba4672014c5750",
+  "suite": "Chromium, production editor, in-memory Yjs",
+  "sourcesVerified": 350,
+  "mainChecks": 308,
+  "contexts": [
+    {
+      "name": "desktop-center",
+      "width": 1440,
+      "height": 1000,
+      "edge": "center"
+    },
+    {
+      "name": "desktop-left-top",
+      "width": 1440,
+      "height": 1000,
+      "edge": "left"
+    },
+    {
+      "name": "desktop-right-bottom",
+      "width": 1440,
+      "height": 1000,
+      "edge": "right"
+    },
+    {
+      "name": "narrow-center",
+      "width": 390,
+      "height": 844,
+      "edge": "center"
+    },
+    {
+      "name": "narrow-left-top",
+      "width": 390,
+      "height": 844,
+      "edge": "left"
+    },
+    {
+      "name": "narrow-right-bottom",
+      "width": 390,
+      "height": 844,
+      "edge": "right"
+    }
+  ],
+  "tasks": [
+    {
+      "task": "creation-sticky",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ],
+      "optionChecked": true,
+      "option": "board-sticky-circle"
+    },
+    {
+      "task": "creation-text",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ],
+      "optionChecked": true,
+      "option": "board-text-heading"
+    },
+    {
+      "task": "creation-shape",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ],
+      "optionChecked": true,
+      "option": "board-shape-triangle"
+    },
+    {
+      "task": "creation-connector",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ],
+      "optionChecked": true,
+      "option": "board-connector-curve"
+    },
+    {
+      "task": "creation-widgets",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ],
+      "optionChecked": true,
+      "option": "board-content-icon"
+    },
+    {
+      "task": "creation-draw",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ],
+      "optionChecked": true
+    },
+    {
+      "task": "sticky-selection",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ]
+    },
+    {
+      "task": "sticky-compact-board-sticky-style-open",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ],
+      "canonicalOrControlOptionChecked": true,
+      "focusReturned": true
+    },
+    {
+      "task": "sticky-compact-board-sticky-text-open",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ],
+      "canonicalOrControlOptionChecked": true,
+      "focusReturned": true
+    },
+    {
+      "task": "sticky-compact-board-inspector-actions",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ],
+      "canonicalOrControlOptionChecked": true,
+      "focusReturned": true
+    },
+    {
+      "task": "sticky-expanded",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ]
+    },
+    {
+      "task": "sticky-expanded-board-inspector-metadata",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ],
+      "canonicalOrControlOptionChecked": true,
+      "focusReturned": true
+    },
+    {
+      "task": "sticky-expanded-board-inspector-actions",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ],
+      "canonicalOrControlOptionChecked": true,
+      "focusReturned": true
+    },
+    {
+      "task": "shape-selection",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ]
+    },
+    {
+      "task": "shape-expanded",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ]
+    },
+    {
+      "task": "shape-expanded-board-inspector-actions",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ],
+      "canonicalOrControlOptionChecked": true,
+      "focusReturned": true
+    },
+    {
+      "task": "text-selection",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ]
+    },
+    {
+      "task": "text-compact-board-inspector-text",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ],
+      "canonicalOrControlOptionChecked": true,
+      "focusReturned": true
+    },
+    {
+      "task": "text-compact-board-inspector-actions",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ],
+      "canonicalOrControlOptionChecked": true,
+      "focusReturned": true
+    },
+    {
+      "task": "text-expanded",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ]
+    },
+    {
+      "task": "text-expanded-board-inspector-text",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ],
+      "canonicalOrControlOptionChecked": true,
+      "focusReturned": true
+    },
+    {
+      "task": "text-expanded-board-inspector-metadata",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ],
+      "canonicalOrControlOptionChecked": true,
+      "focusReturned": true
+    },
+    {
+      "task": "text-expanded-board-inspector-actions",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ],
+      "canonicalOrControlOptionChecked": true,
+      "focusReturned": true
+    },
+    {
+      "task": "connector-selection",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ]
+    },
+    {
+      "task": "connector-compact-board-connector-path-open",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ],
+      "canonicalOrControlOptionChecked": true,
+      "focusReturned": true
+    },
+    {
+      "task": "connector-compact-board-connector-color-open",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ],
+      "canonicalOrControlOptionChecked": true,
+      "focusReturned": true
+    },
+    {
+      "task": "connector-compact-board-connector-width-open",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ],
+      "canonicalOrControlOptionChecked": true,
+      "focusReturned": true
+    },
+    {
+      "task": "connector-compact-board-connector-pattern-open",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ],
+      "canonicalOrControlOptionChecked": true,
+      "focusReturned": true
+    },
+    {
+      "task": "connector-compact-board-connector-endpoints-open",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ],
+      "canonicalOrControlOptionChecked": true,
+      "focusReturned": true
+    },
+    {
+      "task": "connector-compact-board-connector-label-open",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ],
+      "canonicalOrControlOptionChecked": true,
+      "focusReturned": true
+    },
+    {
+      "task": "connector-expanded",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ]
+    },
+    {
+      "task": "connector-expanded-board-inspector-actions",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ],
+      "canonicalOrControlOptionChecked": true,
+      "focusReturned": true
+    },
+    {
+      "task": "drawing-selection",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ]
+    },
+    {
+      "task": "drawing-expanded",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ]
+    },
+    {
+      "task": "drawing-expanded-board-inspector-actions",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ],
+      "canonicalOrControlOptionChecked": true,
+      "focusReturned": true
+    },
+    {
+      "task": "image-selection",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ]
+    },
+    {
+      "task": "image-expanded",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ]
+    },
+    {
+      "task": "image-expanded-board-inspector-actions",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ],
+      "canonicalOrControlOptionChecked": true,
+      "focusReturned": true
+    },
+    {
+      "task": "frame-selection",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ]
+    },
+    {
+      "task": "frame-expanded",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ]
+    },
+    {
+      "task": "frame-expanded-board-inspector-actions",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ],
+      "canonicalOrControlOptionChecked": true,
+      "focusReturned": true
+    },
+    {
+      "task": "multi-selection",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ]
+    },
+    {
+      "task": "multi-compact-board-inspector-layout",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ],
+      "canonicalOrControlOptionChecked": true,
+      "focusReturned": true
+    },
+    {
+      "task": "multi-compact-AI 整理选项和状态",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ],
+      "canonicalOrControlOptionChecked": false,
+      "focusReturned": true
+    },
+    {
+      "task": "multi-compact-board-inspector-actions",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ],
+      "canonicalOrControlOptionChecked": true,
+      "focusReturned": true
+    },
+    {
+      "task": "chrome-title",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ]
+    },
+    {
+      "task": "chrome-help",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ]
+    },
+    {
+      "task": "chrome-zoom",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ]
+    },
+    {
+      "task": "chrome-actions",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ]
+    },
+    {
+      "task": "modal-image-upload",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ]
+    },
+    {
+      "task": "modal-share",
+      "scenes": [
+        "desktop-center",
+        "desktop-left-top",
+        "desktop-right-bottom",
+        "narrow-center",
+        "narrow-left-top",
+        "narrow-right-bottom"
+      ]
+    }
+  ],
+  "additionalChecks": [
+    "1440-comments-mention",
+    "1440-image-replace",
+    "1440-ai-settings",
+    "1440-creation-header-mutual-exclusion",
+    "1440-popover-resize",
+    "1440-multi-grid",
+    "1440-multi-tidy",
+    "1440-native-format-options",
+    "1440-offset-frame",
+    "1440-free-arrow",
+    "390-comments-mention",
+    "390-image-replace",
+    "390-ai-settings",
+    "390-creation-header-mutual-exclusion",
+    "390-popover-resize",
+    "390-multi-grid",
+    "390-multi-tidy",
+    "390-native-format-options",
+    "390-offset-frame",
+    "390-free-arrow",
+    "source-freeze"
+  ],
+  "importAndHeader": [
+    {
+      "width": 1440,
+      "bounds": {
+        "x": 976,
+        "y": 16,
+        "width": 448,
+        "height": 399
+      },
+      "sourceSelected": "mural",
+      "fileSelected": true,
+      "submitEnabled": true,
+      "renamed": true,
+      "helpFocusReturned": true,
+      "shareFocusReturned": true,
+      "followedPeer": "Grace",
+      "stoppedFollowing": true
+    },
+    {
+      "width": 390,
+      "bounds": {
+        "x": 16,
+        "y": 16,
+        "width": 358,
+        "height": 435
+      },
+      "sourceSelected": "mural",
+      "fileSelected": true,
+      "submitEnabled": true,
+      "renamed": true,
+      "helpFocusReturned": true,
+      "shareFocusReturned": true,
+      "followedPeer": "Grace",
+      "stoppedFollowing": true
+    },
+    {
+      "width": 320,
+      "bounds": {
+        "x": 16,
+        "y": 16,
+        "width": 288,
+        "height": 453
+      },
+      "sourceSelected": "mural",
+      "fileSelected": true,
+      "submitEnabled": true,
+      "renamed": true,
+      "helpFocusReturned": true,
+      "shareFocusReturned": true,
+      "followedPeer": "Grace",
+      "stoppedFollowing": true
+    }
+  ],
+  "excluded": [
+    {
+      "name": "Frame creation",
+      "reason": "No product dock button invokes panel creation"
+    },
+    {
+      "name": "Minimap menu",
+      "reason": "Overview icon is fit-board action, not a menu"
+    }
+  ]
+}

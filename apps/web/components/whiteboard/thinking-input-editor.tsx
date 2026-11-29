@@ -14,7 +14,7 @@ interface ThinkingInputEditorProps {
   readOnly: boolean;
   onLiveCommit: (value: string) => boolean;
   onCommit: (value: string, reason: "blur" | "enter" | "tab") => boolean;
-  onCancel: () => void;
+  onCancel: (reason: "escape" | "read-only") => void;
   onContinue: (value: string) => void;
   onPreserveDraft?: (value: string) => void;
 }
@@ -66,7 +66,7 @@ export function ThinkingInputEditor({ object, initialValue, viewport, readOnly, 
     liveCommitTimerRef.current = null;
     pendingLiveValueRef.current = null;
     if (intentRef.current.draft !== acceptedValueRef.current) preserveDraftRef.current?.(intentRef.current.draft);
-    onCancel();
+    onCancel("read-only");
   }, [readOnly, onCancel]);
   const cancelScheduledLiveCommit = () => {
     if (liveCommitTimerRef.current) clearTimeout(liveCommitTimerRef.current);
@@ -138,7 +138,7 @@ export function ThinkingInputEditor({ object, initialValue, viewport, readOnly, 
     onBlur={() => { if (!intentRef.current.composition) finish("blur"); }}
     onKeyDown={(event) => {
       if (event.nativeEvent.isComposing || intentRef.current.composition) return;
-      if (event.key === "Escape") { event.preventDefault(); flushScheduledLiveCommit(); onCancel(); return; }
+      if (event.key === "Escape") { event.preventDefault(); flushScheduledLiveCommit(); onCancel("escape"); return; }
       if (event.key === "Tab") { event.preventDefault(); if (finish("tab")) onContinue(intentRef.current.draft); return; }
       if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); finish("enter"); }
     }}

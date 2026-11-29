@@ -5,16 +5,66 @@ import type { WhiteboardObject } from '@repo/contracts/whiteboard-document';
 import { modelToMermaid } from '@repo/fabric-markdown/mermaid-serializer';
 import { diagramModelFromBoardObjects } from '@/lib/board-diagram-source';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 
-export function BoardDiagramSourceExport({objects}:{objects:WhiteboardObject[]}) {
-  const [open,setOpen]=useState(false), [selected,setSelected]=useState('');
-  const ids=[...new Set(objects.flatMap(object=>{const content=object.extensionData?.content as Record<string,unknown>|undefined;return content?.type==='artifact' && typeof content.artifactId==='string' ? [content.artifactId] : [];}))];
+export function BoardDiagramSourceExport({ objects }: { objects: WhiteboardObject[] }) {
+  const [open, setOpen] = useState(false);
+  const [selected, setSelected] = useState('');
+  const ids = [...new Set(objects.flatMap(object => {
+    const content = object.extensionData?.content as Record<string, unknown> | undefined;
+    return content?.type === 'artifact' && typeof content.artifactId === 'string' ? [content.artifactId] : [];
+  }))];
   if (!ids.length) return null;
-  const id=ids.includes(selected)?selected:ids[0]!;
-  let source='',error='';
-  if(open) try { const model=diagramModelFromBoardObjects(objects,id);source=`\`\`\`${model.kind==='template'?(model.meta?.templateKey==='persona'?'persona':'canvas'):'mermaid'}\n${modelToMermaid(model)}\n\`\`\``; }
-  catch { error='图形关系已不完整，暂不能导出；请恢复缺失节点后重试。'; }
-  return <><Button data-testid="board-diagram-source-export" onClick={()=>setOpen(true)}>图形源码</Button><Dialog open={open} onOpenChange={setOpen}><DialogContent><DialogTitle>导出当前图形源码</DialogTitle><DialogDescription>从白板当前对象生成可编辑的 Mermaid / 工作坊画布源码。</DialogDescription><select aria-label="源图形" value={id} onChange={event=>setSelected(event.target.value)}>{ids.map(value=><option key={value} value={value}>{value}</option>)}</select>{error?<p role="alert">{error}</p>:<Textarea data-testid="board-diagram-source" readOnly value={source} rows={14}/>}<Button disabled={Boolean(error)} onClick={()=>{const url=URL.createObjectURL(new Blob([source],{type:'text/markdown'}));const link=document.createElement('a');link.href=url;link.download=`diagram-${id}.md`;link.click();setTimeout(()=>URL.revokeObjectURL(url),0);}}>下载源码</Button></DialogContent></Dialog></>;
+  const id = ids.includes(selected) ? selected : ids[0]!;
+  return <Dialog open={open} onOpenChange={setOpen}>
+    <DialogTrigger asChild><Button variant="ghost" className="mt-2 w-full justify-start" data-testid="board-diagram-source-export">导出图形源码…</Button></DialogTrigger>
+    <DialogContent>
+      <DialogTitle>导出图形源码</DialogTitle>
+      <DialogDescription>选择一个图形，将其当前内容导出为可编辑的 Markdown 文件。</DialogDescription>
+      <label className="grid gap-1 text-13 font-medium">源图形
+        <select value={id} onChange={event => setSelected(event.target.value)}>{ids.map(value => <option key={value} value={value}>{value}</option>)}</select>
+      </label>
+      {open && <DiagramSourceDownload key={id} id={id} objects={objects}/>}
+    </DialogContent>
+  </Dialog>;
+}
+
+function DiagramSourceDownload({ id, objects }: { id: string; objects: WhiteboardObject[] }) {
+  const [status, setStatus] = useState('');
+  const [downloadFailed, setDownloadFailed] = useState(false);
+  let source: string;
+  try {
+    const model = diagramModelFromBoardObjects(objects, id);
+    const language = model.kind === 'template' ? (model.meta?.templateKey === 'persona' ? 'persona' : 'canvas') : 'mermaid';
+    source = `\`\`\`${language}\n${modelToMermaid(model)}\n\`\`\``;
+  } catch {
+    return <p role="alert">图形关系已不完整。请恢复缺失节点后重新导出。</p>;
+  }
+  function download() {
+    setStatus('');
+    setDownloadFailed(false);
+    try {
+      const link = document.createElement('a');
+      const url = URL.createObjectURL(new Blob([source], { type: 'text/markdown;charset=utf-8' }));
+      try {
+        link.href = url;
+        link.download = `diagram-${id}.md`;
+        document.body.appendChild(link);
+        link.click();
+        setStatus(`已发起下载：${link.download}`);
+      } finally {
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+    } catch {
+      setDownloadFailed(true);
+    }
+  }
+  return <>
+    <Textarea aria-label="源码预览" data-testid="board-diagram-source" readOnly value={source} rows={14}/>
+    <Button onClick={download}>下载 Markdown 源码</Button>
+    <p role="status" className="break-words text-12 empty:hidden">{status}</p>
+    {downloadFailed && <p role="alert">源码下载失败。可重试，或从预览中复制源码。</p>}
+  </>;
 }

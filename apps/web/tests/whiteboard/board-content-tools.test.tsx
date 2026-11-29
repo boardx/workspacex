@@ -106,6 +106,53 @@ function openImagePicker() {
   return screen.getByLabelText("上传图片");
 }
 
+it("cancels one-shot placement on header commands and preserves explicit canvas placement", async () => {
+  const doc = await setup();
+  const actions = screen.getByRole("button", { name: "更多白板操作" });
+  const canvas = screen.getByTestId("canvas-click");
+  for (const kind of ["sticky", "text", "shape"]) {
+    fireEvent.click(screen.getByTestId(`board-add-${kind}`));
+    fireEvent.keyDown(actions, { key: "Enter" });
+    expect(screen.getByTestId("board-tool-select")).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(canvas);
+    expect(readObjects(doc)).toHaveLength(0);
+  }
+  fireEvent.click(screen.getByTestId("board-add-sticky"));
+  fireEvent.click(canvas);
+  expect(readObjects(doc)).toHaveLength(1);
+  doc.destroy();
+});
+
+it("opens More from the keyboard without arming a card, then inserts and undoes exactly one chosen item", async () => {
+  const doc = await setup();
+  const more = screen.getByTestId("board-add-more");
+  const canvas = screen.getByTestId("canvas-click");
+  more.focus();
+  expect(fireEvent.keyDown(more, { key: " ", code: "Space" })).toBe(true);
+  expect(screen.getByTestId("board-tool-hand")).toHaveAttribute("aria-pressed", "false");
+  fireEvent.click(more, { detail: 0 });
+  expect(screen.getByTestId("board-content-tile")).toHaveFocus();
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  expect(more).toHaveFocus();
+  expect(screen.queryByTestId("board-tool-picker")).toBeNull();
+
+  fireEvent.click(more);
+  fireEvent.pointerDown(canvas);
+  fireEvent.click(canvas);
+  expect(readObjects(doc)).toHaveLength(0);
+
+  fireEvent.click(more);
+  fireEvent.click(screen.getByTestId("board-content-icon"));
+  expect(screen.queryByTestId("board-tool-picker")).toBeNull();
+  expect(more).toHaveFocus();
+  fireEvent.click(canvas);
+  expect(readObjects(doc)).toHaveLength(1);
+  expect(readObjects(doc)[0]?.extensionData?.contentObject).toMatchObject({ type: "icon" });
+  fireEvent.click(screen.getByRole("button", { name: "撤销" }));
+  expect(readObjects(doc)).toHaveLength(0);
+  doc.destroy();
+});
+
 it("creates a real shape and structured Tile from the touch-first dock", async () => {
   const doc = await setup();
   fireEvent.click(screen.getByTestId("board-add-shape"));
@@ -126,6 +173,31 @@ it("creates a real shape and structured Tile from the touch-first dock", async (
   const tile = readObjects(doc).find((object) => (object.extensionData?.contentObject as { type?: string } | undefined)?.type === "tile")!;
   expect(tile.text).toBe("访谈记录");
   expect(tile.extensionData?.contentObject).toMatchObject({ title: "访谈记录", description: "直接编辑", status: "active", tags: ["research"], fields: [{ key: "owner", value: "Grace" }] });
+  doc.destroy();
+});
+
+it.each(["locked", "hidden"] as const)("preserves a pending structured edit when a peer changes %s and commits only after release", async state => {
+  const doc = await setup();
+  fireEvent.click(screen.getByTestId("board-add-more"));
+  fireEvent.click(screen.getByTestId("board-content-tile"));
+  const before = readObjects(doc)[0]!;
+  fireEvent.click(screen.getByRole("button", { name: "编辑" }));
+  fireEvent.change(screen.getByLabelText("说明"), { target: { value: "保留的草稿" } });
+  const setRemote = (value: boolean) => act(() => executeCommands(doc, [{ type: "state", id: before.id, [state]: value }], "remote-state"));
+
+  setRemote(true);
+  fireEvent.click(screen.getByTestId("board-structured-save"));
+  expect(screen.getByRole("alert")).toHaveTextContent(state === "locked" ? "对象已锁定" : "对象已隐藏");
+  expect(screen.getByLabelText("说明")).toHaveValue("保留的草稿");
+  expect(readObjects(doc)[0]!.extensionData).toEqual(before.extensionData);
+
+  setRemote(false);
+  fireEvent.click(screen.getByTestId("board-structured-save"));
+  expect(screen.queryByTestId("board-structured-save")).toBeNull();
+  expect(readObjects(doc)[0]!.extensionData?.contentObject).toMatchObject({ description: "保留的草稿" });
+  setRemote(true);
+  if (state === "locked") expect(screen.getByRole("button", { name: "编辑" })).toBeDisabled();
+  else expect(screen.queryByRole("button", { name: "编辑" })).toBeNull();
   doc.destroy();
 });
 
