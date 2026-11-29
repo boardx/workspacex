@@ -1,0 +1,30 @@
+{
+  "base": "4e9d83a1b49ffcb15463a01ad02a839237a8228d",
+  "applicationFreeze": "10e228943aceb6bde67c0e80da87fc6e2f59c622",
+  "unchangedSkillPackagesAndProductionPins": true,
+  "newHardGate": "Live native call_skill refuses multiple distinct mounted versionIds for the same stableName, preserving exact duplicate identity and single-version behavior.",
+  "scope": "Registered internal HTTP endpoint + real isolated PG and real Python NativeToolAuthority/HttpNativeToolAuthority sync+async transport. Synthetic live-run fixture; not full LangGraph/model/Skill method dispatch, private task adaptation or formal G3 PASS.",
+  "sourceGateCommand": {
+    "command": "pnpm --filter @repo/api exec tsx scripts/work-stack-gates.ts --entity S010 --json",
+    "exitCode": 1,
+    "scope": "G3 formal permission-denial case missing; G5 not passing; do not relabel API boundary test as formal suite evidence"
+  },
+  "D005": {
+    "decision": "DO_NOT_PULL_OR_BUILD",
+    "reason": "No new trustworthy cumulative VFS unpacked/staging/writable-copy bound or equivalent runtime proof",
+    "priorEvidence": "../round14/d005-readonly-decision.json",
+    "newImageOperations": []
+  },
+  "originalBranch": "12390756e732057dd459030f4bd5ba6fe3614e76",
+  "pythonMiddlewareVerified": true,
+  "fullLangGraphSkillExecutionVerified": false,
+  "pythonLockSha256": "21048dc36784c254d5c27578ab58138fc9829c6fd732be37f4483658abd4442b",
+  "additionalTestOnlyCommit": "47905c78577705146d0ff4d3e4b00dd4ade0c51d",
+  "initialPythonReadinessProbe": {
+    "command": "python3 -c \"import langchain_core, langgraph\"",
+    "exitCode": 1,
+    "reason": "ModuleNotFoundError: langchain_core",
+    "fullDispatchVerified": false,
+    "resolvedBy": "uv sync --frozen --extra dev --no-install-project into /tmp/workspacex-r16-python-env, existing uv.lock unchanged"
+  }
+}

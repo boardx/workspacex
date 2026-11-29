@@ -1,0 +1,69 @@
+{
+  "derivedFrom": "s010-evidence/s010-caller-coexistence.json",
+  "record": {
+    "nativeS010Authorization": {
+      "runId": "r16-run-8823064f-4b4e-4a54-a544-68019a5923c7",
+      "exactVersions": [
+        "skill-version-db084f95-2be8-4f14-a67b-f45ee8d15799",
+        "skill-version-643fcf28-75f3-49cc-b8bb-ba7daa5d0056"
+      ],
+      "ambiguous": {
+        "status": 200,
+        "body": {
+          "allowed": false,
+          "reason": "skill_version_ambiguous"
+        }
+      },
+      "nativeBridge": {
+        "scope": "Real Python middleware and HTTP transport to isolated live Node API/PG; no model or tool execution",
+        "results": [
+          {
+            "mode": "sync",
+            "reason": "skill_version_ambiguous",
+            "dispatched": 0
+          },
+          {
+            "mode": "async",
+            "reason": "skill_version_ambiguous",
+            "dispatched": 0
+          }
+        ]
+      },
+      "single": {
+        "status": 200,
+        "body": {
+          "allowed": true
+        }
+      },
+      "scope": {
+        "status": 200,
+        "body": {
+          "allowed": false,
+          "reason": "run_unavailable"
+        }
+      },
+      "unmounted": {
+        "status": 200,
+        "body": {
+          "allowed": false,
+          "reason": "skill_not_mounted"
+        }
+      },
+      "stale": {
+        "status": 200,
+        "body": {
+          "allowed": false,
+          "reason": "lease_lost"
+        }
+      },
+      "steps": [
+        {
+          "id": "r16-step-8823064f-4b4e-4a54-a544-68019a5923c7",
+          "kind": "context_built",
+          "status": "succeeded"
+        }
+      ],
+      "scopeNote": "Real internal pre-dispatch HTTP/PG; nativeBridge reports whether real Python middleware/HTTP sync+async executed. Synthetic live context fixture; no model, skill method dispatch, private task adaptation or formal G3 suite PASS"
+    }
+  }
+}

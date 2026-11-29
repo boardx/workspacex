@@ -1,0 +1,99 @@
+{
+  "testedCommit": "47905c78577705146d0ff4d3e4b00dd4ade0c51d",
+  "browserCommit": "10e228943aceb6bde67c0e80da87fc6e2f59c622",
+  "commands": [
+    {
+      "command": "./init.sh (workspace tooling XDG_DATA_HOME/cache)",
+      "exitCode": 0,
+      "evidence": "init.log"
+    },
+    {
+      "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash components.sh",
+      "exitCode": 0,
+      "tests": 34,
+      "scope": "7 API files: role domain5 each/HTTP5 each, S010 coexistence+native boundary3, immutable version5, run control6",
+      "evidence": "components-summary.json"
+    },
+    {
+      "command": "pnpm --filter @repo/contracts exec vitest run tests/tool-authority-schema.test.ts",
+      "exitCode": 0,
+      "tests": 1,
+      "scope": "Contract/Python generated schema consistency, separately counted in components-final.log"
+    },
+    {
+      "command": "pnpm --filter @repo/api typecheck; pnpm --filter web typecheck; pnpm --filter @repo/api lint",
+      "exitCode": 0
+    },
+    {
+      "command": "pnpm --filter @repo/contracts exec tsx scripts/generate-tool-authority-schema.ts",
+      "exitCode": 0,
+      "scope": "Generated from single contract source; no hand-edited Python enum"
+    },
+    {
+      "command": "python3 -c \"import langchain_core, langgraph\"",
+      "exitCode": 1,
+      "scope": "Actual missing dependency; Python graph dispatch not verified",
+      "evidence": "python-runtime-probe.log"
+    },
+    {
+      "command": "pnpm --filter @repo/api exec tsx scripts/work-stack-gates.ts --entity S010 --json",
+      "exitCode": 1,
+      "scope": "Formal G3/G5 remain red; independent native boundary evidence is not a replacement",
+      "evidence": "s010-source-gates.log"
+    },
+    {
+      "command": "node --test roles/journey-evidence.test.mjs",
+      "exitCode": 0,
+      "tests": 12,
+      "scope": "Evidence infrastructure separate from product cases"
+    },
+    {
+      "command": "node skills-all/generate-inventory.mjs --check",
+      "exitCode": 0,
+      "scope": "Current byte match to existing strict R14 machine evidence; no new all200 Runtime or genuine model run"
+    },
+    {
+      "command": "UV_CACHE_DIR=/workspace/.tooling/cache/uv UV_PROJECT_ENVIRONMENT=/tmp/workspacex-r16-python-env uv sync --frozen --extra dev --no-install-project --project apps/deep-agent-service --python /usr/bin/python3",
+      "exitCode": 0,
+      "scope": "Existing lock, isolated test environment, no Docker/paid service/production permission changes",
+      "evidence": "python-setup.log"
+    },
+    {
+      "command": "WORK_STACK_NATIVE_PYTHON=/tmp/workspacex-r16-python-env/bin/python pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash components.sh",
+      "exitCode": 0,
+      "tests": 34,
+      "scope": "Final34 replaces prior34, not additive; sync+async Python->real API/PG refusal probes within one existing native case, dispatch0 both",
+      "evidence": "native-s010-authority.json"
+    },
+    {
+      "command": "PYTHONPATH=apps/deep-agent-service/src /tmp/workspacex-r16-python-env/bin/python -m pytest apps/deep-agent-service/tests/test_native_tool_authority.py --junitxml=python-authority.xml -q",
+      "exitCode": 0,
+      "tests": 26,
+      "scope": "Existing middleware regression module; no full graph/model or Skill execution"
+    },
+    {
+      "command": "pnpm --filter @repo/api typecheck (after added Python probe test)",
+      "exitCode": 0,
+      "evidence": "api-typecheck-final.log"
+    },
+    {
+      "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash browser.sh",
+      "exitCode": 0,
+      "tests": 17,
+      "scope": "15 prior standard regressions + D0331/D0371; controlled upstream, real browser/API/PG/artifacts, not genuine model or external service quality",
+      "evidence": "browser-summary.json"
+    },
+    {
+      "command": "node roles/generate-baseline.mjs; node roles/generate-baseline.mjs --check",
+      "exitCode": 0,
+      "evidence": "roles-check.log"
+    }
+  ],
+  "applicationFreeze": "10e228943aceb6bde67c0e80da87fc6e2f59c622",
+  "additionalTestOnlyCommit": "47905c78577705146d0ff4d3e4b00dd4ade0c51d",
+  "runtimeCodeDiffBetweenTheseCommits": [],
+  "browserRawFiles": {
+    "traces": 17,
+    "pngIncludingAttachmentDuplicates": 229
+  }
+}

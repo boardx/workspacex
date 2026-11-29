@@ -1,0 +1,12 @@
+{
+  "applicationFreeze": "10e228943aceb6bde67c0e80da87fc6e2f59c622",
+  "testOnlyCommit": "47905c78577705146d0ff4d3e4b00dd4ade0c51d",
+  "runtimeDiffAfterFreeze": [],
+  "onlyCommittedChangesAfterFreeze": [
+    "apps/api/tests/files/s010-caller-coexistence.test.ts",
+    "apps/deep-agent-service/tests/support/native_s010_refusal_probe.py"
+  ],
+  "baseIsAncestor": true,
+  "originalBranch": "12390756e732057dd459030f4bd5ba6fe3614e76",
+  "containersRemaining": []
+}
