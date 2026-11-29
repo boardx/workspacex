@@ -59,10 +59,13 @@ const third=C.Receipt.parse(await(await create(missing)).json());
 expect(third.run.markdown).toContain('| year-1 | 未知 | 未知 | 130 | 未知 | unknown |');
 expect(new Set([first,second,third].map(x=>x.run.markdownDigest)).size).toBe(3);
 expect(await(await read(first.versionId)).json()).toEqual(first);
-expect((await facts()).audits).toHaveLength(3);
+const negativeCash=sample();negativeCash.periods[0]!.operatingCash=-10;
+const fourth=C.Receipt.parse(await(await create(negativeCash)).json());
+expect(fourth.run.markdown).toContain('| year-1 | -40 | -0.4 | 130 | -170 | declared-covenant-shortfall |');
+expect((await facts()).audits).toHaveLength(4);
 });
 
-it('D051 duplicate or foreign source and external fields fail without writes',async()=>{const before=await facts(),duplicate=sample(),foreign=sample();duplicate.sources.push(duplicate.sources[0]!);foreign.sources[0]!.sourceProjectId=otherProject;for(const body of [{...sample(),label:''},duplicate,{...sample(),externalUrl:'https://invalid.example'},foreign])expect((await create(body)).status).toBe(body===foreign?403:400);expect(await facts()).toEqual(before);});
+it('D051 duplicate or foreign source and external fields fail without writes',async()=>{const before=await facts(),duplicate=sample(),foreign=sample(),overflow=sample();overflow.periods[0]!.debtService=Number.MIN_VALUE;duplicate.sources.push(duplicate.sources[0]!);foreign.sources[0]!.sourceProjectId=otherProject;for(const body of [{...sample(),label:''},overflow,duplicate,{...sample(),externalUrl:'https://invalid.example'},foreign])expect((await create(body)).status).toBe(body===foreign?403:400);expect(await facts()).toEqual(before);});
 it('D051 role/version and project boundaries retain current Files authorization',async()=>{const first=C.Receipt.parse(await(await create()).json()),before=await facts();
 for(const actor of ['observer','admin']){expect((await create(sample(),actor)).status).toBe(403);
 expect((await read(first.versionId,actor)).status).toBe(403);

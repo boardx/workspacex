@@ -8,6 +8,7 @@ export function evaluateCreditCovenants(raw:unknown){
  const rows=input.periods.map(p=>{
   const availableCash=p.operatingCash===null||p.maintenanceCapex===null?null:p.operatingCash-p.maintenanceCapex;
   const dscr=availableCash===null||p.debtService===null||p.debtService===0?null:availableCash/p.debtService;
+  if(dscr!==null&&!Number.isFinite(dscr))throw Error('NON_FINITE_DSCR');
   const requiredCash=p.debtService===null||p.minimumDscr===null?null:p.debtService*p.minimumDscr;
   const cashHeadroom=availableCash===null||requiredCash===null?null:availableCash-requiredCash;
   const status=dscr===null||p.minimumDscr===null?'unknown':dscr>=p.minimumDscr?'declared-covenant-met':'declared-covenant-shortfall';
