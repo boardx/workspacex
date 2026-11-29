@@ -1,0 +1,4 @@
+import {defineConfig} from '@playwright/test';
+import prior from './playwright.work-stack-r31.config';
+const names=['release-sales-boundary','release-research','release-product','r21-member-revise','r24-prd-user-revision','r27-canonical','r30-retail','r31-statements','r31-repricing'];
+export default defineConfig({...prior,projects:[...names.map((name,i)=>({...prior.projects!.find(p=>p.name===name)!,dependencies:i?[names[i-1]!]:[]})),{name:'r32-compat',testMatch:['compat-candidate-journey.spec.ts'],dependencies:['r31-repricing']},{name:'r32-availability',testMatch:['availability-candidate-journey.spec.ts'],dependencies:['r32-compat']},{...prior.projects!.find(p=>p.name==='r28-audit')!,dependencies:['r32-availability']}],outputDir:'test-results/work-stack-r32',reporter:[['list'],['json',{outputFile:'test-results/work-stack-r32-summary.json'}]]});

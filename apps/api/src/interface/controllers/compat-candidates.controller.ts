@@ -1,0 +1,14 @@
+import {BadRequestException,Body,Controller,ForbiddenException,Get,HttpCode,Inject,NotFoundException,Param,Post,ServiceUnavailableException} from '@nestjs/common';
+import * as C from '@repo/contracts/compat-candidates';
+import {COMPAT_CANDIDATES,CompatCandidateError,type CompatCandidates} from '../../application/compat-candidates/ports';
+import {assertPrincipal,type Principal} from '../../domain/principal';
+import {CurrentPrincipal} from '../current-principal.decorator';
+import {ZodBodyPipe} from '../pipes/zod-body.pipe';
+@Controller() export class CompatCandidatesController{
+ constructor(@Inject(COMPAT_CANDIDATES) private readonly drafts:CompatCandidates){}
+ private fail(e:unknown):never{if(!(e instanceof CompatCandidateError))throw e;const body={reasonCode:e.code};if(e.code==='COMPAT_CANDIDATE_DENIED')throw new ForbiddenException(body);if(e.code==='COMPAT_CANDIDATE_NOT_FOUND')throw new NotFoundException(body);if(e.code==='COMPAT_CANDIDATE_INVALID')throw new BadRequestException(body);throw new ServiceUnavailableException(body);}
+ @Post(C.operations.create.path) @HttpCode(200)
+ async create(@CurrentPrincipal() p:Principal,@Param('projectId') id:string,@Body(new ZodBodyPipe(C.Input)) body:ReturnType<typeof C.Input.parse>){assertPrincipal(p);if(id!==body.projectId)throw new BadRequestException('project_id_mismatch');try{return await this.drafts.create(p.orgId,p.userId,body);}catch(e){return this.fail(e);}}
+ @Get(C.operations.read.path)
+ async read(@CurrentPrincipal() p:Principal,@Param('projectId') id:string,@Param('versionId') version:string){assertPrincipal(p);try{return await this.drafts.read(p.orgId,p.userId,id,version);}catch(e){return this.fail(e);}}
+}

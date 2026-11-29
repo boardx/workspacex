@@ -1,0 +1,52 @@
+{
+  "baselineCommit": "90d37cd4e8e5d711985007f62314b9387d392d4b",
+  "matrixSha256": "0931d0405468b60e34298f998d7f739d8e7603fe5a3e8b9fd63c85af3335acd9",
+  "roles": [
+    {
+      "originalId": "human/38",
+      "engineeringId": "D038",
+      "ordinal": 38,
+      "name": "Software Engineer",
+      "category": "专业职能",
+      "phase": "Phase 3",
+      "mission": "需求理解、编码、测试、代码审查、调试",
+      "roadmapSourceRow": 39,
+      "masterSourceRow": 39
+    },
+    {
+      "originalId": "human/39",
+      "engineeringId": "D039",
+      "ordinal": 39,
+      "name": "Solution Architect",
+      "category": "专业职能",
+      "phase": "Phase 3",
+      "mission": "系统设计、选型、接口、非功能需求、权衡",
+      "roadmapSourceRow": 40,
+      "masterSourceRow": 40
+    }
+  ],
+  "matrixRows": [
+    "| D038 | Software Engineer | W007, W056, W030, W008 | S175, S176, S177, S178, S179, S181, S180, S174 | — |",
+    "| D039 | Solution Architect | W029, W052, W003, W054 | S173, S174, S180, S181, S179, S010, S146 | — |"
+  ],
+  "existingComparisons": {
+    "D041": {
+      "sourcePath": "apps/api/src/domain/work-content/pipeline-contract.ts",
+      "sha256": "5575a4f6be647059391a6e1919848b72c269bacd08dac2d5acb3e81bcd385fc2",
+      "business": "column mappings/type/nullability lineage and supplied-row quarantine preview"
+    },
+    "D046": {
+      "sourcePath": "apps/api/src/domain/work-content/response-sla.ts",
+      "sha256": "523b67149d74e77e9820775a5b02e37d94918d3528f1f5fba3bdd548237c4413",
+      "business": "observed ticket response elapsed time with merged pauses and declared SLA"
+    },
+    "requirementsTrace": {
+      "sourcePath": "apps/api/src/domain/work-content/requirements-trace.ts",
+      "sha256": "ec5d286274122a7053087579f203cce403d3d5a6668c0159f358db5c1e3708b4",
+      "business": "requirements/evidence/test links, distinct from probability composition"
+    }
+  },
+  "D038DistinctSlice": "declared old request set subset new request acceptance; new response set subset old response acceptance; shallow primitive object model only, no real code/tests/external API",
+  "D039DistinctSlice": "connected independent probability tree with separate A/U and expected unavailable budget, not observed support response SLA or requirements trace completeness",
+  "scope": "Controlled native candidates only; exact matrix Workflow/Skill and full role qualification not established"
+}
