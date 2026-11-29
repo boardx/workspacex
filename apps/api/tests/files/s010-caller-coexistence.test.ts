@@ -37,6 +37,12 @@ it('native S010 authority refuses ambiguous immutable versions before dispatch a
  const check=async(body:unknown=args,key='r16-synthetic-internal')=>{const response=await fetch(`${base}/internal/agent-runs/${run}/tool-execution/check`,{method:'POST',headers:{'content-type':'application/json','x-deep-agent-internal-key':key},body:JSON.stringify(body)});return {status:response.status,body:await response.json()};};
  const before=await asApp(org,c=>c.query('SELECT id,kind,status FROM agent_run_steps WHERE org_id=$1 AND run_id=$2',[org,run]));
  const denied=await check();expect(denied.status).toBe(200);expect(ToolExecutionCheckOutput.parse(denied.body)).toEqual({allowed:false,reason:'skill_version_ambiguous'});
+ let nativeBridge:unknown={status:'NOT_RUN',reason:'WORK_STACK_NATIVE_PYTHON not supplied; the normal API boundary assertions still run'};
+ if(process.env.WORK_STACK_NATIVE_PYTHON){
+  const {execFile}=await import('node:child_process');const {promisify}=await import('node:util');
+  const result=await promisify(execFile)(process.env.WORK_STACK_NATIVE_PYTHON,[resolve(root,'apps/deep-agent-service/tests/support/native_s010_refusal_probe.py')],{env:{...process.env,PYTHONPATH:resolve(root,'apps/deep-agent-service/src'),WORK_STACK_NATIVE_CONTEXT:JSON.stringify({base_url:base,key:'r16-synthetic-internal',org_id:org,run_id:run,attempt_id:run+':1',lease_epoch:2})},timeout:20_000});
+  nativeBridge=JSON.parse(result.stdout);expect((nativeBridge as {results:unknown[]}).results).toEqual([{mode:'sync',reason:'skill_version_ambiguous',dispatched:0},{mode:'async',reason:'skill_version_ambiguous',dispatched:0}]);
+ }
  expect((await check(args,'wrong-key')).status).toBe(401);
  const scope=await check({...args,orgId:'other-'+org});expect(scope.body).toEqual({allowed:false,reason:'run_unavailable'});
  await asApp(org,c=>c.query('UPDATE agent_runs SET skill_version_ids=$3::jsonb WHERE org_id=$1 AND id=$2',[org,run,JSON.stringify([legacy])]));
@@ -47,5 +53,5 @@ it('native S010 authority refuses ambiguous immutable versions before dispatch a
  const unmounted=await check({...args,toolArgs:{skill_stable_name:'not-mounted',task:'cannot infer mount'}});expect(unmounted.body).toEqual({allowed:false,reason:'skill_not_mounted'});
  const stale=await check({...args,leaseEpoch:1});expect(stale.body).toEqual({allowed:false,reason:'lease_lost'});
  expect((await asApp(org,c=>c.query('SELECT id,kind,status FROM agent_run_steps WHERE org_id=$1 AND run_id=$2',[org,run]))).rows).toEqual(before.rows);
- records.push({nativeS010Authorization:{runId:run,exactVersions:[legacy,fresh],ambiguous:denied,single,scope,unmounted,stale,steps:before.rows,scopeNote:'Real internal native pre-dispatch HTTP/PG boundary only; synthetic live context fixture, no model, call_skill dispatch, or formal G3 suite PASS'}});
-});
+ records.push({nativeS010Authorization:{runId:run,exactVersions:[legacy,fresh],ambiguous:denied,nativeBridge,single,scope,unmounted,stale,steps:before.rows,scopeNote:'Real internal pre-dispatch HTTP/PG; nativeBridge reports whether real Python middleware/HTTP sync+async executed. Synthetic live context fixture; no model, skill method dispatch, private task adaptation or formal G3 suite PASS'}});
+},30_000);
