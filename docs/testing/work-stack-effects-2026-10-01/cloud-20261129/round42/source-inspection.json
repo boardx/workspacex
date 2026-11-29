@@ -1,0 +1,29 @@
+{
+  "frozen": "57ce5bdce3bc1b778bc65a40c4e17cd10f61c174",
+  "W006": {
+    "existingProposedPath": "ingestProjectEvidence reads project-allowed evidence via project principal and writes project scope, not caller-private pending draft",
+    "privateStageAvailable": false,
+    "nativeModelAndW006StageReceiptsVerified": false,
+    "change": "Unwired W006 graph stage throws existing ContentExecutorNotConfiguredError; no global catalog, pin, permission or promotion changes",
+    "minimumUnlock": "Authorized W006 source resolver/model executor and private proposed storage with caller-specific ownership/read/write rules, then G1 human acceptance and separate promotion receipts; project evidence extraction cannot substitute."
+  },
+  "E2": "R42 verifies unapproved readable native reference refused in existing internal handoff, same PG counts before/after; prior blocking/stale user journey not rerun or newly counted",
+  "sources": [
+    {
+      "path": "apps/api/src/application/knowledge-graph/ingest-project-evidence.ts",
+      "sha256": "5edbacd6e564979fdb7f37c5f54fccbba3e7fe3a2ed649d0c1a8c4ba2e695afb"
+    },
+    {
+      "path": "requirements/work-stack-v2/workflows/W006-knowledge-capture-loop.md",
+      "sha256": "49eb1864394c7e1b4fb496208fad5b8228d9cdfc2d67bf55dcce61084026c122"
+    },
+    {
+      "path": "apps/api/src/infrastructure/workflow/work-content-graphs.ts",
+      "sha256": "111cbde04f0c6c086cc4d24f481db8dbfcb12e092ad4499db18745ea1ef46a1d"
+    },
+    {
+      "path": "apps/api/src/infrastructure/workflow/controlled-sprint-graph.ts",
+      "sha256": "c3fbde3502361840f15271ace1e5594fbb7b578af76452d838e94dba594f1817"
+    }
+  ]
+}

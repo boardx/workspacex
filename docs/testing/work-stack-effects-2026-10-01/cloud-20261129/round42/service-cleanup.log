@@ -1,0 +1,6 @@
+ Container workspacex-r42-postgres-1  Stopping
+ Container workspacex-r42-postgres-1  Stopped
+ Container workspacex-r42-postgres-1  Removing
+ Container workspacex-r42-postgres-1  Removed
+ Network workspacex-r42_default  Removing
+ Network workspacex-r42_default  Removed

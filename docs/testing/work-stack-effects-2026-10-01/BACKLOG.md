@@ -1131,3 +1131,13 @@ R40最终收尾：修正冻结ac6c7e05上18/18 exit0、API typecheck exit0；lin
 开发64/64=100%，受控正向60/64=93.75%，正式0/64=0%，goal.isComplete=false；64/200分母、真实外部/发布0不变。W006真实暂存/执行/人类门回执仍缺，不代人确认；S067正式资格/独立基线前门未改变，D005容量证据无新变化。下一段仅可按既有权限补原内部引用消费处的真实用户入口回归或独立proposed暂存合同实现，不得凭PG读回计角色正式通过。原云端、单执行者，无Mac、push/merge/deploy、购买或真实外部账户。
 
 R41终态：最终API typecheck exit0，baseline/计划/diff check exit0，冻结源码无后改；专属PG容器和网络清理exit0、无运行Docker容器，证据哈希封存。正式与受控计数不变。
+
+### GOAL-64 R42 — W006明确未配置，PRD未批准交接无后置写入
+
+从干净bd31f4b9fd7ec0b1495fb040167fb28ef8868a0d接续，冻结57ce5bdce3bc1b778bc65a40c4e17cd10f61c174。现有项目证据抽取按项目主体写项目proposed，不是普通成员私有待审草案；不能直接宣称本人私有/他人不可读写。W006缺原生私有暂存+真实执行+人类门回执，没造候选或代人晋升。实际修复默认W006图每阶段明确WORKFLOW_CONTENT_EXECUTOR_NOT_CONFIGURED，不再返回版本指针冒充业务执行；目录/注册、pins、allowlist/权限未变，其他默认研究图保持。
+
+备选完成已有PRD交接内部路径真实PG增量：合法可读但无批准的精确PRD仍prd_review_required，SQL前/后实例2、阶段输出2、文件版本2、任务0、效果回执0均一致，不能继续规划/写计划或任务。原current/stale/无批准组件保留；旧blocking及双版本UI证据不冒充本轮新通过。合成PRD+真实PgDatabase/Runtime授权/FsObjectStore，新隔离wsx_r42_native_reference/环回56442，只用已有本地PG镜像--no-build --pull never，自有栈清理exit0。没有模型/Skill/HTTP/浏览器新证据，不计新正向。[回执与证据](cloud-20261129/round42/README.md)。
+
+首轮8/8、冻结22/22六文件exit0（PG1/W0062/Sprint5/研究定义12/原生引用1/批准1；不计setup和expect）。API lint exit0，类型/最终清洁回执见收尾。开发64/64=100%、受控正向60/64=93.75%、正式0/64=0%，goal.isComplete=false；64/200分母及真实外部/发布0不变。S067独立材料/真实1.1主体、D005容量无变化不重试。下一小步须原合同的caller-private proposed存储/真实执行主体及独立的人类确认回执，不能以项目抽取替代，也不降低资格门。无Mac、push/merge/deploy、购买或真实外部账户。
+
+R42终态：API typecheck exit0、lint exit0、baseline/计划/diff check exit0，冻结后产品/测试源码无后改；自有PG清理exit0、Docker运行列表空、余量5.6GB。证据哈希封存，三类百分比不变。

@@ -1,0 +1,67 @@
+{
+  "baseline": "bd31f4b9fd7ec0b1495fb040167fb28ef8868a0d",
+  "frozen": "57ce5bdce3bc1b778bc65a40c4e17cd10f61c174",
+  "firstTests": {
+    "passed": 8,
+    "files": 3,
+    "exit": 0
+  },
+  "frozenTests": {
+    "passed": 22,
+    "files": 6,
+    "exit": 0,
+    "cases": {
+      "native-prd-reference-pg": 1,
+      "w006-unconfigured": 2,
+      "controlled-sprint": 5,
+      "research-workflow-definitions": 12,
+      "native-prd-reference": 1,
+      "prd-approval-readback": 1
+    },
+    "command": "pnpm --filter @repo/api exec vitest run tests/workflow/native-prd-reference-pg.test.ts tests/work-content/w006-unconfigured.test.ts tests/work-content/controlled-sprint.test.ts tests/work-content/research-workflow-definitions.test.ts tests/work-content/native-prd-reference.test.ts tests/work-content/prd-approval-readback.test.ts"
+  },
+  "env": {
+    "PGPORT": 56442,
+    "WORKSPACEX_DB": "wsx_r42_native_reference",
+    "COMPOSE_PROJECT_NAME": "workspacex-r42",
+    "imagePullOrBuild": false
+  },
+  "checks": {
+    "typecheck": 0,
+    "lint": 0,
+    "baseline": 0,
+    "executionPlan": 0,
+    "diff": 0,
+    "sourceDiffSinceFreeze": 0,
+    "serviceCleanup": 0
+  },
+  "originalFailures": [],
+  "boundaries": {
+    "privateW006DraftImplemented": false,
+    "W006ModelExecuted": false,
+    "W006DefaultStagesFailClosed": true,
+    "qualifiedS067": false,
+    "browser": false,
+    "http": false,
+    "humanApprovalCreated": false,
+    "previousE2AllScenariosRerun": false
+  },
+  "progress": {
+    "development": [
+      64,
+      64,
+      100
+    ],
+    "controlledPositive": [
+      60,
+      64,
+      93.75
+    ],
+    "formal": [
+      0,
+      64,
+      0
+    ],
+    "isComplete": false
+  }
+}
