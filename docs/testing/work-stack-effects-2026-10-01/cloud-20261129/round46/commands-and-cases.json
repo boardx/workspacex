@@ -1,0 +1,59 @@
+{
+  "baseline": "235b7f865c125b1340ce8684053601a914e52bec",
+  "frozen": "0393b760e3e3b0b9ec1105d54d85e0d5a0d65597",
+  "proposal": {
+    "path": "docs/proposals/PROP-W004-OWNER-001.md",
+    "status": "PROPOSED_NOT_APPROVED",
+    "approvalWritten": false,
+    "policyImplemented": false
+  },
+  "tests": {
+    "first": {
+      "passed": 5,
+      "files": 1,
+      "exit": 0
+    },
+    "frozen": {
+      "passed": 14,
+      "files": 4,
+      "exit": 0,
+      "newOfflineMaterial": 5,
+      "existingRegression": 9
+    }
+  },
+  "checks": {
+    "typecheck": 0,
+    "lint": 0,
+    "baseline": 0,
+    "executionPlan": 0,
+    "diff": 0,
+    "sourceDiffSinceFreeze": 0,
+    "skillsAndCanonicalEvalsUnchangedSinceR39": 0,
+    "readonlyCapacity": 0
+  },
+  "productionImportsValidator": false,
+  "newDB_HTTP_Browser_Model_SkillRuns": false,
+  "newServices": [],
+  "imagePullBuildRun": false,
+  "originalFailures": [],
+  "dependenciesAllSameDecision": false,
+  "authorizedEngineeringExhausted": false,
+  "progress": {
+    "development": [
+      64,
+      64,
+      100
+    ],
+    "controlledPositive": [
+      60,
+      64,
+      93.75
+    ],
+    "formal": [
+      0,
+      64,
+      0
+    ],
+    "goalComplete": false
+  }
+}

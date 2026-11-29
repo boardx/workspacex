@@ -1,0 +1,7 @@
+{
+  "scope": "read-only df and existing Docker metadata only; no pull/build/run/native probe",
+  "df": "Filesystem       1B-blocks        Used  Available Use% Mounted on\noverlay        33770192896 26026287104 6009143296  82% /workspace\nnone            9441329152   549638144 8891691008   6% /tmp\n",
+  "currentDockerDriver": "vfs",
+  "runningContainers": [],
+  "sufficientD005PeakBoundKnown": false
+}

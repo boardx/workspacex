@@ -1,0 +1,23 @@
+{
+  "scope": "current read-only evidence references, NOT new image or qualification experiment",
+  "S067CanonicalSuiteExists": false,
+  "productionImportsOfflineValidator": [],
+  "sources": [
+    {
+      "path": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round12/d005-build-preconditions.json",
+      "sha256": "d27ef5db0cacad79377a69c8379269d5e8c57f3279d4261b7ff87ef416aa44fd"
+    },
+    {
+      "path": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round13/d005-readonly-reuse-decision.json",
+      "sha256": "036ed2fcac9681b4f444d1535ca9fc443f53ac60b2cb028fa5a29b8fd8eea71e"
+    },
+    {
+      "path": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round39/s067-current-gates.json",
+      "sha256": "edb2a7096dc86d162728712174e3844363b1720b0928ab1a9705d2c36ebaea3f"
+    },
+    {
+      "path": "skills/candidates/work-prd-contract-candidate/prd-spec-writing/SKILL.md",
+      "sha256": "b676f3bc6ad63d18cf1b6c68035dd205496b0742faf7fff5934c9dbddee6d101"
+    }
+  ]
+}

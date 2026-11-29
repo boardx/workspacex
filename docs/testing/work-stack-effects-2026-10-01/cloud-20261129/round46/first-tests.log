@@ -1,0 +1,11 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] selection is DB-free (tests/support/db-free-tests.ts); skipping database setup
+ ✓ tests/work-content/digest-owner-review-packet.test.ts (5 tests) 9ms
+
+ Test Files  1 passed (1)
+      Tests  5 passed (5)
+   Start at  23:02:11
+   Duration  810ms (transform 388ms, setup 12ms, collect 27ms, tests 9ms, environment 0ms, prepare 81ms)
+
