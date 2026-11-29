@@ -23,3 +23,5 @@ pnpm --filter @repo/api exec tsx scripts/render-governance-draft-samples.ts
 当前所有角色仍未满足完整验收；受控D002/W001、D003/W029技术通过仅计2个业务样本。D005配置申请成功仍不是CRM查询链。其余身份、规格和局部组件不计业务通过。目录64、工程矩阵60、角色运行源码7、Skill200及各类测试分母不相加。最新精确计数见生成文件和BACKLOG，不在此另维护状态表。
 
 R7新增D061政策选项与D062资助资格/日程内核；本地组件样例覆盖四条不同业务，仍不代表角色安装或正式旅程。D005配置申请与双职责会签证据分别投影，双签不代表MCP已执行；只有原始浏览器结果及其真实PG回执存在才写入对应字段。原始64身份、矩阵60及200 Skills分母不变。
+
+R8新增D063候选产品入口，使用固定仓库原生组件而非S086/官方Agent安装。来源分类单列CANDIDATE_PRODUCT_IMPLEMENTATION；浏览器通过后单列controlledCandidateProductJourneys，与原controlledBusinessJourneys、fullRoleAcceptance、真实外部验证分开。候选回执必须保留未安装/未资格通过标记，包含两份不同业务产物、刷新、项目拒绝和原生Artifact审计；目录、组件或仅源码入口不自动算产品旅程通过。

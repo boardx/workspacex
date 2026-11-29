@@ -36,3 +36,22 @@ export function duplicateBusinessOutputs(journeys) {
   }
   return [...groups].filter(([,roles])=>roles.size>1).map(([digest,roles])=>({digest,roles:[...roles].sort(),reason:'SHARED_BUSINESS_OUTPUT_REQUIRES_INDEPENDENT_REVIEW'}));
 }
+
+/** Candidate product runs are counted separately from installed Agent/Skill journeys. */
+export function assessCandidateProductJourney(identity, observed){
+ if(!observed)return {technicalStatus:'NOT_RUN',readiness:'BLOCKED',reasons:['NO_CANDIDATE_PRODUCT_EVIDENCE']};
+ const d=observed.data??{},reasons=[];
+ if(observed.caseStatus!=='passed')reasons.push('CASE_NOT_PASSED');
+ if(d.roleRef!==identity.engineeringId||d.originalId!==identity.originalId)reasons.push('ROLE_IDENTITY_MISMATCH');
+ if(d.candidateOnly!==true||d.officialAgentInstalled!==false||d.qualifiedSkill!==false||d.nativeAgentSession!==false)reasons.push('CANDIDATE_SCOPE_NOT_PRESERVED');
+ const a=d.first,b=d.corrected;
+ for(const r of [a,b]){
+  if(!r?.artifactId||!r.versionId||!r.contentHash||!r.run?.markdown?.trim()||r.run?.markdownDigest!==createHash('sha256').update(r.run?.markdown??'').digest('hex'))reasons.push('CANDIDATE_ARTIFACT_INVALID');
+  if(!r?.run?.executor?.version||![r.run.executor.sourceDigest,r.run.executor.adapterDigest,r.run.executor.dependencyLockDigest].every(d=>/^[a-f0-9]{64}$/.test(d??'')))reasons.push('CANDIDATE_DEPENDENCY_NOT_PINNED');
+  if(r?.run?.roleRef!==identity.engineeringId||r?.run?.originalId!==identity.originalId)reasons.push('ROLE_IDENTITY_MISMATCH');
+ }
+ if(a?.versionId===b?.versionId||a?.run?.markdownDigest===b?.run?.markdownDigest)reasons.push('DISTINCT_BUSINESS_OUTPUT_NOT_VERIFIED');
+ if(d.refreshSameVersion!==true)reasons.push('READBACK_NOT_VERIFIED');
+ if(d.refused?.status!==403||!Array.isArray(d.audits)||![a,b].every(r=>d.audits.some(e=>e.version_id===r?.versionId&&e.creator_kind==='user'&&e.agent_run_id===null)))reasons.push('NATIVE_ARTIFACT_OR_DENIAL_AUDIT_MISSING');
+ return {technicalStatus:reasons.length?'INCOMPLETE':'CONTROLLED_CANDIDATE_PRODUCT_PASS',readiness:'BLOCKED',reasons:[...new Set([...reasons,'OFFICIAL_ROLE_INSTALLATION_AND_SKILL_QUALIFICATION_NOT_ESTABLISHED'])]};
+}

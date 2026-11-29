@@ -1,0 +1,115 @@
+{
+  "anchorCommit": "b635c440e37caa9e6cd3f27e6da42982b5db0416",
+  "browserCommit": "99c6b441a933ac763720f9529310946e7512609f",
+  "stats": {
+    "startTime": "2026-11-29T04:29:14.902Z",
+    "duration": 457466.642,
+    "expected": 7,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "cases": [
+    {
+      "project": "release-sales-boundary",
+      "title": "D005 has no authorized CRM tools; member boundary and refresh preserve the gap",
+      "status": "passed",
+      "durationMs": 18517,
+      "retry": 0
+    },
+    {
+      "project": "release-research",
+      "title": "D003 refuses W001 without creating an instance or charging the funded member",
+      "status": "passed",
+      "durationMs": 5964,
+      "retry": 0
+    },
+    {
+      "project": "release-research",
+      "title": "D002 W001 v3: pinned Skill stages, independent review, saved brief and refresh; distribution held",
+      "status": "passed",
+      "durationMs": 10324,
+      "retry": 0
+    },
+    {
+      "project": "release-product",
+      "title": "W029 direct role launch: real grants, four real approval confirmations, persisted PRD and reload",
+      "status": "passed",
+      "durationMs": 10690,
+      "retry": 0
+    },
+    {
+      "project": "round6-followup",
+      "title": "D005 chat follow-up preserves unfunded refusal and displays funded synthetic suggestions",
+      "status": "passed",
+      "durationMs": 15305,
+      "retry": 0
+    },
+    {
+      "project": "r6b-admin-bindings",
+      "title": "D005 binding request and independent two-duty countersign: refresh, member denial and no MCP execution",
+      "status": "passed",
+      "durationMs": 17651,
+      "retry": 0
+    },
+    {
+      "project": "r8-control-workpaper",
+      "title": "D063 candidate: ordinary project member computes distinct workpapers, native artifact persistence, refresh and denied project access",
+      "status": "passed",
+      "durationMs": 8344,
+      "retry": 0
+    }
+  ],
+  "componentPassed": 22,
+  "componentDenominator": {
+    "HTTP_PG_ArtifactStore": 8,
+    "localGovernanceKernels": 14
+  },
+  "evidenceFacilityPassed": 12,
+  "controlledCandidateProductJourneys": 1,
+  "existingControlledRoleBusinessJourneys": 2,
+  "fullRoleAcceptance": 0,
+  "realExternalValidation": 0,
+  "fullD005CrmProductChain": "NOT_COMPLETED",
+  "nativeAgentSessionForD063": false,
+  "D063OfficialAgentInstalled": false,
+  "D063QualifiedSkill": false,
+  "artifactFormat": "Native ArtifactStore prototype-run/run.json; Markdown files here are extracted from actual API readback receipts, not separate native stored Markdown objects.",
+  "commands": [
+    {
+      "command": "ELECTRON_SKIP_BINARY_DOWNLOAD=1 ./init.sh",
+      "exit": 0
+    },
+    {
+      "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash /tmp/workspacex-r8-components.sh",
+      "exit": 0,
+      "passed": 22
+    },
+    {
+      "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash /tmp/workspacex-r8-browser.sh",
+      "exit": 0,
+      "passed": 7
+    },
+    {
+      "command": "node --test docs/testing/work-stack-effects-2026-10-01/roles/journey-evidence.test.mjs",
+      "exit": 0,
+      "passed": 12
+    },
+    {
+      "command": "pnpm --filter @repo/api typecheck; pnpm --filter web typecheck",
+      "exit": 0
+    },
+    {
+      "command": "pnpm --filter @repo/api lint; pnpm --filter web lint",
+      "exit": 0
+    },
+    {
+      "command": "node docs/testing/work-stack-effects-2026-10-01/roles/generate-baseline.mjs --check",
+      "exit": 0
+    },
+    {
+      "command": "node docs/testing/work-stack-effects-2026-10-01/skills-all/generate-inventory.mjs --check",
+      "exit": 0
+    }
+  ]
+}

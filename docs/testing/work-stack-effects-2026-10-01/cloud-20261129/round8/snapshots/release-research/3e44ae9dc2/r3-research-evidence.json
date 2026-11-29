@@ -1,0 +1,718 @@
+{
+  "instanceId": "3a81c94b-62d7-406b-8dc8-a8f793f47a74",
+  "role": {
+    "agentId": "agent-399e36df-c070-4dbe-b972-a4fb83ec5b51",
+    "versionId": "agent-version-46ba6dad-40e1-4a42-9688-85bac11d79e2",
+    "name": "研究与知识分析师",
+    "initials": "研",
+    "roleLabel": "研究与知识分析师",
+    "avatar": {
+      "kind": "illustration",
+      "key": "dh-02-research-knowledge-analyst",
+      "alt": "研究与知识分析师"
+    },
+    "roleCategory": "research",
+    "tags": [
+      "调研",
+      "知识管理",
+      "分析"
+    ],
+    "catalogSource": "official",
+    "workflows": [
+      {
+        "stableId": "W001",
+        "name": "Research-to-Brief"
+      },
+      {
+        "stableId": "W060",
+        "name": "Research-to-Evidence"
+      },
+      {
+        "stableId": "W009",
+        "name": "Evidence-to-Recommendation"
+      },
+      {
+        "stableId": "W006",
+        "name": "Knowledge Capture Loop（知识捕获循环）"
+      },
+      {
+        "stableId": "W057",
+        "name": "Question-to-Analysis"
+      }
+    ],
+    "readiness": "ready"
+  },
+  "profile": {
+    "agentId": "agent-399e36df-c070-4dbe-b972-a4fb83ec5b51",
+    "skillScope": "agent_pins",
+    "duty": null,
+    "mountedSkillIds": [],
+    "pinnedSkillVersionIds": [],
+    "pinnedSkills": [],
+    "pendingSkillBindings": [
+      {
+        "stableId": "S003",
+        "stableName": "enterprise-search",
+        "contentDigest": "180e71f8e550429926ae8aacd543de0404efdd6c76c2f3b54ff7ce34a36a0cf5",
+        "reason": "awaiting_verification",
+        "skillId": "skill-65d9c9a5-287f-4619-bfb7-faa774c6b233",
+        "versionId": "skill-version-7a3939d8-44d8-4d81-8c23-7903cf91d943",
+        "displayName": "企业内部检索（S003）"
+      },
+      {
+        "stableId": "S063",
+        "stableName": "research-synthesis",
+        "contentDigest": "90f6b367d548d04cf0ecc7d462b661d109f9cb4fa4304bf1dd3f120e484a5d95",
+        "reason": "awaiting_verification",
+        "skillId": "skill-c9bfd65e-e97e-43d1-ac25-f82a65dde456",
+        "versionId": "skill-version-223817de-b4ce-4019-aa05-bf659b315cc8",
+        "displayName": "研究综合（S063）"
+      },
+      {
+        "stableId": "S171",
+        "stableName": "evidence-review",
+        "contentDigest": "0a6364f0a8939fa83be1291685d1d79b9972135aec7baa0a299347de94a56ff0",
+        "reason": "awaiting_verification",
+        "skillId": "skill-8d02a030-3ffc-4bf1-819a-ee39fb5cf6b7",
+        "versionId": "skill-version-66453308-2152-42e0-83e0-ff2a33d371bc",
+        "displayName": "证据评审（S171）"
+      },
+      {
+        "stableId": "S169",
+        "stableName": "knowledge-synthesis-review",
+        "contentDigest": "4c2802003b71663d045964899e3e0c62f003758ba8cf60cf79925e6e6d00c3c7",
+        "reason": "awaiting_verification",
+        "skillId": "skill-7d5079c6-7267-44b7-b810-07118aaf0414",
+        "versionId": "skill-version-8235d567-9e97-486e-9576-e3356c742f22",
+        "displayName": "知识综合（S169）"
+      },
+      {
+        "stableId": "S172",
+        "stableName": "data-storytelling",
+        "contentDigest": "da9711447256ad318c6474be4003c53410099cc292a3d7b5697e193f629387a0",
+        "reason": "awaiting_verification",
+        "skillId": "skill-59834b41-c7e2-440d-9893-9b003a957a2a",
+        "versionId": "skill-version-55fe88c8-c39d-45e3-b2d6-70973fb94045",
+        "displayName": "数据叙事（S172）"
+      },
+      {
+        "stableId": "S170",
+        "stableName": "scientific-research-planning",
+        "contentDigest": "61e8e694dfebf787648cbe72adf628d0085d80bd6484253497330418735b43c1",
+        "reason": "awaiting_verification",
+        "skillId": "skill-ff67f091-4794-4ca0-a500-a92f3a49ce07",
+        "versionId": "skill-version-5c1065b3-258c-41b1-afdc-1424a8fa34f5",
+        "displayName": "科研规划（S170）"
+      },
+      {
+        "stableId": "S016",
+        "stableName": "knowledge-capture",
+        "contentDigest": "b778a7c4edf65ebe6045a5af1e741b45278b6516dc5763c0a4aa838dfefc1833",
+        "reason": "awaiting_verification",
+        "skillId": "skill-e33fa363-84ae-4a08-a498-087edad6b218",
+        "versionId": "skill-version-5aa331f3-b53f-4f93-868c-e38b365bd842",
+        "displayName": "知识捕获（S016）"
+      },
+      {
+        "stableId": "S020",
+        "stableName": "executive-briefing",
+        "contentDigest": "2acb4beb39672e03fb519a7e3d89c1349e4d8980320dded42f83426f17f1f3c7",
+        "reason": "awaiting_verification",
+        "skillId": "skill-bdd13515-1bfc-4fb8-96d6-0a669be952a0",
+        "versionId": "skill-version-e548d2d3-bb3a-4575-b7eb-29c1eaffb673",
+        "displayName": "高管简报（S020）"
+      },
+      {
+        "stableId": "S168",
+        "stableName": "trend-analysis",
+        "contentDigest": "5a868e9cf6094066580db66357b87379841ade2332701ddbff01055476f41bb0",
+        "reason": "awaiting_verification",
+        "skillId": "skill-a22f0c06-d5c1-469f-9b82-0c4b95768fd2",
+        "versionId": "skill-version-5194b0f0-cc3c-4183-888b-e524d0e5937b",
+        "displayName": "趋势分析（S168）"
+      },
+      {
+        "stableId": "S167",
+        "stableName": "market-sizing",
+        "contentDigest": "7a1ce55aa468b484f5b53358e58e98225804e6df9003e9d1014e09b6436629ce",
+        "reason": "awaiting_verification",
+        "skillId": "skill-2336c1d0-3ee8-4bef-8b00-075f36d6528b",
+        "versionId": "skill-version-3a9c4fc8-2928-4052-bf8a-18bae6ad11c4",
+        "displayName": "市场规模测算（S167）"
+      }
+    ],
+    "delegationTargets": [
+      {
+        "agentId": "agent-97aabd46-600f-48da-ad90-be313b0dcc0f",
+        "name": "产品经理",
+        "initials": "产",
+        "roleLabel": "产品经理",
+        "avatar": {
+          "kind": "illustration",
+          "key": "dh-03-product-manager",
+          "alt": "产品经理"
+        }
+      },
+      {
+        "agentId": "agent-d820fddb-2a42-4fb3-a31b-936f0709c89f",
+        "name": "客户成功专员",
+        "initials": "客",
+        "roleLabel": "客户成功专员",
+        "avatar": {
+          "kind": "illustration",
+          "key": "dh-06-customer-success-specialist",
+          "alt": "客户成功专员"
+        }
+      },
+      {
+        "agentId": "agent-9ec17936-041b-4427-a51e-ee6b6277e50f",
+        "name": "设计思维专家",
+        "initials": "设",
+        "roleLabel": "设计思维专家",
+        "avatar": {
+          "kind": "illustration",
+          "key": "dh-11-design-thinking-expert",
+          "alt": "设计思维专家"
+        }
+      },
+      {
+        "agentId": "agent-96514be2-7197-49d9-8bb9-53ed5a68b107",
+        "name": "销售代表",
+        "initials": "销",
+        "roleLabel": "销售代表",
+        "avatar": {
+          "kind": "illustration",
+          "key": "dh-05-sales-representative",
+          "alt": "销售代表"
+        }
+      },
+      {
+        "agentId": "agent-db540e86-9d26-4398-aa86-51d13cba476b",
+        "name": "项目与运营经理",
+        "initials": "项",
+        "roleLabel": "项目与运营经理",
+        "avatar": {
+          "kind": "illustration",
+          "key": "dh-07-project-operations-manager",
+          "alt": "项目与运营经理"
+        }
+      },
+      {
+        "agentId": "agent-3b0eb83f-484b-4369-bb8f-595c049cf54e",
+        "name": "高管与战略伙伴",
+        "initials": "高",
+        "roleLabel": "高管与战略伙伴",
+        "avatar": {
+          "kind": "illustration",
+          "key": "dh-01-executive-strategy-partner",
+          "alt": "高管与战略伙伴"
+        }
+      }
+    ],
+    "requireApprovalForHandoff": true
+  },
+  "review": {
+    "gateId": "review_brief-gate-1",
+    "stageId": "review_brief",
+    "effectPreview": {
+      "capabilityCategory": "workflow.gate",
+      "targetSystem": "workflow",
+      "summary": "简报审阅",
+      "payloadPreview": {
+        "stageId": "review_brief",
+        "sideEffect": "none"
+      }
+    },
+    "decision": "approved",
+    "decidedBy": "user-fullstack-admin-a6-7697ad29-c3be559f4367",
+    "decidedAt": "2026-11-29T04:35:50.546Z",
+    "reason": null,
+    "viewerCanDecide": false
+  },
+  "held": {
+    "instanceId": "3a81c94b-62d7-406b-8dc8-a8f793f47a74",
+    "orgId": "org-fullstack-a6-7697ad29-c3be559f4367",
+    "workflowKey": "research-to-brief",
+    "definitionVersion": 3,
+    "agentId": "agent-399e36df-c070-4dbe-b972-a4fb83ec5b51",
+    "agentVersionId": "agent-version-46ba6dad-40e1-4a42-9688-85bac11d79e2",
+    "initiatorUserId": "user-fullstack-guided-research-a6-7697ad29-c3be559f4367",
+    "triggerKind": "manual",
+    "status": "awaiting_gate_decision",
+    "stateVersion": 35,
+    "reasonCode": null,
+    "goal": "请仅分析合成 Atlas 的首次导入反馈，不查询外部资料。",
+    "stages": [
+      {
+        "stageId": "scope",
+        "title": "范围与用途",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [
+          {
+            "outputId": "ef78d9b3-ed58-4a03-b46f-44853b0f25af",
+            "label": "W001/scope",
+            "href": "/workflows/runs/3a81c94b-62d7-406b-8dc8-a8f793f47a74/result?output=ef78d9b3-ed58-4a03-b46f-44853b0f25af"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T04:35:48.980Z",
+        "finishedAt": "2026-11-29T04:35:49.003Z"
+      },
+      {
+        "stageId": "search",
+        "title": "检索证据",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [
+          {
+            "stageId": "search",
+            "stableId": "S003",
+            "version": "1.0.0"
+          }
+        ],
+        "outputs": [
+          {
+            "outputId": "c4bac1de-39fc-41e5-9032-3c043bf5c1d3",
+            "label": "W001/search",
+            "href": "/workflows/runs/3a81c94b-62d7-406b-8dc8-a8f793f47a74/result?output=c4bac1de-39fc-41e5-9032-3c043bf5c1d3"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T04:35:49.018Z",
+        "finishedAt": "2026-11-29T04:35:49.118Z"
+      },
+      {
+        "stageId": "synthesize",
+        "title": "研究综合",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [
+          {
+            "stageId": "synthesize",
+            "stableId": "S063",
+            "version": "1.0.0"
+          }
+        ],
+        "outputs": [
+          {
+            "outputId": "db5f0734-ebea-49b8-bd39-8c4a2cce7ac2",
+            "label": "W001/synthesize",
+            "href": "/workflows/runs/3a81c94b-62d7-406b-8dc8-a8f793f47a74/result?output=db5f0734-ebea-49b8-bd39-8c4a2cce7ac2"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T04:35:49.137Z",
+        "finishedAt": "2026-11-29T04:35:49.249Z"
+      },
+      {
+        "stageId": "audit",
+        "title": "证据评审",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [
+          {
+            "stageId": "audit",
+            "stableId": "S171",
+            "version": "1.0.0"
+          }
+        ],
+        "outputs": [
+          {
+            "outputId": "9c88f9ca-be5b-4b8b-afbd-fdb7da59abbf",
+            "label": "W001/audit",
+            "href": "/workflows/runs/3a81c94b-62d7-406b-8dc8-a8f793f47a74/result?output=9c88f9ca-be5b-4b8b-afbd-fdb7da59abbf"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T04:35:49.258Z",
+        "finishedAt": "2026-11-29T04:35:49.314Z"
+      },
+      {
+        "stageId": "risk",
+        "title": "风险评估",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [
+          {
+            "stageId": "risk",
+            "stableId": "S010",
+            "version": "1.0.0"
+          }
+        ],
+        "outputs": [
+          {
+            "outputId": "7e609d0c-01ce-4f41-8a8e-db2697d3db21",
+            "label": "W001/risk",
+            "href": "/workflows/runs/3a81c94b-62d7-406b-8dc8-a8f793f47a74/result?output=7e609d0c-01ce-4f41-8a8e-db2697d3db21"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T04:35:49.335Z",
+        "finishedAt": "2026-11-29T04:35:49.397Z"
+      },
+      {
+        "stageId": "draft",
+        "title": "起草简报",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [
+          {
+            "stageId": "draft",
+            "stableId": "S020",
+            "version": "1.0.0"
+          }
+        ],
+        "outputs": [
+          {
+            "outputId": "07e60ad3-a6bd-49f0-b972-ec73ff1820bb",
+            "label": "W001/draft",
+            "href": "/workflows/runs/3a81c94b-62d7-406b-8dc8-a8f793f47a74/result?output=07e60ad3-a6bd-49f0-b972-ec73ff1820bb"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T04:35:49.412Z",
+        "finishedAt": "2026-11-29T04:35:49.482Z"
+      },
+      {
+        "stageId": "citation_check",
+        "title": "引用校验",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [
+          {
+            "outputId": "d3abdce7-ea43-424f-aa50-9de63d302cb7",
+            "label": "W001/citation_check",
+            "href": "/workflows/runs/3a81c94b-62d7-406b-8dc8-a8f793f47a74/result?output=d3abdce7-ea43-424f-aa50-9de63d302cb7"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T04:35:49.503Z",
+        "finishedAt": "2026-11-29T04:35:49.542Z"
+      },
+      {
+        "stageId": "review_brief",
+        "title": "简报审阅",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [
+          {
+            "outputId": "501be6dc-f079-4e42-98aa-58601725d0fc",
+            "label": "W001/review_brief",
+            "href": "/workflows/runs/3a81c94b-62d7-406b-8dc8-a8f793f47a74/result?output=501be6dc-f079-4e42-98aa-58601725d0fc"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T04:35:50.592Z",
+        "finishedAt": "2026-11-29T04:35:50.625Z"
+      },
+      {
+        "stageId": "publish",
+        "title": "发布",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [
+          {
+            "outputId": "69eada1a-f555-4c43-b197-7e3b4a03e9a7",
+            "label": "W001/publish",
+            "href": "/workflows/runs/3a81c94b-62d7-406b-8dc8-a8f793f47a74/result?output=69eada1a-f555-4c43-b197-7e3b4a03e9a7"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T04:35:50.636Z",
+        "finishedAt": "2026-11-29T04:35:50.720Z"
+      },
+      {
+        "stageId": "distribute",
+        "title": "分发",
+        "status": "awaiting_gate_decision",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [],
+        "reasonCode": null,
+        "startedAt": null,
+        "finishedAt": null
+      }
+    ],
+    "openGate": {
+      "gateId": "distribute-gate-1",
+      "stageId": "distribute",
+      "effectPreview": {
+        "capabilityCategory": "workflow.gate",
+        "targetSystem": "workflow",
+        "summary": "分发",
+        "payloadPreview": {
+          "stageId": "distribute",
+          "sideEffect": "none"
+        }
+      },
+      "decision": null,
+      "decidedBy": null,
+      "decidedAt": null,
+      "reason": null,
+      "viewerCanDecide": true
+    },
+    "effects": [
+      {
+        "effectKey": "brief-4d3f3534b8581e980e21bf96e3ad8c45cd3a2e0ac8af1cc863d4b34641d665ea",
+        "stageId": "publish",
+        "capabilityCategory": "artifact.write",
+        "status": "finalized",
+        "initiatorUserId": "user-fullstack-guided-research-a6-7697ad29-c3be559f4367",
+        "agentId": "agent-399e36df-c070-4dbe-b972-a4fb83ec5b51",
+        "agentVersionId": "agent-version-46ba6dad-40e1-4a42-9688-85bac11d79e2",
+        "skillVersion": null,
+        "gateId": "review_brief-gate-1",
+        "finalizedAt": null
+      }
+    ],
+    "lastSeq": 35,
+    "viewerCapabilities": {
+      "canCancel": true,
+      "canRetryStage": false,
+      "canResume": false
+    },
+    "createdAt": "2026-11-29T04:35:48.321Z",
+    "updatedAt": "2026-11-29T04:35:50.741Z"
+  },
+  "output": {
+    "instanceId": "3a81c94b-62d7-406b-8dc8-a8f793f47a74",
+    "outcome": "with_holds",
+    "output": {
+      "kind": "research_brief",
+      "title": "合成 Atlas 导入研究简报",
+      "claims": [
+        {
+          "claimId": "c1",
+          "text": "合成 Atlas 样本中，12 条反馈有 7 条涉及首次导入。",
+          "evidenceRefs": [
+            "synthetic:cloud-r2-atlas"
+          ],
+          "confidence": "low"
+        }
+      ],
+      "risks": [],
+      "digest": "4d3f3534b8581e980e21bf96e3ad8c45cd3a2e0ac8af1cc863d4b34641d665ea"
+    },
+    "file": {
+      "artifactId": "art-5c5e0661-8e02-4457-8d53-d34933c1f4ea",
+      "versionId": "ver-80649030-01b7-40aa-b118-071c2f3aec89",
+      "versionNumber": 1,
+      "contentHash": "4707fe488f50f270bf52bde67fe280109a4e74d673cdadfdfed547a3cacbc75d",
+      "markdown": "合成 Atlas 导入研究简报\n\n\n\n结论\n\n合成 Atlas 样本中，12 条反馈有 7 条涉及首次导入。\n来源：synthetic:cloud-r2-atlas；置信度：low\n\n\n\n风险\n"
+    },
+    "crmItems": [],
+    "manualChecklist": [
+      "研究简报已保存；分发仍待处理，尚未发送。"
+    ],
+    "deferredProposals": []
+  },
+  "persisted": {
+    "stageOutput": {
+      "content": {
+        "output": {
+          "brief": {
+            "kind": "research_brief",
+            "risks": [],
+            "title": "合成 Atlas 导入研究简报",
+            "claims": [
+              {
+                "text": "合成 Atlas 样本中，12 条反馈有 7 条涉及首次导入。",
+                "claimId": "c1",
+                "confidence": "low",
+                "evidenceRefs": [
+                  "synthetic:cloud-r2-atlas"
+                ]
+              }
+            ],
+            "digest": "4d3f3534b8581e980e21bf96e3ad8c45cd3a2e0ac8af1cc863d4b34641d665ea"
+          },
+          "artifact": {
+            "versionId": "ver-80649030-01b7-40aa-b118-071c2f3aec89",
+            "artifactId": "art-5c5e0661-8e02-4457-8d53-d34933c1f4ea",
+            "contentHash": "4707fe488f50f270bf52bde67fe280109a4e74d673cdadfdfed547a3cacbc75d",
+            "versionNumber": 1,
+            "materializedKeys": [
+              "org-fullstack-a6-7697ad29-c3be559f4367/artifacts/art-5c5e0661-8e02-4457-8d53-d34933c1f4ea/v1/content.md",
+              "org-fullstack-a6-7697ad29-c3be559f4367/artifacts/art-5c5e0661-8e02-4457-8d53-d34933c1f4ea/v1/provenance.json"
+            ]
+          },
+          "effectProvenance": {
+            "agentId": "agent-399e36df-c070-4dbe-b972-a4fb83ec5b51",
+            "agentVersionId": "agent-version-46ba6dad-40e1-4a42-9688-85bac11d79e2",
+            "initiatorUserId": "user-fullstack-guided-research-a6-7697ad29-c3be559f4367",
+            "approvalRequestId": "review_brief-gate-1"
+          }
+        },
+        "stageId": "publish",
+        "workflowId": "W001",
+        "pinnedSkills": []
+      }
+    },
+    "version": {
+      "id": "ver-80649030-01b7-40aa-b118-071c2f3aec89",
+      "artifact_id": "art-5c5e0661-8e02-4457-8d53-d34933c1f4ea",
+      "content_hash": "4707fe488f50f270bf52bde67fe280109a4e74d673cdadfdfed547a3cacbc75d",
+      "creator_kind": "user",
+      "agent_run_id": null
+    },
+    "pinnedMethods": [
+      {
+        "stableId": "S003",
+        "versionId": "skill-version-7a3939d8-44d8-4d81-8c23-7903cf91d943",
+        "semanticVersion": "1.0.0",
+        "sha256": "d7cd6813ec83886b461fc1530e10c400d30a004b91d0faef09ee485a68693e02"
+      },
+      {
+        "stableId": "S020",
+        "versionId": "skill-version-e548d2d3-bb3a-4575-b7eb-29c1eaffb673",
+        "semanticVersion": "1.0.0",
+        "sha256": "40173344c9e95094b2d3d7f7dc5649b7d67762da4d55d773e047079f20b01fc8"
+      },
+      {
+        "stableId": "S063",
+        "versionId": "skill-version-223817de-b4ce-4019-aa05-bf659b315cc8",
+        "semanticVersion": "1.0.0",
+        "sha256": "414b9c0be8495d0f085756fec633162b5806a1afad7d68bfd6788ca198d2672e"
+      },
+      {
+        "stableId": "S171",
+        "versionId": "skill-version-66453308-2152-42e0-83e0-ff2a33d371bc",
+        "semanticVersion": "1.0.0",
+        "sha256": "716a6c7da8067029fea0c12c9143a4e9d919288d516bc3da08fdb2ddc67cb740"
+      },
+      {
+        "stableId": "S010",
+        "versionId": "skill-version-f31d268e-9407-4477-9063-d27b246ae71c",
+        "semanticVersion": "1.0.0",
+        "sha256": "42f48e5ccdcbad75b4b66847b855719e08a07e934145d941b9d7c4d1a8dcdea1"
+      }
+    ],
+    "candidateVerification": [
+      {
+        "stable_id": "S169",
+        "channel": "candidate",
+        "id": "skill-version-8235d567-9e97-486e-9576-e3356c742f22",
+        "semantic_label": "1.0.0",
+        "content_digest": "4c2802003b71663d045964899e3e0c62f003758ba8cf60cf79925e6e6d00c3c7",
+        "gate_status": {
+          "gates": [
+            {
+              "gate": "G0",
+              "reason": "stableId S169 unique, listed, 1 entity doc",
+              "outcome": "pass",
+              "reasonCode": "OK"
+            },
+            {
+              "gate": "G1",
+              "reason": "2 provenance entries complete, licenses allowed",
+              "outcome": "pass",
+              "reasonCode": "OK"
+            },
+            {
+              "gate": "G2",
+              "reason": "inputSchema is not a valid JSON Schema: strict mode: unknown keyword: \"summary\"; outputSchema is not a valid JSON Schema: strict mode: unknown keyword: \"summary\"",
+              "outcome": "fail",
+              "reasonCode": "SCHEMA_INVALID"
+            },
+            {
+              "gate": "G3",
+              "reason": "no valid suite: permission-denial / prompt-injection coverage cannot be shown (E7)",
+              "outcome": "fail",
+              "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING"
+            },
+            {
+              "gate": "G4",
+              "reason": "evals/work-stack/S169/suite.json not found (E1)",
+              "outcome": "fail",
+              "reasonCode": "NO_SUITE"
+            },
+            {
+              "gate": "G5",
+              "reason": "G0–G4 not all passed",
+              "outcome": "fail",
+              "reasonCode": "PRIOR_GATE_FAILED"
+            }
+          ],
+          "stableId": "S169",
+          "decidedAt": "2026-11-29T04:35:20.407Z",
+          "scriptVersion": "lint-work-stack-gates-1.0.2",
+          "subjectPassed": null,
+          "baselinePassed": null,
+          "deterministicTotal": null,
+          "evidenceReportPath": null,
+          "subjectVersionDigest": "sha256:4c2802003b71663d045964899e3e0c62f003758ba8cf60cf79925e6e6d00c3c7"
+        }
+      }
+    ],
+    "s003QualificationByVersion": [
+      {
+        "stable_id": "S003",
+        "channel": "candidate",
+        "id": "skill-version-7a3939d8-44d8-4d81-8c23-7903cf91d943",
+        "semantic_label": "1.0.0",
+        "content_digest": "180e71f8e550429926ae8aacd543de0404efdd6c76c2f3b54ff7ce34a36a0cf5",
+        "gate_status": {
+          "gates": [
+            {
+              "gate": "G0",
+              "reason": "stableId S003 unique, listed, 1 entity doc",
+              "outcome": "pass",
+              "reasonCode": "OK"
+            },
+            {
+              "gate": "G1",
+              "reason": "2 provenance entries complete, licenses allowed",
+              "outcome": "pass",
+              "reasonCode": "OK"
+            },
+            {
+              "gate": "G2",
+              "reason": "inputSchema is not a valid JSON Schema: strict mode: unknown keyword: \"summary\"; outputSchema is not a valid JSON Schema: strict mode: unknown keyword: \"summary\"",
+              "outcome": "fail",
+              "reasonCode": "SCHEMA_INVALID"
+            },
+            {
+              "gate": "G3",
+              "reason": "no loopback report for the current version digest shows the denial/injection cases passing",
+              "outcome": "fail",
+              "reasonCode": "INJECTION_OR_DENIAL_CASE_FAILED"
+            },
+            {
+              "gate": "G4",
+              "reason": "latest report evals/work-stack/S003/reports/S003-20261001T071444-f3e91b.json is for sha256:7b5be5eda90cc8e90e484d57166604dd406e43a06ed570510a2b06cc36bbd7bd, current version is sha256:180e71f8e550429926ae8aacd543de0404efdd6c76c2f3b54ff7ce34a36a0cf5; suite, fixtures and grader identity must also match (report stale, E4)",
+              "outcome": "fail",
+              "reasonCode": "REPORT_STALE"
+            },
+            {
+              "gate": "G5",
+              "reason": "G0–G4 not all passed",
+              "outcome": "fail",
+              "reasonCode": "PRIOR_GATE_FAILED"
+            }
+          ],
+          "stableId": "S003",
+          "decidedAt": "2026-11-29T04:35:20.407Z",
+          "scriptVersion": "lint-work-stack-gates-1.0.2",
+          "subjectPassed": null,
+          "baselinePassed": null,
+          "deterministicTotal": null,
+          "evidenceReportPath": null,
+          "subjectVersionDigest": "sha256:180e71f8e550429926ae8aacd543de0404efdd6c76c2f3b54ff7ce34a36a0cf5"
+        }
+      }
+    ]
+  },
+  "question": "请仅分析合成 Atlas 的首次导入反馈，不查询外部资料。",
+  "boundary": {
+    "real": "browser/API/PG/role/Skill runner/pinned instructions/materialization",
+    "controlled": "W001-only synthetic outputs/materials and declared 11-token usage receipts; not measured vendor usage or real search",
+    "officialSkillPromotion": false,
+    "distribution": "held, not approved or executed",
+    "realModelQuality": "NOT_VERIFIED"
+  }
+}

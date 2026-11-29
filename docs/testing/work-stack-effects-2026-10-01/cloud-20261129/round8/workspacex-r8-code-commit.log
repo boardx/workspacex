@@ -1,0 +1,10 @@
+[worker/cloud-digital-human-r6b-binding-20261129 da6a9433a] feat(work-stack): add project-scoped D063 controlled workpaper runs
+ 12 files changed, 193 insertions(+)
+ create mode 100644 apps/api/src/application/control-drafts/ports.ts
+ create mode 100644 apps/api/src/infrastructure/work-content/pg-control-drafts.ts
+ create mode 100644 apps/api/src/interface/controllers/control-drafts.controller.ts
+ create mode 100644 apps/api/tests/files/control-drafts-http.test.ts
+ create mode 100644 apps/web/app/work-stack/control-workpaper/page.tsx
+ create mode 100644 apps/web/e2e/control-workpaper-journey.spec.ts
+ create mode 100644 apps/web/playwright.work-stack-r8.config.ts
+ create mode 100644 packages/contracts/src/control-drafts.ts

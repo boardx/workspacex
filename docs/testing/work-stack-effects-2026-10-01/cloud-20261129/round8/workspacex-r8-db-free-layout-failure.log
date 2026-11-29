@@ -1,0 +1,67 @@
+[stack-admission] load1=1.28 cores=5 perCore=0.26 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx1bvdgf-2d5d7a12-b7ba441a340f db=wsx_b7ba441a340f6b551809 compose=wsx-b7ba441a340f6b551809 pg=20658 redis=21658 api=24658 web=25658 sandbox=26658 model=27658 deep-agent=28658 asr=29658 vision=30658 loopback-sandbox=31658 mail=19658
+ Network wsx-b7ba441a340f6b551809_default  Creating
+ Network wsx-b7ba441a340f6b551809_default  Created
+ Container wsx-b7ba441a340f6b551809-redis-1  Creating
+ Container wsx-b7ba441a340f6b551809-postgres-1  Creating
+ Container wsx-b7ba441a340f6b551809-minio-1  Creating
+ Container wsx-b7ba441a340f6b551809-redis-1  Created
+ Container wsx-b7ba441a340f6b551809-minio-1  Created
+ Container wsx-b7ba441a340f6b551809-postgres-1  Created
+ Container wsx-b7ba441a340f6b551809-redis-1  Starting
+ Container wsx-b7ba441a340f6b551809-postgres-1  Starting
+ Container wsx-b7ba441a340f6b551809-minio-1  Starting
+ Container wsx-b7ba441a340f6b551809-redis-1  Started
+ Container wsx-b7ba441a340f6b551809-minio-1  Started
+ Container wsx-b7ba441a340f6b551809-postgres-1  Started
+ Container wsx-b7ba441a340f6b551809-postgres-1  Waiting
+ Container wsx-b7ba441a340f6b551809-minio-1  Waiting
+ Container wsx-b7ba441a340f6b551809-redis-1  Waiting
+ Container wsx-b7ba441a340f6b551809-redis-1  Healthy
+ Container wsx-b7ba441a340f6b551809-minio-1  Healthy
+ Container wsx-b7ba441a340f6b551809-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+
+ Test Files  no tests
+      Tests  no tests
+   Start at  04:17:22
+   Duration  473ms (transform 327ms, setup 0ms, collect 0ms, tests 0ms, environment 0ms, prepare 0ms)
+
+JSON report written to /tmp/workspacex-r8-components-summary.json
+
+⎯⎯⎯⎯⎯⎯ Unhandled Error ⎯⎯⎯⎯⎯⎯⎯
+Error: tests/work-content/control-drafts-http.test.ts is under DB-free prefix tests/work-content/ but imports DB fixtures; move it or drop the prefix from tests/support/db-free-tests.ts
+ ❯ Module.selectionIsDbFree tests/support/db-free-tests.ts:94:15
+     92|       // `--config x` / `--project x` style options take a value; bool…
+     93|       if (!a.includes("=") && /^--(config|project|root|dir|reporter|ou…
+     94|       continue;
+       |               ^
+     95|     }
+     96|     out.push(a);
+ ❯ Object.databaseGlobalSetup [as setup] tests/support/db-global-setup.ts:14:29
+ ❯ WorkspaceProject.initializeGlobalSetup ../../node_modules/.pnpm/vitest@2.1.9_@edge-runtime+vm@3.2.0_@types+node@22.20.1_jsdom@30.0.1_canvas@3.2.3__terser@5.50.0/node_modules/vitest/dist/chunks/cli-api.DqsSTaIi.js:9926:53
+ ❯ Vitest.initializeGlobalSetup ../../node_modules/.pnpm/vitest@2.1.9_@edge-runtime+vm@3.2.0_@types+node@22.20.1_jsdom@30.0.1_canvas@3.2.3__terser@5.50.0/node_modules/vitest/dist/chunks/cli-api.DqsSTaIi.js:10794:7
+ ❯ ../../node_modules/.pnpm/vitest@2.1.9_@edge-runtime+vm@3.2.0_@types+node@22.20.1_jsdom@30.0.1_canvas@3.2.3__terser@5.50.0/node_modules/vitest/dist/chunks/cli-api.DqsSTaIi.js:10816:7
+ ❯ Vitest.runFiles ../../node_modules/.pnpm/vitest@2.1.9_@edge-runtime+vm@3.2.0_@types+node@22.20.1_jsdom@30.0.1_canvas@3.2.3__terser@5.50.0/node_modules/vitest/dist/chunks/cli-api.DqsSTaIi.js:10840:12
+ ❯ Vitest.start ../../node_modules/.pnpm/vitest@2.1.9_@edge-runtime+vm@3.2.0_@types+node@22.20.1_jsdom@30.0.1_canvas@3.2.3__terser@5.50.0/node_modules/vitest/dist/chunks/cli-api.DqsSTaIi.js:10682:7
+ ❯ startVitest ../../node_modules/.pnpm/vitest@2.1.9_@edge-runtime+vm@3.2.0_@types+node@22.20.1_jsdom@30.0.1_canvas@3.2.3__terser@5.50.0/node_modules/vitest/dist/chunks/cli-api.DqsSTaIi.js:11848:7
+ ❯ start ../../node_modules/.pnpm/vitest@2.1.9_@edge-runtime+vm@3.2.0_@types+node@22.20.1_jsdom@30.0.1_canvas@3.2.3__terser@5.50.0/node_modules/vitest/dist/chunks/cac.CB_9Zo9Q.js:1506:17
+ ❯ CAC.run ../../node_modules/.pnpm/vitest@2.1.9_@edge-runtime+vm@3.2.0_@types+node@22.20.1_jsdom@30.0.1_canvas@3.2.3__terser@5.50.0/node_modules/vitest/dist/chunks/cac.CB_9Zo9Q.js:1486:3
+
+
+
+
+undefined
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: vitest run tests/work-content/control-drafts-http.test.ts tests/work-content/governance-drafts.test.ts tests/work-content/policy-program-drafts.test.ts --maxWorkers=1 --minWorkers=1 --reporter=default --reporter=json --outputFile=/tmp/workspacex-r8-components-summary.json
+[timing] bash /tmp/workspacex-r8-components.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：10s
+  清理：1s
+  总计：11s
+[test-isolation] 零测试执行且子进程失败：检查原始 globalSetup/依赖错误及 cwd/过滤器；这不是已执行测试的断言失败。

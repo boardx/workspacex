@@ -1,0 +1,85 @@
+{
+  "normalization": "Log trailing whitespace and EOF blank lines only. Original PNG/ZIP and browser JSON copied unchanged.",
+  "logs": {
+    "workspacex-r8-inventory-check.log": {
+      "originalPath": "/tmp/workspacex-r8-inventory-check.log",
+      "originalSha256": "4d8ea64f4063cd124763fe3c557358524d592c9605107e805775a7c0e1167507"
+    },
+    "workspacex-r8-receipt-commit.log": {
+      "originalPath": "/tmp/workspacex-r8-receipt-commit.log",
+      "originalSha256": "84bdeac2bf4ca8d5320de5373feb14f2785509053950dc258645acd2d878ccf3"
+    },
+    "workspacex-r8-components-before-receipt-binding.log": {
+      "originalPath": "/tmp/workspacex-r8-components-before-receipt-binding.log",
+      "originalSha256": "b958eeee3c44d2680ff6188615fd7d34c6966dde29b5053fbb159802d98d9a81"
+    },
+    "workspacex-r8-browser-build-interrupted.log": {
+      "originalPath": "/tmp/workspacex-r8-browser-build-interrupted.log",
+      "originalSha256": "1542a0fcbffee2718c6107e7020ae9581c12d7f74b112e1251cbd7d03601aa16"
+    },
+    "workspacex-r8-role-baseline-check.log": {
+      "originalPath": "/tmp/workspacex-r8-role-baseline-check.log",
+      "originalSha256": "b7fcff6260a93bbf022cc9dd31cc8f9686ee256dbb7045eaf0d191e03cef5543"
+    },
+    "workspacex-r8-role-baseline.log": {
+      "originalPath": "/tmp/workspacex-r8-role-baseline.log",
+      "originalSha256": "b7fcff6260a93bbf022cc9dd31cc8f9686ee256dbb7045eaf0d191e03cef5543"
+    },
+    "workspacex-r8-role-evidence-tests.log": {
+      "originalPath": "/tmp/workspacex-r8-role-evidence-tests.log",
+      "originalSha256": "3d22c3b6b0f00b4c58963f6f400548bae0d48374b7f2c0e53180075971b54fe9"
+    },
+    "workspacex-r8-browser-list.log": {
+      "originalPath": "/tmp/workspacex-r8-browser-list.log",
+      "originalSha256": "8e9602aedc3a32ffd0810db11048d98756af29485b6dfed4af9876b479f0c081"
+    },
+    "workspacex-r8-browser.log": {
+      "originalPath": "/tmp/workspacex-r8-browser.log",
+      "originalSha256": "70657f16b07cdcefeaa6d2f46a851545d54b0b37b21fc5fc7ac382b3aa1790cc"
+    },
+    "workspacex-r8-code-commit.log": {
+      "originalPath": "/tmp/workspacex-r8-code-commit.log",
+      "originalSha256": "30b853b276516e08d6bac82bca29ab5a97b6a0e7cc78f5226e488a85599ffddf"
+    },
+    "workspacex-r8-components-first-pass.log": {
+      "originalPath": "/tmp/workspacex-r8-components-first-pass.log",
+      "originalSha256": "0db21a8a8c2deb0a3acdae3638b727a6a7a0d78c334c93a18819f7ee4a473e42"
+    },
+    "workspacex-r8-web-lint-first-failure.log": {
+      "originalPath": "/tmp/workspacex-r8-web-lint-first-failure.log",
+      "originalSha256": "114df58dab07d0ef6be4a2236dde38cd66464184c56887fa50a035fd7b1e2e18"
+    },
+    "workspacex-r8-api-typecheck-first-failure.log": {
+      "originalPath": "/tmp/workspacex-r8-api-typecheck-first-failure.log",
+      "originalSha256": "dab0014faff68ffec40b0941a1de5f3ef1da75247500f7bc919e5f488a137d5c"
+    },
+    "workspacex-r8-web-lint.log": {
+      "originalPath": "/tmp/workspacex-r8-web-lint.log",
+      "originalSha256": "96a849938579b3b303bbab48ff54401264b9e8dde4084407041814dbdff179e5"
+    },
+    "workspacex-r8-api-lint.log": {
+      "originalPath": "/tmp/workspacex-r8-api-lint.log",
+      "originalSha256": "22b57a5b57c1ffe2c5fdec9d1fb419d8be4f40866bb38481e8fc9ca4e2cf2d56"
+    },
+    "workspacex-r8-db-free-layout-failure.log": {
+      "originalPath": "/tmp/workspacex-r8-db-free-layout-failure.log",
+      "originalSha256": "45b7eeec7bedaa3285ae812081330cd379386d1f7afa4a4335fda569a3bc0d53"
+    },
+    "workspacex-r8-web-typecheck.log": {
+      "originalPath": "/tmp/workspacex-r8-web-typecheck.log",
+      "originalSha256": "41c396a003ac1724ee08bc78e52ec1908cedc48e48aa6d52398d0c5100ace817"
+    },
+    "workspacex-r8-components.log": {
+      "originalPath": "/tmp/workspacex-r8-components.log",
+      "originalSha256": "62032327f386e9996da9996f226524adb54a5c78d49d123eca5ce5bd3e667ca2"
+    },
+    "workspacex-r8-api-typecheck.log": {
+      "originalPath": "/tmp/workspacex-r8-api-typecheck.log",
+      "originalSha256": "aa204eb2120d27ca65892cd93f977fc06ed350ad275115c05441246c782aae41"
+    },
+    "workspacex-r8-init.log": {
+      "originalPath": "/tmp/workspacex-r8-init.log",
+      "originalSha256": "42f7cd3144b8618d61b6509a8ebe37346603b4d0c9ae136ff3822785be5a2223"
+    }
+  }
+}

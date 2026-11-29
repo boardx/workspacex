@@ -1,0 +1,8 @@
+{
+  "testedCommit": "99c6b441a933ac763720f9529310946e7512609f",
+  "appPackageDiffs": [],
+  "untrackedAppPackageFiles": [],
+  "productAndTestSourcesByteIdentical": true,
+  "originalBranch": "12390756e732057dd459030f4bd5ba6fe3614e76",
+  "note": "Only documentation, evidence and derived role views changed after tests; temporary Next dist include restored."
+}

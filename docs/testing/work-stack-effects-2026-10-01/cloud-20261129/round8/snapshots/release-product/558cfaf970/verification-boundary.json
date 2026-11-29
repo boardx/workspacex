@@ -1,0 +1,8 @@
+{
+  "browserApiDatabase": "real",
+  "upstream": "existing fullstack loopback",
+  "realModelQuality": "BLOCKED: model credentials absent",
+  "triggerSchema": "v2 required rawInput",
+  "inputEvidence": "Real UI and observed POST; frozen database/stage input is covered separately by API integration tests",
+  "scope": "business input submission, workflow/grant/approval/output persistence; sales/CRM excluded"
+}

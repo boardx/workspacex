@@ -1,0 +1,60 @@
+[stack-admission] load1=1.34 cores=5 perCore=0.27 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx1c0lv5-c9480645-967d81baa345 db=wsx_967d81baa34561d42a84 compose=wsx-967d81baa34561d42a84 pg=20610 redis=21610 api=24610 web=25610 sandbox=26610 model=27610 deep-agent=28610 asr=29610 vision=30610 loopback-sandbox=31610 mail=19610
+ Network wsx-967d81baa34561d42a84_default  Creating
+ Network wsx-967d81baa34561d42a84_default  Created
+ Container wsx-967d81baa34561d42a84-postgres-1  Creating
+ Container wsx-967d81baa34561d42a84-minio-1  Creating
+ Container wsx-967d81baa34561d42a84-redis-1  Creating
+ Container wsx-967d81baa34561d42a84-redis-1  Created
+ Container wsx-967d81baa34561d42a84-minio-1  Created
+ Container wsx-967d81baa34561d42a84-postgres-1  Created
+ Container wsx-967d81baa34561d42a84-postgres-1  Starting
+ Container wsx-967d81baa34561d42a84-minio-1  Starting
+ Container wsx-967d81baa34561d42a84-redis-1  Starting
+ Container wsx-967d81baa34561d42a84-postgres-1  Started
+ Container wsx-967d81baa34561d42a84-minio-1  Started
+ Container wsx-967d81baa34561d42a84-redis-1  Started
+ Container wsx-967d81baa34561d42a84-postgres-1  Waiting
+ Container wsx-967d81baa34561d42a84-minio-1  Waiting
+ Container wsx-967d81baa34561d42a84-redis-1  Waiting
+ Container wsx-967d81baa34561d42a84-minio-1  Healthy
+ Container wsx-967d81baa34561d42a84-redis-1  Healthy
+ Container wsx-967d81baa34561d42a84-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_967d81baa34561d42a84 capacity=100 current=6 required=32
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"http exception","traceId":"70b1e900-2c8d-4ef5-9c2b-b552e25c503e","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at ControlDraftsController.fail (/workspace/workspacex/apps/api/src/interface/controllers/control-drafts.controller.ts:9:149)\n    at ControlDraftsController.create (/workspace/workspacex/apps/api/src/interface/controllers/control-drafts.controller.ts:11:324)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"63ad50dc-c0b8-4723-bc6a-324a09cc82f8","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at ControlDraftsController.fail (/workspace/workspacex/apps/api/src/interface/controllers/control-drafts.controller.ts:9:149)\n    at ControlDraftsController.read (/workspace/workspacex/apps/api/src/interface/controllers/control-drafts.controller.ts:13:215)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"3ee153e4-ff63-4d2b-9ae0-26dd342f895d","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at ControlDraftsController.fail (/workspace/workspacex/apps/api/src/interface/controllers/control-drafts.controller.ts:9:149)\n    at ControlDraftsController.create (/workspace/workspacex/apps/api/src/interface/controllers/control-drafts.controller.ts:11:324)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"f4e50c80-09a9-4154-9588-0dfdf8bdeab4","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at ControlDraftsController.fail (/workspace/workspacex/apps/api/src/interface/controllers/control-drafts.controller.ts:9:149)\n    at ControlDraftsController.read (/workspace/workspacex/apps/api/src/interface/controllers/control-drafts.controller.ts:13:215)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"83261187-77e3-416b-92b6-e6304b9162bb","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at ControlDraftsController.fail (/workspace/workspacex/apps/api/src/interface/controllers/control-drafts.controller.ts:9:149)\n    at ControlDraftsController.create (/workspace/workspacex/apps/api/src/interface/controllers/control-drafts.controller.ts:11:324)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"contract validation failed","traceId":"a10b075f-a400-4a2c-9d57-dad6560092b0","detail":{"name":"ContractValidationError","message":"validation_failed","stack":"ContractValidationError: validation_failed\n    at ZodBodyPipe.transform (/workspace/workspacex/apps/api/src/interface/pipes/zod-body.pipe.ts:41:11)\n    at /workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/pipes/pipes-consumer.js:16:33\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"contract validation failed","traceId":"5a4d8649-47d0-4f11-adf3-8b1da4fecdf6","detail":{"name":"ContractValidationError","message":"validation_failed","stack":"ContractValidationError: validation_failed\n    at ZodBodyPipe.transform (/workspace/workspacex/apps/api/src/interface/pipes/zod-body.pipe.ts:41:11)\n    at /workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/pipes/pipes-consumer.js:16:33\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"contract validation failed","traceId":"01875925-b8f1-477a-9c69-d3d231354207","detail":{"name":"ContractValidationError","message":"validation_failed","stack":"ContractValidationError: validation_failed\n    at ZodBodyPipe.transform (/workspace/workspacex/apps/api/src/interface/pipes/zod-body.pipe.ts:41:11)\n    at /workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/pipes/pipes-consumer.js:16:33\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"cab894c5-973f-41d9-8126-a32f1bdd66b2","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at ControlDraftsController.fail (/workspace/workspacex/apps/api/src/interface/controllers/control-drafts.controller.ts:9:149)\n    at ControlDraftsController.read (/workspace/workspacex/apps/api/src/interface/controllers/control-drafts.controller.ts:13:215)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"92f11935-a1a3-4cd1-9674-7dd88f8702a5","detail":{"name":"NotFoundException","message":"Not Found Exception","stack":"NotFoundException: Not Found Exception\n    at ControlDraftsController.fail (/workspace/workspacex/apps/api/src/interface/controllers/control-drafts.controller.ts:9:222)\n    at ControlDraftsController.read (/workspace/workspacex/apps/api/src/interface/controllers/control-drafts.controller.ts:13:215)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"008f0b0a-3b92-4734-bc3b-65446321547e","detail":{"name":"ServiceUnavailableException","message":"Service Unavailable Exception","stack":"ServiceUnavailableException: Service Unavailable Exception\n    at ControlDraftsController.fail (/workspace/workspacex/apps/api/src/interface/controllers/control-drafts.controller.ts:9:328)\n    at ControlDraftsController.read (/workspace/workspacex/apps/api/src/interface/controllers/control-drafts.controller.ts:13:215)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+ ✓ tests/files/control-drafts-http.test.ts (7 tests) 39465ms
+   ✓ observer and organization admin without project membership cannot create or read raw candidate output 414ms
+ ✓ tests/work-content/policy-program-drafts.test.ts (7 tests) 14ms
+ ✓ tests/work-content/governance-drafts.test.ts (7 tests) 9ms
+
+ Test Files  3 passed (3)
+      Tests  21 passed (21)
+   Start at  04:21:27
+   Duration  41.30s (transform 11.74s, setup 21ms, collect 200ms, tests 39.49s, environment 0ms, prepare 173ms)
+
+JSON report written to /tmp/workspacex-r8-components-summary.json
+[db-isolation] db=wsx_967d81baa34561d42a84 peak_connections=7
+[timing] bash /tmp/workspacex-r8-components.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：51s
+  清理：1s
+  总计：52s

@@ -1,0 +1,179 @@
+{
+  "roleRef": "D063",
+  "originalId": "human/63",
+  "candidateOnly": true,
+  "officialAgentInstalled": false,
+  "qualifiedSkill": false,
+  "nativeAgentSession": false,
+  "runtimeKind": "repository-native-component",
+  "membershipPrecondition": {
+    "status": 201,
+    "body": {
+      "projectId": "project-fullstack-a6-7697ad29-c3be559f4367",
+      "userId": "user-fullstack-member-a6-7697ad29-c3be559f4367",
+      "projectRole": "member",
+      "isHost": false,
+      "provenanceEventId": "ed6b2b70-866d-4d6f-b46b-d0d0d4d2ca08"
+    }
+  },
+  "first": {
+    "artifactId": "0302de10-af3f-4aa7-9e2f-62d4e561bd38",
+    "versionId": "3f44dac6-b34e-4ca0-8abc-1c8d02e9d404",
+    "versionNumber": 1,
+    "contentHash": "2b04cd59ba3c5389d6eaaabca821121105674f67fe4148ed9189d0e83c2ab2aa",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D063",
+      "originalId": "human/63",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D063/control-field-checks",
+        "version": "1.0.1",
+        "sourceDigest": "bc96592f4f927baa9f5cd448b2874159f6d07f3024556695591eb52bad32b7ae",
+        "adapterDigest": "64bdf8d581ba5d64956eff205091f9a92dbf5fd298e6d4a7979edd1f9622c787",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-a6-7697ad29-c3be559f4367",
+      "actorId": "user-fullstack-member-a6-7697ad29-c3be559f4367",
+      "input": {
+        "projectId": "project-fullstack-a6-7697ad29-c3be559f4367",
+        "executorDigest": "bc96592f4f927baa9f5cd448b2874159f6d07f3024556695591eb52bad32b7ae",
+        "executorVersion": "1.0.1",
+        "syntheticOnly": true,
+        "engagementRef": "synthetic-browser-audit-01",
+        "controlId": "access-review",
+        "samples": [
+          {
+            "sampleId": "sample-01",
+            "sourceProjectId": "project-fullstack-a6-7697ad29-c3be559f4367",
+            "sourceRef": "synthetic:sample-01",
+            "approver": "",
+            "reviewDate": "2026-11-01",
+            "evidencePresent": true
+          }
+        ]
+      },
+      "inputDigest": "7e2110a5a3cadc5bf86ee36a5a5cf3cd10f361f7b92668209676d86a531fba99",
+      "markdown": "# 控制测试底稿（待人工审核）\n\n委托：synthetic-browser-audit-01\n\n本底稿只核验声明的样本字段和来源，不构成控制有效性或审计意见。\n\n| 样本 | 控制 | 检查结果 | 缺失字段 | 来源 |\n|---|---|---|---|---|\n| sample-01 | access-review | exception / REQUIRED_FIELDS_MISSING | approver | synthetic:sample-01 (343b942435051abf24335b5e27883b80f65d1de20664fbfea5e1be23445ff946) |\n",
+      "markdownDigest": "1f1e692e6a9bf02fa397b6066d4f20ca6358d38d695b749ab86cd5d72a87cde8",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T04:36:47.665Z"
+    }
+  },
+  "corrected": {
+    "artifactId": "c50bf054-6093-4d2b-a551-f9030b2cf766",
+    "versionId": "fd437d2f-8a64-425c-8ebc-fe19b14532ff",
+    "versionNumber": 1,
+    "contentHash": "14fc3005c9aa18942fac1c80ddfa391008d86bca717a79009d97662d69937132",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D063",
+      "originalId": "human/63",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D063/control-field-checks",
+        "version": "1.0.1",
+        "sourceDigest": "bc96592f4f927baa9f5cd448b2874159f6d07f3024556695591eb52bad32b7ae",
+        "adapterDigest": "64bdf8d581ba5d64956eff205091f9a92dbf5fd298e6d4a7979edd1f9622c787",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-a6-7697ad29-c3be559f4367",
+      "actorId": "user-fullstack-member-a6-7697ad29-c3be559f4367",
+      "input": {
+        "projectId": "project-fullstack-a6-7697ad29-c3be559f4367",
+        "executorDigest": "bc96592f4f927baa9f5cd448b2874159f6d07f3024556695591eb52bad32b7ae",
+        "executorVersion": "1.0.1",
+        "syntheticOnly": true,
+        "engagementRef": "synthetic-browser-audit-02",
+        "controlId": "access-review",
+        "samples": [
+          {
+            "sampleId": "sample-01",
+            "sourceProjectId": "project-fullstack-a6-7697ad29-c3be559f4367",
+            "sourceRef": "synthetic:sample-01",
+            "approver": "synthetic-reviewer-01",
+            "reviewDate": "2026-11-01",
+            "evidencePresent": true
+          }
+        ]
+      },
+      "inputDigest": "bfdeb4e64511af2c52c0dcfb8f127e7f788b842a0c18ef98de211766f8af8e07",
+      "markdown": "# 控制测试底稿（待人工审核）\n\n委托：synthetic-browser-audit-02\n\n本底稿只核验声明的样本字段和来源，不构成控制有效性或审计意见。\n\n| 样本 | 控制 | 检查结果 | 缺失字段 | 来源 |\n|---|---|---|---|---|\n| sample-01 | access-review | fields_present_for_sample / DECLARED_FIELD_CHECKS_ONLY |  | synthetic:sample-01 (9d564cd1b3cff1e849a10f8ef62c8de243802980fdd802c171fc9fe5849efca1) |\n",
+      "markdownDigest": "adc54252f848277fd8975496e5af1f4b80c6845ae57033eebba02091b51b997d",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T04:36:48.813Z"
+    }
+  },
+  "refused": {
+    "status": 403,
+    "body": {
+      "error": "forbidden",
+      "traceId": "477dba35-8634-46e6-bf1c-3e97486b160e",
+      "reasonCode": "CONTROL_DRAFT_DENIED"
+    }
+  },
+  "audits": [
+    {
+      "actor_id": "user-fullstack-member-a6-7697ad29-c3be559f4367",
+      "detail": {
+        "action": "control-draft-computed",
+        "roleRef": "D063",
+        "executor": {
+          "id": "work-stack/D063/control-field-checks",
+          "kind": "repository-native-component",
+          "version": "1.0.1",
+          "sourceDigest": "bc96592f4f927baa9f5cd448b2874159f6d07f3024556695591eb52bad32b7ae",
+          "adapterDigest": "64bdf8d581ba5d64956eff205091f9a92dbf5fd298e6d4a7979edd1f9622c787",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-a6-7697ad29-c3be559f4367",
+        "versionId": "3f44dac6-b34e-4ca0-8abc-1c8d02e9d404",
+        "contentHash": "2b04cd59ba3c5389d6eaaabca821121105674f67fe4148ed9189d0e83c2ab2aa",
+        "inputDigest": "7e2110a5a3cadc5bf86ee36a5a5cf3cd10f361f7b92668209676d86a531fba99",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "3f44dac6-b34e-4ca0-8abc-1c8d02e9d404",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-a6-7697ad29-c3be559f4367",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-a6-7697ad29-c3be559f4367",
+      "detail": {
+        "action": "control-draft-computed",
+        "roleRef": "D063",
+        "executor": {
+          "id": "work-stack/D063/control-field-checks",
+          "kind": "repository-native-component",
+          "version": "1.0.1",
+          "sourceDigest": "bc96592f4f927baa9f5cd448b2874159f6d07f3024556695591eb52bad32b7ae",
+          "adapterDigest": "64bdf8d581ba5d64956eff205091f9a92dbf5fd298e6d4a7979edd1f9622c787",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-a6-7697ad29-c3be559f4367",
+        "versionId": "fd437d2f-8a64-425c-8ebc-fe19b14532ff",
+        "contentHash": "14fc3005c9aa18942fac1c80ddfa391008d86bca717a79009d97662d69937132",
+        "inputDigest": "bfdeb4e64511af2c52c0dcfb8f127e7f788b842a0c18ef98de211766f8af8e07",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "fd437d2f-8a64-425c-8ebc-fe19b14532ff",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-a6-7697ad29-c3be559f4367",
+      "source": "prototype-run"
+    }
+  ],
+  "refreshSameVersion": true,
+  "scope": "real browser, API/PG/native ArtifactStore; deterministic synthetic fields, not external evidence verification or official role qualification"
+}

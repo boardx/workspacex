@@ -1,0 +1,15 @@
+
+> web@0.1.0 lint /workspace/workspacex/apps/web
+> next lint --max-warnings 0 && node scripts/gen-light-scope.mjs --check && node scripts/gen-work-skill-descriptions.mjs --check && ./scripts/lint-design.sh
+
+✔ No ESLint warnings or errors
+✅ gen-light-scope: .wx-light 与 :root 一致（53 个 token）
+✗ [U6] 裸 <input>/<select>/<button>（app/ 层必须用 components/ui 的封装）
+    app/work-stack/control-workpaper/page.tsx:26:   <label className="block">保存到项目<select data-testid="control-project" className="ml-3 rounded border p-2" value={projectId} disabled={busy||!!version} onChange={e=>setProject(e.target.value)}><option value="">选择项目</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+    app/work-stack/control-workpaper/page.tsx:27:   {!version?<><label className="block">委托编号<input data-testid="control-engagement" className="ml-3 rounded border p-2" value={engagement} onChange={e=>setEngagement(e.target.value)}/></label><label className="block">样本编号<input data-testid="control-sample" className="ml-3 rounded border p-2" value={sample} onChange={e=>setSample(e.target.value)}/></label><label className="block"><input type="checkbox" checked={present} onChange={e=>setPresent(e.target.checked)}/> 已提供合成样本字段</label><label className="block">审批人（可留空以检查缺口）<input data-testid="control-approver" className="ml-3 rounded border p-2" value={approver} onChange={e=>setApprover(e.target.value)}/></label><label className="block">复核日期<input data-testid="control-review-date" className="ml-3 rounded border p-2" value={reviewDate} onChange={e=>setReviewDate(e.target.value)} placeholder="2026-11-01"/></label><Button data-testid="control-run" disabled={busy||!projectId} onClick={()=>void create()}>{busy?'保存中…':'运行并保存底稿'}</Button></>:<Link href="/work-stack/control-workpaper" className="underline">新建另一次试运行</Link>}
+
+❌ lint-design：2 处违规
+   规范见 .harness/instructions/uiux-standards.md；对比度问题请改 app/globals.css 的 token。
+/workspace/workspacex/apps/web:
+ ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL  web@0.1.0 lint: `next lint --max-warnings 0 && node scripts/gen-light-scope.mjs --check && node scripts/gen-work-skill-descriptions.mjs --check && ./scripts/lint-design.sh`
+Exit status 1
