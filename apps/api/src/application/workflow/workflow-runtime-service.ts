@@ -1,3 +1,4 @@
+import {prepareNativePrdReadiness} from '../work-content/native-prd-preparation';
 import {resolveNativePrdReference} from '../work-content/resolve-native-prd-reference';
 import {checkCanonicalPrdQuestions} from '../work-content/canonical-prd-questions';
 import {checkControlledPrdBoundary} from '../work-content/controlled-prd-boundary';
@@ -167,6 +168,11 @@ export class WorkflowRuntimeService {
   /** Internal-only exact read. No new HTTP endpoint or permission policy. */
   nativePrdReference(orgId:string,userId:string,reference:unknown){
     return resolveNativePrdReference({runtime:this,outputs:this.deps.outputs,files:this.deps.contentFiles},orgId,userId,reference);
+  }
+
+  /** Default nonpublishing internal preparation, never official S067 readiness. */
+  preparePrdReadiness(orgId:string,userId:string,reference:unknown){
+    return prepareNativePrdReadiness({runtime:this,outputs:this.deps.outputs,files:this.deps.contentFiles},orgId,userId,reference);
   }
 
   canonicalPrdQuestions(orgId:string,userId:string,instanceId:string,raw:unknown){

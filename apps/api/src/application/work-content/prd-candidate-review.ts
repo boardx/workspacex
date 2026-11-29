@@ -40,12 +40,15 @@ export async function inspectCandidateReadiness(reader:PrdReviewReader,orgId:str
  const snapshot=await reader.read(orgId,userId,ref);
  if(!snapshot)throw new Error('EVIDENCE_UNAVAILABLE'); // no existence disclosure
  if(snapshot.documentId!==ref.documentId||snapshot.versionId!==ref.versionId||snapshot.body.documentId!==ref.documentId)throw new Error('REFERENCE_MISMATCH');
- const blockers:PrdReviewIssue[]=[];
- for(const q of snapshot.body.openQuestions)if(q.blocking)blockers.push({code:'blocking-question',ref:q.questionId});
- for(const r of snapshot.body.requirements){
-  if(!r.acceptance.length)blockers.push({code:'no-criterion',ref:r.requirementId});
-  if(r.flags.includes('implementationLeak'))blockers.push({code:'implementation-leak',ref:r.requirementId});
- }
- for(const g of snapshot.body.goals)if(g.metricPending)blockers.push({code:'metric-pending',ref:g.goalId});
+ const blockers=collectPrdStructuralBlockers({questions:snapshot.body.openQuestions.map(q=>({id:q.questionId,blocking:q.blocking})),requirements:snapshot.body.requirements.map(r=>({id:r.requirementId,hasAcceptance:r.acceptance.length>0,implementationLeak:r.flags.includes('implementationLeak')})),goals:snapshot.body.goals.map(g=>({id:g.goalId,metricPending:g.metricPending}))});
  return {qualification:'DEVELOPMENT_STRUCTURAL_PREFLIGHT_NOT_S067_READINESS' as const,reference:ref,blockers,requiresSemanticReview:true as const,writes:false as const};
+}
+
+/** Known deterministic facts only. Missing optional sections are UNCHECKED, not evidence of readiness. */
+export function collectPrdStructuralBlockers(input:{questions:readonly {id:string;blocking:boolean}[];requirements?:readonly {id:string;hasAcceptance:boolean;implementationLeak:boolean}[];goals?:readonly {id:string;metricPending:boolean}[]}):PrdReviewIssue[]{
+ const blockers:PrdReviewIssue[]=[];
+ for(const q of input.questions)if(q.blocking)blockers.push({code:'blocking-question',ref:q.id});
+ for(const r of input.requirements??[]){if(!r.hasAcceptance)blockers.push({code:'no-criterion',ref:r.id});if(r.implementationLeak)blockers.push({code:'implementation-leak',ref:r.id});}
+ for(const g of input.goals??[])if(g.metricPending)blockers.push({code:'metric-pending',ref:g.id});
+ return blockers;
 }
