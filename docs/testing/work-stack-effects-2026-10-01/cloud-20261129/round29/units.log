@@ -1,0 +1,12 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] selection is DB-free (tests/support/db-free-tests.ts); skipping database setup
+ ✓ tests/work-content/kanban-flow.test.ts (4 tests) 8ms
+ ✓ tests/work-content/oee-losses.test.ts (4 tests) 11ms
+
+ Test Files  2 passed (2)
+      Tests  8 passed (8)
+   Start at  17:33:56
+   Duration  1.10s (transform 412ms, setup 15ms, collect 54ms, tests 19ms, environment 0ms, prepare 137ms)
+

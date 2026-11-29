@@ -1,0 +1,49 @@
+{
+  "round": "R29",
+  "baselineCommit": "25a576af37142a45d97a540c6df0363dd755ef88",
+  "browserCommit": "b85aeb59d0d89b46ed6faa5aba6dffdebb35515e",
+  "componentSourceCommit": "b85aeb59d0d89b46ed6faa5aba6dffdebb35515e",
+  "components": {
+    "cases": 44,
+    "passed": 44,
+    "files": 12,
+    "exitCode": 0,
+    "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round29/components.sh"
+  },
+  "browser": {
+    "cases": 10,
+    "files": 9,
+    "passed": 10,
+    "exitCode": 0,
+    "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round29/browser.sh",
+    "setupAssertionsAreNotCases": true,
+    "cache": "fresh full Next build with seed unset; isolated API/PG and synthetic upstream"
+  },
+  "apiLintExit": 0,
+  "pureBusinessUnits": {
+    "cases": 8,
+    "passed": 8,
+    "exitCode": 0,
+    "includedInComponentCount": true
+  },
+  "evidencePredicateTests": {
+    "cases": 12,
+    "passed": 12,
+    "exitCode": 0,
+    "separateCount": true
+  },
+  "developmentCoverage": {
+    "numerator": 45,
+    "denominator": 64,
+    "percent": 70.3125
+  },
+  "formalAcceptance": {
+    "numerator": 0,
+    "denominator": 64,
+    "percent": 0
+  },
+  "scope": "Native project controlled candidates only; not installed official Agent or qualified Skill; real external validation 0, released 0.",
+  "apiTypecheckExit": 0,
+  "webTypecheckExit": 0,
+  "webBuildTypecheckExit": 0
+}

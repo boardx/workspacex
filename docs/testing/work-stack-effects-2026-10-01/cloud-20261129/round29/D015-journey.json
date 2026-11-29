@@ -1,0 +1,319 @@
+{
+  "roleRef": "D015",
+  "originalId": "human/15",
+  "candidateOnly": true,
+  "officialAgentInstalled": false,
+  "qualifiedSkill": false,
+  "nativeAgentSession": false,
+  "first": {
+    "artifactId": "3a867252-bcf8-4bc0-a645-f0b4417cf18e",
+    "versionId": "8a886c33-666d-4b7b-83ff-c005482f06f5",
+    "versionNumber": 1,
+    "contentHash": "f592eeb9b10a41aea56758869990a15964ebb3d33454600f8adf578a0d73e353",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D015",
+      "originalId": "human/15",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D015/kanban-flow",
+        "roleRef": "D015",
+        "version": "1.0.0",
+        "sourceDigest": "fdb858930d402a1d0001a7880cd29e99eb519346278dc7e9875e7eaf1607e879",
+        "adapterDigest": "5b59c5cfad26fdab9653ec2bda54cd1f1c552579bdef954f4d04b012dcb508d5",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-5d-b8171e6a-4d11aa5d8a81",
+      "actorId": "user-fullstack-member-5d-b8171e6a-4d11aa5d8a81",
+      "input": {
+        "projectId": "project-fullstack-5d-b8171e6a-4d11aa5d8a81",
+        "sourceProjectId": "project-fullstack-5d-b8171e6a-4d11aa5d8a81",
+        "syntheticOnly": true,
+        "label": "synthetic-flow",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-5d-b8171e6a-4d11aa5d8a81",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "windowStart": "2026-11-01T00:00:00.000Z",
+        "asOf": "2026-11-05T00:00:00.000Z",
+        "items": [
+          {
+            "id": "A",
+            "state": "done",
+            "startedAt": "2026-11-01T00:00:00.000Z",
+            "finishedAt": "2026-11-02T00:00:00.000Z",
+            "sourceId": "source-1"
+          },
+          {
+            "id": "B",
+            "state": "done",
+            "startedAt": "2026-11-02T00:00:00.000Z",
+            "finishedAt": "2026-11-04T00:00:00.000Z",
+            "sourceId": "source-1"
+          },
+          {
+            "id": "C",
+            "state": "open",
+            "startedAt": "2026-11-03T00:00:00.000Z",
+            "finishedAt": null,
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D015",
+        "executorVersion": "1.0.0",
+        "executorDigest": "fdb858930d402a1d0001a7880cd29e99eb519346278dc7e9875e7eaf1607e879"
+      },
+      "inputDigest": "7a520016098a7795417c6ec289495284ab3efcbcc2eb8306904bb738e8a135a8",
+      "markdown": "# Kanban流动与在制老化（D015，合成待复核）\n\n窗口按声明起点至asOf，含边界完成项；周期只使用窗口内已完成项，不把仍在制的年龄当周期，不用部分已知项冒充完整样本。\n\n状态 declared_snapshot_complete；窗口完成 2；每日吞吐 0.5；已完成周期中位数 36 h。\n\n| 项目 | 声明状态 | 周期h | 在制年龄h | 来源 |\n|---|---|---|---|---|\n| A | done | 24 | 未知 | source-1 |\n| B | done | 48 | 未知 | source-1 |\n| C | open | 未知 | 48 | source-1 |\n\n未完成项不预测交付日期，不由吞吐直接反推承诺、人员绩效或Little定律成立；不创建或移动真实任务卡。\n",
+      "markdownDigest": "558529adb2923d945644af63d244ea7d310e70a41050ea1edac2c30ee21cc380",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T17:46:28.685Z"
+    }
+  },
+  "corrected": {
+    "artifactId": "94769f08-c1ca-4788-ae95-7898318d7813",
+    "versionId": "faac4322-ec6d-4cf0-8f39-48faa5319ad3",
+    "versionNumber": 1,
+    "contentHash": "a06a98087ae5a04312798c96c5d0ca94b566fb4460b3255f7dc9ef0dca151f88",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D015",
+      "originalId": "human/15",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D015/kanban-flow",
+        "roleRef": "D015",
+        "version": "1.0.0",
+        "sourceDigest": "fdb858930d402a1d0001a7880cd29e99eb519346278dc7e9875e7eaf1607e879",
+        "adapterDigest": "5b59c5cfad26fdab9653ec2bda54cd1f1c552579bdef954f4d04b012dcb508d5",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-5d-b8171e6a-4d11aa5d8a81",
+      "actorId": "user-fullstack-member-5d-b8171e6a-4d11aa5d8a81",
+      "input": {
+        "projectId": "project-fullstack-5d-b8171e6a-4d11aa5d8a81",
+        "sourceProjectId": "project-fullstack-5d-b8171e6a-4d11aa5d8a81",
+        "syntheticOnly": true,
+        "label": "synthetic-flow",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-5d-b8171e6a-4d11aa5d8a81",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "windowStart": "2026-11-01T00:00:00.000Z",
+        "asOf": "2026-11-05T00:00:00.000Z",
+        "items": [
+          {
+            "id": "A",
+            "state": "done",
+            "startedAt": "2026-11-01T00:00:00.000Z",
+            "finishedAt": "2026-11-02T00:00:00.000Z",
+            "sourceId": "source-1"
+          },
+          {
+            "id": "B",
+            "state": "done",
+            "startedAt": "2026-11-02T00:00:00.000Z",
+            "finishedAt": "2026-11-05T00:00:00.000Z",
+            "sourceId": "source-1"
+          },
+          {
+            "id": "C",
+            "state": "open",
+            "startedAt": "2026-11-03T00:00:00.000Z",
+            "finishedAt": null,
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D015",
+        "executorVersion": "1.0.0",
+        "executorDigest": "fdb858930d402a1d0001a7880cd29e99eb519346278dc7e9875e7eaf1607e879"
+      },
+      "inputDigest": "8b1a866c5d85deb6b182b6e3bb98da107a14259d5aa1368fc9ee7f1f6688fc3b",
+      "markdown": "# Kanban流动与在制老化（D015，合成待复核）\n\n窗口按声明起点至asOf，含边界完成项；周期只使用窗口内已完成项，不把仍在制的年龄当周期，不用部分已知项冒充完整样本。\n\n状态 declared_snapshot_complete；窗口完成 2；每日吞吐 0.5；已完成周期中位数 48 h。\n\n| 项目 | 声明状态 | 周期h | 在制年龄h | 来源 |\n|---|---|---|---|---|\n| A | done | 24 | 未知 | source-1 |\n| B | done | 72 | 未知 | source-1 |\n| C | open | 未知 | 48 | source-1 |\n\n未完成项不预测交付日期，不由吞吐直接反推承诺、人员绩效或Little定律成立；不创建或移动真实任务卡。\n",
+      "markdownDigest": "bb949754b0bcbc7e0912f0e60103a2d4ef5ae2682d36de6c6c00320dba560839",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T17:46:29.614Z"
+    }
+  },
+  "negative": {
+    "artifactId": "3078ac58-e6e3-4160-b3b2-db4e3519597f",
+    "versionId": "1c34e224-9071-4a11-bc9c-949af9d82134",
+    "versionNumber": 1,
+    "contentHash": "6b1344672d9e68ceb66599d381edf2f6525d15f81c62cc251350ead32689139a",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D015",
+      "originalId": "human/15",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D015/kanban-flow",
+        "roleRef": "D015",
+        "version": "1.0.0",
+        "sourceDigest": "fdb858930d402a1d0001a7880cd29e99eb519346278dc7e9875e7eaf1607e879",
+        "adapterDigest": "5b59c5cfad26fdab9653ec2bda54cd1f1c552579bdef954f4d04b012dcb508d5",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-5d-b8171e6a-4d11aa5d8a81",
+      "actorId": "user-fullstack-member-5d-b8171e6a-4d11aa5d8a81",
+      "input": {
+        "projectId": "project-fullstack-5d-b8171e6a-4d11aa5d8a81",
+        "sourceProjectId": "project-fullstack-5d-b8171e6a-4d11aa5d8a81",
+        "syntheticOnly": true,
+        "label": "synthetic-flow",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-5d-b8171e6a-4d11aa5d8a81",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "windowStart": "2026-11-01T00:00:00.000Z",
+        "asOf": "2026-11-05T00:00:00.000Z",
+        "items": [
+          {
+            "id": "A",
+            "state": "done",
+            "startedAt": "2026-11-01T00:00:00.000Z",
+            "finishedAt": "2026-11-02T00:00:00.000Z",
+            "sourceId": "source-1"
+          },
+          {
+            "id": "B",
+            "state": "done",
+            "startedAt": "2026-11-02T00:00:00.000Z",
+            "finishedAt": null,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "C",
+            "state": "open",
+            "startedAt": "2026-11-03T00:00:00.000Z",
+            "finishedAt": null,
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D015",
+        "executorVersion": "1.0.0",
+        "executorDigest": "fdb858930d402a1d0001a7880cd29e99eb519346278dc7e9875e7eaf1607e879"
+      },
+      "inputDigest": "dcf6bbaf46441f6dc0136ad046dd678a399343161e63b547ac0e8333bb527dae",
+      "markdown": "# Kanban流动与在制老化（D015，合成待复核）\n\n窗口按声明起点至asOf，含边界完成项；周期只使用窗口内已完成项，不把仍在制的年龄当周期，不用部分已知项冒充完整样本。\n\n状态 data_incomplete；窗口完成 未知；每日吞吐 未知；已完成周期中位数 未知 h。\n\n| 项目 | 声明状态 | 周期h | 在制年龄h | 来源 |\n|---|---|---|---|---|\n| A | done | 24 | 未知 | source-1 |\n| B | done | 未知 | 未知 | source-1 |\n| C | open | 未知 | 48 | source-1 |\n\n未完成项不预测交付日期，不由吞吐直接反推承诺、人员绩效或Little定律成立；不创建或移动真实任务卡。\n",
+      "markdownDigest": "270b7cf995c6dfe3581443c077ca5394a97a0c0d66058f050184a90787835bff",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T17:46:30.154Z"
+    }
+  },
+  "refused": {
+    "status": 403,
+    "body": {
+      "error": "forbidden",
+      "traceId": "ae277660-c814-4905-8746-79e24cd96a6e",
+      "reasonCode": "FLOW_CANDIDATE_DENIED"
+    }
+  },
+  "audits": [
+    {
+      "actor_id": "user-fullstack-member-5d-b8171e6a-4d11aa5d8a81",
+      "detail": {
+        "action": "flow-candidate-computed",
+        "roleRef": "D015",
+        "executor": {
+          "id": "work-stack/D015/kanban-flow",
+          "kind": "repository-native-component",
+          "roleRef": "D015",
+          "version": "1.0.0",
+          "sourceDigest": "fdb858930d402a1d0001a7880cd29e99eb519346278dc7e9875e7eaf1607e879",
+          "adapterDigest": "5b59c5cfad26fdab9653ec2bda54cd1f1c552579bdef954f4d04b012dcb508d5",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-5d-b8171e6a-4d11aa5d8a81",
+        "versionId": "8a886c33-666d-4b7b-83ff-c005482f06f5",
+        "contentHash": "f592eeb9b10a41aea56758869990a15964ebb3d33454600f8adf578a0d73e353",
+        "inputDigest": "7a520016098a7795417c6ec289495284ab3efcbcc2eb8306904bb738e8a135a8",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "8a886c33-666d-4b7b-83ff-c005482f06f5",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-5d-b8171e6a-4d11aa5d8a81",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-5d-b8171e6a-4d11aa5d8a81",
+      "detail": {
+        "action": "flow-candidate-computed",
+        "roleRef": "D015",
+        "executor": {
+          "id": "work-stack/D015/kanban-flow",
+          "kind": "repository-native-component",
+          "roleRef": "D015",
+          "version": "1.0.0",
+          "sourceDigest": "fdb858930d402a1d0001a7880cd29e99eb519346278dc7e9875e7eaf1607e879",
+          "adapterDigest": "5b59c5cfad26fdab9653ec2bda54cd1f1c552579bdef954f4d04b012dcb508d5",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-5d-b8171e6a-4d11aa5d8a81",
+        "versionId": "faac4322-ec6d-4cf0-8f39-48faa5319ad3",
+        "contentHash": "a06a98087ae5a04312798c96c5d0ca94b566fb4460b3255f7dc9ef0dca151f88",
+        "inputDigest": "8b1a866c5d85deb6b182b6e3bb98da107a14259d5aa1368fc9ee7f1f6688fc3b",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "faac4322-ec6d-4cf0-8f39-48faa5319ad3",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-5d-b8171e6a-4d11aa5d8a81",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-5d-b8171e6a-4d11aa5d8a81",
+      "detail": {
+        "action": "flow-candidate-computed",
+        "roleRef": "D015",
+        "executor": {
+          "id": "work-stack/D015/kanban-flow",
+          "kind": "repository-native-component",
+          "roleRef": "D015",
+          "version": "1.0.0",
+          "sourceDigest": "fdb858930d402a1d0001a7880cd29e99eb519346278dc7e9875e7eaf1607e879",
+          "adapterDigest": "5b59c5cfad26fdab9653ec2bda54cd1f1c552579bdef954f4d04b012dcb508d5",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-5d-b8171e6a-4d11aa5d8a81",
+        "versionId": "1c34e224-9071-4a11-bc9c-949af9d82134",
+        "contentHash": "6b1344672d9e68ceb66599d381edf2f6525d15f81c62cc251350ead32689139a",
+        "inputDigest": "dcf6bbaf46441f6dc0136ad046dd678a399343161e63b547ac0e8333bb527dae",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "1c34e224-9071-4a11-bc9c-949af9d82134",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-5d-b8171e6a-4d11aa5d8a81",
+      "source": "prototype-run"
+    }
+  ],
+  "businessInvalidRefused": true,
+  "invalidValue": 96,
+  "refreshSameVersion": true,
+  "scope": "real browser/API/PG/ArtifactStore; Kanban cycle time, throughput and WIP aging from declared synthetic data only; no real publication or distribution"
+}

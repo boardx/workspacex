@@ -1,0 +1,265 @@
+{
+  "roleRef": "D019",
+  "originalId": "human/19",
+  "candidateOnly": true,
+  "officialAgentInstalled": false,
+  "qualifiedSkill": false,
+  "nativeAgentSession": false,
+  "first": {
+    "artifactId": "eb1d6739-7253-49e4-928d-82363706c8fb",
+    "versionId": "76d05b6a-c8ba-46f6-b615-eb5f884e64d0",
+    "versionNumber": 1,
+    "contentHash": "7059bfd227e293d0822fe1ecc6f32e578ae7c271e076d9b024c17823f5b85b19",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D019",
+      "originalId": "human/19",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D019/oee-losses",
+        "roleRef": "D019",
+        "version": "1.0.0",
+        "sourceDigest": "86fb5ce76f5b684b23fd72a9d16c55d67ef56f17283cd7d71d0ee918a40697fd",
+        "adapterDigest": "53ef61ab7a8214aa857266a032527fc4ec2647b21a2844237434ad6e00291da3",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-5d-b8171e6a-4d11aa5d8a81",
+      "actorId": "user-fullstack-member-5d-b8171e6a-4d11aa5d8a81",
+      "input": {
+        "projectId": "project-fullstack-5d-b8171e6a-4d11aa5d8a81",
+        "sourceProjectId": "project-fullstack-5d-b8171e6a-4d11aa5d8a81",
+        "syntheticOnly": true,
+        "label": "synthetic-oee",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-5d-b8171e6a-4d11aa5d8a81",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "equipmentId": "machine-A",
+        "sourceId": "source-1",
+        "plannedMinutes": 480,
+        "downtimeMinutes": 60,
+        "idealCycleMinutes": 1,
+        "totalUnits": 360,
+        "goodUnits": 342,
+        "roleRef": "D019",
+        "executorVersion": "1.0.0",
+        "executorDigest": "86fb5ce76f5b684b23fd72a9d16c55d67ef56f17283cd7d71d0ee918a40697fd"
+      },
+      "inputDigest": "2817a02ab79e44558b1b440713f7df311ec933b2da3df6ee88e1a708881bf084",
+      "markdown": "# OEE与时间损失分解（D019，合成待复核）\n\n单台设备、单个声明计划窗口，理想周期单位min/件；计划时间必须已排除非计划开机时段。不可达性能不截成100%，而是拒绝输入。零分母和缺值保留未知。\n\n设备 machine-A；可用率 0.875；性能率 0.857143；质量率 0.95；OEE 0.7125。\n\n计划min 480 = 停机损失 60 + 性能损失 60 + 质量损失 18 + 良品理想时间 342（仅全部已知时核对）。\n\n运行min 420；总产量 360；良品 342；来源 source-1。\n\n声明数据未对接设备或MES，不证明故障原因、维护计划或真实产能，不调整生产、采购或排班。\n",
+      "markdownDigest": "aee4a369be30ff77003aacfd6b6d0f7f32b52cafb25f3dd999ac7159d9a02411",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T17:46:39.891Z"
+    }
+  },
+  "corrected": {
+    "artifactId": "5583e3d1-71c7-42c4-b75f-f7ef34a6cd71",
+    "versionId": "b143f4da-d976-4f6f-8f4b-5dc6df3d4e72",
+    "versionNumber": 1,
+    "contentHash": "a7c72b4b91558f2e4bbd877955dfeece991e7aa214119e16791d57155429c03d",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D019",
+      "originalId": "human/19",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D019/oee-losses",
+        "roleRef": "D019",
+        "version": "1.0.0",
+        "sourceDigest": "86fb5ce76f5b684b23fd72a9d16c55d67ef56f17283cd7d71d0ee918a40697fd",
+        "adapterDigest": "53ef61ab7a8214aa857266a032527fc4ec2647b21a2844237434ad6e00291da3",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-5d-b8171e6a-4d11aa5d8a81",
+      "actorId": "user-fullstack-member-5d-b8171e6a-4d11aa5d8a81",
+      "input": {
+        "projectId": "project-fullstack-5d-b8171e6a-4d11aa5d8a81",
+        "sourceProjectId": "project-fullstack-5d-b8171e6a-4d11aa5d8a81",
+        "syntheticOnly": true,
+        "label": "synthetic-oee",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-5d-b8171e6a-4d11aa5d8a81",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "equipmentId": "machine-A",
+        "sourceId": "source-1",
+        "plannedMinutes": 480,
+        "downtimeMinutes": 60,
+        "idealCycleMinutes": 1,
+        "totalUnits": 360,
+        "goodUnits": 324,
+        "roleRef": "D019",
+        "executorVersion": "1.0.0",
+        "executorDigest": "86fb5ce76f5b684b23fd72a9d16c55d67ef56f17283cd7d71d0ee918a40697fd"
+      },
+      "inputDigest": "978d2ffa26719e1b0c16750dd574d36738addadffc1f2de0c29b83bcd245863c",
+      "markdown": "# OEE与时间损失分解（D019，合成待复核）\n\n单台设备、单个声明计划窗口，理想周期单位min/件；计划时间必须已排除非计划开机时段。不可达性能不截成100%，而是拒绝输入。零分母和缺值保留未知。\n\n设备 machine-A；可用率 0.875；性能率 0.857143；质量率 0.9；OEE 0.675。\n\n计划min 480 = 停机损失 60 + 性能损失 60 + 质量损失 36 + 良品理想时间 324（仅全部已知时核对）。\n\n运行min 420；总产量 360；良品 324；来源 source-1。\n\n声明数据未对接设备或MES，不证明故障原因、维护计划或真实产能，不调整生产、采购或排班。\n",
+      "markdownDigest": "42a7103e77a4d843e7dc8b1358434e7bd4633fbf1c059d9b84cab872267d3f3e",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T17:46:40.830Z"
+    }
+  },
+  "negative": {
+    "artifactId": "2efdc9ee-ad8f-4c38-b015-072103dda66a",
+    "versionId": "bcbef740-b7dd-4bae-91e6-132f4e13cd4c",
+    "versionNumber": 1,
+    "contentHash": "c7b8bf1646320ae4662626d211306c38252d957112e278216b2b286cf31379c4",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D019",
+      "originalId": "human/19",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D019/oee-losses",
+        "roleRef": "D019",
+        "version": "1.0.0",
+        "sourceDigest": "86fb5ce76f5b684b23fd72a9d16c55d67ef56f17283cd7d71d0ee918a40697fd",
+        "adapterDigest": "53ef61ab7a8214aa857266a032527fc4ec2647b21a2844237434ad6e00291da3",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-5d-b8171e6a-4d11aa5d8a81",
+      "actorId": "user-fullstack-member-5d-b8171e6a-4d11aa5d8a81",
+      "input": {
+        "projectId": "project-fullstack-5d-b8171e6a-4d11aa5d8a81",
+        "sourceProjectId": "project-fullstack-5d-b8171e6a-4d11aa5d8a81",
+        "syntheticOnly": true,
+        "label": "synthetic-oee",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-5d-b8171e6a-4d11aa5d8a81",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "equipmentId": "machine-A",
+        "sourceId": "source-1",
+        "plannedMinutes": 480,
+        "downtimeMinutes": 60,
+        "idealCycleMinutes": 1,
+        "totalUnits": 360,
+        "goodUnits": null,
+        "roleRef": "D019",
+        "executorVersion": "1.0.0",
+        "executorDigest": "86fb5ce76f5b684b23fd72a9d16c55d67ef56f17283cd7d71d0ee918a40697fd"
+      },
+      "inputDigest": "d80a02e9de9657acddcb3a24b72ea5596356d4c33f4c0d36a1becc4fdac0f716",
+      "markdown": "# OEE与时间损失分解（D019，合成待复核）\n\n单台设备、单个声明计划窗口，理想周期单位min/件；计划时间必须已排除非计划开机时段。不可达性能不截成100%，而是拒绝输入。零分母和缺值保留未知。\n\n设备 machine-A；可用率 0.875；性能率 0.857143；质量率 未知；OEE 未知。\n\n计划min 480 = 停机损失 60 + 性能损失 60 + 质量损失 未知 + 良品理想时间 未知（仅全部已知时核对）。\n\n运行min 420；总产量 360；良品 未知；来源 source-1。\n\n声明数据未对接设备或MES，不证明故障原因、维护计划或真实产能，不调整生产、采购或排班。\n",
+      "markdownDigest": "c2b4fca1d56500bcf082f244a78cb099bfd2332242b9368d187850db242dc9ff",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T17:46:41.234Z"
+    }
+  },
+  "refused": {
+    "status": 403,
+    "body": {
+      "error": "forbidden",
+      "traceId": "a7752e31-7798-4d3b-a7cd-96bf4d317323",
+      "reasonCode": "OEE_CANDIDATE_DENIED"
+    }
+  },
+  "audits": [
+    {
+      "actor_id": "user-fullstack-member-5d-b8171e6a-4d11aa5d8a81",
+      "detail": {
+        "action": "oee-candidate-computed",
+        "roleRef": "D019",
+        "executor": {
+          "id": "work-stack/D019/oee-losses",
+          "kind": "repository-native-component",
+          "roleRef": "D019",
+          "version": "1.0.0",
+          "sourceDigest": "86fb5ce76f5b684b23fd72a9d16c55d67ef56f17283cd7d71d0ee918a40697fd",
+          "adapterDigest": "53ef61ab7a8214aa857266a032527fc4ec2647b21a2844237434ad6e00291da3",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-5d-b8171e6a-4d11aa5d8a81",
+        "versionId": "76d05b6a-c8ba-46f6-b615-eb5f884e64d0",
+        "contentHash": "7059bfd227e293d0822fe1ecc6f32e578ae7c271e076d9b024c17823f5b85b19",
+        "inputDigest": "2817a02ab79e44558b1b440713f7df311ec933b2da3df6ee88e1a708881bf084",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "76d05b6a-c8ba-46f6-b615-eb5f884e64d0",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-5d-b8171e6a-4d11aa5d8a81",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-5d-b8171e6a-4d11aa5d8a81",
+      "detail": {
+        "action": "oee-candidate-computed",
+        "roleRef": "D019",
+        "executor": {
+          "id": "work-stack/D019/oee-losses",
+          "kind": "repository-native-component",
+          "roleRef": "D019",
+          "version": "1.0.0",
+          "sourceDigest": "86fb5ce76f5b684b23fd72a9d16c55d67ef56f17283cd7d71d0ee918a40697fd",
+          "adapterDigest": "53ef61ab7a8214aa857266a032527fc4ec2647b21a2844237434ad6e00291da3",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-5d-b8171e6a-4d11aa5d8a81",
+        "versionId": "b143f4da-d976-4f6f-8f4b-5dc6df3d4e72",
+        "contentHash": "a7c72b4b91558f2e4bbd877955dfeece991e7aa214119e16791d57155429c03d",
+        "inputDigest": "978d2ffa26719e1b0c16750dd574d36738addadffc1f2de0c29b83bcd245863c",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "b143f4da-d976-4f6f-8f4b-5dc6df3d4e72",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-5d-b8171e6a-4d11aa5d8a81",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-5d-b8171e6a-4d11aa5d8a81",
+      "detail": {
+        "action": "oee-candidate-computed",
+        "roleRef": "D019",
+        "executor": {
+          "id": "work-stack/D019/oee-losses",
+          "kind": "repository-native-component",
+          "roleRef": "D019",
+          "version": "1.0.0",
+          "sourceDigest": "86fb5ce76f5b684b23fd72a9d16c55d67ef56f17283cd7d71d0ee918a40697fd",
+          "adapterDigest": "53ef61ab7a8214aa857266a032527fc4ec2647b21a2844237434ad6e00291da3",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-5d-b8171e6a-4d11aa5d8a81",
+        "versionId": "bcbef740-b7dd-4bae-91e6-132f4e13cd4c",
+        "contentHash": "c7b8bf1646320ae4662626d211306c38252d957112e278216b2b286cf31379c4",
+        "inputDigest": "d80a02e9de9657acddcb3a24b72ea5596356d4c33f4c0d36a1becc4fdac0f716",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "bcbef740-b7dd-4bae-91e6-132f4e13cd4c",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-5d-b8171e6a-4d11aa5d8a81",
+      "source": "prototype-run"
+    }
+  ],
+  "businessInvalidRefused": true,
+  "invalidValue": 361,
+  "refreshSameVersion": true,
+  "scope": "real browser/API/PG/ArtifactStore; OEE and reconciled time losses from declared synthetic data only; no real publication or distribution"
+}
