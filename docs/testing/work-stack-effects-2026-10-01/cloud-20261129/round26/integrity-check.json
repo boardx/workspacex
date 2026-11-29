@@ -1,0 +1,12 @@
+{
+  "verifiedFiles": 414,
+  "mismatches": 0,
+  "exitCode": 0,
+  "traces": 21,
+  "pngs": 352,
+  "excluded": [
+    "SHA256SUMS",
+    "integrity-check.json"
+  ],
+  "scope": "All preserved red/initial/final evidence; artifact counts are not passed test cases"
+}

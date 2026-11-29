@@ -33,13 +33,14 @@ flowchart TD
   classDef tested fill:#ddd6fe,stroke:#7c3aed,color:#111827
   classDef blocked fill:#fecaca,stroke:#dc2626,color:#111827
 
-  class G doing
+  class G done
   class S1 done
   class S2 done
   class S3 done
   class S4 tested
   %% evidence S4: components-with-project-summary.json 88/88 exit0; browser-summary.json 11/11 exit0; API lint/types and Web full build/typecheck exit0
-  class S5 doing
+  class S5 tested
+  %% evidence S5: d6a3da9418b7079ac28788ae4365ce78c60bda2a sealed evidence checkpoint; git status clean; no push/merge/deploy
   class S6 tested
   %% evidence S6: project-api.json and project-browser.json genuine atomic event/replay; rollback, role/tenant boundaries; historical auditless replay remains fail-closed release risk
 ```
