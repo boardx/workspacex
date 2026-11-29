@@ -1,0 +1,11 @@
+file:///workspace/workspacex/docs/testing/work-stack-effects-2026-10-01/roles/generate-baseline.mjs:75
+if(process.argv.includes('--check')){if(!existsSync(target)||readFileSync(target,'utf8')!==text)throw Error('role_baseline_stale: regenerate from the canonical sources');}else writeFileSync(target,text);
+                                                                                                      ^
+
+Error: role_baseline_stale: regenerate from the canonical sources
+    at file:///workspace/workspacex/docs/testing/work-stack-effects-2026-10-01/roles/generate-baseline.mjs:75:103
+    at ModuleJob.run (node:internal/modules/esm/module_job:343:25)
+    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26)
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)
+
+Node.js v22.23.5

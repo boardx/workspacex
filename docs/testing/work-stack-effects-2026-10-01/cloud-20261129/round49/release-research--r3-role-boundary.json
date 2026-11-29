@@ -1,0 +1,128 @@
+{
+  "role": {
+    "agentId": "agent-c1069f9e-3636-446b-bac7-2a99886a20df",
+    "versionId": "agent-version-312ed609-df7b-4d1a-90e7-454116639fe0",
+    "name": "产品经理",
+    "initials": "产",
+    "roleLabel": "产品经理",
+    "avatar": {
+      "kind": "illustration",
+      "key": "dh-03-product-manager",
+      "alt": "产品经理"
+    },
+    "roleCategory": "product",
+    "tags": [
+      "产品",
+      "需求",
+      "规划"
+    ],
+    "catalogSource": "official",
+    "workflows": [
+      {
+        "stableId": "W027",
+        "name": "Discovery-to-Opportunity"
+      },
+      {
+        "stableId": "W028",
+        "name": "Research-to-Insight（从一轮用户研究到经过复核的洞察与机会地图）"
+      },
+      {
+        "stableId": "W029",
+        "name": "Problem-to-PRD（从问题到 PRD）"
+      },
+      {
+        "stableId": "W030",
+        "name": "PRD-to-Sprint"
+      },
+      {
+        "stableId": "W031",
+        "name": "Experiment Loop（实验闭环）"
+      },
+      {
+        "stableId": "W032",
+        "name": "Roadmap Review"
+      }
+    ],
+    "readiness": "ready"
+  },
+  "runnable": {
+    "items": [
+      {
+        "key": "discovery-to-opportunity",
+        "version": 1,
+        "title": "W027 Discovery-to-Opportunity",
+        "inputSchema": {
+          "type": "object"
+        }
+      },
+      {
+        "key": "experiment-loop",
+        "version": 1,
+        "title": "W031 Experiment Loop",
+        "inputSchema": {
+          "type": "object"
+        }
+      },
+      {
+        "key": "prd-to-sprint",
+        "version": 1,
+        "title": "W030 PRD-to-Sprint",
+        "inputSchema": {
+          "type": "object"
+        }
+      },
+      {
+        "key": "problem-to-prd",
+        "version": 2,
+        "title": "W029 Problem-to-PRD",
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "rawInput"
+          ],
+          "properties": {
+            "rawInput": {
+              "type": "string",
+              "title": "产品问题或需求",
+              "maxLength": 2000,
+              "minLength": 1
+            }
+          }
+        }
+      },
+      {
+        "key": "research-to-insight",
+        "version": 1,
+        "title": "W028 Research-to-Insight",
+        "inputSchema": {
+          "type": "object"
+        }
+      },
+      {
+        "key": "roadmap-review",
+        "version": 1,
+        "title": "W032 Roadmap Review",
+        "inputSchema": {
+          "type": "object"
+        }
+      }
+    ]
+  },
+  "refused": {
+    "status": 403,
+    "body": {
+      "code": "workflow_not_allowed",
+      "message": "workflow_not_allowed",
+      "allowlistHint": {
+        "code": "workflow_not_allowlisted",
+        "requestedWorkflowId": "W001",
+        "handoffCandidates": [
+          "D001",
+          "D002"
+        ]
+      }
+    }
+  },
+  "billingUnchanged": true,
+  "instances": 0
+}

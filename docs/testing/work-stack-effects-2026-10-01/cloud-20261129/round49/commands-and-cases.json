@@ -1,0 +1,72 @@
+{
+  "baseline": "a99abdf74ecb223c84692835e12237d3f3a0f435",
+  "browserFrozen": "302016f6f9428db8609429f6a8047e4a03604f04",
+  "browser": {
+    "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round49/browser.sh",
+    "passed": 7,
+    "files": 6,
+    "exit": 0,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0,
+    "stats": {
+      "startTime": "2026-11-29T23:22:39.280Z",
+      "duration": 540761.29,
+      "expected": 7,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    },
+    "setupExpectsAreCases": false,
+    "approvalOrigin": "normal isolated UI/API review, not seeded approval DB rows",
+    "positiveScope": "controlled plan-only internal artifact; not full W030 or qualified S0671.1",
+    "newBoundary": "stale approved reference hides write entry, normal handoff refuses, exact SQL counts unchanged"
+  },
+  "evidence": {
+    "traceZips": 7,
+    "pngFilesIncludingCopies": 148,
+    "normalPlanApiArtifact": "normal-plan-artifact-from-trace.json",
+    "normalPlanFinalProjection": "normal-plan-final-projection-from-trace.json",
+    "normalUiApproval": "normal-plan-approval-calls-from-trace.json",
+    "staleNoWrite": "r49-stale-no-write-evidence.json"
+  },
+  "checks": {
+    "fullNextBuildTypeAndValidity": 0,
+    "baselineFirst": 1,
+    "baselineAfterRefresh": 0,
+    "dependencyGeneration": 0,
+    "dependencyCheck": 0,
+    "diff": 0,
+    "appsPackagesSinceFreezeDiff": 0,
+    "dependencyUniqueRolesSkillsAssertions": 0
+  },
+  "originalBrowserFailures": [],
+  "otherObservedIssues": [
+    "baseline stale after new evidence: regenerated without counter changes",
+    "initial source helper lookup exit1: actual helper is function, corrected read only",
+    "auxiliary uptime failures preserved, not claimed fixed",
+    "initial plan state update warned missing evidence annotation; added actual reporter evidence before final check"
+  ],
+  "APIComponentTestsRerun": false,
+  "upstream": "local controlled loopback, no real model quality verification",
+  "servicesCleanup": "existing isolation wrapper exit0 and docker ps empty",
+  "progress": {
+    "development": [
+      64,
+      64,
+      100
+    ],
+    "controlledPositive": [
+      60,
+      64,
+      93.75
+    ],
+    "formal": [
+      0,
+      64,
+      0
+    ],
+    "goalComplete": false
+  },
+  "dependencyGeneratorSha256": "c1dd2405b09d5aec38fbc279652a102d8b1ac70fbe482498dd11b8a4189ad0c4"
+}

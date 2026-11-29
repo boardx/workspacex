@@ -1,0 +1,67 @@
+{
+  "oldCounts": {
+    "originalCatalog": 64,
+    "engineeringMatrix": 60,
+    "runtimeRoleSourceDefinitions": 7,
+    "specOnly": 0,
+    "catalogOnly": 0,
+    "localBusinessComponentsNotIntegrated": 0,
+    "candidateProductSourceDefinitions": 57,
+    "controlledCandidateProductJourneys": 57,
+    "historicalOrdinaryChatSamples": 7,
+    "controlledBusinessJourneys": 3,
+    "realExternalValidated": 0,
+    "fullRoleAcceptance": 0,
+    "localBranchReleased": 0,
+    "skills": {
+      "PASS": 0,
+      "FAIL": 56,
+      "BLOCKED": 28,
+      "NOT_IMPLEMENTED": 116
+    }
+  },
+  "newCounts": {
+    "originalCatalog": 64,
+    "engineeringMatrix": 60,
+    "runtimeRoleSourceDefinitions": 7,
+    "specOnly": 0,
+    "catalogOnly": 0,
+    "localBusinessComponentsNotIntegrated": 0,
+    "candidateProductSourceDefinitions": 57,
+    "controlledCandidateProductJourneys": 57,
+    "historicalOrdinaryChatSamples": 7,
+    "controlledBusinessJourneys": 3,
+    "realExternalValidated": 0,
+    "fullRoleAcceptance": 0,
+    "localBranchReleased": 0,
+    "skills": {
+      "PASS": 0,
+      "FAIL": 56,
+      "BLOCKED": 28,
+      "NOT_IMPLEMENTED": 116
+    }
+  },
+  "countsUnchanged": true,
+  "roleFieldChanges": [
+    {
+      "id": "D002",
+      "changedFields": [
+        "businessJourney"
+      ]
+    },
+    {
+      "id": "D003",
+      "changedFields": [
+        "businessJourney",
+        "permissionBoundaryEvidence"
+      ]
+    },
+    {
+      "id": "D005",
+      "changedFields": [
+        "permissionBoundaryEvidence"
+      ]
+    }
+  ],
+  "otherTopLevelChanges": []
+}

@@ -1,0 +1,82 @@
+[
+  {
+    "project": "release-sales-boundary",
+    "name": "r4-foreign-synthetic-records-exist",
+    "path": "release-sales-boundary--r4-foreign-synthetic-records-exist.json"
+  },
+  {
+    "project": "release-sales-boundary",
+    "name": "r4-boundary",
+    "path": "release-sales-boundary--r4-boundary.json"
+  },
+  {
+    "project": "release-research",
+    "name": "r3-role-boundary",
+    "path": "release-research--r3-role-boundary.json"
+  },
+  {
+    "project": "release-research",
+    "name": "r3-billing-before",
+    "path": "release-research--r3-billing-before.json"
+  },
+  {
+    "project": "release-research",
+    "name": "r3-billing-after",
+    "path": "release-research--r3-billing-after.json"
+  },
+  {
+    "project": "release-research",
+    "name": "r3-research-evidence",
+    "path": "release-research--r3-research-evidence.json"
+  },
+  {
+    "project": "release-research",
+    "name": "r3-final-billing-snapshot",
+    "path": "release-research--r3-final-billing-snapshot.json"
+  },
+  {
+    "project": "release-product",
+    "name": "verification-boundary",
+    "path": "release-product--verification-boundary.json"
+  },
+  {
+    "project": "release-product",
+    "name": "business-input-submission",
+    "path": "release-product--business-input-submission.json"
+  },
+  {
+    "project": "release-product",
+    "name": "workflow-business-input-evidence",
+    "path": "release-product--workflow-business-input-evidence.json"
+  },
+  {
+    "project": "r21-member-revise",
+    "name": "verification-boundary",
+    "path": "r21-member-revise--verification-boundary.json"
+  },
+  {
+    "project": "r21-member-revise",
+    "name": "business-input-submission",
+    "path": "r21-member-revise--business-input-submission.json"
+  },
+  {
+    "project": "r21-member-revise",
+    "name": "role-journey-evidence",
+    "path": "r21-member-revise--role-journey-evidence.json"
+  },
+  {
+    "project": "r24-prd-user-revision",
+    "name": "w029-human-revision-evidence",
+    "path": "r24-prd-user-revision--w029-human-revision-evidence.json"
+  },
+  {
+    "project": "r27-canonical",
+    "name": "r49-stale-no-write-evidence",
+    "path": "r27-canonical--r49-stale-no-write-evidence.json"
+  },
+  {
+    "project": "r27-canonical",
+    "name": "r27-approved-question-bridge-evidence",
+    "path": "r27-canonical--r27-approved-question-bridge-evidence.json"
+  }
+]

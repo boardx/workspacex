@@ -1,0 +1,52 @@
+[
+  {
+    "url": "http://127.0.0.1:25810/__fullstack_api/workflow-instances/44d5139f-2cf7-486c-ba85-5a7920d2a42e/sprint-proposal",
+    "status": 200,
+    "trace": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round49/browser-artifacts/w029-canonical-questions-j-8c6ea-anning-stale-source-refuses-r27-canonical/trace.zip",
+    "body": {
+      "instanceId": "44d5139f-2cf7-486c-ba85-5a7920d2a42e",
+      "proposal": {
+        "kind": "controlled-sprint-proposal",
+        "scope": "CONTROLLED_PLAN_ONLY_NOT_W030_ACCEPTANCE",
+        "projectId": "prj-ea95b61b-5b1d-4dab-b26f-12afd777bbf6",
+        "title": "受控 Sprint 计划草案",
+        "goal": "R27 canonical input plan-only",
+        "start": "2026-11-01",
+        "end": "2026-11-14",
+        "capacityHours": 20,
+        "totalHours": 4,
+        "remainingHours": 16,
+        "items": [
+          {
+            "id": "R1",
+            "requirementId": "R1",
+            "text": "R24 用户修订：保留原证据、优先级与指标，仅修改需求文字",
+            "estimateHours": 4
+          }
+        ],
+        "deferredRequirementIds": [],
+        "source": {
+          "instanceId": "291b22ee-25f1-47bc-83a0-34515eee9cfb",
+          "reference": {
+            "artifactId": "art-4a8beddd-a2ec-4752-952f-d75461620245",
+            "versionId": "ver-c2e81f14-72c9-4720-b35b-ecc73819d629",
+            "contentHash": "f37ae5323f7071b881b9dd6a74285948eb8f4f73a0d6dc7fcb79d7c9e43bede3"
+          },
+          "approvalGateId": "prd_gate-gate-1-review-1069367c2678c882824bb5437eda7b46b5e1c2148a54662f0ae54227af5d468b-r1"
+        },
+        "estimationSource": "DECLARED_SYNTHETIC_NOT_TEAM_CONFIRMED",
+        "prototypeVerification": "NOT_CONNECTED",
+        "qualifiedSkillExecution": false,
+        "boardWrite": false,
+        "digest": "0ac11318c63c33c4f741e40bccd6319ec5f3ae95f71378be162fd8d7a9f022c2"
+      },
+      "file": {
+        "artifactId": "art-fd581d4f-0019-42eb-a3ca-36d7afe1d17c",
+        "versionId": "ver-6e631b54-4d26-418e-bfab-d6f62efdfb83",
+        "versionNumber": 1,
+        "contentHash": "c5889e21fea1785870f16fd490b7718479eebc15c5cc2932fa8986ab435f6429",
+        "markdown": "# 受控 Sprint 计划草案\n\n目标：R27 canonical input plan-only\n\n期间 2026-11-01 至 2026-11-14；声明容量 20 小时；计划 4 小时；余量 16 小时。\n\n| 草案 | PRD需求 | 文字 | 声明估时h |\n|---|---|---|---|\n| R1 | R1 | R24 用户修订：保留原证据、优先级与指标，仅修改需求文字 | 4 |\n\n未纳入需求：无。\n\n来源文件 art-4a8beddd-a2ec-4752-952f-d75461620245 / ver-c2e81f14-72c9-4720-b35b-ecc73819d629 / f37ae5323f7071b881b9dd6a74285948eb8f4f73a0d6dc7fcb79d7c9e43bede3，批准门 prd_gate-gate-1-review-1069367c2678c882824bb5437eda7b46b5e1c2148a54662f0ae54227af5d468b-r1。\n\n仅受控演练草案：估时由调用者声明、没有团队确认；未连接定稿原型；未执行合格S067/S076/S068/S070/S142，未形成真实团队承诺、未创建看板卡片、未启动外部分发。\n"
+      }
+    }
+  }
+]

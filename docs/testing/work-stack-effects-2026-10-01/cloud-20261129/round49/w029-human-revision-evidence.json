@@ -1,0 +1,415 @@
+{
+  "sourceId": "2339a82c-b565-41a0-bd6a-73d3eeec2681",
+  "revisionId": "e8155823-f3a6-4ed3-911a-793cac87bd41",
+  "original": {
+    "instanceId": "2339a82c-b565-41a0-bd6a-73d3eeec2681",
+    "outcome": "complete",
+    "output": {
+      "kind": "prd",
+      "title": "需求评审提效 PRD（合成修订）",
+      "problem": {
+        "claimId": "problem",
+        "text": "请仅为合成 Atlas 项目定义减少重复填写的问题与PRD，不查询外部资料",
+        "evidenceRefs": [
+          "loopback:frame"
+        ],
+        "confidence": "medium"
+      },
+      "requirements": [
+        {
+          "id": "R1",
+          "text": "合成修订标记：支持在评审前汇总需求背景、影响范围与验收标准，并保留指标复核。",
+          "priority": "P0"
+        }
+      ],
+      "metrics": [
+        {
+          "name": "评审返工率",
+          "definition": "每个需求在评审中被退回修改的次数，目标下降 30%。"
+        }
+      ],
+      "digest": "397f7cce86bf1fee3127ffaa278b78cdd641543e2e183b5670dd0a598634fec8"
+    },
+    "file": {
+      "artifactId": "art-4a8beddd-a2ec-4752-952f-d75461620245",
+      "versionId": "ver-f91cfa0b-9f05-4241-b1c7-9873337e6a26",
+      "versionNumber": 1,
+      "contentHash": "1fb565fe61f0237ec3ffe8eceee47525b3de99a617ee01c06fc2ab038e4bc5e6",
+      "markdown": "# 需求评审提效 PRD（合成修订）\n\n## 问题陈述\n请仅为合成 Atlas 项目定义减少重复填写的问题与PRD，不查询外部资料\n来源：loopback:frame；置信度：medium\n\n## 需求\n- R1 [P0] 合成修订标记：支持在评审前汇总需求背景、影响范围与验收标准，并保留指标复核。\n\n## 衡量指标\n- 评审返工率：每个需求在评审中被退回修改的次数，目标下降 30%。\n"
+    },
+    "prdApproval": {
+      "status": "approved_current",
+      "gateId": "prd_gate-gate-1-review-4755a155868cc1ed2a88249a7b5311741477cab7bb743fd715ee1e737baf1c8a-r1",
+      "decidedBy": "user-fullstack-guided-research-gw-751e237e-b6be39428f92",
+      "snapshot": {
+        "kind": "w029-prd-review",
+        "documentId": "2339a82c-b565-41a0-bd6a-73d3eeec2681",
+        "reviewVersion": "d8837c34399607f523c68427669660f21b08b88d7a4885692f323e65ee320e5b",
+        "prdDigest": "397f7cce86bf1fee3127ffaa278b78cdd641543e2e183b5670dd0a598634fec8",
+        "contentHash": "1fb565fe61f0237ec3ffe8eceee47525b3de99a617ee01c06fc2ab038e4bc5e6",
+        "sources": [
+          {
+            "stageId": "frame",
+            "outputId": "ed4e5c27-87c1-46fd-ba3d-419b2deca77c",
+            "outputDigest": "18b749cc9e062183bf691166ab385d86d6ba108e8859f89ff2890d3b4ff59fa5",
+            "pinnedSkills": [
+              {
+                "stableId": "S064",
+                "version": "1.0.0"
+              }
+            ]
+          },
+          {
+            "stageId": "prioritize",
+            "outputId": "cdd31435-7a11-4954-a32e-305b99cacb08",
+            "outputDigest": "5e21377a0c3dbba573f0ca2e70c750bb650d3927e697dc42c3d2900653aa64b4",
+            "pinnedSkills": [
+              {
+                "stableId": "S068",
+                "version": "1.0.0"
+              }
+            ]
+          },
+          {
+            "stageId": "draft",
+            "outputId": "2ed29169-a9d9-4b2f-8384-7e409713f2c7",
+            "outputDigest": "2bbd3fd207f352320fb1d8636993526720a1d2319cc809120febf85eea58e962",
+            "pinnedSkills": [
+              {
+                "stableId": "S067",
+                "version": "1.0.0"
+              }
+            ]
+          },
+          {
+            "stageId": "revise",
+            "outputId": "7c8365b2-b71d-4089-a14f-dac0c0cecbc2",
+            "outputDigest": "d7fec72b26b4be8d9a5d855378daef06485d57fa345ad8532530edf901cd667e",
+            "pinnedSkills": [
+              {
+                "stableId": "S067",
+                "version": "1.0.0"
+              }
+            ]
+          },
+          {
+            "stageId": "kpi",
+            "outputId": "41a8138c-b7ca-4e53-adc3-06e28655581d",
+            "outputDigest": "27c3e52a2af75c9252ea7fa283bb1abc2080db95f616a817d2a3636ba0ec44c4",
+            "pinnedSkills": [
+              {
+                "stableId": "S162",
+                "version": "1.0.0"
+              }
+            ]
+          }
+        ]
+      },
+      "artifactId": "art-4a8beddd-a2ec-4752-952f-d75461620245",
+      "versionId": "ver-f91cfa0b-9f05-4241-b1c7-9873337e6a26",
+      "versionNumber": 1,
+      "contentHash": "1fb565fe61f0237ec3ffe8eceee47525b3de99a617ee01c06fc2ab038e4bc5e6",
+      "currentHeadVersion": 1
+    },
+    "crmItems": [],
+    "manualChecklist": [],
+    "deferredProposals": []
+  },
+  "pending": {
+    "instanceId": "e8155823-f3a6-4ed3-911a-793cac87bd41",
+    "orgId": "org-fullstack-gw-751e237e-b6be39428f92",
+    "workflowKey": "problem-to-prd",
+    "definitionVersion": 3,
+    "agentId": "agent-c1069f9e-3636-446b-bac7-2a99886a20df",
+    "agentVersionId": "agent-version-312ed609-df7b-4d1a-90e7-454116639fe0",
+    "initiatorUserId": "user-fullstack-guided-research-gw-751e237e-b6be39428f92",
+    "triggerKind": "manual",
+    "status": "awaiting_gate_decision",
+    "stateVersion": 7,
+    "reasonCode": null,
+    "goal": "R24 用户正常编辑后的 PRD",
+    "stages": [
+      {
+        "stageId": "edit",
+        "title": "保存用户修订版本（尚未批准）",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [
+          {
+            "outputId": "8996864d-103e-4cf6-8188-d1094532ae9d",
+            "label": "用户修订已保存，未批准",
+            "href": "/workflows/runs/e8155823-f3a6-4ed3-911a-793cac87bd41/result?output=8996864d-103e-4cf6-8188-d1094532ae9d"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T23:31:16.124Z",
+        "finishedAt": "2026-11-29T23:31:16.211Z"
+      },
+      {
+        "stageId": "prd_gate",
+        "title": "审阅并批准这一文件版本",
+        "status": "awaiting_gate_decision",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [],
+        "reasonCode": null,
+        "startedAt": null,
+        "finishedAt": null
+      },
+      {
+        "stageId": "persist",
+        "title": "核验批准版本回执",
+        "status": "pending",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [],
+        "reasonCode": null,
+        "startedAt": null,
+        "finishedAt": null
+      }
+    ],
+    "openGate": {
+      "gateId": "prd_gate-gate-1-review-4a0ea79ea20ffa9fd788450c925fdfd45c6e0498318d7f21a458e4e439c6dd6c-r1",
+      "stageId": "prd_gate",
+      "effectPreview": {
+        "capabilityCategory": "artifact.write",
+        "targetSystem": "artifact",
+        "summary": "批准此用户修订的文件版本",
+        "payloadPreview": {
+          "body": "# R24 用户正常编辑后的 PRD\n\n## 问题陈述\n请仅为合成 Atlas 项目定义减少重复填写的问题与PRD，不查询外部资料\n来源：loopback:frame；置信度：medium\n\n## 需求\n- R1 [P0] R24 用户修订：保留原证据、优先级与指标，仅修改需求文字\n\n## 衡量指标\n- 评审返工率：每个需求在评审中被退回修改的次数，目标下降 30%。\n",
+          "pendingFile": {
+            "versionId": "ver-7269d071-e7e5-4181-a985-c391f07e8176",
+            "artifactId": "art-4a8beddd-a2ec-4752-952f-d75461620245",
+            "contentHash": "164ac1d5dc4083dd56a54d9a892fd40a4ba90e842860be7114288c5fc8bcf27e",
+            "versionNumber": 2
+          },
+          "contentApproval": {
+            "kind": "w029-prd-review",
+            "sources": [
+              {
+                "stageId": "frame",
+                "outputId": "ed4e5c27-87c1-46fd-ba3d-419b2deca77c",
+                "outputDigest": "18b749cc9e062183bf691166ab385d86d6ba108e8859f89ff2890d3b4ff59fa5",
+                "pinnedSkills": [
+                  {
+                    "version": "1.0.0",
+                    "stableId": "S064"
+                  }
+                ]
+              },
+              {
+                "stageId": "prioritize",
+                "outputId": "cdd31435-7a11-4954-a32e-305b99cacb08",
+                "outputDigest": "5e21377a0c3dbba573f0ca2e70c750bb650d3927e697dc42c3d2900653aa64b4",
+                "pinnedSkills": [
+                  {
+                    "version": "1.0.0",
+                    "stableId": "S068"
+                  }
+                ]
+              },
+              {
+                "stageId": "draft",
+                "outputId": "2ed29169-a9d9-4b2f-8384-7e409713f2c7",
+                "outputDigest": "2bbd3fd207f352320fb1d8636993526720a1d2319cc809120febf85eea58e962",
+                "pinnedSkills": [
+                  {
+                    "version": "1.0.0",
+                    "stableId": "S067"
+                  }
+                ]
+              },
+              {
+                "stageId": "revise",
+                "outputId": "7c8365b2-b71d-4089-a14f-dac0c0cecbc2",
+                "outputDigest": "d7fec72b26b4be8d9a5d855378daef06485d57fa345ad8532530edf901cd667e",
+                "pinnedSkills": [
+                  {
+                    "version": "1.0.0",
+                    "stableId": "S067"
+                  }
+                ]
+              },
+              {
+                "stageId": "kpi",
+                "outputId": "41a8138c-b7ca-4e53-adc3-06e28655581d",
+                "outputDigest": "27c3e52a2af75c9252ea7fa283bb1abc2080db95f616a817d2a3636ba0ec44c4",
+                "pinnedSkills": [
+                  {
+                    "version": "1.0.0",
+                    "stableId": "S162"
+                  }
+                ]
+              },
+              {
+                "stageId": "user_edit",
+                "outputId": "ver-7269d071-e7e5-4181-a985-c391f07e8176",
+                "outputDigest": "c905139f6622cbbccd4b5a44e9779742d8d631645efa1f4f4146637ad6be8142",
+                "pinnedSkills": []
+              }
+            ],
+            "prdDigest": "67f093c590b8259e041d1676c36b7f3aaa6499e30407c69fd945b12837f10197",
+            "documentId": "e8155823-f3a6-4ed3-911a-793cac87bd41",
+            "contentHash": "164ac1d5dc4083dd56a54d9a892fd40a4ba90e842860be7114288c5fc8bcf27e",
+            "reviewVersion": "8d02927c417afcfeba2788d1718ff015cd6d6fccfd54472ee6feeea9b578f3c5"
+          }
+        }
+      },
+      "decision": null,
+      "decidedBy": null,
+      "decidedAt": null,
+      "reason": null,
+      "viewerCanDecide": true
+    },
+    "effects": [
+      {
+        "effectKey": "user-revision-593a46d71d27074f42f29f25484bf678e14120e253977601a1c0e296a8d1690f",
+        "stageId": "edit",
+        "capabilityCategory": "artifact.write",
+        "status": "finalized",
+        "initiatorUserId": "user-fullstack-guided-research-gw-751e237e-b6be39428f92",
+        "agentId": "agent-c1069f9e-3636-446b-bac7-2a99886a20df",
+        "agentVersionId": "agent-version-312ed609-df7b-4d1a-90e7-454116639fe0",
+        "skillVersion": null,
+        "gateId": null,
+        "finalizedAt": null
+      }
+    ],
+    "lastSeq": 7,
+    "viewerCapabilities": {
+      "canCancel": true,
+      "canRetryStage": false,
+      "canResume": false
+    },
+    "createdAt": "2026-11-29T23:31:16.044Z",
+    "updatedAt": "2026-11-29T23:31:16.222Z"
+  },
+  "approved": {
+    "instanceId": "e8155823-f3a6-4ed3-911a-793cac87bd41",
+    "outcome": "complete",
+    "output": {
+      "kind": "prd",
+      "title": "R24 用户正常编辑后的 PRD",
+      "problem": {
+        "claimId": "problem",
+        "text": "请仅为合成 Atlas 项目定义减少重复填写的问题与PRD，不查询外部资料",
+        "evidenceRefs": [
+          "loopback:frame"
+        ],
+        "confidence": "medium"
+      },
+      "requirements": [
+        {
+          "id": "R1",
+          "text": "R24 用户修订：保留原证据、优先级与指标，仅修改需求文字",
+          "priority": "P0"
+        }
+      ],
+      "metrics": [
+        {
+          "name": "评审返工率",
+          "definition": "每个需求在评审中被退回修改的次数，目标下降 30%。"
+        }
+      ],
+      "digest": "67f093c590b8259e041d1676c36b7f3aaa6499e30407c69fd945b12837f10197"
+    },
+    "file": {
+      "artifactId": "art-4a8beddd-a2ec-4752-952f-d75461620245",
+      "versionId": "ver-7269d071-e7e5-4181-a985-c391f07e8176",
+      "versionNumber": 2,
+      "contentHash": "164ac1d5dc4083dd56a54d9a892fd40a4ba90e842860be7114288c5fc8bcf27e",
+      "markdown": "# R24 用户正常编辑后的 PRD\n\n## 问题陈述\n请仅为合成 Atlas 项目定义减少重复填写的问题与PRD，不查询外部资料\n来源：loopback:frame；置信度：medium\n\n## 需求\n- R1 [P0] R24 用户修订：保留原证据、优先级与指标，仅修改需求文字\n\n## 衡量指标\n- 评审返工率：每个需求在评审中被退回修改的次数，目标下降 30%。\n"
+    },
+    "prdApproval": {
+      "status": "approved_current",
+      "gateId": "prd_gate-gate-1-review-4a0ea79ea20ffa9fd788450c925fdfd45c6e0498318d7f21a458e4e439c6dd6c-r1",
+      "decidedBy": "user-fullstack-guided-research-gw-751e237e-b6be39428f92",
+      "snapshot": {
+        "kind": "w029-prd-review",
+        "documentId": "e8155823-f3a6-4ed3-911a-793cac87bd41",
+        "reviewVersion": "8d02927c417afcfeba2788d1718ff015cd6d6fccfd54472ee6feeea9b578f3c5",
+        "prdDigest": "67f093c590b8259e041d1676c36b7f3aaa6499e30407c69fd945b12837f10197",
+        "contentHash": "164ac1d5dc4083dd56a54d9a892fd40a4ba90e842860be7114288c5fc8bcf27e",
+        "sources": [
+          {
+            "stageId": "frame",
+            "outputId": "ed4e5c27-87c1-46fd-ba3d-419b2deca77c",
+            "outputDigest": "18b749cc9e062183bf691166ab385d86d6ba108e8859f89ff2890d3b4ff59fa5",
+            "pinnedSkills": [
+              {
+                "stableId": "S064",
+                "version": "1.0.0"
+              }
+            ]
+          },
+          {
+            "stageId": "prioritize",
+            "outputId": "cdd31435-7a11-4954-a32e-305b99cacb08",
+            "outputDigest": "5e21377a0c3dbba573f0ca2e70c750bb650d3927e697dc42c3d2900653aa64b4",
+            "pinnedSkills": [
+              {
+                "stableId": "S068",
+                "version": "1.0.0"
+              }
+            ]
+          },
+          {
+            "stageId": "draft",
+            "outputId": "2ed29169-a9d9-4b2f-8384-7e409713f2c7",
+            "outputDigest": "2bbd3fd207f352320fb1d8636993526720a1d2319cc809120febf85eea58e962",
+            "pinnedSkills": [
+              {
+                "stableId": "S067",
+                "version": "1.0.0"
+              }
+            ]
+          },
+          {
+            "stageId": "revise",
+            "outputId": "7c8365b2-b71d-4089-a14f-dac0c0cecbc2",
+            "outputDigest": "d7fec72b26b4be8d9a5d855378daef06485d57fa345ad8532530edf901cd667e",
+            "pinnedSkills": [
+              {
+                "stableId": "S067",
+                "version": "1.0.0"
+              }
+            ]
+          },
+          {
+            "stageId": "kpi",
+            "outputId": "41a8138c-b7ca-4e53-adc3-06e28655581d",
+            "outputDigest": "27c3e52a2af75c9252ea7fa283bb1abc2080db95f616a817d2a3636ba0ec44c4",
+            "pinnedSkills": [
+              {
+                "stableId": "S162",
+                "version": "1.0.0"
+              }
+            ]
+          },
+          {
+            "stageId": "user_edit",
+            "outputId": "ver-7269d071-e7e5-4181-a985-c391f07e8176",
+            "outputDigest": "c905139f6622cbbccd4b5a44e9779742d8d631645efa1f4f4146637ad6be8142",
+            "pinnedSkills": []
+          }
+        ]
+      },
+      "artifactId": "art-4a8beddd-a2ec-4752-952f-d75461620245",
+      "versionId": "ver-7269d071-e7e5-4181-a985-c391f07e8176",
+      "versionNumber": 2,
+      "contentHash": "164ac1d5dc4083dd56a54d9a892fd40a4ba90e842860be7114288c5fc8bcf27e",
+      "currentHeadVersion": 2
+    },
+    "crmItems": [],
+    "manualChecklist": [],
+    "deferredProposals": []
+  },
+  "refreshSameVersion": true,
+  "oldAndPendingAndMismatchedReferenceDenied": true,
+  "otherWorkspaceDenied": true,
+  "manualTextRevision": true,
+  "revisionWorkflowUsesNoSkillOrModelStage": true,
+  "w030PositiveExecution": false,
+  "scope": "real member browser/API/PG and versioned artifact; org admin normal opt-in definition publishing; same existing initiator reviewer policy, not independent human professional assessment or S067 1.1.0 qualification"
+}

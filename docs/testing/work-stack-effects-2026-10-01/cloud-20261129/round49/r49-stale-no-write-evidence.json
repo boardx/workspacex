@@ -1,0 +1,34 @@
+{
+  "clearId": "291b22ee-25f1-47bc-83a0-34515eee9cfb",
+  "stale": {
+    "status": "stale_prd",
+    "qualification": "APPROVED_INPUT_NOT_S067_READINESS",
+    "reference": {
+      "artifactId": "art-4a8beddd-a2ec-4752-952f-d75461620245",
+      "versionId": "ver-c2e81f14-72c9-4720-b35b-ecc73819d629",
+      "contentHash": "f37ae5323f7071b881b9dd6a74285948eb8f4f73a0d6dc7fcb79d7c9e43bede3"
+    },
+    "approvalGateId": "prd_gate-gate-1-review-1069367c2678c882824bb5437eda7b46b5e1c2148a54662f0ae54227af5d468b-r1",
+    "blockers": [],
+    "reason": "该精确文件版本已过时，旧批准不覆盖新稿。",
+    "startsWorkflow": false,
+    "writesPlanOrTasks": false
+  },
+  "beforeStale": {
+    "source": "e8155823-f3a6-4ed3-911a-793cac87bd41",
+    "files": 9,
+    "tasks": 0,
+    "effects": 12,
+    "instances": 8
+  },
+  "afterStale": {
+    "source": "e8155823-f3a6-4ed3-911a-793cac87bd41",
+    "files": 9,
+    "tasks": 0,
+    "effects": 12,
+    "instances": 8
+  },
+  "staleStarts": [],
+  "approvalOrigin": "actual isolated browser UI review, no seeded approval rows",
+  "scope": "controlled upstream and plan-only product journey, not S067 qualification"
+}

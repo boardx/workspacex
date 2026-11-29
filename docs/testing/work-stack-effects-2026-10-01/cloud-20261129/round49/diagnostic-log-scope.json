@@ -1,0 +1,8 @@
+{
+  "uptimeMessagesBeforeReady": 7,
+  "uptimeMessagesAfterReady": 0,
+  "uptimeOrAuxiliary503Resolved": false,
+  "expectedFailure": "APPROVED_PRD_NOT_READY at intake is asserted refusal, no planning/effect",
+  "otherFailures": "No unexpected browser cases; auxiliary worker health is not covered by these 7 assertions",
+  "build": "full next build plus type/lint completed, Web Ready confirmed; generated tsconfig only dist include restored byte-for-byte"
+}

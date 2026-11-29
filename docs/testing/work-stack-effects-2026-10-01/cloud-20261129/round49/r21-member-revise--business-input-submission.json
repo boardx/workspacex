@@ -1,0 +1,22 @@
+{
+  "definitionVersion": 2,
+  "inputSchema": {
+    "type": "object",
+    "required": [
+      "rawInput"
+    ],
+    "properties": {
+      "rawInput": {
+        "type": "string",
+        "title": "产品问题或需求",
+        "maxLength": 2000,
+        "minLength": 1
+      }
+    }
+  },
+  "actualSubmittedInput": {
+    "rawInput": "请仅为合成 Atlas 项目定义减少重复填写的问题与PRD，不查询外部资料"
+  },
+  "status": "PASS: actual browser POST accepted the exact authored input",
+  "stageInputEvidence": "Separate real PostgreSQL/API integration test; instance projection does not expose private trigger input"
+}

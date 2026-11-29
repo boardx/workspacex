@@ -1,0 +1,111 @@
+{
+  "url": "http://127.0.0.1:25810/__fullstack_api/workflow-instances/44d5139f-2cf7-486c-ba85-5a7920d2a42e",
+  "trace": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round49/browser-artifacts/w029-canonical-questions-j-8c6ea-anning-stale-source-refuses-r27-canonical/trace.zip",
+  "body": {
+    "instanceId": "44d5139f-2cf7-486c-ba85-5a7920d2a42e",
+    "orgId": "org-fullstack-gw-751e237e-b6be39428f92",
+    "workflowKey": "prd-to-sprint",
+    "definitionVersion": 2,
+    "agentId": "agent-c1069f9e-3636-446b-bac7-2a99886a20df",
+    "agentVersionId": "agent-version-312ed609-df7b-4d1a-90e7-454116639fe0",
+    "initiatorUserId": "user-fullstack-guided-research-gw-751e237e-b6be39428f92",
+    "triggerKind": "manual",
+    "status": "succeeded",
+    "stateVersion": 18,
+    "reasonCode": null,
+    "goal": "R27 canonical input plan-only",
+    "stages": [
+      {
+        "stageId": "intake",
+        "title": "核对已批准的精确PRD版本",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [
+          {
+            "outputId": "369be57e-69dc-417a-8e6f-65d129cfc9a4",
+            "label": "精确批准来源已核对",
+            "href": "/workflows/runs/44d5139f-2cf7-486c-ba85-5a7920d2a42e/result?output=369be57e-69dc-417a-8e6f-65d129cfc9a4"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T23:31:32.802Z",
+        "finishedAt": "2026-11-29T23:31:32.862Z"
+      },
+      {
+        "stageId": "planning",
+        "title": "声明估时的受控草案计算（非Skill执行）",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [
+          {
+            "outputId": "dda1eab7-7dd9-43ad-baef-857d427cec56",
+            "label": "声明容量的受控草案",
+            "href": "/workflows/runs/44d5139f-2cf7-486c-ba85-5a7920d2a42e/result?output=dda1eab7-7dd9-43ad-baef-857d427cec56"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T23:31:32.876Z",
+        "finishedAt": "2026-11-29T23:31:32.910Z"
+      },
+      {
+        "stageId": "plan_gate",
+        "title": "审阅受控草案",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [
+          {
+            "outputId": "a8cb77b9-81cb-42de-9fbe-0601bd3ea5b7",
+            "label": "受控草案已审阅",
+            "href": "/workflows/runs/44d5139f-2cf7-486c-ba85-5a7920d2a42e/result?output=a8cb77b9-81cb-42de-9fbe-0601bd3ea5b7"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T23:31:33.264Z",
+        "finishedAt": "2026-11-29T23:31:33.294Z"
+      },
+      {
+        "stageId": "publish_plan",
+        "title": "保存受控Sprint草案文件",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [
+          {
+            "outputId": "b6a6bbb0-32ab-42aa-8a57-d6c5fdfb8760",
+            "label": "受控Sprint草案已保存（非完整W030）",
+            "href": "/workflows/runs/44d5139f-2cf7-486c-ba85-5a7920d2a42e/result?output=b6a6bbb0-32ab-42aa-8a57-d6c5fdfb8760"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T23:31:33.302Z",
+        "finishedAt": "2026-11-29T23:31:33.371Z"
+      }
+    ],
+    "openGate": null,
+    "effects": [
+      {
+        "effectKey": "sprint-proposal-0ac11318c63c33c4f741e40bccd6319ec5f3ae95f71378be162fd8d7a9f022c2",
+        "stageId": "publish_plan",
+        "capabilityCategory": "artifact.write",
+        "status": "finalized",
+        "initiatorUserId": "user-fullstack-guided-research-gw-751e237e-b6be39428f92",
+        "agentId": "agent-c1069f9e-3636-446b-bac7-2a99886a20df",
+        "agentVersionId": "agent-version-312ed609-df7b-4d1a-90e7-454116639fe0",
+        "skillVersion": null,
+        "gateId": "plan_gate-gate-1-review-b0e1ab28748407f968ff28d482f7d0f5a80354c69baaf3f804a7d582df2f9431-r1",
+        "finalizedAt": null
+      }
+    ],
+    "lastSeq": 18,
+    "viewerCapabilities": {
+      "canCancel": false,
+      "canRetryStage": false,
+      "canResume": false
+    },
+    "createdAt": "2026-11-29T23:31:32.761Z",
+    "updatedAt": "2026-11-29T23:31:33.380Z"
+  }
+}

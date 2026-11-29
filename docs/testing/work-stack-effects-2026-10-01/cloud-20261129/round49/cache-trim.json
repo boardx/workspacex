@@ -1,0 +1,7 @@
+{
+  "stage": "full build and own Web Ready",
+  "target": "/workspace/.tooling/cache/workspacex-r49-next-cache/build.Q1dsGMyY/webpack",
+  "filesRemoved": 7,
+  "bytesRemoved": 2746047386,
+  "scope": "own completed disposable webpack cache only; runtime files/PG/evidence retained"
+}

@@ -1,0 +1,46 @@
+{
+  "organization": {
+    "id": "org-fullstack-gw-751e237e-b6be39428f92",
+    "kind": "organization",
+    "plan": null,
+    "billing_generation": null
+  },
+  "members": [
+    {
+      "org_id": "org-fullstack-gw-751e237e-b6be39428f92",
+      "user_id": "user-fullstack-admin-gw-751e237e-b6be39428f92",
+      "org_role": "admin"
+    },
+    {
+      "org_id": "org-fullstack-gw-751e237e-b6be39428f92",
+      "user_id": "user-fullstack-guided-research-gw-751e237e-b6be39428f92",
+      "org_role": "consultant"
+    },
+    {
+      "org_id": "org-fullstack-gw-751e237e-b6be39428f92",
+      "user_id": "user-fullstack-member-gw-751e237e-b6be39428f92",
+      "org_role": "consultant"
+    }
+  ],
+  "wallets": [
+    {
+      "wallet_id": "053fd398-c3c4-49da-9db3-bc58e6ca89ed",
+      "owner_type": "user",
+      "owner_id": "user-fullstack-admin-gw-751e237e-b6be39428f92",
+      "balance": "20000.00",
+      "total_purchased": 0,
+      "total_granted": "0.00"
+    },
+    {
+      "wallet_id": "a0fccfde-b509-42d2-bd7c-55bfcfda1983",
+      "owner_type": "user",
+      "owner_id": "user-fullstack-guided-research-gw-751e237e-b6be39428f92",
+      "balance": "20000.00",
+      "total_purchased": 0,
+      "total_granted": "0.00"
+    }
+  ],
+  "requests": [],
+  "transactions": [],
+  "instances": []
+}

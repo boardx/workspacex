@@ -1,0 +1,32 @@
+{
+  "stats": {
+    "startTime": "2026-11-29T23:22:39.280Z",
+    "duration": 540761.29,
+    "expected": 7,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "jsonAttachments": [
+    "release-sales-boundary--r4-foreign-synthetic-records-exist.json",
+    "release-sales-boundary--r4-boundary.json",
+    "release-research--r3-role-boundary.json",
+    "release-research--r3-billing-before.json",
+    "release-research--r3-billing-after.json",
+    "release-research--r3-research-evidence.json",
+    "release-research--r3-final-billing-snapshot.json",
+    "release-product--verification-boundary.json",
+    "release-product--business-input-submission.json",
+    "release-product--workflow-business-input-evidence.json",
+    "r21-member-revise--verification-boundary.json",
+    "r21-member-revise--business-input-submission.json",
+    "r21-member-revise--role-journey-evidence.json",
+    "r24-prd-user-revision--w029-human-revision-evidence.json",
+    "r27-canonical--r49-stale-no-write-evidence.json",
+    "r27-canonical--r27-approved-question-bridge-evidence.json"
+  ],
+  "traceZips": 7,
+  "pngs": 148,
+  "tsconfigRestore": "byte-identical HEAD after excluding only Next generated dist types include",
+  "attachmentExtraction": "project-prefixed names avoid duplicate aliases; raw reporter bodies retained"
+}
