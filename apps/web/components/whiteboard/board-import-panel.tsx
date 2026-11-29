@@ -1,4 +1,5 @@
 'use client';
+import { useI18n } from "@/lib/i18n/provider";
 import { WHITEBOARD_IMPORT_LIMITS } from '@repo/contracts/whiteboard-import';
 import { useRef,useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -11,21 +12,25 @@ const base64=(value:ArrayBuffer)=>{const bytes=new Uint8Array(value);let body=''
 const extensions = { miro: ['.json', '.csv', '.zip'], mural: ['.json', '.csv', '.zip'], workspacex: ['.json'] };
 type ImportSource = keyof typeof extensions;
 
-function unsupportedFile(source: ImportSource, file: File) {
+type ImportI18n = ReturnType<typeof useI18n>;
+type ImportStatus = string | ((i18n: ImportI18n) => string);
+
+function unsupportedFile(source: ImportSource, file: File, { t, locale }: ImportI18n) {
   if (extensions[source].some(extension => file.name.toLowerCase().endsWith(extension))) return '';
-  if (/\.rtb$/i.test(file.name) && source !== 'workspacex') return '不支持 Miro RTB 备份，请使用完整 REST JSON 或文字 CSV。';
-  return `当前来源支持 ${extensions[source].join('、')} 文件，请重新选择。`;
+  if (/\.rtb$/i.test(file.name) && source !== 'workspacex') return t("englishCleanup.boardMenuUnsupportedRtb");
+  return t("englishCleanup.boardMenuImportFileTypes", { extensions: extensions[source].join(locale === 'en' ? ', ' : '、') });
 }
 
 export function BoardImportPanel({boardId,expectedEpoch,onClose}:{boardId:string;expectedEpoch:number;onClose:()=>void}){
+  const i18n = useI18n();
   const attempt=useRef<{file:File;source:string;epoch:number;upload:string;preflight:string;execute:string}|null>(null);
   const [source,setSource]=useState<ImportSource>('miro');
   const pickerRef = useRef<HTMLInputElement>(null);
   const [file,setFile]=useState<File|null>(null);
-  const [busy,setBusy]=useState(false),[error,setError]=useState('');
+  const [busy,setBusy]=useState(false),[error,setError]=useState<string | { exportFailed: true }>('');
   const [report,setReport]=useState<WhiteboardImportReport|null>(null);
-  const [status,setStatus]=useState('');
-  const unsupported = file ? unsupportedFile(source, file) : '';
+  const [status,setStatus]=useState<ImportStatus>('');
+  const unsupported = file ? unsupportedFile(source, file, i18n) : '';
   function resetFeedback() {
     setReport(null);
     setError('');
@@ -47,22 +52,22 @@ export function BoardImportPanel({boardId,expectedEpoch,onClose}:{boardId:string
       setSource(next);
       resetFeedback();
       if (!file) return;
-      const reason = unsupportedFile(next, file);
+      const reason = unsupportedFile(next, file, i18n);
       if (reason) {
         setFile(null);
         if (pickerRef.current) pickerRef.current.value = '';
-        setStatus(`已清除 ${file.name}。${reason}`);
+        setStatus(() => (language: ImportI18n) => language.t("englishCleanup.boardMenuClearedFile", { name: file.name, reason: unsupportedFile(next, file, language) }));
       }
     }}><option value="miro">Miro</option><option value="mural">Mural</option><option value="workspacex">WorkSpaceX 可移植包 / JSON</option></select></label>
     <p className="text-12 text-muted-foreground">支持完整 Miro REST JSON、Mural REST widgets JSON、文字 CSV 和附图 ZIP。CSV 仅恢复文字并重新排布；不支持 RTB 备份。Miro/Mural 单次最多 {WHITEBOARD_IMPORT_LIMITS.objects} 个对象，超限整批拒绝。</p>
     <p className="text-12 text-muted-foreground">WorkSpaceX 可移植包包含图片与对象；旧标准 JSON 仅支持无图片内容。包容量受文件大小和白板对象上限约束，失败整批回滚。</p>
-    <Button data-testid="board-portable-export" disabled={busy} variant="outline" onClick={()=>{setBusy(true);setError('');setStatus('正在导出可移植包…');void exportPortableBoard(boardId).then(result=>{const bytes=Uint8Array.from(atob(result.contentBase64),c=>c.charCodeAt(0));const url=URL.createObjectURL(new Blob([bytes],{type:result.mime})),a=document.createElement('a');a.href=url;a.download=result.fileName;a.click();URL.revokeObjectURL(url);setStatus('含图片的可移植包已导出');}).catch(cause=>{setError(cause instanceof Error?cause.message:'导出失败');setStatus('导出失败');}).finally(()=>setBusy(false));}}>导出含图片的可移植包</Button>
+    <Button data-testid="board-portable-export" disabled={busy} variant="outline" onClick={()=>{setBusy(true);setError('');setStatus(() => ({ t }: ImportI18n) => t("englishCleanup.boardMenuExportBusy"));void exportPortableBoard(boardId).then(result=>{const bytes=Uint8Array.from(atob(result.contentBase64),c=>c.charCodeAt(0));const url=URL.createObjectURL(new Blob([bytes],{type:result.mime})),a=document.createElement('a');a.href=url;a.download=result.fileName;a.click();URL.revokeObjectURL(url);setStatus(() => ({ t }: ImportI18n) => t("englishCleanup.boardMenuExported"));}).catch(cause=>{setError(cause instanceof Error ? cause.message : { exportFailed: true });setStatus(() => ({ t }: ImportI18n) => t("englishCleanup.boardMenuExportFailed"));}).finally(()=>setBusy(false));}}>导出含图片的可移植包</Button>
     <input ref={pickerRef} data-testid="board-import-file" aria-label="选择导出文件" type="file" disabled={busy} accept={extensions[source].join(',')} onChange={event=>{
       setFile(event.target.files?.[0]??null);
       resetFeedback();
     }}/>
     <Button data-testid="board-import-submit" disabled={busy||!file||Boolean(unsupported)} onClick={()=>void run()}>{busy?'处理中…':'预检并导入'}</Button>
-    <p role="status" data-testid="board-import-progress" className="text-12 text-muted-foreground">{status || (file ? file.name : '请选择导出文件')}</p>{(unsupported||error)&&<p role="alert" className="text-12 text-destructive">{unsupported||error}</p>}
+    <p role="status" data-testid="board-import-progress" className="text-12 text-muted-foreground">{(typeof status === 'function' ? status(i18n) : status) || (file ? file.name : i18n.t("englishCleanup.boardMenuChooseFile"))}</p>{(unsupported||error)&&<p role="alert" className="text-12 text-destructive">{unsupported || (typeof error === "string" ? error : i18n.t("englishCleanup.boardMenuExportFailed"))}</p>}
     {report&&<div data-testid="board-import-report" className="space-y-2 border-t pt-3 text-12"><div className="flex items-center justify-between"><strong>导入报告</strong><Button data-testid="board-import-report-download" size="sm" variant="outline" onClick={()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'})),anchor=document.createElement('a');anchor.href=url;anchor.download=`whiteboard-import-${report.importId}.json`;anchor.click();URL.revokeObjectURL(url);}}>导出报告</Button></div><p>成功 {report.items.filter(item=>item.outcome==='success').length} · 降级 {report.items.filter(item=>item.outcome==='downgraded').length} · 跳过 {report.items.filter(item=>item.outcome==='skipped').length} · 失败 {report.items.filter(item=>item.outcome==='failed').length}</p><ul>{report.issues.filter(issue=>issue.code==='OBJECT_LIMIT').map((issue,index)=><li key={index}>{issue.detail}</li>)}</ul><ul className="max-h-40 overflow-auto">{report.items.map((item,index)=><li key={`${item.sourceId}-${index}`}>{item.sourceId} · {item.outcome}{item.reasonCode?` · ${item.reasonCode}`:''}{item.detail?` · ${item.detail}`:''}</li>)}</ul></div>}
   </aside>;
 }

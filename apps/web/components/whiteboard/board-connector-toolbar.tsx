@@ -1,4 +1,5 @@
 'use client';
+import { useI18n } from "@/lib/i18n/provider";
 import {useEffect,useRef,useState} from 'react';
 import {Check,Type,RotateCcw,AlignCenter,Minus,ArrowLeftRight} from 'lucide-react';
 import {WHITEBOARD_CONNECTOR_LIMITS,WhiteboardConnector} from '@repo/contracts/whiteboard-document';
@@ -21,6 +22,7 @@ const tipLabels:Record<ConnectorTip,string>={none:'无',arrow:'箭头',circle:'�
 const linePreview=(lineStyle:ConnectorLineStyle,color:string)=><span aria-hidden="true" data-connector-line-preview={lineStyle} className="block w-7 shrink-0" style={{borderTopWidth:2,borderTopStyle:lineStyle==='solid'?'solid':lineStyle==='dashed'?'dashed':'dotted',borderTopColor:color}}/>;
 
 export function BoardConnectorToolbar({relationship,color,disabled,onRelationshipChange,onColorChange}:BoardConnectorToolbarProps){
+  const { t } = useI18n();
  const [label,setLabel]=useState(relationship.label);
  const [labelBase,setLabelBase]=useState(relationship.label);
  const [labelError,setLabelError]=useState<string|null>(null);
@@ -56,7 +58,7 @@ export function BoardConnectorToolbar({relationship,color,disabled,onRelationshi
    <Button type="button" variant="ghost" data-testid="board-connector-swap-tips"
     disabled={disabled || relationship.startStyle === relationship.endStyle}
     onClick={() => onRelationshipChange({startStyle: relationship.endStyle, endStyle: relationship.startStyle})}>
-    <ArrowLeftRight className="mr-2 h-4 w-4" aria-hidden/>交换起点与终点样式
+    <ArrowLeftRight className="mr-2 h-4 w-4" aria-hidden/>{t("englishCleanup.boardMenuSwapTips")}
    </Button>
   </BoardToolPopover>
   <span aria-hidden="true" className="mx-1 h-5 shrink-0 border-l border-border"/>
@@ -67,7 +69,7 @@ export function BoardConnectorToolbar({relationship,color,disabled,onRelationshi
       if (!event.repeat && !disabled) event.currentTarget.form?.requestSubmit();
       return;
     }
-    if(event.key==='Escape'){event.stopPropagation();setLabel(relationship.label);setLabelBase(relationship.label);setLabelError(null);}}} className="min-h-24 w-full resize-y rounded-lg border border-input bg-card p-2 text-13"/>{labelConflict||labelError?<p role="alert" className="text-12 text-destructive">{labelError??'标签已被其他用户修改，您的草稿已保留。'}</p>:null}<div className="flex gap-1"><Button type="submit" data-testid="board-connector-label-save" aria-label="保存连接标签" title="保存连接标签（Ctrl / ⌘ + Enter）" aria-keyshortcuts="Control+Enter Meta+Enter" size="icon" disabled={disabled||label===relationship.label}><Check className="h-4 w-4"/></Button>{labelConflict?<Button type="button" data-testid="board-connector-label-reload" aria-label="放弃草稿并载入最新标签" title="放弃草稿并载入最新标签" size="icon" variant="ghost" disabled={disabled} onClick={()=>{setLabel(relationship.label);setLabelBase(relationship.label);setLabelError(null);}}><RotateCcw className="h-4 w-4"/></Button>:null}<Button type="button" data-testid="board-connector-label-center" aria-label="标签沿路径居中" title="标签沿路径居中" size="icon" variant="ghost" disabled={disabled||!relationship.label.trim()} onClick={()=>onRelationshipChange({labelPosition:{t:.5,normalOffset:0}})}><AlignCenter className="h-4 w-4"/></Button></div></form>
+    if(event.key==='Escape'){event.stopPropagation();setLabel(relationship.label);setLabelBase(relationship.label);setLabelError(null);}}} className="min-h-24 w-full resize-y rounded-lg border border-input bg-card p-2 text-13"/>{labelConflict||labelError?<p role="alert" className="text-12 text-destructive">{labelError??'标签已被其他用户修改，您的草稿已保留。'}</p>:null}<div className="flex gap-1"><Button type="submit" data-testid="board-connector-label-save" aria-label={t("englishCleanup.boardMenuSaveLabel")} title={t("englishCleanup.boardMenuSaveLabelKeys")} aria-keyshortcuts="Control+Enter Meta+Enter" size="icon" disabled={disabled||label===relationship.label}><Check className="h-4 w-4"/></Button>{labelConflict?<Button type="button" data-testid="board-connector-label-reload" aria-label="放弃草稿并载入最新标签" title="放弃草稿并载入最新标签" size="icon" variant="ghost" disabled={disabled} onClick={()=>{setLabel(relationship.label);setLabelBase(relationship.label);setLabelError(null);}}><RotateCcw className="h-4 w-4"/></Button>:null}<Button type="button" data-testid="board-connector-label-center" aria-label="标签沿路径居中" title="标签沿路径居中" size="icon" variant="ghost" disabled={disabled||!relationship.label.trim()} onClick={()=>onRelationshipChange({labelPosition:{t:.5,normalOffset:0}})}><AlignCenter className="h-4 w-4"/></Button></div></form>
   </BoardToolPopover>
  </div>;
 }

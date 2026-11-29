@@ -1,5 +1,6 @@
 "use client";
 
+import { useI18n } from "@/lib/i18n/provider";
 import { AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignHorizontalSpaceAround, AlignVerticalSpaceAround, RectangleHorizontal, RectangleVertical, Square, Grid2X2, Rows3, Columns3, Sparkles, type LucideIcon } from "lucide-react";
 import type { WhiteboardLayoutKind } from "@repo/whiteboard-core";
 import { Button } from "@/components/ui/button";
@@ -35,6 +36,7 @@ function LayoutPreview({ kind }: { kind: BoardSmartLayout }) {
 }
 
 export function BoardSelectionLayoutPanel(props: BoardSelectionLayoutPanelProps) {
+  const { t } = useI18n();
   const { disabled, selectedCount, onArrange, onPreview } = props;
   const controls = (entries: readonly [WhiteboardLayoutKind, string, LucideIcon][]) => entries.map(([kind, label, Icon]) => <Button key={kind} variant="ghost" size="icon" data-testid={`board-layout-${kind}`} disabled={disabled || (kind.startsWith("distribute-") && selectedCount < 3)} aria-label={label} title={kind.startsWith("distribute-") && selectedCount < 3 ? `${label}（至少选择 3 个对象）` : label} onClick={() => onArrange(kind)}><Icon className="h-5 w-5" /></Button>);
   return <Tabs defaultValue="align" data-testid="board-selection-layout-panel">
@@ -51,7 +53,7 @@ export function BoardSelectionLayoutPanel(props: BoardSelectionLayoutPanelProps)
     <TabsContent value="smart"><div className="grid grid-cols-3 gap-2">{smart.map(([kind, label]) => <Button key={kind} variant="outline" className="h-20" data-testid={`board-smart-${kind}`} aria-label={`${label}预览`} title={`${label}预览`} disabled={disabled} onClick={() => onPreview(kind)}><LayoutPreview kind={kind} /></Button>)}</div><Button variant="ghost" className="mt-2 w-full" data-testid="board-layout-smart-preview" aria-label="智能布局预览" title="智能布局预览" disabled={disabled} onClick={() => onPreview("grid")}><Sparkles className="h-5 w-5" /></Button></TabsContent>
     <div className="mt-3 flex items-center gap-3 border-t border-border pt-3">
       <label className="flex flex-1 items-center gap-2 text-12">间距<Input data-testid="board-layout-gap" aria-label="布局间距" className="w-16" type="number" min={0} max={400} value={props.gap} disabled={disabled} onChange={e => props.onGapChange(Math.max(0, Math.min(400, Number(e.target.value) || 0)))} /></label>
-      <label className="flex flex-1 items-center gap-2 text-12">列数<Input data-testid="board-layout-columns" aria-label="网格列数" title="网格列数（Enter 应用网格排列）" aria-keyshortcuts="Enter"
+      <label className="flex flex-1 items-center gap-2 text-12">列数<Input data-testid="board-layout-columns" aria-label="网格列数" title={t("englishCleanup.boardMenuApplyColumns")} aria-keyshortcuts="Enter"
         onKeyDown={event => {
           if (event.key !== "Enter" || event.nativeEvent.isComposing || event.repeat || disabled) return;
           event.preventDefault();

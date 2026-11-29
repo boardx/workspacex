@@ -1,5 +1,6 @@
 'use client';
 
+import { useI18n } from "@/lib/i18n/provider";
 import { useEffect, useState } from 'react';
 import { useOptionalSession } from '@/components/session/session-provider';
 import { listOrgMembers, type ListOrgMembersOut } from '@/lib/live-org-admin';
@@ -26,11 +27,12 @@ export function BoardShareDialog({ boardId, canManage }: { boardId: string; canM
 }
 
 function BoardShareContent({ boardId }: { boardId: string }) {
+  const { t } = useI18n();
   const session = useOptionalSession()?.session;
   const [link, setLink] = useState<{ url: string; expiresAt: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<string | { expired: true }>('');
 
   async function copyShareLink(createNew = false) {
     if (busy) return;
@@ -44,7 +46,7 @@ function BoardShareContent({ boardId }: { boardId: string }) {
         current = { url: `${window.location.origin}/share/board/${encodeURIComponent(result.token)}`, expiresAt: result.expiresAt };
         setLink(current);
       } else if (Date.parse(current.expiresAt) <= Date.now()) {
-        setError('此链接已到期，请生成新链接。');
+        setError({ expired: true });
         return;
       }
       try {
@@ -67,12 +69,12 @@ function BoardShareContent({ boardId }: { boardId: string }) {
       <input className="w-full rounded-md border border-border bg-background p-2" readOnly value={link.url} onFocus={event => event.currentTarget.select()} />
       <span className="text-muted-foreground">到期时间：{new Date(link.expiresAt).toLocaleString()}</span>
     </label>}
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert">{typeof error === "string" ? error : t("englishCleanup.boardMenuShareExpired")}</p>}
     {copied && <p role="status">链接已复制</p>}
     <Button data-testid="board-share-copy" disabled={busy} onClick={() => void copyShareLink()}>
-      <Link2 className="mr-2 h-4 w-4" />{busy ? '正在处理…' : link ? '复制当前链接' : '生成并复制链接'}
+      <Link2 className="mr-2 h-4 w-4" />{busy ? t("englishCleanup.boardMenuShareBusy") : link ? t("englishCleanup.boardMenuCopyCurrent") : t("englishCleanup.boardMenuShareGenerate")}
     </Button>
-    {link && <Button variant="outline" disabled={busy} onClick={() => void copyShareLink(true)}>生成并复制新链接</Button>}
+    {link && <Button variant="outline" disabled={busy} onClick={() => void copyShareLink(true)}>{t("englishCleanup.boardMenuCopyNew")}</Button>}
     {session && <details className="border-t border-border pt-3">
       <summary className="cursor-pointer text-13">管理组织成员权限</summary>
       <MemberAccess key={JSON.stringify([session.currentOrgId, session.userId])} boardId={boardId}

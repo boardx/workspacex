@@ -1,5 +1,6 @@
 "use client";
 
+import { useI18n } from "@/lib/i18n/provider";
 import { useRef, useState } from "react";
 import { ImagePlus, Loader2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -13,6 +14,7 @@ export function BoardImageUploadDialog({ open, replacing, busy, error, onClose, 
   items?: readonly BoardImageUploadItem[]; onFiles?: (files: File[]) => void;
   onClose: () => void; onFile: (file: File) => void; onUrl: (url: string) => void; onRetry: () => void;
 }) {
+  const { t } = useI18n();
   const input = useRef<HTMLInputElement>(null), [url, setUrl] = useState(""), [dragging, setDragging] = useState(false);
   const lastUrl = useRef<string | null>(null);
   const changedUrl = lastUrl.current !== null && url.trim() !== lastUrl.current;
@@ -34,7 +36,7 @@ export function BoardImageUploadDialog({ open, replacing, busy, error, onClose, 
         submitUrl();
       }} /></label>
     {items.length ? <ul aria-label="图片上传进度" aria-live="polite" className="grid gap-2 text-sm">{items.map(item => <li key={item.id} className="grid gap-1"><div className="flex justify-between gap-3"><span className="min-w-0 break-all">{item.name}</span><span className="shrink-0">{{ queued: "等待上传", uploading: "正在上传", succeeded: "已添加", failed: "未添加", cancelled: "已取消" }[item.status]}</span></div>{item.error && item.status === "failed" ? <span className="text-destructive">{item.error}</span> : null}</li>)}</ul> : null}
-    {error ? <div role="alert" data-testid="board-image-error" className="flex items-center justify-between gap-3 text-sm text-destructive"><span>{error}</span><Button disabled={busy || (changedUrl && !url.trim())} onClick={changedUrl ? submitUrl : onRetry}>{changedUrl ? "使用新地址重试" : items.length > 1 ? "仅重试失败图片" : "重试"}</Button></div> : null}
+    {error ? <div role="alert" data-testid="board-image-error" className="flex items-center justify-between gap-3 text-sm text-destructive"><span>{error}</span><Button disabled={busy || (changedUrl && !url.trim())} onClick={changedUrl ? submitUrl : onRetry}>{changedUrl ? t("englishCleanup.boardMenuRetryImageUrl") : items.length > 1 ? "仅重试失败图片" : "重试"}</Button></div> : null}
     <div className="flex justify-end"><Button variant="primary" disabled={busy || !url.trim()} data-testid="board-image-url-apply" onClick={submitUrl}><ImagePlus className="mr-2 h-4 w-4" />{replacing ? "替换图片" : "添加图片"}</Button></div>
   </DialogContent></Dialog>;
 }
