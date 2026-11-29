@@ -1,0 +1,14 @@
+import {createHash} from 'node:crypto';
+import {BusinessInput} from '@repo/contracts/load-candidates';
+export function evaluateLoad(raw:unknown){
+ const input=BusinessInput.parse(raw);if(input.sourceProjectId!==input.projectId||input.sources.some(s=>s.sourceProjectId!==input.projectId))throw Error('DECLARED_SCOPE_REFUSED');
+ const sourceIds=new Set(input.sources.map(s=>s.id));if(sourceIds.size!==input.sources.length)throw Error('DUPLICATE_SOURCE');
+ if(new Set(input.series.map(s=>s.id)).size!==input.series.length)throw Error('DUPLICATE_OBSERVATION');if(input.series.some((s,i)=>s.index!==i))throw Error('NONCONTIGUOUS_INDEX');if(input.series.some(s=>!sourceIds.has(s.sourceId)))throw Error('UNKNOWN_SOURCE');if(input.trainingCount>=input.series.length)throw Error('NO_HOLDOUT');if(input.periodSteps!==null&&input.periodSteps>input.trainingCount)throw Error('PERIOD_EXCEEDS_TRAINING_WINDOW');
+ const rows=input.series.slice(input.trainingCount).map(s=>({id:s.id,index:s.index,actual:s.loadKw,naive:input.series[s.index-1]!.loadKw,seasonal:input.periodSteps===null?null:input.series[s.index-input.periodSteps]!.loadKw,sourceId:s.sourceId}));
+ const metrics=(pairs:{actual:number;predicted:number}[])=>{if(!pairs.length)return {pairs:0,mae:null,rmse:null};const mae=pairs.reduce((n,p)=>n+Math.abs(p.actual-p.predicted),0)/pairs.length,mse=pairs.reduce((n,p)=>n+(p.actual-p.predicted)**2,0)/pairs.length;return {pairs:pairs.length,mae,rmse:Math.sqrt(mse)};};
+ const get=(key:'naive'|'seasonal',pairedOnly=false)=>rows.filter(r=>r.actual!==null&&r[key]!==null&&(!pairedOnly||r.naive!==null&&r.seasonal!==null)).map(r=>({actual:r.actual!,predicted:r[key]!}));
+ const naive=metrics(get('naive')),seasonal=metrics(get('seasonal')),pairedNaive=metrics(get('naive',true)),pairedSeasonal=metrics(get('seasonal',true)),deltaMae=pairedNaive.mae===null||pairedSeasonal.mae===null?null:pairedSeasonal.mae-pairedNaive.mae;
+ const fmt=(n:number|null)=>n===null?'未知':Number(n.toFixed(6)).toString();
+ const markdown='# 合成负荷一步回测（D028，待复核）\n\n等间隔索引序列，保留最前训练窗口，此后每步只用该步之前已经观察的实际值：last-value对lag-周期基线。不是多步无新观测预测；缺实际/滞后值不补零。\n\n| 步 | 实际kW | 上一步基线 | 季节滞后基线 | 来源 |\n|---|---|---|---|---|\n'+rows.map(r=>`| ${r.index} | ${fmt(r.actual)} | ${fmt(r.naive)} | ${fmt(r.seasonal)} | ${r.sourceId} |`).join('\n')+`\n\n单法可用对：naive ${naive.pairs}，seasonal ${seasonal.pairs}；共同有效对 ${pairedNaive.pairs}；共同naive MAE ${fmt(pairedNaive.mae)}、RMSE ${fmt(pairedNaive.rmse)}；共同seasonal MAE ${fmt(pairedSeasonal.mae)}、RMSE ${fmt(pairedSeasonal.rmse)}；MAE差（季节-上一步） ${fmt(deltaMae)}。\n\n声明步长 ${input.cadenceMinutes}分钟；训练点 ${input.trainingCount}；周期步 ${fmt(input.periodSteps)}。\n\n`+'只在相同有效样本上比较误差，未知周期不假设季节优势，不由小回测声明真实泛化或未来负荷。不是区间计费/电价场景，不连接电网、气象、市场或调度，不采购电力或改变设备。\n';
+ return {rows,naive,seasonal,pairedNaive,pairedSeasonal,deltaMae,markdown,contentHash:createHash('sha256').update(markdown).digest('hex')};
+}

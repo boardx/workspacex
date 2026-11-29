@@ -1,0 +1,14 @@
+import {z} from 'zod';
+export const Role=z.literal('D026');
+const id=z.string().regex(/^[A-Za-z0-9_-]{1,80}$/),hash=z.string().regex(/^[a-f0-9]{64}$/),amount=z.number().int().min(0).max(100000000),minute=z.number().int().min(0).max(1000000);
+const Source=z.object({id,sourceProjectId:id,sourceRef:z.string().regex(/^synthetic:[A-Za-z0-9:_-]{1,100}$/)}).strict();
+const base={projectId:id,sourceProjectId:id,syntheticOnly:z.literal(true),label:id,sources:z.array(Source).min(1).max(100)};
+const Instant=z.string().datetime({offset:true});const Pause=z.object({start:Instant,end:Instant}).strict();
+export const BusinessInput=z.object({...base,items:z.array(z.object({id,sourceId:id}).strict()).min(1).max(50),learners:z.array(z.object({id,responses:z.array(z.object({itemId:id,value:z.union([z.literal(0),z.literal(1)]).nullable()}).strict()).min(1).max(50)}).strict()).min(1).max(200)}).strict();
+export const Input=BusinessInput.extend({roleRef:Role,executorVersion:z.string(),executorDigest:hash}).strict();
+export const Executor=z.object({id:z.string(),roleRef:Role,version:z.string(),sourceDigest:hash,adapterDigest:hash,dependencyLockDigest:hash,kind:z.literal('repository-native-component'),skillQualification:z.literal('NOT_A_QUALIFIED_SKILL')}).strict();
+export const executor:z.infer<typeof Executor>={id:'work-stack/D026/assessment-items',roleRef:'D026',version:'1.0.0',sourceDigest:'a3091c312562706ec44360c6b5dafc55658858505d971fe0a34d2512e01f198f',adapterDigest:'42bba68ef855214449ee7dccf8107d93b1f3bfc1b95ddca9838c286ff2efbaee',dependencyLockDigest:'bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1',kind:'repository-native-component',skillQualification:'NOT_A_QUALIFIED_SKILL'};
+export const Run=z.object({schemaVersion:z.literal(1),roleRef:Role,originalId:z.literal('human/26'),qualification:z.literal('CANDIDATE_NOT_INSTALLED_OR_QUALIFIED'),executor:Executor,projectId:id,actorId:z.string(),input:Input,inputDigest:hash,markdown:z.string(),markdownDigest:hash,reviewRequired:z.literal(true),sourceVerification:z.literal('DECLARED_SYNTHETIC_FIELDS_ONLY'),createdAt:z.string().datetime()}).strict().superRefine((r,c)=>{if(r.projectId!==r.input.projectId||r.input.executorVersion!==r.executor.version||r.input.executorDigest!==r.executor.sourceDigest||JSON.stringify(r.executor)!==JSON.stringify(executor))c.addIssue({code:z.ZodIssueCode.custom,message:'candidate_coordinate_mismatch'});});
+export const Receipt=z.object({artifactId:z.string(),versionId:z.string(),versionNumber:z.number().int(),contentHash:hash,run:Run}).strict();
+export const ErrorCode=z.enum(['ASSESSMENT_CANDIDATE_DENIED','ASSESSMENT_CANDIDATE_NOT_FOUND','ASSESSMENT_CANDIDATE_INVALID','ASSESSMENT_CANDIDATE_STORAGE_UNAVAILABLE']);
+export const operations={create:{method:'POST',path:'/projects/:projectId/assessment-candidates/runs',in:Input,out:Receipt},read:{method:'GET',path:'/projects/:projectId/assessment-candidates/runs/:versionId',out:Receipt}} as const;

@@ -1,0 +1,4 @@
+import {defineConfig} from '@playwright/test';
+import prior from './playwright.work-stack-r32.config';
+const names=prior.projects!.filter(p=>p.name!=='r28-audit').map(p=>p.name!);
+export default defineConfig({...prior,projects:[...names.map((name,i)=>({...prior.projects!.find(p=>p.name===name)!,dependencies:i?[names[i-1]!]:[]})),{name:'r33-allocation',testMatch:['allocation-candidate-journey.spec.ts'],dependencies:[names[names.length-1]!]},{name:'r33-assessment',testMatch:['assessment-candidate-journey.spec.ts'],dependencies:['r33-allocation']},{name:'r33-load',testMatch:['load-candidate-journey.spec.ts'],dependencies:['r33-assessment']},{...prior.projects!.find(p=>p.name==='r28-audit')!,dependencies:['r33-load']}],outputDir:'test-results/work-stack-r33',reporter:[['list'],['json',{outputFile:'test-results/work-stack-r33-summary.json'}]]});

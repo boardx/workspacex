@@ -1,3 +1,12 @@
+import {LoadCandidatesController} from './interface/controllers/load-candidates.controller';
+import {LOAD_CANDIDATES} from './application/load-candidates/ports';
+import {PgLoadCandidates} from './infrastructure/work-content/pg-load-candidates';
+import {AssessmentCandidatesController} from './interface/controllers/assessment-candidates.controller';
+import {ASSESSMENT_CANDIDATES} from './application/assessment-candidates/ports';
+import {PgAssessmentCandidates} from './infrastructure/work-content/pg-assessment-candidates';
+import {AllocationCandidatesController} from './interface/controllers/allocation-candidates.controller';
+import {ALLOCATION_CANDIDATES} from './application/allocation-candidates/ports';
+import {PgAllocationCandidates} from './infrastructure/work-content/pg-allocation-candidates';
 import {AvailabilityCandidatesController} from './interface/controllers/availability-candidates.controller';
 import {AVAILABILITY_CANDIDATES} from './application/availability-candidates/ports';
 import {PgAvailabilityCandidates} from './infrastructure/work-content/pg-availability-candidates';
@@ -1461,6 +1470,9 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     RepricingCandidatesController,
     CompatCandidatesController,
     AvailabilityCandidatesController,
+    AllocationCandidatesController,
+    AssessmentCandidatesController,
+    LoadCandidatesController,
     EditorialCandidatesController,
     LeaseCandidatesController,
     EnergyCandidatesController,
@@ -1622,6 +1634,9 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     {provide:REPRICING_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgRepricingCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:COMPAT_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgCompatCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:AVAILABILITY_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgAvailabilityCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
+    {provide:ALLOCATION_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgAllocationCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
+    {provide:ASSESSMENT_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgAssessmentCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
+    {provide:LOAD_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgLoadCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:EDITORIAL_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgEditorialCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:LEASE_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgLeaseCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:ENERGY_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgEnergyCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},

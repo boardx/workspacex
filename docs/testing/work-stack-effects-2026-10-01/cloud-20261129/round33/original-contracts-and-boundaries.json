@@ -1,0 +1,70 @@
+{
+  "baselineCommit": "e1f7ba4ee93aae07cf375323713fc4a27e61e079",
+  "matrixSha256": "0931d0405468b60e34298f998d7f739d8e7603fe5a3e8b9fd63c85af3335acd9",
+  "roles": [
+    {
+      "originalId": "human/18",
+      "engineeringId": "D018",
+      "ordinal": 18,
+      "name": "AI Transformation Architect",
+      "category": "方法专家",
+      "phase": "Phase 2",
+      "mission": "工作拆解、AI 暴露、Human/AI 分配、Agent/Workflow 重构",
+      "roadmapSourceRow": 19,
+      "masterSourceRow": 19
+    },
+    {
+      "originalId": "human/26",
+      "engineeringId": "D026",
+      "ordinal": 26,
+      "name": "Education & Learning Designer",
+      "category": "行业专家",
+      "phase": "Phase 2",
+      "mission": "课程、评估、个性化学习、项目学习、反馈",
+      "roadmapSourceRow": 27,
+      "masterSourceRow": 27
+    },
+    {
+      "originalId": "human/28",
+      "engineeringId": "D028",
+      "ordinal": 28,
+      "name": "Energy & Utilities Expert",
+      "category": "行业专家",
+      "phase": "Phase 2",
+      "mission": "资产运营、维护、能源数据、法规、ESG",
+      "roadmapSourceRow": 29,
+      "masterSourceRow": 29
+    }
+  ],
+  "matrixRows": [
+    "| D018 | AI Transformation Architect | W052, W055, W003, W051, W032 | S200, S018, S173, S185, S139, S137, S140, S182, S184, S199 | Work decomposition; AI exposure map; Human/AI allocation design |",
+    "| D026 | Education & Learning Designer | W028, W008, W006, W059 | S062, S042, S043, S169, S071, S162, S172 | Curriculum design; Assessment design; Personalized learning; Learning analytics |",
+    "| D028 | Energy & Utilities Expert | W059, W056, W042, W054, W057 | S108, S157, S162, S144, S010, S011, S164 | Asset maintenance planning; Load forecasting; Energy market analysis |"
+  ],
+  "existingComparisons": {
+    "D012": {
+      "sourcePath": "apps/api/src/domain/work-content/lean-flow.ts",
+      "sha256": "c7651cfcabe20d90990f3bc9842871af594c13a8921a1887696e1c80b7d44464",
+      "business": "declared station cycle/takt and waste/flow signals"
+    },
+    "D014": {
+      "sourcePath": "apps/api/src/domain/work-content/process-redesign.ts",
+      "sha256": "5fb293040e9ba2056ee7faaef7cb3f2bb7a506420e327266c4d6d8871411722e",
+      "business": "as-is/future processing and wait with independently declared cash savings/payback"
+    },
+    "D047": {
+      "sourcePath": "apps/api/src/domain/work-content/learning-alignment.ts",
+      "sha256": "a1a8d0a0e38876a5aec8981398df30de836cb8c5d96985a036fe1409f1164da6",
+      "business": "objective/activity/assessment taxonomy and weighted design coverage, not learner outcome/item statistics"
+    },
+    "D059": {
+      "sourcePath": "apps/api/src/domain/work-content/energy-intervals.ts",
+      "sha256": "905e1379a9299243d52d000acca2f9ce6e4ba1e1a5b8014d37ea4ea8534a4f99",
+      "business": "nonoverlapping load/price interval integration, not forecast backtest"
+    }
+  },
+  "D018DistinctSlice": "task volume, human baseline, AI/review/setup times and explicitly simulated gates -> eligible review workload scenario, block or unknown; no real permission/approval/model execution",
+  "D026DistinctSlice": "anonymous synthetic dichotomous response matrix -> item answered denominators and complete-case item-rest correlation; no learner grades/ability/pass decisions",
+  "D028DistinctSlice": "indexed equal-cadence synthetic loads and historical lag -> rolling one-step backtest, common eligible MAE/RMSE pairs; not prices/billing or actual future forecast",
+  "scope": "Unpublished native candidates only; not official Agent/Skill qualification or real effect validation"
+}
