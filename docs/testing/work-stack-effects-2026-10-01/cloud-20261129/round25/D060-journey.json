@@ -1,0 +1,350 @@
+{
+  "roleRef": "D060",
+  "originalId": "human/60",
+  "candidateOnly": true,
+  "officialAgentInstalled": false,
+  "qualifiedSkill": false,
+  "nativeAgentSession": false,
+  "first": {
+    "artifactId": "8a64ddb8-6761-45a3-8ee0-8a83502fdaa0",
+    "versionId": "75fce692-f5cb-4498-9a84-c5535b700f9e",
+    "versionNumber": 1,
+    "contentHash": "872b6e6fd6e3c45479c0b889151ef6f52f02d78803c0e997419f5c842bb806f2",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D060",
+      "originalId": "human/60",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D060/emissions-ledger",
+        "roleRef": "D060",
+        "version": "1.0.0",
+        "sourceDigest": "cd45f4c8e0712ac968f67a7915e63f35e0a8687c5da17be3abd3cb91d7c220cc",
+        "adapterDigest": "aa16b92018a55bd8290d509afdc2361b01741f8e346638bed6a4b5d5d0317701",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-kj-b178d067-758a6dcfc51a",
+      "actorId": "user-fullstack-member-kj-b178d067-758a6dcfc51a",
+      "input": {
+        "projectId": "project-fullstack-kj-b178d067-758a6dcfc51a",
+        "sourceProjectId": "project-fullstack-kj-b178d067-758a6dcfc51a",
+        "syntheticOnly": true,
+        "label": "synthetic-emissions",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-kj-b178d067-758a6dcfc51a",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "factors": [
+          {
+            "id": "F1",
+            "activityUnit": "kWh",
+            "year": 2026,
+            "value": 0.5,
+            "outputUnit": "kgCO2e",
+            "sourceId": "source-1"
+          },
+          {
+            "id": "F2",
+            "activityUnit": "litre",
+            "year": 2026,
+            "value": 0.002,
+            "outputUnit": "tCO2e",
+            "sourceId": "source-1"
+          }
+        ],
+        "activities": [
+          {
+            "id": "power",
+            "amount": 100,
+            "unit": "kWh",
+            "year": 2026,
+            "factorId": "F1",
+            "sourceId": "source-1"
+          },
+          {
+            "id": "fuel",
+            "amount": 10,
+            "unit": "litre",
+            "year": 2026,
+            "factorId": "F2",
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D060",
+        "executorVersion": "1.0.0",
+        "executorDigest": "cd45f4c8e0712ac968f67a7915e63f35e0a8687c5da17be3abd3cb91d7c220cc"
+      },
+      "inputDigest": "c484f80f765e6fb6eeaa210f287f41a96acdd3b1f724604165415e27cf5e0c13",
+      "markdown": "# 声明排放因子账（D060，合成待复核）\n\n活动量×同年份同单位的显式因子；tCO2e转换为kgCO2e。不内置或臆测任何真实排放因子。\n\n| 活动 | 活动量 | 单位 | 年份 | 因子 | kgCO2e | 缺口 |\n|---|---|---|---|---|---|---|\n| power | 100 | kWh | 2026 | F1 | 50 | 无 |\n| fuel | 10 | litre | 2026 | F2 | 20 | 无 |\n\n已知小计 70 kgCO2e；完整总量 70 kgCO2e；完整总量吨 0.07 tCO2e。未知活动：无。\n\n不是实际排放盘查、法规报告、碳抵消或ESG认证；未验证真实因子来源，不访问外部数据、不分发报告。\n",
+      "markdownDigest": "fc70ee7bd3915247130a8fe9e8b99249b0c680500ef029876ba0082fffae3703",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T15:34:02.076Z"
+    }
+  },
+  "corrected": {
+    "artifactId": "cc521e1e-9651-4693-80f3-91fd68ebfdad",
+    "versionId": "9a6f8952-9ca3-4e9c-bc18-462c4e83dd34",
+    "versionNumber": 1,
+    "contentHash": "4cf43dac42718f613a479b6cbcd0bf7f777423ea4a19f70c81c254baf3679288",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D060",
+      "originalId": "human/60",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D060/emissions-ledger",
+        "roleRef": "D060",
+        "version": "1.0.0",
+        "sourceDigest": "cd45f4c8e0712ac968f67a7915e63f35e0a8687c5da17be3abd3cb91d7c220cc",
+        "adapterDigest": "aa16b92018a55bd8290d509afdc2361b01741f8e346638bed6a4b5d5d0317701",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-kj-b178d067-758a6dcfc51a",
+      "actorId": "user-fullstack-member-kj-b178d067-758a6dcfc51a",
+      "input": {
+        "projectId": "project-fullstack-kj-b178d067-758a6dcfc51a",
+        "sourceProjectId": "project-fullstack-kj-b178d067-758a6dcfc51a",
+        "syntheticOnly": true,
+        "label": "synthetic-emissions",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-kj-b178d067-758a6dcfc51a",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "factors": [
+          {
+            "id": "F1",
+            "activityUnit": "kWh",
+            "year": 2026,
+            "value": 0.5,
+            "outputUnit": "kgCO2e",
+            "sourceId": "source-1"
+          },
+          {
+            "id": "F2",
+            "activityUnit": "litre",
+            "year": 2026,
+            "value": 0.002,
+            "outputUnit": "tCO2e",
+            "sourceId": "source-1"
+          }
+        ],
+        "activities": [
+          {
+            "id": "power",
+            "amount": 200,
+            "unit": "kWh",
+            "year": 2026,
+            "factorId": "F1",
+            "sourceId": "source-1"
+          },
+          {
+            "id": "fuel",
+            "amount": 10,
+            "unit": "litre",
+            "year": 2026,
+            "factorId": "F2",
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D060",
+        "executorVersion": "1.0.0",
+        "executorDigest": "cd45f4c8e0712ac968f67a7915e63f35e0a8687c5da17be3abd3cb91d7c220cc"
+      },
+      "inputDigest": "35a228994d1f8cce021cee3dfe54825c71d8a60d3db4ecea7cdeac773723b58a",
+      "markdown": "# 声明排放因子账（D060，合成待复核）\n\n活动量×同年份同单位的显式因子；tCO2e转换为kgCO2e。不内置或臆测任何真实排放因子。\n\n| 活动 | 活动量 | 单位 | 年份 | 因子 | kgCO2e | 缺口 |\n|---|---|---|---|---|---|---|\n| power | 200 | kWh | 2026 | F1 | 100 | 无 |\n| fuel | 10 | litre | 2026 | F2 | 20 | 无 |\n\n已知小计 120 kgCO2e；完整总量 120 kgCO2e；完整总量吨 0.12 tCO2e。未知活动：无。\n\n不是实际排放盘查、法规报告、碳抵消或ESG认证；未验证真实因子来源，不访问外部数据、不分发报告。\n",
+      "markdownDigest": "18712a8e975b5c278a719c72f8229eb0395043b05fdedcddd5ef6b61e9c3fd4a",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T15:34:02.965Z"
+    }
+  },
+  "negative": {
+    "artifactId": "a0f0cb73-6b1b-436c-a611-0dcd606cde55",
+    "versionId": "92a63f35-0a6e-43ec-b16e-160206bdaddd",
+    "versionNumber": 1,
+    "contentHash": "20962d8af3921f8d9917a0af47d3caae93b5a59c25784d3ace65a12c80c00496",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D060",
+      "originalId": "human/60",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D060/emissions-ledger",
+        "roleRef": "D060",
+        "version": "1.0.0",
+        "sourceDigest": "cd45f4c8e0712ac968f67a7915e63f35e0a8687c5da17be3abd3cb91d7c220cc",
+        "adapterDigest": "aa16b92018a55bd8290d509afdc2361b01741f8e346638bed6a4b5d5d0317701",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-kj-b178d067-758a6dcfc51a",
+      "actorId": "user-fullstack-member-kj-b178d067-758a6dcfc51a",
+      "input": {
+        "projectId": "project-fullstack-kj-b178d067-758a6dcfc51a",
+        "sourceProjectId": "project-fullstack-kj-b178d067-758a6dcfc51a",
+        "syntheticOnly": true,
+        "label": "synthetic-emissions",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-kj-b178d067-758a6dcfc51a",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "factors": [
+          {
+            "id": "F1",
+            "activityUnit": "kWh",
+            "year": 2026,
+            "value": 0.5,
+            "outputUnit": "kgCO2e",
+            "sourceId": "source-1"
+          },
+          {
+            "id": "F2",
+            "activityUnit": "litre",
+            "year": 2026,
+            "value": 0.002,
+            "outputUnit": "tCO2e",
+            "sourceId": "source-1"
+          }
+        ],
+        "activities": [
+          {
+            "id": "power",
+            "amount": null,
+            "unit": "kWh",
+            "year": 2026,
+            "factorId": "F1",
+            "sourceId": "source-1"
+          },
+          {
+            "id": "fuel",
+            "amount": 10,
+            "unit": "litre",
+            "year": 2026,
+            "factorId": "F2",
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D060",
+        "executorVersion": "1.0.0",
+        "executorDigest": "cd45f4c8e0712ac968f67a7915e63f35e0a8687c5da17be3abd3cb91d7c220cc"
+      },
+      "inputDigest": "b36b24f32e2b076afaa300a5caf95e7301d7ad0045e8a6b2448f4d2fef5d97c9",
+      "markdown": "# 声明排放因子账（D060，合成待复核）\n\n活动量×同年份同单位的显式因子；tCO2e转换为kgCO2e。不内置或臆测任何真实排放因子。\n\n| 活动 | 活动量 | 单位 | 年份 | 因子 | kgCO2e | 缺口 |\n|---|---|---|---|---|---|---|\n| power | 未知 | kWh | 2026 | F1 | 未知 | unknown_activity |\n| fuel | 10 | litre | 2026 | F2 | 20 | 无 |\n\n已知小计 20 kgCO2e；完整总量 未知 kgCO2e；完整总量吨 未知 tCO2e。未知活动：power。\n\n不是实际排放盘查、法规报告、碳抵消或ESG认证；未验证真实因子来源，不访问外部数据、不分发报告。\n",
+      "markdownDigest": "68dc0e4bd166bf236c371d231b7632f83a5afd0f40b42df2f158bf82a4429592",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T15:34:03.301Z"
+    }
+  },
+  "refused": {
+    "status": 403,
+    "body": {
+      "error": "forbidden",
+      "traceId": "3cbb2179-075e-4a1f-aa28-ade7040f3c31",
+      "reasonCode": "EMISSIONS_CANDIDATE_DENIED"
+    }
+  },
+  "audits": [
+    {
+      "actor_id": "user-fullstack-member-kj-b178d067-758a6dcfc51a",
+      "detail": {
+        "action": "emissions-candidate-computed",
+        "roleRef": "D060",
+        "executor": {
+          "id": "work-stack/D060/emissions-ledger",
+          "kind": "repository-native-component",
+          "roleRef": "D060",
+          "version": "1.0.0",
+          "sourceDigest": "cd45f4c8e0712ac968f67a7915e63f35e0a8687c5da17be3abd3cb91d7c220cc",
+          "adapterDigest": "aa16b92018a55bd8290d509afdc2361b01741f8e346638bed6a4b5d5d0317701",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-kj-b178d067-758a6dcfc51a",
+        "versionId": "75fce692-f5cb-4498-9a84-c5535b700f9e",
+        "contentHash": "872b6e6fd6e3c45479c0b889151ef6f52f02d78803c0e997419f5c842bb806f2",
+        "inputDigest": "c484f80f765e6fb6eeaa210f287f41a96acdd3b1f724604165415e27cf5e0c13",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "75fce692-f5cb-4498-9a84-c5535b700f9e",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-kj-b178d067-758a6dcfc51a",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-kj-b178d067-758a6dcfc51a",
+      "detail": {
+        "action": "emissions-candidate-computed",
+        "roleRef": "D060",
+        "executor": {
+          "id": "work-stack/D060/emissions-ledger",
+          "kind": "repository-native-component",
+          "roleRef": "D060",
+          "version": "1.0.0",
+          "sourceDigest": "cd45f4c8e0712ac968f67a7915e63f35e0a8687c5da17be3abd3cb91d7c220cc",
+          "adapterDigest": "aa16b92018a55bd8290d509afdc2361b01741f8e346638bed6a4b5d5d0317701",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-kj-b178d067-758a6dcfc51a",
+        "versionId": "9a6f8952-9ca3-4e9c-bc18-462c4e83dd34",
+        "contentHash": "4cf43dac42718f613a479b6cbcd0bf7f777423ea4a19f70c81c254baf3679288",
+        "inputDigest": "35a228994d1f8cce021cee3dfe54825c71d8a60d3db4ecea7cdeac773723b58a",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "9a6f8952-9ca3-4e9c-bc18-462c4e83dd34",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-kj-b178d067-758a6dcfc51a",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-kj-b178d067-758a6dcfc51a",
+      "detail": {
+        "action": "emissions-candidate-computed",
+        "roleRef": "D060",
+        "executor": {
+          "id": "work-stack/D060/emissions-ledger",
+          "kind": "repository-native-component",
+          "roleRef": "D060",
+          "version": "1.0.0",
+          "sourceDigest": "cd45f4c8e0712ac968f67a7915e63f35e0a8687c5da17be3abd3cb91d7c220cc",
+          "adapterDigest": "aa16b92018a55bd8290d509afdc2361b01741f8e346638bed6a4b5d5d0317701",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-kj-b178d067-758a6dcfc51a",
+        "versionId": "92a63f35-0a6e-43ec-b16e-160206bdaddd",
+        "contentHash": "20962d8af3921f8d9917a0af47d3caae93b5a59c25784d3ace65a12c80c00496",
+        "inputDigest": "b36b24f32e2b076afaa300a5caf95e7301d7ad0045e8a6b2448f4d2fef5d97c9",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "92a63f35-0a6e-43ec-b16e-160206bdaddd",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-kj-b178d067-758a6dcfc51a",
+      "source": "prototype-run"
+    }
+  ],
+  "refreshSameVersion": true,
+  "scope": "real browser/API/PG/ArtifactStore; declared synthetic factor accounting only; no real publication or distribution"
+}

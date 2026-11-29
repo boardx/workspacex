@@ -34,9 +34,10 @@ flowchart TD
   class G doing
   class S1 done
   class S2 done
-  class S3 doing
-  class S4 todo
-  class S5 todo
+  class S3 done
+  class S4 tested
+  %% evidence S4: components-final-summary.json 30/30 exit0; browser-focused/summary.json 6/6 exit0; first/second failures preserved separately
+  class S5 doing
 ```
 
 ## 进度日志（append-only，每次改颜色追加一行）

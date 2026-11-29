@@ -1,0 +1,9 @@
+{
+  "browserCommit": "d1b6bb97af5f35f8ecddf17432272256f4dfc7a0",
+  "cases": 18,
+  "passed": 15,
+  "failed": 1,
+  "notRun": 2,
+  "exitCode": 1,
+  "failure": "normal createProject 201 lacks required provenanceEventId; known P3 response contract gap; target ordinary-member assertion and Sprint not reached"
+}

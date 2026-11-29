@@ -1,0 +1,364 @@
+{
+  "roleRef": "D042",
+  "originalId": "human/42",
+  "candidateOnly": true,
+  "officialAgentInstalled": false,
+  "qualifiedSkill": false,
+  "nativeAgentSession": false,
+  "first": {
+    "artifactId": "2f4a9659-526a-4300-8bf7-1725b69f46a5",
+    "versionId": "a700538c-d348-4f26-bc00-54d32c599845",
+    "versionNumber": 1,
+    "contentHash": "19a4f369e335e19c8f6283a4b495857941036b537887997e915436bc64ff9fad",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D042",
+      "originalId": "human/42",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D042/iam-path-review",
+        "roleRef": "D042",
+        "version": "1.0.0",
+        "sourceDigest": "fa546adc8bd6dea908a535960d95a2aec243845fd87ea65896cd1999b6508141",
+        "adapterDigest": "94ac8a24102bc9892b9652c729ae6b9c9793f468c8ea7fb9d974e4089c3944fe",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-kj-b178d067-758a6dcfc51a",
+      "actorId": "user-fullstack-member-kj-b178d067-758a6dcfc51a",
+      "input": {
+        "projectId": "project-fullstack-kj-b178d067-758a6dcfc51a",
+        "sourceProjectId": "project-fullstack-kj-b178d067-758a6dcfc51a",
+        "syntheticOnly": true,
+        "label": "synthetic-iam",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-kj-b178d067-758a6dcfc51a",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "policyComplete": true,
+        "precedence": "deny-overrides",
+        "memberships": [
+          {
+            "member": "alice",
+            "group": "team"
+          },
+          {
+            "member": "team",
+            "group": "audit"
+          }
+        ],
+        "rules": [
+          {
+            "id": "allow-1",
+            "principal": "audit",
+            "resource": "report",
+            "action": "read",
+            "effect": "allow",
+            "sourceId": "source-1"
+          }
+        ],
+        "checks": [
+          {
+            "id": "C1",
+            "subject": "alice",
+            "resource": "report",
+            "action": "read",
+            "sourceId": "source-1"
+          },
+          {
+            "id": "C2",
+            "subject": "bob",
+            "resource": "report",
+            "action": "read",
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D042",
+        "executorVersion": "1.0.0",
+        "executorDigest": "fa546adc8bd6dea908a535960d95a2aec243845fd87ea65896cd1999b6508141"
+      },
+      "inputDigest": "82c7f9289987866bd73826d8caaa82a35294d16bd1959cf338d816bf3fe29006",
+      "markdown": "# IAM 声明路径审阅（D042，合成待复核）\n\n仅按显式输入的 deny-overrides 规则求可达路径；不是平台实际授权结果。未声明完整策略时，无匹配保留未知。循环通过已访问集合终止。\n\n| 检查 | 身份 | 资源 | 动作 | 声明结果 | 规则路径与来源 |\n|---|---|---|---|---|---|\n| C1 | alice | report | read | declared_allow | allow-1:alice→team→audit@source-1 |\n| C2 | bob | report | read | declared_no_grant | 无已知路径 |\n\n没有扫描、漏洞利用、真实身份核验、权限变更或外发；不能据此宣称安全合规。\n",
+      "markdownDigest": "b8efa90570ee915ea6901bcec2219a663dd73a49963a2f93d0d12187082d1b87",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T15:33:52.166Z"
+    }
+  },
+  "corrected": {
+    "artifactId": "f31756df-9e56-423e-88a5-edbdd7b30099",
+    "versionId": "1282a889-07f8-4601-a70d-5036098b6be3",
+    "versionNumber": 1,
+    "contentHash": "61282e58ef1cd47b83fef8887098d80c88df24362995e43de1d0d0bd8fc508a5",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D042",
+      "originalId": "human/42",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D042/iam-path-review",
+        "roleRef": "D042",
+        "version": "1.0.0",
+        "sourceDigest": "fa546adc8bd6dea908a535960d95a2aec243845fd87ea65896cd1999b6508141",
+        "adapterDigest": "94ac8a24102bc9892b9652c729ae6b9c9793f468c8ea7fb9d974e4089c3944fe",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-kj-b178d067-758a6dcfc51a",
+      "actorId": "user-fullstack-member-kj-b178d067-758a6dcfc51a",
+      "input": {
+        "projectId": "project-fullstack-kj-b178d067-758a6dcfc51a",
+        "sourceProjectId": "project-fullstack-kj-b178d067-758a6dcfc51a",
+        "syntheticOnly": true,
+        "label": "synthetic-iam",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-kj-b178d067-758a6dcfc51a",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "policyComplete": true,
+        "precedence": "deny-overrides",
+        "memberships": [
+          {
+            "member": "alice",
+            "group": "team"
+          },
+          {
+            "member": "team",
+            "group": "audit"
+          }
+        ],
+        "rules": [
+          {
+            "id": "allow-1",
+            "principal": "audit",
+            "resource": "report",
+            "action": "read",
+            "effect": "allow",
+            "sourceId": "source-1"
+          },
+          {
+            "id": "deny-1",
+            "principal": "alice",
+            "resource": "report",
+            "action": "read",
+            "effect": "deny",
+            "sourceId": "source-1"
+          }
+        ],
+        "checks": [
+          {
+            "id": "C1",
+            "subject": "alice",
+            "resource": "report",
+            "action": "read",
+            "sourceId": "source-1"
+          },
+          {
+            "id": "C2",
+            "subject": "bob",
+            "resource": "report",
+            "action": "read",
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D042",
+        "executorVersion": "1.0.0",
+        "executorDigest": "fa546adc8bd6dea908a535960d95a2aec243845fd87ea65896cd1999b6508141"
+      },
+      "inputDigest": "289109b721404e7ae66b6f61d1edf8c3f4a112c1282ff6b7d1e1ae10938797a4",
+      "markdown": "# IAM 声明路径审阅（D042，合成待复核）\n\n仅按显式输入的 deny-overrides 规则求可达路径；不是平台实际授权结果。未声明完整策略时，无匹配保留未知。循环通过已访问集合终止。\n\n| 检查 | 身份 | 资源 | 动作 | 声明结果 | 规则路径与来源 |\n|---|---|---|---|---|---|\n| C1 | alice | report | read | declared_deny | allow-1:alice→team→audit@source-1;deny-1:alice@source-1 |\n| C2 | bob | report | read | declared_no_grant | 无已知路径 |\n\n没有扫描、漏洞利用、真实身份核验、权限变更或外发；不能据此宣称安全合规。\n",
+      "markdownDigest": "4eadf60a9cb29b6337fca24bc1ea81ea777b1399dec65a0cd1b3fab0e7187870",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T15:33:53.053Z"
+    }
+  },
+  "negative": {
+    "artifactId": "2aff9369-49c3-4be0-92c8-33e579495ded",
+    "versionId": "a44322fc-7aba-447b-be81-15b20a38e116",
+    "versionNumber": 1,
+    "contentHash": "ae6bf5d653f1994f684dda18b4e8deffa968950d77aef09a764e8f0e29e00468",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D042",
+      "originalId": "human/42",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D042/iam-path-review",
+        "roleRef": "D042",
+        "version": "1.0.0",
+        "sourceDigest": "fa546adc8bd6dea908a535960d95a2aec243845fd87ea65896cd1999b6508141",
+        "adapterDigest": "94ac8a24102bc9892b9652c729ae6b9c9793f468c8ea7fb9d974e4089c3944fe",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-kj-b178d067-758a6dcfc51a",
+      "actorId": "user-fullstack-member-kj-b178d067-758a6dcfc51a",
+      "input": {
+        "projectId": "project-fullstack-kj-b178d067-758a6dcfc51a",
+        "sourceProjectId": "project-fullstack-kj-b178d067-758a6dcfc51a",
+        "syntheticOnly": true,
+        "label": "synthetic-iam",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-kj-b178d067-758a6dcfc51a",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "policyComplete": false,
+        "precedence": "deny-overrides",
+        "memberships": [
+          {
+            "member": "alice",
+            "group": "team"
+          },
+          {
+            "member": "team",
+            "group": "audit"
+          }
+        ],
+        "rules": [
+          {
+            "id": "allow-1",
+            "principal": "audit",
+            "resource": "report",
+            "action": "read",
+            "effect": "allow",
+            "sourceId": "source-1"
+          }
+        ],
+        "checks": [
+          {
+            "id": "C1",
+            "subject": "alice",
+            "resource": "report",
+            "action": "read",
+            "sourceId": "source-1"
+          },
+          {
+            "id": "C2",
+            "subject": "bob",
+            "resource": "report",
+            "action": "read",
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D042",
+        "executorVersion": "1.0.0",
+        "executorDigest": "fa546adc8bd6dea908a535960d95a2aec243845fd87ea65896cd1999b6508141"
+      },
+      "inputDigest": "5f7c2776959e3239fe8f5346578b82d1535f4682f10c67b7bf1c4f62dbaa5b7e",
+      "markdown": "# IAM 声明路径审阅（D042，合成待复核）\n\n仅按显式输入的 deny-overrides 规则求可达路径；不是平台实际授权结果。未声明完整策略时，无匹配保留未知。循环通过已访问集合终止。\n\n| 检查 | 身份 | 资源 | 动作 | 声明结果 | 规则路径与来源 |\n|---|---|---|---|---|---|\n| C1 | alice | report | read | unknown | allow-1:alice→team→audit@source-1 |\n| C2 | bob | report | read | unknown | 无已知路径 |\n\n没有扫描、漏洞利用、真实身份核验、权限变更或外发；不能据此宣称安全合规。\n",
+      "markdownDigest": "45f2c4893bf7b9b0410dd114fef44031e0355537ced22a3ca8a3060080c6d1f7",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T15:33:53.416Z"
+    }
+  },
+  "refused": {
+    "status": 403,
+    "body": {
+      "error": "forbidden",
+      "traceId": "8adee217-13a2-486e-9646-4fbb681714f7",
+      "reasonCode": "IAM_CANDIDATE_DENIED"
+    }
+  },
+  "audits": [
+    {
+      "actor_id": "user-fullstack-member-kj-b178d067-758a6dcfc51a",
+      "detail": {
+        "action": "iam-candidate-computed",
+        "roleRef": "D042",
+        "executor": {
+          "id": "work-stack/D042/iam-path-review",
+          "kind": "repository-native-component",
+          "roleRef": "D042",
+          "version": "1.0.0",
+          "sourceDigest": "fa546adc8bd6dea908a535960d95a2aec243845fd87ea65896cd1999b6508141",
+          "adapterDigest": "94ac8a24102bc9892b9652c729ae6b9c9793f468c8ea7fb9d974e4089c3944fe",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-kj-b178d067-758a6dcfc51a",
+        "versionId": "a700538c-d348-4f26-bc00-54d32c599845",
+        "contentHash": "19a4f369e335e19c8f6283a4b495857941036b537887997e915436bc64ff9fad",
+        "inputDigest": "82c7f9289987866bd73826d8caaa82a35294d16bd1959cf338d816bf3fe29006",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "a700538c-d348-4f26-bc00-54d32c599845",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-kj-b178d067-758a6dcfc51a",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-kj-b178d067-758a6dcfc51a",
+      "detail": {
+        "action": "iam-candidate-computed",
+        "roleRef": "D042",
+        "executor": {
+          "id": "work-stack/D042/iam-path-review",
+          "kind": "repository-native-component",
+          "roleRef": "D042",
+          "version": "1.0.0",
+          "sourceDigest": "fa546adc8bd6dea908a535960d95a2aec243845fd87ea65896cd1999b6508141",
+          "adapterDigest": "94ac8a24102bc9892b9652c729ae6b9c9793f468c8ea7fb9d974e4089c3944fe",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-kj-b178d067-758a6dcfc51a",
+        "versionId": "1282a889-07f8-4601-a70d-5036098b6be3",
+        "contentHash": "61282e58ef1cd47b83fef8887098d80c88df24362995e43de1d0d0bd8fc508a5",
+        "inputDigest": "289109b721404e7ae66b6f61d1edf8c3f4a112c1282ff6b7d1e1ae10938797a4",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "1282a889-07f8-4601-a70d-5036098b6be3",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-kj-b178d067-758a6dcfc51a",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-kj-b178d067-758a6dcfc51a",
+      "detail": {
+        "action": "iam-candidate-computed",
+        "roleRef": "D042",
+        "executor": {
+          "id": "work-stack/D042/iam-path-review",
+          "kind": "repository-native-component",
+          "roleRef": "D042",
+          "version": "1.0.0",
+          "sourceDigest": "fa546adc8bd6dea908a535960d95a2aec243845fd87ea65896cd1999b6508141",
+          "adapterDigest": "94ac8a24102bc9892b9652c729ae6b9c9793f468c8ea7fb9d974e4089c3944fe",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-kj-b178d067-758a6dcfc51a",
+        "versionId": "a44322fc-7aba-447b-be81-15b20a38e116",
+        "contentHash": "ae6bf5d653f1994f684dda18b4e8deffa968950d77aef09a764e8f0e29e00468",
+        "inputDigest": "5f7c2776959e3239fe8f5346578b82d1535f4682f10c67b7bf1c4f62dbaa5b7e",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "a44322fc-7aba-447b-be81-15b20a38e116",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-kj-b178d067-758a6dcfc51a",
+      "source": "prototype-run"
+    }
+  ],
+  "refreshSameVersion": true,
+  "scope": "real browser/API/PG/ArtifactStore; declared IAM graph only; no real publication or distribution"
+}

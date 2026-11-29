@@ -1,0 +1,11 @@
+{
+  "activeOwnedBuildOrTests": [],
+  "runningContainers": [],
+  "removedOwnedIdlePaths": [
+    "apps/web/.next-work-stack-browser",
+    "/workspace/.tooling/cache/workspacex-r25-focused-next-cache"
+  ],
+  "generatedTsconfigIncludeRestoredExactly": true,
+  "protectedOriginalBranch": "12390756e732057dd459030f4bd5ba6fe3614e76",
+  "scope": "No unknown cache or process removed; only own idle R25 builds; no Mac, push, merge, deployment, paid resource or real data"
+}

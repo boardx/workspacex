@@ -1,7 +1,7 @@
 {
-  "sourceId": "e9c6dc02-b983-42a0-a48a-bfad8e629a9f",
+  "sourceId": "71dec9d3-e683-494e-b396-802535f0c34f",
   "saved": {
-    "instanceId": "8bb0443f-2788-4b8c-aee0-ec08b54735fc",
+    "instanceId": "0eae05c0-e606-4a5b-b35b-697e029f1c67",
     "proposal": {
       "kind": "controlled-sprint-proposal",
       "scope": "CONTROLLED_PLAN_ONLY_NOT_W030_ACCEPTANCE",
@@ -29,30 +29,30 @@
       ],
       "deferredRequirementIds": [],
       "source": {
-        "instanceId": "e9c6dc02-b983-42a0-a48a-bfad8e629a9f",
+        "instanceId": "71dec9d3-e683-494e-b396-802535f0c34f",
         "reference": {
-          "artifactId": "art-c6d8bfed-fc49-40ce-8821-b2f1462d742b",
-          "versionId": "ver-bf880aed-b52a-4d65-ac37-13f96357ff74",
-          "contentHash": "1a336f362bf37659b95501c7c9b043f4d631b7fe8f03abbef6f639ded944aefc"
+          "artifactId": "art-ad0294b8-1b76-4cbb-ba50-4e2d84e663f6",
+          "versionId": "ver-b91d60d3-67ff-4aca-bd19-a6f1ede05786",
+          "contentHash": "54694394d839358e08d485c702625ed9fc8db361a7c138f2fb6e23bfd317a4fb"
         },
-        "approvalGateId": "prd_gate-gate-1-review-9bd6c75f7896779908a449d83fec782ba055647283bcd639f0346ac70edebd6a-r1"
+        "approvalGateId": "prd_gate-gate-1-review-f8667fb9bf5b113fc03ccd46321e00da2de354a2413b8bbc545ca15a803a6c6c-r1"
       },
       "estimationSource": "DECLARED_SYNTHETIC_NOT_TEAM_CONFIRMED",
       "prototypeVerification": "NOT_CONNECTED",
       "qualifiedSkillExecution": false,
       "boardWrite": false,
-      "digest": "c45ce7f471ff88c65c7ef1cc71d29c3e60b4b81d27c103adc4071ddc95d305fe"
+      "digest": "670602e696d3713b1dbe6657a4b039f300c97ae338c275f096ed0e22f4b5bb7a"
     },
     "file": {
-      "artifactId": "art-3d8b605f-96cc-4061-9bf3-423a50967caf",
-      "versionId": "ver-e34644d7-627e-4b82-9db5-dac92c833374",
+      "artifactId": "art-fe753f95-319f-42a1-8f31-85c0da547607",
+      "versionId": "ver-c76949ff-295d-4fc9-adef-db3de7052214",
       "versionNumber": 1,
-      "contentHash": "87b5e524c0aeac7d8203771bca7e65a3842f57088d657cc3b8c0084697371c95",
-      "markdown": "# 受控 Sprint 计划草案\n\n目标：Synthetic Sprint capacity exercise\n\n期间 2026-11-01 至 2026-11-14；声明容量 20 小时；计划 8 小时；余量 12 小时。\n\n| 草案 | PRD需求 | 文字 | 声明估时h |\n|---|---|---|---|\n| I0 | REQ-1 | 提供三种导入模板 user-edit | 4 |\n| I1 | REQ-2 | 导入失败时给出可操作的修复提示（绑定 KPI-1） user-edit | 4 |\n\n未纳入需求：无。\n\n来源文件 art-c6d8bfed-fc49-40ce-8821-b2f1462d742b / ver-bf880aed-b52a-4d65-ac37-13f96357ff74 / 1a336f362bf37659b95501c7c9b043f4d631b7fe8f03abbef6f639ded944aefc，批准门 prd_gate-gate-1-review-9bd6c75f7896779908a449d83fec782ba055647283bcd639f0346ac70edebd6a-r1。\n\n仅受控演练草案：估时由调用者声明、没有团队确认；未连接定稿原型；未执行合格S067/S076/S068/S070/S142，未形成真实团队承诺、未创建看板卡片、未启动外部分发。\n"
+      "contentHash": "b23c97d33847ea26bcb99cf482e68f941c881fd9d57d71c46419857a0bdf7949",
+      "markdown": "# 受控 Sprint 计划草案\n\n目标：Synthetic Sprint capacity exercise\n\n期间 2026-11-01 至 2026-11-14；声明容量 20 小时；计划 8 小时；余量 12 小时。\n\n| 草案 | PRD需求 | 文字 | 声明估时h |\n|---|---|---|---|\n| I0 | REQ-1 | 提供三种导入模板 user-edit | 4 |\n| I1 | REQ-2 | 导入失败时给出可操作的修复提示（绑定 KPI-1） user-edit | 4 |\n\n未纳入需求：无。\n\n来源文件 art-ad0294b8-1b76-4cbb-ba50-4e2d84e663f6 / ver-b91d60d3-67ff-4aca-bd19-a6f1ede05786 / 54694394d839358e08d485c702625ed9fc8db361a7c138f2fb6e23bfd317a4fb，批准门 prd_gate-gate-1-review-f8667fb9bf5b113fc03ccd46321e00da2de354a2413b8bbc545ca15a803a6c6c-r1。\n\n仅受控演练草案：估时由调用者声明、没有团队确认；未连接定稿原型；未执行合格S067/S076/S068/S070/S142，未形成真实团队承诺、未创建看板卡片、未启动外部分发。\n"
     }
   },
   "done": {
-    "instanceId": "8bb0443f-2788-4b8c-aee0-ec08b54735fc",
+    "instanceId": "0eae05c0-e606-4a5b-b35b-697e029f1c67",
     "orgId": "org-ct06-prd",
     "workflowKey": "prd-to-sprint",
     "definitionVersion": 2,
@@ -73,14 +73,14 @@
         "pinnedSkills": [],
         "outputs": [
           {
-            "outputId": "dfd4abac-0781-459a-9306-a68acfcff3a0",
+            "outputId": "36942539-6e59-4feb-b6b9-4ffe64a98d96",
             "label": "精确批准来源已核对",
-            "href": "/workflows/runs/8bb0443f-2788-4b8c-aee0-ec08b54735fc/result?output=dfd4abac-0781-459a-9306-a68acfcff3a0"
+            "href": "/workflows/runs/0eae05c0-e606-4a5b-b35b-697e029f1c67/result?output=36942539-6e59-4feb-b6b9-4ffe64a98d96"
           }
         ],
         "reasonCode": null,
-        "startedAt": "2026-11-29T15:00:18.295Z",
-        "finishedAt": "2026-11-29T15:00:18.336Z"
+        "startedAt": "2026-11-29T15:14:41.192Z",
+        "finishedAt": "2026-11-29T15:14:41.220Z"
       },
       {
         "stageId": "planning",
@@ -90,14 +90,14 @@
         "pinnedSkills": [],
         "outputs": [
           {
-            "outputId": "e96c73f0-f820-4617-a7eb-9900d424516f",
+            "outputId": "49cb038b-ecba-4d5e-978a-1da6244ae58d",
             "label": "声明容量的受控草案",
-            "href": "/workflows/runs/8bb0443f-2788-4b8c-aee0-ec08b54735fc/result?output=e96c73f0-f820-4617-a7eb-9900d424516f"
+            "href": "/workflows/runs/0eae05c0-e606-4a5b-b35b-697e029f1c67/result?output=49cb038b-ecba-4d5e-978a-1da6244ae58d"
           }
         ],
         "reasonCode": null,
-        "startedAt": "2026-11-29T15:00:18.347Z",
-        "finishedAt": "2026-11-29T15:00:18.376Z"
+        "startedAt": "2026-11-29T15:14:41.227Z",
+        "finishedAt": "2026-11-29T15:14:41.250Z"
       },
       {
         "stageId": "plan_gate",
@@ -107,14 +107,14 @@
         "pinnedSkills": [],
         "outputs": [
           {
-            "outputId": "54ab8713-1cce-4afb-a8a8-4bc426663bb5",
+            "outputId": "3750f7ff-cc6e-4998-8a0b-b092add7a988",
             "label": "受控草案已审阅",
-            "href": "/workflows/runs/8bb0443f-2788-4b8c-aee0-ec08b54735fc/result?output=54ab8713-1cce-4afb-a8a8-4bc426663bb5"
+            "href": "/workflows/runs/0eae05c0-e606-4a5b-b35b-697e029f1c67/result?output=3750f7ff-cc6e-4998-8a0b-b092add7a988"
           }
         ],
         "reasonCode": null,
-        "startedAt": "2026-11-29T15:00:18.768Z",
-        "finishedAt": "2026-11-29T15:00:18.800Z"
+        "startedAt": "2026-11-29T15:14:41.772Z",
+        "finishedAt": "2026-11-29T15:14:41.833Z"
       },
       {
         "stageId": "publish_plan",
@@ -124,20 +124,20 @@
         "pinnedSkills": [],
         "outputs": [
           {
-            "outputId": "8ccad7ca-3323-441f-b7e5-24d064efcec4",
+            "outputId": "8b124849-d0c1-4081-ba9d-82534080905a",
             "label": "受控Sprint草案已保存（非完整W030）",
-            "href": "/workflows/runs/8bb0443f-2788-4b8c-aee0-ec08b54735fc/result?output=8ccad7ca-3323-441f-b7e5-24d064efcec4"
+            "href": "/workflows/runs/0eae05c0-e606-4a5b-b35b-697e029f1c67/result?output=8b124849-d0c1-4081-ba9d-82534080905a"
           }
         ],
         "reasonCode": null,
-        "startedAt": "2026-11-29T15:00:18.811Z",
-        "finishedAt": "2026-11-29T15:00:18.854Z"
+        "startedAt": "2026-11-29T15:14:41.851Z",
+        "finishedAt": "2026-11-29T15:14:42.060Z"
       }
     ],
     "openGate": null,
     "effects": [
       {
-        "effectKey": "sprint-proposal-c45ce7f471ff88c65c7ef1cc71d29c3e60b4b81d27c103adc4071ddc95d305fe",
+        "effectKey": "sprint-proposal-670602e696d3713b1dbe6657a4b039f300c97ae338c275f096ed0e22f4b5bb7a",
         "stageId": "publish_plan",
         "capabilityCategory": "artifact.write",
         "status": "finalized",
@@ -145,7 +145,7 @@
         "agentId": "agent-ct06-d003",
         "agentVersionId": "agent-ct06-d003-v1",
         "skillVersion": null,
-        "gateId": "plan_gate-gate-1-review-89d28f3c4277aca5b1b28a66a50be65e44f27cef3e409702ab875ba92e1e91cb-r1",
+        "gateId": "plan_gate-gate-1-review-3fabe2f2f1c2ccb94d5735c92607f8691c5e6a3c2778d6886aa5e76df1811237-r1",
         "finalizedAt": null
       }
     ],
@@ -155,11 +155,11 @@
       "canRetryStage": false,
       "canResume": false
     },
-    "createdAt": "2026-11-29T15:00:18.269Z",
-    "updatedAt": "2026-11-29T15:00:18.868Z"
+    "createdAt": "2026-11-29T15:14:41.170Z",
+    "updatedAt": "2026-11-29T15:14:42.075Z"
   },
   "pending": {
-    "instanceId": "8bb0443f-2788-4b8c-aee0-ec08b54735fc",
+    "instanceId": "0eae05c0-e606-4a5b-b35b-697e029f1c67",
     "orgId": "org-ct06-prd",
     "workflowKey": "prd-to-sprint",
     "definitionVersion": 2,
@@ -180,14 +180,14 @@
         "pinnedSkills": [],
         "outputs": [
           {
-            "outputId": "dfd4abac-0781-459a-9306-a68acfcff3a0",
+            "outputId": "36942539-6e59-4feb-b6b9-4ffe64a98d96",
             "label": "精确批准来源已核对",
-            "href": "/workflows/runs/8bb0443f-2788-4b8c-aee0-ec08b54735fc/result?output=dfd4abac-0781-459a-9306-a68acfcff3a0"
+            "href": "/workflows/runs/0eae05c0-e606-4a5b-b35b-697e029f1c67/result?output=36942539-6e59-4feb-b6b9-4ffe64a98d96"
           }
         ],
         "reasonCode": null,
-        "startedAt": "2026-11-29T15:00:18.295Z",
-        "finishedAt": "2026-11-29T15:00:18.336Z"
+        "startedAt": "2026-11-29T15:14:41.192Z",
+        "finishedAt": "2026-11-29T15:14:41.220Z"
       },
       {
         "stageId": "planning",
@@ -197,14 +197,14 @@
         "pinnedSkills": [],
         "outputs": [
           {
-            "outputId": "e96c73f0-f820-4617-a7eb-9900d424516f",
+            "outputId": "49cb038b-ecba-4d5e-978a-1da6244ae58d",
             "label": "声明容量的受控草案",
-            "href": "/workflows/runs/8bb0443f-2788-4b8c-aee0-ec08b54735fc/result?output=e96c73f0-f820-4617-a7eb-9900d424516f"
+            "href": "/workflows/runs/0eae05c0-e606-4a5b-b35b-697e029f1c67/result?output=49cb038b-ecba-4d5e-978a-1da6244ae58d"
           }
         ],
         "reasonCode": null,
-        "startedAt": "2026-11-29T15:00:18.347Z",
-        "finishedAt": "2026-11-29T15:00:18.376Z"
+        "startedAt": "2026-11-29T15:14:41.227Z",
+        "finishedAt": "2026-11-29T15:14:41.250Z"
       },
       {
         "stageId": "plan_gate",
@@ -230,24 +230,24 @@
       }
     ],
     "openGate": {
-      "gateId": "plan_gate-gate-1-review-89d28f3c4277aca5b1b28a66a50be65e44f27cef3e409702ab875ba92e1e91cb-r1",
+      "gateId": "plan_gate-gate-1-review-3fabe2f2f1c2ccb94d5735c92607f8691c5e6a3c2778d6886aa5e76df1811237-r1",
       "stageId": "plan_gate",
       "effectPreview": {
         "capabilityCategory": "artifact.write",
         "targetSystem": "artifact",
         "summary": "审阅受控Sprint草案，不形成真实团队承诺",
         "payloadPreview": {
-          "body": "# 受控 Sprint 计划草案\n\n目标：Synthetic Sprint capacity exercise\n\n期间 2026-11-01 至 2026-11-14；声明容量 20 小时；计划 8 小时；余量 12 小时。\n\n| 草案 | PRD需求 | 文字 | 声明估时h |\n|---|---|---|---|\n| I0 | REQ-1 | 提供三种导入模板 user-edit | 4 |\n| I1 | REQ-2 | 导入失败时给出可操作的修复提示（绑定 KPI-1） user-edit | 4 |\n\n未纳入需求：无。\n\n来源文件 art-c6d8bfed-fc49-40ce-8821-b2f1462d742b / ver-bf880aed-b52a-4d65-ac37-13f96357ff74 / 1a336f362bf37659b95501c7c9b043f4d631b7fe8f03abbef6f639ded944aefc，批准门 prd_gate-gate-1-review-9bd6c75f7896779908a449d83fec782ba055647283bcd639f0346ac70edebd6a-r1。\n\n仅受控演练草案：估时由调用者声明、没有团队确认；未连接定稿原型；未执行合格S067/S076/S068/S070/S142，未形成真实团队承诺、未创建看板卡片、未启动外部分发。\n",
+          "body": "# 受控 Sprint 计划草案\n\n目标：Synthetic Sprint capacity exercise\n\n期间 2026-11-01 至 2026-11-14；声明容量 20 小时；计划 8 小时；余量 12 小时。\n\n| 草案 | PRD需求 | 文字 | 声明估时h |\n|---|---|---|---|\n| I0 | REQ-1 | 提供三种导入模板 user-edit | 4 |\n| I1 | REQ-2 | 导入失败时给出可操作的修复提示（绑定 KPI-1） user-edit | 4 |\n\n未纳入需求：无。\n\n来源文件 art-ad0294b8-1b76-4cbb-ba50-4e2d84e663f6 / ver-b91d60d3-67ff-4aca-bd19-a6f1ede05786 / 54694394d839358e08d485c702625ed9fc8db361a7c138f2fb6e23bfd317a4fb，批准门 prd_gate-gate-1-review-f8667fb9bf5b113fc03ccd46321e00da2de354a2413b8bbc545ca15a803a6c6c-r1。\n\n仅受控演练草案：估时由调用者声明、没有团队确认；未连接定稿原型；未执行合格S067/S076/S068/S070/S142，未形成真实团队承诺、未创建看板卡片、未启动外部分发。\n",
           "source": {
             "reference": {
-              "versionId": "ver-bf880aed-b52a-4d65-ac37-13f96357ff74",
-              "artifactId": "art-c6d8bfed-fc49-40ce-8821-b2f1462d742b",
-              "contentHash": "1a336f362bf37659b95501c7c9b043f4d631b7fe8f03abbef6f639ded944aefc"
+              "versionId": "ver-b91d60d3-67ff-4aca-bd19-a6f1ede05786",
+              "artifactId": "art-ad0294b8-1b76-4cbb-ba50-4e2d84e663f6",
+              "contentHash": "54694394d839358e08d485c702625ed9fc8db361a7c138f2fb6e23bfd317a4fb"
             },
-            "instanceId": "e9c6dc02-b983-42a0-a48a-bfad8e629a9f",
-            "approvalGateId": "prd_gate-gate-1-review-9bd6c75f7896779908a449d83fec782ba055647283bcd639f0346ac70edebd6a-r1"
+            "instanceId": "71dec9d3-e683-494e-b396-802535f0c34f",
+            "approvalGateId": "prd_gate-gate-1-review-f8667fb9bf5b113fc03ccd46321e00da2de354a2413b8bbc545ca15a803a6c6c-r1"
           },
-          "proposalDigest": "c45ce7f471ff88c65c7ef1cc71d29c3e60b4b81d27c103adc4071ddc95d305fe"
+          "proposalDigest": "670602e696d3713b1dbe6657a4b039f300c97ae338c275f096ed0e22f4b5bb7a"
         }
       },
       "decision": null,
@@ -263,11 +263,11 @@
       "canRetryStage": false,
       "canResume": false
     },
-    "createdAt": "2026-11-29T15:00:18.269Z",
-    "updatedAt": "2026-11-29T15:00:18.410Z"
+    "createdAt": "2026-11-29T15:14:41.170Z",
+    "updatedAt": "2026-11-29T15:14:41.273Z"
   },
   "wrong": {
-    "instanceId": "be1f3d03-51c6-4846-8940-b7857e153854",
+    "instanceId": "dfb72fd0-8014-4de9-874a-7bb1cdbfd4b5",
     "orgId": "org-ct06-prd",
     "workflowKey": "prd-to-sprint",
     "definitionVersion": 2,
@@ -289,8 +289,8 @@
         "pinnedSkills": [],
         "outputs": [],
         "reasonCode": "stage_attempts_exhausted",
-        "startedAt": "2026-11-29T15:00:19.086Z",
-        "finishedAt": "2026-11-29T15:00:19.099Z"
+        "startedAt": "2026-11-29T15:14:42.309Z",
+        "finishedAt": "2026-11-29T15:14:42.364Z"
       },
       {
         "stageId": "planning",
@@ -334,11 +334,11 @@
       "canRetryStage": false,
       "canResume": false
     },
-    "createdAt": "2026-11-29T15:00:19.059Z",
-    "updatedAt": "2026-11-29T15:00:19.100Z"
+    "createdAt": "2026-11-29T15:14:42.278Z",
+    "updatedAt": "2026-11-29T15:14:42.368Z"
   },
   "revoke": {
-    "instanceId": "262c5ab1-95f7-41d5-b172-ac7d890ab812",
+    "instanceId": "b0245ac7-e88e-49fa-a942-f94c52a54a67",
     "orgId": "org-ct06-prd",
     "workflowKey": "prd-to-sprint",
     "definitionVersion": 2,
@@ -359,14 +359,14 @@
         "pinnedSkills": [],
         "outputs": [
           {
-            "outputId": "c139df18-7c61-4813-8f15-c3197a6c7c17",
+            "outputId": "ccffc3f6-8dad-421b-aac1-2f6aaea80c8b",
             "label": "精确批准来源已核对",
-            "href": "/workflows/runs/262c5ab1-95f7-41d5-b172-ac7d890ab812/result?output=c139df18-7c61-4813-8f15-c3197a6c7c17"
+            "href": "/workflows/runs/b0245ac7-e88e-49fa-a942-f94c52a54a67/result?output=ccffc3f6-8dad-421b-aac1-2f6aaea80c8b"
           }
         ],
         "reasonCode": null,
-        "startedAt": "2026-11-29T15:00:19.280Z",
-        "finishedAt": "2026-11-29T15:00:19.302Z"
+        "startedAt": "2026-11-29T15:14:42.615Z",
+        "finishedAt": "2026-11-29T15:14:42.643Z"
       },
       {
         "stageId": "planning",
@@ -376,14 +376,14 @@
         "pinnedSkills": [],
         "outputs": [
           {
-            "outputId": "fc7b5376-e547-4baa-9682-e7e2648387f4",
+            "outputId": "04333b34-d39b-4bf6-b51f-248b95fdcdc9",
             "label": "声明容量的受控草案",
-            "href": "/workflows/runs/262c5ab1-95f7-41d5-b172-ac7d890ab812/result?output=fc7b5376-e547-4baa-9682-e7e2648387f4"
+            "href": "/workflows/runs/b0245ac7-e88e-49fa-a942-f94c52a54a67/result?output=04333b34-d39b-4bf6-b51f-248b95fdcdc9"
           }
         ],
         "reasonCode": null,
-        "startedAt": "2026-11-29T15:00:19.311Z",
-        "finishedAt": "2026-11-29T15:00:19.347Z"
+        "startedAt": "2026-11-29T15:14:42.652Z",
+        "finishedAt": "2026-11-29T15:14:42.692Z"
       },
       {
         "stageId": "plan_gate",
@@ -409,24 +409,24 @@
       }
     ],
     "openGate": {
-      "gateId": "plan_gate-gate-1-review-89d28f3c4277aca5b1b28a66a50be65e44f27cef3e409702ab875ba92e1e91cb-r1",
+      "gateId": "plan_gate-gate-1-review-3fabe2f2f1c2ccb94d5735c92607f8691c5e6a3c2778d6886aa5e76df1811237-r1",
       "stageId": "plan_gate",
       "effectPreview": {
         "capabilityCategory": "artifact.write",
         "targetSystem": "artifact",
         "summary": "审阅受控Sprint草案，不形成真实团队承诺",
         "payloadPreview": {
-          "body": "# 受控 Sprint 计划草案\n\n目标：Synthetic Sprint capacity exercise\n\n期间 2026-11-01 至 2026-11-14；声明容量 20 小时；计划 8 小时；余量 12 小时。\n\n| 草案 | PRD需求 | 文字 | 声明估时h |\n|---|---|---|---|\n| I0 | REQ-1 | 提供三种导入模板 user-edit | 4 |\n| I1 | REQ-2 | 导入失败时给出可操作的修复提示（绑定 KPI-1） user-edit | 4 |\n\n未纳入需求：无。\n\n来源文件 art-c6d8bfed-fc49-40ce-8821-b2f1462d742b / ver-bf880aed-b52a-4d65-ac37-13f96357ff74 / 1a336f362bf37659b95501c7c9b043f4d631b7fe8f03abbef6f639ded944aefc，批准门 prd_gate-gate-1-review-9bd6c75f7896779908a449d83fec782ba055647283bcd639f0346ac70edebd6a-r1。\n\n仅受控演练草案：估时由调用者声明、没有团队确认；未连接定稿原型；未执行合格S067/S076/S068/S070/S142，未形成真实团队承诺、未创建看板卡片、未启动外部分发。\n",
+          "body": "# 受控 Sprint 计划草案\n\n目标：Synthetic Sprint capacity exercise\n\n期间 2026-11-01 至 2026-11-14；声明容量 20 小时；计划 8 小时；余量 12 小时。\n\n| 草案 | PRD需求 | 文字 | 声明估时h |\n|---|---|---|---|\n| I0 | REQ-1 | 提供三种导入模板 user-edit | 4 |\n| I1 | REQ-2 | 导入失败时给出可操作的修复提示（绑定 KPI-1） user-edit | 4 |\n\n未纳入需求：无。\n\n来源文件 art-ad0294b8-1b76-4cbb-ba50-4e2d84e663f6 / ver-b91d60d3-67ff-4aca-bd19-a6f1ede05786 / 54694394d839358e08d485c702625ed9fc8db361a7c138f2fb6e23bfd317a4fb，批准门 prd_gate-gate-1-review-f8667fb9bf5b113fc03ccd46321e00da2de354a2413b8bbc545ca15a803a6c6c-r1。\n\n仅受控演练草案：估时由调用者声明、没有团队确认；未连接定稿原型；未执行合格S067/S076/S068/S070/S142，未形成真实团队承诺、未创建看板卡片、未启动外部分发。\n",
           "source": {
             "reference": {
-              "versionId": "ver-bf880aed-b52a-4d65-ac37-13f96357ff74",
-              "artifactId": "art-c6d8bfed-fc49-40ce-8821-b2f1462d742b",
-              "contentHash": "1a336f362bf37659b95501c7c9b043f4d631b7fe8f03abbef6f639ded944aefc"
+              "versionId": "ver-b91d60d3-67ff-4aca-bd19-a6f1ede05786",
+              "artifactId": "art-ad0294b8-1b76-4cbb-ba50-4e2d84e663f6",
+              "contentHash": "54694394d839358e08d485c702625ed9fc8db361a7c138f2fb6e23bfd317a4fb"
             },
-            "instanceId": "e9c6dc02-b983-42a0-a48a-bfad8e629a9f",
-            "approvalGateId": "prd_gate-gate-1-review-9bd6c75f7896779908a449d83fec782ba055647283bcd639f0346ac70edebd6a-r1"
+            "instanceId": "71dec9d3-e683-494e-b396-802535f0c34f",
+            "approvalGateId": "prd_gate-gate-1-review-f8667fb9bf5b113fc03ccd46321e00da2de354a2413b8bbc545ca15a803a6c6c-r1"
           },
-          "proposalDigest": "c45ce7f471ff88c65c7ef1cc71d29c3e60b4b81d27c103adc4071ddc95d305fe"
+          "proposalDigest": "670602e696d3713b1dbe6657a4b039f300c97ae338c275f096ed0e22f4b5bb7a"
         }
       },
       "decision": null,
@@ -442,11 +442,11 @@
       "canRetryStage": false,
       "canResume": false
     },
-    "createdAt": "2026-11-29T15:00:19.246Z",
-    "updatedAt": "2026-11-29T15:00:19.387Z"
+    "createdAt": "2026-11-29T15:14:42.590Z",
+    "updatedAt": "2026-11-29T15:14:42.723Z"
   },
   "waiting": {
-    "instanceId": "624c8386-e0bf-41fb-8b3c-df6af719d0ba",
+    "instanceId": "375244ad-c692-4e1b-b009-12c15545842f",
     "orgId": "org-ct06-prd",
     "workflowKey": "problem-to-prd",
     "definitionVersion": 3,
@@ -467,14 +467,14 @@
         "pinnedSkills": [],
         "outputs": [
           {
-            "outputId": "399ee0bf-ada5-4947-83ed-2d2f57204833",
+            "outputId": "bfeda181-b75d-4b82-bacb-cee4ab7cc8a3",
             "label": "用户修订已保存，未批准",
-            "href": "/workflows/runs/624c8386-e0bf-41fb-8b3c-df6af719d0ba/result?output=399ee0bf-ada5-4947-83ed-2d2f57204833"
+            "href": "/workflows/runs/375244ad-c692-4e1b-b009-12c15545842f/result?output=bfeda181-b75d-4b82-bacb-cee4ab7cc8a3"
           }
         ],
         "reasonCode": null,
-        "startedAt": "2026-11-29T15:00:20.989Z",
-        "finishedAt": "2026-11-29T15:00:21.032Z"
+        "startedAt": "2026-11-29T15:14:43.611Z",
+        "finishedAt": "2026-11-29T15:14:43.669Z"
       },
       {
         "stageId": "prd_gate",
@@ -500,7 +500,7 @@
       }
     ],
     "openGate": {
-      "gateId": "prd_gate-gate-1-review-0ded43ac16eac6a25200a45ec6779b5bd471025776702f9c9aebeb4ac7394f56-r1",
+      "gateId": "prd_gate-gate-1-review-c5789bccca2eca24e439b8b24a27604b3d8360f942ef12b780750727da25398e-r1",
       "stageId": "prd_gate",
       "effectPreview": {
         "capabilityCategory": "artifact.write",
@@ -509,9 +509,9 @@
         "payloadPreview": {
           "body": "# Unapproved next source\n\n## 问题陈述\n新用户在首次导入时流失：Synthetic source for user revision\n来源：kb:survey-2026-q3#12、ticket:4411；置信度：medium\n\n## 需求\n- REQ-1 [must] 提供三种导入模板 user-edit pending\n- REQ-2 [should] 导入失败时给出可操作的修复提示（绑定 KPI-1） user-edit pending\n\n## 衡量指标\n- KPI-1 首次导入成功率：7 天内完成首次导入的新用户 / 新注册用户\n",
           "pendingFile": {
-            "versionId": "ver-21cab99c-f411-4668-9a41-678d7179c521",
-            "artifactId": "art-c6d8bfed-fc49-40ce-8821-b2f1462d742b",
-            "contentHash": "b3f9df4086872019747545340c5950d15cb4f7dfd3d63968a5e8974ed502a863",
+            "versionId": "ver-e7ded827-0312-4f20-9219-af5e24f0e872",
+            "artifactId": "art-ad0294b8-1b76-4cbb-ba50-4e2d84e663f6",
+            "contentHash": "151b2833f10725bf66c5761eb19ff01e2669abdcea9542f77d662f82c98c9ed6",
             "versionNumber": 3
           },
           "contentApproval": {
@@ -519,7 +519,7 @@
             "sources": [
               {
                 "stageId": "frame",
-                "outputId": "df3b91f0-7237-4c08-abef-b14fe5570466",
+                "outputId": "d7d088ea-e338-42b4-845f-2cfec9201509",
                 "outputDigest": "85bbb6fb0010edcb301b353494fae2d657e829c72db5fed6c38a298c6d352970",
                 "pinnedSkills": [
                   {
@@ -530,7 +530,7 @@
               },
               {
                 "stageId": "prioritize",
-                "outputId": "63070a2e-155d-43cc-a304-95e311a9aa1f",
+                "outputId": "2ed3c978-dae2-4085-8c8c-90c4957b2c4b",
                 "outputDigest": "90004cb8b8a369ee2604b43797097bdef0bab39501e2fdd9f8b68b65bc6060bc",
                 "pinnedSkills": [
                   {
@@ -541,7 +541,7 @@
               },
               {
                 "stageId": "draft",
-                "outputId": "d960b0b9-ec24-4eed-9ffb-0109957b60aa",
+                "outputId": "9b984d36-28d6-45bf-ac32-7940387cb068",
                 "outputDigest": "5b3bd14a51bd6eb93280f58d5ab5b895a467059083cda138a92e17b8c60b74fe",
                 "pinnedSkills": [
                   {
@@ -552,7 +552,7 @@
               },
               {
                 "stageId": "revise",
-                "outputId": "c599087a-a823-4b18-a791-d4f1894b5914",
+                "outputId": "e37ce2e8-be9a-4299-b710-6b92a7b71f0e",
                 "outputDigest": "ed09d28d81f440e847cc11440e1d231cec023cad22a2eab9e5f59b5130b04fa2",
                 "pinnedSkills": [
                   {
@@ -563,7 +563,7 @@
               },
               {
                 "stageId": "kpi",
-                "outputId": "9bd71d1b-b301-46cd-aacf-bb76018d2f04",
+                "outputId": "f8542212-b45e-40cc-bdb7-da98d87ce66b",
                 "outputDigest": "495b0fd4b4237d919a5264254ce89e06e32b20bb1eb9941684cf3312aa40f1f9",
                 "pinnedSkills": [
                   {
@@ -574,21 +574,21 @@
               },
               {
                 "stageId": "user_edit",
-                "outputId": "ver-bf880aed-b52a-4d65-ac37-13f96357ff74",
+                "outputId": "ver-b91d60d3-67ff-4aca-bd19-a6f1ede05786",
                 "outputDigest": "cc5040210023637ab424b0af711afdfc11679b32cc9acda603eec6ffcd5da11c",
                 "pinnedSkills": []
               },
               {
                 "stageId": "user_edit",
-                "outputId": "ver-21cab99c-f411-4668-9a41-678d7179c521",
+                "outputId": "ver-e7ded827-0312-4f20-9219-af5e24f0e872",
                 "outputDigest": "94f1d16b8825c72620d8c819163f6af37824e3bbd948aeaa724139e61550625a",
                 "pinnedSkills": []
               }
             ],
             "prdDigest": "f07004094e8c6d6ca2a1997ed5767a8229e9e8e0d44da1bd8f50d5e28c3b06c8",
-            "documentId": "624c8386-e0bf-41fb-8b3c-df6af719d0ba",
-            "contentHash": "b3f9df4086872019747545340c5950d15cb4f7dfd3d63968a5e8974ed502a863",
-            "reviewVersion": "2225dc0c61b41925bf697d51598d082fd8fbba35596318da1f663271a6b66a50"
+            "documentId": "375244ad-c692-4e1b-b009-12c15545842f",
+            "contentHash": "151b2833f10725bf66c5761eb19ff01e2669abdcea9542f77d662f82c98c9ed6",
+            "reviewVersion": "b39deccd7c615ccac801ca6a9cc0616f161e4649311d88b1637294f210e8e43a"
           }
         }
       },
@@ -600,7 +600,7 @@
     },
     "effects": [
       {
-        "effectKey": "user-revision-e2aecf4275abda2b25f47f0b8917fc31c79e938f4b0620164356882827ea6a4a",
+        "effectKey": "user-revision-9115737f4ce7edab6bf0c8fee033984ac71e69fe16daf8abc7968836cc440800",
         "stageId": "edit",
         "capabilityCategory": "artifact.write",
         "status": "finalized",
@@ -618,11 +618,11 @@
       "canRetryStage": false,
       "canResume": false
     },
-    "createdAt": "2026-11-29T15:00:20.967Z",
-    "updatedAt": "2026-11-29T15:00:21.046Z"
+    "createdAt": "2026-11-29T15:14:43.572Z",
+    "updatedAt": "2026-11-29T15:14:43.683Z"
   },
   "unapproved": {
-    "instanceId": "d9b22f70-87c8-4a24-9342-0a8e71b05530",
+    "instanceId": "7f0bbb5b-39cf-41f9-8354-f199cfe282e6",
     "orgId": "org-ct06-prd",
     "workflowKey": "prd-to-sprint",
     "definitionVersion": 2,
@@ -644,8 +644,8 @@
         "pinnedSkills": [],
         "outputs": [],
         "reasonCode": "stage_attempts_exhausted",
-        "startedAt": "2026-11-29T15:00:21.318Z",
-        "finishedAt": "2026-11-29T15:00:21.332Z"
+        "startedAt": "2026-11-29T15:14:44.043Z",
+        "finishedAt": "2026-11-29T15:14:44.056Z"
       },
       {
         "stageId": "planning",
@@ -689,11 +689,11 @@
       "canRetryStage": false,
       "canResume": false
     },
-    "createdAt": "2026-11-29T15:00:21.259Z",
-    "updatedAt": "2026-11-29T15:00:21.335Z"
+    "createdAt": "2026-11-29T15:14:44.017Z",
+    "updatedAt": "2026-11-29T15:14:44.058Z"
   },
   "stale": {
-    "instanceId": "e8eb90ea-1b2d-4a1e-918a-5669381bb184",
+    "instanceId": "971f8c63-7d55-49a3-a56b-891816430b77",
     "orgId": "org-ct06-prd",
     "workflowKey": "prd-to-sprint",
     "definitionVersion": 2,
@@ -715,8 +715,8 @@
         "pinnedSkills": [],
         "outputs": [],
         "reasonCode": "stage_attempts_exhausted",
-        "startedAt": "2026-11-29T15:00:21.708Z",
-        "finishedAt": "2026-11-29T15:00:21.752Z"
+        "startedAt": "2026-11-29T15:14:44.561Z",
+        "finishedAt": "2026-11-29T15:14:44.578Z"
       },
       {
         "stageId": "planning",
@@ -760,8 +760,8 @@
       "canRetryStage": false,
       "canResume": false
     },
-    "createdAt": "2026-11-29T15:00:21.582Z",
-    "updatedAt": "2026-11-29T15:00:21.758Z"
+    "createdAt": "2026-11-29T15:14:44.536Z",
+    "updatedAt": "2026-11-29T15:14:44.581Z"
   },
   "scope": "real isolated HTTP/PG/native files, historical W029 model loopback; declared synthetic estimates; no qualified W030 Skills, team estimates, prototype or board writes"
 }

@@ -1,0 +1,52 @@
+{
+  "sourceId": "f731ba8b-2e54-471d-9bac-13460ed3ded7",
+  "instanceId": "ba468f14-23df-4852-a367-965a84ed0bd9",
+  "saved": {
+    "instanceId": "ba468f14-23df-4852-a367-965a84ed0bd9",
+    "proposal": {
+      "kind": "controlled-sprint-proposal",
+      "scope": "CONTROLLED_PLAN_ONLY_NOT_W030_ACCEPTANCE",
+      "projectId": "prj-0d51a1e4-318f-437f-9b83-f5c875dfa87d",
+      "title": "受控 Sprint 计划草案",
+      "goal": "R25 synthetic capacity draft",
+      "start": "2026-11-01",
+      "end": "2026-11-14",
+      "capacityHours": 20,
+      "totalHours": 4,
+      "remainingHours": 16,
+      "items": [
+        {
+          "id": "R1",
+          "requirementId": "R1",
+          "text": "R24 用户修订：保留原证据、优先级与指标，仅修改需求文字",
+          "estimateHours": 4
+        }
+      ],
+      "deferredRequirementIds": [],
+      "source": {
+        "instanceId": "f731ba8b-2e54-471d-9bac-13460ed3ded7",
+        "reference": {
+          "artifactId": "art-0183935f-269a-43d0-97e8-fb21a5c1feff",
+          "versionId": "ver-e25bccd6-c4fb-4f61-ba20-bc10f7637735",
+          "contentHash": "aa7e7e9415e8e949a80535547ffab0f65c734a3bda7568883a527ae21787a390"
+        },
+        "approvalGateId": "prd_gate-gate-1-review-21beb9c7fce1ff0acbcbbd8e3985c2c2232f9ebef4c872e1ca6311184b5c574a-r1"
+      },
+      "estimationSource": "DECLARED_SYNTHETIC_NOT_TEAM_CONFIRMED",
+      "prototypeVerification": "NOT_CONNECTED",
+      "qualifiedSkillExecution": false,
+      "boardWrite": false,
+      "digest": "93c6842b87bef532c5506e0de764dccb3533aa82b9ee49900864cc845ad510e9"
+    },
+    "file": {
+      "artifactId": "art-5d492950-e3e5-4804-8441-94038b06ba05",
+      "versionId": "ver-c3104f28-5e71-43ef-a748-25099d90defd",
+      "versionNumber": 1,
+      "contentHash": "f13b8f9ded0cd2e9f0eb7d8fbeb49b741e785d69ac8f34abd3853c5fe0473ddf",
+      "markdown": "# 受控 Sprint 计划草案\n\n目标：R25 synthetic capacity draft\n\n期间 2026-11-01 至 2026-11-14；声明容量 20 小时；计划 4 小时；余量 16 小时。\n\n| 草案 | PRD需求 | 文字 | 声明估时h |\n|---|---|---|---|\n| R1 | R1 | R24 用户修订：保留原证据、优先级与指标，仅修改需求文字 | 4 |\n\n未纳入需求：无。\n\n来源文件 art-0183935f-269a-43d0-97e8-fb21a5c1feff / ver-e25bccd6-c4fb-4f61-ba20-bc10f7637735 / aa7e7e9415e8e949a80535547ffab0f65c734a3bda7568883a527ae21787a390，批准门 prd_gate-gate-1-review-21beb9c7fce1ff0acbcbbd8e3985c2c2232f9ebef4c872e1ca6311184b5c574a-r1。\n\n仅受控演练草案：估时由调用者声明、没有团队确认；未连接定稿原型；未执行合格S067/S076/S068/S070/S142，未形成真实团队承诺、未创建看板卡片、未启动外部分发。\n"
+    }
+  },
+  "invalidInstanceId": "69686ad9-ad63-4d71-9673-5f802bdb32e3",
+  "refreshSameFile": true,
+  "scope": "real browser/API/PG/native file; historical W029 controlled model, synthetic declared estimates; no qualified W030 Skills, prototype, real team confirmation or board write"
+}

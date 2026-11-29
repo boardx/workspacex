@@ -1,0 +1,8 @@
+Listing tests:
+  [release-product] › w029-browser-journey.spec.ts:16:5 › W029 direct role launch: real grants, four real approval confirmations, persisted PRD and reload
+  [r21-member-revise] › w029-member-journey.spec.ts:18:5 › D003 funded ordinary member W029: existing initiator gates, immutable PRD, method coordinates and other-member isolation
+  [r24-prd-user-revision] › w029-user-revision-journey.spec.ts:13:5 › W029 ordinary user edits actual file v2; old and unapproved references fail; normal G4 approves exact v2 and refresh
+  [r25-controlled-sprint] › w030-controlled-sprint-journey.spec.ts:15:5 › W030 controlled native Sprint draft from approved exact PRD persists after existing review and reopens; invalid source refuses
+  [r25-iam] › iam-candidate-journey.spec.ts:13:5 › D042 candidate: iam identity reachability with explicit deny, changed declared input and explicit unknown, immutable readback and denial
+  [r25-emissions] › emissions-candidate-journey.spec.ts:13:5 › D060 candidate: emissions activity-factor accounting with unit conversion, changed declared input and explicit unknown, immutable readback and denial
+Total: 6 tests in 6 files

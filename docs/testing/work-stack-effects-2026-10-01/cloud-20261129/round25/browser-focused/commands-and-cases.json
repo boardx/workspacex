@@ -1,0 +1,70 @@
+{
+  "round": "R25",
+  "baselineCommit": "d696b655e25a8c9a943a5bd6c37795dc60d588f3",
+  "firstBrowserCommit": "cb095ed3829f5a409866d4e529b8622ace7d1730",
+  "browserCommit": "eb8b1e907b586eb10e78d525abc3053d7a54b590",
+  "componentCommit": "50d8ac81bffad491951e8fb216997031287fec9c",
+  "sourceDifference": "d1b6 runtime source is byte-identical to component 50d8 and focused browser eb8b; later changes are two API test path literals, Sprint project setup test and focused test config only.",
+  "components": {
+    "files": 8,
+    "cases": 30,
+    "passed": 30,
+    "exitCode": 0,
+    "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round25/components.sh"
+  },
+  "browser": {
+    "cases": 6,
+    "files": 6,
+    "passed": 6,
+    "failed": 0,
+    "exitCode": 0,
+    "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round25/browser-focused.sh",
+    "cache": "All three runs unset seed and allocated fresh mktemp compiler caches; all real next builds/type checks and fresh isolated services, no service or compiler cache reuse",
+    "existingRegressionCases": 3,
+    "newBusinessCases": 3,
+    "setupAssertionsCountedAsCases": false
+  },
+  "typechecks": {
+    "apiExit": 0,
+    "webExit": 0
+  },
+  "formalRoleAcceptance": {
+    "numerator": 0,
+    "denominator": 64,
+    "percent": 0
+  },
+  "scope": "synthetic identities/data; W029 upstream historical controlled loopback; controlled Sprint arithmetic and native files only, no qualified W030 Skills, final prototype, real team estimates/commitment or board writes; no real CRM/external model verification/production release",
+  "secondBrowserCommit": "d1b6bb97af5f35f8ecddf17432272256f4dfc7a0",
+  "runtimeSourceCommit": "d1b6bb97af5f35f8ecddf17432272256f4dfc7a0",
+  "fullBrowserAttempts": [
+    {
+      "commit": "cb095ed3829f5a409866d4e529b8622ace7d1730",
+      "cases": 16,
+      "passed": 15,
+      "failed": 1,
+      "notRun": 0,
+      "exitCode": 1
+    },
+    {
+      "commit": "d1b6bb97af5f35f8ecddf17432272256f4dfc7a0",
+      "cases": 18,
+      "passed": 15,
+      "failed": 1,
+      "notRun": 2,
+      "exitCode": 1
+    }
+  ],
+  "developmentCoverage": {
+    "numerator": 36,
+    "denominator": 64,
+    "percent": 56.25
+  },
+  "apiLintExitCode": 0,
+  "baselineCheckExitCode": 0,
+  "evidencePredicateTests": {
+    "cases": 12,
+    "passed": 12,
+    "exitCode": 0,
+    "separateFromComponentAndBrowserCounts": true
+  }
+}

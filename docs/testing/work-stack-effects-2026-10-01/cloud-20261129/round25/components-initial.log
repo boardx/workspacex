@@ -1,0 +1,21 @@
+[stack-admission] load1=0.02 cores=5 perCore=0.00 running=0/2
+[test-isolation] id=run-mx1yk6ei-1fe4a89f-5be165eda965 db=wsx_5be165eda965198776cd compose=wsx-5be165eda965198776cd pg=20349 redis=21349 api=24349 web=25349 sandbox=26349 model=27349 deep-agent=28349 asr=29349 vision=30349 loopback-sandbox=31349 mail=19349
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] selection is DB-free (tests/support/db-free-tests.ts); skipping database setup
+ ✓ tests/work-content/prd-approval-readback.test.ts (1 test) 30ms
+ ✓ tests/work-content/controlled-sprint.test.ts (5 tests) 14ms
+
+ Test Files  2 passed (2)
+      Tests  6 passed (6)
+   Start at  14:52:22
+   Duration  3.89s (transform 1.93s, setup 17ms, collect 2.84s, tests 43ms, environment 0ms, prepare 128ms)
+
+[timing] bash -c pnpm --filter @repo/api exec vitest run tests/work-content/controlled-sprint.test.ts tests/work-content/prd-approval-readback.test.ts --maxWorkers=1 --minWorkers=1
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：5s
+  清理：0s
+  总计：5s

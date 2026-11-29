@@ -1,0 +1,9 @@
+{
+  "browserCommit": "cb095ed3829f5a409866d4e529b8622ace7d1730",
+  "cases": 16,
+  "passed": 15,
+  "failed": 1,
+  "exitCode": 1,
+  "failure": "Sprint precondition discovered source owner facilitator/host on default project; ordinary-project-member condition not met; no Sprint positive run counted",
+  "scope": "real fresh build and isolated browser/API/PG; historical W029 controlled model"
+}
