@@ -28,11 +28,11 @@
     "originalCatalog": 64,
     "engineeringMatrix": 60,
     "runtimeRoleSourceDefinitions": 7,
-    "specOnly": 38,
+    "specOnly": 36,
     "catalogOnly": 0,
     "localBusinessComponentsNotIntegrated": 0,
-    "candidateProductSourceDefinitions": 19,
-    "controlledCandidateProductJourneys": 19,
+    "candidateProductSourceDefinitions": 21,
+    "controlledCandidateProductJourneys": 21,
     "historicalOrdinaryChatSamples": 7,
     "controlledBusinessJourneys": 2,
     "realExternalValidated": 0,
@@ -1204,27 +1204,27 @@
         "roleRef": "D002",
         "caseStatus": "passed",
         "caseTitle": "D002 W001 v3: pinned Skill stages, independent review, saved brief and refresh; distribution held",
-        "sourceEvidence": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round20/browser-summary.json",
-        "codeCommit": "e065b0d4c81044aacd48e630181a43444cf2aed5",
-        "agentId": "agent-a9e5c494-116a-43f1-95ca-a531c24631ce",
-        "agentVersionId": "agent-version-9fef6598-8c4b-4e23-b2b4-9fa17cb7505e",
+        "sourceEvidence": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round21/browser-summary.json",
+        "codeCommit": "de5fb335982810b8ae31aed24cd9269d778e05ef",
+        "agentId": "agent-63f3c484-040c-4e18-9f14-a34e151ab13d",
+        "agentVersionId": "agent-version-72f30b5e-20be-4b88-ba01-528b996f4829",
         "businessInput": "请仅分析合成 Atlas 的首次导入反馈，不查询外部资料。",
         "workflow": {
           "key": "research-to-brief",
           "version": 3
         },
         "artifact": {
-          "artifactId": "art-a5d85a93-27b9-47e3-b7d8-2683da41482d",
-          "versionId": "ver-b7816970-ba6f-4d84-b47d-4ec898392e39",
+          "artifactId": "art-9cb15b9b-b30a-4a16-959f-735e86a7f28d",
+          "versionId": "ver-4ec04031-3f82-42fc-a5c3-4de8f0434a41",
           "versionNumber": 1,
-          "contentHash": "264660398c949956effebc0eb5234292ba09d3675bf820e742c375a4a72e604b",
+          "contentHash": "96422b82d7a25915e9a19eb404c8792b10118622d7eb78cbf4eb990ab579fed5",
           "markdown": "合成 Atlas 导入研究简报\n\n\n\n结论\n\n合成 Atlas 样本中，12 条反馈有 7 条涉及首次导入。\n来源：synthetic:cloud-r2-atlas；置信度：low\n\n\n\n风险\n"
         },
         "refresh": {
           "verified": true,
-          "artifactId": "art-a5d85a93-27b9-47e3-b7d8-2683da41482d",
-          "versionId": "ver-b7816970-ba6f-4d84-b47d-4ec898392e39",
-          "contentHash": "264660398c949956effebc0eb5234292ba09d3675bf820e742c375a4a72e604b",
+          "artifactId": "art-9cb15b9b-b30a-4a16-959f-735e86a7f28d",
+          "versionId": "ver-4ec04031-3f82-42fc-a5c3-4de8f0434a41",
+          "contentHash": "96422b82d7a25915e9a19eb404c8792b10118622d7eb78cbf4eb990ab579fed5",
           "evidenceMethod": "legacy passing browser case asserts exact refresh equality; see raw trace"
         },
         "upstream": "controlled",
@@ -1234,35 +1234,35 @@
         "dependencyVersions": [
           {
             "stableId": "S003",
-            "versionId": "skill-version-7f149ad4-7e91-43c9-90a8-786ee66bd69f",
+            "versionId": "skill-version-4f388310-d2b0-49a0-91af-b23aafdd185e",
             "semanticVersion": "1.0.0",
             "digest": "d7cd6813ec83886b461fc1530e10c400d30a004b91d0faef09ee485a68693e02",
             "digestKind": "runtime-instruction-sha256"
           },
           {
+            "stableId": "S171",
+            "versionId": "skill-version-51a6e442-38f8-42a6-b3e3-042b2a595691",
+            "semanticVersion": "1.0.0",
+            "digest": "716a6c7da8067029fea0c12c9143a4e9d919288d516bc3da08fdb2ddc67cb740",
+            "digestKind": "runtime-instruction-sha256"
+          },
+          {
             "stableId": "S020",
-            "versionId": "skill-version-52f82386-9220-4f18-aaec-9dde80fb50dc",
+            "versionId": "skill-version-43814e71-f452-4e6a-a3e3-76d4227d76be",
             "semanticVersion": "1.0.0",
             "digest": "40173344c9e95094b2d3d7f7dc5649b7d67762da4d55d773e047079f20b01fc8",
             "digestKind": "runtime-instruction-sha256"
           },
           {
             "stableId": "S063",
-            "versionId": "skill-version-9d941304-53c0-4e96-826c-a7ccee53c433",
+            "versionId": "skill-version-7f8d1be2-4e50-4596-9618-94547b0d3208",
             "semanticVersion": "1.0.0",
             "digest": "414b9c0be8495d0f085756fec633162b5806a1afad7d68bfd6788ca198d2672e",
             "digestKind": "runtime-instruction-sha256"
           },
           {
-            "stableId": "S171",
-            "versionId": "skill-version-606368ac-5a85-463a-89f2-d8fe2221838b",
-            "semanticVersion": "1.0.0",
-            "digest": "716a6c7da8067029fea0c12c9143a4e9d919288d516bc3da08fdb2ddc67cb740",
-            "digestKind": "runtime-instruction-sha256"
-          },
-          {
             "stableId": "S010",
-            "versionId": "skill-version-fe2c9f3d-5728-495d-9d31-fbed5729f0ed",
+            "versionId": "skill-version-6028fbac-1389-4991-a98f-d7e1a4cec12a",
             "semanticVersion": "1.0.0",
             "digest": "42f48e5ccdcbad75b4b66847b855719e08a07e934145d941b9d7c4d1a8dcdea1",
             "digestKind": "runtime-instruction-sha256"
@@ -1275,7 +1275,7 @@
             {
               "stable_id": "S169",
               "channel": "candidate",
-              "id": "skill-version-83986dcf-75e2-4375-838f-0beac75f9e78",
+              "id": "skill-version-7c1a759a-b569-4657-aefd-8be6551959a5",
               "semantic_label": "1.0.0",
               "content_digest": "4c2802003b71663d045964899e3e0c62f003758ba8cf60cf79925e6e6d00c3c7",
               "gate_status": {
@@ -1318,7 +1318,7 @@
                   }
                 ],
                 "stableId": "S169",
-                "decidedAt": "2026-11-29T11:11:51.796Z",
+                "decidedAt": "2026-11-29T12:02:06.481Z",
                 "scriptVersion": "lint-work-stack-gates-1.0.3",
                 "subjectPassed": null,
                 "baselinePassed": null,
@@ -1332,7 +1332,7 @@
             {
               "stable_id": "S003",
               "channel": "candidate",
-              "id": "skill-version-7f149ad4-7e91-43c9-90a8-786ee66bd69f",
+              "id": "skill-version-4f388310-d2b0-49a0-91af-b23aafdd185e",
               "semantic_label": "1.0.0",
               "content_digest": "180e71f8e550429926ae8aacd543de0404efdd6c76c2f3b54ff7ce34a36a0cf5",
               "gate_status": {
@@ -1375,7 +1375,7 @@
                   }
                 ],
                 "stableId": "S003",
-                "decidedAt": "2026-11-29T11:11:51.796Z",
+                "decidedAt": "2026-11-29T12:02:06.481Z",
                 "scriptVersion": "lint-work-stack-gates-1.0.3",
                 "subjectPassed": null,
                 "baselinePassed": null,
@@ -3718,25 +3718,25 @@
       "businessJourney": {
         "roleRef": "D003",
         "originalId": "human/03",
-        "agentId": "agent-61813696-7dca-4649-82be-c0c1b2dd725c",
-        "agentVersionId": "agent-version-b36b5a63-a0f0-4cfb-b3c7-205c06a59479",
+        "agentId": "agent-c76ce799-2254-4e2d-bae8-8c32392df782",
+        "agentVersionId": "agent-version-e7ea48c2-f1a2-436c-b829-be535de18b5a",
         "businessInput": "请仅为合成 Atlas 项目定义减少重复填写的问题与PRD，不查询外部资料",
         "workflow": {
           "key": "problem-to-prd",
           "version": 2
         },
         "artifact": {
-          "artifactId": "art-fc985232-475f-4bbb-adc6-cbaf7bb90b89",
-          "versionId": "ver-5ad4e197-be31-459f-a595-d8c6ea51b9f0",
+          "artifactId": "art-7d3a2fad-6415-4b96-98ba-efe8374821f8",
+          "versionId": "ver-b26442b2-82ae-4c2c-adc8-724de427dca6",
           "versionNumber": 1,
-          "contentHash": "275f510501c738d4000b2653cf5f88f2e72f42c21e13a09ef493320b6f113c15",
-          "markdown": "# 需求评审提效 PRD\n\n## 问题陈述\n团队在需求评审中反复返工，需要一份统一的问题定义与验收口径。\n来源：loopback:frame；置信度：medium\n\n## 需求\n- R1 [P0] 支持在评审前自动汇总需求背景、影响范围与验收标准。\n\n## 衡量指标\n- 评审返工率：每个需求在评审中被退回修改的次数，目标下降 30%。\n"
+          "contentHash": "ab05160a4292d91486b284eb5fc796236f0ff6b74deee0c51bdbd4811c822c98",
+          "markdown": "# 需求评审提效 PRD（合成修订）\n\n## 问题陈述\n团队在需求评审中反复返工，需要一份统一的问题定义与验收口径。\n来源：loopback:frame；置信度：medium\n\n## 需求\n- R1 [P0] 合成修订标记：支持在评审前汇总需求背景、影响范围与验收标准，并保留指标复核。\n\n## 衡量指标\n- 评审返工率：每个需求在评审中被退回修改的次数，目标下降 30%。\n"
         },
         "refresh": {
           "verified": true,
-          "artifactId": "art-fc985232-475f-4bbb-adc6-cbaf7bb90b89",
-          "versionId": "ver-5ad4e197-be31-459f-a595-d8c6ea51b9f0",
-          "contentHash": "275f510501c738d4000b2653cf5f88f2e72f42c21e13a09ef493320b6f113c15"
+          "artifactId": "art-7d3a2fad-6415-4b96-98ba-efe8374821f8",
+          "versionId": "ver-b26442b2-82ae-4c2c-adc8-724de427dca6",
+          "contentHash": "ab05160a4292d91486b284eb5fc796236f0ff6b74deee0c51bdbd4811c822c98"
         },
         "upstream": "controlled",
         "actorRole": "ordinary-member",
@@ -3744,7 +3744,7 @@
         "isolationDenialEvidence": [
           {
             "scope": "same-org other ordinary member",
-            "path": "/workflow-instances/3ab1870e-e34b-4baa-beca-079a3ca30323",
+            "path": "/workflow-instances/5e5f5b26-9c30-426e-bcb2-ae08b1ff1dc4",
             "status": 404,
             "body": {
               "code": "workflow_not_found",
@@ -3753,7 +3753,7 @@
           },
           {
             "scope": "same-org other ordinary member",
-            "path": "/workflow-instances/3ab1870e-e34b-4baa-beca-079a3ca30323/output",
+            "path": "/workflow-instances/5e5f5b26-9c30-426e-bcb2-ae08b1ff1dc4/output",
             "status": 404,
             "body": {
               "code": "workflow_not_found",
@@ -3772,35 +3772,35 @@
         "dependencyVersions": [
           {
             "stableId": "S064",
-            "versionId": "skill-version-4fc39f80-4711-418b-872c-fa6d383b07b4",
+            "versionId": "skill-version-107a4d9e-6e5f-4b30-9c00-da506158d83f",
             "semanticVersion": "1.0.0",
             "digest": "3138587d36650bc589506d2b15e3be032a687d41fd0597533a0e35289889941b",
             "digestKind": "immutable-skill-package-content-digest"
           },
           {
             "stableId": "S065",
-            "versionId": "skill-version-dab362d8-855c-4c90-98a7-fab39a7a01df",
+            "versionId": "skill-version-67f21551-fffe-4278-baf6-9544163589b1",
             "semanticVersion": "1.0.0",
             "digest": "de1e4ef8a4ca3564fb2d204c2348daa3b1bc080b10eba5cba78205ce2234c5c2",
             "digestKind": "immutable-skill-package-content-digest"
           },
           {
             "stableId": "S067",
-            "versionId": "skill-version-c82ff69d-4f08-4717-9634-2353cdaba4bf",
+            "versionId": "skill-version-6e6b5445-225f-4b6b-b206-ec798e48f585",
             "semanticVersion": "1.0.0",
             "digest": "585192c7c41ce9e21a5d00ba37469093749fee43512f28c5ac84aeda84ff0059",
             "digestKind": "immutable-skill-package-content-digest"
           },
           {
             "stableId": "S068",
-            "versionId": "skill-version-e8cc7db7-d6f3-4a99-a008-739951520396",
+            "versionId": "skill-version-bc5356d7-1f70-4843-a3aa-db3c5ddc41a9",
             "semanticVersion": "1.0.0",
             "digest": "909f5d5d2c64e58aac5f6e825eabf278e8599dd2fa46a99f14e55a2b92092512",
             "digestKind": "immutable-skill-package-content-digest"
           },
           {
             "stableId": "S162",
-            "versionId": "skill-version-1fbedbe3-dcff-4949-b971-ef7775fb24e4",
+            "versionId": "skill-version-16523358-8253-4895-8233-5e9cba2c5884",
             "semanticVersion": "1.0.0",
             "digest": "a7a8895bd832b66c5c4e74f0a8f69b12ab1d1546d18dc208f4b46a86d82146a3",
             "digestKind": "immutable-skill-package-content-digest"
@@ -3818,31 +3818,31 @@
           {
             "gateId": "frame_gate-gate-1",
             "stageId": "frame_gate",
-            "decidedBy": "user-fullstack-guided-research-ew-84367d1a-3599a00c43f6"
+            "decidedBy": "user-fullstack-guided-research-y6-ef86d184-1223e42a9c3b"
           },
           {
             "gateId": "target_gate-gate-1",
             "stageId": "target_gate",
-            "decidedBy": "user-fullstack-guided-research-ew-84367d1a-3599a00c43f6"
+            "decidedBy": "user-fullstack-guided-research-y6-ef86d184-1223e42a9c3b"
           },
           {
             "gateId": "solution_gate-gate-1",
             "stageId": "solution_gate",
-            "decidedBy": "user-fullstack-guided-research-ew-84367d1a-3599a00c43f6"
+            "decidedBy": "user-fullstack-guided-research-y6-ef86d184-1223e42a9c3b"
           },
           {
             "gateId": "prd_gate-gate-1",
             "stageId": "prd_gate",
-            "decidedBy": "user-fullstack-guided-research-ew-84367d1a-3599a00c43f6"
+            "decidedBy": "user-fullstack-guided-research-y6-ef86d184-1223e42a9c3b"
           }
         ],
         "persisted": {
           "instance": {
-            "id": "3ab1870e-e34b-4baa-beca-079a3ca30323",
-            "org_id": "org-fullstack-ew-84367d1a-3599a00c43f6",
-            "agent_id": "agent-61813696-7dca-4649-82be-c0c1b2dd725c",
-            "agent_version_id": "agent-version-b36b5a63-a0f0-4cfb-b3c7-205c06a59479",
-            "initiator_user_id": "user-fullstack-guided-research-ew-84367d1a-3599a00c43f6",
+            "id": "5e5f5b26-9c30-426e-bcb2-ae08b1ff1dc4",
+            "org_id": "org-fullstack-y6-ef86d184-1223e42a9c3b",
+            "agent_id": "agent-c76ce799-2254-4e2d-bae8-8c32392df782",
+            "agent_version_id": "agent-version-e7ea48c2-f1a2-436c-b829-be535de18b5a",
+            "initiator_user_id": "user-fullstack-guided-research-y6-ef86d184-1223e42a9c3b",
             "pinned_skills": [
               {
                 "stageId": "frame",
@@ -3888,46 +3888,372 @@
             {
               "stable_id": "S064",
               "semantic_version": "1.0.0",
-              "version_id": "skill-version-4fc39f80-4711-418b-872c-fa6d383b07b4",
+              "version_id": "skill-version-107a4d9e-6e5f-4b30-9c00-da506158d83f",
               "content_digest": "3138587d36650bc589506d2b15e3be032a687d41fd0597533a0e35289889941b"
             },
             {
               "stable_id": "S065",
               "semantic_version": "1.0.0",
-              "version_id": "skill-version-dab362d8-855c-4c90-98a7-fab39a7a01df",
+              "version_id": "skill-version-67f21551-fffe-4278-baf6-9544163589b1",
               "content_digest": "de1e4ef8a4ca3564fb2d204c2348daa3b1bc080b10eba5cba78205ce2234c5c2"
             },
             {
               "stable_id": "S067",
               "semantic_version": "1.0.0",
-              "version_id": "skill-version-c82ff69d-4f08-4717-9634-2353cdaba4bf",
+              "version_id": "skill-version-6e6b5445-225f-4b6b-b206-ec798e48f585",
               "content_digest": "585192c7c41ce9e21a5d00ba37469093749fee43512f28c5ac84aeda84ff0059"
             },
             {
               "stable_id": "S068",
               "semantic_version": "1.0.0",
-              "version_id": "skill-version-e8cc7db7-d6f3-4a99-a008-739951520396",
+              "version_id": "skill-version-bc5356d7-1f70-4843-a3aa-db3c5ddc41a9",
               "content_digest": "909f5d5d2c64e58aac5f6e825eabf278e8599dd2fa46a99f14e55a2b92092512"
             },
             {
               "stable_id": "S162",
               "semantic_version": "1.0.0",
-              "version_id": "skill-version-1fbedbe3-dcff-4949-b971-ef7775fb24e4",
+              "version_id": "skill-version-16523358-8253-4895-8233-5e9cba2c5884",
               "content_digest": "a7a8895bd832b66c5c4e74f0a8f69b12ab1d1546d18dc208f4b46a86d82146a3"
             }
           ],
           "wallets": [
             {
               "owner_type": "user",
-              "owner_id": "user-fullstack-guided-research-ew-84367d1a-3599a00c43f6",
+              "owner_id": "user-fullstack-guided-research-y6-ef86d184-1223e42a9c3b",
               "balance": "19999.76"
+            }
+          ],
+          "stageOutputs": [
+            {
+              "stage_id": "prioritize",
+              "attempt": 1,
+              "output_id": "659cffe9-9ff9-4521-83c5-41a8c8501f78",
+              "content": {
+                "output": {
+                  "kpis": [
+                    {
+                      "name": "评审返工率",
+                      "definition": "每个需求在评审中被退回修改的次数，目标下降 30%。"
+                    }
+                  ],
+                  "skill": "S068@1.0.0",
+                  "title": "需求评审提效 PRD（合成草稿）",
+                  "ranking": [
+                    {
+                      "id": "R1",
+                      "priority": "P0"
+                    }
+                  ],
+                  "stageId": "prioritize",
+                  "loopback": true,
+                  "confidence": "medium",
+                  "evidenceRefs": [
+                    "loopback:prioritize"
+                  ],
+                  "requirements": [
+                    {
+                      "id": "R1",
+                      "text": "合成草稿标记：支持在评审前自动汇总需求背景、影响范围与验收标准。"
+                    }
+                  ],
+                  "problemStatement": "团队在需求评审中反复返工，需要一份统一的问题定义与验收口径。"
+                },
+                "stageId": "prioritize",
+                "workflowId": "W029",
+                "pinnedSkills": [
+                  "S068@1.0.0"
+                ]
+              }
+            },
+            {
+              "stage_id": "draft",
+              "attempt": 1,
+              "output_id": "824f827d-6233-4b99-8331-7a991d6ed717",
+              "content": {
+                "output": {
+                  "kpis": [
+                    {
+                      "name": "评审返工率",
+                      "definition": "每个需求在评审中被退回修改的次数，目标下降 30%。"
+                    }
+                  ],
+                  "skill": "S067@1.0.0",
+                  "title": "需求评审提效 PRD（合成草稿）",
+                  "ranking": [
+                    {
+                      "id": "R1",
+                      "priority": "P0"
+                    }
+                  ],
+                  "stageId": "draft",
+                  "loopback": true,
+                  "confidence": "medium",
+                  "evidenceRefs": [
+                    "loopback:draft"
+                  ],
+                  "requirements": [
+                    {
+                      "id": "R1",
+                      "text": "合成草稿标记：支持在评审前自动汇总需求背景、影响范围与验收标准。"
+                    }
+                  ],
+                  "problemStatement": "团队在需求评审中反复返工，需要一份统一的问题定义与验收口径。"
+                },
+                "stageId": "draft",
+                "workflowId": "W029",
+                "pinnedSkills": [
+                  "S067@1.0.0"
+                ]
+              }
+            },
+            {
+              "stage_id": "persist",
+              "attempt": 1,
+              "output_id": "4e79df17-cf44-4f60-a152-09998addbba5",
+              "content": {
+                "prd": {
+                  "kind": "prd",
+                  "title": "需求评审提效 PRD（合成修订）",
+                  "digest": "0014d320c1e426aeca7074cb4b97bfda133e068f4911ffd38827f8b44f254073",
+                  "metrics": [
+                    {
+                      "name": "评审返工率",
+                      "definition": "每个需求在评审中被退回修改的次数，目标下降 30%。"
+                    }
+                  ],
+                  "problem": {
+                    "text": "团队在需求评审中反复返工，需要一份统一的问题定义与验收口径。",
+                    "claimId": "problem",
+                    "confidence": "medium",
+                    "evidenceRefs": [
+                      "loopback:frame"
+                    ]
+                  },
+                  "requirements": [
+                    {
+                      "id": "R1",
+                      "text": "合成修订标记：支持在评审前汇总需求背景、影响范围与验收标准，并保留指标复核。",
+                      "priority": "P0"
+                    }
+                  ]
+                },
+                "file": {
+                  "versionId": "ver-b26442b2-82ae-4c2c-adc8-724de427dca6",
+                  "artifactId": "art-7d3a2fad-6415-4b96-98ba-efe8374821f8",
+                  "contentHash": "ab05160a4292d91486b284eb5fc796236f0ff6b74deee0c51bdbd4811c822c98",
+                  "versionNumber": 1,
+                  "materializedKeys": [
+                    "org-fullstack-y6-ef86d184-1223e42a9c3b/artifacts/art-7d3a2fad-6415-4b96-98ba-efe8374821f8/v1/content.md",
+                    "org-fullstack-y6-ef86d184-1223e42a9c3b/artifacts/art-7d3a2fad-6415-4b96-98ba-efe8374821f8/v1/provenance.json"
+                  ]
+                },
+                "stageId": "persist",
+                "workflowId": "W029",
+                "artifactRef": "/workflow-instances/5e5f5b26-9c30-426e-bcb2-ae08b1ff1dc4/output",
+                "prdSelection": {
+                  "sources": [
+                    {
+                      "attempt": 1,
+                      "stageId": "frame",
+                      "outputId": "a52eb74b-1ee0-4fc0-9312-61de3819866b",
+                      "pinnedSkills": [
+                        {
+                          "version": "1.0.0",
+                          "stableId": "S064"
+                        }
+                      ],
+                      "serializedOutputDigest": "591029fb1a29014c2536f53e07ddac648ec2c91df2b7bebd15887cc07fb2b8cc"
+                    },
+                    {
+                      "attempt": 1,
+                      "stageId": "prioritize",
+                      "outputId": "659cffe9-9ff9-4521-83c5-41a8c8501f78",
+                      "pinnedSkills": [
+                        {
+                          "version": "1.0.0",
+                          "stableId": "S068"
+                        }
+                      ],
+                      "serializedOutputDigest": "60a24441a1b78cc9142807f941c3d0ecef705b63d24c4770d1020d55e98839e2"
+                    },
+                    {
+                      "attempt": 1,
+                      "stageId": "draft",
+                      "outputId": "824f827d-6233-4b99-8331-7a991d6ed717",
+                      "pinnedSkills": [
+                        {
+                          "version": "1.0.0",
+                          "stableId": "S067"
+                        }
+                      ],
+                      "serializedOutputDigest": "f07fca272afffb165b289f0061dc7e90e4ea820e57b2b7fb07e830d8fd283288"
+                    },
+                    {
+                      "attempt": 1,
+                      "stageId": "revise",
+                      "outputId": "5d0128e9-5db2-4847-ad0a-749943cf05e2",
+                      "pinnedSkills": [
+                        {
+                          "version": "1.0.0",
+                          "stableId": "S067"
+                        }
+                      ],
+                      "serializedOutputDigest": "d47ec7c90bc868083916bd3d503bb8a3af352e10560c6c7b9901174fa6042397"
+                    },
+                    {
+                      "attempt": 1,
+                      "stageId": "kpi",
+                      "outputId": "f72e0197-a239-486b-8f15-658eb9448e3e",
+                      "pinnedSkills": [
+                        {
+                          "version": "1.0.0",
+                          "stableId": "S162"
+                        }
+                      ],
+                      "serializedOutputDigest": "2b53d531a977739840d07845b1a0e5925c0617a3bc65eda82dbf0ba89df48ff3"
+                    }
+                  ],
+                  "sourceStage": "revise",
+                  "pinnedSkills": [
+                    {
+                      "version": "1.0.0",
+                      "stableId": "S067"
+                    }
+                  ],
+                  "draftFallback": false,
+                  "semanticSupportVerified": false
+                }
+              }
+            },
+            {
+              "stage_id": "frame",
+              "attempt": 1,
+              "output_id": "a52eb74b-1ee0-4fc0-9312-61de3819866b",
+              "content": {
+                "output": {
+                  "kpis": [
+                    {
+                      "name": "评审返工率",
+                      "definition": "每个需求在评审中被退回修改的次数，目标下降 30%。"
+                    }
+                  ],
+                  "skill": "S064@1.0.0",
+                  "title": "需求评审提效 PRD（合成草稿）",
+                  "ranking": [
+                    {
+                      "id": "R1",
+                      "priority": "P0"
+                    }
+                  ],
+                  "stageId": "frame",
+                  "loopback": true,
+                  "confidence": "medium",
+                  "evidenceRefs": [
+                    "loopback:frame"
+                  ],
+                  "requirements": [
+                    {
+                      "id": "R1",
+                      "text": "合成草稿标记：支持在评审前自动汇总需求背景、影响范围与验收标准。"
+                    }
+                  ],
+                  "problemStatement": "团队在需求评审中反复返工，需要一份统一的问题定义与验收口径。"
+                },
+                "stageId": "frame",
+                "workflowId": "W029",
+                "pinnedSkills": [
+                  "S064@1.0.0"
+                ]
+              }
+            },
+            {
+              "stage_id": "kpi",
+              "attempt": 1,
+              "output_id": "f72e0197-a239-486b-8f15-658eb9448e3e",
+              "content": {
+                "output": {
+                  "kpis": [
+                    {
+                      "name": "评审返工率",
+                      "definition": "每个需求在评审中被退回修改的次数，目标下降 30%。"
+                    }
+                  ],
+                  "skill": "S162@1.0.0",
+                  "title": "需求评审提效 PRD（合成草稿）",
+                  "ranking": [
+                    {
+                      "id": "R1",
+                      "priority": "P0"
+                    }
+                  ],
+                  "stageId": "kpi",
+                  "loopback": true,
+                  "confidence": "medium",
+                  "evidenceRefs": [
+                    "loopback:kpi"
+                  ],
+                  "requirements": [
+                    {
+                      "id": "R1",
+                      "text": "合成草稿标记：支持在评审前自动汇总需求背景、影响范围与验收标准。"
+                    }
+                  ],
+                  "problemStatement": "团队在需求评审中反复返工，需要一份统一的问题定义与验收口径。"
+                },
+                "stageId": "kpi",
+                "workflowId": "W029",
+                "pinnedSkills": [
+                  "S162@1.0.0"
+                ]
+              }
+            },
+            {
+              "stage_id": "revise",
+              "attempt": 1,
+              "output_id": "5d0128e9-5db2-4847-ad0a-749943cf05e2",
+              "content": {
+                "output": {
+                  "kpis": [
+                    {
+                      "name": "评审返工率",
+                      "definition": "每个需求在评审中被退回修改的次数，目标下降 30%。"
+                    }
+                  ],
+                  "skill": "S067@1.0.0",
+                  "title": "需求评审提效 PRD（合成修订）",
+                  "ranking": [
+                    {
+                      "id": "R1",
+                      "priority": "P0"
+                    }
+                  ],
+                  "stageId": "revise",
+                  "loopback": true,
+                  "confidence": "medium",
+                  "evidenceRefs": [
+                    "loopback:revise"
+                  ],
+                  "requirements": [
+                    {
+                      "id": "R1",
+                      "text": "合成修订标记：支持在评审前汇总需求背景、影响范围与验收标准，并保留指标复核。"
+                    }
+                  ],
+                  "problemStatement": "团队在需求评审中反复返工，需要一份统一的问题定义与验收口径。"
+                },
+                "stageId": "revise",
+                "workflowId": "W029",
+                "pinnedSkills": [
+                  "S067@1.0.0"
+                ]
+              }
             }
           ]
         },
         "scope": "Real member UI/API/PG, current workflow_initiator allowSelfApproval policy, legitimate finite synthetic test wallet; controlled model only; no S0671.1 runtime/G3/G5/professional/release claim. Runtime pins store semantics, exact DB candidates recorded; ambiguous candidates never assigned a fabricated versionId.",
         "caseStatus": "passed",
-        "sourceEvidence": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round20/browser-summary.json",
-        "codeCommit": "e065b0d4c81044aacd48e630181a43444cf2aed5"
+        "sourceEvidence": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round21/browser-summary.json",
+        "codeCommit": "de5fb335982810b8ae31aed24cd9269d778e05ef"
       },
       "businessAssessment": {
         "technicalStatus": "CONTROLLED_TECHNICAL_PASS",
@@ -3940,8 +4266,8 @@
       },
       "permissionBoundaryEvidence": {
         "status": "passed",
-        "source": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round20/browser-summary.json",
-        "codeCommit": "e065b0d4c81044aacd48e630181a43444cf2aed5",
+        "source": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round21/browser-summary.json",
+        "codeCommit": "de5fb335982810b8ae31aed24cd9269d778e05ef",
         "scope": "D003/W001 expected403; not W029 ordinary-member initiation"
       },
       "configurationEvidence": null,
@@ -4605,8 +4931,8 @@
       },
       "permissionBoundaryEvidence": {
         "status": "passed",
-        "source": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round20/browser-summary.json",
-        "codeCommit": "e065b0d4c81044aacd48e630181a43444cf2aed5",
+        "source": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round21/browser-summary.json",
+        "codeCommit": "de5fb335982810b8ae31aed24cd9269d778e05ef",
         "scope": "management403/other-workspace record404; not CRM row filtering"
       },
       "configurationEvidence": {
@@ -19057,17 +19383,397 @@
       "mission": "授信材料、财务、风险、条款、信用判断支持",
       "roadmapSourceRow": 52,
       "masterSourceRow": 52,
-      "sourceState": "SPEC_ONLY",
+      "sourceState": "CANDIDATE_PRODUCT_IMPLEMENTATION",
       "localBusinessComponent": null,
-      "candidateProductDefinition": null,
-      "candidateProductAssessment": {
-        "technicalStatus": "NOT_RUN",
-        "readiness": "BLOCKED",
-        "reasons": [
-          "NO_CANDIDATE_PRODUCT_EVIDENCE"
+      "candidateProductDefinition": {
+        "entry": "/agent -> /work-stack/credit",
+        "executor": {
+          "id": "work-stack/D051/credit-covenants",
+          "roleRef": "D051",
+          "version": "1.0.1",
+          "sourceDigest": "857db1d13b847d3ce161a9556f7741a553c1b4198c0cdb8dcff60514d75ee432",
+          "adapterDigest": "0840edefcaa4b248d01b5c6e313c169d6eeb9c8a388e08b072404f48ceb43669",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+          "kind": "repository-native-component",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL"
+        },
+        "officialAgentInstalled": false,
+        "qualifiedSkill": false,
+        "sourcePaths": [
+          "packages/contracts/src/credit-candidates.ts",
+          "apps/api/src/infrastructure/work-content/pg-credit-candidates.ts",
+          "apps/api/src/domain/work-content/credit-covenants.ts",
+          "apps/web/app/work-stack/credit/page.tsx"
         ]
       },
-      "candidateProductEvidence": null,
+      "candidateProductAssessment": {
+        "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "OFFICIAL_ROLE_INSTALLATION_AND_SKILL_QUALIFICATION_NOT_ESTABLISHED"
+        ]
+      },
+      "candidateProductEvidence": {
+        "caseStatus": "passed",
+        "source": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round21/browser-summary.json",
+        "codeCommit": "de5fb335982810b8ae31aed24cd9269d778e05ef",
+        "data": {
+          "roleRef": "D051",
+          "originalId": "human/51",
+          "candidateOnly": true,
+          "officialAgentInstalled": false,
+          "qualifiedSkill": false,
+          "nativeAgentSession": false,
+          "first": {
+            "artifactId": "5e58860b-dfc0-4090-b21a-9b84785346fb",
+            "versionId": "01b176b6-11f4-408a-baf5-6b25d8eb1022",
+            "versionNumber": 1,
+            "contentHash": "4f7b0b273db357bcbb8b2c7f730001f89bdf8afa2d90e3fe2bd0a26f22cdd399",
+            "run": {
+              "schemaVersion": 1,
+              "roleRef": "D051",
+              "originalId": "human/51",
+              "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+              "executor": {
+                "id": "work-stack/D051/credit-covenants",
+                "roleRef": "D051",
+                "version": "1.0.1",
+                "sourceDigest": "857db1d13b847d3ce161a9556f7741a553c1b4198c0cdb8dcff60514d75ee432",
+                "adapterDigest": "0840edefcaa4b248d01b5c6e313c169d6eeb9c8a388e08b072404f48ceb43669",
+                "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+                "kind": "repository-native-component",
+                "skillQualification": "NOT_A_QUALIFIED_SKILL"
+              },
+              "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+              "actorId": "user-fullstack-member-y6-ef86d184-1223e42a9c3b",
+              "input": {
+                "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+                "sourceProjectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+                "syntheticOnly": true,
+                "label": "synthetic-credit",
+                "sources": [
+                  {
+                    "id": "source-1",
+                    "sourceProjectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+                    "sourceRef": "synthetic:source-1"
+                  }
+                ],
+                "currency": "CNY",
+                "periods": [
+                  {
+                    "id": "year-1",
+                    "operatingCash": 150,
+                    "maintenanceCapex": 30,
+                    "debtService": 100,
+                    "minimumDscr": 1.3
+                  }
+                ],
+                "roleRef": "D051",
+                "executorVersion": "1.0.1",
+                "executorDigest": "857db1d13b847d3ce161a9556f7741a553c1b4198c0cdb8dcff60514d75ee432"
+              },
+              "inputDigest": "707aade9207d4c183829c0567ba421a4c9ba1da54dcf4bda2ee9ee9be523d93f",
+              "markdown": "# 偿债覆盖与契约余量（D051，合成、待复核）\n\nsynthetic-credit；币种 CNY。可用于偿债现金=经营现金-维持性资本支出；DSCR=可用于偿债现金/同期债务服务。最低DSCR由输入声明，不是平台授信政策。\n\n| 期间 | 可用于偿债现金 | DSCR | 所需现金 | 现金余量 | 状态 |\n|---|---|---|---|---|---|\n| year-1 | 120 | 1.2 | 130 | -10 | declared-covenant-shortfall |\n\n未知现金或条款保留未知；零债务服务不补为无限覆盖。负现金和负余量保留。未验证财报、授信风险、抵押品、真实贷款条款或专业信用判断；不建议借贷、不批准或写入任何金融系统。\n",
+              "markdownDigest": "709dbf73514688012d15ad6ab73d88cff6adc1066907cddebb94b0e7d28c4cdd",
+              "reviewRequired": true,
+              "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+              "createdAt": "2026-11-29T12:03:28.763Z"
+            }
+          },
+          "corrected": {
+            "artifactId": "699c3cd0-ea95-47c8-94b1-e20c1ea815b9",
+            "versionId": "9dd63af6-4972-41e9-9e8f-cda26ed754e8",
+            "versionNumber": 1,
+            "contentHash": "f5ba1dd39100a8c2e5fb3fc102265145d908bb6915dab47951c237b1ba9dd60f",
+            "run": {
+              "schemaVersion": 1,
+              "roleRef": "D051",
+              "originalId": "human/51",
+              "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+              "executor": {
+                "id": "work-stack/D051/credit-covenants",
+                "roleRef": "D051",
+                "version": "1.0.1",
+                "sourceDigest": "857db1d13b847d3ce161a9556f7741a553c1b4198c0cdb8dcff60514d75ee432",
+                "adapterDigest": "0840edefcaa4b248d01b5c6e313c169d6eeb9c8a388e08b072404f48ceb43669",
+                "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+                "kind": "repository-native-component",
+                "skillQualification": "NOT_A_QUALIFIED_SKILL"
+              },
+              "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+              "actorId": "user-fullstack-member-y6-ef86d184-1223e42a9c3b",
+              "input": {
+                "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+                "sourceProjectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+                "syntheticOnly": true,
+                "label": "synthetic-credit",
+                "sources": [
+                  {
+                    "id": "source-1",
+                    "sourceProjectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+                    "sourceRef": "synthetic:source-1"
+                  }
+                ],
+                "currency": "CNY",
+                "periods": [
+                  {
+                    "id": "year-1",
+                    "operatingCash": 180,
+                    "maintenanceCapex": 30,
+                    "debtService": 100,
+                    "minimumDscr": 1.3
+                  }
+                ],
+                "roleRef": "D051",
+                "executorVersion": "1.0.1",
+                "executorDigest": "857db1d13b847d3ce161a9556f7741a553c1b4198c0cdb8dcff60514d75ee432"
+              },
+              "inputDigest": "37824c06c3492b2619fcbf4bda45564aaf1ccc8c0541bfa3af8466ec65260ef9",
+              "markdown": "# 偿债覆盖与契约余量（D051，合成、待复核）\n\nsynthetic-credit；币种 CNY。可用于偿债现金=经营现金-维持性资本支出；DSCR=可用于偿债现金/同期债务服务。最低DSCR由输入声明，不是平台授信政策。\n\n| 期间 | 可用于偿债现金 | DSCR | 所需现金 | 现金余量 | 状态 |\n|---|---|---|---|---|---|\n| year-1 | 150 | 1.5 | 130 | 20 | declared-covenant-met |\n\n未知现金或条款保留未知；零债务服务不补为无限覆盖。负现金和负余量保留。未验证财报、授信风险、抵押品、真实贷款条款或专业信用判断；不建议借贷、不批准或写入任何金融系统。\n",
+              "markdownDigest": "09cda8f40c183cd4b9ecff156b3ca36ea5ae0e266e5f00f7fca6904170260196",
+              "reviewRequired": true,
+              "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+              "createdAt": "2026-11-29T12:03:29.820Z"
+            }
+          },
+          "negative": {
+            "artifactId": "88fc0a5c-11cb-4443-85a2-5cdf232e0f5f",
+            "versionId": "061027dc-774f-4a2c-8fd7-ffc5e79a54f2",
+            "versionNumber": 1,
+            "contentHash": "b010a2a230a9725aa69da422fa8e0d0dd648525a82d09f7e47905714b7fa810f",
+            "run": {
+              "schemaVersion": 1,
+              "roleRef": "D051",
+              "originalId": "human/51",
+              "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+              "executor": {
+                "id": "work-stack/D051/credit-covenants",
+                "roleRef": "D051",
+                "version": "1.0.1",
+                "sourceDigest": "857db1d13b847d3ce161a9556f7741a553c1b4198c0cdb8dcff60514d75ee432",
+                "adapterDigest": "0840edefcaa4b248d01b5c6e313c169d6eeb9c8a388e08b072404f48ceb43669",
+                "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+                "kind": "repository-native-component",
+                "skillQualification": "NOT_A_QUALIFIED_SKILL"
+              },
+              "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+              "actorId": "user-fullstack-member-y6-ef86d184-1223e42a9c3b",
+              "input": {
+                "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+                "sourceProjectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+                "syntheticOnly": true,
+                "label": "synthetic-credit",
+                "sources": [
+                  {
+                    "id": "source-1",
+                    "sourceProjectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+                    "sourceRef": "synthetic:source-1"
+                  }
+                ],
+                "currency": "CNY",
+                "periods": [
+                  {
+                    "id": "year-1",
+                    "operatingCash": null,
+                    "maintenanceCapex": 30,
+                    "debtService": 100,
+                    "minimumDscr": 1.3
+                  }
+                ],
+                "roleRef": "D051",
+                "executorVersion": "1.0.1",
+                "executorDigest": "857db1d13b847d3ce161a9556f7741a553c1b4198c0cdb8dcff60514d75ee432"
+              },
+              "inputDigest": "49de01cdedc98c5ca2f61019a7ff9c2c11bf90ff5889fc2d048d505bb419cc52",
+              "markdown": "# 偿债覆盖与契约余量（D051，合成、待复核）\n\nsynthetic-credit；币种 CNY。可用于偿债现金=经营现金-维持性资本支出；DSCR=可用于偿债现金/同期债务服务。最低DSCR由输入声明，不是平台授信政策。\n\n| 期间 | 可用于偿债现金 | DSCR | 所需现金 | 现金余量 | 状态 |\n|---|---|---|---|---|---|\n| year-1 | 未知 | 未知 | 130 | 未知 | unknown |\n\n未知现金或条款保留未知；零债务服务不补为无限覆盖。负现金和负余量保留。未验证财报、授信风险、抵押品、真实贷款条款或专业信用判断；不建议借贷、不批准或写入任何金融系统。\n",
+              "markdownDigest": "c4e17128081685989102741ba3ee6bae3b8a1ca333c6dfdb26f3ecb78b531d6b",
+              "reviewRequired": true,
+              "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+              "createdAt": "2026-11-29T12:03:30.202Z"
+            }
+          },
+          "negativeCash": {
+            "artifactId": "e2eb8b82-10e5-460f-a755-1f9f030f7a16",
+            "versionId": "342d16fc-cd29-4220-b43e-c7540b0517e6",
+            "versionNumber": 1,
+            "contentHash": "28f9bb35341a4709c4eaf4cc47a7da4eddf596e4d33f59abbfa6ee332ee8b80b",
+            "run": {
+              "schemaVersion": 1,
+              "roleRef": "D051",
+              "originalId": "human/51",
+              "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+              "executor": {
+                "id": "work-stack/D051/credit-covenants",
+                "roleRef": "D051",
+                "version": "1.0.1",
+                "sourceDigest": "857db1d13b847d3ce161a9556f7741a553c1b4198c0cdb8dcff60514d75ee432",
+                "adapterDigest": "0840edefcaa4b248d01b5c6e313c169d6eeb9c8a388e08b072404f48ceb43669",
+                "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+                "kind": "repository-native-component",
+                "skillQualification": "NOT_A_QUALIFIED_SKILL"
+              },
+              "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+              "actorId": "user-fullstack-member-y6-ef86d184-1223e42a9c3b",
+              "input": {
+                "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+                "sourceProjectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+                "syntheticOnly": true,
+                "label": "synthetic-credit",
+                "sources": [
+                  {
+                    "id": "source-1",
+                    "sourceProjectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+                    "sourceRef": "synthetic:source-1"
+                  }
+                ],
+                "currency": "CNY",
+                "periods": [
+                  {
+                    "id": "year-1",
+                    "operatingCash": -10,
+                    "maintenanceCapex": 30,
+                    "debtService": 100,
+                    "minimumDscr": 1.3
+                  }
+                ],
+                "roleRef": "D051",
+                "executorVersion": "1.0.1",
+                "executorDigest": "857db1d13b847d3ce161a9556f7741a553c1b4198c0cdb8dcff60514d75ee432"
+              },
+              "inputDigest": "f90dfa6a57b8d01f9ad57ce1e958f162315d112c2493631e109c6dfcaf2f72f6",
+              "markdown": "# 偿债覆盖与契约余量（D051，合成、待复核）\n\nsynthetic-credit；币种 CNY。可用于偿债现金=经营现金-维持性资本支出；DSCR=可用于偿债现金/同期债务服务。最低DSCR由输入声明，不是平台授信政策。\n\n| 期间 | 可用于偿债现金 | DSCR | 所需现金 | 现金余量 | 状态 |\n|---|---|---|---|---|---|\n| year-1 | -40 | -0.4 | 130 | -170 | declared-covenant-shortfall |\n\n未知现金或条款保留未知；零债务服务不补为无限覆盖。负现金和负余量保留。未验证财报、授信风险、抵押品、真实贷款条款或专业信用判断；不建议借贷、不批准或写入任何金融系统。\n",
+              "markdownDigest": "89a322bceecb53efcb28bb8a3c0ade5739b982ebcf9b4717e1d6543fbfb5c404",
+              "reviewRequired": true,
+              "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+              "createdAt": "2026-11-29T12:03:30.793Z"
+            }
+          },
+          "refused": {
+            "status": 403,
+            "body": {
+              "error": "forbidden",
+              "traceId": "6e5758b8-53d8-461a-bd3f-6d1d37451e1e",
+              "reasonCode": "CREDIT_CANDIDATE_DENIED"
+            }
+          },
+          "audits": [
+            {
+              "actor_id": "user-fullstack-member-y6-ef86d184-1223e42a9c3b",
+              "detail": {
+                "action": "credit-candidate-computed",
+                "roleRef": "D051",
+                "executor": {
+                  "id": "work-stack/D051/credit-covenants",
+                  "kind": "repository-native-component",
+                  "roleRef": "D051",
+                  "version": "1.0.1",
+                  "sourceDigest": "857db1d13b847d3ce161a9556f7741a553c1b4198c0cdb8dcff60514d75ee432",
+                  "adapterDigest": "0840edefcaa4b248d01b5c6e313c169d6eeb9c8a388e08b072404f48ceb43669",
+                  "skillQualification": "NOT_A_QUALIFIED_SKILL",
+                  "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+                },
+                "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+                "versionId": "01b176b6-11f4-408a-baf5-6b25d8eb1022",
+                "contentHash": "4f7b0b273db357bcbb8b2c7f730001f89bdf8afa2d90e3fe2bd0a26f22cdd399",
+                "inputDigest": "707aade9207d4c183829c0567ba421a4c9ba1da54dcf4bda2ee9ee9be523d93f",
+                "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+                "officialRoleEnabled": false
+              },
+              "version_id": "01b176b6-11f4-408a-baf5-6b25d8eb1022",
+              "creator_kind": "user",
+              "agent_run_id": null,
+              "project_id": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+              "source": "prototype-run"
+            },
+            {
+              "actor_id": "user-fullstack-member-y6-ef86d184-1223e42a9c3b",
+              "detail": {
+                "action": "credit-candidate-computed",
+                "roleRef": "D051",
+                "executor": {
+                  "id": "work-stack/D051/credit-covenants",
+                  "kind": "repository-native-component",
+                  "roleRef": "D051",
+                  "version": "1.0.1",
+                  "sourceDigest": "857db1d13b847d3ce161a9556f7741a553c1b4198c0cdb8dcff60514d75ee432",
+                  "adapterDigest": "0840edefcaa4b248d01b5c6e313c169d6eeb9c8a388e08b072404f48ceb43669",
+                  "skillQualification": "NOT_A_QUALIFIED_SKILL",
+                  "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+                },
+                "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+                "versionId": "9dd63af6-4972-41e9-9e8f-cda26ed754e8",
+                "contentHash": "f5ba1dd39100a8c2e5fb3fc102265145d908bb6915dab47951c237b1ba9dd60f",
+                "inputDigest": "37824c06c3492b2619fcbf4bda45564aaf1ccc8c0541bfa3af8466ec65260ef9",
+                "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+                "officialRoleEnabled": false
+              },
+              "version_id": "9dd63af6-4972-41e9-9e8f-cda26ed754e8",
+              "creator_kind": "user",
+              "agent_run_id": null,
+              "project_id": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+              "source": "prototype-run"
+            },
+            {
+              "actor_id": "user-fullstack-member-y6-ef86d184-1223e42a9c3b",
+              "detail": {
+                "action": "credit-candidate-computed",
+                "roleRef": "D051",
+                "executor": {
+                  "id": "work-stack/D051/credit-covenants",
+                  "kind": "repository-native-component",
+                  "roleRef": "D051",
+                  "version": "1.0.1",
+                  "sourceDigest": "857db1d13b847d3ce161a9556f7741a553c1b4198c0cdb8dcff60514d75ee432",
+                  "adapterDigest": "0840edefcaa4b248d01b5c6e313c169d6eeb9c8a388e08b072404f48ceb43669",
+                  "skillQualification": "NOT_A_QUALIFIED_SKILL",
+                  "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+                },
+                "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+                "versionId": "061027dc-774f-4a2c-8fd7-ffc5e79a54f2",
+                "contentHash": "b010a2a230a9725aa69da422fa8e0d0dd648525a82d09f7e47905714b7fa810f",
+                "inputDigest": "49de01cdedc98c5ca2f61019a7ff9c2c11bf90ff5889fc2d048d505bb419cc52",
+                "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+                "officialRoleEnabled": false
+              },
+              "version_id": "061027dc-774f-4a2c-8fd7-ffc5e79a54f2",
+              "creator_kind": "user",
+              "agent_run_id": null,
+              "project_id": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+              "source": "prototype-run"
+            },
+            {
+              "actor_id": "user-fullstack-member-y6-ef86d184-1223e42a9c3b",
+              "detail": {
+                "action": "credit-candidate-computed",
+                "roleRef": "D051",
+                "executor": {
+                  "id": "work-stack/D051/credit-covenants",
+                  "kind": "repository-native-component",
+                  "roleRef": "D051",
+                  "version": "1.0.1",
+                  "sourceDigest": "857db1d13b847d3ce161a9556f7741a553c1b4198c0cdb8dcff60514d75ee432",
+                  "adapterDigest": "0840edefcaa4b248d01b5c6e313c169d6eeb9c8a388e08b072404f48ceb43669",
+                  "skillQualification": "NOT_A_QUALIFIED_SKILL",
+                  "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+                },
+                "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+                "versionId": "342d16fc-cd29-4220-b43e-c7540b0517e6",
+                "contentHash": "28f9bb35341a4709c4eaf4cc47a7da4eddf596e4d33f59abbfa6ee332ee8b80b",
+                "inputDigest": "f90dfa6a57b8d01f9ad57ce1e958f162315d112c2493631e109c6dfcaf2f72f6",
+                "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+                "officialRoleEnabled": false
+              },
+              "version_id": "342d16fc-cd29-4220-b43e-c7540b0517e6",
+              "creator_kind": "user",
+              "agent_run_id": null,
+              "project_id": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+              "source": "prototype-run"
+            }
+          ],
+          "refreshSameVersion": true,
+          "scope": "real browser/API/PG/ArtifactStore; supplied synthetic cash/debt/declared covenant arithmetic only; no rating, underwriting approval or actual financial source verification"
+        }
+      },
       "specification": {
         "composition": "requirements/work-stack-v2/DIGITALHUMAN-COMPOSITION-MATRIX.md",
         "requirementsV1": [
@@ -19353,17 +20059,322 @@
       "mission": "行业、公司、估值、情景、投资备忘录",
       "roadmapSourceRow": 53,
       "masterSourceRow": 53,
-      "sourceState": "SPEC_ONLY",
+      "sourceState": "CANDIDATE_PRODUCT_IMPLEMENTATION",
       "localBusinessComponent": null,
-      "candidateProductDefinition": null,
-      "candidateProductAssessment": {
-        "technicalStatus": "NOT_RUN",
-        "readiness": "BLOCKED",
-        "reasons": [
-          "NO_CANDIDATE_PRODUCT_EVIDENCE"
+      "candidateProductDefinition": {
+        "entry": "/agent -> /work-stack/valuation",
+        "executor": {
+          "id": "work-stack/D052/discounted-cash-flow",
+          "roleRef": "D052",
+          "version": "1.0.0",
+          "sourceDigest": "c4571767f9ec3124319b4fad0eb9aef4c399e73867a45587668d161fd36dde34",
+          "adapterDigest": "63187ea5140c663d6ed93a0b24a0bd73add99afb273bea17956b33de834b00d3",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+          "kind": "repository-native-component",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL"
+        },
+        "officialAgentInstalled": false,
+        "qualifiedSkill": false,
+        "sourcePaths": [
+          "packages/contracts/src/valuation-candidates.ts",
+          "apps/api/src/infrastructure/work-content/pg-valuation-candidates.ts",
+          "apps/api/src/domain/work-content/discounted-cash-flow.ts",
+          "apps/web/app/work-stack/valuation/page.tsx"
         ]
       },
-      "candidateProductEvidence": null,
+      "candidateProductAssessment": {
+        "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "OFFICIAL_ROLE_INSTALLATION_AND_SKILL_QUALIFICATION_NOT_ESTABLISHED"
+        ]
+      },
+      "candidateProductEvidence": {
+        "caseStatus": "passed",
+        "source": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round21/browser-summary.json",
+        "codeCommit": "de5fb335982810b8ae31aed24cd9269d778e05ef",
+        "data": {
+          "roleRef": "D052",
+          "originalId": "human/52",
+          "candidateOnly": true,
+          "officialAgentInstalled": false,
+          "qualifiedSkill": false,
+          "nativeAgentSession": false,
+          "first": {
+            "artifactId": "061d4d73-ce2d-4b67-97af-28b0754776c9",
+            "versionId": "d32b1cc8-f3c7-422f-9a3a-17d3d07392e2",
+            "versionNumber": 1,
+            "contentHash": "70db41980ae30c4740f2aa7a7c282b4582508bd088f87693dfcb58d2eb4d1fc5",
+            "run": {
+              "schemaVersion": 1,
+              "roleRef": "D052",
+              "originalId": "human/52",
+              "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+              "executor": {
+                "id": "work-stack/D052/discounted-cash-flow",
+                "roleRef": "D052",
+                "version": "1.0.0",
+                "sourceDigest": "c4571767f9ec3124319b4fad0eb9aef4c399e73867a45587668d161fd36dde34",
+                "adapterDigest": "63187ea5140c663d6ed93a0b24a0bd73add99afb273bea17956b33de834b00d3",
+                "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+                "kind": "repository-native-component",
+                "skillQualification": "NOT_A_QUALIFIED_SKILL"
+              },
+              "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+              "actorId": "user-fullstack-member-y6-ef86d184-1223e42a9c3b",
+              "input": {
+                "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+                "sourceProjectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+                "syntheticOnly": true,
+                "label": "synthetic-valuation",
+                "sources": [
+                  {
+                    "id": "source-1",
+                    "sourceProjectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+                    "sourceRef": "synthetic:source-1"
+                  }
+                ],
+                "currency": "USD",
+                "discountRate": 0.05,
+                "terminalValue": 0,
+                "cashFlows": [
+                  {
+                    "period": 1,
+                    "amount": 100
+                  },
+                  {
+                    "period": 2,
+                    "amount": 100
+                  }
+                ],
+                "roleRef": "D052",
+                "executorVersion": "1.0.0",
+                "executorDigest": "c4571767f9ec3124319b4fad0eb9aef4c399e73867a45587668d161fd36dde34"
+              },
+              "inputDigest": "200fa87e705b96ae17ae86947ab43100b09c8e57335648abde4e313e3425586e",
+              "markdown": "# 贴现现金流与情景（D052，合成、待复核）\n\nsynthetic-valuation；币种 USD；输入声明年度贴现率 0.05。年末现金流按period贴现；期末价值只来自输入，不推导增长率。\n\n| 年期 | 声明现金流 | 现值 |\n|---|---|---|\n| 1 | 100 | 95.2381 |\n| 2 | 100 | 90.7029 |\n\n期末价值现值 0；情景总现值 185.941。未知保留未知，不把缺失终值默认为零；现金流可为负；期间必须从1连续，无遗漏、重复或跨币种合并。未验证公司、行业、预测、资本成本或证券价格；不作买卖建议、专业估值结论或投资决策。\n",
+              "markdownDigest": "e4e58ce4a128c6dd215312be517b6852189e426e0edd88b053279c62865348cc",
+              "reviewRequired": true,
+              "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+              "createdAt": "2026-11-29T12:03:42.573Z"
+            }
+          },
+          "corrected": {
+            "artifactId": "15b1ec3d-c5bf-4dd0-95fe-a78975fdc1ca",
+            "versionId": "0472d80f-0248-4f3e-8f4d-d54920495776",
+            "versionNumber": 1,
+            "contentHash": "f20e764e0c31c89af73fceb52016dfb75713ff9de0e92c73c32eb0a3a0965df3",
+            "run": {
+              "schemaVersion": 1,
+              "roleRef": "D052",
+              "originalId": "human/52",
+              "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+              "executor": {
+                "id": "work-stack/D052/discounted-cash-flow",
+                "roleRef": "D052",
+                "version": "1.0.0",
+                "sourceDigest": "c4571767f9ec3124319b4fad0eb9aef4c399e73867a45587668d161fd36dde34",
+                "adapterDigest": "63187ea5140c663d6ed93a0b24a0bd73add99afb273bea17956b33de834b00d3",
+                "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+                "kind": "repository-native-component",
+                "skillQualification": "NOT_A_QUALIFIED_SKILL"
+              },
+              "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+              "actorId": "user-fullstack-member-y6-ef86d184-1223e42a9c3b",
+              "input": {
+                "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+                "sourceProjectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+                "syntheticOnly": true,
+                "label": "synthetic-valuation",
+                "sources": [
+                  {
+                    "id": "source-1",
+                    "sourceProjectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+                    "sourceRef": "synthetic:source-1"
+                  }
+                ],
+                "currency": "USD",
+                "discountRate": 0.1,
+                "terminalValue": 0,
+                "cashFlows": [
+                  {
+                    "period": 1,
+                    "amount": 100
+                  },
+                  {
+                    "period": 2,
+                    "amount": 100
+                  }
+                ],
+                "roleRef": "D052",
+                "executorVersion": "1.0.0",
+                "executorDigest": "c4571767f9ec3124319b4fad0eb9aef4c399e73867a45587668d161fd36dde34"
+              },
+              "inputDigest": "8f690f02f362fdd2e63410d840d996f26ec47b2442f1dfac9a15209a8f4a63e0",
+              "markdown": "# 贴现现金流与情景（D052，合成、待复核）\n\nsynthetic-valuation；币种 USD；输入声明年度贴现率 0.1。年末现金流按period贴现；期末价值只来自输入，不推导增长率。\n\n| 年期 | 声明现金流 | 现值 |\n|---|---|---|\n| 1 | 100 | 90.9091 |\n| 2 | 100 | 82.6446 |\n\n期末价值现值 0；情景总现值 173.5537。未知保留未知，不把缺失终值默认为零；现金流可为负；期间必须从1连续，无遗漏、重复或跨币种合并。未验证公司、行业、预测、资本成本或证券价格；不作买卖建议、专业估值结论或投资决策。\n",
+              "markdownDigest": "059a00cec2c5a3d812c6a79d7a43c95216b2d1cc902a6de8ee8fc4523c6fbcb4",
+              "reviewRequired": true,
+              "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+              "createdAt": "2026-11-29T12:03:43.825Z"
+            }
+          },
+          "negative": {
+            "artifactId": "0719fc1c-3039-4faf-b4e0-c937cb5a1b27",
+            "versionId": "92d59639-66fb-4808-a984-242bbb004bb3",
+            "versionNumber": 1,
+            "contentHash": "44e2b528ab3ffb236356b3dc04d769fcfe0d8544af347db2605817486dd13909",
+            "run": {
+              "schemaVersion": 1,
+              "roleRef": "D052",
+              "originalId": "human/52",
+              "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+              "executor": {
+                "id": "work-stack/D052/discounted-cash-flow",
+                "roleRef": "D052",
+                "version": "1.0.0",
+                "sourceDigest": "c4571767f9ec3124319b4fad0eb9aef4c399e73867a45587668d161fd36dde34",
+                "adapterDigest": "63187ea5140c663d6ed93a0b24a0bd73add99afb273bea17956b33de834b00d3",
+                "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+                "kind": "repository-native-component",
+                "skillQualification": "NOT_A_QUALIFIED_SKILL"
+              },
+              "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+              "actorId": "user-fullstack-member-y6-ef86d184-1223e42a9c3b",
+              "input": {
+                "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+                "sourceProjectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+                "syntheticOnly": true,
+                "label": "synthetic-valuation",
+                "sources": [
+                  {
+                    "id": "source-1",
+                    "sourceProjectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+                    "sourceRef": "synthetic:source-1"
+                  }
+                ],
+                "currency": "USD",
+                "discountRate": null,
+                "terminalValue": 0,
+                "cashFlows": [
+                  {
+                    "period": 1,
+                    "amount": 100
+                  },
+                  {
+                    "period": 2,
+                    "amount": 100
+                  }
+                ],
+                "roleRef": "D052",
+                "executorVersion": "1.0.0",
+                "executorDigest": "c4571767f9ec3124319b4fad0eb9aef4c399e73867a45587668d161fd36dde34"
+              },
+              "inputDigest": "454204f699cc9fbec4e847a6712bb5760197dc5e1f3a1b8ab5025ead2f5c3806",
+              "markdown": "# 贴现现金流与情景（D052，合成、待复核）\n\nsynthetic-valuation；币种 USD；输入声明年度贴现率 未知。年末现金流按period贴现；期末价值只来自输入，不推导增长率。\n\n| 年期 | 声明现金流 | 现值 |\n|---|---|---|\n| 1 | 100 | 未知 |\n| 2 | 100 | 未知 |\n\n期末价值现值 未知；情景总现值 未知。未知保留未知，不把缺失终值默认为零；现金流可为负；期间必须从1连续，无遗漏、重复或跨币种合并。未验证公司、行业、预测、资本成本或证券价格；不作买卖建议、专业估值结论或投资决策。\n",
+              "markdownDigest": "5863dacc782b69998e0a9602f9a497be372a3b1855d36e3f0bd046dfd2340200",
+              "reviewRequired": true,
+              "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+              "createdAt": "2026-11-29T12:03:44.241Z"
+            }
+          },
+          "refused": {
+            "status": 403,
+            "body": {
+              "error": "forbidden",
+              "traceId": "f69645e0-ea3a-4b8b-8854-67db6e114333",
+              "reasonCode": "VALUATION_CANDIDATE_DENIED"
+            }
+          },
+          "audits": [
+            {
+              "actor_id": "user-fullstack-member-y6-ef86d184-1223e42a9c3b",
+              "detail": {
+                "action": "valuation-candidate-computed",
+                "roleRef": "D052",
+                "executor": {
+                  "id": "work-stack/D052/discounted-cash-flow",
+                  "kind": "repository-native-component",
+                  "roleRef": "D052",
+                  "version": "1.0.0",
+                  "sourceDigest": "c4571767f9ec3124319b4fad0eb9aef4c399e73867a45587668d161fd36dde34",
+                  "adapterDigest": "63187ea5140c663d6ed93a0b24a0bd73add99afb273bea17956b33de834b00d3",
+                  "skillQualification": "NOT_A_QUALIFIED_SKILL",
+                  "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+                },
+                "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+                "versionId": "d32b1cc8-f3c7-422f-9a3a-17d3d07392e2",
+                "contentHash": "70db41980ae30c4740f2aa7a7c282b4582508bd088f87693dfcb58d2eb4d1fc5",
+                "inputDigest": "200fa87e705b96ae17ae86947ab43100b09c8e57335648abde4e313e3425586e",
+                "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+                "officialRoleEnabled": false
+              },
+              "version_id": "d32b1cc8-f3c7-422f-9a3a-17d3d07392e2",
+              "creator_kind": "user",
+              "agent_run_id": null,
+              "project_id": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+              "source": "prototype-run"
+            },
+            {
+              "actor_id": "user-fullstack-member-y6-ef86d184-1223e42a9c3b",
+              "detail": {
+                "action": "valuation-candidate-computed",
+                "roleRef": "D052",
+                "executor": {
+                  "id": "work-stack/D052/discounted-cash-flow",
+                  "kind": "repository-native-component",
+                  "roleRef": "D052",
+                  "version": "1.0.0",
+                  "sourceDigest": "c4571767f9ec3124319b4fad0eb9aef4c399e73867a45587668d161fd36dde34",
+                  "adapterDigest": "63187ea5140c663d6ed93a0b24a0bd73add99afb273bea17956b33de834b00d3",
+                  "skillQualification": "NOT_A_QUALIFIED_SKILL",
+                  "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+                },
+                "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+                "versionId": "0472d80f-0248-4f3e-8f4d-d54920495776",
+                "contentHash": "f20e764e0c31c89af73fceb52016dfb75713ff9de0e92c73c32eb0a3a0965df3",
+                "inputDigest": "8f690f02f362fdd2e63410d840d996f26ec47b2442f1dfac9a15209a8f4a63e0",
+                "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+                "officialRoleEnabled": false
+              },
+              "version_id": "0472d80f-0248-4f3e-8f4d-d54920495776",
+              "creator_kind": "user",
+              "agent_run_id": null,
+              "project_id": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+              "source": "prototype-run"
+            },
+            {
+              "actor_id": "user-fullstack-member-y6-ef86d184-1223e42a9c3b",
+              "detail": {
+                "action": "valuation-candidate-computed",
+                "roleRef": "D052",
+                "executor": {
+                  "id": "work-stack/D052/discounted-cash-flow",
+                  "kind": "repository-native-component",
+                  "roleRef": "D052",
+                  "version": "1.0.0",
+                  "sourceDigest": "c4571767f9ec3124319b4fad0eb9aef4c399e73867a45587668d161fd36dde34",
+                  "adapterDigest": "63187ea5140c663d6ed93a0b24a0bd73add99afb273bea17956b33de834b00d3",
+                  "skillQualification": "NOT_A_QUALIFIED_SKILL",
+                  "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+                },
+                "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+                "versionId": "92d59639-66fb-4808-a984-242bbb004bb3",
+                "contentHash": "44e2b528ab3ffb236356b3dc04d769fcfe0d8544af347db2605817486dd13909",
+                "inputDigest": "454204f699cc9fbec4e847a6712bb5760197dc5e1f3a1b8ab5025ead2f5c3806",
+                "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+                "officialRoleEnabled": false
+              },
+              "version_id": "92d59639-66fb-4808-a984-242bbb004bb3",
+              "creator_kind": "user",
+              "agent_run_id": null,
+              "project_id": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+              "source": "prototype-run"
+            }
+          ],
+          "refreshSameVersion": true,
+          "scope": "real browser/API/PG/ArtifactStore; supplied synthetic finite declared annual cash-flow scenario only; no forecasts, market access, professional valuation claim or securities transaction"
+        }
+      },
       "specification": {
         "composition": "requirements/work-stack-v2/DIGITALHUMAN-COMPOSITION-MATRIX.md",
         "requirementsV1": [

@@ -1,0 +1,20 @@
+{
+  "baseline": "4077d88321dd2b8ce1ba7798ad6a994c320b5512",
+  "testedCommit": "de5fb335982810b8ae31aed24cd9269d778e05ef",
+  "protectedBranch": "worker/cloud-digital-human-five-rounds-20261128",
+  "protectedSHA": "12390756e732057dd459030f4bd5ba6fe3614e76",
+  "unchangedPaths": [
+    "skills/work-product",
+    "skills/work-research",
+    "skills/work-sales",
+    "skills/candidates/work-prd-contract-candidate",
+    "apps/api/src/domain/agent/official-role-packs.ts",
+    "apps/api/src/domain/agent/official-role-skill-coordinates.generated.ts",
+    "apps/api/src/application/work-eval",
+    "apps/api/src/domain/work-eval",
+    "evals/work-stack"
+  ],
+  "diffEmpty": true,
+  "scope": "No published Skill/role pins, qualification thresholds, independent suites or production configuration changed. This proves local tree scope, not remote changes or release qualification.",
+  "productionPathsStillUnchanged": true
+}

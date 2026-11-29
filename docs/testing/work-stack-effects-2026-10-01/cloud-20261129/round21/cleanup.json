@@ -1,0 +1,15 @@
+{
+  "checkedAt": "2026-11-29T12:08:31.937754+00:00",
+  "sourceCommit": "de5fb335982810b8ae31aed24cd9269d778e05ef",
+  "dockerContainers": [],
+  "activeTestsOrServers": [],
+  "ownedGeneratedPathsRemoved": [
+    "/workspace/.tooling/cache/workspacex-r21-next-cache",
+    "/workspace/.tooling/cache/workspacex-r21b-next-cache",
+    "/workspace/.tooling/cache/workspacex-r21c-next-cache",
+    "/workspace/workspacex/apps/web/.next-work-stack-browser"
+  ],
+  "workspaceFreeBytes": 11420102656,
+  "protectedBranchSHA": "12390756e732057dd459030f4bd5ba6fe3614e76",
+  "note": "Git worktree cleanliness is checked after the final local evidence commit; no claim of clean status before that commit."
+}

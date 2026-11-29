@@ -1,0 +1,40 @@
+{
+  "auditedCommit": "0ab2ee8c7a00ce72263ef40edf441ebc21b25ca9",
+  "sources": {
+    "apps/api/src/domain/work-content/product-workflow-definitions.ts": "60d75976047bb2c53f49a67bb6eaf3ee3072ee1ac9abb1f415ac1d83c6d092e1",
+    "apps/api/src/infrastructure/workflow/product-workflow-graphs.ts": "b9ce4387dd8083733bb839b4a705b19c2fd1364ca30bddaa169ca82230dbcd83",
+    "apps/api/src/infrastructure/workflow/create-workflow-runtime.ts": "87395048bf665dec96a0e85a9f3cb897e8c428131381ea29c57ddcb9c7481daa",
+    "apps/api/src/domain/work-content/discovery-execution-definition.ts": "c83a3c2972d5848532f1795cbe2e011f63a518f93068d003518be3504d36c986",
+    "apps/api/tests/work-content/discovery-execution.test.ts": "e071f3aac46eae1898819149e5a6677518916f60ed92554712d883e9e7246dd8"
+  },
+  "W027": {
+    "key": "discovery-to-opportunity",
+    "componentSuite": "apps/api/tests/work-content/discovery-execution.test.ts",
+    "casesPassed": 13,
+    "skillVersion": "1.2.0",
+    "executionCommit": "101ede158a3ebeabb0338b289162d7281e0e9533",
+    "controlledPorts": true,
+    "browserApiPgFullChainVerified": false
+  },
+  "W029": {
+    "legacyPins": "1.0.0",
+    "newS067CandidateRuntime": "NOT_INVOKED",
+    "stageSelection": "persist receipt distinguishes draft fallback and revise, with actual predecessor IDs"
+  },
+  "W030": {
+    "key": "prd-to-sprint",
+    "currentGraphFactory": "productWorkflowGraphs -> contentWorkflowGraph -> stageWork returns stage metadata and pins only; no ContentSkillRunner call or effects implementation",
+    "currentHttpEvidence": "D011 forbidden, no instance; not positive execution",
+    "positiveBusinessChainVerified": false,
+    "requiredStages": [
+      "S067 readiness",
+      "S076 handoff",
+      "S068 scope",
+      "S070 planning",
+      "S142 commit proposal",
+      "normal G1-G5 and effect-gateway publication"
+    ],
+    "nextMinimalAction": "Implement/fail closed for missing named content/execution adapters under the existing graph/permissions; do not borrow W027/W029 evidence or change role policy."
+  },
+  "correction": "Earlier commentary mislabeled the13 discovery component cases W030. Source audit identifies W027. Corrected canonical ledger and files; no W030 positive pass claim."
+}

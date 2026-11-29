@@ -1,0 +1,7 @@
+{
+  "testedCommit": "0ab2ee8c7a00ce72263ef40edf441ebc21b25ca9",
+  "browserCommit": "0ab2ee8c7a00ce72263ef40edf441ebc21b25ca9",
+  "components": 30,
+  "browser": 7,
+  "scope": "first successful full batch, before explicit negative-cash/numeric overflow improvement; overlaps subsequent final regression, do not sum"
+}

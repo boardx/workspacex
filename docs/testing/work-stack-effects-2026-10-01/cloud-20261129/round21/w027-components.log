@@ -1,0 +1,12 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] selection is DB-free (tests/support/db-free-tests.ts); skipping database setup
+ ✓ tests/work-content/discovery-execution.test.ts (13 tests) 222ms
+
+ Test Files  1 passed (1)
+      Tests  13 passed (13)
+   Start at  11:38:51
+   Duration  5.39s (transform 3.05s, setup 22ms, collect 3.98s, tests 222ms, environment 0ms, prepare 72ms)
+
+JSON report written to /tmp/workspacex-r21-w030-summary.json

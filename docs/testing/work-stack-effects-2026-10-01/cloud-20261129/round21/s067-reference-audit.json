@@ -1,0 +1,24 @@
+{
+  "sourceSHA": "101ede158a3ebeabb0338b289162d7281e0e9533",
+  "scope": "Read-only source and contract reconciliation, not independent professional reference verification or G3/G5 qualification",
+  "sourceHashes": {
+    "requirements/work-stack-v2/skills/S067-prd-spec-writing.md": "4a127cc21feba7255dc92d9b366e4722a3c5f34b36e4ab5847fee1f39bc6335a",
+    "packages/contracts/src/prd-candidate.ts": "534546ac69fe6025e62728117b92cddd2943c4be9a5a0b2c170875f094ff95f9",
+    "apps/api/src/application/artifact/reference-for-downstream.ts": "f17635ebde556526147de9ac8fb315a4a42407f01c0a91ae854f9e2bc584cefa",
+    "apps/api/src/domain/work-content/prd-artifact.ts": "fdcadb07837bb9188fb614b996ec421d9b4cd57ed66c72aef2cb5f3585055ad8",
+    "apps/api/src/infrastructure/workflow/problem-to-prd-graph.ts": "a35cd356d045503ee780b03c3188c4fa386690cbe1c746733e733aa75e1cd5f8"
+  },
+  "observed": {
+    "ownedRequirement": "S067 A1 requires server-resolved versioned S064 frame draft/accepted and handoff.S067.problemSection; original section 229 marks documentId/artifactId mapping proposed-unwired.",
+    "currentW029": "Legacy stages use problemStatement/evidenceRefs and simple title/requirements, all pinned1.0.0. They do not supply the rich1.1.0 frame/PrdDraft context.",
+    "currentCitationGate": "referenceForDownstream checks tenant/pinned anchors but explicitly documents no project-role check in its signed contract. It is not a caller-ACL reader for S067.",
+    "independentEvaluation": "Local licensed method principles and self-owned structural checks exist. No frozen independent input/expected-output corpus, evaluator baseline, or approval credentials discovered or invented."
+  },
+  "decisions": {
+    "productionPins": "unchanged",
+    "runtime1_1_0": "not invoked",
+    "G3": "remain refused: no independent registered injection/denial suite",
+    "G5": "remain refused: prerequisite gates/baseline absent",
+    "nextMinimalSlice": "Implement a versioned rich S064 producer/handoff and caller-authorized immutable PrdDraft JSON mapping before connecting1.1.0 to normal W029; preserve old1.0.0 path. Requires no production expansion, but old simple artifacts must not be cast as new frames."
+  }
+}

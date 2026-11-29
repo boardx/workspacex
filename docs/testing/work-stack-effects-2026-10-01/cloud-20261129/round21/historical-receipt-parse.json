@@ -1,0 +1,72 @@
+{
+  "sourceCommit": "de5fb335982810b8ae31aed24cd9269d778e05ef",
+  "historicalExecutionCommit": "0ab2ee8c7a00ce72263ef40edf441ebc21b25ca9",
+  "reportSha256": "73655c0e6682431820f69070cb2d8626b86e7ca0d38c6a3d86eaebf1c400a30b",
+  "checkedReceipts": [
+    {
+      "artifactId": "266fc057-9db4-4060-a2fd-09bab2550cbf",
+      "versionId": "94d6196f-19a8-4a9b-8fb0-557473db3035",
+      "executor": {
+        "id": "work-stack/D051/credit-covenants",
+        "roleRef": "D051",
+        "version": "1.0.0",
+        "sourceDigest": "4b5519e84750e79ed407bba2cd610fdbb34d4e296aa7b9ea030fd5272a901b23",
+        "adapterDigest": "0840edefcaa4b248d01b5c6e313c169d6eeb9c8a388e08b072404f48ceb43669",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      }
+    },
+    {
+      "artifactId": "498f9abc-c3a1-4c8f-bc77-f469f7bd5c86",
+      "versionId": "cae0b02f-79be-405d-a0f0-8119ef421d0c",
+      "executor": {
+        "id": "work-stack/D051/credit-covenants",
+        "roleRef": "D051",
+        "version": "1.0.0",
+        "sourceDigest": "4b5519e84750e79ed407bba2cd610fdbb34d4e296aa7b9ea030fd5272a901b23",
+        "adapterDigest": "0840edefcaa4b248d01b5c6e313c169d6eeb9c8a388e08b072404f48ceb43669",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      }
+    },
+    {
+      "artifactId": "c85116cd-1165-4f45-9da9-119d535f016b",
+      "versionId": "872211b5-91b0-4c8d-b2b3-c43decf9ba74",
+      "executor": {
+        "id": "work-stack/D051/credit-covenants",
+        "roleRef": "D051",
+        "version": "1.0.0",
+        "sourceDigest": "4b5519e84750e79ed407bba2cd610fdbb34d4e296aa7b9ea030fd5272a901b23",
+        "adapterDigest": "0840edefcaa4b248d01b5c6e313c169d6eeb9c8a388e08b072404f48ceb43669",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      }
+    }
+  ],
+  "supportedCoordinates": [
+    {
+      "id": "work-stack/D051/credit-covenants",
+      "roleRef": "D051",
+      "version": "1.0.0",
+      "sourceDigest": "4b5519e84750e79ed407bba2cd610fdbb34d4e296aa7b9ea030fd5272a901b23",
+      "adapterDigest": "0840edefcaa4b248d01b5c6e313c169d6eeb9c8a388e08b072404f48ceb43669",
+      "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+      "kind": "repository-native-component",
+      "skillQualification": "NOT_A_QUALIFIED_SKILL"
+    },
+    {
+      "id": "work-stack/D051/credit-covenants",
+      "roleRef": "D051",
+      "version": "1.0.1",
+      "sourceDigest": "857db1d13b847d3ce161a9556f7741a553c1b4198c0cdb8dcff60514d75ee432",
+      "adapterDigest": "0840edefcaa4b248d01b5c6e313c169d6eeb9c8a388e08b072404f48ceb43669",
+      "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+      "kind": "repository-native-component",
+      "skillQualification": "NOT_A_QUALIFIED_SKILL"
+    }
+  ],
+  "scope": "Actual archived 1.0.0 browser receipt contract parsed against 1.0.1 candidate. No method rerun, no live historical database migration, no professional/Skill qualification; normal current database access controls are tested separately."
+}

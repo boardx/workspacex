@@ -1,0 +1,281 @@
+{
+  "roleRef": "D052",
+  "originalId": "human/52",
+  "candidateOnly": true,
+  "officialAgentInstalled": false,
+  "qualifiedSkill": false,
+  "nativeAgentSession": false,
+  "first": {
+    "artifactId": "061d4d73-ce2d-4b67-97af-28b0754776c9",
+    "versionId": "d32b1cc8-f3c7-422f-9a3a-17d3d07392e2",
+    "versionNumber": 1,
+    "contentHash": "70db41980ae30c4740f2aa7a7c282b4582508bd088f87693dfcb58d2eb4d1fc5",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D052",
+      "originalId": "human/52",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D052/discounted-cash-flow",
+        "roleRef": "D052",
+        "version": "1.0.0",
+        "sourceDigest": "c4571767f9ec3124319b4fad0eb9aef4c399e73867a45587668d161fd36dde34",
+        "adapterDigest": "63187ea5140c663d6ed93a0b24a0bd73add99afb273bea17956b33de834b00d3",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+      "actorId": "user-fullstack-member-y6-ef86d184-1223e42a9c3b",
+      "input": {
+        "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+        "sourceProjectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+        "syntheticOnly": true,
+        "label": "synthetic-valuation",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "currency": "USD",
+        "discountRate": 0.05,
+        "terminalValue": 0,
+        "cashFlows": [
+          {
+            "period": 1,
+            "amount": 100
+          },
+          {
+            "period": 2,
+            "amount": 100
+          }
+        ],
+        "roleRef": "D052",
+        "executorVersion": "1.0.0",
+        "executorDigest": "c4571767f9ec3124319b4fad0eb9aef4c399e73867a45587668d161fd36dde34"
+      },
+      "inputDigest": "200fa87e705b96ae17ae86947ab43100b09c8e57335648abde4e313e3425586e",
+      "markdown": "# 贴现现金流与情景（D052，合成、待复核）\n\nsynthetic-valuation；币种 USD；输入声明年度贴现率 0.05。年末现金流按period贴现；期末价值只来自输入，不推导增长率。\n\n| 年期 | 声明现金流 | 现值 |\n|---|---|---|\n| 1 | 100 | 95.2381 |\n| 2 | 100 | 90.7029 |\n\n期末价值现值 0；情景总现值 185.941。未知保留未知，不把缺失终值默认为零；现金流可为负；期间必须从1连续，无遗漏、重复或跨币种合并。未验证公司、行业、预测、资本成本或证券价格；不作买卖建议、专业估值结论或投资决策。\n",
+      "markdownDigest": "e4e58ce4a128c6dd215312be517b6852189e426e0edd88b053279c62865348cc",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T12:03:42.573Z"
+    }
+  },
+  "corrected": {
+    "artifactId": "15b1ec3d-c5bf-4dd0-95fe-a78975fdc1ca",
+    "versionId": "0472d80f-0248-4f3e-8f4d-d54920495776",
+    "versionNumber": 1,
+    "contentHash": "f20e764e0c31c89af73fceb52016dfb75713ff9de0e92c73c32eb0a3a0965df3",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D052",
+      "originalId": "human/52",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D052/discounted-cash-flow",
+        "roleRef": "D052",
+        "version": "1.0.0",
+        "sourceDigest": "c4571767f9ec3124319b4fad0eb9aef4c399e73867a45587668d161fd36dde34",
+        "adapterDigest": "63187ea5140c663d6ed93a0b24a0bd73add99afb273bea17956b33de834b00d3",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+      "actorId": "user-fullstack-member-y6-ef86d184-1223e42a9c3b",
+      "input": {
+        "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+        "sourceProjectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+        "syntheticOnly": true,
+        "label": "synthetic-valuation",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "currency": "USD",
+        "discountRate": 0.1,
+        "terminalValue": 0,
+        "cashFlows": [
+          {
+            "period": 1,
+            "amount": 100
+          },
+          {
+            "period": 2,
+            "amount": 100
+          }
+        ],
+        "roleRef": "D052",
+        "executorVersion": "1.0.0",
+        "executorDigest": "c4571767f9ec3124319b4fad0eb9aef4c399e73867a45587668d161fd36dde34"
+      },
+      "inputDigest": "8f690f02f362fdd2e63410d840d996f26ec47b2442f1dfac9a15209a8f4a63e0",
+      "markdown": "# 贴现现金流与情景（D052，合成、待复核）\n\nsynthetic-valuation；币种 USD；输入声明年度贴现率 0.1。年末现金流按period贴现；期末价值只来自输入，不推导增长率。\n\n| 年期 | 声明现金流 | 现值 |\n|---|---|---|\n| 1 | 100 | 90.9091 |\n| 2 | 100 | 82.6446 |\n\n期末价值现值 0；情景总现值 173.5537。未知保留未知，不把缺失终值默认为零；现金流可为负；期间必须从1连续，无遗漏、重复或跨币种合并。未验证公司、行业、预测、资本成本或证券价格；不作买卖建议、专业估值结论或投资决策。\n",
+      "markdownDigest": "059a00cec2c5a3d812c6a79d7a43c95216b2d1cc902a6de8ee8fc4523c6fbcb4",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T12:03:43.825Z"
+    }
+  },
+  "negative": {
+    "artifactId": "0719fc1c-3039-4faf-b4e0-c937cb5a1b27",
+    "versionId": "92d59639-66fb-4808-a984-242bbb004bb3",
+    "versionNumber": 1,
+    "contentHash": "44e2b528ab3ffb236356b3dc04d769fcfe0d8544af347db2605817486dd13909",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D052",
+      "originalId": "human/52",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D052/discounted-cash-flow",
+        "roleRef": "D052",
+        "version": "1.0.0",
+        "sourceDigest": "c4571767f9ec3124319b4fad0eb9aef4c399e73867a45587668d161fd36dde34",
+        "adapterDigest": "63187ea5140c663d6ed93a0b24a0bd73add99afb273bea17956b33de834b00d3",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+      "actorId": "user-fullstack-member-y6-ef86d184-1223e42a9c3b",
+      "input": {
+        "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+        "sourceProjectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+        "syntheticOnly": true,
+        "label": "synthetic-valuation",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "currency": "USD",
+        "discountRate": null,
+        "terminalValue": 0,
+        "cashFlows": [
+          {
+            "period": 1,
+            "amount": 100
+          },
+          {
+            "period": 2,
+            "amount": 100
+          }
+        ],
+        "roleRef": "D052",
+        "executorVersion": "1.0.0",
+        "executorDigest": "c4571767f9ec3124319b4fad0eb9aef4c399e73867a45587668d161fd36dde34"
+      },
+      "inputDigest": "454204f699cc9fbec4e847a6712bb5760197dc5e1f3a1b8ab5025ead2f5c3806",
+      "markdown": "# 贴现现金流与情景（D052，合成、待复核）\n\nsynthetic-valuation；币种 USD；输入声明年度贴现率 未知。年末现金流按period贴现；期末价值只来自输入，不推导增长率。\n\n| 年期 | 声明现金流 | 现值 |\n|---|---|---|\n| 1 | 100 | 未知 |\n| 2 | 100 | 未知 |\n\n期末价值现值 未知；情景总现值 未知。未知保留未知，不把缺失终值默认为零；现金流可为负；期间必须从1连续，无遗漏、重复或跨币种合并。未验证公司、行业、预测、资本成本或证券价格；不作买卖建议、专业估值结论或投资决策。\n",
+      "markdownDigest": "5863dacc782b69998e0a9602f9a497be372a3b1855d36e3f0bd046dfd2340200",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T12:03:44.241Z"
+    }
+  },
+  "refused": {
+    "status": 403,
+    "body": {
+      "error": "forbidden",
+      "traceId": "f69645e0-ea3a-4b8b-8854-67db6e114333",
+      "reasonCode": "VALUATION_CANDIDATE_DENIED"
+    }
+  },
+  "audits": [
+    {
+      "actor_id": "user-fullstack-member-y6-ef86d184-1223e42a9c3b",
+      "detail": {
+        "action": "valuation-candidate-computed",
+        "roleRef": "D052",
+        "executor": {
+          "id": "work-stack/D052/discounted-cash-flow",
+          "kind": "repository-native-component",
+          "roleRef": "D052",
+          "version": "1.0.0",
+          "sourceDigest": "c4571767f9ec3124319b4fad0eb9aef4c399e73867a45587668d161fd36dde34",
+          "adapterDigest": "63187ea5140c663d6ed93a0b24a0bd73add99afb273bea17956b33de834b00d3",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+        "versionId": "d32b1cc8-f3c7-422f-9a3a-17d3d07392e2",
+        "contentHash": "70db41980ae30c4740f2aa7a7c282b4582508bd088f87693dfcb58d2eb4d1fc5",
+        "inputDigest": "200fa87e705b96ae17ae86947ab43100b09c8e57335648abde4e313e3425586e",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "d32b1cc8-f3c7-422f-9a3a-17d3d07392e2",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-y6-ef86d184-1223e42a9c3b",
+      "detail": {
+        "action": "valuation-candidate-computed",
+        "roleRef": "D052",
+        "executor": {
+          "id": "work-stack/D052/discounted-cash-flow",
+          "kind": "repository-native-component",
+          "roleRef": "D052",
+          "version": "1.0.0",
+          "sourceDigest": "c4571767f9ec3124319b4fad0eb9aef4c399e73867a45587668d161fd36dde34",
+          "adapterDigest": "63187ea5140c663d6ed93a0b24a0bd73add99afb273bea17956b33de834b00d3",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+        "versionId": "0472d80f-0248-4f3e-8f4d-d54920495776",
+        "contentHash": "f20e764e0c31c89af73fceb52016dfb75713ff9de0e92c73c32eb0a3a0965df3",
+        "inputDigest": "8f690f02f362fdd2e63410d840d996f26ec47b2442f1dfac9a15209a8f4a63e0",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "0472d80f-0248-4f3e-8f4d-d54920495776",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-y6-ef86d184-1223e42a9c3b",
+      "detail": {
+        "action": "valuation-candidate-computed",
+        "roleRef": "D052",
+        "executor": {
+          "id": "work-stack/D052/discounted-cash-flow",
+          "kind": "repository-native-component",
+          "roleRef": "D052",
+          "version": "1.0.0",
+          "sourceDigest": "c4571767f9ec3124319b4fad0eb9aef4c399e73867a45587668d161fd36dde34",
+          "adapterDigest": "63187ea5140c663d6ed93a0b24a0bd73add99afb273bea17956b33de834b00d3",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+        "versionId": "92d59639-66fb-4808-a984-242bbb004bb3",
+        "contentHash": "44e2b528ab3ffb236356b3dc04d769fcfe0d8544af347db2605817486dd13909",
+        "inputDigest": "454204f699cc9fbec4e847a6712bb5760197dc5e1f3a1b8ab5025ead2f5c3806",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "92d59639-66fb-4808-a984-242bbb004bb3",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+      "source": "prototype-run"
+    }
+  ],
+  "refreshSameVersion": true,
+  "scope": "real browser/API/PG/ArtifactStore; supplied synthetic finite declared annual cash-flow scenario only; no forecasts, market access, professional valuation claim or securities transaction"
+}

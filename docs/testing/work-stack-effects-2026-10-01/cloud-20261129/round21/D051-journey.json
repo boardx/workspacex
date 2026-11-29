@@ -1,0 +1,356 @@
+{
+  "roleRef": "D051",
+  "originalId": "human/51",
+  "candidateOnly": true,
+  "officialAgentInstalled": false,
+  "qualifiedSkill": false,
+  "nativeAgentSession": false,
+  "first": {
+    "artifactId": "5e58860b-dfc0-4090-b21a-9b84785346fb",
+    "versionId": "01b176b6-11f4-408a-baf5-6b25d8eb1022",
+    "versionNumber": 1,
+    "contentHash": "4f7b0b273db357bcbb8b2c7f730001f89bdf8afa2d90e3fe2bd0a26f22cdd399",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D051",
+      "originalId": "human/51",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D051/credit-covenants",
+        "roleRef": "D051",
+        "version": "1.0.1",
+        "sourceDigest": "857db1d13b847d3ce161a9556f7741a553c1b4198c0cdb8dcff60514d75ee432",
+        "adapterDigest": "0840edefcaa4b248d01b5c6e313c169d6eeb9c8a388e08b072404f48ceb43669",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+      "actorId": "user-fullstack-member-y6-ef86d184-1223e42a9c3b",
+      "input": {
+        "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+        "sourceProjectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+        "syntheticOnly": true,
+        "label": "synthetic-credit",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "currency": "CNY",
+        "periods": [
+          {
+            "id": "year-1",
+            "operatingCash": 150,
+            "maintenanceCapex": 30,
+            "debtService": 100,
+            "minimumDscr": 1.3
+          }
+        ],
+        "roleRef": "D051",
+        "executorVersion": "1.0.1",
+        "executorDigest": "857db1d13b847d3ce161a9556f7741a553c1b4198c0cdb8dcff60514d75ee432"
+      },
+      "inputDigest": "707aade9207d4c183829c0567ba421a4c9ba1da54dcf4bda2ee9ee9be523d93f",
+      "markdown": "# 偿债覆盖与契约余量（D051，合成、待复核）\n\nsynthetic-credit；币种 CNY。可用于偿债现金=经营现金-维持性资本支出；DSCR=可用于偿债现金/同期债务服务。最低DSCR由输入声明，不是平台授信政策。\n\n| 期间 | 可用于偿债现金 | DSCR | 所需现金 | 现金余量 | 状态 |\n|---|---|---|---|---|---|\n| year-1 | 120 | 1.2 | 130 | -10 | declared-covenant-shortfall |\n\n未知现金或条款保留未知；零债务服务不补为无限覆盖。负现金和负余量保留。未验证财报、授信风险、抵押品、真实贷款条款或专业信用判断；不建议借贷、不批准或写入任何金融系统。\n",
+      "markdownDigest": "709dbf73514688012d15ad6ab73d88cff6adc1066907cddebb94b0e7d28c4cdd",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T12:03:28.763Z"
+    }
+  },
+  "corrected": {
+    "artifactId": "699c3cd0-ea95-47c8-94b1-e20c1ea815b9",
+    "versionId": "9dd63af6-4972-41e9-9e8f-cda26ed754e8",
+    "versionNumber": 1,
+    "contentHash": "f5ba1dd39100a8c2e5fb3fc102265145d908bb6915dab47951c237b1ba9dd60f",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D051",
+      "originalId": "human/51",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D051/credit-covenants",
+        "roleRef": "D051",
+        "version": "1.0.1",
+        "sourceDigest": "857db1d13b847d3ce161a9556f7741a553c1b4198c0cdb8dcff60514d75ee432",
+        "adapterDigest": "0840edefcaa4b248d01b5c6e313c169d6eeb9c8a388e08b072404f48ceb43669",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+      "actorId": "user-fullstack-member-y6-ef86d184-1223e42a9c3b",
+      "input": {
+        "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+        "sourceProjectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+        "syntheticOnly": true,
+        "label": "synthetic-credit",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "currency": "CNY",
+        "periods": [
+          {
+            "id": "year-1",
+            "operatingCash": 180,
+            "maintenanceCapex": 30,
+            "debtService": 100,
+            "minimumDscr": 1.3
+          }
+        ],
+        "roleRef": "D051",
+        "executorVersion": "1.0.1",
+        "executorDigest": "857db1d13b847d3ce161a9556f7741a553c1b4198c0cdb8dcff60514d75ee432"
+      },
+      "inputDigest": "37824c06c3492b2619fcbf4bda45564aaf1ccc8c0541bfa3af8466ec65260ef9",
+      "markdown": "# 偿债覆盖与契约余量（D051，合成、待复核）\n\nsynthetic-credit；币种 CNY。可用于偿债现金=经营现金-维持性资本支出；DSCR=可用于偿债现金/同期债务服务。最低DSCR由输入声明，不是平台授信政策。\n\n| 期间 | 可用于偿债现金 | DSCR | 所需现金 | 现金余量 | 状态 |\n|---|---|---|---|---|---|\n| year-1 | 150 | 1.5 | 130 | 20 | declared-covenant-met |\n\n未知现金或条款保留未知；零债务服务不补为无限覆盖。负现金和负余量保留。未验证财报、授信风险、抵押品、真实贷款条款或专业信用判断；不建议借贷、不批准或写入任何金融系统。\n",
+      "markdownDigest": "09cda8f40c183cd4b9ecff156b3ca36ea5ae0e266e5f00f7fca6904170260196",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T12:03:29.820Z"
+    }
+  },
+  "negative": {
+    "artifactId": "88fc0a5c-11cb-4443-85a2-5cdf232e0f5f",
+    "versionId": "061027dc-774f-4a2c-8fd7-ffc5e79a54f2",
+    "versionNumber": 1,
+    "contentHash": "b010a2a230a9725aa69da422fa8e0d0dd648525a82d09f7e47905714b7fa810f",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D051",
+      "originalId": "human/51",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D051/credit-covenants",
+        "roleRef": "D051",
+        "version": "1.0.1",
+        "sourceDigest": "857db1d13b847d3ce161a9556f7741a553c1b4198c0cdb8dcff60514d75ee432",
+        "adapterDigest": "0840edefcaa4b248d01b5c6e313c169d6eeb9c8a388e08b072404f48ceb43669",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+      "actorId": "user-fullstack-member-y6-ef86d184-1223e42a9c3b",
+      "input": {
+        "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+        "sourceProjectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+        "syntheticOnly": true,
+        "label": "synthetic-credit",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "currency": "CNY",
+        "periods": [
+          {
+            "id": "year-1",
+            "operatingCash": null,
+            "maintenanceCapex": 30,
+            "debtService": 100,
+            "minimumDscr": 1.3
+          }
+        ],
+        "roleRef": "D051",
+        "executorVersion": "1.0.1",
+        "executorDigest": "857db1d13b847d3ce161a9556f7741a553c1b4198c0cdb8dcff60514d75ee432"
+      },
+      "inputDigest": "49de01cdedc98c5ca2f61019a7ff9c2c11bf90ff5889fc2d048d505bb419cc52",
+      "markdown": "# 偿债覆盖与契约余量（D051，合成、待复核）\n\nsynthetic-credit；币种 CNY。可用于偿债现金=经营现金-维持性资本支出；DSCR=可用于偿债现金/同期债务服务。最低DSCR由输入声明，不是平台授信政策。\n\n| 期间 | 可用于偿债现金 | DSCR | 所需现金 | 现金余量 | 状态 |\n|---|---|---|---|---|---|\n| year-1 | 未知 | 未知 | 130 | 未知 | unknown |\n\n未知现金或条款保留未知；零债务服务不补为无限覆盖。负现金和负余量保留。未验证财报、授信风险、抵押品、真实贷款条款或专业信用判断；不建议借贷、不批准或写入任何金融系统。\n",
+      "markdownDigest": "c4e17128081685989102741ba3ee6bae3b8a1ca333c6dfdb26f3ecb78b531d6b",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T12:03:30.202Z"
+    }
+  },
+  "negativeCash": {
+    "artifactId": "e2eb8b82-10e5-460f-a755-1f9f030f7a16",
+    "versionId": "342d16fc-cd29-4220-b43e-c7540b0517e6",
+    "versionNumber": 1,
+    "contentHash": "28f9bb35341a4709c4eaf4cc47a7da4eddf596e4d33f59abbfa6ee332ee8b80b",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D051",
+      "originalId": "human/51",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D051/credit-covenants",
+        "roleRef": "D051",
+        "version": "1.0.1",
+        "sourceDigest": "857db1d13b847d3ce161a9556f7741a553c1b4198c0cdb8dcff60514d75ee432",
+        "adapterDigest": "0840edefcaa4b248d01b5c6e313c169d6eeb9c8a388e08b072404f48ceb43669",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+      "actorId": "user-fullstack-member-y6-ef86d184-1223e42a9c3b",
+      "input": {
+        "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+        "sourceProjectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+        "syntheticOnly": true,
+        "label": "synthetic-credit",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "currency": "CNY",
+        "periods": [
+          {
+            "id": "year-1",
+            "operatingCash": -10,
+            "maintenanceCapex": 30,
+            "debtService": 100,
+            "minimumDscr": 1.3
+          }
+        ],
+        "roleRef": "D051",
+        "executorVersion": "1.0.1",
+        "executorDigest": "857db1d13b847d3ce161a9556f7741a553c1b4198c0cdb8dcff60514d75ee432"
+      },
+      "inputDigest": "f90dfa6a57b8d01f9ad57ce1e958f162315d112c2493631e109c6dfcaf2f72f6",
+      "markdown": "# 偿债覆盖与契约余量（D051，合成、待复核）\n\nsynthetic-credit；币种 CNY。可用于偿债现金=经营现金-维持性资本支出；DSCR=可用于偿债现金/同期债务服务。最低DSCR由输入声明，不是平台授信政策。\n\n| 期间 | 可用于偿债现金 | DSCR | 所需现金 | 现金余量 | 状态 |\n|---|---|---|---|---|---|\n| year-1 | -40 | -0.4 | 130 | -170 | declared-covenant-shortfall |\n\n未知现金或条款保留未知；零债务服务不补为无限覆盖。负现金和负余量保留。未验证财报、授信风险、抵押品、真实贷款条款或专业信用判断；不建议借贷、不批准或写入任何金融系统。\n",
+      "markdownDigest": "89a322bceecb53efcb28bb8a3c0ade5739b982ebcf9b4717e1d6543fbfb5c404",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T12:03:30.793Z"
+    }
+  },
+  "refused": {
+    "status": 403,
+    "body": {
+      "error": "forbidden",
+      "traceId": "6e5758b8-53d8-461a-bd3f-6d1d37451e1e",
+      "reasonCode": "CREDIT_CANDIDATE_DENIED"
+    }
+  },
+  "audits": [
+    {
+      "actor_id": "user-fullstack-member-y6-ef86d184-1223e42a9c3b",
+      "detail": {
+        "action": "credit-candidate-computed",
+        "roleRef": "D051",
+        "executor": {
+          "id": "work-stack/D051/credit-covenants",
+          "kind": "repository-native-component",
+          "roleRef": "D051",
+          "version": "1.0.1",
+          "sourceDigest": "857db1d13b847d3ce161a9556f7741a553c1b4198c0cdb8dcff60514d75ee432",
+          "adapterDigest": "0840edefcaa4b248d01b5c6e313c169d6eeb9c8a388e08b072404f48ceb43669",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+        "versionId": "01b176b6-11f4-408a-baf5-6b25d8eb1022",
+        "contentHash": "4f7b0b273db357bcbb8b2c7f730001f89bdf8afa2d90e3fe2bd0a26f22cdd399",
+        "inputDigest": "707aade9207d4c183829c0567ba421a4c9ba1da54dcf4bda2ee9ee9be523d93f",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "01b176b6-11f4-408a-baf5-6b25d8eb1022",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-y6-ef86d184-1223e42a9c3b",
+      "detail": {
+        "action": "credit-candidate-computed",
+        "roleRef": "D051",
+        "executor": {
+          "id": "work-stack/D051/credit-covenants",
+          "kind": "repository-native-component",
+          "roleRef": "D051",
+          "version": "1.0.1",
+          "sourceDigest": "857db1d13b847d3ce161a9556f7741a553c1b4198c0cdb8dcff60514d75ee432",
+          "adapterDigest": "0840edefcaa4b248d01b5c6e313c169d6eeb9c8a388e08b072404f48ceb43669",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+        "versionId": "9dd63af6-4972-41e9-9e8f-cda26ed754e8",
+        "contentHash": "f5ba1dd39100a8c2e5fb3fc102265145d908bb6915dab47951c237b1ba9dd60f",
+        "inputDigest": "37824c06c3492b2619fcbf4bda45564aaf1ccc8c0541bfa3af8466ec65260ef9",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "9dd63af6-4972-41e9-9e8f-cda26ed754e8",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-y6-ef86d184-1223e42a9c3b",
+      "detail": {
+        "action": "credit-candidate-computed",
+        "roleRef": "D051",
+        "executor": {
+          "id": "work-stack/D051/credit-covenants",
+          "kind": "repository-native-component",
+          "roleRef": "D051",
+          "version": "1.0.1",
+          "sourceDigest": "857db1d13b847d3ce161a9556f7741a553c1b4198c0cdb8dcff60514d75ee432",
+          "adapterDigest": "0840edefcaa4b248d01b5c6e313c169d6eeb9c8a388e08b072404f48ceb43669",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+        "versionId": "061027dc-774f-4a2c-8fd7-ffc5e79a54f2",
+        "contentHash": "b010a2a230a9725aa69da422fa8e0d0dd648525a82d09f7e47905714b7fa810f",
+        "inputDigest": "49de01cdedc98c5ca2f61019a7ff9c2c11bf90ff5889fc2d048d505bb419cc52",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "061027dc-774f-4a2c-8fd7-ffc5e79a54f2",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-y6-ef86d184-1223e42a9c3b",
+      "detail": {
+        "action": "credit-candidate-computed",
+        "roleRef": "D051",
+        "executor": {
+          "id": "work-stack/D051/credit-covenants",
+          "kind": "repository-native-component",
+          "roleRef": "D051",
+          "version": "1.0.1",
+          "sourceDigest": "857db1d13b847d3ce161a9556f7741a553c1b4198c0cdb8dcff60514d75ee432",
+          "adapterDigest": "0840edefcaa4b248d01b5c6e313c169d6eeb9c8a388e08b072404f48ceb43669",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+        "versionId": "342d16fc-cd29-4220-b43e-c7540b0517e6",
+        "contentHash": "28f9bb35341a4709c4eaf4cc47a7da4eddf596e4d33f59abbfa6ee332ee8b80b",
+        "inputDigest": "f90dfa6a57b8d01f9ad57ce1e958f162315d112c2493631e109c6dfcaf2f72f6",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "342d16fc-cd29-4220-b43e-c7540b0517e6",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-y6-ef86d184-1223e42a9c3b",
+      "source": "prototype-run"
+    }
+  ],
+  "refreshSameVersion": true,
+  "scope": "real browser/API/PG/ArtifactStore; supplied synthetic cash/debt/declared covenant arithmetic only; no rating, underwriting approval or actual financial source verification"
+}

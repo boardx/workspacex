@@ -1,0 +1,65 @@
+{
+  "testedCommit": "de5fb335982810b8ae31aed24cd9269d778e05ef",
+  "browserCommit": "de5fb335982810b8ae31aed24cd9269d778e05ef",
+  "commands": [
+    {
+      "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash components.sh",
+      "exitCode": 0,
+      "tests": 32,
+      "scope": "real HTTP/PG, immutable files, synthetic models; includes new signed cash, nonfinite refusal and candidate metadata checks; no independent G3/G5"
+    },
+    {
+      "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash browser-executed-with-seed.sh",
+      "exitCode": 0,
+      "tests": 7,
+      "scope": "fresh isolated services/database; completed compiler cache copied into unique new cache, full next build/type checking still executed. Use browser.sh for cache-free reproduction."
+    },
+    {
+      "command": "pnpm --filter @repo/api exec vitest run tests/work-content/discovery-execution.test.ts",
+      "exitCode": 0,
+      "tests": 13,
+      "executedAtCommit": "101ede158a3ebeabb0338b289162d7281e0e9533",
+      "scope": "W027 component controls, NOT W030, NOT independent Skill qualification; target source unchanged through final freeze"
+    },
+    {
+      "command": "pnpm --filter @repo/api typecheck",
+      "exitCode": 0,
+      "scope": "final frozen de5fb3359"
+    },
+    {
+      "command": "pnpm --filter @repo/api lint",
+      "exitCode": 0,
+      "scope": "final frozen de5fb3359"
+    },
+    {
+      "command": "next build (via browser webServer)",
+      "exitCode": 0,
+      "scope": "full build and type checks, no skip flags"
+    },
+    {
+      "command": "node docs/testing/work-stack-effects-2026-10-01/roles/generate-baseline.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "node docs/testing/work-stack-effects-2026-10-01/roles/generate-baseline.mjs --check",
+      "exitCode": 0
+    },
+    {
+      "command": "node docs/testing/work-stack-effects-2026-10-01/skills-all/generate-inventory.mjs --check",
+      "exitCode": 0,
+      "scope": "existing strict inventory check; not a new200 Runtime run"
+    },
+    {
+      "command": "./init.sh",
+      "exitCode": 0,
+      "scope": "final fast path, full repository test suite not run"
+    }
+  ],
+  "browserRawFiles": {
+    "traces": 7,
+    "pngIncludingAttachmentDuplicates": 139
+  },
+  "firstFailure": "first-failure/browser-summary.json: expected5/unexpected1/skipped1 and maximum-failure stop; incorrect PROCESS literal in tests, product correctly refused CREDIT",
+  "batch1": "batch1:30/30 and7/7 at0ab2ee8; before new negative-cash/overflow increment, overlaps final32/7, never sum",
+  "historicalParse": "historical-receipt-parse.json:3 actual old archived receipt contracts; no old live database migration or method execution"
+}
