@@ -1,3 +1,5 @@
+import {ErrorCode as BedflowCandidateErrorCode} from "@repo/contracts/bedflow-candidates";
+import {ErrorCode as ObligationsCandidateErrorCode} from "@repo/contracts/obligations-candidates";
 import {ErrorCode as ClaimsCandidateErrorCode} from "@repo/contracts/claims-candidates";
 import {ErrorCode as TalentCandidateErrorCode} from "@repo/contracts/talent-candidates";
 import {ErrorCode as IntakeCandidateErrorCode} from "@repo/contracts/intake-candidates";
@@ -534,6 +536,10 @@ function permissionReasonOf(exception: HttpException): { reasonCode?: string; cu
   if(talentCandidate.success)return {reasonCode:talentCandidate.data};
   const claimsCandidate=ClaimsCandidateErrorCode.safeParse(raw);
   if(claimsCandidate.success)return {reasonCode:claimsCandidate.data};
+  const obligationsCandidate=ObligationsCandidateErrorCode.safeParse(raw);
+  if(obligationsCandidate.success)return {reasonCode:obligationsCandidate.data};
+  const bedflowCandidate=BedflowCandidateErrorCode.safeParse(raw);
+  if(bedflowCandidate.success)return {reasonCode:bedflowCandidate.data};
   const editorialCandidate=EditorialCandidateErrorCode.safeParse(raw);
   if(editorialCandidate.success)return {reasonCode:editorialCandidate.data};
   const leaseCandidate=LeaseCandidateErrorCode.safeParse(raw);

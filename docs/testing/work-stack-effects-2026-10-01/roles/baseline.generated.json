@@ -28,10 +28,10 @@
     "originalCatalog": 64,
     "engineeringMatrix": 60,
     "runtimeRoleSourceDefinitions": 7,
-    "specOnly": 6,
+    "specOnly": 4,
     "catalogOnly": 0,
     "localBusinessComponentsNotIntegrated": 0,
-    "candidateProductSourceDefinitions": 51,
+    "candidateProductSourceDefinitions": 53,
     "controlledCandidateProductJourneys": 51,
     "historicalOrdinaryChatSamples": 7,
     "controlledBusinessJourneys": 2,
@@ -7018,9 +7018,30 @@
       "mission": "合同、政策、法规、合规审阅",
       "roadmapSourceRow": 10,
       "masterSourceRow": 10,
-      "sourceState": "SPEC_ONLY",
+      "sourceState": "CANDIDATE_PRODUCT_IMPLEMENTATION",
       "localBusinessComponent": null,
-      "candidateProductDefinition": null,
+      "candidateProductDefinition": {
+        "version": "1.0.0",
+        "entry": "/work-stack/obligations",
+        "executor": {
+          "id": "work-stack/D009/clause-obligation-impact",
+          "roleRef": "D009",
+          "version": "1.0.0",
+          "sourceDigest": "91faa5f20492eb9fb7304c4cc9f6ee648dde7e9a9911f814afb33c9d0b5be871",
+          "adapterDigest": "a871cb12b596d14e52d8dcd70d23375d4ddc4bce930e776bbe72f61d03ca15c8",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+          "kind": "repository-native-component",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL"
+        },
+        "officialAgentInstalled": false,
+        "qualifiedSkill": false,
+        "sourcePaths": [
+          "packages/contracts/src/obligations-candidates.ts",
+          "apps/api/src/infrastructure/work-content/pg-obligations-candidates.ts",
+          "apps/api/src/domain/work-content/clause-obligation-impact.ts",
+          "apps/web/app/work-stack/obligations/page.tsx"
+        ]
+      },
       "candidateProductAssessment": {
         "technicalStatus": "NOT_RUN",
         "readiness": "BLOCKED",
@@ -14789,9 +14810,30 @@
       "mission": "患者流程、排班、文档、协调、运营质量",
       "roadmapSourceRow": 25,
       "masterSourceRow": 25,
-      "sourceState": "SPEC_ONLY",
+      "sourceState": "CANDIDATE_PRODUCT_IMPLEMENTATION",
       "localBusinessComponent": null,
-      "candidateProductDefinition": null,
+      "candidateProductDefinition": {
+        "version": "1.0.0",
+        "entry": "/work-stack/bedflow",
+        "executor": {
+          "id": "work-stack/D024/bed-turnover-events",
+          "roleRef": "D024",
+          "version": "1.0.0",
+          "sourceDigest": "21a80015fe9b6761849303e1b1bb2bdbdbe3025e03d7bd232ca057945569fb40",
+          "adapterDigest": "3ef64e07b8d98408a105ea617e6e2f7a2b202916bd10c907433d30adecfb23d9",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+          "kind": "repository-native-component",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL"
+        },
+        "officialAgentInstalled": false,
+        "qualifiedSkill": false,
+        "sourcePaths": [
+          "packages/contracts/src/bedflow-candidates.ts",
+          "apps/api/src/infrastructure/work-content/pg-bedflow-candidates.ts",
+          "apps/api/src/domain/work-content/bed-turnover-events.ts",
+          "apps/web/app/work-stack/bedflow/page.tsx"
+        ]
+      },
       "candidateProductAssessment": {
         "technicalStatus": "NOT_RUN",
         "readiness": "BLOCKED",

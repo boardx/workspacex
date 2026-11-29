@@ -1,0 +1,26 @@
+{
+  "baseline": "839714b9efdf799f9787b291d290a25f2d149471",
+  "roles": [
+    "D009",
+    "D024"
+  ],
+  "sourceHashes": {
+    "requirements/work-stack-v2/DIGITALHUMAN-COMPOSITION-MATRIX.md": "0931d0405468b60e34298f998d7f739d8e7603fe5a3e8b9fd63c85af3335acd9",
+    "docs/testing/work-stack-effects-2026-10-01/roles/original-64-source.json": "fdb7b7bca7bbd9e19b2a325cd52d21401733656b568765302cc934f9f60f19cf",
+    "apps/api/src/domain/work-content/compliance-gap.ts": "04d1375cf05abf844cd2bf73f581ef6cf82209211aa2c09c7439fbd04e8955d7",
+    "apps/api/src/domain/work-content/response-sla.ts": "523b67149d74e77e9820775a5b02e37d94918d3528f1f5fba3bdd548237c4413",
+    "apps/api/src/domain/work-content/kanban-flow.ts": "fdb858930d402a1d0001a7880cd29e99eb519346278dc7e9875e7eaf1607e879",
+    "apps/api/src/domain/work-content/lean-flow.ts": "c7651cfcabe20d90990f3bc9842871af594c13a8921a1887696e1c80b7d44464",
+    "requirements/work-stack-v1/digital-humans/D009-legal-and-compliance-analyst.md": "bb825fc56e8f5f4e6dac13b0947562ee1108a39b8e91e36c62072e1868ad3a8f",
+    "requirements/work-stack-v1/digital-humans/D024-healthcare-operations-expert.md": "7881576044fb0adfbfde04370ee20edacbd10a52ed061365dcb1f5318028b5bf"
+  },
+  "matrixLines": [
+    "| D009 | Legal & Compliance Analyst | W040, W041, W042, W043, W044, W045, W046 | S103, S104, S107, S108, S109, S111, S112, S113, S117, S124, S125, S126 | — |",
+    "| D024 | Healthcare Operations Expert | W052, W053, W007, W059 | S141, S144, S143, S018, S010, S158, S016, S127 | Patient intake; Care coordination; Discharge workflow; Clinical coding support |"
+  ],
+  "distinctBusiness": {
+    "D009": "Contract clause-version-to-obligation graph direct/transitive impact, not regulation/control evidence map or elapsed SLA.",
+    "D024": "Per-bed single-capacity occupancy/turnover event accounting and early-readmission conflict, not generic kanban queue or takt line."
+  },
+  "formalMissing": "Native candidate is not Agent lifecycle/pins/approved workflow/multi-Skill/10 intents/handoff/revocation/memory/escalation/avatar/KPI/G0-G6 qualification."
+}
