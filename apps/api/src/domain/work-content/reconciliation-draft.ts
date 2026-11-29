@@ -1,13 +1,12 @@
 /** D032 bounded supplied-ledger component. No installed role, S083 package, bank access or posting. */
 import {z} from 'zod';
 import {createHash} from 'node:crypto';
-const id=z.string().regex(/^[A-Za-z0-9_-]{1,80}$/);
-const line=z.object({id,projectId:id,reference:id,currency:z.string().regex(/^[A-Z]{3}$/),amountMinor:z.number().int().min(-1_000_000_000_000).max(1_000_000_000_000).nullable(),sourceRef:z.string().regex(/^synthetic:[A-Za-z0-9:_-]{1,100}$/)}).strict();
-export const ReconciliationInput=z.object({projectId:id,ledger:z.array(line).max(100),statement:z.array(line).max(100),syntheticOnly:z.literal(true)}).strict();
+import {ReconciliationInput,Line} from '@repo/contracts/reconciliation-candidates';
+export {ReconciliationInput} from '@repo/contracts/reconciliation-candidates';
 export function draftReconciliation(raw:unknown){
  const input=ReconciliationInput.parse(raw);
  for(const side of [input.ledger,input.statement])if(new Set(side.map(l=>l.id)).size!==side.length)throw Error('DUPLICATE_LEDGER_LINE');
- const groups=new Map<string,{currency:string;reference:string;ledger:z.infer<typeof line>[];statement:z.infer<typeof line>[]} >();let deniedCount=0;
+ const groups=new Map<string,{currency:string;reference:string;ledger:z.infer<typeof Line>[];statement:z.infer<typeof Line>[]} >();let deniedCount=0;
  for(const name of ['ledger','statement'] as const)for(const l of input[name]){if(l.projectId!==input.projectId){deniedCount++;continue;}const key=l.currency+':'+l.reference;const group=groups.get(key)??{currency:l.currency,reference:l.reference,ledger:[],statement:[]};group[name].push(l);groups.set(key,group);}
  const results=[...groups.values()].sort((a,b)=>(a.currency+':'+a.reference).localeCompare(b.currency+':'+b.reference)).map(g=>{
   const missingAmount=[...g.ledger,...g.statement].some(l=>l.amountMinor===null),ambiguous=g.ledger.length>1||g.statement.length>1;
