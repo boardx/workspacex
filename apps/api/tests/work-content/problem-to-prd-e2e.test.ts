@@ -27,7 +27,7 @@ import { PgSkillCatalogVersionResolver } from "../../src/infrastructure/workflow
 import { PgWorkflowDefinitionRepository } from "../../src/infrastructure/workflow/pg-workflow-definition-repository";
 import { WorkflowGraphRegistry } from "../../src/infrastructure/workflow/workflow-graph-registry";
 import { closeAppDeterministically } from "../support/close-app";
-import { asApp, asOwner, resetOrgs } from "../support/db";
+import { addProjectMember, asApp, asOwner, resetOrgs } from "../support/db";
 import { WF03_ADMIN, seedWorkflowOrg, waitFor } from "../workflow/wf03-fixtures";
 import { as, startWorkflowApp, type Wf03App } from "../workflow/wf03-http";
 import { setCapabilityGrant } from "../workflow/wf04-fixtures";
@@ -381,6 +381,34 @@ describe("CT06 · 产品线端到端（生产合成 + HTTP）：问题到 PRD（
     expect(wc.getInstanceOutput.out.parse((await pm().get(outputPath(state.instanceId))).body)).toEqual(final);
     expect(Number((await asApp(ORG,c=>c.query('SELECT count(*) AS n FROM artifact_versions WHERE artifact_id=$1',[pending.artifactId]))).rows[0].n)).toBe(2);
     const {writeFileSync}=await import('node:fs');writeFileSync(`/tmp/workspacex-r24-revision-${process.env.WORKSPACEX_ISOLATION_ID}.json`,JSON.stringify({original,unapproved:pending,approved:final,revision:state,scope:'real isolated HTTP/PG/ObjectStore; normal workflow admin publishes opt-in v3, same legitimate initiator reviewer policy; user-authored text, no new Skill/model execution'},null,2)+'\n');
+  },180_000);
+
+  it('controlled W030 saves approved exact-source proposal after normal review; wrong source and revoked writes refuse',async()=>{
+    const {controlledSprintDefinition}=await import('../../src/domain/work-content/controlled-sprint-definition');
+    const sprint=await import('@repo/contracts/controlled-sprint');
+    await addProjectMember(ORG,`proj-${ORG}`,PM,'member',null);
+    const published=await as(e,WF03_ADMIN,ORG).post(C.publishDefinitionVersion.path.replace(':key',W030.key),controlledSprintDefinition());expect(published.status,JSON.stringify(published.body)).toBe(201);
+    const rows=await asApp(ORG,c=>c.query("SELECT id FROM workflow_instances WHERE org_id=$1 AND initiator_user_id=$2 AND workflow_key=$3 AND definition_version=3 AND status='succeeded' ORDER BY created_at DESC LIMIT 1",[ORG,PM,W029.key]));
+    const sourceId=rows.rows[0].id as string,source=wc.getInstanceOutput.out.parse((await pm().get(outputPath(sourceId))).body),file=source.file!;
+    expect(source.prdApproval?.status).toBe('approved_current');
+    const input={sourceInstanceId:sourceId,projectId:`proj-${ORG}`,reference:{artifactId:file.artifactId,versionId:file.versionId,contentHash:file.contentHash},syntheticOnly:true,goal:'Synthetic Sprint capacity exercise',start:'2026-11-01',end:'2026-11-14',capacityHours:20,items:PrdArtifact.parse(source.output).requirements.map((r,i)=>({id:'I'+i,requirementId:r.id,estimateHours:4}))};
+    const start=async(body:unknown)=>{const r=await pm().post(startPath(W030.key),{version:2,agentId:D003_AGENT,requestId:rid(),input:body});expect(r.status,JSON.stringify(r.body)).toBe(201);return WorkflowInstanceProjection.parse((await settled(r.body.instanceId)).body);};
+    const approve=async(p:WorkflowInstanceProjection)=>{const r=await pm().post(C.approveGate.path.replace(':instanceId',p.instanceId).replace(':gateId',p.openGate!.gateId),{requestId:rid(),expectedStateVersion:p.stateVersion});expect(r.status,JSON.stringify(r.body)).toBe(200);return WorkflowInstanceProjection.parse((await settled(p.instanceId)).body);};
+    const read=(id:string,actor=PM)=>as(e,actor,ORG).get(sprint.read.path.replace(':instanceId',id));
+    const pending=await start(input);expect(pending.status).toBe('awaiting_gate_decision');expect((await read(pending.instanceId)).status).toBe(409);
+    const done=await approve(pending);expect(done.status,JSON.stringify(done)).toBe('succeeded');
+    const result=await read(done.instanceId);expect(result.status,JSON.stringify(result.body)).toBe(200);const saved=sprint.View.parse(result.body);expect(saved.proposal.totalHours).toBe(8);expect(saved.file.markdown).toContain(input.goal);expect(saved.proposal.boardWrite).toBe(false);expect(saved.proposal.source.reference).toEqual(input.reference);expect((await read(done.instanceId)).body).toEqual(saved);expect((await read(done.instanceId,PEER)).status).toBe(404);
+    const wrong=await start({...input,reference:{...input.reference,contentHash:'0'.repeat(64)}});expect(wrong.status).toBe('failed');expect((await read(wrong.instanceId)).status).toBe(409);
+    const revoke=await start(input);expect(revoke.status).toBe('awaiting_gate_decision');
+    await setCapabilityGrant(ORG,'artifact.write',{authorized:false,sideEffectCap:'write'});
+    try {const blocked=await approve(revoke);expect(blocked.status).toBe('blocked_permission');expect((await read(blocked.instanceId)).status).toBe(409);}finally{await setCapabilityGrant(ORG,'artifact.write',{authorized:true,sideEffectCap:'write'});}
+    const prd=PrdArtifact.parse(source.output);
+    const edit=await pm().post(startPath(W029.key),{version:3,agentId:D003_AGENT,requestId:rid(),input:{sourceInstanceId:sourceId,expectedVersionId:file.versionId,expectedHeadVersion:file.versionNumber,title:'Unapproved next source',requirementTexts:prd.requirements.map(r=>({id:r.id,text:r.text+' pending'}))}});expect(edit.status).toBe(201);
+    const waiting=WorkflowInstanceProjection.parse((await settled(edit.body.instanceId)).body);expect(waiting.status).toBe('awaiting_gate_decision');
+    const nextFile=waiting.openGate!.effectPreview.payloadPreview.pendingFile as typeof input.reference;
+    const unapproved=await start({...input,sourceInstanceId:waiting.instanceId,reference:{artifactId:nextFile.artifactId,versionId:nextFile.versionId,contentHash:nextFile.contentHash}});expect(unapproved.status).toBe('failed');expect((await read(unapproved.instanceId)).status).toBe(409);
+    const stale=await start(input);expect(stale.status).toBe('failed');expect((await read(stale.instanceId)).status).toBe(409);
+    const {writeFileSync}=await import('node:fs');writeFileSync(`/tmp/workspacex-r25-sprint-${process.env.WORKSPACEX_ISOLATION_ID}.json`,JSON.stringify({sourceId,saved,done,pending,wrong,revoke,waiting,unapproved,stale,scope:'real isolated HTTP/PG/native files, historical W029 model loopback; declared synthetic estimates; no qualified W030 Skills, team estimates, prototype or board writes'},null,2));
   },180_000);
 
 });

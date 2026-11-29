@@ -1,4 +1,5 @@
 "use client";
+import {ControlledSprintEntry} from "./controlled-sprint-entry";
 import {PrdRevisionEditor} from "./prd-revision-editor";
 
 /**
@@ -132,6 +133,7 @@ export function WorkflowOutputViewer({ instanceId, outputId }: WorkflowOutputVie
       )}
 
       {output.prdApproval?<section data-testid="workflow-prd-approval-binding" data-status={output.prdApproval.status} className="rounded border p-4 text-13"><p>{output.prdApproval.status==='approved_current'?'此文件版本与 G4 批准内容一致':'文件已有新版本；旧批准已失效，继续交接前须重新审查新版本'}</p><p>批准版本 v{output.prdApproval.versionNumber} · 当前版本 v{output.prdApproval.currentHeadVersion}</p><details><summary>批准内容凭证</summary><pre className="overflow-auto text-12">{JSON.stringify(output.prdApproval,null,2)}</pre></details></section>:null}
+      {projection?.agentId?<ControlledSprintEntry instanceId={instanceId} agentId={projection.agentId} output={output}/>:null}
       {projection?.agentId?<PrdRevisionEditor instanceId={instanceId} agentId={projection.agentId} ownerUserId={projection.initiatorUserId} output={output}/>:null}
       {output.file && (output.output?.kind === "prd" || output.output?.kind === "research_brief") ? <SavedPrdFileView file={output.file} title={output.output.title} /> : null}
 

@@ -218,6 +218,7 @@ export function WorkflowRunPanel(props: WorkflowRunPanelProps) {
 
   return (
     <section data-testid="workflow-run-panel" data-status={p.status} className="space-y-4">
+      {p.workflowKey==='prd-to-sprint'&&p.definitionVersion===2&&p.status==='succeeded'?<a data-testid="sprint-proposal-link" href={`/workflows/runs/${encodeURIComponent(instanceId)}/sprint-proposal`} className="text-primary underline">查看已保存的受控Sprint草案</a>:null}
       <header className="flex flex-wrap items-center gap-2">
         <h2 className="text-16 font-semibold" data-testid="workflow-run-title">{name}</h2>
         <Badge tone={toneOf(p.status)} data-testid="workflow-instance-status">{INSTANCE_STATUS_TEXT[p.status]}</Badge>

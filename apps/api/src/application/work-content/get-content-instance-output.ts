@@ -9,7 +9,7 @@ import type { WorkflowInstanceProjection } from "@repo/contracts/workflow-runtim
 import type { z } from "zod";
 import type { WorkflowStageOutputStore } from "../workflow/workflow-runtime-ports";
 import { MaterializationFailedError, type MaterializeDeps } from "../artifact/materialize-artifact";
-import { computeContentHash, versionContentHash } from "../../domain/artifact/content-hash";
+import { readSavedContentFile } from "./read-saved-content-file";
 import { toOrgId } from "../../domain/org-id";
 
 export type ContentInstanceOutput = z.infer<typeof workContent.operations.getInstanceOutput.out>;
@@ -29,6 +29,7 @@ export async function getContentInstanceOutput(
   instanceId: string,
 ): Promise<ContentInstanceOutput> {
   const projection = await deps.runtime.get(orgId, userId, instanceId);
+  if(projection.workflowKey==='prd-to-sprint'&&projection.definitionVersion===2)return workContent.operations.getInstanceOutput.out.parse({instanceId,outcome:'with_holds',output:null,crmItems:[],manualChecklist:['受控草案使用专用Sprint产物页；不代表完整W030验收。'],deferredProposals:[]});
   const discovery = projection.workflowKey === "discovery-to-opportunity" && projection.definitionVersion === 2;
   const research = projection.workflowKey === "research-to-brief" && projection.definitionVersion >= 2;
   // An independently reviewed, saved brief is readable while distribution is
@@ -42,19 +43,7 @@ export async function getContentInstanceOutput(
   const savedReceipt = research ? researchBody?.artifact : row?.content.file;
   if ((output?.kind === "prd" || output?.kind === "research_brief") && savedReceipt) {
     const receipt = workContent.PrdFileReceipt.parse(savedReceipt);
-    if (!deps.files) throw new MaterializationFailedError("Workflow file storage not configured");
-    const version = await deps.files.repo.findVersion(toOrgId(orgId), receipt.versionId);
-    if (!version || version.artifactId !== receipt.artifactId || version.versionNumber !== receipt.versionNumber ||
-      version.objectStorageKey !== receipt.materializedKeys[0] || version.contentHash !== receipt.contentHash) {
-      throw new MaterializationFailedError("Workflow saved version unavailable");
-    }
-    const parts = await Promise.all(receipt.materializedKeys.map(key => deps.files!.store.get(key)));
-    if (parts.some(bytes => !bytes?.byteLength) ||
-      versionContentHash(parts.map(bytes => computeContentHash(bytes!))) !== receipt.contentHash) {
-      throw new MaterializationFailedError("Workflow saved file unreadable or changed");
-    }
-    const { materializedKeys: _keys, ...reference } = receipt;
-    file = workContent.SavedPrdFile.parse({ ...reference, markdown: Buffer.from(parts[0]!).toString("utf8") });
+    file = await readSavedContentFile(deps.files, orgId, receipt);
   }
   let prdApproval:z.infer<typeof workContent.PrdApprovalBinding>|undefined;
   if(output?.kind==='prd'&&file&&row?.content.approvedContent){

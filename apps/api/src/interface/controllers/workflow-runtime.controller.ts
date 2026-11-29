@@ -1,3 +1,4 @@
+import * as controlledSprint from '@repo/contracts/controlled-sprint';
 /**
  * WF03 —— Workflow Runtime HTTP 面：UC-WR-3 start、UC-WR-4 get、UC-WR-6 SSE、UC-WR-7 cancel、UC-WR-8 resume；
  * WF05 UC-WR-11 approveGate / UC-WR-12 denyGate；UC-WR-1 publish、UC-WR-2 runnable、UC-WR-5 我的运行、
@@ -156,6 +157,11 @@ export class WorkflowRuntimeController {
     try {
       res.status(200).json(workContentOps.getInstanceOutput.out.parse(await this.runtime.contentOutput(principal.orgId, principal.userId, instanceId)));
     } catch (failure) { res.json(sendFailure(failure, res)); }
+  }
+
+  @Get(controlledSprint.read.path)
+  async sprintProposal(@CurrentPrincipal() p:Principal,@Param("instanceId") id:string,@Res() res:Response){
+    assertPrincipal(p);try{res.status(200).json(await this.runtime.sprintProposal(p.orgId,p.userId,id));}catch(failure){res.json(sendFailure(failure,res));}
   }
 
   @Post(workContentOps.checkPrdHandoff.path)

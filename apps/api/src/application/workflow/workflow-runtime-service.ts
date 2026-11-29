@@ -1,3 +1,5 @@
+import * as controlledSprint from '@repo/contracts/controlled-sprint';
+import {readSavedContentFile} from '../work-content/read-saved-content-file';
 import {operations as contentOps,PrdHandoffReference} from "@repo/contracts/work-content";
 import {loadCurrentApprovedPrd} from "../work-content/approved-prd-handoff";
 /**
@@ -40,6 +42,7 @@ const NO_TRIGGERS: WorkflowTriggerStore = { find: async () => null };
 export interface WorkflowRuntimeServiceDeps extends Omit<InstanceCommandDeps, "dispatcher"> {
   outputs: WorkflowStageOutputStore;
   contentFiles?: MaterializeDeps;
+  assertSprintProject?(org:string,user:string,project:string,write:boolean):Promise<void>;
   driver: WorkflowGraphDriver;
   /** 断线重连时可逐条补发的最大差距；超出先发 snapshot。 */
   replayWindow: number;
@@ -156,6 +159,17 @@ export class WorkflowRuntimeService {
   /** CT06 UC-WC-3（契约束 work-content `getInstanceOutput`）：可见性同 get，产出只读 persist 阶段。 */
   contentOutput(orgId: string, userId: string, instanceId: string): Promise<ContentInstanceOutput> {
     return getContentInstanceOutput({ runtime: this, outputs: this.deps.outputs, files: this.deps.contentFiles }, orgId, userId, instanceId);
+  }
+
+  async sprintProposal(orgId:string,userId:string,instanceId:string){
+    const projection=await this.get(orgId,userId,instanceId);
+    if(projection.workflowKey!=='prd-to-sprint'||projection.definitionVersion!==2||projection.status!=='succeeded')throw new WorkflowUseCaseError('gate_not_open','controlled proposal not ready');
+    const row=await this.deps.outputs.find(orgId,instanceId,'publish_plan',1);
+    const saved=controlledSprint.Stored.parse(row?.content);
+    if(!this.deps.assertSprintProject)throw new WorkflowUseCaseError('workflow_not_allowed','project access not configured');
+    await this.deps.assertSprintProject(orgId,userId,saved.proposal.projectId,false);
+    const file=await readSavedContentFile(this.deps.contentFiles,orgId,saved.file);
+    return controlledSprint.View.parse({instanceId,proposal:saved.proposal,file});
   }
 
   async checkPrdHandoff(orgId:string,userId:string,instanceId:string,raw:unknown){

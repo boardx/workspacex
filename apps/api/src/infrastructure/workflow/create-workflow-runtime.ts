@@ -1,3 +1,6 @@
+import {controlledSprintDefinition} from '../../domain/work-content/controlled-sprint-definition';
+import {controlledSprintGraph} from './controlled-sprint-graph';
+import {assertSprintProject} from '../work-content/pg-sprint-project-access';
 import {prdRevisionDefinition} from "../../domain/work-content/prd-revision-definition";
 import {prdRevisionGraph} from "./prd-revision-graph";
 import { researchPublicationDefinition, researchInputDefinition } from "../../domain/work-content/research-publication-definition";
@@ -90,6 +93,7 @@ export function defaultWorkflowGraphs(): LinearWorkflowGraph[] {
     demoWorkflowGraph(),
     demoApprovalWorkflowGraph(),
     ...productWorkflowGraphs(),
+    {graphRef:"prd-to-sprint:2",stages:controlledSprintDefinition().stages.map(s=>({stageId:s.stageId,work:async()=>{throw Error("CONTROLLED_SPRINT_NOT_CONFIGURED");}}))},
     {graphRef:"problem-to-prd:3",stages:prdRevisionDefinition().stages.map(s=>({stageId:s.stageId,work:async()=>{throw Error("PRD_REVISION_NOT_CONFIGURED");}}))},
     discoveryExecutionGraph(),
     { ...productWorkflowGraphs().find((graph) => graph.graphRef === "problem-to-prd:1")!, graphRef: "problem-to-prd:2" },
@@ -173,6 +177,7 @@ export function createWorkflowRuntime(db: DatabasePort, pool: pg.Pool, opts: Wor
       notify: prdPublishedNotifier(opts.content.notifications),
     });
     graphs = [...graphs.filter((g) => g.graphRef !== prd.graphRef && g.graphRef !== "problem-to-prd:2"), prd, { ...prd, graphRef: "problem-to-prd:2" }];
+    if(opts.content.materialization){const sprint=controlledSprintGraph({instances,outputs,files:opts.content.materialization,effects:()=>effectGateway,get:(org,user,id)=>service.get(org,user,id),assertProject:(org,user,project,write)=>assertSprintProject(db,org,user,project,write)});graphs=[...graphs.filter(g=>g.graphRef!==sprint.graphRef),sprint];}
     if(opts.content.materialization){const revision=prdRevisionGraph({instances,outputs,files:opts.content.materialization,effects:()=>effectGateway,get:(org,user,id)=>service.get(org,user,id)});graphs=[...graphs.filter(g=>g.graphRef!==revision.graphRef),revision];}
     const research = researchToBriefGraph({ skills: opts.content.skills, outputs, instances });
     graphs = [...graphs.filter((g) => g.graphRef !== research.graphRef), research];
@@ -218,6 +223,7 @@ export function createWorkflowRuntime(db: DatabasePort, pool: pg.Pool, opts: Wor
     outputs,
     access,
     contentFiles: opts.content?.materialization,
+    assertSprintProject:(org,user,project,write)=>assertSprintProject(db,org,user,project,write),
     expiredLeases: new PgWorkflowExpiredLeaseScanner(db),
     driver: new LangGraphWorkflowDriver(registry, createWorkflowCheckpointerFactory(pool)),
     triggers: new PgWorkflowTriggerStore(db),
