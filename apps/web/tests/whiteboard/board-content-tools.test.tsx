@@ -176,6 +176,31 @@ it("creates a real shape and structured Tile from the touch-first dock", async (
   doc.destroy();
 });
 
+it.each(["locked", "hidden"] as const)("preserves a pending structured edit when a peer changes %s and commits only after release", async state => {
+  const doc = await setup();
+  fireEvent.click(screen.getByTestId("board-add-more"));
+  fireEvent.click(screen.getByTestId("board-content-tile"));
+  const before = readObjects(doc)[0]!;
+  fireEvent.click(screen.getByRole("button", { name: "编辑" }));
+  fireEvent.change(screen.getByLabelText("说明"), { target: { value: "保留的草稿" } });
+  const setRemote = (value: boolean) => act(() => executeCommands(doc, [{ type: "state", id: before.id, [state]: value }], "remote-state"));
+
+  setRemote(true);
+  fireEvent.click(screen.getByTestId("board-structured-save"));
+  expect(screen.getByRole("alert")).toHaveTextContent(state === "locked" ? "对象已锁定" : "对象已隐藏");
+  expect(screen.getByLabelText("说明")).toHaveValue("保留的草稿");
+  expect(readObjects(doc)[0]!.extensionData).toEqual(before.extensionData);
+
+  setRemote(false);
+  fireEvent.click(screen.getByTestId("board-structured-save"));
+  expect(screen.queryByTestId("board-structured-save")).toBeNull();
+  expect(readObjects(doc)[0]!.extensionData?.contentObject).toMatchObject({ description: "保留的草稿" });
+  setRemote(true);
+  if (state === "locked") expect(screen.getByRole("button", { name: "编辑" })).toBeDisabled();
+  else expect(screen.queryByRole("button", { name: "编辑" })).toBeNull();
+  doc.destroy();
+});
+
 it("makes all fifteen canonical shape variants reachable from the dock", async () => {
   const doc = await setup();
   fireEvent.click(screen.getByTestId("board-add-shape"));

@@ -13,7 +13,7 @@ import { Undo2, Redo2, Copy, Trash2, MoreHorizontal, Grid2X2, AlignHorizontalSpa
 import { boardFileMetadata, downloadBoardFile, uploadBoardFile } from './board-file-upload';
 import * as Y from "yjs";
 import { canonicalSceneBounds } from "@repo/whiteboard-core";
-import { ContentObjectCommandPort, STICKY_COLOR_PRESETS, DEFAULT_LAYOUT_GAP, SelectionLayoutCommandPort, createContentObjectEnvelope, createLayoutPreconditions, createStickyBatchEnvelope, instantiateTemplateEnvelope, nextStickyPlacement, parseBulkStickyLines, parseThinkingPaste, readContentObject, readObjects, readPanelMetadata, resolveStickyColor, rotatedAnchorPoint, SpatialRelationshipCommandPort, validateTextAttributes, type BoardCommandEnvelope, type CanonicalContentObject, type ConnectorAnchor, type ConnectorRelationship, type DrawingStroke, type DrawingTool, type PanelMetadata, type SpatialCommand, type StickyVariant, type TextAttributes, type TextStylePreset, type WhiteboardCommand, type WhiteboardLayoutCommand, type WhiteboardLayoutKind, type WhiteboardObject } from "@repo/whiteboard-core";
+import { ContentObjectCommandPort, STICKY_COLOR_PRESETS, DEFAULT_LAYOUT_GAP, SelectionLayoutCommandPort, createContentObjectEnvelope, createLayoutPreconditions, createStickyBatchEnvelope, instantiateTemplateEnvelope, nextStickyPlacement, parseBulkStickyLines, parseThinkingPaste, readContentObject, readObjects, readStoredObject, readPanelMetadata, resolveStickyColor, rotatedAnchorPoint, SpatialRelationshipCommandPort, validateTextAttributes, type BoardCommandEnvelope, type CanonicalContentObject, type ConnectorAnchor, type ConnectorRelationship, type DrawingStroke, type DrawingTool, type PanelMetadata, type SpatialCommand, type StickyVariant, type TextAttributes, type TextStylePreset, type WhiteboardCommand, type WhiteboardLayoutCommand, type WhiteboardLayoutKind, type WhiteboardObject } from "@repo/whiteboard-core";
 import type { WhiteboardConnectionState } from "@/lib/whiteboard-provider";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -88,6 +88,12 @@ const FRAME_SIZE_PRESETS = [{ id: "s", label: "S", width: 640, height: 480 }, { 
 const topLeft = (point: Point, width: number, height: number) => ({ x: point.x - width / 2, y: point.y - height / 2, width, height, rotation: 0 });
 const isEditableTarget = (target: EventTarget | null) => target instanceof HTMLElement && (target.isContentEditable || Boolean(target.closest('[contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"]')) || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
 const TEXT_EDITABLE_OBJECT_KINDS: ReadonlySet<WhiteboardObject["kind"]> = new Set(["sticky", "text", "rectangle", "ellipse"]);
+function structuredEditRestriction(object: WhiteboardObject | undefined): string | null {
+  if (!object) return "对象已删除。";
+  if (object.locked) return "对象已锁定，请在解锁后重试。";
+  if (object.hidden) return "对象已隐藏，请在重新显示后重试。";
+  return null;
+}
 const isTextEditableObject = (object: WhiteboardObject) => !object.locked && TEXT_EDITABLE_OBJECT_KINDS.has(object.kind);
 const record = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 const FRAME_CHOICE_LABELS: Record<BoardFrameChoice,string> = {rectangle:"Rectangle",rounded:"Rounded",circle:"Circle",layout:"Layout",blank:"Blank",section:"Section",grid:"Grid",timeline:"Timeline"};
@@ -617,7 +623,7 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
     {selectedContent.type === "shape" ? <div role="group" aria-label="形状快捷颜色" className="flex items-center gap-1">{["#F8D76E", "#F9A8D4", "#93C5FD", "#86EFAC", "#C4B5FD"].map((fill) => <button key={fill} type="button" aria-label={`填充色 ${fill}`} aria-pressed={selectedContent.fill === fill} className="h-7 w-7 shrink-0 rounded-full border border-border transition-transform hover:scale-110" style={{ background: fill }} onClick={() => replaceContent(selectedObject.id, { ...selectedContent, fill })} />)}</div> : null}
     {selectedContent.type === "image" ? <Button size="sm" variant="ghost" className="h-9 shrink-0" onClick={() => replaceContent(selectedObject.id, { ...selectedContent, crop: selectedContent.crop.x === 0 ? { x: .1, y: .1, width: .8, height: .8 } : { x: 0, y: 0, width: 1, height: 1 } })}>裁剪</Button> : null}
     {selectedContent.type === "drawing" ? <Button size="sm" variant="ghost" className="h-9 shrink-0" onClick={() => replaceContent(selectedObject.id, { ...selectedContent, strokes: selectedContent.strokes.map((stroke) => stroke.tool === "eraser" ? stroke : { ...stroke, color: stroke.color === "#18181B" ? "#2563EB" : "#18181B" }) })}>笔色</Button> : null}
-    {boardFileMetadata(selectedContent) ? <Button size="sm" variant="ghost" className="h-9 shrink-0" onClick={() => void downloadBoardFile(boardId, selectedContent).catch(() => setNotice("文件暂时无法下载，请检查网络与访问权限。"))}><Download className="mr-1 h-4 w-4" />下载</Button> : selectedContent && ["tile", "web-tile", "table", "icon", "template"].includes(selectedContent.type) ? <Button size="sm" variant="ghost" className="h-9 shrink-0" onClick={() => beginStructuredEdit()}>编辑</Button> : null}
+    {boardFileMetadata(selectedContent) ? <Button size="sm" variant="ghost" className="h-9 shrink-0" onClick={() => void downloadBoardFile(boardId, selectedContent).catch(() => setNotice("文件暂时无法下载，请检查网络与访问权限。"))}><Download className="mr-1 h-4 w-4" />下载</Button> : selectedContent && ["tile", "web-tile", "table", "icon", "template"].includes(selectedContent.type) ? <Button size="sm" variant="ghost" className="h-9 shrink-0" disabled={mutationBlocked || selectedObject.locked} onClick={() => beginStructuredEdit()}>编辑</Button> : null}
     <Button size="icon" variant="ghost" className="h-9 w-9 shrink-0" aria-label="评论" title="评论" onClick={() => setCommentObjectId(selectedObject.id)}>评论</Button>
     <Button size="icon" variant="ghost" className="ml-auto h-9 w-9 shrink-0" aria-label="复制对象" title="复制对象" disabled={readOnly || selectedObject.locked === true} onClick={() => { prepareObjectAction(); duplicateRoots([selectedObject.id]); }}><Copy className="h-4 w-4" /></Button>
     <Button size="icon" variant="ghost" className="h-9 w-9 shrink-0 text-destructive" aria-label="删除对象" title="删除对象" disabled={readOnly || selectedObject.locked === true} onClick={() => { prepareObjectAction(); deleteSelection(); }}><Trash2 className="h-4 w-4" /></Button>
@@ -669,13 +675,19 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
     } catch { setNotice("这条笔迹超过协作数据预算，请缩短笔画或拆成多次绘制。"); }
   };
   const beginStructuredEdit = () => {
-    if (boardFileMetadata(selectedContent)) return;
-    if (!selectedObject || !selectedContent || !["tile", "web-tile", "table", "icon", "template"].includes(selectedContent.type)) return;
-    setStructuredDraft({ objectId: selectedObject.id, original: selectedContent as StructuredContent });
+    if (!selectedObject || mutationBlocked) return;
+    const object = readStoredObject(doc, selectedObject.id);
+    const restriction = structuredEditRestriction(object);
+    if (restriction) { setNotice(restriction); return; }
+    const content = object ? readContentObject(object) : null;
+    if (!content || boardFileMetadata(content) || !["tile", "web-tile", "table", "icon", "template"].includes(content.type)) return;
+    setStructuredDraft({ objectId: selectedObject.id, original: content as StructuredContent });
   };
   const saveStructuredEdit = (updated: StructuredContent) => {
     if (!structuredDraft || mutationBlocked) return "白板当前不可编辑，草稿已保留。";
-    const object = readObjects(doc).find(candidate => candidate.id === structuredDraft.objectId);
+    const object = readStoredObject(doc, structuredDraft.objectId);
+    const restriction = structuredEditRestriction(object);
+    if (restriction) return `${restriction}草稿已保留。`;
     const latest = object ? readContentObject(object) : null;
     if (boardFileMetadata(latest)) return "对象类型已更改，请关闭并重新打开。";
     const merged = mergeStructuredEdits(structuredDraft.original, updated, latest);

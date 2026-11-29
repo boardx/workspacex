@@ -1,7 +1,7 @@
 {
-  "productCommit": "260a8067cf48d6c9c7d19935fa64b046451efb19",
+  "productCommit": "f39a0b609c8c947851b493778bba4672014c5750",
   "suite": "Chromium, production editor, in-memory Yjs",
-  "sourcesVerified": 349,
+  "sourcesVerified": 350,
   "mainChecks": 308,
   "contexts": [
     {
