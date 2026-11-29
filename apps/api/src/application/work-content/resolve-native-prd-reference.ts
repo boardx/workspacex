@@ -25,6 +25,8 @@ export async function resolveNativePrdReference(deps:GetContentInstanceOutputDep
    nativeFormat:'W029_NATIVE_PRD_NOT_S067_1_1' as const,
    prd:saved.output,
    file:saved.file,
+   ...(saved.prdApproval?{approval:saved.prdApproval}:{}),
+   ...(saved.canonicalQuestions?{canonicalQuestions:saved.canonicalQuestions}:{}),
    qualification:'REFERENCE_READ_ONLY_NOT_SKILL_EXECUTION' as const,
   };
  }catch{

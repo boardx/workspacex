@@ -1,3 +1,4 @@
+import {resolveNativePrdReference} from '../work-content/resolve-native-prd-reference';
 import {checkCanonicalPrdQuestions} from '../work-content/canonical-prd-questions';
 import {checkControlledPrdBoundary} from '../work-content/controlled-prd-boundary';
 import * as controlledSprint from '@repo/contracts/controlled-sprint';
@@ -163,6 +164,11 @@ export class WorkflowRuntimeService {
     return getContentInstanceOutput({ runtime: this, outputs: this.deps.outputs, files: this.deps.contentFiles }, orgId, userId, instanceId);
   }
 
+  /** Internal-only exact read. No new HTTP endpoint or permission policy. */
+  nativePrdReference(orgId:string,userId:string,reference:unknown){
+    return resolveNativePrdReference({runtime:this,outputs:this.deps.outputs,files:this.deps.contentFiles},orgId,userId,reference);
+  }
+
   canonicalPrdQuestions(orgId:string,userId:string,instanceId:string,raw:unknown){
     return checkCanonicalPrdQuestions({runtime:this,outputs:this.deps.outputs,files:this.deps.contentFiles},orgId,userId,instanceId,raw);
   }
@@ -189,7 +195,7 @@ export class WorkflowRuntimeService {
     try{
       const result=await loadCurrentApprovedPrd({runtime:this,outputs:this.deps.outputs,files:this.deps.contentFiles},orgId,userId,instanceId,reference.data);
       return contentOps.checkPrdHandoff.out.parse({status:'APPROVED_REFERENCE_ONLY',reference:reference.data,approval:result.approval,w030Execution:'NOT_CONFIGURED'});
-    }catch(e){if(e instanceof Error&&e.message==='W030_PRD_REVIEW_REQUIRED')throw new WorkflowUseCaseError('prd_review_required','current version needs review');throw e;}
+    }catch(e){if(e instanceof Error&&['W030_PRD_REVIEW_REQUIRED','PRD_REFERENCE_UNAVAILABLE'].includes(e.message))throw new WorkflowUseCaseError('prd_review_required','current version needs review');throw e;}
   }
 
   stream(orgId: string, userId: string, instanceId: string, lastEventId?: number): Promise<WorkflowEventCursor> {

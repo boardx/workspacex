@@ -26,12 +26,12 @@ it('approved immutable bytes reopen; later version head makes old approval expli
  const ref={artifactId:published.file.artifactId,versionId:published.file.versionId,contentHash:published.file.contentHash};
  const first=await getContentInstanceOutput(deps,args.orgId,'synthetic-member',args.instanceId);
  expect(first.prdApproval?.status).toBe('approved_current');expect((await loadCurrentApprovedPrd(deps,args.orgId,'synthetic-member',args.instanceId,ref)).prd).toEqual(prd);
- await expect(loadCurrentApprovedPrd(deps,args.orgId,'synthetic-member',args.instanceId,{...ref,versionId:'wrong-version'})).rejects.toThrow('W030_PRD_REVIEW_REQUIRED');
+ await expect(loadCurrentApprovedPrd(deps,args.orgId,'synthetic-member',args.instanceId,{...ref,versionId:'wrong-version'})).rejects.toThrow('PRD_REFERENCE_UNAVAILABLE');
  // Unit port fault/scenario, not a normal product file-upload journey or a new human approval.
  head=2;const stale=await getContentInstanceOutput(deps,args.orgId,'synthetic-member',args.instanceId);
  expect(stale.prdApproval).toMatchObject({status:'superseded_requires_reapproval',currentHeadVersion:2,versionNumber:1});expect(stale.file).toEqual(first.file);
  await expect(loadCurrentApprovedPrd(deps,args.orgId,'synthetic-member',args.instanceId,ref)).rejects.toThrow('W030_PRD_REVIEW_REQUIRED');
  const old={...deps,outputs:{find:async()=>({content:{prd,file:published.file}})} as unknown as WorkflowStageOutputStore};expect((await getContentInstanceOutput(old,args.orgId,'synthetic-member',args.instanceId)).prdApproval).toBeUndefined();await expect(loadCurrentApprovedPrd(old,args.orgId,'synthetic-member',args.instanceId,ref)).rejects.toThrow('W030_PRD_REVIEW_REQUIRED');
- vi.mocked(repo.findVersion).mockClear();await expect(loadCurrentApprovedPrd({...deps,runtime:{get:async()=>{throw Error('workflow_not_found');}}},args.orgId,'other',args.instanceId,ref)).rejects.toThrow('workflow_not_found');expect(repo.findVersion).not.toHaveBeenCalled();
+ vi.mocked(repo.findVersion).mockClear();await expect(loadCurrentApprovedPrd({...deps,runtime:{get:async()=>{throw Error('workflow_not_found');}}},args.orgId,'other',args.instanceId,ref)).rejects.toThrow('PRD_REFERENCE_UNAVAILABLE');expect(repo.findVersion).not.toHaveBeenCalled();
  }finally{await rm(root,{recursive:true,force:true});}
 });
