@@ -1,0 +1,124 @@
+{
+  "scope": "R44 real PG/identity/artifacts/FsObjectStore; synthetic configs; manual preparation only, no Skill/model/HTTP/browser/approval",
+  "database": "wsx_r44_digest_intake",
+  "first": {
+    "artifactId": "23e9d8b3-5022-4d55-9434-de71db911001",
+    "versionId": "68c2abd0-48c7-4f46-bcd5-93441295cb77",
+    "contentHash": "1c5829742f4ea3c66f7e00a6cffa2c167702270954b75f4c9e7296c8253da0fe",
+    "run": {
+      "kind": "W004_MANUAL_SCOPE_PREFLIGHT_DRAFT",
+      "actorId": "u-r44-a",
+      "projectId": "proj-r44",
+      "source": {
+        "artifactId": "7ed75741-087b-45a7-a413-b4c01ed3ad28",
+        "versionId": "fb5d4634-d13b-4d82-9d44-04bec563096f",
+        "contentHash": "29b831a38c2df079732f49cb7658ef8f1d7c77d16361e648f93218779adc60c4",
+        "authorId": "u-r44-a"
+      },
+      "config": {
+        "scope": {
+          "projectIds": [
+            "proj-r44",
+            "proj-r44-foreign"
+          ]
+        },
+        "materiality": {},
+        "audience": {
+          "roleRefs": [
+            "synthetic-executives"
+          ]
+        },
+        "allowPartial": false,
+        "autoPublishInternal": false,
+        "greenCollapseAfter": 5,
+        "lengthBudget": {
+          "bodyMax": 500,
+          "bodyUnit": "words",
+          "blufMaxChars": 200
+        }
+      },
+      "projects": [
+        {
+          "projectId": "proj-r44",
+          "status": "readable"
+        },
+        {
+          "projectId": "proj-r44-foreign",
+          "status": "unknown/access_denied"
+        }
+      ],
+      "configurationActivated": false,
+      "reviewApproved": false,
+      "skillsExecuted": false,
+      "notified": false
+    }
+  },
+  "second": {
+    "artifactId": "4839693d-438f-4d86-b3a7-870ef68292bb",
+    "versionId": "fc8a9fde-8127-46f7-8758-2e061f5356b6",
+    "contentHash": "d817c09eba25b7482a4f73dee690ee6c45c5cd8eefd041df2810bf76df01fe01",
+    "run": {
+      "kind": "W004_MANUAL_SCOPE_PREFLIGHT_DRAFT",
+      "actorId": "u-r44-a",
+      "projectId": "proj-r44",
+      "source": {
+        "artifactId": "ddb16f07-1c20-4512-a440-6c38b2cc1d5e",
+        "versionId": "370c9c8d-0b7c-4e02-ada1-af3c88c722e0",
+        "contentHash": "5f338fce507d5ec925e6cd1d7d66d41908d6d9024ed64c3c3093cd3333721d55",
+        "authorId": "u-r44-a"
+      },
+      "config": {
+        "scope": {
+          "projectIds": [
+            "proj-r44"
+          ]
+        },
+        "materiality": {},
+        "audience": {
+          "roleRefs": [
+            "synthetic-executives"
+          ]
+        },
+        "allowPartial": false,
+        "autoPublishInternal": false,
+        "greenCollapseAfter": 5,
+        "lengthBudget": {
+          "bodyMax": 500,
+          "bodyUnit": "words",
+          "blufMaxChars": 200
+        }
+      },
+      "projects": [
+        {
+          "projectId": "proj-r44",
+          "status": "readable"
+        }
+      ],
+      "configurationActivated": false,
+      "reviewApproved": false,
+      "skillsExecuted": false,
+      "notified": false
+    }
+  },
+  "countsBeforeDenied": {
+    "versions": 5,
+    "events": 2,
+    "workflows": 0,
+    "tasks": 0
+  },
+  "countsAfterDenied": {
+    "versions": 5,
+    "events": 2,
+    "workflows": 0,
+    "tasks": 0
+  },
+  "denials": [
+    "all projects inaccessible",
+    "source authored by another member",
+    "another reader",
+    "foreign org",
+    "wrong version",
+    "project membership revoked"
+  ],
+  "sourceOwnerMeaning": "native file authorship only, NOT business owner approval"
+}

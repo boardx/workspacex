@@ -1,0 +1,16 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_r44_digest_intake capacity=100 current=6 required=32
+ ✓ tests/workflow/digest-intake-pg.test.ts (1 test) 711ms
+   ✓ native manual W004 scope draft freezes exact owned source, records partial unknowns, reopens and refuses others/revocation 475ms
+ ✓ tests/work-content/prd-approval-readback.test.ts (1 test) 17ms
+ ✓ tests/work-content/controlled-sprint.test.ts (5 tests) 11ms
+ ✓ tests/work-content/role-workflow-unconfigured.test.ts (3 tests) 6ms
+
+ Test Files  4 passed (4)
+      Tests  10 passed (10)
+   Start at  22:54:17
+   Duration  7.63s (transform 2.82s, setup 39ms, collect 4.40s, tests 746ms, environment 1ms, prepare 264ms)
+
+[db-isolation] db=wsx_r44_digest_intake peak_connections=3

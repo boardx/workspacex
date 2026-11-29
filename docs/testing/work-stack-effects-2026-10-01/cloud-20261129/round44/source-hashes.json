@@ -1,0 +1,22 @@
+[
+  {
+    "path": "requirements/work-stack-v2/workflows/W004-weekly-executive-digest.md",
+    "sha256": "c63ea8ef593201c344e129551338c64d3ec29ebc5a4eb69a4710972596cb1963"
+  },
+  {
+    "path": "requirements/work-stack-v2/workflows/W055-process-improvement.md",
+    "sha256": "9c49c4319711dd47c5866eeaf902e5800c0f115dcf8a461ef650a6f4444139e2"
+  },
+  {
+    "path": "apps/api/src/application/digest-intake/contract.ts",
+    "sha256": "2120a1bc532edba5813ec168ea8b0efb5cc95ecfd5f40505b506fc282750dbc2"
+  },
+  {
+    "path": "apps/api/src/infrastructure/work-content/pg-digest-intake-drafts.ts",
+    "sha256": "758727604145c1d9d41e0eeb3a9a4de09095b23ac2d04d31a789f0254ce0462d"
+  },
+  {
+    "path": "apps/api/tests/workflow/digest-intake-pg.test.ts",
+    "sha256": "a7f674f872fa0969654154d0a9605b72ad69eb78c200762c50d5cbd85491f175"
+  }
+]

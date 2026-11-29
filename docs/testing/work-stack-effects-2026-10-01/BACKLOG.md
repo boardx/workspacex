@@ -1177,3 +1177,17 @@ R42终态：API typecheck exit0、lint exit0、baseline/计划/diff check exit0�
 开发64/64=100%，受控正向60/64=93.75%，正式0/64=0%，goal.isComplete=false；64角色/200Skills严格分母不变，真实外部0/发布0。无Mac、新执行者、push/merge/deploy、购买、真实租户或外部服务。S067独立参考/资格没有新材料，不重新跑开发门禁。
 
 R43终态：冻结30/30 exit0；API typecheck/lint、baseline/计划/diff check均exit0，冻结后源码无差异；无新服务。本轮证据哈希封存，无新原始红灯。当前授权内工程未耗尽，三类计数不变。
+
+### GOAL-64 R44 — 原生 W004 手动范围预检草稿切片
+
+从干净39425bd01ff1f8df350164cfdb4e6c5b18f63417接续，受测冻结565c7eb61681b3247729860dbacef53f7f1ffe35。兑现W004原合同manual试运行不通知/非正式周报、P1逐项目读权限边界：新增内部PgDigestIntakeDrafts与严格有界合约，真实原生配置源版本按组织/项目/实际作者created_by+pinned_by、正常Files可见性/判权及哈希读取；原生作者证据不等于业务负责人批准。配置scope逐项目得到readable或unknown/access_denied，全部不可读拒绝；保存含来源version/hash/配置/范围结果的不可变草稿+生成审计，可由新客户端重开。不会激活配置、运行Skill、计算指标、通知/批准或正式周报；没有新表、迁移、权限/Skill注册。
+
+新隔离PG wsx_r44_digest_intake/专属workspacex-r44/环回56444，本地已有镜像--no-build --pull never。普通consultant/project member非host：3源版本+2份不同范围草稿，实际版本5/审计2/workflow0/task0。新客户端读回一致；无可读scope、非本人源、另一成员通过本接口读取、跨组织、错版、撤project成员后均拒绝，计数不变。[真实回执](cloud-20261129/round44/pg-receipt.json)。不是W006私有仓储：原生项目文件的其他Files可见路径仍遵原策略，不能把本内部接口的本人限制扩写为全局私有；未挂HTTP/浏览器正式入口，不增加完整D001或其他正向计数。[证据与限制](cloud-20261129/round44/README.md)。
+
+首次PG1fail exit1（源夹具误用ai-generated单文件，原生要求content.md+provenance.json），保持红灯；按既有规则修成upload/original，草稿输出用prototype-run/run.json，未改物化规则。第二次1/1与冻结10/10四文件exit0（新PG1+原保护3/Sprint5/批准1）；typecheck/lint、baseline/计划/diff check退出0。无新模型、外部服务/真实租户/代审批。
+
+**最小用户材料**：正式W004需版本化配置所有者/生效与reviewer职责的权威记录、真实精确方法/独立资格及合法数据权限；不把普通文件作者自升为业务owner。不需要用户扩生产权限或买资源来完成本轮准备切片。现有授权内可继续准备页/内部消费者、源变更提示和发布前重新核权；完整图及人员审阅另验。W055流程负责人业务映射/模式路由/精确依赖未解，不假设project facilitator即process_owner；W006私有暂存、S067独立材料和D005容量旧缺口保留。
+
+开发64/64=100%、受控正向60/64=93.75%、正式0/64=0%，goal.isComplete=false；64/200分母和真实外部/发布0不变。当前授权内工程仍未耗尽。无Mac、新执行者、推送、合并、部署、购买、真实外部账户。
+
+R44终态：冻结10/10、API typecheck/lint、baseline/计划/diff check全部exit0；冻结后源码无改。专属PG容器/网络down exit0、无运行Docker容器、余量5.6GB。第一轮真实失败原日志和完整产物/审计回执均封存，三类计数不变。

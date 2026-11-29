@@ -1,0 +1,69 @@
+{
+  "baseline": "39425bd01ff1f8df350164cfdb4e6c5b18f63417",
+  "frozen": "565c7eb61681b3247729860dbacef53f7f1ffe35",
+  "tests": {
+    "first": {
+      "passed": 0,
+      "failed": 1,
+      "exit": 1,
+      "reason": "ai-generated fixture had one config JSON; native required content.md + provenance.json"
+    },
+    "second": {
+      "passed": 1,
+      "files": 1,
+      "exit": 0
+    },
+    "frozen": {
+      "passed": 10,
+      "files": 4,
+      "exit": 0,
+      "cases": {
+        "digest-intake-pg": 1,
+        "role-workflow-unconfigured": 3,
+        "controlled-sprint": 5,
+        "prd-approval-readback": 1
+      }
+    },
+    "HTTP": false,
+    "browser": false,
+    "actualPGIdentityAndArtifacts": true,
+    "SkillOrModelExecuted": false
+  },
+  "resources": {
+    "compose": "workspacex-r44",
+    "PGPORT": 56444,
+    "database": "wsx_r44_digest_intake",
+    "imagePullOrBuild": false,
+    "cleanupExit": 0
+  },
+  "checks": {
+    "typecheck": 0,
+    "lint": 0,
+    "baseline": 0,
+    "plan": 0,
+    "diff": 0,
+    "sourceDiffSinceFreeze": 0
+  },
+  "sourceOwnerMeaning": "native file author; not business configuration owner or human approval",
+  "privateW006DraftImplemented": false,
+  "newOfficialWorkflowRegistered": false,
+  "progress": {
+    "development": [
+      64,
+      64,
+      100
+    ],
+    "controlledPositive": [
+      60,
+      64,
+      93.75
+    ],
+    "formal": [
+      0,
+      64,
+      0
+    ],
+    "goalComplete": false
+  },
+  "authorizedEngineeringExhausted": false
+}
