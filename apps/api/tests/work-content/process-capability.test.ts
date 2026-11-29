@@ -1,0 +1,6 @@
+import {it,expect} from 'vitest';
+import {evaluateSpc} from '../../src/domain/work-content/process-capability';
+import {spcSample} from '../support/r28-business-samples';
+it('I-MR estimate uses ordered moving ranges and separate specs',()=>{const r=evaluateSpc(spcSample());expect(r.mean).toBe(10.5);expect(r.mr).toBe(1);expect(r.sigma).toBeCloseTo(1/1.128);expect(r.cp).toBeCloseTo(1.128);expect(r.state).toBe('no_point_beyond_limits');});
+it('changed endpoint yields distinct signal; missing point never collapses sequence',()=>{const a=spcSample();a.measurements[7]!.value=20;expect(evaluateSpc(a).outliers).toEqual(['m7']);a.measurements[7]!.value=null;expect(evaluateSpc(a)).toMatchObject({state:'unknown',mean:null,cp:null});});
+it('zero variation unassessed, negative Cpk permitted and invalid contracts fail',()=>{const a=spcSample();a.measurements.forEach(m=>m.value=15);expect(evaluateSpc(a)).toMatchObject({state:'zero_variation_unassessed',cp:null});const b=spcSample();b.upperSpec=9;b.lowerSpec=8;expect(evaluateSpc(b).cpk).toBeLessThan(0);b.lowerSpec=10;expect(()=>evaluateSpc(b)).toThrow('SPEC_ORDER_INVALID');const c=spcSample();c.measurements[0]!.sourceId='missing';expect(()=>evaluateSpc(c)).toThrow('UNKNOWN_SOURCE');});

@@ -1,0 +1,15 @@
+import {it,expect} from 'vitest';
+import {evaluateAdoption} from '../../src/domain/work-content/change-adoption';
+import {adoptionSample} from '../support/r28-business-samples';
+it('pooled rate uses eligible population rather than a mean of cohort rates',()=>{const r=evaluateAdoption(adoptionSample());
+ expect(r.pooled).toBeCloseTo(100/150);
+ expect(r.responseCoverage).toBeCloseTo(130/150);
+ expect(r.rows[0]!.gap).toBe(15);
+ expect(r.rows[0]!.unresolved).toHaveLength(1);});
+it('declared target, blocker resolution and unknown input remain separate',()=>{const a=adoptionSample();a.cohorts[0]!.adopted=75;a.cohorts[0]!.blockers[0]!.resolved=true;
+ expect(evaluateAdoption(a).rows[0]).toMatchObject({gap:0,unresolved:[]});a.cohorts[0]!.adopted=null;
+ expect(evaluateAdoption(a)).toMatchObject({pooled:null});});
+it('inconsistent counts, duplicate cohort and cross-project sources refuse',()=>{const a=adoptionSample();a.cohorts[0]!.adopted=81;
+ expect(()=>evaluateAdoption(a)).toThrow('COHORT_ORDER_INVALID');const b=adoptionSample();b.cohorts.push(b.cohorts[0]!);
+ expect(()=>evaluateAdoption(b)).toThrow('DUPLICATE_COHORT');const c=adoptionSample();c.sources[0]!.sourceProjectId='foreign';
+ expect(()=>evaluateAdoption(c)).toThrow('DECLARED_SCOPE_REFUSED');});

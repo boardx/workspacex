@@ -1,0 +1,14 @@
+import {z} from 'zod';
+export const Role=z.literal('D013');
+const id=z.string().regex(/^[A-Za-z0-9_-]{1,80}$/),hash=z.string().regex(/^[a-f0-9]{64}$/),amount=z.number().int().min(0).max(100000000),minute=z.number().int().min(0).max(1000000);
+const Source=z.object({id,sourceProjectId:id,sourceRef:z.string().regex(/^synthetic:[A-Za-z0-9:_-]{1,100}$/)}).strict();
+const base={projectId:id,sourceProjectId:id,syntheticOnly:z.literal(true),label:id,sources:z.array(Source).min(1).max(100)};
+const Instant=z.string().datetime({offset:true});const Pause=z.object({start:Instant,end:Instant}).strict();
+export const BusinessInput=z.object({...base,measurements:z.array(z.object({id,value:z.number().finite().min(-1000000).max(1000000).nullable(),sourceId:id}).strict()).min(3).max(1000),lowerSpec:z.number().finite().nullable(),upperSpec:z.number().finite().nullable()}).strict();
+export const Input=BusinessInput.extend({roleRef:Role,executorVersion:z.string(),executorDigest:hash}).strict();
+export const Executor=z.object({id:z.string(),roleRef:Role,version:z.string(),sourceDigest:hash,adapterDigest:hash,dependencyLockDigest:hash,kind:z.literal('repository-native-component'),skillQualification:z.literal('NOT_A_QUALIFIED_SKILL')}).strict();
+export const executor:z.infer<typeof Executor>={id:'work-stack/D013/process-capability',roleRef:'D013',version:'1.0.0',sourceDigest:'cecef35397c4163c23a1cd74a4384db08d5895e8e8979c4a6541bccd22a1689b',adapterDigest:'06312045f9bdd525013e093fba6cb2b3e7a64a6c24e6bbecbf571b2adb3b951b',dependencyLockDigest:'bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1',kind:'repository-native-component',skillQualification:'NOT_A_QUALIFIED_SKILL'};
+export const Run=z.object({schemaVersion:z.literal(1),roleRef:Role,originalId:z.literal('human/13'),qualification:z.literal('CANDIDATE_NOT_INSTALLED_OR_QUALIFIED'),executor:Executor,projectId:id,actorId:z.string(),input:Input,inputDigest:hash,markdown:z.string(),markdownDigest:hash,reviewRequired:z.literal(true),sourceVerification:z.literal('DECLARED_SYNTHETIC_FIELDS_ONLY'),createdAt:z.string().datetime()}).strict().superRefine((r,c)=>{if(r.projectId!==r.input.projectId||r.input.executorVersion!==r.executor.version||r.input.executorDigest!==r.executor.sourceDigest||JSON.stringify(r.executor)!==JSON.stringify(executor))c.addIssue({code:z.ZodIssueCode.custom,message:'candidate_coordinate_mismatch'});});
+export const Receipt=z.object({artifactId:z.string(),versionId:z.string(),versionNumber:z.number().int(),contentHash:hash,run:Run}).strict();
+export const ErrorCode=z.enum(['SPC_CANDIDATE_DENIED','SPC_CANDIDATE_NOT_FOUND','SPC_CANDIDATE_INVALID','SPC_CANDIDATE_STORAGE_UNAVAILABLE']);
+export const operations={create:{method:'POST',path:'/projects/:projectId/spc-candidates/runs',in:Input,out:Receipt},read:{method:'GET',path:'/projects/:projectId/spc-candidates/runs/:versionId',out:Receipt}} as const;

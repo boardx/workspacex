@@ -1,4 +1,5 @@
 "use client";
+import {CreationAuditStatus} from './creation-audit-status';
 import { useI18n } from "@/lib/i18n/provider";
 import type { MessageKey } from "@/lib/i18n/messages";
 import { RefreshCw } from "lucide-react";
@@ -159,6 +160,7 @@ export function TabOverview({
   const isObserver = observerHidden(view);
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-4 p-6" data-testid="project-overview">
+      <CreationAuditStatus projectId={projectId}/>
       {/* F353：项目基本信息（真实数据） */}
       <section
         data-testid="project-overview-live-info"

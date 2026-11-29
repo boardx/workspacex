@@ -1,0 +1,3 @@
+const base=()=>({projectId:'p',sourceProjectId:'p',syntheticOnly:true as const,label:'synthetic-r28',sources:[{id:'s1',sourceProjectId:'p',sourceRef:'synthetic:s1'}]});
+export const spcSample=()=>({...base(),measurements:[10,11,10,11,10,11,10,11].map((value,i)=>({id:'m'+i,value:value as number|null,sourceId:'s1'})),lowerSpec:8 as number|null,upperSpec:14 as number|null});
+export const adoptionSample=()=>({...base(),cohorts:[{id:'A',eligible:100 as number|null,responded:80 as number|null,adopted:60 as number|null,targetFraction:0.75,sourceId:'s1',blockers:[{id:'b1',kind:'training' as const,owner:'ops',resolved:false}]},{id:'B',eligible:50 as number|null,responded:50 as number|null,adopted:40 as number|null,targetFraction:0.7,sourceId:'s1',blockers:[]}]});

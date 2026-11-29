@@ -1,3 +1,12 @@
+import {PROJECT_CREATION_AUDIT} from './application/project/creation-audit-ports';
+import {PgProjectCreationAudit} from './infrastructure/project/pg-project-creation-audit';
+import {ProjectCreationAuditController} from './interface/controllers/project-creation-audit.controller';
+import {AdoptionCandidatesController} from './interface/controllers/adoption-candidates.controller';
+import {ADOPTION_CANDIDATES} from './application/adoption-candidates/ports';
+import {PgAdoptionCandidates} from './infrastructure/work-content/pg-adoption-candidates';
+import {SpcCandidatesController} from './interface/controllers/spc-candidates.controller';
+import {SPC_CANDIDATES} from './application/spc-candidates/ports';
+import {PgSpcCandidates} from './infrastructure/work-content/pg-spc-candidates';
 import {RedesignCandidatesController} from './interface/controllers/redesign-candidates.controller';
 import {REDESIGN_CANDIDATES} from './application/redesign-candidates/ports';
 import {PgRedesignCandidates} from './infrastructure/work-content/pg-redesign-candidates';
@@ -1418,6 +1427,8 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     LogisticsCandidatesController,
     GrowthCandidatesController,
     RedesignCandidatesController,
+    SpcCandidatesController,
+    AdoptionCandidatesController,
     EditorialCandidatesController,
     LeaseCandidatesController,
     EnergyCandidatesController,
@@ -1482,6 +1493,7 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     FilesRenameController,
     FilesRetentionController,
     DeviceSessionController,
+    ProjectCreationAuditController,
     ProjectController,
     AidtStagesController, AidtRawFilesController,
     AidtCoursesController, AidtRunContextController,
@@ -1567,6 +1579,9 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     {provide:LOGISTICS_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgLogisticsCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:GROWTH_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgGrowthCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:REDESIGN_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgRedesignCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
+    {provide:PROJECT_CREATION_AUDIT,useFactory:(db:DatabasePort)=>new PgProjectCreationAudit(db),inject:[DATABASE_PORT]},
+    {provide:SPC_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgSpcCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
+    {provide:ADOPTION_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgAdoptionCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:EDITORIAL_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgEditorialCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:LEASE_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgLeaseCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:ENERGY_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgEnergyCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},

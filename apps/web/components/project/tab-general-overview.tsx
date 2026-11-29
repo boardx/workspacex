@@ -1,4 +1,5 @@
 "use client";
+import {CreationAuditStatus} from "./creation-audit-status";
 import * as React from "react";
 import { useI18n } from "@/lib/i18n/provider";
 import Link from "next/link";
@@ -50,6 +51,7 @@ export function TabGeneralOverview({ projectId, tabHref }: {
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-4 sm:p-6" data-testid="project-general-overview">
+      <CreationAuditStatus projectId={projectId}/>
       {isFresh && (
         <Card>
           <div className="flex flex-col gap-3 p-4" data-testid="project-general-overview-start">
