@@ -1,0 +1,209 @@
+{
+  "assignment": {
+    "status": 201,
+    "body": {
+      "userId": "user-fullstack-member-as-d613d7c6-20bb24a15afe",
+      "reviewerFunction": "security-reviewer",
+      "assignedBy": "user-fullstack-admin-as-d613d7c6-20bb24a15afe",
+      "assignedAt": "2026-11-29T04:05:18.724Z"
+    }
+  },
+  "saved": {
+    "agent": {
+      "id": "agent-15ee1b20-c6f8-4f3c-871f-774c5c84375a",
+      "published_version_id": "agent-version-e8d28190-5348-4812-b35f-5a72c4fc46f7",
+      "tool_whitelist": [
+        {
+          "state": "越权申请待确认",
+          "toolFullName": "mcp:crm-readonly.lookup_account",
+          "elevationDecision": null
+        }
+      ]
+    },
+    "audit": [
+      {
+        "type": "capability-updated",
+        "actor_id": "user-fullstack-admin-as-d613d7c6-20bb24a15afe",
+        "target_id": "agent-15ee1b20-c6f8-4f3c-871f-774c5c84375a",
+        "detail": {
+          "after": [
+            {
+              "state": "越权申请待确认",
+              "toolFullName": "mcp:crm-readonly.lookup_account",
+              "elevationDecision": null
+            }
+          ],
+          "action": "tool-bindings-requested",
+          "before": [],
+          "effectiveAuthorizationIssued": false
+        }
+      }
+    ],
+    "reviews": [],
+    "calls": 0
+  },
+  "half": {
+    "agent": {
+      "id": "agent-15ee1b20-c6f8-4f3c-871f-774c5c84375a",
+      "published_version_id": "agent-version-e8d28190-5348-4812-b35f-5a72c4fc46f7",
+      "tool_whitelist": [
+        {
+          "state": "越权申请待确认",
+          "toolFullName": "mcp:crm-readonly.lookup_account",
+          "elevationDecision": {
+            "reason": "Synthetic read-only account metadata, narrow scope; no writes or external delivery",
+            "verdict": "准",
+            "orgAdminSig": null,
+            "securityReviewerSig": "user-fullstack-member-as-d613d7c6-20bb24a15afe"
+          }
+        }
+      ]
+    },
+    "audit": [
+      {
+        "type": "capability-updated",
+        "actor_id": "user-fullstack-admin-as-d613d7c6-20bb24a15afe",
+        "target_id": "agent-15ee1b20-c6f8-4f3c-871f-774c5c84375a",
+        "detail": {
+          "after": [
+            {
+              "state": "越权申请待确认",
+              "toolFullName": "mcp:crm-readonly.lookup_account",
+              "elevationDecision": null
+            }
+          ],
+          "action": "tool-bindings-requested",
+          "before": [],
+          "effectiveAuthorizationIssued": false
+        }
+      }
+    ],
+    "reviews": [
+      {
+        "actor_id": "user-fullstack-member-as-d613d7c6-20bb24a15afe",
+        "detail": {
+          "after": {
+            "state": "越权申请待确认",
+            "toolFullName": "mcp:crm-readonly.lookup_account",
+            "elevationDecision": {
+              "reason": "Synthetic read-only account metadata, narrow scope; no writes or external delivery",
+              "verdict": "准",
+              "orgAdminSig": null,
+              "securityReviewerSig": "user-fullstack-member-as-d613d7c6-20bb24a15afe"
+            }
+          },
+          "action": "tool-binding-reviewed",
+          "before": {
+            "state": "越权申请待确认",
+            "toolFullName": "mcp:crm-readonly.lookup_account",
+            "elevationDecision": null
+          },
+          "effective": false,
+          "requesterId": "user-fullstack-admin-as-d613d7c6-20bb24a15afe",
+          "signingRole": "securityReviewer",
+          "toolFullName": "mcp:crm-readonly.lookup_account",
+          "schemaFingerprint": "v2:25368b3b96db2c85a40129ff2f9a39f98abcea669bb9d17314ac9bb2033e839a"
+        }
+      }
+    ],
+    "calls": 0
+  },
+  "signed": {
+    "agent": {
+      "id": "agent-15ee1b20-c6f8-4f3c-871f-774c5c84375a",
+      "published_version_id": "agent-version-e8d28190-5348-4812-b35f-5a72c4fc46f7",
+      "tool_whitelist": [
+        {
+          "state": "已准",
+          "toolFullName": "mcp:crm-readonly.lookup_account",
+          "elevationDecision": {
+            "reason": "Independent synthetic organization countersign; task permission remains required",
+            "verdict": "准",
+            "orgAdminSig": "user-fullstack-feedback-admin-as-d613d7c6-20bb24a15afe",
+            "securityReviewerSig": "user-fullstack-member-as-d613d7c6-20bb24a15afe"
+          }
+        }
+      ]
+    },
+    "audit": [
+      {
+        "type": "capability-updated",
+        "actor_id": "user-fullstack-admin-as-d613d7c6-20bb24a15afe",
+        "target_id": "agent-15ee1b20-c6f8-4f3c-871f-774c5c84375a",
+        "detail": {
+          "after": [
+            {
+              "state": "越权申请待确认",
+              "toolFullName": "mcp:crm-readonly.lookup_account",
+              "elevationDecision": null
+            }
+          ],
+          "action": "tool-bindings-requested",
+          "before": [],
+          "effectiveAuthorizationIssued": false
+        }
+      }
+    ],
+    "reviews": [
+      {
+        "actor_id": "user-fullstack-member-as-d613d7c6-20bb24a15afe",
+        "detail": {
+          "after": {
+            "state": "越权申请待确认",
+            "toolFullName": "mcp:crm-readonly.lookup_account",
+            "elevationDecision": {
+              "reason": "Synthetic read-only account metadata, narrow scope; no writes or external delivery",
+              "verdict": "准",
+              "orgAdminSig": null,
+              "securityReviewerSig": "user-fullstack-member-as-d613d7c6-20bb24a15afe"
+            }
+          },
+          "action": "tool-binding-reviewed",
+          "before": {
+            "state": "越权申请待确认",
+            "toolFullName": "mcp:crm-readonly.lookup_account",
+            "elevationDecision": null
+          },
+          "effective": false,
+          "requesterId": "user-fullstack-admin-as-d613d7c6-20bb24a15afe",
+          "signingRole": "securityReviewer",
+          "toolFullName": "mcp:crm-readonly.lookup_account",
+          "schemaFingerprint": "v2:25368b3b96db2c85a40129ff2f9a39f98abcea669bb9d17314ac9bb2033e839a"
+        }
+      },
+      {
+        "actor_id": "user-fullstack-feedback-admin-as-d613d7c6-20bb24a15afe",
+        "detail": {
+          "after": {
+            "state": "已准",
+            "toolFullName": "mcp:crm-readonly.lookup_account",
+            "elevationDecision": {
+              "reason": "Independent synthetic organization countersign; task permission remains required",
+              "verdict": "准",
+              "orgAdminSig": "user-fullstack-feedback-admin-as-d613d7c6-20bb24a15afe",
+              "securityReviewerSig": "user-fullstack-member-as-d613d7c6-20bb24a15afe"
+            }
+          },
+          "action": "tool-binding-reviewed",
+          "before": {
+            "state": "越权申请待确认",
+            "toolFullName": "mcp:crm-readonly.lookup_account",
+            "elevationDecision": {
+              "reason": "Synthetic read-only account metadata, narrow scope; no writes or external delivery",
+              "verdict": "准",
+              "orgAdminSig": null,
+              "securityReviewerSig": "user-fullstack-member-as-d613d7c6-20bb24a15afe"
+            }
+          },
+          "effective": true,
+          "requesterId": "user-fullstack-admin-as-d613d7c6-20bb24a15afe",
+          "signingRole": "orgAdmin",
+          "toolFullName": "mcp:crm-readonly.lookup_account",
+          "schemaFingerprint": "v2:25368b3b96db2c85a40129ff2f9a39f98abcea669bb9d17314ac9bb2033e839a"
+        }
+      }
+    ],
+    "calls": 0
+  },
+  "fullD005CrmChain": false
+}

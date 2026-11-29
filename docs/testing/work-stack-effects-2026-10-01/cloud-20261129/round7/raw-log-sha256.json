@@ -1,0 +1,89 @@
+{
+  "normalization": "Trailing whitespace and final blank lines normalized in logs only. JSON/PNG/ZIP copied byte-for-byte.",
+  "logs": {
+    "workspacex-r7-machine-schema-probe.log": {
+      "originalPath": "/tmp/workspacex-r7-machine-schema-probe.log",
+      "originalSha256": "9235a214c2b7a04c5739ec3a66b1ca1f977fdf457445a003b4bf59c9f842ac5a"
+    },
+    "workspacex-r7-inventory-check.log": {
+      "originalPath": "/tmp/workspacex-r7-inventory-check.log",
+      "originalSha256": "4d8ea64f4063cd124763fe3c557358524d592c9605107e805775a7c0e1167507"
+    },
+    "workspacex-r7-role-evidence-tests.log": {
+      "originalPath": "/tmp/workspacex-r7-role-evidence-tests.log",
+      "originalSha256": "82ced76da15a9ec903d7fe73b0fb558aa5af3f10a739d1904257d0b804b1082c"
+    },
+    "workspacex-r7-role-baseline-check.log": {
+      "originalPath": "/tmp/workspacex-r7-role-baseline-check.log",
+      "originalSha256": "18ebdc1b55a66ccd182df75ccf8dffa77a563a794a6f54ad161f232699d011f9"
+    },
+    "workspacex-r7-role-baseline.log": {
+      "originalPath": "/tmp/workspacex-r7-role-baseline.log",
+      "originalSha256": "18ebdc1b55a66ccd182df75ccf8dffa77a563a794a6f54ad161f232699d011f9"
+    },
+    "workspacex-r7-browser.log": {
+      "originalPath": "/tmp/workspacex-r7-browser.log",
+      "originalSha256": "9c37a4bfbd23ae9bdeb42cab07a7d5c1ec79eea5aa4d31b05c2c0017b2ab063a"
+    },
+    "workspacex-r7-browser-list-without-isolation-failure.log": {
+      "originalPath": "/tmp/workspacex-r7-browser-list-without-isolation-failure.log",
+      "originalSha256": "e540831515aee7d7b6894a238cfa8b953bdfa9c7bf71eec85a35740e9f4e4013"
+    },
+    "workspacex-r7-code-commit.log": {
+      "originalPath": "/tmp/workspacex-r7-code-commit.log",
+      "originalSha256": "2ace8ef666b78bfd65083cf0609d7513f3f4bd94c230a1ecad91a67f97c1e0a9"
+    },
+    "workspacex-r7-browser-list.log": {
+      "originalPath": "/tmp/workspacex-r7-browser-list.log",
+      "originalSha256": "e45450adcad895410341e8c4c1a92d440c6fb384847477c0cdb5d186bb84d6ac"
+    },
+    "workspacex-r7-api-typecheck-first-failure.log": {
+      "originalPath": "/tmp/workspacex-r7-api-typecheck-first-failure.log",
+      "originalSha256": "20c14b8a3790a9b7d31e9fd34c506ffc2a267ee740f6c303ccc7cab7aea8c86a"
+    },
+    "workspacex-r7-error-filter-interrupted.log": {
+      "originalPath": "/tmp/workspacex-r7-error-filter-interrupted.log",
+      "originalSha256": "93bfa26607c49468a5a761a871fb5508cfa4826f5794be5d70ee3459cd03de7c"
+    },
+    "workspacex-r7-local-samples.log": {
+      "originalPath": "/tmp/workspacex-r7-local-samples.log",
+      "originalSha256": "8c5d5604813d5ff031029e78738a282a631a4d706fac6297255425169fba998c"
+    },
+    "workspacex-r7-policy-program.log": {
+      "originalPath": "/tmp/workspacex-r7-policy-program.log",
+      "originalSha256": "9910e5e83c81e6d1d1ba8f085220f671b5e63e2b9ed8fcaf2c27a262b404d71e"
+    },
+    "workspacex-r7-expanded-regression-interrupted.log": {
+      "originalPath": "/tmp/workspacex-r7-expanded-regression-interrupted.log",
+      "originalSha256": "66cfbb3c91c9a8eddcbe51e774c3b29609a952f1d2469ae3d02e193ca7ce6d34"
+    },
+    "workspacex-r7-web-typecheck.log": {
+      "originalPath": "/tmp/workspacex-r7-web-typecheck.log",
+      "originalSha256": "41c396a003ac1724ee08bc78e52ec1908cedc48e48aa6d52398d0c5100ace817"
+    },
+    "workspacex-r7-components-first-failure.log": {
+      "originalPath": "/tmp/workspacex-r7-components-first-failure.log",
+      "originalSha256": "5076f4eb8098e657c6b83ab98dc185a09ae1a7ae2129dd3f2952038aaca82db6"
+    },
+    "workspacex-r7-web-lint.log": {
+      "originalPath": "/tmp/workspacex-r7-web-lint.log",
+      "originalSha256": "96a849938579b3b303bbab48ff54401264b9e8dde4084407041814dbdff179e5"
+    },
+    "workspacex-r7-api-lint.log": {
+      "originalPath": "/tmp/workspacex-r7-api-lint.log",
+      "originalSha256": "39dd47af1667f641f4d1f0f69606dde60c892abc53566143726546b6ac365f14"
+    },
+    "workspacex-r7-components.log": {
+      "originalPath": "/tmp/workspacex-r7-components.log",
+      "originalSha256": "f33598ae1b62f12cd0c267e4929083e62d6a6f6f3ee2fdb48211dd0a15f27548"
+    },
+    "workspacex-r7-api-typecheck.log": {
+      "originalPath": "/tmp/workspacex-r7-api-typecheck.log",
+      "originalSha256": "aa204eb2120d27ca65892cd93f977fc06ed350ad275115c05441246c782aae41"
+    },
+    "workspacex-r7-init.log": {
+      "originalPath": "/tmp/workspacex-r7-init.log",
+      "originalSha256": "eb030d81cdddebe9191c2167b4a9d6fe5e5066df343c7f709d732be57abda7bc"
+    }
+  }
+}

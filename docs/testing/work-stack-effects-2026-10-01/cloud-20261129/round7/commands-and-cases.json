@@ -1,0 +1,95 @@
+{
+  "anchorCommit": "b45d7425a473749f470ec952a8416b78ca151881",
+  "browserCommit": "19d6a21f87241434bf1da9415c9ae207f0628d61",
+  "stats": {
+    "startTime": "2026-11-29T03:57:47.821Z",
+    "duration": 458477.792,
+    "expected": 6,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "cases": [
+    {
+      "project": "release-sales-boundary",
+      "title": "D005 has no authorized CRM tools; member boundary and refresh preserve the gap",
+      "status": "passed",
+      "durationMs": 18509,
+      "retry": 0
+    },
+    {
+      "project": "release-research",
+      "title": "D003 refuses W001 without creating an instance or charging the funded member",
+      "status": "passed",
+      "durationMs": 6356,
+      "retry": 0
+    },
+    {
+      "project": "release-research",
+      "title": "D002 W001 v3: pinned Skill stages, independent review, saved brief and refresh; distribution held",
+      "status": "passed",
+      "durationMs": 11339,
+      "retry": 0
+    },
+    {
+      "project": "release-product",
+      "title": "W029 direct role launch: real grants, four real approval confirmations, persisted PRD and reload",
+      "status": "passed",
+      "durationMs": 10466,
+      "retry": 0
+    },
+    {
+      "project": "round6-followup",
+      "title": "D005 chat follow-up preserves unfunded refusal and displays funded synthetic suggestions",
+      "status": "passed",
+      "durationMs": 16271,
+      "retry": 0
+    },
+    {
+      "project": "r6b-admin-bindings",
+      "title": "D005 binding request and independent two-duty countersign: refresh, member denial and no MCP execution",
+      "status": "passed",
+      "durationMs": 17749,
+      "retry": 0
+    }
+  ],
+  "componentPassed": 42,
+  "localDomainPassed": 14,
+  "evidenceFacilityPassed": 7,
+  "strictSchemaProbeExit": 1,
+  "fullD005CrmProductChain": "NOT_COMPLETED",
+  "realExternalValidation": 0,
+  "fullRoleAcceptance": 0,
+  "controlledUpstream": "loopback; no real model quality or production CRM validation",
+  "commands": [
+    {
+      "command": "ELECTRON_SKIP_BINARY_DOWNLOAD=1 ./init.sh",
+      "exit": 0
+    },
+    {
+      "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash /tmp/workspacex-r7-components.sh",
+      "exit": 0,
+      "passed": 42
+    },
+    {
+      "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash /tmp/workspacex-r7-browser.sh",
+      "exit": 0,
+      "passed": 6
+    },
+    {
+      "command": "pnpm --filter @repo/api exec vitest run tests/work-content/policy-program-drafts.test.ts tests/work-content/governance-drafts.test.ts",
+      "exit": 0,
+      "passed": 14
+    },
+    {
+      "command": "node --test docs/testing/work-stack-effects-2026-10-01/roles/journey-evidence.test.mjs",
+      "exit": 0,
+      "passed": 7
+    },
+    {
+      "command": "pnpm --filter @repo/api exec tsx scripts/check-all-work-skill-schemas.ts --output /tmp/workspacex-r7-machine-schema-probe.json",
+      "exit": 1,
+      "meaning": "Actual failed strict schema compilation; not qualification or model execution"
+    }
+  ]
+}

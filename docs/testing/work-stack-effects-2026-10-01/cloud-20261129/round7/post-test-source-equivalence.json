@@ -1,0 +1,10 @@
+{
+  "testedCommit": "19d6a21f87241434bf1da9415c9ae207f0628d61",
+  "appPackageDiffs": [
+    "apps/web/e2e/agent-tool-binding-requests.spec.ts"
+  ],
+  "reason": "Only the obsolete test header comment changed after test; all product runtime sources are unchanged.",
+  "emittedJavaScriptIdentical": true,
+  "sha256": "c0da314171abb466a8f542a27d1551ac1d23a2a6eb5a0b0e80b912a959d30607",
+  "originalBranch": "12390756e732057dd459030f4bd5ba6fe3614e76"
+}

@@ -1,0 +1,43 @@
+[stack-admission] load1=0.61 cores=5 perCore=0.12 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx1b00gy-e54da9fc-b899f0cdb3fd db=wsx_b899f0cdb3fddc95bff7 compose=wsx-b899f0cdb3fddc95bff7 pg=20397 redis=21397 api=24397 web=25397 sandbox=26397 model=27397 deep-agent=28397 asr=29397 vision=30397 loopback-sandbox=31397 mail=19397
+ Network wsx-b899f0cdb3fddc95bff7_default  Creating
+ Network wsx-b899f0cdb3fddc95bff7_default  Created
+ Container wsx-b899f0cdb3fddc95bff7-redis-1  Creating
+ Container wsx-b899f0cdb3fddc95bff7-postgres-1  Creating
+ Container wsx-b899f0cdb3fddc95bff7-minio-1  Creating
+ Container wsx-b899f0cdb3fddc95bff7-redis-1  Created
+ Container wsx-b899f0cdb3fddc95bff7-minio-1  Created
+ Container wsx-b899f0cdb3fddc95bff7-postgres-1  Created
+ Container wsx-b899f0cdb3fddc95bff7-redis-1  Starting
+ Container wsx-b899f0cdb3fddc95bff7-postgres-1  Starting
+ Container wsx-b899f0cdb3fddc95bff7-minio-1  Starting
+ Container wsx-b899f0cdb3fddc95bff7-postgres-1  Started
+ Container wsx-b899f0cdb3fddc95bff7-redis-1  Started
+ Container wsx-b899f0cdb3fddc95bff7-minio-1  Started
+ Container wsx-b899f0cdb3fddc95bff7-minio-1  Waiting
+ Container wsx-b899f0cdb3fddc95bff7-redis-1  Waiting
+ Container wsx-b899f0cdb3fddc95bff7-postgres-1  Waiting
+ Container wsx-b899f0cdb3fddc95bff7-minio-1  Healthy
+ Container wsx-b899f0cdb3fddc95bff7-redis-1  Healthy
+ Container wsx-b899f0cdb3fddc95bff7-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_b899f0cdb3fddc95bff7 capacity=100 current=6 required=32
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"http exception","traceId":"7c8c398f-2250-485d-999f-a51c8213f96c","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at AgentToolBindingsController.fail (/workspace/workspacex/apps/api/src/interface/controllers/agent-tool-bindings.controller.ts:13:126)\n    at AgentToolBindingsController.tools (/workspace/workspacex/apps/api/src/interface/controllers/agent-tool-bindings.controller.ts:21:96)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"63938bad-963e-4e99-b6cb-620f607cb0ec","detail":{"name":"ConflictException","message":"Conflict Exception","stack":"ConflictException: Conflict Exception\n    at AgentToolBindingsController.fail (/workspace/workspacex/apps/api/src/interface/controllers/agent-tool-bindings.controller.ts:15:9)\n    at AgentToolBindingsController.request (/workspace/workspacex/apps/api/src/interface/controllers/agent-tool-bindings.controller.ts:31:128)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"4bacd972-8fdf-428f-84d0-19f1ad7d96f8","detail":{"name":"ConflictException","message":"Conflict Exception","stack":"ConflictException: Conflict Exception\n    at AgentToolBindingsController.fail (/workspace/workspacex/apps/api/src/interface/controllers/agent-tool-bindings.controller.ts:15:9)\n    at AgentToolBindingsController.request (/workspace/workspacex/apps/api/src/interface/controllers/agent-tool-bindings.controller.ts:31:128)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+undefined
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command was killed with SIGTERM (Termination): vitest run tests/mcp/agent-tool-binding-http.test.ts tests/capability/agent/two-review-functions-cosign.test.ts --maxWorkers=1 --minWorkers=1
+[timing] bash /tmp/workspacex-r7-components.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：2m59s
+  清理：1s
+  总计：3m0s

@@ -1,4 +1,4 @@
-/** Product admin UI binding request; no role authorization or D005 tool execution claim. */
+/** Product UI request and lawful synthetic countersignatures; no D005 MCP execution claim. */
 import {expect,test,type Page} from '@playwright/test';
 import {spawn} from 'node:child_process';
 import {resolve} from 'node:path';

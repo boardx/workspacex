@@ -29,8 +29,8 @@
     "engineeringMatrix": 60,
     "runtimeRoleSourceDefinitions": 7,
     "specOnly": 53,
-    "catalogOnly": 2,
-    "localBusinessComponentsNotIntegrated": 2,
+    "catalogOnly": 0,
+    "localBusinessComponentsNotIntegrated": 4,
     "historicalOrdinaryChatSamples": 7,
     "controlledBusinessJourneys": 2,
     "realExternalValidated": 0,
@@ -596,6 +596,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D001",
         "type": "数字人",
@@ -1181,27 +1182,27 @@
         "roleRef": "D002",
         "caseStatus": "passed",
         "caseTitle": "D002 W001 v3: pinned Skill stages, independent review, saved brief and refresh; distribution held",
-        "sourceEvidence": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round6b/browser-summary.json",
-        "codeCommit": "c932cc727a98aa99485283b2d43c90642f9eaf7e",
-        "agentId": "agent-b607a79c-7d05-42d5-9c04-c794dc3cc817",
-        "agentVersionId": "agent-version-e81a17d8-4aa0-4aa4-a756-20cce86df68e",
+        "sourceEvidence": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round7/browser-summary.json",
+        "codeCommit": "19d6a21f87241434bf1da9415c9ae207f0628d61",
+        "agentId": "agent-03b50865-c612-40b1-817d-623d27fdd4bf",
+        "agentVersionId": "agent-version-f50aed9b-be9a-47cc-96cd-0308b6888e52",
         "businessInput": "请仅分析合成 Atlas 的首次导入反馈，不查询外部资料。",
         "workflow": {
           "key": "research-to-brief",
           "version": 3
         },
         "artifact": {
-          "artifactId": "art-2900aa2f-8d82-455b-a40e-3a272ef1d845",
-          "versionId": "ver-3bfb204d-4b74-4007-881b-2155a398a7e0",
+          "artifactId": "art-43deac97-0e4a-4e5c-b480-f159eec6c323",
+          "versionId": "ver-5b4b2429-e2da-446d-85d8-2a328f1face6",
           "versionNumber": 1,
-          "contentHash": "459265dab5317a09057ab2f78cd1cc2d26173c265e8bbaa322b9ac9358727597",
+          "contentHash": "c5e3229fd25462e7d307570e0ac96a6dcac2ff96e84721be652522ba0bbbbcee",
           "markdown": "合成 Atlas 导入研究简报\n\n\n\n结论\n\n合成 Atlas 样本中，12 条反馈有 7 条涉及首次导入。\n来源：synthetic:cloud-r2-atlas；置信度：low\n\n\n\n风险\n"
         },
         "refresh": {
           "verified": true,
-          "artifactId": "art-2900aa2f-8d82-455b-a40e-3a272ef1d845",
-          "versionId": "ver-3bfb204d-4b74-4007-881b-2155a398a7e0",
-          "contentHash": "459265dab5317a09057ab2f78cd1cc2d26173c265e8bbaa322b9ac9358727597",
+          "artifactId": "art-43deac97-0e4a-4e5c-b480-f159eec6c323",
+          "versionId": "ver-5b4b2429-e2da-446d-85d8-2a328f1face6",
+          "contentHash": "c5e3229fd25462e7d307570e0ac96a6dcac2ff96e84721be652522ba0bbbbcee",
           "evidenceMethod": "legacy passing browser case asserts exact refresh equality; see raw trace"
         },
         "upstream": "controlled",
@@ -1211,35 +1212,35 @@
         "dependencyVersions": [
           {
             "stableId": "S003",
-            "versionId": "skill-version-92c2bf8b-d67e-409b-ae6f-8e4ea3607673",
+            "versionId": "skill-version-fe76c59f-8810-4736-9d92-ae9335560ca0",
             "semanticVersion": "1.0.0",
             "digest": "d7cd6813ec83886b461fc1530e10c400d30a004b91d0faef09ee485a68693e02",
             "digestKind": "runtime-instruction-sha256"
           },
           {
+            "stableId": "S171",
+            "versionId": "skill-version-91c5a134-3c37-4f5d-8b0a-c281e78ab71d",
+            "semanticVersion": "1.0.0",
+            "digest": "716a6c7da8067029fea0c12c9143a4e9d919288d516bc3da08fdb2ddc67cb740",
+            "digestKind": "runtime-instruction-sha256"
+          },
+          {
             "stableId": "S020",
-            "versionId": "skill-version-ca8a0647-c355-42f8-8d93-1957a8ca106e",
+            "versionId": "skill-version-68ccb21d-520a-4b85-90bb-b829234f1155",
             "semanticVersion": "1.0.0",
             "digest": "40173344c9e95094b2d3d7f7dc5649b7d67762da4d55d773e047079f20b01fc8",
             "digestKind": "runtime-instruction-sha256"
           },
           {
             "stableId": "S063",
-            "versionId": "skill-version-98063d4d-f1ca-414e-a493-d43b6457c619",
+            "versionId": "skill-version-c34d1adb-9967-421e-8a3c-ec89ce2eb03b",
             "semanticVersion": "1.0.0",
             "digest": "414b9c0be8495d0f085756fec633162b5806a1afad7d68bfd6788ca198d2672e",
             "digestKind": "runtime-instruction-sha256"
           },
           {
-            "stableId": "S171",
-            "versionId": "skill-version-4fc94120-81e2-4a79-9851-715cfbabac5b",
-            "semanticVersion": "1.0.0",
-            "digest": "716a6c7da8067029fea0c12c9143a4e9d919288d516bc3da08fdb2ddc67cb740",
-            "digestKind": "runtime-instruction-sha256"
-          },
-          {
             "stableId": "S010",
-            "versionId": "skill-version-c1da7778-0d1e-4e54-bd95-aed34abe031d",
+            "versionId": "skill-version-3e0a9a09-9873-419b-9d97-f1aed57ce0f2",
             "semanticVersion": "1.0.0",
             "digest": "42f48e5ccdcbad75b4b66847b855719e08a07e934145d941b9d7c4d1a8dcdea1",
             "digestKind": "runtime-instruction-sha256"
@@ -1252,7 +1253,7 @@
             {
               "stable_id": "S169",
               "channel": "candidate",
-              "id": "skill-version-49b1ccb5-99d2-4fdb-9039-50034ebb04f7",
+              "id": "skill-version-4ebade44-6643-4dfb-bec0-b41f9c129d87",
               "semantic_label": "1.0.0",
               "content_digest": "4c2802003b71663d045964899e3e0c62f003758ba8cf60cf79925e6e6d00c3c7",
               "gate_status": {
@@ -1295,7 +1296,7 @@
                   }
                 ],
                 "stableId": "S169",
-                "decidedAt": "2026-11-29T03:34:12.317Z",
+                "decidedAt": "2026-11-29T04:04:01.920Z",
                 "scriptVersion": "lint-work-stack-gates-1.0.2",
                 "subjectPassed": null,
                 "baselinePassed": null,
@@ -1309,7 +1310,7 @@
             {
               "stable_id": "S003",
               "channel": "candidate",
-              "id": "skill-version-92c2bf8b-d67e-409b-ae6f-8e4ea3607673",
+              "id": "skill-version-fe76c59f-8810-4736-9d92-ae9335560ca0",
               "semantic_label": "1.0.0",
               "content_digest": "180e71f8e550429926ae8aacd543de0404efdd6c76c2f3b54ff7ce34a36a0cf5",
               "gate_status": {
@@ -1352,7 +1353,7 @@
                   }
                 ],
                 "stableId": "S003",
-                "decidedAt": "2026-11-29T03:34:12.317Z",
+                "decidedAt": "2026-11-29T04:04:01.920Z",
                 "scriptVersion": "lint-work-stack-gates-1.0.2",
                 "subjectPassed": null,
                 "baselinePassed": null,
@@ -1376,6 +1377,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D002",
         "type": "数字人",
@@ -2130,27 +2132,27 @@
         "roleRef": "D003",
         "caseStatus": "passed",
         "caseTitle": "W029 direct role launch: real grants, four real approval confirmations, persisted PRD and reload",
-        "sourceEvidence": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round6b/browser-summary.json",
-        "codeCommit": "c932cc727a98aa99485283b2d43c90642f9eaf7e",
-        "agentId": "agent-93ce1395-39b7-4e87-81fa-cc0c9bc5b9a4",
-        "agentVersionId": "agent-version-47eb0a6b-7def-44ac-949e-8d993b981d1f",
+        "sourceEvidence": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round7/browser-summary.json",
+        "codeCommit": "19d6a21f87241434bf1da9415c9ae207f0628d61",
+        "agentId": "agent-c0a3a07d-9252-478c-b077-cb52f10ad9b0",
+        "agentVersionId": "agent-version-cc70f1b3-6c93-43b0-9c64-61d691649a7f",
         "businessInput": "团队反馈白板首次导入流程太复杂，请定义问题与PRD",
         "workflow": {
           "key": "problem-to-prd",
           "version": 2
         },
         "artifact": {
-          "artifactId": "art-68c4900f-620b-49dc-96ec-c6b015d28367",
-          "versionId": "ver-7775b6d9-bce0-4824-8c03-a9212c920a23",
+          "artifactId": "art-97a1aa46-76aa-4b21-b67d-691c8b87dc65",
+          "versionId": "ver-53e2996f-1cf4-495a-ac38-f6dd47e6664b",
           "versionNumber": 1,
-          "contentHash": "fe528aac13bed7b45ccc7aaa0c3b27e45ad64a434e4340d008a4b278be06275f",
+          "contentHash": "66515a0830bba2c022fea672e6d7e40750be30620df4cf7512bf2f2a6a0915e8",
           "markdown": "# 需求评审提效 PRD\n\n## 问题陈述\n团队在需求评审中反复返工，需要一份统一的问题定义与验收口径。\n来源：loopback:frame；置信度：medium\n\n## 需求\n- R1 [P0] 支持在评审前自动汇总需求背景、影响范围与验收标准。\n\n## 衡量指标\n- 评审返工率：每个需求在评审中被退回修改的次数，目标下降 30%。\n"
         },
         "refresh": {
           "verified": true,
-          "artifactId": "art-68c4900f-620b-49dc-96ec-c6b015d28367",
-          "versionId": "ver-7775b6d9-bce0-4824-8c03-a9212c920a23",
-          "contentHash": "fe528aac13bed7b45ccc7aaa0c3b27e45ad64a434e4340d008a4b278be06275f",
+          "artifactId": "art-97a1aa46-76aa-4b21-b67d-691c8b87dc65",
+          "versionId": "ver-53e2996f-1cf4-495a-ac38-f6dd47e6664b",
+          "contentHash": "66515a0830bba2c022fea672e6d7e40750be30620df4cf7512bf2f2a6a0915e8",
           "evidenceMethod": "legacy passing browser case asserts exact refresh equality; see raw trace"
         },
         "upstream": "controlled",
@@ -2176,11 +2178,12 @@
       },
       "permissionBoundaryEvidence": {
         "status": "passed",
-        "source": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round6b/browser-summary.json",
-        "codeCommit": "c932cc727a98aa99485283b2d43c90642f9eaf7e",
+        "source": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round7/browser-summary.json",
+        "codeCommit": "19d6a21f87241434bf1da9415c9ae207f0628d61",
         "scope": "D003/W001 expected403; not W029 ordinary-member initiation"
       },
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D003",
         "type": "数字人",
@@ -2354,6 +2357,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D004",
         "type": "数字人",
@@ -2822,14 +2826,14 @@
       },
       "permissionBoundaryEvidence": {
         "status": "passed",
-        "source": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round6b/browser-summary.json",
-        "codeCommit": "c932cc727a98aa99485283b2d43c90642f9eaf7e",
+        "source": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round7/browser-summary.json",
+        "codeCommit": "19d6a21f87241434bf1da9415c9ae207f0628d61",
         "scope": "management403/other-workspace record404; not CRM row filtering"
       },
       "configurationEvidence": {
         "status": "passed",
-        "source": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round6b/browser-summary.json",
-        "codeCommit": "c932cc727a98aa99485283b2d43c90642f9eaf7e",
+        "source": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round7/browser-summary.json",
+        "codeCommit": "19d6a21f87241434bf1da9415c9ae207f0628d61",
         "pendingRequests": [
           {
             "state": "越权申请待确认",
@@ -2837,6 +2841,97 @@
             "elevationDecision": null
           }
         ],
+        "fullD005CrmChain": false
+      },
+      "countersignEvidence": {
+        "status": "passed",
+        "source": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round7/browser-summary.json",
+        "codeCommit": "19d6a21f87241434bf1da9415c9ae207f0628d61",
+        "scope": "Synthetic organization duty assignment and actual GUI countersignatures; not an MCP invocation or role version publication",
+        "halfSigned": [
+          {
+            "state": "越权申请待确认",
+            "toolFullName": "mcp:crm-readonly.lookup_account",
+            "elevationDecision": {
+              "reason": "Synthetic read-only account metadata, narrow scope; no writes or external delivery",
+              "verdict": "准",
+              "orgAdminSig": null,
+              "securityReviewerSig": "user-fullstack-member-as-d613d7c6-20bb24a15afe"
+            }
+          }
+        ],
+        "dualSigned": [
+          {
+            "state": "已准",
+            "toolFullName": "mcp:crm-readonly.lookup_account",
+            "elevationDecision": {
+              "reason": "Independent synthetic organization countersign; task permission remains required",
+              "verdict": "准",
+              "orgAdminSig": "user-fullstack-feedback-admin-as-d613d7c6-20bb24a15afe",
+              "securityReviewerSig": "user-fullstack-member-as-d613d7c6-20bb24a15afe"
+            }
+          }
+        ],
+        "audits": [
+          {
+            "actor_id": "user-fullstack-member-as-d613d7c6-20bb24a15afe",
+            "detail": {
+              "after": {
+                "state": "越权申请待确认",
+                "toolFullName": "mcp:crm-readonly.lookup_account",
+                "elevationDecision": {
+                  "reason": "Synthetic read-only account metadata, narrow scope; no writes or external delivery",
+                  "verdict": "准",
+                  "orgAdminSig": null,
+                  "securityReviewerSig": "user-fullstack-member-as-d613d7c6-20bb24a15afe"
+                }
+              },
+              "action": "tool-binding-reviewed",
+              "before": {
+                "state": "越权申请待确认",
+                "toolFullName": "mcp:crm-readonly.lookup_account",
+                "elevationDecision": null
+              },
+              "effective": false,
+              "requesterId": "user-fullstack-admin-as-d613d7c6-20bb24a15afe",
+              "signingRole": "securityReviewer",
+              "toolFullName": "mcp:crm-readonly.lookup_account",
+              "schemaFingerprint": "v2:25368b3b96db2c85a40129ff2f9a39f98abcea669bb9d17314ac9bb2033e839a"
+            }
+          },
+          {
+            "actor_id": "user-fullstack-feedback-admin-as-d613d7c6-20bb24a15afe",
+            "detail": {
+              "after": {
+                "state": "已准",
+                "toolFullName": "mcp:crm-readonly.lookup_account",
+                "elevationDecision": {
+                  "reason": "Independent synthetic organization countersign; task permission remains required",
+                  "verdict": "准",
+                  "orgAdminSig": "user-fullstack-feedback-admin-as-d613d7c6-20bb24a15afe",
+                  "securityReviewerSig": "user-fullstack-member-as-d613d7c6-20bb24a15afe"
+                }
+              },
+              "action": "tool-binding-reviewed",
+              "before": {
+                "state": "越权申请待确认",
+                "toolFullName": "mcp:crm-readonly.lookup_account",
+                "elevationDecision": {
+                  "reason": "Synthetic read-only account metadata, narrow scope; no writes or external delivery",
+                  "verdict": "准",
+                  "orgAdminSig": null,
+                  "securityReviewerSig": "user-fullstack-member-as-d613d7c6-20bb24a15afe"
+                }
+              },
+              "effective": true,
+              "requesterId": "user-fullstack-admin-as-d613d7c6-20bb24a15afe",
+              "signingRole": "orgAdmin",
+              "toolFullName": "mcp:crm-readonly.lookup_account",
+              "schemaFingerprint": "v2:25368b3b96db2c85a40129ff2f9a39f98abcea669bb9d17314ac9bb2033e839a"
+            }
+          }
+        ],
+        "mcpExecutions": 0,
         "fullD005CrmChain": false
       },
       "legacyAcceptanceCsv": {
@@ -3312,6 +3407,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D006",
         "type": "数字人",
@@ -3763,6 +3859,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D007",
         "type": "数字人",
@@ -3922,6 +4019,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D008",
         "type": "数字人",
@@ -4092,6 +4190,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D009",
         "type": "数字人",
@@ -4276,6 +4375,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D010",
         "type": "数字人",
@@ -4894,6 +4994,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D011",
         "type": "数字人",
@@ -5020,6 +5121,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D012",
         "type": "数字人",
@@ -5186,6 +5288,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D013",
         "type": "数字人",
@@ -5314,6 +5417,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D014",
         "type": "数字人",
@@ -5534,6 +5638,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D015",
         "type": "数字人",
@@ -5689,6 +5794,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D016",
         "type": "数字人",
@@ -5972,6 +6078,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D017",
         "type": "数字人",
@@ -6159,6 +6266,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D018",
         "type": "数字人",
@@ -6296,6 +6404,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D019",
         "type": "数字人",
@@ -6424,6 +6533,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D020",
         "type": "数字人",
@@ -6568,6 +6678,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D021",
         "type": "数字人",
@@ -6829,6 +6940,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D022",
         "type": "数字人",
@@ -7028,6 +7140,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D023",
         "type": "数字人",
@@ -7164,6 +7277,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D024",
         "type": "数字人",
@@ -7458,6 +7572,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D025",
         "type": "数字人",
@@ -7645,6 +7760,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D026",
         "type": "数字人",
@@ -7782,6 +7898,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D027",
         "type": "数字人",
@@ -7949,6 +8066,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D028",
         "type": "数字人",
@@ -8070,6 +8188,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D029",
         "type": "数字人",
@@ -8328,6 +8447,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D030",
         "type": "数字人",
@@ -8448,6 +8568,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D031",
         "type": "数字人",
@@ -8558,6 +8679,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D032",
         "type": "数字人",
@@ -8706,6 +8828,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D033",
         "type": "数字人",
@@ -8824,6 +8947,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D034",
         "type": "数字人",
@@ -8972,6 +9096,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D035",
         "type": "数字人",
@@ -9138,6 +9263,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D036",
         "type": "数字人",
@@ -9249,6 +9375,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D037",
         "type": "数字人",
@@ -9415,6 +9542,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D038",
         "type": "数字人",
@@ -9617,6 +9745,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D039",
         "type": "数字人",
@@ -9827,6 +9956,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D040",
         "type": "数字人",
@@ -9961,6 +10091,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D041",
         "type": "数字人",
@@ -10089,6 +10220,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D042",
         "type": "数字人",
@@ -10407,6 +10539,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D043",
         "type": "数字人",
@@ -10534,6 +10667,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D044",
         "type": "数字人",
@@ -10662,6 +10796,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D045",
         "type": "数字人",
@@ -10815,6 +10950,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D046",
         "type": "数字人",
@@ -11046,6 +11182,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D047",
         "type": "数字人",
@@ -11217,6 +11354,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D048",
         "type": "数字人",
@@ -11444,6 +11582,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D049",
         "type": "数字人",
@@ -11564,6 +11703,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D050",
         "type": "数字人",
@@ -11849,6 +11989,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D051",
         "type": "数字人",
@@ -12117,6 +12258,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D052",
         "type": "数字人",
@@ -12315,6 +12457,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D053",
         "type": "数字人",
@@ -12637,6 +12780,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D054",
         "type": "数字人",
@@ -12799,6 +12943,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D055",
         "type": "数字人",
@@ -13077,6 +13222,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D056",
         "type": "数字人",
@@ -13214,6 +13360,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D057",
         "type": "数字人",
@@ -13508,6 +13655,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D058",
         "type": "数字人",
@@ -13761,6 +13909,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D059",
         "type": "数字人",
@@ -13935,6 +14084,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": {
         "entity_id": "D060",
         "type": "数字人",
@@ -13971,8 +14121,21 @@
       "mission": "政策研究、影响分析、选项、利益相关者、评估",
       "roadmapSourceRow": 62,
       "masterSourceRow": 62,
-      "sourceState": "CATALOG_ONLY",
-      "localBusinessComponent": null,
+      "sourceState": "LOCAL_COMPONENT_NOT_INTEGRATED",
+      "localBusinessComponent": {
+        "scope": "LOCAL_DOMAIN_COMPONENT_ONLY; not installed, qualified, UI-tested or a role journey",
+        "source": "apps/api/src/domain/work-content/policy-program-drafts.ts",
+        "unitPassed": 4,
+        "testEvidence": "docs/testing/work-stack-effects-2026-10-01/roles/local-components/tests.json",
+        "sample": "docs/testing/work-stack-effects-2026-10-01/roles/local-components/D061.json",
+        "artifact": {
+          "roleRef": "D061",
+          "artifact": "policy-options-memo.md",
+          "contentHash": "7d445b496f56cbc5e09782dbf1f38164cb72f6d2e6c8311cfe0d7eaae676c8c2",
+          "readback": "local-filesystem-only"
+        },
+        "reviewRequired": true
+      },
       "specification": {
         "composition": null,
         "requirementsV1": []
@@ -13998,6 +14161,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": null,
       "realExternalValidation": "NOT_VERIFIED",
       "productionInstallation": "NOT_INSPECTED",
@@ -14021,8 +14185,21 @@
       "mission": "项目/资助申请、评审、监测、成效评估",
       "roadmapSourceRow": 63,
       "masterSourceRow": 63,
-      "sourceState": "CATALOG_ONLY",
-      "localBusinessComponent": null,
+      "sourceState": "LOCAL_COMPONENT_NOT_INTEGRATED",
+      "localBusinessComponent": {
+        "scope": "LOCAL_DOMAIN_COMPONENT_ONLY; not installed, qualified, UI-tested or a role journey",
+        "source": "apps/api/src/domain/work-content/policy-program-drafts.ts",
+        "unitPassed": 3,
+        "testEvidence": "docs/testing/work-stack-effects-2026-10-01/roles/local-components/tests.json",
+        "sample": "docs/testing/work-stack-effects-2026-10-01/roles/local-components/D062.json",
+        "artifact": {
+          "roleRef": "D062",
+          "artifact": "grant-eligibility-and-milestones.md",
+          "contentHash": "6ddb8c8681c3688f633e07d184def9798e8d13b2afce19fdb17b2e28f9fab6ef",
+          "readback": "local-filesystem-only"
+        },
+        "reviewRequired": true
+      },
       "specification": {
         "composition": null,
         "requirementsV1": []
@@ -14048,6 +14225,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": null,
       "realExternalValidation": "NOT_VERIFIED",
       "productionInstallation": "NOT_INSPECTED",
@@ -14111,6 +14289,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": null,
       "realExternalValidation": "NOT_VERIFIED",
       "productionInstallation": "NOT_INSPECTED",
@@ -14174,6 +14353,7 @@
       },
       "permissionBoundaryEvidence": null,
       "configurationEvidence": null,
+      "countersignEvidence": null,
       "legacyAcceptanceCsv": null,
       "realExternalValidation": "NOT_VERIFIED",
       "productionInstallation": "NOT_INSPECTED",

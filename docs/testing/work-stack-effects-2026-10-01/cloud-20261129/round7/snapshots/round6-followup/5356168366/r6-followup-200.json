@@ -1,0 +1,16 @@
+{
+  "actor": "user-fullstack-guided-research-as-d613d7c6-20bb24a15afe",
+  "run": {
+    "runId": "334130a7-e31e-4b6f-a3be-691059fc01f3",
+    "resultMessageId": "9165f480-0981-498d-8687-f6fe99161f3c"
+  },
+  "status": 200,
+  "body": {
+    "suggestions": [
+      "能否再展开一下\"根据查询结果回答你：CREDIT_AUDIT_0\"？",
+      "这和之前讨论的内容是什么关系？"
+    ]
+  },
+  "upstream": "synthetic",
+  "crmQueried": false
+}

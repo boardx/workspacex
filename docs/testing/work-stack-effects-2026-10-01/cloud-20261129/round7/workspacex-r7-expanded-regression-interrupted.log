@@ -1,0 +1,47 @@
+[stack-admission] load1=2.13 cores=5 perCore=0.43 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx1av522-4b5e357a-63c662e93c3e db=wsx_63c662e93c3e1371fcad compose=wsx-63c662e93c3e1371fcad pg=20833 redis=21833 api=24833 web=25833 sandbox=26833 model=27833 deep-agent=28833 asr=29833 vision=30833 loopback-sandbox=31833 mail=19833
+ Network wsx-63c662e93c3e1371fcad_default  Creating
+ Network wsx-63c662e93c3e1371fcad_default  Created
+ Container wsx-63c662e93c3e1371fcad-redis-1  Creating
+ Container wsx-63c662e93c3e1371fcad-postgres-1  Creating
+ Container wsx-63c662e93c3e1371fcad-minio-1  Creating
+ Container wsx-63c662e93c3e1371fcad-redis-1  Created
+ Container wsx-63c662e93c3e1371fcad-minio-1  Created
+ Container wsx-63c662e93c3e1371fcad-postgres-1  Created
+ Container wsx-63c662e93c3e1371fcad-postgres-1  Starting
+ Container wsx-63c662e93c3e1371fcad-minio-1  Starting
+ Container wsx-63c662e93c3e1371fcad-redis-1  Starting
+ Container wsx-63c662e93c3e1371fcad-redis-1  Started
+ Container wsx-63c662e93c3e1371fcad-minio-1  Started
+ Container wsx-63c662e93c3e1371fcad-postgres-1  Started
+ Container wsx-63c662e93c3e1371fcad-postgres-1  Waiting
+ Container wsx-63c662e93c3e1371fcad-minio-1  Waiting
+ Container wsx-63c662e93c3e1371fcad-redis-1  Waiting
+ Container wsx-63c662e93c3e1371fcad-minio-1  Healthy
+ Container wsx-63c662e93c3e1371fcad-redis-1  Healthy
+ Container wsx-63c662e93c3e1371fcad-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_63c662e93c3e1371fcad capacity=100 current=6 required=32
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+stderr | tests/mcp/mcp-execution-snapshot-real-db.test.ts > shared real authority denies first, grant allows once; receipts refuse replay with changed args or unknown outcome
+[tool-approval] once refused: missing_binding
+
+stderr | tests/mcp/mcp-execution-snapshot-real-db.test.ts > one actual approval remains idempotently valid through predispatch and result rechecks
+[tool-approval] once refused: call_mismatch
+
+{"level":"error","msg":"http exception","traceId":"59a5f20c-9c74-4eb9-8318-9410d658060c","detail":{"name":"UnauthorizedException","message":"Unauthorized","stack":"UnauthorizedException: Unauthorized\n    at McpExecutionSnapshotController.invoke (/workspace/workspacex/apps/api/src/interface/controllers/mcp-execution-snapshot.controller.ts:34:97)\n    at /workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/router/router-execution-context.js:38:29\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+undefined
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command was killed with SIGTERM (Termination): vitest run tests/mcp/agent-tool-binding-http.test.ts tests/mcp/synthetic-crm-real-protocol.test.ts tests/mcp/mcp-execution-snapshot-real-db.test.ts tests/capability/agent/two-review-functions-cosign.test.ts --maxWorkers=1 --minWorkers=1
+[timing] bash /tmp/workspacex-r7-components.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：3m36s
+  清理：1s
+  总计：3m37s

@@ -1,0 +1,15 @@
+{
+  "status": 200,
+  "body": {
+    "reviewId": "e0e323c1-6a6c-4387-a94a-415ca5921773",
+    "serverId": "mcp-crm-readonly",
+    "reviewerId": "user-fullstack-feedback-admin-as-d613d7c6-20bb24a15afe",
+    "at": "2026-11-29T04:05:14.906Z",
+    "verdict": "放行",
+    "reason": "Isolated synthetic read-only configuration precondition",
+    "grantedToolIds": [
+      "mcp:crm-readonly.lookup_account"
+    ],
+    "authScopeSet": "需人工确认每次"
+  }
+}

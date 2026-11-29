@@ -1,0 +1,10 @@
+[worker/cloud-digital-human-r6b-binding-20261129 19d6a21f8] feat(agent): persist independent tool countersignatures with actual reviewer duties
+ 24 files changed, 420 insertions(+), 12 deletions(-)
+ create mode 100644 apps/api/src/domain/work-content/policy-program-drafts.ts
+ create mode 100644 apps/api/tests/work-content/policy-program-drafts.test.ts
+ create mode 100644 apps/web/components/agent/tool-binding-review-panel.tsx
+ create mode 100644 apps/web/playwright.work-stack-r7.config.ts
+ create mode 100644 docs/testing/work-stack-effects-2026-10-01/roles/local-components/D061.json
+ create mode 100644 docs/testing/work-stack-effects-2026-10-01/roles/local-components/D062.json
+ create mode 100644 docs/testing/work-stack-effects-2026-10-01/roles/local-components/grant-eligibility-and-milestones.md
+ create mode 100644 docs/testing/work-stack-effects-2026-10-01/roles/local-components/policy-options-memo.md

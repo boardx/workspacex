@@ -390,3 +390,41 @@ D005实际PG记录新申请state=越权申请待确认/elevationDecision=null，
 首轮夹具把正常指派201误断言为200，并遗漏新增失败码投影；随后过滤器z仅type-import的实现错误导致部分拒绝HTTP响应无法结束，两个隔离运行主动中断exit1并清理，不能算MCP SDK本身阻塞。已修为运行时import，保留所有失败/中断日志后重跑。同批为D061真实计算政策成本/覆盖/预算可行性与被支配关系，D062真实区分false与未知资格、按依赖图计算UTC日历天和超期，并拒绝环/未知节点/重复/非法日期；不同输入和产物，14/14纯组件（含既有D063/D064七条）通过，不冒充已安装Skill、正式运行入口、原生存储或角色旅程通过。四条依赖映射仍NOT_AUTHORED，不晋升S086/S010或200 Skills状态。
 
 最终实测、源SHA、截图/trace及下一批接点将在本节追加，附件cloud-20261129/round7；所有角色与Skill分母保持严格，完整D005 UI→真实SDK→原生查询结果与审计回读仍待实测，64角色不因目录或组件存在而完成。
+
+R7执行图（状态只表示此批步骤，不把部分开发当64角色完成）：
+
+```mermaid
+flowchart TD
+  G([目标：持续完成64角色严格验收]) --> S1[核对锚点及64身份基线]
+  S1 --> S2[实现正常职责会签与拒绝]
+  S2 --> S3[通过真实浏览器并刷新回读]
+  S1 --> S4[开发政策及资助业务内核]
+  S3 --> S5[继续原生查询与角色产物集成]
+  S4 --> S5
+  S3 --> S6[归档实际证据并提交本批]
+  classDef todo fill:#e5e7eb,stroke:#6b7280,color:#111827
+  classDef doing fill:#fde68a,stroke:#d97706,color:#111827
+  classDef done fill:#bbf7d0,stroke:#16a34a,color:#111827
+  classDef tested fill:#ddd6fe,stroke:#7c3aed,color:#111827
+  classDef blocked fill:#fecaca,stroke:#dc2626,color:#111827
+  class G doing
+  class S1 tested
+  class S2 tested
+  class S3 tested
+  class S4 tested
+  class S5 todo
+  class S6 done
+  %% evidence S1: round7/workspacex-r7-role-baseline-check.log exit0; anchor b45d7425
+  %% evidence S2: round7/workspacex-r7-components.log 42/42 exit0
+  %% evidence S3: round7/browser-summary.json 6/6 exit0; tested code 19d6a21f
+  %% evidence S4: round7/workspacex-r7-policy-program.log 14/14 exit0; local sample hashes
+```
+
+补充当前依赖反证：19d6a21f源码运行check-all-work-skill-schemas.ts输出/tmp隔离报告，严格200分母机器编译仅27、源码实体83、suite27；exit1是实际失败，不是资格通过。S010现有两份1.0.0机器schema仍unknown keyword summary，S086没有runtime包。本次不覆盖旧机器报告或改变200状态。D064本地1–5分数内核也不等同S010既有low/medium/high、claimIds、epistemic及多维严重度的契约，需要明确适配或新版本作者化，不能直接接名。D063证据metadata输入必须在正式入口经过真实来源鉴权与字节核对后才可使用，单靠body.workspaceId不构成ACL。
+
+
+CLOUD-R7最终终态：冻结源码19d6a21f87241434bf1da9415c9ae207f0628d61，真实HTTP/PG与MCP组件42/42（绑定14+SDK快照10+合成CRM协议3+原双职能15），标准真实浏览器6/6、0skip/0flaky、exit0（整壳7m51s，新增会签案例17.749s）。D002/W001、D003/W029、D003/W001拒绝、D005原边界、辅助追问402/合成200均同提交回归；普通模型/研究上游仍受控，不验证真实模型质量。D005经正常UI实际保存两位独立合成审核者的签名，两条capability-updated/tool-binding-reviewed审计：effective依次false、true；刷新PG/DOM同一记录。申请人自审403、普通成员不能改绑定；原published_version_id未变，MCP执行0。该成果是正常申请→会签→持久化与刷新切片，完整D005查询/原生产物链仍未完成，不计3/3。
+
+派生逐角色视图已投影本轮实际会签证据，同时严格互斥计数为7源码运行定义+53仅规格+4本地组件未集成=64；原工程矩阵60，历史普通聊天样本7、受控业务旅程2、真实外部0、完整角色验收0、分支发布0。四个治理组件14/14、证据设施7/7另计；200 Skills库存原口径仍0PASS/55FAIL/28BLOCKED/117NOT_IMPLEMENTED，当前机器schema失败探针独立保留，不冒充执行或资格通过。下一批优先补D005原生会话冻结/逐次许可/真实本地SDK→原生产物；D063/S086需要正式版本包与来源鉴权，D064/S010需要契约适配/精确版本资格；D061/D062已从仅目录推进本地内核，仍缺正式角色组合与入口。53规格中的D032、D048已定位可复用控制底稿的依赖清单，见附件，不把复用意向记为实现。
+
+API/Web typecheck、完整lint、隔离标准--list6、派生视图--check与库存--check均exit0；当前200机器schema探针exit1是明确失败，S010无效/S086缺包，不写“全部门槛通过”。最初fixture预期/过滤器问题均已修复并保留失败与中断证据。6份原始trace、原PNG、JSON和命令在[round7/README.md](cloud-20261129/round7/README.md)。r7-01截图显示真实拒绝面板；r7-02/03刷新截图回到页顶，双签刷新以trace DOM断言与PG JSON为证，不把页顶PNG说成签名截图。源码测试后仅修正一条过时测试注释，运行JS相同证明另附；Next自动添加的临时dist include已还原。当前可评审本地测试分支，64角色及D005全链未达到发布门槛；没有外部授权阻塞被虚报，也没有生产、推送、合并、部署、Mac或AIDT动作。
