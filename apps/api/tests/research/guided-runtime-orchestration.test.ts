@@ -46,7 +46,7 @@ describe("durable research orchestration", () => {
       const context = JSON.parse(input.user);
       if (context.evidence) {
         decisions.push(context.evidence);
-        return { text: JSON.stringify({ queries }) };
+        return { text: JSON.stringify({ queries: decisions.length === 1 ? queries : [] }) };
       }
       return { text: JSON.stringify({ evaluations: context.chunks.map((chunk: { sourceId: string; chunkId: string; quoteOptions: { quoteRef: string }[] }) => ({
         sourceId: chunk.sourceId, chunkId: chunk.chunkId, irrelevant: false,
@@ -56,7 +56,9 @@ describe("durable research orchestration", () => {
     const service = new GuidedRuntimeService(f.store, model, { search, read }, { provider: "test", id: "test" });
     const result = await service.execute(f.actor, f.session, { sessionId: "session", node: "research", action: "start", requestId: "evidence-decision", expectedVersion: 0 });
     expect(result.errorCode).toBeNull();
-    expect(decisions).toEqual([[{ title: "Grid policy", excerpt: original }]]);
+    expect(decisions[0]).toEqual([{ title: "Grid policy", excerpt: original }]);
+    expect(decisions).toHaveLength(1 + queries.length);
+    if (queries.length) expect(decisions[1]).toHaveLength(2);
     expect(search.mock.calls.map(([query]) => query)).toEqual(["Grid EU policy", ...queries]);
     expect(read).toHaveBeenCalledTimes(1 + queries.length);
   });

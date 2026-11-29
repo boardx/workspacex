@@ -67,16 +67,17 @@ and model concurrency, attempt limits, persistence and citation verification.
 The first implementation keeps the original search and recovery path. When
 an eligible task has accepted original documents and spare acquisition
 capacity, the agent receives bounded excerpts and makes one follow-up
-decision. It can stop or return up to two targeted queries. Runtime checks
+decision per batch, up to two decisions per task. Each decision can stop or
+select a single targeted query. The next decision only runs if the previous
+query added readable evidence and acquisition capacity remains. Runtime checks
 preserve the original site's constraints, discard repeated queries and
 enforce the existing limits. If no original is available or the model
 decision cannot be used, the runtime retains the existing scoped supplement
 path. Search snippets remain useful for discovery. The report evidence
 pipeline still verifies supporting excerpts against the original text.
 
-Earlier delivery of cited findings, iterative reassessment after each
-follow-up, and overlapping acquisition with chapter writing are subsequent
-design steps.
+Earlier delivery of cited findings, initial search decisions, and
+overlapping acquisition with chapter writing are subsequent design steps.
 
 ```mermaid
 flowchart LR
@@ -91,3 +92,33 @@ originals opened, time to first verifiable finding, acquisition duration and
 report delivery time. Check question coverage and quote integrity alongside
 latency. A fixture run can demonstrate fewer external requests, while timing
 claims for production require representative live runs.
+
+### Remaining redesign and acceptance
+
+The following is proposed behavior for the next delivery.
+
+| Surface | Proposed behavior |
+| --- | --- |
+| Research Skill | Receive confirmed question IDs, allowed sources, accumulated verified evidence and remaining budget. Before the first search and after each read batch, choose to reuse evidence, issue bounded targeted queries, or stop with explicit gaps. |
+| Application runtime | Validate decisions against the confirmed plan and source policy. Apply budgets before dispatch, deduplicate queries and documents, and checkpoint the accepted decision and resulting evidence. Recover the same command after interruption without reissuing completed work. |
+| Progress UI | Present cited findings as soon as verified excerpts support them. Show unresolved questions and distinguish provisional findings from the formal report. Refresh restores persisted findings. |
+| Chapter scheduling | Start a chapter after its questions settle. Bind the chapter to a versioned evidence snapshot. If new evidence invalidates that snapshot, recheck the affected chapter before synthesis. Publish the formal report only after whole-report validation. |
+
+Proposed API contract delta for review: extend the existing research snapshot
+and event projection with question progress, verified finding references and
+chapter evidence revision. A finding references an accepted source and exact
+verified excerpt. Client projections must enforce the existing session and
+source access checks. Existing snapshots without these fields remain readable.
+
+Run two verification rounds against the final revision:
+
+1. Controlled API and UI regression. Prove that sufficient existing material
+   incurs no web search, an unresolved question triggers a scoped follow-up,
+   repeated queries stop within budget, rejected sources cannot become cited
+   findings, and refresh restores progress.
+2. Full research journey. With the same confirmed plan and comparable sources,
+   capture baseline and new acquisition duration, original pages opened, time
+   to first verified finding and final report delivery. Confirm one chapter can
+   write while another acquires evidence, simulate interruption and late
+   evidence, and verify citation accuracy and question coverage before comparing
+   latency. Fix any unmet criterion and rerun the affected rounds.

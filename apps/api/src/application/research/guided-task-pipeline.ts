@@ -350,21 +350,23 @@ export async function executeTaskPipeline(state: ResearchRuntime, persist: Runti
         if (remaining <= 0) continue;
         if (!decided.has(task.id)) {
           decided.add(task.id);
-          const evidence = state.sources.filter(source => source.decision === "accepted" && source.document
-            && sourceTaskIds(source).includes(task.id)).slice(0, 9)
-            .map(source => ({ title: source.title, excerpt: source.document!.text.slice(0, 1800) }));
-          if (evidence.length) {
-            let queries: string[] | undefined;
+          let useFallback = true;
+          for (let round = 0; round < Math.min(2, remaining) && supplementAllowance(task); round++) {
+            const evidence = state.sources.filter(source => source.decision === "accepted" && source.document
+              && sourceTaskIds(source).includes(task.id)).slice(0, 9)
+              .map(source => ({ title: source.title, excerpt: source.document!.text.slice(0, 1800) }));
+            if (!evidence.length) break;
+            let queries: string[];
             try { queries = await recoveryQueries(state, task, model(false), evidence); }
-            catch (error) { check(); rethrowCreditConsumption(error); }
-            if (queries) {
-              for (const targeted of queries.slice(0, remaining)) {
-                if (!supplementAllowance(task)) break;
-                await attempt(task, targeted, false);
-              }
-              continue;
-            }
+            catch (error) { check(); rethrowCreditConsumption(error); useFallback = true; break; }
+            useFallback = false;
+            const targeted = queries[0];
+            if (!targeted) break;
+            const before = readableUrls([task.id]).size;
+            await attempt(task, targeted, false);
+            if (readableUrls([task.id]).size <= before) break;
           }
+          if (!useFallback) continue;
           fallback.add(task.id);
         }
         if (!fallback.has(task.id)) continue;
