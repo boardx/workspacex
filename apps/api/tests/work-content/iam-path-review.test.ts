@@ -1,0 +1,6 @@
+import {it,expect} from 'vitest';
+import {iamSample} from '../support/r25-business-samples';
+import {evaluateIam as run} from '../../src/domain/work-content/iam-path-review';
+it('D042 computes a named transitive grant path and explicit deny overrides',()=>{const x=iamSample(),a=run(x);expect(a.rows.map(r=>r.status)).toEqual(['declared_allow','declared_no_grant']);expect(a.rows[0]!.paths[0]!.path).toEqual(['alice','team','audit']);x.rules.push({id:'deny',principal:'alice',resource:'report',action:'read',effect:'deny',sourceId:'s1'});expect(run(x).rows[0]!.status).toBe('declared_deny');expect(run(x).contentHash).not.toBe(a.contentHash);});
+it('D042 incomplete policy remains unknown; cycles terminate without invented grants',()=>{const x=iamSample();x.policyComplete=false;x.memberships.push({member:'audit',group:'team'});expect(run(x).rows[1]!.status).toBe('unknown');expect(run(x).rows[0]!.paths[0]!.path).toEqual(['alice','team','audit']);});
+it('D042 rejects duplicate rules, unknown evidence and foreign source scope',()=>{const x=iamSample();x.rules.push(x.rules[0]!);expect(()=>run(x)).toThrow('DUPLICATE_ID');const y=iamSample();y.rules[0]!.sourceId='missing';expect(()=>run(y)).toThrow('UNKNOWN_SOURCE');y.sourceProjectId='foreign';expect(()=>run(y)).toThrow('DECLARED_SCOPE_REFUSED');});

@@ -1,3 +1,5 @@
+import {ErrorCode as EmissionsCandidateErrorCode} from "@repo/contracts/emissions-candidates";
+import {ErrorCode as IamCandidateErrorCode} from "@repo/contracts/iam-candidates";
 import {ErrorCode as EditorialCandidateErrorCode} from "@repo/contracts/editorial-candidates";
 import {ErrorCode as UsabilityCandidateErrorCode} from "@repo/contracts/usability-candidates";
 import {ErrorCode as LeaseCandidateErrorCode} from "@repo/contracts/lease-candidates";
@@ -462,6 +464,10 @@ function permissionReasonOf(exception: HttpException): { reasonCode?: string; cu
   if(valuationCandidate.success)return {reasonCode:valuationCandidate.data};
   const usabilityCandidate=UsabilityCandidateErrorCode.safeParse(raw);
   if(usabilityCandidate.success)return {reasonCode:usabilityCandidate.data};
+  const iamCandidate=IamCandidateErrorCode.safeParse(raw);
+  if(iamCandidate.success)return {reasonCode:iamCandidate.data};
+  const emissionsCandidate=EmissionsCandidateErrorCode.safeParse(raw);
+  if(emissionsCandidate.success)return {reasonCode:emissionsCandidate.data};
   const editorialCandidate=EditorialCandidateErrorCode.safeParse(raw);
   if(editorialCandidate.success)return {reasonCode:editorialCandidate.data};
   const leaseCandidate=LeaseCandidateErrorCode.safeParse(raw);

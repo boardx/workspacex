@@ -1,3 +1,3 @@
 import {defineConfig} from '@playwright/test';
 import prior from './playwright.work-stack-r24.config';
-export default defineConfig({...prior,projects:[...prior.projects!,{name:'r25-controlled-sprint',testMatch:['w030-controlled-sprint-journey.spec.ts'],dependencies:['r24-prd-user-revision']}],outputDir:'test-results/work-stack-r25',reporter:[['list'],['json',{outputFile:'test-results/work-stack-r25-summary.json'}]]});
+export default defineConfig({...prior,projects:[...prior.projects!,{name:'r25-controlled-sprint',testMatch:['w030-controlled-sprint-journey.spec.ts'],dependencies:['r24-prd-user-revision']},{name:'r25-iam',testMatch:['iam-candidate-journey.spec.ts'],dependencies:['r25-controlled-sprint']},{name:'r25-emissions',testMatch:['emissions-candidate-journey.spec.ts'],dependencies:['r25-iam']}],outputDir:'test-results/work-stack-r25',reporter:[['list'],['json',{outputFile:'test-results/work-stack-r25-summary.json'}]]});

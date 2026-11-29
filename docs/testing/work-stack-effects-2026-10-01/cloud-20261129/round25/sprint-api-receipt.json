@@ -1,0 +1,767 @@
+{
+  "sourceId": "e9c6dc02-b983-42a0-a48a-bfad8e629a9f",
+  "saved": {
+    "instanceId": "8bb0443f-2788-4b8c-aee0-ec08b54735fc",
+    "proposal": {
+      "kind": "controlled-sprint-proposal",
+      "scope": "CONTROLLED_PLAN_ONLY_NOT_W030_ACCEPTANCE",
+      "projectId": "proj-org-ct06-prd",
+      "title": "受控 Sprint 计划草案",
+      "goal": "Synthetic Sprint capacity exercise",
+      "start": "2026-11-01",
+      "end": "2026-11-14",
+      "capacityHours": 20,
+      "totalHours": 8,
+      "remainingHours": 12,
+      "items": [
+        {
+          "id": "I0",
+          "requirementId": "REQ-1",
+          "text": "提供三种导入模板 user-edit",
+          "estimateHours": 4
+        },
+        {
+          "id": "I1",
+          "requirementId": "REQ-2",
+          "text": "导入失败时给出可操作的修复提示（绑定 KPI-1） user-edit",
+          "estimateHours": 4
+        }
+      ],
+      "deferredRequirementIds": [],
+      "source": {
+        "instanceId": "e9c6dc02-b983-42a0-a48a-bfad8e629a9f",
+        "reference": {
+          "artifactId": "art-c6d8bfed-fc49-40ce-8821-b2f1462d742b",
+          "versionId": "ver-bf880aed-b52a-4d65-ac37-13f96357ff74",
+          "contentHash": "1a336f362bf37659b95501c7c9b043f4d631b7fe8f03abbef6f639ded944aefc"
+        },
+        "approvalGateId": "prd_gate-gate-1-review-9bd6c75f7896779908a449d83fec782ba055647283bcd639f0346ac70edebd6a-r1"
+      },
+      "estimationSource": "DECLARED_SYNTHETIC_NOT_TEAM_CONFIRMED",
+      "prototypeVerification": "NOT_CONNECTED",
+      "qualifiedSkillExecution": false,
+      "boardWrite": false,
+      "digest": "c45ce7f471ff88c65c7ef1cc71d29c3e60b4b81d27c103adc4071ddc95d305fe"
+    },
+    "file": {
+      "artifactId": "art-3d8b605f-96cc-4061-9bf3-423a50967caf",
+      "versionId": "ver-e34644d7-627e-4b82-9db5-dac92c833374",
+      "versionNumber": 1,
+      "contentHash": "87b5e524c0aeac7d8203771bca7e65a3842f57088d657cc3b8c0084697371c95",
+      "markdown": "# 受控 Sprint 计划草案\n\n目标：Synthetic Sprint capacity exercise\n\n期间 2026-11-01 至 2026-11-14；声明容量 20 小时；计划 8 小时；余量 12 小时。\n\n| 草案 | PRD需求 | 文字 | 声明估时h |\n|---|---|---|---|\n| I0 | REQ-1 | 提供三种导入模板 user-edit | 4 |\n| I1 | REQ-2 | 导入失败时给出可操作的修复提示（绑定 KPI-1） user-edit | 4 |\n\n未纳入需求：无。\n\n来源文件 art-c6d8bfed-fc49-40ce-8821-b2f1462d742b / ver-bf880aed-b52a-4d65-ac37-13f96357ff74 / 1a336f362bf37659b95501c7c9b043f4d631b7fe8f03abbef6f639ded944aefc，批准门 prd_gate-gate-1-review-9bd6c75f7896779908a449d83fec782ba055647283bcd639f0346ac70edebd6a-r1。\n\n仅受控演练草案：估时由调用者声明、没有团队确认；未连接定稿原型；未执行合格S067/S076/S068/S070/S142，未形成真实团队承诺、未创建看板卡片、未启动外部分发。\n"
+    }
+  },
+  "done": {
+    "instanceId": "8bb0443f-2788-4b8c-aee0-ec08b54735fc",
+    "orgId": "org-ct06-prd",
+    "workflowKey": "prd-to-sprint",
+    "definitionVersion": 2,
+    "agentId": "agent-ct06-d003",
+    "agentVersionId": "agent-ct06-d003-v1",
+    "initiatorUserId": "u-ct06-pm",
+    "triggerKind": "manual",
+    "status": "succeeded",
+    "stateVersion": 18,
+    "reasonCode": null,
+    "goal": "Synthetic Sprint capacity exercise",
+    "stages": [
+      {
+        "stageId": "intake",
+        "title": "核对已批准的精确PRD版本",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [
+          {
+            "outputId": "dfd4abac-0781-459a-9306-a68acfcff3a0",
+            "label": "精确批准来源已核对",
+            "href": "/workflows/runs/8bb0443f-2788-4b8c-aee0-ec08b54735fc/result?output=dfd4abac-0781-459a-9306-a68acfcff3a0"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T15:00:18.295Z",
+        "finishedAt": "2026-11-29T15:00:18.336Z"
+      },
+      {
+        "stageId": "planning",
+        "title": "声明估时的受控草案计算（非Skill执行）",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [
+          {
+            "outputId": "e96c73f0-f820-4617-a7eb-9900d424516f",
+            "label": "声明容量的受控草案",
+            "href": "/workflows/runs/8bb0443f-2788-4b8c-aee0-ec08b54735fc/result?output=e96c73f0-f820-4617-a7eb-9900d424516f"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T15:00:18.347Z",
+        "finishedAt": "2026-11-29T15:00:18.376Z"
+      },
+      {
+        "stageId": "plan_gate",
+        "title": "审阅受控草案",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [
+          {
+            "outputId": "54ab8713-1cce-4afb-a8a8-4bc426663bb5",
+            "label": "受控草案已审阅",
+            "href": "/workflows/runs/8bb0443f-2788-4b8c-aee0-ec08b54735fc/result?output=54ab8713-1cce-4afb-a8a8-4bc426663bb5"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T15:00:18.768Z",
+        "finishedAt": "2026-11-29T15:00:18.800Z"
+      },
+      {
+        "stageId": "publish_plan",
+        "title": "保存受控Sprint草案文件",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [
+          {
+            "outputId": "8ccad7ca-3323-441f-b7e5-24d064efcec4",
+            "label": "受控Sprint草案已保存（非完整W030）",
+            "href": "/workflows/runs/8bb0443f-2788-4b8c-aee0-ec08b54735fc/result?output=8ccad7ca-3323-441f-b7e5-24d064efcec4"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T15:00:18.811Z",
+        "finishedAt": "2026-11-29T15:00:18.854Z"
+      }
+    ],
+    "openGate": null,
+    "effects": [
+      {
+        "effectKey": "sprint-proposal-c45ce7f471ff88c65c7ef1cc71d29c3e60b4b81d27c103adc4071ddc95d305fe",
+        "stageId": "publish_plan",
+        "capabilityCategory": "artifact.write",
+        "status": "finalized",
+        "initiatorUserId": "u-ct06-pm",
+        "agentId": "agent-ct06-d003",
+        "agentVersionId": "agent-ct06-d003-v1",
+        "skillVersion": null,
+        "gateId": "plan_gate-gate-1-review-89d28f3c4277aca5b1b28a66a50be65e44f27cef3e409702ab875ba92e1e91cb-r1",
+        "finalizedAt": null
+      }
+    ],
+    "lastSeq": 18,
+    "viewerCapabilities": {
+      "canCancel": false,
+      "canRetryStage": false,
+      "canResume": false
+    },
+    "createdAt": "2026-11-29T15:00:18.269Z",
+    "updatedAt": "2026-11-29T15:00:18.868Z"
+  },
+  "pending": {
+    "instanceId": "8bb0443f-2788-4b8c-aee0-ec08b54735fc",
+    "orgId": "org-ct06-prd",
+    "workflowKey": "prd-to-sprint",
+    "definitionVersion": 2,
+    "agentId": "agent-ct06-d003",
+    "agentVersionId": "agent-ct06-d003-v1",
+    "initiatorUserId": "u-ct06-pm",
+    "triggerKind": "manual",
+    "status": "awaiting_gate_decision",
+    "stateVersion": 8,
+    "reasonCode": null,
+    "goal": "Synthetic Sprint capacity exercise",
+    "stages": [
+      {
+        "stageId": "intake",
+        "title": "核对已批准的精确PRD版本",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [
+          {
+            "outputId": "dfd4abac-0781-459a-9306-a68acfcff3a0",
+            "label": "精确批准来源已核对",
+            "href": "/workflows/runs/8bb0443f-2788-4b8c-aee0-ec08b54735fc/result?output=dfd4abac-0781-459a-9306-a68acfcff3a0"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T15:00:18.295Z",
+        "finishedAt": "2026-11-29T15:00:18.336Z"
+      },
+      {
+        "stageId": "planning",
+        "title": "声明估时的受控草案计算（非Skill执行）",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [
+          {
+            "outputId": "e96c73f0-f820-4617-a7eb-9900d424516f",
+            "label": "声明容量的受控草案",
+            "href": "/workflows/runs/8bb0443f-2788-4b8c-aee0-ec08b54735fc/result?output=e96c73f0-f820-4617-a7eb-9900d424516f"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T15:00:18.347Z",
+        "finishedAt": "2026-11-29T15:00:18.376Z"
+      },
+      {
+        "stageId": "plan_gate",
+        "title": "审阅受控草案",
+        "status": "awaiting_gate_decision",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [],
+        "reasonCode": null,
+        "startedAt": null,
+        "finishedAt": null
+      },
+      {
+        "stageId": "publish_plan",
+        "title": "保存受控Sprint草案文件",
+        "status": "pending",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [],
+        "reasonCode": null,
+        "startedAt": null,
+        "finishedAt": null
+      }
+    ],
+    "openGate": {
+      "gateId": "plan_gate-gate-1-review-89d28f3c4277aca5b1b28a66a50be65e44f27cef3e409702ab875ba92e1e91cb-r1",
+      "stageId": "plan_gate",
+      "effectPreview": {
+        "capabilityCategory": "artifact.write",
+        "targetSystem": "artifact",
+        "summary": "审阅受控Sprint草案，不形成真实团队承诺",
+        "payloadPreview": {
+          "body": "# 受控 Sprint 计划草案\n\n目标：Synthetic Sprint capacity exercise\n\n期间 2026-11-01 至 2026-11-14；声明容量 20 小时；计划 8 小时；余量 12 小时。\n\n| 草案 | PRD需求 | 文字 | 声明估时h |\n|---|---|---|---|\n| I0 | REQ-1 | 提供三种导入模板 user-edit | 4 |\n| I1 | REQ-2 | 导入失败时给出可操作的修复提示（绑定 KPI-1） user-edit | 4 |\n\n未纳入需求：无。\n\n来源文件 art-c6d8bfed-fc49-40ce-8821-b2f1462d742b / ver-bf880aed-b52a-4d65-ac37-13f96357ff74 / 1a336f362bf37659b95501c7c9b043f4d631b7fe8f03abbef6f639ded944aefc，批准门 prd_gate-gate-1-review-9bd6c75f7896779908a449d83fec782ba055647283bcd639f0346ac70edebd6a-r1。\n\n仅受控演练草案：估时由调用者声明、没有团队确认；未连接定稿原型；未执行合格S067/S076/S068/S070/S142，未形成真实团队承诺、未创建看板卡片、未启动外部分发。\n",
+          "source": {
+            "reference": {
+              "versionId": "ver-bf880aed-b52a-4d65-ac37-13f96357ff74",
+              "artifactId": "art-c6d8bfed-fc49-40ce-8821-b2f1462d742b",
+              "contentHash": "1a336f362bf37659b95501c7c9b043f4d631b7fe8f03abbef6f639ded944aefc"
+            },
+            "instanceId": "e9c6dc02-b983-42a0-a48a-bfad8e629a9f",
+            "approvalGateId": "prd_gate-gate-1-review-9bd6c75f7896779908a449d83fec782ba055647283bcd639f0346ac70edebd6a-r1"
+          },
+          "proposalDigest": "c45ce7f471ff88c65c7ef1cc71d29c3e60b4b81d27c103adc4071ddc95d305fe"
+        }
+      },
+      "decision": null,
+      "decidedBy": null,
+      "decidedAt": null,
+      "reason": null,
+      "viewerCanDecide": true
+    },
+    "effects": [],
+    "lastSeq": 8,
+    "viewerCapabilities": {
+      "canCancel": true,
+      "canRetryStage": false,
+      "canResume": false
+    },
+    "createdAt": "2026-11-29T15:00:18.269Z",
+    "updatedAt": "2026-11-29T15:00:18.410Z"
+  },
+  "wrong": {
+    "instanceId": "be1f3d03-51c6-4846-8940-b7857e153854",
+    "orgId": "org-ct06-prd",
+    "workflowKey": "prd-to-sprint",
+    "definitionVersion": 2,
+    "agentId": "agent-ct06-d003",
+    "agentVersionId": "agent-ct06-d003-v1",
+    "initiatorUserId": "u-ct06-pm",
+    "triggerKind": "manual",
+    "status": "failed",
+    "stateVersion": 4,
+    "reasonCode": "stage_attempts_exhausted",
+    "goal": "Synthetic Sprint capacity exercise",
+    "stages": [
+      {
+        "stageId": "intake",
+        "title": "核对已批准的精确PRD版本",
+        "status": "failed",
+        "failureKind": "unknown",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [],
+        "reasonCode": "stage_attempts_exhausted",
+        "startedAt": "2026-11-29T15:00:19.086Z",
+        "finishedAt": "2026-11-29T15:00:19.099Z"
+      },
+      {
+        "stageId": "planning",
+        "title": "声明估时的受控草案计算（非Skill执行）",
+        "status": "pending",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [],
+        "reasonCode": null,
+        "startedAt": null,
+        "finishedAt": null
+      },
+      {
+        "stageId": "plan_gate",
+        "title": "审阅受控草案",
+        "status": "pending",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [],
+        "reasonCode": null,
+        "startedAt": null,
+        "finishedAt": null
+      },
+      {
+        "stageId": "publish_plan",
+        "title": "保存受控Sprint草案文件",
+        "status": "pending",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [],
+        "reasonCode": null,
+        "startedAt": null,
+        "finishedAt": null
+      }
+    ],
+    "openGate": null,
+    "effects": [],
+    "lastSeq": 4,
+    "viewerCapabilities": {
+      "canCancel": false,
+      "canRetryStage": false,
+      "canResume": false
+    },
+    "createdAt": "2026-11-29T15:00:19.059Z",
+    "updatedAt": "2026-11-29T15:00:19.100Z"
+  },
+  "revoke": {
+    "instanceId": "262c5ab1-95f7-41d5-b172-ac7d890ab812",
+    "orgId": "org-ct06-prd",
+    "workflowKey": "prd-to-sprint",
+    "definitionVersion": 2,
+    "agentId": "agent-ct06-d003",
+    "agentVersionId": "agent-ct06-d003-v1",
+    "initiatorUserId": "u-ct06-pm",
+    "triggerKind": "manual",
+    "status": "awaiting_gate_decision",
+    "stateVersion": 8,
+    "reasonCode": null,
+    "goal": "Synthetic Sprint capacity exercise",
+    "stages": [
+      {
+        "stageId": "intake",
+        "title": "核对已批准的精确PRD版本",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [
+          {
+            "outputId": "c139df18-7c61-4813-8f15-c3197a6c7c17",
+            "label": "精确批准来源已核对",
+            "href": "/workflows/runs/262c5ab1-95f7-41d5-b172-ac7d890ab812/result?output=c139df18-7c61-4813-8f15-c3197a6c7c17"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T15:00:19.280Z",
+        "finishedAt": "2026-11-29T15:00:19.302Z"
+      },
+      {
+        "stageId": "planning",
+        "title": "声明估时的受控草案计算（非Skill执行）",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [
+          {
+            "outputId": "fc7b5376-e547-4baa-9682-e7e2648387f4",
+            "label": "声明容量的受控草案",
+            "href": "/workflows/runs/262c5ab1-95f7-41d5-b172-ac7d890ab812/result?output=fc7b5376-e547-4baa-9682-e7e2648387f4"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T15:00:19.311Z",
+        "finishedAt": "2026-11-29T15:00:19.347Z"
+      },
+      {
+        "stageId": "plan_gate",
+        "title": "审阅受控草案",
+        "status": "awaiting_gate_decision",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [],
+        "reasonCode": null,
+        "startedAt": null,
+        "finishedAt": null
+      },
+      {
+        "stageId": "publish_plan",
+        "title": "保存受控Sprint草案文件",
+        "status": "pending",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [],
+        "reasonCode": null,
+        "startedAt": null,
+        "finishedAt": null
+      }
+    ],
+    "openGate": {
+      "gateId": "plan_gate-gate-1-review-89d28f3c4277aca5b1b28a66a50be65e44f27cef3e409702ab875ba92e1e91cb-r1",
+      "stageId": "plan_gate",
+      "effectPreview": {
+        "capabilityCategory": "artifact.write",
+        "targetSystem": "artifact",
+        "summary": "审阅受控Sprint草案，不形成真实团队承诺",
+        "payloadPreview": {
+          "body": "# 受控 Sprint 计划草案\n\n目标：Synthetic Sprint capacity exercise\n\n期间 2026-11-01 至 2026-11-14；声明容量 20 小时；计划 8 小时；余量 12 小时。\n\n| 草案 | PRD需求 | 文字 | 声明估时h |\n|---|---|---|---|\n| I0 | REQ-1 | 提供三种导入模板 user-edit | 4 |\n| I1 | REQ-2 | 导入失败时给出可操作的修复提示（绑定 KPI-1） user-edit | 4 |\n\n未纳入需求：无。\n\n来源文件 art-c6d8bfed-fc49-40ce-8821-b2f1462d742b / ver-bf880aed-b52a-4d65-ac37-13f96357ff74 / 1a336f362bf37659b95501c7c9b043f4d631b7fe8f03abbef6f639ded944aefc，批准门 prd_gate-gate-1-review-9bd6c75f7896779908a449d83fec782ba055647283bcd639f0346ac70edebd6a-r1。\n\n仅受控演练草案：估时由调用者声明、没有团队确认；未连接定稿原型；未执行合格S067/S076/S068/S070/S142，未形成真实团队承诺、未创建看板卡片、未启动外部分发。\n",
+          "source": {
+            "reference": {
+              "versionId": "ver-bf880aed-b52a-4d65-ac37-13f96357ff74",
+              "artifactId": "art-c6d8bfed-fc49-40ce-8821-b2f1462d742b",
+              "contentHash": "1a336f362bf37659b95501c7c9b043f4d631b7fe8f03abbef6f639ded944aefc"
+            },
+            "instanceId": "e9c6dc02-b983-42a0-a48a-bfad8e629a9f",
+            "approvalGateId": "prd_gate-gate-1-review-9bd6c75f7896779908a449d83fec782ba055647283bcd639f0346ac70edebd6a-r1"
+          },
+          "proposalDigest": "c45ce7f471ff88c65c7ef1cc71d29c3e60b4b81d27c103adc4071ddc95d305fe"
+        }
+      },
+      "decision": null,
+      "decidedBy": null,
+      "decidedAt": null,
+      "reason": null,
+      "viewerCanDecide": true
+    },
+    "effects": [],
+    "lastSeq": 8,
+    "viewerCapabilities": {
+      "canCancel": true,
+      "canRetryStage": false,
+      "canResume": false
+    },
+    "createdAt": "2026-11-29T15:00:19.246Z",
+    "updatedAt": "2026-11-29T15:00:19.387Z"
+  },
+  "waiting": {
+    "instanceId": "624c8386-e0bf-41fb-8b3c-df6af719d0ba",
+    "orgId": "org-ct06-prd",
+    "workflowKey": "problem-to-prd",
+    "definitionVersion": 3,
+    "agentId": "agent-ct06-d003",
+    "agentVersionId": "agent-ct06-d003-v1",
+    "initiatorUserId": "u-ct06-pm",
+    "triggerKind": "manual",
+    "status": "awaiting_gate_decision",
+    "stateVersion": 7,
+    "reasonCode": null,
+    "goal": "Unapproved next source",
+    "stages": [
+      {
+        "stageId": "edit",
+        "title": "保存用户修订版本（尚未批准）",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [
+          {
+            "outputId": "399ee0bf-ada5-4947-83ed-2d2f57204833",
+            "label": "用户修订已保存，未批准",
+            "href": "/workflows/runs/624c8386-e0bf-41fb-8b3c-df6af719d0ba/result?output=399ee0bf-ada5-4947-83ed-2d2f57204833"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T15:00:20.989Z",
+        "finishedAt": "2026-11-29T15:00:21.032Z"
+      },
+      {
+        "stageId": "prd_gate",
+        "title": "审阅并批准这一文件版本",
+        "status": "awaiting_gate_decision",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [],
+        "reasonCode": null,
+        "startedAt": null,
+        "finishedAt": null
+      },
+      {
+        "stageId": "persist",
+        "title": "核验批准版本回执",
+        "status": "pending",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [],
+        "reasonCode": null,
+        "startedAt": null,
+        "finishedAt": null
+      }
+    ],
+    "openGate": {
+      "gateId": "prd_gate-gate-1-review-0ded43ac16eac6a25200a45ec6779b5bd471025776702f9c9aebeb4ac7394f56-r1",
+      "stageId": "prd_gate",
+      "effectPreview": {
+        "capabilityCategory": "artifact.write",
+        "targetSystem": "artifact",
+        "summary": "批准此用户修订的文件版本",
+        "payloadPreview": {
+          "body": "# Unapproved next source\n\n## 问题陈述\n新用户在首次导入时流失：Synthetic source for user revision\n来源：kb:survey-2026-q3#12、ticket:4411；置信度：medium\n\n## 需求\n- REQ-1 [must] 提供三种导入模板 user-edit pending\n- REQ-2 [should] 导入失败时给出可操作的修复提示（绑定 KPI-1） user-edit pending\n\n## 衡量指标\n- KPI-1 首次导入成功率：7 天内完成首次导入的新用户 / 新注册用户\n",
+          "pendingFile": {
+            "versionId": "ver-21cab99c-f411-4668-9a41-678d7179c521",
+            "artifactId": "art-c6d8bfed-fc49-40ce-8821-b2f1462d742b",
+            "contentHash": "b3f9df4086872019747545340c5950d15cb4f7dfd3d63968a5e8974ed502a863",
+            "versionNumber": 3
+          },
+          "contentApproval": {
+            "kind": "w029-prd-review",
+            "sources": [
+              {
+                "stageId": "frame",
+                "outputId": "df3b91f0-7237-4c08-abef-b14fe5570466",
+                "outputDigest": "85bbb6fb0010edcb301b353494fae2d657e829c72db5fed6c38a298c6d352970",
+                "pinnedSkills": [
+                  {
+                    "version": "1.0.0",
+                    "stableId": "S064"
+                  }
+                ]
+              },
+              {
+                "stageId": "prioritize",
+                "outputId": "63070a2e-155d-43cc-a304-95e311a9aa1f",
+                "outputDigest": "90004cb8b8a369ee2604b43797097bdef0bab39501e2fdd9f8b68b65bc6060bc",
+                "pinnedSkills": [
+                  {
+                    "version": "1.0.0",
+                    "stableId": "S068"
+                  }
+                ]
+              },
+              {
+                "stageId": "draft",
+                "outputId": "d960b0b9-ec24-4eed-9ffb-0109957b60aa",
+                "outputDigest": "5b3bd14a51bd6eb93280f58d5ab5b895a467059083cda138a92e17b8c60b74fe",
+                "pinnedSkills": [
+                  {
+                    "version": "1.0.0",
+                    "stableId": "S067"
+                  }
+                ]
+              },
+              {
+                "stageId": "revise",
+                "outputId": "c599087a-a823-4b18-a791-d4f1894b5914",
+                "outputDigest": "ed09d28d81f440e847cc11440e1d231cec023cad22a2eab9e5f59b5130b04fa2",
+                "pinnedSkills": [
+                  {
+                    "version": "1.0.0",
+                    "stableId": "S067"
+                  }
+                ]
+              },
+              {
+                "stageId": "kpi",
+                "outputId": "9bd71d1b-b301-46cd-aacf-bb76018d2f04",
+                "outputDigest": "495b0fd4b4237d919a5264254ce89e06e32b20bb1eb9941684cf3312aa40f1f9",
+                "pinnedSkills": [
+                  {
+                    "version": "1.0.0",
+                    "stableId": "S162"
+                  }
+                ]
+              },
+              {
+                "stageId": "user_edit",
+                "outputId": "ver-bf880aed-b52a-4d65-ac37-13f96357ff74",
+                "outputDigest": "cc5040210023637ab424b0af711afdfc11679b32cc9acda603eec6ffcd5da11c",
+                "pinnedSkills": []
+              },
+              {
+                "stageId": "user_edit",
+                "outputId": "ver-21cab99c-f411-4668-9a41-678d7179c521",
+                "outputDigest": "94f1d16b8825c72620d8c819163f6af37824e3bbd948aeaa724139e61550625a",
+                "pinnedSkills": []
+              }
+            ],
+            "prdDigest": "f07004094e8c6d6ca2a1997ed5767a8229e9e8e0d44da1bd8f50d5e28c3b06c8",
+            "documentId": "624c8386-e0bf-41fb-8b3c-df6af719d0ba",
+            "contentHash": "b3f9df4086872019747545340c5950d15cb4f7dfd3d63968a5e8974ed502a863",
+            "reviewVersion": "2225dc0c61b41925bf697d51598d082fd8fbba35596318da1f663271a6b66a50"
+          }
+        }
+      },
+      "decision": null,
+      "decidedBy": null,
+      "decidedAt": null,
+      "reason": null,
+      "viewerCanDecide": true
+    },
+    "effects": [
+      {
+        "effectKey": "user-revision-e2aecf4275abda2b25f47f0b8917fc31c79e938f4b0620164356882827ea6a4a",
+        "stageId": "edit",
+        "capabilityCategory": "artifact.write",
+        "status": "finalized",
+        "initiatorUserId": "u-ct06-pm",
+        "agentId": "agent-ct06-d003",
+        "agentVersionId": "agent-ct06-d003-v1",
+        "skillVersion": null,
+        "gateId": null,
+        "finalizedAt": null
+      }
+    ],
+    "lastSeq": 7,
+    "viewerCapabilities": {
+      "canCancel": true,
+      "canRetryStage": false,
+      "canResume": false
+    },
+    "createdAt": "2026-11-29T15:00:20.967Z",
+    "updatedAt": "2026-11-29T15:00:21.046Z"
+  },
+  "unapproved": {
+    "instanceId": "d9b22f70-87c8-4a24-9342-0a8e71b05530",
+    "orgId": "org-ct06-prd",
+    "workflowKey": "prd-to-sprint",
+    "definitionVersion": 2,
+    "agentId": "agent-ct06-d003",
+    "agentVersionId": "agent-ct06-d003-v1",
+    "initiatorUserId": "u-ct06-pm",
+    "triggerKind": "manual",
+    "status": "failed",
+    "stateVersion": 4,
+    "reasonCode": "stage_attempts_exhausted",
+    "goal": "Synthetic Sprint capacity exercise",
+    "stages": [
+      {
+        "stageId": "intake",
+        "title": "核对已批准的精确PRD版本",
+        "status": "failed",
+        "failureKind": "unknown",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [],
+        "reasonCode": "stage_attempts_exhausted",
+        "startedAt": "2026-11-29T15:00:21.318Z",
+        "finishedAt": "2026-11-29T15:00:21.332Z"
+      },
+      {
+        "stageId": "planning",
+        "title": "声明估时的受控草案计算（非Skill执行）",
+        "status": "pending",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [],
+        "reasonCode": null,
+        "startedAt": null,
+        "finishedAt": null
+      },
+      {
+        "stageId": "plan_gate",
+        "title": "审阅受控草案",
+        "status": "pending",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [],
+        "reasonCode": null,
+        "startedAt": null,
+        "finishedAt": null
+      },
+      {
+        "stageId": "publish_plan",
+        "title": "保存受控Sprint草案文件",
+        "status": "pending",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [],
+        "reasonCode": null,
+        "startedAt": null,
+        "finishedAt": null
+      }
+    ],
+    "openGate": null,
+    "effects": [],
+    "lastSeq": 4,
+    "viewerCapabilities": {
+      "canCancel": false,
+      "canRetryStage": false,
+      "canResume": false
+    },
+    "createdAt": "2026-11-29T15:00:21.259Z",
+    "updatedAt": "2026-11-29T15:00:21.335Z"
+  },
+  "stale": {
+    "instanceId": "e8eb90ea-1b2d-4a1e-918a-5669381bb184",
+    "orgId": "org-ct06-prd",
+    "workflowKey": "prd-to-sprint",
+    "definitionVersion": 2,
+    "agentId": "agent-ct06-d003",
+    "agentVersionId": "agent-ct06-d003-v1",
+    "initiatorUserId": "u-ct06-pm",
+    "triggerKind": "manual",
+    "status": "failed",
+    "stateVersion": 4,
+    "reasonCode": "stage_attempts_exhausted",
+    "goal": "Synthetic Sprint capacity exercise",
+    "stages": [
+      {
+        "stageId": "intake",
+        "title": "核对已批准的精确PRD版本",
+        "status": "failed",
+        "failureKind": "unknown",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [],
+        "reasonCode": "stage_attempts_exhausted",
+        "startedAt": "2026-11-29T15:00:21.708Z",
+        "finishedAt": "2026-11-29T15:00:21.752Z"
+      },
+      {
+        "stageId": "planning",
+        "title": "声明估时的受控草案计算（非Skill执行）",
+        "status": "pending",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [],
+        "reasonCode": null,
+        "startedAt": null,
+        "finishedAt": null
+      },
+      {
+        "stageId": "plan_gate",
+        "title": "审阅受控草案",
+        "status": "pending",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [],
+        "reasonCode": null,
+        "startedAt": null,
+        "finishedAt": null
+      },
+      {
+        "stageId": "publish_plan",
+        "title": "保存受控Sprint草案文件",
+        "status": "pending",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [],
+        "reasonCode": null,
+        "startedAt": null,
+        "finishedAt": null
+      }
+    ],
+    "openGate": null,
+    "effects": [],
+    "lastSeq": 4,
+    "viewerCapabilities": {
+      "canCancel": false,
+      "canRetryStage": false,
+      "canResume": false
+    },
+    "createdAt": "2026-11-29T15:00:21.582Z",
+    "updatedAt": "2026-11-29T15:00:21.758Z"
+  },
+  "scope": "real isolated HTTP/PG/native files, historical W029 model loopback; declared synthetic estimates; no qualified W030 Skills, team estimates, prototype or board writes"
+}
