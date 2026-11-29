@@ -33,6 +33,15 @@ describe("board visual appearance controls", () => {
     expect(change).toHaveBeenCalledWith("#ABCDEF");
     rerender(<BoardColorSwatches label="笔色" value="#ABCDEF" onChange={change} />);
     expect(input.value).toBe("#abcdef");
+    expect(screen.getByText("#ABCDEF")).toBeVisible();
+    expect(screen.queryAllByRole("button", { pressed: true })).toHaveLength(0);
+  });
+  it("draws the selected check against the swatch color instead of the surrounding theme", () => {
+    const props = { label: "笔色", onChange: vi.fn() };
+    const { rerender } = render(<BoardColorSwatches {...props} value="#18181B" />);
+    expect(screen.getByRole("button", { name: "笔色 #18181B", pressed: true }).querySelector("svg")).toHaveStyle({ color: "#fff" });
+    rerender(<BoardColorSwatches {...props} value="#F4F4F5" />);
+    expect(screen.getByRole("button", { name: "笔色 #F4F4F5", pressed: true }).querySelector("svg")).toHaveStyle({ color: "#000" });
   });
   it("keeps the custom native picker disabled for a read-only color control", () => {
     render(<BoardColorSwatches label="笔色" value="#123456" disabled onChange={vi.fn()} />);

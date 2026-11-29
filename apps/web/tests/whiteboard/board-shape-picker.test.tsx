@@ -11,13 +11,14 @@ describe("categorized shape picker", () => {
     expect(shapes).toHaveLength(15);
     expect(new Set(shapes).size).toBe(15);
   });
-  it("shows icon-only choices with accessible names and selects a database", () => {
+  it("shows named shape choices with accessible names and selects a database", () => {
     const change = vi.fn();
     render(<BoardShapePicker variant="rectangle" readOnly={false} onVariantChange={change}/>);
-    expect(screen.getByRole("button", { name: "矩形" }).textContent).toBe("");
+    expect(screen.getByRole("button", { name: "矩形" })).toHaveTextContent("矩形");
     fireEvent.click(screen.getByRole("tab", { name: "资料" }));
     const database = screen.getByRole("button", { name: "数据库" });
     expect(database.title).toBe("数据库");
+    expect(database).toHaveTextContent("数据库");
     fireEvent.click(database);
     expect(change).toHaveBeenCalledWith("database");
   });
@@ -38,6 +39,7 @@ describe("categorized shape picker", () => {
     active.focus();
     fireEvent.keyDown(active, { key: "ArrowDown" });
     expect(triangle).toHaveFocus();
+    expect(triangle).toHaveTextContent("三角形");
     expect(triangle.tabIndex).toBe(0);
     expect(active.tabIndex).toBe(-1);
     fireEvent.keyDown(triangle, { key: "End" });

@@ -42,7 +42,13 @@ export function BoardContentObjectInspector({ object, content, readOnly, onChang
     </section> : null}
 
     {content.type === "image" ? <section data-testid="board-image-properties" className="space-y-3">
-      <div className="flex items-center justify-between gap-3 rounded-lg border border-border/70 bg-muted/25 p-2"><div className="min-w-0"><h3 className="truncate text-12 font-semibold">{content.fileName || "图片"}</h3><p className="mt-0.5 text-10 text-muted-foreground">{content.intrinsicWidth} × {content.intrinsicHeight}</p></div><Button variant="secondary" size="sm" disabled={disabled} onClick={onReplaceImage}>替换</Button></div>
+      <div className="flex items-start justify-between gap-3 rounded-lg border border-border/70 bg-muted/25 p-2">
+        <div className="min-w-0">
+          <h3 className="text-13 font-semibold leading-snug [overflow-wrap:anywhere]">{content.fileName || "图片"}</h3>
+          <p className="mt-1 text-11 tabular-nums text-muted-foreground">{content.intrinsicWidth} × {content.intrinsicHeight}</p>
+        </div>
+        <Button variant="secondary" size="sm" className="min-h-11 min-w-11 shrink-0" disabled={disabled} onClick={onReplaceImage}>替换</Button>
+      </div>
       <div className="flex items-center justify-between gap-2"><h3 className="text-12 font-semibold">裁剪</h3><Button variant="ghost" size="sm" disabled={disabled || (content.crop.x === 0 && content.crop.y === 0 && content.crop.width === 1 && content.crop.height === 1)} onClick={() => onChange({ ...content, crop: { x: 0, y: 0, width: 1, height: 1 } })}>重置</Button></div>
       <label className="grid gap-2 text-12">裁剪宽度<span className="flex items-center gap-3"><input aria-label="图片裁剪宽度" type="range" min="0.2" max="1" step="0.05" disabled={disabled} value={content.crop.width} onChange={(event) => { const width = Number(event.target.value); onChange({ ...content, crop: { ...content.crop, x: Math.min(content.crop.x, 1 - width), width } }); }} style={{ accentColor: "hsl(var(--primary))" }} className="min-w-0 flex-1 accent-primary" /><output>{Math.round(content.crop.width * 100)}%</output></span></label>
       <label className="grid gap-2 text-12">裁剪高度<span className="flex items-center gap-3"><input aria-label="图片裁剪高度" type="range" min="0.2" max="1" step="0.05" disabled={disabled} value={content.crop.height} onChange={(event) => { const height = Number(event.target.value); onChange({ ...content, crop: { ...content.crop, y: Math.min(content.crop.y, 1 - height), height } }); }} style={{ accentColor: "hsl(var(--primary))" }} className="min-w-0 flex-1 accent-primary" /><output>{Math.round(content.crop.height * 100)}%</output></span></label>

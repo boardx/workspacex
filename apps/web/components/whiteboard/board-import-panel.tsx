@@ -1,7 +1,7 @@
 'use client';
 import { useI18n } from "@/lib/i18n/provider";
 import { WHITEBOARD_IMPORT_LIMITS } from '@repo/contracts/whiteboard-import';
-import { useRef,useState } from 'react';
+import { useId,useRef,useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { exportPortableBoard,importPortableBoard,executeWhiteboardImport,preflightWhiteboardImport,uploadWhiteboardImport,type WhiteboardImportReport } from '@/lib/live-whiteboard-import';
 
@@ -11,6 +11,11 @@ const base64=(value:ArrayBuffer)=>{const bytes=new Uint8Array(value);let body=''
 
 const extensions = { miro: ['.json', '.csv', '.zip'], mural: ['.json', '.csv', '.zip'], workspacex: ['.json'] };
 type ImportSource = keyof typeof extensions;
+const importGuide = {
+  miro: 'englishCleanup.boardMenuImportMiroGuide',
+  mural: 'englishCleanup.boardMenuImportMuralGuide',
+  workspacex: 'englishCleanup.boardMenuImportPortableGuide',
+} as const satisfies Record<ImportSource, string>;
 
 type ImportI18n = ReturnType<typeof useI18n>;
 type ImportStatus = string | ((i18n: ImportI18n) => string);
@@ -26,6 +31,7 @@ export function BoardImportPanel({boardId,expectedEpoch,onClose}:{boardId:string
   const attempt=useRef<{file:File;source:string;epoch:number;upload:string;preflight:string;execute:string}|null>(null);
   const [source,setSource]=useState<ImportSource>('miro');
   const pickerRef = useRef<HTMLInputElement>(null);
+  const fileGuideId = useId();
   const [file,setFile]=useState<File|null>(null);
   const [busy,setBusy]=useState(false),[error,setError]=useState<string | { exportFailed: true }>('');
   const [report,setReport]=useState<WhiteboardImportReport|null>(null);
@@ -59,10 +65,9 @@ export function BoardImportPanel({boardId,expectedEpoch,onClose}:{boardId:string
         setStatus(() => (language: ImportI18n) => language.t("englishCleanup.boardMenuClearedFile", { name: file.name, reason: unsupportedFile(next, file, language) }));
       }
     }}><option value="miro">Miro</option><option value="mural">Mural</option><option value="workspacex">WorkSpaceX 可移植包 / JSON</option></select></label>
-    <p className="text-12 text-muted-foreground">支持完整 Miro REST JSON、Mural REST widgets JSON、文字 CSV 和附图 ZIP。CSV 仅恢复文字并重新排布；不支持 RTB 备份。Miro/Mural 单次最多 {WHITEBOARD_IMPORT_LIMITS.objects} 个对象，超限整批拒绝。</p>
-    <p className="text-12 text-muted-foreground">WorkSpaceX 可移植包包含图片与对象；旧标准 JSON 仅支持无图片内容。包容量受文件大小和白板对象上限约束，失败整批回滚。</p>
-    <Button data-testid="board-portable-export" disabled={busy} variant="outline" onClick={()=>{setBusy(true);setError('');setStatus(() => ({ t }: ImportI18n) => t("englishCleanup.boardMenuExportBusy"));void exportPortableBoard(boardId).then(result=>{const bytes=Uint8Array.from(atob(result.contentBase64),c=>c.charCodeAt(0));const url=URL.createObjectURL(new Blob([bytes],{type:result.mime})),a=document.createElement('a');a.href=url;a.download=result.fileName;a.click();URL.revokeObjectURL(url);setStatus(() => ({ t }: ImportI18n) => t("englishCleanup.boardMenuExported"));}).catch(cause=>{setError(cause instanceof Error ? cause.message : { exportFailed: true });setStatus(() => ({ t }: ImportI18n) => t("englishCleanup.boardMenuExportFailed"));}).finally(()=>setBusy(false));}}>导出含图片的可移植包</Button>
-    <input ref={pickerRef} data-testid="board-import-file" aria-label="选择导出文件" type="file" disabled={busy} accept={extensions[source].join(',')} onChange={event=>{
+    <Button data-testid="board-portable-export" disabled={busy} variant="outline" onClick={()=>{setBusy(true);setError('');setStatus(() => ({ t }: ImportI18n) => t("englishCleanup.boardMenuExportBusy"));void exportPortableBoard(boardId).then(result=>{const bytes=Uint8Array.from(atob(result.contentBase64),c=>c.charCodeAt(0));const url=URL.createObjectURL(new Blob([bytes],{type:result.mime})),a=document.createElement('a');a.href=url;a.download=result.fileName;a.click();URL.revokeObjectURL(url);setStatus(() => ({ t }: ImportI18n) => t("englishCleanup.boardMenuExported", { name: result.fileName }));}).catch(cause=>{setError(cause instanceof Error ? cause.message : { exportFailed: true });setStatus(() => ({ t }: ImportI18n) => t("englishCleanup.boardMenuExportFailed"));}).finally(()=>setBusy(false));}}>导出含图片的可移植包</Button>
+    <p id={fileGuideId} className="text-12 text-muted-foreground">{i18n.t(importGuide[source], { limit: WHITEBOARD_IMPORT_LIMITS.objects })}</p>
+    <input ref={pickerRef} data-testid="board-import-file" aria-label="选择导出文件" aria-describedby={fileGuideId} type="file" disabled={busy} accept={extensions[source].join(',')} onChange={event=>{
       setFile(event.target.files?.[0]??null);
       resetFeedback();
     }}/>

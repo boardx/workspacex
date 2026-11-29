@@ -104,6 +104,22 @@ it('emits a single type-and-route patch without rewriting endpoints, width or la
  expect(custom.route).toEqual({kind:'curve',startOffset:{x:30,y:40},endOffset:{x:-30,y:-40}});
 });
 
+it('switches regular straight and elbow paths directly without offering to reset a custom route', () => {
+  const change = vi.fn();
+  const props = { relationship, color: '#123456', disabled: false, onRelationshipChange: change, onColorChange: vi.fn() };
+  const view = render(<BoardConnectorToolbar {...props} />);
+  fireEvent.click(screen.getByRole('button', { name: '改为折线' }));
+  expect(change).toHaveBeenCalledOnce();
+  expect(change).toHaveBeenCalledWith({ type: 'elbow', route: undefined });
+  view.rerender(<BoardConnectorToolbar {...props} relationship={{ ...relationship, type: 'elbow' }} disabled />);
+  expect(screen.getByRole('button', { name: '改为直线' })).toBeDisabled();
+  view.rerender(<BoardConnectorToolbar {...props} relationship={{
+    ...relationship, type: 'curve',
+    route: { kind: 'curve', startOffset: { x: 30, y: 40 }, endOffset: { x: -30, y: -40 } },
+  }} />);
+  expect(screen.queryByRole('button', { name: '改为直线' })).not.toBeInTheDocument();
+});
+
 it('uses standard palette swatches that update the line and endpoint previews',()=>{
  const onColorChange=vi.fn<(color:string)=>void>(),props={relationship,color:'#123456',disabled:false,onRelationshipChange:vi.fn(),onColorChange};
  const view=render(<BoardConnectorToolbar {...props}/>);fireEvent.click(screen.getByTestId('board-connector-color-open'));

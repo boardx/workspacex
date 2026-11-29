@@ -1,18 +1,18 @@
 import type { BoardShapeVariant } from "./board-content-adapter";
 
-/** Labels are accessible names and tooltips, never captions inside the icon grid. */
+/** Names are shared by accessible controls, tooltips, and the palette’s visual preview. */
 export const BOARD_SHAPE_CATEGORIES = [
-  { id: "basic", label: "基础", shapes: [
-    { variant: "rectangle", label: "矩形" }, { variant: "rounded-rectangle", label: "圆角矩形" },
-    { variant: "circle", label: "圆形" }, { variant: "ellipse", label: "椭圆" },
-    { variant: "diamond", label: "菱形" }, { variant: "triangle", label: "三角形" }, { variant: "hexagon", label: "六边形" },
+  { id: "basic", label: "基础", englishLabel: "Basic", shapes: [
+    { variant: "rectangle", label: "矩形", englishLabel: "Rectangle" }, { variant: "rounded-rectangle", label: "圆角矩形", englishLabel: "Rounded rectangle" },
+    { variant: "circle", label: "圆形", englishLabel: "Circle" }, { variant: "ellipse", label: "椭圆", englishLabel: "Ellipse" },
+    { variant: "diamond", label: "菱形", englishLabel: "Diamond" }, { variant: "triangle", label: "三角形", englishLabel: "Triangle" }, { variant: "hexagon", label: "六边形", englishLabel: "Hexagon" },
   ] },
-  { id: "flow", label: "流程", shapes: [
-    { variant: "process", label: "流程" }, { variant: "decision", label: "决策" },
-    { variant: "terminator", label: "开始 / 结束" }, { variant: "data", label: "数据" },
-    { variant: "predefined-process", label: "预定义流程" },
+  { id: "flow", label: "流程", englishLabel: "Flow", shapes: [
+    { variant: "process", label: "流程", englishLabel: "Process" }, { variant: "decision", label: "决策", englishLabel: "Decision" },
+    { variant: "terminator", label: "开始 / 结束", englishLabel: "Start / end" }, { variant: "data", label: "数据", englishLabel: "Data" },
+    { variant: "predefined-process", label: "预定义流程", englishLabel: "Predefined process" },
   ] },
-  { id: "resources", label: "资料", shapes: [
-    { variant: "cloud", label: "云" }, { variant: "database", label: "数据库" }, { variant: "document", label: "文档" },
+  { id: "resources", label: "资料", englishLabel: "Resources", shapes: [
+    { variant: "cloud", label: "云", englishLabel: "Cloud" }, { variant: "database", label: "数据库", englishLabel: "Database" }, { variant: "document", label: "文档", englishLabel: "Document" },
   ] },
-] as const satisfies readonly { id: string; label: string; shapes: readonly { variant: BoardShapeVariant; label: string }[] }[];
+] as const satisfies readonly { id: string; label: string; englishLabel: string; shapes: readonly { variant: BoardShapeVariant; label: string; englishLabel: string }[] }[];

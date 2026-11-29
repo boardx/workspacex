@@ -24,6 +24,13 @@ it('generates and copies an expiring public URL for the board owner', async () =
   expect(await screen.findByText('链接已复制')).toBeVisible();
   expect(api.request).toHaveBeenCalledTimes(1);
   expect(copy.mock.calls[1]).toEqual(copy.mock.calls[0]);
+  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByTestId('board-share-open'));
+  fireEvent.click(screen.getByRole('button', { name: '复制当前链接' }));
+  expect(await screen.findByText('链接已复制')).toBeVisible();
+  expect(api.request).toHaveBeenCalledTimes(1);
+  expect(copy.mock.calls[2]).toEqual(copy.mock.calls[0]);
   api.request.mockResolvedValue({ token: 'next-link', expiresAt: new Date(Date.now() + 86_400_000).toISOString() });
   fireEvent.click(screen.getByRole('button', { name: '生成并复制新链接' }));
   expect(await screen.findByText('链接已复制')).toBeVisible();
@@ -37,7 +44,11 @@ it('keeps the generated link available when clipboard access fails', async () =>
   fireEvent.click(screen.getByTestId('board-share-open'));
   fireEvent.click(screen.getByTestId('board-share-copy'));
   expect(await screen.findByRole('alert')).toHaveTextContent('请手动复制');
-  expect(screen.getByRole('textbox')).toHaveValue(`${window.location.origin}/share/board/signed-link`);
+  const link = screen.getByRole('textbox') as HTMLInputElement;
+  expect(link).toHaveValue(`${window.location.origin}/share/board/signed-link`);
+  expect(link).toHaveFocus();
+  expect(link.selectionStart).toBe(0);
+  expect(link.selectionEnd).toBe(link.value.length);
 });
 it('changes creation defaults only and retains accessible shapes and read-only protection',()=>{
  const color=vi.fn(),shape=vi.fn();const props={color:STICKY_COLOR_PRESETS.yellow,variant:'square' as const,readOnly:false,onColorChange:color,onVariantChange:shape,onBulk:vi.fn()};const view=render(<BoardStickyPicker {...props}/>);fireEvent.click(screen.getByTestId('board-sticky-default-blue'));expect(color).toHaveBeenCalledWith(STICKY_COLOR_PRESETS.blue);fireEvent.click(screen.getByTestId('board-sticky-circle'));expect(shape).toHaveBeenCalledWith('circle');view.rerender(<BoardStickyPicker {...props} readOnly/>);expect(screen.getByTestId('board-sticky-default-blue')).toBeDisabled();expect(screen.getByTestId('board-sticky-circle')).toBeDisabled();

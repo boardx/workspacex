@@ -67,6 +67,10 @@ it("provides adjustable inspector size, compact geometry disclosure and grouped 
   expect(panel).toHaveClass("w-fit", "max-w-[min(27rem,calc(100vw-2rem))]", "px-1");
   expect(panel).not.toHaveClass("p-1");
   openProperties();
+  expect(screen.getByTestId("board-inspector-collapse")).toHaveFocus();
+  fireEvent.click(screen.getByTestId("board-inspector-collapse"));
+  expect(screen.getByTestId("board-inspector-expand")).toHaveFocus();
+  openProperties();
   expect(screen.getByTestId("board-inspector-scroll-content")).toBeVisible();
   expect(screen.getByTestId("board-context-toolbar")).toHaveClass("overflow-clip");
   expect(screen.getByTestId("board-inspector-scroll-content")).toHaveClass("overflow-y-auto");

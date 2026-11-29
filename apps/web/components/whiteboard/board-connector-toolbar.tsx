@@ -31,6 +31,14 @@ export function BoardConnectorToolbar({relationship,color,disabled,onRelationshi
 
  useEffect(()=>{if(label===labelBase){setLabel(relationship.label);setLabelBase(relationship.label);}else if(label===relationship.label)setLabelBase(relationship.label);},[label,labelBase,relationship.label]);
  const strokeWidth=relationship.strokeWidth??WHITEBOARD_CONNECTOR_LIMITS.defaultStrokeWidth;
+ const quickRouteType = relationship.type === 'straight' ? 'elbow' : 'straight';
+ const quickRouteLabel = quickRouteType === 'elbow'
+  ? t('englishCleanup.boardMenuUseElbow')
+  : t('englishCleanup.boardMenuUseStraight');
+ const canSwitchQuickRoute = !relationship.route && (relationship.type === 'elbow' || relationship.type === 'straight');
+ const changeRouteType = (type: ConnectorRelationship['type']) => {
+  if (type !== relationship.type) onRelationshipChange({ type, route: undefined });
+ };
  const commitLabel=()=>{
   if(disabled||composing.current)return;
   if(labelConflict){setLabelError('标签已被其他用户修改，您的草稿已保留。');return;}
@@ -40,9 +48,15 @@ export function BoardConnectorToolbar({relationship,color,disabled,onRelationshi
  };
  return <div data-testid="board-connector-toolbar" role="toolbar" aria-label="连接线样式" className="flex w-max min-w-0 flex-nowrap items-center gap-0.5 [&>button]:relative [&>button]:shrink-0">
   <BoardToolPopover compact placement="above" label="连接线路径" trigger={<Button data-testid="board-connector-path-open" aria-label="连接线路径" title="连接线路径" size="icon" variant="ghost" className="h-11 w-11" disabled={disabled}><ConnectorToolPreview type={relationship.type} color={color}/></Button>}>
-   <BoardConnectorPicker value={relationship.type} disabled={disabled} onChange={type=>{if(type!==relationship.type)onRelationshipChange({type,route:undefined});}}/>
+   <BoardConnectorPicker value={relationship.type} disabled={disabled} onChange={changeRouteType}/>
    <Button data-testid="board-connector-route-reset" aria-label="重置连接线路径" title="重置连接线路径" size="icon" variant="ghost" disabled={disabled||!relationship.route} onClick={()=>onRelationshipChange({route:undefined})}><RotateCcw className="h-4 w-4"/></Button>
   </BoardToolPopover>
+  {canSwitchQuickRoute && <Button type="button" size="icon" variant="ghost"
+   className="hidden h-11 w-11 lg:inline-flex" data-testid={`board-connector-quick-${quickRouteType}`}
+   aria-label={quickRouteLabel} title={quickRouteLabel} disabled={disabled}
+   onClick={() => changeRouteType(quickRouteType)}>
+   <ConnectorToolPreview type={quickRouteType} color={color}/>
+  </Button>}
   <BoardToolPopover placement="above" label="连接线颜色" trigger={<Button data-testid="board-connector-color-open" aria-label="连接线颜色" title="连接线颜色" size="icon" variant="ghost" className="h-11 w-11" disabled={disabled}><span aria-hidden="true" className="h-5 w-5 rounded-full border border-border" style={{backgroundColor:color}}/></Button>}>
    <BoardColorSwatches label="连接线颜色" value={color} disabled={disabled} onChange={onColorChange}/>
   </BoardToolPopover>

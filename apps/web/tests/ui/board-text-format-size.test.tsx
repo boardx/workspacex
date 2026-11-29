@@ -4,6 +4,20 @@ import { BoardTextFormatControls } from '@/components/whiteboard/board-text-form
 
 afterEach(cleanup);
 
+it('uses the existing reset semantics when a text preset is selected from the compact format menu', () => {
+  const change = vi.fn();
+  const text = { preset: 'body', bold: false, fontSize: 22 } as const;
+  const view = render(<BoardTextFormatControls text={text} onChange={change} />);
+  const preset = screen.getByRole('combobox', { name: '样式预设' });
+  expect(preset).toHaveValue('body');
+  fireEvent.change(preset, { target: { value: 'title' } });
+  expect(change).toHaveBeenCalledWith({ preset: 'title' }, true);
+  view.rerender(<BoardTextFormatControls text={text} onChange={change} disabled />);
+  expect(preset).toBeDisabled();
+  view.rerender(<BoardTextFormatControls text={text} onChange={change} sticky />);
+  expect(screen.queryByRole('combobox', { name: '样式预设' })).toBeNull();
+});
+
 it('keeps partial digits local, accepts a valid replacement and discards an unfinished value on blur', () => {
   const change = vi.fn();
   const props = { text: { fontSize: 18 }, onChange: change };

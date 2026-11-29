@@ -295,6 +295,15 @@ it("persists tags, per-person reactions and a safe link preview without losing u
   await openInspectorProperties();
   fireEvent.click(screen.getByTestId("board-widget-advanced-format").querySelector("summary")!);
   fireEvent.click(screen.getByTestId("board-inspector-metadata"));
+  const original = readObjects(doc)[0]!.extensionData;
+  fireEvent.change(screen.getByLabelText("新标签"), { target: { value: "待放弃" } });
+  fireEvent.change(screen.getByLabelText("预览链接"), { target: { value: "https://draft.example" } });
+  fireEvent.keyDown(screen.getByLabelText("新标签"), { key: "Escape" });
+  await waitFor(() => expect(screen.queryByLabelText("新标签")).not.toBeInTheDocument());
+  fireEvent.click(screen.getByTestId("board-inspector-metadata"));
+  expect(screen.getByLabelText("新标签")).toHaveValue("");
+  expect(screen.getByLabelText("预览链接")).toHaveValue("https://old.example");
+  expect(readObjects(doc)[0]!.extensionData).toEqual(original);
   fireEvent.change(screen.getByLabelText("新标签"), { target: { value: "洞察" } });
   fireEvent.click(screen.getByLabelText("添加标签"));
   fireEvent.click(screen.getByRole("button", { name: /👍 回应 1/ }));
