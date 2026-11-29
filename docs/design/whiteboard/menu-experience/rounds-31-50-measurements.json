@@ -1,6 +1,6 @@
 {
   "baseline": "90d9b3e38b30626f802b0b8ed51532dc4b1fd594",
-  "productCommit": "063fd2b79db4b247fd32231b7a127324d378a6db",
+  "productCommit": "6c86a198a030fa367b8ae99c382450c16d943fae",
   "viewport": [
     1440,
     900
@@ -10,21 +10,21 @@
     {
       "round": 31,
       "beforeMs": [
-        237,
-        232,
-        222,
-        225,
-        242
+        90,
+        96,
+        84,
+        101,
+        118
       ],
       "afterMs": [
-        200,
-        236,
-        204,
-        239,
-        222
+        124,
+        103,
+        95,
+        108,
+        124
       ],
-      "beforeMedianMs": 232,
-      "afterMedianMs": 222,
+      "beforeMedianMs": 96,
+      "afterMedianMs": 108,
       "limitMs": 1800,
       "passed": true,
       "progressPercent": 5
@@ -32,21 +32,21 @@
     {
       "round": 32,
       "beforeMs": [
-        613,
-        646,
-        463,
-        454,
-        558
+        423,
+        388,
+        384,
+        403,
+        384
       ],
       "afterMs": [
-        638,
-        519,
-        463,
-        439,
-        458
+        385,
+        376,
+        391,
+        372,
+        374
       ],
-      "beforeMedianMs": 558,
-      "afterMedianMs": 463,
+      "beforeMedianMs": 388,
+      "afterMedianMs": 376,
       "limitMs": 1800,
       "passed": true,
       "progressPercent": 10
@@ -54,21 +54,21 @@
     {
       "round": 33,
       "beforeMs": [
-        94,
-        101,
-        75,
         76,
-        76
+        72,
+        75,
+        75,
+        71
       ],
       "afterMs": [
-        96,
-        97,
-        94,
-        95,
-        94
+        74,
+        72,
+        76,
+        72,
+        76
       ],
-      "beforeMedianMs": 76,
-      "afterMedianMs": 95,
+      "beforeMedianMs": 75,
+      "afterMedianMs": 74,
       "limitMs": 1200,
       "passed": true,
       "progressPercent": 15
@@ -76,21 +76,21 @@
     {
       "round": 34,
       "beforeMs": [
-        105,
-        90,
-        93,
-        131,
-        133
+        53,
+        54,
+        62,
+        60,
+        58
       ],
       "afterMs": [
-        90,
-        82,
-        104,
-        91,
-        73
+        52,
+        58,
+        57,
+        46,
+        56
       ],
-      "beforeMedianMs": 105,
-      "afterMedianMs": 90,
+      "beforeMedianMs": 58,
+      "afterMedianMs": 56,
       "limitMs": 1200,
       "passed": true,
       "progressPercent": 20
