@@ -26,14 +26,12 @@
  * 契约 `createProject.path` 是 `/projects`，`in` 里带 `orgId` —— 与 `inviteOrgMember`
  * 那条（路径参数 + body 回声）形状不同，所以这里没有「路径参数赢」的取舍。
  * ⚠ 但 `orgId` 仍然**不是**授权依据：用例拿它去查**调用者在该组织的角色**，
- *   查不到或不是 `lead` 一律 `ORG_ROLE_INSUFFICIENT`。请求体里写谁都改不了这一点。
+ *   按当前 canCreateProject 判定（consultant/lead/admin）；组织外一律 ORG_ROLE_INSUFFICIENT。请求体里写谁都改不了这一点。
  *
- * ## `provenanceEventId` 不在响应体里
- *
- * 契约 `createProject.out` 要求它，而 `ProvenanceEventType` 里没有「项目已创建」
- * 这个类型（契约自己登记的 `KNOWN_CONTRACT_GAPS.P3`）。编一个 id 让响应体好看，
- * 等于宣称写了一条审计而审计里什么都没有。理由与不选边的判断写在
- * `application/project/create-project.ts` 的文件头，并已报给签核人。
+ * ## Creation provenance
+ * The existing shared project-created type is written by the repository in the creation
+ * transaction. Return its real id, including on replay; missing historical audit fails
+ * closed rather than inventing a receipt or silently backfilling historical records.
  */
 import {
   BadRequestException,
@@ -275,7 +273,7 @@ export class ProjectController {
       //   `CreatedProject.initialized` 头注）。`created` 只是让幂等在测试里可断言；
       //   把它们暴露出去，前端会拿"这次是不是新建/初始化了什么"去分支，
       //   而这两件事在契约层面目前都没有对应位置。
-      return { id: out.id, kind: out.kind, status: out.status };
+      return C.operations.createProject.out.parse({ id: out.id, kind: out.kind, status: out.status, provenanceEventId: out.provenanceEventId });
     } catch (e) {
       if (e instanceof ProjectError) {
         // ⚠ `INVALID_KIND` 在 HTTP 上**到不了这里**：`ZodBodyPipe` 会先用契约的

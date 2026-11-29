@@ -254,6 +254,13 @@ describe("反证：把注入点卡在两行之间", () => {
     expect(after.replay).toBe(0);
   });
 
+  it('creation audit write failure rolls back project, subtype, membership and creation request',async()=>{
+    const snapshot=()=>asApp(ORG,async c=>({projects:(await c.query('SELECT id FROM projects WHERE org_id=$1 ORDER BY id',[ORG])).rows,requests:(await c.query('SELECT fingerprint FROM project_creation_requests WHERE org_id=$1 ORDER BY fingerprint',[ORG])).rows,members:(await c.query('SELECT user_id,project_id FROM project_memberships WHERE org_id=$1 ORDER BY project_id,user_id',[ORG])).rows,audits:(await c.query("SELECT id FROM provenance_events WHERE org_id=$1 AND type='project-created' ORDER BY id",[ORG])).rows}));
+    const before=await snapshot(),faulty=new PgProjectRepository(new FaultyDatabase(db,5),new UuidIdFactory());
+    await expect(createProject({repo:faulty,identity},{orgId:toOrgId(ORG),actorId:LEAD,name:'audit-failure-rollback',kind:'workshop',blueprintVersionId:null})).rejects.toThrow('injected fault at statement 5');
+    expect(await snapshot()).toEqual(before);
+  });
+
   it("② 注入器不是「让什么都失败」：把注入点放到语句总数之外，创建正常成功", async () => {
     // 缺这一条，一个「永远抛」的注入器会让上一条白绿——而它测不到任何事务语义。
     const faulty = new PgProjectRepository(new FaultyDatabase(db, 99), new UuidIdFactory());
@@ -371,7 +378,7 @@ describe("Q-1 C：全仓恰好一条创建路径", () => {
 
 /* ────────── 契约矛盾的钉子（KNOWN_CONTRACT_GAPS.P3）—— 半边已由 ADR-101 补上 ────────── */
 
-describe("🔴 P3 的后半截仍未解决：枚举补齐了，create-project 还没发出 provenanceEventId", () => {
+describe("P3 creation audit: existing enum, genuine atomic write and response", () => {
   /**
    * ## 这条断言被翻转过一次，翻转本身是它设计好的行为
    *
@@ -389,7 +396,7 @@ describe("🔴 P3 的后半截仍未解决：枚举补齐了，create-project �
    *
    * ⇒ 两条断言，覆盖翻转的两侧。删掉任何一条都会让「还差什么」重新变成没人看见的事。
    */
-  it("枚举侧已补齐（ADR-101），而写入侧还没接 —— 差的是后者", () => {
+  it("现行共享枚举包含项目生命周期事件", () => {
     // 契约那一侧要求这个字段。
     expect(Object.keys(project.operations.createProject.out.shape)).toContain("provenanceEventId");
 
@@ -415,14 +422,8 @@ describe("🔴 P3 的后半截仍未解决：枚举补齐了，create-project �
     expect(provenance.ProvenanceEventType.options.length).toBeGreaterThan(10);
   });
 
-  it("② 未解决的那半：createProject 仍不返回 provenanceEventId，且不编假 id", async () => {
-    /**
-     * 钉子挪到这里。枚举有了之后，「为什么还是没有这个字段」变成一个**只剩实现工作**的
-     * 问题 —— 而没有这条断言，它会变成一个没人记得的问题。
-     *
-     * ⚠ 断言的是**行为**（响应里真的没有这个键），不是源码文本：一条 `grep` 断言会在
-     *   有人把字段名拆成模板串时静默转绿。
-     */
+  it("正常创建返回实际同事务审计id，非伪造收据", async () => {
+    // A required id must point to the committed real event, not just satisfy the response shape.
     const created = await createProject(
       { repo, identity },
       {
@@ -433,7 +434,9 @@ describe("🔴 P3 的后半截仍未解决：枚举补齐了，create-project �
         blueprintVersionId: null,
       },
     );
-    expect(Object.keys(created)).not.toContain("provenanceEventId");
+    expect(created.provenanceEventId).toBeTruthy();
+    const audit=await asApp(ORG,c=>c.query('SELECT type,actor_id,target_kind,target_id FROM provenance_events WHERE org_id=$1 AND id=$2',[ORG,created.provenanceEventId]));
+    expect(audit.rows).toEqual([{type:'project-created',actor_id:LEAD,target_kind:'project',target_id:created.id}]);
     // ...而 out 契约要求它 —— 这就是缺口本身，写成一条可执行的对账。
     expect(Object.keys(project.operations.createProject.out.shape)).toContain("provenanceEventId");
     expect(ProjectError).toBeDefined();

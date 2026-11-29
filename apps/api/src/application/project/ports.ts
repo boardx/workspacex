@@ -48,6 +48,8 @@ export interface CreateProjectCommand {
 }
 
 export interface CreatedProject {
+  /** Genuine creation audit. Optional only for legacy internal adapters; HTTP validates the required public field. */
+  readonly provenanceEventId?: string;
   readonly id: string;
   readonly kind: ProjectKind;
   readonly status: "active" | "archived";

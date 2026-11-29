@@ -55,22 +55,12 @@
  *     一行**（记录"套用过"这一事实，表/列已就绪，零新增存储）——议程环节等五类
  *     暂不落地真实行，逐段时长无出处，见 `KNOWN_CONTRACT_GAPS.P10`。
  *
- * ## 🔴 `provenanceEventId` 没有被返回，这是一个**未解决的契约矛盾**，不是省略
- *
- * 契约 `createProject.out` 要求 `provenanceEventId: z.string()`（非空），
- * 而共享契约 `provenance.ProvenanceEventType` 里**没有**「项目已创建」这个类型
- * ——这一点契约自己已经登记为 `KNOWN_CONTRACT_GAPS.P3`。
- *
- * 三条路都不通，所以本函数一条都不选：
- *   · 给枚举加成员 = **修订已签核的 `provenance` 共享束**，agent 不许做（同 P8 的先例）；
- *   · 借用一个现成的类型（`role-changed` 最近）= 往 append-only 的审计流里写一条
- *     语义是错的记录，而审计流的价值全部来自「里面的每一条都当真」；
- *   · 编一个假 id 返回 = 让响应体符合契约而审计里什么都没有，
- *     那是「全绿但空转」的教科书形状。
- * ⇒ 本函数返回 `{ id, kind, status }`，**少一个字段**，并由
- *   `tests/project/create-project-atomic-two-rows.test.ts` 里一条断言把这个矛盾钉住：
- *   `ProvenanceEventType` 一旦长出项目生命周期的成员，那条断言当场变红，
- *   接手的人会被带到这里来补写入 + 补字段。原样报给签核人，本 feature 不选边。
+ * ## Creation provenance
+ * The shared enum and current DB constraint already include project-created. The old
+ * missing-enum explanation was stale. PgProjectRepository now commits the genuine event
+ * with creation and returns its id; the controller validates the public response.
+ * No shared enum, role policy, AIDT initialization or migration changes are required.
+ * Legacy replay rows without a genuine event remain an explicit fail-closed limitation.
  */
 import { project } from "@repo/contracts";
 import type { z } from "zod";

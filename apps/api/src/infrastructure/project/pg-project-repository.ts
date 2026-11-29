@@ -5,7 +5,7 @@
  * `apps/api/src`，要求这句 SQL 恰好出现在**一个**文件里。那条断言就是「一条创建路径」
  * 的机械判据：第二个写点一出现，它当场变红，而没有它，「唯一」只是一句注释。
  *
- * ## 一个事务里的四条语句（BP-08 起，`blueprintVersionId` 非 null 时是五条），顺序不可交换
+ * ## 同一事务的创建、成员、可选蓝本绑定及真实审计，顺序不可交换
  *
  *   ① `project_creation_requests` 占指纹（`ON CONFLICT DO NOTHING`）
  *        └ 命中冲突 ⇒ 这次是**重放**，读出先前那个容器返回，一行都不写
@@ -19,6 +19,8 @@
  *      改判「自动获得最高权限」。见 `create-project.ts` 头注。
  *      本行只在**新建**分支写；重放分支不重复写，因为首次创建时已经写过一次。）
  *   ⑤（可选）`blueprint_bindings` —— 记录"套用过"的事实（BP-08，见方法体内注释）
+ *
+ *   ⑥ `project-created` —— 实际审计id随创建提交；失败整体回滚，重放只读同一真实事件。
  *
  * ① 必须在最前：让**数据库**裁决「新建还是重放」，并发下两路才被主键序列化。
  * 先 `SELECT` 再决定的写法在并发下两路都读到「没有」，然后都去建——那正是
@@ -50,6 +52,7 @@ interface ProjectRow {
   id: string;
   kind: ProjectKind;
   status: "active" | "archived";
+  provenance_event_id?: string;
 }
 
 export class PgProjectRepository implements ProjectRepository, SampleProjectMarker {
@@ -77,14 +80,17 @@ export class PgProjectRepository implements ProjectRepository, SampleProjectMark
         // 返回 `id` 会让调用者拿到一个从未存在过的容器，而两次调用的返回值不同
         // 这件事只有把两次的 id 摆在一起才看得见。
         const prior = await s.query<ProjectRow>(
-          `SELECT p.id, p.kind, p.status
+          `SELECT p.id, p.kind, p.status, e.id AS provenance_event_id
              FROM project_creation_requests r
              JOIN projects p ON p.id = r.project_id
+             JOIN provenance_events e ON e.org_id = p.org_id AND e.target_kind = 'project'
+               AND e.target_id = p.id AND e.actor_id = r.actor_id AND e.type = 'project-created'
+               AND e.detail->>'creationFingerprint' = r.fingerprint
             WHERE r.fingerprint = $1 AND r.actor_id = $2`,
           [cmd.fingerprint, cmd.actorId],
         );
         const row = prior.rows[0];
-        if (row === undefined) {
+        if (row === undefined || prior.rows.length !== 1) {
           // ⚠ `AND r.actor_id = $2` 不是一次多余的收紧，它是本文件在
           //   `lint-permission-paths` 白名单里那条豁免的**全部依据**：加上它之后，
           //   本文件唯一的一次读，读到的只可能是**调用者自己刚提交的那次创建请求**的回声。
@@ -94,9 +100,9 @@ export class PgProjectRepository implements ProjectRepository, SampleProjectMark
           // 指纹被占着、容器却查不到：在本 schema 下这不可能（复合外键 + 级联），
           // 所以它只会在有人手改库或删了外键时出现。静默返回一个编出来的 id
           // 比抛出去糟得多——那正是「全绿但空转」。
-          throw new Error("replay row points at a container that does not exist");
+          throw new Error("replay project or genuine creation audit unavailable; no synthetic receipt or historical backfill");
         }
-        return { id: row.id, kind: row.kind, status: row.status, created: false };
+        return { id: row.id, kind: row.kind, status: row.status, provenanceEventId: row.provenance_event_id!, created: false };
       }
 
       // ⚠ `status` 显式写 'active' 而不是吃 DEFAULT：`ProjectStatus` 恰好两态是一条裁决
@@ -177,8 +183,16 @@ export class PgProjectRepository implements ProjectRepository, SampleProjectMark
         }
       }
 
+      // Existing shared type and DB constraint already support project-created.
+      // Same transaction as the project/subtype/creator rows: failed audit rolls back creation.
+      const audit = await s.query<{id:string}>(
+        `INSERT INTO provenance_events (org_id,type,actor_id,target_kind,target_id,detail)
+         VALUES ($1,'project-created',$2,'project',$3,$4::jsonb) RETURNING id`,
+        [cmd.orgId,cmd.actorId,id,JSON.stringify({creationFingerprint:cmd.fingerprint,kind:cmd.kind})],
+      );
+      if(!audit.rows[0]?.id)throw new Error('project creation audit unavailable');
       const row = created.rows[0]!;
-      return { id: row.id, kind: row.kind, status: row.status, created: true };
+      return { id: row.id, kind: row.kind, status: row.status, provenanceEventId:audit.rows[0].id, created: true };
     });
   }
 
