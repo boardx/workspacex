@@ -305,6 +305,23 @@ describe("CT06 · 产品线端到端（生产合成 + HTTP）：问题到 PRD（
     expect((await as(e, PEER, ORG).get(outputPath(started.instanceId))).status).toBe(404);
   }, 180_000);
 
+  it("W030 allowed initiator persists an honest unavailable failure without executing Skills, opening approvals or publishing", async () => {
+    modelCalls.length=0;
+    const response=await pm().post(startPath(W030.key),{agentId:D003_AGENT,requestId:rid(),input:{}});
+    expect(response.status).toBe(201);
+    const id=response.body.instanceId;
+    const first=WorkflowInstanceProjection.parse((await settled(id)).body);
+    expect(first.status).toBe("failed");expect(first.stages.find(s=>s.stageId==='intake')?.status).toBe('failed');
+    expect(first.openGate).toBeNull();expect(first.effects).toEqual([]);expect(modelCalls).toEqual([]);
+    const events=await asApp(ORG,c=>c.query("SELECT type,data FROM workflow_events WHERE instance_id=$1",[id]));
+    expect(events.rows.find(r=>r.type==='stage_failed')?.data).toMatchObject({attempt:1,failureKind:'content_not_configured'});
+    expect(events.rows.filter(r=>['stage_output_written','gate_opened','effect_finalized'].includes(r.type))).toEqual([]);
+    const out=await pm().get(outputPath(id));expect(out.status).toBe(200);expect(wc.getInstanceOutput.out.parse(out.body)).toMatchObject({outcome:'with_holds',output:null});
+    const reopened=WorkflowInstanceProjection.parse((await pm().get(instancePath(id))).body);expect(reopened).toEqual(first);
+    expect((await as(e,PEER,ORG).get(instancePath(id))).status).toBe(404);
+    expect((await as(e,PEER,ORG).get(outputPath(id))).status).toBe(404);
+  },180_000);
+
   it("E3：D011 经 startInstance 发起 W030 → 403 workflow_not_allowed + allowlistHint(D003)，不创建实例；白名单内的 W029 照常 201", async () => {
     const count = async () => Number((await asApp(ORG, (c) => c.query<{ n: string }>("SELECT count(*) AS n FROM workflow_instances"))).rows[0]!.n);
     const before = await count();

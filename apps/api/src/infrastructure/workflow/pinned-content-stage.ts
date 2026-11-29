@@ -12,6 +12,15 @@ export class ContentStageUnavailableError extends Error {
   }
 }
 
+/** Missing deployment wiring is not a model error, invalid PRD, or permission decision. */
+export class ContentExecutorNotConfiguredError extends Error {
+  readonly code = "WORKFLOW_CONTENT_EXECUTOR_NOT_CONFIGURED";
+  constructor(readonly workflowId: string) {
+    super(`workflow content executor not configured: ${workflowId}`);
+    this.name = "ContentExecutorNotConfiguredError";
+  }
+}
+
 export interface PinnedContentStageDeps {
   skills: ContentSkillRunnerPort;
   instances: WorkflowInstanceRepository;

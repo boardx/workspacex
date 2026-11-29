@@ -1,0 +1,3 @@
+import {defineConfig} from '@playwright/test';
+import prior from './playwright.work-stack-r21.config';
+export default defineConfig({...prior,projects:[...prior.projects!,{name:'r22-w030-unavailable',testMatch:['w030-unavailable-journey.spec.ts'],dependencies:['r21-valuation']},{name:'r22-riskquant',testMatch:['riskquant-candidate-journey.spec.ts'],dependencies:['r22-w030-unavailable']},{name:'r22-construction',testMatch:['construction-candidate-journey.spec.ts'],dependencies:['r22-riskquant']}],outputDir:'test-results/work-stack-r22',reporter:[['list'],['json',{outputFile:'test-results/work-stack-r22-summary.json'}]]});

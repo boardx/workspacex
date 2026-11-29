@@ -1,0 +1,7 @@
+import {expect,it} from 'vitest';
+import {constructionSample as sample} from '../support/r22-business-samples';
+import {evaluateEarnedValue as run} from '../../src/domain/work-content/earned-value';
+it('D057 distinguishes cost from progress value and explicitly assumed forecast',()=>{const r=run(sample());expect(r).toMatchObject({pv:600,ev:500,costVariance:-200,scheduleVariance:-100});expect(r.cpi).toBeCloseTo(5/7);expect(r.estimateAtCompletion).toBeCloseTo(1400,6);});
+it('D057 changed actual cost changes efficiency and forecast without inventing progress',()=>{const s=sample();s.actualCost=400;expect(run(s)).toMatchObject({pv:600,ev:500,costVariance:100,cpi:1.25,estimateAtCompletion:800});});
+it('D057 missing data, zero denominators and zero earned value preserve explicit uncertainty',()=>{const s=sample();s.actualCost=null;expect(run(s)).toMatchObject({cpi:null,estimateAtCompletion:null,pv:600});s.actualCost=0;expect(run(s).cpi).toBeNull();s.actualCost=100;s.earnedPercent=0;expect(run(s)).toMatchObject({cpi:0,estimateAtCompletion:null});s.plannedPercent=0;expect(run(s).spi).toBeNull();});
+it('D057 refuses nonfinite calculated ratios, invalid progress and cross-project source',()=>{const s=sample();for(const x of [{...s,actualCost:Number.MIN_VALUE},{...s,earnedPercent:101},{...s,sourceProjectId:'foreign'}])expect(()=>run(x)).toThrow();expect(run(s).sideEffects).toEqual([]);});

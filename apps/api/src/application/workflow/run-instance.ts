@@ -240,7 +240,7 @@ export async function runInstance(deps: RunInstanceDeps, lease: WorkflowLease): 
     const events = await deps.events.listAfter(orgId, instanceId, 0, 100_000);
     const failures = events.filter((ev) => ev.stageId === stageId && ev.type === "stage_retried").length + 1;
     const failureKind = failureKindOf(e);
-    if (failures < maxAttempts && failureKind !== "provider_not_configured") {
+    if (failures < maxAttempts && failureKind !== "provider_not_configured" && failureKind !== "content_not_configured") {
       await append({ type: "stage_retried", stageId, reasonCode: null, data: { attempt: failures + 1, failures, failureKind } });
       reportStageFailure(stageId, failures, failureKind, false, e);
       return;
@@ -316,12 +316,13 @@ function isControlFlowError(e: unknown): boolean {
 }
 
 /** 失败分类（写进事件 data，给界面挑友好文案）；只看错误码，不读 message。 */
-export type StageFailureKind = "provider_not_configured" | "model_call_failed" | "skill_output_invalid" | "unknown";
+export type StageFailureKind = "content_not_configured" | "provider_not_configured" | "model_call_failed" | "skill_output_invalid" | "unknown";
 
 export function failureKindOf(e: unknown): StageFailureKind {
   let cur: unknown = e;
   for (let depth = 0; depth < 5 && cur && typeof cur === "object"; depth++) {
     const code = (cur as { code?: unknown }).code;
+    if (code === "WORKFLOW_CONTENT_EXECUTOR_NOT_CONFIGURED") return "content_not_configured";
     if (code === "MODEL_PROVIDER_NOT_CONFIGURED") return "provider_not_configured";
     // 内容线 Skill 阶段：模型回了东西，但不是约定的单个 JSON 对象（ContentSkillRunError）。
     if (code === "CONTENT_SKILL_OUTPUT_NOT_JSON_OBJECT") return "skill_output_invalid";

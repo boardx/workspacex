@@ -6,7 +6,7 @@
  * 不调用模型、不碰外部系统；逐 Skill 的执行接线属于内容线端到端 feature（CT06）。
  */
 import type { StageWork } from "../../application/workflow/run-instance";
-import { ContentStageUnavailableError } from "./pinned-content-stage";
+import { ContentStageUnavailableError, ContentExecutorNotConfiguredError } from "./pinned-content-stage";
 import {
   graphRefOf,
   PRODUCT_LINE_WORKFLOWS,
@@ -17,6 +17,7 @@ import type { LinearWorkflowGraph } from "./workflow-graph-registry";
 function stageWork(workflowId: string, stageId: string): StageWork {
   return async (exec) => {
     if (workflowId === "W027") throw new ContentStageUnavailableError("W027_legacy_graph_has_no_content_executor");
+    if (workflowId === "W030") throw new ContentExecutorNotConfiguredError("W030");
     return {
       label: `${workflowId}/${stageId}`,
       content: {

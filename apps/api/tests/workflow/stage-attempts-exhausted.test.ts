@@ -75,6 +75,14 @@ describe("E9 stage attempts exhausted", () => {
     expect(s.events.filter((e) => e.type === "stage_retried")).toHaveLength(2);
   });
 
+  it("persists missing content wiring as a distinct non-retryable failure", async () => {
+    const s = setup(3, () => new CodedError("WORKFLOW_CONTENT_EXECUTOR_NOT_CONFIGURED"));
+    await expect(runInstance(s.deps, s.lease)).resolves.toBe("failed");
+    expect(s.events.find(e => e.type === "stage_failed")?.data).toMatchObject({attempt:1,failureKind:"content_not_configured"});
+    expect(s.events.filter(e => e.type === "stage_retried")).toHaveLength(0);
+    expect(s.projection().status).toBe("failed");
+  });
+
   it("fails immediately on a non-retryable provider-not-configured error", async () => {
     const s = setup(3, () => new CodedError("MODEL_PROVIDER_NOT_CONFIGURED"));
     await expect(runInstance(s.deps, s.lease)).resolves.toBe("failed");
