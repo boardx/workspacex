@@ -1,0 +1,13 @@
+{
+  "at": "2026-11-29T13:36:10.457787+00:00",
+  "seed": "/workspace/.tooling/cache/workspacex-r23-next-cache/build.WKOZkPJR",
+  "uncompressedBytes": 2676045099,
+  "existingNextOutputBytes": 103867451,
+  "availableBytes": 7765336064,
+  "requiredCopyPlusOutputPlusMargin": 4390525286,
+  "sameIsolationServicesReused": false,
+  "freshNextBuildStillRequired": true,
+  "sourceFreeze": "28313746db0822ed1cddee6ff293bdc31f2e29d1",
+  "noApplicationDiffAfterFreeze": true,
+  "scope": "only own completed R23 compiler cache copied into a fresh build directory; no D005 image capacity equivalence inferred"
+}

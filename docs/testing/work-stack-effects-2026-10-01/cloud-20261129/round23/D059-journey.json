@@ -1,0 +1,293 @@
+{
+  "roleRef": "D059",
+  "originalId": "human/59",
+  "candidateOnly": true,
+  "officialAgentInstalled": false,
+  "qualifiedSkill": false,
+  "nativeAgentSession": false,
+  "first": {
+    "artifactId": "3543cecf-f5ab-4d4d-b645-f9b877a46540",
+    "versionId": "9aa6818f-f825-402a-aa6c-1c9f9e2f3984",
+    "versionNumber": 1,
+    "contentHash": "bf6faaae021c0020e46b77f5c2a6e7b90754d86cdb01010f03535c5545609e34",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D059",
+      "originalId": "human/59",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D059/energy-intervals",
+        "roleRef": "D059",
+        "version": "1.0.0",
+        "sourceDigest": "905e1379a9299243d52d000acca2f9ce6e4ba1e1a5b8014d37ea4ea8534a4f99",
+        "adapterDigest": "61dfc40316705d1a81093ed96aa007017a060ccdc200b117db04e6ddc947b6d2",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-kp-62776efd-85aa0136d756",
+      "actorId": "user-fullstack-member-kp-62776efd-85aa0136d756",
+      "input": {
+        "projectId": "project-fullstack-kp-62776efd-85aa0136d756",
+        "sourceProjectId": "project-fullstack-kp-62776efd-85aa0136d756",
+        "syntheticOnly": true,
+        "label": "synthetic-energy",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-kp-62776efd-85aa0136d756",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "currency": "CNY",
+        "intervals": [
+          {
+            "id": "offpeak",
+            "start": "2026-11-01T00:00:00Z",
+            "hours": 2,
+            "loadKw": 100,
+            "pricePerMwh": 100
+          },
+          {
+            "id": "peak",
+            "start": "2026-11-01T02:00:00Z",
+            "hours": 1,
+            "loadKw": 200,
+            "pricePerMwh": 300
+          }
+        ],
+        "roleRef": "D059",
+        "executorVersion": "1.0.0",
+        "executorDigest": "905e1379a9299243d52d000acca2f9ce6e4ba1e1a5b8014d37ea4ea8534a4f99"
+      },
+      "inputDigest": "0e6e35cc96ad07211d63ee9c2e152af8ce55a9b5ce0d72176709645db5c54d21",
+      "markdown": "# 负荷与电价成本（D059，合成、待复核）\n\nCNY；输入负荷kW × 时长h = 电量kWh；电量/1000 × 声明价格每MWh。\n\n| 区间 | 起点 | 小时 | 电量kWh | 能量成本 |\n|---|---|---|---|---|\n| offpeak | 2026-11-01T00:00:00Z | 2 | 200 | 20 |\n| peak | 2026-11-01T02:00:00Z | 1 | 200 | 60 |\n\n声明区间总电量kWh 400；已知子集成本（非完整总额） 80；完整能量成本 80；区间峰值kW 200；电量加权价格每MWh 200。\n\n只计算所列非重叠区间，未覆盖时间不外推。缺少负荷或价格时相应总额未知；零电量不计算加权价格。允许声明负电价，不代表实际结算。未含需量费、网络费、税、效率损耗或套利；不作预测、设备调度或交易，无外部调用。\n",
+      "markdownDigest": "8c7b47f7681ff59b2b95c1d9aaac277444f8ec8b58b5f8abb52dac142b8459de",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T13:44:11.422Z"
+    }
+  },
+  "corrected": {
+    "artifactId": "549d9f83-09d3-445b-8f6e-9156aa9f2501",
+    "versionId": "0d9ab70f-fdb1-41f9-ac81-0fe42a052e6a",
+    "versionNumber": 1,
+    "contentHash": "0c04c5ed083ed4200fb66a70cf8f4a681f2b2ad1b341cde679e65332f5eff986",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D059",
+      "originalId": "human/59",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D059/energy-intervals",
+        "roleRef": "D059",
+        "version": "1.0.0",
+        "sourceDigest": "905e1379a9299243d52d000acca2f9ce6e4ba1e1a5b8014d37ea4ea8534a4f99",
+        "adapterDigest": "61dfc40316705d1a81093ed96aa007017a060ccdc200b117db04e6ddc947b6d2",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-kp-62776efd-85aa0136d756",
+      "actorId": "user-fullstack-member-kp-62776efd-85aa0136d756",
+      "input": {
+        "projectId": "project-fullstack-kp-62776efd-85aa0136d756",
+        "sourceProjectId": "project-fullstack-kp-62776efd-85aa0136d756",
+        "syntheticOnly": true,
+        "label": "synthetic-energy",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-kp-62776efd-85aa0136d756",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "currency": "CNY",
+        "intervals": [
+          {
+            "id": "offpeak",
+            "start": "2026-11-01T00:00:00Z",
+            "hours": 2,
+            "loadKw": 100,
+            "pricePerMwh": 100
+          },
+          {
+            "id": "peak",
+            "start": "2026-11-01T02:00:00Z",
+            "hours": 1,
+            "loadKw": 400,
+            "pricePerMwh": 300
+          }
+        ],
+        "roleRef": "D059",
+        "executorVersion": "1.0.0",
+        "executorDigest": "905e1379a9299243d52d000acca2f9ce6e4ba1e1a5b8014d37ea4ea8534a4f99"
+      },
+      "inputDigest": "bdb61421f7507af753190e0ea008404130b08391148c5a9c61f45e8fde2bf339",
+      "markdown": "# 负荷与电价成本（D059，合成、待复核）\n\nCNY；输入负荷kW × 时长h = 电量kWh；电量/1000 × 声明价格每MWh。\n\n| 区间 | 起点 | 小时 | 电量kWh | 能量成本 |\n|---|---|---|---|---|\n| offpeak | 2026-11-01T00:00:00Z | 2 | 200 | 20 |\n| peak | 2026-11-01T02:00:00Z | 1 | 400 | 120 |\n\n声明区间总电量kWh 600；已知子集成本（非完整总额） 140；完整能量成本 140；区间峰值kW 400；电量加权价格每MWh 233.3333。\n\n只计算所列非重叠区间，未覆盖时间不外推。缺少负荷或价格时相应总额未知；零电量不计算加权价格。允许声明负电价，不代表实际结算。未含需量费、网络费、税、效率损耗或套利；不作预测、设备调度或交易，无外部调用。\n",
+      "markdownDigest": "472db46cc0dd53d8e9fcdbd4615e5508b9aca159e34d463039adce5624554269",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T13:44:12.629Z"
+    }
+  },
+  "negative": {
+    "artifactId": "ba404bcf-d97c-4c51-b5e6-29b9d87a7e40",
+    "versionId": "8200ead1-8c36-4808-ab8b-8cca73e488f5",
+    "versionNumber": 1,
+    "contentHash": "458d34e4848800f1883efc71096d7db55fecd758c4cc96d89896b1c50e504c14",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D059",
+      "originalId": "human/59",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D059/energy-intervals",
+        "roleRef": "D059",
+        "version": "1.0.0",
+        "sourceDigest": "905e1379a9299243d52d000acca2f9ce6e4ba1e1a5b8014d37ea4ea8534a4f99",
+        "adapterDigest": "61dfc40316705d1a81093ed96aa007017a060ccdc200b117db04e6ddc947b6d2",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-kp-62776efd-85aa0136d756",
+      "actorId": "user-fullstack-member-kp-62776efd-85aa0136d756",
+      "input": {
+        "projectId": "project-fullstack-kp-62776efd-85aa0136d756",
+        "sourceProjectId": "project-fullstack-kp-62776efd-85aa0136d756",
+        "syntheticOnly": true,
+        "label": "synthetic-energy",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-kp-62776efd-85aa0136d756",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "currency": "CNY",
+        "intervals": [
+          {
+            "id": "offpeak",
+            "start": "2026-11-01T00:00:00Z",
+            "hours": 2,
+            "loadKw": 100,
+            "pricePerMwh": 100
+          },
+          {
+            "id": "peak",
+            "start": "2026-11-01T02:00:00Z",
+            "hours": 1,
+            "loadKw": null,
+            "pricePerMwh": 300
+          }
+        ],
+        "roleRef": "D059",
+        "executorVersion": "1.0.0",
+        "executorDigest": "905e1379a9299243d52d000acca2f9ce6e4ba1e1a5b8014d37ea4ea8534a4f99"
+      },
+      "inputDigest": "67a45d7ec1b75543d2a31b6df19e2b898091edd89926a3475de44510d66f2c61",
+      "markdown": "# 负荷与电价成本（D059，合成、待复核）\n\nCNY；输入负荷kW × 时长h = 电量kWh；电量/1000 × 声明价格每MWh。\n\n| 区间 | 起点 | 小时 | 电量kWh | 能量成本 |\n|---|---|---|---|---|\n| offpeak | 2026-11-01T00:00:00Z | 2 | 200 | 20 |\n| peak | 2026-11-01T02:00:00Z | 1 | 未知 | 未知 |\n\n声明区间总电量kWh 未知；已知子集成本（非完整总额） 20；完整能量成本 未知；区间峰值kW 未知；电量加权价格每MWh 未知。\n\n只计算所列非重叠区间，未覆盖时间不外推。缺少负荷或价格时相应总额未知；零电量不计算加权价格。允许声明负电价，不代表实际结算。未含需量费、网络费、税、效率损耗或套利；不作预测、设备调度或交易，无外部调用。\n",
+      "markdownDigest": "ef75a726f8460617e1488e106af02eda4e70d5fcc7e12e7a74efcc9447a2f398",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T13:44:12.995Z"
+    }
+  },
+  "refused": {
+    "status": 403,
+    "body": {
+      "error": "forbidden",
+      "traceId": "e9c801c5-7857-4859-b0e1-f33ecb3bdd8e",
+      "reasonCode": "ENERGY_CANDIDATE_DENIED"
+    }
+  },
+  "audits": [
+    {
+      "actor_id": "user-fullstack-member-kp-62776efd-85aa0136d756",
+      "detail": {
+        "action": "energy-candidate-computed",
+        "roleRef": "D059",
+        "executor": {
+          "id": "work-stack/D059/energy-intervals",
+          "kind": "repository-native-component",
+          "roleRef": "D059",
+          "version": "1.0.0",
+          "sourceDigest": "905e1379a9299243d52d000acca2f9ce6e4ba1e1a5b8014d37ea4ea8534a4f99",
+          "adapterDigest": "61dfc40316705d1a81093ed96aa007017a060ccdc200b117db04e6ddc947b6d2",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-kp-62776efd-85aa0136d756",
+        "versionId": "9aa6818f-f825-402a-aa6c-1c9f9e2f3984",
+        "contentHash": "bf6faaae021c0020e46b77f5c2a6e7b90754d86cdb01010f03535c5545609e34",
+        "inputDigest": "0e6e35cc96ad07211d63ee9c2e152af8ce55a9b5ce0d72176709645db5c54d21",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "9aa6818f-f825-402a-aa6c-1c9f9e2f3984",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-kp-62776efd-85aa0136d756",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-kp-62776efd-85aa0136d756",
+      "detail": {
+        "action": "energy-candidate-computed",
+        "roleRef": "D059",
+        "executor": {
+          "id": "work-stack/D059/energy-intervals",
+          "kind": "repository-native-component",
+          "roleRef": "D059",
+          "version": "1.0.0",
+          "sourceDigest": "905e1379a9299243d52d000acca2f9ce6e4ba1e1a5b8014d37ea4ea8534a4f99",
+          "adapterDigest": "61dfc40316705d1a81093ed96aa007017a060ccdc200b117db04e6ddc947b6d2",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-kp-62776efd-85aa0136d756",
+        "versionId": "0d9ab70f-fdb1-41f9-ac81-0fe42a052e6a",
+        "contentHash": "0c04c5ed083ed4200fb66a70cf8f4a681f2b2ad1b341cde679e65332f5eff986",
+        "inputDigest": "bdb61421f7507af753190e0ea008404130b08391148c5a9c61f45e8fde2bf339",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "0d9ab70f-fdb1-41f9-ac81-0fe42a052e6a",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-kp-62776efd-85aa0136d756",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-kp-62776efd-85aa0136d756",
+      "detail": {
+        "action": "energy-candidate-computed",
+        "roleRef": "D059",
+        "executor": {
+          "id": "work-stack/D059/energy-intervals",
+          "kind": "repository-native-component",
+          "roleRef": "D059",
+          "version": "1.0.0",
+          "sourceDigest": "905e1379a9299243d52d000acca2f9ce6e4ba1e1a5b8014d37ea4ea8534a4f99",
+          "adapterDigest": "61dfc40316705d1a81093ed96aa007017a060ccdc200b117db04e6ddc947b6d2",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-kp-62776efd-85aa0136d756",
+        "versionId": "8200ead1-8c36-4808-ab8b-8cca73e488f5",
+        "contentHash": "458d34e4848800f1883efc71096d7db55fecd758c4cc96d89896b1c50e504c14",
+        "inputDigest": "67a45d7ec1b75543d2a31b6df19e2b898091edd89926a3475de44510d66f2c61",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "8200ead1-8c36-4808-ab8b-8cca73e488f5",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-kp-62776efd-85aa0136d756",
+      "source": "prototype-run"
+    }
+  ],
+  "refreshSameVersion": true,
+  "scope": "real browser/API/PG/ArtifactStore; declared synthetic interval loads and prices; no real metering, forecast, dispatch or trading"
+}

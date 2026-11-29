@@ -1,0 +1,299 @@
+{
+  "roleRef": "D058",
+  "originalId": "human/58",
+  "candidateOnly": true,
+  "officialAgentInstalled": false,
+  "qualifiedSkill": false,
+  "nativeAgentSession": false,
+  "first": {
+    "artifactId": "3cf4337b-630e-449d-8447-56f3b217e402",
+    "versionId": "8c7b93d5-0c14-4137-8dd1-50a723c925fc",
+    "versionNumber": 1,
+    "contentHash": "592c4d7eec04492bef1e0cd88356ca6a7b52a136528337ad03c46e4cf8321b4a",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D058",
+      "originalId": "human/58",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D058/lease-cashflow",
+        "roleRef": "D058",
+        "version": "1.0.0",
+        "sourceDigest": "c263d1b1174525c3688cbb60fa1900002bf61b35efb35ba02de85d62e430026e",
+        "adapterDigest": "1ebc49b83572c9c45f8e2613615808121a315768efdbf0290a4c80b184e1d0c0",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-kp-62776efd-85aa0136d756",
+      "actorId": "user-fullstack-member-kp-62776efd-85aa0136d756",
+      "input": {
+        "projectId": "project-fullstack-kp-62776efd-85aa0136d756",
+        "sourceProjectId": "project-fullstack-kp-62776efd-85aa0136d756",
+        "syntheticOnly": true,
+        "label": "synthetic-lease",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-kp-62776efd-85aa0136d756",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "month": "2026-11",
+        "currency": "CNY",
+        "leases": [
+          {
+            "id": "lease-A",
+            "start": "2026-11-01",
+            "end": "2026-11-30",
+            "monthlyRent": 1000
+          },
+          {
+            "id": "lease-B",
+            "start": "2026-11-16",
+            "end": "2026-12-31",
+            "monthlyRent": 600
+          }
+        ],
+        "collectionLossBps": 0,
+        "operatingExpense": 200,
+        "assetValue": 120000,
+        "roleRef": "D058",
+        "executorVersion": "1.0.0",
+        "executorDigest": "c263d1b1174525c3688cbb60fa1900002bf61b35efb35ba02de85d62e430026e"
+      },
+      "inputDigest": "80aa95bab8bf0fad2bd6f3b0107085b752bc1170f59cda0dc89043220538d685",
+      "markdown": "# 租赁期间现金流（D058，合成、待复核）\n\n2026-11，CNY；按该月30个UTC自然日、租期起止均含当日分摊。\n\n| 租约 | 本月有效天数 | 应计租金 |\n|---|---|---|\n| lease-A | 30 | 1000 |\n| lease-B | 15 | 300 |\n\n本月应计租金 1300；扣声明收款损失后 1300；本月运营净额 1100；机械年化净额 13200；声明资产价值对应的年化比率 0.11。\n\n缺少租期/金额/收款假设/运营费用时相应总额未知，不补零。已知完全不在期间的租约贡献为零。机械年化假设本月重复12次，不代表预测或市场资本化率，不含融资、税、折旧、资本开支或资产估值；不签约、不付款、不连接市场资料。\n",
+      "markdownDigest": "0d0fecc267295163ab374a26bfc913bef3ffbc1cd8cd2f873b82e10c9cae3ef6",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T13:44:01.183Z"
+    }
+  },
+  "corrected": {
+    "artifactId": "87f319cc-1834-44ba-a943-d9162a9a8595",
+    "versionId": "bd64a58c-57a4-4a3b-8487-803bdb86d42c",
+    "versionNumber": 1,
+    "contentHash": "959939ee780483c04ad1aad1eb29baf85eb193bcc1f1fa48d013072dd5484c73",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D058",
+      "originalId": "human/58",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D058/lease-cashflow",
+        "roleRef": "D058",
+        "version": "1.0.0",
+        "sourceDigest": "c263d1b1174525c3688cbb60fa1900002bf61b35efb35ba02de85d62e430026e",
+        "adapterDigest": "1ebc49b83572c9c45f8e2613615808121a315768efdbf0290a4c80b184e1d0c0",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-kp-62776efd-85aa0136d756",
+      "actorId": "user-fullstack-member-kp-62776efd-85aa0136d756",
+      "input": {
+        "projectId": "project-fullstack-kp-62776efd-85aa0136d756",
+        "sourceProjectId": "project-fullstack-kp-62776efd-85aa0136d756",
+        "syntheticOnly": true,
+        "label": "synthetic-lease",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-kp-62776efd-85aa0136d756",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "month": "2026-11",
+        "currency": "CNY",
+        "leases": [
+          {
+            "id": "lease-A",
+            "start": "2026-11-01",
+            "end": "2026-11-30",
+            "monthlyRent": 2000
+          },
+          {
+            "id": "lease-B",
+            "start": "2026-11-16",
+            "end": "2026-12-31",
+            "monthlyRent": 600
+          }
+        ],
+        "collectionLossBps": 0,
+        "operatingExpense": 200,
+        "assetValue": 120000,
+        "roleRef": "D058",
+        "executorVersion": "1.0.0",
+        "executorDigest": "c263d1b1174525c3688cbb60fa1900002bf61b35efb35ba02de85d62e430026e"
+      },
+      "inputDigest": "3e8a4050e86c748d62242f6707621e41dd194d29f049e6337d2f32e3f014a411",
+      "markdown": "# 租赁期间现金流（D058，合成、待复核）\n\n2026-11，CNY；按该月30个UTC自然日、租期起止均含当日分摊。\n\n| 租约 | 本月有效天数 | 应计租金 |\n|---|---|---|\n| lease-A | 30 | 2000 |\n| lease-B | 15 | 300 |\n\n本月应计租金 2300；扣声明收款损失后 2300；本月运营净额 2100；机械年化净额 25200；声明资产价值对应的年化比率 0.21。\n\n缺少租期/金额/收款假设/运营费用时相应总额未知，不补零。已知完全不在期间的租约贡献为零。机械年化假设本月重复12次，不代表预测或市场资本化率，不含融资、税、折旧、资本开支或资产估值；不签约、不付款、不连接市场资料。\n",
+      "markdownDigest": "a634641c4396c0464501d7855d7794ded930f96206677232421c468b665a4079",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T13:44:02.175Z"
+    }
+  },
+  "negative": {
+    "artifactId": "20c1d3af-7051-419c-8758-d9be76f9a376",
+    "versionId": "44403ff5-d77c-45cd-a20c-be87eadcca3b",
+    "versionNumber": 1,
+    "contentHash": "f6192086af689c64a6ca3952a81e2289ae9c63a0ff0c4f7ed047c70df903afb0",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D058",
+      "originalId": "human/58",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D058/lease-cashflow",
+        "roleRef": "D058",
+        "version": "1.0.0",
+        "sourceDigest": "c263d1b1174525c3688cbb60fa1900002bf61b35efb35ba02de85d62e430026e",
+        "adapterDigest": "1ebc49b83572c9c45f8e2613615808121a315768efdbf0290a4c80b184e1d0c0",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-kp-62776efd-85aa0136d756",
+      "actorId": "user-fullstack-member-kp-62776efd-85aa0136d756",
+      "input": {
+        "projectId": "project-fullstack-kp-62776efd-85aa0136d756",
+        "sourceProjectId": "project-fullstack-kp-62776efd-85aa0136d756",
+        "syntheticOnly": true,
+        "label": "synthetic-lease",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-kp-62776efd-85aa0136d756",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "month": "2026-11",
+        "currency": "CNY",
+        "leases": [
+          {
+            "id": "lease-A",
+            "start": "2026-11-01",
+            "end": "2026-11-30",
+            "monthlyRent": null
+          },
+          {
+            "id": "lease-B",
+            "start": "2026-11-16",
+            "end": "2026-12-31",
+            "monthlyRent": 600
+          }
+        ],
+        "collectionLossBps": 0,
+        "operatingExpense": 200,
+        "assetValue": 120000,
+        "roleRef": "D058",
+        "executorVersion": "1.0.0",
+        "executorDigest": "c263d1b1174525c3688cbb60fa1900002bf61b35efb35ba02de85d62e430026e"
+      },
+      "inputDigest": "82e125bbd1cd5e06d3ba310e6bc4d0bb0c8b97bd9fa2f1ae293cb56e4cea98a8",
+      "markdown": "# 租赁期间现金流（D058，合成、待复核）\n\n2026-11，CNY；按该月30个UTC自然日、租期起止均含当日分摊。\n\n| 租约 | 本月有效天数 | 应计租金 |\n|---|---|---|\n| lease-A | 30 | 未知 |\n| lease-B | 15 | 300 |\n\n本月应计租金 未知；扣声明收款损失后 未知；本月运营净额 未知；机械年化净额 未知；声明资产价值对应的年化比率 未知。\n\n缺少租期/金额/收款假设/运营费用时相应总额未知，不补零。已知完全不在期间的租约贡献为零。机械年化假设本月重复12次，不代表预测或市场资本化率，不含融资、税、折旧、资本开支或资产估值；不签约、不付款、不连接市场资料。\n",
+      "markdownDigest": "f2f728228d7342aad001b530026f441696a5dcdda064aaf7d380e8b24290047d",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T13:44:02.518Z"
+    }
+  },
+  "refused": {
+    "status": 403,
+    "body": {
+      "error": "forbidden",
+      "traceId": "a6d6a72f-6dec-4e98-b481-9cd16abab0d7",
+      "reasonCode": "LEASE_CANDIDATE_DENIED"
+    }
+  },
+  "audits": [
+    {
+      "actor_id": "user-fullstack-member-kp-62776efd-85aa0136d756",
+      "detail": {
+        "action": "lease-candidate-computed",
+        "roleRef": "D058",
+        "executor": {
+          "id": "work-stack/D058/lease-cashflow",
+          "kind": "repository-native-component",
+          "roleRef": "D058",
+          "version": "1.0.0",
+          "sourceDigest": "c263d1b1174525c3688cbb60fa1900002bf61b35efb35ba02de85d62e430026e",
+          "adapterDigest": "1ebc49b83572c9c45f8e2613615808121a315768efdbf0290a4c80b184e1d0c0",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-kp-62776efd-85aa0136d756",
+        "versionId": "8c7b93d5-0c14-4137-8dd1-50a723c925fc",
+        "contentHash": "592c4d7eec04492bef1e0cd88356ca6a7b52a136528337ad03c46e4cf8321b4a",
+        "inputDigest": "80aa95bab8bf0fad2bd6f3b0107085b752bc1170f59cda0dc89043220538d685",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "8c7b93d5-0c14-4137-8dd1-50a723c925fc",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-kp-62776efd-85aa0136d756",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-kp-62776efd-85aa0136d756",
+      "detail": {
+        "action": "lease-candidate-computed",
+        "roleRef": "D058",
+        "executor": {
+          "id": "work-stack/D058/lease-cashflow",
+          "kind": "repository-native-component",
+          "roleRef": "D058",
+          "version": "1.0.0",
+          "sourceDigest": "c263d1b1174525c3688cbb60fa1900002bf61b35efb35ba02de85d62e430026e",
+          "adapterDigest": "1ebc49b83572c9c45f8e2613615808121a315768efdbf0290a4c80b184e1d0c0",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-kp-62776efd-85aa0136d756",
+        "versionId": "bd64a58c-57a4-4a3b-8487-803bdb86d42c",
+        "contentHash": "959939ee780483c04ad1aad1eb29baf85eb193bcc1f1fa48d013072dd5484c73",
+        "inputDigest": "3e8a4050e86c748d62242f6707621e41dd194d29f049e6337d2f32e3f014a411",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "bd64a58c-57a4-4a3b-8487-803bdb86d42c",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-kp-62776efd-85aa0136d756",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-kp-62776efd-85aa0136d756",
+      "detail": {
+        "action": "lease-candidate-computed",
+        "roleRef": "D058",
+        "executor": {
+          "id": "work-stack/D058/lease-cashflow",
+          "kind": "repository-native-component",
+          "roleRef": "D058",
+          "version": "1.0.0",
+          "sourceDigest": "c263d1b1174525c3688cbb60fa1900002bf61b35efb35ba02de85d62e430026e",
+          "adapterDigest": "1ebc49b83572c9c45f8e2613615808121a315768efdbf0290a4c80b184e1d0c0",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-kp-62776efd-85aa0136d756",
+        "versionId": "44403ff5-d77c-45cd-a20c-be87eadcca3b",
+        "contentHash": "f6192086af689c64a6ca3952a81e2289ae9c63a0ff0c4f7ed047c70df903afb0",
+        "inputDigest": "82e125bbd1cd5e06d3ba310e6bc4d0bb0c8b97bd9fa2f1ae293cb56e4cea98a8",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "44403ff5-d77c-45cd-a20c-be87eadcca3b",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-kp-62776efd-85aa0136d756",
+      "source": "prototype-run"
+    }
+  ],
+  "refreshSameVersion": true,
+  "scope": "real browser/API/PG/ArtifactStore; declared synthetic leases and dated accrual only; no market valuation or signing"
+}

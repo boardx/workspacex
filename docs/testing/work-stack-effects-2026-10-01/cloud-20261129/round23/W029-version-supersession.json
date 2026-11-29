@@ -1,0 +1,159 @@
+{
+  "instanceId": "f971bfca-2287-4d54-ae8e-9a539636e9f0",
+  "approved": {
+    "status": "approved_current",
+    "gateId": "prd_gate-gate-1-review-eb15d5be3ea0d472813a874159ddfb1fb77d0484fd5826ed158451f593e015a5-r1",
+    "decidedBy": "u-ct06-pm",
+    "snapshot": {
+      "kind": "w029-prd-review",
+      "documentId": "f971bfca-2287-4d54-ae8e-9a539636e9f0",
+      "reviewVersion": "8c31cbfdec22b6991b6c840e1d1711041c12ba00a9b5ac7d347f7da174e030ce",
+      "prdDigest": "7ddb175bb9c49fce4a835d8bf39fac148ece2b076ce877ab4f316aefb8027273",
+      "contentHash": "a5c03fdff3ebf318289ccd09b1e0178f100f8fc2f53eb0295c0b049e225ca133",
+      "sources": [
+        {
+          "stageId": "frame",
+          "outputId": "9390d233-b767-4892-8431-7ef99383ba1a",
+          "outputDigest": "1d4f2ab98730ebb40cdd6bd701e63bc5c0e63721df2212d4ae7d2f87757dd29a",
+          "pinnedSkills": [
+            {
+              "stableId": "S064",
+              "version": "1.0.0"
+            }
+          ]
+        },
+        {
+          "stageId": "prioritize",
+          "outputId": "f3f81733-e09a-45f1-bb6e-c56d38e14741",
+          "outputDigest": "90004cb8b8a369ee2604b43797097bdef0bab39501e2fdd9f8b68b65bc6060bc",
+          "pinnedSkills": [
+            {
+              "stableId": "S068",
+              "version": "1.0.0"
+            }
+          ]
+        },
+        {
+          "stageId": "draft",
+          "outputId": "ee643beb-7f23-4e3e-ab47-1d7eeb9540b5",
+          "outputDigest": "5b3bd14a51bd6eb93280f58d5ab5b895a467059083cda138a92e17b8c60b74fe",
+          "pinnedSkills": [
+            {
+              "stableId": "S067",
+              "version": "1.0.0"
+            }
+          ]
+        },
+        {
+          "stageId": "revise",
+          "outputId": "36aad05c-d536-46b1-a0f3-619c0509b107",
+          "outputDigest": "ed09d28d81f440e847cc11440e1d231cec023cad22a2eab9e5f59b5130b04fa2",
+          "pinnedSkills": [
+            {
+              "stableId": "S067",
+              "version": "1.0.0"
+            }
+          ]
+        },
+        {
+          "stageId": "kpi",
+          "outputId": "495230b7-5b03-4a80-998e-0138d3f338b3",
+          "outputDigest": "495b0fd4b4237d919a5264254ce89e06e32b20bb1eb9941684cf3312aa40f1f9",
+          "pinnedSkills": [
+            {
+              "stableId": "S162",
+              "version": "1.0.0"
+            }
+          ]
+        }
+      ]
+    },
+    "artifactId": "art-09abb9ad-ac9d-44ca-acc8-04f8ceccca8e",
+    "versionId": "ver-d5ee8923-5ae0-42f0-be28-709378c26e1c",
+    "versionNumber": 1,
+    "contentHash": "a5c03fdff3ebf318289ccd09b1e0178f100f8fc2f53eb0295c0b049e225ca133",
+    "currentHeadVersion": 1
+  },
+  "afterSyntheticAppend": {
+    "status": "superseded_requires_reapproval",
+    "gateId": "prd_gate-gate-1-review-eb15d5be3ea0d472813a874159ddfb1fb77d0484fd5826ed158451f593e015a5-r1",
+    "decidedBy": "u-ct06-pm",
+    "snapshot": {
+      "kind": "w029-prd-review",
+      "documentId": "f971bfca-2287-4d54-ae8e-9a539636e9f0",
+      "reviewVersion": "8c31cbfdec22b6991b6c840e1d1711041c12ba00a9b5ac7d347f7da174e030ce",
+      "prdDigest": "7ddb175bb9c49fce4a835d8bf39fac148ece2b076ce877ab4f316aefb8027273",
+      "contentHash": "a5c03fdff3ebf318289ccd09b1e0178f100f8fc2f53eb0295c0b049e225ca133",
+      "sources": [
+        {
+          "stageId": "frame",
+          "outputId": "9390d233-b767-4892-8431-7ef99383ba1a",
+          "outputDigest": "1d4f2ab98730ebb40cdd6bd701e63bc5c0e63721df2212d4ae7d2f87757dd29a",
+          "pinnedSkills": [
+            {
+              "stableId": "S064",
+              "version": "1.0.0"
+            }
+          ]
+        },
+        {
+          "stageId": "prioritize",
+          "outputId": "f3f81733-e09a-45f1-bb6e-c56d38e14741",
+          "outputDigest": "90004cb8b8a369ee2604b43797097bdef0bab39501e2fdd9f8b68b65bc6060bc",
+          "pinnedSkills": [
+            {
+              "stableId": "S068",
+              "version": "1.0.0"
+            }
+          ]
+        },
+        {
+          "stageId": "draft",
+          "outputId": "ee643beb-7f23-4e3e-ab47-1d7eeb9540b5",
+          "outputDigest": "5b3bd14a51bd6eb93280f58d5ab5b895a467059083cda138a92e17b8c60b74fe",
+          "pinnedSkills": [
+            {
+              "stableId": "S067",
+              "version": "1.0.0"
+            }
+          ]
+        },
+        {
+          "stageId": "revise",
+          "outputId": "36aad05c-d536-46b1-a0f3-619c0509b107",
+          "outputDigest": "ed09d28d81f440e847cc11440e1d231cec023cad22a2eab9e5f59b5130b04fa2",
+          "pinnedSkills": [
+            {
+              "stableId": "S067",
+              "version": "1.0.0"
+            }
+          ]
+        },
+        {
+          "stageId": "kpi",
+          "outputId": "495230b7-5b03-4a80-998e-0138d3f338b3",
+          "outputDigest": "495b0fd4b4237d919a5264254ce89e06e32b20bb1eb9941684cf3312aa40f1f9",
+          "pinnedSkills": [
+            {
+              "stableId": "S162",
+              "version": "1.0.0"
+            }
+          ]
+        }
+      ]
+    },
+    "artifactId": "art-09abb9ad-ac9d-44ca-acc8-04f8ceccca8e",
+    "versionId": "ver-d5ee8923-5ae0-42f0-be28-709378c26e1c",
+    "versionNumber": 1,
+    "contentHash": "a5c03fdff3ebf318289ccd09b1e0178f100f8fc2f53eb0295c0b049e225ca133",
+    "currentHeadVersion": 2
+  },
+  "originalFile": {
+    "artifactId": "art-09abb9ad-ac9d-44ca-acc8-04f8ceccca8e",
+    "versionId": "ver-d5ee8923-5ae0-42f0-be28-709378c26e1c",
+    "versionNumber": 1,
+    "contentHash": "a5c03fdff3ebf318289ccd09b1e0178f100f8fc2f53eb0295c0b049e225ca133",
+    "markdown": "# PRD：新用户在首次导入时流失：（修订）\n\n## 问题陈述\n新用户在首次导入时流失：客户反馈导入太难\n来源：kb:survey-2026-q3#12、ticket:4411；置信度：medium\n\n## 需求\n- REQ-1 [must] 提供三种导入模板\n- REQ-2 [should] 导入失败时给出可操作的修复提示（绑定 KPI-1）\n\n## 衡量指标\n- KPI-1 首次导入成功率：7 天内完成首次导入的新用户 / 新注册用户\n"
+  },
+  "scope": "real HTTP/PG/ObjectStore; later version appended through materializeArtifact test fixture, not a browser edit or new human approval"
+}

@@ -1,0 +1,45 @@
+{
+  "goal": "GOAL-64",
+  "originalRoles": 64,
+  "originalSkills": 200,
+  "runtimeSourceRoles": 7,
+  "verifiedCandidateRolesAtStart": 23,
+  "developmentCoverageAtStart": {
+    "numerator": 30,
+    "denominator": 64,
+    "percent": 46.875
+  },
+  "formalAcceptance": {
+    "numerator": 0,
+    "denominator": 64,
+    "percent": 0
+  },
+  "S067": {
+    "newIndependentAuthorizedReferenceAvailable": false,
+    "searchRepeated": false,
+    "G3G5Passed": false,
+    "productionPinsChanged": false
+  },
+  "W029": {
+    "reviewVersionKind": "immutable stage-output review coordinate, not preallocated artifact_versions ID",
+    "fileVersionAllocatedAfterApproval": true,
+    "normalProductEditThenReapprovalBrowserVerified": false,
+    "realModelQualityVerified": false
+  },
+  "W030": {
+    "readonlyP0ComponentAdded": true,
+    "registeredPositiveContentExecutor": false,
+    "prototypeFinalVersionBinding": false,
+    "teamEstimation": false,
+    "boardWrite": false
+  },
+  "D005": {
+    "capacityEquivalenceChanged": false,
+    "imagePullBuildOrRunAttempted": false
+  },
+  "loop": {
+    "existingSingleAutomationEnabledOnRead": true,
+    "duplicated": false,
+    "historyOrDeliveryNotInferred": true
+  }
+}

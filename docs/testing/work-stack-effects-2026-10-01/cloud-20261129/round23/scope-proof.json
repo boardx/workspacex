@@ -1,0 +1,81 @@
+{
+  "baselineCommit": "2d9c2a2756a7094aa7ae11b90d646065e77bffa1",
+  "frozenApplicationCommit": "28313746db0822ed1cddee6ff293bdc31f2e29d1",
+  "unchangedAuthorityAndPins": [
+    {
+      "path": "apps/api/src/domain/agent/official-role-skill-coordinates.generated.ts",
+      "sha256": "c8c5f7469b1a83a6aa6dd46f148b72096f0c6fb217310a3bd620043faf12646b"
+    },
+    {
+      "path": "apps/api/src/domain/agent/official-role-packs.ts",
+      "sha256": "a27971cb8f9720a37da4d2afdba951f15eb10b4f97a95f7366131be20ab4e68a"
+    },
+    {
+      "path": "apps/api/src/application/identity/authorize.ts",
+      "sha256": "b509c9b5ce75a48296a98b7fbfcc566cf3105cf566a007a55a95ece9c638aff7"
+    },
+    {
+      "path": "pnpm-lock.yaml",
+      "sha256": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+    }
+  ],
+  "newNativeCandidates": {
+    "D058": "work-stack/D058/lease-cashflow@1.0.0",
+    "D059": "work-stack/D059/energy-intervals@1.0.0"
+  },
+  "normalFileEditReapprovalBrowserVerified": false,
+  "S067NewQualificationVerified": false,
+  "W030PositiveFullJourneyVerified": false,
+  "D005Retried": false,
+  "firstApplicationFreeze": "2e77d24c9077223592a35177573656e619fd672d",
+  "hardeningAfterFirstBrowser": {
+    "issue": "bound preview assembly errors currently escape before stage work failure accounting",
+    "action": "normal bounded retry/failure accounting without changing StopRun, permission or lease control flow",
+    "patchPreparedOnly": "/tmp/r23-preview-hardening.py",
+    "applicationSourceChangedDuringBrowser": false,
+    "status": "implemented and tested at 28313746:42/42 components,12/12 browser,API typecheck/lint exit0"
+  },
+  "refusalDisclosureFix": "central exception filter validates each new contract ErrorCode; 403 policy and principals unchanged",
+  "applicationChangesAfterFinalFreeze": "",
+  "frozenChangedFileHashes": {
+    "apps/api/src/application/energy-candidates/ports.ts": "42ce3ae41640635d763645cdfadd2fdf31fa6090e2ffb589989961b135d558ca",
+    "apps/api/src/application/lease-candidates/ports.ts": "eeeabe7e3308e27161df02fe10950f664b2aabe5180cef7f6d4677bb950ffff6",
+    "apps/api/src/application/work-content/approved-prd-handoff.ts": "91c106e1a890d0013520d35e3c1ca527e8910437ba247c6eb4701ec0f61c1740",
+    "apps/api/src/application/work-content/get-content-instance-output.ts": "e959f706fa5351e89c995eb2fc8490371ceeba8c7e8b4f15725e3012ef2cf5f3",
+    "apps/api/src/application/work-content/prd-publication.ts": "d0ce3583ff4a45cfa544881953d7b2ef2f129728d1f598d39ef2823520a2dbfc",
+    "apps/api/src/application/workflow/gate-commands.ts": "abcbe6d78272d5242a03ec2962eb4b52b45bee88025d24c944ca48727d4e83b2",
+    "apps/api/src/application/workflow/human-gate-state.ts": "da6320427bc5f59a0b6d571d9a551699b44494a1a04abe27bd51b03158fc9517",
+    "apps/api/src/application/workflow/instance-projection.ts": "b148583096809d16b58fa50bf35b958482c5f286fb597e8b13100643804e5b18",
+    "apps/api/src/application/workflow/run-instance.ts": "e5653260b2b2cee3d46cce056842beaf77b1c71e3e246d97bc60ea4075cf76ef",
+    "apps/api/src/domain/work-content/energy-intervals.ts": "905e1379a9299243d52d000acca2f9ce6e4ba1e1a5b8014d37ea4ea8534a4f99",
+    "apps/api/src/domain/work-content/lease-cashflow.ts": "c263d1b1174525c3688cbb60fa1900002bf61b35efb35ba02de85d62e430026e",
+    "apps/api/src/infrastructure/work-content/pg-energy-candidates.ts": "61dfc40316705d1a81093ed96aa007017a060ccdc200b117db04e6ddc947b6d2",
+    "apps/api/src/infrastructure/work-content/pg-lease-candidates.ts": "1ebc49b83572c9c45f8e2613615808121a315768efdbf0290a4c80b184e1d0c0",
+    "apps/api/src/infrastructure/workflow/problem-to-prd-graph.ts": "52d0b5890006e48767b48f41561e513753c8803a9581a5d23760b0f0c353c16b",
+    "apps/api/src/infrastructure/workflow/workflow-graph-registry.ts": "d71a7dafc95230e2c26892c7a57ff67081f9df934d846027e9f1d73f761d3842",
+    "apps/api/src/interface/controllers/energy-candidates.controller.ts": "ee79d058b34edc48aaab9075f04ed236f610b4fa21c0f6d415cb50fe2248c91e",
+    "apps/api/src/interface/controllers/lease-candidates.controller.ts": "49f83412d4542a34b964e3bcb47a4d3bdf840a024aae7b88b8bf5b82a4f893b0",
+    "apps/api/src/interface/filters/all-exceptions.filter.ts": "04a063b8029c3be2fb47c96cb3da627af9e6018d9ec8805ca76ed9c090009f17",
+    "apps/api/src/kernel.module.ts": "c411ff331344226dda2c3545274f3831a6f3811b42da6cd2ee7414737a316965",
+    "apps/api/tests/files/energy-candidates-http.test.ts": "0b0e4e8f7f5f82890ed4f53fb301109f17d11215cb460930fcb2ea458b510463",
+    "apps/api/tests/files/lease-candidates-http.test.ts": "e5c986d3f1d2c85e0db7873e8f7ac05240ce7bbcde003449a9a59655fb8f4601",
+    "apps/api/tests/support/r23-business-samples.ts": "4a9537655dbae9883c0177db930c2af3ddf75370baeee14e72ac334874ad4a23",
+    "apps/api/tests/work-content/energy-intervals.test.ts": "fdcef392b3da96093ab06b4c86259674d8f317985ff13797883d4a50fc37bc49",
+    "apps/api/tests/work-content/lease-cashflow.test.ts": "15333446980e9e75227cba57ef0d12eff52f49d1ee0c3b64f01ae97155e783e5",
+    "apps/api/tests/work-content/prd-approval-readback.test.ts": "ac3b8c09cfff91831ea375520c132bbf710841a9597c06179c16427284b72d53",
+    "apps/api/tests/work-content/problem-to-prd-e2e.test.ts": "dfbada82a3a8494e6233f582d38b3f8926207601e5ec9e044c49c62a421f890c",
+    "apps/api/tests/workflow/human-gate-approve-deny.test.ts": "a1db90f1c5a7adb4f5b031c95d8eccb361ca8bb02cc8b04de24ed97b807c01a0",
+    "apps/api/tests/workflow/stage-attempts-exhausted.test.ts": "14fa668b5527328872c4719f4359af26542bef409502b01487b324d2b4d20ff6",
+    "apps/web/app/work-stack/energy/page.tsx": "152aec4fdfca6c04ce2f12d2ef45e7383ca9e874052e2bcff09f63ae8080e8cb",
+    "apps/web/app/work-stack/lease/page.tsx": "fe01444871ae3bae5d8ca3c49a1c49795012a0fc8b89bfd83fa5dc47290cf5f3",
+    "apps/web/components/admin/organization-ai-catalog.tsx": "dff77802e854b8838d03991b62737ded31d0cb4c3fc4b98d8caee32618638737",
+    "apps/web/components/workflow/workflow-output-viewer.tsx": "da718487c56b1c37b18bd3848caf8a6cb0bedd0735c0fcd5116a3ebee4527a16",
+    "apps/web/e2e/energy-candidate-journey.spec.ts": "9371fe942839ff7b13c37dba3a4916ca8686b035ecc70c65d002cf5d4c91902b",
+    "apps/web/e2e/lease-candidate-journey.spec.ts": "6bdbb95c003190aad3e75ce7c6517c084eb35e5fb5c33f099d444f23eb7a6128",
+    "apps/web/e2e/w029-member-journey.spec.ts": "92962fb0dfc0d75b8cb5ce1e8012b1b7ab83a6ee4032fa088e76e5bf4bd1fe0d",
+    "apps/web/playwright.work-stack-r23.config.ts": "aee90f33f359d9e46bf3a475d54199bfb07ae2e21afd6be4ac522059fdb46896",
+    "packages/contracts/src/energy-candidates.ts": "2469242753eb8baf284ef74d2953dddc3df0360cd54b49126bf1dcf4dcdd0102",
+    "packages/contracts/src/lease-candidates.ts": "ff0f4b93ee955fee7c2a81e9d354f7e6fd51f7ec1b5d6dc542e680cff1f41531",
+    "packages/contracts/src/work-content.ts": "0a7446459d2fefe4cefeab9adcb657c47aaf864e09756cd96213f887b965739a"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "at": "2026-11-29T13:48:03.690856+00:00",
+  "removedOnlyOwnedGeneratedPaths": [
+    "/workspace/.tooling/cache/workspacex-r23-next-cache",
+    "/workspace/.tooling/cache/workspacex-r23b-next-cache",
+    "/workspace/workspacex/apps/web/.next-work-stack-browser"
+  ],
+  "cleanupExit": 0,
+  "preconditions": "cleanup-preconditions.json",
+  "generatedNextIncludeRestored": true,
+  "applicationDiffAfterFreeze": false,
+  "protectedBranchSha": "12390756e732057dd459030f4bd5ba6fe3614e76",
+  "noPushMergeDeployOrMac": true
+}

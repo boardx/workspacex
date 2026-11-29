@@ -1,0 +1,7 @@
+{
+  "at": "2026-11-29T13:45:16.649900+00:00",
+  "containers": [],
+  "activeTestsOrServers": [],
+  "head": "28313746db0822ed1cddee6ff293bdc31f2e29d1",
+  "scope": "final browser and component invocations returned exit0; only own generated Next outputs/caches will be removed"
+}

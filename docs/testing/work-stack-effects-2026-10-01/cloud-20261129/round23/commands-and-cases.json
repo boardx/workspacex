@@ -1,0 +1,135 @@
+{
+  "baselineCommit": "2d9c2a2756a7094aa7ae11b90d646065e77bffa1",
+  "testedCommit": "28313746db0822ed1cddee6ff293bdc31f2e29d1",
+  "browserCommit": "28313746db0822ed1cddee6ff293bdc31f2e29d1",
+  "commands": [
+    {
+      "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round23/components.sh",
+      "exit": 0,
+      "passed": 42,
+      "total": 42,
+      "files": 10
+    },
+    {
+      "command": "pnpm --filter @repo/api typecheck",
+      "exit": 0
+    },
+    {
+      "command": "pnpm --filter web typecheck",
+      "exit": 0,
+      "scope": "preflight before API-only opt-in flag; final browser runs Next compile/typecheck against freeze"
+    },
+    {
+      "command": "pnpm --filter @repo/api lint",
+      "exit": 0
+    },
+    {
+      "command": "./init.sh",
+      "exit": 0,
+      "scope": "fast path; not full monorepo proof"
+    },
+    {
+      "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round23/browser-executed-with-seed.sh",
+      "exit": 0,
+      "passed": 12,
+      "failed": 0,
+      "skipped": 0,
+      "flaky": 0,
+      "files": 11,
+      "setupAssertionsCountedAsCases": false
+    },
+    {
+      "command": "node docs/testing/work-stack-effects-2026-10-01/roles/generate-baseline.mjs --check",
+      "exit": 0
+    },
+    {
+      "command": "node docs/testing/work-stack-effects-2026-10-01/skills-all/generate-inventory.mjs --check",
+      "exit": 0,
+      "scope": "inventory consistency, not 200 new Runtime executions"
+    },
+    {
+      "command": "./init.sh",
+      "exit": 0,
+      "scope": "final fast path, not full monorepo verification"
+    }
+  ],
+  "browserStatus": "PASS",
+  "controlledUpstream": true,
+  "newQualifiedSkills": 0,
+  "formalRoles": 0,
+  "firstFreeze": "2e77d24c9077223592a35177573656e619fd672d",
+  "firstBrowser": {
+    "exit": 1,
+    "passed": 10,
+    "failed": 1,
+    "notRun": 1,
+    "reason": "D058 refusal reasonCode omitted by central exception filter; fixed both new contracts, no assertion relaxation",
+    "evidence": "first-failure/browser-summary.json"
+  },
+  "browserCases": [
+    {
+      "title": "D005 has no authorized CRM tools; member boundary and refresh preserve the gap",
+      "project": "release-sales-boundary",
+      "status": "passed"
+    },
+    {
+      "title": "D003 refuses W001 without creating an instance or charging the funded member",
+      "project": "release-research",
+      "status": "passed"
+    },
+    {
+      "title": "D002 W001 v3: pinned Skill stages, independent review, saved brief and refresh; distribution held",
+      "project": "release-research",
+      "status": "passed"
+    },
+    {
+      "title": "W029 direct role launch: real grants, four real approval confirmations, persisted PRD and reload",
+      "project": "release-product",
+      "status": "passed"
+    },
+    {
+      "title": "D003 funded ordinary member W029: existing initiator gates, immutable PRD, method coordinates and other-member isolation",
+      "project": "r21-member-revise",
+      "status": "passed"
+    },
+    {
+      "title": "D051 candidate: independent debt-service coverage and covenant headroom, changed declared input and explicit unknown, immutable readback and denial",
+      "project": "r21-credit",
+      "status": "passed"
+    },
+    {
+      "title": "D052 candidate: independent discounted annual cash flow scenarios, changed declared input and explicit unknown, immutable readback and denial",
+      "project": "r21-valuation",
+      "status": "passed"
+    },
+    {
+      "title": "W030 normal member entry persists missing-executor failure, offers no false plan and survives refresh",
+      "project": "r22-w030-unavailable",
+      "status": "passed"
+    },
+    {
+      "title": "D053 candidate: independent loss distribution and quantile, changed declared input and explicit unknown, immutable readback and denial",
+      "project": "r22-riskquant",
+      "status": "passed"
+    },
+    {
+      "title": "D057 candidate: independent earned value and efficiency scenario, changed declared input and explicit unknown, immutable readback and denial",
+      "project": "r22-construction",
+      "status": "passed"
+    },
+    {
+      "title": "D058 candidate: dated rental cashflow, changed declared input and explicit unknown, immutable readback and denial",
+      "project": "r23-lease",
+      "status": "passed"
+    },
+    {
+      "title": "D059 candidate: interval energy and price arithmetic, changed declared input and explicit unknown, immutable readback and denial",
+      "project": "r23-energy",
+      "status": "passed"
+    }
+  ],
+  "browserArtifacts": {
+    "traces": 12,
+    "pngFilesIncludingAttachmentCopies": 207
+  }
+}
