@@ -10,9 +10,9 @@
 
 如果你的电脑已经正常运行 WorkspaceX，模型与 Agent 也已配置可用，可以在该实例启用 AIDT，继续使用原有账号、小组数据、模型配置和启动方式。无需为此改用下文会退出清理的独立工程验收栈，也不要把云端配置或密钥复制到 `aidt:local`。
 
-1. 使用包含本轮 AIDT 实现、`aidt-methods` 与 `aidt-project-summary` 两个不可变包的交付版本；本版实际坐标以 API 的 `aidt-module.ts` 及包内清单为准。在现有 API 启动配置中设置 `ENABLE_AIDT_MODULE=1`（精确值 `true` 也可），保留原有模型、Agent、数据库等配置，按原来的方式正常重启 API。
-2. 正常 API 进程默认会在启动后沿已有平台目录流程，将两包幂等导入并发布到 `org-platform`。该流程要求随包文件可读、现有种子数据库配置正常；已打包实例继续使用其实际 `SKILL_STARTER_PACK_ROOT`。若原实例显式设置 `KERNEL_PLATFORM_SKILL_SELFHEAL=off`，则由它既有的 owner 初始化流程准备平台目录，不能仅凭开关认定已装好。WorkspaceX Local 就是在 owner 阶段执行该初始化；其 default profile 会关闭 AIDT，持久 AIDT 本机入口应使用下文的 `aidt:local`，不能假定普通 Local 自动继承父终端的模块开关。
-3. 在现有 Web **构建期**设置 `NEXT_PUBLIC_ENABLE_AIDT=1`，再按原有 WorkspaceX 构建和启动方式更新 Web。Next 已构建的公共开关不会因只修改运行环境并重启而改变。如需全局成员文字，同时配置独立的 API `ENABLE_PROJECT_MEMBER_CHAT=1` 和 Web 构建期 `NEXT_PUBLIC_ENABLE_PROJECT_MEMBER_CHAT=1`。这些开关不增加成员权限、模型额度或钱包余额。
+1. 使用包含 AIDT 的当前 WorkspaceX 版本，并按现有流程更新 API 和 Web。AIDT 默认启用，旧版 `ENABLE_AIDT_MODULE` 和 `NEXT_PUBLIC_ENABLE_AIDT` 无需设置。
+2. 平台初始化会将已验证的 AIDT 技能包幂等发布到 `org-platform`。包坐标以 API 的 `aidt-module.ts` 和包清单为准。打包实例沿用实际的 `SKILL_STARTER_PACK_ROOT`。若禁用 `KERNEL_PLATFORM_SKILL_SELFHEAL`，由实例现有的 owner 初始化流程准备平台目录。
+3. 全局成员文字使用独立的 API 和 Web 运行控制。现有登录、组织和项目权限继续生效。
 4. 使用原实例地址登录、选择所属组织，再打开该地址下的 `/aidt`。按现有权限“新建小组空间”或进入已加入的小组。各步教学对话会从当前身份实际可见的平台技能目录中自动挂载本步 Skill；报告入口挂载 `dt-summarize-project`，不要求学生逐个手动安装，也不会另建 Agent 或更改原模型选择。
 5. 已有对话保留原来的固定技能版本。目录确有新版时，页面显示“使用新版另开本步对话”；准备成功后点“打开新版对话（新标签页）”，原消息与未发送内容保留。不要用刷新来替代这个版本切换动作。
 
@@ -201,7 +201,7 @@ doctor 不发模型请求；显式开发入口只导入模型白名单字段，�
 
 本轮额外提供8个双轮引导场景（强势成员、创意卡住、决策僵局、冲突与证据、AI草稿审阅、真实共情、隐私退出、包容性HMW），详见根目录下 `docs/evidence/aidt-native/facilitation-acceptance/README.md`。它们复用原生Chat和现有真实模型通道，需要先配置受控本机模型/Agent与专用测试账号；默认不付费运行。当前只有目录/采集器准备与未配置路径检查通过，真实模型行为仍未验收，不以2项skip或35项定向代码测试当作引导质量通过。现有V2界面、服务契约与已发布Skill保持原样。
 
-### 本轮新增功能的试用入口
+### 试用功能入口
 
 - 从第6步已保存的历史反思返回1–5步时，原生 Chat 可展开查看同一旧版的学习记录；读取失败有重试，不会用最新反思替换旧轮次。
 - 报告页先读取历史学习记录，再勾选审阅并追加章节。读取和追加不会自动共享保存；仍须主动保存。历史最多每步10份，读取失败或超出范围会标明，不称完整课程档案。

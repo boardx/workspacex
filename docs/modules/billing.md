@@ -11,11 +11,12 @@ remain available for existing payment notifications and Stripe renewal callbacks
 Existing subscribers retain their management link, including cancellation, even
 when new Stripe purchases are disabled.
 
-| Environment | BILLING_WECHAT_ENABLED | BILLING_STRIPE_ENABLED | Credentials |
-| --- | --- | --- | --- |
-| CN | true | false | Production WeChat; retain existing Stripe callback configuration |
-| US | false | true | Production Stripe |
-| devapp | true | true | Test Stripe resources and the dedicated development WeChat configuration |
+| Deployment | Purchase channels allowed by deployment policy |
+| --- | --- |
+| CN | WeChat |
+| US | Stripe with live-mode credentials |
+| devapp, `BILLING_CATALOG_MARKET=cn` or unset | WeChat and test-mode Stripe |
+| devapp, `BILLING_CATALOG_MARKET=us` | Test-mode Stripe |
 
 Both credentials and an enabled switch are required to advertise a channel.
 Unset or empty switches preserve the previous credential-based behavior for
