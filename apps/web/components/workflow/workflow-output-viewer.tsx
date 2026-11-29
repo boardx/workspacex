@@ -1,5 +1,6 @@
-import {PrdRevisionEditor} from "./prd-revision-editor";
 "use client";
+import {PrdRevisionEditor} from "./prd-revision-editor";
+
 /**
  * UC-WC-3 —— Workflow 实例产出页（PRD / 研究简报 / 数据需求说明）。
  *
