@@ -17,7 +17,7 @@ import type { LinearWorkflowGraph } from "./workflow-graph-registry";
 function stageWork(workflowId: string, stageId: string): StageWork {
   return async (exec) => {
     if (workflowId === "W027") throw new ContentStageUnavailableError("W027_legacy_graph_has_no_content_executor");
-    if (workflowId === "W030") throw new ContentExecutorNotConfiguredError("W030");
+    if (workflowId === "W030" || workflowId === "W002") throw new ContentExecutorNotConfiguredError(workflowId);
     return {
       label: `${workflowId}/${stageId}`,
       content: {

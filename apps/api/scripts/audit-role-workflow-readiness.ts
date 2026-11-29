@@ -1,0 +1,20 @@
+/** Read-only registration snapshot. Not admission, execution, Skill qualification or a second backlog. */
+import {writeFileSync} from 'node:fs';
+import {officialRoleWorkflowAllowlists} from '../src/domain/agent/official-role-packs';
+import {builtInWorkflowDefinitions,defaultWorkflowGraphs} from '../src/infrastructure/workflow/create-workflow-runtime';
+import {W001} from '../src/domain/work-content/definitions/W001';
+import {W009} from '../src/domain/work-content/definitions/W009';
+import {W003} from '../src/domain/work-content/definitions/shared/w003';
+import {W004} from '../src/domain/work-content/definitions/shared/w004';
+import {W052} from '../src/domain/work-content/definitions/operations/w052';
+import {W053} from '../src/domain/work-content/definitions/operations/w053';
+import {W055} from '../src/domain/work-content/definitions/operations/w055';
+import {W056} from '../src/domain/work-content/definitions/operations/w056';
+import {PRODUCT_LINE_WORKFLOWS,toRuntimeDefinition} from '../src/domain/work-content/product-workflow-definitions';
+const product=PRODUCT_LINE_WORKFLOWS.find(d=>d.workflowId==='W002')!;
+const modules=[W003,W004,W052,W053,W055,W056];
+const source=[...modules.map(d=>({id:d.workflowId,key:d.key,pins:d.stages.flatMap(s=>s.skills)})),... [W001,W009].map(d=>({id:d.id,key:d.key,pins:d.skillVersions})),{id:'W002',key:product.key,pins:toRuntimeDefinition(product).stages.flatMap(s=>s.skills)}];
+const definitions=builtInWorkflowDefinitions(),graphs=defaultWorkflowGraphs(),allowlists=officialRoleWorkflowAllowlists();
+const result={at:new Date().toISOString(),scope:'read-only actual allowlists and default registrations; no service start, model, permission change or qualification inference',roles:['D001','D007'].map(id=>({id,allowlist:allowlists[id],workflows:source.filter(w=>allowlists[id]!.includes(w.id)).map(w=>({...w,builtinPublishedCandidates:definitions.filter(d=>d.key===w.key).map(d=>d.version),defaultGraphRefs:graphs.filter(g=>g.graphRef.startsWith(w.key+':')).map(g=>g.graphRef)}))})),positiveJourneysAdded:0};
+writeFileSync(process.argv[2]!,JSON.stringify(result,null,2)+'\n');
+console.log(JSON.stringify(result.roles.map(r=>({id:r.id,workflows:r.workflows.map(w=>({id:w.id,registered:w.builtinPublishedCandidates,graphs:w.defaultGraphRefs}))}))));

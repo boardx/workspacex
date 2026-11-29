@@ -22,9 +22,9 @@ export function toLinearGraph(def: WorkContentWorkflowDefinition): LinearWorkflo
     stages: def.stages.map((s) => ({
       stageId: s.stageId,
       work: async () => {
-        // W006 needs real source-scoped capture/staging and human receipts. Pointers
+        // W006/W009 need real source-scoped execution and human receipts. Pointers
         // cannot stand in for a private draft, a Skill execution or confirmed knowledge.
-        if(def.id === "W006") throw new ContentExecutorNotConfiguredError("W006");
+        if(def.id === "W006" || def.id === "W009") throw new ContentExecutorNotConfiguredError(def.id);
         return ({
         label: s.title,
         content: { workflowId: def.id, stageId: s.stageId, skills: s.skills.map((id) => ({ skillId: id, semanticVersion: versions.get(id) })) },
