@@ -1,0 +1,98 @@
+{
+  "head": "c657dfdfa7d93542fd992dc8aa2ad3f92c387fa9",
+  "scope": "read-only current source; no runtime/DB/role journey or qualification execution",
+  "hits": {
+    "digestConfig": [
+      {
+        "path": "apps/api/src/domain/work-content/definitions/shared/w004.ts",
+        "line": 22,
+        "source": "required: [\"digestConfigRef\"],"
+      },
+      {
+        "path": "apps/api/src/domain/work-content/definitions/shared/w004.ts",
+        "line": 24,
+        "source": "digestConfigRef: { type: \"string\" },"
+      }
+    ],
+    "digest_owner": [
+      {
+        "path": "apps/api/src/domain/work-content/definitions/shared/w004.ts",
+        "line": 44,
+        "source": "stage(\"review_digest\", \"H1 周报审阅（P4 前）\", { sideEffect: \"none\", gate: { roles: [\"digest_owner\"], selfApproval: true } }),"
+      }
+    ],
+    "process_owner": [
+      {
+        "path": "apps/api/src/domain/work-content/definitions/operations/w055.ts",
+        "line": 54,
+        "source": "gate: { roles: [\"process_owner\"], selfApproval: true },"
+      },
+      {
+        "path": "apps/api/src/domain/work-content/definitions/operations/w055.ts",
+        "line": 59,
+        "source": "gate: { roles: [\"process_owner\"], selfApproval: true },"
+      },
+      {
+        "path": "apps/api/src/domain/work-content/definitions/operations/w055.ts",
+        "line": 65,
+        "source": "gate: { roles: [\"process_owner\", \"budget_owner\"] },"
+      },
+      {
+        "path": "apps/api/src/domain/work-content/definitions/operations/w055.ts",
+        "line": 74,
+        "source": "gate: { roles: [\"process_owner\"], selfApproval: true },"
+      },
+      {
+        "path": "apps/api/src/domain/work-content/definitions/operations/w055.ts",
+        "line": 79,
+        "source": "gate: { roles: [\"document_controller\", \"process_owner\"], selfApproval: true },"
+      }
+    ],
+    "processOwnerRole": [
+      {
+        "path": "apps/api/src/domain/work-content/definitions/operations/w055.ts",
+        "line": 26,
+        "source": "required: [\"mode\", \"processKey\", \"processName\", \"processOwnerRole\", \"policyRef\"],"
+      },
+      {
+        "path": "apps/api/src/domain/work-content/definitions/operations/w055.ts",
+        "line": 38,
+        "source": "processOwnerRole: { type: \"string\" },"
+      }
+    ],
+    "capture-followups": [],
+    "draft-not-sent": []
+  },
+  "sources": [
+    {
+      "path": "apps/api/src/domain/work-content/definitions/shared/w004.ts",
+      "sha256": "e579a6afa446ac16a7f3f54a09c6c07d39fa4b28cbb2e07eccf4016b19713571"
+    },
+    {
+      "path": "apps/api/src/domain/work-content/definitions/operations/w055.ts",
+      "sha256": "21b881c42b557a63905c039f68ab16b8a354e684f976d22e1c2ff6be83b36666"
+    },
+    {
+      "path": "apps/api/src/application/digest-intake/contract.ts",
+      "sha256": "2120a1bc532edba5813ec168ea8b0efb5cc95ecfd5f40505b506fc282750dbc2"
+    },
+    {
+      "path": "apps/api/src/infrastructure/work-content/pg-digest-intake-drafts.ts",
+      "sha256": "758727604145c1d9d41e0eeb3a9a4de09095b23ac2d04d31a789f0254ce0462d"
+    },
+    {
+      "path": "apps/api/src/application/knowledge-graph/ingest-project-evidence.ts",
+      "sha256": "5edbacd6e564979fdb7f37c5f54fccbba3e7fe3a2ed649d0c1a8c4ba2e695afb"
+    },
+    {
+      "path": "requirements/work-stack-v2/workflows/W006-knowledge-capture-loop.md",
+      "sha256": "49eb1864394c7e1b4fb496208fad5b8228d9cdfc2d67bf55dcce61084026c122"
+    },
+    {
+      "path": "apps/api/src/infrastructure/workflow/create-workflow-runtime.ts",
+      "sha256": "6f4a5b6da0b7a3e86cde50bd064196f3191c6857a3820b1b344be6876361b82c"
+    }
+  ],
+  "finding": "Matching role names are declarative workflow metadata, not native owner authority records. W004 preparation is explicitly file authorship only and not mounted to public endpoint. W006 followups have no native executable/persistence binding found.",
+  "limitations": "Text search alone is not a proof of absence in all systems; current default composition and existing source contracts are the available authority. No external tenant or owner service was queried."
+}

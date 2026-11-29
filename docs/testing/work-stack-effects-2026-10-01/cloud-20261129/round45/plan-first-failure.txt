@@ -1,0 +1,1 @@
+Execution-plan check exit1: 节点S3标blocked却没写 %% blocked S3 原因。补准确材料阻塞后重跑，不属于产品/资格测试失败。

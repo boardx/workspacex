@@ -1,0 +1,38 @@
+{
+  "baselineAndFrozenSource": "c657dfdfa7d93542fd992dc8aa2ad3f92c387fa9",
+  "branchMutationScope": "canonical backlog plus read-only R45 evidence only",
+  "applicationCodeChanged": false,
+  "checks": {
+    "gitStatusInitial": "clean",
+    "sourceDiffExit": 0,
+    "diffCheckExit": 0,
+    "planFirstExit": 1,
+    "planFinalExit": 0,
+    "sourceInspectionExit": 0
+  },
+  "newProductTestsRun": false,
+  "newServicesStarted": false,
+  "newPositiveJourneys": 0,
+  "deliveryBranch": "conditions insufficient: unique next external material, explicitly allowed in R45 delegation",
+  "requiredMaterial": "R45-M1: authoritative W004 configuration-owner/reviewer binding contract plus synthetic mapping/revocation expectation; no production credentials",
+  "goalState": "blocked, not passing",
+  "progress": {
+    "development": [
+      64,
+      64,
+      100
+    ],
+    "controlledPositive": [
+      60,
+      64,
+      93.75
+    ],
+    "formal": [
+      0,
+      64,
+      0
+    ],
+    "isComplete": false
+  },
+  "allAuthorizedEngineeringExhausted": false
+}
