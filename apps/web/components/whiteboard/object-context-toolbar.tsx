@@ -5,10 +5,11 @@ import { Bold, Italic, AlignLeft, ChevronRight, Copy, Trash2, Link2, MessageCirc
 import { STICKY_COLOR_PRESETS, type StickyVariant, type TextAttributes, type TextStylePreset, type WhiteboardObject } from "@repo/whiteboard-core";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useI18n } from "@/lib/i18n/provider";
 import { BOARD_FILL_COLORS } from "./board-color-palette";
 import { BoardColorSwatches } from "./board-appearance-controls";
 import { BoardToolPopover } from "./board-tool-popover";
-import { BoardTextFormatControls } from "./board-text-format-controls";
+import { BOARD_TEXT_STYLE_PRESETS, BoardTextFormatControls } from "./board-text-format-controls";
 import { BoardSelectedObjectPanel } from "./board-selected-object-panel";
 import { toBoardFabricObjects } from "./whiteboard-fabric-projection";
 
@@ -49,13 +50,13 @@ interface ObjectContextToolbarProps {
   onFutureAction: (kind: "comment" | "ai") => void;
 }
 
-const PRESETS: Array<{ value: TextStylePreset; label: string }> = [{ value: "title", label: "标题" }, { value: "heading", label: "一级标题" }, { value: "subheading", label: "二级标题" }, { value: "body", label: "正文" }, { value: "caption", label: "说明" }];
 const REACTIONS = ["👍", "❤️", "🎉", "❓"];
 const STICKY_SIZE_PRESETS = [{ id: "s", label: "S", width: 144, height: 144 }, { id: "m", label: "M", width: 180, height: 180 }, { id: "l", label: "L", width: 240, height: 200 }] as const;
 
 const OBJECT_LABELS: Record<WhiteboardObject["kind"], string> = { sticky: "便利贴", text: "文字", rectangle: "形状", ellipse: "形状", frame: "Frame", group: "组合", connector: "连接线", image: "图片", drawing: "绘图", extension: "对象" };
 
 export function ObjectContextToolbar({ editing=false,object, readOnly, objectActionsDisabled=readOnly, actorId, onStickyChange, onTextChange, onStyleChange, onExperienceChange, onGeometryChange, onClose, onViewText, onFutureAction, actions, onDuplicate, onDelete, panelRef, floatingStyle }: ObjectContextToolbarProps) {
+  const { t } = useI18n();
   const thinking = record(object.extensionData?.thinkingInput), text = record(thinking.text);
   const paper = toBoardFabricObjects([object])[0];
   const formatText: Partial<TextAttributes> = { ...text,
@@ -69,6 +70,12 @@ export function ObjectContextToolbar({ editing=false,object, readOnly, objectAct
   const experience = readObjectExperience(object);
   const [tagDraft, setTagDraft] = useState(""), [linkUrl, setLinkUrl] = useState(experience.linkPreview?.url ?? ""), [linkTitle, setLinkTitle] = useState(experience.linkPreview?.title ?? ""), [linkDescription, setLinkDescription] = useState(experience.linkPreview?.description ?? "");
   const [expandRequest, setExpandRequest] = useState(0);
+  const restoreMetadataDraft = () => {
+    setTagDraft("");
+    setLinkUrl(experience.linkPreview?.url ?? "");
+    setLinkTitle(experience.linkPreview?.title ?? "");
+    setLinkDescription(experience.linkPreview?.description ?? "");
+  };
   useEffect(() => { setTagDraft(""); setLinkUrl(experience.linkPreview?.url ?? ""); setLinkTitle(experience.linkPreview?.title ?? ""); setLinkDescription(experience.linkPreview?.description ?? ""); }, [object.id, experience.linkPreview?.url, experience.linkPreview?.title, experience.linkPreview?.description]);
   const addTag = () => { const tag = tagDraft.trim().slice(0, 32); if (!tag || experience.tags.includes(tag) || experience.tags.length >= 20) return; onExperienceChange({ ...experience, tags: [...experience.tags, tag] }); setTagDraft(""); };
   const toggleReaction = (emoji: string) => { const actors = experience.reactions[emoji] ?? [], active = actors.includes(actorId); onExperienceChange({ ...experience, reactions: { ...experience.reactions, [emoji]: active ? actors.filter((id) => id !== actorId) : [...actors, actorId] } }); };
@@ -92,7 +99,7 @@ export function ObjectContextToolbar({ editing=false,object, readOnly, objectAct
       </BoardToolPopover>
     </div> : object.kind === "text" ? <div data-testid="board-widget-quick-format" className="flex items-center gap-0.5"><BoardToolPopover hideTitle label="文字样式" trigger={<Button data-testid="board-inspector-text" size="icon" variant="ghost" className="h-11 w-11" aria-label="文字样式" title="文字样式">Aa</Button>}><BoardTextFormatControls text={formatText} disabled={locked} onChange={onTextChange} /></BoardToolPopover></div> : <div data-testid="board-widget-quick-format" className="flex items-center gap-1">{(["rectangle", "ellipse", "frame"] as const).includes(object.kind as "rectangle" | "ellipse" | "frame") ? <BoardToolPopover label="形状填充色" trigger={<Button size="icon" variant="ghost" className="h-11 w-11" aria-label="对象填充颜色" title="填充颜色"><span className="h-5 w-5 rounded-full border border-border" style={{ backgroundColor: object.style.fill ?? STICKY_COLOR_PRESETS.white }} /></Button>}><BoardColorSwatches colors={BOARD_FILL_COLORS} label="对象填充颜色" testId="board-object-fill-color" value={object.style.fill ?? STICKY_COLOR_PRESETS.white} disabled={locked} onChange={(fill) => onStyleChange?.({ ...object.style, fill })} /></BoardToolPopover> : <span className="px-2 text-11 text-muted-foreground">{typeLabel}</span>}</div>}
     <Button size="icon" variant="ghost" className="h-11 w-11 shrink-0" aria-label="评论" title="评论" onClick={() => onFutureAction("comment")}><MessageCircle className="h-4 w-4" /></Button>
-    {onDuplicate ? <Button size="icon" variant="ghost" className="ml-auto h-11 w-11 shrink-0" aria-label="复制对象" title="复制对象" disabled={objectActionsLocked} onClick={onDuplicate}><Copy className="h-4 w-4" /></Button> : null}
+    {onDuplicate ? <Button variant="ghost" className="ml-auto h-11 min-w-11 shrink-0 gap-1.5 px-0 lg:px-2.5" aria-label={t("englishCleanup.boardMenuDuplicateObject")} title={t("englishCleanup.boardMenuDuplicateObject")} disabled={objectActionsLocked} onClick={onDuplicate}><Copy className="h-4 w-4 shrink-0" /><span className="hidden text-12 lg:inline">{t("englishCleanup.boardMenuDuplicate")}</span></Button> : null}
     {onDelete ? <Button size="icon" variant="ghost" className="h-11 w-11 shrink-0 text-destructive" aria-label="删除对象" title="删除对象" disabled={objectActionsLocked} onClick={onDelete}><Trash2 className="h-4 w-4" /></Button> : null}{overflowActions}
   </div>;
   return <BoardSelectedObjectPanel object={object} title={title} typeLabel={typeLabel} readOnly={locked} onClose={onClose} onGeometryChange={onGeometryChange} panelRef={panelRef} floatingStyle={floatingStyle} compactActions={compactActions} expandRequest={expandRequest} className={editing?"max-[1280px]:hidden":undefined}>
@@ -130,7 +137,7 @@ export function ObjectContextToolbar({ editing=false,object, readOnly, objectAct
       <div className="space-y-4 border-t border-border p-3">
     {object.kind === "sticky" ? <section className="space-y-3"><h3 className="text-13 font-semibold">内容调整</h3><label className="grid gap-1 text-12">自动调整<select data-testid="sticky-sizing" aria-label="便利贴尺寸模式" disabled={locked} value={typeof sticky.sizing === "string" ? sticky.sizing : "auto-height"} onChange={(event) => onStickyChange({ sizing: event.target.value as "auto-height" | "fixed" | "auto-size" })} className="h-10 rounded-control border border-input bg-card px-2"><option value="auto-height">自动高度</option><option value="fixed">固定尺寸</option><option value="auto-size">随内容调整</option></select></label></section> : null}
     {object.kind === "text" ? <BoardToolPopover label="文字样式" trigger={<Button variant="ghost" className="min-h-11 min-w-11" data-testid="board-inspector-text" aria-label="文字样式" title="文字样式">Aa</Button>}><div className="grid gap-3">
-      <label className="text-12">样式<select aria-label="文字样式" disabled={readOnly} value={typeof text.preset === "string" ? text.preset : "body"} onChange={(event) => onTextChange({ preset: event.target.value as TextStylePreset }, true)} className="ml-1 h-8 rounded-control border border-input bg-card px-2">{PRESETS.map((preset) => <option key={preset.value} value={preset.value}>{preset.label}</option>)}</select></label>
+      <label className="text-12">样式<select aria-label="文字样式" disabled={readOnly} value={typeof text.preset === "string" ? text.preset : "body"} onChange={(event) => onTextChange({ preset: event.target.value as TextStylePreset }, true)} className="ml-1 h-8 rounded-control border border-input bg-card px-2">{BOARD_TEXT_STYLE_PRESETS.map((preset) => <option key={preset.value} value={preset.value}>{preset.label}</option>)}</select></label>
       <label className="text-12">字体<select aria-label="字体" disabled={readOnly} value={typeof text.fontFamily === "string" ? text.fontFamily : "Noto Sans SC"} onChange={(event) => onTextChange({ preset: (text.preset as TextStylePreset) || "body", fontFamily: event.target.value })} className="ml-1 h-8 rounded-control border border-input bg-card px-2"><option>Noto Sans SC</option><option>Noto Serif SC</option><option>JetBrains Mono</option></select></label>
       <label className="text-12">字号<input aria-label="字号" type="number" min={8} max={200} disabled={readOnly} value={typeof text.fontSize === "number" ? text.fontSize : 18} onChange={(event) => onTextChange({ preset: (text.preset as TextStylePreset) || "body", fontSize: Number(event.target.value) })} className="ml-1 h-8 w-16 rounded-control border border-input bg-card px-2" /></label>
       <div className="flex gap-1"><Button size="sm" aria-label="粗体" aria-pressed={text.bold === true} disabled={readOnly} onClick={() => onTextChange({ preset: (text.preset as TextStylePreset) || "body", bold: text.bold !== true })}>B</Button><Button size="sm" aria-label="斜体" aria-pressed={text.italic === true} disabled={readOnly} onClick={() => onTextChange({ preset: (text.preset as TextStylePreset) || "body", italic: text.italic !== true })}>I</Button><Button size="sm" aria-label="下划线" aria-pressed={text.underline === true} disabled={readOnly} onClick={() => onTextChange({ preset: (text.preset as TextStylePreset) || "body", underline: text.underline !== true })}>U</Button></div>
@@ -140,7 +147,7 @@ export function ObjectContextToolbar({ editing=false,object, readOnly, objectAct
       <label className="text-12">列表<select aria-label="列表" disabled={readOnly} value={typeof text.list === "string" ? text.list : "none"} onChange={(event) => onTextChange({ preset: (text.preset as TextStylePreset) || "body", list: event.target.value as "none" | "bullet" | "number" })} className="ml-1 h-8 rounded-control border border-input bg-card px-2"><option value="none">无</option><option value="bullet">项目符号</option><option value="number">编号</option></select></label>
       <label className="col-span-full text-12">文字链接<Input aria-label="文字链接" disabled={readOnly} defaultValue={typeof text.link === "string" ? text.link : ""} placeholder="https://" onBlur={(event) => onTextChange({ preset: (text.preset as TextStylePreset) || "body", link: event.target.value || null })} /></label>
     </div></BoardToolPopover> : null}
-    <BoardToolPopover label="标签与链接" trigger={<Button variant="ghost" className="min-h-11 min-w-11" data-testid="board-inspector-metadata" aria-label="标签与链接" title="标签与链接"><Link2 className="h-4 w-4"/></Button>}>
+    <BoardToolPopover label="标签与链接" onOpenChange={open => { if (!open) restoreMetadataDraft(); }} trigger={<Button variant="ghost" className="min-h-11 min-w-11" data-testid="board-inspector-metadata" aria-label="标签与链接" title="标签与链接"><Link2 className="h-4 w-4"/></Button>}>
     <div className="grid gap-4">
       <div><div className="flex items-center gap-1 text-12 text-muted-foreground"><Tag className="h-3.5 w-3.5" />标签</div><div className="mt-1 flex flex-wrap gap-1">{experience.tags.map((tag) => <span key={tag} className="inline-flex items-center rounded-full bg-muted px-2 py-1 text-11">{tag}<button aria-label={`移除标签 ${tag}`} disabled={readOnly} onClick={() => onExperienceChange({ ...experience, tags: experience.tags.filter((item) => item !== tag) })}><X className="ml-1 h-3 w-3" /></button></span>)}</div><div className="mt-1 flex gap-1"><Input aria-label="新标签" disabled={readOnly} value={tagDraft} maxLength={32} onChange={(event) => setTagDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addTag(); } }} /><Button size="icon" aria-label="添加标签" disabled={readOnly || !tagDraft.trim()} onClick={addTag}><Plus className="h-4 w-4" /></Button></div></div>
       <div><div className="text-12 text-muted-foreground">回应</div><div className="mt-1 flex gap-1">{REACTIONS.map((emoji) => { const actors = experience.reactions[emoji] ?? []; return <Button key={emoji} size="sm" disabled={readOnly} aria-pressed={actors.includes(actorId)} aria-label={`${emoji} 回应 ${actors.length}`} onClick={() => toggleReaction(emoji)}>{emoji} {actors.length || ""}</Button>; })}</div></div>

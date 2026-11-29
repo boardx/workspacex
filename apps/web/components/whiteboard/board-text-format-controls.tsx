@@ -1,13 +1,21 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
 import { Bold, Italic, AlignLeft, AlignCenter, AlignRight, AlignVerticalJustifyStart, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, Plus } from "lucide-react";
-import type { TextAttributes } from "@repo/whiteboard-core";
+import type { TextAttributes, TextStylePreset } from "@repo/whiteboard-core";
 import { Button } from "@/components/ui/button";
 
 // Verified local fonts remain available across submenu mounts in this browser session.
 const sessionLocalFonts = new Set<string>();
 const FONTS = ["Noto Sans SC", "Bitter", "JetBrains Mono"];
-export function BoardTextFormatControls({ text, disabled = false, sticky = false, onChange }: { text: Partial<TextAttributes>; disabled?: boolean; sticky?: boolean; onChange: (patch: TextAttributes) => void }) {
+export const BOARD_TEXT_STYLE_PRESETS: ReadonlyArray<{ value: TextStylePreset; label: string }> = [
+  { value: "title", label: "标题" },
+  { value: "heading", label: "一级标题" },
+  { value: "subheading", label: "二级标题" },
+  { value: "body", label: "正文" },
+  { value: "caption", label: "说明" },
+];
+
+export function BoardTextFormatControls({ text, disabled = false, sticky = false, onChange }: { text: Partial<TextAttributes>; disabled?: boolean; sticky?: boolean; onChange: (patch: TextAttributes, resetPreset?: boolean) => void }) {
   const [partialSize, setPartialSize] = useState<string | null>(null);
   useEffect(() => setPartialSize(null), [text.fontSize, disabled]);
   const [pending, setPending] = useState(false);
@@ -37,6 +45,12 @@ export function BoardTextFormatControls({ text, disabled = false, sticky = false
     } catch { if(active.current) setError("未找到该字体，请先在设备上安装后重试"); } finally { if(active.current) setPending(false); }
   };
   return <div data-testid="board-text-format-controls" className="space-y-2">
+    {!sticky && <label className="grid gap-1 text-12 font-medium">
+      样式预设
+      <select value={text.preset ?? "body"} disabled={disabled} className="h-11 w-full rounded-lg border border-input bg-card px-2 text-13 font-normal" onChange={event => onChange({ preset: event.target.value as TextStylePreset }, true)}>
+        {BOARD_TEXT_STYLE_PRESETS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+      </select>
+    </label>}
     <div role="group" aria-label="文字格式" className="flex flex-nowrap gap-1">
       {action("切换粗体", text.bold === true, <Bold className="h-4 w-4" />, { bold: !text.bold })}
       {action("切换斜体", text.italic === true, <Italic className="h-4 w-4" />, { italic: !text.italic })}

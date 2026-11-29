@@ -93,3 +93,17 @@ it('clears incompatible files on source changes and keeps compatible JSON in bot
  expect(screen.getByRole('status')).toHaveTextContent('notes.csv');
  expect(submit).toBeEnabled();
 });
+
+it('connects the file picker to guidance for only the current source', () => {
+  render(<BoardImportPanel boardId="board" expectedEpoch={1} onClose={() => {}} />);
+  const picker = screen.getByTestId('board-import-file');
+  const source = screen.getByTestId('board-import-source');
+  expect(picker).toHaveAccessibleDescription(/Miro REST/);
+  expect(picker).not.toHaveAccessibleDescription(/Mural REST/);
+  fireEvent.change(source, { target: { value: 'mural' } });
+  expect(picker).toHaveAccessibleDescription(/Mural REST/);
+  expect(picker).not.toHaveAccessibleDescription(/Miro REST/);
+  fireEvent.change(source, { target: { value: 'workspacex' } });
+  expect(picker).toHaveAccessibleDescription(/WorkspaceX 可移植包/);
+  expect(picker).toHaveAttribute('accept', '.json');
+});

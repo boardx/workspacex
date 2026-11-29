@@ -1,7 +1,7 @@
 'use client';
 
 import { useI18n } from "@/lib/i18n/provider";
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useOptionalSession } from '@/components/session/session-provider';
 import { listOrgMembers, type ListOrgMembersOut } from '@/lib/live-org-admin';
 import { listBoardMembers, putBoardMember, type BoardMember } from '@/lib/live-whiteboard';
@@ -16,29 +16,54 @@ import { Dialog, DialogTrigger, DialogContent, DialogTitle, DialogDescription } 
 const days = C.BOARD_SHARE_TTL_MS / 86_400_000;
 
 export function BoardShareDialog({ boardId, canManage }: { boardId: string; canManage?: boolean }) {
-  const [open, setOpen] = useState(false);
   if (!canManage) return null;
+  return <ManagedBoardShareDialog key={boardId} boardId={boardId} />;
+}
+
+type ShareLink = { url: string; expiresAt: string };
+
+function ManagedBoardShareDialog({ boardId }: { boardId: string }) {
+  const [open, setOpen] = useState(false);
   return <Dialog open={open} onOpenChange={setOpen}>
     <DialogTrigger asChild><Button data-testid="board-share-open" aria-label="分享白板" title="分享白板" className="min-h-11 min-w-11 shrink-0 gap-2 rounded-xl" variant="primary">
       <Users className="h-4 w-4" /><span className="hidden md:inline">分享</span>
     </Button></DialogTrigger>
-    {open && <BoardShareContent key={boardId} boardId={boardId} />}
+    <BoardShareContent boardId={boardId} open={open} />
   </Dialog>;
 }
 
-function BoardShareContent({ boardId }: { boardId: string }) {
+function BoardShareContent({ boardId, open }: { boardId: string; open: boolean }) {
   const { t } = useI18n();
   const session = useOptionalSession()?.session;
-  const [link, setLink] = useState<{ url: string; expiresAt: string } | null>(null);
+  const [link, setLink] = useState<ShareLink | null>(null);
+  const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | { expired: true }>('');
+  const [clipboardFailed, setClipboardFailed] = useState(false);
+  const linkField = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!open) {
+      setCopied(false);
+      setError('');
+      setClipboardFailed(false);
+    }
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || !clipboardFailed) return;
+    linkField.current?.focus();
+    linkField.current?.select();
+  }, [open, clipboardFailed]);
 
   async function copyShareLink(createNew = false) {
-    if (busy) return;
+    if (pending.current) return;
+    pending.current = true;
     setBusy(true);
     setError('');
     setCopied(false);
+    setClipboardFailed(false);
     try {
       let current = link;
       if (!current || createNew) {
@@ -53,11 +78,12 @@ function BoardShareContent({ boardId }: { boardId: string }) {
         await navigator.clipboard.writeText(current.url);
         setCopied(true);
       } catch {
-        setError('无法自动复制，请手动复制下方链接。');
+        setClipboardFailed(true);
       }
     } catch {
       setError('无法生成分享链接，请重试。');
     } finally {
+      pending.current = false;
       setBusy(false);
     }
   }
@@ -66,10 +92,11 @@ function BoardShareContent({ boardId }: { boardId: string }) {
     <DialogTitle>分享白板</DialogTitle>
     <DialogDescription>任何拿到链接的人都可以查看白板，无需登录。链接自生成起 {days} 天内有效。</DialogDescription>
     {link && <label className="grid gap-1 text-13">只读链接
-      <input className="w-full rounded-md border border-border bg-background p-2" readOnly value={link.url} onFocus={event => event.currentTarget.select()} />
+      <input ref={linkField} className="w-full rounded-md border border-border bg-background p-2" readOnly value={link.url} onFocus={event => event.currentTarget.select()} />
       <span className="text-muted-foreground">到期时间：{new Date(link.expiresAt).toLocaleString()}</span>
     </label>}
     {error && <p role="alert">{typeof error === "string" ? error : t("englishCleanup.boardMenuShareExpired")}</p>}
+    {clipboardFailed && <p role="alert">{t("englishCleanup.boardMenuManualCopy")}</p>}
     {copied && <p role="status">链接已复制</p>}
     <Button data-testid="board-share-copy" disabled={busy} onClick={() => void copyShareLink()}>
       <Link2 className="mr-2 h-4 w-4" />{busy ? t("englishCleanup.boardMenuShareBusy") : link ? t("englishCleanup.boardMenuCopyCurrent") : t("englishCleanup.boardMenuShareGenerate")}

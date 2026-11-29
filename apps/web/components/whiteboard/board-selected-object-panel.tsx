@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode, type KeyboardEvent, type CSSProperties, type Ref } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode, type KeyboardEvent, type CSSProperties, type Ref } from "react";
 import { ChevronDown, MoveDiagonal2, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,6 +32,18 @@ interface BoardSelectedObjectPanelProps {
 /** Resizable, scrollable inspector keeps selection controls in one predictable place. */
 export function BoardSelectedObjectPanel({ title, typeLabel, object, readOnly, onClose, onGeometryChange, panelRef, floatingStyle, compactActions, collapsedControls = true, expandRequest = 0, footerActions, children,className }: BoardSelectedObjectPanelProps) {
   const [expanded, setExpanded] = useState(false);
+  const expandControl = useRef<HTMLButtonElement>(null);
+  const collapseControl = useRef<HTMLButtonElement>(null);
+  const returnToggleFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (!returnToggleFocus.current) return;
+    returnToggleFocus.current = false;
+    (expanded ? collapseControl : expandControl).current?.focus({ preventScroll: true });
+  }, [expanded]);
+  const toggleExpanded = (next: boolean) => {
+    returnToggleFocus.current = true;
+    setExpanded(next);
+  };
   const [width, setWidth] = useState(320);
   const [height, setHeight] = useState(440);
   useEffect(() => { if (expandRequest > 0) setExpanded(true); }, [expandRequest]);
@@ -90,12 +102,12 @@ export function BoardSelectedObjectPanel({ title, typeLabel, object, readOnly, o
   return <aside ref={panelRef} data-testid="board-context-toolbar" data-board-selected-object-panel="true" data-expanded={expanded} aria-label={`${typeLabel}${expanded ? "属性" : "快捷工具"}`} className={cn(expanded ? "absolute z-40 flex h-[min(var(--board-inspector-height),var(--board-inspector-max-height))] max-h-[var(--board-inspector-max-height)] w-[min(var(--board-inspector-width),var(--board-inspector-max-width))] flex-col overflow-clip rounded-xl border border-border/80 bg-card shadow-lg max-sm:w-[min(var(--board-inspector-width),var(--board-inspector-max-width))]" : "absolute z-40 w-fit max-w-[min(27rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-border/80 bg-card px-1 shadow-lg",className)} style={expanded ? { ...responsiveFloatingStyle, "--board-inspector-width": `${fittedWidth}px`, "--board-inspector-height": `${fittedHeight}px`, "--board-inspector-max-width": `${maxWidth}px`, "--board-inspector-max-height": `${maxHeight}px` } as CSSProperties : responsiveFloatingStyle}>
     {!expanded ? <div className="flex min-h-[44px] max-w-full items-center gap-0.5 overflow-hidden">
       <div className="min-w-0 flex-1 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{compactActions ?? <span className="px-2 text-12 font-medium">{title || "未命名对象"}</span>}</div>
-      {collapsedControls ? <><Button type="button" variant="ghost" size="icon" className="min-h-11 min-w-11" data-testid="board-inspector-expand" aria-label={`编辑${typeLabel}属性`} title="打开详细属性" aria-expanded={false} onClick={() => setExpanded(true)}><SlidersHorizontal className="h-4 w-4" /></Button>
+      {collapsedControls ? <><Button type="button" variant="ghost" size="icon" className="min-h-11 min-w-11" ref={expandControl} data-testid="board-inspector-expand" aria-label={`编辑${typeLabel}属性`} title="打开详细属性" aria-expanded={false} onClick={() => toggleExpanded(true)}><SlidersHorizontal className="h-4 w-4" /></Button>
       <Button type="button" variant="ghost" size="icon" className="min-h-11 min-w-11" data-testid="board-inspector-close" aria-label="取消选择" onClick={onClose}><X className="h-4 w-4" /></Button></> : null}
     </div> : <>
     <div className="flex min-h-12 shrink-0 items-center justify-between gap-3 border-b border-border/70 px-3">
       <div className="min-w-0"><p className="text-10 font-medium uppercase tracking-wide text-muted-foreground">{typeLabel}</p><h2 className="truncate text-13 font-semibold">{title || "未命名对象"}</h2></div>
-      <div className="flex items-center gap-0.5"><Button type="button" variant="ghost" size="icon" className="h-8 w-8" data-testid="board-inspector-collapse" aria-label="收起属性" title="收起属性" onClick={() => setExpanded(false)}><ChevronDown className="h-4 w-4" /></Button><Button type="button" variant="ghost" size="icon" className="h-8 w-8" data-testid="board-inspector-close" aria-label="取消选择" onClick={onClose}><X className="h-4 w-4" /></Button></div>
+      <div className="flex items-center gap-0.5"><Button type="button" variant="ghost" size="icon" className="h-8 w-8" ref={collapseControl} data-testid="board-inspector-collapse" aria-label="收起属性" title="收起属性" onClick={() => toggleExpanded(false)}><ChevronDown className="h-4 w-4" /></Button><Button type="button" variant="ghost" size="icon" className="h-8 w-8" data-testid="board-inspector-close" aria-label="取消选择" onClick={onClose}><X className="h-4 w-4" /></Button></div>
     </div>
     <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3" data-testid="board-inspector-scroll-content">
       <fieldset disabled={readOnly} className="min-w-0 space-y-4 disabled:text-muted-foreground"><legend className="sr-only">对象编辑属性</legend>{children}</fieldset>
