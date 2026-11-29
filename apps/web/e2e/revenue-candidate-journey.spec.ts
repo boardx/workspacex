@@ -1,3 +1,4 @@
+import {ensureCandidateProjectMember} from './support/candidate-project-member';
 import {test,expect,type Page} from '@playwright/test';
 import {createRequire} from 'node:module';
 import {resolve} from 'node:path';
@@ -10,6 +11,7 @@ async function read(p:Page,versionId?:string){const id=versionId??new URL(p.url(
 async function facts(role:string){const {Client}=createRequire(resolve(process.cwd(),'../api/package.json'))('pg');expect(process.env.WORKSPACEX_DB).toMatch(/^wsx_/);expect(process.env.PGHOST).toBe('127.0.0.1');const db=new Client({host:process.env.PGHOST,port:Number(process.env.PGPORT),database:process.env.WORKSPACEX_DB,user:process.env.MIGRATION_DB_USER??'postgres',password:process.env.MIGRATION_DB_PASSWORD??'postgres_dev'});await db.connect();try{return (await db.query("SELECT e.actor_id,e.detail,v.id AS version_id,v.creator_kind,v.agent_run_id,a.project_id,a.source FROM provenance_events e JOIN artifact_versions v ON v.org_id=e.org_id AND v.id=e.detail->>'versionId' JOIN artifacts a ON a.org_id=v.org_id AND a.id=v.artifact_id WHERE e.org_id=$1 AND e.detail->>'action'='revenue-candidate-computed' AND e.detail->>'roleRef'=$2 ORDER BY e.at",[F.orgId,role])).rows;}finally{await db.end();}}
 test.setTimeout(180_000);
 test('D045 candidate: independent revenue funnel forecasts, changed declared input and explicit unknown, immutable readback and denial',async({page,browser},info)=>{
+ await ensureCandidateProjectMember(browser,info);
  const role='D045';await login(page);await page.goto('/agent');await page.getByTestId('revenue-entry').click();await expect(page.getByTestId('governance-candidate')).toBeVisible();await page.getByTestId('candidate-project').click();await page.getByRole('menuitemradio',{name:F.projectName,exact:true}).click();
  const save=async()=>{await page.getByTestId('candidate-run').click();await expect(page).toHaveURL(/versionId=/);await expect(page.getByTestId('candidate-saved')).toBeVisible();return read(page);};
  const first=await save();expect(first.run.executor).toEqual(C.executor);expect(first.run.actorId).toBe(F.memberUserId);expect(first.run.markdown).toContain('5000 | declared-snapshot-only');await page.getByTestId('candidate-saved').scrollIntoViewIfNeeded();await shot(page,info,'D045-01-business-result');await page.reload();await expect(page.getByTestId('candidate-markdown')).toHaveText(first.run.markdown);expect(await read(page)).toEqual(first);await shot(page,info,'D045-02-refresh-same-version');
