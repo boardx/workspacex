@@ -91,5 +91,7 @@ describe("evidence-directed follow-up", () => {
     expect(model).toHaveBeenCalledWith(expect.stringContaining("another web search"), expect.objectContaining({ evidence }), expect.any(Function));
     await expect(recoveryQueries(state, task, async () => ({ queries: ["site:other.example documented limits"] }), evidence))
       .resolves.toEqual(["(documented limits) site:official.example/API"]);
+    await expect(recoveryQueries(state, task, async () => ({ queries: ["site:other.example original"] }), evidence))
+      .rejects.toThrow("RESEARCH_NODE_STATE_INVALID");
   });
 });

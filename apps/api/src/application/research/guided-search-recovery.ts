@@ -124,12 +124,14 @@ export async function recoveryQueries(state: ResearchRuntime, task: Task, comple
     const output = outputSchema.safeParse(value);
     if (!output.success) throw new ResearchRuntimeError("RESEARCH_NODE_STATE_INVALID");
     const seen = new Set(tried);
-    return output.data.queries.map(query => scope === undefined ? query : retainSiteScope(query, scope))
+    const queries = output.data.queries.map(query => scope === undefined ? query : retainSiteScope(query, scope))
       .filter(query => C.GuidedResearchTask.shape.query.safeParse(query).success).filter((query) => {
       const key = normalizedQuery(query);
       if (seen.has(key)) return false;
       seen.add(key); return true;
     });
+    if (evidence && output.data.queries.length && !queries.length) throw new ResearchRuntimeError("RESEARCH_NODE_STATE_INVALID");
+    return queries;
   };
   const objective = evidence
     ? "Decide whether another web search is needed based on the confirmed section questions and the provided original-document excerpts. Return an empty queries array if the excerpts cover the questions or another search is unlikely to improve the evidence. Otherwise target a material gap or conflicting evidence."
