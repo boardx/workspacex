@@ -31,7 +31,7 @@ function navigatePresetGroup(event: ReactKeyboardEvent<HTMLDivElement>) {
 }
 
 /** Non-modal inspector: explicit entry, Escape/outside dismissal and focus return. */
-export function BoardToolPopover({ label, children, trigger, open, onOpenChange, placement = "right", compact = false, hideTitle = false, onEscapeKeyDown }: { label: string; children: ReactNode; trigger?: ReactNode; open?: boolean; onOpenChange?: (open: boolean) => void; placement?: "left" | "right" | "above"; compact?: boolean; hideTitle?: boolean; onEscapeKeyDown?: (event: KeyboardEvent) => void }) {
+export function BoardToolPopover({ label, children, trigger, open, onOpenChange, placement = "right", compact = false, hideTitle = false, onEscapeKeyDown, onCloseAutoFocus }: { label: string; children: ReactNode; trigger?: ReactNode; open?: boolean; onOpenChange?: (open: boolean) => void; placement?: "left" | "right" | "above"; compact?: boolean; hideTitle?: boolean; onEscapeKeyDown?: (event: KeyboardEvent) => void; onCloseAutoFocus?: (event: Event) => void }) {
   const id = useId();
   const [localOpen, setLocalOpen] = useState(false);
   const isOpen = open ?? localOpen;
@@ -104,7 +104,7 @@ export function BoardToolPopover({ label, children, trigger, open, onOpenChange,
       width: compact ? 208 : undefined,
       visibility: anchor.maxHeight < 2 ? "hidden" : undefined,
       pointerEvents: anchor.maxHeight < 2 ? "none" : undefined,
-    }} aria-describedby={undefined} onKeyDown={navigatePresetGroup} onEscapeKeyDown={event => {
+    }} aria-describedby={undefined} onCloseAutoFocus={onCloseAutoFocus} onKeyDown={navigatePresetGroup} onEscapeKeyDown={event => {
       if (event.isComposing || event.keyCode === 229) event.preventDefault();
       onEscapeKeyDown?.(event);
     }} className={`fixed z-50 max-h-[calc(100dvh-12rem)] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto [&_button]:min-h-11 [&_button]:min-w-11 [&_input]:min-h-11 [&_select]:min-h-11 rounded-2xl border border-border bg-card text-foreground shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-safe:animate-in motion-safe:fade-in`}>

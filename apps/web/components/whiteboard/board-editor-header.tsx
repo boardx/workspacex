@@ -73,7 +73,7 @@ export function BoardEditorHeader({boardId,canManageSharing,title,status,readOnl
    {!compact && peers}
    <BoardShareDialog boardId={boardId} canManage={canManageSharing}/>
    <BoardToolPopover label="白板操作" trigger={
-    <Button ref={moreButtonRef} variant="ghost" size="icon" aria-label="更多白板操作" title="更多白板操作" className="min-h-11 min-w-11 rounded-xl"><MoreHorizontal style={{width:20,height:20}}/></Button>
+    <Button ref={moreButtonRef} data-board-global-actions variant="ghost" size="icon" aria-label="更多白板操作" title="更多白板操作" className="min-h-11 min-w-11 rounded-xl"><MoreHorizontal style={{width:20,height:20}}/></Button>
    }>
     {narrow && history && <section aria-label="编辑历史" className="mb-4">
      <h3 className="mb-2 text-13 font-medium">编辑历史</h3>
