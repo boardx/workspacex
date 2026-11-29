@@ -1,0 +1,28 @@
+{
+  "frozen": "3586d591a1534f71d71c88368820bce75eccccf8",
+  "W006": "contract decision5: questions readonly within CaptureReview, no board/task save, no private persistence authorized by this slice",
+  "selectedAlternative": "W055 readonly exact upload source and input-quality inspection; not workflow admission",
+  "ownerProposal": "pending unchanged, no adoption or H1 change",
+  "sources": [
+    {
+      "path": "requirements/work-stack-v2/workflows/W006-knowledge-capture-loop.md",
+      "sha256": "49eb1864394c7e1b4fb496208fad5b8228d9cdfc2d67bf55dcce61084026c122"
+    },
+    {
+      "path": "requirements/work-stack-v2/workflows/W055-process-improvement.md",
+      "sha256": "9c49c4319711dd47c5866eeaf902e5800c0f115dcf8a461ef650a6f4444139e2"
+    },
+    {
+      "path": "docs/proposals/PROP-W004-OWNER-001.md",
+      "sha256": "0a119cd767ba700054cc29f4c891c903330b3aa360994b73bb32c61bd1ce7f9b"
+    },
+    {
+      "path": "apps/api/src/application/work-content/process-input-quality.ts",
+      "sha256": "bec1d974fd663b7a4ed601ee6acc19fd420bc5c5c2a08ebb09993f85b643b3eb"
+    },
+    {
+      "path": "apps/api/src/infrastructure/work-content/pg-process-input-inspector.ts",
+      "sha256": "ebd59375fb15f2151eb181f0a13b745b9260ffba4fc675cd223742d24da4144b"
+    }
+  ]
+}

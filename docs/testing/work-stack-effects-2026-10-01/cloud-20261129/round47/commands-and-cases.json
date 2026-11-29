@@ -1,0 +1,63 @@
+{
+  "baseline": "ce74a12288244cfbb6cc5eabd30b24eb55b93a28",
+  "frozen": "3586d591a1534f71d71c88368820bce75eccccf8",
+  "branchSelected": "W006 contract only readonly followups; allowed alternative W055 readonly source/input-quality",
+  "tests": {
+    "first": {
+      "passed": 1,
+      "files": 1,
+      "exit": 0
+    },
+    "frozen": {
+      "passed": 10,
+      "files": 4,
+      "exit": 0,
+      "newPGCombined": 1,
+      "existingRegression": 9
+    }
+  },
+  "checks": {
+    "typecheck": 0,
+    "lint": 0,
+    "baseline": 0,
+    "executionPlan": 0,
+    "diff": 0,
+    "sourceDiffSinceFreeze": 0,
+    "ownerProposalSkillsCanonicalEvalsDiffSinceR46": 0,
+    "serviceCleanup": 0
+  },
+  "resources": {
+    "compose": "workspacex-r47",
+    "PGPORT": 56447,
+    "database": "wsx_r47_process_input",
+    "imagePullOrBuild": false
+  },
+  "boundaries": {
+    "W006SavedOrPromoted": false,
+    "ownerProposalAdopted": false,
+    "ownerBindingVerified": false,
+    "observationVerified": false,
+    "workflowReady": false,
+    "HTTP_Browser_Model_SkillRun": false,
+    "newPublicEndpoint": false
+  },
+  "originalFailures": [],
+  "progress": {
+    "development": [
+      64,
+      64,
+      100
+    ],
+    "controlledPositive": [
+      60,
+      64,
+      93.75
+    ],
+    "formal": [
+      0,
+      64,
+      0
+    ],
+    "goalComplete": false
+  }
+}

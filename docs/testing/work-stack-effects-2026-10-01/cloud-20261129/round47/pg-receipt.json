@@ -1,0 +1,81 @@
+{
+  "scope": "R47 real PG/identity/file hash reads; synthetic uploads; no model/Skill/HTTP/browser/owner decision",
+  "database": "wsx_r47_process_input",
+  "first": {
+    "scope": "W055_READ_ONLY_INPUT_QUALITY_NOT_WORKFLOW_ADMISSION",
+    "processKey": "synthetic-handoff",
+    "mode": "diagnose_and_plan",
+    "sources": [
+      {
+        "ref": "artifact-version:49943715-4b33-4ba4-8e92-18057aad2b6a",
+        "declaredKind": "policy-doc",
+        "versionId": "49943715-4b33-4ba4-8e92-18057aad2b6a",
+        "artifactId": "c858babb-4dd2-4389-8204-927573aa7965",
+        "contentHash": "081f601b903181d8dde54403736a171cac1151f89063ed8a0e02b0ca8f1add17",
+        "sizeBytes": 49
+      }
+    ],
+    "issues": [
+      "PROCESS_OWNER_BINDING_UNRESOLVED",
+      "POLICY_REFERENCE_NOT_RESOLVED",
+      "NO_OBSERVATIONAL_SOURCE_DECLARED"
+    ],
+    "ownerBindingVerified": false,
+    "observationVerified": false,
+    "workflowReady": false,
+    "writes": false
+  },
+  "second": {
+    "scope": "W055_READ_ONLY_INPUT_QUALITY_NOT_WORKFLOW_ADMISSION",
+    "processKey": "synthetic-handoff",
+    "mode": "diagnose_and_plan",
+    "sources": [
+      {
+        "ref": "artifact-version:49943715-4b33-4ba4-8e92-18057aad2b6a",
+        "declaredKind": "policy-doc",
+        "versionId": "49943715-4b33-4ba4-8e92-18057aad2b6a",
+        "artifactId": "c858babb-4dd2-4389-8204-927573aa7965",
+        "contentHash": "081f601b903181d8dde54403736a171cac1151f89063ed8a0e02b0ca8f1add17",
+        "sizeBytes": 49
+      },
+      {
+        "ref": "artifact-version:aa581293-9837-429a-9bc0-9a8e11c63133",
+        "declaredKind": "event-log",
+        "versionId": "aa581293-9837-429a-9bc0-9a8e11c63133",
+        "artifactId": "2f3bb28c-e25d-4155-a165-d35455511c54",
+        "contentHash": "b38afcff7f9340b8b3f1d24070eefcaf2ed97d3776a31d29960428322736f29e",
+        "sizeBytes": 46
+      }
+    ],
+    "issues": [
+      "PROCESS_OWNER_BINDING_UNRESOLVED",
+      "POLICY_REFERENCE_NOT_RESOLVED"
+    ],
+    "ownerBindingVerified": false,
+    "observationVerified": false,
+    "workflowReady": false,
+    "writes": false
+  },
+  "before": {
+    "versions": 2,
+    "workflows": 0,
+    "tasks": 0,
+    "events": 0
+  },
+  "after": {
+    "versions": 2,
+    "workflows": 0,
+    "tasks": 0,
+    "events": 0
+  },
+  "denied": [
+    "missing trigger",
+    "invalid timezone",
+    "duplicate exact source",
+    "pilot references absent",
+    "wrong version",
+    "same-org nonmember",
+    "foreign org",
+    "project member revoked"
+  ]
+}

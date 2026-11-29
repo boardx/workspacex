@@ -1223,3 +1223,15 @@ R44终态：冻结10/10、API typecheck/lint、baseline/计划/diff check全部e
 开发64/64=100%、受控正向60/64=93.75%、正式0/64=0%，goal.isComplete=false；原64/200分母与真实外部/发布0不变。未改成员/项目角色、业务授权、正式模型、Skill pin或人审状态，无Mac、push/merge/deploy、购买、真实租户/外部调用。
 
 R46终态：API typecheck/lint、冻结14/14、baseline/计划/diff check均exit0；冻结后源码无改。只读Docker driver=vfs、运行容器0，df字节值封存capacity-readonly.json；没有镜像动作/native probe或外部模型。待决提案没有签核/授权状态改变，三类计数不变。
+
+### GOAL-64 R47 — 独立 W055 原生精确来源/输入质量只读检查
+
+基线ce74a12288244cfbb6cc5eabd30b24eb55b93a28，冻结3586d591a1534f71d71c88368820bce75eccccf8。W004提案待审文件不变，不采纳、不创建owner/H1规则。W006决策5仅CaptureReview只读followup清单，无原生私有保存/撤回主体，项目proposed/Files不是author-only，所以遵本轮备选推进W055，不越权造私有存储/晋升。
+
+实际应用parseProcessInspection+PgProcessInputInspector：手动准备的严格有界子集，校mode/trigger/pilot引用/时区/重复项；按artifact-version:<精确ID>解析既有native upload版本，正常成员/Files可见谓词+authorize/disclose逐来源读取，真实字节/hash校验；≤256KiB单文件适配，其他来源明确不支持而非伪读。不改发布schema、注册/权限、创建职责或公共端点，不写数据。只输出声明证据质量：policy-doc全声明→缺观察提示，加入另一个已授权event-log精确版本→该提示消失，observationVerified/ownerBindingVerified/workflowReady仍false、owner/policy解析仍未配置，不称S018输出/真正观察/P1准入/流程负责人核实。
+
+真实隔离PG wsx_r47_process_input/环回56447/专属workspacex-r47，已有镜像--no-build --pull never。普通合成A会员、同组织无项目B、跨租户、错版、撤项目成员和坏模式输入均正常拒绝，统一错误无cause/原文/存储键；2份源文件真实hash与新客户端重开一致、不同声明输入的结果不同。前后版本2、workflow0、tasks0、provenance0完全一致；本检查器未保存对象或读审计，不伪称新审计。首轮1/1，冻结10/10四文件exit0（新PG1+原Sprint5/批准1/保护3），lint exit0，typecheck/最终清洁回执见收尾。[真实回执/证据](cloud-20261129/round47/README.md)。无本轮产品红灯，无新HTTP/浏览器或完整角色旅程。
+
+本切片不需新增用户权限。完整W055仍需业务owner/policy/plan/metric权威引用、模式图、精确方法、人审和产物；下一独立工程可做合法来源适配/试点只读引用，不据此接未批准的负责人策略。D005容量、S067独立审阅只记缺项，本轮未重试；W006未保存/晋升。开发64/64=100%，受控正向60/64=93.75%，正式0/64=0%，goal.isComplete=false，64/200分母与真实外部/发布0不变。原云端单执行者，无Mac、推送合并部署、购买、真实租户/外部模型。
+
+R47终态：冻结10/10、API typecheck/lint、baseline/计划/diff check全部exit0；冻结后源码无改。专属PG清理exit0、Docker运行列表空、余量5.6GB；W004提案/Skill与canonical eval源码相对R46无差异，未运行旧资格门。三类百分比不变，证据封存。
