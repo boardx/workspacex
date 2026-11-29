@@ -1,0 +1,62 @@
+{
+  "baselineCommit": "c0e33af30ef514a43daee00aa17a49a0037567a7",
+  "matrixSha256": "0931d0405468b60e34298f998d7f739d8e7603fe5a3e8b9fd63c85af3335acd9",
+  "roles": [
+    {
+      "originalId": "human/08",
+      "engineeringId": "D008",
+      "ordinal": 8,
+      "name": "Finance Analyst",
+      "category": "企业通用",
+      "phase": "Phase 1",
+      "mission": "预算、对账、差异、报表、预测",
+      "roadmapSourceRow": 9,
+      "masterSourceRow": 9
+    },
+    {
+      "originalId": "human/22",
+      "engineeringId": "D022",
+      "ordinal": 22,
+      "name": "Banking & Financial Services Expert",
+      "category": "行业专家",
+      "phase": "Phase 2",
+      "mission": "KYC、信贷、组合、风险、财富研究",
+      "roadmapSourceRow": 23,
+      "masterSourceRow": 23
+    }
+  ],
+  "matrixRows": [
+    "| D008 | Finance Analyst | W033, W034, W035, W036, W039, W038 | S079, S080, S081, S082, S083, S084, S085, S086, S091, S092, S102 | — |",
+    "| D022 | Banking & Financial Services Expert | W001, W037, W042, W057 | S093, S094, S088, S089, S112, S108, S009, S010 | KYC/AML; Transaction monitoring; Portfolio risk |"
+  ],
+  "existingComparisons": {
+    "D031": {
+      "sourcePath": "apps/api/src/domain/work-content/profit-bridge.ts",
+      "sha256": "6976def4a05213e9690780f6e0a87fdfe4042fcb051f71adea306abfb74f6626",
+      "business": "budget/actual sequential volume-price-cost profit bridge"
+    },
+    "D032": {
+      "sourcePath": "apps/api/src/domain/work-content/reconciliation-draft.ts",
+      "sha256": "383a26c515e44b02c3952d670fc5e3209f86513250e5c60fe5c3a8138d123dc8",
+      "business": "line references matched ledger to statement with ambiguity and amount checks"
+    },
+    "D033": {
+      "sourcePath": "apps/api/src/domain/work-content/dated-cash.ts",
+      "sha256": "bb106e0333e820ec21f620334e2e1d0bcc724e3f423e65213210a109d66bfcd5",
+      "business": "dated cash balances and earliest projected gap"
+    },
+    "D051": {
+      "sourcePath": "apps/api/src/domain/work-content/credit-covenants.ts",
+      "sha256": "857db1d13b847d3ce161a9556f7741a553c1b4198c0cdb8dcff60514d75ee432",
+      "business": "cash after maintenance capex vs debt service/declared DSCR"
+    },
+    "D052": {
+      "sourcePath": "apps/api/src/domain/work-content/discounted-cash-flow.ts",
+      "sha256": "c4571767f9ec3124319b4fad0eb9aef4c399e73867a45587668d161fd36dde34",
+      "business": "annual cashflows and terminal discounted valuation"
+    }
+  },
+  "D008DistinctSlice": "same-period balance identity, cash movement and equity movement aggregate bridges, not line matching or budget variance",
+  "D022DistinctSlice": "declared asset/liability reset buckets and time-weighted incremental interest sensitivity; not credit rating/DCF/KYC/AML or regulatory risk classification",
+  "scope": "Native candidate components only; original matrix Workflow/Skill exact qualification is not established"
+}

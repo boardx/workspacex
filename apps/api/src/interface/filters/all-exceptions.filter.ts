@@ -1,3 +1,5 @@
+import {ErrorCode as RepricingCandidateErrorCode} from "@repo/contracts/repricing-candidates";
+import {ErrorCode as StatementsCandidateErrorCode} from "@repo/contracts/statements-candidates";
 import {ErrorCode as RetailCandidateErrorCode} from "@repo/contracts/retail-candidates";
 import {ErrorCode as SourcingCandidateErrorCode} from "@repo/contracts/sourcing-candidates";
 import {ErrorCode as OeeCandidateErrorCode} from "@repo/contracts/oee-candidates";
@@ -501,6 +503,10 @@ function permissionReasonOf(exception: HttpException): { reasonCode?: string; cu
   if(sourcingCandidate.success)return {reasonCode:sourcingCandidate.data};
   const retailCandidate=RetailCandidateErrorCode.safeParse(raw);
   if(retailCandidate.success)return {reasonCode:retailCandidate.data};
+  const statementsCandidate=StatementsCandidateErrorCode.safeParse(raw);
+  if(statementsCandidate.success)return {reasonCode:statementsCandidate.data};
+  const repricingCandidate=RepricingCandidateErrorCode.safeParse(raw);
+  if(repricingCandidate.success)return {reasonCode:repricingCandidate.data};
   const editorialCandidate=EditorialCandidateErrorCode.safeParse(raw);
   if(editorialCandidate.success)return {reasonCode:editorialCandidate.data};
   const leaseCandidate=LeaseCandidateErrorCode.safeParse(raw);
