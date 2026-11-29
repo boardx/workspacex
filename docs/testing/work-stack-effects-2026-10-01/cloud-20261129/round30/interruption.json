@@ -1,0 +1,10 @@
+{
+  "sourceCommit": "cf79b603f51866b32e5520551f05cb7c3f16a5ee",
+  "componentsExit": 143,
+  "browserStarted": false,
+  "reason": "independent valid synthetic subnormal revenue probe produced -Infinity contribution rate; stop owned isolation runner before browser and repair",
+  "probeExit": 1,
+  "noWholeSuitePassClaim": true,
+  "ownedComposeProject": "wsx-2c2372754c9323cbc7ea",
+  "explicitOwnedCleanupExit": 0
+}

@@ -88,3 +88,5 @@ expect((await read(copy.versionId)).status).toBe(404);
 }});
 
 it('cross-org authorized ordinary member cannot read this retail version',async()=>{const first=C.Receipt.parse(await(await create()).json()),before=await facts();const response=await fetch(`${base}/projects/${project}/retail-candidates/runs/${first.versionId}`,{headers:{'x-kernel-test-principal':`foreign:${other}`}});expect(response.status).toBe(403);expect(await facts()).toEqual(before);});
+
+it('unrepresentable contribution ratio is refused before artifact or generated audit writes',async()=>{const body=sample();Object.assign(body.skus[0]!,{soldUnits:1,returnedUnits:0,unitPrice:5e-324,discount:0,refund:0,recoveryPerReturn:0,fulfillment:0,fees:0});const before=await facts();const r=await create(body);expect(r.status).toBe(400);expect(await r.json()).toMatchObject({reasonCode:'RETAIL_CANDIDATE_INVALID'});expect(await facts()).toEqual(before);});
