@@ -1,0 +1,21 @@
+{
+  "status": "PROPOSED_NOT_APPROVED",
+  "proposalId": "PROP-W004-OWNER-001",
+  "orgId": "synthetic-org-review",
+  "config": {"id": "synthetic-weekly-config", "versionId": "synthetic-config-v3", "contentHash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+  "bindingVersion": 1,
+  "ownerUserId": "synthetic-member-a",
+  "configurationReviewerUserId": "synthetic-member-b",
+  "maintainerRole": "org-admin-proposed",
+  "authoritySourceRef": "PROPOSED_CONFIG_BINDING_NOT_IMPLEMENTED",
+  "revocationRuleRef": "PROP-W004-OWNER-001-transfer-and-revocation",
+  "runtimeH1Policy": "UNCHANGED_EXISTING_CONTRACT",
+  "expectedCases": [
+    {"id": "SYN-01", "scenario": "same-org owner plus independent config reviewer and exact source", "expected": "ELIGIBLE_FOR_REVIEW_NOT_ACTIVE"},
+    {"id": "SYN-02", "scenario": "file author has no confirmed business binding", "expected": "DENY_OR_REVIEW_REQUIRED"},
+    {"id": "SYN-03", "scenario": "owner and independent configuration reviewer are same person", "expected": "DENY_OR_REVIEW_REQUIRED"},
+    {"id": "SYN-04", "scenario": "cross-org or expired membership", "expected": "DENY_OR_REVIEW_REQUIRED"},
+    {"id": "SYN-05", "scenario": "config version or hash changed after review", "expected": "DENY_OR_REVIEW_REQUIRED"},
+    {"id": "SYN-06", "scenario": "owner transfer or membership revocation", "expected": "DENY_OR_REVIEW_REQUIRED"}
+  ]
+}
