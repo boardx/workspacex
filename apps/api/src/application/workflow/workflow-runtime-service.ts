@@ -1,3 +1,4 @@
+import {checkControlledPrdBoundary} from '../work-content/controlled-prd-boundary';
 import * as controlledSprint from '@repo/contracts/controlled-sprint';
 import {readSavedContentFile} from '../work-content/read-saved-content-file';
 import {operations as contentOps,PrdHandoffReference} from "@repo/contracts/work-content";
@@ -159,6 +160,10 @@ export class WorkflowRuntimeService {
   /** CT06 UC-WC-3（契约束 work-content `getInstanceOutput`）：可见性同 get，产出只读 persist 阶段。 */
   contentOutput(orgId: string, userId: string, instanceId: string): Promise<ContentInstanceOutput> {
     return getContentInstanceOutput({ runtime: this, outputs: this.deps.outputs, files: this.deps.contentFiles }, orgId, userId, instanceId);
+  }
+
+  controlledPrdBoundary(orgId:string,userId:string,instanceId:string,raw:unknown){
+    return checkControlledPrdBoundary({runtime:this,outputs:this.deps.outputs,files:this.deps.contentFiles},orgId,userId,instanceId,raw);
   }
 
   async sprintProposal(orgId:string,userId:string,instanceId:string){

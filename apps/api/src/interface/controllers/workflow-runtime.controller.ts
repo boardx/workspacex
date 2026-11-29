@@ -1,3 +1,4 @@
+import * as controlledPrdBoundary from '@repo/contracts/controlled-prd-boundary';
 import * as controlledSprint from '@repo/contracts/controlled-sprint';
 /**
  * WF03 —— Workflow Runtime HTTP 面：UC-WR-3 start、UC-WR-4 get、UC-WR-6 SSE、UC-WR-7 cancel、UC-WR-8 resume；
@@ -157,6 +158,11 @@ export class WorkflowRuntimeController {
     try {
       res.status(200).json(workContentOps.getInstanceOutput.out.parse(await this.runtime.contentOutput(principal.orgId, principal.userId, instanceId)));
     } catch (failure) { res.json(sendFailure(failure, res)); }
+  }
+
+  @Post(controlledPrdBoundary.check.path)
+  async controlledPrdBoundary(@CurrentPrincipal() p:Principal,@Param("instanceId") id:string,@Body() raw:unknown,@Res() res:Response){
+    assertPrincipal(p);try{res.status(200).json(await this.runtime.controlledPrdBoundary(p.orgId,p.userId,id,raw));}catch(failure){res.json(sendFailure(failure,res));}
   }
 
   @Get(controlledSprint.read.path)

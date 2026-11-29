@@ -1,3 +1,6 @@
+import {ErrorCode as LogisticsCandidateErrorCode} from "@repo/contracts/logistics-candidates";
+import {ErrorCode as DecisionCandidateErrorCode} from "@repo/contracts/decision-candidates";
+import {ErrorCode as LeanCandidateErrorCode} from "@repo/contracts/lean-candidates";
 import {ErrorCode as EmissionsCandidateErrorCode} from "@repo/contracts/emissions-candidates";
 import {ErrorCode as IamCandidateErrorCode} from "@repo/contracts/iam-candidates";
 import {ErrorCode as EditorialCandidateErrorCode} from "@repo/contracts/editorial-candidates";
@@ -468,6 +471,12 @@ function permissionReasonOf(exception: HttpException): { reasonCode?: string; cu
   if(iamCandidate.success)return {reasonCode:iamCandidate.data};
   const emissionsCandidate=EmissionsCandidateErrorCode.safeParse(raw);
   if(emissionsCandidate.success)return {reasonCode:emissionsCandidate.data};
+  const leanCandidate=LeanCandidateErrorCode.safeParse(raw);
+  if(leanCandidate.success)return {reasonCode:leanCandidate.data};
+  const decisionCandidate=DecisionCandidateErrorCode.safeParse(raw);
+  if(decisionCandidate.success)return {reasonCode:decisionCandidate.data};
+  const logisticsCandidate=LogisticsCandidateErrorCode.safeParse(raw);
+  if(logisticsCandidate.success)return {reasonCode:logisticsCandidate.data};
   const editorialCandidate=EditorialCandidateErrorCode.safeParse(raw);
   if(editorialCandidate.success)return {reasonCode:editorialCandidate.data};
   const leaseCandidate=LeaseCandidateErrorCode.safeParse(raw);

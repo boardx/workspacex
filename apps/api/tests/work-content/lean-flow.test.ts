@@ -1,0 +1,6 @@
+import {it,expect} from 'vitest';
+import {leanSample} from '../support/r26-business-samples';
+import {evaluateLean as run} from '../../src/domain/work-content/lean-flow';
+it('D012 distinguishes value-added time, total lead time and demand takt',()=>{const x=leanSample(),a=run(x);expect(a).toMatchObject({leadMinutes:60,valueAddedMinutes:8,takt:24,efficiency:8/60});expect(a.rows[0]!.exceedsTakt).toBe(false);x.demandUnits=100;expect(run(x).rows[0]!.exceedsTakt).toBe(true);expect(run(x).contentHash).not.toBe(a.contentHash);});
+it('D012 unknown waiting does not become zero, unknown demand does not imply capacity compliance',()=>{const x=leanSample();x.stages[0]!.waitMinutes=null;x.demandUnits=null;const a=run(x);expect(a.leadMinutes).toBeNull();expect(a.efficiency).toBeNull();expect(a.takt).toBeNull();expect(a.rows[0]!.exceedsTakt).toBeNull();expect(a.rows[0]!.capacity).toBe(60);});
+it('D012 duplicate stages and foreign or missing evidence reject',()=>{const x=leanSample();x.stages.push(x.stages[0]!);expect(()=>run(x)).toThrow('DUPLICATE_STAGE');const y=leanSample();y.stages[0]!.sourceId='missing';expect(()=>run(y)).toThrow('UNKNOWN_SOURCE');y.sourceProjectId='other';expect(()=>run(y)).toThrow('DECLARED_SCOPE_REFUSED');});

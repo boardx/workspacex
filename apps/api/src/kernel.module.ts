@@ -1,3 +1,12 @@
+import {LogisticsCandidatesController} from './interface/controllers/logistics-candidates.controller';
+import {LOGISTICS_CANDIDATES} from './application/logistics-candidates/ports';
+import {PgLogisticsCandidates} from './infrastructure/work-content/pg-logistics-candidates';
+import {DecisionCandidatesController} from './interface/controllers/decision-candidates.controller';
+import {DECISION_CANDIDATES} from './application/decision-candidates/ports';
+import {PgDecisionCandidates} from './infrastructure/work-content/pg-decision-candidates';
+import {LeanCandidatesController} from './interface/controllers/lean-candidates.controller';
+import {LEAN_CANDIDATES} from './application/lean-candidates/ports';
+import {PgLeanCandidates} from './infrastructure/work-content/pg-lean-candidates';
 import {EmissionsCandidatesController} from './interface/controllers/emissions-candidates.controller';
 import {EMISSIONS_CANDIDATES} from './application/emissions-candidates/ports';
 import {PgEmissionsCandidates} from './infrastructure/work-content/pg-emissions-candidates';
@@ -1398,6 +1407,9 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     UsabilityCandidatesController,
     IamCandidatesController,
     EmissionsCandidatesController,
+    LeanCandidatesController,
+    DecisionCandidatesController,
+    LogisticsCandidatesController,
     EditorialCandidatesController,
     LeaseCandidatesController,
     EnergyCandidatesController,
@@ -1542,6 +1554,9 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     {provide:USABILITY_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgUsabilityCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:IAM_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgIamCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:EMISSIONS_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgEmissionsCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
+    {provide:LEAN_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgLeanCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
+    {provide:DECISION_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgDecisionCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
+    {provide:LOGISTICS_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgLogisticsCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:EDITORIAL_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgEditorialCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:LEASE_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgLeaseCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:ENERGY_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgEnergyCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
