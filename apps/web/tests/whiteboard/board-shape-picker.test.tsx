@@ -28,6 +28,23 @@ describe("categorized shape picker", () => {
     expect(document.activeElement).toBe(screen.getByRole("tab", { name: "流程" }));
     expect(screen.getByRole("button", { name: "预定义流程" })).toBeTruthy();
   });
+  it("offers one shape tab stop and moves within the four-column grid without changing the active shape", () => {
+    const change = vi.fn();
+    render(<BoardShapePicker variant="rounded-rectangle" readOnly={false} onVariantChange={change}/>);
+    const active = screen.getByRole("button", { name: "圆角矩形" });
+    const triangle = screen.getByRole("button", { name: "三角形" });
+    expect(active.tabIndex).toBe(0);
+    expect(triangle.tabIndex).toBe(-1);
+    active.focus();
+    fireEvent.keyDown(active, { key: "ArrowDown" });
+    expect(triangle).toHaveFocus();
+    expect(triangle.tabIndex).toBe(0);
+    expect(active.tabIndex).toBe(-1);
+    fireEvent.keyDown(triangle, { key: "End" });
+    expect(screen.getByRole("button", { name: "六边形" })).toHaveFocus();
+    expect(change).not.toHaveBeenCalled();
+    expect(active).toHaveAttribute("aria-pressed", "true");
+  });
   it("transfers the canonical shape tool for drag creation", () => {
     render(<BoardShapePicker variant="database" readOnly={false} onVariantChange={vi.fn()}/>);
     const setData = vi.fn();

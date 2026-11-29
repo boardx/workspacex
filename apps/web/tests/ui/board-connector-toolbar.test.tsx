@@ -137,3 +137,32 @@ it.each([
   expect(change).not.toHaveBeenCalled();
   expect(color).not.toHaveBeenCalled();
 });
+
+it('swaps both endpoint decorations with one command, disabling equal or read-only tips', () => {
+  const change = vi.fn();
+  const props = { relationship, color: '#123456', disabled: false, onRelationshipChange: change, onColorChange: vi.fn() };
+  const view = render(<BoardConnectorToolbar {...props}/>);
+  fireEvent.click(screen.getByTestId('board-connector-endpoints-open'));
+  const swap = screen.getByRole('button', { name: '交换起点与终点样式' });
+  fireEvent.click(swap);
+  expect(change).toHaveBeenCalledTimes(1);
+  expect(change).toHaveBeenCalledWith({ startStyle: 'arrow', endStyle: 'none' });
+  view.rerender(<BoardConnectorToolbar {...props} relationship={{...relationship, startStyle: 'arrow'}}/>);
+  expect(swap).toBeDisabled();
+  view.rerender(<BoardConnectorToolbar {...props} disabled/>);
+  expect(swap).toBeDisabled();
+});
+
+it.each(['ctrlKey', 'metaKey'])('uses %s+Enter to submit multiline labels through the normal form', modifier => {
+  const { change } = mount();
+  fireEvent.click(screen.getByTestId('board-connector-label-open'));
+  const input = screen.getByRole('textbox', { name: '连接标签' });
+  fireEvent.change(input, { target: { value: 'A\nB' } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  fireEvent.keyDown(input, { key: 'Enter', [modifier]: true, repeat: true });
+  fireEvent.keyDown(input, { key: 'Enter', [modifier]: true, isComposing: true });
+  expect(change).not.toHaveBeenCalled();
+  fireEvent.keyDown(input, { key: 'Enter', [modifier]: true });
+  expect(change).toHaveBeenCalledTimes(1);
+  expect(change).toHaveBeenCalledWith({ label: 'A\nB' });
+});

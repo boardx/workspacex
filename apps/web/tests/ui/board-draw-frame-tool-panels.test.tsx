@@ -36,6 +36,19 @@ it("offers all drawing instruments and keeps stroke appearance controls stateful
   expect(screen.queryByTestId("board-draw-preview-pencil")).not.toBeInTheDocument();
 });
 
+it("restores customized pen appearance after erasing and retains the other instruments’ own defaults", () => {
+  render(<DrawHarness/>);
+  fireEvent.click(screen.getByTestId("board-draw-stroke-8"));
+  fireEvent.click(screen.getByTestId("board-draw-color-ef4444"));
+  fireEvent.click(screen.getByTestId("board-draw-eraser"));
+  fireEvent.click(screen.getByTestId("board-draw-pen"));
+  expect(screen.getByTestId("board-draw-stroke-8")).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByTestId("board-draw-color-ef4444")).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(screen.getByTestId("board-draw-highlighter"));
+  expect(screen.getByTestId("board-draw-stroke-20")).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByTestId("board-draw-color-facc15")).toHaveAttribute("aria-pressed", "true");
+});
+
 it("uses the selected instrument defaults rather than inherited opaque pen state",()=>{
   const onAppearance=vi.fn();
   render(<BoardDrawToolPanel choice="pen" appearance={{width:3,opacity:1,color:"#18181B"}} readOnly={false} onChoiceChange={vi.fn()} onAppearanceChange={onAppearance} onSelect={vi.fn()} onClose={vi.fn()}/>);

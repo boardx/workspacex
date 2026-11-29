@@ -1,4 +1,5 @@
 'use client';
+import { useI18n } from "@/lib/i18n/provider";
 import {useEffect,useRef,useState} from 'react';
 import {Check,Type,RotateCcw,AlignCenter,Minus,ArrowLeftRight} from 'lucide-react';
 import {WHITEBOARD_CONNECTOR_LIMITS,WhiteboardConnector} from '@repo/contracts/whiteboard-document';
@@ -21,6 +22,7 @@ const tipLabels:Record<ConnectorTip,string>={none:'无',arrow:'箭头',circle:'�
 const linePreview=(lineStyle:ConnectorLineStyle,color:string)=><span aria-hidden="true" data-connector-line-preview={lineStyle} className="block w-7 shrink-0" style={{borderTopWidth:2,borderTopStyle:lineStyle==='solid'?'solid':lineStyle==='dashed'?'dashed':'dotted',borderTopColor:color}}/>;
 
 export function BoardConnectorToolbar({relationship,color,disabled,onRelationshipChange,onColorChange}:BoardConnectorToolbarProps){
+  const { t } = useI18n();
  const [label,setLabel]=useState(relationship.label);
  const [labelBase,setLabelBase]=useState(relationship.label);
  const [labelError,setLabelError]=useState<string|null>(null);
@@ -53,10 +55,21 @@ export function BoardConnectorToolbar({relationship,color,disabled,onRelationshi
   </BoardToolPopover>
   <BoardToolPopover placement="above" label="端点样式" trigger={<Button data-testid="board-connector-endpoints-open" aria-label="端点样式" title="端点样式" size="icon" variant="ghost" className="h-11 w-11" disabled={disabled}><ArrowLeftRight className="h-5 w-5"/></Button>}>
    <div className="space-y-3">{(['start','end'] as const).map(end=><section key={end} role="group" aria-label={end==='start'?'连接起点':'连接终点'}><h3 className="mb-1 text-12 font-medium">{end==='start'?'起点':'终点'}</h3><div className="grid grid-cols-4 gap-1">{tips.map(tip=><Button key={tip} data-testid={`board-connector-${end}-${tip}`} aria-label={tipLabels[tip]} title={tipLabels[tip]} aria-pressed={(end==='start'?relationship.startStyle:relationship.endStyle)===tip} variant={(end==='start'?relationship.startStyle:relationship.endStyle)===tip?'secondary':'ghost'} disabled={disabled} onClick={()=>onRelationshipChange(end==='start'?{startStyle:tip}:{endStyle:tip})}><ConnectorToolPreview type="straight" color={color} startStyle={end==='start'?tip:'none'} endStyle={end==='end'?tip:'none'}/></Button>)}</div></section>)}</div>
+   <Button type="button" variant="ghost" data-testid="board-connector-swap-tips"
+    disabled={disabled || relationship.startStyle === relationship.endStyle}
+    onClick={() => onRelationshipChange({startStyle: relationship.endStyle, endStyle: relationship.startStyle})}>
+    <ArrowLeftRight className="mr-2 h-4 w-4" aria-hidden/>{t("englishCleanup.boardMenuSwapTips")}
+   </Button>
   </BoardToolPopover>
   <span aria-hidden="true" className="mx-1 h-5 shrink-0 border-l border-border"/>
   <BoardToolPopover placement="above" label="连接标签" onEscapeKeyDown={event=>{if(event.isComposing||composing.current)event.preventDefault();}} trigger={<Button data-testid="board-connector-label-open" aria-label="连接标签" title="连接标签" size="icon" variant="ghost" className="h-11 w-11" disabled={disabled}><Type className="h-4 w-4"/></Button>}>
-   <form onSubmit={event=>{event.preventDefault();commitLabel();}} className="space-y-2"><textarea data-testid="board-connector-label" aria-label="连接标签" value={label} disabled={disabled} onChange={event=>{setLabel(event.target.value);setLabelError(null);}} onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={()=>{composing.current=false;}} onKeyDown={event=>{if(event.nativeEvent.isComposing||composing.current){if(event.key==='Escape')event.stopPropagation();return;}if(event.key==='Escape'){event.stopPropagation();setLabel(relationship.label);setLabelBase(relationship.label);setLabelError(null);}}} className="min-h-24 w-full resize-y rounded-lg border border-input bg-card p-2 text-13"/>{labelConflict||labelError?<p role="alert" className="text-12 text-destructive">{labelError??'标签已被其他用户修改，您的草稿已保留。'}</p>:null}<div className="flex gap-1"><Button type="submit" data-testid="board-connector-label-save" aria-label="保存连接标签" title="保存连接标签" size="icon" disabled={disabled||label===relationship.label}><Check className="h-4 w-4"/></Button>{labelConflict?<Button type="button" data-testid="board-connector-label-reload" aria-label="放弃草稿并载入最新标签" title="放弃草稿并载入最新标签" size="icon" variant="ghost" disabled={disabled} onClick={()=>{setLabel(relationship.label);setLabelBase(relationship.label);setLabelError(null);}}><RotateCcw className="h-4 w-4"/></Button>:null}<Button type="button" data-testid="board-connector-label-center" aria-label="标签沿路径居中" title="标签沿路径居中" size="icon" variant="ghost" disabled={disabled||!relationship.label.trim()} onClick={()=>onRelationshipChange({labelPosition:{t:.5,normalOffset:0}})}><AlignCenter className="h-4 w-4"/></Button></div></form>
+   <form onSubmit={event=>{event.preventDefault();commitLabel();}} className="space-y-2"><textarea data-testid="board-connector-label" aria-label="连接标签" value={label} disabled={disabled} onChange={event=>{setLabel(event.target.value);setLabelError(null);}} onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={()=>{composing.current=false;}} onKeyDown={event=>{if(event.nativeEvent.isComposing||composing.current){if(event.key==='Escape')event.stopPropagation();return;}
+    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey) {
+      event.preventDefault();
+      if (!event.repeat && !disabled) event.currentTarget.form?.requestSubmit();
+      return;
+    }
+    if(event.key==='Escape'){event.stopPropagation();setLabel(relationship.label);setLabelBase(relationship.label);setLabelError(null);}}} className="min-h-24 w-full resize-y rounded-lg border border-input bg-card p-2 text-13"/>{labelConflict||labelError?<p role="alert" className="text-12 text-destructive">{labelError??'标签已被其他用户修改，您的草稿已保留。'}</p>:null}<div className="flex gap-1"><Button type="submit" data-testid="board-connector-label-save" aria-label={t("englishCleanup.boardMenuSaveLabel")} title={t("englishCleanup.boardMenuSaveLabelKeys")} aria-keyshortcuts="Control+Enter Meta+Enter" size="icon" disabled={disabled||label===relationship.label}><Check className="h-4 w-4"/></Button>{labelConflict?<Button type="button" data-testid="board-connector-label-reload" aria-label="放弃草稿并载入最新标签" title="放弃草稿并载入最新标签" size="icon" variant="ghost" disabled={disabled} onClick={()=>{setLabel(relationship.label);setLabelBase(relationship.label);setLabelError(null);}}><RotateCcw className="h-4 w-4"/></Button>:null}<Button type="button" data-testid="board-connector-label-center" aria-label="标签沿路径居中" title="标签沿路径居中" size="icon" variant="ghost" disabled={disabled||!relationship.label.trim()} onClick={()=>onRelationshipChange({labelPosition:{t:.5,normalOffset:0}})}><AlignCenter className="h-4 w-4"/></Button></div></form>
   </BoardToolPopover>
  </div>;
 }

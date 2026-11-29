@@ -1,5 +1,7 @@
 import {cleanup,fireEvent,render,screen} from '@testing-library/react';
 import {afterEach,expect,it,vi} from 'vitest';
+import {BoardStickyPicker} from '@/components/whiteboard/board-sticky-picker';
+import {STICKY_COLOR_PRESETS} from '@repo/whiteboard-core';
 import {BoardBottomDock} from '@/components/whiteboard/board-bottom-dock';
 afterEach(()=>{cleanup();vi.unstubAllGlobals();});
 it.each([1440,390])('bounds the sticky popup independently of dock width without shrinking touch controls or losing bulk creation at %i pixels',width=>{
@@ -32,4 +34,21 @@ it.each([1440,390])('uses a compact connector menu anchored to its actual trigge
  const popup=screen.getByTestId('board-tool-picker');
  expect(popup).toHaveStyle({position:'fixed',width:'208px',left:`${width-224}px`,bottom:'88px'});
  expect(popup.querySelectorAll('[data-testid^="board-connector-"]')).toHaveLength(5);
+});
+
+
+it('keeps just the browsed option in the color tab order until focus leaves the group', () => {
+ const change = vi.fn();
+ render(<BoardStickyPicker color={STICKY_COLOR_PRESETS.white} variant="square" readOnly={false} onColorChange={change} onVariantChange={vi.fn()} onBulk={vi.fn()}/>);
+ const white=screen.getByTestId('board-sticky-default-white'), yellow=screen.getByTestId('board-sticky-default-yellow');
+ expect(white.tabIndex).toBe(0);
+ fireEvent.keyDown(white,{key:'Home'});
+ expect(yellow).toHaveFocus();
+ expect(yellow.tabIndex).toBe(0);
+ expect(white.tabIndex).toBe(-1);
+ expect(white).toHaveAttribute('aria-pressed','true');
+ expect(change).not.toHaveBeenCalled();
+ fireEvent.blur(yellow,{relatedTarget:screen.getByTestId('board-sticky-square')});
+ expect(white.tabIndex).toBe(0);
+ expect(yellow.tabIndex).toBe(-1);
 });

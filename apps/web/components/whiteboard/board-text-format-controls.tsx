@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 const sessionLocalFonts = new Set<string>();
 const FONTS = ["Noto Sans SC", "Bitter", "JetBrains Mono"];
 export function BoardTextFormatControls({ text, disabled = false, sticky = false, onChange }: { text: Partial<TextAttributes>; disabled?: boolean; sticky?: boolean; onChange: (patch: TextAttributes) => void }) {
+  const [partialSize, setPartialSize] = useState<string | null>(null);
+  useEffect(() => setPartialSize(null), [text.fontSize, disabled]);
   const [pending, setPending] = useState(false);
   const active = useRef(true);
   const blocked = useRef(disabled); blocked.current = disabled;
@@ -41,7 +43,15 @@ export function BoardTextFormatControls({ text, disabled = false, sticky = false
       {([ ["left", "左对齐", AlignLeft], ["center", "水平居中", AlignCenter], ["right", "右对齐", AlignRight] ] as const).map(([alignment, label, Icon]) => action(label, (text.alignment ?? "left") === alignment, <Icon className="h-4 w-4" />, { alignment }))}
     </div>
     {sticky && <div role="group" aria-label="垂直对齐" className="flex gap-1">{([ ["top", "顶对齐", AlignVerticalJustifyStart], ["middle", "垂直居中", AlignVerticalJustifyCenter], ["bottom", "底对齐", AlignVerticalJustifyEnd] ] as const).map(([verticalAlignment, label, Icon]) => action(label, (text.verticalAlignment ?? "middle") === verticalAlignment, <Icon className="h-4 w-4" />, { verticalAlignment }))}</div>}
-    <input data-testid="board-format-font-size" aria-label="字号" title="字号" type="number" min={8} max={200} value={text.fontSize ?? 18} disabled={disabled} className="h-11 w-20 rounded-lg border border-input bg-card px-2" onChange={event => { const fontSize = Number(event.target.value); if (Number.isFinite(fontSize) && fontSize >= 8 && fontSize <= 200) apply({ fontSize }); }} />
+    <input data-testid="board-format-font-size" aria-label="字号" title="字号" type="number" min={8} max={200} value={partialSize ?? text.fontSize ?? 18} disabled={disabled}
+      onFocus={event => event.currentTarget.select()} onBlur={() => setPartialSize(null)} className="h-11 w-20 rounded-lg border border-input bg-card px-2" onChange={event => { const raw = event.currentTarget.value;
+      const fontSize = Number(raw);
+      if (!raw || !Number.isFinite(fontSize) || fontSize < 8 || fontSize > 200) {
+        setPartialSize(raw);
+        return;
+      }
+      setPartialSize(null);
+      apply({ fontSize }); }} />
     {!sticky && <div className="flex gap-1"><select data-testid="board-format-font-family" aria-label="字体" disabled={disabled} value={text.fontFamily ?? "Noto Sans SC"} className="h-11 min-w-0 flex-1 rounded-lg border border-input bg-card px-2" onChange={event => apply({ fontFamily: event.target.value })}>{[...new Set([...FONTS, ...customFonts, ...(text.fontFamily ? [text.fontFamily] : [])])].map(font => <option key={font}>{font}</option>)}</select><Button size="icon" variant="ghost" aria-label="添加字体" title="添加字体" disabled={disabled} onClick={() => setAdding(value => !value)}><Plus className="h-4 w-4" /></Button></div>}
     {adding && <form onSubmit={event => { event.preventDefault(); void addFont(); }} className="flex flex-wrap gap-1"><input aria-label="本地字体名称" placeholder="本地字体名称" value={draft} disabled={disabled} onChange={event => setDraft(event.target.value)} className="h-11 min-w-0 flex-1 rounded-lg border border-input bg-card px-2" /><Button type="submit" size="icon" aria-label="加载字体" title="加载字体" disabled={disabled || pending}><Plus className="h-4 w-4" /></Button>{error && <p role="alert" className="w-full text-12 text-destructive">{error}</p>}</form>}
   </div>;

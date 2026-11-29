@@ -1,6 +1,8 @@
 "use client";
 
+import { useI18n } from "@/lib/i18n/provider";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { navigateCreationGroup } from "./board-creation-group-navigation";
 import { BOARD_CHROME_SPACING } from "./board-chrome-spacing";
 import { BoardSubmenuChevron } from "./board-submenu-chevron";
 import { BoardShapePicker } from "./board-shape-picker";
@@ -55,6 +57,7 @@ const TEXT_PRESETS: Array<{ preset: TextStylePreset; label: string }> = [
 const MORE: Array<{ contentType: BoardStructuredKind; label: string }> = [{ contentType: "tile", label: "信息卡片" }, { contentType: "web-tile", label: "网页卡片" }, { contentType: "table", label: "表格" }, { contentType: "icon", label: "图标" }, { contentType: "template", label: "模板" }];
 
 export function BoardBottomDock({ editing=false,connectorEnabled=false,stickyColor=STICKY_COLOR_PRESETS.yellow,onStickyColorChange,extension, activeTool, creationTool, readOnly, onToolChange, onCreationToolChange, onQuickCreate, onBulkSticky, onImageRequest }: BoardBottomDockProps) {
+  const { t } = useI18n();
   const dockRef = useRef<HTMLElement>(null);
   const heldToolPointer = useRef<number | null>(null);
   useEffect(() => { if (readOnly) heldToolPointer.current = null; }, [readOnly]);
@@ -134,7 +137,7 @@ export function BoardBottomDock({ editing=false,connectorEnabled=false,stickyCol
   useLayoutEffect(() => {
     if (!pickerOpen || !focusPicker.current) return;
     focusPicker.current = false;
-    pickerRef.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+    pickerRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled):not([tabindex="-1"])')?.focus();
   }, [pickerOpen, pickerKind]);
   useLayoutEffect(() => {
     if (!pickerOpen || !pickerKind) return;
@@ -199,7 +202,7 @@ export function BoardBottomDock({ editing=false,connectorEnabled=false,stickyCol
 
         </div>
       )}
-      <div style={{padding:BOARD_CHROME_SPACING.padding,gap:BOARD_CHROME_SPACING.gap,borderRadius:16}} className="flex w-max max-w-full items-end gap-0.5 overflow-x-auto rounded-2xl border border-border bg-card p-1 shadow-xl xl:gap-1 xl:p-1.5">
+      <div role="group" aria-label={t("englishCleanup.boardMenuCreateTools")} onKeyDown={event => navigateCreationGroup(event)} style={{padding:BOARD_CHROME_SPACING.padding,gap:BOARD_CHROME_SPACING.gap,borderRadius:16}} className="flex w-max max-w-full items-end gap-0.5 overflow-x-auto rounded-2xl border border-border bg-card p-1 shadow-xl xl:gap-1 xl:p-1.5">
         <DockButton testId="board-tool-select" label="选择" shortcut="V" pressed={activeTool === "select" && !creationTool} onClick={() => { setOpenPicker(null); onCreationToolChange(null); onToolChange("select"); }}><MousePointer2 className="h-5 w-5" /></DockButton>
         <DockButton testId="board-tool-hand" label="移动画布" shortcut="H" pressed={activeTool === "hand"} onClick={() => { setOpenPicker(null); onCreationToolChange(null); onToolChange("hand"); }}><Hand className="h-5 w-5" /></DockButton>
         <span aria-hidden="true" className="mx-1 h-10 w-px bg-border" />
