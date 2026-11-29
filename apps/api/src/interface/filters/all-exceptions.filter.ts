@@ -1,3 +1,5 @@
+import {ErrorCode as LearningCandidateErrorCode} from "@repo/contracts/learning-candidates";
+import {ErrorCode as RevenueCandidateErrorCode} from "@repo/contracts/revenue-candidates";
 import {ErrorCode as SupplyCandidateErrorCode} from "@repo/contracts/supply-candidates";
 import {ErrorCode as SupportCandidateErrorCode} from "@repo/contracts/support-candidates";
 import {ErrorCode as PipelineCandidateErrorCode} from "@repo/contracts/pipeline-candidates";
@@ -436,6 +438,10 @@ function permissionReasonOf(exception: HttpException): { reasonCode?: string; cu
   const riskCaller=RiskCallerErrorCode.safeParse(raw);
   if(riskCaller.success)return {reasonCode:riskCaller.data};
   const supplyCandidate=SupplyCandidateErrorCode.safeParse(raw);
+  const revenueCandidate=RevenueCandidateErrorCode.safeParse(raw);
+  if(revenueCandidate.success)return {reasonCode:revenueCandidate.data};
+  const learningCandidate=LearningCandidateErrorCode.safeParse(raw);
+  if(learningCandidate.success)return {reasonCode:learningCandidate.data};
   const supportCandidate=SupportCandidateErrorCode.safeParse(raw);
   const pipelineCandidate=PipelineCandidateErrorCode.safeParse(raw);
   const analyticsCandidate=AnalyticsCandidateErrorCode.safeParse(raw);

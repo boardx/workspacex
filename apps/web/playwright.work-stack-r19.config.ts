@@ -1,0 +1,3 @@
+import {defineConfig} from '@playwright/test';
+import previous from './playwright.work-stack-r18.config';
+export default defineConfig({...previous,projects:[...previous.projects!,{name:'r19-revenue-candidate',testMatch:['revenue-candidate-journey.spec.ts'],dependencies:['r18-support-candidate']},{name:'r19-learning-candidate',testMatch:['learning-candidate-journey.spec.ts'],dependencies:['r19-revenue-candidate']},{name:'r19-w029-revocation',testMatch:['w029-revocation-journey.spec.ts'],dependencies:['r19-learning-candidate']}],outputDir:'test-results/work-stack-r19',reporter:[['list'],['json',{outputFile:'test-results/work-stack-r19-summary.json'}]]});

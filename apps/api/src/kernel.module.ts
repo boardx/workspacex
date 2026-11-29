@@ -1,3 +1,9 @@
+import {LearningCandidatesController} from './interface/controllers/learning-candidates.controller';
+import {LEARNING_CANDIDATES} from './application/learning-candidates/ports';
+import {PgLearningCandidates} from './infrastructure/work-content/pg-learning-candidates';
+import {RevenueCandidatesController} from './interface/controllers/revenue-candidates.controller';
+import {REVENUE_CANDIDATES} from './application/revenue-candidates/ports';
+import {PgRevenueCandidates} from './infrastructure/work-content/pg-revenue-candidates';
 import {SupplyCandidatesController} from './interface/controllers/supply-candidates.controller';
 import {SupportCandidatesController} from './interface/controllers/support-candidates.controller';
 import {PipelineCandidatesController} from './interface/controllers/pipeline-candidates.controller';
@@ -1347,6 +1353,8 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     ReconciliationCandidatesController,
     ComplianceCandidatesController,
     SupplyCandidatesController,
+    RevenueCandidatesController,
+    LearningCandidatesController,
     SupportCandidatesController,
     PipelineCandidatesController,
     AnalyticsCandidatesController,
@@ -1477,6 +1485,8 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
   ],
   providers: [
     {provide:SUPPLY_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgSupplyCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
+    {provide:REVENUE_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgRevenueCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
+    {provide:LEARNING_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgLearningCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:SUPPORT_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgSupportCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:PIPELINE_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgPipelineCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:ANALYTICS_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgAnalyticsCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
