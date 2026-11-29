@@ -1,0 +1,19 @@
+{
+  "stableId": "S067",
+  "targetSemanticVersion": "1.1.0",
+  "qualification": false,
+  "registration": "DEVELOPMENT_ONLY_NOT_IN_GATE_LOADER",
+  "graderVersion": "s067-structural-review-development-0.1.0",
+  "fixtureLicense": "CC0-1.0",
+  "fixtureProvenance": "Original synthetic developer-authored Cedar PRD, inline in executable test; no independent reference",
+  "entry": "apps/api/tests/work-content/prd-candidate-review.test.ts",
+  "subject": "apps/api/src/application/work-content/prd-candidate-review.ts",
+  "referenceContract": "requirements/work-stack-v2/skills/S067-prd-spec-writing.md",
+  "caseGroups": [
+    {"id":"DEV-E5", "contract":"B2/E5", "checks":["PDF5 retired; CSV6 allocated; REQ1–4 preserved", "missing retirement", "retired ID reuse", "undeclared rewriting", "duplicate IDs", "criterion ownership", "retirement history"]},
+    {"id":"DEV-D2", "contract":"D2", "checks":["unbalanced growth refused", "explicit delay accepted as draft only"]},
+    {"id":"DEV-E10", "contract":"D4/E10", "checks":["blocking question and missing acceptance located", "bytes unchanged", "clear structure does not claim semantic ready"]},
+    {"id":"DEV-ACCESS", "contract":"reference-only caller permission boundary", "checks":["foreign org", "different caller", "unavailable exact version", "reader version mismatch"], "adapter":"in-memory TEST ONLY; no PG authorization claim"}
+  ],
+  "unverified": ["independent review", "human calibration", "semantic method", "real SkillRuntime subject", "actual authorized reference reader", "same-input same-actual-tools independent comparator", "matching full qualification tuple"]
+}
