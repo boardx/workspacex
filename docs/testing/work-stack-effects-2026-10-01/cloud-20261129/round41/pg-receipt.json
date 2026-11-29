@@ -1,0 +1,56 @@
+{
+  "scope": "R41 real isolated PostgreSQL/runtime service/FsObjectStore; fixture-generated PRDs, no Skill/model/HTTP/browser/human approval",
+  "database": "wsx_r41_native_reference",
+  "orgId": "org-r41-ref",
+  "members": [
+    "u-r41-a",
+    "u-r41-b"
+  ],
+  "projectIds": [
+    "proj-org-r41-ref",
+    "proj-r41-b"
+  ],
+  "references": [
+    {
+      "documentId": "wi-r41-0",
+      "versionId": "9b809fce-238f-4916-ae63-6474d021af27"
+    },
+    {
+      "documentId": "wi-r41-1",
+      "versionId": "dbb49348-b650-4c11-b19f-2627662df2aa"
+    }
+  ],
+  "stored": [
+    {
+      "id": "65c6ddd0-782c-487c-aa60-ebb9fbeecc73",
+      "project_id": "proj-org-r41-ref",
+      "version_id": "9b809fce-238f-4916-ae63-6474d021af27",
+      "content_hash": "d879b786777a6f85a152cfed25147d0bd477e1e96802cecb6670a1ba6eeff1a5",
+      "pinned_by": "u-r41-a"
+    },
+    {
+      "id": "87688fab-7088-4e2f-8bef-13fc7f30dda0",
+      "project_id": "proj-r41-b",
+      "version_id": "dbb49348-b650-4c11-b19f-2627662df2aa",
+      "content_hash": "4766ace8f64707cfbe72f6b8881637c30646bc9979f2843afc5032321f69abe2",
+      "pinned_by": "u-r41-b"
+    }
+  ],
+  "readback": {
+    "firstHash": "d879b786777a6f85a152cfed25147d0bd477e1e96802cecb6670a1ba6eeff1a5",
+    "secondHash": "4766ace8f64707cfbe72f6b8881637c30646bc9979f2843afc5032321f69abe2",
+    "differentPrdDigests": true,
+    "reopenedSame": true
+  },
+  "denied": [
+    "same-org other initiator (both directions)",
+    "foreign org",
+    "wrong version",
+    "org membership revoked"
+  ],
+  "error": "PRD_REFERENCE_UNAVAILABLE",
+  "hasCause": false,
+  "artifactVersionCount": 2,
+  "newReadAuditEvents": false,
+  "approvalCreated": false
+}

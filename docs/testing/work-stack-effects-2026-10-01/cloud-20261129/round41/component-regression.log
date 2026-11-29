@@ -1,0 +1,13 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] selection is DB-free (tests/support/db-free-tests.ts); skipping database setup
+ ✓ tests/work-content/prd-file-publication.test.ts (3 tests) 20ms
+ ✓ tests/work-content/prd-candidate-review.test.ts (14 tests) 24ms
+ ✓ tests/work-content/controlled-sprint.test.ts (5 tests) 13ms
+
+ Test Files  3 passed (3)
+      Tests  22 passed (22)
+   Start at  22:38:33
+   Duration  4.14s (transform 2.04s, setup 19ms, collect 2.77s, tests 57ms, environment 1ms, prepare 185ms)
+

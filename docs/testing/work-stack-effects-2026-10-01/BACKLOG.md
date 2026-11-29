@@ -1119,3 +1119,15 @@ R39收尾：API lint exit0（93/93 manifest、2573文件架构检查；既有deb
 R40类型检查首轮exit2：新夹具id与materializedKeys[0]两处string|undefined，修正测试收窄，保留typecheck-first-failure.log；产品源码未改，最终冻结`ac6c7e05b6b94183420885a57b43daa6d02cd0ca`替代68196e5进行复核，前冻结18/18原日志保留。
 
 R40最终收尾：修正冻结ac6c7e05上18/18 exit0、API typecheck exit0；lint此前exit0且产品未再改变。baseline/计划/diff check exit0，无新服务残留；原始类型红灯保留。
+
+### GOAL-64 R41 — 精确PRD引用接已有内部调用，真实PG隔离
+
+从干净`e5b0e051246f87080950c78e43c7262e46b6da94`接续，最终冻结`0d933f85a2311ac082061e48a1d89d61d3759c42`。`loadCurrentApprovedPrd`复用只读引用边界，再维持旧artifactId/hash/批准有效性校验；Runtime仅增加内部nativePrdReference，无新公共路由，现有handoff保留正常prd_review_required映射、canonical问题和失效重审拒绝，不放宽组织/发起人/审批人策略。
+
+真实PG新隔离`wsx_r41_native_reference`/workspacex-r41环回56441，只用本地已有PG镜像 --no-build --pull never，不拉/构建D005镜像。两普通consultant/Runtime member，各在独立workshop项目为member非host；真实PG阶段/版本/项目归属及FsObjectStore持久化、不同PDF/CSV产物读回、新Runtime重开，同组织他发起人双向拒绝/跨组织/错版/撤组织成员权后拒绝，无被拒对象内容/cause，读操作版本总数仍2。实际版本与hash/pinned_by见[pg-receipt](cloud-20261129/round41/pg-receipt.json)。实例/成功persist是标明的合成fixture，非实际W029模型执行或人类批准；没有新read审计事件，不能把版本归属证据当它。新边界内部服务无新UI，本轮未跑HTTP/浏览器，不冒用旧截图。
+
+最终冻结3/3 PG+组件、另22/22 Sprint/文件/开发审阅（共25/25、6文件，setup/expect不计用例），exit0。API lint exit0；typecheck最终见收尾。原三轮测试前置/方法错误及一次回执SQL列错误分别1fail/2pass exit1、最初typecheck错误putIfAbsent exit2全保留；后续按原合同修member/workshop/put/pinned_by，没有改权限约束。源冻结与[完整证据/命令](cloud-20261129/round41/README.md)可复核。
+
+开发64/64=100%，受控正向60/64=93.75%，正式0/64=0%，goal.isComplete=false；64/200分母、真实外部/发布0不变。W006真实暂存/执行/人类门回执仍缺，不代人确认；S067正式资格/独立基线前门未改变，D005容量证据无新变化。下一段仅可按既有权限补原内部引用消费处的真实用户入口回归或独立proposed暂存合同实现，不得凭PG读回计角色正式通过。原云端、单执行者，无Mac、push/merge/deploy、购买或真实外部账户。
+
+R41终态：最终API typecheck exit0，baseline/计划/diff check exit0，冻结源码无后改；专属PG容器和网络清理exit0、无运行Docker容器，证据哈希封存。正式与受控计数不变。

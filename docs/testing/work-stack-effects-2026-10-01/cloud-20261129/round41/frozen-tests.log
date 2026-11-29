@@ -1,0 +1,15 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_r41_native_reference capacity=100 current=6 required=32
+ ✓ tests/workflow/native-prd-reference-pg.test.ts (1 test) 835ms
+   ✓ real PG native service: two project owners reopen exact bytes; peers, wrong org/version and revoked membership are refused 647ms
+ ✓ tests/work-content/native-prd-reference.test.ts (1 test) 23ms
+ ✓ tests/work-content/prd-approval-readback.test.ts (1 test) 35ms
+
+ Test Files  3 passed (3)
+      Tests  3 passed (3)
+   Start at  22:38:02
+   Duration  7.57s (transform 3.07s, setup 40ms, collect 4.74s, tests 894ms, environment 1ms, prepare 204ms)
+
+[db-isolation] db=wsx_r41_native_reference peak_connections=3

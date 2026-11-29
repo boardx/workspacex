@@ -1,0 +1,97 @@
+{
+  "baseline": "e5b0e051246f87080950c78e43c7262e46b6da94",
+  "frozen": "0d933f85a2311ac082061e48a1d89d61d3759c42",
+  "pgTests": {
+    "command": "pnpm --filter @repo/api exec vitest run tests/workflow/native-prd-reference-pg.test.ts tests/work-content/native-prd-reference.test.ts tests/work-content/prd-approval-readback.test.ts",
+    "passed": 3,
+    "files": 3,
+    "exit": 0,
+    "newPGCases": 1,
+    "setupExpectsCounted": false,
+    "env": {
+      "PGPORT": 56441,
+      "WORKSPACEX_DB": "wsx_r41_native_reference",
+      "COMPOSE_PROJECT_NAME": "workspacex-r41"
+    }
+  },
+  "regression": {
+    "passed": 22,
+    "files": 3,
+    "exit": 0,
+    "filesTested": [
+      "controlled-sprint.test.ts",
+      "prd-file-publication.test.ts",
+      "prd-candidate-review.test.ts"
+    ]
+  },
+  "totalUniqueCases": 25,
+  "totalFiles": 6,
+  "firstFailures": [
+    {
+      "log": "first-tests.log",
+      "exit": 1,
+      "passed": 2,
+      "failed": 1,
+      "reason": "invalid fixture project role participant"
+    },
+    {
+      "log": "second-tests.log",
+      "exit": 1,
+      "passed": 2,
+      "failed": 1,
+      "reason": "general fixture project used workshop membership table"
+    },
+    {
+      "log": "third-tests.log",
+      "exit": 1,
+      "passed": 2,
+      "failed": 1,
+      "reason": "method is put not putIfAbsent"
+    },
+    {
+      "log": "frozen-first-failure.log",
+      "exit": 1,
+      "passed": 2,
+      "failed": 1,
+      "reason": "evidence SELECT column is pinned_by not created_by"
+    }
+  ],
+  "typecheck": {
+    "firstExit": 2,
+    "finalExit": 0
+  },
+  "lintExit": 0,
+  "baselineCheckExit": 0,
+  "planCheckExit": 0,
+  "diffCheckExit": 0,
+  "servicesCleanupExit": 0,
+  "httpVerified": false,
+  "browserVerified": false,
+  "SkillExecuted": false,
+  "approvalCreated": false,
+  "progress": {
+    "development": [
+      64,
+      64,
+      100
+    ],
+    "controlledPositive": [
+      60,
+      64,
+      93.75
+    ],
+    "formal": [
+      0,
+      64,
+      0
+    ],
+    "goalComplete": false
+  },
+  "boundaries": [
+    "Workflow initiator/admin/assigned-approver policy unchanged",
+    "revocation verified at org membership scope, not only project membership",
+    "fixture PRD bodies, native PG/file readers, not a W029 authoring journey",
+    "no new read audit events claimed",
+    "no S067 1.1 qualification"
+  ]
+}
