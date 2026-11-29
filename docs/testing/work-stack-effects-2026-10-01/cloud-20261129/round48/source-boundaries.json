@@ -1,0 +1,34 @@
+{
+  "frozen": "d92e9bf48363f82ff018b0f7d7769fee382d91fa",
+  "sourceFormat": "W029_NATIVE_PRD_NOT_S067_1_1",
+  "verifiedSubset": "canonical questions from same hash-verified immutable provenance, current approval required for verified status",
+  "unchecked": [
+    "1.1 requirement structure/acceptance criteria",
+    "1.1 goals and metrics",
+    "semantic assessment"
+  ],
+  "registeredOrQualified": false,
+  "approvedDependencyOrigin": "isolated synthetic PG fixture, not real human signoff",
+  "sources": [
+    {
+      "path": "requirements/work-stack-v2/skills/S067-prd-spec-writing.md",
+      "sha256": "4a127cc21feba7255dc92d9b366e4722a3c5f34b36e4ab5847fee1f39bc6335a"
+    },
+    {
+      "path": "apps/api/src/application/work-content/prd-candidate-review.ts",
+      "sha256": "44ea24eb2d830415833e548c408e9f6511f9b8f9d58a6405874f66e1bffc54f9"
+    },
+    {
+      "path": "apps/api/src/application/work-content/native-prd-preparation.ts",
+      "sha256": "f19dd8235be63ce7cab53704365411f47176fb5b32987fa6c64ad3047594c63f"
+    },
+    {
+      "path": "apps/api/src/application/work-content/canonical-prd-questions.ts",
+      "sha256": "5df25283ddf5b84dfdb2332be4627d1cf78d12e26abfecf3d260335622e5b4d1"
+    },
+    {
+      "path": "apps/api/src/application/work-content/resolve-native-prd-reference.ts",
+      "sha256": "d90673af20aa20b567b3d644087fc8cf9b47c2f11b00e0c66834addbdea2472b"
+    }
+  ]
+}

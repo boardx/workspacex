@@ -1,0 +1,14 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_r48_prd_preparation capacity=100 current=6 required=32
+ ✓ tests/workflow/native-prd-preparation-pg.test.ts (1 test) 17038ms
+   ✓ native readonly preparation and existing canonical consumer share deterministic blockers from exact PG/file versions, preserve stale/refusal and never write 429ms
+ ✓ tests/work-content/prd-candidate-review.test.ts (14 tests) 22ms
+
+ Test Files  2 passed (2)
+      Tests  15 passed (15)
+   Start at  23:15:46
+   Duration  21.01s (transform 1.85s, setup 14ms, collect 2.78s, tests 17.06s, environment 0ms, prepare 103ms)
+
+[db-isolation] db=wsx_r48_prd_preparation peak_connections=3

@@ -1235,3 +1235,15 @@ R46终态：API typecheck/lint、冻结14/14、baseline/计划/diff check均exit
 本切片不需新增用户权限。完整W055仍需业务owner/policy/plan/metric权威引用、模式图、精确方法、人审和产物；下一独立工程可做合法来源适配/试点只读引用，不据此接未批准的负责人策略。D005容量、S067独立审阅只记缺项，本轮未重试；W006未保存/晋升。开发64/64=100%，受控正向60/64=93.75%，正式0/64=0%，goal.isComplete=false，64/200分母与真实外部/发布0不变。原云端单执行者，无Mac、推送合并部署、购买、真实租户/外部模型。
 
 R47终态：冻结10/10、API typecheck/lint、baseline/计划/diff check全部exit0；冻结后源码无改。专属PG清理exit0、Docker运行列表空、余量5.6GB；W004提案/Skill与canonical eval源码相对R46无差异，未运行旧资格门。三类百分比不变，证据封存。
+
+### GOAL-64 R48 — 精确原生PRD读取与共享规则接非发布准备模块
+
+基线95528795ffcf848a86b6daea28b90a3ce0424944，冻结d92e9bf48363f82ff018b0f7d7769fee382d91fa。实际接线：提取共享collectPrdStructuralBlockers（候选完整结构/原生canonical子集复用）；新native-prd-preparation经现有原生引用resolver→Runtime权限→PG阶段→精确文件hash/provenance读取，现有checkCanonicalPrdQuestions消费同一准备逻辑的原DTO，Runtime仅增内部preparePrdReadiness，无新公共端点。原生W029不是S0671.1，明确legacy，只有当前精确批准的canonical问题被核验；requirements/goals/semantic未检查、requiresSemanticReview=true，不转换旧PRD或输出正式ready。始终不发布/不启动后续/不写计划任务；原权限/旧consumer行为保留。
+
+真实隔离PG wsx_r48_prd_preparation/环回56448/专属workspacex-r48，已有镜像--no-build --pull never。一个原生artifact真实v1/v2/v3读出Q-R48-1/Q-R48-2/明确空集，新Runtime与既有canonical内部API输出一致；旧v1追加后真实stale_prd，不换最新。另发起人/跨org/错版/撤org成员统一拒绝，无cause/问题泄露。每次读前后以及最后版本3/实例3/输出3/tasks0/receipts0不变。[原始回执与边界](cloud-20261129/round48/README.md)。批准依赖是**明确隔离fixture数据库行**，非实际人审/独立基线，不调用审批API或真实模型，不计新G4/正向旅程。这里验证原生内部应用API，不是HTTP/浏览器；旧正常审批/浏览器证据不重算。
+
+首次15/15、冻结22/22五文件exit0（新PG1+候选规则14/引用1/批准1/Sprint5），API typecheck/lint、baseline/计划/diff check exit0，无本轮测试红灯。W004提案、Skill/canonical suite相对R47无变，不采纳负责人或重跑S067旧门；D005无新容量不操作。下一步完整1.1原生产物/合法引用/真实语义主体及独立材料按原门补，不用准备状态替代，不以未知项当通过。
+
+开发64/64=100%、受控正向60/64=93.75%、正式0/64=0%，goal.isComplete=false；64/200与真实外部/发布0不变。原云端单执行者，无Mac、push/merge/deploy、购买、真实租户或外部服务。
+
+R48终态：冻结22/22、API typecheck/lint、baseline/计划/diff check均exit0，冻结后源码无改；专属PG容器/网络清理exit0、Docker运行列表空、余量5.6GB。原始日志、夹具范围和各版/阻塞/计数证据哈希封存，三类进度不变。

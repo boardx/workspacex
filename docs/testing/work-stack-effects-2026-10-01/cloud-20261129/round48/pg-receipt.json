@@ -1,0 +1,163 @@
+{
+  "scope": "R48 real PG/runtime/file/native consumer; synthetic PRDs and explicit pre-approved fixture rows, NOT human approval or S067 execution",
+  "database": "wsx_r48_prd_preparation",
+  "refs": [
+    {
+      "documentId": "wi-r48-1",
+      "versionId": "931f75a0-8cd2-49d4-937b-248d1c68b4f1"
+    },
+    {
+      "documentId": "wi-r48-2",
+      "versionId": "565eb6f2-3eba-4de9-8db2-aa7d4a96060f"
+    },
+    {
+      "documentId": "wi-r48-3",
+      "versionId": "d0e0adec-a448-403b-9330-80b89571fc47"
+    }
+  ],
+  "results": [
+    {
+      "output": {
+        "status": "prd_not_ready",
+        "qualification": "APPROVED_INPUT_NOT_S067_READINESS",
+        "reference": {
+          "artifactId": "03c347c5-3111-4b04-ad97-bdd6af6faf92",
+          "versionId": "931f75a0-8cd2-49d4-937b-248d1c68b4f1",
+          "contentHash": "0f904fab382747ddf38f9e1f1ad273f96b9b62be1904b5a3bafbf086dfe36db1"
+        },
+        "approvalGateId": "synthetic-prd-review-fixture",
+        "blockers": [
+          {
+            "source": "APPROVED_PRD_INPUT_NOT_S067",
+            "kind": "blocking-question",
+            "questionId": "Q-R48-1",
+            "text": "Synthetic blocking question 1"
+          }
+        ],
+        "reason": "G4获批的实际文件包含blocking问题，拒绝继续；未运行S067 readiness。",
+        "startsWorkflow": false,
+        "writesPlanOrTasks": false
+      },
+      "sourceFormat": "W029_NATIVE_PRD_NOT_S067_1_1",
+      "checks": {
+        "blockingQuestions": "VERIFIED_CURRENT_IMMUTABLE_PROVENANCE",
+        "requirements": "UNCHECKED_LEGACY_FORMAT",
+        "goals": "UNCHECKED_LEGACY_FORMAT",
+        "semanticAssessment": "NOT_EXECUTED"
+      },
+      "requiresSemanticReview": true,
+      "publishes": false
+    },
+    {
+      "output": {
+        "status": "prd_not_ready",
+        "qualification": "APPROVED_INPUT_NOT_S067_READINESS",
+        "reference": {
+          "artifactId": "03c347c5-3111-4b04-ad97-bdd6af6faf92",
+          "versionId": "565eb6f2-3eba-4de9-8db2-aa7d4a96060f",
+          "contentHash": "876d93a77de2f74ce50a6aae0ff0a16be60a8e1d1440cdabfea1e3084b8f9f94"
+        },
+        "approvalGateId": "synthetic-prd-review-fixture",
+        "blockers": [
+          {
+            "source": "APPROVED_PRD_INPUT_NOT_S067",
+            "kind": "blocking-question",
+            "questionId": "Q-R48-2",
+            "text": "Synthetic blocking question 2"
+          }
+        ],
+        "reason": "G4获批的实际文件包含blocking问题，拒绝继续；未运行S067 readiness。",
+        "startsWorkflow": false,
+        "writesPlanOrTasks": false
+      },
+      "sourceFormat": "W029_NATIVE_PRD_NOT_S067_1_1",
+      "checks": {
+        "blockingQuestions": "VERIFIED_CURRENT_IMMUTABLE_PROVENANCE",
+        "requirements": "UNCHECKED_LEGACY_FORMAT",
+        "goals": "UNCHECKED_LEGACY_FORMAT",
+        "semanticAssessment": "NOT_EXECUTED"
+      },
+      "requiresSemanticReview": true,
+      "publishes": false
+    },
+    {
+      "output": {
+        "status": "canonical_input_clear_not_s067",
+        "qualification": "APPROVED_INPUT_NOT_S067_READINESS",
+        "reference": {
+          "artifactId": "03c347c5-3111-4b04-ad97-bdd6af6faf92",
+          "versionId": "d0e0adec-a448-403b-9330-80b89571fc47",
+          "contentHash": "80302cf2a428860e2baddf3894585c13be8120442ddd5dcb6949f7ff60628a6a"
+        },
+        "approvalGateId": "synthetic-prd-review-fixture",
+        "blockers": [],
+        "reason": "获批文件已明确记录无阻塞问题；仅输入映射，不代表S067 readiness。",
+        "startsWorkflow": false,
+        "writesPlanOrTasks": false
+      },
+      "sourceFormat": "W029_NATIVE_PRD_NOT_S067_1_1",
+      "checks": {
+        "blockingQuestions": "VERIFIED_CURRENT_IMMUTABLE_PROVENANCE",
+        "requirements": "UNCHECKED_LEGACY_FORMAT",
+        "goals": "UNCHECKED_LEGACY_FORMAT",
+        "semanticAssessment": "NOT_EXECUTED"
+      },
+      "requiresSemanticReview": true,
+      "publishes": false
+    }
+  ],
+  "stale": {
+    "output": {
+      "status": "stale_prd",
+      "qualification": "APPROVED_INPUT_NOT_S067_READINESS",
+      "reference": {
+        "artifactId": "03c347c5-3111-4b04-ad97-bdd6af6faf92",
+        "versionId": "931f75a0-8cd2-49d4-937b-248d1c68b4f1",
+        "contentHash": "0f904fab382747ddf38f9e1f1ad273f96b9b62be1904b5a3bafbf086dfe36db1"
+      },
+      "approvalGateId": "synthetic-prd-review-fixture",
+      "blockers": [
+        {
+          "source": "APPROVED_PRD_INPUT_NOT_S067",
+          "kind": "blocking-question",
+          "questionId": "Q-R48-1",
+          "text": "Synthetic blocking question 1"
+        }
+      ],
+      "reason": "该精确文件版本已过时，旧批准不覆盖新稿。",
+      "startsWorkflow": false,
+      "writesPlanOrTasks": false
+    },
+    "sourceFormat": "W029_NATIVE_PRD_NOT_S067_1_1",
+    "checks": {
+      "blockingQuestions": "NOT_CURRENT_OR_UNAVAILABLE",
+      "requirements": "UNCHECKED_LEGACY_FORMAT",
+      "goals": "UNCHECKED_LEGACY_FORMAT",
+      "semanticAssessment": "NOT_EXECUTED"
+    },
+    "requiresSemanticReview": true,
+    "publishes": false
+  },
+  "before": {
+    "versions": 3,
+    "instances": 3,
+    "outputs": 3,
+    "tasks": 0,
+    "receipts": 0
+  },
+  "after": {
+    "versions": 3,
+    "instances": 3,
+    "outputs": 3,
+    "tasks": 0,
+    "receipts": 0
+  },
+  "denials": [
+    "same org other initiator",
+    "foreign org",
+    "wrong version",
+    "org membership revoked"
+  ],
+  "approvalOrigin": "ISOLATED_FIXTURE_NOT_REAL_SIGNOFF",
+  "published": false
+}

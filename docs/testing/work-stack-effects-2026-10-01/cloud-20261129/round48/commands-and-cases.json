@@ -1,0 +1,67 @@
+{
+  "baseline": "95528795ffcf848a86b6daea28b90a3ce0424944",
+  "frozen": "d92e9bf48363f82ff018b0f7d7769fee382d91fa",
+  "tests": {
+    "first": {
+      "passed": 15,
+      "files": 2,
+      "exit": 0
+    },
+    "frozen": {
+      "passed": 22,
+      "files": 5,
+      "exit": 0,
+      "cases": {
+        "native-prd-preparation-pg": 1,
+        "prd-candidate-review": 14,
+        "native-prd-reference": 1,
+        "prd-approval-readback": 1,
+        "controlled-sprint": 5
+      }
+    }
+  },
+  "checks": {
+    "typecheck": 0,
+    "lint": 0,
+    "baseline": 0,
+    "executionPlan": 0,
+    "diff": 0,
+    "sourceDiffSinceFreeze": 0,
+    "ownerProposalSkillsCanonicalSuiteDiffSinceR47": 0,
+    "serviceCleanup": 0
+  },
+  "resources": {
+    "compose": "workspacex-r48",
+    "PGPORT": 56448,
+    "database": "wsx_r48_prd_preparation",
+    "imagePullOrBuild": false
+  },
+  "boundaries": {
+    "API": "native Runtime internal application methods, not HTTP",
+    "HTTP_Browser_Model_SkillRun": false,
+    "approvalOrigin": "explicit isolated pre-approved DB fixture, no human signoff performed",
+    "sourceFormat": "W029_NATIVE_PRD_NOT_S067_1_1",
+    "requirementsGoalsSemanticsVerified": false,
+    "publishes": false,
+    "registeredOrPromoted": false
+  },
+  "originalFailures": [],
+  "progress": {
+    "development": [
+      64,
+      64,
+      100
+    ],
+    "controlledPositive": [
+      60,
+      64,
+      93.75
+    ],
+    "formal": [
+      0,
+      64,
+      0
+    ],
+    "goalComplete": false
+  }
+}
