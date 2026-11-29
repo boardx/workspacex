@@ -1,0 +1,18 @@
+{
+  "scope": "Unchanged default native provider fixed safety probe only; no method execution or policy override",
+  "available": false,
+  "present": [
+    {
+      "path": "/usr/bin/bwrap",
+      "present": true
+    },
+    {
+      "path": "/opt/sandbox/session-seccomp.bpf",
+      "present": false
+    },
+    {
+      "path": "/opt/sandbox/node_modules",
+      "present": false
+    }
+  ]
+}

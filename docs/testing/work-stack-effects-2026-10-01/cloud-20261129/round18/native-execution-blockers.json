@@ -1,0 +1,45 @@
+{
+  "decision": "NATIVE_METHOD_EXECUTION_NOT_ATTEMPTED",
+  "nativeProfileSource": "apps/api/src/application/agent-run/native-invocation.ts",
+  "nativeProfileSourceSha256": "535320596045f1f72ed90496ec493dcb22aeea7b62fecc7228092ce9f56f4330",
+  "nativeFactorySource": "apps/deep-agent-service/src/deep_agent_service/native_factory.py",
+  "availableImagesReadOnly": "localhost/workspacex-postgres-age:pg16-age1.6.0 7a5e2ac761ce 477MB\nredis:7-alpine bb8953020f65 39.6MB\ncgr.dev/chainguard/minio:<none> 346be9cc3f47 175MB\n",
+  "nativeSandboxContainerConfigured": false,
+  "knownMethod": {
+    "candidateVersion": "1.0.1",
+    "contentDigest": "sha256:ff3658ee2181b89b14c9c51c9018303d896d6cdaf6d1241ea568682a3216f1fb",
+    "sourcePack": "work-risk-research-candidate/0.1.0",
+    "methodDigest": "9bd2ee45dd3c3caa17ce4712aaae5f0461b1d609351f8a83dcaa4ac2b59b83b1",
+    "path": "scripts/assess.cjs"
+  },
+  "missing": [
+    "call_skill is not a native-v1 admitted tool; R17 bridge is compatibility path, not a native graph method invocation",
+    "Native execute/session path requires an owned safe sandbox and runtime isolation probe; no such existing image or owned native fixture was provided",
+    "S010 is non-L0; actual native execute remains subject to standard user approval",
+    "No ordinary-user private native graph, actual method output staging or private reply writeback verified",
+    "Formal G3 suite and independent G5 evidence still absent",
+    "Unchanged BubblewrapProvider default probe returned false; required seccomp filter and runtime node_modules paths absent"
+  ],
+  "controlledEvidenceAllowed": "Real PG binding, real immutable Skill bytes/private input payload, encrypted credentials, context/privacy rechecks; provisioning transport explicitly returns synthetic UUID/token with no sandbox or execution",
+  "d005Action": "No OCI pull/build/run/login/ACR workflow or new environment setup; prior VFS adequacy remains unproven",
+  "defaultProviderSafetyProbe": {
+    "scope": "Unchanged default native provider fixed safety probe only; no method execution or policy override",
+    "available": false,
+    "present": [
+      {
+        "path": "/usr/bin/bwrap",
+        "present": true
+      },
+      {
+        "path": "/opt/sandbox/session-seccomp.bpf",
+        "present": false
+      },
+      {
+        "path": "/opt/sandbox/node_modules",
+        "present": false
+      }
+    ]
+  },
+  "probeCommandExitCode": 0,
+  "probeMeaning": "Inspection succeeded; available=false means native execution is unavailable, not that the native runtime passed"
+}

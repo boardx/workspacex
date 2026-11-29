@@ -1,0 +1,94 @@
+{
+  "testedCommit": "3f4caad0703fbda98118886e6e42049f1218a36d",
+  "browserCommit": "3f4caad0703fbda98118886e6e42049f1218a36d",
+  "commands": [
+    {
+      "command": "./init.sh (existing tooling)",
+      "exitCode": 0
+    },
+    {
+      "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash components.sh",
+      "exitCode": 0,
+      "tests": 45,
+      "scope": "8 API files; native real PG + controlled provision + real Python profile-denial probes inside one case, not extra tests",
+      "evidence": "components-final.log; components-summary.json"
+    },
+    {
+      "command": "pnpm --filter @repo/contracts exec vitest run tests/tool-authority-schema.test.ts",
+      "exitCode": 0,
+      "tests": 1,
+      "scope": "Peer schema consistency separately counted"
+    },
+    {
+      "command": "initial components attempt",
+      "exitCode": 1,
+      "testsPassed": 33,
+      "suiteLoadFailures": 2,
+      "scope": "D046 test fixture syntax, not 33/full passing",
+      "evidence": "components-first-failure.log"
+    },
+    {
+      "command": "pnpm --filter @repo/api lint (initial)",
+      "exitCode": 1,
+      "scope": "Design denominator scanner saw SLA15 and toHaveLength on same long line; formatted statements, no lint/whitelist changes",
+      "evidence": "api-lint-first-failure.log"
+    },
+    {
+      "command": "pnpm --filter @repo/api typecheck; pnpm --filter @repo/api lint; pnpm --filter web typecheck",
+      "exitCode": 0,
+      "scope": "Frozen checks; Web source equivalent except later server-only guard and integer projection/test refinements; actual browser build also covers frozen Web"
+    },
+    {
+      "command": "vitest run pipeline-contract.test.ts response-sla.test.ts",
+      "exitCode": 0,
+      "tests": 12,
+      "scope": "Overlaps final API45; do not add",
+      "evidence": "domain-final.log"
+    },
+    {
+      "command": "pnpm --filter @repo/api exec tsx scripts/work-stack-gates.ts --entity S010 --json",
+      "exitCode": 1,
+      "scope": "Formal G3/G5 remain red",
+      "evidence": "s010-source-gates-final.log"
+    },
+    {
+      "command": "unchanged new BubblewrapProvider().probe() and path presence inspection",
+      "exitCode": 0,
+      "scope": "Probe available=false; NO native execution, no filter/flag override",
+      "evidence": "native-safety-probe.log",
+      "reproductionScript": "native-safety-probe.sh"
+    },
+    {
+      "command": "node --test roles/journey-evidence.test.mjs",
+      "exitCode": 0,
+      "tests": 12,
+      "scope": "Evidence infrastructure separately counted"
+    },
+    {
+      "command": "node skills-all/generate-inventory.mjs --check",
+      "exitCode": 0,
+      "scope": "Existing strict source byte-match, not new all200 Runtime"
+    },
+    {
+      "command": "pnpm --filter web typecheck (final frozen commit)",
+      "exitCode": 0,
+      "evidence": "web-typecheck-final.log"
+    },
+    {
+      "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash browser.sh",
+      "exitCode": 0,
+      "tests": 21,
+      "scope": "19 prior regressions + D0411/D0461; controlled upstream, real browser/API/PG/artifacts, not actual native method/genuine model/external service verification",
+      "evidence": "browser-summary.json"
+    },
+    {
+      "command": "node docs/testing/work-stack-effects-2026-10-01/roles/generate-baseline.mjs [then --check]",
+      "exitCode": 0,
+      "evidence": "roles-generate.log; roles-check.log"
+    }
+  ],
+  "browserRawFiles": {
+    "traces": 21,
+    "pngIncludingAttachmentDuplicates": 277
+  }
+}

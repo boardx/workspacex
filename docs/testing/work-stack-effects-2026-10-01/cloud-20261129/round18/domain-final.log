@@ -1,0 +1,12 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] selection is DB-free (tests/support/db-free-tests.ts); skipping database setup
+ ✓ tests/work-content/pipeline-contract.test.ts (7 tests) 10ms
+ ✓ tests/work-content/response-sla.test.ts (5 tests) 12ms
+
+ Test Files  2 passed (2)
+      Tests  12 passed (12)
+   Start at  09:22:38
+   Duration  1.18s (transform 398ms, setup 17ms, collect 99ms, tests 22ms, environment 0ms, prepare 245ms)
+

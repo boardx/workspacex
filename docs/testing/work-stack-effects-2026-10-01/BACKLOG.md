@@ -651,3 +651,25 @@ D036 human/36按原合同FMEA/控制计划任务做狭窄候选，入口/agent�
 保留两类真实失败：权限lint拒绝给PgParentRunControlReader加chat_threads读取，撤回查询改走已存在定位端口，不改白名单；超限测试夹具900字符cause违反原200上限导致42/43，修成合法字段、验证输入有效且整体超预算再拒绝，没有改schema/预算迎合测试。全部Skill包和官方pin字节不变。D005无新容量证据，不重复镜像或环境建设，沿用既有Python环境；辅助503单列。
 
 最终同冻结候选浏览器19/19（原17回归+D0361+D0401），0 skipped/flaky；两角色各三种输入/独立不可变产物、普通成员入口、刷新同版、PG generated审计与来源/项目拒绝通过。19份trace、253个原PNG（含附件重复）归档，已人工核对高严重度低RPN人工复核和加权89.2157%原图。最终API组件8文件43/43，协议schema1/1、Python权限中间件28/28、证据设施12/12分别计数，native模式/expect/setup不额外计用例。最终f631提交API typecheck、Web typecheck/构建、API完整lint、库存与角色--check exit0。运行代码冻结3dcecdb，f631仅修测试数据，随后组件/浏览器及最终API检查直接针对f631；无运行代码差异。64来源7运行源码+44仅规格+0未集成本地组件+13候选=64；受控候选13，原受控业务2/历史聊天7分列；完整0/64、真实外部0、发布0。Skills仍0PASS/56FAIL/28BLOCKED/116未实现，92manifest/84唯一/29套件/3注册；本批不冒充全200 Runtime重验。隔离容器已释放、旧分支12390756保留，可交本地评审测试分支，不可发布。下一批可D041管道schema/lineage与D046支持SLA，正式线继续实际Skill方法/远端固定内容一致性和普通私有会话入口证据；G3正式case、G5合法独立基线、D005安全镜像余量及辅助503仍按缺口保留，不扩权或发布。
+
+### CLOUD-R18：D041/D046、原生 profile 误用拒绝与私有输入/绑定准备（2026-11-29）
+
+基线f852402ae6d6905dfcde26728c3719ef3722dfa4，冻结3f4caad0703fbda98118886e6e42049f1218a36d。同一云端、原64稳定ID/200 Skills及派生视图。附件[round18](cloud-20261129/round18/README.md)，不另建总表。
+
+D041 human/41按管道/质量/lineage任务做普通成员 /agent→/work-stack/pipeline：声明schema与列映射、逐行预览/隔离，nullable→required和类型兼容检查，int安全拓宽而不隐式转换；未知契约/空样本不当ready；__proto__目标列不丢值、JS不安全整数隔离。D046 human/46按工单SLA任务做/work-stack/support：明确24×7经过时间，暂停并集与观察/响应窗口裁剪、未知时钟/政策不判达标，预算边界与真实声明首次响应不同状态；不变更工单或外发。独立领域和产物复用原Files/PG/ObjectStore、项目ACL、不可变版本与generated审计，不伪造AgentRun。
+
+原始契约正式依赖未满足：D041 W058/W059/W056、S158/S159/S160/S173/S174/S177/S181/S179（S159/S173/S174/S181未实装等），D046 W007/W006/W058/W059、S187/S188/S189/S190/S194/S193/S162（S162 FAIL，其余BLOCKED）。只计候选，不假绑Skill或用局部能力替完整角色合同；没有第三个正式依赖齐备角色可据此强标通过，详细逐项证据见strict-dependency-readiness.json。
+
+R18核实R17桥仅兼容call_skill，不是native-v1方法路径：真实原生准入表没有call_skill，而以execute跑挂载方法。实际代码硬门根据已有run.runtime_profile及唯一原准入表，在native-v1拒绝误用该兼容工具；没有新工具、白名单或权限豁免。真实PG+固定S010目录包通过bindNativeInvocation/NativeSessionOwner/NativeRunInputs产生方法/私有输入挂载请求，字节和有效RiskCandidateInput核对；DB真实profile/绑定/输入摘要/token加密、私有本人200/同项目他人404、跨组织/所有者改变/释放后的拒绝可查。真实Python同步/异步调用该原生上下文的call_skill皆拒绝dispatch0；execute仍approval_required，不代审批。
+
+受控传输明确返回合成session UUID/token，只证明原生准备/持久化元数据与隐私；没有真实沙箱挂载、方法执行/业务结果回写，nativeMethodExecutions=0。原生执行未贯通：当前无自有合规沙箱容器/已有镜像及安全探测，无新VFS解包/暂存/可写余量证明；还需正常execute审批、有效方法输入落点、真实输出staging/私有回复写回和用户入口验收。不能用R17兼容桥/独立trial UDS-L2或受控provision拼成原生全链，详见native-execution-blockers.json。S010正式G3/G5红灯未改。D005不重试镜像/环境建设，沿用现有Python，辅助503仍单列。
+
+未改默认BubblewrapProvider安全探测实际available=false：bwrap存在，但既定seccomp文件和runtime node_modules缺失；只检查不覆盖参数或建设替代环境，exit0为检查完成而非执行通过。
+
+首轮D046测试夹具多括号导致两套未加载，仅33过；修正后复验。15分钟SLA与长行toHaveLength触发分母lint误报，拆行修复，不改测试值/门槛/白名单。两种原失败日志均保留。
+
+最终同冻结提交3f4caad0703fbda98118886e6e42049f1218a36d：API组件45/45（8文件）、协议schema1/1、证据设施12/12分别计数；领域12项与45重叠不累加。真实浏览器21/21（原19回归+D0411+D0461），0 skipped/flaky/unexpected，21份trace及277个PNG（含附件重复）。已人工核对D041原图接收1/2、隔离1、nullable-to-required；D046原图有效45分钟、暂停15、剩余-15、breached。API/Web typecheck、API完整lint、库存及角色生成/--check均exit0；正式S010门实际exit1，默认安全探测available=false。精确命令与退出状态见commands-and-cases.json，失败原日志保留。
+
+逐角色派生视图为7运行源码定义+42仅规格+15候选入口=64；受控候选旅程15，原受控业务2及历史聊天7分别保留，不能相加为正式角色数。完整0/64、真实外部0、发布0。200 Skills仍0PASS/56FAIL/28BLOCKED/116未实现；本轮未做全200 Runtime重验。可交本地评审测试分支，不可发布。没有推送/合并/部署、生产权限或Mac操作；隔离容器已清理，原12390756分支保留。
+
+下一批可核D045收入运营与D047学习体验的独立原合同及精确依赖再实装，不借候选绕过正式门。正式线先取得现有合法安全沙箱及正常execute审批条件，再验证真实方法输入、运行、输出staging和私有回复写回；当前没有原生方法执行或业务输出回写。G3独立拒绝case、G5合法独立基线、D005容量/隔离证明、辅助503继续按各自缺口跟踪，不扩权、不重建镜像、不代审批。

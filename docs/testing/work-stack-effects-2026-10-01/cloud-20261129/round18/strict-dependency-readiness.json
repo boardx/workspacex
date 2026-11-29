@@ -1,0 +1,129 @@
+{
+  "scope": "Derived source-branch evidence readiness, not a claim about unseen production installations",
+  "source": "roles/baseline.generated.json from R17; Skills unchanged in R18",
+  "roles": [
+    {
+      "roleRef": "D041",
+      "declaredDependencies": [
+        {
+          "stableId": "S158",
+          "name": "Data Validation",
+          "status": "FAIL",
+          "candidateCoordinates": "work-research@1.0.0:data-validation@1.0.0;work-research@1.0.1:data-validation@1.0.0",
+          "realModelQuality": "NOT_RUN"
+        },
+        {
+          "stableId": "S159",
+          "name": "Data Cleaning",
+          "status": "NOT_IMPLEMENTED",
+          "candidateCoordinates": "",
+          "realModelQuality": "NOT_RUN"
+        },
+        {
+          "stableId": "S160",
+          "name": "SQL Query",
+          "status": "FAIL",
+          "candidateCoordinates": "work-research@1.0.0:sql-query@1.0.0;work-research@1.0.1:sql-query@1.0.0",
+          "realModelQuality": "NOT_RUN"
+        },
+        {
+          "stableId": "S173",
+          "name": "Architecture Design",
+          "status": "NOT_IMPLEMENTED",
+          "candidateCoordinates": "",
+          "realModelQuality": "NOT_RUN"
+        },
+        {
+          "stableId": "S174",
+          "name": "System Design",
+          "status": "NOT_IMPLEMENTED",
+          "candidateCoordinates": "",
+          "realModelQuality": "NOT_RUN"
+        },
+        {
+          "stableId": "S177",
+          "name": "Incident Response",
+          "status": "BLOCKED",
+          "candidateCoordinates": "work-operations@1.0.0:incident-response@1.0.0",
+          "realModelQuality": "NOT_RUN"
+        },
+        {
+          "stableId": "S181",
+          "name": "Performance Analysis",
+          "status": "NOT_IMPLEMENTED",
+          "candidateCoordinates": "",
+          "realModelQuality": "NOT_RUN"
+        },
+        {
+          "stableId": "S179",
+          "name": "Technical Documentation",
+          "status": "BLOCKED",
+          "candidateCoordinates": "work-engineering@1.0.0:technical-documentation@1.0.0",
+          "realModelQuality": "NOT_RUN"
+        }
+      ],
+      "exactSourceCoordinates": [],
+      "formalReady": false
+    },
+    {
+      "roleRef": "D046",
+      "declaredDependencies": [
+        {
+          "stableId": "S187",
+          "name": "Support Triage",
+          "status": "BLOCKED",
+          "candidateCoordinates": "work-customer-success@1.0.0:support-triage@1.0.0",
+          "realModelQuality": "NOT_RUN"
+        },
+        {
+          "stableId": "S188",
+          "name": "Draft Support Response",
+          "status": "BLOCKED",
+          "candidateCoordinates": "work-customer-success@1.0.0:draft-support-response@1.0.0",
+          "realModelQuality": "NOT_RUN"
+        },
+        {
+          "stableId": "S189",
+          "name": "Customer Escalation",
+          "status": "BLOCKED",
+          "candidateCoordinates": "work-customer-success@1.0.0:customer-escalation@1.0.0",
+          "realModelQuality": "NOT_RUN"
+        },
+        {
+          "stableId": "S190",
+          "name": "Knowledge Base Article",
+          "status": "BLOCKED",
+          "candidateCoordinates": "work-customer-success@1.0.0:kb-article@1.0.0",
+          "realModelQuality": "NOT_RUN"
+        },
+        {
+          "stableId": "S194",
+          "name": "Support Operations",
+          "status": "BLOCKED",
+          "candidateCoordinates": "work-customer-success@1.0.0:support-operations@1.0.0",
+          "realModelQuality": "NOT_RUN"
+        },
+        {
+          "stableId": "S193",
+          "name": "Voice of Customer",
+          "status": "BLOCKED",
+          "candidateCoordinates": "work-customer-success@1.0.0:voice-of-customer@1.0.0",
+          "realModelQuality": "NOT_RUN"
+        },
+        {
+          "stableId": "S162",
+          "name": "KPI Design",
+          "status": "FAIL",
+          "candidateCoordinates": "work-product@1.0.0:kpi-design@1.0.0;work-product@1.1.0:kpi-design@1.0.0",
+          "realModelQuality": "NOT_RUN"
+        }
+      ],
+      "exactSourceCoordinates": [],
+      "formalReady": false
+    }
+  ],
+  "noRoleHasAllRequiredSkillsPassingInThisEvidence": true,
+  "whyNoForcedFormalPass": "Required Skill versions/workflows, exact qualification and independent G5 evidence remain incomplete; do not drop those gates.",
+  "sourceCommit": "f852402ae6d6905dfcde26728c3719ef3722dfa4",
+  "sourceBaselineSha256": "ac7c662874cb7816b5ca8f922cd8aba90d6e5f3223ad125928741f168ba6108e"
+}

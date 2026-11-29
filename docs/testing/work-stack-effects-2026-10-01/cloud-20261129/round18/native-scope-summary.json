@@ -1,0 +1,206 @@
+{
+  "derivedFrom": "s010-evidence/s010-caller-coexistence.json",
+  "records": [
+    {
+      "nativeTaskPreparation": {
+        "prepared": {
+          "status": 200,
+          "body": {
+            "allowed": true,
+            "preparedSkillTask": {
+              "task": "{\"subjectKind\":\"plan\",\"subjectRef\":{\"projectId\":\"p-s010-compat-fa7a9765-8398-41cf-a12f-66578ddc826f\"},\"unknowns\":[],\"horizon\":\"2026-Q4\",\"jurisdictions\":[\"CN\"],\"maxRisks\":10,\"requestedStricterAppetite\":false,\"candidateProfile\":\"synthetic-declared-risks-v1\",\"syntheticOnly\":true,\"sourceProjectId\":\"p-s010-compat-fa7a9765-8398-41cf-a12f-66578ddc826f\",\"declaredRisks\":[{\"riskId\":\"R1\",\"commonCauseClusterId\":\"C1\",\"cause\":\"Synthetic supplier dependency\",\"event\":\"Synthetic delivery delay\",\"consequence\":\"Synthetic schedule impact\",\"category\":\"operational\",\"likelihood\":\"medium\",\"likelihoodBasis\":{\"kind\":\"base-rate\",\"claimIds\":[],\"baseRate\":\"Synthetic 3 of 8 periods\"},\"epistemic\":false,\"severityByDimension\":{\"schedule\":\"high\"},\"treatment\":\"accept-proposed\",\"treatmentDetail\":\"Human decision required; no automatic acceptance\",\"triggers\":[{\"indicator\":\"Synthetic delay\",\"threshold\":\"more than 5 days\",\"cadence\":\"weekly\"}],\"whatWouldChangeIt\":\"Synthetic independent delivery evidence\",\"derivedFromSourceIds\":[\"synthetic:source-1\"]}]}",
+              "originalTaskDigest": "e8ed67254fe69a4dce2f893c4b280c76893d25069da0acdb07f79c1af2562b58",
+              "versionId": "skill-version-04271015-8e16-4152-8296-b386e20c1191",
+              "versionDigest": "sha256:ff3658ee2181b89b14c9c51c9018303d896d6cdaf6d1241ea568682a3216f1fb"
+            }
+          }
+        },
+        "preparedNativeBridge": {
+          "scope": "Real Python middleware and HTTP transport to isolated live Node API/PG; no model or Skill method execution; positive handler only captures prepared task",
+          "results": [
+            {
+              "mode": "sync",
+              "reason": "prepared-task-accepted",
+              "dispatched": 1,
+              "task": "{\"subjectKind\":\"plan\",\"subjectRef\":{\"projectId\":\"p-s010-compat-fa7a9765-8398-41cf-a12f-66578ddc826f\"},\"unknowns\":[],\"horizon\":\"2026-Q4\",\"jurisdictions\":[\"CN\"],\"maxRisks\":10,\"requestedStricterAppetite\":false,\"candidateProfile\":\"synthetic-declared-risks-v1\",\"syntheticOnly\":true,\"sourceProjectId\":\"p-s010-compat-fa7a9765-8398-41cf-a12f-66578ddc826f\",\"declaredRisks\":[{\"riskId\":\"R1\",\"commonCauseClusterId\":\"C1\",\"cause\":\"Synthetic supplier dependency\",\"event\":\"Synthetic delivery delay\",\"consequence\":\"Synthetic schedule impact\",\"category\":\"operational\",\"likelihood\":\"medium\",\"likelihoodBasis\":{\"kind\":\"base-rate\",\"claimIds\":[],\"baseRate\":\"Synthetic 3 of 8 periods\"},\"epistemic\":false,\"severityByDimension\":{\"schedule\":\"high\"},\"treatment\":\"accept-proposed\",\"treatmentDetail\":\"Human decision required; no automatic acceptance\",\"triggers\":[{\"indicator\":\"Synthetic delay\",\"threshold\":\"more than 5 days\",\"cadence\":\"weekly\"}],\"whatWouldChangeIt\":\"Synthetic independent delivery evidence\",\"derivedFromSourceIds\":[\"synthetic:source-1\"]}]}"
+            },
+            {
+              "mode": "async",
+              "reason": "prepared-task-accepted",
+              "dispatched": 1,
+              "task": "{\"subjectKind\":\"plan\",\"subjectRef\":{\"projectId\":\"p-s010-compat-fa7a9765-8398-41cf-a12f-66578ddc826f\"},\"unknowns\":[],\"horizon\":\"2026-Q4\",\"jurisdictions\":[\"CN\"],\"maxRisks\":10,\"requestedStricterAppetite\":false,\"candidateProfile\":\"synthetic-declared-risks-v1\",\"syntheticOnly\":true,\"sourceProjectId\":\"p-s010-compat-fa7a9765-8398-41cf-a12f-66578ddc826f\",\"declaredRisks\":[{\"riskId\":\"R1\",\"commonCauseClusterId\":\"C1\",\"cause\":\"Synthetic supplier dependency\",\"event\":\"Synthetic delivery delay\",\"consequence\":\"Synthetic schedule impact\",\"category\":\"operational\",\"likelihood\":\"medium\",\"likelihoodBasis\":{\"kind\":\"base-rate\",\"claimIds\":[],\"baseRate\":\"Synthetic 3 of 8 periods\"},\"epistemic\":false,\"severityByDimension\":{\"schedule\":\"high\"},\"treatment\":\"accept-proposed\",\"treatmentDetail\":\"Human decision required; no automatic acceptance\",\"triggers\":[{\"indicator\":\"Synthetic delay\",\"threshold\":\"more than 5 days\",\"cadence\":\"weekly\"}],\"whatWouldChangeIt\":\"Synthetic independent delivery evidence\",\"derivedFromSourceIds\":[\"synthetic:source-1\"]}]}"
+            }
+          ]
+        },
+        "oversized": {
+          "status": 200,
+          "body": {
+            "allowed": false,
+            "reason": "skill_task_invalid"
+          }
+        },
+        "foreign": {
+          "status": 200,
+          "body": {
+            "allowed": false,
+            "reason": "skill_task_invalid"
+          }
+        },
+        "noProject": {
+          "status": 200,
+          "body": {
+            "allowed": false,
+            "reason": "skill_task_invalid"
+          }
+        },
+        "oldPrepared": {
+          "status": 200,
+          "body": {
+            "allowed": true,
+            "preparedSkillTask": {
+              "task": "{\"subjectKind\":\"plan\",\"subjectRef\":{\"projectId\":\"p-s010-compat-fa7a9765-8398-41cf-a12f-66578ddc826f\"},\"unknowns\":[],\"horizon\":\"2026-Q4\",\"jurisdictions\":[\"CN\"],\"maxRisks\":10,\"requestedStricterAppetite\":false}",
+              "originalTaskDigest": "e8ed67254fe69a4dce2f893c4b280c76893d25069da0acdb07f79c1af2562b58",
+              "versionId": "skill-version-836c2858-4719-4860-8f3f-75c85b16a41f",
+              "versionDigest": "sha256:070d089fb35253464496ee86a07dec5efb6596f4f3804faaf9e581858756b946"
+            }
+          }
+        },
+        "cancelled": {
+          "status": 200,
+          "body": {
+            "allowed": false,
+            "reason": "cancel_requested"
+          }
+        },
+        "scope": "Explicit synthetic compatibility profile only; real middleware prepared-task handler, not a model/Skill execution, ordinary-member private chat or official role installation"
+      }
+    },
+    {
+      "nativeV1Preparation": {
+        "scope": "REAL PG bindNativeInvocation/PgNativeSessionOwner/input privacy; CONTROLLED transport returns session UUID/token, NO sandbox, model, method execution, output writeback or G3/G5 claim",
+        "run": "r16-run-64146611-018e-4ddb-b9ed-55e55a6ee359",
+        "versionId": "skill-version-04271015-8e16-4152-8296-b386e20c1191",
+        "profile": [
+          {
+            "runtime_profile": "native-v1"
+          }
+        ],
+        "privateInputDigest": [
+          {
+            "attachmentId": "r18-attachment-64146611-018e-4ddb-b9ed-55e55a6ee359",
+            "filename": "request.json",
+            "path": "/inputs/e3ee9b3ed2be71f8c30fd7a992ecd622f05819dd5a5f1d644f09a65c7b76005e/request.json",
+            "mediaType": "application/json",
+            "sizeBytes": 1027,
+            "digest": "07765f885b076202d86496d67c497dec04d4cd3295038c7bb9d63c70d64623fd"
+          }
+        ],
+        "packageDigest": "6a7f9deba934eb27b6f21add5c58e1e98e93c0f9b6ace23ce4126a39ccd34d6e",
+        "inputDigest": "e6376c0c6a20f2c5dc9bcb694989f49658d3b445213207b1a835d15c57f0e28b",
+        "mountedMethodBytesMatch": true,
+        "interruptExecute": true,
+        "legacyOnNative": {
+          "status": 200,
+          "body": {
+            "allowed": false,
+            "reason": "run_unavailable"
+          }
+        },
+        "nativeProfileBridge": {
+          "scope": "Real Python middleware and HTTP transport to isolated live Node API/PG; no model or Skill method execution; positive handler only captures prepared task",
+          "results": [
+            {
+              "mode": "sync",
+              "reason": "run_unavailable",
+              "dispatched": 0
+            },
+            {
+              "mode": "async",
+              "reason": "run_unavailable",
+              "dispatched": 0
+            }
+          ]
+        },
+        "executeOnNative": {
+          "status": 200,
+          "body": {
+            "allowed": false,
+            "reason": "approval_required"
+          }
+        },
+        "ownerRead": 200,
+        "intruderRead": 404,
+        "transportCreates": 1,
+        "transportDestroys": 1,
+        "nativeMethodExecutions": 0
+      }
+    },
+    {
+      "nativeS010Authorization": {
+        "runId": "r16-run-64146611-018e-4ddb-b9ed-55e55a6ee359",
+        "exactVersions": [
+          "skill-version-836c2858-4719-4860-8f3f-75c85b16a41f",
+          "skill-version-04271015-8e16-4152-8296-b386e20c1191"
+        ],
+        "ambiguous": {
+          "status": 200,
+          "body": {
+            "allowed": false,
+            "reason": "skill_version_ambiguous"
+          }
+        },
+        "nativeBridge": {
+          "scope": "Real Python middleware and HTTP transport to isolated live Node API/PG; no model or Skill method execution; positive handler only captures prepared task",
+          "results": [
+            {
+              "mode": "sync",
+              "reason": "skill_version_ambiguous",
+              "dispatched": 0
+            },
+            {
+              "mode": "async",
+              "reason": "skill_version_ambiguous",
+              "dispatched": 0
+            }
+          ]
+        },
+        "single": {
+          "status": 200,
+          "body": {
+            "allowed": true
+          }
+        },
+        "scope": {
+          "status": 200,
+          "body": {
+            "allowed": false,
+            "reason": "run_unavailable"
+          }
+        },
+        "unmounted": {
+          "status": 200,
+          "body": {
+            "allowed": false,
+            "reason": "skill_not_mounted"
+          }
+        },
+        "stale": {
+          "status": 200,
+          "body": {
+            "allowed": false,
+            "reason": "lease_lost"
+          }
+        },
+        "steps": [
+          {
+            "id": "r16-step-64146611-018e-4ddb-b9ed-55e55a6ee359",
+            "kind": "context_built",
+            "status": "succeeded"
+          }
+        ],
+        "scopeNote": "Real internal pre-dispatch HTTP/PG; nativeBridge reports whether real Python middleware/HTTP sync+async executed. Synthetic live context fixture; no model, skill method dispatch, private task adaptation or formal G3 suite PASS"
+      }
+    }
+  ],
+  "warning": "Native provisioning transport is controlled and no method/output writeback happened; compatibility task bridge is not native-v1 execution"
+}

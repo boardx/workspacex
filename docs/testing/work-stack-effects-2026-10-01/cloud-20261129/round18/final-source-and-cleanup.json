@@ -1,0 +1,14 @@
+{
+  "frozenCommit": "3f4caad0703fbda98118886e6e42049f1218a36d",
+  "baseAncestor": "f852402ae6d6905dfcde26728c3719ef3722dfa4",
+  "runtimeSourceDiffAfterFreeze": "",
+  "protectedOriginalBranch": "12390756e732057dd459030f4bd5ba6fe3614e76",
+  "runningContainers": "",
+  "screenshotsManuallyInspected": [
+    "D041-01-business-result.png",
+    "D046-01-business-result.png"
+  ],
+  "nativeMethodExecutions": 0,
+  "nativeBusinessOutputWritebacks": 0,
+  "publishable": false
+}

@@ -1,0 +1,20 @@
+{
+  "base": "f852402ae6d6905dfcde26728c3719ef3722dfa4",
+  "testedFreeze": "3f4caad0703fbda98118886e6e42049f1218a36d",
+  "unchangedSkillPackagesAndOfficialPins": true,
+  "unchangedNativeToolProfileAndPermissionGuard": true,
+  "parentReaderTablesBefore": [
+    "agent_run_steps",
+    "agent_runs",
+    "subtask_runs"
+  ],
+  "parentReaderTablesAfter": [
+    "agent_run_steps",
+    "agent_runs",
+    "subtask_runs"
+  ],
+  "onlyAddedTrustedContextColumn": "agent_runs.runtime_profile; no new table or actor-controlled runtime mode",
+  "nativeMethodExecutionVerified": false,
+  "nativeOutputWritebackVerified": false,
+  "controlledProvisionTransport": true
+}

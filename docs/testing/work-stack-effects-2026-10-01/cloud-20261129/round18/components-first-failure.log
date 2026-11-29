@@ -1,0 +1,149 @@
+[stack-admission] load1=0.08 cores=5 perCore=0.02 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx1mm90a-a1962390-ccc32efd654e db=wsx_ccc32efd654edd9970dc compose=wsx-ccc32efd654edd9970dc pg=20613 redis=21613 api=24613 web=25613 sandbox=26613 model=27613 deep-agent=28613 asr=29613 vision=30613 loopback-sandbox=31613 mail=19613
+ Network wsx-ccc32efd654edd9970dc_default  Creating
+ Network wsx-ccc32efd654edd9970dc_default  Created
+ Container wsx-ccc32efd654edd9970dc-postgres-1  Creating
+ Container wsx-ccc32efd654edd9970dc-minio-1  Creating
+ Container wsx-ccc32efd654edd9970dc-redis-1  Creating
+ Container wsx-ccc32efd654edd9970dc-redis-1  Created
+ Container wsx-ccc32efd654edd9970dc-minio-1  Created
+ Container wsx-ccc32efd654edd9970dc-postgres-1  Created
+ Container wsx-ccc32efd654edd9970dc-minio-1  Starting
+ Container wsx-ccc32efd654edd9970dc-redis-1  Starting
+ Container wsx-ccc32efd654edd9970dc-postgres-1  Starting
+ Container wsx-ccc32efd654edd9970dc-redis-1  Started
+ Container wsx-ccc32efd654edd9970dc-postgres-1  Started
+ Container wsx-ccc32efd654edd9970dc-minio-1  Started
+ Container wsx-ccc32efd654edd9970dc-redis-1  Waiting
+ Container wsx-ccc32efd654edd9970dc-postgres-1  Waiting
+ Container wsx-ccc32efd654edd9970dc-minio-1  Waiting
+ Container wsx-ccc32efd654edd9970dc-minio-1  Healthy
+ Container wsx-ccc32efd654edd9970dc-redis-1  Healthy
+ Container wsx-ccc32efd654edd9970dc-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_ccc32efd654edd9970dc capacity=100 current=6 required=32
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"http exception","traceId":"58b5dbef-5a25-463d-9a4a-f4b328d424b0","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:130:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"1bad92a0-4b46-4e8a-bc5e-2262473294a6","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:130:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"3790f8ec-2770-4c26-a772-fdcc7cfee8f1","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:130:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"6e004909-15ca-47bb-ace8-e699840e7cb9","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:130:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"c2bf7438-b366-493a-8f11-8415b058cdb7","detail":{"name":"BadRequestException","message":"Bad Request Exception","stack":"BadRequestException: Bad Request Exception\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:92:132)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"6a9884f2-abfa-42d1-9842-2f1f69adde60","detail":{"name":"BadRequestException","message":"Bad Request Exception","stack":"BadRequestException: Bad Request Exception\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:92:132)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"f7f4aa8a-930e-417f-94b2-e71758ac5c52","detail":{"name":"BadRequestException","message":"Bad Request Exception","stack":"BadRequestException: Bad Request Exception\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:92:132)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"ec392f10-b68a-4a1e-80ae-1a5e196db83d","detail":{"name":"UnauthorizedException","message":"run_control_unauthorized","stack":"UnauthorizedException: run_control_unauthorized\n    at RunInterjectionController.assertInternalKey (/workspace/workspacex/apps/api/src/interface/controllers/run-interjection.controller.ts:26:13)\n    at RunInterjectionController.checkTool (/workspace/workspacex/apps/api/src/interface/controllers/run-interjection.controller.ts:34:10)\n    at /workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/router/router-execution-context.js:38:29\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+stderr | tests/files/s010-caller-coexistence.test.ts > native S010 authority refuses ambiguous immutable versions before dispatch and preserves exact single-version behavior
+[tool-approval] once refused: missing_binding
+
+{"level":"error","msg":"http exception","traceId":"8714fd3c-3305-4ab5-bce0-b1b5832f2e9d","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at ChatController.messages (/workspace/workspacex/apps/api/src/interface/controllers/chat.controller.ts:418:60)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+ ✓ tests/files/s010-caller-coexistence.test.ts (3 tests) 38927ms
+   ✓ D001/D007 old and new exact versions execute through normal caller while preserving legacy bytes 518ms
+   ✓ native S010 authority refuses ambiguous immutable versions before dispatch and preserves exact single-version behavior 3571ms
+stderr | tests/agent-run/parent-run-control.test.ts > binds once permission to real call, args and attempt; repeats are idempotent but other identities are refused
+[tool-approval] once refused: call_mismatch
+
+stderr | tests/agent-run/parent-run-control.test.ts > binds once permission to real call, args and attempt; repeats are idempotent but other identities are refused
+[tool-approval] once refused: digest_mismatch
+
+stderr | tests/agent-run/parent-run-control.test.ts > binds once permission to real call, args and attempt; repeats are idempotent but other identities are refused
+[tool-approval] once refused: permission_mismatch
+
+stderr | tests/agent-run/parent-run-control.test.ts > binds once permission to real call, args and attempt; repeats are idempotent but other identities are refused
+[tool-approval] once refused: attempt_mismatch
+
+stderr | tests/agent-run/parent-run-control.test.ts > edited approval accepts only the explicitly edited arguments
+[tool-approval] once refused: digest_mismatch
+
+ ✓ tests/agent-run/parent-run-control.test.ts (10 tests) 3147ms
+   ✓ does not accept context from a previous claim as the current attempt 426ms
+   ✓ binds once permission to real call, args and attempt; repeats are idempotent but other identities are refused 739ms
+ ❯ tests/files/support-candidates-http.test.ts (0 test)
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"contract validation failed","traceId":"946f06d8-abce-41f1-965d-0ff7aef66f14","detail":{"name":"ContractValidationError","message":"validation_failed","stack":"ContractValidationError: validation_failed\n    at ZodBodyPipe.transform (/workspace/workspacex/apps/api/src/interface/pipes/zod-body.pipe.ts:41:11)\n    at /workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/pipes/pipes-consumer.js:16:33\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"ec618b33-3ee1-4001-8ba6-21669348e522","detail":{"name":"BadRequestException","message":"Bad Request Exception","stack":"BadRequestException: Bad Request Exception\n    at PipelineCandidatesController.fail (/workspace/workspacex/apps/api/src/interface/controllers/pipeline-candidates.controller.ts:9:312)\n    at PipelineCandidatesController.create (/workspace/workspacex/apps/api/src/interface/controllers/pipeline-candidates.controller.ts:11:324)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"contract validation failed","traceId":"1a345fc1-5877-424f-b7f2-63c1b06dbd36","detail":{"name":"ContractValidationError","message":"validation_failed","stack":"ContractValidationError: validation_failed\n    at ZodBodyPipe.transform (/workspace/workspacex/apps/api/src/interface/pipes/zod-body.pipe.ts:41:11)\n    at /workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/pipes/pipes-consumer.js:16:33\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"cc33ba5e-172d-4992-9b2a-e59eb1306f54","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at PipelineCandidatesController.fail (/workspace/workspacex/apps/api/src/interface/controllers/pipeline-candidates.controller.ts:9:159)\n    at PipelineCandidatesController.create (/workspace/workspacex/apps/api/src/interface/controllers/pipeline-candidates.controller.ts:11:324)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"456bb3ea-1c77-4f19-adca-0b8738a58513","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at PipelineCandidatesController.fail (/workspace/workspacex/apps/api/src/interface/controllers/pipeline-candidates.controller.ts:9:159)\n    at PipelineCandidatesController.create (/workspace/workspacex/apps/api/src/interface/controllers/pipeline-candidates.controller.ts:11:324)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"29043819-bd0f-496d-8069-96d84400bfed","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at PipelineCandidatesController.fail (/workspace/workspacex/apps/api/src/interface/controllers/pipeline-candidates.controller.ts:9:159)\n    at PipelineCandidatesController.read (/workspace/workspacex/apps/api/src/interface/controllers/pipeline-candidates.controller.ts:13:215)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"c3ee835d-deac-443c-8ba6-dd672b6961b9","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at PipelineCandidatesController.fail (/workspace/workspacex/apps/api/src/interface/controllers/pipeline-candidates.controller.ts:9:159)\n    at PipelineCandidatesController.create (/workspace/workspacex/apps/api/src/interface/controllers/pipeline-candidates.controller.ts:11:324)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"8a3c46c2-481e-4902-b7ae-6a3d0bf07a77","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at PipelineCandidatesController.fail (/workspace/workspacex/apps/api/src/interface/controllers/pipeline-candidates.controller.ts:9:159)\n    at PipelineCandidatesController.read (/workspace/workspacex/apps/api/src/interface/controllers/pipeline-candidates.controller.ts:13:215)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"5ca39ab3-41e3-47ab-ba97-c23e6a6ca64d","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at PipelineCandidatesController.fail (/workspace/workspacex/apps/api/src/interface/controllers/pipeline-candidates.controller.ts:9:159)\n    at PipelineCandidatesController.create (/workspace/workspacex/apps/api/src/interface/controllers/pipeline-candidates.controller.ts:11:324)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"24e9937f-a760-4f04-9371-b4488d0fd186","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at PipelineCandidatesController.fail (/workspace/workspacex/apps/api/src/interface/controllers/pipeline-candidates.controller.ts:9:159)\n    at PipelineCandidatesController.read (/workspace/workspacex/apps/api/src/interface/controllers/pipeline-candidates.controller.ts:13:215)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"contract validation failed","traceId":"00809426-fab8-495e-83b4-ab7a8f21f69f","detail":{"name":"ContractValidationError","message":"validation_failed","stack":"ContractValidationError: validation_failed\n    at ZodBodyPipe.transform (/workspace/workspacex/apps/api/src/interface/pipes/zod-body.pipe.ts:41:11)\n    at /workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/pipes/pipes-consumer.js:16:33\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"a349e5da-2736-4b2b-bd89-d2fa819fb564","detail":{"name":"BadRequestException","message":"Bad Request Exception","stack":"BadRequestException: Bad Request Exception\n    at PipelineCandidatesController.fail (/workspace/workspacex/apps/api/src/interface/controllers/pipeline-candidates.controller.ts:9:312)\n    at PipelineCandidatesController.create (/workspace/workspacex/apps/api/src/interface/controllers/pipeline-candidates.controller.ts:11:324)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"b9365ed6-c7d6-4c1b-8fd4-75665a126e86","detail":{"name":"NotFoundException","message":"Not Found Exception","stack":"NotFoundException: Not Found Exception\n    at PipelineCandidatesController.fail (/workspace/workspacex/apps/api/src/interface/controllers/pipeline-candidates.controller.ts:9:237)\n    at PipelineCandidatesController.read (/workspace/workspacex/apps/api/src/interface/controllers/pipeline-candidates.controller.ts:13:215)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+ ✓ tests/files/pipeline-candidates-http.test.ts (5 tests) 6086ms
+ ✓ tests/agent-run/run-control-unit.test.ts (6 tests) 11ms
+ ❯ tests/work-content/response-sla.test.ts (0 test)
+ ✓ tests/work-content/pipeline-contract.test.ts (5 tests) 10ms
+ ✓ tests/work-eval/s010-runtime-subject.test.ts (4 tests) 7ms
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/files/support-candidates-http.test.ts [ tests/files/support-candidates-http.test.ts ]
+Error: Transform failed with 1 error:
+/workspace/workspacex/apps/api/tests/files/support-candidates-http.test.ts:19:683: ERROR: Expected ")" but found "}"
+  Plugin: vite:esbuild
+  File: /workspace/workspacex/apps/api/tests/files/support-candidates-http.test.ts:19:683
+  
+  Expected ")" but found "}"
+  17 |  const headers=(actor='member')=>({'content-type':'application/json','x-kernel-test-principal':`${actor}:${org}`});
+  18 |  
+  19 |  const sample=()=>({roleRef:'D046' as const,projectId:project,sourceProjectId:project,executorVersion:C.executor.version,executorDigest:C.executor.sourceDigest,syntheticOnly:true as const,label:'synthetic-support',sources:[{id:'s1',sourceProjectId:project,sourceRef:'synthetic:s1'}],asOf:'2026-11-29T10:00:00Z',clock:'elapsed-24x7' as const,tickets:[{id:'ticket-1',openedAt:'2026-11-29T09:00:00Z',responseState:'pending' as 'pending'|'responded'|'unknown',firstResponseAt:null as string|null,slaMinutes:30 as number|null,pauses:[{start:'2026-11-29T09:10:00Z',end:'2026-11-29T09:20:00Z'},{start:'2026-11-29T09:15:00Z',end:'2026-11-29T09:25:00Z'}] as {start:string;end:string}[]|null}]}});
+     |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             ^
+  20 |  const create=(body:unknown=sample(),actor='member')=>fetch(`${base}/projects/${project}/support-candidates/runs`,{method:'POST',headers:headers(actor),body:JSON.stringify(body)});
+  21 |  
+  
+ ❯ failureErrorWithLog ../../node_modules/.pnpm/esbuild@0.21.5/node_modules/esbuild/lib/main.js:1472:15
+ ❯ ../../node_modules/.pnpm/esbuild@0.21.5/node_modules/esbuild/lib/main.js:755:50
+ ❯ responseCallbacks.<computed> ../../node_modules/.pnpm/esbuild@0.21.5/node_modules/esbuild/lib/main.js:622:9
+ ❯ handleIncomingPacket ../../node_modules/.pnpm/esbuild@0.21.5/node_modules/esbuild/lib/main.js:677:12
+ ❯ Socket.readFromStdout ../../node_modules/.pnpm/esbuild@0.21.5/node_modules/esbuild/lib/main.js:600:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/work-content/response-sla.test.ts [ tests/work-content/response-sla.test.ts ]
+Error: Transform failed with 1 error:
+/workspace/workspacex/apps/api/tests/work-content/response-sla.test.ts:3:603: ERROR: Expected ")" but found "}"
+  Plugin: vite:esbuild
+  File: /workspace/workspacex/apps/api/tests/work-content/response-sla.test.ts:3:603
+  
+  Expected ")" but found "}"
+  1  |  import {it,expect} from 'vitest';
+  2  |  import {evaluateResponseSla} from '../../src/domain/work-content/response-sla';
+  3  |  const project='p';const sample=()=>({projectId:project,sourceProjectId:project,syntheticOnly:true as const,label:'synthetic-support',sources:[{id:'s1',sourceProjectId:project,sourceRef:'synthetic:s1'}],asOf:'2026-11-29T10:00:00Z',clock:'elapsed-24x7' as const,tickets:[{id:'ticket-1',openedAt:'2026-11-29T09:00:00Z',responseState:'pending' as 'pending'|'responded'|'unknown',firstResponseAt:null as string|null,slaMinutes:30 as number|null,pauses:[{start:'2026-11-29T09:10:00Z',end:'2026-11-29T09:20:00Z'},{start:'2026-11-29T09:15:00Z',end:'2026-11-29T09:25:00Z'}] as {start:string;end:string}[]|null}]}});
+     |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             ^
+  4  |  it('D046 overlapping pauses are unioned, not double-counted',()=>{const r=evaluateResponseSla(sample());expect(r.rows[0]).toEqual({id:'ticket-1',activeMinutes:45,pausedMinutes:15,remainingMinutes:-15,status:'breached'});});
+  5  |  it('D046 more budget changes pending status without changing elapsed evidence',()=>{const x=sample();x.tickets[0]!.slaMinutes=60;expect(evaluateResponseSla(x).rows[0]).toMatchObject({activeMinutes:45,status:'pending-within-budget',remainingMinutes:15});x.tickets[0]!.slaMinutes=45;expect(evaluateResponseSla(x).rows[0]?.status).toBe('due-now');});
+  
+ ❯ failureErrorWithLog ../../node_modules/.pnpm/esbuild@0.21.5/node_modules/esbuild/lib/main.js:1472:15
+ ❯ ../../node_modules/.pnpm/esbuild@0.21.5/node_modules/esbuild/lib/main.js:755:50
+ ❯ responseCallbacks.<computed> ../../node_modules/.pnpm/esbuild@0.21.5/node_modules/esbuild/lib/main.js:622:9
+ ❯ handleIncomingPacket ../../node_modules/.pnpm/esbuild@0.21.5/node_modules/esbuild/lib/main.js:677:12
+ ❯ Socket.readFromStdout ../../node_modules/.pnpm/esbuild@0.21.5/node_modules/esbuild/lib/main.js:600:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+ Test Files  2 failed | 6 passed (8)
+      Tests  33 passed (33)
+   Start at  09:18:13
+   Duration  53.36s (transform 9.85s, setup 39ms, collect 2.86s, tests 48.19s, environment 1ms, prepare 384ms)
+
+JSON report written to /tmp/workspacex-r18-components-summary.json
+[db-isolation] db=wsx_ccc32efd654edd9970dc peak_connections=7
+undefined
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: vitest run tests/files/pipeline-candidates-http.test.ts tests/files/support-candidates-http.test.ts tests/work-content/pipeline-contract.test.ts tests/work-content/response-sla.test.ts tests/files/s010-caller-coexistence.test.ts tests/agent-run/parent-run-control.test.ts tests/agent-run/run-control-unit.test.ts tests/work-eval/s010-runtime-subject.test.ts --maxWorkers=1 --minWorkers=1 --reporter=default --reporter=json --outputFile=/tmp/workspacex-r18-components-summary.json
+[timing] bash /tmp/workspacex-r18-components.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：1m4s
+  清理：1s
+  总计：1m4s
