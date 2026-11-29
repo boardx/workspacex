@@ -1,0 +1,18 @@
+{
+  "auditedAt": "2026-11-29T21:22:45.272Z",
+  "sources": [
+    {
+      "path": "skills/candidates/work-prd-contract-candidate/prd-spec-writing/SKILL.md",
+      "sha256": "b676f3bc6ad63d18cf1b6c68035dd205496b0742faf7fff5934c9dbddee6d101",
+      "matchesAuditedSource": true
+    },
+    {
+      "path": "skills/work-product/prd-spec-writing/SKILL.md",
+      "sha256": "9f07bf66196cd60e63636f298ca6e8a9f3dd71dd6f46eaa3fa4677e9f076523b",
+      "matchesAuditedSource": true
+    }
+  ],
+  "skillAndEvalTrackedDiffExit": 0,
+  "canonicalSuiteAndReportsStillAbsent": true,
+  "evaluationRerun": false
+}

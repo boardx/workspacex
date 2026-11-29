@@ -1,0 +1,106 @@
+TAP version 13
+# Subtest: a catalog identity or absent report never becomes a journey pass
+ok 1 - a catalog identity or absent report never becomes a journey pass
+  ---
+  duration_ms: 1.416679
+  type: 'test'
+  ...
+# Subtest: controlled successful flow remains blocked for qualification, isolation and real quality
+ok 2 - controlled successful flow remains blocked for qualification, isolation and real quality
+  ---
+  duration_ms: 0.401415
+  type: 'test'
+  ...
+# Subtest: another role cannot reuse a successful report
+ok 3 - another role cannot reuse a successful report
+  ---
+  duration_ms: 0.170913
+  type: 'test'
+  ...
+# Subtest: freshly generated replacement is not refresh persistence
+ok 4 - freshly generated replacement is not refresh persistence
+  ---
+  duration_ms: 0.155731
+  type: 'test'
+  ...
+# Subtest: shared generic content is detected across roles despite different storage hashes
+ok 5 - shared generic content is detected across roles despite different storage hashes
+  ---
+  duration_ms: 1.521464
+  type: 'test'
+  ...
+# Subtest: qualification of another digest cannot qualify the executed version
+ok 6 - qualification of another digest cannot qualify the executed version
+  ---
+  duration_ms: 0.279314
+  type: 'test'
+  ...
+# Subtest: a manifest/content digest cannot be substituted for a runtime instruction digest
+ok 7 - a manifest/content digest cannot be substituted for a runtime instruction digest
+  ---
+  duration_ms: 0.298862
+  type: 'test'
+  ...
+# Subtest: candidate product evidence never qualifies an installed role
+ok 8 - candidate product evidence never qualifies an installed role
+  ---
+  duration_ms: 0.535923
+  type: 'test'
+  ...
+# Subtest: candidate kernel or source existence without product evidence remains NOT_RUN
+ok 9 - candidate kernel or source existence without product evidence remains NOT_RUN
+  ---
+  duration_ms: 0.392552
+  type: 'test'
+  ...
+# Subtest: failed browser result or borrowed role identity cannot pass a candidate product journey
+ok 10 - failed browser result or borrowed role identity cannot pass a candidate product journey
+  ---
+  duration_ms: 0.709521
+  type: 'test'
+  ...
+# Subtest: candidate output replacement or missing native storage audit is refused
+ok 11 - candidate output replacement or missing native storage audit is refused
+  ---
+  duration_ms: 1.473724
+  type: 'test'
+  ...
+# Subtest: candidate flags cannot silently promote installation or Skill qualification
+ok 12 - candidate flags cannot silently promote installation or Skill qualification
+  ---
+  duration_ms: 0.227798
+  type: 'test'
+  ...
+# Subtest: GOAL64 source coverage100 is never a completed goal or positive business journey
+ok 13 - GOAL64 source coverage100 is never a completed goal or positive business journey
+  ---
+  duration_ms: 0.499801
+  type: 'test'
+  ...
+# Subtest: GOAL64 controlled business coverage is deduplicated and still requires formal evidence
+ok 14 - GOAL64 controlled business coverage is deduplicated and still requires formal evidence
+  ---
+  duration_ms: 0.355236
+  type: 'test'
+  ...
+# Subtest: GOAL64 rejects changed identity denominator and does not treat five native refusal/chat-only roles as business passes
+ok 15 - GOAL64 rejects changed identity denominator and does not treat five native refusal/chat-only roles as business passes
+  ---
+  duration_ms: 0.687739
+  type: 'test'
+  ...
+# Subtest: GOAL64 true branch requires consistent all-role formal completion fixtures but grants no release authority
+ok 16 - GOAL64 true branch requires consistent all-role formal completion fixtures but grants no release authority
+  ---
+  duration_ms: 0.345342
+  type: 'test'
+  ...
+1..16
+# tests 16
+# suites 0
+# pass 16
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 85.994084

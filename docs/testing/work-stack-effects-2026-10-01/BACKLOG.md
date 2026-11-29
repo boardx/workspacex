@@ -1075,3 +1075,23 @@ R38首次浏览器真实红灯：7pass/1fail/1skip，退出1；D011发起前目�
 R38第二次浏览器：D011默认v2真实成员路径已通过（原回执/trace保留），全组仍7pass/1fail/1skip、退出1；失败在后续D003/W030 canonical回归。旧测试按最近v2/v3取源，新增D011后拿到D011链，W030正常拒绝D011，不能改权限消红。修正R24与R27测试源SQL明确匹配官方D003 avatar/组织/版本/发起人，保持原回归角色职责；保留browser-second-failure、原D011成功证据，不提前报全组绿。应用API/方法源码与47/47受测冻结一致，本次只改Web测试的数据归属，API组件不重复冒称新增。剩余目录版本选择限制继续保留。
 
 R38第三次浏览器8pass/1fail/0skip、退出1：D011与D003产品链均通过，末尾旧项目审计用例的F.member没有项目成员关系，产品正确403，未呈现审计卡。旧组曾隐式靠候选用例建立该关系，本轮不扩候选遂暴露测试依赖。显式复用已存在normal facilitator API合成成员前置（projectRole=member、isHost=false，仅该测试项目；不改组织角色/产品权限/外工作区拒绝），不是给D011开放W030。第三次原summary/trace保留；独立report.errors只是max-fail早停通知，非另一项未捕获产品异常。API47条受测源码未改，仅Web测试前置修正。
+
+### GOAL-64 R38 — 原生 D011 受控正向与精确门禁封存
+
+最终浏览器冻结 `e6ac9700eeecec1ea4cf1eed236ab6ebfcb31c36`：**9/9，8文件，退出0**，无skipped/unexpected/flaky。API/方法组件受测冻结5d3df653fcb04490db189e24a78a1295a4d9d631：**47/47，8文件，退出0**，与最终浏览器冻结的apps/api及packages逐字节无diff；未把相同组件重复算新增。最终Web类型0、原API类型/lint0、完整Web构建0，原证据/完成判定16/16另计。
+
+D011是已有官方角色，未新增候选。默认新隔离组织W029 v2，从真实普通成员卡片/WorkflowRunEntry提交合成Cedar问题，实际四审批、有限测试用户账本正常准入/扣费，PG agent/version/initiator/pinned methods与stageOutputs、不可变PRD/批准hash和重开、同组织其他普通成员与跨工作区拒绝通过。问题从真实POST→固定版本方法调用→frame→最终PRD贯穿。方法读取/编排/HTTP/PG/审批为真，模型只是确定性输入回显和合成阶段内容；不是实际推理、专业质量、S0671.1执行/G3/G5或正式角色通过，固定方法是历史1.0.0，不借旧版本证明新1.1。
+
+三次真实红灯独立保留：首次7pass/1fail/1skip exit1，前序显式发布修订v4令默认v2断言不成立，未启动D011；第二次7pass/1fail/1skip exit1，D011已过但后续回归错误选到D011源，W030正确拒绝，修测试源明确D003；第三次8pass/1fail/0skip exit1，旧审计用例隐含依赖候选建立项目成员关系，产品正确403，修正常facilitator API合成成员前置（member/non-host/单项目）。均未改角色政策、产品授权或S067/Workflow已发布pin。最终全组9/9不抹原失败。三组failure-summary/trace/截图及日志与最终browser-summary/artifacts分列，setup expect/多输入/截图/trace不增case。
+
+**R38-W029-ENTRY待处理**：现有UC-WR-2每key最新发布契约真实返回手工上下文修订v3/v4，普通草稿v2不由该最新目录提供。本轮默认v2正向放在显式发布修订定义前；没有验证/声称修订发布后的原生草稿入口可用，不能把版本4当普通草稿升级。下一合法产品切片应分离普通创建/上下文修订的可发现入口（兼容既有latest契约、明确版本选择，保留原allowlist/输入/审批），并从发布3/4后真实UI回归，不能靠降门/扩D011到W030解决。
+
+S067精确只读快照时间2026-11-29T21:22:45.272Z，最终源SHA与skills/evals相对起点无diff，suite/reports仍不存在，未重跑eval/制造回执（s067-final-source-freshness.json）。1.1.0当前tuple：versionDigest=sha256:127027d9899e8048282bf465ec4d33f56f076f7c94a0a1d31d5c6d8310d1c84e；suiteDigest=null、fixturesDigest=null、graderVersion=null。最新完整loopback tuple/path/time=null、数量0。G0/G1/G2 OK（G2=schemas valid;0 case）；G3 INJECTION_OR_DENIAL_CASE_MISSING：no valid suite: permission-denial / prompt-injection coverage cannot be shown (E7)；G4 NO_SUITE：evals/work-stack/S067/suite.json not found (E1)；G5 PRIOR_GATE_FAILED：G0–G4 not all passed。实际不在两条INJECTION_OR_DENIAL_CASE_FAILED分支；其无匹配current回执与实际tagged case不pass应按detail/tuple/case区分，不能猜。读取命令0、门禁自身1，不把读取成功当门通过。
+
+S067当前eval主体未注册，首要缺口是合法固定版本套件/fixtures/grader及真实1.1运行/引用解析接线，不是已失败独立基线。需实际caller授权不可变S064 frame/PRD refs及相应用例/拒绝/注入标准，完成同version/suite/fixtures/grader完整loopback逐例验前门。此前不运行无意义比较。前门全部真pass后若NO_BASELINE，再提供同1.1输入/参考快照、实际等价能力而无此Skill的独立对照（固定比较方版本、模型/预算/权限/工具收据），及合法独立参考/人工校准；S003只参考格式，其4个声明subject工具/2个baseline工具不作S067等价证据。当前声明knowledge.read与可选sandbox.exec须以实际能力匹配，不能复制工具名糊平。旧1.0.0 G2 summary非法另列，不改其不可变版本或冒充已合格。
+
+开发 **64/64=100%**；受控正向 **60/64=93.75%**（57原生项目候选+3标准受控旅程，非正式）；正式 **0/64=0%**。剩正向D001/D005/D006/D007，goal.isComplete=false、remainingFormalRoles=64、releaseAuthorized=false。候选仍57未扩；真实外部0、发布0；200 Skills仍0PASS/56FAIL/28BLOCKED/116未实现，93manifest/84唯一、29套件/3注册不变。D005独立保留容量/VFS隔离/普通准入/具名工具授权缺口，已回收缓存不等于镜像解包证据，未拉/构建或访问CRM。S010、S086、S003精确版本、S169等旧门不清零。
+
+容量清理只逐文件匹配原封存的被忽略临时副本与本轮完成后的webpack/Next缓存，实际源/目标/bytes见两个cleanup附件及cache-trim日志；历史/未知文件不动。四次build均保留原运行产物，Ready/BUILD_ID/缓存归属守卫后trim，未降低隔离。最终服务租约清理、Docker运行列表空，tsconfig构建自动项等价核对还原，未知旧回环进程保留，余量约5.7GB。uptime/辅助503未宣称解决。
+
+所有命令/退出码/冻结/实际D011回执见round38/commands-and-cases.json、D011-journey.json，精确门禁与code/detail见s067-current-gates.json和branch-interpretation，原红灯/最终截图trace分目录，SHA256SUMS封存。继续原云端单执行器；不占Mac、不推送合并部署、不购买/生产权限/真实租户或真实批准。

@@ -1,0 +1,101 @@
+{
+  "round": "R38",
+  "baselineCommit": "c00c4aaa16993de57352bc469a74f9626ef3c2b9",
+  "browserCommit": "e6ac9700eeecec1ea4cf1eed236ab6ebfcb31c36",
+  "componentSourceCommit": "5d3df653fcb04490db189e24a78a1295a4d9d631",
+  "components": {
+    "cases": 47,
+    "passed": 47,
+    "files": 8,
+    "exitCode": 0,
+    "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round38/components.sh"
+  },
+  "browser": {
+    "cases": 9,
+    "passed": 9,
+    "files": 8,
+    "exitCode": 0,
+    "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round38/browser.sh",
+    "setupAssertionsAreNotCases": true
+  },
+  "firstBrowserAttempt": {
+    "codeCommit": "3eac1e8591cae1016f9243041aacf7723470cc0b",
+    "passed": 7,
+    "failed": 1,
+    "skipped": 1,
+    "exitCode": 1,
+    "reason": "expected default W0292 but earlier contextual revision tests explicitly published4; D011 not started"
+  },
+  "secondBrowserAttempt": {
+    "codeCommit": "5d3df653fcb04490db189e24a78a1295a4d9d631",
+    "passed": 7,
+    "failed": 1,
+    "skipped": 1,
+    "exitCode": 1,
+    "D011Passed": true,
+    "reason": "later product regression selected D011 latest source and W030 correctly refused; explicit D003 source ownership fixed in tests"
+  },
+  "thirdBrowserAttempt": {
+    "codeCommit": "6961adce31d84a14d10ab4cdbe80950200cd8b53",
+    "passed": 8,
+    "failed": 1,
+    "skipped": 0,
+    "exitCode": 1,
+    "D011Passed": true,
+    "reason": "audit member lacked project membership after candidate fixtures were omitted; product correctly403; explicit normal facilitator membership fixture added"
+  },
+  "componentApiSourceUnchanged": true,
+  "scope": "Real native default W0292 UI/API/PG and approvals for official D011 member. Deterministic model upstream only echoes declared input and canned stage content, not real model or professional Skill quality, not S0671.1 runtime. Post-manual-revision latest-entry behavior remains a separate gap.",
+  "apiTypecheckExit": 0,
+  "webTypecheckFinalExit": 0,
+  "apiLintExit": 0,
+  "webBuildExit": 0,
+  "evidencePredicateTests": {
+    "cases": 16,
+    "passed": 16,
+    "exitCode": 0,
+    "separateCount": true
+  },
+  "s067AuditReadCommandExit": 0,
+  "s067CurrentGatesExit": 1,
+  "s067SuiteExists": false,
+  "s067QualificationAdvanced": false,
+  "developmentCoverage": {
+    "numerator": 64,
+    "denominator": 64,
+    "percent": 100
+  },
+  "formalAcceptance": {
+    "numerator": 0,
+    "denominator": 64,
+    "percent": 0
+  },
+  "controlledPositiveBusinessJourneys": {
+    "numerator": 60,
+    "denominator": 64,
+    "percent": 93.75
+  },
+  "goalComplete": false,
+  "D011": {
+    "agentId": "agent-8e3b72e3-35f5-4d53-89d1-2e601c9cf15e",
+    "agentVersionId": "agent-version-1ceb0ae6-4660-4a01-9e60-ca014ef58f3c",
+    "artifactId": "art-03ed4115-3294-4bba-ae96-f96a8c75bf37",
+    "versionId": "ver-d301243b-59ee-477d-878b-d8ffb46c9323",
+    "workflowVersion": 2,
+    "approvals": 4,
+    "nativeAgentNotNewCandidate": true,
+    "upstream": "controlled",
+    "qualification": "NOT_ESTABLISHED"
+  },
+  "finalWebTypecheckLog": "web-typecheck-member-fixture.log",
+  "qualificationBoundary": "D011 executes the historical published1.0.0 method content through native ModelContentSkillRunner with deterministic model upstream. This is not a true model/Skill1.1 execution or independent professional qualification.",
+  "S067CurrentTuple": {
+    "versionDigest": "sha256:127027d9899e8048282bf465ec4d33f56f076f7c94a0a1d31d5c6d8310d1c84e",
+    "suiteDigest": null,
+    "fixturesDigest": null,
+    "graderVersion": null
+  },
+  "S067LatestCompleteLoopback": null,
+  "S067RegisteredEvalSubject": false,
+  "catalogLimitation": "Default native2 verified before tests explicitly publish contextual revision3/4. Catalog still returns latest per key; native create selection after contextual publication remains unverified/unresolved."
+}

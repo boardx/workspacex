@@ -1,0 +1,67 @@
+[stack-admission] load1=0.18 cores=5 perCore=0.04 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx2comwl-a6b690b1-8974145a1a50 db=wsx_8974145a1a50a287785a compose=wsx-8974145a1a50a287785a pg=20978 redis=21978 api=24978 web=25978 sandbox=26978 model=27978 deep-agent=28978 asr=29978 vision=30978 loopback-sandbox=31978 mail=19978
+ Network wsx-8974145a1a50a287785a_default  Creating
+ Network wsx-8974145a1a50a287785a_default  Created
+ Container wsx-8974145a1a50a287785a-postgres-1  Creating
+ Container wsx-8974145a1a50a287785a-minio-1  Creating
+ Container wsx-8974145a1a50a287785a-redis-1  Creating
+ Container wsx-8974145a1a50a287785a-redis-1  Created
+ Container wsx-8974145a1a50a287785a-minio-1  Created
+ Container wsx-8974145a1a50a287785a-postgres-1  Created
+ Container wsx-8974145a1a50a287785a-minio-1  Starting
+ Container wsx-8974145a1a50a287785a-postgres-1  Starting
+ Container wsx-8974145a1a50a287785a-redis-1  Starting
+ Container wsx-8974145a1a50a287785a-postgres-1  Started
+ Container wsx-8974145a1a50a287785a-redis-1  Started
+ Container wsx-8974145a1a50a287785a-minio-1  Started
+ Container wsx-8974145a1a50a287785a-postgres-1  Waiting
+ Container wsx-8974145a1a50a287785a-minio-1  Waiting
+ Container wsx-8974145a1a50a287785a-redis-1  Waiting
+ Container wsx-8974145a1a50a287785a-minio-1  Healthy
+ Container wsx-8974145a1a50a287785a-redis-1  Healthy
+ Container wsx-8974145a1a50a287785a-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_8974145a1a50a287785a capacity=100 current=6 required=32
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"workflow.stage_failed","traceId":"workflow:a71f7544-fc6a-4bc0-81ad-0c5a6380282c","detail":{"name":"ContentExecutorNotConfiguredError","code":"WORKFLOW_CONTENT_EXECUTOR_NOT_CONFIGURED","reason":null,"stageId":"intake","attempt":1,"failureKind":"content_not_configured"}}
+{"level":"error","msg":"workflow.stage_failed","traceId":"workflow:cfa8b806-e440-4b79-be55-4e42a3d4cd14","detail":{"name":"Error","code":null,"reason":null,"stageId":"edit","attempt":1,"failureKind":"unknown"}}
+{"level":"error","msg":"workflow.stage_failed","traceId":"workflow:7d27e4df-2101-4904-9076-3af8c0d76d53","detail":{"name":"Error","code":null,"reason":null,"stageId":"intake","attempt":1,"failureKind":"unknown"}}
+{"level":"error","msg":"workflow.stage_failed","traceId":"workflow:32301b66-4afd-43ef-9399-bde8d7e63784","detail":{"name":"Error","code":null,"reason":null,"stageId":"intake","attempt":1,"failureKind":"unknown"}}
+{"level":"error","msg":"workflow.stage_failed","traceId":"workflow:73a2d2d2-7f1c-4f94-96b5-c96814d231ee","detail":{"name":"Error","code":"APPROVED_PRD_STALE","reason":null,"stageId":"intake","attempt":1,"failureKind":"stale_prd"}}
+{"level":"error","msg":"workflow.stage_failed","traceId":"workflow:d4559671-f0ae-4312-a0dd-eacaaef09e0c","detail":{"name":"Error","code":"APPROVED_PRD_NOT_READY","reason":null,"stageId":"intake","attempt":1,"failureKind":"prd_not_ready"}}
+{"level":"error","msg":"workflow.stage_failed","traceId":"workflow:8807085a-475d-4ff1-8922-69aa0dc46333","detail":{"name":"Error","code":"APPROVED_PRD_STALE","reason":null,"stageId":"intake","attempt":1,"failureKind":"stale_prd"}}
+ ✓ tests/work-content/problem-to-prd-e2e.test.ts (7 tests) 80905ms
+   ✓ CT06 · 产品线端到端（生产合成 + HTTP）：问题到 PRD（W029）与白名单外发起（W030） > V4：D003 经 HTTP 发起 W029 → S064→S065→S068→S067→S162→S067 → G1–G4 批准 → PRD 工件恰好发布一次 + 通知发起人 1718ms
+   ✓ CT06 · 产品线端到端（生产合成 + HTTP）：问题到 PRD（W029）与白名单外发起（W030） > W030 allowed initiator persists an honest unavailable failure without executing Skills, opening approvals or publishing 790ms
+   ✓ CT06 · 产品线端到端（生产合成 + HTTP）：问题到 PRD（W029）与白名单外发起（W030） > E3：D011 经 startInstance 发起 W030 → 403 workflow_not_allowed + allowlistHint(D003)，不创建实例；白名单内的 W029 照常 201 26105ms
+   ✓ CT06 · 产品线端到端（生产合成 + HTTP）：问题到 PRD（W029）与白名单外发起（W030） > W029 v3 normal human edit saves v2 unapproved, rejects old/pending references, then normal G4 authorizes only exact v2 3068ms
+   ✓ CT06 · 产品线端到端（生产合成 + HTTP）：问题到 PRD（W029）与白名单外发起（W030） > controlled W030 saves approved exact-source proposal after normal review; wrong source and revoked writes refuse 4189ms
+   ✓ CT06 · 产品线端到端（生产合成 + HTTP）：问题到 PRD（W029）与白名单外发起（W030） > independent conservative boundary checks two genuinely approved references, declared blocking question and stale approval without downstream writes 4690ms
+   ✓ CT06 · 产品线端到端（生产合成 + HTTP）：问题到 PRD（W029）与白名单外发起（W030） > canonical questions come from G4-approved immutable bytes; clear source plans, blocking source refuses before planning, stale source cannot authorize 7965ms
+ ✓ tests/work-eval/gates-counterproof.test.ts (19 tests) 713ms
+ ✓ tests/work-content/product-workflow-definitions.test.ts (7 tests) 25ms
+ ✓ tests/work-content/prd-file-publication.test.ts (3 tests) 17ms
+ ✓ tests/work-content/loopback-content-skill.test.ts (5 tests) 7ms
+ ✓ tests/work-content/prd-question-read-snapshot.test.ts (1 test) 13ms
+ ✓ tests/work-content/prd-question-publication.test.ts (2 tests) 10ms
+ ✓ tests/work-content/prd-stage-selection.test.ts (3 tests) 7ms
+
+ Test Files  8 passed (8)
+      Tests  47 passed (47)
+   Start at  21:27:53
+   Duration  89.45s (transform 10.01s, setup 40ms, collect 5.31s, tests 81.70s, environment 1ms, prepare 588ms)
+
+JSON report written to /tmp/workspacex-r38-components-summary.json
+[db-isolation] db=wsx_8974145a1a50a287785a peak_connections=9
+[timing] bash docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round38/components.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：1m39s
+  清理：1s
+  总计：1m39s
