@@ -1,0 +1,435 @@
+{
+  "roleRef": "D026",
+  "originalId": "human/26",
+  "candidateOnly": true,
+  "officialAgentInstalled": false,
+  "qualifiedSkill": false,
+  "nativeAgentSession": false,
+  "first": {
+    "artifactId": "85d5d1af-81fb-4646-95f7-b78f166d4e2a",
+    "versionId": "f49078e4-e717-463c-b933-b918554116a5",
+    "versionNumber": 1,
+    "contentHash": "7dc2a5ab10cb876b65a0369b3c45259c6ea02aef52ea07841a97d10003bc40a3",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D026",
+      "originalId": "human/26",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D026/assessment-items",
+        "roleRef": "D026",
+        "version": "1.0.0",
+        "sourceDigest": "a3091c312562706ec44360c6b5dafc55658858505d971fe0a34d2512e01f198f",
+        "adapterDigest": "42bba68ef855214449ee7dccf8107d93b1f3bfc1b95ddca9838c286ff2efbaee",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-xx-e5e7e711-47b8838c2d46",
+      "actorId": "user-fullstack-member-xx-e5e7e711-47b8838c2d46",
+      "input": {
+        "projectId": "project-fullstack-xx-e5e7e711-47b8838c2d46",
+        "sourceProjectId": "project-fullstack-xx-e5e7e711-47b8838c2d46",
+        "syntheticOnly": true,
+        "label": "synthetic-assessment",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-xx-e5e7e711-47b8838c2d46",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "items": [
+          {
+            "id": "i1",
+            "sourceId": "source-1"
+          },
+          {
+            "id": "i2",
+            "sourceId": "source-1"
+          }
+        ],
+        "learners": [
+          {
+            "id": "L1",
+            "responses": [
+              {
+                "itemId": "i1",
+                "value": 1
+              },
+              {
+                "itemId": "i2",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "id": "L2",
+            "responses": [
+              {
+                "itemId": "i1",
+                "value": 1
+              },
+              {
+                "itemId": "i2",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "id": "L3",
+            "responses": [
+              {
+                "itemId": "i1",
+                "value": 0
+              },
+              {
+                "itemId": "i2",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "id": "L4",
+            "responses": [
+              {
+                "itemId": "i1",
+                "value": 0
+              },
+              {
+                "itemId": "i2",
+                "value": 0
+              }
+            ]
+          }
+        ],
+        "roleRef": "D026",
+        "executorVersion": "1.0.0",
+        "executorDigest": "a3091c312562706ec44360c6b5dafc55658858505d971fe0a34d2512e01f198f"
+      },
+      "inputDigest": "ea47a56bb575e15b5b32da525d023c5401fd04c0899354f8de0fba1dec60e969",
+      "markdown": "# 合成二分作答题目统计（D026，待复核）\n\n题目答对比例以该题已作答人数为分母，缺答不算错；题余相关只用全题完整作答者，题余分数排除本题。少于2个完整样本或无变异时相关未知，不给虚假零相关或满分。\n\n| 题目 | 答对 | 已答 | 缺答 | 已答条件比例 | 完整样本题余相关 | 来源 |\n|---|---|---|---|---|---|---|\n| i1 | 2 | 4 | 0 | 0.5 | 0 | source-1 |\n| i2 | 2 | 4 | 0 | 0.5 | 0 | source-1 |\n\n声明样本 4；全题完整样本 4。\n\n这不是学习目标覆盖、IRT能力估计、信度效度认证或教学成效证明，不据小合成样本判题目好坏或学生能力。不输出个人成绩/通过判定、不写LMS、不发通知。\n",
+      "markdownDigest": "acac5c2b075a957dde7572087a1d501820e66463bf28fd5370a7880ddd0510b8",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T19:29:08.412Z"
+    }
+  },
+  "corrected": {
+    "artifactId": "409c69e6-b509-47ae-a4e6-ac072614523a",
+    "versionId": "728dec3d-d7df-495c-9e87-0fadf10ce9b3",
+    "versionNumber": 1,
+    "contentHash": "cb83f9c2094d552b9f617aee6a6d80a16c9cd9f3a52787e5cef7e6ffd2bd106d",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D026",
+      "originalId": "human/26",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D026/assessment-items",
+        "roleRef": "D026",
+        "version": "1.0.0",
+        "sourceDigest": "a3091c312562706ec44360c6b5dafc55658858505d971fe0a34d2512e01f198f",
+        "adapterDigest": "42bba68ef855214449ee7dccf8107d93b1f3bfc1b95ddca9838c286ff2efbaee",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-xx-e5e7e711-47b8838c2d46",
+      "actorId": "user-fullstack-member-xx-e5e7e711-47b8838c2d46",
+      "input": {
+        "projectId": "project-fullstack-xx-e5e7e711-47b8838c2d46",
+        "sourceProjectId": "project-fullstack-xx-e5e7e711-47b8838c2d46",
+        "syntheticOnly": true,
+        "label": "synthetic-assessment",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-xx-e5e7e711-47b8838c2d46",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "items": [
+          {
+            "id": "i1",
+            "sourceId": "source-1"
+          },
+          {
+            "id": "i2",
+            "sourceId": "source-1"
+          }
+        ],
+        "learners": [
+          {
+            "id": "L1",
+            "responses": [
+              {
+                "itemId": "i1",
+                "value": 1
+              },
+              {
+                "itemId": "i2",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "id": "L2",
+            "responses": [
+              {
+                "itemId": "i1",
+                "value": 1
+              },
+              {
+                "itemId": "i2",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "id": "L3",
+            "responses": [
+              {
+                "itemId": "i1",
+                "value": 0
+              },
+              {
+                "itemId": "i2",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "id": "L4",
+            "responses": [
+              {
+                "itemId": "i1",
+                "value": 0
+              },
+              {
+                "itemId": "i2",
+                "value": 0
+              }
+            ]
+          }
+        ],
+        "roleRef": "D026",
+        "executorVersion": "1.0.0",
+        "executorDigest": "a3091c312562706ec44360c6b5dafc55658858505d971fe0a34d2512e01f198f"
+      },
+      "inputDigest": "0aaa59a497adc3100690619f5da526990d2c7c77c020e66a8c354df575510d21",
+      "markdown": "# 合成二分作答题目统计（D026，待复核）\n\n题目答对比例以该题已作答人数为分母，缺答不算错；题余相关只用全题完整作答者，题余分数排除本题。少于2个完整样本或无变异时相关未知，不给虚假零相关或满分。\n\n| 题目 | 答对 | 已答 | 缺答 | 已答条件比例 | 完整样本题余相关 | 来源 |\n|---|---|---|---|---|---|---|\n| i1 | 2 | 4 | 0 | 0.5 | 0.57735 | source-1 |\n| i2 | 3 | 4 | 0 | 0.75 | 0.57735 | source-1 |\n\n声明样本 4；全题完整样本 4。\n\n这不是学习目标覆盖、IRT能力估计、信度效度认证或教学成效证明，不据小合成样本判题目好坏或学生能力。不输出个人成绩/通过判定、不写LMS、不发通知。\n",
+      "markdownDigest": "fdcf81ae64cd6ad34743893bda708c69e94e3a20247f6f1b095ad838151bc836",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T19:29:09.562Z"
+    }
+  },
+  "negative": {
+    "artifactId": "338f8081-985e-4f27-8b57-ac11b38fb33e",
+    "versionId": "cdab6f0f-0629-4dd3-8ebe-458d91c2d794",
+    "versionNumber": 1,
+    "contentHash": "9285d3868ec3c1df9df705e195729331a7cacb5d7d546fdb32f75faf5f4e42f2",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D026",
+      "originalId": "human/26",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D026/assessment-items",
+        "roleRef": "D026",
+        "version": "1.0.0",
+        "sourceDigest": "a3091c312562706ec44360c6b5dafc55658858505d971fe0a34d2512e01f198f",
+        "adapterDigest": "42bba68ef855214449ee7dccf8107d93b1f3bfc1b95ddca9838c286ff2efbaee",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-xx-e5e7e711-47b8838c2d46",
+      "actorId": "user-fullstack-member-xx-e5e7e711-47b8838c2d46",
+      "input": {
+        "projectId": "project-fullstack-xx-e5e7e711-47b8838c2d46",
+        "sourceProjectId": "project-fullstack-xx-e5e7e711-47b8838c2d46",
+        "syntheticOnly": true,
+        "label": "synthetic-assessment",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-xx-e5e7e711-47b8838c2d46",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "items": [
+          {
+            "id": "i1",
+            "sourceId": "source-1"
+          },
+          {
+            "id": "i2",
+            "sourceId": "source-1"
+          }
+        ],
+        "learners": [
+          {
+            "id": "L1",
+            "responses": [
+              {
+                "itemId": "i1",
+                "value": 1
+              },
+              {
+                "itemId": "i2",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "id": "L2",
+            "responses": [
+              {
+                "itemId": "i1",
+                "value": 1
+              },
+              {
+                "itemId": "i2",
+                "value": null
+              }
+            ]
+          },
+          {
+            "id": "L3",
+            "responses": [
+              {
+                "itemId": "i1",
+                "value": 0
+              },
+              {
+                "itemId": "i2",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "id": "L4",
+            "responses": [
+              {
+                "itemId": "i1",
+                "value": 0
+              },
+              {
+                "itemId": "i2",
+                "value": 0
+              }
+            ]
+          }
+        ],
+        "roleRef": "D026",
+        "executorVersion": "1.0.0",
+        "executorDigest": "a3091c312562706ec44360c6b5dafc55658858505d971fe0a34d2512e01f198f"
+      },
+      "inputDigest": "23f1bb23059fa058adfeb79a0e48ad9ba7f3fff44588ebdc7fc4969f90ac2b1a",
+      "markdown": "# 合成二分作答题目统计（D026，待复核）\n\n题目答对比例以该题已作答人数为分母，缺答不算错；题余相关只用全题完整作答者，题余分数排除本题。少于2个完整样本或无变异时相关未知，不给虚假零相关或满分。\n\n| 题目 | 答对 | 已答 | 缺答 | 已答条件比例 | 完整样本题余相关 | 来源 |\n|---|---|---|---|---|---|---|\n| i1 | 2 | 4 | 0 | 0.5 | 0.5 | source-1 |\n| i2 | 2 | 3 | 1 | 0.666667 | 0.5 | source-1 |\n\n声明样本 4；全题完整样本 3。\n\n这不是学习目标覆盖、IRT能力估计、信度效度认证或教学成效证明，不据小合成样本判题目好坏或学生能力。不输出个人成绩/通过判定、不写LMS、不发通知。\n",
+      "markdownDigest": "1501026629625bb96980594512bb2596919ca59c82b9a38120404a60ec693f86",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T19:29:09.907Z"
+    }
+  },
+  "refused": {
+    "status": 403,
+    "body": {
+      "error": "forbidden",
+      "traceId": "8efa714a-f846-48bd-9251-a736c002e07a",
+      "reasonCode": "ASSESSMENT_CANDIDATE_DENIED"
+    }
+  },
+  "audits": [
+    {
+      "actor_id": "user-fullstack-member-xx-e5e7e711-47b8838c2d46",
+      "detail": {
+        "action": "assessment-candidate-computed",
+        "roleRef": "D026",
+        "executor": {
+          "id": "work-stack/D026/assessment-items",
+          "kind": "repository-native-component",
+          "roleRef": "D026",
+          "version": "1.0.0",
+          "sourceDigest": "a3091c312562706ec44360c6b5dafc55658858505d971fe0a34d2512e01f198f",
+          "adapterDigest": "42bba68ef855214449ee7dccf8107d93b1f3bfc1b95ddca9838c286ff2efbaee",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-xx-e5e7e711-47b8838c2d46",
+        "versionId": "f49078e4-e717-463c-b933-b918554116a5",
+        "contentHash": "7dc2a5ab10cb876b65a0369b3c45259c6ea02aef52ea07841a97d10003bc40a3",
+        "inputDigest": "ea47a56bb575e15b5b32da525d023c5401fd04c0899354f8de0fba1dec60e969",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "f49078e4-e717-463c-b933-b918554116a5",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-xx-e5e7e711-47b8838c2d46",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-xx-e5e7e711-47b8838c2d46",
+      "detail": {
+        "action": "assessment-candidate-computed",
+        "roleRef": "D026",
+        "executor": {
+          "id": "work-stack/D026/assessment-items",
+          "kind": "repository-native-component",
+          "roleRef": "D026",
+          "version": "1.0.0",
+          "sourceDigest": "a3091c312562706ec44360c6b5dafc55658858505d971fe0a34d2512e01f198f",
+          "adapterDigest": "42bba68ef855214449ee7dccf8107d93b1f3bfc1b95ddca9838c286ff2efbaee",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-xx-e5e7e711-47b8838c2d46",
+        "versionId": "728dec3d-d7df-495c-9e87-0fadf10ce9b3",
+        "contentHash": "cb83f9c2094d552b9f617aee6a6d80a16c9cd9f3a52787e5cef7e6ffd2bd106d",
+        "inputDigest": "0aaa59a497adc3100690619f5da526990d2c7c77c020e66a8c354df575510d21",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "728dec3d-d7df-495c-9e87-0fadf10ce9b3",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-xx-e5e7e711-47b8838c2d46",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-xx-e5e7e711-47b8838c2d46",
+      "detail": {
+        "action": "assessment-candidate-computed",
+        "roleRef": "D026",
+        "executor": {
+          "id": "work-stack/D026/assessment-items",
+          "kind": "repository-native-component",
+          "roleRef": "D026",
+          "version": "1.0.0",
+          "sourceDigest": "a3091c312562706ec44360c6b5dafc55658858505d971fe0a34d2512e01f198f",
+          "adapterDigest": "42bba68ef855214449ee7dccf8107d93b1f3bfc1b95ddca9838c286ff2efbaee",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-xx-e5e7e711-47b8838c2d46",
+        "versionId": "cdab6f0f-0629-4dd3-8ebe-458d91c2d794",
+        "contentHash": "9285d3868ec3c1df9df705e195729331a7cacb5d7d546fdb32f75faf5f4e42f2",
+        "inputDigest": "23f1bb23059fa058adfeb79a0e48ad9ba7f3fff44588ebdc7fc4969f90ac2b1a",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "cdab6f0f-0629-4dd3-8ebe-458d91c2d794",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-xx-e5e7e711-47b8838c2d46",
+      "source": "prototype-run"
+    }
+  ],
+  "explicitAnsweredAndCompleteCaseDenominators": true,
+  "refreshSameVersion": true,
+  "scope": "real browser/API/PG/ArtifactStore; synthetic dichotomous item statistics with explicit denominators from declared synthetic data only; no real publication or distribution"
+}

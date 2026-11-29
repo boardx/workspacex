@@ -1,0 +1,13 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] selection is DB-free (tests/support/db-free-tests.ts); skipping database setup
+ ✓ tests/work-content/assessment-items.test.ts (5 tests) 98ms
+ ✓ tests/work-content/ai-work-allocation.test.ts (5 tests) 11ms
+ ✓ tests/work-content/load-backtest.test.ts (5 tests) 12ms
+
+ Test Files  3 passed (3)
+      Tests  15 passed (15)
+   Start at  19:13:30
+   Duration  1.33s (transform 366ms, setup 21ms, collect 95ms, tests 121ms, environment 1ms, prepare 209ms)
+
