@@ -1,0 +1,7 @@
+import {z} from 'zod';
+/** W004 manual dry-run P1 only. No activated config, report, Skill or approval. */
+const id=z.string().min(1).max(160);
+export const Config=z.object({scope:z.object({projectIds:z.array(id).min(1).max(50),metricTreeRef:id.optional()}).strict(),materiality:z.record(z.string(),z.object({absThreshold:z.number().finite().optional(),pctThreshold:z.number().finite().optional()}).strict()).default({}),rulesConfigRef:id.optional(),audience:z.object({roleRefs:z.array(id).min(1).max(50),insiderListRef:id.optional()}).strict(),allowPartial:z.boolean().default(false),autoPublishInternal:z.boolean().default(false),greenCollapseAfter:z.number().int().min(1).max(20).default(5),lengthBudget:z.object({bodyMax:z.number().int().positive(),bodyUnit:z.enum(['cjk-chars','words']),blufMaxChars:z.number().int().positive().max(320)}).strict()}).strict();
+export const Input=z.object({projectId:id,sourceVersionId:id}).strict();
+export const Run=z.object({kind:z.literal('W004_MANUAL_SCOPE_PREFLIGHT_DRAFT'),actorId:id,projectId:id,source:z.object({artifactId:id,versionId:id,contentHash:z.string(),authorId:id}).strict(),config:Config,projects:z.array(z.object({projectId:id,status:z.enum(['readable','unknown/access_denied'])}).strict()),configurationActivated:z.literal(false),reviewApproved:z.literal(false),skillsExecuted:z.literal(false),notified:z.literal(false)}).strict();
+export class DigestIntakeError extends Error{readonly code='DIGEST_INTAKE_UNAVAILABLE';constructor(){super('DIGEST_INTAKE_UNAVAILABLE');}}
