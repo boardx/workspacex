@@ -1,0 +1,47 @@
+{
+  "artifactId": "56756e93-5946-4cbd-bc5a-ab8380b9edb5",
+  "versionId": "87a1fd60-0393-48be-8b75-db8065e7c5d0",
+  "versionNumber": 1,
+  "contentHash": "244c0e948a8f26b4cb4723fde375d1adb4556dbfb4a99ffc73943438616de1a0",
+  "run": {
+    "schemaVersion": 1,
+    "roleRef": "D063",
+    "originalId": "human/63",
+    "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+    "executor": {
+      "id": "work-stack/D063/control-field-checks",
+      "version": "1.0.1",
+      "sourceDigest": "bc96592f4f927baa9f5cd448b2874159f6d07f3024556695591eb52bad32b7ae",
+      "adapterDigest": "64bdf8d581ba5d64956eff205091f9a92dbf5fd298e6d4a7979edd1f9622c787",
+      "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+      "kind": "repository-native-component",
+      "skillQualification": "NOT_A_QUALIFIED_SKILL"
+    },
+    "projectId": "project-fullstack-3k-0a066e0d-4a8a712dd711",
+    "actorId": "user-fullstack-member-3k-0a066e0d-4a8a712dd711",
+    "input": {
+      "projectId": "project-fullstack-3k-0a066e0d-4a8a712dd711",
+      "executorDigest": "bc96592f4f927baa9f5cd448b2874159f6d07f3024556695591eb52bad32b7ae",
+      "executorVersion": "1.0.1",
+      "syntheticOnly": true,
+      "engagementRef": "synthetic-browser-audit-01",
+      "controlId": "access-review",
+      "samples": [
+        {
+          "sampleId": "sample-01",
+          "sourceProjectId": "project-fullstack-3k-0a066e0d-4a8a712dd711",
+          "sourceRef": "synthetic:sample-01",
+          "approver": "",
+          "reviewDate": "2026-11-01",
+          "evidencePresent": true
+        }
+      ]
+    },
+    "inputDigest": "1dfc9986d8c68422ce969966796afd11e30a6a3369bf546e3e645c8309bf0be6",
+    "markdown": "# 控制测试底稿（待人工审核）\n\n委托：synthetic-browser-audit-01\n\n本底稿只核验声明的样本字段和来源，不构成控制有效性或审计意见。\n\n| 样本 | 控制 | 检查结果 | 缺失字段 | 来源 |\n|---|---|---|---|---|\n| sample-01 | access-review | exception / REQUIRED_FIELDS_MISSING | approver | synthetic:sample-01 (343b942435051abf24335b5e27883b80f65d1de20664fbfea5e1be23445ff946) |\n",
+    "markdownDigest": "1f1e692e6a9bf02fa397b6066d4f20ca6358d38d695b749ab86cd5d72a87cde8",
+    "reviewRequired": true,
+    "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+    "createdAt": "2026-11-29T05:13:17.327Z"
+  }
+}

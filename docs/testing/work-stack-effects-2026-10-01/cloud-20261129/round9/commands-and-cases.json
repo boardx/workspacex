@@ -1,0 +1,139 @@
+{
+  "anchorCommit": "a64a8f9c3f3187e13397fdb6cddcbbf37bb4c646",
+  "browserCommit": "7770dc5109438908a1a91e376970ab5a95608c9a",
+  "testCommit": "e2b62f401f183196fc612dbc40e3bdcaf5580b90",
+  "testedCommit": "e2b62f401f183196fc612dbc40e3bdcaf5580b90",
+  "equivalence": "browser-code-equivalence.json",
+  "stats": {
+    "startTime": "2026-11-29T05:04:44.061Z",
+    "duration": 533297.989,
+    "expected": 9,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "cases": [
+    {
+      "project": "release-sales-boundary",
+      "title": "D005 has no authorized CRM tools; member boundary and refresh preserve the gap",
+      "status": "passed",
+      "durationMs": 21630,
+      "retry": 0
+    },
+    {
+      "project": "release-research",
+      "title": "D003 refuses W001 without creating an instance or charging the funded member",
+      "status": "passed",
+      "durationMs": 6046,
+      "retry": 0
+    },
+    {
+      "project": "release-research",
+      "title": "D002 W001 v3: pinned Skill stages, independent review, saved brief and refresh; distribution held",
+      "status": "passed",
+      "durationMs": 11225,
+      "retry": 0
+    },
+    {
+      "project": "release-product",
+      "title": "W029 direct role launch: real grants, four real approval confirmations, persisted PRD and reload",
+      "status": "passed",
+      "durationMs": 9768,
+      "retry": 0
+    },
+    {
+      "project": "round6-followup",
+      "title": "D005 chat follow-up preserves unfunded refusal and displays funded synthetic suggestions",
+      "status": "passed",
+      "durationMs": 15422,
+      "retry": 0
+    },
+    {
+      "project": "r6b-admin-bindings",
+      "title": "D005 binding request and independent two-duty countersign: refresh, member denial and no MCP execution",
+      "status": "passed",
+      "durationMs": 17661,
+      "retry": 0
+    },
+    {
+      "project": "r8-control-workpaper",
+      "title": "D063 candidate: ordinary project member computes distinct workpapers, native artifact persistence, refresh and denied project access",
+      "status": "passed",
+      "durationMs": 9043,
+      "retry": 0
+    },
+    {
+      "project": "r9-governance-candidates",
+      "title": "D064 candidate: distinct business inputs, actual native artifacts, refresh and project denial",
+      "status": "passed",
+      "durationMs": 6477,
+      "retry": 0
+    },
+    {
+      "project": "r9-governance-candidates",
+      "title": "D061 candidate: distinct business inputs, actual native artifacts, refresh and project denial",
+      "status": "passed",
+      "durationMs": 6719,
+      "retry": 0
+    }
+  ],
+  "commands": [
+    {
+      "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash /tmp/workspacex-r9-browser.sh",
+      "exit": 0,
+      "result": "9 enumerated browser tests; setup expects are not cases"
+    },
+    {
+      "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash /tmp/workspacex-r9-components.sh",
+      "exit": 0,
+      "result": "38/38 actual tests in five files"
+    },
+    {
+      "command": "pnpm --filter @repo/api exec tsx scripts/check-all-work-skill-schemas.ts --output /tmp/workspacex-r9-machine-schema.json",
+      "exit": 1,
+      "result": "Full 200 denominator fails; S086 alone COMPILES, no qualification inferred"
+    },
+    {
+      "command": "pnpm harness doctor --phase 20",
+      "exit": 0,
+      "result": "UNREACHABLE; issue checks skipped; runtime/E2E 0/36 ready; NOT a release pass"
+    },
+    {
+      "command": "pnpm --filter @repo/api typecheck",
+      "exit": 0
+    },
+    {
+      "command": "pnpm --filter web typecheck",
+      "exit": 0
+    },
+    {
+      "command": "pnpm --filter @repo/api lint",
+      "exit": 0
+    },
+    {
+      "command": "pnpm --filter web lint",
+      "exit": 0
+    },
+    {
+      "command": "node --test docs/testing/work-stack-effects-2026-10-01/roles/journey-evidence.test.mjs",
+      "exit": 0,
+      "result": "12/12 evidence facility only"
+    },
+    {
+      "command": "node docs/testing/work-stack-effects-2026-10-01/roles/generate-baseline.mjs --check",
+      "exit": 0
+    },
+    {
+      "command": "node docs/testing/work-stack-effects-2026-10-01/skills-all/generate-inventory.mjs --check",
+      "exit": 0
+    },
+    {
+      "command": "pnpm --filter @repo/api exec tsx scripts/build-work-audit-skill-pack.ts --check",
+      "exit": 0
+    },
+    {
+      "command": "pnpm --filter @repo/contracts exec tsx scripts/gen-audit-support-schema.ts --check",
+      "exit": 0
+    }
+  ]
+}

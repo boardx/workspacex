@@ -1,0 +1,48 @@
+{
+  "anchorCommit": "a64a8f9c3f3187e13397fdb6cddcbbf37bb4c646",
+  "files": [
+    {
+      "path": "apps/api/src/infrastructure/work-content/pg-control-drafts.ts",
+      "anchorSHA256": "64bdf8d581ba5d64956eff205091f9a92dbf5fd298e6d4a7979edd1f9622c787",
+      "currentSHA256": "64bdf8d581ba5d64956eff205091f9a92dbf5fd298e6d4a7979edd1f9622c787",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/api/src/domain/work-content/governance-drafts.ts",
+      "anchorSHA256": "bc96592f4f927baa9f5cd448b2874159f6d07f3024556695591eb52bad32b7ae",
+      "currentSHA256": "bc96592f4f927baa9f5cd448b2874159f6d07f3024556695591eb52bad32b7ae",
+      "byteIdentical": true
+    },
+    {
+      "path": "apps/api/src/domain/work-content/policy-program-drafts.ts",
+      "anchorSHA256": "09f90997f7c3df658d41ba88baebed8cde6919fdc86ad85407f1d1bee37ce789",
+      "currentSHA256": "09f90997f7c3df658d41ba88baebed8cde6919fdc86ad85407f1d1bee37ce789",
+      "byteIdentical": true
+    },
+    {
+      "path": "packages/contracts/src/control-drafts.ts",
+      "anchorSHA256": "eaeb87b18176e03fd8467e8983b82dad142ee3adf0352c76389ba0b9f90f7c14",
+      "currentSHA256": "eaeb87b18176e03fd8467e8983b82dad142ee3adf0352c76389ba0b9f90f7c14",
+      "byteIdentical": true
+    },
+    {
+      "path": "pnpm-lock.yaml",
+      "anchorSHA256": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+      "currentSHA256": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+      "byteIdentical": true
+    },
+    {
+      "path": "skills/work-research/risk-assessment/SKILL.md",
+      "anchorSHA256": "42f48e5ccdcbad75b4b66847b855719e08a07e934145d941b9d7c4d1a8dcdea1",
+      "currentSHA256": "42f48e5ccdcbad75b4b66847b855719e08a07e934145d941b9d7c4d1a8dcdea1",
+      "byteIdentical": true
+    },
+    {
+      "path": "skills/work-sales/risk-assessment/SKILL.md",
+      "anchorSHA256": "42f48e5ccdcbad75b4b66847b855719e08a07e934145d941b9d7c4d1a8dcdea1",
+      "currentSHA256": "42f48e5ccdcbad75b4b66847b855719e08a07e934145d941b9d7c4d1a8dcdea1",
+      "byteIdentical": true
+    }
+  ],
+  "preservedOldBranch": "12390756e732057dd459030f4bd5ba6fe3614e76"
+}

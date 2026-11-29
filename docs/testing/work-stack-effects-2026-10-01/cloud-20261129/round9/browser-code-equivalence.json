@@ -1,0 +1,10 @@
+{
+  "buildCommit": "7770dc5109438908a1a91e376970ab5a95608c9a",
+  "testCommit": "e2b62f401f183196fc612dbc40e3bdcaf5580b90",
+  "file": "apps/web/e2e/governance-candidate-journeys.spec.ts",
+  "change": "Explicit string parameter annotations only; emitted JavaScript byte identical",
+  "before": "2939e38763397c049a22089fdeb599c29d1ae94f99f64cc39d170c59393c5214",
+  "after": "2939e38763397c049a22089fdeb599c29d1ae94f99f64cc39d170c59393c5214",
+  "equal": true,
+  "applicationRuntimeDiff": ""
+}

@@ -448,3 +448,48 @@ CLOUD-R8最终浏览器：冻结99c6b441a933ac763720f9529310946e7512609f，7/7�
 D005仍无本轮产品正向CRM回执，缺口是原生组合根/服务/真实工具与产物接线，下一小步为可注入McpExecutionCall端口+明确测试启动根，生产默认拒绝不变，再构建/探针既有安全原生沙箱并验证逐次许可。D063候选产物回执设施可复用到D064，但风险业务/schema/精确坐标必须独立，不把1–5评分当S010既有契约。D061/D062继续正式候选入口与依赖作者化；D032/D048仅在各自全部精确依赖有效时再做窄切片。共享S010两份旧1.0.0问题及S086共用包仍按父任务提供的矩阵优先级推进，原版本不改、依赖不臆定、W038余下S083/S090/S158/S014分别核对。
 
 本批[证据附件](cloud-20261129/round8/README.md)含7份trace/原PNG/JSON与失败日志；Markdown样例是从真实run.json回读提取，不谎称原生另存Markdown。当前可评审本地测试分支，未达到64角色发布门槛；没有推送/合并/部署、生产权限或凭据改动、真实CRM、Mac或AIDT动作。
+
+### CLOUD-R9：D064/D061 独立候选产品旅程与具名 S086 候选（2026-11-29）
+
+沿a64a8f9c3f3187e13397fdb6cddcbbf37bb4c646同一评审分支继续，不改原分支历史，不fetch/merge/reset/push/deploy。D063固定1.0.1的领域源码、适配器、合约及锁文件原字节保留，新增独立治理候选适配器与版本坐标。
+
+- **D064 / human/64**：/agent→风险登记合成试运行→/work-stack/candidates/D064，实际执行work-stack/D064/declared-risk-register@1.0.0；调用方明确声明1–5尺度及阈值，不冒充组织风险政策或S010三档/epistemic/claimIds契约。缺负责人/残余评估时保留未知；另填负责人声明与残余证据后重新计算，固有20/high与残余4/low分别保留，不自动接受风险或验证负责人实际成员身份。
+- **D061 / human/61**：/agent→政策选项合成试运行→/work-stack/candidates/D061，实际执行不同内核work-stack/D061/policy-options@1.0.0；根据预算过滤选项并比较声明覆盖率，预算20选p2，预算30选p3，保留政策法律依据/成本真实性等未知，不写成正式政策建议获批。
+- 两入口复用现有项目Files权限、真实prototype-run/run.json不可变存储、产物ACL与generated审计；读回验证原生版本/actor/精确执行器/输入及内容摘要。普通项目成员写入，观察者及无项目角色的管理员拒绝，跨项目来源拒绝，复制真实JSON到无对应执行审计版本仍404。没有伪造AgentRun、Skill调用、Workflow实例或组织安装。
+- **S086**：依据现存v1审计支持有界输入/产物契约，新增单一work-audit@0.1.0/audit-support@0.1.0候选。原作字段完整性检查，不实施整套财务审计、S010风险判断或监管覆盖。上游anthropics/financial-services固定3e32c2287dcb637c184c01cc0ad82d6af7e9bb0f的statement-auditor/audit-xls及LICENSE真实读取并留摘要，仅reference-only、无表达复制；旧包未改。Zod合约单源生成内联机器schema，正常共享pack构建器pendingReviewIds明确待评审。实际apps/skill-sandbox executeScript子进程测试缺失、零值、修正、范围拒绝、注入文本和非法输入；这是L2进程层执行证据，未运行L1无网络容器、正式SkillRuntime/G5、真实模型比较、角色pin或组织安装，不晋升官方可用，也不擅定D063正式依赖。
+
+新包使源码Skill实体84、manifest90、机器编译28/200，suite仍27；全量严格检查exit1，非全部通过。原canonical机器报告先归档到本批附件再用当前字节重算；修复库存freshness必须同时匹配来源路径集合，避免旧空sources把新包仍算缺包。严格库存更新为0PASS/56FAIL/28BLOCKED/116NOT_IMPLEMENTED：S086 NOT_IMPLEMENTED→BLOCKED（有包且schema可编译，待资格），S064（Skill编号，非D064角色）BLOCKED→FAIL来自重新检查确认无效schema，非本批业务代码回归。旧S010两份1.0.0仍无效、原字节不变；本批没有资格代签。
+
+D005不扩会签测试或把既有边界回执拼成正向CRM旅程。当前原生组合根仍缺可用安全沙箱启动及测试专用MCP TLS/DNS接线、真实native回调到逐次许可与wx_artifact_publish的组合验证，本批未取得可独立正向验收接线，优先交付两个实际业务入口。下一小步依旧是测试根注入既有McpExecutionCall端口并验证本地HTTPS SDK，在生产默认拒绝不变时接通原生工具回调；不连接真实CRM或放宽拒绝。
+
+浏览器及最终回执见[本批证据](cloud-20261129/round9/README.md)，下文追加实际终态。D062仍只有独立业务内核，下一批接资助资格/里程碑入口与原生存储；D061/D063/D064仍需正式角色组合、精确依赖资格及专业质量验收。D032/D048分别核对W058/W042以及共享S086/W033/W038的全部精确依赖，W038其余S083/S090/S158/S014不因S086候选存在而跳过。64身份与工程60矩阵不改，正式角色完整/真实外部/发布仍0；候选旅程单列，不把施工设施或组件通过计作64完成。
+
+R9执行图（角色完整发布门仍阻塞，节点通过只表示本批范围）：
+
+```mermaid
+flowchart TD
+ A[核对a64锚点与D063不可变字节] --> B[D064独立风险登记入口]
+ A --> C[D061独立政策选项入口]
+ B --> E[真实浏览器与持久化回读]
+ C --> E
+ A --> D[S086单一窄候选与严格schema]
+ D --> F[归档精确证据与单一账]
+ E --> F
+ F --> G[正式角色组合及精确资格仍待]
+ classDef tested fill:#ddd6fe,stroke:#7c3aed,color:#111827
+ classDef doing fill:#fde68a,stroke:#d97706,color:#111827
+ classDef blocked fill:#fecaca,stroke:#dc2626,color:#111827
+ class A,B,C,D tested
+ class E,F tested
+ class G blocked
+ %% B/C: round9 component report, independent actual business calculations; browser result below
+ %% D: S086 8 process tests, no G5 or official installation
+```
+
+**CLOUD-R9实际终态**：冻结构建源码7770dc5109438908a1a91e376970ab5a95608c9a，受测测试源e2b62f401f183196fc612dbc40e3bdcaf5580b90（唯一string参数注解差异、实际转译JS字节一致，证据附件）；真实浏览器9/9、0skip/0flaky/0retry、exit0，整壳9m6s。新增D064用例6.5s、D0616.7s；原七条D002/W001、D003/W029、D003/W001拒绝、D005边界/会签/辅助追问、D063均回归通过。D003/W029仍以合法合成组织管理员执行，不改写成普通成员；模型上游仍受控。
+
+D064首份version194fbacd-93c4-4acd-8ca5-fe9344c83538，补齐声明后2bc68eee-d8ef-4e41-bb19-743e3ccc7fde；D061预算20的versionccf88121-53c3-4709-8383-920c2d85b919，预算30为3cab6e3c-0257-4f43-91fa-30912f01aedd。各自产物/内容摘要不同，真实UI刷新DOM与GET保持同一旧版本，PG各两条generated审计与native creator_kind=user/agent_run_id=null；跨项目来源403不新增审计，无项目角色管理员真实UI拒绝。所有材料为声明合成字段，无真实来源认证或专业批准。原始PNG已人工查看，确实展示对应不同业务结果；提取Markdown来自真实run.json，不另谎称存了原生Markdown文件。
+
+同冻结应用源码组件38/38（D064/D061 HTTP/PG8+D063 HTTP/PG8+四治理内核14+S086实际进程8），证据设施12/12另计；API/Web typecheck、完整lint、候选schema生成和pack一致性、唯一库存/逐角色视图--check均exit0。全量200机器schema仍exit1；doctor虽然exit0但UNREACHABLE/GitHub检查跳过/phase20未就绪，不称全部门槛绿。uptime fetch failed和辅助503待核边界保留，不用浏览器成功推导生产健康。
+
+派生64清单现为7运行源码定义+53仅规格+1本地组件D062+3候选产品定义D061/D063/D064=64。原角色受控业务样本仍2，候选受控产品旅程3单列，历史普通聊天7另列；真实外部0、完整角色0/64、发布0。工程矩阵仍60，200 Skill严格库存0PASS/56FAIL/28BLOCKED/116NOT_IMPLEMENTED。当前可交评审本地测试分支，不能发布；D005原生CRM正向0、D061/D063/D064正式组合与精确资格未完成。下一批优先D062资助资格/里程碑入口及真实回读，然后按附件next-dependency-facts.json推进D032/D048所需全部精确依赖与S086资格，S010用新不可变版本完整适配既有契约。9份trace、133个原PNG文件（含附件重复）、原始JSON/命令/失败记录/哈希均归档到同一[round9附件](cloud-20261129/round9/README.md)。旧分支12390756保持，隔离服务清理，未push/merge/deploy/改生产授权/触碰Mac或AIDT。

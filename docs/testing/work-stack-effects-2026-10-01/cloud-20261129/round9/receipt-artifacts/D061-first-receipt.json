@@ -1,0 +1,61 @@
+{
+  "artifactId": "fd142c95-baf8-4c2b-8573-294c8daa92ed",
+  "versionId": "ccf88121-53c3-4709-8383-920c2d85b919",
+  "versionNumber": 1,
+  "contentHash": "a25e023c326614077186fe6ebd894c8fc1b32654a5bc6e5a634954933932c3e2",
+  "run": {
+    "schemaVersion": 1,
+    "roleRef": "D061",
+    "originalId": "human/61",
+    "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+    "executor": {
+      "id": "work-stack/D061/policy-options",
+      "roleRef": "D061",
+      "version": "1.0.0",
+      "sourceDigest": "09f90997f7c3df658d41ba88baebed8cde6919fdc86ad85407f1d1bee37ce789",
+      "adapterDigest": "3865ddee57b11bca77ab6740fab6005cdcd584dd07a19921d62b69160f1e54d4",
+      "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+      "kind": "repository-native-component",
+      "skillQualification": "NOT_A_QUALIFIED_SKILL"
+    },
+    "projectId": "project-fullstack-3k-0a066e0d-4a8a712dd711",
+    "actorId": "user-fullstack-member-3k-0a066e0d-4a8a712dd711",
+    "input": {
+      "projectId": "project-fullstack-3k-0a066e0d-4a8a712dd711",
+      "sourceProjectId": "project-fullstack-3k-0a066e0d-4a8a712dd711",
+      "executorVersion": "1.0.0",
+      "executorDigest": "09f90997f7c3df658d41ba88baebed8cde6919fdc86ad85407f1d1bee37ce789",
+      "syntheticOnly": true,
+      "roleRef": "D061",
+      "policyQuestion": "比较三种合成办公场所准入政策",
+      "options": [
+        {
+          "id": "p1",
+          "cost": 10,
+          "coverage": 60
+        },
+        {
+          "id": "p2",
+          "cost": 18,
+          "coverage": 85
+        },
+        {
+          "id": "p3",
+          "cost": 28,
+          "coverage": 93
+        }
+      ],
+      "budget": 20,
+      "sources": [
+        "synthetic:budget-01",
+        "synthetic:stakeholders-01"
+      ]
+    },
+    "inputDigest": "75e73ff85de233bd13b8dc225b2139623967d10c8e977d6623e6a08d2d18d3f2",
+    "markdown": "# 政策选项备忘录（待人工审核）\n\n问题：比较三种合成办公场所准入政策\n\n声明预算：20；成本单位须由使用者核实。覆盖率为输入声明百分比，未独立验证。\n\n| 选项 | 成本 | 覆盖率 | 预算内 | 预算缺口 | 被支配于 |\n|---|---|---|---|---|---|\n| p1 | 10 | 60% | 是 | 0 |  |\n| p2 | 18 | 85% | 是 | 0 |  |\n| p3 | 28 | 93% | 否 | 8 |  |\n\n预算内声明覆盖率最高：p2。这不是政策批准或建议自动采纳。\n\n待核：公平性、执行风险、法律约束及其他未提供的影响均未知；不得将缺失影响视为零。\n\n声明来源（未抓取/认证）：synthetic:budget-01, synthetic:stakeholders-01\n",
+    "markdownDigest": "50d4a56d5156cb8ffcd890176d92edc9a293665fefd7f370123a0db2670d0045",
+    "reviewRequired": true,
+    "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+    "createdAt": "2026-11-29T05:13:32.514Z"
+  }
+}

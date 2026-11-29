@@ -1,0 +1,161 @@
+{
+  "scope": "Exact current source inventory only; no workflow or role acceptance inferred",
+  "source": "requirements/work-stack-v2/WORKFLOW-SKILL-MATRIX.md",
+  "workflows": {
+    "W033": [
+      {
+        "stable_id": "S082",
+        "status": "NOT_IMPLEMENTED",
+        "starter_coordinates": "",
+        "machine_validation": "MISSING_RUNTIME_PACKAGE",
+        "blocking_reasons": "no_executable_starter_package"
+      },
+      {
+        "stable_id": "S083",
+        "status": "NOT_IMPLEMENTED",
+        "starter_coordinates": "",
+        "machine_validation": "MISSING_RUNTIME_PACKAGE",
+        "blocking_reasons": "no_executable_starter_package"
+      },
+      {
+        "stable_id": "S084",
+        "status": "NOT_IMPLEMENTED",
+        "starter_coordinates": "",
+        "machine_validation": "MISSING_RUNTIME_PACKAGE",
+        "blocking_reasons": "no_executable_starter_package"
+      },
+      {
+        "stable_id": "S085",
+        "status": "NOT_IMPLEMENTED",
+        "starter_coordinates": "",
+        "machine_validation": "MISSING_RUNTIME_PACKAGE",
+        "blocking_reasons": "no_executable_starter_package"
+      },
+      {
+        "stable_id": "S086",
+        "status": "BLOCKED",
+        "starter_coordinates": "work-audit@0.1.0:audit-support@0.1.0",
+        "machine_validation": "COMPILES",
+        "blocking_reasons": "missing_eval_suite;unregistered_eval_subject;runtime_configuration_and_real_model_execution_not_verified"
+      }
+    ],
+    "W038": [
+      {
+        "stable_id": "S086",
+        "status": "BLOCKED",
+        "starter_coordinates": "work-audit@0.1.0:audit-support@0.1.0",
+        "machine_validation": "COMPILES",
+        "blocking_reasons": "missing_eval_suite;unregistered_eval_subject;runtime_configuration_and_real_model_execution_not_verified"
+      },
+      {
+        "stable_id": "S083",
+        "status": "NOT_IMPLEMENTED",
+        "starter_coordinates": "",
+        "machine_validation": "MISSING_RUNTIME_PACKAGE",
+        "blocking_reasons": "no_executable_starter_package"
+      },
+      {
+        "stable_id": "S090",
+        "status": "NOT_IMPLEMENTED",
+        "starter_coordinates": "",
+        "machine_validation": "MISSING_RUNTIME_PACKAGE",
+        "blocking_reasons": "no_executable_starter_package"
+      },
+      {
+        "stable_id": "S158",
+        "status": "FAIL",
+        "starter_coordinates": "work-research@1.0.0:data-validation@1.0.0;work-research@1.0.1:data-validation@1.0.0",
+        "machine_validation": "INVALID_MACHINE_SCHEMA",
+        "blocking_reasons": "invalid_machine_schema;missing_eval_suite;unregistered_eval_subject;runtime_configuration_and_real_model_execution_not_verified"
+      },
+      {
+        "stable_id": "S014",
+        "status": "NOT_IMPLEMENTED",
+        "starter_coordinates": "",
+        "machine_validation": "MISSING_RUNTIME_PACKAGE",
+        "blocking_reasons": "no_executable_starter_package"
+      }
+    ],
+    "W042": [
+      {
+        "stable_id": "S108",
+        "status": "NOT_IMPLEMENTED",
+        "starter_coordinates": "",
+        "machine_validation": "MISSING_RUNTIME_PACKAGE",
+        "blocking_reasons": "no_executable_starter_package"
+      },
+      {
+        "stable_id": "S109",
+        "status": "NOT_IMPLEMENTED",
+        "starter_coordinates": "",
+        "machine_validation": "MISSING_RUNTIME_PACKAGE",
+        "blocking_reasons": "no_executable_starter_package"
+      },
+      {
+        "stable_id": "S110",
+        "status": "NOT_IMPLEMENTED",
+        "starter_coordinates": "",
+        "machine_validation": "MISSING_RUNTIME_PACKAGE",
+        "blocking_reasons": "no_executable_starter_package"
+      },
+      {
+        "stable_id": "S112",
+        "status": "NOT_IMPLEMENTED",
+        "starter_coordinates": "",
+        "machine_validation": "MISSING_RUNTIME_PACKAGE",
+        "blocking_reasons": "no_executable_starter_package"
+      },
+      {
+        "stable_id": "S154",
+        "status": "BLOCKED",
+        "starter_coordinates": "work-operations@1.0.0:execution-plan@1.0.0",
+        "machine_validation": "COMPILES",
+        "blocking_reasons": "unregistered_eval_subject;runtime_configuration_and_real_model_execution_not_verified"
+      }
+    ],
+    "W058": [
+      {
+        "stable_id": "S159",
+        "status": "NOT_IMPLEMENTED",
+        "starter_coordinates": "",
+        "machine_validation": "MISSING_RUNTIME_PACKAGE",
+        "blocking_reasons": "no_executable_starter_package"
+      },
+      {
+        "stable_id": "S158",
+        "status": "FAIL",
+        "starter_coordinates": "work-research@1.0.0:data-validation@1.0.0;work-research@1.0.1:data-validation@1.0.0",
+        "machine_validation": "INVALID_MACHINE_SCHEMA",
+        "blocking_reasons": "invalid_machine_schema;missing_eval_suite;unregistered_eval_subject;runtime_configuration_and_real_model_execution_not_verified"
+      },
+      {
+        "stable_id": "S162",
+        "status": "FAIL",
+        "starter_coordinates": "work-product@1.0.0:kpi-design@1.0.0;work-product@1.1.0:kpi-design@1.0.0",
+        "machine_validation": "INVALID_MACHINE_SCHEMA",
+        "blocking_reasons": "invalid_machine_schema;missing_eval_suite;unregistered_eval_subject;runtime_configuration_and_real_model_execution_not_verified"
+      },
+      {
+        "stable_id": "S166",
+        "status": "NOT_IMPLEMENTED",
+        "starter_coordinates": "",
+        "machine_validation": "MISSING_RUNTIME_PACKAGE",
+        "blocking_reasons": "no_executable_starter_package"
+      },
+      {
+        "stable_id": "S163",
+        "status": "NOT_IMPLEMENTED",
+        "starter_coordinates": "",
+        "machine_validation": "MISSING_RUNTIME_PACKAGE",
+        "blocking_reasons": "no_executable_starter_package"
+      },
+      {
+        "stable_id": "S164",
+        "status": "FAIL",
+        "starter_coordinates": "work-research@1.0.0:data-visualization-report@1.0.0;work-research@1.0.1:data-visualization-report@1.0.0",
+        "machine_validation": "INVALID_MACHINE_SCHEMA",
+        "blocking_reasons": "invalid_machine_schema;missing_eval_suite;unregistered_eval_subject;runtime_configuration_and_real_model_execution_not_verified"
+      }
+    ]
+  }
+}

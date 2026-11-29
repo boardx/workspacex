@@ -25,3 +25,5 @@ pnpm --filter @repo/api exec tsx scripts/render-governance-draft-samples.ts
 R7新增D061政策选项与D062资助资格/日程内核；本地组件样例覆盖四条不同业务，仍不代表角色安装或正式旅程。D005配置申请与双职责会签证据分别投影，双签不代表MCP已执行；只有原始浏览器结果及其真实PG回执存在才写入对应字段。原始64身份、矩阵60及200 Skills分母不变。
 
 R8新增D063候选产品入口，使用固定仓库原生组件而非S086/官方Agent安装。来源分类单列CANDIDATE_PRODUCT_IMPLEMENTATION；浏览器通过后单列controlledCandidateProductJourneys，与原controlledBusinessJourneys、fullRoleAcceptance、真实外部验证分开。候选回执必须保留未安装/未资格通过标记，包含两份不同业务产物、刷新、项目拒绝和原生Artifact审计；目录、组件或仅源码入口不自动算产品旅程通过。
+
+R9将D064、D061接入同一候选证据设施，分别运行风险登记与政策选项内核，使用不同固定依赖和实际输入产物。生成器逐一核对当前领域源码/适配器/锁文件摘要，只有真实原始浏览器结果满足现有回执校验才增加候选旅程数；官方角色安装、精确Skill资格、真实服务和完整角色验收仍独立。S086新窄候选仅使库存出现一个待资格包，不是D063依赖映射或任何角色完整通过。

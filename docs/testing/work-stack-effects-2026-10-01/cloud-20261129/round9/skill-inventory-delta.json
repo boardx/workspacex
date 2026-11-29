@@ -1,0 +1,16 @@
+[
+  {
+    "stableId": "S064",
+    "before": "BLOCKED",
+    "after": "FAIL",
+    "beforeMachine": "STALE_EVIDENCE",
+    "afterMachine": "INVALID_MACHINE_SCHEMA"
+  },
+  {
+    "stableId": "S086",
+    "before": "NOT_IMPLEMENTED",
+    "after": "BLOCKED",
+    "beforeMachine": "MISSING_RUNTIME_PACKAGE",
+    "afterMachine": "COMPILES"
+  }
+]

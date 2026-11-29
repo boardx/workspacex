@@ -12,10 +12,10 @@
     "missingOutputSamples": 19
   },
   "denominator": 200,
-  "runtimeUnique": 83,
-  "runtimeFiles": 89,
+  "runtimeUnique": 84,
+  "runtimeFiles": 90,
   "suitePresent": 27,
-  "schemaCompiles": 27,
+  "schemaCompiles": 28,
   "quality": "BLOCKED: compilation is not subject execution or model quality evidence",
   "rows": [
     {
@@ -1201,7 +1201,7 @@
       "sources": [
         {
           "source": "skills/work-product/problem-framing/SKILL.md",
-          "sourceSha256": "e3f361fe384acbdc650168eb34f1a20b95f0849b5dd336d8f1cdcaeb7f7b3084",
+          "sourceSha256": "ad07a0a635684fc4b0e96bc3d588f3bde63d989257a935e8d0ae2c18b7cc7d12",
           "inputSchemaSha256": "bdd45c10c50f338cbd801c400b457a7dd30d00b46e336a394848a4102551ca6d",
           "outputSchemaSha256": "c93319cc840a148360e1800b72013bafaf0a9fdd7f085030a77c68cc3e607e66",
           "externalSchemaDigests": [],
@@ -1614,9 +1614,28 @@
     },
     {
       "stableId": "S086",
-      "state": "MISSING_RUNTIME_PACKAGE",
+      "state": "COMPILES",
       "suitePresent": false,
-      "sources": []
+      "sources": [
+        {
+          "source": "skills/work-audit/audit-support/SKILL.md",
+          "sourceSha256": "998955241f65c377299058d011bcfc342123094ffb3efa7c0f805c80bbb5d611",
+          "inputSchemaSha256": "c28f326011bcacbf779f9177df2a46a7a4ac3e5d505b4c7470fc31391bf596ec",
+          "outputSchemaSha256": "250d35dba0b74975d03fd5b31706e78237a70a22f9b89ce9c97c4486891588b4",
+          "externalSchemaDigests": [],
+          "casesSha256": null,
+          "state": "COMPILES",
+          "issues": [],
+          "samples": {
+            "cases": 0,
+            "inputsValid": 0,
+            "outputsPresent": 0,
+            "outputsValid": 0,
+            "missingOutputSamples": 0,
+            "issues": []
+          }
+        }
+      ]
     },
     {
       "stableId": "S087",
@@ -3089,5 +3108,6 @@
       "suitePresent": false,
       "sources": []
     }
-  ]
+  ],
+  "sourceSHA": "7770dc5109438908a1a91e376970ab5a95608c9a"
 }
