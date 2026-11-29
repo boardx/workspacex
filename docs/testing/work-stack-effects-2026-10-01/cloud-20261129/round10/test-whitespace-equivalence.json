@@ -1,0 +1,8 @@
+{
+  "testedCommit": "bb322286954bc0b983d8bec013741cb11f46ff4e",
+  "file": "apps/api/tests/files/grant-candidates-http.test.ts",
+  "change": "Remove final empty line only",
+  "beforeJs": "70e3d510a3b426b223eb1fb7db17af77de006f3385171f43522657532eedce03",
+  "afterJs": "70e3d510a3b426b223eb1fb7db17af77de006f3385171f43522657532eedce03",
+  "byteIdenticalEmittedJs": true
+}

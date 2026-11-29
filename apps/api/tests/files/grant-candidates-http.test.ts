@@ -92,4 +92,3 @@ try{const copy=await materializeArtifact({store:app.get<ObjectStore>(OBJECT_STOR
 expect((await read(copy.versionId)).status).toBe(404);
 }finally{await db.close();
 }});
-

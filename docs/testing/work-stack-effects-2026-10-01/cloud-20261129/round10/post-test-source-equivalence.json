@@ -1,6 +1,10 @@
 {
   "testedCommit": "bb322286954bc0b983d8bec013741cb11f46ff4e",
-  "applicationTestsContractsPackagesAndLockDiff": [],
+  "applicationTestsContractsPackagesAndLockDiff": [
+    "apps/api/tests/files/grant-candidates-http.test.ts"
+  ],
   "temporaryNextIncludeRestored": true,
-  "oldBranch": "12390756e732057dd459030f4bd5ba6fe3614e76"
+  "oldBranch": "12390756e732057dd459030f4bd5ba6fe3614e76",
+  "onlyTestFinalEmptyLineRemoved": true,
+  "emittedJsProof": "test-whitespace-equivalence.json"
 }

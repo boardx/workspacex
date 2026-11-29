@@ -46,3 +46,5 @@ D062三份原生不可变版本：17b2d8a6-d94f-4387-b9ae-f996e199220c（缺证�
 最终标准组10份trace、145个原PNG文件（含Playwright附件重复），初次失败的10份trace与PNG在first-browser-failure单独保存。全部文件以SHA256SUMS校验。旧固定实现和Skill包字节证明在preserved-source-bytes.json；Next自动增加的临时include已还原。
 
 原64派生清单为7运行源码定义+53仅规格+0未集成本地组件+4候选产品定义=64。受控角色业务样本2、候选受控产品旅程4分别计数；真实外部0、完整角色0/64、发布0。200 Skill库存0PASS/56FAIL/28BLOCKED/116NOT_IMPLEMENTED不变。当前可交本地测试分支评审，不能发布；D005原生全链及S086 G3–G5、正式角色组合未完成。下一批按唯一BACKLOG继续原专业范围套件/真实注册执行与有效基线、D005安全native组合，再推进D032/D048独立依赖。没有把组件或机械门通过写成完整数字人通过。
+
+原始日志及Playwright error-context.md保留终端空格/CR和原代码摘录，因此全diff whitespace检查报告这些原始字节；未清洗证据。排除精确原始证据路径后，源与作者文档diff --check为0，退出状态见verification-boundaries.json。HTTP测试仅清理末尾空行，转译JS逐字相同，证明见test-whitespace-equivalence.json；没有重写受测逻辑。
