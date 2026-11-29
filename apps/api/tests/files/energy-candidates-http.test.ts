@@ -68,7 +68,7 @@ expect((await facts()).audits).toHaveLength(3);
 it('D059 duplicate or foreign source and external fields fail without writes',async()=>{const before=await facts(),duplicate=sample(),foreign=sample(),invalidBusiness=sample();invalidBusiness.intervals[1]!.start='2026-11-01T01:00:00Z';duplicate.sources.push(duplicate.sources[0]!);foreign.sources[0]!.sourceProjectId=otherProject;for(const body of [{...sample(),label:''},invalidBusiness,duplicate,{...sample(),externalUrl:'https://invalid.example'},foreign])expect((await create(body)).status).toBe(body===foreign?403:400);expect(await facts()).toEqual(before);});
 it('D059 role/version and project boundaries retain current Files authorization',async()=>{const first=C.Receipt.parse(await(await create()).json()),before=await facts();
 for(const actor of ['observer','admin']){expect((await create(sample(),actor)).status).toBe(403);
-expect((await read(first.versionId,actor)).status).toBe(403);
+const denied=await read(first.versionId,actor);expect(denied.status).toBe(403);expect(await denied.json()).toMatchObject({reasonCode:'ENERGY_CANDIDATE_DENIED'});
 }expect((await create({...sample(),sourceProjectId:otherProject})).status).toBe(403);
 expect((await read(first.versionId,'member',otherProject)).status).toBe(403);
 expect((await create({...sample(),roleRef:'D062'})).status).toBe(400);

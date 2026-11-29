@@ -314,6 +314,9 @@ describe("CT06 · 产品线端到端（生产合成 + HTTP）：问题到 PRD（
     const stale=await pm().get(outputPath(started.instanceId));expect(stale.status).toBe(200);
     expect(wc.getInstanceOutput.out.parse(stale.body).prdApproval).toMatchObject({status:'superseded_requires_reapproval',versionId:body.file!.versionId,currentHeadVersion:body.file!.versionNumber+1});
     expect(wc.getInstanceOutput.out.parse(stale.body).file).toEqual(body.file);
+    const {writeFileSync}=await import('node:fs');
+    writeFileSync(`/tmp/workspacex-r23-w029-stale-${process.env.WORKSPACEX_ISOLATION_ID}.json`,JSON.stringify({instanceId:started.instanceId,approved:body.prdApproval,afterSyntheticAppend:wc.getInstanceOutput.out.parse(stale.body).prdApproval,originalFile:body.file,scope:'real HTTP/PG/ObjectStore; later version appended through materializeArtifact test fixture, not a browser edit or new human approval'},null,2)+'\n');
+
 
   }, 180_000);
 

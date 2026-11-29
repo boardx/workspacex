@@ -112,6 +112,16 @@ test("D003 funded ordinary member W029: existing initiator gates, immutable PRD,
       }
       const drawer = page.getByTestId("workflow-approval-drawer");
       await expect(drawer).toHaveAttribute("data-gate-id", gate.gateId);
+      if(stageId==='prd_gate'){
+        const preview=drawer.getByTestId('workflow-approval-preview');
+        await expect(preview).toContainText('合成修订标记');
+        await preview.scrollIntoViewIfNeeded();
+        await shot(page,info,'R23-G4-visible-revised-content');
+        const details=drawer.getByTestId('workflow-approval-tech-details');await details.locator('summary').click();
+        await expect(drawer.getByTestId('workflow-approval-preview-raw')).toContainText(approvedContent!.contentHash);
+        await drawer.getByTestId('workflow-approval-preview-raw').scrollIntoViewIfNeeded();await shot(page,info,'R23-G4-visible-binding');
+      }
+
       await shot(page, info, `06-${index + 1}-${stageId}-pending`);
       await drawer.getByTestId("workflow-approve").click();
       await expect(drawer.getByTestId("workflow-approve-confirm-text")).toBeVisible();

@@ -7,7 +7,7 @@ import {WorkflowStageView} from '@repo/contracts/workflow-runtime';
 import { describe, expect, it } from "vitest";
 import { buildProjection } from "../../src/application/workflow/instance-projection";
 import { ContentSkillRunError } from "../../src/application/work-content/content-skill-runner";
-import { failureKindOf, runInstance, type RunInstanceDeps, type StageFailureInfo } from "../../src/application/workflow/run-instance";
+import { failureKindOf, runInstance, type RunInstanceDeps, type StageFailureInfo,type StageGatePreview } from "../../src/application/workflow/run-instance";
 import type { PinnedWorkflowInstance, WorkflowLease } from "../../src/application/workflow/workflow-ports";
 import type { WorkflowEventInput, WorkflowStoredEvent } from "../../src/application/workflow/workflow-runtime-ports";
 
@@ -17,7 +17,7 @@ class CodedError extends Error {
   }
 }
 
-function setup(maxAttempts: number, fail: () => Error) {
+function setup(maxAttempts: number, fail: () => Error, gatePreview?:StageGatePreview) {
   const events: WorkflowStoredEvent[] = [];
   const inst: PinnedWorkflowInstance & { reasonCode: string | null } = {
     instanceId: "i1", orgId: "o1", workflowKey: "k", definitionVersion: 1, graphRef: "g", pinnedSkills: [],
@@ -27,7 +27,7 @@ function setup(maxAttempts: number, fail: () => Error) {
   push({ type: "instance_started", stageId: null, reasonCode: null, data: { input: {} } });
   const definition = {
     key: "k", version: 1, graphRef: "g", title: "t", inputSchema: {}, status: "published",
-    stages: [{ stageId: "frame", title: "界定问题", skills: [], capabilityCategories: [], sideEffect: "none", humanGate: null, maxAttempts }],
+    stages: [{ stageId: "frame", title: "界定问题", skills: [], capabilityCategories: [], sideEffect: "none", humanGate: gatePreview?{approverRoles:["member"],approverUserIds:[],allowSelfApproval:true,onDenyStageId:null}:null, maxAttempts }],
   } as never;
   let released = 0;
   const deps: RunInstanceDeps = {
@@ -48,7 +48,7 @@ function setup(maxAttempts: number, fail: () => Error) {
     leases: { acquire: async () => lease, assertLease: async () => {}, renew: async () => {}, release: async () => { released++; } },
     driver: {
       run: async ({ stage }) => {
-        await stage("frame", async () => { throw fail(); });
+        await stage("frame", async () => { throw fail(); },gatePreview?{gatePreview,bindGatePreview:true}:undefined);
         return "completed";
       },
     },
@@ -125,4 +125,10 @@ describe("E9 stage attempts exhausted", () => {
     s.deps.onStageFailure = () => { throw new Error("sink down"); };
     await expect(runInstance(s.deps, s.lease)).resolves.toBe("failed");
   });
+});
+
+it("invalid bound review data fails normally without opening a gate, tool work or endless running lease",async()=>{
+ let works=0;const f=setup(1,()=>{works++;return Error('work must not run');},async()=>{throw Error('invalid synthetic review data');});
+ expect(await runInstance(f.deps,f.lease)).toBe('failed');expect(f.released()).toBe(1);expect(works).toBe(0);
+ expect(f.events.some(e=>e.type==='gate_opened')).toBe(false);expect(f.events.some(e=>e.type==='stage_failed'&&e.stageId==='frame')).toBe(true);expect(f.projection().stages[0]?.status).toBe('failed');
 });

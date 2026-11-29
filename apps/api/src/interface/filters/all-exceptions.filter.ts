@@ -1,3 +1,5 @@
+import {ErrorCode as LeaseCandidateErrorCode} from "@repo/contracts/lease-candidates";
+import {ErrorCode as EnergyCandidateErrorCode} from "@repo/contracts/energy-candidates";
 import {ErrorCode as ConstructionCandidateErrorCode} from "@repo/contracts/construction-candidates";
 import {ErrorCode as RiskquantCandidateErrorCode} from "@repo/contracts/riskquant-candidates";
 import {ErrorCode as ValuationCandidateErrorCode} from "@repo/contracts/valuation-candidates";
@@ -456,6 +458,10 @@ function permissionReasonOf(exception: HttpException): { reasonCode?: string; cu
   if(creditCandidate.success)return {reasonCode:creditCandidate.data};
   const valuationCandidate=ValuationCandidateErrorCode.safeParse(raw);
   if(valuationCandidate.success)return {reasonCode:valuationCandidate.data};
+  const leaseCandidate=LeaseCandidateErrorCode.safeParse(raw);
+  if(leaseCandidate.success)return {reasonCode:leaseCandidate.data};
+  const energyCandidate=EnergyCandidateErrorCode.safeParse(raw);
+  if(energyCandidate.success)return {reasonCode:energyCandidate.data};
   const riskquantCandidate=RiskquantCandidateErrorCode.safeParse(raw);
   if(riskquantCandidate.success)return {reasonCode:riskquantCandidate.data};
   const constructionCandidate=ConstructionCandidateErrorCode.safeParse(raw);

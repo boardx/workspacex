@@ -197,7 +197,15 @@ export async function runInstance(deps: RunInstanceDeps, lease: WorkflowLease): 
       }
       return { outputId: "" };
     }
-    const approval = await passGate(stageId, attempt, opts?.gatePreview,opts?.bindGatePreview);
+    let approval:StageExecution["approval"];
+    try { approval = await passGate(stageId, attempt, opts?.gatePreview,opts?.bindGatePreview); }
+    catch(e){
+      // Content assembly/validation for an opted-in review is stage work too.
+      // Preserve StopRun/lease/permission control flow; malformed review data must
+      // hit normal bounded retries rather than leave an endlessly running lease.
+      if(opts?.bindGatePreview)await recordStageFailure(stageId,e);
+      throw e;
+    }
     if (!(await logged(stageId, attempt, "stage_started"))) {
       await append({ type: "stage_started", stageId, reasonCode: null, data: { attempt } });
     }
