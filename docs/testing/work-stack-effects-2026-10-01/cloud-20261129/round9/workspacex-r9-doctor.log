@@ -1,0 +1,28 @@
+
+> agentic-harness-template@ harness /workspace/workspacex
+> tsx .harness/scripts/cli.ts "doctor" "--phase" "20"
+
+⚠ [-] 读不到 GitHub issue（gh 未登录 / 离线）—— 本次跳过「开发任务必须在 issue 上可见」的检查
+⚠ [20] runtime/E2E readiness：runtime/E2E NOT READY: 0/36 features passing; passing count is not readiness
+· [-] 36 条 not_started 的 feature 尚未认领（owner=null，正常待领状态，非欠债）
+· [-] evidence-legacy.json：3 条历史豁免仍然生效（00/F01 至 2026-12-31、00/F14 至 2026-12-31、00/F18 至 2026-12-31）——只减不增，过期即判红
+doctor：体检 1 个 phase — 0 FAIL / 2 WARN / 1 权威缺口 ⇒ UNREACHABLE
+✗ 本次体检有权威没问到，结论不成立（0 FAIL / 2 WARN，但下列检查未曾执行）：
+    · 读不到 GitHub issue（gh issue list 退出码 1：Unknown JSON field: "stateReason"
+Available fields:
+  assignees
+  author
+  body
+  closed
+  closedAt
+  comments
+  createdAt
+  id
+  labels
+  milestone
+  number
+  projectCards
+  projectItems
+  reactionGr）——「开发任务必须在 issue 上可见」「issue 已被 PR 关闭」「关闭 PR 合入时全绿」三项本次均未执行
+  “问不到”不等于“没问题”。本地已放行（退出码 0），但别拿这一跑当绿；在能访问 GitHub 的环境重跑，或用 --strict 让它拦下来。
+· 指向物存在性：每条 passing 声称跑过的测试文件都真的在仓库里（棘轮已满）

@@ -1,0 +1,13 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] selection is DB-free (tests/support/db-free-tests.ts); skipping database setup
+ ✓ tests/work-content/audit-support-candidate.test.ts (8 tests) 761ms
+   ✓ S086 actual process executor preserves missing and zero values independently 423ms
+
+ Test Files  1 passed (1)
+      Tests  8 passed (8)
+   Start at  05:05:32
+   Duration  4.52s (transform 2.37s, setup 13ms, collect 2.95s, tests 761ms, environment 0ms, prepare 51ms)
+
+JSON report written to /tmp/workspacex-r9-s086-summary.json

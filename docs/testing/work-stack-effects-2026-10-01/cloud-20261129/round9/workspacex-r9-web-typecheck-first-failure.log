@@ -1,0 +1,8 @@
+
+> web@0.1.0 typecheck /workspace/workspacex/apps/web
+> tsc --noEmit
+
+e2e/governance-candidate-journeys.spec.ts(23,145): error TS2345: Argument of type '`fullstack-admin-${string}@example.test`' is not assignable to parameter of type '`fullstack-member-${string}@example.test`'.
+/workspace/workspacex/apps/web:
+ ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL  web@0.1.0 typecheck: `tsc --noEmit`
+Exit status 2
