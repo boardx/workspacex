@@ -1,0 +1,22 @@
+{
+  "baseline": "6b4479ba94e900c43769b28392d523c327be39e2",
+  "roles": [
+    "D010",
+    "D023"
+  ],
+  "matrixLines": [
+    "| D010 | HR & Talent Specialist | W047, W048, W049, W050, W051 | S127, S128, S129, S130, S131, S132, S133, S134, S135, S136, S137, S138, S139, S140 | — |",
+    "| D023 | Insurance & Claims Expert | W007, W042, W009, W057 | S014, S171, S010, S189, S112, S158, S107 | Claim intake; Coverage analysis; Fraud detection; Loss estimation |"
+  ],
+  "sourceHashes": {
+    "requirements/work-stack-v2/DIGITALHUMAN-COMPOSITION-MATRIX.md": "0931d0405468b60e34298f998d7f739d8e7603fe5a3e8b9fd63c85af3335acd9",
+    "docs/testing/work-stack-effects-2026-10-01/roles/original-64-source.json": "fdb7b7bca7bbd9e19b2a325cd52d21401733656b568765302cc934f9f60f19cf",
+    "requirements/work-stack-v1/digital-humans/D010-hr-and-talent-specialist.md": "9e18bd3cfb7aa0c8c3833007c3318d019607e4629f4f3c5a234572227c6a53f4",
+    "requirements/work-stack-v1/digital-humans/D023-insurance-and-claims-expert.md": "999151a573918fee4b7f4ba8f596e6cce461328511937bc045ed31c11531cfd3"
+  },
+  "distinctBusiness": {
+    "D010": "Per-requirement capability evidence level gap against versioned job requirements; not learning objective coverage or human/AI workload simulation.",
+    "D023": "Ordered per-loss deductible and cap waterfall with aggregate exhaustion; not document packet completeness or premium pricing."
+  },
+  "formalMissing": "Agent identity/approved immutable Skill pins and Workflow composition, required multi-Skill journey/10 intents/handoff/revocation/memory/escalation/avatar/KPI/G0-G6 remain unverified."
+}

@@ -1,3 +1,9 @@
+import {ClaimsCandidatesController} from './interface/controllers/claims-candidates.controller';
+import {CLAIMS_CANDIDATES} from './application/claims-candidates/ports';
+import {PgClaimsCandidates} from './infrastructure/work-content/pg-claims-candidates';
+import {TalentCandidatesController} from './interface/controllers/talent-candidates.controller';
+import {TALENT_CANDIDATES} from './application/talent-candidates/ports';
+import {PgTalentCandidates} from './infrastructure/work-content/pg-talent-candidates';
 import {IntakeCandidatesController} from './interface/controllers/intake-candidates.controller';
 import {INTAKE_CANDIDATES} from './application/intake-candidates/ports';
 import {PgIntakeCandidates} from './infrastructure/work-content/pg-intake-candidates';
@@ -1481,6 +1487,8 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     LoadCandidatesController,
     RfiCandidatesController,
     IntakeCandidatesController,
+    TalentCandidatesController,
+    ClaimsCandidatesController,
     EditorialCandidatesController,
     LeaseCandidatesController,
     EnergyCandidatesController,
@@ -1647,6 +1655,8 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     {provide:LOAD_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgLoadCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:RFI_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgRfiCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:INTAKE_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgIntakeCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
+    {provide:TALENT_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgTalentCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
+    {provide:CLAIMS_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgClaimsCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:EDITORIAL_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgEditorialCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:LEASE_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgLeaseCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:ENERGY_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgEnergyCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},

@@ -28,10 +28,10 @@
     "originalCatalog": 64,
     "engineeringMatrix": 60,
     "runtimeRoleSourceDefinitions": 7,
-    "specOnly": 8,
+    "specOnly": 6,
     "catalogOnly": 0,
     "localBusinessComponentsNotIntegrated": 0,
-    "candidateProductSourceDefinitions": 49,
+    "candidateProductSourceDefinitions": 51,
     "controlledCandidateProductJourneys": 49,
     "historicalOrdinaryChatSamples": 7,
     "controlledBusinessJourneys": 2,
@@ -7199,9 +7199,30 @@
       "mission": "招聘、入职、绩效、员工问答",
       "roadmapSourceRow": 11,
       "masterSourceRow": 11,
-      "sourceState": "SPEC_ONLY",
+      "sourceState": "CANDIDATE_PRODUCT_IMPLEMENTATION",
       "localBusinessComponent": null,
-      "candidateProductDefinition": null,
+      "candidateProductDefinition": {
+        "version": "1.0.0",
+        "entry": "/work-stack/talent",
+        "executor": {
+          "id": "work-stack/D010/talent-evidence-gaps",
+          "roleRef": "D010",
+          "version": "1.0.0",
+          "sourceDigest": "4e109b8ed4df9dbdb4d20058a00f94de371566d6130cfba1d40e386a30d89028",
+          "adapterDigest": "48b844cf7fc6da22784017794a0c254347ed3a8cf6877defdf63d376b2b8b704",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+          "kind": "repository-native-component",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL"
+        },
+        "officialAgentInstalled": false,
+        "qualifiedSkill": false,
+        "sourcePaths": [
+          "packages/contracts/src/talent-candidates.ts",
+          "apps/api/src/infrastructure/work-content/pg-talent-candidates.ts",
+          "apps/api/src/domain/work-content/talent-evidence-gaps.ts",
+          "apps/web/app/work-stack/talent/page.tsx"
+        ]
+      },
       "candidateProductAssessment": {
         "technicalStatus": "NOT_RUN",
         "readiness": "BLOCKED",
@@ -13901,9 +13922,30 @@
       "mission": "理赔受理、材料审核、保障核对、欺诈信号、建议",
       "roadmapSourceRow": 24,
       "masterSourceRow": 24,
-      "sourceState": "SPEC_ONLY",
+      "sourceState": "CANDIDATE_PRODUCT_IMPLEMENTATION",
       "localBusinessComponent": null,
-      "candidateProductDefinition": null,
+      "candidateProductDefinition": {
+        "version": "1.0.0",
+        "entry": "/work-stack/claims",
+        "executor": {
+          "id": "work-stack/D023/claim-limit-waterfall",
+          "roleRef": "D023",
+          "version": "1.0.0",
+          "sourceDigest": "de5a142b38b0278651939566483866951a482cbe441450a2b62674cd2f5e6351",
+          "adapterDigest": "29cf5f8eea797e4630c59507d29a493fd1c9a488bee075c835daf9bf6212ae9e",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+          "kind": "repository-native-component",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL"
+        },
+        "officialAgentInstalled": false,
+        "qualifiedSkill": false,
+        "sourcePaths": [
+          "packages/contracts/src/claims-candidates.ts",
+          "apps/api/src/infrastructure/work-content/pg-claims-candidates.ts",
+          "apps/api/src/domain/work-content/claim-limit-waterfall.ts",
+          "apps/web/app/work-stack/claims/page.tsx"
+        ]
+      },
       "candidateProductAssessment": {
         "technicalStatus": "NOT_RUN",
         "readiness": "BLOCKED",

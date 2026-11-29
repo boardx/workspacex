@@ -1,0 +1,8 @@
+import {it,expect} from 'vitest';
+import {evaluateTalent as run} from '../../src/domain/work-content/talent-evidence-gaps';
+import {talentSample as sample} from '../support/r35-business-samples';
+it('independent essential gap and optional surplus do not offset each other',()=>{const r=run(sample());expect(r.status).toBe('essential_gap');expect(r.rows.map(x=>x.gap)).toEqual([2,0]);});
+it('actual changed evidence meets target without suggesting a hiring decision',()=>{const a=sample();a.evidence[0]!.level=4;expect(run(a).status).toBe('declared_essential_targets_met');});
+it('unknown and absent evidence differ from known zero',()=>{const a=sample();a.evidence[0]!.level=null;expect(run(a).status).toBe('essential_evidence_unknown');a.evidence.shift();expect(run(a).rows[0]!.gap).toBeNull();const b=sample();b.evidence[0]!.level=0;expect(run(b).rows[0]!.gap).toBe(4);});
+it('ambiguous evidence and foreign requirement refuse',()=>{const a=sample();a.evidence.push({...a.evidence[0]!,id:'extra'});expect(()=>run(a)).toThrow('AMBIGUOUS_CAPABILITY_EVIDENCE');const b=sample();b.evidence[0]!.requirementId='missing';expect(()=>run(b)).toThrow('UNKNOWN_REQUIREMENT');});
+it('out of scale and duplicate requirement refuse, optional unknown does not fake essential gap',()=>{expect(()=>run({...sample(),evidence:[{id:'e',requirementId:'analysis',level:6,sourceId:'s1'}]})).toThrow();const a=sample();a.requirements[1]!.id='analysis';expect(()=>run(a)).toThrow('DUPLICATE_TALENT_ENTITY');const b=sample();b.evidence[0]!.level=4;b.evidence[1]!.level=null;expect(run(b).status).toBe('declared_essential_targets_met');expect(run(b).rows[1]!.status).toBe('evidence_unknown');});
