@@ -142,6 +142,7 @@
               "lease_lost",
               "attempt_stale",
               "skill_not_mounted",
+              "skill_version_ambiguous",
               "approval_required",
               "report_output_published",
               "report_output_mismatch"

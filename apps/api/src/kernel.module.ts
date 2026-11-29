@@ -1,10 +1,16 @@
 import {SupplyCandidatesController} from './interface/controllers/supply-candidates.controller';
+import {ManufacturingCandidatesController} from './interface/controllers/manufacturing-candidates.controller';
+import {TreasuryCandidatesController} from './interface/controllers/treasury-candidates.controller';
 import {ProcurementCandidatesController} from './interface/controllers/procurement-candidates.controller';
 import {FinanceCandidatesController} from './interface/controllers/finance-candidates.controller';
 import {SUPPLY_CANDIDATES} from './application/supply-candidates/ports';
+import {MANUFACTURING_CANDIDATES} from './application/manufacturing-candidates/ports';
+import {TREASURY_CANDIDATES} from './application/treasury-candidates/ports';
 import {PROCUREMENT_CANDIDATES} from './application/procurement-candidates/ports';
 import {FINANCE_CANDIDATES} from './application/finance-candidates/ports';
 import {PgSupplyCandidates} from './infrastructure/work-content/pg-supply-candidates';
+import {PgManufacturingCandidates} from './infrastructure/work-content/pg-manufacturing-candidates';
+import {PgTreasuryCandidates} from './infrastructure/work-content/pg-treasury-candidates';
 import {PgProcurementCandidates} from './infrastructure/work-content/pg-procurement-candidates';
 import {PgFinanceCandidates} from './infrastructure/work-content/pg-finance-candidates';
 import {ComplianceCandidatesController} from './interface/controllers/compliance-candidates.controller';
@@ -1329,6 +1335,8 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     ReconciliationCandidatesController,
     ComplianceCandidatesController,
     SupplyCandidatesController,
+    ManufacturingCandidatesController,
+    TreasuryCandidatesController,
     ProcurementCandidatesController,
     FinanceCandidatesController,
     GovernanceCandidatesController,
@@ -1453,6 +1461,8 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
   ],
   providers: [
     {provide:SUPPLY_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgSupplyCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
+    {provide:MANUFACTURING_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgManufacturingCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
+    {provide:TREASURY_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgTreasuryCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:FINANCE_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgFinanceCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:PROCUREMENT_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgProcurementCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:COMPLIANCE_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgComplianceCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},

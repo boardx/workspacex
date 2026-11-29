@@ -61,6 +61,11 @@ export class ToolExecutionAuthority {
         || !skills.some(skill => skill.stableName === actualSkill))) {
         return { allowed: false, reason: "skill_not_mounted" };
       }
+      // Native call_skill dispatch chooses by stable name. Multiple immutable versions
+      // must not silently pick one (or classify risk from another). Existing pins remain.
+      if (input.toolName === "call_skill" && new Set(skills.filter(s => s.stableName === actualSkill).map(s => s.versionId)).size > 1) {
+        return { allowed: false, reason: "skill_version_ambiguous" };
+      }
       if (snapshot.explicitlyDenied) return { allowed: false, reason: "approval_required" };
       const risk = classifyToolCallRisk({ ...input, skillStableName: typeof actualSkill === "string" ? actualSkill : undefined }, resolveSkillRiskLevels(skills));
       let approvedOnce = false;

@@ -17,7 +17,7 @@ export const ToolExecutionCheckInput = z.object({
 }).strict();
 export const ToolExecutionCheckOutput = z.discriminatedUnion("allowed", [
   z.object({ allowed: z.literal(true), approvedOnce: z.literal(true).optional(), reportFile:ReportFileArtifactPolicy.optional() }),
-  z.object({ allowed: z.literal(false), reason: z.enum(["run_unavailable", "cancel_requested", "lease_lost", "attempt_stale", "skill_not_mounted", "approval_required","report_output_published","report_output_mismatch"]),reportFile:ReportFileArtifactPolicy.optional() }),
+  z.object({ allowed: z.literal(false), reason: z.enum(["run_unavailable", "cancel_requested", "lease_lost", "attempt_stale", "skill_not_mounted", "skill_version_ambiguous", "approval_required","report_output_published","report_output_mismatch"]),reportFile:ReportFileArtifactPolicy.optional() }),
 ]);
 export const CancelRunOutput = z.object({ runId: z.string(), status: z.enum(["cancel_requested", "cancelled"]), childCancellation: ChildCancellationStatus.optional() }).strict();
 
