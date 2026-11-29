@@ -1,4 +1,6 @@
 import {ErrorCode as SupplyCandidateErrorCode} from "@repo/contracts/supply-candidates";
+import {ErrorCode as AnalyticsCandidateErrorCode} from "@repo/contracts/analytics-candidates";
+import {ErrorCode as QualityCandidateErrorCode} from "@repo/contracts/quality-candidates";
 import {ErrorCode as ManufacturingCandidateErrorCode} from "@repo/contracts/manufacturing-candidates";
 import {ErrorCode as TreasuryCandidateErrorCode} from "@repo/contracts/treasury-candidates";
 import {ErrorCode as ProcurementCandidateErrorCode} from "@repo/contracts/procurement-candidates";
@@ -432,6 +434,8 @@ function permissionReasonOf(exception: HttpException): { reasonCode?: string; cu
   const riskCaller=RiskCallerErrorCode.safeParse(raw);
   if(riskCaller.success)return {reasonCode:riskCaller.data};
   const supplyCandidate=SupplyCandidateErrorCode.safeParse(raw);
+  const analyticsCandidate=AnalyticsCandidateErrorCode.safeParse(raw);
+  const qualityCandidate=QualityCandidateErrorCode.safeParse(raw);
   const manufacturingCandidate=ManufacturingCandidateErrorCode.safeParse(raw);
   const treasuryCandidate=TreasuryCandidateErrorCode.safeParse(raw);
   const procurementCandidate=ProcurementCandidateErrorCode.safeParse(raw);
@@ -439,6 +443,8 @@ function permissionReasonOf(exception: HttpException): { reasonCode?: string; cu
   if(financeCandidate.success)return {reasonCode:financeCandidate.data};
   if(procurementCandidate.success)return {reasonCode:procurementCandidate.data};
   if(supplyCandidate.success)return {reasonCode:supplyCandidate.data};
+  if(analyticsCandidate.success)return {reasonCode:analyticsCandidate.data};
+  if(qualityCandidate.success)return {reasonCode:qualityCandidate.data};
   if(manufacturingCandidate.success)return {reasonCode:manufacturingCandidate.data};
   if(treasuryCandidate.success)return {reasonCode:treasuryCandidate.data};
   const complianceCandidate=ComplianceCandidateErrorCode.safeParse(raw);

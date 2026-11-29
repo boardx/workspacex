@@ -1,6 +1,7 @@
 """Dispatch-time authority check; never grants from model-supplied identity."""
 import asyncio
 import json
+from hashlib import sha256
 from weakref import WeakValueDictionary
 from langchain_core.messages import ToolMessage
 from pathlib import Path
@@ -105,6 +106,20 @@ class NativeToolAuthority(AgentMiddleware):
         self._authority=authority
         self._report_locks=WeakValueDictionary()
 
+    @staticmethod
+    def _prepared_request(request, decision):
+        prepared=decision.get('preparedSkillTask') if isinstance(decision,dict) else None
+        if prepared is None: return request
+        call=request.tool_call
+        args=call.get('args')
+        if (call.get('name')!='call_skill' or not isinstance(args,dict)
+                or args.get('skill_stable_name')!='risk-assessment' or not isinstance(args.get('task'),str)
+                or sha256(args['task'].encode('utf-8')).hexdigest()!=prepared['originalTaskDigest']):
+            raise ToolAuthorityError('Prepared task does not match the host-checked source task')
+        # Host authority checked the original args; only its validated derived task
+        # enters the tool body. Approvals/rechecks keep the original call identity.
+        return request.override(tool_call={**call,'args':{**args,'task':prepared['task']}})
+
     def wrap_tool_call(self, request, handler):
         reviewed=False
         try:
@@ -127,7 +142,7 @@ class NativeToolAuthority(AgentMiddleware):
             # The native service dispatches asynchronously. Refuse an unsafe synchronous
             # report path rather than execute parallel mutations without its run lock.
             raise ToolAuthorityError('Report output dispatch requires asynchronous execution')
-        return handler(request)
+        return handler(self._prepared_request(request,decision))
 
     async def awrap_tool_call(self, request, handler):
         reviewed=False
@@ -148,7 +163,7 @@ class NativeToolAuthority(AgentMiddleware):
                 decision=await self._authority.acheck(request.tool_call)
             policy=decision.get('reportFile') if isinstance(decision,dict) else None
             if not policy:
-                return await handler(request)
+                return await handler(self._prepared_request(request,decision))
             key=policy['jobId']
             lock=self._report_locks.get(key)
             if lock is None:
@@ -157,8 +172,8 @@ class NativeToolAuthority(AgentMiddleware):
             async with lock:
                 # The first check can precede a same-batch publisher. Recheck while
                 # serialized; approvals stay bound to the same call/attempt identity.
-                await self._authority.acheck(request.tool_call)
-                return await handler(request)
+                decision=await self._authority.acheck(request.tool_call)
+                return await handler(self._prepared_request(request,decision))
         except ReportOutputPublished:
             return self._report_closed(request)
 

@@ -1,3 +1,6 @@
+import {S010_NATIVE_PREPARED_TASK_MAX_WIRE_BYTES} from "@repo/contracts/risk-caller-compat";
+import {createHash} from "node:crypto";
+import {isRiskCallerEnvelope,prepareRiskCallerInput} from "../skill/prepare-risk-caller-input";
 import {ReportFileArtifactPolicy,REPORT_FILE_POST_PUBLISH_TOOLS,NATIVE_ARTIFACT_TOOL} from "@repo/contracts/native-artifact-publish";
 import {toolArgumentsDigest} from "./tool-arguments-digest";
 import type { ToolExecutionCheckOutput } from "@repo/contracts/run-control";
@@ -37,7 +40,7 @@ export interface ToolAuthorityReader {
 /** Trusted runtime boundary only: neither model args nor a browser may choose org/epoch.
  * This check authorizes dispatch now; it is not a reusable grant or exactly-once token. */
 export class ToolExecutionAuthority {
-  constructor(private readonly reader: ToolAuthorityReader, private readonly runs: Pick<AgentRunStore, "readPinnedSkills">,
+  constructor(private readonly reader: ToolAuthorityReader, private readonly runs: Pick<AgentRunStore, "readPinnedSkills"> & Partial<Pick<AgentRunStore,"findLocator">>,
     private readonly grants: ToolPermissionGrantStore,
     private readonly reportFilePolicy?: (input:ToolExecutionCheck)=>Promise<ReportFileArtifactPolicy|null>) {}
   check(input: ToolExecutionCheck): Promise<ToolExecutionDecision> {
@@ -73,7 +76,20 @@ export class ToolExecutionAuthority {
         approvedOnce = await snapshot.authorizeOnce?.() ?? false;
         if (!approvedOnce) return { allowed: false, reason: "approval_required" };
       }
-      return { allowed: true, ...(approvedOnce ? { approvedOnce: true as const } : {}), ...(reportFile ? { reportFile } : {}) };
+      let preparedSkillTask: Extract<ToolExecutionDecision,{allowed:true}>["preparedSkillTask"];
+      const task=input.toolArgs&&typeof input.toolArgs==="object"&&!Array.isArray(input.toolArgs)?(input.toolArgs as Record<string,unknown>).task:undefined;
+      if(input.toolName==="call_skill" && typeof task==="string" && isRiskCallerEnvelope(task)){
+        try{
+          const locator=await this.runs.findLocator?.(input.orgId,input.parentRunId);
+          if(!locator?.projectId)throw Error("project_scope_required");
+          const skill=skills.find(s=>s.stableName===actualSkill)!;
+          const prepared=prepareRiskCallerInput(task,skill);
+          if(JSON.parse(prepared.sampleInput)?.subjectRef?.projectId!==locator.projectId||prepared.sampleInput.length>100000)throw Error("project_scope_mismatch");
+          preparedSkillTask={task:prepared.sampleInput,originalTaskDigest:createHash("sha256").update(task).digest("hex"),versionId:skill.versionId,versionDigest:prepared.versionDigest};
+          if(Buffer.byteLength(JSON.stringify(preparedSkillTask),"utf8")>S010_NATIVE_PREPARED_TASK_MAX_WIRE_BYTES)throw Error("native_task_profile_too_large");
+        }catch{return {allowed:false,reason:"skill_task_invalid"};}
+      }
+      return { allowed: true, ...(preparedSkillTask?{preparedSkillTask}:{}), ...(approvedOnce ? { approvedOnce: true as const } : {}), ...(reportFile ? { reportFile } : {}) };
     });
   }
 }

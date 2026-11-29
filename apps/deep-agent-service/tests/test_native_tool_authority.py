@@ -127,3 +127,18 @@ def test_real_slow_drip_total_deadline_and_response_cap(monkeypatch,asynchronous
         assert time.monotonic()-start<0.8
         assert dispatched==[]
     finally: server.shutdown();server.server_close();thread.join()
+
+@pytest.mark.parametrize('asynchronous',[False,True])
+def test_prepared_task_wrong_source_digest_cannot_reach_handler(asynchronous):
+    class Authority:
+        def check(self,call): return {'allowed':True,'preparedSkillTask':{'task':'derived','originalTaskDigest':'0'*64,'versionId':'synthetic-version','versionDigest':'sha256:'+'a'*64}}
+        async def acheck(self,call): return self.check(call)
+    dispatched=[]
+    middleware=module.NativeToolAuthority(Authority())
+    request=SimpleNamespace(tool_call={'id':'prepared-boundary','name':'call_skill','args':{'skill_stable_name':'risk-assessment','task':'original'}})
+    def handler(req): dispatched.append(req);return 'unexpected'
+    async def ahandler(req): return handler(req)
+    with pytest.raises(module.ToolAuthorityError,match='source task'):
+        if asynchronous: asyncio.run(middleware.awrap_tool_call(request,ahandler))
+        else: middleware.wrap_tool_call(request,handler)
+    assert dispatched==[]

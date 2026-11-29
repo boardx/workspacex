@@ -1,0 +1,10 @@
+import {BusinessInput} from '@repo/contracts/quality-candidates';
+import {createHash} from 'node:crypto';
+/** Declared ordinal FMEA ratings; RPN is not probability and never closes a corrective action. */
+export function reviewFmea(raw:unknown){const input=BusinessInput.parse(raw);
+ if(input.sourceProjectId!==input.projectId||input.sources.some(s=>s.sourceProjectId!==input.projectId))throw Error('DECLARED_SCOPE_REFUSED');
+ if(new Set(input.sources.map(s=>s.id)).size!==input.sources.length||new Set(input.failures.map(f=>f.id)).size!==input.failures.length)throw Error('DUPLICATE_ID');
+ const score=(r:{severity:number|null;occurrence:number|null;detection:number|null})=>r.severity===null||r.occurrence===null||r.detection===null?null:r.severity*r.occurrence*r.detection;
+ const rows=input.failures.map(f=>{const rpn=score(f),proposed=f.proposed?score(f.proposed):null;const severe=f.severity!==null&&f.severity>=input.severityReviewAt;const worsened=f.proposed?(['severity','occurrence','detection'] as const).some(k=>f[k]!==null&&f.proposed![k]!==null&&f.proposed![k]!>f[k]!):false;return {id:f.id,mode:f.mode,rpn,proposedRpn:proposed,review:severe?'high-severity-human-review':rpn===null?'rating-data-missing':rpn>=input.rpnReviewAt?'rpn-human-review':'declared-below-threshold',proposedStatus:!f.proposed?'no-proposal':proposed===null?'proposal-data-missing':worsened?'proposal-worsens-rating':f.controlEvidence!=='documented'?'proposal-evidence-pending':'proposal-awaiting-human-validation',evidence:f.controlEvidence};});
+ const markdown=`# FMEA评分复核（D036，合成、待人工复核）\n\n${input.label}；声明复核阈值：严重度≥${input.severityReviewAt}、RPN≥${input.rpnReviewAt}，不是已批准的组织政策。RPN=S×O×D，1–10为声明序数，乘积不是概率。\n\n| 失效项 | 模式 | 当前RPN | 建议RPN | 当前复核 | 建议状态 | 控制证据 |\n|---|---|---|---|---|---|---|\n`+rows.map(r=>`| ${r.id} | ${r.mode} | ${r.rpn??'未知'} | ${r.proposedRpn??'未知'} | ${r.review} | ${r.proposedStatus} | ${r.evidence} |`).join('\n')+'\n\n高严重度独立触发人工复核，低RPN不能掩盖它。建议评分不是已验证残余风险；未验证控制或缺失评分不能结案，不自动接受风险、不关闭CAPA、不写质量系统。\n';
+ return {rows,sideEffects:[],markdown,contentHash:createHash('sha256').update(markdown).digest('hex')};}
