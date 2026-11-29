@@ -11,6 +11,7 @@ callback = json.loads(os.environ['WORK_STACK_NATIVE_CONTEXT'])
 module.get_config = lambda: {'configurable': {'run_control_callback': callback}}
 source_task=os.environ.get('WORK_STACK_NATIVE_TASK','Synthetic version ambiguity refusal')
 expected_task=os.environ.get('WORK_STACK_NATIVE_EXPECT')
+refusal_reason=os.environ.get('WORK_STACK_NATIVE_REFUSAL_REASON','skill_version_ambiguous')
 class Request(SimpleNamespace):
     def override(self, **changes):
         return Request(**{**vars(self), **changes})
@@ -39,8 +40,8 @@ for asynchronous in (False, True):
         results.append({'mode':'async' if asynchronous else 'sync','reason':'prepared-task-accepted','dispatched':1,'task':dispatched[0]['args']['task']})
     except module.ToolAuthorityError as error:
         assert expected_task is None
-        assert str(error) == 'Tool execution denied: skill_version_ambiguous', str(error)
+        assert str(error) == 'Tool execution denied: '+refusal_reason, str(error)
         assert dispatched == [], dispatched
         results.append({'mode': 'async' if asynchronous else 'sync',
-                        'reason': 'skill_version_ambiguous', 'dispatched': len(dispatched)})
+                        'reason': refusal_reason, 'dispatched': len(dispatched)})
 print(json.dumps({'scope': 'Real Python middleware and HTTP transport to isolated live Node API/PG; no model or Skill method execution; positive handler only captures prepared task', 'results': results}))

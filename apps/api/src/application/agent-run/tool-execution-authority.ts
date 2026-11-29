@@ -1,3 +1,4 @@
+import {NATIVE_PROFILE_TOOLS} from "./native-invocation";
 import {S010_NATIVE_PREPARED_TASK_MAX_WIRE_BYTES} from "@repo/contracts/risk-caller-compat";
 import {createHash} from "node:crypto";
 import {isRiskCallerEnvelope,prepareRiskCallerInput} from "../skill/prepare-risk-caller-input";
@@ -26,6 +27,7 @@ export interface ToolAuthoritySnapshot {
   readonly cancelRequested: boolean;
   readonly leaseValid: boolean;
   readonly attemptId: string | null;
+  readonly runtimeProfile?:string;
   readonly skillVersionIds: readonly string[];
   readonly explicitlyDenied?: boolean;
   readonly pendingApprovalCall?: boolean;
@@ -49,6 +51,9 @@ export class ToolExecutionAuthority {
       if (snapshot.cancelRequested) return { allowed: false, reason: "cancel_requested" };
       if (!snapshot.leaseValid) return { allowed: false, reason: "lease_lost" };
       if (snapshot.attemptId !== input.attemptId) return { allowed: false, reason: "attempt_stale" };
+      // native-v1 uses its registered execute/session path, not legacy call_skill.
+      // Do not let a compatibility callback imply native tool availability.
+      if(snapshot.runtimeProfile==='native-v1'&&input.toolName==='call_skill'&&!NATIVE_PROFILE_TOOLS.some(name=>(name as string)===input.toolName))return {allowed:false,reason:'run_unavailable'};
       if (snapshot.allowedTools && !snapshot.allowedTools.includes(input.toolName)) return { allowed: false, reason: "run_unavailable" };
       const rawPolicy=await this.reportFilePolicy?.(input);
       const reportFile=rawPolicy?ReportFileArtifactPolicy.parse(rawPolicy):undefined;

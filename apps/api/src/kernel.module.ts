@@ -1,4 +1,6 @@
 import {SupplyCandidatesController} from './interface/controllers/supply-candidates.controller';
+import {SupportCandidatesController} from './interface/controllers/support-candidates.controller';
+import {PipelineCandidatesController} from './interface/controllers/pipeline-candidates.controller';
 import {AnalyticsCandidatesController} from './interface/controllers/analytics-candidates.controller';
 import {QualityCandidatesController} from './interface/controllers/quality-candidates.controller';
 import {ManufacturingCandidatesController} from './interface/controllers/manufacturing-candidates.controller';
@@ -6,6 +8,8 @@ import {TreasuryCandidatesController} from './interface/controllers/treasury-can
 import {ProcurementCandidatesController} from './interface/controllers/procurement-candidates.controller';
 import {FinanceCandidatesController} from './interface/controllers/finance-candidates.controller';
 import {SUPPLY_CANDIDATES} from './application/supply-candidates/ports';
+import {SUPPORT_CANDIDATES} from './application/support-candidates/ports';
+import {PIPELINE_CANDIDATES} from './application/pipeline-candidates/ports';
 import {ANALYTICS_CANDIDATES} from './application/analytics-candidates/ports';
 import {QUALITY_CANDIDATES} from './application/quality-candidates/ports';
 import {MANUFACTURING_CANDIDATES} from './application/manufacturing-candidates/ports';
@@ -13,6 +17,8 @@ import {TREASURY_CANDIDATES} from './application/treasury-candidates/ports';
 import {PROCUREMENT_CANDIDATES} from './application/procurement-candidates/ports';
 import {FINANCE_CANDIDATES} from './application/finance-candidates/ports';
 import {PgSupplyCandidates} from './infrastructure/work-content/pg-supply-candidates';
+import {PgSupportCandidates} from './infrastructure/work-content/pg-support-candidates';
+import {PgPipelineCandidates} from './infrastructure/work-content/pg-pipeline-candidates';
 import {PgAnalyticsCandidates} from './infrastructure/work-content/pg-analytics-candidates';
 import {PgQualityCandidates} from './infrastructure/work-content/pg-quality-candidates';
 import {PgManufacturingCandidates} from './infrastructure/work-content/pg-manufacturing-candidates';
@@ -1341,6 +1347,8 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     ReconciliationCandidatesController,
     ComplianceCandidatesController,
     SupplyCandidatesController,
+    SupportCandidatesController,
+    PipelineCandidatesController,
     AnalyticsCandidatesController,
     QualityCandidatesController,
     ManufacturingCandidatesController,
@@ -1469,6 +1477,8 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
   ],
   providers: [
     {provide:SUPPLY_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgSupplyCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
+    {provide:SUPPORT_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgSupportCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
+    {provide:PIPELINE_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgPipelineCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:ANALYTICS_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgAnalyticsCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:QUALITY_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgQualityCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:MANUFACTURING_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgManufacturingCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},

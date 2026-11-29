@@ -28,8 +28,8 @@ export class PgParentRunControlReader implements ParentCancellationReader, ToolA
   }
   withSnapshot<T>(input: ExecutionAuthorityContext, check: (snapshot: ToolAuthoritySnapshot | null) => Promise<T>): Promise<T> {
     return this.db.withTenant(input.orgId, async session => {
-      const { rows } = await session.query<{ active: boolean; cancel_requested: boolean; lease_valid: boolean; attempt_id: string | null; skill_version_ids: string[]; pending_permission_request_id: string | null; pending_tool_call_id: string | null; pending_tool_name: string | null; pending_tool_args_digest: string | null; pending_decision: string | null; pending_edited_args: string | null; pending_tool_authorized_attempt: string | null }>(
-        `SELECT r.status='running' AS active, r.cancel_requested_at IS NOT NULL AS cancel_requested,
+      const { rows } = await session.query<{ active: boolean; cancel_requested: boolean; lease_valid: boolean; attempt_id: string | null; runtime_profile?:string; skill_version_ids: string[]; pending_permission_request_id: string | null; pending_tool_call_id: string | null; pending_tool_name: string | null; pending_tool_args_digest: string | null; pending_decision: string | null; pending_edited_args: string | null; pending_tool_authorized_attempt: string | null }>(
+        `SELECT r.runtime_profile, r.status='running' AS active, r.cancel_requested_at IS NOT NULL AS cancel_requested,
            r.lease_epoch=$3 AND r.lease_expires_at>now() AS lease_valid, r.skill_version_ids, r.pending_permission_request_id, r.pending_tool_call_id, r.pending_tool_name,
            r.pending_tool_args_digest, r.pending_decision, r.pending_edited_args, r.pending_tool_authorized_attempt,
            (SELECT r.id||':'||(s.seq-1)::text FROM agent_run_steps s
@@ -59,7 +59,7 @@ export class PgParentRunControlReader implements ParentCancellationReader, ToolA
          WHERE c.org_id=$1 AND c.id=$2 FOR UPDATE OF p,c`,
         [input.orgId, input.parentRunId, input.leaseEpoch, NATIVE_ARTIFACT_TOOL])).rows[0];
       return check(row ? { active: row.active, cancelRequested: row.cancel_requested, leaseValid: row.lease_valid,
-        attemptId: row.attempt_id, skillVersionIds: row.skill_version_ids,
+        attemptId: row.attempt_id, runtimeProfile:row.runtime_profile, skillVersionIds: row.skill_version_ids,
         explicitlyDenied: matchesDeniedTool(input, row),
         // Durable pending call identity activates the exact-call check. Never use a
         // caller-supplied permission marker to decide whether the check is required.
