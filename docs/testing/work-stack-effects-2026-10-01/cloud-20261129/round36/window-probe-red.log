@@ -1,0 +1,4 @@
+{"expectedConflictMinutes":0,"actual":{"id":"B1","occupied":30,"turnover":0,"available":0,"conflictMinutes":30,"status":"declared_turnover_conflict","sourceId":"s1"},"scope":"pure local calculation, no API/DB"}
+undefined
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: tsx -e import {evaluateBedflow} from './src/domain/work-content/bed-turnover-events';import {bedflowSample} from './tests/support/r36-business-samples';const x=bedflowSample();x.windowStart=150;x.beds[0].turnoverMinutes=90;const result=evaluateBedflow(x).rows[0];console.log(JSON.stringify({expectedConflictMinutes:0,actual:result,scope:'pure local calculation, no API/DB'}));if(result.conflictMinutes!==0)process.exit(1);

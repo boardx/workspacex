@@ -1,0 +1,11 @@
+playwright.work-stack-r36.config.ts(3,7): error TS7022: 'names' implicitly has type 'any' because it does not have a type annotation and is referenced directly or indirectly in its own initializer.
+playwright.work-stack-r36.config.ts(3,36): error TS7006: Parameter 'p' implicitly has an 'any' type.
+playwright.work-stack-r36.config.ts(3,233): error TS7006: Parameter 'p' implicitly has an 'any' type.
+playwright.work-stack-r36.config.ts(4,1): error TS7022: 'default' implicitly has type 'any' because it does not have a type annotation and is referenced directly or indirectly in its own initializer.
+playwright.work-stack-r36.config.ts(4,63): error TS7006: Parameter 'name' implicitly has an 'any' type.
+playwright.work-stack-r36.config.ts(4,68): error TS7006: Parameter 'i' implicitly has an 'any' type.
+playwright.work-stack-r36.config.ts(4,98): error TS7006: Parameter 'p' implicitly has an 'any' type.
+playwright.work-stack-r36.config.ts(4,394): error TS7006: Parameter 'p' implicitly has an 'any' type.
+undefined
+/workspace/workspacex/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 2: tsc --noEmit

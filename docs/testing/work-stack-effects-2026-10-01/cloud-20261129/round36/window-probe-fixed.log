@@ -1,0 +1,1 @@
+{"expectedConflictMinutes":0,"actual":{"id":"B1","occupied":30,"turnover":0,"available":0,"conflictMinutes":0,"status":"declared_event_checks_clear","sourceId":"s1"},"scope":"pure local calculation, no API/DB"}

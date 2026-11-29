@@ -1,0 +1,326 @@
+{
+  "roleRef": "D024",
+  "originalId": "human/24",
+  "candidateOnly": true,
+  "officialAgentInstalled": false,
+  "qualifiedSkill": false,
+  "nativeAgentSession": false,
+  "first": {
+    "artifactId": "2dacb598-00dd-45ea-afd4-e5ad18fbba73",
+    "versionId": "f06c1c79-b4f4-4015-8e96-4b3e230abe5d",
+    "versionNumber": 1,
+    "contentHash": "ee174b77110d39626aa1ecdbb17b9f08ecf2c0296a9825115b42cfaa2332da22",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D024",
+      "originalId": "human/24",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D024/bed-turnover-events",
+        "roleRef": "D024",
+        "version": "1.0.0",
+        "sourceDigest": "440e7b2416a7f56fa10a5af73b495dbcd9e114c84e1416d4765eccb07554de43",
+        "adapterDigest": "3ef64e07b8d98408a105ea617e6e2f7a2b202916bd10c907433d30adecfb23d9",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-se-e3a7d962-de9debe03718",
+      "actorId": "user-fullstack-member-se-e3a7d962-de9debe03718",
+      "input": {
+        "projectId": "project-fullstack-se-e3a7d962-de9debe03718",
+        "sourceProjectId": "project-fullstack-se-e3a7d962-de9debe03718",
+        "syntheticOnly": true,
+        "label": "synthetic-bedflow",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-se-e3a7d962-de9debe03718",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "windowStart": 0,
+        "windowEnd": 180,
+        "beds": [
+          {
+            "id": "B1",
+            "initialReady": true,
+            "turnoverMinutes": 30,
+            "sourceId": "source-1"
+          }
+        ],
+        "stays": [
+          {
+            "id": "S1",
+            "bedId": "B1",
+            "admittedAt": 0,
+            "dischargeState": "closed",
+            "dischargedAt": 60,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "S2",
+            "bedId": "B1",
+            "admittedAt": 120,
+            "dischargeState": "open",
+            "dischargedAt": null,
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D024",
+        "executorVersion": "1.0.0",
+        "executorDigest": "440e7b2416a7f56fa10a5af73b495dbcd9e114c84e1416d4765eccb07554de43"
+      },
+      "inputDigest": "5d479c9ef9830387bbc44537dfb5a15f713cc4c425889820825757c9c5f26ce4",
+      "markdown": "# 非临床床位占用与周转事件（D024，合成待复核）\n\n观察半开区间 [0,180)，每个声明床位一个容量；分钟为统一编号，不含医疗判断。占用和周转阻塞分开计量，周转区间截于下一次入住，不与占用重复计；后次入住早于声明清理完成另列冲突分钟。\n\n| 床位 | 占用分钟 | 间隔内周转阻塞 | 可用分钟 | 窗口内提前入住冲突分钟 | 状态 | 来源 |\n|---|---|---|---|---|---|---|\n| B1 | 120 | 30 | 30 | 0 | declared_event_checks_clear | source-1 |\n\n窗口起点就绪为输入声明，缺失或未就绪且有首段空档时不默认可用。未知出院状态不默认仍住/已离；未知周转时长不当0。数据只含合成床位/事件ID，不含真实患者或病况。不是临床分诊、感染控制标准、床位分配或人员排班建议；不接HIS/病历、不创建真实预约或调度，不把声明可用分钟当实际可接收患者能力。\n",
+      "markdownDigest": "a33add0d946447051c1cb970b9d191f4bccba628529f90822f659ea1a203e21f",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T20:44:48.632Z"
+    }
+  },
+  "corrected": {
+    "artifactId": "124f07bd-7e78-44f3-9b90-c0411876ca67",
+    "versionId": "08418477-f8dc-4ec4-b486-50fa7f534193",
+    "versionNumber": 1,
+    "contentHash": "107ef6193e9dfe6ae0f75b205492931913bd86df238b0c5f8501d7c057186ab2",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D024",
+      "originalId": "human/24",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D024/bed-turnover-events",
+        "roleRef": "D024",
+        "version": "1.0.0",
+        "sourceDigest": "440e7b2416a7f56fa10a5af73b495dbcd9e114c84e1416d4765eccb07554de43",
+        "adapterDigest": "3ef64e07b8d98408a105ea617e6e2f7a2b202916bd10c907433d30adecfb23d9",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-se-e3a7d962-de9debe03718",
+      "actorId": "user-fullstack-member-se-e3a7d962-de9debe03718",
+      "input": {
+        "projectId": "project-fullstack-se-e3a7d962-de9debe03718",
+        "sourceProjectId": "project-fullstack-se-e3a7d962-de9debe03718",
+        "syntheticOnly": true,
+        "label": "synthetic-bedflow",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-se-e3a7d962-de9debe03718",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "windowStart": 0,
+        "windowEnd": 180,
+        "beds": [
+          {
+            "id": "B1",
+            "initialReady": true,
+            "turnoverMinutes": 90,
+            "sourceId": "source-1"
+          }
+        ],
+        "stays": [
+          {
+            "id": "S1",
+            "bedId": "B1",
+            "admittedAt": 0,
+            "dischargeState": "closed",
+            "dischargedAt": 60,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "S2",
+            "bedId": "B1",
+            "admittedAt": 120,
+            "dischargeState": "open",
+            "dischargedAt": null,
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D024",
+        "executorVersion": "1.0.0",
+        "executorDigest": "440e7b2416a7f56fa10a5af73b495dbcd9e114c84e1416d4765eccb07554de43"
+      },
+      "inputDigest": "5cc901ea98162cf71989ed83d2bc64132610102cdbb690156a8f9ca44495c3dc",
+      "markdown": "# 非临床床位占用与周转事件（D024，合成待复核）\n\n观察半开区间 [0,180)，每个声明床位一个容量；分钟为统一编号，不含医疗判断。占用和周转阻塞分开计量，周转区间截于下一次入住，不与占用重复计；后次入住早于声明清理完成另列冲突分钟。\n\n| 床位 | 占用分钟 | 间隔内周转阻塞 | 可用分钟 | 窗口内提前入住冲突分钟 | 状态 | 来源 |\n|---|---|---|---|---|---|---|\n| B1 | 120 | 60 | 0 | 30 | declared_turnover_conflict | source-1 |\n\n窗口起点就绪为输入声明，缺失或未就绪且有首段空档时不默认可用。未知出院状态不默认仍住/已离；未知周转时长不当0。数据只含合成床位/事件ID，不含真实患者或病况。不是临床分诊、感染控制标准、床位分配或人员排班建议；不接HIS/病历、不创建真实预约或调度，不把声明可用分钟当实际可接收患者能力。\n",
+      "markdownDigest": "6214427a75f4df5bb7f359915ee883a283042cb1f06b31112abf0a248eb920ea",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T20:44:49.444Z"
+    }
+  },
+  "negative": {
+    "artifactId": "0deb3efd-b060-43cb-b402-bdc920cf2509",
+    "versionId": "2402cdbb-72aa-451e-a5da-44284e632950",
+    "versionNumber": 1,
+    "contentHash": "b5c98e49aea2be285e326238ac4a29170b56589be4aa865daf9b5b18c4f08193",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D024",
+      "originalId": "human/24",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D024/bed-turnover-events",
+        "roleRef": "D024",
+        "version": "1.0.0",
+        "sourceDigest": "440e7b2416a7f56fa10a5af73b495dbcd9e114c84e1416d4765eccb07554de43",
+        "adapterDigest": "3ef64e07b8d98408a105ea617e6e2f7a2b202916bd10c907433d30adecfb23d9",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-se-e3a7d962-de9debe03718",
+      "actorId": "user-fullstack-member-se-e3a7d962-de9debe03718",
+      "input": {
+        "projectId": "project-fullstack-se-e3a7d962-de9debe03718",
+        "sourceProjectId": "project-fullstack-se-e3a7d962-de9debe03718",
+        "syntheticOnly": true,
+        "label": "synthetic-bedflow",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-se-e3a7d962-de9debe03718",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "windowStart": 0,
+        "windowEnd": 180,
+        "beds": [
+          {
+            "id": "B1",
+            "initialReady": true,
+            "turnoverMinutes": null,
+            "sourceId": "source-1"
+          }
+        ],
+        "stays": [
+          {
+            "id": "S1",
+            "bedId": "B1",
+            "admittedAt": 0,
+            "dischargeState": "closed",
+            "dischargedAt": 60,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "S2",
+            "bedId": "B1",
+            "admittedAt": 120,
+            "dischargeState": "open",
+            "dischargedAt": null,
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D024",
+        "executorVersion": "1.0.0",
+        "executorDigest": "440e7b2416a7f56fa10a5af73b495dbcd9e114c84e1416d4765eccb07554de43"
+      },
+      "inputDigest": "bc7da6b018149ac2746797ccb8a9fefae99e26d166a1f6d9cefbe0eedbdd7503",
+      "markdown": "# 非临床床位占用与周转事件（D024，合成待复核）\n\n观察半开区间 [0,180)，每个声明床位一个容量；分钟为统一编号，不含医疗判断。占用和周转阻塞分开计量，周转区间截于下一次入住，不与占用重复计；后次入住早于声明清理完成另列冲突分钟。\n\n| 床位 | 占用分钟 | 间隔内周转阻塞 | 可用分钟 | 窗口内提前入住冲突分钟 | 状态 | 来源 |\n|---|---|---|---|---|---|---|\n| B1 | 120 | 未知 | 未知 | 未知 | turnover_unknown | source-1 |\n\n窗口起点就绪为输入声明，缺失或未就绪且有首段空档时不默认可用。未知出院状态不默认仍住/已离；未知周转时长不当0。数据只含合成床位/事件ID，不含真实患者或病况。不是临床分诊、感染控制标准、床位分配或人员排班建议；不接HIS/病历、不创建真实预约或调度，不把声明可用分钟当实际可接收患者能力。\n",
+      "markdownDigest": "32df7a1296aa49e3207395b76720abef16cbf82fd54d250675cf688ca4c9f1b2",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T20:44:49.804Z"
+    }
+  },
+  "refused": {
+    "status": 403,
+    "body": {
+      "error": "forbidden",
+      "traceId": "2339dad6-c7f1-4801-b3de-72f0fc71b49e",
+      "reasonCode": "BEDFLOW_CANDIDATE_DENIED"
+    }
+  },
+  "audits": [
+    {
+      "actor_id": "user-fullstack-member-se-e3a7d962-de9debe03718",
+      "detail": {
+        "action": "bedflow-candidate-computed",
+        "roleRef": "D024",
+        "executor": {
+          "id": "work-stack/D024/bed-turnover-events",
+          "kind": "repository-native-component",
+          "roleRef": "D024",
+          "version": "1.0.0",
+          "sourceDigest": "440e7b2416a7f56fa10a5af73b495dbcd9e114c84e1416d4765eccb07554de43",
+          "adapterDigest": "3ef64e07b8d98408a105ea617e6e2f7a2b202916bd10c907433d30adecfb23d9",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-se-e3a7d962-de9debe03718",
+        "versionId": "f06c1c79-b4f4-4015-8e96-4b3e230abe5d",
+        "contentHash": "ee174b77110d39626aa1ecdbb17b9f08ecf2c0296a9825115b42cfaa2332da22",
+        "inputDigest": "5d479c9ef9830387bbc44537dfb5a15f713cc4c425889820825757c9c5f26ce4",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "f06c1c79-b4f4-4015-8e96-4b3e230abe5d",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-se-e3a7d962-de9debe03718",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-se-e3a7d962-de9debe03718",
+      "detail": {
+        "action": "bedflow-candidate-computed",
+        "roleRef": "D024",
+        "executor": {
+          "id": "work-stack/D024/bed-turnover-events",
+          "kind": "repository-native-component",
+          "roleRef": "D024",
+          "version": "1.0.0",
+          "sourceDigest": "440e7b2416a7f56fa10a5af73b495dbcd9e114c84e1416d4765eccb07554de43",
+          "adapterDigest": "3ef64e07b8d98408a105ea617e6e2f7a2b202916bd10c907433d30adecfb23d9",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-se-e3a7d962-de9debe03718",
+        "versionId": "08418477-f8dc-4ec4-b486-50fa7f534193",
+        "contentHash": "107ef6193e9dfe6ae0f75b205492931913bd86df238b0c5f8501d7c057186ab2",
+        "inputDigest": "5cc901ea98162cf71989ed83d2bc64132610102cdbb690156a8f9ca44495c3dc",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "08418477-f8dc-4ec4-b486-50fa7f534193",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-se-e3a7d962-de9debe03718",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-se-e3a7d962-de9debe03718",
+      "detail": {
+        "action": "bedflow-candidate-computed",
+        "roleRef": "D024",
+        "executor": {
+          "id": "work-stack/D024/bed-turnover-events",
+          "kind": "repository-native-component",
+          "roleRef": "D024",
+          "version": "1.0.0",
+          "sourceDigest": "440e7b2416a7f56fa10a5af73b495dbcd9e114c84e1416d4765eccb07554de43",
+          "adapterDigest": "3ef64e07b8d98408a105ea617e6e2f7a2b202916bd10c907433d30adecfb23d9",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-se-e3a7d962-de9debe03718",
+        "versionId": "2402cdbb-72aa-451e-a5da-44284e632950",
+        "contentHash": "b5c98e49aea2be285e326238ac4a29170b56589be4aa865daf9b5b18c4f08193",
+        "inputDigest": "bc7da6b018149ac2746797ccb8a9fefae99e26d166a1f6d9cefbe0eedbdd7503",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "2402cdbb-72aa-451e-a5da-44284e632950",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-se-e3a7d962-de9debe03718",
+      "source": "prototype-run"
+    }
+  ],
+  "refreshSameVersion": true,
+  "scope": "real browser/API/PG/ArtifactStore; synthetic nonclinical bed event arithmetic, no real patient or scheduling; no real publication or distribution"
+}

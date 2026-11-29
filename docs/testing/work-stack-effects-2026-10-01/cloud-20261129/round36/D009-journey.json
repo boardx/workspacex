@@ -1,0 +1,329 @@
+{
+  "roleRef": "D009",
+  "originalId": "human/09",
+  "candidateOnly": true,
+  "officialAgentInstalled": false,
+  "qualifiedSkill": false,
+  "nativeAgentSession": false,
+  "first": {
+    "artifactId": "a21b3ba3-cf11-4c52-b727-cf377b05cebd",
+    "versionId": "323a4c21-2fb3-4be8-ab08-3a452de439a4",
+    "versionNumber": 1,
+    "contentHash": "fa715c9ed3006e5346aea580799048ae9a607eafd2759c39318b1f733a52b8c0",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D009",
+      "originalId": "human/09",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D009/clause-obligation-impact",
+        "roleRef": "D009",
+        "version": "1.0.0",
+        "sourceDigest": "91faa5f20492eb9fb7304c4cc9f6ee648dde7e9a9911f814afb33c9d0b5be871",
+        "adapterDigest": "a871cb12b596d14e52d8dcd70d23375d4ddc4bce930e776bbe72f61d03ca15c8",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-se-e3a7d962-de9debe03718",
+      "actorId": "user-fullstack-member-se-e3a7d962-de9debe03718",
+      "input": {
+        "projectId": "project-fullstack-se-e3a7d962-de9debe03718",
+        "sourceProjectId": "project-fullstack-se-e3a7d962-de9debe03718",
+        "syntheticOnly": true,
+        "label": "synthetic-obligations",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-se-e3a7d962-de9debe03718",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "contractVersion": "contract-v2",
+        "clauses": [
+          {
+            "id": "payment",
+            "currentVersion": 2,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "renewal",
+            "currentVersion": 1,
+            "sourceId": "source-1"
+          }
+        ],
+        "obligations": [
+          {
+            "id": "invoice",
+            "clauseId": "payment",
+            "reviewedVersion": 2,
+            "dependsOn": []
+          },
+          {
+            "id": "notify",
+            "clauseId": "renewal",
+            "reviewedVersion": 1,
+            "dependsOn": [
+              "invoice"
+            ]
+          }
+        ],
+        "roleRef": "D009",
+        "executorVersion": "1.0.0",
+        "executorDigest": "91faa5f20492eb9fb7304c4cc9f6ee648dde7e9a9911f814afb33c9d0b5be871"
+      },
+      "inputDigest": "219942d217944e89b93d1be2bd2d35e1b54237377b06c6e88f1b0b23513520f4",
+      "markdown": "# 合同条款版本与义务依赖影响（D009，合成待专业复核）\n\n声明合同 contract-v2；只比较显式条款版本及义务依赖，不解释法律或推导条款实质等价。直接绑定过时与传递复核/未知分开，不因下游自身版本匹配就忽略上游变化。\n\n| 义务 | 条款 | 已复核版本声明 | 当前声明版本 | 状态 | 上游原因 | 来源 |\n|---|---|---|---|---|---|---|\n| invoice | payment | 2 | 2 | declared_bindings_current | 无 | source-1 |\n| notify | renewal | 1 | 1 | declared_bindings_current | 无 | source-1 |\n\n已复核版本只是合成输入，不是本产品真实法律审批；所有影响应交专业人员核实。不是合规控制映射、RFI开工许可或工单SLA；不改合同/发通知/执行义务/给法律意见，不授任何批准或外部写权限。\n",
+      "markdownDigest": "c9ec82f470dbf6e3986fbff786f6ed057d8ce8cc0bf3d45828b8091b7ca044aa",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T20:44:38.305Z"
+    }
+  },
+  "corrected": {
+    "artifactId": "f4f77191-b85c-4257-bdc5-d79cfcd30b52",
+    "versionId": "ae9f9da7-66c4-4871-a1ba-e4f2114d8fc4",
+    "versionNumber": 1,
+    "contentHash": "2eacc3f28422d6f8b7b4e15eaf8d2599a554de970a476cbfb9145d5a39a1644b",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D009",
+      "originalId": "human/09",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D009/clause-obligation-impact",
+        "roleRef": "D009",
+        "version": "1.0.0",
+        "sourceDigest": "91faa5f20492eb9fb7304c4cc9f6ee648dde7e9a9911f814afb33c9d0b5be871",
+        "adapterDigest": "a871cb12b596d14e52d8dcd70d23375d4ddc4bce930e776bbe72f61d03ca15c8",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-se-e3a7d962-de9debe03718",
+      "actorId": "user-fullstack-member-se-e3a7d962-de9debe03718",
+      "input": {
+        "projectId": "project-fullstack-se-e3a7d962-de9debe03718",
+        "sourceProjectId": "project-fullstack-se-e3a7d962-de9debe03718",
+        "syntheticOnly": true,
+        "label": "synthetic-obligations",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-se-e3a7d962-de9debe03718",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "contractVersion": "contract-v2",
+        "clauses": [
+          {
+            "id": "payment",
+            "currentVersion": 3,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "renewal",
+            "currentVersion": 1,
+            "sourceId": "source-1"
+          }
+        ],
+        "obligations": [
+          {
+            "id": "invoice",
+            "clauseId": "payment",
+            "reviewedVersion": 2,
+            "dependsOn": []
+          },
+          {
+            "id": "notify",
+            "clauseId": "renewal",
+            "reviewedVersion": 1,
+            "dependsOn": [
+              "invoice"
+            ]
+          }
+        ],
+        "roleRef": "D009",
+        "executorVersion": "1.0.0",
+        "executorDigest": "91faa5f20492eb9fb7304c4cc9f6ee648dde7e9a9911f814afb33c9d0b5be871"
+      },
+      "inputDigest": "af1b7eca955daa12720ac986c01ba6d3fee0988e8da834ddece72058a68addda",
+      "markdown": "# 合同条款版本与义务依赖影响（D009，合成待专业复核）\n\n声明合同 contract-v2；只比较显式条款版本及义务依赖，不解释法律或推导条款实质等价。直接绑定过时与传递复核/未知分开，不因下游自身版本匹配就忽略上游变化。\n\n| 义务 | 条款 | 已复核版本声明 | 当前声明版本 | 状态 | 上游原因 | 来源 |\n|---|---|---|---|---|---|---|\n| invoice | payment | 2 | 3 | direct_binding_stale | 无 | source-1 |\n| notify | renewal | 1 | 1 | dependency_review_needed | invoice | source-1 |\n\n已复核版本只是合成输入，不是本产品真实法律审批；所有影响应交专业人员核实。不是合规控制映射、RFI开工许可或工单SLA；不改合同/发通知/执行义务/给法律意见，不授任何批准或外部写权限。\n",
+      "markdownDigest": "b31e290d283b00e786f252f3b064a54b7787d99a9b931ff12bd6d02bd8f2754c",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T20:44:39.236Z"
+    }
+  },
+  "negative": {
+    "artifactId": "5c04f62f-01fa-4ac3-a8d7-88e96a348a6c",
+    "versionId": "f8fdffa7-9327-4469-8366-a3a83bd2621a",
+    "versionNumber": 1,
+    "contentHash": "d92d7abc357794dfd6841efa9ac8e10e5c1042743718083a75932b1310c392f7",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D009",
+      "originalId": "human/09",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D009/clause-obligation-impact",
+        "roleRef": "D009",
+        "version": "1.0.0",
+        "sourceDigest": "91faa5f20492eb9fb7304c4cc9f6ee648dde7e9a9911f814afb33c9d0b5be871",
+        "adapterDigest": "a871cb12b596d14e52d8dcd70d23375d4ddc4bce930e776bbe72f61d03ca15c8",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-se-e3a7d962-de9debe03718",
+      "actorId": "user-fullstack-member-se-e3a7d962-de9debe03718",
+      "input": {
+        "projectId": "project-fullstack-se-e3a7d962-de9debe03718",
+        "sourceProjectId": "project-fullstack-se-e3a7d962-de9debe03718",
+        "syntheticOnly": true,
+        "label": "synthetic-obligations",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-se-e3a7d962-de9debe03718",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "contractVersion": "contract-v2",
+        "clauses": [
+          {
+            "id": "payment",
+            "currentVersion": null,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "renewal",
+            "currentVersion": 1,
+            "sourceId": "source-1"
+          }
+        ],
+        "obligations": [
+          {
+            "id": "invoice",
+            "clauseId": "payment",
+            "reviewedVersion": 2,
+            "dependsOn": []
+          },
+          {
+            "id": "notify",
+            "clauseId": "renewal",
+            "reviewedVersion": 1,
+            "dependsOn": [
+              "invoice"
+            ]
+          }
+        ],
+        "roleRef": "D009",
+        "executorVersion": "1.0.0",
+        "executorDigest": "91faa5f20492eb9fb7304c4cc9f6ee648dde7e9a9911f814afb33c9d0b5be871"
+      },
+      "inputDigest": "ffd1cc5caf3b1ab7a4993c99beaa60553a3a13a46211341ce31400ffd3a1175d",
+      "markdown": "# 合同条款版本与义务依赖影响（D009，合成待专业复核）\n\n声明合同 contract-v2；只比较显式条款版本及义务依赖，不解释法律或推导条款实质等价。直接绑定过时与传递复核/未知分开，不因下游自身版本匹配就忽略上游变化。\n\n| 义务 | 条款 | 已复核版本声明 | 当前声明版本 | 状态 | 上游原因 | 来源 |\n|---|---|---|---|---|---|---|\n| invoice | payment | 2 | 未知 | clause_version_unknown | 无 | source-1 |\n| notify | renewal | 1 | 1 | dependency_evidence_unknown | invoice | source-1 |\n\n已复核版本只是合成输入，不是本产品真实法律审批；所有影响应交专业人员核实。不是合规控制映射、RFI开工许可或工单SLA；不改合同/发通知/执行义务/给法律意见，不授任何批准或外部写权限。\n",
+      "markdownDigest": "d028d6b0b8d4cd34995c6371a840feb2e5ea072661b7e2df10cec37e80a6f650",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T20:44:39.554Z"
+    }
+  },
+  "refused": {
+    "status": 403,
+    "body": {
+      "error": "forbidden",
+      "traceId": "938303a7-cb17-46ec-8127-ced97d725bde",
+      "reasonCode": "OBLIGATIONS_CANDIDATE_DENIED"
+    }
+  },
+  "audits": [
+    {
+      "actor_id": "user-fullstack-member-se-e3a7d962-de9debe03718",
+      "detail": {
+        "action": "obligations-candidate-computed",
+        "roleRef": "D009",
+        "executor": {
+          "id": "work-stack/D009/clause-obligation-impact",
+          "kind": "repository-native-component",
+          "roleRef": "D009",
+          "version": "1.0.0",
+          "sourceDigest": "91faa5f20492eb9fb7304c4cc9f6ee648dde7e9a9911f814afb33c9d0b5be871",
+          "adapterDigest": "a871cb12b596d14e52d8dcd70d23375d4ddc4bce930e776bbe72f61d03ca15c8",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-se-e3a7d962-de9debe03718",
+        "versionId": "323a4c21-2fb3-4be8-ab08-3a452de439a4",
+        "contentHash": "fa715c9ed3006e5346aea580799048ae9a607eafd2759c39318b1f733a52b8c0",
+        "inputDigest": "219942d217944e89b93d1be2bd2d35e1b54237377b06c6e88f1b0b23513520f4",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "323a4c21-2fb3-4be8-ab08-3a452de439a4",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-se-e3a7d962-de9debe03718",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-se-e3a7d962-de9debe03718",
+      "detail": {
+        "action": "obligations-candidate-computed",
+        "roleRef": "D009",
+        "executor": {
+          "id": "work-stack/D009/clause-obligation-impact",
+          "kind": "repository-native-component",
+          "roleRef": "D009",
+          "version": "1.0.0",
+          "sourceDigest": "91faa5f20492eb9fb7304c4cc9f6ee648dde7e9a9911f814afb33c9d0b5be871",
+          "adapterDigest": "a871cb12b596d14e52d8dcd70d23375d4ddc4bce930e776bbe72f61d03ca15c8",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-se-e3a7d962-de9debe03718",
+        "versionId": "ae9f9da7-66c4-4871-a1ba-e4f2114d8fc4",
+        "contentHash": "2eacc3f28422d6f8b7b4e15eaf8d2599a554de970a476cbfb9145d5a39a1644b",
+        "inputDigest": "af1b7eca955daa12720ac986c01ba6d3fee0988e8da834ddece72058a68addda",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "ae9f9da7-66c4-4871-a1ba-e4f2114d8fc4",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-se-e3a7d962-de9debe03718",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-se-e3a7d962-de9debe03718",
+      "detail": {
+        "action": "obligations-candidate-computed",
+        "roleRef": "D009",
+        "executor": {
+          "id": "work-stack/D009/clause-obligation-impact",
+          "kind": "repository-native-component",
+          "roleRef": "D009",
+          "version": "1.0.0",
+          "sourceDigest": "91faa5f20492eb9fb7304c4cc9f6ee648dde7e9a9911f814afb33c9d0b5be871",
+          "adapterDigest": "a871cb12b596d14e52d8dcd70d23375d4ddc4bce930e776bbe72f61d03ca15c8",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-se-e3a7d962-de9debe03718",
+        "versionId": "f8fdffa7-9327-4469-8366-a3a83bd2621a",
+        "contentHash": "d92d7abc357794dfd6841efa9ac8e10e5c1042743718083a75932b1310c392f7",
+        "inputDigest": "ffd1cc5caf3b1ab7a4993c99beaa60553a3a13a46211341ce31400ffd3a1175d",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "f8fdffa7-9327-4469-8366-a3a83bd2621a",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-se-e3a7d962-de9debe03718",
+      "source": "prototype-run"
+    }
+  ],
+  "refreshSameVersion": true,
+  "scope": "real browser/API/PG/ArtifactStore; synthetic clause version dependency impact, no legal conclusion; no real publication or distribution"
+}

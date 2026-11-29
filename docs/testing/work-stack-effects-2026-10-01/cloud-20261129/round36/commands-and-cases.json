@@ -1,0 +1,85 @@
+{
+  "round": "R36",
+  "baselineCommit": "839714b9efdf799f9787b291d290a25f2d149471",
+  "browserCommit": "0920e01af17818e0a6ebcd897cd6820fc1678736",
+  "componentSourceCommit": "0920e01af17818e0a6ebcd897cd6820fc1678736",
+  "components": {
+    "cases": 196,
+    "passed": 196,
+    "files": 39,
+    "exitCode": 0,
+    "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round36/components.sh"
+  },
+  "browser": {
+    "cases": 12,
+    "passed": 12,
+    "files": 11,
+    "exitCode": 0,
+    "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round36/browser.sh",
+    "setupAssertionsAreNotCases": true,
+    "cache": "fresh full Next build seed unset; isolated API/PG; synthetic upstream"
+  },
+  "apiTypecheckExit": 0,
+  "webTypecheckExit": 0,
+  "apiLintExit": 0,
+  "webBuildTypecheckExit": 0,
+  "newPureBusinessUnits": {
+    "cases": 11,
+    "passed": 11,
+    "includedInComponentCount": true
+  },
+  "evidencePredicateTests": {
+    "cases": 12,
+    "passed": 12,
+    "exitCode": 0,
+    "separateCount": true
+  },
+  "developmentCoverage": {
+    "numerator": 60,
+    "denominator": 64,
+    "percent": 93.75
+  },
+  "formalAcceptance": {
+    "numerator": 0,
+    "denominator": 64,
+    "percent": 0
+  },
+  "scope": "Unpublished native candidate components. D009 declared clause-version dependency impacts not legal interpretation/approval; D024 declared nonclinical bed event arithmetic not medical advice or real scheduling. No formal Skill/role qualification.",
+  "initialFailures": "Web typecheck self-import failed exit1/internal tsc2; pure observation-window probe failed exit1 actual30 expected0, no API/DB; first browser intentionally stopped during build exit143 with zero cases. All raw logs retained. Final fixed freeze validated independently.",
+  "preFix": {
+    "codeCommit": "202f6cd50b6b409fd92b14af0bc14ec3db6a04ed",
+    "components": {
+      "passed": 195,
+      "cases": 195,
+      "exitCode": 0,
+      "notFinalAcceptance": true
+    },
+    "browser": {
+      "exitCode": 143,
+      "executedCases": 0,
+      "reason": "intentional stop during build to fix observed calculation defect"
+    },
+    "ownedComposeCleanupExit": 0,
+    "windowProbe": {
+      "exitCode": 1,
+      "expectedConflictMinutes": 0,
+      "actualConflictMinutes": 30,
+      "apiOrDb": false
+    },
+    "webTypecheck": {
+      "commandExit": 1,
+      "internalTscExit": 2,
+      "reason": "config self-import"
+    }
+  },
+  "windowProbeFixed": {
+    "exitCode": 0,
+    "expectedConflictMinutes": 0,
+    "actualConflictMinutes": 0,
+    "separateProbeNotAdditionalTestCase": true
+  },
+  "finalApiTypecheckExit": 0,
+  "finalWebTypecheckExit": 0,
+  "finalApiLintExit": 0,
+  "browserScope": "Only key D005 refusal, D002/W001 and D003 role-policy, W029 approval/revision/canonical-question bridge, R35 candidates, new R36 candidates and historical audit compatibility. R30-R34 other candidate browser cases not rerun; retained component/HTTP coverage and historical evidence separately."
+}

@@ -1,0 +1,329 @@
+{
+  "roleRef": "D010",
+  "originalId": "human/10",
+  "candidateOnly": true,
+  "officialAgentInstalled": false,
+  "qualifiedSkill": false,
+  "nativeAgentSession": false,
+  "first": {
+    "artifactId": "579c3b3a-134c-4df4-957e-d0da49380863",
+    "versionId": "22eb995c-f694-4097-8f8d-ab39b950f058",
+    "versionNumber": 1,
+    "contentHash": "3dee9bbd35139241fe7e37b7066dcfd73a73a4bf6cf5551ef18270ab03a3b581",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D010",
+      "originalId": "human/10",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D010/talent-evidence-gaps",
+        "roleRef": "D010",
+        "version": "1.0.0",
+        "sourceDigest": "4e109b8ed4df9dbdb4d20058a00f94de371566d6130cfba1d40e386a30d89028",
+        "adapterDigest": "48b844cf7fc6da22784017794a0c254347ed3a8cf6877defdf63d376b2b8b704",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-se-e3a7d962-de9debe03718",
+      "actorId": "user-fullstack-member-se-e3a7d962-de9debe03718",
+      "input": {
+        "projectId": "project-fullstack-se-e3a7d962-de9debe03718",
+        "sourceProjectId": "project-fullstack-se-e3a7d962-de9debe03718",
+        "syntheticOnly": true,
+        "label": "synthetic-talent",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-se-e3a7d962-de9debe03718",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "jobVersion": "job-v2",
+        "requirements": [
+          {
+            "id": "analysis",
+            "target": 4,
+            "essential": true,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "writing",
+            "target": 3,
+            "essential": false,
+            "sourceId": "source-1"
+          }
+        ],
+        "evidence": [
+          {
+            "id": "e1",
+            "requirementId": "analysis",
+            "level": 2,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "e2",
+            "requirementId": "writing",
+            "level": 4,
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D010",
+        "executorVersion": "1.0.0",
+        "executorDigest": "4e109b8ed4df9dbdb4d20058a00f94de371566d6130cfba1d40e386a30d89028"
+      },
+      "inputDigest": "2e65c7e09799c3c487bfc7c7bec874be94e3fe776fddb73135cf5c71fd3737f7",
+      "markdown": "# 岗位能力证据差距（D010，合成待复核）\n\n同一岗位版本 job-v2，只比较明确的0–5等级声明，不从姓名/学历/敏感属性推断能力。每要求至多一条可归因证据；缺证据或等级未知不按0分。\n\n| 要求 | 必需 | 目标 | 声明等级 | 差距 | 状态 | 证据来源 |\n|---|---|---|---|---|---|---|\n| analysis | true | 4 | 2 | 2 | development_gap | source-1 |\n| writing | false | 3 | 4 | 0 | declared_target_met | source-1 |\n\n状态 essential_gap。可据差距安排人工核实或学习，不是人员排名、招聘/晋升/解聘建议、真实能力认证或绩效结论。不读取简历/人事系统，不外发或作雇佣决定。\n",
+      "markdownDigest": "8c4eac85a0d0cdaa348b3a149a2ebec1ddc40ecebf559a2a71afb24e5ecc9f71",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T20:44:16.909Z"
+    }
+  },
+  "corrected": {
+    "artifactId": "de3895df-0791-486e-9e57-3ec9bff708d8",
+    "versionId": "b4d10087-5edd-4658-999f-b009936c9813",
+    "versionNumber": 1,
+    "contentHash": "5bf79a31200743a1b39e2f0ce02096215366e2cf65cdf0a1fe3609003604df28",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D010",
+      "originalId": "human/10",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D010/talent-evidence-gaps",
+        "roleRef": "D010",
+        "version": "1.0.0",
+        "sourceDigest": "4e109b8ed4df9dbdb4d20058a00f94de371566d6130cfba1d40e386a30d89028",
+        "adapterDigest": "48b844cf7fc6da22784017794a0c254347ed3a8cf6877defdf63d376b2b8b704",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-se-e3a7d962-de9debe03718",
+      "actorId": "user-fullstack-member-se-e3a7d962-de9debe03718",
+      "input": {
+        "projectId": "project-fullstack-se-e3a7d962-de9debe03718",
+        "sourceProjectId": "project-fullstack-se-e3a7d962-de9debe03718",
+        "syntheticOnly": true,
+        "label": "synthetic-talent",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-se-e3a7d962-de9debe03718",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "jobVersion": "job-v2",
+        "requirements": [
+          {
+            "id": "analysis",
+            "target": 4,
+            "essential": true,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "writing",
+            "target": 3,
+            "essential": false,
+            "sourceId": "source-1"
+          }
+        ],
+        "evidence": [
+          {
+            "id": "e1",
+            "requirementId": "analysis",
+            "level": 4,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "e2",
+            "requirementId": "writing",
+            "level": 4,
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D010",
+        "executorVersion": "1.0.0",
+        "executorDigest": "4e109b8ed4df9dbdb4d20058a00f94de371566d6130cfba1d40e386a30d89028"
+      },
+      "inputDigest": "f7ea84bfd7cfc81c4e2830e2732b1c530f2557aa532a06334283ce049807457a",
+      "markdown": "# 岗位能力证据差距（D010，合成待复核）\n\n同一岗位版本 job-v2，只比较明确的0–5等级声明，不从姓名/学历/敏感属性推断能力。每要求至多一条可归因证据；缺证据或等级未知不按0分。\n\n| 要求 | 必需 | 目标 | 声明等级 | 差距 | 状态 | 证据来源 |\n|---|---|---|---|---|---|---|\n| analysis | true | 4 | 4 | 0 | declared_target_met | source-1 |\n| writing | false | 3 | 4 | 0 | declared_target_met | source-1 |\n\n状态 declared_essential_targets_met。可据差距安排人工核实或学习，不是人员排名、招聘/晋升/解聘建议、真实能力认证或绩效结论。不读取简历/人事系统，不外发或作雇佣决定。\n",
+      "markdownDigest": "18df1e4734a231c44f65fbd0c7104f89bedcdf1c180b98d5b6d4dd902cc29459",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T20:44:17.804Z"
+    }
+  },
+  "negative": {
+    "artifactId": "f64e4651-05d9-4513-a258-310ee06eff18",
+    "versionId": "800d1604-b72c-43ae-aecd-682135055d78",
+    "versionNumber": 1,
+    "contentHash": "855cba2da32a904bcc08d202f1318c05a05b274326d0894b6504890ef0bbee2e",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D010",
+      "originalId": "human/10",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D010/talent-evidence-gaps",
+        "roleRef": "D010",
+        "version": "1.0.0",
+        "sourceDigest": "4e109b8ed4df9dbdb4d20058a00f94de371566d6130cfba1d40e386a30d89028",
+        "adapterDigest": "48b844cf7fc6da22784017794a0c254347ed3a8cf6877defdf63d376b2b8b704",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-se-e3a7d962-de9debe03718",
+      "actorId": "user-fullstack-member-se-e3a7d962-de9debe03718",
+      "input": {
+        "projectId": "project-fullstack-se-e3a7d962-de9debe03718",
+        "sourceProjectId": "project-fullstack-se-e3a7d962-de9debe03718",
+        "syntheticOnly": true,
+        "label": "synthetic-talent",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-se-e3a7d962-de9debe03718",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "jobVersion": "job-v2",
+        "requirements": [
+          {
+            "id": "analysis",
+            "target": 4,
+            "essential": true,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "writing",
+            "target": 3,
+            "essential": false,
+            "sourceId": "source-1"
+          }
+        ],
+        "evidence": [
+          {
+            "id": "e1",
+            "requirementId": "analysis",
+            "level": null,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "e2",
+            "requirementId": "writing",
+            "level": 4,
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D010",
+        "executorVersion": "1.0.0",
+        "executorDigest": "4e109b8ed4df9dbdb4d20058a00f94de371566d6130cfba1d40e386a30d89028"
+      },
+      "inputDigest": "1f1622676850255d556e47f68f82fafadc9003fe25aee7073d2dfc2328ef73a9",
+      "markdown": "# 岗位能力证据差距（D010，合成待复核）\n\n同一岗位版本 job-v2，只比较明确的0–5等级声明，不从姓名/学历/敏感属性推断能力。每要求至多一条可归因证据；缺证据或等级未知不按0分。\n\n| 要求 | 必需 | 目标 | 声明等级 | 差距 | 状态 | 证据来源 |\n|---|---|---|---|---|---|---|\n| analysis | true | 4 | 未知 | 未知 | evidence_unknown | source-1 |\n| writing | false | 3 | 4 | 0 | declared_target_met | source-1 |\n\n状态 essential_evidence_unknown。可据差距安排人工核实或学习，不是人员排名、招聘/晋升/解聘建议、真实能力认证或绩效结论。不读取简历/人事系统，不外发或作雇佣决定。\n",
+      "markdownDigest": "d5f85b9bf1b9f512f8fca40502cdb04756d916d2c8364da56d377ce988a409d7",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T20:44:18.333Z"
+    }
+  },
+  "refused": {
+    "status": 403,
+    "body": {
+      "error": "forbidden",
+      "traceId": "950d6abe-f627-446c-bc7b-279dad61d949",
+      "reasonCode": "TALENT_CANDIDATE_DENIED"
+    }
+  },
+  "audits": [
+    {
+      "actor_id": "user-fullstack-member-se-e3a7d962-de9debe03718",
+      "detail": {
+        "action": "talent-candidate-computed",
+        "roleRef": "D010",
+        "executor": {
+          "id": "work-stack/D010/talent-evidence-gaps",
+          "kind": "repository-native-component",
+          "roleRef": "D010",
+          "version": "1.0.0",
+          "sourceDigest": "4e109b8ed4df9dbdb4d20058a00f94de371566d6130cfba1d40e386a30d89028",
+          "adapterDigest": "48b844cf7fc6da22784017794a0c254347ed3a8cf6877defdf63d376b2b8b704",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-se-e3a7d962-de9debe03718",
+        "versionId": "22eb995c-f694-4097-8f8d-ab39b950f058",
+        "contentHash": "3dee9bbd35139241fe7e37b7066dcfd73a73a4bf6cf5551ef18270ab03a3b581",
+        "inputDigest": "2e65c7e09799c3c487bfc7c7bec874be94e3fe776fddb73135cf5c71fd3737f7",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "22eb995c-f694-4097-8f8d-ab39b950f058",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-se-e3a7d962-de9debe03718",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-se-e3a7d962-de9debe03718",
+      "detail": {
+        "action": "talent-candidate-computed",
+        "roleRef": "D010",
+        "executor": {
+          "id": "work-stack/D010/talent-evidence-gaps",
+          "kind": "repository-native-component",
+          "roleRef": "D010",
+          "version": "1.0.0",
+          "sourceDigest": "4e109b8ed4df9dbdb4d20058a00f94de371566d6130cfba1d40e386a30d89028",
+          "adapterDigest": "48b844cf7fc6da22784017794a0c254347ed3a8cf6877defdf63d376b2b8b704",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-se-e3a7d962-de9debe03718",
+        "versionId": "b4d10087-5edd-4658-999f-b009936c9813",
+        "contentHash": "5bf79a31200743a1b39e2f0ce02096215366e2cf65cdf0a1fe3609003604df28",
+        "inputDigest": "f7ea84bfd7cfc81c4e2830e2732b1c530f2557aa532a06334283ce049807457a",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "b4d10087-5edd-4658-999f-b009936c9813",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-se-e3a7d962-de9debe03718",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-se-e3a7d962-de9debe03718",
+      "detail": {
+        "action": "talent-candidate-computed",
+        "roleRef": "D010",
+        "executor": {
+          "id": "work-stack/D010/talent-evidence-gaps",
+          "kind": "repository-native-component",
+          "roleRef": "D010",
+          "version": "1.0.0",
+          "sourceDigest": "4e109b8ed4df9dbdb4d20058a00f94de371566d6130cfba1d40e386a30d89028",
+          "adapterDigest": "48b844cf7fc6da22784017794a0c254347ed3a8cf6877defdf63d376b2b8b704",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-se-e3a7d962-de9debe03718",
+        "versionId": "800d1604-b72c-43ae-aecd-682135055d78",
+        "contentHash": "855cba2da32a904bcc08d202f1318c05a05b274326d0894b6504890ef0bbee2e",
+        "inputDigest": "1f1622676850255d556e47f68f82fafadc9003fe25aee7073d2dfc2328ef73a9",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "800d1604-b72c-43ae-aecd-682135055d78",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-se-e3a7d962-de9debe03718",
+      "source": "prototype-run"
+    }
+  ],
+  "refreshSameVersion": true,
+  "scope": "real browser/API/PG/ArtifactStore; declared synthetic capability evidence gaps, no employment decisions; no real publication or distribution"
+}
