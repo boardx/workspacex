@@ -20,7 +20,7 @@ it('native immutable reference reopens actual files, preserves distinct inputs a
  try{
   const rows=new Map<string,{content:{prd:ReturnType<typeof makePrd>;file:Awaited<ReturnType<typeof publishPrdArtifact>>["file"]}}>();
   for(const [id,text] of [['cedar-pdf','Synthetic PDF export request'],['cedar-csv','Synthetic CSV export request']]){
-   const prd=makePrd(text!);const p=await publishPrdArtifact(files,{orgId:'org-a',instanceId:id!,initiatorUserId:'member-a',prd});rows.set(id,{content:{prd,file:p.file}});
+   const prd=makePrd(text!);const p=await publishPrdArtifact(files,{orgId:'org-a',instanceId:id!,initiatorUserId:'member-a',prd});rows.set(id!,{content:{prd,file:p.file}});
   }
   const find=vi.fn(async(_org:string,id:string)=>rows.get(id)??null);
   const get=vi.fn(async(org:string,user:string,id:string)=>{if(org!=='org-a'||user!=='member-a'||!rows.has(id))throw new Error('secret: rejected customer contents');return {status:'succeeded',workflowKey:'problem-to-prd',definitionVersion:2} as WorkflowInstanceProjection;});
@@ -42,7 +42,7 @@ it('native immutable reference reopens actual files, preserves distinct inputs a
   }
   await expect(resolveNativePrdReference(deps,'org-a','member-a',{...ref,versionId:'old'})).rejects.toThrow('PRD_REFERENCE_UNAVAILABLE');
   await expect(resolveNativePrdReference(deps,'org-a','member-a',{...ref,body:'caller supplied'})).rejects.toThrow('PRD_REFERENCE_UNAVAILABLE');
-  await writeFile(resolveObjectPath(root,rows.get('cedar-pdf')!.content.file.materializedKeys[0]),'changed bytes');
+  await writeFile(resolveObjectPath(root,rows.get('cedar-pdf')!.content.file.materializedKeys[0]!),'changed bytes');
   await expect(resolveNativePrdReference(deps,'org-a','member-a',ref)).rejects.toThrow('PRD_REFERENCE_UNAVAILABLE');
   expect(repo.createVersion).toHaveBeenCalledTimes(2); // reads never add versions
  }finally{await rm(root,{recursive:true,force:true});}
