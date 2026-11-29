@@ -57,7 +57,7 @@ it('real PG native service: two project owners reopen exact bytes; peers, wrong 
  expect(await service.nativePrdReference(ORG,B,refs[1])).toEqual(b);
  const count=await asOwner(c=>c.query('SELECT count(*)::int AS n FROM artifact_versions WHERE org_id=$1',[ORG]));expect(count.rows[0]?.n).toBe(2);
  if(process.env.WORK_STACK_EVIDENCE_FILE){
-  const stored=await asOwner(c=>c.query('SELECT a.id,a.project_id,v.id AS version_id,v.content_hash,v.created_by FROM artifacts a JOIN artifact_versions v ON v.artifact_id=a.id AND v.org_id=a.org_id WHERE a.org_id=$1 ORDER BY a.project_id',[ORG]));
+  const stored=await asOwner(c=>c.query('SELECT a.id,a.project_id,v.id AS version_id,v.content_hash,v.pinned_by FROM artifacts a JOIN artifact_versions v ON v.artifact_id=a.id AND v.org_id=a.org_id WHERE a.org_id=$1 ORDER BY a.project_id',[ORG]));
   await writeFile(process.env.WORK_STACK_EVIDENCE_FILE,JSON.stringify({scope:'R41 real isolated PostgreSQL/runtime service/FsObjectStore; fixture-generated PRDs, no Skill/model/HTTP/browser/human approval',database:process.env.WORKSPACEX_DB,orgId:ORG,members:[A,B],projectIds:projects,references:refs,stored:stored.rows,readback:{firstHash:a.file.contentHash,secondHash:b.file.contentHash,differentPrdDigests:a.prd.digest!==b.prd.digest,reopenedSame:true},denied:['same-org other initiator (both directions)','foreign org','wrong version','org membership revoked'],error:'PRD_REFERENCE_UNAVAILABLE',hasCause:false,artifactVersionCount:count.rows[0]?.n,newReadAuditEvents:false,approvalCreated:false},null,2)+'\n');
  }
 
