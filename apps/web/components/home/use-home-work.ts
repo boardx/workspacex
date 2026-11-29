@@ -154,12 +154,12 @@ export interface HomeTasks {
 
 /**
  * 「当前任务」：`GET /tasks/today` 需要一个项目作锚点（后端还没做跨项目聚合，见
- * `lib/live-tasks.ts` 头注）。锚点取**我是成员的第一个项目**（`collaborators !== null` ⟺ 服务端
+ * `lib/live-tasks.ts` 头注）。锚点取**我是成员的第一个工作坊**（`collaborators !== null` ⟺ 服务端
  * 确认我在其中有项目角色）——不像 `/tasks` 页那样取列表第一项：那可能是我只「管理」而非成员的
- * 项目，接口会必然 403。没有这样的项目 ⇒ 不发请求，显示真实空态，不编任务。
+ * 项目，接口会必然 403。没有这样的项目 ⇒ 不发请求，显示真实空态。通用项目的协作关系不等同于工作坊看板角色。
  */
 export function useHomeTasks(projects: Load<HomeProject[]>, enabled: boolean): Load<HomeTasks | null> {
-  const anchor = projects.status === "ready" ? (projects.items.find((p) => p.collaborators !== null) ?? null) : undefined;
+  const anchor = projects.status === "ready" ? (projects.items.find((p) => p.kind === "workshop" && p.collaborators !== null) ?? null) : undefined;
   const fetcher = enabled && anchor !== undefined
     ? async (): Promise<HomeTasks | null> => {
         if (anchor === null) return null;

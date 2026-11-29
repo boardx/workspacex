@@ -58,9 +58,9 @@ describe("首页数据不撞必然的 403", () => {
     expect(memberProbe.listNonWorkshopMembers).not.toHaveBeenCalled();
   });
 
-  it("任务锚点取「我是成员」的第一个项目，而不是列表第一项（那可能只是我管理的）", async () => {
-    m.listProjects.mockResolvedValue([P("managed-only"), P("mine")]);
-    m.getHomeProjectPreviews.mockResolvedValue({ items: [{ projectId: "mine", members: [] }] });
+  it("任务锚点跳过我参与的通用项目和仅管理的工作坊", async () => {
+    m.listProjects.mockResolvedValue([P("general-member", { kind: "general" }), P("managed-only"), P("mine")]);
+    m.getHomeProjectPreviews.mockResolvedValue({ items: [{ projectId: "general-member", members: [] }, { projectId: "mine", members: [] }] });
     const { result } = run();
     await waitFor(() => expect(result.current.tasks.status).toBe("ready"));
     expect(m.getMyToday).toHaveBeenCalledTimes(1);
