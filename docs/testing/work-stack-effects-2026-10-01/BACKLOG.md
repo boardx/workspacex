@@ -428,3 +428,13 @@ CLOUD-R7最终终态：冻结源码19d6a21f87241434bf1da9415c9ae207f0628d61，�
 派生逐角色视图已投影本轮实际会签证据，同时严格互斥计数为7源码运行定义+53仅规格+4本地组件未集成=64；原工程矩阵60，历史普通聊天样本7、受控业务旅程2、真实外部0、完整角色验收0、分支发布0。四个治理组件14/14、证据设施7/7另计；200 Skills库存原口径仍0PASS/55FAIL/28BLOCKED/117NOT_IMPLEMENTED，当前机器schema失败探针独立保留，不冒充执行或资格通过。下一批优先补D005原生会话冻结/逐次许可/真实本地SDK→原生产物；D063/S086需要正式版本包与来源鉴权，D064/S010需要契约适配/精确版本资格；D061/D062已从仅目录推进本地内核，仍缺正式角色组合与入口。53规格中的D032、D048已定位可复用控制底稿的依赖清单，见附件，不把复用意向记为实现。
 
 API/Web typecheck、完整lint、隔离标准--list6、派生视图--check与库存--check均exit0；当前200机器schema探针exit1是明确失败，S010无效/S086缺包，不写“全部门槛通过”。最初fixture预期/过滤器问题均已修复并保留失败与中断证据。6份原始trace、原PNG、JSON和命令在[round7/README.md](cloud-20261129/round7/README.md)。r7-01截图显示真实拒绝面板；r7-02/03刷新截图回到页顶，双签刷新以trace DOM断言与PG JSON为证，不把页顶PNG说成签名截图。源码测试后仅修正一条过时测试注释，运行JS相同证明另附；Next自动添加的临时dist include已还原。当前可评审本地测试分支，64角色及D005全链未达到发布门槛；没有外部授权阻塞被虚报，也没有生产、推送、合并、部署、Mac或AIDT动作。
+
+### CLOUD-R8：D005原生组合根缺口与D063候选产品入口（2026-11-29，执行中）
+
+从b635c440e37caa9e6cd3f27e6da42982b5db0416同分支继续，开工clean；不merge/fetch/reset/push/deploy，不触碰Mac/AIDT。D005检查结论：现有浏览器普通对话线路是loopback-deep-agent HTTP受控上游；真正MCP冻结仅在PgNativeSessionOwner.provision，所需native沙箱seccomp文件/镜像当前不存在。已有bwrap二进制不是完整可用沙箱。还需测试专用依赖注入组合根（实际本地HTTPS SDK/TLS/DNS接线，不修改生产默认SSRF拒绝）、原生上游工具执行/逐次许可、wx_artifact_publish回读的组合验收，不能把已有会签与别处MCP组件回执拼成完整D005，也不把此工程缺口称为已证明的供应商授权阻塞。未反复重试/放宽权限，按本批要求转D063。
+
+D063新增正常认证产品入口/agent→控制底稿合成试运行→/work-stack/control-workpaper，普通项目成员可按现有Files写权限content.renameFile执行固定access-review字段检查，read.allHands+wsx_visible_artifacts+artifact ACL控制读回；观察者、无项目角色的组织管理员和跨项目来源继续拒绝。输入仅接声明的synthetic:样本，不抓取外部内容；服务器计算字段JSON摘要，不接受客户端声称的证据hash。固定依赖work-stack/D063/control-field-checks@1.0.0，记录领域内核、PG适配器和pnpm lock精确SHA；不是S086或已资格通过的Skill，不假定D063正式组合依赖。
+
+结果经现有materializeArtifact以prototype-run/run.json存入真实不可变ArtifactStore并读回验hash，包含原human/63/D063、输入、执行坐标、字段检查Markdown和声明来源界限。版本creator_kind=user、agent_run_id=null，SQL generated审计绑定产物版本/输入摘要；不伪造AgentRun、工作流实例、模型调用或正式安装。URL冻结versionId，刷新通过项目/产物权限重取同一不可变版本。此是候选受控业务入口，不是原生Agent会话，也不是官方数字人完成；S086/W038/S010等资格与角色作者化缺口保持原状。
+
+首次将DB测试放在work-content纯测试前缀，被原隔离门阻止、0条运行，已移到tests/files，不降低前缀门；初始ID工厂类型不符及UI裸表单违反项目规范已修，失败日志保留。实际首轮7条HTTP/PG产品+14条已有治理内核=21/21通过；加入精确适配器/lock坐标后再跑同组。最终浏览器、提交和回执追加在本节，附件cloud-20261129/round8；原64/工程60/200Skills严格分母及正式角色受控旅程数不能因候选入口存在而增加。

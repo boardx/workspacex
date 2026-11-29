@@ -72,6 +72,7 @@ export function OrganizationAiCatalog({
             kind === "agent" ? "aiCatalog.agentTitle" : "aiCatalog.skillTitle",
           )}
         >
+          {kind === "agent" && standalone ? <Button variant="outline" data-testid="control-workpaper-entry" onClick={()=>router.push("/work-stack/control-workpaper")}>控制底稿合成试运行</Button> : null}
           {tabs.map((tab) => (
             <Button
               key={tab.id}

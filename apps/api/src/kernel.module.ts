@@ -1,3 +1,6 @@
+import {ControlDraftsController} from './interface/controllers/control-drafts.controller';
+import {CONTROL_DRAFTS} from './application/control-drafts/ports';
+import {PgControlDrafts} from './infrastructure/work-content/pg-control-drafts';
 import {listTemplates} from "./application/canvas/list-templates";
 import { PlatformSkillReviewController } from "./interface/controllers/platform-skill-review.controller";
 import { AI_CATALOG_ADMIN_SERVICE, AiCatalogAdminService } from "./application/ai-catalog/admin-service";
@@ -1298,6 +1301,7 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     McpRemoteDiscoveryController,
     McpServersController,
     AgentToolBindingsController,
+    ControlDraftsController,
     AgentStarterImportController,
     OfficialRoleUpgradeController,
     AgentSkillPinsController,
@@ -1418,6 +1422,7 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     ModelController,
   ],
   providers: [
+    {provide:CONTROL_DRAFTS,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgControlDrafts(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:AGENT_TOOL_BINDINGS,useFactory:(db:DatabasePort)=>new PgAgentToolBindings(db),inject:[DATABASE_PORT]},
     { provide: AI_CATALOG_ADMIN_SERVICE, useFactory: (storage: AiCatalogStorage, db: DatabasePort, identities: IdentityRepository, organizations: PlatformOrganizationRepository) => new AiCatalogAdminService(storage, db, identities, organizations), inject: [AI_CATALOG_STORAGE, DATABASE_PORT, IDENTITY_REPOSITORY, PLATFORM_ORGANIZATION_REPOSITORY] },
     { provide: AI_CATALOG_STORAGE, useFactory: (): AiCatalogStorage => ({ catalogIdempotency, catalogTargetExists, catalogAudit, catalogMarkManaged, catalogMarkPublished, catalogPublications, catalogPublicationExists, catalogEnabledOrigins, catalogLockOrganization, catalogFindEnablement, catalogRecordEnablement, catalogDefinition, catalogEntries, catalogWrite, catalogPublish, catalogDisable, readPublishedCatalogAgent, copyPublishedCatalogAgent, readPublishedCatalogSkill, copyPublishedCatalogSkill }) },
