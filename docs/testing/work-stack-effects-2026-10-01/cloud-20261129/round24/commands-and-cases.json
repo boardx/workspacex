@@ -1,0 +1,154 @@
+{
+  "testedCommit": "2cdb5566f4dea4253dd88d3261cc3808657a391b",
+  "browserCommit": "2cdb5566f4dea4253dd88d3261cc3808657a391b",
+  "commands": [
+    {
+      "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round24/components.sh",
+      "exit": 0,
+      "passed": 45,
+      "files": 12
+    },
+    {
+      "command": "pnpm --filter @repo/api typecheck",
+      "exit": 0
+    },
+    {
+      "command": "pnpm --filter web typecheck",
+      "exit": 0
+    },
+    {
+      "command": "pnpm --filter @repo/api lint",
+      "exit": 0
+    },
+    {
+      "command": "./init.sh",
+      "exit": 0,
+      "scope": "fast path, not full monorepo verification"
+    },
+    {
+      "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round24/browser-executed-with-seed.sh",
+      "exit": 0,
+      "passed": 15,
+      "failed": 0,
+      "skipped": 0,
+      "files": 14,
+      "setupAssertionsCountedAsCases": false
+    },
+    {
+      "command": "node docs/testing/work-stack-effects-2026-10-01/roles/generate-baseline.mjs --check",
+      "exit": 0
+    },
+    {
+      "command": "node docs/testing/work-stack-effects-2026-10-01/skills-all/generate-inventory.mjs --check",
+      "exit": 0,
+      "scope": "inventory consistency, not 200 new Runtime tests"
+    },
+    {
+      "command": "./init.sh",
+      "exit": 0,
+      "scope": "final fast path, not full monorepo"
+    }
+  ],
+  "browserStatus": "PASS",
+  "scope": "manual human revision uses no Skill/model stage; source v2 controlled upstream does not qualify S0671.1.0; D005 no CRM positive query",
+  "firstBuild": {
+    "commit": "9fbf51986feab3806342202b406d7a8f94f0dac1",
+    "exit": 1,
+    "executedCases": 0,
+    "reason": "import preceded use client directive; corrected without relaxing cases",
+    "evidence": "first-build-failure/browser.log"
+  },
+  "priorSuccessfulBrowser": {
+    "commit": "f1861f5dbdbbc86e97a6c94c1b5a756efe0db1c5",
+    "passed": 15,
+    "exit": 0,
+    "scope": "before completed-effect replay hardening; repeated on final freeze"
+  },
+  "replayBoundary": {
+    "red": "replay-red/summary.json",
+    "green": "replay-green-summary.json",
+    "scope": "real FS artifact bytes and controlled ports, not real process-kill/PG lease recovery or Skill qualification"
+  },
+  "firstFailedBuildCommit": "9fbf51986feab3806342202b406d7a8f94f0dac1",
+  "browserCases": [
+    {
+      "project": "release-sales-boundary",
+      "title": "D005 has no authorized CRM tools; member boundary and refresh preserve the gap",
+      "status": "passed"
+    },
+    {
+      "project": "release-research",
+      "title": "D003 refuses W001 without creating an instance or charging the funded member",
+      "status": "passed"
+    },
+    {
+      "project": "release-research",
+      "title": "D002 W001 v3: pinned Skill stages, independent review, saved brief and refresh; distribution held",
+      "status": "passed"
+    },
+    {
+      "project": "release-product",
+      "title": "W029 direct role launch: real grants, four real approval confirmations, persisted PRD and reload",
+      "status": "passed"
+    },
+    {
+      "project": "r21-member-revise",
+      "title": "D003 funded ordinary member W029: existing initiator gates, immutable PRD, method coordinates and other-member isolation",
+      "status": "passed"
+    },
+    {
+      "project": "r21-credit",
+      "title": "D051 candidate: independent debt-service coverage and covenant headroom, changed declared input and explicit unknown, immutable readback and denial",
+      "status": "passed"
+    },
+    {
+      "project": "r21-valuation",
+      "title": "D052 candidate: independent discounted annual cash flow scenarios, changed declared input and explicit unknown, immutable readback and denial",
+      "status": "passed"
+    },
+    {
+      "project": "r22-w030-unavailable",
+      "title": "W030 normal member entry persists missing-executor failure, offers no false plan and survives refresh",
+      "status": "passed"
+    },
+    {
+      "project": "r22-riskquant",
+      "title": "D053 candidate: independent loss distribution and quantile, changed declared input and explicit unknown, immutable readback and denial",
+      "status": "passed"
+    },
+    {
+      "project": "r22-construction",
+      "title": "D057 candidate: independent earned value and efficiency scenario, changed declared input and explicit unknown, immutable readback and denial",
+      "status": "passed"
+    },
+    {
+      "project": "r23-lease",
+      "title": "D058 candidate: dated rental cashflow, changed declared input and explicit unknown, immutable readback and denial",
+      "status": "passed"
+    },
+    {
+      "project": "r23-energy",
+      "title": "D059 candidate: interval energy and price arithmetic, changed declared input and explicit unknown, immutable readback and denial",
+      "status": "passed"
+    },
+    {
+      "project": "r24-usability",
+      "title": "D043 candidate: task outcome denominators and evidence, changed declared input and explicit unknown, immutable readback and denial",
+      "status": "passed"
+    },
+    {
+      "project": "r24-editorial",
+      "title": "D044 candidate: editorial coverage and capacity, changed declared input and explicit unknown, immutable readback and denial",
+      "status": "passed"
+    },
+    {
+      "project": "r24-prd-user-revision",
+      "title": "W029 ordinary user edits actual file v2; old and unapproved references fail; normal G4 approves exact v2 and refresh",
+      "status": "passed"
+    }
+  ],
+  "browserArtifacts": {
+    "traces": 15,
+    "pngFilesIncludingAttachmentCopies": 249
+  }
+}

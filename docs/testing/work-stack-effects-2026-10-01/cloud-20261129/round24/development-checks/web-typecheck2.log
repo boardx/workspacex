@@ -1,0 +1,8 @@
+
+> web@0.1.0 typecheck /workspace/workspacex/apps/web
+> tsc --noEmit
+
+components/workflow/workflow-copy.ts(47,7): error TS2741: Property 'prd_review_required' is missing in type '{ workflow_not_found: "workflows.error.workflow_not_found"; workflow_version_not_published: "workflows.error.workflow_version_not_published"; workflow_not_allowed: "workflows.error.workflow_not_allowed"; ... 13 more ...; stage_not_retryable: "workflows.error.stage_not_retryable"; }' but required in type 'Record<"workflow_not_found" | "workflow_version_not_published" | "workflow_not_allowed" | "skill_version_unresolved" | "trigger_input_invalid" | "definition_invalid" | "state_version_conflict" | ... 10 more ... | "stage_not_retryable", "catalog.searchPlaceholder" | ... 8449 more ... | "blueprintFlow.shortDescription...'.
+/workspace/workspacex/apps/web:
+ ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL  web@0.1.0 typecheck: `tsc --noEmit`
+Exit status 2

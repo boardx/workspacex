@@ -1,0 +1,357 @@
+{
+  "original": {
+    "instanceId": "3395c282-5c9e-4993-b4ae-758c5074a59b",
+    "outcome": "complete",
+    "output": {
+      "kind": "prd",
+      "title": "PRD：新用户在首次导入时流失：（修订）",
+      "problem": {
+        "claimId": "problem",
+        "text": "新用户在首次导入时流失：Synthetic source for user revision",
+        "evidenceRefs": [
+          "kb:survey-2026-q3#12",
+          "ticket:4411"
+        ],
+        "confidence": "medium"
+      },
+      "requirements": [
+        {
+          "id": "REQ-1",
+          "text": "提供三种导入模板",
+          "priority": "must"
+        },
+        {
+          "id": "REQ-2",
+          "text": "导入失败时给出可操作的修复提示（绑定 KPI-1）",
+          "priority": "should"
+        }
+      ],
+      "metrics": [
+        {
+          "name": "KPI-1 首次导入成功率",
+          "definition": "7 天内完成首次导入的新用户 / 新注册用户"
+        }
+      ],
+      "digest": "c5cc508da50fe0a62da06ce552540a69181f89c1ca8bbd5617af6e76b0c4b52f"
+    },
+    "file": {
+      "artifactId": "art-f646c997-ab5c-43fc-a9c5-e0cc71b8c021",
+      "versionId": "ver-c1b3926a-f4a6-4d70-a094-800ea3150623",
+      "versionNumber": 1,
+      "contentHash": "a5b011bce23a980a74f87d82ce0333d0220c2bb7f695e7fa94902a33c9f681bf",
+      "markdown": "# PRD：新用户在首次导入时流失：（修订）\n\n## 问题陈述\n新用户在首次导入时流失：Synthetic source for user revision\n来源：kb:survey-2026-q3#12、ticket:4411；置信度：medium\n\n## 需求\n- REQ-1 [must] 提供三种导入模板\n- REQ-2 [should] 导入失败时给出可操作的修复提示（绑定 KPI-1）\n\n## 衡量指标\n- KPI-1 首次导入成功率：7 天内完成首次导入的新用户 / 新注册用户\n"
+    },
+    "prdApproval": {
+      "status": "approved_current",
+      "gateId": "prd_gate-gate-1-review-8535c0ec04deeee2071edf30c1f5fbeb8c4a884d2dac94bdc07a1e88b4b16d36-r1",
+      "decidedBy": "u-ct06-pm",
+      "snapshot": {
+        "kind": "w029-prd-review",
+        "documentId": "3395c282-5c9e-4993-b4ae-758c5074a59b",
+        "reviewVersion": "591015630bdf77a2d675523346de3387fd7eb2b821ed8c154846e10762753bf5",
+        "prdDigest": "c5cc508da50fe0a62da06ce552540a69181f89c1ca8bbd5617af6e76b0c4b52f",
+        "contentHash": "a5b011bce23a980a74f87d82ce0333d0220c2bb7f695e7fa94902a33c9f681bf",
+        "sources": [
+          {
+            "stageId": "frame",
+            "outputId": "fad00960-718f-4542-9d39-b5257ba8ace1",
+            "outputDigest": "85bbb6fb0010edcb301b353494fae2d657e829c72db5fed6c38a298c6d352970",
+            "pinnedSkills": [
+              {
+                "stableId": "S064",
+                "version": "1.0.0"
+              }
+            ]
+          },
+          {
+            "stageId": "prioritize",
+            "outputId": "922f8991-251b-4fb6-8b2a-f0bf8c8df4fe",
+            "outputDigest": "90004cb8b8a369ee2604b43797097bdef0bab39501e2fdd9f8b68b65bc6060bc",
+            "pinnedSkills": [
+              {
+                "stableId": "S068",
+                "version": "1.0.0"
+              }
+            ]
+          },
+          {
+            "stageId": "draft",
+            "outputId": "01cd4fab-ae2e-4f7f-8752-d2dc03f45e05",
+            "outputDigest": "5b3bd14a51bd6eb93280f58d5ab5b895a467059083cda138a92e17b8c60b74fe",
+            "pinnedSkills": [
+              {
+                "stableId": "S067",
+                "version": "1.0.0"
+              }
+            ]
+          },
+          {
+            "stageId": "revise",
+            "outputId": "1b0565ca-6b27-47e2-a6a0-b32161e25d72",
+            "outputDigest": "ed09d28d81f440e847cc11440e1d231cec023cad22a2eab9e5f59b5130b04fa2",
+            "pinnedSkills": [
+              {
+                "stableId": "S067",
+                "version": "1.0.0"
+              }
+            ]
+          },
+          {
+            "stageId": "kpi",
+            "outputId": "2559f3ab-51fb-4e55-a04b-92f91c656033",
+            "outputDigest": "495b0fd4b4237d919a5264254ce89e06e32b20bb1eb9941684cf3312aa40f1f9",
+            "pinnedSkills": [
+              {
+                "stableId": "S162",
+                "version": "1.0.0"
+              }
+            ]
+          }
+        ]
+      },
+      "artifactId": "art-f646c997-ab5c-43fc-a9c5-e0cc71b8c021",
+      "versionId": "ver-c1b3926a-f4a6-4d70-a094-800ea3150623",
+      "versionNumber": 1,
+      "contentHash": "a5b011bce23a980a74f87d82ce0333d0220c2bb7f695e7fa94902a33c9f681bf",
+      "currentHeadVersion": 1
+    },
+    "crmItems": [],
+    "manualChecklist": [],
+    "deferredProposals": []
+  },
+  "unapproved": {
+    "versionId": "ver-d73580bd-08a9-4015-a11a-2508cf334e03",
+    "artifactId": "art-f646c997-ab5c-43fc-a9c5-e0cc71b8c021",
+    "contentHash": "149dfd17870ed50d279536ca68efafef0d27e92b3e31c6489bfb1fd18db2e2ec",
+    "versionNumber": 2
+  },
+  "approved": {
+    "instanceId": "cf21e411-a8ec-418f-a9a7-aee4b8b537e4",
+    "outcome": "complete",
+    "output": {
+      "kind": "prd",
+      "title": "Synthetic user-edited v2",
+      "problem": {
+        "claimId": "problem",
+        "text": "新用户在首次导入时流失：Synthetic source for user revision",
+        "evidenceRefs": [
+          "kb:survey-2026-q3#12",
+          "ticket:4411"
+        ],
+        "confidence": "medium"
+      },
+      "requirements": [
+        {
+          "id": "REQ-1",
+          "text": "提供三种导入模板 user-edit",
+          "priority": "must"
+        },
+        {
+          "id": "REQ-2",
+          "text": "导入失败时给出可操作的修复提示（绑定 KPI-1） user-edit",
+          "priority": "should"
+        }
+      ],
+      "metrics": [
+        {
+          "name": "KPI-1 首次导入成功率",
+          "definition": "7 天内完成首次导入的新用户 / 新注册用户"
+        }
+      ],
+      "digest": "6ef075b8bd5cd23f8c84d41e88960b9e12e49bfa0fa27764b846937107ecbd86"
+    },
+    "file": {
+      "artifactId": "art-f646c997-ab5c-43fc-a9c5-e0cc71b8c021",
+      "versionId": "ver-d73580bd-08a9-4015-a11a-2508cf334e03",
+      "versionNumber": 2,
+      "contentHash": "149dfd17870ed50d279536ca68efafef0d27e92b3e31c6489bfb1fd18db2e2ec",
+      "markdown": "# Synthetic user-edited v2\n\n## 问题陈述\n新用户在首次导入时流失：Synthetic source for user revision\n来源：kb:survey-2026-q3#12、ticket:4411；置信度：medium\n\n## 需求\n- REQ-1 [must] 提供三种导入模板 user-edit\n- REQ-2 [should] 导入失败时给出可操作的修复提示（绑定 KPI-1） user-edit\n\n## 衡量指标\n- KPI-1 首次导入成功率：7 天内完成首次导入的新用户 / 新注册用户\n"
+    },
+    "prdApproval": {
+      "status": "approved_current",
+      "gateId": "prd_gate-gate-1-review-6e0984186c7f81ac6a3922144574c8a513a44cd89f759f9a144b9f132921887b-r1",
+      "decidedBy": "u-ct06-pm",
+      "snapshot": {
+        "kind": "w029-prd-review",
+        "documentId": "cf21e411-a8ec-418f-a9a7-aee4b8b537e4",
+        "reviewVersion": "e571d2af3337603c71b62f56d279c486c0f35504c4315943c04b840bbb173f08",
+        "prdDigest": "6ef075b8bd5cd23f8c84d41e88960b9e12e49bfa0fa27764b846937107ecbd86",
+        "contentHash": "149dfd17870ed50d279536ca68efafef0d27e92b3e31c6489bfb1fd18db2e2ec",
+        "sources": [
+          {
+            "stageId": "frame",
+            "outputId": "fad00960-718f-4542-9d39-b5257ba8ace1",
+            "outputDigest": "85bbb6fb0010edcb301b353494fae2d657e829c72db5fed6c38a298c6d352970",
+            "pinnedSkills": [
+              {
+                "stableId": "S064",
+                "version": "1.0.0"
+              }
+            ]
+          },
+          {
+            "stageId": "prioritize",
+            "outputId": "922f8991-251b-4fb6-8b2a-f0bf8c8df4fe",
+            "outputDigest": "90004cb8b8a369ee2604b43797097bdef0bab39501e2fdd9f8b68b65bc6060bc",
+            "pinnedSkills": [
+              {
+                "stableId": "S068",
+                "version": "1.0.0"
+              }
+            ]
+          },
+          {
+            "stageId": "draft",
+            "outputId": "01cd4fab-ae2e-4f7f-8752-d2dc03f45e05",
+            "outputDigest": "5b3bd14a51bd6eb93280f58d5ab5b895a467059083cda138a92e17b8c60b74fe",
+            "pinnedSkills": [
+              {
+                "stableId": "S067",
+                "version": "1.0.0"
+              }
+            ]
+          },
+          {
+            "stageId": "revise",
+            "outputId": "1b0565ca-6b27-47e2-a6a0-b32161e25d72",
+            "outputDigest": "ed09d28d81f440e847cc11440e1d231cec023cad22a2eab9e5f59b5130b04fa2",
+            "pinnedSkills": [
+              {
+                "stableId": "S067",
+                "version": "1.0.0"
+              }
+            ]
+          },
+          {
+            "stageId": "kpi",
+            "outputId": "2559f3ab-51fb-4e55-a04b-92f91c656033",
+            "outputDigest": "495b0fd4b4237d919a5264254ce89e06e32b20bb1eb9941684cf3312aa40f1f9",
+            "pinnedSkills": [
+              {
+                "stableId": "S162",
+                "version": "1.0.0"
+              }
+            ]
+          },
+          {
+            "stageId": "user_edit",
+            "outputId": "ver-d73580bd-08a9-4015-a11a-2508cf334e03",
+            "outputDigest": "cc5040210023637ab424b0af711afdfc11679b32cc9acda603eec6ffcd5da11c",
+            "pinnedSkills": []
+          }
+        ]
+      },
+      "artifactId": "art-f646c997-ab5c-43fc-a9c5-e0cc71b8c021",
+      "versionId": "ver-d73580bd-08a9-4015-a11a-2508cf334e03",
+      "versionNumber": 2,
+      "contentHash": "149dfd17870ed50d279536ca68efafef0d27e92b3e31c6489bfb1fd18db2e2ec",
+      "currentHeadVersion": 2
+    },
+    "crmItems": [],
+    "manualChecklist": [],
+    "deferredProposals": []
+  },
+  "revision": {
+    "instanceId": "cf21e411-a8ec-418f-a9a7-aee4b8b537e4",
+    "orgId": "org-ct06-prd",
+    "workflowKey": "problem-to-prd",
+    "definitionVersion": 3,
+    "agentId": "agent-ct06-d003",
+    "agentVersionId": "agent-ct06-d003-v1",
+    "initiatorUserId": "u-ct06-pm",
+    "triggerKind": "manual",
+    "status": "succeeded",
+    "stateVersion": 17,
+    "reasonCode": null,
+    "goal": "Synthetic user-edited v2",
+    "stages": [
+      {
+        "stageId": "edit",
+        "title": "保存用户修订版本（尚未批准）",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [
+          {
+            "outputId": "3b0561c5-e54f-477b-81ae-34ef74043bdf",
+            "label": "用户修订已保存，未批准",
+            "href": "/workflows/runs/cf21e411-a8ec-418f-a9a7-aee4b8b537e4/result?output=3b0561c5-e54f-477b-81ae-34ef74043bdf"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T14:29:48.019Z",
+        "finishedAt": "2026-11-29T14:29:48.061Z"
+      },
+      {
+        "stageId": "prd_gate",
+        "title": "审阅并批准这一文件版本",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [
+          {
+            "outputId": "2cbdfb63-c813-4080-8b5a-cfb317eddd4d",
+            "label": "用户修订版本已审阅",
+            "href": "/workflows/runs/cf21e411-a8ec-418f-a9a7-aee4b8b537e4/result?output=2cbdfb63-c813-4080-8b5a-cfb317eddd4d"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T14:29:48.913Z",
+        "finishedAt": "2026-11-29T14:29:48.922Z"
+      },
+      {
+        "stageId": "persist",
+        "title": "核验批准版本回执",
+        "status": "succeeded",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [
+          {
+            "outputId": "5ec70e56-1326-41a6-9806-0b82b541cf52",
+            "label": "批准的修订版本回执",
+            "href": "/workflows/runs/cf21e411-a8ec-418f-a9a7-aee4b8b537e4/result?output=5ec70e56-1326-41a6-9806-0b82b541cf52"
+          }
+        ],
+        "reasonCode": null,
+        "startedAt": "2026-11-29T14:29:48.928Z",
+        "finishedAt": "2026-11-29T14:29:48.952Z"
+      }
+    ],
+    "openGate": null,
+    "effects": [
+      {
+        "effectKey": "user-revision-7e3fc28bead35c0dfba5f6e3f5228490c270197f2eab7a68cf6402c06636598c",
+        "stageId": "edit",
+        "capabilityCategory": "artifact.write",
+        "status": "finalized",
+        "initiatorUserId": "u-ct06-pm",
+        "agentId": "agent-ct06-d003",
+        "agentVersionId": "agent-ct06-d003-v1",
+        "skillVersion": null,
+        "gateId": null,
+        "finalizedAt": null
+      },
+      {
+        "effectKey": "approve-version-ver-d73580bd-08a9-4015-a11a-2508cf334e03",
+        "stageId": "persist",
+        "capabilityCategory": "artifact.write",
+        "status": "finalized",
+        "initiatorUserId": "u-ct06-pm",
+        "agentId": "agent-ct06-d003",
+        "agentVersionId": "agent-ct06-d003-v1",
+        "skillVersion": null,
+        "gateId": "prd_gate-gate-1-review-6e0984186c7f81ac6a3922144574c8a513a44cd89f759f9a144b9f132921887b-r1",
+        "finalizedAt": null
+      }
+    ],
+    "lastSeq": 17,
+    "viewerCapabilities": {
+      "canCancel": false,
+      "canRetryStage": false,
+      "canResume": false
+    },
+    "createdAt": "2026-11-29T14:29:47.999Z",
+    "updatedAt": "2026-11-29T14:29:48.957Z"
+  },
+  "scope": "real isolated HTTP/PG/ObjectStore; normal workflow admin publishes opt-in v3, same legitimate initiator reviewer policy; user-authored text, no new Skill/model execution"
+}

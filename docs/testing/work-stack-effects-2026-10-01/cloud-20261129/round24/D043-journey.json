@@ -1,0 +1,371 @@
+{
+  "roleRef": "D043",
+  "originalId": "human/43",
+  "candidateOnly": true,
+  "officialAgentInstalled": false,
+  "qualifiedSkill": false,
+  "nativeAgentSession": false,
+  "first": {
+    "artifactId": "4d2ef908-d538-4c5b-9eff-14e45e46a4ff",
+    "versionId": "02ff8d3e-f34f-4796-8fd8-f7057a59acc1",
+    "versionNumber": 1,
+    "contentHash": "11ab32b4812af08ec867102254307165b49f22f0135b8a8d240e544ecae3cb0e",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D043",
+      "originalId": "human/43",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D043/usability-observations",
+        "roleRef": "D043",
+        "version": "1.0.0",
+        "sourceDigest": "f566d6a3e35ed925807ee997af562f9e337980df136e5c0648e331136e6331db",
+        "adapterDigest": "1dadaca882ef117bb97709870469940c2e23e34b90262b949b6169ed41b220aa",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-x7-19f850d7-c9216df16840",
+      "actorId": "user-fullstack-member-x7-19f850d7-c9216df16840",
+      "input": {
+        "projectId": "project-fullstack-x7-19f850d7-c9216df16840",
+        "sourceProjectId": "project-fullstack-x7-19f850d7-c9216df16840",
+        "syntheticOnly": true,
+        "label": "synthetic-usability",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-x7-19f850d7-c9216df16840",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "participants": [
+          "p1",
+          "p2",
+          "p3"
+        ],
+        "issues": [
+          {
+            "id": "I1",
+            "severity": "major",
+            "sourceIds": [
+              "source-1"
+            ]
+          }
+        ],
+        "tasks": [
+          {
+            "id": "T1",
+            "observations": [
+              {
+                "participantId": "p1",
+                "outcome": "success",
+                "seconds": 30,
+                "issueIds": [
+                  "I1"
+                ]
+              },
+              {
+                "participantId": "p2",
+                "outcome": "success",
+                "seconds": 50,
+                "issueIds": []
+              },
+              {
+                "participantId": "p3",
+                "outcome": "failure",
+                "seconds": 120,
+                "issueIds": [
+                  "I1"
+                ]
+              }
+            ]
+          }
+        ],
+        "roleRef": "D043",
+        "executorVersion": "1.0.0",
+        "executorDigest": "f566d6a3e35ed925807ee997af562f9e337980df136e5c0648e331136e6331db"
+      },
+      "inputDigest": "32b9fbc641a52e2b3025c5b10b29b084f82e2456d97767e5778e33edc5f3953b",
+      "markdown": "# 可用性观察与证据（D043，合成、待复核）\n\n声明参与者 3 人；只汇总明确观察，不推断未观察行为。\n\n| 任务 | 成功 | 失败 | 未知/未观察 | 已知分母完成率 | 全样本完成率 | 缺失上下界 | 已计时成功中位秒 | 计时成功数 |\n|---|---|---|---|---|---|---|---|---|\n| T1 | 2 | 1 | 0 | 0.6667 | 0.6667 | 0.6667–0.6667 | 40 | 2 |\n\n问题证据：\n- I1：声明严重度 major；去重受影响参与者 2；来源 source-1\n\n成功计时缺失不补零，失败计时不混入成功中位数；同一参与者跨任务重复问题只计一次。上下界为缺失结果的算术边界，不是置信区间、群体推断或业务提升。严重度和证据由输入声明，未访谈、抓取或联系真人。\n",
+      "markdownDigest": "6b7d5f9d1710c558297660d81eb08e44989e8e99de2f1a84dff641e2cfc6d017",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T14:37:02.121Z"
+    }
+  },
+  "corrected": {
+    "artifactId": "2afec5ae-eb44-4344-9569-cd8ba204b597",
+    "versionId": "fa609da7-cdf1-40fd-ab0b-7431c8c1d3f4",
+    "versionNumber": 1,
+    "contentHash": "6ca5e4c3d6246eccacb22942c000a2705667ec3b0d9385de26c0488dd40db720",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D043",
+      "originalId": "human/43",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D043/usability-observations",
+        "roleRef": "D043",
+        "version": "1.0.0",
+        "sourceDigest": "f566d6a3e35ed925807ee997af562f9e337980df136e5c0648e331136e6331db",
+        "adapterDigest": "1dadaca882ef117bb97709870469940c2e23e34b90262b949b6169ed41b220aa",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-x7-19f850d7-c9216df16840",
+      "actorId": "user-fullstack-member-x7-19f850d7-c9216df16840",
+      "input": {
+        "projectId": "project-fullstack-x7-19f850d7-c9216df16840",
+        "sourceProjectId": "project-fullstack-x7-19f850d7-c9216df16840",
+        "syntheticOnly": true,
+        "label": "synthetic-usability",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-x7-19f850d7-c9216df16840",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "participants": [
+          "p1",
+          "p2",
+          "p3"
+        ],
+        "issues": [
+          {
+            "id": "I1",
+            "severity": "major",
+            "sourceIds": [
+              "source-1"
+            ]
+          }
+        ],
+        "tasks": [
+          {
+            "id": "T1",
+            "observations": [
+              {
+                "participantId": "p1",
+                "outcome": "success",
+                "seconds": 30,
+                "issueIds": [
+                  "I1"
+                ]
+              },
+              {
+                "participantId": "p2",
+                "outcome": "success",
+                "seconds": 50,
+                "issueIds": []
+              },
+              {
+                "participantId": "p3",
+                "outcome": "success",
+                "seconds": 120,
+                "issueIds": [
+                  "I1"
+                ]
+              }
+            ]
+          }
+        ],
+        "roleRef": "D043",
+        "executorVersion": "1.0.0",
+        "executorDigest": "f566d6a3e35ed925807ee997af562f9e337980df136e5c0648e331136e6331db"
+      },
+      "inputDigest": "d8b52f85423374b38fd6c69314a4c99570bf0ad8b9eccd98a0f117b1dc2caad8",
+      "markdown": "# 可用性观察与证据（D043，合成、待复核）\n\n声明参与者 3 人；只汇总明确观察，不推断未观察行为。\n\n| 任务 | 成功 | 失败 | 未知/未观察 | 已知分母完成率 | 全样本完成率 | 缺失上下界 | 已计时成功中位秒 | 计时成功数 |\n|---|---|---|---|---|---|---|---|---|\n| T1 | 3 | 0 | 0 | 1 | 1 | 1–1 | 50 | 3 |\n\n问题证据：\n- I1：声明严重度 major；去重受影响参与者 2；来源 source-1\n\n成功计时缺失不补零，失败计时不混入成功中位数；同一参与者跨任务重复问题只计一次。上下界为缺失结果的算术边界，不是置信区间、群体推断或业务提升。严重度和证据由输入声明，未访谈、抓取或联系真人。\n",
+      "markdownDigest": "611278184f86a175c7aa195f7b793e5d6f6895fe87a0ec68aa959432d593aef3",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T14:37:03.548Z"
+    }
+  },
+  "negative": {
+    "artifactId": "57d53367-4a0a-4d79-9b3b-4d969d0b08bd",
+    "versionId": "8391d520-714e-4d78-9312-cd8c2696cd61",
+    "versionNumber": 1,
+    "contentHash": "6c2300a158b50290dc30e83818baae3760e77b8e4973b05942c65654d4ec7db2",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D043",
+      "originalId": "human/43",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D043/usability-observations",
+        "roleRef": "D043",
+        "version": "1.0.0",
+        "sourceDigest": "f566d6a3e35ed925807ee997af562f9e337980df136e5c0648e331136e6331db",
+        "adapterDigest": "1dadaca882ef117bb97709870469940c2e23e34b90262b949b6169ed41b220aa",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-x7-19f850d7-c9216df16840",
+      "actorId": "user-fullstack-member-x7-19f850d7-c9216df16840",
+      "input": {
+        "projectId": "project-fullstack-x7-19f850d7-c9216df16840",
+        "sourceProjectId": "project-fullstack-x7-19f850d7-c9216df16840",
+        "syntheticOnly": true,
+        "label": "synthetic-usability",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-x7-19f850d7-c9216df16840",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "participants": [
+          "p1",
+          "p2",
+          "p3"
+        ],
+        "issues": [
+          {
+            "id": "I1",
+            "severity": "major",
+            "sourceIds": [
+              "source-1"
+            ]
+          }
+        ],
+        "tasks": [
+          {
+            "id": "T1",
+            "observations": [
+              {
+                "participantId": "p1",
+                "outcome": "success",
+                "seconds": 30,
+                "issueIds": [
+                  "I1"
+                ]
+              },
+              {
+                "participantId": "p2",
+                "outcome": "success",
+                "seconds": 50,
+                "issueIds": []
+              },
+              {
+                "participantId": "p3",
+                "outcome": "unknown",
+                "seconds": 120,
+                "issueIds": [
+                  "I1"
+                ]
+              }
+            ]
+          }
+        ],
+        "roleRef": "D043",
+        "executorVersion": "1.0.0",
+        "executorDigest": "f566d6a3e35ed925807ee997af562f9e337980df136e5c0648e331136e6331db"
+      },
+      "inputDigest": "8a2822ce02e9f5440199850f134bf098a2feb78ecda13f7fbf90cb0503a00f9b",
+      "markdown": "# 可用性观察与证据（D043，合成、待复核）\n\n声明参与者 3 人；只汇总明确观察，不推断未观察行为。\n\n| 任务 | 成功 | 失败 | 未知/未观察 | 已知分母完成率 | 全样本完成率 | 缺失上下界 | 已计时成功中位秒 | 计时成功数 |\n|---|---|---|---|---|---|---|---|---|\n| T1 | 2 | 0 | 1 | 1 | 未知 | 0.6667–1 | 40 | 2 |\n\n问题证据：\n- I1：声明严重度 major；去重受影响参与者 2；来源 source-1\n\n成功计时缺失不补零，失败计时不混入成功中位数；同一参与者跨任务重复问题只计一次。上下界为缺失结果的算术边界，不是置信区间、群体推断或业务提升。严重度和证据由输入声明，未访谈、抓取或联系真人。\n",
+      "markdownDigest": "af839b788245e41688bb48327cb2921d7a7667802bd3969aa684c078d9fb33e4",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T14:37:04.019Z"
+    }
+  },
+  "refused": {
+    "status": 403,
+    "body": {
+      "error": "forbidden",
+      "traceId": "6bbf600d-511f-4994-9dcb-049fb47de42f",
+      "reasonCode": "USABILITY_CANDIDATE_DENIED"
+    }
+  },
+  "audits": [
+    {
+      "actor_id": "user-fullstack-member-x7-19f850d7-c9216df16840",
+      "detail": {
+        "action": "usability-candidate-computed",
+        "roleRef": "D043",
+        "executor": {
+          "id": "work-stack/D043/usability-observations",
+          "kind": "repository-native-component",
+          "roleRef": "D043",
+          "version": "1.0.0",
+          "sourceDigest": "f566d6a3e35ed925807ee997af562f9e337980df136e5c0648e331136e6331db",
+          "adapterDigest": "1dadaca882ef117bb97709870469940c2e23e34b90262b949b6169ed41b220aa",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-x7-19f850d7-c9216df16840",
+        "versionId": "02ff8d3e-f34f-4796-8fd8-f7057a59acc1",
+        "contentHash": "11ab32b4812af08ec867102254307165b49f22f0135b8a8d240e544ecae3cb0e",
+        "inputDigest": "32b9fbc641a52e2b3025c5b10b29b084f82e2456d97767e5778e33edc5f3953b",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "02ff8d3e-f34f-4796-8fd8-f7057a59acc1",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-x7-19f850d7-c9216df16840",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-x7-19f850d7-c9216df16840",
+      "detail": {
+        "action": "usability-candidate-computed",
+        "roleRef": "D043",
+        "executor": {
+          "id": "work-stack/D043/usability-observations",
+          "kind": "repository-native-component",
+          "roleRef": "D043",
+          "version": "1.0.0",
+          "sourceDigest": "f566d6a3e35ed925807ee997af562f9e337980df136e5c0648e331136e6331db",
+          "adapterDigest": "1dadaca882ef117bb97709870469940c2e23e34b90262b949b6169ed41b220aa",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-x7-19f850d7-c9216df16840",
+        "versionId": "fa609da7-cdf1-40fd-ab0b-7431c8c1d3f4",
+        "contentHash": "6ca5e4c3d6246eccacb22942c000a2705667ec3b0d9385de26c0488dd40db720",
+        "inputDigest": "d8b52f85423374b38fd6c69314a4c99570bf0ad8b9eccd98a0f117b1dc2caad8",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "fa609da7-cdf1-40fd-ab0b-7431c8c1d3f4",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-x7-19f850d7-c9216df16840",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-x7-19f850d7-c9216df16840",
+      "detail": {
+        "action": "usability-candidate-computed",
+        "roleRef": "D043",
+        "executor": {
+          "id": "work-stack/D043/usability-observations",
+          "kind": "repository-native-component",
+          "roleRef": "D043",
+          "version": "1.0.0",
+          "sourceDigest": "f566d6a3e35ed925807ee997af562f9e337980df136e5c0648e331136e6331db",
+          "adapterDigest": "1dadaca882ef117bb97709870469940c2e23e34b90262b949b6169ed41b220aa",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-x7-19f850d7-c9216df16840",
+        "versionId": "8391d520-714e-4d78-9312-cd8c2696cd61",
+        "contentHash": "6c2300a158b50290dc30e83818baae3760e77b8e4973b05942c65654d4ec7db2",
+        "inputDigest": "8a2822ce02e9f5440199850f134bf098a2feb78ecda13f7fbf90cb0503a00f9b",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "8391d520-714e-4d78-9312-cd8c2696cd61",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-x7-19f850d7-c9216df16840",
+      "source": "prototype-run"
+    }
+  ],
+  "refreshSameVersion": true,
+  "scope": "real browser/API/PG/ArtifactStore; declared synthetic usability observations only; no population inference or real participants"
+}

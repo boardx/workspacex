@@ -1,0 +1,148 @@
+[stack-admission] load1=1.08 cores=5 perCore=0.22 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx1wzs31-0959581f-b50c54638c35 db=wsx_b50c54638c352e17410d compose=wsx-b50c54638c352e17410d pg=20131 redis=21131 api=24131 web=25131 sandbox=26131 model=27131 deep-agent=28131 asr=29131 vision=30131 loopback-sandbox=31131 mail=19131
+ Network wsx-b50c54638c352e17410d_default  Creating
+ Network wsx-b50c54638c352e17410d_default  Created
+ Container wsx-b50c54638c352e17410d-redis-1  Creating
+ Container wsx-b50c54638c352e17410d-postgres-1  Creating
+ Container wsx-b50c54638c352e17410d-minio-1  Creating
+ Container wsx-b50c54638c352e17410d-redis-1  Created
+ Container wsx-b50c54638c352e17410d-minio-1  Created
+ Container wsx-b50c54638c352e17410d-postgres-1  Created
+ Container wsx-b50c54638c352e17410d-redis-1  Starting
+ Container wsx-b50c54638c352e17410d-minio-1  Starting
+ Container wsx-b50c54638c352e17410d-postgres-1  Starting
+ Container wsx-b50c54638c352e17410d-minio-1  Started
+ Container wsx-b50c54638c352e17410d-redis-1  Started
+ Container wsx-b50c54638c352e17410d-postgres-1  Started
+ Container wsx-b50c54638c352e17410d-postgres-1  Waiting
+ Container wsx-b50c54638c352e17410d-minio-1  Waiting
+ Container wsx-b50c54638c352e17410d-redis-1  Waiting
+ Container wsx-b50c54638c352e17410d-redis-1  Healthy
+ Container wsx-b50c54638c352e17410d-minio-1  Healthy
+ Container wsx-b50c54638c352e17410d-postgres-1  Healthy
+[WebServer] (node:447113) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:447175) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:447208) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:447289) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:447301) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:447317) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:447330) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:447342) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:447379) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:447423) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:447435) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:447451) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:447503) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:447515) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:447531) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] 127.0.0.1:5432 - accepting connections
+[WebServer] (node:447591) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:447643) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:447659) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] [fullstack-fixture] recording thread=thread-466-31-0959581f-b50c54638c35 title=FULLSTACK_RECORDING_THREAD_31-0959581f-b50c54638c35
+[WebServer] [fullstack-fixture] db=wsx_b50c54638c352e17410d project=project-fullstack-31-0959581f-b50c54638c35 sentinel=FULLSTACK_SENTINEL_31-0959581f-b50c54638c35.md
+[WebServer] [workflow-runs-i18n-fixture] org=org-workflow-runs-31-0959581f-b50c54638c35 persisted=3 actorOwned=2 execution=not-tested
+[WebServer] [about-me-i18n-fixture] org=about-org-fullstack-31-0959581f-b50c54638c35 actor=consultant personal=2 accepted-by-promotion sources=2 canonical-executor extraction=disabled
+[WebServer] (node:448380) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:448392) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:448408) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] {"level":"info","msg":"instance telemetry disabled (kill_switch)","traceId":"instance-telemetry"}
+[WebServer] {"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+[WebServer] {"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+[WebServer] api listening on 24131
+[WebServer] {"level":"error","msg":"service uptime check: target reported down","traceId":"service-uptime-poll-worker","detail":{"raw":"fetch failed"}}
+[WebServer] platform skill catalog: org created, skills created=[pptx-create,docx-create,xlsx-create,pdf-create] alreadyExisted=[]
+[WebServer] fullstack test API listening on 24131; voice supplier LOCAL_PROTOCOL
+[WebServer] (node:448626) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer]   ▲ Next.js 14.2.15
+[WebServer]   - Experiments (use with caution):
+[WebServer]     · proxyTimeout
+[WebServer] 
+[WebServer]    Creating an optimized production build ...
+[WebServer] {"level":"error","msg":"service uptime check: target reported down","traceId":"service-uptime-poll-worker","detail":{"raw":"fetch failed"}}
+[WebServer] Failed to compile.
+[WebServer] 
+[WebServer] ./components/workflow/workflow-output-viewer.tsx
+[WebServer] Error: 
+[WebServer]   x The "use client" directive must be placed before other expressions. Move it to the top of the file to resolve this issue.
+[WebServer]    ,-[/workspace/workspacex/apps/web/components/workflow/workflow-output-viewer.tsx:1:1]
+[WebServer]  1 | import {PrdRevisionEditor} from "./prd-revision-editor";
+[WebServer]  2 | "use client";
+[WebServer]    : ^^^^^^^^^^^^^
+[WebServer]  3 | /**
+[WebServer]  4 |  * UC-WC-3 —— Workflow 实例产出页（PRD / 研究简报 / 数据需求说明）。
+[WebServer]  5 |  *
+[WebServer]    `----
+[WebServer] 
+[WebServer]   x You're importing a component that needs useEffect. It only works in a Client Component but none of its parents are marked with "use client", so they're Server Components by default.
+[WebServer]   | Learn more: https://nextjs.org/docs/getting-started/react-essentials
+[WebServer]   | 
+[WebServer]   | 
+[WebServer]     ,-[/workspace/workspacex/apps/web/components/workflow/workflow-output-viewer.tsx:7:1]
+[WebServer]   7 |  * `GET /workflow-instances/:id`（标题、阶段名、版本）。API 没有逐阶段产出正文的读路由，
+[WebServer]   8 |  * 所以运行面板的阶段产出链接落到这里，并在顶部标明「来自哪个阶段」。
+[WebServer]   9 |  */
+[WebServer]  10 | import { useCallback, useEffect, useState } from "react";
+[WebServer]     :                       ^^^^^^^^^
+[WebServer]  11 | import type { workContent } from "@repo/contracts";
+[WebServer]  12 | import type { z } from "zod";
+[WebServer]  13 | import { Badge } from "@/components/ui/badge";
+[WebServer]     `----
+[WebServer] 
+[WebServer]   x You're importing a component that needs useState. It only works in a Client Component but none of its parents are marked with "use client", so they're Server Components by default.
+[WebServer]   | Learn more: https://nextjs.org/docs/getting-started/react-essentials
+[WebServer]   | 
+[WebServer]   | 
+[WebServer]     ,-[/workspace/workspacex/apps/web/components/workflow/workflow-output-viewer.tsx:7:1]
+[WebServer]   7 |  * `GET /workflow-instances/:id`（标题、阶段名、版本）。API 没有逐阶段产出正文的读路由，
+[WebServer]   8 |  * 所以运行面板的阶段产出链接落到这里，并在顶部标明「来自哪个阶段」。
+[WebServer]   9 |  */
+[WebServer]  10 | import { useCallback, useEffect, useState } from "react";
+[WebServer]     :                                  ^^^^^^^^
+[WebServer]  11 | import type { workContent } from "@repo/contracts";
+[WebServer]  12 | import type { z } from "zod";
+[WebServer]  13 | import { Badge } from "@/components/ui/badge";
+[WebServer]     `----
+[WebServer] 
+[WebServer] Import trace for requested module:
+[WebServer] ./components/workflow/workflow-output-viewer.tsx
+[WebServer] ./app/workflows/runs/[instanceId]/result/page.tsx
+[WebServer] 
+[WebServer] 
+[WebServer] > Build failed because of webpack errors
+Error: Process from config.webServer was not able to start. Exit code: 1
+
+undefined
+/workspace/workspacex/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --config playwright.work-stack-r24.config.ts --max-failures=1
+[timing] bash docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round24/browser.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：2m39s
+  清理：3s
+  总计：2m42s
+[test-isolation] 零测试执行：Playwright webServer 启动失败。检查端口占用/服务就绪；这不是测试断言失败。

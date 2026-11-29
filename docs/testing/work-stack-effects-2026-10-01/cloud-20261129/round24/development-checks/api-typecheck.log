@@ -1,0 +1,11 @@
+
+> @repo/api@0.0.0 typecheck /workspace/workspacex/apps/api
+> tsc --noEmit
+
+tests/files/editorial-candidates-http.test.ts(56,11): error TS2339: Property 'editorials' does not exist on type '{ roleRef: "D044"; projectId: string; sourceProjectId: string; executorVersion: string; executorDigest: string; sources: { id: string; sourceProjectId: string; sourceRef: string; }[]; goals: ({ id: string; audience: string; stage: "discover"; minItems: number; } | { ...; })[]; items: { ...; }[]; capacity: { ...; }[]...'.
+tests/files/editorial-candidates-http.test.ts(60,9): error TS2339: Property 'editorials' does not exist on type '{ roleRef: "D044"; projectId: string; sourceProjectId: string; executorVersion: string; executorDigest: string; sources: { id: string; sourceProjectId: string; sourceRef: string; }[]; goals: ({ id: string; audience: string; stage: "discover"; minItems: number; } | { ...; })[]; items: { ...; }[]; capacity: { ...; }[]...'.
+tests/files/usability-candidates-http.test.ts(56,11): error TS2339: Property 'usabilitys' does not exist on type '{ roleRef: "D043"; projectId: string; sourceProjectId: string; executorVersion: string; executorDigest: string; sources: { id: string; sourceProjectId: string; sourceRef: string; }[]; participants: string[]; issues: { ...; }[]; tasks: { ...; }[]; syntheticOnly: boolean; label: string; }'.
+tests/files/usability-candidates-http.test.ts(60,9): error TS2339: Property 'usabilitys' does not exist on type '{ roleRef: "D043"; projectId: string; sourceProjectId: string; executorVersion: string; executorDigest: string; sources: { id: string; sourceProjectId: string; sourceRef: string; }[]; participants: string[]; issues: { ...; }[]; tasks: { ...; }[]; syntheticOnly: boolean; label: string; }'.
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL  @repo/api@0.0.0 typecheck: `tsc --noEmit`
+Exit status 2

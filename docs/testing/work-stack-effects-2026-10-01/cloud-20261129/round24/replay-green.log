@@ -1,0 +1,42 @@
+[stack-admission] load1=1.01 cores=5 perCore=0.20 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx1xn2ou-43ca6b2e-eef9373491ff db=wsx_eef9373491ff06b51870 compose=wsx-eef9373491ff06b51870 pg=20004 redis=21004 api=24004 web=25004 sandbox=26004 model=27004 deep-agent=28004 asr=29004 vision=30004 loopback-sandbox=31004 mail=19004
+ Network wsx-eef9373491ff06b51870_default  Creating
+ Network wsx-eef9373491ff06b51870_default  Created
+ Container wsx-eef9373491ff06b51870-minio-1  Creating
+ Container wsx-eef9373491ff06b51870-postgres-1  Creating
+ Container wsx-eef9373491ff06b51870-redis-1  Creating
+ Container wsx-eef9373491ff06b51870-redis-1  Created
+ Container wsx-eef9373491ff06b51870-minio-1  Created
+ Container wsx-eef9373491ff06b51870-postgres-1  Created
+ Container wsx-eef9373491ff06b51870-redis-1  Starting
+ Container wsx-eef9373491ff06b51870-postgres-1  Starting
+ Container wsx-eef9373491ff06b51870-minio-1  Starting
+ Container wsx-eef9373491ff06b51870-minio-1  Started
+ Container wsx-eef9373491ff06b51870-postgres-1  Started
+ Container wsx-eef9373491ff06b51870-redis-1  Started
+ Container wsx-eef9373491ff06b51870-minio-1  Waiting
+ Container wsx-eef9373491ff06b51870-redis-1  Waiting
+ Container wsx-eef9373491ff06b51870-postgres-1  Waiting
+ Container wsx-eef9373491ff06b51870-redis-1  Healthy
+ Container wsx-eef9373491ff06b51870-minio-1  Healthy
+ Container wsx-eef9373491ff06b51870-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] selection is DB-free (tests/support/db-free-tests.ts); skipping database setup
+ ✓ tests/work-content/prd-revision-replay.test.ts (1 test) 23ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  14:26:47
+   Duration  1.09s (transform 561ms, setup 16ms, collect 344ms, tests 23ms, environment 0ms, prepare 73ms)
+
+JSON report written to /tmp/workspacex-r24-replay-green-summary.json
+[timing] bash /tmp/workspacex-r24-replay-check.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：12s
+  清理：1s
+  总计：12s

@@ -1,0 +1,56 @@
+[stack-admission] load1=1.87 cores=5 perCore=0.37 running=0/2
+[test-isolation] id=run-mx1xlt5n-0e6a615f-a33d4603b680 db=wsx_a33d4603b68073f6be40 compose=wsx-a33d4603b68073f6be40 pg=20827 redis=21827 api=24827 web=25827 sandbox=26827 model=27827 deep-agent=28827 asr=29827 vision=30827 loopback-sandbox=31827 mail=19827
+ Network wsx-a33d4603b68073f6be40_default  Creating
+ Network wsx-a33d4603b68073f6be40_default  Created
+ Container wsx-a33d4603b68073f6be40-minio-1  Creating
+ Container wsx-a33d4603b68073f6be40-redis-1  Creating
+ Container wsx-a33d4603b68073f6be40-postgres-1  Creating
+ Container wsx-a33d4603b68073f6be40-redis-1  Created
+ Container wsx-a33d4603b68073f6be40-minio-1  Created
+ Container wsx-a33d4603b68073f6be40-postgres-1  Created
+ Container wsx-a33d4603b68073f6be40-redis-1  Starting
+ Container wsx-a33d4603b68073f6be40-postgres-1  Starting
+ Container wsx-a33d4603b68073f6be40-minio-1  Starting
+ Container wsx-a33d4603b68073f6be40-postgres-1  Started
+ Container wsx-a33d4603b68073f6be40-redis-1  Started
+ Container wsx-a33d4603b68073f6be40-minio-1  Started
+ Container wsx-a33d4603b68073f6be40-redis-1  Waiting
+ Container wsx-a33d4603b68073f6be40-postgres-1  Waiting
+ Container wsx-a33d4603b68073f6be40-minio-1  Waiting
+ Container wsx-a33d4603b68073f6be40-redis-1  Healthy
+ Container wsx-a33d4603b68073f6be40-minio-1  Healthy
+ Container wsx-a33d4603b68073f6be40-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] selection is DB-free (tests/support/db-free-tests.ts); skipping database setup
+ ❯ tests/work-content/prd-revision-replay.test.ts (1 test | 1 failed) 20ms
+   × finalized edit effect replays after lost stage output without duplicating or rejecting its own file version 19ms
+     → PRD_REVISION_SOURCE_DENIED_OR_STALE
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/work-content/prd-revision-replay.test.ts > finalized edit effect replays after lost stage output without duplicating or rejecting its own file version
+Error: PRD_REVISION_SOURCE_DENIED_OR_STALE
+ ❯ work src/infrastructure/workflow/prd-revision-graph.ts:36:255
+
+ ❯ tests/work-content/prd-revision-replay.test.ts:33:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  14:25:49
+   Duration  1.00s (transform 514ms, setup 11ms, collect 265ms, tests 20ms, environment 0ms, prepare 68ms)
+
+JSON report written to /tmp/workspacex-r24-replay-red-summary.json
+undefined
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: vitest run tests/work-content/prd-revision-replay.test.ts --maxWorkers=1 --minWorkers=1 --reporter=default --reporter=json --outputFile=/tmp/workspacex-r24-replay-red-summary.json
+[timing] bash /tmp/workspacex-r24-replay-check.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：13s
+  清理：1s
+  总计：13s
