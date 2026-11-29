@@ -1,6 +1,12 @@
 import {SupplyCandidatesController} from './interface/controllers/supply-candidates.controller';
+import {ProcurementCandidatesController} from './interface/controllers/procurement-candidates.controller';
+import {FinanceCandidatesController} from './interface/controllers/finance-candidates.controller';
 import {SUPPLY_CANDIDATES} from './application/supply-candidates/ports';
+import {PROCUREMENT_CANDIDATES} from './application/procurement-candidates/ports';
+import {FINANCE_CANDIDATES} from './application/finance-candidates/ports';
 import {PgSupplyCandidates} from './infrastructure/work-content/pg-supply-candidates';
+import {PgProcurementCandidates} from './infrastructure/work-content/pg-procurement-candidates';
+import {PgFinanceCandidates} from './infrastructure/work-content/pg-finance-candidates';
 import {ComplianceCandidatesController} from './interface/controllers/compliance-candidates.controller';
 import {COMPLIANCE_CANDIDATES} from './application/compliance-candidates/ports';
 import {PgComplianceCandidates} from './infrastructure/work-content/pg-compliance-candidates';
@@ -1323,6 +1329,8 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     ReconciliationCandidatesController,
     ComplianceCandidatesController,
     SupplyCandidatesController,
+    ProcurementCandidatesController,
+    FinanceCandidatesController,
     GovernanceCandidatesController,
     AgentStarterImportController,
     OfficialRoleUpgradeController,
@@ -1445,6 +1453,8 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
   ],
   providers: [
     {provide:SUPPLY_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgSupplyCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
+    {provide:FINANCE_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgFinanceCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
+    {provide:PROCUREMENT_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgProcurementCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:COMPLIANCE_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgComplianceCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:RECONCILIATION_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgReconciliationCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:GRANT_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgGrantCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},

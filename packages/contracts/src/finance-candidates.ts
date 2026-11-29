@@ -1,0 +1,14 @@
+import {z} from 'zod';
+export const Role=z.literal('D031');
+const id=z.string().regex(/^[A-Za-z0-9_-]{1,80}$/),hash=z.string().regex(/^[a-f0-9]{64}$/),money=z.number().int().min(0).max(100000000),quantity=z.number().int().min(0).max(1000000);
+const Source=z.object({id,sourceProjectId:id,sourceRef:z.string().regex(/^synthetic:[A-Za-z0-9:_-]{1,100}$/)}).strict();
+const base={projectId:id,sourceProjectId:id,syntheticOnly:z.literal(true),label:id,currency:z.enum(['CNY','USD','EUR']),sources:z.array(Source).min(1).max(100)};
+const Plan=z.object({quantity,unitPrice:money,unitCost:money,fixedCost:money}).strict();
+export const BusinessInput=z.object({...base,budget:Plan,actual:z.object({quantity:quantity.nullable(),unitPrice:money.nullable(),unitCost:money.nullable(),fixedCost:money.nullable()}).strict()}).strict();
+export const Input=BusinessInput.extend({roleRef:Role,executorVersion:z.string(),executorDigest:hash}).strict();
+export const Executor=z.object({id:z.string(),roleRef:Role,version:z.string(),sourceDigest:hash,adapterDigest:hash,dependencyLockDigest:hash,kind:z.literal('repository-native-component'),skillQualification:z.literal('NOT_A_QUALIFIED_SKILL')}).strict();
+export const executor:z.infer<typeof Executor>={id:'work-stack/D031/profit-bridge',roleRef:'D031',version:'1.0.0',sourceDigest:'6976def4a05213e9690780f6e0a87fdfe4042fcb051f71adea306abfb74f6626',adapterDigest:'70cd7322f061dbcbedb4fd011e21e382f7164da24949bb50690fee0020831d8d',dependencyLockDigest:'bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1',kind:'repository-native-component',skillQualification:'NOT_A_QUALIFIED_SKILL'};
+export const Run=z.object({schemaVersion:z.literal(1),roleRef:Role,originalId:z.literal('human/31'),qualification:z.literal('CANDIDATE_NOT_INSTALLED_OR_QUALIFIED'),executor:Executor,projectId:id,actorId:z.string(),input:Input,inputDigest:hash,markdown:z.string(),markdownDigest:hash,reviewRequired:z.literal(true),sourceVerification:z.literal('DECLARED_SYNTHETIC_FIELDS_ONLY'),createdAt:z.string().datetime()}).strict().superRefine((r,c)=>{if(r.projectId!==r.input.projectId||r.input.executorVersion!==r.executor.version||r.input.executorDigest!==r.executor.sourceDigest||JSON.stringify(r.executor)!==JSON.stringify(executor))c.addIssue({code:z.ZodIssueCode.custom,message:'candidate_coordinate_mismatch'});});
+export const Receipt=z.object({artifactId:z.string(),versionId:z.string(),versionNumber:z.number().int(),contentHash:hash,run:Run}).strict();
+export const ErrorCode=z.enum(['FINANCE_CANDIDATE_DENIED','FINANCE_CANDIDATE_NOT_FOUND','FINANCE_CANDIDATE_INVALID','FINANCE_CANDIDATE_STORAGE_UNAVAILABLE']);
+export const operations={create:{method:'POST',path:'/projects/:projectId/finance-candidates/runs',in:Input,out:Receipt},read:{method:'GET',path:'/projects/:projectId/finance-candidates/runs/:versionId',out:Receipt}} as const;

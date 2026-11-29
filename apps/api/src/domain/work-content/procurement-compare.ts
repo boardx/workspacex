@@ -1,0 +1,10 @@
+import {BusinessInput} from '@repo/contracts/procurement-candidates';
+import {createHash} from 'node:crypto';
+/** Mandatory declared evidence before like-for-like total cost; no award or supplier contact. */
+export function compareProcurement(raw:unknown){const input=BusinessInput.parse(raw);
+ if(input.sourceProjectId!==input.projectId||input.sources.some(s=>s.sourceProjectId!==input.projectId))throw Error('DECLARED_SCOPE_REFUSED');
+ if(new Set(input.sources.map(s=>s.id)).size!==input.sources.length||new Set(input.quotes.map(q=>q.supplierId)).size!==input.quotes.length)throw Error('DUPLICATE_SOURCE_OR_SUPPLIER');
+ const rows=input.quotes.map(q=>{const reasons:string[]=[];if(q.mandatoryEvidence===false)reasons.push('mandatory-evidence-failed');if(q.leadDays!==null&&q.leadDays>input.maxLeadDays)reasons.push('delivery-too-late');const incomplete=q.mandatoryEvidence===null||q.unitPrice===null||q.freight===null||q.leadDays===null;const status=reasons.length?'ineligible':incomplete?'needs-evidence':'eligible-declared';const total=q.unitPrice===null||q.freight===null?null:q.unitPrice*input.quantity+q.freight;return {supplierId:q.supplierId,status,reasons,total,leadDays:q.leadDays};});
+ const eligible=rows.filter(q=>q.status==='eligible-declared');const minimum=eligible.length?Math.min(...eligible.map(q=>q.total!)):null;const shortlist=eligible.filter(q=>q.total===minimum).map(q=>q.supplierId).sort();
+ const markdown=`# 采购条件与成本比较（D034，合成、待复核）\n\n${input.label}；币种 ${input.currency}；数量 ${input.quantity}；最长交期 ${input.maxLeadDays} 日。金额为最小货币单位，同规格同币种声明报价，合计=单价×数量+运费。\n\n| 供应商 | 状态 | 声明总成本 | 交期 | 排除原因 |\n|---|---|---|---|---|\n`+rows.map(q=>`| ${q.supplierId} | ${q.status} | ${q.total??'未知'} | ${q.leadDays??'未知'} | ${q.reasons.join(',')||'—'} |`).join('\n')+`\n\n满足已声明条件的最低成本待复核集合：${shortlist.join(', ')||'无'}。`+(rows.some(q=>q.status==='needs-evidence')?' 存在资料不全报价，不能据此宣称全体最优。':'')+'\n不是授标、正式资质审核或采购指令；不读取外部供应商、不发邮件、不创建PO。\n';
+ return {rows,shortlist,minimum,humanReviewRequired:true,sideEffects:[],markdown,contentHash:createHash('sha256').update(markdown).digest('hex')};}
