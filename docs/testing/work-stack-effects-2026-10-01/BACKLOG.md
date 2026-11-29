@@ -343,3 +343,6 @@ D005产品正向仍有工程接线缺口：setToolWhitelist只有PUT契约、没
 辅助修复限于可复现的CreditConsumptionError→泛503错误分类：现在透传实际payer/402，原模型失败仍503，原准入/扣费/个人fallback限制均不改。旧七条503未逐条恢复历史DB，辅助uptime down本轮仍出现，不宣称全部修复。64目录角色/200Skills、工程D001–D060、83打包/27suite/1subject、库存0PASS/55FAIL/28BLOCKED/117NOT_IMPLEMENTED与S003/S169逐版本资格不变；未扩大官方已验证角色覆盖、未证明真实模型质量。
 
 全部代码与原始命令/退出码、5份trace/PNG、Playwright JSON、版本/账务快照、402/200响应及hash见[round6证据附件](cloud-20261129/round6/README.md)。本地代码增量可审查，**不可发布**；最终证据提交不改受测运行源码，自有隔离栈清理、tsconfig复原，未推送/合并远端/部署，未动Mac或恢复AIDT。
+
+
+CLOUD-R6 本地集成纠正：将本轮“不合并”过窄理解成“不合并远端”，曾创建本地merge 6fbe91563。已用显式revert `d5b529db0cb66dfa58f644739bf1e13f17a60327`撤销该集成的6个无关测试文件变化，恢复到保存be612a1对应字节，保留全部历史/R6增量，未reset/推送/远端合并。最终apps/packages相对受测62b703619差异仅这6个未运行的无关上游测试；R6运行源码及本轮测试hash完全未变。19组件/5浏览器证据明确归属62b703619，不声称最终整个树额外跑过这些上游测试。原上游仍核对为a866b9ff8；本轮首增量及下一动作不变。

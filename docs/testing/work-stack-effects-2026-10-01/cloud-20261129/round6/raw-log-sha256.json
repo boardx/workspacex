@@ -10,5 +10,6 @@
   "workspacex-r6-web-lint.log": "96a849938579b3b303bbab48ff54401264b9e8dde4084407041814dbdff179e5",
   "workspacex-r6-list.log": "bd789fa67a333d489aa2fd306acaad365a0cdfc7480861cabbaceb8e02053aad",
   "workspacex-r6-inventory.log": "4d8ea64f4063cd124763fe3c557358524d592c9605107e805775a7c0e1167507",
-  "workspacex-r6-browser.log": "8c87f12f0e93a2bf19a7e19d1df264bd6acea96580171e19d63dbde96604a11e"
+  "workspacex-r6-browser.log": "8c87f12f0e93a2bf19a7e19d1df264bd6acea96580171e19d63dbde96604a11e",
+  "workspacex-r6-upstream-revert.log": "9858fef70bca377c4f10b6c4d5a11b0dd93007926f8851d75dadae6f893be5af"
 }

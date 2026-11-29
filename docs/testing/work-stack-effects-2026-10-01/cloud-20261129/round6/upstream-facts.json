@@ -11,5 +11,16 @@
     "apps/web/tests/ui/aidt-s2-completion-gate.test.tsx",
     "apps/web/tests/ui/project-aidt.test.tsx"
   ],
-  "localMerge": "6fbe915635bbf9d1e5578d7fa3e955e04af8650f"
+  "localMerge": "6fbe915635bbf9d1e5578d7fa3e955e04af8650f",
+  "localMergeRevertedBy": "d5b529db0cb66dfa58f644739bf1e13f17a60327",
+  "reason": "Honor no-merge instruction literally; preserve history and restore the six unrelated upstream tests to saved head.",
+  "restoredUpstreamPathsToSavedHead": true,
+  "remainingDiffFromTestedCodeOnlyUnrelatedUpstreamTests": [
+    "apps/api/tests/auth/kg-accounting-forwarding.test.ts",
+    "apps/api/tests/auth/stage-two-audio-admission.test.ts",
+    "apps/api/tests/whiteboard/collaboration-repository-guard.test.ts",
+    "apps/web/tests/chat/run-progress-butterfly.test.tsx",
+    "apps/web/tests/ui/aidt-s2-completion-gate.test.tsx",
+    "apps/web/tests/ui/project-aidt.test.tsx"
+  ]
 }

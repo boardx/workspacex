@@ -42,6 +42,11 @@ node docs/testing/work-stack-effects-2026-10-01/skills-all/generate-inventory.mj
 
 真实MCP组件19/19包括升级后的通用fixture审计测试；协议fixture serverId=mcp-crm-readonly对应mcp:crm-readonly.lookup_account，既有审计测试沿用mcp-native别名（mcp:native.lookup_account），两者复用同一PG只读连接器。审计测试不是官方D005，既有fixture授权未移植。工具结果读回由真实PG断言证明，未假造CRM文件/工具回执。
 
-原始5份trace、PNG和Playwright JSON在browser及browser-summary.json；snapshots保存workflow资格/账务/版本/输出和新402/200响应。最终命令/用例终态在commands-and-cases.json，原/tmp日志hash与规范化副本分别保存。tested-source-sha256.json及最终diff核对受测源码未改；SHA256SUMS覆盖全部附件（自身除外）。自有Docker栈已清理、docker ps为空，Next生成tsconfig include已复原；最终只提交证据/说明。没有推送、合并远端、部署、真实CRM、生产凭据、付费模型或官方角色权限变更。
+原始5份trace、PNG和Playwright JSON在browser及browser-summary.json；snapshots保存workflow资格/账务/版本/输出和新402/200响应。最终命令/用例终态在commands-and-cases.json，原/tmp日志hash与规范化副本分别保存。tested-source-sha256.json及最终diff核对受测源码未改；SHA256SUMS覆盖全部附件（自身除外）。自有Docker栈已清理、docker ps为空，Next生成tsconfig include已复原；证据提交后另以显式revert恢复六个无关上游测试，运行源码及本轮用例未变（见下）。没有推送、合并远端、部署、真实CRM、生产凭据、付费模型或官方角色权限变更。
 
 范围：**首个增量完成；D005产品MCP查询完整链未完成，仍不可据此发布。** 下一可逆开发是补既有setToolWhitelist服务/真实UI、注册/独立审核与最小作用域绑定，以及仅在隔离测试组合根注入本地SDK连接器，再通过D005入口取得实际结果/来源/产物/审计/刷新同链。D003/W001角色设计不变；S003逐版本G5、S169、真实质量、辅助uptime及发布前复核继续按唯一BACKLOG，不因本轮19+5技术通过扩大64/200完成率。
+
+
+## 本地上游集成纠正
+
+本轮“不合并”最初被过窄理解为“不合并远端”，产生了本地merge 6fbe91563。已承认并用显式revert **d5b529db0cb66dfa58f644739bf1e13f17a60327** 撤销其文件变化，保留全部历史和R6增量；不reset或覆盖其他工作。六个上游测试逐字恢复保存be612a1的版本，GitHub上游仍仅只读核对/fetch，未推送、未远端合并。最终与受测62b703619相比，apps/packages差异恰好仅这六个未被R6用例调用的无关测试文件；受测运行源码和R6测试逐一hash不变，故不冒称最终整个commit树已重跑所有测试。原19组件/5浏览器明确归属于62b703619。upstream-facts.json及原始revert日志记录完整纠正证据。
