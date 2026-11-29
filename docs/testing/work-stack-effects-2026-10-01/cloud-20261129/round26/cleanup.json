@@ -1,0 +1,12 @@
+{
+  "activeOwnedBuildAndTestProcesses": [],
+  "runningContainers": [],
+  "removedOwnIdlePaths": [
+    "apps/web/.next-work-stack-browser",
+    "/workspace/.tooling/cache/workspacex-r26-next-cache"
+  ],
+  "tsconfigGeneratedIncludeRestoredExactly": true,
+  "protectedOriginalBranch": "12390756e732057dd459030f4bd5ba6fe3614e76",
+  "sourceInvarianceToFinalFreeze": true,
+  "scope": "Own completed R26 builds only; unknown files/processes untouched; no Mac/push/merge/deploy/production permissions/paid resources/real tenant/data migration/AIDT changes"
+}

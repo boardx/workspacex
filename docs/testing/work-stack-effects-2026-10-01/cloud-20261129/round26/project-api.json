@@ -1,0 +1,23 @@
+{
+  "first": {
+    "id": "prj-bec11ab8-4cf6-4b17-816e-79d0b4a2618b",
+    "kind": "workshop",
+    "status": "active",
+    "provenanceEventId": "1507c12c-5e51-4281-9954-e8c1c17d1c9e"
+  },
+  "audits": [
+    {
+      "id": "1507c12c-5e51-4281-9954-e8c1c17d1c9e",
+      "type": "project-created",
+      "actor_id": "admin",
+      "target_kind": "project",
+      "target_id": "prj-bec11ab8-4cf6-4b17-816e-79d0b4a2618b",
+      "detail": {
+        "kind": "workshop",
+        "creationFingerprint": "e6cb16c6eb20ef7d7fca7c289f798d0635d42e2c842f1f35167c4e598d0b9331"
+      }
+    }
+  ],
+  "replaySame": true,
+  "scope": "real HTTP/PG existing shared enum; actual atomic audit, no migration or fake id"
+}

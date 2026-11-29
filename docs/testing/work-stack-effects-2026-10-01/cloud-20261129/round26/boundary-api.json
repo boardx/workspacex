@@ -1,0 +1,1068 @@
+{
+  "a": {
+    "projection": {
+      "instanceId": "48d38289-fbe5-47e0-8b3b-5181026f0591",
+      "orgId": "org-ct06-prd",
+      "workflowKey": "problem-to-prd",
+      "definitionVersion": 2,
+      "agentId": "agent-ct06-d003",
+      "agentVersionId": "agent-ct06-d003-v1",
+      "initiatorUserId": "u-ct06-pm",
+      "triggerKind": "manual",
+      "status": "succeeded",
+      "stateVersion": 62,
+      "reasonCode": null,
+      "goal": "R26 synthetic exact source A",
+      "stages": [
+        {
+          "stageId": "intake",
+          "title": "intake",
+          "status": "succeeded",
+          "attempt": 1,
+          "pinnedSkills": [],
+          "outputs": [
+            {
+              "outputId": "5d23bf53-3b7a-4d52-908f-f1165bc93ee8",
+              "label": "W029/intake",
+              "href": "/workflows/runs/48d38289-fbe5-47e0-8b3b-5181026f0591/result?output=5d23bf53-3b7a-4d52-908f-f1165bc93ee8"
+            }
+          ],
+          "reasonCode": null,
+          "startedAt": "2026-11-29T16:03:01.056Z",
+          "finishedAt": "2026-11-29T16:03:01.074Z"
+        },
+        {
+          "stageId": "frame",
+          "title": "frame",
+          "status": "succeeded",
+          "attempt": 1,
+          "pinnedSkills": [
+            {
+              "stageId": "frame",
+              "stableId": "S064",
+              "version": "1.0.0"
+            }
+          ],
+          "outputs": [
+            {
+              "outputId": "aa34bf22-035a-418a-9861-ff1f3494f593",
+              "label": "W029/frame",
+              "href": "/workflows/runs/48d38289-fbe5-47e0-8b3b-5181026f0591/result?output=aa34bf22-035a-418a-9861-ff1f3494f593"
+            }
+          ],
+          "reasonCode": null,
+          "startedAt": "2026-11-29T16:03:01.084Z",
+          "finishedAt": "2026-11-29T16:03:01.120Z"
+        },
+        {
+          "stageId": "frame_gate",
+          "title": "frame_gate",
+          "status": "succeeded",
+          "attempt": 1,
+          "pinnedSkills": [],
+          "outputs": [
+            {
+              "outputId": "4779c750-2037-4e98-a8c3-d6ec5fb87df5",
+              "label": "W029/frame_gate",
+              "href": "/workflows/runs/48d38289-fbe5-47e0-8b3b-5181026f0591/result?output=4779c750-2037-4e98-a8c3-d6ec5fb87df5"
+            }
+          ],
+          "reasonCode": null,
+          "startedAt": "2026-11-29T16:03:01.892Z",
+          "finishedAt": "2026-11-29T16:03:01.899Z"
+        },
+        {
+          "stageId": "map",
+          "title": "map",
+          "status": "succeeded",
+          "attempt": 1,
+          "pinnedSkills": [
+            {
+              "stageId": "map",
+              "stableId": "S065",
+              "version": "1.0.0"
+            }
+          ],
+          "outputs": [
+            {
+              "outputId": "fd620f89-d636-4f84-8960-90be6835a71d",
+              "label": "W029/map",
+              "href": "/workflows/runs/48d38289-fbe5-47e0-8b3b-5181026f0591/result?output=fd620f89-d636-4f84-8960-90be6835a71d"
+            }
+          ],
+          "reasonCode": null,
+          "startedAt": "2026-11-29T16:03:01.912Z",
+          "finishedAt": "2026-11-29T16:03:01.961Z"
+        },
+        {
+          "stageId": "target_gate",
+          "title": "target_gate",
+          "status": "succeeded",
+          "attempt": 1,
+          "pinnedSkills": [],
+          "outputs": [
+            {
+              "outputId": "a9241b3f-2157-442f-9e17-b9c279a9b44c",
+              "label": "W029/target_gate",
+              "href": "/workflows/runs/48d38289-fbe5-47e0-8b3b-5181026f0591/result?output=a9241b3f-2157-442f-9e17-b9c279a9b44c"
+            }
+          ],
+          "reasonCode": null,
+          "startedAt": "2026-11-29T16:03:02.006Z",
+          "finishedAt": "2026-11-29T16:03:02.013Z"
+        },
+        {
+          "stageId": "solutions_fill",
+          "title": "solutions_fill",
+          "status": "succeeded",
+          "attempt": 1,
+          "pinnedSkills": [
+            {
+              "stageId": "solutions_fill",
+              "stableId": "S065",
+              "version": "1.0.0"
+            }
+          ],
+          "outputs": [
+            {
+              "outputId": "7c52e888-10db-4809-a841-775edc5c609a",
+              "label": "W029/solutions_fill",
+              "href": "/workflows/runs/48d38289-fbe5-47e0-8b3b-5181026f0591/result?output=7c52e888-10db-4809-a841-775edc5c609a"
+            }
+          ],
+          "reasonCode": null,
+          "startedAt": "2026-11-29T16:03:02.032Z",
+          "finishedAt": "2026-11-29T16:03:02.091Z"
+        },
+        {
+          "stageId": "estimate",
+          "title": "estimate",
+          "status": "succeeded",
+          "attempt": 1,
+          "pinnedSkills": [],
+          "outputs": [
+            {
+              "outputId": "10db1e5b-d76e-491b-a397-07d8be87791e",
+              "label": "W029/estimate",
+              "href": "/workflows/runs/48d38289-fbe5-47e0-8b3b-5181026f0591/result?output=10db1e5b-d76e-491b-a397-07d8be87791e"
+            }
+          ],
+          "reasonCode": null,
+          "startedAt": "2026-11-29T16:03:02.098Z",
+          "finishedAt": "2026-11-29T16:03:02.107Z"
+        },
+        {
+          "stageId": "prioritize",
+          "title": "prioritize",
+          "status": "succeeded",
+          "attempt": 1,
+          "pinnedSkills": [
+            {
+              "stageId": "prioritize",
+              "stableId": "S068",
+              "version": "1.0.0"
+            }
+          ],
+          "outputs": [
+            {
+              "outputId": "7fb287c7-d268-4349-b6a8-aad1966758bd",
+              "label": "W029/prioritize",
+              "href": "/workflows/runs/48d38289-fbe5-47e0-8b3b-5181026f0591/result?output=7fb287c7-d268-4349-b6a8-aad1966758bd"
+            }
+          ],
+          "reasonCode": null,
+          "startedAt": "2026-11-29T16:03:02.113Z",
+          "finishedAt": "2026-11-29T16:03:02.149Z"
+        },
+        {
+          "stageId": "solution_gate",
+          "title": "solution_gate",
+          "status": "succeeded",
+          "attempt": 1,
+          "pinnedSkills": [],
+          "outputs": [
+            {
+              "outputId": "d765bac6-9247-42f4-a2c1-924fda456d3c",
+              "label": "W029/solution_gate",
+              "href": "/workflows/runs/48d38289-fbe5-47e0-8b3b-5181026f0591/result?output=d765bac6-9247-42f4-a2c1-924fda456d3c"
+            }
+          ],
+          "reasonCode": null,
+          "startedAt": "2026-11-29T16:03:02.385Z",
+          "finishedAt": "2026-11-29T16:03:02.393Z"
+        },
+        {
+          "stageId": "draft",
+          "title": "draft",
+          "status": "succeeded",
+          "attempt": 1,
+          "pinnedSkills": [
+            {
+              "stageId": "draft",
+              "stableId": "S067",
+              "version": "1.0.0"
+            }
+          ],
+          "outputs": [
+            {
+              "outputId": "e35c1808-1844-4e33-98ac-8d72b47d881f",
+              "label": "W029/draft",
+              "href": "/workflows/runs/48d38289-fbe5-47e0-8b3b-5181026f0591/result?output=e35c1808-1844-4e33-98ac-8d72b47d881f"
+            }
+          ],
+          "reasonCode": null,
+          "startedAt": "2026-11-29T16:03:02.400Z",
+          "finishedAt": "2026-11-29T16:03:02.434Z"
+        },
+        {
+          "stageId": "kpi",
+          "title": "kpi",
+          "status": "succeeded",
+          "attempt": 1,
+          "pinnedSkills": [
+            {
+              "stageId": "kpi",
+              "stableId": "S162",
+              "version": "1.0.0"
+            }
+          ],
+          "outputs": [
+            {
+              "outputId": "ce1d8548-ecbc-4a48-9bc3-9e6da88c3295",
+              "label": "W029/kpi",
+              "href": "/workflows/runs/48d38289-fbe5-47e0-8b3b-5181026f0591/result?output=ce1d8548-ecbc-4a48-9bc3-9e6da88c3295"
+            }
+          ],
+          "reasonCode": null,
+          "startedAt": "2026-11-29T16:03:02.440Z",
+          "finishedAt": "2026-11-29T16:03:02.474Z"
+        },
+        {
+          "stageId": "kpi_bind",
+          "title": "kpi_bind",
+          "status": "succeeded",
+          "attempt": 1,
+          "pinnedSkills": [],
+          "outputs": [
+            {
+              "outputId": "f9ba998c-8882-44ac-a772-0be599cd1337",
+              "label": "W029/kpi_bind",
+              "href": "/workflows/runs/48d38289-fbe5-47e0-8b3b-5181026f0591/result?output=f9ba998c-8882-44ac-a772-0be599cd1337"
+            }
+          ],
+          "reasonCode": null,
+          "startedAt": "2026-11-29T16:03:02.482Z",
+          "finishedAt": "2026-11-29T16:03:02.490Z"
+        },
+        {
+          "stageId": "revise",
+          "title": "revise",
+          "status": "succeeded",
+          "attempt": 1,
+          "pinnedSkills": [
+            {
+              "stageId": "revise",
+              "stableId": "S067",
+              "version": "1.0.0"
+            }
+          ],
+          "outputs": [
+            {
+              "outputId": "86f49bcd-d556-4dd9-8cad-f5f56ca6cb43",
+              "label": "W029/revise",
+              "href": "/workflows/runs/48d38289-fbe5-47e0-8b3b-5181026f0591/result?output=86f49bcd-d556-4dd9-8cad-f5f56ca6cb43"
+            }
+          ],
+          "reasonCode": null,
+          "startedAt": "2026-11-29T16:03:02.495Z",
+          "finishedAt": "2026-11-29T16:03:02.534Z"
+        },
+        {
+          "stageId": "prd_gate",
+          "title": "prd_gate",
+          "status": "succeeded",
+          "attempt": 1,
+          "pinnedSkills": [],
+          "outputs": [
+            {
+              "outputId": "2aaf9245-11d2-4bdc-a8aa-b977db136a7e",
+              "label": "W029/prd_gate",
+              "href": "/workflows/runs/48d38289-fbe5-47e0-8b3b-5181026f0591/result?output=2aaf9245-11d2-4bdc-a8aa-b977db136a7e"
+            }
+          ],
+          "reasonCode": null,
+          "startedAt": "2026-11-29T16:03:02.919Z",
+          "finishedAt": "2026-11-29T16:03:02.945Z"
+        },
+        {
+          "stageId": "persist",
+          "title": "persist",
+          "status": "succeeded",
+          "attempt": 1,
+          "pinnedSkills": [],
+          "outputs": [
+            {
+              "outputId": "3b15ffcd-3c46-435a-a3dd-ab049dbdbad4",
+              "label": "W029/persist",
+              "href": "/workflows/runs/48d38289-fbe5-47e0-8b3b-5181026f0591/result?output=3b15ffcd-3c46-435a-a3dd-ab049dbdbad4"
+            }
+          ],
+          "reasonCode": null,
+          "startedAt": "2026-11-29T16:03:02.957Z",
+          "finishedAt": "2026-11-29T16:03:03.052Z"
+        },
+        {
+          "stageId": "notify",
+          "title": "notify",
+          "status": "succeeded",
+          "attempt": 1,
+          "pinnedSkills": [],
+          "outputs": [
+            {
+              "outputId": "ad1df93d-79c5-4bae-b729-8696375d9d55",
+              "label": "W029/notify",
+              "href": "/workflows/runs/48d38289-fbe5-47e0-8b3b-5181026f0591/result?output=ad1df93d-79c5-4bae-b729-8696375d9d55"
+            }
+          ],
+          "reasonCode": null,
+          "startedAt": "2026-11-29T16:03:03.067Z",
+          "finishedAt": "2026-11-29T16:03:03.108Z"
+        }
+      ],
+      "openGate": null,
+      "effects": [
+        {
+          "effectKey": "prd-c3520a112a51394688d1b6613cf46e92795e21024a224de75f7d361f0d76cbfe",
+          "stageId": "persist",
+          "capabilityCategory": "artifact.write",
+          "status": "finalized",
+          "initiatorUserId": "u-ct06-pm",
+          "agentId": "agent-ct06-d003",
+          "agentVersionId": "agent-ct06-d003-v1",
+          "skillVersion": null,
+          "gateId": "prd_gate-gate-1-review-1a1a12aaea2b016a47c86789f8f9856a2e3eee6ae436c5dc03cae9b63ed8922c-r1",
+          "finalizedAt": null
+        },
+        {
+          "effectKey": "notify-/workflow-instances/48d38289-fbe5-47e0-8b3b-5181026f0591/output",
+          "stageId": "notify",
+          "capabilityCategory": "notify.inapp",
+          "status": "finalized",
+          "initiatorUserId": "u-ct06-pm",
+          "agentId": "agent-ct06-d003",
+          "agentVersionId": "agent-ct06-d003-v1",
+          "skillVersion": null,
+          "gateId": null,
+          "finalizedAt": null
+        }
+      ],
+      "lastSeq": 62,
+      "viewerCapabilities": {
+        "canCancel": false,
+        "canRetryStage": false,
+        "canResume": false
+      },
+      "createdAt": "2026-11-29T16:03:01.029Z",
+      "updatedAt": "2026-11-29T16:03:03.115Z"
+    },
+    "output": {
+      "instanceId": "48d38289-fbe5-47e0-8b3b-5181026f0591",
+      "outcome": "complete",
+      "output": {
+        "kind": "prd",
+        "title": "PRD：新用户在首次导入时流失：（修订）",
+        "problem": {
+          "claimId": "problem",
+          "text": "新用户在首次导入时流失：R26 synthetic exact source A",
+          "evidenceRefs": [
+            "kb:survey-2026-q3#12",
+            "ticket:4411"
+          ],
+          "confidence": "medium"
+        },
+        "requirements": [
+          {
+            "id": "REQ-1",
+            "text": "提供三种导入模板",
+            "priority": "must"
+          },
+          {
+            "id": "REQ-2",
+            "text": "导入失败时给出可操作的修复提示（绑定 KPI-1）",
+            "priority": "should"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "KPI-1 首次导入成功率",
+            "definition": "7 天内完成首次导入的新用户 / 新注册用户"
+          }
+        ],
+        "digest": "c3520a112a51394688d1b6613cf46e92795e21024a224de75f7d361f0d76cbfe"
+      },
+      "file": {
+        "artifactId": "art-809e3e09-55ed-45ab-b8c9-693821975365",
+        "versionId": "ver-0b9e688e-d803-47ed-ae11-47ea8d4915f4",
+        "versionNumber": 1,
+        "contentHash": "1994fdea24a5ebdc60dbf35653e019ad7650072dc7f543f78c816b259da54199",
+        "markdown": "# PRD：新用户在首次导入时流失：（修订）\n\n## 问题陈述\n新用户在首次导入时流失：R26 synthetic exact source A\n来源：kb:survey-2026-q3#12、ticket:4411；置信度：medium\n\n## 需求\n- REQ-1 [must] 提供三种导入模板\n- REQ-2 [should] 导入失败时给出可操作的修复提示（绑定 KPI-1）\n\n## 衡量指标\n- KPI-1 首次导入成功率：7 天内完成首次导入的新用户 / 新注册用户\n"
+      },
+      "prdApproval": {
+        "status": "approved_current",
+        "gateId": "prd_gate-gate-1-review-1a1a12aaea2b016a47c86789f8f9856a2e3eee6ae436c5dc03cae9b63ed8922c-r1",
+        "decidedBy": "u-ct06-pm",
+        "snapshot": {
+          "kind": "w029-prd-review",
+          "documentId": "48d38289-fbe5-47e0-8b3b-5181026f0591",
+          "reviewVersion": "4a5a425d205af0684b5cfebcc6713dbc503e19b4d77c16761bf5a3a04deb013f",
+          "prdDigest": "c3520a112a51394688d1b6613cf46e92795e21024a224de75f7d361f0d76cbfe",
+          "contentHash": "1994fdea24a5ebdc60dbf35653e019ad7650072dc7f543f78c816b259da54199",
+          "sources": [
+            {
+              "stageId": "frame",
+              "outputId": "aa34bf22-035a-418a-9861-ff1f3494f593",
+              "outputDigest": "b914ed1ba5dd27d0dc5f0b76540a6e573fba9498865f6ad5d95ed834356283d6",
+              "pinnedSkills": [
+                {
+                  "stableId": "S064",
+                  "version": "1.0.0"
+                }
+              ]
+            },
+            {
+              "stageId": "prioritize",
+              "outputId": "7fb287c7-d268-4349-b6a8-aad1966758bd",
+              "outputDigest": "90004cb8b8a369ee2604b43797097bdef0bab39501e2fdd9f8b68b65bc6060bc",
+              "pinnedSkills": [
+                {
+                  "stableId": "S068",
+                  "version": "1.0.0"
+                }
+              ]
+            },
+            {
+              "stageId": "draft",
+              "outputId": "e35c1808-1844-4e33-98ac-8d72b47d881f",
+              "outputDigest": "5b3bd14a51bd6eb93280f58d5ab5b895a467059083cda138a92e17b8c60b74fe",
+              "pinnedSkills": [
+                {
+                  "stableId": "S067",
+                  "version": "1.0.0"
+                }
+              ]
+            },
+            {
+              "stageId": "revise",
+              "outputId": "86f49bcd-d556-4dd9-8cad-f5f56ca6cb43",
+              "outputDigest": "ed09d28d81f440e847cc11440e1d231cec023cad22a2eab9e5f59b5130b04fa2",
+              "pinnedSkills": [
+                {
+                  "stableId": "S067",
+                  "version": "1.0.0"
+                }
+              ]
+            },
+            {
+              "stageId": "kpi",
+              "outputId": "ce1d8548-ecbc-4a48-9bc3-9e6da88c3295",
+              "outputDigest": "495b0fd4b4237d919a5264254ce89e06e32b20bb1eb9941684cf3312aa40f1f9",
+              "pinnedSkills": [
+                {
+                  "stableId": "S162",
+                  "version": "1.0.0"
+                }
+              ]
+            }
+          ]
+        },
+        "artifactId": "art-809e3e09-55ed-45ab-b8c9-693821975365",
+        "versionId": "ver-0b9e688e-d803-47ed-ae11-47ea8d4915f4",
+        "versionNumber": 1,
+        "contentHash": "1994fdea24a5ebdc60dbf35653e019ad7650072dc7f543f78c816b259da54199",
+        "currentHeadVersion": 1
+      },
+      "crmItems": [],
+      "manualChecklist": [],
+      "deferredProposals": []
+    },
+    "ref": {
+      "artifactId": "art-809e3e09-55ed-45ab-b8c9-693821975365",
+      "versionId": "ver-0b9e688e-d803-47ed-ae11-47ea8d4915f4",
+      "contentHash": "1994fdea24a5ebdc60dbf35653e019ad7650072dc7f543f78c816b259da54199"
+    }
+  },
+  "b": {
+    "projection": {
+      "instanceId": "db905b03-6673-46f7-9868-4b28e6daf88a",
+      "orgId": "org-ct06-prd",
+      "workflowKey": "problem-to-prd",
+      "definitionVersion": 2,
+      "agentId": "agent-ct06-d003",
+      "agentVersionId": "agent-ct06-d003-v1",
+      "initiatorUserId": "u-ct06-pm",
+      "triggerKind": "manual",
+      "status": "succeeded",
+      "stateVersion": 62,
+      "reasonCode": null,
+      "goal": "R26 synthetic exact source B",
+      "stages": [
+        {
+          "stageId": "intake",
+          "title": "intake",
+          "status": "succeeded",
+          "attempt": 1,
+          "pinnedSkills": [],
+          "outputs": [
+            {
+              "outputId": "5722a1cb-a639-4f0d-96ac-afc581374e11",
+              "label": "W029/intake",
+              "href": "/workflows/runs/db905b03-6673-46f7-9868-4b28e6daf88a/result?output=5722a1cb-a639-4f0d-96ac-afc581374e11"
+            }
+          ],
+          "reasonCode": null,
+          "startedAt": "2026-11-29T16:03:03.275Z",
+          "finishedAt": "2026-11-29T16:03:03.283Z"
+        },
+        {
+          "stageId": "frame",
+          "title": "frame",
+          "status": "succeeded",
+          "attempt": 1,
+          "pinnedSkills": [
+            {
+              "stageId": "frame",
+              "stableId": "S064",
+              "version": "1.0.0"
+            }
+          ],
+          "outputs": [
+            {
+              "outputId": "f206f742-d009-406e-89c2-32cd33498eb3",
+              "label": "W029/frame",
+              "href": "/workflows/runs/db905b03-6673-46f7-9868-4b28e6daf88a/result?output=f206f742-d009-406e-89c2-32cd33498eb3"
+            }
+          ],
+          "reasonCode": null,
+          "startedAt": "2026-11-29T16:03:03.289Z",
+          "finishedAt": "2026-11-29T16:03:03.334Z"
+        },
+        {
+          "stageId": "frame_gate",
+          "title": "frame_gate",
+          "status": "succeeded",
+          "attempt": 1,
+          "pinnedSkills": [],
+          "outputs": [
+            {
+              "outputId": "38c0c9a3-de35-4aa5-b148-a054c2bc5986",
+              "label": "W029/frame_gate",
+              "href": "/workflows/runs/db905b03-6673-46f7-9868-4b28e6daf88a/result?output=38c0c9a3-de35-4aa5-b148-a054c2bc5986"
+            }
+          ],
+          "reasonCode": null,
+          "startedAt": "2026-11-29T16:03:03.649Z",
+          "finishedAt": "2026-11-29T16:03:03.659Z"
+        },
+        {
+          "stageId": "map",
+          "title": "map",
+          "status": "succeeded",
+          "attempt": 1,
+          "pinnedSkills": [
+            {
+              "stageId": "map",
+              "stableId": "S065",
+              "version": "1.0.0"
+            }
+          ],
+          "outputs": [
+            {
+              "outputId": "20d2fa05-961f-4eae-a187-12e84a4e223f",
+              "label": "W029/map",
+              "href": "/workflows/runs/db905b03-6673-46f7-9868-4b28e6daf88a/result?output=20d2fa05-961f-4eae-a187-12e84a4e223f"
+            }
+          ],
+          "reasonCode": null,
+          "startedAt": "2026-11-29T16:03:03.666Z",
+          "finishedAt": "2026-11-29T16:03:03.703Z"
+        },
+        {
+          "stageId": "target_gate",
+          "title": "target_gate",
+          "status": "succeeded",
+          "attempt": 1,
+          "pinnedSkills": [],
+          "outputs": [
+            {
+              "outputId": "c10a3e95-3172-42a1-af51-fc9a0e73ac22",
+              "label": "W029/target_gate",
+              "href": "/workflows/runs/db905b03-6673-46f7-9868-4b28e6daf88a/result?output=c10a3e95-3172-42a1-af51-fc9a0e73ac22"
+            }
+          ],
+          "reasonCode": null,
+          "startedAt": "2026-11-29T16:03:04.074Z",
+          "finishedAt": "2026-11-29T16:03:04.083Z"
+        },
+        {
+          "stageId": "solutions_fill",
+          "title": "solutions_fill",
+          "status": "succeeded",
+          "attempt": 1,
+          "pinnedSkills": [
+            {
+              "stageId": "solutions_fill",
+              "stableId": "S065",
+              "version": "1.0.0"
+            }
+          ],
+          "outputs": [
+            {
+              "outputId": "4a973a56-9261-44a1-8eec-be50d2ef6654",
+              "label": "W029/solutions_fill",
+              "href": "/workflows/runs/db905b03-6673-46f7-9868-4b28e6daf88a/result?output=4a973a56-9261-44a1-8eec-be50d2ef6654"
+            }
+          ],
+          "reasonCode": null,
+          "startedAt": "2026-11-29T16:03:04.093Z",
+          "finishedAt": "2026-11-29T16:03:04.145Z"
+        },
+        {
+          "stageId": "estimate",
+          "title": "estimate",
+          "status": "succeeded",
+          "attempt": 1,
+          "pinnedSkills": [],
+          "outputs": [
+            {
+              "outputId": "57776625-210d-47ad-97d5-8d71bd87d19a",
+              "label": "W029/estimate",
+              "href": "/workflows/runs/db905b03-6673-46f7-9868-4b28e6daf88a/result?output=57776625-210d-47ad-97d5-8d71bd87d19a"
+            }
+          ],
+          "reasonCode": null,
+          "startedAt": "2026-11-29T16:03:04.154Z",
+          "finishedAt": "2026-11-29T16:03:04.174Z"
+        },
+        {
+          "stageId": "prioritize",
+          "title": "prioritize",
+          "status": "succeeded",
+          "attempt": 1,
+          "pinnedSkills": [
+            {
+              "stageId": "prioritize",
+              "stableId": "S068",
+              "version": "1.0.0"
+            }
+          ],
+          "outputs": [
+            {
+              "outputId": "8f7ba14a-3b53-4451-ab7d-a584582cc254",
+              "label": "W029/prioritize",
+              "href": "/workflows/runs/db905b03-6673-46f7-9868-4b28e6daf88a/result?output=8f7ba14a-3b53-4451-ab7d-a584582cc254"
+            }
+          ],
+          "reasonCode": null,
+          "startedAt": "2026-11-29T16:03:04.183Z",
+          "finishedAt": "2026-11-29T16:03:04.240Z"
+        },
+        {
+          "stageId": "solution_gate",
+          "title": "solution_gate",
+          "status": "succeeded",
+          "attempt": 1,
+          "pinnedSkills": [],
+          "outputs": [
+            {
+              "outputId": "bc4b5498-e0c8-4a09-adb2-b64aabec9b29",
+              "label": "W029/solution_gate",
+              "href": "/workflows/runs/db905b03-6673-46f7-9868-4b28e6daf88a/result?output=bc4b5498-e0c8-4a09-adb2-b64aabec9b29"
+            }
+          ],
+          "reasonCode": null,
+          "startedAt": "2026-11-29T16:03:04.654Z",
+          "finishedAt": "2026-11-29T16:03:04.660Z"
+        },
+        {
+          "stageId": "draft",
+          "title": "draft",
+          "status": "succeeded",
+          "attempt": 1,
+          "pinnedSkills": [
+            {
+              "stageId": "draft",
+              "stableId": "S067",
+              "version": "1.0.0"
+            }
+          ],
+          "outputs": [
+            {
+              "outputId": "b421c5ac-40d4-4367-9067-da9270f91012",
+              "label": "W029/draft",
+              "href": "/workflows/runs/db905b03-6673-46f7-9868-4b28e6daf88a/result?output=b421c5ac-40d4-4367-9067-da9270f91012"
+            }
+          ],
+          "reasonCode": null,
+          "startedAt": "2026-11-29T16:03:04.665Z",
+          "finishedAt": "2026-11-29T16:03:04.706Z"
+        },
+        {
+          "stageId": "kpi",
+          "title": "kpi",
+          "status": "succeeded",
+          "attempt": 1,
+          "pinnedSkills": [
+            {
+              "stageId": "kpi",
+              "stableId": "S162",
+              "version": "1.0.0"
+            }
+          ],
+          "outputs": [
+            {
+              "outputId": "8fc83bbe-0740-4fc0-babb-cf4c52b6f3e8",
+              "label": "W029/kpi",
+              "href": "/workflows/runs/db905b03-6673-46f7-9868-4b28e6daf88a/result?output=8fc83bbe-0740-4fc0-babb-cf4c52b6f3e8"
+            }
+          ],
+          "reasonCode": null,
+          "startedAt": "2026-11-29T16:03:04.714Z",
+          "finishedAt": "2026-11-29T16:03:04.764Z"
+        },
+        {
+          "stageId": "kpi_bind",
+          "title": "kpi_bind",
+          "status": "succeeded",
+          "attempt": 1,
+          "pinnedSkills": [],
+          "outputs": [
+            {
+              "outputId": "57a015cb-4c50-4418-a3a4-00f5b2b906ca",
+              "label": "W029/kpi_bind",
+              "href": "/workflows/runs/db905b03-6673-46f7-9868-4b28e6daf88a/result?output=57a015cb-4c50-4418-a3a4-00f5b2b906ca"
+            }
+          ],
+          "reasonCode": null,
+          "startedAt": "2026-11-29T16:03:04.771Z",
+          "finishedAt": "2026-11-29T16:03:04.784Z"
+        },
+        {
+          "stageId": "revise",
+          "title": "revise",
+          "status": "succeeded",
+          "attempt": 1,
+          "pinnedSkills": [
+            {
+              "stageId": "revise",
+              "stableId": "S067",
+              "version": "1.0.0"
+            }
+          ],
+          "outputs": [
+            {
+              "outputId": "4a8ac1ab-c3c9-4331-adf9-c845f430d4b5",
+              "label": "W029/revise",
+              "href": "/workflows/runs/db905b03-6673-46f7-9868-4b28e6daf88a/result?output=4a8ac1ab-c3c9-4331-adf9-c845f430d4b5"
+            }
+          ],
+          "reasonCode": null,
+          "startedAt": "2026-11-29T16:03:04.792Z",
+          "finishedAt": "2026-11-29T16:03:04.839Z"
+        },
+        {
+          "stageId": "prd_gate",
+          "title": "prd_gate",
+          "status": "succeeded",
+          "attempt": 1,
+          "pinnedSkills": [],
+          "outputs": [
+            {
+              "outputId": "1c73ea91-5365-4fe9-90f5-790a868b3f65",
+              "label": "W029/prd_gate",
+              "href": "/workflows/runs/db905b03-6673-46f7-9868-4b28e6daf88a/result?output=1c73ea91-5365-4fe9-90f5-790a868b3f65"
+            }
+          ],
+          "reasonCode": null,
+          "startedAt": "2026-11-29T16:03:05.082Z",
+          "finishedAt": "2026-11-29T16:03:05.109Z"
+        },
+        {
+          "stageId": "persist",
+          "title": "persist",
+          "status": "succeeded",
+          "attempt": 1,
+          "pinnedSkills": [],
+          "outputs": [
+            {
+              "outputId": "ef1c83fc-4221-4203-9507-6fa0e51292d3",
+              "label": "W029/persist",
+              "href": "/workflows/runs/db905b03-6673-46f7-9868-4b28e6daf88a/result?output=ef1c83fc-4221-4203-9507-6fa0e51292d3"
+            }
+          ],
+          "reasonCode": null,
+          "startedAt": "2026-11-29T16:03:05.118Z",
+          "finishedAt": "2026-11-29T16:03:05.161Z"
+        },
+        {
+          "stageId": "notify",
+          "title": "notify",
+          "status": "succeeded",
+          "attempt": 1,
+          "pinnedSkills": [],
+          "outputs": [
+            {
+              "outputId": "bd976edc-86f6-4a16-add4-6bdaa26aa7c7",
+              "label": "W029/notify",
+              "href": "/workflows/runs/db905b03-6673-46f7-9868-4b28e6daf88a/result?output=bd976edc-86f6-4a16-add4-6bdaa26aa7c7"
+            }
+          ],
+          "reasonCode": null,
+          "startedAt": "2026-11-29T16:03:05.167Z",
+          "finishedAt": "2026-11-29T16:03:05.195Z"
+        }
+      ],
+      "openGate": null,
+      "effects": [
+        {
+          "effectKey": "prd-47b21738a73a2ac4f11c59b2c8323b29281c435aee408db57a4f8c7280d802fb",
+          "stageId": "persist",
+          "capabilityCategory": "artifact.write",
+          "status": "finalized",
+          "initiatorUserId": "u-ct06-pm",
+          "agentId": "agent-ct06-d003",
+          "agentVersionId": "agent-ct06-d003-v1",
+          "skillVersion": null,
+          "gateId": "prd_gate-gate-1-review-1460ab8f8bdc8f11bb6f10145bd82d2eac7492e3469f469695a303d121f96e77-r1",
+          "finalizedAt": null
+        },
+        {
+          "effectKey": "notify-/workflow-instances/db905b03-6673-46f7-9868-4b28e6daf88a/output",
+          "stageId": "notify",
+          "capabilityCategory": "notify.inapp",
+          "status": "finalized",
+          "initiatorUserId": "u-ct06-pm",
+          "agentId": "agent-ct06-d003",
+          "agentVersionId": "agent-ct06-d003-v1",
+          "skillVersion": null,
+          "gateId": null,
+          "finalizedAt": null
+        }
+      ],
+      "lastSeq": 62,
+      "viewerCapabilities": {
+        "canCancel": false,
+        "canRetryStage": false,
+        "canResume": false
+      },
+      "createdAt": "2026-11-29T16:03:03.254Z",
+      "updatedAt": "2026-11-29T16:03:05.200Z"
+    },
+    "output": {
+      "instanceId": "db905b03-6673-46f7-9868-4b28e6daf88a",
+      "outcome": "complete",
+      "output": {
+        "kind": "prd",
+        "title": "PRD：新用户在首次导入时流失：（修订）",
+        "problem": {
+          "claimId": "problem",
+          "text": "新用户在首次导入时流失：R26 synthetic exact source B",
+          "evidenceRefs": [
+            "kb:survey-2026-q3#12",
+            "ticket:4411"
+          ],
+          "confidence": "medium"
+        },
+        "requirements": [
+          {
+            "id": "REQ-1",
+            "text": "提供三种导入模板",
+            "priority": "must"
+          },
+          {
+            "id": "REQ-2",
+            "text": "导入失败时给出可操作的修复提示（绑定 KPI-1）",
+            "priority": "should"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "KPI-1 首次导入成功率",
+            "definition": "7 天内完成首次导入的新用户 / 新注册用户"
+          }
+        ],
+        "digest": "47b21738a73a2ac4f11c59b2c8323b29281c435aee408db57a4f8c7280d802fb"
+      },
+      "file": {
+        "artifactId": "art-2c509238-a9a8-496e-b4b9-103430e74b10",
+        "versionId": "ver-8bcf7b30-a6c9-4282-b0f4-d9bb1697fddb",
+        "versionNumber": 1,
+        "contentHash": "f6dc0007a52e05efb1e72b7737712f8128a6a7da3f1538b1bcdb192e4b8b5dd5",
+        "markdown": "# PRD：新用户在首次导入时流失：（修订）\n\n## 问题陈述\n新用户在首次导入时流失：R26 synthetic exact source B\n来源：kb:survey-2026-q3#12、ticket:4411；置信度：medium\n\n## 需求\n- REQ-1 [must] 提供三种导入模板\n- REQ-2 [should] 导入失败时给出可操作的修复提示（绑定 KPI-1）\n\n## 衡量指标\n- KPI-1 首次导入成功率：7 天内完成首次导入的新用户 / 新注册用户\n"
+      },
+      "prdApproval": {
+        "status": "approved_current",
+        "gateId": "prd_gate-gate-1-review-1460ab8f8bdc8f11bb6f10145bd82d2eac7492e3469f469695a303d121f96e77-r1",
+        "decidedBy": "u-ct06-pm",
+        "snapshot": {
+          "kind": "w029-prd-review",
+          "documentId": "db905b03-6673-46f7-9868-4b28e6daf88a",
+          "reviewVersion": "a15bb3941c969ec083815ec3327478d795cd0bb97d8a651c9744d879a5764cc6",
+          "prdDigest": "47b21738a73a2ac4f11c59b2c8323b29281c435aee408db57a4f8c7280d802fb",
+          "contentHash": "f6dc0007a52e05efb1e72b7737712f8128a6a7da3f1538b1bcdb192e4b8b5dd5",
+          "sources": [
+            {
+              "stageId": "frame",
+              "outputId": "f206f742-d009-406e-89c2-32cd33498eb3",
+              "outputDigest": "46360c733e901450aa50f95d00ed095bfce6eca339947c287ba4a4c2ec19c7a2",
+              "pinnedSkills": [
+                {
+                  "stableId": "S064",
+                  "version": "1.0.0"
+                }
+              ]
+            },
+            {
+              "stageId": "prioritize",
+              "outputId": "8f7ba14a-3b53-4451-ab7d-a584582cc254",
+              "outputDigest": "90004cb8b8a369ee2604b43797097bdef0bab39501e2fdd9f8b68b65bc6060bc",
+              "pinnedSkills": [
+                {
+                  "stableId": "S068",
+                  "version": "1.0.0"
+                }
+              ]
+            },
+            {
+              "stageId": "draft",
+              "outputId": "b421c5ac-40d4-4367-9067-da9270f91012",
+              "outputDigest": "5b3bd14a51bd6eb93280f58d5ab5b895a467059083cda138a92e17b8c60b74fe",
+              "pinnedSkills": [
+                {
+                  "stableId": "S067",
+                  "version": "1.0.0"
+                }
+              ]
+            },
+            {
+              "stageId": "revise",
+              "outputId": "4a8ac1ab-c3c9-4331-adf9-c845f430d4b5",
+              "outputDigest": "ed09d28d81f440e847cc11440e1d231cec023cad22a2eab9e5f59b5130b04fa2",
+              "pinnedSkills": [
+                {
+                  "stableId": "S067",
+                  "version": "1.0.0"
+                }
+              ]
+            },
+            {
+              "stageId": "kpi",
+              "outputId": "8fc83bbe-0740-4fc0-babb-cf4c52b6f3e8",
+              "outputDigest": "495b0fd4b4237d919a5264254ce89e06e32b20bb1eb9941684cf3312aa40f1f9",
+              "pinnedSkills": [
+                {
+                  "stableId": "S162",
+                  "version": "1.0.0"
+                }
+              ]
+            }
+          ]
+        },
+        "artifactId": "art-2c509238-a9a8-496e-b4b9-103430e74b10",
+        "versionId": "ver-8bcf7b30-a6c9-4282-b0f4-d9bb1697fddb",
+        "versionNumber": 1,
+        "contentHash": "f6dc0007a52e05efb1e72b7737712f8128a6a7da3f1538b1bcdb192e4b8b5dd5",
+        "currentHeadVersion": 1
+      },
+      "crmItems": [],
+      "manualChecklist": [],
+      "deferredProposals": []
+    },
+    "ref": {
+      "artifactId": "art-2c509238-a9a8-496e-b4b9-103430e74b10",
+      "versionId": "ver-8bcf7b30-a6c9-4282-b0f4-d9bb1697fddb",
+      "contentHash": "f6dc0007a52e05efb1e72b7737712f8128a6a7da3f1538b1bcdb192e4b8b5dd5"
+    }
+  },
+  "clearA": {
+    "status": "controlled_input_clear",
+    "qualification": "NOT_S067_READINESS",
+    "sourceInstanceId": "48d38289-fbe5-47e0-8b3b-5181026f0591",
+    "reference": {
+      "artifactId": "art-809e3e09-55ed-45ab-b8c9-693821975365",
+      "versionId": "ver-0b9e688e-d803-47ed-ae11-47ea8d4915f4",
+      "contentHash": "1994fdea24a5ebdc60dbf35653e019ad7650072dc7f543f78c816b259da54199"
+    },
+    "blockers": [],
+    "reason": "仅声明输入未发现阻塞；未运行S067 readiness，不代表正式PRD就绪。",
+    "startsWorkflow": false,
+    "writesPlanOrTasks": false
+  },
+  "clearB": {
+    "status": "controlled_input_clear",
+    "qualification": "NOT_S067_READINESS",
+    "sourceInstanceId": "db905b03-6673-46f7-9868-4b28e6daf88a",
+    "reference": {
+      "artifactId": "art-2c509238-a9a8-496e-b4b9-103430e74b10",
+      "versionId": "ver-8bcf7b30-a6c9-4282-b0f4-d9bb1697fddb",
+      "contentHash": "f6dc0007a52e05efb1e72b7737712f8128a6a7da3f1538b1bcdb192e4b8b5dd5"
+    },
+    "blockers": [],
+    "reason": "仅声明输入未发现阻塞；未运行S067 readiness，不代表正式PRD就绪。",
+    "startsWorkflow": false,
+    "writesPlanOrTasks": false
+  },
+  "blocked": {
+    "status": "prd_not_ready",
+    "qualification": "NOT_S067_READINESS",
+    "sourceInstanceId": "db905b03-6673-46f7-9868-4b28e6daf88a",
+    "reference": {
+      "artifactId": "art-2c509238-a9a8-496e-b4b9-103430e74b10",
+      "versionId": "ver-8bcf7b30-a6c9-4282-b0f4-d9bb1697fddb",
+      "contentHash": "f6dc0007a52e05efb1e72b7737712f8128a6a7da3f1538b1bcdb192e4b8b5dd5"
+    },
+    "blockers": [
+      {
+        "source": "DECLARED_INPUT_NOT_S067",
+        "kind": "blocking-question",
+        "questionId": "Q-risk",
+        "text": "Synthetic caller declares unresolved scope"
+      }
+    ],
+    "reason": "调用者声明存在blocking open question；停止此预检，不启动后续阶段或写计划/任务。",
+    "startsWorkflow": false,
+    "writesPlanOrTasks": false
+  },
+  "stale": {
+    "status": "stale_prd",
+    "qualification": "NOT_S067_READINESS",
+    "sourceInstanceId": "48d38289-fbe5-47e0-8b3b-5181026f0591",
+    "reference": {
+      "artifactId": "art-809e3e09-55ed-45ab-b8c9-693821975365",
+      "versionId": "ver-0b9e688e-d803-47ed-ae11-47ea8d4915f4",
+      "contentHash": "1994fdea24a5ebdc60dbf35653e019ad7650072dc7f543f78c816b259da54199"
+    },
+    "blockers": [],
+    "reason": "该精确版本的批准已失效；不会静默换用新稿。",
+    "startsWorkflow": false,
+    "writesPlanOrTasks": false
+  },
+  "before": {
+    "instances": 14,
+    "files": 8,
+    "tasks": 0,
+    "effects": 13
+  },
+  "afterBoundary": {
+    "instances": 14,
+    "files": 8,
+    "tasks": 0,
+    "effects": 13
+  },
+  "afterRevision": {
+    "instances": 15,
+    "files": 9,
+    "tasks": 0,
+    "effects": 15
+  },
+  "scope": "real HTTP/PG exact approved versions; question is caller declaration, NOT canonical approved PRD openQuestions, NOT S067 readiness or original E2 PASS; readonly check starts no workflow and writes no plan/task/effect"
+}

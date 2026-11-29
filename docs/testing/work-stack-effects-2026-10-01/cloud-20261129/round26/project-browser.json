@@ -1,0 +1,40 @@
+{
+  "receipt": {
+    "id": "prj-2ac1c194-9030-47f6-bdbe-ce51efe68fe2",
+    "kind": "general",
+    "status": "active",
+    "provenanceEventId": "9c5e1679-b2ae-440d-9c32-1ed5ef793cd0"
+  },
+  "body": {
+    "orgId": "org-fullstack-nl-c41f7047-9c5c4e3d588b",
+    "name": "R26 genuine project creation audit",
+    "kind": "general",
+    "blueprintVersionId": null
+  },
+  "audits": [
+    {
+      "id": "9c5e1679-b2ae-440d-9c32-1ed5ef793cd0",
+      "type": "project-created",
+      "actor_id": "user-fullstack-member-nl-c41f7047-9c5c4e3d588b",
+      "target_kind": "project",
+      "target_id": "prj-2ac1c194-9030-47f6-bdbe-ce51efe68fe2",
+      "detail": {
+        "kind": "general",
+        "creationFingerprint": "1f0bc1ffaa0441b9c14a394fa5678999173d9dff1c33b868dfa7d7199ded7207"
+      },
+      "kind": "general"
+    }
+  ],
+  "replay": {
+    "status": 201,
+    "body": {
+      "id": "prj-2ac1c194-9030-47f6-bdbe-ce51efe68fe2",
+      "kind": "general",
+      "status": "active",
+      "provenanceEventId": "9c5e1679-b2ae-440d-9c32-1ed5ef793cd0"
+    }
+  },
+  "refresh": true,
+  "foreignTenantDenied": true,
+  "scope": "real ordinary member wizard/API/PG; existing project-created enum, real atomic event; normal project no AIDT; no migration/backfill"
+}

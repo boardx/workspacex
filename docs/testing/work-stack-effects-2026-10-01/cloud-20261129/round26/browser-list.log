@@ -1,0 +1,13 @@
+Listing tests:
+  [release-sales-boundary] › d005-mcp-boundary.spec.ts:21:5 › D005 has no authorized CRM tools; member boundary and refresh preserve the gap
+  [release-research] › w001-browser-journey.spec.ts:54:5 › D003 refuses W001 without creating an instance or charging the funded member
+  [release-research] › w001-browser-journey.spec.ts:86:5 › D002 W001 v3: pinned Skill stages, independent review, saved brief and refresh; distribution held
+  [release-product] › w029-browser-journey.spec.ts:16:5 › W029 direct role launch: real grants, four real approval confirmations, persisted PRD and reload
+  [r21-member-revise] › w029-member-journey.spec.ts:18:5 › D003 funded ordinary member W029: existing initiator gates, immutable PRD, method coordinates and other-member isolation
+  [r24-prd-user-revision] › w029-user-revision-journey.spec.ts:13:5 › W029 ordinary user edits actual file v2; old and unapproved references fail; normal G4 approves exact v2 and refresh
+  [r26-boundary] › w030-boundary-journey.spec.ts:11:5 › W030 independent declared-input boundary shows prd_not_ready and stale_prd; no downstream workflow or file/task writes
+  [r26-lean] › lean-candidate-journey.spec.ts:13:5 › D012 candidate: lean 价值流与takt复核, changed declared input and explicit unknown, immutable readback and denial
+  [r26-decision] › decision-candidate-journey.spec.ts:13:5 › D017 candidate: decision 概率与后悔值复核, changed declared input and explicit unknown, immutable readback and denial
+  [r26-logistics] › logistics-candidate-journey.spec.ts:13:5 › D029 candidate: logistics 路线窗口与载重复核, changed declared input and explicit unknown, immutable readback and denial
+  [r26-project-audit] › project-creation-audit-journey.spec.ts:10:5 › ordinary member normal project wizard returns a genuine atomic creation audit; replay and refresh retain it; foreign tenant denied
+Total: 11 tests in 10 files

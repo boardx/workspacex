@@ -22,8 +22,10 @@ flowchart TD
   S3[3. 实现原生入口、保存与预检]
   S4[4. 隔离组件与真实浏览器]
   S5[5. 唯一清单和干净本地提交]
+  S6[6. 接通当前合同的真实项目创建审计]
 
   G --> S1 --> S2 --> S3 --> S4 --> S5
+  S3 --> S6 --> S4
 
   classDef todo fill:#e5e7eb,stroke:#6b7280,color:#111827
   classDef doing fill:#fde68a,stroke:#d97706,color:#111827
@@ -35,11 +37,16 @@ flowchart TD
   class S1 done
   class S2 done
   class S3 done
-  class S4 doing
-  class S5 todo
+  class S4 tested
+  %% evidence S4: components-with-project-summary.json 88/88 exit0; browser-summary.json 11/11 exit0; API lint/types and Web full build/typecheck exit0
+  class S5 doing
+  class S6 tested
+  %% evidence S6: project-api.json and project-browser.json genuine atomic event/replay; rollback, role/tenant boundaries; historical auditless replay remains fail-closed release risk
 ```
 
 ## 进度日志（append-only，每次改颜色追加一行）
 | 时间 | 节点 | 状态变化 | 依据（命令 / 证据 / 堵塞原因） |
 |---|---|---|---|
 | 2026-11-29 | G, S1 | todo → doing | 接到目标，开始理解 |
+
+| 2026-11-29 | S6 | added | 动态核对确认project-created已在当前合同及DB约束中，局部接线可做；旧缺枚举注释已更正，不改共享枚举/AIDT/迁移。 |

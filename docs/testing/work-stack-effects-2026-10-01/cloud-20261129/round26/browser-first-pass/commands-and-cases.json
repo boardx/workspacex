@@ -1,0 +1,7 @@
+{
+  "browserCommit": "f42a5fd37b30ff7d6c3d699840d99503ecb7a1a2",
+  "cases": 10,
+  "passed": 10,
+  "exitCode": 0,
+  "scope": "real isolated browser/API/PG; three native candidates and separate caller-declared conservative boundary; not S067 readiness or original E2"
+}

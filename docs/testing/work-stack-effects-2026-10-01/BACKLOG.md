@@ -851,3 +851,13 @@ R26第一检查点：冻结f42a5fd37b30ff7d6c3d699840d99503ecb7a1a2实际浏览�
 P3事实更正：create-project.ts文件头“枚举不存在”的注释陈旧。现行共享ProvenanceEventType以及数据库现行约束已包含project-created，现有atomic测试也明确说只缺写入及返回；本轮之前把枚举缺失当成当前事实不准确。可在现有事务/仓储/响应局部补真正审计，无共享枚举或迁移变更，不动AIDT。已新增正常HTTP全合同/重放、真实审计id及审计失败整体回滚验证。第一红灯中atomic2项准确复现缺口；HTTP新夹具误用当前DB不再允许的lead角色而3项未运行，已改用合法admin夹具再验证，不将夹具错误冒充产品证据或放宽角色政策。现有consultant可创建的规则保持，不误改成只有管理员；组织外仍拒绝。旧创建请求没有真实审计的重放不伪造/不回填，须独立明确其发布风险。
 
 R26项目创建局部修复：以现行共享枚举/DB约束为准，在PgProjectRepository既有创建事务内插入真正project-created事件，失败连同项目/子类型/成员/创建指纹整体回滚；公共响应按完整既有四字段契约验证。带审计重放通过同一受fingerprint/actor约束的回声SELECT读取真实event id，不重复写审计、不改变状态/成员。未改枚举、迁移或AIDT逻辑。历史请求缺真实审计时明确500，不伪造/静默回填；这是仍待处置的发布兼容风险，不将P3整体宣称闭合。当前consultant/admin等现有规则保持，组织外拒绝。合法admin夹具红灯5失败/9通过（14）准确复现旧代码缺口；已保留首次非法lead夹具失败与修正后的红灯，二者不混算。修复后组件/真实HTTP/PG88/88、15文件退出0，包含正常创建/重放/普通成员/拒绝/历史缺失、并发幂等、蓝本、原子回滚及角色/W030回归；API类型检查/lint均0。新增真正浏览器向导与实际审计/刷新/重放/外组织拒绝，冻结后再验证，未提前标该浏览器通过。
+
+**R26最终：开发覆盖39/64=60.9375%（36/64=56.25%→+4.6875个百分点），正式验收0/64=0%。** 最终冻结a250fba0202f8676741fe7e9687df0bcf1cba174，组件/真实HTTP/PG88/88、15文件、退出0；同冻结真实浏览器11/11、10文件、退出0；API类型检查/lint、完整Web build/typecheck退出0，证据判定12/12另计。第一冻结f42a5fd37b30ff7d6c3d699840d99503ecb7a1a2的50/50组件及10/10浏览器保留，不与最终相加。setup expect/每角色三种输入不另计case，所有红灯与非法lead夹具失败分别封存。
+
+D012/D017/D029各为1.0.0原生候选，真实普通成员目录入口、独立业务计算、不同输入/未知产物、原生保存刷新、generated审计、权限与伪造JSON拒绝通过；依旧不是官方Agent安装/原Workflow-Skill完整角色。原64=7运行源码定义+32累计受控候选+25仅规格，32并非本冻结全部重测。200 Skills仍0PASS/56FAIL/28BLOCKED/116未实现，93manifest/84唯一、29套件/3注册保持；标准受控业务2、历史聊天7另列，真实外部0、发布0。
+
+W030本轮为独立caller声明只读预检，不是原工作流readiness终态或S067资格。两份精确获批文件可检查，声明blocking question明示prd_not_ready、旧批准stale_prd，UI不POST下一工作流，API/PG实例/文件/任务/effect计数不变；无阻塞只controlled_input_clear，qualification固定NOT_S067_READINESS。原E2的canonical获批openQuestions映射与真实S067 readiness仍BLOCKED，不能把DECLARED_INPUT_NOT_S067记作S067 blocker。原controlled plan-only实际仅artifact.write且tasks数不变，无任务回执/团队承诺/看板能力。
+
+P3新建路径及具真实审计的重放已补：普通成员真实 /project/new 向导正常创建general（profile非AIDT）、完整响应指向DB真实project-created、刷新列表同项目、同请求重放同event id且只有一条审计、正常外组织用户403。创建者按既有规则成为owner，未扩大角色权限；审计失败同事务回滚，蓝本/两类项目/并发幂等均回归。旧“缺枚举”注释更正，未改共享枚举、迁移、AIDT、生产配置或真实租户。历史缺审计creation request的重放仍明确500，不伪造/自动回填，兼容处置仍是发布阻塞，P3未冒称所有历史场景关闭。
+
+源码及精确受测坐标、逐角色回执、API计数、原始截图/trace、正常向导审计和红/绿完整报告统一见[round26/README](cloud-20261129/round26/README.md)。下一正式切片宜将openQuestions接入正常版本化文件与G4精确批准，再接S067真实readiness/资格（仍需合法独立参考/许可/预期产物及正常G3/G5，不替人审批）；剩余可独立原角色已定位D004的声明渠道/实验数据核对、D014的as-is/future-state流程模型、D039的声明依赖与NFR约束场景，各须独立业务与入口证据，不能模板补数量。D005无新容量/隔离证据不重试；D003/W001预期403、S010/S086等历史正式门及辅助503/uptime问题保留。GOAL-64未结项、不可发布。

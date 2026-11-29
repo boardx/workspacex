@@ -1,0 +1,365 @@
+{
+  "roleRef": "D017",
+  "originalId": "human/17",
+  "candidateOnly": true,
+  "officialAgentInstalled": false,
+  "qualifiedSkill": false,
+  "nativeAgentSession": false,
+  "first": {
+    "artifactId": "d731defa-339c-495d-aaf0-39bfe8c8194f",
+    "versionId": "07f51924-3164-4761-a105-d8a9cbeeb89a",
+    "versionNumber": 1,
+    "contentHash": "3b38c6767ebf549cc8a3ec3467df7b3b1266189bd4f5dea8c4ddb0b3402fd432",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D017",
+      "originalId": "human/17",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D017/decision-uncertainty",
+        "roleRef": "D017",
+        "version": "1.0.0",
+        "sourceDigest": "78b3ed9c471835c47c4f6515a8bb1ccd068cf04c65b0e6a7538cb1619b485f16",
+        "adapterDigest": "7a0aa59b10c79ba1ad1d109194a35c1c971d7847d7b8a9f6597a10b94490e781",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-nl-c41f7047-9c5c4e3d588b",
+      "actorId": "user-fullstack-member-nl-c41f7047-9c5c4e3d588b",
+      "input": {
+        "projectId": "project-fullstack-nl-c41f7047-9c5c4e3d588b",
+        "sourceProjectId": "project-fullstack-nl-c41f7047-9c5c4e3d588b",
+        "syntheticOnly": true,
+        "label": "synthetic-decision",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-nl-c41f7047-9c5c4e3d588b",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "states": [
+          {
+            "id": "up",
+            "probability": 0.5,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "down",
+            "probability": 0.5,
+            "sourceId": "source-1"
+          }
+        ],
+        "options": [
+          {
+            "id": "A",
+            "payoffs": [
+              {
+                "stateId": "up",
+                "value": 100
+              },
+              {
+                "stateId": "down",
+                "value": -40
+              }
+            ]
+          },
+          {
+            "id": "B",
+            "payoffs": [
+              {
+                "stateId": "up",
+                "value": 50
+              },
+              {
+                "stateId": "down",
+                "value": 20
+              }
+            ]
+          }
+        ],
+        "unit": "synthetic-utility",
+        "roleRef": "D017",
+        "executorVersion": "1.0.0",
+        "executorDigest": "78b3ed9c471835c47c4f6515a8bb1ccd068cf04c65b0e6a7538cb1619b485f16"
+      },
+      "inputDigest": "78c958e99c7a32dbf9da0b7ca707269974111da51098949213f2480da54f91fa",
+      "markdown": "# 概率与后悔值复核（D017，合成待复核）\n\n同一声明效用单位，按逐状态收益表计算期望值与最坏/最好、最大后悔值。缺概率不补齐，不据缺损收益选赢家。\n\n| 选项 | 期望效用 | 最坏 | 最好 | 最大后悔值 |\n|---|---|---|---|---|\n| A | 30 | -40 | 100 | 60 |\n| B | 35 | 20 | 50 | 50 |\n\n声明单位 synthetic-utility；已声明概率质量 1；概率完整 true。状态来源：up@source-1,down@source-1。\n\n仅声明情景算术，非概率估计、投资建议或授权决策；不实际执行任一选项。\n",
+      "markdownDigest": "cd054b438eb847f9f12585bf9f9c78adfcb8e0fc04a59b7246d29c46ec85ab90",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T16:14:13.898Z"
+    }
+  },
+  "corrected": {
+    "artifactId": "b6661e7c-09ff-4c13-b00a-41c720d97a91",
+    "versionId": "3434e788-77f6-44c8-bd4a-81a8451101ac",
+    "versionNumber": 1,
+    "contentHash": "91cbe2f308297a823a083e456a94fc62ac333b8dc673ed4469ae1d63e1681a43",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D017",
+      "originalId": "human/17",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D017/decision-uncertainty",
+        "roleRef": "D017",
+        "version": "1.0.0",
+        "sourceDigest": "78b3ed9c471835c47c4f6515a8bb1ccd068cf04c65b0e6a7538cb1619b485f16",
+        "adapterDigest": "7a0aa59b10c79ba1ad1d109194a35c1c971d7847d7b8a9f6597a10b94490e781",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-nl-c41f7047-9c5c4e3d588b",
+      "actorId": "user-fullstack-member-nl-c41f7047-9c5c4e3d588b",
+      "input": {
+        "projectId": "project-fullstack-nl-c41f7047-9c5c4e3d588b",
+        "sourceProjectId": "project-fullstack-nl-c41f7047-9c5c4e3d588b",
+        "syntheticOnly": true,
+        "label": "synthetic-decision",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-nl-c41f7047-9c5c4e3d588b",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "states": [
+          {
+            "id": "up",
+            "probability": 0.8,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "down",
+            "probability": 0.19999999999999996,
+            "sourceId": "source-1"
+          }
+        ],
+        "options": [
+          {
+            "id": "A",
+            "payoffs": [
+              {
+                "stateId": "up",
+                "value": 100
+              },
+              {
+                "stateId": "down",
+                "value": -40
+              }
+            ]
+          },
+          {
+            "id": "B",
+            "payoffs": [
+              {
+                "stateId": "up",
+                "value": 50
+              },
+              {
+                "stateId": "down",
+                "value": 20
+              }
+            ]
+          }
+        ],
+        "unit": "synthetic-utility",
+        "roleRef": "D017",
+        "executorVersion": "1.0.0",
+        "executorDigest": "78b3ed9c471835c47c4f6515a8bb1ccd068cf04c65b0e6a7538cb1619b485f16"
+      },
+      "inputDigest": "699916e1ef1b7e1bc2ad9860ce65c49cc53c868fadabd5c6e24456a11fe7ab56",
+      "markdown": "# 概率与后悔值复核（D017，合成待复核）\n\n同一声明效用单位，按逐状态收益表计算期望值与最坏/最好、最大后悔值。缺概率不补齐，不据缺损收益选赢家。\n\n| 选项 | 期望效用 | 最坏 | 最好 | 最大后悔值 |\n|---|---|---|---|---|\n| A | 72 | -40 | 100 | 60 |\n| B | 44 | 20 | 50 | 50 |\n\n声明单位 synthetic-utility；已声明概率质量 1；概率完整 true。状态来源：up@source-1,down@source-1。\n\n仅声明情景算术，非概率估计、投资建议或授权决策；不实际执行任一选项。\n",
+      "markdownDigest": "37aa2a8acc96513e3e08a2f640e9f4125d253964940dee6c34abb8b4cd504ad6",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T16:14:14.826Z"
+    }
+  },
+  "negative": {
+    "artifactId": "af0e4dc1-8677-4258-9cf6-e77e3b6759b0",
+    "versionId": "80e23c6c-a28d-435c-a831-0803e2f610b0",
+    "versionNumber": 1,
+    "contentHash": "2bc423ce1cd632baa691e5e6fb1dc8c00e525518e0fa192ab526010b288916bf",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D017",
+      "originalId": "human/17",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D017/decision-uncertainty",
+        "roleRef": "D017",
+        "version": "1.0.0",
+        "sourceDigest": "78b3ed9c471835c47c4f6515a8bb1ccd068cf04c65b0e6a7538cb1619b485f16",
+        "adapterDigest": "7a0aa59b10c79ba1ad1d109194a35c1c971d7847d7b8a9f6597a10b94490e781",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-nl-c41f7047-9c5c4e3d588b",
+      "actorId": "user-fullstack-member-nl-c41f7047-9c5c4e3d588b",
+      "input": {
+        "projectId": "project-fullstack-nl-c41f7047-9c5c4e3d588b",
+        "sourceProjectId": "project-fullstack-nl-c41f7047-9c5c4e3d588b",
+        "syntheticOnly": true,
+        "label": "synthetic-decision",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-nl-c41f7047-9c5c4e3d588b",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "states": [
+          {
+            "id": "up",
+            "probability": 0.5,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "down",
+            "probability": null,
+            "sourceId": "source-1"
+          }
+        ],
+        "options": [
+          {
+            "id": "A",
+            "payoffs": [
+              {
+                "stateId": "up",
+                "value": 100
+              },
+              {
+                "stateId": "down",
+                "value": -40
+              }
+            ]
+          },
+          {
+            "id": "B",
+            "payoffs": [
+              {
+                "stateId": "up",
+                "value": 50
+              },
+              {
+                "stateId": "down",
+                "value": 20
+              }
+            ]
+          }
+        ],
+        "unit": "synthetic-utility",
+        "roleRef": "D017",
+        "executorVersion": "1.0.0",
+        "executorDigest": "78b3ed9c471835c47c4f6515a8bb1ccd068cf04c65b0e6a7538cb1619b485f16"
+      },
+      "inputDigest": "6ef015541feaf9685d8462d78293fd49e73d68c65dacd88bf38b7c64eb761bf6",
+      "markdown": "# 概率与后悔值复核（D017，合成待复核）\n\n同一声明效用单位，按逐状态收益表计算期望值与最坏/最好、最大后悔值。缺概率不补齐，不据缺损收益选赢家。\n\n| 选项 | 期望效用 | 最坏 | 最好 | 最大后悔值 |\n|---|---|---|---|---|\n| A | 未知 | -40 | 100 | 60 |\n| B | 未知 | 20 | 50 | 50 |\n\n声明单位 synthetic-utility；已声明概率质量 0.5；概率完整 false。状态来源：up@source-1,down@source-1。\n\n仅声明情景算术，非概率估计、投资建议或授权决策；不实际执行任一选项。\n",
+      "markdownDigest": "8297a4bc0c0121adcc844bbf9cea6d2ba46b6ad9d1f9442c976b49375a89e2ba",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T16:14:15.190Z"
+    }
+  },
+  "refused": {
+    "status": 403,
+    "body": {
+      "error": "forbidden",
+      "traceId": "07bda786-1d2e-4f0f-973d-1576898668d6",
+      "reasonCode": "DECISION_CANDIDATE_DENIED"
+    }
+  },
+  "audits": [
+    {
+      "actor_id": "user-fullstack-member-nl-c41f7047-9c5c4e3d588b",
+      "detail": {
+        "action": "decision-candidate-computed",
+        "roleRef": "D017",
+        "executor": {
+          "id": "work-stack/D017/decision-uncertainty",
+          "kind": "repository-native-component",
+          "roleRef": "D017",
+          "version": "1.0.0",
+          "sourceDigest": "78b3ed9c471835c47c4f6515a8bb1ccd068cf04c65b0e6a7538cb1619b485f16",
+          "adapterDigest": "7a0aa59b10c79ba1ad1d109194a35c1c971d7847d7b8a9f6597a10b94490e781",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-nl-c41f7047-9c5c4e3d588b",
+        "versionId": "07f51924-3164-4761-a105-d8a9cbeeb89a",
+        "contentHash": "3b38c6767ebf549cc8a3ec3467df7b3b1266189bd4f5dea8c4ddb0b3402fd432",
+        "inputDigest": "78c958e99c7a32dbf9da0b7ca707269974111da51098949213f2480da54f91fa",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "07f51924-3164-4761-a105-d8a9cbeeb89a",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-nl-c41f7047-9c5c4e3d588b",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-nl-c41f7047-9c5c4e3d588b",
+      "detail": {
+        "action": "decision-candidate-computed",
+        "roleRef": "D017",
+        "executor": {
+          "id": "work-stack/D017/decision-uncertainty",
+          "kind": "repository-native-component",
+          "roleRef": "D017",
+          "version": "1.0.0",
+          "sourceDigest": "78b3ed9c471835c47c4f6515a8bb1ccd068cf04c65b0e6a7538cb1619b485f16",
+          "adapterDigest": "7a0aa59b10c79ba1ad1d109194a35c1c971d7847d7b8a9f6597a10b94490e781",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-nl-c41f7047-9c5c4e3d588b",
+        "versionId": "3434e788-77f6-44c8-bd4a-81a8451101ac",
+        "contentHash": "91cbe2f308297a823a083e456a94fc62ac333b8dc673ed4469ae1d63e1681a43",
+        "inputDigest": "699916e1ef1b7e1bc2ad9860ce65c49cc53c868fadabd5c6e24456a11fe7ab56",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "3434e788-77f6-44c8-bd4a-81a8451101ac",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-nl-c41f7047-9c5c4e3d588b",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-nl-c41f7047-9c5c4e3d588b",
+      "detail": {
+        "action": "decision-candidate-computed",
+        "roleRef": "D017",
+        "executor": {
+          "id": "work-stack/D017/decision-uncertainty",
+          "kind": "repository-native-component",
+          "roleRef": "D017",
+          "version": "1.0.0",
+          "sourceDigest": "78b3ed9c471835c47c4f6515a8bb1ccd068cf04c65b0e6a7538cb1619b485f16",
+          "adapterDigest": "7a0aa59b10c79ba1ad1d109194a35c1c971d7847d7b8a9f6597a10b94490e781",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-nl-c41f7047-9c5c4e3d588b",
+        "versionId": "80e23c6c-a28d-435c-a831-0803e2f610b0",
+        "contentHash": "2bc423ce1cd632baa691e5e6fb1dc8c00e525518e0fa192ab526010b288916bf",
+        "inputDigest": "6ef015541feaf9685d8462d78293fd49e73d68c65dacd88bf38b7c64eb761bf6",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "80e23c6c-a28d-435c-a831-0803e2f610b0",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-nl-c41f7047-9c5c4e3d588b",
+      "source": "prototype-run"
+    }
+  ],
+  "refreshSameVersion": true,
+  "scope": "real browser/API/PG/ArtifactStore; declared decision coverage/capacity only; no real publication or distribution"
+}

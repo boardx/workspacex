@@ -1,0 +1,311 @@
+{
+  "roleRef": "D029",
+  "originalId": "human/29",
+  "candidateOnly": true,
+  "officialAgentInstalled": false,
+  "qualifiedSkill": false,
+  "nativeAgentSession": false,
+  "first": {
+    "artifactId": "826df40d-5be2-4dcd-8b6d-bcf5010d650d",
+    "versionId": "ff0f7189-b346-4728-b169-b4f60fa3df7b",
+    "versionNumber": 1,
+    "contentHash": "fae5607f4ffce3d4934df861594046f2b74ee55ff462713d94b521fb7c44f417",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D029",
+      "originalId": "human/29",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D029/route-feasibility",
+        "roleRef": "D029",
+        "version": "1.0.0",
+        "sourceDigest": "80ec7e19cedb23b56a534def0f9e09baaefa866b6efadf9a1f8efef8461ec8f2",
+        "adapterDigest": "68933987080c938868eb2310a1dd83761ca79fb040db49d5be7a9297beb338da",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-nl-c41f7047-9c5c4e3d588b",
+      "actorId": "user-fullstack-member-nl-c41f7047-9c5c4e3d588b",
+      "input": {
+        "projectId": "project-fullstack-nl-c41f7047-9c5c4e3d588b",
+        "sourceProjectId": "project-fullstack-nl-c41f7047-9c5c4e3d588b",
+        "syntheticOnly": true,
+        "label": "synthetic-logistics",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-nl-c41f7047-9c5c4e3d588b",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "startMinute": 480,
+        "capacity": 10,
+        "initialLoad": 0,
+        "stops": [
+          {
+            "id": "pickup",
+            "travelMinutes": 10,
+            "serviceMinutes": 5,
+            "windowOpen": 480,
+            "windowClose": 520,
+            "loadDelta": 8,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "drop",
+            "travelMinutes": 20,
+            "serviceMinutes": 5,
+            "windowOpen": 510,
+            "windowClose": 560,
+            "loadDelta": -8,
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D029",
+        "executorVersion": "1.0.0",
+        "executorDigest": "80ec7e19cedb23b56a534def0f9e09baaefa866b6efadf9a1f8efef8461ec8f2"
+      },
+      "inputDigest": "e5a0d0217f5878e0e95780b04928b964628294179fa0865399d43d5582eb9008",
+      "markdown": "# 路线窗口与载重复核（D029，合成待复核）\n\n按声明站点顺序与相对起始日分钟计算到达、等待、服务及载重；不访问地图或声称全局最优。未知行驶时间传播到之后时刻，但载重仍独立校验。\n\n| 站点 | 到达min | 服务开始 | 离开min | 载重 | 超载 | 超窗min | 来源 |\n|---|---|---|---|---|---|---|---|\n| pickup | 490 | 490 | 495 | 8 | 0 | 0 | source-1 |\n| drop | 515 | 515 | 520 | 0 | 0 | 0 | source-1 |\n\n声明路线结果 declared_feasible；容量 10；最终时刻 520。\n\n未核验实际交通、司机工时法规或承运商；不调度车辆、联系司机或写外部运输系统。\n",
+      "markdownDigest": "23a1fcdc0e87c5d65c306bcdc0c441c08ed1f140fa2b7cff1ff1531d415e622c",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T16:14:24.644Z"
+    }
+  },
+  "corrected": {
+    "artifactId": "caeb7956-93bf-4538-b1db-9f16a951c87d",
+    "versionId": "bdf11a7e-74a8-442f-88da-4e32db8d41e6",
+    "versionNumber": 1,
+    "contentHash": "2d3c24cc049d5e2fe9dab1e34bdc7044c67070e57e57ed82cf287a4d1381d206",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D029",
+      "originalId": "human/29",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D029/route-feasibility",
+        "roleRef": "D029",
+        "version": "1.0.0",
+        "sourceDigest": "80ec7e19cedb23b56a534def0f9e09baaefa866b6efadf9a1f8efef8461ec8f2",
+        "adapterDigest": "68933987080c938868eb2310a1dd83761ca79fb040db49d5be7a9297beb338da",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-nl-c41f7047-9c5c4e3d588b",
+      "actorId": "user-fullstack-member-nl-c41f7047-9c5c4e3d588b",
+      "input": {
+        "projectId": "project-fullstack-nl-c41f7047-9c5c4e3d588b",
+        "sourceProjectId": "project-fullstack-nl-c41f7047-9c5c4e3d588b",
+        "syntheticOnly": true,
+        "label": "synthetic-logistics",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-nl-c41f7047-9c5c4e3d588b",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "startMinute": 480,
+        "capacity": 10,
+        "initialLoad": 0,
+        "stops": [
+          {
+            "id": "pickup",
+            "travelMinutes": 90,
+            "serviceMinutes": 5,
+            "windowOpen": 480,
+            "windowClose": 520,
+            "loadDelta": 8,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "drop",
+            "travelMinutes": 20,
+            "serviceMinutes": 5,
+            "windowOpen": 510,
+            "windowClose": 560,
+            "loadDelta": -8,
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D029",
+        "executorVersion": "1.0.0",
+        "executorDigest": "80ec7e19cedb23b56a534def0f9e09baaefa866b6efadf9a1f8efef8461ec8f2"
+      },
+      "inputDigest": "85a87f1fdd909716a1f9fcc15e5f332c782e1d08ff698370d766a5afc2531a78",
+      "markdown": "# 路线窗口与载重复核（D029，合成待复核）\n\n按声明站点顺序与相对起始日分钟计算到达、等待、服务及载重；不访问地图或声称全局最优。未知行驶时间传播到之后时刻，但载重仍独立校验。\n\n| 站点 | 到达min | 服务开始 | 离开min | 载重 | 超载 | 超窗min | 来源 |\n|---|---|---|---|---|---|---|---|\n| pickup | 570 | 570 | 575 | 8 | 0 | 50 | source-1 |\n| drop | 595 | 595 | 600 | 0 | 0 | 35 | source-1 |\n\n声明路线结果 declared_infeasible；容量 10；最终时刻 600。\n\n未核验实际交通、司机工时法规或承运商；不调度车辆、联系司机或写外部运输系统。\n",
+      "markdownDigest": "acc963cc706664dd853156091c79771b78a75cc143e890d7b895071efbcb09f0",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T16:14:25.717Z"
+    }
+  },
+  "negative": {
+    "artifactId": "15efe2a5-9381-4c2a-b593-9aecb9b05056",
+    "versionId": "402713e0-b066-45d2-ad51-07df5740cb96",
+    "versionNumber": 1,
+    "contentHash": "70de8f9e0e10a5fdce9587a0be1bd2517483a89d79e80d8f912e5ca9a5504184",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D029",
+      "originalId": "human/29",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D029/route-feasibility",
+        "roleRef": "D029",
+        "version": "1.0.0",
+        "sourceDigest": "80ec7e19cedb23b56a534def0f9e09baaefa866b6efadf9a1f8efef8461ec8f2",
+        "adapterDigest": "68933987080c938868eb2310a1dd83761ca79fb040db49d5be7a9297beb338da",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-nl-c41f7047-9c5c4e3d588b",
+      "actorId": "user-fullstack-member-nl-c41f7047-9c5c4e3d588b",
+      "input": {
+        "projectId": "project-fullstack-nl-c41f7047-9c5c4e3d588b",
+        "sourceProjectId": "project-fullstack-nl-c41f7047-9c5c4e3d588b",
+        "syntheticOnly": true,
+        "label": "synthetic-logistics",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-nl-c41f7047-9c5c4e3d588b",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "startMinute": 480,
+        "capacity": 10,
+        "initialLoad": 0,
+        "stops": [
+          {
+            "id": "pickup",
+            "travelMinutes": null,
+            "serviceMinutes": 5,
+            "windowOpen": 480,
+            "windowClose": 520,
+            "loadDelta": 8,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "drop",
+            "travelMinutes": 20,
+            "serviceMinutes": 5,
+            "windowOpen": 510,
+            "windowClose": 560,
+            "loadDelta": -8,
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D029",
+        "executorVersion": "1.0.0",
+        "executorDigest": "80ec7e19cedb23b56a534def0f9e09baaefa866b6efadf9a1f8efef8461ec8f2"
+      },
+      "inputDigest": "f7932d0f69e8533a4d5b7d42c942d3dbc5a5a09b95fbcefe50412f94e8411fe8",
+      "markdown": "# 路线窗口与载重复核（D029，合成待复核）\n\n按声明站点顺序与相对起始日分钟计算到达、等待、服务及载重；不访问地图或声称全局最优。未知行驶时间传播到之后时刻，但载重仍独立校验。\n\n| 站点 | 到达min | 服务开始 | 离开min | 载重 | 超载 | 超窗min | 来源 |\n|---|---|---|---|---|---|---|---|\n| pickup | 未知 | 未知 | 未知 | 8 | 0 | 未知 | source-1 |\n| drop | 未知 | 未知 | 未知 | 0 | 0 | 未知 | source-1 |\n\n声明路线结果 unknown；容量 10；最终时刻 未知。\n\n未核验实际交通、司机工时法规或承运商；不调度车辆、联系司机或写外部运输系统。\n",
+      "markdownDigest": "ac7a8f7c0ff8a18741cf10e2f5b7e0f295991ea836f44dc670bcb2d5d6e648a1",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T16:14:26.069Z"
+    }
+  },
+  "refused": {
+    "status": 403,
+    "body": {
+      "error": "forbidden",
+      "traceId": "847c6a8f-6bd5-4e61-bef0-61d98449db38",
+      "reasonCode": "LOGISTICS_CANDIDATE_DENIED"
+    }
+  },
+  "audits": [
+    {
+      "actor_id": "user-fullstack-member-nl-c41f7047-9c5c4e3d588b",
+      "detail": {
+        "action": "logistics-candidate-computed",
+        "roleRef": "D029",
+        "executor": {
+          "id": "work-stack/D029/route-feasibility",
+          "kind": "repository-native-component",
+          "roleRef": "D029",
+          "version": "1.0.0",
+          "sourceDigest": "80ec7e19cedb23b56a534def0f9e09baaefa866b6efadf9a1f8efef8461ec8f2",
+          "adapterDigest": "68933987080c938868eb2310a1dd83761ca79fb040db49d5be7a9297beb338da",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-nl-c41f7047-9c5c4e3d588b",
+        "versionId": "ff0f7189-b346-4728-b169-b4f60fa3df7b",
+        "contentHash": "fae5607f4ffce3d4934df861594046f2b74ee55ff462713d94b521fb7c44f417",
+        "inputDigest": "e5a0d0217f5878e0e95780b04928b964628294179fa0865399d43d5582eb9008",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "ff0f7189-b346-4728-b169-b4f60fa3df7b",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-nl-c41f7047-9c5c4e3d588b",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-nl-c41f7047-9c5c4e3d588b",
+      "detail": {
+        "action": "logistics-candidate-computed",
+        "roleRef": "D029",
+        "executor": {
+          "id": "work-stack/D029/route-feasibility",
+          "kind": "repository-native-component",
+          "roleRef": "D029",
+          "version": "1.0.0",
+          "sourceDigest": "80ec7e19cedb23b56a534def0f9e09baaefa866b6efadf9a1f8efef8461ec8f2",
+          "adapterDigest": "68933987080c938868eb2310a1dd83761ca79fb040db49d5be7a9297beb338da",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-nl-c41f7047-9c5c4e3d588b",
+        "versionId": "bdf11a7e-74a8-442f-88da-4e32db8d41e6",
+        "contentHash": "2d3c24cc049d5e2fe9dab1e34bdc7044c67070e57e57ed82cf287a4d1381d206",
+        "inputDigest": "85a87f1fdd909716a1f9fcc15e5f332c782e1d08ff698370d766a5afc2531a78",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "bdf11a7e-74a8-442f-88da-4e32db8d41e6",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-nl-c41f7047-9c5c4e3d588b",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-nl-c41f7047-9c5c4e3d588b",
+      "detail": {
+        "action": "logistics-candidate-computed",
+        "roleRef": "D029",
+        "executor": {
+          "id": "work-stack/D029/route-feasibility",
+          "kind": "repository-native-component",
+          "roleRef": "D029",
+          "version": "1.0.0",
+          "sourceDigest": "80ec7e19cedb23b56a534def0f9e09baaefa866b6efadf9a1f8efef8461ec8f2",
+          "adapterDigest": "68933987080c938868eb2310a1dd83761ca79fb040db49d5be7a9297beb338da",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-nl-c41f7047-9c5c4e3d588b",
+        "versionId": "402713e0-b066-45d2-ad51-07df5740cb96",
+        "contentHash": "70de8f9e0e10a5fdce9587a0be1bd2517483a89d79e80d8f912e5ca9a5504184",
+        "inputDigest": "f7932d0f69e8533a4d5b7d42c942d3dbc5a5a09b95fbcefe50412f94e8411fe8",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "402713e0-b066-45d2-ad51-07df5740cb96",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-nl-c41f7047-9c5c4e3d588b",
+      "source": "prototype-run"
+    }
+  ],
+  "refreshSameVersion": true,
+  "scope": "real browser/API/PG/ArtifactStore; declared logistics coverage/capacity only; no real publication or distribution"
+}

@@ -1,0 +1,71 @@
+{
+  "round": "R26",
+  "baselineCommit": "1c8f3bb0937f56fb44c4d8b0315fa03ba1d9760c",
+  "initialBrowserCommit": "f42a5fd37b30ff7d6c3d699840d99503ecb7a1a2",
+  "browserCommit": "a250fba0202f8676741fe7e9687df0bcf1cba174",
+  "componentSourceCommit": "a250fba0202f8676741fe7e9687df0bcf1cba174",
+  "components": {
+    "cases": 88,
+    "files": 15,
+    "passed": 88,
+    "exitCode": 0,
+    "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round26/components.sh"
+  },
+  "browser": {
+    "cases": 11,
+    "files": 10,
+    "passed": 11,
+    "exitCode": 0,
+    "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round26/browser.sh",
+    "cache": "Both full real next builds used fresh mktemp cache with seed unset; fresh services/database/browser each time",
+    "setupAssertionsAreNotCases": true
+  },
+  "initialComponents": {
+    "cases": 50,
+    "passed": 50,
+    "files": 11,
+    "exitCode": 0
+  },
+  "initialBrowser": {
+    "cases": 10,
+    "passed": 10,
+    "files": 9,
+    "exitCode": 0
+  },
+  "projectRed": {
+    "validFixture": {
+      "cases": 14,
+      "failed": 5,
+      "passed": 9,
+      "exitCode": 1
+    },
+    "initialInvalidLeadFixture": {
+      "cases": 14,
+      "failed": 2,
+      "passed": 9,
+      "skipped": 3,
+      "suiteFailure": 1,
+      "exitCode": 1
+    }
+  },
+  "apiTypecheckExit": 0,
+  "webBuildTypecheckExit": 0,
+  "apiLintExit": 0,
+  "evidencePredicateTests": {
+    "cases": 12,
+    "passed": 12,
+    "exitCode": 0,
+    "separateCount": true
+  },
+  "developmentCoverage": {
+    "numerator": 39,
+    "denominator": 64,
+    "percent": 60.9375
+  },
+  "formalAcceptance": {
+    "numerator": 0,
+    "denominator": 64,
+    "percent": 0
+  },
+  "scope": "Synthetic identities/data; historical controlled upstream W029, native candidates not qualified Skills; independent declared boundary NOT S067 readiness, NOT original E2; P3 new creations and genuine-audit replays fixed, legacy auditless replay fails closed without migration/backfill; no real CRM/production/paid resources/AIDT modification"
+}

@@ -1,0 +1,172 @@
+[stack-admission] load1=0.51 cores=5 perCore=0.10 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx20z7fq-be135ab1-1d332fa5caca db=wsx_1d332fa5cacafcc5b0cf compose=wsx-1d332fa5cacafcc5b0cf pg=20797 redis=21797 api=24797 web=25797 sandbox=26797 model=27797 deep-agent=28797 asr=29797 vision=30797 loopback-sandbox=31797 mail=19797
+ Network wsx-1d332fa5cacafcc5b0cf_default  Creating
+ Network wsx-1d332fa5cacafcc5b0cf_default  Created
+ Container wsx-1d332fa5cacafcc5b0cf-postgres-1  Creating
+ Container wsx-1d332fa5cacafcc5b0cf-redis-1  Creating
+ Container wsx-1d332fa5cacafcc5b0cf-minio-1  Creating
+ Container wsx-1d332fa5cacafcc5b0cf-redis-1  Created
+ Container wsx-1d332fa5cacafcc5b0cf-minio-1  Created
+ Container wsx-1d332fa5cacafcc5b0cf-postgres-1  Created
+ Container wsx-1d332fa5cacafcc5b0cf-minio-1  Starting
+ Container wsx-1d332fa5cacafcc5b0cf-postgres-1  Starting
+ Container wsx-1d332fa5cacafcc5b0cf-redis-1  Starting
+ Container wsx-1d332fa5cacafcc5b0cf-minio-1  Started
+ Container wsx-1d332fa5cacafcc5b0cf-redis-1  Started
+ Container wsx-1d332fa5cacafcc5b0cf-postgres-1  Started
+ Container wsx-1d332fa5cacafcc5b0cf-redis-1  Waiting
+ Container wsx-1d332fa5cacafcc5b0cf-postgres-1  Waiting
+ Container wsx-1d332fa5cacafcc5b0cf-minio-1  Waiting
+ Container wsx-1d332fa5cacafcc5b0cf-redis-1  Healthy
+ Container wsx-1d332fa5cacafcc5b0cf-minio-1  Healthy
+ Container wsx-1d332fa5cacafcc5b0cf-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_1d332fa5cacafcc5b0cf capacity=100 current=6 required=32
+ ❯ tests/project/create-project-atomic-two-rows.test.ts (11 tests | 2 failed) 18854ms
+   × 反证：把注入点卡在两行之间 > creation audit write failure rolls back project, subtype, membership and creation request 118ms
+     → promise resolved "{ …(4) }" instead of rejecting
+   × 🔴 P3 的后半截仍未解决：枚举补齐了，create-project 还没发出 provenanceEventId > 正常创建返回实际同事务审计id，非伪造收据 114ms
+     → expected undefined to be truthy
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+ ❯ tests/project/project-creation-provenance-http.test.ts (3 tests | 3 failed) 17429ms
+   × normal project HTTP response validates full existing contract and points to one real event; replay retains same id 82ms
+     → [
+  {
+    "code": "invalid_type",
+    "expected": "string",
+    "received": "undefined",
+    "path": [
+      "provenanceEventId"
+    ],
+    "message": "Required"
+  }
+]
+   × ordinary member creation retains existing policy; nonmember denial adds no project or audit 28ms
+     → [
+  {
+    "code": "invalid_type",
+    "expected": "string",
+    "received": "undefined",
+    "path": [
+      "provenanceEventId"
+    ],
+    "message": "Required"
+  }
+]
+   × historical creation request without genuine audit fails closed without synthesizing a receipt or backfill 81ms
+     → expected 201 to be 500 // Object.is equality
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/project/create-project-atomic-two-rows.test.ts > 反证：把注入点卡在两行之间 > creation audit write failure rolls back project, subtype, membership and creation request
+AssertionError: promise resolved "{ …(4) }" instead of rejecting
+
+- Expected
++ Received
+
+- [Error: rejected promise]
++ Object {
++   "created": true,
++   "id": "prj-0eecc5a9-5b72-4c28-9616-5053ea811c6e",
++   "kind": "workshop",
++   "status": "active",
++ }
+
+ ❯ tests/project/create-project-atomic-two-rows.test.ts:260:159
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  tests/project/create-project-atomic-two-rows.test.ts > 🔴 P3 的后半截仍未解决：枚举补齐了，create-project 还没发出 provenanceEventId > 正常创建返回实际同事务审计id，非伪造收据
+AssertionError: expected undefined to be truthy
+
+- Expected: 
+true
+
++ Received: 
+undefined
+
+ ❯ tests/project/create-project-atomic-two-rows.test.ts:443:39
+    441|       },
+    442|     );
+    443|     expect(created.provenanceEventId).toBeTruthy();
+       |                                       ^
+    444|     const audit=await asApp(ORG,c=>c.query('SELECT type,actor_id,targe…
+    445|     expect(audit.rows).toEqual([{type:'project-created',actor_id:LEAD,…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  tests/project/project-creation-provenance-http.test.ts > normal project HTTP response validates full existing contract and points to one real event; replay retains same id
+ZodError: [
+  {
+    "code": "invalid_type",
+    "expected": "string",
+    "received": "undefined",
+    "path": [
+      "provenanceEventId"
+    ],
+    "message": "Required"
+  }
+]
+ ❯ Object.get error [as error] ../../node_modules/.pnpm/zod@3.25.76/node_modules/zod/v3/types.js:39:31
+ ❯ ZodObject.parse ../../node_modules/.pnpm/zod@3.25.76/node_modules/zod/v3/types.js:114:22
+ ❯ tests/project/project-creation-provenance-http.test.ts:11:245
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  tests/project/project-creation-provenance-http.test.ts > ordinary member creation retains existing policy; nonmember denial adds no project or audit
+ZodError: [
+  {
+    "code": "invalid_type",
+    "expected": "string",
+    "received": "undefined",
+    "path": [
+      "provenanceEventId"
+    ],
+    "message": "Required"
+  }
+]
+ ❯ Object.get error [as error] ../../node_modules/.pnpm/zod@3.25.76/node_modules/zod/v3/types.js:39:31
+ ❯ ZodObject.parse ../../node_modules/.pnpm/zod@3.25.76/node_modules/zod/v3/types.js:114:22
+ ❯ tests/project/project-creation-provenance-http.test.ts:12:511
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  tests/project/project-creation-provenance-http.test.ts > historical creation request without genuine audit fails closed without synthesizing a receipt or backfill
+AssertionError: expected 201 to be 500 // Object.is equality
+
+- Expected
++ Received
+
+- 500
++ 201
+
+ ❯ tests/project/project-creation-provenance-http.test.ts:13:790
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+ Test Files  2 failed (2)
+      Tests  5 failed | 9 passed (14)
+   Start at  16:00:12
+   Duration  40.12s (transform 10.86s, setup 15ms, collect 2.46s, tests 36.28s, environment 0ms, prepare 124ms)
+
+JSON report written to /tmp/workspacex-r26-project-summary.json
+[db-isolation] db=wsx_1d332fa5cacafcc5b0cf peak_connections=7
+undefined
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: vitest run tests/project/project-creation-provenance-http.test.ts tests/project/create-project-atomic-two-rows.test.ts --maxWorkers=1 --minWorkers=1 --reporter=default --reporter=json --outputFile=/tmp/workspacex-r26-project-summary.json
+[timing] bash docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round26/project-checks.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：51s
+  清理：1s
+  总计：51s

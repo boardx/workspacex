@@ -1,0 +1,64 @@
+{
+  "currentId": "37a17d85-b96a-4d2d-ad7d-1a3a17feb82f",
+  "oldId": "8689a866-6c88-4494-bde7-ab54612cf893",
+  "clear": {
+    "status": "controlled_input_clear",
+    "qualification": "NOT_S067_READINESS",
+    "sourceInstanceId": "37a17d85-b96a-4d2d-ad7d-1a3a17feb82f",
+    "reference": {
+      "artifactId": "art-c5ea466c-3a41-4b6a-8e17-4713415f9d60",
+      "versionId": "ver-68babad5-7ef0-4dd4-ad92-df7ccb3b9624",
+      "contentHash": "f1dcd1a016dc6e5118bf76a4dac8972ee35a5b5a9caf7d7d44c19990fa134ea4"
+    },
+    "blockers": [],
+    "reason": "仅声明输入未发现阻塞；未运行S067 readiness，不代表正式PRD就绪。",
+    "startsWorkflow": false,
+    "writesPlanOrTasks": false
+  },
+  "stale": {
+    "status": "stale_prd",
+    "qualification": "NOT_S067_READINESS",
+    "sourceInstanceId": "8689a866-6c88-4494-bde7-ab54612cf893",
+    "reference": {
+      "artifactId": "art-c5ea466c-3a41-4b6a-8e17-4713415f9d60",
+      "versionId": "ver-1afbae6d-e367-4afd-8caf-6660e6b1eda4",
+      "contentHash": "fce656ce039ad1c98e58461abac92bc2bad2e94718b11afe9d1aeca9fda7b209"
+    },
+    "blockers": [],
+    "reason": "该精确版本的批准已失效；不会静默换用新稿。",
+    "startsWorkflow": false,
+    "writesPlanOrTasks": false
+  },
+  "before": {
+    "sources": [
+      {
+        "id": "37a17d85-b96a-4d2d-ad7d-1a3a17feb82f",
+        "definition_version": 3
+      },
+      {
+        "id": "8689a866-6c88-4494-bde7-ab54612cf893",
+        "definition_version": 2
+      }
+    ],
+    "instances": 4,
+    "files": 6,
+    "tasks": 0
+  },
+  "after": {
+    "sources": [
+      {
+        "id": "37a17d85-b96a-4d2d-ad7d-1a3a17feb82f",
+        "definition_version": 3
+      },
+      {
+        "id": "8689a866-6c88-4494-bde7-ab54612cf893",
+        "definition_version": 2
+      }
+    ],
+    "instances": 4,
+    "files": 6,
+    "tasks": 0
+  },
+  "starts": [],
+  "scope": "real org ordinary member browser/API/PG; source owner is default-project facilitator; boundary is read-only caller declaration, not actual canonical approved PRD question mapping or S067 readiness; original E2 NOT PASSED"
+}

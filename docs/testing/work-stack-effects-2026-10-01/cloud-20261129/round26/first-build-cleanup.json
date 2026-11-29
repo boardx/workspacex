@@ -1,0 +1,9 @@
+{
+  "firstBrowserExit": 0,
+  "activeNextProcesses": [],
+  "removedOwnedIdlePaths": [
+    "/workspace/.tooling/cache/workspacex-r26-next-cache",
+    "apps/web/.next-work-stack-browser"
+  ],
+  "scope": "Only own completed R26 build/cache; running API component lease untouched"
+}

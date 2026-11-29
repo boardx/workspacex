@@ -1,0 +1,19 @@
+{
+  "effectCount": 1,
+  "taskEffects": 0,
+  "receipt": [
+    {
+      "effectKey": "sprint-proposal-90d55a178e78ed8f85ded009247c08e8e58ba424d0e6fcf1695cb1429f3590a2",
+      "stageId": "publish_plan",
+      "capabilityCategory": "artifact.write",
+      "status": "finalized",
+      "initiatorUserId": "u-ct06-pm",
+      "agentId": "agent-ct06-d003",
+      "agentVersionId": "agent-ct06-d003-v1",
+      "skillVersion": null,
+      "gateId": "plan_gate-gate-1-review-8f361dca388495d00ef6def3e17ee8087ecfb628ee4ab2f8010a582f33ce225f-r1",
+      "finalizedAt": null
+    }
+  ],
+  "scope": "Actual persisted projection; physical tasks count unchanged asserted in passing real HTTP/PG case, not a real Skill readiness or board implementation"
+}
