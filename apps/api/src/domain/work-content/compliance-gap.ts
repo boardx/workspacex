@@ -1,0 +1,12 @@
+import {BusinessInput} from '@repo/contracts/compliance-candidates';
+import {createHash} from 'node:crypto';
+const day=(s:string)=>{const d=new Date(s+'T00:00:00Z');if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==s)throw Error('INVALID_CALENDAR_DATE');return d.getTime()/86400000;};
+/** Matches declared obligations to declared control evidence; never interprets law or certifies compliance. */
+export function draftComplianceGap(raw:unknown){const input=BusinessInput.parse(raw),today=day(input.asOf);
+ if(input.sourceProjectId!==input.projectId||[...input.rules,...input.controls].some(r=>r.sourceProjectId!==input.projectId))throw Error('DECLARED_SCOPE_REFUSED');
+ for(const values of [input.rules.map(r=>r.id),input.controls.map(c=>c.id),...input.rules.map(r=>r.requirements)])if(new Set(values).size!==values.length)throw Error('DUPLICATE_RULE_CONTROL_OR_REQUIREMENT');
+ for(const c of input.controls)if(c.evidenceUntil)day(c.evidenceUntil);
+ const rows=input.rules.flatMap(rule=>{const daysUntilEffective=day(rule.effectiveAt)-today,applicable=rule.jurisdictions.includes(input.jurisdiction)&&rule.sectors.includes(input.sector);
+  return rule.requirements.map(requirementId=>{const controls=input.controls.filter(c=>c.requirementId===requirementId);const ready=controls.some(c=>c.state==='implemented'&&c.evidenceRef&&c.evidenceUntil&&day(c.evidenceUntil)>=today);const evidence=ready?'declared-current':controls.some(c=>c.state==='implemented'&&c.evidenceUntil&&day(c.evidenceUntil)<today)?'expired-evidence':controls.some(c=>c.state==='unknown'||c.state==='implemented'&&(!c.evidenceRef||!c.evidenceUntil))?'needs-evidence':'missing-control';const status=!applicable?'not-applicable-declared':ready?'declared-controls-mapped':daysUntilEffective<=0?'overdue-gap':'gap-before-effective';return {ruleId:rule.id,ruleVersion:rule.version,requirementId,daysUntilEffective,status,evidence:applicable?evidence:'not-assessed',sourceRef:rule.sourceRef};});});
+ const markdown='# 合成监管变更与控制缺口草稿（D048，待专业复核）\n\n适用性仅按声明的辖区与行业匹配；不解释法律、不认证证据，不作合规结论或发送申报。有效日与证据到期采用UTC日历日。\n\n| 规则 | 版本 | 要求 | 距生效日 | 状态 | 证据 |\n|---|---|---|---|---|---|\n'+rows.map(r=>`| ${r.ruleId} | ${r.ruleVersion} | ${r.requirementId} | ${r.daysUntilEffective} | ${r.status} | ${r.evidence} |`).join('\n')+'\n\n所有结果仅供人类专业人员复核；未调用法规数据库、外部系统或正式Skills。\n';
+ return {roleRef:'D048' as const,rows,humanReviewRequired:true,sideEffects:[],markdown,contentHash:createHash('sha256').update(markdown).digest('hex')};}

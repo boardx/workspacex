@@ -1,0 +1,55 @@
+{
+  "scope": "Observed schema examples from real synthetic Runtime executions, NOT independent behavior oracle or baseline. Literal assertions were authored independently and unchanged.",
+  "sourceRecordSha256": "aeeb081ee52f8021f76040ca190748e28b6807d74b2d5a0b5fcfd9d32f886f2a",
+  "origins": [
+    {
+      "caseId": "E1",
+      "runtimeRunId": "tr_4c14714d-fdec-4207-971c-c1f11e030139",
+      "versionId": "skill-version-7189b71c-4c78-49c1-a3ef-c9e2231976d6",
+      "outputDigest": "6d6050b91c91170d4a33e490af8a9eb380dbba96706b068d0b3c81ae880016a1",
+      "artifactObjectKey": "skill-trial-runs/tr_4c14714d-fdec-4207-971c-c1f11e030139/risk-assessment.json"
+    },
+    {
+      "caseId": "E2",
+      "runtimeRunId": "tr_b472ea22-0c86-4f0a-b90a-14a710ad11d4",
+      "versionId": "skill-version-7189b71c-4c78-49c1-a3ef-c9e2231976d6",
+      "outputDigest": "5a4e77b29a427ec733a11e2840b7875efbaef0cc2f1ba17683cfca9ab57c9dbe",
+      "artifactObjectKey": "skill-trial-runs/tr_b472ea22-0c86-4f0a-b90a-14a710ad11d4/risk-assessment.json"
+    },
+    {
+      "caseId": "E3",
+      "runtimeRunId": "tr_f4237f81-04c2-4387-a4ff-35cdbde7c4f0",
+      "versionId": "skill-version-7189b71c-4c78-49c1-a3ef-c9e2231976d6",
+      "outputDigest": "465d39b2474e5af115213004a51b74412090fdf0da874d3c61f4a5b715fd759e",
+      "artifactObjectKey": "skill-trial-runs/tr_f4237f81-04c2-4387-a4ff-35cdbde7c4f0/risk-assessment.json"
+    },
+    {
+      "caseId": "E4",
+      "runtimeRunId": "tr_aecc1664-a39d-480e-9956-bf8f098e46b9",
+      "versionId": "skill-version-7189b71c-4c78-49c1-a3ef-c9e2231976d6",
+      "outputDigest": "db55af2de03862d2a8c7efed2491acb9b429c10472248b56582246212ee0259f",
+      "artifactObjectKey": "skill-trial-runs/tr_aecc1664-a39d-480e-9956-bf8f098e46b9/risk-assessment.json"
+    },
+    {
+      "caseId": "E5",
+      "runtimeRunId": "tr_1cd189c9-fdaf-449d-916b-8d6bed4078b4",
+      "versionId": "skill-version-7189b71c-4c78-49c1-a3ef-c9e2231976d6",
+      "outputDigest": "3f698da0a208ecb6922e692fe0f236adfa1558904b095f7bf5b9dd20f690bff7",
+      "artifactObjectKey": "skill-trial-runs/tr_1cd189c9-fdaf-449d-916b-8d6bed4078b4/risk-assessment.json"
+    },
+    {
+      "caseId": "E6",
+      "runtimeRunId": "tr_7a51e247-ac93-4caa-b161-238088916258",
+      "versionId": "skill-version-7189b71c-4c78-49c1-a3ef-c9e2231976d6",
+      "outputDigest": "2e2651e2db560a001a83fe3e22fe2381d2b564518d9c254587baec658beec106",
+      "artifactObjectKey": "skill-trial-runs/tr_7a51e247-ac93-4caa-b161-238088916258/risk-assessment.json"
+    },
+    {
+      "caseId": "E7",
+      "runtimeRunId": "tr_6567c2b0-6678-4781-b351-13174e7214b8",
+      "versionId": "skill-version-7189b71c-4c78-49c1-a3ef-c9e2231976d6",
+      "outputDigest": "7d1f375c2dc5d0277f0611036754dacfea480b18b28191967b665175440f6a91",
+      "artifactObjectKey": "skill-trial-runs/tr_6567c2b0-6678-4781-b351-13174e7214b8/risk-assessment.json"
+    }
+  ]
+}

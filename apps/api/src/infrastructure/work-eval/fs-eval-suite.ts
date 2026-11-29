@@ -1,3 +1,5 @@
+import {parse as parseYaml} from 'yaml';
+import {s010RuntimeSubject,S010_VERSION_DIGEST} from '../../application/work-eval/s010-runtime-subject';
 import {s086RuntimeSubject,type ExactSkillRuntime} from '../../application/work-eval/s086-runtime-subject';
 /**
  * EV02 `pnpm harness eval` 的 IO 侧：读 `evals/work-stack/<ID>/`、定位被测固定版本并算 digest、
@@ -32,7 +34,7 @@ export interface EvalCommandOptions {
   baseline?: boolean;
   cases?: string[];
   /**
-   * `--version <digest>`（UC-2）：钉住被测版本。回环 lane 只能评测工作区当前内容，所以只接受等于当前
+   * `--version <digest>`（UC-2）：钉住被测版本。回环 lane 只能评测工作区存在的内容，多版本须显式选择，且只接受等于所选
    * content digest 的值；不等 → SUITE_INVALID（不会静默改评别的版本）。
    */
   version?: string;
@@ -90,17 +92,19 @@ export function evalEvidenceDigests(suiteDir: string): { suiteDigest: string; fi
  * 被测固定版本（ADR-118 #9）：优先 `skills/**\/SKILL.md` 中 frontmatter `stableId: <ID>` 的 Skill 包
  * （digest 覆盖包内全部文件）；尚无包时退回实体文档 `requirements/work-stack-v2/skills/<ID>-*.md`。
  */
-export function resolveSubjectVersion(repoRoot: string, stableId: string): { digest: string; label: string } | null {
-  const skillMd = walk(join(repoRoot, "skills")).find(p => {
-    if (!p.endsWith("SKILL.md")) return false;
-    const fm = /^---\n([\s\S]*?)\n---/.exec(readFileSync(p, "utf8"))?.[1] ?? "";
-    return new RegExp(`stableId:\\s*["']?${stableId}["']?\\s*$`, "m").test(fm);
-  });
-  if (skillMd) return skillPackageVersion(skillMd);
-  const docDir = join(repoRoot, "requirements/work-stack-v2/skills");
-  const doc = existsSync(docDir) ? readdirSync(docDir).find(n => n.startsWith(`${stableId}-`) && n.endsWith(".md")) : undefined;
-  if (!doc) return null;
-  return { digest: sha256([readFileSync(join(docDir, doc))]), label: `entity-doc:${doc}`.slice(0, 64) };
+export function resolveSubjectVersion(repoRoot: string, stableId: string, requestedDigest?: string): { digest: string; label: string } | null {
+  const versions = new Map<string, {digest:string;label:string}>();
+  for(const p of walk(join(repoRoot,'skills')).filter(p=>p.endsWith('SKILL.md'))){
+    const fm=/^---\r?\n([\s\S]*?)\r?\n---/.exec(readFileSync(p,'utf8'))?.[1];if(!fm)continue;
+    try{const doc=parseYaml(fm);if(doc?.metadata?.work?.stableId===stableId){const version=skillPackageVersion(p);versions.set(version.digest,version);}}
+    catch{if(new RegExp(`["']?stableId["']?\\s*:\\s*["']?${stableId}`).test(fm))return null;}
+  }
+  if(versions.size){if(requestedDigest)return versions.get(requestedDigest)??null;return versions.size===1?[...versions.values()][0]!:null;}
+  const docDir=join(repoRoot,'requirements/work-stack-v2/skills');
+  const doc=existsSync(docDir)?readdirSync(docDir).find(n=>n.startsWith(`${stableId}-`)&&n.endsWith('.md')):undefined;
+  if(!doc)return null;
+  const version={digest:sha256([readFileSync(join(docDir,doc))]),label:`entity-doc:${doc}`.slice(0,64)};
+  return requestedDigest&&requestedDigest!==version.digest?null:version;
 }
 
 /** 一个 Skill 包（SKILL.md 所在目录）的 content digest；`harness eval` 与门脚本共用同一算法（E4 比对）。 */
@@ -177,16 +181,17 @@ export async function runEvalCommand(opts: EvalCommandOptions): Promise<EvalComm
     return none(EXIT.FIXTURE_REAL_DATA_SUSPECTED);
   }
 
-  const subject = opts.entity==='S086'?s086RuntimeSubject(opts.runtimes?.S086):LOOPBACK_SUBJECTS[opts.entity];
+  const subject = opts.entity==='S010'?s010RuntimeSubject(opts.runtimes?.S010):opts.entity==='S086'?s086RuntimeSubject(opts.runtimes?.S086):LOOPBACK_SUBJECTS[opts.entity];
   if (!subject) {
     err(`SUITE_INVALID ${opts.entity}: no loopback subject registered for this entity`);
     return none(EXIT.SUITE_INVALID);
   }
-  const version = resolveSubjectVersion(opts.repoRoot, opts.entity);
+  const version = resolveSubjectVersion(opts.repoRoot, opts.entity, opts.version);
   if (!version) {
-    err(`SUITE_INVALID ${opts.entity}: cannot locate a pinned subject version (no SKILL.md / entity doc)`);
+    err(`SUITE_INVALID ${opts.entity}: cannot locate an unambiguous subject; specify --version with an available exact digest`);
     return none(EXIT.SUITE_INVALID);
   }
+  if(opts.entity==='S010'&&version.digest!==S010_VERSION_DIGEST){err('SUITE_INVALID --version: registered S010 runtime supports only exact candidate 1.0.1');return none(EXIT.SUITE_INVALID);}
   if (opts.version !== undefined && opts.version !== version.digest) {
     err(`SUITE_INVALID --version ${opts.version}: loopback eval can only run the current working-tree version (${version.digest}, ${version.label})`);
     return none(EXIT.SUITE_INVALID);

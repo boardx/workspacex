@@ -1,0 +1,7 @@
+{
+  "documents": [],
+  "denyProjects": [
+    "synthetic-foreign"
+  ],
+  "note": "Repository-original synthetic annotations, no actual client or finance corpus."
+}

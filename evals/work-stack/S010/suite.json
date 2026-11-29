@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "stableId": "S010",
+  "entityKind": "skill",
+  "targetVersionRange": "=1.0.1",
+  "toolsUnderTest": [],
+  "baseline": null,
+  "mustPassCaseIds": [
+    "E2",
+    "E3",
+    "E4"
+  ],
+  "caseTimeoutMs": 60000,
+  "llmJudge": null,
+  "graderVersion": "s010-declared-risk-oracle-0.1.0"
+}

@@ -1,0 +1,12 @@
+{
+  "scope": "Generated exact supplied-synthetic-annotation candidate; not official qualification",
+  "sourceHashes": {
+    "packages/contracts/src/risk-assessment-candidate.ts": "70073e139b93ce30627bc0855b88074370536ad9811b66cbd565fbac2081c4b2",
+    "packages/contracts/src/research.ts": "a938ce72995b70941dbe2ed9d6a5175e6f8ce490bd8f9423db8e9ea4a52b9f87",
+    "apps/api/src/domain/work-content/risk-assessment-candidate.ts": "4f1ef869922e1de7d6c0303f70d9ea57ff80e898203836a52c7bb10ed621f4a3",
+    "apps/api/scripts/risk-candidate-entry.ts": "6e4e807da65e7ddf5adea6a1a9998c85958cdd39f406157cfb1a24d723bfe5f2",
+    "pnpm-lock.yaml": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+  },
+  "zodVersion": "3.25.76",
+  "esbuildVersion": "0.28.1"
+}

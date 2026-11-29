@@ -1,3 +1,4 @@
+import {s010RuntimeSubject} from './s010-runtime-subject';
 import {s086RuntimeSubject} from './s086-runtime-subject';
 /**
  * EV02 回环模型（04-eval-gates R3.3–3.4，A3）：确定性、不联网的「模型」，让评测在 CI 上可重放。
@@ -192,5 +193,6 @@ export const genericAgentBaselineLoopback: LoopbackAgent = {
 /** 已接入回环评测的被测实体（按 stableId）。未登记的实体 `eval` 直接报错，不静默跳过。 */
 export const LOOPBACK_SUBJECTS: Readonly<Record<string, LoopbackAgent>> = {
   S003: s003EnterpriseSearchLoopback,
+  S010: s010RuntimeSubject(),
   S086: s086RuntimeSubject(),
 };
