@@ -17,3 +17,7 @@ W030 受控 v2 intake 再查批准精确版本和实际问题。blocking 问题 
 `pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round27/components.sh`
 
 或末尾换 `browser.sh`。浏览器使用新缓存、现有镜像 --no-build --pull never，隔离真实测试库与正常 API 权限；上游合成/回环。不把 setup expect 或单用例多个输入单独计用例。
+
+首轮浏览器9/9退出0，但D004身份对账发现human/4与原目录human/04不一致，判定器拒绝计入；首轮只支持40/64=62.5%。已修正三处身份与适配器摘要，新冻结bbbd79edd145658878b79d6ef9aadfb419ce3af6，组件40/40退出0，API类型检查退出0；完整浏览器重验中。首轮原始截图/trace保留在first-identity-run。
+
+最终第二轮浏览器9/9、8文件退出0；冻结bbbd79edd145658878b79d6ef9aadfb419ce3af6。D004/D014身份与证据判定均通过，开发41/64=64.0625%，正式0/64=0%。原生候选累计34、运行源码7、仅规格23，真实外部0、发布0。测试租约已清理，Docker运行容器为空；构建缓存已删除，tsconfig仅还原构建自动新增项并经JSON一致性核对。

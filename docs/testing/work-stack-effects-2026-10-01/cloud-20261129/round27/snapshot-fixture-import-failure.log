@@ -1,0 +1,31 @@
+[stack-admission] load1=0.60 cores=5 perCore=0.12 running=0/2
+[test-isolation] id=run-mx229y5h-4ed2cb33-24f580c46be4 db=wsx_24f580c46be45bb7723c compose=wsx-24f580c46be45bb7723c pg=20060 redis=21060 api=24060 web=25060 sandbox=26060 model=27060 deep-agent=28060 asr=29060 vision=30060 loopback-sandbox=31060 mail=19060
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] selection is DB-free (tests/support/db-free-tests.ts); skipping database setup
+ ❯ tests/work-content/prd-question-read-snapshot.test.ts (0 test)
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/work-content/prd-question-read-snapshot.test.ts [ tests/work-content/prd-question-read-snapshot.test.ts ]
+Error: Failed to load url ../../src/infrastructure/artifact/fs-object-store (resolved id: ../../src/infrastructure/artifact/fs-object-store) in /workspace/workspacex/apps/api/tests/work-content/prd-question-read-snapshot.test.ts. Does the file exist?
+ ❯ loadAndTransform ../../node_modules/.pnpm/vite@5.4.21_@types+node@22.20.1_terser@5.50.0/node_modules/vite/dist/node/chunks/dep-BK3b2jBa.js:51969:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed (1)
+      Tests  no tests
+   Start at  16:36:23
+   Duration  729ms (transform 366ms, setup 9ms, collect 0ms, tests 0ms, environment 0ms, prepare 64ms)
+
+undefined
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: vitest run tests/work-content/prd-question-read-snapshot.test.ts --maxWorkers=1 --minWorkers=1
+[timing] bash -c pnpm --filter @repo/api exec vitest run tests/work-content/prd-question-read-snapshot.test.ts --maxWorkers=1 --minWorkers=1
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：2s
+  清理：0s
+  总计：2s

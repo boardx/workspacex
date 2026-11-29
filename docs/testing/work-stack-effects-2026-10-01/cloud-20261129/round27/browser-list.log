@@ -1,0 +1,11 @@
+Listing tests:
+  [release-sales-boundary] › d005-mcp-boundary.spec.ts:21:5 › D005 has no authorized CRM tools; member boundary and refresh preserve the gap
+  [release-research] › w001-browser-journey.spec.ts:54:5 › D003 refuses W001 without creating an instance or charging the funded member
+  [release-research] › w001-browser-journey.spec.ts:86:5 › D002 W001 v3: pinned Skill stages, independent review, saved brief and refresh; distribution held
+  [release-product] › w029-browser-journey.spec.ts:16:5 › W029 direct role launch: real grants, four real approval confirmations, persisted PRD and reload
+  [r21-member-revise] › w029-member-journey.spec.ts:18:5 › D003 funded ordinary member W029: existing initiator gates, immutable PRD, method coordinates and other-member isolation
+  [r24-prd-user-revision] › w029-user-revision-journey.spec.ts:13:5 › W029 ordinary user edits actual file v2; old and unapproved references fail; normal G4 approves exact v2 and refresh
+  [r27-canonical] › w029-canonical-questions-journey.spec.ts:17:5 › actual human question bytes receive normal G4; clear source plans, approved blocking source refuses in UI and server before planning; stale source refuses
+  [r27-growth] › growth-candidate-journey.spec.ts:13:5 › D004 candidate: growth 渠道漏斗与获客成本, changed declared input and explicit unknown, immutable readback and denial
+  [r27-redesign] › redesign-candidate-journey.spec.ts:13:5 › D014 candidate: redesign 流程改造差量与回本边界, changed declared input and explicit unknown, immutable readback and denial
+Total: 9 tests in 8 files

@@ -1,0 +1,48 @@
+[stack-admission] load1=0.50 cores=5 perCore=0.10 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx22aozv-03d21021-6648a4165f5b db=wsx_6648a4165f5b5a8a7d55 compose=wsx-6648a4165f5b5a8a7d55 pg=20630 redis=21630 api=24630 web=25630 sandbox=26630 model=27630 deep-agent=28630 asr=29630 vision=30630 loopback-sandbox=31630 mail=19630
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] selection is DB-free (tests/support/db-free-tests.ts); skipping database setup
+ ❯ tests/work-content/prd-question-read-snapshot.test.ts (1 test | 1 failed) 25ms
+   × canonical questions derive from the SAME hash-verified provenance bytes; a changed second read cannot replace approved content 25ms
+     → expected [] to deeply equal [ { id: 'Q1', blocking: true, …(1) } ]
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/work-content/prd-question-read-snapshot.test.ts > canonical questions derive from the SAME hash-verified provenance bytes; a changed second read cannot replace approved content
+AssertionError: expected [] to deeply equal [ { id: 'Q1', blocking: true, …(1) } ]
+
+- Expected
++ Received
+
+- Array [
+-   Object {
+-     "blocking": true,
+-     "id": "Q1",
+-     "text": "the approved blocker",
+-   },
+- ]
++ Array []
+
+ ❯ tests/work-content/prd-question-read-snapshot.test.ts:23:54
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  16:36:58
+   Duration  1.05s (transform 526ms, setup 9ms, collect 254ms, tests 25ms, environment 0ms, prepare 61ms)
+
+undefined
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: vitest run tests/work-content/prd-question-read-snapshot.test.ts --maxWorkers=1 --minWorkers=1
+[timing] bash -c pnpm --filter @repo/api exec vitest run tests/work-content/prd-question-read-snapshot.test.ts --maxWorkers=1 --minWorkers=1
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：2s
+  清理：0s
+  总计：2s

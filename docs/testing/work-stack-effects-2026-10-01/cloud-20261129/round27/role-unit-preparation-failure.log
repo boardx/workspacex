@@ -1,0 +1,34 @@
+[stack-admission] load1=0.06 cores=5 perCore=0.01 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx2214en-d8a22769-3a947e1b7a80 db=wsx_3a947e1b7a808231d89e compose=wsx-3a947e1b7a808231d89e pg=20139 redis=21139 api=24139 web=25139 sandbox=26139 model=27139 deep-agent=28139 asr=29139 vision=30139 loopback-sandbox=31139 mail=19139
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] selection is DB-free (tests/support/db-free-tests.ts); skipping database setup
+ ❯ tests/work-content/process-redesign.test.ts (0 test)
+ ❯ tests/work-content/growth-funnel.test.ts (0 test)
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/work-content/growth-funnel.test.ts [ tests/work-content/growth-funnel.test.ts ]
+ FAIL  tests/work-content/process-redesign.test.ts [ tests/work-content/process-redesign.test.ts ]
+Error: Failed to load url ../support/r27-business-samples (resolved id: ../support/r27-business-samples) in /workspace/workspacex/apps/api/tests/work-content/process-redesign.test.ts. Does the file exist?
+ ❯ loadAndTransform ../../node_modules/.pnpm/vite@5.4.21_@types+node@22.20.1_terser@5.50.0/node_modules/vite/dist/node/chunks/dep-BK3b2jBa.js:51969:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ Test Files  2 failed (2)
+      Tests  no tests
+   Start at  16:29:32
+   Duration  1.21s (transform 519ms, setup 15ms, collect 0ms, tests 0ms, environment 0ms, prepare 133ms)
+
+undefined
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: vitest run tests/work-content/growth-funnel.test.ts tests/work-content/process-redesign.test.ts --maxWorkers=1 --minWorkers=1
+[timing] bash -c pnpm --filter @repo/api exec vitest run tests/work-content/growth-funnel.test.ts tests/work-content/process-redesign.test.ts --maxWorkers=1 --minWorkers=1
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：2s
+  清理：0s
+  总计：2s

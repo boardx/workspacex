@@ -1,8 +1,8 @@
 {
   "round": "R27",
   "baselineCommit": "c5ad2567d168fc2141e6944233a77253b8648a05",
-  "browserCommit": "63cb93c79f83ff81d472c55e379d16cb3be351fe",
-  "componentSourceCommit": "63cb93c79f83ff81d472c55e379d16cb3be351fe",
+  "browserCommit": "bbbd79edd145658878b79d6ef9aadfb419ce3af6",
+  "componentSourceCommit": "bbbd79edd145658878b79d6ef9aadfb419ce3af6",
   "components": {
     "cases": 40,
     "passed": 40,
@@ -11,7 +11,13 @@
     "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round27/components.sh"
   },
   "browser": {
-    "status": "PENDING_IDENTITY_RETEST"
+    "cases": 9,
+    "files": 8,
+    "passed": 9,
+    "exitCode": 0,
+    "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round27/browser.sh",
+    "setupAssertionsAreNotCases": true,
+    "cache": "fresh full Next build with seed unset; isolated API/PG and synthetic upstream"
   },
   "apiTypecheckExit": 0,
   "webTypecheckExit": 0,
@@ -29,9 +35,9 @@
   },
   "scope": "Controlled candidates and approved-input bridge only; NOT S067 qualification, independent G3/G5 or original Skill E2 PASS. No real external services or production.",
   "developmentCoverage": {
-    "numerator": 40,
+    "numerator": 41,
     "denominator": 64,
-    "percent": 62.5
+    "percent": 64.0625
   },
   "initialBrowser": {
     "cases": 9,
