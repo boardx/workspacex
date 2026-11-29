@@ -1,3 +1,4 @@
+import {ErrorCode as GrantCandidateErrorCode} from "@repo/contracts/grant-candidates";
 import {ErrorCode as GovernanceCandidateErrorCode} from "@repo/contracts/governance-candidates";
 import {ErrorCode as ControlDraftErrorCode} from "@repo/contracts/control-drafts";
 import { AidtContextErrorCode } from "@repo/contracts/aidt-run-context";
@@ -420,6 +421,8 @@ function permissionReasonOf(exception: HttpException): { reasonCode?: string; cu
    *
    * ⚠ 该枚举本身仍标注**未签核**（ADR-023，草案登记在 #595）。
    */
+  const grantCandidate=GrantCandidateErrorCode.safeParse(raw);
+  if(grantCandidate.success)return {reasonCode:grantCandidate.data};
   const governanceCandidate = GovernanceCandidateErrorCode.safeParse(raw);
   if(governanceCandidate.success)return {reasonCode:governanceCandidate.data};
   const controlDraft = ControlDraftErrorCode.safeParse(raw);

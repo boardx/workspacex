@@ -1,3 +1,9 @@
+import {MCP_EXECUTION_TRANSPORT} from './application/mcp/execution-transport';
+import {createMcpExecutionSnapshot} from './infrastructure/mcp/create-mcp-execution-snapshot';
+import type {McpExecutionCall} from './infrastructure/mcp/http-mcp-execution';
+import {GrantCandidatesController} from './interface/controllers/grant-candidates.controller';
+import {GRANT_CANDIDATES} from './application/grant-candidates/ports';
+import {PgGrantCandidates} from './infrastructure/work-content/pg-grant-candidates';
 import {GovernanceCandidatesController} from './interface/controllers/governance-candidates.controller';
 import {GOVERNANCE_CANDIDATES} from './application/governance-candidates/ports';
 import {PgGovernanceCandidates} from './infrastructure/work-content/pg-governance-candidates';
@@ -176,7 +182,6 @@ import { SkillDraftController } from "./interface/controllers/skill-draft.contro
 import { SkillArtifactImportController } from "./interface/controllers/skill-artifact-import.controller";
 import { SKILL_ARTIFACT_IMPORT_DEPS } from "./application/skill-import/import-skill-artifact";
 import { MCP_EXECUTION_SNAPSHOT, type McpExecutionSnapshot } from "./application/agent-run/mcp-execution-snapshot";
-import { PgMcpExecutionSnapshot } from "./infrastructure/mcp/pg-mcp-execution-snapshot";
 import { createHttpMcpExecution } from "./infrastructure/mcp/http-mcp-execution";
 import { McpExecutionSnapshotController } from "./interface/controllers/mcp-execution-snapshot.controller";
 import { STANDARD_SUBTASK_SERVICE, SUBTASK_CONTEXT_RESOLVER, StandardSubtaskContextResolver, DefaultStandardSubtaskService } from "./application/agent-run/standard-subtask-tools";
@@ -1305,6 +1310,7 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     McpServersController,
     AgentToolBindingsController,
     ControlDraftsController,
+    GrantCandidatesController,
     GovernanceCandidatesController,
     AgentStarterImportController,
     OfficialRoleUpgradeController,
@@ -1426,6 +1432,7 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     ModelController,
   ],
   providers: [
+    {provide:GRANT_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgGrantCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:GOVERNANCE_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgGovernanceCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:CONTROL_DRAFTS,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgControlDrafts(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:AGENT_TOOL_BINDINGS,useFactory:(db:DatabasePort)=>new PgAgentToolBindings(db),inject:[DATABASE_PORT]},
@@ -2640,12 +2647,13 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
         ({artifacts:new PgArtifactStore(db),repo,ids,chat,objects,identities:repo,imports:new PgSkillStarterImportRepository(db)}),
       inject: [DATABASE_PORT, IDENTITY_REPOSITORY, DECISION_ID_FACTORY, CHAT_REPOSITORY, OBJECT_STORE],
     },
+    {provide:MCP_EXECUTION_TRANSPORT,useFactory:()=>createHttpMcpExecution()},
     { provide: McpCredentialExecutionBroker, useFactory: mcpCredentialBrokerFromEnv },
     {
       provide: MCP_EXECUTION_SNAPSHOT,
-      useFactory: (db: DatabasePort, authority: ToolExecutionAuthority, repo: IdentityRepository, ids: DecisionIdFactory, chat: ChatRepository, broker: McpCredentialExecutionBroker | null) =>
-        new PgMcpExecutionSnapshot(db, new PgParentRunControlReader(db), authority, {repo,ids,chat}, createHttpMcpExecution(), broker ?? undefined),
-      inject: [DATABASE_PORT, TOOL_EXECUTION_AUTHORITY, IDENTITY_REPOSITORY, DECISION_ID_FACTORY, CHAT_REPOSITORY, McpCredentialExecutionBroker],
+      useFactory: (db: DatabasePort, authority: ToolExecutionAuthority, repo: IdentityRepository, ids: DecisionIdFactory, chat: ChatRepository, broker: McpCredentialExecutionBroker | null, execute:McpExecutionCall) =>
+        createMcpExecutionSnapshot(db,authority,{repo,ids,chat},execute,broker ?? undefined),
+      inject: [DATABASE_PORT, TOOL_EXECUTION_AUTHORITY, IDENTITY_REPOSITORY, DECISION_ID_FACTORY, CHAT_REPOSITORY, McpCredentialExecutionBroker, MCP_EXECUTION_TRANSPORT],
     },
     {
       provide: STANDARD_AUDIO_SERVICE,

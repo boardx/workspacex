@@ -1,3 +1,4 @@
+import {createMcpExecutionSnapshot} from '../../src/infrastructure/mcp/create-mcp-execution-snapshot';
 import {toolArgumentsDigest} from '../../src/application/agent-run/tool-arguments-digest';
 import {MCP_EXECUTION_SNAPSHOT} from '../../src/application/agent-run/mcp-execution-snapshot';
 import {createHash,randomUUID} from 'node:crypto';
@@ -36,7 +37,7 @@ beforeAll(async()=>{
   await c.query("INSERT INTO agent_run_steps(id,org_id,run_id,seq,kind,status,started_at,ended_at) VALUES($1,$2,$3,1,'context_built','succeeded',now(),now())",[randomUUID(),org,run]);
  });
  db=new PgDatabase(appConfig());const reader=new PgParentRunControlReader(db);grants=new PgToolPermissionGrantRepository(db);
- service=new PgMcpExecutionSnapshot(db,reader,new ToolExecutionAuthority(reader,new PgAgentRunRepository(db),grants),{repo:new PgIdentityRepository(db),ids:{next:()=>randomUUID()},chat:new PgChatRepository(db)},async()=>{calls++;if(during)await during();if(fail)throw new Error('remote secret');return {content:[{type:'text',text:'actual receipt'}]};});
+ service=createMcpExecutionSnapshot(db,new ToolExecutionAuthority(reader,new PgAgentRunRepository(db),grants),{repo:new PgIdentityRepository(db),ids:{next:()=>randomUUID()},chat:new PgChatRepository(db)},async()=>{calls++;if(during)await during();if(fail)throw new Error('remote secret');return {content:[{type:'text',text:'actual receipt'}]};});
  await createPgMcpServerStore(db).upsertDiscovered({orgId:org,serverId:'mcp-fixture',endpoint:'https://example.com/mcp',registeredByActorId:'actor',toolCount:1,discoveredAt:new Date().toISOString(),initialStatus:{reviewStatus:'待安全评审',connectionStatus:'已隔离'},sealedCredential:null});
  await createPgMcpToolStore(db,org).replace('mcp-fixture',[tool]);
  Object.assign(process.env,{KERNEL_QUIET:'1',KERNEL_AGENT_RUN_AUTOSTART:'0',KERNEL_ALLOW_TEST_PRINCIPAL:'1',DEEP_AGENT_SERVICE_INTERNAL_KEY:'mcp-test-key'});
