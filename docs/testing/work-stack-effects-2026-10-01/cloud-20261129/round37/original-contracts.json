@@ -1,0 +1,34 @@
+{
+  "baseline": "6903e77ad44a8b31238c8d88bb34fd58e17bce86",
+  "roles": [
+    "D025",
+    "D054",
+    "D055",
+    "D056"
+  ],
+  "sourceHashes": {
+    "requirements/work-stack-v2/DIGITALHUMAN-COMPOSITION-MATRIX.md": "0931d0405468b60e34298f998d7f739d8e7603fe5a3e8b9fd63c85af3335acd9",
+    "docs/testing/work-stack-effects-2026-10-01/roles/original-64-source.json": "fdb7b7bca7bbd9e19b2a325cd52d21401733656b568765302cc934f9f60f19cf",
+    "apps/api/src/domain/work-content/assessment-items.ts": "a3091c312562706ec44360c6b5dafc55658858505d971fe0a34d2512e01f198f",
+    "apps/api/src/domain/work-content/public-intake-packet.ts": "acd652f30b0893d3980f3b19736128f577b5731589168f20ba73922f31deb670",
+    "apps/api/src/domain/work-content/clause-obligation-impact.ts": "91faa5f20492eb9fb7304c4cc9f6ee648dde7e9a9911f814afb33c9d0b5be871",
+    "apps/api/src/domain/work-content/research-brief.ts": "438f89523c7eba1648a7fe42408633ac6ed1f788f64e281007918a6e7db1c692",
+    "requirements/work-stack-v1/digital-humans/D025-life-sciences-pharma-expert.md": "71615bb4c2d74060ade07e56210c19fe9f6cb6bd4a0370661a97c99ee9de523a",
+    "requirements/work-stack-v1/digital-humans/D054-clinical-research-analyst.md": "62c88c90e32c969d4bf0fe419e964be3d1f609737c9bfa509dd63811a6cb5807",
+    "requirements/work-stack-v1/digital-humans/D055-regulatory-affairs-specialist.md": "8a0930c18be4e5801389c207759e5e39a1510b835f68c6ddada4561b778d2eec",
+    "requirements/work-stack-v1/digital-humans/D056-medical-affairs-analyst.md": "6008451056a9d27d47458f0804f41eecc75173a363abed75b816d7096c6a58a4"
+  },
+  "matrixLines": [
+    "| D025 | Life Sciences / Pharma Expert | W060, W001, W042, W009 | S170, S171, S063, S108, S109, S158, S169, S020 | Clinical-trial landscape; Medical affairs workflow; Pharmacovigilance |",
+    "| D054 | Clinical Research Analyst | W060, W001, W057, W009 | S170, S171, S063, S161, S158, S169, S172 | Trial protocol review; Endpoint analysis |",
+    "| D055 | Regulatory Affairs Specialist | W042, W044, W005, W009 | S108, S109, S110, S014, S112, S107, S143 | Submission dossier; Labeling review; Regulatory change control |",
+    "| D056 | Medical Affairs Analyst | W060, W001, W009, W008 | S171, S063, S169, S170, S020, S172 | KOL planning; Medical information response; Scientific exchange |"
+  ],
+  "distinctBusiness": {
+    "D025": "Case-key latest revision reconciliation and declared serious/unknown report counts, not endpoint response rates.",
+    "D054": "Two-arm binary endpoint denominators and missing-outcome extreme arithmetic bounds, not item scoring/correlation or clinical inference.",
+    "D055": "Shared product facts and exact cross-document anchor/version resolution, not conditional expiry checklist or obligation dependency graph.",
+    "D056": "Question-scope and exact numeric citation fidelity, no literature quality gate or generated medical advice."
+  },
+  "formalMissing": "Agent/approved immutable Skill pins and Workflow/multi-Skill/10 intents/handoff/revocation/memory/escalation/avatar/KPI/G0-G6 unverified; synthetic data is not independent medical/scientific/regulatory evidence."
+}

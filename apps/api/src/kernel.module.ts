@@ -1,3 +1,15 @@
+import {MedinfoCandidatesController} from './interface/controllers/medinfo-candidates.controller';
+import {MEDINFO_CANDIDATES} from './application/medinfo-candidates/ports';
+import {PgMedinfoCandidates} from './infrastructure/work-content/pg-medinfo-candidates';
+import {DossierCandidatesController} from './interface/controllers/dossier-candidates.controller';
+import {DOSSIER_CANDIDATES} from './application/dossier-candidates/ports';
+import {PgDossierCandidates} from './infrastructure/work-content/pg-dossier-candidates';
+import {EndpointCandidatesController} from './interface/controllers/endpoint-candidates.controller';
+import {ENDPOINT_CANDIDATES} from './application/endpoint-candidates/ports';
+import {PgEndpointCandidates} from './infrastructure/work-content/pg-endpoint-candidates';
+import {SafetyCandidatesController} from './interface/controllers/safety-candidates.controller';
+import {SAFETY_CANDIDATES} from './application/safety-candidates/ports';
+import {PgSafetyCandidates} from './infrastructure/work-content/pg-safety-candidates';
 import {BedflowCandidatesController} from './interface/controllers/bedflow-candidates.controller';
 import {BEDFLOW_CANDIDATES} from './application/bedflow-candidates/ports';
 import {PgBedflowCandidates} from './infrastructure/work-content/pg-bedflow-candidates';
@@ -1497,6 +1509,10 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     ClaimsCandidatesController,
     ObligationsCandidatesController,
     BedflowCandidatesController,
+    SafetyCandidatesController,
+    EndpointCandidatesController,
+    DossierCandidatesController,
+    MedinfoCandidatesController,
     EditorialCandidatesController,
     LeaseCandidatesController,
     EnergyCandidatesController,
@@ -1667,6 +1683,10 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     {provide:CLAIMS_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgClaimsCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:OBLIGATIONS_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgObligationsCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:BEDFLOW_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgBedflowCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
+    {provide:SAFETY_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgSafetyCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
+    {provide:ENDPOINT_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgEndpointCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
+    {provide:DOSSIER_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgDossierCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
+    {provide:MEDINFO_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgMedinfoCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:EDITORIAL_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgEditorialCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:LEASE_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgLeaseCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:ENERGY_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgEnergyCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},

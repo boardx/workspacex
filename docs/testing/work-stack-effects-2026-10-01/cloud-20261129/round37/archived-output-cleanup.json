@@ -1,0 +1,8 @@
+{
+  "source": "apps/web/test-results/work-stack-r36",
+  "archive": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round36/browser-artifacts",
+  "files": 219,
+  "bytes": 129081346,
+  "mismatches": [],
+  "removed": true
+}

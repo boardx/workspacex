@@ -28,10 +28,10 @@
     "originalCatalog": 64,
     "engineeringMatrix": 60,
     "runtimeRoleSourceDefinitions": 7,
-    "specOnly": 4,
+    "specOnly": 0,
     "catalogOnly": 0,
     "localBusinessComponentsNotIntegrated": 0,
-    "candidateProductSourceDefinitions": 53,
+    "candidateProductSourceDefinitions": 57,
     "controlledCandidateProductJourneys": 53,
     "historicalOrdinaryChatSamples": 7,
     "controlledBusinessJourneys": 2,
@@ -15641,9 +15641,30 @@
       "mission": "文献、临床、监管、医学事务、研发知识",
       "roadmapSourceRow": 26,
       "masterSourceRow": 26,
-      "sourceState": "SPEC_ONLY",
+      "sourceState": "CANDIDATE_PRODUCT_IMPLEMENTATION",
       "localBusinessComponent": null,
-      "candidateProductDefinition": null,
+      "candidateProductDefinition": {
+        "version": "1.0.0",
+        "entry": "/work-stack/safety",
+        "executor": {
+          "id": "work-stack/D025/safety-report-reconciliation",
+          "roleRef": "D025",
+          "version": "1.0.0",
+          "sourceDigest": "ab7ef12d1516a05940e5d6a4aa6c6408b892d53eb2ce50b97f4aaf6739c8b159",
+          "adapterDigest": "5eea1819a10e3c907211cc573865bbfb4c547961e8decf45ae942c5f88bef224",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+          "kind": "repository-native-component",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL"
+        },
+        "officialAgentInstalled": false,
+        "qualifiedSkill": false,
+        "sourcePaths": [
+          "packages/contracts/src/safety-candidates.ts",
+          "apps/api/src/infrastructure/work-content/pg-safety-candidates.ts",
+          "apps/api/src/domain/work-content/safety-report-reconciliation.ts",
+          "apps/web/app/work-stack/safety/page.tsx"
+        ]
+      },
       "candidateProductAssessment": {
         "technicalStatus": "NOT_RUN",
         "readiness": "BLOCKED",
@@ -31292,9 +31313,30 @@
       "mission": "文献、试验设计、证据综合、临床研究支持",
       "roadmapSourceRow": 55,
       "masterSourceRow": 55,
-      "sourceState": "SPEC_ONLY",
+      "sourceState": "CANDIDATE_PRODUCT_IMPLEMENTATION",
       "localBusinessComponent": null,
-      "candidateProductDefinition": null,
+      "candidateProductDefinition": {
+        "version": "1.0.0",
+        "entry": "/work-stack/endpoint",
+        "executor": {
+          "id": "work-stack/D054/endpoint-missingness",
+          "roleRef": "D054",
+          "version": "1.0.0",
+          "sourceDigest": "fe4c3b32c201100b208a9f94af4809da2582f9f2797cc5e0420a55f1ace89a48",
+          "adapterDigest": "a849611d11577405de19f49b291b45bbf0b62b4e3b7e70f2661af9c408f77c0d",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+          "kind": "repository-native-component",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL"
+        },
+        "officialAgentInstalled": false,
+        "qualifiedSkill": false,
+        "sourcePaths": [
+          "packages/contracts/src/endpoint-candidates.ts",
+          "apps/api/src/infrastructure/work-content/pg-endpoint-candidates.ts",
+          "apps/api/src/domain/work-content/endpoint-missingness.ts",
+          "apps/web/app/work-stack/endpoint/page.tsx"
+        ]
+      },
       "candidateProductAssessment": {
         "technicalStatus": "NOT_RUN",
         "readiness": "BLOCKED",
@@ -31626,9 +31668,30 @@
       "mission": "法规跟踪、申报材料、合规差距、变更影响",
       "roadmapSourceRow": 56,
       "masterSourceRow": 56,
-      "sourceState": "SPEC_ONLY",
+      "sourceState": "CANDIDATE_PRODUCT_IMPLEMENTATION",
       "localBusinessComponent": null,
-      "candidateProductDefinition": null,
+      "candidateProductDefinition": {
+        "version": "1.0.0",
+        "entry": "/work-stack/dossier",
+        "executor": {
+          "id": "work-stack/D055/dossier-cross-document",
+          "roleRef": "D055",
+          "version": "1.0.0",
+          "sourceDigest": "bf0a28681b99b0a3af74a49f479648ec6196df1373fb49faa20011f939817c50",
+          "adapterDigest": "f700b7439c4e09143b28993ed5a09bbebe9f46598724ce9e81e651a1e8f13152",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+          "kind": "repository-native-component",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL"
+        },
+        "officialAgentInstalled": false,
+        "qualifiedSkill": false,
+        "sourcePaths": [
+          "packages/contracts/src/dossier-candidates.ts",
+          "apps/api/src/infrastructure/work-content/pg-dossier-candidates.ts",
+          "apps/api/src/domain/work-content/dossier-cross-document.ts",
+          "apps/web/app/work-stack/dossier/page.tsx"
+        ]
+      },
       "candidateProductAssessment": {
         "technicalStatus": "NOT_RUN",
         "readiness": "BLOCKED",
@@ -31799,9 +31862,30 @@
       "mission": "医学证据、KOL、文献、医学沟通支持",
       "roadmapSourceRow": 57,
       "masterSourceRow": 57,
-      "sourceState": "SPEC_ONLY",
+      "sourceState": "CANDIDATE_PRODUCT_IMPLEMENTATION",
       "localBusinessComponent": null,
-      "candidateProductDefinition": null,
+      "candidateProductDefinition": {
+        "version": "1.0.0",
+        "entry": "/work-stack/medinfo",
+        "executor": {
+          "id": "work-stack/D056/medical-citation-fidelity",
+          "roleRef": "D056",
+          "version": "1.0.0",
+          "sourceDigest": "1a458ebd45b49e162da8f3e2bbea3023732d82222f64e5d5ca2db13d0dbba565",
+          "adapterDigest": "394d7ed34f000ec231697744ad98ed11b3009db749ecf654f7d4aaa314277fb9",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+          "kind": "repository-native-component",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL"
+        },
+        "officialAgentInstalled": false,
+        "qualifiedSkill": false,
+        "sourcePaths": [
+          "packages/contracts/src/medinfo-candidates.ts",
+          "apps/api/src/infrastructure/work-content/pg-medinfo-candidates.ts",
+          "apps/api/src/domain/work-content/medical-citation-fidelity.ts",
+          "apps/web/app/work-stack/medinfo/page.tsx"
+        ]
+      },
       "candidateProductAssessment": {
         "technicalStatus": "NOT_RUN",
         "readiness": "BLOCKED",

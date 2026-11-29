@@ -1,3 +1,7 @@
+import {ErrorCode as MedinfoCandidateErrorCode} from "@repo/contracts/medinfo-candidates";
+import {ErrorCode as DossierCandidateErrorCode} from "@repo/contracts/dossier-candidates";
+import {ErrorCode as EndpointCandidateErrorCode} from "@repo/contracts/endpoint-candidates";
+import {ErrorCode as SafetyCandidateErrorCode} from "@repo/contracts/safety-candidates";
 import {ErrorCode as BedflowCandidateErrorCode} from "@repo/contracts/bedflow-candidates";
 import {ErrorCode as ObligationsCandidateErrorCode} from "@repo/contracts/obligations-candidates";
 import {ErrorCode as ClaimsCandidateErrorCode} from "@repo/contracts/claims-candidates";
@@ -540,6 +544,14 @@ function permissionReasonOf(exception: HttpException): { reasonCode?: string; cu
   if(obligationsCandidate.success)return {reasonCode:obligationsCandidate.data};
   const bedflowCandidate=BedflowCandidateErrorCode.safeParse(raw);
   if(bedflowCandidate.success)return {reasonCode:bedflowCandidate.data};
+  const safetyCandidate=SafetyCandidateErrorCode.safeParse(raw);
+  if(safetyCandidate.success)return {reasonCode:safetyCandidate.data};
+  const endpointCandidate=EndpointCandidateErrorCode.safeParse(raw);
+  if(endpointCandidate.success)return {reasonCode:endpointCandidate.data};
+  const dossierCandidate=DossierCandidateErrorCode.safeParse(raw);
+  if(dossierCandidate.success)return {reasonCode:dossierCandidate.data};
+  const medinfoCandidate=MedinfoCandidateErrorCode.safeParse(raw);
+  if(medinfoCandidate.success)return {reasonCode:medinfoCandidate.data};
   const editorialCandidate=EditorialCandidateErrorCode.safeParse(raw);
   if(editorialCandidate.success)return {reasonCode:editorialCandidate.data};
   const leaseCandidate=LeaseCandidateErrorCode.safeParse(raw);
