@@ -332,6 +332,12 @@ export const BoardWorkflowRunCard = z
 
 /* ── operations ─────────────────────────────────────────────────────────── */
 
+/** G4 binds a stage review revision and the exact prospective native artifact bytes.
+ * reviewVersion is NOT an artifact_versions ID; the allocated file ID is recorded at persist. */
+export const PrdApprovalSnapshot=z.object({kind:z.literal("w029-prd-review"),documentId:z.string().min(1),reviewVersion:z.string().regex(/^[a-f0-9]{64}$/),prdDigest:z.string().regex(/^[a-f0-9]{64}$/),contentHash:z.string().regex(/^[a-f0-9]{64}$/),sources:z.array(z.object({stageId:z.string(),outputId:z.string(),outputDigest:z.string().regex(/^[a-f0-9]{64}$/),pinnedSkills:z.array(z.object({stableId:z.string(),version:z.string()}).strict())}).strict()).min(4)}).strict();
+
+export const PrdApprovalBinding=z.object({status:z.enum(['approved_current','superseded_requires_reapproval']),gateId:z.string().min(1),decidedBy:z.string().min(1),snapshot:PrdApprovalSnapshot,artifactId:z.string().min(1),versionId:z.string().min(1),versionNumber:z.number().int().positive(),contentHash:z.string().regex(/^[a-f0-9]{64}$/),currentHeadVersion:z.number().int().positive()}).strict();
+
 export const operations = {
   /** UC-WC-1：Workflow 目录（含不可用原因）。CT02/CT05/CT08。 */
   listWorkflowCatalog: {
@@ -363,6 +369,8 @@ export const operations = {
         output: WorkContentOutput.nullable(),
         /** File-backed PRD / published research brief; bytes reopen from the immutable version. */
         file: SavedPrdFile.optional(),
+        /** Absent on historical unbound PRDs. Superseded approval cannot authorize handoff. */
+        prdApproval:PrdApprovalBinding.optional(),
         crmItems: z.array(LeadDecisionItemView), // 非销售线为空
         manualChecklist: z.array(z.string()), // A5 / W013 决策 6
         deferredProposals: z.array(DeferredProposal),

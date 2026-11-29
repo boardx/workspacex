@@ -1,3 +1,4 @@
+import { fingerprint } from "./instance-commands";
 /**
  * WF03 —— 运行时 worker 推进实例（requirements 02 R3 第 3、4、9、10 步；R4 E2/E10/E11）。
  *
@@ -32,14 +33,14 @@ export interface StageExecution {
   /** 本次执行持有的 lease：阶段内调用 effect-gateway 时原样传入（E2）。 */
   lease: WorkflowLease;
   /** WF05：经过人工门时的审批决定（写入副作用 provenance）；无门为 null。 */
-  approval: { gateId: string; decidedBy: string } | null;
+  approval: { gateId: string; decidedBy: string; effectPreview?: GateEffectPreview } | null;
 }
 
 /** 阶段可选的门预览（gate_opened 事件内容）；不得含密钥/凭证（I-15）。 */
 export type StageGatePreview = (exec: Omit<StageExecution, "approval">) => GateEffectPreview | Promise<GateEffectPreview>;
 
 export type StageWork = (exec: StageExecution) => Promise<{ label: string; content: Record<string, unknown> }>;
-export type StageRunner = (stageId: string, work: StageWork, opts?: { gatePreview?: StageGatePreview }) => Promise<{ outputId: string }>;
+export type StageRunner = (stageId: string, work: StageWork, opts?: { gatePreview?: StageGatePreview; bindGatePreview?:boolean }) => Promise<{ outputId: string }>;
 
 /** 图驱动端口：按实例冻结的 graphRef 执行；有 checkpoint 则从 checkpoint 续跑。 */
 export interface WorkflowGraphDriver {
@@ -157,17 +158,28 @@ export async function runInstance(deps: RunInstanceDeps, lease: WorkflowLease): 
   const skipped = skippedByDenial(definition, gates.values());
 
   /** WF05：返回审批决定（可继续）；门未开 → 开门并挂起；门未决 → 挂起。 */
-  const passGate = async (stageId: string, attempt: number, gatePreview?: StageGatePreview) => {
+  const passGate = async (stageId: string, attempt: number, gatePreview?: StageGatePreview, bindGatePreview=false) => {
     const stageDef = definition.stages.find((s) => s.stageId === stageId);
     if (!stageDef?.humanGate) return null;
-    const gateId = gateIdOf(stageId, attempt);
-    const current = deriveGates(await deps.events.listAfter(orgId, instanceId, 0, 100_000)).get(gateId);
-    if (current?.decision === "approved") return { gateId, decidedBy: current.decidedBy ?? "" };
+    const history=[...deriveGates(await deps.events.listAfter(orgId, instanceId, 0, 100_000)).values()];
+    if(!bindGatePreview){
+      const legacy=history.find(g=>g.gateId===gateIdOf(stageId,attempt));
+      if(legacy?.decision==='approved')return {gateId:legacy.gateId,decidedBy:legacy.decidedBy??'',effectPreview:legacy.effectPreview};
+      if(legacy)throw new StopRun('awaiting_gate_decision');
+    }
+    const base = { instanceId, stageId, attempt, input, pinnedSkills: pinnedOf(stageId), lease };
+    const effectPreview = gatePreview ? await gatePreview(base) : defaultGatePreview(stageDef);
+    // Explicitly opted-in review: changed content is a new durable gate, never a reused decision.
+    const stageHistory=history.filter(g=>g.stageId===stageId);
+    const latest=stageHistory.at(-1);
+    const samePreview=latest&&fingerprint(latest.effectPreview)===fingerprint(effectPreview);
+    const gateId = !bindGatePreview?gateIdOf(stageId,attempt):samePreview?latest.gateId:`${gateIdOf(stageId,attempt)}-review-${fingerprint(effectPreview)}-r${stageHistory.length+1}`;
+    const current = history.find(g=>g.gateId===gateId);
+    if (current?.decision === "approved") return { gateId, decidedBy: current.decidedBy ?? "",effectPreview:current.effectPreview };
     if (!current) {
-      const base = { instanceId, stageId, attempt, input, pinnedSkills: pinnedOf(stageId), lease };
-      const effectPreview = gatePreview ? await gatePreview(base) : defaultGatePreview(stageDef);
+      const previous=history.filter(g=>g.stageId===stageId).at(-1);
       await append(
-        { type: "gate_opened", stageId, reasonCode: null, data: { gateId, attempt, effectPreview } },
+        { type: "gate_opened", stageId, reasonCode: null, data: { gateId, attempt, effectPreview,...(previous?{supersedesGateId:previous.gateId}: {}) } },
         { status: "awaiting_gate_decision", reasonCode: null },
       );
     }
@@ -185,7 +197,7 @@ export async function runInstance(deps: RunInstanceDeps, lease: WorkflowLease): 
       }
       return { outputId: "" };
     }
-    const approval = await passGate(stageId, attempt, opts?.gatePreview);
+    const approval = await passGate(stageId, attempt, opts?.gatePreview,opts?.bindGatePreview);
     if (!(await logged(stageId, attempt, "stage_started"))) {
       await append({ type: "stage_started", stageId, reasonCode: null, data: { attempt } });
     }

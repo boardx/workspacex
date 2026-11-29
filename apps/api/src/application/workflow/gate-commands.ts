@@ -61,7 +61,9 @@ async function loadGate(deps: InstanceCommandDeps, cmd: GateCommand, actor: Work
   if (!snap) throw new WorkflowUseCaseError("workflow_not_found", "workflow not found");
   const definition = await deps.definitions.findVersion(cmd.orgId, snap.instance.workflowKey, snap.instance.definitionVersion);
   if (!definition) throw new WorkflowUseCaseError("workflow_not_found", "pinned definition version missing");
-  const gate = deriveGates(snap.events).get(cmd.gateId);
+  const gates=[...deriveGates(snap.events).values()];
+  const gate = gates.find(g=>g.gateId===cmd.gateId);
+  if(gate&&gates.filter(g=>g.stageId===gate.stageId).at(-1)?.gateId!==gate.gateId)throw new WorkflowUseCaseError("gate_not_open","review superseded; reload current review");
   const gateDef = gate ? humanGateOf(definition, gate.stageId) : null;
   if (!gate || !gateDef) throw new WorkflowUseCaseError("gate_not_open", "gate is not open");
   const eligibility = gateEligibility(gateDef, actor, snap.instance.initiatorUserId);

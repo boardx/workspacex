@@ -16,7 +16,7 @@ import type { WorkflowCheckpointerFactory } from "./workflow-checkpointer-factor
 /** 线性阶段图：节点按声明顺序串联。 */
 export interface LinearWorkflowGraph {
   graphRef: string;
-  stages: readonly { stageId: string; work: StageWork; /** WF05：带人工门的阶段可给出副作用预览。 */ gatePreview?: StageGatePreview }[];
+  stages: readonly { stageId: string; work: StageWork; /** WF05：带人工门的阶段可给出副作用预览。 */ gatePreview?: StageGatePreview; bindGatePreview?:boolean }[];
 }
 
 const GraphState = Annotation.Root({
@@ -72,7 +72,7 @@ function compile(graph: LinearWorkflowGraph, stage: StageRunner) {
   let prev: string = START;
   for (const s of graph.stages) {
     builder.addNode(s.stageId, async () => {
-      const { outputId } = await stage(s.stageId, s.work, { gatePreview: s.gatePreview });
+      const { outputId } = await stage(s.stageId, s.work, { gatePreview: s.gatePreview, bindGatePreview:s.bindGatePreview });
       return { outputs: { [s.stageId]: outputId } };
     });
     builder.addEdge(prev, s.stageId);

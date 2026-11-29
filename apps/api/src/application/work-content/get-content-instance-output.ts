@@ -56,11 +56,21 @@ export async function getContentInstanceOutput(
     const { materializedKeys: _keys, ...reference } = receipt;
     file = workContent.SavedPrdFile.parse({ ...reference, markdown: Buffer.from(parts[0]!).toString("utf8") });
   }
+  let prdApproval:z.infer<typeof workContent.PrdApprovalBinding>|undefined;
+  if(output?.kind==='prd'&&file&&row?.content.approvedContent){
+    const snapshot=workContent.PrdApprovalSnapshot.parse(row.content.approvedContent);
+    const decision=row.content.approval as {gateId?:string;decidedBy?:string}|undefined;
+    if(snapshot.documentId!==instanceId||snapshot.prdDigest!==output.digest||snapshot.contentHash!==file.contentHash||!decision?.gateId||!decision.decidedBy)throw new MaterializationFailedError('PRD approval binding unavailable or changed');
+    const head=await deps.files!.repo.headVersionNumber(toOrgId(orgId),file.artifactId);
+    if(head<file.versionNumber)throw new MaterializationFailedError('PRD version head unavailable');
+    prdApproval=workContent.PrdApprovalBinding.parse({status:head===file.versionNumber?'approved_current':'superseded_requires_reapproval',gateId:decision.gateId,decidedBy:decision.decidedBy,snapshot,artifactId:file.artifactId,versionId:file.versionId,versionNumber:file.versionNumber,contentHash:file.contentHash,currentHeadVersion:head});
+  }
   return workContent.operations.getInstanceOutput.out.parse({
     instanceId,
     outcome: output && projection.status === "succeeded" ? "complete" : "with_holds",
     output,
     ...(file ? { file } : {}),
+    ...(prdApproval?{prdApproval}:{}),
     crmItems: [],
     manualChecklist: publishedResearch && projection.status !== "succeeded" ? ["研究简报已保存；分发仍待处理，尚未发送。"] : [],
     deferredProposals: [],

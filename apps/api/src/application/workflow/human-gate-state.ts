@@ -18,6 +18,7 @@ export type HumanGateDefinition = NonNullable<StageDefinition["humanGate"]>;
 
 export interface GateState {
   gateId: string;
+  supersededBy?: string;
   stageId: string;
   attempt: number;
   effectPreview: GateEffectPreview;
@@ -40,6 +41,7 @@ export function deriveGates(events: readonly WorkflowStoredEvent[]): Map<string,
     const gateId = typeof e.data.gateId === "string" ? e.data.gateId : null;
     if (!gateId || !e.stageId) continue;
     if (e.type === "gate_opened" && !gates.has(gateId)) {
+      for(const previous of gates.values())if(previous.stageId===e.stageId)previous.supersededBy=gateId;
       gates.set(gateId, {
         gateId,
         stageId: e.stageId,
@@ -120,7 +122,7 @@ export function gateView(
     decidedBy: g.decidedBy,
     decidedAt: g.decidedAt,
     reason: g.reason,
-    viewerCanDecide: eligible && g.decision === null && instance.status === "awaiting_gate_decision",
+    viewerCanDecide: eligible && !g.supersededBy && g.decision === null && instance.status === "awaiting_gate_decision",
   };
 }
 

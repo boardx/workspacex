@@ -94,6 +94,7 @@ test("D003 funded ordinary member W029: existing initiator gates, immutable PRD,
     await shot(page, info, "05-w029-started");
   });
   const projection = async () => C.getInstance.out.parse(await readApi(page, fill(C.getInstance.path, { instanceId })));
+  let approvedContent:ReturnType<typeof workContent.PrdApprovalSnapshot.parse>|null=null;
   const approved: { gateId: string; stageId: string; decidedBy: string | null }[] = [];
   for (const [index, stageId] of GATES.entries()) {
     await test.step(`${stageId}: user approves and confirms the real gate`, async () => {
@@ -102,6 +103,13 @@ test("D003 funded ordinary member W029: existing initiator gates, immutable PRD,
       expect(before).toMatchObject({ status: "awaiting_gate_decision", agentId: pm!.agentId, agentVersionId: pm!.versionId });
       const gate = before.openGate!;
       expect(gate.viewerCanDecide).toBe(true);
+      if(stageId==="prd_gate"){
+        approvedContent=workContent.PrdApprovalSnapshot.parse(gate.effectPreview.payloadPreview.contentApproval);
+        expect(approvedContent.sources.find(s=>s.stageId==='revise')?.pinnedSkills).toEqual([{stableId:'S067',version:'1.0.0'}]);
+        expect(String(gate.effectPreview.payloadPreview.body)).toContain('合成修订标记');
+        await page.reload();
+        expect((await projection()).openGate?.effectPreview).toEqual(gate.effectPreview);
+      }
       const drawer = page.getByTestId("workflow-approval-drawer");
       await expect(drawer).toHaveAttribute("data-gate-id", gate.gateId);
       await shot(page, info, `06-${index + 1}-${stageId}-pending`);
@@ -137,7 +145,12 @@ test("D003 funded ordinary member W029: existing initiator gates, immutable PRD,
     await shot(page, info, "07-w029-succeeded");
     await page.getByTestId("workflow-stage-persist").locator('a[data-testid^="workflow-output-"]').click();
     await expect(page.getByTestId("workflow-output-prd")).toBeVisible();
+    await expect(page.getByTestId("workflow-prd-approval-binding")).toHaveAttribute("data-status","approved_current");
     expect(output.file?.markdown).toContain("## 需求");
+    expect(approvedContent).not.toBeNull();
+    expect(output.file?.contentHash).toBe(approvedContent!.contentHash);
+    expect(output.prdApproval).toMatchObject({status:'approved_current',versionId:output.file!.versionId,contentHash:approvedContent!.contentHash,snapshot:approvedContent});
+    expect(workContent.PrdArtifact.parse(output.output).digest).toBe(approvedContent!.prdDigest);
     expect(output.file?.markdown).toContain("合成修订标记");
     expect(output.file?.markdown).not.toContain("合成草稿标记");
     await expect(page.getByTestId("workflow-saved-file")).toHaveAttribute("data-version-id", output.file!.versionId);
@@ -151,6 +164,7 @@ test("D003 funded ordinary member W029: existing initiator gates, immutable PRD,
     await shot(page, info, "08-persisted-prd");
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect(page.getByTestId("workflow-output-prd")).toBeVisible();
+    await expect(page.getByTestId("workflow-prd-approval-binding")).toHaveAttribute("data-status","approved_current");
     await expect(page.getByTestId("workflow-saved-file")).toHaveAttribute("data-version-id", output.file!.versionId);
     expect(workContent.operations.getInstanceOutput.out.parse(await readApi(page, path))).toEqual(output);
     expect((await projection()).effects).toEqual(finished.effects);
@@ -185,6 +199,8 @@ test("D003 funded ordinary member W029: existing initiator gates, immutable PRD,
         expect(source.outputId).toBe(byStage[source.stageId].output_id);
         expect(source.pinnedSkills.length).toBeGreaterThan(0);
       }
+      expect(byStage.persist.content.approvedContent).toEqual(approvedContent);
+      expect(byStage.persist.content.approval.gateId).toBe(approved[3]!.gateId);
       expect(byStage.persist.content.prd.title).toBe(byStage.revise.content.output.title);
       expect(byStage.persist.content.prd.problem.text).toBe(byStage.frame.content.output.problemStatement);
       expect(byStage.persist.content.prd.requirements[0].priority).toBe(byStage.prioritize.content.output.ranking[0].priority);

@@ -303,6 +303,18 @@ describe("CT06 · 产品线端到端（生产合成 + HTTP）：问题到 PRD（
 
     // 可见性同 getInstance：同组织非发起人、非管理员看不到 = 404。
     expect((await as(e, PEER, ORG).get(outputPath(started.instanceId))).status).toBe(404);
+    expect(body.prdApproval).toMatchObject({status:'approved_current',versionId:body.file!.versionId,contentHash:body.file!.contentHash});
+    // Test-fixture append through the actual append-only materializer, not raw SQL or a
+    // claimed browser edit/approval. Current head advances; approved v1 remains readable.
+    const {materializeArtifact}=await import('../../src/application/artifact/materialize-artifact');
+    const {OBJECT_STORE}=await import('../../src/application/artifact/ports');
+    const {PgArtifactRepository}=await import('../../src/infrastructure/artifact/pg-artifact-repository');
+    const {toOrgId}=await import('../../src/domain/org-id');
+    await materializeArtifact({store:e.app.get(OBJECT_STORE),repo:new PgArtifactRepository(e.db),ids:{next:()=>randomUUID()}},{orgId:toOrgId(ORG),artifactId:body.file!.artifactId,versionNumber:body.file!.versionNumber+1,projectId:null,source:'ai-generated',title:'Synthetic later revision, not approved',actorId:PM,parts:{'content.md':Buffer.from('Synthetic unreviewed later version\n'),'provenance.json':Buffer.from('{}\n')}});
+    const stale=await pm().get(outputPath(started.instanceId));expect(stale.status).toBe(200);
+    expect(wc.getInstanceOutput.out.parse(stale.body).prdApproval).toMatchObject({status:'superseded_requires_reapproval',versionId:body.file!.versionId,currentHeadVersion:body.file!.versionNumber+1});
+    expect(wc.getInstanceOutput.out.parse(stale.body).file).toEqual(body.file);
+
   }, 180_000);
 
   it("W030 allowed initiator persists an honest unavailable failure without executing Skills, opening approvals or publishing", async () => {

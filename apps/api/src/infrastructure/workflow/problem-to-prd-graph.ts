@@ -1,3 +1,7 @@
+import { prdPublicationParts } from "../../application/work-content/prd-publication";
+import { computeContentHash, versionContentHash } from "../../domain/artifact/content-hash";
+import { fingerprint } from "../../application/workflow/instance-commands";
+import { PrdApprovalSnapshot } from "@repo/contracts/work-content";
 import { createHash } from "node:crypto";
 /**
  * CT06 —— W029 Problem-to-PRD 的执行图（05-content-lines.md R3 步骤 6；W029 实体文档 §5；契约束 work-content V4）。
@@ -18,7 +22,7 @@ import type { WorkflowStageOutputStore } from "../../application/workflow/workfl
 import { assemblePrdArtifact, prdStageOutputsFrom, selectPrdStage } from "../../domain/work-content/prd-artifact";
 import { graphRefOf, PRODUCT_LINE_WORKFLOWS } from "../../domain/work-content/product-workflow-definitions";
 import type { LinearWorkflowGraph } from "./workflow-graph-registry";
-import type { PrdFileReceipt } from "@repo/contracts/work-content";
+import { PrdFileReceipt } from "@repo/contracts/work-content";
 import type { z } from "zod";
 
 export interface ProblemToPrdGraphDeps {
@@ -69,6 +73,29 @@ function skillWork(deps: ProblemToPrdGraphDeps, stageId: string): StageWork {
   };
 }
 
+/** Review coordinate is an immutable stage-output snapshot, not an allocated artifact version. */
+async function approvalSnapshot(deps:ProblemToPrdGraphDeps,exec:Pick<StageExecution,"lease"|"instanceId">){
+ const instance=await deps.instances.find(exec.lease.orgId,exec.instanceId);
+ if(!instance)throw Error("W029_INSTANCE_MISSING");
+ const prior=await priorSkillOutputs(deps,{...exec,stageId:"persist"} as StageExecution);
+ const prd=assemblePrdArtifact(prdStageOutputsFrom(prior));
+ const sources=[];
+ for(const stageId of ["frame","prioritize","draft","revise","kpi"]){
+  const row=await deps.outputs.find(exec.lease.orgId,exec.instanceId,stageId,1);
+  if(row)sources.push({stageId,outputId:row.outputId,outputDigest:fingerprint(row.content.output),pinnedSkills:instance.pinnedSkills.filter(p=>p.stageId===stageId).map(p=>({stableId:p.stableId,version:p.version}))});
+ }
+ const parts=prdPublicationParts({instanceId:exec.instanceId,initiatorUserId:instance.initiatorUserId,prd});
+ return PrdApprovalSnapshot.parse({kind:"w029-prd-review",documentId:exec.instanceId,reviewVersion:fingerprint({prd,sources}),prdDigest:prd.digest,contentHash:versionContentHash(Object.values(parts).map(computeContentHash)),sources});
+}
+function prdReviewWork(deps:ProblemToPrdGraphDeps):StageWork{
+ return async exec=>{
+  const current=await approvalSnapshot(deps,exec);
+  const approved=PrdApprovalSnapshot.parse(exec.approval?.effectPreview?.payloadPreview.contentApproval);
+  if(fingerprint(current)!==fingerprint(approved))throw Error("W029_APPROVED_CONTENT_CHANGED");
+  return {label:"W029/prd_gate",content:{workflowId:"W029",stageId:"prd_gate",approvedContent:approved,approval:exec.approval}};
+ };
+}
+
 function plainWork(stageId: string): StageWork {
   return async () => ({ label: `W029/${stageId}`, content: { workflowId: "W029", stageId } });
 }
@@ -91,6 +118,10 @@ function effectWork(deps: ProblemToPrdGraphDeps, stageId: "persist" | "notify"):
     };
     if (stageId === "persist") {
       const prior = await priorSkillOutputs(deps, exec);
+      const reviewed=await deps.outputs.find(orgId,exec.instanceId,"prd_gate",1);
+      const approved=PrdApprovalSnapshot.parse(reviewed?.content.approvedContent);
+      const current=await approvalSnapshot(deps,exec);
+      if(fingerprint(current)!==fingerprint(approved))throw Error("W029_APPROVED_CONTENT_CHANGED");
       const selection = selectPrdStage(prior);
       const prd = assemblePrdArtifact(prdStageOutputsFrom(prior));
       const sources = [];
@@ -113,10 +144,11 @@ function effectWork(deps: ProblemToPrdGraphDeps, stageId: "persist" | "notify"):
       };
       const out = await deps.effects().execute(
         exec.lease,
-        { ...base, effectKey: `prd-${prd.digest}`, capabilityCategory: "artifact.write", fingerprint: prd.digest, args: { prd } },
+        { ...base, approvalRequestId: (reviewed?.content.approval as {gateId?:string}|undefined)?.gateId ?? null, effectKey: `prd-${prd.digest}`, capabilityCategory: "artifact.write", fingerprint: prd.digest, args: { prd } },
         async (args) => deps.publishArtifact({ orgId, instanceId: exec.instanceId, initiatorUserId: instance.initiatorUserId, prd: args.prd as Record<string, unknown> }),
       );
-      return { label: "W029/persist", content: { workflowId: "W029", stageId, prd, prdSelection, artifactRef: out.result.artifactRef,
+      if(out.result.file && PrdFileReceipt.parse(out.result.file).contentHash!==approved.contentHash)throw Error("W029_MATERIALIZED_CONTENT_MISMATCH");
+      return { label: "W029/persist", content: { workflowId: "W029", stageId, prd, prdSelection, approvedContent:approved, approval:reviewed?.content.approval, artifactRef: out.result.artifactRef,
         ...(out.result.file ? { file: out.result.file } : {}) } };
     }
     const persisted = await deps.outputs.find(orgId, exec.instanceId, "persist", 1);
@@ -139,10 +171,11 @@ export function problemToPrdGraph(deps: ProblemToPrdGraphDeps): LinearWorkflowGr
     graphRef: graphRefOf(W029),
     stages: W029.stages.map((s) => ({
       stageId: s.stageId,
+      ...(s.stageId==="prd_gate"?{bindGatePreview:true,gatePreview:async(exec:Omit<StageExecution,"approval">)=>({capabilityCategory:"artifact.write",targetSystem:"artifact",summary:"批准此修订PRD的冻结内容；变更需重新审批",payloadPreview:{stageId:"prd_gate",contentApproval:await approvalSnapshot(deps,exec),body:prdPublicationParts({instanceId:exec.instanceId,initiatorUserId:(await deps.instances.find(exec.lease.orgId,exec.instanceId))!.initiatorUserId,prd:assemblePrdArtifact(prdStageOutputsFrom(await priorSkillOutputs(deps,{...exec,stageId:"persist"} as StageExecution)))} )["content.md"]!.toString()}})}:{}),
       work:
         s.stageId === "persist" || s.stageId === "notify"
           ? effectWork(deps, s.stageId)
-          : s.skills.length > 0
+          : s.stageId === "prd_gate" ? prdReviewWork(deps) : s.skills.length > 0
             ? skillWork(deps, s.stageId)
             : plainWork(s.stageId),
     })),

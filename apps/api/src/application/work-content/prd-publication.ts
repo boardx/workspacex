@@ -15,23 +15,29 @@ export function prdArtifactRefOf(instanceId: string): string {
   return workContent.operations.getInstanceOutput.path.replace(":instanceId", encodeURIComponent(instanceId));
 }
 
-export async function publishPrdArtifact(deps: MaterializeDeps, args: {
-  orgId: string; instanceId: string; initiatorUserId: string; prd: Record<string, unknown>;
-}) {
+/** Same bytes are previewed, approved and materialized. Pure: does not allocate or publish a version. */
+export function prdPublicationParts(args:{instanceId:string;initiatorUserId:string;prd:Record<string,unknown>}){
   const prd = workContent.PrdArtifact.parse(args.prd);
   const markdown = [`# ${prd.title}`, "", "## 问题陈述", prd.problem.text,
     `来源：${prd.problem.evidenceRefs.join("、")}；置信度：${prd.problem.confidence}`,
     "", "## 需求", ...prd.requirements.map(r => `- ${r.id} [${r.priority}] ${r.text}`),
     "", "## 衡量指标", ...prd.metrics.map(m => `- ${m.name}：${m.definition}`), ""].join("\n");
+  return {"content.md": Buffer.from(markdown, "utf8"), "provenance.json": Buffer.from(JSON.stringify({
+      workflowId: "W029", instanceId: args.instanceId, prdDigest: prd.digest,
+      synthesized: true, producerKind: "workflow", initiatorUserId: args.initiatorUserId, semanticSupportVerified: false,
+    }) + "\n", "utf8")};
+}
+
+export async function publishPrdArtifact(deps: MaterializeDeps, args: {
+  orgId: string; instanceId: string; initiatorUserId: string; prd: Record<string, unknown>;
+}) {
+  const prd = workContent.PrdArtifact.parse(args.prd);
   const file = await materializeArtifact(deps, {
     orgId: toOrgId(args.orgId), projectId: null, source: "ai-generated", title: prd.title,
     // A workflow instance is not an agent_runs row. The initiator commits this generated
     // version; claiming creatorKind=agent without a real agentRunId violates F44's constraint.
     actorId: args.initiatorUserId, versionCreatorKind: "user", versionChangeSource: "materialize",
-    parts: { "content.md": Buffer.from(markdown, "utf8"), "provenance.json": Buffer.from(JSON.stringify({
-      workflowId: "W029", instanceId: args.instanceId, prdDigest: prd.digest,
-      synthesized: true, producerKind: "workflow", initiatorUserId: args.initiatorUserId, semanticSupportVerified: false,
-    }) + "\n", "utf8") },
+    parts: prdPublicationParts(args),
   });
   return { artifactRef: prdArtifactRefOf(args.instanceId), file: workContent.PrdFileReceipt.parse(file) };
 }

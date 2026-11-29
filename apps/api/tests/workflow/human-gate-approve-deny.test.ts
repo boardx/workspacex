@@ -116,7 +116,10 @@ describe("WF05 human gate approve/deny (runtime)", () => {
     workLog.push(`${exec.instanceId}:${stageId}`);
     return { label: stageId, content: { ok: true } };
   };
+  let reviewRevision=1;
+  const reviewDefinition={...GATE_DEF,key:"wf05-review",graphRef:"wf05-review:1"};
   const graphs: LinearWorkflowGraph[] = [
+    {graphRef:"wf05-review:1",stages:[{stageId:"prepare",work:plain("prepare")},{stageId:"send",work:sendWork("send"),bindGatePreview:true,gatePreview:async()=>({capabilityCategory:CATEGORY,targetSystem:"synthetic",summary:"Synthetic review revision",payloadPreview:{reviewRevision}})}]},
     { graphRef: "wf05-gate:1", stages: [{ stageId: "prepare", work: plain("prepare") }, { stageId: "send", work: sendWork("send") }] },
     {
       graphRef: "wf05-fwd:1",
@@ -156,7 +159,7 @@ describe("WF05 human gate approve/deny (runtime)", () => {
       skills: UNRESOLVED_SKILL_VERSIONS,
       clock: { nowIso: () => new Date().toISOString() },
     };
-    for (const def of [GATE_DEF, FWD_DEF]) {
+    for (const def of [GATE_DEF, FWD_DEF,reviewDefinition]) {
       await asOwner((c) => c.query("INSERT INTO workflow_definitions (org_id, key) VALUES ($1, $2) ON CONFLICT DO NOTHING", [ORG, def.key]));
       await publishDefinitionVersion(deps, { orgId: ORG, actor: { userId: WF03_ADMIN, orgRole: "admin" }, pathKey: def.key, body: structuredClone(def) });
     }
@@ -195,6 +198,26 @@ describe("WF05 human gate approve/deny (runtime)", () => {
     );
     return r.rows;
   }
+
+  it("content review changes durably supersede old approval and returning to old bytes requires a fresh review",async()=>{
+    reviewRevision=1;
+    const first=await startAwaiting('wf05-review');
+    const old=first.openGate!.gateId;
+    reviewRevision=2;
+    // Approval is valid for the displayed old snapshot only. Worker must reopen, not call its tool.
+    await service.approveGate(ORG,APPROVER_A,first.instanceId,old,{expectedStateVersion:first.stateVersion,requestId:rid()});
+    await service.drain();
+    const second=await service.get(ORG,APPROVER_A,first.instanceId);
+    expect(second.status).toBe('awaiting_gate_decision');expect(second.openGate!.gateId).not.toBe(old);expect(second.openGate!.effectPreview.payloadPreview.reviewRevision).toBe(2);expect(toolCalls).toHaveLength(0);
+    expect((await reject(service.approveGate(ORG,APPROVER_A,first.instanceId,old,{expectedStateVersion:second.stateVersion,requestId:rid()}))).code).toBe('gate_not_open');
+    reviewRevision=1;
+    await service.resume(ORG,INITIATOR,first.instanceId,{expectedStateVersion:second.stateVersion,requestId:rid()});await service.drain();
+    const third=await service.get(ORG,APPROVER_A,first.instanceId);
+    expect(third.openGate!.gateId).not.toBe(old);expect(third.openGate!.effectPreview.payloadPreview.reviewRevision).toBe(1);expect(toolCalls).toHaveLength(0);
+    const reopened=(await events(first.instanceId)).filter(e=>e.type==='gate_opened');expect(reopened).toHaveLength(3);expect(reopened[1]!.data.supersedesGateId).toBe(old);
+    await service.approveGate(ORG,APPROVER_A,first.instanceId,third.openGate!.gateId,{expectedStateVersion:third.stateVersion,requestId:rid()});await service.drain();
+    expect((await service.get(ORG,INITIATOR,first.instanceId)).status).toBe('succeeded');expect(toolCalls).toHaveLength(1);expect(runErrors).toHaveLength(0);
+  });
 
   it("gate opens before the gated stage: awaiting_gate_decision, gate_opened with effect preview, lease released, no tool call", async () => {
     const p = await startAwaiting();

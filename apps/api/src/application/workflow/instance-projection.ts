@@ -146,7 +146,8 @@ function openGateView(
   viewer: WorkflowActor,
   instance: WorkflowInstanceState,
 ): WorkflowInstanceProjection["openGate"] {
-  const open = [...deriveGates(events).values()].filter((g) => g.decision === null);
+  const latestByStage=new Map([...deriveGates(events).values()].map(g=>[g.stageId,g]));
+  const open = [...latestByStage.values()].filter((g) => g.decision === null);
   const g = open[open.length - 1];
   return g ? gateView(g, definition, viewer, instance) : null;
 }

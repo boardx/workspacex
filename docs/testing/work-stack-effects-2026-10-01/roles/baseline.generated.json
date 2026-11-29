@@ -28,10 +28,10 @@
     "originalCatalog": 64,
     "engineeringMatrix": 60,
     "runtimeRoleSourceDefinitions": 7,
-    "specOnly": 34,
+    "specOnly": 32,
     "catalogOnly": 0,
     "localBusinessComponentsNotIntegrated": 0,
-    "candidateProductSourceDefinitions": 23,
+    "candidateProductSourceDefinitions": 25,
     "controlledCandidateProductJourneys": 23,
     "historicalOrdinaryChatSamples": 7,
     "controlledBusinessJourneys": 2,
@@ -22398,9 +22398,29 @@
       "mission": "市场、资产、租赁、现金流、可行性",
       "roadmapSourceRow": 59,
       "masterSourceRow": 59,
-      "sourceState": "SPEC_ONLY",
+      "sourceState": "CANDIDATE_PRODUCT_IMPLEMENTATION",
       "localBusinessComponent": null,
-      "candidateProductDefinition": null,
+      "candidateProductDefinition": {
+        "entry": "/agent -> /work-stack/lease",
+        "executor": {
+          "id": "work-stack/D058/lease-cashflow",
+          "roleRef": "D058",
+          "version": "1.0.0",
+          "sourceDigest": "c263d1b1174525c3688cbb60fa1900002bf61b35efb35ba02de85d62e430026e",
+          "adapterDigest": "1ebc49b83572c9c45f8e2613615808121a315768efdbf0290a4c80b184e1d0c0",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+          "kind": "repository-native-component",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL"
+        },
+        "officialAgentInstalled": false,
+        "qualifiedSkill": false,
+        "sourcePaths": [
+          "packages/contracts/src/lease-candidates.ts",
+          "apps/api/src/infrastructure/work-content/pg-lease-candidates.ts",
+          "apps/api/src/domain/work-content/lease-cashflow.ts",
+          "apps/web/app/work-stack/lease/page.tsx"
+        ]
+      },
       "candidateProductAssessment": {
         "technicalStatus": "NOT_RUN",
         "readiness": "BLOCKED",
@@ -22703,9 +22723,29 @@
       "mission": "能源市场、资产、负荷、价格、运营分析",
       "roadmapSourceRow": 60,
       "masterSourceRow": 60,
-      "sourceState": "SPEC_ONLY",
+      "sourceState": "CANDIDATE_PRODUCT_IMPLEMENTATION",
       "localBusinessComponent": null,
-      "candidateProductDefinition": null,
+      "candidateProductDefinition": {
+        "entry": "/agent -> /work-stack/energy",
+        "executor": {
+          "id": "work-stack/D059/energy-intervals",
+          "roleRef": "D059",
+          "version": "1.0.0",
+          "sourceDigest": "905e1379a9299243d52d000acca2f9ce6e4ba1e1a5b8014d37ea4ea8534a4f99",
+          "adapterDigest": "61dfc40316705d1a81093ed96aa007017a060ccdc200b117db04e6ddc947b6d2",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+          "kind": "repository-native-component",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL"
+        },
+        "officialAgentInstalled": false,
+        "qualifiedSkill": false,
+        "sourcePaths": [
+          "packages/contracts/src/energy-candidates.ts",
+          "apps/api/src/infrastructure/work-content/pg-energy-candidates.ts",
+          "apps/api/src/domain/work-content/energy-intervals.ts",
+          "apps/web/app/work-stack/energy/page.tsx"
+        ]
+      },
       "candidateProductAssessment": {
         "technicalStatus": "NOT_RUN",
         "readiness": "BLOCKED",
@@ -24391,5 +24431,18 @@
         "NO_BUSINESS_JOURNEY_EVIDENCE"
       ]
     }
-  ]
+  ],
+  "progress": {
+    "developmentCoverage": {
+      "numerator": 30,
+      "denominator": 64,
+      "percent": 46.875,
+      "rule": "distinct runtime source definitions or verified controlled candidates; not formal completion"
+    },
+    "formalAcceptance": {
+      "numerator": 0,
+      "denominator": 64,
+      "percent": 0
+    }
+  }
 }
