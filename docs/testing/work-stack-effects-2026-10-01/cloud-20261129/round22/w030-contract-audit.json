@@ -1,0 +1,26 @@
+{
+  "sourceCommit": "d7f69cc4b8f678896431a1e959f7d46157754e8b",
+  "sourceHashes": {
+    "requirements/work-stack-v2/workflows/W030-prd-to-sprint.md": "c24bdb8bf3cdbc7032633730f53207fded8efc7fe155efcfe89cf2e65a379ff8",
+    "requirements/work-stack-v2/skills/S067-prd-spec-writing.md": "4a127cc21feba7255dc92d9b366e4722a3c5f34b36e4ab5847fee1f39bc6335a",
+    "apps/api/src/domain/work-content/product-workflow-definitions.ts": "60d75976047bb2c53f49a67bb6eaf3ee3072ee1ac9abb1f415ac1d83c6d092e1",
+    "apps/api/src/infrastructure/workflow/product-workflow-graphs.ts": "a8acc50dd5371c141215e01bb050fc0a85dadf8916754cb7705a43e18aa0d8a5",
+    "apps/api/src/infrastructure/workflow/problem-to-prd-graph.ts": "a35cd356d045503ee780b03c3188c4fa386690cbe1c746733e733aa75e1cd5f8",
+    "apps/api/src/application/workflow/human-gate-state.ts": "47e422e309a04cf55554e9800aa2153d8c922bbe26db039719e8831d9ac5baf2",
+    "apps/api/src/application/workflow/gate-commands.ts": "7ebd2977fd36ae8fd6e9788da98d68173d788581d5a2b79ef43990fc2c99fa5f"
+  },
+  "implemented": "Unwired legacy W030 graph fails explicitly at intake; distinct nonretryable failure persists and has localized copy. This is a refusal increment, not a content executor or qualified Skill invocation.",
+  "remaining": {
+    "P0": "Authorized immutable PRD/prototype readers, exact version/hash-approved receipt and stale-approved-version check are not wired. Existing v1 trigger schema remains generic object; not silently rewritten.",
+    "G4Binding": "W029 plain prd_gate work has no custom gate preview; default preview stores stageId/sideEffect, while file version is materialized after G4. A protocol gate decision must not be labeled the documentId/versionId/contentHash-bound approval required by W030.",
+    "S067": "New1.1.0 rich reference/context bridge, legitimate independent suites/baseline and normal qualification remain absent; no new authorization or independent source received this round.",
+    "downstream": "S076 handoff, real team estimation, S068 scope, S070 plan, human owner assignment, S142 proposal and effect-gateway workitem/plan persistence remain separate work."
+  },
+  "mustNotCount": [
+    "W030 refusal as positive execution",
+    "W029 old1.0.0 synthetic success as new1.1.0 evidence",
+    "W027 component suite as W030",
+    "unit catalog fixtures with declared gates as actual qualification"
+  ],
+  "normalPermissions": "unchanged; no grant/role policy widening, production pins unchanged"
+}

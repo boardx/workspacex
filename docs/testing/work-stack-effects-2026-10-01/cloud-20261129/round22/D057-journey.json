@@ -1,0 +1,257 @@
+{
+  "roleRef": "D057",
+  "originalId": "human/57",
+  "candidateOnly": true,
+  "officialAgentInstalled": false,
+  "qualifiedSkill": false,
+  "nativeAgentSession": false,
+  "first": {
+    "artifactId": "30561eb8-ca8e-4acc-a068-685d27631331",
+    "versionId": "c3d48b4b-3e33-4f54-958f-f141929540df",
+    "versionNumber": 1,
+    "contentHash": "71234fe5d8b1834b9d3977b23c78587267916cc6072e90240163ccd045b7c463",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D057",
+      "originalId": "human/57",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D057/earned-value",
+        "roleRef": "D057",
+        "version": "1.0.0",
+        "sourceDigest": "3c9bcb69664c4602116ca2c0487d964c4f7882bb46c014e597ca9bd82b49bd5c",
+        "adapterDigest": "162d01ae05f8c91083b7bbb6a38c8657e225cc775c2e4529301c74f42d9a6c66",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-4v-041eecaa-91f5729bea28",
+      "actorId": "user-fullstack-member-4v-041eecaa-91f5729bea28",
+      "input": {
+        "projectId": "project-fullstack-4v-041eecaa-91f5729bea28",
+        "sourceProjectId": "project-fullstack-4v-041eecaa-91f5729bea28",
+        "syntheticOnly": true,
+        "label": "synthetic-construction",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-4v-041eecaa-91f5729bea28",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "currency": "CNY",
+        "budgetAtCompletion": 1000,
+        "plannedPercent": 60,
+        "earnedPercent": 50,
+        "actualCost": 700,
+        "roleRef": "D057",
+        "executorVersion": "1.0.0",
+        "executorDigest": "3c9bcb69664c4602116ca2c0487d964c4f7882bb46c014e597ca9bd82b49bd5c"
+      },
+      "inputDigest": "8edb5412b549ebfe5cf961cf6d8d36f59d0bc762e2467768d29e0b506961bdc7",
+      "markdown": "# 挣值与成本偏差（D057，合成、待复核）\n\nsynthetic-construction；币种 CNY。PV=BAC×计划完成比例；EV=BAC×已挣得比例；比例由输入声明，不核验现场进度。\n\nPV 600；EV 500；AC 700；成本偏差 -200；进度价值偏差 -100；CPI 0.7143；SPI 0.8333；假设效率延续EAC 1400。\n\nEAC仅假设未来成本效率与当前相同，非已批准预测。缺失保留未知；零分母与非正CPI不生成EAC；不推断竣工日期、RFI、变更批准或真实项目风险，不写入工程/成本系统。\n",
+      "markdownDigest": "3ee48ed8b3ed126f4ecb1c56747276d6ad5f88fb94cde46cd1153c6299adbbb1",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T12:51:12.497Z"
+    }
+  },
+  "corrected": {
+    "artifactId": "3a4843d1-0e4a-4961-9e9c-3a012ffb8b9d",
+    "versionId": "0a43bb9a-ae1a-473e-a4b8-1164cb401c82",
+    "versionNumber": 1,
+    "contentHash": "ad1733fc8277a3fe122f171d15a7ab86f02b41a6d604c98ae6fdf160d9dbb44e",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D057",
+      "originalId": "human/57",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D057/earned-value",
+        "roleRef": "D057",
+        "version": "1.0.0",
+        "sourceDigest": "3c9bcb69664c4602116ca2c0487d964c4f7882bb46c014e597ca9bd82b49bd5c",
+        "adapterDigest": "162d01ae05f8c91083b7bbb6a38c8657e225cc775c2e4529301c74f42d9a6c66",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-4v-041eecaa-91f5729bea28",
+      "actorId": "user-fullstack-member-4v-041eecaa-91f5729bea28",
+      "input": {
+        "projectId": "project-fullstack-4v-041eecaa-91f5729bea28",
+        "sourceProjectId": "project-fullstack-4v-041eecaa-91f5729bea28",
+        "syntheticOnly": true,
+        "label": "synthetic-construction",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-4v-041eecaa-91f5729bea28",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "currency": "CNY",
+        "budgetAtCompletion": 1000,
+        "plannedPercent": 60,
+        "earnedPercent": 50,
+        "actualCost": 400,
+        "roleRef": "D057",
+        "executorVersion": "1.0.0",
+        "executorDigest": "3c9bcb69664c4602116ca2c0487d964c4f7882bb46c014e597ca9bd82b49bd5c"
+      },
+      "inputDigest": "8e717e7102f69a279a63b4fdd81c024ab01810336149da90435b4222327405e7",
+      "markdown": "# 挣值与成本偏差（D057，合成、待复核）\n\nsynthetic-construction；币种 CNY。PV=BAC×计划完成比例；EV=BAC×已挣得比例；比例由输入声明，不核验现场进度。\n\nPV 600；EV 500；AC 400；成本偏差 100；进度价值偏差 -100；CPI 1.25；SPI 0.8333；假设效率延续EAC 800。\n\nEAC仅假设未来成本效率与当前相同，非已批准预测。缺失保留未知；零分母与非正CPI不生成EAC；不推断竣工日期、RFI、变更批准或真实项目风险，不写入工程/成本系统。\n",
+      "markdownDigest": "1278bc850ba9cf4ab26529c4bce506e3a990b36921a861c1f4c479eeb2f26c9d",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T12:51:13.346Z"
+    }
+  },
+  "negative": {
+    "artifactId": "8c6c78b5-3dec-45ae-bc9b-ce1a33a34f84",
+    "versionId": "ea60b1f5-8fe8-4bc9-8c8f-1d03393232ea",
+    "versionNumber": 1,
+    "contentHash": "256a5b5cd3d8c1b8d5b1ad90ff890ab8be3532684b13786f165679e2ae68a517",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D057",
+      "originalId": "human/57",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D057/earned-value",
+        "roleRef": "D057",
+        "version": "1.0.0",
+        "sourceDigest": "3c9bcb69664c4602116ca2c0487d964c4f7882bb46c014e597ca9bd82b49bd5c",
+        "adapterDigest": "162d01ae05f8c91083b7bbb6a38c8657e225cc775c2e4529301c74f42d9a6c66",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-4v-041eecaa-91f5729bea28",
+      "actorId": "user-fullstack-member-4v-041eecaa-91f5729bea28",
+      "input": {
+        "projectId": "project-fullstack-4v-041eecaa-91f5729bea28",
+        "sourceProjectId": "project-fullstack-4v-041eecaa-91f5729bea28",
+        "syntheticOnly": true,
+        "label": "synthetic-construction",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-4v-041eecaa-91f5729bea28",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "currency": "CNY",
+        "budgetAtCompletion": 1000,
+        "plannedPercent": 60,
+        "earnedPercent": 50,
+        "actualCost": null,
+        "roleRef": "D057",
+        "executorVersion": "1.0.0",
+        "executorDigest": "3c9bcb69664c4602116ca2c0487d964c4f7882bb46c014e597ca9bd82b49bd5c"
+      },
+      "inputDigest": "18d80d0dab6678e2524b1240d2cbe6cfd9f4ec2ac289487cc4b3d6ba694c541f",
+      "markdown": "# 挣值与成本偏差（D057，合成、待复核）\n\nsynthetic-construction；币种 CNY。PV=BAC×计划完成比例；EV=BAC×已挣得比例；比例由输入声明，不核验现场进度。\n\nPV 600；EV 500；AC 未知；成本偏差 未知；进度价值偏差 -100；CPI 未知；SPI 0.8333；假设效率延续EAC 未知。\n\nEAC仅假设未来成本效率与当前相同，非已批准预测。缺失保留未知；零分母与非正CPI不生成EAC；不推断竣工日期、RFI、变更批准或真实项目风险，不写入工程/成本系统。\n",
+      "markdownDigest": "021485f164620da1a79249ae61004f6e8d7acc5744546d18886867d0091a892b",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T12:51:13.868Z"
+    }
+  },
+  "refused": {
+    "status": 403,
+    "body": {
+      "error": "forbidden",
+      "traceId": "7571134f-33f3-4e61-ad8c-0c9ed31811a6",
+      "reasonCode": "CONSTRUCTION_CANDIDATE_DENIED"
+    }
+  },
+  "audits": [
+    {
+      "actor_id": "user-fullstack-member-4v-041eecaa-91f5729bea28",
+      "detail": {
+        "action": "construction-candidate-computed",
+        "roleRef": "D057",
+        "executor": {
+          "id": "work-stack/D057/earned-value",
+          "kind": "repository-native-component",
+          "roleRef": "D057",
+          "version": "1.0.0",
+          "sourceDigest": "3c9bcb69664c4602116ca2c0487d964c4f7882bb46c014e597ca9bd82b49bd5c",
+          "adapterDigest": "162d01ae05f8c91083b7bbb6a38c8657e225cc775c2e4529301c74f42d9a6c66",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-4v-041eecaa-91f5729bea28",
+        "versionId": "c3d48b4b-3e33-4f54-958f-f141929540df",
+        "contentHash": "71234fe5d8b1834b9d3977b23c78587267916cc6072e90240163ccd045b7c463",
+        "inputDigest": "8edb5412b549ebfe5cf961cf6d8d36f59d0bc762e2467768d29e0b506961bdc7",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "c3d48b4b-3e33-4f54-958f-f141929540df",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-4v-041eecaa-91f5729bea28",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-4v-041eecaa-91f5729bea28",
+      "detail": {
+        "action": "construction-candidate-computed",
+        "roleRef": "D057",
+        "executor": {
+          "id": "work-stack/D057/earned-value",
+          "kind": "repository-native-component",
+          "roleRef": "D057",
+          "version": "1.0.0",
+          "sourceDigest": "3c9bcb69664c4602116ca2c0487d964c4f7882bb46c014e597ca9bd82b49bd5c",
+          "adapterDigest": "162d01ae05f8c91083b7bbb6a38c8657e225cc775c2e4529301c74f42d9a6c66",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-4v-041eecaa-91f5729bea28",
+        "versionId": "0a43bb9a-ae1a-473e-a4b8-1164cb401c82",
+        "contentHash": "ad1733fc8277a3fe122f171d15a7ab86f02b41a6d604c98ae6fdf160d9dbb44e",
+        "inputDigest": "8e717e7102f69a279a63b4fdd81c024ab01810336149da90435b4222327405e7",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "0a43bb9a-ae1a-473e-a4b8-1164cb401c82",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-4v-041eecaa-91f5729bea28",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-4v-041eecaa-91f5729bea28",
+      "detail": {
+        "action": "construction-candidate-computed",
+        "roleRef": "D057",
+        "executor": {
+          "id": "work-stack/D057/earned-value",
+          "kind": "repository-native-component",
+          "roleRef": "D057",
+          "version": "1.0.0",
+          "sourceDigest": "3c9bcb69664c4602116ca2c0487d964c4f7882bb46c014e597ca9bd82b49bd5c",
+          "adapterDigest": "162d01ae05f8c91083b7bbb6a38c8657e225cc775c2e4529301c74f42d9a6c66",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-4v-041eecaa-91f5729bea28",
+        "versionId": "ea60b1f5-8fe8-4bc9-8c8f-1d03393232ea",
+        "contentHash": "256a5b5cd3d8c1b8d5b1ad90ff890ab8be3532684b13786f165679e2ae68a517",
+        "inputDigest": "18d80d0dab6678e2524b1240d2cbe6cfd9f4ec2ac289487cc4b3d6ba694c541f",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "ea60b1f5-8fe8-4bc9-8c8f-1d03393232ea",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-4v-041eecaa-91f5729bea28",
+      "source": "prototype-run"
+    }
+  ],
+  "refreshSameVersion": true,
+  "scope": "real browser/API/PG/ArtifactStore; supplied synthetic declared same-unit earned-value snapshot only; no site verification, date forecast or change order approval"
+}

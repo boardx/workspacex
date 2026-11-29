@@ -1,0 +1,6 @@
+{
+  "testedApplicationCommit": "2a1560807959083eb19c9b07ed494d33107eb021",
+  "applicationDiffAfterFreeze": false,
+  "roleCheck": "exit 0 under documented Node22/tooling PATH; an accidental default Node24/pnpm invocation failed before reading runtime definitions; no source change, corrected environment check passed",
+  "fullGoalComplete": false
+}

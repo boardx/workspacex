@@ -1,0 +1,10 @@
+{
+  "checkedAt": "2026-11-29T12:52:38.761461+00:00",
+  "head": "2a1560807959083eb19c9b07ed494d33107eb021",
+  "activeTestsOrServers": [],
+  "containers": [],
+  "completedBrowserExitCode": 0,
+  "completedBrowserCases": 10,
+  "completedApiCases": 35,
+  "cleanupState": "Tests and servers fully stopped; no cleanup retried while active."
+}

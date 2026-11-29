@@ -1,0 +1,20 @@
+{
+  "testedCommit": "2a1560807959083eb19c9b07ed494d33107eb021",
+  "unchangedPublishedPinsAndQualificationPaths": [
+    "skills/work-product",
+    "skills/work-research",
+    "skills/work-sales",
+    "skills/candidates/work-prd-contract-candidate",
+    "apps/api/src/domain/agent/official-role-packs.ts",
+    "apps/api/src/domain/agent/official-role-skill-coordinates.generated.ts",
+    "apps/api/src/application/work-eval",
+    "apps/api/src/domain/work-eval",
+    "evals/work-stack"
+  ],
+  "protectedBranchSHA": "12390756e732057dd459030f4bd5ba6fe3614e76",
+  "scope": "No production permission, published Skill pin or eval threshold change. Workflow projection adds optional sanitized failureKind; no database migration.",
+  "applicationChangesAfterFrozenCommit": [],
+  "unchangedAuthorizationPaths": [
+    "apps/api/src/application/identity/authorize.ts"
+  ]
+}

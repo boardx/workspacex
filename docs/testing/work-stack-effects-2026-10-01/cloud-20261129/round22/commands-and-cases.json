@@ -1,0 +1,63 @@
+{
+  "testedCommit": "2a1560807959083eb19c9b07ed494d33107eb021",
+  "browserCommit": "2a1560807959083eb19c9b07ed494d33107eb021",
+  "baseline": "fa9cdd198c2879e9df8474ddafc5f319a4109618",
+  "commands": [
+    {
+      "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash components.sh",
+      "exitCode": 0,
+      "testFiles": 8,
+      "tests": 35,
+      "scope": "real isolated HTTP/PG, native files/audits and functional components; not independent Skill evaluation"
+    },
+    {
+      "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash browser-executed-with-seed.sh",
+      "exitCode": 0,
+      "tests": 10,
+      "scope": "fresh services/database, full next build/type checking; W030 is expected refusal, not positive business execution; two new native candidates are not installed/qualified roles"
+    },
+    {
+      "command": "pnpm --filter @repo/api typecheck",
+      "exitCode": 0,
+      "scope": "projection patch precommit working-tree bytes equal frozen2a156080"
+    },
+    {
+      "command": "pnpm --filter web typecheck",
+      "exitCode": 0,
+      "scope": "projection patch precommit; final browser also executed full build/type checks"
+    },
+    {
+      "command": "pnpm --filter @repo/api lint",
+      "exitCode": 0
+    },
+    {
+      "command": "node docs/testing/work-stack-effects-2026-10-01/roles/generate-baseline.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "node docs/testing/work-stack-effects-2026-10-01/roles/generate-baseline.mjs --check",
+      "exitCode": 0
+    },
+    {
+      "command": "node docs/testing/work-stack-effects-2026-10-01/skills-all/generate-inventory.mjs --check",
+      "exitCode": 0,
+      "scope": "existing inventory source checks, not new200 Runtime"
+    },
+    {
+      "command": "./init.sh",
+      "exitCode": 0,
+      "scope": "final fast path, no whole-monorepo test claim"
+    }
+  ],
+  "browserRawFiles": {
+    "traces": 10,
+    "pngIncludingAttachmentDuplicates": 177
+  },
+  "firstFailure": "first-failure: API34 passed; browser7 passed/1failed/2skipped. Lost failure classification on terminal first load, fixed product projection/UI; expected copy unchanged. No totals summed.",
+  "w030Positive": false,
+  "newS067Runtime": false,
+  "independentSkillQualification": false,
+  "upstream": "existing explicitly controlled synthetic model for standard journeys; native math candidates use actual code, not model-generated results",
+  "g4Observation": "read-only isolated first-attempt database snapshot at d7f69cc; not approval creation or qualified reference data",
+  "roleViewCorrection": "First generation rejected omitted D057 source mapping; fixed documentation-only source-path de-duplication; no applications changed after frozen tests."
+}

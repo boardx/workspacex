@@ -1,0 +1,12 @@
+{
+  "initialAction": "rm -rf /workspace/.tooling/cache/workspacex-r22-next-cache",
+  "initialStatus": "DENIED_NOT_EXECUTED",
+  "reason": "The final browser build was active and target cache was its configured seed; risk of disrupting in-flight verification. No workaround/indirect execution permitted.",
+  "userHistoryCheckedAfterDenial": true,
+  "newUserCacheApprovalFound": false,
+  "safeAlternative": "Waited for browser exit0 and empty live process/container checks in cleanup-preconditions.json, then retried once with materially changed idle state.",
+  "finalOldSeedCleanupExitCode": 0,
+  "remainingOwnedCacheCleanupExitCode": 0,
+  "pendingApproval": false,
+  "noRetryWhileActive": true
+}

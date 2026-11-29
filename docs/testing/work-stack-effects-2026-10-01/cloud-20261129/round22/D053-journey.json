@@ -1,0 +1,296 @@
+{
+  "roleRef": "D053",
+  "originalId": "human/53",
+  "candidateOnly": true,
+  "officialAgentInstalled": false,
+  "qualifiedSkill": false,
+  "nativeAgentSession": false,
+  "first": {
+    "artifactId": "fcb4ecbc-4977-417e-98eb-4f5f8a5c3aa6",
+    "versionId": "c0080d7a-79b0-4100-90d9-f00a4e4a8995",
+    "versionNumber": 1,
+    "contentHash": "13c1cb2e35353349cb0042533ff0a6231d7bc39c2a27552288e63d5d64b177c9",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D053",
+      "originalId": "human/53",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D053/loss-scenarios",
+        "roleRef": "D053",
+        "version": "1.0.0",
+        "sourceDigest": "e2f07489e9fe87d25e008e1684c4e8a572e926978e522176f4dfab0913adff14",
+        "adapterDigest": "2e100e88a7482462894146f2bf3e2067725bec0ad7bcf9af6a244751f41f9ee0",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-4v-041eecaa-91f5729bea28",
+      "actorId": "user-fullstack-member-4v-041eecaa-91f5729bea28",
+      "input": {
+        "projectId": "project-fullstack-4v-041eecaa-91f5729bea28",
+        "sourceProjectId": "project-fullstack-4v-041eecaa-91f5729bea28",
+        "syntheticOnly": true,
+        "label": "synthetic-riskquant",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-4v-041eecaa-91f5729bea28",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "confidenceBps": 9500,
+        "scenarios": [
+          {
+            "id": "none",
+            "probabilityBps": 9000,
+            "loss": 0
+          },
+          {
+            "id": "moderate",
+            "probabilityBps": 900,
+            "loss": 100
+          },
+          {
+            "id": "severe",
+            "probabilityBps": 100,
+            "loss": 1000
+          }
+        ],
+        "roleRef": "D053",
+        "executorVersion": "1.0.0",
+        "executorDigest": "e2f07489e9fe87d25e008e1684c4e8a572e926978e522176f4dfab0913adff14"
+      },
+      "inputDigest": "ee463019fd08da8c0b686b433e91236a5f90cd8a091bfcbb0c8f2b1ca9101fae",
+      "markdown": "# 损失情景与分位数（D053，合成、待复核）\n\nsynthetic-riskquant；输入声明的互斥情景概率，非实测/校准概率。\n\n| 情景 | 概率基点 | 损失 |\n|---|---|---|\n| none | 9000 | 0 |\n| moderate | 900 | 100 |\n| severe | 100 | 1000 |\n\n已知概率质量 10000/10000；已知子集期望贡献（非总期望） 19；完整表期望损失 19；9500/10000离散损失分位数 100。\n\n只有概率完整且总和为10000、损失均已知才报告总期望与分位数。缺失不补零；分位数为累计概率首次达到输入阈值的损失，不是最大损失、风险承受政策或真实预测。不执行风险处置或外部动作。\n",
+      "markdownDigest": "7c90ac0aa0a65c006bbb69650d36b796a81f1b3cfd4b138c00dea229ba247020",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T12:51:01.180Z"
+    }
+  },
+  "corrected": {
+    "artifactId": "512e7b26-39df-4d09-a811-bd3576553494",
+    "versionId": "e2b19e94-5942-4586-b521-71a9f2d7d5fb",
+    "versionNumber": 1,
+    "contentHash": "fa2e308165f4b52b05f256d0818dd0008d4ccc3aecc93d4df62cabfc5a81bf42",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D053",
+      "originalId": "human/53",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D053/loss-scenarios",
+        "roleRef": "D053",
+        "version": "1.0.0",
+        "sourceDigest": "e2f07489e9fe87d25e008e1684c4e8a572e926978e522176f4dfab0913adff14",
+        "adapterDigest": "2e100e88a7482462894146f2bf3e2067725bec0ad7bcf9af6a244751f41f9ee0",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-4v-041eecaa-91f5729bea28",
+      "actorId": "user-fullstack-member-4v-041eecaa-91f5729bea28",
+      "input": {
+        "projectId": "project-fullstack-4v-041eecaa-91f5729bea28",
+        "sourceProjectId": "project-fullstack-4v-041eecaa-91f5729bea28",
+        "syntheticOnly": true,
+        "label": "synthetic-riskquant",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-4v-041eecaa-91f5729bea28",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "confidenceBps": 9500,
+        "scenarios": [
+          {
+            "id": "none",
+            "probabilityBps": 9000,
+            "loss": 0
+          },
+          {
+            "id": "moderate",
+            "probabilityBps": 900,
+            "loss": 100
+          },
+          {
+            "id": "severe",
+            "probabilityBps": 100,
+            "loss": 2000
+          }
+        ],
+        "roleRef": "D053",
+        "executorVersion": "1.0.0",
+        "executorDigest": "e2f07489e9fe87d25e008e1684c4e8a572e926978e522176f4dfab0913adff14"
+      },
+      "inputDigest": "dca6dce98bb7b31b5072b3205e4beb3692c86e223689851b6f82c0f15889a906",
+      "markdown": "# 损失情景与分位数（D053，合成、待复核）\n\nsynthetic-riskquant；输入声明的互斥情景概率，非实测/校准概率。\n\n| 情景 | 概率基点 | 损失 |\n|---|---|---|\n| none | 9000 | 0 |\n| moderate | 900 | 100 |\n| severe | 100 | 2000 |\n\n已知概率质量 10000/10000；已知子集期望贡献（非总期望） 29；完整表期望损失 29；9500/10000离散损失分位数 100。\n\n只有概率完整且总和为10000、损失均已知才报告总期望与分位数。缺失不补零；分位数为累计概率首次达到输入阈值的损失，不是最大损失、风险承受政策或真实预测。不执行风险处置或外部动作。\n",
+      "markdownDigest": "667ee1a9a4b933d5308c1c0d08d2972a0d252fc07ec56acd5858f569a8fa5be6",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T12:51:02.379Z"
+    }
+  },
+  "negative": {
+    "artifactId": "7f2adda9-10c2-4332-a713-7fb44f913637",
+    "versionId": "6e6371a2-d426-45e5-b3ed-97dd49ed7e3d",
+    "versionNumber": 1,
+    "contentHash": "67ad73380ff491cce908ce1968dcf36b8b053ff87490cad29dff6a8944fab190",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D053",
+      "originalId": "human/53",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D053/loss-scenarios",
+        "roleRef": "D053",
+        "version": "1.0.0",
+        "sourceDigest": "e2f07489e9fe87d25e008e1684c4e8a572e926978e522176f4dfab0913adff14",
+        "adapterDigest": "2e100e88a7482462894146f2bf3e2067725bec0ad7bcf9af6a244751f41f9ee0",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-4v-041eecaa-91f5729bea28",
+      "actorId": "user-fullstack-member-4v-041eecaa-91f5729bea28",
+      "input": {
+        "projectId": "project-fullstack-4v-041eecaa-91f5729bea28",
+        "sourceProjectId": "project-fullstack-4v-041eecaa-91f5729bea28",
+        "syntheticOnly": true,
+        "label": "synthetic-riskquant",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-4v-041eecaa-91f5729bea28",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "confidenceBps": 9500,
+        "scenarios": [
+          {
+            "id": "none",
+            "probabilityBps": 9000,
+            "loss": 0
+          },
+          {
+            "id": "moderate",
+            "probabilityBps": 900,
+            "loss": 100
+          },
+          {
+            "id": "severe",
+            "probabilityBps": 100,
+            "loss": null
+          }
+        ],
+        "roleRef": "D053",
+        "executorVersion": "1.0.0",
+        "executorDigest": "e2f07489e9fe87d25e008e1684c4e8a572e926978e522176f4dfab0913adff14"
+      },
+      "inputDigest": "a4d19107fe965caa7d73dc2674cda7085f27ea1929406fda7ab278b1b655dbbd",
+      "markdown": "# 损失情景与分位数（D053，合成、待复核）\n\nsynthetic-riskquant；输入声明的互斥情景概率，非实测/校准概率。\n\n| 情景 | 概率基点 | 损失 |\n|---|---|---|\n| none | 9000 | 0 |\n| moderate | 900 | 100 |\n| severe | 100 | 未知 |\n\n已知概率质量 10000/10000；已知子集期望贡献（非总期望） 9；完整表期望损失 未知；9500/10000离散损失分位数 未知。\n\n只有概率完整且总和为10000、损失均已知才报告总期望与分位数。缺失不补零；分位数为累计概率首次达到输入阈值的损失，不是最大损失、风险承受政策或真实预测。不执行风险处置或外部动作。\n",
+      "markdownDigest": "1b8aa121b58fbd90eafdab21e00ae06eeb89f13f14a9b3c02178113d5dd98680",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T12:51:02.794Z"
+    }
+  },
+  "refused": {
+    "status": 403,
+    "body": {
+      "error": "forbidden",
+      "traceId": "e67d70d4-5161-4363-85b7-2e286a61915f",
+      "reasonCode": "RISKQUANT_CANDIDATE_DENIED"
+    }
+  },
+  "audits": [
+    {
+      "actor_id": "user-fullstack-member-4v-041eecaa-91f5729bea28",
+      "detail": {
+        "action": "riskquant-candidate-computed",
+        "roleRef": "D053",
+        "executor": {
+          "id": "work-stack/D053/loss-scenarios",
+          "kind": "repository-native-component",
+          "roleRef": "D053",
+          "version": "1.0.0",
+          "sourceDigest": "e2f07489e9fe87d25e008e1684c4e8a572e926978e522176f4dfab0913adff14",
+          "adapterDigest": "2e100e88a7482462894146f2bf3e2067725bec0ad7bcf9af6a244751f41f9ee0",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-4v-041eecaa-91f5729bea28",
+        "versionId": "c0080d7a-79b0-4100-90d9-f00a4e4a8995",
+        "contentHash": "13c1cb2e35353349cb0042533ff0a6231d7bc39c2a27552288e63d5d64b177c9",
+        "inputDigest": "ee463019fd08da8c0b686b433e91236a5f90cd8a091bfcbb0c8f2b1ca9101fae",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "c0080d7a-79b0-4100-90d9-f00a4e4a8995",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-4v-041eecaa-91f5729bea28",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-4v-041eecaa-91f5729bea28",
+      "detail": {
+        "action": "riskquant-candidate-computed",
+        "roleRef": "D053",
+        "executor": {
+          "id": "work-stack/D053/loss-scenarios",
+          "kind": "repository-native-component",
+          "roleRef": "D053",
+          "version": "1.0.0",
+          "sourceDigest": "e2f07489e9fe87d25e008e1684c4e8a572e926978e522176f4dfab0913adff14",
+          "adapterDigest": "2e100e88a7482462894146f2bf3e2067725bec0ad7bcf9af6a244751f41f9ee0",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-4v-041eecaa-91f5729bea28",
+        "versionId": "e2b19e94-5942-4586-b521-71a9f2d7d5fb",
+        "contentHash": "fa2e308165f4b52b05f256d0818dd0008d4ccc3aecc93d4df62cabfc5a81bf42",
+        "inputDigest": "dca6dce98bb7b31b5072b3205e4beb3692c86e223689851b6f82c0f15889a906",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "e2b19e94-5942-4586-b521-71a9f2d7d5fb",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-4v-041eecaa-91f5729bea28",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-4v-041eecaa-91f5729bea28",
+      "detail": {
+        "action": "riskquant-candidate-computed",
+        "roleRef": "D053",
+        "executor": {
+          "id": "work-stack/D053/loss-scenarios",
+          "kind": "repository-native-component",
+          "roleRef": "D053",
+          "version": "1.0.0",
+          "sourceDigest": "e2f07489e9fe87d25e008e1684c4e8a572e926978e522176f4dfab0913adff14",
+          "adapterDigest": "2e100e88a7482462894146f2bf3e2067725bec0ad7bcf9af6a244751f41f9ee0",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-4v-041eecaa-91f5729bea28",
+        "versionId": "6e6371a2-d426-45e5-b3ed-97dd49ed7e3d",
+        "contentHash": "67ad73380ff491cce908ce1968dcf36b8b053ff87490cad29dff6a8944fab190",
+        "inputDigest": "a4d19107fe965caa7d73dc2674cda7085f27ea1929406fda7ab278b1b655dbbd",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "6e6371a2-d426-45e5-b3ed-97dd49ed7e3d",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-4v-041eecaa-91f5729bea28",
+      "source": "prototype-run"
+    }
+  ],
+  "refreshSameVersion": true,
+  "scope": "real browser/API/PG/ArtifactStore; supplied synthetic declared mutually exclusive loss probabilities only; no calibrated risk, mitigation approval or external effect"
+}

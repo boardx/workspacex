@@ -1,0 +1,10 @@
+
+> @repo/api@0.0.0 typecheck /workspace/workspacex/apps/api
+> tsc --noEmit
+
+tests/work-content/w030-content-unavailable.test.ts(4,268): error TS2352: Conversion of type '{ instanceId: string; stageId: string; attempt: number; input: {}; pinnedSkills: never[]; lease: { orgId: string; }; approval: null; }' to type 'StageExecution' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+  Types of property 'lease' are incompatible.
+    Type '{ orgId: string; }' is missing the following properties from type 'WorkflowLease': instanceId, holder, epoch
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL  @repo/api@0.0.0 typecheck: `tsc --noEmit`
+Exit status 2

@@ -1,0 +1,243 @@
+{
+  "actor": "synthetic ordinary member",
+  "instance": {
+    "instanceId": "2e6bf9b0-12f9-4225-829d-fc0bdf0f7415",
+    "orgId": "org-fullstack-4v-041eecaa-91f5729bea28",
+    "workflowKey": "prd-to-sprint",
+    "definitionVersion": 1,
+    "agentId": "agent-6d5560a4-f0d0-4ba4-a102-212ddb0f9fab",
+    "agentVersionId": "agent-version-92d153ff-fd86-4edd-b143-e2dd9fe526d2",
+    "initiatorUserId": "user-fullstack-guided-research-4v-041eecaa-91f5729bea28",
+    "triggerKind": "manual",
+    "status": "failed",
+    "stateVersion": 4,
+    "reasonCode": "stage_attempts_exhausted",
+    "goal": null,
+    "stages": [
+      {
+        "stageId": "intake",
+        "title": "intake",
+        "status": "failed",
+        "failureKind": "content_not_configured",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [],
+        "reasonCode": "stage_attempts_exhausted",
+        "startedAt": "2026-11-29T12:50:53.201Z",
+        "finishedAt": "2026-11-29T12:50:53.218Z"
+      },
+      {
+        "stageId": "readiness",
+        "title": "readiness",
+        "status": "pending",
+        "attempt": 1,
+        "pinnedSkills": [
+          {
+            "stageId": "readiness",
+            "stableId": "S067",
+            "version": "1.0.0"
+          }
+        ],
+        "outputs": [],
+        "reasonCode": null,
+        "startedAt": null,
+        "finishedAt": null
+      },
+      {
+        "stageId": "handoff",
+        "title": "handoff",
+        "status": "pending",
+        "attempt": 1,
+        "pinnedSkills": [
+          {
+            "stageId": "handoff",
+            "stableId": "S076",
+            "version": "1.0.0"
+          }
+        ],
+        "outputs": [],
+        "reasonCode": null,
+        "startedAt": null,
+        "finishedAt": null
+      },
+      {
+        "stageId": "gaps_gate",
+        "title": "gaps_gate",
+        "status": "pending",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [],
+        "reasonCode": null,
+        "startedAt": null,
+        "finishedAt": null
+      },
+      {
+        "stageId": "estimation_gate",
+        "title": "estimation_gate",
+        "status": "pending",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [],
+        "reasonCode": null,
+        "startedAt": null,
+        "finishedAt": null
+      },
+      {
+        "stageId": "scope_cut",
+        "title": "scope_cut",
+        "status": "pending",
+        "attempt": 1,
+        "pinnedSkills": [
+          {
+            "stageId": "scope_cut",
+            "stableId": "S068",
+            "version": "1.0.0"
+          }
+        ],
+        "outputs": [],
+        "reasonCode": null,
+        "startedAt": null,
+        "finishedAt": null
+      },
+      {
+        "stageId": "scope_gate",
+        "title": "scope_gate",
+        "status": "pending",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [],
+        "reasonCode": null,
+        "startedAt": null,
+        "finishedAt": null
+      },
+      {
+        "stageId": "planning",
+        "title": "planning",
+        "status": "pending",
+        "attempt": 1,
+        "pinnedSkills": [
+          {
+            "stageId": "planning",
+            "stableId": "S070",
+            "version": "1.0.0"
+          }
+        ],
+        "outputs": [],
+        "reasonCode": null,
+        "startedAt": null,
+        "finishedAt": null
+      },
+      {
+        "stageId": "plan_gate",
+        "title": "plan_gate",
+        "status": "pending",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [],
+        "reasonCode": null,
+        "startedAt": null,
+        "finishedAt": null
+      },
+      {
+        "stageId": "commit_proposal",
+        "title": "commit_proposal",
+        "status": "pending",
+        "attempt": 1,
+        "pinnedSkills": [
+          {
+            "stageId": "commit_proposal",
+            "stableId": "S142",
+            "version": "1.0.0"
+          }
+        ],
+        "outputs": [],
+        "reasonCode": null,
+        "startedAt": null,
+        "finishedAt": null
+      },
+      {
+        "stageId": "commit_gate",
+        "title": "commit_gate",
+        "status": "pending",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [],
+        "reasonCode": null,
+        "startedAt": null,
+        "finishedAt": null
+      },
+      {
+        "stageId": "publish_plan",
+        "title": "publish_plan",
+        "status": "pending",
+        "attempt": 1,
+        "pinnedSkills": [],
+        "outputs": [],
+        "reasonCode": null,
+        "startedAt": null,
+        "finishedAt": null
+      }
+    ],
+    "openGate": null,
+    "effects": [],
+    "lastSeq": 4,
+    "viewerCapabilities": {
+      "canCancel": false,
+      "canRetryStage": false,
+      "canResume": false
+    },
+    "createdAt": "2026-11-29T12:50:53.158Z",
+    "updatedAt": "2026-11-29T12:50:53.221Z"
+  },
+  "output": {
+    "instanceId": "2e6bf9b0-12f9-4225-829d-fc0bdf0f7415",
+    "outcome": "with_holds",
+    "output": null,
+    "crmItems": [],
+    "manualChecklist": [],
+    "deferredProposals": []
+  },
+  "persisted": {
+    "member": {
+      "org_role": "consultant"
+    },
+    "events": [
+      {
+        "seq": "1",
+        "type": "instance_started",
+        "data": {
+          "input": {},
+          "status": "running",
+          "definitionVersion": 1
+        }
+      },
+      {
+        "seq": "2",
+        "type": "stage_started",
+        "data": {
+          "attempt": 1
+        }
+      },
+      {
+        "seq": "3",
+        "type": "stage_failed",
+        "data": {
+          "attempt": 1,
+          "failures": 1,
+          "failureKind": "content_not_configured"
+        }
+      },
+      {
+        "seq": "4",
+        "type": "status_changed",
+        "data": {
+          "status": "failed"
+        }
+      }
+    ]
+  },
+  "refreshSameFailure": true,
+  "positiveWorkflowExecution": false,
+  "newS067Runtime": false,
+  "scope": "Real member UI/API/PG failure persistence; no plan/workitem generation, approval or qualification claimed"
+}

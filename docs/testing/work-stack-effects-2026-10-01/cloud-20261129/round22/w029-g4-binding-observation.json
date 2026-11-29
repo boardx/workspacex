@@ -1,0 +1,108 @@
+{
+  "sourceCommit": "d7f69cc4b8f678896431a1e959f7d46157754e8b",
+  "scope": "Read-only owner verification of isolated synthetic browser database; protocol gate decisions remain valid, but do not establish the explicit approved document/version/contentHash receipt required by W030 P0. No approval record created or changed. Not a qualification suite.",
+  "database": "wsx_e060ed36b2217ae0cf2a",
+  "query": "SELECT coalesce(json_agg(row_to_json(x)),'[]') FROM (SELECT i.id,i.org_id,i.initiator_user_id,i.definition_version,i.status,(SELECT json_agg(json_build_object('type',e.type,'data',e.data) ORDER BY e.seq) FROM workflow_events e WHERE e.org_id=i.org_id AND e.instance_id=i.id AND e.stage_id='prd_gate' AND e.type IN ('gate_opened','gate_decided')) AS g4,(SELECT o.content->'file' FROM workflow_stage_outputs o WHERE o.org_id=i.org_id AND o.instance_id=i.id AND o.stage_id='persist' LIMIT 1) AS saved_file FROM workflow_instances i WHERE i.workflow_key='problem-to-prd' AND i.status='succeeded' AND EXISTS(SELECT 1 FROM workflow_events e WHERE e.org_id=i.org_id AND e.instance_id=i.id AND e.stage_id='prd_gate' AND e.type='gate_decided') ORDER BY i.created_at) x",
+  "rows": [
+    {
+      "id": "b8b53166-12dd-4c64-b1e1-a12e1b3da6f9",
+      "org_id": "org-fullstack-np-40293445-e060ed36b221",
+      "initiator_user_id": "user-fullstack-admin-np-40293445-e060ed36b221",
+      "definition_version": 2,
+      "status": "succeeded",
+      "g4": [
+        {
+          "type": "gate_opened",
+          "data": {
+            "gateId": "prd_gate-gate-1",
+            "attempt": 1,
+            "effectPreview": {
+              "summary": "prd_gate",
+              "targetSystem": "workflow",
+              "payloadPreview": {
+                "stageId": "prd_gate",
+                "sideEffect": "write"
+              },
+              "capabilityCategory": "workflow.gate"
+            }
+          }
+        },
+        {
+          "type": "gate_decided",
+          "data": {
+            "gateId": "prd_gate-gate-1",
+            "reason": null,
+            "attempt": 1,
+            "decision": "approved",
+            "decidedBy": "user-fullstack-admin-np-40293445-e060ed36b221",
+            "requestId": "wf-080e2001-2c7e-4162-a478-f08ad55357ca",
+            "onDenyStageId": null
+          }
+        }
+      ],
+      "saved_file": {
+        "versionId": "ver-af81f30f-2593-4a9d-9eb9-58114df98b01",
+        "artifactId": "art-5d61731e-18d9-4064-b820-2c22610306cb",
+        "contentHash": "1122acef8450c384026f26d24783163b5c3fe129c5208e50d4a0db6a06b072b4",
+        "versionNumber": 1,
+        "materializedKeys": [
+          "org-fullstack-np-40293445-e060ed36b221/artifacts/art-5d61731e-18d9-4064-b820-2c22610306cb/v1/content.md",
+          "org-fullstack-np-40293445-e060ed36b221/artifacts/art-5d61731e-18d9-4064-b820-2c22610306cb/v1/provenance.json"
+        ]
+      }
+    },
+    {
+      "id": "c086b0ce-a21b-4043-81c4-881e54cb7503",
+      "org_id": "org-fullstack-np-40293445-e060ed36b221",
+      "initiator_user_id": "user-fullstack-guided-research-np-40293445-e060ed36b221",
+      "definition_version": 2,
+      "status": "succeeded",
+      "g4": [
+        {
+          "type": "gate_opened",
+          "data": {
+            "gateId": "prd_gate-gate-1",
+            "attempt": 1,
+            "effectPreview": {
+              "summary": "prd_gate",
+              "targetSystem": "workflow",
+              "payloadPreview": {
+                "stageId": "prd_gate",
+                "sideEffect": "write"
+              },
+              "capabilityCategory": "workflow.gate"
+            }
+          }
+        },
+        {
+          "type": "gate_decided",
+          "data": {
+            "gateId": "prd_gate-gate-1",
+            "reason": null,
+            "attempt": 1,
+            "decision": "approved",
+            "decidedBy": "user-fullstack-guided-research-np-40293445-e060ed36b221",
+            "requestId": "wf-92159826-5706-44e3-bc4c-ee06b9d87c0a",
+            "onDenyStageId": null
+          }
+        }
+      ],
+      "saved_file": {
+        "versionId": "ver-eaf90cef-abd5-4907-bb35-dd7d1790a964",
+        "artifactId": "art-5f23670d-1309-434b-97bb-423b5dbaf765",
+        "contentHash": "e71540e6022520590d42458d6ba6d7ed0f05f371a5a07d934a8b1cdea80bce20",
+        "versionNumber": 1,
+        "materializedKeys": [
+          "org-fullstack-np-40293445-e060ed36b221/artifacts/art-5f23670d-1309-434b-97bb-423b5dbaf765/v1/content.md",
+          "org-fullstack-np-40293445-e060ed36b221/artifacts/art-5f23670d-1309-434b-97bb-423b5dbaf765/v1/provenance.json"
+        ]
+      }
+    }
+  ],
+  "sourceHashes": {
+    "apps/api/src/application/workflow/human-gate-state.ts": "47e422e309a04cf55554e9800aa2153d8c922bbe26db039719e8831d9ac5baf2",
+    "apps/api/src/application/workflow/gate-commands.ts": "7ebd2977fd36ae8fd6e9788da98d68173d788581d5a2b79ef43990fc2c99fa5f",
+    "apps/api/src/infrastructure/workflow/problem-to-prd-graph.ts": "a35cd356d045503ee780b03c3188c4fa386690cbe1c746733e733aa75e1cd5f8",
+    "requirements/work-stack-v2/workflows/W030-prd-to-sprint.md": "c24bdb8bf3cdbc7032633730f53207fded8efc7fe155efcfe89cf2e65a379ff8"
+  }
+}
