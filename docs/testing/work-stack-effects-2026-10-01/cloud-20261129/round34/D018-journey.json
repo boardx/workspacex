@@ -1,0 +1,322 @@
+{
+  "roleRef": "D018",
+  "originalId": "human/18",
+  "candidateOnly": true,
+  "officialAgentInstalled": false,
+  "qualifiedSkill": false,
+  "nativeAgentSession": false,
+  "first": {
+    "artifactId": "91b319db-dd0e-4b44-b465-9fe1e959682f",
+    "versionId": "18788af6-9444-4a21-86b4-0d44e3f9bedd",
+    "versionNumber": 1,
+    "contentHash": "f49824b99c129a6631906fad43377960f07a4bd0ada0c41c21730ae6257695d9",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D018",
+      "originalId": "human/18",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D018/ai-work-allocation",
+        "roleRef": "D018",
+        "version": "1.0.0",
+        "sourceDigest": "c90c7ec24ebc72bf71ab7ccd6680f8188a4701f1b8bb51461dd9c272691e25d5",
+        "adapterDigest": "e5faed2a846abf3873fb91b8251fd9da1da8eadb1e00bff288eee83c8416abe0",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+      "actorId": "user-fullstack-member-0o-bbfe0795-6e4c1d9f6d4a",
+      "input": {
+        "projectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+        "sourceProjectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+        "syntheticOnly": true,
+        "label": "synthetic-allocation",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "tasks": [
+          {
+            "id": "A",
+            "units": 10,
+            "baselineMinutes": 12,
+            "aiMinutes": 3,
+            "reviewMinutes": 2,
+            "setupMinutes": 10,
+            "simulationCapability": true,
+            "simulationDataAllowed": true,
+            "simulationReviewApproved": true,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "B",
+            "units": 5,
+            "baselineMinutes": 8,
+            "aiMinutes": 2,
+            "reviewMinutes": 2,
+            "setupMinutes": 0,
+            "simulationCapability": true,
+            "simulationDataAllowed": false,
+            "simulationReviewApproved": true,
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D018",
+        "executorVersion": "1.0.0",
+        "executorDigest": "c90c7ec24ebc72bf71ab7ccd6680f8188a4701f1b8bb51461dd9c272691e25d5"
+      },
+      "inputDigest": "408adc32b8890c1dedb9fcb6cbc207474f74a582bde12e9618121fa14780ba01",
+      "markdown": "# 声明人机复核工作量（D018，合成待复核）\n\n每项业务量×单项时间，AI方案另加复核和一次设置时间。三个simulation门只是场景声明，不能授予真实能力、数据权限或审批；未知门不自动放行。无业务量不启动方案。\n\n| 工作项 | 场景状态 | 原分钟 | 场景分钟 | AI新增复核分钟 | 分钟差（正为减少） | 来源 |\n|---|---|---|---|---|---|---|\n| A | human_ai_review_scenario | 120 | 60 | 20 | 60 | source-1 |\n| B | human_only_declared_block | 40 | 40 | 0 | 0 | source-1 |\n\n合计原分钟 160；场景分钟 100；差 60；AI新增复核 20。\n\n时间增加不伪装收益，时间差不自动换算现金/裁员/岗位价值；未核验模型质量、真实权限或复核可行性。不调用模型、不分配真实人员或任务、不改审批/权限、不部署或外发。\n",
+      "markdownDigest": "1e431b48bb3be32cf72fc9dcebf75acd615a0604f8a6df2d3da6188a639c6aef",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T19:52:58.719Z"
+    }
+  },
+  "corrected": {
+    "artifactId": "8735da55-768f-45a0-b5b0-9aba23af75fd",
+    "versionId": "736caa53-a2f6-4d77-adc2-b9bddbc2e93c",
+    "versionNumber": 1,
+    "contentHash": "a5b20102fd9e6c4d86d57f4d4b5641e8f5ea4c8ede28503ea6484753f0bcb8f2",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D018",
+      "originalId": "human/18",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D018/ai-work-allocation",
+        "roleRef": "D018",
+        "version": "1.0.0",
+        "sourceDigest": "c90c7ec24ebc72bf71ab7ccd6680f8188a4701f1b8bb51461dd9c272691e25d5",
+        "adapterDigest": "e5faed2a846abf3873fb91b8251fd9da1da8eadb1e00bff288eee83c8416abe0",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+      "actorId": "user-fullstack-member-0o-bbfe0795-6e4c1d9f6d4a",
+      "input": {
+        "projectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+        "sourceProjectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+        "syntheticOnly": true,
+        "label": "synthetic-allocation",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "tasks": [
+          {
+            "id": "A",
+            "units": 10,
+            "baselineMinutes": 12,
+            "aiMinutes": 3,
+            "reviewMinutes": 12,
+            "setupMinutes": 10,
+            "simulationCapability": true,
+            "simulationDataAllowed": true,
+            "simulationReviewApproved": true,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "B",
+            "units": 5,
+            "baselineMinutes": 8,
+            "aiMinutes": 2,
+            "reviewMinutes": 2,
+            "setupMinutes": 0,
+            "simulationCapability": true,
+            "simulationDataAllowed": false,
+            "simulationReviewApproved": true,
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D018",
+        "executorVersion": "1.0.0",
+        "executorDigest": "c90c7ec24ebc72bf71ab7ccd6680f8188a4701f1b8bb51461dd9c272691e25d5"
+      },
+      "inputDigest": "c7b259b449925787c9331d063bf5aad833bb38504e895ca5da982fb4eb429952",
+      "markdown": "# 声明人机复核工作量（D018，合成待复核）\n\n每项业务量×单项时间，AI方案另加复核和一次设置时间。三个simulation门只是场景声明，不能授予真实能力、数据权限或审批；未知门不自动放行。无业务量不启动方案。\n\n| 工作项 | 场景状态 | 原分钟 | 场景分钟 | AI新增复核分钟 | 分钟差（正为减少） | 来源 |\n|---|---|---|---|---|---|---|\n| A | human_ai_review_scenario | 120 | 160 | 120 | -40 | source-1 |\n| B | human_only_declared_block | 40 | 40 | 0 | 0 | source-1 |\n\n合计原分钟 160；场景分钟 200；差 -40；AI新增复核 120。\n\n时间增加不伪装收益，时间差不自动换算现金/裁员/岗位价值；未核验模型质量、真实权限或复核可行性。不调用模型、不分配真实人员或任务、不改审批/权限、不部署或外发。\n",
+      "markdownDigest": "1775f81ece46be876bb23fc099f9c9010dcc7635b759803f1ad911d85c5f11b5",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T19:52:59.647Z"
+    }
+  },
+  "negative": {
+    "artifactId": "234dfd02-dca8-4bd2-971a-00be54380934",
+    "versionId": "ae8b859a-9df2-4896-9dce-a3d7dc8a3e54",
+    "versionNumber": 1,
+    "contentHash": "4c9bc0ff8cbc891b9e6e697e23a1975b9167c64598fc49e2cc3191873dd53a36",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D018",
+      "originalId": "human/18",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D018/ai-work-allocation",
+        "roleRef": "D018",
+        "version": "1.0.0",
+        "sourceDigest": "c90c7ec24ebc72bf71ab7ccd6680f8188a4701f1b8bb51461dd9c272691e25d5",
+        "adapterDigest": "e5faed2a846abf3873fb91b8251fd9da1da8eadb1e00bff288eee83c8416abe0",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+      "actorId": "user-fullstack-member-0o-bbfe0795-6e4c1d9f6d4a",
+      "input": {
+        "projectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+        "sourceProjectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+        "syntheticOnly": true,
+        "label": "synthetic-allocation",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "tasks": [
+          {
+            "id": "A",
+            "units": 10,
+            "baselineMinutes": 12,
+            "aiMinutes": 3,
+            "reviewMinutes": null,
+            "setupMinutes": 10,
+            "simulationCapability": true,
+            "simulationDataAllowed": true,
+            "simulationReviewApproved": true,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "B",
+            "units": 5,
+            "baselineMinutes": 8,
+            "aiMinutes": 2,
+            "reviewMinutes": 2,
+            "setupMinutes": 0,
+            "simulationCapability": true,
+            "simulationDataAllowed": false,
+            "simulationReviewApproved": true,
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D018",
+        "executorVersion": "1.0.0",
+        "executorDigest": "c90c7ec24ebc72bf71ab7ccd6680f8188a4701f1b8bb51461dd9c272691e25d5"
+      },
+      "inputDigest": "4bff603035d2df001740cf273b5f73549bb3b1f58aef2710a8ffed171bb5fa99",
+      "markdown": "# 声明人机复核工作量（D018，合成待复核）\n\n每项业务量×单项时间，AI方案另加复核和一次设置时间。三个simulation门只是场景声明，不能授予真实能力、数据权限或审批；未知门不自动放行。无业务量不启动方案。\n\n| 工作项 | 场景状态 | 原分钟 | 场景分钟 | AI新增复核分钟 | 分钟差（正为减少） | 来源 |\n|---|---|---|---|---|---|---|\n| A | needs_timing_data | 120 | 未知 | 未知 | 未知 | source-1 |\n| B | human_only_declared_block | 40 | 40 | 0 | 0 | source-1 |\n\n合计原分钟 160；场景分钟 未知；差 未知；AI新增复核 未知。\n\n时间增加不伪装收益，时间差不自动换算现金/裁员/岗位价值；未核验模型质量、真实权限或复核可行性。不调用模型、不分配真实人员或任务、不改审批/权限、不部署或外发。\n",
+      "markdownDigest": "cee11a77993c4d69649977e7f4148f8b8b889f6ffd1b2ef0f94e8b51ae36214b",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T19:52:59.988Z"
+    }
+  },
+  "refused": {
+    "status": 403,
+    "body": {
+      "error": "forbidden",
+      "traceId": "b458d930-3915-4bcd-8213-e6eba148a831",
+      "reasonCode": "ALLOCATION_CANDIDATE_DENIED"
+    }
+  },
+  "audits": [
+    {
+      "actor_id": "user-fullstack-member-0o-bbfe0795-6e4c1d9f6d4a",
+      "detail": {
+        "action": "allocation-candidate-computed",
+        "roleRef": "D018",
+        "executor": {
+          "id": "work-stack/D018/ai-work-allocation",
+          "kind": "repository-native-component",
+          "roleRef": "D018",
+          "version": "1.0.0",
+          "sourceDigest": "c90c7ec24ebc72bf71ab7ccd6680f8188a4701f1b8bb51461dd9c272691e25d5",
+          "adapterDigest": "e5faed2a846abf3873fb91b8251fd9da1da8eadb1e00bff288eee83c8416abe0",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+        "versionId": "18788af6-9444-4a21-86b4-0d44e3f9bedd",
+        "contentHash": "f49824b99c129a6631906fad43377960f07a4bd0ada0c41c21730ae6257695d9",
+        "inputDigest": "408adc32b8890c1dedb9fcb6cbc207474f74a582bde12e9618121fa14780ba01",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "18788af6-9444-4a21-86b4-0d44e3f9bedd",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-0o-bbfe0795-6e4c1d9f6d4a",
+      "detail": {
+        "action": "allocation-candidate-computed",
+        "roleRef": "D018",
+        "executor": {
+          "id": "work-stack/D018/ai-work-allocation",
+          "kind": "repository-native-component",
+          "roleRef": "D018",
+          "version": "1.0.0",
+          "sourceDigest": "c90c7ec24ebc72bf71ab7ccd6680f8188a4701f1b8bb51461dd9c272691e25d5",
+          "adapterDigest": "e5faed2a846abf3873fb91b8251fd9da1da8eadb1e00bff288eee83c8416abe0",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+        "versionId": "736caa53-a2f6-4d77-adc2-b9bddbc2e93c",
+        "contentHash": "a5b20102fd9e6c4d86d57f4d4b5641e8f5ea4c8ede28503ea6484753f0bcb8f2",
+        "inputDigest": "c7b259b449925787c9331d063bf5aad833bb38504e895ca5da982fb4eb429952",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "736caa53-a2f6-4d77-adc2-b9bddbc2e93c",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-0o-bbfe0795-6e4c1d9f6d4a",
+      "detail": {
+        "action": "allocation-candidate-computed",
+        "roleRef": "D018",
+        "executor": {
+          "id": "work-stack/D018/ai-work-allocation",
+          "kind": "repository-native-component",
+          "roleRef": "D018",
+          "version": "1.0.0",
+          "sourceDigest": "c90c7ec24ebc72bf71ab7ccd6680f8188a4701f1b8bb51461dd9c272691e25d5",
+          "adapterDigest": "e5faed2a846abf3873fb91b8251fd9da1da8eadb1e00bff288eee83c8416abe0",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+        "versionId": "ae8b859a-9df2-4896-9dce-a3d7dc8a3e54",
+        "contentHash": "4c9bc0ff8cbc891b9e6e697e23a1975b9167c64598fc49e2cc3191873dd53a36",
+        "inputDigest": "4bff603035d2df001740cf273b5f73549bb3b1f58aef2710a8ffed171bb5fa99",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "ae8b859a-9df2-4896-9dce-a3d7dc8a3e54",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+      "source": "prototype-run"
+    }
+  ],
+  "negativeTimeDeltaVerified": true,
+  "simulationGatesAreNotPermissions": true,
+  "refreshSameVersion": true,
+  "scope": "real browser/API/PG/ArtifactStore; caller-declared human-AI review workload scenarios from declared synthetic data only; no real publication or distribution"
+}

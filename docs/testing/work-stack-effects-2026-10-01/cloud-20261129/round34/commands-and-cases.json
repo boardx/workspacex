@@ -1,0 +1,49 @@
+{
+  "round": "R34",
+  "baselineCommit": "b64bdf37399dc4f98483a4e9f69275cf61aed17f",
+  "browserCommit": "840aa074c687256db8f19c20cf03e34ac13d195f",
+  "componentSourceCommit": "840aa074c687256db8f19c20cf03e34ac13d195f",
+  "components": {
+    "cases": 136,
+    "passed": 136,
+    "files": 28,
+    "exitCode": 0,
+    "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round34/components.sh"
+  },
+  "browser": {
+    "cases": 18,
+    "passed": 18,
+    "files": 17,
+    "exitCode": 0,
+    "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round34/browser.sh",
+    "setupAssertionsAreNotCases": true,
+    "cache": "fresh full Next build seed unset; isolated API/PG; synthetic upstream"
+  },
+  "apiTypecheckExit": 0,
+  "webTypecheckExit": 0,
+  "apiLintExit": 0,
+  "webBuildTypecheckExit": 0,
+  "newPureBusinessUnits": {
+    "cases": 10,
+    "passed": 10,
+    "includedInComponentCount": true
+  },
+  "evidencePredicateTests": {
+    "cases": 12,
+    "passed": 12,
+    "exitCode": 0,
+    "separateCount": true
+  },
+  "developmentCoverage": {
+    "numerator": 56,
+    "denominator": 64,
+    "percent": 87.5
+  },
+  "formalAcceptance": {
+    "numerator": 0,
+    "denominator": 64,
+    "percent": 0
+  },
+  "scope": "Unpublished native candidate components. D027 declared revision/response checks not real approval; D030 declared document packet checks not identity/legal eligibility or permit. No formal Skill/role qualification.",
+  "initialFailures": "No failed assertions this round. Expected negative-path errors retained; historical R30 red remains in round30."
+}

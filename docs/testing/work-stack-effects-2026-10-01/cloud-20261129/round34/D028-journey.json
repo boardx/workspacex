@@ -1,0 +1,403 @@
+{
+  "roleRef": "D028",
+  "originalId": "human/28",
+  "candidateOnly": true,
+  "officialAgentInstalled": false,
+  "qualifiedSkill": false,
+  "nativeAgentSession": false,
+  "first": {
+    "artifactId": "a14a4826-19c0-4591-b0f1-031812895492",
+    "versionId": "150b25d8-1bd9-4b3c-82cc-03367cff46a9",
+    "versionNumber": 1,
+    "contentHash": "9ad4142f9f975c4eeb7787724d43700fdfeaed7eb36156999eb23622b74d5360",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D028",
+      "originalId": "human/28",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D028/load-backtest",
+        "roleRef": "D028",
+        "version": "1.0.0",
+        "sourceDigest": "75202f0d81586566b7e0ce42254065966d4340304bd96acde93705847f22da32",
+        "adapterDigest": "593279d89485e43cbbadb4a8c663ba04bfe56ca2f9ef9aa01f06061669cf1284",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+      "actorId": "user-fullstack-member-0o-bbfe0795-6e4c1d9f6d4a",
+      "input": {
+        "projectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+        "sourceProjectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+        "syntheticOnly": true,
+        "label": "synthetic-load",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "cadenceMinutes": 60,
+        "trainingCount": 4,
+        "periodSteps": 2,
+        "series": [
+          {
+            "id": "t0",
+            "index": 0,
+            "loadKw": 10,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "t1",
+            "index": 1,
+            "loadKw": 20,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "t2",
+            "index": 2,
+            "loadKw": 10,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "t3",
+            "index": 3,
+            "loadKw": 20,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "t4",
+            "index": 4,
+            "loadKw": 10,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "t5",
+            "index": 5,
+            "loadKw": 20,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "t6",
+            "index": 6,
+            "loadKw": 10,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "t7",
+            "index": 7,
+            "loadKw": 20,
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D028",
+        "executorVersion": "1.0.0",
+        "executorDigest": "75202f0d81586566b7e0ce42254065966d4340304bd96acde93705847f22da32"
+      },
+      "inputDigest": "c2f5ac4e0041c76643a6849ca163763598f100bc23d2a00ca88e81e841573e5b",
+      "markdown": "# 合成负荷一步回测（D028，待复核）\n\n等间隔索引序列，保留最前训练窗口，此后每步只用该步之前已经观察的实际值：last-value对lag-周期基线。不是多步无新观测预测；缺实际/滞后值不补零。\n\n| 步 | 实际kW | 上一步基线 | 季节滞后基线 | 来源 |\n|---|---|---|---|---|\n| 4 | 10 | 20 | 10 | source-1 |\n| 5 | 20 | 10 | 20 | source-1 |\n| 6 | 10 | 20 | 10 | source-1 |\n| 7 | 20 | 10 | 20 | source-1 |\n\n单法可用对：naive 4，seasonal 4；共同有效对 4；共同naive MAE 10、RMSE 10；共同seasonal MAE 0、RMSE 0；MAE差（季节-上一步） -10。\n\n声明步长 60分钟；训练点 4；周期步 2。\n\n只在相同有效样本上比较误差，未知周期不假设季节优势，不由小回测声明真实泛化或未来负荷。不是区间计费/电价场景，不连接电网、气象、市场或调度，不采购电力或改变设备。\n",
+      "markdownDigest": "a8e790be896b311fef41bcd2bd7064cbda29e784dee6b5779c16ad15d81dcc6b",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T19:53:19.648Z"
+    }
+  },
+  "corrected": {
+    "artifactId": "bc5fa7f1-e339-4eeb-9bc6-397ac902cca9",
+    "versionId": "44938439-5d8e-46ef-b5dd-b61424844f4c",
+    "versionNumber": 1,
+    "contentHash": "c9569f6afd67b428c7c8776c61e751fe87be7867bf24e4e7587b0ff6968c5451",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D028",
+      "originalId": "human/28",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D028/load-backtest",
+        "roleRef": "D028",
+        "version": "1.0.0",
+        "sourceDigest": "75202f0d81586566b7e0ce42254065966d4340304bd96acde93705847f22da32",
+        "adapterDigest": "593279d89485e43cbbadb4a8c663ba04bfe56ca2f9ef9aa01f06061669cf1284",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+      "actorId": "user-fullstack-member-0o-bbfe0795-6e4c1d9f6d4a",
+      "input": {
+        "projectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+        "sourceProjectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+        "syntheticOnly": true,
+        "label": "synthetic-load",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "cadenceMinutes": 60,
+        "trainingCount": 4,
+        "periodSteps": 3,
+        "series": [
+          {
+            "id": "t0",
+            "index": 0,
+            "loadKw": 10,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "t1",
+            "index": 1,
+            "loadKw": 20,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "t2",
+            "index": 2,
+            "loadKw": 10,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "t3",
+            "index": 3,
+            "loadKw": 20,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "t4",
+            "index": 4,
+            "loadKw": 10,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "t5",
+            "index": 5,
+            "loadKw": 20,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "t6",
+            "index": 6,
+            "loadKw": 10,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "t7",
+            "index": 7,
+            "loadKw": 20,
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D028",
+        "executorVersion": "1.0.0",
+        "executorDigest": "75202f0d81586566b7e0ce42254065966d4340304bd96acde93705847f22da32"
+      },
+      "inputDigest": "e809942dba42950a61788ea1b56a58c37ae275ec8456e68d1ac2bb1e915e5fec",
+      "markdown": "# 合成负荷一步回测（D028，待复核）\n\n等间隔索引序列，保留最前训练窗口，此后每步只用该步之前已经观察的实际值：last-value对lag-周期基线。不是多步无新观测预测；缺实际/滞后值不补零。\n\n| 步 | 实际kW | 上一步基线 | 季节滞后基线 | 来源 |\n|---|---|---|---|---|\n| 4 | 10 | 20 | 20 | source-1 |\n| 5 | 20 | 10 | 10 | source-1 |\n| 6 | 10 | 20 | 20 | source-1 |\n| 7 | 20 | 10 | 10 | source-1 |\n\n单法可用对：naive 4，seasonal 4；共同有效对 4；共同naive MAE 10、RMSE 10；共同seasonal MAE 10、RMSE 10；MAE差（季节-上一步） 0。\n\n声明步长 60分钟；训练点 4；周期步 3。\n\n只在相同有效样本上比较误差，未知周期不假设季节优势，不由小回测声明真实泛化或未来负荷。不是区间计费/电价场景，不连接电网、气象、市场或调度，不采购电力或改变设备。\n",
+      "markdownDigest": "da16007b388be975a1586b195b350ce4f8fd5dff133d5971b77ce91d325786bc",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T19:53:20.585Z"
+    }
+  },
+  "negative": {
+    "artifactId": "e19546f4-1231-4893-a219-5a9ef7e30bd4",
+    "versionId": "b6390dc9-4654-4b7e-bc16-5ef813745d5e",
+    "versionNumber": 1,
+    "contentHash": "36617eb9cd6675cd2a6bddfde7d5be796f97e5c2c06ab2e75be817669abf8812",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D028",
+      "originalId": "human/28",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D028/load-backtest",
+        "roleRef": "D028",
+        "version": "1.0.0",
+        "sourceDigest": "75202f0d81586566b7e0ce42254065966d4340304bd96acde93705847f22da32",
+        "adapterDigest": "593279d89485e43cbbadb4a8c663ba04bfe56ca2f9ef9aa01f06061669cf1284",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+      "actorId": "user-fullstack-member-0o-bbfe0795-6e4c1d9f6d4a",
+      "input": {
+        "projectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+        "sourceProjectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+        "syntheticOnly": true,
+        "label": "synthetic-load",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "cadenceMinutes": 60,
+        "trainingCount": 4,
+        "periodSteps": null,
+        "series": [
+          {
+            "id": "t0",
+            "index": 0,
+            "loadKw": 10,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "t1",
+            "index": 1,
+            "loadKw": 20,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "t2",
+            "index": 2,
+            "loadKw": 10,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "t3",
+            "index": 3,
+            "loadKw": 20,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "t4",
+            "index": 4,
+            "loadKw": 10,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "t5",
+            "index": 5,
+            "loadKw": 20,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "t6",
+            "index": 6,
+            "loadKw": 10,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "t7",
+            "index": 7,
+            "loadKw": 20,
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D028",
+        "executorVersion": "1.0.0",
+        "executorDigest": "75202f0d81586566b7e0ce42254065966d4340304bd96acde93705847f22da32"
+      },
+      "inputDigest": "2ab4c0adffe5629bf4d0e296002bb20852de403ba6b2d10f51baf6a6f8a140b1",
+      "markdown": "# 合成负荷一步回测（D028，待复核）\n\n等间隔索引序列，保留最前训练窗口，此后每步只用该步之前已经观察的实际值：last-value对lag-周期基线。不是多步无新观测预测；缺实际/滞后值不补零。\n\n| 步 | 实际kW | 上一步基线 | 季节滞后基线 | 来源 |\n|---|---|---|---|---|\n| 4 | 10 | 20 | 未知 | source-1 |\n| 5 | 20 | 10 | 未知 | source-1 |\n| 6 | 10 | 20 | 未知 | source-1 |\n| 7 | 20 | 10 | 未知 | source-1 |\n\n单法可用对：naive 4，seasonal 0；共同有效对 0；共同naive MAE 未知、RMSE 未知；共同seasonal MAE 未知、RMSE 未知；MAE差（季节-上一步） 未知。\n\n声明步长 60分钟；训练点 4；周期步 未知。\n\n只在相同有效样本上比较误差，未知周期不假设季节优势，不由小回测声明真实泛化或未来负荷。不是区间计费/电价场景，不连接电网、气象、市场或调度，不采购电力或改变设备。\n",
+      "markdownDigest": "959a479eea81c4eb2345152c5448e9f52fa2dd05c70fc3a2219912b37fbfbf02",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T19:53:20.986Z"
+    }
+  },
+  "refused": {
+    "status": 403,
+    "body": {
+      "error": "forbidden",
+      "traceId": "82efad88-6844-482f-bbe2-39b576afc939",
+      "reasonCode": "LOAD_CANDIDATE_DENIED"
+    }
+  },
+  "audits": [
+    {
+      "actor_id": "user-fullstack-member-0o-bbfe0795-6e4c1d9f6d4a",
+      "detail": {
+        "action": "load-candidate-computed",
+        "roleRef": "D028",
+        "executor": {
+          "id": "work-stack/D028/load-backtest",
+          "kind": "repository-native-component",
+          "roleRef": "D028",
+          "version": "1.0.0",
+          "sourceDigest": "75202f0d81586566b7e0ce42254065966d4340304bd96acde93705847f22da32",
+          "adapterDigest": "593279d89485e43cbbadb4a8c663ba04bfe56ca2f9ef9aa01f06061669cf1284",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+        "versionId": "150b25d8-1bd9-4b3c-82cc-03367cff46a9",
+        "contentHash": "9ad4142f9f975c4eeb7787724d43700fdfeaed7eb36156999eb23622b74d5360",
+        "inputDigest": "c2f5ac4e0041c76643a6849ca163763598f100bc23d2a00ca88e81e841573e5b",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "150b25d8-1bd9-4b3c-82cc-03367cff46a9",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-0o-bbfe0795-6e4c1d9f6d4a",
+      "detail": {
+        "action": "load-candidate-computed",
+        "roleRef": "D028",
+        "executor": {
+          "id": "work-stack/D028/load-backtest",
+          "kind": "repository-native-component",
+          "roleRef": "D028",
+          "version": "1.0.0",
+          "sourceDigest": "75202f0d81586566b7e0ce42254065966d4340304bd96acde93705847f22da32",
+          "adapterDigest": "593279d89485e43cbbadb4a8c663ba04bfe56ca2f9ef9aa01f06061669cf1284",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+        "versionId": "44938439-5d8e-46ef-b5dd-b61424844f4c",
+        "contentHash": "c9569f6afd67b428c7c8776c61e751fe87be7867bf24e4e7587b0ff6968c5451",
+        "inputDigest": "e809942dba42950a61788ea1b56a58c37ae275ec8456e68d1ac2bb1e915e5fec",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "44938439-5d8e-46ef-b5dd-b61424844f4c",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-0o-bbfe0795-6e4c1d9f6d4a",
+      "detail": {
+        "action": "load-candidate-computed",
+        "roleRef": "D028",
+        "executor": {
+          "id": "work-stack/D028/load-backtest",
+          "kind": "repository-native-component",
+          "roleRef": "D028",
+          "version": "1.0.0",
+          "sourceDigest": "75202f0d81586566b7e0ce42254065966d4340304bd96acde93705847f22da32",
+          "adapterDigest": "593279d89485e43cbbadb4a8c663ba04bfe56ca2f9ef9aa01f06061669cf1284",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+        "versionId": "b6390dc9-4654-4b7e-bc16-5ef813745d5e",
+        "contentHash": "36617eb9cd6675cd2a6bddfde7d5be796f97e5c2c06ab2e75be817669abf8812",
+        "inputDigest": "2ab4c0adffe5629bf4d0e296002bb20852de403ba6b2d10f51baf6a6f8a140b1",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "b6390dc9-4654-4b7e-bc16-5ef813745d5e",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+      "source": "prototype-run"
+    }
+  ],
+  "businessInvalidRefused": true,
+  "invalidValue": 5,
+  "refreshSameVersion": true,
+  "scope": "real browser/API/PG/ArtifactStore; rolling one-step load backtest with common eligible pairs from declared synthetic data only; no real publication or distribution"
+}

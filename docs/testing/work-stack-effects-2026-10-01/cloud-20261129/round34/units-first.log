@@ -1,0 +1,12 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] selection is DB-free (tests/support/db-free-tests.ts); skipping database setup
+ ✓ tests/work-content/public-intake-packet.test.ts (5 tests) 7ms
+ ✓ tests/work-content/rfi-revision-holds.test.ts (5 tests) 6ms
+
+ Test Files  2 passed (2)
+      Tests  10 passed (10)
+   Start at  19:38:15
+   Duration  1.19s (transform 438ms, setup 18ms, collect 108ms, tests 13ms, environment 0ms, prepare 127ms)
+

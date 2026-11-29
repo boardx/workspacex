@@ -1,0 +1,395 @@
+{
+  "roleRef": "D030",
+  "originalId": "human/30",
+  "candidateOnly": true,
+  "officialAgentInstalled": false,
+  "qualifiedSkill": false,
+  "nativeAgentSession": false,
+  "first": {
+    "artifactId": "8a35ddb2-238a-4f9a-87fd-e841d0298c5b",
+    "versionId": "6a779ab9-1b51-44b2-8cb5-618c19ae588e",
+    "versionNumber": 1,
+    "contentHash": "f26fd2194b76556e4d8aa24b36cfdf3e68b2a9b2ef6fac4a0b41d53ef4f4e8f3",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D030",
+      "originalId": "human/30",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D030/public-intake-packet",
+        "roleRef": "D030",
+        "version": "1.0.0",
+        "sourceDigest": "acd652f30b0893d3980f3b19736128f577b5731589168f20ba73922f31deb670",
+        "adapterDigest": "f9c75886a47fcdbff0754aab2127e0558d8724184b180d9c00261e261fe04c23",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+      "actorId": "user-fullstack-member-0o-bbfe0795-6e4c1d9f6d4a",
+      "input": {
+        "projectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+        "sourceProjectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+        "syntheticOnly": true,
+        "label": "synthetic-intake",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "asOfDay": 10,
+        "applicationId": "case-A",
+        "ruleVersionId": "rules-v2",
+        "answers": {
+          "residencyChange": true
+        },
+        "requirements": [
+          {
+            "id": "identity",
+            "kind": "identity",
+            "needsSignature": true,
+            "when": null
+          },
+          {
+            "id": "address",
+            "kind": "address",
+            "needsSignature": false,
+            "when": {
+              "answerId": "residencyChange",
+              "equals": true
+            }
+          }
+        ],
+        "documents": [
+          {
+            "id": "id-doc",
+            "applicationId": "case-A",
+            "requirementId": "identity",
+            "kind": "identity",
+            "revision": 1,
+            "ruleVersionId": "rules-v2",
+            "receivedDay": 2,
+            "validUntilDay": 20,
+            "signatureDeclared": true,
+            "withdrawn": false,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "address-doc",
+            "applicationId": "case-A",
+            "requirementId": "address",
+            "kind": "address",
+            "revision": 1,
+            "ruleVersionId": "rules-v2",
+            "receivedDay": 3,
+            "validUntilDay": 30,
+            "signatureDeclared": true,
+            "withdrawn": false,
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D030",
+        "executorVersion": "1.0.0",
+        "executorDigest": "acd652f30b0893d3980f3b19736128f577b5731589168f20ba73922f31deb670"
+      },
+      "inputDigest": "7aa13e0847e6b93f2c5d996cc541f7766e9b70b273747e0fb9825a015435e15d",
+      "markdown": "# 公共服务声明材料包（D030，合成待复核）\n\n只核声明规则版本、适用答案、文件类型/修订/有效期/签名声明，不校验真实法律、身份或签名；不是资格评审或受理/许可批准。失效/旧规则绑定不能因文件存在就算完整，最新修订有歧义不擅选。\n\n| 要件 | 适用 | 材料状态 | 唯一最新文件 | 修订 | 来源 |\n|---|---|---|---|---|---|\n| identity | true | declared_document_checks_clear | id-doc | 1 | source-1 |\n| address | true | declared_document_checks_clear | address-doc | 1 | source-1 |\n\n状态 declared_packet_checks_clear；声明申请 case-A；规则版本 rules-v2；asOf日 10。\n\n日期是数据包共同编号日，不推法定工作日/期限；validUntil未知不默认永不过期，撤回材料不计有效证据。不抓取/提交政府系统，不签发真实受理回执、批准、资格或法律结论，不联系申请人。\n",
+      "markdownDigest": "3523926ae90857d38a01beb0a729eb7bf15864f3bbe9563ab4f1fda67d867710",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T19:53:40.494Z"
+    }
+  },
+  "corrected": {
+    "artifactId": "987d4a67-663b-4bb4-baf2-13f84938b5c6",
+    "versionId": "df9a48b4-1c2e-401e-808a-597750244c7d",
+    "versionNumber": 1,
+    "contentHash": "682c08c534e37836ede5ff74ece0149ad8984219f066ecc149a727fcfb8f8f4e",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D030",
+      "originalId": "human/30",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D030/public-intake-packet",
+        "roleRef": "D030",
+        "version": "1.0.0",
+        "sourceDigest": "acd652f30b0893d3980f3b19736128f577b5731589168f20ba73922f31deb670",
+        "adapterDigest": "f9c75886a47fcdbff0754aab2127e0558d8724184b180d9c00261e261fe04c23",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+      "actorId": "user-fullstack-member-0o-bbfe0795-6e4c1d9f6d4a",
+      "input": {
+        "projectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+        "sourceProjectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+        "syntheticOnly": true,
+        "label": "synthetic-intake",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "asOfDay": 10,
+        "applicationId": "case-A",
+        "ruleVersionId": "rules-v2",
+        "answers": {
+          "residencyChange": true
+        },
+        "requirements": [
+          {
+            "id": "identity",
+            "kind": "identity",
+            "needsSignature": true,
+            "when": null
+          },
+          {
+            "id": "address",
+            "kind": "address",
+            "needsSignature": false,
+            "when": {
+              "answerId": "residencyChange",
+              "equals": true
+            }
+          }
+        ],
+        "documents": [
+          {
+            "id": "id-doc",
+            "applicationId": "case-A",
+            "requirementId": "identity",
+            "kind": "identity",
+            "revision": 1,
+            "ruleVersionId": "rules-v2",
+            "receivedDay": 2,
+            "validUntilDay": 5,
+            "signatureDeclared": true,
+            "withdrawn": false,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "address-doc",
+            "applicationId": "case-A",
+            "requirementId": "address",
+            "kind": "address",
+            "revision": 1,
+            "ruleVersionId": "rules-v2",
+            "receivedDay": 3,
+            "validUntilDay": 30,
+            "signatureDeclared": true,
+            "withdrawn": false,
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D030",
+        "executorVersion": "1.0.0",
+        "executorDigest": "acd652f30b0893d3980f3b19736128f577b5731589168f20ba73922f31deb670"
+      },
+      "inputDigest": "92d459ed4adccd80ca4165b8ac5836952b2405875bd3a6ab9921f0ba0851262f",
+      "markdown": "# 公共服务声明材料包（D030，合成待复核）\n\n只核声明规则版本、适用答案、文件类型/修订/有效期/签名声明，不校验真实法律、身份或签名；不是资格评审或受理/许可批准。失效/旧规则绑定不能因文件存在就算完整，最新修订有歧义不擅选。\n\n| 要件 | 适用 | 材料状态 | 唯一最新文件 | 修订 | 来源 |\n|---|---|---|---|---|---|\n| identity | true | expired_document | id-doc | 1 | source-1 |\n| address | true | declared_document_checks_clear | address-doc | 1 | source-1 |\n\n状态 packet_needs_documents；声明申请 case-A；规则版本 rules-v2；asOf日 10。\n\n日期是数据包共同编号日，不推法定工作日/期限；validUntil未知不默认永不过期，撤回材料不计有效证据。不抓取/提交政府系统，不签发真实受理回执、批准、资格或法律结论，不联系申请人。\n",
+      "markdownDigest": "51b00d03bb357122b9b61f7f71bd8b251594fc0a8c2c73181320f243c999ffdd",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T19:53:41.325Z"
+    }
+  },
+  "negative": {
+    "artifactId": "198c0718-683f-4c95-a8fe-462ba0227b73",
+    "versionId": "2e578bdb-15e5-4fe0-8b86-ebceb339076a",
+    "versionNumber": 1,
+    "contentHash": "2d177ecf7b8a10d1afab1b9bd48291b6c156c208de60aa0138eba943aa9449d4",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D030",
+      "originalId": "human/30",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D030/public-intake-packet",
+        "roleRef": "D030",
+        "version": "1.0.0",
+        "sourceDigest": "acd652f30b0893d3980f3b19736128f577b5731589168f20ba73922f31deb670",
+        "adapterDigest": "f9c75886a47fcdbff0754aab2127e0558d8724184b180d9c00261e261fe04c23",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+      "actorId": "user-fullstack-member-0o-bbfe0795-6e4c1d9f6d4a",
+      "input": {
+        "projectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+        "sourceProjectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+        "syntheticOnly": true,
+        "label": "synthetic-intake",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "asOfDay": 10,
+        "applicationId": "case-A",
+        "ruleVersionId": "rules-v2",
+        "answers": {
+          "residencyChange": true
+        },
+        "requirements": [
+          {
+            "id": "identity",
+            "kind": "identity",
+            "needsSignature": true,
+            "when": null
+          },
+          {
+            "id": "address",
+            "kind": "address",
+            "needsSignature": false,
+            "when": {
+              "answerId": "residencyChange",
+              "equals": true
+            }
+          }
+        ],
+        "documents": [
+          {
+            "id": "id-doc",
+            "applicationId": "case-A",
+            "requirementId": "identity",
+            "kind": "identity",
+            "revision": 1,
+            "ruleVersionId": "rules-v2",
+            "receivedDay": 2,
+            "validUntilDay": null,
+            "signatureDeclared": true,
+            "withdrawn": false,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "address-doc",
+            "applicationId": "case-A",
+            "requirementId": "address",
+            "kind": "address",
+            "revision": 1,
+            "ruleVersionId": "rules-v2",
+            "receivedDay": 3,
+            "validUntilDay": 30,
+            "signatureDeclared": true,
+            "withdrawn": false,
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D030",
+        "executorVersion": "1.0.0",
+        "executorDigest": "acd652f30b0893d3980f3b19736128f577b5731589168f20ba73922f31deb670"
+      },
+      "inputDigest": "2cf366781aaf1f6630fe7f8729f50d38048b99c7ab0009a42343fe43fdaf91a6",
+      "markdown": "# 公共服务声明材料包（D030，合成待复核）\n\n只核声明规则版本、适用答案、文件类型/修订/有效期/签名声明，不校验真实法律、身份或签名；不是资格评审或受理/许可批准。失效/旧规则绑定不能因文件存在就算完整，最新修订有歧义不擅选。\n\n| 要件 | 适用 | 材料状态 | 唯一最新文件 | 修订 | 来源 |\n|---|---|---|---|---|---|\n| identity | true | validity_unknown | id-doc | 1 | source-1 |\n| address | true | declared_document_checks_clear | address-doc | 1 | source-1 |\n\n状态 packet_needs_evidence；声明申请 case-A；规则版本 rules-v2；asOf日 10。\n\n日期是数据包共同编号日，不推法定工作日/期限；validUntil未知不默认永不过期，撤回材料不计有效证据。不抓取/提交政府系统，不签发真实受理回执、批准、资格或法律结论，不联系申请人。\n",
+      "markdownDigest": "9d3e0b0379e2877dcd9f9bc24708faa4f9ede57f4e120ce3b4c519ac5c715f5c",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T19:53:41.677Z"
+    }
+  },
+  "refused": {
+    "status": 403,
+    "body": {
+      "error": "forbidden",
+      "traceId": "8b7ab3b8-327f-4821-9815-3a953239c7bc",
+      "reasonCode": "INTAKE_CANDIDATE_DENIED"
+    }
+  },
+  "audits": [
+    {
+      "actor_id": "user-fullstack-member-0o-bbfe0795-6e4c1d9f6d4a",
+      "detail": {
+        "action": "intake-candidate-computed",
+        "roleRef": "D030",
+        "executor": {
+          "id": "work-stack/D030/public-intake-packet",
+          "kind": "repository-native-component",
+          "roleRef": "D030",
+          "version": "1.0.0",
+          "sourceDigest": "acd652f30b0893d3980f3b19736128f577b5731589168f20ba73922f31deb670",
+          "adapterDigest": "f9c75886a47fcdbff0754aab2127e0558d8724184b180d9c00261e261fe04c23",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+        "versionId": "6a779ab9-1b51-44b2-8cb5-618c19ae588e",
+        "contentHash": "f26fd2194b76556e4d8aa24b36cfdf3e68b2a9b2ef6fac4a0b41d53ef4f4e8f3",
+        "inputDigest": "7aa13e0847e6b93f2c5d996cc541f7766e9b70b273747e0fb9825a015435e15d",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "6a779ab9-1b51-44b2-8cb5-618c19ae588e",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-0o-bbfe0795-6e4c1d9f6d4a",
+      "detail": {
+        "action": "intake-candidate-computed",
+        "roleRef": "D030",
+        "executor": {
+          "id": "work-stack/D030/public-intake-packet",
+          "kind": "repository-native-component",
+          "roleRef": "D030",
+          "version": "1.0.0",
+          "sourceDigest": "acd652f30b0893d3980f3b19736128f577b5731589168f20ba73922f31deb670",
+          "adapterDigest": "f9c75886a47fcdbff0754aab2127e0558d8724184b180d9c00261e261fe04c23",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+        "versionId": "df9a48b4-1c2e-401e-808a-597750244c7d",
+        "contentHash": "682c08c534e37836ede5ff74ece0149ad8984219f066ecc149a727fcfb8f8f4e",
+        "inputDigest": "92d459ed4adccd80ca4165b8ac5836952b2405875bd3a6ab9921f0ba0851262f",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "df9a48b4-1c2e-401e-808a-597750244c7d",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-0o-bbfe0795-6e4c1d9f6d4a",
+      "detail": {
+        "action": "intake-candidate-computed",
+        "roleRef": "D030",
+        "executor": {
+          "id": "work-stack/D030/public-intake-packet",
+          "kind": "repository-native-component",
+          "roleRef": "D030",
+          "version": "1.0.0",
+          "sourceDigest": "acd652f30b0893d3980f3b19736128f577b5731589168f20ba73922f31deb670",
+          "adapterDigest": "f9c75886a47fcdbff0754aab2127e0558d8724184b180d9c00261e261fe04c23",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+        "versionId": "2e578bdb-15e5-4fe0-8b86-ebceb339076a",
+        "contentHash": "2d177ecf7b8a10d1afab1b9bd48291b6c156c208de60aa0138eba943aa9449d4",
+        "inputDigest": "2cf366781aaf1f6630fe7f8729f50d38048b99c7ab0009a42343fe43fdaf91a6",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "2e578bdb-15e5-4fe0-8b86-ebceb339076a",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+      "source": "prototype-run"
+    }
+  ],
+  "refreshSameVersion": true,
+  "scope": "real browser/API/PG/ArtifactStore; declared conditional document packet checks, not eligibility or approval from declared synthetic data only; no real publication or distribution"
+}

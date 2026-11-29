@@ -1,0 +1,430 @@
+{
+  "roleRef": "D038",
+  "originalId": "human/38",
+  "candidateOnly": true,
+  "officialAgentInstalled": false,
+  "qualifiedSkill": false,
+  "nativeAgentSession": false,
+  "first": {
+    "artifactId": "2f66ef9d-aa1f-43aa-9ff9-b5e4b34dd1b0",
+    "versionId": "f4a16c8c-1239-457e-a27d-257e0ae8e5c2",
+    "versionNumber": 1,
+    "contentHash": "ab63ce68eb9b64db382d55529aae6478941c2230b25b06a1782093c1272fb23e",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D038",
+      "originalId": "human/38",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D038/api-compatibility",
+        "roleRef": "D038",
+        "version": "1.0.0",
+        "sourceDigest": "31d75c1977b43bda710ce92d3913cb768582b1a3db2d9f20fab7229d4fcc8f9e",
+        "adapterDigest": "483b63c3b8dc2e3891a460fa0c6fc8e0a10dc6c10928c4fcc76cf8da6102e3a8",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+      "actorId": "user-fullstack-member-0o-bbfe0795-6e4c1d9f6d4a",
+      "input": {
+        "projectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+        "sourceProjectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+        "syntheticOnly": true,
+        "label": "synthetic-compat",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "before": {
+          "versionId": "v1",
+          "sourceId": "source-1",
+          "input": {
+            "allowUnknownFields": false,
+            "fields": [
+              {
+                "id": "name",
+                "type": "string",
+                "required": false,
+                "nullable": false,
+                "allowedValues": "any"
+              }
+            ]
+          },
+          "output": {
+            "allowUnknownFields": false,
+            "fields": [
+              {
+                "id": "status",
+                "type": "string",
+                "required": true,
+                "nullable": false,
+                "allowedValues": [
+                  "ok"
+                ]
+              }
+            ]
+          }
+        },
+        "after": {
+          "versionId": "v2",
+          "sourceId": "source-1",
+          "input": {
+            "allowUnknownFields": false,
+            "fields": [
+              {
+                "id": "name",
+                "type": "string",
+                "required": false,
+                "nullable": false,
+                "allowedValues": "any"
+              }
+            ]
+          },
+          "output": {
+            "allowUnknownFields": false,
+            "fields": [
+              {
+                "id": "status",
+                "type": "string",
+                "required": true,
+                "nullable": false,
+                "allowedValues": [
+                  "ok"
+                ]
+              }
+            ]
+          }
+        },
+        "roleRef": "D038",
+        "executorVersion": "1.0.0",
+        "executorDigest": "31d75c1977b43bda710ce92d3913cb768582b1a3db2d9f20fab7229d4fcc8f9e"
+      },
+      "inputDigest": "32e70412ba9d185ab5b401ec844bfe362ddfa61949ec89d7425afb5f1381c81a",
+      "markdown": "# 声明API版本兼容方向（D038，合成待复核）\n\n只支持顶层对象基础类型/可空/必填/字符串枚举与额外字段声明；不解析代码、任意JSON Schema、ref、嵌套验证或真实客户端。旧请求集合须被新请求接受，新响应集合须被旧响应接受，两个方向不能互换。\n\n版本 v1 → v2；状态 compatible_in_supported_subset。\n\n| 方向 | 字段 | 已知不兼容原因 |\n|---|---|---|\n\n\n数据缺口：无\n\n仅在支持的声明子集内推演，不等于实际代码测试通过、通用兼容认证或允许发布。不执行代码、不改仓库、不调用真实API、不外联。\n",
+      "markdownDigest": "f194e5861fd7931de1e6bef2e3bf69bf4809a99b8e2be3c545bbba8c5337e6f1",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T19:52:38.581Z"
+    }
+  },
+  "corrected": {
+    "artifactId": "b033f0d0-d4d2-46e9-92ef-f31dea651d20",
+    "versionId": "c0296414-d6f0-4c82-8d0e-7e63978a2458",
+    "versionNumber": 1,
+    "contentHash": "de81bc86e71900b3230de3fd15b1e27ab25427b5d1c305fab651c5e2083f1e37",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D038",
+      "originalId": "human/38",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D038/api-compatibility",
+        "roleRef": "D038",
+        "version": "1.0.0",
+        "sourceDigest": "31d75c1977b43bda710ce92d3913cb768582b1a3db2d9f20fab7229d4fcc8f9e",
+        "adapterDigest": "483b63c3b8dc2e3891a460fa0c6fc8e0a10dc6c10928c4fcc76cf8da6102e3a8",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+      "actorId": "user-fullstack-member-0o-bbfe0795-6e4c1d9f6d4a",
+      "input": {
+        "projectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+        "sourceProjectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+        "syntheticOnly": true,
+        "label": "synthetic-compat",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "before": {
+          "versionId": "v1",
+          "sourceId": "source-1",
+          "input": {
+            "allowUnknownFields": false,
+            "fields": [
+              {
+                "id": "name",
+                "type": "string",
+                "required": false,
+                "nullable": false,
+                "allowedValues": "any"
+              }
+            ]
+          },
+          "output": {
+            "allowUnknownFields": false,
+            "fields": [
+              {
+                "id": "status",
+                "type": "string",
+                "required": true,
+                "nullable": false,
+                "allowedValues": [
+                  "ok"
+                ]
+              }
+            ]
+          }
+        },
+        "after": {
+          "versionId": "v2",
+          "sourceId": "source-1",
+          "input": {
+            "allowUnknownFields": false,
+            "fields": [
+              {
+                "id": "name",
+                "type": "string",
+                "required": true,
+                "nullable": false,
+                "allowedValues": "any"
+              }
+            ]
+          },
+          "output": {
+            "allowUnknownFields": false,
+            "fields": [
+              {
+                "id": "status",
+                "type": "string",
+                "required": true,
+                "nullable": false,
+                "allowedValues": [
+                  "ok"
+                ]
+              }
+            ]
+          }
+        },
+        "roleRef": "D038",
+        "executorVersion": "1.0.0",
+        "executorDigest": "31d75c1977b43bda710ce92d3913cb768582b1a3db2d9f20fab7229d4fcc8f9e"
+      },
+      "inputDigest": "c58f7694720f0d890660a6037ccc9dd35c13b0a66d4772301b2b3ddbf7a7ad1b",
+      "markdown": "# 声明API版本兼容方向（D038，合成待复核）\n\n只支持顶层对象基础类型/可空/必填/字符串枚举与额外字段声明；不解析代码、任意JSON Schema、ref、嵌套验证或真实客户端。旧请求集合须被新请求接受，新响应集合须被旧响应接受，两个方向不能互换。\n\n版本 v1 → v2；状态 breaking_changes。\n\n| 方向 | 字段 | 已知不兼容原因 |\n|---|---|---|\n| request_old_to_new | name | field_newly_required |\n\n数据缺口：无\n\n仅在支持的声明子集内推演，不等于实际代码测试通过、通用兼容认证或允许发布。不执行代码、不改仓库、不调用真实API、不外联。\n",
+      "markdownDigest": "042e1a61f6a798c747d420f8176f8cd7c1064c1b41cb5faed05e04fbc2a10236",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T19:52:39.595Z"
+    }
+  },
+  "negative": {
+    "artifactId": "ca794b03-8e1d-4333-a02a-4c787c5b7024",
+    "versionId": "6dee2015-2448-4c2c-8a78-181af1229d74",
+    "versionNumber": 1,
+    "contentHash": "3df16f38d14f10fb918b080d0123f0abbabbfb3014cce9e6274f2aeef80ca24f",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D038",
+      "originalId": "human/38",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D038/api-compatibility",
+        "roleRef": "D038",
+        "version": "1.0.0",
+        "sourceDigest": "31d75c1977b43bda710ce92d3913cb768582b1a3db2d9f20fab7229d4fcc8f9e",
+        "adapterDigest": "483b63c3b8dc2e3891a460fa0c6fc8e0a10dc6c10928c4fcc76cf8da6102e3a8",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+      "actorId": "user-fullstack-member-0o-bbfe0795-6e4c1d9f6d4a",
+      "input": {
+        "projectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+        "sourceProjectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+        "syntheticOnly": true,
+        "label": "synthetic-compat",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "before": {
+          "versionId": "v1",
+          "sourceId": "source-1",
+          "input": {
+            "allowUnknownFields": false,
+            "fields": [
+              {
+                "id": "name",
+                "type": "string",
+                "required": false,
+                "nullable": false,
+                "allowedValues": "any"
+              }
+            ]
+          },
+          "output": {
+            "allowUnknownFields": false,
+            "fields": [
+              {
+                "id": "status",
+                "type": "string",
+                "required": true,
+                "nullable": false,
+                "allowedValues": [
+                  "ok"
+                ]
+              }
+            ]
+          }
+        },
+        "after": {
+          "versionId": "v2",
+          "sourceId": "source-1",
+          "input": {
+            "allowUnknownFields": false,
+            "fields": [
+              {
+                "id": "name",
+                "type": "string",
+                "required": null,
+                "nullable": false,
+                "allowedValues": "any"
+              }
+            ]
+          },
+          "output": {
+            "allowUnknownFields": false,
+            "fields": [
+              {
+                "id": "status",
+                "type": "string",
+                "required": true,
+                "nullable": false,
+                "allowedValues": [
+                  "ok"
+                ]
+              }
+            ]
+          }
+        },
+        "roleRef": "D038",
+        "executorVersion": "1.0.0",
+        "executorDigest": "31d75c1977b43bda710ce92d3913cb768582b1a3db2d9f20fab7229d4fcc8f9e"
+      },
+      "inputDigest": "7c513cc2fe7bb1bef6ccb858db1fe76b0e2d78314911e32b5ca844b7790e63e4",
+      "markdown": "# 声明API版本兼容方向（D038，合成待复核）\n\n只支持顶层对象基础类型/可空/必填/字符串枚举与额外字段声明；不解析代码、任意JSON Schema、ref、嵌套验证或真实客户端。旧请求集合须被新请求接受，新响应集合须被旧响应接受，两个方向不能互换。\n\n版本 v1 → v2；状态 needs_contract_data。\n\n| 方向 | 字段 | 已知不兼容原因 |\n|---|---|---|\n\n\n数据缺口：request_old_to_new:name:field_contract_unknown\n\n仅在支持的声明子集内推演，不等于实际代码测试通过、通用兼容认证或允许发布。不执行代码、不改仓库、不调用真实API、不外联。\n",
+      "markdownDigest": "76807ec5a63d2c8a52c5e10b02ddaac5ae4a3ebabc607e165c27d05d2b6daa8c",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T19:52:40.099Z"
+    }
+  },
+  "refused": {
+    "status": 403,
+    "body": {
+      "error": "forbidden",
+      "traceId": "ce381ec7-8a2e-4d5b-b40f-232474da7e25",
+      "reasonCode": "COMPAT_CANDIDATE_DENIED"
+    }
+  },
+  "audits": [
+    {
+      "actor_id": "user-fullstack-member-0o-bbfe0795-6e4c1d9f6d4a",
+      "detail": {
+        "action": "compat-candidate-computed",
+        "roleRef": "D038",
+        "executor": {
+          "id": "work-stack/D038/api-compatibility",
+          "kind": "repository-native-component",
+          "roleRef": "D038",
+          "version": "1.0.0",
+          "sourceDigest": "31d75c1977b43bda710ce92d3913cb768582b1a3db2d9f20fab7229d4fcc8f9e",
+          "adapterDigest": "483b63c3b8dc2e3891a460fa0c6fc8e0a10dc6c10928c4fcc76cf8da6102e3a8",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+        "versionId": "f4a16c8c-1239-457e-a27d-257e0ae8e5c2",
+        "contentHash": "ab63ce68eb9b64db382d55529aae6478941c2230b25b06a1782093c1272fb23e",
+        "inputDigest": "32e70412ba9d185ab5b401ec844bfe362ddfa61949ec89d7425afb5f1381c81a",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "f4a16c8c-1239-457e-a27d-257e0ae8e5c2",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-0o-bbfe0795-6e4c1d9f6d4a",
+      "detail": {
+        "action": "compat-candidate-computed",
+        "roleRef": "D038",
+        "executor": {
+          "id": "work-stack/D038/api-compatibility",
+          "kind": "repository-native-component",
+          "roleRef": "D038",
+          "version": "1.0.0",
+          "sourceDigest": "31d75c1977b43bda710ce92d3913cb768582b1a3db2d9f20fab7229d4fcc8f9e",
+          "adapterDigest": "483b63c3b8dc2e3891a460fa0c6fc8e0a10dc6c10928c4fcc76cf8da6102e3a8",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+        "versionId": "c0296414-d6f0-4c82-8d0e-7e63978a2458",
+        "contentHash": "de81bc86e71900b3230de3fd15b1e27ab25427b5d1c305fab651c5e2083f1e37",
+        "inputDigest": "c58f7694720f0d890660a6037ccc9dd35c13b0a66d4772301b2b3ddbf7a7ad1b",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "c0296414-d6f0-4c82-8d0e-7e63978a2458",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-0o-bbfe0795-6e4c1d9f6d4a",
+      "detail": {
+        "action": "compat-candidate-computed",
+        "roleRef": "D038",
+        "executor": {
+          "id": "work-stack/D038/api-compatibility",
+          "kind": "repository-native-component",
+          "roleRef": "D038",
+          "version": "1.0.0",
+          "sourceDigest": "31d75c1977b43bda710ce92d3913cb768582b1a3db2d9f20fab7229d4fcc8f9e",
+          "adapterDigest": "483b63c3b8dc2e3891a460fa0c6fc8e0a10dc6c10928c4fcc76cf8da6102e3a8",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+        "versionId": "6dee2015-2448-4c2c-8a78-181af1229d74",
+        "contentHash": "3df16f38d14f10fb918b080d0123f0abbabbfb3014cce9e6274f2aeef80ca24f",
+        "inputDigest": "7c513cc2fe7bb1bef6ccb858db1fe76b0e2d78314911e32b5ca844b7790e63e4",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "6dee2015-2448-4c2c-8a78-181af1229d74",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-0o-bbfe0795-6e4c1d9f6d4a",
+      "source": "prototype-run"
+    }
+  ],
+  "businessRefused": {
+    "status": 400,
+    "body": {
+      "error": "bad_request",
+      "traceId": "1d86bd33-49bf-4c76-a63a-12488cbac253",
+      "reasonCode": "COMPAT_CANDIDATE_INVALID"
+    }
+  },
+  "refreshSameVersion": true,
+  "scope": "real browser/API/PG/ArtifactStore; directional accepted-set compatibility within a declared shallow subset from declared synthetic data only; no real publication or distribution"
+}
