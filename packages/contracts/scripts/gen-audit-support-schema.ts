@@ -37,6 +37,9 @@ metadata:
 ---
 # Audit Support — bounded candidate 0.1.0
 
+## 解决什么问题
+对调用方提供的合成控制样本检查字段是否齐全，保留缺失与范围拒绝；此候选不提供审计意见。
+
 This original method checks the presence of caller-supplied synthetic control fields, preserving missing values and refusing foreign-project evidence. It does not assess financial statements, controls effectiveness, regulatory compliance or source authenticity. No locale-specific professional rules or approvals are implemented. This is a narrow implementation of the existing S086 bounded input/output contract, pending independent review and G0–G5 qualification.
 
 Run only through the existing skill sandbox: put validated bounded input into request.json and execute scripts/check.cjs. Read audit-support.json, validate against the output contract, and present the human-decision marker. No retrieval capabilities or external providers are needed for this supplied-material-only slice. Neither the sandbox script nor this pack grants permission to retrieve project data.
