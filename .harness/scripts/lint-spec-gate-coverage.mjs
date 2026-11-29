@@ -279,7 +279,7 @@ const EXEMPTIONS = [
       "已持久化的 assistant 图形消息，并显式提供 BOARD_CHAT_FLOWCHART_URL / BOARD_CHAT_SEQUENCE_URL / " +
       "BOARD_CHAT_PERSONA_URL 与已注册的 BOARD_CHAT_READ_ACTOR_ID；标准 fullstack seed 不包含这些来源，" +
       "所以不能独立接入每 PR lane，也不能用合成 artifact 伪造前置条件。手动命令与边界写在 " +
-      "docs/whiteboard/chat-diagram-handoff.md；真实模型闭环由 chat-board-real-model.spec.ts 复用同一个 " +
+      "docs/modules/whiteboard.md；真实模型闭环由 chat-board-real-model.spec.ts 复用同一个 " +
       "produceChatBoardThreeDiagramEvidence producer。代价是这条外部来源入口红时 CI 没有自动信号。",
   },
   {
