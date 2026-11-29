@@ -1,0 +1,48 @@
+{
+  "testedCommit": "d5911de5dcc77d2251c5efcfe17a8b16bd088a4c",
+  "browserCommit": "d5911de5dcc77d2251c5efcfe17a8b16bd088a4c",
+  "commands": [
+    {
+      "command": "./init.sh",
+      "exitCode": 0,
+      "scope": "fast path"
+    },
+    {
+      "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash components.sh",
+      "exitCode": 0,
+      "tests": 50,
+      "evidence": "components-summary.json",
+      "scope": "7 files; internal14 formal Runtime samples not added"
+    },
+    {
+      "command": "pnpm --filter @repo/api typecheck; pnpm --filter web typecheck; pnpm --filter @repo/api lint",
+      "exitCode": 0
+    },
+    {
+      "command": "pnpm --filter @repo/api exec tsx scripts/check-all-work-skill-schemas.ts --output machine-schema.json",
+      "exitCode": 1,
+      "scope": "expected strict inventory red, not all Skills passed"
+    },
+    {
+      "command": "node --test roles/journey-evidence.test.mjs",
+      "exitCode": 0,
+      "tests": 12,
+      "scope": "evidence infrastructure separate from product cases"
+    },
+    {
+      "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash browser.sh",
+      "exitCode": 0,
+      "tests": 13,
+      "scope": "12 standard regressions plus D0351; controlled upstream; no real model/CRM quality claim",
+      "evidence": "browser-summary.json"
+    },
+    {
+      "command": "node roles/generate-baseline.mjs --check; node skills-all/generate-inventory.mjs --check",
+      "exitCode": 0
+    }
+  ],
+  "browserRawFiles": {
+    "traces": 13,
+    "pngIncludingAttachmentDuplicates": 181
+  }
+}

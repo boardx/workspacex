@@ -1,0 +1,16 @@
+{
+  "planned": 200,
+  "authored": 87,
+  "reviewed": 63,
+  "manifestFiles": 92,
+  "uniqueManifestSkills": 84,
+  "packaged": 84,
+  "suites": 29,
+  "registeredSubjects": 3,
+  "statuses": {
+    "PASS": 0,
+    "FAIL": 56,
+    "BLOCKED": 28,
+    "NOT_IMPLEMENTED": 116
+  }
+}

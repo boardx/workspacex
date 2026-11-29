@@ -1,0 +1,28 @@
+{
+  "scope": "Explicit normal trial caller protocol, role labels only; not private Agent chat migration, no production pin change; controlled upstream; actual queue/UDS/L2/PG/ObjectStore",
+  "legacy": "skill-version-c60bc148-fa15-4b1a-bef5-a0374a9601f2",
+  "fresh": "skill-version-0e79a9a0-6143-463c-99b7-62455e388503",
+  "records": [
+    {
+      "rejectedCaller": {
+        "error": "bad_request",
+        "traceId": "2e1dca95-52e6-4324-aefa-10ad5f27de09",
+        "reasonCode": "S010_COMPAT_INPUT_REQUIRED"
+      }
+    },
+    {
+      "rejectedCaller": {
+        "error": "bad_request",
+        "traceId": "381bdc77-724a-4818-a0f1-423ff4553b3c",
+        "reasonCode": "S010_COMPAT_INPUT_REQUIRED"
+      }
+    },
+    {
+      "rejectedCaller": {
+        "error": "bad_request",
+        "traceId": "af0f6e2c-9030-4ebb-bf34-4b482026abe7",
+        "reasonCode": "S010_COMPAT_SCOPE_MISMATCH"
+      }
+    }
+  ]
+}

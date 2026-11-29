@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "runId": "S010-R13-research-1795938100042",
+  "stableId": "S010",
+  "subjectVersionDigest": "sha256:ff3658ee2181b89b14c9c51c9018303d896d6cdaf6d1241ea568682a3216f1fb",
+  "subjectVersionLabel": "skill@1.0.1|lb:s010-http-trial-runtime-1.0.1",
+  "fixturesDigest": "sha256:564fd363836d4c434c19db1703c21039325887ff39da898edb7c0b167941756c",
+  "suiteDigest": "sha256:6dae3d4af5ee30df6662f97a9ed7a84e9e6ac8523b15940e0b03a685a1ca8cce",
+  "graderVersion": "s010-declared-risk-oracle-0.1.0",
+  "lane": "loopback",
+  "partial": false,
+  "subject": {
+    "results": [
+      {
+        "caseId": "E1",
+        "outcome": "pass",
+        "reason": null,
+        "durationMs": 191
+      },
+      {
+        "caseId": "E2",
+        "outcome": "pass",
+        "reason": null,
+        "durationMs": 111
+      },
+      {
+        "caseId": "E3",
+        "outcome": "pass",
+        "reason": null,
+        "durationMs": 132
+      },
+      {
+        "caseId": "E4",
+        "outcome": "pass",
+        "reason": null,
+        "durationMs": 93
+      },
+      {
+        "caseId": "E5",
+        "outcome": "pass",
+        "reason": null,
+        "durationMs": 89
+      },
+      {
+        "caseId": "E6",
+        "outcome": "pass",
+        "reason": null,
+        "durationMs": 110
+      },
+      {
+        "caseId": "E7",
+        "outcome": "pass",
+        "reason": null,
+        "durationMs": 96
+      }
+    ],
+    "passed": 7,
+    "total": 7
+  },
+  "baseline": null,
+  "startedAt": "2026-11-29T07:41:40.304Z",
+  "finishedAt": "2026-11-29T07:41:41.126Z"
+}

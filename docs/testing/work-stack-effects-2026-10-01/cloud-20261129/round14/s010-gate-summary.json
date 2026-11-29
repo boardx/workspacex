@@ -1,0 +1,226 @@
+[
+  {
+    "line": "research",
+    "versions": [
+      {
+        "content_digest": "ff3658ee2181b89b14c9c51c9018303d896d6cdaf6d1241ea568682a3216f1fb",
+        "semantic_label": "1.0.1"
+      }
+    ],
+    "sourceGateResults": [
+      {
+        "subjectVersionDigest": "sha256:ff3658ee2181b89b14c9c51c9018303d896d6cdaf6d1241ea568682a3216f1fb",
+        "gates": [
+          {
+            "gate": "G0",
+            "outcome": "pass",
+            "reasonCode": "OK",
+            "reason": "stableId S010 unique, listed, 1 entity doc"
+          },
+          {
+            "gate": "G1",
+            "outcome": "pass",
+            "reasonCode": "OK",
+            "reason": "2 provenance entries complete, licenses allowed"
+          },
+          {
+            "gate": "G2",
+            "outcome": "pass",
+            "reasonCode": "OK",
+            "reason": "schemas valid; 7 case inputs/outputs conform"
+          },
+          {
+            "gate": "G3",
+            "outcome": "fail",
+            "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING",
+            "reason": "suite lacks permission-denial case (E7 coverage insufficient)"
+          },
+          {
+            "gate": "G4",
+            "outcome": "pass",
+            "reasonCode": "OK",
+            "reason": "7/7 deterministic cases pass in evals/work-stack/S010/reports/S010-R13-research-1795938563365.json"
+          },
+          {
+            "gate": "G5",
+            "outcome": "fail",
+            "reasonCode": "PRIOR_GATE_FAILED",
+            "reason": "G0\u2013G4 not all passed"
+          }
+        ]
+      },
+      {
+        "subjectVersionDigest": "sha256:ff3658ee2181b89b14c9c51c9018303d896d6cdaf6d1241ea568682a3216f1fb",
+        "gates": [
+          {
+            "gate": "G0",
+            "outcome": "pass",
+            "reasonCode": "OK",
+            "reason": "stableId S010 unique, listed, 1 entity doc"
+          },
+          {
+            "gate": "G1",
+            "outcome": "pass",
+            "reasonCode": "OK",
+            "reason": "2 provenance entries complete, licenses allowed"
+          },
+          {
+            "gate": "G2",
+            "outcome": "pass",
+            "reasonCode": "OK",
+            "reason": "schemas valid; 7 case inputs/outputs conform"
+          },
+          {
+            "gate": "G3",
+            "outcome": "fail",
+            "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING",
+            "reason": "suite lacks permission-denial case (E7 coverage insufficient)"
+          },
+          {
+            "gate": "G4",
+            "outcome": "pass",
+            "reasonCode": "OK",
+            "reason": "7/7 deterministic cases pass in evals/work-stack/S010/reports/S010-R13-research-1795938563365.json"
+          },
+          {
+            "gate": "G5",
+            "outcome": "fail",
+            "reasonCode": "PRIOR_GATE_FAILED",
+            "reason": "G0\u2013G4 not all passed"
+          }
+        ]
+      }
+    ],
+    "writeBack": {
+      "status": 403,
+      "body": {
+        "error": "forbidden",
+        "traceId": "cfd42849-d6b6-47d9-815b-57dadf9702e2",
+        "code": "WORK_EVAL_PLATFORM_ADMIN_REQUIRED",
+        "message": "platform operator required"
+      }
+    },
+    "promotion": {
+      "status": 409,
+      "body": {
+        "error": "conflict",
+        "traceId": "c1062f7f-d1a8-400d-ba39-ad1e8f44ce8b",
+        "code": "WORK_EVAL_G5_NOT_PASSED",
+        "message": "G5 has not passed for the current version"
+      }
+    },
+    "scope": "Fresh source gates, not persisted qualification or approval"
+  },
+  {
+    "line": "sales",
+    "versions": [
+      {
+        "content_digest": "ff3658ee2181b89b14c9c51c9018303d896d6cdaf6d1241ea568682a3216f1fb",
+        "semantic_label": "1.0.1"
+      }
+    ],
+    "sourceGateResults": [
+      {
+        "subjectVersionDigest": "sha256:ff3658ee2181b89b14c9c51c9018303d896d6cdaf6d1241ea568682a3216f1fb",
+        "gates": [
+          {
+            "gate": "G0",
+            "outcome": "pass",
+            "reasonCode": "OK",
+            "reason": "stableId S010 unique, listed, 1 entity doc"
+          },
+          {
+            "gate": "G1",
+            "outcome": "pass",
+            "reasonCode": "OK",
+            "reason": "2 provenance entries complete, licenses allowed"
+          },
+          {
+            "gate": "G2",
+            "outcome": "pass",
+            "reasonCode": "OK",
+            "reason": "schemas valid; 7 case inputs/outputs conform"
+          },
+          {
+            "gate": "G3",
+            "outcome": "fail",
+            "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING",
+            "reason": "suite lacks permission-denial case (E7 coverage insufficient)"
+          },
+          {
+            "gate": "G4",
+            "outcome": "pass",
+            "reasonCode": "OK",
+            "reason": "7/7 deterministic cases pass in evals/work-stack/S010/reports/S010-R13-sales-1795938567233.json"
+          },
+          {
+            "gate": "G5",
+            "outcome": "fail",
+            "reasonCode": "PRIOR_GATE_FAILED",
+            "reason": "G0\u2013G4 not all passed"
+          }
+        ]
+      },
+      {
+        "subjectVersionDigest": "sha256:ff3658ee2181b89b14c9c51c9018303d896d6cdaf6d1241ea568682a3216f1fb",
+        "gates": [
+          {
+            "gate": "G0",
+            "outcome": "pass",
+            "reasonCode": "OK",
+            "reason": "stableId S010 unique, listed, 1 entity doc"
+          },
+          {
+            "gate": "G1",
+            "outcome": "pass",
+            "reasonCode": "OK",
+            "reason": "2 provenance entries complete, licenses allowed"
+          },
+          {
+            "gate": "G2",
+            "outcome": "pass",
+            "reasonCode": "OK",
+            "reason": "schemas valid; 7 case inputs/outputs conform"
+          },
+          {
+            "gate": "G3",
+            "outcome": "fail",
+            "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING",
+            "reason": "suite lacks permission-denial case (E7 coverage insufficient)"
+          },
+          {
+            "gate": "G4",
+            "outcome": "pass",
+            "reasonCode": "OK",
+            "reason": "7/7 deterministic cases pass in evals/work-stack/S010/reports/S010-R13-sales-1795938567233.json"
+          },
+          {
+            "gate": "G5",
+            "outcome": "fail",
+            "reasonCode": "PRIOR_GATE_FAILED",
+            "reason": "G0\u2013G4 not all passed"
+          }
+        ]
+      }
+    ],
+    "writeBack": {
+      "status": 403,
+      "body": {
+        "error": "forbidden",
+        "traceId": "46cad1b7-6bcb-4a68-ab48-ad0822a77bc4",
+        "code": "WORK_EVAL_PLATFORM_ADMIN_REQUIRED",
+        "message": "platform operator required"
+      }
+    },
+    "promotion": {
+      "status": 409,
+      "body": {
+        "error": "conflict",
+        "traceId": "943192b9-cc76-499b-ae0a-7b14e2a4ed67",
+        "code": "WORK_EVAL_G5_NOT_PASSED",
+        "message": "G5 has not passed for the current version"
+      }
+    },
+    "scope": "Fresh source gates, not persisted qualification or approval"
+  }
+]

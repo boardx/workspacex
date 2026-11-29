@@ -1,0 +1,3 @@
+undefined
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: tsx scripts/check-all-work-skill-schemas.ts --output /tmp/workspacex-r14-machine-schema.json

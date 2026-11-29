@@ -1,0 +1,63 @@
+[stack-admission] load1=0.11 cores=5 perCore=0.02 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx1iuytc-21a5a1c5-4b266d51e531 db=wsx_4b266d51e53127217015 compose=wsx-4b266d51e53127217015 pg=20553 redis=21553 api=24553 web=25553 sandbox=26553 model=27553 deep-agent=28553 asr=29553 vision=30553 loopback-sandbox=31553 mail=19553
+ Network wsx-4b266d51e53127217015_default  Creating
+ Network wsx-4b266d51e53127217015_default  Created
+ Container wsx-4b266d51e53127217015-redis-1  Creating
+ Container wsx-4b266d51e53127217015-postgres-1  Creating
+ Container wsx-4b266d51e53127217015-minio-1  Creating
+ Container wsx-4b266d51e53127217015-redis-1  Created
+ Container wsx-4b266d51e53127217015-minio-1  Created
+ Container wsx-4b266d51e53127217015-postgres-1  Created
+ Container wsx-4b266d51e53127217015-postgres-1  Starting
+ Container wsx-4b266d51e53127217015-minio-1  Starting
+ Container wsx-4b266d51e53127217015-redis-1  Starting
+ Container wsx-4b266d51e53127217015-redis-1  Started
+ Container wsx-4b266d51e53127217015-minio-1  Started
+ Container wsx-4b266d51e53127217015-postgres-1  Started
+ Container wsx-4b266d51e53127217015-minio-1  Waiting
+ Container wsx-4b266d51e53127217015-redis-1  Waiting
+ Container wsx-4b266d51e53127217015-postgres-1  Waiting
+ Container wsx-4b266d51e53127217015-redis-1  Healthy
+ Container wsx-4b266d51e53127217015-minio-1  Healthy
+ Container wsx-4b266d51e53127217015-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_4b266d51e53127217015 capacity=100 current=6 required=32
+ ❯ tests/work-eval/gates-counterproof.test.ts (0 test)
+ ❯ tests/files/s010-candidate-runtime.test.ts (0 test)
+ ❯ tests/work-eval/gates-g0-g4.test.ts (0 test)
+ ❯ tests/files/s010-caller-coexistence.test.ts (2 tests | 2 skipped)
+ ❯ tests/files/s010-caller-coexistence.test.ts (2 tests | 2 skipped) 24142ms
+ ❯ tests/work-eval/immutable-version-coexistence.test.ts (0 test)
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/files/s010-caller-coexistence.test.ts [ tests/files/s010-caller-coexistence.test.ts ]
+ FAIL  tests/files/s010-candidate-runtime.test.ts [ tests/files/s010-candidate-runtime.test.ts ]
+ FAIL  tests/work-eval/gates-counterproof.test.ts [ tests/work-eval/gates-counterproof.test.ts ]
+ FAIL  tests/work-eval/gates-g0-g4.test.ts [ tests/work-eval/gates-g0-g4.test.ts ]
+ FAIL  tests/work-eval/immutable-version-coexistence.test.ts [ tests/work-eval/immutable-version-coexistence.test.ts ]
+Error: Failed to load url semver (resolved id: semver) in /workspace/workspacex/apps/api/src/infrastructure/work-eval/fs-work-stack-gates.ts. Does the file exist?
+ ❯ loadAndTransform ../../node_modules/.pnpm/vite@5.4.21_@types+node@22.20.1_terser@5.50.0/node_modules/vite/dist/node/chunks/dep-BK3b2jBa.js:51969:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ Test Files  5 failed (5)
+      Tests  2 skipped (2)
+   Start at  07:33:00
+   Duration  29.50s (transform 5.50s, setup 34ms, collect 677ms, tests 24.14s, environment 1ms, prepare 304ms)
+
+JSON report written to /tmp/workspacex-r14-components-summary.json
+[db-isolation] db=wsx_4b266d51e53127217015 peak_connections=2
+undefined
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: vitest run tests/files/s010-caller-coexistence.test.ts tests/files/s010-candidate-runtime.test.ts tests/work-eval/immutable-version-coexistence.test.ts tests/work-eval/gates-counterproof.test.ts tests/work-eval/gates-g0-g4.test.ts --maxWorkers=1 --minWorkers=1 --reporter=default --reporter=json --outputFile=/tmp/workspacex-r14-components-summary.json
+[timing] bash /tmp/workspacex-r14-components.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：39s
+  清理：1s
+  总计：40s

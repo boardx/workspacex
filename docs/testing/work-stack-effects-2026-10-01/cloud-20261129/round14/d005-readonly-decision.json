@@ -1,0 +1,21 @@
+{
+  "decision": "DO_NOT_PULL_OR_BUILD",
+  "scope": "Read-only local host metadata; not D005 browser positive-chain evidence",
+  "driver": "vfs",
+  "dfBytes": "Filesystem       1B-blocks        Used   Available Use% Mounted on\noverlay        33770192896 19362934784 12672495616  61% /\nnone            9441329152  2798575616  6642753536  30% /tmp\n",
+  "imageReference": "sha256:55798adca07f59cf08955f02c0ffc9542ff5c957ae3c08425b0bba861e9337fe",
+  "priorEvidence": "../round13/d005-readonly-reuse-decision.json",
+  "unpackedCumulativeVfsFootprint": "UNKNOWN",
+  "stagingAndWritableCopyFootprint": "UNKNOWN",
+  "adequateCapacityProven": false,
+  "operationsNotPerformed": [
+    "pull",
+    "image build",
+    "image run",
+    "registry login",
+    "ACR write",
+    "workflow dispatch",
+    "online DevApp test"
+  ],
+  "remaining": "Need trustworthy layer/unpacked footprint plus staging/writable-copy budget and equivalent sandbox runtime contract; compressed or metadata bytes cannot establish VFS adequacy."
+}

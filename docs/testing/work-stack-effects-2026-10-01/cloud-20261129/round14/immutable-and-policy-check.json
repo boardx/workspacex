@@ -1,0 +1,10 @@
+{
+  "base": "33f5680bdb6ae91d762ddd88808d31bdbd00b441",
+  "codeCommit": "d5911de5dcc77d2251c5efcfe17a8b16bd088a4c",
+  "unchangedSkillsAndProductionPins": true,
+  "changedSkillOrPinPaths": [],
+  "gatePolicyDiff": "diff --git a/apps/api/src/domain/work-eval/gate-policy.ts b/apps/api/src/domain/work-eval/gate-policy.ts\nindex 455683a30..d4955a3cf 100644\n--- a/apps/api/src/domain/work-eval/gate-policy.ts\n+++ b/apps/api/src/domain/work-eval/gate-policy.ts\n@@ -7,7 +7,7 @@\n import { REGISTERED_CAPABILITY_CATEGORY_SET } from \"../skill/capability-category-registry\";\n \n /** `WorkGateStatus.scriptVersion`\uff1a\u5224\u5b9a\u89c4\u5219\u53d8\u5316\u65f6 bump\uff08\u56de\u5199\u8bb0\u5f55\u636e\u6b64\u8ffd\u6eaf\uff09\u3002 */\n-export const WORK_STACK_GATES_SCRIPT_VERSION = \"lint-work-stack-gates-1.0.2\";\n+export const WORK_STACK_GATES_SCRIPT_VERSION = \"lint-work-stack-gates-1.0.3\";\n \n /**\n  * ADR-120 \u80fd\u529b\u5206\u7c7b\u767b\u8bb0\u8868\uff08G3\uff09\u3002**\u4e0d\u5728\u8fd9\u91cc\u58f0\u660e**\uff1a\u552f\u4e00\u4e00\u4efd\u5728 `domain/skill/capability-category-registry.ts`\n",
+  "scriptVersion": "1.0.3",
+  "gateThresholdsOrApprovalChanges": false,
+  "originalBranch": "12390756e732057dd459030f4bd5ba6fe3614e76"
+}
