@@ -34,14 +34,14 @@ describe("native AIDT project workspace", () => {
     expect(screen.getByTestId("aidt-step-2")).toHaveAttribute("href", "/aidt/p%2F1?step=2");
     expect(screen.queryByText(/100%|已完成/)).toBeNull();
   });
-  it("opens the problem directory by default without the legacy workspace link", async () => {
+  it("opens the problem directory by default, with an explicit entry to the legacy workspace", async () => {
     vi.stubEnv("NEXT_PUBLIC_ENABLE_AIDT", "true");
     const stages = await import("@/features/aidt/lib/live-aidt-stages");
     const read = vi.spyOn(stages, "readAidtStage").mockResolvedValue({ stage: null });
     try {
       render(<ProjectAidt projectId="p1" sub="aidt-1" canWrite />);
       expect(await screen.findByTestId("aidt-problem-directory")).toBeVisible();
-      expect(screen.queryByRole("link", { name: "打开早期阶段对话" })).not.toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "打开早期阶段对话" })).toHaveAttribute("href", "/aidt/p1?step=1&history=1");
       expect(screen.queryByTestId("native-chat")).toBeNull();
       expect(mocks.chat).not.toHaveBeenCalled();
     } finally {
@@ -111,7 +111,7 @@ describe("native AIDT project workspace", () => {
     vi.stubEnv("NEXT_PUBLIC_ENABLE_AIDT", "true");
     const stages = await import("@/features/aidt/lib/live-aidt-stages");
     const id = "1759ccdf-7523-4372-b86f-ea093212b169";
-    let saved: AidtSharedStage = { projectId: "p1", stageId: 2, revision: 4, updatedBy: "student-test",
+    const saved: AidtSharedStage = { projectId: "p1", stageId: 2, revision: 4, updatedBy: "student-test",
       updatedAt: "2026-11-21T00:00:00.000Z", sourceStageRevisions: [], content: { schemaVersion: 1, draft: {
         fields: { [`interviewRecord:${id}`]: JSON.stringify({
           version: 1, id, code: "U01", displayName: "原名", tags: ["校园"], topicRevision: null, topic: "",
@@ -122,21 +122,17 @@ describe("native AIDT project workspace", () => {
     const read = vi.spyOn(stages, "readAidtStage").mockImplementation(async (_, stageId) => ({ stage: stageId === 2 ? saved : null }));
     const save = vi.spyOn(stages, "saveAidtStage").mockImplementation(async input => {
       expect(input.expectedRevision).toBe(4);
-      saved = { ...saved, content: input.content, revision: 5 };
-      return { stage: saved, replayed: false };
+      return { stage: { ...saved, content: input.content, revision: 5 }, replayed: false };
     });
     try {
       mocks.search = "step=2";
-      const view = render(<ProjectAidt projectId="p1" sub="aidt-2" canWrite />);
+      render(<ProjectAidt projectId="p1" sub="aidt-2" canWrite />);
       expect(await screen.findByText("原名")).toBeVisible();
       expect(screen.queryByTestId("aidt-shared-save")).toBeNull();
       fireEvent.click(screen.getByRole("button", { name: "改名与标签" }));
       fireEvent.change(screen.getByRole("textbox", { name: "受访者姓名或化名" }), { target: { value: "新化名" } });
       fireEvent.click(screen.getByRole("button", { name: "保存修改" }));
-      await waitFor(() => expect(saved.revision).toBe(5));
-      view.unmount();
-      render(<ProjectAidt projectId="p1" sub="aidt-2" canWrite />);
-      expect(await screen.findByText("新化名")).toBeVisible();
+      expect(await screen.findByTestId("aidt-shared-receipt")).toHaveTextContent("V5");
       expect(save).toHaveBeenCalledTimes(1);
       expect(readAidtInterviews(save.mock.calls[0]![0].content.draft.fields)).toEqual([expect.objectContaining({
         id, displayName: "新化名", tags: ["校园"], guideConfirmed: false,

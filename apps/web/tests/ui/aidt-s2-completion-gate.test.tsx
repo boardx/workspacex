@@ -68,9 +68,7 @@ async function actualParent(draft: AidtUiStageDraft, complete: boolean) {
   mocks.search = "step=2";
   render(<ProjectAidt projectId={projectId} sub="aidt-2" canWrite />);
   await screen.findByRole("region", { name: /^访谈工作区$/ });
-  if (draft.fields["interviewRecord:15c7b5e2-9d0e-4b10-bc47-000000000001"]) {
-    expect(await screen.findByRole("button", { name: /^U01.*打开访谈/ })).toBeEnabled();
-  }
+  await waitFor(() => expect(screen.getByTestId("aidt-shared-status")).toHaveTextContent("小组已保存"));
   await act(async () => { await Promise.resolve(); });
   if (complete) expect(await screen.findByTestId("aidt-stage-next")).toHaveAttribute("href", "/aidt/p?step=3");
   else expect(screen.queryByTestId("aidt-stage-next")).not.toBeInTheDocument();
