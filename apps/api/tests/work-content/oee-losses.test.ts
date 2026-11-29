@@ -1,0 +1,7 @@
+import {it,expect} from 'vitest';
+import {evaluateOee} from '../../src/domain/work-content/oee-losses';
+import {oeeSample} from '../support/r29-business-samples';
+it('A P Q decompose and reconcile planned time to losses plus good ideal time',()=>{const r=evaluateOee(oeeSample());expect(r.availability).toBe(0.875);expect(r.performance).toBeCloseTo(360/420);expect(r.quality).toBe(0.95);expect(r.oee).toBeCloseTo(0.7125);expect(60+r.performanceLoss!+r.qualityLoss!+r.goodIdeal!).toBe(480);});
+it('different good counts and missing values preserve independent factors',()=>{const a=oeeSample();a.goodUnits=324;expect(evaluateOee(a).oee).toBeCloseTo(0.675);a.goodUnits=null;expect(evaluateOee(a)).toMatchObject({availability:0.875,quality:null,oee:null,qualityLoss:null});});
+it('physically unreachable performance and inconsistent counts refuse rather than clamp',()=>{const a=oeeSample();a.totalUnits=500;expect(()=>evaluateOee(a)).toThrow('CAPACITY_UNREACHABLE');a.totalUnits=300;expect(()=>evaluateOee(a)).toThrow('COUNTS_INCONSISTENT');const b=oeeSample();b.downtimeMinutes=481;expect(()=>evaluateOee(b)).toThrow('COUNTS_INCONSISTENT');});
+it('zero planned or zero output gives explicit unknown ratios rather than infinite or fake perfect score',()=>{const a=oeeSample();a.plannedMinutes=0;a.downtimeMinutes=0;a.totalUnits=0;a.goodUnits=0;expect(evaluateOee(a)).toMatchObject({availability:null,performance:null,quality:null,oee:null});const b=oeeSample();b.totalUnits=0;b.goodUnits=0;expect(evaluateOee(b)).toMatchObject({performance:0,quality:null,oee:null});});

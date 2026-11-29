@@ -1,0 +1,33 @@
+{
+  "baselineCommit": "25a576af37142a45d97a540c6df0363dd755ef88",
+  "matrixSha256": "0931d0405468b60e34298f998d7f739d8e7603fe5a3e8b9fd63c85af3335acd9",
+  "roles": [
+    {
+      "originalId": "human/15",
+      "engineeringId": "D015",
+      "ordinal": 15,
+      "name": "Agile / Product Operating Model Coach",
+      "category": "方法专家",
+      "phase": "Phase 2",
+      "mission": "Scrum、Kanban、Backlog、Retrospective、产品运营模型",
+      "roadmapSourceRow": 16,
+      "masterSourceRow": 16
+    },
+    {
+      "originalId": "human/19",
+      "engineeringId": "D019",
+      "ordinal": 19,
+      "name": "Manufacturing Operations Expert",
+      "category": "行业专家",
+      "phase": "Phase 2",
+      "mission": "OEE、产能、周期、停机、生产、质量",
+      "roadmapSourceRow": 20,
+      "masterSourceRow": 20
+    }
+  ],
+  "matrixRows": [
+    "| D015 | Agile / Product Operating Model Coach | W030, W032, W053, W002 | S070, S068, S069, S142, S153, S143, S156 | Retrospective facilitation; Kanban flow analysis; Product operating model health |",
+    "| D019 | Manufacturing Operations Expert | W055, W056, W053, W059, W054 | S144, S151, S156, S011, S162, S164, S147, S143 | OEE analysis; Maintenance planning; Standard Work; takt/cycle analysis; Production scheduling |"
+  ],
+  "scope": "Native candidate slices only; matrix Workflow/Skill installation and qualification not established."
+}

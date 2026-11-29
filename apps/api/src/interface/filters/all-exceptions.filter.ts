@@ -1,3 +1,5 @@
+import {ErrorCode as OeeCandidateErrorCode} from "@repo/contracts/oee-candidates";
+import {ErrorCode as FlowCandidateErrorCode} from "@repo/contracts/flow-candidates";
 import {ErrorCode as AdoptionCandidateErrorCode} from "@repo/contracts/adoption-candidates";
 import {ErrorCode as SpcCandidateErrorCode} from "@repo/contracts/spc-candidates";
 import {ErrorCode as RedesignCandidateErrorCode} from "@repo/contracts/redesign-candidates";
@@ -489,6 +491,10 @@ function permissionReasonOf(exception: HttpException): { reasonCode?: string; cu
   if(spcCandidate.success)return {reasonCode:spcCandidate.data};
   const adoptionCandidate=AdoptionCandidateErrorCode.safeParse(raw);
   if(adoptionCandidate.success)return {reasonCode:adoptionCandidate.data};
+  const flowCandidate=FlowCandidateErrorCode.safeParse(raw);
+  if(flowCandidate.success)return {reasonCode:flowCandidate.data};
+  const oeeCandidate=OeeCandidateErrorCode.safeParse(raw);
+  if(oeeCandidate.success)return {reasonCode:oeeCandidate.data};
   const editorialCandidate=EditorialCandidateErrorCode.safeParse(raw);
   if(editorialCandidate.success)return {reasonCode:editorialCandidate.data};
   const leaseCandidate=LeaseCandidateErrorCode.safeParse(raw);
