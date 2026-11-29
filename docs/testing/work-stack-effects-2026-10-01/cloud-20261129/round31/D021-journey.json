@@ -1,0 +1,292 @@
+{
+  "roleRef": "D021",
+  "originalId": "human/21",
+  "candidateOnly": true,
+  "officialAgentInstalled": false,
+  "qualifiedSkill": false,
+  "nativeAgentSession": false,
+  "first": {
+    "artifactId": "2e4b95d8-5218-49ae-9898-3e3152a05784",
+    "versionId": "a972f660-8302-4843-807d-fc6d3a930bdb",
+    "versionNumber": 1,
+    "contentHash": "cf8a1520aa97e02d8f8a329ef226f5da436c34dba0bdf48a339e2768e0810424",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D021",
+      "originalId": "human/21",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D021/retail-contribution",
+        "roleRef": "D021",
+        "version": "1.0.0",
+        "sourceDigest": "87d6afffccca241f844090f199883fbea2cc506c141dc23c49a3d337dc20a75a",
+        "adapterDigest": "fd41679be866f06abd72bd1bf1f41866ffc9db920f0fec272b932ce4f22ec23b",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+      "actorId": "user-fullstack-member-pc-12c81170-d7fdeb52e62f",
+      "input": {
+        "projectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+        "sourceProjectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+        "syntheticOnly": true,
+        "label": "synthetic-retail",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "currency": "CNY",
+        "skus": [
+          {
+            "id": "A",
+            "soldUnits": 10,
+            "returnedUnits": 1,
+            "unitPrice": 100,
+            "discount": 100,
+            "refund": 90,
+            "unitCost": 40,
+            "recoveryPerReturn": 20,
+            "fulfillment": 50,
+            "fees": 20,
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D021",
+        "executorVersion": "1.0.0",
+        "executorDigest": "87d6afffccca241f844090f199883fbea2cc506c141dc23c49a3d337dc20a75a"
+      },
+      "inputDigest": "0a153723e674e72bfb5c62f4abc281f42131fa639119fa9e1a84f7c584f5779a",
+      "markdown": "# 同批零售贡献与退货成本（D021，合成待复核）\n\n仅同一销售批次、同声明币种和未含税口径；退款含声明让价，退货不自动视为全额可回收库存。成本回收必须单独声明且不高于原成本。\n\n| SKU | 折前销售 | 退款后收入 | 声明退货成本回收 | 净货品成本 | 贡献 | 贡献率 | 来源 |\n|---|---|---|---|---|---|---|---|\n| A | 1000 | 810 | 20 | 380 | 360 | 0.444444 | source-1 |\n\n合计收入 810；贡献 360；整体贡献率 0.444444；币种 CNY。\n\n贡献扣除净货品成本、声明履约成本和支付费，不等同会计利润或现金余额；未知不按零，整体比率不平均SKU比率。未发退款、改价格或库存，不外发。\n",
+      "markdownDigest": "13da9ebc992c92646748dd5dc3ae74d729a89e4e55de69c11a8f64d8493a9cfa",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T18:35:30.953Z"
+    }
+  },
+  "corrected": {
+    "artifactId": "e12567b6-20a8-4939-9f28-21137af4c557",
+    "versionId": "7cb1b78f-9b40-43b7-8002-a81233c1c6af",
+    "versionNumber": 1,
+    "contentHash": "c52862631d8d0c2b95e44e7cc36116c743a075c056b8709a6fc9806021a5f46d",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D021",
+      "originalId": "human/21",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D021/retail-contribution",
+        "roleRef": "D021",
+        "version": "1.0.0",
+        "sourceDigest": "87d6afffccca241f844090f199883fbea2cc506c141dc23c49a3d337dc20a75a",
+        "adapterDigest": "fd41679be866f06abd72bd1bf1f41866ffc9db920f0fec272b932ce4f22ec23b",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+      "actorId": "user-fullstack-member-pc-12c81170-d7fdeb52e62f",
+      "input": {
+        "projectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+        "sourceProjectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+        "syntheticOnly": true,
+        "label": "synthetic-retail",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "currency": "CNY",
+        "skus": [
+          {
+            "id": "A",
+            "soldUnits": 10,
+            "returnedUnits": 1,
+            "unitPrice": 100,
+            "discount": 100,
+            "refund": 180,
+            "unitCost": 40,
+            "recoveryPerReturn": 20,
+            "fulfillment": 50,
+            "fees": 20,
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D021",
+        "executorVersion": "1.0.0",
+        "executorDigest": "87d6afffccca241f844090f199883fbea2cc506c141dc23c49a3d337dc20a75a"
+      },
+      "inputDigest": "c046c0369dbeab071cce42ccf7456cc3e3f15afc02b67b353324d042ece569b0",
+      "markdown": "# 同批零售贡献与退货成本（D021，合成待复核）\n\n仅同一销售批次、同声明币种和未含税口径；退款含声明让价，退货不自动视为全额可回收库存。成本回收必须单独声明且不高于原成本。\n\n| SKU | 折前销售 | 退款后收入 | 声明退货成本回收 | 净货品成本 | 贡献 | 贡献率 | 来源 |\n|---|---|---|---|---|---|---|---|\n| A | 1000 | 720 | 20 | 380 | 270 | 0.375 | source-1 |\n\n合计收入 720；贡献 270；整体贡献率 0.375；币种 CNY。\n\n贡献扣除净货品成本、声明履约成本和支付费，不等同会计利润或现金余额；未知不按零，整体比率不平均SKU比率。未发退款、改价格或库存，不外发。\n",
+      "markdownDigest": "da7a083e96d5e069e4385560b4beacf4108932293efb0ca916afbf9ab070cd9e",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T18:35:32.251Z"
+    }
+  },
+  "negative": {
+    "artifactId": "bdb1c655-67f0-48e6-a3cb-d16da88bded7",
+    "versionId": "4f99dfd4-3a29-443b-8419-5e088454719e",
+    "versionNumber": 1,
+    "contentHash": "b19ea46687bc88dbcbeb58521561b2b422c8c270b763ef9dc31a120a857e251c",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D021",
+      "originalId": "human/21",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D021/retail-contribution",
+        "roleRef": "D021",
+        "version": "1.0.0",
+        "sourceDigest": "87d6afffccca241f844090f199883fbea2cc506c141dc23c49a3d337dc20a75a",
+        "adapterDigest": "fd41679be866f06abd72bd1bf1f41866ffc9db920f0fec272b932ce4f22ec23b",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+      "actorId": "user-fullstack-member-pc-12c81170-d7fdeb52e62f",
+      "input": {
+        "projectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+        "sourceProjectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+        "syntheticOnly": true,
+        "label": "synthetic-retail",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "currency": "CNY",
+        "skus": [
+          {
+            "id": "A",
+            "soldUnits": 10,
+            "returnedUnits": 1,
+            "unitPrice": 100,
+            "discount": 100,
+            "refund": null,
+            "unitCost": 40,
+            "recoveryPerReturn": 20,
+            "fulfillment": 50,
+            "fees": 20,
+            "sourceId": "source-1"
+          }
+        ],
+        "roleRef": "D021",
+        "executorVersion": "1.0.0",
+        "executorDigest": "87d6afffccca241f844090f199883fbea2cc506c141dc23c49a3d337dc20a75a"
+      },
+      "inputDigest": "7b39ea4eeaec6a9b8b401435b12979cf9e42578fa1af4c209d1845d6606a1c8e",
+      "markdown": "# 同批零售贡献与退货成本（D021，合成待复核）\n\n仅同一销售批次、同声明币种和未含税口径；退款含声明让价，退货不自动视为全额可回收库存。成本回收必须单独声明且不高于原成本。\n\n| SKU | 折前销售 | 退款后收入 | 声明退货成本回收 | 净货品成本 | 贡献 | 贡献率 | 来源 |\n|---|---|---|---|---|---|---|---|\n| A | 1000 | 未知 | 20 | 380 | 未知 | 未知 | source-1 |\n\n合计收入 未知；贡献 未知；整体贡献率 未知；币种 CNY。\n\n贡献扣除净货品成本、声明履约成本和支付费，不等同会计利润或现金余额；未知不按零，整体比率不平均SKU比率。未发退款、改价格或库存，不外发。\n",
+      "markdownDigest": "6cb1edc46bbff3168b860e768cde3d4c8fa4e43ace4b3823b53243a79ab3f667",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T18:35:32.563Z"
+    }
+  },
+  "refused": {
+    "status": 403,
+    "body": {
+      "error": "forbidden",
+      "traceId": "58ea98f0-9b5d-4531-b903-1c9e2655e91c",
+      "reasonCode": "RETAIL_CANDIDATE_DENIED"
+    }
+  },
+  "audits": [
+    {
+      "actor_id": "user-fullstack-member-pc-12c81170-d7fdeb52e62f",
+      "detail": {
+        "action": "retail-candidate-computed",
+        "roleRef": "D021",
+        "executor": {
+          "id": "work-stack/D021/retail-contribution",
+          "kind": "repository-native-component",
+          "roleRef": "D021",
+          "version": "1.0.0",
+          "sourceDigest": "87d6afffccca241f844090f199883fbea2cc506c141dc23c49a3d337dc20a75a",
+          "adapterDigest": "fd41679be866f06abd72bd1bf1f41866ffc9db920f0fec272b932ce4f22ec23b",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+        "versionId": "a972f660-8302-4843-807d-fc6d3a930bdb",
+        "contentHash": "cf8a1520aa97e02d8f8a329ef226f5da436c34dba0bdf48a339e2768e0810424",
+        "inputDigest": "0a153723e674e72bfb5c62f4abc281f42131fa639119fa9e1a84f7c584f5779a",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "a972f660-8302-4843-807d-fc6d3a930bdb",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-pc-12c81170-d7fdeb52e62f",
+      "detail": {
+        "action": "retail-candidate-computed",
+        "roleRef": "D021",
+        "executor": {
+          "id": "work-stack/D021/retail-contribution",
+          "kind": "repository-native-component",
+          "roleRef": "D021",
+          "version": "1.0.0",
+          "sourceDigest": "87d6afffccca241f844090f199883fbea2cc506c141dc23c49a3d337dc20a75a",
+          "adapterDigest": "fd41679be866f06abd72bd1bf1f41866ffc9db920f0fec272b932ce4f22ec23b",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+        "versionId": "7cb1b78f-9b40-43b7-8002-a81233c1c6af",
+        "contentHash": "c52862631d8d0c2b95e44e7cc36116c743a075c056b8709a6fc9806021a5f46d",
+        "inputDigest": "c046c0369dbeab071cce42ccf7456cc3e3f15afc02b67b353324d042ece569b0",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "7cb1b78f-9b40-43b7-8002-a81233c1c6af",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-pc-12c81170-d7fdeb52e62f",
+      "detail": {
+        "action": "retail-candidate-computed",
+        "roleRef": "D021",
+        "executor": {
+          "id": "work-stack/D021/retail-contribution",
+          "kind": "repository-native-component",
+          "roleRef": "D021",
+          "version": "1.0.0",
+          "sourceDigest": "87d6afffccca241f844090f199883fbea2cc506c141dc23c49a3d337dc20a75a",
+          "adapterDigest": "fd41679be866f06abd72bd1bf1f41866ffc9db920f0fec272b932ce4f22ec23b",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+        "versionId": "4f99dfd4-3a29-443b-8419-5e088454719e",
+        "contentHash": "b19ea46687bc88dbcbeb58521561b2b422c8c270b763ef9dc31a120a857e251c",
+        "inputDigest": "7b39ea4eeaec6a9b8b401435b12979cf9e42578fa1af4c209d1845d6606a1c8e",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "4f99dfd4-3a29-443b-8419-5e088454719e",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-pc-12c81170-d7fdeb52e62f",
+      "source": "prototype-run"
+    }
+  ],
+  "businessInvalidRefused": true,
+  "invalidValue": 901,
+  "refreshSameVersion": true,
+  "scope": "real browser/API/PG/ArtifactStore; same-cohort retail contribution and declared return cost recovery from declared synthetic data only; no real publication or distribution"
+}

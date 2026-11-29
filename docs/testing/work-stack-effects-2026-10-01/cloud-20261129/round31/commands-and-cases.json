@@ -1,0 +1,50 @@
+{
+  "round": "R31",
+  "baselineCommit": "c0e33af30ef514a43daee00aa17a49a0037567a7",
+  "browserCommit": "40aeb61c7b6e29da058c71e2dadabc47430999e8",
+  "componentSourceCommit": "40aeb61c7b6e29da058c71e2dadabc47430999e8",
+  "components": {
+    "cases": 57,
+    "passed": 57,
+    "files": 14,
+    "exitCode": 0,
+    "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round31/components.sh"
+  },
+  "browser": {
+    "cases": 11,
+    "files": 10,
+    "passed": 11,
+    "exitCode": 0,
+    "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round31/browser.sh",
+    "setupAssertionsAreNotCases": true,
+    "cache": "fresh full Next build with seed unset; isolated API/PG and synthetic upstream"
+  },
+  "apiLintExit": 0,
+  "webTypecheckExit": 0,
+  "pureUnits": {
+    "cases": 14,
+    "passed": 14,
+    "newBusinessCases": 9,
+    "priorNumericalCases": 5,
+    "includedInComponentCount": true
+  },
+  "evidencePredicateTests": {
+    "cases": 12,
+    "passed": 12,
+    "exitCode": 0,
+    "separateCount": true
+  },
+  "developmentCoverage": {
+    "numerator": 49,
+    "denominator": 64,
+    "percent": 76.5625
+  },
+  "formalAcceptance": {
+    "numerator": 0,
+    "denominator": 64,
+    "percent": 0
+  },
+  "scope": "Controlled native project candidate journeys only, no financial audit, regulatory, KYC/AML, credit or investment conclusions; no official role/Skill qualification or true external validation.",
+  "apiTypecheckExit": 0,
+  "webBuildTypecheckExit": 0
+}
