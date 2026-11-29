@@ -21,3 +21,5 @@ D056 human/56：问题范围population/endpoint/30日，合成C1记录绝对比�
 或browser.sh。既有镜像--no-build --pull never，独立Next缓存/seed unset、隔离真实PG/对象存储、合成身份。实际退出码、用例数、冻结和失败以commands-and-cases.json与原summary/log为准，setup expect/多输入/截图/trace不重复算case。
 
 不触真实机构、医疗或账户数据，不提供实际医疗/投资/法律决定，不外部执行、购买、Mac、新环境、推送/合并/部署/代审批。S067、D005无合法新增证据不硬试，辅助503/探活不宣称修复。
+
+首轮240/240绿灯后，纯probe发现合法字面标识null/null与内部未知值拼接碰撞：歧义案例被误归类，分母实际2/期望1，退出1、无API/DB。显式排除未知归因后再匹配pair，新增单元回归，source摘要更新。正在build的本轮浏览器主动停止143/0case，独立compose清理0；原组件summary/中断/红灯保留，全部以修复后冻结和最终验证计数为准。空值边界是单元/probe，不冒称专门UI输入边界。

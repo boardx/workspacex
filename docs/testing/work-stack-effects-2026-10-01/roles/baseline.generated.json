@@ -15650,7 +15650,7 @@
           "id": "work-stack/D025/safety-report-reconciliation",
           "roleRef": "D025",
           "version": "1.0.0",
-          "sourceDigest": "ab7ef12d1516a05940e5d6a4aa6c6408b892d53eb2ce50b97f4aaf6739c8b159",
+          "sourceDigest": "c3d984ebf6075d50a7711b6d42932cd8463c4ac2fca3bc195d542c4873ac2f04",
           "adapterDigest": "5eea1819a10e3c907211cc573865bbfb4c547961e8decf45ae942c5f88bef224",
           "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
           "kind": "repository-native-component",
