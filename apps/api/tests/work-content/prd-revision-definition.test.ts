@@ -1,0 +1,5 @@
+import {it,expect} from 'vitest';
+import {WorkflowDefinitionVersionInput} from '@repo/contracts/workflow-runtime';
+import {prdRevisionDefinition} from '../../src/domain/work-content/prd-revision-definition';
+import {builtInWorkflowDefinitions,defaultWorkflowGraphs} from '../../src/infrastructure/workflow/create-workflow-runtime';
+it('manual revision graph is registered and valid but never auto-published as the default W029',()=>{const definition=WorkflowDefinitionVersionInput.parse(prdRevisionDefinition());expect(definition.version).toBe(3);expect(defaultWorkflowGraphs().find(g=>g.graphRef===definition.graphRef)?.stages.map(s=>s.stageId)).toEqual(definition.stages.map(s=>s.stageId));expect(builtInWorkflowDefinitions().filter(d=>d.key==='problem-to-prd').map(d=>d.version)).not.toContain(3);expect(definition.stages.flatMap(s=>s.skills)).toEqual([]);expect(definition.stages.find(s=>s.stageId==='prd_gate')?.humanGate).toMatchObject({approverRoles:['workflow_initiator'],allowSelfApproval:true});});

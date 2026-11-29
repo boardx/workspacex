@@ -1,3 +1,5 @@
+import {operations as contentOps,PrdHandoffReference} from "@repo/contracts/work-content";
+import {loadCurrentApprovedPrd} from "../work-content/approved-prd-handoff";
 /**
  * WF03 —— Workflow 运行时门面：把 start / cancel / resume / projection / SSE 读侧与后台 worker 绑到同一组端口上。
  * interface 层（controller）只依赖本类（经 DI token），不 import infrastructure。
@@ -154,6 +156,16 @@ export class WorkflowRuntimeService {
   /** CT06 UC-WC-3（契约束 work-content `getInstanceOutput`）：可见性同 get，产出只读 persist 阶段。 */
   contentOutput(orgId: string, userId: string, instanceId: string): Promise<ContentInstanceOutput> {
     return getContentInstanceOutput({ runtime: this, outputs: this.deps.outputs, files: this.deps.contentFiles }, orgId, userId, instanceId);
+  }
+
+  async checkPrdHandoff(orgId:string,userId:string,instanceId:string,raw:unknown){
+    await this.get(orgId,userId,instanceId); // normal visibility before parsing or storage access
+    const reference=PrdHandoffReference.safeParse(raw);
+    if(!reference.success)throw new WorkflowUseCaseError('prd_review_required','exact approved reference required');
+    try{
+      const result=await loadCurrentApprovedPrd({runtime:this,outputs:this.deps.outputs,files:this.deps.contentFiles},orgId,userId,instanceId,reference.data);
+      return contentOps.checkPrdHandoff.out.parse({status:'APPROVED_REFERENCE_ONLY',reference:reference.data,approval:result.approval,w030Execution:'NOT_CONFIGURED'});
+    }catch(e){if(e instanceof Error&&e.message==='W030_PRD_REVIEW_REQUIRED')throw new WorkflowUseCaseError('prd_review_required','current version needs review');throw e;}
   }
 
   stream(orgId: string, userId: string, instanceId: string, lastEventId?: number): Promise<WorkflowEventCursor> {

@@ -1,0 +1,6 @@
+import {it,expect} from 'vitest';
+import {editorialSample} from '../support/r24-business-samples';
+import {evaluateEditorial as run} from '../../src/domain/work-content/editorial-coverage';
+it('D044 separates evidence coverage from all planned effort and capacity conflict',()=>{const x=editorialSample(),a=run(x);expect(a.coverage[0]).toMatchObject({planned:2,evidenceReady:1,gap:1});expect(a.days[0]).toMatchObject({hours:7,capacity:6,overload:1});x.capacity[0]!.hours=10;expect(run(x).days[0]!.overload).toBe(0);expect(run(x).coverage).toEqual(a.coverage);expect(run(x).contentHash).not.toBe(a.contentHash);});
+it('D044 missing capacity/effort is unknown, evidence addition fixes only the actual goal',()=>{const x=editorialSample();x.capacity[0]!.hours=null;expect(run(x).days[0]!.overload).toBeNull();x.items[1]!.sourceIds=['s1'];expect(run(x).coverage[0]!.gap).toBe(0);x.items[0]!.hours=null;expect(run(x).days[0]!.hours).toBeNull();});
+it('D044 rejects missing goal/source, duplicate capacity and foreign scope',()=>{const x=editorialSample();x.items[0]!.goalId='missing';expect(()=>run(x)).toThrow('UNKNOWN_PLAN_REFERENCE');const y=editorialSample();y.capacity.push(y.capacity[0]!);expect(()=>run(y)).toThrow('DUPLICATE_ID');y.sourceProjectId='other';expect(()=>run(y)).toThrow('DECLARED_SCOPE_REFUSED');});

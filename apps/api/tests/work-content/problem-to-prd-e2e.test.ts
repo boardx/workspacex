@@ -358,4 +358,29 @@ describe("CT06 · 产品线端到端（生产合成 + HTTP）：问题到 PRD（
     // 回环 handler 自身出错（未知 Skill 等）必须为零；其余非阶段请求（KG 抽取等）只记录不计入 modelCalls。
     expect(strayRequests.filter((r) => r.reason.startsWith("handler error"))).toEqual([]);
   }, 120_000);
+  it('W029 v3 normal human edit saves v2 unapproved, rejects old/pending references, then normal G4 authorizes only exact v2',async()=>{
+    const started=await pm().post(startPath(W029.key),{version:2,agentId:D003_AGENT,requestId:rid(),input:{rawInput:'Synthetic source for user revision'}});expect(started.status).toBe(201);
+    let source=WorkflowInstanceProjection.parse((await settled(started.body.instanceId)).body);
+    while(source.openGate){expect((await pm().post(C.approveGate.path.replace(':instanceId',source.instanceId).replace(':gateId',source.openGate.gateId),{requestId:rid(),expectedStateVersion:source.stateVersion})).status).toBe(200);source=WorkflowInstanceProjection.parse((await settled(source.instanceId)).body);}
+    expect(source.status).toBe('succeeded');const original=wc.getInstanceOutput.out.parse((await pm().get(outputPath(source.instanceId))).body);expect(original.file).toBeDefined();
+    const {prdRevisionDefinition}=await import('../../src/domain/work-content/prd-revision-definition');
+    const published=await as(e,WF03_ADMIN,ORG).post(C.publishDefinitionVersion.path.replace(':key',W029.key),prdRevisionDefinition());expect(published.status).toBe(201);
+    const oldPrd=PrdArtifact.parse(original.output),input={sourceInstanceId:source.instanceId,expectedVersionId:original.file!.versionId,expectedHeadVersion:original.file!.versionNumber,title:'Synthetic user-edited v2',requirementTexts:oldPrd.requirements.map(r=>({id:r.id,text:r.text+' user-edit'}))};
+    const revision=await pm().post(startPath(W029.key),{version:3,agentId:D003_AGENT,requestId:rid(),input});expect(revision.status).toBe(201);
+    let state=WorkflowInstanceProjection.parse((await settled(revision.body.instanceId)).body);expect(state.status).toBe('awaiting_gate_decision');expect(state.stages.flatMap(s=>s.pinnedSkills)).toEqual([]);
+    const pending=state.openGate!.effectPreview.payloadPreview.pendingFile as {artifactId:string;versionId:string;versionNumber:number;contentHash:string};expect(pending).toMatchObject({artifactId:original.file!.artifactId,versionNumber:2});
+    const check=(id:string,reference:unknown,actor=PM)=>as(e,actor,ORG).post(wc.checkPrdHandoff.path.replace(':instanceId',id),reference);
+    const oldRef={artifactId:original.file!.artifactId,versionId:original.file!.versionId,contentHash:original.file!.contentHash};
+    expect((await check(source.instanceId,oldRef)).status).toBe(409);expect((await check(state.instanceId,{artifactId:pending.artifactId,versionId:pending.versionId,contentHash:pending.contentHash})).status).toBe(409);
+    expect(wc.getInstanceOutput.out.parse((await pm().get(outputPath(source.instanceId))).body).prdApproval?.status).toBe('superseded_requires_reapproval');
+    const stale=await pm().post(startPath(W029.key),{version:3,agentId:D003_AGENT,requestId:rid(),input});expect(stale.status).toBe(201);expect((await settled(stale.body.instanceId)).body.status).toBe('failed');
+    expect((await pm().post(C.approveGate.path.replace(':instanceId',state.instanceId).replace(':gateId',state.openGate!.gateId),{requestId:rid(),expectedStateVersion:state.stateVersion})).status).toBe(200);
+    state=WorkflowInstanceProjection.parse((await settled(state.instanceId)).body);expect(state.status).toBe('succeeded');
+    const final=wc.getInstanceOutput.out.parse((await pm().get(outputPath(state.instanceId))).body),ref={artifactId:pending.artifactId,versionId:pending.versionId,contentHash:pending.contentHash};
+    expect(final.file).toMatchObject(ref);expect(PrdArtifact.parse(final.output).title).toBe(input.title);expect(final.prdApproval?.status).toBe('approved_current');expect((await check(state.instanceId,ref)).status).toBe(200);expect((await check(state.instanceId,{...ref,contentHash:oldRef.contentHash})).status).toBe(409);expect((await check(state.instanceId,ref,PEER)).status).toBe(404);
+    expect(wc.getInstanceOutput.out.parse((await pm().get(outputPath(state.instanceId))).body)).toEqual(final);
+    expect(Number((await asApp(ORG,c=>c.query('SELECT count(*) AS n FROM artifact_versions WHERE artifact_id=$1',[pending.artifactId]))).rows[0].n)).toBe(2);
+    const {writeFileSync}=await import('node:fs');writeFileSync(`/tmp/workspacex-r24-revision-${process.env.WORKSPACEX_ISOLATION_ID}.json`,JSON.stringify({original,unapproved:pending,approved:final,revision:state,scope:'real isolated HTTP/PG/ObjectStore; normal workflow admin publishes opt-in v3, same legitimate initiator reviewer policy; user-authored text, no new Skill/model execution'},null,2)+'\n');
+  },180_000);
+
 });

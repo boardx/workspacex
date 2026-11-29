@@ -86,6 +86,7 @@ export const WorkflowErrorCode = z.enum([
   "state_version_conflict", // 409：expectedStateVersion 过期（E3），带 latestProjection
   "instance_terminal", // 409：对终态实例 cancel/retry/resume
   "gate_already_decided", // 409：人工门已被他人决定（A5/E13）
+  "prd_review_required", // 409: current exact PRD file needs normal review
   "gate_not_open", // 409：阶段当前不在 awaiting_gate_decision
   "not_designated_approver", // 403：非指定审批人
   "self_approval_forbidden", // 403：allowSelfApproval=false 时发起人自批

@@ -1,0 +1,3 @@
+import {defineConfig} from '@playwright/test';
+import prior from './playwright.work-stack-r23.config';
+export default defineConfig({...prior,projects:[...prior.projects!,{name:'r24-usability',testMatch:['usability-candidate-journey.spec.ts'],dependencies:['r23-energy']},{name:'r24-editorial',testMatch:['editorial-candidate-journey.spec.ts'],dependencies:['r24-usability']},{name:'r24-prd-user-revision',testMatch:['w029-user-revision-journey.spec.ts'],dependencies:['r24-editorial']}],outputDir:'test-results/work-stack-r24',reporter:[['list'],['json',{outputFile:'test-results/work-stack-r24-summary.json'}]]});

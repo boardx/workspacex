@@ -338,7 +338,10 @@ export const PrdApprovalSnapshot=z.object({kind:z.literal("w029-prd-review"),doc
 
 export const PrdApprovalBinding=z.object({status:z.enum(['approved_current','superseded_requires_reapproval']),gateId:z.string().min(1),decidedBy:z.string().min(1),snapshot:PrdApprovalSnapshot,artifactId:z.string().min(1),versionId:z.string().min(1),versionNumber:z.number().int().positive(),contentHash:z.string().regex(/^[a-f0-9]{64}$/),currentHeadVersion:z.number().int().positive()}).strict();
 
+export const PrdRevisionInput=z.object({sourceInstanceId:z.string().min(1),expectedVersionId:z.string().min(1),expectedHeadVersion:z.number().int().positive(),title:z.string().min(1).max(500),requirementTexts:z.array(z.object({id:z.string().min(1),text:z.string().min(1).max(5000)}).strict()).min(1).max(200)}).strict();
+export const PrdHandoffReference=z.object({artifactId:z.string().min(1),versionId:z.string().min(1),contentHash:z.string().regex(/^[a-f0-9]{64}$/)}).strict();
 export const operations = {
+ checkPrdHandoff:{method:'POST',path:'/workflow-instances/:instanceId/prd-handoff-check',in:PrdHandoffReference,out:z.object({status:z.literal('APPROVED_REFERENCE_ONLY'),reference:PrdHandoffReference,approval:PrdApprovalBinding,w030Execution:z.literal('NOT_CONFIGURED')}).strict(),err:['workflow_not_found','prd_review_required'] as const},
   /** UC-WC-1：Workflow 目录（含不可用原因）。CT02/CT05/CT08。 */
   listWorkflowCatalog: {
     method: "GET",

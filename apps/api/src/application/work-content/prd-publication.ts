@@ -16,7 +16,7 @@ export function prdArtifactRefOf(instanceId: string): string {
 }
 
 /** Same bytes are previewed, approved and materialized. Pure: does not allocate or publish a version. */
-export function prdPublicationParts(args:{instanceId:string;initiatorUserId:string;prd:Record<string,unknown>}){
+export function prdPublicationParts(args:{instanceId:string;initiatorUserId:string;prd:Record<string,unknown>;humanRevision?:{sourceInstanceId:string;sourceVersionId:string}}){
   const prd = workContent.PrdArtifact.parse(args.prd);
   const markdown = [`# ${prd.title}`, "", "## 问题陈述", prd.problem.text,
     `来源：${prd.problem.evidenceRefs.join("、")}；置信度：${prd.problem.confidence}`,
@@ -25,6 +25,7 @@ export function prdPublicationParts(args:{instanceId:string;initiatorUserId:stri
   return {"content.md": Buffer.from(markdown, "utf8"), "provenance.json": Buffer.from(JSON.stringify({
       workflowId: "W029", instanceId: args.instanceId, prdDigest: prd.digest,
       synthesized: true, producerKind: "workflow", initiatorUserId: args.initiatorUserId, semanticSupportVerified: false,
+      ...(args.humanRevision?{humanEdited:true,revisionOf:args.humanRevision}:{}),
     }) + "\n", "utf8")};
 }
 

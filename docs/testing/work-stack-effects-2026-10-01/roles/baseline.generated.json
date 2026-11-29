@@ -28,10 +28,10 @@
     "originalCatalog": 64,
     "engineeringMatrix": 60,
     "runtimeRoleSourceDefinitions": 7,
-    "specOnly": 32,
+    "specOnly": 30,
     "catalogOnly": 0,
     "localBusinessComponentsNotIntegrated": 0,
-    "candidateProductSourceDefinitions": 25,
+    "candidateProductSourceDefinitions": 27,
     "controlledCandidateProductJourneys": 25,
     "historicalOrdinaryChatSamples": 7,
     "controlledBusinessJourneys": 2,
@@ -15790,9 +15790,29 @@
       "mission": "研究设计、访谈、可用性、洞察综合",
       "roadmapSourceRow": 44,
       "masterSourceRow": 44,
-      "sourceState": "SPEC_ONLY",
+      "sourceState": "CANDIDATE_PRODUCT_IMPLEMENTATION",
       "localBusinessComponent": null,
-      "candidateProductDefinition": null,
+      "candidateProductDefinition": {
+        "entry": "/agent -> /work-stack/usability",
+        "executor": {
+          "id": "work-stack/D043/usability-observations",
+          "roleRef": "D043",
+          "version": "1.0.0",
+          "sourceDigest": "f566d6a3e35ed925807ee997af562f9e337980df136e5c0648e331136e6331db",
+          "adapterDigest": "1dadaca882ef117bb97709870469940c2e23e34b90262b949b6169ed41b220aa",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+          "kind": "repository-native-component",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL"
+        },
+        "officialAgentInstalled": false,
+        "qualifiedSkill": false,
+        "sourcePaths": [
+          "packages/contracts/src/usability-candidates.ts",
+          "apps/api/src/infrastructure/work-content/pg-usability-candidates.ts",
+          "apps/api/src/domain/work-content/usability-observations.ts",
+          "apps/web/app/work-stack/usability/page.tsx"
+        ]
+      },
       "candidateProductAssessment": {
         "technicalStatus": "NOT_RUN",
         "readiness": "BLOCKED",
@@ -16118,9 +16138,29 @@
       "mission": "内容策略、栏目、编辑计划、分发、衡量",
       "roadmapSourceRow": 45,
       "masterSourceRow": 45,
-      "sourceState": "SPEC_ONLY",
+      "sourceState": "CANDIDATE_PRODUCT_IMPLEMENTATION",
       "localBusinessComponent": null,
-      "candidateProductDefinition": null,
+      "candidateProductDefinition": {
+        "entry": "/agent -> /work-stack/editorial",
+        "executor": {
+          "id": "work-stack/D044/editorial-coverage",
+          "roleRef": "D044",
+          "version": "1.0.0",
+          "sourceDigest": "c7d4c3a4d7f977e17bebe8e36ece02168946be20ab8e4edbf73d5b47d6d68148",
+          "adapterDigest": "b07ef2bcc1ebf983b95061d5c8964f2966d8a0c63ff48624c1861bbd68728449",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+          "kind": "repository-native-component",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL"
+        },
+        "officialAgentInstalled": false,
+        "qualifiedSkill": false,
+        "sourcePaths": [
+          "packages/contracts/src/editorial-candidates.ts",
+          "apps/api/src/infrastructure/work-content/pg-editorial-candidates.ts",
+          "apps/api/src/domain/work-content/editorial-coverage.ts",
+          "apps/web/app/work-stack/editorial/page.tsx"
+        ]
+      },
       "candidateProductAssessment": {
         "technicalStatus": "NOT_RUN",
         "readiness": "BLOCKED",

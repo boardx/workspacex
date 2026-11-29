@@ -31,6 +31,7 @@ const HTTP_STATUS: Record<WorkflowErrorCode, number> = {
   instance_terminal: 409,
   gate_already_decided: 409,
   gate_not_open: 409,
+  prd_review_required:409,
   not_designated_approver: 403,
   self_approval_forbidden: 403,
   deny_reason_required: 422,
@@ -155,6 +156,11 @@ export class WorkflowRuntimeController {
     try {
       res.status(200).json(workContentOps.getInstanceOutput.out.parse(await this.runtime.contentOutput(principal.orgId, principal.userId, instanceId)));
     } catch (failure) { res.json(sendFailure(failure, res)); }
+  }
+
+  @Post(workContentOps.checkPrdHandoff.path)
+  async checkPrdHandoff(@CurrentPrincipal() p:Principal,@Param("instanceId") id:string,@Body() raw:unknown,@Res() res:Response){
+    assertPrincipal(p);try{res.status(200).json(await this.runtime.checkPrdHandoff(p.orgId,p.userId,id,raw));}catch(failure){res.json(sendFailure(failure,res));}
   }
 
   @Post(C.cancelInstance.path)
