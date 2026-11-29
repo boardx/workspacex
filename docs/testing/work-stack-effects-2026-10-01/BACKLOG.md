@@ -438,3 +438,5 @@ D063新增正常认证产品入口/agent→控制底稿合成试运行→/work-s
 结果经现有materializeArtifact以prototype-run/run.json存入真实不可变ArtifactStore并读回验hash，包含原human/63/D063、输入、执行坐标、字段检查Markdown和声明来源界限。版本creator_kind=user、agent_run_id=null，SQL generated审计绑定产物版本/输入摘要；不伪造AgentRun、工作流实例、模型调用或正式安装。URL冻结versionId，刷新通过项目/产物权限重取同一不可变版本。此是候选受控业务入口，不是原生Agent会话，也不是官方数字人完成；S086/W038/S010等资格与角色作者化缺口保持原状。
 
 首次将DB测试放在work-content纯测试前缀，被原隔离门阻止、0条运行，已移到tests/files，不降低前缀门；初始ID工厂类型不符及UI裸表单违反项目规范已修，失败日志保留。实际首轮7条HTTP/PG产品+14条已有治理内核=21/21通过；加入精确适配器/lock坐标后再跑同组。最终浏览器、提交和回执追加在本节，附件cloud-20261129/round8；原64/工程60/200Skills严格分母及正式角色受控旅程数不能因候选入口存在而增加。
+
+R8回执可信度复核：只接受合法JSON/内容hash不足以证明实际执行。回读已增加服务器generated/control-draft-computed事件与确切artifact/version/actor/inputDigest/contentHash/executor的绑定检查，且原生版本须prototype-run、creator_kind=user、agent_run_id=null；普通上传或其它prototype复制合法JSON均404。候选执行器升到1.0.1并固定新的适配器摘要，旧1.0.0仅为未发布本地提交da6a9433，未修改任何已发布Skill或官方角色包。修正后8条真实HTTP/PG+14条治理内核=22/22通过。为避免用旧源码构建做最终证据，旧浏览器构建3m36s主动中断（尚未执行用例、exit1），后续冻结修正源码重跑标准7条；中断不计验收。

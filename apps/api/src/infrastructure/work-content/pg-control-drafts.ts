@@ -46,6 +46,10 @@ export class PgControlDrafts implements ControlDrafts{
   if(!bytes||versionContentHash([computeContentHash(bytes)])!==visible.payload.contentHash)throw new ControlDraftError('CONTROL_DRAFT_STORAGE_UNAVAILABLE');
   let run:z.infer<typeof C.Run>;try{run=C.Run.parse(JSON.parse(Buffer.from(bytes).toString('utf8')));}catch{throw new ControlDraftError('CONTROL_DRAFT_NOT_FOUND');}
   if(run.projectId!==projectId||run.markdownDigest!==hash(run.markdown)||run.inputDigest!==hash(JSON.stringify(run.input)))throw new ControlDraftError('CONTROL_DRAFT_STORAGE_UNAVAILABLE');
+  // A copied/uploaded JSON envelope is not an execution receipt. Bind the
+  // native immutable version to the server's generated event and actual actor.
+  const recorded=await this.db.withTenant(toOrgId(orgId),async s=>(await s.query(`SELECT 1 FROM provenance_events e JOIN artifacts a ON a.org_id=e.org_id AND a.id=e.target_id JOIN artifact_versions v ON v.org_id=a.org_id AND v.artifact_id=a.id AND v.id=$3 WHERE e.org_id=$1 AND e.target_id=$2 AND e.type='generated' AND e.detail->>'action'='control-draft-computed' AND e.detail->>'versionId'=$3 AND e.actor_id=$4 AND a.created_by=$4 AND a.source='prototype-run' AND v.creator_kind='user' AND v.agent_run_id IS NULL AND e.detail->>'inputDigest'=$5 AND e.detail->>'contentHash'=v.content_hash AND e.detail->'executor'=$6::jsonb`,[orgId,found.artifactId,versionId,run.actorId,run.inputDigest,JSON.stringify(run.executor)])).rows.length===1);
+  if(!recorded)throw new ControlDraftError('CONTROL_DRAFT_NOT_FOUND');
   const result=discloseDecided(guard({kind:'artifact',id:found.artifactId},C.Receipt.parse({artifactId:found.artifactId,versionId,versionNumber:version.versionNumber,contentHash:version.contentHash,run})),decision);
   if(!isDisclosed(result))throw new ControlDraftError('CONTROL_DRAFT_DENIED');return result.payload;
  }
