@@ -1,5 +1,7 @@
 # GitHub Runner → ACR → DevApp / CN
 
+> 当前应用发布操作以 [应用发布](../modules/deployment-release.md) 为准。以下保留旧流程及其部署记录，供追溯。
+
 Host installation accepts an optional environment scope:
 `sudo bash scripts/install-image-release.sh ghrunner cn` (or `devapp`). It installs
 root-owned fixed wrappers and grants only that environment's deployment command

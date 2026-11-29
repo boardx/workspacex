@@ -1,6 +1,6 @@
 # 白板
 
-白板与聊天的往返、评论存储、第三方导入和可移植白板包。服务端集成见 [服务账号 API](whiteboard-service-actor-api.md)，验证入口见 [白板 CI 验收](../whiteboard/board-acceptance-ci.md)。
+白板与聊天的往返、评论存储、第三方导入和可移植白板包。服务端集成见 [服务账号 API](whiteboard-service-actor-api.md)，部署见 [白板自托管](whiteboard-self-host.md)，验证入口见 [白板 CI 验收](../whiteboard/board-acceptance-ci.md)。
 
 ## Chat → Board 图形往返
 
