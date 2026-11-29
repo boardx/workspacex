@@ -1,0 +1,374 @@
+{
+  "roleRef": "D013",
+  "originalId": "human/13",
+  "candidateOnly": true,
+  "officialAgentInstalled": false,
+  "qualifiedSkill": false,
+  "nativeAgentSession": false,
+  "first": {
+    "artifactId": "c65db30e-8782-440c-9645-4182541bd138",
+    "versionId": "7d65e489-74c4-4689-8409-374603dc1683",
+    "versionNumber": 1,
+    "contentHash": "d5c9e095afbe1e8aa15c9da1a7f9a9b11f883bdcf78b9ec03068b2a6e2d37507",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D013",
+      "originalId": "human/13",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D013/process-capability",
+        "roleRef": "D013",
+        "version": "1.0.0",
+        "sourceDigest": "cecef35397c4163c23a1cd74a4384db08d5895e8e8979c4a6541bccd22a1689b",
+        "adapterDigest": "06312045f9bdd525013e093fba6cb2b3e7a64a6c24e6bbecbf571b2adb3b951b",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-ua-186999f2-e1a72680dac6",
+      "actorId": "user-fullstack-member-ua-186999f2-e1a72680dac6",
+      "input": {
+        "projectId": "project-fullstack-ua-186999f2-e1a72680dac6",
+        "sourceProjectId": "project-fullstack-ua-186999f2-e1a72680dac6",
+        "syntheticOnly": true,
+        "label": "synthetic-spc",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-ua-186999f2-e1a72680dac6",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "measurements": [
+          {
+            "id": "m0",
+            "value": 10,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "m1",
+            "value": 11,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "m2",
+            "value": 10,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "m3",
+            "value": 11,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "m4",
+            "value": 10,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "m5",
+            "value": 11,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "m6",
+            "value": 10,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "m7",
+            "value": 11,
+            "sourceId": "source-1"
+          }
+        ],
+        "lowerSpec": 8,
+        "upperSpec": 14,
+        "roleRef": "D013",
+        "executorVersion": "1.0.0",
+        "executorDigest": "cecef35397c4163c23a1cd74a4384db08d5895e8e8979c4a6541bccd22a1689b"
+      },
+      "inputDigest": "60e0be880c5b9d874f218d120bdf6691a4fb1e6bc7c4020c21f8fb27a5432ff7",
+      "markdown": "# I-MR过程信号与描述性能力（D013，合成待复核）\n\n按声明顺序的单值序列，MRbar/d2，d2=1.128；仅检测点超三西格玛，不声称完整SPC规则或稳定性认证。控制界限不等于规格界限。缺测不压缩时间序列，整体推断未知。\n\n样本 8；均值 10.5；MRbar 1；估计sigma 0.886525；控制下限 7.840426；控制上限 13.159574。\n\n状态 no_point_beyond_limits；超界点 无或未知；描述性Cp 1.128；描述性Cpk 0.94。\n\n- m0: 10；来源 source-1\n- m1: 11；来源 source-1\n- m2: 10；来源 source-1\n- m3: 11；来源 source-1\n- m4: 10；来源 source-1\n- m5: 11；来源 source-1\n- m6: 10；来源 source-1\n- m7: 11；来源 source-1\n\n同批小样本仅作探索，不证明独立性、正态性、长期能力或产品合格，不自动调整生产参数。\n",
+      "markdownDigest": "5141e3f9d794fdd874a515873199f4f546f04587500434cc06121d02578aca31",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T17:29:03.384Z"
+    }
+  },
+  "corrected": {
+    "artifactId": "29264b36-54cf-4d64-8595-bf0c0a724d91",
+    "versionId": "d40398a3-b970-4139-99a5-009c334dd9fc",
+    "versionNumber": 1,
+    "contentHash": "cfe9044af79195df6c81c4773725ceb736332e5f82df4c05b27d47e64d414f50",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D013",
+      "originalId": "human/13",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D013/process-capability",
+        "roleRef": "D013",
+        "version": "1.0.0",
+        "sourceDigest": "cecef35397c4163c23a1cd74a4384db08d5895e8e8979c4a6541bccd22a1689b",
+        "adapterDigest": "06312045f9bdd525013e093fba6cb2b3e7a64a6c24e6bbecbf571b2adb3b951b",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-ua-186999f2-e1a72680dac6",
+      "actorId": "user-fullstack-member-ua-186999f2-e1a72680dac6",
+      "input": {
+        "projectId": "project-fullstack-ua-186999f2-e1a72680dac6",
+        "sourceProjectId": "project-fullstack-ua-186999f2-e1a72680dac6",
+        "syntheticOnly": true,
+        "label": "synthetic-spc",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-ua-186999f2-e1a72680dac6",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "measurements": [
+          {
+            "id": "m0",
+            "value": 10,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "m1",
+            "value": 11,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "m2",
+            "value": 10,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "m3",
+            "value": 11,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "m4",
+            "value": 10,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "m5",
+            "value": 11,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "m6",
+            "value": 10,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "m7",
+            "value": 20,
+            "sourceId": "source-1"
+          }
+        ],
+        "lowerSpec": 8,
+        "upperSpec": 14,
+        "roleRef": "D013",
+        "executorVersion": "1.0.0",
+        "executorDigest": "cecef35397c4163c23a1cd74a4384db08d5895e8e8979c4a6541bccd22a1689b"
+      },
+      "inputDigest": "9a9c94e6b622336c9b24ff1f0c58ba60d43d9e7e9326b0abd39047f636cde6d4",
+      "markdown": "# I-MR过程信号与描述性能力（D013，合成待复核）\n\n按声明顺序的单值序列，MRbar/d2，d2=1.128；仅检测点超三西格玛，不声称完整SPC规则或稳定性认证。控制界限不等于规格界限。缺测不压缩时间序列，整体推断未知。\n\n样本 8；均值 11.625；MRbar 2.285714；估计sigma 2.026342；控制下限 5.545973；控制上限 17.704027。\n\n状态 signal_requires_investigation；超界点 m7；描述性Cp 0.4935；描述性Cpk 0.390687。\n\n- m0: 10；来源 source-1\n- m1: 11；来源 source-1\n- m2: 10；来源 source-1\n- m3: 11；来源 source-1\n- m4: 10；来源 source-1\n- m5: 11；来源 source-1\n- m6: 10；来源 source-1\n- m7: 20；来源 source-1\n\n同批小样本仅作探索，不证明独立性、正态性、长期能力或产品合格，不自动调整生产参数。\n",
+      "markdownDigest": "ecdbd940d6130045b2ce798aae0fb09acaa3b5605400072230ef1b79c6c95869",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T17:29:04.293Z"
+    }
+  },
+  "negative": {
+    "artifactId": "0993e589-116e-4652-b959-5649286c39e0",
+    "versionId": "7d0e1449-59b3-4eac-92ca-8a65387901a7",
+    "versionNumber": 1,
+    "contentHash": "52120157d2a4fc1f1f071eaee97f234dfc7481414dc21e261b8ecd8cc9553882",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D013",
+      "originalId": "human/13",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D013/process-capability",
+        "roleRef": "D013",
+        "version": "1.0.0",
+        "sourceDigest": "cecef35397c4163c23a1cd74a4384db08d5895e8e8979c4a6541bccd22a1689b",
+        "adapterDigest": "06312045f9bdd525013e093fba6cb2b3e7a64a6c24e6bbecbf571b2adb3b951b",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-ua-186999f2-e1a72680dac6",
+      "actorId": "user-fullstack-member-ua-186999f2-e1a72680dac6",
+      "input": {
+        "projectId": "project-fullstack-ua-186999f2-e1a72680dac6",
+        "sourceProjectId": "project-fullstack-ua-186999f2-e1a72680dac6",
+        "syntheticOnly": true,
+        "label": "synthetic-spc",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-ua-186999f2-e1a72680dac6",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "measurements": [
+          {
+            "id": "m0",
+            "value": 10,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "m1",
+            "value": 11,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "m2",
+            "value": 10,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "m3",
+            "value": 11,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "m4",
+            "value": 10,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "m5",
+            "value": 11,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "m6",
+            "value": 10,
+            "sourceId": "source-1"
+          },
+          {
+            "id": "m7",
+            "value": null,
+            "sourceId": "source-1"
+          }
+        ],
+        "lowerSpec": 8,
+        "upperSpec": 14,
+        "roleRef": "D013",
+        "executorVersion": "1.0.0",
+        "executorDigest": "cecef35397c4163c23a1cd74a4384db08d5895e8e8979c4a6541bccd22a1689b"
+      },
+      "inputDigest": "acf3c71a6c90608753a752bddc8e7addaf483eaaa4c9c0cab59321b2ae895cc3",
+      "markdown": "# I-MR过程信号与描述性能力（D013，合成待复核）\n\n按声明顺序的单值序列，MRbar/d2，d2=1.128；仅检测点超三西格玛，不声称完整SPC规则或稳定性认证。控制界限不等于规格界限。缺测不压缩时间序列，整体推断未知。\n\n样本 8；均值 未知；MRbar 未知；估计sigma 未知；控制下限 未知；控制上限 未知。\n\n状态 unknown；超界点 无或未知；描述性Cp 未知；描述性Cpk 未知。\n\n- m0: 10；来源 source-1\n- m1: 11；来源 source-1\n- m2: 10；来源 source-1\n- m3: 11；来源 source-1\n- m4: 10；来源 source-1\n- m5: 11；来源 source-1\n- m6: 10；来源 source-1\n- m7: 未知；来源 source-1\n\n同批小样本仅作探索，不证明独立性、正态性、长期能力或产品合格，不自动调整生产参数。\n",
+      "markdownDigest": "88266c9d2ef70c59e15d2c2944b4e9b1610cc1cddf747bb85fada0f4ace21798",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T17:29:04.668Z"
+    }
+  },
+  "refused": {
+    "status": 403,
+    "body": {
+      "error": "forbidden",
+      "traceId": "f360cd13-c7bf-465b-a5cf-e000dc5383c8",
+      "reasonCode": "SPC_CANDIDATE_DENIED"
+    }
+  },
+  "audits": [
+    {
+      "actor_id": "user-fullstack-member-ua-186999f2-e1a72680dac6",
+      "detail": {
+        "action": "spc-candidate-computed",
+        "roleRef": "D013",
+        "executor": {
+          "id": "work-stack/D013/process-capability",
+          "kind": "repository-native-component",
+          "roleRef": "D013",
+          "version": "1.0.0",
+          "sourceDigest": "cecef35397c4163c23a1cd74a4384db08d5895e8e8979c4a6541bccd22a1689b",
+          "adapterDigest": "06312045f9bdd525013e093fba6cb2b3e7a64a6c24e6bbecbf571b2adb3b951b",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-ua-186999f2-e1a72680dac6",
+        "versionId": "7d65e489-74c4-4689-8409-374603dc1683",
+        "contentHash": "d5c9e095afbe1e8aa15c9da1a7f9a9b11f883bdcf78b9ec03068b2a6e2d37507",
+        "inputDigest": "60e0be880c5b9d874f218d120bdf6691a4fb1e6bc7c4020c21f8fb27a5432ff7",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "7d65e489-74c4-4689-8409-374603dc1683",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-ua-186999f2-e1a72680dac6",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-ua-186999f2-e1a72680dac6",
+      "detail": {
+        "action": "spc-candidate-computed",
+        "roleRef": "D013",
+        "executor": {
+          "id": "work-stack/D013/process-capability",
+          "kind": "repository-native-component",
+          "roleRef": "D013",
+          "version": "1.0.0",
+          "sourceDigest": "cecef35397c4163c23a1cd74a4384db08d5895e8e8979c4a6541bccd22a1689b",
+          "adapterDigest": "06312045f9bdd525013e093fba6cb2b3e7a64a6c24e6bbecbf571b2adb3b951b",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-ua-186999f2-e1a72680dac6",
+        "versionId": "d40398a3-b970-4139-99a5-009c334dd9fc",
+        "contentHash": "cfe9044af79195df6c81c4773725ceb736332e5f82df4c05b27d47e64d414f50",
+        "inputDigest": "9a9c94e6b622336c9b24ff1f0c58ba60d43d9e7e9326b0abd39047f636cde6d4",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "d40398a3-b970-4139-99a5-009c334dd9fc",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-ua-186999f2-e1a72680dac6",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-ua-186999f2-e1a72680dac6",
+      "detail": {
+        "action": "spc-candidate-computed",
+        "roleRef": "D013",
+        "executor": {
+          "id": "work-stack/D013/process-capability",
+          "kind": "repository-native-component",
+          "roleRef": "D013",
+          "version": "1.0.0",
+          "sourceDigest": "cecef35397c4163c23a1cd74a4384db08d5895e8e8979c4a6541bccd22a1689b",
+          "adapterDigest": "06312045f9bdd525013e093fba6cb2b3e7a64a6c24e6bbecbf571b2adb3b951b",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-ua-186999f2-e1a72680dac6",
+        "versionId": "7d0e1449-59b3-4eac-92ca-8a65387901a7",
+        "contentHash": "52120157d2a4fc1f1f071eaee97f234dfc7481414dc21e261b8ecd8cc9553882",
+        "inputDigest": "acf3c71a6c90608753a752bddc8e7addaf483eaaa4c9c0cab59321b2ae895cc3",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "7d0e1449-59b3-4eac-92ca-8a65387901a7",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-ua-186999f2-e1a72680dac6",
+      "source": "prototype-run"
+    }
+  ],
+  "refreshSameVersion": true,
+  "scope": "real browser/API/PG/ArtifactStore; I-MR signals and descriptive capability from declared synthetic data only; no real publication or distribution"
+}

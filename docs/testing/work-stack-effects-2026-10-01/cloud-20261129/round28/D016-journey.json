@@ -1,0 +1,323 @@
+{
+  "roleRef": "D016",
+  "originalId": "human/16",
+  "candidateOnly": true,
+  "officialAgentInstalled": false,
+  "qualifiedSkill": false,
+  "nativeAgentSession": false,
+  "first": {
+    "artifactId": "e452de9f-ccf9-4cee-8d0b-09a51da2196c",
+    "versionId": "2be6b3c9-ffb1-481e-8f80-e474479acd68",
+    "versionNumber": 1,
+    "contentHash": "45a068f750fab3ea147281a288c7ad8756ae0332d3063fefc472cbf4dae3cc43",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D016",
+      "originalId": "human/16",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D016/change-adoption",
+        "roleRef": "D016",
+        "version": "1.0.0",
+        "sourceDigest": "0f3250c341e643fab641ff75e7ebac1aa22bde02b5dbe8ad875de023a166fa1b",
+        "adapterDigest": "f69ad61ec836c1e153034a8fbb10d7e0cd6791f2d7a55ac2732aa40ae984148d",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-ua-186999f2-e1a72680dac6",
+      "actorId": "user-fullstack-member-ua-186999f2-e1a72680dac6",
+      "input": {
+        "projectId": "project-fullstack-ua-186999f2-e1a72680dac6",
+        "sourceProjectId": "project-fullstack-ua-186999f2-e1a72680dac6",
+        "syntheticOnly": true,
+        "label": "synthetic-adoption",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-ua-186999f2-e1a72680dac6",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "cohorts": [
+          {
+            "id": "A",
+            "eligible": 100,
+            "responded": 80,
+            "adopted": 60,
+            "targetFraction": 0.75,
+            "sourceId": "source-1",
+            "blockers": [
+              {
+                "id": "b1",
+                "kind": "training",
+                "owner": "ops",
+                "resolved": false
+              }
+            ]
+          },
+          {
+            "id": "B",
+            "eligible": 50,
+            "responded": 50,
+            "adopted": 40,
+            "targetFraction": 0.7,
+            "sourceId": "source-1",
+            "blockers": []
+          }
+        ],
+        "roleRef": "D016",
+        "executorVersion": "1.0.0",
+        "executorDigest": "0f3250c341e643fab641ff75e7ebac1aa22bde02b5dbe8ad875de023a166fa1b"
+      },
+      "inputDigest": "0f45b8d36ff9218164b9cddf4d8b59f2b86106e4cd258883df5f62df9a86bfd1",
+      "markdown": "# 变革采用度与阻碍分层（D016，合成待复核）\n\n每群体eligible是分母；采用数不超过回应数，回应数不超过eligible。合计采用率按人数加权，未回应者不是已拒绝者。目标来自声明，不用固定评分替代。\n\n| 群体 | 采用率 | 回应覆盖 | 声明目标人数 | 目标缺口 | 未解决阻碍 | 来源 |\n|---|---|---|---|---|---|---|\n| A | 0.6 | 0.8 | 75 | 15 | training:ops | source-1 |\n| B | 0.8 | 1 | 35 | 0 | 无 | source-1 |\n\n合计声明采用 100/150；加权采用率 0.666667；回应覆盖 0.866667。\n\n声明阻碍不推断个人意愿或绩效，不自动联系、排班、处分或发沟通消息；未知保留未知。\n",
+      "markdownDigest": "a22c5bc0aed68e78393d7086feff00730f2f05992a23049d7facdbaf58df2bd8",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T17:29:14.394Z"
+    }
+  },
+  "corrected": {
+    "artifactId": "5469add4-6038-4252-a1b0-82530765a995",
+    "versionId": "314526d8-e9df-492d-817d-0dd6a550c731",
+    "versionNumber": 1,
+    "contentHash": "58f62a3f0283720d11f66014d95065c02665318420dbde6332de2e2b2b274834",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D016",
+      "originalId": "human/16",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D016/change-adoption",
+        "roleRef": "D016",
+        "version": "1.0.0",
+        "sourceDigest": "0f3250c341e643fab641ff75e7ebac1aa22bde02b5dbe8ad875de023a166fa1b",
+        "adapterDigest": "f69ad61ec836c1e153034a8fbb10d7e0cd6791f2d7a55ac2732aa40ae984148d",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-ua-186999f2-e1a72680dac6",
+      "actorId": "user-fullstack-member-ua-186999f2-e1a72680dac6",
+      "input": {
+        "projectId": "project-fullstack-ua-186999f2-e1a72680dac6",
+        "sourceProjectId": "project-fullstack-ua-186999f2-e1a72680dac6",
+        "syntheticOnly": true,
+        "label": "synthetic-adoption",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-ua-186999f2-e1a72680dac6",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "cohorts": [
+          {
+            "id": "A",
+            "eligible": 100,
+            "responded": 80,
+            "adopted": 75,
+            "targetFraction": 0.75,
+            "sourceId": "source-1",
+            "blockers": [
+              {
+                "id": "b1",
+                "kind": "training",
+                "owner": "ops",
+                "resolved": false
+              }
+            ]
+          },
+          {
+            "id": "B",
+            "eligible": 50,
+            "responded": 50,
+            "adopted": 40,
+            "targetFraction": 0.7,
+            "sourceId": "source-1",
+            "blockers": []
+          }
+        ],
+        "roleRef": "D016",
+        "executorVersion": "1.0.0",
+        "executorDigest": "0f3250c341e643fab641ff75e7ebac1aa22bde02b5dbe8ad875de023a166fa1b"
+      },
+      "inputDigest": "f795e179a849d4146f8dd912c23dd45035dcc19ae752784e39b39178afd36ca7",
+      "markdown": "# 变革采用度与阻碍分层（D016，合成待复核）\n\n每群体eligible是分母；采用数不超过回应数，回应数不超过eligible。合计采用率按人数加权，未回应者不是已拒绝者。目标来自声明，不用固定评分替代。\n\n| 群体 | 采用率 | 回应覆盖 | 声明目标人数 | 目标缺口 | 未解决阻碍 | 来源 |\n|---|---|---|---|---|---|---|\n| A | 0.75 | 0.8 | 75 | 0 | training:ops | source-1 |\n| B | 0.8 | 1 | 35 | 0 | 无 | source-1 |\n\n合计声明采用 115/150；加权采用率 0.766667；回应覆盖 0.866667。\n\n声明阻碍不推断个人意愿或绩效，不自动联系、排班、处分或发沟通消息；未知保留未知。\n",
+      "markdownDigest": "f387869b05884d22ef5f173fede10b5f33afd0b4d92efb9b697c6c5f02d8c288",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T17:29:15.240Z"
+    }
+  },
+  "negative": {
+    "artifactId": "6bd812a2-f515-46b6-8423-adf8e585e941",
+    "versionId": "e5bc5efc-98b1-482e-b238-369c65ad1c17",
+    "versionNumber": 1,
+    "contentHash": "050d0add4aabf06d0c78f3350ebbe1af543528e5f15bab4d5d3505e40ea6f837",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D016",
+      "originalId": "human/16",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D016/change-adoption",
+        "roleRef": "D016",
+        "version": "1.0.0",
+        "sourceDigest": "0f3250c341e643fab641ff75e7ebac1aa22bde02b5dbe8ad875de023a166fa1b",
+        "adapterDigest": "f69ad61ec836c1e153034a8fbb10d7e0cd6791f2d7a55ac2732aa40ae984148d",
+        "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-ua-186999f2-e1a72680dac6",
+      "actorId": "user-fullstack-member-ua-186999f2-e1a72680dac6",
+      "input": {
+        "projectId": "project-fullstack-ua-186999f2-e1a72680dac6",
+        "sourceProjectId": "project-fullstack-ua-186999f2-e1a72680dac6",
+        "syntheticOnly": true,
+        "label": "synthetic-adoption",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-ua-186999f2-e1a72680dac6",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "cohorts": [
+          {
+            "id": "A",
+            "eligible": 100,
+            "responded": 80,
+            "adopted": null,
+            "targetFraction": 0.75,
+            "sourceId": "source-1",
+            "blockers": [
+              {
+                "id": "b1",
+                "kind": "training",
+                "owner": "ops",
+                "resolved": false
+              }
+            ]
+          },
+          {
+            "id": "B",
+            "eligible": 50,
+            "responded": 50,
+            "adopted": 40,
+            "targetFraction": 0.7,
+            "sourceId": "source-1",
+            "blockers": []
+          }
+        ],
+        "roleRef": "D016",
+        "executorVersion": "1.0.0",
+        "executorDigest": "0f3250c341e643fab641ff75e7ebac1aa22bde02b5dbe8ad875de023a166fa1b"
+      },
+      "inputDigest": "630b45478591975e72a2e0e01d0f174087bd0ac18a8e6a400ca8de218b95d220",
+      "markdown": "# 变革采用度与阻碍分层（D016，合成待复核）\n\n每群体eligible是分母；采用数不超过回应数，回应数不超过eligible。合计采用率按人数加权，未回应者不是已拒绝者。目标来自声明，不用固定评分替代。\n\n| 群体 | 采用率 | 回应覆盖 | 声明目标人数 | 目标缺口 | 未解决阻碍 | 来源 |\n|---|---|---|---|---|---|---|\n| A | 未知 | 0.8 | 75 | 未知 | training:ops | source-1 |\n| B | 0.8 | 1 | 35 | 0 | 无 | source-1 |\n\n合计声明采用 未知/150；加权采用率 未知；回应覆盖 0.866667。\n\n声明阻碍不推断个人意愿或绩效，不自动联系、排班、处分或发沟通消息；未知保留未知。\n",
+      "markdownDigest": "5818aa204cea6acbcaac1f5367f9ef912ce9dafa5cf04395bcc7530f54a88389",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-11-29T17:29:15.567Z"
+    }
+  },
+  "refused": {
+    "status": 403,
+    "body": {
+      "error": "forbidden",
+      "traceId": "7f90e125-64c3-48cf-b528-71156f5b3aef",
+      "reasonCode": "ADOPTION_CANDIDATE_DENIED"
+    }
+  },
+  "audits": [
+    {
+      "actor_id": "user-fullstack-member-ua-186999f2-e1a72680dac6",
+      "detail": {
+        "action": "adoption-candidate-computed",
+        "roleRef": "D016",
+        "executor": {
+          "id": "work-stack/D016/change-adoption",
+          "kind": "repository-native-component",
+          "roleRef": "D016",
+          "version": "1.0.0",
+          "sourceDigest": "0f3250c341e643fab641ff75e7ebac1aa22bde02b5dbe8ad875de023a166fa1b",
+          "adapterDigest": "f69ad61ec836c1e153034a8fbb10d7e0cd6791f2d7a55ac2732aa40ae984148d",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-ua-186999f2-e1a72680dac6",
+        "versionId": "2be6b3c9-ffb1-481e-8f80-e474479acd68",
+        "contentHash": "45a068f750fab3ea147281a288c7ad8756ae0332d3063fefc472cbf4dae3cc43",
+        "inputDigest": "0f45b8d36ff9218164b9cddf4d8b59f2b86106e4cd258883df5f62df9a86bfd1",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "2be6b3c9-ffb1-481e-8f80-e474479acd68",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-ua-186999f2-e1a72680dac6",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-ua-186999f2-e1a72680dac6",
+      "detail": {
+        "action": "adoption-candidate-computed",
+        "roleRef": "D016",
+        "executor": {
+          "id": "work-stack/D016/change-adoption",
+          "kind": "repository-native-component",
+          "roleRef": "D016",
+          "version": "1.0.0",
+          "sourceDigest": "0f3250c341e643fab641ff75e7ebac1aa22bde02b5dbe8ad875de023a166fa1b",
+          "adapterDigest": "f69ad61ec836c1e153034a8fbb10d7e0cd6791f2d7a55ac2732aa40ae984148d",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-ua-186999f2-e1a72680dac6",
+        "versionId": "314526d8-e9df-492d-817d-0dd6a550c731",
+        "contentHash": "58f62a3f0283720d11f66014d95065c02665318420dbde6332de2e2b2b274834",
+        "inputDigest": "f795e179a849d4146f8dd912c23dd45035dcc19ae752784e39b39178afd36ca7",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "314526d8-e9df-492d-817d-0dd6a550c731",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-ua-186999f2-e1a72680dac6",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-ua-186999f2-e1a72680dac6",
+      "detail": {
+        "action": "adoption-candidate-computed",
+        "roleRef": "D016",
+        "executor": {
+          "id": "work-stack/D016/change-adoption",
+          "kind": "repository-native-component",
+          "roleRef": "D016",
+          "version": "1.0.0",
+          "sourceDigest": "0f3250c341e643fab641ff75e7ebac1aa22bde02b5dbe8ad875de023a166fa1b",
+          "adapterDigest": "f69ad61ec836c1e153034a8fbb10d7e0cd6791f2d7a55ac2732aa40ae984148d",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+        },
+        "projectId": "project-fullstack-ua-186999f2-e1a72680dac6",
+        "versionId": "e5bc5efc-98b1-482e-b238-369c65ad1c17",
+        "contentHash": "050d0add4aabf06d0c78f3350ebbe1af543528e5f15bab4d5d3505e40ea6f837",
+        "inputDigest": "630b45478591975e72a2e0e01d0f174087bd0ac18a8e6a400ca8de218b95d220",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "e5bc5efc-98b1-482e-b238-369c65ad1c17",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-ua-186999f2-e1a72680dac6",
+      "source": "prototype-run"
+    }
+  ],
+  "refreshSameVersion": true,
+  "scope": "real browser/API/PG/ArtifactStore; cohort adoption and unresolved blockers from declared synthetic data only; no real publication or distribution"
+}
