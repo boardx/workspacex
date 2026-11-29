@@ -50,6 +50,23 @@ it('keeps the generated link available when clipboard access fails', async () =>
   expect(link.selectionStart).toBe(0);
   expect(link.selectionEnd).toBe(link.value.length);
 });
+it('keeps an expired response out of the clipboard and prompts for a new link', async () => {
+  api.request.mockResolvedValueOnce({ token: 'expired', expiresAt: new Date(Date.now() - 1000).toISOString() });
+  api.request.mockResolvedValueOnce({ token: 'fresh', expiresAt: new Date(Date.now() + 60_000).toISOString() });
+  const copy = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: copy } });
+  render(<BoardShareDialog boardId="board-real" canManage />);
+  fireEvent.click(screen.getByTestId('board-share-open'));
+  fireEvent.click(screen.getByTestId('board-share-copy'));
+  expect(await screen.findByText('此链接已到期，请生成新链接。')).toBeVisible();
+  expect(screen.getByTestId('board-share-copy')).toBeDisabled();
+  expect(screen.queryByRole('textbox')).toBeNull();
+  expect(copy).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '生成并复制新链接' }));
+  expect(await screen.findByText('链接已复制')).toBeVisible();
+  expect(copy).toHaveBeenCalledTimes(1);
+  expect(copy).toHaveBeenCalledWith(`${window.location.origin}/share/board/fresh`);
+});
 it('changes creation defaults only and retains accessible shapes and read-only protection',()=>{
  const color=vi.fn(),shape=vi.fn();const props={color:STICKY_COLOR_PRESETS.yellow,variant:'square' as const,readOnly:false,onColorChange:color,onVariantChange:shape,onBulk:vi.fn()};const view=render(<BoardStickyPicker {...props}/>);fireEvent.click(screen.getByTestId('board-sticky-default-blue'));expect(color).toHaveBeenCalledWith(STICKY_COLOR_PRESETS.blue);fireEvent.click(screen.getByTestId('board-sticky-circle'));expect(shape).toHaveBeenCalledWith('circle');view.rerender(<BoardStickyPicker {...props} readOnly/>);expect(screen.getByTestId('board-sticky-default-blue')).toBeDisabled();expect(screen.getByTestId('board-sticky-circle')).toBeDisabled();
 });

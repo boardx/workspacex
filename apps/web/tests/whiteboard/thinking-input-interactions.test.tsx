@@ -375,3 +375,23 @@ it("shows contextual data in read-only mode but disables every mutation control"
 it("keeps creation palette defaults separate from the selected sticky's canonical color",()=>{
  const doc=editor();fireEvent.click(screen.getByTestId("board-add-sticky"));fireEvent.click(screen.getByTestId("board-sticky-default-blue"));expect(readObjects(doc)).toHaveLength(0);fireEvent.click(screen.getByTestId("mock-canvas-click"));const first=readObjects(doc)[0]!;const originalFill=first.style.fill;expect(originalFill).toBeTruthy();fireEvent.keyDown(screen.getByLabelText("对象文字"),{key:"Escape"});fireEvent.click(screen.getByTestId("board-add-sticky"));fireEvent.click(screen.getByTestId("board-sticky-default-pink"));expect(readObjects(doc)[0]!.style.fill).toBe(originalFill);fireEvent.click(screen.getByTestId("mock-canvas-click"));expect(readObjects(doc)).toHaveLength(2);expect(readObjects(doc).find(object=>object.id!==first.id)!.style.fill).not.toBe(originalFill);doc.destroy();
 });
+
+it("leaves Space to the focused header control and restores draw-tool focus on Escape", () => {
+  const doc = editor();
+  const undo = screen.getByRole("button", { name: /^撤销$/ });
+  undo.focus();
+  expect(fireEvent.keyDown(undo, { key: " ", code: "Space" })).toBe(true);
+  expect(screen.getByTestId("board-tool-hand")).toHaveAttribute("aria-pressed", "false");
+  const canvas = screen.getByTestId("board-fabric-canvas");
+  expect(fireEvent.keyDown(canvas, { key: " ", code: "Space" })).toBe(false);
+  expect(screen.getByTestId("board-tool-hand")).toHaveAttribute("aria-pressed", "true");
+
+  const drawing = screen.getByTestId("board-add-draw");
+  fireEvent.click(drawing);
+  const pen = screen.getByTestId("board-draw-pen");
+  pen.focus();
+  fireEvent.keyDown(pen, { key: "Escape" });
+  expect(drawing).toHaveFocus();
+  expect(screen.queryByTestId("board-draw-tool-panel")).not.toBeInTheDocument();
+  doc.destroy();
+});

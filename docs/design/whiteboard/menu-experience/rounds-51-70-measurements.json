@@ -1,0 +1,451 @@
+{
+  "baseline": "9ccb8b6f7b6f83c42ec7a49a309df125740be033",
+  "productCommit": "b56d46b7baff00ad6646105aa5de3b38a5f1eabe",
+  "viewport": [
+    1440,
+    900
+  ],
+  "environment": "Same Mac; pinned Chromium; local deterministic fixtures",
+  "rounds": [
+    {
+      "round": 51,
+      "beforeMs": [
+        209,
+        195,
+        176,
+        176,
+        193
+      ],
+      "afterMs": [
+        72,
+        71,
+        71,
+        73,
+        71
+      ],
+      "beforeMedianMs": 193,
+      "afterMedianMs": 71,
+      "limitMs": 1400,
+      "passed": true,
+      "progressPercent": 5
+    },
+    {
+      "round": 52,
+      "beforeMs": [
+        327,
+        327,
+        342,
+        311,
+        308
+      ],
+      "afterMs": [
+        77,
+        77,
+        93,
+        79,
+        79
+      ],
+      "beforeMedianMs": 327,
+      "afterMedianMs": 79,
+      "limitMs": 1200,
+      "passed": true,
+      "progressPercent": 10
+    },
+    {
+      "round": 53,
+      "beforeMs": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "afterMs": [
+        45,
+        39,
+        36,
+        41,
+        50
+      ],
+      "beforeMedianMs": null,
+      "afterMedianMs": 41,
+      "limitMs": 700,
+      "passed": true,
+      "progressPercent": 15
+    },
+    {
+      "round": 54,
+      "beforeMs": [
+        72,
+        73,
+        73,
+        73,
+        73
+      ],
+      "afterMs": [
+        52,
+        50,
+        43,
+        44,
+        50
+      ],
+      "beforeMedianMs": 73,
+      "afterMedianMs": 50,
+      "limitMs": 1100,
+      "passed": true,
+      "progressPercent": 20
+    },
+    {
+      "round": 55,
+      "beforeMs": [
+        49,
+        46.2,
+        46.9,
+        46.5,
+        46.8
+      ],
+      "afterMs": [
+        17,
+        16.2,
+        7.6,
+        8.5,
+        10.3
+      ],
+      "beforeMedianMs": 46.8,
+      "afterMedianMs": 10.3,
+      "limitMs": 46.8,
+      "passed": true,
+      "progressPercent": 25
+    },
+    {
+      "round": 56,
+      "beforeMs": [
+        132.2,
+        130.7,
+        148.4,
+        148.9,
+        130.2
+      ],
+      "afterMs": [
+        98.6,
+        100.1,
+        96.6,
+        98,
+        97.4
+      ],
+      "beforeMedianMs": 132.2,
+      "afterMedianMs": 98,
+      "limitMs": 132.2,
+      "passed": true,
+      "progressPercent": 30
+    },
+    {
+      "round": 57,
+      "beforeMs": [
+        180.3,
+        305.8,
+        293,
+        300.1,
+        293.4
+      ],
+      "afterMs": [
+        127.3,
+        263.9,
+        274.5,
+        269.1,
+        257.2
+      ],
+      "beforeMedianMs": 293.4,
+      "afterMedianMs": 263.9,
+      "limitMs": 293.4,
+      "passed": true,
+      "progressPercent": 35
+    },
+    {
+      "round": 58,
+      "beforeMs": [
+        299.5,
+        296.6,
+        46.2,
+        49.6,
+        52.3
+      ],
+      "afterMs": [
+        45.7,
+        40.7,
+        38.6,
+        34.1,
+        45.8
+      ],
+      "beforeMedianMs": 52.3,
+      "afterMedianMs": 40.7,
+      "limitMs": 52.3,
+      "passed": true,
+      "progressPercent": 40
+    },
+    {
+      "round": 59,
+      "beforeMs": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "afterMs": [
+        7.8,
+        11.2,
+        15.8,
+        14.9,
+        13.6
+      ],
+      "beforeMedianMs": null,
+      "afterMedianMs": 13.6,
+      "limitMs": 1000,
+      "passed": true,
+      "progressPercent": 45
+    },
+    {
+      "round": 60,
+      "beforeMs": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "afterMs": [
+        9.9,
+        15.5,
+        21.8,
+        25.8,
+        18.4
+      ],
+      "beforeMedianMs": null,
+      "afterMedianMs": 18.4,
+      "limitMs": 1000,
+      "passed": true,
+      "progressPercent": 50
+    },
+    {
+      "round": 61,
+      "beforeMs": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "afterMs": [
+        18.2,
+        14.9,
+        25.1,
+        24.6,
+        33.5
+      ],
+      "beforeMedianMs": null,
+      "afterMedianMs": 24.6,
+      "limitMs": 1000,
+      "passed": true,
+      "progressPercent": 55
+    },
+    {
+      "round": 62,
+      "beforeMs": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "afterMs": [
+        194.5,
+        212.2,
+        198.2,
+        213.1,
+        192.6
+      ],
+      "beforeMedianMs": null,
+      "afterMedianMs": 198.2,
+      "limitMs": 3000,
+      "passed": true,
+      "progressPercent": 60
+    },
+    {
+      "round": 63,
+      "beforeMs": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "afterMs": [
+        5.6,
+        6.4,
+        8.2,
+        6.2,
+        7.2
+      ],
+      "beforeMedianMs": null,
+      "afterMedianMs": 6.4,
+      "limitMs": 1200,
+      "passed": true,
+      "progressPercent": 65
+    },
+    {
+      "round": 64,
+      "beforeMs": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "afterMs": [
+        43.2,
+        36.1,
+        35.7,
+        32.7,
+        40.4
+      ],
+      "beforeMedianMs": null,
+      "afterMedianMs": 36.1,
+      "limitMs": 1800,
+      "passed": true,
+      "progressPercent": 70
+    },
+    {
+      "round": 65,
+      "beforeMs": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "afterMs": [
+        73.9,
+        74.4,
+        74.9,
+        75.5,
+        73.3
+      ],
+      "beforeMedianMs": null,
+      "afterMedianMs": 74.4,
+      "limitMs": 1800,
+      "passed": true,
+      "progressPercent": 75
+    },
+    {
+      "round": 66,
+      "beforeMs": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "afterMs": [
+        55.6,
+        69.7,
+        83.7,
+        64.6,
+        98.3
+      ],
+      "beforeMedianMs": null,
+      "afterMedianMs": 69.7,
+      "limitMs": 1800,
+      "passed": true,
+      "progressPercent": 80
+    },
+    {
+      "round": 67,
+      "beforeMs": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "afterMs": [
+        67,
+        69,
+        71,
+        71,
+        66
+      ],
+      "beforeMedianMs": null,
+      "afterMedianMs": 69,
+      "limitMs": 1500,
+      "passed": true,
+      "progressPercent": 85
+    },
+    {
+      "round": 68,
+      "beforeMs": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "afterMs": [
+        79,
+        70,
+        71,
+        74,
+        77
+      ],
+      "beforeMedianMs": null,
+      "afterMedianMs": 74,
+      "limitMs": 1500,
+      "passed": true,
+      "progressPercent": 90
+    },
+    {
+      "round": 69,
+      "beforeMs": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "afterMs": [
+        36,
+        36,
+        34,
+        37,
+        38
+      ],
+      "beforeMedianMs": null,
+      "afterMedianMs": 36,
+      "limitMs": 1500,
+      "passed": true,
+      "progressPercent": 95
+    },
+    {
+      "round": 70,
+      "beforeMs": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "afterMs": [
+        71,
+        71,
+        71,
+        89,
+        71
+      ],
+      "beforeMedianMs": null,
+      "afterMedianMs": 71,
+      "limitMs": 1500,
+      "passed": true,
+      "progressPercent": 100
+    }
+  ]
+}

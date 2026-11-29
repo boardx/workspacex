@@ -37,6 +37,35 @@ if (kind === 'editing-link' || kind === 'editing-layout') {
       } },
     ];
 }
+if (kind === 'arrange-layer' || kind === 'arrange-ungroup') {
+  const itemWidth = Math.min(150, Math.floor(innerWidth * .27));
+  const itemGeometry = { ...geometry, width: itemWidth, height: 90 };
+  const leftX = Math.max(16, x - 160);
+  const rightX = Math.min(innerWidth - itemWidth - 16, x + 112);
+  const groupId = kind === 'arrange-ungroup' ? 'target' : null;
+  const left = { ...make('left-item', 'sticky', { ...itemGeometry, x: leftX }), zIndex: 0, parentId: groupId };
+  const right = { ...make('right-item', 'sticky', { ...itemGeometry, x: rightX, y: groupId ? y + 120 : y }), zIndex: 1, parentId: groupId };
+  const middle = leftX + itemWidth * .75;
+  const spectator = {
+    ...make('spectator', 'sticky', { ...itemGeometry, x: middle, width: rightX + itemWidth * .25 - middle, y: groupId ? y - 180 : y }),
+    zIndex: 2,
+  };
+  const group = make('target', 'group', { ...geometry, x: leftX, width: rightX + itemWidth - leftX, height: 210 });
+  commands = [...(groupId ? [group] : []), left, right, spectator].map(object => ({ type: 'create', object }));
+}
+if (kind === 'arrange-label') {
+  const left = make('left-note', 'sticky', { ...geometry, x: Math.max(12, x - 200), width: 96, height: 96 });
+  const right = make('right-note', 'sticky', { ...geometry, x: Math.min(innerWidth - 110, x + 212), y: y + 35, width: 96, height: 96 });
+  const connector: WhiteboardObject = {
+    ...make('target', 'connector'), text: '', style: { stroke: '#18181B' },
+    connector: {
+      from: left.id, to: right.id, fromAnchor: 'right', toAnchor: 'left',
+      type: 'elbow', label: 'Review', semanticRelation: 'requires', lineStyle: 'dashed',
+      startStyle: 'none', endStyle: 'arrow', strokeWidth: 2, labelPosition: { t: .25, normalOffset: 24 },
+    },
+  };
+  commands = [left, right, connector].map(object => ({ type: 'create', object }));
+}
 executeCommands(doc,commands,'audit-seed');
 Object.assign(window,{feedbackSnapshot:()=>structuredClone(readObjects(doc))});
 function Audit(){const[selectedIds,setSelectedIds]=useState<string[]>([]),[title,setTitle]=useState('全菜单验收');const selected=useCallback((ids:string[])=>setSelectedIds(ids),[]);return <div style={{position:'fixed',left:params.has('offset')?40:0,top:params.has('offset')?70:0,width:params.has('offset')?'calc(100vw - 50px)':'100vw',height:params.has('offset')?'calc(100vh - 80px)':'100vh','--font-sans':'system-ui'} as React.CSSProperties}><CollaborativeThinkingEditor boardId={boardId} clientId="audit-browser" doc={doc} readOnly={false} role="owner" title={title} status="组件菜单验收" onTitleChange={setTitle} onSelectionChange={selected} dockExtension={<BoardOrganizeControls boardId={boardId} doc={doc} selectedIds={selectedIds} readOnly={false} onProposal={()=>{}} undo={null} onUndone={()=>{}}/>}/></div>}

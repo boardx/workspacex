@@ -60,5 +60,10 @@ export function BoardSelectionLayoutPanel(props: BoardSelectionLayoutPanelProps)
           onArrange("grid");
         }} className="w-16" type="number" min={1} max={20} value={props.columns} disabled={disabled} onChange={e => props.onColumnsChange(Math.max(1, Math.min(20, Number(e.target.value) || 1)))} /></label>
     </div>
+    <Button type="button" variant="ghost" size="sm" className="mt-2 min-h-10"
+      data-testid="board-layout-gap-apply-row" disabled={disabled} onClick={() => onArrange("row")}>
+      <Columns3 aria-hidden className="h-4 w-4" />
+      {t("englishCleanup.boardMenuApplyRowSpacing")}
+    </Button>
   </Tabs>;
 }

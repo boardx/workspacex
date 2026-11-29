@@ -63,14 +63,18 @@ it('keeps file and provider fixed during the pending import and releases them on
  fireEvent.change(source, {target:{value:'workspacex'}});
  const file=new File(['{}'],'board.json');Object.defineProperty(file,'arrayBuffer',{value:async()=>new ArrayBuffer(2)});
  fireEvent.change(picker, {target:{files:[file]}});
- fireEvent.click(screen.getByTestId('board-import-submit'));
+ const submit = screen.getByTestId('board-import-submit');
+ submit.focus();
+ fireEvent.click(submit);
  await waitFor(() => expect(mocks.portable).toHaveBeenCalledOnce());
  expect(source).toBeDisabled();
  expect(picker).toBeDisabled();
+ submit.blur();
  reject(new Error('connection lost'));
  await screen.findByText('connection lost');
  expect(source).toBeEnabled();
  expect(picker).toBeEnabled();
+ expect(submit).toHaveFocus();
 });
 
 it('clears incompatible files on source changes and keeps compatible JSON in both directions', () => {
