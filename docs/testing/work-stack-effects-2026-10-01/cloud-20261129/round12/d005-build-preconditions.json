@@ -1,0 +1,9 @@
+{
+  "driver": "vfs",
+  "diskBytes": "Filesystem       1B-blocks        Used   Available Use% Mounted on\noverlay        33770192896 17238818816 14796611584  54% /workspace\nnone            9441329152   148234240  9293094912   2% /tmp\n",
+  "images": "localhost/workspacex-postgres-age:pg16-age1.6.0 477MB\nredis:7-alpine 39.6MB\ncgr.dev/chainguard/minio:<none> 175MB\n",
+  "previousMeasuredFailure": "R11 full original Dockerfile under vfs on 32GB root failed ENOSPC even after recovery to approx16GB free, at runtime-dependencies step15/19; no complete native image produced. Logical cache1.617GB reclaimed corresponded to far larger vfs snapshot physical occupancy.",
+  "currentAttempt": "NOT_ATTEMPTED; only original PG/Redis/MinIO images present; none is an equivalent native sandbox image. No native probe or D005 positive credit.",
+  "minimumSafePrecondition": "Current approx14.8GB free is below already failed approx16GB budget; exact sufficient budget unknown. Require an existing equivalent complete image with project seccomp/bwrap files and successful native probe, or demonstrate bounded lower peak for equivalent complete build. Do not infer sufficiency from image logical size, cut capabilities, use shared services, privileged changes or request paid capacity.",
+  "cacheCleanup": "Only own obsolete /tmp/workspacex-r11-next-cache removed; raw evidence and Docker service images retained."
+}

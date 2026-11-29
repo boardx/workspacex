@@ -1,0 +1,373 @@
+[stack-admission] load1=2.35 cores=5 perCore=0.47 running=1/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx1gok6w-1929ad24-06043d4820b9 db=wsx_06043d4820b97b81f3b3 compose=wsx-06043d4820b97b81f3b3 pg=20128 redis=21128 api=24128 web=25128 sandbox=26128 model=27128 deep-agent=28128 asr=29128 vision=30128 loopback-sandbox=31128 mail=19128
+ Network wsx-06043d4820b97b81f3b3_default  Creating
+ Network wsx-06043d4820b97b81f3b3_default  Created
+ Container wsx-06043d4820b97b81f3b3-redis-1  Creating
+ Container wsx-06043d4820b97b81f3b3-minio-1  Creating
+ Container wsx-06043d4820b97b81f3b3-postgres-1  Creating
+ Container wsx-06043d4820b97b81f3b3-redis-1  Created
+ Container wsx-06043d4820b97b81f3b3-minio-1  Created
+ Container wsx-06043d4820b97b81f3b3-postgres-1  Created
+ Container wsx-06043d4820b97b81f3b3-minio-1  Starting
+ Container wsx-06043d4820b97b81f3b3-postgres-1  Starting
+ Container wsx-06043d4820b97b81f3b3-redis-1  Starting
+ Container wsx-06043d4820b97b81f3b3-postgres-1  Started
+ Container wsx-06043d4820b97b81f3b3-minio-1  Started
+ Container wsx-06043d4820b97b81f3b3-redis-1  Started
+ Container wsx-06043d4820b97b81f3b3-postgres-1  Waiting
+ Container wsx-06043d4820b97b81f3b3-minio-1  Waiting
+ Container wsx-06043d4820b97b81f3b3-redis-1  Waiting
+ Container wsx-06043d4820b97b81f3b3-redis-1  Healthy
+ Container wsx-06043d4820b97b81f3b3-minio-1  Healthy
+ Container wsx-06043d4820b97b81f3b3-postgres-1  Healthy
+[WebServer] (node:174382) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:174415) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:174431) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:174444) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:174456) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:174472) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:174499) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:174511) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:174548) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:174561) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:174593) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:174609) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:174642) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:174654) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:174674) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] 127.0.0.1:5432 - accepting connections
+[WebServer] (node:174760) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:174772) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:174788) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] [fullstack-fixture] recording thread=thread-466-6w-1929ad24-06043d4820b9 title=FULLSTACK_RECORDING_THREAD_6w-1929ad24-06043d4820b9
+[WebServer] [fullstack-fixture] db=wsx_06043d4820b97b81f3b3 project=project-fullstack-6w-1929ad24-06043d4820b9 sentinel=FULLSTACK_SENTINEL_6w-1929ad24-06043d4820b9.md
+[WebServer] [workflow-runs-i18n-fixture] org=org-workflow-runs-6w-1929ad24-06043d4820b9 persisted=3 actorOwned=2 execution=not-tested
+[WebServer] [about-me-i18n-fixture] org=about-org-fullstack-6w-1929ad24-06043d4820b9 actor=consultant personal=2 accepted-by-promotion sources=2 canonical-executor extraction=disabled
+[WebServer] (node:175222) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:175234) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:175265) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] {"level":"info","msg":"instance telemetry disabled (kill_switch)","traceId":"instance-telemetry"}
+[WebServer] {"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+[WebServer] {"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+[WebServer] api listening on 24128
+[WebServer] {"level":"error","msg":"service uptime check: target reported down","traceId":"service-uptime-poll-worker","detail":{"raw":"fetch failed"}}
+[WebServer] platform skill catalog: org created, skills created=[pptx-create,docx-create,xlsx-create,pdf-create] alreadyExisted=[]
+[WebServer] fullstack test API listening on 24128; voice supplier LOCAL_PROTOCOL
+[WebServer] (node:175534) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer]   ▲ Next.js 14.2.15
+[WebServer]   - Experiments (use with caution):
+[WebServer]     · proxyTimeout
+[WebServer] 
+[WebServer]    Creating an optimized production build ...
+[WebServer] {"level":"error","msg":"service uptime check: target reported down","traceId":"service-uptime-poll-worker","detail":{"raw":"fetch failed"}}
+[WebServer] {"level":"error","msg":"service uptime check: target reported down","traceId":"service-uptime-poll-worker","detail":{"raw":"fetch failed"}}
+[WebServer] {"level":"error","msg":"service uptime check: target reported down","traceId":"service-uptime-poll-worker","detail":{"raw":"fetch failed"}}
+[WebServer]  ✓ Compiled successfully
+[WebServer]    Linting and checking validity of types ...
+[WebServer] 
+[WebServer]    We detected TypeScript in your project and reconfigured your tsconfig.json file for you. Strict-mode is set to false by default.
+[WebServer]    The following suggested values were added to your tsconfig.json. These values can be changed to fit your project's needs:
+[WebServer] 
+[WebServer]    	- include was updated to add '.next-work-stack-browser/types/**/*.ts'
+[WebServer] 
+[WebServer] (node:178556) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] {"level":"error","msg":"kg projection poll failed","traceId":"kg-projection","detail":{"name":"Error","message":"Connection terminated due to connection timeout","stack":"Error: Connection terminated due to connection timeout\n    at /workspace/workspacex/node_modules/.pnpm/pg-pool@3.14.0_pg@8.22.0/node_modules/pg-pool/index.js:45:11\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at async PgDatabase.inTx (/workspace/workspacex/apps/api/src/infrastructure/db/pg-database.ts:48:20)\n    at async PgGraphProjection.pendingOrgs (/workspace/workspacex/apps/api/src/infrastructure/knowledge-graph/pg-graph-projection.ts:14:15)\n    at async projectPendingGraph (/workspace/workspacex/apps/api/src/application/knowledge-graph/project-pending-graph.ts:32:23)\n    at async KgProjectionWorker.runOnce (/workspace/workspacex/apps/api/src/infrastructure/knowledge-graph/kg-projection-worker.ts:41:17)\n    at async KgProjectionWorker.poll (/workspace/workspacex/apps/api/src/infrastructure/knowledge-graph/kg-projection-worker.ts:58:7)"}}
+[WebServer] {"level":"error","msg":"message queue scan retry","traceId":"5602bde5-bc68-4f7b-a275-b81deadb6fb1","detail":{"raw":"queue_scan_failed"}}
+[WebServer] {"level":"error","msg":"kg extraction poll failed","traceId":"kg-extraction","detail":{"name":"Error","message":"Connection terminated due to connection timeout","stack":"Error: Connection terminated due to connection timeout\n    at /workspace/workspacex/node_modules/.pnpm/pg-pool@3.14.0_pg@8.22.0/node_modules/pg-pool/index.js:45:11\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at async PgDatabase.inTx (/workspace/workspacex/apps/api/src/infrastructure/db/pg-database.ts:48:20)\n    at async PgKgExtraction.pendingOrgs (/workspace/workspacex/apps/api/src/infrastructure/knowledge-graph/pg-kg-extraction.ts:22:15)\n    at async runExtractionTick (/workspace/workspacex/apps/api/src/application/knowledge-graph/extract-message-knowledge.ts:155:23)\n    at async <anonymous> (/workspace/workspacex/apps/api/src/infrastructure/knowledge-graph/kg-extraction-worker.ts:179:20)\n    at async KgExtractionWorker.runOnce (/workspace/workspacex/apps/api/src/infrastructure/knowledge-graph/kg-extraction-worker.ts:200:23)\n    at async KgExtractionWorker.poll (/workspace/workspacex/apps/api/src/infrastructure/knowledge-graph/kg-extraction-worker.ts:244:7)"}}
+[WebServer] {"level":"error","msg":"service uptime check: target reported down","traceId":"service-uptime-poll-worker","detail":{"raw":"fetch failed"}}
+[WebServer] (node:178563) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] {"level":"error","msg":"service uptime check: target reported down","traceId":"service-uptime-poll-worker","detail":{"raw":"fetch failed"}}
+[WebServer] {"level":"error","msg":"service uptime check: target reported down","traceId":"service-uptime-poll-worker","detail":{"raw":"fetch failed"}}
+[WebServer]    Collecting page data ...
+[WebServer] (node:181041) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:181047) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:181093) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:181105) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:181070) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:181068) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] [CopilotKit Runtime] anonymous telemetry enabled — see https://docs.copilotkit.ai/telemetry to opt out (set COPILOTKIT_TELEMETRY_DISABLED=true).
+[WebServer]    Generating static pages (0/140) ...
+[WebServer] (node:181054) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:181061) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer]    Generating static pages (35/140) 
+[WebServer]    Generating static pages (70/140) 
+[WebServer]    Generating static pages (105/140) 
+[WebServer]  ✓ Generating static pages (140/140)
+[WebServer]    Finalizing page optimization ...
+[WebServer]    Collecting build traces ...
+[WebServer] {"level":"error","msg":"service uptime check: target reported down","traceId":"service-uptime-poll-worker","detail":{"raw":"fetch failed"}}
+[WebServer] 
+[WebServer] Route (app)                                         Size     First Load JS
+[WebServer] ┌ ƒ /                                               201 B          94.6 kB
+[WebServer] ├ ƒ /_not-found                                     881 B          95.3 kB
+[WebServer] ├ ƒ /.well-known/workspacex-deployment              0 B                0 B
+[WebServer] ├ ƒ /admin                                          12.4 kB         833 kB
+[WebServer] ├ ● /admin/[module]                                 21 kB           850 kB
+[WebServer] ├   ├ /admin/members
+[WebServer] ├   ├ /admin/local
+[WebServer] ├   ├ /admin/blueprint
+[WebServer] ├   └ [+7 more paths]
+[WebServer] ├ ƒ /admin/agent/[id]                               202 B          94.6 kB
+[WebServer] ├ ƒ /admin/skill/[id]                               202 B          94.6 kB
+[WebServer] ├ ƒ /agent                                          289 B           894 kB
+[WebServer] ├ ƒ /agent/[id]                                     18 kB           837 kB
+[WebServer] ├ ƒ /aidt                                           11.5 kB         826 kB
+[WebServer] ├ ƒ /aidt/[projectId]                               286 kB         2.16 MB
+[WebServer] ├ ƒ /api/copilotkit/[[...slug]]                     0 B                0 B
+[WebServer] ├ ƒ /asset-governance                               30.6 kB         840 kB
+[WebServer] ├ ƒ /auth/activate                                  7.42 kB         713 kB
+[WebServer] ├ ƒ /auth/register                                  5.99 kB         712 kB
+[WebServer] ├ ƒ /auth/reset-password                            3.51 kB         710 kB
+[WebServer] ├ ƒ /auth/verify-email                              3.73 kB         710 kB
+[WebServer] ├ ƒ /billing                                        23.9 kB         842 kB
+[WebServer] ├ ƒ /brain                                          14.2 kB         829 kB
+[WebServer] ├ ƒ /canvas                                         202 B          94.6 kB
+[WebServer] ├ ● /canvas/[screen]                                53.3 kB        1.19 MB
+[WebServer] ├   ├ /canvas/template-admin
+[WebServer] ├   ├ /canvas/template-editor
+[WebServer] ├   ├ /canvas/segment-binding
+[WebServer] ├   └ [+3 more paths]
+[WebServer] ├ ƒ /chat                                           202 B          94.6 kB
+[WebServer] ├ ƒ /chat/[threadId]                                202 B          94.6 kB
+[WebServer] ├ ƒ /chat/copilotkit-preview                        9.19 kB         736 kB
+[WebServer] ├ ƒ /chat/copilotkit-v2                             327 B          1.76 MB
+[WebServer] ├ ƒ /chat/copilotkit-v2/[threadId]                  326 B          1.76 MB
+[WebServer] ├ ƒ /chat/landing                                   3.89 kB         823 kB
+[WebServer] ├ ƒ /chat/legacy                                    30.7 kB        1.28 MB
+[WebServer] ├ ƒ /chat/live                                      7.15 kB         743 kB
+[WebServer] ├ ƒ /chat/preset                                    5.42 kB         824 kB
+[WebServer] ├ ƒ /consent                                        14.1 kB         714 kB
+[WebServer] ├ ƒ /d/[token]                                      9.95 kB         728 kB
+[WebServer] ├ ƒ /dev/org-home-fixture                           12.4 kB         814 kB
+[WebServer] ├ ƒ /group                                          13.3 kB         713 kB
+[WebServer] ├ ƒ /home                                           2.19 kB         834 kB
+[WebServer] ├ ƒ /inbox                                          5.83 kB         815 kB
+[WebServer] ├ ƒ /itv                                            13.2 kB         868 kB
+[WebServer] ├ ƒ /itv/[interviewId]/[stage]                      240 B           928 kB
+[WebServer] ├ ƒ /itv/[interviewId]/setup                        238 B           928 kB
+[WebServer] ├ ƒ /itv/experts/[expertId]                         5.62 kB         851 kB
+[WebServer] ├ ƒ /itv/live                                       8.37 kB         739 kB
+[WebServer] ├ ƒ /itv/new                                        202 B          94.6 kB
+[WebServer] ├ ƒ /itv/quick/[interviewId]                        3.51 kB         849 kB
+[WebServer] ├ ƒ /join                                           9.21 kB         716 kB
+[WebServer] ├ ƒ /kitchen-sink                                   10.6 kB         819 kB
+[WebServer] ├ ƒ /login                                          7.86 kB         717 kB
+[WebServer] ├ ƒ /org-admin                                      202 B          94.6 kB
+[WebServer] ├ ƒ /org-admin/agent                                289 B           894 kB
+[WebServer] ├ ƒ /org-admin/agent/[id]                           7.22 kB         856 kB
+[WebServer] ├ ƒ /org-admin/home-config                          15.5 kB         859 kB
+[WebServer] ├ ƒ /org-admin/invites                              3.38 kB         840 kB
+[WebServer] ├ ƒ /org-admin/members                              3.38 kB         840 kB
+[WebServer] ├ ƒ /org-admin/preview                              20.9 kB         830 kB
+[WebServer] ├ ƒ /org-admin/profile                              3.38 kB         840 kB
+[WebServer] ├ ƒ /org-admin/skill                                289 B           894 kB
+[WebServer] ├ ƒ /org-admin/skill/[id]                           263 B           820 kB
+[WebServer] ├ ƒ /org-admin/workflow-grants                      13.8 kB         835 kB
+[WebServer] ├ ƒ /platform-admin                                 202 B          94.6 kB
+[WebServer] ├ ● /platform-admin/[module]                        74.7 kB         994 kB
+[WebServer] ├   ├ /platform-admin/agent
+[WebServer] ├   ├ /platform-admin/skill
+[WebServer] ├   ├ /platform-admin/model
+[WebServer] ├   └ [+10 more paths]
+[WebServer] ├ ƒ /platform-admin/agent/[id]                      5.87 kB         855 kB
+[WebServer] ├ ƒ /platform-admin/design-workbench/[projectId]    8.37 kB         829 kB
+[WebServer] ├ ƒ /platform-admin/model-tests                     13 kB           834 kB
+[WebServer] ├ ƒ /platform-admin/skill/[id]                      263 B           820 kB
+[WebServer] ├ ƒ /platform-admin/skill/[id]/bindings             11.5 kB         371 kB
+[WebServer] ├ ƒ /preview/agent-interrupts                       5.5 kB          741 kB
+[WebServer] ├ ƒ /preview/agent-kernel                           18 kB           721 kB
+[WebServer] ├ ƒ /preview/agent-runtime                          27.6 kB         764 kB
+[WebServer] ├ ƒ /preview/agent-tool-chain                       4.83 kB         113 kB
+[WebServer] ├ ƒ /preview/ai-capability-studio/adapt             3.38 kB         152 kB
+[WebServer] ├ ƒ /preview/ai-capability-studio/connections       7.86 kB         129 kB
+[WebServer] ├ ƒ /preview/ai-capability-studio/governance        13.2 kB         758 kB
+[WebServer] ├ ƒ /preview/ai-capability-studio/import            7.42 kB         186 kB
+[WebServer] ├ ƒ /preview/ai-capability-studio/source            5.25 kB         154 kB
+[WebServer] ├ ƒ /preview/ai-capability-studio/uploads           6.83 kB         151 kB
+[WebServer] ├ ƒ /preview/ai-capability-studio/workbench         12.9 kB         738 kB
+[WebServer] ├ ƒ /preview/billing                                17.9 kB         761 kB
+[WebServer] ├ ƒ /preview/board-authoring                        7.1 kB          101 kB
+[WebServer] ├ ƒ /preview/board-fabric-v01                       8.62 kB         204 kB
+[WebServer] ├ ƒ /preview/board-object-authoring                 10.5 kB         240 kB
+[WebServer] ├ ƒ /preview/board-workspace                        10.7 kB         744 kB
+[WebServer] ├ ƒ /preview/canvas-streaming                       6.87 kB        1.16 MB
+[WebServer] ├ ƒ /preview/canvas-template-gallery                24.8 kB         439 kB
+[WebServer] ├ ƒ /preview/chat-attach-modal                      7.22 kB         733 kB
+[WebServer] ├ ƒ /preview/chat-create-project                    2.78 kB         111 kB
+[WebServer] ├ ƒ /preview/chat-diagram-fabric                    262 B          1.18 MB
+[WebServer] ├ ƒ /preview/chat-file-upload                       9.63 kB         718 kB
+[WebServer] ├ ƒ /preview/chat-knowledge-graph                   13.3 kB         780 kB
+[WebServer] ├ ƒ /preview/chat-viz                               262 B          1.18 MB
+[WebServer] ├ ƒ /preview/context-pack                           8.85 kB         818 kB
+[WebServer] ├ ƒ /preview/feedback-design-loop                   10.6 kB         901 kB
+[WebServer] ├ ƒ /preview/feedback-loop                          3.37 kB         773 kB
+[WebServer] ├ ƒ /preview/live-collab-orchestration              22.6 kB         160 kB
+[WebServer] ├ ƒ /preview/plan-control                           11 kB           147 kB
+[WebServer] ├ ƒ /preview/plan-control-live                      7.97 kB         705 kB
+[WebServer] ├ ƒ /preview/platform-configuration                 6.36 kB         827 kB
+[WebServer] ├ ƒ /preview/pricing                                16.5 kB         750 kB
+[WebServer] ├ ƒ /preview/tasks                                  13 kB           822 kB
+[WebServer] ├ ƒ /preview/whiteboard                             8.57 kB         817 kB
+[WebServer] ├ ƒ /preview/work-stack                             20.5 kB         745 kB
+[WebServer] ├ ƒ /profile                                        263 B           819 kB
+[WebServer] ├ ƒ /profile/preview                                271 B           819 kB
+[WebServer] ├ ƒ /project                                        202 B          94.6 kB
+[WebServer] ├ ƒ /project/live                                   8.65 kB         739 kB
+[WebServer] ├ ƒ /project/new                                    8.99 kB         832 kB
+[WebServer] ├ ƒ /projects                                       12.1 kB         821 kB
+[WebServer] ├ ƒ /projects/[projectId]                           53.6 kB         906 kB
+[WebServer] ├ ƒ /projects/[projectId]/canvas                    316 B          1.12 MB
+[WebServer] ├ ƒ /projects/[projectId]/files                     30 kB           839 kB
+[WebServer] ├ ƒ /projects/join                                  15 kB           712 kB
+[WebServer] ├ ƒ /rec                                            55.5 kB         864 kB
+[WebServer] ├ ƒ /research                                       53.4 kB         929 kB
+[WebServer] ├ ƒ /research/[sessionId]/[stage]                   14.3 kB         815 kB
+[WebServer] ├ ƒ /research/new                                   11.5 kB         742 kB
+[WebServer] ├ ƒ /session                                        9.98 kB         710 kB
+[WebServer] ├ ƒ /share/board/[token]                            6.12 kB         536 kB
+[WebServer] ├ ƒ /share/chat/[token]                             9.73 kB         727 kB
+[WebServer] ├ ƒ /skill                                          24.7 kB         919 kB
+[WebServer] ├ ƒ /studio/board                                   15.2 kB        1.02 MB
+[WebServer] ├ ƒ /studio/board/[boardId]                         9.92 kB        1.11 MB
+[WebServer] ├ ƒ /studio/board/[boardId]/digital-human           15.3 kB        1.85 MB
+[WebServer] ├ ƒ /studio/design-workbench                        9.55 kB         825 kB
+[WebServer] ├ ƒ /studio/design-workbench/[projectId]            8.43 kB         829 kB
+[WebServer] ├ ƒ /studio/feedback-drafts                         8.45 kB         817 kB
+[WebServer] ├ ƒ /studio/interview                               202 B          94.6 kB
+[WebServer] ├ ƒ /studio/interview/[id]                          202 B          94.6 kB
+[WebServer] ├ ƒ /studio/prototype                               202 B          94.6 kB
+[WebServer] ├ ƒ /studio/research                                202 B          94.6 kB
+[WebServer] ├ ƒ /studio/survey                                  22.3 kB         772 kB
+[WebServer] ├ ƒ /studio/survey/[surveyId]                       225 B          1.01 MB
+[WebServer] ├ ƒ /studio/survey/[surveyId]/design                224 B          1.01 MB
+[WebServer] ├ ƒ /studio/survey/[surveyId]/publish               225 B          1.01 MB
+[WebServer] ├ ƒ /studio/survey/[surveyId]/report                225 B          1.01 MB
+[WebServer] ├ ƒ /studio/survey/[surveyId]/responses             225 B          1.01 MB
+[WebServer] ├ ƒ /studio/survey/[surveyId]/template              225 B          1.01 MB
+[WebServer] ├ ƒ /studio/survey/new/import                       11.9 kB         740 kB
+[WebServer] ├ ƒ /studio/survey/question-templates/[templateId]  210 B           947 kB
+[WebServer] ├ ƒ /studio/survey/templates/[templateId]           210 B           947 kB
+[WebServer] ├ ƒ /surveys/[token]                                11.3 kB         737 kB
+[WebServer] ├ ƒ /tasks                                          8.53 kB         817 kB
+[WebServer] ├ ƒ /tpl                                            27.9 kB         854 kB
+[WebServer] ├ ƒ /tpl/designer                                   32.6 kB         864 kB
+[WebServer] ├ ƒ /tpl/list                                       8.07 kB         829 kB
+[WebServer] ├ ƒ /usage                                          3.69 kB         821 kB
+[WebServer] ├ ƒ /work-stack/candidates/[roleRef]                8.18 kB         817 kB
+[WebServer] ├ ƒ /work-stack/control-workpaper                   6.88 kB         816 kB
+[WebServer] ├ ƒ /work-stack/grant-program                       7.01 kB         816 kB
+[WebServer] ├ ƒ /work-stack/reconciliation                      6.82 kB         816 kB
+[WebServer] ├ ƒ /workflows                                      202 B          94.6 kB
+[WebServer] ├ ƒ /workflows/approvals                            5.93 kB         824 kB
+[WebServer] ├ ƒ /workflows/board                                5.18 kB         820 kB
+[WebServer] ├ ƒ /workflows/runs                                 5.98 kB         825 kB
+[WebServer] ├ ƒ /workflows/runs/[instanceId]                    10.8 kB         825 kB
+[WebServer] └ ƒ /workflows/runs/[instanceId]/result             13.1 kB        1.23 MB
+[WebServer] + First Load JS shared by all                       94.4 kB
+[WebServer]   ├ chunks/45909-147f44d5835d3a85.js                31.8 kB
+[WebServer]   ├ chunks/9c965e05-5e00deeb75f21abd.js             53.6 kB
+[WebServer]   └ other shared chunks (total)                     8.98 kB
+[WebServer] 
+[WebServer] 
+[WebServer] ƒ Middleware                                        24.9 kB
+[WebServer] 
+[WebServer] ●  (SSG)      prerendered as static HTML (uses getStaticProps)
+[WebServer] ƒ  (Dynamic)  server-rendered on demand
+[WebServer] 
+[WebServer] (node:181543) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer]   ▲ Next.js 14.2.15
+[WebServer]   - Local:        http://localhost:25128
+[WebServer] 
+[WebServer]  ✓ Starting...
+[WebServer]  ✓ Ready in 2.4s
+
+Running 11 tests using 1 worker
+
+(node:181599) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:181543) [DEP0060] DeprecationWarning: The `util._extend` API is deprecated. Please use Object.assign() instead.
+[WebServer] {"level":"error","msg":"http exception","traceId":"de32448a-509f-4ee3-a630-1dbefa442153","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at toGetHttp (/workspace/workspacex/apps/api/src/interface/controllers/agent-role.controller.ts:48:14)\n    at AgentRoleController.getRoleAdmin (/workspace/workspacex/apps/api/src/interface/controllers/agent-role.controller.ts:74:58)\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+  ✓   1 [release-sales-boundary] › e2e/d005-mcp-boundary.spec.ts:21:5 › D005 has no authorized CRM tools; member boundary and refresh preserve the gap (20.9s)
+(node:181943) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   2 [release-research] › e2e/w001-browser-journey.spec.ts:54:5 › D003 refuses W001 without creating an instance or charging the funded member (6.5s)
+  ✓   3 [release-research] › e2e/w001-browser-journey.spec.ts:86:5 › D002 W001 v3: pinned Skill stages, independent review, saved brief and refresh; distribution held (11.8s)
+(node:182279) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   4 [release-product] › e2e/w029-browser-journey.spec.ts:16:5 › W029 direct role launch: real grants, four real approval confirmations, persisted PRD and reload (11.1s)
+(node:182499) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] [CopilotKit Runtime] anonymous telemetry enabled — see https://docs.copilotkit.ai/telemetry to opt out (set COPILOTKIT_TELEMETRY_DISABLED=true).
+[WebServer] {"level":"info","msg":"credit_consumption_request_refused","traceId":"b61fe8fc-eefc-442e-9204-b9a2bd4e3039","code":"credit_required"}
+  ✓   5 [round6-followup] › e2e/followup-credit-boundary.spec.ts:8:5 › D005 chat follow-up preserves unfunded refusal and displays funded synthetic suggestions (16.3s)
+(node:182771) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] {"level":"error","msg":"http exception","traceId":"f1904749-b19e-456b-b104-35d6514895dd","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at AgentToolBindingsController.fail (/workspace/workspacex/apps/api/src/interface/controllers/agent-tool-bindings.controller.ts:13:126)\n    at AgentToolBindingsController.request (/workspace/workspacex/apps/api/src/interface/controllers/agent-tool-bindings.controller.ts:31:128)\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+[WebServer] {"level":"error","msg":"http exception","traceId":"99ab98c6-ced6-415c-8f85-984de2db5146","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at AgentToolBindingsController.fail (/workspace/workspacex/apps/api/src/interface/controllers/agent-tool-bindings.controller.ts:13:126)\n    at AgentToolBindingsController.decide (/workspace/workspacex/apps/api/src/interface/controllers/agent-tool-bindings.controller.ts:26:133)\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+  ✓   6 [r6b-admin-bindings] › e2e/agent-tool-binding-requests.spec.ts:27:5 › D005 binding request and independent two-duty countersign: refresh, member denial and no MCP execution (20.9s)
+(node:183197) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] {"level":"error","msg":"http exception","traceId":"3343bf8b-b0eb-4493-9058-13445c6ea360","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at ControlDraftsController.fail (/workspace/workspacex/apps/api/src/interface/controllers/control-drafts.controller.ts:9:149)\n    at ControlDraftsController.create (/workspace/workspacex/apps/api/src/interface/controllers/control-drafts.controller.ts:11:324)\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+[WebServer] {"level":"error","msg":"http exception","traceId":"8ae07513-8aa6-4199-8f45-a6bb5050993c","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at ControlDraftsController.fail (/workspace/workspacex/apps/api/src/interface/controllers/control-drafts.controller.ts:9:149)\n    at ControlDraftsController.read (/workspace/workspacex/apps/api/src/interface/controllers/control-drafts.controller.ts:13:215)\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+  ✓   7 [r8-control-workpaper] › e2e/control-workpaper-journey.spec.ts:14:5 › D063 candidate: ordinary project member computes distinct workpapers, native artifact persistence, refresh and denied project access (9.1s)
+(node:183396) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] {"level":"error","msg":"http exception","traceId":"39148649-92e6-4a84-9360-7a95eccaa919","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at GovernanceCandidatesController.fail (/workspace/workspacex/apps/api/src/interface/controllers/governance-candidates.controller.ts:9:163)\n    at GovernanceCandidatesController.create (/workspace/workspacex/apps/api/src/interface/controllers/governance-candidates.controller.ts:11:324)\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+[WebServer] {"level":"error","msg":"http exception","traceId":"caa1f3bc-a761-4fb8-8978-c7e8e9193b45","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at GovernanceCandidatesController.fail (/workspace/workspacex/apps/api/src/interface/controllers/governance-candidates.controller.ts:9:163)\n    at GovernanceCandidatesController.read (/workspace/workspacex/apps/api/src/interface/controllers/governance-candidates.controller.ts:13:215)\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+  ✓   8 [r9-governance-candidates] › e2e/governance-candidate-journeys.spec.ts:12:48 › D064 candidate: distinct business inputs, actual native artifacts, refresh and project denial (7.0s)
+[WebServer] {"level":"error","msg":"http exception","traceId":"39d6cfcb-1427-4418-bf80-b00d5bf667ba","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at GovernanceCandidatesController.fail (/workspace/workspacex/apps/api/src/interface/controllers/governance-candidates.controller.ts:9:163)\n    at GovernanceCandidatesController.create (/workspace/workspacex/apps/api/src/interface/controllers/governance-candidates.controller.ts:11:324)\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+[WebServer] {"level":"error","msg":"http exception","traceId":"04ff5f83-0a1d-4abc-8ef3-0adc1ca1f082","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at GovernanceCandidatesController.fail (/workspace/workspacex/apps/api/src/interface/controllers/governance-candidates.controller.ts:9:163)\n    at GovernanceCandidatesController.read (/workspace/workspacex/apps/api/src/interface/controllers/governance-candidates.controller.ts:13:215)\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+  ✓   9 [r9-governance-candidates] › e2e/governance-candidate-journeys.spec.ts:12:48 › D061 candidate: distinct business inputs, actual native artifacts, refresh and project denial (6.7s)
+(node:183679) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] {"level":"error","msg":"http exception","traceId":"b5890441-e694-4375-9e50-9b8b03530ef6","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at GrantCandidatesController.fail (/workspace/workspacex/apps/api/src/interface/controllers/grant-candidates.controller.ts:9:153)\n    at GrantCandidatesController.create (/workspace/workspacex/apps/api/src/interface/controllers/grant-candidates.controller.ts:11:324)\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+[WebServer] {"level":"error","msg":"http exception","traceId":"8172212d-d8ff-4551-b155-9c55857c69fc","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at GrantCandidatesController.fail (/workspace/workspacex/apps/api/src/interface/controllers/grant-candidates.controller.ts:9:153)\n    at GrantCandidatesController.read (/workspace/workspacex/apps/api/src/interface/controllers/grant-candidates.controller.ts:13:215)\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+  ✓  10 [r10-grant-candidate] › e2e/grant-candidate-journey.spec.ts:12:5 › D062 candidate: missing evidence, declared eligibility, real milestone differences, immutable readback and denial (7.9s)
+(node:183852) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] {"level":"error","msg":"http exception","traceId":"b8c63e83-ed72-4ccf-9a6c-791e7a69ceaf","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at ReconciliationCandidatesController.fail (/workspace/workspacex/apps/api/src/interface/controllers/reconciliation-candidates.controller.ts:9:171)\n    at ReconciliationCandidatesController.create (/workspace/workspacex/apps/api/src/interface/controllers/reconciliation-candidates.controller.ts:11:324)\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+[WebServer] {"level":"error","msg":"http exception","traceId":"a0e16808-4488-4208-80be-1c1cbcacbda7","detail":{"name":"ForbiddenException","message":"Forbidden Exception","stack":"ForbiddenException: Forbidden Exception\n    at ReconciliationCandidatesController.fail (/workspace/workspacex/apps/api/src/interface/controllers/reconciliation-candidates.controller.ts:9:171)\n    at ReconciliationCandidatesController.read (/workspace/workspacex/apps/api/src/interface/controllers/reconciliation-candidates.controller.ts:13:215)\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+  ✓  11 [r12-reconciliation-candidate] › e2e/reconciliation-candidate-journey.spec.ts:12:5 › D032 candidate: real amount differences, unknown values, immutable readback and denial (6.6s)
+
+  11 passed (11.7m)
+[timing] bash /tmp/workspacex-r12-browser.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：11m58s
+  清理：2s
+  总计：12m0s

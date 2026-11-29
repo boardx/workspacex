@@ -1,0 +1,29 @@
+{
+  "candidateOnly": true,
+  "source": "browser-summary.json attachment and actual PG audit",
+  "runs": [
+    {
+      "artifactId": "2321eaaa-05c2-453a-bd03-acccacb8503d",
+      "versionId": "f19df544-fe08-4ffe-a3ee-3518903c3963",
+      "versionNumber": 1,
+      "contentHash": "261c946d97f3cbc52cb0090f59af54e0d5f86b673df50cdffa628686066a8205"
+    },
+    {
+      "artifactId": "51a7c26c-0856-4b42-9e00-ca1ab2e04e91",
+      "versionId": "44299816-3d64-4ace-9287-c1fdbf83335c",
+      "versionNumber": 1,
+      "contentHash": "fade21527bb0fd0ce203a45a5e897cb9cc14d2a18924ef86783f9312fc3a5b3b"
+    },
+    {
+      "artifactId": "07fbc19c-24f2-48c0-afa2-6106dddbdb70",
+      "versionId": "9cc02751-afeb-43ec-b9d1-1e1e345acf59",
+      "versionNumber": 1,
+      "contentHash": "0e121aa7716e4ceccb6889a84284c898c2e1b09ec92913e978c4d9c2d6767d30"
+    }
+  ],
+  "ordinaryMember": "user-fullstack-member-6w-1929ad24-06043d4820b9",
+  "refreshSameVersion": true,
+  "auditRows": 3,
+  "denialStatus": 403,
+  "note": "Three separate native artifacts, each version1; not three revisions of one artifact. No installed official role or external bank verification."
+}

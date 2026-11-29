@@ -1,0 +1,3 @@
+localhost/workspacex-postgres-age:pg16-age1.6.0 477MB
+redis:7-alpine 39.6MB
+cgr.dev/chainguard/minio:<none> 175MB

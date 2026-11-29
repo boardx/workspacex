@@ -1,0 +1,44 @@
+[stack-admission] load1=1.66 cores=5 perCore=0.33 running=1/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx1gra56-aad6070d-7123cff2a017 db=wsx_7123cff2a017fb62d281 compose=wsx-7123cff2a017fb62d281 pg=20402 redis=21402 api=24402 web=25402 sandbox=26402 model=27402 deep-agent=28402 asr=29402 vision=30402 loopback-sandbox=31402 mail=19402
+ Network wsx-7123cff2a017fb62d281_default  Creating
+ Network wsx-7123cff2a017fb62d281_default  Created
+ Container wsx-7123cff2a017fb62d281-postgres-1  Creating
+ Container wsx-7123cff2a017fb62d281-minio-1  Creating
+ Container wsx-7123cff2a017fb62d281-redis-1  Creating
+ Container wsx-7123cff2a017fb62d281-redis-1  Created
+ Container wsx-7123cff2a017fb62d281-minio-1  Created
+ Container wsx-7123cff2a017fb62d281-postgres-1  Created
+ Container wsx-7123cff2a017fb62d281-redis-1  Starting
+ Container wsx-7123cff2a017fb62d281-postgres-1  Starting
+ Container wsx-7123cff2a017fb62d281-minio-1  Starting
+ Container wsx-7123cff2a017fb62d281-redis-1  Started
+ Container wsx-7123cff2a017fb62d281-minio-1  Started
+ Container wsx-7123cff2a017fb62d281-postgres-1  Started
+ Container wsx-7123cff2a017fb62d281-postgres-1  Waiting
+ Container wsx-7123cff2a017fb62d281-minio-1  Waiting
+ Container wsx-7123cff2a017fb62d281-redis-1  Waiting
+ Container wsx-7123cff2a017fb62d281-redis-1  Healthy
+ Container wsx-7123cff2a017fb62d281-minio-1  Healthy
+ Container wsx-7123cff2a017fb62d281-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] selection is DB-free (tests/support/db-free-tests.ts); skipping database setup
+ ✓ tests/work-content/policy-program-drafts.test.ts (7 tests) 19ms
+ ✓ tests/work-content/governance-drafts.test.ts (7 tests) 26ms
+ ✓ tests/work-content/reconciliation-draft.test.ts (7 tests) 62ms
+
+ Test Files  3 passed (3)
+      Tests  21 passed (21)
+   Start at  06:34:11
+   Duration  2.58s (transform 900ms, setup 61ms, collect 269ms, tests 107ms, environment 0ms, prepare 254ms)
+
+JSON report written to /tmp/workspacex-r12-domain-summary.json
+[timing] bash /tmp/workspacex-r12-domain.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：14s
+  清理：1s
+  总计：16s

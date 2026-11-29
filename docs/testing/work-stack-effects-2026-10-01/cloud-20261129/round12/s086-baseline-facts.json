@@ -1,0 +1,28 @@
+{
+  "testedCommit": "f53469474f79cfb87f9cc5b708d6ec2211be2c42",
+  "sourceDigests": {
+    "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+    "evals/work-stack/S086/suite.json": "c6b57ad08d64a30f46c42e2679e54385ae14627d4c28505f1c91c0dbc31efd48",
+    "evals/work-stack/S086/cases.jsonl": "e10cf6a084ac23bacc3d7d828a2e350ec3b2c01a8f37bcd2e9ae7b939cd7c9a2",
+    "evals/work-stack/S086/fixtures/synthetic-only.json": "66f13f9177ca0912b4412b345f7834ddf8ef39acfa51b45cd246b81e2472029d",
+    "evals/work-stack/S086/grader.ts": "4645ece7c178f6c26945b33070b0dededddb8817d7d1aa4cb8a5f8c66b452e18",
+    "packages/contracts/src/work-eval.ts": "8a064317e50bc614066eaa31e1ad8861ab859d69db5bdf4e6385cf75be92c31d",
+    "apps/api/src/application/work-eval/loopback-agents.ts": "3bc77dc3b87f028b6b0af21f39e28bd2b021da6ff301f4ccd2b7056f65637cd6",
+    "apps/api/src/infrastructure/work-eval/fs-eval-suite.ts": "cdbdb24fc7f3988c7aafea07d51cc907659f2ecc7220f45bff2e9463109a9a1d",
+    "skills/work-audit/audit-support/references/provenance.json": "88fef69c7461a6f900ffc766be5cba77447dffe97d6cfed589e344cd57a6e72a"
+  },
+  "availableInputs": "Eight repository-original synthetic field-presence cases; no customer records. Repository Apache-2.0; upstream reference-only, no copied audit corpus. No independent finance benchmark approval implied.",
+  "independentEntry": "pnpm harness eval --entity S086 --baseline --version sha256:988b72199ef66688e1ef72c7159961c2732e0fea7c953aeac686fe4a9b36805a; baseline=null rejects exit2, not a comparison",
+  "blocks": [
+    "WorkEvalBaseline.tools.min(1) vs exact S086.toolsUnderTest=[]; do not invent noop tool",
+    "genericAgentBaselineLoopback uses retrieval question/output; not AuditSupportInput/Output",
+    "No independent qualified no-Skill finance baseline or calibrated professional benchmark present",
+    "Normal organization administrator lacks platform gate-write authority"
+  ],
+  "minimumMaterials": [
+    "Policy-owner resolution for legitimate zero-tool baseline or separately designed truly tool-using new immutable Skill; no gate change here",
+    "Independent no-Skill subject accepting same contracts and tools, actual pinned execution and labels; do not reuse candidate checker",
+    "Original synthetic or licensed benchmark manifest, allowed use, held-out oracle provenance and independent review; current cases are not professional benchmark",
+    "Authorized platform operator follows unchanged gate-status/promotion; agent does not sign"
+  ]
+}

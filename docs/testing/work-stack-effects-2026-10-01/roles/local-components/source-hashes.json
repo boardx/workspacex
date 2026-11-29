@@ -1,7 +1,8 @@
 {
   "scope": "local domain kernels, not end-to-end role completion",
   "sources": {
-    "apps/api/src/domain/work-content/reconciliation-draft.ts": "4573bb1c01c3fc12931a74d219518635a2d52b0e24ff9a0b98b930835d5e063b",
+    "packages/contracts/src/reconciliation-candidates.ts": "9e3b2deb79cde97d78b9f8c69137a6ee34998135c9179ffc95b0448cf05c3021",
+    "apps/api/src/domain/work-content/reconciliation-draft.ts": "383a26c515e44b02c3952d670fc5e3209f86513250e5c60fe5c3a8138d123dc8",
     "apps/api/tests/work-content/reconciliation-draft.test.ts": "4a3543c6931c27cd9442b2ca5fef86844f68a1dbe03f2bfae1a60405696dee89",
     "apps/api/src/domain/work-content/policy-program-drafts.ts": "09f90997f7c3df658d41ba88baebed8cde6919fdc86ad85407f1d1bee37ce789",
     "apps/api/tests/work-content/policy-program-drafts.test.ts": "d84d88dc468bd17f4196d17f08905e1baee732e826dd9fd4820f41fc3d40cecd",

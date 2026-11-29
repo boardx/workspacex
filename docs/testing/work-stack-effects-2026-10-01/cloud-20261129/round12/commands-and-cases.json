@@ -1,0 +1,78 @@
+{
+  "testedCommit": "f53469474f79cfb87f9cc5b708d6ec2211be2c42",
+  "browserCommit": "f53469474f79cfb87f9cc5b708d6ec2211be2c42",
+  "commands": [
+    {
+      "command": "./init.sh",
+      "exitCode": 0,
+      "evidence": "init.log",
+      "scope": "repository fast path only"
+    },
+    {
+      "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash components.sh",
+      "exitCode": 0,
+      "tests": 20,
+      "evidence": "components-summary.json",
+      "scope": "5 HTTP D032 +7 D032 domain +1 S086 registered (8 eval cases inside) +5 runtime counterproof +2 exact runtime/qualification"
+    },
+    {
+      "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash domain.sh",
+      "exitCode": 0,
+      "tests": 21,
+      "overlap": "D0327 also in component group",
+      "evidence": "domain-summary.json"
+    },
+    {
+      "command": "pnpm harness eval --entity S086 --baseline --version sha256:988b72199ef66688e1ef72c7159961c2732e0fea7c953aeac686fe4a9b36805a",
+      "exitCode": 2,
+      "evidence": "baseline-refusal.log",
+      "scope": "no baseline declared; no fabricated report"
+    },
+    {
+      "command": "pnpm --filter @repo/api exec tsx scripts/check-all-work-skill-schemas.ts --output /tmp/workspacex-r12-machine-schema.json",
+      "exitCode": 1,
+      "evidence": "machine-schema.json"
+    },
+    {
+      "command": "pnpm --filter @repo/api exec tsx /tmp/workspacex-r12-s010-diagnostic.ts",
+      "exitCode": 0,
+      "evidence": "s010-diagnostic.json",
+      "scope": "diagnostic command completes; all8 compile probes remain false, not qualification PASS"
+    },
+    {
+      "command": "pnpm --filter @repo/api lint",
+      "exitCode": 0,
+      "evidence": "api-lint.log"
+    },
+    {
+      "command": "node --test roles/journey-evidence.test.mjs",
+      "exitCode": 0,
+      "tests": 12,
+      "scope": "evidence infrastructure, not product use cases"
+    },
+    {
+      "command": "pnpm --filter @repo/api typecheck; pnpm --filter web typecheck",
+      "exitCode": 0,
+      "evidence": [
+        "final-api-typecheck.log",
+        "final-web-typecheck.log"
+      ],
+      "scope": "final frozen application and added tests"
+    },
+    {
+      "command": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash browser.sh",
+      "exitCode": 0,
+      "tests": 11,
+      "evidence": "browser-summary.json",
+      "scope": "10 standard regressions plus new D032 independent UI case; synthetic upstream; no real CRM/model quality"
+    },
+    {
+      "command": "node roles/generate-baseline.mjs --check; node skills-all/generate-inventory.mjs --check",
+      "exitCode": 0,
+      "evidence": [
+        "roles-check.log",
+        "inventory-check.log"
+      ]
+    }
+  ]
+}

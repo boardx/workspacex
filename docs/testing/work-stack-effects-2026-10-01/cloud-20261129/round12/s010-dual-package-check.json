@@ -1,0 +1,96 @@
+{
+  "testedCommit": "f53469474f79cfb87f9cc5b708d6ec2211be2c42",
+  "sourceValidation": {
+    "stableId": "S010",
+    "state": "INVALID_MACHINE_SCHEMA",
+    "suitePresent": false,
+    "sources": [
+      {
+        "source": "skills/work-research/risk-assessment/SKILL.md",
+        "sourceSha256": "42f48e5ccdcbad75b4b66847b855719e08a07e934145d941b9d7c4d1a8dcdea1",
+        "inputSchemaSha256": "056646bdaaf61578d0338e798c8e6541629e7376e11a4bbeb3f1ac38460900c5",
+        "outputSchemaSha256": "949c9add5e68a7c1fc1d6e8b43b995cae60be3b0623c744d9012e0b7e8d869db",
+        "externalSchemaDigests": [],
+        "casesSha256": null,
+        "state": "INVALID_MACHINE_SCHEMA",
+        "issues": [
+          "inputSchema: strict mode: unknown keyword: \"summary\"",
+          "outputSchema: strict mode: unknown keyword: \"summary\""
+        ],
+        "samples": {
+          "cases": 0,
+          "inputsValid": 0,
+          "outputsPresent": 0,
+          "outputsValid": 0,
+          "missingOutputSamples": 0,
+          "issues": []
+        }
+      },
+      {
+        "source": "skills/work-sales/risk-assessment/SKILL.md",
+        "sourceSha256": "42f48e5ccdcbad75b4b66847b855719e08a07e934145d941b9d7c4d1a8dcdea1",
+        "inputSchemaSha256": "056646bdaaf61578d0338e798c8e6541629e7376e11a4bbeb3f1ac38460900c5",
+        "outputSchemaSha256": "949c9add5e68a7c1fc1d6e8b43b995cae60be3b0623c744d9012e0b7e8d869db",
+        "externalSchemaDigests": [],
+        "casesSha256": null,
+        "state": "INVALID_MACHINE_SCHEMA",
+        "issues": [
+          "inputSchema: strict mode: unknown keyword: \"summary\"",
+          "outputSchema: strict mode: unknown keyword: \"summary\""
+        ],
+        "samples": {
+          "cases": 0,
+          "inputsValid": 0,
+          "outputsPresent": 0,
+          "outputsValid": 0,
+          "missingOutputSamples": 0,
+          "issues": []
+        }
+      }
+    ]
+  },
+  "actualPackVersions": [
+    {
+      "pack": "skills/starter-packs/work-research/1.0.0.json",
+      "packSha256": "445c83bbdbdb70d512c5f52bb0310c8cbb1e2a184ef1ba053e95e94b0f533c9e",
+      "packId": "work-research",
+      "packVersion": "1.0.0",
+      "skillVersion": "1.0.0",
+      "declaredContentDigest": null
+    },
+    {
+      "pack": "skills/starter-packs/work-research/1.0.1.json",
+      "packSha256": "fd9a9e5fc7a91cc3b794073cca84f270f694bfcb46fcc77ce49d4a0c7ea84bec",
+      "packId": "work-research",
+      "packVersion": "1.0.1",
+      "skillVersion": "1.0.0",
+      "declaredContentDigest": null
+    },
+    {
+      "pack": "skills/starter-packs/work-sales/1.0.0.json",
+      "packSha256": "52386ad5abf5f6390847f9cf0c2667fc6a6da3e4fd3ace28da284876b642cb10",
+      "packId": "work-sales",
+      "packVersion": "1.0.0",
+      "skillVersion": "1.0.0",
+      "declaredContentDigest": null
+    },
+    {
+      "pack": "skills/starter-packs/work-sales/1.0.1.json",
+      "packSha256": "b21d34a8d9a397df0cb36b96639a02f271f523176baab286626a6034aeff9488",
+      "packId": "work-sales",
+      "packVersion": "1.0.1",
+      "skillVersion": "1.0.0",
+      "declaredContentDigest": null
+    },
+    {
+      "pack": "skills/starter-packs/work-sales/1.1.0.json",
+      "packSha256": "ea89d92ce0b287cf7514a4f1057885dec7943c241f6969eadb7263d04590465f",
+      "packId": "work-sales",
+      "packVersion": "1.1.0",
+      "skillVersion": "1.0.0",
+      "declaredContentDigest": null
+    }
+  ],
+  "newVersionImplemented": false,
+  "finding": "Both immutable source 1.0.0 manifests reference Markdown fragments; newer pack versions do not supply a newer S010. A full new schema must preserve S171 inline report and cross-field/domain/server-side invariants. No in-place mutation or false qualification."
+}

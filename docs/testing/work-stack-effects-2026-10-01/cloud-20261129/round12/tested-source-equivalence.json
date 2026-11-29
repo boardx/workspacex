@@ -1,0 +1,56 @@
+{
+  "testedCommit": "f53469474f79cfb87f9cc5b708d6ec2211be2c42",
+  "files": [
+    {
+      "path": "apps/api/src/application/reconciliation-candidates/ports.ts",
+      "sha256": "9ce675fb72301465b5813e395ac7ff7db24c64cce97bc4c870607ae8cac9febd",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "apps/api/src/domain/work-content/reconciliation-draft.ts",
+      "sha256": "383a26c515e44b02c3952d670fc5e3209f86513250e5c60fe5c3a8138d123dc8",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "apps/api/src/infrastructure/work-content/pg-reconciliation-candidates.ts",
+      "sha256": "4276d969fcd3c57990dd764be187b4126e959198a80f18db3daa5a3d2fa06509",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "apps/api/src/interface/controllers/reconciliation-candidates.controller.ts",
+      "sha256": "c18e536cbfea67f9a92fb998d3038c5198085974fbee0f48ae1667380d132eb3",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "apps/api/src/interface/filters/all-exceptions.filter.ts",
+      "sha256": "f675d53c74816cdb27191e8ddc8639621e69238dfc16166b2bc4a963f75e8fe9",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "apps/api/src/kernel.module.ts",
+      "sha256": "c5f2ce9ca8699f937e7a2bb6fcd703c0678537f127543951a40febb7bd49f9ba",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "apps/web/app/work-stack/reconciliation/page.tsx",
+      "sha256": "fc3f4d3eaddf4282404f72d9eb0d357fee1ac2c49819c43f58f22e35c2f8d8ea",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "apps/web/components/admin/organization-ai-catalog.tsx",
+      "sha256": "586abdf0a54ecf30376f3a63ae8d9125def1068cb04b06efdbe8acb185436d56",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "apps/web/e2e/reconciliation-candidate-journey.spec.ts",
+      "sha256": "095bf6f22df06b0386a0c4de38a41a5ed340fd262fa6859ede74e7f19feece14",
+      "matchesTestedCommit": true
+    },
+    {
+      "path": "packages/contracts/src/reconciliation-candidates.ts",
+      "sha256": "9e3b2deb79cde97d78b9f8c69137a6ee34998135c9179ffc95b0448cf05c3021",
+      "matchesTestedCommit": true
+    }
+  ],
+  "afterFreeze": "Only renderer, derived evidence and docs changed; application/contracts/browser tests unchanged"
+}

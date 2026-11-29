@@ -1,0 +1,6 @@
+
+> agentic-harness-template@ harness /workspace/workspacex
+> tsx .harness/scripts/cli.ts "eval" "--entity" "S086" "--baseline" "--version" "sha256:988b72199ef66688e1ef72c7159961c2732e0fea7c953aeac686fe4a9b36805a"
+
+SUITE_INVALID suite.json baseline: --baseline requested but suite declares no baseline (E5)
+ ELIFECYCLE  Command failed with exit code 2.

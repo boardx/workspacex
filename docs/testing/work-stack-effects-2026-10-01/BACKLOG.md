@@ -553,3 +553,23 @@ D005尝试原仓库完整sandbox镜像；依次修复隔离构建网络、既有
 64互斥来源现7运行源码+52仅规格+1未集成本地组件D032+4候选产品定义；原角色受控业务2，候选产品受控4，历史聊天7另列；完整0/64、真实外部0、发布0。D003/W001角色决策、S003精确G5、S169、辅助503/uptime、真实模型及发布前复核仍待核。当前可交本地评审测试分支，不可发布。原始结果、失败、命令、截图/trace与后续动作见[round11证据附件](cloud-20261129/round11/README.md)，只此BACKLOG维护任务结论。
 
 本轮最终标准浏览器同冻结应用源码10/10通过（含受控D002/W001、D003/W029、D005拒绝/配置边界及四治理候选回归）；没有新增正式角色计数。API/Web typecheck和API完整lint exit0；证据设施12/12、派生库存与角色--check exit0。原始trace 10 份、PNG 145 个（含附件重复）在round11/browser，初次构建零用例失败另留证。旧分支12390756保持，隔离资源正常清理。
+
+### CLOUD-R12：D032候选产品对账、S086基线边界及S010双包实测（2026-11-29）
+
+从干净6f68e2899fdd02e59df98c05402d6463a3ed604d同云端分支继续，受测应用冻结f53469474f79cfb87f9cc5b708d6ec2211be2c42。D032 / human/32新增/agent→账簿对账合成试运行→/work-stack/reconciliation，独立work-stack/D032/ledger-reconciliation@1.0.0及内核/适配器/lock坐标。契约schema在contracts单源，既有领域输入复用；金额是整数minor unit，空白传null不变0。不同输入实际生成50差额、匹配、未知金额；范围声明不替代权限。
+
+复用现有项目Files读写授权，写前再核，真实ArtifactStore原生不可变run.json和generated审计、用户creator且agent_run_id=null、同版本回读。跨项目来源行/声明、项目观察者和无项目权限组织管理员拒绝；错角色/版本、分数金额、重复行、额外外部字段不写入；复制真实run.json但没有服务器执行审计仍404。候选有正式产品路由，但不是已安装数字人、合格S083/S086、原生Agent会话或银行读取/账务过账。
+
+本轮组件20/20：D032 HTTP5、领域7、S086注册真实Runtime1（内含8份正式框架窄候选评测）、Runtime反证5、精确运行/资格拒绝2。领域3文件另21/21，其中D0327与组件组重复，不累加；证据设施12/12另计。S086精确0.1.0 bytes/digest保持，真实HTTP→PG→UDS/进程→ObjectStore读回及其他提交人404，源G3/G4继续机械pass，G5 NO_BASELINE；普通管理员写回403、晋升409，PG资格不越权改写。上游脚本生成受控，手动tick真实执行函数；不代表真实模型、L1无网络或原生call_skill。
+
+S086合法基线核查：现有8份输入/期望为仓库原生合成字段记录，仓库Apache-2.0，上游audit-xls只reference-only，未复制真实财务语料；这不等于独立专业基准已获认可。真实独立CLI --baseline仍exit2/report=null。toolsUnderTest=[]与现行baseline.tools.min(1)不相容；现成genericAgentBaselineLoopback是检索question输出协议，不能借来当财务基线，也不能新增noop工具假装同工具集。所需最小材料及职责见附件s086-baseline-facts.json：合法零工具基线的产品/规则决定或真正新工具版设计；独立同协议/同工具无Skill执行对象与固定运行；有来源/许可、独立标签/保留样本及专业审查的基准；最后由正常授权平台操作者处理门结果和晋升。未替任何人签字、不改门槛、不因候选8/8宣称完整Audit Support。
+
+转查S010双包，实际严格系统编译均先报unknown keyword summary；只在内存诊断去掉summary后，两者输入/输出都继续因Markdown $ref无法解析失败。研究pack1.0.0/1.0.1及销售pack1.0.0/1.0.1/1.1.0的S010语义版本均仍1.0.0；新pack不等于新Skill。新不可变S010版本尚未实现，不能原地删summary或凭宽schema宣称修好：需完整S171内联契约、输入条件及I1–I9跨字段/成员/谱系验证、真实执行和独立套件。两份旧1.0.0与全部现有pack不改，实际错误、哈希、版本逐项保存。
+
+D005本批没有重建镜像：只读确认32GB vfs、当前约14.8GB空闲和仅PG/Redis/MinIO三镜像，没有等效native镜像。前轮约16GB空闲仍完整构建ENOSPC，不能从镜像逻辑大小推足够空间，确切足够峰值仍未知。只有等效完整镜像/隔离能力与probe，或可证更低峰值而保持完整边界的构建路径，才重试；不缩弱隔离、不共用服务、不申请费用，轻量测试不算D005原生链。仅清理自己的旧/tmp构建cache，证据及原Docker镜像保留。
+
+[round12附件](cloud-20261129/round12/README.md)保存原始结果和复现。原64稳定ID、工程矩阵60和200 Skill分母保持；当前可交本地评审，不可发布。没有推送/合并/部署、接真实CRM、外发、付费、改生产授权、占Mac或恢复AIDT。D003/W001角色决定、S003精确G5、S169、辅助503/uptime及真实模型仍原边界。
+
+R12构建期间新增观察KG projection/extraction的Connection terminated due to connection timeout和queue_scan_failed，连同既有uptime fetch failed原样保留，根因未验证，不因业务测试成功推导后台全部健康。最终API/Web typecheck及API lint exit0。
+
+R12最终同冻结应用标准浏览器11/11（原10回归+新D0321）、0 flaky/skipped；D032实际普通项目成员UI三种结果、三份独立原生产物各version1、同版本刷新、无项目权限管理员拒绝与PG审计已留证，11份trace和157个原PNG（含附件重复）。候选受控产品现5；原受控角色业务仍2，不相加成正式7角色。来源7运行源码+52仅规格+0未集成本地组件+5候选=64；完整0/64、真实外部0、发布0。200 Skill仍0PASS/56FAIL/28BLOCKED/116未实现。下一批：S010不可变新版本完整契约及S171复用/跨字段验证；S086合法基线协议与独立评测材料/正常操作者门流程；D032正式依赖和角色组合，不将候选扩大为官方资格。D005保留安全构建前置，资源已按隔离流程清理。
