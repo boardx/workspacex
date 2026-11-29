@@ -1,0 +1,12 @@
+{
+  "verifiedFiles": 730,
+  "mismatches": 0,
+  "exitCode": 0,
+  "traces": 38,
+  "pngs": 651,
+  "excluded": [
+    "SHA256SUMS",
+    "integrity-check.json"
+  ],
+  "scope": "Includes preserved failures plus final focused evidence; counts of artifacts are not counts of passed test cases"
+}
