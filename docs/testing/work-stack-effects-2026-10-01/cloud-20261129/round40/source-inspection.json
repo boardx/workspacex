@@ -1,0 +1,41 @@
+{
+  "frozen": "ac6c7e05b6b94183420885a57b43daa6d02cd0ca",
+  "W006": {
+    "realInput": "source-scoped knowledge sweep, captured/synthesized candidates, S003 cross-layer dedupe and S017 questions; not arbitrary free-text summary",
+    "pins": {
+      "S016": "1.0.0",
+      "S063": "1.0.0",
+      "S003": "1.0.0",
+      "S017": "1.0.0"
+    },
+    "missing": "Default toLinearGraph records skill pointers only. Spec E-stage proposed-unwired; confirmation/promotions require human UI actions, not runtime impersonation. No installed authorized executable chain or true candidate staging + gate receipt verified.",
+    "action": "No model/substitute or workflow start. No promotion, external query or permission change."
+  },
+  "PRD": "Existing native W029 document identity is workflow instanceId, exact immutable artifact version; no latest lookup or 1.1 conversion",
+  "sources": [
+    {
+      "path": "requirements/work-stack-v2/workflows/W006-knowledge-capture-loop.md",
+      "sha256": "49eb1864394c7e1b4fb496208fad5b8228d9cdfc2d67bf55dcce61084026c122"
+    },
+    {
+      "path": "apps/api/src/infrastructure/workflow/work-content-graphs.ts",
+      "sha256": "236d7e88abdb789f3b5638279955d117b47ad5253302ff1f0c4416830dcc1b68"
+    },
+    {
+      "path": "apps/api/src/application/work-content/resolve-native-prd-reference.ts",
+      "sha256": "f3a29cd54a5b2914ab6bbf20c1406c8698a6c3da7aa1b9dc978375404919f2b8"
+    },
+    {
+      "path": "apps/api/src/application/work-content/get-content-instance-output.ts",
+      "sha256": "79d0ed2983abe7a0b7e807bfe4c72bd2b6e0be3c89f6b7d7b437acb6980a30f0"
+    },
+    {
+      "path": "apps/api/src/application/work-content/read-saved-content-file.ts",
+      "sha256": "2610a9eeed413e4c3c6d7d0f82cbc2f6dbbf345d7f7a663528397ddee2051645"
+    },
+    {
+      "path": "apps/api/tests/work-content/native-prd-reference.test.ts",
+      "sha256": "f04f415ed4eb368952a6dc2b21e593df7a0ca9f7a436320aa83cbd93f3a68fd6"
+    }
+  ]
+}

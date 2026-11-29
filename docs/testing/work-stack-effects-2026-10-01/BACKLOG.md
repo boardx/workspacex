@@ -1105,3 +1105,17 @@ S067当前eval主体未注册，首要缺口是合法固定版本套件/fixtures
 D006当前W007定义未进默认图、W017deferred、W018未发布且CRM/外发未接，W002/W006默认仅记录Skill版本指针；不将其跑完冒充业务正向。D001/D007无新真实执行前置，不重跑旧替身。D005容量/隔离证据未变，未拉或构建。开发64/64=100%；受控业务正向60/64=93.75%；正式0/64=0%，goal.isComplete=false；真实外部0、发布0；200Skills口径与正式门不变。仅本地云端，未推送/合并/部署/购买/碰真实租户或Mac。
 
 R39收尾：API lint exit0（93/93 manifest、2573文件架构检查；既有debt保留）；baseline `--check` exit0、diff/check与计划check exit0。冻结后无apps/packages/evals改动，无本轮新测试服务需要回收；原R38截图/trace没有重跑或当作本轮新证据。
+
+### GOAL-64 R40 — W006真实缺口与原生PRD只读引用边界
+
+干净基线`8579c65859b531b1968201b59df507313b992547`，冻结源码`68196e5792cfed7f82104b66f5fb779574a91524`。先读W006原合同：S016/S063/S003/S017@1.0.0，真实来源捕获/综合/跨层去重/问题；默认图仍只记录Skill指针，E-stage暂存proposed-unwired，确认/晋升由真人UI直接调用并记receipt，不可运行时冒人写知识。因此未用替身跑W006，不新增D006正向。
+
+按授权转备选，新增内部`resolveNativePrdReference`：复用现有runtime判权→阶段存证→组织内精确不可变版本/文件组合哈希校验，只接documentId=原生实例ID和versionId；不查latest、不取caller body、不回退租户。拒绝统一PRD_REFERENCE_UNAVAILABLE，不含对象内容/cause/存储键。旧W029格式显式标NOT_S067_1_1，不转换、不产生readiness/审批。还未挂新HTTP、未接S064frame或真实S0671.1执行主体；独立门禁材料与原G3/G4/G5缺口保留。
+
+首次及冻结测试18/18、3文件exit0（新1综合用例+旧3文件+14审阅；不把expect计用例）。真实FsObjectStore/原生发布与读回/哈希：两份合成PDF与CSV产物不同、新客户端重开一致、其他租户/成员/不存在先拒绝且不查询内容，错版本/额外body/文件篡改统一拒绝，无读导致新增版本。Runtime判权/元数据为明确内存测试端口，非PG/RLS/浏览器或Skill全链，不增加正向计数。API lint exit0；typecheck最终见本轮收尾。[证据](cloud-20261129/round40/README.md)。baseline第一次误用系统Node24/pnpm子命令失败（外层shell0不计通过），项目既有Node22/pnpm路径重跑exit0；无改锁文件/依赖。无本轮新测试服务。
+
+开发64/64=100%，受控正向60/64=93.75%，正式0/64=0%，goal.isComplete=false；64/200分母、真实外部0、发布0保持。下一切片需真实1.1主体及精确参考格式映射/权限、隔离PG和成员入口；W006需原合同候选暂存与人类门回执和精确依赖，不以自动晋升代替。D005容量未变未拉/构建。原云端单执行者，未用Mac、推送、合并、部署、购买或接触真实账户/外部服务。
+
+R40类型检查首轮exit2：新夹具id与materializedKeys[0]两处string|undefined，修正测试收窄，保留typecheck-first-failure.log；产品源码未改，最终冻结`ac6c7e05b6b94183420885a57b43daa6d02cd0ca`替代68196e5进行复核，前冻结18/18原日志保留。
+
+R40最终收尾：修正冻结ac6c7e05上18/18 exit0、API typecheck exit0；lint此前exit0且产品未再改变。baseline/计划/diff check exit0，无新服务残留；原始类型红灯保留。

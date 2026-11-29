@@ -1,0 +1,67 @@
+{
+  "baseline": "8579c65859b531b1968201b59df507313b992547",
+  "finalFrozen": "ac6c7e05b6b94183420885a57b43daa6d02cd0ca",
+  "priorFrozen": "68196e5792cfed7f82104b66f5fb779574a91524",
+  "component": {
+    "command": "pnpm --filter @repo/api exec vitest run tests/work-content/native-prd-reference.test.ts tests/work-content/prd-file-publication.test.ts tests/work-content/prd-candidate-review.test.ts",
+    "passed": 18,
+    "files": 3,
+    "newAggregatedTestCases": 1,
+    "existingTestCases": 17,
+    "exit": 0,
+    "database": false,
+    "browser": false,
+    "realNativeFiles": true,
+    "runtimePermissionPort": "explicit in-memory test adapter"
+  },
+  "originalFailures": [
+    {
+      "step": "initial execution",
+      "reason": "environment tool ready signal arrived before execution availability; next call succeeded; no mutation"
+    },
+    {
+      "step": "baseline check",
+      "reason": "wrong default Node24/pnpm path, internal child command failed; outer shell0 not taken as pass; corrected existing Node22 path exit0"
+    },
+    {
+      "step": "typecheck first",
+      "exit": 2,
+      "reason": "two new test string|undefined values, fixed type assertions only",
+      "log": "typecheck-first-failure.log"
+    }
+  ],
+  "lint": {
+    "exit": 0,
+    "source": "68196e5792cfed7f82104b66f5fb779574a91524",
+    "changeSince": "only test non-null assertions, no product change"
+  },
+  "baselineCheck": 0,
+  "sourceDiffCheck": 0,
+  "progress": {
+    "development": [
+      64,
+      64,
+      100
+    ],
+    "controlledPositive": [
+      60,
+      64,
+      93.75
+    ],
+    "formal": [
+      0,
+      64,
+      0
+    ],
+    "isComplete": false
+  },
+  "newServices": [],
+  "newBrowserEvidence": false,
+  "fullD006": false,
+  "S067Qualification": false,
+  "typecheck": {
+    "firstExit": 2,
+    "finalExit": 0,
+    "frozenSource": "ac6c7e05b6b94183420885a57b43daa6d02cd0ca"
+  }
+}
