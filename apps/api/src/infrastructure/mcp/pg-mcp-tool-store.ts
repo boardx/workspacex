@@ -14,7 +14,7 @@ import type { DatabasePort } from "../../application/ports/database.port";
 import type { McpToolStore } from "../../application/mcp/ports";
 import { toOrgId } from "../../domain/org-id";
 
-interface ToolRow {
+export interface ToolRow {
   description: string | null;
   input_schema: Record<string, unknown> | null;
   output_schema: Record<string, unknown> | null;
@@ -61,7 +61,7 @@ export function createPgMcpToolStore(db: DatabasePort, orgId: string): McpToolSt
   };
 }
 
-function toContractTool(r: ToolRow): z.infer<typeof McpTool> {
+export function toContractTool(r: ToolRow): z.infer<typeof McpTool> {
   return {
     ...(r.description == null ? {} : { description: r.description }),
     ...(r.input_schema == null ? {} : { inputSchema: r.input_schema }),

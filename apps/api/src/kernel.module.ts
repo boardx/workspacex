@@ -360,6 +360,9 @@ import { AgentUrlImportController } from "./interface/controllers/agent-url-impo
 import { composeImportAgentFromUrlDeps } from "./infrastructure/agent-import/import-agent-from-url-composition";
 import { IMPORT_AGENT_FROM_URL_DEPS_FACTORY } from "./application/agent-import/import-agent-from-url";
 import { McpRemoteDiscoveryController } from "./interface/controllers/mcp-remote-discovery.controller";
+import { AgentToolBindingsController } from "./interface/controllers/agent-tool-bindings.controller";
+import { AGENT_TOOL_BINDINGS } from "./application/agent-tool-bindings/ports";
+import { PgAgentToolBindings } from "./infrastructure/agent/pg-agent-tool-bindings";
 import { McpServersController } from "./interface/controllers/mcp-servers.controller";
 import { composeDiscoverRemoteMcpToolsDeps } from "./infrastructure/mcp/discover-remote-mcp-tools-composition";
 import { createInMemoryMcpToolStore } from "./infrastructure/mcp/in-memory-mcp-tool-store";
@@ -1294,6 +1297,7 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     AgentUrlImportController,
     McpRemoteDiscoveryController,
     McpServersController,
+    AgentToolBindingsController,
     AgentStarterImportController,
     OfficialRoleUpgradeController,
     AgentSkillPinsController,
@@ -1414,6 +1418,7 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     ModelController,
   ],
   providers: [
+    {provide:AGENT_TOOL_BINDINGS,useFactory:(db:DatabasePort)=>new PgAgentToolBindings(db),inject:[DATABASE_PORT]},
     { provide: AI_CATALOG_ADMIN_SERVICE, useFactory: (storage: AiCatalogStorage, db: DatabasePort, identities: IdentityRepository, organizations: PlatformOrganizationRepository) => new AiCatalogAdminService(storage, db, identities, organizations), inject: [AI_CATALOG_STORAGE, DATABASE_PORT, IDENTITY_REPOSITORY, PLATFORM_ORGANIZATION_REPOSITORY] },
     { provide: AI_CATALOG_STORAGE, useFactory: (): AiCatalogStorage => ({ catalogIdempotency, catalogTargetExists, catalogAudit, catalogMarkManaged, catalogMarkPublished, catalogPublications, catalogPublicationExists, catalogEnabledOrigins, catalogLockOrganization, catalogFindEnablement, catalogRecordEnablement, catalogDefinition, catalogEntries, catalogWrite, catalogPublish, catalogDisable, readPublishedCatalogAgent, copyPublishedCatalogAgent, readPublishedCatalogSkill, copyPublishedCatalogSkill }) },
     ...enterpriseManagementProviders,
