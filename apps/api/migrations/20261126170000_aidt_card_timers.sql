@@ -1,4 +1,4 @@
-CREATE TABLE aidt_card_timers (
+CREATE TABLE IF NOT EXISTS aidt_card_timers (
   org_id text NOT NULL,
   project_id text NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   stage_id integer NOT NULL CHECK (stage_id BETWEEN 1 AND 6),
@@ -10,6 +10,7 @@ CREATE TABLE aidt_card_timers (
 );
 ALTER TABLE aidt_card_timers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE aidt_card_timers FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS aidt_card_timers_tenant ON aidt_card_timers;
 CREATE POLICY aidt_card_timers_tenant ON aidt_card_timers
   USING (org_id = current_setting('app.current_org', true))
   WITH CHECK (org_id = current_setting('app.current_org', true));
