@@ -28,10 +28,10 @@
     "originalCatalog": 64,
     "engineeringMatrix": 60,
     "runtimeRoleSourceDefinitions": 7,
-    "specOnly": 10,
+    "specOnly": 8,
     "catalogOnly": 0,
     "localBusinessComponentsNotIntegrated": 0,
-    "candidateProductSourceDefinitions": 47,
+    "candidateProductSourceDefinitions": 49,
     "controlledCandidateProductJourneys": 47,
     "historicalOrdinaryChatSamples": 7,
     "controlledBusinessJourneys": 2,
@@ -15220,9 +15220,30 @@
       "mission": "项目、成本、采购、合同、RFI、进度、风险",
       "roadmapSourceRow": 28,
       "masterSourceRow": 28,
-      "sourceState": "SPEC_ONLY",
+      "sourceState": "CANDIDATE_PRODUCT_IMPLEMENTATION",
       "localBusinessComponent": null,
-      "candidateProductDefinition": null,
+      "candidateProductDefinition": {
+        "version": "1.0.0",
+        "entry": "/work-stack/rfi",
+        "executor": {
+          "id": "work-stack/D027/rfi-revision-holds",
+          "roleRef": "D027",
+          "version": "1.0.0",
+          "sourceDigest": "91114182f0f14081d04cf0edefc05cd88d1aee93a1c201bf141e50fd2221c2e8",
+          "adapterDigest": "49fa762822fe2c8ddd834e10db69ea58b25d803c768ad1cd55fe7eff46b04c4e",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+          "kind": "repository-native-component",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL"
+        },
+        "officialAgentInstalled": false,
+        "qualifiedSkill": false,
+        "sourcePaths": [
+          "packages/contracts/src/rfi-candidates.ts",
+          "apps/api/src/infrastructure/work-content/pg-rfi-candidates.ts",
+          "apps/api/src/domain/work-content/rfi-revision-holds.ts",
+          "apps/web/app/work-stack/rfi/page.tsx"
+        ]
+      },
       "candidateProductAssessment": {
         "technicalStatus": "NOT_RUN",
         "readiness": "BLOCKED",
@@ -16440,9 +16461,30 @@
       "mission": "政策研究、受理、审批、项目评估、公共服务",
       "roadmapSourceRow": 31,
       "masterSourceRow": 31,
-      "sourceState": "SPEC_ONLY",
+      "sourceState": "CANDIDATE_PRODUCT_IMPLEMENTATION",
       "localBusinessComponent": null,
-      "candidateProductDefinition": null,
+      "candidateProductDefinition": {
+        "version": "1.0.0",
+        "entry": "/work-stack/intake",
+        "executor": {
+          "id": "work-stack/D030/public-intake-packet",
+          "roleRef": "D030",
+          "version": "1.0.0",
+          "sourceDigest": "acd652f30b0893d3980f3b19736128f577b5731589168f20ba73922f31deb670",
+          "adapterDigest": "f9c75886a47fcdbff0754aab2127e0558d8724184b180d9c00261e261fe04c23",
+          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+          "kind": "repository-native-component",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL"
+        },
+        "officialAgentInstalled": false,
+        "qualifiedSkill": false,
+        "sourcePaths": [
+          "packages/contracts/src/intake-candidates.ts",
+          "apps/api/src/infrastructure/work-content/pg-intake-candidates.ts",
+          "apps/api/src/domain/work-content/public-intake-packet.ts",
+          "apps/web/app/work-stack/intake/page.tsx"
+        ]
+      },
       "candidateProductAssessment": {
         "technicalStatus": "NOT_RUN",
         "readiness": "BLOCKED",

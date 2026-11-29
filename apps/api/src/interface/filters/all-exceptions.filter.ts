@@ -1,3 +1,5 @@
+import {ErrorCode as IntakeCandidateErrorCode} from "@repo/contracts/intake-candidates";
+import {ErrorCode as RfiCandidateErrorCode} from "@repo/contracts/rfi-candidates";
 import {ErrorCode as LoadCandidateErrorCode} from "@repo/contracts/load-candidates";
 import {ErrorCode as AssessmentCandidateErrorCode} from "@repo/contracts/assessment-candidates";
 import {ErrorCode as AllocationCandidateErrorCode} from "@repo/contracts/allocation-candidates";
@@ -522,6 +524,10 @@ function permissionReasonOf(exception: HttpException): { reasonCode?: string; cu
   if(assessmentCandidate.success)return {reasonCode:assessmentCandidate.data};
   const loadCandidate=LoadCandidateErrorCode.safeParse(raw);
   if(loadCandidate.success)return {reasonCode:loadCandidate.data};
+  const rfiCandidate=RfiCandidateErrorCode.safeParse(raw);
+  if(rfiCandidate.success)return {reasonCode:rfiCandidate.data};
+  const intakeCandidate=IntakeCandidateErrorCode.safeParse(raw);
+  if(intakeCandidate.success)return {reasonCode:intakeCandidate.data};
   const editorialCandidate=EditorialCandidateErrorCode.safeParse(raw);
   if(editorialCandidate.success)return {reasonCode:editorialCandidate.data};
   const leaseCandidate=LeaseCandidateErrorCode.safeParse(raw);

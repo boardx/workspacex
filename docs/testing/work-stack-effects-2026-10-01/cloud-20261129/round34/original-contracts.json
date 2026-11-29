@@ -1,0 +1,23 @@
+{
+  "baseline": "b64bdf37399dc4f98483a4e9f69275cf61aed17f",
+  "roles": [
+    "D027",
+    "D030"
+  ],
+  "matrixLines": [
+    "| D027 | Real Estate & Construction Expert | W054, W052, W053, W040, W036 | S141, S152, S147, S103, S010, S143, S144, S164 | RFI management; Cost estimating; Schedule analysis; Site due diligence |",
+    "| D030 | Government / Public Service Expert | W001, W042, W052, W009, W010 | S110, S111, S063, S171, S141, S112, S020, S172 | Public consultation; Permit intake; Grant review |"
+  ],
+  "sourceHashes": {
+    "requirements/work-stack-v2/DIGITALHUMAN-COMPOSITION-MATRIX.md": "0931d0405468b60e34298f998d7f739d8e7603fe5a3e8b9fd63c85af3335acd9",
+    "docs/testing/work-stack-effects-2026-10-01/roles/original-64-source.json": "fdb7b7bca7bbd9e19b2a325cd52d21401733656b568765302cc934f9f60f19cf",
+    "apps/api/src/domain/work-content/process-critical-path.ts": "dda3b65c9bfc38eb4bec7a3f32446b1237c492fed241857981aee80cd84dc0c7",
+    "apps/api/src/domain/work-content/policy-program-drafts.ts": "09f90997f7c3df658d41ba88baebed8cde6919fdc86ad85407f1d1bee37ce789",
+    "apps/api/src/domain/work-content/earned-value.ts": "3c9bcb69664c4602116ca2c0487d964c4f7882bb46c014e597ca9bd82b49bd5c"
+  },
+  "scope": "original stable roles; versioned native candidate slices, not complete original workflows or qualified Skills",
+  "distinctBusiness": {
+    "D027": "RFI question/response bound to current drawing revision and local work-package hold. Not critical path or D057 earned value.",
+    "D030": "Conditional document packet completeness, unique latest revision/rule binding and expiry/signature declarations. Not D061 policy options or D062 grant eligibility."
+  }
+}
