@@ -22,14 +22,14 @@ export function BoardColorSwatches({ label, value, disabled, onChange, testId, c
         </span>
       </Button>;
     })}
-    <label className={cn("relative inline-flex min-h-9 min-w-9 items-center justify-center gap-1.5 rounded-lg ring-1 ring-inset ring-border transition-colors focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-card", customSelected && "px-1.5", disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-accent")} title={`${label}自定义`}>
+    <label className={cn("relative grid size-9 shrink-0 place-items-center rounded-lg ring-1 ring-inset ring-border transition-colors focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-card", disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-accent")} title={`${label}自定义`}>
       <span className="sr-only">{label}自定义</span>
       <span aria-hidden="true" className="grid h-6 w-6 shrink-0 place-items-center rounded-full border border-border bg-muted text-muted-foreground" style={customSelected ? { backgroundColor: value } : undefined}>
         {!customSelected && <Palette className="h-4 w-4" />}
       </span>
-      {customSelected && <span aria-hidden="true" className="text-11 font-medium tabular-nums">{selectedValue}</span>}
       <input type="color" aria-label={`${label}自定义`} disabled={disabled} value={value} onChange={(event) => onChange(event.target.value.toUpperCase())} className="absolute inset-0 h-full w-full !min-h-0 !min-w-0 !border-0 !p-0 !m-0 cursor-pointer opacity-0 disabled:cursor-not-allowed" />
     </label>
+    {customSelected && <span aria-hidden="true" className="shrink-0 px-1 text-11 font-medium tabular-nums">{selectedValue}</span>}
   </div>;
 }
 
