@@ -1,3 +1,6 @@
+import {GovernanceCandidatesController} from './interface/controllers/governance-candidates.controller';
+import {GOVERNANCE_CANDIDATES} from './application/governance-candidates/ports';
+import {PgGovernanceCandidates} from './infrastructure/work-content/pg-governance-candidates';
 import {ControlDraftsController} from './interface/controllers/control-drafts.controller';
 import {CONTROL_DRAFTS} from './application/control-drafts/ports';
 import {PgControlDrafts} from './infrastructure/work-content/pg-control-drafts';
@@ -1302,6 +1305,7 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     McpServersController,
     AgentToolBindingsController,
     ControlDraftsController,
+    GovernanceCandidatesController,
     AgentStarterImportController,
     OfficialRoleUpgradeController,
     AgentSkillPinsController,
@@ -1422,6 +1426,7 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     ModelController,
   ],
   providers: [
+    {provide:GOVERNANCE_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgGovernanceCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:CONTROL_DRAFTS,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgControlDrafts(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:AGENT_TOOL_BINDINGS,useFactory:(db:DatabasePort)=>new PgAgentToolBindings(db),inject:[DATABASE_PORT]},
     { provide: AI_CATALOG_ADMIN_SERVICE, useFactory: (storage: AiCatalogStorage, db: DatabasePort, identities: IdentityRepository, organizations: PlatformOrganizationRepository) => new AiCatalogAdminService(storage, db, identities, organizations), inject: [AI_CATALOG_STORAGE, DATABASE_PORT, IDENTITY_REPOSITORY, PLATFORM_ORGANIZATION_REPOSITORY] },

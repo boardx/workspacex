@@ -1,3 +1,4 @@
+import {ErrorCode as GovernanceCandidateErrorCode} from "@repo/contracts/governance-candidates";
 import {ErrorCode as ControlDraftErrorCode} from "@repo/contracts/control-drafts";
 import { AidtContextErrorCode } from "@repo/contracts/aidt-run-context";
 import { CourseError as AidtCourseErrorCode } from "@repo/contracts/aidt-courses";
@@ -419,6 +420,8 @@ function permissionReasonOf(exception: HttpException): { reasonCode?: string; cu
    *
    * ⚠ 该枚举本身仍标注**未签核**（ADR-023，草案登记在 #595）。
    */
+  const governanceCandidate = GovernanceCandidateErrorCode.safeParse(raw);
+  if(governanceCandidate.success)return {reasonCode:governanceCandidate.data};
   const controlDraft = ControlDraftErrorCode.safeParse(raw);
   if(controlDraft.success)return {reasonCode:controlDraft.data};
   const elevationReview = z.enum(agentRuntime.operations.decideElevationRequest.err).safeParse(raw);

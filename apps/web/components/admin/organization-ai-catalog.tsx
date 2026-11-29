@@ -73,6 +73,7 @@ export function OrganizationAiCatalog({
           )}
         >
           {kind === "agent" && standalone ? <Button variant="outline" data-testid="control-workpaper-entry" onClick={()=>router.push("/work-stack/control-workpaper")}>控制底稿合成试运行</Button> : null}
+          {kind === "agent" && standalone ? <><Button variant="outline" data-testid="risk-register-entry" onClick={()=>router.push("/work-stack/candidates/D064")}>风险登记合成试运行</Button><Button variant="outline" data-testid="policy-options-entry" onClick={()=>router.push("/work-stack/candidates/D061")}>政策比较合成试运行</Button></> : null}
           {tabs.map((tab) => (
             <Button
               key={tab.id}

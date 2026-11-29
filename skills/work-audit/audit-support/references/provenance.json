@@ -1,0 +1,14 @@
+{
+  "inspectedAt": "2026-11-29",
+  "repository": "anthropics/financial-services",
+  "commit": "3e32c2287dcb637c184c01cc0ad82d6af7e9bb0f",
+  "artifactPath": "plugins/agent-plugins/statement-auditor/skills/audit-xls/SKILL.md",
+  "artifactSha256": "df771f6b90fc3b3d4996d5e8682ab00d4fa6f55beef308ea764b0f7a2a1c38e2",
+  "licensePath": "LICENSE",
+  "license": "Apache-2.0",
+  "licenseSha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+  "strategy": "reference-only",
+  "copied": false,
+  "implementedMethod": "Original bounded field-presence checking from WorkspaceX own S086 contract; upstream spreadsheet audit method not ported.",
+  "qualification": "PENDING; not a full professional capability"
+}
