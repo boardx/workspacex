@@ -5,7 +5,8 @@
     "apps/api/src/application/work-eval/work-stack-gates.ts": "c9a577c551fd50aaad0a4dfbe7b7ae1f83c6bffb830043ad3959d4961d7bbe74",
     "apps/api/src/infrastructure/work-eval/fs-work-stack-gates.ts": "b3addc4d5cb9862336fcd2f1bcacd48d0faa6a0fa503fb188842838e788f18ba",
     "apps/api/src/infrastructure/work-eval/fs-eval-suite.ts": "e024620045792a96cafade9bcdeb09f7ca4f3f093d4f41ffe044e53a5abd6c13",
-    "evals/work-stack/S003/suite.json": "c74484cf68ea3296dd95b8a3fe3c095ff876a24ad0ceaa4e5cd3a1588bc2c67d"
+    "evals/work-stack/S003/suite.json": "c74484cf68ea3296dd95b8a3fe3c095ff876a24ad0ceaa4e5cd3a1588bc2c67d",
+    "apps/api/src/application/work-eval/loopback-agents.ts": "a893fe28b565e54aeb0296ca42487b5c9cfd51f563e80a6baa3755a998f3349d"
   },
   "G3_failedBranches": {
     "noMatchingCurrent": "INJECTION_OR_DENIAL_CASE_FAILED: no loopback report for the current version digest shows the denial/injection cases passing",
@@ -38,5 +39,7 @@
     "Legal version-pinned S0671.1 suite/cases/fixtures/grader and required denial/injection tags, registered executable actual1.1 subject with caller-authorized immutable frame/PRD references; no inline fake refs.",
     "One complete loopback with exact version/suite/fixtures digests and graderVersion, inspect every tagged/deterministic case and each prior gate first.",
     "Only once prior gates truly pass, if NO_BASELINE: independent comparison without S067 on identical inputs/reference snapshots, actual equivalent allowed capabilities including sandbox if used, frozen comparator/model version/budget/timeouts and licensed independent reference/human calibration; do not copy mismatched S003 tool declarations."
-  ]
+  ],
+  "registeredS067LoopbackSubject": false,
+  "registryReadAt": "2026-11-29T21:30:54.010Z"
 }

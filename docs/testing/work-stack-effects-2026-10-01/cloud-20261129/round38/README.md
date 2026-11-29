@@ -17,3 +17,5 @@ G3两个FAILED分支解释见s067-branch-interpretation.json及固定源码SHA�
 或browser.sh。--no-build --pull never、独立真实测试库/对象存储、Next seed unset；Web Ready后可在另一终端运行同目录trim-completed-build-cache.py，仅清本轮已完成build的webpack缓存，守卫BUILD_ID/归属/Ready。命令/退出码/真实用例以commands-and-cases与原始summary/log为准，setup expect/多输入/截图不增case。S067审计脚本为只读，后续源变化需重新记录元组，不能沿用本时间戳。
 
 仅原云端，不占Mac、不新环境/资源、不推送合并部署、不付费、真实账户/机构/医疗/租户/CRM、不外发或代真实批准。uptime/辅助503未宣称修复。正式门与200Skills分母不清零。
+
+首次浏览器红灯：7通过/1失败/1跳过，exit1，D011运行前期待默认v2而收到前序测试显式发布的修订专用v4；未创建D011实例。v3/v4为不同输入契约的上下文修订，不能盲改版本断言。重排默认v2测试到显式发布修订定义前，保持真实目录选取/实际POST版本/权限与四审批。原失败summary/trace/截图保留。若最终正向通过，仅证明默认v2；修订发布后目录最新版本遮蔽普通草稿入口的限制仍待处理，不宣称v4草稿已验。
