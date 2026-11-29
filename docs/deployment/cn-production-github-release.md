@@ -1,5 +1,7 @@
 # 通过 GitHub 发布 WorkspaceX 中国生产环境
 
+> 当前应用发布操作以 [应用发布](../modules/deployment-release.md) 为准。以下保留旧流程及其部署记录，供追溯。
+
 中国生产只晋级 **exact 40 位 commit SHA**。GitHub Actions 是日常发布入口；生产主机不在运行时从 GitHub 补对象。
 
 ```mermaid
