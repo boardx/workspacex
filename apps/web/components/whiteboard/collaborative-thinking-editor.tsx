@@ -810,7 +810,7 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
       trigger={<button type="button" aria-hidden="true" tabIndex={-1} style={{position:"fixed",left:activeContext.x,top:activeContext.y,width:1,height:1,opacity:0,pointerEvents:"none"}}/>}
       onCloseAutoFocus={event => {
         event.preventDefault();
-        if (!document.activeElement || document.activeElement === document.body || document.activeElement.closest('[data-testid="board-tool-popover"]')) {
+        if (!document.activeElement || document.activeElement === document.body || (event.target instanceof HTMLElement && event.target.contains(document.activeElement))) {
           (activeContext.source.isConnected ? activeContext.source : chromeHost.current)?.focus({preventScroll:true});
         }
       }}>{selectionActionContent}</BoardToolPopover>}
