@@ -18,7 +18,10 @@ try {
   } else if (input.mode === 'diff') {
     parentPort?.postMessage({ result: Y.encodeStateAsUpdate(doc, input.vector) });
   } else {
-    const before=readObjects(doc);
+    // Simple commands cannot tombstone existing objects. They are already
+    // validated below and do not need a second decoded copy of the input.
+    const trackBefore = input.mode !== 'commands' || input.commands.some(command => command.type === 'delete');
+    const before=trackBefore ? readObjects(doc) : [];
     const beforeById=new Map(before.map(object=>[object.id,object]));
     let update: Uint8Array;
     if(input.mode==='compensate'){
@@ -59,7 +62,7 @@ try {
       }
       if(restoredRoutes.size)executeCommands(doc,[...restoredRoutes.keys()].map(id=>({type:'connector',id,connector:afterById.get(id)!.connector!})),'authorized-delete-undo-bounds');
       validateDocument(doc);update=Y.encodeStateAsUpdate(doc,vector);
-    }else if (input.mode === 'update') { update = prepareWhiteboardUpdate(doc, input.update); Y.applyUpdate(doc, update); if (mindmapStructureDigest(before) !== mindmapStructureDigest(readObjects(doc))) throw new Error('MINDMAP_OPERATION_REQUIRED'); }
+    }else if (input.mode === 'update') { update = prepareWhiteboardUpdate(doc, input.update); Y.applyUpdate(doc, update); }
     else if (input.mode === 'commands') {
       const vector = Y.encodeStateVector(doc);
       executeCommands(doc, input.commands, 'authorized-host-command');
@@ -68,11 +71,13 @@ try {
       const unhandled: never = input;
       throw new Error('UNSUPPORTED_VALIDATOR_MODE', { cause: unhandled });
     }
+    const after = readObjects(doc);
+    if (input.mode === 'update' && mindmapStructureDigest(before) !== mindmapStructureDigest(after)) throw new Error('MINDMAP_OPERATION_REQUIRED');
     const snapshot = Y.encodeStateAsUpdate(doc);
     if (snapshot.byteLength > WHITEBOARD_UPDATE_LIMITS.documentBytes || [...doc.store.clients.values()].reduce((n, values) => n + values.length, 0) > WHITEBOARD_UPDATE_LIMITS.documentStructs) throw new Error('LIMIT');
     const tombstones=doc.getMap('deletedObjects');
     const deletions=before.filter(object=>tombstones.get(object.id)===true).map(object=>{const item=tombstones._map.get(object.id)!;return{id:object.id,digest:digest(object),tombstone:{client:item.id.client,clock:item.id.clock}};});
-    const afterById=new Map(readObjects(doc).map(object=>[object.id,object]));
+    const afterById=new Map(after.map(object=>[object.id,object]));
     const deletionChanges=deletions.length?[...new Set([...beforeById.keys(),...afterById.keys()])].map(id=>({id,before:beforeById.has(id)?digest(beforeById.get(id)):null,after:afterById.has(id)?digest(afterById.get(id)):null})).filter(change=>change.before!==change.after):[];
     parentPort?.postMessage({ result: { snapshot, update, objectIds: [...afterById.keys()], deletions, deletionChanges } });
   }

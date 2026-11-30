@@ -55,6 +55,7 @@ vi.mock("fabric", async () => {
     setControlsVisibility(values: Record<string, boolean>) { this.controls = { ...values }; return this; }
     setCoords() {}
     getPositionByOrigin() { return new actual.Point(this.left, this.top); }
+    getRelativeCenterPoint() { return this.getPositionByOrigin(); }
     setPositionByOrigin(point: { x: number; y: number }) { this.left = point.x; this.top = point.y; }
     getBoundingRect() { return { left: this.left, top: this.top, width: this.width * this.scaleX, height: this.height * this.scaleY }; }
     getCoords() { const {left,top,width,height}=this.getBoundingRect(); return [{x:left,y:top},{x:left+width,y:top},{x:left+width,y:top+height},{x:left,y:top+height}]; }
@@ -103,7 +104,7 @@ vi.mock("fabric", async () => {
     getObjects() { return probe.objects as Array<MockObject>; }
     searchPossibleTargets() { return { target: probe.objects[0] }; }
     on(name: string, handler: (event: { target?: MockProjectedObject }) => void) { probe.handlers.set(name, handler); }
-    dispose() {} requestRenderAll() { probe.renderCalls += 1; } setDimensions() {}
+    dispose() {} requestRenderAll() { probe.renderCalls += 1; } renderAll() { probe.renderCalls += 1; } setDimensions() {}
     moveObjectTo(object: MockProjectedObject, index: number) {
       probe.moveCalls += 1;
       const current = probe.objects.indexOf(object);
@@ -496,7 +497,7 @@ describe("BoardFabricSurface", () => {
     expect(probe.clearCalls).toBe(0);
   });
 
-  it("renders a pressure-aware Fabric draft while drawing and clears it on cancel or completion", () => {
+  it("renders one pressure-aware Fabric draft per frame and clears it on cancel or completion", async () => {
     const onDrawingComplete = vi.fn();
     renderSurface({ tool: "draw-pen", onDrawingComplete });
     const pointer = (type: string, x: number, y: number, pressure: number) => {
@@ -509,6 +510,9 @@ describe("BoardFabricSurface", () => {
     probe.handlers.get("mouse:move")?.({ e: pointer("pointermove", 30, 40, .5) } as never);
     probe.handlers.get("mouse:move")?.({ e: pointer("pointermove", 60, 80, .9) } as never);
 
+    expect(probe.objects.some(object => object.data?.drawingPreview)).toBe(false);
+    await waitFor(() => expect(screen.getByTestId("board-fabric-surface")).toHaveAttribute("data-drawing-preview-segments", "2"));
+    expect(probe.primitiveKinds.filter(kind => kind === "Path")).toHaveLength(1);
     const preview = probe.objects.filter((object) => object.data?.drawingPreview);
     expect(preview).toHaveLength(1);
     expect(screen.getByTestId("board-fabric-surface")).toHaveAttribute("data-drawing-preview-segments", "2");
@@ -525,8 +529,7 @@ describe("BoardFabricSurface", () => {
 
     probe.handlers.get("mouse:down")?.({ e: pointer("pointerdown", 100, 120, .3) } as never);
     probe.handlers.get("mouse:move")?.({ e: pointer("pointermove", 140, 160, .8) } as never);
-    expect(probe.objects.some((object) => object.data?.drawingPreview)).toBe(true);
-    expect(screen.getByTestId("board-fabric-surface")).toHaveAttribute("data-drawing-preview-segments", "1");
+    await waitFor(() => expect(screen.getByTestId("board-fabric-surface")).toHaveAttribute("data-drawing-preview-segments", "1"));
     probe.handlers.get("mouse:up")?.({ e: pointer("pointerup", 140, 160, 0) } as never);
     expect(probe.objects.some((object) => object.data?.drawingPreview)).toBe(false);
     expect(screen.getByTestId("board-fabric-surface")).toHaveAttribute("data-drawing-preview-segments", "0");
@@ -537,7 +540,7 @@ describe("BoardFabricSurface", () => {
     ] });
   });
 
-  it("uses one selected appearance for both the live preview and completed stroke", () => {
+  it("uses one selected appearance for both the live preview and completed stroke", async () => {
     const onDrawingComplete = vi.fn();
     const appearance = { color: "#7C3AED", width: 1.25, opacity: .58 };
     renderSurface({ tool: "draw-pen", drawingAppearance: appearance, onDrawingComplete });
@@ -548,12 +551,21 @@ describe("BoardFabricSurface", () => {
     };
     probe.handlers.get("mouse:down")?.({ e: pointer("pointerdown", 20, 30) } as never);
     probe.handlers.get("mouse:move")?.({ e: pointer("pointermove", 60, 70) } as never);
-    expect(probe.objects.find((object) => object.data?.drawingPreview)).toMatchObject({ fill: appearance.color, strokeWidth: 0, opacity: appearance.opacity });
+    await waitFor(() => expect(probe.objects.find((object) => object.data?.drawingPreview)).toMatchObject({ fill: appearance.color, strokeWidth: 0, opacity: appearance.opacity }));
     probe.handlers.get("mouse:up")?.({ e: pointer("pointerup", 60, 70) } as never);
     expect(onDrawingComplete).toHaveBeenCalledWith({ tool: "pen", appearance, points: [
       { x: 20, y: 30, pressure: 1 },
       { x: 60, y: 70, pressure: 1 },
     ] });
+  });
+
+  it("never paints a queued drawing preview after the surface unmounts", async () => {
+    const surface = renderSurface({ tool: "draw-pen" });
+    probe.handlers.get("mouse:down")?.({ e: new MouseEvent("mousedown", { clientX: 10, clientY: 20 }) });
+    probe.handlers.get("mouse:move")?.({ e: new MouseEvent("mousemove", { clientX: 30, clientY: 40 }) });
+    surface.unmount();
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    expect(probe.objects.some(object => object.data?.drawingPreview)).toBe(false);
   });
 
   it("eraser only reports hit drawing vectors and never paints a white preview over other objects", () => {
@@ -619,7 +631,7 @@ describe("BoardFabricSurface", () => {
     ["draw-pen", "pen"],
     ["draw-marker", "marker"],
     ["draw-highlighter", "highlighter"],
-  ] as const)("uses the persisted %s style for its live preview", (tool, drawingTool) => {
+  ] as const)("uses the persisted %s style for its live preview", async (tool, drawingTool) => {
     renderSurface({ tool });
     const pointer = (type: string, x: number, y: number) => {
       const event = new MouseEvent(type, { clientX: x, clientY: y });
@@ -628,6 +640,7 @@ describe("BoardFabricSurface", () => {
     };
     probe.handlers.get("mouse:down")?.({ e: pointer("pointerdown", 10, 20) } as never);
     probe.handlers.get("mouse:move")?.({ e: pointer("pointermove", 30, 40) } as never);
+    await waitFor(() => expect(probe.objects.some((object) => object.data?.drawingPreview)).toBe(true));
     const preview = probe.objects.find((object) => object.data?.drawingPreview)!;
     expect(preview).toMatchObject({
       fill: drawingToolStyle(drawingTool).color,

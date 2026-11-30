@@ -1,7 +1,8 @@
 import {renderToString} from 'react-dom/server';
-import {cleanup,fireEvent,render,screen} from '@testing-library/react';
+import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {afterEach,expect,it,vi} from 'vitest';
 import {BoardToolPopover} from '@/components/whiteboard/board-tool-popover';
+import {scheduleBoardMenuPosition} from '@/components/whiteboard/board-menu-position';
 
 afterEach(()=>{cleanup();vi.restoreAllMocks();});
 
@@ -38,7 +39,7 @@ it.each(['便利贴样式','文字样式','外观','布局','标签与链接','�
  expect(screen.queryByRole('dialog')).toBeNull();
 });
 
-it('keeps an above submenu within a 390px viewport as its trigger moves',()=>{
+it('keeps an above submenu within a 390px viewport as its trigger moves',async()=>{
  vi.stubGlobal('innerWidth',390);
  render(<BoardToolPopover label="连接标签" placement="above" trigger={<button data-testid="trigger">Open</button>}>Content</BoardToolPopover>);
  let top=220.5;
@@ -46,7 +47,7 @@ it('keeps an above submenu within a 390px viewport as its trigger moves',()=>{
  fireEvent.click(screen.getByTestId('trigger'));
  expect(screen.getByRole('dialog')).toHaveStyle({left:'54px',top:'212.5px',maxHeight:'140.5px'});
  top=500;fireEvent(window,new Event('resize'));
- expect(screen.getByRole('dialog')).toHaveStyle({left:'54px',top:'492px',maxHeight:'420px'});
+ await waitFor(()=>expect(screen.getByRole('dialog')).toHaveStyle({left:'54px',top:'492px',maxHeight:'420px'}));
  vi.unstubAllGlobals();
 });
 
@@ -120,4 +121,21 @@ it('moves focus within enabled presets without applying changes or consuming nat
  fireEvent.keyDown(last,{key:'Home'});expect(first).toHaveFocus();
  const input=screen.getByRole('textbox');input.focus();
  expect(fireEvent.keyDown(input,{key:'ArrowLeft'})).toBe(true);expect(input).toHaveFocus();
+});
+
+
+it('coalesces positioning work until the next frame and cancels queued work on dismissal', () => {
+ const layout = vi.fn();
+ const frame = vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(41);
+ const cancelFrame = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {});
+ const scheduler = scheduleBoardMenuPosition(layout);
+ for (let update = 0; update < 12; update++) scheduler.request();
+ expect(frame).toHaveBeenCalledOnce();
+ expect(layout).not.toHaveBeenCalled();
+ frame.mock.calls[0]![0](1);
+ expect(layout).toHaveBeenCalledOnce();
+ scheduler.request();
+ scheduler.cancel();
+ expect(cancelFrame).toHaveBeenCalledWith(41);
+ expect(layout).toHaveBeenCalledOnce();
 });

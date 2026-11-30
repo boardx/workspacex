@@ -3,6 +3,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, cloneElement, isValidElement } from "react";
+import { scheduleBoardMenuPosition } from "./board-menu-position";
 import { BoardSubmenuChevron } from "./board-submenu-chevron";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -37,17 +38,19 @@ export function BoardToolPopover({ label, children, trigger, open, onOpenChange,
   const isOpen = open ?? localOpen;
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [content, setContent] = useState<HTMLDivElement | null>(null);
+  const reservedHeight = useRef<number | null>(null);
   const [anchor,setAnchor] = useState({left:16,top:80,maxHeight:0,side:'above' as 'above'|'below'|'left'|'right'});
   const update = useCallback(() => {
       if (!isOpen || !content) return;
-      const bounds = triggerRef.current?.getBoundingClientRect();
-      if (!bounds) return;
+      const trigger = triggerRef.current;
+      if (!trigger) return;
+      const bounds = trigger.getBoundingClientRect();
       const margin = 16, gap = 8;
       const width = Math.min(compact ? 208 : 320, window.innerWidth - margin * 2);
-      if (placement === "above" && triggerRef.current) window.dispatchEvent(new CustomEvent("board-inspector-space", { detail: { trigger: triggerRef.current, height: content.scrollHeight } }));
+      const contentHeight = content.scrollHeight;
       const surface = content.parentElement;
       const border = surface ? Math.max(0, surface.offsetHeight - surface.clientHeight) : 0;
-      const height = Math.min((content?.scrollHeight || 320) + border, window.innerHeight - 96);
+      const height = Math.min((contentHeight || 320) + border, window.innerHeight - 96);
       const above = Math.max(0, bounds.top - gap - 72);
       const below = Math.max(0, window.innerHeight - bounds.bottom - gap - margin);
       let side: 'above' | 'below' | 'left' | 'right' = placement;
@@ -65,9 +68,13 @@ export function BoardToolPopover({ label, children, trigger, open, onOpenChange,
         maxHeight: side === 'above' ? above : side === 'below' ? below : window.innerHeight - 88,
         side,
       };
+      if (placement === "above" && reservedHeight.current !== contentHeight) {
+        reservedHeight.current = contentHeight;
+        window.dispatchEvent(new CustomEvent("board-inspector-space", { detail: { trigger, height: contentHeight } }));
+      }
       setAnchor(previous => previous.left === next.left && previous.top === next.top && previous.maxHeight === next.maxHeight && previous.side === next.side ? previous : next);
   }, [isOpen, placement, compact, content]);
-  useLayoutEffect(update);
+  useLayoutEffect(update, [update]);
   const positioned = isOpen && anchor.maxHeight >= 2;
   useLayoutEffect(() => {
     if (!positioned || !content || content.contains(document.activeElement)) return;
@@ -81,13 +88,32 @@ export function BoardToolPopover({ label, children, trigger, open, onOpenChange,
     }
   }, [content, positioned]);
   useEffect(() => {
-    if (!isOpen || !content) return;
     const trigger = triggerRef.current;
-    let frame=0;
-    const follow = () => { update();frame=requestAnimationFrame(follow); };
-    follow();window.addEventListener("resize",update);window.addEventListener("scroll",update,true);
-    return () => {cancelAnimationFrame(frame);window.removeEventListener("resize",update);window.removeEventListener("scroll",update,true);if (placement === "above" && trigger) window.dispatchEvent(new CustomEvent("board-inspector-space", { detail: { trigger, height: 0 } }));};
-  },[isOpen,placement,content,update]);
+    if (!isOpen || !content || !trigger) return;
+    const scheduler = scheduleBoardMenuPosition(update);
+    const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(scheduler.request);
+    const layout = new MutationObserver(scheduler.request);
+    sizes?.observe(content);
+    // The inspector moves by updating its ancestors' inline placement, even
+    // when the trigger itself keeps the same size. Watch those nodes only.
+    for (let node: HTMLElement | null = trigger; node && node !== document.body; node = node.parentElement) {
+      sizes?.observe(node);
+      layout.observe(node, { attributes: true, attributeFilter: ["class", "style", "hidden"], childList: true });
+    }
+    window.addEventListener("resize", scheduler.request);
+    window.addEventListener("scroll", scheduler.request, true);
+    return () => {
+      layout.disconnect();
+      sizes?.disconnect();
+      scheduler.cancel();
+      window.removeEventListener("resize", scheduler.request);
+      window.removeEventListener("scroll", scheduler.request, true);
+      if (placement === "above" && reservedHeight.current !== null) {
+        reservedHeight.current = null;
+        window.dispatchEvent(new CustomEvent("board-inspector-space", { detail: { trigger, height: 0 } }));
+      }
+    };
+  }, [isOpen, placement, content, update]);
   const updateOpen = (next: boolean) => { setLocalOpen(next); onOpenChange?.(next); if (next) window.dispatchEvent(new CustomEvent("board-inspector-open", { detail: id })); };
   useEffect(() => { const closeOthers = (event: Event) => { if (isOpen && (event as CustomEvent<string>).detail !== id) { setLocalOpen(false); onOpenChange?.(false); } }; window.addEventListener("board-inspector-open", closeOthers); return () => window.removeEventListener("board-inspector-open", closeOthers); }, [id, isOpen, onOpenChange]);
   const cue = <BoardSubmenuChevron open={isOpen} direction={isOpen && anchor.maxHeight > 0 ? anchor.side : placement} className="absolute right-0 top-1/2 -translate-y-1/2" />;

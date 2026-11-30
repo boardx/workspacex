@@ -17,7 +17,7 @@ const fixtures = () => fixturePromise ??= loadApiFixture('tests/support/db.ts') 
 export type SoakIdentity = {userId: string; email: string; password: string; role: 'owner' | 'editor' | 'viewer'};
 /** Only identity prerequisites are seeded. Board membership and edits use real product APIs/UI.
  * Never invokes ensureDatabase/migrate/reset: the main session owns the isolated stack. */
-export async function seedBoardSoakIdentities(): Promise<SoakIdentity[]> {
+export async function seedBoardSoakIdentities(count = 50): Promise<SoakIdentity[]> {
   if (!process.env.WORKSPACEX_ISOLATION_ID || !process.env.WORKSPACEX_DB
     || process.env.WORKSPACEX_DB === 'workspacex') throw new Error('SOAK_REQUIRES_MAIN_SESSION_ISOLATED_STACK');
   const {asOwner, addOrgMember} = await fixtures();
@@ -31,7 +31,7 @@ export async function seedBoardSoakIdentities(): Promise<SoakIdentity[]> {
   const {BcryptPasswordHasher} = await loadApiFixture('src/infrastructure/auth/bcrypt-password-hasher.ts') as {BcryptPasswordHasher: new () => {hash(value: string): Promise<string>}};
   const hasher = new BcryptPasswordHasher();
   try {
-    for (let index = 0; index < 50; index++) {
+    for (let index = 0; index < count; index++) {
       const actor: SoakIdentity = {userId: `soak-${run}-${index}`, email: `soak-${run}-${index}@example.test`,
         password: `Soak-${randomBytes(24).toString('base64url')}!`, role: index === 0 ? 'owner' : index < 20 ? 'editor' : 'viewer'};
       actors.push(actor);
@@ -51,18 +51,19 @@ export async function removeBoardSoakIdentities(actors: SoakIdentity[]) {
   await asOwner(db => db.query('DELETE FROM credentials WHERE user_id=ANY($1::text[])', [ids]));
 }
 
-export async function loginBoardSoakActor(page: Page, actor: SoakIdentity) {
+export async function loginBoardSoakActor(page: Page, actor: SoakIdentity, timeout = 30_000) {
   try {
     await page.goto('/login');
     await page.getByTestId('login-email').fill(actor.email);
     await page.getByTestId('login-password').fill(actor.password);
-    const authenticated = page.waitForResponse(response => new URL(response.url()).pathname === '/auth/login' && response.request().method() === 'POST');
+    const authenticated = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/auth/login') && response.request().method() === 'POST',
+      {timeout});
     await page.getByTestId('login-submit').click();
     const response = await authenticated;
     if (!response.ok()) throw new Error('AUTHENTICATION_REJECTED');
     const session = await response.json() as {userId?: string; orgs?: string[]; sessionToken?: string};
     if (session.userId !== actor.userId || !session.orgs?.includes(FULLSTACK_E2E.orgId)) throw new Error('SOAK_AUTHENTICATED_IDENTITY_MISMATCH');
-    await page.waitForURL(/\/(?:home|projects)$/, {timeout: 30_000});
+    await page.waitForURL(/\/(?:home|projects)$/, {timeout});
     const token = await page.evaluate(key => localStorage.getItem(key), SESSION_TOKEN_STORAGE_KEY);
     if (!token || token !== session.sessionToken) throw new Error('NO_MATCHING_SESSION');
     return token;

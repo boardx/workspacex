@@ -7,7 +7,7 @@ import { BOARD_CHROME_SPACING } from "./board-chrome-spacing";
 import { BoardSubmenuChevron } from "./board-submenu-chevron";
 import { BoardShapePicker } from "./board-shape-picker";
 import { Brush, Hand, ImagePlus, MousePointer2, Type, MoreHorizontal } from "lucide-react";
-import { boardMenuPosition } from "./board-menu-position";
+import { boardMenuPosition, scheduleBoardMenuPosition } from "./board-menu-position";
 import {BoardStickyPicker} from "./board-sticky-picker";
 import {STICKY_COLOR_PRESETS} from "@repo/whiteboard-core";
 import { StickyToolPreview, ShapeToolPreview } from "./board-tool-preview";
@@ -137,28 +137,34 @@ export function BoardBottomDock({ editing=false,connectorEnabled=false,stickyCol
   useLayoutEffect(() => {
     if (!pickerOpen || !focusPicker.current) return;
     focusPicker.current = false;
-    pickerRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled):not([tabindex="-1"])')?.focus();
+    pickerRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled):not([tabindex="-1"])')?.focus({ preventScroll: true });
   }, [pickerOpen, pickerKind]);
   useLayoutEffect(() => {
     if (!pickerOpen || !pickerKind) return;
     const dock = dockRef.current;
-    const triggerId = `board-add-${pickerKind === "content" ? "more" : pickerKind}`;
-    const trigger = Array.from(dock?.querySelectorAll<HTMLElement>("[data-testid]") ?? []).find(element => element.dataset.testid === triggerId);
+    const trigger = triggerRef.current;
+    if (!dock || !trigger || !dock.contains(trigger)) return;
     const update = () => {
-      if (!dock || !trigger) return;
       const anchor = trigger.getBoundingClientRect();
       const preferredWidth = pickerKind === "connector" ? 208 : pickerKind === "text" ? 360 : 420;
-      setPickerPosition(boardMenuPosition(anchor, preferredWidth, { width: window.innerWidth, height: window.innerHeight }, 8, dock.getBoundingClientRect().top));
+      const next = boardMenuPosition(anchor, preferredWidth, { width: window.innerWidth, height: window.innerHeight }, 8, dock.getBoundingClientRect().top);
+      setPickerPosition(previous => previous.left === next.left && previous.bottom === next.bottom &&
+        previous.width === next.width && previous.maxHeight === next.maxHeight ? previous : next);
     };
     update();
-    window.addEventListener("resize", update);
-    window.addEventListener("scroll", update, true);
-    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null;
-    if (trigger) observer?.observe(trigger);
-    if (dock) observer?.observe(dock);
-    const scroller = trigger?.parentElement;
-    scroller?.addEventListener("scroll", update);
-    return () => { observer?.disconnect(); window.removeEventListener("resize", update); window.removeEventListener("scroll", update, true); scroller?.removeEventListener("scroll", update); };
+    const scheduler = scheduleBoardMenuPosition(update);
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(scheduler.request);
+    observer?.observe(trigger);
+    observer?.observe(dock);
+    window.addEventListener("resize", scheduler.request);
+    // Capture covers the horizontal dock scroller too.
+    window.addEventListener("scroll", scheduler.request, true);
+    return () => {
+      observer?.disconnect();
+      scheduler.cancel();
+      window.removeEventListener("resize", scheduler.request);
+      window.removeEventListener("scroll", scheduler.request, true);
+    };
   }, [pickerOpen, pickerKind]);
   return (
     <nav data-testid="board-creation-dock" data-board-chrome="dock" ref={dockRef} onPointerDownCapture={startToolPointer} onPointerUpCapture={finishToolPointer} onPointerCancel={cancelToolPointer} onLostPointerCapture={cancelToolPointer} onKeyDownCapture={capturePortalEvent}
@@ -176,7 +182,7 @@ export function BoardBottomDock({ editing=false,connectorEnabled=false,stickyCol
       }}
       aria-label="白板工具" style={{left:BOARD_CHROME_SPACING.edge,right:BOARD_CHROME_SPACING.edge,bottom:BOARD_CHROME_SPACING.dockBottom,maxWidth:`calc(100vw - ${BOARD_CHROME_SPACING.edge*2}px)`}} className={cn("absolute bottom-5 inset-x-4 z-30 mx-auto w-max max-w-[calc(100vw-2rem)]",editing&&"max-sm:hidden")}>
       {pickerOpen && (stickyOpen || textOpen || shapeOpen || contentOpen || connectorOpen) && (
-        <div ref={pickerRef} data-testid="board-tool-picker" data-board-chrome="tool-picker" data-picker-anchor={pickerKind} style={{ position: "fixed", bottom: pickerPosition.bottom, left: pickerPosition.left, width: pickerPosition.width, maxHeight: Math.min(320, pickerPosition.maxHeight) }} className="flex min-w-0 flex-wrap items-center justify-center gap-2 overflow-auto rounded-lg border border-border-subtle bg-card p-2 shadow-lg motion-safe:animate-in motion-safe:slide-in-from-bottom-2 motion-safe:fade-in">
+        <div ref={pickerRef} data-testid="board-tool-picker" data-board-chrome="tool-picker" data-picker-anchor={pickerKind} style={{ position: "fixed", bottom: pickerPosition.bottom, left: pickerPosition.left, width: pickerPosition.width, maxHeight: Math.min(320, pickerPosition.maxHeight) }} className="flex min-w-0 flex-wrap items-center justify-center gap-2 overflow-auto rounded-lg border border-border-subtle bg-card p-2 shadow-lg transition-none motion-safe:animate-in motion-safe:fade-in motion-safe:duration-fast motion-safe:ease-base">
           {stickyOpen ? <BoardStickyPicker color={stickyColor} variant={creationTool.variant} readOnly={readOnly} onColorChange={value=>onStickyColorChange?.(value)} onVariantChange={variant=>onCreationToolChange({kind:"sticky",variant})} onBulk={onBulkSticky}/> : textOpen ? TEXT_PRESETS.map(({ preset, label }) => (
             <button
               key={preset}

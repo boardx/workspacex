@@ -125,21 +125,23 @@ function apply(doc: Y.Doc, commands: WhiteboardCommand[]): void {
     }
     if (command.type === 'geometry') {
       if (current.connector?.route) routeGeometryIds.add(command.id);
+      const attached: Array<{ value: Y.Map<unknown>; connector: NonNullable<WhiteboardObject['connector']> }> = [];
       if (current.kind !== 'connector') for (const [id, value] of objects) {
-        if (deleted.has(id)) continue;
-        const edge = decode(id, value);
-        if (edge.connector && (edge.connector.from === command.id || edge.connector.to === command.id) && edge.locked) throw new Error('OBJECT_LOCKED');
-      }
-      item.set('geometry', structuredClone(command.geometry));
-      if (current.kind !== 'connector') for (const [id, value] of objects) {
-        if (deleted.has(id)) continue;
+        // Ordinary notes do not carry connector fallback data. Avoid decoding
+        // every note for every member of a selection being moved.
+        if (!value.has('connector') || deleted.has(id)) continue;
         const edge = decode(id, value);
         if (!edge.connector || (edge.connector.from !== command.id && edge.connector.to !== command.id)) continue;
-        const from = edge.connector.from ? decode(edge.connector.from, objects.get(edge.connector.from)!) : null;
-        const to = edge.connector.to ? decode(edge.connector.to, objects.get(edge.connector.to)!) : null;
-        const start = from ? rotatedAnchorPoint(from, edge.connector.fromAnchor ?? 'center', edge.connector.fromOffset) : edge.connector.fromPoint!;
-        const end = to ? rotatedAnchorPoint(to, edge.connector.toAnchor ?? 'center', edge.connector.toOffset) : edge.connector.toPoint!;
-        const bounds = edge.connector.route ? resolveConnectorPath({ start, end, type: edge.connector.type, route: edge.connector.route, fromAnchor: edge.connector.fromAnchor, toAnchor: edge.connector.toAnchor }).bounds : { x: Math.min(start.x, end.x), y: Math.min(start.y, end.y), width: Math.abs(end.x - start.x), height: Math.abs(end.y - start.y) };
+        if (edge.locked) throw new Error('OBJECT_LOCKED');
+        attached.push({ value, connector: edge.connector });
+      }
+      item.set('geometry', structuredClone(command.geometry));
+      for (const { value, connector } of attached) {
+        const from = connector.from ? decode(connector.from, objects.get(connector.from)!) : null;
+        const to = connector.to ? decode(connector.to, objects.get(connector.to)!) : null;
+        const start = from ? rotatedAnchorPoint(from, connector.fromAnchor ?? 'center', connector.fromOffset) : connector.fromPoint!;
+        const end = to ? rotatedAnchorPoint(to, connector.toAnchor ?? 'center', connector.toOffset) : connector.toPoint!;
+        const bounds = connector.route ? resolveConnectorPath({ start, end, type: connector.type, route: connector.route, fromAnchor: connector.fromAnchor, toAnchor: connector.toAnchor }).bounds : { x: Math.min(start.x, end.x), y: Math.min(start.y, end.y), width: Math.abs(end.x - start.x), height: Math.abs(end.y - start.y) };
         value.set('geometry', { ...bounds, width: Math.max(1, bounds.width), height: Math.max(1, bounds.height), rotation: 0 });
       }
     }

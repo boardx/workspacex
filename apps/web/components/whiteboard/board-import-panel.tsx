@@ -3,12 +3,12 @@ import { useI18n } from "@/lib/i18n/provider";
 import { WHITEBOARD_IMPORT_LIMITS } from '@repo/contracts/whiteboard-import';
 import { useId,useLayoutEffect,useRef,useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { encodeBoardBytes, decodeBoardBytes } from './board-portable-bytes';
 import { BoardImportReport, type ImportReportSnapshot } from './board-import-report';
 import { exportPortableBoard,importPortableBoard,executeWhiteboardImport,preflightWhiteboardImport,uploadWhiteboardImport } from '@/lib/live-whiteboard-import';
 
 const uuid=()=>crypto.randomUUID();
 const hex=(bytes:ArrayBuffer)=>[...new Uint8Array(bytes)].map(value=>value.toString(16).padStart(2,'0')).join('');
-const base64=(value:ArrayBuffer)=>{const bytes=new Uint8Array(value);let body='';for(let index=0;index<bytes.length;index+=8192)body+=String.fromCharCode(...bytes.subarray(index,index+8192));return btoa(body);};
 
 const extensions = { miro: ['.json', '.csv', '.zip'], mural: ['.json', '.csv', '.zip'], workspacex: ['.json'] };
 type ImportSource = keyof typeof extensions;
@@ -57,21 +57,15 @@ export function BoardImportPanel({boardId,expectedEpoch,onClose}:{boardId:string
     setStatus(() => ({ t }: ImportI18n) => t('englishCleanup.boardMenuExportBusy'));
     try {
       const result = await exportPortableBoard(boardId);
-      let decoded: string;
+      let bytes: Awaited<ReturnType<typeof decodeBoardBytes>>;
       try {
-        decoded = atob(result.contentBase64);
+        bytes = await decodeBoardBytes(result.contentBase64);
       } catch {
-        decoded = '';
-      }
-      if (!decoded || decoded.length !== result.sizeBytes) {
         setError({ exportIntegrity: true });
         setStatus(() => ({ t }: ImportI18n) => t('englishCleanup.boardMenuExportFailed'));
         return;
       }
-      const buffer = new ArrayBuffer(decoded.length);
-      const bytes = new Uint8Array(buffer);
-      for (let index = 0; index < decoded.length; index++) bytes[index] = decoded.charCodeAt(index);
-      if (hex(await crypto.subtle.digest('SHA-256', buffer)) !== result.sha256) {
+      if (!bytes.length || bytes.byteLength !== result.sizeBytes || hex(await crypto.subtle.digest('SHA-256', bytes)) !== result.sha256) {
         setError({ exportIntegrity: true });
         setStatus(() => ({ t }: ImportI18n) => t('englishCleanup.boardMenuExportFailed'));
         return;
@@ -91,10 +85,12 @@ export function BoardImportPanel({boardId,expectedEpoch,onClose}:{boardId:string
     }
   }
   async function run(){if(!file||unsupported||busy)return;if(!attempt.current||attempt.current.file!==file||attempt.current.source!==source)attempt.current={file,source,epoch:expectedEpoch,upload:uuid(),preflight:uuid(),execute:uuid()};const ids=attempt.current;const submitHadFocus=document.activeElement===submitButton.current;setBusy(true);setError('');try{
-    setStatus('正在上传并校验文件…');const bytes=await file.arrayBuffer(),sha256=hex(await crypto.subtle.digest('SHA-256',bytes));
-    if(source==='workspacex'){const result=await importPortableBoard(boardId,{requestId:ids.execute,expectedEpoch:ids.epoch,file:{sha256,sizeBytes:bytes.byteLength,contentBase64:base64(bytes)}});setReport(null);setStatus(`导入完成 · ${result.objectCount} 个对象 · ${result.assetCount} 张图片`);return;}
+    setStatus('正在上传并校验文件…');const bytes=await file.arrayBuffer();
+    const [digest, contentBase64] = await Promise.all([crypto.subtle.digest('SHA-256', bytes), encodeBoardBytes(bytes)]);
+    const sha256 = hex(digest);
+    if(source==='workspacex'){const result=await importPortableBoard(boardId,{requestId:ids.execute,expectedEpoch:ids.epoch,file:{sha256,sizeBytes:bytes.byteLength,contentBase64}});setReport(null);setStatus(`导入完成 · ${result.objectCount} 个对象 · ${result.assetCount} 张图片`);return;}
     const mime=file.name.toLowerCase().endsWith('.zip')?'application/zip':file.name.toLowerCase().endsWith('.csv')?'text/csv':'application/json';
-    const uploaded=await uploadWhiteboardImport(boardId,{requestId:ids.upload,source,fileName:file.name,mimeType:mime,sizeBytes:bytes.byteLength,sha256,contentBase64:base64(bytes)});
+    const uploaded=await uploadWhiteboardImport(boardId,{requestId:ids.upload,source,fileName:file.name,mimeType:mime,sizeBytes:bytes.byteLength,sha256,contentBase64});
     setStatus('正在预检对象与附件…');const checked=await preflightWhiteboardImport(boardId,uploaded.importId,ids.preflight);setReport({ phase: 'preflight', data: checked });
     if(!checked.executable){setStatus('预检完成，当前文件无法导入，请查看报告');return;}
     setStatus('正在写入白板…');const completed=await executeWhiteboardImport(boardId,uploaded.importId,ids.execute,ids.epoch);setReport({ phase: 'result', data: completed.report, preflight: checked });setStatus(`导入完成 · ${completed.report.counts.accepted} 个对象`);

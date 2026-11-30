@@ -3,14 +3,22 @@ import { ConsoleLogger } from '../../src/infrastructure/logging/console-logger';
 import { WorkerWhiteboardUpdateValidator, WhiteboardValidationQueue, WHITEBOARD_VALIDATOR_LIMITS } from '../../src/infrastructure/whiteboard/update-validator';
 
 const fake = vi.hoisted(() => ({
-  instances: [] as Array<{ emit: (event: string, ...args: unknown[]) => boolean; terminate: ReturnType<typeof vi.fn>; options: { resourceLimits: { maxOldGenerationSizeMb: number } } }>,
+  instances: [] as Array<{ emit: (event: string, ...args: unknown[]) => boolean; terminate: ReturnType<typeof vi.fn>;
+    options: { eval: boolean; execArgv: string[]; resourceLimits: { maxOldGenerationSizeMb: number } } }>,
+}));
+vi.mock('esbuild', () => ({
+  context: vi.fn(async () => ({
+    rebuild: async () => ({outputFiles: [{text: '/* trusted validator worker */'}]}),
+    cancel: async () => undefined,
+    dispose: async () => undefined,
+  })),
 }));
 vi.mock('node:worker_threads', async () => {
   const { EventEmitter } = await import('node:events');
   return { Worker: class extends EventEmitter {
     stdout = { resume: vi.fn() }; stderr = { resume: vi.fn() };
     terminate = vi.fn(async () => { this.emit('exit', 1); return 1; });
-    constructor(_url: unknown, readonly options: { resourceLimits: { maxOldGenerationSizeMb: number } }) { super(); fake.instances.push(this); }
+    constructor(_url: unknown, readonly options: typeof fake.instances[number]['options']) { super(); fake.instances.push(this); }
   } };
 });
 let logs: MockInstance<ConsoleLogger['error']>;
@@ -19,6 +27,10 @@ function run(validator = new WorkerWhiteboardUpdateValidator()) {
   const promise = validator.diff(new Uint8Array([0, 0]));
   work.push(promise); void promise.catch(() => undefined);
   return promise;
+}
+async function startedWorker(index = 0) {
+  await vi.waitFor(() => expect(fake.instances[index]).toBeDefined());
+  return fake.instances[index]!;
 }
 function detail() {
   expect(logs).toHaveBeenCalledTimes(1);
@@ -59,7 +71,7 @@ describe('safe validator failure diagnostics without changing admission or publi
     vi.useFakeTimers();
     const pending = run(new WorkerWhiteboardUpdateValidator(WHITEBOARD_VALIDATOR_LIMITS.timeoutMs * 2));
     const rejected = expect(pending).rejects.toMatchObject({ code: 'VALIDATOR_UNAVAILABLE' });
-    await Promise.resolve();
+    await startedWorker();
     let finishTermination!: () => void, completed = false;
     fake.instances[0]!.terminate.mockImplementation(() => new Promise<number>(resolve => { finishTermination = () => resolve(1); }));
     void pending.then(() => { completed = true; }, () => { completed = true; });
@@ -68,10 +80,11 @@ describe('safe validator failure diagnostics without changing admission or publi
     finishTermination(); await rejected;
     expect(detail()).toMatchObject({ reason: 'worker_deadline', mode: 'diff', inputBytes: 2 });
     expect(fake.instances[0]!.options.resourceLimits.maxOldGenerationSizeMb).toBe(WHITEBOARD_VALIDATOR_LIMITS.workerHeapMb);
+    expect(fake.instances[0]!.options).toMatchObject({eval: false, execArgv: ['--import', 'tsx']});
     expect(fake.instances[0]!.terminate).toHaveBeenCalledTimes(1);
   });
   it.each(['ERR_WORKER_OUT_OF_MEMORY', 'PRIVATE_DOCUMENT_SECRET'])('logs only allowlisted worker error codes: %s', async code => {
-    const pending = run(); await Promise.resolve();
+    const pending = run(); await startedWorker();
     fake.instances[0]!.emit('error', Object.assign(new Error('PRIVATE_DOCUMENT_SECRET'), { code }));
     await expect(pending).rejects.toMatchObject({ code: 'VALIDATOR_UNAVAILABLE', message: 'VALIDATOR_UNAVAILABLE' });
     expect(detail()).toMatchObject({ reason: 'worker_error', mode: 'diff', errorCode: code === 'ERR_WORKER_OUT_OF_MEMORY' ? code : 'other' });
@@ -79,19 +92,19 @@ describe('safe validator failure diagnostics without changing admission or publi
     expect(fake.instances[0]!.terminate).toHaveBeenCalledTimes(1);
   });
   it.each([0, 1])('distinguishes exit before result, including exit %s', async exitCode => {
-    const pending = run(); await Promise.resolve(); fake.instances[0]!.emit('exit', exitCode);
+    const pending = run(); await startedWorker(); fake.instances[0]!.emit('exit', exitCode);
     await expect(pending).rejects.toMatchObject({ code: 'VALIDATOR_UNAVAILABLE' });
     expect(detail()).toMatchObject({ reason: 'worker_exit', exitCode });
   });
   it.each([null, 'PRIVATE_DOCUMENT_SECRET'])('handles non-Error worker exceptions without leaking or throwing from the listener: %s', async error => {
-    const pending = run(); await Promise.resolve(); fake.instances[0]!.emit('error', error);
+    const pending = run(); await startedWorker(); fake.instances[0]!.emit('error', error);
     await expect(pending).rejects.toMatchObject({ code: 'VALIDATOR_UNAVAILABLE' });
     expect(detail()).toMatchObject({ reason: 'worker_error', errorCode: 'other' });
     expect(JSON.stringify(logs.mock.calls)).not.toContain('PRIVATE_DOCUMENT_SECRET');
   });
   it('preserves public rejection and cleanup when the diagnostic sink fails', async () => {
     logs.mockImplementation(() => { throw new Error('PRIVATE_DOCUMENT_SECRET'); });
-    const pending = run(); await Promise.resolve(); fake.instances[0]!.emit('exit', 1);
+    const pending = run(); await startedWorker(); fake.instances[0]!.emit('exit', 1);
     await expect(pending).rejects.toMatchObject({ code: 'VALIDATOR_UNAVAILABLE' });
     expect(fake.instances[0]!.terminate).toHaveBeenCalledTimes(1);
   });
@@ -101,16 +114,17 @@ describe('safe validator failure diagnostics without changing admission or publi
       geometry: { x: 0, y: 0, width: 100, height: 100, rotation: 0 },
     } }]);
     work.push(pending); void pending.catch(() => undefined);
-    await Promise.resolve(); fake.instances[0]!.emit('exit', 1);
+    await startedWorker(); fake.instances[0]!.emit('exit', 1);
     await expect(pending).rejects.toMatchObject({ code: 'VALIDATOR_UNAVAILABLE' });
     expect(detail()).toMatchObject({ reason: 'worker_exit', mode: 'commands' });
     expect(detail().inputBytes).toBeGreaterThan(2);
     expect(JSON.stringify(logs.mock.calls)).not.toMatch(/PRIVATE_DOCUMENT_SECRET|private-object|workerData|snapshot/);
   });
   it('keeps valid results and malformed-message rejection free of false unavailable diagnostics', async () => {
-    const valid = run(); await Promise.resolve(); fake.instances[0]!.emit('message', { result: new Uint8Array([0, 0]) });
+    const valid = run(); await startedWorker(); fake.instances[0]!.emit('message', { result: new Uint8Array([0, 0]) });
     await expect(valid).resolves.toEqual(new Uint8Array([0, 0]));
-    const invalid = run(); await Promise.resolve(); fake.instances[1]!.emit('message', { private: 'PRIVATE_DOCUMENT_SECRET' });
+    expect(fake.instances[0]!.options).toMatchObject({eval: true, execArgv: []});
+    const invalid = run(); await startedWorker(1); fake.instances[1]!.emit('message', { private: 'PRIVATE_DOCUMENT_SECRET' });
     await expect(invalid).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
     expect(logs).not.toHaveBeenCalled();
     for (const worker of fake.instances) expect(worker.terminate).toHaveBeenCalledTimes(1);

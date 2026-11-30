@@ -23,6 +23,9 @@ export function attachWhiteboardGateway(server: Server, deps: WhiteboardGatewayD
   const peers = new Set<Peer>();
   const admission = new WhiteboardAdmission();
   const authentication = new WhiteboardAdmission();
+  // The store and validator already admit work across boards. Only a single
+  // board's competing writes need this additional queue.
+  const writes = new WhiteboardAdmission(Number.POSITIVE_INFINITY);
   function send(ws: WebSocket, message: WhiteboardServerMessage) {
     if (ws.readyState !== ws.OPEN) return;
     if (ws.bufferedAmount > 2 * 1024 * 1024) { ws.close(1013, 'slow client'); return; }
@@ -104,11 +107,15 @@ export function attachWhiteboardGateway(server: Server, deps: WhiteboardGatewayD
               peer.presence=WhiteboardPresence.parse({...peer.presence,cursor:message.cursor,selected:message.selected,editingObjectId:message.editingObjectId ?? null,pointer:message.pointer??null,viewport,presenting:collaborationAdvances?(message.presenting??peer.presence.presenting):peer.presence.presenting,followingActorId:collaborationAdvances?(message.followingActorId===undefined?peer.presence.followingActorId:message.followingActorId):peer.presence.followingActorId,expiresAt:new Date(Date.now()+WHITEBOARD_COLLABORATION_LIMITS.presenceTtlMs).toISOString()}); presence(peer); return;
             }
             if(message.type==='restore-deletion'&&!deps.store.restoreDeletion)throw new WhiteboardCollaborationError('VALIDATOR_UNAVAILABLE');
-            const ack=message.type==='restore-deletion'?await deps.store.restoreDeletion!(principal,boardId,message):await deps.store.append(principal,boardId,{...message,update:decoded(message.update)});
-            // ACK is durability only and never advances client document state. Queue
-            // it before a potentially large catch-up diff so backpressure stays fail-closed.
-            send(ws,{type:'ack',updateId:ack.updateId,gestureId:ack.gestureId,seq:ack.seq});
-            if(!ack.replayed) {
+            // The repository already serializes a board under a row lock.
+            // Wait in the gateway before opening competing transactions, and
+            // preserve local commit order through the broadcast as well.
+            await writes.run(boardId, async () => {
+              if (ws.readyState !== ws.OPEN || peer.lifetime.signal.aborted) return;
+              const ack=message.type==='restore-deletion'?await deps.store.restoreDeletion!(principal,boardId,message):await deps.store.append(principal,boardId,{...message,update:decoded(message.update)});
+              // ACK is durability only. Publish it before any catch-up diff.
+              send(ws,{type:'ack',updateId:ack.updateId,gestureId:ack.gestureId,seq:ack.seq});
+              if (ack.replayed) return;
               for(const target of group(peer)) {
                 if(target.epoch!==ack.epoch) { fail(target.ws,'STALE_EPOCH'); continue; }
                 if(ack.seq<=target.seq) continue;
@@ -119,12 +126,16 @@ export function attachWhiteboardGateway(server: Server, deps: WhiteboardGatewayD
                 }
                 // Another gateway committed one or more sequences. Keep the old head
                 // until an authoritative state-vector diff closes the whole gap.
-                const diff=await deps.store.load(target.principal,target.boardId,Y.encodeStateVector(target.mirror));
-                if(diff.epoch!==target.epoch || diff.seq<ack.seq) throw new WhiteboardCollaborationError('STALE_EPOCH');
-                Y.applyUpdate(target.mirror,diff.update); target.seq=diff.seq;
-                send(target.ws,{type:'update',epoch:diff.epoch,seq:diff.seq,update:encoded(diff.update)});
+                try {
+                  const diff=await deps.store.load(target.principal,target.boardId,Y.encodeStateVector(target.mirror));
+                  if(diff.epoch!==target.epoch || diff.seq<ack.seq) throw new WhiteboardCollaborationError('STALE_EPOCH');
+                  if(target.ws.readyState!==target.ws.OPEN || diff.seq<=target.seq) continue;
+                  if(diff.role!==target.role || diff.archived!==target.archived) throw new WhiteboardCollaborationError(diff.archived?'ARCHIVED':'NOT_FOUND');
+                  Y.applyUpdate(target.mirror,diff.update); target.seq=diff.seq;
+                  send(target.ws,{type:'update',epoch:diff.epoch,seq:diff.seq,update:encoded(diff.update)});
+                } catch(error) { failFromError(target.ws,error); }
               }
-            }
+            }, peer.lifetime.signal);
           })).finally(()=>{waiting--;});
         });
         ws.on('error',()=>ws.close());
@@ -146,7 +157,15 @@ export function attachWhiteboardGateway(server: Server, deps: WhiteboardGatewayD
         if(state.epoch!==peer.epoch) { fail(peer.ws,'STALE_EPOCH');return; }
         if(state.role!==peer.role || state.archived!==peer.archived) { fail(peer.ws,state.archived?'BOARD_ARCHIVED':'ACCESS_REVOKED');return; }
         if(peer.ws.readyState!==peer.ws.OPEN) return;
-        if(state.seq>peer.seq) { const diff=await admission.run(current.orgId,()=>deps.store.load(current,peer.boardId,Y.encodeStateVector(peer.mirror)),peer.lifetime.signal); if(peer.ws.readyState!==peer.ws.OPEN) return; Y.applyUpdate(peer.mirror,diff.update);peer.seq=Math.max(peer.seq,diff.seq);send(peer.ws,{type:'update',epoch:diff.epoch,seq:diff.seq,update:encoded(diff.update)}); }
+        if(state.seq>peer.seq) {
+          const diff=await admission.run(current.orgId,()=>deps.store.load(current,peer.boardId,Y.encodeStateVector(peer.mirror)),peer.lifetime.signal);
+          if(peer.ws.readyState!==peer.ws.OPEN) return;
+          if(diff.epoch!==peer.epoch) { fail(peer.ws,'STALE_EPOCH'); return; }
+          if(diff.role!==peer.role || diff.archived!==peer.archived) { fail(peer.ws,diff.archived?'BOARD_ARCHIVED':'ACCESS_REVOKED'); return; }
+          if(diff.seq<=peer.seq) return;
+          Y.applyUpdate(peer.mirror,diff.update);peer.seq=diff.seq;
+          send(peer.ws,{type:'update',epoch:diff.epoch,seq:diff.seq,update:encoded(diff.update)});
+        }
       }).finally(()=>{peer.checking=false;});
     }
   },1000);

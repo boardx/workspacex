@@ -71,7 +71,22 @@ if (kind === 'arrange-label') {
   };
   commands = [left, right, connector].map(object => ({ type: 'create', object }));
 }
-executeCommands(doc,commands,'audit-seed');
+if (kind === 'performance-selection') {
+  const count = 1600;
+  commands = Array.from({ length: count }, (_, index) => ({
+    type: 'create',
+    object: {
+      ...make(`object-${index}`, 'sticky', {
+        x: 40 + (index % 40) * 190, y: 80 + Math.floor(index / 40) * 140,
+        width: 120, height: 80, rotation: 0,
+      }),
+      locked: index % 24 === 0, hidden: index % 32 === 0,
+    },
+  }));
+}
+for (let start = 0; start < commands.length; start += 500) {
+  executeCommands(doc, commands.slice(start, start + 500), `audit-seed-${start}`);
+}
 Object.assign(window,{feedbackSnapshot:()=>structuredClone(readObjects(doc))});
 function Audit(){const[selectedIds,setSelectedIds]=useState<string[]>([]),[title,setTitle]=useState('全菜单验收');const selected=useCallback((ids:string[])=>setSelectedIds(ids),[]);return <div style={{position:'fixed',left:params.has('offset')?40:0,top:params.has('offset')?70:0,width:params.has('offset')?'calc(100vw - 50px)':'100vw',height:params.has('offset')?'calc(100vh - 80px)':'100vh','--font-sans':'system-ui'} as React.CSSProperties}><CollaborativeThinkingEditor boardId={boardId} clientId="audit-browser" doc={doc} readOnly={false} role="owner" title={title} status="组件菜单验收" onTitleChange={setTitle} onSelectionChange={selected} dockExtension={<BoardOrganizeControls boardId={boardId} doc={doc} selectedIds={selectedIds} readOnly={false} onProposal={()=>{}} undo={null} onUndone={()=>{}}/>}/></div>}
 createRoot(document.getElementById('root')!).render(<Audit/>);

@@ -9,3 +9,21 @@ export function boardMenuPosition(anchor: Pick<DOMRect, 'left' | 'right' | 'top'
     maxHeight: Math.max(44, parentTop - gap - margin),
   };
 }
+
+/** Merge layout invalidations into a single measured update before the next paint. */
+export function scheduleBoardMenuPosition(update: () => void) {
+  let frame: number | null = null;
+  return {
+    request() {
+      if (frame !== null) return;
+      frame = requestAnimationFrame(() => {
+        frame = null;
+        update();
+      });
+    },
+    cancel() {
+      if (frame !== null) cancelAnimationFrame(frame);
+      frame = null;
+    },
+  };
+}

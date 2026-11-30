@@ -10,14 +10,14 @@ export function shouldHandleBoardPopoverHistory(event: KeyboardEvent, popover: H
 
 function ownsShortcut(event: KeyboardEvent, host: HTMLElement | null, allowedDialog?: HTMLElement): boolean {
   if(event.defaultPrevented || event.isComposing || event.repeat || event.altKey || !host || !(event.target instanceof Node)) return false;
-  // A previous listener can dismiss a picker and detach its focused button.
-  // The native dispatch path retains the original owner for this same event.
-  const path = event.composedPath();
-  if(!host.contains(event.target) && !path.includes(host)) return false;
   const target = event.target instanceof Element ? event.target : event.target.parentElement;
   const editable = 'input,textarea,select,[contenteditable="true"],[contenteditable=""],[contenteditable="plaintext-only"],[role="textbox"],[role="dialog"],[role="menu"],[role="listbox"]';
   const nearestEditable = target?.closest(editable);
-  return (!nearestEditable || nearestEditable === allowedDialog) &&
+  if (nearestEditable && nearestEditable !== allowedDialog) return false;
+  // A previous listener can dismiss a picker and detach its focused button.
+  // The native dispatch path retains the original owner for this same event.
+  const path = event.composedPath();
+  return (host.contains(event.target) || path.includes(host)) &&
     !path.some(node => node !== allowedDialog && node instanceof Element && node.matches(editable));
 }
 export const BOARD_TOOL_SHORTCUTS = { v: "select", h: "hand", n: "sticky", t: "text", s: "shape", p: "pen", l: "connector", e: "eraser" } as const;

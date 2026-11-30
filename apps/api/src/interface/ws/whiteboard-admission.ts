@@ -9,6 +9,7 @@ export class WhiteboardAdmission {
   private running = 0;
   private waiting = 0;
   private shared = new Map<string, Shared>();
+  constructor(private readonly concurrentSlots = 2) {}
   run<T>(tenant: string, work: () => Promise<T>, signal: AbortSignal): Promise<T> {
     if (signal.aborted) return Promise.reject(new WhiteboardCollaborationError('DEPENDENCY_UNAVAILABLE'));
     if (this.waiting >= 512 || (this.queues.get(tenant)?.length ?? 0) >= 128)
@@ -67,7 +68,7 @@ export class WhiteboardAdmission {
   }
   private drain() {
     for (const [tenant, queue] of this.queues) {
-      if (this.running >= 2) return;
+      if (this.running >= this.concurrentSlots) return;
       if (this.active.has(tenant)) continue;
       const job = queue.shift()!; this.waiting--;
       this.queues.delete(tenant);

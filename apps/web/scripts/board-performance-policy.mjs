@@ -26,6 +26,23 @@ export const percentile95 = samples => {
   if (!Array.isArray(samples) || !samples.length || samples.some(value => !Number.isFinite(value) || value < 0)) throw new Error('INVALID_PERFORMANCE_SAMPLES');
   const sorted = [...samples].sort((a, b) => a - b); return sorted[Math.ceil(sorted.length * .95) - 1];
 };
+
+/** rAF cadence measured during a gesture. It is a proxy for, not a count of, presented frames. */
+export function summarizeFrameCadence(intervals, targetHz = 60) {
+  if (!Number.isFinite(targetHz) || targetHz <= 0 || !Array.isArray(intervals) || intervals.length === 0
+    || intervals.some(value => !Number.isFinite(value) || value <= 0)) throw new Error('INVALID_FRAME_CADENCE');
+  const sorted = [...intervals].sort((a, b) => a - b);
+  const percentile = rank => sorted[Math.ceil(sorted.length * rank) - 1];
+  const frameBudgetMs = 1000 / targetHz;
+  const slowIntervals = intervals.filter(value => value > frameBudgetMs * 1.5).length;
+  return {
+    targetHz, frameBudgetMs, samples: intervals.length,
+    observedCallbackHz: intervals.length * 1000 / intervals.reduce((sum, value) => sum + value, 0),
+    p50Ms: percentile(.5), p95Ms: percentile(.95), p99Ms: percentile(.99),
+    slowIntervals, slowIntervalRate: slowIntervals / intervals.length,
+    longIntervals: intervals.filter(value => value >= 50).length,
+  };
+}
 /** Validate the producer's observed artifact; a measurement report alone never awards 9/10. */
 export function validateBoardPerformanceArtifact(report, policy, expectedSha, expectedCount) {
   const failures = [];
