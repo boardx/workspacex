@@ -275,12 +275,12 @@ function InterviewDetail({ interview, draft, update, projectId, readOnly, onBack
       {toChat && <Button type="button" size="sm" variant="outline" disabled={readOnly || !interview.original.trim()} onClick={() => {
         const result = toChat(observation
           ? `观察记录：${code}\n研究问题：${topicText || "尚未确认"}\n观察关注点：${interview.goal}\n学生观察计划：\n${interview.original}\n请帮助聚焦实际可观察的行为与情境，区分观察记录和推断，不生成受访者原话或虚构现场。`
-          : `受访者代号：${code}\n研究问题：${topicText || "尚未确认"}\n想了解：${interview.goal}\n学生提纲原稿：\n${interview.original}\n请核对提问是否中立，并指出可追问的具体经验。`);
+          : `受访者代号：${code}\n研究问题：${topicText || "尚未确认"}\n想了解：${interview.goal}\n学生提纲原稿：\n${interview.original}\n请根据已确认的研究问题和访谈目标拟订提纲。输出「### 访谈问题清单（草稿）」，每道问题单独一行，使用「- 主要问题：…」或「- 扩展问题：…」。主要问题聚焦具体经历，扩展问题用于追问原因、例外和应对方式。`);
         setStatus(result === "accepted" ? "原稿已带入输入框，请检查后发送。" : result === "occupied" ? "有未发送的聊天草稿，请先处理。" : "本步聊天尚未就绪。");
       }}>向引导师核对原稿</Button>}
       <InterviewField label={observation ? "学生采纳的观察关注点" : "学生采纳清单"} value={interview.adopted} maxLength={1000} disabled={readOnly} rows={3} onChange={adopted => record({ adopted, guideConfirmed: false })} />
       <Button type="button" size="sm" disabled={readOnly || interview.guideConfirmed || !interview.original.trim() || !interview.adopted.trim()} onClick={() => record({ guideConfirmed: true })}>{interview.guideConfirmed ? observation ? "已核对观察计划" : "已核对清单" : observation ? "确认观察关注点" : "确认此人的问题清单"}</Button>
-      {!compact && <AidtInterviewGuideExport kind={observation ? "observation" : "interview"} scopeKey={id} guide={interview.original} adoptedGuide={interview.guideConfirmed ? [code, topicText, interview.adopted].filter(Boolean).join("\n\n") : ""} />}
+      {!compact && <AidtInterviewGuideExport kind={observation ? "observation" : "interview"} scopeKey={id} guide={interview.original} adoptedGuide={interview.guideConfirmed ? interview.adopted : ""} metadata={[code, topicText].filter(Boolean).join("\n")} />}
     </section>
     </InterviewSection>
     </>}

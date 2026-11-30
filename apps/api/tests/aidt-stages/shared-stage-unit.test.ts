@@ -1,3 +1,4 @@
+import { aidtRoundConfirmation, aidtRoundDigest, aidtRoundPayload } from "@repo/contracts/aidt-workshop/aidt-round-completion";
 import { describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { operations, SaveInput, SharedStage, SourceStageRevision, StageContent, StageSummary, type AidtTimer, type SaveStageInput, type SharedStageValue } from "@repo/contracts/aidt-stages";
@@ -122,6 +123,111 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
     });
   });
   it("summary has all six stages, missing stages remain revision zero",async()=>{const f=fixture();const out=await f.service.list(actor);expect(out.items).toHaveLength(6);expect(out.items.every(r=>r.revision===0&&r.updatedAt===null)).toBe(true);});
+  it("unlocks the next stage only while the persisted confirmation matches", async () => {
+    const { service } = fixture();
+    const first = input();
+    const draft = first.content.draft;
+    const digest = await aidtRoundDigest(aidtRoundPayload(actor.projectId, 1, draft, []));
+    draft.fields.roundCompletion = aidtRoundConfirmation(actor.projectId, 1, digest);
+    await service.save(actor, first);
+    const confirmed = (await service.list(actor)).items;
+    expect(confirmed[0]).toMatchObject({ confirmed: true, unlocked: true });
+    expect(confirmed[1]).toMatchObject({ confirmed: false, unlocked: true });
+    expect(confirmed[2]).toMatchObject({ confirmed: false, unlocked: false });
+
+    const changed = input(1, 1);
+    changed.content.draft.fields = { ...draft.fields, initial: "修订后的想法" };
+    await service.save(actor, changed);
+    const stale = (await service.list(actor)).items;
+    expect(stale[0]).toMatchObject({ confirmed: false, unlocked: true });
+    expect(stale[1]).toMatchObject({ confirmed: false, unlocked: false });
+  });
+  it("invalidates a downstream confirmation pinned to a superseded revision", async () => {
+    const { service } = fixture();
+    async function saveConfirmed(stageId: number, revision: number, sourceStageRevisions: SaveStageInput["sourceStageRevisions"] = []) {
+      const value = { ...input(stageId, revision), sourceStageRevisions };
+      const draft = value.content.draft;
+      const digest = await aidtRoundDigest(aidtRoundPayload(actor.projectId, stageId, draft, sourceStageRevisions));
+      draft.fields.roundCompletion = aidtRoundConfirmation(actor.projectId, stageId, digest);
+      await service.save(actor, value);
+    }
+    await saveConfirmed(1, 0);
+    await saveConfirmed(2, 0, [{ stageId: 1, revision: 1 }]);
+    expect((await service.list(actor)).items[2]).toMatchObject({ unlocked: true });
+    await saveConfirmed(1, 1);
+    const result = (await service.list(actor)).items;
+    expect(result[0]).toMatchObject({ confirmed: true });
+    expect(result[1]).toMatchObject({ confirmed: false, unlocked: true });
+    expect(result[2]).toMatchObject({ unlocked: false });
+  });
+  it("marks a legacy downstream confirmation locked until its predecessors are confirmed", async () => {
+    const { service } = fixture();
+    const second = input(2);
+    const draft = second.content.draft;
+    const digest = await aidtRoundDigest(aidtRoundPayload(actor.projectId, 2, draft, []));
+    draft.fields.roundCompletion = aidtRoundConfirmation(actor.projectId, 2, digest);
+    await service.save(actor, second);
+
+    const result = await service.list(actor);
+    expect(result.items[0]).toMatchObject({ confirmed: false, unlocked: true });
+    expect(result.items[1]).toMatchObject({ confirmed: false, unlocked: false });
+    expect(result.reportUnlocked).toBe(false);
+    expect((await service.get(actor, 2)).stage?.content.draft).toEqual(draft);
+  });
+  it("rejects out-of-order workshop writes and requires the confirmed previous revision", async () => {
+    const { service, records } = fixture();
+    const second = input(2);
+    await expect(service.saveWorkshopStage(actor, second)).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_PREREQUISITE" });
+    const first = input();
+    const draft = first.content.draft;
+    const digest = await aidtRoundDigest(aidtRoundPayload(actor.projectId, 1, draft, []));
+    draft.fields.roundCompletion = aidtRoundConfirmation(actor.projectId, 1, digest);
+    await service.saveWorkshopStage(actor, first);
+    await expect(service.saveWorkshopStage(actor, second)).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_SOURCE_STALE" });
+    expect(records).toHaveLength(1);
+    const valid = { ...second, sourceStageRevisions: [{ stageId: 1, revision: 1 }] };
+    expect((await service.saveWorkshopStage(actor, valid)).stage.sourceStageRevisions).toEqual(valid.sourceStageRevisions);
+    expect((await service.saveWorkshopStage(actor, valid)).replayed).toBe(true);
+  });
+
+  it("reports require all six current sources and can be confirmed after saving the draft", async () => {
+    const { service } = fixture();
+    const refs: SaveStageInput["sourceStageRevisions"] = [];
+    let sixth = input(6);
+    for (let id = 1; id <= 6; id++) {
+      const value = { ...input(id), sourceStageRevisions: refs.slice(-1) };
+      const draft = value.content.draft;
+      const digest = await aidtRoundDigest(aidtRoundPayload(actor.projectId, id, draft, value.sourceStageRevisions));
+      draft.fields.roundCompletion = aidtRoundConfirmation(actor.projectId, id, digest, id === 4 || id === 5);
+      await service.saveWorkshopStage(actor, value);
+      refs.push({ stageId: id, revision: 1 });
+      if (id === 6) sixth = value;
+    }
+    const report = { markdown: "# 项目报告", sourceStageRevisions: refs };
+    const draft = { ...sixth, expectedRevision: 1, operationId: randomUUID() };
+    await expect(service.saveWorkshopStage(actor, {
+      ...draft, content: { ...draft.content, summaryReport: { ...report, sourceStageRevisions: refs.slice(0, 5) } },
+    })).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_SOURCE_STALE" });
+    await expect(service.saveWorkshopStage(actor, {
+      ...draft, content: { ...draft.content, summaryReport: report, draft: {
+        ...draft.content.draft, fields: { initial: "不能与报告一起覆盖第六步" },
+      } },
+    })).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_INVALID" });
+    await service.saveWorkshopStage(actor, { ...draft, content: { ...draft.content, summaryReport: report } });
+    const confirmed = await service.saveWorkshopStage(actor, {
+      ...draft, expectedRevision: 2, operationId: randomUUID(),
+      content: { ...draft.content, summaryReport: { ...report, confirmedAtRevision: 3 } },
+    });
+    expect(confirmed.stage.content.summaryReport?.confirmedAtRevision).toBe(3);
+    const stageEdit = await service.saveWorkshopStage(actor, {
+      ...draft, expectedRevision: 3, operationId: randomUUID(),
+      content: { ...draft.content, draft: {
+        ...draft.content.draft, fields: { initial: "第六步的记录已更新" },
+      } },
+    });
+    expect(stageEdit.stage.content.summaryReport).toEqual(confirmed.stage.content.summaryReport);
+  });
+
   it("stale revision returns authorized current and preserves prior record",async()=>{const f=fixture();await f.service.save(actor,input());await expect(f.service.save(actor,input())).rejects.toMatchObject({reasonCode:"AIDT_STAGE_REVISION_CONFLICT",current:{revision:1}});expect(f.records).toHaveLength(1);});
   it("serializes simultaneous base-zero writers, exactly one succeeds",async()=>{const f=fixture();const out=await Promise.allSettled([f.service.save(actor,input()),f.service.save({...actor,userId:"student-b"},input())]);expect(out.filter(r=>r.status==="fulfilled")).toHaveLength(1);expect(f.records).toHaveLength(1);});
   it("replays the original revision even after a newer save",async()=>{const f=fixture();const first=input();const saved=await f.service.save(actor,first);await f.service.save(actor,input(1,1));expect(await f.service.save(actor,first)).toEqual({...saved,replayed:true});expect(f.records).toHaveLength(2);});

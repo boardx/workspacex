@@ -57,8 +57,8 @@ it("freezes S6 v1 while changing S5 to v2, then displays each version separately
   expect(readAidtQuestionSnapshot(drafts[6])?.prototypeVersionId).toBe("v1");
   expect(aidtQuestionSnapshotMatches(drafts[6], drafts[5], 4)).toBe(false);
   const report = aidtUiReportMarkdown(drafts);
-  const stage5 = report.slice(report.indexOf("## 5."), report.indexOf("## 6."));
-  const stage6 = report.slice(report.indexOf("## 6."));
+  const stage5 = report.slice(report.indexOf("### 4.4 原型"), report.indexOf("### 4.5 测试"));
+  const stage6 = report.slice(report.indexOf("### 4.5 测试"), report.indexOf("### 4.6 实施"));
   expect(stage5).toContain("第5步当前原生版本引用：订座原型 / v2");
   expect(stage5).toContain("版本 ID：v2");
   expect(stage6).toContain("第6步冻结原生版本：Design ID：design；版本 ID：v1");

@@ -19,7 +19,9 @@ function GuideDecision({ interview, update }: { interview: AidtInterview; update
   if (!items.length) return <ManualGuideDecision interview={interview} update={update} />;
   const chosen = items.filter(item => item.selected).map(item => item.text.trim()).filter(Boolean).join("\n");
   return <section aria-label={observation ? "核对观察关注点" : "核对访谈问题"} className="space-y-2 text-13"><h4 className="font-semibold">{observation ? "观察关注点与计划" : "访谈问题清单"}</h4>
-    {items.map((item, i) => <div key={i} data-testid="aidt-interview-chat-question" className="flex flex-wrap items-start gap-2">
+    <ol className="list-decimal space-y-2 pl-5">
+    {items.map((item, i) => <li key={i} data-testid="aidt-interview-chat-question">
+      <div className="flex flex-wrap items-start gap-2">
       <label className="flex min-w-0 flex-1 items-start gap-2"><input type="checkbox" className="mt-1" checked={item.selected} onChange={event => {
         const selected = event.currentTarget.checked; setItems(items => items.map((value, index) => index === i ? { ...value, selected } : value));
       }} /><span>{item.text}</span></label>
@@ -27,7 +29,9 @@ function GuideDecision({ interview, update }: { interview: AidtInterview; update
       {editing === i && <label className="w-full">{observation ? "修改观察关注点" : "修改问题"}<textarea className="mt-1 w-full rounded-control border border-border bg-background p-2" maxLength={1000} value={item.text} onChange={event => {
         const text = event.currentTarget.value; setItems(items => items.map((value, index) => index === i ? { ...value, text } : value));
       }} /></label>}
-    </div>)}
+      </div>
+    </li>)}
+    </ol>
     {chosen.length > 1000 && <p role="status">请将清单整理到 1000 字以内。</p>}
     <AidtConfirmAction size="sm" disabled={interview.guideConfirmed && chosen === interview.adopted} blocker={!chosen ? (observation ? "至少勾选一个观察关注点。" : "至少勾选一道访谈问题。") : chosen.length > 1000 ? "请将清单整理到 1000 字以内。" : null} onConfirm={() => update(draft => {
       const current = readAidtInterviews(draft.fields).find(item => item.id === interview.id);

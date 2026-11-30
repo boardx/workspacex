@@ -91,7 +91,7 @@ function setup(user: string, history: { body: string }[], initial = topic) {
     assistant_text: answer(initial), source_revision: 1, requested_by: actor.userId, input_at: inputAt }] })
     .mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: history });
   const save = vi.fn().mockResolvedValue({});
-  const stages = { get: vi.fn().mockResolvedValue({ stage }), save, getRevision: vi.fn() } as unknown as AidtStagesService;
+  const stages = { get: vi.fn().mockResolvedValue({ stage }), saveWorkshopStage: save, getRevision: vi.fn() } as unknown as AidtStagesService;
   return { query, save, stages, session: { query } as TenantSession };
 }
 describe('S1 teacher-only attribution through real PostgreSQL callers with synthetic ports', () => {

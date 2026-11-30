@@ -198,7 +198,12 @@ it("closes an open exact-snapshot preview when the periodic bound-source check l
   const button = await screen.findByRole("button", { name: "预览与打印迭代原型" });
   vi.useFakeTimers();
   try {
-    fireEvent.click(button); await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    fireEvent.click(button);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+      // The first authorization read also uses native WebCrypto.
+      for (let attempt = 0; attempt < 100 && !mocks.preview.mock.calls.length; attempt++) await waitForNativeCrypto(5);
+    });
     expect(mocks.preview).toHaveBeenCalledOnce(); const options = mocks.preview.mock.calls[0]![2]; expect(options.isCurrent()).toBe(true);
     mocks.sources.mockImplementation(async value => ({ lineage: value.lineage, items: [], restricted: true }));
     await act(async () => {

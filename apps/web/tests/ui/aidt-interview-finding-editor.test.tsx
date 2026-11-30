@@ -16,7 +16,7 @@ vi.mock("@/features/aidt/lib/aidt-research-materials", async original => ({ ...a
 
 const id = "15c7b5e2-9d0e-4b10-bc47-000000000001";
 const siblingId = "15c7b5e2-9d0e-4b10-bc47-000000000002";
-const interview: AidtInterview = { id, version: 1, code: "U01", topicRevision: 1, topic: "午休选饮料", goal: "了解实际选择", original: "你上次怎么选？", adopted: "上次选择经过？", guideConfirmed: true,
+const interview: AidtInterview = { id, version: 1, code: "U01", participantRole: "办公室的项目经理", topicRevision: 1, topic: "午休选饮料", goal: "了解实际选择", original: "你上次怎么选？", adopted: "上次选择经过？", guideConfirmed: true,
   consent: { notes: true, audio: false, photos: false, observedAt: "2026-11-22T01:00:00.000Z" } };
 const photo: AidtResearchMaterialReference = { projectId: "qa", artifactId: "photo-u01", runId: "run", versionId: "v1", name: "U01现场.png", mime: "image/png", sha256: "a".repeat(64), bytes: 2 };
 const receipt: AidtMaterialReceipt = { projectId: "qa", artifactId: photo.artifactId, runId: "run", name: photo.name, sha256: photo.sha256, bytes: photo.bytes, duplicateAction: "use-existing" };
@@ -89,6 +89,7 @@ it("requires explicit photo consent, binds verified uploaded bytes to this inter
   expect(mocks.read).toHaveBeenCalledWith(expect.objectContaining({ projectId: "qa" }), receipt);
   expect(readAidtInterviewPhoto(latest, readAidtInterviews(latest.fields)[1]!, "qa")).toBeUndefined();
   expect(screen.getByTestId("aidt-interview-output")).toHaveTextContent("U01现场.png");
+  expect(screen.getByTestId("aidt-interview-output").querySelector("figcaption")).toHaveTextContent("办公室的项目经理");
   const saved = JSON.parse(JSON.stringify(latest)); view.unmount(); render(<Host draft={saved} />);
   expect(await editor().findByRole("img", { name: "U01 的授权访谈照片" })).toHaveAttribute("src", "blob:verified-photo");
   fireEvent.click(editor().getByRole("button", { name: "移除照片" }));

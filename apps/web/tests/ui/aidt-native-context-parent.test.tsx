@@ -27,7 +27,7 @@ vi.mock("@/components/project/project-resource-section", () => ({
   projectResourceHref: (_kind: string, id: string, project: string) => `/studio/board/${id}?projectId=${project}`,
 }));
 
-vi.mock("@/features/aidt/lib/live-aidt-stages", async original => ({...await original<typeof import("@/features/aidt/lib/live-aidt-stages")>(),readAidtStage:mocks.read,readAidtStageRevision:mocks.readRevision,saveAidtStage:mocks.save}));
+vi.mock("@/features/aidt/lib/live-aidt-stages", async original => ({...await original<typeof import("@/features/aidt/lib/live-aidt-stages")>(),readAidtStage:mocks.read,readAidtStageRevision:mocks.readRevision,saveAidtStage:mocks.save,listAidtStages:async()=>({items:[]})}));
 const drafts=emptyAidtUiDrafts();
 function saved(stageId:number,revision:number,fields:Record<string,string>={},sourceStageRevisions:{stageId:number;revision:number}[]=[]){return SharedStage.parse({projectId:"p",stageId,revision,content:{schemaVersion:1,draft:{...drafts[stageId]!,fields}},sourceStageRevisions,updatedBy:"student",updatedAt:"2026-11-16T00:00:00Z"});}
 beforeEach(()=>{vi.clearAllMocks();mocks.search="history=1&tool=chat";mocks.list.mockResolvedValue({items:[]});});

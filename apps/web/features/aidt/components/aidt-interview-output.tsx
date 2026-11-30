@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { previewAidtPdf } from "../lib/aidt-print-preview";
 import type { AidtUiStageDraft } from "../lib/aidt-ui-drafts";
 import { getAidtInterviewFinding, hasAidtInterviewFinding, isAidtInterviewConfirmed, isAidtObservation, readAidtInterviews, readAidtInterviewTranscript, readAidtInterviewMaterials, readAidtInterviewPhoto } from "../lib/aidt-interviews";
-import { AidtInterviewGuideExport } from "./aidt-interview-guide-export";
+import { AidtInterviewGuideExport, AidtInterviewQuestionList } from "./aidt-interview-guide-export";
 
 import type { AidtImageAttachmentState } from "./aidt-image-attachment-picker";
 import { AidtResearchMaterialPreview } from "./aidt-research-material";
@@ -52,8 +52,8 @@ export function AidtInterviewOutput({ projectId, entityId, draft, frozenSourceId
     {frozenSourceId && !frozenPhoto && (frozenSource ? <AidtResearchMaterialPreview projectId={projectId} reference={frozenSource} quote={quote} /> : <p role="alert">此访谈版本无法查看该原件。</p>)}
     <section data-testid="aidt-interview-question-list" className="space-y-2"><h4 className="font-medium">{observation ? "观察计划与关注点" : "访谈问题清单"}</h4>
       <p className="text-12 text-muted-foreground">{interview.guideConfirmed ? "学生已确认" : "草稿"}</p>
-      {interview.adopted ? <ol className="list-decimal space-y-2 pl-5 text-13">{interview.adopted.split(/\n+/).filter(Boolean).map((item, index) => <li key={index}>{item}</li>)}</ol> : <p className="text-13 text-muted-foreground">{observation ? "尚无已采纳的观察计划。" : "尚无问题清单。"}</p>}
-      {interview.guideConfirmed && <AidtInterviewGuideExport kind={observation ? "observation" : "interview"} scopeKey={entityId} guide={interview.original} adoptedGuide={[interview.code, interview.topic, interview.adopted].filter(Boolean).join("\n\n")} />}
+      <AidtInterviewQuestionList adopted={interview.adopted} observation={observation} />
+      {interview.guideConfirmed && <AidtInterviewGuideExport kind={observation ? "observation" : "interview"} scopeKey={entityId} guide={interview.original} adoptedGuide={interview.adopted} metadata={[interview.code, interview.topic].filter(Boolean).join("\n")} />}
     </section>
     <section data-testid="aidt-interview-finding" className="space-y-2 border-t border-border pt-4">
       <article ref={printable} className="space-y-3 rounded-lg border border-border bg-card p-3">
@@ -65,6 +65,7 @@ export function AidtInterviewOutput({ projectId, entityId, draft, frozenSourceId
         {photo ? <figure className="rounded-md bg-muted/30 p-2">
           <AidtResearchMaterialPreview projectId={projectId} reference={photo.reference}
             alt={`${interview.code} 的授权${subject}照片`} onImageState={onImageState} />
+          {interview.participantRole && <figcaption className="mt-2 break-words text-center text-13">{interview.participantRole}</figcaption>}
         </figure> : <p className="rounded-md border border-dashed border-border px-3 py-2 text-12 text-muted-foreground">
           暂无授权照片。
         </p>}

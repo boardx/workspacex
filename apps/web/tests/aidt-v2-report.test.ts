@@ -21,6 +21,14 @@ it("reports problem provenance, valid none, classification and frozen learning w
   drafts[6]!.fields = { questionSnapshot: snapshot.serialized, understandingChangeStatus: "unchanged", afterTestBelief: "暂未改变", understandingEvidence: "纸面测试记录T1待核对", returnStep: "2", returnReason: "尚不理解时间差异", nextAction: "补访赶课者", reflectionConfirmed: "true" };
   drafts[5]!.fields.verificationQuestion = "后来另一个问题";
   const report = aidtUiReportMarkdown(drafts);
+  expect(report.match(/^## .+$/gm)).toEqual([
+    "## 一、项目背景",
+    "## 二、团队介绍",
+    "## 三、用户与问题",
+    "## 四、项目过程",
+    "## 五、成果与影响",
+    "## 六、团队反思",
+  ]);
   for (const value of ["目前只是猜测", "暂无", "最容易实现", "最有趣", "小杯可以低成本尝试", "用户如何理解服务？", "第5步 V2", "补访赶课者", "暂未改变"]) expect(report).toContain(value);
   expect(report).not.toContain("旧分支的隐藏发现"); expect(report).not.toContain('"schemaVersion":'); expect(report).not.toContain('"idea-a":');
   expect(drafts[6]!.fields.newVersion).toBeUndefined();

@@ -20,10 +20,11 @@ function restoreDialogOpener(event: Event, target: HTMLElement | null) {
   if (target?.isConnected && !target.matches(":disabled") && !target.closest("[inert]")) target.focus({ preventScroll: true });
 }
 
-export interface InterviewDetails { displayName: string; tags: string[]; kind?: AidtInterview["kind"] }
+export interface InterviewDetails { displayName: string; participantRole?: string; tags: string[]; kind?: AidtInterview["kind"] }
 export function InterviewCardEditor({ record, knownTags, close, save, source, returnFocusTo }: { returnFocusTo?: HTMLElement | null; source?: string; record?: AidtInterview; knownTags: Map<string, number>; close: () => void; save: (details: InterviewDetails) => void | Promise<boolean> }) {
   const [opener] = React.useState<HTMLElement | null>(() => returnFocusTo ?? (typeof document !== "undefined" && document.activeElement instanceof HTMLElement ? document.activeElement : null));
   const [name, setName] = React.useState(record?.displayName ?? "");
+  const [role, setRole] = React.useState(record?.participantRole ?? "");
   const [tags, setTags] = React.useState<readonly string[]>(record?.tags ?? []);
   const [draftTag, setDraftTag] = React.useState("");
   const [busy, setBusy] = React.useState(false);
@@ -37,6 +38,7 @@ export function InterviewCardEditor({ record, knownTags, close, save, source, re
     setFailed(false);
     try {
       const saved = save({ displayName: name.trim(), tags: [...commitDraft(tags, draftTag, interviewTagsLimit)],
+        ...(!observation && (role.trim() || record?.participantRole) ? { participantRole: role.trim() } : {}),
         ...(record ? record.kind ? { kind: record.kind } : {} : { kind }),
       });
       if (saved && !await saved) setFailed(true);
@@ -49,6 +51,7 @@ export function InterviewCardEditor({ record, knownTags, close, save, source, re
     <form className="space-y-5" onSubmit={submit}>
       {!record && <fieldset disabled={busy} className="space-y-2"><legend className="text-13 font-medium">研究方式</legend><div className="flex gap-5"><label className="flex items-center gap-2 text-13"><input type="radio" name="aidt-research-kind" value="interview" checked={!observation} onChange={() => setKind("interview")} />访谈</label><label className="flex items-center gap-2 text-13"><input type="radio" name="aidt-research-kind" value="observation" checked={observation} onChange={() => setKind("observation")} />观察</label></div></fieldset>}
       <label className="block text-13 font-medium">{observation ? "观察对象或情境名称" : "受访者姓名或化名"}<input className="mt-2 w-full rounded-control border border-border bg-background px-3 py-2" value={name} maxLength={80} placeholder={observation ? "例如：午间排队取餐" : "例如：小林"} onChange={event => setName(event.target.value)} /></label>
+      {!observation && <label className="block space-y-2 text-13 font-medium">受访者角色<Input value={role} maxLength={80} placeholder="例如：办公室的项目经理" onChange={event => setRole(event.currentTarget.value)} /></label>}
       {source && <div className="text-13"><p className="font-medium">来源研究问题</p><p>{source}</p></div>}
       {knownTags.size > 0 && <div role="group" aria-label="已有标签" className="flex flex-wrap gap-2">{[...knownTags.keys()].map(tag => {
         const selected = hasTag(tags, tag);

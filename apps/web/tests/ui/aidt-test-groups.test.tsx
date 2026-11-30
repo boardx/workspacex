@@ -65,13 +65,13 @@ it("pins the test version and preserves its Chat identity through rename and del
   const link = await screen.findByRole("link", { name: "打开测试 午休组" });
   const address = link.getAttribute("href");
   expect(address).toMatch(/^\/aidt\/project\?step=6&entity=[0-9a-f-]+$/);
-  fireEvent.click(screen.getByRole("button", { name: "编辑" }));
+  fireEvent.click(screen.getByRole("button", { name: "改名与标签" }));
   const edit = within(screen.getByRole("dialog", { name: "编辑测试卡" }));
   fireEvent.change(edit.getByLabelText("测试名称"), { target: { value: "午休再测" } });
   fireEvent.click(edit.getByRole("button", { name: "保存修改" }));
   fireEvent.click(screen.getByRole("button", { name: "保存测试列表" }));
   expect(await screen.findByRole("link", { name: "打开测试 午休再测" })).toHaveAttribute("href", address);
-  fireEvent.click(screen.getByRole("button", { name: "删除" }));
+  fireEvent.click(screen.getByRole("button", { name: "删除卡片" }));
   fireEvent.click(within(screen.getByRole("dialog", { name: "删除测试卡？" })).getByRole("button", { name: "确认删除" }));
   expect(within(screen.getByRole("list", { name: "测试卡片" })).queryByRole("listitem")).toBeNull();
   expect(screen.getByText("已移除（1）")).toBeInTheDocument();

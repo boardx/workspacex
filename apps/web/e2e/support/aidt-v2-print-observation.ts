@@ -12,13 +12,13 @@ export type NativeAidtPrintObservation = {
 };
 
 /** Observe the real isolated print document. Never replace print(), network, or file delivery. */
-export async function observeAidtNativePrint(page: Page, captureDocuments = false): Promise<void> {
-  await page.evaluate(captureDocuments => {
+export async function observeAidtNativePrint(page: Page, captureDocuments = false, frameTestId?: string): Promise<void> {
+  await page.evaluate(({ captureDocuments, frameTestId }) => {
     const state = window as typeof window & { __aidtV2Prints?: NativeAidtPrintObservation[]; __aidtV2PrintObserver?: MutationObserver };
     state.__aidtV2PrintObserver?.disconnect();
     state.__aidtV2Prints = [];
     const attach = (frame: HTMLIFrameElement) => {
-      if (frame.title !== "研究报告 PDF" || !frame.contentWindow) return;
+      if (!frame.contentWindow) return;
       frame.contentWindow.addEventListener("beforeprint", () => {
         const doc = frame.contentDocument;
         if (!doc) return;
@@ -41,13 +41,16 @@ export async function observeAidtNativePrint(page: Page, captureDocuments = fals
           imagesLoaded: images.length > 0 && images.every(image => image.complete && image.naturalWidth > 0), event: "beforeprint", ...(printableHtml ? { printableHtml } : {}) });
       }, { once: true });
     };
+    const frameSelector = frameTestId ? `iframe[data-testid="${CSS.escape(frameTestId)}"]` : 'iframe[title="研究报告 PDF"]';
     state.__aidtV2PrintObserver = new MutationObserver(records => {
       for (const record of records) for (const node of record.addedNodes) {
-        if (node instanceof HTMLIFrameElement) attach(node);
+        if (!(node instanceof HTMLElement)) continue;
+        if (node instanceof HTMLIFrameElement && node.matches(frameSelector)) attach(node);
+        node.querySelectorAll<HTMLIFrameElement>(frameSelector).forEach(attach);
       }
     });
     state.__aidtV2PrintObserver.observe(document.body, { childList: true });
-  }, captureDocuments);
+  }, { captureDocuments, frameTestId });
 }
 
 export async function readAidtNativePrints(page: Page): Promise<NativeAidtPrintObservation[]> {

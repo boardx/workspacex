@@ -1,3 +1,4 @@
+import { readAidtWorkshopProgress, runAidtStageSave } from "./save-workflow";
 import { type AidtTimerAction } from "@repo/contracts/aidt-stages";
 import { transitionAidtTimer } from "./timer";
 import { AIDT_BRAINSTORM_PREFIX, AIDT_BRAINSTORM_SELECTION_FIELD, readAidtBrainstorm, readAidtBrainstormSelection, readAidtBrainstorms } from "@repo/contracts/aidt-brainstorm";
@@ -83,109 +84,188 @@ export class AidtStagesService {
       return {stage};
     });
   }
-  list(actor:StageActor) { return this.access(actor,false,async(tx,d)=>({items:await Promise.all([1,2,3,4,5,6].map(async stageId=>{const v=unwrap(await tx.current(stageId),d);return {stageId,revision:v?.revision??0,updatedBy:v?.updatedBy??null,updatedAt:v?.updatedAt??null};}))})); }
+  list(actor: StageActor) {
+    return this.access(actor, false, async (tx, decision) => {
+      const ids = [1, 2, 3, 4, 5, 6];
+      const stages: Record<number, SharedStageValue> = {};
+      for (const stageId of ids) {
+        const stage = unwrap(await tx.current(stageId), decision);
+        if (stage) stages[stageId] = stage;
+      }
+      const { completed, unlocked } = await readAidtWorkshopProgress(stages);
+      return {
+        reportUnlocked: unlocked.has(7),
+        items: ids.map(stageId => {
+          const stage = stages[stageId];
+          return {
+            stageId,
+            revision: stage?.revision ?? 0,
+            updatedBy: stage?.updatedBy ?? null,
+            updatedAt: stage?.updatedAt ?? null,
+            confirmed: completed.has(stageId),
+            unlocked: unlocked.has(stageId),
+          };
+        }),
+      };
+    });
+  }
   history(actor:StageActor,stageId:number,beforeRevision?:number,limit=20) {
     const parsed=operations.history.in.safeParse({projectId:actor.projectId,stageId,beforeRevision,limit}); if(!parsed.success) throw new AidtStageError("AIDT_STAGE_INVALID");
     return this.access(actor,false,async(tx,d)=>{const rows=unwrap(await tx.history(stageId,beforeRevision,limit+1),d); const items=rows.slice(0,limit);return {items,nextBeforeRevision:rows.length>limit?items.at(-1)!.revision:null};});
   }
-  save(actor:StageActor,raw:SaveStageInput) {
+  saveWorkshopStage(actor: StageActor, input: SaveStageInput) {
+    return this.save(actor, input, true);
+  }
+
+  save(actor:StageActor,raw:SaveStageInput, ordered = false) {
     if(isStageRequestTooLarge(raw)) throw new AidtStageError("AIDT_STAGE_TOO_LARGE");
     const parsed=SaveInput.safeParse({...raw,projectId:actor.projectId}); if(!parsed.success) throw new AidtStageError("AIDT_STAGE_INVALID");
     const input=parsed.data; const key=stageRequestKey(input);
-    return this.access(actor,true,async(tx,d)=>{
-      const receipt=unwrap(await tx.receipt(input.operationId),d);
-      if(receipt) {if(receipt.requestKey!==key) throw new AidtStageError("AIDT_STAGE_OPERATION_CONFLICT");return {stage:receipt.stage,replayed:true};}
-      const current=unwrap(await tx.current(input.stageId),d);
-      if((current?.revision??0)!==input.expectedRevision) throw new AidtStageError("AIDT_STAGE_REVISION_CONFLICT",current);
-      for(const source of input.sourceStageRevisions) if(!await tx.hasRevision(source.stageId,source.revision)) throw new AidtStageError("AIDT_STAGE_INVALID");
-      if (input.stageId === 4) {
-        const { fields, ideas } = input.content.draft;
-        const definitions = new Map<number, SharedStageValue>();
-        const getDefinition = async (revision: number) => {
-          const cached = definitions.get(revision);
-          if (cached) return cached;
-          if (!tx.revision) throw new AidtStageError("AIDT_STAGE_UNAVAILABLE");
-          const source = unwrap(await tx.revision(3, revision), d);
-          if (!source || source.projectId !== actor.projectId || source.stageId !== 3 || source.revision !== revision) throw new AidtStageError("AIDT_STAGE_INVALID");
-          definitions.set(revision, source);
-          return source;
-        };
-        const sessions = readAidtBrainstorms(fields);
-        const prior = current?.content.draft.fields ?? {};
-        const candidateIds = sessions.flatMap(session => session.candidates);
-        if (Object.keys(fields).filter(key => key.startsWith(AIDT_BRAINSTORM_PREFIX)).length !== sessions.length
-          || Object.keys(prior).some(key => key.startsWith(AIDT_BRAINSTORM_PREFIX) && !fields[key])
-          || new Set(candidateIds).size !== candidateIds.length
-          || candidateIds.some(id => !ideas.some(idea => idea.id === id))
-          || fields[AIDT_BRAINSTORM_SELECTION_FIELD] && !readAidtBrainstormSelection(input.content.draft)) throw new AidtStageError("AIDT_STAGE_INVALID");
-        for (const session of sessions) {
-          const existing = readAidtBrainstorm(prior, session.id);
-          if (existing) {
-            if (stageRequestKey(existing.source) !== stageRequestKey(session.source)
-              || existing.method !== session.method || existing.count !== session.count
-              || !existing.candidates.every((id, index) => session.candidates[index] === id)) throw new AidtStageError("AIDT_STAGE_INVALID");
-          } else {
-            const definition = await getDefinition(session.source.revision);
-            if (!isAidtConfirmedHmwSource(definition, session.source)) throw new AidtStageError("AIDT_STAGE_INVALID");
+    const report = input.content.summaryReport;
+    const previousReport = (current: SharedStageValue | null) => input.reportEntityId
+      ? current?.content.reports?.[input.reportEntityId]
+      : current?.content.summaryReport;
+    const writesReport = (current: SharedStageValue | null) => Boolean(
+      report && stageRequestKey(report) !== stageRequestKey(previousReport(current)),
+    );
+    return this.access(actor,true,(tx,d)=>runAidtStageSave({
+      readReceipt: async () => {
+        const receipt = unwrap(await tx.receipt(input.operationId), d);
+        if (!receipt) return null;
+        if (receipt.requestKey !== key) throw new AidtStageError("AIDT_STAGE_OPERATION_CONFLICT");
+        return { stage: receipt.stage, replayed: true };
+      },
+      readCurrent: async () => {
+        const current = unwrap(await tx.current(input.stageId), d);
+        if ((current?.revision ?? 0) !== input.expectedRevision) throw new AidtStageError("AIDT_STAGE_REVISION_CONFLICT", current);
+        return current;
+      },
+      validatePrerequisites: async current => {
+        if (!ordered) return;
+        const candidateReport = report && writesReport(current) ? report : undefined;
+        const target = candidateReport ? 7 : input.stageId;
+        if (target === 1) return;
+        const stages: Record<number, SharedStageValue> = {};
+        for (let id = 1; id < target; id++) {
+          const stage = id === input.stageId ? current : unwrap(await tx.current(id), d);
+          if (stage) stages[id] = stage;
+        }
+        const { unlocked } = await readAidtWorkshopProgress(stages);
+        if (!unlocked.has(target)) throw new AidtStageError("AIDT_STAGE_PREREQUISITE");
+        const references = candidateReport?.sourceStageRevisions ?? input.sourceStageRevisions;
+        if (!candidateReport && !references.some(ref => ref.stageId === target - 1)) {
+          throw new AidtStageError("AIDT_STAGE_SOURCE_STALE");
+        }
+        if (candidateReport && references.length !== target - 1) throw new AidtStageError("AIDT_STAGE_SOURCE_STALE");
+        for (const reference of references) {
+          const stage = stages[reference.stageId];
+          if (stage?.revision === reference.revision) continue;
+          // Report saves advance the stage-six revision without changing the learning record.
+          if (candidateReport && stage?.stageId === 6 && tx.revision
+            && previousReport(current)?.sourceStageRevisions.some(ref => ref.stageId === 6 && ref.revision === reference.revision)) {
+            const source = unwrap(await tx.revision(6, reference.revision), d);
+            if (source && stageRequestKey(source.content.draft) === stageRequestKey(stage.content.draft)
+              && stageRequestKey(source.sourceStageRevisions) === stageRequestKey(stage.sourceStageRevisions)) continue;
+          }
+          throw new AidtStageError("AIDT_STAGE_SOURCE_STALE");
+        }
+      },
+      validateSources: async () => {
+        for(const source of input.sourceStageRevisions) if(!await tx.hasRevision(source.stageId,source.revision)) throw new AidtStageError("AIDT_STAGE_INVALID");
+      },
+      validateContent: async current => {
+        if (input.stageId === 4) {
+          const { fields, ideas } = input.content.draft;
+          const definitions = new Map<number, SharedStageValue>();
+          const getDefinition = async (revision: number) => {
+            const cached = definitions.get(revision);
+            if (cached) return cached;
+            if (!tx.revision) throw new AidtStageError("AIDT_STAGE_UNAVAILABLE");
+            const source = unwrap(await tx.revision(3, revision), d);
+            if (!source || source.projectId !== actor.projectId || source.stageId !== 3 || source.revision !== revision) throw new AidtStageError("AIDT_STAGE_INVALID");
+            definitions.set(revision, source);
+            return source;
+          };
+          const sessions = readAidtBrainstorms(fields);
+          const prior = current?.content.draft.fields ?? {};
+          const candidateIds = sessions.flatMap(session => session.candidates);
+          if (Object.keys(fields).filter(key => key.startsWith(AIDT_BRAINSTORM_PREFIX)).length !== sessions.length
+            || Object.keys(prior).some(key => key.startsWith(AIDT_BRAINSTORM_PREFIX) && !fields[key])
+            || new Set(candidateIds).size !== candidateIds.length
+            || candidateIds.some(id => !ideas.some(idea => idea.id === id))
+            || fields[AIDT_BRAINSTORM_SELECTION_FIELD] && !readAidtBrainstormSelection(input.content.draft)) throw new AidtStageError("AIDT_STAGE_INVALID");
+          for (const session of sessions) {
+            const existing = readAidtBrainstorm(prior, session.id);
+            if (existing) {
+              if (stageRequestKey(existing.source) !== stageRequestKey(session.source)
+                || existing.method !== session.method || existing.count !== session.count
+                || !existing.candidates.every((id, index) => session.candidates[index] === id)) throw new AidtStageError("AIDT_STAGE_INVALID");
+            } else {
+              const definition = await getDefinition(session.source.revision);
+              if (!isAidtConfirmedHmwSource(definition, session.source)) throw new AidtStageError("AIDT_STAGE_INVALID");
+            }
+          }
+          const ideaIds = new Set(ideas.map(idea => idea.id));
+          for (const [key, value] of Object.entries(fields)) {
+            if (!key.startsWith("ideaHmwSource:")) continue;
+            const source = readIdeaHmwSource(value);
+            if (!source || !ideaIds.has(key.slice("ideaHmwSource:".length))) throw new AidtStageError("AIDT_STAGE_INVALID");
+            const definition = await getDefinition(source.revision);
+            if (!isAidtConfirmedHmwSource(definition, source)) throw new AidtStageError("AIDT_STAGE_INVALID");
+          }
+          if (fields.ideaHmwSource) {
+            const hmw = readIdeaHmwSource(fields.ideaHmwSource);
+            if (!hmw || !input.sourceStageRevisions.some(source => source.stageId === 3 && source.revision === hmw.revision)) throw new AidtStageError("AIDT_STAGE_INVALID");
+            const definition = await getDefinition(hmw.revision);
+            const historical = definition.content.draft.fields;
+            if (!isAidtConfirmedHmwSource(definition, hmw) && (historical.definitionHmwId !== hmw.id || historical.hmw?.trim() !== hmw.text)) throw new AidtStageError("AIDT_STAGE_INVALID");
           }
         }
-        const ideaIds = new Set(ideas.map(idea => idea.id));
-        for (const [key, value] of Object.entries(fields)) {
-          if (!key.startsWith("ideaHmwSource:")) continue;
-          const source = readIdeaHmwSource(value);
-          if (!source || !ideaIds.has(key.slice("ideaHmwSource:".length))) throw new AidtStageError("AIDT_STAGE_INVALID");
-          const definition = await getDefinition(source.revision);
-          if (!isAidtConfirmedHmwSource(definition, source)) throw new AidtStageError("AIDT_STAGE_INVALID");
-        }
-        if (fields.ideaHmwSource) {
-          const hmw = readIdeaHmwSource(fields.ideaHmwSource);
-          if (!hmw || !input.sourceStageRevisions.some(source => source.stageId === 3 && source.revision === hmw.revision)) throw new AidtStageError("AIDT_STAGE_INVALID");
-          const definition = await getDefinition(hmw.revision);
-          const historical = definition.content.draft.fields;
-          if (!isAidtConfirmedHmwSource(definition, hmw) && (historical.definitionHmwId !== hmw.id || historical.hmw?.trim() !== hmw.text)) throw new AidtStageError("AIDT_STAGE_INVALID");
-        }
-      }
 
-      for(const idea of input.content.draft.ideas) if(idea.imageAttachment && !await tx.hasImageAttachment(idea.imageAttachment)) throw new AidtStageError("AIDT_STAGE_INVALID");
-      for(const card of input.content.draft.discoveryCards??[]) if(card.photoAttachment && !await tx.hasImageAttachment(card.photoAttachment)) throw new AidtStageError("AIDT_STAGE_INVALID");
-      const report = input.content.summaryReport;
-      for (const source of report?.sourceStageRevisions ?? []) {
-        if (!await tx.hasRevision(source.stageId, source.revision)) throw new AidtStageError("AIDT_STAGE_INVALID");
-      }
-      if (report?.confirmedAtRevision !== undefined) {
-        const previousReport = input.reportEntityId
-          ? current?.content.reports?.[input.reportEntityId]
-          : current?.content.summaryReport;
-        const carriedForward = stageRequestKey(report) === stageRequestKey(previousReport);
-        const explicitlyConfirmed = Boolean(
-          previousReport
-          && report.markdown.trim()
-          && previousReport.confirmedAtRevision === undefined
-          && report.confirmedAtRevision === input.expectedRevision + 1
-          && report.markdown === previousReport.markdown
-          && stageRequestKey(report.sourceStageRevisions) === stageRequestKey(previousReport.sourceStageRevisions)
-          && stageRequestKey(input.content.draft) === stageRequestKey(current?.content.draft)
-          && stageRequestKey(input.sourceStageRevisions) === stageRequestKey(current?.sourceStageRevisions),
-        );
-        if (!carriedForward && !explicitlyConfirmed) throw new AidtStageError("AIDT_STAGE_INVALID");
-      }
-      const previousReports = current?.content.reports;
-      if (input.reportEntityId && (
-        stageRequestKey(input.content.draft) !== stageRequestKey(current?.content.draft ?? { fields: {}, ideas: [], selectedIdeaId: "" })
-        || stageRequestKey(input.sourceStageRevisions) !== stageRequestKey(current?.sourceStageRevisions ?? [])
-      )) throw new AidtStageError("AIDT_STAGE_INVALID");
-      const content = input.reportEntityId && report ? {
-        schemaVersion: input.content.schemaVersion,
-        draft: input.content.draft,
-        ...(current?.content.summaryReport ? { summaryReport: current.content.summaryReport } : {}),
-        reports: { ...previousReports, [input.reportEntityId]: report },
-      } : {
-        ...input.content,
-        ...(previousReports ? { reports: previousReports } : {}),
-      };
-      const stage: SharedStageValue = unwrap(await tx.append({ ...input, content }, key), d);
-      return { stage, replayed: false };
-    });
+        for(const idea of input.content.draft.ideas) if(idea.imageAttachment && !await tx.hasImageAttachment(idea.imageAttachment)) throw new AidtStageError("AIDT_STAGE_INVALID");
+        for(const card of input.content.draft.discoveryCards??[]) if(card.photoAttachment && !await tx.hasImageAttachment(card.photoAttachment)) throw new AidtStageError("AIDT_STAGE_INVALID");
+      },
+      validateReport: async current => {
+        if ((input.reportEntityId || (ordered && writesReport(current))) && (
+          stageRequestKey(input.content.draft) !== stageRequestKey(current?.content.draft ?? { fields: {}, ideas: [], selectedIdeaId: "" })
+          || stageRequestKey(input.sourceStageRevisions) !== stageRequestKey(current?.sourceStageRevisions ?? [])
+        )) throw new AidtStageError("AIDT_STAGE_INVALID");
+        for (const source of report?.sourceStageRevisions ?? []) {
+          if (!await tx.hasRevision(source.stageId, source.revision)) throw new AidtStageError("AIDT_STAGE_INVALID");
+        }
+        if (report?.confirmedAtRevision !== undefined) {
+          const savedReport = previousReport(current);
+          const carriedForward = stageRequestKey(report) === stageRequestKey(savedReport);
+          const explicitlyConfirmed = Boolean(
+            savedReport
+            && report.markdown.trim()
+            && savedReport.confirmedAtRevision === undefined
+            && report.confirmedAtRevision === input.expectedRevision + 1
+            && report.markdown === savedReport.markdown
+            && stageRequestKey(report.sourceStageRevisions) === stageRequestKey(savedReport.sourceStageRevisions)
+            && stageRequestKey(input.content.draft) === stageRequestKey(current?.content.draft)
+            && stageRequestKey(input.sourceStageRevisions) === stageRequestKey(current?.sourceStageRevisions),
+          );
+          if (!carriedForward && !explicitlyConfirmed) throw new AidtStageError("AIDT_STAGE_INVALID");
+        }
+      },
+      append: async current => {
+        const previousReports = current?.content.reports;
+        const savedSummaryReport = current?.content.summaryReport;
+        const content = input.reportEntityId && report ? {
+          schemaVersion: input.content.schemaVersion,
+          draft: input.content.draft,
+          ...(savedSummaryReport ? { summaryReport: savedSummaryReport } : {}),
+          reports: { ...previousReports, [input.reportEntityId]: report },
+        } : {
+          ...input.content,
+          ...(!report && savedSummaryReport ? { summaryReport: savedSummaryReport } : {}),
+          ...(previousReports ? { reports: previousReports } : {}),
+        };
+        const stage: SharedStageValue = unwrap(await tx.append({ ...input, content }, key), d);
+        return { stage, replayed: false };
+      },
+    }));
   }
 }
 export const AIDT_STAGES_SERVICE = Symbol("AidtStagesService");

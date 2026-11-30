@@ -23,7 +23,26 @@ export function AidtSharedStagePanel({ controller: c, stageNumber, readOnly, ent
     {c.write.phase === "saved" && c.write.stage && <p className="mt-2 text-muted-foreground" data-testid="aidt-shared-receipt">已保存到小组 · V{c.write.stage.revision}{!c.matchesServer ? " · 当前新修改尚未保存" : ""}</p>}
     {(c.server || stageNumber > 1) && <details className="mt-1" data-testid="aidt-shared-details"><summary className="cursor-pointer text-muted-foreground">保存记录与引用</summary><p className="mt-2 text-muted-foreground">保存不代表小组确认或阶段完成。</p>
       {c.server && <div className="mt-2 space-y-2"><p>服务器 V{c.server.revision} · {c.server.updatedBy} · {c.server.updatedAt}</p><pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded bg-muted p-2 font-sans" data-testid="aidt-shared-server-preview">{(entityPreview ?? aidtUiStageSummary(stageNumber, c.server.content.draft)) || "已保存空草稿"}</pre>{!readOnly && !c.matchesServer && <Button size="sm" variant="outline" onClick={() => setReplace(true)} data-testid="aidt-shared-restore">恢复服务器稿到本页</Button>}{replace && <div role="alertdialog" aria-label="替换本页内容"><p>服务器稿将替换本页尚未保存的内容。确认恢复？</p><Button size="sm" onClick={() => { c.restoreServer(); setReplace(false); }} data-testid="aidt-shared-restore-confirm">确认恢复</Button><Button size="sm" variant="outline" onClick={() => setReplace(false)}>取消</Button></div>}</div>}
-      {stageNumber > 1 && entityPreview === undefined && <fieldset className="mt-3 space-y-1" disabled={readOnly || c.read?.phase !== "ready" || c.write.phase === "saving"}><legend className="mb-1">本步实际使用的前序已保存版本（由学生核对）</legend>{Array.from({ length: stageNumber - 1 }, (_, index) => index + 1).map(id => { const stage = c.stages[id], selected = c.sourceStageRevisions.find(value => value.stageId === id); return <label className="flex items-center gap-2" key={id}><input type="checkbox" checked={Boolean(selected)} disabled={!stage || readOnly || (c.lockedSourceStage?.stageId === id)} onChange={event => { c.chooseSource(id, event.currentTarget.checked); onSourceChange?.(); }} data-testid={`aidt-shared-source-${id}`} />第 {id} 步{selected ? ` · 引用 V${selected.revision}` : stage ? ` · V${stage.revision}` : " · 尚未保存"}{selected && stage && selected.revision !== stage.revision ? (c.lockedSourceStage?.stageId === id ? `（本轮固定引用 V${selected.revision}；当前已有 V${stage.revision}）` : `（当前已有 V${stage.revision}，重新勾选可更新引用）`) : ""}</label>; })}</fieldset>}
+      {stageNumber > 1 && entityPreview === undefined && <fieldset className="mt-3 space-y-1" disabled={readOnly || c.read?.phase !== "ready" || c.write.phase === "saving"}>
+        <legend className="mb-1">本步实际使用的前序已保存版本（由学生核对）</legend>
+        {Array.from({ length: stageNumber - 1 }, (_, index) => index + 1).map(id => {
+          const stage = c.stages[id];
+          const selected = c.sourceStageRevisions.find(value => value.stageId === id);
+          const required = c.previousStage?.stageId === id;
+          const pinned = c.lockedSourceStage?.stageId === id;
+          const stale = selected && stage && selected.revision !== stage.revision;
+          function select(checked: boolean) { c.chooseSource(id, checked); onSourceChange?.(); }
+          return <div className="flex flex-wrap items-center gap-2" key={id}>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={Boolean(selected)} disabled={!stage || readOnly || required || pinned}
+                onChange={event => select(event.currentTarget.checked)} data-testid={`aidt-shared-source-${id}`} />
+              第 {id} 步{selected ? ` · 引用 V${selected.revision}` : stage ? ` · V${stage.revision}` : " · 尚未保存"}
+              {required ? " · 上一步参考资料" : ""}{stale ? `（当前已有 V${stage.revision}${pinned ? "，本轮引用已固定" : ""}）` : ""}
+            </label>
+            {stale && !pinned && !readOnly && <Button size="xs" variant="outline" onClick={() => select(true)}>使用第 {id} 步 V{stage.revision}</Button>}
+          </div>;
+        })}
+      </fieldset>}
     </details>}
   </section>;
 }

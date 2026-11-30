@@ -15,6 +15,7 @@ vi.mock("next/dynamic", () => ({ default: (load: () => Promise<{ default: React.
   return function Dynamic(props: any) { return <React.Suspense fallback={<p>加载中</p>}><Lazy {...props} /></React.Suspense>; };
 } }));
 vi.mock("@/lib/live-project-resources", () => ({ listProjectResources: mocks.list }));
+vi.mock("@/features/aidt/lib/live-aidt-stages", async original => ({ ...await original<typeof import("@/features/aidt/lib/live-aidt-stages")>(), listAidtStages: async () => ({ items: [] }) }));
 vi.mock("@/features/aidt/components/project-aidt-chat", () => ({ ProjectAidtChat: (props: any) => { mocks.chat(props); return <div key={mocks.chatMount} data-testid="native-chat">{props.hostPanel?.open && props.hostPanel.content}</div>; } }));
 vi.mock("@/components/rec/transcription-history", () => ({ TranscriptionHistory: (props: any) => { mocks.rec(props); return <div data-testid="native-rec" />; } }));
 vi.mock("@/components/design-loop/detail-screen", () => ({ DesignDetailScreen: (props: any) => { mocks.design(props); return <div data-testid="native-design" />; } }));
@@ -223,7 +224,7 @@ describe("native AIDT project workspace", () => {
   it.each([
     [1, "step=1&tool=outcome"], [1, "step=1&tool=chat"],
     [2, "step=2"], [3, "step=3"], [4, "step=4"], [5, "step=5"],
-    [6, "step=6"], [6, "step=6&tool=outcome"], [6, "step=6&summary=1"], [6, "step=6&summary=1&tool=report"],
+    [6, "step=6"], [6, "step=6&tool=outcome"], [6, "step=6&summary=1"],
   ])("retains the intended entity directory for stage %s query %s", async (stageId, query) => {
     const stages = await import("@/features/aidt/lib/live-aidt-stages");
     const read = vi.spyOn(stages, "readAidtStage").mockResolvedValue({ stage: null });
@@ -235,6 +236,31 @@ describe("native AIDT project workspace", () => {
       expect(screen.queryByTestId("native-chat")).toBeNull();
       if (String(query).includes("summary=1")) expect(await screen.findByRole("link", { name: "打开小组研究报告" })).toHaveAttribute("href", "/aidt/p1?step=6&summary=1&entity=group-report");
     } finally { read.mockRestore(); }
+  });
+  it("opens the shared Markdown report editor from the Step 7 preview route", async () => {
+    const stages = await import("@/features/aidt/lib/live-aidt-stages");
+    const summaries = [1, 2, 3, 4, 5, 6].map(stageId => ({
+      stageId: stageId as 1 | 2 | 3 | 4 | 5 | 6,
+      revision: 1,
+      updatedBy: "student-test",
+      updatedAt: "2026-11-30T00:00:00.000Z",
+      confirmed: true,
+      unlocked: true,
+    }));
+    const list = vi.spyOn(stages, "listAidtStages").mockResolvedValue({ items: summaries, reportUnlocked: true });
+    const read = vi.spyOn(stages, "readAidtStage").mockImplementation(async (_projectId, stageId) => ({
+      stage: { ...summaries[stageId - 1]!, projectId: "p1", sourceStageRevisions: [], content: { schemaVersion: 1, draft: { fields: {}, ideas: [], selectedIdeaId: "" } } },
+    }));
+    try {
+      mocks.search = "step=6&tool=report&summary=1";
+      render(<ProjectAidt projectId="p1" sub="aidt-6" canWrite />);
+      expect(await screen.findByTestId("aidt-report-preview")).toBeVisible();
+      expect(screen.getByRole("article", { name: "小组报告阅读预览" })).toHaveTextContent("学生设计思维项目报告");
+      expect(screen.queryByTestId("aidt-step-entity-directory")).toBeNull();
+    } finally {
+      read.mockRestore();
+      list.mockRestore();
+    }
   });
   it("passes the actual project, step and current thread into canonical Chat v2", async () => {
     mocks.search = "thread=t1&history=1";
