@@ -1,3 +1,4 @@
+import { isExactPrivacyImpactAssessmentCandidate, matchesPrivacyImpactAssessmentDraft, preparePrivacyImpactAssessmentTrial, privacyImpactAssessmentTrialScript } from "./prepare-privacy-impact-assessment-trial";
 import { isS061SourceTrial, isS061TrialDraft, prepareBoundS061Trial } from "./prepare-s061-discovery-criteria-trial";
 import { isExactOkrAlignmentCandidate, matchesOkrAlignmentDraft, okrAlignmentTrialScript, prepareOkrAlignmentTrial } from "./prepare-okr-alignment-trial";
 import { internalInvestigationTrialScript, isExactInternalInvestigationCandidate, matchesInternalInvestigationDraft, prepareInternalInvestigationTrial } from "./prepare-internal-investigation-trial";
@@ -338,7 +339,8 @@ async function runOnce(
   const escalationRoutingCandidate = isExactEscalationRoutingCandidate(skill);
   const legalChronologyCandidate = isExactLegalChronologyCandidate(skill);
   const internalInvestigationCandidate = isExactInternalInvestigationCandidate(skill);
-  const boundCandidate = s061SourceCandidate || s065SourceCandidate || s070SourceCandidate || s162SourceCandidate || s068Candidate || s064Candidate || s029Candidate || s028Candidate || s027Candidate || s030Candidate || evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || dispositionCandidate || knowledgeCaptureCandidate || sopCandidate || preliminaryBriefCandidate || scenarioCandidate || strategyReviewCandidate || decisionLogReviewCandidate || okrAlignmentCandidate || deadlineCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate || dashboardDesignCandidate || metricDefinitionCandidate || dpaReviewCandidate || legalResearchCandidate || architectureDesignCandidate || dataStoryEvidenceCandidate || regulatoryMonitoringCandidate || systemDesignCandidate || performanceAnalysisCandidate || technicalDocumentationCandidate || codeReviewEvidenceCandidate || functionalTriageCandidate || deployChecklistCandidate || automationDesignCandidate || connectorDocumentationCandidate || regulatoryGapAnalysisCandidate || policyMonitoringCandidate || policyDraftingCandidate || complianceCheckCandidate || matterManagementCandidate || matterUpdateCandidate || renewalTrackingCandidate || escalationRoutingCandidate || legalChronologyCandidate || internalInvestigationCandidate;
+  const privacyImpactAssessmentCandidate = isExactPrivacyImpactAssessmentCandidate(skill);
+  const boundCandidate = s061SourceCandidate || s065SourceCandidate || s070SourceCandidate || s162SourceCandidate || s068Candidate || s064Candidate || s029Candidate || s028Candidate || s027Candidate || s030Candidate || evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || dispositionCandidate || knowledgeCaptureCandidate || sopCandidate || preliminaryBriefCandidate || scenarioCandidate || strategyReviewCandidate || decisionLogReviewCandidate || okrAlignmentCandidate || deadlineCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate || dashboardDesignCandidate || metricDefinitionCandidate || dpaReviewCandidate || legalResearchCandidate || architectureDesignCandidate || dataStoryEvidenceCandidate || regulatoryMonitoringCandidate || systemDesignCandidate || performanceAnalysisCandidate || technicalDocumentationCandidate || codeReviewEvidenceCandidate || functionalTriageCandidate || deployChecklistCandidate || automationDesignCandidate || connectorDocumentationCandidate || regulatoryGapAnalysisCandidate || policyMonitoringCandidate || policyDraftingCandidate || complianceCheckCandidate || matterManagementCandidate || matterUpdateCandidate || renewalTrackingCandidate || escalationRoutingCandidate || legalChronologyCandidate || internalInvestigationCandidate || privacyImpactAssessmentCandidate;
   const actor = { orgId, userId: run.actorId };
   let auditEvidenceInput: Awaited<ReturnType<typeof prepareAuditEvidenceTrial>> = null;
   let captureInput: Awaited<ReturnType<typeof prepareSyntheticKnowledgeCaptureTrial>> = null;
@@ -356,7 +358,8 @@ async function runOnce(
     s070: Awaited<ReturnType<typeof prepareBoundS070Trial>>;
     s065: Awaited<ReturnType<typeof prepareBoundS065Trial>>;
     s118: Awaited<ReturnType<typeof prepareInternalInvestigationTrial>>;
-  } = { s162: null, s070: null, s065: null, s118: null };
+    s124: Awaited<ReturnType<typeof preparePrivacyImpactAssessmentTrial>>;
+  } = { s162: null, s070: null, s065: null, s118: null, s124: null };
   let scenarioInput: Awaited<ReturnType<typeof prepareScenarioAnalysisTrial>> = null;
   let strategyReviewInput: Awaited<ReturnType<typeof prepareStrategyReviewTrial>> = null;
   let legalChronologyInput: Awaited<ReturnType<typeof prepareLegalChronologyTrial>> = null;
@@ -649,6 +652,10 @@ async function runOnce(
       revalidated.s118 = await prepareInternalInvestigationTrial(deps.syntheticTrialProject, sources, actor, run.sampleInput);
       if (revalidated.s118) return internalInvestigationTrialScript(revalidated.s118);
     }
+    if (sources && privacyImpactAssessmentCandidate) {
+      revalidated.s124 = await preparePrivacyImpactAssessmentTrial(deps.syntheticTrialProject, sources, actor, run.sampleInput);
+      if (revalidated.s124) return privacyImpactAssessmentTrialScript(revalidated.s124);
+    }
     throw new TerminalFailure("DEPENDENCY_UNAVAILABLE", "Project evidence unavailable or stale", 0);
   };
   const boundScript = boundCandidate ? await prepareScript() : null;
@@ -793,6 +800,10 @@ async function runOnce(
   }
   if (okrAlignmentCandidate && (!okrAlignmentInput || !matchesOkrAlignmentDraft(okrAlignmentInput, loop.files))) {
     throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "OKR alignment draft did not preserve the authorized trial inputs", loop.attempts);
+  }
+  if (privacyImpactAssessmentCandidate && (!revalidated.s124 ||
+      !matchesPrivacyImpactAssessmentDraft(revalidated.s124, loop.files))) {
+    throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "Privacy assessment draft did not preserve the authorized trial inputs", loop.attempts);
   }
   const artifacts = await storeArtifacts(deps, run.id, loop.files);
 
