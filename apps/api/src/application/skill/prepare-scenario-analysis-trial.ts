@@ -1,9 +1,12 @@
+import { createHash } from "node:crypto";
 import { ScenarioAnalysisCandidateInput, ScenarioAnalysisCandidateOutput, ScenarioAnalysisFixture } from "@repo/contracts/scenario-analysis-candidate";
 import { z } from "zod";
 import { computeContentHash, versionContentHash } from "../../domain/artifact/content-hash";
 import type { OrgId } from "../../domain/org-id";
 import { workSkillSourceContentDigest } from "../../domain/skill/work-skill-content-digest";
-import type { PinnedSkillContent } from "../agent-run/ports";
+import type { AgentRunStore, PinnedSkillContent } from "../agent-run/ports";
+import type { ObjectStore } from "../artifact/ports";
+import type { SkillTrialRunStore } from "./trial-run-async-ports";
 import type { CurrentProjectSourceBytes } from "../work-content/project-source-reader";
 import { resolveSyntheticTrialActor, type SyntheticTrialProject } from "./synthetic-trial-project";
 
@@ -105,5 +108,42 @@ export function matchesScenarioAnalysisDraft(
     return same(output.scenarios, expected) && same(output.warnings, warnings);
   } catch {
     return false;
+  }
+}
+
+export async function readCurrentScenarioAnalysisDraft(
+  deps: { sources: CurrentProjectSourceBytes; scenarioPolicy?: SyntheticTrialProject;
+    store: Pick<SkillTrialRunStore, "findForActor">; runs: Pick<AgentRunStore, "readPinnedSkills">; objects: Pick<ObjectStore, "get"> },
+  actor: { orgId: OrgId; userId: string; projectId: string },
+  locator: { trialRunId: string; versionId: string; expectedSha256: string },
+) {
+  try {
+    const scope = await resolveSyntheticTrialActor(deps.scenarioPolicy, actor);
+    if (!scope || scope.projectId !== actor.projectId) return null;
+    const row = await deps.store.findForActor({ orgId: actor.orgId, actorId: actor.userId, id: locator.trialRunId });
+    if (row?.status !== "succeeded" || row.id !== locator.trialRunId || row.actorId !== actor.userId ||
+        row.versionId !== locator.versionId || row.artifacts.length !== 1) return null;
+    const [skill, ...extra] = await deps.runs.readPinnedSkills(actor.orgId, [row.versionId]);
+    if (!skill || extra.length || skill.versionId !== row.versionId || !isExactScenarioAnalysisCandidate(skill)) return null;
+    const file = row.artifacts[0]!;
+    if (file.name !== draftFile || file.objectKey !== `skill-trial-runs/${row.id}/${draftFile}` ||
+        file.sizeBytes < 1 || file.sizeBytes > 262144) return null;
+    const prepared = await prepareScenarioAnalysisTrial({ resolveProject: async () => scope.projectId }, deps.sources, scope, row.sampleInput);
+    if (!prepared) return null;
+    const bytes = await deps.objects.get(file.objectKey);
+    if (!bytes || bytes.byteLength !== file.sizeBytes ||
+        createHash("sha256").update(bytes).digest("hex") !== locator.expectedSha256) return null;
+    if (!matchesScenarioAnalysisDraft(prepared, [{ name: draftFile, contentBase64: Buffer.from(bytes).toString("base64") }])) return null;
+    const draft = ScenarioAnalysisCandidateOutput.parse(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)));
+    if (!draft.ok) return null;
+    const values = draft.scenarios.map(scenario => scenario.metric.result);
+    return {
+      receipt: { trialRunId: row.id, versionId: row.versionId, sha256: locator.expectedSha256 },
+      draft,
+      conditionalRange: { minimum: Math.min(...values), maximum: Math.max(...values),
+        downsideCount: draft.scenarios.filter(scenario => scenario.isDownside).length },
+    };
+  } catch {
+    return null;
   }
 }

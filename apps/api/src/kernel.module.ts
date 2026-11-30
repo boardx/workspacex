@@ -1,3 +1,4 @@
+import { SYNTHETIC_TRIAL_PROJECT, type SyntheticTrialProject } from "./application/skill/synthetic-trial-project";
 import {MedinfoCandidatesController} from './interface/controllers/medinfo-candidates.controller';
 import {MEDINFO_CANDIDATES} from './application/medinfo-candidates/ports';
 import {PgMedinfoCandidates} from './infrastructure/work-content/pg-medinfo-candidates';
@@ -3035,7 +3036,7 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
       provide: STANDARD_CONTEXT_SERVICE,
       useFactory: (db: DatabasePort, objects: ObjectStore, identity: IdentityRepository, decisions: DecisionIdFactory,
         chat: ChatRepository, lists: ProjectListRepository, overview: ProjectOverviewRepository,
-        bindings: BindingDeps["bindings"], artifacts: BindingDeps["artifacts"], ids: BindingDeps["ids"], provenance: BindingDeps["provenance"], embeddings: EmbeddingPort | null, rerank: RerankPort | null, tasks: TaskRepository, processInspector: ProcessInputInspector, store: SkillTrialRunStore, runs: AgentRunStore) => {
+        bindings: BindingDeps["bindings"], artifacts: BindingDeps["artifacts"], ids: BindingDeps["ids"], provenance: BindingDeps["provenance"], embeddings: EmbeddingPort | null, rerank: RerankPort | null, tasks: TaskRepository, processInspector: ProcessInputInspector, store: SkillTrialRunStore, runs: AgentRunStore, scenarioPolicy?: SyntheticTrialProject) => {
         const auth = { repo: identity, ids: decisions };
         const index = new PgOrganizationKnowledgeIndex(db, auth);
         const sources = new PgProjectSourceReader(db, objects);
@@ -3043,10 +3044,10 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
           { repo: overview, auth, binding: { bindings, artifacts, auth, ids, provenance } },
           new OrganizationContextSource(index, auth,
             new StandardContextSource(new PgFileRetrieval(db), objects, { ...auth, chat }),
-            new OrganizationHybridRetrieval(index, auth, embeddings && rerank ? { retriever: new PgSegmentRetriever(db), embeddings, rerank } : undefined)), { db, tasks, identity }, processInspector, sources, { sources, store, runs, objects, authorityReader: new PgParentRunControlReader(db) });
+            new OrganizationHybridRetrieval(index, auth, embeddings && rerank ? { retriever: new PgSegmentRetriever(db), embeddings, rerank } : undefined)), { db, tasks, identity }, processInspector, sources, { sources, store, runs, objects, authorityReader: new PgParentRunControlReader(db), scenarioPolicy });
       },
       inject: [DATABASE_PORT, OBJECT_STORE, IDENTITY_REPOSITORY, DECISION_ID_FACTORY, CHAT_REPOSITORY,
-        PROJECT_LIST_REPOSITORY, PROJECT_OVERVIEW_REPOSITORY, BINDING_REPOSITORY, ARTIFACT_REPOSITORY, ID_FACTORY, PROVENANCE_WRITER, EMBEDDING_PORT, RERANK_PORT, TASK_REPOSITORY, PROCESS_INPUT_INSPECTOR, SKILL_TRIAL_RUN_STORE, AGENT_RUN_STORE],
+        PROJECT_LIST_REPOSITORY, PROJECT_OVERVIEW_REPOSITORY, BINDING_REPOSITORY, ARTIFACT_REPOSITORY, ID_FACTORY, PROVENANCE_WRITER, EMBEDDING_PORT, RERANK_PORT, TASK_REPOSITORY, PROCESS_INPUT_INSPECTOR, SKILL_TRIAL_RUN_STORE, AGENT_RUN_STORE, { token: SYNTHETIC_TRIAL_PROJECT, optional: true }],
     },
     {
       provide: STANDARD_MEMORY_PROOF,

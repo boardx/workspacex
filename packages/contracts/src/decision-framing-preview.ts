@@ -1,3 +1,4 @@
+import { ScenarioAnalysisCandidateOutput } from "./scenario-analysis-candidate";
 import { W009RiskPreparationOutput } from "./w009-risk-preparation";
 import { SynthesisGapOutput } from "./synthesis-gap-candidate";
 import { z } from "zod";
@@ -18,6 +19,7 @@ export const DecisionFramingInput = z.object({
   options: z.array(option).max(8).default([]),
   criteria: z.array(criterion).max(6).default([]),
   evidence: z.array(evidenceRef).max(8).optional(),
+  scenarioReceipt: z.object({ trialRunId: versionId, versionId, expectedSha256: sha256 }).strict().optional(),
   gapReceipt: z.object({ trialRunId: versionId, versionId, expectedSha256: sha256 }).strict().optional(),
   riskPreparationReceipt: z.object({ trialRunId: versionId, versionId, expectedSha256: sha256 }).strict().optional(),
 }).strict();
@@ -45,6 +47,13 @@ export const DecisionFramingDraft = z.object({
       z.object({ mode: z.literal("receipt-only") }).strict(),
       z.object({ mode: z.literal("matched-options"), optionsWithoutRiskPreparation: z.array(key).max(8) }).strict(),
     ]).optional(),
+  }).strict().optional(),
+  scenarioPreparation: z.object({
+    optionId: key,
+    receipt: z.object({ trialRunId: versionId, versionId, sha256 }).strict(),
+    draft: ScenarioAnalysisCandidateOutput.options[0],
+    conditionalRange: z.object({ minimum: z.number().int(), maximum: z.number().int(),
+      downsideCount: z.number().int().min(0).max(4) }).strict(),
   }).strict().optional(),
   briefingReadiness: z.object({
     status: z.literal("insufficient-evidence"), code: z.literal("S020_BLUF_UNSUPPORTED"),

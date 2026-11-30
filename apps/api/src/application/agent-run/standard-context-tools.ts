@@ -1,3 +1,5 @@
+import { readCurrentScenarioAnalysisDraft } from "../skill/prepare-scenario-analysis-trial";
+import type { SyntheticTrialProject } from "../skill/synthetic-trial-project";
 import { readCurrentDocumentReviewDraft } from "../skill/prepare-document-review-trial";
 import { TaskGatesDraftReadInput } from "@repo/contracts/task-gates-source-candidate";
 import { readW002TrialProgress, type W002ProgressAuthority } from "../work-content/read-w002-trial-progress";
@@ -25,7 +27,7 @@ export interface StandardKnowledgeSource {
 }
 export const STANDARD_CONTEXT_SERVICE=Symbol('StandardContextService');
 export class StandardContextService {
- constructor(private lists:ListProjectsDeps,private overview:GetProjectOverviewDeps,private knowledge:StandardKnowledgeSource, private board?: Parameters<typeof readActionItemStatusSnapshot>[0], private processInspector?: ProcessInputInspector, private projectSources?: ProjectSourceReader, private savedTrials?: Parameters<typeof readCurrentSynthesisGaps>[0] & { authorityReader?: W002ProgressAuthority }){}
+ constructor(private lists:ListProjectsDeps,private overview:GetProjectOverviewDeps,private knowledge:StandardKnowledgeSource, private board?: Parameters<typeof readActionItemStatusSnapshot>[0], private processInspector?: ProcessInputInspector, private projectSources?: ProjectSourceReader, private savedTrials?: Parameters<typeof readCurrentSynthesisGaps>[0] & { authorityReader?: W002ProgressAuthority; scenarioPolicy?: SyntheticTrialProject }){}
  async projects(actor:TrustedContextActor,input:z.infer<typeof C.wx_project_list.input>){
   const projects=await listProjects(this.lists,{orgId:actor.orgId,actorId:actor.userId});
   return ProjectListOutput.parse({projects:input.query?projects.filter(p=>p.name.toLowerCase().includes(input.query!.toLowerCase())):projects,observedAt:new Date().toISOString()});
@@ -70,9 +72,9 @@ export class StandardContextService {
     ?? { status: "unavailable" } as const;
  }
  async decisionFraming(actor: TrustedContextActor, input: z.infer<typeof C.wx_decision_framing.input>, authorOnly: boolean) {
-  const { evidence: requested, gapReceipt, riskPreparationReceipt, ...framing } = input;
+  const { evidence: requested, gapReceipt, riskPreparationReceipt, scenarioReceipt, ...framing } = input;
   if (!actor.projectId) return { status: "unavailable" } as const;
-  if ((requested?.length || gapReceipt || riskPreparationReceipt) && !authorOnly) return { status: "unavailable" } as const;
+  if ((requested?.length || gapReceipt || riskPreparationReceipt || scenarioReceipt) && !authorOnly) return { status: "unavailable" } as const;
 
   try {
    const gaps = gapReceipt && this.savedTrials
@@ -88,6 +90,11 @@ export class StandardContextService {
    if (framingOptionIds.size && [...riskOptionIds].some(optionId => !framingOptionIds.has(optionId))) {
     return { status: "unavailable" } as const;
    }
+   const scenario = scenarioReceipt && this.savedTrials
+    ? await readCurrentScenarioAnalysisDraft(this.savedTrials, { ...actor, projectId: actor.projectId }, scenarioReceipt)
+    : null;
+   const scenarioOption = scenario && framing.options.find(option => option.optionId === scenario.draft.decisionObject);
+   if (scenarioReceipt && (!scenario || !scenarioOption)) return { status: "unavailable" } as const;
    let evidence;
    if (requested?.length) {
     if (!this.projectSources || new Set(requested.map(source => source.versionId)).size !== requested.length) {
@@ -101,7 +108,7 @@ export class StandardContextService {
     evidence = { status: "unreviewed" as const, refs, bindingSha256 };
    }
    const draft = frameDecision(framing, evidence);
-   if (draft.status !== "draft" || (!gaps && !riskPreparation)) return draft;
+   if (draft.status !== "draft" || (!gaps && !riskPreparation && !scenario)) return draft;
    return C.wx_decision_framing.output.parse({
     ...draft,
     draft: {
@@ -110,6 +117,9 @@ export class StandardContextService {
       evidenceGaps: gaps,
       // The current gap reader has revalidated the owner-scoped S171 upstream.
       briefingReadiness: { status: "insufficient-evidence", code: "S020_BLUF_UNSUPPORTED" },
+     } : {}),
+     ...(scenario && scenarioOption ? {
+      scenarioPreparation: { ...scenario, optionId: scenarioOption.optionId },
      } : {}),
      ...(riskPreparation ? {
       riskPreparation: {
