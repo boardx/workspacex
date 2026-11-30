@@ -1,0 +1,55 @@
+{
+  "subject": "0.2.0",
+  "output": {
+    "scope": "synthetic-functional-code-review-evidence",
+    "changeId": "catalog-filter",
+    "revisionSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "checks": [
+      {
+        "checkId": "response",
+        "area": "public-behavior",
+        "status": "pass",
+        "receipt": {
+          "checkId": "response",
+          "revisionSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "receiptSha256": "5397b1c105b38459c3eafb3e6cd34473dd9b15f2682215d0976dd6eb2bd267ab",
+          "outcome": "pass"
+        }
+      },
+      {
+        "checkId": "scope",
+        "area": "error-handling",
+        "status": "stale-revision",
+        "receipt": {
+          "checkId": "scope",
+          "revisionSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "receiptSha256": "548eb78d306ea4bcfa4fa8d5f05874d816017686b2ebef68e72991e1132ab5ed",
+          "outcome": "pass"
+        }
+      }
+    ],
+    "reviewState": "needs-resolution",
+    "humanDecisionRequired": true,
+    "sources": {
+      "projectId": "synthetic-review-project",
+      "revision": {
+        "versionId": "revision-version",
+        "sha256": "470929dbe138003f9ea9f24ac38ab29cad76d73182f72061dcaf38279ab7b674",
+        "artifactId": "revision-artifact"
+      },
+      "receipts": [
+        {
+          "versionId": "exact-version",
+          "sha256": "5397b1c105b38459c3eafb3e6cd34473dd9b15f2682215d0976dd6eb2bd267ab",
+          "artifactId": "exact-artifact"
+        },
+        {
+          "versionId": "stale-version",
+          "sha256": "548eb78d306ea4bcfa4fa8d5f05874d816017686b2ebef68e72991e1132ab5ed",
+          "artifactId": "stale-artifact"
+        }
+      ]
+    }
+  },
+  "sha256": "49cd0de08bb1737409ac729179df658f2d9eccfc0e11001765fa950a557da76d"
+}
