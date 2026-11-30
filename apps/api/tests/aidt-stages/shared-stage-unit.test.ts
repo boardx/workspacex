@@ -511,12 +511,20 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
     expect(confirmAidtBrainstormSelection(stage.content.draft, id, [sketch.id])).toBe(stage.content.draft);
     ({ stage } = await action({ kind: "choose-seed", ideaId: sketch.id }));
     expect((await cursor()).nextField).toBeNull();
+    await expect(save(stage.revision, {
+      ...stage.content.draft,
+      fields: { ...stage.content.draft.fields, ideaArchivedIds: JSON.stringify([sketch.id]) },
+    })).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_INVALID" });
     ({ stage } = await action({ kind: "choose-dimension", dimension: "C" }));
     expect((await cursor()).nextField?.id).toBe("scamperIdea");
     ({ stage } = await action({ kind: "record-variant", idea: variant }));
     ({ stage } = await action({ kind: "finish-variants" }));
     expect(readAidtBrainstorm(stage.content.draft.fields, id)?.guided).toEqual({ phase: "selecting", seedIdeaId: sketch.id, dimension: "C", variants: [{ ideaId: variant.id, dimension: "C" }] });
     expect(confirmAidtBrainstormSelection(stage.content.draft, id, [sketch.id, variant.id])).toBe(stage.content.draft);
+    ({ stage } = await save(stage.revision, {
+      ...stage.content.draft,
+      fields: { ...stage.content.draft.fields, ideaArchivedIds: JSON.stringify([sketch.id]) },
+    }));
     ({ stage } = await save(stage.revision, confirmAidtBrainstormSelection(stage.content.draft, id, [variant.id])));
     expect((await service.list(actor)).items[4]?.unlocked).toBe(false);
     expect((await cursor()).phase).toBe("reviewing");

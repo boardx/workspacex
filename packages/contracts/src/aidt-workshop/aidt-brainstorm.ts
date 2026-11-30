@@ -100,6 +100,14 @@ function boundedDraft(old: AidtUiStageDraft, next: AidtUiStageDraft): AidtUiStag
 }
 
 type GuidedIdea = Candidate & { id: string };
+function activeScamperSeed(session: Session) {
+  return !session.archived && session.guided?.phase === "scamper" ? session.guided.seedIdeaId : undefined;
+}
+
+export function isAidtActiveScamperSeed(draft: AidtUiStageDraft, ideaId: string) {
+  return readAidtBrainstorms(draft.fields).some(session => activeScamperSeed(session) === ideaId);
+}
+
 export type AidtGuidedBrainstormAction =
   | { kind: "share" }
   | { kind: "record-sketch"; idea: GuidedIdea }
@@ -160,6 +168,8 @@ export function applyAidtGuidedBrainstormAction(draft: AidtUiStageDraft, session
 export function validateAidtGuidedBrainstormTransition(previous: AidtUiStageDraft | undefined, next: AidtUiStageDraft, session: Session): boolean {
   const target = session.guided;
   if (!target) return false;
+  const seed = activeScamperSeed(session);
+  if (seed && !readAidtIdeaDirectory(next).some(idea => idea.id === seed && !idea.archived)) return false;
   const before = previous && readAidtBrainstorm(previous.fields, session.id);
   if (!before) return target.phase === "sketching" && !session.archived;
   const prior = before.guided;

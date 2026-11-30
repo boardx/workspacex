@@ -155,6 +155,36 @@ describe("AIDT idea directory and handoff", () => {
     expect(screen.getByRole("link", { name: "打开「对比卡」对话" })).toHaveAttribute("href", "/aidt/p?step=4&entity=idea-1");
   });
 
+  it("protects the current SCAMPER seed from deletion until the round moves to selection", () => {
+    const seedId = "seed-idea";
+    const variantId = "variant-idea";
+    const draft = createAidtIdea(createAidtIdea(empty(), seedId, "比较卡"), variantId, "试饮卡");
+    const sessionId = "brainstorm-a";
+    function savedWithPhase(phase: "scamper" | "selecting") {
+      return { ...draft, fields: { ...draft.fields, [AIDT_BRAINSTORM_PREFIX + sessionId]: JSON.stringify({
+        id: sessionId, title: "本轮头脑风暴", source: hmw, method: AIDT_GUIDED_BRAINSTORM_METHOD, count: 3,
+        candidates: [seedId, variantId],
+        guided: { phase, seedIdeaId: seedId, dimension: "C", variants: [{ ideaId: variantId, dimension: "C" }] },
+      }) } };
+    }
+    const props = { draft, href: (id: string) => id, update: () => {}, readOnly: false };
+    const { rerender } = render(<AidtIdeaDirectory {...props} saved={savedWithPhase("scamper")} />);
+    const seedDelete = screen.getByRole("button", { name: "删除点子 比较卡" });
+    expect(seedDelete).toBeDisabled();
+    expect(seedDelete).toHaveAccessibleDescription(/本轮 SCAMPER 的改造起点/);
+    expect(screen.getByRole("button", { name: "删除点子 试饮卡" })).toBeEnabled();
+
+    rerender(<AidtIdeaDirectory {...props} saved={savedWithPhase("selecting")} />);
+    expect(seedDelete).toBeEnabled();
+    fireEvent.click(seedDelete);
+    const dialog = within(screen.getByRole("dialog", { name: "删除点子" }));
+    expect(dialog.getByRole("button", { name: "确认删除" })).toBeEnabled();
+
+    rerender(<AidtIdeaDirectory {...props} saved={savedWithPhase("scamper")} />);
+    expect(dialog.getByRole("button", { name: "确认删除" })).toBeDisabled();
+    expect(dialog.getByText(/本轮 SCAMPER 的改造起点/)).toBeInTheDocument();
+  });
+
   it("hands off multiple ideas with the same fixed HMW only after team save", () => {
     const draft = draftFixture();
     expect(readAidtIdeaHandoff(draft, "project-1")).toMatchObject({ hmw, selectedIds: ["menu", "comparison"], sheetIds: ids });
