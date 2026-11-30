@@ -1,4 +1,4 @@
-import { DecisionLogReviewCandidateInput, DecisionLogReviewFixture } from "@repo/contracts/decision-log-review-candidate";
+import { DecisionLogReviewCandidateInput, DecisionLogReviewCandidateOutput, DecisionLogReviewFixture } from "@repo/contracts/decision-log-review-candidate";
 import { z } from "zod";
 import { computeContentHash, versionContentHash } from "../../domain/artifact/content-hash";
 import type { OrgId } from "../../domain/org-id";
@@ -49,5 +49,51 @@ export async function prepareDecisionLogReviewTrial(
     });
   } catch {
     return null;
+  }
+}
+
+type Prepared = NonNullable<Awaited<ReturnType<typeof prepareDecisionLogReviewTrial>>>;
+const draftFile = "decision-log-review-draft.json";
+
+export function decisionLogReviewTrialScript(prepared: Prepared): string {
+  const payload = Buffer.from(JSON.stringify(prepared)).toString("base64");
+  return [
+    "```run_script",
+    "const fs = require('node:fs'), path = require('node:path');",
+    "const { review } = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/review.cjs'));",
+    `const input = JSON.parse(Buffer.from('${payload}', 'base64').toString('utf8'));`,
+    `fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, '${draftFile}'), JSON.stringify(review(input)));`,
+    "console.log('Decision log review list saved for review.');",
+    "```",
+  ].join("\n");
+}
+
+export function matchesDecisionLogReviewDraft(
+  prepared: Prepared,
+  files: readonly { name: string; contentBase64: string }[],
+): boolean {
+  if (files.length !== 1 || files[0]?.name !== draftFile) return false;
+  try {
+    const output = DecisionLogReviewCandidateOutput.parse(
+      JSON.parse(Buffer.from(files[0].contentBase64, "base64").toString("utf8")),
+    );
+    const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
+    const { entries, asOf, source } = prepared;
+    if (!output.ok || output.asOf !== asOf || !same(output.source, source) ||
+        new Set(entries.map(entry => entry.entryId)).size !== entries.length ||
+        entries.some(entry => entry.decidedAt > asOf ||
+          (entry.reviewTrigger?.kind === "date" && entry.reviewTrigger.value < entry.decidedAt))) return false;
+
+    const active = entries.filter(entry => entry.status === "active");
+    const expectedDue = active.flatMap(({ entryId, reviewTrigger }) =>
+      reviewTrigger?.kind === "date" && reviewTrigger.value <= asOf
+        ? [{ entryId, dueBecause: "date-passed", since: reviewTrigger.value }] : [],
+    );
+    const expectedUnknown = active.flatMap(({ entryId, reviewTrigger }) =>
+      reviewTrigger?.kind === "date" ? [] : [{ entryId, reason: reviewTrigger ? "event-not-verified" : "trigger-missing" }],
+    );
+    return same(output.reviewDue, expectedDue) && same(output.notEvaluated, expectedUnknown);
+  } catch {
+    return false;
   }
 }

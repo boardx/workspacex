@@ -1,3 +1,4 @@
+import { isExactDecisionLogReviewCandidate, prepareDecisionLogReviewTrial } from "../../application/skill/prepare-decision-log-review-trial";
 import { isS065SourceTrial, prepareBoundS065Trial } from "../../application/skill/prepare-s065-opportunity-map-trial";
 import { isExactLegalChronologyCandidate, prepareLegalChronologyTrial } from "../../application/skill/prepare-legal-chronology-trial";
 import { isExactStrategyReviewCandidate, prepareStrategyReviewTrial } from "../../application/skill/prepare-strategy-review-trial";
@@ -387,6 +388,12 @@ export class SkillTrialRunController {
             !await prepareWorkItemDeadlineTrial(this.syntheticTrialProject, this.projectSources, {
               orgId, userId: principal.userId,
             }, body.sampleInput)) {
+          throw new NotFoundException();
+        }
+        if (skill && isExactDecisionLogReviewCandidate(skill) &&
+            !await prepareDecisionLogReviewTrial(this.syntheticTrialProject, this.projectSources, {
+              orgId, userId: principal.userId,
+            }, body.sampleInput, () => new Date())) {
           throw new NotFoundException();
         }
         if (skill && isExactStrategyReviewCandidate(skill) &&

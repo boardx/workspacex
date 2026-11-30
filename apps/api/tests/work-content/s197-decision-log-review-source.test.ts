@@ -35,7 +35,7 @@ function fixture(items: unknown = entries) {
   return { request, metadata, bytes, resolveProject, readCurrentBytes, prepare };
 }
 
-it("runs exact S197 against a frozen reference date and proposes no state changes", async () => {
+function candidate() {
   const pack = verifySkillStarterPack(JSON.parse(readFileSync(new URL(
     "../../../../skills/starter-packs/work-decision-log-review/0.1.0.json", import.meta.url,
   ), "utf8")), { packId: "work-decision-log-review", packVersion: "0.1.0" });
@@ -46,6 +46,11 @@ it("runs exact S197 against a frozen reference date and proposes no state change
     name: skill.name, stableName: skill.stableName, content: "", versionId: "s197-skill",
     package: { skillId: "S197", versionId: "s197-skill", files: [...skill.files] },
   };
+  return { skill, pinned };
+}
+
+it("runs exact S197 against a frozen reference date and proposes no state changes", async () => {
+  const { skill, pinned } = candidate();
   expect(isExactDecisionLogReviewCandidate(pinned)).toBe(true);
   expect(isExactDecisionLogReviewCandidate({ ...pinned, versionId: "other" })).toBe(false);
 
@@ -118,3 +123,106 @@ it("rejects caller reference dates and decision data, stale reads and tampered b
   expect(await scoped.prepare()).toBeNull();
   expect(await fixture([{ ...entries[0], subject: "private textual fixture outside index scope" }]).prepare()).toBeNull();
 });
+
+it("gates exact S197 submission on trusted fixture scope and preserves the legacy package", async () => {
+  const { SkillTrialRunController } = await import("../../src/interface/controllers/skill-trial-run.controller");
+  const { pinned } = candidate();
+  const oldPack = verifySkillStarterPack(JSON.parse(readFileSync(new URL(
+    "../../../../skills/starter-packs/work-executive/1.0.0.json", import.meta.url,
+  ), "utf8")), { packId: "work-executive", packVersion: "1.0.0" });
+  const old = oldPack.skills.find(skill => skill.stableName === "decision-logging");
+  if (!old) throw new Error("missing S197 legacy");
+  const legacy = { ...pinned, versionId: "s197-legacy", package: { ...pinned.package, versionId: "s197-legacy", files: [...old.files] } };
+  expect(old.semanticVersion).toBe("1.0.0");
+  expect(isExactDecisionLogReviewCandidate(legacy)).toBe(false);
+
+  const { request, resolveProject, readCurrentBytes } = fixture();
+  const enqueue = vi.fn();
+  const kick = vi.fn();
+  const controller = new SkillTrialRunController(
+    { readPinnedSkills: vi.fn(async (_org: string, ids: readonly string[]) =>
+      [pinned, legacy].filter(skill => ids.includes(skill.versionId))) } as unknown as ConstructorParameters<typeof SkillTrialRunController>[0],
+    { findOrgMembership: vi.fn().mockResolvedValue({ orgRole: "consultant" }) } as unknown as ConstructorParameters<typeof SkillTrialRunController>[1],
+    { enqueue } as unknown as ConstructorParameters<typeof SkillTrialRunController>[2], { kick, tick: vi.fn() },
+    {} as ConstructorParameters<typeof SkillTrialRunController>[4], { readCurrentBytes },
+    {} as ConstructorParameters<typeof SkillTrialRunController>[6], { resolveProject },
+  );
+  const submit = (versionId: string, input: unknown) => controller.trialRun(actor, versionId, {
+    versionId, sampleInput: JSON.stringify(input),
+  });
+  resolveProject.mockResolvedValueOnce(null);
+  await expect(submit(pinned.versionId, request)).rejects.toMatchObject({ status: 404 });
+  expect(readCurrentBytes).not.toHaveBeenCalled();
+  expect(enqueue).not.toHaveBeenCalled();
+
+  const checked = resolveProject.mock.calls.length;
+  await expect(submit(legacy.versionId, { mode: "review-due" })).resolves.toMatchObject({ asyncTaskId: expect.any(String) });
+  expect(resolveProject.mock.calls).toHaveLength(checked);
+  expect(readCurrentBytes).not.toHaveBeenCalled();
+  await expect(submit(pinned.versionId, request)).resolves.toMatchObject({ asyncTaskId: expect.any(String) });
+  expect(enqueue).toHaveBeenCalledTimes(2);
+  expect(kick).toHaveBeenCalledWith(actor.orgId);
+});
+
+it.each(["allowed-cross-midnight", "stale-source", "fabricated-event", "no-scope"] as const)(
+  "stores only a current S197 review list using its frozen date (%s)", async scenario => {
+    const { executeQueuedTrialRuns } = await import("../../src/application/skill/execute-trial-run");
+    const { pinned } = candidate();
+    const { request, bytes, metadata, resolveProject, readCurrentBytes } = fixture();
+    if (scenario === "stale-source") {
+      readCurrentBytes.mockResolvedValueOnce({ bytes, metadata }).mockRejectedValueOnce(new ProjectSourceVersionStale());
+    }
+    const run = { id: "s197-trial", actorId: actor.userId, versionId: pinned.versionId, sampleInput: JSON.stringify(request) };
+    const sandbox = vi.fn(async (input: Parameters<typeof executeScript>[0]) => {
+      const result = await executeScript(input);
+      if (scenario !== "fabricated-event") return result;
+      const file = result.files[0]!;
+      const parsed = JSON.parse(Buffer.from(file.contentBase64, "base64").toString("utf8"));
+      parsed.reviewDue.push({ entryId: "event", dueBecause: "date-passed", since: "2026-09-30" });
+      const changed = Buffer.from(JSON.stringify(parsed));
+      return { ...result, files: [{ ...file, contentBase64: changed.toString("base64"), sizeBytes: changed.byteLength }] };
+    });
+    const complete = vi.fn();
+    const putOnce = vi.fn();
+    const succeed = vi.fn();
+    const fail = vi.fn();
+    const start = Date.parse("2026-09-30T23:59:59Z");
+    const end = Date.parse("2026-10-01T00:00:01Z");
+    const now = vi.fn().mockReturnValue(end).mockReturnValueOnce(start);
+    await executeQueuedTrialRuns({
+      store: { claimQueued: async () => [run], succeed, fail },
+      runs: { readPinnedSkills: async () => [pinned] }, model: { complete }, sandbox: { run: sandbox },
+      objects: { putOnce }, projectSources: { readCurrentBytes }, now,
+      syntheticTrialProject: scenario === "no-scope" ? undefined : { resolveProject },
+      modelProvider: "test", modelId: "", log: () => undefined,
+    } as unknown as Parameters<typeof executeQueuedTrialRuns>[0], { orgId: actor.orgId });
+    expect(complete).not.toHaveBeenCalled();
+    if (scenario === "no-scope") {
+      expect(readCurrentBytes).not.toHaveBeenCalled();
+      expect(sandbox).not.toHaveBeenCalled();
+    } else {
+      expect(readCurrentBytes).toHaveBeenCalledTimes(2);
+      expect(sandbox).toHaveBeenCalledTimes(1);
+    }
+    if (scenario !== "allowed-cross-midnight") {
+      expect(fail).toHaveBeenCalledWith(expect.objectContaining({
+        code: scenario === "fabricated-event" ? "SCRIPT_FAILED_AFTER_RETRIES" : "DEPENDENCY_UNAVAILABLE",
+      }));
+      expect(putOnce).not.toHaveBeenCalled();
+      expect(succeed).not.toHaveBeenCalled();
+      return;
+    }
+
+    expect(fail).not.toHaveBeenCalled();
+    expect(succeed).toHaveBeenCalledWith(expect.objectContaining({ tokens: 0 }));
+    expect(putOnce).toHaveBeenCalledTimes(1);
+    const [key, stored] = putOnce.mock.calls[0]!;
+    expect(key).toBe("skill-trial-runs/s197-trial/decision-log-review-draft.json");
+    const output = DecisionLogReviewCandidateOutput.parse(JSON.parse(Buffer.from(stored).toString("utf8")));
+    expect(output).toMatchObject({
+      ok: true, mode: "review-due", asOf: "2026-09-30", effectState: "proposed-not-applied",
+      reviewDue: [{ entryId: "overdue" }, { entryId: "today" }],
+      notEvaluated: [{ entryId: "event", reason: "event-not-verified" }, { entryId: "missing", reason: "trigger-missing" }],
+    });
+  },
+);
