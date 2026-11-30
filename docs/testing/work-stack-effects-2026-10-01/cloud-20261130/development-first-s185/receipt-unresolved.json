@@ -1,0 +1,52 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "0088d7990ba4a61cf27ad47604679270b86fc69361a81643e2e786894d092181",
+  "output": {
+    "scope": "synthetic-automation-governance-draft",
+    "proposalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "steps": [
+      {
+        "stepId": "capture",
+        "intent": "observe",
+        "ownerRole": "case-owner",
+        "evidenceRef": null,
+        "decision": null,
+        "reviewRequired": false,
+        "blockers": [
+          "step-evidence-missing"
+        ]
+      },
+      {
+        "stepId": "request",
+        "intent": "request-human-review",
+        "ownerRole": "case-owner",
+        "evidenceRef": "step-note",
+        "decision": null,
+        "reviewRequired": true,
+        "blockers": [
+          "decision-reference-missing"
+        ]
+      },
+      {
+        "stepId": "external",
+        "intent": "propose-external-effect",
+        "ownerRole": "case-owner",
+        "evidenceRef": "step-note",
+        "decision": {
+          "decisionId": "synthetic-decision-ref",
+          "proposalSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "evidenceRef": "decision-note",
+          "reviewerRole": "case-owner"
+        },
+        "reviewRequired": true,
+        "blockers": [
+          "stale-decision-reference",
+          "reviewer-conflicts-with-owner"
+        ]
+      }
+    ],
+    "status": "needs-resolution",
+    "humanDecisionRequired": true
+  },
+  "sha256": "e1540c71959ab59d236dd80b781f1c52f40adc82c1233250b18d0893eb664430"
+}
