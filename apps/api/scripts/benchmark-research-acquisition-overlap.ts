@@ -55,7 +55,7 @@ const stateFor = () => {
   return state;
 };
 
-async function provider() {
+async function provider(): Promise<{ config: { provider: string; id: string }; model: ModelCallPort }> {
   if (!real) return { config: { provider: "controlled", id: "controlled" }, model: {
     complete: async (input: Parameters<ModelCallPort["complete"]>[0]) => {
       await delay(90);
@@ -64,7 +64,7 @@ async function provider() {
       if (!text) throw new Error("No controlled response for stage");
       return { text };
     },
-  } satisfies ModelCallPort };
+  } };
   const env = parseEnv(await readFile(process.env.WORKSPACEX_ENV_FILE!, "utf8"));
   const settings = readModelProviderConfig(env);
   const id = env.KERNEL_GUIDED_RESEARCH_MODEL_ID || env.KERNEL_DEFAULT_AGENT_MODEL_ID;
