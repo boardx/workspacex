@@ -1,3 +1,4 @@
+import { isExactDataPackBuilderCandidate, prepareDataPackBuilderTrial, SYNTHETIC_DATA_PACK_PROJECT, type SyntheticDataPackProject } from "../../application/skill/prepare-data-pack-builder-trial";
 import { isExactBoardFinanceReadinessSourceCandidate, prepareBoardFinanceReadinessTrial } from "../../application/skill/prepare-board-finance-readiness-trial";
 import { isExactTreasuryReserveSourceCandidate, prepareTreasuryReserveTrial } from "../../application/skill/prepare-treasury-reserve-trial";
 import { isExactOperatingForecastSourceCandidate, prepareOperatingForecastTrial } from "../../application/skill/prepare-operating-forecast-trial";
@@ -50,6 +51,7 @@ import {isRiskCallerEnvelope,prepareRiskCallerInput,RiskCallerInputError} from '
 import { randomUUID } from "node:crypto";
 import {
   BadRequestException,
+  Optional,
   Body,
   Controller,
   Get,
@@ -92,6 +94,7 @@ export class SkillTrialRunController {
     @Inject(LOGGER_PORT) private readonly logger: LoggerPort,
     @Inject(PROJECT_SOURCE_BYTES) private readonly projectSources: CurrentProjectSourceBytes,
     @Inject(OBJECT_STORE) private readonly objects: ObjectStore,
+    @Optional() @Inject(SYNTHETIC_DATA_PACK_PROJECT) private readonly syntheticDataPackProject?: SyntheticDataPackProject,
   ) {}
 
   private readonly log = (message: string, detail: Record<string, unknown>): void => {
@@ -118,6 +121,10 @@ export class SkillTrialRunController {
       const orgId = toOrgId(principal.orgId);
       if (await this.identities.findOrgMembership(principal.userId, orgId)) {
         const [skill] = await this.runs.readPinnedSkills(orgId, [versionId]);
+        if (skill && isExactDataPackBuilderCandidate(skill) &&
+            !await prepareDataPackBuilderTrial(this.syntheticDataPackProject, this.projectSources, { orgId, userId: principal.userId }, sampleInput)) {
+          throw new NotFoundException();
+        }
         if (skill && isExactEvidenceReviewCandidate(skill) &&
             !await prepareEvidenceReviewTrial(this.projectSources, { orgId, userId: principal.userId }, body.sampleInput)) {
           throw new NotFoundException();

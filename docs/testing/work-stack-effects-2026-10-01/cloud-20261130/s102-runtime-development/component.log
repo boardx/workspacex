@@ -1,0 +1,11 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+ ✓ tests/work-content/s102-data-pack-source-binding.test.ts (7 tests) 919ms
+   ✓ lets the ordinary trial controller enqueue only from trusted synthetic scope 790ms
+
+ Test Files  1 passed (1)
+      Tests  7 passed (7)
+   Start at  11:59:03
+   Duration  5.82s (transform 3.14s, setup 0ms, collect 4.62s, tests 919ms, environment 0ms, prepare 50ms)
+

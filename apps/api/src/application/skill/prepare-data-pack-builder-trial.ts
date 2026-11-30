@@ -63,3 +63,36 @@ export async function prepareSyntheticDataPackBuilderTrial(
     return null;
   }
 }
+
+export const SYNTHETIC_DATA_PACK_PROJECT = Symbol("SyntheticDataPackProject");
+
+export interface SyntheticDataPackProject {
+  resolveProject(actor: { orgId: OrgId; userId: string }): Promise<string | null>;
+}
+
+export async function prepareDataPackBuilderTrial(
+  projectPolicy: SyntheticDataPackProject | undefined,
+  sources: CurrentProjectSourceBytes,
+  actor: { orgId: OrgId; userId: string },
+  sampleInput: string,
+) {
+  try {
+    const projectId = await projectPolicy?.resolveProject(actor);
+    return projectId ? await prepareSyntheticDataPackBuilderTrial(sources, { ...actor, projectId }, sampleInput) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function dataPackBuilderTrialScript(input: z.infer<typeof DataPackBuilderInput>): string {
+  const payload = Buffer.from(JSON.stringify(input)).toString("base64");
+  return [
+    "```run_script",
+    "const fs = require('node:fs'), path = require('node:path');",
+    "const { buildManifest } = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/manifest.cjs'));",
+    `const input = JSON.parse(Buffer.from('${payload}', 'base64').toString('utf8'));`,
+    "fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'data-pack-manifest.json'), JSON.stringify(buildManifest(input)));",
+    "console.log('Data pack manifest saved for review.');",
+    "```",
+  ].join("\n");
+}
