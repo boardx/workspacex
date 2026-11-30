@@ -5,7 +5,10 @@ import { computeContentHash, versionContentHash } from "../../domain/artifact/co
 import type { OrgId } from "../../domain/org-id";
 import { workSkillSourceContentDigest } from "../../domain/skill/work-skill-content-digest";
 import type { PinnedSkillContent } from "../agent-run/ports";
+import type { ObjectStore } from "../artifact/ports";
 import type { CurrentProjectSourceBytes } from "../work-content/project-source-reader";
+import { readSourceBoundTrialDraft } from "./read-source-bound-trial-draft";
+import type { TrialRunRow } from "./trial-run-async-ports";
 import { resolveSyntheticTrialActor, type SyntheticTrialProject } from "./synthetic-trial-project";
 
 const requestSchema = z.object({
@@ -82,4 +85,18 @@ export function readDataProfileDraft(input: Profile, files: readonly { name: str
   } catch {
     return null;
   }
+}
+
+export async function readSavedDataProfileDraft(
+  deps: { policy: SyntheticTrialProject | undefined; reader: CurrentProjectSourceBytes; objects: Pick<ObjectStore, "get"> },
+  actor: { orgId: OrgId; userId: string },
+  row: TrialRunRow,
+  pinned: PinnedSkillContent,
+) {
+  return readSourceBoundTrialDraft({
+    objects: deps.objects, actorId: actor.userId, row, pinned,
+    expectedName: DATA_PROFILE_DRAFT_FILE, isExactPackage: isExactDataProfileCandidate,
+    prepareCurrentInput: () => prepareDataProfileTrial(deps.policy, deps.reader, actor, row.sampleInput),
+    validate: readDataProfileDraft,
+  });
 }

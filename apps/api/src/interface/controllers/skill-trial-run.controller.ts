@@ -42,7 +42,7 @@ import { isExactPolicyDraftingCandidate, preparePolicyDraftingTrial } from "../.
 import { isExactPolicyMonitoringCandidate, preparePolicyMonitoringTrial } from "../../application/skill/prepare-policy-monitoring-trial";
 import { isExactRegulatoryGapAnalysisCandidate, prepareRegulatoryGapAnalysisTrial } from "../../application/skill/prepare-regulatory-gap-analysis-trial";
 import { isExactDashboardVisualizationCandidate, prepareDashboardVisualizationTrial, readSavedDashboardVisualizationDraft, requestsDashboardVisualizationTrial } from "../../application/skill/prepare-dashboard-visualization-trial";
-import { isExactDataProfileCandidate, prepareDataProfileTrial, requestsDataProfileTrial } from "../../application/skill/prepare-data-profile-trial";
+import { isExactDataProfileCandidate, prepareDataProfileTrial, readSavedDataProfileDraft, requestsDataProfileTrial } from "../../application/skill/prepare-data-profile-trial";
 import { isExactWorkItemDeadlineCandidate, prepareWorkItemDeadlineTrial } from "../../application/skill/prepare-work-item-deadline-trial";
 import { isExactConnectorDocumentationSourceCandidate, prepareConnectorDocumentationTrial } from "../../application/skill/prepare-connector-documentation-trial";
 import { isExactAutomationDesignSourceCandidate, prepareAutomationDesignTrial } from "../../application/skill/prepare-automation-design-trial";
@@ -641,9 +641,11 @@ export class SkillTrialRunController {
       if (!draft) throw new NotFoundException();
       return C.operations.getTrialRun.out.parse(toResponse({ ...row, output: JSON.stringify(draft, null, 2) }));
     }
-    if (row.status === "succeeded" && requestsDashboardVisualizationTrial(row.sampleInput)) {
+    const readSourceBoundDraft = requestsDashboardVisualizationTrial(row.sampleInput) ? readSavedDashboardVisualizationDraft
+      : requestsDataProfileTrial(row.sampleInput) ? readSavedDataProfileDraft : null;
+    if (row.status === "succeeded" && readSourceBoundDraft) {
       const [pinned, ...extra] = await this.runs.readPinnedSkills(actor.orgId, [row.versionId]);
-      const result = pinned && !extra.length && await readSavedDashboardVisualizationDraft({
+      const result = pinned && !extra.length && await readSourceBoundDraft({
         policy: this.syntheticTrialProject, reader: this.projectSources, objects: this.objects,
       }, actor, row, pinned);
       if (!result) throw new NotFoundException();

@@ -8,6 +8,7 @@ import type { PinnedSkillContent } from "../agent-run/ports";
 import type { ObjectStore } from "../artifact/ports";
 import type { CurrentProjectSourceBytes } from "../work-content/project-source-reader";
 import { resolveSyntheticTrialActor, type SyntheticTrialProject } from "./synthetic-trial-project";
+import { readSourceBoundTrialDraft } from "./read-source-bound-trial-draft";
 import type { TrialRunRow } from "./trial-run-async-ports";
 
 const requestSchema = z.object({
@@ -110,20 +111,10 @@ export async function readSavedDashboardVisualizationDraft(
   row: TrialRunRow,
   pinned: PinnedSkillContent,
 ) {
-  if (row.status !== "succeeded" || row.actorId !== actor.userId ||
-      row.versionId !== pinned.versionId || !isExactDashboardVisualizationCandidate(pinned) ||
-      row.artifacts.length !== 1) return null;
-  const [file] = row.artifacts;
-  if (!file || file.name !== DASHBOARD_VISUALIZATION_DRAFT || file.sizeBytes < 1 || file.sizeBytes > 262_144 ||
-      file.objectKey !== `skill-trial-runs/${row.id}/${DASHBOARD_VISUALIZATION_DRAFT}`) return null;
-
-  const current = await prepareDashboardVisualizationTrial(deps.policy, deps.reader, actor, row.sampleInput);
-  if (!current) return null;
-  try {
-    const bytes = await deps.objects.get(file.objectKey);
-    if (!bytes || bytes.byteLength !== file.sizeBytes) return null;
-    return readDashboardVisualizationDraft(current, [{ name: file.name, contentBase64: Buffer.from(bytes).toString("base64") }]);
-  } catch {
-    return null;
-  }
+  return readSourceBoundTrialDraft({
+    objects: deps.objects, actorId: actor.userId, row, pinned,
+    expectedName: DASHBOARD_VISUALIZATION_DRAFT, isExactPackage: isExactDashboardVisualizationCandidate,
+    prepareCurrentInput: () => prepareDashboardVisualizationTrial(deps.policy, deps.reader, actor, row.sampleInput),
+    validate: readDashboardVisualizationDraft,
+  });
 }
