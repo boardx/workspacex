@@ -3,17 +3,46 @@ import {z} from 'zod';
 
 type Draft=z.infer<typeof PrdCandidateDraft>;
 export type PrdReviewIssue={code:string;ref:string};
+const vagueTerms = {
+ "zh-CN": /快速|及时|友好|直观|合理|大量|尽量/u,
+ "en-US": /\b(?:fast|quick|user-friendly|intuitive|seamless|reasonable|many)\b/iu,
+};
+function reviewAcceptance(draft:Draft):PrdReviewIssue[]{
+ const issues:PrdReviewIssue[]=[];
+ const goals=new Set(draft.goals.map(goal=>goal.goalId));
+ const criteria=new Set<string>();
+ const vague=vagueTerms[draft.locale];
+ for(const requirement of draft.requirements){
+  if(requirement.acceptance.length&&!requirement.acceptance.some(item=>item.polarity==='positive')){
+   issues.push({code:'POSITIVE_CRITERION_REQUIRED',ref:requirement.requirementId});
+  }
+  for(const criterion of requirement.acceptance){
+   const ref=criterion.criterionId;
+   if(!ref.startsWith(`${requirement.requirementId}.AC`))issues.push({code:'CRITERION_ID_MISMATCH',ref});
+   if(criteria.has(ref))issues.push({code:'DUPLICATE_CRITERION_ID',ref});
+   criteria.add(ref);
+   if(criterion.verifiableBy==='analytics'&&(!criterion.goalId||!goals.has(criterion.goalId)))issues.push({code:'ANALYTICS_GOAL_MISSING',ref});
+   if([criterion.given,criterion.when,criterion.then].some(text=>vague.test(text)))issues.push({code:'VAGUE_CRITERION',ref});
+  }
+ }
+ return issues;
+}
 /** Development review helper, NOT a Skill executor, qualification grader or human approval. */
 export function reviewCandidateRevision(previous:Draft,next:Draft):PrdReviewIssue[]{
  const issues:PrdReviewIssue[]=[];
  if(previous.documentId!==next.documentId)issues.push({code:'DOCUMENT_MISMATCH',ref:next.documentId});
  const before=new Set(previous.requirements.map(r=>r.requirementId));
- const oldRetired=new Set(previous.retired.map(r=>r.requirementId));
+ const oldRetired=new Map(previous.retired.map(r=>[r.requirementId,r]));
  const after=new Set(next.requirements.map(r=>r.requirementId));
  const retired=new Set(next.retired.map(r=>r.requirementId));
- const max=Math.max(0,...[...before,...oldRetired].map(id=>Number(id.slice(4))));
+ const max=Math.max(0,...[...before,...oldRetired.keys()].map(id=>Number(id.slice(4))));
  if(after.size!==next.requirements.length||retired.size!==next.retired.length)issues.push({code:'DUPLICATE_ID',ref:next.documentId});
- for(const id of oldRetired)if(!retired.has(id))issues.push({code:'RETIREMENT_LOST',ref:id});
+ for(const id of oldRetired.keys())if(!retired.has(id))issues.push({code:'RETIREMENT_LOST',ref:id});
+ for(const item of next.retired){
+  const old=oldRetired.get(item.requirementId);
+  if(old&&old.retiredInVersion!==item.retiredInVersion)issues.push({code:'RETIREMENT_COORDINATE_CHANGED',ref:item.requirementId});
+  if(!old&&!before.has(item.requirementId))issues.push({code:'RETIREMENT_WITHOUT_PRIOR_REQUIREMENT',ref:item.requirementId});
+ }
  for(const id of before)if(!after.has(id)&&!retired.has(id))issues.push({code:'REMOVAL_NOT_RETIRED',ref:id});
  for(const r of next.requirements){
   const id=r.requirementId;
@@ -21,13 +50,12 @@ export function reviewCandidateRevision(previous:Draft,next:Draft):PrdReviewIssu
   if(!before.has(id)&&(Number(id.slice(4))<=max||r.changeKind!=='new'))issues.push({code:'NEW_ID_NOT_MONOTONIC',ref:id});
   const old=previous.requirements.find(item=>item.requirementId===id);
   if(old&&old.text!==r.text&&!['reworded','semantics-changed'].includes(r.changeKind??''))issues.push({code:'CHANGE_NOT_DECLARED',ref:id});
-  for(const ac of r.acceptance)if(!ac.criterionId.startsWith(`${id}.AC`))issues.push({code:'CRITERION_ID_MISMATCH',ref:ac.criterionId});
  }
  const added=next.requirements.filter(r=>!before.has(r.requirementId));
  // Conservative subset: no caller-declared scopeChangeAck; no semantic non-goal inference.
  const cut=[...before].some(id=>!after.has(id)&&retired.has(id));
  if(added.length&&!cut&&!next.timelineImpact?.trim())issues.push({code:'SCOPE_GROWTH_UNBALANCED',ref:next.documentId});
- return issues;
+ return [...issues,...reviewAcceptance(next)];
 }
 
 export type PrdSnapshot={documentId:string;versionId:string;body:Draft};
@@ -41,7 +69,7 @@ export async function inspectCandidateReadiness(reader:PrdReviewReader,orgId:str
  if(!snapshot)throw new Error('EVIDENCE_UNAVAILABLE'); // no existence disclosure
  if(snapshot.documentId!==ref.documentId||snapshot.versionId!==ref.versionId||snapshot.body.documentId!==ref.documentId)throw new Error('REFERENCE_MISMATCH');
  const blockers=collectPrdStructuralBlockers({questions:snapshot.body.openQuestions.map(q=>({id:q.questionId,blocking:q.blocking})),requirements:snapshot.body.requirements.map(r=>({id:r.requirementId,hasAcceptance:r.acceptance.length>0,implementationLeak:r.flags.includes('implementationLeak')})),goals:snapshot.body.goals.map(g=>({id:g.goalId,metricPending:g.metricPending}))});
- return {qualification:'DEVELOPMENT_STRUCTURAL_PREFLIGHT_NOT_S067_READINESS' as const,reference:ref,blockers,requiresSemanticReview:true as const,writes:false as const};
+ return {qualification:'DEVELOPMENT_STRUCTURAL_PREFLIGHT_NOT_S067_READINESS' as const,reference:ref,blockers:[...blockers,...reviewAcceptance(snapshot.body)],requiresSemanticReview:true as const,writes:false as const};
 }
 
 /** Known deterministic facts only. Missing optional sections are UNCHECKED, not evidence of readiness. */

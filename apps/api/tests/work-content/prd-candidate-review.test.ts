@@ -20,3 +20,52 @@ describe('developer S067 1.1 review draft — NOT qualification',()=>{
  it.each([['org-b','member-a',ref],['org-a','member-b',ref],['org-a','member-a',{...ref,versionId:'v1'}]])('does not disclose inaccessible evidence (%s/%s)',async(org,user,r)=>{await expect(inspectCandidateReadiness(memoryReader(),org,user,r)).rejects.toThrow('EVIDENCE_UNAVAILABLE');});
  it('refuses reader returning wrong immutable version',async()=>{const reader:PrdReviewReader={read:async()=>({...ref,versionId:'v3',body:previous()})};await expect(inspectCandidateReadiness(reader,'org-a','member-a',ref)).rejects.toThrow('REFERENCE_MISMATCH');});
 });
+
+describe("S067 candidate deterministic acceptance criteria", () => {
+  it("reviews wholly negative, duplicated and unrelated goal conditions", () => {
+    const before = previous();
+    const after = previous();
+    const [requirement] = after.requirements;
+    const [criterion] = requirement!.acceptance;
+    requirement!.acceptance = [
+      { ...criterion!, polarity: "negative", verifiableBy: "analytics", goalId: "not-in-draft" },
+      { ...criterion!, polarity: "negative", verifiableBy: "unit" },
+    ];
+    expect(reviewCandidateRevision(before, after)).toEqual([
+      { code: "POSITIVE_CRITERION_REQUIRED", ref: "REQ-1" },
+      { code: "ANALYTICS_GOAL_MISSING", ref: "REQ-1.AC1" },
+      { code: "DUPLICATE_CRITERION_ID", ref: "REQ-1.AC1" },
+    ]);
+    requirement!.acceptance = [{ ...criterion!, verifiableBy: "analytics", goalId: "g1" }];
+    expect(reviewCandidateRevision(before, after)).toEqual([]);
+  });
+
+  it.each([
+    { locale: "en-US" as const, vague: "It happens QUICK.", concrete: "The breakfast report opens in 2 seconds." },
+    { locale: "zh-CN" as const, vague: "系统应及时提示。", concrete: "两秒内显示保存状态。" },
+  ])("identifies $locale vague criteria without clearing semantic review", async ({ locale, vague, concrete }) => {
+    const body = { ...previous(), locale };
+    const coordinates = { documentId: "cedar", versionId: "v1" };
+    const reader: PrdReviewReader = { read: async () => ({ ...coordinates, body }) };
+    const criterion = body.requirements[0]!.acceptance[0]!;
+    criterion.then = vague;
+    expect((await inspectCandidateReadiness(reader, "org", "user", coordinates)).blockers).toContainEqual({
+      code: "VAGUE_CRITERION", ref: criterion.criterionId,
+    });
+    criterion.then = concrete;
+    expect(await inspectCandidateReadiness(reader, "org", "user", coordinates)).toMatchObject({
+      blockers: [], requiresSemanticReview: true, writes: false,
+    });
+  });
+
+  it("keeps the recorded retirement coordinate and rejects retiring an unseen requirement", () => {
+    const before = revised();
+    const after = revised();
+    after.retired[0]!.retiredInVersion = "not-the-original";
+    after.retired.push({ requirementId: "REQ-88", reason: "Unknown requirement", retiredInVersion: "new" });
+    expect(reviewCandidateRevision(before, after)).toEqual([
+      { code: "RETIREMENT_COORDINATE_CHANGED", ref: "REQ-5" },
+      { code: "RETIREMENT_WITHOUT_PRIOR_REQUIREMENT", ref: "REQ-88" },
+    ]);
+  });
+});
