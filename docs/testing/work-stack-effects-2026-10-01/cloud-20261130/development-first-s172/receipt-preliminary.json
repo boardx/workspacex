@@ -1,0 +1,57 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "c2e28ffa3d4a311036c61f41e534909c19eb22c20194060aa96d964d56f56f85",
+  "output": {
+    "scope": "synthetic-unverified-observation-draft",
+    "mode": "ad-hoc",
+    "locale": "en-US",
+    "governingMessage": {
+      "text": "The supplied observations do not support a conclusion.",
+      "messageKind": "no-conclusion",
+      "assertionStrength": "hypothesis"
+    },
+    "beats": [
+      {
+        "anchor": {
+          "kind": "inline",
+          "id": "volume",
+          "source": "fixture-volume"
+        },
+        "body": "Preliminary observation: 0 count.",
+        "sourceValue": "0",
+        "unit": "count",
+        "assertionStrength": "preliminary",
+        "causalLanguage": false
+      },
+      {
+        "anchor": {
+          "kind": "inline",
+          "id": "rate",
+          "source": "fixture-rate"
+        },
+        "body": "Preliminary observation: 12.50 % (denominator: 40).",
+        "sourceValue": "12.50",
+        "unit": "percent",
+        "denominator": "40",
+        "assertionStrength": "preliminary",
+        "causalLanguage": false
+      }
+    ],
+    "omissions": [],
+    "claimsLedger": [
+      {
+        "beatIndex": 1,
+        "anchorRef": "volume",
+        "assertionStrength": "preliminary"
+      },
+      {
+        "beatIndex": 2,
+        "anchorRef": "rate",
+        "assertionStrength": "preliminary"
+      }
+    ],
+    "rendered": "The supplied observations do not support a conclusion.\nUser-provided figures, unverified.\n- Preliminary observation: 0 count.\n- Preliminary observation: 12.50 % (denominator: 40).",
+    "requiresHumanReview": true
+  },
+  "sha256": "da231b8a63b615a0a2a9260a61f2938772e8c1d5694b661521fdb7eafe1adf20"
+}

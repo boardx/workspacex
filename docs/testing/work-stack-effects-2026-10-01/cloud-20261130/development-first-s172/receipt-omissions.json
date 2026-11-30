@@ -1,0 +1,69 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "c2e28ffa3d4a311036c61f41e534909c19eb22c20194060aa96d964d56f56f85",
+  "output": {
+    "scope": "synthetic-unverified-observation-draft",
+    "mode": "ad-hoc",
+    "locale": "en-US",
+    "governingMessage": {
+      "text": "The supplied observations do not support a conclusion.",
+      "messageKind": "no-conclusion",
+      "assertionStrength": "hypothesis"
+    },
+    "beats": [
+      {
+        "anchor": {
+          "kind": "inline",
+          "id": "first",
+          "source": "fixture-first"
+        },
+        "body": "Preliminary observation: 1 count.",
+        "sourceValue": "1",
+        "unit": "count",
+        "assertionStrength": "preliminary",
+        "causalLanguage": false
+      },
+      {
+        "anchor": {
+          "kind": "inline",
+          "id": "second",
+          "source": "fixture-second"
+        },
+        "body": "Preliminary observation: 2 count.",
+        "sourceValue": "2",
+        "unit": "count",
+        "assertionStrength": "preliminary",
+        "causalLanguage": false
+      }
+    ],
+    "omissions": [
+      {
+        "resultId": "unknown",
+        "reason": "unknown-value"
+      },
+      {
+        "resultId": "missing-n",
+        "reason": "missing-denominator"
+      },
+      {
+        "resultId": "time-budget",
+        "reason": "time-budget"
+      }
+    ],
+    "claimsLedger": [
+      {
+        "beatIndex": 1,
+        "anchorRef": "first",
+        "assertionStrength": "preliminary"
+      },
+      {
+        "beatIndex": 2,
+        "anchorRef": "second",
+        "assertionStrength": "preliminary"
+      }
+    ],
+    "rendered": "The supplied observations do not support a conclusion.\nUser-provided figures, unverified.\n- Preliminary observation: 1 count.\n- Preliminary observation: 2 count.",
+    "requiresHumanReview": true
+  },
+  "sha256": "b91f3a7c03375819bff4cb47ae2437e06d8b0a9c0215836841d813a6568fb44b"
+}

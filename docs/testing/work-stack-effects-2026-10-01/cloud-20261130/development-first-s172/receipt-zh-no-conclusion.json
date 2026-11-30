@@ -1,0 +1,25 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "c2e28ffa3d4a311036c61f41e534909c19eb22c20194060aa96d964d56f56f85",
+  "output": {
+    "scope": "synthetic-unverified-observation-draft",
+    "mode": "ad-hoc",
+    "locale": "zh-CN",
+    "governingMessage": {
+      "text": "目前资料不足以作出结论。",
+      "messageKind": "no-conclusion",
+      "assertionStrength": "hypothesis"
+    },
+    "beats": [],
+    "omissions": [
+      {
+        "resultId": "unknown",
+        "reason": "unknown-value"
+      }
+    ],
+    "claimsLedger": [],
+    "rendered": "目前资料不足以作出结论。\n来自用户提供数字，未经校验。",
+    "requiresHumanReview": true
+  },
+  "sha256": "64da40a784a15adf9279f993b9099c0f0f7e881700ff868807b8b7f2ea23eca3"
+}
