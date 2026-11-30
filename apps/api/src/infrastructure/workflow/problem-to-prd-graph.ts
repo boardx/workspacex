@@ -73,27 +73,51 @@ function skillWork(deps: ProblemToPrdGraphDeps, stageId: string): StageWork {
   };
 }
 
-/** Review coordinate is an immutable stage-output snapshot, not an allocated artifact version. */
-async function approvalSnapshot(deps:ProblemToPrdGraphDeps,exec:Pick<StageExecution,"lease"|"instanceId">){
- const instance=await deps.instances.find(exec.lease.orgId,exec.instanceId);
- if(!instance)throw Error("W029_INSTANCE_MISSING");
- const prior=await priorSkillOutputs(deps,{...exec,stageId:"persist"} as StageExecution);
- const prd=assemblePrdArtifact(prdStageOutputsFrom(prior));
- const sources=[];
- for(const stageId of ["frame","prioritize","draft","revise","kpi"]){
-  const row=await deps.outputs.find(exec.lease.orgId,exec.instanceId,stageId,1);
-  if(row)sources.push({stageId,outputId:row.outputId,outputDigest:fingerprint(row.content.output),pinnedSkills:instance.pinnedSkills.filter(p=>p.stageId===stageId).map(p=>({stableId:p.stableId,version:p.version}))});
- }
- const parts=prdPublicationParts({instanceId:exec.instanceId,initiatorUserId:instance.initiatorUserId,prd});
- return PrdApprovalSnapshot.parse({kind:"w029-prd-review",documentId:exec.instanceId,reviewVersion:fingerprint({prd,sources}),prdDigest:prd.digest,contentHash:versionContentHash(Object.values(parts).map(computeContentHash)),sources});
+const reviewSourceStages = ["frame", "prioritize", "draft", "revise", "kpi"] as const;
+
+/** One read per stage for the review body, byte digest and source provenance. */
+async function prepareReviewMaterial(
+  deps: ProblemToPrdGraphDeps,
+  exec: Pick<StageExecution, "lease" | "instanceId">,
+) {
+  const { orgId } = exec.lease;
+  const instance = await deps.instances.find(orgId, exec.instanceId);
+  if (!instance) throw Error("W029_INSTANCE_MISSING");
+  const prior: Record<string, unknown> = {};
+  const materialSources = [];
+  for (const stageId of reviewSourceStages) {
+    const row = await deps.outputs.find(orgId, exec.instanceId, stageId, 1);
+    if (!row) continue; // Historical contract allows a missing revise stage.
+    prior[stageId] = row.content.output;
+    materialSources.push({
+      stageId,
+      row,
+      pinnedSkills: instance.pinnedSkills.filter(pin => pin.stageId === stageId)
+        .map(({ stableId, version }) => ({ stableId, version })),
+    });
+  }
+  const selection = selectPrdStage(prior);
+  const prd = assemblePrdArtifact(prdStageOutputsFrom(prior));
+  const parts = prdPublicationParts({ instanceId: exec.instanceId, initiatorUserId: instance.initiatorUserId, prd });
+  const sources = materialSources.map(({ stageId, row, pinnedSkills }) => ({
+    stageId, outputId: row.outputId, outputDigest: fingerprint(row.content.output), pinnedSkills,
+  }));
+  const snapshot = PrdApprovalSnapshot.parse({
+    kind: "w029-prd-review", documentId: exec.instanceId, reviewVersion: fingerprint({ prd, sources }),
+    prdDigest: prd.digest, contentHash: versionContentHash(Object.values(parts).map(computeContentHash)), sources,
+  });
+  return { snapshot, selection, prd, parts, materialSources };
 }
-function prdReviewWork(deps:ProblemToPrdGraphDeps):StageWork{
- return async exec=>{
-  const current=await approvalSnapshot(deps,exec);
-  const approved=PrdApprovalSnapshot.parse(exec.approval?.effectPreview?.payloadPreview.contentApproval);
-  if(fingerprint(current)!==fingerprint(approved))throw Error("W029_APPROVED_CONTENT_CHANGED");
-  return {label:"W029/prd_gate",content:{workflowId:"W029",stageId:"prd_gate",approvedContent:approved,approval:exec.approval}};
- };
+
+function prdReviewWork(deps: ProblemToPrdGraphDeps): StageWork {
+  return async exec => {
+    const { snapshot } = await prepareReviewMaterial(deps, exec);
+    const approved = PrdApprovalSnapshot.parse(exec.approval?.effectPreview?.payloadPreview.contentApproval);
+    if (fingerprint(snapshot) !== fingerprint(approved)) throw Error("W029_APPROVED_CONTENT_CHANGED");
+    return { label: "W029/prd_gate", content: {
+      workflowId: "W029", stageId: "prd_gate", approvedContent: approved, approval: exec.approval,
+    } };
+  };
 }
 
 function plainWork(stageId: string): StageWork {
@@ -117,23 +141,16 @@ function effectWork(deps: ProblemToPrdGraphDeps, stageId: "persist" | "notify"):
       approvalRequestId: exec.approval?.gateId ?? null,
     };
     if (stageId === "persist") {
-      const prior = await priorSkillOutputs(deps, exec);
-      const reviewed=await deps.outputs.find(orgId,exec.instanceId,"prd_gate",1);
-      const approved=PrdApprovalSnapshot.parse(reviewed?.content.approvedContent);
-      const current=await approvalSnapshot(deps,exec);
-      if(fingerprint(current)!==fingerprint(approved))throw Error("W029_APPROVED_CONTENT_CHANGED");
-      const selection = selectPrdStage(prior);
-      const prd = assemblePrdArtifact(prdStageOutputsFrom(prior));
-      const sources = [];
-      for (const stageId of ["frame", "prioritize", "draft", "revise", "kpi"]) {
-        const row = await deps.outputs.find(orgId, exec.instanceId, stageId, 1);
-        if (!row) continue; // Historical contract allows missing revise, explicitly marked below.
-        sources.push({ stageId, attempt: row.attempt, outputId: row.outputId,
-          serializedOutputDigest: createHash("sha256").update(JSON.stringify(row.content.output)).digest("hex"),
-          pinnedSkills: instance.pinnedSkills.filter(p => p.stageId === stageId)
-            .map(p => ({ stableId: p.stableId, version: p.version })),
-        });
-      }
+      const reviewed = await deps.outputs.find(orgId, exec.instanceId, "prd_gate", 1);
+      const approved = PrdApprovalSnapshot.parse(reviewed?.content.approvedContent);
+      const material = await prepareReviewMaterial(deps, exec);
+      if (fingerprint(material.snapshot) !== fingerprint(approved)) throw Error("W029_APPROVED_CONTENT_CHANGED");
+      const { selection, prd } = material;
+      const sources = material.materialSources.map(({ stageId, row, pinnedSkills }) => ({
+        stageId, attempt: row.attempt, outputId: row.outputId,
+        serializedOutputDigest: createHash("sha256").update(JSON.stringify(row.content.output)).digest("hex"),
+        pinnedSkills,
+      }));
       const prdSelection = {
         sourceStage: selection.sourceStage,
         draftFallback: selection.draftFallback,
@@ -171,7 +188,16 @@ export function problemToPrdGraph(deps: ProblemToPrdGraphDeps): LinearWorkflowGr
     graphRef: graphRefOf(W029),
     stages: W029.stages.map((s) => ({
       stageId: s.stageId,
-      ...(s.stageId==="prd_gate"?{bindGatePreview:true,gatePreview:async(exec:Omit<StageExecution,"approval">)=>({capabilityCategory:"artifact.write",targetSystem:"artifact",summary:"批准此修订PRD的冻结内容；变更需重新审批",payloadPreview:{stageId:"prd_gate",contentApproval:await approvalSnapshot(deps,exec),body:prdPublicationParts({instanceId:exec.instanceId,initiatorUserId:(await deps.instances.find(exec.lease.orgId,exec.instanceId))!.initiatorUserId,prd:assemblePrdArtifact(prdStageOutputsFrom(await priorSkillOutputs(deps,{...exec,stageId:"persist"} as StageExecution)))} )["content.md"]!.toString()}})}:{}),
+      ...(s.stageId === "prd_gate" ? {
+        bindGatePreview: true,
+        gatePreview: async (exec: Omit<StageExecution, "approval">) => {
+          const { snapshot, parts } = await prepareReviewMaterial(deps, exec);
+          return {
+            capabilityCategory: "artifact.write", targetSystem: "artifact", summary: "批准此修订PRD的冻结内容；变更需重新审批",
+            payloadPreview: { stageId: "prd_gate", contentApproval: snapshot, body: parts["content.md"]!.toString() },
+          };
+        },
+      } : {}),
       work:
         s.stageId === "persist" || s.stageId === "notify"
           ? effectWork(deps, s.stageId)
