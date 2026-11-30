@@ -1,0 +1,4 @@
+2e27edde253dc98cbdd8915115bb5d9b67885d25881b43f80e759400362b597e  skills/work-kpi-design/kpi-design/scripts/design.cjs
+1ec0a3074289006ca051b54656fddaa48748bcd8d98f85cd6a3f18e108f2e3de  skills/work-data-validation-recompute/data-validation/scripts/recompute.cjs
+2e983d17e71ef5cc016386d68f64171753c776524712a2eb3701887faddc71f2  docs/testing/work-stack-effects-2026-10-01/cloud-20261130/chat-d040-native-abi/design-method.mjs
+5ddb0f4ad415b364b9984e059272a5d72f83d4e7457b6b48d0c6fb03969af2d0  docs/testing/work-stack-effects-2026-10-01/cloud-20261130/chat-d040-native-abi/recompute-method.mjs

@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { sessionLimits } from "./schema.js";
 import { access, open } from "node:fs/promises";
-import { nativePythonMethodArguments } from "./native-method.js";
+import { nativeMethodArguments } from "./native-method.js";
 
 export interface SessionExecutionResult {
   executionId: string;
@@ -73,7 +73,7 @@ export class BubblewrapProvider implements SessionExecutionProvider {
   executeMethod(input: SessionMethodExecutionInput): Promise<SessionExecutionResult> {
     if (process.platform !== "linux") throw new Error("SESSION_EXECUTION_UNAVAILABLE");
     return this.run([...bubblewrapArguments(input.workspace, input.skills, input.inputs),
-      "--", ...nativePythonMethodArguments(input.scriptPath)], input.executionId, input.timeoutMs, input.signal, input.stdin);
+      "--", ...nativeMethodArguments(input.scriptPath)], input.executionId, input.timeoutMs, input.signal, input.stdin);
   }
 
   private async run(args: string[], executionId: string, timeoutMs: number, signal: AbortSignal, stdin?: Buffer): Promise<SessionExecutionResult> {

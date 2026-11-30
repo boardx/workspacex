@@ -4,7 +4,7 @@ const sha = /^[a-f0-9]{64}$/;
 const slug = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const stableName = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const executionId = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
-const pythonPath = /^scripts\/[a-z][a-z0-9_-]{0,79}\.py$/;
+const scriptPath = /^scripts\/[a-z][a-z0-9_-]{0,79}\.(?:py|mjs)$/;
 const maxInputBytes = 64 * 1024;
 export const nativeMethodManifest = "references/native-methods.json";
 
@@ -50,7 +50,7 @@ export function decodeSessionMethod(value: unknown): { identity: SessionMethodId
   };
 }
 
-export function resolveNativePythonMethod(manifest: Buffer, identity: SessionMethodIdentity): string {
+export function resolveNativeMethod(manifest: Buffer, identity: SessionMethodIdentity): string {
   try {
     if (manifest.length > 32 * 1024) throw new Error();
     const config = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(manifest));
@@ -59,7 +59,7 @@ export function resolveNativePythonMethod(manifest: Buffer, identity: SessionMet
     const matching = config.methods.filter((entry: { methodId?: string } | null) => entry?.methodId === identity.methodId);
     const [entry] = matching;
     if (matching.length !== 1 || Object.keys(entry).length !== 3
-      || !matches(entry.scriptPath, pythonPath, 96) || entry.scriptSha256 !== identity.scriptSha256) throw new Error();
+      || !matches(entry.scriptPath, scriptPath, 96) || entry.scriptSha256 !== identity.scriptSha256) throw new Error();
     return `/skills/${identity.stableName}/${entry.scriptPath}`;
   } catch {
     throw new Error("INVALID_SESSION_METHOD");
@@ -88,10 +88,11 @@ export function mountedNativePackageDigests(files: readonly { path: string; byte
   }));
 }
 
-export function nativePythonMethodArguments(path: string): string[] {
+export function nativeMethodArguments(path: string): string[] {
   const parts = /^\/skills\/([^/]+)\/(.+)$/.exec(path);
-  if (parts?.[0] !== path || !matches(parts[1], stableName, 160) || !matches(parts[2], pythonPath, 96)) {
+  if (parts?.[0] !== path || !matches(parts[1], stableName, 160) || !matches(parts[2], scriptPath, 96)) {
     throw new Error("INVALID_SESSION_METHOD");
   }
-  return ["/usr/bin/python3", "-I", "-B", path];
+  if (path.endsWith(".py")) return ["/usr/bin/python3", "-I", "-B", path];
+  return ["/usr/local/bin/node", "--permission", `--allow-fs-read=/skills/${parts[1]!}`, path];
 }

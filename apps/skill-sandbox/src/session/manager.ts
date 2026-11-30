@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { sessionLimits as L } from "./schema.js";
 import { validateSessionPath } from "./paths.js";
 import type { SessionExecutionProvider, SessionExecutionResult } from "./provider.js";
-import { decodeSessionMethod, exactNativeMethodBytes, mountedNativePackageDigests, nativeMethodManifest, resolveNativePythonMethod,
+import { decodeSessionMethod, exactNativeMethodBytes, mountedNativePackageDigests, nativeMethodManifest, resolveNativeMethod,
   type SessionMethodAuthorizer } from "./native-method.js";
 
 import { CapacityError, ExecutionCapacity } from '../execution-capacity.js';
@@ -169,7 +169,7 @@ export class SessionManager {
       await checkPermission();
       const manifestPath = `/skills/${identity.stableName}/${nativeMethodManifest}`;
       const manifest = await readFile(await this.resolve(session, manifestPath));
-      const scriptPath = resolveNativePythonMethod(manifest, identity);
+      const scriptPath = resolveNativeMethod(manifest, identity);
       const script = await readFile(await this.resolve(session, scriptPath));
       if (!exactNativeMethodBytes(script, identity.scriptSha256)) throw new Error("INVALID_SESSION_METHOD");
       const signature = JSON.stringify(["native-method", identity]);

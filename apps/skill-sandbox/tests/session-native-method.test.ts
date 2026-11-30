@@ -8,7 +8,7 @@ import { Readable } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { handleSessionRequest } from "../src/session/http.js";
 import { SessionManager } from "../src/session/manager.js";
-import { mountedNativePackageDigests, nativePythonMethodArguments, type SessionMethodAuthorizer } from "../src/session/native-method.js";
+import { mountedNativePackageDigests, nativeMethodArguments, type SessionMethodAuthorizer } from "../src/session/native-method.js";
 import { createHttpNativeMethodAuthorizer } from "../src/session/native-method-proof.js";
 import type { SessionMethodExecutionInput } from "../src/session/provider.js";
 
@@ -66,12 +66,16 @@ async function setup(authorize?: SessionMethodAuthorizer) {
 }
 
 describe("private typed method execution", () => {
-  it("selects only a fixed Python argv for a canonical mounted script", () => {
-    expect(nativePythonMethodArguments(scriptPath)).toEqual(["/usr/bin/python3", "-I", "-B", scriptPath]);
+  it("selects only fixed Python or restricted Node argv for a canonical mounted script", () => {
+    expect(nativeMethodArguments(scriptPath)).toEqual(["/usr/bin/python3", "-I", "-B", scriptPath]);
+    const js = "/skills/synthetic-report/scripts/sum.mjs";
+    expect(nativeMethodArguments(js)).toEqual([
+      "/usr/local/bin/node", "--permission", "--allow-fs-read=/skills/synthetic-report", js,
+    ]);
     for (const path of [
       "/workspace/other.py", "/skills/synthetic-report/../scripts/sum.py",
-      scriptPath + " --other", scriptPath + "\n", "/skills/synthetic-report/scripts/sum.mjs",
-    ]) expect(() => nativePythonMethodArguments(path)).toThrow("INVALID_SESSION_METHOD");
+      scriptPath + " --other", scriptPath + "\n", "/skills/synthetic-report/scripts/sum.cjs",
+    ]) expect(() => nativeMethodArguments(path)).toThrow("INVALID_SESSION_METHOD");
   });
 
   it("cannot execute with a session bearer alone or another session's token", async () => {
