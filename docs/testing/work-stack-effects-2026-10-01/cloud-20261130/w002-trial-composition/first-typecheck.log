@@ -1,0 +1,2 @@
+tests/workflow/w002-trial-composition.test.ts(60,17): error TS2352: Conversion of type '{ findOrgMembership: Mock<Procedure>; }' to type 'IdentityRepository' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+  Type '{ findOrgMembership: Mock<Procedure>; }' is missing the following properties from type 'IdentityRepository': findOrganization, findProjectMembership, findNonWorkshopStanding, findBindings, and 4 more.
