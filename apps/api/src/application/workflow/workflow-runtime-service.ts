@@ -46,6 +46,7 @@ const NO_TRIGGERS: WorkflowTriggerStore = { find: async () => null };
 export interface WorkflowRuntimeServiceDeps extends Omit<InstanceCommandDeps, "dispatcher"> {
   outputs: WorkflowStageOutputStore;
   contentFiles?: MaterializeDeps;
+  syntheticCarryoverProject?(orgId: string, userId: string): Promise<string | null>;
   assertSprintProject?(org:string,user:string,project:string,write:boolean):Promise<void>;
   driver: WorkflowGraphDriver;
   /** 断线重连时可逐条补发的最大差距；超出先发 snapshot。 */
@@ -161,8 +162,17 @@ export class WorkflowRuntimeService {
   }
 
   /** CT06 UC-WC-3（契约束 work-content `getInstanceOutput`）：可见性同 get，产出只读 persist 阶段。 */
-  contentOutput(orgId: string, userId: string, instanceId: string): Promise<ContentInstanceOutput> {
-    return getContentInstanceOutput({ runtime: this, outputs: this.deps.outputs, files: this.deps.contentFiles }, orgId, userId, instanceId);
+  async contentOutput(orgId: string, userId: string, instanceId: string): Promise<ContentInstanceOutput> {
+    const output = await getContentInstanceOutput({ runtime: this, outputs: this.deps.outputs, files: this.deps.contentFiles }, orgId, userId, instanceId);
+    if (output.prdApproval?.status !== "approved_current" || !this.deps.syntheticCarryoverProject || !this.deps.assertSprintProject) return output;
+    try {
+      const projectId = await this.deps.syntheticCarryoverProject(orgId, userId);
+      if (!projectId) return output;
+      await this.deps.assertSprintProject(orgId, userId, projectId, false);
+      return contentOps.getInstanceOutput.out.parse({ ...output, sprintCarryoverProjectId: projectId });
+    } catch {
+      return output;
+    }
   }
 
   /** Internal-only exact read. No new HTTP endpoint or permission policy. */

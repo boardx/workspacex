@@ -375,6 +375,7 @@ export const operations = {
         file: SavedPrdFile.optional(),
         /** Absent on historical unbound PRDs. Superseded approval cannot authorize handoff. */
         prdApproval:PrdApprovalBinding.optional(),
+        sprintCarryoverProjectId:z.string().min(1).max(200).optional(),
         canonicalQuestions:z.lazy(()=>CanonicalQuestionsRecord).optional(),
         crmItems: z.array(LeadDecisionItemView), // 非销售线为空
         manualChecklist: z.array(z.string()), // A5 / W013 决策 6

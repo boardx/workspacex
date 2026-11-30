@@ -1,0 +1,5 @@
+# W030 authorized synthetic carryover form
+
+The current approved PRD output supplies a carryover project hint only when the existing host synthetic policy resolves the actor and the normal Sprint project-read check passes. The controlled form offers the optional trial locator only for that selected project, clears it on project switch, and submits it only when complete. The server graph remains responsible for exact current source, project, receipt and date-window validation.
+
+The API component tests cover the hint and real controlled graph. The Web DOM component tests cover the form and existing output page. Initial Web failures came from the new fixture returning an invalid workflow status and the neighboring viewer fixture's missing session and router stubs. The final run corrects both test fixtures. This work uses the existing host opt-in, with no default production promotion. Chromium, production deployments, real Sprint commitments and formal W030 qualification were not exercised.

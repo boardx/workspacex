@@ -1,3 +1,5 @@
+import { resolveSyntheticTrialActor } from "../../application/skill/synthetic-trial-project";
+import { toOrgId } from "../../domain/org-id";
 import {prdQuestionRevisionDefinition} from '../../domain/work-content/prd-question-revision-definition';
 import {controlledSprintDefinition} from '../../domain/work-content/controlled-sprint-definition';
 import type { readW030CarryoverPressure } from "../../application/work-content/read-w030-carryover-pressure";
@@ -229,6 +231,8 @@ export function createWorkflowRuntime(db: DatabasePort, pool: pg.Pool, opts: Wor
     outputs,
     access,
     contentFiles: opts.content?.materialization,
+    ...(opts.carryoverPressure?.policy ? { syntheticCarryoverProject: async (orgId: string, userId: string) =>
+      (await resolveSyntheticTrialActor(opts.carryoverPressure?.policy, { orgId: toOrgId(orgId), userId }))?.projectId ?? null } : {}),
     assertSprintProject:(org,user,project,write)=>assertSprintProject(db,org,user,project,write),
     expiredLeases: new PgWorkflowExpiredLeaseScanner(db),
     driver: new LangGraphWorkflowDriver(registry, createWorkflowCheckpointerFactory(pool)),

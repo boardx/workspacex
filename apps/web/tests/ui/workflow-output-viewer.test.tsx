@@ -8,6 +8,13 @@ import { ApiError } from "@/lib/api-client";
 
 const api = vi.hoisted(() => ({ getWorkflowInstance: vi.fn(), getWorkflowInstanceOutput: vi.fn() }));
 vi.mock("@/lib/workflow-runtime-api", async (orig) => ({ ...(await orig<object>()), ...api }));
+// This suite replaces AppShell, which ordinarily owns the route's session context.
+vi.mock("@/components/session/session-provider", async (orig) => ({
+  ...(await orig<object>()), useSession: () => ({ session: null }),
+}));
+vi.mock("next/navigation", async (orig) => ({
+  ...(await orig<object>()), useRouter: () => ({ push: vi.fn() }),
+}));
 vi.mock("@/components/shell/app-shell", () => ({
   AppShell: (p: { left?: unknown; children: unknown }) => <div data-testid="app-shell">{p.left as never}{p.children as never}</div>,
 }));
