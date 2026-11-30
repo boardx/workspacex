@@ -1,3 +1,4 @@
+import { isExactPilotPriorityCandidate, preparePilotPriorityTrial } from "../../application/skill/prepare-pilot-priority-trial";
 import { isExactPilotCountermetricCandidate, prepareBoundPilotCountermetricTrial } from "../../application/skill/prepare-pilot-countermetric-trial";
 import { prepareProposalQuoteTrial, targetsProposalQuoteTrial } from "../../application/skill/prepare-proposal-quote-trial";
 import { isS071SourceTrial, prepareBoundS071Trial } from "../../application/skill/prepare-s071-experiment-size-trial";
@@ -527,6 +528,12 @@ export class SkillTrialRunController {
         }
         if (skill && isExactStrategyReviewCandidate(skill) &&
             !await prepareStrategyReviewTrial(this.syntheticTrialProject, this.projectSources, {
+              orgId, userId: principal.userId,
+            }, body.sampleInput)) {
+          throw new NotFoundException();
+        }
+        if (skill && isExactPilotPriorityCandidate(skill) &&
+            !await preparePilotPriorityTrial(this.syntheticTrialProject, this.projectSources, {
               orgId, userId: principal.userId,
             }, body.sampleInput)) {
           throw new NotFoundException();

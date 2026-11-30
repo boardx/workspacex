@@ -1,5 +1,8 @@
+import { isDeepStrictEqual } from "node:util";
+import type { PinnedSkillContent } from "../agent-run/ports";
+import { workSkillSourceContentDigest } from "../../domain/skill/work-skill-content-digest";
 import { z } from "zod";
-import { PilotPriorityInput } from "@repo/contracts/pilot-priority-candidate";
+import { PilotPriorityInput, PilotPriorityOutput } from "@repo/contracts/pilot-priority-candidate";
 import type { OrgId } from "../../domain/org-id";
 import { computeContentHash, versionContentHash } from "../../domain/artifact/content-hash";
 import type { CurrentProjectSourceBytes } from "../work-content/project-source-reader";
@@ -43,4 +46,44 @@ export function pilotPriorityTrialScript(prepared: NonNullable<Awaited<ReturnTyp
     `const { input, binding } = JSON.parse(Buffer.from('${base64}', 'base64').toString('utf8'));`,
     "fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'pilot-priority-draft.json'), JSON.stringify({ ...plan(input), binding }));",
   ].join("\n");
+}
+
+export function isExactPilotPriorityCandidate(skill: PinnedSkillContent) {
+  const pkg = skill.package;
+  return skill.stableName === "continuous-improvement" && pkg?.versionId === skill.versionId &&
+    workSkillSourceContentDigest(pkg.files.map(file => ({
+      path: file.path, bytes: Buffer.from(file.contentBase64, "base64"),
+    }))) === "718b88d6a36ee0e247d107af615ea38346bcb72e701000b68eaf937b35bf0006";
+}
+
+export function matchesPilotPriorityDraft(
+  prepared: NonNullable<Awaited<ReturnType<typeof preparePilotPriorityTrial>>>,
+  files: readonly { name: string; contentBase64: string }[],
+) {
+  if (files.length !== 1 || files[0]?.name !== "pilot-priority-draft.json") return false;
+  try {
+    const { input, binding } = prepared;
+    const { binding: actualBinding, ...draft } = JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(Buffer.from(files[0].contentBase64, "base64")),
+    );
+    const availableSlots = Math.max(0, input.maxConcurrentPilots - input.activePilots);
+    const weights = { confirmed: 3, provisional: 2, low: 1 } as const;
+    const eligible: Omit<z.infer<typeof PilotPriorityOutput>["ranked"][number], "disposition">[] = [];
+    const held: z.infer<typeof PilotPriorityOutput>["held"] = [];
+    for (const { id, rootCauseId, disposition, confidence, impact, effort } of input.candidates) {
+      if (rootCauseId === null || !input.rootCauseIds.includes(rootCauseId)) held.push({ id, reason: "ungrounded" });
+      else if (disposition !== "accepted-fixture") held.push({ id, reason: "not-accepted" });
+      else if (impact === null || confidence === null || effort === null) held.push({ id, reason: "missing-priority-input" });
+      else eligible.push({ id, rootCauseId, numerator: impact * weights[confidence], denominator: effort.hours, effortRef: effort.ref });
+    }
+    eligible.sort((left, right) => right.numerator * left.denominator - left.numerator * right.denominator);
+    const ranked = eligible.map((candidate, index) => ({
+      ...candidate, disposition: index < availableSlots ? "proposed-pilot" : "queued",
+    }));
+    return isDeepStrictEqual(actualBinding, binding) && isDeepStrictEqual(PilotPriorityOutput.parse(draft), {
+      availableSlots, ranked, held, humanDecisionRequired: true,
+    });
+  } catch {
+    return false;
+  }
 }

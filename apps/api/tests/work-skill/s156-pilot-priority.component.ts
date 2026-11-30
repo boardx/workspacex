@@ -1,3 +1,4 @@
+import { executeQueuedTrialRuns, type ExecuteTrialRunDeps } from "../../src/application/skill/execute-trial-run";
 import { preparePilotPriorityTrial, pilotPriorityTrialScript } from "../../src/application/skill/prepare-pilot-priority-trial";
 import { computeContentHash, versionContentHash } from "../../src/domain/artifact/content-hash";
 import type { OrgId } from "../../src/domain/org-id";
@@ -111,4 +112,51 @@ test("runs the actual packaged planner against the current authorized project sn
   equal(await prepare(request, actor, { readCurrentBytes: async () => ({ metadata, bytes: Buffer.alloc(bytes.length, 65) }) }), null);
   current = false;
   equal(await prepare(request), null);
+  for (const mode of ["allowed", "revoked", "altered", "default-denial"]) {
+    current = true;
+    let sandboxCalls = 0;
+    const pinnedVersion = "priority-version";
+    const pinned = { versionId: pinnedVersion, name: skill!.name, stableName: skill!.stableName, content: "",
+      package: { versionId: pinnedVersion, skillId: "S156", files: skill!.files } };
+    const stored = new Map<string, Uint8Array>();
+    const failures: Parameters<ExecuteTrialRunDeps["store"]["fail"]>[0][] = [];
+    const deps: ExecuteTrialRunDeps = {
+      projectSources: reader,
+      ...(mode === "default-denial" ? {} : { syntheticTrialProject: policy }),
+      runs: { readPinnedSkills: async () => [pinned] },
+      store: {
+        enqueue: async () => { throw Error("unused"); },
+        claimQueued: async () => [{ id: "priority-trial", actorId: actor.userId, versionId: pinnedVersion, sampleInput: JSON.stringify(request) }],
+        findForActor: async () => null,
+        succeed: async () => {},
+        fail: async failure => { failures.push(failure); },
+      },
+      objects: { get: async key => stored.get(key) ?? null, head: async () => null,
+        putOnce: async (key, value) => { stored.set(key, value); } },
+      model: { complete: async () => { throw Error("unexpected model execution"); } },
+      modelProvider: "none", modelId: "", log: () => {},
+      sandbox: { run: async options => {
+        sandboxCalls++;
+        const execution = await executeScript(options);
+        if (mode === "revoked") current = false;
+        if (mode !== "altered") return execution;
+        return { ...execution, files: execution.files.map(file => {
+          const output = JSON.parse(Buffer.from(file.contentBase64, "base64").toString("utf8"));
+          const changed = Buffer.from(JSON.stringify({ ...output, availableSlots: 0 }));
+          return { ...file, contentBase64: changed.toString("base64"), sizeBytes: changed.byteLength };
+        }) };
+      } },
+    };
+    equal(await executeQueuedTrialRuns(deps, { orgId: actor.orgId }), 1);
+    equal(sandboxCalls, mode === "default-denial" ? 0 : 1);
+    if (mode === "allowed") {
+      equal(failures.length, 0);
+      equal(stored.size, 1);
+      const persisted = JSON.parse(Buffer.from([...stored.values()][0]!).toString("utf8"));
+      deepStrictEqual(persisted, { binding, ...draft });
+    } else {
+      equal(stored.size, 0);
+      equal(failures[0]?.code, mode === "altered" ? "SCRIPT_FAILED_AFTER_RETRIES" : "DEPENDENCY_UNAVAILABLE");
+    }
+  }
 });
