@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { computeContentHash, versionContentHash } from "../../domain/artifact/content-hash";
 import { z } from "zod";
 import { SalesNextStepCandidateInput } from "@repo/contracts/sales-next-step-candidate";
 import type { OrgId } from "../../domain/org-id";
@@ -34,7 +34,7 @@ export async function prepareS028TranscriptSource(
         metadata.contentHash !== ref.sha256 ||
         metadata.sizeBytes !== bytes.byteLength ||
         bytes.byteLength > 256 * 1024 ||
-        createHash("sha256").update(bytes).digest("hex") !== ref.sha256) {
+        versionContentHash([computeContentHash(bytes)]) !== ref.sha256) {
       return { status: "unavailable" } as const;
     }
     const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
