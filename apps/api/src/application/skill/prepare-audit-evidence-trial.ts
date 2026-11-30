@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { BoundModelAuditOutput, BoundReconciliationOutput } from "@repo/contracts/audit-checks-candidate";
-import { AuditEvidenceInput, AuditEvidenceRequest, AuditEvidenceWithDocumentInput, AuditEvidenceWithDocumentRequest, AuditEvidenceWithFinanceInput, AuditEvidenceWithFinanceRequest } from "@repo/contracts/audit-evidence-candidate";
+import { AuditEvidenceInput, AuditEvidenceOutput, AuditEvidenceRequest, AuditEvidenceWithDocumentInput, AuditEvidenceWithDocumentOutput, AuditEvidenceWithDocumentRequest, AuditEvidenceWithFinanceInput, AuditEvidenceWithFinanceOutput, AuditEvidenceWithFinanceRequest } from "@repo/contracts/audit-evidence-candidate";
 import { FinanceLedgerOutput } from "@repo/contracts/data-validation-finance";
 import type { z } from "zod";
 import type { OrgId } from "../../domain/org-id";
@@ -29,7 +29,7 @@ export function auditEvidenceProfile(skill: PinnedSkillContent) {
   return profileByDigest.get(digest) ?? null;
 }
 
-type AuditEvidenceTrialInput = z.infer<typeof AuditEvidenceInput> | z.infer<typeof AuditEvidenceWithDocumentInput> | z.infer<typeof AuditEvidenceWithFinanceInput>;
+export type AuditEvidenceTrialInput = z.infer<typeof AuditEvidenceInput> | z.infer<typeof AuditEvidenceWithDocumentInput> | z.infer<typeof AuditEvidenceWithFinanceInput>;
 
 export async function prepareAuditEvidenceTrial(
   deps: {
@@ -117,4 +117,28 @@ export function auditEvidenceTrialScript(input: AuditEvidenceTrialInput): string
     "console.log('Audit evidence draft saved; human review required.');",
     "```",
   ].join("\n");
+}
+
+export function matchesAuditEvidenceTrialOutput(
+  profile: AuditEvidenceProfile,
+  input: AuditEvidenceTrialInput,
+  files: readonly { readonly name: string; readonly contentBase64: string; readonly sizeBytes: number }[],
+): boolean {
+  const [file] = files;
+  if (files.length !== 1 || file?.name !== "audit-evidence-draft.json") return false;
+  const bytes = Buffer.from(file.contentBase64, "base64");
+  if (bytes.length !== file.sizeBytes) return false;
+  try {
+    const raw: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    const schemas = {
+      v1: { input: AuditEvidenceInput, output: AuditEvidenceOutput },
+      v2: { input: AuditEvidenceWithDocumentInput, output: AuditEvidenceWithDocumentOutput },
+      v3: { input: AuditEvidenceWithFinanceInput, output: AuditEvidenceWithFinanceOutput },
+    };
+    const schema = schemas[profile];
+    const output = schema.output.parse(raw);
+    return JSON.stringify(schema.input.strip().parse(output)) === JSON.stringify(schema.input.parse(input));
+  } catch {
+    return false;
+  }
 }

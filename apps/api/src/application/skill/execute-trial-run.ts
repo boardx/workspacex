@@ -7,7 +7,7 @@ import { cashFlowForecastTrialScript, isExactCashFlowForecastSourceCandidate, pr
 import { isExactMonthEndCloseSourceCandidate, monthEndCloseTrialScript, prepareMonthEndCloseTrial } from "./prepare-month-end-close-trial";
 import { financeLedgerTrialScript, isExactFinanceLedgerCandidate, prepareFinanceLedgerTrial } from "./prepare-data-validation-finance-trial";
 import { isExactVarianceAnalysisSourceCandidate, prepareVarianceAnalysisTrial, varianceAnalysisTrialScript } from "./prepare-variance-analysis-trial";
-import { auditEvidenceTrialScript, auditEvidenceProfile, prepareAuditEvidenceTrial } from "./prepare-audit-evidence-trial";
+import { auditEvidenceTrialScript, auditEvidenceProfile, matchesAuditEvidenceTrialOutput, prepareAuditEvidenceTrial } from "./prepare-audit-evidence-trial";
 import { isExactAuditChecksSourceCandidate, prepareAuditChecksTrial } from "./prepare-audit-checks-trial";
 import { documentReviewTrialScript, isExactDocumentReviewSourceCandidate, prepareDocumentReviewTrial } from "./prepare-document-review-trial";
 import { isExactTaskGatesSourceCandidate, prepareTaskGatesSourceTrial, taskGatesSourceTrialScript } from "./prepare-task-gates-source-trial";
@@ -238,6 +238,7 @@ async function runOnce(
   const boardFinanceCandidate = isExactBoardFinanceReadinessSourceCandidate(skill);
   const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate;
   const actor = { orgId, userId: run.actorId };
+  let auditEvidenceInput: Awaited<ReturnType<typeof prepareAuditEvidenceTrial>> = null;
   const prepareScript = async () => {
     const sources = deps.projectSources;
     if (sources && evidenceCandidate) {
@@ -281,8 +282,8 @@ async function runOnce(
       if (script) return script;
     }
     if (sources && auditEvidenceCandidate) {
-      const input = await prepareAuditEvidenceTrial({ sources, store: deps.store, runs: deps.runs, objects: deps.objects }, actor, run.sampleInput, auditEvidenceCandidate);
-      if (input) return auditEvidenceTrialScript(input);
+      auditEvidenceInput = await prepareAuditEvidenceTrial({ sources, store: deps.store, runs: deps.runs, objects: deps.objects }, actor, run.sampleInput, auditEvidenceCandidate);
+      if (auditEvidenceInput) return auditEvidenceTrialScript(auditEvidenceInput);
     }
     if (sources && varianceCandidate) {
       const input = await prepareVarianceAnalysisTrial(sources, actor, run.sampleInput);
@@ -375,6 +376,10 @@ async function runOnce(
 
   if (boundScript && await prepareScript() !== boundScript) {
     throw new TerminalFailure("DEPENDENCY_UNAVAILABLE", "Project evidence changed during execution", loop.attempts);
+  }
+  if (auditEvidenceCandidate && (!auditEvidenceInput ||
+      !matchesAuditEvidenceTrialOutput(auditEvidenceCandidate, auditEvidenceInput, loop.files))) {
+    throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "Audit draft did not preserve the authorized trial inputs", loop.attempts);
   }
   const artifacts = await storeArtifacts(deps, run.id, loop.files);
 

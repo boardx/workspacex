@@ -1,0 +1,42 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+ ❯ tests/work-content/s076-native-source.test.ts (7 tests | 2 failed) 23ms
+   × withholds design lookup after stale PRD 11ms
+     → expected S076SourceUnavailableError: S076_SOURCE_U… { code: '…' } to match object { …(2) }
+(2 matching properties omitted from actual)
+   × withholds design lookup after denied PRD 2ms
+     → expected S076SourceUnavailableError: S076_SOURCE_U… { code: '…' } to match object { …(2) }
+(2 matching properties omitted from actual)
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/work-content/s076-native-source.test.ts > withholds design lookup after stale PRD
+ FAIL  tests/work-content/s076-native-source.test.ts > withholds design lookup after denied PRD
+AssertionError: expected S076SourceUnavailableError: S076_SOURCE_U… { code: '…' } to match object { …(2) }
+(2 matching properties omitted from actual)
+
+- Expected
++ Received
+
+- Object {
+-   "cause": undefined,
+-   "message": "S076_SOURCE_UNAVAILABLE",
+- }
++ [S076SourceUnavailableError: S076_SOURCE_UNAVAILABLE]
+
+ ❯ tests/work-content/s076-native-source.test.ts:47:3
+     45| it.each(["stale", "denied"] as const)("withholds design lookup after %…
+     46|   const { deps, projects } = setup(scenario);
+     47|   await expect(resolveS076Source(deps, actor, input)).rejects.toMatchO…
+       |   ^
+     48|   expect(projects.forOrg).not.toHaveBeenCalled();
+     49| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 5 passed (7)
+   Start at  11:53:08
+   Duration  319ms (transform 83ms, setup 0ms, collect 95ms, tests 23ms, environment 0ms, prepare 57ms)
+

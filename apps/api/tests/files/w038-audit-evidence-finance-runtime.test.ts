@@ -175,6 +175,23 @@ it("includes four exact receipts while keeping the finance gate blocked", async 
   expect(await (await read(actor.userId)).json()).toEqual(await response.json());
   expect((await read("other")).status).toBe(404);
 
+  const revokedId = await queue("audit-support", request);
+  await asApp(orgId, async client => {
+    const outcome = await client.query(
+      "DELETE FROM project_memberships WHERE org_id=$1 AND project_id=$2 AND user_id=$3",
+      [orgId, projectId, actor.userId],
+    );
+    expect(outcome.rowCount).toBe(1);
+  });
+  const callsAtRevocation = sandboxCalls;
+  expect(await tick()).toBe(1);
+  const revoked = await saved(revokedId);
+  expect(revoked).toMatchObject({ status: "failed", failureCode: "DEPENDENCY_UNAVAILABLE", artifacts: [] });
+  expect(sandboxCalls).toBe(callsAtRevocation);
+  expect(await objects.get(`skill-trial-runs/${revokedId}/audit-evidence-draft.json`)).toBeNull();
+  expect((await submit("audit-support", request)).status).toBe(404);
+  await addProjectMember(orgId, projectId, actor.userId, "member", null);
+
   const staleId = await queue("audit-support", request);
   expect(await tick(() => upload({ ...pbc, rows: [{ key: ["a", "unit"], amountMinorUnits: "12" }] }, financePbc.artifactId))).toBe(1);
   const stale = await saved(staleId);
@@ -182,9 +199,10 @@ it("includes four exact receipts while keeping the finance gate blocked", async 
   expect(await objects.get(`skill-trial-runs/${staleId}/audit-evidence-draft.json`)).toBeNull();
   expect((await submit("audit-support", request)).status).toBe(404);
   expect({ sandboxCalls, modelCalls }).toEqual({ sandboxCalls: 6, modelCalls: 0 });
-  if (process.env.WORK_STACK_R107_EVIDENCE) {
-    await writeFile(process.env.WORK_STACK_R107_EVIDENCE, JSON.stringify({
+  if (process.env.WORK_STACK_W038_SOURCE_AUTH_EVIDENCE) {
+    await writeFile(process.env.WORK_STACK_W038_SOURCE_AUTH_EVIDENCE, JSON.stringify({
       trialId, output, denied, sha256: aggregate.receipt.sha256,
+      revoked: { id: revokedId, status: revoked?.status, code: revoked?.failureCode, artifacts: revoked?.artifacts, additionalSandboxCalls: 0 },
       stale: { id: staleId, status: stale?.status, code: stale?.failureCode, artifacts: stale?.artifacts },
       sandboxCalls, modelCalls,
     }, null, 2) + "\n");

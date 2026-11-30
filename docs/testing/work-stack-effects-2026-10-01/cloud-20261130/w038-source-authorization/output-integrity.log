@@ -1,0 +1,10 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+ ✓ tests/work-eval/s086-output-integrity.test.ts (2 tests) 7ms
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  11:53:12
+   Duration  2.63s (transform 1.44s, setup 0ms, collect 2.34s, tests 7ms, environment 0ms, prepare 67ms)
+
