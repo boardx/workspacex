@@ -26,7 +26,7 @@ export function auditEvidenceProfile(skill: PinnedSkillContent) {
   const digest = workSkillSourceContentDigest(pkg.files.map(file => ({
     path: file.path, bytes: Buffer.from(file.contentBase64, "base64"),
   })));
-  return profileByDigest.get(digest) ?? null;
+  return digest === null ? null : profileByDigest.get(digest) ?? null;
 }
 
 export type AuditEvidenceTrialInput = z.infer<typeof AuditEvidenceInput> | z.infer<typeof AuditEvidenceWithDocumentInput> | z.infer<typeof AuditEvidenceWithFinanceInput>;

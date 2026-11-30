@@ -4,6 +4,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { test } from "node:test";
 import { BoundDatasetCleanupOutput } from "@repo/contracts/dataset-cleanup-candidate";
 import { executeScript } from "../../../skill-sandbox/src/execute-script";
+import { executeQueuedTrialRuns, type ExecuteTrialRunDeps } from "../../src/application/skill/execute-trial-run";
 import { computeContentHash, versionContentHash } from "../../src/domain/artifact/content-hash";
 import { toOrgId } from "../../src/domain/org-id";
 import { verifySkillStarterPack } from "../../src/domain/skill/starter-pack";
@@ -113,4 +114,59 @@ test("rejects aliasing, swapped kinds, malformed source data and tampered bytes"
   equal(await prepare({ ...request, ruleset: alias.ref }), null);
   ruleset.bytes[0] = 32;
   equal(await prepare(request), null);
+});
+
+test("worker admits exact S159, rechecks before saving and records the terminal result", async () => {
+  const skill = await load("0.2.0");
+  for (const staleDuringExecution of [false, true]) {
+    const { dataset, ruleset, sources, request, rollover } = fixture();
+    const sourceDigests = [dataset, ruleset].map(item => createHash("sha256").update(item.bytes).digest("hex"));
+    const successes: Parameters<ExecuteTrialRunDeps["store"]["succeed"]>[0][] = [];
+    const failures: Parameters<ExecuteTrialRunDeps["store"]["fail"]>[0][] = [];
+    const writes = new Map<string, Uint8Array>();
+    const launch = { sandbox: 0, model: 0 };
+    const id = staleDuringExecution ? "cleanup-stale" : "cleanup-current";
+    const processed = await executeQueuedTrialRuns({
+      projectSources: sources,
+      store: {
+        enqueue: async () => { throw Error("Unexpected enqueue"); },
+        claimQueued: async org => org === actor.orgId ? [{ id, actorId: actor.userId, versionId: skill.versionId, sampleInput: JSON.stringify(request) }] : [],
+        succeed: async record => { successes.push(record); },
+        fail: async record => { failures.push(record); },
+        findForActor: async () => null,
+      },
+      runs: { readPinnedSkills: async (org, ids) => org === actor.orgId && ids[0] === skill.versionId ? [skill] : [] },
+      objects: {
+        putOnce: async (key, bytes) => { equal(writes.has(key), false); writes.set(key, bytes); },
+        get: async key => writes.get(key) ?? null,
+        head: async () => null,
+      },
+      model: { complete: async () => { launch.model++; throw Error("Unexpected model"); } },
+      sandbox: { run: async options => {
+        launch.sandbox++;
+        const outcome = await executeScript(options);
+        if (staleDuringExecution) rollover();
+        return outcome;
+      } },
+      modelProvider: "none", modelId: "", log: () => undefined,
+    }, { orgId: actor.orgId });
+    equal(processed, 1);
+    deepStrictEqual(launch, { sandbox: 1, model: 0 });
+    deepStrictEqual([dataset, ruleset].map(item => createHash("sha256").update(item.bytes).digest("hex")), sourceDigests);
+    if (staleDuringExecution) {
+      equal(writes.size, 0);
+      equal(successes.length, 0);
+      equal(failures[0]?.code, "DEPENDENCY_UNAVAILABLE");
+      continue;
+    }
+    equal(failures.length, 0);
+    equal(writes.size, 1);
+    const artifact = successes[0]?.artifacts[0];
+    equal(artifact?.name, "dataset-cleanup-preview.json");
+    const bytes = writes.get(artifact!.objectKey);
+    ok(bytes);
+    const output = BoundDatasetCleanupOutput.parse(JSON.parse(Buffer.from(bytes).toString()));
+    equal(output.sources.dataset.sha256, request.dataset.sha256);
+    equal(output.rows[0]?.cells[1]?.proposed, "4000");
+  }
 });

@@ -1,0 +1,10 @@
+
+ RUN  v2.1.9 /workspace/workspacex/packages/contracts
+
+ ✓ tests/meeting-availability-candidate.test.ts (4 tests) 31ms
+
+ Test Files  1 passed (1)
+      Tests  4 passed (4)
+   Start at  12:01:35
+   Duration  399ms (transform 73ms, setup 0ms, collect 79ms, tests 31ms, environment 0ms, prepare 92ms)
+

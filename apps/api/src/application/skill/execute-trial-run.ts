@@ -1,3 +1,4 @@
+import { datasetCleanupTrialScript, isExactDatasetCleanupSourceCandidate, prepareDatasetCleanupTrial } from "./prepare-dataset-cleanup-trial";
 import { dataPackBuilderTrialScript, isExactDataPackBuilderCandidate, prepareDataPackBuilderTrial, type SyntheticDataPackProject } from "./prepare-data-pack-builder-trial";
 import { boardFinanceReadinessTrialScript, isExactBoardFinanceReadinessSourceCandidate, prepareBoardFinanceReadinessTrial } from "./prepare-board-finance-readiness-trial";
 import { isExactTreasuryReserveSourceCandidate, prepareTreasuryReserveTrial, treasuryReserveTrialScript } from "./prepare-treasury-reserve-trial";
@@ -239,7 +240,8 @@ async function runOnce(
   const treasuryReserveCandidate = isExactTreasuryReserveSourceCandidate(skill);
   const boardFinanceCandidate = isExactBoardFinanceReadinessSourceCandidate(skill);
   const dataPackCandidate = isExactDataPackBuilderCandidate(skill);
-  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate;
+  const datasetCleanupCandidate = isExactDatasetCleanupSourceCandidate(skill);
+  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate;
   const actor = { orgId, userId: run.actorId };
   let auditEvidenceInput: Awaited<ReturnType<typeof prepareAuditEvidenceTrial>> = null;
   const prepareScript = async () => {
@@ -327,6 +329,10 @@ async function runOnce(
     if (sources && dataPackCandidate) {
       const input = await prepareDataPackBuilderTrial(deps.syntheticDataPackProject, sources, actor, run.sampleInput);
       if (input) return dataPackBuilderTrialScript(input);
+    }
+    if (sources && datasetCleanupCandidate) {
+      const input = await prepareDatasetCleanupTrial(sources, actor, run.sampleInput);
+      if (input) return datasetCleanupTrialScript(input);
     }
     throw new TerminalFailure("DEPENDENCY_UNAVAILABLE", "Project evidence unavailable or stale", 0);
   };

@@ -1,3 +1,4 @@
+import { isExactDatasetCleanupSourceCandidate, prepareDatasetCleanupTrial } from "../../application/skill/prepare-dataset-cleanup-trial";
 import { isExactDataPackBuilderCandidate, prepareDataPackBuilderTrial, SYNTHETIC_DATA_PACK_PROJECT, type SyntheticDataPackProject } from "../../application/skill/prepare-data-pack-builder-trial";
 import { isExactBoardFinanceReadinessSourceCandidate, prepareBoardFinanceReadinessTrial } from "../../application/skill/prepare-board-finance-readiness-trial";
 import { isExactTreasuryReserveSourceCandidate, prepareTreasuryReserveTrial } from "../../application/skill/prepare-treasury-reserve-trial";
@@ -165,6 +166,10 @@ export class SkillTrialRunController {
           { sources: this.projectSources, store: this.store, runs: this.runs, objects: this.objects },
           { orgId, userId: principal.userId }, body.sampleInput,
         )) throw new NotFoundException();
+        if (skill && isExactDatasetCleanupSourceCandidate(skill) &&
+            !await prepareDatasetCleanupTrial(this.projectSources, { orgId, userId: principal.userId }, body.sampleInput)) {
+          throw new NotFoundException();
+        }
         if (skill && isExactVarianceAnalysisSourceCandidate(skill) &&
             !await prepareVarianceAnalysisTrial(this.projectSources, { orgId, userId: principal.userId }, body.sampleInput)) {
           throw new NotFoundException();
