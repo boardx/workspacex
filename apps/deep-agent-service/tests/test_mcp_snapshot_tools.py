@@ -76,3 +76,61 @@ def test_invalid_frozen_schema_cannot_be_advertised():
     value["tools"][0]["inputSchema"]["required"] = "q"
     with pytest.raises(mcp.McpExecutionError, match="MCP input schema invalid"):
         mcp.mcp_snapshot_tools(value)
+
+
+def account_snapshot():
+    value = snapshot()
+    value["tools"][0]["outputSchema"] = {
+        "type": "object",
+        "properties": {"accountRef": {"type": "string"}, "version": {"type": "integer"}},
+        "required": ["accountRef", "version"],
+        "additionalProperties": False,
+    }
+    return value
+
+
+def test_native_callback_preserves_exact_sanitized_read_only_receipt_on_replay(monkeypatch):
+    receipt = {"content": [], "structuredContent": {"accountRef": "synthetic-account", "version": 3}}
+    requests = []
+
+    def handle(request):
+        requests.append(json.loads(request.content))
+        return httpx.Response(200, stream=httpx.ByteStream(json.dumps(receipt).encode()))
+
+    original = httpx.AsyncClient
+    monkeypatch.setattr(mcp.httpx, "AsyncClient", lambda **kwargs: original(transport=httpx.MockTransport(handle), **kwargs))
+    async def run():
+        tool = mcp.mcp_snapshot_tools(account_snapshot())[0]
+        for _ in range(2):
+            assert await tool.coroutine(runtime=runtime(), q="synthetic-account") == receipt
+
+    asyncio.run(run())
+    assert len(requests) == 2
+    assert requests[0] == requests[1]
+    assert requests[0]["toolCallId"] == "actual-call"
+    assert requests[0]["toolArgs"] == {"q": "synthetic-account"}
+
+
+@pytest.mark.parametrize("invalid", [
+    {"content": []},
+    {"content": [], "structuredContent": {"accountRef": "synthetic-account", "version": "invalid"}},
+])
+def test_invalid_frozen_output_is_unconfirmed_without_retry(monkeypatch, invalid):
+    requests = []
+
+    def handle(request):
+        requests.append(request)
+        return httpx.Response(200, stream=httpx.ByteStream(json.dumps(invalid).encode()))
+
+    original = httpx.AsyncClient
+    monkeypatch.setattr(mcp.httpx, "AsyncClient", lambda **kwargs: original(transport=httpx.MockTransport(handle), **kwargs))
+    with pytest.raises(mcp.McpExecutionError, match="unavailable or unconfirmed"):
+        asyncio.run(mcp.mcp_snapshot_tools(account_snapshot())[0].coroutine(runtime=runtime(), q="synthetic-account"))
+    assert len(requests) == 1
+
+
+def test_invalid_frozen_output_schema_cannot_be_advertised():
+    value = account_snapshot()
+    value["tools"][0]["outputSchema"]["required"] = "accountRef"
+    with pytest.raises(mcp.McpExecutionError, match="MCP output schema invalid"):
+        mcp.mcp_snapshot_tools(value)
