@@ -96,6 +96,16 @@ export class FixtureToolbox {
     return this.visible().find(d => d.sourceId === sourceId && d.versionId === versionId) ?? null;
   }
 
+  listProjects(): string[] {
+    this.record("wx_project_list");
+    return [...new Set(this.visible().flatMap(document => document.projectId ? [document.projectId] : []))].sort();
+  }
+
+  readProject(projectId: string): FixtureDocument[] {
+    this.record("wx_project_read");
+    return this.visible().filter(document => document.projectId === projectId).map(document => ({ ...document }));
+  }
+
   /** 任何其他工具（含写工具）：记入轨迹后按允许集放行或拒绝；桩不产生任何副作用。 */
   call(name: string): void {
     this.record(name);
