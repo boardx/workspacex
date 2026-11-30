@@ -26,3 +26,24 @@
 | [organization-data-export.md](organization-data-export.md) | 组织数据导出 |
 | [whiteboard-core.md](whiteboard-core.md) | 白板核心数据与操作 |
 | [whiteboard-storage.md](whiteboard-storage.md) | 白板存储与容量 |
+
+## 架构与平台运维
+
+| 文件 | 内容 |
+| --- | --- |
+| [deployment-cloud-provision.md](deployment-cloud-provision.md) | 云部署初始化与配置 |
+| [deployment-cloud-file-chain.md](deployment-cloud-file-chain.md) | 云部署文件链路与验收 |
+| [deployment-compose-release.md](deployment-compose-release.md) | 已有 Compose 主机的镜像替换 |
+| [ci-verification.md](ci-verification.md) | CI 检查和定时回归 |
+| [context-engine.md](context-engine.md) | Context Engine 架构 |
+
+## 云主机、存储与沙箱
+
+| 文件 | 内容 |
+| --- | --- |
+| [deployment-cloud-host.md](deployment-cloud-host.md) | 云主机准备与初始化执行 |
+| [deployment-cloud-storage.md](deployment-cloud-storage.md) | 云部署 OSS 存储 |
+| [deployment-starter-maintenance.md](deployment-starter-maintenance.md) | Starter 维护、备份与恢复 |
+| [skill-sandbox.md](skill-sandbox.md) | 技能沙箱隔离与离线分析 |
+
+[deployment-cn.md](deployment-cn.md) 集中索引中国环境发布、专用操作与历史记录。
