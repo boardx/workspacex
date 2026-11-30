@@ -451,6 +451,70 @@
           },
           "toolName": {
             "type": "string",
+            "const": "wx_decision_screen_draft_read"
+          },
+          "toolArgs": {
+            "type": "object",
+            "properties": {
+              "trialRunId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "versionId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "expectedSha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            },
+            "required": [
+              "trialRunId",
+              "versionId",
+              "expectedSha256"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "orgId",
+          "attemptId",
+          "leaseEpoch",
+          "toolCallId",
+          "toolName",
+          "toolArgs"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "orgId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "attemptId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "leaseEpoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "toolCallId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "permissionRequestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "toolName": {
+            "type": "string",
             "const": "wx_process_map_draft_read"
           },
           "toolArgs": {
@@ -2765,6 +2829,283 @@
             },
             "required": [
               "status",
+              "draft"
+            ],
+            "additionalProperties": false
+          }
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      }
+    },
+    "wx_decision_screen_draft_read": {
+      "input": {
+        "type": "object",
+        "properties": {
+          "trialRunId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "versionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "expectedSha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "required": [
+          "trialRunId",
+          "versionId",
+          "expectedSha256"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "output": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "const": "unavailable"
+              }
+            },
+            "required": [
+              "status"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "const": "read"
+              },
+              "receipt": {
+                "type": "object",
+                "properties": {
+                  "trialRunId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "versionId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  }
+                },
+                "required": [
+                  "trialRunId",
+                  "versionId",
+                  "sha256"
+                ],
+                "additionalProperties": false
+              },
+              "draft": {
+                "type": "object",
+                "properties": {
+                  "scope": {
+                    "type": "string",
+                    "const": "budget-screen-only"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "needs-framing",
+                      "provisional-pending-risk"
+                    ]
+                  },
+                  "budget": {
+                    "type": "object",
+                    "properties": {
+                      "constraintId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                      },
+                      "source": {
+                        "type": "string",
+                        "const": "input"
+                      },
+                      "currency": {
+                        "type": "string",
+                        "enum": [
+                          "CNY",
+                          "USD"
+                        ]
+                      },
+                      "maxMinorUnits": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "constraintId",
+                      "source",
+                      "currency",
+                      "maxMinorUnits"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "survivors": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "optionId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80
+                        },
+                        "constraintSatisfied": {
+                          "type": [
+                            "boolean",
+                            "string"
+                          ],
+                          "enum": [
+                            true,
+                            "unknown"
+                          ]
+                        },
+                        "claimRef": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 80
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "optionId",
+                        "constraintSatisfied",
+                        "claimRef"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "screenedOut": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "optionId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80
+                        },
+                        "reason": {
+                          "type": "string",
+                          "const": "violates-constraint"
+                        },
+                        "constraintId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80
+                        },
+                        "claimRef": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80
+                        },
+                        "minorUnits": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "optionId",
+                        "reason",
+                        "constraintId",
+                        "claimRef",
+                        "minorUnits"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "openQuestions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "riskHandoff": {
+                    "type": "object",
+                    "properties": {
+                      "pending": {
+                        "type": "boolean",
+                        "const": true
+                      }
+                    },
+                    "required": [
+                      "pending"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "source": {
+                    "type": "object",
+                    "properties": {
+                      "versionId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                      },
+                      "sha256": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$"
+                      },
+                      "projectId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                      },
+                      "artifactId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                      }
+                    },
+                    "required": [
+                      "versionId",
+                      "sha256",
+                      "projectId",
+                      "artifactId"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "scope",
+                  "status",
+                  "budget",
+                  "survivors",
+                  "screenedOut",
+                  "openQuestions",
+                  "riskHandoff",
+                  "source"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "status",
+              "receipt",
               "draft"
             ],
             "additionalProperties": false

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { DecisionScreenDraftReadOutput } from "@repo/contracts/decision-screen-candidate";
 import { ProcessMapDraftReadOutput } from "@repo/contracts/process-map-candidate";
 import { SupportDraftReadOutput } from "@repo/contracts/support-reply-candidate";
 import { DecisionFramingOutput } from "@repo/contracts/decision-framing-preview";
@@ -698,6 +699,7 @@ interface RunRecord {
   pausedInterruptTaskId?: string;
   /** issue #4260 —— 引用闭环剧本这一轮真实拿到的两次工具结果；未命中剧本时 `undefined`。 */
   cite?: CiteOutcome;
+  decisionScreenDraft?: Awaited<ReturnType<typeof runDecisionScreenDraftScenario>>;
   processMapDraft?: Awaited<ReturnType<typeof runProcessMapDraftScenario>>;
   supportDraft?: Awaited<ReturnType<typeof runSupportDraftScenario>>;
   decisionFraming?: Awaited<ReturnType<typeof runDecisionFramingScenario>>;
@@ -1159,6 +1161,24 @@ async function runBoardSnapshotScenario(parsed: CreateRunBody, threadId: string,
   const { facts, source } = snapshot.data;
   const reply = `Board snapshot: ${facts.status}; due ${facts.dueAt ?? "not set"}; source ${source.sha256}.`;
   return { callId, taskId, toolOutput, reply };
+}
+
+async function runDecisionScreenDraftScenario(parsed: CreateRunBody, threadId: string, args: Record<string, unknown>) {
+  const callId = `decision-screen-${threadId}-${randomUUID()}`;
+  const callback = readStandardContextCallback(parsed);
+  const response = callback ? await invokeStandardContext(callback, callId, "wx_decision_screen_draft_read", args) : null;
+  const toolOutput = response?.ok ? JSON.stringify(response.body) : response?.text ?? "callback missing";
+  const result = response?.ok ? DecisionScreenDraftReadOutput.safeParse(response.body) : null;
+  if (!result?.success || result.data.status !== "read") {
+    return { callId, args, toolOutput, reply: "Current budget screen draft unavailable." };
+  }
+  const { draft, receipt } = result.data;
+  const retained = draft.survivors.filter(option => option.constraintSatisfied === true)
+    .map(option => option.optionId).join(", ") || "none";
+  const excluded = draft.screenedOut.map(option => `${option.optionId} (above ${option.constraintId})`).join(", ") || "none";
+  const pending = draft.openQuestions.join(" ") || "none";
+  return { callId, args, toolOutput, reply:
+    `Budget screen draft ${receipt.trialRunId}. Retained: ${retained}. Excluded: ${excluded}. Pending: ${pending} Risk assessment pending. Snapshot at time of read.` };
 }
 
 async function runProcessMapDraftScenario(parsed: CreateRunBody, threadId: string, args: Record<string, unknown>) {
@@ -1626,6 +1646,14 @@ const server = createServer((req, res) => {
         const record = runs.get(threadId);
         if (record) record.decisionFraming = result;
       }
+      const decisionScreenDraft = process.env.LOOPBACK_D001_SCREEN_BROWSER === "1"
+        ? /^D001-SCREEN (\{.*\})$/.exec(lastUserText.split("\n", 1)[0] ?? "")?.[1]
+        : undefined;
+      if (decisionScreenDraft) {
+        const result = await runDecisionScreenDraftScenario(parsed, threadId, JSON.parse(decisionScreenDraft));
+        const record = runs.get(threadId);
+        if (record) record.decisionScreenDraft = result;
+      }
       const processMapDraft = process.env.LOOPBACK_W055_MAP_BROWSER === "1"
         ? /^W055-MAP (\{.*\})$/.exec(lastUserText.split("\n", 1)[0] ?? "")?.[1]
         : undefined;
@@ -1867,6 +1895,8 @@ const server = createServer((req, res) => {
       : isToolFailureTurn(record)
       ? TOOL_FAILURE_REPLY
       // issue #4260 —— 与 `/state` 同一份终稿（`citeReply`）。
+      : record.decisionScreenDraft
+      ? record.decisionScreenDraft.reply
       : record.processMapDraft
       ? record.processMapDraft.reply
       : record.supportDraft
@@ -1976,6 +2006,16 @@ const server = createServer((req, res) => {
       return;
     }
     // issue #4260 —— 引用闭环：两次工具调用的结果是 API 真实回的那两份（见 `runCiteScenario`）。
+    if (record.decisionScreenDraft) {
+      const draft = record.decisionScreenDraft;
+      sendJson(res, 200, { values: { messages: [
+        { type: "human", content: record.userText },
+        { type: "ai", content: "", tool_calls: [{ id: draft.callId, name: "wx_decision_screen_draft_read", args: draft.args }] },
+        { type: "tool", tool_call_id: draft.callId, content: draft.toolOutput },
+        { type: "ai", content: draft.reply },
+      ] } });
+      return;
+    }
     if (record.processMapDraft) {
       const draft = record.processMapDraft;
       sendJson(res, 200, { values: { messages: [

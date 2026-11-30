@@ -36,7 +36,7 @@ export type ToolRiskLevel = z.infer<typeof PP.ToolRiskLevel>;
 const L0_READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "wx_run_status", "browser_snapshot",
   "read_file", "grep", "fetch_url", "list_org_skills", "glob", "ls", "write_todos",
-  "wx_project_list", "wx_project_read", "wx_board_task_snapshot", "wx_process_input_inspection", "wx_decision_framing", "wx_support_draft_read", "wx_process_map_draft_read", "wx_knowledge_search", "wx_knowledge_read", "wx_canvas_read",
+  "wx_project_list", "wx_project_read", "wx_board_task_snapshot", "wx_process_input_inspection", "wx_decision_framing", "wx_support_draft_read", "wx_process_map_draft_read", "wx_decision_screen_draft_read", "wx_knowledge_search", "wx_knowledge_read", "wx_canvas_read",
   // #3302：以下四件此前从未登记，静默落进末尾的默认 L2 ⇒ 每次调用都弹审批框。
   "web_search",             // 出站检索，只读回结果，不改任何状态（与已在档的 `fetch_url` 同性质）。
   "wx_schedule_list",       // 枚举本组织已有日程；`wx_schedule_create` / `wx_schedule_cancel` 才是写面。

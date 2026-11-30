@@ -45,3 +45,16 @@ const BoundDecisionSource = DecisionSourceLocator.extend({ projectId: id, artifa
 
 export const BoundDecisionScreenInput = SyntheticDecisionScreenInput.extend({ source: BoundDecisionSource });
 export const BoundDecisionScreenOutput = SyntheticDecisionScreenOutput.extend({ source: BoundDecisionSource });
+
+export const DecisionScreenDraftReadInput = z.object({
+  trialRunId: id, versionId: id, expectedSha256: DecisionSourceLocator.shape.sha256,
+}).strict();
+
+export const DecisionScreenDraftReadOutput = z.discriminatedUnion("status", [
+  z.object({ status: z.literal("unavailable") }).strict(),
+  z.object({
+    status: z.literal("read"),
+    receipt: z.object({ trialRunId: id, versionId: id, sha256: DecisionSourceLocator.shape.sha256 }).strict(),
+    draft: BoundDecisionScreenOutput,
+  }).strict(),
+]);
