@@ -97,7 +97,7 @@ async function fixture() {
   const request = { compatibility: "S172-current-evidence-gap-v1", projectId, review, synthesis,
     question: "What are the synthetic weekly observations?", audience: { level: "manager", numeracy: "low", timeBudget: "60s" },
     locale: "en-US", format: "narrative-md" };
-  return { deps, request, rollover: () => { current = false; }, revoke: () => { allowed = false; },
+  return { deps, request, rows, objects, synthesisInput, rollover: () => { current = false; }, revoke: () => { allowed = false; },
     corrupt: () => { objects.get(rows.get(synthesis.trialRunId)!.artifacts[0]!.objectKey)![0] = 32; } };
 }
 
@@ -195,4 +195,25 @@ test("exact registered S172 writes only after revalidation, with stale execution
       deepStrictEqual(output.upstream, { S171: request.review, S063: request.synthesis });
     }
   }
+});
+
+test("S063 requires the exact actor-owned run and rejects rehashed descriptive relation substitutions", async () => {
+  const { deps, rows, objects, synthesisInput } = await fixture();
+  const valid = await prepareSynthesisGapTrial(deps, actor, synthesisInput);
+  ok(valid);
+  const original = rows.get(valid.upstream.trialRunId)!;
+  rows.set(original.id, { ...original, actorId: "somebody-else" });
+  equal(await prepareSynthesisGapTrial(deps, actor, synthesisInput), null);
+  rows.set(original.id, { ...original, id: "different-run" });
+  equal(await prepareSynthesisGapTrial(deps, actor, synthesisInput), null);
+
+  const artifact = original.artifacts[0]!;
+  const report = JSON.parse(Buffer.from(objects.get(artifact.objectKey)!).toString("utf8"));
+  report.claims[0].links[0].relation = "contradicts";
+  const tampered = Buffer.from(JSON.stringify(report));
+  rows.set(original.id, { ...original, artifacts: [{ ...artifact, sizeBytes: tampered.length }] });
+  objects.set(artifact.objectKey, tampered);
+  equal(await prepareSynthesisGapTrial(deps, actor, JSON.stringify({
+    ...JSON.parse(synthesisInput), expectedSha256: sha(tampered),
+  })), null);
 });

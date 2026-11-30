@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { SyntheticEvidenceReviewOutput } from "@repo/contracts/evidence-review-candidate";
+import { SyntheticEvidenceReviewInput, SyntheticEvidenceReviewOutput } from "@repo/contracts/evidence-review-candidate";
 import { SynthesisGapInput, SynthesisGapOutput, SynthesisGapTrialRequest } from "@repo/contracts/synthesis-gap-candidate";
 import type { z } from "zod";
 import type { OrgId } from "../../domain/org-id";
@@ -20,6 +20,14 @@ export function isExactSynthesisGapCandidate(skill: PinnedSkillContent) {
     }))) === candidateDigest;
 }
 
+function descriptiveRelation(claim: z.infer<typeof SyntheticEvidenceReviewInput>["claims"][number], quote: string) {
+  const record = /^metric=([a-zA-Z0-9_-]{1,80}); scope=([a-zA-Z0-9_-]{1,80}); period=([a-zA-Z0-9_-]{1,80}); unit=([a-zA-Z0-9_-]{1,80}); value=(-?(?:0|[1-9][0-9]*))$/u.exec(quote);
+  if (!record || record[0] !== quote || !Number.isSafeInteger(Number(record[5]))) return null;
+  const [, metric, scope, period, unit, value] = record;
+  if (metric !== claim.metric || scope !== claim.scope || period !== claim.period || unit !== claim.unit) return "irrelevant";
+  return Number(value) === claim.value ? "supports" : "contradicts";
+}
+
 export async function prepareSynthesisGapTrial(deps: {
   sources: CurrentProjectSourceBytes;
   store: Pick<SkillTrialRunStore, "findForActor">;
@@ -32,18 +40,20 @@ export async function prepareSynthesisGapTrial(deps: {
   if (!request.success) return null;
   const { projectId, reviewTrialRunId, reviewVersionId, expectedSha256 } = request.data;
   const row = await deps.store.findForActor({ orgId: actor.orgId, actorId: actor.userId, id: reviewTrialRunId });
-  if (row?.status !== "succeeded" || row.versionId !== reviewVersionId || row.artifacts.length !== 1) return null;
-  const [review] = await deps.runs.readPinnedSkills(actor.orgId, [row.versionId]);
-  if (!review || !isExactEvidenceReviewCandidate(review)) return null;
+  if (row?.status !== "succeeded" || row.id !== reviewTrialRunId || row.actorId !== actor.userId ||
+      row.versionId !== reviewVersionId || row.artifacts.length !== 1) return null;
+  const [review, ...extra] = await deps.runs.readPinnedSkills(actor.orgId, [row.versionId]);
+  if (!review || extra.length || review.versionId !== row.versionId || !isExactEvidenceReviewCandidate(review)) return null;
   const prepared = await prepareEvidenceReviewTrial(deps.sources, actor, row.sampleInput, projectId);
   if (!prepared) return null;
   const file = row.artifacts[0]!;
-  if (file.name !== "comparison.json" || file.objectKey !== `skill-trial-runs/${row.id}/comparison.json`) return null;
+  if (file.name !== "comparison.json" || file.objectKey !== `skill-trial-runs/${row.id}/comparison.json` ||
+      file.sizeBytes < 1 || file.sizeBytes > 262144) return null;
   const bytes = await deps.objects.get(file.objectKey);
   if (!bytes || bytes.length !== file.sizeBytes || bytes.length > 262144 ||
       createHash("sha256").update(bytes).digest("hex") !== expectedSha256) return null;
   let report: unknown;
-  try { report = JSON.parse(Buffer.from(bytes).toString("utf8")); } catch { return null; }
+  try { report = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); } catch { return null; }
   const parsed = SyntheticEvidenceReviewOutput.safeParse(report);
   if (!parsed.success) return null;
   const claimIds = prepared.claims.map(claim => claim.claimId);
@@ -53,6 +63,7 @@ export async function prepareSynthesisGapTrial(deps: {
     return claim.links.length !== observations.length || claim.links.some((link, linkIndex) => {
       const expected = observations[linkIndex]!;
       return link.evidenceId !== expected.evidenceId || link.quote !== expected.quote ||
+        link.relation !== descriptiveRelation(prepared.claims[index]!, expected.quote) ||
         JSON.stringify(link.source) !== JSON.stringify(expected.source);
     });
   })) return null;
@@ -79,9 +90,10 @@ export async function readCurrentSynthesisGaps(
   locator: { trialRunId: string; versionId: string; expectedSha256: string },
 ) {
   const row = await deps.store.findForActor({ orgId: actor.orgId, actorId: actor.userId, id: locator.trialRunId });
-  if (row?.status !== "succeeded" || row.versionId !== locator.versionId || row.artifacts.length !== 1) return null;
-  const [skill] = await deps.runs.readPinnedSkills(actor.orgId, [row.versionId]);
-  if (!skill || !isExactSynthesisGapCandidate(skill)) return null;
+  if (row?.status !== "succeeded" || row.id !== locator.trialRunId || row.actorId !== actor.userId ||
+      row.versionId !== locator.versionId || row.artifacts.length !== 1) return null;
+  const [skill, ...extra] = await deps.runs.readPinnedSkills(actor.orgId, [row.versionId]);
+  if (!skill || extra.length || skill.versionId !== row.versionId || !isExactSynthesisGapCandidate(skill)) return null;
   let request: unknown;
   try { request = JSON.parse(row.sampleInput); } catch { return null; }
   const gapRequest = SynthesisGapTrialRequest.safeParse(request);
