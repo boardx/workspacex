@@ -1,0 +1,88 @@
+"""Validate typed handoffs against the consumer's server-pinned Work Skill manifest."""
+from __future__ import annotations
+
+from hashlib import sha256
+import json
+import re
+
+from jsonschema import Draft7Validator, FormatChecker
+from referencing import Registry
+
+_MAX_SCHEMA_BYTES = 16 * 1024
+_DRAFT7 = frozenset({"http://json-schema.org/draft-07/schema#", "https://json-schema.org/draft-07/schema#"})
+_SCALAR_FIELDS = frozenset({
+    "type", "required", "minProperties", "maxProperties", "minLength", "maxLength", "minItems", "maxItems",
+    "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "const", "enum", "title", "description",
+})
+_SCHEMA_FIELDS = frozenset({"additionalProperties", "additionalItems", "not"})
+_ALTERNATIVES = frozenset({"allOf", "anyOf", "oneOf"})
+# One anchored character class and one bounded repeat. Avoid nested regexes and backreferences.
+_LINEAR_PATTERN = re.compile(r"\^\[[A-Za-z0-9_+.:@ /\-]{1,80}\]\{[0-9]{1,3}(?:,[0-9]{1,3})?\}\$")
+
+
+def _supported_inline_schema(schema: dict) -> bool:
+    remaining = [(schema, 0)]
+    visited = 0
+    while remaining:
+        node, depth = remaining.pop()
+        visited += 1
+        if depth > 16 or visited > 256:
+            return False
+        if isinstance(node, bool):
+            continue
+        if not isinstance(node, dict):
+            return False
+        for key, value in node.items():
+            if key in _SCALAR_FIELDS:
+                continue
+            if key in _SCHEMA_FIELDS:
+                remaining.append((value, depth + 1))
+            elif key == "properties" and isinstance(value, dict):
+                remaining.extend((child, depth + 1) for child in value.values())
+            elif key in _ALTERNATIVES or key == "items":
+                if isinstance(value, list) and len(value) <= 8:
+                    remaining.extend((child, depth + 1) for child in value)
+                elif key == "items" and isinstance(value, (dict, bool)):
+                    remaining.append((value, depth + 1))
+                else:
+                    return False
+            elif key == "$schema" and depth == 0 and isinstance(value, str) and value in _DRAFT7:
+                continue
+            elif key == "pattern" and isinstance(value, str) and _LINEAR_PATTERN.fullmatch(value):
+                continue
+            elif key == "format" and value in ("date-time", "date", "uuid") and value in FormatChecker.checkers:
+                continue
+            else:
+                return False
+    return True
+
+
+def validate_handoff_input(skill: dict, data: dict | None) -> tuple[bool, str | None]:
+    if "handoff_input_contract" not in skill:
+        return "package" not in skill, None
+    try:
+        contract = skill["handoff_input_contract"]
+        package = skill["package"]
+        if package["versionId"] != skill["version_id"]:
+            return False, None
+        markdown = [file for file in package["files"] if file["path"] == "SKILL.md"]
+        markdown_hash = sha256(skill["content"].encode("utf-8")).hexdigest()
+        if len(markdown) != 1 or markdown[0]["digest"] != markdown_hash:
+            return False, None
+        if contract.get("status") == "undeclared":
+            return True, None
+        if (contract.get("status") != "declared" or contract["version_id"] != skill["version_id"]
+                or contract["markdown_sha256"] != markdown_hash):
+            return False, None
+        schema_bytes = contract["schema_json"].encode("utf-8")
+        schema_digest = sha256(schema_bytes).hexdigest()
+        if len(schema_bytes) > _MAX_SCHEMA_BYTES or schema_digest != contract["schema_sha256"]:
+            return False, None
+        schema = json.loads(schema_bytes)
+        if not isinstance(schema, dict) or schema.get("type") != "object" or not _supported_inline_schema(schema):
+            return False, None
+        Draft7Validator.check_schema(schema)
+        Draft7Validator(schema, format_checker=FormatChecker(), registry=Registry()).validate(data)
+        return True, schema_digest
+    except Exception:
+        return False, None

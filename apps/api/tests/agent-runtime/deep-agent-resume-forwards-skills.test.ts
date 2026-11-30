@@ -207,8 +207,38 @@ describe("WX-E004 full package trusted context", () => {
     const body = capturedBodies[0]!;
     const context = (body.config as { configurable: { org_skills: unknown[] } }).configurable;
     expect(context.org_skills).toEqual([{ stable_name: SKILL_STABLE_NAME, name: SKILLS[0]!.name,
-      content: SKILLS[0]!.content, version_id: SKILLS[0]!.versionId, package: skillPackage }]);
+      content: SKILLS[0]!.content, version_id: SKILLS[0]!.versionId, package: skillPackage, handoff_input_contract: { status: "unavailable" } }]);
     expect(JSON.stringify(body.input ?? {})).not.toContain("contentBase64");
+  });
+});
+
+
+describe("consumer input contracts are pinned outside model messages", () => {
+  it.each([false, true])("forwards only the matching authored schema on resume=%s", async resume => {
+    const { readFile } = await import("node:fs/promises");
+    const markdown = await readFile(new URL("../../../../skills/work-data-validation-recompute/data-validation/SKILL.md", import.meta.url), "utf8");
+    const content = Buffer.from(markdown, "utf8");
+    const digest = createHash("sha256").update(content).digest("hex");
+    const { baseUrl, capturedBodies } = await startFake();
+    const provider = new DeepAgentModelProvider({ baseUrl, timeoutMs: 5000, pollIntervalMs: 5 });
+    const versionId = "consumer-exact";
+    const skillPackage = { skillId: "skill-consumer", versionId, files: [{
+      path: "SKILL.md", contentBase64: content.toString("base64"), mediaType: "text/markdown", digest,
+    }] };
+    await provider.completeWithProgress({
+      modelProvider: DEEP_AGENT_PROVIDER_NAME, modelId: "any", system: "s", user: "Do not echo schema",
+      history: [], skills: [{ versionId, name: "Exact consumer", stableName: "data-validation", content: markdown, package: skillPackage }],
+      ...(resume ? { resume: { decision: "approve" } } : {}),
+    } as never, async () => {});
+    const body = capturedBodies[0]!;
+    const wire = (body.config as { configurable: { org_skills: {
+      handoff_input_contract?: { schema_json: string; schema_sha256: string };
+    }[] } }).configurable.org_skills[0]!;
+    const contract = wire.handoff_input_contract!;
+    expect(contract).toMatchObject({ status: "declared", version_id: versionId, markdown_sha256: digest });
+    expect(contract.schema_sha256).toBe(createHash("sha256").update(contract.schema_json).digest("hex"));
+    expect(JSON.parse(contract.schema_json)).toMatchObject({ type: "object", required: ["syntheticOnly", "claim", "definition", "snapshot"] });
+    expect(JSON.stringify(body.input ?? {})).not.toContain("schema_json");
   });
 });
 

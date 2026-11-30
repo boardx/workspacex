@@ -110,6 +110,7 @@ from langgraph.prebuilt import InjectedState
 from pydantic import BaseModel, Field, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
+from .skill_handoff_schema import validate_handoff_input
 from .tool_progress import ToolProgressThrottle, resolve_writer
 
 _logger = logging.getLogger(__name__)
@@ -117,6 +118,7 @@ _logger = logging.getLogger(__name__)
 
 class OrgSkill(TypedDict):
     version_id: NotRequired[str]
+    handoff_input_contract: NotRequired[dict]
     stable_name: str
     name: str
     content: str
@@ -507,7 +509,8 @@ def build_tools(model: BaseChatModel, *, interactions_only: bool = False) -> lis
         返回过的工具名之一；`task` 要写清这个技能需要知道的全部上下文，描述得越具体，
         结果越可用。需要使用本轮刚完成的另一技能的文本结果时，传入其 predecessor_tool_call_id，
         不要在 task 中重写结果。只接收本轮已成功且仍挂载精确版本的已完成调用；不能交接待执行脚本。
-        若后续技能需要结构化数据，设 predecessor_format="json-object"；前置结果必须是完整 JSON 对象。"""
+        后续技能固定版本声明输入合约时，前置结果必须是符合该合约的完整 JSON 对象。
+        对没有输入合约的后续技能，可用 predecessor_format="json-object" 请求结构化交接。"""
         skills = _read_org_skills(config)
         skill = _find_skill(skills, skill_stable_name)
         if skill is None:
@@ -525,10 +528,17 @@ def build_tools(model: BaseChatModel, *, interactions_only: bool = False) -> lis
             if (predecessor is None or len([s for s in skills if s["stable_name"] == skill_stable_name]) != 1
                     or not isinstance(version_id, str) or not version_id or predecessor_tool_call_id == tool_call_id):
                 return "前置技能结果不可用，未执行后续技能。"
-            if predecessor_format == "json-object":
+            input_contract = skill.get("handoff_input_contract")
+            requires_structured = isinstance(input_contract, dict) and input_contract.get("status") == "declared"
+            if requires_structured or predecessor_format == "json-object":
                 predecessor = _structured_skill_predecessor(predecessor)
                 if predecessor is None:
                     return "前置技能结果不是可安全读取的 JSON 对象，未执行后续技能。"
+            accepted, schema_digest = validate_handoff_input(skill, predecessor.get("data"))
+            if not accepted:
+                return "前置技能结果不符合后续技能固定版本的输入合约，未执行后续技能。"
+            if schema_digest is not None:
+                predecessor["input_schema_sha256"] = schema_digest
         # #1747 -- when the caller tells us a sandbox is behind this run, the focused call
         # this tool makes must be allowed to answer with an EXECUTABLE script block rather
         # than prose about one. Appended AFTER the skill body, never before: the skill's own

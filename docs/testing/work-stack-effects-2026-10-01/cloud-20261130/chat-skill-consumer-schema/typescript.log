@@ -1,0 +1,11 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+ ✓ tests/agent-runtime/deep-agent-resume-forwards-skills.test.ts (16 tests) 345ms
+ ✓ tests/agent-runtime/deep-agent-model-provider.test.ts (19 tests) 410ms
+
+ Test Files  2 passed (2)
+      Tests  35 passed (35)
+   Start at  12:43:07
+   Duration  4.54s (transform 2.44s, setup 0ms, collect 7.39s, tests 756ms, environment 0ms, prepare 307ms)
+

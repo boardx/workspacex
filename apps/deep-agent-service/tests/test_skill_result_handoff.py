@@ -194,3 +194,71 @@ def test_graph_passes_structured_data_only_from_actual_current_tool_message():
     )]}, config=config)
     assert stale["messages"][-1].content == "前置技能结果不可用，未执行后续技能。"
     assert len(model.received_messages) == 2
+
+
+def _declared_consumer(schema):
+    markdown_digest = sha256(VERIFY["content"].encode()).hexdigest()
+    schema_json = json.dumps(schema)
+    return {
+        **VERIFY,
+        "package": {"versionId": VERIFY["version_id"], "files": [{"path": "SKILL.md", "digest": markdown_digest}]},
+        "handoff_input_contract": {
+            "status": "declared",
+            "version_id": VERIFY["version_id"],
+            "markdown_sha256": markdown_digest,
+            "schema_json": schema_json,
+            "schema_sha256": sha256(schema_json.encode()).hexdigest(),
+        },
+    }
+
+
+_MEASUREMENT_SCHEMA = {
+    "type": "object",
+    "properties": {"measured": {"type": "integer"}},
+    "required": ["measured"],
+    "additionalProperties": False,
+}
+
+
+def test_local_declared_consumer_contract_checks_types_before_invocation():
+    consumer = _declared_consumer(_MEASUREMENT_SCHEMA)
+    config = _config(DRAFT, consumer)
+    model = FakeChatModel("Verified measurement.")
+    second = build_tools(model)[1]
+    assert "handoff_input_contract" not in second.tool_call_schema.model_json_schema()["properties"]
+    for source, mode in [('{"measured":"18"}', None), ('{"measured":18,"unexpected":true}', "json-object"),
+                         ('{}', "json-object"), ('{"measured":18}', None)]:
+        predecessor = _call(build_tools(FakeChatModel(source))[1], "draft", "draft-call", [CURRENT], config)
+        result = _call(second, "verify", "verify-call", [CURRENT, predecessor], config, "draft-call", mode)
+        if source == '{"measured":18}':
+            evidence = result.artifact["wsx_skill_predecessor"]
+            assert evidence["input_schema_sha256"] == consumer["handoff_input_contract"]["schema_sha256"]
+            assert "data" not in evidence
+        else:
+            assert result.content == "前置技能结果不符合后续技能固定版本的输入合约，未执行后续技能。"
+            assert result.artifact is None
+            assert not model.received_messages
+    assert len(model.received_messages) == 1
+
+
+def test_typed_consumer_contract_refuses_untrusted_unavailable_and_unsupported_versions():
+    consumer = _declared_consumer(_MEASUREMENT_SCHEMA)
+    contract = consumer["handoff_input_contract"]
+    missing = {key: value for key, value in consumer.items() if key != "handoff_input_contract"}
+    wrong_markdown = {**consumer, "package": {**consumer["package"], "files": [{"path": "SKILL.md", "digest": "bad"}]}}
+    unsupported = _declared_consumer({**_MEASUREMENT_SCHEMA, "$ref": "#/missing"})
+    model = FakeChatModel("must never run")
+    second = build_tools(model)[1]
+    for invalid in [missing, wrong_markdown, unsupported, *[
+        {**consumer, "handoff_input_contract": replacement} for replacement in [
+            {"status": "unavailable"},
+            {**contract, "version_id": "verify-v8"},
+            {**contract, "schema_json": '{"type":"object"}'},
+        ]
+    ]]:
+        config = _config(DRAFT, invalid)
+        predecessor = _call(build_tools(FakeChatModel('{"measured":18}'))[1], "draft", "draft-call", [CURRENT], config)
+        result = _call(second, "verify", "verify-call", [CURRENT, predecessor], config, "draft-call", "json-object")
+        assert result.content == "前置技能结果不符合后续技能固定版本的输入合约，未执行后续技能。"
+        assert result.artifact is None
+    assert not model.received_messages
