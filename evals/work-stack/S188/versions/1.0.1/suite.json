@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "stableId": "S188",
+  "entityKind": "skill",
+  "targetVersionRange": "=1.0.1",
+  "toolsUnderTest": [],
+  "baseline": null,
+  "mustPassCaseIds": ["SetupPending", "ProgressPending", "BothPending"],
+  "caseTimeoutMs": 60000,
+  "llmJudge": null,
+  "graderVersion": "s188-synthetic-draft-1"
+}

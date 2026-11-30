@@ -1,0 +1,1 @@
+Developer-authored functional cases for the exact S188 1.0.1 candidate. They exercise the actual deterministic draft method with synthetic inputs. They do not test source authorization, live disclosure approval, or independent evaluation. No baseline is declared.

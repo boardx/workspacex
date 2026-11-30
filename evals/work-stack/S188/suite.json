@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "stableId": "S188",
   "entityKind": "skill",
-  "targetVersionRange": ">=1.0.0 <2.0.0",
+  "targetVersionRange": "=1.0.0",
   "toolsUnderTest": [],
   "baseline": {
     "kind": "generic-agent-same-tools",
