@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
-import {McpFrozenTool,McpInvokeInput,McpInvokeOutput,McpRunSnapshotView,MCP_EXECUTION_LIMITS as L} from '@repo/contracts/mcp-execution-snapshot';
+import {McpFrozenTool,McpInvokeInput,McpRunSnapshotView,MCP_EXECUTION_LIMITS as L} from '@repo/contracts/mcp-execution-snapshot';
 import {ToolWhitelistEntry,ReviewRecord} from '@repo/contracts/agent-runtime';
 import type {DatabasePort} from '../../application/ports/database.port';
 import type {McpExecutionSnapshot} from '../../application/agent-run/mcp-execution-snapshot';
@@ -18,6 +18,7 @@ import {mcpInflightControl,acknowledgeMcpLocalStop} from './mcp-inflight-control
 import {PgMcpReviewSnapshots} from './pg-mcp-review-snapshots';
 import type {McpCredentialExecutionBroker} from './mcp-credential-execution-broker';
 import type {McpExecutionCall} from './http-mcp-execution';
+import {validateMcpExecutionResult} from "./validate-mcp-execution-result";
 import {mcpExecutionDigest as digest} from './mcp-execution-digest';
 interface RunFacts {agent_id:string;agent_version_id:string;requester_id:string;thread_id:string;project_id:string|null;updated_at:string;tool_whitelist:unknown;}
 interface ServerFacts {isolation_mode:'interrupt'|'drain'|null;server_id:string;endpoint:string;auth_scope:AuthScope;review_status:ReviewStatus;connection_status:ConnectionStatus;quarantine_until:Date|null;current_review_id:string|null;involves_customer_data:boolean;credential_configured:boolean;credential_revision:string|null;}
@@ -105,14 +106,14 @@ export class PgMcpExecutionSnapshot implements McpExecutionSnapshot {
    return this.db.withTenant(org,async s=>{
    await s.query('SELECT id FROM agent_runs WHERE org_id=$1 AND id=$2 FOR UPDATE',[org,runId]);
    const prior=(await s.query<{tool_name:string;args_digest:string;status:string;result:unknown}>('SELECT tool_name,args_digest,status,result FROM mcp_tool_executions WHERE org_id=$1 AND run_id=$2 AND tool_call_id=$3',[org,runId,input.toolCallId])).rows[0];
-   if(prior){if(prior.tool_name!==input.toolName||prior.args_digest!==hash||prior.status!=='succeeded')throw new Error('mcp_execution_unconfirmed');return McpInvokeOutput.parse(prior.result);}
+   if(prior){if(prior.tool_name!==input.toolName||prior.args_digest!==hash||prior.status!=='succeeded')throw new Error('mcp_execution_unconfirmed');return validateMcpExecutionResult(prior.result,frozen.runtime.outputSchema);}
    const count=(await s.query<{n:string}>('SELECT count(*) AS n FROM mcp_tool_executions WHERE org_id=$1 AND run_id=$2',[org,runId])).rows[0];if(Number(count?.n)>=L.maxInvocations)throw new Error('mcp_execution_limit');
    await s.query("INSERT INTO mcp_tool_executions(org_id,run_id,tool_call_id,tool_name,args_digest,status,server_id,review_id,attempt_id,lease_epoch,deadline_at) VALUES($1,$2,$3,$4,$5,'pending',$6,$7,$8,$9,$10)",[org,runId,input.toolCallId,input.toolName,hash,frozen.tool.serverId,frozen.reviewId,input.attemptId,input.leaseEpoch,new Date(deadlineAt+L.cancelAckGraceMs)]);return null;
    });
   });
   if(cached)return cached;
   const control=await mcpInflightControl(this.db,org,runId,input.toolCallId,deadlineAt);
-  try{if(control.signal.aborted)throw new Error('mcp_execution_unconfirmed');const execution=frozen.credentialRevision?this.broker?.execute:this.execute;if(!execution)throw new Error('mcp_credential_unavailable');const result=await execution(frozen,input.toolArgs,{signal:control.signal,deadlineAt,receipt:{orgId:org,runId,toolCallId:input.toolCallId,attemptId:input.attemptId,leaseEpoch:input.leaseEpoch}});return await this.admitted(context,async()=>{
+  try{if(control.signal.aborted)throw new Error('mcp_execution_unconfirmed');const execution=frozen.credentialRevision?this.broker?.execute:this.execute;if(!execution)throw new Error('mcp_credential_unavailable');const rawResult=await execution(frozen,input.toolArgs,{signal:control.signal,deadlineAt,receipt:{orgId:org,runId,toolCallId:input.toolCallId,attemptId:input.attemptId,leaseEpoch:input.leaseEpoch}});const result=validateMcpExecutionResult(rawResult,frozen.runtime.outputSchema);return await this.admitted(context,async()=>{
    if(control.signal.aborted)throw new Error('mcp_execution_unconfirmed');await this.recheck(context,frozen,true);
    const saved=await this.db.withTenant(org,s=>s.query("UPDATE mcp_tool_executions SET status='succeeded',result=$4::jsonb,finished_at=now() WHERE org_id=$1 AND run_id=$2 AND tool_call_id=$3 AND status='pending' RETURNING tool_call_id",[org,runId,input.toolCallId,JSON.stringify(result)]));if(saved.rows.length!==1)throw new Error('mcp_execution_unconfirmed');return result;
   });}

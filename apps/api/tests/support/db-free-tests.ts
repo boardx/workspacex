@@ -38,6 +38,7 @@ export const DB_FREE_TEST_PREFIXES = [
   "tests/localization/entity-display-projection.test.ts",
   "tests/itv/interview-analysis-generation.test.ts",
   "tests/work-eval/machine-schema-vocabulary.test.ts",
+  "tests/mcp/mcp-execution-receipt-validation.test.ts",
   "tests/agent/pending-skill-display-name.test.ts",
   "tests/work-skill/manifest-frontmatter-lint.test.ts",
   "tests/agent-runtime/deep-agent-resume-forwards-skills.test.ts",
