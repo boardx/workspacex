@@ -1,0 +1,254 @@
+{
+  "id": "tr_40afcbe8-ecd6-4916-9f25-4dca889277e8",
+  "output": {
+    "profile": "finance-ledger",
+    "scope": "pbc-ledger-reconciliation",
+    "currency": "USD",
+    "period": "2026-09",
+    "sources": {
+      "projectId": "p-r106-ledger-4c2726e0-6397-4f2d-bdd9-480c24f8d0d7",
+      "pbc": {
+        "versionId": "a20881f7-9893-4832-addc-1aaf9a49b418",
+        "sha256": "ab0eb98fbcb677abc53cb8586b3acc2612b853c7bbc2fdc246e398815db4ef2e",
+        "artifactId": "dab607ab-452c-40ab-9afc-04346a325a3e"
+      },
+      "ledger": {
+        "versionId": "6c496d05-2d64-4a3b-8cf1-0e0667c64cdd",
+        "sha256": "12f38b53a8425e93458b739bdb3eab2586fa18d03ff547cada4f685742300a9c",
+        "artifactId": "9a55c168-75fe-434d-95be-38a80dfb4624"
+      }
+    },
+    "status": "pending-review",
+    "gate": "block",
+    "uncoveredRuleFamilies": [
+      "double-entry",
+      "account-mapping",
+      "closed-period-integrity",
+      "exchange-rate"
+    ],
+    "reconciliationStatus": "fail",
+    "snapshots": {
+      "pbc": 2,
+      "ledger": 2
+    },
+    "counts": [
+      {
+        "reason": "missing-pbc",
+        "count": 1
+      },
+      {
+        "reason": "missing-ledger",
+        "count": 1
+      },
+      {
+        "reason": "amount-mismatch",
+        "count": 1
+      },
+      {
+        "reason": "missing-amount",
+        "count": 0
+      },
+      {
+        "reason": "duplicate-key",
+        "count": 0
+      }
+    ],
+    "samples": [
+      {
+        "key": [
+          "a",
+          "unit-01"
+        ],
+        "reason": "amount-mismatch",
+        "pbcMinorUnits": "12",
+        "ledgerMinorUnits": "10"
+      },
+      {
+        "key": [
+          "b",
+          "unit-01"
+        ],
+        "reason": "missing-ledger",
+        "pbcMinorUnits": "7",
+        "ledgerMinorUnits": null
+      },
+      {
+        "key": [
+          "c",
+          "unit-01"
+        ],
+        "reason": "missing-pbc",
+        "pbcMinorUnits": null,
+        "ledgerMinorUnits": "5"
+      }
+    ],
+    "bridge": {
+      "pbcTotal": "19",
+      "pbcOnly": "7",
+      "ledgerOnly": "5",
+      "pairedDifference": "2",
+      "bridgedLedger": "15",
+      "ledgerTotal": "15"
+    }
+  },
+  "denied": {
+    "outsider": 404,
+    "digest": 404,
+    "swap": 404
+  },
+  "stale": {
+    "id": "tr_f75fe94c-c510-4a9f-acf3-b71543e5b5ad",
+    "status": "failed",
+    "code": "DEPENDENCY_UNAVAILABLE",
+    "artifacts": []
+  },
+  "ambiguous": {
+    "profile": "finance-ledger",
+    "scope": "pbc-ledger-reconciliation",
+    "currency": "USD",
+    "period": "2026-09",
+    "sources": {
+      "projectId": "p-r106-ledger-4c2726e0-6397-4f2d-bdd9-480c24f8d0d7",
+      "pbc": {
+        "versionId": "96e173a7-f312-41d5-bb96-c942e568426e",
+        "sha256": "8841aa2f2843d3913b7827c35fe08c93c167fadeb8cf74e5821de06569d06cef",
+        "artifactId": "dab607ab-452c-40ab-9afc-04346a325a3e"
+      },
+      "ledger": {
+        "versionId": "6c496d05-2d64-4a3b-8cf1-0e0667c64cdd",
+        "sha256": "12f38b53a8425e93458b739bdb3eab2586fa18d03ff547cada4f685742300a9c",
+        "artifactId": "9a55c168-75fe-434d-95be-38a80dfb4624"
+      }
+    },
+    "status": "pending-review",
+    "gate": "block",
+    "uncoveredRuleFamilies": [
+      "double-entry",
+      "account-mapping",
+      "closed-period-integrity",
+      "exchange-rate"
+    ],
+    "reconciliationStatus": "unverifiable",
+    "snapshots": {
+      "pbc": 3,
+      "ledger": 2
+    },
+    "counts": [
+      {
+        "reason": "missing-pbc",
+        "count": 1
+      },
+      {
+        "reason": "missing-ledger",
+        "count": 0
+      },
+      {
+        "reason": "amount-mismatch",
+        "count": 0
+      },
+      {
+        "reason": "missing-amount",
+        "count": 1
+      },
+      {
+        "reason": "duplicate-key",
+        "count": 1
+      }
+    ],
+    "samples": [
+      {
+        "key": [
+          "a",
+          "unit-01"
+        ],
+        "reason": "duplicate-key",
+        "pbcMinorUnits": null,
+        "ledgerMinorUnits": null
+      },
+      {
+        "key": [
+          "b",
+          "unit-01"
+        ],
+        "reason": "missing-amount",
+        "pbcMinorUnits": null,
+        "ledgerMinorUnits": null
+      },
+      {
+        "key": [
+          "c",
+          "unit-01"
+        ],
+        "reason": "missing-pbc",
+        "pbcMinorUnits": null,
+        "ledgerMinorUnits": "5"
+      }
+    ],
+    "bridge": null
+  },
+  "exact": {
+    "profile": "finance-ledger",
+    "scope": "pbc-ledger-reconciliation",
+    "currency": "USD",
+    "period": "2026-09",
+    "sources": {
+      "projectId": "p-r106-ledger-4c2726e0-6397-4f2d-bdd9-480c24f8d0d7",
+      "pbc": {
+        "versionId": "8a3896c2-595d-486b-929b-de91c4275fa8",
+        "sha256": "bbb0608aa5bd465b88fc7097719f040066da625ebdd3d8a7fa703183c90bc668",
+        "artifactId": "f815a9c6-eb3c-4f7b-8fa9-410fbfd39fdb"
+      },
+      "ledger": {
+        "versionId": "bba62309-5964-4931-824d-cbe86cc77e66",
+        "sha256": "93f74d86531f4a6368d51ef19b0672d3e2362c3290a9d082b522822d16604c02",
+        "artifactId": "402c666e-3b29-43ef-a56f-44704c4f2d8c"
+      }
+    },
+    "status": "pending-review",
+    "gate": "block",
+    "uncoveredRuleFamilies": [
+      "double-entry",
+      "account-mapping",
+      "closed-period-integrity",
+      "exchange-rate"
+    ],
+    "reconciliationStatus": "pass",
+    "snapshots": {
+      "pbc": 1,
+      "ledger": 1
+    },
+    "counts": [
+      {
+        "reason": "missing-pbc",
+        "count": 0
+      },
+      {
+        "reason": "missing-ledger",
+        "count": 0
+      },
+      {
+        "reason": "amount-mismatch",
+        "count": 0
+      },
+      {
+        "reason": "missing-amount",
+        "count": 0
+      },
+      {
+        "reason": "duplicate-key",
+        "count": 0
+      }
+    ],
+    "samples": [],
+    "bridge": {
+      "pbcTotal": "999999999999999999",
+      "pbcOnly": "0",
+      "ledgerOnly": "0",
+      "pairedDifference": "0",
+      "bridgedLedger": "999999999999999999",
+      "ledgerTotal": "999999999999999999"
+    }
+  },
+  "sandboxCalls": 4,
+  "modelCalls": 0
+}

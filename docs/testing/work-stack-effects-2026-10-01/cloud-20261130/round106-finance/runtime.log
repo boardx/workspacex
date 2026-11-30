@@ -1,0 +1,51 @@
+[stack-admission] load1=3.38 cores=5 perCore=0.68 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx35pisg-f1a2070e-7659e3b5cb14 db=wsx_7659e3b5cb14eab17ed5 compose=wsx-7659e3b5cb14eab17ed5 pg=20485 redis=21485 api=24485 web=25485 sandbox=26485 model=27485 deep-agent=28485 asr=29485 vision=30485 loopback-sandbox=31485 mail=19485
+ Network wsx-7659e3b5cb14eab17ed5_default  Creating
+ Network wsx-7659e3b5cb14eab17ed5_default  Created
+ Container wsx-7659e3b5cb14eab17ed5-redis-1  Creating
+ Container wsx-7659e3b5cb14eab17ed5-postgres-1  Creating
+ Container wsx-7659e3b5cb14eab17ed5-minio-1  Creating
+ Container wsx-7659e3b5cb14eab17ed5-redis-1  Created
+ Container wsx-7659e3b5cb14eab17ed5-minio-1  Created
+ Container wsx-7659e3b5cb14eab17ed5-postgres-1  Created
+ Container wsx-7659e3b5cb14eab17ed5-minio-1  Starting
+ Container wsx-7659e3b5cb14eab17ed5-redis-1  Starting
+ Container wsx-7659e3b5cb14eab17ed5-postgres-1  Starting
+ Container wsx-7659e3b5cb14eab17ed5-redis-1  Started
+ Container wsx-7659e3b5cb14eab17ed5-postgres-1  Started
+ Container wsx-7659e3b5cb14eab17ed5-minio-1  Started
+ Container wsx-7659e3b5cb14eab17ed5-redis-1  Waiting
+ Container wsx-7659e3b5cb14eab17ed5-postgres-1  Waiting
+ Container wsx-7659e3b5cb14eab17ed5-minio-1  Waiting
+ Container wsx-7659e3b5cb14eab17ed5-redis-1  Healthy
+ Container wsx-7659e3b5cb14eab17ed5-minio-1  Healthy
+ Container wsx-7659e3b5cb14eab17ed5-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_7659e3b5cb14eab17ed5 capacity=100 current=6 required=32
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"http exception","traceId":"d26b8a1e-7576-4cb4-aee8-e33f2aa528ec","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:204:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"b67c72be-fde3-456f-972c-f58058328817","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:124:17)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"8b85fd02-99cc-43b1-8949-0ec398dfc139","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:124:17)"}}
+{"level":"error","msg":"http exception","traceId":"9f23bb7e-f32e-4e99-8fdd-a367887c53e3","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:124:17)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"91c785bc-3ccd-45c5-a9e9-3ae1aff84795","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:124:17)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+ ✓ tests/files/s158-finance-ledger-runtime.test.ts (1 test) 41453ms
+   ✓ dispatches exact finance trial, persists the authorized artifact and discards stale output 2587ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  11:00:31
+   Duration  50.40s (transform 14.83s, setup 16ms, collect 5.70s, tests 41.45s, environment 0ms, prepare 55ms)
+
+[db-isolation] db=wsx_7659e3b5cb14eab17ed5 peak_connections=7
+[timing] bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round106-finance/runtime.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：1m7s
+  清理：1s
+  总计：1m8s

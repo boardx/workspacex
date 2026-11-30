@@ -50,3 +50,16 @@ export async function prepareFinanceLedgerTrial(
     return null;
   }
 }
+
+export function financeLedgerTrialScript(input: z.infer<typeof FinanceLedgerInput>): string {
+  const payload = Buffer.from(JSON.stringify(input)).toString("base64");
+  return [
+    "```run_script",
+    "const fs = require('node:fs'), path = require('node:path');",
+    "const { reconcile } = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/reconcile.cjs'));",
+    `const input = JSON.parse(Buffer.from('${payload}', 'base64').toString('utf8'));`,
+    "fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'finance-ledger-draft.json'), JSON.stringify(reconcile(input)));",
+    "console.log('PBC reconciliation saved for review.');",
+    "```",
+  ].join("\n");
+}

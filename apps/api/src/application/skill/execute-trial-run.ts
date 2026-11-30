@@ -1,3 +1,4 @@
+import { financeLedgerTrialScript, isExactFinanceLedgerCandidate, prepareFinanceLedgerTrial } from "./prepare-data-validation-finance-trial";
 import { isExactVarianceAnalysisSourceCandidate, prepareVarianceAnalysisTrial, varianceAnalysisTrialScript } from "./prepare-variance-analysis-trial";
 import { auditEvidenceTrialScript, auditEvidenceProfile, prepareAuditEvidenceTrial } from "./prepare-audit-evidence-trial";
 import { isExactAuditChecksSourceCandidate, prepareAuditChecksTrial } from "./prepare-audit-checks-trial";
@@ -220,7 +221,8 @@ async function runOnce(
   const auditChecksCandidate = isExactAuditChecksSourceCandidate(skill);
   const auditEvidenceCandidate = auditEvidenceProfile(skill);
   const varianceCandidate = isExactVarianceAnalysisSourceCandidate(skill);
-  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate;
+  const financeLedgerCandidate = isExactFinanceLedgerCandidate(skill);
+  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate;
   const actor = { orgId, userId: run.actorId };
   const prepareScript = async () => {
     const sources = deps.projectSources;
@@ -271,6 +273,10 @@ async function runOnce(
     if (sources && varianceCandidate) {
       const input = await prepareVarianceAnalysisTrial(sources, actor, run.sampleInput);
       if (input) return varianceAnalysisTrialScript(input);
+    }
+    if (sources && financeLedgerCandidate) {
+      const input = await prepareFinanceLedgerTrial(sources, actor, run.sampleInput);
+      if (input) return financeLedgerTrialScript(input);
     }
     throw new TerminalFailure("DEPENDENCY_UNAVAILABLE", "Project evidence unavailable or stale", 0);
   };
