@@ -13,12 +13,12 @@ async function login(page: Page, email: string) {
 
 test("ordinary Chat reads the current project's Board task and keeps the answer after reload", async ({ page, browser }, info) => {
   test.setTimeout(240_000);
-  await login(page, fixture.email);
+  await login(page, fixture.visionCreditEmail);
   const thread = fixture.causalCheckThreadId;
   const dueAt = "2026-01-09T16:00:00.000Z";
   const created = await page.request.post("/tasks", {
     headers: { Authorization: `Bearer ${await bearerOf(page)}` },
-    data: { projectId: fixture.restructureProjectId, title: "Synthetic follow-up", ownerUserId: fixture.userId, status: "todo", dueAt },
+    data: { projectId: fixture.restructureProjectId, title: "Synthetic follow-up", ownerUserId: fixture.visionCreditUserId, status: "todo", dueAt },
   });
   expect(created.status(), await created.text()).toBe(201);
   const { id: taskId } = await created.json();
