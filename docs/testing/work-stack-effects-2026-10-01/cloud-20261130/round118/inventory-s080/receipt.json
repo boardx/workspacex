@@ -1,0 +1,104 @@
+{
+  "id": "tr_709c5f57-e115-4dd5-aae9-160b88aa6547",
+  "staleId": "tr_20890b0e-5087-4f89-9587-f43b83bdb404",
+  "versionId": "skill-version-9d0cf84f-9c22-4c1e-b5f0-a845ac8739d9",
+  "methodDigest": "2912234835bab3ea4bbf478a8961baf76d8026e14bf6e4a43354330ae5d31c86",
+  "denied": {
+    "outsider": 404,
+    "wrongProject": 404,
+    "digest": 404,
+    "mismatchedCurrency": 404,
+    "callerValues": 404
+  },
+  "output": {
+    "scope": "synthetic-budget-allocation-draft",
+    "month": "2026-10",
+    "currency": "USD",
+    "plan": {
+      "state": "unverifiable",
+      "cap": {
+        "minorUnits": "100",
+        "evidenceId": "plan-cap"
+      },
+      "knownSubtotalMinorUnits": "55",
+      "finalTotalMinorUnits": null,
+      "knownOverageMinorUnits": null,
+      "missingAllocationIds": [
+        "unknown"
+      ]
+    },
+    "centers": [
+      {
+        "state": "over-cap",
+        "cap": {
+          "minorUnits": "40",
+          "evidenceId": "ops-cap"
+        },
+        "knownSubtotalMinorUnits": "55",
+        "finalTotalMinorUnits": null,
+        "knownOverageMinorUnits": "15",
+        "missingAllocationIds": [
+          "unknown"
+        ],
+        "centerId": "ops",
+        "allocations": [
+          {
+            "allocationId": "over",
+            "centerId": "ops",
+            "minorUnits": "55",
+            "evidenceId": "known-cost"
+          },
+          {
+            "allocationId": "unknown",
+            "centerId": "ops",
+            "minorUnits": null,
+            "evidenceId": "unknown-cost"
+          }
+        ]
+      }
+    ],
+    "validation": "needs-resolution",
+    "requiresHumanReview": true,
+    "sources": {
+      "projectId": "p-r118-budget-02a660fe-222b-44d5-94e3-ff23aa39d24a",
+      "caps": {
+        "versionId": "2f370e8e-2ccd-4e29-80c7-a167b4cd31a0",
+        "sha256": "f64dfe42b9836df20434c04f413aa04debe5e9d6b0352907f4a11d697405a65e",
+        "artifactId": "5425ee3c-ad43-4040-bc6b-d15b535a7504"
+      },
+      "allocations": {
+        "versionId": "e04bbe1b-e496-4a20-9232-71c594d3c034",
+        "sha256": "667cbd9fe8da31d29d3fa08e46d82e1af64285de9c91312a5670ed0546ffcfd6",
+        "artifactId": "0e02be99-67ba-4eb3-ac72-9595930e9a81"
+      }
+    }
+  },
+  "readback": {
+    "trialRunId": "tr_709c5f57-e115-4dd5-aae9-160b88aa6547",
+    "status": "succeeded",
+    "trialRun": {
+      "trialRunId": "tr_709c5f57-e115-4dd5-aae9-160b88aa6547",
+      "versionId": "skill-version-9d0cf84f-9c22-4c1e-b5f0-a845ac8739d9",
+      "input": "{\"compatibility\":\"S080-project-budget-v1\",\"projectId\":\"p-r118-budget-02a660fe-222b-44d5-94e3-ff23aa39d24a\",\"caps\":{\"versionId\":\"2f370e8e-2ccd-4e29-80c7-a167b4cd31a0\",\"sha256\":\"f64dfe42b9836df20434c04f413aa04debe5e9d6b0352907f4a11d697405a65e\"},\"allocations\":{\"versionId\":\"e04bbe1b-e496-4a20-9232-71c594d3c034\",\"sha256\":\"667cbd9fe8da31d29d3fa08e46d82e1af64285de9c91312a5670ed0546ffcfd6\"}}",
+      "output": "Budget allocation draft prepared for human review.\n",
+      "durationMs": 101,
+      "tokens": 0,
+      "hitDataScope": [],
+      "artifacts": [
+        {
+          "name": "budget-allocation-draft.json",
+          "mime": "application/octet-stream",
+          "sizeBytes": 1220,
+          "objectKey": "skill-trial-runs/tr_709c5f57-e115-4dd5-aae9-160b88aa6547/budget-allocation-draft.json"
+        }
+      ],
+      "attempts": 1
+    },
+    "failure": null
+  },
+  "artifactSha256": "c4bef1186ded39e10750ef018f94f154759080aa8a419129e67c1b9589c5cce3",
+  "staleStatus": "failed",
+  "staleArtifacts": 0,
+  "sandboxCalls": 2,
+  "modelCalls": 0
+}
