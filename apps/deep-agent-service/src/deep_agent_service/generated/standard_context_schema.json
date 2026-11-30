@@ -919,6 +919,29 @@
                   "expectedSha256"
                 ],
                 "additionalProperties": false
+              },
+              "riskPreparationReceipt": {
+                "type": "object",
+                "properties": {
+                  "trialRunId": {
+                    "type": "string",
+                    "pattern": "^[a-zA-Z0-9_-]{1,160}$"
+                  },
+                  "versionId": {
+                    "type": "string",
+                    "pattern": "^[a-zA-Z0-9_-]{1,160}$"
+                  },
+                  "expectedSha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "required": [
+                  "trialRunId",
+                  "versionId",
+                  "expectedSha256"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
@@ -2656,6 +2679,29 @@
               "expectedSha256"
             ],
             "additionalProperties": false
+          },
+          "riskPreparationReceipt": {
+            "type": "object",
+            "properties": {
+              "trialRunId": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_-]{1,160}$"
+              },
+              "versionId": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_-]{1,160}$"
+              },
+              "expectedSha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            },
+            "required": [
+              "trialRunId",
+              "versionId",
+              "expectedSha256"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -2963,6 +3009,210 @@
                     "required": [
                       "receipt",
                       "report"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "riskPreparation": {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "const": "read"
+                      },
+                      "receipt": {
+                        "type": "object",
+                        "properties": {
+                          "trialRunId": {
+                            "type": "string",
+                            "pattern": "^[a-zA-Z0-9_-]{1,160}$"
+                          },
+                          "versionId": {
+                            "type": "string",
+                            "pattern": "^[a-zA-Z0-9_-]{1,160}$"
+                          },
+                          "sha256": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{64}$"
+                          }
+                        },
+                        "required": [
+                          "trialRunId",
+                          "versionId",
+                          "sha256"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "draft": {
+                        "type": "object",
+                        "properties": {
+                          "projectId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 80
+                          },
+                          "budgetReceipt": {
+                            "type": "object",
+                            "properties": {
+                              "trialRunId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 80
+                              },
+                              "versionId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 80
+                              },
+                              "expectedSha256": {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{64}$"
+                              }
+                            },
+                            "required": [
+                              "trialRunId",
+                              "versionId",
+                              "expectedSha256"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "budgetSource": {
+                            "type": "object",
+                            "properties": {
+                              "versionId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 80
+                              },
+                              "sha256": {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{64}$"
+                              },
+                              "artifactId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 80
+                              }
+                            },
+                            "required": [
+                              "versionId",
+                              "sha256",
+                              "artifactId"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "riskSource": {
+                            "type": "object",
+                            "properties": {
+                              "versionId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 80
+                              },
+                              "sha256": {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{64}$"
+                              },
+                              "artifactId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 80
+                              }
+                            },
+                            "required": [
+                              "versionId",
+                              "sha256",
+                              "artifactId"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "status": {
+                            "type": "string",
+                            "const": "pending-evidence-review"
+                          },
+                          "blocker": {
+                            "type": "string",
+                            "const": "s171-reviewed-report-required"
+                          },
+                          "options": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "optionId": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80
+                                },
+                                "riskStatus": {
+                                  "type": "string",
+                                  "const": "unknown"
+                                },
+                                "evidenceStatus": {
+                                  "type": "string",
+                                  "enum": [
+                                    "unreviewed",
+                                    "missing"
+                                  ]
+                                },
+                                "observations": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "optionId": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 80
+                                      },
+                                      "observationId": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 80
+                                      },
+                                      "event": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 240
+                                      }
+                                    },
+                                    "required": [
+                                      "optionId",
+                                      "observationId",
+                                      "event"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "maxItems": 40
+                                }
+                              },
+                              "required": [
+                                "optionId",
+                                "riskStatus",
+                                "evidenceStatus",
+                                "observations"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "minItems": 2,
+                            "maxItems": 3
+                          }
+                        },
+                        "required": [
+                          "projectId",
+                          "budgetReceipt",
+                          "budgetSource",
+                          "riskSource",
+                          "status",
+                          "blocker",
+                          "options"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "receipt",
+                      "draft"
                     ],
                     "additionalProperties": false
                   },

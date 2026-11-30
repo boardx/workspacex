@@ -1,3 +1,4 @@
+import { W009RiskPreparationOutput } from "./w009-risk-preparation";
 import { SynthesisGapOutput } from "./synthesis-gap-candidate";
 import { z } from "zod";
 
@@ -18,6 +19,7 @@ export const DecisionFramingInput = z.object({
   criteria: z.array(criterion).max(6).default([]),
   evidence: z.array(evidenceRef).max(8).optional(),
   gapReceipt: z.object({ trialRunId: versionId, versionId, expectedSha256: sha256 }).strict().optional(),
+  riskPreparationReceipt: z.object({ trialRunId: versionId, versionId, expectedSha256: sha256 }).strict().optional(),
 }).strict();
 
 export const DecisionFramingDraft = z.object({
@@ -35,6 +37,11 @@ export const DecisionFramingDraft = z.object({
     bindingSha256: sha256,
   }).strict().optional(),
   evidenceGaps: z.object({ receipt: z.object({ trialRunId: versionId, versionId, sha256 }).strict(), report: SynthesisGapOutput }).strict().optional(),
+  riskPreparation: z.object({
+    status: z.literal("read"),
+    receipt: z.object({ trialRunId: versionId, versionId, sha256 }).strict(),
+    draft: W009RiskPreparationOutput,
+  }).strict().optional(),
   briefingReadiness: z.object({
     status: z.literal("insufficient-evidence"), code: z.literal("S020_BLUF_UNSUPPORTED"),
   }).strict().optional(),

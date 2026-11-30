@@ -5,6 +5,7 @@ import { readCurrentTaskGatesDraft } from "../skill/prepare-task-gates-source-tr
 import { readCurrentDecisionScreenDraft } from "../skill/prepare-decision-screen-trial";
 import { readCurrentProcessMapDraft } from "../skill/prepare-process-map-trial";
 import { readCurrentSupportDraft } from "../skill/prepare-support-reply-trial";
+import { readCurrentW009RiskPreparation } from "../skill/read-w009-risk-preparation";
 import { readCurrentSynthesisGaps } from "../skill/prepare-synthesis-gap-trial";
 import { frameDecision } from "../work-content/frame-decision";
 import { ProjectSourceVersionStale, type ProjectSourceReader } from "../work-content/project-source-reader";
@@ -69,15 +70,19 @@ export class StandardContextService {
     ?? { status: "unavailable" } as const;
  }
  async decisionFraming(actor: TrustedContextActor, input: z.infer<typeof C.wx_decision_framing.input>, authorOnly: boolean) {
-  const { evidence: requested, gapReceipt, ...framing } = input;
+  const { evidence: requested, gapReceipt, riskPreparationReceipt, ...framing } = input;
   if (!actor.projectId) return { status: "unavailable" } as const;
-  if ((requested?.length || gapReceipt) && !authorOnly) return { status: "unavailable" } as const;
+  if ((requested?.length || gapReceipt || riskPreparationReceipt) && !authorOnly) return { status: "unavailable" } as const;
 
   try {
    const gaps = gapReceipt && this.savedTrials
     ? await readCurrentSynthesisGaps(this.savedTrials, actor, actor.projectId, gapReceipt)
     : undefined;
    if (gapReceipt && !gaps) return { status: "unavailable" } as const;
+   const riskPreparation = riskPreparationReceipt && this.savedTrials
+    ? await readCurrentW009RiskPreparation(this.savedTrials, { ...actor, projectId: actor.projectId }, riskPreparationReceipt)
+    : null;
+   if (riskPreparationReceipt && !riskPreparation) return { status: "unavailable" } as const;
    let evidence;
    if (requested?.length) {
     if (!this.projectSources || new Set(requested.map(source => source.versionId)).size !== requested.length) {
@@ -91,14 +96,17 @@ export class StandardContextService {
     evidence = { status: "unreviewed" as const, refs, bindingSha256 };
    }
    const draft = frameDecision(framing, evidence);
-   if (draft.status !== "draft" || !gaps) return draft;
+   if (draft.status !== "draft" || (!gaps && !riskPreparation)) return draft;
    return C.wx_decision_framing.output.parse({
     ...draft,
     draft: {
      ...draft.draft,
-     evidenceGaps: gaps,
-     // The current gap reader has revalidated the owner-scoped S171 upstream.
-     briefingReadiness: { status: "insufficient-evidence", code: "S020_BLUF_UNSUPPORTED" },
+     ...(gaps ? {
+      evidenceGaps: gaps,
+      // The current gap reader has revalidated the owner-scoped S171 upstream.
+      briefingReadiness: { status: "insufficient-evidence", code: "S020_BLUF_UNSUPPORTED" },
+     } : {}),
+     ...(riskPreparation ? { riskPreparation } : {}),
     },
    });
   } catch (error) {

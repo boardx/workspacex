@@ -149,3 +149,47 @@ it("rejects wrong actors, stale sources and an altered draft even with its SHA r
   const tampered = saveDraft(Buffer.from(JSON.stringify(alternate)));
   expect(await readCurrentW009RiskPreparation(deps, actor, tampered)).toBeNull();
 });
+
+it("adds exact pending risk preparation only to the requester's private decision framing", async () => {
+  const { DecisionFramingInput, DecisionFramingOutput } = await import("@repo/contracts/decision-framing-preview");
+  const { StandardContextService } = await import("../../src/application/agent-run/standard-context-tools");
+  const { deps, locator, readCurrentBytes } = await fixture();
+  const chatActor = { ...actor, threadId: "owner-private-thread" };
+  const service = new StandardContextService(
+    undefined as never, undefined as never, undefined as never, undefined, undefined, undefined, deps,
+  );
+  const base = { request: "Frame the synthetic budget decision." };
+  const request = DecisionFramingInput.parse({ ...base, riskPreparationReceipt: locator });
+
+  deps.store.findForActor.mockClear();
+  expect(await service.decisionFraming(chatActor, request, false)).toEqual({ status: "unavailable" });
+  expect(deps.store.findForActor).not.toHaveBeenCalled();
+  expect(await service.decisionFraming({ ...chatActor, userId: "another-member" }, request, true))
+    .toEqual({ status: "unavailable" });
+  expect(await service.decisionFraming({ ...chatActor, projectId: "another-project" }, request, true))
+    .toEqual({ status: "unavailable" });
+  expect(await service.decisionFraming(chatActor, {
+    ...request, riskPreparationReceipt: { ...locator, expectedSha256: "a".repeat(64) },
+  }, true)).toEqual({ status: "unavailable" });
+
+  const legacy = DecisionFramingOutput.parse(await service.decisionFraming(chatActor, DecisionFramingInput.parse(base), true));
+  expect(legacy.status).toBe("draft");
+  expect(legacy).not.toHaveProperty("draft.riskPreparation");
+
+  const allowed = DecisionFramingOutput.parse(await service.decisionFraming(chatActor, request, true));
+  expect(allowed).toMatchObject({
+    status: "draft", draft: {
+      recommendation: "no-recommendation", distributionAllowed: false, evidenceReviewed: false,
+      riskPreparation: {
+        status: "read", receipt: { sha256: locator.expectedSha256 }, draft: {
+          blocker: "s171-reviewed-report-required",
+          options: [{ optionId: "baseline", riskStatus: "unknown" }, { optionId: "survivor", riskStatus: "unknown" }],
+        },
+      },
+    },
+  });
+  expect(allowed).not.toHaveProperty("draft.briefingReadiness");
+
+  readCurrentBytes.mockRejectedValueOnce(new ProjectSourceVersionStale());
+  expect(await service.decisionFraming(chatActor, request, true)).toEqual({ status: "unavailable" });
+});
