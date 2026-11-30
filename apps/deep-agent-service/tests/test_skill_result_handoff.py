@@ -7,6 +7,7 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.prebuilt import ToolNode
 
+from deep_agent_service.native_skill_activity import canonical_package_manifest
 from deep_agent_service.tools import build_tools
 
 from test_tools import FakeChatModel
@@ -199,13 +200,19 @@ def test_graph_passes_structured_data_only_from_actual_current_tool_message():
 def _declared_consumer(schema):
     markdown_digest = sha256(VERIFY["content"].encode()).hexdigest()
     schema_json = json.dumps(schema)
+    files = [
+        {"path": "SKILL.md", "digest": markdown_digest},
+        {"path": "scripts/verify.cjs", "digest": sha256(b"actual validator").hexdigest()},
+    ]
     return {
         **VERIFY,
-        "package": {"versionId": VERIFY["version_id"], "files": [{"path": "SKILL.md", "digest": markdown_digest}]},
+        "package": {"versionId": VERIFY["version_id"], "skillId": "verify-skill", "files": files},
         "handoff_input_contract": {
             "status": "declared",
             "version_id": VERIFY["version_id"],
             "markdown_sha256": markdown_digest,
+            "skill_id": "verify-skill",
+            "package_sha256": sha256(canonical_package_manifest(files).encode()).hexdigest(),
             "schema_json": schema_json,
             "schema_sha256": sha256(schema_json.encode()).hexdigest(),
         },
@@ -294,7 +301,6 @@ def test_chat_discovery_advertises_only_exact_verifiable_mounted_handoff_contrac
 
 def test_verified_model_handoff_streams_only_digests_into_existing_skill_audit():
     consumer = _declared_consumer(_MEASUREMENT_SCHEMA)
-    consumer["package"]["skillId"] = "verify-skill"
     source = '{"measured":18}'
     config = _config(_mounted_draft(), consumer)
     first = _call(build_tools(FakeChatModel(source))[1], "draft", "draft-call", [CURRENT], config)
@@ -362,4 +368,29 @@ def test_pinned_handoff_preserves_full_package_identity_across_resume():
     reordered = {**draft, "package": {**package, "files": list(reversed(package["files"]))}}
     accepted = _call(verify, "verify", "verify-call", [CURRENT, first], _config(reordered, VERIFY), "source")
     assert accepted.artifact["wsx_skill_predecessor"]["package_sha256"] == digest
+    assert len(model.received_messages) == 1
+
+
+def test_consumer_input_contract_binds_same_installed_package_on_resume():
+    consumer = _declared_consumer(_MEASUREMENT_SCHEMA)
+    package = consumer["package"]
+    manifest = package["files"]
+    source = _call(build_tools(FakeChatModel('{"measured":18}'))[1], "draft", "source", [CURRENT], _config(DRAFT, consumer))
+    model = FakeChatModel("Checked.")
+    tools = build_tools(model)
+    for altered in [
+        {**package, "skillId": "another-installed-skill"},
+        {**package, "files": manifest[:1]},
+        {**package, "files": [manifest[0], {**manifest[1], "digest": sha256(b"other program").hexdigest()}]},
+        {**package, "files": [*manifest, manifest[1]]},
+    ]:
+        config = _config(DRAFT, {**consumer, "package": altered})
+        assert "前置结果交接不可用" in tools[0].invoke({}, config=config)
+        result = _call(tools[1], "verify", "consumer", [CURRENT, source], config, "source")
+        assert result.content == "前置技能结果不符合后续技能固定版本的输入合约，未执行后续技能。"
+    assert not model.received_messages
+
+    config = _config(DRAFT, {**consumer, "package": {**package, "files": list(reversed(manifest))}})
+    result = _call(tools[1], "verify", "consumer", [CURRENT, source], config, "source")
+    assert result.artifact["wsx_skill_predecessor"]["input_schema_sha256"] == consumer["handoff_input_contract"]["schema_sha256"]
     assert len(model.received_messages) == 1

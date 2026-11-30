@@ -8,6 +8,8 @@ import re
 from jsonschema import Draft7Validator, FormatChecker
 from referencing import Registry
 
+from .native_skill_activity import canonical_package_manifest
+
 _MAX_SCHEMA_BYTES = 16 * 1024
 _DRAFT7 = frozenset({"http://json-schema.org/draft-07/schema#", "https://json-schema.org/draft-07/schema#"})
 _SCALAR_FIELDS = frozenset({
@@ -64,16 +66,19 @@ def read_handoff_input_contract(skill: dict) -> tuple[bool, dict | None, str | N
     try:
         contract = skill["handoff_input_contract"]
         package = skill["package"]
-        if package["versionId"] != skill["version_id"]:
+        files = package["files"]
+        if (package["versionId"] != skill["version_id"] or contract["version_id"] != skill["version_id"]
+                or not package["skillId"] or contract["skill_id"] != package["skillId"]
+                or not all(re.fullmatch(r"[a-f0-9]{64}", file["digest"]) for file in files)
+                or contract["package_sha256"] != sha256(canonical_package_manifest(files).encode("utf-8")).hexdigest()):
             return False, None, None
-        markdown = [file for file in package["files"] if file["path"] == "SKILL.md"]
+        markdown = [file for file in files if file["path"] == "SKILL.md"]
         markdown_hash = sha256(skill["content"].encode("utf-8")).hexdigest()
         if len(markdown) != 1 or markdown[0]["digest"] != markdown_hash:
             return False, None, None
         if contract.get("status") == "undeclared":
             return True, None, None
-        if (contract.get("status") != "declared" or contract["version_id"] != skill["version_id"]
-                or contract["markdown_sha256"] != markdown_hash):
+        if contract.get("status") != "declared" or contract["markdown_sha256"] != markdown_hash:
             return False, None, None
         schema_bytes = contract["schema_json"].encode("utf-8")
         schema_digest = sha256(schema_bytes).hexdigest()

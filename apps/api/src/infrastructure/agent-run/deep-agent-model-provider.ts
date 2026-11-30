@@ -107,6 +107,7 @@ import { toImagePart, readVisionModelIds, type WireContentPart } from "./model-v
  * 由读端按 `toolCallId` 折叠回一张卡片，不是同一行被原地改写。
  */
 import { createHash, randomUUID } from "node:crypto";
+import { canonicalSkillPackageManifest } from "@repo/contracts/skill-package-manifest";
 import { normalizeAgentInterruptArgs } from "../../domain/agent-run/agent-interrupt-args";
 import { DEEP_AGENT_HITL_TOOL_NAME, DEEP_AGENT_HITL_ARGS_MAX_CHARS } from "@repo/contracts/deep-agent-hitl";
 import {
@@ -514,9 +515,15 @@ function collectScriptCandidates(messages: readonly ThreadMessage[]): readonly s
  * names verbatim (snake_case, because that side reads it as plain JSON, not through this
  * type). Keep the two in sync by hand; there is no shared schema across the language
  * boundary yet -- a follow-up worth having once this path is verified end-to-end. */
+interface WireHandoffPackage {
+  readonly version_id: string;
+  readonly skill_id: string;
+  readonly package_sha256: string;
+}
 type WireHandoffInputContract =
-  | { readonly status: "unavailable" | "undeclared" }
-  | { readonly status: "declared"; readonly version_id: string; readonly markdown_sha256: string; readonly schema_json: string; readonly schema_sha256: string };
+  | { readonly status: "unavailable" }
+  | (WireHandoffPackage & { readonly status: "undeclared" })
+  | (WireHandoffPackage & { readonly status: "declared"; readonly markdown_sha256: string; readonly schema_json: string; readonly schema_sha256: string });
 
 function wireHandoffInputContract(skill: PinnedSkillContent): WireHandoffInputContract | undefined {
   const bounded = Buffer.byteLength(skill.content, "utf8") <= 64 * 1024;
@@ -530,10 +537,17 @@ function wireHandoffInputContract(skill: PinnedSkillContent): WireHandoffInputCo
       markdown.contentBase64 !== mdBytes.toString("base64") || markdown.digest !== mdHash) {
     return { status: "unavailable" };
   }
-  if (parsed.kind === "absent") return { status: "undeclared" };
+  let packageDigest: string;
+  try {
+    packageDigest = createHash("sha256").update(canonicalSkillPackageManifest(skill.package.files)).digest("hex");
+  } catch {
+    return { status: "unavailable" };
+  }
+  const mountedPackage = { version_id: skill.versionId, skill_id: skill.package.skillId, package_sha256: packageDigest };
+  if (parsed.kind === "absent") return { status: "undeclared", ...mountedPackage };
   const schema = JSON.stringify(parsed.manifest.inputSchema);
   if (Buffer.byteLength(schema, "utf8") > 16 * 1024) return { status: "unavailable" };
-  return { status: "declared", version_id: skill.versionId, markdown_sha256: mdHash, schema_json: schema,
+  return { status: "declared", ...mountedPackage, markdown_sha256: mdHash, schema_json: schema,
     schema_sha256: createHash("sha256").update(schema).digest("hex") };
 }
 

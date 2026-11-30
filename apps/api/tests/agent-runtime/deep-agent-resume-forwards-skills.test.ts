@@ -1,3 +1,4 @@
+import { canonicalSkillPackageManifest } from "@repo/contracts/skill-package-manifest";
 /**
  * issue #2768 (根因①，"最终没有任何产出")：`DeepAgentModelProvider.createRun` 的 resume
  * 分支此前只转发 `command.resume`（外加可选的 `interjection`），从不转发
@@ -222,8 +223,12 @@ describe("consumer input contracts are pinned outside model messages", () => {
     const { baseUrl, capturedBodies } = await startFake();
     const provider = new DeepAgentModelProvider({ baseUrl, timeoutMs: 5000, pollIntervalMs: 5 });
     const versionId = "consumer-exact";
+    const script = await readFile(new URL("../../../../skills/work-data-validation-recompute/data-validation/scripts/recompute.cjs", import.meta.url));
     const skillPackage = { skillId: "skill-consumer", versionId, files: [{
       path: "SKILL.md", contentBase64: content.toString("base64"), mediaType: "text/markdown", digest,
+    }, {
+      path: "scripts/recompute.cjs", contentBase64: script.toString("base64"), mediaType: "text/javascript",
+      digest: createHash("sha256").update(script).digest("hex"),
     }] };
     await provider.completeWithProgress({
       modelProvider: DEEP_AGENT_PROVIDER_NAME, modelId: "any", system: "s", user: "Do not echo schema",
@@ -235,7 +240,10 @@ describe("consumer input contracts are pinned outside model messages", () => {
       handoff_input_contract?: { schema_json: string; schema_sha256: string };
     }[] } }).configurable.org_skills[0]!;
     const contract = wire.handoff_input_contract!;
-    expect(contract).toMatchObject({ status: "declared", version_id: versionId, markdown_sha256: digest });
+    expect(contract).toMatchObject({
+      status: "declared", version_id: versionId, skill_id: skillPackage.skillId, markdown_sha256: digest,
+      package_sha256: createHash("sha256").update(canonicalSkillPackageManifest(skillPackage.files)).digest("hex"),
+    });
     expect(contract.schema_sha256).toBe(createHash("sha256").update(contract.schema_json).digest("hex"));
     expect(JSON.parse(contract.schema_json)).toMatchObject({ type: "object", required: ["syntheticOnly", "claim", "definition", "snapshot"] });
     expect(JSON.stringify(body.input ?? {})).not.toContain("schema_json");
