@@ -1,0 +1,93 @@
+{
+  "id": "tr_bc2f6788-3aa6-4842-948e-3f241ae1a64b",
+  "staleId": "tr_6bcd30b5-8e26-4d9b-a1fd-ae1eb73a00bb",
+  "versionId": "skill-version-bfda0aa3-a78d-4781-bffc-1883c0514af6",
+  "methodDigest": "f177becc95844563820d4ceaf264a8168ea616b7e23e45034fd9ce5c011b565f",
+  "deniedSubmit": {
+    "memberWithoutProject": 404,
+    "wrongProject": 404,
+    "wrongDigest": 404,
+    "selfReported": 404
+  },
+  "source": {
+    "compatibility": "S175-project-functional-review-v1",
+    "projectId": "8ad67e07-0c5a-4751-9304-a266a2a57eb5",
+    "revision": {
+      "versionId": "7cd7c99e-0d73-4950-a97c-c3ff46413a0c",
+      "sha256": "470929dbe138003f9ea9f24ac38ab29cad76d73182f72061dcaf38279ab7b674"
+    },
+    "receipts": [
+      {
+        "versionId": "b9e4b353-afb4-4e93-80f8-901d9b4a916c",
+        "sha256": "5397b1c105b38459c3eafb3e6cd34473dd9b15f2682215d0976dd6eb2bd267ab"
+      },
+      {
+        "versionId": "12fbaa11-0e51-4f63-bdf1-dcb0967e54ce",
+        "sha256": "548eb78d306ea4bcfa4fa8d5f05874d816017686b2ebef68e72991e1132ab5ed"
+      }
+    ]
+  },
+  "draft": {
+    "scope": "synthetic-functional-code-review-evidence",
+    "changeId": "catalog-filter",
+    "revisionSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "checks": [
+      {
+        "checkId": "response",
+        "area": "public-behavior",
+        "status": "pass",
+        "receipt": {
+          "checkId": "response",
+          "revisionSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "receiptSha256": "5397b1c105b38459c3eafb3e6cd34473dd9b15f2682215d0976dd6eb2bd267ab",
+          "outcome": "pass"
+        }
+      },
+      {
+        "checkId": "scope",
+        "area": "error-handling",
+        "status": "stale-revision",
+        "receipt": {
+          "checkId": "scope",
+          "revisionSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "receiptSha256": "548eb78d306ea4bcfa4fa8d5f05874d816017686b2ebef68e72991e1132ab5ed",
+          "outcome": "pass"
+        }
+      }
+    ],
+    "sources": {
+      "projectId": "8ad67e07-0c5a-4751-9304-a266a2a57eb5",
+      "revision": {
+        "versionId": "7cd7c99e-0d73-4950-a97c-c3ff46413a0c",
+        "sha256": "470929dbe138003f9ea9f24ac38ab29cad76d73182f72061dcaf38279ab7b674",
+        "artifactId": "8dc341eb-bacb-496e-b201-4cb280a77232"
+      },
+      "receipts": [
+        {
+          "versionId": "b9e4b353-afb4-4e93-80f8-901d9b4a916c",
+          "sha256": "5397b1c105b38459c3eafb3e6cd34473dd9b15f2682215d0976dd6eb2bd267ab",
+          "artifactId": "3cb140ac-c310-427d-a604-dd1e3fa65bf1"
+        },
+        {
+          "versionId": "12fbaa11-0e51-4f63-bdf1-dcb0967e54ce",
+          "sha256": "548eb78d306ea4bcfa4fa8d5f05874d816017686b2ebef68e72991e1132ab5ed",
+          "artifactId": "d0f4e929-7e90-4736-a596-83a18837fbd1"
+        }
+      ]
+    },
+    "reviewState": "needs-resolution",
+    "humanDecisionRequired": true
+  },
+  "persistedSha256": "efbdb58e6ced7555bd38b9b99499588b78bb2f75c06f4553c19133bdef5b4bf3",
+  "artifactReadback": "object-store-and-current-source-validation",
+  "readbackStatus": 200,
+  "deniedReadback": {
+    "otherMember": 404,
+    "otherOrg": 404,
+    "stalePriorSource": "unavailable"
+  },
+  "staleStatus": "failed",
+  "staleArtifacts": 0,
+  "sandboxCalls": 2,
+  "modelCalls": 0
+}
