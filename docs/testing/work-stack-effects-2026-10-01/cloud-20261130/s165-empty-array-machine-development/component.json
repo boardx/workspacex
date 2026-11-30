@@ -1,0 +1,104 @@
+{
+  "stableId": "S165",
+  "version": "0.2.0",
+  "versionDigest": "sha256:c52c3b7cf108ebe555545df424318ec3c60b461b3dc842cab3b2218ee95e7147",
+  "scope": "developer-only package execution and strict format validation",
+  "independentReview": false,
+  "formalGateDecision": null,
+  "validatedOutput": {
+    "scope": {
+      "projectId": "synthetic-project",
+      "datasetId": "synthetic-metrics"
+    },
+    "summary": "Resolve conflicting declarations before using the context.",
+    "status": "conflicting-evidence",
+    "sourceRefs": [
+      {
+        "sourceId": "a",
+        "versionId": "v1",
+        "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "anchor": "row-grain"
+      },
+      {
+        "sourceId": "b",
+        "versionId": "v1",
+        "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "anchor": "row-grain"
+      }
+    ],
+    "artifact": {
+      "rowGrain": {
+        "status": "conflicting",
+        "alternatives": [
+          {
+            "value": "event",
+            "evidence": [
+              {
+                "sourceId": "a",
+                "versionId": "v1",
+                "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+                "anchor": "row-grain"
+              }
+            ]
+          },
+          {
+            "value": "daily-total",
+            "evidence": [
+              {
+                "sourceId": "b",
+                "versionId": "v1",
+                "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+                "anchor": "row-grain"
+              }
+            ]
+          }
+        ]
+      },
+      "timeBasis": {
+        "status": "unknown",
+        "alternatives": []
+      },
+      "fields": [
+        {
+          "key": "amount",
+          "definition": {
+            "status": "declared",
+            "alternatives": [
+              {
+                "value": {
+                  "kind": "integer",
+                  "unit": "items",
+                  "nullable": false
+                },
+                "evidence": [
+                  {
+                    "sourceId": "a",
+                    "versionId": "v1",
+                    "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+                    "anchor": "row-grain"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "key": "unknown-key",
+          "definition": {
+            "status": "unknown",
+            "alternatives": []
+          }
+        }
+      ]
+    },
+    "validation": "declared-metadata-compared",
+    "assumptions": [
+      "synthetic-metadata-only"
+    ],
+    "riskFlags": [
+      "source-authority-unverified"
+    ],
+    "recommendedAction": "resolve-source-conflict",
+    "humanReviewRequired": true
+  }
+}

@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { zodToJsonSchema } from "zod-to-json-schema";
 import { stringify } from "yaml";
-import { DataContextCandidateInput, DataContextCandidateOutput } from "@repo/contracts/data-context-candidate";
+import { DataContextCandidateInput, DataContextCandidateOutput, DataContextMachineCandidateOutput } from "@repo/contracts/data-context-candidate";
 import { runWorkContentPackCli, type WorkContentPackSpec } from "./work-content-pack";
 
 const spec: WorkContentPackSpec = {
@@ -14,7 +14,15 @@ const spec: WorkContentPackSpec = {
   pendingReviewIds: ["S165"],
 };
 
+const machineSpec: WorkContentPackSpec = {
+  ...spec,
+  root: fileURLToPath(new URL("../../../skills/work-data-context-schema-candidate", import.meta.url)),
+  packVersion: "0.2.0",
+};
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const machineCompatible = process.argv.includes("--machine-compatible");
+  const selectedPack = machineCompatible ? machineSpec : spec;
   if (process.argv.includes("--write-contract")) {
     const work = {
       stableId: "S165",
@@ -47,17 +55,17 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       locales: ["en-US"],
       jurisdictions: ["CN", "US"],
       inputSchema: zodToJsonSchema(DataContextCandidateInput, { $refStrategy: "none" }),
-      outputSchema: zodToJsonSchema(DataContextCandidateOutput, { $refStrategy: "none" }),
+      outputSchema: zodToJsonSchema(machineCompatible ? DataContextMachineCandidateOutput : DataContextCandidateOutput, { $refStrategy: "none" }),
     };
-    const manifest = { name: "data-context-extraction", version: "0.1.0", capability_id: "WX-WORK-S165", metadata: { work } };
+    const manifest = { name: "data-context-extraction", version: machineCompatible ? "0.2.0" : "0.1.0", capability_id: "WX-WORK-S165", metadata: { work } };
     const instructions = [
       "# S165 Data Context Extraction",
       "Use the bounded synthetic fixture and call extractDataContext(input) in scripts/extract.cjs.",
       "Keep evidence references on each declared alternative. Surface missing or conflicting metadata and require human review.",
       "This candidate does not read data rows, grant access, or activate monitoring.",
     ].join("\n\n");
-    writeFileSync(resolve(spec.root, "data-context-extraction/SKILL.md"), "---\n" + stringify(manifest) + "---\n\n" + instructions + "\n");
+    writeFileSync(resolve(selectedPack.root, "data-context-extraction/SKILL.md"), "---\n" + stringify(manifest) + "---\n\n" + instructions + "\n");
   } else {
-    runWorkContentPackCli(spec);
+    runWorkContentPackCli(selectedPack);
   }
 }

@@ -1,0 +1,53 @@
+{
+  "sourceSHA": "e86446297cf93a75e407efeb5800282f4bccc582",
+  "denominator": 200,
+  "S165": {
+    "stableId": "S165",
+    "state": "INVALID_MACHINE_SCHEMA",
+    "suitePresent": false,
+    "sources": [
+      {
+        "source": "skills/work-data-context-candidate/data-context-extraction/SKILL.md",
+        "sourceSha256": "dde3cd476d41212fbd871c1f93a8947322629d66ae52c4310a361564b231b92d",
+        "inputSchemaSha256": "58060f39d05bc4856ec97fbb40cfa4ac2e9a5a56b40d3d3366aeaa272d60f22e",
+        "outputSchemaSha256": "51438362b908e5e54f623d4e04d0cd296b5567f37ef556168a8dc44265b2ee9b",
+        "externalSchemaDigests": [],
+        "casesPath": null,
+        "casesSha256": null,
+        "state": "INVALID_MACHINE_SCHEMA",
+        "issues": [
+          "outputSchema: schema is invalid: data/properties/artifact/properties/rowGrain/anyOf/0/properties/alternatives/items must be object,boolean, data/properties/artifact/properties/rowGrain/anyOf/0/properties/alternatives/items must NOT have fewer than 1 items, data/properties/artifact/properties/rowGrain/anyOf/0/properties/alternatives/items must match a schema in anyOf, data/properties/artifact/properties/timeBasis/anyOf/0/properties/alternatives/items must be object,boolean, data/properties/artifact/properties/timeBasis/anyOf/0/properties/alternatives/items must NOT have fewer than 1 items, data/properties/artifact/properties/timeBasis/anyOf/0/properties/alternatives/items must match a schema in anyOf, data/properties/artifact/properties/fields/items/properties/definition/anyOf/0/properties/alternatives/items must be object,boolean, data/properties/artifact/properties/fields/items/properties/definition/anyOf/0/properties/alternatives/items must NOT have fewer than 1 items, data/properties/artifact/properties/fields/items/properties/definition/anyOf/0/properties/alternatives/items must match a schema in anyOf, data/properties/artifact/properties/fields/items must be array, data/properties/artifact/properties/fields/items must match a schema in anyOf"
+        ],
+        "samples": {
+          "cases": 0,
+          "inputsValid": 0,
+          "outputsPresent": 0,
+          "outputsValid": 0,
+          "missingOutputSamples": 0,
+          "outputSampleMismatches": [],
+          "issues": []
+        }
+      },
+      {
+        "source": "skills/work-data-context-schema-candidate/data-context-extraction/SKILL.md",
+        "sourceSha256": "3dec27b6f8489eeeeb3d8ba650c71ed2ed1d7515bec20628ea9790dcf95d1546",
+        "inputSchemaSha256": "58060f39d05bc4856ec97fbb40cfa4ac2e9a5a56b40d3d3366aeaa272d60f22e",
+        "outputSchemaSha256": "f41d586b8e245fd72f39b335cdf083d87d8ca0407687f7f8e4cb86be6059ae6d",
+        "externalSchemaDigests": [],
+        "casesPath": null,
+        "casesSha256": null,
+        "state": "COMPILES",
+        "issues": [],
+        "samples": {
+          "cases": 0,
+          "inputsValid": 0,
+          "outputsPresent": 0,
+          "outputsValid": 0,
+          "missingOutputSamples": 0,
+          "outputSampleMismatches": [],
+          "issues": []
+        }
+      }
+    ]
+  }
+}

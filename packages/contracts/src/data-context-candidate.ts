@@ -59,3 +59,17 @@ export const DataContextCandidateOutput = z.object({
   recommendedAction: z.enum(["add-missing-metadata", "resolve-source-conflict", "review-context"]),
   humanReviewRequired: z.literal(true),
 }).strict();
+
+function machineClaim<Value extends z.ZodTypeAny>(value: Value) {
+  const [unknown, declared, conflicting] = claim(value).options;
+  return z.union([unknown.extend({ alternatives: z.array(z.never()).max(0) }), declared, conflicting]);
+}
+
+// Preserve the evidence cardinality of all three claim states in Draft-07.
+export const DataContextMachineCandidateOutput = DataContextCandidateOutput.extend({
+  artifact: z.object({
+    rowGrain: machineClaim(source.shape.rowGrain.unwrap()),
+    timeBasis: machineClaim(source.shape.timeBasis.unwrap()),
+    fields: z.array(z.object({ key: id, definition: machineClaim(fieldDefinition) }).strict()).min(1).max(20),
+  }).strict(),
+});
