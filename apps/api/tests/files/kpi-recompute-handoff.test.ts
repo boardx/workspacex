@@ -24,7 +24,7 @@ const project = "p-" + org;
 const thread = "t-" + org;
 const orgId = toOrgId(org);
 const root = resolve(process.cwd(), "../..");
-const member = { orgId, userId: "member" };
+const member = { orgId, userId: "member", threadId: thread };
 const principal = (actor = "member") => ({ "x-kernel-test-principal": `${actor}:${org}` });
 const hash = (data: Uint8Array | string) => createHash("sha256").update(data).digest("hex");
 
@@ -136,11 +136,18 @@ it("recomputes 18 and rejects a claim of 19 using persisted S162 and ACL-checked
   };
   const request = {
     designRunId: design.runId, designSha256: design.sha256, checkId: output.decompositionChecks[0]!.checkId,
-    threadId: thread, definition, observations, claimedValue: 18,
+    definition, observations, claimedValue: 18,
   };
+  await expect(prepareKpiRecompute(deps, member, { ...request, threadId: thread }))
+    .rejects.toThrow("KPI_INPUT_UNAVAILABLE");
+  const otherThread = `other-${thread}`;
+  await addChatThread({ orgId: org, id: otherThread, projectId: project, visibilityScope: "plenary", createdBy: "member" });
+  await expect(prepareKpiRecompute(deps, { ...member, threadId: otherThread }, request))
+    .rejects.toThrow("KPI_INPUT_UNAVAILABLE");
   const results = [];
   for (const claimedValue of [18, 19]) {
     const prepared = await prepareKpiRecompute(deps, member, { ...request, claimedValue });
+    expect(prepared.sources.threadId).toBe(thread);
     const plan = claimedValue === 18 ? newDesignPlan : planKpiVerification(
       { ...context, authorizedVersionIds: [recomputeVersion] }, "verify-existing",
     );
@@ -153,7 +160,7 @@ it("recomputes 18 and rejects a claim of 19 using persisted S162 and ACL-checked
   }
   const denied = await fetch(`${base}/chat/threads/${thread}/attachments/${observations.attachmentId}/content`, { headers: principal("other") });
   expect(denied.status).toBe(404);
-  await expect(prepareKpiRecompute(deps, { orgId, userId: "other" }, request)).rejects.toThrow("KPI_INPUT_UNAVAILABLE");
+  await expect(prepareKpiRecompute(deps, { ...member, userId: "other" }, request)).rejects.toThrow("KPI_INPUT_UNAVAILABLE");
   await expect(prepareKpiRecompute(deps, member, { ...request, observations: { ...observations, sha256: "0".repeat(64) } }))
     .rejects.toThrow("KPI_INPUT_UNAVAILABLE");
   await expect(prepareKpiRecompute({ ...deps, designVersionId: recomputeVersion }, member, request))

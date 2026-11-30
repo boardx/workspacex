@@ -11,7 +11,7 @@ const id = z.string().min(1).max(160);
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const Locator = z.object({ attachmentId: id, sha256: hash }).strict();
 const Request = z.object({
-  designRunId: id, designSha256: hash, checkId: id, threadId: id,
+  designRunId: id, designSha256: hash, checkId: id,
   definition: Locator, observations: Locator,
   claimedValue: z.number().int().safe(),
 }).strict();
@@ -43,17 +43,19 @@ function readFrozenJson(bytes: Uint8Array | null, expectedHash: string): unknown
 }
 
 /** Internal synthetic adapter. The normal attachment ACL runs before bytes are read.
+ * The caller supplies the authenticated actor and current thread separately from tool input.
  * Fixture format and hashes do not grant approval or establish a production metric definition.
  */
 export async function prepareKpiRecompute(
   deps: KpiRecomputePreparationDeps,
-  actor: { orgId: OrgId; userId: string },
+  context: { orgId: OrgId; userId: string; threadId: string },
   raw: unknown,
 ) {
   try {
     const request = Request.parse(raw);
+    const threadId = id.parse(context.threadId);
     const run = await deps.trials.findForActor({
-      orgId: actor.orgId, actorId: actor.userId, id: request.designRunId,
+      orgId: context.orgId, actorId: context.userId, id: request.designRunId,
     });
     if (run?.status !== "succeeded" || run.versionId !== deps.designVersionId) throw new Error();
     const reports = run.artifacts.filter(file => file.name === "kpi-design.json");
@@ -66,7 +68,7 @@ export async function prepareKpiRecompute(
 
     async function readAttachment(locator: z.infer<typeof Locator>) {
       const attachment = await getAttachmentContent(deps.attachments, {
-        ...actor, threadId: request.threadId, attachmentId: locator.attachmentId,
+        orgId: context.orgId, userId: context.userId, threadId, attachmentId: locator.attachmentId,
       });
       return readFrozenJson(attachment.bytes, locator.sha256);
     }
@@ -92,7 +94,7 @@ export async function prepareKpiRecompute(
       input, checkId: check.checkId,
       sources: {
         designRunId: run.id, designVersionId: run.versionId, designSha256: request.designSha256,
-        threadId: request.threadId, definition: request.definition, observations: request.observations,
+        threadId, definition: request.definition, observations: request.observations,
       },
     };
   } catch {
