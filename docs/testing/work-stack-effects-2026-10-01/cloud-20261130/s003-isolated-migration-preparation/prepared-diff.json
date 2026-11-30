@@ -1,0 +1,82 @@
+{
+  "kind": "d002-isolated-migration-review",
+  "roleRef": "D002",
+  "existingOfficial": {
+    "packVersion": "1.9.0",
+    "packDigest": "3fbd1e1bd5a40c6911a39bdc192707d53a427afa58f9f4e0b120e004783911f0"
+  },
+  "testedScope": {
+    "kind": "synthetic-organization",
+    "targetOrganizationAssigned": false
+  },
+  "candidateBindings": [
+    {
+      "stableId": "S003",
+      "stableName": "enterprise-search",
+      "contentDigest": "7b5be5eda90cc8e90e484d57166604dd406e43a06ed570510a2b06cc36bbd7bd"
+    },
+    {
+      "stableId": "S063",
+      "stableName": "research-synthesis",
+      "contentDigest": "90f6b367d548d04cf0ecc7d462b661d109f9cb4fa4304bf1dd3f120e484a5d95"
+    },
+    {
+      "stableId": "S171",
+      "stableName": "evidence-review",
+      "contentDigest": "0a6364f0a8939fa83be1291685d1d79b9972135aec7baa0a299347de94a56ff0"
+    },
+    {
+      "stableId": "S169",
+      "stableName": "knowledge-synthesis-review",
+      "contentDigest": "4c2802003b71663d045964899e3e0c62f003758ba8cf60cf79925e6e6d00c3c7"
+    },
+    {
+      "stableId": "S172",
+      "stableName": "data-storytelling",
+      "contentDigest": "da9711447256ad318c6474be4003c53410099cc292a3d7b5697e193f629387a0"
+    },
+    {
+      "stableId": "S170",
+      "stableName": "scientific-research-planning",
+      "contentDigest": "61e8e694dfebf787648cbe72adf628d0085d80bd6484253497330418735b43c1"
+    },
+    {
+      "stableId": "S016",
+      "stableName": "knowledge-capture",
+      "contentDigest": "b778a7c4edf65ebe6045a5af1e741b45278b6516dc5763c0a4aa838dfefc1833"
+    },
+    {
+      "stableId": "S020",
+      "stableName": "executive-briefing",
+      "contentDigest": "2acb4beb39672e03fb519a7e3d89c1349e4d8980320dded42f83426f17f1f3c7"
+    },
+    {
+      "stableId": "S168",
+      "stableName": "trend-analysis",
+      "contentDigest": "5a868e9cf6094066580db66357b87379841ade2332701ddbff01055476f41bb0"
+    },
+    {
+      "stableId": "S167",
+      "stableName": "market-sizing",
+      "contentDigest": "7a1ce55aa468b484f5b53358e58e98225804e6df9003e9d1014e09b6436629ce"
+    }
+  ],
+  "changedBindings": [
+    {
+      "stableId": "S003",
+      "previousDigest": "180e71f8e550429926ae8aacd543de0404efdd6c76c2f3b54ff7ce34a36a0cf5",
+      "proposedDigest": "7b5be5eda90cc8e90e484d57166604dd406e43a06ed570510a2b06cc36bbd7bd"
+    }
+  ],
+  "sourceArchive": {
+    "path": "skills/starter-packs/work-research/1.0.1.json",
+    "packVersion": "1.0.1",
+    "packDigest": "4dcfcbbff55f48d614d914d546f29a1496d0e0efb3905cdb492b4181e1b0bdd6"
+  },
+  "activationAvailable": false,
+  "required": [
+    "authorized synthetic target with exact organization-local installation",
+    "accepted independent equal-tool qualification for this exact version",
+    "trusted tenant-scoped binding mechanism under the existing approval policy"
+  ]
+}
