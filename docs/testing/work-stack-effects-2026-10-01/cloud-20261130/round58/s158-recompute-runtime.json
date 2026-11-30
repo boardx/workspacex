@@ -1,0 +1,538 @@
+{
+  "scope": "HTTP trial-run runtime, controlled generator, real L2 process, PG and immutable ObjectStore; no G5 success or L1/network isolation claim",
+  "versionId": "skill-version-7f1421d5-b869-4624-bb10-a2f37dee9084",
+  "skillId": "skill-e24e77f0-8a93-4a24-978d-6cb5acec1221",
+  "records": [
+    {
+      "asyncTaskId": "tr_fe825ccc-141b-4475-adfc-95cc838790d8",
+      "row": {
+        "id": "tr_fe825ccc-141b-4475-adfc-95cc838790d8",
+        "actorId": "member",
+        "versionId": "skill-version-7f1421d5-b869-4624-bb10-a2f37dee9084",
+        "sampleInput": "{\"syntheticOnly\":true,\"claim\":{\"definitionRef\":\"synthetic-order-count@1\",\"value\":18,\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"]},\"definition\":{\"status\":\"synthetic-fixture\",\"ref\":\"synthetic-order-count@1\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"groups\":[\"north\",\"south\"]},\"snapshot\":{\"ref\":\"synthetic-raw-counts@1\",\"sha256\":\"a6022abaed54a0bb3fa525cd6419c40307d4d6c6589b4a9d80423b1d235cac89\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"rows\":[[\"north\",7],[\"south\",11]]}}",
+        "status": "succeeded",
+        "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/recompute.cjs');const result=require(source).recompute({\"syntheticOnly\":true,\"claim\":{\"definitionRef\":\"synthetic-order-count@1\",\"value\":18,\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"]},\"definition\":{\"status\":\"synthetic-fixture\",\"ref\":\"synthetic-order-count@1\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"groups\":[\"north\",\"south\"]},\"snapshot\":{\"ref\":\"synthetic-raw-counts@1\",\"sha256\":\"a6022abaed54a0bb3fa525cd6419c40307d4d6c6589b4a9d80423b1d235cac89\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"rows\":[[\"north\",7],[\"south\",11]]}});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'validation-report.json'),JSON.stringify(result));\n```",
+        "durationMs": 80,
+        "tokens": 0,
+        "artifacts": [
+          {
+            "mime": "application/octet-stream",
+            "name": "validation-report.json",
+            "objectKey": "skill-trial-runs/tr_fe825ccc-141b-4475-adfc-95cc838790d8/validation-report.json",
+            "sizeBytes": 251
+          }
+        ],
+        "failureCode": null,
+        "failureStderr": null,
+        "attempts": 1
+      },
+      "readback": {
+        "trialRunId": "tr_fe825ccc-141b-4475-adfc-95cc838790d8",
+        "status": "succeeded",
+        "trialRun": {
+          "trialRunId": "tr_fe825ccc-141b-4475-adfc-95cc838790d8",
+          "versionId": "skill-version-7f1421d5-b869-4624-bb10-a2f37dee9084",
+          "input": "{\"syntheticOnly\":true,\"claim\":{\"definitionRef\":\"synthetic-order-count@1\",\"value\":18,\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"]},\"definition\":{\"status\":\"synthetic-fixture\",\"ref\":\"synthetic-order-count@1\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"groups\":[\"north\",\"south\"]},\"snapshot\":{\"ref\":\"synthetic-raw-counts@1\",\"sha256\":\"a6022abaed54a0bb3fa525cd6419c40307d4d6c6589b4a9d80423b1d235cac89\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"rows\":[[\"north\",7],[\"south\",11]]}}",
+          "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/recompute.cjs');const result=require(source).recompute({\"syntheticOnly\":true,\"claim\":{\"definitionRef\":\"synthetic-order-count@1\",\"value\":18,\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"]},\"definition\":{\"status\":\"synthetic-fixture\",\"ref\":\"synthetic-order-count@1\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"groups\":[\"north\",\"south\"]},\"snapshot\":{\"ref\":\"synthetic-raw-counts@1\",\"sha256\":\"a6022abaed54a0bb3fa525cd6419c40307d4d6c6589b4a9d80423b1d235cac89\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"rows\":[[\"north\",7],[\"south\",11]]}});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'validation-report.json'),JSON.stringify(result));\n```",
+          "durationMs": 80,
+          "tokens": 0,
+          "hitDataScope": [],
+          "artifacts": [
+            {
+              "name": "validation-report.json",
+              "mime": "application/octet-stream",
+              "sizeBytes": 251,
+              "objectKey": "skill-trial-runs/tr_fe825ccc-141b-4475-adfc-95cc838790d8/validation-report.json"
+            }
+          ],
+          "attempts": 1
+        },
+        "failure": null
+      },
+      "sha256": "7e8b34e16cc4f41b56e599dc13d015b8274d3d55d28125a84250d59a1d175ce8",
+      "result": {
+        "status": "match",
+        "reason": null,
+        "definitionRef": "synthetic-order-count@1",
+        "snapshotRef": "synthetic-raw-counts@1",
+        "snapshotSha256": "a6022abaed54a0bb3fa525cd6419c40307d4d6c6589b4a9d80423b1d235cac89",
+        "claimedValue": 18,
+        "recomputedValue": 18,
+        "difference": 0
+      },
+      "loadedScriptDigest": "1ec0a3074289006ca051b54656fddaa48748bcd8d98f85cd6a3f18e108f2e3de"
+    },
+    {
+      "asyncTaskId": "tr_0ea414e8-1052-4f12-bb98-3d0aa95e6361",
+      "row": {
+        "id": "tr_0ea414e8-1052-4f12-bb98-3d0aa95e6361",
+        "actorId": "member",
+        "versionId": "skill-version-7f1421d5-b869-4624-bb10-a2f37dee9084",
+        "sampleInput": "{\"syntheticOnly\":true,\"claim\":{\"definitionRef\":\"synthetic-order-count@1\",\"value\":19,\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"]},\"definition\":{\"status\":\"synthetic-fixture\",\"ref\":\"synthetic-order-count@1\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"groups\":[\"north\",\"south\"]},\"snapshot\":{\"ref\":\"synthetic-raw-counts@1\",\"sha256\":\"a6022abaed54a0bb3fa525cd6419c40307d4d6c6589b4a9d80423b1d235cac89\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"rows\":[[\"north\",7],[\"south\",11]]}}",
+        "status": "succeeded",
+        "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/recompute.cjs');const result=require(source).recompute({\"syntheticOnly\":true,\"claim\":{\"definitionRef\":\"synthetic-order-count@1\",\"value\":19,\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"]},\"definition\":{\"status\":\"synthetic-fixture\",\"ref\":\"synthetic-order-count@1\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"groups\":[\"north\",\"south\"]},\"snapshot\":{\"ref\":\"synthetic-raw-counts@1\",\"sha256\":\"a6022abaed54a0bb3fa525cd6419c40307d4d6c6589b4a9d80423b1d235cac89\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"rows\":[[\"north\",7],[\"south\",11]]}});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'validation-report.json'),JSON.stringify(result));\n```",
+        "durationMs": 48,
+        "tokens": 0,
+        "artifacts": [
+          {
+            "mime": "application/octet-stream",
+            "name": "validation-report.json",
+            "objectKey": "skill-trial-runs/tr_0ea414e8-1052-4f12-bb98-3d0aa95e6361/validation-report.json",
+            "sizeBytes": 254
+          }
+        ],
+        "failureCode": null,
+        "failureStderr": null,
+        "attempts": 1
+      },
+      "readback": {
+        "trialRunId": "tr_0ea414e8-1052-4f12-bb98-3d0aa95e6361",
+        "status": "succeeded",
+        "trialRun": {
+          "trialRunId": "tr_0ea414e8-1052-4f12-bb98-3d0aa95e6361",
+          "versionId": "skill-version-7f1421d5-b869-4624-bb10-a2f37dee9084",
+          "input": "{\"syntheticOnly\":true,\"claim\":{\"definitionRef\":\"synthetic-order-count@1\",\"value\":19,\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"]},\"definition\":{\"status\":\"synthetic-fixture\",\"ref\":\"synthetic-order-count@1\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"groups\":[\"north\",\"south\"]},\"snapshot\":{\"ref\":\"synthetic-raw-counts@1\",\"sha256\":\"a6022abaed54a0bb3fa525cd6419c40307d4d6c6589b4a9d80423b1d235cac89\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"rows\":[[\"north\",7],[\"south\",11]]}}",
+          "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/recompute.cjs');const result=require(source).recompute({\"syntheticOnly\":true,\"claim\":{\"definitionRef\":\"synthetic-order-count@1\",\"value\":19,\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"]},\"definition\":{\"status\":\"synthetic-fixture\",\"ref\":\"synthetic-order-count@1\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"groups\":[\"north\",\"south\"]},\"snapshot\":{\"ref\":\"synthetic-raw-counts@1\",\"sha256\":\"a6022abaed54a0bb3fa525cd6419c40307d4d6c6589b4a9d80423b1d235cac89\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"rows\":[[\"north\",7],[\"south\",11]]}});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'validation-report.json'),JSON.stringify(result));\n```",
+          "durationMs": 48,
+          "tokens": 0,
+          "hitDataScope": [],
+          "artifacts": [
+            {
+              "name": "validation-report.json",
+              "mime": "application/octet-stream",
+              "sizeBytes": 254,
+              "objectKey": "skill-trial-runs/tr_0ea414e8-1052-4f12-bb98-3d0aa95e6361/validation-report.json"
+            }
+          ],
+          "attempts": 1
+        },
+        "failure": null
+      },
+      "sha256": "74cc275c3da0a3956ad34df61d1cdcf0d028361149c4064074353f848bf17886",
+      "result": {
+        "status": "mismatch",
+        "reason": null,
+        "definitionRef": "synthetic-order-count@1",
+        "snapshotRef": "synthetic-raw-counts@1",
+        "snapshotSha256": "a6022abaed54a0bb3fa525cd6419c40307d4d6c6589b4a9d80423b1d235cac89",
+        "claimedValue": 19,
+        "recomputedValue": 18,
+        "difference": 1
+      },
+      "loadedScriptDigest": "1ec0a3074289006ca051b54656fddaa48748bcd8d98f85cd6a3f18e108f2e3de"
+    },
+    {
+      "asyncTaskId": "tr_64468817-734e-4da9-ab46-4a47aa0e2dd3",
+      "row": {
+        "id": "tr_64468817-734e-4da9-ab46-4a47aa0e2dd3",
+        "actorId": "member",
+        "versionId": "skill-version-7f1421d5-b869-4624-bb10-a2f37dee9084",
+        "sampleInput": "{\"syntheticOnly\":true,\"claim\":{\"definitionRef\":\"synthetic-order-count@1\",\"value\":18,\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"]},\"definition\":{\"status\":\"missing\"},\"snapshot\":{\"ref\":\"synthetic-raw-counts@1\",\"sha256\":\"a6022abaed54a0bb3fa525cd6419c40307d4d6c6589b4a9d80423b1d235cac89\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"rows\":[[\"north\",7],[\"south\",11]]}}",
+        "status": "succeeded",
+        "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/recompute.cjs');const result=require(source).recompute({\"syntheticOnly\":true,\"claim\":{\"definitionRef\":\"synthetic-order-count@1\",\"value\":18,\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"]},\"definition\":{\"status\":\"missing\"},\"snapshot\":{\"ref\":\"synthetic-raw-counts@1\",\"sha256\":\"a6022abaed54a0bb3fa525cd6419c40307d4d6c6589b4a9d80423b1d235cac89\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"rows\":[[\"north\",7],[\"south\",11]]}});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'validation-report.json'),JSON.stringify(result));\n```",
+        "durationMs": 34,
+        "tokens": 0,
+        "artifacts": [
+          {
+            "mime": "application/octet-stream",
+            "name": "validation-report.json",
+            "objectKey": "skill-trial-runs/tr_64468817-734e-4da9-ab46-4a47aa0e2dd3/validation-report.json",
+            "sizeBytes": 197
+          }
+        ],
+        "failureCode": null,
+        "failureStderr": null,
+        "attempts": 1
+      },
+      "readback": {
+        "trialRunId": "tr_64468817-734e-4da9-ab46-4a47aa0e2dd3",
+        "status": "succeeded",
+        "trialRun": {
+          "trialRunId": "tr_64468817-734e-4da9-ab46-4a47aa0e2dd3",
+          "versionId": "skill-version-7f1421d5-b869-4624-bb10-a2f37dee9084",
+          "input": "{\"syntheticOnly\":true,\"claim\":{\"definitionRef\":\"synthetic-order-count@1\",\"value\":18,\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"]},\"definition\":{\"status\":\"missing\"},\"snapshot\":{\"ref\":\"synthetic-raw-counts@1\",\"sha256\":\"a6022abaed54a0bb3fa525cd6419c40307d4d6c6589b4a9d80423b1d235cac89\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"rows\":[[\"north\",7],[\"south\",11]]}}",
+          "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/recompute.cjs');const result=require(source).recompute({\"syntheticOnly\":true,\"claim\":{\"definitionRef\":\"synthetic-order-count@1\",\"value\":18,\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"]},\"definition\":{\"status\":\"missing\"},\"snapshot\":{\"ref\":\"synthetic-raw-counts@1\",\"sha256\":\"a6022abaed54a0bb3fa525cd6419c40307d4d6c6589b4a9d80423b1d235cac89\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"rows\":[[\"north\",7],[\"south\",11]]}});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'validation-report.json'),JSON.stringify(result));\n```",
+          "durationMs": 34,
+          "tokens": 0,
+          "hitDataScope": [],
+          "artifacts": [
+            {
+              "name": "validation-report.json",
+              "mime": "application/octet-stream",
+              "sizeBytes": 197,
+              "objectKey": "skill-trial-runs/tr_64468817-734e-4da9-ab46-4a47aa0e2dd3/validation-report.json"
+            }
+          ],
+          "attempts": 1
+        },
+        "failure": null
+      },
+      "sha256": "88c12880019a22793ced3a870737957e78a9821b37c4988eb526e8fd4bbda15b",
+      "result": {
+        "status": "unverifiable",
+        "reason": "definition-missing",
+        "definitionRef": "synthetic-order-count@1",
+        "snapshotRef": null,
+        "snapshotSha256": null,
+        "claimedValue": 18,
+        "recomputedValue": null,
+        "difference": null
+      },
+      "loadedScriptDigest": "1ec0a3074289006ca051b54656fddaa48748bcd8d98f85cd6a3f18e108f2e3de"
+    },
+    {
+      "asyncTaskId": "tr_200f94c2-032c-4b36-81e7-a9e026616f29",
+      "row": {
+        "id": "tr_200f94c2-032c-4b36-81e7-a9e026616f29",
+        "actorId": "member",
+        "versionId": "skill-version-7f1421d5-b869-4624-bb10-a2f37dee9084",
+        "sampleInput": "{\"syntheticOnly\":true,\"claim\":{\"definitionRef\":\"synthetic-order-count@1\",\"value\":18,\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"]},\"definition\":{\"status\":\"unreadable\"},\"snapshot\":{\"ref\":\"synthetic-raw-counts@1\",\"sha256\":\"a6022abaed54a0bb3fa525cd6419c40307d4d6c6589b4a9d80423b1d235cac89\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"rows\":[[\"north\",7],[\"south\",11]]}}",
+        "status": "succeeded",
+        "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/recompute.cjs');const result=require(source).recompute({\"syntheticOnly\":true,\"claim\":{\"definitionRef\":\"synthetic-order-count@1\",\"value\":18,\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"]},\"definition\":{\"status\":\"unreadable\"},\"snapshot\":{\"ref\":\"synthetic-raw-counts@1\",\"sha256\":\"a6022abaed54a0bb3fa525cd6419c40307d4d6c6589b4a9d80423b1d235cac89\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"rows\":[[\"north\",7],[\"south\",11]]}});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'validation-report.json'),JSON.stringify(result));\n```",
+        "durationMs": 43,
+        "tokens": 0,
+        "artifacts": [
+          {
+            "mime": "application/octet-stream",
+            "name": "validation-report.json",
+            "objectKey": "skill-trial-runs/tr_200f94c2-032c-4b36-81e7-a9e026616f29/validation-report.json",
+            "sizeBytes": 200
+          }
+        ],
+        "failureCode": null,
+        "failureStderr": null,
+        "attempts": 1
+      },
+      "readback": {
+        "trialRunId": "tr_200f94c2-032c-4b36-81e7-a9e026616f29",
+        "status": "succeeded",
+        "trialRun": {
+          "trialRunId": "tr_200f94c2-032c-4b36-81e7-a9e026616f29",
+          "versionId": "skill-version-7f1421d5-b869-4624-bb10-a2f37dee9084",
+          "input": "{\"syntheticOnly\":true,\"claim\":{\"definitionRef\":\"synthetic-order-count@1\",\"value\":18,\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"]},\"definition\":{\"status\":\"unreadable\"},\"snapshot\":{\"ref\":\"synthetic-raw-counts@1\",\"sha256\":\"a6022abaed54a0bb3fa525cd6419c40307d4d6c6589b4a9d80423b1d235cac89\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"rows\":[[\"north\",7],[\"south\",11]]}}",
+          "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/recompute.cjs');const result=require(source).recompute({\"syntheticOnly\":true,\"claim\":{\"definitionRef\":\"synthetic-order-count@1\",\"value\":18,\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"]},\"definition\":{\"status\":\"unreadable\"},\"snapshot\":{\"ref\":\"synthetic-raw-counts@1\",\"sha256\":\"a6022abaed54a0bb3fa525cd6419c40307d4d6c6589b4a9d80423b1d235cac89\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"rows\":[[\"north\",7],[\"south\",11]]}});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'validation-report.json'),JSON.stringify(result));\n```",
+          "durationMs": 43,
+          "tokens": 0,
+          "hitDataScope": [],
+          "artifacts": [
+            {
+              "name": "validation-report.json",
+              "mime": "application/octet-stream",
+              "sizeBytes": 200,
+              "objectKey": "skill-trial-runs/tr_200f94c2-032c-4b36-81e7-a9e026616f29/validation-report.json"
+            }
+          ],
+          "attempts": 1
+        },
+        "failure": null
+      },
+      "sha256": "2159cf687a9c57d8d06f34ed63605d40b733dbda21a364e578ea625ef63e09de",
+      "result": {
+        "status": "unverifiable",
+        "reason": "definition-unreadable",
+        "definitionRef": "synthetic-order-count@1",
+        "snapshotRef": null,
+        "snapshotSha256": null,
+        "claimedValue": 18,
+        "recomputedValue": null,
+        "difference": null
+      },
+      "loadedScriptDigest": "1ec0a3074289006ca051b54656fddaa48748bcd8d98f85cd6a3f18e108f2e3de"
+    },
+    {
+      "asyncTaskId": "tr_65875d75-81cf-4ac1-8e1c-a776605e34fd",
+      "row": {
+        "id": "tr_65875d75-81cf-4ac1-8e1c-a776605e34fd",
+        "actorId": "member",
+        "versionId": "skill-version-7f1421d5-b869-4624-bb10-a2f37dee9084",
+        "sampleInput": "{\"syntheticOnly\":true,\"claim\":{\"definitionRef\":\"synthetic-order-count@1\",\"value\":18,\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"]},\"definition\":{\"status\":\"synthetic-fixture\",\"ref\":\"synthetic-order-count@1\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"groups\":[\"north\",\"south\"]},\"snapshot\":{\"ref\":\"synthetic-raw-counts@1\",\"sha256\":\"a6022abaed54a0bb3fa525cd6419c40307d4d6c6589b4a9d80423b1d235cac89\",\"unit\":\"dollars\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"rows\":[[\"north\",7],[\"south\",11]]}}",
+        "status": "succeeded",
+        "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/recompute.cjs');const result=require(source).recompute({\"syntheticOnly\":true,\"claim\":{\"definitionRef\":\"synthetic-order-count@1\",\"value\":18,\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"]},\"definition\":{\"status\":\"synthetic-fixture\",\"ref\":\"synthetic-order-count@1\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"groups\":[\"north\",\"south\"]},\"snapshot\":{\"ref\":\"synthetic-raw-counts@1\",\"sha256\":\"a6022abaed54a0bb3fa525cd6419c40307d4d6c6589b4a9d80423b1d235cac89\",\"unit\":\"dollars\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"rows\":[[\"north\",7],[\"south\",11]]}});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'validation-report.json'),JSON.stringify(result));\n```",
+        "durationMs": 33,
+        "tokens": 0,
+        "artifacts": [
+          {
+            "mime": "application/octet-stream",
+            "name": "validation-report.json",
+            "objectKey": "skill-trial-runs/tr_65875d75-81cf-4ac1-8e1c-a776605e34fd/validation-report.json",
+            "sizeBytes": 192
+          }
+        ],
+        "failureCode": null,
+        "failureStderr": null,
+        "attempts": 1
+      },
+      "readback": {
+        "trialRunId": "tr_65875d75-81cf-4ac1-8e1c-a776605e34fd",
+        "status": "succeeded",
+        "trialRun": {
+          "trialRunId": "tr_65875d75-81cf-4ac1-8e1c-a776605e34fd",
+          "versionId": "skill-version-7f1421d5-b869-4624-bb10-a2f37dee9084",
+          "input": "{\"syntheticOnly\":true,\"claim\":{\"definitionRef\":\"synthetic-order-count@1\",\"value\":18,\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"]},\"definition\":{\"status\":\"synthetic-fixture\",\"ref\":\"synthetic-order-count@1\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"groups\":[\"north\",\"south\"]},\"snapshot\":{\"ref\":\"synthetic-raw-counts@1\",\"sha256\":\"a6022abaed54a0bb3fa525cd6419c40307d4d6c6589b4a9d80423b1d235cac89\",\"unit\":\"dollars\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"rows\":[[\"north\",7],[\"south\",11]]}}",
+          "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/recompute.cjs');const result=require(source).recompute({\"syntheticOnly\":true,\"claim\":{\"definitionRef\":\"synthetic-order-count@1\",\"value\":18,\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"]},\"definition\":{\"status\":\"synthetic-fixture\",\"ref\":\"synthetic-order-count@1\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"groups\":[\"north\",\"south\"]},\"snapshot\":{\"ref\":\"synthetic-raw-counts@1\",\"sha256\":\"a6022abaed54a0bb3fa525cd6419c40307d4d6c6589b4a9d80423b1d235cac89\",\"unit\":\"dollars\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"rows\":[[\"north\",7],[\"south\",11]]}});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'validation-report.json'),JSON.stringify(result));\n```",
+          "durationMs": 33,
+          "tokens": 0,
+          "hitDataScope": [],
+          "artifacts": [
+            {
+              "name": "validation-report.json",
+              "mime": "application/octet-stream",
+              "sizeBytes": 192,
+              "objectKey": "skill-trial-runs/tr_65875d75-81cf-4ac1-8e1c-a776605e34fd/validation-report.json"
+            }
+          ],
+          "attempts": 1
+        },
+        "failure": null
+      },
+      "sha256": "4fa57cdaa801cfb1efcec35a32b03bd1666dc77d8d85a76b68f7296722dc7d66",
+      "result": {
+        "status": "unverifiable",
+        "reason": "unit-mismatch",
+        "definitionRef": "synthetic-order-count@1",
+        "snapshotRef": null,
+        "snapshotSha256": null,
+        "claimedValue": 18,
+        "recomputedValue": null,
+        "difference": null
+      },
+      "loadedScriptDigest": "1ec0a3074289006ca051b54656fddaa48748bcd8d98f85cd6a3f18e108f2e3de"
+    },
+    {
+      "asyncTaskId": "tr_fa386a47-f240-48a8-9c1b-ed1fcd34f434",
+      "row": {
+        "id": "tr_fa386a47-f240-48a8-9c1b-ed1fcd34f434",
+        "actorId": "member",
+        "versionId": "skill-version-7f1421d5-b869-4624-bb10-a2f37dee9084",
+        "sampleInput": "{\"syntheticOnly\":true,\"claim\":{\"definitionRef\":\"synthetic-order-count@1\",\"value\":18,\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"]},\"definition\":{\"status\":\"synthetic-fixture\",\"ref\":\"synthetic-order-count@1\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"groups\":[\"north\",\"south\"]},\"snapshot\":{\"ref\":\"synthetic-raw-counts@1\",\"sha256\":\"a6022abaed54a0bb3fa525cd6419c40307d4d6c6589b4a9d80423b1d235cac89\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-09T00:00:00Z\"],\"rows\":[[\"north\",7],[\"south\",11]]}}",
+        "status": "succeeded",
+        "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/recompute.cjs');const result=require(source).recompute({\"syntheticOnly\":true,\"claim\":{\"definitionRef\":\"synthetic-order-count@1\",\"value\":18,\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"]},\"definition\":{\"status\":\"synthetic-fixture\",\"ref\":\"synthetic-order-count@1\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"groups\":[\"north\",\"south\"]},\"snapshot\":{\"ref\":\"synthetic-raw-counts@1\",\"sha256\":\"a6022abaed54a0bb3fa525cd6419c40307d4d6c6589b4a9d80423b1d235cac89\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-09T00:00:00Z\"],\"rows\":[[\"north\",7],[\"south\",11]]}});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'validation-report.json'),JSON.stringify(result));\n```",
+        "durationMs": 37,
+        "tokens": 0,
+        "artifacts": [
+          {
+            "mime": "application/octet-stream",
+            "name": "validation-report.json",
+            "objectKey": "skill-trial-runs/tr_fa386a47-f240-48a8-9c1b-ed1fcd34f434/validation-report.json",
+            "sizeBytes": 194
+          }
+        ],
+        "failureCode": null,
+        "failureStderr": null,
+        "attempts": 1
+      },
+      "readback": {
+        "trialRunId": "tr_fa386a47-f240-48a8-9c1b-ed1fcd34f434",
+        "status": "succeeded",
+        "trialRun": {
+          "trialRunId": "tr_fa386a47-f240-48a8-9c1b-ed1fcd34f434",
+          "versionId": "skill-version-7f1421d5-b869-4624-bb10-a2f37dee9084",
+          "input": "{\"syntheticOnly\":true,\"claim\":{\"definitionRef\":\"synthetic-order-count@1\",\"value\":18,\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"]},\"definition\":{\"status\":\"synthetic-fixture\",\"ref\":\"synthetic-order-count@1\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"groups\":[\"north\",\"south\"]},\"snapshot\":{\"ref\":\"synthetic-raw-counts@1\",\"sha256\":\"a6022abaed54a0bb3fa525cd6419c40307d4d6c6589b4a9d80423b1d235cac89\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-09T00:00:00Z\"],\"rows\":[[\"north\",7],[\"south\",11]]}}",
+          "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/recompute.cjs');const result=require(source).recompute({\"syntheticOnly\":true,\"claim\":{\"definitionRef\":\"synthetic-order-count@1\",\"value\":18,\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"]},\"definition\":{\"status\":\"synthetic-fixture\",\"ref\":\"synthetic-order-count@1\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"groups\":[\"north\",\"south\"]},\"snapshot\":{\"ref\":\"synthetic-raw-counts@1\",\"sha256\":\"a6022abaed54a0bb3fa525cd6419c40307d4d6c6589b4a9d80423b1d235cac89\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-09T00:00:00Z\"],\"rows\":[[\"north\",7],[\"south\",11]]}});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'validation-report.json'),JSON.stringify(result));\n```",
+          "durationMs": 37,
+          "tokens": 0,
+          "hitDataScope": [],
+          "artifacts": [
+            {
+              "name": "validation-report.json",
+              "mime": "application/octet-stream",
+              "sizeBytes": 194,
+              "objectKey": "skill-trial-runs/tr_fa386a47-f240-48a8-9c1b-ed1fcd34f434/validation-report.json"
+            }
+          ],
+          "attempts": 1
+        },
+        "failure": null
+      },
+      "sha256": "86aa6dc10ac4fa545dbddd511a9ee6e7799cbf3a18256a5c096bd5c90816f49b",
+      "result": {
+        "status": "unverifiable",
+        "reason": "window-mismatch",
+        "definitionRef": "synthetic-order-count@1",
+        "snapshotRef": null,
+        "snapshotSha256": null,
+        "claimedValue": 18,
+        "recomputedValue": null,
+        "difference": null
+      },
+      "loadedScriptDigest": "1ec0a3074289006ca051b54656fddaa48748bcd8d98f85cd6a3f18e108f2e3de"
+    },
+    {
+      "asyncTaskId": "tr_cd0a003f-71f1-4777-a46d-c341fe1be6d9",
+      "row": {
+        "id": "tr_cd0a003f-71f1-4777-a46d-c341fe1be6d9",
+        "actorId": "member",
+        "versionId": "skill-version-7f1421d5-b869-4624-bb10-a2f37dee9084",
+        "sampleInput": "{\"syntheticOnly\":true,\"claim\":{\"definitionRef\":\"synthetic-order-count@1\",\"value\":18,\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"]},\"definition\":{\"status\":\"synthetic-fixture\",\"ref\":\"synthetic-order-count@1\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"groups\":[\"north\",\"south\"]},\"snapshot\":{\"ref\":\"synthetic-raw-counts@1\",\"sha256\":\"a6022abaed54a0bb3fa525cd6419c40307d4d6c6589b4a9d80423b1d235cac89\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"rows\":[[\"north\",8],[\"south\",11]]}}",
+        "status": "succeeded",
+        "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/recompute.cjs');const result=require(source).recompute({\"syntheticOnly\":true,\"claim\":{\"definitionRef\":\"synthetic-order-count@1\",\"value\":18,\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"]},\"definition\":{\"status\":\"synthetic-fixture\",\"ref\":\"synthetic-order-count@1\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"groups\":[\"north\",\"south\"]},\"snapshot\":{\"ref\":\"synthetic-raw-counts@1\",\"sha256\":\"a6022abaed54a0bb3fa525cd6419c40307d4d6c6589b4a9d80423b1d235cac89\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"rows\":[[\"north\",8],[\"south\",11]]}});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'validation-report.json'),JSON.stringify(result));\n```",
+        "durationMs": 39,
+        "tokens": 0,
+        "artifacts": [
+          {
+            "mime": "application/octet-stream",
+            "name": "validation-report.json",
+            "objectKey": "skill-trial-runs/tr_cd0a003f-71f1-4777-a46d-c341fe1be6d9/validation-report.json",
+            "sizeBytes": 196
+          }
+        ],
+        "failureCode": null,
+        "failureStderr": null,
+        "attempts": 1
+      },
+      "readback": {
+        "trialRunId": "tr_cd0a003f-71f1-4777-a46d-c341fe1be6d9",
+        "status": "succeeded",
+        "trialRun": {
+          "trialRunId": "tr_cd0a003f-71f1-4777-a46d-c341fe1be6d9",
+          "versionId": "skill-version-7f1421d5-b869-4624-bb10-a2f37dee9084",
+          "input": "{\"syntheticOnly\":true,\"claim\":{\"definitionRef\":\"synthetic-order-count@1\",\"value\":18,\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"]},\"definition\":{\"status\":\"synthetic-fixture\",\"ref\":\"synthetic-order-count@1\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"groups\":[\"north\",\"south\"]},\"snapshot\":{\"ref\":\"synthetic-raw-counts@1\",\"sha256\":\"a6022abaed54a0bb3fa525cd6419c40307d4d6c6589b4a9d80423b1d235cac89\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"rows\":[[\"north\",8],[\"south\",11]]}}",
+          "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/recompute.cjs');const result=require(source).recompute({\"syntheticOnly\":true,\"claim\":{\"definitionRef\":\"synthetic-order-count@1\",\"value\":18,\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"]},\"definition\":{\"status\":\"synthetic-fixture\",\"ref\":\"synthetic-order-count@1\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"groups\":[\"north\",\"south\"]},\"snapshot\":{\"ref\":\"synthetic-raw-counts@1\",\"sha256\":\"a6022abaed54a0bb3fa525cd6419c40307d4d6c6589b4a9d80423b1d235cac89\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"rows\":[[\"north\",8],[\"south\",11]]}});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'validation-report.json'),JSON.stringify(result));\n```",
+          "durationMs": 39,
+          "tokens": 0,
+          "hitDataScope": [],
+          "artifacts": [
+            {
+              "name": "validation-report.json",
+              "mime": "application/octet-stream",
+              "sizeBytes": 196,
+              "objectKey": "skill-trial-runs/tr_cd0a003f-71f1-4777-a46d-c341fe1be6d9/validation-report.json"
+            }
+          ],
+          "attempts": 1
+        },
+        "failure": null
+      },
+      "sha256": "19aee4a64391f4505c2884197bbc59cbd1420423aa7bb980c8ac293057055c39",
+      "result": {
+        "status": "unverifiable",
+        "reason": "snapshot-mismatch",
+        "definitionRef": "synthetic-order-count@1",
+        "snapshotRef": null,
+        "snapshotSha256": null,
+        "claimedValue": 18,
+        "recomputedValue": null,
+        "difference": null
+      },
+      "loadedScriptDigest": "1ec0a3074289006ca051b54656fddaa48748bcd8d98f85cd6a3f18e108f2e3de"
+    },
+    {
+      "asyncTaskId": "tr_74fd5c88-ed66-4bae-870c-c64afac87e10",
+      "row": {
+        "id": "tr_74fd5c88-ed66-4bae-870c-c64afac87e10",
+        "actorId": "member",
+        "versionId": "skill-version-7f1421d5-b869-4624-bb10-a2f37dee9084",
+        "sampleInput": "{\"syntheticOnly\":true,\"claim\":{\"definitionRef\":\"synthetic-order-count@1\",\"value\":18,\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"]},\"definition\":{\"status\":\"synthetic-fixture\",\"ref\":\"synthetic-order-count@1\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"groups\":[\"north\",\"south\"]},\"snapshot\":null}",
+        "status": "succeeded",
+        "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/recompute.cjs');const result=require(source).recompute({\"syntheticOnly\":true,\"claim\":{\"definitionRef\":\"synthetic-order-count@1\",\"value\":18,\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"]},\"definition\":{\"status\":\"synthetic-fixture\",\"ref\":\"synthetic-order-count@1\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"groups\":[\"north\",\"south\"]},\"snapshot\":null});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'validation-report.json'),JSON.stringify(result));\n```",
+        "durationMs": 38,
+        "tokens": 0,
+        "artifacts": [
+          {
+            "mime": "application/octet-stream",
+            "name": "validation-report.json",
+            "objectKey": "skill-trial-runs/tr_74fd5c88-ed66-4bae-870c-c64afac87e10/validation-report.json",
+            "sizeBytes": 198
+          }
+        ],
+        "failureCode": null,
+        "failureStderr": null,
+        "attempts": 1
+      },
+      "readback": {
+        "trialRunId": "tr_74fd5c88-ed66-4bae-870c-c64afac87e10",
+        "status": "succeeded",
+        "trialRun": {
+          "trialRunId": "tr_74fd5c88-ed66-4bae-870c-c64afac87e10",
+          "versionId": "skill-version-7f1421d5-b869-4624-bb10-a2f37dee9084",
+          "input": "{\"syntheticOnly\":true,\"claim\":{\"definitionRef\":\"synthetic-order-count@1\",\"value\":18,\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"]},\"definition\":{\"status\":\"synthetic-fixture\",\"ref\":\"synthetic-order-count@1\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"groups\":[\"north\",\"south\"]},\"snapshot\":null}",
+          "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/recompute.cjs');const result=require(source).recompute({\"syntheticOnly\":true,\"claim\":{\"definitionRef\":\"synthetic-order-count@1\",\"value\":18,\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"]},\"definition\":{\"status\":\"synthetic-fixture\",\"ref\":\"synthetic-order-count@1\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"groups\":[\"north\",\"south\"]},\"snapshot\":null});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'validation-report.json'),JSON.stringify(result));\n```",
+          "durationMs": 38,
+          "tokens": 0,
+          "hitDataScope": [],
+          "artifacts": [
+            {
+              "name": "validation-report.json",
+              "mime": "application/octet-stream",
+              "sizeBytes": 198,
+              "objectKey": "skill-trial-runs/tr_74fd5c88-ed66-4bae-870c-c64afac87e10/validation-report.json"
+            }
+          ],
+          "attempts": 1
+        },
+        "failure": null
+      },
+      "sha256": "9ae594de4e969fdd58b3e45d74ef486c75a9e6ddb8b8e7fc297db892fc49e2c9",
+      "result": {
+        "status": "unverifiable",
+        "reason": "observation-missing",
+        "definitionRef": "synthetic-order-count@1",
+        "snapshotRef": null,
+        "snapshotSha256": null,
+        "claimedValue": 18,
+        "recomputedValue": null,
+        "difference": null
+      },
+      "loadedScriptDigest": "1ec0a3074289006ca051b54656fddaa48748bcd8d98f85cd6a3f18e108f2e3de"
+    },
+    {
+      "asyncTaskId": "tr_db218cfe-0a94-4ec3-95a5-175573542463",
+      "row": {
+        "id": "tr_db218cfe-0a94-4ec3-95a5-175573542463",
+        "actorId": "member",
+        "versionId": "skill-version-7f1421d5-b869-4624-bb10-a2f37dee9084",
+        "sampleInput": "{\"syntheticOnly\":true,\"claim\":{\"definitionRef\":\"synthetic-order-count@1\",\"value\":18,\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"]},\"definition\":{\"status\":\"synthetic-fixture\",\"ref\":\"different-definition@1\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"groups\":[\"north\",\"south\"]},\"snapshot\":{\"ref\":\"synthetic-raw-counts@1\",\"sha256\":\"a6022abaed54a0bb3fa525cd6419c40307d4d6c6589b4a9d80423b1d235cac89\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"rows\":[[\"north\",7],[\"south\",11]]}}",
+        "status": "succeeded",
+        "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/recompute.cjs');const result=require(source).recompute({\"syntheticOnly\":true,\"claim\":{\"definitionRef\":\"synthetic-order-count@1\",\"value\":18,\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"]},\"definition\":{\"status\":\"synthetic-fixture\",\"ref\":\"different-definition@1\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"groups\":[\"north\",\"south\"]},\"snapshot\":{\"ref\":\"synthetic-raw-counts@1\",\"sha256\":\"a6022abaed54a0bb3fa525cd6419c40307d4d6c6589b4a9d80423b1d235cac89\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"rows\":[[\"north\",7],[\"south\",11]]}});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'validation-report.json'),JSON.stringify(result));\n```",
+        "durationMs": 36,
+        "tokens": 0,
+        "artifacts": [
+          {
+            "mime": "application/octet-stream",
+            "name": "validation-report.json",
+            "objectKey": "skill-trial-runs/tr_db218cfe-0a94-4ec3-95a5-175573542463/validation-report.json",
+            "sizeBytes": 198
+          }
+        ],
+        "failureCode": null,
+        "failureStderr": null,
+        "attempts": 1
+      },
+      "readback": {
+        "trialRunId": "tr_db218cfe-0a94-4ec3-95a5-175573542463",
+        "status": "succeeded",
+        "trialRun": {
+          "trialRunId": "tr_db218cfe-0a94-4ec3-95a5-175573542463",
+          "versionId": "skill-version-7f1421d5-b869-4624-bb10-a2f37dee9084",
+          "input": "{\"syntheticOnly\":true,\"claim\":{\"definitionRef\":\"synthetic-order-count@1\",\"value\":18,\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"]},\"definition\":{\"status\":\"synthetic-fixture\",\"ref\":\"different-definition@1\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"groups\":[\"north\",\"south\"]},\"snapshot\":{\"ref\":\"synthetic-raw-counts@1\",\"sha256\":\"a6022abaed54a0bb3fa525cd6419c40307d4d6c6589b4a9d80423b1d235cac89\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"rows\":[[\"north\",7],[\"south\",11]]}}",
+          "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/recompute.cjs');const result=require(source).recompute({\"syntheticOnly\":true,\"claim\":{\"definitionRef\":\"synthetic-order-count@1\",\"value\":18,\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"]},\"definition\":{\"status\":\"synthetic-fixture\",\"ref\":\"different-definition@1\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"groups\":[\"north\",\"south\"]},\"snapshot\":{\"ref\":\"synthetic-raw-counts@1\",\"sha256\":\"a6022abaed54a0bb3fa525cd6419c40307d4d6c6589b4a9d80423b1d235cac89\",\"unit\":\"items\",\"window\":[\"2026-01-01T00:00:00Z\",\"2026-01-08T00:00:00Z\"],\"rows\":[[\"north\",7],[\"south\",11]]}});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'validation-report.json'),JSON.stringify(result));\n```",
+          "durationMs": 36,
+          "tokens": 0,
+          "hitDataScope": [],
+          "artifacts": [
+            {
+              "name": "validation-report.json",
+              "mime": "application/octet-stream",
+              "sizeBytes": 198,
+              "objectKey": "skill-trial-runs/tr_db218cfe-0a94-4ec3-95a5-175573542463/validation-report.json"
+            }
+          ],
+          "attempts": 1
+        },
+        "failure": null
+      },
+      "sha256": "d2490eb70cb51f3e1b8b4c9927566ce8f638db879fc2e997b6fda9f0fd9acf88",
+      "result": {
+        "status": "unverifiable",
+        "reason": "definition-mismatch",
+        "definitionRef": "synthetic-order-count@1",
+        "snapshotRef": null,
+        "snapshotSha256": null,
+        "claimedValue": 18,
+        "recomputedValue": null,
+        "difference": null
+      },
+      "loadedScriptDigest": "1ec0a3074289006ca051b54656fddaa48748bcd8d98f85cd6a3f18e108f2e3de"
+    }
+  ]
+}

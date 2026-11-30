@@ -1,0 +1,57 @@
+work-data-validation pack 构建成功：1 个 Skill → ../../skills/starter-packs/work-data-validation/0.2.0.json（packDigest 4f923626f93a…）
+work-data-validation pack 与源一致。
+[stack-admission] load1=0.48 cores=5 perCore=0.10 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx2tbplp-38168f26-68c5b2577453 db=wsx_68c5b2577453b6660f47 compose=wsx-68c5b2577453b6660f47 pg=20711 redis=21711 api=24711 web=25711 sandbox=26711 model=27711 deep-agent=28711 asr=29711 vision=30711 loopback-sandbox=31711 mail=19711
+ Network wsx-68c5b2577453b6660f47_default  Creating
+ Network wsx-68c5b2577453b6660f47_default  Created
+ Container wsx-68c5b2577453b6660f47-postgres-1  Creating
+ Container wsx-68c5b2577453b6660f47-redis-1  Creating
+ Container wsx-68c5b2577453b6660f47-minio-1  Creating
+ Container wsx-68c5b2577453b6660f47-redis-1  Created
+ Container wsx-68c5b2577453b6660f47-minio-1  Created
+ Container wsx-68c5b2577453b6660f47-postgres-1  Created
+ Container wsx-68c5b2577453b6660f47-minio-1  Starting
+ Container wsx-68c5b2577453b6660f47-redis-1  Starting
+ Container wsx-68c5b2577453b6660f47-postgres-1  Starting
+ Container wsx-68c5b2577453b6660f47-redis-1  Started
+ Container wsx-68c5b2577453b6660f47-minio-1  Started
+ Container wsx-68c5b2577453b6660f47-postgres-1  Started
+ Container wsx-68c5b2577453b6660f47-redis-1  Waiting
+ Container wsx-68c5b2577453b6660f47-postgres-1  Waiting
+ Container wsx-68c5b2577453b6660f47-minio-1  Waiting
+ Container wsx-68c5b2577453b6660f47-redis-1  Healthy
+ Container wsx-68c5b2577453b6660f47-minio-1  Healthy
+ Container wsx-68c5b2577453b6660f47-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_68c5b2577453b6660f47 capacity=100 current=6 required=32
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"http exception","traceId":"199c501b-275b-46bd-8bcf-78c71fbbbe81","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:130:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"98c82272-44da-4952-afe3-83f5e3a1de8e","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:130:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"ba9a17d3-2f17-4430-82de-42f95986b884","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:130:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"8878fadd-a4a4-4418-823f-7fdaf68e6f77","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:130:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"b93f2b33-6fbe-4292-bedb-0929a154736f","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:130:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"98e144c4-0188-4d4a-b2ee-63c2181908fb","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:130:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"fb85834b-f873-476f-9025-706ba1771d38","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:130:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"9829ed13-646d-450a-88de-a09be1f28350","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:130:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"4b673c77-a23e-43e5-b08d-6cbfc01f5bb1","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:130:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+ ✓ tests/files/s158-recompute-runtime-candidate.test.ts (1 test) 33452ms
+   ✓ exact imported 0.2.0 package executes through existing queued Skill runtime and persists different artifacts 687ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  05:13:45
+   Duration  36.84s (transform 10.44s, setup 17ms, collect 1.93s, tests 33.45s, environment 0ms, prepare 75ms)
+
+[db-isolation] db=wsx_68c5b2577453b6660f47 peak_connections=7
+[timing] bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round58/runtime.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：48s
+  清理：1s
+  总计：48s
