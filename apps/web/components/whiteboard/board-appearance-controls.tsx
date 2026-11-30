@@ -34,7 +34,15 @@ export function BoardColorSwatches({ label, value, disabled, onChange, testId, c
 }
 
 export function BoardStrokePresets({ label, value, disabled, onChange }: { label: string; value: number; disabled?: boolean; onChange: (value: number) => void }) {
-  return <div role="group" aria-label={label} className="flex gap-1">{[0, 1, 2, 4, 8, 12].map((width) => <Button key={width} type="button" size="icon" variant="ghost" disabled={disabled} aria-label={`${label} ${width}px`} title={`${width}px`} aria-pressed={value === width} onClick={() => onChange(width)} className={cn("h-9 flex-1 rounded-lg border border-transparent", value === width && "border-border bg-accent")}><svg aria-hidden="true" viewBox="0 0 28 16" className="h-4 w-7"><line x1="3" x2="25" y1="8" y2="8" stroke="currentColor" strokeWidth={Math.max(1, width)} strokeLinecap="round" strokeDasharray={width === 0 ? "2 3" : undefined} /></svg></Button>)}</div>;
+  return <div role="group" aria-label={label} className="flex flex-wrap gap-1">
+    {[0, 1, 2, 4, 8, 12].map(width => {
+      const option = width === 0 ? "无边框" : width + "px";
+      return <Button key={width} type="button" size="icon" variant="ghost" disabled={disabled} aria-label={label + " " + option} title={option} aria-pressed={value === width} onClick={() => onChange(width)}
+        className={cn("h-9 min-w-9 flex-1 rounded-lg border border-transparent", value === width && "border-border bg-accent")}>
+        {width === 0 ? <span className="whitespace-nowrap text-10">{option}</span> : <svg aria-hidden="true" viewBox="0 0 28 16" className="h-4 w-7"><line x1="3" x2="25" y1="8" y2="8" stroke="currentColor" strokeWidth={width} strokeLinecap="round" /></svg>}
+      </Button>;
+    })}
+  </div>;
 }
 
 export function BoardRadiusPresets({ label, value, disabled, onChange }: { label: string; value: number; disabled?: boolean; onChange: (value: number) => void }) {

@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { BoardSelectionLayoutPanel, type BoardSelectionLayoutPanelProps } from "@/components/whiteboard/board-selection-layout-panel";
+import { BoardMultiSelectionQuickActions } from "@/components/whiteboard/board-multi-selection-quick-actions";
 afterEach(cleanup);
 const props = (): BoardSelectionLayoutPanelProps => ({ disabled: false, selectedCount: 4, gap: 24, columns: 3, onGapChange: vi.fn(), onColumnsChange: vi.fn(), onArrange: vi.fn(), onPreview: vi.fn() });
 const tab = (name: string) => { fireEvent.mouseDown(screen.getByRole('tab', { name }), { button: 0, ctrlKey: false }); };
@@ -39,6 +40,18 @@ it('applies horizontal spacing from the settings without opening the arrange tab
   expect(p.onArrange).toHaveBeenCalledWith('row');
   view.rerender(<BoardSelectionLayoutPanel {...p} disabled />);
   expect(apply).toBeDisabled();
+});
+
+it('offers a size match directly and respects locked or otherwise invalid selections', () => {
+  const action = vi.fn();
+  const quick = { itemCount: 3, layoutDisabled: false, groupDisabled: false, onAlignLeft: vi.fn(),
+    onDistribute: vi.fn(), onEqualSize: action, onGroup: vi.fn() };
+  const view = render(<BoardMultiSelectionQuickActions {...quick} />);
+  const button = screen.getByRole('button', { name: '统一宽高' });
+  fireEvent.click(button);
+  expect(action).toHaveBeenCalledOnce();
+  view.rerender(<BoardMultiSelectionQuickActions {...quick} layoutDisabled />);
+  expect(button).toBeDisabled();
 });
 
 it('applies the edited grid from its columns field once, preserving IME and read-only handling', () => {

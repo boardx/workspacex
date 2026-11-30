@@ -350,13 +350,13 @@ test.describe("organize <=2 actions", () => {
         await marqueeAll(page); await page.getByRole("button", { name: "布局", exact: true }).click();
         await page.getByTestId("board-layout-tab-smart").click();
         await page.getByTestId("board-layout-smart-preview").click();
-        await page.getByRole("button", { name: "关闭布局", exact: true }).click();
+        await expect(page.getByRole("button", { name: "关闭布局", exact: true })).toBeHidden();
         await expect(page.getByTestId("board-layout-preview")).toBeVisible(); await expect.poll(() => geometry(page)).not.toBe(original); await expect.poll(() => geometry(second)).toBe(original);
         await page.getByTestId("board-layout-preview-cancel").click(); await expect.poll(() => geometry(page)).toBe(original);
         await page.getByRole("button", { name: "布局", exact: true }).click();
         await page.getByTestId("board-layout-tab-smart").click();
         await page.getByTestId("board-layout-smart-preview").click();
-        await page.getByRole("button", { name: "关闭布局", exact: true }).click();
+        await expect(page.getByRole("button", { name: "关闭布局", exact: true })).toBeHidden();
         await expect.poll(() => geometry(page)).not.toBe(original);
         const confirmedPreview = await geometry(page);
         await page.getByTestId("board-layout-preview-apply").click(); await expect(page.getByText("智能布局已应用。", { exact: true })).toBeVisible();
@@ -365,7 +365,7 @@ test.describe("organize <=2 actions", () => {
         await page.getByRole("button", { name: "布局", exact: true }).click();
         await page.getByTestId("board-layout-tab-smart").click();
         await page.getByTestId("board-layout-smart-preview").click();
-        await page.getByRole("button", { name: "关闭布局", exact: true }).click();
+        await expect(page.getByRole("button", { name: "关闭布局", exact: true })).toBeHidden();
         const remoteObject = second.getByTestId("board-a11y-mirror").getByRole("button").first(); await remoteObject.focus(); await remoteObject.press("Enter");
         const remoteId = (await remoteObject.getAttribute("data-testid"))!.replace("board-a11y-object-", "");
         const remoteEditor = second.getByLabel("对象文字", { exact: true });

@@ -1,20 +1,23 @@
 "use client";
 
-import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
-import { Map, Maximize2, Minus, Plus, Scan, X } from "lucide-react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { CornerUpLeft, Map, Maximize2, Minus, Plus, Scan, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useI18n } from "@/lib/i18n/provider";
+import { shouldHandleBoardShortcut } from "./board-shortcuts";
 import { BoardSubmenuChevron, type BoardSubmenuDirection } from "./board-submenu-chevron";
-import { BOARD_ZOOM_MAX, BOARD_ZOOM_MIN, clampBoardZoom } from "./fabric/board-fabric-object";
+import { BOARD_ZOOM_MAX, BOARD_ZOOM_MIN, clampBoardZoom, type BoardViewport } from "./fabric/board-fabric-object";
 
 const ZOOM_PRESETS = [50, 100, 150, 200] as const;
 const ZOOM_STEP = .1;
 // These tracks use CSS pixels so text-only enlargement cannot expand one control into its neighbor.
 const ICON_TARGET = "h-[44px] min-h-[44px] w-[44px] min-w-[44px]";
 const ICON_GLYPH = "h-[16px] w-[16px] shrink-0";
+
+type BoardCamera = Pick<BoardViewport, "zoom" | "panX" | "panY">;
 
 interface BoardViewportControlsProps {
   zoom: number;
@@ -24,10 +27,13 @@ interface BoardViewportControlsProps {
   hasSelection: boolean;
   editing?: boolean;
   minimap?: ReactNode;
+  camera?: BoardCamera;
+  onRestoreCamera?: (camera: BoardCamera) => void;
+  shortcutScope?: RefObject<HTMLElement>;
 }
 
 export function BoardViewportControls({
-  zoom, onZoom, onFitBoard, onFitSelection, hasSelection, editing = false, minimap,
+  zoom, onZoom, onFitBoard, onFitSelection, hasSelection, editing = false, minimap, camera, onRestoreCamera, shortcutScope,
 }: BoardViewportControlsProps) {
   const { t } = useI18n();
   const fitBoardLabel = t("englishCleanup.boardMenuFitBoard");
@@ -42,6 +48,7 @@ export function BoardViewportControls({
   const mapTrigger = useRef<HTMLButtonElement>(null);
   const mapPanel = useRef<HTMLElement>(null);
   const focusMap = useRef(false);
+  const [beforeFit, setBeforeFit] = useState<BoardCamera | null>(null);
   const [mapOpen, setMapOpen] = useState(false);
   const [zoomOpen, setZoomOpen] = useState(false);
   const [zoomContent, setZoomContent] = useState<HTMLDivElement | null>(null);
@@ -67,6 +74,36 @@ export function BoardViewportControls({
     observer.observe(zoomContent, { attributes: true, attributeFilter: ["data-side"] });
     return () => observer.disconnect();
   }, [zoomContent]);
+
+  const fit = useCallback((fitAction: () => void) => {
+    if (camera && onRestoreCamera) {
+      setBeforeFit({ zoom: camera.zoom, panX: camera.panX, panY: camera.panY });
+    }
+    fitAction();
+  }, [camera, onRestoreCamera]);
+
+  useEffect(() => {
+    if (!shortcutScope) return;
+    function fitFromShortcut(event: globalThis.KeyboardEvent) {
+      if (event.ctrlKey || event.metaKey || event.shiftKey ||
+        !shouldHandleBoardShortcut(event, shortcutScope?.current ?? null)) return;
+      if (event.key === "1") {
+        event.preventDefault();
+        fit(onFitBoard);
+      } else if (event.key === "2" && hasSelection) {
+        event.preventDefault();
+        fit(onFitSelection);
+      }
+    }
+    window.addEventListener("keydown", fitFromShortcut);
+    return () => window.removeEventListener("keydown", fitFromShortcut);
+  }, [fit, hasSelection, onFitBoard, onFitSelection, shortcutScope]);
+
+  function restoreCamera() {
+    if (!beforeFit || !onRestoreCamera) return;
+    onRestoreCamera(beforeFit);
+    setBeforeFit(null);
+  }
 
   function dismissMap() {
     setMapOpen(false);
@@ -155,27 +192,37 @@ export function BoardViewportControls({
             <DropdownMenuItem data-testid="board-zoom-out" disabled={!canZoomOut} onSelect={() => adjustZoom(-ZOOM_STEP)}>
               <Minus aria-hidden="true" className={ICON_GLYPH} />{zoomOutLabel}
             </DropdownMenuItem>
-            <DropdownMenuItem data-testid="board-zoom-fit-selection" disabled={!hasSelection} onSelect={onFitSelection}>
+            <DropdownMenuItem data-testid="board-zoom-fit-selection" aria-keyshortcuts={shortcutScope ? "2" : undefined} disabled={!hasSelection} onSelect={() => fit(onFitSelection)}>
               <Scan aria-hidden="true" className={ICON_GLYPH} />{t("englishCleanup.boardNavFitSelection")}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuLabel>{t("englishCleanup.boardNavZoomPresets")}</DropdownMenuLabel>
-            {ZOOM_PRESETS.map(preset => (
-              <DropdownMenuItem
-                key={preset}
-                data-testid={`board-zoom-preset-${preset}`}
-                className="tabular-nums"
-                onSelect={() => onZoom(preset / 100)}
-              >
-                {preset === 100 ? t("englishCleanup.boardNavActualSize") : `${preset}%`}
-              </DropdownMenuItem>
-            ))}
+            <DropdownMenuRadioGroup
+              aria-label={t("englishCleanup.boardNavZoomPresets")}
+              value={String(ZOOM_PRESETS.find(preset => Math.abs(zoom - preset / 100) < 1e-6) ?? "")}
+              onValueChange={value => onZoom(Number(value) / 100)}
+            >
+              {ZOOM_PRESETS.map(preset => (
+                <DropdownMenuRadioItem key={preset} value={String(preset)} data-testid={`board-zoom-preset-${preset}`} className="tabular-nums">
+                  {preset === 100 ? t("englishCleanup.boardNavActualSize") : `${preset}%`}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+            {beforeFit && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem data-testid="board-zoom-restore-view" onSelect={restoreCamera}>
+                  <CornerUpLeft aria-hidden="true" className={ICON_GLYPH} />
+                  {t("englishCleanup.boardNavRestoreBeforeFit")}
+                </DropdownMenuItem>
+              </>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
         <Button data-testid="board-zoom-direct-in" variant="ghost" size="icon" className={ICON_TARGET} aria-label={zoomInLabel} title={zoomInLabel} disabled={!canZoomIn} onClick={() => adjustZoom(ZOOM_STEP)}>
           <Plus aria-hidden="true" className={ICON_GLYPH} />
         </Button>
-        <Button variant="ghost" title={`${fitBoardLabel} (1)`} aria-label={fitBoardLabel} data-testid="board-zoom-fit-board" className="h-auto min-h-[44px] w-[44px] min-w-[44px] gap-1.5 px-0 xl:w-auto xl:px-2.5" onClick={onFitBoard}>
+        <Button variant="ghost" title={shortcutScope ? `${fitBoardLabel} (1)` : fitBoardLabel} aria-label={fitBoardLabel} aria-keyshortcuts={shortcutScope ? "1" : undefined} data-testid="board-zoom-fit-board" className="h-auto min-h-[44px] w-[44px] min-w-[44px] gap-1.5 px-0 xl:w-auto xl:px-2.5" onClick={() => fit(onFitBoard)}>
           <Maximize2 aria-hidden="true" className={ICON_GLYPH} />
           <span className="hidden text-12 xl:inline">{fitBoardLabel}</span>
         </Button>
