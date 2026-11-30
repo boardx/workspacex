@@ -270,7 +270,10 @@ def test_typed_consumer_contract_refuses_untrusted_unavailable_and_unsupported_v
         config = _config(DRAFT, invalid)
         predecessor = _call(build_tools(FakeChatModel('{"measured":18}'))[1], "draft", "draft-call", [CURRENT], config)
         result = _call(second, "verify", "verify-call", [CURRENT, predecessor], config, "draft-call", "json-object")
-        assert result.content == "前置技能结果不符合后续技能固定版本的输入合约，未执行后续技能。"
+        if invalid is wrong_markdown:
+            assert result.content == "该技能的挂载包与固定版本不匹配，未执行技能。"
+        else:
+            assert result.content == "前置技能结果不符合后续技能固定版本的输入合约，未执行后续技能。"
         assert result.artifact is None
     assert not model.received_messages
 
@@ -391,7 +394,10 @@ def test_consumer_input_contract_binds_same_installed_package_on_resume():
         config = _config(DRAFT, {**consumer, "package": altered})
         assert "前置结果交接不可用" in tools[0].invoke({}, config=config)
         result = _call(tools[1], "verify", "consumer", [CURRENT, source], config, "source")
-        assert result.content == "前置技能结果不符合后续技能固定版本的输入合约，未执行后续技能。"
+        if len(altered["files"]) != len(set(file["path"] for file in altered["files"])):
+            assert result.content == "该技能的挂载包与固定版本不匹配，未执行技能。"
+        else:
+            assert result.content == "前置技能结果不符合后续技能固定版本的输入合约，未执行后续技能。"
     assert not model.received_messages
 
     config = _config(DRAFT, {**consumer, "package": {**package, "files": list(reversed(manifest))}})
@@ -550,4 +556,31 @@ def test_installed_skill_discovery_and_launch_never_choose_between_ambiguous_ver
     result = _call(execute, "draft", "unique", [CURRENT], chosen)
     assert result.status == "success"
     assert result.artifact["wsx_skill_output"]["version_id"] == "draft-v5"
+    assert len(model.received_messages) == 1
+
+
+def test_invalid_installed_package_cannot_launch_even_without_a_handoff():
+    original = _mounted_draft()
+    package = original["package"]
+    files = package["files"]
+    model = FakeChatModel("Only the valid mount was invoked.")
+    list_skill, run_skill, *_ = build_tools(model)
+    for bad_package in [
+        {**package, "versionId": "different-version"},
+        {**package, "skillId": ""},
+        {**package, "files": files[1:]},
+        {**package, "files": [*files, files[1]]},
+        {**package, "files": [{**files[0], "digest": sha256(b"wrong instructions").hexdigest()}, files[1]]},
+    ]:
+        invalid = _config({**original, "package": bad_package})
+        assert "挂载包不匹配，无法执行" in list_skill.invoke({}, config=invalid)
+        result = _call(run_skill, "draft", "launch", [CURRENT], invalid)
+        assert result.status == "error" and result.artifact is None
+        assert not model.received_messages
+
+    precise = _config(original)
+    assert "挂载包不匹配" not in list_skill.invoke({}, config=precise)
+    result = _call(run_skill, "draft", "launch", [CURRENT], precise)
+    assert result.status == "success"
+    assert result.artifact["wsx_skill_output"]["version_id"] == DRAFT["version_id"]
     assert len(model.received_messages) == 1

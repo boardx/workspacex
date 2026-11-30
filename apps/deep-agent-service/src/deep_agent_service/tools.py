@@ -217,6 +217,24 @@ def _turn_skill_history(messages: list | None) -> tuple[str | None, list]:
     return None, []
 
 
+def _mounted_package_digest(skill: OrgSkill, markdown_digest: str) -> str | None:
+    # The API supplies file digests from the bytes of the installed version.
+    # Reconcile the selected runtime package before launching or proving a call.
+    try:
+        package = skill["package"]
+        files = package["files"]
+        markdown = [file for file in files if file["path"] == "SKILL.md"]
+        if (not isinstance(package["skillId"], str) or not package["skillId"]
+                or not isinstance(skill.get("version_id"), str) or not skill["version_id"]
+                or package["versionId"] != skill["version_id"]
+                or len(markdown) != 1 or markdown[0]["digest"] != markdown_digest
+                or not all(re.fullmatch(r"[a-f0-9]{64}", file["digest"]) for file in files)):
+            return None
+        return sha256(canonical_package_manifest(files).encode("utf-8")).hexdigest()
+    except (KeyError, TypeError, ValueError, RuntimeError):
+        return None
+
+
 def _pinned_skill_receipt(skill: OrgSkill, turn_id: str | None, output: str) -> dict | None:
     version_id = skill.get("version_id")
     if not turn_id or not isinstance(version_id, str) or not version_id:
@@ -229,22 +247,11 @@ def _pinned_skill_receipt(skill: OrgSkill, turn_id: str | None, output: str) -> 
         "content_sha256": markdown_digest,
         "output_sha256": sha256(output.encode("utf-8")).hexdigest(),
     }
-    if "package" not in skill:
-        return receipt
-
-    # The API supplies package files from the digest-validated installed version.
-    # Bind the complete mounted manifest so the same Markdown cannot stand in
-    # for a package with a different script, reference, or asset after resume.
-    try:
-        package = skill["package"]
-        files = package["files"]
-        markdown = [file for file in files if file["path"] == "SKILL.md"]
-        if (package["versionId"] != version_id or len(markdown) != 1 or markdown[0]["digest"] != markdown_digest
-                or not all(re.fullmatch(r"[a-f0-9]{64}", file["digest"]) for file in files)):
+    if "package" in skill:
+        package_digest = _mounted_package_digest(skill, markdown_digest)
+        if package_digest is None:
             return None
-        receipt["package_sha256"] = sha256(canonical_package_manifest(files).encode("utf-8")).hexdigest()
-    except (KeyError, TypeError, ValueError, RuntimeError):
-        return None
+        receipt["package_sha256"] = package_digest
     return receipt
 
 
@@ -472,6 +479,9 @@ def build_tools(model: BaseChatModel, *, interactions_only: bool = False) -> lis
             if name_counts[stable_name] != 1:
                 lines.append(f"- {stable_name}：挂载版本不唯一，无法执行；前置结果交接不可用。")
                 continue
+            if "package" in skill and _mounted_package_digest(skill, sha256(skill["content"].encode("utf-8")).hexdigest()) is None:
+                lines.append(f"- {stable_name}：挂载包不匹配，无法执行；前置结果交接不可用。")
+                continue
             line = f"- {stable_name}：{skill['name']}"
             allowed, schema, digest = read_handoff_input_contract(skill)
             if not allowed:
@@ -573,6 +583,8 @@ def build_tools(model: BaseChatModel, *, interactions_only: bool = False) -> lis
                 return failed_skill_call(message)
             return message
         skill = matches[0]
+        if "package" in skill and _mounted_package_digest(skill, sha256(skill["content"].encode("utf-8")).hexdigest()) is None:
+            return failed_skill_call("该技能的挂载包与固定版本不匹配，未执行技能。")
         turn_id, turn_history = _turn_skill_history(turn_messages)
         configurable = config.get("configurable") or {}
         # The provider carries the current business turn on fresh and resumed
