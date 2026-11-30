@@ -1,0 +1,46 @@
+TAP version 13
+# Subtest: sorts movement dates, combines same-day evidence and distinguishes downside shortfall
+ok 1 - sorts movement dates, combines same-day evidence and distinguishes downside shortfall
+  ---
+  duration_ms: 39.603776
+  type: 'test'
+  ...
+# Subtest: retains known net after an unknown dated movement without fabricating a balance
+ok 2 - retains known net after an unknown dated movement without fabricating a balance
+  ---
+  duration_ms: 36.326902
+  type: 'test'
+  ...
+# Subtest: uses exact minor units beyond Number precision and retains a known zero
+ok 3 - uses exact minor units beyond Number precision and retains a known zero
+  ---
+  duration_ms: 30.851048
+  type: 'test'
+  ...
+# Subtest: an unknown opening balance leaves even otherwise complete scenarios unresolved
+ok 4 - an unknown opening balance leaves even otherwise complete scenarios unresolved
+  ---
+  duration_ms: 40.303423
+  type: 'test'
+  ...
+# Subtest: rejects duplicate, out-of-horizon or impossible calendar entries before writing
+ok 5 - rejects duplicate, out-of-horizon or impossible calendar entries before writing
+  ---
+  duration_ms: 125.113317
+  type: 'test'
+  ...
+# Subtest: fails closed on a horizon longer than one year and rejects inexact wire values
+ok 6 - fails closed on a horizon longer than one year and rejects inexact wire values
+  ---
+  duration_ms: 41.103578
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 905.339178

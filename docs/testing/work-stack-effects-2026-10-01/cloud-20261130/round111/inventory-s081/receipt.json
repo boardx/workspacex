@@ -1,0 +1,93 @@
+{
+  "subject": "0.2.0",
+  "output": {
+    "scope": "synthetic-dated-cash-flow",
+    "currency": "USD",
+    "startDate": "2026-10-01",
+    "endDate": "2026-10-31",
+    "opening": {
+      "amountMinorUnits": "100",
+      "evidenceId": "opening-control"
+    },
+    "scenarios": {
+      "base": {
+        "dates": [
+          {
+            "date": "2026-10-01",
+            "netMinorUnits": "0",
+            "closingBalanceMinorUnits": "100",
+            "movementEvidence": [],
+            "missingMovementIds": []
+          },
+          {
+            "date": "2026-10-15",
+            "netMinorUnits": "25",
+            "closingBalanceMinorUnits": "125",
+            "movementEvidence": [
+              "base-known"
+            ],
+            "missingMovementIds": []
+          },
+          {
+            "date": "2026-10-31",
+            "netMinorUnits": "0",
+            "closingBalanceMinorUnits": "125",
+            "movementEvidence": [],
+            "missingMovementIds": []
+          }
+        ],
+        "firstKnownNegativeDate": null,
+        "complete": true
+      },
+      "downside": {
+        "dates": [
+          {
+            "date": "2026-10-01",
+            "netMinorUnits": "0",
+            "closingBalanceMinorUnits": "100",
+            "movementEvidence": [],
+            "missingMovementIds": []
+          },
+          {
+            "date": "2026-10-15",
+            "netMinorUnits": "-120",
+            "closingBalanceMinorUnits": "-20",
+            "movementEvidence": [
+              "downside-known"
+            ],
+            "missingMovementIds": []
+          },
+          {
+            "date": "2026-10-31",
+            "netMinorUnits": "0",
+            "closingBalanceMinorUnits": "-20",
+            "movementEvidence": [],
+            "missingMovementIds": []
+          }
+        ],
+        "firstKnownNegativeDate": "2026-10-15",
+        "complete": true
+      }
+    },
+    "requiresHumanDecision": true,
+    "sources": {
+      "projectId": "synthetic-forecast-project",
+      "opening": {
+        "versionId": "opening-version",
+        "sha256": "779d2e9e63eabc7021124a7b2c43c44cd2e99d873aff3a8afeae9a87340b638c",
+        "artifactId": "opening-artifact"
+      },
+      "base": {
+        "versionId": "base-version",
+        "sha256": "d66d2040b80bab710edaac0a47075328156dd7a94dd94d4506f01a7019bb970b",
+        "artifactId": "base-artifact"
+      },
+      "downside": {
+        "versionId": "downside-version",
+        "sha256": "5958f4c962c09a968b587fead8e1d5e4436183d36e0ebecacdc6b1221fa8e33b",
+        "artifactId": "downside-artifact"
+      }
+    }
+  },
+  "sha256": "835815b2ae64632c60d03df06474a3f6ed990d83ad377beb7bb02b0f7dde97ab"
+}

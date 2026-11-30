@@ -43,3 +43,30 @@ export const CashFlowForecastOutput = z.object({
   scenarios: z.object({ base: scenario, downside: scenario }).strict(),
   requiresHumanDecision: z.literal(true),
 }).strict();
+
+const sourceRef = z.object({ versionId: id, sha256: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
+const receiptRef = sourceRef.extend({ artifactId: id });
+const context = CashFlowForecastInput.pick({ syntheticOnly: true, currency: true, startDate: true, endDate: true });
+export const CashFlowOpeningSource = context.extend({
+  kind: z.literal("opening"),
+  opening: CashFlowForecastInput.shape.opening,
+});
+export const CashFlowScenarioSource = context.extend({
+  kind: z.enum(["base", "downside"]),
+  movements: scenarios.shape.base,
+});
+export const CashFlowForecastSourceRequest = z.object({
+  compatibility: z.literal("S081-project-forecast-v1"),
+  projectId: id,
+  opening: sourceRef,
+  base: sourceRef,
+  downside: sourceRef,
+}).strict();
+const boundSources = z.object({
+  projectId: id,
+  opening: receiptRef,
+  base: receiptRef,
+  downside: receiptRef,
+}).strict();
+export const BoundCashFlowForecastInput = CashFlowForecastInput.extend({ sources: boundSources });
+export const BoundCashFlowForecastOutput = CashFlowForecastOutput.extend({ sources: boundSources });
