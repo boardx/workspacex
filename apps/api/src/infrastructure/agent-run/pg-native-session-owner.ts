@@ -12,6 +12,8 @@ import type { ExecutionAuthorityContext,ToolAuthorityReader } from "../../applic
 import type { McpExecutionSnapshot } from "../../application/agent-run/mcp-execution-snapshot";
 import type { NativeRunInputs } from "../../application/agent-run/native-run-inputs";
 import { KpiSavedChatHandoff, prepareKpiRecompute, type KpiRecomputePreparationDeps } from "../../application/work-content/prepare-kpi-recompute";
+import { NativeKpiDesignReceiptRequest, persistNativeKpiDesign } from "../../application/work-content/persist-native-kpi-design";
+import type { ObjectStore } from "../../application/artifact/ports";
 import { planChatKpiVerification } from "../../application/work-content/plan-chat-kpi-verification";
 import { readChatKpiPlanPins } from "./read-chat-kpi-plan-pins";
 import { limits } from "@repo/contracts/sandbox-session";
@@ -20,7 +22,7 @@ const hash=(v:string|Buffer)=>createHash('sha256').update(v).digest('hex');
 export class PgNativeSessionOwner implements NativeSessionOwner {
  #key:Buffer;
  constructor(private db:DatabasePort,private authority:ToolAuthorityReader,private transport:NativeSessionTransport,keyHex:string,private inputs?:NativeRunInputs,private mcp?:Pick<McpExecutionSnapshot,"capture"|"resolve">,
-  private kpiSources?:Omit<KpiRecomputePreparationDeps,"designVersionId">){
+  private kpiSources?:Omit<KpiRecomputePreparationDeps,"designVersionId"> & {objects:ObjectStore}){
   if(!/^[a-f0-9]{64}$/.test(keyHex))throw new Error('native_session_key_unavailable');this.#key=Buffer.from(keyHex,'hex');
  }
  private authorized<T>(context:ExecutionAuthorityContext,fn:()=>Promise<T>){
@@ -132,6 +134,30 @@ export class PgNativeSessionOwner implements NativeSessionOwner {
    ||current.requesterId!==pins.requesterId||current.threadId!==pins.threadId
    ||planChatKpiVerification(current,"verify-existing").status!=="planned")return null;
   return {versionId:current.recomputeVersionId,prepared};
+ }
+ async persistKpiDesign(bindingId:string,context:ExecutionAuthorityContext,raw:unknown){
+  const sources=this.kpiSources;
+  if(!sources||!this.transport.readMethodResult)return null;
+  const request=NativeKpiDesignReceiptRequest.parse(raw);
+  const pins=await this.currentKpiPlan(bindingId,context);
+  if(!pins||planChatKpiVerification(pins,"design-and-verify").status!=="planned"
+   ||request.method.stableName!=="kpi-design"||request.method.methodId!=="design-kpi"
+   ||request.method.versionId!==pins.designVersionId)return null;
+  const bound=await this.resolve(bindingId,context);
+  // The sandbox calls run control to revalidate the proof, so do not hold a
+  // tenant transaction across the socket request.
+  const cached=await this.transport.readMethodResult(bound.sessionId,bound.token,{
+   executionId:request.executionId,admissionProof:request.proof,...request.method,
+  });
+  const current=await this.currentKpiPlan(bindingId,context);
+  if(!current||current.designVersionId!==pins.designVersionId||current.recomputeVersionId!==pins.recomputeVersionId
+   ||current.requesterId!==pins.requesterId||current.threadId!==pins.threadId
+   ||planChatKpiVerification(current,"design-and-verify").status!=="planned")return null;
+  if((await this.resolve(bindingId,context)).sessionId!==bound.sessionId)return null;
+  return this.authorized(context,()=>persistNativeKpiDesign(sources.objects,{
+   orgId:context.orgId,requesterId:current.requesterId,threadId:current.threadId,
+   runId:context.parentRunId,attemptId:context.attemptId,sessionId:bound.sessionId,
+  },request,cached));
  }
  async releaseForRun(orgId:ExecutionAuthorityContext['orgId'],runId:string){
   const id=await this.db.withTenant(orgId,async s=>(await s.query<{id:string}>('SELECT id FROM native_session_bindings WHERE org_id=$1 AND run_id=$2',[orgId,runId])).rows[0]?.id);

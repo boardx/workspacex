@@ -49,10 +49,10 @@ async function setup(authorize?: SessionMethodAuthorizer) {
   const session = await manager.create(mounted.map(file => ({ path: file.path, contentBase64: file.bytes.toString("base64") })),
     undefined, undefined, "trusted-owner");
 
-  async function request(payload: unknown, token = session.token) {
+  async function request(payload: unknown, token = session.token, operation = "method-executions") {
     const req = Readable.from([Buffer.from(JSON.stringify(payload))]) as IncomingMessage;
     req.method = "POST";
-    req.url = `/sessions/${session.sessionId}/method-executions`;
+    req.url = `/sessions/${session.sessionId}/${operation}`;
     req.headers = { authorization: `Bearer ${token}` };
     let status = 0;
     let body: any;
@@ -141,6 +141,22 @@ describe("private typed method execution", () => {
       listener.closeAllConnections();
       await new Promise<void>(resolve => listener.close(() => resolve()));
     }
+  });
+
+  it("reads only an already successful cached result through the same exact grant", async () => {
+    const authorize = vi.fn<SessionMethodAuthorizer>().mockResolvedValue(true);
+    const { session, executeMethod, request } = await setup(authorize);
+    const { inputBase64: _, ...rest } = requestBody;
+    const receipt = { ...rest, inputSha256: hash(input) };
+    const read = (body = receipt) => request(body, session.token, "method-results");
+    await expect(read()).resolves.toMatchObject({ status: 404 });
+    expect(executeMethod).not.toHaveBeenCalled();
+    const execution = await request(requestBody);
+    await expect(read()).resolves.toEqual(execution);
+    await expect(read({ ...receipt, inputSha256: "0".repeat(64) })).resolves.toMatchObject({ status: 409 });
+    authorize.mockResolvedValue(false);
+    await expect(read()).resolves.toMatchObject({ status: 403 });
+    expect(executeMethod).toHaveBeenCalledTimes(1);
   });
 
   it("rejects a foreign package, arbitrary shell text, different script, and pre-dispatch revocation", async () => {

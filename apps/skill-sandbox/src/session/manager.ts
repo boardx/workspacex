@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { sessionLimits as L } from "./schema.js";
 import { validateSessionPath } from "./paths.js";
 import type { SessionExecutionProvider, SessionExecutionResult } from "./provider.js";
-import { decodeSessionMethod, exactNativeMethodBytes, mountedNativePackageDigests, nativeMethodManifest, resolveNativeMethod,
+import { decodeCachedSessionMethod, decodeSessionMethod, exactNativeMethodBytes, mountedNativePackageDigests, nativeMethodManifest, resolveNativeMethod,
   type SessionMethodAuthorizer } from "./native-method.js";
 
 import { CapacityError, ExecutionCapacity } from '../execution-capacity.js';
@@ -187,6 +187,26 @@ export class SessionManager {
         });
       // Recheck after the isolated execution, including on a cached response.
       await checkPermission();
+      return { ...result, method: identity };
+    });
+  }
+
+  /** Receipt lookup never creates, dispatches or retries an execution. */
+  async readMethodResult(id: string, token: string, value: unknown) {
+    const session = this.get(id, token);
+    const authorize = this.authorizeMethod;
+    if (!authorize) throw new Error("SESSION_METHOD_UNAVAILABLE");
+    const { identity, admissionProof } = decodeCachedSessionMethod(value);
+    return this.exclusive(session, async () => {
+      if (session.methodPackages.get(identity.stableName) !== identity.packageSha256 ||
+          !await authorize({ ...identity, sessionId: id, owner: session.owner, admissionProof })) {
+        throw new Error("SESSION_METHOD_DENIED");
+      }
+      if (session.expiresAt <= Date.now()) throw new Error("SESSION_EXPIRED");
+      const result = this.cachedExecution(session, identity.executionId, JSON.stringify(["native-method", identity]));
+      if (!result || result.exitCode !== 0 || result.timedOut || result.cancelled || result.truncated) {
+        throw new Error("SESSION_METHOD_RESULT_NOT_FOUND");
+      }
       return { ...result, method: identity };
     });
   }

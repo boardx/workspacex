@@ -96,3 +96,17 @@ export function nativeMethodArguments(path: string): string[] {
   if (path.endsWith(".py")) return ["/usr/bin/python3", "-I", "-B", path];
   return ["/usr/local/bin/node", "--permission", `--allow-fs-read=/skills/${parts[1]!}`, path];
 }
+
+export function decodeCachedSessionMethod(value: unknown): { identity: SessionMethodIdentity; admissionProof: string } {
+  if (!value || typeof value !== "object" || Object.keys(value).length !== 8) throw new Error("INVALID_SESSION_METHOD");
+  const req = value as Partial<SessionMethodIdentity & { admissionProof: string }>;
+  if (!matches(req.executionId, executionId, 36) || !matches(req.stableName, stableName, 160)
+    || !matches(req.methodId, slug, 64) || !matches(req.packageSha256, sha, 64)
+    || !matches(req.scriptSha256, sha, 64) || !matches(req.inputSha256, sha, 64)
+    || !matches(req.versionId, /^[^\x00-\x20\x7f]+$/, 256)
+    || !matches(req.admissionProof, /^[A-Za-z0-9._~-]+$/, 4096)) throw new Error("INVALID_SESSION_METHOD");
+  return { identity: {
+    executionId: req.executionId, stableName: req.stableName, versionId: req.versionId, methodId: req.methodId,
+    packageSha256: req.packageSha256, scriptSha256: req.scriptSha256, inputSha256: req.inputSha256,
+  }, admissionProof: req.admissionProof };
+}

@@ -5,6 +5,7 @@ import { NATIVE_SESSION_OWNER,type NativeSessionOwner } from '../../application/
 import { TOOL_EXECUTION_AUTHORITY, type ToolExecutionAuthority } from '../../application/agent-run/tool-execution-authority';
 import { NativeMethodInvocation, NativeMethodVerification, issueNativeSkillMethodProof, verifyNativeSkillMethodProof } from '../../application/agent-run/native-skill-method-proof';
 import { planChatKpiVerification } from '../../application/work-content/plan-chat-kpi-verification';
+import { NativeKpiDesignReceiptRequest } from '../../application/work-content/persist-native-kpi-design';
 import { KpiSavedChatHandoff } from '../../application/work-content/prepare-kpi-recompute';
 import { KpiVerificationIntent } from '../../application/work-content/plan-kpi-verification';
 import { toOrgId } from '../../domain/org-id';
@@ -55,6 +56,17 @@ export class NativeSessionController {
    const prepared=await this.owner?.prepareSavedKpiHandoff?.(bindingId,{orgId:toOrgId(input.data.orgId),parentRunId:input.data.runId,
     attemptId:input.data.attemptId,leaseEpoch:input.data.leaseEpoch},input.data.handoff);
    return prepared?{status:'ready',...prepared}:{status:'unavailable'} as const;
+  }catch{return {status:'unavailable'} as const;}
+ }
+ @Public() @Post('/internal/native-sessions/:bindingId/kpi-design-receipt') @HttpCode(200) @Header('Cache-Control','no-store')
+ async persistKpiDesign(@Headers('x-deep-agent-internal-key') key:string|undefined,@Param('bindingId') bindingId:string,@Body() body:unknown){
+  this.internalKey(key);
+  const input=NativeSessionResolveInput.extend({receipt:NativeKpiDesignReceiptRequest}).strict().safeParse(body);
+  if(!input.success||!NativeSessionBindingRef.shape.bindingId.safeParse(bindingId).success)throw new BadRequestException('native_kpi_receipt_invalid');
+  try{
+   const receipt=await this.owner?.persistKpiDesign?.(bindingId,{orgId:toOrgId(input.data.orgId),parentRunId:input.data.runId,
+    attemptId:input.data.attemptId,leaseEpoch:input.data.leaseEpoch},input.data.receipt);
+   return receipt?{status:'saved',receipt}:{status:'unavailable'} as const;
   }catch{return {status:'unavailable'} as const;}
  }
  @Public() @Post('/internal/native-sessions/:bindingId/resolve') @HttpCode(200) @Header('Cache-Control','no-store')

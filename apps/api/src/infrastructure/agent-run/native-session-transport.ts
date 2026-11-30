@@ -17,5 +17,9 @@ export function createNativeSessionTransport(socketPath:string):NativeSessionTra
   const timer=setTimeout(()=>{req.destroy();fail();},limits.defaultTimeoutMs);req.on('close',()=>clearTimeout(timer));req.on('error',fail);req.end(data);
  });
  return {create:async (files,inputs=[],ownerKey)=>schemas.created.parse(await call('POST','/sessions',schemas.create.parse({skills:files,inputs}),undefined,ownerKey)),
-  destroy:async(sessionId,token)=>{schemas.created.parse({sessionId,token,expiresAt:0});schemas.deleted.parse(await call('DELETE',`/sessions/${sessionId}`,undefined,token));}};
+  destroy:async(sessionId,token)=>{schemas.created.parse({sessionId,token,expiresAt:0});schemas.deleted.parse(await call('DELETE',`/sessions/${sessionId}`,undefined,token));},
+  readMethodResult:async(sessionId,token,input)=>{
+   schemas.created.parse({sessionId,token,expiresAt:0});
+   return call('POST',`/sessions/${sessionId}/method-results`,input,token);
+  }};
 }
