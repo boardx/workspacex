@@ -1,0 +1,43 @@
+{
+  "subject": "0.2.0",
+  "output": {
+    "scope": "synthetic-architecture-dependency-draft",
+    "validation": "ready-for-review",
+    "components": [
+      {
+        "id": "catalog",
+        "responsibility": "application",
+        "evidenceRef": "catalog-diagram"
+      },
+      {
+        "id": "store",
+        "responsibility": "storage",
+        "evidenceRef": "store-diagram"
+      }
+    ],
+    "dependencies": [
+      {
+        "dependent": "catalog",
+        "prerequisite": "store",
+        "evidenceRef": "dependency-diagram"
+      }
+    ],
+    "prerequisiteLayers": [
+      [
+        "store"
+      ],
+      [
+        "catalog"
+      ]
+    ],
+    "risks": [],
+    "requiresHumanReview": true,
+    "source": {
+      "versionId": "graph-version",
+      "sha256": "14e1a1336b8ae3749d14af0f56dab0bb8232a4965b450d0c47cd6ac6c69abdd7",
+      "projectId": "synthetic-architecture-project",
+      "artifactId": "graph-artifact"
+    }
+  },
+  "sha256": "24e28c7c8e499c0c67398222e51182502e654b6e1f4e4713fc6c4164e5a2b864"
+}
