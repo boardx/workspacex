@@ -1,0 +1,28 @@
+{
+  "expected": {
+    "stableId": "S158",
+    "subjectVersionDigest": "sha256:adcb4219b5cda1ea555db543ca2dbf47006827f7279130f8ddc0265c0dfb1963",
+    "graderVersion": "s158-synthetic-recompute-1",
+    "suiteDigest": "sha256:67309d0e161563d3bf11c67cc2669440b07d84b4db0ef09b5a35fac8389b98f9",
+    "fixturesDigest": "sha256:7a191e1c373ecdfdad3301377cd048b6ee7edf8cde46b4722f1a2249aabe66c6"
+  },
+  "checks": {
+    "exactVersion": true,
+    "coverageGaps": [
+      "permission-denial",
+      "prompt-injection"
+    ],
+    "comparatorTools": "missing",
+    "uniqueToolIds": true,
+    "reportIdentity": "missing",
+    "reportIdentityDifferences": null,
+    "completeLoopback": false,
+    "exactReportLabel": false,
+    "subjectCaseSet": false,
+    "baselineCaseSet": false
+  },
+  "structurallyComplete": false,
+  "independentReviewVerified": false,
+  "comparatorExecutionVerified": false,
+  "formalGateDecision": null
+}
