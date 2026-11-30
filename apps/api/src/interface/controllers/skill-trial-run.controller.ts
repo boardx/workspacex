@@ -1,3 +1,4 @@
+import { isExactW009RiskPreparation, prepareW009RiskTrial } from "../../application/skill/prepare-w009-risk-trial";
 import { isExactDecisionScreenSourceCandidate, prepareDecisionScreenTrial } from "../../application/skill/prepare-decision-screen-trial";
 import { isExactProcessMapSourceCandidate, prepareProcessMapTrial } from "../../application/skill/prepare-process-map-trial";
 import { isExactSupportReplyCandidate, prepareSupportReplyTrial } from "../../application/skill/prepare-support-reply-trial";
@@ -115,6 +116,10 @@ export class SkillTrialRunController {
             !await prepareDecisionScreenTrial(this.projectSources, { orgId, userId: principal.userId }, body.sampleInput)) {
           throw new NotFoundException();
         }
+        if (skill && isExactW009RiskPreparation(skill) && !await prepareW009RiskTrial(
+          { sources: this.projectSources, store: this.store, runs: this.runs, objects: this.objects },
+          { orgId, userId: principal.userId }, body.sampleInput,
+        )) throw new NotFoundException();
         if (skill && isExactSupportReplyCandidate(skill) &&
             !await prepareSupportReplyTrial(this.projectSources, { orgId, userId: principal.userId }, body.sampleInput)) {
           throw new NotFoundException();
