@@ -1,0 +1,18 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+ ✓ tests/work-content/s107-legal-research-source-binding.test.ts (7 tests) 765ms
+   ✓ rejects a submission without synthetic authority and accepts a matching server-selected scope 636ms
+ ✓ tests/work-content/s105-vendor-agreement-source-binding.test.ts (7 tests) 310ms
+ ✓ tests/work-content/s114-matter-intake-source-binding.test.ts (7 tests) 501ms
+ ✓ tests/work-content/s106-dpa-review-source-binding.test.ts (7 tests) 297ms
+ ✓ tests/work-content/s103-contract-review-source-binding.test.ts (7 tests) 505ms
+ ✓ tests/work-content/s104-nda-review-source-binding.test.ts (7 tests) 314ms
+ ✓ tests/work-content/s102-data-pack-source-binding.test.ts (7 tests) 552ms
+   ✓ lets the ordinary trial controller enqueue only from trusted synthetic scope 486ms
+
+ Test Files  7 passed (7)
+      Tests  49 passed (49)
+   Start at  12:37:36
+   Duration  10.29s (transform 1.87s, setup 0ms, collect 5.43s, tests 3.24s, environment 2ms, prepare 403ms)
+

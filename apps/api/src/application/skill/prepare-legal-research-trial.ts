@@ -6,6 +6,8 @@ import { workSkillSourceContentDigest } from "../../domain/skill/work-skill-cont
 import type { PinnedSkillContent } from "../agent-run/ports";
 import type { CurrentProjectSourceBytes } from "../work-content/project-source-reader";
 
+import { resolveSyntheticTrialActor, type SyntheticTrialProject } from "./synthetic-trial-project";
+
 const candidateDigest = "c3a1dcd2d939ce97714ce383835d4dabda5e7f15bb8c5ee8be46aa28d94b8eb7";
 const ref = LegalResearchCandidateInput.shape.corpus.shape.source.extend({ artifactId: z.string().min(1).max(80) });
 const trialRequest = LegalResearchCandidateInput.omit({ researchPlan: true, corpus: true }).extend({
@@ -87,4 +89,27 @@ export async function prepareSyntheticLegalResearchTrial(
   } catch {
     return null;
   }
+}
+
+export async function prepareLegalResearchTrial(
+  projectPolicy: SyntheticTrialProject | undefined,
+  sources: CurrentProjectSourceBytes,
+  actor: { orgId: OrgId; userId: string },
+  sampleInput: string,
+) {
+  const trusted = await resolveSyntheticTrialActor(projectPolicy, actor);
+  return trusted ? await prepareSyntheticLegalResearchTrial(sources, trusted, sampleInput) : null;
+}
+
+export function legalResearchTrialScript(input: z.infer<typeof LegalResearchCandidateInput>): string {
+  const payload = Buffer.from(JSON.stringify(input)).toString("base64");
+  return [
+    "```run_script",
+    "const fs = require('node:fs'), path = require('node:path');",
+    "const { checkCoverage } = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/check.cjs'));",
+    `const input = JSON.parse(Buffer.from('${payload}', 'base64').toString('utf8'));`,
+    "fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'legal-research-evidence.json'), JSON.stringify(checkCoverage(input)));",
+    "console.log('Closed-corpus evidence saved for human review.');",
+    "```",
+  ].join("\n");
 }
