@@ -4,8 +4,8 @@
   "pathBase": "docs/testing/work-stack-effects-2026-10-01",
   "catalog": "cloud-20261130/inventory-1593ac17e/report.json",
   "denominator": 200,
-  "minimumVerifiedCount": 47,
-  "notYetAuditedCount": 153,
+  "minimumVerifiedCount": 49,
+  "notYetAuditedCount": 151,
   "methodDigestNote": "Null means the matching raw receipt does not identify this Skill's method digest.",
   "verified": [
     {
@@ -535,6 +535,30 @@
       ]
     },
     {
+      "id": "S184",
+      "semanticVersion": "0.2.0",
+      "readback": "HTTP",
+      "receipt": "cloud-20261130/s184-s185-http/s184-receipt.json",
+      "receiptSha256": "1cf56b2b5a696d102dc366808bef8ea33848134728c8f0e62c1eabe8ab955de9",
+      "runEvidence": "cloud-20261130/s184-s185-http/runtime.exit",
+      "runEvidenceKind": "exit-0",
+      "observedMethodSha256": [
+        "2b53e9fe2561cae8d54dde2594c3cb0b788942874363b8c747b238651eacce12"
+      ]
+    },
+    {
+      "id": "S185",
+      "semanticVersion": "0.2.0",
+      "readback": "HTTP",
+      "receipt": "cloud-20261130/s184-s185-http/s185-receipt.json",
+      "receiptSha256": "a74a19fc8a1efb6d62868e9b4367f0df7b04c33c69811dd428bbdf40205f3579",
+      "runEvidence": "cloud-20261130/s184-s185-http/runtime.exit",
+      "runEvidenceKind": "exit-0",
+      "observedMethodSha256": [
+        "bf7f2676516529790d735b7f1aeba763f00e7206543e874b19427dbe41766166"
+      ]
+    },
+    {
       "id": "S188",
       "semanticVersion": "1.0.1",
       "readback": "HTTP",
@@ -685,8 +709,6 @@
     "S181",
     "S182",
     "S183",
-    "S184",
-    "S185",
     "S186",
     "S187",
     "S189",

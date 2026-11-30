@@ -1,0 +1,75 @@
+{
+  "id": "tr_1bbae38c-9c4d-4ced-b2de-44cc663ee512",
+  "staleId": "tr_86dd6c4c-306a-406c-af80-c518f8a7ea5d",
+  "versionId": "skill-version-1351c4e1-4db8-4abf-af15-c8214c630b47",
+  "methodDigest": "bf7f2676516529790d735b7f1aeba763f00e7206543e874b19427dbe41766166",
+  "deniedSubmit": {
+    "memberWithoutProject": 404,
+    "wrongProject": 404,
+    "wrongDigest": 404,
+    "selfReported": 404
+  },
+  "source": {
+    "compatibility": "S185-project-governance-outline-v1",
+    "projectId": "9b7cc08b-6ee6-43f6-b4d2-e5a2ee2c5809",
+    "outline": {
+      "versionId": "1c13fbff-cbb2-4e80-a02d-071d64095ae6",
+      "sha256": "78c043ccb4ebbd6cf8e8450725039e5743ace75acdfdc0ce0f46ffce6559a194"
+    },
+    "decisions": [
+      {
+        "versionId": "d0082be1-8cfa-4aea-ae7c-462842ebd280",
+        "sha256": "7bc8be7eec3eed5afd0a140d3cc34e736837498c8af06b0506a2bdae85663502"
+      }
+    ]
+  },
+  "draft": {
+    "scope": "synthetic-automation-governance-draft",
+    "proposalSha256": "78c043ccb4ebbd6cf8e8450725039e5743ace75acdfdc0ce0f46ffce6559a194",
+    "steps": [
+      {
+        "stepId": "review",
+        "intent": "request-human-review",
+        "ownerRole": "owner",
+        "evidenceRef": "note",
+        "decision": {
+          "decisionId": "d1",
+          "proposalSha256": "78c043ccb4ebbd6cf8e8450725039e5743ace75acdfdc0ce0f46ffce6559a194",
+          "evidenceRef": "decision-note",
+          "reviewerRole": "reviewer"
+        },
+        "reviewRequired": true,
+        "blockers": []
+      }
+    ],
+    "sources": {
+      "projectId": "9b7cc08b-6ee6-43f6-b4d2-e5a2ee2c5809",
+      "outline": {
+        "versionId": "1c13fbff-cbb2-4e80-a02d-071d64095ae6",
+        "sha256": "78c043ccb4ebbd6cf8e8450725039e5743ace75acdfdc0ce0f46ffce6559a194",
+        "artifactId": "eb0382bb-4c5a-4840-b5cc-ce51fdcf56a7"
+      },
+      "decisions": [
+        {
+          "versionId": "d0082be1-8cfa-4aea-ae7c-462842ebd280",
+          "sha256": "7bc8be7eec3eed5afd0a140d3cc34e736837498c8af06b0506a2bdae85663502",
+          "artifactId": "254eca8b-788a-4bbd-ba96-87de59608c68"
+        }
+      ]
+    },
+    "status": "ready-for-human-review",
+    "humanDecisionRequired": true
+  },
+  "persistedSha256": "81f50cc11cf9c448f2affcf694fd32b4c18b4abcc023bdbe2d4a0d808fbcf3e4",
+  "artifactReadback": "object-store-and-current-source-validation",
+  "readbackStatus": 200,
+  "deniedReadback": {
+    "otherMember": 404,
+    "otherOrg": 404,
+    "stalePriorSource": "unavailable"
+  },
+  "staleStatus": "failed",
+  "staleArtifacts": 0,
+  "sandboxCalls": 2,
+  "modelCalls": 0
+}

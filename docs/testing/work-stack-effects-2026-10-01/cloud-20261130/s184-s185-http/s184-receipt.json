@@ -1,0 +1,58 @@
+{
+  "id": "tr_f2e0735d-f14f-4ccf-a6e0-86e3062811fa",
+  "staleId": "tr_4a607687-a05a-400a-8901-a1c98239c268",
+  "versionId": "skill-version-56996e90-7e39-4345-88c5-e1d872599cca",
+  "methodDigest": "2b53e9fe2561cae8d54dde2594c3cb0b788942874363b8c747b238651eacce12",
+  "deniedSubmit": {
+    "memberWithoutProject": 404,
+    "wrongProject": 404,
+    "wrongDigest": 404,
+    "selfReported": 404
+  },
+  "source": {
+    "compatibility": "S184-project-connector-contract-v1",
+    "projectId": "9b7cc08b-6ee6-43f6-b4d2-e5a2ee2c5809",
+    "source": {
+      "versionId": "dfd0e321-d9cc-450b-b883-e176c6a6731d",
+      "sha256": "8870101827a4b9c8f8bfe1ba7633e577d6723f61152ff6da544b54c1164d6b7b"
+    }
+  },
+  "draft": {
+    "scope": "synthetic-connector-contract-draft",
+    "source": {
+      "versionId": "dfd0e321-d9cc-450b-b883-e176c6a6731d",
+      "sha256": "8870101827a4b9c8f8bfe1ba7633e577d6723f61152ff6da544b54c1164d6b7b",
+      "projectId": "9b7cc08b-6ee6-43f6-b4d2-e5a2ee2c5809",
+      "artifactId": "0775d3e1-0dbb-4445-bfbc-12d23baad840"
+    },
+    "destinations": [
+      {
+        "name": "name",
+        "type": "text",
+        "evidenceRef": "destination-schema",
+        "required": true,
+        "sourceFieldName": "title",
+        "source": {
+          "name": "title",
+          "type": "text",
+          "evidenceRef": "source-schema"
+        },
+        "status": "documented"
+      }
+    ],
+    "status": "ready-for-review",
+    "humanReviewRequired": true
+  },
+  "persistedSha256": "e1c660adb241a75ede8ce955887c708d3bc136774e29621d761293af0bc95fe7",
+  "artifactReadback": "object-store-and-current-source-validation",
+  "readbackStatus": 200,
+  "deniedReadback": {
+    "otherMember": 404,
+    "otherOrg": 404,
+    "stalePriorSource": "unavailable"
+  },
+  "staleStatus": "failed",
+  "staleArtifacts": 0,
+  "sandboxCalls": 2,
+  "modelCalls": 0
+}
