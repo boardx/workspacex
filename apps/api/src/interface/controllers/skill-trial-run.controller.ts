@@ -1,3 +1,4 @@
+import { isExactRegulatoryMonitoringCandidate, prepareRegulatoryMonitoringTrial } from "../../application/skill/prepare-regulatory-monitoring-trial";
 import { isExactArchitectureDesignSourceCandidate, prepareArchitectureDesignTrial } from "../../application/skill/prepare-architecture-design-trial";
 import { isExactDataStoryEvidenceCandidate, prepareDataStoryEvidenceTrial } from "../../application/skill/prepare-data-story-evidence-trial";
 import { isExactLegalResearchCandidate, prepareLegalResearchTrial } from "../../application/skill/prepare-legal-research-trial";
@@ -135,6 +136,10 @@ export class SkillTrialRunController {
       const orgId = toOrgId(principal.orgId);
       if (await this.identities.findOrgMembership(principal.userId, orgId)) {
         const [skill] = await this.runs.readPinnedSkills(orgId, [versionId]);
+        if (skill && isExactRegulatoryMonitoringCandidate(skill) &&
+            !await prepareRegulatoryMonitoringTrial(this.syntheticTrialProject, this.projectSources, { orgId, userId: principal.userId }, sampleInput)) {
+          throw new NotFoundException();
+        }
         if (skill && isExactLegalResearchCandidate(skill) &&
             !await prepareLegalResearchTrial(this.syntheticTrialProject, this.projectSources, { orgId, userId: principal.userId }, sampleInput)) {
           throw new NotFoundException();

@@ -6,6 +6,8 @@ import { workSkillSourceContentDigest } from "../../domain/skill/work-skill-cont
 import type { PinnedSkillContent } from "../agent-run/ports";
 import type { CurrentProjectSourceBytes } from "../work-content/project-source-reader";
 
+import { resolveSyntheticTrialActor, type SyntheticTrialProject } from "./synthetic-trial-project";
+
 const candidateDigest = "6408f238aca2d7d965b41d46225e66dac0cf858f3f0606f002dac5ba2b652e8d";
 const ref = RegulatoryMonitoringCandidateInput.shape.baseline.shape.source.extend({ artifactId: z.string().min(1).max(80) });
 const request = RegulatoryMonitoringCandidateInput.omit({ baseline: true, current: true }).extend({
@@ -58,4 +60,27 @@ export async function prepareSyntheticRegulatoryMonitoringTrial(
   } catch {
     return null;
   }
+}
+
+export async function prepareRegulatoryMonitoringTrial(
+  projectPolicy: SyntheticTrialProject | undefined,
+  sources: CurrentProjectSourceBytes,
+  actor: { orgId: OrgId; userId: string },
+  sampleInput: string,
+) {
+  const trusted = await resolveSyntheticTrialActor(projectPolicy, actor);
+  return trusted ? await prepareSyntheticRegulatoryMonitoringTrial(sources, trusted, sampleInput) : null;
+}
+
+export function regulatoryMonitoringTrialScript(input: z.infer<typeof RegulatoryMonitoringCandidateInput>): string {
+  const payload = Buffer.from(JSON.stringify(input)).toString("base64");
+  return [
+    "```run_script",
+    "const fs = require('node:fs'), path = require('node:path');",
+    "const { compare } = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/compare.cjs'));",
+    `const input = JSON.parse(Buffer.from('${payload}', 'base64').toString('utf8'));`,
+    "fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'regulatory-snapshot-diff.json'), JSON.stringify(compare(input)));",
+    "console.log('Snapshot comparison saved for human review.');",
+    "```",
+  ].join("\n");
 }
