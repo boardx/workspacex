@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { BoardTaskSnapshotOutput } from "@repo/contracts/standard-context-tools";
 /**
  * #728 P6/P7 —— 确定性的 `apps/deep-agent-service` 替身，供 chat-read e2e 用。
  *
@@ -694,6 +695,12 @@ interface RunRecord {
   pausedInterruptTaskId?: string;
   /** issue #4260 —— 引用闭环剧本这一轮真实拿到的两次工具结果；未命中剧本时 `undefined`。 */
   cite?: CiteOutcome;
+  boardSnapshot?: {
+    callId: string;
+    taskId: string;
+    toolOutput: string;
+    reply: string;
+  };
 }
 
 /**
@@ -1130,6 +1137,23 @@ async function invokeStandardContext(
   }
 }
 
+async function runBoardSnapshotScenario(parsed: CreateRunBody, threadId: string, taskId: string) {
+  const callId = `board-snapshot-${threadId}`;
+  const callback = readStandardContextCallback(parsed);
+  if (!callback) {
+    return { callId, taskId, toolOutput: "callback missing", reply: "Board snapshot unavailable." };
+  }
+  const response = await invokeStandardContext(callback, callId, "wx_board_task_snapshot", { taskId });
+  const toolOutput = response.ok ? JSON.stringify(response.body) : response.text;
+  const snapshot = response.ok ? BoardTaskSnapshotOutput.safeParse(response.body) : null;
+  if (!snapshot?.success || snapshot.data.status !== "read") {
+    return { callId, taskId, toolOutput, reply: "Board snapshot unavailable." };
+  }
+  const { facts, source } = snapshot.data;
+  const reply = `Board snapshot: ${facts.status}; due ${facts.dueAt ?? "not set"}; source ${source.sha256}.`;
+  return { callId, taskId, toolOutput, reply };
+}
+
 /** 这一轮真的检索一次、真的引用检索到的第一条来源。结果记进 record，由 `/state`/`/stream` 揭示。 */
 async function runCiteScenario(parsed: CreateRunBody, threadId: string): Promise<CiteOutcome> {
   const searchCallId = `cite-search-${threadId}`;
@@ -1497,6 +1521,14 @@ const server = createServer((req, res) => {
         const record = runs.get(threadId);
         if (record !== undefined) record.cite = outcome;
       }
+      const boardTaskId = process.env.LOOPBACK_BOARD_BROWSER === "1"
+        ? /^BOARD-SNAPSHOT-BROWSER ([a-f0-9-]{36})$/.exec(lastUserText)?.[1]
+        : undefined;
+      if (boardTaskId) {
+        const result = await runBoardSnapshotScenario(parsed, threadId, boardTaskId);
+        const record = runs.get(threadId);
+        if (record) record.boardSnapshot = result;
+      }
       // 用 thread id 直接当 run id：同一线程本进程不并发跑第二个 run，够用，
       // 不需要为了"看起来更像真服务"多维护一份映射。
       sendJson(res, 200, { run_id: threadId });
@@ -1722,6 +1754,8 @@ const server = createServer((req, res) => {
       : isToolFailureTurn(record)
       ? TOOL_FAILURE_REPLY
       // issue #4260 —— 与 `/state` 同一份终稿（`citeReply`）。
+      : record.boardSnapshot
+      ? record.boardSnapshot.reply
       : isCiteTurn(record)
       ? citeReply(record)
       : computeSpecialTurnReply(threadId, record)
@@ -1821,6 +1855,16 @@ const server = createServer((req, res) => {
       return;
     }
     // issue #4260 —— 引用闭环：两次工具调用的结果是 API 真实回的那两份（见 `runCiteScenario`）。
+    if (record.boardSnapshot) {
+      const board = record.boardSnapshot;
+      sendJson(res, 200, { values: { messages: [
+        { type: "human", content: record.userText },
+        { type: "ai", content: "", tool_calls: [{ id: board.callId, name: "wx_board_task_snapshot", args: { taskId: board.taskId } }] },
+        { type: "tool", tool_call_id: board.callId, content: board.toolOutput },
+        { type: "ai", content: board.reply },
+      ] } });
+      return;
+    }
     if (isCiteTurn(record)) {
       const cite = record.cite;
       const messages: unknown[] = [{ type: "human", content: record.userText }];
