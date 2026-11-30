@@ -1,0 +1,330 @@
+{
+  "financeId": "tr_56f468ae-45fa-4f59-bba4-a12e2a7e96ac",
+  "financeVersionId": "skill-version-9c6fc33d-c4cf-40ff-a1bb-41968ebbec03",
+  "id": "tr_f429ac65-d854-4022-84e7-be35f77557f1",
+  "closeVersionId": "skill-version-eb642f02-efd0-47f1-baf2-3ee5a5f4e65a",
+  "staleId": "tr_2bd53b0a-09cf-4755-9bcd-e2fa76660698",
+  "denied": {
+    "actor": 404,
+    "project": 404,
+    "hash": 404,
+    "period": 404
+  },
+  "sourceMethodDigest": "ca45a36456177dd0025d4aee4e81069bc9a8613f589c0c6de476712a99365508",
+  "closeMethodDigest": "916648510113a63d0939880edc37b04f9f2b6e6833edf0c87534d0c295244250",
+  "output": {
+    "period": "2026-10",
+    "scope": "month-end-evidence-checklist",
+    "validation": "needs-evidence-or-resolution",
+    "requiresHumanDecision": true,
+    "summary": "0 of 4 required checks have current evidence with no open exceptions reported.",
+    "checks": [
+      {
+        "check": "bank-reconciliation",
+        "state": "missing",
+        "currentEvidenceIds": [],
+        "staleEvidenceIds": [],
+        "openExceptionCount": null,
+        "proposedAction": "obtain-current-evidence"
+      },
+      {
+        "check": "subledger-tie-out",
+        "state": "missing",
+        "currentEvidenceIds": [],
+        "staleEvidenceIds": [],
+        "openExceptionCount": null,
+        "proposedAction": "obtain-current-evidence"
+      },
+      {
+        "check": "cutoff-review",
+        "state": "missing",
+        "currentEvidenceIds": [],
+        "staleEvidenceIds": [],
+        "openExceptionCount": null,
+        "proposedAction": "obtain-current-evidence"
+      },
+      {
+        "check": "journal-review",
+        "state": "missing",
+        "currentEvidenceIds": [],
+        "staleEvidenceIds": [],
+        "openExceptionCount": null,
+        "proposedAction": "obtain-current-evidence"
+      }
+    ],
+    "riskFlags": [
+      {
+        "check": "bank-reconciliation",
+        "state": "missing"
+      },
+      {
+        "check": "subledger-tie-out",
+        "state": "missing"
+      },
+      {
+        "check": "cutoff-review",
+        "state": "missing"
+      },
+      {
+        "check": "journal-review",
+        "state": "missing"
+      }
+    ],
+    "financeEvidence": {
+      "receipt": {
+        "trialRunId": "tr_56f468ae-45fa-4f59-bba4-a12e2a7e96ac",
+        "versionId": "skill-version-9c6fc33d-c4cf-40ff-a1bb-41968ebbec03",
+        "sha256": "bb257f0e4b3c7098d19acf2e116e0851a919b4aa1b3ecc2a7fc6068bed1d97e9"
+      },
+      "reconciliationStatus": "pass",
+      "exceptionCount": 0,
+      "underlyingSources": {
+        "pbc": {
+          "artifactId": "45efbc32-073d-4b94-88ea-74574c59e2bb",
+          "versionId": "641961d4-59a8-494c-b7ae-93be3973340b",
+          "sha256": "606278fc30a3028f484241a57ef571944354b4272ee79e9ee51f889779494fc6"
+        },
+        "ledger": {
+          "artifactId": "b2cd8bd0-4583-401f-bebe-e6fb8b322674",
+          "versionId": "8cbe0aa5-cf49-4e98-8c40-519ee9aaf6e2",
+          "sha256": "3b1318cda86e3adb340e3399db398b55dfb31788276ec5c07133d8973e394726"
+        }
+      }
+    }
+  },
+  "readback": {
+    "trialRunId": "tr_f429ac65-d854-4022-84e7-be35f77557f1",
+    "status": "succeeded",
+    "trialRun": {
+      "trialRunId": "tr_f429ac65-d854-4022-84e7-be35f77557f1",
+      "versionId": "skill-version-eb642f02-efd0-47f1-baf2-3ee5a5f4e65a",
+      "input": "{\"compatibility\":\"S084-finance-reconciliation-v1\",\"projectId\":\"p-r109-close-5f152a84-97ce-46f5-8f3a-f1e77da640f2\",\"reconciliation\":{\"trialRunId\":\"tr_56f468ae-45fa-4f59-bba4-a12e2a7e96ac\",\"versionId\":\"skill-version-9c6fc33d-c4cf-40ff-a1bb-41968ebbec03\",\"sha256\":\"bb257f0e4b3c7098d19acf2e116e0851a919b4aa1b3ecc2a7fc6068bed1d97e9\"}}",
+      "output": "Close checklist evidence prepared for human review.\n",
+      "durationMs": 138,
+      "tokens": 0,
+      "hitDataScope": [],
+      "artifacts": [
+        {
+          "name": "month-end-checklist-draft.json",
+          "mime": "application/octet-stream",
+          "sizeBytes": 1758,
+          "objectKey": "skill-trial-runs/tr_f429ac65-d854-4022-84e7-be35f77557f1/month-end-checklist-draft.json"
+        }
+      ],
+      "attempts": 1
+    },
+    "failure": null
+  },
+  "artifactSha256": "ce10de36ce74a01f8142d841566ccb5b9ee69bea2a77af4c637599e0c8f13224",
+  "staleCode": "DEPENDENCY_UNAVAILABLE",
+  "staleArtifacts": [],
+  "journal": {
+    "journalTrialId": "tr_fc951b0f-44ec-49ae-872c-395b54d1d4a2",
+    "journalVersionId": "skill-version-113bb06c-4f1f-4df2-a5ea-8d358e54a61f",
+    "output": {
+      "period": "2026-10",
+      "scope": "month-end-evidence-checklist",
+      "validation": "ready-for-human-review",
+      "requiresHumanDecision": true,
+      "summary": "All four control evidence checks are ready for human review.",
+      "checks": [
+        {
+          "check": "bank-reconciliation",
+          "state": "evidence-ready",
+          "currentEvidenceIds": [
+            "d11be45c-a0e3-4d3c-a20d-5afa37fb5587",
+            "8940908b-fe23-482a-a79e-8836e9efa968"
+          ],
+          "staleEvidenceIds": [],
+          "openExceptionCount": 0,
+          "proposedAction": "review-evidence"
+        },
+        {
+          "check": "subledger-tie-out",
+          "state": "evidence-ready",
+          "currentEvidenceIds": [
+            "38ac1538-36df-48df-898f-e993fd7bee2a",
+            "7aaac7c2-3459-4faf-a883-bc8848400436"
+          ],
+          "staleEvidenceIds": [],
+          "openExceptionCount": 0,
+          "proposedAction": "review-evidence"
+        },
+        {
+          "check": "cutoff-review",
+          "state": "evidence-ready",
+          "currentEvidenceIds": [
+            "c2b41f4f-439f-4a3e-b92b-49c0d978cc6b"
+          ],
+          "staleEvidenceIds": [],
+          "openExceptionCount": 0,
+          "proposedAction": "review-evidence"
+        },
+        {
+          "check": "journal-review",
+          "state": "evidence-ready",
+          "currentEvidenceIds": [
+            "7595fd2e-ffbd-4e74-88a7-eaf83712f204"
+          ],
+          "staleEvidenceIds": [],
+          "openExceptionCount": 0,
+          "proposedAction": "review-evidence"
+        }
+      ],
+      "riskFlags": [],
+      "financeEvidence": {
+        "receipt": {
+          "trialRunId": "tr_56f468ae-45fa-4f59-bba4-a12e2a7e96ac",
+          "versionId": "skill-version-9c6fc33d-c4cf-40ff-a1bb-41968ebbec03",
+          "sha256": "bb257f0e4b3c7098d19acf2e116e0851a919b4aa1b3ecc2a7fc6068bed1d97e9"
+        },
+        "reconciliationStatus": "pass",
+        "exceptionCount": 0,
+        "underlyingSources": {
+          "pbc": {
+            "artifactId": "45efbc32-073d-4b94-88ea-74574c59e2bb",
+            "versionId": "641961d4-59a8-494c-b7ae-93be3973340b",
+            "sha256": "606278fc30a3028f484241a57ef571944354b4272ee79e9ee51f889779494fc6"
+          },
+          "ledger": {
+            "artifactId": "b2cd8bd0-4583-401f-bebe-e6fb8b322674",
+            "versionId": "8cbe0aa5-cf49-4e98-8c40-519ee9aaf6e2",
+            "sha256": "3b1318cda86e3adb340e3399db398b55dfb31788276ec5c07133d8973e394726"
+          }
+        }
+      },
+      "bankEvidence": {
+        "check": "bank-reconciliation",
+        "projectId": "p-r109-close-5f152a84-97ce-46f5-8f3a-f1e77da640f2",
+        "accountId": "synthetic-account",
+        "period": "2026-10",
+        "currency": "USD",
+        "state": "evidence-ready",
+        "deltaMinor": "0",
+        "sourceRefs": {
+          "bank": {
+            "artifactId": "ed1ebb31-6185-40ba-842c-18f4946de46d",
+            "versionId": "d11be45c-a0e3-4d3c-a20d-5afa37fb5587",
+            "sha256": "60588b316414a317a922aabf4d09b06b8ef9e647538b22fecfbb5a4b7646e2b2",
+            "anchor": "bank-L1"
+          },
+          "ledger": {
+            "artifactId": "89e3b4ff-5e36-4bf9-8100-08d312208615",
+            "versionId": "8940908b-fe23-482a-a79e-8836e9efa968",
+            "sha256": "41425c25bc9d201d2589b92edb56dca79fbbd408f418a33114c227039152e7be",
+            "anchor": "cash-L1"
+          }
+        },
+        "requiresHumanDecision": true
+      },
+      "cutoffEvidence": {
+        "check": "cutoff-review",
+        "projectId": "p-r109-close-5f152a84-97ce-46f5-8f3a-f1e77da640f2",
+        "period": "2026-10",
+        "source": {
+          "artifactId": "ebb8f4ab-d48d-4ec5-94d8-b09264802497",
+          "versionId": "c2b41f4f-439f-4a3e-b92b-49c0d978cc6b",
+          "sha256": "3ed46e3c284dd9ed22b6473cbbd813c3d42b0b153045a74e2587126ab8dfab1e"
+        },
+        "state": "evidence-ready",
+        "observedExceptionCount": 0,
+        "findings": [
+          {
+            "entryId": "cutoff-entry",
+            "servicePeriod": "2026-10",
+            "postingPeriod": "2026-10",
+            "anchor": "cutoff-L1",
+            "status": "aligned"
+          }
+        ],
+        "requiresHumanDecision": true
+      },
+      "subledgerEvidence": {
+        "check": "subledger-tie-out",
+        "projectId": "p-r109-close-5f152a84-97ce-46f5-8f3a-f1e77da640f2",
+        "period": "2026-10",
+        "controlGroup": "synthetic-control",
+        "currency": "USD",
+        "state": "evidence-ready",
+        "observedDifferences": 0,
+        "sourceRefs": {
+          "subledger": {
+            "artifactId": "16505b64-d77d-4417-a06e-a1339c4ce4ea",
+            "versionId": "38ac1538-36df-48df-898f-e993fd7bee2a",
+            "sha256": "951f1631aab406c6f2e267736daf30b8ed31366b7bd45f4a2ef0ed0460691bb5"
+          },
+          "generalLedger": {
+            "artifactId": "59810c02-61b5-43f9-afe7-1968a3020127",
+            "versionId": "7aaac7c2-3459-4faf-a883-bc8848400436",
+            "sha256": "90a9e4cea54e2b7e77c2331dc0cd93016e6e8a33837eabf388cc703b4852ba18"
+          }
+        },
+        "findings": [
+          {
+            "accountRef": "account",
+            "status": "matched",
+            "deltaMinor": "0",
+            "subledgerAnchor": "source-L1",
+            "generalLedgerAnchor": "source-L1"
+          }
+        ],
+        "requiresHumanDecision": true
+      },
+      "journalEvidence": {
+        "check": "journal-review",
+        "projectId": "p-r109-close-5f152a84-97ce-46f5-8f3a-f1e77da640f2",
+        "period": "2026-10",
+        "source": {
+          "artifactId": "59c00fc2-6b28-4a32-8828-027f1bbff46b",
+          "versionId": "7595fd2e-ffbd-4e74-88a7-eaf83712f204",
+          "sha256": "09a5648000ab60bbe5374906e29c603876252a949c4c928907762da7188bc69d"
+        },
+        "state": "evidence-ready",
+        "observedExceptions": 0,
+        "findings": [
+          {
+            "entryId": "journal-entry",
+            "status": "no-issue-recorded",
+            "journalAnchor": "journal-L1",
+            "reviewAnchor": "review-L1"
+          }
+        ],
+        "requiresHumanDecision": true
+      }
+    },
+    "artifactSha256": "204f95da4c1bba1220288e794c85ecdfaf7fd878b75830cea309c56e78821e80",
+    "readback": {
+      "trialRunId": "tr_fc951b0f-44ec-49ae-872c-395b54d1d4a2",
+      "status": "succeeded",
+      "trialRun": {
+        "trialRunId": "tr_fc951b0f-44ec-49ae-872c-395b54d1d4a2",
+        "versionId": "skill-version-113bb06c-4f1f-4df2-a5ea-8d358e54a61f",
+        "input": "{\"compatibility\":\"S084-finance-with-journal-v1\",\"projectId\":\"p-r109-close-5f152a84-97ce-46f5-8f3a-f1e77da640f2\",\"reconciliation\":{\"trialRunId\":\"tr_56f468ae-45fa-4f59-bba4-a12e2a7e96ac\",\"versionId\":\"skill-version-9c6fc33d-c4cf-40ff-a1bb-41968ebbec03\",\"sha256\":\"bb257f0e4b3c7098d19acf2e116e0851a919b4aa1b3ecc2a7fc6068bed1d97e9\"},\"bankControl\":{\"accountId\":\"synthetic-account\",\"bank\":{\"versionId\":\"d11be45c-a0e3-4d3c-a20d-5afa37fb5587\",\"sha256\":\"60588b316414a317a922aabf4d09b06b8ef9e647538b22fecfbb5a4b7646e2b2\",\"artifactId\":\"ed1ebb31-6185-40ba-842c-18f4946de46d\"},\"ledger\":{\"versionId\":\"8940908b-fe23-482a-a79e-8836e9efa968\",\"sha256\":\"41425c25bc9d201d2589b92edb56dca79fbbd408f418a33114c227039152e7be\",\"artifactId\":\"89e3b4ff-5e36-4bf9-8100-08d312208615\"}},\"cutoff\":{\"versionId\":\"c2b41f4f-439f-4a3e-b92b-49c0d978cc6b\",\"sha256\":\"3ed46e3c284dd9ed22b6473cbbd813c3d42b0b153045a74e2587126ab8dfab1e\",\"artifactId\":\"ebb8f4ab-d48d-4ec5-94d8-b09264802497\"},\"subledgerControl\":{\"controlGroup\":\"synthetic-control\",\"subledger\":{\"versionId\":\"38ac1538-36df-48df-898f-e993fd7bee2a\",\"sha256\":\"951f1631aab406c6f2e267736daf30b8ed31366b7bd45f4a2ef0ed0460691bb5\",\"artifactId\":\"16505b64-d77d-4417-a06e-a1339c4ce4ea\"},\"generalLedger\":{\"versionId\":\"7aaac7c2-3459-4faf-a883-bc8848400436\",\"sha256\":\"90a9e4cea54e2b7e77c2331dc0cd93016e6e8a33837eabf388cc703b4852ba18\",\"artifactId\":\"59810c02-61b5-43f9-afe7-1968a3020127\"}},\"journal\":{\"versionId\":\"7595fd2e-ffbd-4e74-88a7-eaf83712f204\",\"sha256\":\"09a5648000ab60bbe5374906e29c603876252a949c4c928907762da7188bc69d\",\"artifactId\":\"59c00fc2-6b28-4a32-8828-027f1bbff46b\"}}",
+        "output": "{\n  \"period\": \"2026-10\",\n  \"scope\": \"month-end-evidence-checklist\",\n  \"validation\": \"ready-for-human-review\",\n  \"requiresHumanDecision\": true,\n  \"summary\": \"All four control evidence checks are ready for human review.\",\n  \"checks\": [\n    {\n      \"check\": \"bank-reconciliation\",\n      \"state\": \"evidence-ready\",\n      \"currentEvidenceIds\": [\n        \"d11be45c-a0e3-4d3c-a20d-5afa37fb5587\",\n        \"8940908b-fe23-482a-a79e-8836e9efa968\"\n      ],\n      \"staleEvidenceIds\": [],\n      \"openExceptionCount\": 0,\n      \"proposedAction\": \"review-evidence\"\n    },\n    {\n      \"check\": \"subledger-tie-out\",\n      \"state\": \"evidence-ready\",\n      \"currentEvidenceIds\": [\n        \"38ac1538-36df-48df-898f-e993fd7bee2a\",\n        \"7aaac7c2-3459-4faf-a883-bc8848400436\"\n      ],\n      \"staleEvidenceIds\": [],\n      \"openExceptionCount\": 0,\n      \"proposedAction\": \"review-evidence\"\n    },\n    {\n      \"check\": \"cutoff-review\",\n      \"state\": \"evidence-ready\",\n      \"currentEvidenceIds\": [\n        \"c2b41f4f-439f-4a3e-b92b-49c0d978cc6b\"\n      ],\n      \"staleEvidenceIds\": [],\n      \"openExceptionCount\": 0,\n      \"proposedAction\": \"review-evidence\"\n    },\n    {\n      \"check\": \"journal-review\",\n      \"state\": \"evidence-ready\",\n      \"currentEvidenceIds\": [\n        \"7595fd2e-ffbd-4e74-88a7-eaf83712f204\"\n      ],\n      \"staleEvidenceIds\": [],\n      \"openExceptionCount\": 0,\n      \"proposedAction\": \"review-evidence\"\n    }\n  ],\n  \"riskFlags\": [],\n  \"financeEvidence\": {\n    \"receipt\": {\n      \"trialRunId\": \"tr_56f468ae-45fa-4f59-bba4-a12e2a7e96ac\",\n      \"versionId\": \"skill-version-9c6fc33d-c4cf-40ff-a1bb-41968ebbec03\",\n      \"sha256\": \"bb257f0e4b3c7098d19acf2e116e0851a919b4aa1b3ecc2a7fc6068bed1d97e9\"\n    },\n    \"reconciliationStatus\": \"pass\",\n    \"exceptionCount\": 0,\n    \"underlyingSources\": {\n      \"pbc\": {\n        \"artifactId\": \"45efbc32-073d-4b94-88ea-74574c59e2bb\",\n        \"versionId\": \"641961d4-59a8-494c-b7ae-93be3973340b\",\n        \"sha256\": \"606278fc30a3028f484241a57ef571944354b4272ee79e9ee51f889779494fc6\"\n      },\n      \"ledger\": {\n        \"artifactId\": \"b2cd8bd0-4583-401f-bebe-e6fb8b322674\",\n        \"versionId\": \"8cbe0aa5-cf49-4e98-8c40-519ee9aaf6e2\",\n        \"sha256\": \"3b1318cda86e3adb340e3399db398b55dfb31788276ec5c07133d8973e394726\"\n      }\n    }\n  },\n  \"bankEvidence\": {\n    \"check\": \"bank-reconciliation\",\n    \"projectId\": \"p-r109-close-5f152a84-97ce-46f5-8f3a-f1e77da640f2\",\n    \"accountId\": \"synthetic-account\",\n    \"period\": \"2026-10\",\n    \"currency\": \"USD\",\n    \"state\": \"evidence-ready\",\n    \"deltaMinor\": \"0\",\n    \"sourceRefs\": {\n      \"bank\": {\n        \"artifactId\": \"ed1ebb31-6185-40ba-842c-18f4946de46d\",\n        \"versionId\": \"d11be45c-a0e3-4d3c-a20d-5afa37fb5587\",\n        \"sha256\": \"60588b316414a317a922aabf4d09b06b8ef9e647538b22fecfbb5a4b7646e2b2\",\n        \"anchor\": \"bank-L1\"\n      },\n      \"ledger\": {\n        \"artifactId\": \"89e3b4ff-5e36-4bf9-8100-08d312208615\",\n        \"versionId\": \"8940908b-fe23-482a-a79e-8836e9efa968\",\n        \"sha256\": \"41425c25bc9d201d2589b92edb56dca79fbbd408f418a33114c227039152e7be\",\n        \"anchor\": \"cash-L1\"\n      }\n    },\n    \"requiresHumanDecision\": true\n  },\n  \"cutoffEvidence\": {\n    \"check\": \"cutoff-review\",\n    \"projectId\": \"p-r109-close-5f152a84-97ce-46f5-8f3a-f1e77da640f2\",\n    \"period\": \"2026-10\",\n    \"source\": {\n      \"artifactId\": \"ebb8f4ab-d48d-4ec5-94d8-b09264802497\",\n      \"versionId\": \"c2b41f4f-439f-4a3e-b92b-49c0d978cc6b\",\n      \"sha256\": \"3ed46e3c284dd9ed22b6473cbbd813c3d42b0b153045a74e2587126ab8dfab1e\"\n    },\n    \"state\": \"evidence-ready\",\n    \"observedExceptionCount\": 0,\n    \"findings\": [\n      {\n        \"entryId\": \"cutoff-entry\",\n        \"servicePeriod\": \"2026-10\",\n        \"postingPeriod\": \"2026-10\",\n        \"anchor\": \"cutoff-L1\",\n        \"status\": \"aligned\"\n      }\n    ],\n    \"requiresHumanDecision\": true\n  },\n  \"subledgerEvidence\": {\n    \"check\": \"subledger-tie-out\",\n    \"projectId\": \"p-r109-close-5f152a84-97ce-46f5-8f3a-f1e77da640f2\",\n    \"period\": \"2026-10\",\n    \"controlGroup\": \"synthetic-control\",\n    \"currency\": \"USD\",\n    \"state\": \"evidence-ready\",\n    \"observedDifferences\": 0,\n    \"sourceRefs\": {\n      \"subledger\": {\n        \"artifactId\": \"16505b64-d77d-4417-a06e-a1339c4ce4ea\",\n        \"versionId\": \"38ac1538-36df-48df-898f-e993fd7bee2a\",\n        \"sha256\": \"951f1631aab406c6f2e267736daf30b8ed31366b7bd45f4a2ef0ed0460691bb5\"\n      },\n      \"generalLedger\": {\n        \"artifactId\": \"59810c02-61b5-43f9-afe7-1968a3020127\",\n        \"versionId\": \"7aaac7c2-3459-4faf-a883-bc8848400436\",\n        \"sha256\": \"90a9e4cea54e2b7e77c2331dc0cd93016e6e8a33837eabf388cc703b4852ba18\"\n      }\n    },\n    \"findings\": [\n      {\n        \"accountRef\": \"account\",\n        \"status\": \"matched\",\n        \"deltaMinor\": \"0\",\n        \"subledgerAnchor\": \"source-L1\",\n        \"generalLedgerAnchor\": \"source-L1\"\n      }\n    ],\n    \"requiresHumanDecision\": true\n  },\n  \"journalEvidence\": {\n    \"check\": \"journal-review\",\n    \"projectId\": \"p-r109-close-5f152a84-97ce-46f5-8f3a-f1e77da640f2\",\n    \"period\": \"2026-10\",\n    \"source\": {\n      \"artifactId\": \"59c00fc2-6b28-4a32-8828-027f1bbff46b\",\n      \"versionId\": \"7595fd2e-ffbd-4e74-88a7-eaf83712f204\",\n      \"sha256\": \"09a5648000ab60bbe5374906e29c603876252a949c4c928907762da7188bc69d\"\n    },\n    \"state\": \"evidence-ready\",\n    \"observedExceptions\": 0,\n    \"findings\": [\n      {\n        \"entryId\": \"journal-entry\",\n        \"status\": \"no-issue-recorded\",\n        \"journalAnchor\": \"journal-L1\",\n        \"reviewAnchor\": \"review-L1\"\n      }\n    ],\n    \"requiresHumanDecision\": true\n  }\n}",
+        "durationMs": 283,
+        "tokens": 0,
+        "hitDataScope": [],
+        "artifacts": [
+          {
+            "name": "month-end-checklist-draft.json",
+            "mime": "application/octet-stream",
+            "sizeBytes": 4299,
+            "objectKey": "skill-trial-runs/tr_fc951b0f-44ec-49ae-872c-395b54d1d4a2/month-end-checklist-draft.json"
+          }
+        ],
+        "attempts": 1
+      },
+      "failure": null
+    },
+    "otherActor": 404,
+    "projectRevoked": 404,
+    "journalRolled": 404
+  },
+  "sandboxPaths": [
+    "scripts/reconcile.cjs",
+    "scripts/prepare.cjs",
+    "scripts/prepare.cjs",
+    "scripts/prepare.cjs"
+  ],
+  "modelCalls": 0
+}

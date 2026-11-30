@@ -2,8 +2,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { BoundMonthEndCloseOutput } from "@repo/contracts/month-end-close-candidate";
-import { addOrgMember, addProjectMember, ensureDatabase, migrateOnce, resetOrgs, seedOrg } from "../support/db";
+import { BoundMonthEndCloseOutput, JournalMonthEndCloseOutput } from "@repo/contracts/month-end-close-candidate";
+import { addOrgMember, addProjectMember, asApp, ensureDatabase, migrateOnce, resetOrgs, seedOrg } from "../support/db";
 import { importWorkPack } from "../work-skill/support/catalog-fixture";
 import { ARTIFACT_REPOSITORY, OBJECT_STORE, type ArtifactRepository, type ObjectStore } from "../../src/application/artifact/ports";
 import { AGENT_RUN_STORE, type AgentRunStore } from "../../src/application/agent-run/ports";
@@ -16,6 +16,8 @@ import { PROJECT_SOURCE_BYTES } from "../../src/application/skill/prepare-eviden
 import type { CurrentProjectSourceBytes } from "../../src/application/work-content/project-source-reader";
 
 
+import { SkillTrialRunController } from "../../src/interface/controllers/skill-trial-run.controller";
+
 const orgId = toOrgId("r109-close-" + randomUUID());
 const projectId = "p-" + orgId;
 const actor = { orgId, projectId, userId: "member" };
@@ -24,6 +26,11 @@ let app: Awaited<ReturnType<typeof import("../../src/main")["createApp"]>>;
 let base: string;
 let financeVersionId: string;
 let closeVersionId: string;
+let journalVersionId: string;
+const syntheticTrialProject = {
+  resolveProject: async ({ orgId: org, userId }: Pick<typeof actor, "orgId" | "userId">) =>
+    org === orgId && userId === actor.userId ? projectId : null,
+};
 
 beforeAll(async () => {
   await ensureDatabase();
@@ -37,6 +44,7 @@ beforeAll(async () => {
     KERNEL_SKILL_TRIALRUN_AUTOSTART: "0", SKILL_STARTER_PACK_ROOT: resolve("../../skills/starter-packs"),
   });
   app = await (await import("../../src/main")).createApp();
+  Object.assign(app.get(SkillTrialRunController), { syntheticTrialProject });
   await app.listen(0, "127.0.0.1");
   base = await app.getUrl();
   const principal = `admin:${orgId}`;
@@ -46,6 +54,9 @@ beforeAll(async () => {
   expect(close.versionIds).toHaveLength(1);
   [financeVersionId] = finance.versionIds as [string];
   [closeVersionId] = close.versionIds as [string];
+  const journal = await importWorkPack(base, principal, "work-month-end-close", "0.6.0");
+  expect(journal.versionIds).toHaveLength(1);
+  [journalVersionId] = journal.versionIds as [string];
 }, 120_000);
 
 afterAll(async () => {
@@ -64,6 +75,10 @@ it("uses a stored current reconciliation and withholds S084 output if it becomes
   const [close] = await runs.readPinnedSkills(orgId, [closeVersionId]);
   expect(finance?.content).toContain("version: 3.0.0");
   expect(close?.content).toContain("version: 0.2.0");
+  const [journal] = await runs.readPinnedSkills(orgId, [journalVersionId]);
+  expect(journal?.content).toContain("version: 0.6.0");
+  const journalMethod = journal?.package?.files.find(file => file.path === "scripts/prepare.cjs");
+  expect(journalMethod).toBeDefined();
   const financeMethod = finance?.package?.files.find(file => file.path === "scripts/reconcile.cjs");
   const closeMethod = close?.package?.files.find(file => file.path === "scripts/prepare.cjs");
   expect(financeMethod).toBeDefined();
@@ -89,13 +104,13 @@ it("uses a stored current reconciliation and withholds S084 output if it becomes
   };
   const sandboxPaths: string[] = [];
   let modelCalls = 0;
-  const tick = (afterSandbox?: () => Promise<unknown>) => executeQueuedTrialRuns({
-    store, objects, runs, projectSources: sources,
+  const tick = (afterSandbox?: () => Promise<unknown>, expectedCloseMethod = closeMethod) => executeQueuedTrialRuns({
+    store, objects, runs, projectSources: sources, syntheticTrialProject,
     model: { complete: async () => { modelCalls++; throw new Error("Unexpected model call"); } },
     sandbox: { run: async call => {
       const file = call.inputFiles?.find(item => item.name === "scripts/reconcile.cjs" || item.name === "scripts/prepare.cjs");
       expect(file).toBeDefined();
-      expect(file?.contentBase64).toBe(file?.name === "scripts/reconcile.cjs" ? financeMethod?.contentBase64 : closeMethod?.contentBase64);
+      expect(file?.contentBase64).toBe(file?.name === "scripts/reconcile.cjs" ? financeMethod?.contentBase64 : expectedCloseMethod?.contentBase64);
       sandboxPaths.push(file!.name);
       const result = await executeScript(call);
       await afterSandbox?.();
@@ -145,12 +160,73 @@ it("uses a stored current reconciliation and withholds S084 output if it becomes
   expect(await (await receipt(id)).json()).toEqual(readback);
   expect((await receipt(id, "other")).status).toBe(404);
 
+  const bankScope = { ...scope, projectId, accountId: "synthetic-account",
+    adjustedBalanceMinor: "9007199254740993", unresolvedCount: 0 };
+  const controlGroup = "synthetic-control";
+  const subledgerScope = { ...scope, projectId, controlGroup,
+    rows: [{ accountRef: "account", totalMinor: "9007199254740993", anchor: "source-L1" }] };
+  const journalSource = { syntheticOnly: true, period: scope.period, projectId, kind: "monthly-journal-review-register",
+    coverage: "complete-synthetic-sample", rows: [
+      { entryId: "journal-entry", preparerRef: "p", anchor: "journal-L1",
+        review: { reviewerRef: "r", result: "no-issue-recorded", anchor: "review-L1" } },
+    ],
+  };
+  const [bank, cash, cutoff, sub, gen, journalRegister] = await Promise.all([
+    upload({ ...bankScope, kind: "bank-closing-summary", anchor: "bank-L1" }),
+    upload({ ...bankScope, kind: "ledger-cash-summary", anchor: "cash-L1" }),
+    upload({ projectId, syntheticOnly: true, period: scope.period, kind: "monthly-cutoff-observations",
+      coverage: "complete-synthetic-sample", rows: [
+        { entryId: "cutoff-entry", serviceDate: "2026-10-31", postingPeriod: scope.period, anchor: "cutoff-L1" },
+      ] }),
+    upload({ ...subledgerScope, kind: "subledger-totals" }),
+    upload({ ...subledgerScope, kind: "general-ledger-control-totals" }),
+    upload(journalSource),
+  ]);
+  const fullRef = (file: typeof pbcFile) => ({ ...ref(file), artifactId: file.artifactId });
+  const journalRequest = {
+    ...request, compatibility: "S084-finance-with-journal-v1",
+    bankControl: { accountId: bankScope.accountId, bank: fullRef(bank), ledger: fullRef(cash) },
+    cutoff: fullRef(cutoff), subledgerControl: { controlGroup, subledger: fullRef(sub), generalLedger: fullRef(gen) },
+    journal: fullRef(journalRegister),
+  };
+  const journalTrialId = await accept(journalVersionId, journalRequest);
+  expect(await tick(undefined, journalMethod!)).toBe(1);
+  const journalRow = await get(journalTrialId);
+  expect(journalRow?.status, journalRow?.failureStderr ?? "").toBe("succeeded");
+  const journalBytes = await objects.get(journalRow!.artifacts[0]!.objectKey);
+  expect(journalBytes).toBeTruthy();
+  const journalOutput = JournalMonthEndCloseOutput.parse(JSON.parse(Buffer.from(journalBytes!).toString("utf8")));
+  expect(journalOutput).toMatchObject({
+    validation: "ready-for-human-review", requiresHumanDecision: true,
+    journalEvidence: { source: fullRef(journalRegister), findings: [{ reviewAnchor: "review-L1" }] },
+  });
+  expect(journalOutput.checks.map(check => check.state)).toEqual(Array(4).fill("evidence-ready"));
+  const getJournal = async (user = actor.userId) => receipt(journalTrialId, user);
+  const allowed = await getJournal();
+  expect(allowed.status).toBe(200);
+  const journalReadback = await allowed.json();
+  expect(JSON.parse(journalReadback.trialRun.output)).toEqual(journalOutput);
+  const otherActor = (await getJournal("other")).status;
+  expect(otherActor).toBe(404);
+  await asApp(orgId, async client => {
+    const deleted = await client.query("DELETE FROM project_memberships WHERE org_id=$1 AND project_id=$2 AND user_id=$3",
+      [orgId, projectId, actor.userId]);
+    expect(deleted.rowCount).toBe(1);
+  });
+  const projectRevoked = (await getJournal()).status;
+  expect(projectRevoked).toBe(404);
+  await addProjectMember(orgId, projectId, actor.userId, "member", null);
+  expect((await getJournal()).status).toBe(200);
+  await upload({ ...journalSource, rows: [] }, journalRegister.artifactId);
+  const journalRolled = (await getJournal()).status;
+  expect(journalRolled).toBe(404);
+
   const staleId = await accept(closeVersionId, request);
   await tick(() => upload({ ...ledger, rows: [{ ...row, amountMinorUnits: "130" }] }, ledgerFile.artifactId));
   const stale = await get(staleId);
   expect(stale).toMatchObject({ status: "failed", failureCode: "DEPENDENCY_UNAVAILABLE", artifacts: [] });
   expect((await send(closeVersionId, actor.userId, request)).status).toBe(404);
-  expect(sandboxPaths).toEqual(["scripts/reconcile.cjs", "scripts/prepare.cjs", "scripts/prepare.cjs"]);
+  expect(sandboxPaths).toEqual(["scripts/reconcile.cjs", "scripts/prepare.cjs", "scripts/prepare.cjs", "scripts/prepare.cjs"]);
   expect(modelCalls).toBe(0);
 
   if (process.env.WORK_STACK_S084_HTTP_EVIDENCE) {
@@ -158,6 +234,8 @@ it("uses a stored current reconciliation and withholds S084 output if it becomes
       financeId, financeVersionId, id, closeVersionId, staleId, denied,
       sourceMethodDigest: financeMethod?.digest, closeMethodDigest: closeMethod?.digest,
       output, readback, artifactSha256: digest(bytes!), staleCode: stale?.failureCode, staleArtifacts: stale?.artifacts,
+      journal: { journalTrialId, journalVersionId, output: journalOutput, artifactSha256: digest(journalBytes!),
+        readback: journalReadback, otherActor, projectRevoked, journalRolled },
       sandboxPaths, modelCalls,
     }, null, 2) + "\n");
   }
