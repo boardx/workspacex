@@ -2,6 +2,9 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { expect, it, vi } from "vitest";
+import { TaskGatesPrivateChatInput } from "@repo/contracts/task-gates-source-candidate";
+import { StandardContextService } from "../../src/application/agent-run/standard-context-tools";
+import type { ToolAuthoritySnapshot } from "../../src/application/agent-run/tool-execution-authority";
 import type { PinnedSkillContent } from "../../src/application/agent-run/ports";
 import type { IdentityRepository } from "../../src/application/identity/ports";
 import type { SkillTrialRunStore, TrialRunRow } from "../../src/application/skill/trial-run-async-ports";
@@ -231,4 +234,72 @@ it("does not retry failed stages or place a successor after producer failure", a
   });
   expect(downstream.rows.size).toBe(2);
   expect(downstream.kick).toHaveBeenCalledTimes(2);
+});
+
+function progressAccess(f: ReturnType<typeof fixture>, patch: Partial<ToolAuthoritySnapshot> = {}) {
+  const snapshot: ToolAuthoritySnapshot = {
+    active: true, leaseValid: true, cancelRequested: false, attemptId: "read-run:1",
+    skillVersionIds: scope.authorizedVersionIds, allowedTools: ["wx_task_gates_draft_read"], ...patch,
+  };
+  const requestedSnapshot = vi.fn();
+  const service = new StandardContextService(undefined as never, undefined as never, undefined as never,
+    undefined, undefined, undefined, {
+      sources: f.deps.sources, store: f.deps.store, runs: f.deps.runs, objects: f.deps.objects,
+      authorityReader: { withSnapshot: async (context, read) => { requestedSnapshot(context); return read(snapshot); } },
+    });
+  const actor = { orgId, userId, projectId, threadId: "private-thread",
+    modelRequestAccounting: { orgId, runId: "read-run", attemptId: "read-run:1", leaseEpoch: 1 } };
+  return { service, requestedSnapshot, actor };
+}
+
+it("reports authorized W002 checkpoint progress through the existing private tool and never advances it", async () => {
+  const f = fixture();
+  const chain = w002TrialComposition(f.deps, scope);
+  const checkpoint = await chain.begin(notesRequest);
+  const { service, actor, requestedSnapshot } = progressAccess(f);
+  const read = () => service.taskGatesDraft(actor, { progress: checkpoint }, true);
+  expect(await read()).toEqual({ status: "progress", stage: "notes", state: "queued" });
+  expect(f.kick).toHaveBeenCalledTimes(1);
+  expect(f.rows.size).toBe(1);
+
+  const parsedNotes = extract({ materialKind: "notes", source, text });
+  f.complete(checkpoint.notesTrialId, "meeting-notes-draft.json", parsedNotes);
+  expect(await read()).toEqual({ status: "progress", stage: "gates", state: "not-queued" });
+  expect(f.rows.size).toBe(1);
+  expect(f.kick).toHaveBeenCalledTimes(1);
+
+  const queued = await chain.resume(checkpoint);
+  expect(await read()).toEqual({ status: "progress", stage: "gates", state: "queued" });
+  const { meetingReceipt } = JSON.parse(f.rows.get(queued.trialRunId)!.sampleInput);
+  const bytes = f.complete(queued.trialRunId, "task-gates-draft.json", prepare({ meetingReceipt, notes: parsedNotes }));
+  expect(await read()).toEqual({ status: "progress", stage: "gates", state: "pending-human-review" });
+  expect(await service.taskGatesDraft(actor, {
+    trialRunId: queued.trialRunId, versionId: gatesVersionId, expectedSha256: hash(bytes),
+  }, true)).toMatchObject({ status: "read" });
+  expect(f.enqueue).toHaveBeenCalledTimes(2);
+  expect(f.kick).toHaveBeenCalledTimes(2);
+  expect(requestedSnapshot).toHaveBeenCalledWith({
+    orgId, parentRunId: "read-run", attemptId: "read-run:1", leaseEpoch: 1, toolName: "wx_task_gates_draft_read",
+  });
+});
+
+it("rejects non-private callers, stale scopes, incompatible pins, stale notes, and mixed input", async () => {
+  const f = fixture();
+  const checkpoint = await w002TrialComposition(f.deps, scope).begin(notesRequest);
+  const original = progressAccess(f);
+  const read = (access: ReturnType<typeof progressAccess>, actor = access.actor, authorOnly = true) =>
+    access.service.taskGatesDraft(actor, { progress: checkpoint }, authorOnly);
+  expect(await read(original, original.actor, false)).toEqual({ status: "unavailable" });
+  expect(original.requestedSnapshot).not.toHaveBeenCalled();
+  expect(await read(original, { ...original.actor, userId: "other-author" })).toEqual({ status: "unavailable" });
+  expect(await read(original, { ...original.actor, projectId: "other-project" })).toEqual({ status: "unavailable" });
+  expect(await read(progressAccess(f, { attemptId: "old-attempt" }))).toEqual({ status: "unavailable" });
+  expect(await read(progressAccess(f, { skillVersionIds: [notesVersionId] }))).toEqual({ status: "unavailable" });
+  f.readCurrentBytes.mockRejectedValueOnce(new Error("source changed"));
+  expect(await read(original)).toEqual({ status: "unavailable" });
+  expect(TaskGatesPrivateChatInput.safeParse({ progress: checkpoint }).success).toBe(true);
+  expect(TaskGatesPrivateChatInput.safeParse({ progress: checkpoint, versionId: gatesVersionId }).success).toBe(false);
+  expect(TaskGatesPrivateChatInput.safeParse({}).success).toBe(false);
+  expect(f.enqueue).toHaveBeenCalledTimes(1);
+  expect(f.kick).toHaveBeenCalledTimes(1);
 });

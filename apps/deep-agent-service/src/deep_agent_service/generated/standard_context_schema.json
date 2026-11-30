@@ -518,29 +518,61 @@
             "const": "wx_task_gates_draft_read"
           },
           "toolArgs": {
-            "type": "object",
-            "properties": {
-              "trialRunId": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 80
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "trialRunId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "versionId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "expectedSha256": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  }
+                },
+                "required": [
+                  "trialRunId",
+                  "versionId",
+                  "expectedSha256"
+                ],
+                "additionalProperties": false
               },
-              "versionId": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 80
-              },
-              "expectedSha256": {
-                "type": "string",
-                "pattern": "^[0-9a-f]{64}$"
+              {
+                "type": "object",
+                "properties": {
+                  "progress": {
+                    "type": "object",
+                    "properties": {
+                      "requestId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "notesTrialId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                      }
+                    },
+                    "required": [
+                      "requestId",
+                      "notesTrialId"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "progress"
+                ],
+                "additionalProperties": false
               }
-            },
-            "required": [
-              "trialRunId",
-              "versionId",
-              "expectedSha256"
-            ],
-            "additionalProperties": false
+            ]
           }
         },
         "required": [
@@ -3270,106 +3302,55 @@
           "expectedSha256": {
             "type": "string",
             "pattern": "^[0-9a-f]{64}$"
+          },
+          "progress": {
+            "type": "object",
+            "properties": {
+              "requestId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "notesTrialId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              }
+            },
+            "required": [
+              "requestId",
+              "notesTrialId"
+            ],
+            "additionalProperties": false
           }
         },
-        "required": [
-          "trialRunId",
-          "versionId",
-          "expectedSha256"
-        ],
         "additionalProperties": false,
         "$schema": "http://json-schema.org/draft-07/schema#"
       },
       "output": {
         "anyOf": [
           {
-            "type": "object",
-            "properties": {
-              "status": {
-                "type": "string",
-                "const": "unavailable"
-              }
-            },
-            "required": [
-              "status"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "status": {
-                "type": "string",
-                "const": "read"
-              },
-              "receipt": {
+            "anyOf": [
+              {
                 "type": "object",
                 "properties": {
-                  "trialRunId": {
+                  "status": {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 80
-                  },
-                  "versionId": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 80
-                  },
-                  "expectedSha256": {
-                    "type": "string",
-                    "pattern": "^[0-9a-f]{64}$"
+                    "const": "unavailable"
                   }
                 },
                 "required": [
-                  "trialRunId",
-                  "versionId",
-                  "expectedSha256"
+                  "status"
                 ],
                 "additionalProperties": false
               },
-              "draft": {
+              {
                 "type": "object",
                 "properties": {
-                  "scope": {
-                    "type": "string",
-                    "const": "decision-gates-only"
-                  },
                   "status": {
                     "type": "string",
-                    "const": "pending-human-review"
+                    "const": "read"
                   },
-                  "source": {
-                    "type": "object",
-                    "properties": {
-                      "versionId": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 80
-                      },
-                      "sha256": {
-                        "type": "string",
-                        "pattern": "^[0-9a-f]{64}$"
-                      },
-                      "projectId": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 80
-                      },
-                      "artifactId": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 80
-                      }
-                    },
-                    "required": [
-                      "versionId",
-                      "sha256",
-                      "projectId",
-                      "artifactId"
-                    ],
-                    "additionalProperties": false
-                  },
-                  "meetingReceipt": {
+                  "receipt": {
                     "type": "object",
                     "properties": {
                       "trialRunId": {
@@ -3394,206 +3375,307 @@
                     ],
                     "additionalProperties": false
                   },
-                  "candidates": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "candidateId": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 80
+                  "draft": {
+                    "type": "object",
+                    "properties": {
+                      "scope": {
+                        "type": "string",
+                        "const": "decision-gates-only"
+                      },
+                      "status": {
+                        "type": "string",
+                        "const": "pending-human-review"
+                      },
+                      "source": {
+                        "type": "object",
+                        "properties": {
+                          "versionId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 80
+                          },
+                          "sha256": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
+                          },
+                          "projectId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 80
+                          },
+                          "artifactId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 80
+                          }
                         },
-                        "evidenceId": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 80
+                        "required": [
+                          "versionId",
+                          "sha256",
+                          "projectId",
+                          "artifactId"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "meetingReceipt": {
+                        "type": "object",
+                        "properties": {
+                          "trialRunId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 80
+                          },
+                          "versionId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 80
+                          },
+                          "expectedSha256": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
+                          }
                         },
-                        "deliverable": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 500
-                        },
-                        "relatedDecisionId": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 80
-                        },
-                        "dueAsStated": {
-                          "anyOf": [
-                            {
-                              "type": "string",
-                              "minLength": 1,
-                              "maxLength": 500
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "decisionGate": {
-                          "type": "string",
-                          "enum": [
-                            "clear",
-                            "not-linked",
-                            "awaiting-condition",
-                            "awaiting-decision"
-                          ]
-                        },
-                        "requiresConfirmation": {
-                          "type": "boolean",
-                          "const": true
-                        },
-                        "precondition": {
-                          "anyOf": [
-                            {
-                              "type": "string",
-                              "minLength": 1,
-                              "maxLength": 500
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "reviveWhen": {
-                          "anyOf": [
-                            {
-                              "type": "string",
-                              "minLength": 1,
-                              "maxLength": 500
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "evidence": {
+                        "required": [
+                          "trialRunId",
+                          "versionId",
+                          "expectedSha256"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "candidates": {
+                        "type": "array",
+                        "items": {
                           "type": "object",
                           "properties": {
-                            "kind": {
-                              "type": "string",
-                              "const": "notes-line"
-                            },
-                            "id": {
+                            "candidateId": {
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 80
                             },
-                            "quote": {
+                            "evidenceId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 80
+                            },
+                            "deliverable": {
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 500
+                            },
+                            "relatedDecisionId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 80
+                            },
+                            "dueAsStated": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 500
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "decisionGate": {
+                              "type": "string",
+                              "enum": [
+                                "clear",
+                                "not-linked",
+                                "awaiting-condition",
+                                "awaiting-decision"
+                              ]
+                            },
+                            "requiresConfirmation": {
+                              "type": "boolean",
+                              "const": true
+                            },
+                            "precondition": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 500
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "reviveWhen": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 500
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "evidence": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "notes-line"
+                                },
+                                "id": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80
+                                },
+                                "quote": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 500
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "id",
+                                "quote"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
-                            "kind",
-                            "id",
-                            "quote"
+                            "candidateId",
+                            "evidenceId",
+                            "deliverable",
+                            "dueAsStated",
+                            "decisionGate",
+                            "requiresConfirmation",
+                            "precondition",
+                            "reviveWhen",
+                            "evidence"
                           ],
                           "additionalProperties": false
                         }
                       },
-                      "required": [
-                        "candidateId",
-                        "evidenceId",
-                        "deliverable",
-                        "dueAsStated",
-                        "decisionGate",
-                        "requiresConfirmation",
-                        "precondition",
-                        "reviveWhen",
-                        "evidence"
-                      ],
-                      "additionalProperties": false
-                    }
-                  },
-                  "excluded": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "candidateId": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 80
-                        },
-                        "evidenceId": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 80
-                        },
-                        "reason": {
-                          "type": "string",
-                          "enum": [
-                            "decision-superseded",
-                            "decision-rejected"
-                          ]
-                        },
-                        "supersededBy": {
-                          "anyOf": [
-                            {
-                              "type": "string",
-                              "minLength": 1,
-                              "maxLength": 80
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "evidence": {
+                      "excluded": {
+                        "type": "array",
+                        "items": {
                           "type": "object",
                           "properties": {
-                            "kind": {
-                              "type": "string",
-                              "const": "notes-line"
-                            },
-                            "id": {
+                            "candidateId": {
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 80
                             },
-                            "quote": {
+                            "evidenceId": {
                               "type": "string",
                               "minLength": 1,
-                              "maxLength": 500
+                              "maxLength": 80
+                            },
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "decision-superseded",
+                                "decision-rejected"
+                              ]
+                            },
+                            "supersededBy": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "evidence": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "notes-line"
+                                },
+                                "id": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80
+                                },
+                                "quote": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 500
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "id",
+                                "quote"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
-                            "kind",
-                            "id",
-                            "quote"
+                            "candidateId",
+                            "evidenceId",
+                            "reason",
+                            "supersededBy",
+                            "evidence"
                           ],
                           "additionalProperties": false
                         }
-                      },
-                      "required": [
-                        "candidateId",
-                        "evidenceId",
-                        "reason",
-                        "supersededBy",
-                        "evidence"
-                      ],
-                      "additionalProperties": false
-                    }
+                      }
+                    },
+                    "required": [
+                      "scope",
+                      "status",
+                      "source",
+                      "meetingReceipt",
+                      "candidates",
+                      "excluded"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [
-                  "scope",
                   "status",
-                  "source",
-                  "meetingReceipt",
-                  "candidates",
-                  "excluded"
+                  "receipt",
+                  "draft"
                 ],
                 "additionalProperties": false
+              }
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "const": "progress"
+              },
+              "stage": {
+                "type": "string",
+                "enum": [
+                  "notes",
+                  "gates"
+                ]
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "not-queued",
+                  "queued",
+                  "running",
+                  "failed",
+                  "pending-human-review"
+                ]
               }
             },
             "required": [
               "status",
-              "receipt",
-              "draft"
+              "stage",
+              "state"
             ],
             "additionalProperties": false
           }

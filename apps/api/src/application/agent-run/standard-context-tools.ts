@@ -1,4 +1,6 @@
 import { readCurrentDocumentReviewDraft } from "../skill/prepare-document-review-trial";
+import { TaskGatesDraftReadInput } from "@repo/contracts/task-gates-source-candidate";
+import { readW002TrialProgress, type W002ProgressAuthority } from "../work-content/read-w002-trial-progress";
 import { readCurrentTaskGatesDraft } from "../skill/prepare-task-gates-source-trial";
 import { readCurrentDecisionScreenDraft } from "../skill/prepare-decision-screen-trial";
 import { readCurrentProcessMapDraft } from "../skill/prepare-process-map-trial";
@@ -22,7 +24,7 @@ export interface StandardKnowledgeSource {
 }
 export const STANDARD_CONTEXT_SERVICE=Symbol('StandardContextService');
 export class StandardContextService {
- constructor(private lists:ListProjectsDeps,private overview:GetProjectOverviewDeps,private knowledge:StandardKnowledgeSource, private board?: Parameters<typeof readActionItemStatusSnapshot>[0], private processInspector?: ProcessInputInspector, private projectSources?: ProjectSourceReader, private savedTrials?: Parameters<typeof readCurrentSynthesisGaps>[0]){}
+ constructor(private lists:ListProjectsDeps,private overview:GetProjectOverviewDeps,private knowledge:StandardKnowledgeSource, private board?: Parameters<typeof readActionItemStatusSnapshot>[0], private processInspector?: ProcessInputInspector, private projectSources?: ProjectSourceReader, private savedTrials?: Parameters<typeof readCurrentSynthesisGaps>[0] & { authorityReader?: W002ProgressAuthority }){}
  async projects(actor:TrustedContextActor,input:z.infer<typeof C.wx_project_list.input>){
   const projects=await listProjects(this.lists,{orgId:actor.orgId,actorId:actor.userId});
   return ProjectListOutput.parse({projects:input.query?projects.filter(p=>p.name.toLowerCase().includes(input.query!.toLowerCase())):projects,observedAt:new Date().toISOString()});
@@ -37,7 +39,18 @@ export class StandardContextService {
  }
  async taskGatesDraft(actor: TrustedContextActor, input: z.infer<typeof C.wx_task_gates_draft_read.input>, authorOnly: boolean) {
   if (!authorOnly || !actor.projectId || !this.savedTrials) return { status: "unavailable" } as const;
-  return await readCurrentTaskGatesDraft(this.savedTrials, { ...actor, projectId: actor.projectId }, input)
+  const scopedActor = { ...actor, projectId: actor.projectId };
+  if (input.progress) {
+   const authorityReader = this.savedTrials.authorityReader;
+   const run = actor.modelRequestAccounting;
+   if (!authorityReader || !run || run.orgId !== actor.orgId) return { status: "unavailable" } as const;
+   return await readW002TrialProgress({ ...this.savedTrials, authorityReader }, scopedActor, {
+    orgId: actor.orgId, parentRunId: run.runId, attemptId: run.attemptId, leaseEpoch: run.leaseEpoch,
+   }, input.progress) ?? { status: "unavailable" } as const;
+  }
+  const receipt = TaskGatesDraftReadInput.safeParse(input);
+  if (!receipt.success) return { status: "unavailable" } as const;
+  return await readCurrentTaskGatesDraft(this.savedTrials, scopedActor, receipt.data)
     ?? { status: "unavailable" } as const;
  }
  async decisionScreenDraft(actor: TrustedContextActor, input: z.infer<typeof C.wx_decision_screen_draft_read.input>, authorOnly: boolean) {

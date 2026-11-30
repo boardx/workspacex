@@ -78,3 +78,30 @@ def test_organization_index_scope_and_canonical_segment_citation(monkeypatch):
  assert asyncio.run(web._invoke('wx_knowledge_search',{'query':'evidence','scope':'organization-index'},runtime()))==result
  assert seen[0]['toolArgs']['scope']=='organization-index'
  assert seen[0]['orgId']=='org'
+
+
+def test_w002_private_progress_and_legacy_receipt_use_the_same_read_tool(monkeypatch):
+    progress = {"progress": {
+        "requestId": "123e4567-e89b-42d3-a456-426614174000", "notesTrialId": "notes-trial",
+    }}
+    receipt = {"trialRunId": "gates-trial", "versionId": "gates-version", "expectedSha256": "a" * 64}
+    seen = []
+
+    def handle(request):
+        body = json.loads(request.content)
+        seen.append(body)
+        result = {"status": "progress", "stage": "gates", "state": "not-queued"} \
+            if "progress" in body["toolArgs"] else {"status": "unavailable"}
+        return httpx.Response(200, stream=httpx.ByteStream(json.dumps(result).encode()))
+
+    original = httpx.AsyncClient
+    monkeypatch.setattr(web.httpx, "AsyncClient", lambda **kwargs: original(transport=httpx.MockTransport(handle), **kwargs))
+    assert asyncio.run(web._invoke("wx_task_gates_draft_read", progress, runtime())) == {
+        "status": "progress", "stage": "gates", "state": "not-queued",
+    }
+    assert asyncio.run(web._invoke("wx_task_gates_draft_read", receipt, runtime())) == {"status": "unavailable"}
+    for invalid in [{**progress, **receipt}, {}, {"progress": {**progress["progress"], "orgId": "another"}}]:
+        with pytest.raises(web.StandardContextError):
+            asyncio.run(web._invoke("wx_task_gates_draft_read", invalid, runtime()))
+    assert [row["toolArgs"] for row in seen] == [progress, receipt]
+    assert all(row["toolCallId"] == "actual-call" and row["orgId"] == "org" for row in seen)

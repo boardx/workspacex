@@ -3043,7 +3043,7 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
           { repo: overview, auth, binding: { bindings, artifacts, auth, ids, provenance } },
           new OrganizationContextSource(index, auth,
             new StandardContextSource(new PgFileRetrieval(db), objects, { ...auth, chat }),
-            new OrganizationHybridRetrieval(index, auth, embeddings && rerank ? { retriever: new PgSegmentRetriever(db), embeddings, rerank } : undefined)), { db, tasks, identity }, processInspector, sources, { sources, store, runs, objects });
+            new OrganizationHybridRetrieval(index, auth, embeddings && rerank ? { retriever: new PgSegmentRetriever(db), embeddings, rerank } : undefined)), { db, tasks, identity }, processInspector, sources, { sources, store, runs, objects, authorityReader: new PgParentRunControlReader(db) });
       },
       inject: [DATABASE_PORT, OBJECT_STORE, IDENTITY_REPOSITORY, DECISION_ID_FACTORY, CHAT_REPOSITORY,
         PROJECT_LIST_REPOSITORY, PROJECT_OVERVIEW_REPOSITORY, BINDING_REPOSITORY, ARTIFACT_REPOSITORY, ID_FACTORY, PROVENANCE_WRITER, EMBEDDING_PORT, RERANK_PORT, TASK_REPOSITORY, PROCESS_INPUT_INSPECTOR, SKILL_TRIAL_RUN_STORE, AGENT_RUN_STORE],

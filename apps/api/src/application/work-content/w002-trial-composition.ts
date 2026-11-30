@@ -35,6 +35,21 @@ function persistedJson(json: string): unknown {
   }
 }
 
+export function w002TrialId(
+  scope: Pick<Scope, "orgId" | "userId" | "projectId">,
+  stage: "notes" | "gates",
+  requestKey: string,
+) {
+  return `tr_w002_${digest(JSON.stringify([scope.orgId, scope.userId, scope.projectId, stage, requestKey]))}`;
+}
+
+export function w002TrialCompositionKey(
+  scope: Pick<Scope, "notesVersionId" | "gatesVersionId">,
+  requestId: string,
+) {
+  return `composition/${digest(JSON.stringify([requestId, scope.notesVersionId, scope.gatesVersionId]))}`;
+}
+
 /** Internal composition of two existing background trials. The scope is obtained
  * from a trusted caller and supplies the authorized exact versions, never from a
  * request body. Each worker revalidates its source using the existing trial logic.
@@ -66,17 +81,9 @@ export function w002TrialComposition(deps: Dependencies, scope: Scope) {
     return { row, receipt: TaskGatesDraftReadInput.parse({ trialRunId: id, versionId, expectedSha256: digest(bytes) }) };
   }
 
-  function runIdFor(kind: "notes" | "gates", requestKey: string) {
-    return `tr_w002_${digest(JSON.stringify([orgId, userId, projectId, kind, requestKey]))}`;
-  }
-
-  function compositionKey(requestId: string) {
-    return `composition/${digest(JSON.stringify([requestId, notesVersionId, gatesVersionId]))}`;
-  }
-
   async function enqueue(kind: "notes" | "gates", requestKey: string, versionId: string, input: object) {
     const sampleInput = JSON.stringify(input);
-    const id = runIdFor(kind, requestKey);
+    const id = w002TrialId(scope, kind, requestKey);
     const replay = async () => {
       const row = await deps.store.findForActor({ ...owner, id });
       if (!row) return null;
@@ -166,7 +173,7 @@ export function w002TrialComposition(deps: Dependencies, scope: Scope) {
     await requirePackage("gates");
     const notes = await checkNotes(request.data.notes);
     const requestId = request.data.requestId;
-    const { trialRunId: notesTrialId } = await enqueue("notes", compositionKey(requestId), versionId, notes);
+    const { trialRunId: notesTrialId } = await enqueue("notes", w002TrialCompositionKey(scope, requestId), versionId, notes);
     return { requestId, notesTrialId };
   }
 
@@ -177,8 +184,8 @@ export function w002TrialComposition(deps: Dependencies, scope: Scope) {
     const checkpoint = GatesRequest.safeParse(rawCheckpoint);
     if (!checkpoint.success) throw unavailable();
     const { requestId, notesTrialId } = checkpoint.data;
-    const requestKey = compositionKey(requestId);
-    if (notesTrialId !== runIdFor("notes", requestKey)) throw unavailable();
+    const requestKey = w002TrialCompositionKey(scope, requestId);
+    if (notesTrialId !== w002TrialId(scope, "notes", requestKey)) throw unavailable();
 
     await requireMember();
     const notesVersion = await requirePackage("notes");
