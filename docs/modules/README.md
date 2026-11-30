@@ -36,3 +36,12 @@
 | [deployment-compose-release.md](deployment-compose-release.md) | 已有 Compose 主机的镜像替换 |
 | [ci-verification.md](ci-verification.md) | CI 检查和定时回归 |
 | [context-engine.md](context-engine.md) | Context Engine 架构 |
+
+## 云主机、存储与沙箱
+
+| 文件 | 内容 |
+| --- | --- |
+| [deployment-cloud-host.md](deployment-cloud-host.md) | 云主机准备与初始化执行 |
+| [deployment-cloud-storage.md](deployment-cloud-storage.md) | 云部署 OSS 存储 |
+| [deployment-starter-maintenance.md](deployment-starter-maintenance.md) | Starter 维护、备份与恢复 |
+| [skill-sandbox.md](skill-sandbox.md) | 技能沙箱隔离与离线分析 |

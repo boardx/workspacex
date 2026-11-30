@@ -83,3 +83,5 @@ pnpm --filter @repo/cloud-deploy provision /etc/workspacex/provision-request.jso
 每次执行保留独立报告。超时、取消或无法证明任务容器清理时保留部署锁；不根据 PID 消失或锁文件年龄自动解锁。必须先确认该次容器/进程已经停止，再按报告处理。不会自动删除整个 Compose 栈或用户数据。
 
 `durationMs` 是完成业务动作和中间阶段报告的时刻；最终报告 fsync、超时安全清理可能稍后结束。真实五分钟验收必须另计从命令提交到进程返回的 `commandWallMs`，并要求每轮 `durationMs≤300000` 且 `commandWallMs≤300000`。按验收矩阵，每档保存三轮结果：全新安装、同配置幂等重跑、受控失败清理后的恢复重跑；当前没有宣称该验收通过。
+
+执行细节见 [云主机准备与初始化执行](deployment-cloud-host.md)、[OSS 存储](deployment-cloud-storage.md) 和 [Starter 维护、备份与恢复](deployment-starter-maintenance.md)。
