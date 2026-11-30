@@ -19,7 +19,7 @@ export class PgProcessInputInspector {
    const refs = input.evidence.map(source => ({ versionId: source.ref.slice('artifact-version:'.length) }));
    const verified = await this.reader.read(toOrgId(org), user, projectId, refs, options);
    const sources = verified.map((source, index) => ({
-    ...source, ref: input.evidence[index]!.ref, declaredKind: input.evidence[index]!.kind,
+    ref: input.evidence[index]!.ref, declaredKind: input.evidence[index]!.kind, ...source,
    }));
    return {
     scope: 'W055_READ_ONLY_INPUT_QUALITY_NOT_WORKFLOW_ADMISSION' as const,
