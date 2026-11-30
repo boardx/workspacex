@@ -13,7 +13,7 @@ import {fitBoardContent,type BoardFitInsets} from "../board-chrome-fit";
 import * as React from "react";
 import { ActiveSelection, Canvas, Circle, FabricImage, FixedLayout, Group, Line, Path, Point, Rect, Textbox, Triangle, cache, util, type FabricObject, type TPointerEventInfo } from "fabric";
 import { fabricStickyTextMeasure, layoutStickyText, stickyMinimumFontSize, watchStickyFontLayouts } from "./sticky-text-layout";
-import { calculateRotationSnap, calculateSnapGuides, drawingEraserLayers, rotatedAnchorPoint, localPointFromScene, resolveConnectorPath, sampleConnectorPath, connectorLabelPlacement, connectorPathToSvg, type SnapResult } from "@repo/whiteboard-core";
+import { calculateRotationSnap, prepareSnapGuides, drawingEraserLayers, rotatedAnchorPoint, localPointFromScene, resolveConnectorPath, sampleConnectorPath, connectorLabelPlacement, connectorPathToSvg, type SnapResult } from "@repo/whiteboard-core";
 import { WHITEBOARD_CONNECTOR_LIMITS } from "@repo/contracts/whiteboard-document";
 
 import { BoardA11yMirror } from "./board-a11y-mirror";
@@ -714,6 +714,7 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
       }
       return undefined;
     };
+    let preparedSnap: { scene: typeof canonicalRef.current; selected: string; snap: ReturnType<typeof prepareSnapGuides> } | undefined;
     const previewSnap = (event: { target?: FabricObject; e?: Event; transform?: Pick<NonNullable<Canvas["_currentTransform"]>, "target" | "originX" | "originY"> }, mode: "move" | "scale" | "rotate" = "move") => {
       const target = event.target as TaggedFabricObject | undefined;
       if ((event.e as MouseEvent | undefined)?.altKey) { setSnapPreview(null); return; }
@@ -735,9 +736,17 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
         target.set({ scaleX: uniformScale, scaleY: uniformScale });
         target.setCoords();
       }
-      const moving = id ? geometryFromFabric(target) : { x: target.getBoundingRect().left, y: target.getBoundingRect().top, width: target.getBoundingRect().width, height: target.getBoundingRect().height, rotation: 0 };
-      const targets = snapTargetsForFabricSelection([...canonicalRef.current.values()], id ? [id] : [...nestedIds]);
-      const result = calculateSnapGuides(moving, targets, 5 / Math.max(0.05, canvas.getZoom()));
+      const moving = id ? geometryFromFabric(target) : (() => {
+        const { left, top, width, height } = target.getBoundingRect();
+        return { x: left, y: top, width, height, rotation: 0 };
+      })();
+      const scene = canonicalRef.current;
+      const selectedIds = id ? [id] : [...nestedIds];
+      const selected = JSON.stringify(selectedIds);
+      if (preparedSnap?.scene !== scene || preparedSnap.selected !== selected) {
+        preparedSnap = { scene, selected, snap: prepareSnapGuides(snapTargetsForFabricSelection([...scene.values()], selectedIds)) };
+      }
+      const result = preparedSnap.snap(moving, 5 / Math.max(0.05, canvas.getZoom()));
       if (mode === "scale") {
         const xAnchor = result.guides.find(guide => guide.axis === "x")?.movingAnchor;
         const yAnchor = result.guides.find(guide => guide.axis === "y")?.movingAnchor;

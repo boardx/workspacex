@@ -489,13 +489,28 @@ export function calculateSnapGuides(
   targets: readonly Pick<WhiteboardObject, 'id' | 'geometry' | 'hidden'>[],
   threshold = 5,
 ): SnapResult {
-  if (!Number.isFinite(threshold) || threshold < 0 || threshold > 100) throw new Error('SNAP_THRESHOLD_INVALID');
-  WhiteboardGeometrySchema.parse(moving);
+  return snapWithBounds(moving, () => snapTargetBounds(targets), threshold);
+}
+
+function snapTargetBounds(targets: readonly Pick<WhiteboardObject, 'id' | 'geometry' | 'hidden'>[]): BoundedTarget[] {
   const visible: BoundedTarget[] = [];
   for (const target of targets) {
     WhiteboardGeometrySchema.parse(target.geometry);
     if (!target.hidden) visible.push({ id: target.id, bounds: canonicalSceneBounds(target.geometry) });
   }
+  return visible;
+}
+
+/** Prepare one snapshot of the stationary targets for repeated pointer moves. */
+export function prepareSnapGuides(targets: readonly Pick<WhiteboardObject, 'id' | 'geometry' | 'hidden'>[]) {
+  const visible = snapTargetBounds(targets);
+  return (moving: WhiteboardGeometry, threshold = 5): SnapResult => snapWithBounds(moving, () => visible, threshold);
+}
+
+function snapWithBounds(moving: WhiteboardGeometry, readTargets: () => BoundedTarget[], threshold: number): SnapResult {
+  if (!Number.isFinite(threshold) || threshold < 0 || threshold > 100) throw new Error('SNAP_THRESHOLD_INVALID');
+  WhiteboardGeometrySchema.parse(moving);
+  const visible = readTargets();
   const movingBounds = canonicalSceneBounds(moving);
   const guides: SnapGuide[] = [];
   const delta = { x: 0, y: 0 };
