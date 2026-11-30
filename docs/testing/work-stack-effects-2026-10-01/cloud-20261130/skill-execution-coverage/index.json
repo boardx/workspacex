@@ -1,0 +1,555 @@
+{
+  "schemaVersion": 1,
+  "scope": "Isolated actual execution, persistent save and readback. Not formal qualification.",
+  "pathBase": "docs/testing/work-stack-effects-2026-10-01",
+  "catalog": "cloud-20261130/inventory-1593ac17e/report.json",
+  "denominator": 200,
+  "minimumVerifiedCount": 33,
+  "notYetAuditedCount": 167,
+  "methodDigestNote": "Null means the matching raw receipt does not identify this Skill's method digest.",
+  "verified": [
+    {
+      "id": "S005",
+      "semanticVersion": "1.0.1",
+      "readback": "HTTP",
+      "receipt": "cloud-20261130/parallel-s005-ledger/runtime-valid.json",
+      "receiptSha256": "daa6b602df6386ab5c1fbca80bbbc8321a16a3170ffaf9fa31ad04b1005725a4",
+      "runEvidence": "cloud-20261130/parallel-s005-ledger/runtime.exit",
+      "runEvidenceKind": "exit-0",
+      "observedMethodSha256": [
+        "32e4d52fe204a7b520ff50e1b65ea14abee06533867f802e9cda44ad2253f893"
+      ]
+    },
+    {
+      "id": "S006",
+      "semanticVersion": "2.0.0",
+      "readback": "HTTP",
+      "receipt": "cloud-20261130/round95/runtime-receipt.json",
+      "receiptSha256": "c5afb48d8161d41b65d05cb0e929b29cb65ce63fe799d07da4cec4c3378e1d6a",
+      "runEvidence": "cloud-20261130/round95/runtime.exit",
+      "runEvidenceKind": "exit-0",
+      "observedMethodSha256": [
+        "3c2e3a321ca6f1590b52f08db656106509d466875c835d1282fca5967847dd1c"
+      ]
+    },
+    {
+      "id": "S007",
+      "semanticVersion": "1.0.1",
+      "readback": "HTTP",
+      "receipt": "cloud-20261130/round65/s007-board-runtime.json",
+      "receiptSha256": "3d39a4a2c6e9d4888b57c044030d594629443bb3fefae7b794629e84c247de0f",
+      "runEvidence": "cloud-20261130/round65/runtime.log",
+      "runEvidenceKind": "passed-run-log",
+      "observedMethodSha256": [
+        "1676abaf313097bba5b5228d35a8715beb8aded75a267a5baf661385cf0f8af4"
+      ]
+    },
+    {
+      "id": "S010",
+      "semanticVersion": "1.0.1",
+      "readback": "HTTP",
+      "receipt": "cloud-20261129/round14/s010-runtime-evidence/s010-dual-runtime.json",
+      "receiptSha256": "788f6a9338b1a5cb9fb41123c86b39df8df84f0c4c61aeb7334b18e79e624ec5",
+      "runEvidence": "cloud-20261129/round14/components-summary.json",
+      "runEvidenceKind": "passed-run-summary",
+      "observedMethodSha256": [
+        "9bd2ee45dd3c3caa17ce4712aaae5f0461b1d609351f8a83dcaa4ac2b59b83b1"
+      ]
+    },
+    {
+      "id": "S011",
+      "semanticVersion": "1.0.1",
+      "readback": "HTTP",
+      "receipt": "cloud-20261130/round87/runtime-deviation.json",
+      "receiptSha256": "850d8d879cc0fd8cf6a48e35c707f49fa4ca05dba324078bcbef6802f2fb890a",
+      "runEvidence": "cloud-20261130/round87/runtime.exit",
+      "runEvidenceKind": "exit-0",
+      "observedMethodSha256": [
+        "91d55ef3c6bfa7922711b188e5db72fd06feec4abc0401658ef9050405c499d5"
+      ]
+    },
+    {
+      "id": "S012",
+      "semanticVersion": "3.0.0",
+      "readback": "HTTP",
+      "receipt": "cloud-20261130/round91/runtime-receipt.json",
+      "receiptSha256": "8cb121ad8a2d4e842fea03b9c1543a0ecde09a2dab7945bfc46fc331e327a658",
+      "runEvidence": "cloud-20261130/round91/runtime.exit",
+      "runEvidenceKind": "exit-0",
+      "observedMethodSha256": [
+        "d20819cda58210f5daa68e66cd3fc34e30cb24c017e24f64645f3498ba597014"
+      ]
+    },
+    {
+      "id": "S014",
+      "semanticVersion": "2.0.0",
+      "readback": "HTTP",
+      "receipt": "cloud-20261130/round100/runtime-receipt.json",
+      "receiptSha256": "c7b55c134eb3dcbcad275f51a1787db0828ce74deff56f0c2169e445ba8d813c",
+      "runEvidence": "cloud-20261130/round100/runtime.exit",
+      "runEvidenceKind": "exit-0",
+      "observedMethodSha256": [
+        "29c979d4964b1e136f0a8a059640e58931c6ed01be5adcc48a93227ca7662a43"
+      ]
+    },
+    {
+      "id": "S017",
+      "semanticVersion": "3.0.0",
+      "readback": "HTTP",
+      "receipt": "cloud-20261130/round96/runtime-receipt.json",
+      "receiptSha256": "db45aa325e27822b79bd8a2aa3534f96679ed2a3445760829830f4251554a012",
+      "runEvidence": "cloud-20261130/round96/runtime.exit",
+      "runEvidenceKind": "exit-0",
+      "observedMethodSha256": null
+    },
+    {
+      "id": "S018",
+      "semanticVersion": "3.0.0",
+      "readback": "HTTP",
+      "receipt": "cloud-20261130/round88/runtime-receipt.json",
+      "receiptSha256": "55b976861e39c04060307f810ad00eaa79d5fc580ea1701e10dd54bddd514d84",
+      "runEvidence": "cloud-20261130/round88/runtime.exit",
+      "runEvidenceKind": "exit-0",
+      "observedMethodSha256": [
+        "96f88f11d18eaabe4654345c5f7f8b510c8b791841a44754480426f761c4f7d4"
+      ]
+    },
+    {
+      "id": "S019",
+      "semanticVersion": "0.1.0",
+      "readback": "HTTP",
+      "receipt": "cloud-20261130/round50/s019-exact-runtime.json",
+      "receiptSha256": "0de541cf472e565292ba587d76df07267f067aacfdf9e9231b952a62c07127f1",
+      "runEvidence": "cloud-20261130/round50/runtime.log",
+      "runEvidenceKind": "passed-run-log",
+      "observedMethodSha256": [
+        "b2b2fe85439434e280315be34db71d9767a63bd25e3466b02f8f8748e42d1dc4"
+      ]
+    },
+    {
+      "id": "S045",
+      "semanticVersion": "0.1.0",
+      "readback": "HTTP",
+      "receipt": "cloud-20261130/round103/inventory-s045/receipt-aligned.json",
+      "receiptSha256": "d9a0a08c13d542552c94ba271aa0264c401c23892392900a5c011b29e073b642",
+      "runEvidence": "cloud-20261130/round103/inventory-s045/runtime.exit",
+      "runEvidenceKind": "exit-0",
+      "observedMethodSha256": [
+        "e0e117e2080f052266a8c73c6f48f5bc0d846c36c0e5da802af81eb0a32235d6"
+      ]
+    },
+    {
+      "id": "S063",
+      "semanticVersion": "1.0.1",
+      "readback": "HTTP",
+      "receipt": "cloud-20261130/round81/runtime-receipt.json",
+      "receiptSha256": "42e7668e7f65e26c570d36ad3a58df50f2ff398cdfc9365a94e8573c1ac83604",
+      "runEvidence": "cloud-20261130/round81/runtime.exit",
+      "runEvidenceKind": "exit-0",
+      "observedMethodSha256": null
+    },
+    {
+      "id": "S064",
+      "semanticVersion": "1.2.0",
+      "readback": "HTTP",
+      "receipt": "cloud-20261130/parallel-s064-framing/runtime-draft.json",
+      "receiptSha256": "1bf9f6aa9a207f9b5630540febbf5a2cf92d150fa81781d7cdcb2c2114b6f02b",
+      "runEvidence": "cloud-20261130/parallel-s064-framing/runtime.exit",
+      "runEvidenceKind": "exit-0",
+      "observedMethodSha256": [
+        "9c66b83deffaf559d2d98eaf803cc66ff69a89e2c0c15ca832cd67d7aab1de34"
+      ]
+    },
+    {
+      "id": "S068",
+      "semanticVersion": "1.0.1",
+      "readback": "HTTP",
+      "receipt": "cloud-20261130/round86/runtime-receipt.json",
+      "receiptSha256": "4c2e8f33b08a4dbdae93a0ce6c6582e1c847798075946bc919fa8677bcf6d9c2",
+      "runEvidence": "cloud-20261130/round86/runtime.exit",
+      "runEvidenceKind": "exit-0",
+      "observedMethodSha256": [
+        "56d8662d1ae3c0b241b854899203492c672959fb0db637e7ba4a1ff4ef495d96"
+      ]
+    },
+    {
+      "id": "S070",
+      "semanticVersion": "1.0.1",
+      "readback": "HTTP",
+      "receipt": "cloud-20261130/parallel-s070-capacity/runtime-base.json",
+      "receiptSha256": "65137a5e08c4e1ab112fada320efcbbdfc7109150e1f8815e55e9d14d4c134f2",
+      "runEvidence": "cloud-20261130/parallel-s070-capacity/runtime.exit",
+      "runEvidenceKind": "exit-0",
+      "observedMethodSha256": [
+        "fa83c445a6676a48a45089a02e361579418bd9d32e796e9998f6686549b29883"
+      ]
+    },
+    {
+      "id": "S079",
+      "semanticVersion": "0.2.0",
+      "readback": "HTTP",
+      "receipt": "cloud-20261130/round121/inventory-s079/receipt.json",
+      "receiptSha256": "c3b143df854b28421f51c8f8d69d09136f79773ad399cbcdd3ce1c30a47ce978",
+      "runEvidence": "cloud-20261130/round121/inventory-s079/runtime.exit",
+      "runEvidenceKind": "exit-0",
+      "observedMethodSha256": [
+        "9f2e7c9ca459763992be2a46c125bfea6c37e242d649420172ff139c77fb7b97"
+      ]
+    },
+    {
+      "id": "S080",
+      "semanticVersion": "0.2.0",
+      "readback": "HTTP",
+      "receipt": "cloud-20261130/round118/inventory-s080/receipt.json",
+      "receiptSha256": "bf0aac12be6e1f918268a85f9ca8b0ff1b39dbb2a1643654dd5e6a5d58db7627",
+      "runEvidence": "cloud-20261130/round118/inventory-s080/runtime.exit",
+      "runEvidenceKind": "exit-0",
+      "observedMethodSha256": [
+        "2912234835bab3ea4bbf478a8961baf76d8026e14bf6e4a43354330ae5d31c86"
+      ]
+    },
+    {
+      "id": "S081",
+      "semanticVersion": "0.2.0",
+      "readback": "HTTP",
+      "receipt": "cloud-20261130/round112/inventory-s081/receipt.json",
+      "receiptSha256": "7d9391c620db2e55ebc15bfe00a10e1002f6b5b69bce9737555087c5d493dd01",
+      "runEvidence": "cloud-20261130/round112/inventory-s081/runtime.exit",
+      "runEvidenceKind": "exit-0",
+      "observedMethodSha256": [
+        "565c55be949e82761b3a787361eea49860e7f7d83df8a1e5df19c58b232375fd"
+      ]
+    },
+    {
+      "id": "S082",
+      "semanticVersion": "0.2.0",
+      "readback": "HTTP",
+      "receipt": "cloud-20261130/round115/inventory-s082/receipt.json",
+      "receiptSha256": "61bd78187cdef247d9c80df0e387770b88684c95e659ee52cd0401f4c3d49e77",
+      "runEvidence": "cloud-20261130/round115/inventory-s082/runtime.exit",
+      "runEvidenceKind": "exit-0",
+      "observedMethodSha256": [
+        "02e6de0b45d0cc527ed060a79b9ee56afd9651dd5eb81ab58fac979ffba9b332"
+      ]
+    },
+    {
+      "id": "S083",
+      "semanticVersion": "0.2.0",
+      "readback": "HTTP",
+      "receipt": "cloud-20261130/round102/runtime-reconciliation.json",
+      "receiptSha256": "4c02277c9a48fce6dccf2671038dc9649d9b652148ebb9048c9bf6059ff32dd0",
+      "runEvidence": "cloud-20261130/round102/runtime.exit",
+      "runEvidenceKind": "exit-0",
+      "observedMethodSha256": null
+    },
+    {
+      "id": "S084",
+      "semanticVersion": "0.2.0",
+      "readback": "HTTP",
+      "receipt": "cloud-20261130/round109/inventory-s084/receipt.json",
+      "receiptSha256": "90ba731591ffb0ff814f57b312ec6b68481ee8e8cf56527725b1989110c76b65",
+      "runEvidence": "cloud-20261130/round109/inventory-s084/runtime.exit",
+      "runEvidenceKind": "exit-0",
+      "observedMethodSha256": [
+        "916648510113a63d0939880edc37b04f9f2b6e6833edf0c87534d0c295244250"
+      ]
+    },
+    {
+      "id": "S085",
+      "semanticVersion": "0.1.0",
+      "readback": "HTTP",
+      "receipt": "cloud-20261130/round105/inventory-s085/receipt-complete.json",
+      "receiptSha256": "74c8b0f0141d1d1381b488a58a9b06692f6b3a220f3efe4d22c968b5d446d268",
+      "runEvidence": "cloud-20261130/round105/inventory-s085/runtime.exit",
+      "runEvidenceKind": "exit-0",
+      "observedMethodSha256": [
+        "f498d22d7d0315d9c0ca55da01f060ff357aaa4399719950e123dba873df8356"
+      ]
+    },
+    {
+      "id": "S086",
+      "semanticVersion": "0.2.0",
+      "readback": "HTTP",
+      "receipt": "cloud-20261130/round104/w038-runtime-receipt.json",
+      "receiptSha256": "f84da1b285b84a671146f6f317a1b365761d8794b2e033a1049415ac807257b3",
+      "runEvidence": "cloud-20261130/round104/w038-runtime.exit",
+      "runEvidenceKind": "exit-0",
+      "observedMethodSha256": null
+    },
+    {
+      "id": "S090",
+      "semanticVersion": "0.2.0",
+      "readback": "HTTP",
+      "receipt": "cloud-20261130/round102/runtime-model-audit.json",
+      "receiptSha256": "035b77b7bb10c650b9a1c92683db96bc8b3820d8b3dc1e13ce868aef6fdd15a4",
+      "runEvidence": "cloud-20261130/round102/runtime.exit",
+      "runEvidenceKind": "exit-0",
+      "observedMethodSha256": null
+    },
+    {
+      "id": "S091",
+      "semanticVersion": "0.2.0",
+      "readback": "HTTP",
+      "receipt": "cloud-20261130/round127/inventory-s091/receipt.json",
+      "receiptSha256": "0d6f55836f6f4fed8ea7887327e3ed8ad5dc0762518ed65b8b6019bcc3e94f49",
+      "runEvidence": "cloud-20261130/round127/inventory-s091/runtime.exit",
+      "runEvidenceKind": "exit-0",
+      "observedMethodSha256": null
+    },
+    {
+      "id": "S092",
+      "semanticVersion": "0.2.0",
+      "readback": "HTTP",
+      "receipt": "cloud-20261130/round124/inventory-s092/receipt.json",
+      "receiptSha256": "e2eca7b8fff25dc686d33fb99c0bd70b01fe4b351d8ae9f17466ef924a75951e",
+      "runEvidence": "cloud-20261130/round124/inventory-s092/runtime.exit",
+      "runEvidenceKind": "exit-0",
+      "observedMethodSha256": [
+        "52723b36ef545afd895549da5382e7ec6a188ffef797959db2e1bcf5354f5d6f"
+      ]
+    },
+    {
+      "id": "S156",
+      "semanticVersion": "1.0.2",
+      "readback": "HTTP",
+      "receipt": "cloud-20261130/s156-priority-http/receipt.json",
+      "receiptSha256": "43d49b5790c9eef55aed8100b18cfed89b582a086ee940dfca026589a97bf5f3",
+      "runEvidence": "cloud-20261130/s156-priority-http/runtime.exit",
+      "runEvidenceKind": "exit-0",
+      "observedMethodSha256": null
+    },
+    {
+      "id": "S157",
+      "semanticVersion": "1.0.1",
+      "readback": "HTTP",
+      "receipt": "cloud-20261130/s157-profile-http/receipt.json",
+      "receiptSha256": "b555a8c63a3226ec0429885fe7be9e87b0638b5543cdb2abc383dfa3a1114d9b",
+      "runEvidence": "cloud-20261130/s157-profile-http/runtime.exit",
+      "runEvidenceKind": "exit-0",
+      "observedMethodSha256": null
+    },
+    {
+      "id": "S158",
+      "semanticVersion": "2.0.0",
+      "readback": "worker-store",
+      "receipt": "cloud-20261130/round59/handoff.json",
+      "receiptSha256": "7702e3b1be9ac99fc5c404eb78f85f234088fc3e72403bcda9836630e58ea928",
+      "runEvidence": "cloud-20261130/round59/runtime.log",
+      "runEvidenceKind": "passed-run-log",
+      "observedMethodSha256": null
+    },
+    {
+      "id": "S162",
+      "semanticVersion": "1.0.1",
+      "readback": "worker-store",
+      "receipt": "cloud-20261130/round59/handoff.json",
+      "receiptSha256": "7702e3b1be9ac99fc5c404eb78f85f234088fc3e72403bcda9836630e58ea928",
+      "runEvidence": "cloud-20261130/round59/runtime.log",
+      "runEvidenceKind": "passed-run-log",
+      "observedMethodSha256": null
+    },
+    {
+      "id": "S164",
+      "semanticVersion": "1.1.0",
+      "readback": "HTTP",
+      "receipt": "cloud-20261130/s164-chart-http/receipt.json",
+      "receiptSha256": "838e0778587597f5cff30fc457f26300378999a966fb64f715d82a2a910f5b7c",
+      "runEvidence": "cloud-20261130/s164-chart-http/runtime.exit",
+      "runEvidenceKind": "exit-0",
+      "observedMethodSha256": null
+    },
+    {
+      "id": "S171",
+      "semanticVersion": "1.0.1",
+      "readback": "HTTP",
+      "receipt": "cloud-20261130/round79/runtime-receipt.json",
+      "receiptSha256": "7e09dcc5dc6f3f316d95b04d95a4846abfaae077ced1a92bf63ef3155b129495",
+      "runEvidence": "cloud-20261130/round79/runtime.exit",
+      "runEvidenceKind": "exit-0",
+      "observedMethodSha256": [
+        "047aba98d4473fa53bbc99dcfd5c84bcdb5cd1cabedc84cc471c5fae9f05f161"
+      ]
+    },
+    {
+      "id": "S188",
+      "semanticVersion": "1.0.1",
+      "readback": "HTTP",
+      "receipt": "cloud-20261130/round83/runtime-receipt.json",
+      "receiptSha256": "d6b8e11b2580fdb7853cc7dc3ef0ba95e362431f7ee7fd3e80a4f3bb932f4e39",
+      "runEvidence": "cloud-20261130/round83/runtime.exit",
+      "runEvidenceKind": "exit-0",
+      "observedMethodSha256": [
+        "8b40db87f47ff86187576a4a2cc51f88a6b99671cbe7021b20c576e5fbec30d6"
+      ]
+    }
+  ],
+  "notYetAudited": [
+    "S001",
+    "S002",
+    "S003",
+    "S004",
+    "S008",
+    "S009",
+    "S013",
+    "S015",
+    "S016",
+    "S020",
+    "S021",
+    "S022",
+    "S023",
+    "S024",
+    "S025",
+    "S026",
+    "S027",
+    "S028",
+    "S029",
+    "S030",
+    "S031",
+    "S032",
+    "S033",
+    "S034",
+    "S035",
+    "S036",
+    "S037",
+    "S038",
+    "S039",
+    "S040",
+    "S041",
+    "S042",
+    "S043",
+    "S044",
+    "S046",
+    "S047",
+    "S048",
+    "S049",
+    "S050",
+    "S051",
+    "S052",
+    "S053",
+    "S054",
+    "S055",
+    "S056",
+    "S057",
+    "S058",
+    "S059",
+    "S060",
+    "S061",
+    "S062",
+    "S065",
+    "S066",
+    "S067",
+    "S069",
+    "S071",
+    "S072",
+    "S073",
+    "S074",
+    "S075",
+    "S076",
+    "S077",
+    "S078",
+    "S087",
+    "S088",
+    "S089",
+    "S093",
+    "S094",
+    "S095",
+    "S096",
+    "S097",
+    "S098",
+    "S099",
+    "S100",
+    "S101",
+    "S102",
+    "S103",
+    "S104",
+    "S105",
+    "S106",
+    "S107",
+    "S108",
+    "S109",
+    "S110",
+    "S111",
+    "S112",
+    "S113",
+    "S114",
+    "S115",
+    "S116",
+    "S117",
+    "S118",
+    "S119",
+    "S120",
+    "S121",
+    "S122",
+    "S123",
+    "S124",
+    "S125",
+    "S126",
+    "S127",
+    "S128",
+    "S129",
+    "S130",
+    "S131",
+    "S132",
+    "S133",
+    "S134",
+    "S135",
+    "S136",
+    "S137",
+    "S138",
+    "S139",
+    "S140",
+    "S141",
+    "S142",
+    "S143",
+    "S144",
+    "S145",
+    "S146",
+    "S147",
+    "S148",
+    "S149",
+    "S150",
+    "S151",
+    "S152",
+    "S153",
+    "S154",
+    "S155",
+    "S159",
+    "S160",
+    "S161",
+    "S163",
+    "S165",
+    "S166",
+    "S167",
+    "S168",
+    "S169",
+    "S170",
+    "S172",
+    "S173",
+    "S174",
+    "S175",
+    "S176",
+    "S177",
+    "S178",
+    "S179",
+    "S180",
+    "S181",
+    "S182",
+    "S183",
+    "S184",
+    "S185",
+    "S186",
+    "S187",
+    "S189",
+    "S190",
+    "S191",
+    "S192",
+    "S193",
+    "S194",
+    "S195",
+    "S196",
+    "S197",
+    "S198",
+    "S199",
+    "S200"
+  ]
+}
