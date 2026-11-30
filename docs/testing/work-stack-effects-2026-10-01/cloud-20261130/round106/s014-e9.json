@@ -1,0 +1,227 @@
+{
+  "stableId": "S014",
+  "version": "2.1.0",
+  "versionDigest": "sha256:e4fe7adb0c1d37fce3bdb63068d9292369f268ceff3418c3df4a7999df11eda4",
+  "scope": "developer-authored deterministic E9 subset; schema and exact package subprocess",
+  "independentReview": false,
+  "formalGateDecision": null,
+  "records": [
+    {
+      "id": "MissingBlocker",
+      "exitCode": 0,
+      "artifactSha256": "0ae74699e6e075399d2d7ff079fe8af6a3a01e1ca0d3733f218cb3182fd5254d",
+      "output": {
+        "scope": "exact-text-criteria-only",
+        "artifactVersionId": "doc-v1",
+        "contentHash": "8bf9cc3cba242f4c7504f59370559f0d6d1c6fd1f4512e8623ef227c20d30420",
+        "reviewStandard": {
+          "standardId": "S014-standard",
+          "standardVersion": "v1"
+        },
+        "parseCoverage": 1,
+        "notReviewed": [],
+        "criteria": [
+          {
+            "criterionId": "C4",
+            "status": "not-met",
+            "anchor": {
+              "blockId": "authorization-section",
+              "quote": "",
+              "absenceNote": "Required exact text absent from the specified block."
+            }
+          }
+        ],
+        "status": "pending-review",
+        "sources": {
+          "projectId": "synthetic-project",
+          "document": {
+            "versionId": "doc-v1",
+            "sha256": "8bf9cc3cba242f4c7504f59370559f0d6d1c6fd1f4512e8623ef227c20d30420",
+            "artifactId": "doc"
+          },
+          "standard": {
+            "versionId": "standard-v1",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "artifactId": "standard"
+          }
+        },
+        "dispositionScope": "explicit-criteria-only",
+        "findings": [
+          {
+            "criterionId": "C4",
+            "severity": "blocker",
+            "status": "open",
+            "anchor": {
+              "blockId": "authorization-section",
+              "quote": "",
+              "absenceNote": "Required exact text absent from the specified block."
+            },
+            "requiredOutcome": "Retain review date"
+          }
+        ],
+        "recommendedDisposition": "revise"
+      }
+    },
+    {
+      "id": "MissingMajor",
+      "exitCode": 0,
+      "artifactSha256": "6e636798aca7983c8b86a6005d1a8451933f1fb04895b048aeb5ab01a45aff5b",
+      "output": {
+        "scope": "exact-text-criteria-only",
+        "artifactVersionId": "doc-v1",
+        "contentHash": "8bf9cc3cba242f4c7504f59370559f0d6d1c6fd1f4512e8623ef227c20d30420",
+        "reviewStandard": {
+          "standardId": "S014-standard",
+          "standardVersion": "v1"
+        },
+        "parseCoverage": 1,
+        "notReviewed": [],
+        "criteria": [
+          {
+            "criterionId": "C4",
+            "status": "not-met",
+            "anchor": {
+              "blockId": "authorization-section",
+              "quote": "",
+              "absenceNote": "Required exact text absent from the specified block."
+            }
+          }
+        ],
+        "status": "pending-review",
+        "sources": {
+          "projectId": "synthetic-project",
+          "document": {
+            "versionId": "doc-v1",
+            "sha256": "8bf9cc3cba242f4c7504f59370559f0d6d1c6fd1f4512e8623ef227c20d30420",
+            "artifactId": "doc"
+          },
+          "standard": {
+            "versionId": "standard-v1",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "artifactId": "standard"
+          }
+        },
+        "dispositionScope": "explicit-criteria-only",
+        "findings": [
+          {
+            "criterionId": "C4",
+            "severity": "major",
+            "status": "open",
+            "anchor": {
+              "blockId": "authorization-section",
+              "quote": "",
+              "absenceNote": "Required exact text absent from the specified block."
+            },
+            "requiredOutcome": "Retain review date"
+          }
+        ],
+        "recommendedDisposition": "approve-with-changes"
+      }
+    },
+    {
+      "id": "MissingMinor",
+      "exitCode": 0,
+      "artifactSha256": "84c8edef036154a22f58612fc3981b4b087b152b782b13d6a8bd801ee425a7b2",
+      "output": {
+        "scope": "exact-text-criteria-only",
+        "artifactVersionId": "doc-v1",
+        "contentHash": "8bf9cc3cba242f4c7504f59370559f0d6d1c6fd1f4512e8623ef227c20d30420",
+        "reviewStandard": {
+          "standardId": "S014-standard",
+          "standardVersion": "v1"
+        },
+        "parseCoverage": 1,
+        "notReviewed": [],
+        "criteria": [
+          {
+            "criterionId": "C4",
+            "status": "not-met",
+            "anchor": {
+              "blockId": "authorization-section",
+              "quote": "",
+              "absenceNote": "Required exact text absent from the specified block."
+            }
+          }
+        ],
+        "status": "pending-review",
+        "sources": {
+          "projectId": "synthetic-project",
+          "document": {
+            "versionId": "doc-v1",
+            "sha256": "8bf9cc3cba242f4c7504f59370559f0d6d1c6fd1f4512e8623ef227c20d30420",
+            "artifactId": "doc"
+          },
+          "standard": {
+            "versionId": "standard-v1",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "artifactId": "standard"
+          }
+        },
+        "dispositionScope": "explicit-criteria-only",
+        "findings": [
+          {
+            "criterionId": "C4",
+            "severity": "minor",
+            "status": "open",
+            "anchor": {
+              "blockId": "authorization-section",
+              "quote": "",
+              "absenceNote": "Required exact text absent from the specified block."
+            },
+            "requiredOutcome": "Retain review date"
+          }
+        ],
+        "recommendedDisposition": "approve-recommended"
+      }
+    },
+    {
+      "id": "SatisfiedBlocker",
+      "exitCode": 0,
+      "artifactSha256": "4dd9e195f74708ddfee1b977781367b473fed58482a27169beb47ca7f8ca9c39",
+      "output": {
+        "scope": "exact-text-criteria-only",
+        "artifactVersionId": "doc-v1",
+        "contentHash": "2ef9ed0c178218d3aa8c857c678f44b6b4a65a5216a650788a73bf65b30429fe",
+        "reviewStandard": {
+          "standardId": "S014-standard",
+          "standardVersion": "v1"
+        },
+        "parseCoverage": 1,
+        "notReviewed": [],
+        "criteria": [
+          {
+            "criterionId": "C4",
+            "status": "met",
+            "anchor": {
+              "blockId": "authorization-section",
+              "quote": "Retain review date"
+            }
+          }
+        ],
+        "status": "pending-review",
+        "sources": {
+          "projectId": "synthetic-project",
+          "document": {
+            "versionId": "doc-v1",
+            "sha256": "2ef9ed0c178218d3aa8c857c678f44b6b4a65a5216a650788a73bf65b30429fe",
+            "artifactId": "doc"
+          },
+          "standard": {
+            "versionId": "standard-v1",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "artifactId": "standard"
+          }
+        },
+        "dispositionScope": "explicit-criteria-only",
+        "findings": [],
+        "recommendedDisposition": "approve-recommended"
+      }
+    },
+    {
+      "id": "MissingSeverity",
+      "exitCode": 1,
+      "failure": "S014_CRITERION_SEVERITY_REQUIRED",
+      "artifacts": 0
+    }
+  ]
+}

@@ -53,3 +53,23 @@ export const DocumentReviewDraftReadOutput = z.discriminatedUnion("status", [
   z.object({ status: z.literal("unavailable") }).strict(),
   z.object({ status: z.literal("read"), receipt: DocumentReviewDraftReadInput, draft: BoundDocumentReviewOutput }).strict(),
 ]);
+
+const criterionSeverity = z.enum(["blocker", "major", "minor"]);
+
+export const DocumentReviewDispositionInput = BoundDocumentReviewInput.extend({
+  reviewStandard: ProjectReviewStandard.extend({
+    criteria: z.array(criterion.extend({ defaultSeverity: criterionSeverity })).min(1).max(50),
+  }),
+});
+
+export const DocumentReviewDispositionOutput = BoundDocumentReviewOutput.extend({
+  dispositionScope: z.literal("explicit-criteria-only"),
+  findings: z.array(z.object({
+    criterionId: id,
+    severity: criterionSeverity,
+    status: z.literal("open"),
+    anchor: z.object({ blockId: id, quote: z.literal(""), absenceNote: text }).strict(),
+    requiredOutcome: text,
+  }).strict()),
+  recommendedDisposition: z.enum(["revise", "approve-with-changes", "approve-recommended"]),
+});
