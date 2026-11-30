@@ -1,0 +1,116 @@
+{
+  "scope": "Read-only exact archive through real FsStarterPackGateJudge, with historical isolated target HTTP exit cross-reference",
+  "exact": {
+    "stableId": "S003",
+    "subjectVersionDigest": "sha256:7b5be5eda90cc8e90e484d57166604dd406e43a06ed570510a2b06cc36bbd7bd",
+    "gates": [
+      {
+        "gate": "G0",
+        "outcome": "pass",
+        "reasonCode": "OK",
+        "reason": "stableId S003 unique, listed, 1 entity doc"
+      },
+      {
+        "gate": "G1",
+        "outcome": "pass",
+        "reasonCode": "OK",
+        "reason": "2 provenance entries complete, licenses allowed"
+      },
+      {
+        "gate": "G2",
+        "outcome": "pass",
+        "reasonCode": "OK",
+        "reason": "schemas valid; 10 case inputs/outputs conform"
+      },
+      {
+        "gate": "G3",
+        "outcome": "pass",
+        "reasonCode": "OK",
+        "reason": "4 categories registered; denial/injection cases E3,E6 pass"
+      },
+      {
+        "gate": "G4",
+        "outcome": "pass",
+        "reasonCode": "OK",
+        "reason": "10/10 deterministic cases pass in evals/work-stack/S003/reports/S003-20261001T071444-f3e91b.json"
+      },
+      {
+        "gate": "G5",
+        "outcome": "pass",
+        "reasonCode": "OK",
+        "reason": "subject 10/10 > baseline 2/10; must-pass E2,E3,E6 pass"
+      }
+    ],
+    "evidenceReportPath": "evals/work-stack/S003/reports/S003-20261001T071444-f3e91b.json",
+    "subjectPassed": 10,
+    "baselinePassed": 2,
+    "deterministicTotal": 10,
+    "decidedAt": "2026-11-30T17:20:50.594Z",
+    "scriptVersion": "lint-work-stack-gates-1.0.4"
+  },
+  "legacy": {
+    "stableId": "S003",
+    "subjectVersionDigest": "sha256:180e71f8e550429926ae8aacd543de0404efdd6c76c2f3b54ff7ce34a36a0cf5",
+    "gates": [
+      {
+        "gate": "G0",
+        "outcome": "pass",
+        "reasonCode": "OK",
+        "reason": "stableId S003 unique, listed, 1 entity doc"
+      },
+      {
+        "gate": "G1",
+        "outcome": "pass",
+        "reasonCode": "OK",
+        "reason": "2 provenance entries complete, licenses allowed"
+      },
+      {
+        "gate": "G2",
+        "outcome": "fail",
+        "reasonCode": "SCHEMA_INVALID",
+        "reason": "inputSchema is not a valid JSON Schema: strict mode: unknown keyword: \"summary\"; outputSchema is not a valid JSON Schema: strict mode: unknown keyword: \"summary\""
+      },
+      {
+        "gate": "G3",
+        "outcome": "fail",
+        "reasonCode": "INJECTION_OR_DENIAL_CASE_FAILED",
+        "reason": "no loopback report for the current version digest shows the denial/injection cases passing"
+      },
+      {
+        "gate": "G4",
+        "outcome": "fail",
+        "reasonCode": "REPORT_STALE",
+        "reason": "latest report evals/work-stack/S003/reports/S003-20261001T052729-0e3746.json is for sha256:180e71f8e550429926ae8aacd543de0404efdd6c76c2f3b54ff7ce34a36a0cf5, current version is sha256:180e71f8e550429926ae8aacd543de0404efdd6c76c2f3b54ff7ce34a36a0cf5; suite, fixtures and grader identity must also match (report stale, E4)"
+      },
+      {
+        "gate": "G5",
+        "outcome": "fail",
+        "reasonCode": "PRIOR_GATE_FAILED",
+        "reason": "G0–G4 not all passed"
+      }
+    ],
+    "evidenceReportPath": null,
+    "subjectPassed": null,
+    "baselinePassed": null,
+    "deterministicTotal": null,
+    "decidedAt": "2026-11-30T17:20:54.456Z",
+    "scriptVersion": "lint-work-stack-gates-1.0.4"
+  },
+  "role": {
+    "ref": "D002",
+    "packVersion": "1.9.0",
+    "packDigest": "3fbd1e1bd5a40c6911a39bdc192707d53a427afa58f9f4e0b120e004783911f0"
+  },
+  "activeRoleDigest": "sha256:180e71f8e550429926ae8aacd543de0404efdd6c76c2f3b54ff7ce34a36a0cf5",
+  "bindingMatchesProposedArchive": false,
+  "targetIsolation": "R104 observed candidate, no gate records; its cases tear down the synthetic organizations",
+  "pendingDecision": "PROP-S003-EXACT-PIN-001 remains PROPOSED_NOT_APPROVED",
+  "remaining": [
+    "Project owner identifies an authorized approver and independent reviewer",
+    "Independent equivalent-tool comparison for exact version",
+    "Approved scope and exact target role/workflow binding"
+  ],
+  "gateWriteback": false,
+  "approvalsCreated": false,
+  "roleBindingChanged": false
+}
