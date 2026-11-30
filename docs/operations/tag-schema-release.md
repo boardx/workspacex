@@ -1,5 +1,7 @@
 # CN / US immutable-tag schema routing
 
+> 本文记录 #6079 时的实现与事件。当前 CN / US 镜像选择、无标签构建及分支规则见 [应用发布](../modules/deployment-release.md)。
+
 Issue: #6079. Incident: #6078, CN run 41260346236 and US run 41260523328.
 
 ## Behavior

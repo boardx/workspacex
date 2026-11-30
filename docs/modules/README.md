@@ -46,4 +46,8 @@
 | [deployment-starter-maintenance.md](deployment-starter-maintenance.md) | Starter 维护、备份与恢复 |
 | [skill-sandbox.md](skill-sandbox.md) | 技能沙箱隔离与离线分析 |
 
+## 区域发布与白板验收
+
+- [deployment-us.md](deployment-us.md) 说明 US 首次安装和发布接入。
+- [whiteboard-acceptance.md](whiteboard-acceptance.md) 说明白板 CI 入口及验收证据。
 [deployment-cn.md](deployment-cn.md) 集中索引中国环境发布、专用操作与历史记录。

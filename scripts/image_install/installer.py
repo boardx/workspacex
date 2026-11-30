@@ -55,7 +55,8 @@ def package(output):
  with tempfile.TemporaryDirectory() as t:
   kit=Path(t)/'workspacex-install';kit.mkdir();shutil.copytree(P,kit/'.runtime',ignore=shutil.ignore_patterns('__pycache__','*.pyc','.local','dist'))
   deploy=P.parents[1]/'deploy/us'
-  for name in ['README.md','.env.example','compose.yaml']:shutil.copy2(deploy/name,kit/name)
+  shutil.copy2(P.parents[1]/'docs/modules/deployment-us.md',kit/'README.md')
+  for name in ['.env.example','compose.yaml']:shutil.copy2(deploy/name,kit/name)
   for name in ['docker-seccomp.json','docker-apparmor-sessions']:shutil.copy2(P.parents[1]/'apps/skill-sandbox/security'/name,kit/'.runtime/templates'/name)
   (kit/'install.py').write_text("#!/usr/bin/env python3\nimport runpy\nfrom pathlib import Path\nrunpy.run_path(str(Path(__file__).resolve().parent/'.runtime/installer.py'),run_name='__main__')\n")
   source=kit/'.runtime'
