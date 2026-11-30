@@ -259,9 +259,12 @@ export async function screenResearchSources(state: ResearchRuntime, sources: Sou
   } else evaluated = await screeningBatchWork(batches, evaluate);
   const presentations = new Map<string, NonNullable<Source["presentation"]>>();
   const accepted = new Map<string, Set<string>>();
+  const excerpts = new Map<string, string>();
   for (const [index, evaluations] of evaluated.entries()) {
     for (const entry of evaluations) if (!entry.irrelevant) {
       if (entry.presentation && !presentations.has(entry.sourceId)) presentations.set(entry.sourceId, entry.presentation);
+      const quote = entry.matches.find(match => match.relevance === "direct")?.quote;
+      if (quote && !excerpts.has(entry.sourceId)) excerpts.set(entry.sourceId, quote);
       const taskId = batches[index]!.find((chunk) => chunk.chunkId === entry.chunkId)!.taskId;
       const taskIds = accepted.get(entry.sourceId) ?? new Set<string>();
       taskIds.add(taskId); accepted.set(entry.sourceId, taskIds);
@@ -283,6 +286,8 @@ export async function screenResearchSources(state: ResearchRuntime, sources: Sou
       if (!reviewed.has(source.id)) return source;
       const taskIds = [...accepted.get(source.id)!];
       const scoped = { ...source, taskId: taskIds.includes(source.taskId) ? source.taskId : taskIds[0]!, taskIds };
-      return { ...scoped, ...(presentations.has(source.id) ? { presentation: presentations.get(source.id)! } : {}), relevanceBasis: sourceRelevanceBasis(state, scoped) };
+      const { verifiedExcerpt: _previousExcerpt, ...current } = scoped;
+      const quote = excerpts.get(source.id);
+      return { ...current, ...(quote && source.document?.text.includes(quote) ? { verifiedExcerpt: quote } : {}), ...(presentations.has(source.id) ? { presentation: presentations.get(source.id)! } : {}), relevanceBasis: sourceRelevanceBasis(state, scoped) };
     });
 }

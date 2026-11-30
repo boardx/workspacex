@@ -144,6 +144,70 @@ function answer(context: any) {
   if (["chapter", "chapter_revision"].includes(context.reportStage)) return { sectionId: context.section.id, body: body(context.sources[0].id), sourceIds: [context.sources[0].id] };
   return { introduction: "This study compares policy requirements using retrieved excerpts, with incomplete implementation coverage.", conclusion: "Prioritize local verification before investment, balancing entry speed against uncertain regulatory obligations.", title: "Evidence-based findings", summary: `The chapters support a cautious comparison. [[source:${context.chapters[0].sourceIds[0]}]]` };
 }
+it.each(["unrelated", "shared", "changed", "parallel"] as const)("writes the ready first chapter during another search and rechecks its evidence basis (%s)", async mode => {
+  const f = fixture();
+  f.state.tasks.find(task => task.sectionId === "a")!.status = "pending";
+  const original = f.state.sources.find(source => source.taskId === "task-b")!;
+  f.state.sources = Array.from({ length: 3 }, (_, index) => {
+    const url = index ? `${original.url}-${index}` : original.url;
+    return { ...original, id: index ? `extra-${index}-b` : original.id, url, addedByUser: true,
+      document: { url, text: original.content, contentHash: createHash("sha256").update(original.content).digest("hex"),
+        retrievedAt: original.retrievedAt, contentKind: "text", truncated: false } };
+  });
+  let releaseSearch!: () => void;
+  const searchGate = new Promise<void>(resolve => { releaseSearch = resolve; });
+  let releaseFirst!: () => void;
+  const secondStarted = new Promise<void>(resolve => { releaseFirst = resolve; });
+  let searching = false, overlapped = false, earlyWrites = 0, synthesisCalls = 0;
+  let firstWriting = false, overlappedChapterWrites = false;
+  const model: ModelCallPort = { complete: async input => {
+    const context = JSON.parse(input.user);
+    if (context.researchStage === "search_recovery") return { text: '{"queries":[]}' };
+    if (context.reportStage === "chapter" && context.section.id === "b") {
+      earlyWrites++;
+      if (searching) overlapped = true;
+      releaseSearch();
+      if (mode === "parallel") {
+        firstWriting = true;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try { await Promise.race([secondStarted, new Promise<void>(resolve => { timer = setTimeout(resolve, 2000); })]); }
+        finally { clearTimeout(timer); firstWriting = false; }
+      }
+    }
+    if (context.reportStage === "chapter" && context.section.id === "a") {
+      overlappedChapterWrites ||= firstWriting;
+      releaseFirst();
+    }
+    if (context.reportStage === "synthesis") synthesisCalls++;
+    return { text: JSON.stringify(answer(context)) };
+  } };
+  const search = async (query: string) => {
+    if (query !== "a policy") return [];
+    searching = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try { await Promise.race([searchGate, new Promise<void>(resolve => { timer = setTimeout(resolve, 2000); })]); }
+    finally { clearTimeout(timer); searching = false; }
+    if (mode === "changed") {
+      const changed = f.state.sources.find(source => source.id === original.id)!;
+      changed.decision = "excluded";
+    }
+    if (mode === "parallel") return [0, 1, 2].map(index => ({ url: `https://example.com/a-${index}`, content: "Evidence for a", title: "Policy evidence" }));
+    return [{ url: mode === "shared" ? original.url : "https://example.com/a", content: "Evidence for a", title: "Policy evidence" }];
+  };
+  const store: GuidedRuntimeStore = { read: async () => f.state, claim: async () => ({ state: f.state, replay: false }), write: async (_actor, _request, state) => { f.writes.push(structuredClone(state)); } };
+  const service = new GuidedRuntimeService(store, model, { search, read: async () => ({ text: "Evidence for a", contentKind: "text", truncated: false }) }, config);
+  const result = await service.execute({ sessionId: "s", userId: "u", orgId: "org" } as RuntimeActor,
+    C.GuidedResearchSession.parse({ sessionId: "s", title: "Policy", brief: f.state.brief, stage: "researching", resumeStage: "researching", status: "active", progress: 0, sourceCount: 0, reportId: null, createdAt: "now", updatedAt: "now" }),
+    { sessionId: "s", requestId: "early-chapter", node: "report", action: "generate_report", expectedVersion: 4 });
+  expect(overlapped).toBe(true);
+  if (mode === "parallel") expect(overlappedChapterWrites).toBe(true);
+  expect(result.errorCode).toBeNull();
+  expect(result.completed).toBe(true);
+  expect(result.report?.sections.map(section => section.sectionId)).toEqual(["b", "a"]);
+  expect(synthesisCalls).toBe(1);
+  expect(earlyWrites).toBe(mode === "changed" ? 2 : 1);
+});
+
 it("starts first-chapter prose while later chapter evidence is still pending", async () => {
   const f = fixture();
   f.state.outline.push({ ...f.state.outline[2]!, id: "c", order: 3, questions: ["What does c establish?"] });

@@ -2,6 +2,7 @@ import * as React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { GuidedResearchReportTimeline } from "@/components/research-studio/guided-research-report-timeline";
+import { GuidedResearchExecutionTimeline } from "@/components/research-studio/guided-research-execution-timeline";
 import { GuidedResearchLive } from "@/components/research-studio/guided-research-live";
 import { executeResearchRuntime, getResearchRuntime } from "@/lib/guided-research-api";
 import { runtimeFixture } from "../guided-runtime-fixture";
@@ -9,6 +10,15 @@ vi.mock("@/lib/guided-research-api", () => ({ getResearchRuntime: vi.fn(), execu
 beforeEach(() => vi.resetAllMocks());
 const base = runtimeFixture("report");
 describe("continuous generation timeline", () => {
+  it("shows accepted original excerpts before report completion and hides excluded evidence", () => {
+    const source = { id: "source", taskId: "task", title: "Policy reference", url: "https://example.org/policy", content: "Original", retrievedAt: "2026-11-30", decision: "accepted" as const, verifiedExcerpt: "Grid permits are required." };
+    render(<GuidedResearchExecutionTimeline state={{ ...base, completed: false, report: null, sources: [
+      source, { ...source, id: "excluded", decision: "excluded", verifiedExcerpt: "Excluded evidence" },
+    ] }} />);
+    expect(screen.getByTestId("research-verified-excerpts")).toHaveTextContent("Grid permits are required.");
+    expect(screen.getByRole("link", { name: "Policy reference" })).toHaveAttribute("href", source.url);
+    expect(screen.queryByText("Excluded evidence")).not.toBeInTheDocument();
+  });
   it("shows evidence batch progress instead of treating all model calls as retries", () => {
     render(<GuidedResearchReportTimeline state={{ ...base, busy: true, reportTimeline: [
       { id: "evidence", stage: "evidence", status: "running", attempts: 19, completed: 17, total: 18 },

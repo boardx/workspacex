@@ -929,6 +929,7 @@ export const GuidedResearchSource = z.object({
   content: z.string().min(1).max(30000), retrievedAt: z.string(),
   decision: z.enum(["pending", "accepted", "excluded"]),
   presentation: GuidedResearchSourcePresentation.optional(),
+  verifiedExcerpt: z.string().trim().min(1).max(600).optional(),
   document: GuidedResearchDocument.optional(),
   documentError: z.enum(["blocked", "unavailable", "unsupported", "empty", "too_large"]).optional(),
   // Server-owned provenance; absent on legacy search results until rechecked.
@@ -1110,7 +1111,7 @@ export const GuidedResearchRuntime = z.object({
 const GuidedResearchRuntimeMutable = GuidedResearchRuntime.omit({ sessionId: true, version: true, revision: true });
 export const GuidedResearchRuntimeKnownFields = z.record(GuidedResearchRuntimeMutable.keyof(), z.string().regex(/^[a-f0-9]{64}$/));
 const GuidedResearchSourceMetadata = GuidedResearchSource.pick({ id: true, taskId: true, taskIds: true, title: true, url: true,
-  retrievedAt: true, decision: true, presentation: true, documentError: true, addedByUser: true });
+  retrievedAt: true, decision: true, presentation: true, verifiedExcerpt: true, documentError: true, addedByUser: true });
 const GuidedResearchSourceDelta = z.object({
   cursor: z.string().regex(/^[a-f0-9]{64}$/), sources: z.array(GuidedResearchSourceMetadata).optional(),
 }).strict();

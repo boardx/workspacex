@@ -7,7 +7,7 @@ import { reportQuestions } from "./guided-report-evidence";
 import { collectSourceDocuments } from "./guided-source-documents";
 import { screenResearchSources, sourceRelevanceBasis, sourceTaskIds } from "./guided-source-relevance";
 import { NegativeSourceScreenCache } from "./guided-negative-screen-cache";
-import { isRecoverableSearchFailure, recoveryQueries } from "./guided-search-recovery";
+import { canAdaptResearchQuery, isRecoverableSearchFailure, recoveryQueries } from "./guided-search-recovery";
 import { supplementQuery } from "./guided-supplement-query";
 import { ResearchRuntimeError, type GuidedSearchPort, type ResearchRuntime } from "./guided-runtime-ports";
 import type { RuntimePersistence } from "./guided-report-stream";
@@ -72,7 +72,8 @@ export type PipelineMetrics = { durationMs: number; firstSourceMs: number | null
 /** Local task workers are computation closures, not durable agents. Only short
  * admissions/merges publish state; all issued callbacks drain before returning. */
 export async function executeTaskPipeline(state: ResearchRuntime, persist: RuntimePersistence, search: GuidedSearchPort,
-  budget: SearchBudget, complete: PipelineComplete, metrics?: (result: PipelineMetrics) => void): Promise<void> {
+  budget: SearchBudget, complete: PipelineComplete, metrics?: (result: PipelineMetrics) => void,
+  sectionReady?: (sectionId: string, admit: (work: () => Promise<void>) => Promise<void>, signal: AbortSignal) => Promise<void>): Promise<void> {
   const started = Date.now(), initialModels = state.modelCalls.length;
   const negativeCache = new NegativeSourceScreenCache();
   const discovered = new Set<string>(), readUrls = new Set<string>(), screenedUrls = new Set<string>();
@@ -155,6 +156,7 @@ export async function executeTaskPipeline(state: ResearchRuntime, persist: Runti
         if (changedMaterial) {
           if (hit.presentation) existing.presentation = hit.presentation; else delete existing.presentation;
         } else if (!existing.presentation && hit.presentation) existing.presentation = hit.presentation;
+        if (hit.verifiedExcerpt && existing.document?.text.includes(hit.verifiedExcerpt)) existing.verifiedExcerpt = hit.verifiedExcerpt;
         if (!existing.addedByUser) existing.relevanceBasis = sourceRelevanceBasis(state, existing);
       } else state.sources.push(hit);
     }
@@ -289,14 +291,56 @@ export async function executeTaskPipeline(state: ResearchRuntime, persist: Runti
   };
   const sectionOrder = new Map([...state.outline].sort((a, b) => a.order - b.order).map((section, index) => [section.id, index]));
   const ordered = [...state.tasks].sort((a, b) => (sectionOrder.get(a.sectionId) ?? Infinity) - (sectionOrder.get(b.sectionId) ?? Infinity));
+  const finishedFromMaterials = new Set<string>();
+  const evidenceFor = (task: Task) => state.sources
+    .filter(source => source.decision === "accepted" && source.document && sourceTaskIds(source).includes(task.id))
+    .slice(0, 9)
+    .flatMap(source => source.document ? [{ title: source.title, excerpt: source.document.text.slice(0, 1800) }] : []);
+  const decideSearch = async (task: Task, evidence: ReturnType<typeof evidenceFor>) => {
+    try { return await recoveryQueries(state, task, model(false), evidence); }
+    catch (error) { check(); rethrowCreditConsumption(error); return undefined; }
+  };
+  const earlySections = state.outline.filter(section => section.enabled).slice(0, 2);
+  const earlyWork = new Map<string, { promise: Promise<void>; settled: boolean }>();
+  const waitForEarlyWork = () => Promise.all([...earlyWork.values()].map(work => work.promise));
+  const notifyReadySection = (sectionId: string) => {
+    const index = earlySections.findIndex(section => section.id === sectionId);
+    if (!sectionReady || earlySections.length < 2 || index < 0 || earlyWork.has(sectionId)) return;
+    if (chapterUrls(sectionId).size < chapterSourceTarget(state, sectionId)
+      || ordered.some(task => task.sectionId === sectionId && task.status !== "succeeded")) return;
+    if (index === 0) {
+      if (!ordered.some(task => task.sectionId !== sectionId && (task.status === "pending" || task.status === "running"
+        || task.searchAttempts?.some(attempt => attempt.status === "running")))) return;
+    } else {
+      const first = earlyWork.get(earlySections[0]!.id);
+      if (!first || first.settled) return;
+    }
+    const work = { settled: false, promise: sectionReady(sectionId, commit, signal).catch(stop) };
+    earlyWork.set(sectionId, work);
+    void work.promise.then(() => { work.settled = true; });
+    if (index === 0) notifyReadySection(earlySections[1]!.id);
+  };
   const work = async (task: Task) => {
-    if (task.status === "succeeded") return false;
+    if (task.status === "succeeded") { notifyReadySection(task.sectionId); return false; }
     const previousError = task.searchAttempts?.at(-1)?.errorCode ?? task.errorCode;
     await commit(async () => { task.attempts++; task.searchAttempts ??= []; await save(); });
     let errorCode = previousError;
     if (task.searchAttempts!.length < C.GUIDED_RESEARCH_SEARCH_ATTEMPT_LIMIT && !(task.searchAttempts!.length && isRecoverableSearchFailure(previousError))) {
-      errorCode = await attempt(task, task.searchAttempts!.at(-1)?.query ?? task.query, true);
+      const evidence = task.searchAttempts!.length || !canAdaptResearchQuery(task.query) ? [] : evidenceFor(task);
+      const decision = evidence.length ? await decideSearch(task, evidence) : undefined;
+      if (decision?.length === 0) {
+        await commit(async () => {
+          task.status = "succeeded";
+          task.errorCode = null;
+          finishedFromMaterials.add(task.id);
+          await save();
+        });
+        notifyReadySection(task.sectionId);
+        return false;
+      }
+      errorCode = await attempt(task, decision?.[0] ?? task.searchAttempts!.at(-1)?.query ?? task.query, true);
     }
+    notifyReadySection(task.sectionId);
     return isRecoverableSearchFailure(errorCode) && task.searchAttempts!.length < C.GUIDED_RESEARCH_SEARCH_ATTEMPT_LIMIT;
   };
   const recover = async (task: Task) => {
@@ -308,6 +352,7 @@ export async function executeTaskPipeline(state: ResearchRuntime, persist: Runti
     for (const query of queries.slice(0, C.GUIDED_RESEARCH_SEARCH_ATTEMPT_LIMIT - task.searchAttempts!.length)) {
       check(); if (!isRecoverableSearchFailure(await attempt(task, query, true))) break;
     }
+    notifyReadySection(task.sectionId);
   };
   const workers = async <T>(items: readonly T[], run: (item: T) => Promise<void>) => {
     let cursor = 0;
@@ -341,16 +386,42 @@ export async function executeTaskPipeline(state: ResearchRuntime, persist: Runti
     // its own remaining quota sequentially against already committed sources.
     await workers([...state.outline].filter(section => section.enabled).sort((a, b) => a.order - b.order), async section => {
       if (!search.read) return;
+      const decided = new Set<string>();
+      const fallback = new Set<string>();
       for (const { task, query } of scopedSupplementQueries(state, section, ordered)) {
-        check(); if (chapterUrls(section.id).size >= chapterSourceTarget(state, section.id)) break;
-        if (!supplementAllowance(task)) continue;
-        if ((task.searchAttempts ?? []).some(record => record.query.trim().toLowerCase() === query.trim().toLowerCase()) || (task.searchAttempts?.length ?? 0) >= C.GUIDED_RESEARCH_SEARCH_ATTEMPT_LIMIT) continue;
+        check();
+        if (finishedFromMaterials.has(task.id) || !supplementAllowance(task)) continue;
+        const remaining = C.GUIDED_RESEARCH_SEARCH_ATTEMPT_LIMIT - (task.searchAttempts?.length ?? 0);
+        if (remaining <= 0) continue;
+        if (!decided.has(task.id)) {
+          decided.add(task.id);
+          let useFallback = true;
+          for (let round = 0; round < Math.min(2, remaining) && supplementAllowance(task); round++) {
+            const evidence = evidenceFor(task);
+            if (!evidence.length) break;
+            const queries = await decideSearch(task, evidence);
+            if (!queries) { useFallback = true; break; }
+            useFallback = false;
+            const targeted = queries[0];
+            if (!targeted) break;
+            const before = readableUrls([task.id]).size;
+            await attempt(task, targeted, false);
+            if (readableUrls([task.id]).size <= before) break;
+          }
+          if (!useFallback) continue;
+          fallback.add(task.id);
+        }
+        if (!fallback.has(task.id)) continue;
+        if ((task.searchAttempts ?? []).some(record => record.query.trim().toLowerCase() === query.trim().toLowerCase())) continue;
         await attempt(task, query, false);
       }
+      notifyReadySection(section.id);
     });
+    await waitForEarlyWork();
     await writes; check();
     if (state.tasks.some(task => task.status === "failed")) throw new ResearchRuntimeError("RESEARCH_SEARCH_PARTIAL_FAILURE");
   } catch (error) {
+    await waitForEarlyWork();
     // All workers have drained. Mark issued work interrupted before the service's
     // terminal write; undispatched pending tasks and trusted successes stay intact.
     const code = error instanceof ResearchRuntimeError ? error.reasonCode : "RESEARCH_SEARCH_UNAVAILABLE";

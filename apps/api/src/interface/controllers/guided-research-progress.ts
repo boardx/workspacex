@@ -5,8 +5,8 @@ import type { ResearchRuntime } from "../../application/research/guided-runtime-
 export function runtimeProgress(state: ResearchRuntime, requestId?: string, offset = 0, digest?: string, sourceCursor?: string) {
   const stream = state.reportStream;
   const start = stream && stream.requestId === requestId && offset <= stream.text.length && digest === createHash("sha256").update(stream.text.slice(0, offset)).digest("hex") ? offset : 0;
-  const sources = state.currentNode === "research" ? state.sources.map(({ id, taskId, taskIds, title, url, retrievedAt, decision, presentation, documentError, addedByUser }) =>
-    ({ id, taskId, taskIds, title, url, retrievedAt, decision, presentation, documentError, addedByUser })) : [];
+  const sources = state.currentNode === "research" ? state.sources.map(({ id, taskId, taskIds, title, url, retrievedAt, decision, presentation, verifiedExcerpt, documentError, addedByUser }) =>
+    ({ id, taskId, taskIds, title, url, retrievedAt, decision, presentation, verifiedExcerpt, documentError, addedByUser })) : [];
   const cursor = createHash("sha256").update(JSON.stringify(sources)).digest("hex");
   return C.GuidedResearchRuntimeProgress.parse({
     sessionId: state.sessionId, version: state.version, revision: state.revision,

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { PersistedResearchRuntimeSchema } from "../../src/application/research/guided-runtime-persistence";
 import { describe, expect, it, vi } from "vitest";
 import { research as C } from "@repo/contracts";
@@ -33,6 +34,57 @@ describe("durable research orchestration", () => {
     expect(result.sources.filter((source) => source.decision === "accepted" && source.document)).toHaveLength(3);
     expect(search.mock.calls.slice(1).every(([query]) => query.includes("Grid") && query.includes("EU"))).toBe(true);
     expect(search.mock.calls.some(([query]) => query.includes("Which policy?"))).toBe(true);
+  });
+
+  it("does not search when accepted existing originals answer the confirmed questions", async () => {
+    const f = fixture();
+    f.state.tasks = [{ id: "t", sectionId: "o", query: "Grid EU policy", status: "pending", attempts: 0, errorCode: null }];
+    const text = "Grid permits are required for commissioning.";
+    const url = "https://example.org/policy";
+    f.state.sources = [{ id: "source", taskId: "t", title: "Grid policy", url, content: text, retrievedAt: "2026-01-01", decision: "accepted", addedByUser: true,
+      document: { url, retrievedAt: "2026-01-01", text, contentHash: createHash("sha256").update(text).digest("hex"), contentKind: "text", truncated: false } }];
+    const search = vi.fn(async () => []);
+    const read = vi.fn(async () => ({ text, contentKind: "text" as const, truncated: false }));
+    const model = { complete: vi.fn(async ({ user }: { user: string }) => {
+      expect(JSON.parse(user).evidence).toEqual([{ title: "Grid policy", excerpt: text }]);
+      return { text: '{"queries":[]}' };
+    }) };
+    const service = new GuidedRuntimeService(f.store, model, { search, read }, { provider: "test", id: "test" });
+    const result = await service.execute(f.actor, f.session, { sessionId: "session", node: "research", action: "start", requestId: "existing-evidence", expectedVersion: 0 });
+    expect(result.errorCode).toBeNull();
+    expect(result.tasks[0]?.status).toBe("succeeded");
+    expect(search).not.toHaveBeenCalled();
+    expect(read).not.toHaveBeenCalled();
+    expect(model.complete).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([{ queries: [] }, { queries: ["Grid EU grid permit exceptions"] }])("uses accepted original text to decide follow-up searches ($queries)", async ({ queries }) => {
+    const f = fixture();
+    f.state.tasks = [{ id: "t", sectionId: "o", query: "Grid EU policy", status: "pending", attempts: 0, errorCode: null }];
+    const original = "Grid permits are required for commissioning.";
+    const search = vi.fn(async (query: string) => [{ title: "Grid policy", url: `https://example.org/${encodeURIComponent(query)}`, content: "Search snippet" }]);
+    const read = vi.fn(async () => ({ text: original, contentKind: "text" as const, truncated: false }));
+    const decisions: unknown[] = [];
+    const model = { complete: vi.fn(async (input: { user: string }) => {
+      const context = JSON.parse(input.user);
+      if (context.evidence) {
+        decisions.push(context.evidence);
+        return { text: JSON.stringify({ queries: decisions.length === 1 ? queries : [] }) };
+      }
+      return { text: JSON.stringify({ evaluations: context.chunks.map((chunk: { sourceId: string; chunkId: string; quoteOptions: { quoteRef: string }[] }) => ({
+        sourceId: chunk.sourceId, chunkId: chunk.chunkId, irrelevant: false,
+        matches: [{ questionId: context.questions[0].id, quoteRef: chunk.quoteOptions[0]!.quoteRef, insight: "Policy evidence", relevance: "direct" }],
+      })) }) };
+    }) };
+    const service = new GuidedRuntimeService(f.store, model, { search, read }, { provider: "test", id: "test" });
+    const result = await service.execute(f.actor, f.session, { sessionId: "session", node: "research", action: "start", requestId: "evidence-decision", expectedVersion: 0 });
+    expect(result.errorCode).toBeNull();
+    expect(decisions[0]).toEqual([{ title: "Grid policy", excerpt: original }]);
+    expect(decisions).toHaveLength(1 + queries.length);
+    if (queries.length) expect(decisions[1]).toHaveLength(2);
+    expect(search.mock.calls.map(([query]) => query)).toEqual(["Grid EU policy", ...queries]);
+    expect(read).toHaveBeenCalledTimes(1 + queries.length);
+    expect(f.writes.some(snapshot => snapshot.sources.some(source => source.verifiedExcerpt === original))).toBe(true);
   });
 
   it.each(["task", "question"])("keeps long %s supplemental queries valid through strict persistence", async (field) => {

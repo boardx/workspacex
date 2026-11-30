@@ -55,3 +55,113 @@ Reports are generated in separate model calls for each enabled outline chapter, 
 All chapter calls belong to the same durable command. The report stream accumulates actual provider fragments in outline order. Each model attempt is persisted; reloading the browser resumes the stored preview and does not dispatch another generation command. Failure in any chapter or final synthesis retains an unfinished preview and never publishes a complete report.
 
 New report bodies identify sources beside the relevant claims with `[[source:<id>]]` markers. The UI renders validated retained-source references as linked superscript numbers and produces one reference entry per normalized URL. Repeated sources reuse their number. Markdown exports retain the same citation mapping. Existing reports with section-level source IDs remain readable through section-level references. Source records, not model-supplied URLs, remain authoritative.
+
+## Evidence-directed acquisition
+
+The confirmed plan defines the research questions, scope and permitted
+sources. The research agent's decision instructions guide whether existing
+evidence is sufficient and what targeted query would address a remaining gap.
+The runtime owns source authorization, query validation, deduplication, read
+and model concurrency, attempt limits, persistence and citation verification.
+
+The first implementation keeps the original search and recovery path. When
+an eligible task has accepted original documents and spare acquisition
+capacity, the agent receives bounded excerpts and makes one follow-up
+decision per batch, up to two decisions per task. Each decision can stop or
+select a single targeted query. The next decision only runs if the previous
+query added readable evidence and acquisition capacity remains. Runtime checks
+preserve the original site's constraints, discard repeated queries and
+enforce the existing limits. If no original is available or the model
+decision cannot be used, the runtime retains the existing scoped supplement
+path. Search snippets remain useful for discovery. The report evidence
+pipeline still verifies supporting excerpts against the original text.
+
+For a fresh task with already accepted original documents, the runtime can
+reuse those documents or change the initial query based on the same decision
+instructions. Preview excerpts come from direct matches verified verbatim
+against original documents. They are sent with authorized progress snapshots
+and displayed with source links until the report is available.
+
+The runtime loads its bundled research-acquisition Skill from
+`apps/api/src/application/research/skills/research-acquisition/SKILL.md`.
+Its instructions are versioned with the application and the runtime validates
+each decision.
+
+During composite report generation, the first enabled chapter can start
+writing and review while another chapter is still searching. Once the second
+chapter is ready, it can write without waiting for the first. The two early
+chapters share one model request queue. The early path
+requires successful local tasks and the existing readable-source target.
+It uses a scoped snapshot, and records model attempts on the same durable
+write lane as acquisition. Its provisional chapter stays private during
+search. After source preparation, the runtime checks the scoped evidence
+fingerprint. A changed source, task association or chapter scope discards
+the early result and triggers normal writing. The unchanged ordered prefix enters the checkpoint with its question evidence
+and review warnings.
+Warnings still block formal publication and remain eligible for later retry.
+The final report is synthesized and validated only after acquisition ends.
+
+```mermaid
+flowchart LR
+    A["Confirmed questions"] --> B["Search, read and screen a batch"]
+    B --> C["Assess evidence and remaining gaps"]
+    C -->|Targeted query within budget| B
+    C -->|Sufficient evidence or budget reached| D["Generate report and disclose gaps"]
+```
+
+Compare runs with the same confirmed plan. Record search attempts, unique
+originals opened, time to first verifiable finding, acquisition duration and
+report delivery time. Check question coverage and quote integrity alongside
+latency. A fixture run can demonstrate fewer external requests, while timing
+claims for production require representative live runs.
+
+### Design and acceptance
+
+The design targets the following behavior. The current scheduling overlap is limited to the first two enabled chapters.
+
+| Surface | Proposed behavior |
+| --- | --- |
+| Research Skill | Receive confirmed question IDs, allowed sources, accumulated verified evidence and remaining budget. Before the first search and after each read batch, choose to reuse evidence, issue bounded targeted queries, or stop with explicit gaps. |
+| Application runtime | Validate decisions against the confirmed plan and source policy. Apply budgets before dispatch, deduplicate queries and documents, and checkpoint the accepted decision and resulting evidence. Recover the same command after interruption without reissuing completed work. |
+| Progress UI | Present cited findings as soon as verified excerpts support them. Show unresolved questions and distinguish provisional findings from the formal report. Refresh restores persisted findings. |
+| Chapter scheduling | Start a chapter after its questions settle. Bind the chapter to a versioned evidence snapshot. If new evidence invalidates that snapshot, recheck the affected chapter before synthesis. Publish the formal report only after whole-report validation. |
+
+Proposed API contract delta for review: extend the existing research snapshot
+and event projection with question progress, verified finding references and
+chapter evidence revision. A finding references an accepted source and exact
+verified excerpt. Client projections must enforce the existing session and
+source access checks. Existing snapshots without these fields remain readable.
+
+Run the fixed-input scheduling comparison from the repository root:
+
+```shell
+pnpm --filter @repo/api exec tsx scripts/benchmark-research-acquisition-overlap.ts
+```
+
+Set `WORKSPACEX_ENV_FILE` to an authorized model configuration to run the
+same comparison with genuine inference and replayed search/read delays.
+Set `WSX_RESEARCH_BENCHMARK_SLOW_FIRST=1` in controlled mode to
+exercise a first chapter that is still writing when the second becomes ready.
+The benchmark alternates the baseline and current order, measures the
+first approved chapter and final report, and requires valid citations,
+direct verbatim evidence in both chapters, and zero quality warnings.
+The baseline isolates chapter overlap. Its search and report validators
+are shared with the current version.
+
+In the two controlled rounds on 2026-11-30, mean first-chapter time was
+1,113 → 770 ms, and mean report delivery time was 1,307 → 1,168 ms.
+Searches, reads, and model calls were identical. These figures characterize
+the controlled workload and do not establish production latency.
+
+Run two verification rounds against the final revision:
+
+1. Controlled API and UI regression. Prove that sufficient existing material
+   incurs no web search, an unresolved question triggers a scoped follow-up,
+   repeated queries stop within budget, rejected sources cannot become cited
+   findings, and refresh restores progress.
+2. Full research journey. With the same confirmed plan and comparable sources,
+   capture baseline and new acquisition duration, original pages opened, time
+   to first verified finding and final report delivery. Confirm one chapter can
+   write while another acquires evidence, simulate interruption and late
+   evidence, and verify citation accuracy and question coverage before comparing
+   latency. Fix any unmet criterion and rerun the affected rounds.

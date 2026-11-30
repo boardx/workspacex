@@ -7,13 +7,13 @@ const state = { sessionId: "s", version: 2, revision: 1, currentNode: "report", 
   sources: [{ content: "PRIVATE SOURCE".repeat(10000) }], messages: [{ text: "private" }], reportPrevious: { text: "history" },
 } as unknown as ResearchRuntime;
 describe("bounded report progress projection", () => {
-  it("returns changed research source metadata without excerpts or fetched document bodies", () => {
+  it("returns bounded verified excerpts without raw snippets or fetched document bodies", () => {
     const research = { ...state, currentNode: "research" as const, reportStream: null,
       tasks: [{ id: "t", sectionId: "o", query: "policy", status: "failed" as const, attempts: 1, errorCode: "RESEARCH_SEARCH_UNAVAILABLE" }],
-      sources: [{ id: "src", taskId: "t", title: "Official policy", url: "https://example.org/policy", retrievedAt: "now", decision: "accepted" as const, content: "PRIVATE EXCERPT".repeat(1000), document: { text: "PRIVATE DOCUMENT".repeat(1000) } }],
+      sources: [{ id: "src", taskId: "t", title: "Official policy", url: "https://example.org/policy", retrievedAt: "now", decision: "accepted" as const, verifiedExcerpt: "Verified original quote", content: "PRIVATE EXCERPT".repeat(1000), document: { text: "PRIVATE DOCUMENT".repeat(1000) } }],
     } as unknown as ResearchRuntime;
     const first = runtimeProgress(research);
-    expect(first.research?.sources?.[0]?.title).toBe("Official policy");
+    expect(first.research?.sources?.[0]).toMatchObject({ title: "Official policy", verifiedExcerpt: "Verified original quote" });
     expect(first.research?.tasks[0]?.errorCode).toBe("RESEARCH_SEARCH_UNAVAILABLE");
     expect(JSON.stringify(first)).not.toContain("PRIVATE");
     expect(JSON.stringify(first).length).toBeLessThan(2000);
