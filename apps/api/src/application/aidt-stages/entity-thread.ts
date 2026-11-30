@@ -1,4 +1,4 @@
-import { aidtBrainstormTitle, AIDT_BRAINSTORM_METHODS, AIDT_BRAINSTORM_METHOD_GUIDES, readAidtBrainstorm, readAidtBrainstorms } from "@repo/contracts/aidt-brainstorm";
+import { aidtBrainstormTitle, AIDT_BRAINSTORM_METHODS, AIDT_BRAINSTORM_METHOD_GUIDES, AIDT_SCAMPER_DIMENSIONS, readAidtBrainstorm, readAidtBrainstorms } from "@repo/contracts/aidt-brainstorm";
 import { createHash } from "node:crypto";
 import { AIDT_ENTITY_THREAD_PREFIX, aidtInterviewTitle, isAidtProblemControlText, type SharedStageValue } from "@repo/contracts/aidt-stages";
 import { AidtPrototypeReferenceSchema, readAidtQuestionSnapshot } from "@repo/contracts/aidt-return-reflection";
@@ -201,13 +201,24 @@ export function aidtSavedEntityContext(stage: SharedStageValue, entityId: string
       return { entityId, kind: "surprise", fields: read("definitionSurprise:", ["priorBelief", "observation", "interpretation", "unknowns", "confirmed"]) };
     case 4: {
       const session = readAidtBrainstorm(fields, entityId);
-      if (session) return { entityId, brainstorm: {
-        // Canonical context JSON sorts keys. Keep the current activity ahead of
-        // potentially long HMW/student text so its guide survives the existing cap.
-        activity: { methodKey: session.method, methodGuide: AIDT_BRAINSTORM_METHOD_GUIDES[session.method] },
-        method: AIDT_BRAINSTORM_METHODS[session.method],
-        targetCount: session.count, generatedCount: session.candidates.length, hmw: session.source,
-      }, existingCandidateTitles: ideas.filter(idea => session.candidates.includes(idea.id)).map(idea => idea.title) };
+      if (session) {
+        const guided = session.guided;
+        const seed = guided && ideas.find(idea => idea.id === guided.seedIdeaId && session.candidates.includes(idea.id));
+        const dimension = guided?.dimension;
+        return { entityId, brainstorm: {
+          // Canonical context JSON sorts keys. Keep the current activity ahead of
+          // potentially long HMW/student text so its guide survives the existing cap.
+          activity: {
+            ...(guided && { guided: { phase: guided.phase,
+              ...(dimension && { dimension: { id: dimension, ...AIDT_SCAMPER_DIMENSIONS[dimension] } }),
+              ...(seed && { seed: { id: seed.id, title: seed.title, description: seed.description.slice(0, 500) } }),
+            } }),
+            methodKey: session.method, methodGuide: AIDT_BRAINSTORM_METHOD_GUIDES[session.method],
+          },
+          method: AIDT_BRAINSTORM_METHODS[session.method],
+          targetCount: session.count, generatedCount: session.candidates.length, hmw: session.source,
+        }, existingCandidateTitles: ideas.filter(idea => session.candidates.includes(idea.id)).map(idea => idea.title) };
+      }
       const idea = ideas.find(item => item.id === entityId);
       const owner = readAidtBrainstorms(fields).find(record => record.candidates.includes(entityId));
       return { entityId, idea: idea ? { title: idea.title, description: idea.description } : undefined, hmw: owner?.source };

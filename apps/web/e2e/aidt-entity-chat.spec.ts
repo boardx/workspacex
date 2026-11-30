@@ -4,14 +4,17 @@ import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { chat, files } from "@repo/contracts";
 import { AidtContextReceipt, AidtContextSelector } from "@repo/contracts/aidt-run-context";
+import { AidtIntakeState, AidtTimerResponse, SharedStage, operations as aidtStageOperations } from "@repo/contracts/aidt-stages";
+import { aidtRoundConfirmation, aidtRoundDigest, aidtRoundPayload } from "@repo/contracts/aidt-workshop/aidt-round-completion";
 import { confirmAidtIdeaFromChat } from "../features/aidt/lib/aidt-idea-chat";
 import { AIDT_IDEA_CLASSIFICATION_FIELDS, confirmAidtIdeaClassification, setAidtIdeaCategory, setAidtIdeaClassificationReason } from "../features/aidt/lib/aidt-idea-classification";
 import { readAidtIdeaHandoff, readAidtIdeaHmwSource } from "../features/aidt/lib/aidt-idea-handoff";
-import { readAidtBrainstorm } from "@repo/contracts/aidt-brainstorm";
+import { AIDT_GUIDED_BRAINSTORM_METHOD, readAidtBrainstorm, readAidtBrainstormRoundSelection } from "@repo/contracts/aidt-brainstorm";
 import { createAidtBrainstorm, addAidtBrainstormCandidates, confirmAidtBrainstormSelection, aidtBrainstormRoundClassificationDraft, confirmAidtBrainstormClassification, confirmAidtBrainstormCompletion, readAidtConfirmedBrainstormRounds } from "../features/aidt/lib/aidt-brainstorm";
 import { readAidtPrototypeEntityDraft, readAidtPrototypeInputSelection } from "../features/aidt/lib/aidt-prototype-handoff";
-import { AidtResearchMaterial, aidtResearchContentPath } from "../features/aidt/lib/aidt-research-material-reference";
+import { AidtResearchMaterial, aidtResearchContentPath, researchMaterialKey } from "../features/aidt/lib/aidt-research-material-reference";
 import type { AidtUiStageDraft } from "../features/aidt/lib/aidt-ui-drafts";
+import { seedAidtConfirmedResearch } from "./aidt-confirmed-prerequisites";
 import { FULLSTACK_E2E } from "./fullstack-smoke-fixture";
 import { bearerOf, sendViaWorkbench } from "./chat-v2-send";
 
@@ -461,6 +464,288 @@ test.describe("recording evidence in the interview Chat", () => {
   });
 });
 
+test("AIDT Step 4 resumes Crazy 8s, records SCAMPER and confirms one illustrated idea", async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.goto("/login");
+  await page.getByTestId("login-email").fill(FULLSTACK_E2E.leadEmail);
+  await page.getByTestId("login-password").fill(FULLSTACK_E2E.leadPassword);
+  await page.getByTestId("login-submit").click();
+  await expect(page).toHaveURL(/\/home$/);
+  await page.getByTestId("rail-aidt").click();
+  await page.getByTestId("aidt-new").click();
+  await page.getByTestId("project-new-name").fill(`疯狂八分钟 ${randomUUID().slice(0, 8)}`);
+  await page.getByTestId("project-new-create").click();
+  await expect(page).toHaveURL(/\/aidt\/[^/?]+$/);
+  const dashboard = new URL(page.url()).pathname;
+  const projectId = dashboard.split("/").at(-1)!;
+  const headers = { Authorization: `Bearer ${await bearerOf(page)}` };
+  const stageApi = `/__fullstack_api/projects/${projectId}/aidt/stages/4`;
+  const { evidenceId, interview, saveConfirmed } = await seedAidtConfirmedResearch(page, projectId, headers);
+  const personaId = randomUUID();
+  const hmwId = randomUUID();
+  const hmwText = "我们如何帮助赶课的学生在午间点单时快速比较饮品口味？";
+  const definition = await saveConfirmed(3, {
+    fields: {
+      surpriseStatus: "none", surpriseConfirmed: "true", definitionEvidenceRevision: String(interview.revision),
+      [`definitionPersona:${personaId}`]: JSON.stringify({
+        id: personaId, name: "午间点单学生", situation: "午间赶课", behavior: "点单时比较两款饮品",
+        need: "快速看懂口味差异", limits: "合成练习，待真实验证", cardIds: [evidenceId], confirmed: true, archived: false,
+      }),
+      [`definitionHmw:${hmwId}`]: JSON.stringify({
+        id: hmwId, text: hmwText, rationale: "聚焦合成访谈笔记里的口味比较", personaIds: [personaId],
+        cardIds: [evidenceId], confirmed: true, archived: false,
+      }),
+      definitionHmwId: hmwId, hmw: hmwText,
+    }, ideas: [], selectedIdeaId: "",
+  }, interview);
+
+  await page.reload();
+  const stepFour = page.getByTestId("aidt-step-4");
+  await expect(stepFour).toHaveAttribute("href", /\?step=4$/);
+  await stepFour.click();
+  await page.getByRole("region", { name: "头脑风暴", exact: true }).getByTestId("aidt-new-entity-card").click();
+  const dialog = page.getByRole("dialog", { name: "新建头脑风暴" });
+  await expect(dialog.getByRole("combobox", { name: "发散方法", exact: true })).toHaveValue(AIDT_GUIDED_BRAINSTORM_METHOD);
+  await dialog.getByRole("textbox", { name: "场次名称", exact: true }).fill("午间点单创意");
+  await dialog.getByRole("combobox", { name: "HMW", exact: true }).selectOption(hmwId);
+  await dialog.getByRole("button", { name: "开始头脑风暴", exact: true }).click();
+  await expect(composer(page)).toBeVisible();
+  const urlId = (key: string) => new URL(page.url()).searchParams.get(key);
+  await expect.poll(() => urlId("entity")).toMatch(/^brainstorm-/);
+  await expect.poll(() => urlId("thread")).toMatch(/^thr_aidt_/);
+  const entityId = urlId("entity")!;
+  const threadId = urlId("thread")!;
+  const roundUrl = new URL(page.url());
+  roundUrl.searchParams.set("tool", "outcome");
+  const entityApi = `${stageApi}/entities/${entityId}`;
+  const read = async (path: string): Promise<unknown> => {
+    const response = await page.request.get(path, { headers });
+    expect(response.ok(), await response.text()).toBe(true);
+    return response.json();
+  };
+  const intake = async () => AidtIntakeState.parse(await read(`${entityApi}/intake`));
+  const timerState = async () => AidtTimerResponse.parse(await read(`${entityApi}/timer`));
+  const head = async () => SharedStage.parse(aidtStageOperations.get.out.parse(await read(stageApi)).stage);
+  const session = async () => readAidtBrainstorm((await head()).content.draft.fields, entityId);
+  const candidateIds = async () => (await session())?.candidates ?? [];
+  expect(await session()).toMatchObject({ method: AIDT_GUIDED_BRAINSTORM_METHOD, source: { id: hmwId, text: hmwText, revision: definition.revision }, candidates: [] });
+
+  const activity = page.getByRole("region", { name: "发散活动" });
+  const start = activity.getByRole("button", { name: "开始 Crazy 8s", exact: true });
+  const share = activity.getByRole("button", { name: "进入分享", exact: true });
+  const record = activity.getByRole("button", { name: "记录为候选", exact: true });
+  const demo = activity.getByRole("button", { name: "填入演示资料", exact: true });
+  const selection = page.getByRole("region", { name: "筛选点子", exact: true });
+  const confirmSelection = selection.getByRole("button", { name: "确认入选点子", exact: true });
+  await expect(start).toBeEnabled();
+  await expect(share).toHaveCount(0);
+  await expect(record).toHaveCount(0);
+  await expect(confirmSelection).toHaveCount(0);
+  expect(await intake()).toMatchObject({ phase: "reviewing", nextField: null });
+
+  await start.click();
+  await expect(activity.getByRole("timer")).toContainText("第 1 / 8 格");
+  await expect.poll(async () => (await timerState()).timer?.endsAtMs).toEqual(expect.any(Number));
+  const deadline = (await timerState()).timer!.endsAtMs;
+  await page.reload();
+  await expect(activity.getByRole("timer")).toContainText("第 1 / 8 格");
+  await expect.poll(() => urlId("thread")).toBe(threadId);
+  expect((await timerState()).timer?.endsAtMs).toBe(deadline);
+  await expect(confirmSelection).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath("crazy-8s-reloaded.png") });
+
+  await share.click();
+  await expect.poll(intake).toMatchObject({ phase: "collecting", nextField: { id: "sketchIdea", label: "速写点子" } });
+  const sketch = activity.getByRole("textbox", { name: "速写点子", exact: true });
+  await demo.click();
+  await expect(sketch).toHaveValue(/^[^\n｜]+｜[^\n｜]+$/);
+  expect(await candidateIds()).toEqual([]);
+  expect(await intake()).toMatchObject({ nextField: { id: "sketchIdea" } });
+  await expect(activity.getByRole("textbox", { name: "改造点子", exact: true })).toHaveCount(0);
+  await sketch.fill("口味对比卡｜在点单窗口标出两款饮品的甜度和咖啡因差异。");
+  await record.click();
+  await expect.poll(candidateIds).toHaveLength(1);
+  const [seedId] = await candidateIds();
+  await activity.getByRole("combobox", { name: "改造起点", exact: true }).selectOption(seedId!);
+  await activity.getByRole("combobox", { name: "改造维度", exact: true }).selectOption("C");
+  await expect.poll(intake).toMatchObject({ phase: "collecting", nextField: { id: "scamperIdea", label: "改造点子" } });
+
+  await page.reload();
+  await expect(activity.getByRole("combobox", { name: "改造维度", exact: true })).toHaveValue("C");
+  const variant = activity.getByRole("textbox", { name: "改造点子", exact: true });
+  await demo.click();
+  await expect(variant).toHaveValue(/^[^\n｜]+｜[^\n｜]+$/);
+  expect(await candidateIds()).toEqual([seedId]);
+  await expect(sketch).toHaveCount(0);
+  await expect(confirmSelection).toHaveCount(0);
+  await variant.fill("试饮与口味对比卡｜把试饮与口味对照放在一起，让赶课学生快速选饮品。");
+  await record.click();
+  await expect.poll(candidateIds).toHaveLength(2);
+  const ids = await candidateIds();
+  expect(ids[0]).toBe(seedId);
+  expect(new Set(ids).size).toBe(2);
+  expect(await session()).toMatchObject({ guided: { seedIdeaId: seedId, variants: [{ ideaId: ids[1], dimension: "C" }] } });
+  await activity.getByRole("button", { name: "结束改造，进入筛选", exact: true }).click();
+  await selection.getByText(/筛选点子 · 已选 0/).click();
+  await selection.getByRole("radio", { name: /^口味对比卡/ }).check();
+  const chosenTitle = "试饮与口味对比卡";
+  const chosenId = ids[1]!;
+  const chosen = selection.getByRole("radio", { name: new RegExp(`^${chosenTitle}`) });
+  await chosen.check();
+  await expect(selection.getByRole("radio", { checked: true })).toHaveCount(1);
+  await expect(chosen).toBeChecked();
+  await expect(confirmSelection).toBeEnabled();
+  await confirmSelection.click();
+  await expect(selection.getByRole("region", { name: "完成描述单与分类" })).toBeVisible();
+  expect(readAidtBrainstormRoundSelection((await head()).content.draft.fields, entityId)?.selectedIds).toEqual([chosenId]);
+  await expect(selection.getByRole("button", { name: "确认完成本阶段" })).toHaveCount(0);
+  await expect(selection.getByRole("link", { name: "使用已确认轮进入原型制作" })).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath("scamper-variant-selected.png") });
+  await page.goto(dashboard);
+  await expect(page.getByTestId("aidt-stage-save-4")).toHaveAttribute("data-completed", "false");
+  await expect(page.getByTestId("aidt-step-5")).toHaveAttribute("aria-disabled", "true");
+
+  await page.goto(roundUrl.href);
+  await expect(page.getByTestId("aidt-brainstorm-output")).toHaveCount(0);
+  const review = selection.getByRole("region", { name: "完成描述单与分类" });
+  await expect(review.getByRole("link", { name: /完善描述单：/ })).toHaveCount(1);
+  await review.getByRole("link", { name: `完善描述单：${chosenTitle}`, exact: true }).click();
+  await expect.poll(() => urlId("entity")).toBe(chosenId);
+  const idea = page.getByRole("region", { name: "点子确认", exact: true });
+  const description = "在饮品窗口放置一张甜度和咖啡因对照卡。学生可先试饮，再用对照卡挑选饮品。";
+  await idea.getByRole("textbox", { name: "点子描述草稿", exact: true }).fill(description);
+  await idea.getByText("添加描述单配图", { exact: true }).click();
+  const file = resolve("e2e/fixtures/aidt-v2/I1-分区牌.png");
+  await idea.getByLabel("点子配图选择文件", { exact: true }).setInputFiles(file);
+  await idea.getByRole("button", { name: "保存原始材料", exact: true }).click();
+  await expect(idea.getByRole("status").filter({ hasText: "原件已保存并回读" })).toBeVisible();
+  await idea.getByRole("button", { name: "确认点子产物", exact: true }).click();
+  await expect(idea.getByText("点子已确认", { exact: true })).toBeVisible();
+  const imageKey = researchMaterialKey("idea", chosenId);
+  const reference = AidtResearchMaterial.parse(JSON.parse((await head()).content.draft.fields[imageKey]!));
+  const original = await page.request.get(`/__fullstack_api${aidtResearchContentPath(reference)}`, { headers });
+  expect(original.status()).toBe(200);
+  expect(await original.body()).toEqual(await readFile(file));
+
+  await page.goto(roundUrl.href);
+  await review.getByRole("checkbox", { name: `已审阅描述单：${chosenTitle}`, exact: true }).check();
+  const classification = review.getByRole("region", { name: "学生点子分类", exact: true });
+  await classification.getByRole("checkbox", { name: `${chosenTitle} · 最容易实现的`, exact: true }).check();
+  await classification.getByRole("textbox", { name: `${chosenTitle} · 分类理由`, exact: true }).fill("可先用现有试饮杯和纸卡验证。");
+  await classification.getByRole("button", { name: "确认本组分类", exact: true }).click();
+  await expect(classification.getByTestId("aidt-classification-status")).toHaveText("学生已确认分类");
+  await review.getByRole("button", { name: "确认完成本阶段", exact: true }).click();
+  await expect(review.getByText("本阶段已确认完成。", { exact: true })).toBeVisible();
+  const confirmed = await head();
+  const originalRound = readAidtConfirmedBrainstormRounds(confirmed.content.draft, projectId, { sessionId: entityId })[0];
+  expect(originalRound).toMatchObject({
+    selectedIds: [chosenId], sheetIds: [chosenId], source: { id: hmwId, text: hmwText, revision: definition.revision },
+  });
+  const output = page.getByTestId("aidt-brainstorm-output");
+  await expect(output).toContainText(description);
+  const image = output.getByRole("img", { name: "点子配图", exact: true });
+  await expect(image).toBeVisible();
+  await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0);
+  await page.screenshot({ path: test.info().outputPath("guided-idea-confirmed.png") });
+  await page.goto(dashboard);
+  await expect(page.getByTestId("aidt-stage-save-4")).toHaveAttribute("data-completed", "true");
+  const stepFive = page.getByTestId("aidt-step-5");
+  await expect(stepFive).toHaveAttribute("href", /\?step=5$/);
+  await stepFive.click();
+  await page.getByTestId("aidt-prototype-directory").getByTestId("aidt-new-entity-card").click();
+  const prototype = page.getByRole("dialog", { name: "新建原型", exact: true });
+  await prototype.getByRole("combobox", { name: "已确认 Ideation 列表", exact: true }).selectOption(entityId);
+  const sourceIdeas = prototype.getByRole("group", { name: "来源点子", exact: true });
+  await expect(sourceIdeas.getByRole("checkbox", { name: chosenTitle, exact: true })).toBeVisible();
+  await expect(sourceIdeas.getByRole("checkbox", { name: "口味对比卡", exact: true })).toHaveCount(0);
+  await expect(sourceIdeas.getByRole("checkbox")).toHaveCount(1);
+  await prototype.screenshot({ path: test.info().outputPath("confirmed-idea-only-in-prototype.png") });
+
+  // Reconfirm Step 3 through its authenticated public save contract with a new HMW
+  // linked to the same already verified synthetic Step 2 evidence.
+  const newHmwId = randomUUID();
+  const newHmwText = "我们如何帮助赶课的学生在等餐时找到适合自己的饮品？";
+  const revisedContent = structuredClone(definition.content);
+  const revisedDraft = revisedContent.draft;
+  revisedDraft.fields[`definitionHmw:${newHmwId}`] = JSON.stringify({
+    id: newHmwId, text: newHmwText, rationale: "围绕同一访谈线索，具体到等餐期间的选择。",
+    personaIds: [personaId], cardIds: [evidenceId], confirmed: true, archived: false,
+  });
+  revisedDraft.fields.definitionHmwId = newHmwId;
+  revisedDraft.fields.hmw = newHmwText;
+  const references = definition.sourceStageRevisions;
+  const digest = await aidtRoundDigest(aidtRoundPayload(projectId, 3, revisedDraft, references));
+  revisedDraft.fields.roundCompletion = aidtRoundConfirmation(projectId, 3, digest);
+  const revisedResponse = await page.request.put(`/__fullstack_api/projects/${projectId}/aidt/stages/3`, { headers, data: {
+    operationId: randomUUID(), expectedRevision: definition.revision, sourceStageRevisions: references, content: revisedContent,
+  } });
+  expect(revisedResponse.ok(), await revisedResponse.text()).toBe(true);
+  const revisedDefinition = SharedStage.parse((await revisedResponse.json()).stage);
+  expect(revisedDefinition.revision).toBeGreaterThan(definition.revision);
+
+  await page.goto(dashboard);
+  await expect(stepFour).toHaveAttribute("href", /\?step=4$/);
+  await expect(page.getByTestId("aidt-stage-save-4")).toHaveAttribute("data-completed", "false");
+  await expect(stepFive.getByText("待前序步骤确认", { exact: true })).toBeVisible();
+  await page.goto(`${dashboard}?step=5`);
+  await expect(page.getByTestId("aidt-stage-access")).toContainText(/请先确认第 4 步/);
+
+  const historicDirectory = `${dashboard}?step=4&hmwRevision=${definition.revision}`;
+  await page.goto(historicDirectory);
+  const brainstormDirectory = page.getByRole("region", { name: "头脑风暴", exact: true });
+  const oldTitle = "午间点单创意";
+  const renamedOldTitle = "午间点单创意 · 已留档";
+  const oldRoundLink = (title: string) => brainstormDirectory.getByRole("link", { name: `打开「${title}」对话`, exact: true });
+  await expect(oldRoundLink(oldTitle)).toBeVisible();
+  await brainstormDirectory.getByRole("button", { name: `编辑 ${oldTitle}`, exact: true }).click();
+  const rename = page.getByRole("dialog", { name: "编辑头脑风暴", exact: true });
+  await rename.getByRole("textbox", { name: "场次名称", exact: true }).fill(renamedOldTitle);
+  await rename.getByRole("button", { name: "保存名称", exact: true }).click();
+  await expect(oldRoundLink(renamedOldTitle)).toBeVisible();
+  expect((await head()).sourceStageRevisions).toEqual(confirmed.sourceStageRevisions);
+
+  await brainstormDirectory.getByTestId("aidt-new-entity-card").click();
+  const updatedHmw = dialog.getByRole("combobox", { name: "HMW", exact: true });
+  await expect(updatedHmw.getByRole("option", { name: newHmwText, exact: true })).toHaveAttribute("value", newHmwId);
+  await updatedHmw.selectOption(newHmwId);
+  await dialog.getByRole("textbox", { name: "场次名称", exact: true }).fill("等餐时的饮品选择");
+  await dialog.getByRole("button", { name: "开始头脑风暴", exact: true }).click();
+  await expect(activity).toContainText(newHmwText);
+  await expect(start).toBeVisible();
+  await expect.poll(() => urlId("entity")).toMatch(/^brainstorm-/);
+  const newRoundId = urlId("entity")!;
+  expect(newRoundId).not.toBe(entityId);
+  const updatedStage = await head();
+  expect(updatedStage.sourceStageRevisions).toContainEqual({ stageId: 3, revision: revisedDefinition.revision });
+  expect(readAidtBrainstorm(updatedStage.content.draft.fields, newRoundId)).toMatchObject({
+    source: { id: newHmwId, text: newHmwText, revision: revisedDefinition.revision },
+    guided: { phase: "sketching" }, candidates: [],
+  });
+  expect(readAidtConfirmedBrainstormRounds(updatedStage.content.draft, projectId, { sessionId: entityId })[0]).toEqual(originalRound);
+  await start.click();
+  await share.click();
+  await expect(activity.getByRole("textbox", { name: "速写点子", exact: true })).toBeVisible();
+  expect(readAidtBrainstorm((await head()).content.draft.fields, newRoundId)?.guided?.phase).toBe("sharing");
+
+  await page.goto(roundUrl.href);
+  await expect(page.getByText(/第 03 步已更新，本轮仍使用原 HMW/)).toBeVisible();
+  await expect(output).toContainText(description);
+  await expect(output.getByRole("link", { name: `第 3 步 V${definition.revision}`, exact: true })).toBeVisible();
+  await expect(image).toBeVisible();
+  await expect(selection.getByRole("link", { name: "使用已确认轮进入原型制作", exact: true })).toHaveCount(0);
+  await page.goto(historicDirectory);
+  await brainstormDirectory.getByRole("button", { name: `删除 ${renamedOldTitle}`, exact: true }).click();
+  const archive = page.getByRole("dialog", { name: "删除头脑风暴", exact: true });
+  await archive.getByRole("button", { name: "确认删除", exact: true }).click();
+  await expect(brainstormDirectory.getByText("已删除场次（1）", { exact: true })).toBeVisible();
+  const archivedStage = await head();
+  expect(readAidtBrainstorm(archivedStage.content.draft.fields, entityId)?.archived).toBe(true);
+  expect(readAidtConfirmedBrainstormRounds(archivedStage.content.draft, projectId, { sessionId: entityId, includeArchived: true })[0]).toEqual(originalRound);
+  await page.goto(dashboard);
+  await expect(stepFive.getByText("待前序步骤确认", { exact: true })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("new-hmw-locks-prototype.png") });
+});
+
 test("six brainstorm methods keep their explicit method, frozen HMW and independent Chat without completing the stage", async ({ page }) => {
   test.setTimeout(180_000);
   await page.goto("/login");
@@ -478,18 +763,19 @@ test("six brainstorm methods keep their explicit method, frozen HMW and independ
   const stagePath = "/__fullstack_api/projects/" + projectId + "/aidt/stages/";
   const selectedHmw = { id: "method-hmw", text: "如何帮助午休赶课的学生预估等候时间？" };
   const otherHmw = { id: "method-hmw-other", text: "如何帮助学生看懂领取饮品的顺序？" };
-  // Only seed the normal upstream HMW fixture; no Stage 4 output or completion is manufactured.
-  const seeded = await page.request.put(stagePath + "3", { headers, data: {
-    operationId: randomUUID(), expectedRevision: 0, sourceStageRevisions: [],
-    content: { schemaVersion: 1, draft: { fields: {
-      ["definitionHmw:" + selectedHmw.id]: JSON.stringify({ ...selectedHmw, rationale: "合成方法交互验收来源", cardIds: [], personaIds: [], confirmed: true, archived: false }),
-      ["definitionHmw:" + otherHmw.id]: JSON.stringify({ ...otherHmw, rationale: "第二道合成研究问题", cardIds: [], personaIds: [], confirmed: true, archived: false }),
-      "definitionHmw:unconfirmed-hmw": JSON.stringify({ id: "unconfirmed-hmw", text: "尚未确认的问题", rationale: "合成草稿", cardIds: [], personaIds: [], confirmed: false, archived: false }),
+  const { evidenceId, interview, saveConfirmed } = await seedAidtConfirmedResearch(page, projectId, headers);
+  const personaId = randomUUID();
+  const hmwFields = { rationale: "合成方法交互验收来源", cardIds: [evidenceId], personaIds: [personaId], confirmed: true, archived: false };
+  const definition = await saveConfirmed(3, { fields: {
+      surpriseStatus: "none", surpriseConfirmed: "true", definitionEvidenceRevision: String(interview.revision),
+      [`definitionPersona:${personaId}`]: JSON.stringify({
+        id: personaId, name: "午间就餐学生", situation: "午休赶课", behavior: "比较口味和等候时间",
+        need: "快速选择并领取饮品", limits: "合成练习，待真实验证", cardIds: [evidenceId], confirmed: true, archived: false,
+      }),
+      [`definitionHmw:${selectedHmw.id}`]: JSON.stringify({ ...selectedHmw, ...hmwFields }),
+      [`definitionHmw:${otherHmw.id}`]: JSON.stringify({ ...otherHmw, ...hmwFields }),
       definitionHmwId: selectedHmw.id, hmw: selectedHmw.text,
-    }, ideas: [], selectedIdeaId: "" } },
-  } });
-  expect(seeded.ok()).toBe(true);
-  const definition = (await (await page.request.get(stagePath + "3", { headers })).json()).stage;
+    }, ideas: [], selectedIdeaId: "" }, interview);
   const methods = [
     { id: "free", label: "自由联想", prompt: /联想/ },
     { id: "reverse", label: "逆向思考", prompt: /更糟/ },
@@ -515,8 +801,9 @@ test("six brainstorm methods keep their explicit method, frozen HMW and independ
     const hmwSelector = dialog.getByRole("combobox", { name: "HMW", exact: true });
     await expect(hmwSelector).toHaveValue("");
     expect(await hmwSelector.getByRole("option").evaluateAll(options => options.map(option => (option as HTMLOptionElement).value).filter(Boolean))).toEqual([selectedHmw.id, otherHmw.id]);
-    await expect(selector).toHaveValue("");
-    expect(await selector.getByRole("option").evaluateAll(options => options.map(option => (option as HTMLOptionElement).value).filter(Boolean))).toEqual(methods.map(item => item.id));
+    await expect(selector).toHaveValue(AIDT_GUIDED_BRAINSTORM_METHOD);
+    expect(await selector.getByRole("option").evaluateAll(options => options.map(option => (option as HTMLOptionElement).value)))
+      .toEqual([AIDT_GUIDED_BRAINSTORM_METHOD, ...methods.map(item => item.id)]);
     const title = "方法验收 · " + method.label;
     await dialog.getByRole("textbox", { name: "场次名称", exact: true }).fill(title);
     await hmwSelector.selectOption(chosenHmw.id);
@@ -538,9 +825,10 @@ test("six brainstorm methods keep their explicit method, frozen HMW and independ
     bindings.push({ entityId, threadId, source });
     expect(JSON.parse((await stage4()).content.draft.fields["ideaBrainstorm:" + entityId])).toMatchObject({ id: entityId, title, source, method: method.id, count: 5, candidates: [] });
     await page.goto(path + "?step=4");
-    const card = page.getByRole("link", { name: "打开「" + title + "」对话", exact: true });
-    await expect(card).toContainText(method.label);
-    await card.click();
+    const openRound = page.getByRole("link", { name: "打开「" + title + "」对话", exact: true });
+    const card = page.getByTestId("aidt-entity-card").filter({ has: openRound });
+    await expect(card.getByText(method.label, { exact: true })).toBeVisible();
+    await openRound.click();
     await expect.poll(() => new URL(page.url()).searchParams.get("thread")).toBe(threadId);
     await page.reload();
     await expect(composer(page)).toBeVisible();
@@ -563,9 +851,12 @@ test("six brainstorm methods keep their explicit method, frozen HMW and independ
   }
   expect(entityIds.size).toBe(6);
   expect(threadIds.size).toBe(6);
-  // Editing an upstream test fixture cannot retarget an existing round or Chat.
-  const changedDefinition = JSON.parse(JSON.stringify(definition));
-  changedDefinition.content.draft.fields["definitionHmw:" + selectedHmw.id] = JSON.stringify({ ...JSON.parse(changedDefinition.content.draft.fields["definitionHmw:" + selectedHmw.id]), text: "重新研究后的待确认问题", confirmed: false });
+  // Archive the original as the team selects another confirmed HMW. Existing rounds retain their frozen source.
+  const changedDefinition = structuredClone(definition);
+  const changedFields = changedDefinition.content.draft.fields;
+  changedFields[`definitionHmw:${selectedHmw.id}`] = JSON.stringify({ ...selectedHmw, ...hmwFields, archived: true });
+  changedFields.definitionHmwId = otherHmw.id;
+  changedFields.hmw = otherHmw.text;
   expect((await page.request.put(stagePath + "3", { headers, data: { operationId: randomUUID(), expectedRevision: definition.revision,
     sourceStageRevisions: definition.sourceStageRevisions, content: changedDefinition.content } })).ok()).toBe(true);
   for (const binding of bindings.slice(0, 2)) {

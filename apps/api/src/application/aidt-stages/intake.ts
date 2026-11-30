@@ -10,6 +10,9 @@ import {
 import { parseAidtSurpriseReflection } from "@repo/contracts/aidt-workshop/aidt-surprise-reflection";
 import type { AidtUiStageDraft } from "@repo/contracts/aidt-workshop/types";
 import { AidtStageError } from "../../domain/aidt-stages/errors";
+import { readAidtBrainstorm } from "@repo/contracts/aidt-brainstorm";
+import { isAidtCandidateRequest } from "@repo/contracts/aidt-candidate-request";
+import { readAidtConfirmedBrainstormRounds } from "@repo/contracts/aidt-workshop/aidt-brainstorm";
 
 type IntakeField = NonNullable<AidtIntakeState["nextField"]>;
 export type AidtIntakeTurn = { body: string };
@@ -34,6 +37,8 @@ const fieldLabels = {
   personaBehavior: ["用户行为", "观察到的行为", "行为"],
   personaNeed: ["核心需求", "用户需求", "需求"],
   hmwText: ["HMW 问题", "HMW问题", "HMW"],
+  sketchIdea: ["速写点子", "速写想法"],
+  scamperIdea: ["改造点子", "SCAMPER 变体"],
 } satisfies Record<AidtIntakeFieldId, [string, ...string[]]>;
 
 const problemFields: readonly AidtIntakeFieldId[] = ["people", "scene", "initial", "whyWorthStudying", "sourceDetails"];
@@ -71,6 +76,7 @@ export function isAidtInterviewBackgroundOnly(text: string): boolean {
 }
 
 function suppliesField(body: string, field: AidtIntakeFieldId): boolean {
+  if ((field === "sketchIdea" || field === "scamperIdea") && isAidtCandidateRequest(body, "ideation")) return false;
   return body.split(/\r?\n/u).some(line => hasValue(readAidtIntakeFieldLine(line, field)));
 }
 
@@ -145,6 +151,18 @@ export async function projectAidtIntake(stage: SharedStageValue, entityId: strin
     if (!interviews) throw new AidtStageError("AIDT_STAGE_PREREQUISITE");
     const { fields, values, confirmed } = definitionIntake(draft, entityId, interviews);
     return confirmed ? result(null, true) : result(await pending(fields, values, turns));
+  }
+  if (stage.stageId === 4) {
+    const session = readAidtBrainstorm(draft.fields, entityId);
+    if (!session?.guided || session.archived) throw new AidtStageError("AIDT_STAGE_NOT_FOUND");
+    const { phase, dimension } = session.guided;
+    if (phase === "selecting") {
+      const confirmed = readAidtConfirmedBrainstormRounds(draft, stage.projectId, { sessionId: entityId }).length > 0;
+      return result(null, confirmed);
+    }
+    if (phase === "sharing" && session.candidates.length < session.count - 1) return result(await pending(["sketchIdea"], {}, turns));
+    if (phase === "scamper" && dimension && session.candidates.length < session.count) return result(await pending(["scamperIdea"], {}, turns));
+    return result(null);
   }
   const interview = readAidtInterviews(draft.fields).find(item => item.id === entityId);
   if (!interview) throw new AidtStageError("AIDT_STAGE_NOT_FOUND");

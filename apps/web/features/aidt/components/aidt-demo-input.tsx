@@ -25,6 +25,8 @@ const ENTITY_DEMO_VALUES: Record<AidtIntakeFieldId, string> = {
   personaBehavior: "先看供电余量，再逐项询问任务负责人最晚可启动的时间",
   personaNeed: "同时看清可用窗口和任务期限，并与电网值班员确认同一份排期",
   hmwText: "我们如何帮助算力值班主管在晚高峰与电网值班员确认可改期的训练任务，同时让关键推理持续运行？",
+  sketchIdea: "共享供电窗口时间轴｜在同一张时间轴显示供电余量和训练任务可改期的窗口。",
+  scamperIdea: "共享时间轴与双岗确认｜让电网与算力值班员对照同一排期，各自确认后再保存。",
 };
 const DEMO_INPUTS: Record<number, readonly (readonly [string, string])[]> = {
   4: [
@@ -61,7 +63,7 @@ export function AidtDemoInput({ stageId, messages, busy, offer }: DemoControls &
   return next ? <DemoField key={next[0]} label={next[0]} value={next[1]} busy={busy} offer={offer} /> : null;
 }
 
-type IntakeScope = DemoControls & { projectId: string; stageId: AidtIntakeStageId; entityId: string; sessionToken: string };
+type IntakeScope = DemoControls & { projectId: string; stageId: AidtIntakeStageId; entityId: string; sessionToken: string; destination?: "activity"; activityField?: AidtIntakeFieldId };
 
 export function AidtEntityDemoInput({ revision, refreshKey, ...props }: IntakeScope & { revision?: number; refreshKey: number }) {
   // A new entity, save or completed turn starts a fresh request and discards the previous field.
@@ -69,7 +71,7 @@ export function AidtEntityDemoInput({ revision, refreshKey, ...props }: IntakeSc
   return <AidtEntityDemoRequest key={key} {...props} />;
 }
 
-function AidtEntityDemoRequest({ projectId, stageId, entityId, sessionToken, busy, offer }: IntakeScope) {
+function AidtEntityDemoRequest({ projectId, stageId, entityId, sessionToken, busy, offer, destination, activityField }: IntakeScope) {
   const host = useContext(ChatHostTextActionContext);
   const [result, setResult] = useState<AidtIntakeState | "error" | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -87,16 +89,17 @@ function AidtEntityDemoRequest({ projectId, stageId, entityId, sessionToken, bus
     <p>暂时无法读取当前要补充的信息。</p>
     <Button type="button" size="sm" variant="ghost" onClick={() => { setResult(null); setAttempt(value => value + 1); }}>重试</Button>
   </div>;
-  if (result.phase !== "collecting" || !result.nextField) return null;
-  return <DemoField label={result.nextField.label} value={ENTITY_DEMO_VALUES[result.nextField.id]} busy={busy || host?.running === true} offer={offer} />;
+  if (result.phase !== "collecting" || !result.nextField || (activityField && result.nextField.id !== activityField)) return null;
+  return <DemoField label={result.nextField.label} value={ENTITY_DEMO_VALUES[result.nextField.id]} busy={busy || host?.running === true} offer={offer} destination={destination} />;
 }
 
-function DemoField({ label, value, busy, offer }: DemoControls & { label: string; value: string }) {
+function DemoField({ label, value, busy, offer, destination }: DemoControls & { label: string; value: string; destination?: "activity" }) {
   const [status, setStatus] = useState("");
   return <div className="flex flex-wrap items-center gap-2 py-2 text-12">
     <Button size="sm" type="button" variant="outline" disabled={busy} onClick={() => {
-      const result = offer(`${label}：${value}\n${AIDT_DEMO_TURN_MARKER}`);
-      setStatus(result === "accepted" ? "已填入当前一项，发送后可填下一项。" : result === "occupied" ? "输入框中已有内容。" : "输入框正在准备，请稍后再试。");
+      const result = offer(destination === "activity" ? value : `${label}：${value}\n${AIDT_DEMO_TURN_MARKER}`);
+      const accepted = destination === "activity" ? "已填入当前一项，请核对后记录。" : "已填入当前一项，发送后可填下一项。";
+      setStatus(result === "accepted" ? accepted : result === "occupied" ? "输入框中已有内容。" : "输入框正在准备，请稍后再试。");
     }}>填入演示资料</Button>
     <span className="text-muted-foreground">当前示例 · {label}</span>
     {status && <span role="status" className="text-muted-foreground">{status}</span>}

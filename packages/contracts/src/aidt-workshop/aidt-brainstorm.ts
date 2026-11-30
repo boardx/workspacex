@@ -8,7 +8,10 @@ import { AIDT_IDEA_CLASSIFICATION_FIELDS, readAidtIdeaClassification } from "./a
 
 import { aidtBrainstormTitle } from "../aidt-brainstorm";
 import { parseAidtResearchMaterial, isAidtResearchImage, researchMaterialKey } from "./aidt-research-material-reference";
-import { aidtIdeaReadiness } from "./aidt-idea-readiness";
+import { aidtCompleteIdeas, aidtIdeaReadiness } from "./aidt-idea-readiness";
+import { AIDT_GUIDED_BRAINSTORM_METHOD } from "../aidt-brainstorm";
+import { AidtEntityId } from "../aidt-stages";
+import type { AidtScamperDimension } from "../aidt-brainstorm";
 
 export { readAidtBrainstormSelection };
 const descriptions = z.array(z.object({
@@ -63,7 +66,7 @@ export function readAidtBrainstormProposals(turns: readonly Turn[], sessionId: s
 
 export function addAidtBrainstormCandidates(draft: AidtUiStageDraft, sessionId: string, proposals: readonly Proposal[]) {
   const session = readAidtBrainstorm(draft.fields, sessionId);
-  if (!session || session.archived || session.candidates.length >= session.count) return draft;
+  if (!session || session.archived || session.guided || session.candidates.length >= session.count) return draft;
   const existing = draft.ideas.filter(idea => session.candidates.includes(idea.id));
   const titles = new Set(existing.map(idea => stableTitle(idea.title)));
   const descriptions = new Set(existing.map(idea => stableTitle(idea.description)));
@@ -96,18 +99,119 @@ function boundedDraft(old: AidtUiStageDraft, next: AidtUiStageDraft): AidtUiStag
   return Object.keys(next.fields).length <= 100 && Object.values(next.fields).every(value => value.length <= 6000) && next.ideas.length <= 100 ? next : old;
 }
 
+type GuidedIdea = Candidate & { id: string };
+function activeScamperSeed(session: Session) {
+  return !session.archived && session.guided?.phase === "scamper" ? session.guided.seedIdeaId : undefined;
+}
+
+export function isAidtActiveScamperSeed(draft: AidtUiStageDraft, ideaId: string) {
+  return readAidtBrainstorms(draft.fields).some(session => activeScamperSeed(session) === ideaId);
+}
+
+export type AidtGuidedBrainstormAction =
+  | { kind: "share" }
+  | { kind: "record-sketch"; idea: GuidedIdea }
+  | { kind: "choose-seed"; ideaId: string }
+  | { kind: "choose-dimension"; dimension: AidtScamperDimension }
+  | { kind: "record-variant"; idea: GuidedIdea }
+  | { kind: "finish-variants" };
+
+export function applyAidtGuidedBrainstormAction(draft: AidtUiStageDraft, sessionId: string, action: AidtGuidedBrainstormAction): AidtUiStageDraft {
+  const session = readAidtBrainstorm(draft.fields, sessionId);
+  if (!session?.guided || session.archived) return draft;
+  const guided = { ...session.guided };
+  const known = readAidtIdeaDirectory(draft);
+  const active = (id: string | undefined) => known.some(idea => idea.id === id && !idea.archived);
+  let added: GuidedIdea | undefined;
+  switch (action.kind) {
+    case "share":
+      if (guided.phase !== "sketching") return draft;
+      guided.phase = "sharing";
+      break;
+    case "choose-seed":
+      if (guided.phase !== "sharing" || !session.candidates.includes(action.ideaId) || !active(action.ideaId)) return draft;
+      guided.phase = "scamper";
+      guided.seedIdeaId = action.ideaId;
+      break;
+    case "choose-dimension":
+      if (guided.phase !== "scamper" || guided.dimension === action.dimension || !active(guided.seedIdeaId)) return draft;
+      guided.dimension = action.dimension;
+      break;
+    case "finish-variants":
+      if (guided.phase !== "scamper" || !active(guided.seedIdeaId) || !guided.variants.some(variant => active(variant.ideaId))) return draft;
+      guided.phase = "selecting";
+      break;
+    case "record-sketch":
+    case "record-variant": {
+      if (action.kind === "record-sketch" ? guided.phase !== "sharing" || session.candidates.length >= session.count - 1
+        : guided.phase !== "scamper" || !guided.dimension || !active(guided.seedIdeaId) || session.candidates.length >= session.count) return draft;
+      const { id, title, description } = action.idea;
+      const content = descriptions.safeParse([{ title, description }]);
+      if (!AidtEntityId.safeParse(id).success || !content.success || draft.ideas.some(item => item.id === id)) return draft;
+      const input = content.data[0]!;
+      const titleKey = stableTitle(input.title), descriptionKey = stableTitle(input.description);
+      if (!titleKey || !descriptionKey || draft.ideas.some(item => session.candidates.includes(item.id)
+        && (stableTitle(item.title) === titleKey || stableTitle(item.description) === descriptionKey))) return draft;
+      added = { id, ...input };
+      if (action.kind === "record-variant") guided.variants = [...guided.variants, { ideaId: id, dimension: guided.dimension! }];
+      break;
+    }
+  }
+  const candidates = added ? [...session.candidates, added.id] : session.candidates;
+  const next = AidtBrainstorm.safeParse({ ...session, guided, candidates });
+  if (!next.success) return draft;
+  const fields = { ...draft.fields, [AIDT_BRAINSTORM_PREFIX + sessionId]: JSON.stringify(next.data) };
+  return boundedDraft(draft, { ...draft, fields, ideas: added ? [...draft.ideas, added] : draft.ideas });
+}
+
+/** Recompute a single forward action on persisted state before accepting a new session record. */
+export function validateAidtGuidedBrainstormTransition(previous: AidtUiStageDraft | undefined, next: AidtUiStageDraft, session: Session): boolean {
+  const target = session.guided;
+  if (!target) return false;
+  const seed = activeScamperSeed(session);
+  if (seed && !readAidtIdeaDirectory(next).some(idea => idea.id === seed && !idea.archived)) return false;
+  const before = previous && readAidtBrainstorm(previous.fields, session.id);
+  if (!before) return target.phase === "sketching" && !session.archived;
+  const prior = before.guided;
+  if (!prior || !previous) return false;
+  const sameProgress = (a: Session, b: Session) => JSON.stringify(a.guided) === JSON.stringify(b.guided)
+    && JSON.stringify(a.candidates) === JSON.stringify(b.candidates);
+  if (sameProgress(before, session)) return true;
+  if (session.archived || before.archived) return false;
+
+  let action: AidtGuidedBrainstormAction | undefined;
+  if (prior.phase === "sketching" && target.phase === "sharing") action = { kind: "share" };
+  if (prior.phase === "sharing" && target.phase === "scamper" && target.seedIdeaId) action = { kind: "choose-seed", ideaId: target.seedIdeaId };
+  if (prior.phase === "scamper" && target.phase === "selecting") action = { kind: "finish-variants" };
+  if (prior.phase === target.phase && session.candidates.length === before.candidates.length + 1) {
+    const idea = next.ideas.find(item => item.id === session.candidates.at(-1));
+    if (idea && readAidtIdeaDirectory(next).some(item => item.id === idea.id && !item.archived)) {
+      if (prior.phase === "sharing") action = { kind: "record-sketch", idea };
+      if (prior.phase === "scamper") action = { kind: "record-variant", idea };
+    }
+  }
+  if (prior.phase === "scamper" && target.phase === "scamper" && target.dimension && prior.dimension !== target.dimension) {
+    action = { kind: "choose-dimension", dimension: target.dimension };
+  }
+  if (!action) return false;
+  const calculated = readAidtBrainstorm(applyAidtGuidedBrainstormAction(previous, session.id, action).fields, session.id);
+  return !!calculated && sameProgress(calculated, session);
+}
+
 /** Specified session's pending student selection; legacy global data is read, never migrated. */
 export function readAidtBrainstormSelectionForSession(draft: AidtUiStageDraft, sessionId: string) {
   const session = readAidtBrainstorm(draft.fields, sessionId);
   if (!session) return null;
   const key = aidtBrainstormRoundSelectionKey(sessionId);
   if (!Object.hasOwn(draft.fields, key)) {
+    if (session.guided) return null;
     const legacy = readAidtBrainstormSelection(draft);
     return legacy?.session.id === sessionId ? legacy : null;
   }
   const saved = readAidtBrainstormRoundSelection(draft.fields, sessionId);
   const active = new Set(readAidtIdeaDirectory(draft).filter(idea => !idea.archived).map(idea => idea.id));
   if (!saved || !sameSource(saved.source, session.source) || saved.method !== session.method
+    || (session.guided && session.guided.phase !== "selecting")
     || !saved.selectedIds.every(id => session.candidates.includes(id) && active.has(id))) return null;
   const ideas = saved.selectedIds.map(id => draft.ideas.find(idea => idea.id === id));
   if (!ideas.every(idea => idea?.title.trim() && idea.description.trim())) return null;
@@ -179,7 +283,10 @@ function formalRound(value: AidtBrainstormRoundCompletion, projectId: string): A
   };
   const ideas = value.sheets.map(({ id, title, description, imageMaterial }) => { fields[researchMaterialKey("idea", id)] = imageMaterial; return { id, title, description }; });
   const hasImage = (idea: typeof ideas[number]) => { const image = parseAidtResearchMaterial(fields[researchMaterialKey("idea", idea.id)]); return image?.projectId === projectId && isAidtResearchImage(image); };
-  if (!aidtIdeaReadiness(ideas, hasImage).ready || !value.selectedIds.every(id => ideas.some(idea => idea.id === id))) return null;
+  const ready = value.method === AIDT_GUIDED_BRAINSTORM_METHOD
+    ? aidtCompleteIdeas(ideas, hasImage).length === 1
+    : aidtIdeaReadiness(ideas, hasImage).ready;
+  if (!ready || !value.selectedIds.every(id => ideas.some(idea => idea.id === id))) return null;
   const classIdeas = Object.entries(value.classification.titles).map(([id, title]) => ({ id, title, description: ideas.find(idea => idea.id === id)?.description ?? "" }));
   if (!ideas.every(idea => classIdeas.some(item => item.id === idea.id))) return null;
   const classificationDraft = { fields, ideas: classIdeas, selectedIdeaId: "" };
@@ -200,9 +307,12 @@ export function readAidtConfirmedBrainstormRounds(draft: AidtUiStageDraft, proje
     const key = aidtBrainstormRoundCompletionKey(session.id);
     if (Object.hasOwn(draft.fields, key)) {
       const saved = readAidtBrainstormRoundCompletion(draft.fields, session.id);
-      const result = saved && formalRound(saved, projectId);
+      const result = saved && (!session.guided || (session.guided.phase === "selecting" && saved.method === session.method
+        && sameSource(saved.source, session.source) && saved.selectedIds.every(id => session.candidates.includes(id))))
+        && formalRound(saved, projectId);
       return result ? [result] : [];
     }
+    if (session.guided) return [];
     const legacySelection = readAidtBrainstormSelection(draft);
     const legacy = legacySelection?.session.id === session.id ? readAidtIdeaHandoff(draft, projectId) : null;
     if (!legacy) return [];

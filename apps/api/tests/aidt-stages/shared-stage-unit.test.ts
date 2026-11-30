@@ -1,4 +1,9 @@
 import { aidtRoundConfirmation, aidtRoundDigest, aidtRoundPayload } from "@repo/contracts/aidt-workshop/aidt-round-completion";
+import { aidtBrainstormRoundCompletionKey, readAidtBrainstorm } from "@repo/contracts/aidt-brainstorm";
+import { applyAidtGuidedBrainstormAction, confirmAidtBrainstormClassification, confirmAidtBrainstormCompletion, confirmAidtBrainstormSelection } from "@repo/contracts/aidt-workshop/aidt-brainstorm";
+import { confirmAidtIdeaFromChat } from "@repo/contracts/aidt-workshop/aidt-idea-chat";
+import type { AidtUiStageDraft } from "@repo/contracts/aidt-workshop/types";
+import { AIDT_CANDIDATE_ACTIONS } from "@repo/contracts/aidt-candidate-request";
 import { describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { operations, SaveInput, SharedStage, SourceStageRevision, StageContent, StageSummary, type AidtTimer, type SaveStageInput, type SharedStageValue } from "@repo/contracts/aidt-stages";
@@ -13,7 +18,7 @@ function input(stageId=1,expectedRevision=0):SaveStageInput{return {projectId:ac
 function fixture(){
   const timers = new Map<string, AidtTimer>();
   const entityThreads = new Map<string, string>();
-  const intakeTurns = new Map<string, { body: string }[]>();
+  const intakeTurns = new Map<string, { body: string; stageRevision?: number }[]>();
   const records:Array<{stage:SharedStageValue;requestKey:string;operationId:string;actor:string}>=[];
   const members=new Map([["student-a","owner"],["student-b","collaborator"]]);
   let state={status:"active",orgStatus:"active",aidt:true};let fail=false;let queue=Promise.resolve();
@@ -37,7 +42,8 @@ function fixture(){
         if (syncInterviewTitle || !entityThreads.has(threadId)) entityThreads.set(threadId, title);
         return guard(ref, { threadId });
       },
-      intakeTurns: threadId => guard(ref, intakeTurns.get(threadId) ?? []),
+      intakeTurns: (threadId, _stageId, _entityId, revision) => guard(ref, (intakeTurns.get(threadId) ?? [])
+        .filter(turn => revision === undefined || turn.stageRevision === revision)),
       current:async stageId=>guard(ref,own().filter(r=>r.stage.stageId===stageId).at(-1)?.stage??null),
       revision:async(stageId,revision)=>guard(ref,own().find(r=>r.stage.stageId===stageId&&r.stage.revision===revision)?.stage??null),
       history:async(stageId,before,limit)=>guard(ref,own().filter(r=>r.stage.stageId===stageId&&(!before||r.stage.revision<before)).map(r=>r.stage).reverse().slice(0,limit)),
@@ -439,6 +445,181 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
     selected.content.draft.fields.ideaBrainstormHandoff = JSON.stringify({ sessionId: id, ids: ["idea-a"] });
     selected.content.draft.ideas = [{ id: "idea-a", title: "价格标牌", description: "分别列出价格及样式。" }];
     await expect(f.service.save(actor, selected)).resolves.toMatchObject({ stage: { revision: 2 } });
+  });
+
+  it.each([true, false])("advances guided brainstorming one action at a time and starts a new HMW round (old output confirmed: %s)", async (oldOutputConfirmed) => {
+    const { service, intakeTurns } = fixture();
+    const id = "brainstorm-guided";
+    const key = "ideaBrainstorm:" + id;
+    const source = { id: "hmw-1", revision: 1, text: "我们如何帮助果农按时发货？" };
+    const session = { id, source, method: "crazy8s-scamper", count: 5, candidates: [], guided: { phase: "sketching", variants: [] } };
+    const sketch = { id: "sketch-a", title: "分拣路线", description: "把分拣路线画在作业区。" };
+    const variant = { id: "variant-a", title: "分拣与交接", description: "结合分拣路线和交接便签。" };
+    const start = input(4);
+    start.sourceStageRevisions = [{ stageId: 3, revision: 1 }];
+    start.content.draft.fields[key] = JSON.stringify(session);
+    await expect(service.save(actor, start)).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_PREREQUISITE" });
+
+    const mark = async (stage: SaveStageInput) => {
+      const draft = stage.content.draft;
+      draft.fields.roundCompletion = aidtRoundConfirmation(actor.projectId, stage.stageId,
+        await aidtRoundDigest(aidtRoundPayload(actor.projectId, stage.stageId, draft, stage.sourceStageRevisions)), false);
+      await service.save(actor, stage);
+    };
+    await mark(input(1));
+    await mark(input(2));
+    const define = input(3);
+    Object.assign(define.content.draft.fields, {
+      definitionEvidenceRevision: "1", definitionHmwId: source.id, hmw: source.text, surpriseConfirmed: "true", surpriseStatus: "none",
+      "definitionPersona:persona-1": JSON.stringify({ id: "persona-1", name: "果农", situation: "采摘后", behavior: "分拣", need: "按时发货", limits: "", cardIds: ["finding1"], confirmed: true, archived: false }),
+      [`definitionHmw:${source.id}`]: JSON.stringify({ id: source.id, text: source.text, rationale: "按时发货", cardIds: [], personaIds: ["persona-1"], confirmed: true, archived: false }),
+    });
+    await service.save(actor, define);
+    const save = (expectedRevision: number, draft: AidtUiStageDraft) => service.save(actor, {
+      ...start, operationId: randomUUID(), expectedRevision, content: StageContent.parse({ schemaVersion: 1, draft }),
+    });
+    const current = async () => (await service.get(actor, 4)).stage!;
+    const action = async (value: Parameters<typeof applyAidtGuidedBrainstormAction>[2]) => {
+      const stage = await current();
+      const draft = stage.content.draft;
+      const changed = applyAidtGuidedBrainstormAction(draft, id, value);
+      expect(changed).not.toBe(draft);
+      return save(stage.revision, changed);
+    };
+    let { stage } = await save(0, start.content.draft);
+    const cursor = () => service.intake(actor, { stageId: 4, entityId: id });
+    expect(await cursor()).toMatchObject({ phase: "reviewing", nextField: null });
+    await expect(action({ kind: "share" })).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_INVALID" });
+    await expect(service.cardTimer(actor, 4, id, { action: "start", durationMs: 60_000 }))
+      .rejects.toMatchObject({ reasonCode: "AIDT_STAGE_INVALID" });
+    await service.cardTimer(actor, 4, id, { action: "start", durationMs: 480_000 });
+    ({ stage } = await action({ kind: "share" }));
+    const turns = [
+      { body: "改造点子：先组合两种做法", stageRevision: stage.revision },
+      { body: AIDT_CANDIDATE_ACTIONS.ideation + "\n速写点子：请先给候选", stageRevision: stage.revision },
+    ];
+    intakeTurns.set(aidtEntityThreadId(actor, 4, id, "stage"), turns);
+    expect((await cursor()).nextField?.id).toBe("sketchIdea");
+    const forged = { ...stage.content.draft, fields: { ...stage.content.draft.fields, [key]: JSON.stringify({
+      ...session, candidates: [sketch.id, variant.id], guided: { phase: "selecting", seedIdeaId: sketch.id, dimension: "C", variants: [{ ideaId: variant.id, dimension: "C" }] },
+    }) }, ideas: [sketch, variant] };
+    await expect(save(stage.revision, forged)).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_INVALID" });
+    turns.push({ body: "速写点子：分拣路线｜把分拣路线画在作业区。", stageRevision: stage.revision });
+    expect((await cursor()).phase).toBe("reviewing");
+    ({ stage } = await action({ kind: "record-sketch", idea: sketch }));
+    expect((await cursor()).nextField?.id).toBe("sketchIdea");
+    expect(confirmAidtBrainstormSelection(stage.content.draft, id, [sketch.id])).toBe(stage.content.draft);
+    ({ stage } = await action({ kind: "choose-seed", ideaId: sketch.id }));
+    expect((await cursor()).nextField).toBeNull();
+    await expect(save(stage.revision, {
+      ...stage.content.draft,
+      fields: { ...stage.content.draft.fields, ideaArchivedIds: JSON.stringify([sketch.id]) },
+    })).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_INVALID" });
+    ({ stage } = await action({ kind: "choose-dimension", dimension: "C" }));
+    expect((await cursor()).nextField?.id).toBe("scamperIdea");
+    ({ stage } = await action({ kind: "record-variant", idea: variant }));
+    ({ stage } = await action({ kind: "finish-variants" }));
+    expect(readAidtBrainstorm(stage.content.draft.fields, id)?.guided).toEqual({ phase: "selecting", seedIdeaId: sketch.id, dimension: "C", variants: [{ ideaId: variant.id, dimension: "C" }] });
+    expect(confirmAidtBrainstormSelection(stage.content.draft, id, [sketch.id, variant.id])).toBe(stage.content.draft);
+    ({ stage } = await save(stage.revision, {
+      ...stage.content.draft,
+      fields: { ...stage.content.draft.fields, ideaArchivedIds: JSON.stringify([sketch.id]) },
+    }));
+    ({ stage } = await save(stage.revision, confirmAidtBrainstormSelection(stage.content.draft, id, [variant.id])));
+    expect((await service.list(actor)).items[4]?.unlocked).toBe(false);
+    expect((await cursor()).phase).toBe("reviewing");
+    const chosen = stage.content.draft;
+    const selectedIds = [variant.id];
+    expect(confirmAidtBrainstormCompletion(chosen, id, selectedIds, actor.projectId)).toBe(chosen);
+    const completionKey = aidtBrainstormRoundCompletionKey(id);
+    if (oldOutputConfirmed) {
+      const ready = confirmAidtIdeaFromChat({
+        ...chosen,
+        fields: { ...chosen.fields, [`ideaFile:${variant.id}`]: JSON.stringify({
+          projectId: actor.projectId, runId: "run1", artifactId: "asset1", versionId: "v1",
+          name: "点子示意.png", mime: "image/png", sha256: "a".repeat(64), bytes: 4096,
+        }) },
+      }, variant.id, "结合分拣路线和交接便签。把交接时间与路线一起展示。");
+      const classified = confirmAidtBrainstormClassification(ready, id, selectedIds, {
+        ideaClassificationTags: JSON.stringify({ [variant.id]: ["easy"] }),
+        ideaClassificationReasons: JSON.stringify({ [variant.id]: "已有交接便签可复用" }),
+        ideaClassificationConfirmed: "true",
+      });
+      ({ stage } = await save(stage.revision, classified));
+      const complete = confirmAidtBrainstormCompletion(stage.content.draft, id, selectedIds, actor.projectId);
+      expect(complete).not.toBe(stage.content.draft);
+      const snapshot = JSON.parse(complete.fields[completionKey]!);
+      expect(snapshot.sheets.map((sheet: { id: string }) => sheet.id)).toEqual(selectedIds);
+      await expect(save(stage.revision, {
+        ...complete, fields: { ...complete.fields, [completionKey]: JSON.stringify({ ...snapshot, title: "未经过确认的覆盖" }) },
+      })).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_INVALID" });
+      const { [completionKey]: _unused, ...withoutSnapshot } = complete.fields;
+      ({ stage } = await save(stage.revision, { ...complete, fields: withoutSnapshot }));
+      expect((await service.list(actor)).items[4]?.unlocked).toBe(false);
+      const confirmed = confirmAidtBrainstormCompletion(stage.content.draft, id, selectedIds, actor.projectId);
+      ({ stage } = await save(stage.revision, confirmed));
+      expect(await cursor()).toMatchObject({ phase: "confirmed", nextField: null });
+    }
+    const oldOutput = stage.content.draft.fields;
+    expect(Boolean(oldOutput[completionKey])).toBe(oldOutputConfirmed);
+    expect((await service.list(actor)).items[4]?.unlocked).toBe(oldOutputConfirmed);
+
+    const revisedSource = { id: "hmw-2", revision: 2, text: "我们如何帮助果农约定新的发货时段？" };
+    const revisedDefinition = input(3, 1);
+    revisedDefinition.content.draft.fields = {
+      ...define.content.draft.fields, definitionHmwId: revisedSource.id, hmw: revisedSource.text,
+      [`definitionHmw:${revisedSource.id}`]: JSON.stringify({ id: revisedSource.id, text: revisedSource.text, rationale: "约定发货时段", cardIds: [], personaIds: ["persona-1"], confirmed: true, archived: false }),
+    };
+    await service.save(actor, revisedDefinition);
+    expect((await service.list(actor)).items[4]?.unlocked).toBe(false);
+
+    const latestRefs = [{ stageId: 3, revision: revisedSource.revision }];
+    const persist = (draft: AidtUiStageDraft, sourceStageRevisions = latestRefs) => service.saveWorkshopStage(actor, {
+      ...start, operationId: randomUUID(), expectedRevision: stage.revision, sourceStageRevisions,
+      content: StageContent.parse({ schemaVersion: 1, draft }),
+    });
+    let savedDraft = stage.content.draft;
+    const historical = readAidtBrainstorm(savedDraft.fields, id)!;
+    await expect(persist({ ...savedDraft, ideas: savedDraft.ideas.map(idea => idea.id === variant.id
+      ? { ...idea, description: "旧场次不能写入新的点子描述。" } : idea) }))
+      .rejects.toMatchObject({ reasonCode: "AIDT_STAGE_SOURCE_STALE" });
+    ({ stage } = await persist({ ...savedDraft, fields: { ...savedDraft.fields,
+      [key]: JSON.stringify({ ...historical, title: "原始发货场次" }), [`cardTags:${id}`]: JSON.stringify(["历史命题"]),
+    } }, stage.sourceStageRevisions));
+    expect(readAidtBrainstorm(stage.content.draft.fields, id)?.title).toBe("原始发货场次");
+    expect((await service.list(actor)).items[4]?.unlocked).toBe(false);
+    await expect(service.cardTimer(actor, 4, id, { action: "pause" }))
+      .rejects.toMatchObject({ reasonCode: "AIDT_STAGE_SOURCE_STALE" });
+
+    savedDraft = stage.content.draft;
+    const newId = "brainstorm-revised";
+    const proposed = { ...savedDraft, fields: { ...savedDraft.fields,
+      [`ideaBrainstorm:${newId}`]: JSON.stringify({ ...session, id: newId, source: revisedSource }),
+    } };
+    await expect(persist(proposed, stage.sourceStageRevisions)).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_SOURCE_STALE" });
+    await expect(persist({ ...proposed, fields: { ...proposed.fields, ideaSheetIds: "[]" } }))
+      .rejects.toMatchObject({ reasonCode: "AIDT_STAGE_SOURCE_STALE" });
+    ({ stage } = await persist(proposed));
+    expect(stage.sourceStageRevisions).toEqual(latestRefs);
+    expect(stage.content.draft.fields.ideaHmwSource).toBe(oldOutput.ideaHmwSource);
+    expect(stage.content.draft.fields.ideaHandoffIds).toBe(oldOutput.ideaHandoffIds);
+    expect(stage.content.draft.fields[completionKey]).toBe(oldOutput[completionKey]);
+    expect((await service.list(actor)).items[4]?.unlocked).toBe(false);
+    await expect(service.intake(actor, { stageId: 4, entityId: newId }))
+      .resolves.toMatchObject({ phase: "reviewing", nextField: null });
+    await service.cardTimer(actor, 4, newId, { action: "start", durationMs: 480_000 });
+    const sharing = applyAidtGuidedBrainstormAction(stage.content.draft, newId, { kind: "share" });
+    ({ stage } = await persist(sharing));
+    await expect(service.intake(actor, { stageId: 4, entityId: newId }))
+      .resolves.toMatchObject({ phase: "collecting", nextField: { id: "sketchIdea" } });
+
+    savedDraft = stage.content.draft;
+    ({ stage } = await persist({ ...savedDraft, fields: { ...savedDraft.fields,
+      [key]: JSON.stringify({ ...readAidtBrainstorm(savedDraft.fields, id)!, archived: true }),
+    } }, stage.sourceStageRevisions));
+    expect(readAidtBrainstorm(stage.content.draft.fields, id)?.archived).toBe(true);
+    expect(stage.content.draft.fields[completionKey]).toBe(oldOutput[completionKey]);
+    expect((await service.list(actor)).items[4]?.unlocked).toBe(false);
   });
   it("validates each idea against its own confirmed HMW at the pinned historical revision", async () => {
     const f = fixture();

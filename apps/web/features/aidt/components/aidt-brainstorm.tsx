@@ -4,54 +4,65 @@ import { Pencil, Trash2 } from "lucide-react";
 
 import * as React from "react";
 import Link from "next/link";
-import { AIDT_BRAINSTORM_CANDIDATE_LIMIT, AIDT_BRAINSTORM_METHODS, AIDT_BRAINSTORM_METHOD_GUIDES, AIDT_BRAINSTORM_PREFIX, aidtBrainstormTitle, readAidtBrainstorm, readAidtBrainstorms, type AidtBrainstorm } from "@repo/contracts/aidt-brainstorm";
+import { AIDT_BRAINSTORM_CANDIDATE_LIMIT, AIDT_BRAINSTORM_METHODS, AIDT_BRAINSTORM_METHOD_GUIDES, AIDT_BRAINSTORM_PREFIX, AIDT_GUIDED_BRAINSTORM_METHOD, AIDT_GUIDED_BRAINSTORM_MIN_CANDIDATES, aidtBrainstormTitle, readAidtBrainstorm, readAidtBrainstorms, type AidtBrainstorm } from "@repo/contracts/aidt-brainstorm";
 import { AidtConfirmAction } from "./aidt-confirm-action";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AidtCardFilters, AidtCardHeader, AidtCardStatus, AidtEntityCard, AidtNewEntityCardButton } from "./aidt-entity-card";
 import { useAidtCreateTags } from "./aidt-card-create-fields";
 import { Input } from "@/components/ui/input";
-import { addAidtBrainstormCandidates, confirmAidtBrainstormCompletion, confirmAidtBrainstormSelection, createAidtBrainstorm, readAidtBrainstormProposals, readAidtBrainstormSelection, readAidtBrainstormSelectionForSession, readAidtConfirmedBrainstormRounds, aidtBrainstormRoundClassificationDraft, confirmAidtBrainstormClassification } from "../lib/aidt-brainstorm";
+import { addAidtBrainstormCandidates, applyAidtGuidedBrainstormAction, confirmAidtBrainstormCompletion, confirmAidtBrainstormSelection, createAidtBrainstorm, readAidtBrainstormProposals, readAidtBrainstormSelection, readAidtBrainstormSelectionForSession, readAidtConfirmedBrainstormRounds, aidtBrainstormRoundClassificationDraft, confirmAidtBrainstormClassification, type AidtGuidedBrainstormAction } from "../lib/aidt-brainstorm";
 import { readAidtDefinition } from "../lib/aidt-definition";
 import { readAidtIdeaDirectory, readAidtIdeaHmwSource, readAidtIdeaSheetIds } from "../lib/aidt-idea-handoff";
 import { isAidtIdeaChatConfirmed } from "../lib/aidt-idea-chat";
 import { isAidtResearchImage, parseAidtResearchMaterial, researchMaterialKey } from "../lib/aidt-research-material-reference";
 import { AIDT_IDEA_CLASSIFICATION_FIELDS, aidtIdeaClassificationFor, readAidtIdeaClassification } from "../lib/aidt-idea-classification";
 import { AidtIdeationGuide } from "./aidt-ideation-guide";
+import { AidtGuidedIdeation } from "./aidt-guided-ideation";
 import { AidtBrainstormCandidates } from "./aidt-brainstorm-candidates";
 import { AidtSavedTextPrint } from "./aidt-saved-text-print";
 import { AidtIdeaClassification } from "./aidt-idea-classification";
+import { AidtResearchMaterialPreview } from "./aidt-research-material";
 import type { AidtUiStageDraft } from "../lib/aidt-ui-drafts";
 import type { AidtSharedStage } from "../lib/live-aidt-stages";
 
-type SaveDraft = (change: (old: AidtUiStageDraft) => AidtUiStageDraft) => Promise<boolean>;
+type SaveDraft = (change: (old: AidtUiStageDraft) => AidtUiStageDraft, guidedSource?: number | "saved") => Promise<boolean>;
 type Message = { id: string; role: string; content?: unknown };
 
-export function AidtBrainstormDirectory({ definition, draft, readOnly, href, onOpen, saveDraft }: {
+function confirmedHmwChoices(stage: AidtSharedStage | null | undefined) {
+  return stage ? readAidtDefinition(stage.content.draft.fields).hmws.filter(hmw => hmw.confirmed && !hmw.archived && hmw.text.trim()) : [];
+}
+
+export function AidtBrainstormDirectory({ definition, currentDefinition = definition, draft, readOnly, href, onOpen, saveDraft }: {
   definition?: AidtSharedStage | null;
+  currentDefinition?: AidtSharedStage | null;
   draft: AidtUiStageDraft;
   readOnly: boolean;
   href: (id: string) => string;
   onOpen: (id: string) => void;
   saveDraft: SaveDraft;
 }) {
-  const choices = definition ? readAidtDefinition(definition.content.draft.fields).hmws.filter(hmw => hmw.confirmed && !hmw.archived && hmw.text.trim()) : [];
   const sessions = readAidtBrainstorms(draft.fields);
   const tags = useAidtCreateTags(draft);
   const [action, setAction] = React.useState<{ kind: "create" } | { kind: "edit" | "delete"; session: AidtBrainstorm } | null>(null);
   const [title, setTitle] = React.useState("");
   const [hmw, setHmw] = React.useState("");
-  const [method, setMethod] = React.useState<AidtBrainstorm["method"] | "">("");
+  const [method, setMethod] = React.useState<AidtBrainstorm["method"]>(AIDT_GUIDED_BRAINSTORM_METHOD);
   const [count, setCount] = React.useState("5");
   const [saving, setSaving] = React.useState(false);
   const [failed, setFailed] = React.useState(false);
   const draftId = React.useRef<{ key: string; id: string } | null>(null);
+  const guidedMethod = method === AIDT_GUIDED_BRAINSTORM_METHOD;
+  const sourceStage = guidedMethod ? currentDefinition : definition;
+  const choices = confirmedHmwChoices(sourceStage);
+  const canCreate = choices.length > 0 || confirmedHmwChoices(guidedMethod ? definition : currentDefinition).length > 0;
   const selected = choices.find(choice => choice.id === hmw);
   const planned = Number(count);
-  const methodGuide = method ? AIDT_BRAINSTORM_METHOD_GUIDES[method] : undefined;
+  const methodGuide = AIDT_BRAINSTORM_METHOD_GUIDES[method];
+  const minIdeas = method === AIDT_GUIDED_BRAINSTORM_METHOD ? AIDT_GUIDED_BRAINSTORM_MIN_CANDIDATES : 1;
   const name = title.trim();
   const valid = action?.kind === "delete" || Boolean(name && (action?.kind === "edit" ? true
-    : selected && method && Number.isInteger(planned) && planned >= 1 && planned <= AIDT_BRAINSTORM_CANDIDATE_LIMIT));
+    : selected && Number.isInteger(planned) && planned >= minIdeas && planned <= AIDT_BRAINSTORM_CANDIDATE_LIMIT));
   const style = "mt-1 w-full rounded-control border border-border bg-background p-2";
   const id = React.useId();
   const active = sessions.filter(session => !session.archived);
@@ -61,7 +72,7 @@ export function AidtBrainstormDirectory({ definition, draft, readOnly, href, onO
     tags.reset(next.kind === "edit" ? next.session.id : undefined);
     setTitle(next.kind === "create" ? "" : aidtBrainstormTitle(next.session));
     setHmw("");
-    setMethod("");
+    setMethod(AIDT_GUIDED_BRAINSTORM_METHOD);
     setCount("5");
     setFailed(false);
     setAction(next);
@@ -74,13 +85,14 @@ export function AidtBrainstormDirectory({ definition, draft, readOnly, href, onO
     setFailed(false);
     try {
       if (action.kind === "create") {
-        if (!definition || !selected || !method) return;
-        const key = JSON.stringify([name, selected.id, definition.revision, method, planned]);
+        if (!sourceStage || !selected) return;
+        const key = JSON.stringify([name, selected.id, sourceStage.revision, method, planned]);
         if (draftId.current?.key !== key) draftId.current = { key, id: `brainstorm-${crypto.randomUUID()}` };
         const session: AidtBrainstorm = { id: draftId.current.id, title: name,
-          source: { id: selected.id, text: selected.text.trim(), revision: definition.revision },
-          method, candidates: [], count: planned };
-        if (!await saveDraft(old => tags.apply(createAidtBrainstorm(old, session), session.id))) { setFailed(true); return; }
+          source: { id: selected.id, text: selected.text.trim(), revision: sourceStage.revision },
+          method, candidates: [], count: planned,
+          ...(method === AIDT_GUIDED_BRAINSTORM_METHOD ? { guided: { phase: "sketching", variants: [] } } : {}) };
+        if (!await saveDraft(old => tags.apply(createAidtBrainstorm(old, session), session.id), guidedMethod ? sourceStage.revision : undefined)) { setFailed(true); return; }
         draftId.current = null;
         setAction(null);
         onOpen(session.id);
@@ -93,7 +105,7 @@ export function AidtBrainstormDirectory({ definition, draft, readOnly, href, onO
         const next = action.kind === "edit" ? { ...existing, title: name } : { ...existing, archived: true };
         const updated = { ...old, fields: { ...old.fields, [AIDT_BRAINSTORM_PREFIX + target.id]: JSON.stringify(next) } };
         return action.kind === "edit" ? tags.apply(updated, target.id) : updated;
-      })) { setFailed(true); return; }
+      }, target.guided ? "saved" : undefined)) { setFailed(true); return; }
       setAction(null);
     } catch { setFailed(true); }
     finally { setSaving(false); }
@@ -102,10 +114,10 @@ export function AidtBrainstormDirectory({ definition, draft, readOnly, href, onO
   return <section className="space-y-3" aria-label="头脑风暴">
     <header className="flex items-center justify-between gap-3">
       <h2 className="text-xl font-semibold">头脑风暴</h2>
-      {!readOnly && <AidtNewEntityCardButton disabled={!choices.length || saving} onClick={() => open({ kind: "create" })} />}
+      {!readOnly && <AidtNewEntityCardButton disabled={!canCreate || saving} onClick={() => open({ kind: "create" })} />}
     </header>
     <AidtCardFilters />
-    {!choices.length && <p className="text-13 text-muted-foreground">先在第 3 步确认一个 HMW。</p>}
+    {!canCreate && <p className="text-13 text-muted-foreground">先在第 3 步确认一个 HMW。</p>}
     {active.length ? <ul className="grid gap-4 sm:grid-cols-2">{active.map(session => <AidtEntityCard key={session.id} entityId={session.id}
       action={<Button asChild variant="primary" size="sm"><Link href={href(session.id)} aria-label={`打开「${aidtBrainstormTitle(session)}」对话`}>打开场次</Link></Button>}
       management={!readOnly && <>
@@ -142,13 +154,13 @@ export function AidtBrainstormDirectory({ definition, draft, readOnly, href, onO
                 <select className={style} value={method} onChange={event => {
                   const next = event.target.value as typeof method;
                   setMethod(next);
+                  if ((next === AIDT_GUIDED_BRAINSTORM_METHOD) !== guidedMethod && currentDefinition?.revision !== definition?.revision) setHmw("");
                 }} disabled={saving}>
-                  <option value="">选择一种方法</option>
                   {Object.entries(AIDT_BRAINSTORM_METHODS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 </select>
               </label>
               <label className="block text-13" htmlFor={id}>希望探索的点子数
-                <Input className="mt-1" id={id} type="number" min={1} max={AIDT_BRAINSTORM_CANDIDATE_LIMIT} value={count} onChange={event => setCount(event.target.value)} disabled={saving} />
+                <Input className="mt-1" id={id} type="number" min={minIdeas} max={AIDT_BRAINSTORM_CANDIDATE_LIMIT} value={count} onChange={event => setCount(event.target.value)} disabled={saving} />
               </label>
             </div>
             {methodGuide && <div className="space-y-1 text-12 text-muted-foreground" data-testid="aidt-brainstorm-method-guide"><p>{methodGuide.description}</p><p>{methodGuide.startPrompt}</p></div>}
@@ -173,34 +185,47 @@ function sessionIdeas(session: AidtBrainstorm, draft: AidtUiStageDraft) {
 
 export function AidtBrainstormOutput({ projectId, session, draft }: { projectId: string; session: AidtBrainstorm; draft: AidtUiStageDraft }) {
   const formal = readAidtConfirmedBrainstormRounds(draft, projectId, { sessionId: session.id, includeArchived: true })[0];
+  if (session.guided && !formal) return <p className="text-13 text-muted-foreground">确认入选点子的图文描述单后，会在这里显示。</p>;
   const ideas = formal?.ideas ?? sessionIdeas(session, draft);
+  const editableIds = new Set(readAidtIdeaDirectory(draft).filter(idea => !idea.archived).map(idea => idea.id));
   const choice = readAidtBrainstormSelectionForSession(draft, session.id);
   const selected = formal?.selectedIds ?? choice?.selectedIds ?? [];
   const source = formal?.source ?? session.source;
   return <section className="space-y-3" aria-label="头脑风暴产物" data-testid="aidt-brainstorm-output">
-    <h3 className="font-semibold">{AIDT_BRAINSTORM_METHODS[formal?.method ?? session.method]} · {ideas.length} 个候选{selected.length > 0 && ` · 入选 ${selected.length}`}</h3>
+    <h3 className="font-semibold">{AIDT_BRAINSTORM_METHODS[formal?.method ?? session.method]} · {session.guided ? `${ideas.length} 份已确认描述单` : `${ideas.length} 个候选`}{selected.length > 0 && ` · 入选 ${selected.length}`}</h3>
     <p className="text-13">{source.text} · <Link className="text-primary underline"
       href={`/aidt/${encodeURIComponent(projectId)}?${new URLSearchParams({ step: "3", entity: source.id, entityRevision: String(source.revision) })}`}>第 3 步 V{source.revision}</Link></p>
-    {ideas.length ? <ol className="list-decimal space-y-2 pl-5 text-13">{ideas.map(idea => <li key={idea.id}>
-      <span className="font-medium">{idea.title}</span>{selected.includes(idea.id) && <span className="ml-2 text-primary">入选</span>}
-      <p className="text-muted-foreground">{idea.description}</p>
-    </li>)}</ol> : <p className="text-13 text-muted-foreground">在对话中贡献第一个想法。</p>}
+    {ideas.length ? <ol className="list-decimal space-y-2 pl-5 text-13">{ideas.map(idea => {
+      const reference = session.guided && formal && parseAidtResearchMaterial(formal.draft.fields[researchMaterialKey("idea", idea.id)]);
+      return <li key={idea.id}>
+        <span className="font-medium">{idea.title}</span>{selected.includes(idea.id) && <span className="ml-2 text-primary">入选</span>}
+        <p className="text-muted-foreground">{idea.description}</p>
+        {reference && <AidtResearchMaterialPreview projectId={projectId} reference={reference} alt="点子配图" />}
+        {reference && editableIds.has(idea.id) && !session.archived && <Link className="text-primary underline" href={`/aidt/${encodeURIComponent(projectId)}?${new URLSearchParams({ step: "4", entity: idea.id, tool: "outcome" })}`}>打开当前可编辑描述单</Link>}
+      </li>;
+    })}</ol> : <p className="text-13 text-muted-foreground">在对话中贡献第一个想法。</p>}
   </section>;
 }
 
-export function AidtBrainstormConversation({ projectId, session, draft, messages, loading, running, readOnly, saveDraft, nextHref }: {
+export function AidtBrainstormConversation({ projectId, session, sessionToken, revision, draft, messages, loading, running, readOnly, saveDraft, onConfirmed, nextHref }: {
   projectId: string;
   session: AidtBrainstorm;
+  sessionToken?: string;
+  revision?: number;
   draft: AidtUiStageDraft;
   messages: readonly Message[];
   loading: boolean;
   running: boolean;
   readOnly: boolean;
   saveDraft: SaveDraft;
+  onConfirmed?: () => void;
   nextHref?: string;
 }) {
   const ideas = sessionIdeas(session, draft);
   const archived = Boolean(session.archived);
+  const guided = session.guided;
+  const canSelect = !guided || guided.phase === "selecting";
+  const minimumSheets = guided ? 1 : 3;
   const saved = readAidtBrainstormSelectionForSession(draft, session.id);
   const formal = readAidtConfirmedBrainstormRounds(draft, projectId, { sessionId: session.id, includeArchived: true })[0];
   const savedIds = saved?.selectedIds ?? [];
@@ -216,6 +241,7 @@ export function AidtBrainstormConversation({ projectId, session, draft, messages
   const unchanged = selected.length === savedIds.length && selected.every(id => savedIds.includes(id));
   const activeIds = new Set(readAidtIdeaDirectory(draft).filter(idea => !idea.archived).map(idea => idea.id));
   const descriptionIdeas = draft.ideas.filter(idea => {
+    if (guided && !savedIds.includes(idea.id)) return false;
     const source = readAidtIdeaHmwSource(draft, idea.id);
     const owner = readAidtBrainstorms(draft.fields).find(record => record.candidates.includes(idea.id));
     return !owner?.archived && activeIds.has(idea.id) && source?.id === session.source.id && source.revision === session.source.revision && source.text === session.source.text;
@@ -257,14 +283,25 @@ export function AidtBrainstormConversation({ projectId, session, draft, messages
   }, [proposals, saveDraft, session.id]);
 
   React.useEffect(() => {
-    if (readOnly || archived || loading || running || busy || attempted.current === proposalKey
+    if (guided || readOnly || archived || loading || running || busy || attempted.current === proposalKey
       || addAidtBrainstormCandidates(draft, session.id, proposals) === draft) return;
     attempted.current = proposalKey;
     void persistCandidates();
-  }, [archived, busy, draft, loading, persistCandidates, proposalKey, proposals, readOnly, running, session.id]);
+  }, [archived, busy, draft, guided, loading, persistCandidates, proposalKey, proposals, readOnly, running, session.id]);
+
+  async function updateGuided(action: AidtGuidedBrainstormAction) {
+    if (!guided || readOnly || archived || loading || running || busy) return false;
+    let accepted = false;
+    const ok = await saveDraft(old => {
+      const updated = applyAidtGuidedBrainstormAction(old, session.id, action);
+      accepted = updated !== old;
+      return updated;
+    });
+    return ok && accepted;
+  }
 
   async function confirm() {
-    if (!selected.length || unchanged || busy || readOnly || archived) return;
+    if (!canSelect || !selected.length || unchanged || busy || readOnly || archived) return;
     setBusy(true);
     setFailed(false);
     try {
@@ -281,13 +318,18 @@ export function AidtBrainstormConversation({ projectId, session, draft, messages
     try {
       let accepted = false;
       const ok = await saveDraft(old => { const next = confirmAidtBrainstormCompletion(old, session.id, reviewedIds, projectId); accepted = next !== old; return next; });
-      if (ok && accepted) setReviewed(null); else setFailed(true);
+      if (ok && accepted) {
+        setReviewed(null);
+        onConfirmed?.();
+      } else setFailed(true);
     } catch { setFailed(true); }
     finally { setBusy(false); }
   }
 
   return <section className="space-y-2 rounded-container border border-border p-3 text-13" aria-label="筛选点子">
-    {!readOnly && !archived && <AidtIdeationGuide key={session.id} hmw={session.source.text} ideas={ideas} onRecord={async idea => {
+    {!readOnly && !archived && !completed && guided && sessionToken && <AidtGuidedIdeation key={session.id} projectId={projectId}
+      sessionToken={sessionToken} session={{ ...session, guided }} revision={revision} ideas={ideas} disabled={busy || loading || running} onAction={updateGuided} />}
+    {!readOnly && !archived && !guided && <AidtIdeationGuide key={session.id} hmw={session.source.text} ideas={ideas} onRecord={async idea => {
       if (busy || running) return false;
       const entry = { messageId: crypto.randomUUID(), items: [idea] };
       let accepted = false;
@@ -298,17 +340,18 @@ export function AidtBrainstormConversation({ projectId, session, draft, messages
       });
       return saved && accepted;
     }} />}
-    <AidtBrainstormCandidates {...{ projectId, session, draft, messages, loading, running, readOnly, saveDraft }} />
+    {!guided && <AidtBrainstormCandidates {...{ projectId, session, draft, messages, loading, running, readOnly, saveDraft }} />}
     <p>{AIDT_BRAINSTORM_METHODS[session.method]} · {ideas.length}/{session.count} 个候选</p>
-    {ideas.length > 0 && <details>
+    {canSelect && ideas.length > 0 && <details>
       <summary className="cursor-pointer font-medium">筛选点子 · 已选 {selected.length}</summary>
-      <p className="py-2 text-muted-foreground">在对话中比较点子，勾选要带入原型的候选。</p>
+      <p className="py-2 text-muted-foreground">{guided ? "比较原始速写和改造点子，选择一个带入原型。" : "在对话中比较点子，勾选要带入原型的候选。"}</p>
       <ul className="space-y-2">{ideas.map(idea => <li key={idea.id}><label className="flex items-start gap-2">
-        <input type="checkbox" checked={selected.includes(idea.id)} disabled={readOnly || archived || busy || !selected.includes(idea.id) && selected.length >= 8} onChange={event =>
-          setPicked(event.target.checked ? [...selected, idea.id] : selected.filter(id => id !== idea.id))} />
+        <input type={guided ? "radio" : "checkbox"} name={guided ? `selected-idea-${session.id}` : undefined} checked={selected.includes(idea.id)} data-idea-id={idea.id}
+          disabled={readOnly || archived || busy || !guided && !selected.includes(idea.id) && selected.length >= 8} onChange={event =>
+          setPicked(guided ? [idea.id] : event.target.checked ? [...selected, idea.id] : selected.filter(id => id !== idea.id))} />
         <span><span className="block font-medium">{idea.title}</span><span className="text-muted-foreground">{idea.description}</span></span>
       </label></li>)}</ul>
-      {!readOnly && !archived && <AidtConfirmAction className="mt-3" size="sm" disabled={busy || (unchanged && selected.length > 0)} blocker={selected.length === 0 ? "请至少勾选一个要入选的点子。" : null} onConfirm={() => void confirm()}>确认入选点子</AidtConfirmAction>}
+      {!readOnly && !archived && (!guided || selected.length > 0) && <AidtConfirmAction className="mt-3" size="sm" disabled={busy || (unchanged && selected.length > 0)} blocker={selected.length === 0 ? "请至少勾选一个要入选的点子。" : null} onConfirm={() => void confirm()}>确认入选点子</AidtConfirmAction>}
     </details>}
     {formal && <section aria-label="本轮已确认结果" className="space-y-2 border-t border-border pt-3"><p className="text-12 font-medium">本轮已确认 {formal.sheetIds.length} 份正式描述单</p>
       <details className="text-13"><summary className="cursor-pointer">查看已确认结果（后续草稿不会替换这里）</summary><ol className="mt-2 space-y-2">{formal.ideas.map(idea => <li key={idea.id}><p className="font-medium">{idea.title}{formal.selectedIds.includes(idea.id) && " · 原始入选"}</p><p className="whitespace-pre-wrap text-muted-foreground">{idea.description}</p></li>)}</ol></details>
@@ -322,9 +365,9 @@ export function AidtBrainstormConversation({ projectId, session, draft, messages
           "已审阅正式描述单：", ...snapshot.ideas.map(idea => `${idea.title}：${idea.description}`)].join("\n\n");
       }} />
     </section>}
-    {!readOnly && !archived && !savedIds.length && <AidtConfirmAction size="sm" disabled={busy || running} blocker="请先在「筛选点子」中勾选点子并确认入选，再审阅描述单与分类。" onConfirm={() => void complete()}>确认完成本阶段</AidtConfirmAction>}
+    {!guided && !readOnly && !archived && !savedIds.length && <AidtConfirmAction size="sm" disabled={busy || running} blocker="请先在「筛选点子」中勾选点子并确认入选，再审阅描述单与分类。" onConfirm={() => void complete()}>确认完成本阶段</AidtConfirmAction>}
     {savedIds.length > 0 && <section className="space-y-3 border-t border-border pt-3" aria-label="完成描述单与分类">
-      <p className="text-12 text-muted-foreground">入选选择已保存为草稿。先逐份完善并审阅至少三份不同的图文描述单，再确认学生分类；同一版本 HMW 下可跨方法整理，未入选的其他候选可以保留草稿，不必全部制作。</p>
+      <p className="text-12 text-muted-foreground">{guided ? "入选点子已保存。请完善并审阅这一份图文描述单，再确认小组分类。" : "入选选择已保存为草稿。先逐份完善并审阅至少三份不同的图文描述单，再确认学生分类；同一版本 HMW 下可跨方法整理，未入选的其他候选可以保留草稿，不必全部制作。"}</p>
       <ul className="space-y-2">{descriptionIdeas.map(idea => <li key={idea.id} className="space-y-1">
         <Link className="text-primary underline" href={`/aidt/${encodeURIComponent(projectId)}?${new URLSearchParams({ step: "4", entity: idea.id })}`}>完善描述单：{idea.title}</Link>
         <label className="flex items-center gap-2"><input type="checkbox" aria-label={`已审阅描述单：${idea.title}`}
@@ -347,8 +390,8 @@ export function AidtBrainstormConversation({ projectId, session, draft, messages
         void saveDraft(old => { const changed = confirmAidtBrainstormClassification(old, session.id, reviewedIds, fields); accepted = changed !== old; return changed; })
           .then(ok => { if (ok && accepted) setClassificationEdit(null); else failedReview(); }).catch(failedReview).finally(() => setBusy(false));
       }} />
-      <p role="status">{completed ? "本阶段已确认完成。" : `已审阅 ${reviewedIds.length} 份描述单；至少需要三份，且入选点子须包含在其中。`}</p>
-      {!readOnly && !archived && <AidtConfirmAction size="sm" disabled={busy || running || completed} blocker={!canComplete ? (!unchanged ? "请先确认入选点子。" : savedIds.some(id => !reviewedIds.includes(id)) || reviewedIds.length < 3 ? "请审阅至少三份描述单，并包含所有已入选点子。" : "请完成并确认点子分类，确保本轮产物已保存。") : null} onConfirm={() => void complete()}>确认完成本阶段</AidtConfirmAction>}
+      <p role="status">{completed ? "本阶段已确认完成。" : guided ? `已审阅 ${reviewedIds.length} / 1 份入选点子描述单。` : `已审阅 ${reviewedIds.length} 份描述单；至少需要三份，且入选点子须包含在其中。`}</p>
+      {!readOnly && !archived && (!guided || canComplete || completed) && <AidtConfirmAction size="sm" disabled={busy || running || completed} blocker={!canComplete ? (!unchanged ? "请先确认入选点子。" : savedIds.some(id => !reviewedIds.includes(id)) || reviewedIds.length < minimumSheets ? "请审阅至少三份描述单，并包含所有已入选点子。" : "请完成并确认点子分类，确保本轮产物已保存。") : null} onConfirm={() => void complete()}>确认完成本阶段</AidtConfirmAction>}
     </section>}
     {busy && <p role="status">正在保存…</p>}
     {failed && <p role="alert">保存未完成。当前草稿仍保留；请核对版本冲突或记录容量（字段总数与单字段长度不放宽）。{addAidtBrainstormCandidates(draft, session.id, proposals) !== draft &&

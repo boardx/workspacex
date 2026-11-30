@@ -1,7 +1,8 @@
 import { entityLineage, problemReference } from "../../application/aidt-run-context/entity-lineage";
 import { recoverProblemFraming, projectSavedSkillOutput } from "./pg-skill-output";
 import { checkedInterviewExcerpt } from "../../application/aidt-stages/interview-skill-draft";
-import { AIDT_ENTITY_THREAD_PREFIX } from "@repo/contracts/aidt-stages";
+import { readAidtBrainstorm, readAidtBrainstorms } from "@repo/contracts/aidt-brainstorm";
+import { AIDT_ENTITY_THREAD_PREFIX, isAidtConfirmedHmwSource } from "@repo/contracts/aidt-stages";
 import { aidtEntityThreadId, aidtSavedEntityContext, aidtSavedEntityTitle, type AidtEntityContextScope } from "../../application/aidt-stages/entity-thread";
 import { randomUUID } from "node:crypto";
 import { AidtContextSelector, AidtStoredContextSnapshot, AidtContextReceipt, AIDT_STAGE_IDENTITIES, AIDT_SUMMARY_STABLE_NAME, AIDT_CONTEXT_LIMITS, aidtContextSelectorJson, type AidtContextSnapshot } from "@repo/contracts/aidt-run-context";
@@ -115,6 +116,25 @@ export class PgAidtRunContextProvider implements AidtMessageAcceptancePort,AidtR
      revisions.set(key,value);
      return value;
    };
+   if (nativeEntityThread && selector.purpose === "stage" && selector.stageId === 4 && selector.entityId) {
+     const entityId = selector.entityId;
+     const pinned = selector.stageRevisions.find(ref => ref.stageId === 4)?.revision;
+     const revision = pinned ?? heads.get(4);
+     if (revision) {
+       const stage = await exact(4, revision);
+       const { fields } = stage.content.draft;
+       const round = readAidtBrainstorm(fields, entityId)
+         ?? readAidtBrainstorms(fields).find(session => session.candidates.includes(entityId));
+       if (round?.guided) {
+         if (round.archived || !aidtSavedEntityTitle(stage, entityId, "stage")) return unavailable();
+         if (pinned !== heads.get(4) || round.source.revision !== heads.get(3)
+           || stage.sourceStageRevisions.some(ref => ref.revision !== heads.get(ref.stageId))
+           || !isAidtConfirmedHmwSource(await exact(3, round.source.revision), round.source)) {
+           throw new AidtContextError("AIDT_CONTEXT_CONFLICT");
+         }
+       }
+     }
+   }
    const contextScope: AidtEntityContextScope = { orgId: actor.orgId };
    // Saved template metadata never self-attests current interview consent. This
    // existing stage read uses the same authenticated actor and project policy.

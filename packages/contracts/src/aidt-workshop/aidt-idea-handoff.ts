@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { AIDT_STAGE_IDEA_LIMIT, IdeaHmwSource, readIdeaHmwSource } from "../aidt-stages";
 import { AIDT_IDEA_CLASSIFICATION_FIELDS, readAidtIdeaClassification } from "./aidt-idea-classification";
-import { aidtIdeaReadiness } from "./aidt-idea-readiness";
+import { aidtCompleteIdeas, aidtIdeaReadiness } from "./aidt-idea-readiness";
 import { isAidtResearchImage, parseAidtResearchMaterial, researchMaterialKey } from "./aidt-research-material-reference";
 import { readAidtBrainstorms, readAidtBrainstormSelection } from "../aidt-brainstorm";
 import { hasAidtIdeaChatConfirmations, isAidtIdeaChatConfirmed } from "./aidt-idea-chat";
@@ -45,6 +45,7 @@ export function canConfirmAidtIdeaSheets(draft: AidtUiStageDraft, ids: string[],
   if (ids.some(id => sessions.some(session => session.archived && session.candidates.includes(id)))) return false;
   const brainstorm = readAidtBrainstormSelection(draft);
   if (brainstorm?.session.archived) return false;
+  if (brainstorm?.session.guided && (ids.length !== 1 || ids[0] !== brainstorm.selectedIds[0])) return false;
   const hmw = readAidtIdeaHmwSource(draft);
   if (brainstorm && !ids.every(id => {
     const source = readAidtIdeaHmwSource(draft, id);
@@ -55,7 +56,9 @@ export function canConfirmAidtIdeaSheets(draft: AidtUiStageDraft, ids: string[],
     const material = parseAidtResearchMaterial(draft.fields[researchMaterialKey("idea", idea.id)]);
     return material?.projectId === projectId && isAidtResearchImage(material);
   };
-  return ideas.length === ids.length && ideas.every(hasSavedImage) && aidtIdeaReadiness(ideas, hasSavedImage).ready;
+  return ideas.length === ids.length && ideas.every(hasSavedImage) && (brainstorm?.session.guided
+    ? aidtCompleteIdeas(ideas, hasSavedImage).length === 1
+    : aidtIdeaReadiness(ideas, hasSavedImage).ready);
 }
 
 export function readAidtIdeaHandoff(draft: AidtUiStageDraft, projectId: string) {

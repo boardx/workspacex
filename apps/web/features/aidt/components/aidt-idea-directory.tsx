@@ -2,6 +2,7 @@
 
 import { useAidtCreateTags } from "./aidt-card-create-fields";
 import { AIDT_STAGE_IDEA_LIMIT } from "@repo/contracts/aidt-stages";
+import { isAidtActiveScamperSeed } from "@repo/contracts/aidt-workshop/aidt-brainstorm";
 import type { AidtIdeaHmwSource } from "../lib/aidt-idea-handoff";
 import * as React from "react";
 import { AidtCardHeader, AidtCardStatus, AidtEntityCard, AidtNewEntityCardButton } from "./aidt-entity-card";
@@ -17,6 +18,7 @@ import type { AidtUiStageDraft } from "../lib/aidt-ui-drafts";
 type Action = { kind: "create" | "edit" | "delete"; id: string; title: string };
 type DraftChange = (old: AidtUiStageDraft) => AidtUiStageDraft;
 const actionName = { create: "新建点子", edit: "编辑点子", delete: "删除点子" };
+const activeSeedDeleteReason = "这个点子是本轮 SCAMPER 的改造起点。结束改造后可删除。";
 
 export function AidtIdeaDirectory({ draft, saved, href, update, readOnly, saveDraft, onCreated, sources = [], initialSource }: {
   draft: AidtUiStageDraft;
@@ -41,8 +43,10 @@ export function AidtIdeaDirectory({ draft, saved, href, update, readOnly, saveDr
   const items = allItems.filter(item => !item.archived);
   const archived = allItems.filter(item => item.archived);
   const savedIds = new Set(saved ? readAidtIdeaDirectory(saved).filter(item => !item.archived).map(item => item.id) : []);
-  const canSubmit = !readOnly && !saving && action && (action.kind === "delete"
-    || (Boolean(title.trim()) && (action.kind !== "create" || allItems.length < AIDT_STAGE_IDEA_LIMIT)));
+  const activeDraft = saved ?? draft;
+  const deleteBlocked = action?.kind === "delete" && isAidtActiveScamperSeed(activeDraft, action.id);
+  const canSubmit = !readOnly && !saving && action && (action.kind === "delete" ? !deleteBlocked
+    : Boolean(title.trim()) && (action.kind !== "create" || allItems.length < AIDT_STAGE_IDEA_LIMIT));
 
   function open(next: Action) {
     tags.reset(next.kind === "edit" ? next.id : undefined);
@@ -63,7 +67,8 @@ export function AidtIdeaDirectory({ draft, saved, href, update, readOnly, saveDr
         const fields = source ? { ...created.fields, [`ideaHmwSource:${id}`]: JSON.stringify(source), ideaHmwSource: created.fields.ideaHmwSource || JSON.stringify(source) } : created.fields;
         return tags.apply({ ...created, fields }, id);
       }
-      return kind === "edit" ? tags.apply(renameAidtIdea(old, id, title), id) : archiveAidtIdea(old, id);
+      if (kind === "edit") return tags.apply(renameAidtIdea(old, id, title), id);
+      return isAidtActiveScamperSeed(old, id) ? old : archiveAidtIdea(old, id);
     };
     if (!saveDraft) {
       update(change);
@@ -96,16 +101,19 @@ export function AidtIdeaDirectory({ draft, saved, href, update, readOnly, saveDr
       {items.map(item => {
       const confirmed = Boolean(saved && isAidtIdeaChatConfirmed(saved, item.id));
       const savedItem = savedIds.has(item.id);
+      const seedInUse = !readOnly && isAidtActiveScamperSeed(activeDraft, item.id);
+      const deleteReasonId = seedInUse ? `${titleId}-${item.id}-delete-reason` : undefined;
       return <AidtEntityCard key={item.id} entityId={item.id}
         action={savedItem ? <Button asChild variant="primary" size="sm"><Link href={href(item.id)} aria-label={`打开「${item.title}」对话`}><MessageSquare className="size-4" aria-hidden />打开点子<ArrowUpRight className="size-3" aria-hidden /></Link></Button> : <Button type="button" size="sm" disabled>保存后打开对话</Button>}
         management={!readOnly && <>
           <Button type="button" size="sm" variant="outline" aria-label={`编辑点子 ${item.title}`} disabled={saving}
             onClick={() => open({ kind: "edit", id: item.id, title: item.title })}><Pencil aria-hidden className="size-4" />改名与标签</Button>
-          <Button type="button" size="sm" variant="outline" aria-label={`删除点子 ${item.title}`} disabled={saving}
+          <Button type="button" size="sm" variant="outline" aria-label={`删除点子 ${item.title}`} aria-describedby={deleteReasonId} disabled={saving || seedInUse}
             onClick={() => open({ kind: "delete", id: item.id, title: item.title })}><Trash2 aria-hidden className="size-4" /></Button>
         </>}>
         <AidtCardHeader label="点子"><AidtCardStatus confirmed={confirmed}>{confirmed ? "已确认" : savedItem ? "已保存" : "待保存"}</AidtCardStatus></AidtCardHeader>
         <h3 className="break-words text-16 font-semibold">{item.title}</h3>
+        {seedInUse && <p id={deleteReasonId} className="text-13 text-muted-foreground">{activeSeedDeleteReason}</p>}
       </AidtEntityCard>;
     })}
     </ul>}
@@ -115,7 +123,9 @@ export function AidtIdeaDirectory({ draft, saved, href, update, readOnly, saveDr
     <Dialog open={Boolean(action && !readOnly)} onOpenChange={open => { if (!open && !saving) setAction(null); }}>
       {action && <DialogContent>
         <DialogHeader><DialogTitle>{actionName[action.kind]}</DialogTitle>
-          <DialogDescription>{action.kind === "delete" ? `删除「${action.title}」并保留历史版本。` : "填写点子名称。"} </DialogDescription>
+          <DialogDescription>{action.kind === "delete"
+            ? deleteBlocked ? activeSeedDeleteReason : `删除「${action.title}」并保留历史版本。`
+            : "填写点子名称。"}</DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={submit}>
           {action.kind !== "delete" && <div className="space-y-2"><label htmlFor={titleId} className="text-13">点子名称</label>

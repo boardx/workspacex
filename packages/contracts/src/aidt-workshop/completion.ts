@@ -5,6 +5,8 @@ import { areAidtInterviewsComplete } from "./aidt-interviews";
 import { allAidtDefinitionEntitiesConfirmed } from "./aidt-definition-chat";
 import { readAidtDefinition, readAidtDefinitionSelection } from "./aidt-definition";
 import { readAidtIdeaHandoff } from "./aidt-idea-handoff";
+import { readAidtBrainstorms } from "../aidt-brainstorm";
+import { readAidtConfirmedBrainstormRounds } from "./aidt-brainstorm";
 import { aidtAllActivePrototypeEntitiesConfirmed } from "./aidt-prototype-handoff";
 import { isAidtReflectionConfirmed } from "./aidt-verification-loop";
 import { aidtTestGroupsComplete } from "./aidt-test-groups";
@@ -35,8 +37,18 @@ export async function aidtStageHasConfirmation(stage: AidtSharedStage, stages?: 
       }) === null;
     }
   }
-  if (stage.stageId === 4 && ["ideaHmwSource", "ideaSheetIds", "ideaHandoffIds"].some(key => Object.hasOwn(saved.fields, key))) {
-    return Boolean(readAidtIdeaHandoff(saved, stage.projectId));
+  if (stage.stageId === 4) {
+    const guided = readAidtBrainstorms(saved.fields).filter(session => session.guided);
+    if (guided.length || ["ideaHmwSource", "ideaSheetIds", "ideaHandoffIds"].some(key => Object.hasOwn(saved.fields, key))) {
+      const handoff = readAidtIdeaHandoff(saved, stage.projectId);
+      if (!handoff) return false;
+      if (guided.length && !stage.sourceStageRevisions.some(source => source.stageId === 3 && source.revision === handoff.hmw.revision)) {
+        return false;
+      }
+      const selectedSession = guided.find(session => session.candidates.some(id => handoff.selectedIds.includes(id)));
+      return !selectedSession || readAidtConfirmedBrainstormRounds(saved, stage.projectId, { sessionId: selectedSession.id })
+        .some(round => round.selectedIds[0] === handoff.selectedIds[0]);
+    }
   }
   if (stage.stageId === 5 && Object.keys(saved.fields).some(key => key.startsWith("prototypeEntity:") || key === "prototypeHandoffEntity")) {
     return aidtAllActivePrototypeEntitiesConfirmed(saved);

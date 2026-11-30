@@ -8,15 +8,13 @@ import { apiRequest } from "@/lib/api-client";
 
 type Props = { projectId: string; stageId: number; entityId: string; sessionToken: string };
 
-export function AidtCardTimer({ projectId, stageId, entityId, sessionToken }: Props) {
+export function useAidtCardTimer({ projectId, stageId, entityId, sessionToken }: Props) {
   const [sample, setSample] = useState<{ value: ReturnType<typeof AidtTimerResponse.parse>; received: number }>();
   const [tick, setTick] = useState(0);
-  const [minutes, setMinutes] = useState("5");
-  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [readFailed, setReadFailed] = useState(false);
   const requestVersion = useRef(0);
-  const panelId = useId();
   const path = AIDT_TIMER_PATH.replace(":projectId", encodeURIComponent(projectId))
     .replace(":stageId", String(stageId)).replace(":entityId", encodeURIComponent(entityId));
 
@@ -27,11 +25,17 @@ export function AidtCardTimer({ projectId, stageId, entityId, sessionToken }: Pr
       const version = requestVersion.current;
       try {
         const value = AidtTimerResponse.parse(await apiRequest(path, { method: "GET", sessionToken, signal: controller.signal }));
-        if (!controller.signal.aborted && version === requestVersion.current) setSample({ value, received: performance.now() });
+        if (!controller.signal.aborted && version === requestVersion.current) {
+          setSample({ value, received: performance.now() });
+          setReadFailed(false);
+        }
       } catch {
-        if (!controller.signal.aborted) setSample(previous => previous?.value.canControl
-          ? { ...previous, value: { ...previous.value, canControl: false } }
-          : previous);
+        if (!controller.signal.aborted && version === requestVersion.current) {
+          setReadFailed(true);
+          setSample(previous => previous?.value.canControl
+            ? { ...previous, value: { ...previous.value, canControl: false } }
+            : previous);
+        }
       } finally {
         if (!controller.signal.aborted) timeout = setTimeout(poll, 3000);
       }
@@ -53,21 +57,31 @@ export function AidtCardTimer({ projectId, stageId, entityId, sessionToken }: Pr
       const value = AidtTimerResponse.parse(await apiRequest(path, { method: "POST", sessionToken, body: command }));
       requestVersion.current++;
       setSample({ value, received: performance.now() });
-      if (command.action === "close") setOpen(false);
+      setReadFailed(false);
+      return true;
     } catch {
       setError("计时器操作失败。请稍等同步后重试。");
+      return false;
     } finally {
       setBusy(false);
     }
   }
 
-  if (!sample) return null;
-  const { timer, nowMs, canControl } = sample.value;
+  const timer = sample?.value.timer ?? null;
   const remaining = timer?.endsAtMs == null
     ? timer?.remainingMs ?? 0
-    : Math.max(0, timer.endsAtMs - nowMs - Math.max(0, tick - sample.received));
+    : Math.max(0, timer.endsAtMs - (sample?.value.nowMs ?? 0) - Math.max(0, tick - (sample?.received ?? 0)));
   const seconds = Math.ceil(remaining / 1000);
   const time = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+  return { timer, seconds, time, busy, error, readFailed, ready: Boolean(sample), canControl: sample?.value.canControl === true, send };
+}
+
+export function AidtCardTimer(props: Props) {
+  const { timer, seconds, time, busy, error, ready, canControl, send } = useAidtCardTimer(props);
+  const [minutes, setMinutes] = useState("5");
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
+  if (!ready) return null;
   const durationMs = Number(minutes) * 60_000;
 
   const active = timer !== null && seconds > 0;
@@ -132,7 +146,7 @@ export function AidtCardTimer({ projectId, stageId, entityId, sessionToken }: Pr
         </div>
       </form>)}
       {canControl && timer && <div className="flex justify-center border-t border-border-subtle pt-1">
-        <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void send({ action: "close" })}>结束小组计时</Button>
+        <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void send({ action: "close" }).then(closed => { if (closed) setOpen(false); })}>结束小组计时</Button>
       </div>}
       {!canControl && <p className="text-12 text-muted-foreground">当前只能查看计时。</p>}
       {error && <p role="alert" className="text-12 text-destructive">{error}</p>}

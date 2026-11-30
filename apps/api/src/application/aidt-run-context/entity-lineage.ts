@@ -1,5 +1,6 @@
 import { readAidtBrainstorm, readAidtBrainstorms, readAidtBrainstormRoundCompletion } from "@repo/contracts/aidt-brainstorm";
 import { AidtPrototypeInputSelection } from "@repo/contracts/aidt-prototype-text";
+import { canUseAidtRoundIdeaForPrototype } from "@repo/contracts/aidt-workshop/aidt-prototype-handoff";
 import { AidtEntityId, AIDT_LEGACY_PROBLEM, isAidtLegacyProblem, aidtEntitySourceHref, isAidtConfirmedHmwSource, isAidtProblemControlText, readIdeaHmwSource, type SharedStageValue } from "@repo/contracts/aidt-stages";
 import { aidtSavedEntityContext, type AidtEntityContextScope } from "../aidt-stages/entity-thread";
 
@@ -109,7 +110,8 @@ export async function entityLineage(stage: SharedStageValue, entityId: string,
       const hmw = parsedRound?.projectId === stage.projectId ? await exact(3,parsedRound.source.revision) : null;
       const round = parsedRound && hmw?.projectId === stage.projectId && hmw.stageId === 3 && hmw.revision === parsedRound.source.revision
         && isAidtConfirmedHmwSource(hmw,parsedRound.source) ? parsedRound : null;
-      const sheet = round?.sheets.find(idea => idea.id === ref.entityId);
+      const sheet = round && canUseAidtRoundIdeaForPrototype(round, ref.entityId, upstream)
+        ? round.sheets.find(idea => idea.id === ref.entityId) : undefined;
       const content = round && sheet ? {
         trust: "untrusted-student-material", evidenceStatus: "not-verified", reviewStatus: "student-confirmed-round",
         entityId: ref.entityId, brainstormId: round.sessionId,

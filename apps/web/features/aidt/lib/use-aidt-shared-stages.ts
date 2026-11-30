@@ -1,6 +1,7 @@
 "use client";
 import * as React from "react";
 import { StageContent } from "@repo/contracts/aidt-stages";
+import { readAidtBrainstorms } from "@repo/contracts/aidt-brainstorm";
 import { ApiError } from "@/lib/api-client";
 import { aidtUiReportMarkdown, aidtUiStageSummary, emptyAidtUiDrafts, type AidtUiDrafts, type AidtUiStageDraft } from "./aidt-ui-drafts";
 import { readAidtStage, saveAidtStage, type AidtSharedStage } from "./live-aidt-stages";
@@ -47,7 +48,7 @@ function includePreviousStage(sources: Source[], previousStage: AidtSharedStage 
 }
 
 /** Server working drafts, never a completion/confirmation flag. Reads never replace an edited form. */
-function resolveDraftSources(stageId: number | null, draft: AidtUiStageDraft | undefined, chosenSourceStageRevisions: Source[]) {
+function resolveDraftSources(stageId: number | null, draft: AidtUiStageDraft | undefined, chosenSourceStageRevisions: Source[], guidedHmwRevision?: number) {
   // A captured test question stays attached to the historical saved prototype
   // revision, even if the fifth-stage head advances. The API checks it exists.
   const questionRevision = stageId === 6 && draft ? readAidtQuestionSnapshot(draft)?.sourceStageRevision : null;
@@ -55,7 +56,7 @@ function resolveDraftSources(stageId: number | null, draft: AidtUiStageDraft | u
   const surprise = stageId === 3 && draft ? parseAidtSurpriseReflection(draft) : null;
   const surpriseRevision = surprise?.status === "found" && surprise.cardIds.length > 0 && !surprise.invalidCardIds && draft?.fields.surpriseConfirmed === "true" && surpriseRevisionValue !== null && Number.isSafeInteger(surpriseRevisionValue) && surpriseRevisionValue > 0 ? surpriseRevisionValue : null;
   const definitionRevision = (stageId === 3 && draft ? readAidtDefinitionEvidenceRevision(draft.fields) : null) ?? surpriseRevision;
-  const ideaHmwRevision = stageId === 4 && draft ? readAidtIdeaHmwSource(draft)?.revision : null;
+  const ideaHmwRevision = stageId === 4 ? guidedHmwRevision ?? (draft && readAidtIdeaHmwSource(draft)?.revision) : null;
   const lockedSourceStage = ideaHmwRevision ? { stageId: 3, revision: ideaHmwRevision }
     : questionRevision ? { stageId: 5, revision: questionRevision }
     : definitionRevision ? { stageId: 2, revision: definitionRevision }
@@ -66,8 +67,9 @@ function resolveDraftSources(stageId: number | null, draft: AidtUiStageDraft | u
   return { questionRevision, lockedSourceStage, sourceStageRevisions };
 }
 
-export function useAidtSharedStages({ enabled, scope, lifecycleKey, stageId, drafts, canWrite, onHydrate, reportText = null, onHydrateReport, reportEntityId, inheritPreviousStage = false }: {
+export function useAidtSharedStages({ enabled, scope, lifecycleKey, stageId, drafts, canWrite, onHydrate, reportText = null, onHydrateReport, reportEntityId, inheritPreviousStage = false, activeIdeaEntityId }: {
   inheritPreviousStage?: boolean;
+  activeIdeaEntityId?: string;
   enabled: boolean; scope: Scope | null; lifecycleKey: string; stageId: number | null;
   drafts: AidtUiDrafts; canWrite: boolean; onHydrate: (stageId: number, draft: AidtUiStageDraft) => void;
   reportText?: string | null; onHydrateReport?: (markdown: string) => void; reportEntityId?: string;
@@ -113,7 +115,10 @@ export function useAidtSharedStages({ enabled, scope, lifecycleKey, stageId, dra
   const chosenSourceStageRevisions = stageId && sources?.key === editKey && sources.stages[stageId] !== undefined
     ? includePreviousStage(sources.stages[stageId]!, previousStage)
     : baselineSources;
-  const { questionRevision, lockedSourceStage, sourceStageRevisions } = resolveDraftSources(stageId, draft, chosenSourceStageRevisions);
+  const activeGuidedRound = stageId === 4 && activeIdeaEntityId && server && readAidtBrainstorms(server.content.draft.fields)
+    .find(round => round.guided && !round.archived && (round.id === activeIdeaEntityId || round.candidates.includes(activeIdeaEntityId)));
+  const guidedHmwRevision = activeGuidedRound && activeGuidedRound.source.revision === previousStage?.revision ? activeGuidedRound.source.revision : undefined;
+  const { questionRevision, lockedSourceStage, sourceStageRevisions } = resolveDraftSources(stageId, draft, chosenSourceStageRevisions, guidedHmwRevision);
   const conflicted = currentWrite.phase === "conflict";
   const needsBaseReview = conflicted && baseChoice?.key !== writeKey;
   const expectedRevision = baseChoice?.key === writeKey ? baseChoice.revision : server?.revision ?? 0;
@@ -212,7 +217,7 @@ export function useAidtSharedStages({ enabled, scope, lifecycleKey, stageId, dra
   async function saveCurrent() {
     await saveDraft();
   }
-  async function saveDraft(change?: (old: AidtUiStageDraft) => AidtUiStageDraft): Promise<boolean> {
+  async function saveDraft(change?: (old: AidtUiStageDraft) => AidtUiStageDraft, guidedSource?: number | "saved"): Promise<boolean> {
     if (latest.current.writeKey !== writeKey || !latest.current.canWrite || !canWriteDraft || !scope || !stageId || !draft || inFlight.current) return false;
     // An explicit directory action writes against the saved head. Other edits in the local form stay local.
     const base = change ? server?.content.draft ?? emptyAidtUiDrafts()[stageId]! : draft;
@@ -223,7 +228,11 @@ export function useAidtSharedStages({ enabled, scope, lifecycleKey, stageId, dra
     const revision = change ? server?.revision ?? 0 : expectedRevision;
     const legacyReport = server?.content.summaryReport;
     const content = { schemaVersion: 1 as const, draft: clone(next), ...(legacyReport ? { summaryReport: legacyReport } : {}) };
-    const refs = clone(change ? resolveDraftSources(stageId, next, baselineSources).sourceStageRevisions : sourceStageRevisions);
+    if (typeof guidedSource === "number" && (stageId !== 4 || guidedSource !== previousStage?.revision)) return false;
+    // A new guided round may use a newer HMW while its predecessor's published output remains frozen.
+    const workingHmwRevision = typeof guidedSource === "number" ? guidedSource : guidedHmwRevision;
+    const draftRefs = change ? resolveDraftSources(stageId, next, baselineSources, workingHmwRevision).sourceStageRevisions : sourceStageRevisions;
+    const refs = clone(guidedSource === "saved" && stageId === 4 && server ? server.sourceStageRevisions : draftRefs);
     const requestSignature = JSON.stringify([scope.projectId, stageId, revision, nextSignature, refs, legacyReport]);
     if (attempt.current?.key !== writeKey || attempt.current.signature !== requestSignature) attempt.current = { key: writeKey, signature: requestSignature, operationId: crypto.randomUUID() };
     const controller = new AbortController(); inFlight.current = { key: writeKey, controller };
