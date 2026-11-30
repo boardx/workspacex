@@ -1,0 +1,177 @@
+{
+  "before": {
+    "stableIds": 200,
+    "versions": 289,
+    "packageIds": 199,
+    "allCompile": 128,
+    "atLeastOneCompile": 166,
+    "missing": 1,
+    "compilingVersions": 209
+  },
+  "after": {
+    "stableIds": 200,
+    "versions": 289,
+    "packageIds": 199,
+    "allCompile": 142,
+    "atLeastOneCompile": 177,
+    "missing": 1,
+    "compilingVersions": 224
+  },
+  "sameSourceSha": true,
+  "beforeCompiler": "0fa3c916ea72fc3e9440920e2a95cff3c68b0c6a43b03360ec3ac435fe7cae3c",
+  "afterCompiler": "993796c0c80186a0d821656262b0010f59db6943792b3349ae223b46b25afa81",
+  "dateAffected": [
+    {
+      "stableId": "S008",
+      "source": "skills/work-competitive-analysis-candidate/competitive-analysis/SKILL.md",
+      "after": "COMPILES",
+      "remaining": []
+    },
+    {
+      "stableId": "S094",
+      "source": "skills/work-investment-thesis-candidate/investment-thesis/SKILL.md",
+      "after": "COMPILES",
+      "remaining": []
+    },
+    {
+      "stableId": "S107",
+      "source": "skills/work-legal-research-candidate/legal-research/SKILL.md",
+      "after": "COMPILES",
+      "remaining": []
+    },
+    {
+      "stableId": "S108",
+      "source": "skills/work-regulatory-monitoring-candidate/regulatory-monitoring/SKILL.md",
+      "after": "COMPILES",
+      "remaining": []
+    },
+    {
+      "stableId": "S109",
+      "source": "skills/work-regulatory-gap-analysis-candidate/regulatory-gap-analysis/SKILL.md",
+      "after": "COMPILES",
+      "remaining": []
+    },
+    {
+      "stableId": "S110",
+      "source": "skills/work-policy-monitoring-candidate/policy-monitoring/SKILL.md",
+      "after": "COMPILES",
+      "remaining": []
+    },
+    {
+      "stableId": "S113",
+      "source": "skills/work-matter-management-candidate/matter-management/SKILL.md",
+      "after": "COMPILES",
+      "remaining": []
+    },
+    {
+      "stableId": "S114",
+      "source": "skills/work-matter-intake-candidate/matter-intake/SKILL.md",
+      "after": "COMPILES",
+      "remaining": []
+    },
+    {
+      "stableId": "S115",
+      "source": "skills/work-matter-update-candidate/matter-update/SKILL.md",
+      "after": "COMPILES",
+      "remaining": []
+    },
+    {
+      "stableId": "S116",
+      "source": "skills/work-renewal-tracking-candidate/renewal-tracking/SKILL.md",
+      "after": "COMPILES",
+      "remaining": []
+    },
+    {
+      "stableId": "S119",
+      "source": "skills/work-legal-chronology-candidate/legal-chronology/SKILL.md",
+      "after": "COMPILES",
+      "remaining": []
+    },
+    {
+      "stableId": "S196",
+      "source": "skills/work-board-meeting-preparation-candidate/board-meeting-preparation/SKILL.md",
+      "after": "COMPILES",
+      "remaining": []
+    },
+    {
+      "stableId": "S197",
+      "source": "skills/work-decision-log-review-candidate/decision-logging/SKILL.md",
+      "after": "COMPILES",
+      "remaining": []
+    },
+    {
+      "stableId": "S198",
+      "source": "skills/work-okr-alignment-candidate/okr-alignment/SKILL.md",
+      "after": "COMPILES",
+      "remaining": []
+    },
+    {
+      "stableId": "S199",
+      "source": "skills/work-business-model-candidate/business-model-analysis/SKILL.md",
+      "after": "COMPILES",
+      "remaining": []
+    }
+  ],
+  "recovered": [
+    {
+      "stableId": "S008",
+      "source": "skills/work-competitive-analysis-candidate/competitive-analysis/SKILL.md"
+    },
+    {
+      "stableId": "S094",
+      "source": "skills/work-investment-thesis-candidate/investment-thesis/SKILL.md"
+    },
+    {
+      "stableId": "S107",
+      "source": "skills/work-legal-research-candidate/legal-research/SKILL.md"
+    },
+    {
+      "stableId": "S108",
+      "source": "skills/work-regulatory-monitoring-candidate/regulatory-monitoring/SKILL.md"
+    },
+    {
+      "stableId": "S109",
+      "source": "skills/work-regulatory-gap-analysis-candidate/regulatory-gap-analysis/SKILL.md"
+    },
+    {
+      "stableId": "S110",
+      "source": "skills/work-policy-monitoring-candidate/policy-monitoring/SKILL.md"
+    },
+    {
+      "stableId": "S113",
+      "source": "skills/work-matter-management-candidate/matter-management/SKILL.md"
+    },
+    {
+      "stableId": "S114",
+      "source": "skills/work-matter-intake-candidate/matter-intake/SKILL.md"
+    },
+    {
+      "stableId": "S115",
+      "source": "skills/work-matter-update-candidate/matter-update/SKILL.md"
+    },
+    {
+      "stableId": "S116",
+      "source": "skills/work-renewal-tracking-candidate/renewal-tracking/SKILL.md"
+    },
+    {
+      "stableId": "S119",
+      "source": "skills/work-legal-chronology-candidate/legal-chronology/SKILL.md"
+    },
+    {
+      "stableId": "S196",
+      "source": "skills/work-board-meeting-preparation-candidate/board-meeting-preparation/SKILL.md"
+    },
+    {
+      "stableId": "S197",
+      "source": "skills/work-decision-log-review-candidate/decision-logging/SKILL.md"
+    },
+    {
+      "stableId": "S198",
+      "source": "skills/work-okr-alignment-candidate/okr-alignment/SKILL.md"
+    },
+    {
+      "stableId": "S199",
+      "source": "skills/work-business-model-candidate/business-model-analysis/SKILL.md"
+    }
+  ]
+}
