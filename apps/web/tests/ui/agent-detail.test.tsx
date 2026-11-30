@@ -165,3 +165,50 @@ describe('published role skill detail boundary',()=>{
   expect(screen.getByTestId('agent-detail-workflow-launch')).toBeEnabled();expect(item).toHaveAttribute('aria-disabled','true');expect(item).toHaveAttribute('data-state','missing_version');expect(item).toHaveAttribute('data-skill-stable-id','pending-stable');expect(item).toHaveTextContent('版本缺失');expect(screen.queryByTestId('agent-detail-skill')).not.toBeInTheDocument();expect(screen.getByTestId('agent-detail-skill-counts')).toHaveAttribute('data-available-count','0');expect(screen.getByTestId('agent-detail-skill-counts')).toHaveAttribute('data-pending-count','1');expect(screen.getByTestId('agent-detail-start-chat')).toBeInTheDocument();expect(screen.getByTestId('agent-detail-workflow-launch')).toBeInTheDocument();
  });
 });
+
+describe("unresolved published Skill references", () => {
+  it("keeps exact pins visible when lookup fails and never substitutes a different version", async () => {
+    vi.spyOn(dir, "getAgentDirectoryProfile").mockResolvedValue({
+      agentId: "a-sales", duty: null, mountedSkillIds: ["draft-only"],
+      pinnedSkillVersionIds: ["pin-without-detail", "missing-version", "pin-with-detail"],
+      pinnedSkills: [{ skillId: "unreadable-skill", versionId: "pin-without-detail" },
+        { skillId: "working-skill", versionId: "pin-with-detail" }],
+      pendingSkillBindings: [], delegationTargets: [], requireApprovalForHandoff: true,
+    });
+    vi.spyOn(skill, "listSkills").mockResolvedValue([
+      { skillId: "working-skill", name: "正常技能", currentVersionId: "pin-with-detail", duty: "只读分析" },
+      { skillId: "org-unrelated", name: "组织其他技能", currentVersionId: "different-version" },
+    ] as never);
+    const detail = vi.spyOn(skill, "getSkillDetail").mockRejectedValue(new Error("Metadata is currently unavailable"));
+    const actual = await loadAgentDetailExtras("a-sales", "org-1");
+    expect(detail).toHaveBeenCalledTimes(1);
+    expect(detail).toHaveBeenCalledWith("unreadable-skill");
+    expect(actual.skills.map(skill => skill.versionId)).toEqual(["pin-with-detail"]);
+    expect(actual.unresolvedSkills).toEqual([
+      { skillId: "unreadable-skill", versionId: "pin-without-detail", reason: "metadata-unavailable" },
+      { versionId: "missing-version", reason: "unresolved-version" },
+    ]);
+  });
+
+  it("distinguishes unreadable pins from available, pending validation, and an empty role", async () => {
+    render(<AgentDetail agentId="a-sales" onStartChat={vi.fn()} fetchCard={vi.fn().mockResolvedValue(card)}
+      fetchExtras={vi.fn().mockResolvedValue(extras({
+        skills: [], unresolvedSkills: [
+          { skillId: "hidden-metadata", versionId: "v-held", reason: "metadata-unavailable" },
+          { versionId: "v-missing", reason: "unresolved-version" },
+        ],
+      }))} />);
+    const rows = await screen.findAllByTestId("agent-detail-unresolved-skill");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveAttribute("data-skill-version-id", "v-held");
+    expect(rows[0]).toHaveTextContent("技能详情暂不可用");
+    expect(rows[1]).toHaveAttribute("data-state", "unresolved-version");
+    expect(rows[1]).toHaveTextContent("无法解析已固定的版本");
+    expect(screen.queryByTestId("agent-detail-skills-empty")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("agent-detail-skill")).not.toBeInTheDocument();
+    expect(screen.getByTestId("agent-detail-skill-counts")).toHaveAttribute("data-available-count", "0");
+    expect(screen.getByTestId("agent-detail-skill-counts")).toHaveAttribute("data-pending-count", "0");
+    expect(screen.getByTestId("agent-detail-skill-counts")).toHaveAttribute("data-unresolved-count", "2");
+    expect(screen.getByTestId("agent-detail-start-chat")).toBeEnabled();
+  });
+});

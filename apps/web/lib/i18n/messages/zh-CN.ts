@@ -149,6 +149,8 @@ export const zhCN = {
   "agent.detail.workflowCount": "{count} 个",
   "agent.detail.launchNamed": "在对话中发起「{name}」",
   "agent.detail.skillCounts": "可用 {available} · 待验证 {pending}",
+  "agent.detail.pinnedMetadataUnavailable": "技能详情暂不可用",
+  "agent.detail.pinnedVersionUnresolved": "无法解析已固定的版本",
   "agent.detail.missingVersion": "版本缺失",
   "agent.detail.pendingValidation": "待验证",
   "agent.detail.unavailable": "暂不可使用",

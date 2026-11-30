@@ -149,6 +149,8 @@ export const en: Record<keyof typeof zhCN, string> = {
   "agent.detail.workflowCount": "{count} total",
   "agent.detail.launchNamed": "Start {name} in chat",
   "agent.detail.skillCounts": "Available: {available} · Pending validation: {pending}",
+  "agent.detail.pinnedMetadataUnavailable": "Skill details unavailable",
+  "agent.detail.pinnedVersionUnresolved": "Pinned version could not be resolved",
   "agent.detail.missingVersion": "Version missing",
   "agent.detail.pendingValidation": "Pending validation",
   "agent.detail.unavailable": "Unavailable",

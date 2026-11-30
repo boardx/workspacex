@@ -51,11 +51,18 @@ export interface AgentSkillSummary {
   readonly duty: string | null;
 }
 
+interface UnresolvedAgentSkill {
+  readonly versionId: string;
+  readonly skillId?: string;
+  readonly reason: "unresolved-version" | "metadata-unavailable";
+}
+
 export interface AgentDetailExtras {
   readonly duty: string | null;
   /** Skills are always scoped to the published agent; retained for existing consumers. */
   readonly skillSource: "agent" | "org";
   readonly skills: readonly AgentSkillSummary[];
+  readonly unresolvedSkills?: readonly UnresolvedAgentSkill[];
   readonly pendingSkills?: readonly z.infer<typeof agentRole.PendingSkillBinding>[];
   readonly delegationTargets: Readonly<AgentDirectoryProfile["delegationTargets"]>;
   readonly requireApprovalForHandoff: boolean;
@@ -81,17 +88,27 @@ export async function loadAgentDetailExtras(agentId: string, orgId: string | nul
     // Only directory metadata is used; a detail response's latest contract is never substituted for a pin.
     if (result?.status === "fulfilled") byId.set(missing[i]!, result.value.skill);
   }
-  const skills = pins.flatMap((pin): AgentSkillSummary[] => {
+  const skills: AgentSkillSummary[] = [];
+  const unresolvedSkills: UnresolvedAgentSkill[] = [];
+  for (const pin of pins) {
     const item = byId.get(pin.skillId);
-    if (!item) return [];
-    const display = item.currentVersionId === pin.versionId ? item.display : undefined;
-    const name = localizedText(display, "name", workSkillDisplayName(item.name));
-    return name ? [{ skillId: pin.skillId, versionId: pin.versionId, name,
-      duty: item.currentVersionId === pin.versionId ? localizedText(display, "duty", skillDuty(item)) : null }] : [];
-  });
+    const display = item?.currentVersionId === pin.versionId ? item.display : undefined;
+    const name = item && localizedText(display, "name", workSkillDisplayName(item.name));
+    if (item && name) {
+      skills.push({ ...pin, name,
+        duty: item.currentVersionId === pin.versionId ? localizedText(display, "duty", skillDuty(item)) : null });
+    } else {
+      unresolvedSkills.push({ ...pin, reason: "metadata-unavailable" });
+    }
+  }
+  const returnedVersions = new Set(pins.map(pin => pin.versionId));
+  for (const versionId of new Set(published.pinnedSkillVersionIds ?? [])) {
+    if (!returnedVersions.has(versionId)) unresolvedSkills.push({ versionId, reason: "unresolved-version" });
+  }
   return {
     duty: localizedText(profile.display, "duty", profile.duty), skillSource: "agent", skills,
     pendingSkills: published.pendingSkillBindings ?? [],
+    unresolvedSkills,
     delegationTargets: profile.delegationTargets,
     requireApprovalForHandoff: profile.requireApprovalForHandoff,
   };
@@ -368,7 +385,8 @@ function AgentDetailBody({ card, extras, onStartChat }: {
             {extras.kind === "error" && (
               <SectionEmpty testid="agent-detail-skills-error" icon={Sparkles} title={t("agent.detail.skillsError")} hint={t("agent.detail.skillsRetry")} />
             )}
-            {extras.kind === "ready" && extras.extras.skills.length === 0 && (extras.extras.pendingSkills?.length ?? 0) === 0 && (
+            {extras.kind === "ready" && extras.extras.skills.length === 0 && (extras.extras.pendingSkills?.length ?? 0) === 0 &&
+              (extras.extras.unresolvedSkills?.length ?? 0) === 0 && (
               <SectionEmpty
                 testid="agent-detail-skills-empty"
                 icon={Sparkles}
@@ -390,9 +408,21 @@ function AgentDetailBody({ card, extras, onStartChat }: {
             )}
             {extras.kind === "ready" ? (
               <>
-                <p className="mt-2 text-11 text-muted-foreground" data-testid="agent-detail-skill-counts" data-available-count={extras.extras.skills.length} data-pending-count={extras.extras.pendingSkills?.length ?? 0}>
+                <p className="mt-2 text-11 text-muted-foreground" data-testid="agent-detail-skill-counts" data-available-count={extras.extras.skills.length} data-pending-count={extras.extras.pendingSkills?.length ?? 0} data-unresolved-count={extras.extras.unresolvedSkills?.length ?? 0}>
                   {t("agent.detail.skillCounts", { available: extras.extras.skills.length, pending: extras.extras.pendingSkills?.length ?? 0 })}
                 </p>
+                {extras.extras.unresolvedSkills?.length ? (
+                  <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+                    {extras.extras.unresolvedSkills.map(({ versionId, skillId, reason }) => (
+                      <li key={versionId} className="rounded-control border border-border px-3 py-2 text-muted-foreground"
+                        data-testid="agent-detail-unresolved-skill" data-state={reason} data-skill-id={skillId} data-skill-version-id={versionId}>
+                        <p className="break-all text-12 font-medium">{versionId}</p>
+                        <p className="mt-0.5 text-11">{t(reason === "metadata-unavailable"
+                          ? "agent.detail.pinnedMetadataUnavailable" : "agent.detail.pinnedVersionUnresolved")}</p>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
                 {(extras.extras.pendingSkills?.length ?? 0) > 0 ? (
                   <ul className="mt-3 grid gap-2 sm:grid-cols-2">
                     {extras.extras.pendingSkills!.map((skill) => (
