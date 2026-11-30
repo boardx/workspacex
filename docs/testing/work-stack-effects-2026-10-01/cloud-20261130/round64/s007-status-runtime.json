@@ -1,0 +1,520 @@
+{
+  "scope": "HTTP trial-run runtime, controlled generator, real L2 process, PG and immutable ObjectStore; no G5 success or L1/network isolation claim",
+  "versionId": "skill-version-62dfb01c-ffa4-4ecf-aeaa-f53946c085ea",
+  "skillId": "skill-bf0e7cea-6594-4d49-98a8-4500c6e24662",
+  "records": [
+    {
+      "asyncTaskId": "tr_4cba26b6-6920-45dd-889e-0f7dba1fdfc1",
+      "row": {
+        "id": "tr_4cba26b6-6920-45dd-889e-0f7dba1fdfc1",
+        "actorId": "member",
+        "versionId": "skill-version-62dfb01c-ffa4-4ecf-aeaa-f53946c085ea",
+        "sampleInput": "{\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":1,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"snapshot\",\"id\":\"synthetic-action-1\",\"evidenceRef\":\"synthetic-task@1\",\"status\":\"in_progress\",\"dueAt\":\"2026-01-09\",\"needsOwner\":false,\"findings\":[]}}",
+        "status": "succeeded",
+        "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/status.cjs');const result=require(source).statusUpdate({\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":1,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"snapshot\",\"id\":\"synthetic-action-1\",\"evidenceRef\":\"synthetic-task@1\",\"status\":\"in_progress\",\"dueAt\":\"2026-01-09\",\"needsOwner\":false,\"findings\":[]}});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'status-report.json'),JSON.stringify(result));\n```",
+        "durationMs": 70,
+        "tokens": 0,
+        "artifacts": [
+          {
+            "mime": "application/octet-stream",
+            "name": "status-report.json",
+            "objectKey": "skill-trial-runs/tr_4cba26b6-6920-45dd-889e-0f7dba1fdfc1/status-report.json",
+            "sizeBytes": 133
+          }
+        ],
+        "failureCode": null,
+        "failureStderr": null,
+        "attempts": 1
+      },
+      "readback": {
+        "trialRunId": "tr_4cba26b6-6920-45dd-889e-0f7dba1fdfc1",
+        "status": "succeeded",
+        "trialRun": {
+          "trialRunId": "tr_4cba26b6-6920-45dd-889e-0f7dba1fdfc1",
+          "versionId": "skill-version-62dfb01c-ffa4-4ecf-aeaa-f53946c085ea",
+          "input": "{\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":1,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"snapshot\",\"id\":\"synthetic-action-1\",\"evidenceRef\":\"synthetic-task@1\",\"status\":\"in_progress\",\"dueAt\":\"2026-01-09\",\"needsOwner\":false,\"findings\":[]}}",
+          "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/status.cjs');const result=require(source).statusUpdate({\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":1,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"snapshot\",\"id\":\"synthetic-action-1\",\"evidenceRef\":\"synthetic-task@1\",\"status\":\"in_progress\",\"dueAt\":\"2026-01-09\",\"needsOwner\":false,\"findings\":[]}});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'status-report.json'),JSON.stringify(result));\n```",
+          "durationMs": 70,
+          "tokens": 0,
+          "hitDataScope": [],
+          "artifacts": [
+            {
+              "name": "status-report.json",
+              "mime": "application/octet-stream",
+              "sizeBytes": 133,
+              "objectKey": "skill-trial-runs/tr_4cba26b6-6920-45dd-889e-0f7dba1fdfc1/status-report.json"
+            }
+          ],
+          "attempts": 1
+        },
+        "failure": null
+      },
+      "sha256": "a5598a7b94b2af92ef66a0f0e660ac1a4135384676cd04bb7d96e14915625f8c",
+      "result": {
+        "itemId": "synthetic-action-1",
+        "status": "yellow",
+        "ruleId": "SR-A7",
+        "reason": null,
+        "evidenceRef": "synthetic-task@1",
+        "lateWorkingDays": 1
+      },
+      "loadedScriptDigest": "1676abaf313097bba5b5228d35a8715beb8aded75a267a5baf661385cf0f8af4"
+    },
+    {
+      "asyncTaskId": "tr_703ca070-a5d6-4abf-ab32-5632f1c8c03d",
+      "row": {
+        "id": "tr_703ca070-a5d6-4abf-ab32-5632f1c8c03d",
+        "actorId": "member",
+        "versionId": "skill-version-62dfb01c-ffa4-4ecf-aeaa-f53946c085ea",
+        "sampleInput": "{\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":0,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"snapshot\",\"id\":\"synthetic-action-1\",\"evidenceRef\":\"synthetic-task@1\",\"status\":\"in_progress\",\"dueAt\":\"2026-01-09\",\"needsOwner\":false,\"findings\":[]}}",
+        "status": "succeeded",
+        "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/status.cjs');const result=require(source).statusUpdate({\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":0,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"snapshot\",\"id\":\"synthetic-action-1\",\"evidenceRef\":\"synthetic-task@1\",\"status\":\"in_progress\",\"dueAt\":\"2026-01-09\",\"needsOwner\":false,\"findings\":[]}});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'status-report.json'),JSON.stringify(result));\n```",
+        "durationMs": 56,
+        "tokens": 0,
+        "artifacts": [
+          {
+            "mime": "application/octet-stream",
+            "name": "status-report.json",
+            "objectKey": "skill-trial-runs/tr_703ca070-a5d6-4abf-ab32-5632f1c8c03d/status-report.json",
+            "sizeBytes": 130
+          }
+        ],
+        "failureCode": null,
+        "failureStderr": null,
+        "attempts": 1
+      },
+      "readback": {
+        "trialRunId": "tr_703ca070-a5d6-4abf-ab32-5632f1c8c03d",
+        "status": "succeeded",
+        "trialRun": {
+          "trialRunId": "tr_703ca070-a5d6-4abf-ab32-5632f1c8c03d",
+          "versionId": "skill-version-62dfb01c-ffa4-4ecf-aeaa-f53946c085ea",
+          "input": "{\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":0,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"snapshot\",\"id\":\"synthetic-action-1\",\"evidenceRef\":\"synthetic-task@1\",\"status\":\"in_progress\",\"dueAt\":\"2026-01-09\",\"needsOwner\":false,\"findings\":[]}}",
+          "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/status.cjs');const result=require(source).statusUpdate({\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":0,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"snapshot\",\"id\":\"synthetic-action-1\",\"evidenceRef\":\"synthetic-task@1\",\"status\":\"in_progress\",\"dueAt\":\"2026-01-09\",\"needsOwner\":false,\"findings\":[]}});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'status-report.json'),JSON.stringify(result));\n```",
+          "durationMs": 56,
+          "tokens": 0,
+          "hitDataScope": [],
+          "artifacts": [
+            {
+              "name": "status-report.json",
+              "mime": "application/octet-stream",
+              "sizeBytes": 130,
+              "objectKey": "skill-trial-runs/tr_703ca070-a5d6-4abf-ab32-5632f1c8c03d/status-report.json"
+            }
+          ],
+          "attempts": 1
+        },
+        "failure": null
+      },
+      "sha256": "2c33b2720c1c618d1dd53a1e5f5e6c03479615d37210b366d295dfe6fa265c87",
+      "result": {
+        "itemId": "synthetic-action-1",
+        "status": "red",
+        "ruleId": "SR-A6",
+        "reason": null,
+        "evidenceRef": "synthetic-task@1",
+        "lateWorkingDays": 1
+      },
+      "loadedScriptDigest": "1676abaf313097bba5b5228d35a8715beb8aded75a267a5baf661385cf0f8af4"
+    },
+    {
+      "asyncTaskId": "tr_6fb1e6c4-495e-44fb-a44b-bd4a4b5162dc",
+      "row": {
+        "id": "tr_6fb1e6c4-495e-44fb-a44b-bd4a4b5162dc",
+        "actorId": "member",
+        "versionId": "skill-version-62dfb01c-ffa4-4ecf-aeaa-f53946c085ea",
+        "sampleInput": "{\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":1,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"snapshot\",\"id\":\"synthetic-action-1\",\"evidenceRef\":\"synthetic-task@1\",\"status\":\"in_progress\",\"dueAt\":null,\"needsOwner\":false,\"findings\":[]}}",
+        "status": "succeeded",
+        "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/status.cjs');const result=require(source).statusUpdate({\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":1,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"snapshot\",\"id\":\"synthetic-action-1\",\"evidenceRef\":\"synthetic-task@1\",\"status\":\"in_progress\",\"dueAt\":null,\"needsOwner\":false,\"findings\":[]}});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'status-report.json'),JSON.stringify(result));\n```",
+        "durationMs": 42,
+        "tokens": 0,
+        "artifacts": [
+          {
+            "mime": "application/octet-stream",
+            "name": "status-report.json",
+            "objectKey": "skill-trial-runs/tr_6fb1e6c4-495e-44fb-a44b-bd4a4b5162dc/status-report.json",
+            "sizeBytes": 159
+          }
+        ],
+        "failureCode": null,
+        "failureStderr": null,
+        "attempts": 1
+      },
+      "readback": {
+        "trialRunId": "tr_6fb1e6c4-495e-44fb-a44b-bd4a4b5162dc",
+        "status": "succeeded",
+        "trialRun": {
+          "trialRunId": "tr_6fb1e6c4-495e-44fb-a44b-bd4a4b5162dc",
+          "versionId": "skill-version-62dfb01c-ffa4-4ecf-aeaa-f53946c085ea",
+          "input": "{\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":1,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"snapshot\",\"id\":\"synthetic-action-1\",\"evidenceRef\":\"synthetic-task@1\",\"status\":\"in_progress\",\"dueAt\":null,\"needsOwner\":false,\"findings\":[]}}",
+          "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/status.cjs');const result=require(source).statusUpdate({\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":1,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"snapshot\",\"id\":\"synthetic-action-1\",\"evidenceRef\":\"synthetic-task@1\",\"status\":\"in_progress\",\"dueAt\":null,\"needsOwner\":false,\"findings\":[]}});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'status-report.json'),JSON.stringify(result));\n```",
+          "durationMs": 42,
+          "tokens": 0,
+          "hitDataScope": [],
+          "artifacts": [
+            {
+              "name": "status-report.json",
+              "mime": "application/octet-stream",
+              "sizeBytes": 159,
+              "objectKey": "skill-trial-runs/tr_6fb1e6c4-495e-44fb-a44b-bd4a4b5162dc/status-report.json"
+            }
+          ],
+          "attempts": 1
+        },
+        "failure": null
+      },
+      "sha256": "aa23c49b164c285e2df9ca655304db1c82adece52c5ac079a2a48810e5ab4891",
+      "result": {
+        "itemId": "synthetic-action-1",
+        "status": "needs-human-judgment",
+        "ruleId": "SR-A4",
+        "reason": "no-due-date",
+        "evidenceRef": "synthetic-task@1",
+        "lateWorkingDays": null
+      },
+      "loadedScriptDigest": "1676abaf313097bba5b5228d35a8715beb8aded75a267a5baf661385cf0f8af4"
+    },
+    {
+      "asyncTaskId": "tr_33d1061d-6702-4d84-a111-b30978607cd4",
+      "row": {
+        "id": "tr_33d1061d-6702-4d84-a111-b30978607cd4",
+        "actorId": "member",
+        "versionId": "skill-version-62dfb01c-ffa4-4ecf-aeaa-f53946c085ea",
+        "sampleInput": "{\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":1,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"no-evidence\",\"id\":\"synthetic-action-1\",\"stale\":true}}",
+        "status": "succeeded",
+        "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/status.cjs');const result=require(source).statusUpdate({\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":1,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"no-evidence\",\"id\":\"synthetic-action-1\",\"stale\":true}});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'status-report.json'),JSON.stringify(result));\n```",
+        "durationMs": 34,
+        "tokens": 0,
+        "artifacts": [
+          {
+            "mime": "application/octet-stream",
+            "name": "status-report.json",
+            "objectKey": "skill-trial-runs/tr_33d1061d-6702-4d84-a111-b30978607cd4/status-report.json",
+            "sizeBytes": 135
+          }
+        ],
+        "failureCode": null,
+        "failureStderr": null,
+        "attempts": 1
+      },
+      "readback": {
+        "trialRunId": "tr_33d1061d-6702-4d84-a111-b30978607cd4",
+        "status": "succeeded",
+        "trialRun": {
+          "trialRunId": "tr_33d1061d-6702-4d84-a111-b30978607cd4",
+          "versionId": "skill-version-62dfb01c-ffa4-4ecf-aeaa-f53946c085ea",
+          "input": "{\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":1,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"no-evidence\",\"id\":\"synthetic-action-1\",\"stale\":true}}",
+          "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/status.cjs');const result=require(source).statusUpdate({\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":1,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"no-evidence\",\"id\":\"synthetic-action-1\",\"stale\":true}});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'status-report.json'),JSON.stringify(result));\n```",
+          "durationMs": 34,
+          "tokens": 0,
+          "hitDataScope": [],
+          "artifacts": [
+            {
+              "name": "status-report.json",
+              "mime": "application/octet-stream",
+              "sizeBytes": 135,
+              "objectKey": "skill-trial-runs/tr_33d1061d-6702-4d84-a111-b30978607cd4/status-report.json"
+            }
+          ],
+          "attempts": 1
+        },
+        "failure": null
+      },
+      "sha256": "be9d260cc8ea26b6b1b0cf494ea6360a7449c3a81b4d3188e69e1ca89c2df5d8",
+      "result": {
+        "itemId": "synthetic-action-1",
+        "status": "unknown",
+        "ruleId": "SR-A1",
+        "reason": "stale-evidence",
+        "evidenceRef": null,
+        "lateWorkingDays": null
+      },
+      "loadedScriptDigest": "1676abaf313097bba5b5228d35a8715beb8aded75a267a5baf661385cf0f8af4"
+    },
+    {
+      "asyncTaskId": "tr_eeac028e-ec8f-4c22-82e3-ead2dfabe5fc",
+      "row": {
+        "id": "tr_eeac028e-ec8f-4c22-82e3-ead2dfabe5fc",
+        "actorId": "member",
+        "versionId": "skill-version-62dfb01c-ffa4-4ecf-aeaa-f53946c085ea",
+        "sampleInput": "{\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":1,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"proposal\",\"id\":\"synthetic-action-1\"}}",
+        "status": "succeeded",
+        "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/status.cjs');const result=require(source).statusUpdate({\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":1,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"proposal\",\"id\":\"synthetic-action-1\"}});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'status-report.json'),JSON.stringify(result));\n```",
+        "durationMs": 37,
+        "tokens": 0,
+        "artifacts": [
+          {
+            "mime": "application/octet-stream",
+            "name": "status-report.json",
+            "objectKey": "skill-trial-runs/tr_eeac028e-ec8f-4c22-82e3-ead2dfabe5fc/status-report.json",
+            "sizeBytes": 137
+          }
+        ],
+        "failureCode": null,
+        "failureStderr": null,
+        "attempts": 1
+      },
+      "readback": {
+        "trialRunId": "tr_eeac028e-ec8f-4c22-82e3-ead2dfabe5fc",
+        "status": "succeeded",
+        "trialRun": {
+          "trialRunId": "tr_eeac028e-ec8f-4c22-82e3-ead2dfabe5fc",
+          "versionId": "skill-version-62dfb01c-ffa4-4ecf-aeaa-f53946c085ea",
+          "input": "{\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":1,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"proposal\",\"id\":\"synthetic-action-1\"}}",
+          "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/status.cjs');const result=require(source).statusUpdate({\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":1,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"proposal\",\"id\":\"synthetic-action-1\"}});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'status-report.json'),JSON.stringify(result));\n```",
+          "durationMs": 37,
+          "tokens": 0,
+          "hitDataScope": [],
+          "artifacts": [
+            {
+              "name": "status-report.json",
+              "mime": "application/octet-stream",
+              "sizeBytes": 137,
+              "objectKey": "skill-trial-runs/tr_eeac028e-ec8f-4c22-82e3-ead2dfabe5fc/status-report.json"
+            }
+          ],
+          "attempts": 1
+        },
+        "failure": null
+      },
+      "sha256": "0d27c340d7ecfcfc966ae6c6e318ac825829adbf7fe9b80b41ad7059a1ea7d42",
+      "result": {
+        "itemId": "synthetic-action-1",
+        "status": "unknown",
+        "ruleId": "SR-A0",
+        "reason": "not-materialized",
+        "evidenceRef": null,
+        "lateWorkingDays": null
+      },
+      "loadedScriptDigest": "1676abaf313097bba5b5228d35a8715beb8aded75a267a5baf661385cf0f8af4"
+    },
+    {
+      "asyncTaskId": "tr_68c67c9d-3111-4916-9ee5-9f50861bbfb0",
+      "row": {
+        "id": "tr_68c67c9d-3111-4916-9ee5-9f50861bbfb0",
+        "actorId": "member",
+        "versionId": "skill-version-62dfb01c-ffa4-4ecf-aeaa-f53946c085ea",
+        "sampleInput": "{\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":1,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"snapshot\",\"id\":\"synthetic-action-1\",\"evidenceRef\":\"synthetic-task@1\",\"status\":\"done\",\"dueAt\":\"2026-01-09\",\"needsOwner\":false,\"findings\":[\"closure-unverified\"]}}",
+        "status": "succeeded",
+        "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/status.cjs');const result=require(source).statusUpdate({\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":1,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"snapshot\",\"id\":\"synthetic-action-1\",\"evidenceRef\":\"synthetic-task@1\",\"status\":\"done\",\"dueAt\":\"2026-01-09\",\"needsOwner\":false,\"findings\":[\"closure-unverified\"]}});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'status-report.json'),JSON.stringify(result));\n```",
+        "durationMs": 37,
+        "tokens": 0,
+        "artifacts": [
+          {
+            "mime": "application/octet-stream",
+            "name": "status-report.json",
+            "objectKey": "skill-trial-runs/tr_68c67c9d-3111-4916-9ee5-9f50861bbfb0/status-report.json",
+            "sizeBytes": 136
+          }
+        ],
+        "failureCode": null,
+        "failureStderr": null,
+        "attempts": 1
+      },
+      "readback": {
+        "trialRunId": "tr_68c67c9d-3111-4916-9ee5-9f50861bbfb0",
+        "status": "succeeded",
+        "trialRun": {
+          "trialRunId": "tr_68c67c9d-3111-4916-9ee5-9f50861bbfb0",
+          "versionId": "skill-version-62dfb01c-ffa4-4ecf-aeaa-f53946c085ea",
+          "input": "{\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":1,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"snapshot\",\"id\":\"synthetic-action-1\",\"evidenceRef\":\"synthetic-task@1\",\"status\":\"done\",\"dueAt\":\"2026-01-09\",\"needsOwner\":false,\"findings\":[\"closure-unverified\"]}}",
+          "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/status.cjs');const result=require(source).statusUpdate({\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":1,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"snapshot\",\"id\":\"synthetic-action-1\",\"evidenceRef\":\"synthetic-task@1\",\"status\":\"done\",\"dueAt\":\"2026-01-09\",\"needsOwner\":false,\"findings\":[\"closure-unverified\"]}});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'status-report.json'),JSON.stringify(result));\n```",
+          "durationMs": 37,
+          "tokens": 0,
+          "hitDataScope": [],
+          "artifacts": [
+            {
+              "name": "status-report.json",
+              "mime": "application/octet-stream",
+              "sizeBytes": 136,
+              "objectKey": "skill-trial-runs/tr_68c67c9d-3111-4916-9ee5-9f50861bbfb0/status-report.json"
+            }
+          ],
+          "attempts": 1
+        },
+        "failure": null
+      },
+      "sha256": "905e80d1889bb9201417656f02aaa99faccb553e229e308195161d945d8704ab",
+      "result": {
+        "itemId": "synthetic-action-1",
+        "status": "yellow",
+        "ruleId": "SR-A2",
+        "reason": null,
+        "evidenceRef": "synthetic-task@1",
+        "lateWorkingDays": null
+      },
+      "loadedScriptDigest": "1676abaf313097bba5b5228d35a8715beb8aded75a267a5baf661385cf0f8af4"
+    },
+    {
+      "asyncTaskId": "tr_5b5d7280-ebc8-4daa-8320-a0fc95117adb",
+      "row": {
+        "id": "tr_5b5d7280-ebc8-4daa-8320-a0fc95117adb",
+        "actorId": "member",
+        "versionId": "skill-version-62dfb01c-ffa4-4ecf-aeaa-f53946c085ea",
+        "sampleInput": "{\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":1,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"snapshot\",\"id\":\"synthetic-action-1\",\"evidenceRef\":\"synthetic-task@1\",\"status\":\"done\",\"dueAt\":\"2026-01-09\",\"needsOwner\":false,\"findings\":[]}}",
+        "status": "succeeded",
+        "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/status.cjs');const result=require(source).statusUpdate({\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":1,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"snapshot\",\"id\":\"synthetic-action-1\",\"evidenceRef\":\"synthetic-task@1\",\"status\":\"done\",\"dueAt\":\"2026-01-09\",\"needsOwner\":false,\"findings\":[]}});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'status-report.json'),JSON.stringify(result));\n```",
+        "durationMs": 36,
+        "tokens": 0,
+        "artifacts": [
+          {
+            "mime": "application/octet-stream",
+            "name": "status-report.json",
+            "objectKey": "skill-trial-runs/tr_5b5d7280-ebc8-4daa-8320-a0fc95117adb/status-report.json",
+            "sizeBytes": 135
+          }
+        ],
+        "failureCode": null,
+        "failureStderr": null,
+        "attempts": 1
+      },
+      "readback": {
+        "trialRunId": "tr_5b5d7280-ebc8-4daa-8320-a0fc95117adb",
+        "status": "succeeded",
+        "trialRun": {
+          "trialRunId": "tr_5b5d7280-ebc8-4daa-8320-a0fc95117adb",
+          "versionId": "skill-version-62dfb01c-ffa4-4ecf-aeaa-f53946c085ea",
+          "input": "{\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":1,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"snapshot\",\"id\":\"synthetic-action-1\",\"evidenceRef\":\"synthetic-task@1\",\"status\":\"done\",\"dueAt\":\"2026-01-09\",\"needsOwner\":false,\"findings\":[]}}",
+          "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/status.cjs');const result=require(source).statusUpdate({\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":1,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"snapshot\",\"id\":\"synthetic-action-1\",\"evidenceRef\":\"synthetic-task@1\",\"status\":\"done\",\"dueAt\":\"2026-01-09\",\"needsOwner\":false,\"findings\":[]}});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'status-report.json'),JSON.stringify(result));\n```",
+          "durationMs": 36,
+          "tokens": 0,
+          "hitDataScope": [],
+          "artifacts": [
+            {
+              "name": "status-report.json",
+              "mime": "application/octet-stream",
+              "sizeBytes": 135,
+              "objectKey": "skill-trial-runs/tr_5b5d7280-ebc8-4daa-8320-a0fc95117adb/status-report.json"
+            }
+          ],
+          "attempts": 1
+        },
+        "failure": null
+      },
+      "sha256": "5cfab8eca3fdc81a410574545e892dc79e583285557e4108e87ac3c548496f8a",
+      "result": {
+        "itemId": "synthetic-action-1",
+        "status": "green",
+        "ruleId": "SR-A3",
+        "reason": null,
+        "evidenceRef": "synthetic-task@1",
+        "lateWorkingDays": null
+      },
+      "loadedScriptDigest": "1676abaf313097bba5b5228d35a8715beb8aded75a267a5baf661385cf0f8af4"
+    },
+    {
+      "asyncTaskId": "tr_19c1c067-ff34-4084-ba3c-13a265e56a12",
+      "row": {
+        "id": "tr_19c1c067-ff34-4084-ba3c-13a265e56a12",
+        "actorId": "member",
+        "versionId": "skill-version-62dfb01c-ffa4-4ecf-aeaa-f53946c085ea",
+        "sampleInput": "{\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":null,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"snapshot\",\"id\":\"synthetic-action-1\",\"evidenceRef\":\"synthetic-task@1\",\"status\":\"in_progress\",\"dueAt\":\"2026-01-09\",\"needsOwner\":false,\"findings\":[]}}",
+        "status": "succeeded",
+        "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/status.cjs');const result=require(source).statusUpdate({\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":null,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"snapshot\",\"id\":\"synthetic-action-1\",\"evidenceRef\":\"synthetic-task@1\",\"status\":\"in_progress\",\"dueAt\":\"2026-01-09\",\"needsOwner\":false,\"findings\":[]}});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'status-report.json'),JSON.stringify(result));\n```",
+        "durationMs": 34,
+        "tokens": 0,
+        "artifacts": [
+          {
+            "mime": "application/octet-stream",
+            "name": "status-report.json",
+            "objectKey": "skill-trial-runs/tr_19c1c067-ff34-4084-ba3c-13a265e56a12/status-report.json",
+            "sizeBytes": 172
+          }
+        ],
+        "failureCode": null,
+        "failureStderr": null,
+        "attempts": 1
+      },
+      "readback": {
+        "trialRunId": "tr_19c1c067-ff34-4084-ba3c-13a265e56a12",
+        "status": "succeeded",
+        "trialRun": {
+          "trialRunId": "tr_19c1c067-ff34-4084-ba3c-13a265e56a12",
+          "versionId": "skill-version-62dfb01c-ffa4-4ecf-aeaa-f53946c085ea",
+          "input": "{\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":null,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"snapshot\",\"id\":\"synthetic-action-1\",\"evidenceRef\":\"synthetic-task@1\",\"status\":\"in_progress\",\"dueAt\":\"2026-01-09\",\"needsOwner\":false,\"findings\":[]}}",
+          "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/status.cjs');const result=require(source).statusUpdate({\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":null,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"snapshot\",\"id\":\"synthetic-action-1\",\"evidenceRef\":\"synthetic-task@1\",\"status\":\"in_progress\",\"dueAt\":\"2026-01-09\",\"needsOwner\":false,\"findings\":[]}});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'status-report.json'),JSON.stringify(result));\n```",
+          "durationMs": 34,
+          "tokens": 0,
+          "hitDataScope": [],
+          "artifacts": [
+            {
+              "name": "status-report.json",
+              "mime": "application/octet-stream",
+              "sizeBytes": 172,
+              "objectKey": "skill-trial-runs/tr_19c1c067-ff34-4084-ba3c-13a265e56a12/status-report.json"
+            }
+          ],
+          "attempts": 1
+        },
+        "failure": null
+      },
+      "sha256": "c18d177209652a3022b08595f505e38e6a742f677baaef93a67bb487df2e630c",
+      "result": {
+        "itemId": "synthetic-action-1",
+        "status": "needs-human-judgment",
+        "ruleId": "SR-A5",
+        "reason": "tolerance-not-configured",
+        "evidenceRef": "synthetic-task@1",
+        "lateWorkingDays": null
+      },
+      "loadedScriptDigest": "1676abaf313097bba5b5228d35a8715beb8aded75a267a5baf661385cf0f8af4"
+    },
+    {
+      "asyncTaskId": "tr_80a789c9-80d0-40cc-b368-214ac71ded66",
+      "row": {
+        "id": "tr_80a789c9-80d0-40cc-b368-214ac71ded66",
+        "actorId": "member",
+        "versionId": "skill-version-62dfb01c-ffa4-4ecf-aeaa-f53946c085ea",
+        "sampleInput": "{\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":1,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"snapshot\",\"id\":\"synthetic-action-1\",\"evidenceRef\":\"synthetic-task@1\",\"status\":\"in_progress\",\"dueAt\":\"2026-01-13\",\"needsOwner\":false,\"findings\":[]}}",
+        "status": "succeeded",
+        "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/status.cjs');const result=require(source).statusUpdate({\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":1,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"snapshot\",\"id\":\"synthetic-action-1\",\"evidenceRef\":\"synthetic-task@1\",\"status\":\"in_progress\",\"dueAt\":\"2026-01-13\",\"needsOwner\":false,\"findings\":[]}});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'status-report.json'),JSON.stringify(result));\n```",
+        "durationMs": 35,
+        "tokens": 0,
+        "artifacts": [
+          {
+            "mime": "application/octet-stream",
+            "name": "status-report.json",
+            "objectKey": "skill-trial-runs/tr_80a789c9-80d0-40cc-b368-214ac71ded66/status-report.json",
+            "sizeBytes": 132
+          }
+        ],
+        "failureCode": null,
+        "failureStderr": null,
+        "attempts": 1
+      },
+      "readback": {
+        "trialRunId": "tr_80a789c9-80d0-40cc-b368-214ac71ded66",
+        "status": "succeeded",
+        "trialRun": {
+          "trialRunId": "tr_80a789c9-80d0-40cc-b368-214ac71ded66",
+          "versionId": "skill-version-62dfb01c-ffa4-4ecf-aeaa-f53946c085ea",
+          "input": "{\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":1,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"snapshot\",\"id\":\"synthetic-action-1\",\"evidenceRef\":\"synthetic-task@1\",\"status\":\"in_progress\",\"dueAt\":\"2026-01-13\",\"needsOwner\":false,\"findings\":[]}}",
+          "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/status.cjs');const result=require(source).statusUpdate({\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":1,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"snapshot\",\"id\":\"synthetic-action-1\",\"evidenceRef\":\"synthetic-task@1\",\"status\":\"in_progress\",\"dueAt\":\"2026-01-13\",\"needsOwner\":false,\"findings\":[]}});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'status-report.json'),JSON.stringify(result));\n```",
+          "durationMs": 35,
+          "tokens": 0,
+          "hitDataScope": [],
+          "artifacts": [
+            {
+              "name": "status-report.json",
+              "mime": "application/octet-stream",
+              "sizeBytes": 132,
+              "objectKey": "skill-trial-runs/tr_80a789c9-80d0-40cc-b368-214ac71ded66/status-report.json"
+            }
+          ],
+          "attempts": 1
+        },
+        "failure": null
+      },
+      "sha256": "99b533ce55b65771a88a2563bdb468bd9b6f8e9866794eb3f17da306ab841b40",
+      "result": {
+        "itemId": "synthetic-action-1",
+        "status": "green",
+        "ruleId": "SR-A8",
+        "reason": null,
+        "evidenceRef": "synthetic-task@1",
+        "lateWorkingDays": 0
+      },
+      "loadedScriptDigest": "1676abaf313097bba5b5228d35a8715beb8aded75a267a5baf661385cf0f8af4"
+    }
+  ]
+}

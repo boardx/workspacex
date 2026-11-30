@@ -1399,3 +1399,9 @@ S162 增加针对候选的两条开发者合成算例及声明式评分器。真
 隔离回归 `pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round63/tests.sh` 退出 0，5 文件 61/61。合成两个版本经正常 CLI 分别使用不同套件，替换为错版报告后 G4/G5 拒绝；共享用例仍实际判定。先前裸跑隔离拒绝、初版版本解析回归失败均留日志。依赖使用已有锁文件中的 semver，并以 `pnpm install --lockfile-only --frozen-lockfile --offline --ignore-scripts` 验证，退出 0。
 
 S158 实际门命令及全 200 机器扫描都保留退出 1。2.0.0 的 G2 校验 5 条，1.0.1 的自身机器合约可编译，但 G4 明示无适用套件，G5 仍是 PRIOR_GATE_FAILED。旧发布版自身合约仍失败。没有新增独立资格或 Chat 验收。角色开发64/64、受控60/64、正式0/64，Skills 正式0/200。证据见 `cloud-20261130/round63/`。下一步补旧候选自己的合法套件、注册运行报告和独立材料，按原门推进。
+
+### R64：S007 待办状态候选
+
+冻结 `794365891a5d3b4b7c95b45b63cabc6cea2645b7`。S007 `1.0.1`（`work-status-update@0.1.0`）实现合成待办的首中规则 SR-A0 至 SR-A8。以显式 UTC 日期、周末、节假日和工作日容差判断，容差相等为黄、严格越过为红；缺到期日、容差和有效证据分别输出明确状态。报告保留规则和输入快照引用。项目/审批状态、真实工作项来源授权、完整证据台账及正式资格仍待接线。
+
+包构建和 `--check` 退出 0。 `pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round64/runtime.sh` 退出 0，1/1 集成，含九次正常成员 HTTP 提交、精确包在队列及真实 L2 进程执行、产物持久化读回和另一成员 HTTP 404。受控生成器驱动，未跑产品 Chat。实际 S007 门命令退出 1，候选自身 G0–G2 通过，缺正式套件和执行报告，旧版合约仍红。日志和九次执行回执见同轮目录。角色开发64/64、受控60/64、正式0/64，Skills 正式0/200；下一项接正常授权的工作项快照，或补合法的精确版本评测。

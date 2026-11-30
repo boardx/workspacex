@@ -1,0 +1,55 @@
+[stack-admission] load1=0.25 cores=5 perCore=0.05 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx2uhq4r-5caf177d-dcdd7cbeaad6 db=wsx_dcdd7cbeaad678ecb662 compose=wsx-dcdd7cbeaad678ecb662 pg=20910 redis=21910 api=24910 web=25910 sandbox=26910 model=27910 deep-agent=28910 asr=29910 vision=30910 loopback-sandbox=31910 mail=19910
+ Network wsx-dcdd7cbeaad678ecb662_default  Creating
+ Network wsx-dcdd7cbeaad678ecb662_default  Created
+ Container wsx-dcdd7cbeaad678ecb662-minio-1  Creating
+ Container wsx-dcdd7cbeaad678ecb662-redis-1  Creating
+ Container wsx-dcdd7cbeaad678ecb662-postgres-1  Creating
+ Container wsx-dcdd7cbeaad678ecb662-redis-1  Created
+ Container wsx-dcdd7cbeaad678ecb662-minio-1  Created
+ Container wsx-dcdd7cbeaad678ecb662-postgres-1  Created
+ Container wsx-dcdd7cbeaad678ecb662-postgres-1  Starting
+ Container wsx-dcdd7cbeaad678ecb662-minio-1  Starting
+ Container wsx-dcdd7cbeaad678ecb662-redis-1  Starting
+ Container wsx-dcdd7cbeaad678ecb662-minio-1  Started
+ Container wsx-dcdd7cbeaad678ecb662-postgres-1  Started
+ Container wsx-dcdd7cbeaad678ecb662-redis-1  Started
+ Container wsx-dcdd7cbeaad678ecb662-minio-1  Waiting
+ Container wsx-dcdd7cbeaad678ecb662-redis-1  Waiting
+ Container wsx-dcdd7cbeaad678ecb662-postgres-1  Waiting
+ Container wsx-dcdd7cbeaad678ecb662-redis-1  Healthy
+ Container wsx-dcdd7cbeaad678ecb662-minio-1  Healthy
+ Container wsx-dcdd7cbeaad678ecb662-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_dcdd7cbeaad678ecb662 capacity=100 current=6 required=32
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"http exception","traceId":"58397012-21e1-43bd-82d2-94393663eb52","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:130:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"e8dc2790-ff72-4c7f-8313-5b18ecd78864","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:130:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"704005e7-d4d9-4433-aee7-28494a9f25ce","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:130:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"8dec70c9-8c8e-44ec-885e-91c26c744c0c","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:130:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"4c8aaedb-aa2d-4d24-90c6-5bddb54accb3","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:130:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"940bce19-bf32-4051-ab65-bab2d2f99ea9","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:130:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"ac936fcd-38e1-4d2b-90fe-3ddcfc38a536","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:130:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"1bf8024d-0bed-4215-8e4d-a57f2618068f","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:130:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"7d4273d5-6169-4a7e-a5bc-367496daf627","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:130:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+ ✓ tests/files/s007-status-runtime-candidate.test.ts (1 test) 34917ms
+   ✓ exact imported 0.1.0 package executes through existing queued Skill runtime and persists different artifacts 675ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  05:46:25
+   Duration  38.21s (transform 10.77s, setup 16ms, collect 1.90s, tests 34.92s, environment 0ms, prepare 60ms)
+
+[db-isolation] db=wsx_dcdd7cbeaad678ecb662 peak_connections=7
+[timing] bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round64/runtime.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：48s
+  清理：1s
+  总计：50s
