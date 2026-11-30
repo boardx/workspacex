@@ -206,6 +206,7 @@ _MAX_HANDOFF_JSON_DEPTH = 16
 _MAX_SAFE_JSON_INTEGER = (1 << 53) - 1
 # Align the languages with run-script-with-retries.ts, including its unlabeled fallback.
 _EXECUTABLE_PREDECESSOR_FENCE = re.compile(r"```(?:run_script|javascript|js|node)?\s*\n", re.IGNORECASE)
+_JSON_PREDECESSOR_FENCE = re.compile(r"```json[ \t]*\r?\n(?P<body>.*)\r?\n```", re.IGNORECASE | re.DOTALL)
 
 
 def _turn_skill_history(messages: list | None) -> tuple[str | None, list]:
@@ -284,7 +285,12 @@ def _structured_skill_predecessor(predecessor: dict) -> dict | None:
         raise ValueError("nonfinite JSON number")
 
     try:
-        data = json.loads(predecessor["output"], object_pairs_hook=unique_object, parse_constant=invalid_constant)
+        output = predecessor["output"]
+        fence = _JSON_PREDECESSOR_FENCE.fullmatch(output)
+        # A fence declares only serialization. Decode its body with exactly the
+        # same strict bounded rules; retain the original receipt/digest unchanged.
+        payload = fence.group("body") if fence else output
+        data = json.loads(payload, object_pairs_hook=unique_object, parse_constant=invalid_constant)
         if not isinstance(data, dict):
             return None
         stack = [(data, 0)]
@@ -546,7 +552,8 @@ def build_tools(model: BaseChatModel, *, interactions_only: bool = False) -> lis
         返回过的工具名之一；`task` 要写清这个技能需要知道的全部上下文，描述得越具体，
         结果越可用。需要使用本轮刚完成的另一技能的文本结果时，传入其 predecessor_tool_call_id，
         不要在 task 中重写结果。只接收本轮已成功且仍挂载精确版本的已完成调用；不能交接待执行脚本。
-        后续技能固定版本声明输入合约时，前置结果必须是符合该合约的完整 JSON 对象。
+        后续技能固定版本声明输入合约时，前置结果必须是符合该合约的完整 JSON 对象，
+        可使用单个 json 围栏。
         对没有输入合约的后续技能，可用 predecessor_format="json-object" 请求结构化交接。
         若声明的合约需要多份数据，可传 predecessor_inputs，将 2–3 个合约字段各绑定一个已完成调用 ID；
         该参数与单一前置参数互斥，所有来源均通过校验后才执行。"""

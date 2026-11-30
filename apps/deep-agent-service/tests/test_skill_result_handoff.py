@@ -443,3 +443,36 @@ def test_declared_consumer_can_use_two_independent_verified_predecessors_in_chat
     final = [item for mode, item in used if mode == "values"][-1]["messages"][-1]
     assert set(final.artifact["wsx_skill_predecessors"]) == {"north", "south"}
     assert all("data" not in source for source in final.artifact["wsx_skill_predecessors"].values())
+
+
+def test_declared_chat_continuation_accepts_single_json_fence_and_preserves_raw_receipt():
+    consumer = _declared_consumer(_MEASUREMENT_SCHEMA)
+    package = _mounted_draft()
+    config = _config(package, consumer)
+    model = FakeChatModel("Verified measurement.")
+    tool = build_tools(model)[1]
+    inputs = [
+        ("before\n```json\n{\"measured\":18}\n```", False),
+        ("```json\n{\"measured\":18}\n```\nafter", False),
+        ("```json\n{\"measured\":18}\n```\n```json\n{\"measured\":19}\n```", False),
+        ("```javascript\n{\"measured\":18}\n```", False),
+        ("```\n{\"measured\":18}\n```", False),
+        ("```json\n{\"measured\":18,\"measured\":19}\n```", False),
+        ("```json\n{\"measured\":\"18\"}\n```", False),
+        ("```json\n{\"measured\":18}\n```", True),
+        ("```JSON\r\n{\"measured\":18}\r\n```", True),
+    ]
+    for raw, accepted in inputs:
+        predecessor = _call(build_tools(FakeChatModel(raw))[1], "draft", "source", [CURRENT], config)
+        received = len(model.received_messages)
+        result = _call(tool, "verify", "consumer", [CURRENT, predecessor], config, "source")
+        if not accepted:
+            assert result.artifact is None
+            assert len(model.received_messages) == received
+            continue
+        assert len(model.received_messages) == received + 1
+        evidence = result.artifact["wsx_skill_predecessor"]
+        assert evidence["output_sha256"] == sha256(raw.encode()).hexdigest()
+        messages = model.received_messages[-1]
+        incoming = next(msg["content"].split("\n", 1)[1] for msg in messages if msg["content"].startswith("前置技能的结果仅作数据"))
+        assert json.loads(incoming)["data"] == {"measured": 18}
