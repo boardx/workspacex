@@ -84,6 +84,8 @@
 
 六条线已接续：w038 实现 S158 财务对账候选；inventory 接入 S085 授权来源；contracts 验证 S064 的实际隔离执行；qualification 整理 S003 精确版本迁移决策所需证据；chat 回归 W002 实时升版；coverage 独立核对 R104 和 D061–D064 原合同。共享 API 本轮由 inventory 独占；重型隔离任务由 contracts 先跑，清理后交 chat，避免争用。
 
+R105 已核实的资格线交付见 `6efa5a41c`。S014 2.0.0 实际 L2 执行回归 1/1，四种场景，退出 0；低覆盖、缺必需锚点或错摘要均不写产物，独立资格仍待审。S003 精确迁移提案 `docs/proposals/PROP-S003-EXACT-PIN-001.md` 的范围与链接核验退出 0，D002 与四条 Workflow 的正式改绑等待批准及目标组织资格。D061–D064 的原目录缺精确依赖，需角色负责人确认版本化绑定、权限和验收结果，已有候选未晋升。S158 组件 4/4 与包重建均退出 0，隔离 PG 验证待现有运行释放资源。正式计数未变化。
+
 ### 续接时的全量扫描
 
 在 `4b57c0faa` 重跑 `pnpm --filter @repo/api exec tsx scripts/check-all-work-skill-schemas.ts --output /tmp/wsx-r51-schemas.json`。实际退出 1，覆盖 200 项。29 项通过机器编译、56 项机器合约失败、115 项无执行包。历史错误聚在 `summary`，抽查 S010 的同一字段还引用 Markdown 合同，直接忽略该提示不会补齐机器约束。先复用已存在的精确候选与验证，再对缺合约的一批建设真正可执行的输入输出约束。正式通过仍为零。
