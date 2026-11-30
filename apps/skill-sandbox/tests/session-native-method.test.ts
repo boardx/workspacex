@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
-import type { IncomingMessage, ServerResponse } from "node:http";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { handleSessionRequest } from "../src/session/http.js";
 import { SessionManager } from "../src/session/manager.js";
 import { mountedNativePackageDigests, nativePythonMethodArguments, type SessionMethodAuthorizer } from "../src/session/native-method.js";
+import { createHttpNativeMethodAuthorizer } from "../src/session/native-method-proof.js";
 import type { SessionMethodExecutionInput } from "../src/session/provider.js";
 
 const roots: string[] = [];
@@ -105,6 +106,37 @@ describe("private typed method execution", () => {
     authorize.mockResolvedValue(false);
     await expect(request(requestBody)).resolves.toMatchObject({ status: 403 });
     expect(executeMethod).toHaveBeenCalledTimes(1);
+  });
+
+  it("revalidates the exact proof and invocation over bounded HTTP before returning the result", async () => {
+    let granted = true;
+    const seen: unknown[] = [];
+    const listener = createServer(async (req, res) => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      seen.push(body);
+      const allowed = granted && req.url === "/internal/native-sessions/method-proof/verify"
+        && req.method === "POST" && !req.headers.authorization && body.proof === "controlled-proof";
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ allowed }));
+    });
+    await new Promise<void>(resolve => listener.listen(0, "127.0.0.1", resolve));
+    try {
+      const address = listener.address();
+      if (!address || typeof address === "string") throw new Error("missing controlled verifier");
+      const { session, executeMethod, request } = await setup(createHttpNativeMethodAuthorizer(`http://127.0.0.1:${address.port}`));
+      await expect(request(requestBody)).resolves.toMatchObject({ status: 200, body: { output: '{"total":18}' } });
+      expect(seen).toHaveLength(3);
+      expect(seen[0]).toMatchObject({ proof: "controlled-proof", sessionId: session.sessionId, executionId,
+        method: { stableName: requestBody.stableName, methodId: requestBody.methodId, inputSha256: hash(input) } });
+      granted = false;
+      await expect(request(requestBody)).resolves.toMatchObject({ status: 403 });
+      expect(executeMethod).toHaveBeenCalledTimes(1);
+    } finally {
+      listener.closeAllConnections();
+      await new Promise<void>(resolve => listener.close(() => resolve()));
+    }
   });
 
   it("rejects a foreign package, arbitrary shell text, different script, and pre-dispatch revocation", async () => {

@@ -134,6 +134,25 @@ class HttpSessionSandbox(BaseSandbox):
         except httpx.HTTPError:
             raise SandboxTransportError("Sandbox transport unavailable; execution outcome unknown") from None
 
+    def execute_bound_method(self, invocation: dict) -> dict:
+        """Private typed request. Do not reissue it after a transport failure."""
+        execution_id = str(UUID(invocation["executionId"]))
+        try:
+            body = self._body(self._request("POST", "/method-executions", json=invocation,
+                timeout=LIMITS["defaultTimeoutMs"] / 1000 + 5))
+            output = body.get("output")
+            if not isinstance(output, str) or self._token in output:
+                raise SandboxTransportError("Invalid native method execution response")
+            return body
+        except httpx.TimeoutException:
+            try:
+                self._request("POST", f"/executions/{execution_id}/cancel", timeout=5)
+            except (httpx.HTTPError, SandboxTransportError):
+                pass
+            raise SandboxTransportError("Native method transport timed out; execution outcome unknown") from None
+        except httpx.HTTPError:
+            raise SandboxTransportError("Native method transport unavailable; execution outcome unknown") from None
+
     def read(self, file_path: str, offset: int = 0, limit: int = 2000) -> ReadResult:
         with self._operation():
             return self._read_captured(file_path, offset, limit)
