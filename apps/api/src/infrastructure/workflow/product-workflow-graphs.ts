@@ -17,7 +17,7 @@ import type { LinearWorkflowGraph } from "./workflow-graph-registry";
 function stageWork(workflowId: string, stageId: string): StageWork {
   return async (exec) => {
     if (workflowId === "W027") throw new ContentStageUnavailableError("W027_legacy_graph_has_no_content_executor");
-    if (workflowId === "W030" || workflowId === "W002") throw new ContentExecutorNotConfiguredError(workflowId);
+    if (workflowId === "W030" || workflowId === "W032" || workflowId === "W002") throw new ContentExecutorNotConfiguredError(workflowId);
     return {
       label: `${workflowId}/${stageId}`,
       content: {
@@ -32,7 +32,15 @@ function stageWork(workflowId: string, stageId: string): StageWork {
 export function contentWorkflowGraph(def: ContentWorkflowDefinition): LinearWorkflowGraph {
   return {
     graphRef: graphRefOf(def),
-    stages: def.stages.map((s) => ({ stageId: s.stageId, work: stageWork(def.workflowId, s.stageId) })),
+    stages: def.stages.map((s) => ({
+      stageId: s.stageId,
+      // Without the approved-roadmap adapter, the scope gate has no real material for a decision.
+      ...(def.workflowId === "W032" && s.stageId === "scope" ? {
+        bindGatePreview: true,
+        gatePreview: async () => { throw new ContentExecutorNotConfiguredError(def.workflowId); },
+      } : {}),
+      work: stageWork(def.workflowId, s.stageId),
+    })),
   };
 }
 
