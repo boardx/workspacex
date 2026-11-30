@@ -143,6 +143,16 @@ it("checks exact S142 method output before accepting complete current candidate 
   expect(verify({ ...draft, proposals: [] })).toBe(false);
   expect(verify({ ...draft, needsTitle: ["A"] })).toBe(false);
   expect(verify({ ...draft, proposals: [{ ...draft.proposals[0], ownerUserId: "wrong-owner" }] })).toBe(false);
+  const [original] = draft.proposals;
+  for (const change of [
+    { dueAt: null },
+    { dueAt: "2026-09-26T23:59:59-04:00" },
+    { dueAt: "2026-09-27T23:59:59+08:00" },
+    { dueDerivation: { ...original.dueDerivation, calendar: "unrelated-calendar" } },
+    { dueDerivation: { ...original.dueDerivation, calendar: undefined } },
+  ]) {
+    expect(verify({ ...draft, proposals: [{ ...original, ...change }] })).toBe(false);
+  }
 });
 
 it.each(["allowed", "no-scope", "calendar-revoked", "invalid-output", "omitted-candidate", "duplicate-candidate", "changed-owner"] as const)(

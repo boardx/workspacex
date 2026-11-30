@@ -122,6 +122,17 @@ export function matchesWorkItemDeadlineDraft(
       const candidate = candidates.get(proposal.candidateId);
       if (!candidate || JSON.stringify(candidate.sourceRefs) !== JSON.stringify(proposal.sourceRefs)) return false;
       if (proposal.kind !== "draft-create") return openTasks.has(proposal.taskId);
+      const { kind, calendar, stated } = proposal.dueDerivation;
+      if (kind === "none" ? stated !== null : stated === null) return false;
+      if (kind === "absolute" || kind === "relative-resolved") {
+        if (!proposal.dueAt || !proposal.dueAt.endsWith("T23:59:59+08:00") ||
+            prepared.input.timeZone !== "Asia/Shanghai" || prepared.input.locale !== "zh-CN") return false;
+      } else if (proposal.dueAt !== null) return false;
+      if (calendar !== undefined && (kind !== "relative-resolved" || calendar !== prepared.input.workCalendar?.ref ||
+          !prepared.input.workCalendar?.entries.some(entry => entry.date === proposal.dueAt?.slice(0, 10) && entry.working))) {
+        return false;
+      }
+      if (kind === "relative-resolved" && stated?.trim().endsWith("个工作日内") && calendar === undefined) return false;
       return candidate.ownerHint?.side !== "them" && candidate.ownerHint?.principalId === proposal.ownerUserId &&
         members.has(proposal.ownerUserId) && !proposal.ownerUserId.startsWith("agent:") &&
         proposal.title === candidate.title.trim().replace(/\s+/gu, " ") &&
