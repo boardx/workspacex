@@ -1,0 +1,117 @@
+{
+  "request": {
+    "compatibility": "S091-current-finance-trials-v1",
+    "projectId": "p-r127-board-finance-6502a9f6-2c85-4740-8678-958d0cdf383f",
+    "month": "2026-10",
+    "currency": "USD",
+    "operating": {
+      "trialRunId": "tr_b1c67781-109d-4a2e-91be-6dc9455d995b",
+      "versionId": "skill-version-100adff6-b41d-4bd4-ab3f-bfd543c6c1a2",
+      "sha256": "42c117fc81949bc4e777963cb6756338a7bcb922ff2f2291d0fddfd529ee57f0"
+    },
+    "variance": {
+      "trialRunId": "tr_13e85918-cfb9-4cfb-af79-86fc999c85b1",
+      "versionId": "skill-version-fda09e86-8028-48b4-95ee-d9882b8e67a4",
+      "sha256": "3a96cc2fbd9a2d82af46336b7b2ed965bc27a9ab191b91d98afa251a83fe427c"
+    },
+    "liquidity": {
+      "trialRunId": "tr_a0f9a580-db43-45de-b4fa-79d255dd89a5",
+      "versionId": "skill-version-09292040-616e-4af2-9432-7dbdc2f2dd9d",
+      "sha256": "dbd2d1c6ae1e90a941416f6999506718c00d52d70e97eb8a640fe3cda1b9e9b0"
+    }
+  },
+  "id": "tr_b4f5b73a-c111-4578-8265-2427bbfd0d90",
+  "staleId": "tr_640f3986-252d-4e95-93fa-295e373e71cb",
+  "denied": {
+    "actor": 404,
+    "project": 404,
+    "digest": 404,
+    "inline": 404
+  },
+  "output": {
+    "month": "2026-10",
+    "currency": "USD",
+    "scope": "synthetic-board-finance-readiness",
+    "sections": {
+      "operating": {
+        "status": "available-for-review",
+        "observedMinorUnits": "500",
+        "receipt": {
+          "month": "2026-10",
+          "currency": "USD",
+          "trialRunId": "tr_b1c67781-109d-4a2e-91be-6dc9455d995b",
+          "versionId": "skill-version-100adff6-b41d-4bd4-ab3f-bfd543c6c1a2",
+          "sha256": "42c117fc81949bc4e777963cb6756338a7bcb922ff2f2291d0fddfd529ee57f0",
+          "stableId": "S079"
+        }
+      },
+      "variance": {
+        "status": "needs-follow-up",
+        "observedMinorUnits": "6",
+        "receipt": {
+          "month": "2026-10",
+          "currency": "USD",
+          "trialRunId": "tr_13e85918-cfb9-4cfb-af79-86fc999c85b1",
+          "versionId": "skill-version-fda09e86-8028-48b4-95ee-d9882b8e67a4",
+          "sha256": "3a96cc2fbd9a2d82af46336b7b2ed965bc27a9ab191b91d98afa251a83fe427c",
+          "stableId": "S085"
+        }
+      },
+      "liquidity": {
+        "status": "needs-follow-up",
+        "observedMinorUnits": "-20",
+        "receipt": {
+          "month": "2026-10",
+          "currency": "USD",
+          "trialRunId": "tr_a0f9a580-db43-45de-b4fa-79d255dd89a5",
+          "versionId": "skill-version-09292040-616e-4af2-9432-7dbdc2f2dd9d",
+          "sha256": "dbd2d1c6ae1e90a941416f6999506718c00d52d70e97eb8a640fe3cda1b9e9b0",
+          "stableId": "S081"
+        }
+      }
+    },
+    "requiresHumanReview": true,
+    "validation": "needs-follow-up",
+    "projectId": "p-r127-board-finance-6502a9f6-2c85-4740-8678-958d0cdf383f"
+  },
+  "readback": {
+    "trialRunId": "tr_b4f5b73a-c111-4578-8265-2427bbfd0d90",
+    "status": "succeeded",
+    "trialRun": {
+      "trialRunId": "tr_b4f5b73a-c111-4578-8265-2427bbfd0d90",
+      "versionId": "skill-version-d03b374f-f6f4-4f14-b031-da01e0a5483e",
+      "input": "{\"compatibility\":\"S091-current-finance-trials-v1\",\"projectId\":\"p-r127-board-finance-6502a9f6-2c85-4740-8678-958d0cdf383f\",\"month\":\"2026-10\",\"currency\":\"USD\",\"operating\":{\"trialRunId\":\"tr_b1c67781-109d-4a2e-91be-6dc9455d995b\",\"versionId\":\"skill-version-100adff6-b41d-4bd4-ab3f-bfd543c6c1a2\",\"sha256\":\"42c117fc81949bc4e777963cb6756338a7bcb922ff2f2291d0fddfd529ee57f0\"},\"variance\":{\"trialRunId\":\"tr_13e85918-cfb9-4cfb-af79-86fc999c85b1\",\"versionId\":\"skill-version-fda09e86-8028-48b4-95ee-d9882b8e67a4\",\"sha256\":\"3a96cc2fbd9a2d82af46336b7b2ed965bc27a9ab191b91d98afa251a83fe427c\"},\"liquidity\":{\"trialRunId\":\"tr_a0f9a580-db43-45de-b4fa-79d255dd89a5\",\"versionId\":\"skill-version-09292040-616e-4af2-9432-7dbdc2f2dd9d\",\"sha256\":\"dbd2d1c6ae1e90a941416f6999506718c00d52d70e97eb8a640fe3cda1b9e9b0\"}}",
+      "output": "Board finance evidence prepared for human review.\n",
+      "durationMs": 135,
+      "tokens": 0,
+      "hitDataScope": [],
+      "artifacts": [
+        {
+          "name": "board-finance-readiness-draft.json",
+          "mime": "application/octet-stream",
+          "sizeBytes": 1212,
+          "objectKey": "skill-trial-runs/tr_b4f5b73a-c111-4578-8265-2427bbfd0d90/board-finance-readiness-draft.json"
+        }
+      ],
+      "attempts": 1
+    },
+    "failure": null
+  },
+  "sha256": "c8d470cf64a388ba9a94e17c6d0fc38892e63e57140788e6c2b60c5f6522e916",
+  "staleCode": "DEPENDENCY_UNAVAILABLE",
+  "staleArtifacts": [],
+  "methodDigests": {
+    "operating": "9f2e7c9ca459763992be2a46c125bfea6c37e242d649420172ff139c77fb7b97",
+    "variance": "901b2a7fa718fe8c0637057e25ca00c2aaeb18c430c5c622199ffe637b392d46",
+    "liquidity": "565c55be949e82761b3a787361eea49860e7f7d83df8a1e5df19c58b232375fd",
+    "board": "23b8868cef7693cd2e88ab74570914d588ee7853a91bd43899390dae4109cde1"
+  },
+  "invoked": [
+    "operating",
+    "variance",
+    "liquidity",
+    "board",
+    "board"
+  ],
+  "modelCalls": 0
+}

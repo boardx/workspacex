@@ -1,3 +1,4 @@
+import { boardFinanceReadinessTrialScript, isExactBoardFinanceReadinessSourceCandidate, prepareBoardFinanceReadinessTrial } from "./prepare-board-finance-readiness-trial";
 import { isExactTreasuryReserveSourceCandidate, prepareTreasuryReserveTrial, treasuryReserveTrialScript } from "./prepare-treasury-reserve-trial";
 import { isExactOperatingForecastSourceCandidate, operatingForecastTrialScript, prepareOperatingForecastTrial } from "./prepare-operating-forecast-trial";
 import { budgetPlanningTrialScript, isExactBudgetPlanningSourceCandidate, prepareBudgetPlanningTrial } from "./prepare-budget-planning-trial";
@@ -234,7 +235,8 @@ async function runOnce(
   const budgetPlanningCandidate = isExactBudgetPlanningSourceCandidate(skill);
   const operatingForecastCandidate = isExactOperatingForecastSourceCandidate(skill);
   const treasuryReserveCandidate = isExactTreasuryReserveSourceCandidate(skill);
-  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate;
+  const boardFinanceCandidate = isExactBoardFinanceReadinessSourceCandidate(skill);
+  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate;
   const actor = { orgId, userId: run.actorId };
   const prepareScript = async () => {
     const sources = deps.projectSources;
@@ -313,6 +315,10 @@ async function runOnce(
     if (sources && treasuryReserveCandidate) {
       const input = await prepareTreasuryReserveTrial(sources, actor, run.sampleInput);
       if (input) return treasuryReserveTrialScript(input);
+    }
+    if (sources && boardFinanceCandidate) {
+      const input = await prepareBoardFinanceReadinessTrial({ sources, store: deps.store, runs: deps.runs, objects: deps.objects }, actor, run.sampleInput);
+      if (input) return boardFinanceReadinessTrialScript(input);
     }
     throw new TerminalFailure("DEPENDENCY_UNAVAILABLE", "Project evidence unavailable or stale", 0);
   };
