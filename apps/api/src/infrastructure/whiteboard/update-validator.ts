@@ -37,6 +37,7 @@ export class WhiteboardValidationQueue {
   private bytes = 0;
   private readonly waiting: Array<{ bytes: number; timer: ReturnType<typeof setTimeout>; resolve: (release: () => void) => void }> = [];
   constructor(private readonly limits: { concurrent: number; queued: number; queuedBytes: number; queueWaitMs: number } = WHITEBOARD_VALIDATOR_LIMITS) {}
+  get hasSpareSlot(): boolean { return this.active < this.limits.concurrent; }
   async acquire(bytes: number, context: DiagnosticContext = diagnosticContext(bytes)): Promise<() => void> {
     if (!Number.isSafeInteger(bytes) || bytes < 0) throw new WhiteboardCollaborationError('VALIDATION_FAILED');
     if (this.active < this.limits.concurrent) { this.active++; return this.releaseHandle(); }
@@ -63,13 +64,45 @@ const admission = new WhiteboardValidationQueue();
 const workerEntry = new URL('./update-validator-worker.ts', import.meta.url);
 let workerProgram: string | undefined;
 let workerCompilationStarted = false;
+type SpareWorker = { worker: Worker; failure?: { errorCode: string }; discard(): void };
+let spareWorker: SpareWorker | undefined;
+
+function workerErrorCode(error: unknown): string {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ERR_WORKER_OUT_OF_MEMORY'
+    ? 'ERR_WORKER_OUT_OF_MEMORY' : 'other';
+}
+
+function startWorker(program: string | undefined, payload?: WorkerValidationInput): Worker {
+  return new Worker(program ?? workerEntry, {
+    eval: program !== undefined, execArgv: program === undefined ? ['--import', 'tsx'] : [], workerData: payload,
+    resourceLimits: { maxOldGenerationSizeMb: WHITEBOARD_VALIDATOR_LIMITS.workerHeapMb, maxYoungGenerationSizeMb: 16, stackSizeMb: 4 },
+    stdout: true, stderr: true,
+  });
+}
+
+function prepareSpare(): void {
+  if (spareWorker || !workerProgram || !admission.hasSpareSlot) return;
+  let worker: Worker;
+  try { worker = startWorker(workerProgram); }
+  catch { return; } // A speculative launch failure leaves the cold path available.
+  const rememberError = (error: unknown) => { spare.failure = { errorCode: workerErrorCode(error) }; };
+  const discard = () => {
+    if (spareWorker === spare) spareWorker = undefined;
+    worker.off('error', rememberError);
+    worker.off('exit', discard);
+  };
+  const spare: SpareWorker = { worker, discard };
+  spareWorker = spare;
+  worker.on('error', rememberError);
+  worker.once('exit', discard);
+  worker.unref();
+}
 
 function warmWorker(): void {
   if (workerCompilationStarted) return;
   workerCompilationStarted = true;
-  // Cache only the trusted application code. Payloads are still sent as
-  // structured data to a new, bounded worker. Cold jobs can use the source
-  // entry immediately and never wait for compilation.
+  // Build only trusted code. Cold jobs can use the source entry immediately
+  // and never wait for compilation or a spare to finish booting.
   void (async () => {
     let compiler: BuildContext | undefined, timer: ReturnType<typeof setTimeout> | undefined;
     let expired = false;
@@ -85,7 +118,10 @@ function warmWorker(): void {
       }, WHITEBOARD_VALIDATOR_LIMITS.timeoutMs);
       timer.unref();
       const result = await build.rebuild();
-      if (!expired) workerProgram = result.outputFiles?.[0]?.text;
+      if (!expired) {
+        workerProgram = result.outputFiles?.[0]?.text;
+        prepareSpare();
+      }
     } finally {
       if (timer !== undefined) clearTimeout(timer);
       await compiler?.dispose();
@@ -136,15 +172,26 @@ export class WorkerWhiteboardUpdateValidator implements WhiteboardUpdateValidato
     warmWorker();
     const release = await admission.acquire(inputBytes, context);
     const acquiredAt = performance.now();
-    let worker: Worker | undefined, timer: ReturnType<typeof setTimeout> | undefined;
+    let worker: Worker | undefined, exit: Promise<void> | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const program = workerProgram;
-      worker = new Worker(program ?? workerEntry, {
-        eval: program !== undefined, execArgv: program === undefined ? ['--import', 'tsx'] : [], workerData: payload,
-        resourceLimits: { maxOldGenerationSizeMb: WHITEBOARD_VALIDATOR_LIMITS.workerHeapMb, maxYoungGenerationSizeMb: 16, stackSizeMb: 4 },
-        stdout: true, stderr: true,
-      });
-      worker.stdout.resume(); worker.stderr.resume();
+      // Admission counts all running and terminating validation threads. The
+      // optional spare fits in a free slot and is assigned before a cold launch.
+      const spare = spareWorker;
+      if (spare) {
+        worker = spare.worker;
+        spare.discard();
+        worker.ref();
+      } else {
+        try { worker = startWorker(workerProgram, payload); }
+        catch (error) { throw unavailable(context, 'worker_error', { errorCode: workerErrorCode(error) }); }
+      }
+      const assignedWorker = worker;
+      exit = new Promise(resolve => assignedWorker.once('exit', () => resolve()));
+      // Resumed stdio can keep Node alive despite Worker.unref(). Drain only
+      // after assignment, never while a trusted, data-free spare is idle.
+      assignedWorker.stdout.resume();
+      assignedWorker.stderr.resume();
       return await new Promise((resolve, reject) => {
         let settled = false;
         const fail = (reason: UnavailableReason, extra: { errorCode?: string; exitCode?: number } = {}) => {
@@ -152,14 +199,27 @@ export class WorkerWhiteboardUpdateValidator implements WhiteboardUpdateValidato
           reject(unavailable(context, reason, { queueElapsedMs: Math.max(0, Math.round(acquiredAt - context.startedAt)), workerElapsedMs: Math.max(0, Math.round(performance.now() - acquiredAt)), ...extra }));
         };
         timer = setTimeout(() => fail('worker_deadline'), Math.min(this.timeoutMs, WHITEBOARD_VALIDATOR_LIMITS.timeoutMs));
-        worker!.once('message', message => {
+        assignedWorker.once('message', message => {
           if (settled) return; settled = true;
           if (message && typeof message === 'object' && 'result' in message) resolve(message.result);
           else reject(new WhiteboardCollaborationError('VALIDATION_FAILED'));
         });
-        worker!.once('error', error => fail('worker_error', { errorCode: typeof error === 'object' && error !== null && 'code' in error && error.code === 'ERR_WORKER_OUT_OF_MEMORY' ? 'ERR_WORKER_OUT_OF_MEMORY' : 'other' }));
-        worker!.once('exit', exitCode => fail('worker_exit', { exitCode }));
+        assignedWorker.once('error', error => fail('worker_error', { errorCode: workerErrorCode(error) }));
+        assignedWorker.once('exit', exitCode => fail('worker_exit', { exitCode }));
+        if (spare?.failure) fail('worker_error', spare.failure);
+        else if (spare) {
+          // MessagePort queues this payload while trusted code starts. There is
+          // no readiness await or retry that could dispatch a second payload.
+          try { assignedWorker.postMessage(payload); }
+          catch (error) { fail('worker_error', { errorCode: workerErrorCode(error) }); }
+        }
+        prepareSpare();
       });
-    } finally { if (timer) clearTimeout(timer); try { await worker?.terminate(); } finally { release(); } }
+    } finally {
+      if (timer) clearTimeout(timer);
+      try { await worker?.terminate(); }
+      catch { await exit; } // Retain capacity until the thread actually exits.
+      release();
+    }
   }
 }

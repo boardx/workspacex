@@ -22,5 +22,9 @@ it('disables AI for drawings and reacts to live canonical locking of selected st
  await waitFor(()=>expect(screen.getByTestId('board-ai-organize')).toBeEnabled());
  act(()=>executeCommands(doc,[{type:'state',id:'three',locked:true}],'remote'));
  expect(screen.getByTestId('board-ai-organize')).toBeDisabled();
+ act(()=>executeCommands(doc,[{type:'state',id:'three',locked:false}],'remote'));
+ expect(screen.getByTestId('board-ai-organize')).toBeEnabled();
+ act(()=>executeCommands(doc,[{type:'delete',id:'three'}],'remote'));
+ expect(screen.getByTestId('board-ai-organize')).toBeDisabled();
  doc.destroy();
 });

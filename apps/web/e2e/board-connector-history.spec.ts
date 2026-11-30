@@ -20,7 +20,7 @@ test('C07 UI deletion history restores complete Connector without overwriting pe
  let manifestBefore:Awaited<ReturnType<typeof verifyConnectorRuntimeManifest>>|undefined;
  try{
   manifestBefore=await verifyConnectorRuntimeManifest();records.push({phase:'runtime-manifest-before',...manifestBefore});
-  context=await browser.newContext({baseURL,viewport:{width:1440,height:900}});editor=await context.newPage();const peers=[owner,editor],chunks=peers.map(observeRuntimeChunks);
+  context=await browser.newContext({baseURL,viewport:{width:1440,height:900}});editor=await context.newPage();const peers=[owner,editor],chunks=peers.map(page=>observeRuntimeChunks(page));
   const login=(page:Page,email:string,password:string,userId:string)=>connectorBoardLogin(page,info,email,password,userId);
   ownerToken=await login(owner,F.email,F.password,F.userId);const editorToken=await login(editor,F.adminEmail,F.adminPassword,F.adminUserId);transport.observe(owner,'original',()=>F.userId);transport.observe(editor,'peer',()=>F.adminUserId);
   boardId=await createAcceptanceBoard(api,ownerToken,title);await boardApi(api,ownerToken,'PUT',`/whiteboards/${boardId}/members`,{userId:F.adminUserId,role:'editor'});

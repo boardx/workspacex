@@ -7,6 +7,7 @@ import {
   canonicalSceneBounds,
   createLayoutPreconditions,
   calculateSnapGuides,
+  prepareSnapGuides,
   calculateRotationSnap,
   createWhiteboardDocument,
   executeCommands,
@@ -20,6 +21,24 @@ import {
 } from '../src';
 
 const geometry = (x: number, y: number, width = 100, height = 80): WhiteboardGeometry => ({ x, y, width, height, rotation: 0 });
+
+it('keeps prepared snap results equivalent until the stationary geometry changes', () => {
+  const targets = [
+    { id: 'rotated', geometry: { ...geometry(100, 80), rotation: 30 }, hidden: false },
+    { id: 'hidden', geometry: geometry(101, 81), hidden: true },
+  ];
+  const moves = [{ ...geometry(101, 81), rotation: 30 }, geometry(175, 150), geometry(0, 0)];
+  const prepared = prepareSnapGuides(targets);
+  const previous = moves.map(moving => calculateSnapGuides(moving, targets));
+  expect(moves.map(moving => prepared(moving))).toEqual(previous);
+
+  targets[0]!.geometry.x += 400;
+  expect(moves.map(moving => prepared(moving))).toEqual(previous);
+  const refreshed = prepareSnapGuides(targets);
+  const next = moves.map(moving => refreshed(moving));
+  expect(next).toEqual(moves.map(moving => calculateSnapGuides(moving, targets)));
+  expect(next).not.toEqual(previous);
+});
 const note = (id: string, x: number, y: number, options: Partial<WhiteboardObject> = {}): WhiteboardObject => ({
   id, schemaVersion: 1, kind: 'sticky', geometry: geometry(x, y), text: id, style: {}, parentId: null,
   orderKey: id, locked: false, hidden: false, zIndex: 0, ...options,

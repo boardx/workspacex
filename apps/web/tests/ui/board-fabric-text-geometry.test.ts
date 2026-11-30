@@ -5,8 +5,29 @@ import { applyCanonicalObject, createFabricObject, setProjectedTextEditingVisibi
 import { BOARD_FABRIC_VISUAL } from "@/components/whiteboard/fabric/board-fabric-visual";
 import { representableWorldGeometry } from "@/components/whiteboard/fabric/fabric-transform";
 import type { BoardFabricObject } from "@/components/whiteboard/fabric/board-fabric-object";
+import { applyBoardParentClip } from "@/components/whiteboard/fabric/board-projection-parent";
 
 const texts = ["研究标题", "这是较长的中文内容，用于验证白板缩窄后自动换行并保持文字的正常比例。", "Long English content wraps without squeezing letters, including averylongwordwithoutspaces."];
+
+it("reuses unchanged panel clips and refreshes them when the parent moves or disables clipping", () => {
+  const child = new Rect();
+  const parent: BoardFabricObject = {
+    id: "panel", kind: "panel", revision: 1, orderKey: "a",
+    geometry: { x: 10, y: 20, width: 180, height: 120, rotation: 8 },
+    style: { fill: "#FFFFFF", textColor: "#222222" }, content: { text: "" },
+    panel: { title: "Clip", mode: "freeform", autoExpand: false, clipContent: true },
+  };
+  applyBoardParentClip(child, parent);
+  const original = child.clipPath;
+  expect(original).toBeInstanceOf(Rect);
+  applyBoardParentClip(child, { ...parent, revision: 2, geometry: { ...parent.geometry } });
+  expect(child.clipPath).toBe(original);
+  applyBoardParentClip(child, { ...parent, geometry: { ...parent.geometry, x: 25, rotation: 30 } });
+  expect(child.clipPath).not.toBe(original);
+  expect(child.clipPath).toMatchObject({ left: 25, angle: 30, absolutePositioned: true });
+  applyBoardParentClip(child, { ...parent, panel: { ...parent.panel!, clipContent: false } });
+  expect(child.clipPath).toBeUndefined();
+});
 
 describe("real Fabric text keeps font metrics independent of its container", () => {
   it.each(["sticky", "text"] as const)("hides only the %s glyphs while its transparent DOM editor is active", (kind) => {

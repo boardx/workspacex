@@ -73,6 +73,7 @@ export {
   SelectionLayoutCommandPort,
   arrangeObjects,
   calculateSnapGuides,
+  prepareSnapGuides,
   calculateRotationSnap,
   canonicalSceneBounds,
   createLayoutPreconditions,

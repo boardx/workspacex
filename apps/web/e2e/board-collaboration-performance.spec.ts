@@ -2,7 +2,7 @@ import {writeFile} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
 import {performance as monotonicClock} from 'node:perf_hooks';
 import {setTimeout as delay} from 'node:timers/promises';
-import {cpus, platform} from 'node:os';
+import {cpus, loadavg, platform} from 'node:os';
 import {expect, test, type APIRequestContext, type Page} from '@playwright/test';
 import * as Y from 'yjs';
 import {WHITEBOARD_SYNC, WhiteboardServerMessage} from '@repo/contracts/whiteboard-sync';
@@ -11,6 +11,7 @@ import {apiOrigin, archiveAcceptanceBoard, boardApi, canonicalBoardSnapshot, can
 import {installBrowserMeasurements, markPhase} from './board-performance-support';
 import {loginBoardSoakActor, removeBoardSoakIdentities, seedBoardSoakIdentities, type SoakIdentity} from './support/board-soak-identities';
 import {expectBoardSynced} from './support/board-sync-status';
+import {observeRuntimeChunks, verifyRuntimeIdentity} from './board-runtime-evidence';
 import {summarizeFrameCadence} from '../scripts/board-performance-policy.mjs';
 import {FULLSTACK_E2E as fixture} from './fullstack-smoke-fixture';
 
@@ -19,7 +20,8 @@ const editsPerPeer = 60;
 const durationMs = 10_000;
 const senderWindow = 8;
 const trials = Number(process.env.BOARD_COLLABORATION_TRIALS ?? 5);
-const boardObjects = Number(process.env.BOARD_COLLABORATION_OBJECTS ?? 20);
+const boardSizes = [...new Set((process.env.BOARD_COLLABORATION_OBJECTS ?? '20').split(',').map(Number))];
+if (boardSizes.some(count => count !== 20 && count !== 1000)) throw Error('INVALID_BOARD_COLLABORATION_OBJECTS');
 const scenarioNames = ['drag', 'remote', 'mixed'] as const;
 const scenarioFilter = process.env.BOARD_COLLABORATION_SCENARIO;
 const scenarios = scenarioNames.filter(scenario => !scenarioFilter || scenario === scenarioFilter);
@@ -28,8 +30,20 @@ const selectedIds = Array.from({length: 10}, (_, i) => `local-${i}`);
 const remoteIds = Array.from({length: peers}, (_, i) => `remote-${i}`);
 const percentile95 = (samples: number[]) => !samples.length ? null : [...samples].sort((a, b) => a - b)[Math.ceil(.95 * samples.length) - 1];
 const rounded = (value: number) => Math.round(value * 100) / 100;
+const runtimePaths = ['pnpm-lock.yaml', 'apps/api/package.json', 'apps/api/src', 'apps/api/scripts/start-fullstack-smoke-api.ts',
+  'apps/web/package.json', 'apps/web/next.config.mjs', 'apps/web/tailwind.config.ts', 'apps/web/app', 'apps/web/components',
+  'apps/web/lib', 'packages/whiteboard-core', 'packages/contracts'].map(path => `:(top)${path}`);
 
-type Ack = {seq: number; ms: number};
+function verifySourceCommit() {
+  const revision = process.env.BOARD_COLLABORATION_BUILD_SHA ?? execFileSync('git', ['rev-parse', 'HEAD'], {encoding: 'utf8'}).trim();
+  expect(revision).toMatch(/^[a-f0-9]{40}$/);
+  execFileSync('git', ['diff', '--quiet', revision, '--', ...runtimePaths]);
+  expect(execFileSync('git', ['ls-files', '--others', '--exclude-standard', '--', ...runtimePaths],
+    {encoding: 'utf8'}).trim()).toBe('');
+  return revision;
+}
+
+type Ack = {seq: number; ms: number; at: number};
 type Peer = {socket: WebSocket; updates: string[]; receipts: Ack[]; failures: string[]; pending: Map<string, number>; queuedMs: number[]};
 type ReceivedFrame = {at: number; text: string};
 type DisplaySample = {id: string; edits: number; at: number};
@@ -86,7 +100,8 @@ function connectPeer(boardId: string, token: string, objectId: string): Promise<
         const sent = peer.pending.get(message.updateId);
         if (sent === undefined) { peer.failures.push('UNEXPECTED_OR_DUPLICATE_ACK'); return; }
         peer.pending.delete(message.updateId);
-        peer.receipts.push({seq: message.seq, ms: rounded(monotonicClock.now() - sent)});
+        const at = monotonicClock.now();
+        peer.receipts.push({seq: message.seq, ms: rounded(at - sent), at});
       }
     });
   });
@@ -145,7 +160,7 @@ async function startProjectionClock(page: Page) {
   });
 }
 
-function matchRemoteDisplay(frames: ReceivedFrame[], samples: DisplaySample[]) {
+function matchRemoteDisplay(frames: ReceivedFrame[], samples: DisplaySample[], activeUntil: number) {
   const mirror = new Y.Doc();
   const arrivals = new Map(remoteIds.map(id => [id, [] as number[]]));
   const projections = new Map(remoteIds.map(id => [id, [] as number[]]));
@@ -168,7 +183,7 @@ function matchRemoteDisplay(frames: ReceivedFrame[], samples: DisplaySample[]) {
     }
     const latencies = [...arrivals].flatMap(([id, times]) => times.map((at, i) => projections.get(id)![i]! - at));
     expect(latencies.every(value => Number.isFinite(value) && value >= 0)).toBe(true);
-    return latencies;
+    return {latencies, duringActive: [...arrivals.values()].flat().filter(at => at <= activeUntil).length};
   } finally { mirror.destroy(); }
 }
 
@@ -183,11 +198,12 @@ async function selectGroup(page: Page) {
   return first;
 }
 
-for (const scenario of scenarios) test(`Board collaboration performance: ${scenario}`, async ({page, browser, request, baseURL}, info) => {
+for (const boardObjects of boardSizes) for (const scenario of scenarios) test(`Board collaboration performance: ${scenario} (${boardObjects} objects)`, async ({page, browser, request, baseURL}, info) => {
   test.setTimeout(20 * 60_000);
   expect(Number.isInteger(trials) && trials > 0).toBe(true);
-  expect([20, 1000]).toContain(boardObjects);
-  const sourceCommit = execFileSync('git', ['rev-parse', 'HEAD'], {encoding: 'utf8'}).trim();
+  const reportPrefix = process.env.BOARD_COLLABORATION_REPORT && (boardSizes.length > 1
+    ? `${process.env.BOARD_COLLABORATION_REPORT}.${boardObjects}` : process.env.BOARD_COLLABORATION_REPORT);
+  const sourceCommit = verifySourceCommit();
   const owner = await loginBoardSoakActor(page, {...fixture, role: 'owner'}, 120_000);
   const state = await page.context().storageState();
   const identities: SoakIdentity[] = await seedBoardSoakIdentities(peers + 1);
@@ -201,8 +217,13 @@ for (const scenario of scenarios) test(`Board collaboration performance: ${scena
       const boardId = await createAcceptanceBoard(request, owner, `Collaboration performance ${trial} ${scenario}`);
       const context = await browser.newContext({baseURL, storageState: state, viewport: {width: 1440, height: 900}});
       const observer = await context.newPage();
+      const collectChunks = observeRuntimeChunks(observer, process.env.BOARD_COLLABORATION_BUILD_DIR);
       observer.setDefaultNavigationTimeout(120_000);
       const connected: Peer[] = [];
+      let stage = 'setup';
+      let activeHostLoad: number | null = null;
+      let measuredFrames: Record<string, number[]> | undefined;
+      let measuredMoves: number | undefined;
       try {
         const local = scenario !== 'remote', remote = scenario !== 'drag';
         const seeded = [
@@ -222,6 +243,8 @@ for (const scenario of scenarios) test(`Board collaboration performance: ${scena
         }
         await installBrowserMeasurements(observer, 'drain'); await installReceiptClock(observer);
         await openBoard(observer, boardId, seeded.length);
+        const runtime = await verifyRuntimeIdentity(request, sourceCommit, await collectChunks(),
+          process.env.BOARD_COLLABORATION_BUILD_DIR, verifySourceCommit);
         const point = local ? await selectGroup(observer) : null;
         const original = await canonicalRows(observer);
         await startProjectionClock(observer);
@@ -229,7 +252,12 @@ for (const scenario of scenarios) test(`Board collaboration performance: ${scena
         await markPhase(observer, 'calibration');
         await delay(1000);
         if (point) { await observer.mouse.move(point.x, point.y); await observer.mouse.down(); }
-        await markPhase(observer, scenario);
+        const activeStartedAt = await observer.evaluate(phase => {
+          window.__boardPerformance.phase = phase;
+          return window.performance.now();
+        }, scenario);
+        stage = 'active';
+        activeHostLoad = loadavg()[0]!;
         const started = monotonicClock.now();
         const producers = Promise.allSettled(connected.map(async (peer, actor) => {
           for (const [index, payload] of peer.updates.entries()) {
@@ -261,7 +289,12 @@ for (const scenario of scenarios) test(`Board collaboration performance: ${scena
           return steps;
         };
         const [moves] = await Promise.all([drag(), delay(durationMs)]);
-        await markPhase(observer, 'drain');
+        measuredMoves = moves;
+        const activeUntil = await observer.evaluate(() => {
+          window.__boardPerformance.phase = 'drain';
+          return window.performance.now();
+        });
+        stage = 'drain';
         const dispatchedAt = point ? await observer.evaluate(() => performance.now()) : null;
         if (point) await observer.mouse.up();
         const edits = remote ? peers * editsPerPeer : 0;
@@ -275,6 +308,7 @@ for (const scenario of scenarios) test(`Board collaboration performance: ${scena
         expect(connected.every(peer => peer.pending.size === 0 && peer.receipts.length === editsPerPeer)).toBe(true);
         await expect.poll(async () => (await canonicalRows(observer)).filter(row => remoteIds.includes(row.id)).map(row => row.text),
           {timeout: 120_000}).toEqual(remoteIds.map(() => wantedText));
+        stage = 'verification';
         if (point) await expect.poll(async () => {
           const deltas = (await canonicalRows(observer)).filter(row => selectedIds.includes(row.id)).map(row => {
             const before = original.find(value => value.id === row.id)!;
@@ -287,6 +321,7 @@ for (const scenario of scenarios) test(`Board collaboration performance: ${scena
             Math.abs(delta.x - first.x) < 1 && Math.abs(delta.y - first.y) < 1)) return 'all ten moved together';
           return deltas.map(delta => ({x: rounded(delta.x), y: rounded(delta.y)}));
         }).toBe('all ten moved together');
+        if (point) await expectBoardSynced(observer);
         await settled(observer);
         await markPhase(observer, 'idle');
         const clocks = await observer.evaluate(() => {
@@ -295,11 +330,15 @@ for (const scenario of scenarios) test(`Board collaboration performance: ${scena
           return {receipt: w.boardReceiptTimes, projection: w.boardProjectionTimes, pointerUp: w.boardPointerUpTimes, frames: w.__boardPerformance.frames,
             commits: w.boardCommitTimes, now: performance.now()};
         });
-        const remotePresentation = matchRemoteDisplay(clocks.receipt, clocks.projection);
-        expect(remotePresentation).toHaveLength(edits);
+        measuredFrames = clocks.frames;
+        const remotePresentation = matchRemoteDisplay(clocks.receipt, clocks.projection, activeStartedAt + durationMs);
+        expect(remotePresentation.latencies).toHaveLength(edits);
+        let pointerFeedbackMs: number | null = null;
         if (point) {
-          expect(moves).toBeGreaterThanOrEqual(120);
-          await expectBoardSynced(observer);
+          expect(clocks.pointerUp).toHaveLength(1);
+          expect(clocks.commits).toHaveLength(1);
+          pointerFeedbackMs = clocks.commits[0]! - clocks.pointerUp[0]!;
+          expect(Number.isFinite(pointerFeedbackMs) && pointerFeedbackMs >= 0).toBe(true);
           await observer.getByRole('button', {name: '撤销', exact: true}).click();
           await expect.poll(async () => (await canonicalRows(observer)).filter(row => selectedIds.includes(row.id)))
             .toEqual(original.filter(row => selectedIds.includes(row.id)));
@@ -311,38 +350,42 @@ for (const scenario of scenarios) test(`Board collaboration performance: ${scena
         await openBoard(observer, boardId, seeded.length);
         expect((await canonicalRows(observer)).map(row => ({id: row.id, text: row.text, geometry: row.geometry}))).toEqual(persisted);
         expect(persisted.filter(row => remoteIds.includes(row.id)).map(row => row.text)).toEqual(remoteIds.map(() => wantedText));
+        if (point) expect(moves).toBeGreaterThanOrEqual(120);
         const samples = clocks.frames[scenario] ?? [];
         expect(samples.length).toBeGreaterThan(20);
         const cadence = summarizeFrameCadence(samples);
         const drainSamples = clocks.frames.drain ?? [];
         const drainCadence = summarizeFrameCadence(drainSamples);
-        const meetsFrameBudget = (value: typeof cadence) => rounded(value.p95Ms) <= 16.7 && value.slowIntervalRate <= .05;
+        const meetsFrameBudget = (value: typeof cadence) => value.p95Ms <= 16.7 + 1e-9 && value.slowIntervalRate <= .05;
         const activePassed60Hz = meetsFrameBudget(cadence), drainPassed60Hz = meetsFrameBudget(drainCadence);
-        const record = {trial, scenario, moves, edits, frameCadence: cadence, samples, remoteFrameCount: clocks.receipt.length,
+        const record = {trial, scenario, moves, edits, activeDurationMs: activeUntil - activeStartedAt,
+          hostLoad: {start: activeHostLoad, end: loadavg()[0]}, frameCadence: cadence, samples, remoteFrameCount: clocks.receipt.length,
           drainFrameCadence: drainCadence, drainSamples,
           calibration: summarizeFrameCadence(clocks.frames.calibration ?? []), ackP95Ms: percentile95(receipts.map(value => value.ms)),
+          allRemoteAcksElapsedMs: receipts.length ? rounded(Math.max(...receipts.map(value => value.at)) - started) : null,
           senderQueueP95Ms: percentile95(connected.flatMap(peer => peer.queuedMs)),
-          remoteReceiptToProjectionPlusTwoFramesP95Ms: percentile95(remotePresentation),
-          localPointerUpToProjectionPlusTwoFramesMs: clocks.commits.length && clocks.pointerUp.length
-            ? clocks.commits[0]! - clocks.pointerUp.at(-1)! : null,
+          remoteEditsReceivedDuringActive: remotePresentation.duringActive,
+          remoteReceiptToProjectionPlusTwoFramesP95Ms: percentile95(remotePresentation.latencies),
+          localPointerUpToProjectionPlusTwoFramesMs: pointerFeedbackMs,
           localDispatchToVerifiedProjectionUpperBoundMs: dispatchedAt === null ? null : clocks.now - dispatchedAt,
           converged: true, undoVerified: local, activePassed60Hz, drainPassed60Hz, passed60Hz: activePassed60Hz && drainPassed60Hz};
+        const report = {sourceCommit, runtime, browser: browser.version(), platform: platform(), cpu: cpus()[0]?.model, viewport: {width: 1440, height: 900},
+          durationMs, peers, editsPerPeer, senderWindow, boardObjects, records: [...records, record]};
+        const reportPath = reportPrefix ? `${reportPrefix}.${scenario}.json` : info.outputPath('collaboration-performance.json');
+        expect(verifySourceCommit()).toBe(sourceCommit);
+        await writeFile(reportPath, JSON.stringify(report, null, 2));
         records.push(record);
         console.log(`[board-collaboration-performance] ${scenario} trial=${trial} cadence=${JSON.stringify(cadence)} ackP95=${record.ackP95Ms}`);
-        const report = {sourceCommit, browser: browser.version(), platform: platform(), cpu: cpus()[0]?.model, viewport: {width: 1440, height: 900},
-          durationMs, peers, editsPerPeer, senderWindow, boardObjects, records};
-        const reportPath = process.env.BOARD_COLLABORATION_REPORT
-          ? `${process.env.BOARD_COLLABORATION_REPORT}.${scenario}.json` : info.outputPath('collaboration-performance.json');
-        await writeFile(reportPath, JSON.stringify(report, null, 2));
       } catch (error) {
-        const frames = await observer.evaluate(() => window.__boardPerformance?.frames ?? null).catch(() => null);
-        const failure = {sourceCommit, scenario, trial, boardObjects, frames, editors: connected.map(peer => ({
+        const frames = measuredFrames ?? await observer.evaluate(() => window.__boardPerformance?.frames ?? null).catch(() => null);
+        const failure = {sourceCommit, scenario, trial, stage, boardObjects, frames, moves: measuredMoves ?? null,
+          hostLoad: {start: activeHostLoad, end: loadavg()[0]}, editors: connected.map(peer => ({
           sent: peer.queuedMs.length, acknowledged: peer.receipts.length, pending: peer.pending.size, errors: peer.failures,
         }))};
-        const failurePath = process.env.BOARD_COLLABORATION_REPORT
-          ? `${process.env.BOARD_COLLABORATION_REPORT}.${scenario}-${trial}.failure.json` : info.outputPath('collaboration-failure.json');
+        const failurePath = reportPrefix ? `${reportPrefix}.${scenario}-${trial}.failure.json` : info.outputPath(`collaboration-${trial}-failure.json`);
         await writeFile(failurePath, JSON.stringify(failure, null, 2));
-        throw error;
+        // Retain the failure and still collect the remaining trials for the denominator.
+        expect.soft(error instanceof Error ? error.stack ?? error.message : String(error), `${scenario} trial ${trial} (${stage})`).toBeUndefined();
       } finally {
         for (const peer of connected) peer.socket.close();
         await context.close();
@@ -350,5 +393,8 @@ for (const scenario of scenarios) test(`Board collaboration performance: ${scena
       }
     }
   } finally { await removeBoardSoakIdentities(identities); }
-  if (process.env.BOARD_COLLABORATION_ENFORCE_60HZ === '1') expect(records.every(record => record.passed60Hz)).toBe(true);
+  if (process.env.BOARD_COLLABORATION_ENFORCE_60HZ === '1') {
+    expect(records).toHaveLength(trials);
+    expect(records.every(record => record.passed60Hz)).toBe(true);
+  }
 });

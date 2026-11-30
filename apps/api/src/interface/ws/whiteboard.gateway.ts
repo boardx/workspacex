@@ -116,12 +116,14 @@ export function attachWhiteboardGateway(server: Server, deps: WhiteboardGatewayD
               // ACK is durability only. Publish it before any catch-up diff.
               send(ws,{type:'ack',updateId:ack.updateId,gestureId:ack.gestureId,seq:ack.seq});
               if (ack.replayed) return;
+              let encodedUpdate: string | undefined;
               for(const target of group(peer)) {
                 if(target.epoch!==ack.epoch) { fail(target.ws,'STALE_EPOCH'); continue; }
                 if(ack.seq<=target.seq) continue;
                 if(ack.seq===target.seq+1) {
                   Y.applyUpdate(target.mirror,ack.update); target.seq=ack.seq;
-                  send(target.ws,{type:'update',epoch:ack.epoch,seq:ack.seq,update:encoded(ack.update)});
+                  encodedUpdate ??= encoded(ack.update);
+                  send(target.ws,{type:'update',epoch:ack.epoch,seq:ack.seq,update:encodedUpdate});
                   continue;
                 }
                 // Another gateway committed one or more sequences. Keep the old head

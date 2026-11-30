@@ -38,7 +38,7 @@ function describeObject(object: BoardFabricObject): string {
   return `对象类型：${KIND_LABEL[object.kind]}；${imageState}`;
 }
 
-export function BoardA11yMirror({ objects, selectedObjectIds, onSelect, readOnly }: BoardA11yMirrorProps) {
+export const BoardA11yMirror = React.memo(function BoardA11yMirror({ objects, selectedObjectIds, onSelect, readOnly }: BoardA11yMirrorProps) {
   const selected = new Set(selectedObjectIds);
   const byId = new Map(objects.map((object) => [object.id, object]));
   const orderedObjects = [...objects].sort((left, right) => left.orderKey.localeCompare(right.orderKey));
@@ -80,4 +80,4 @@ export function BoardA11yMirror({ objects, selectedObjectIds, onSelect, readOnly
       </p>
     </section>
   );
-}
+});

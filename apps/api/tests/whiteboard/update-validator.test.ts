@@ -1,6 +1,6 @@
 import { describe, expect, it, onTestFailed, vi } from 'vitest';
 import * as Y from 'yjs';
-import { createWhiteboardDocument, executeCommands, readObjects } from '@repo/whiteboard-core';
+import { createWhiteboardDocument, executeCommands, readObjects, WHITEBOARD_UPDATE_LIMITS } from '@repo/whiteboard-core';
 import { WorkerWhiteboardUpdateValidator, WhiteboardValidationQueue, WHITEBOARD_VALIDATOR_LIMITS } from '../../src/infrastructure/whiteboard/update-validator';
 import type { WhiteboardCommand } from '@repo/contracts/whiteboard-document';
 const empty = new Uint8Array([0, 0]);
@@ -39,7 +39,10 @@ describe('isolated whiteboard Yjs validator', () => {
     await expect(validator.diff(empty, new Uint8Array(8193))).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
   });
   it('terminates timed-out workers and releases capacity for the next request', async () => {
-    await expect(new WorkerWhiteboardUpdateValidator(1).diff(empty)).rejects.toMatchObject({ code: 'VALIDATOR_UNAVAILABLE' });
+    // A warm worker may finish an empty diff before the one-millisecond timer.
+    // Use a copy of the largest valid-size buffer so the deadline actually races work.
+    const large = new Uint8Array(WHITEBOARD_UPDATE_LIMITS.documentBytes);
+    await expect(new WorkerWhiteboardUpdateValidator(1).diff(large)).rejects.toMatchObject({ code: 'VALIDATOR_UNAVAILABLE' });
     expect(await validator.diff(empty)).toEqual(empty);
   });
 });
