@@ -150,7 +150,7 @@ test('C05 distinct browser processes converge on Connector style path and concur
   }
   records.push({phase:'native-stroke-negative-controls',cases:nativeStrokeCounterexamples.map(sample=>({angle:sample.angle,width:sample.width,fullInkCount:sample.scan.filter(point=>point.ink).length}))});
 
-  const [owner,editor,viewer]=pages as [Page,Page,Page],chunkReaders=pages.map(observeRuntimeChunks);
+  const [owner,editor,viewer]=pages as [Page,Page,Page],chunkReaders=pages.map(page=>observeRuntimeChunks(page));
   const accounts:Array<[string,string,string]>=[[F.email,F.password,F.userId],[F.adminEmail,F.adminPassword,F.adminUserId],[F.leadEmail,F.leadPassword,F.leadUserId]];
   const tokens:string[]=[],identities:string[]=[];
   for(let index=0;index<pages.length;index++){

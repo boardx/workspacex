@@ -31,7 +31,7 @@ test('C06 valid Connector permissions and held gesture authority lifecycle',asyn
   manifestBefore=await verifyConnectorRuntimeManifest();records.push({phase:'runtime-manifest-before',...manifestBefore});
   foreign=await securityFixture();
   for(let index=0;index<4;index++){const context=await browser.newContext({baseURL,viewport:{width:1440,height:900}});contexts.push(context);pages.push(await context.newPage());}
-  [editor,viewer,commenter,outsider]=pages as [Page,Page,Page,Page];const chunks=[owner,...pages].map(observeRuntimeChunks);transport.observe(editor,'original',()=>identities.get(editor)!);transport.observe(owner,'peer',()=>identities.get(owner)!);
+  [editor,viewer,commenter,outsider]=pages as [Page,Page,Page,Page];const chunks=[owner,...pages].map(page=>observeRuntimeChunks(page));transport.observe(editor,'original',()=>identities.get(editor)!);transport.observe(owner,'peer',()=>identities.get(owner)!);
   const login=async(page:Page,email:string,password:string,userId:string)=>{
    privateSecrets.push(password);
    const {token,status,body,jsonParsed,posts}=await captureBoardLogin(page,()=>boardLogin(page,email,password));
