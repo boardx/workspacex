@@ -1,0 +1,25 @@
+{
+  "sourceSHA": "4c73cc0cebcbc60ac50b2aa261cfef562d0a8943",
+  "denominator": 200,
+  "runtimeUnique": 195,
+  "runtimeFiles": 283,
+  "suitePresent": 32,
+  "entityStates": {
+    "COMPILES": 126,
+    "INVALID_MACHINE_SCHEMA": 69,
+    "MISSING_RUNTIME_PACKAGE": 5
+  },
+  "atLeastOneCompiles": 162,
+  "versionStates": {
+    "COMPILES": 205,
+    "INVALID_MACHINE_SCHEMA": 78
+  },
+  "missingIds": [
+    "S094",
+    "S129",
+    "S134",
+    "S135",
+    "S180"
+  ],
+  "quality": "BLOCKED: compilation is not subject execution or model quality evidence"
+}
