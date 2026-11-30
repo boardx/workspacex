@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 import { toOrgId } from "../../src/domain/org-id";
 import type { PinnedSkillContent } from "../../src/application/agent-run/ports";
 import { prepareS027AvailabilitySource } from "../../src/application/work-content/prepare-s027-availability-source";
-import { prepareS027AvailabilityTrial } from "../../src/application/skill/prepare-s027-availability-trial";
+import { isS027TrialDraft, prepareBoundS027Trial, prepareS027AvailabilityTrial } from "../../src/application/skill/prepare-s027-availability-trial";
 
 vi.mock("../../src/application/work-content/prepare-s027-availability-source", () => ({ prepareS027AvailabilitySource: vi.fn() }));
 
@@ -67,4 +67,29 @@ it("does not prepare an execution script for unavailable source material", async
   const deps = setup();
   read.mockResolvedValue({ status: "unavailable" });
   expect(await prepareS027AvailabilityTrial(deps, context, skill, reference)).toBeNull();
+});
+
+it("uses only the host synthetic project and a strict source reference at the shared boundary", async () => {
+  setup();
+  const actor = { orgId: context.orgId, userId: context.userId };
+  expect(await prepareBoundS027Trial(undefined, sources, actor, skill, JSON.stringify(reference))).toBeNull();
+  expect(read).not.toHaveBeenCalled();
+  const resolveProject = vi.fn(async () => context.projectId);
+  const result = await prepareBoundS027Trial({ resolveProject }, sources, actor, skill, JSON.stringify(reference));
+  expect(resolveProject).toHaveBeenCalledWith(actor);
+  expect(read).toHaveBeenCalledWith(sources, context, reference);
+  expect(result).toMatchObject({ versionId: skill.versionId, origin });
+  expect(await prepareBoundS027Trial({ resolveProject }, sources, actor, skill, "not-json")).toBeNull();
+});
+
+it("admits exactly one draft artifact without calendar or approval claims", () => {
+  const payload = { mode: "availability-only", status: "no-common-availability", availabilitySource: "stated",
+    slots: [], calendarVerified: false, humanApprovalGranted: false };
+  const file = { name: "meeting-availability-draft.json", contentBase64: Buffer.from(JSON.stringify(payload)).toString("base64") };
+  expect(isS027TrialDraft([file])).toBe(true);
+  expect(isS027TrialDraft([file, file])).toBe(false);
+  expect(isS027TrialDraft([{ ...file, name: "different.json" }])).toBe(false);
+  expect(isS027TrialDraft([{ ...file, contentBase64: Buffer.from(JSON.stringify({
+    ...payload, humanApprovalGranted: true,
+  })).toString("base64") }])).toBe(false);
 });
