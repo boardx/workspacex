@@ -1,0 +1,10 @@
+Python syntax OK
+
+> @repo/api@0.0.0 typecheck /workspace/workspacex/apps/api
+> tsc --noEmit
+
+scripts/loopback-deep-agent-provider.ts(1172,9): error TS2451: Cannot redeclare block-scoped variable 'gaps'.
+scripts/loopback-deep-agent-provider.ts(1174,9): error TS2451: Cannot redeclare block-scoped variable 'gaps'.
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL  @repo/api@0.0.0 typecheck: `tsc --noEmit`
+Exit status 2

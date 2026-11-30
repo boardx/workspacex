@@ -1,0 +1,132 @@
+{
+  "config": {
+    "argv": [
+      "/workspace/.tooling/npm/_npx/dfb3a9df98450982/node_modules/node/bin/node",
+      "/workspace/workspacex/apps/web/node_modules/@playwright/test/cli.js",
+      "test",
+      "--config",
+      "playwright.work-stack-r81.config.ts"
+    ],
+    "configFile": "/workspace/workspacex/apps/web/playwright.work-stack-r81.config.ts",
+    "rootDir": "/workspace/workspacex/apps/web/e2e",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": "/workspace/workspacex/apps/web/e2e/chat-route-warmup.global-setup.ts",
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/workspace/workspacex/apps/web/test-results/work-stack-r81",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "chat-read",
+        "name": "chat-read",
+        "testDir": "/workspace/workspacex/apps/web/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/work-stack-decision-gaps-browser\\.spec\\.ts$/"
+        ],
+        "timeout": 120000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "test-results/work-stack-r81-summary.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.62.0",
+    "workers": 2,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "work-stack-decision-gaps-browser.spec.ts",
+      "file": "work-stack-decision-gaps-browser.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "an ordinary member reads a saved gap receipt in a private decision draft",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 240000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chat-read",
+              "projectName": "chat-read",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 52079,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T08:25:17.024Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "gap-draft-readback",
+                      "contentType": "application/json",
+                      "body": "eyJ0aHJlYWRJZCI6InRoci04NGM2NWFhNC03NDczLTQzYmMtYmNiZS01Zjc1MmIxMGRhYzIiLCJyZWNlaXB0Ijp7InN0YXR1cyI6ImRyYWZ0IiwiZHJhZnQiOnsic3RhdHVzIjoibmVlZHMtZnJhbWluZyIsIm1vZGUiOiJmcmFtaW5nLWZpcnN0IiwiZHJhZnQiOnRydWUsInJlcXVlc3QiOiJQcmVwYXJlIHRoZSBkZWNpc2lvbiBldmlkZW5jZSBnYXBzIiwib3B0aW9ucyI6W10sImNyaXRlcmlhIjpbXSwiZnJhbWluZ0dhcHMiOlsib3B0aW9ucyIsImJhc2VsaW5lIiwiY3JpdGVyaWEiXSwicmF0aW5ncyI6W10sImV2aWRlbmNlUmV2aWV3ZWQiOmZhbHNlLCJldmlkZW5jZUdhcHMiOnsicmVjZWlwdCI6eyJ0cmlhbFJ1bklkIjoidHJfYTY3NzcyNjctYzEyZC00ZDE2LWE3Y2UtMDViNjE3MjUxZTk2IiwidmVyc2lvbklkIjoic2tpbGwtdmVyc2lvbi04MGI3OTBiMi1kNWQzLTQ3MzUtODAzZi05MGRkM2RhNzg5MGYiLCJzaGEyNTYiOiI4NjFiYmMxN2Q0YTM0MzE4MDU1ZWNkMTkxOTk2MjZmODQzZWQyMzRkN2E1YzE2ZjVkZmQ1ZWQ2ZjI2Njk4YzI0In0sInJlcG9ydCI6eyJzY29wZSI6InN5bnRoZXRpYy1yZXZpZXdlZC1ldmlkZW5jZS1nYXBzIiwidXBzdHJlYW0iOnsidHJpYWxSdW5JZCI6InRyXzExZjllODJhLTNlMDYtNDFmYy1hZTg2LTFjMjY5YTM5N2ViZSIsInZlcnNpb25JZCI6InNraWxsLXZlcnNpb24tOWUzZmJiZTctODZiMC00ODM4LTgwMjQtNTFiNjdiMmFkNmZjIiwic2hhMjU2IjoiNzc1MDMzMDliZTNmODVhMzc5MjU0ZTYyZTdkMTA0YmI0NDkwNDgzNTEzMmVlMTYzZmI4NTI2NjAxNDg2ZmM3MSJ9LCJmaW5kaW5ncyI6W10sInVuYW5zd2VyZWRRdWVzdGlvbnMiOlt7InF1ZXN0aW9uSWQiOiJjbGFpbS0xOCIsIndoeSI6Imluc3VmZmljaWVudCJ9LHsicXVlc3Rpb25JZCI6ImNsYWltLTE5Iiwid2h5IjoiaW5zdWZmaWNpZW50In0seyJxdWVzdGlvbklkIjoiY2xhaW0tMjAiLCJ3aHkiOiJpbnN1ZmZpY2llbnQifV19fSwicmVjb21tZW5kYXRpb24iOiJuby1yZWNvbW1lbmRhdGlvbiIsImRpc3RyaWJ1dGlvbkFsbG93ZWQiOmZhbHNlfX0sInBlcnNpc3RlZCI6eyJpZCI6ImEwYzJjOGUzLThmNDMtNDc2ZS1iOTZjLTVmMzllY2M5ZGVhNiIsImF1dGhvcktpbmQiOiJhZ2VudCIsImF1dGhvcklkIjoiYWdlbnQtY2hhdC1yZWFkLWUyZS1kZWVwIiwiYWdlbnRJZCI6ImFnZW50LWNoYXQtcmVhZC1lMmUtZGVlcCIsInRleHQiOiJEZWNpc2lvbiBkcmFmdDogUHJlcGFyZSB0aGUgZGVjaXNpb24gZXZpZGVuY2UgZ2FwcyBPcHRpb25zOiBub25lLiBDcml0ZXJpYTogbm9uZS4gTWlzc2luZyBmcmFtaW5nOiBvcHRpb25zLCBiYXNlbGluZSwgY3JpdGVyaWEuIE5vIHJlY29tbWVuZGF0aW9uLCBldmlkZW5jZSB1bnJldmlld2VkLiBTYXZlZCBnYXAgcmVjZWlwdCB0cl9hNjc3NzI2Ny1jMTJkLTRkMTYtYTdjZS0wNWI2MTcyNTFlOTYgLyBza2lsbC12ZXJzaW9uLTgwYjc5MGIyLWQ1ZDMtNDczNS04MDNmLTkwZGQzZGE3ODkwZiAvIDg2MWJiYzE3ZDRhMzQzMTgwNTVlY2QxOTE5OTYyNmY4NDNlZDIzNGQ3YTVjMTZmNWRmZDVlZDZmMjY2OThjMjQuIFVuYW5zd2VyZWQ6IGNsYWltLTE4PWluc3VmZmljaWVudCwgY2xhaW0tMTk9aW5zdWZmaWNpZW50LCBjbGFpbS0yMD1pbnN1ZmZpY2llbnQuIE5vIGZpbmRpbmdzLiBOb3QgZm9yIGRpc3RyaWJ1dGlvbi4iLCJjbGllbnRNZXNzYWdlSWQiOm51bGwsImFnZW50UnVuSWQiOiJkNTc4NTJhZC1kZTA1LTQzMzEtOTdiMy00NjUyNjVhYTQ2OGMiLCJyZXBseVRvTWVzc2FnZUlkIjoiYmM3OWI1NGQtNjY5NS00Y2JlLTkyYWUtNzNmMTU3ZmZjYmViIiwiY3JlYXRlZEF0IjoiMjAyNi0xMS0zMFQwODoyNTo0OC40MTJaIn0sIm91dHNpZGVyU3RhdHVzIjo0MDR9"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/workspace/workspacex/apps/web/test-results/work-stack-r81/work-stack-decision-gaps-b-2939d-in-a-private-decision-draft-chat-read/trace.zip"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "883fc347db37d2c4e290-2342e54c1055e9f3e13b",
+          "file": "work-stack-decision-gaps-browser.spec.ts",
+          "line": 10,
+          "column": 5
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-11-30T08:22:26.065Z",
+    "duration": 224939.51799999998,
+    "expected": 1,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}

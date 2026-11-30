@@ -1,0 +1,65 @@
+{
+  "threadId": "thr-84c65aa4-7473-43bc-bcbe-5f752b10dac2",
+  "receipt": {
+    "status": "draft",
+    "draft": {
+      "status": "needs-framing",
+      "mode": "framing-first",
+      "draft": true,
+      "request": "Prepare the decision evidence gaps",
+      "options": [],
+      "criteria": [],
+      "framingGaps": [
+        "options",
+        "baseline",
+        "criteria"
+      ],
+      "ratings": [],
+      "evidenceReviewed": false,
+      "evidenceGaps": {
+        "receipt": {
+          "trialRunId": "tr_a6777267-c12d-4d16-a7ce-05b617251e96",
+          "versionId": "skill-version-80b790b2-d5d3-4735-803f-90dd3da7890f",
+          "sha256": "861bbc17d4a34318055ecd19199626f843ed234d7a5c16f5dfd5ed6f26698c24"
+        },
+        "report": {
+          "scope": "synthetic-reviewed-evidence-gaps",
+          "upstream": {
+            "trialRunId": "tr_11f9e82a-3e06-41fc-ae86-1c269a397ebe",
+            "versionId": "skill-version-9e3fbbe7-86b0-4838-8024-51b67b2ad6fc",
+            "sha256": "77503309be3f85a379254e62e7d104bb44904835132ee163fb8526601486fc71"
+          },
+          "findings": [],
+          "unansweredQuestions": [
+            {
+              "questionId": "claim-18",
+              "why": "insufficient"
+            },
+            {
+              "questionId": "claim-19",
+              "why": "insufficient"
+            },
+            {
+              "questionId": "claim-20",
+              "why": "insufficient"
+            }
+          ]
+        }
+      },
+      "recommendation": "no-recommendation",
+      "distributionAllowed": false
+    }
+  },
+  "persisted": {
+    "id": "a0c2c8e3-8f43-476e-b96c-5f39ecc9dea6",
+    "authorKind": "agent",
+    "authorId": "agent-chat-read-e2e-deep",
+    "agentId": "agent-chat-read-e2e-deep",
+    "text": "Decision draft: Prepare the decision evidence gaps Options: none. Criteria: none. Missing framing: options, baseline, criteria. No recommendation, evidence unreviewed. Saved gap receipt tr_a6777267-c12d-4d16-a7ce-05b617251e96 / skill-version-80b790b2-d5d3-4735-803f-90dd3da7890f / 861bbc17d4a34318055ecd19199626f843ed234d7a5c16f5dfd5ed6f26698c24. Unanswered: claim-18=insufficient, claim-19=insufficient, claim-20=insufficient. No findings. Not for distribution.",
+    "clientMessageId": null,
+    "agentRunId": "d57852ad-de05-4331-97b3-465265aa468c",
+    "replyToMessageId": "bc79b54d-6695-4cbe-92ae-73f157ffcbeb",
+    "createdAt": "2026-11-30T08:25:48.412Z"
+  },
+  "outsiderStatus": 404
+}

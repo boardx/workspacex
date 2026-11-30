@@ -1,0 +1,225 @@
+{
+  "versionId": "skill-version-c5dfd376-eba4-4824-8d48-2c05dfe67db0",
+  "methodDigest": "047aba98d4473fa53bbc99dcfd5c84bcdb5cd1cabedc84cc471c5fae9f05f161",
+  "asyncTaskId": "tr_9326bdf2-1cde-4b0b-9543-489005d82596",
+  "output": {
+    "scope": "synthetic-descriptive-comparison",
+    "appraisal": "pending-independent-review",
+    "claims": [
+      {
+        "claimId": "claim-18",
+        "links": [
+          {
+            "evidenceId": "source-0",
+            "quote": "metric=processed; scope=pilot; period=week-01; unit=items; value=18",
+            "source": {
+              "versionId": "df54c496-b470-422d-8351-28117459e4b5",
+              "contentHash": "675bae293cf89ae07f10d8e501d6bb17ad8434ce6e16bd3d4cbb18cc8aaeb209",
+              "anchor": {
+                "kind": "utf8-byte-range",
+                "start": 0,
+                "end": 67
+              }
+            },
+            "relation": "supports"
+          }
+        ],
+        "certainty": "insufficient",
+        "allowedAssertion": "omit"
+      },
+      {
+        "claimId": "claim-19",
+        "links": [
+          {
+            "evidenceId": "source-1",
+            "quote": "metric=processed; scope=pilot; period=week-01; unit=items; value=18",
+            "source": {
+              "versionId": "cc2bcf00-70d3-4608-8280-5acf1a89da99",
+              "contentHash": "675bae293cf89ae07f10d8e501d6bb17ad8434ce6e16bd3d4cbb18cc8aaeb209",
+              "anchor": {
+                "kind": "utf8-byte-range",
+                "start": 0,
+                "end": 67
+              }
+            },
+            "relation": "contradicts"
+          }
+        ],
+        "certainty": "insufficient",
+        "allowedAssertion": "omit"
+      },
+      {
+        "claimId": "claim-20",
+        "links": [
+          {
+            "evidenceId": "source-2",
+            "quote": "metric=processed; scope=another-group; period=week-01; unit=items; value=18",
+            "source": {
+              "versionId": "4b47e691-01af-44f1-9ec3-603f5685239a",
+              "contentHash": "052e7e28585a49fe84e28dc7057913ba329d2a3e5a3e9edad54b5210edcc4d23",
+              "anchor": {
+                "kind": "utf8-byte-range",
+                "start": 0,
+                "end": 75
+              }
+            },
+            "relation": "irrelevant"
+          }
+        ],
+        "certainty": "insufficient",
+        "allowedAssertion": "omit"
+      }
+    ]
+  },
+  "readback": {
+    "trialRunId": "tr_9326bdf2-1cde-4b0b-9543-489005d82596",
+    "status": "succeeded",
+    "trialRun": {
+      "trialRunId": "tr_9326bdf2-1cde-4b0b-9543-489005d82596",
+      "versionId": "skill-version-c5dfd376-eba4-4824-8d48-2c05dfe67db0",
+      "input": "{\"syntheticOnly\":true,\"claims\":[{\"claimId\":\"claim-18\",\"metric\":\"processed\",\"scope\":\"pilot\",\"period\":\"week-01\",\"unit\":\"items\",\"value\":18},{\"claimId\":\"claim-19\",\"metric\":\"processed\",\"scope\":\"pilot\",\"period\":\"week-01\",\"unit\":\"items\",\"value\":19},{\"claimId\":\"claim-20\",\"metric\":\"processed\",\"scope\":\"pilot\",\"period\":\"week-01\",\"unit\":\"items\",\"value\":20}],\"observations\":[{\"evidenceId\":\"source-0\",\"claimId\":\"claim-18\",\"quote\":\"metric=processed; scope=pilot; period=week-01; unit=items; value=18\",\"source\":{\"versionId\":\"df54c496-b470-422d-8351-28117459e4b5\",\"contentHash\":\"675bae293cf89ae07f10d8e501d6bb17ad8434ce6e16bd3d4cbb18cc8aaeb209\",\"anchor\":{\"kind\":\"utf8-byte-range\",\"start\":0,\"end\":67}}},{\"evidenceId\":\"source-1\",\"claimId\":\"claim-19\",\"quote\":\"metric=processed; scope=pilot; period=week-01; unit=items; value=18\",\"source\":{\"versionId\":\"cc2bcf00-70d3-4608-8280-5acf1a89da99\",\"contentHash\":\"675bae293cf89ae07f10d8e501d6bb17ad8434ce6e16bd3d4cbb18cc8aaeb209\",\"anchor\":{\"kind\":\"utf8-byte-range\",\"start\":0,\"end\":67}}},{\"evidenceId\":\"source-2\",\"claimId\":\"claim-20\",\"quote\":\"metric=processed; scope=another-group; period=week-01; unit=items; value=18\",\"source\":{\"versionId\":\"4b47e691-01af-44f1-9ec3-603f5685239a\",\"contentHash\":\"052e7e28585a49fe84e28dc7057913ba329d2a3e5a3e9edad54b5210edcc4d23\",\"anchor\":{\"kind\":\"utf8-byte-range\",\"start\":0,\"end\":75}}}],\"compatibility\":\"S171-project-evidence-trial-v1\",\"projectId\":\"p-r78-evidence-c310d1b5-9c94-48d3-abff-c18de1f497bd\"}",
+      "output": "",
+      "durationMs": 153,
+      "tokens": 0,
+      "hitDataScope": [],
+      "artifacts": [
+        {
+          "name": "comparison.json",
+          "mime": "application/octet-stream",
+          "sizeBytes": 1339,
+          "objectKey": "skill-trial-runs/tr_9326bdf2-1cde-4b0b-9543-489005d82596/comparison.json"
+        }
+      ],
+      "attempts": 1
+    },
+    "failure": null
+  },
+  "synthesisVersionId": "skill-version-2f7bc8f7-c337-416d-881b-8834fb846c42",
+  "gapRunId": "tr_5e446d1f-7387-4b08-bb4b-3843d0072439",
+  "gapOutput": {
+    "scope": "synthetic-reviewed-evidence-gaps",
+    "upstream": {
+      "trialRunId": "tr_9326bdf2-1cde-4b0b-9543-489005d82596",
+      "versionId": "skill-version-c5dfd376-eba4-4824-8d48-2c05dfe67db0",
+      "sha256": "a1f40dd514ed3019e441e95194bf32e36a8d703a85d9e64568fed3a960a275a2"
+    },
+    "findings": [],
+    "unansweredQuestions": [
+      {
+        "questionId": "claim-18",
+        "why": "insufficient"
+      },
+      {
+        "questionId": "claim-19",
+        "why": "insufficient"
+      },
+      {
+        "questionId": "claim-20",
+        "why": "insufficient"
+      }
+    ]
+  },
+  "gapStored": {
+    "trialRunId": "tr_5e446d1f-7387-4b08-bb4b-3843d0072439",
+    "status": "succeeded",
+    "trialRun": {
+      "trialRunId": "tr_5e446d1f-7387-4b08-bb4b-3843d0072439",
+      "versionId": "skill-version-2f7bc8f7-c337-416d-881b-8834fb846c42",
+      "input": "{\"compatibility\":\"S063-saved-evidence-gap-v1\",\"projectId\":\"p-r78-evidence-c310d1b5-9c94-48d3-abff-c18de1f497bd\",\"reviewTrialRunId\":\"tr_9326bdf2-1cde-4b0b-9543-489005d82596\",\"reviewVersionId\":\"skill-version-c5dfd376-eba4-4824-8d48-2c05dfe67db0\",\"expectedSha256\":\"a1f40dd514ed3019e441e95194bf32e36a8d703a85d9e64568fed3a960a275a2\"}",
+      "output": "",
+      "durationMs": 144,
+      "tokens": 0,
+      "hitDataScope": [],
+      "artifacts": [
+        {
+          "name": "evidence-gaps.json",
+          "mime": "application/octet-stream",
+          "sizeBytes": 432,
+          "objectKey": "skill-trial-runs/tr_5e446d1f-7387-4b08-bb4b-3843d0072439/evidence-gaps.json"
+        }
+      ],
+      "attempts": 1
+    },
+    "failure": null
+  },
+  "refusals": {
+    "other": 404,
+    "wrongVersion": 404,
+    "wrongProject": 404,
+    "wrongDigest": 404
+  },
+  "currentDraft": {
+    "status": "draft",
+    "draft": {
+      "status": "needs-framing",
+      "mode": "framing-first",
+      "draft": true,
+      "request": "Prepare evidence gaps",
+      "options": [],
+      "criteria": [],
+      "framingGaps": [
+        "options",
+        "baseline",
+        "criteria"
+      ],
+      "ratings": [],
+      "evidenceReviewed": false,
+      "recommendation": "no-recommendation",
+      "distributionAllowed": false,
+      "evidenceGaps": {
+        "receipt": {
+          "trialRunId": "tr_5e446d1f-7387-4b08-bb4b-3843d0072439",
+          "versionId": "skill-version-2f7bc8f7-c337-416d-881b-8834fb846c42",
+          "sha256": "ee7b6d7267ef358c9d5b1e59dfe66bf6147f89cf874b880564deda03799ba106"
+        },
+        "report": {
+          "scope": "synthetic-reviewed-evidence-gaps",
+          "upstream": {
+            "trialRunId": "tr_9326bdf2-1cde-4b0b-9543-489005d82596",
+            "versionId": "skill-version-c5dfd376-eba4-4824-8d48-2c05dfe67db0",
+            "sha256": "a1f40dd514ed3019e441e95194bf32e36a8d703a85d9e64568fed3a960a275a2"
+          },
+          "findings": [],
+          "unansweredQuestions": [
+            {
+              "questionId": "claim-18",
+              "why": "insufficient"
+            },
+            {
+              "questionId": "claim-19",
+              "why": "insufficient"
+            },
+            {
+              "questionId": "claim-20",
+              "why": "insufficient"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "staleDraft": {
+    "status": "unavailable"
+  },
+  "staleGapStatus": 404,
+  "expiredGap": {
+    "id": "tr_e3ba1783-b5dc-4314-a787-c94078e7171b",
+    "status": "failed",
+    "artifacts": []
+  },
+  "rejected": {
+    "outsider": 404,
+    "raw": 404,
+    "forged": 404,
+    "wrongQuote": 404,
+    "stale": 404
+  },
+  "expired": {
+    "id": "tr_6656486b-8577-4027-908f-6f0ec877d3bb",
+    "status": "failed",
+    "code": "DEPENDENCY_UNAVAILABLE",
+    "artifacts": []
+  },
+  "sandboxCalls": 2,
+  "sha256": "a1f40dd514ed3019e441e95194bf32e36a8d703a85d9e64568fed3a960a275a2"
+}
