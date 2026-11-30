@@ -3,6 +3,8 @@ import { DashboardVisualizationInput, DashboardVisualizationOutput } from "@repo
 import { z } from "zod";
 import { computeContentHash, versionContentHash } from "../../domain/artifact/content-hash";
 import type { OrgId } from "../../domain/org-id";
+import { workSkillSourceContentDigest } from "../../domain/skill/work-skill-content-digest";
+import type { PinnedSkillContent } from "../agent-run/ports";
 import type { CurrentProjectSourceBytes } from "../work-content/project-source-reader";
 import { resolveSyntheticTrialActor, type SyntheticTrialProject } from "./synthetic-trial-project";
 
@@ -12,6 +14,19 @@ const requestSchema = z.object({
   sha256: z.string().regex(/^[a-f0-9]{64}$/),
 }).strict();
 const fixtureSchema = DashboardVisualizationInput.omit({ validationGate: true }).extend({ syntheticOnly: z.literal(true) }).strict();
+const candidateBytesDigest = "0d9d4bfcb0e243e5440512be275378f57aa561c7aef0739ba7b84db73160c54a";
+
+export function requestsDashboardVisualizationTrial(sampleInput: string): boolean {
+  try { return JSON.parse(sampleInput)?.compatibility === "S164-project-visualization-v1"; } catch { return false; }
+}
+
+export function isExactDashboardVisualizationCandidate(skill: PinnedSkillContent): boolean {
+  const pkg = skill.package;
+  return skill.stableName === "data-visualization" && pkg?.versionId === skill.versionId &&
+    workSkillSourceContentDigest(pkg.files.map(file => ({
+      path: file.path, bytes: Buffer.from(file.contentBase64, "base64"),
+    }))) === candidateBytesDigest;
+}
 
 export async function prepareDashboardVisualizationTrial(
   policy: SyntheticTrialProject | undefined,
@@ -19,12 +34,11 @@ export async function prepareDashboardVisualizationTrial(
   actor: { orgId: OrgId; userId: string },
   request: unknown,
 ) {
-  const parsed = requestSchema.safeParse(request);
-  if (!parsed.success) return null;
-  const scope = await resolveSyntheticTrialActor(policy, actor);
-  if (!scope) return null;
-
   try {
+    const parsed = requestSchema.safeParse(typeof request === "string" ? JSON.parse(request) : request);
+    if (!parsed.success) return null;
+    const scope = await resolveSyntheticTrialActor(policy, actor);
+    if (!scope) return null;
     const { versionId, sha256 } = parsed.data;
     const { metadata, bytes } = await reader.readCurrentBytes(scope.orgId, scope.userId, scope.projectId, {
       versionId, expectedSha256: sha256,

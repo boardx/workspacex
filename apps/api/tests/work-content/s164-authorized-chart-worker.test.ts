@@ -38,7 +38,7 @@ function fixture(payload: unknown = draftInput) {
     prepareDashboardVisualizationTrial(policy, { readCurrentBytes }, actor, raw) };
 }
 
-it("plots exact authorized source points in the restricted S164 archive worker and validates physical output", async () => {
+function archivedSkill() {
   const pack = verifySkillStarterPack(JSON.parse(readFileSync(new URL(
     "../../../../skills/starter-packs/data-workflows/1.1.0.json", import.meta.url,
   ), "utf8")), { packId: "data-workflows", packVersion: "1.1.0" });
@@ -47,6 +47,11 @@ it("plots exact authorized source points in the restricted S164 archive worker a
   expect(skill.semanticVersion).toBe("1.1.0");
   expect(skillContentDigest(skill)).toBe("642b82f625bf638b599c25cb4ec9766794e15fd10d078a62b54be077fc23b59f");
 
+  return skill;
+}
+
+it("plots exact authorized source points in the restricted S164 archive worker and validates physical output", async () => {
+  const skill = archivedSkill();
   const current = fixture();
   const input = await current.prepare();
   if (!input) throw new Error("Expected current chart fixture");
@@ -73,4 +78,88 @@ it("refuses caller scope, forged validation claims and stale source", async () =
   current.readCurrentBytes.mockRejectedValueOnce(new Error("version is no longer current"));
   expect(await current.prepare()).toBeNull();
   expect(await fixture({ ...draftInput, validationGate: { gate: "pass" } }).prepare()).toBeNull();
+});
+
+function pinnedChart() {
+  const skill = archivedSkill();
+  const versionId = "chart-v1";
+  return { versionId, stableName: skill.stableName, name: skill.name, content: "",
+    package: { skillId: "s164", versionId, files: [...skill.files] } };
+}
+
+it("queues only an authorized exact S164 chart package through the normal trial submission", async () => {
+  const { SkillTrialRunController } = await import("../../src/interface/controllers/skill-trial-run.controller");
+  const pinned = pinnedChart();
+  const current = fixture();
+  const enqueue = vi.fn();
+  const lookup = vi.fn().mockResolvedValue([pinned]);
+  const controller = new SkillTrialRunController(
+    { readPinnedSkills: lookup } as unknown as ConstructorParameters<typeof SkillTrialRunController>[0],
+    { findOrgMembership: vi.fn().mockResolvedValue({ orgRole: "consultant" }) } as unknown as ConstructorParameters<typeof SkillTrialRunController>[1],
+    { enqueue } as unknown as ConstructorParameters<typeof SkillTrialRunController>[2], { kick: vi.fn(), tick: vi.fn() },
+    {} as ConstructorParameters<typeof SkillTrialRunController>[4], { readCurrentBytes: current.readCurrentBytes },
+    {} as ConstructorParameters<typeof SkillTrialRunController>[6], current.policy,
+  );
+  const send = () => controller.trialRun(actor, pinned.versionId, { versionId: pinned.versionId, sampleInput: JSON.stringify(current.request) });
+  current.policy.resolveProject.mockResolvedValueOnce(null);
+  await expect(send()).rejects.toMatchObject({ status: 404 });
+  lookup.mockResolvedValueOnce([{ ...pinned, package: { ...pinned.package, files: [] } }]);
+  await expect(send()).rejects.toMatchObject({ status: 404 });
+  expect(enqueue).not.toHaveBeenCalled();
+  await expect(send()).resolves.toHaveProperty("asyncTaskId");
+  expect(enqueue).toHaveBeenCalledTimes(1);
+});
+
+it.each(["current", "revoked", "changed-point"] as const)("runs the exact S164 worker and verifies before save (%s)", async scenario => {
+  const { executeQueuedTrialRuns } = await import("../../src/application/skill/execute-trial-run");
+  const pinned = pinnedChart();
+  const current = fixture();
+  if (scenario === "revoked") {
+    const original = await current.readCurrentBytes(actor.orgId, actor.userId, projectId, {
+      versionId: current.request.versionId, expectedSha256: current.request.sha256,
+    });
+    current.readCurrentBytes.mockClear().mockResolvedValueOnce(original).mockRejectedValueOnce(new Error("source revoked"));
+  }
+  const sandbox = vi.fn(executeScript);
+  if (scenario === "changed-point") {
+    sandbox.mockImplementationOnce(async args => {
+      const result = await executeScript(args);
+      const file = result.files[0]!;
+      const output = JSON.parse(Buffer.from(file.contentBase64, "base64").toString("utf8"));
+      output.draft.charts[0].dataTable[1].y = "0";
+      const bytes = Buffer.from(JSON.stringify(output));
+      return { ...result, files: [{ ...file, sizeBytes: bytes.length, contentBase64: bytes.toString("base64") }] };
+    });
+  }
+  const putOnce = vi.fn();
+  const succeed = vi.fn();
+  const fail = vi.fn();
+  const complete = vi.fn();
+  const run = { id: "s164-trial", actorId: actor.userId, versionId: pinned.versionId, sampleInput: JSON.stringify(current.request) };
+  await executeQueuedTrialRuns({
+    store: { claimQueued: async () => [run], succeed, fail },
+    runs: { readPinnedSkills: async () => [pinned] },
+    model: { complete }, sandbox: { run: sandbox }, objects: { putOnce },
+    projectSources: { readCurrentBytes: current.readCurrentBytes }, syntheticTrialProject: current.policy,
+    modelProvider: "test", modelId: "test", log: () => undefined,
+  } as unknown as Parameters<typeof executeQueuedTrialRuns>[0], { orgId: actor.orgId });
+  expect(complete).not.toHaveBeenCalled();
+  expect(current.readCurrentBytes).toHaveBeenCalledTimes(2);
+  expect(sandbox).toHaveBeenCalledTimes(1);
+  if (scenario !== "current") {
+    expect(putOnce).not.toHaveBeenCalled();
+    expect(succeed).not.toHaveBeenCalled();
+    expect(fail).toHaveBeenCalledWith(expect.objectContaining({
+      code: scenario === "revoked" ? "DEPENDENCY_UNAVAILABLE" : "SCRIPT_FAILED_AFTER_RETRIES",
+    }));
+    return;
+  }
+  expect(fail).not.toHaveBeenCalled();
+  expect(succeed).toHaveBeenCalledWith(expect.objectContaining({ tokens: 0 }));
+  const [key, bytes] = putOnce.mock.calls[0]!;
+  expect(key).toBe("skill-trial-runs/s164-trial/chart-spec.json");
+  expect(JSON.parse(Buffer.from(bytes).toString("utf8"))).toMatchObject({
+    source: { artifactId: current.metadata.artifactId, sha256: current.request.sha256 },
+    draft: { status: "partial", charts: [{ dataTable: [{ y: "18.00" }, { y: null }, { y: "0" }] }] },
+  });
 });

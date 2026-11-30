@@ -40,6 +40,7 @@ import { isExactS030PipelineStageCandidate, prepareBoundS030Trial } from "../../
 import { isExactPolicyDraftingCandidate, preparePolicyDraftingTrial } from "../../application/skill/prepare-policy-drafting-trial";
 import { isExactPolicyMonitoringCandidate, preparePolicyMonitoringTrial } from "../../application/skill/prepare-policy-monitoring-trial";
 import { isExactRegulatoryGapAnalysisCandidate, prepareRegulatoryGapAnalysisTrial } from "../../application/skill/prepare-regulatory-gap-analysis-trial";
+import { isExactDashboardVisualizationCandidate, prepareDashboardVisualizationTrial, requestsDashboardVisualizationTrial } from "../../application/skill/prepare-dashboard-visualization-trial";
 import { isExactDataProfileCandidate, prepareDataProfileTrial, requestsDataProfileTrial } from "../../application/skill/prepare-data-profile-trial";
 import { isExactWorkItemDeadlineCandidate, prepareWorkItemDeadlineTrial } from "../../application/skill/prepare-work-item-deadline-trial";
 import { isExactConnectorDocumentationSourceCandidate, prepareConnectorDocumentationTrial } from "../../application/skill/prepare-connector-documentation-trial";
@@ -470,6 +471,13 @@ export class SkillTrialRunController {
           { sources: this.projectSources, store: this.store, runs: this.runs, objects: this.objects },
           { orgId, userId: principal.userId }, body.sampleInput,
         )) throw new NotFoundException();
+        const dashboardVisualizationCandidate = skill && isExactDashboardVisualizationCandidate(skill);
+        if (dashboardVisualizationCandidate || requestsDashboardVisualizationTrial(sampleInput)) {
+          if (!dashboardVisualizationCandidate ||
+              !await prepareDashboardVisualizationTrial(this.syntheticTrialProject, this.projectSources, {
+                orgId, userId: principal.userId,
+              }, sampleInput)) throw new NotFoundException();
+        }
         const dataProfileCandidate = skill && isExactDataProfileCandidate(skill);
         if (dataProfileCandidate || requestsDataProfileTrial(sampleInput)) {
           if (!dataProfileCandidate ||
