@@ -1,0 +1,92 @@
+{
+  "id": "tr_9f97609e-4cc8-4fe9-88ab-68b4d38ae435",
+  "staleId": "tr_8b775dd5-360f-4d4c-bcdc-f3550f531fbf",
+  "versionId": "skill-version-25382926-51d3-4d73-a59c-da916eb4131a",
+  "methodDigest": "261d84220cf33dec1b3bb134de5a760841885f671484024cc07e6eb460e5042a",
+  "deniedSubmit": {
+    "memberWithoutProject": 404,
+    "wrongProject": 404,
+    "wrongDigest": 404,
+    "selfReported": 404
+  },
+  "source": {
+    "compatibility": "S178-project-release-evidence-v1",
+    "projectId": "6548027d-a4ac-4857-bf63-c78e4cc9aed9",
+    "release": {
+      "versionId": "c3c42285-13a0-4dce-96b9-86fe43537ad1",
+      "sha256": "886067fd7a5786a092355d6b4bee1c5b2f66871376a3f3e15b2b5ca12dbdaf1c"
+    },
+    "materials": [
+      {
+        "versionId": "bb23a922-2bb8-4685-8a6f-afd3623da366",
+        "sha256": "ce65383cae47109fb3c275a0ed376a0c300ef16c4faded7f3cbb12e38416c1fe"
+      }
+    ]
+  },
+  "draft": {
+    "scope": "offline-synthetic-release-evidence",
+    "releaseId": "sample",
+    "releaseSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "checklist": [
+      {
+        "item": "artifact-provenance",
+        "status": "documented",
+        "evidence": {
+          "item": "artifact-provenance",
+          "releaseSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "evidenceSha256": "ce65383cae47109fb3c275a0ed376a0c300ef16c4faded7f3cbb12e38416c1fe",
+          "state": "documented"
+        }
+      },
+      {
+        "item": "validation-summary",
+        "status": "missing",
+        "evidence": null
+      },
+      {
+        "item": "observability-plan",
+        "status": "missing",
+        "evidence": null
+      },
+      {
+        "item": "recovery-plan",
+        "status": "missing",
+        "evidence": null
+      },
+      {
+        "item": "handoff-owner",
+        "status": "missing",
+        "evidence": null
+      }
+    ],
+    "sources": {
+      "projectId": "6548027d-a4ac-4857-bf63-c78e4cc9aed9",
+      "release": {
+        "versionId": "c3c42285-13a0-4dce-96b9-86fe43537ad1",
+        "sha256": "886067fd7a5786a092355d6b4bee1c5b2f66871376a3f3e15b2b5ca12dbdaf1c",
+        "artifactId": "ecff17e5-cc02-4151-becd-26fdfb8267bc"
+      },
+      "materials": [
+        {
+          "versionId": "bb23a922-2bb8-4685-8a6f-afd3623da366",
+          "sha256": "ce65383cae47109fb3c275a0ed376a0c300ef16c4faded7f3cbb12e38416c1fe",
+          "artifactId": "65c27def-10fd-49d3-933b-3b2ad3101618"
+        }
+      ]
+    },
+    "reviewState": "needs-resolution",
+    "humanDecisionRequired": true
+  },
+  "persistedSha256": "a966056bca487fed22739ea3073480991582b441d9daff4c7bcf09f28debdaa0",
+  "artifactReadback": "object-store-and-current-source-validation",
+  "readbackStatus": 200,
+  "deniedReadback": {
+    "otherMember": 404,
+    "otherOrg": 404,
+    "stalePriorSource": "unavailable"
+  },
+  "staleStatus": "failed",
+  "staleArtifacts": 0,
+  "sandboxCalls": 2,
+  "modelCalls": 0
+}

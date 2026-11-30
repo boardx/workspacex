@@ -58,6 +58,7 @@ S158 2.0.0 round59/handoff.json round59/runtime.log worker-store
 S162 1.0.1 round59/handoff.json round59/runtime.log worker-store
 S164 1.1.0 s164-chart-http/receipt.json s164-chart-http/runtime.exit HTTP
 S171 1.0.1 round79/runtime-receipt.json round79/runtime.exit HTTP
+S178 0.2.0 s178-http/s178-receipt.json s178-http/runtime.exit HTTP
 S184 0.2.0 s184-s185-http/s184-receipt.json s184-s185-http/runtime.exit HTTP
 S185 0.2.0 s184-s185-http/s185-receipt.json s184-s185-http/runtime.exit HTTP
 S188 1.0.1 round83/runtime-receipt.json round83/runtime.exit HTTP
