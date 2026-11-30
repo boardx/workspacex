@@ -22,12 +22,12 @@ function validateOnce(input: WorkerValidationInput): void {
       // validated below and do not need a second decoded copy of the input.
       const trackBefore = input.mode !== 'commands' || input.commands.some(command => command.type === 'delete');
       const before=trackBefore ? readObjects(doc) : [];
-      const beforeById=new Map(before.map(object=>[object.id,object]));
       let update: Uint8Array;
       if(input.mode==='compensate'){
         const before=createWhiteboardDocument();
         try{Y.applyUpdate(before,input.before);validateDocument(before);const vector=Y.encodeStateVector(doc);compensateWhiteboardSnapshot(doc,readObjects(before));update=Y.encodeStateAsUpdate(doc,vector);}finally{before.destroy();}
       }else if(input.mode==='restore-deletion'){
+        const beforeById=new Map(before.map(object=>[object.id,object]));
         if(!input.proof.length||new Set(input.proof.map(p=>p.id)).size!==input.proof.length)throw new Error('RESTORE_PROOF');
         const tombstones=doc.getMap('deletedObjects');
         for(const proof of input.proof){const item=tombstones._map.get(proof.id);if(tombstones.get(proof.id)!==true||!item||item.id.client!==proof.tombstone.client||item.id.clock!==proof.tombstone.clock||digest(readStoredObject(doc,proof.id))!==proof.digest)throw new Error('RESTORE_CONFLICT');}
@@ -77,9 +77,15 @@ function validateOnce(input: WorkerValidationInput): void {
       if (snapshot.byteLength > WHITEBOARD_UPDATE_LIMITS.documentBytes || [...doc.store.clients.values()].reduce((n, values) => n + values.length, 0) > WHITEBOARD_UPDATE_LIMITS.documentStructs) throw new Error('LIMIT');
       const tombstones=doc.getMap('deletedObjects');
       const deletions=before.filter(object=>tombstones.get(object.id)===true).map(object=>{const item=tombstones._map.get(object.id)!;return{id:object.id,digest:digest(object),tombstone:{client:item.id.client,clock:item.id.clock}};});
-      const afterById=new Map(after.map(object=>[object.id,object]));
-      const deletionChanges=deletions.length?[...new Set([...beforeById.keys(),...afterById.keys()])].map(id=>({id,before:beforeById.has(id)?digest(beforeById.get(id)):null,after:afterById.has(id)?digest(afterById.get(id)):null})).filter(change=>change.before!==change.after):[];
-      parentPort?.postMessage({ result: { snapshot, update, objectIds: [...afterById.keys()], deletions, deletionChanges } });
+      let deletionChanges: { id: string; before: string | null; after: string | null }[] = [];
+      if (deletions.length) {
+        const beforeById = new Map(before.map(object => [object.id, object]));
+        const afterById = new Map(after.map(object => [object.id, object]));
+        deletionChanges = [...new Set([...beforeById.keys(), ...afterById.keys()])]
+          .map(id => ({ id, before: beforeById.has(id) ? digest(beforeById.get(id)) : null, after: afterById.has(id) ? digest(afterById.get(id)) : null }))
+          .filter(change => change.before !== change.after);
+      }
+      parentPort?.postMessage({ result: { snapshot, update, objectIds: after.map(object => object.id), deletions, deletionChanges } });
     }
   } catch { parentPort?.postMessage({ rejected: true }); }
   finally { doc.destroy(); }
