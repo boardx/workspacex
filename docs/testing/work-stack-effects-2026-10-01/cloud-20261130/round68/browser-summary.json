@@ -1,0 +1,132 @@
+{
+  "config": {
+    "argv": [
+      "/workspace/.tooling/npm/_npx/dfb3a9df98450982/node_modules/node/bin/node",
+      "/workspace/workspacex/apps/web/node_modules/@playwright/test/cli.js",
+      "test",
+      "--config",
+      "playwright.work-stack-r68.config.ts"
+    ],
+    "configFile": "/workspace/workspacex/apps/web/playwright.work-stack-r68.config.ts",
+    "rootDir": "/workspace/workspacex/apps/web/e2e",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": "/workspace/workspacex/apps/web/e2e/chat-route-warmup.global-setup.ts",
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/workspace/workspacex/apps/web/test-results/work-stack-r68",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "chat-read",
+        "name": "chat-read",
+        "testDir": "/workspace/workspacex/apps/web/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/work-stack-board-browser\\.spec\\.ts$/"
+        ],
+        "timeout": 120000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "test-results/work-stack-r68-summary.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.62.0",
+    "workers": 2,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "work-stack-board-browser.spec.ts",
+      "file": "work-stack-board-browser.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "ordinary Chat reads the current project's Board task and keeps the answer after reload",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 240000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chat-read",
+              "projectName": "chat-read",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 66058,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T06:56:58.991Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "board-readback",
+                      "contentType": "application/json",
+                      "body": "eyJ0YXNrSWQiOiI0NmZkOGVhZS00YjNmLTQwNmQtODMxOC1kODVjZGRkNTE4MGQiLCJhbGxvd2VkIjp7ImlkIjoiODdlNzU5NmQtYTViYS00OGNlLWI2ZTctMDMwMzcxYzQwYzFjIiwiYXV0aG9yS2luZCI6ImFnZW50IiwiYXV0aG9ySWQiOiJhZ2VudC1jaGF0LXJlYWQtZTJlLWRlZXAiLCJhZ2VudElkIjoiYWdlbnQtY2hhdC1yZWFkLWUyZS1kZWVwIiwidGV4dCI6IkJvYXJkIHNuYXBzaG90OiB0b2RvOyBkdWUgMjAyNi0wMS0wOVQxNjowMDowMC4wMDBaOyBzb3VyY2UgZjM0NTU2YTFhNGI1YmUyZmVlMzc5ODY1MTczNjA2Mzc2YmU0ZDc4NzQxN2ZhNzM2ZTgwNDJhYjVjOTI5NzJlZi4iLCJjbGllbnRNZXNzYWdlSWQiOm51bGwsImFnZW50UnVuSWQiOiJhMjc0Y2RkOC05NTkyLTRmNDMtOWU5ZS03MmI0MmNlZGY3ZmEiLCJyZXBseVRvTWVzc2FnZUlkIjoiY2Q1MGU1MmYtOTllMS00YjUwLWJhYTMtNjE5NDIwNjljZWNlIiwiY3JlYXRlZEF0IjoiMjAyNi0xMS0zMFQwNjo1NzoyMS45OTBaIn0sInJlZnVzZWQiOnsiaWQiOiJhZDQyZmIxMS01ZDk5LTRhZGYtYWI5MC00MTY3MjY3YzNiZDYiLCJhdXRob3JLaW5kIjoiYWdlbnQiLCJhdXRob3JJZCI6ImFnZW50LWNoYXQtcmVhZC1lMmUiLCJhZ2VudElkIjoiYWdlbnQtY2hhdC1yZWFkLWUyZSIsInRleHQiOiJCb2FyZCBzbmFwc2hvdCB1bmF2YWlsYWJsZS4iLCJjbGllbnRNZXNzYWdlSWQiOm51bGwsImFnZW50UnVuSWQiOiIyZWQ2ODg1MC00YjNlLTQ3ODgtYjk1NS1mMDQ5NDcyYzdiZWEiLCJyZXBseVRvTWVzc2FnZUlkIjoiNGE3OGE5N2ItMjA4ZS00ZjI3LWI4ZmEtM2I5NjY5YWFjZWQ5IiwiY3JlYXRlZEF0IjoiMjAyNi0xMS0zMFQwNjo1ODowMS4xMTFaIn0sImFsbG93ZWRDYWxsYmFjayI6eyJzdGF0dXMiOiJyZWFkIiwiZmFjdHMiOnsic3RhdHVzIjoidG9kbyIsImR1ZUF0IjoiMjAyNi0wMS0wOVQxNjowMDowMC4wMDBaIiwibmVlZHNPd25lciI6ZmFsc2V9LCJzb3VyY2UiOnsicHJvamVjdElkIjoicHJvamVjdC1jaGF0LXJlYWQtZTJlLXJlc3RydWN0dXJlIiwidGFza0lkIjoiNDZmZDhlYWUtNGIzZi00MDZkLTgzMTgtZDg1Y2RkZDUxODBkIiwidXBkYXRlZEF0IjoiMjAyNi0xMS0zMFQwNjo1NzowOS42NzdaIiwic2hhMjU2IjoiZjM0NTU2YTFhNGI1YmUyZmVlMzc5ODY1MTczNjA2Mzc2YmU0ZDc4NzQxN2ZhNzM2ZTgwNDJhYjVjOTI5NzJlZiIsIm9ic2VydmVkQXQiOiIyMDI2LTExLTMwVDA2OjU3OjIwLjM3MVoiLCJncmFpbiI6InV0Yy1jYWxlbmRhci1kYXkifX0sInJlZnVzZWRDYWxsYmFjayI6eyJzdGF0dXMiOiJ1bmF2YWlsYWJsZSJ9fQ=="
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/workspace/workspacex/apps/web/test-results/work-stack-r68/work-stack-board-browser-o-424e5-eps-the-answer-after-reload-chat-read/trace.zip"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "6d04d2af1cc1739f9558-96d66d33945ae88277b0",
+          "file": "work-stack-board-browser.spec.ts",
+          "line": 28,
+          "column": 5
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-11-30T06:54:37.245Z",
+    "duration": 209184.367,
+    "expected": 1,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}
