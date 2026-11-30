@@ -4,6 +4,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { test } from "node:test";
 import { BoundTechnicalDocumentationOutput } from "@repo/contracts/technical-documentation-candidate";
 import { executeScript } from "../../../skill-sandbox/src/execute-script";
+import { executeQueuedTrialRuns, type ExecuteTrialRunDeps } from "../../src/application/skill/execute-trial-run";
 import { computeContentHash, versionContentHash } from "../../src/domain/artifact/content-hash";
 import { toOrgId } from "../../src/domain/org-id";
 import { verifySkillStarterPack } from "../../src/domain/skill/starter-pack";
@@ -146,5 +147,62 @@ test("rejects stale and revoked original graph sources and unreadable stored byt
     const item = await fixture();
     item[invalidate]();
     equal(await prepareTechnicalDocumentationTrial(item.deps, actor, JSON.stringify(item.request())), null);
+  }
+});
+
+test("exact registered S179 writes only after revalidation, with stale execution terminal", async () => {
+  for (const stale of [false, true]) {
+    const { deps, request: currentRequest, rollover } = await fixture();
+    const request = currentRequest();
+    const skill = techDoc;
+    const projectSources = deps.sources;
+    const previous = deps.store.findForActor;
+    const stored = new Map<string, Uint8Array>();
+    const finished: Parameters<ExecuteTrialRunDeps["store"]["succeed"]>[0][] = [];
+    const failed: Parameters<ExecuteTrialRunDeps["store"]["fail"]>[0][] = [];
+    const invoke = { sandbox: 0, model: 0 };
+    const id = stale ? "run-stale" : "run-current";
+    equal(await executeQueuedTrialRuns({
+      projectSources,
+      store: {
+        enqueue: async () => { throw Error("unused"); },
+        claimQueued: async org => org === orgId ? [{ id, actorId: actor.userId, versionId: skill.versionId, sampleInput: JSON.stringify(request) }] : [],
+        succeed: async value => { finished.push(value); },
+        fail: async value => { failed.push(value); },
+        findForActor: previous,
+      },
+      runs: { readPinnedSkills: async (org, ids) => org === orgId && ids[0] === skill.versionId ? [skill] : [architecture].filter(pin => org === orgId && ids.includes(pin.versionId)) },
+      objects: {
+        putOnce: async (key, bytes) => { equal(stored.has(key), false); stored.set(key, bytes); },
+        get: async key => stored.get(key) ?? await deps.objects.get(key),
+        head: async () => null,
+      },
+      model: { complete: async () => { invoke.model++; throw Error("Unexpected model"); } },
+      sandbox: { run: async options => {
+        invoke.sandbox++;
+        const result = await executeScript(options);
+        if (stale) rollover();
+        return result;
+      } },
+      modelProvider: "none", modelId: "", log: () => undefined,
+    }, { orgId }), 1);
+    deepStrictEqual(invoke, { sandbox: 1, model: 0 });
+    if (stale) {
+      equal(finished.length, 0);
+      equal(stored.size, 0);
+      equal(failed[0]?.code, "DEPENDENCY_UNAVAILABLE");
+    } else {
+      equal(failed.length, 0);
+      equal(stored.size, 1);
+      const artifact = finished[0]?.artifacts[0];
+      equal(artifact?.name, "technical-documentation-draft.json");
+      const bytes = stored.get(artifact!.objectKey);
+      ok(bytes);
+      const output = BoundTechnicalDocumentationOutput.parse(JSON.parse(Buffer.from(bytes).toString("utf8")));
+      equal(output.status, "draft");
+      deepStrictEqual(output.provenance.architecture, request.architecture);
+      equal(output.sections[0]?.claims[1]?.claimState, "unverified");
+      equal(output.metadata.verifiedBy, null);
+    }
   }
 });

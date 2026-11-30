@@ -1,0 +1,34 @@
+TAP version 13
+# Subtest: uses the current exact S173 draft as a design statement, leaving unsupported dependencies unverified
+ok 1 - uses the current exact S173 draft as a design statement, leaving unsupported dependencies unverified
+  ---
+  duration_ms: 251.804533
+  type: 'test'
+  ...
+# Subtest: rejects wrong actor/project/pin/hash and caller claims, and guards against altered receipt contents
+ok 2 - rejects wrong actor/project/pin/hash and caller claims, and guards against altered receipt contents
+  ---
+  duration_ms: 69.611868
+  type: 'test'
+  ...
+# Subtest: rejects stale and revoked original graph sources and unreadable stored bytes
+ok 3 - rejects stale and revoked original graph sources and unreadable stored bytes
+  ---
+  duration_ms: 138.911681
+  type: 'test'
+  ...
+# Subtest: exact registered S179 writes only after revalidation, with stale execution terminal
+ok 4 - exact registered S179 writes only after revalidation, with stale execution terminal
+  ---
+  duration_ms: 226.026852
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1697.619447
