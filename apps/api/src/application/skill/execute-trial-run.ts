@@ -1,3 +1,4 @@
+import { isExactAiImpactAssessmentCandidate, matchesAiImpactAssessmentDraft, prepareAiImpactAssessmentTrial, aiImpactAssessmentTrialScript } from "./prepare-ai-impact-assessment-trial";
 import { competitiveAnalysisTrialScript, isExactCompetitiveAnalysisCandidate, matchesCompetitiveAnalysisDraft, prepareCompetitiveAnalysisTrial, targetsCompetitiveAnalysisTrial } from "./prepare-competitive-analysis-trial";
 import { isS073SourceTrial, isS073TrialDraft, prepareBoundS073Trial } from "./prepare-s073-launch-tier-trial";
 import { isExactPrivacyImpactAssessmentCandidate, matchesPrivacyImpactAssessmentDraft, preparePrivacyImpactAssessmentTrial, privacyImpactAssessmentTrialScript } from "./prepare-privacy-impact-assessment-trial";
@@ -344,7 +345,8 @@ async function runOnce(
   const legalChronologyCandidate = isExactLegalChronologyCandidate(skill);
   const internalInvestigationCandidate = isExactInternalInvestigationCandidate(skill);
   const privacyImpactAssessmentCandidate = isExactPrivacyImpactAssessmentCandidate(skill);
-  const boundCandidate = competitiveAnalysisCandidate || s073SourceCandidate || s061SourceCandidate || s065SourceCandidate || s070SourceCandidate || s162SourceCandidate || s068Candidate || s064Candidate || s029Candidate || s028Candidate || s027Candidate || s030Candidate || evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || dispositionCandidate || knowledgeCaptureCandidate || sopCandidate || preliminaryBriefCandidate || scenarioCandidate || strategyReviewCandidate || decisionLogReviewCandidate || okrAlignmentCandidate || deadlineCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate || dashboardDesignCandidate || metricDefinitionCandidate || dpaReviewCandidate || legalResearchCandidate || architectureDesignCandidate || dataStoryEvidenceCandidate || regulatoryMonitoringCandidate || systemDesignCandidate || performanceAnalysisCandidate || technicalDocumentationCandidate || codeReviewEvidenceCandidate || functionalTriageCandidate || deployChecklistCandidate || automationDesignCandidate || connectorDocumentationCandidate || regulatoryGapAnalysisCandidate || policyMonitoringCandidate || policyDraftingCandidate || complianceCheckCandidate || matterManagementCandidate || matterUpdateCandidate || renewalTrackingCandidate || escalationRoutingCandidate || legalChronologyCandidate || internalInvestigationCandidate || privacyImpactAssessmentCandidate;
+  const aiImpactAssessmentCandidate = isExactAiImpactAssessmentCandidate(skill);
+  const boundCandidate = competitiveAnalysisCandidate || s073SourceCandidate || s061SourceCandidate || s065SourceCandidate || s070SourceCandidate || s162SourceCandidate || s068Candidate || s064Candidate || s029Candidate || s028Candidate || s027Candidate || s030Candidate || evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || dispositionCandidate || knowledgeCaptureCandidate || sopCandidate || preliminaryBriefCandidate || scenarioCandidate || strategyReviewCandidate || decisionLogReviewCandidate || okrAlignmentCandidate || deadlineCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate || dashboardDesignCandidate || metricDefinitionCandidate || dpaReviewCandidate || legalResearchCandidate || architectureDesignCandidate || dataStoryEvidenceCandidate || regulatoryMonitoringCandidate || systemDesignCandidate || performanceAnalysisCandidate || technicalDocumentationCandidate || codeReviewEvidenceCandidate || functionalTriageCandidate || deployChecklistCandidate || automationDesignCandidate || connectorDocumentationCandidate || regulatoryGapAnalysisCandidate || policyMonitoringCandidate || policyDraftingCandidate || complianceCheckCandidate || matterManagementCandidate || matterUpdateCandidate || renewalTrackingCandidate || escalationRoutingCandidate || legalChronologyCandidate || internalInvestigationCandidate || privacyImpactAssessmentCandidate || aiImpactAssessmentCandidate;
   const actor = { orgId, userId: run.actorId };
   let auditEvidenceInput: Awaited<ReturnType<typeof prepareAuditEvidenceTrial>> = null;
   let captureInput: Awaited<ReturnType<typeof prepareSyntheticKnowledgeCaptureTrial>> = null;
@@ -363,7 +365,8 @@ async function runOnce(
     s065: Awaited<ReturnType<typeof prepareBoundS065Trial>>;
     s118: Awaited<ReturnType<typeof prepareInternalInvestigationTrial>>;
     s124: Awaited<ReturnType<typeof preparePrivacyImpactAssessmentTrial>>;
-  } = { s162: null, s070: null, s065: null, s118: null, s124: null };
+    s125: Awaited<ReturnType<typeof prepareAiImpactAssessmentTrial>>;
+  } = { s162: null, s070: null, s065: null, s118: null, s124: null, s125: null };
   let scenarioInput: Awaited<ReturnType<typeof prepareScenarioAnalysisTrial>> = null;
   let strategyReviewInput: Awaited<ReturnType<typeof prepareStrategyReviewTrial>> = null;
   let legalChronologyInput: Awaited<ReturnType<typeof prepareLegalChronologyTrial>> = null;
@@ -666,6 +669,10 @@ async function runOnce(
       revalidated.s118 = await prepareInternalInvestigationTrial(deps.syntheticTrialProject, sources, actor, run.sampleInput);
       if (revalidated.s118) return internalInvestigationTrialScript(revalidated.s118);
     }
+    if (sources && aiImpactAssessmentCandidate) {
+      revalidated.s125 = await prepareAiImpactAssessmentTrial(deps.syntheticTrialProject, sources, actor, run.sampleInput);
+      if (revalidated.s125) return aiImpactAssessmentTrialScript(revalidated.s125);
+    }
     if (sources && privacyImpactAssessmentCandidate) {
       revalidated.s124 = await preparePrivacyImpactAssessmentTrial(deps.syntheticTrialProject, sources, actor, run.sampleInput);
       if (revalidated.s124) return privacyImpactAssessmentTrialScript(revalidated.s124);
@@ -824,6 +831,10 @@ async function runOnce(
   if (privacyImpactAssessmentCandidate && (!revalidated.s124 ||
       !matchesPrivacyImpactAssessmentDraft(revalidated.s124, loop.files))) {
     throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "Privacy assessment draft did not preserve the authorized trial inputs", loop.attempts);
+  }
+  if (aiImpactAssessmentCandidate && (!revalidated.s125 ||
+      !matchesAiImpactAssessmentDraft(revalidated.s125, loop.files))) {
+    throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "AI impact assessment did not preserve the authorized trial inputs", loop.attempts);
   }
   const artifacts = await storeArtifacts(deps, run.id, loop.files);
 

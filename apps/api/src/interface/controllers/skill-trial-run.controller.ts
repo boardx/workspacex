@@ -1,3 +1,4 @@
+import { isExactAiImpactAssessmentCandidate, prepareAiImpactAssessmentTrial } from "../../application/skill/prepare-ai-impact-assessment-trial";
 import { isExactCompetitiveAnalysisCandidate, prepareCompetitiveAnalysisTrial, targetsCompetitiveAnalysisTrial } from "../../application/skill/prepare-competitive-analysis-trial";
 import { isS073SourceTrial, prepareBoundS073Trial } from "../../application/skill/prepare-s073-launch-tier-trial";
 import { isExactPrivacyImpactAssessmentCandidate, preparePrivacyImpactAssessmentTrial } from "../../application/skill/prepare-privacy-impact-assessment-trial";
@@ -220,6 +221,10 @@ export class SkillTrialRunController {
         }
         if (skill && isExactMatterManagementCandidate(skill) &&
             !await prepareMatterManagementTrial(this.syntheticTrialProject, this.projectSources, { orgId, userId: principal.userId }, sampleInput)) {
+          throw new NotFoundException();
+        }
+        if (skill && isExactAiImpactAssessmentCandidate(skill) &&
+            !await prepareAiImpactAssessmentTrial(this.syntheticTrialProject, this.projectSources, { orgId, userId: principal.userId }, sampleInput)) {
           throw new NotFoundException();
         }
         if (skill && isExactPrivacyImpactAssessmentCandidate(skill) &&
