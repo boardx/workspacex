@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { expect, it } from "vitest";
+import { parse as parseYaml } from "yaml";
+import { newWorkSkillSchemaValidator } from "../../src/application/work-eval/machine-schema-validator";
 import { KnowledgeCaptureCandidateInput, KnowledgeCaptureCandidateOutput } from "@repo/contracts/knowledge-capture-candidate";
 import { executeScript } from "../../../skill-sandbox/src/execute-script";
 import { skillContentDigest, verifySkillStarterPack } from "../../src/domain/skill/starter-pack";
@@ -16,13 +18,25 @@ const english = [
   "A free-form line outside the supported format.",
 ].join("\n");
 
-it("executes exact S016 sweep for bounded labelled, read-only records", async () => {
+it.each([
+  { packVersion: "0.1.0", version: "1.0.1", machineCompatible: false },
+  { packVersion: "0.2.0", version: "1.0.2", machineCompatible: true },
+])("executes exact S016 $version for bounded labelled, read-only records", async ({ packVersion, version, machineCompatible }) => {
   const pack = verifySkillStarterPack(JSON.parse(readFileSync(new URL(
-    "../../../../skills/starter-packs/work-knowledge-capture/0.1.0.json", import.meta.url,
-  ), "utf8")), { packId: "work-knowledge-capture", packVersion: "0.1.0" });
+    `../../../../skills/starter-packs/work-knowledge-capture/${packVersion}.json`, import.meta.url,
+  ), "utf8")), { packId: "work-knowledge-capture", packVersion });
   const [skill] = pack.skills;
   if (!skill || pack.skills.length !== 1) throw new Error("expected one S016 package skill");
-  expect(skill.semanticVersion).toBe("1.0.1");
+  expect(skill.semanticVersion).toBe(version);
+  const manifest = skill.files.find(file => file.path === "SKILL.md");
+  if (!manifest) throw new Error("missing packed SKILL.md");
+  const frontmatter = Buffer.from(manifest.contentBase64, "base64").toString("utf8").split(/^---$/m)[1];
+  if (!frontmatter) throw new Error("missing frontmatter");
+  const { inputSchema, outputSchema } = parseYaml(frontmatter).metadata.work;
+  const compiler = newWorkSkillSchemaValidator();
+  const validateInput = compiler.compile(inputSchema);
+  if (!machineCompatible) expect(() => compiler.compile(outputSchema)).toThrow(/items/);
+  const validateOutput = machineCompatible ? compiler.compile(outputSchema) : null;
 
   const cases = [
     { id: "project-meeting", content: english, locale: "en-US", sourceLayer: "project", maxRecords: 10 },
@@ -41,6 +55,7 @@ it("executes exact S016 sweep for bounded labelled, read-only records", async ()
         sha256: item.id === "wrong-document-digest" ? "0".repeat(64) : sha256(item.content),
       },
     });
+    expect(validateInput(input), item.id).toBe(true);
     const payload = Buffer.from(JSON.stringify(input)).toString("base64");
     const execution = await executeScript({
       inputFiles: skill.files.map(file => ({ name: file.path, contentBase64: file.contentBase64 })),
@@ -54,6 +69,15 @@ it("executes exact S016 sweep for bounded labelled, read-only records", async ()
     expect(execution.exitCode, execution.stderr).toBe(0);
     expect(execution.files.map(file => file.name)).toEqual(["result.json"]);
     const output = KnowledgeCaptureCandidateOutput.parse(JSON.parse(Buffer.from(execution.files[0]!.contentBase64, "base64").toString("utf8")));
+    if (validateOutput) {
+      expect(validateOutput(output), item.id).toBe(true);
+      if (output.ok) {
+        for (const field of ["entityRefs", "reviewTriggers"]) {
+          const records = output.records.map(record => ({ ...record, [field]: ["invented"] }));
+          expect(validateOutput({ ...output, records }), field).toBe(false);
+        }
+      }
+    }
     if (item.id === "wrong-document-digest") {
       expect(output).toMatchObject({ ok: false, error: { code: "CAPTURE_SOURCE_VERSION_GONE" } });
       expect(output).not.toHaveProperty("records");
@@ -86,8 +110,9 @@ it("executes exact S016 sweep for bounded labelled, read-only records", async ()
     }
     records.push({ id: item.id, exitCode: execution.exitCode, output });
   }
-  if (process.env.WORK_STACK_S016_DEV_EVIDENCE) {
-    writeFileSync(process.env.WORK_STACK_S016_DEV_EVIDENCE, JSON.stringify({
+  const evidencePath = machineCompatible ? process.env.WORK_STACK_S016_SCHEMA_EVIDENCE : process.env.WORK_STACK_S016_DEV_EVIDENCE;
+  if (evidencePath) {
+    writeFileSync(evidencePath, JSON.stringify({
       stableId: "S016", version: skill.semanticVersion, versionDigest: `sha256:${skillContentDigest(skill)}`,
       scope: "developer subprocess on synthetically labelled lines; no authorized source reader or knowledge writes",
       independentReview: false, formalGateDecision: null, records,

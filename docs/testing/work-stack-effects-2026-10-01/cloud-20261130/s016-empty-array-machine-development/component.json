@@ -1,0 +1,191 @@
+{
+  "stableId": "S016",
+  "version": "1.0.2",
+  "versionDigest": "sha256:382e3fdaaf09ffecbf78e04a73855b5cfc52fb4f99cce3f8704dd48f9de54525",
+  "scope": "developer subprocess on synthetically labelled lines; no authorized source reader or knowledge writes",
+  "independentReview": false,
+  "formalGateDecision": null,
+  "records": [
+    {
+      "id": "project-meeting",
+      "exitCode": 0,
+      "output": {
+        "ok": true,
+        "proposalId": "83c0cc40001fc9e133ed3eff0e9c056e3a67c71d679a272bdc529423f3eb1368",
+        "captureContext": "sweep",
+        "maxLayer": "project",
+        "records": [
+          {
+            "recordId": "1afb04502298afbf11c40d3445cf4b0eef11bb82a009911cfac343e959f5a433",
+            "sourceId": "meeting",
+            "sourceVersionId": "version-1",
+            "observedAt": "2026-01-01T12:00:00Z",
+            "entityRefs": [],
+            "statement": "Use PG16 for the synthetic demo.",
+            "evidence": [
+              {
+                "quote": "Decision: Use PG16 for the synthetic demo.",
+                "anchor": "L1",
+                "stance": "supporting"
+              }
+            ],
+            "validFrom": "2026-01-01T12:00:00Z",
+            "reviewTriggers": [],
+            "proposedLayer": "project",
+            "intent": "new",
+            "captureKind": "decision",
+            "writePath": "proposed-unwired"
+          },
+          {
+            "recordId": "ec8764da22cfa2ed7a83eee7403de08e76ea4e8b308ac1adcb242b85f9c76c7d",
+            "sourceId": "meeting",
+            "sourceVersionId": "version-1",
+            "observedAt": "2026-01-01T12:00:00Z",
+            "entityRefs": [],
+            "statement": "Start migration next Wednesday.",
+            "evidence": [
+              {
+                "quote": "Commitment: Start migration next Wednesday.",
+                "anchor": "L2",
+                "stance": "supporting"
+              }
+            ],
+            "validFrom": "2026-01-01T12:00:00Z",
+            "reviewTriggers": [],
+            "proposedLayer": "project",
+            "intent": "new",
+            "captureKind": "commitment-pointer"
+          },
+          {
+            "recordId": "b1438ef206b59070159e2434d70f490e572af157acb77c3c3687806cb3c4bdec",
+            "sourceId": "meeting",
+            "sourceVersionId": "version-1",
+            "observedAt": "2026-01-01T12:00:00Z",
+            "entityRefs": [],
+            "statement": "The test recorded a p99 of 850 ms.",
+            "evidence": [
+              {
+                "quote": "Fact: The test recorded a p99 of 850 ms.",
+                "anchor": "L4",
+                "stance": "supporting"
+              }
+            ],
+            "validFrom": "2026-01-01T12:00:00Z",
+            "reviewTriggers": [],
+            "proposedLayer": "project",
+            "intent": "new",
+            "captureKind": "fact",
+            "writePath": "proposed-unwired"
+          },
+          {
+            "recordId": "a8245167c92a380d6b7a6d239d2ba24a2a131a88d4a0a13f13617688e74bedb2",
+            "sourceId": "meeting",
+            "sourceVersionId": "version-1",
+            "observedAt": "2026-01-01T12:00:00Z",
+            "entityRefs": [],
+            "statement": "Is a rollback test scheduled?",
+            "evidence": [
+              {
+                "quote": "Open question: Is a rollback test scheduled?",
+                "anchor": "L6",
+                "stance": "supporting"
+              }
+            ],
+            "validFrom": "2026-01-01T12:00:00Z",
+            "reviewTriggers": [],
+            "proposedLayer": "project",
+            "intent": "new",
+            "captureKind": "open-question"
+          }
+        ],
+        "dropped": [
+          {
+            "unitRef": "L3",
+            "reason": "opinion-only"
+          },
+          {
+            "unitRef": "L7",
+            "reason": "no-verbatim-support"
+          }
+        ],
+        "gaps": [
+          {
+            "question": "Is a rollback test scheduled?",
+            "askedIn": {
+              "sourceId": "meeting",
+              "anchor": "L6"
+            },
+            "reason": "no-authoritative-answer"
+          }
+        ],
+        "blockers": [
+          {
+            "recordId": "1afb04502298afbf11c40d3445cf4b0eef11bb82a009911cfac343e959f5a433",
+            "code": "CAPTURE_WRITE_PATH_UNWIRED",
+            "detail": "This candidate never writes knowledge."
+          },
+          {
+            "recordId": "b1438ef206b59070159e2434d70f490e572af157acb77c3c3687806cb3c4bdec",
+            "code": "CAPTURE_WRITE_PATH_UNWIRED",
+            "detail": "This candidate never writes knowledge."
+          }
+        ],
+        "generatedAt": "2026-01-01T12:00:00Z"
+      }
+    },
+    {
+      "id": "personal-scope-limit",
+      "exitCode": 0,
+      "output": {
+        "ok": true,
+        "proposalId": "47d0d301fde3fd5d7c1d82d1735242001a4b1adc3099f1c7d2c447ea4885e8bf",
+        "captureContext": "sweep",
+        "maxLayer": "personal",
+        "records": [
+          {
+            "recordId": "1afb04502298afbf11c40d3445cf4b0eef11bb82a009911cfac343e959f5a433",
+            "sourceId": "meeting",
+            "sourceVersionId": "version-1",
+            "observedAt": "2026-01-01T12:00:00Z",
+            "entityRefs": [],
+            "statement": "样本包含三个条目。",
+            "evidence": [
+              {
+                "quote": "事实：样本包含三个条目。",
+                "anchor": "L1",
+                "stance": "supporting"
+              }
+            ],
+            "validFrom": "2026-01-01T12:00:00Z",
+            "reviewTriggers": [],
+            "proposedLayer": "personal",
+            "intent": "new",
+            "captureKind": "fact",
+            "writePath": "proposed-unwired"
+          }
+        ],
+        "dropped": [],
+        "gaps": [],
+        "blockers": [
+          {
+            "recordId": "1afb04502298afbf11c40d3445cf4b0eef11bb82a009911cfac343e959f5a433",
+            "code": "CAPTURE_WRITE_PATH_UNWIRED",
+            "detail": "This candidate never writes knowledge."
+          }
+        ],
+        "generatedAt": "2026-01-01T12:00:00Z"
+      }
+    },
+    {
+      "id": "wrong-document-digest",
+      "exitCode": 0,
+      "output": {
+        "ok": false,
+        "error": {
+          "code": "CAPTURE_SOURCE_VERSION_GONE",
+          "detail": "The requested source snapshot cannot be verified."
+        }
+      }
+    }
+  ]
+}

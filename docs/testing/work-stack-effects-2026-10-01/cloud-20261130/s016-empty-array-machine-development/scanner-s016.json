@@ -1,0 +1,76 @@
+{
+  "sourceSHA": "882ed3dc1a95fbd9de2c78da2124b17129e5aebd",
+  "denominator": 200,
+  "S016": {
+    "stableId": "S016",
+    "state": "INVALID_MACHINE_SCHEMA",
+    "suitePresent": false,
+    "sources": [
+      {
+        "source": "skills/work-knowledge-capture-candidate/knowledge-capture/SKILL.md",
+        "sourceSha256": "e752535a5c3a940b39b57284407800bc6a6eb51103bd9f321509978faae66704",
+        "inputSchemaSha256": "fc5990f4d58701d9699fb610ef2aa8ec47b7e90e28c2cbafecfe33278166ac06",
+        "outputSchemaSha256": "760b26c1af0ab73506192561e8c8a721ce2942cf72a9bcf7a9e1cded2c1f1294",
+        "externalSchemaDigests": [],
+        "casesPath": null,
+        "casesSha256": null,
+        "state": "INVALID_MACHINE_SCHEMA",
+        "issues": [
+          "outputSchema: schema is invalid: data/anyOf/0/properties/records/items/anyOf/0/properties/entityRefs/items must be object,boolean, data/anyOf/0/properties/records/items/anyOf/0/properties/entityRefs/items must NOT have fewer than 1 items, data/anyOf/0/properties/records/items/anyOf/0/properties/entityRefs/items must match a schema in anyOf, data/anyOf/0/properties/records/items/anyOf/0/properties/reviewTriggers/items must be object,boolean, data/anyOf/0/properties/records/items/anyOf/0/properties/reviewTriggers/items must NOT have fewer than 1 items, data/anyOf/0/properties/records/items/anyOf/0/properties/reviewTriggers/items must match a schema in anyOf, data/anyOf/0/properties/records/items/anyOf/1/properties/entityRefs/items must be object,boolean, data/anyOf/0/properties/records/items/anyOf/1/properties/entityRefs/items must NOT have fewer than 1 items, data/anyOf/0/properties/records/items/anyOf/1/properties/entityRefs/items must match a schema in anyOf, data/anyOf/0/properties/records/items/anyOf/1/properties/reviewTriggers/items must be object,boolean, data/anyOf/0/properties/records/items/anyOf/1/properties/reviewTriggers/items must NOT have fewer than 1 items, data/anyOf/0/properties/records/items/anyOf/1/properties/reviewTriggers/items must match a schema in anyOf, data/anyOf/0/properties/records/items must be array, data/anyOf/0/properties/records/items must match a schema in anyOf"
+        ],
+        "samples": {
+          "cases": 0,
+          "inputsValid": 0,
+          "outputsPresent": 0,
+          "outputsValid": 0,
+          "missingOutputSamples": 0,
+          "outputSampleMismatches": [],
+          "issues": []
+        }
+      },
+      {
+        "source": "skills/work-knowledge-capture-schema-candidate/knowledge-capture/SKILL.md",
+        "sourceSha256": "66108227141b25a138204ef8468bcf722464710c596be1efc31f1f80321fbdca",
+        "inputSchemaSha256": "fc5990f4d58701d9699fb610ef2aa8ec47b7e90e28c2cbafecfe33278166ac06",
+        "outputSchemaSha256": "f6c95f0af27e7e599781c7dd5162feda9889021da31e8c69c3fbcc3c0512c7bc",
+        "externalSchemaDigests": [],
+        "casesPath": null,
+        "casesSha256": null,
+        "state": "COMPILES",
+        "issues": [],
+        "samples": {
+          "cases": 0,
+          "inputsValid": 0,
+          "outputsPresent": 0,
+          "outputsValid": 0,
+          "missingOutputSamples": 0,
+          "outputSampleMismatches": [],
+          "issues": []
+        }
+      },
+      {
+        "source": "skills/work-research/knowledge-capture/SKILL.md",
+        "sourceSha256": "94b981ce460c649f6aa5ef8df7229c1fdf2595a3d0c217350d31dfaa90066bc0",
+        "inputSchemaSha256": "7c0530d42de57f9a0a5ff3093a36ed00b512a4d8979b8932b11588544973ba1f",
+        "outputSchemaSha256": "e11f75f56e2f8fd21fbc84c321748e32c93d4a2f9c34f9412b77aff5eae1752f",
+        "externalSchemaDigests": [],
+        "casesPath": null,
+        "casesSha256": null,
+        "state": "INVALID_MACHINE_SCHEMA",
+        "issues": [
+          "inputSchema: strict mode: unknown keyword: \"summary\"",
+          "outputSchema: strict mode: unknown keyword: \"summary\""
+        ],
+        "samples": {
+          "cases": 0,
+          "inputsValid": 0,
+          "outputsPresent": 0,
+          "outputsValid": 0,
+          "missingOutputSamples": 0,
+          "outputSampleMismatches": [],
+          "issues": []
+        }
+      }
+    ]
+  }
+}

@@ -62,3 +62,12 @@ export const KnowledgeCaptureSourceRequest = z.object({
   locale: KnowledgeCaptureCandidateInput.shape.locale,
   maxRecords: KnowledgeCaptureCandidateInput.shape.maxRecords,
 }).strict();
+
+// Express empty lists using the Draft-07 array vocabulary, preserving the closed contract.
+const emptyLists = { entityRefs: z.array(z.never()).max(0), reviewTriggers: z.array(z.never()).max(0) };
+export const KnowledgeCaptureMachineCandidateOutput = z.discriminatedUnion("ok", [
+  KnowledgeCaptureCandidateOutput.options[0].extend({
+    records: z.array(z.union([record.options[0].extend(emptyLists), record.options[1].extend(emptyLists)])).max(50),
+  }),
+  KnowledgeCaptureCandidateOutput.options[1],
+]);
