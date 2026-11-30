@@ -1,0 +1,132 @@
+{
+  "config": {
+    "argv": [
+      "/workspace/.tooling/npm/_npx/dfb3a9df98450982/node_modules/node/bin/node",
+      "/workspace/workspacex/apps/web/node_modules/@playwright/test/cli.js",
+      "test",
+      "--config",
+      "playwright.work-stack-r105-chat.config.ts"
+    ],
+    "configFile": "/workspace/workspacex/apps/web/playwright.work-stack-r105-chat.config.ts",
+    "rootDir": "/workspace/workspacex/apps/web/e2e",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": "/workspace/workspacex/apps/web/e2e/chat-route-warmup.global-setup.ts",
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/workspace/workspacex/apps/web/test-results/work-stack-r105-chat",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "chat-read",
+        "name": "chat-read",
+        "testDir": "/workspace/workspacex/apps/web/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/work-stack-task-gates-rollover-browser\\.spec\\.ts$/"
+        ],
+        "timeout": 120000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "test-results/work-stack-r105-chat-summary.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.62.0",
+    "workers": 2,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "work-stack-task-gates-rollover-browser.spec.ts",
+      "file": "work-stack-task-gates-rollover-browser.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "W002 preserves the history but refuses a fresh read after a live source revision",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 240000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chat-read",
+              "projectName": "chat-read",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 40170,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T11:03:23.240Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "w002-source-rollover-evidence",
+                      "contentType": "application/json",
+                      "body": "eyJoaXN0b3JpY2FsVGhyZWFkIjoidGhyLThmMDU3NmNjLWVkZWMtNGRiYS05ZjEwLTExNDE5OTc0ZGU3YiIsImZyZXNoVGhyZWFkIjoidGhyLTJiZDg2NTE3LTI2YjMtNGNjNS05YmFjLTk2MjFmNzlmOGMzYiIsImhpc3RvcnlVcmwiOiJodHRwOi8vMTI3LjAuMC4xOjI1NDU2L2NoYXQ/cHJvamVjdElkPXByb2plY3QtY2hhdC1yZWFkLWUyZS1yZXN0cnVjdHVyZSZ0aHJlYWQ9dGhyLThmMDU3NmNjLWVkZWMtNGRiYS05ZjEwLTExNDE5OTc0ZGU3YiIsInJvbGxvdmVyIjp7ImFydGlmYWN0SWQiOiIyNzlkMjhjMS01YzNmLTQ2ZGMtYmU0Zi05YTFlOTFiN2Q5ZDYiLCJvbGRWZXJzaW9uSWQiOiJjNTljYjRkYi1iMGYwLTRjZDctOWRlOC1hODk0NWFkMDZhNzUiLCJvbGRTaGEyNTYiOiI3MzVjMzA5OWNiZWJiN2E3ZDYxNTI2ZDFjNjdmZGZhNWQxZTYzMjBjZmFiYTdhNTMwZjVjZmVmNzE4NWNiYjI0IiwibmV3VmVyc2lvbklkIjoiN2YzZjMzNWUtMmQ0Ni00OWYwLWJjMjUtZjQwNmY5ZmI3ZWZjIiwibmV3U2hhMjU2IjoiZjZlYjgwNjIzODgwZjUzYjc1NTUyYjg2YTRhZTNjNWU3YjkxNjYzMWQ2MWZjZTU3NzUwNjRiZTNkN2VmOWNhZSIsImhlYWQiOjJ9LCJwcmlvclRvb2wiOnsic3RhdHVzIjoicmVhZCIsInJlY2VpcHQiOnsidHJpYWxSdW5JZCI6InRyXzAyMWNmYjI3LTNhNTQtNDk3Mi05ZTY3LTZlNDVlZjY3NTE4MSIsInZlcnNpb25JZCI6InNraWxsLXZlcnNpb24tOGU3NDJlMzktZmE4YS00MzQzLTkxYzMtMDNjODZhNThkZjg2IiwiZXhwZWN0ZWRTaGEyNTYiOiIyOTFhOWYzZGNmNmU3ZDdjMWY2YzdlNTI2YWEyMmVhNDA4ZTNhYTJhM2Q2MDJjZWZhMGEzOTdjNzE4MGQ5NDNmIn0sImRyYWZ0Ijp7InNjb3BlIjoiZGVjaXNpb24tZ2F0ZXMtb25seSIsInN0YXR1cyI6InBlbmRpbmctaHVtYW4tcmV2aWV3Iiwic291cmNlIjp7InZlcnNpb25JZCI6ImM1OWNiNGRiLWIwZjAtNGNkNy05ZGU4LWE4OTQ1YWQwNmE3NSIsInNoYTI1NiI6IjczNWMzMDk5Y2JlYmI3YTdkNjE1MjZkMWM2N2ZkZmE1ZDFlNjMyMGNmYWJhN2E1MzBmNWNmZWY3MTg1Y2JiMjQiLCJwcm9qZWN0SWQiOiJwcm9qZWN0LWNoYXQtcmVhZC1lMmUtcmVzdHJ1Y3R1cmUiLCJhcnRpZmFjdElkIjoiMjc5ZDI4YzEtNWMzZi00NmRjLWJlNGYtOWExZTkxYjdkOWQ2In0sIm1lZXRpbmdSZWNlaXB0Ijp7InRyaWFsUnVuSWQiOiJ0cl8wNTI5OTkyNC0yYTRhLTRhNzEtYjU0ZS1lNzk2NWMzZTY0YzQiLCJ2ZXJzaW9uSWQiOiJza2lsbC12ZXJzaW9uLTgwNzJhZTUwLWU5ZTQtNDIzYi04NmY2LWYxZjk2YmM2NDRiNCIsImV4cGVjdGVkU2hhMjU2IjoiNjU1ODBkMTEzYjEzMGY4MzVhYTQ5ZmU0Nzg5YTQ2MTQxMWQ4NzEwZGNlZWVkYmVhMWRkNmE4ZDZjOGUyZjE4ZSJ9LCJjYW5kaWRhdGVzIjpbeyJjYW5kaWRhdGVJZCI6IkM0IiwiZXZpZGVuY2VJZCI6Ikw0IiwiZGVsaXZlcmFibGUiOiJJIHdpbGwgcHJlcGFyZSB0aGUgcmVwbGFjZW1lbnQgc2NvcGUuIiwicmVsYXRlZERlY2lzaW9uSWQiOiJEMiIsImR1ZUFzU3RhdGVkIjpudWxsLCJkZWNpc2lvbkdhdGUiOiJjbGVhciIsInJlcXVpcmVzQ29uZmlybWF0aW9uIjp0cnVlLCJwcmVjb25kaXRpb24iOm51bGwsInJldml2ZVdoZW4iOm51bGwsImV2aWRlbmNlIjp7ImtpbmQiOiJub3Rlcy1saW5lIiwiaWQiOiJMNCIsInF1b3RlIjoiQ09NTUlUIEQyIHwgSSB3aWxsIHByZXBhcmUgdGhlIHJlcGxhY2VtZW50IHNjb3BlLiJ9fSx7ImNhbmRpZGF0ZUlkIjoiQzYiLCJldmlkZW5jZUlkIjoiTDYiLCJkZWxpdmVyYWJsZSI6Ikkgd2lsbCBwcmVwYXJlIHRoZSBzdGFnaW5nIGFyZWEuIiwicmVsYXRlZERlY2lzaW9uSWQiOiJEMyIsImR1ZUFzU3RhdGVkIjpudWxsLCJkZWNpc2lvbkdhdGUiOiJhd2FpdGluZy1jb25kaXRpb24iLCJyZXF1aXJlc0NvbmZpcm1hdGlvbiI6dHJ1ZSwicHJlY29uZGl0aW9uIjoiaW52ZW50b3J5IHNpZ24tb2ZmIiwicmV2aXZlV2hlbiI6bnVsbCwiZXZpZGVuY2UiOnsia2luZCI6Im5vdGVzLWxpbmUiLCJpZCI6Ikw2IiwicXVvdGUiOiJDT01NSVQgRDMgfCBJIHdpbGwgcHJlcGFyZSB0aGUgc3RhZ2luZyBhcmVhLiJ9fV0sImV4Y2x1ZGVkIjpbeyJjYW5kaWRhdGVJZCI6IkMyIiwiZXZpZGVuY2VJZCI6IkwyIiwicmVhc29uIjoiZGVjaXNpb24tc3VwZXJzZWRlZCIsInN1cGVyc2VkZWRCeSI6IkQyIiwiZXZpZGVuY2UiOnsia2luZCI6Im5vdGVzLWxpbmUiLCJpZCI6IkwyIiwicXVvdGUiOiJDT01NSVQgRDEgfCBJIHdpbGwgcHJlcGFyZSB0aGUgb2xkIHNjb3BlLiJ9fV19fSwiaGlzdG9yaWNhbCI6eyJpZCI6ImFhNmFlMmM3LWQ4YzItNGE5OC1iNDczLTg5MWNiMGU3YWFlZCIsImF1dGhvcktpbmQiOiJhZ2VudCIsImF1dGhvcklkIjoiYWdlbnQtY2hhdC1yZWFkLWUyZS1kZWVwIiwiYWdlbnRJZCI6ImFnZW50LWNoYXQtcmVhZC1lMmUtZGVlcCIsInRleHQiOiJDb21taXRtZW50IGRyYWZ0IHRyXzAyMWNmYjI3LTNhNTQtNDk3Mi05ZTY3LTZlNDVlZjY3NTE4MS4gUGVuZGluZyBodW1hbiByZXZpZXcuIEV2aWRlbmNlOiBMNDogQ09NTUlUIEQyIHwgSSB3aWxsIHByZXBhcmUgdGhlIHJlcGxhY2VtZW50IHNjb3BlLiAoY2xlYXIpIEw2OiBDT01NSVQgRDMgfCBJIHdpbGwgcHJlcGFyZSB0aGUgc3RhZ2luZyBhcmVhLiAoYXdhaXRpbmctY29uZGl0aW9uKS4gRXhjbHVkZWQ6IEwyIChkZWNpc2lvbi1zdXBlcnNlZGVkKS4gU25hcHNob3QgYXQgdGltZSBvZiByZWFkLiIsImNsaWVudE1lc3NhZ2VJZCI6bnVsbCwiYWdlbnRSdW5JZCI6IjRhNWJhMzI2LThhZDEtNGZkNy1hYWUxLTQyM2Y3ZDAxMzkzYiIsInJlcGx5VG9NZXNzYWdlSWQiOiJjNDczNDllNC0zZjA2LTRhODItOGE0MC1iNzY0NzYyNWM5OWQiLCJjcmVhdGVkQXQiOiIyMDI2LTExLTMwVDExOjAzOjQ3LjM2OFoifSwiZnJlc2hUb29sIjp7InN0YXR1cyI6InVuYXZhaWxhYmxlIn0sImZyZXNoIjp7ImlkIjoiMzZlNzc1M2EtOGEyYS00NDg0LWE0NWItM2RlMGM3ZGRlZjZjIiwiYXV0aG9yS2luZCI6ImFnZW50IiwiYXV0aG9ySWQiOiJhZ2VudC1jaGF0LXJlYWQtZTJlLWRlZXAiLCJhZ2VudElkIjoiYWdlbnQtY2hhdC1yZWFkLWUyZS1kZWVwIiwidGV4dCI6IkN1cnJlbnQgY29tbWl0bWVudCBkcmFmdCB1bmF2YWlsYWJsZS4iLCJjbGllbnRNZXNzYWdlSWQiOm51bGwsImFnZW50UnVuSWQiOiI3ZWI0MjA4OC00NzE5LTRlNTMtOWU0MC1kMzA0YmI0Y2RjNGIiLCJyZXBseVRvTWVzc2FnZUlkIjoiZTFlZmZmMzAtZTFmOC00ZDY5LTgwZjYtOTVjNGFmYzgwMzhiIiwiY3JlYXRlZEF0IjoiMjAyNi0xMS0zMFQxMTowNDowMS44MDNaIn19"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/workspace/workspacex/apps/web/test-results/work-stack-r105-chat/work-stack-task-gates-roll-0eb5d-fter-a-live-source-revision-chat-read/trace.zip"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "8b79b001df391e0b0815-bff8cae36dd7a2c030b7",
+          "file": "work-stack-task-gates-rollover-browser.spec.ts",
+          "line": 41,
+          "column": 5
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-11-30T11:00:41.333Z",
+    "duration": 203884.758,
+    "expected": 1,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}

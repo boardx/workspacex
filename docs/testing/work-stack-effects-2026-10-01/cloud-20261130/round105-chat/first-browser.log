@@ -1,0 +1,189 @@
+[stack-admission] load1=0.66 cores=5 perCore=0.13 running=0/2
+[test-isolation] id=run-mx35e8b2-df6c0de7-2a22244f2ff0 db=wsx_2a22244f2ff01cd7d6b1 compose=wsx-2a22244f2ff01cd7d6b1 pg=20591 redis=21591 api=24591 web=25591 sandbox=26591 model=27591 deep-agent=28591 asr=29591 vision=30591 loopback-sandbox=31591 mail=19591
+ Network wsx-2a22244f2ff01cd7d6b1_default  Creating
+ Network wsx-2a22244f2ff01cd7d6b1_default  Created
+ Container wsx-2a22244f2ff01cd7d6b1-minio-1  Creating
+ Container wsx-2a22244f2ff01cd7d6b1-redis-1  Creating
+ Container wsx-2a22244f2ff01cd7d6b1-postgres-1  Creating
+ Container wsx-2a22244f2ff01cd7d6b1-redis-1  Created
+ Container wsx-2a22244f2ff01cd7d6b1-minio-1  Created
+ Container wsx-2a22244f2ff01cd7d6b1-postgres-1  Created
+ Container wsx-2a22244f2ff01cd7d6b1-minio-1  Starting
+ Container wsx-2a22244f2ff01cd7d6b1-redis-1  Starting
+ Container wsx-2a22244f2ff01cd7d6b1-postgres-1  Starting
+ Container wsx-2a22244f2ff01cd7d6b1-redis-1  Started
+ Container wsx-2a22244f2ff01cd7d6b1-minio-1  Started
+ Container wsx-2a22244f2ff01cd7d6b1-postgres-1  Started
+ Container wsx-2a22244f2ff01cd7d6b1-minio-1  Waiting
+ Container wsx-2a22244f2ff01cd7d6b1-redis-1  Waiting
+ Container wsx-2a22244f2ff01cd7d6b1-postgres-1  Waiting
+ Container wsx-2a22244f2ff01cd7d6b1-minio-1  Healthy
+ Container wsx-2a22244f2ff01cd7d6b1-redis-1  Healthy
+ Container wsx-2a22244f2ff01cd7d6b1-postgres-1  Healthy
+[WebServer] (node:1056340) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1056372) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1056389) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1056415) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1056441) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1056457) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1056471) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1056510) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1056546) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1056683) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1056695) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1056711) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1056746) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1056758) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1056774) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1056933) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1057235) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1057253) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1058305) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1058354) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1058370) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1058656) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1058690) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1058706) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1059805) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1059861) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[chat-route-warmup] compiling /api/copilotkit/info
+[WebServer] (node:1060900) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[chat-route-warmup] compiling /chat
+[WebServer] Lit is in dev mode. Not recommended for production! See https://lit.dev/msg/dev-mode for more information.
+[chat-route-warmup] compiling /chat/warmup-route-compile-only
+[WebServer] (node:1063553) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] Multiple versions of Lit loaded. Loading multiple versions is not recommended. See https://lit.dev/msg/multiple-versions for more information.
+[chat-route-warmup] compiling /login
+[chat-route-warmup] compiling /home
+[chat-route-warmup] compiling /projects
+[WebServer] (node:1059861) [DEP0060] DeprecationWarning: The `util._extend` API is deprecated. Please use Object.assign() instead.
+
+Running 1 test using 1 worker
+
+(node:1064609) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1065797) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 [chat-read] › e2e/work-stack-task-gates-rollover-browser.spec.ts:41:5 › W002 preserves the history but refuses a fresh read after a live source revision (38.5s)
+
+
+  1) [chat-read] › e2e/work-stack-task-gates-rollover-browser.spec.ts:41:5 › W002 preserves the history but refuses a fresh read after a live source revision
+
+    Error: Command failed: pnpm --filter @repo/api exec tsx scripts/rollover-chat-task-gates-source-e2e.ts
+    (node:1066053) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+    (Use `node --trace-warnings ...` to show where the warning was created)
+    (node:1066066) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+    (Use `node --trace-warnings ...` to show where the warning was created)
+    (node:1066082) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+    (Use `node --trace-warnings ...` to show where the warning was created)
+    [Nest] 1066082  - 11/30/2026, 10:55:31 AM   ERROR [ExceptionHandler] missing env var MODEL_CREDENTIAL_KEY
+    Error: missing env var MODEL_CREDENTIAL_KEY
+
+       at ../../api/src/infrastructure/model/aes-credential-cipher.ts:86
+
+      84 |   const key = process.env[MODEL_CREDENTIAL_KEY_ENV];
+      85 |   if (key === undefined || key === "") {
+    > 86 |     throw new Error(`missing env var ${MODEL_CREDENTIAL_KEY_ENV}`);
+         |           ^
+      87 |   }
+      88 |   return new AesCredentialCipher({
+      89 |     key,
+        at credentialCipherFromEnv (/workspace/workspacex/apps/api/src/infrastructure/model/aes-credential-cipher.ts:86:11)
+        at InstanceWrapper.useFactory (/workspace/workspacex/apps/api/src/kernel.module.ts:1846:59)
+        at Injector.instantiateClass (/workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/injector/injector.js:376:55)
+        at callback (/workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/injector/injector.js:65:45)
+        at async Injector.resolveConstructorParams (/workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/injector/injector.js:145:24)
+        at async Injector.loadInstance (/workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/injector/injector.js:70:13)
+        at async Injector.loadProvider (/workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/injector/injector.js:98:9)
+        at async /workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/injector/instance-loader.js:56:13
+        at async Promise.all (index 100)
+        at async InstanceLoader.createInstancesOfProviders (/workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/injector/instance-loader.js:55:9)
+    node:internal/modules/run_main:123
+        triggerUncaughtException(
+        ^
+
+    Error: missing env var MODEL_CREDENTIAL_KEY
+        at credentialCipherFromEnv (/workspace/workspacex/apps/api/src/infrastructure/model/aes-credential-cipher.ts:86:11)
+        at InstanceWrapper.useFactory (/workspace/workspacex/apps/api/src/kernel.module.ts:1846:59)
+        at Injector.instantiateClass (/workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/injector/injector.js:376:55)
+        at callback (/workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/injector/injector.js:65:45)
+        at async Injector.resolveConstructorParams (/workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/injector/injector.js:145:24)
+        at async Injector.loadInstance (/workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/injector/injector.js:70:13)
+        at async Injector.loadProvider (/workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/injector/injector.js:98:9)
+        at async /workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/injector/instance-loader.js:56:13
+        at async Promise.all (index 100)
+        at async InstanceLoader.createInstancesOfProviders (/workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/injector/instance-loader.js:55:9)
+
+    Node.js v22.23.5
+
+        at credentialCipherFromEnv (/workspace/workspacex/apps/api/src/infrastructure/model/aes-credential-cipher.ts:86:11)
+        at InstanceWrapper.useFactory (/workspace/workspacex/apps/api/src/kernel.module.ts:1846:59)
+        at Injector.instantiateClass (/workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/injector/injector.js:376:55)
+        at callback (/workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/injector/injector.js:65:45)
+        at async Injector.resolveConstructorParams (/workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/injector/injector.js:145:24)
+        at async Injector.loadInstance (/workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/injector/injector.js:70:13)
+        at async Injector.loadProvider (/workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/injector/injector.js:98:9)
+        at async /workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/injector/instance-loader.js:56:13
+        at async InstanceLoader.createInstancesOfProviders (/workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/injector/instance-loader.js:55:9)
+        at Injector.instantiateClass (/workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/injector/injector.js:376:55)
+        at callback (/workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/injector/injector.js:65:45)
+        at async Injector.resolveConstructorParams (/workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/injector/injector.js:145:24)
+        at async Injector.loadInstance (/workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/injector/injector.js:70:13)
+        at async Injector.loadProvider (/workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/injector/injector.js:98:9)
+        at async /workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/injector/instance-loader.js:56:13
+        at async InstanceLoader.createInstancesOfProviders (/workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/injector/instance-loader.js:55:9)
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/work-stack-r105-chat/work-stack-task-gates-roll-0eb5d-fter-a-live-source-revision-chat-read/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/work-stack-r105-chat/work-stack-task-gates-roll-0eb5d-fter-a-live-source-revision-chat-read/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/work-stack-r105-chat/work-stack-task-gates-roll-0eb5d-fter-a-live-source-revision-chat-read/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/work-stack-r105-chat/work-stack-task-gates-roll-0eb5d-fter-a-live-source-revision-chat-read/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    [chat-read] › e2e/work-stack-task-gates-rollover-browser.spec.ts:41:5 › W002 preserves the history but refuses a fresh read after a live source revision
+undefined
+/workspace/workspacex/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --config playwright.work-stack-r105-chat.config.ts
+[timing] bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round105-chat/browser.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：4m7s
+  清理：6s
+  总计：4m13s

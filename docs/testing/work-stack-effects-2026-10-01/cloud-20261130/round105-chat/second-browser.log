@@ -1,0 +1,150 @@
+[stack-admission] load1=4.39 cores=5 perCore=0.88 running=1/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx35kvgt-ceb0efb6-0abceba33659 db=wsx_0abceba33659188d1ab0 compose=wsx-0abceba33659188d1ab0 pg=20251 redis=21251 api=24251 web=25251 sandbox=26251 model=27251 deep-agent=28251 asr=29251 vision=30251 loopback-sandbox=31251 mail=19251
+ Network wsx-0abceba33659188d1ab0_default  Creating
+ Network wsx-0abceba33659188d1ab0_default  Created
+ Container wsx-0abceba33659188d1ab0-postgres-1  Creating
+ Container wsx-0abceba33659188d1ab0-redis-1  Creating
+ Container wsx-0abceba33659188d1ab0-minio-1  Creating
+ Container wsx-0abceba33659188d1ab0-redis-1  Created
+ Container wsx-0abceba33659188d1ab0-minio-1  Created
+ Container wsx-0abceba33659188d1ab0-postgres-1  Created
+ Container wsx-0abceba33659188d1ab0-postgres-1  Starting
+ Container wsx-0abceba33659188d1ab0-minio-1  Starting
+ Container wsx-0abceba33659188d1ab0-redis-1  Starting
+ Container wsx-0abceba33659188d1ab0-minio-1  Started
+ Container wsx-0abceba33659188d1ab0-postgres-1  Started
+ Container wsx-0abceba33659188d1ab0-redis-1  Started
+ Container wsx-0abceba33659188d1ab0-postgres-1  Waiting
+ Container wsx-0abceba33659188d1ab0-minio-1  Waiting
+ Container wsx-0abceba33659188d1ab0-redis-1  Waiting
+ Container wsx-0abceba33659188d1ab0-minio-1  Healthy
+ Container wsx-0abceba33659188d1ab0-redis-1  Healthy
+ Container wsx-0abceba33659188d1ab0-postgres-1  Healthy
+[WebServer] (node:1069502) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1069534) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1069550) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1069563) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1069575) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1069591) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1069625) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1069638) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1069654) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1069699) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1069733) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1069750) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1069792) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1069844) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1069866) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1069992) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1070027) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1070043) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1070653) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1070667) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1070683) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1070950) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1070963) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1070979) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1072464) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1072508) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[chat-route-warmup] compiling /api/copilotkit/info
+[WebServer] (node:1073275) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[chat-route-warmup] compiling /chat
+[WebServer] Lit is in dev mode. Not recommended for production! See https://lit.dev/msg/dev-mode for more information.
+[chat-route-warmup] compiling /chat/warmup-route-compile-only
+[WebServer] (node:1074740) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] Multiple versions of Lit loaded. Loading multiple versions is not recommended. See https://lit.dev/msg/multiple-versions for more information.
+[chat-route-warmup] compiling /login
+[chat-route-warmup] compiling /home
+[chat-route-warmup] compiling /projects
+[WebServer] (node:1072508) [DEP0060] DeprecationWarning: The `util._extend` API is deprecated. Please use Object.assign() instead.
+
+Running 1 test using 1 worker
+
+(node:1075081) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1075318) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1075473) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 [chat-read] › e2e/work-stack-task-gates-rollover-browser.spec.ts:41:5 › W002 preserves the history but refuses a fresh read after a live source revision (24.6s)
+
+
+  1) [chat-read] › e2e/work-stack-task-gates-rollover-browser.spec.ts:41:5 › W002 preserves the history but refuses a fresh read after a live source revision
+
+    Error: Command failed: pnpm --filter @repo/api exec tsx scripts/rollover-chat-task-gates-source-e2e.ts
+    (node:1075630) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+    (Use `node --trace-warnings ...` to show where the warning was created)
+    (node:1075643) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+    (Use `node --trace-warnings ...` to show where the warning was created)
+    (node:1075659) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+    (Use `node --trace-warnings ...` to show where the warning was created)
+    node:internal/crypto/random:436
+        validateObject(options, 'options');
+        ^
+
+    TypeError [ERR_INVALID_ARG_TYPE]: The "options" argument must be of type object. Received type string ('ver')
+        at Object.randomUUID [as next] (node:internal/crypto/random:436:5)
+        at materializeArtifact (/workspace/workspacex/apps/api/src/application/artifact/materialize-artifact.ts:189:25)
+        at <anonymous> (/workspace/workspacex/apps/api/scripts/rollover-chat-task-gates-source-e2e.ts:35:25)
+        at process.processTicksAndRejections (node:internal/process/task_queues:103:5) {
+      code: 'ERR_INVALID_ARG_TYPE'
+    }
+
+    Node.js v22.23.5
+
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/work-stack-r105-chat/work-stack-task-gates-roll-0eb5d-fter-a-live-source-revision-chat-read/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/work-stack-r105-chat/work-stack-task-gates-roll-0eb5d-fter-a-live-source-revision-chat-read/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/work-stack-r105-chat/work-stack-task-gates-roll-0eb5d-fter-a-live-source-revision-chat-read/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/work-stack-r105-chat/work-stack-task-gates-roll-0eb5d-fter-a-live-source-revision-chat-read/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    [chat-read] › e2e/work-stack-task-gates-rollover-browser.spec.ts:41:5 › W002 preserves the history but refuses a fresh read after a live source revision
+undefined
+/workspace/workspacex/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --config playwright.work-stack-r105-chat.config.ts
+[timing] bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round105-chat/browser.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：3m20s
+  清理：6s
+  总计：3m26s

@@ -90,11 +90,12 @@ try {
     return run(versionId, { compatibility: "S017-s006-draft-v1", projectId, meetingReceipt }, "task-gates-draft.json");
   };
 
-  const current = await prepare(await upload(lines, "Current synthetic notes"));
+  const currentSource = await upload(lines, "Current synthetic notes");
+  const current = await prepare(currentSource);
   const original = await upload(lines, "Revised synthetic notes");
   const stale = await prepare(original);
   await upload([lines[0]!], "Revised synthetic notes", original.artifactId);
-  await writeFile(required("CHAT_E2E_TASK_GATES_RECEIPT_FILE"), JSON.stringify({ current, stale }), { mode: 0o600 });
+  await writeFile(required("CHAT_E2E_TASK_GATES_RECEIPT_FILE"), JSON.stringify({ current, stale, currentSource: { artifactId: currentSource.artifactId, versionId: currentSource.versionId, contentHash: currentSource.contentHash } }), { mode: 0o600 });
 } finally {
   await app.close();
 }

@@ -1,0 +1,108 @@
+{
+  "historicalThread": "thr-8f0576cc-edec-4dba-9f10-11419974de7b",
+  "freshThread": "thr-2bd86517-26b3-4cc5-9bac-9621f79f8c3b",
+  "historyUrl": "http://127.0.0.1:25456/chat?projectId=project-chat-read-e2e-restructure&thread=thr-8f0576cc-edec-4dba-9f10-11419974de7b",
+  "rollover": {
+    "artifactId": "279d28c1-5c3f-46dc-be4f-9a1e91b7d9d6",
+    "oldVersionId": "c59cb4db-b0f0-4cd7-9de8-a8945ad06a75",
+    "oldSha256": "735c3099cbebb7a7d61526d1c67fdfa5d1e6320cfaba7a530f5cfef7185cbb24",
+    "newVersionId": "7f3f335e-2d46-49f0-bc25-f406f9fb7efc",
+    "newSha256": "f6eb80623880f53b75552b86a4ae3c5e7b916631d61fce5775064be3d7ef9cae",
+    "head": 2
+  },
+  "priorTool": {
+    "status": "read",
+    "receipt": {
+      "trialRunId": "tr_021cfb27-3a54-4972-9e67-6e45ef675181",
+      "versionId": "skill-version-8e742e39-fa8a-4343-91c3-03c86a58df86",
+      "expectedSha256": "291a9f3dcf6e7d7c1f6c7e526aa22ea408e3aa2a3d602cefa0a397c7180d943f"
+    },
+    "draft": {
+      "scope": "decision-gates-only",
+      "status": "pending-human-review",
+      "source": {
+        "versionId": "c59cb4db-b0f0-4cd7-9de8-a8945ad06a75",
+        "sha256": "735c3099cbebb7a7d61526d1c67fdfa5d1e6320cfaba7a530f5cfef7185cbb24",
+        "projectId": "project-chat-read-e2e-restructure",
+        "artifactId": "279d28c1-5c3f-46dc-be4f-9a1e91b7d9d6"
+      },
+      "meetingReceipt": {
+        "trialRunId": "tr_05299924-2a4a-4a71-b54e-e7965c3e64c4",
+        "versionId": "skill-version-8072ae50-e9e4-423b-86f6-f1f96bc644b4",
+        "expectedSha256": "65580d113b130f835aa49fe4789a461411d8710dceeedbea1dd6a8d6c8e2f18e"
+      },
+      "candidates": [
+        {
+          "candidateId": "C4",
+          "evidenceId": "L4",
+          "deliverable": "I will prepare the replacement scope.",
+          "relatedDecisionId": "D2",
+          "dueAsStated": null,
+          "decisionGate": "clear",
+          "requiresConfirmation": true,
+          "precondition": null,
+          "reviveWhen": null,
+          "evidence": {
+            "kind": "notes-line",
+            "id": "L4",
+            "quote": "COMMIT D2 | I will prepare the replacement scope."
+          }
+        },
+        {
+          "candidateId": "C6",
+          "evidenceId": "L6",
+          "deliverable": "I will prepare the staging area.",
+          "relatedDecisionId": "D3",
+          "dueAsStated": null,
+          "decisionGate": "awaiting-condition",
+          "requiresConfirmation": true,
+          "precondition": "inventory sign-off",
+          "reviveWhen": null,
+          "evidence": {
+            "kind": "notes-line",
+            "id": "L6",
+            "quote": "COMMIT D3 | I will prepare the staging area."
+          }
+        }
+      ],
+      "excluded": [
+        {
+          "candidateId": "C2",
+          "evidenceId": "L2",
+          "reason": "decision-superseded",
+          "supersededBy": "D2",
+          "evidence": {
+            "kind": "notes-line",
+            "id": "L2",
+            "quote": "COMMIT D1 | I will prepare the old scope."
+          }
+        }
+      ]
+    }
+  },
+  "historical": {
+    "id": "aa6ae2c7-d8c2-4a98-b473-891cb0e7aaed",
+    "authorKind": "agent",
+    "authorId": "agent-chat-read-e2e-deep",
+    "agentId": "agent-chat-read-e2e-deep",
+    "text": "Commitment draft tr_021cfb27-3a54-4972-9e67-6e45ef675181. Pending human review. Evidence: L4: COMMIT D2 | I will prepare the replacement scope. (clear) L6: COMMIT D3 | I will prepare the staging area. (awaiting-condition). Excluded: L2 (decision-superseded). Snapshot at time of read.",
+    "clientMessageId": null,
+    "agentRunId": "4a5ba326-8ad1-4fd7-aae1-423f7d01393b",
+    "replyToMessageId": "c47349e4-3f06-4a82-8a40-b7647625c99d",
+    "createdAt": "2026-11-30T11:03:47.368Z"
+  },
+  "freshTool": {
+    "status": "unavailable"
+  },
+  "fresh": {
+    "id": "36e7753a-8a2a-4484-a45b-3de0c7ddef6c",
+    "authorKind": "agent",
+    "authorId": "agent-chat-read-e2e-deep",
+    "agentId": "agent-chat-read-e2e-deep",
+    "text": "Current commitment draft unavailable.",
+    "clientMessageId": null,
+    "agentRunId": "7eb42088-4719-4e53-9e40-d304bb4cdc4b",
+    "replyToMessageId": "e1efff30-e1f8-4d69-80f6-95c4afc8038b",
+    "createdAt": "2026-11-30T11:04:01.803Z"
+  }
+}
