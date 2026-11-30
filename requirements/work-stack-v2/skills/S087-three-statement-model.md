@@ -1,0 +1,3 @@
+# S087 Three-Statement Model
+
+The original requirement is archived at `f10f2299e990ac9c4464a8534542cb67a8873a51:requirements/work-stack-v1/skills/S087-three-statement-model.md`. The 0.1.0 synthetic development candidate checks cash roll-forward, retained profit linkage and balance-sheet equality using integer minor units for a caller-supplied same-currency historical period. Missing inputs remain unknown, and differences retain their sign. The candidate provides a draft reconciliation only. Source verification, financial modeling beyond these checks, product access and independent qualification remain pending.
