@@ -1,0 +1,26 @@
+......F................................................................. [ 67%]
+..................................                                       [100%]
+=================================== FAILURES ===================================
+_ test_structured_handoff_refuses_ambiguous_json_and_requires_a_verified_predecessor _
+
+    def test_structured_handoff_refuses_ambiguous_json_and_requires_a_verified_predecessor():
+        model = FakeChatModel("must not run")
+        second = build_tools(model)[1]
+        for output in [
+            "[18]", '"quoted string"', 'ordinary prose {"numeric":18}', '{"nested":{"total":18,"total":19}}',
+            '{"numeric":NaN}', '{"numeric":1e999}', '{"numeric":9007199254740992}', '{"bad":"\ud800"}',
+            json.dumps({"nested": []})[:-3] + "[" * 18 + "0" + "]" * 18 + "}",
+        ]:
+            predecessor = _call(build_tools(FakeChatModel(output))[1], "draft", "draft-call", [CURRENT], _config(DRAFT, VERIFY))
+            result = _call(second, "verify", "verify-call", [CURRENT, predecessor],
+                           _config(DRAFT, VERIFY), "draft-call", "json-object")
+>           assert result.content == "前置技能结果不是可安全读取的 JSON 对象，未执行后续技能。"
+E           AssertionError: assert '前置技能结果不可用，未执行后续技能。' == '前置技能结果不是可安全读...N 对象，未执行后续技能。'
+E
+E             - 前置技能结果不是可安全读取的 JSON 对象，未执行后续技能。
+E             + 前置技能结果不可用，未执行后续技能。
+
+tests/test_skill_result_handoff.py:166: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_skill_result_handoff.py::test_structured_handoff_refuses_ambiguous_json_and_requires_a_verified_predecessor
+1 failed, 105 passed in 7.87s
