@@ -54,3 +54,11 @@ export const KnowledgeCaptureCandidateOutput = z.discriminatedUnion("ok", [
     code: z.enum(["CAPTURE_INPUT_INVALID", "CAPTURE_SOURCE_VERSION_GONE"]), detail: z.string(),
   }).strict() }).strict(),
 ]);
+
+export const KnowledgeCaptureSourceRequest = z.object({
+  compatibility: z.literal("S016-project-capture-v1"),
+  syntheticOnly: z.literal(true),
+  source: z.object({ versionId: id, sha256: z.string().regex(/^[a-f0-9]{64}$/) }).strict(),
+  locale: KnowledgeCaptureCandidateInput.shape.locale,
+  maxRecords: KnowledgeCaptureCandidateInput.shape.maxRecords,
+}).strict();
