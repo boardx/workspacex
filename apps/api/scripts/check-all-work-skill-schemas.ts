@@ -1,3 +1,4 @@
+import type { ErrorObject } from "ajv";
 import { execFileSync } from 'node:child_process';
 /** Execute the same strict compiler as G2 for the full authoritative 200-Skill denominator. */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -15,6 +16,19 @@ const root = resolve(fileURLToPath(new URL("../../../", import.meta.url)));
 const denominatorFile = resolve(root, "requirements/work-stack-v2/WORK-STACK-320-LIST.md");
 const ids = [...new Set([...readFileSync(denominatorFile, "utf8").matchAll(/\|\s*(S\d{3})\s*\|/g)].map(match => match[1]!))].sort();
 if (ids.length !== 200) throw new Error(`authoritative Skill denominator drift: ${ids.length}`);
+type OutputMismatch = { caseId: string | null; field: string; rule: string };
+
+function outputMismatches(caseId: string | undefined, errors: readonly ErrorObject[]): OutputMismatch[] {
+  return errors.map(error => {
+    const property = error.keyword === "required" ? error.params.missingProperty
+      : error.keyword === "additionalProperties" ? error.params.additionalProperty : undefined;
+    const field = typeof property === "string"
+      ? error.instancePath + "/" + property.replace(/~/g, "~0").replace(/\//g, "~1")
+      : error.instancePath;
+    return { caseId: caseId ?? null, field, rule: error.keyword };
+  });
+}
+
 const packages = discoverWorkSkillPackages(root).filter(pkg => pkg.kind === "skill");
 const rows = ids.map(stableId => {
   const sources = packages.filter(pkg => pkg.stableId === stableId).map(pkg => {
@@ -49,6 +63,7 @@ const rows = ids.map(stableId => {
     const semanticVersion = skillPackageVersion(pkg.skillMd).label.slice("skill@".length);
     const suite = selectEvalSuite(resolve(root, `evals/work-stack/${stableId}`), pkg.kind, semanticVersion);
     const casesFile = suite.state === "ok" ? resolve(suite.directory, "cases.jsonl") : null;
+    const outputSampleMismatches: OutputMismatch[] = [];
     const sampleIssues: string[] = suite.state === "invalid" ? [...suite.issues] : []; let cases = 0; let inputsValid = 0; let outputsPresent = 0; let outputsValid = 0;
     if (casesFile && existsSync(casesFile)) for (const line of readFileSync(casesFile, "utf8").split("\n").filter(line => line.trim())) {
       try {
@@ -60,12 +75,15 @@ const rows = ids.map(stableId => {
         if (sample.expect?.outputSample !== undefined) {
           outputsPresent++;
           if (output?.(sample.expect.outputSample)) outputsValid++;
-          else sampleIssues.push(`case ${sample.id}: output ${output ? JSON.stringify(output.errors) : "schema unavailable"}`);
+          else {
+            sampleIssues.push(`case ${sample.id}: output ${output ? JSON.stringify(output.errors) : "schema unavailable"}`);
+            if (output?.errors) outputSampleMismatches.push(...outputMismatches(sample.id, output.errors));
+          }
         }
       } catch (error) { sampleIssues.push(`case JSON invalid: ${String(error)}`); }
     }
     return { source: relative(root, pkg.skillMd), sourceSha256: sha256(readFileSync(pkg.skillMd)), inputSchemaSha256: schemaDigest("inputSchema"), outputSchemaSha256: schemaDigest("outputSchema"), externalSchemaDigests, casesPath: casesFile ? relative(root, casesFile) : null, casesSha256: casesFile && existsSync(casesFile) ? sha256(readFileSync(casesFile)) : null, state: issues.length ? "INVALID_MACHINE_SCHEMA" : "COMPILES", issues,
-      samples: { cases, inputsValid, outputsPresent, outputsValid, missingOutputSamples: cases - outputsPresent, issues: sampleIssues } };
+      samples: { cases, inputsValid, outputsPresent, outputsValid, missingOutputSamples: cases - outputsPresent, outputSampleMismatches, issues: sampleIssues } };
 
   });
   return { stableId, state: sources.length === 0 ? "MISSING_RUNTIME_PACKAGE" : sources.every(source => source.state === "COMPILES") ? "COMPILES" : "INVALID_MACHINE_SCHEMA", suitePresent: existsSync(resolve(root, `evals/work-stack/${stableId}/suite.json`)) || sources.some(source => source.casesPath !== null), sources };
