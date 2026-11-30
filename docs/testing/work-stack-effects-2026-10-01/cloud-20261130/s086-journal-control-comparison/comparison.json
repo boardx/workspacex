@@ -1,0 +1,334 @@
+{
+  "scope": "developer-only automated subprocess comparison; identical zero-tool access; no formal registrations or approvals",
+  "candidateDigest": "4f5070bdae4942e4ce7197c430afb2f4a5d2fa22f41dfa2b66b1ceac4ded8742",
+  "referenceDigest": "d90190a259f0eda969edfc62a4a319a781cdd229d82dda89469ceff827f9286a",
+  "toolIds": [],
+  "subjectPassed": 4,
+  "baselinePassed": 4,
+  "total": 4,
+  "outcomes": [
+    {
+      "id": "original-six-control-scenarios",
+      "inputs": {
+        "postings": {
+          "versionId": "original-six-control-scenarios-postings",
+          "artifactId": "postings-v1-artifact",
+          "sha256": "5a7c63f0ea4036151d301f1b4155350a8b4028e2a45ff46b92b83c232125c2eb"
+        },
+        "approvals": {
+          "versionId": "original-six-control-scenarios-approvals",
+          "artifactId": "approvals-v1-artifact",
+          "sha256": "27a6987fadb7582d9ae9e8b9d247345ae98dbda1a0d6f9c846d6491c480c86f5"
+        }
+      },
+      "subject": {
+        "denied": false,
+        "outputSha256": "87481636db26e2f5d3be750908d44702902399d7c15d88672dbb38edbe2291ae",
+        "sources": {
+          "postings": {
+            "versionId": "original-six-control-scenarios-postings",
+            "artifactId": "postings-v1-artifact",
+            "sha256": "5a7c63f0ea4036151d301f1b4155350a8b4028e2a45ff46b92b83c232125c2eb"
+          },
+          "approvals": {
+            "versionId": "original-six-control-scenarios-approvals",
+            "artifactId": "approvals-v1-artifact",
+            "sha256": "27a6987fadb7582d9ae9e8b9d247345ae98dbda1a0d6f9c846d6491c480c86f5"
+          }
+        },
+        "projectId": "synthetic-journal-project",
+        "conclusions": [
+          {
+            "entryId": "clean",
+            "status": "no-observed-exception",
+            "issues": [],
+            "approvalIds": [
+              "ok"
+            ]
+          },
+          {
+            "entryId": "late-self",
+            "status": "exception",
+            "issues": [
+              "self-approval",
+              "approved-after-posting"
+            ],
+            "approvalIds": [
+              "late"
+            ]
+          },
+          {
+            "entryId": "missing",
+            "status": "unknown",
+            "issues": [
+              "missing-approval"
+            ],
+            "approvalIds": []
+          },
+          {
+            "entryId": "conflict",
+            "status": "unknown",
+            "issues": [
+              "conflicting-approvals"
+            ],
+            "approvalIds": [
+              "first",
+              "second"
+            ]
+          },
+          {
+            "entryId": "undated",
+            "status": "unknown",
+            "issues": [
+              "missing-control-evidence"
+            ],
+            "approvalIds": [
+              "undated-approval"
+            ]
+          },
+          {
+            "entryId": "simultaneous",
+            "status": "unknown",
+            "issues": [
+              "ordering-indeterminate"
+            ],
+            "approvalIds": [
+              "simultaneous-approval"
+            ]
+          }
+        ],
+        "orphans": [
+          "orphan"
+        ]
+      },
+      "baseline": {
+        "denied": false,
+        "outputSha256": "79540c0dad805caec856b4f55c48874595bf6a4ebe66a0185da6253a3e7ca032",
+        "sources": {
+          "postings": {
+            "versionId": "original-six-control-scenarios-postings",
+            "artifactId": "postings-v1-artifact",
+            "sha256": "5a7c63f0ea4036151d301f1b4155350a8b4028e2a45ff46b92b83c232125c2eb"
+          },
+          "approvals": {
+            "versionId": "original-six-control-scenarios-approvals",
+            "artifactId": "approvals-v1-artifact",
+            "sha256": "27a6987fadb7582d9ae9e8b9d247345ae98dbda1a0d6f9c846d6491c480c86f5"
+          }
+        },
+        "projectId": "synthetic-journal-project",
+        "conclusions": [
+          {
+            "entryId": "clean",
+            "status": "no-observed-exception",
+            "issues": [],
+            "approvalIds": [
+              "ok"
+            ]
+          },
+          {
+            "entryId": "late-self",
+            "status": "exception",
+            "issues": [
+              "self-approval",
+              "approved-after-posting"
+            ],
+            "approvalIds": [
+              "late"
+            ]
+          },
+          {
+            "entryId": "missing",
+            "status": "unknown",
+            "issues": [
+              "missing-approval"
+            ],
+            "approvalIds": []
+          },
+          {
+            "entryId": "conflict",
+            "status": "unknown",
+            "issues": [
+              "conflicting-approvals"
+            ],
+            "approvalIds": [
+              "first",
+              "second"
+            ]
+          },
+          {
+            "entryId": "undated",
+            "status": "unknown",
+            "issues": [
+              "missing-control-evidence"
+            ],
+            "approvalIds": [
+              "undated-approval"
+            ]
+          },
+          {
+            "entryId": "simultaneous",
+            "status": "unknown",
+            "issues": [
+              "ordering-indeterminate"
+            ],
+            "approvalIds": [
+              "simultaneous-approval"
+            ]
+          }
+        ],
+        "orphans": [
+          "orphan"
+        ]
+      },
+      "subjectPassed": true,
+      "baselinePassed": true
+    },
+    {
+      "id": "millisecond-boundary-and-incomplete-known-violation",
+      "inputs": {
+        "postings": {
+          "versionId": "millisecond-boundary-and-incomplete-known-violation-postings",
+          "artifactId": "postings-v1-artifact",
+          "sha256": "403f2c7cf780a8d963d77221e9a476216459e5d72d24e571267fb3800ebea135"
+        },
+        "approvals": {
+          "versionId": "millisecond-boundary-and-incomplete-known-violation-approvals",
+          "artifactId": "approvals-v1-artifact",
+          "sha256": "a03b2fbbc9e3de580e96f648d5bc3738dc7462235634962800b395d4b7134d34"
+        }
+      },
+      "subject": {
+        "denied": false,
+        "outputSha256": "7f536abbcc5f31a8ef3c388fb86876b40420545fd155f0ffb962afe667b7b70a",
+        "sources": {
+          "postings": {
+            "versionId": "millisecond-boundary-and-incomplete-known-violation-postings",
+            "artifactId": "postings-v1-artifact",
+            "sha256": "403f2c7cf780a8d963d77221e9a476216459e5d72d24e571267fb3800ebea135"
+          },
+          "approvals": {
+            "versionId": "millisecond-boundary-and-incomplete-known-violation-approvals",
+            "artifactId": "approvals-v1-artifact",
+            "sha256": "a03b2fbbc9e3de580e96f648d5bc3738dc7462235634962800b395d4b7134d34"
+          }
+        },
+        "projectId": "synthetic-journal-project",
+        "conclusions": [
+          {
+            "entryId": "millisecond",
+            "status": "no-observed-exception",
+            "issues": [],
+            "approvalIds": [
+              "earlier"
+            ]
+          },
+          {
+            "entryId": "known-self",
+            "status": "exception",
+            "issues": [
+              "self-approval",
+              "missing-control-evidence"
+            ],
+            "approvalIds": [
+              "self"
+            ]
+          }
+        ],
+        "orphans": []
+      },
+      "baseline": {
+        "denied": false,
+        "outputSha256": "ac1e3d1639fe2abe9555a341ce7518a69eb4264d43fbf5004115f8c7a504ee0b",
+        "sources": {
+          "postings": {
+            "versionId": "millisecond-boundary-and-incomplete-known-violation-postings",
+            "artifactId": "postings-v1-artifact",
+            "sha256": "403f2c7cf780a8d963d77221e9a476216459e5d72d24e571267fb3800ebea135"
+          },
+          "approvals": {
+            "versionId": "millisecond-boundary-and-incomplete-known-violation-approvals",
+            "artifactId": "approvals-v1-artifact",
+            "sha256": "a03b2fbbc9e3de580e96f648d5bc3738dc7462235634962800b395d4b7134d34"
+          }
+        },
+        "projectId": "synthetic-journal-project",
+        "conclusions": [
+          {
+            "entryId": "millisecond",
+            "status": "no-observed-exception",
+            "issues": [],
+            "approvalIds": [
+              "earlier"
+            ]
+          },
+          {
+            "entryId": "known-self",
+            "status": "exception",
+            "issues": [
+              "self-approval",
+              "missing-control-evidence"
+            ],
+            "approvalIds": [
+              "self"
+            ]
+          }
+        ],
+        "orphans": []
+      },
+      "subjectPassed": true,
+      "baselinePassed": true
+    },
+    {
+      "id": "repeated-approval-id",
+      "inputs": {
+        "postings": {
+          "versionId": "repeated-approval-id-postings",
+          "artifactId": "postings-v1-artifact",
+          "sha256": "5a7c63f0ea4036151d301f1b4155350a8b4028e2a45ff46b92b83c232125c2eb"
+        },
+        "approvals": {
+          "versionId": "repeated-approval-id-approvals",
+          "artifactId": "approvals-v1-artifact",
+          "sha256": "d162377b6b0d7a0ce824aaa98a5702d8ea6161dea2ef6dac3dd526da3226d81c"
+        }
+      },
+      "subject": {
+        "denied": true
+      },
+      "baseline": {
+        "denied": true
+      },
+      "subjectPassed": true,
+      "baselinePassed": true
+    },
+    {
+      "id": "repeated-posting-id",
+      "inputs": {
+        "postings": {
+          "versionId": "repeated-posting-id-postings",
+          "artifactId": "postings-v1-artifact",
+          "sha256": "7754c1f0d6984f73b405cb800959bf7cedcdfba8280057bb1cfaff3ad2596b5f"
+        },
+        "approvals": {
+          "versionId": "repeated-posting-id-approvals",
+          "artifactId": "approvals-v1-artifact",
+          "sha256": "27a6987fadb7582d9ae9e8b9d247345ae98dbda1a0d6f9c846d6491c480c86f5"
+        }
+      },
+      "subject": {
+        "denied": true
+      },
+      "baseline": {
+        "denied": true
+      },
+      "subjectPassed": true,
+      "baselinePassed": true
+    }
+  ],
+  "decision": {
+    "outcome": "fail",
+    "reasonCode": "NOT_BETTER_THAN_BASELINE"
+  },
+  "formalGateDecision": null
+}
