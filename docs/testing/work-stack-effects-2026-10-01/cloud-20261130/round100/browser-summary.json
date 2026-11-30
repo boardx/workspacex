@@ -1,0 +1,132 @@
+{
+  "config": {
+    "argv": [
+      "/workspace/.tooling/npm/_npx/dfb3a9df98450982/node_modules/node/bin/node",
+      "/workspace/workspacex/apps/web/node_modules/@playwright/test/cli.js",
+      "test",
+      "--config",
+      "playwright.work-stack-r100.config.ts"
+    ],
+    "configFile": "/workspace/workspacex/apps/web/playwright.work-stack-r100.config.ts",
+    "rootDir": "/workspace/workspacex/apps/web/e2e",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": "/workspace/workspacex/apps/web/e2e/chat-route-warmup.global-setup.ts",
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/workspace/workspacex/apps/web/test-results/work-stack-r100",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "chat-read",
+        "name": "chat-read",
+        "testDir": "/workspace/workspacex/apps/web/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/work-stack-document-review-draft-browser\\.spec\\.ts$/"
+        ],
+        "timeout": 120000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "test-results/work-stack-r100-summary.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.62.0",
+    "workers": 2,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "work-stack-document-review-draft-browser.spec.ts",
+      "file": "work-stack-document-review-draft-browser.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "private Chat reads the current S014 document review draft and refuses stale or foreign receipts",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 240000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chat-read",
+              "projectName": "chat-read",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 60658,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T10:11:46.393Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "document-review-readback",
+                      "contentType": "application/json",
+                      "body": "eyJ0aHJlYWRJZCI6InRoci1kMTViY2I2My1jNjY5LTQ4MTItYjMwNi1iZGVkMDc5ZmNhMmUiLCJyZWNlaXB0Ijp7InN0YXR1cyI6InJlYWQiLCJyZWNlaXB0Ijp7InRyaWFsUnVuSWQiOiJ0cl9iNjQxMGY5Yy1kZGIzLTQ1NzMtODIwMi0xNmQyZTBkMzA3YzYiLCJ2ZXJzaW9uSWQiOiJza2lsbC12ZXJzaW9uLTkxN2ExM2I0LWYwYjEtNGE0Mi1iZDgwLWExZTRjNTdiZGU2MCIsImV4cGVjdGVkU2hhMjU2IjoiNjNmNDY5YzhiNzcxNjg1NTJjMDUwYWIyN2I5OWU2NzAyOTk0MGNlOTRiN2JhMGY1NmYyNjZjNTJlNGYwNTYyMiJ9LCJkcmFmdCI6eyJzY29wZSI6ImV4YWN0LXRleHQtY3JpdGVyaWEtb25seSIsImFydGlmYWN0VmVyc2lvbklkIjoiYzg3MWIwZWMtZjM0MS00YWNiLWEyMWQtOTQxYWUzODFhM2U4IiwiY29udGVudEhhc2giOiIzMTdlNzEwMTcwYmViNDYxNDIzOWM3OWIxM2FiZmY5OTAyNmEwOGM5MWUwNzZhYzhmMTQ1N2U4YzdkMDU5ZDUyIiwicmV2aWV3U3RhbmRhcmQiOnsic3RhbmRhcmRJZCI6InJldmlldy1jaGVja2xpc3QiLCJzdGFuZGFyZFZlcnNpb24iOiIxIn0sInBhcnNlQ292ZXJhZ2UiOjEsIm5vdFJldmlld2VkIjpbXSwiY3JpdGVyaWEiOlt7ImNyaXRlcmlvbklkIjoicmV2aWV3ZXIiLCJzdGF0dXMiOiJtZXQiLCJhbmNob3IiOnsiYmxvY2tJZCI6IkwxIiwicXVvdGUiOiJyZXZpZXdlciBtdXN0IHNpZ24ifX0seyJjcml0ZXJpb25JZCI6ImRhdGUiLCJzdGF0dXMiOiJub3QtbWV0IiwiYW5jaG9yIjp7ImJsb2NrSWQiOiJMMiIsInF1b3RlIjoiIiwiYWJzZW5jZU5vdGUiOiJSZXF1aXJlZCBleGFjdCB0ZXh0IGFic2VudCBmcm9tIHRoZSBzcGVjaWZpZWQgYmxvY2suIn19XSwic3RhdHVzIjoicGVuZGluZy1yZXZpZXciLCJzb3VyY2VzIjp7InByb2plY3RJZCI6InByb2plY3QtY2hhdC1yZWFkLWUyZS1yZXN0cnVjdHVyZSIsImRvY3VtZW50Ijp7InZlcnNpb25JZCI6ImM4NzFiMGVjLWYzNDEtNGFjYi1hMjFkLTk0MWFlMzgxYTNlOCIsInNoYTI1NiI6IjAxYjIwM2FjYWY2ZGQ1OTU3YmRkZTQxOGYyODNlNDc5ZDI4NjljYTA4MTUxMzhjMGI0MzkxZmMzNTFlMmMyMzgiLCJhcnRpZmFjdElkIjoiMjU1N2EzYTAtMzU5ZS00YTQwLTg0ODEtYWNjYzlhNWVmNTYwIn0sInN0YW5kYXJkIjp7InZlcnNpb25JZCI6IjVjODVlODMyLWYwMzAtNDhjZC05ODYwLWI3Mjc3MzMyOGFlMCIsInNoYTI1NiI6IjY0NTlmMGY3ODNkNGRiMmY5MDBmMmM0NGQxMzQwYWE5OGVmN2JhMWM2OTI3MDM1OGUwZTg0NzA0Y2EzYTUyZDQiLCJhcnRpZmFjdElkIjoiYzc0ZGY4MjYtYTNjMS00Y2M1LWE5ZjItZWNiNzQ1YjU2NTZmIn19fX0sInBlcnNpc3RlZCI6eyJpZCI6Ijc3YzE4NTA1LWFiMjktNGY3Yi05NGY5LWQ4Mjg3YTFhNjZiZCIsImF1dGhvcktpbmQiOiJhZ2VudCIsImF1dGhvcklkIjoiYWdlbnQtY2hhdC1yZWFkLWUyZS1kZWVwIiwiYWdlbnRJZCI6ImFnZW50LWNoYXQtcmVhZC1lMmUtZGVlcCIsInRleHQiOiJEb2N1bWVudCByZXZpZXcgZHJhZnQgdHJfYjY0MTBmOWMtZGRiMy00NTczLTgyMDItMTZkMmUwZDMwN2M2LiBQZW5kaW5nIHJldmlldy4gcmV2aWV3ZXIgTDE6IHJldmlld2VyIG11c3Qgc2lnbiBkYXRlIEwyOiBSZXF1aXJlZCBleGFjdCB0ZXh0IGFic2VudCBmcm9tIHRoZSBzcGVjaWZpZWQgYmxvY2suIFNuYXBzaG90IGF0IHRpbWUgb2YgcmVhZC4iLCJjbGllbnRNZXNzYWdlSWQiOm51bGwsImFnZW50UnVuSWQiOiJjYjY3MDBmMi1jMGQzLTQ4MDgtYmU0MC1kYmM3ODFiOWQxMGMiLCJyZXBseVRvTWVzc2FnZUlkIjoiYzIwYzgzN2QtZTBjNC00ODQ3LWJjYmMtYTBkZTVlYmM0OTJhIiwiY3JlYXRlZEF0IjoiMjAyNi0xMS0zMFQxMDoxMjowOS40ODlaIn0sInN0YWxlUmVzdWx0Ijp7InN0YXR1cyI6InVuYXZhaWxhYmxlIn0sImZvcmVpZ24iOnsic3RhdHVzIjoidW5hdmFpbGFibGUifSwib3V0c2lkZXJTdGF0dXMiOjQwNH0="
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/workspace/workspacex/apps/web/test-results/work-stack-r100/work-stack-document-review-0140c-s-stale-or-foreign-receipts-chat-read/trace.zip"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "473b83a254c5ec9999d0-c0212c1ad26bfbb80f5d",
+          "file": "work-stack-document-review-draft-browser.spec.ts",
+          "line": 37,
+          "column": 5
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-11-30T10:08:52.971Z",
+    "duration": 236909.50400000002,
+    "expected": 1,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}

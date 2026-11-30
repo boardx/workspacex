@@ -1,0 +1,9 @@
+
+> @repo/api@0.0.0 typecheck /workspace/workspacex/apps/api
+> tsc --noEmit
+
+scripts/loopback-deep-agent-provider.ts(1691,13): error TS2451: Cannot redeclare block-scoped variable 'decisionScreenDraft'.
+scripts/loopback-deep-agent-provider.ts(1707,13): error TS2451: Cannot redeclare block-scoped variable 'decisionScreenDraft'.
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL  @repo/api@0.0.0 typecheck: `tsc --noEmit`
+Exit status 2

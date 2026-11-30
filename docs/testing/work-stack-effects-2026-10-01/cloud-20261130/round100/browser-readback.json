@@ -1,0 +1,73 @@
+{
+  "threadId": "thr-d15bcb63-c669-4812-b306-bded079fca2e",
+  "receipt": {
+    "status": "read",
+    "receipt": {
+      "trialRunId": "tr_b6410f9c-ddb3-4573-8202-16d2e0d307c6",
+      "versionId": "skill-version-917a13b4-f0b1-4a42-bd80-a1e4c57bde60",
+      "expectedSha256": "63f469c8b77168552c050ab27b99e67029940ce94b7ba0f56f266c52e4f05622"
+    },
+    "draft": {
+      "scope": "exact-text-criteria-only",
+      "artifactVersionId": "c871b0ec-f341-4acb-a21d-941ae381a3e8",
+      "contentHash": "317e710170beb4614239c79b13abff99026a08c91e076ac8f1457e8c7d059d52",
+      "reviewStandard": {
+        "standardId": "review-checklist",
+        "standardVersion": "1"
+      },
+      "parseCoverage": 1,
+      "notReviewed": [],
+      "criteria": [
+        {
+          "criterionId": "reviewer",
+          "status": "met",
+          "anchor": {
+            "blockId": "L1",
+            "quote": "reviewer must sign"
+          }
+        },
+        {
+          "criterionId": "date",
+          "status": "not-met",
+          "anchor": {
+            "blockId": "L2",
+            "quote": "",
+            "absenceNote": "Required exact text absent from the specified block."
+          }
+        }
+      ],
+      "status": "pending-review",
+      "sources": {
+        "projectId": "project-chat-read-e2e-restructure",
+        "document": {
+          "versionId": "c871b0ec-f341-4acb-a21d-941ae381a3e8",
+          "sha256": "01b203acaf6dd5957bdde418f283e479d2869ca0815138c0b4391fc351e2c238",
+          "artifactId": "2557a3a0-359e-4a40-8481-accc9a5ef560"
+        },
+        "standard": {
+          "versionId": "5c85e832-f030-48cd-9860-b72773328ae0",
+          "sha256": "6459f0f783d4db2f900f2c44d1340aa98ef7ba1c69270358e0e84704ca3a52d4",
+          "artifactId": "c74df826-a3c1-4cc5-a9f2-ecb745b5656f"
+        }
+      }
+    }
+  },
+  "persisted": {
+    "id": "77c18505-ab29-4f7b-94f9-d8287a1a66bd",
+    "authorKind": "agent",
+    "authorId": "agent-chat-read-e2e-deep",
+    "agentId": "agent-chat-read-e2e-deep",
+    "text": "Document review draft tr_b6410f9c-ddb3-4573-8202-16d2e0d307c6. Pending review. reviewer L1: reviewer must sign date L2: Required exact text absent from the specified block. Snapshot at time of read.",
+    "clientMessageId": null,
+    "agentRunId": "cb6700f2-c0d3-4808-be40-dbc781b9d10c",
+    "replyToMessageId": "c20c837d-e0c4-4847-bcbc-a0de5ebc492a",
+    "createdAt": "2026-11-30T10:12:09.489Z"
+  },
+  "staleResult": {
+    "status": "unavailable"
+  },
+  "foreign": {
+    "status": "unavailable"
+  },
+  "outsiderStatus": 404
+}
