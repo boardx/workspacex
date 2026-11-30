@@ -1,6 +1,6 @@
 # Work Stack 运行效果测试与修复 Backlog
 
-当前执行目标与持续循环见[GOAL-64](#goal-64)，最新云端证据见 [R93](#r93)。早期320实体/60工程角色口径保留为历史记录，不代替原始64角色验收。
+当前执行目标与持续循环见[GOAL-64](#goal-64)，最新云端证据见 [R94](#r94)。早期320实体/60工程角色口径保留为历史记录，不代替原始64角色验收。
 
 关联：[Issue #4862](https://github.com/boardx/workspacex/issues/4862)。统一交付：[PR #4867](https://github.com/boardx/workspacex/pull/4867)。基线 `68e1146c3`。
 
@@ -1702,4 +1702,14 @@ R84 基线 `5bb4a6237`，冻结 `57367bfd15be0f3b1aa94585352b9fd9eb6b5874`。以
 - 正常普通成员试跑读取本人保存的精确 S012 3.0.0 试跑凭证，重查项目、授权、预算和风险文件头版本与摘要；风险记录必须引用该预算产物摘要及已通过预算的选项。状态为 `pending-evidence-review`，区分各方案有未评观察或缺观察，风险在两种情况下均为 unknown。没有正式 S171 报告时保留 blocker，不能把预算通过变成低风险、推荐、风险评估 ID 或 W009 下一阶段。
 - 至少一版可编译仍 **39/200（19.5%）**，全版本 29 全部可编译、56 含无效旧版、115 缺包。该隔离预备版 G0–G2 通过（无匹配正式套件样本），G3/G4 未过，G5 未进入独立比较。数字人开发 **64/64**、受控正向 **60/64**、正式 **0/64**，Skills 正式 **0/200**。本轮未新增 Chat 验收；W055 负责人确认仍停等。
 - `pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash <证据目录>/runtime.sh` **1/1**、退出 0。普通成员真实 HTTP、隔离 PG/MinIO 与本地包脚本沙箱；一次 S012 保存、一次风险准备正向、一次运行期间源升版，共 3 次本地沙箱、0 模型调用。正向落盘并重读；项目外、已淘汰方案、错预算产物摘要、请求自带审查报告均 404，升版导致 `DEPENDENCY_UNAVAILABLE` 且无对象/产物。包检查退出 0，全量扫描及正式资格检查退出 1。下一步仅在真实同实例 S171 报告可用后研究正式 S010 对接，否则继续其他独立技能。 [回执](cloud-20261130/round93/runtime-receipt.json) · [隔离日志](cloud-20261130/round93/runtime.log) · [库存](cloud-20261130/round93/schema-inventory.json) · [门禁](cloud-20261130/round93/gates.json)
+- API TypeScript 退出 0；隔离服务已清理。
+
+<a id="r94"></a>
+
+## R94 · D007/W002 的 S017 决议门
+
+- 基线 `b9cad7dbe`，冻结 `e9d632dc4`。核实 W009 默认图在阶段执行抛 `ContentExecutorNotConfiguredError`（`apps/api/src/infrastructure/workflow/work-content-graphs.ts`），无同实例 W009/S171 专业阶段回执可供 S010 读取。需要原生执行器按 W009 谱系保存获授权的 S171 appraise 精确报告及上游目录证据；保留 R93，未重复跑风险预览或接受自报评审。
+- 转入 D007/W002 旧合约错误的 **S017 2.0.0**（`work-task-gates@0.1.0`）。原 work-product/work-research 两份旧版保留。本候选实现结构化合成 S006@2 承诺的决议门：被取代及被拒绝条目排除，待决定/有条件保留并显示需要确认，保留证据段与原时间措辞；悬空决议关联拒绝。范围限 T5 门控，未读真实 S006 会议纪要、解析日期、委派负责人、建卡或接入 W002。
+- 200 项扫描中至少一版可编译 **39→40/200（20%）**；全部版本口径为 **29/200** 全部可编译、**56** 含无效旧版、**115** 缺包。S017 2.0.0 通过 G0–G2（无正式套件样本），G3/G4 缺匹配凭据，G5 未进入比较。数字人开发 **64/64**、受控正向 **60/64**、正式 **0/64**，Skills 正式 **0/200**，本轮无新增 Chat 验收。
+- `pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash <证据目录>/runtime.sh` 退出 0（2/2）。真实成员 HTTP/PG/MinIO、本地包脚本沙箱，受控生成器。正向保存并重读一致，其他成员 404；悬空决议在沙箱重试后失败且未产出文件。包检查退出 0，200 项扫描和正式门禁均退出 1。下一步优先把 S017 输入绑定到获授权、版本固定的真实 S006@2 持久化来源，再验证 W002 的人工门。 [运行回执](cloud-20261130/round94/runtime-valid.json) · [日志](cloud-20261130/round94/runtime.log) · [库存](cloud-20261130/round94/schema-inventory.json) · [门禁](cloud-20261130/round94/gates.json)
 - API TypeScript 退出 0；隔离服务已清理。

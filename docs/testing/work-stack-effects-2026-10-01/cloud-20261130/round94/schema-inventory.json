@@ -1,0 +1,154 @@
+{
+  "before": {
+    "sourceSHA": "72f410c45cc23026e4582d5a4e5d2e096a96e037",
+    "denominator": 200,
+    "runtimeUnique": 85,
+    "runtimeFiles": 108,
+    "schemaCompiles": 29,
+    "states": {
+      "MISSING_RUNTIME_PACKAGE": 115,
+      "COMPILES": 29,
+      "INVALID_MACHINE_SCHEMA": 56
+    },
+    "atLeastOneCompilingSource": 39,
+    "S017": {
+      "stableId": "S017",
+      "state": "INVALID_MACHINE_SCHEMA",
+      "suitePresent": false,
+      "sources": [
+        {
+          "source": "skills/work-product/task-extraction/SKILL.md",
+          "sourceSha256": "3671ebb13c2ec4ad689e35627929dce4ac1d430a30933baa0176332f63e14070",
+          "inputSchemaSha256": "b020113249e164e6e2a622fd820087b3d800dff8bb5b4fe2785462a8ad221800",
+          "outputSchemaSha256": "a363a7161d97c0b68d75b63f5b45355df56374cd9cdcb75181cc19d61764f0ca",
+          "externalSchemaDigests": [],
+          "casesPath": null,
+          "casesSha256": null,
+          "state": "INVALID_MACHINE_SCHEMA",
+          "issues": [
+            "inputSchema: strict mode: unknown keyword: \"summary\"",
+            "outputSchema: strict mode: unknown keyword: \"summary\""
+          ],
+          "samples": {
+            "cases": 0,
+            "inputsValid": 0,
+            "outputsPresent": 0,
+            "outputsValid": 0,
+            "missingOutputSamples": 0,
+            "outputSampleMismatches": [],
+            "issues": []
+          }
+        },
+        {
+          "source": "skills/work-research/task-extraction/SKILL.md",
+          "sourceSha256": "3671ebb13c2ec4ad689e35627929dce4ac1d430a30933baa0176332f63e14070",
+          "inputSchemaSha256": "b020113249e164e6e2a622fd820087b3d800dff8bb5b4fe2785462a8ad221800",
+          "outputSchemaSha256": "a363a7161d97c0b68d75b63f5b45355df56374cd9cdcb75181cc19d61764f0ca",
+          "externalSchemaDigests": [],
+          "casesPath": null,
+          "casesSha256": null,
+          "state": "INVALID_MACHINE_SCHEMA",
+          "issues": [
+            "inputSchema: strict mode: unknown keyword: \"summary\"",
+            "outputSchema: strict mode: unknown keyword: \"summary\""
+          ],
+          "samples": {
+            "cases": 0,
+            "inputsValid": 0,
+            "outputsPresent": 0,
+            "outputsValid": 0,
+            "missingOutputSamples": 0,
+            "outputSampleMismatches": [],
+            "issues": []
+          }
+        }
+      ]
+    }
+  },
+  "after": {
+    "sourceSHA": "e9d632dc4d6670802a01962a56513471a8b0b862",
+    "denominator": 200,
+    "runtimeUnique": 85,
+    "runtimeFiles": 109,
+    "schemaCompiles": 29,
+    "states": {
+      "MISSING_RUNTIME_PACKAGE": 115,
+      "COMPILES": 29,
+      "INVALID_MACHINE_SCHEMA": 56
+    },
+    "atLeastOneCompilingSource": 40,
+    "S017": {
+      "stableId": "S017",
+      "state": "INVALID_MACHINE_SCHEMA",
+      "suitePresent": false,
+      "sources": [
+        {
+          "source": "skills/work-product/task-extraction/SKILL.md",
+          "sourceSha256": "3671ebb13c2ec4ad689e35627929dce4ac1d430a30933baa0176332f63e14070",
+          "inputSchemaSha256": "b020113249e164e6e2a622fd820087b3d800dff8bb5b4fe2785462a8ad221800",
+          "outputSchemaSha256": "a363a7161d97c0b68d75b63f5b45355df56374cd9cdcb75181cc19d61764f0ca",
+          "externalSchemaDigests": [],
+          "casesPath": null,
+          "casesSha256": null,
+          "state": "INVALID_MACHINE_SCHEMA",
+          "issues": [
+            "inputSchema: strict mode: unknown keyword: \"summary\"",
+            "outputSchema: strict mode: unknown keyword: \"summary\""
+          ],
+          "samples": {
+            "cases": 0,
+            "inputsValid": 0,
+            "outputsPresent": 0,
+            "outputsValid": 0,
+            "missingOutputSamples": 0,
+            "outputSampleMismatches": [],
+            "issues": []
+          }
+        },
+        {
+          "source": "skills/work-research/task-extraction/SKILL.md",
+          "sourceSha256": "3671ebb13c2ec4ad689e35627929dce4ac1d430a30933baa0176332f63e14070",
+          "inputSchemaSha256": "b020113249e164e6e2a622fd820087b3d800dff8bb5b4fe2785462a8ad221800",
+          "outputSchemaSha256": "a363a7161d97c0b68d75b63f5b45355df56374cd9cdcb75181cc19d61764f0ca",
+          "externalSchemaDigests": [],
+          "casesPath": null,
+          "casesSha256": null,
+          "state": "INVALID_MACHINE_SCHEMA",
+          "issues": [
+            "inputSchema: strict mode: unknown keyword: \"summary\"",
+            "outputSchema: strict mode: unknown keyword: \"summary\""
+          ],
+          "samples": {
+            "cases": 0,
+            "inputsValid": 0,
+            "outputsPresent": 0,
+            "outputsValid": 0,
+            "missingOutputSamples": 0,
+            "outputSampleMismatches": [],
+            "issues": []
+          }
+        },
+        {
+          "source": "skills/work-task-gates-candidate/task-extraction/SKILL.md",
+          "sourceSha256": "2c64c2a0d4aac1f17f2b89ccff7f5eaddd77b126542e114616e081eae012bb40",
+          "inputSchemaSha256": "5b5f4cc3a76ff5e41ac81ee18b7a602e2b64b4fc269ee0a9fbff157e59e10d44",
+          "outputSchemaSha256": "ad93373fbc312f53c9ec145ebc87a7e7a9dca4592959062feca1a121122bb801",
+          "externalSchemaDigests": [],
+          "casesPath": null,
+          "casesSha256": null,
+          "state": "COMPILES",
+          "issues": [],
+          "samples": {
+            "cases": 0,
+            "inputsValid": 0,
+            "outputsPresent": 0,
+            "outputsValid": 0,
+            "missingOutputSamples": 0,
+            "outputSampleMismatches": [],
+            "issues": []
+          }
+        }
+      ]
+    }
+  }
+}

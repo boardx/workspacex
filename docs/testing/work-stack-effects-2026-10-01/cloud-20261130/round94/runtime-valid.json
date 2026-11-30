@@ -1,0 +1,91 @@
+{
+  "versionId": "skill-version-58faa345-c126-4f10-9b5d-c7cc19ea0aec",
+  "methodDigest": "0ce23ef42caf48fb7c87ecd546aafc4ce604b9b47d89a619f69fc6a6a5b2d327",
+  "asyncTaskId": "tr_3caa67ff-b383-49d9-8647-7b5ad64426ae",
+  "output": {
+    "scope": "decision-gates-only",
+    "candidates": [
+      {
+        "candidateId": "new",
+        "evidenceId": "segment-new",
+        "deliverable": "Deliver new",
+        "relatedDecisionId": "d2",
+        "dueAsStated": "next Wednesday",
+        "decisionGate": "clear",
+        "requiresConfirmation": false,
+        "precondition": null,
+        "reviveWhen": null
+      },
+      {
+        "candidateId": "waiting",
+        "evidenceId": "segment-waiting",
+        "deliverable": "Deliver waiting",
+        "relatedDecisionId": "d4",
+        "dueAsStated": null,
+        "decisionGate": "awaiting-decision",
+        "requiresConfirmation": true,
+        "precondition": null,
+        "reviveWhen": null
+      },
+      {
+        "candidateId": "conditional",
+        "evidenceId": "segment-conditional",
+        "deliverable": "Deliver conditional",
+        "relatedDecisionId": "d5",
+        "dueAsStated": null,
+        "decisionGate": "awaiting-condition",
+        "requiresConfirmation": true,
+        "precondition": "After inventory sign-off",
+        "reviveWhen": null
+      },
+      {
+        "candidateId": "free",
+        "evidenceId": "segment-free",
+        "deliverable": "Deliver free",
+        "dueAsStated": null,
+        "decisionGate": "not-linked",
+        "requiresConfirmation": false,
+        "precondition": null,
+        "reviveWhen": null
+      }
+    ],
+    "excluded": [
+      {
+        "candidateId": "old",
+        "evidenceId": "segment-old",
+        "reason": "decision-superseded",
+        "supersededBy": "d2"
+      },
+      {
+        "candidateId": "refused",
+        "evidenceId": "segment-refused",
+        "reason": "decision-rejected",
+        "supersededBy": null
+      }
+    ]
+  },
+  "readback": {
+    "trialRunId": "tr_3caa67ff-b383-49d9-8647-7b5ad64426ae",
+    "status": "succeeded",
+    "trialRun": {
+      "trialRunId": "tr_3caa67ff-b383-49d9-8647-7b5ad64426ae",
+      "versionId": "skill-version-58faa345-c126-4f10-9b5d-c7cc19ea0aec",
+      "input": "{\"syntheticOnly\":true,\"mode\":\"meeting-commitments\",\"upstreamSchemaVersion\":\"S006@2\",\"decisions\":[{\"decisionId\":\"d1\",\"state\":\"confirmed\"},{\"decisionId\":\"d2\",\"state\":\"reversed\",\"supersedes\":\"d1\"},{\"decisionId\":\"d3\",\"state\":\"rejected\"},{\"decisionId\":\"d4\",\"state\":\"proposed\"},{\"decisionId\":\"d5\",\"state\":\"conditional\",\"condition\":\"After inventory sign-off\"}],\"commitments\":[{\"candidateId\":\"old\",\"evidenceId\":\"segment-old\",\"deliverable\":\"Deliver old\",\"relatedDecisionId\":\"d1\",\"dueAsStated\":null},{\"candidateId\":\"new\",\"evidenceId\":\"segment-new\",\"deliverable\":\"Deliver new\",\"relatedDecisionId\":\"d2\",\"dueAsStated\":\"next Wednesday\"},{\"candidateId\":\"refused\",\"evidenceId\":\"segment-refused\",\"deliverable\":\"Deliver refused\",\"relatedDecisionId\":\"d3\",\"dueAsStated\":null},{\"candidateId\":\"waiting\",\"evidenceId\":\"segment-waiting\",\"deliverable\":\"Deliver waiting\",\"relatedDecisionId\":\"d4\",\"dueAsStated\":null},{\"candidateId\":\"conditional\",\"evidenceId\":\"segment-conditional\",\"deliverable\":\"Deliver conditional\",\"relatedDecisionId\":\"d5\",\"dueAsStated\":null},{\"candidateId\":\"free\",\"evidenceId\":\"segment-free\",\"deliverable\":\"Deliver free\",\"dueAsStated\":null}]}",
+      "output": "```run_script\nconst fs = require('node:fs'), path = require('node:path');\nconst method = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/gate.cjs'));\nconst result = method.gate({\"syntheticOnly\":true,\"mode\":\"meeting-commitments\",\"upstreamSchemaVersion\":\"S006@2\",\"decisions\":[{\"decisionId\":\"d1\",\"state\":\"confirmed\"},{\"decisionId\":\"d2\",\"state\":\"reversed\",\"supersedes\":\"d1\"},{\"decisionId\":\"d3\",\"state\":\"rejected\"},{\"decisionId\":\"d4\",\"state\":\"proposed\"},{\"decisionId\":\"d5\",\"state\":\"conditional\",\"condition\":\"After inventory sign-off\"}],\"commitments\":[{\"candidateId\":\"old\",\"evidenceId\":\"segment-old\",\"deliverable\":\"Deliver old\",\"relatedDecisionId\":\"d1\",\"dueAsStated\":null},{\"candidateId\":\"new\",\"evidenceId\":\"segment-new\",\"deliverable\":\"Deliver new\",\"relatedDecisionId\":\"d2\",\"dueAsStated\":\"next Wednesday\"},{\"candidateId\":\"refused\",\"evidenceId\":\"segment-refused\",\"deliverable\":\"Deliver refused\",\"relatedDecisionId\":\"d3\",\"dueAsStated\":null},{\"candidateId\":\"waiting\",\"evidenceId\":\"segment-waiting\",\"deliverable\":\"Deliver waiting\",\"relatedDecisionId\":\"d4\",\"dueAsStated\":null},{\"candidateId\":\"conditional\",\"evidenceId\":\"segment-conditional\",\"deliverable\":\"Deliver conditional\",\"relatedDecisionId\":\"d5\",\"dueAsStated\":null},{\"candidateId\":\"free\",\"evidenceId\":\"segment-free\",\"deliverable\":\"Deliver free\",\"dueAsStated\":null}]});\nfs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'task-gates.json'), JSON.stringify(result));\n```",
+      "durationMs": 62,
+      "tokens": 0,
+      "hitDataScope": [],
+      "artifacts": [
+        {
+          "name": "task-gates.json",
+          "mime": "application/octet-stream",
+          "sizeBytes": 1185,
+          "objectKey": "skill-trial-runs/tr_3caa67ff-b383-49d9-8647-7b5ad64426ae/task-gates.json"
+        }
+      ],
+      "attempts": 1
+    },
+    "failure": null
+  },
+  "sha256": "198508941dccecc929e1ccbafcdfb03bbbd3f0ae3aa2fd20f54ffd75421b499a"
+}
