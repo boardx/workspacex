@@ -1,0 +1,85 @@
+[stack-admission] load1=1.86 cores=5 perCore=0.37 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx2yz7mu-d8e03305-a867fd9db18c db=wsx_a867fd9db18c164b98eb compose=wsx-a867fd9db18c164b98eb pg=20421 redis=21421 api=24421 web=25421 sandbox=26421 model=27421 deep-agent=28421 asr=29421 vision=30421 loopback-sandbox=31421 mail=19421
+ Network wsx-a867fd9db18c164b98eb_default  Creating
+ Network wsx-a867fd9db18c164b98eb_default  Created
+ Container wsx-a867fd9db18c164b98eb-redis-1  Creating
+ Container wsx-a867fd9db18c164b98eb-postgres-1  Creating
+ Container wsx-a867fd9db18c164b98eb-minio-1  Creating
+ Container wsx-a867fd9db18c164b98eb-minio-1  Created
+ Container wsx-a867fd9db18c164b98eb-redis-1  Created
+ Container wsx-a867fd9db18c164b98eb-postgres-1  Created
+ Container wsx-a867fd9db18c164b98eb-postgres-1  Starting
+ Container wsx-a867fd9db18c164b98eb-redis-1  Starting
+ Container wsx-a867fd9db18c164b98eb-minio-1  Starting
+ Container wsx-a867fd9db18c164b98eb-minio-1  Started
+ Container wsx-a867fd9db18c164b98eb-redis-1  Started
+ Container wsx-a867fd9db18c164b98eb-postgres-1  Started
+ Container wsx-a867fd9db18c164b98eb-redis-1  Waiting
+ Container wsx-a867fd9db18c164b98eb-postgres-1  Waiting
+ Container wsx-a867fd9db18c164b98eb-minio-1  Waiting
+ Container wsx-a867fd9db18c164b98eb-redis-1  Healthy
+ Container wsx-a867fd9db18c164b98eb-minio-1  Healthy
+ Container wsx-a867fd9db18c164b98eb-postgres-1  Healthy
+[WebServer] (node:926101) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:926133) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:926149) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:926162) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:926174) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:926190) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:926203) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:926218) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:926253) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:926266) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:926278) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:926294) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:926336) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:926348) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:926364) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:926488) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:926501) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:926517) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:926717) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:926730) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:926746) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:927130) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:927147) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[chat-route-warmup] compiling /api/copilotkit/info
+[WebServer] (node:927414) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[chat-route-warmup] compiling /chat
+[chat-route-warmup-diagnostic] {"kind":"chat-warmup-failure-v1","errorType":"TypeError","errorCode":"UND_ERR_SOCKET"}
+
+undefined
+/workspace/workspacex/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 130: playwright test --config playwright.work-stack-r76.config.ts
+[timing] bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round76/browser.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：1m22s
+  清理：1s
+  总计：1m23s

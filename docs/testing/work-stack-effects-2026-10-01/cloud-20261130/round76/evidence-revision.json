@@ -1,0 +1,302 @@
+{
+  "result": {
+    "scope": "W055_READ_ONLY_INPUT_QUALITY_NOT_WORKFLOW_ADMISSION",
+    "processKey": "review",
+    "mode": "diagnose_and_plan",
+    "sources": [
+      {
+        "ref": "artifact-version:0de60e8f-fc7c-4279-ab8f-88e75196612e",
+        "declaredKind": "policy-doc",
+        "versionId": "0de60e8f-fc7c-4279-ab8f-88e75196612e",
+        "artifactId": "bb73cceb-1542-471b-8838-78ff98db7154",
+        "contentHash": "fc2099809d458caa01907a2061757d0eef8289146fef1698a9158cc5f2b30fdb",
+        "sizeBytes": 33
+      }
+    ],
+    "issues": [
+      "PROCESS_OWNER_BINDING_UNRESOLVED",
+      "POLICY_REFERENCE_NOT_RESOLVED",
+      "NO_OBSERVATIONAL_SOURCE_DECLARED"
+    ],
+    "ownerBindingVerified": false,
+    "observationVerified": false,
+    "workflowReady": false,
+    "writes": false
+  },
+  "withObservation": {
+    "scope": "W055_READ_ONLY_INPUT_QUALITY_NOT_WORKFLOW_ADMISSION",
+    "processKey": "review",
+    "mode": "diagnose_and_plan",
+    "sources": [
+      {
+        "ref": "artifact-version:0de60e8f-fc7c-4279-ab8f-88e75196612e",
+        "declaredKind": "policy-doc",
+        "versionId": "0de60e8f-fc7c-4279-ab8f-88e75196612e",
+        "artifactId": "bb73cceb-1542-471b-8838-78ff98db7154",
+        "contentHash": "fc2099809d458caa01907a2061757d0eef8289146fef1698a9158cc5f2b30fdb",
+        "sizeBytes": 33
+      },
+      {
+        "ref": "artifact-version:cf378e88-7f32-493d-ba4c-91ebb6a3a217",
+        "declaredKind": "event-log",
+        "versionId": "cf378e88-7f32-493d-ba4c-91ebb6a3a217",
+        "artifactId": "0c652c83-d317-4db9-826a-2d4b12b0b4b3",
+        "contentHash": "b9de842956b50f75da9c4d5e62c4db976b8c74ab7fe731ea73fdb97b5f2f322a",
+        "sizeBytes": 30
+      }
+    ],
+    "issues": [
+      "PROCESS_OWNER_BINDING_UNRESOLVED",
+      "POLICY_REFERENCE_NOT_RESOLVED"
+    ],
+    "ownerBindingVerified": false,
+    "observationVerified": false,
+    "workflowReady": false,
+    "writes": false
+  },
+  "denials": [
+    {
+      "name": "project outsider",
+      "status": 404,
+      "body": {
+        "error": "not_found",
+        "traceId": "fb9e6a9b-efcf-4829-a017-fe55cf55482d"
+      }
+    },
+    {
+      "name": "same member, different project",
+      "status": 404,
+      "body": {
+        "error": "not_found",
+        "traceId": "830e88f4-b8c3-48ac-bdb6-9df556fef9b0"
+      }
+    },
+    {
+      "name": "unknown version",
+      "status": 404,
+      "body": {
+        "error": "not_found",
+        "traceId": "358ab8ac-e0b2-439a-80d3-9487e3f23300"
+      }
+    },
+    {
+      "name": "outsider with empty evidence",
+      "status": 404,
+      "body": {
+        "error": "not_found",
+        "traceId": "c9ef15d6-94a5-4a95-91a7-3e77bef75015"
+      }
+    }
+  ],
+  "before": {
+    "versions": 2,
+    "workflows": 0,
+    "tasks": 0
+  },
+  "after": {
+    "versions": 2,
+    "workflows": 0,
+    "tasks": 0
+  },
+  "missing": {
+    "status": "read",
+    "result": {
+      "scope": "W055_READ_ONLY_INPUT_QUALITY_NOT_WORKFLOW_ADMISSION",
+      "processKey": "review",
+      "mode": "diagnose_and_plan",
+      "sources": [
+        {
+          "ref": "artifact-version:0de60e8f-fc7c-4279-ab8f-88e75196612e",
+          "declaredKind": "policy-doc",
+          "versionId": "0de60e8f-fc7c-4279-ab8f-88e75196612e",
+          "artifactId": "bb73cceb-1542-471b-8838-78ff98db7154",
+          "contentHash": "fc2099809d458caa01907a2061757d0eef8289146fef1698a9158cc5f2b30fdb",
+          "sizeBytes": 33
+        }
+      ],
+      "issues": [
+        "PROCESS_OWNER_BINDING_UNRESOLVED",
+        "POLICY_REFERENCE_NOT_RESOLVED",
+        "NO_OBSERVATIONAL_SOURCE_DECLARED"
+      ],
+      "ownerBindingVerified": false,
+      "observationVerified": false,
+      "workflowReady": false,
+      "writes": false
+    },
+    "preview": {
+      "status": "blocked",
+      "evidence": "missing",
+      "blockedAt": "intake",
+      "nextReview": "confirm-owner-and-policy",
+      "sha256": "c584ce7c8c7988210da67f3d4e4e11072cd0839854660704b57817cbeb3efe90"
+    }
+  },
+  "complete": {
+    "status": "read",
+    "result": {
+      "scope": "W055_READ_ONLY_INPUT_QUALITY_NOT_WORKFLOW_ADMISSION",
+      "processKey": "review",
+      "mode": "diagnose_and_plan",
+      "sources": [
+        {
+          "ref": "artifact-version:0de60e8f-fc7c-4279-ab8f-88e75196612e",
+          "declaredKind": "policy-doc",
+          "versionId": "0de60e8f-fc7c-4279-ab8f-88e75196612e",
+          "artifactId": "bb73cceb-1542-471b-8838-78ff98db7154",
+          "contentHash": "fc2099809d458caa01907a2061757d0eef8289146fef1698a9158cc5f2b30fdb",
+          "sizeBytes": 33
+        },
+        {
+          "ref": "artifact-version:cf378e88-7f32-493d-ba4c-91ebb6a3a217",
+          "declaredKind": "event-log",
+          "versionId": "cf378e88-7f32-493d-ba4c-91ebb6a3a217",
+          "artifactId": "0c652c83-d317-4db9-826a-2d4b12b0b4b3",
+          "contentHash": "b9de842956b50f75da9c4d5e62c4db976b8c74ab7fe731ea73fdb97b5f2f322a",
+          "sizeBytes": 30
+        }
+      ],
+      "issues": [
+        "PROCESS_OWNER_BINDING_UNRESOLVED",
+        "POLICY_REFERENCE_NOT_RESOLVED"
+      ],
+      "ownerBindingVerified": false,
+      "observationVerified": false,
+      "workflowReady": false,
+      "writes": false
+    },
+    "preview": {
+      "status": "blocked",
+      "evidence": "declared-unverified",
+      "blockedAt": "intake",
+      "nextReview": "confirm-owner-and-policy",
+      "sha256": "61e7f53ac2d6cc52153a607d0f6fcf09aa8acb34281e5e39f22b29c99499e5b2"
+    }
+  },
+  "stale": {
+    "status": "stale"
+  },
+  "refreshed": {
+    "status": "read",
+    "result": {
+      "scope": "W055_READ_ONLY_INPUT_QUALITY_NOT_WORKFLOW_ADMISSION",
+      "processKey": "review",
+      "mode": "diagnose_and_plan",
+      "sources": [
+        {
+          "ref": "artifact-version:0de60e8f-fc7c-4279-ab8f-88e75196612e",
+          "declaredKind": "policy-doc",
+          "versionId": "0de60e8f-fc7c-4279-ab8f-88e75196612e",
+          "artifactId": "bb73cceb-1542-471b-8838-78ff98db7154",
+          "contentHash": "fc2099809d458caa01907a2061757d0eef8289146fef1698a9158cc5f2b30fdb",
+          "sizeBytes": 33
+        },
+        {
+          "ref": "artifact-version:0a6f6fb0-1786-4e8f-90b3-b9e2a97281c2",
+          "declaredKind": "event-log",
+          "versionId": "0a6f6fb0-1786-4e8f-90b3-b9e2a97281c2",
+          "artifactId": "0c652c83-d317-4db9-826a-2d4b12b0b4b3",
+          "contentHash": "5409d63133e475ad3e4cd312970861b030da57b506dea3917e62d061dc1e9ac1",
+          "sizeBytes": 30
+        }
+      ],
+      "issues": [
+        "PROCESS_OWNER_BINDING_UNRESOLVED",
+        "POLICY_REFERENCE_NOT_RESOLVED"
+      ],
+      "ownerBindingVerified": false,
+      "observationVerified": false,
+      "workflowReady": false,
+      "writes": false
+    },
+    "preview": {
+      "status": "blocked",
+      "evidence": "declared-unverified",
+      "blockedAt": "intake",
+      "nextReview": "confirm-owner-and-policy",
+      "sha256": "b58c4873664aac24b509a16e5f2618e290ddb0a251c6a72786e0c88a39c3be79"
+    }
+  },
+  "afterRevision": {
+    "versions": 3,
+    "workflows": 0,
+    "tasks": 0
+  },
+  "decisionDraft": {
+    "status": "draft",
+    "draft": {
+      "status": "needs-framing",
+      "mode": "framing-first",
+      "draft": true,
+      "request": "Compare the two synthetic handoff options",
+      "options": [],
+      "criteria": [],
+      "framingGaps": [
+        "options",
+        "baseline",
+        "criteria"
+      ],
+      "ratings": [],
+      "evidenceReviewed": false,
+      "evidence": {
+        "status": "unreviewed",
+        "refs": [
+          {
+            "versionId": "cf378e88-7f32-493d-ba4c-91ebb6a3a217",
+            "sha256": "b9de842956b50f75da9c4d5e62c4db976b8c74ab7fe731ea73fdb97b5f2f322a"
+          }
+        ],
+        "bindingSha256": "2e0a40719b0afcb819f5f6e0c25ad3446d11053ad425d411e550e848038119a9"
+      },
+      "recommendation": "no-recommendation",
+      "distributionAllowed": false
+    }
+  },
+  "decisionDenials": {
+    "shared": {
+      "status": "unavailable"
+    },
+    "outsider": {
+      "status": "unavailable"
+    },
+    "differentProject": {
+      "status": "unavailable"
+    },
+    "wrongSha": {
+      "status": "unavailable"
+    }
+  },
+  "staleDecision": {
+    "status": "stale"
+  },
+  "currentDecision": {
+    "status": "draft",
+    "draft": {
+      "status": "needs-framing",
+      "mode": "framing-first",
+      "draft": true,
+      "request": "Compare the two synthetic handoff options",
+      "options": [],
+      "criteria": [],
+      "framingGaps": [
+        "options",
+        "baseline",
+        "criteria"
+      ],
+      "ratings": [],
+      "evidenceReviewed": false,
+      "evidence": {
+        "status": "unreviewed",
+        "refs": [
+          {
+            "versionId": "0a6f6fb0-1786-4e8f-90b3-b9e2a97281c2",
+            "sha256": "5409d63133e475ad3e4cd312970861b030da57b506dea3917e62d061dc1e9ac1"
+          }
+        ],
+        "bindingSha256": "d47ef78c318a61c372af4217d809df2fb4949739edb412182702cc70881c93a3"
+      },
+      "recommendation": "no-recommendation",
+      "distributionAllowed": false
+    }
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "threadId": "thr-1fee05a0-039c-495f-a81a-1d33d3d1d440",
+  "receipt": {
+    "status": "draft",
+    "draft": {
+      "status": "needs-framing",
+      "mode": "framing-first",
+      "draft": true,
+      "request": "Compare intake options",
+      "options": [],
+      "criteria": [],
+      "framingGaps": [
+        "options",
+        "baseline",
+        "criteria"
+      ],
+      "ratings": [],
+      "evidenceReviewed": false,
+      "evidence": {
+        "status": "unreviewed",
+        "refs": [
+          {
+            "versionId": "r73-w055-synthetic-policy-v1",
+            "sha256": "3926225ed4b755ca98ed67a7e22da8ccfce81d8a3fa9561a55fde3110d482f84"
+          }
+        ],
+        "bindingSha256": "65dab65a76dd1bf7d84aee79b0bdb644dbab56ae43d205db3ebfc996d10cdf3f"
+      },
+      "recommendation": "no-recommendation",
+      "distributionAllowed": false
+    }
+  },
+  "persisted": {
+    "id": "d52fa51b-12dc-457a-b7cb-9686ff4619c9",
+    "authorKind": "agent",
+    "authorId": "agent-chat-read-e2e-deep",
+    "agentId": "agent-chat-read-e2e-deep",
+    "text": "Decision draft: Compare intake options Options: none. Criteria: none. Missing framing: options, baseline, criteria. No recommendation, evidence unreviewed. Unreviewed source versions: r73-w055-synthetic-policy-v1. Evidence binding 65dab65a76dd1bf7d84aee79b0bdb644dbab56ae43d205db3ebfc996d10cdf3f. Not for distribution.",
+    "clientMessageId": null,
+    "agentRunId": "eb402c69-a4e6-40b7-b7cc-d63c7aaa31a9",
+    "replyToMessageId": "b0f8a53f-fd37-4e5c-96a8-bc72d799069e",
+    "createdAt": "2026-11-30T07:56:26.276Z"
+  },
+  "refused": {
+    "id": "be5e8bd0-79ad-4879-aa78-81fc908acfd2",
+    "authorKind": "agent",
+    "authorId": "agent-chat-read-e2e-deep",
+    "agentId": "agent-chat-read-e2e-deep",
+    "text": "Decision framing unavailable.",
+    "clientMessageId": null,
+    "agentRunId": "b0c92e9d-d838-4790-9856-2a946ef5a8d9",
+    "replyToMessageId": "33da5006-32d1-416e-93e0-950932d4417b",
+    "createdAt": "2026-11-30T07:56:48.080Z"
+  }
+}

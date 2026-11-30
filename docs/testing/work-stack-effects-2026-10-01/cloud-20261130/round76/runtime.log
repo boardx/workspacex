@@ -1,0 +1,52 @@
+[stack-admission] load1=0.29 cores=5 perCore=0.06 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx2yxv7q-3905235b-ce1bc9351ae3 db=wsx_ce1bc9351ae3d8f061d9 compose=wsx-ce1bc9351ae3d8f061d9 pg=20477 redis=21477 api=24477 web=25477 sandbox=26477 model=27477 deep-agent=28477 asr=29477 vision=30477 loopback-sandbox=31477 mail=19477
+ Network wsx-ce1bc9351ae3d8f061d9_default  Creating
+ Network wsx-ce1bc9351ae3d8f061d9_default  Created
+ Container wsx-ce1bc9351ae3d8f061d9-minio-1  Creating
+ Container wsx-ce1bc9351ae3d8f061d9-postgres-1  Creating
+ Container wsx-ce1bc9351ae3d8f061d9-redis-1  Creating
+ Container wsx-ce1bc9351ae3d8f061d9-redis-1  Created
+ Container wsx-ce1bc9351ae3d8f061d9-minio-1  Created
+ Container wsx-ce1bc9351ae3d8f061d9-postgres-1  Created
+ Container wsx-ce1bc9351ae3d8f061d9-minio-1  Starting
+ Container wsx-ce1bc9351ae3d8f061d9-redis-1  Starting
+ Container wsx-ce1bc9351ae3d8f061d9-postgres-1  Starting
+ Container wsx-ce1bc9351ae3d8f061d9-postgres-1  Started
+ Container wsx-ce1bc9351ae3d8f061d9-redis-1  Started
+ Container wsx-ce1bc9351ae3d8f061d9-minio-1  Started
+ Container wsx-ce1bc9351ae3d8f061d9-minio-1  Waiting
+ Container wsx-ce1bc9351ae3d8f061d9-redis-1  Waiting
+ Container wsx-ce1bc9351ae3d8f061d9-postgres-1  Waiting
+ Container wsx-ce1bc9351ae3d8f061d9-minio-1  Healthy
+ Container wsx-ce1bc9351ae3d8f061d9-redis-1  Healthy
+ Container wsx-ce1bc9351ae3d8f061d9-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_ce1bc9351ae3d8f061d9 capacity=100 current=6 required=32
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"http exception","traceId":"fb9e6a9b-efcf-4829-a017-fe55cf55482d","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at ProcessInputInspectionController.inspect (/workspace/workspacex/apps/api/src/interface/controllers/process-input-inspection.controller.ts:19:15)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"830e88f4-b8c3-48ac-bdb6-9df556fef9b0","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at ProcessInputInspectionController.inspect (/workspace/workspacex/apps/api/src/interface/controllers/process-input-inspection.controller.ts:19:15)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"358ab8ac-e0b2-439a-80d3-9487e3f23300","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at ProcessInputInspectionController.inspect (/workspace/workspacex/apps/api/src/interface/controllers/process-input-inspection.controller.ts:19:15)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"c9ef15d6-94a5-4a95-91a7-3e77bef75015","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at ProcessInputInspectionController.inspect (/workspace/workspacex/apps/api/src/interface/controllers/process-input-inspection.controller.ts:19:15)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+ ✓ tests/workflow/process-input-inspection-http.test.ts (1 test) 43002ms
+   ✓ returns a real project source inspection and rejects an unauthorized or different project 658ms
+ ✓ tests/workflow/process-input-inspector-pg.test.ts (1 test) 451ms
+   ✓ native readonly source inspection distinguishes declared evidence gaps, reopens exact versions and refuses unauthorized/revoked/malformed inputs without writes 304ms
+
+ Test Files  2 passed (2)
+      Tests  2 passed (2)
+   Start at  07:50:58
+   Duration  48.72s (transform 15.86s, setup 15ms, collect 3.76s, tests 43.45s, environment 0ms, prepare 126ms)
+
+[db-isolation] db=wsx_ce1bc9351ae3d8f061d9 peak_connections=7
+[timing] bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round76/runtime.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：1m0s
+  清理：1s
+  总计：1m1s
