@@ -1,0 +1,72 @@
+{
+  "semanticVersion": "0.6.0",
+  "versionId": "skill-version-0fa81d74-483d-4708-9f08-e8ffc7d2a801",
+  "methodDigest": "a69de4592776d4ee5ec252df2459cb8a59b0ba25b3544be938d15f7891efe191",
+  "trialId": "tr_fe21de18-1e5a-4ef9-94a5-7ee3dd65e778",
+  "output": {
+    "projectId": "p-s086-journal-124fdd32-89ca-407d-9e6c-981ed26626a8",
+    "sources": {
+      "postings": {
+        "versionId": "0fd6b948-3fc4-4eb3-bcdb-314d78a2cf1e",
+        "artifactId": "2d3d2a6f-b007-46c4-8c07-ad34ab01cfe2",
+        "sha256": "255824d39cff55270955f0ad9526d1d807433fef69bd35643296a7901e5995f9"
+      },
+      "approvals": {
+        "versionId": "4ad9de3f-a95a-4688-b3fe-799ec685acfa",
+        "artifactId": "12cb2551-a58c-48b6-9dc0-feca03a1c293",
+        "sha256": "18d49007dfc8bdae8b99897907c7cafe94e2ea8874ab7003b75e71f2decff7a1"
+      }
+    },
+    "status": "pending-review",
+    "conclusions": [
+      {
+        "entryId": "clean",
+        "status": "no-observed-exception",
+        "issues": [],
+        "approvalIds": [
+          "independent"
+        ]
+      },
+      {
+        "entryId": "late-self",
+        "status": "exception",
+        "issues": [
+          "self-approval",
+          "approved-after-posting"
+        ],
+        "approvalIds": [
+          "late"
+        ]
+      },
+      {
+        "entryId": "missing",
+        "status": "unknown",
+        "issues": [
+          "missing-approval"
+        ],
+        "approvalIds": []
+      }
+    ],
+    "approvalIdsWithoutPosting": [
+      "orphan-review"
+    ],
+    "humanDecisionRequired": true
+  },
+  "artifactSha256": "d7dbe9a44f020116c1e71e53dff29e8c790a711da8f8f888cddb327971dfc2d8",
+  "http": {
+    "opened": 200,
+    "otherRead": 404,
+    "revokedRead": 404,
+    "staleRead": 404,
+    "wrongDigest": 404,
+    "outsider": 404
+  },
+  "stale": {
+    "trialId": "tr_721a6ea6-415a-46ab-b542-09065c0926d9",
+    "failureCode": "DEPENDENCY_UNAVAILABLE",
+    "artifactCount": 0
+  },
+  "sandboxCalls": 2,
+  "modelCalls": 0,
+  "formalQualification": null
+}
