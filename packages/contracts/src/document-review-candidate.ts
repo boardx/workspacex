@@ -28,3 +28,22 @@ export const SyntheticDocumentReviewOutput = z.object({
     anchor: z.object({ blockId: id, quote: z.string().max(500), absenceNote: text.optional() }).strict(),
   }).strict()).min(1),
 }).strict();
+
+const ReviewSourceLocator = z.object({ versionId: id, sha256: hash }).strict();
+const ReviewSources = z.object({
+  projectId: id,
+  document: ReviewSourceLocator.extend({ artifactId: id }),
+  standard: ReviewSourceLocator.extend({ artifactId: id }),
+}).strict();
+
+export const DocumentReviewSourceRequest = z.object({
+  compatibility: z.literal("S014-project-review-v1"), projectId: id,
+  document: ReviewSourceLocator, standard: ReviewSourceLocator,
+}).strict();
+export const ProjectReviewStandard = standard.extend({ criteria: standard.shape.criteria.min(1) });
+export const BoundDocumentReviewInput = SyntheticDocumentReviewInput.extend({
+  reviewStandard: ProjectReviewStandard, sources: ReviewSources,
+});
+export const BoundDocumentReviewOutput = SyntheticDocumentReviewOutput.extend({
+  status: z.literal("pending-review"), sources: ReviewSources,
+});
