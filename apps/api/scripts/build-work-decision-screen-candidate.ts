@@ -22,7 +22,7 @@ if (process.argv[1] && resolve(process.argv[1]) === scriptPath) {
     const work = {
       stableId: "S012",
       evalSuiteId: "S012",
-      domain: "Data & Research",
+      domain: "Shared",
       riskClass: "medium",
       dependencies: { required: [], optional: [] },
       provenance: [{

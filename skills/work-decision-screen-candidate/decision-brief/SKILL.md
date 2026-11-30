@@ -6,7 +6,7 @@ metadata:
   work:
     stableId: S012
     evalSuiteId: S012
-    domain: Data & Research
+    domain: Shared
     riskClass: medium
     dependencies:
       required: []

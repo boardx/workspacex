@@ -44,7 +44,7 @@ afterAll(async () => {
   await resetOrgs(orgId);
 });
 
-it.each(["screened", "missing", "duplicate"])("executes exact S012 candidate (%s)", async (scenario) => {
+it.each(["screened", "missing", "currency-mismatch", "duplicate"])("executes exact S012 candidate (%s)", async (scenario) => {
   const objects = app.get<ObjectStore>(OBJECT_STORE);
   const input = SyntheticDecisionScreenInput.parse({
     syntheticOnly: true, mode: "evidence-backed", baselineOptionId: "baseline",
@@ -52,7 +52,7 @@ it.each(["screened", "missing", "duplicate"])("executes exact S012 candidate (%s
     options: [
       { optionId: "baseline", estimate: { currency: "CNY", minorUnits: 120_000_000, claimRef: "claim-baseline" } },
       { optionId: scenario === "duplicate" ? "baseline" : "option-b",
-        estimate: scenario === "missing" ? null : { currency: "CNY", minorUnits: 200_000_000, claimRef: "claim-b" } },
+        estimate: scenario === "missing" ? null : { currency: scenario === "currency-mismatch" ? "USD" : "CNY", minorUnits: 200_000_000, claimRef: "claim-b" } },
       { optionId: "option-c", estimate: { currency: "CNY", minorUnits: 260_000_000, claimRef: "claim-c" } },
     ],
   });
@@ -106,7 +106,7 @@ it.each(["screened", "missing", "duplicate"])("executes exact S012 candidate (%s
   expect(output.survivors).toEqual([
     { optionId: "baseline", constraintSatisfied: true, claimRef: "claim-baseline" },
     { optionId: "option-b", constraintSatisfied: scenario === "screened" ? true : "unknown",
-      claimRef: scenario === "screened" ? "claim-b" : null },
+      claimRef: scenario === "missing" ? null : "claim-b" },
   ]);
   expect(output.openQuestions).toEqual(scenario === "screened" ? [] : ["Provide a CNY cost estimate for option-b."]);
   const read = (user: string) => fetch(`${base}/skill-trial-runs/${asyncTaskId}`, { headers: headers(user) });
