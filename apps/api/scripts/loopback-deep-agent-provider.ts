@@ -1688,14 +1688,6 @@ const server = createServer((req, res) => {
         const record = runs.get(threadId);
         if (record) record.documentReviewDraft = result;
       }
-      const decisionScreenDraft = process.env.LOOPBACK_D001_SCREEN_BROWSER === "1"
-        ? /^D001-SCREEN (\{.*\})$/.exec(lastUserText.split("\n", 1)[0] ?? "")?.[1]
-        : undefined;
-      if (decisionScreenDraft) {
-        const result = await runDecisionScreenDraftScenario(parsed, threadId, JSON.parse(decisionScreenDraft));
-        const record = runs.get(threadId);
-        if (record) record.decisionScreenDraft = result;
-      }
       const taskGatesDraft = process.env.LOOPBACK_W002_TASK_GATES_BROWSER === "1"
         ? /^W002-TASK-GATES (\{.*\})$/.exec(lastUserText.split("\n", 1)[0] ?? "")?.[1]
         : undefined;
