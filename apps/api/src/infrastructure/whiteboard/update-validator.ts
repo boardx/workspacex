@@ -1,6 +1,8 @@
 import { Worker } from 'node:worker_threads';
 import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
 import { WhiteboardCommandBatch, type WhiteboardCommand, type WhiteboardObject } from '@repo/contracts/whiteboard-document';
 import { WHITEBOARD_SYNC } from '@repo/contracts/whiteboard-sync';
 import { WHITEBOARD_UPDATE_LIMITS } from '@repo/whiteboard-core';
@@ -58,6 +60,33 @@ export class WhiteboardValidationQueue {
   }
 }
 const admission = new WhiteboardValidationQueue();
+const workerEntry = new URL('./update-validator-worker.ts', import.meta.url);
+let workerProgram: Promise<string | undefined> | undefined;
+
+function compileWorker(): Promise<string | undefined> {
+  // Cache only the trusted application code. Payloads are still sent as
+  // structured data to a new, bounded worker for every validation call.
+  if (workerProgram) return workerProgram;
+  let timer: ReturnType<typeof setTimeout>;
+  const source = Promise.resolve().then(() => build({
+    entryPoints: [fileURLToPath(workerEntry)],
+    bundle: true, platform: 'node', target: 'node22', format: 'cjs', write: false, logLevel: 'silent',
+  })).then(result => result.outputFiles[0]?.text, () => undefined);
+  const deadline = new Promise<undefined>(resolve => {
+    timer = setTimeout(() => resolve(undefined), WHITEBOARD_VALIDATOR_LIMITS.timeoutMs);
+    timer.unref();
+  });
+  workerProgram = Promise.race([source, deadline]).then(program => {
+    if (program === undefined) {
+      try { diagnosticLogger.info('whiteboard_validator_bundle_unavailable', {traceId: randomUUID()}); } catch { /* Keep the source-worker fallback. */ }
+    }
+    return program;
+  }).finally(() => {
+    clearTimeout(timer);
+  });
+  return workerProgram;
+}
+
 function assertBytes(value: Uint8Array, max: number): void {
   if (!(value instanceof Uint8Array) || value.byteLength > max) throw new WhiteboardCollaborationError('VALIDATION_FAILED');
 }
@@ -100,8 +129,9 @@ export class WorkerWhiteboardUpdateValidator implements WhiteboardUpdateValidato
     const acquiredAt = performance.now();
     let worker: Worker | undefined, timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      worker = new Worker(new URL('./update-validator-worker.ts', import.meta.url), {
-        execArgv: ['--import', 'tsx'], workerData: payload,
+      const program = await compileWorker();
+      worker = new Worker(program ?? workerEntry, {
+        eval: program !== undefined, execArgv: program === undefined ? ['--import', 'tsx'] : [], workerData: payload,
         resourceLimits: { maxOldGenerationSizeMb: WHITEBOARD_VALIDATOR_LIMITS.workerHeapMb, maxYoungGenerationSizeMb: 16, stackSizeMb: 4 },
         stdout: true, stderr: true,
       });
