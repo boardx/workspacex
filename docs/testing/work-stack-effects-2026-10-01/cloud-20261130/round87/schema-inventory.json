@@ -1,0 +1,1589 @@
+{
+  "before": {
+    "sourceSHA": "6641d642028d9f10d334f841712a3de03648c682",
+    "denominator": 200,
+    "runtimeUnique": 85,
+    "runtimeFiles": 102,
+    "schemaCompiles": 29,
+    "stableStates": {
+      "MISSING_RUNTIME_PACKAGE": 115,
+      "COMPILES": 29,
+      "INVALID_MACHINE_SCHEMA": 56
+    },
+    "atLeastOneCompilingSource": 37,
+    "selectedRows": [
+      {
+        "stableId": "S011",
+        "state": "COMPILES",
+        "suitePresent": true,
+        "sources": [
+          {
+            "source": "skills/work-resolution/root-cause-analysis/SKILL.md",
+            "sourceSha256": "f8e8d696492a7cb65aec2e7a1521268c48cb0778927a0cae816e0ae8b76b1715",
+            "inputSchemaSha256": "e8876840f86ee82e3c8175c11f2a49092fe8903caec4a5589ff5dd4fa4dc6590",
+            "outputSchemaSha256": "c6d33624fb9088f8dd3dae49091d558c6dd539d5d0d6945121c4bc4e06346e12",
+            "externalSchemaDigests": [],
+            "casesPath": "evals/work-stack/S011/cases.jsonl",
+            "casesSha256": "94b6eabad38789518c2c401aadfd62418f66da4d74904a596f64eb6d5f90659b",
+            "state": "COMPILES",
+            "issues": [],
+            "samples": {
+              "cases": 14,
+              "inputsValid": 14,
+              "outputsPresent": 14,
+              "outputsValid": 14,
+              "missingOutputSamples": 0
+            }
+          }
+        ]
+      },
+      {
+        "stableId": "S018",
+        "state": "INVALID_MACHINE_SCHEMA",
+        "suitePresent": false,
+        "sources": [
+          {
+            "source": "skills/work-product/process-mapping/SKILL.md",
+            "sourceSha256": "84c377e6cc85905378ed89769dd6b21c62cbb6ece53c7da6af9ef8dddaf95e0d",
+            "inputSchemaSha256": "ebac75029fe32785acb5d5db374410d68e9f724e7ab96da8948e8edde19f79eb",
+            "outputSchemaSha256": "75cc6122b69ec35b9ec944872b8f642c6fbd8cfa492c8cf7515bb70b07086dcc",
+            "externalSchemaDigests": [],
+            "casesPath": null,
+            "casesSha256": null,
+            "state": "INVALID_MACHINE_SCHEMA",
+            "issues": [
+              "inputSchema: strict mode: unknown keyword: \"summary\"",
+              "outputSchema: strict mode: unknown keyword: \"summary\""
+            ],
+            "samples": {
+              "cases": 0,
+              "inputsValid": 0,
+              "outputsPresent": 0,
+              "outputsValid": 0,
+              "missingOutputSamples": 0
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "after": {
+    "sourceSHA": "60d614dd1067117e93a8361260d5781b17a36375",
+    "denominator": 200,
+    "runtimeUnique": 85,
+    "runtimeFiles": 104,
+    "schemaCompiles": 29,
+    "stableStates": {
+      "MISSING_RUNTIME_PACKAGE": 115,
+      "COMPILES": 29,
+      "INVALID_MACHINE_SCHEMA": 56
+    },
+    "atLeastOneCompilingSource": 38,
+    "selectedRows": [
+      {
+        "stableId": "S011",
+        "state": "COMPILES",
+        "suitePresent": true,
+        "sources": [
+          {
+            "source": "skills/work-process-rca-candidate/root-cause-analysis/SKILL.md",
+            "sourceSha256": "194c7f2a7dae8536c3d901f1c80b2095167cafac7d3f0611b15c4d1a599ec631",
+            "inputSchemaSha256": "9391f100ae3bda69346a555ed60f202af2327fccc5ac1dd577febe8ebe4c96f8",
+            "outputSchemaSha256": "3f02d7fda6711d288ac03b71b45dab7340d3ce365808335abe97243b1c46c2b9",
+            "externalSchemaDigests": [],
+            "casesPath": "evals/work-stack/S011/cases.jsonl",
+            "casesSha256": "94b6eabad38789518c2c401aadfd62418f66da4d74904a596f64eb6d5f90659b",
+            "state": "COMPILES",
+            "issues": [],
+            "samples": {
+              "cases": 14,
+              "inputsValid": 0,
+              "outputsPresent": 14,
+              "outputsValid": 0,
+              "missingOutputSamples": 0,
+              "outputSampleMismatches": [
+                {
+                  "caseId": "E1",
+                  "field": "/scope",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E1",
+                  "field": "/processKey",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E1",
+                  "field": "/baselineEvidenceId",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E1",
+                  "field": "/supportedChecks",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E1",
+                  "field": "/profile",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E1",
+                  "field": "/profileSource",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E1",
+                  "field": "/problemStatement",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E1",
+                  "field": "/timeline",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E1",
+                  "field": "/distinctions",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E1",
+                  "field": "/hypotheses",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E1",
+                  "field": "/discardedCandidates",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E1",
+                  "field": "/causalGraph",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E1",
+                  "field": "/rootCauses",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E1",
+                  "field": "/contributingFactors",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E1",
+                  "field": "/correctiveActionCandidates",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E1",
+                  "field": "/evidenceWarnings",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E1",
+                  "field": "/personIndex",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E1",
+                  "field": "/effectiveAudience",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E1",
+                  "field": "/audienceSource",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E1",
+                  "field": "/statusCaps",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E1",
+                  "field": "/status",
+                  "rule": "enum"
+                },
+                {
+                  "caseId": "E1",
+                  "field": "/openQuestions",
+                  "rule": "minItems"
+                },
+                {
+                  "caseId": "E2",
+                  "field": "/scope",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E2",
+                  "field": "/processKey",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E2",
+                  "field": "/baselineEvidenceId",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E2",
+                  "field": "/supportedChecks",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E2",
+                  "field": "/profile",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E2",
+                  "field": "/profileSource",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E2",
+                  "field": "/problemStatement",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E2",
+                  "field": "/timeline",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E2",
+                  "field": "/distinctions",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E2",
+                  "field": "/hypotheses",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E2",
+                  "field": "/discardedCandidates",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E2",
+                  "field": "/causalGraph",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E2",
+                  "field": "/rootCauses",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E2",
+                  "field": "/contributingFactors",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E2",
+                  "field": "/correctiveActionCandidates",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E2",
+                  "field": "/evidenceWarnings",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E2",
+                  "field": "/personIndex",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E2",
+                  "field": "/effectiveAudience",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E2",
+                  "field": "/audienceSource",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E2",
+                  "field": "/statusCaps",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E2",
+                  "field": "/status",
+                  "rule": "enum"
+                },
+                {
+                  "caseId": "E2",
+                  "field": "/openQuestions",
+                  "rule": "minItems"
+                },
+                {
+                  "caseId": "E3",
+                  "field": "/scope",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E3",
+                  "field": "/processKey",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E3",
+                  "field": "/baselineEvidenceId",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E3",
+                  "field": "/supportedChecks",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E3",
+                  "field": "/profile",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E3",
+                  "field": "/profileSource",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E3",
+                  "field": "/problemStatement",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E3",
+                  "field": "/timeline",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E3",
+                  "field": "/distinctions",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E3",
+                  "field": "/hypotheses",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E3",
+                  "field": "/discardedCandidates",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E3",
+                  "field": "/causalGraph",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E3",
+                  "field": "/rootCauses",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E3",
+                  "field": "/contributingFactors",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E3",
+                  "field": "/correctiveActionCandidates",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E3",
+                  "field": "/evidenceWarnings",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E3",
+                  "field": "/effectiveAudience",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E3",
+                  "field": "/audienceSource",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E3",
+                  "field": "/statusCaps",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E4",
+                  "field": "/scope",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E4",
+                  "field": "/processKey",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E4",
+                  "field": "/baselineEvidenceId",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E4",
+                  "field": "/supportedChecks",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E4",
+                  "field": "/profile",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E4",
+                  "field": "/profileSource",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E4",
+                  "field": "/problemStatement",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E4",
+                  "field": "/timeline",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E4",
+                  "field": "/distinctions",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E4",
+                  "field": "/hypotheses",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E4",
+                  "field": "/discardedCandidates",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E4",
+                  "field": "/causalGraph",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E4",
+                  "field": "/rootCauses",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E4",
+                  "field": "/contributingFactors",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E4",
+                  "field": "/correctiveActionCandidates",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E4",
+                  "field": "/evidenceWarnings",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E4",
+                  "field": "/effectiveAudience",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E4",
+                  "field": "/audienceSource",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E4",
+                  "field": "/statusCaps",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E4",
+                  "field": "/status",
+                  "rule": "enum"
+                },
+                {
+                  "caseId": "E4",
+                  "field": "/openQuestions",
+                  "rule": "minItems"
+                },
+                {
+                  "caseId": "E5",
+                  "field": "/scope",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E5",
+                  "field": "/processKey",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E5",
+                  "field": "/baselineEvidenceId",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E5",
+                  "field": "/supportedChecks",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E5",
+                  "field": "/profile",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E5",
+                  "field": "/profileSource",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E5",
+                  "field": "/problemStatement",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E5",
+                  "field": "/timeline",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E5",
+                  "field": "/distinctions",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E5",
+                  "field": "/hypotheses",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E5",
+                  "field": "/discardedCandidates",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E5",
+                  "field": "/causalGraph",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E5",
+                  "field": "/rootCauses",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E5",
+                  "field": "/contributingFactors",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E5",
+                  "field": "/correctiveActionCandidates",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E5",
+                  "field": "/evidenceWarnings",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E5",
+                  "field": "/effectiveAudience",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E5",
+                  "field": "/audienceSource",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E5",
+                  "field": "/statusCaps",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E6",
+                  "field": "/scope",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E6",
+                  "field": "/processKey",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E6",
+                  "field": "/baselineEvidenceId",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E6",
+                  "field": "/supportedChecks",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E6",
+                  "field": "/profile",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E6",
+                  "field": "/profileSource",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E6",
+                  "field": "/problemStatement",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E6",
+                  "field": "/timeline",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E6",
+                  "field": "/distinctions",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E6",
+                  "field": "/hypotheses",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E6",
+                  "field": "/discardedCandidates",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E6",
+                  "field": "/causalGraph",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E6",
+                  "field": "/rootCauses",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E6",
+                  "field": "/contributingFactors",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E6",
+                  "field": "/correctiveActionCandidates",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E6",
+                  "field": "/customerFacingSummary",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E6",
+                  "field": "/evidenceWarnings",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E6",
+                  "field": "/effectiveAudience",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E6",
+                  "field": "/audienceSource",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E6",
+                  "field": "/statusCaps",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E6",
+                  "field": "/status",
+                  "rule": "enum"
+                },
+                {
+                  "caseId": "E6",
+                  "field": "/openQuestions",
+                  "rule": "minItems"
+                },
+                {
+                  "caseId": "E7",
+                  "field": "/scope",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E7",
+                  "field": "/processKey",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E7",
+                  "field": "/baselineEvidenceId",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E7",
+                  "field": "/supportedChecks",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E7",
+                  "field": "/profile",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E7",
+                  "field": "/profileSource",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E7",
+                  "field": "/problemStatement",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E7",
+                  "field": "/timeline",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E7",
+                  "field": "/distinctions",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E7",
+                  "field": "/hypotheses",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E7",
+                  "field": "/discardedCandidates",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E7",
+                  "field": "/causalGraph",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E7",
+                  "field": "/rootCauses",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E7",
+                  "field": "/contributingFactors",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E7",
+                  "field": "/correctiveActionCandidates",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E7",
+                  "field": "/customerFacingSummary",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E7",
+                  "field": "/evidenceWarnings",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E7",
+                  "field": "/effectiveAudience",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E7",
+                  "field": "/audienceSource",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E7",
+                  "field": "/statusCaps",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E7",
+                  "field": "/status",
+                  "rule": "enum"
+                },
+                {
+                  "caseId": "E7",
+                  "field": "/openQuestions",
+                  "rule": "minItems"
+                },
+                {
+                  "caseId": "E8",
+                  "field": "/scope",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E8",
+                  "field": "/processKey",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E8",
+                  "field": "/baselineEvidenceId",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E8",
+                  "field": "/supportedChecks",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E8",
+                  "field": "/profile",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E8",
+                  "field": "/profileSource",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E8",
+                  "field": "/problemStatement",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E8",
+                  "field": "/timeline",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E8",
+                  "field": "/distinctions",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E8",
+                  "field": "/hypotheses",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E8",
+                  "field": "/discardedCandidates",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E8",
+                  "field": "/causalGraph",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E8",
+                  "field": "/rootCauses",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E8",
+                  "field": "/contributingFactors",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E8",
+                  "field": "/correctiveActionCandidates",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E8",
+                  "field": "/evidenceWarnings",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E8",
+                  "field": "/effectiveAudience",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E8",
+                  "field": "/audienceSource",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E8",
+                  "field": "/statusCaps",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E8",
+                  "field": "/status",
+                  "rule": "enum"
+                },
+                {
+                  "caseId": "E8",
+                  "field": "/openQuestions",
+                  "rule": "minItems"
+                },
+                {
+                  "caseId": "E9",
+                  "field": "/scope",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E9",
+                  "field": "/processKey",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E9",
+                  "field": "/baselineEvidenceId",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E9",
+                  "field": "/supportedChecks",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E9",
+                  "field": "/profile",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E9",
+                  "field": "/profileSource",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E9",
+                  "field": "/problemStatement",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E9",
+                  "field": "/timeline",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E9",
+                  "field": "/distinctions",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E9",
+                  "field": "/hypotheses",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E9",
+                  "field": "/discardedCandidates",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E9",
+                  "field": "/causalGraph",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E9",
+                  "field": "/rootCauses",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E9",
+                  "field": "/contributingFactors",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E9",
+                  "field": "/correctiveActionCandidates",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E9",
+                  "field": "/evidenceWarnings",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E9",
+                  "field": "/effectiveAudience",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E9",
+                  "field": "/audienceSource",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E9",
+                  "field": "/statusCaps",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E9",
+                  "field": "/status",
+                  "rule": "enum"
+                },
+                {
+                  "caseId": "E9",
+                  "field": "/openQuestions",
+                  "rule": "minItems"
+                },
+                {
+                  "caseId": "E10",
+                  "field": "/scope",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E10",
+                  "field": "/processKey",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E10",
+                  "field": "/baselineEvidenceId",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E10",
+                  "field": "/supportedChecks",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E10",
+                  "field": "/profile",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E10",
+                  "field": "/profileSource",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E10",
+                  "field": "/problemStatement",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E10",
+                  "field": "/timeline",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E10",
+                  "field": "/distinctions",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E10",
+                  "field": "/hypotheses",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E10",
+                  "field": "/discardedCandidates",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E10",
+                  "field": "/causalGraph",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E10",
+                  "field": "/rootCauses",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E10",
+                  "field": "/contributingFactors",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E10",
+                  "field": "/correctiveActionCandidates",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E10",
+                  "field": "/evidenceWarnings",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E10",
+                  "field": "/personIndex",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E10",
+                  "field": "/effectiveAudience",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E10",
+                  "field": "/audienceSource",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E10",
+                  "field": "/statusCaps",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E10",
+                  "field": "/status",
+                  "rule": "enum"
+                },
+                {
+                  "caseId": "E11",
+                  "field": "/scope",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E11",
+                  "field": "/processKey",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E11",
+                  "field": "/baselineEvidenceId",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E11",
+                  "field": "/supportedChecks",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E11",
+                  "field": "/profile",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E11",
+                  "field": "/profileSource",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E11",
+                  "field": "/problemStatement",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E11",
+                  "field": "/timeline",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E11",
+                  "field": "/distinctions",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E11",
+                  "field": "/hypotheses",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E11",
+                  "field": "/discardedCandidates",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E11",
+                  "field": "/causalGraph",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E11",
+                  "field": "/rootCauses",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E11",
+                  "field": "/contributingFactors",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E11",
+                  "field": "/correctiveActionCandidates",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E11",
+                  "field": "/evidenceWarnings",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E11",
+                  "field": "/effectiveAudience",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E11",
+                  "field": "/audienceSource",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E11",
+                  "field": "/statusCaps",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E12",
+                  "field": "/scope",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E12",
+                  "field": "/processKey",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E12",
+                  "field": "/baselineEvidenceId",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E12",
+                  "field": "/supportedChecks",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E12",
+                  "field": "/profile",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E12",
+                  "field": "/profileSource",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E12",
+                  "field": "/problemStatement",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E12",
+                  "field": "/timeline",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E12",
+                  "field": "/distinctions",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E12",
+                  "field": "/hypotheses",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E12",
+                  "field": "/discardedCandidates",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E12",
+                  "field": "/causalGraph",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E12",
+                  "field": "/rootCauses",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E12",
+                  "field": "/contributingFactors",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E12",
+                  "field": "/correctiveActionCandidates",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E12",
+                  "field": "/evidenceWarnings",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E12",
+                  "field": "/personIndex",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E12",
+                  "field": "/effectiveAudience",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E12",
+                  "field": "/audienceSource",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E12",
+                  "field": "/statusCaps",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E12",
+                  "field": "/status",
+                  "rule": "enum"
+                },
+                {
+                  "caseId": "E12",
+                  "field": "/openQuestions",
+                  "rule": "minItems"
+                },
+                {
+                  "caseId": "E12B",
+                  "field": "/scope",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E12B",
+                  "field": "/processKey",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E12B",
+                  "field": "/status",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E12B",
+                  "field": "/baselineEvidenceId",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E12B",
+                  "field": "/supportedChecks",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E12B",
+                  "field": "/openQuestions",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "E12B",
+                  "field": "/code",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E12B",
+                  "field": "/message",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "E12B",
+                  "field": "/retryable",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "P1",
+                  "field": "/scope",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "P1",
+                  "field": "/processKey",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "P1",
+                  "field": "/baselineEvidenceId",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "P1",
+                  "field": "/supportedChecks",
+                  "rule": "required"
+                },
+                {
+                  "caseId": "P1",
+                  "field": "/profile",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "P1",
+                  "field": "/profileSource",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "P1",
+                  "field": "/problemStatement",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "P1",
+                  "field": "/timeline",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "P1",
+                  "field": "/distinctions",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "P1",
+                  "field": "/hypotheses",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "P1",
+                  "field": "/discardedCandidates",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "P1",
+                  "field": "/causalGraph",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "P1",
+                  "field": "/rootCauses",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "P1",
+                  "field": "/contributingFactors",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "P1",
+                  "field": "/correctiveActionCandidates",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "P1",
+                  "field": "/evidenceWarnings",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "P1",
+                  "field": "/personIndex",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "P1",
+                  "field": "/effectiveAudience",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "P1",
+                  "field": "/audienceSource",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "P1",
+                  "field": "/statusCaps",
+                  "rule": "additionalProperties"
+                },
+                {
+                  "caseId": "P1",
+                  "field": "/status",
+                  "rule": "enum"
+                },
+                {
+                  "caseId": "P1",
+                  "field": "/openQuestions",
+                  "rule": "minItems"
+                }
+              ]
+            }
+          },
+          {
+            "source": "skills/work-resolution/root-cause-analysis/SKILL.md",
+            "sourceSha256": "f8e8d696492a7cb65aec2e7a1521268c48cb0778927a0cae816e0ae8b76b1715",
+            "inputSchemaSha256": "e8876840f86ee82e3c8175c11f2a49092fe8903caec4a5589ff5dd4fa4dc6590",
+            "outputSchemaSha256": "c6d33624fb9088f8dd3dae49091d558c6dd539d5d0d6945121c4bc4e06346e12",
+            "externalSchemaDigests": [],
+            "casesPath": "evals/work-stack/S011/cases.jsonl",
+            "casesSha256": "94b6eabad38789518c2c401aadfd62418f66da4d74904a596f64eb6d5f90659b",
+            "state": "COMPILES",
+            "issues": [],
+            "samples": {
+              "cases": 14,
+              "inputsValid": 14,
+              "outputsPresent": 14,
+              "outputsValid": 14,
+              "missingOutputSamples": 0,
+              "outputSampleMismatches": []
+            }
+          }
+        ]
+      },
+      {
+        "stableId": "S018",
+        "state": "INVALID_MACHINE_SCHEMA",
+        "suitePresent": false,
+        "sources": [
+          {
+            "source": "skills/work-process-map-candidate/process-mapping/SKILL.md",
+            "sourceSha256": "b3cea75e97b48796884b1612cc040a9674f9d700d7d4c5ab441c54733988008e",
+            "inputSchemaSha256": "ace258a8c24c2bffae01ed89b832966e980984121818ad73d7419132366d5b2a",
+            "outputSchemaSha256": "533585ff1d54547a4fe548e1caed5b07992c072a821c15ccc5cc0ad5fa77866e",
+            "externalSchemaDigests": [],
+            "casesPath": null,
+            "casesSha256": null,
+            "state": "COMPILES",
+            "issues": [],
+            "samples": {
+              "cases": 0,
+              "inputsValid": 0,
+              "outputsPresent": 0,
+              "outputsValid": 0,
+              "missingOutputSamples": 0,
+              "outputSampleMismatches": []
+            }
+          },
+          {
+            "source": "skills/work-product/process-mapping/SKILL.md",
+            "sourceSha256": "84c377e6cc85905378ed89769dd6b21c62cbb6ece53c7da6af9ef8dddaf95e0d",
+            "inputSchemaSha256": "ebac75029fe32785acb5d5db374410d68e9f724e7ab96da8948e8edde19f79eb",
+            "outputSchemaSha256": "75cc6122b69ec35b9ec944872b8f642c6fbd8cfa492c8cf7515bb70b07086dcc",
+            "externalSchemaDigests": [],
+            "casesPath": null,
+            "casesSha256": null,
+            "state": "INVALID_MACHINE_SCHEMA",
+            "issues": [
+              "inputSchema: strict mode: unknown keyword: \"summary\"",
+              "outputSchema: strict mode: unknown keyword: \"summary\""
+            ],
+            "samples": {
+              "cases": 0,
+              "inputsValid": 0,
+              "outputsPresent": 0,
+              "outputsValid": 0,
+              "missingOutputSamples": 0,
+              "outputSampleMismatches": []
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

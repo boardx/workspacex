@@ -1,0 +1,45 @@
+{
+  "versionId": "skill-version-724f2350-4417-48c1-a348-64de5994ef9f",
+  "methodDigest": "91d55ef3c6bfa7922711b188e5db72fd06feec4abc0401658ef9050405c499d5",
+  "asyncTaskId": "tr_4428db6b-bcf5-491e-80e2-5f23890a6c48",
+  "output": {
+    "scope": "matched-counterfactual-preview",
+    "processKey": "packing",
+    "status": "provisional",
+    "baselineEvidenceId": "baseline",
+    "supportedChecks": [
+      {
+        "removed": "occurrence",
+        "evidenceId": "intervention"
+      }
+    ],
+    "openQuestions": [
+      "Can an independent reviewer verify matching conditions and the evidence sources?",
+      "At which detection point should the deviation have been caught?"
+    ]
+  },
+  "readback": {
+    "trialRunId": "tr_4428db6b-bcf5-491e-80e2-5f23890a6c48",
+    "status": "succeeded",
+    "trialRun": {
+      "trialRunId": "tr_4428db6b-bcf5-491e-80e2-5f23890a6c48",
+      "versionId": "skill-version-724f2350-4417-48c1-a348-64de5994ef9f",
+      "input": "{\"syntheticOnly\":true,\"profile\":\"process-deviation\",\"processKey\":\"packing\",\"baseline\":{\"evidenceId\":\"baseline\",\"outcome\":\"deviation\"},\"checks\":[{\"removed\":\"occurrence\",\"observation\":{\"evidenceId\":\"intervention\",\"outcome\":\"no-deviation\"}}]}",
+      "output": "```run_script\nconst fs = require('node:fs'), path = require('node:path');\nconst method = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/analyze.cjs'));\nconst result = method.analyze({\"syntheticOnly\":true,\"profile\":\"process-deviation\",\"processKey\":\"packing\",\"baseline\":{\"evidenceId\":\"baseline\",\"outcome\":\"deviation\"},\"checks\":[{\"removed\":\"occurrence\",\"observation\":{\"evidenceId\":\"intervention\",\"outcome\":\"no-deviation\"}}]});\nfs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'counterfactual-review.json'), JSON.stringify(result));\n```",
+      "durationMs": 64,
+      "tokens": 0,
+      "hitDataScope": [],
+      "artifacts": [
+        {
+          "name": "counterfactual-review.json",
+          "mime": "application/octet-stream",
+          "sizeBytes": 360,
+          "objectKey": "skill-trial-runs/tr_4428db6b-bcf5-491e-80e2-5f23890a6c48/counterfactual-review.json"
+        }
+      ],
+      "attempts": 1
+    },
+    "failure": null
+  },
+  "sha256": "61bd9bd1d0ceb32283b39c2c3479c75ce8638c3f451cd146898c0c10b9a05d37"
+}

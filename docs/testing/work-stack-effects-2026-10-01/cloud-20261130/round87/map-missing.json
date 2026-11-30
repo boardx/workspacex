@@ -1,0 +1,43 @@
+{
+  "versionId": "skill-version-d710c187-1404-4e30-8177-cbd4f219b954",
+  "methodDigest": "f5a5c2ae90e4037abed5f47225863534d3a60c8de0ad68051be44e62933bd097",
+  "asyncTaskId": "tr_398951d2-ec0a-4915-9ce4-75c6ca947b53",
+  "output": {
+    "scope": "handoff-wait-preview",
+    "processKey": "packing",
+    "wait": {
+      "kind": "wait",
+      "lane": "packing",
+      "timing": {
+        "basis": "unknown"
+      }
+    },
+    "openQuestions": [
+      "Collect paired queue-entry and next-step start timestamps."
+    ]
+  },
+  "readback": {
+    "trialRunId": "tr_398951d2-ec0a-4915-9ce4-75c6ca947b53",
+    "status": "succeeded",
+    "trialRun": {
+      "trialRunId": "tr_398951d2-ec0a-4915-9ce4-75c6ca947b53",
+      "versionId": "skill-version-d710c187-1404-4e30-8177-cbd4f219b954",
+      "input": "{\"syntheticOnly\":true,\"processKey\":\"packing\",\"handoff\":{\"fromLane\":\"intake\",\"toLane\":\"packing\"},\"observations\":[]}",
+      "output": "```run_script\nconst fs = require('node:fs'), path = require('node:path');\nconst method = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/measure.cjs'));\nconst result = method.measure({\"syntheticOnly\":true,\"processKey\":\"packing\",\"handoff\":{\"fromLane\":\"intake\",\"toLane\":\"packing\"},\"observations\":[]});\nfs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'handoff-wait.json'), JSON.stringify(result));\n```",
+      "durationMs": 37,
+      "tokens": 0,
+      "hitDataScope": [],
+      "artifacts": [
+        {
+          "name": "handoff-wait.json",
+          "mime": "application/octet-stream",
+          "sizeBytes": 203,
+          "objectKey": "skill-trial-runs/tr_398951d2-ec0a-4915-9ce4-75c6ca947b53/handoff-wait.json"
+        }
+      ],
+      "attempts": 1
+    },
+    "failure": null
+  },
+  "sha256": "8fff9e3e145178a88537f8ff30db4ccb0b918cd2b62783e03aa68cddea229308"
+}

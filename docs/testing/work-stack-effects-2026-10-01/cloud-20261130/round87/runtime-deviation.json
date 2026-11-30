@@ -1,0 +1,41 @@
+{
+  "versionId": "skill-version-724f2350-4417-48c1-a348-64de5994ef9f",
+  "methodDigest": "91d55ef3c6bfa7922711b188e5db72fd06feec4abc0401658ef9050405c499d5",
+  "asyncTaskId": "tr_85b033d3-cfa8-41dc-bce8-932881fb32c1",
+  "output": {
+    "scope": "matched-counterfactual-preview",
+    "processKey": "packing",
+    "status": "inconclusive",
+    "baselineEvidenceId": "baseline",
+    "supportedChecks": [],
+    "openQuestions": [
+      "Can an independent reviewer verify matching conditions and the evidence sources?",
+      "Which controllable occurrence condition would prevent the deviation?",
+      "At which detection point should the deviation have been caught?"
+    ]
+  },
+  "readback": {
+    "trialRunId": "tr_85b033d3-cfa8-41dc-bce8-932881fb32c1",
+    "status": "succeeded",
+    "trialRun": {
+      "trialRunId": "tr_85b033d3-cfa8-41dc-bce8-932881fb32c1",
+      "versionId": "skill-version-724f2350-4417-48c1-a348-64de5994ef9f",
+      "input": "{\"syntheticOnly\":true,\"profile\":\"process-deviation\",\"processKey\":\"packing\",\"baseline\":{\"evidenceId\":\"baseline\",\"outcome\":\"deviation\"},\"checks\":[{\"removed\":\"occurrence\",\"observation\":{\"evidenceId\":\"intervention\",\"outcome\":\"deviation\"}}]}",
+      "output": "```run_script\nconst fs = require('node:fs'), path = require('node:path');\nconst method = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/analyze.cjs'));\nconst result = method.analyze({\"syntheticOnly\":true,\"profile\":\"process-deviation\",\"processKey\":\"packing\",\"baseline\":{\"evidenceId\":\"baseline\",\"outcome\":\"deviation\"},\"checks\":[{\"removed\":\"occurrence\",\"observation\":{\"evidenceId\":\"intervention\",\"outcome\":\"deviation\"}}]});\nfs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'counterfactual-review.json'), JSON.stringify(result));\n```",
+      "durationMs": 55,
+      "tokens": 0,
+      "hitDataScope": [],
+      "artifacts": [
+        {
+          "name": "counterfactual-review.json",
+          "mime": "application/octet-stream",
+          "sizeBytes": 380,
+          "objectKey": "skill-trial-runs/tr_85b033d3-cfa8-41dc-bce8-932881fb32c1/counterfactual-review.json"
+        }
+      ],
+      "attempts": 1
+    },
+    "failure": null
+  },
+  "sha256": "5875dd409d11a20605a6462a9ea3f4cb1efc3e418f4ce30247fd87c5108d8d8e"
+}

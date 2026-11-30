@@ -1,0 +1,49 @@
+{
+  "versionId": "skill-version-d710c187-1404-4e30-8177-cbd4f219b954",
+  "methodDigest": "f5a5c2ae90e4037abed5f47225863534d3a60c8de0ad68051be44e62933bd097",
+  "asyncTaskId": "tr_babee629-f949-4189-8c2b-3777491742d7",
+  "output": {
+    "scope": "handoff-wait-preview",
+    "processKey": "packing",
+    "wait": {
+      "kind": "wait",
+      "lane": "packing",
+      "timing": {
+        "basis": "measured",
+        "p50Ms": 20,
+        "p90Ms": 45,
+        "evidenceIds": [
+          "log-0",
+          "log-1",
+          "log-2"
+        ],
+        "sampleCount": 3
+      }
+    },
+    "openQuestions": []
+  },
+  "readback": {
+    "trialRunId": "tr_babee629-f949-4189-8c2b-3777491742d7",
+    "status": "succeeded",
+    "trialRun": {
+      "trialRunId": "tr_babee629-f949-4189-8c2b-3777491742d7",
+      "versionId": "skill-version-d710c187-1404-4e30-8177-cbd4f219b954",
+      "input": "{\"syntheticOnly\":true,\"processKey\":\"packing\",\"handoff\":{\"fromLane\":\"intake\",\"toLane\":\"packing\"},\"observations\":[{\"evidenceId\":\"log-0\",\"queuedAtMs\":100,\"startedAtMs\":110},{\"evidenceId\":\"log-1\",\"queuedAtMs\":100,\"startedAtMs\":120},{\"evidenceId\":\"log-2\",\"queuedAtMs\":100,\"startedAtMs\":145}]}",
+      "output": "```run_script\nconst fs = require('node:fs'), path = require('node:path');\nconst method = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/measure.cjs'));\nconst result = method.measure({\"syntheticOnly\":true,\"processKey\":\"packing\",\"handoff\":{\"fromLane\":\"intake\",\"toLane\":\"packing\"},\"observations\":[{\"evidenceId\":\"log-0\",\"queuedAtMs\":100,\"startedAtMs\":110},{\"evidenceId\":\"log-1\",\"queuedAtMs\":100,\"startedAtMs\":120},{\"evidenceId\":\"log-2\",\"queuedAtMs\":100,\"startedAtMs\":145}]});\nfs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'handoff-wait.json'), JSON.stringify(result));\n```",
+      "durationMs": 60,
+      "tokens": 0,
+      "hitDataScope": [],
+      "artifacts": [
+        {
+          "name": "handoff-wait.json",
+          "mime": "application/octet-stream",
+          "sizeBytes": 222,
+          "objectKey": "skill-trial-runs/tr_babee629-f949-4189-8c2b-3777491742d7/handoff-wait.json"
+        }
+      ],
+      "attempts": 1
+    },
+    "failure": null
+  },
+  "sha256": "2520bc9f909e39a7aff38354d739d2240c426312054cd35425deb795f09a7cd3"
+}
