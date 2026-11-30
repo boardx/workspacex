@@ -130,3 +130,56 @@ it("holds downstream Skill execution when the frame changes after its approved s
   await expect(map.work({ ...test.exec, stageId: "map" })).rejects.toThrow("W029_APPROVED_STAGE_CHANGED");
   expect(test.runSkill).not.toHaveBeenCalled();
 });
+
+const proposedMap = {
+  mapId: "discovery-map", version: 2, root: { status: "anchored" },
+  decision: { status: "proposed", proposedTarget: "handoff" },
+  opportunities: [
+    { oppId: "handoff", statement: "Reduce handoff delays", grounding: { kind: "evidence", findingIds: ["F1"] } },
+    { oppId: "intake", statement: "Clarify intake" },
+  ],
+};
+
+it("carries the concrete proposed opportunity reviewed at G2 into the next Skill", async () => {
+  const test = setup();
+  test.state.set("map", proposedMap);
+  const exec = { ...test.exec, stageId: "target_gate" };
+  const gate = test.graph.stages.find(stage => stage.stageId === exec.stageId)!;
+  const preview = await gate.gatePreview!(exec);
+  expect(preview.summary).toContain("Reduce handoff delays");
+  const acceptedTarget = {
+    mapId: "discovery-map", mapVersion: 2, opportunityId: "handoff", statement: "Reduce handoff delays",
+  };
+  expect(preview.payloadPreview.reviewedStages).toMatchObject({ proposedTarget: acceptedTarget });
+  const receipt = await gate.work({ ...exec, approval: { gateId: "g2", decidedBy: "reviewer", effectPreview: preview } });
+  expect(receipt.content.acceptedTarget).toEqual(acceptedTarget);
+  const solutions = test.graph.stages.find(stage => stage.stageId === "solutions_fill")!;
+  const nextExec = {
+    ...exec, stageId: "solutions_fill",
+    pinnedSkills: [...pins, { stageId: "solutions_fill", stableId: "S065", version: "1.0.0" }],
+  } as StageExecution;
+  test.state.set("target_gate", receipt.content);
+  await solutions.work(nextExec);
+  expect(test.runSkill).toHaveBeenCalledWith(expect.objectContaining({ prior: expect.objectContaining({ acceptedTarget }) }));
+
+  test.runSkill.mockClear();
+  test.state.set("target_gate", { ...receipt.content, acceptedTarget: { ...acceptedTarget, opportunityId: "intake" } });
+  await expect(solutions.work(nextExec)).rejects.toThrow("W029_APPROVED_STAGE_CHANGED");
+  expect(test.runSkill).not.toHaveBeenCalled();
+});
+
+it.each([
+  { ...proposedMap, decision: { status: "needs-choice", frontier: ["handoff", "intake"] } },
+  { ...proposedMap, opportunities: [...proposedMap.opportunities, proposedMap.opportunities[0]] },
+  { ...proposedMap, opportunities: [{ ...proposedMap.opportunities[0], retired: {} }] },
+  { ...proposedMap, opportunities: [{ ...proposedMap.opportunities[0], grounding: { kind: "assumption" } }] },
+])("does not turn an unresolved or unavailable opportunity into an accepted target", async map => {
+  const test = setup();
+  test.state.set("map", map);
+  const exec = { ...test.exec, stageId: "target_gate" };
+  const gate = test.graph.stages.find(stage => stage.stageId === exec.stageId)!;
+  const preview = await gate.gatePreview!(exec);
+  expect(preview.payloadPreview.reviewedStages).not.toHaveProperty("proposedTarget");
+  const receipt = await gate.work({ ...exec, approval: { gateId: "g2", decidedBy: "reviewer", effectPreview: preview } });
+  expect(receipt.content).not.toHaveProperty("acceptedTarget");
+});
