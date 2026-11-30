@@ -10,3 +10,24 @@ it('unknown estimates and excessive load never become a valid proposal',()=>{con
 it('rejects unknown or ambiguous source requirements and duplicated allocations',()=>{const x=input();x.items[0]!.requirementId='missing';expect(()=>buildControlledSprint(x,prd(),'gate')).toThrow('SPRINT_UNKNOWN_REQUIREMENT');x.items[0]!.requirementId='R1';x.items.push({...x.items[0]!,id:'other'});expect(()=>buildControlledSprint(x,prd(),'gate')).toThrow('SPRINT_DUPLICATE_ITEM');const p=prd();p.requirements.push({...p.requirements[0]!});expect(()=>buildControlledSprint(input(),p,'gate')).toThrow('SPRINT_AMBIGUOUS_REQUIREMENT');});
 it('rejects invalid windows, nonfinite estimates and nonsynthetic input at the domain boundary',()=>{const x=input();x.end='2026-10-31';expect(()=>buildControlledSprint(x,prd(),'gate')).toThrow('SPRINT_WINDOW_INVALID');x.end='2026-12-01';expect(()=>buildControlledSprint(x,prd(),'gate')).toThrow('SPRINT_WINDOW_INVALID');x.end='2026-11-14';x.items[0]!.estimateHours=Infinity;expect(()=>buildControlledSprint(x,prd(),'gate')).toThrow();expect(()=>buildControlledSprint({...input(),syntheticOnly:false} as never,prd(),'gate')).toThrow();});
 it('controlled definition preserves existing review policy and is never automatically published',()=>{const d=WorkflowDefinitionVersionInput.parse(controlledSprintDefinition());expect(d.version).toBe(2);expect(d.stages.find(s=>s.stageId==='plan_gate')!.humanGate).toMatchObject({approverRoles:['workflow_initiator'],allowSelfApproval:true});expect(d.stages.flatMap(s=>s.skills)).toEqual([]);expect(builtInWorkflowDefinitions().filter(d=>d.key==='prd-to-sprint').map(d=>d.version)).not.toContain(2);});
+
+it("defers explicitly unestimated requirements without counting them as zero-hour plan items", () => {
+  const draft = input();
+  draft.items.push({ id: "await-estimate", requirementId: "R2", estimateHours: null });
+  const partial = buildControlledSprint(draft, prd(), "gate");
+  expect(partial).toMatchObject({
+    items: [{ requirementId: "R1", estimateHours: 8 }],
+    deferredRequirementIds: ["R2"],
+    needsEstimateRequirementIds: ["R2"],
+    totalHours: 8, remainingHours: 12,
+    qualifiedSkillExecution: false, boardWrite: false,
+  });
+  expect(renderControlledSprint(partial)).toContain("待补估时（未纳入计划）：R2");
+  draft.items[1]!.estimateHours = 0;
+  const explicitlyEstimated = buildControlledSprint(draft, prd(), "gate");
+  expect(explicitlyEstimated.items).toHaveLength(2);
+  expect(explicitlyEstimated).not.toHaveProperty("needsEstimateRequirementIds");
+  expect(explicitlyEstimated.digest).not.toBe(partial.digest);
+  draft.items[1]!.estimateHours = 13;
+  expect(() => buildControlledSprint(draft, prd(), "gate")).toThrow("SPRINT_CAPACITY_EXCEEDED");
+});

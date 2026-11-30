@@ -30,9 +30,9 @@ it("uses exact W029 selected-target proof through intake, plan review and fresh 
     };
     const prd = assemblePrdArtifact(prdStageOutputsFrom({
       frame: { problemStatement: "Flow problem", evidenceRefs: ["synthetic:observation"], confidence: "low" },
-      prioritize: { ranking: [{ id: "R1", priority: "must" }] },
+      prioritize: { ranking: [{ id: "R1", priority: "must" }, { id: "R2", priority: "must" }] },
       kpi: { kpis: [{ name: "KPI", definition: "synthetic count" }] },
-      revise: { title: "Approved requirement", requirements: [{ id: "R1", text: "Real approved wording" }] },
+      revise: { title: "Approved requirement", requirements: [{ id: "R1", text: "Real approved wording" }, { id: "R2", text: "Work awaiting an estimate" }] },
     }));
     const { file } = await publishPrdArtifact(files, { orgId, instanceId: sourceInstanceId, initiatorUserId, prd });
     const reference = { artifactId: file.artifactId, versionId: file.versionId, contentHash: file.contentHash };
@@ -63,7 +63,7 @@ it("uses exact W029 selected-target proof through intake, plan review and fresh 
       lease: { orgId }, instanceId: "w030-instance", approval: null,
       input: { sourceInstanceId, reference, projectId: "project", syntheticOnly: true, goal: "Plan",
         start: "2026-11-03", end: "2026-11-07", capacityHours: 20,
-        items: [{ id: "item", requirementId: "R1", estimateHours: 6 }] },
+        items: [{ id: "item", requirementId: "R1", estimateHours: 6 }, { id: "unestimated", requirementId: "R2", estimateHours: null }] },
     } as unknown as StageExecution;
 
     const intake = await stage("intake").work({ ...exec, stageId: "intake" });
@@ -76,12 +76,14 @@ it("uses exact W029 selected-target proof through intake, plan review and fresh 
     await expect(planning()).rejects.toThrow("SPRINT_SOURCE_REVIEW_CHANGED");
     rows.set("intake", intake.content);
     const plan = await planning();
-    expect(plan.content.proposal).toMatchObject({ source: { approvalGateId: "g4", targetReviewDigest: digest } });
+    expect(plan.content.proposal).toMatchObject({ source: { approvalGateId: "g4", targetReviewDigest: digest },
+      items: [{ requirementId: "R1", estimateHours: 6 }], needsEstimateRequirementIds: ["R2"] });
     rows.set("planning", plan.content);
 
     const reviewExec = { ...exec, stageId: "plan_gate" };
     const gate = stage("plan_gate");
     const preview = await gate.gatePreview!(reviewExec);
+    expect(preview.payloadPreview.body).toContain("待补估时（未纳入计划）：R2");
     const review = await gate.work({ ...reviewExec, approval: { gateId: "sprint-review", decidedBy: "reviewer", effectPreview: preview } });
     rows.set("plan_gate", review.content);
     const publish = () => stage("publish_plan").work({ ...exec, stageId: "publish_plan" });
@@ -95,7 +97,12 @@ it("uses exact W029 selected-target proof through intake, plan review and fresh 
     expect(version?.artifactId).toBe(file.artifactId);
 
     approvedContent.sources = sources;
-    await expect(publish()).resolves.toMatchObject({ content: { proposal: { source: { targetReviewDigest: digest } } } });
+    const published = await publish();
+    expect(published.content).toMatchObject({
+      proposal: { source: { targetReviewDigest: digest }, needsEstimateRequirementIds: ["R2"] },
+    });
+    const [markdownKey] = (published.content.file as { materializedKeys: string[] }).materializedKeys;
+    expect(Buffer.from((await files.store.get(markdownKey!))!).toString("utf8")).toContain("待补估时（未纳入计划）：R2");
     expect(version?.artifactId).not.toBe(file.artifactId);
   } finally {
     await rm(root, { recursive: true, force: true });
