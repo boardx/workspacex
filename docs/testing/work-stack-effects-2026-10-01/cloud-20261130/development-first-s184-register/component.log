@@ -1,0 +1,58 @@
+TAP version 13
+# Subtest: documents exact types and leaves optional unmapped fields separate from defects
+ok 1 - documents exact types and leaves optional unmapped fields separate from defects
+  ---
+  duration_ms: 69.444009
+  type: 'test'
+  ...
+# Subtest: reports missing mappings, undeclared sources, unknown/incompatible type and missing evidence distinctly
+ok 2 - reports missing mappings, undeclared sources, unknown/incompatible type and missing evidence distinctly
+  ---
+  duration_ms: 41.070439
+  type: 'test'
+  ...
+# Subtest: rejects duplicate or undeclared destination mappings and duplicate declared fields
+ok 3 - rejects duplicate or undeclared destination mappings and duplicate declared fields
+  ---
+  duration_ms: 209.247625
+  type: 'test'
+  ...
+# Subtest: rejects actual connector configuration and network or credential fields
+ok 4 - rejects actual connector configuration and network or credential fields
+  ---
+  duration_ms: 0.936387
+  type: 'test'
+  ...
+# Subtest: uses the exact current source and retains static field mappings in the draft
+ok 5 - uses the exact current source and retains static field mappings in the draft
+  ---
+  duration_ms: 114.92513
+  type: 'test'
+  ...
+# Subtest: rejects wrong project, actor, version or digest and caller-provided mappings
+ok 6 - rejects wrong project, actor, version or digest and caller-provided mappings
+  ---
+  duration_ms: 1.143584
+  type: 'test'
+  ...
+# Subtest: rejects unreadable, stale, invalid-schema and tampered stored bytes
+ok 7 - rejects unreadable, stale, invalid-schema and tampered stored bytes
+  ---
+  duration_ms: 0.726176
+  type: 'test'
+  ...
+# Subtest: exact registered S184 writes only after revalidation, with stale execution terminal
+ok 8 - exact registered S184 writes only after revalidation, with stale execution terminal
+  ---
+  duration_ms: 87.884806
+  type: 'test'
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 8
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1099.519227
