@@ -19,6 +19,7 @@ import { guidedResearchReply } from "./loopback-guided-research";
 const baselineRevision = process.argv[2] ?? "f1a75544e";
 const baselineFile = resolve(`src/application/research/acquisition-benchmark-baseline-${process.pid}.mts`);
 const real = Boolean(process.env.WORKSPACEX_ENV_FILE);
+const slowFirst = !real && process.env.WSX_RESEARCH_BENCHMARK_SLOW_FIRST === "1";
 const rounds = Number(process.env.WSX_RESEARCH_BENCHMARK_ROUNDS ?? 2);
 if (!Number.isInteger(rounds) || rounds < 2 || rounds > 10) throw new Error("Expected 2 to 10 comparison rounds");
 
@@ -58,8 +59,8 @@ const stateFor = () => {
 async function provider(): Promise<{ config: { provider: string; id: string }; model: ModelCallPort }> {
   if (!real) return { config: { provider: "controlled", id: "controlled" }, model: {
     complete: async (input: Parameters<ModelCallPort["complete"]>[0]) => {
-      await delay(90);
       const context = JSON.parse(input.user);
+      await delay(slowFirst && context.reportStage === "chapter" && context.section?.id === "application" ? 750 : 90);
       const text = context.researchStage === "search_recovery" ? '{"queries":[]}' : guidedResearchReply(input.system, input.user);
       if (!text) throw new Error("No controlled response for stage");
       return { text };
@@ -141,7 +142,7 @@ try {
     const order = round % 2 ? ["baseline", "current"] : ["current", "baseline"];
     for (const label of order) {
       const result = await sample(label === "baseline" ? baseline : GuidedRuntimeService, label, round);
-      console.log(JSON.stringify({ realModel: real, replayedAcquisition: true, baselineRevision, ...result }));
+      console.log(JSON.stringify({ realModel: real, replayedAcquisition: true, slowFirst, baselineRevision, ...result }));
       results.push(result);
     }
   }

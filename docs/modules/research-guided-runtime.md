@@ -88,14 +88,16 @@ Its instructions are versioned with the application and the runtime validates
 each decision.
 
 During composite report generation, the first enabled chapter can start
-writing and review while another chapter is still searching. The early path
+writing and review while another chapter is still searching. Once the second
+chapter is ready, it can write without waiting for the first. The two early
+chapters share one model request queue. The early path
 requires successful local tasks and the existing readable-source target.
 It uses a scoped snapshot, and records model attempts on the same durable
 write lane as acquisition. Its provisional chapter stays private during
 search. After source preparation, the runtime checks the scoped evidence
 fingerprint. A changed source, task association or chapter scope discards
-the early result and triggers normal writing. An unchanged chapter enters
-the ordered checkpoint with its question evidence and review warnings.
+the early result and triggers normal writing. The unchanged ordered prefix enters the checkpoint with its question evidence
+and review warnings.
 Warnings still block formal publication and remain eligible for later retry.
 The final report is synthesized and validated only after acquisition ends.
 
@@ -115,7 +117,7 @@ claims for production require representative live runs.
 
 ### Design and acceptance
 
-The design targets the following behavior. The current scheduling overlap is limited to the first enabled chapter.
+The design targets the following behavior. The current scheduling overlap is limited to the first two enabled chapters.
 
 | Surface | Proposed behavior |
 | --- | --- |
@@ -138,6 +140,8 @@ pnpm --filter @repo/api exec tsx scripts/benchmark-research-acquisition-overlap.
 
 Set `WORKSPACEX_ENV_FILE` to an authorized model configuration to run the
 same comparison with genuine inference and replayed search/read delays.
+Set `WSX_RESEARCH_BENCHMARK_SLOW_FIRST=1` in controlled mode to
+exercise a first chapter that is still writing when the second becomes ready.
 The benchmark alternates the baseline and current order, measures the
 first approved chapter and final report, and requires valid citations,
 direct verbatim evidence in both chapters, and zero quality warnings.

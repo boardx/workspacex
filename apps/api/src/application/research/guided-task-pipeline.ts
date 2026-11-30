@@ -300,15 +300,25 @@ export async function executeTaskPipeline(state: ResearchRuntime, persist: Runti
     try { return await recoveryQueries(state, task, model(false), evidence); }
     catch (error) { check(); rethrowCreditConsumption(error); return undefined; }
   };
-  const firstSection = state.outline.find(section => section.enabled);
-  let earlyWork: Promise<void> | undefined;
+  const earlySections = state.outline.filter(section => section.enabled).slice(0, 2);
+  const earlyWork = new Map<string, { promise: Promise<void>; settled: boolean }>();
+  const waitForEarlyWork = () => Promise.all([...earlyWork.values()].map(work => work.promise));
   const notifyReadySection = (sectionId: string) => {
-    if (!sectionReady || earlyWork || sectionId !== firstSection?.id) return;
+    const index = earlySections.findIndex(section => section.id === sectionId);
+    if (!sectionReady || earlySections.length < 2 || index < 0 || earlyWork.has(sectionId)) return;
     if (chapterUrls(sectionId).size < chapterSourceTarget(state, sectionId)
       || ordered.some(task => task.sectionId === sectionId && task.status !== "succeeded")) return;
-    if (!ordered.some(task => task.sectionId !== sectionId && (task.status === "pending" || task.status === "running"
-      || task.searchAttempts?.some(attempt => attempt.status === "running")))) return;
-    earlyWork = sectionReady(sectionId, commit, signal).catch(stop);
+    if (index === 0) {
+      if (!ordered.some(task => task.sectionId !== sectionId && (task.status === "pending" || task.status === "running"
+        || task.searchAttempts?.some(attempt => attempt.status === "running")))) return;
+    } else {
+      const first = earlyWork.get(earlySections[0]!.id);
+      if (!first || first.settled) return;
+    }
+    const work = { settled: false, promise: sectionReady(sectionId, commit, signal).catch(stop) };
+    earlyWork.set(sectionId, work);
+    void work.promise.then(() => { work.settled = true; });
+    if (index === 0) notifyReadySection(earlySections[1]!.id);
   };
   const work = async (task: Task) => {
     if (task.status === "succeeded") { notifyReadySection(task.sectionId); return false; }
@@ -407,11 +417,11 @@ export async function executeTaskPipeline(state: ResearchRuntime, persist: Runti
       }
       notifyReadySection(section.id);
     });
-    await earlyWork;
+    await waitForEarlyWork();
     await writes; check();
     if (state.tasks.some(task => task.status === "failed")) throw new ResearchRuntimeError("RESEARCH_SEARCH_PARTIAL_FAILURE");
   } catch (error) {
-    await earlyWork;
+    await waitForEarlyWork();
     // All workers have drained. Mark issued work interrupted before the service's
     // terminal write; undispatched pending tasks and trusted successes stay intact.
     const code = error instanceof ResearchRuntimeError ? error.reasonCode : "RESEARCH_SEARCH_UNAVAILABLE";

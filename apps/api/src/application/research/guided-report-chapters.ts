@@ -23,6 +23,7 @@ import { ResearchRuntimeError, type ResearchRuntime } from "./guided-runtime-por
 import { streamReport, type RuntimePersistence } from "./guided-report-stream";
 
 type Chapter = NonNullable<ResearchRuntime["report"]>["sections"][number];
+type EarlyChapterOptions = { requests: ReturnType<typeof reportWorkQueue>; signal: AbortSignal };
 type Section = ResearchRuntime["outline"][number];
 const invalid = () => new ResearchRuntimeError("RESEARCH_CONTENT_REFERENCE_INVALID");
 export { inlineReportSources, validateGeneratedChapter } from "./guided-chapter-citation-validation";
@@ -33,15 +34,15 @@ export async function generateReportChapters(state: ResearchRuntime, model: Mode
   return C.GuidedResearchReport.parse(JSON.parse(result));
 }
 
-export async function prepareFirstReportChapter(state: ResearchRuntime, model: ModelCallPort, config: { provider: string; id: string }, persist: RuntimePersistence) {
-  await runReportChapters(state, model, config, persist, undefined, false, undefined, undefined, true);
+export async function prepareFirstReportChapter(state: ResearchRuntime, model: ModelCallPort, config: { provider: string; id: string }, persist: RuntimePersistence, options: EarlyChapterOptions) {
+  await runReportChapters(state, model, config, persist, undefined, false, undefined, undefined, true, false, options);
   return state.reportCheckpoint?.chapters[0];
 }
 
-async function runReportChapters(state: ResearchRuntime, model: ModelCallPort, config: { provider: string; id: string }, persist: RuntimePersistence, instruction?: string, resume = false, diagnostic?: (event: EvidenceAttemptDiagnostic) => void, performanceSink?: ReportPerformanceSink, chapterOnly = false, seededPrefix = false) {
+async function runReportChapters(state: ResearchRuntime, model: ModelCallPort, config: { provider: string; id: string }, persist: RuntimePersistence, instruction?: string, resume = false, diagnostic?: (event: EvidenceAttemptDiagnostic) => void, performanceSink?: ReportPerformanceSink, chapterOnly = false, seededPrefix = false, earlyOptions?: EarlyChapterOptions) {
   const metrics = reportPerformance(performanceSink);
   // All writes, including stream flushes and checkpoint commits, share one lane.
-  const requests = reportWorkQueue(4);
+  const requests = earlyOptions?.requests ?? reportWorkQueue(4);
   const durablePersist = persist;
   let durableWrites = Promise.resolve();
   persist = Object.assign(async () => {
@@ -153,6 +154,7 @@ async function runReportChapters(state: ResearchRuntime, model: ModelCallPort, c
         let attemptOpen = true;
         try {
           // Queueing retains parent cancellation, but consumes no provider budget.
+          const signal = earlyOptions && input.signal ? AbortSignal.any([earlyOptions.signal, input.signal]) : earlyOptions?.signal ?? input.signal;
           result = await queuedReportRequest(requests, async (callBudget) => {
             const boundedInput = { ...input, signal: callBudget.signal };
             try {
@@ -165,7 +167,7 @@ async function runReportChapters(state: ResearchRuntime, model: ModelCallPort, c
                 catch (error) { rethrowCreditConsumption(error); callbackFailed = true; callbackError = error; throw error; }
               }) : model.complete(boundedInput));
             } finally { attemptOpen = false; }
-          }, input.signal);
+          }, signal);
         } catch (error) { rethrowCreditConsumption(error);
           attemptOpen = false;
           // Adapters can wrap observer/persistence errors as transport failures.
