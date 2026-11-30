@@ -299,8 +299,7 @@ interface ThreadStateTodo {
  * namespace as this deployment's own VFS (`apps/api/src/domain/vfs/vfs-uri.ts`'s
  * `vfs://<attachment|artifact>/<id>`) -- see that file's own header and this provider's
  * DA-16 investigation notes for why the two are not interchangeable. Declared here for
- * type-level correctness of what `readState` actually reads back; not yet consumed by any
- * producer (no downstream feature depends on this shape yet -- see PR body). */
+ * type-level correctness of what `readState` reads back for verified script admission. */
 interface ThreadStateFileData {
   readonly content?: unknown;
   readonly encoding?: unknown;
@@ -511,11 +510,30 @@ function collectScriptCandidates(messages: readonly ThreadMessage[]): readonly s
 }
 
 
+// The legacy sandbox request budget reserves 1 MiB beyond input files.
+const MAX_OFFLOADED_SCRIPT_CANDIDATE_BYTES = 1024 * 1024;
+
+function pinnedToolCandidateText(
+  preview: string, callId: string, files: Readonly<Record<string, ThreadStateFileData>> | undefined,
+): string | undefined {
+  // Match the pinned FilesystemMiddleware's tool offload naming and header.
+  // The known call identity determines the only permissible state slot.
+  const path = `/large_tool_results/${callId.replace(/[./\\]/g, "_")}`;
+  const header = `Tool result too large, the result of this tool call ${callId} was saved in the filesystem at this path: ${path}\n`;
+  if (!preview.startsWith(header)) return preview;
+  const stored = files && Object.hasOwn(files, path) ? files[path] : undefined;
+  const data = stored?.content;
+  if (stored?.encoding !== "utf-8" || typeof data !== "string" || !data ||
+      data.length > MAX_OFFLOADED_SCRIPT_CANDIDATE_BYTES || Buffer.byteLength(data, "utf8") > MAX_OFFLOADED_SCRIPT_CANDIDATE_BYTES) return undefined;
+  return data;
+}
+
 /** Scripts from a package-backed tool result must have been returned by a
  * completed call in this turn and carry the exact installed package receipt.
  */
 function collectPinnedTurnScriptCandidates(
   messages: readonly ThreadMessage[], turnId: string, skills: readonly PinnedSkillContent[],
+  files?: Readonly<Record<string, ThreadStateFileData>>,
 ): readonly string[] {
   const calls = new Map<string, { count: number; position: number; name: unknown }>();
   const counts = new Map<string, number>();
@@ -545,15 +563,16 @@ function collectPinnedTurnScriptCandidates(
     const [skill] = matching;
     if (matching.length !== 1 || !skill?.package || skill.package.versionId !== skill.versionId ||
         proof.turn_id !== turnId || proof.version_id !== skill.versionId ||
-        proof.content_sha256 !== createHash("sha256").update(skill.content).digest("hex") ||
-        proof.output_sha256 !== createHash("sha256").update(message.content).digest("hex")) continue;
+        proof.content_sha256 !== createHash("sha256").update(skill.content).digest("hex")) continue;
+    const candidate = pinnedToolCandidateText(message.content, id, files);
+    if (candidate === undefined || proof.output_sha256 !== createHash("sha256").update(candidate).digest("hex")) continue;
     try {
       const manifest = canonicalSkillPackageManifest(skill.package.files);
       if (proof.package_sha256 !== createHash("sha256").update(manifest).digest("hex")) continue;
     } catch {
       continue;
     }
-    admitted.push(message.content);
+    admitted.push(candidate);
   }
   return admitted;
 }
@@ -945,7 +964,7 @@ export class DeepAgentModelProvider implements ModelCallPort {
     const finalMessage = [...messages].reverse().find((message) => message.type === "ai" && typeof message.content === "string" && message.content.trim() !== "");
     const current = boundary >= 0 ? messages.slice(boundary + 1) : messages;
     const scriptCandidates = requirePin
-      ? collectPinnedTurnScriptCandidates(current, turnId, skills)
+      ? collectPinnedTurnScriptCandidates(current, turnId, skills, state.values?.files)
       : collectScriptCandidates(current);
     return { text, finalMessageId: finalMessage?.id, scriptCandidates };
   }

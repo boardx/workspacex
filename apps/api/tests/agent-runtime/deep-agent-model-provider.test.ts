@@ -568,6 +568,9 @@ it("admits only the current successful tool output proven by its mounted Skill p
     ] } };
   const current = "```run_script\n// current file creation\n```";
   const old = "```run_script\n// historical file creation\n```";
+  const offloaded = "```run_script\n// complete offloaded artifact\n```";
+  const preview = (id: string, path: string) =>
+    `Tool result too large, the result of this tool call ${id} was saved in the filesystem at this path: ${path}\n\nPreview only`;
   const attest = (output: string, turnId = turn) => ({ wsx_skill_output: {
     skill: skill.stableName, version_id: skill.versionId, turn_id: turnId, content_sha256: digest(content),
     output_sha256: digest(output), package_sha256: digest(canonicalSkillPackageManifest(skill.package.files)),
@@ -587,13 +590,24 @@ it("admits only the current successful tool output proven by its mounted Skill p
     call("unproven"), tool("unproven", old, null),
     call("different-output"), tool("different-output", old, attest(current)),
     call("current"), tool("current", current, attest(current)),
+    call("offloaded.1"), tool("offloaded.1", preview("offloaded.1", "/large_tool_results/offloaded_1"), attest(offloaded)),
+    call("tampered"), tool("tampered", preview("tampered", "/large_tool_results/tampered"), attest(offloaded)),
+    call("wrong-slot"), tool("wrong-slot", preview("wrong-slot", "/large_tool_results/offloaded_1"), attest(offloaded)),
+    call("wrong-encoding"), tool("wrong-encoding", preview("wrong-encoding", "/large_tool_results/wrong-encoding"), attest(offloaded)),
+    call("oversized"), tool("oversized", preview("oversized", "/large_tool_results/oversized"), attest(offloaded)),
     { type: "ai", content: "Current artifact ready." },
   ];
   const input = { modelProvider: DEEP_AGENT_PROVIDER_NAME, modelId: "m1", system: "s", user: "u", runId: "current-run", skills: [skill] };
-  stateSequence = [{ values: { messages } }];
+  const files = {
+    "/large_tool_results/offloaded_1": { encoding: "utf-8", content: offloaded },
+    "/large_tool_results/tampered": { encoding: "utf-8", content: old },
+    "/large_tool_results/wrong-encoding": { encoding: "base64", content: offloaded },
+    "/large_tool_results/oversized": { encoding: "utf-8", content: " ".repeat(1024 * 1024 + 1) },
+  };
+  stateSequence = [{ values: { messages, files } }];
   const result = await provider().complete(input);
   expect(result.text).toBe("Current artifact ready.");
-  expect(result.scriptCandidates).toEqual([current]);
+  expect(result.scriptCandidates).toEqual([offloaded, current]);
 
   stateSequence = [{ values: { messages: messages.filter(message => !("id" in message && message.id === turn)) } }];
   await expect(provider().complete(input)).rejects.toMatchObject({
