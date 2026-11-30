@@ -73,6 +73,7 @@ import { isExactOperatingForecastSourceCandidate, prepareOperatingForecastTrial 
 import { isExactBudgetPlanningSourceCandidate, prepareBudgetPlanningTrial } from "../../application/skill/prepare-budget-planning-trial";
 import { isExactJournalEntrySourceCandidate, prepareJournalEntryTrial } from "../../application/skill/prepare-journal-entry-trial";
 import { isExactCashFlowForecastSourceCandidate, prepareCashFlowForecastTrial } from "../../application/skill/prepare-cash-flow-forecast-trial";
+import { readCurrentAuditEvidenceDraft, requestsCurrentFourEvidenceDraft } from "../../application/skill/read-current-audit-evidence-draft";
 import { readSavedMonthEndCloseDraft, requestsFourControlMonthEndDraft } from "../../application/skill/read-current-month-end-close-draft";
 import { bankMonthEndCloseProfile, prepareBankMonthEndCloseTrial } from "../../application/skill/prepare-bank-month-end-close-trial";
 import { isExactMonthEndCloseSourceCandidate, prepareMonthEndCloseTrial } from "../../application/skill/prepare-month-end-close-trial";
@@ -632,6 +633,15 @@ export class SkillTrialRunController {
       now: () => new Date(),
       readPinnedSkills: (org, ids) => this.runs.readPinnedSkills(org, ids),
     }, actor, row)) throw new NotFoundException();
+    if (requestsCurrentFourEvidenceDraft(row)) {
+      const [pinned, ...extra] = await this.runs.readPinnedSkills(actor.orgId, [row.versionId]);
+      const draft = pinned && !extra.length && await readCurrentAuditEvidenceDraft(
+        { sources: this.projectSources, store: this.store, runs: this.runs, objects: this.objects },
+        actor, row, pinned,
+      );
+      if (!draft) throw new NotFoundException();
+      return C.operations.getTrialRun.out.parse(toResponse({ ...row, output: JSON.stringify(draft, null, 2) }));
+    }
     if (requestsFourControlMonthEndDraft(row)) {
       const [pinned, ...extra] = await this.runs.readPinnedSkills(actor.orgId, [row.versionId]);
       const draft = pinned && !extra.length && await readSavedMonthEndCloseDraft(

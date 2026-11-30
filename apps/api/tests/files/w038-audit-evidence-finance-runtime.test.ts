@@ -172,7 +172,9 @@ it("includes four exact receipts while keeping the finance gate blocked", async 
   const read = (user: string) => fetch(`${base}/skill-trial-runs/${trialId}`, { headers: headers(user) });
   const response = await read(actor.userId);
   expect(response.status).toBe(200);
-  expect(await (await read(actor.userId)).json()).toEqual(await response.json());
+  const reopened = await response.json();
+  expect(JSON.parse(reopened.trialRun.output)).toEqual(output);
+  expect(await (await read(actor.userId)).json()).toEqual(reopened);
   expect((await read("other")).status).toBe(404);
 
   const revokedId = await queue("audit-support", request);
@@ -183,6 +185,7 @@ it("includes four exact receipts while keeping the finance gate blocked", async 
     );
     expect(outcome.rowCount).toBe(1);
   });
+  expect((await read(actor.userId)).status).toBe(404);
   const callsAtRevocation = sandboxCalls;
   expect(await tick()).toBe(1);
   const revoked = await saved(revokedId);
@@ -198,6 +201,7 @@ it("includes four exact receipts while keeping the finance gate blocked", async 
   expect(stale).toMatchObject({ status: "failed", failureCode: "DEPENDENCY_UNAVAILABLE", artifacts: [] });
   expect(await objects.get(`skill-trial-runs/${staleId}/audit-evidence-draft.json`)).toBeNull();
   expect((await submit("audit-support", request)).status).toBe(404);
+  expect((await read(actor.userId)).status).toBe(404);
   expect({ sandboxCalls, modelCalls }).toEqual({ sandboxCalls: 6, modelCalls: 0 });
   if (process.env.WORK_STACK_W038_SOURCE_AUTH_EVIDENCE) {
     await writeFile(process.env.WORK_STACK_W038_SOURCE_AUTH_EVIDENCE, JSON.stringify({
