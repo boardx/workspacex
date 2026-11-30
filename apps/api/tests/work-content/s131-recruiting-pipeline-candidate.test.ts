@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { expect, it } from "vitest";
 import { RecruitingPipelineCandidateInput, RecruitingPipelineCandidateOutput } from "@repo/contracts/recruiting-pipeline-candidate";
+import { matchesRecruitingPipelineDraft } from "../../src/application/skill/prepare-recruiting-pipeline-trial";
 
 const require = createRequire(import.meta.url);
 const script = "../../../../skills/work-recruiting-pipeline-candidate/recruiting-pipeline/scripts/inspect.cjs";
@@ -61,4 +62,31 @@ it("fails closed on foreign context, ambiguous totals, or individual fields", ()
   expect(() => run({ scope: { ...scope, periodId: "other" } })).toThrow("S131_PERIOD_MISMATCH");
   expect(() => run({ snapshot: { ...snapshot, stages: [stage("intake"), stage("intake")] } })).toThrow("S131_DUPLICATE_STAGE");
   expect(() => run({ snapshot: { ...snapshot, stages: [stage("intake", { applicantNames: ["example"] })] } })).toThrow();
+});
+
+const file = (data: unknown) => {
+  const bytes = Buffer.from(JSON.stringify(data));
+  return { name: "recruiting-pipeline-draft.json", sizeBytes: bytes.length, contentBase64: bytes.toString("base64") };
+};
+const boundInput = RecruitingPipelineCandidateInput.parse({
+  syntheticOnly: true, intent: "inspect-aggregate-pipeline", scope, snapshot, policy,
+});
+
+it("accepts exact candidate results and a matching jurisdiction hold", () => {
+  expect(matchesRecruitingPipelineDraft(boundInput, [file(run())])).toBe(true);
+  const foreign = { ...boundInput, scope: { ...boundInput.scope, jurisdiction: "CN" as const } };
+  expect(matchesRecruitingPipelineDraft(foreign, [file(inspect(foreign))])).toBe(true);
+  expect(matchesRecruitingPipelineDraft(foreign, [file({ ...RecruitingPipelineCandidateOutput.parse(inspect(foreign)), unknowns: ["offer"] })])).toBe(false);
+});
+
+it("rejects plausible but fabricated counts, timing, source anchors and output identities", () => {
+  const output = run();
+  const [intake, ...rest] = output.stages;
+  if (!intake) throw new Error("missing intake row");
+  for (const row of [{ ...intake, closingBacklog: 7 }, { ...intake, observedMedianDays: 0 }, { ...intake, snapshotAnchor: "other" }]) {
+    const forged = RecruitingPipelineCandidateOutput.parse({ ...output, stages: [row, ...rest] });
+    expect(matchesRecruitingPipelineDraft(boundInput, [file(forged)])).toBe(false);
+  }
+  expect(matchesRecruitingPipelineDraft(boundInput, [{ ...file(output), name: "other.json" }])).toBe(false);
+  expect(matchesRecruitingPipelineDraft(boundInput, [file({ ...output, evidence: { ...output.evidence, policy: source("other") } })])).toBe(false);
 });

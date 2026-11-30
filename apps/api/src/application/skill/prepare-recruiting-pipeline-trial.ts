@@ -1,4 +1,5 @@
-import { RecruitingPipelineCandidateInput } from "@repo/contracts/recruiting-pipeline-candidate";
+import { isDeepStrictEqual } from "node:util";
+import { RecruitingPipelineCandidateInput, RecruitingPipelineCandidateOutput } from "@repo/contracts/recruiting-pipeline-candidate";
 import { z } from "zod";
 import { computeContentHash, versionContentHash } from "../../domain/artifact/content-hash";
 import type { OrgId } from "../../domain/org-id";
@@ -74,4 +75,79 @@ export async function prepareRecruitingPipelineTrial(
 ) {
   const trusted = await resolveSyntheticTrialActor(projectPolicy, actor);
   return trusted ? await prepareSyntheticRecruitingPipelineTrial(sources, trusted, sampleInput) : null;
+}
+
+type TrialInput = z.infer<typeof RecruitingPipelineCandidateInput>;
+type TrialOutput = z.infer<typeof RecruitingPipelineCandidateOutput>;
+
+export function recruitingPipelineTrialScript(input: TrialInput): string {
+  const payload = Buffer.from(JSON.stringify(input)).toString("base64");
+  return [
+    "```run_script",
+    "const fs = require('node:fs'), path = require('node:path');",
+    "const { inspect } = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/inspect.cjs'));",
+    `const input = JSON.parse(Buffer.from('${payload}', 'base64').toString('utf8'));`,
+    "fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'recruiting-pipeline-draft.json'), JSON.stringify(inspect(input)));",
+    "console.log('Aggregate recruiting pipeline results saved for operations review.');",
+    "```",
+  ].join("\n");
+}
+
+export function matchesRecruitingPipelineDraft(
+  input: TrialInput,
+  files: readonly { readonly name: string; readonly sizeBytes: number; readonly contentBase64: string }[],
+): boolean {
+  const [file] = files;
+  if (files.length !== 1 || file?.name !== "recruiting-pipeline-draft.json") return false;
+  const bytes = Buffer.from(file.contentBase64, "base64");
+  if (bytes.length !== file.sizeBytes) return false;
+  try {
+    const result = RecruitingPipelineCandidateOutput.parse(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)));
+    const { scope, snapshot, policy } = input;
+    if (scope.periodId !== snapshot.periodId || snapshot.source.versionId === policy.source.versionId ||
+        !isDeepStrictEqual(result.scope, scope) ||
+        !isDeepStrictEqual(result.evidence, { snapshot: snapshot.source, policy: policy.source })) return false;
+
+    const overlayMatches = scope.jurisdiction === policy.jurisdiction;
+    if (!overlayMatches) {
+      return result.summary === "blocked-overlay" && result.stages.length === 0 && result.unknowns.length === 0 &&
+        result.riskFlags.length === 0 && isDeepStrictEqual(result.recommendedActions, ["select-matching-policy"]) &&
+        isDeepStrictEqual(result.validation, { overlayMatches: false, coverageComplete: false });
+    }
+
+    const byStage = new Map(snapshot.stages.map(row => [row.stage, row]));
+    if (byStage.size !== snapshot.stages.length || new Set(policy.targets.map(row => row.stage)).size !== policy.targets.length) return false;
+    const stages: TrialOutput["stages"] = policy.targets.map(target => {
+      const observation = byStage.get(target.stage);
+      const balanced = observation !== undefined && observation.opened + observation.entered - observation.exited === observation.closed;
+      const measured = balanced && observation.exited > 0 ? observation.medianCompletedDays : null;
+      let status: TrialOutput["stages"][number]["status"];
+      if (!observation) status = "missing-stage";
+      else if (!balanced) status = "unbalanced-counts";
+      else if (measured === null) status = "timing-unknown";
+      else if (measured > target.maxMedianCompletedDays) status = "above-supplied-target";
+      else status = "within-supplied-target";
+      return {
+        stage: target.stage, policyAnchor: target.anchor, snapshotAnchor: observation?.anchor ?? null,
+        observedMedianDays: measured, closingBacklog: balanced ? observation.closed : null, status,
+      };
+    });
+
+    const actionByStatus = {
+      "unbalanced-counts": "verify-stage-totals",
+      "missing-stage": "collect-missing-timing",
+      "timing-unknown": "collect-missing-timing",
+      "above-supplied-target": "review-stage-capacity",
+      "within-supplied-target": null,
+    } as const;
+    const actions = [...new Set(stages.map(row => actionByStatus[row.status]).filter(action => action !== null))];
+    const unknowns = stages.filter(row => row.observedMedianDays === null).map(row => row.stage);
+    const riskFlags = stages.filter(row => row.status === "unbalanced-counts" || row.status === "above-supplied-target").map(row => row.stage);
+    return result.summary === "pending-operations-review" && isDeepStrictEqual(result.stages, stages) &&
+      isDeepStrictEqual(result.recommendedActions, actions) && isDeepStrictEqual(result.unknowns, unknowns) &&
+      isDeepStrictEqual(result.riskFlags, riskFlags) &&
+      isDeepStrictEqual(result.validation, { overlayMatches, coverageComplete: unknowns.length === 0 });
+  } catch {
+    return false;
+  }
 }
