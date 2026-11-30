@@ -1,0 +1,132 @@
+{
+  "config": {
+    "argv": [
+      "/workspace/.tooling/npm/_npx/dfb3a9df98450982/node_modules/node/bin/node",
+      "/workspace/workspacex/apps/web/node_modules/@playwright/test/cli.js",
+      "test",
+      "--config",
+      "playwright.work-stack-r75.config.ts"
+    ],
+    "configFile": "/workspace/workspacex/apps/web/playwright.work-stack-r75.config.ts",
+    "rootDir": "/workspace/workspacex/apps/web/e2e",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": "/workspace/workspacex/apps/web/e2e/chat-route-warmup.global-setup.ts",
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/workspace/workspacex/apps/web/test-results/work-stack-r75",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "chat-read",
+        "name": "chat-read",
+        "testDir": "/workspace/workspacex/apps/web/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/work-stack-decision-framing-browser\\.spec\\.ts$/"
+        ],
+        "timeout": 120000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "test-results/work-stack-r75-summary.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.62.0",
+    "workers": 2,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "work-stack-decision-framing-browser.spec.ts",
+      "file": "work-stack-decision-framing-browser.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "ordinary Chat produces a review-only decision draft and preserves it after refresh",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 240000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chat-read",
+              "projectName": "chat-read",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 37131,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T07:46:29.934Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "decision-framing-readback",
+                      "contentType": "application/json",
+                      "body": "eyJpbmNvbXBsZXRlIjp7InN0YXR1cyI6ImRyYWZ0IiwiZHJhZnQiOnsic3RhdHVzIjoibmVlZHMtZnJhbWluZyIsIm1vZGUiOiJmcmFtaW5nLWZpcnN0IiwiZHJhZnQiOnRydWUsInJlcXVlc3QiOiJTaG91bGQgdGhlIHN5bnRoZXRpYyB0ZWFtIGtlZXAgdGhlIGN1cnJlbnQgaW50YWtlPyIsIm9wdGlvbnMiOltdLCJjcml0ZXJpYSI6W10sImZyYW1pbmdHYXBzIjpbIm9wdGlvbnMiLCJiYXNlbGluZSIsImNyaXRlcmlhIl0sInJhdGluZ3MiOltdLCJldmlkZW5jZVJldmlld2VkIjpmYWxzZSwicmVjb21tZW5kYXRpb24iOiJuby1yZWNvbW1lbmRhdGlvbiIsImRpc3RyaWJ1dGlvbkFsbG93ZWQiOmZhbHNlfX0sImZyYW1lZCI6eyJzdGF0dXMiOiJkcmFmdCIsImRyYWZ0Ijp7InN0YXR1cyI6ImZyYW1lZC1mb3ItcmV2aWV3IiwibW9kZSI6ImZyYW1pbmctZmlyc3QiLCJkcmFmdCI6dHJ1ZSwicmVxdWVzdCI6IlNob3VsZCB0aGUgc3ludGhldGljIHRlYW0ga2VlcCB0aGUgY3VycmVudCBpbnRha2U/Iiwib3B0aW9ucyI6W3sib3B0aW9uSWQiOiJjdXJyZW50IiwidGl0bGUiOiJLZWVwIGN1cnJlbnQgaW50YWtlIiwiaXNCYXNlbGluZSI6dHJ1ZX0seyJvcHRpb25JZCI6InBpbG90IiwidGl0bGUiOiJUcmlhbCBhIHNoYXJlZCBpbnRha2UgcXVldWUiLCJpc0Jhc2VsaW5lIjpmYWxzZX1dLCJjcml0ZXJpYSI6W3siY3JpdGVyaW9uSWQiOiJ3YWl0IiwibGFiZWwiOiJXYWl0IHRpbWUiLCJkaXJlY3Rpb24iOiJsb3dlci1iZXR0ZXIifV0sImZyYW1pbmdHYXBzIjpbXSwicmF0aW5ncyI6W3sib3B0aW9uSWQiOiJjdXJyZW50IiwiY3JpdGVyaW9uSWQiOiJ3YWl0Iiwic3RhdHVzIjoidW5rbm93biJ9LHsib3B0aW9uSWQiOiJwaWxvdCIsImNyaXRlcmlvbklkIjoid2FpdCIsInN0YXR1cyI6InVua25vd24ifV0sImV2aWRlbmNlUmV2aWV3ZWQiOmZhbHNlLCJyZWNvbW1lbmRhdGlvbiI6Im5vLXJlY29tbWVuZGF0aW9uIiwiZGlzdHJpYnV0aW9uQWxsb3dlZCI6ZmFsc2V9fSwicGVyc2lzdGVkIjp7ImlkIjoiMGExYzIwYWMtYzJiZS00MjQyLTk5MGUtYzA1NGE3MjgwMWMwIiwiYXV0aG9yS2luZCI6ImFnZW50IiwiYXV0aG9ySWQiOiJhZ2VudC1jaGF0LXJlYWQtZTJlLWRlZXAiLCJhZ2VudElkIjoiYWdlbnQtY2hhdC1yZWFkLWUyZS1kZWVwIiwidGV4dCI6IkRlY2lzaW9uIGRyYWZ0OiBTaG91bGQgdGhlIHN5bnRoZXRpYyB0ZWFtIGtlZXAgdGhlIGN1cnJlbnQgaW50YWtlPyBPcHRpb25zOiBLZWVwIGN1cnJlbnQgaW50YWtlLCBUcmlhbCBhIHNoYXJlZCBpbnRha2UgcXVldWUuIENyaXRlcmlhOiBXYWl0IHRpbWUuIE1pc3NpbmcgZnJhbWluZzogbm9uZS4gTm8gcmVjb21tZW5kYXRpb24sIGV2aWRlbmNlIHVucmV2aWV3ZWQuIE5vdCBmb3IgZGlzdHJpYnV0aW9uLiIsImNsaWVudE1lc3NhZ2VJZCI6bnVsbCwiYWdlbnRSdW5JZCI6ImJiMzkxZTk0LTFkODYtNGZjMS1hMDVkLTI1MGQ5ZGJjMGZlMSIsInJlcGx5VG9NZXNzYWdlSWQiOiI0OWQzY2RjMS1kMjdlLTRjY2UtYTkzZS01ZDc2MzVjZmY5NjUiLCJjcmVhdGVkQXQiOiIyMDI2LTExLTMwVDA3OjQ2OjU1LjQxMFoifX0="
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/workspace/workspacex/apps/web/test-results/work-stack-r75/work-stack-decision-framin-0ebf5--preserves-it-after-refresh-chat-read/trace.zip"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "f9fd853367168940940c-0fb36b5e00882de1ef78",
+          "file": "work-stack-decision-framing-browser.spec.ts",
+          "line": 21,
+          "column": 5
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-11-30T07:44:14.392Z",
+    "duration": 174631.941,
+    "expected": 1,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}

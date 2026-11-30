@@ -1,0 +1,77 @@
+{
+  "incomplete": {
+    "status": "draft",
+    "draft": {
+      "status": "needs-framing",
+      "mode": "framing-first",
+      "draft": true,
+      "request": "Should the synthetic team keep the current intake?",
+      "options": [],
+      "criteria": [],
+      "framingGaps": [
+        "options",
+        "baseline",
+        "criteria"
+      ],
+      "ratings": [],
+      "evidenceReviewed": false,
+      "recommendation": "no-recommendation",
+      "distributionAllowed": false
+    }
+  },
+  "framed": {
+    "status": "draft",
+    "draft": {
+      "status": "framed-for-review",
+      "mode": "framing-first",
+      "draft": true,
+      "request": "Should the synthetic team keep the current intake?",
+      "options": [
+        {
+          "optionId": "current",
+          "title": "Keep current intake",
+          "isBaseline": true
+        },
+        {
+          "optionId": "pilot",
+          "title": "Trial a shared intake queue",
+          "isBaseline": false
+        }
+      ],
+      "criteria": [
+        {
+          "criterionId": "wait",
+          "label": "Wait time",
+          "direction": "lower-better"
+        }
+      ],
+      "framingGaps": [],
+      "ratings": [
+        {
+          "optionId": "current",
+          "criterionId": "wait",
+          "status": "unknown"
+        },
+        {
+          "optionId": "pilot",
+          "criterionId": "wait",
+          "status": "unknown"
+        }
+      ],
+      "evidenceReviewed": false,
+      "recommendation": "no-recommendation",
+      "distributionAllowed": false
+    }
+  },
+  "persisted": {
+    "id": "0a1c20ac-c2be-4242-990e-c054a72801c0",
+    "authorKind": "agent",
+    "authorId": "agent-chat-read-e2e-deep",
+    "agentId": "agent-chat-read-e2e-deep",
+    "text": "Decision draft: Should the synthetic team keep the current intake? Options: Keep current intake, Trial a shared intake queue. Criteria: Wait time. Missing framing: none. No recommendation, evidence unreviewed. Not for distribution.",
+    "clientMessageId": null,
+    "agentRunId": "bb391e94-1d86-4fc1-a05d-250d9dbc0fe1",
+    "replyToMessageId": "49d3cdc1-d27e-4cce-a93e-5d7635cff965",
+    "createdAt": "2026-11-30T07:46:55.410Z"
+  }
+}
