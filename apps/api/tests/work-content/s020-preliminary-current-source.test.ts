@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
 import { ExecutiveBriefingCandidateOutput } from "@repo/contracts/executive-briefing-candidate";
 import { executeScript } from "../../../skill-sandbox/src/execute-script";
-import { executiveBriefingTrialScript, isExactExecutiveBriefingCandidate, matchesExecutiveBriefingDraft, prepareExecutiveBriefingTrial } from "../../src/application/skill/prepare-executive-briefing-trial";
+import { executiveBriefingTrialScript, executiveBriefingTrialVariant, isExactExecutiveBriefingCandidate, matchesExecutiveBriefingDraft, prepareExecutiveBriefingTrial } from "../../src/application/skill/prepare-executive-briefing-trial";
 import { ProjectSourceVersionStale, type CurrentProjectSourceBytes } from "../../src/application/work-content/project-source-reader";
 import { computeContentHash, versionContentHash } from "../../src/domain/artifact/content-hash";
 import { toOrgId } from "../../src/domain/org-id";
@@ -50,7 +50,7 @@ function exactS020(packVersion = "0.1.0") {
 }
 
 it.each([
-  { packVersion: "0.1.0", version: "1.0.1" }, { packVersion: "0.2.0", version: "1.0.2" },
+  { packVersion: "0.1.0", version: "1.0.1" }, { packVersion: "0.2.0", version: "1.0.2" }, { packVersion: "0.3.0", version: "1.0.3" },
 ])("uses the exact authorized S020 $version upload to produce a preliminary draft", async ({ packVersion, version }) => {
   const { skill, pinned } = exactS020(packVersion);
   expect(skill.semanticVersion).toBe(version);
@@ -117,8 +117,9 @@ it("rejects caller assertions, stale or tampered snapshots and fixtures that cla
   expect(await overstated.prepare()).toBeNull();
 });
 
-it.each(["0.1.0", "0.2.0"])("guards the exact local draft from pack %s", async packVersion => {
-  const { skill } = exactS020(packVersion);
+it.each(["0.1.0", "0.2.0", "0.3.0"])("guards the exact local draft from pack %s", async packVersion => {
+  const { skill, pinned } = exactS020(packVersion);
+  const variant = executiveBriefingTrialVariant(pinned) ?? undefined;
   const prepared = await fixture().prepare();
   if (!prepared) throw new Error("missing prepared source");
   const execution = await executeScript({
@@ -127,7 +128,7 @@ it.each(["0.1.0", "0.2.0"])("guards the exact local draft from pack %s", async p
     timeoutMs: 5_000,
   });
   expect(execution.exitCode, execution.stderr).toBe(0);
-  expect(matchesExecutiveBriefingDraft(prepared, execution.files)).toBe(true);
+  expect(matchesExecutiveBriefingDraft(prepared, execution.files, variant)).toBe(true);
 
   const [file] = execution.files;
   if (!file) throw new Error("missing preliminary draft");
@@ -149,7 +150,7 @@ it.each(["0.1.0", "0.2.0"])("guards the exact local draft from pack %s", async p
   expect(matchesExecutiveBriefingDraft(prepared, [file, { ...file, name: "extra.json" }])).toBe(false);
 });
 
-it.each(["0.1.0", "0.2.0"])("keeps supplied-material and scoped source modes for pack %s", async packVersion => {
+it.each(["0.1.0", "0.2.0", "0.3.0"])("keeps supplied-material and scoped source modes for pack %s", async packVersion => {
   const { SkillTrialRunController } = await import("../../src/interface/controllers/skill-trial-run.controller");
   const { pinned } = exactS020(packVersion);
   const { request, resolveProject, readCurrentBytes } = fixture();
@@ -183,11 +184,18 @@ it.each(["0.1.0", "0.2.0"])("keeps supplied-material and scoped source modes for
 });
 
 const workerScenarios = ["allowed", "no-scope", "source-revoked", "dropped-caveats", "legacy-supplied"] as const;
-it.each(["0.1.0", "0.2.0"].flatMap(packVersion => workerScenarios.map(scenario => ({ packVersion, scenario }))))(
+it.each([
+  ...["0.1.0", "0.2.0", "0.3.0"].flatMap(packVersion => workerScenarios.map(scenario => ({ packVersion, scenario }))),
+  { packVersion: "0.3.0", scenario: "selected-point-dropped" as const },
+])(
   "saves only exact preliminary drafts in S020 pack $packVersion ($scenario)", async ({ packVersion, scenario }) => {
     const { executeQueuedTrialRuns } = await import("../../src/application/skill/execute-trial-run");
     const { pinned } = exactS020(packVersion);
-    const { request, bytes, metadata, resolveProject, readCurrentBytes } = fixture();
+    const workerInput = scenario === "selected-point-dropped" ? {
+      ...sourceBody, items: [...sourceBody.items,
+        { ...sourceBody.items[0]!, claimId: "extra-supported", text: "Queue entries exist." }],
+    } : sourceBody;
+    const { request, bytes, metadata, resolveProject, readCurrentBytes } = fixture(workerInput);
     const supplied = await fixture().prepare();
     if (!supplied) throw new Error("missing supplied fixture");
     const run = {
@@ -199,10 +207,17 @@ it.each(["0.1.0", "0.2.0"].flatMap(packVersion => workerScenarios.map(scenario =
     }
     const sandbox = vi.fn(async (input: Parameters<typeof executeScript>[0]) => {
       const result = await executeScript(input);
-      if (scenario !== "dropped-caveats") return result;
+      if (scenario !== "dropped-caveats" && scenario !== "selected-point-dropped") return result;
       const file = result.files[0]!;
       const output = JSON.parse(Buffer.from(file.contentBase64, "base64").toString("utf8"));
-      output.draft.caveats = [];
+      if (scenario === "dropped-caveats") output.draft.caveats = [];
+      else {
+        expect(output.draft.keyPoints).toHaveLength(2);
+        const omitted = output.draft.keyPoints.pop();
+        output.draft.sentenceMap.pop();
+        output.draft.stats.itemsUsed--;
+        output.draft.stats.bodyLength -= omitted.text.split(/\s+/u).length;
+      }
       const changed = Buffer.from(JSON.stringify(output));
       return { ...result, files: [{ ...file, contentBase64: changed.toString("base64"), sizeBytes: changed.byteLength }] };
     });
@@ -243,7 +258,7 @@ it.each(["0.1.0", "0.2.0"].flatMap(packVersion => workerScenarios.map(scenario =
     }
     if (scenario !== "allowed") {
       expect(fail).toHaveBeenCalledWith(expect.objectContaining({
-        code: scenario === "dropped-caveats" ? "SCRIPT_FAILED_AFTER_RETRIES" : "DEPENDENCY_UNAVAILABLE",
+        code: scenario === "dropped-caveats" || scenario === "selected-point-dropped" ? "SCRIPT_FAILED_AFTER_RETRIES" : "DEPENDENCY_UNAVAILABLE",
       }));
       expect(putOnce).not.toHaveBeenCalled();
       expect(succeed).not.toHaveBeenCalled();

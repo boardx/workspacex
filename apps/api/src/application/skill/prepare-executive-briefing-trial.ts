@@ -8,10 +8,11 @@ import type { CurrentProjectSourceBytes } from "../work-content/project-source-r
 import { resolveSyntheticTrialActor, type SyntheticTrialProject } from "./synthetic-trial-project";
 
 // S020 1.0.2 only changes the empty-array JSON Schema; the preliminary method is byte-identical.
-const candidateDigests = new Set([
+const legacyCandidateDigests = new Set([
   "144e200d37f50faad2c86b1f75e9e64d38c77790cd06b0b173502958b17c610c",
   "caa7f37374357f8cb750eff1765539fd47f1a71558c55dceb9d66c3d3025bfc4",
 ]);
+const budgetCandidateDigest = "770791254f2d9f9b37c1f8e5297200457aaea861e6a93457de1da106a7a7636a";
 const Request = ExecutiveBriefingCandidateInput.pick({ question: true, audience: true, lengthBudget: true }).extend({
   compatibility: z.literal("S020-project-preliminary-brief-v1"),
   source: z.object({
@@ -28,13 +29,20 @@ const SourceFixture = z.object({
   requiredCaveats: ExecutiveBriefingCandidateInput.shape.requiredCaveats,
 }).strict();
 
-export function isExactExecutiveBriefingCandidate(skill: PinnedSkillContent) {
+type TrialVariant = "legacy" | "budget-fit";
+
+export function executiveBriefingTrialVariant(skill: PinnedSkillContent): TrialVariant | null {
   const pkg = skill.package;
-  if (skill.stableName !== "executive-briefing" || !skill.versionId || pkg?.versionId !== skill.versionId) return false;
+  if (skill.stableName !== "executive-briefing" || !skill.versionId || pkg?.versionId !== skill.versionId) return null;
   const digest = workSkillSourceContentDigest(pkg.files.map(file => ({
     path: file.path, bytes: Buffer.from(file.contentBase64, "base64"),
   })));
-  return digest !== null && candidateDigests.has(digest);
+  if (digest === budgetCandidateDigest) return "budget-fit";
+  return digest !== null && legacyCandidateDigests.has(digest) ? "legacy" : null;
+}
+
+export function isExactExecutiveBriefingCandidate(skill: PinnedSkillContent): boolean {
+  return executiveBriefingTrialVariant(skill) !== null;
 }
 
 /** The existing supplied-material contract does not invoke the project reader. */
@@ -88,7 +96,7 @@ export async function prepareExecutiveBriefingTrial(
 type Prepared = NonNullable<Awaited<ReturnType<typeof prepareExecutiveBriefingTrial>>>;
 const draftFile = "executive-briefing-preliminary-draft.json";
 const previewScope = "synthetic-preliminary-review-only";
-// Expected text shared by both immutable S020 preliminary bundles.
+// Expected text shared by the immutable S020 preliminary bundles.
 const wording = {
   "zh-CN": {
     prefix: "初步材料提到：",
@@ -101,6 +109,37 @@ const wording = {
     notDecided: "No decision has been made.",
   },
 };
+
+function countBody(text: string, unit: Prepared["input"]["lengthBudget"]["bodyUnit"]): number {
+  return unit === "cjk-chars" ? (text.match(/\p{Script=Han}/gu) ?? []).length
+    : text.trim().split(/\s+/u).filter(Boolean).length;
+}
+
+function expectedBudgetPoints(input: Prepared["input"]): string[] {
+  const { prefix, notice, notDecided } = wording[input.audience.locale];
+  const { bodyUnit, bodyMax, blufMaxChars } = input.lengthBudget;
+  if (bodyUnit !== (input.audience.locale === "zh-CN" ? "cjk-chars" : "words")) return [];
+
+  const unsuitable = /证明|确定|导致|一定|结论|\b(?:proves?|certain(?:ly)?|caused?|will|conclusion|bluf|bottom line)\b/iu;
+  const points = input.items.flatMap(item => {
+    const text = item.text.trim();
+    return item.allowedAssertion === "preliminary" && text && !unsuitable.test(text) && prefix.length + text.length <= 240
+      ? [{ refId: item.claimId, text: prefix + text }] : [];
+  });
+  let remainder = bodyMax - countBody([input.question, notice, ...input.requiredCaveats, notDecided].join(" "), bodyUnit);
+  const selected: string[] = [];
+  for (const point of points) {
+    const count = countBody(point.text, bodyUnit);
+    const lead = selected.length === 0;
+    if (lead && point.text.length > blufMaxChars) continue;
+    const required = lead ? count * 2 : count;
+    if (required > remainder) continue;
+    selected.push(point.refId);
+    remainder -= required;
+    if (selected.length === 5) break;
+  }
+  return selected;
+}
 
 export function executiveBriefingTrialScript(prepared: Prepared): string {
   const payload = Buffer.from(JSON.stringify({ ...prepared, scope: previewScope })).toString("base64");
@@ -117,6 +156,7 @@ export function executiveBriefingTrialScript(prepared: Prepared): string {
 export function matchesExecutiveBriefingDraft(
   prepared: Prepared,
   files: readonly { name: string; contentBase64: string }[],
+  variant: TrialVariant = "legacy",
 ): boolean {
   if (files.length !== 1 || files[0]?.name !== draftFile) return false;
   try {
@@ -132,6 +172,7 @@ export function matchesExecutiveBriefingDraft(
 
     const claims = new Map(input.items.map(item => [item.claimId, item]));
     const keys = draft.keyPoints.map(point => point.refId);
+    if (variant === "budget-fit" && !same(keys, expectedBudgetPoints(input))) return false;
     if (new Set(keys).size !== keys.length ||
         !draft.keyPoints.every(point => {
           const item = claims.get(point.refId);
@@ -142,8 +183,7 @@ export function matchesExecutiveBriefingDraft(
     const first = draft.keyPoints[0];
     const body = [draft.readerQuestion, draft.provisionalLead.text, draft.draftNotice, ...draft.caveats,
       draft.notDecided, ...draft.keyPoints.map(point => point.text)].join(" ");
-    const bodyLength = input.lengthBudget.bodyUnit === "cjk-chars" ? (body.match(/\p{Script=Han}/gu) ?? []).length
-      : body.trim().split(/\s+/u).filter(Boolean).length;
+    const bodyLength = countBody(body, input.lengthBudget.bodyUnit);
     return first !== undefined && draft.provisionalLead.refId === first.refId && draft.provisionalLead.text === first.text &&
       same(draft.sentenceMap, [
         { sentenceIndex: 0, section: "provisionalLead", refIds: [first.refId] },

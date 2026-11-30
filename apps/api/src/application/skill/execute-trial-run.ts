@@ -26,7 +26,7 @@ import { escalationRoutingTrialScript, isExactEscalationRoutingCandidate, matche
 import { isExactS068PrioritizationCandidate, isS068TrialDraft, prepareBoundS068Trial } from "./prepare-s068-prioritization-trial";
 import { isExactRenewalTrackingCandidate, matchesRenewalTrackingDraft, prepareRenewalTrackingTrial, renewalTrackingTrialScript } from "./prepare-renewal-tracking-trial";
 import { isExactS064ProblemFramingCandidate, isS064TrialDraft, prepareBoundS064Trial } from "./prepare-s064-problem-framing-trial";
-import { executiveBriefingTrialScript, isExactExecutiveBriefingCandidate, isSuppliedExecutiveBriefingTrialInput, matchesExecutiveBriefingDraft, prepareExecutiveBriefingTrial } from "./prepare-executive-briefing-trial";
+import { executiveBriefingTrialScript, executiveBriefingTrialVariant, isSuppliedExecutiveBriefingTrialInput, matchesExecutiveBriefingDraft, prepareExecutiveBriefingTrial } from "./prepare-executive-briefing-trial";
 import { isExactMatterUpdateCandidate, matchesMatterUpdateDraft, matterUpdateTrialScript, prepareMatterUpdateTrial } from "./prepare-matter-update-trial";
 import { isExactMatterManagementCandidate, matchesMatterManagementDraft, matterManagementTrialScript, prepareMatterManagementTrial } from "./prepare-matter-management-trial";
 import { isExactSopAuthoringCandidate, isSuppliedSopAuthoringTrialInput, matchesSopAuthoringDraft, prepareSopAuthoringTrial, sopAuthoringTrialScript } from "./prepare-sop-authoring-trial";
@@ -298,7 +298,9 @@ async function runOnce(
   const decisionLogReviewCandidate = isExactDecisionLogReviewCandidate(skill);
   const strategyReviewCandidate = isExactStrategyReviewCandidate(skill);
   const scenarioCandidate = isExactScenarioAnalysisCandidate(skill);
-  const preliminaryBriefCandidate = isExactExecutiveBriefingCandidate(skill) && !isSuppliedExecutiveBriefingTrialInput(run.sampleInput);
+  const detectedBriefVariant = executiveBriefingTrialVariant(skill);
+  const preliminaryBriefVariant = detectedBriefVariant && !isSuppliedExecutiveBriefingTrialInput(run.sampleInput) ? detectedBriefVariant : null;
+  const preliminaryBriefCandidate = preliminaryBriefVariant !== null;
   const sopCandidate = isExactSopAuthoringCandidate(skill) && !isSuppliedSopAuthoringTrialInput(run.sampleInput);
   const knowledgeCaptureCandidate = isExactKnowledgeCaptureCandidate(skill);
   const dispositionCandidate = isExactDocumentReviewDispositionCandidate(skill);
@@ -873,7 +875,7 @@ async function runOnce(
       !matchesMatterUpdateDraft(matterUpdateInput, loop.files))) {
     throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "Matter status draft did not preserve the authorized trial inputs", loop.attempts);
   }
-  if (preliminaryBriefCandidate && (!preliminaryBriefInput || !matchesExecutiveBriefingDraft(preliminaryBriefInput, loop.files))) {
+  if (preliminaryBriefVariant && (!preliminaryBriefInput || !matchesExecutiveBriefingDraft(preliminaryBriefInput, loop.files, preliminaryBriefVariant))) {
     throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "Preliminary brief did not preserve the authorized trial inputs", loop.attempts);
   }
   if (renewalTrackingCandidate && (!renewalTrackingInput ||
