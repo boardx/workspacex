@@ -31,6 +31,11 @@ const pilotArtifact = z.object({
   contentHash: z.string().regex(/^[a-f0-9]{64}$/), sizeBytes: z.number().int().min(1).max(262144),
 }).strict();
 
+const pilotSeriesCheck = z.discriminatedUnion("status", [
+  z.object({ status: z.literal("shape-verified"), pointCount: z.number().int().min(1).max(500) }).strict(),
+  z.object({ status: z.literal("invalid-series"), pointCount: z.null() }).strict(),
+]);
+
 export const ProcessInspectionResult = z.object({
   scope: z.literal("W055_READ_ONLY_INPUT_QUALITY_NOT_WORKFLOW_ADMISSION"),
   processKey: id,
@@ -42,6 +47,7 @@ export const ProcessInspectionResult = z.object({
   }).strict()).max(60),
   pilotEvidence: z.array(z.object({
     pilotId: id, metric: pilotArtifact.nullable(), counterMetric: pilotArtifact.nullable(),
+    metricCheck: pilotSeriesCheck.nullable().optional(), counterMetricCheck: pilotSeriesCheck.nullable().optional(),
   }).strict()).max(60).optional(),
   issues: z.array(id),
   ownerBindingVerified: z.literal(false),
