@@ -1,7 +1,9 @@
+import { BoardTaskSnapshotOutput } from "@repo/contracts/standard-context-tools";
+import { AGENT_RUN_STORE, type AgentRunStore } from "../../src/application/agent-run/ports";
 import {extractedObjectKey} from '../../src/application/chat/attachment-extraction-worker';
 import {KnowledgeSearchOutput,ProjectListOutput,ProjectReadOutput} from '@repo/contracts/standard-context-tools';
 import {randomUUID,createHash} from 'node:crypto';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {beforeAll,afterAll,it,expect} from 'vitest';
@@ -106,3 +108,91 @@ it('production HTTP bridge uses real run requester/authority and project API par
   expect((await invoke('wx_project_list',{})).status).toBe(403);
  }finally{await app.close();for(const[k,v]of Object.entries(previous)){if(v===undefined)delete process.env[k];else process.env[k]=v;}}
 });
+
+it("reads and fences Board facts using an ordinary member's accepted Chat run", async () => {
+  const key = "board-snapshot-isolated-test";
+  const agentId = "board-snapshot-agent";
+  const chatThread = "task-snapshot-thread";
+  const prev = process.env.DEEP_AGENT_SERVICE_INTERNAL_KEY;
+  process.env.DEEP_AGENT_SERVICE_INTERNAL_KEY = key;
+  process.env.KERNEL_ALLOW_TEST_PRINCIPAL = "1";
+  process.env.KERNEL_AGENT_RUN_AUTOSTART = "0";
+  await asApp(org, async client => {
+    await client.query("DELETE FROM project_memberships WHERE org_id=$1 AND project_id=$2 AND user_id='alice'", [org, project]);
+    await client.query(
+      "INSERT INTO agents (id,org_id,stable_name,name,status,creator_id,created_at,updated_at) VALUES ($1,$2,$1,'Test Agent','enabled','alice',now(),now())",
+      [agentId, org],
+    );
+    await client.query(
+      `INSERT INTO agent_versions(id,org_id,agent_id,semantic_label,instruction_digest,instructions,skill_version_ids,model_provider,model_id,tool_policy,creator_id,created_at,published_at)
+       VALUES ($1,$2,$3,'1.0.0',$4,'Read board facts','{}','test','test','[]','alice',now(),now())`,
+      [agentId + "-v1", org, agentId, createHash("sha256").update("Read board facts").digest("hex")],
+    );
+    await client.query("UPDATE agents SET published_version_id=$1 WHERE org_id=$2 AND id=$3", [agentId + "-v1", org, agentId]);
+  });
+  await addProjectMember(org, project, "alice", "facilitator", null);
+  await addChatThread({ orgId: org, id: chatThread, projectId: project, visibilityScope: "plenary", createdBy: "alice" });
+
+  const app = await (await import("../../src/main")).createApp();
+  try {
+    await app.listen(0, "127.0.0.1");
+    const base = await app.getUrl();
+    const headers = { "x-kernel-test-principal": `alice:${org}`, "content-type": "application/json" };
+    const task = await fetch(`${base}/tasks`, {
+      method: "POST", headers, body: JSON.stringify({
+        title: "Synthetic board task", projectId: project, ownerUserId: "alice", status: "todo", dueAt: "2026-01-09T16:00:00Z",
+      }),
+    });
+    expect(task.status, await task.clone().text()).toBe(201);
+    const { id: taskId } = await task.json();
+    const accepted = await fetch(`${base}/chat/threads/${chatThread}/messages`, {
+      method: "POST", headers, body: JSON.stringify({ text: "Check this task", clientMessageId: randomUUID(), agentId }),
+    });
+    expect(accepted.status, await accepted.clone().text()).toBe(202);
+    const { agentRunId } = await accepted.json();
+    const runs = app.get<AgentRunStore>(AGENT_RUN_STORE);
+    const claimed = (await runs.claimQueued(org, 10)).find(result => result.kind === "executable" && result.run.runId === agentRunId);
+    if (!claimed || claimed.kind !== "executable") throw new Error("Chat run not claimed");
+    // Simulate the worker's context-built transition, which fences the trusted callback.
+    const time = new Date().toISOString();
+    const seq = await asApp(org, async client => (await client.query<{ seq: number }>(
+      "SELECT COALESCE(MAX(seq),0)+1 AS seq FROM agent_run_steps WHERE org_id=$1 AND run_id=$2",
+      [org, agentRunId],
+    )).rows[0]!.seq);
+    await runs.appendStep(org, {
+      runId: agentRunId, seq, kind: "context_built", status: "succeeded",
+      startedAt: time, endedAt: time, inputDigest: null, outputDigest: null, failureCode: null,
+      toolName: null, toolArgsSummary: null, toolResultSummary: null, planningNote: null, toolCallId: null,
+    });
+
+
+    const invoke = (toolArgs: unknown) => fetch(`${base}/internal/agent-runs/${agentRunId}/standard-context/invoke`, {
+      method: "POST", headers: { "x-deep-agent-internal-key": key, "content-type": "application/json" },
+      body: JSON.stringify({ orgId: org, attemptId: `${agentRunId}:${seq - 1}`, leaseEpoch: claimed.run.leaseEpoch,
+        toolCallId: randomUUID(), toolName: "wx_board_task_snapshot", toolArgs }),
+    });
+    const response = await invoke({ taskId });
+    expect(response.status, await response.clone().text()).toBe(200);
+    const result = BoardTaskSnapshotOutput.parse(await response.json());
+    if (result.status !== "read") throw new Error("Expected a board snapshot");
+    expect(result.source).toMatchObject({ projectId: project, taskId, grain: "utc-calendar-day" });
+    expect(result.facts).toEqual({ status: "todo", dueAt: "2026-01-09T16:00:00.000Z", needsOwner: false });
+    expect((await invoke({ taskId, projectId: "supplied-scope" })).status).toBe(400);
+    expect(await (await invoke({ taskId, expectedSha256: "0".repeat(64) })).json()).toEqual({ status: "stale" });
+    expect(await (await invoke({ taskId: "missing-task" })).json()).toEqual({ status: "unavailable" });
+
+    await asApp(org, client => client.query(
+      "DELETE FROM project_memberships WHERE org_id=$1 AND project_id=$2 AND user_id='alice'", [org, project],
+    ));
+    const denied = await invoke({ taskId, expectedSha256: result.source.sha256 });
+    expect(denied.status).toBe(403);
+    const evidence = process.env.WORK_STACK_R67_EVIDENCE;
+    if (evidence) await writeFile(join(evidence, "board-chat-tool.json"), JSON.stringify({
+      accepted: accepted.status, tool: response.status, snapshot: result, deniedAfterRevocation: denied.status,
+    }, null, 2) + "\n");
+  } finally {
+    await app.close();
+    if (prev === undefined) delete process.env.DEEP_AGENT_SERVICE_INTERNAL_KEY;
+    else process.env.DEEP_AGENT_SERVICE_INTERNAL_KEY = prev;
+  }
+}, 60_000);

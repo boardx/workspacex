@@ -851,7 +851,7 @@ import { SubtaskRunExecutor } from "./infrastructure/agent-run/subtask-run-execu
 import { CopilotkitAguiController } from "./interface/controllers/copilotkit-agui.controller";
 import { PlanControlController } from "./interface/controllers/plan-control.controller";
 import { BoardController } from "./interface/controllers/board.controller";
-import { TASK_REPOSITORY, TASK_STATUS_AUDIT_WRITER } from "./application/board/ports";
+import { TASK_REPOSITORY, TASK_STATUS_AUDIT_WRITER, type TaskRepository } from "./application/board/ports";
 import { PgTaskRepository, PgTaskStatusAuditWriter } from "./infrastructure/board/pg-task-repository";
 import { AgentTrialRunController } from "./interface/controllers/agent-trial-run.controller";
 import { ChatFollowUpSuggestionsController } from "./interface/controllers/chat-followup-suggestions.controller";
@@ -3023,17 +3023,17 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
       provide: STANDARD_CONTEXT_SERVICE,
       useFactory: (db: DatabasePort, objects: ObjectStore, identity: IdentityRepository, decisions: DecisionIdFactory,
         chat: ChatRepository, lists: ProjectListRepository, overview: ProjectOverviewRepository,
-        bindings: BindingDeps["bindings"], artifacts: BindingDeps["artifacts"], ids: BindingDeps["ids"], provenance: BindingDeps["provenance"], embeddings: EmbeddingPort | null, rerank: RerankPort | null) => {
+        bindings: BindingDeps["bindings"], artifacts: BindingDeps["artifacts"], ids: BindingDeps["ids"], provenance: BindingDeps["provenance"], embeddings: EmbeddingPort | null, rerank: RerankPort | null, tasks: TaskRepository) => {
         const auth = { repo: identity, ids: decisions };
         const index = new PgOrganizationKnowledgeIndex(db, auth);
         return new StandardContextService({ repo: lists, identity },
           { repo: overview, auth, binding: { bindings, artifacts, auth, ids, provenance } },
           new OrganizationContextSource(index, auth,
             new StandardContextSource(new PgFileRetrieval(db), objects, { ...auth, chat }),
-            new OrganizationHybridRetrieval(index, auth, embeddings && rerank ? { retriever: new PgSegmentRetriever(db), embeddings, rerank } : undefined)));
+            new OrganizationHybridRetrieval(index, auth, embeddings && rerank ? { retriever: new PgSegmentRetriever(db), embeddings, rerank } : undefined)), { db, tasks, identity });
       },
       inject: [DATABASE_PORT, OBJECT_STORE, IDENTITY_REPOSITORY, DECISION_ID_FACTORY, CHAT_REPOSITORY,
-        PROJECT_LIST_REPOSITORY, PROJECT_OVERVIEW_REPOSITORY, BINDING_REPOSITORY, ARTIFACT_REPOSITORY, ID_FACTORY, PROVENANCE_WRITER, EMBEDDING_PORT, RERANK_PORT],
+        PROJECT_LIST_REPOSITORY, PROJECT_OVERVIEW_REPOSITORY, BINDING_REPOSITORY, ARTIFACT_REPOSITORY, ID_FACTORY, PROVENANCE_WRITER, EMBEDDING_PORT, RERANK_PORT, TASK_REPOSITORY],
     },
     {
       provide: STANDARD_MEMORY_PROOF,

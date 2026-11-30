@@ -9,6 +9,27 @@ export const KnowledgeSearchInput=z.object({query:z.string().min(1).max(2000).re
 export const KnowledgeReadInput=z.object({sourceId:z.string().min(1).max(512),versionId:z.string().min(1).max(2048),projectId:z.string().min(1).max(256).optional()}).strict();
 export const ProjectListInput=z.object({query:z.string().max(200).optional()}).strict();
 export const ProjectReadInput=Project.operations.getProjectOverview.in;
+export const BoardTaskSnapshotInput = z.object({
+  taskId: z.string().min(1).max(160),
+  expectedSha256: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+}).strict();
+export const BoardTaskSnapshotOutput = z.discriminatedUnion("status", [
+  z.object({ status: z.literal("unavailable") }).strict(),
+  z.object({ status: z.literal("stale") }).strict(),
+  z.object({
+    status: z.literal("read"),
+    facts: z.object({
+      status: z.enum(["inbox", "todo", "in_progress", "review", "done"]),
+      dueAt: z.string().datetime().nullable(),
+      needsOwner: z.boolean(),
+    }).strict(),
+    source: z.object({
+      projectId: z.string(), taskId: z.string(), updatedAt: z.string().datetime(),
+      sha256: z.string().regex(/^[a-f0-9]{64}$/), observedAt: z.string().datetime(),
+      grain: z.literal("utc-calendar-day"),
+    }).strict(),
+  }).strict(),
+]);
 const FileContextCitation=z.object({kind:z.enum(['chat-attachment','canvas-artifact']),sourceRecordId:z.string(),threadId:z.string(),messageId:z.string(),projectId:z.string().nullable()}).strict();
 export const IndexedContextCitation=z.object({kind:z.literal('indexed-segment'),segmentId:z.string(),artifactId:z.string(),artifactVersionId:z.string(),projectId:z.string().nullable(),anchor:z.object({kind:AnchorKind,locator:z.string()})}).strict();
 export const ContextCitation=z.union([FileContextCitation,IndexedContextCitation]);
@@ -26,9 +47,10 @@ export const CiteInput=z.object({citations:z.array(z.object({sourceId:z.string()
 export const CiteRejectReason=z.enum(['source_not_visible','anchor_invalid','quote_not_found','run_not_active']);
 export const CiteOutput=z.object({accepted:z.array(z.object({index:z.number().int().positive(),sourceId:z.string(),sourceFullName:z.string()})),rejected:z.array(z.object({sourceId:z.string(),reason:CiteRejectReason}))}).strict();
 const identity=NativeSessionResolveInput.omit({runId:true}).extend({toolCallId:z.string().min(1).max(256),permissionRequestId:z.string().uuid().optional()});
-export const STANDARD_CONTEXT_TOOLS={wx_knowledge_search:{input:KnowledgeSearchInput,output:KnowledgeSearchOutput},wx_knowledge_read:{input:KnowledgeReadInput,output:KnowledgeReadOutput},wx_project_list:{input:ProjectListInput,output:ProjectListOutput},wx_project_read:{input:ProjectReadInput,output:ProjectReadOutput},wx_cite:{input:CiteInput,output:CiteOutput}} as const;
+export const STANDARD_CONTEXT_TOOLS={wx_knowledge_search:{input:KnowledgeSearchInput,output:KnowledgeSearchOutput},wx_knowledge_read:{input:KnowledgeReadInput,output:KnowledgeReadOutput},wx_project_list:{input:ProjectListInput,output:ProjectListOutput},wx_project_read:{input:ProjectReadInput,output:ProjectReadOutput},wx_cite:{input:CiteInput,output:CiteOutput},wx_board_task_snapshot:{input:BoardTaskSnapshotInput,output:BoardTaskSnapshotOutput}} as const;
 export const StandardContextInvocation=z.discriminatedUnion('toolName',[
  identity.extend({toolName:z.literal('wx_knowledge_search'),toolArgs:KnowledgeSearchInput}).strict(),identity.extend({toolName:z.literal('wx_knowledge_read'),toolArgs:KnowledgeReadInput}).strict(),
  identity.extend({toolName:z.literal('wx_project_list'),toolArgs:ProjectListInput}).strict(),identity.extend({toolName:z.literal('wx_project_read'),toolArgs:ProjectReadInput}).strict(),
  identity.extend({toolName:z.literal('wx_cite'),toolArgs:CiteInput}).strict(),
+ identity.extend({toolName:z.literal('wx_board_task_snapshot'),toolArgs:BoardTaskSnapshotInput}).strict(),
 ]);
