@@ -211,7 +211,7 @@ test('10 selected sticky notes and 10 authenticated editors under concurrent loa
             connected.push(await connectPeer(boardId, token, remoteIds[index]!));
           }
         }
-        await installBrowserMeasurements(observer); await installReceiptClock(observer);
+        await installBrowserMeasurements(observer, 'drain'); await installReceiptClock(observer);
         await openBoard(observer, boardId, seeded.length);
         const point = local ? await selectGroup(observer) : null;
         const original = await canonicalRows(observer);
@@ -289,12 +289,15 @@ test('10 selected sticky notes and 10 authenticated editors under concurrent loa
         expect(samples.length).toBeGreaterThan(20);
         const cadence = summarizeFrameCadence(samples);
         const drainSamples = clocks.frames.drain ?? [];
+        const drainCadence = summarizeFrameCadence(drainSamples);
+        const meetsFrameBudget = (value: typeof cadence) => rounded(value.p95Ms) <= 16.7 && value.slowIntervalRate <= .05;
+        const activePassed60Hz = meetsFrameBudget(cadence), drainPassed60Hz = meetsFrameBudget(drainCadence);
         const record = {trial, scenario, moves, edits, frameCadence: cadence, samples, remoteFrameCount: clocks.receipt.length,
-          drainFrameCadence: drainSamples.length ? summarizeFrameCadence(drainSamples) : null,
+          drainFrameCadence: drainCadence, drainSamples,
           calibration: summarizeFrameCadence(clocks.frames.calibration ?? []), ackP95Ms: percentile95(receipts.map(value => value.ms)),
           remoteReceiptToProjectionPlusTwoFramesP95Ms: percentile95(remotePresentation),
           localPointerUpToProjectionPlusTwoFramesMs: point ? clocks.commits[0]! - clocks.pointerUp.at(-1)! : null,
-          converged: true, undoVerified: local, passed60Hz: rounded(cadence.p95Ms) <= 16.7 && cadence.slowIntervalRate <= .05};
+          converged: true, undoVerified: local, activePassed60Hz, drainPassed60Hz, passed60Hz: activePassed60Hz && drainPassed60Hz};
         records.push(record);
         console.log(`[board-collaboration-performance] ${scenario} trial=${trial} cadence=${JSON.stringify(cadence)} ackP95=${record.ackP95Ms}`);
         const report = {sourceCommit, browser: browser.version(), platform: platform(), cpu: cpus()[0]?.model, viewport: {width: 1440, height: 900},

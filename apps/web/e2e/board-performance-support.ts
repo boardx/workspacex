@@ -65,8 +65,8 @@ export async function provisionDataset(api: APIRequestContext, token: string, id
 export type BrowserPerf = {phase: string; frames: Record<string, number[]>; longTasks: Array<{at: number; duration: number}>;
   feedback: Record<string, number[]>; longTaskSupported: boolean};
 declare global {interface Window {__boardPerformance: BrowserPerf}}
-export async function installBrowserMeasurements(page: Page) {
-  await page.addInitScript(() => {
+export async function installBrowserMeasurements(page: Page, includeTransitionInto?: string) {
+  await page.addInitScript(transition => {
     const result: BrowserPerf = {phase: 'idle', frames: {}, longTasks: [], feedback: {},
       longTaskSupported: PerformanceObserver.supportedEntryTypes.includes('longtask')};
     window.__boardPerformance = result;
@@ -75,11 +75,13 @@ export async function installBrowserMeasurements(page: Page) {
     }).observe({type: 'longtask', buffered: true});
     let previous = performance.now(), previousPhase = 'idle';
     const frame = (now: number) => {
-      if (result.phase !== 'idle' && result.phase === previousPhase) (result.frames[result.phase] ??= []).push(now - previous);
+      if (result.phase !== 'idle' && (result.phase === previousPhase || result.phase === transition)) {
+        (result.frames[result.phase] ??= []).push(now - previous);
+      }
       previous = now; previousPhase = result.phase; requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
-  });
+  }, includeTransitionInto);
 }
 export function observeBoardTransport(page: Page, boardId: string) {
   const pending = new Set<string>();
