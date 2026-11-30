@@ -1,0 +1,17 @@
+....................................................F............        [100%]
+=================================== FAILURES ===================================
+____________ test_graph_state_is_not_a_model_visible_tool_argument _____________
+
+    def test_graph_state_is_not_a_model_visible_tool_argument():
+        _, skill, *_ = build_tools(FocusedModel())
+>       assert set(skill.tool_call_schema.model_json_schema()["properties"]) == {"skill_stable_name", "task"}
+E       AssertionError: assert {'predecessor...name', 'task'} == {'skill_stable_name', 'task'}
+E
+E         Extra items in the left set:
+E         'predecessor_tool_call_id'
+E         Use -v to get more diff
+
+tests/test_aidt_feedback_turn.py:393: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_aidt_feedback_turn.py::test_graph_state_is_not_a_model_visible_tool_argument
+1 failed, 64 passed in 8.67s

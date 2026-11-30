@@ -122,7 +122,7 @@ describe("issue #2768：resume 请求转发 org_skills/script_protocol，call_sk
       config: { configurable: { org_skills: { stable_name: string; name: string; content: string }[]; script_protocol?: string } };
     };
     expect(body.config.configurable.org_skills).toEqual([
-      { stable_name: SKILL_STABLE_NAME, name: "PDF 生成", content: "你是 PDF 生成技能。" },
+      { stable_name: SKILL_STABLE_NAME, name: "PDF 生成", content: "你是 PDF 生成技能。", version_id: SKILLS[0]!.versionId },
     ]);
     expect(body.config.configurable.script_protocol).toBe(RUN_SCRIPT_PROTOCOL_PROMPT);
   });
@@ -207,7 +207,7 @@ describe("WX-E004 full package trusted context", () => {
     const body = capturedBodies[0]!;
     const context = (body.config as { configurable: { org_skills: unknown[] } }).configurable;
     expect(context.org_skills).toEqual([{ stable_name: SKILL_STABLE_NAME, name: SKILLS[0]!.name,
-      content: SKILLS[0]!.content, package: skillPackage }]);
+      content: SKILLS[0]!.content, version_id: SKILLS[0]!.versionId, package: skillPackage }]);
     expect(JSON.stringify(body.input ?? {})).not.toContain("contentBase64");
   });
 });

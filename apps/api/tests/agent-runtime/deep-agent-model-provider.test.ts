@@ -135,7 +135,7 @@ describe("DeepAgentModelProvider.complete", () => {
     const prefixes = new Set(body.input.messages.map((m) => m.id.split(":").slice(0, 2).join(":")));
     expect(prefixes.size).toBe(1); // 同一轮的三条消息共享同一个 runId 前缀
     expect(body.config.configurable.org_skills).toEqual([
-      { stable_name: "diagram-maker", name: "画图技能", content: "You draw diagrams." },
+      { stable_name: "diagram-maker", name: "画图技能", content: "You draw diagrams.", version_id: "v1" },
     ]);
   });
 
