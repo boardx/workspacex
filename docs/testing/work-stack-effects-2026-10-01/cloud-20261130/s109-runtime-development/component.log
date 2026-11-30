@@ -1,0 +1,22 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+ ✓ tests/work-content/s107-legal-research-source-binding.test.ts (7 tests) 935ms
+   ✓ rejects a submission without synthetic authority and accepts a matching server-selected scope 793ms
+ ✓ tests/work-content/s109-regulatory-gap-analysis-source-binding.test.ts (7 tests) 425ms
+   ✓ rejects a submission without synthetic authority and accepts a matching server-selected scope 351ms
+ ✓ tests/work-content/s105-vendor-agreement-source-binding.test.ts (7 tests) 423ms
+   ✓ rejects a submission without synthetic authority and accepts a matching server-selected scope 330ms
+ ✓ tests/work-content/s114-matter-intake-source-binding.test.ts (7 tests) 330ms
+ ✓ tests/work-content/s106-dpa-review-source-binding.test.ts (7 tests) 333ms
+ ✓ tests/work-content/s103-contract-review-source-binding.test.ts (7 tests) 302ms
+ ✓ tests/work-content/s104-nda-review-source-binding.test.ts (7 tests) 313ms
+ ✓ tests/work-content/s108-regulatory-monitoring-source-binding.test.ts (7 tests) 380ms
+   ✓ rejects a submission without synthetic authority and accepts a matching server-selected scope 312ms
+ ✓ tests/work-content/s102-data-pack-source-binding.test.ts (7 tests) 350ms
+
+ Test Files  9 passed (9)
+      Tests  63 passed (63)
+   Start at  13:41:46
+   Duration  13.18s (transform 1.87s, setup 0ms, collect 7.23s, tests 3.79s, environment 2ms, prepare 515ms)
+

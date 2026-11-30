@@ -1,3 +1,4 @@
+import { isExactRegulatoryGapAnalysisCandidate, prepareRegulatoryGapAnalysisTrial } from "../../application/skill/prepare-regulatory-gap-analysis-trial";
 import { isExactWorkItemDeadlineCandidate, prepareWorkItemDeadlineTrial } from "../../application/skill/prepare-work-item-deadline-trial";
 import { isExactConnectorDocumentationSourceCandidate, prepareConnectorDocumentationTrial } from "../../application/skill/prepare-connector-documentation-trial";
 import { isExactAutomationDesignSourceCandidate, prepareAutomationDesignTrial } from "../../application/skill/prepare-automation-design-trial";
@@ -145,6 +146,10 @@ export class SkillTrialRunController {
       const orgId = toOrgId(principal.orgId);
       if (await this.identities.findOrgMembership(principal.userId, orgId)) {
         const [skill] = await this.runs.readPinnedSkills(orgId, [versionId]);
+        if (skill && isExactRegulatoryGapAnalysisCandidate(skill) &&
+            !await prepareRegulatoryGapAnalysisTrial(this.syntheticTrialProject, this.projectSources, { orgId, userId: principal.userId }, sampleInput)) {
+          throw new NotFoundException();
+        }
         if (skill && isExactRegulatoryMonitoringCandidate(skill) &&
             !await prepareRegulatoryMonitoringTrial(this.syntheticTrialProject, this.projectSources, { orgId, userId: principal.userId }, sampleInput)) {
           throw new NotFoundException();

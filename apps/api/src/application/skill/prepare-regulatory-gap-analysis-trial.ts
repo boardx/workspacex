@@ -6,6 +6,8 @@ import { workSkillSourceContentDigest } from "../../domain/skill/work-skill-cont
 import type { PinnedSkillContent } from "../agent-run/ports";
 import type { CurrentProjectSourceBytes } from "../work-content/project-source-reader";
 
+import { resolveSyntheticTrialActor, type SyntheticTrialProject } from "./synthetic-trial-project";
+
 const candidateDigest = "32ef0f4d93ea63d3756298cee6e127b29fef60f58977c374329599a28001b990";
 const ref = RegulatoryGapAnalysisCandidateInput.shape.checklist.shape.source.extend({ artifactId: z.string().min(1).max(80) });
 const trialRequest = RegulatoryGapAnalysisCandidateInput.omit({ checklist: true, controlRegister: true }).extend({
@@ -82,4 +84,27 @@ export async function prepareSyntheticRegulatoryGapAnalysisTrial(
   } catch {
     return null;
   }
+}
+
+export async function prepareRegulatoryGapAnalysisTrial(
+  projectPolicy: SyntheticTrialProject | undefined,
+  sources: CurrentProjectSourceBytes,
+  actor: { orgId: OrgId; userId: string },
+  sampleInput: string,
+) {
+  const trusted = await resolveSyntheticTrialActor(projectPolicy, actor);
+  return trusted ? await prepareSyntheticRegulatoryGapAnalysisTrial(sources, trusted, sampleInput) : null;
+}
+
+export function regulatoryGapAnalysisTrialScript(input: z.infer<typeof RegulatoryGapAnalysisCandidateInput>): string {
+  const payload = Buffer.from(JSON.stringify(input)).toString("base64");
+  return [
+    "```run_script",
+    "const fs = require('node:fs'), path = require('node:path');",
+    "const { compare } = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/compare.cjs'));",
+    `const input = JSON.parse(Buffer.from('${payload}', 'base64').toString('utf8'));`,
+    "fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'regulatory-control-gap.json'), JSON.stringify(compare(input)));",
+    "console.log('Control gap evidence saved for human review.');",
+    "```",
+  ].join("\n");
 }

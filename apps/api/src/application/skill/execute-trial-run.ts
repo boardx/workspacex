@@ -1,3 +1,4 @@
+import { isExactRegulatoryGapAnalysisCandidate, prepareRegulatoryGapAnalysisTrial, regulatoryGapAnalysisTrialScript } from "./prepare-regulatory-gap-analysis-trial";
 import { isExactWorkItemDeadlineCandidate, matchesWorkItemDeadlineDraft, prepareWorkItemDeadlineTrial, workItemDeadlineTrialScript } from "./prepare-work-item-deadline-trial";
 import { connectorDocumentationTrialScript, isExactConnectorDocumentationSourceCandidate, prepareConnectorDocumentationTrial } from "./prepare-connector-documentation-trial";
 import { automationDesignTrialScript, isExactAutomationDesignSourceCandidate, prepareAutomationDesignTrial } from "./prepare-automation-design-trial";
@@ -264,6 +265,7 @@ async function runOnce(
   const operatingForecastCandidate = isExactOperatingForecastSourceCandidate(skill);
   const treasuryReserveCandidate = isExactTreasuryReserveSourceCandidate(skill);
   const boardFinanceCandidate = isExactBoardFinanceReadinessSourceCandidate(skill);
+  const regulatoryGapAnalysisCandidate = isExactRegulatoryGapAnalysisCandidate(skill);
   const regulatoryMonitoringCandidate = isExactRegulatoryMonitoringCandidate(skill);
   const legalResearchCandidate = isExactLegalResearchCandidate(skill);
   const dpaReviewCandidate = isExactDpaReviewCandidate(skill);
@@ -285,7 +287,7 @@ async function runOnce(
   const deployChecklistCandidate = isExactDeployChecklistSourceCandidate(skill);
   const automationDesignCandidate = isExactAutomationDesignSourceCandidate(skill);
   const connectorDocumentationCandidate = isExactConnectorDocumentationSourceCandidate(skill);
-  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || knowledgeCaptureCandidate || deadlineCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate || dashboardDesignCandidate || metricDefinitionCandidate || dpaReviewCandidate || legalResearchCandidate || architectureDesignCandidate || dataStoryEvidenceCandidate || regulatoryMonitoringCandidate || systemDesignCandidate || performanceAnalysisCandidate || technicalDocumentationCandidate || codeReviewEvidenceCandidate || functionalTriageCandidate || deployChecklistCandidate || automationDesignCandidate || connectorDocumentationCandidate;
+  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || knowledgeCaptureCandidate || deadlineCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate || dashboardDesignCandidate || metricDefinitionCandidate || dpaReviewCandidate || legalResearchCandidate || architectureDesignCandidate || dataStoryEvidenceCandidate || regulatoryMonitoringCandidate || systemDesignCandidate || performanceAnalysisCandidate || technicalDocumentationCandidate || codeReviewEvidenceCandidate || functionalTriageCandidate || deployChecklistCandidate || automationDesignCandidate || connectorDocumentationCandidate || regulatoryGapAnalysisCandidate;
   const actor = { orgId, userId: run.actorId };
   let auditEvidenceInput: Awaited<ReturnType<typeof prepareAuditEvidenceTrial>> = null;
   let captureInput: Awaited<ReturnType<typeof prepareSyntheticKnowledgeCaptureTrial>> = null;
@@ -465,6 +467,10 @@ async function runOnce(
     if (sources && connectorDocumentationCandidate) {
       const input = await prepareConnectorDocumentationTrial(sources, actor, run.sampleInput);
       if (input) return connectorDocumentationTrialScript(input);
+    }
+    if (sources && regulatoryGapAnalysisCandidate) {
+      const input = await prepareRegulatoryGapAnalysisTrial(deps.syntheticTrialProject, sources, actor, run.sampleInput);
+      if (input) return regulatoryGapAnalysisTrialScript(input);
     }
     throw new TerminalFailure("DEPENDENCY_UNAVAILABLE", "Project evidence unavailable or stale", 0);
   };
