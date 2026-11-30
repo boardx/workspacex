@@ -31,7 +31,7 @@ if (process.env.W030_CARRYOVER_BROWSER_FIXTURE !== "1" ||
 const rawOrg = required("W030_CARRYOVER_FIXTURE_ORG");
 const actorId = required("W030_CARRYOVER_FIXTURE_MEMBER");
 const adminId = required("W030_CARRYOVER_FIXTURE_ADMIN");
-const projectId = required("W030_CARRYOVER_FIXTURE_PROJECT");
+let projectId = process.env.W030_CARRYOVER_FIXTURE_PROJECT ?? "";
 const receiptPath = required("W030_CARRYOVER_FIXTURE_RECEIPT");
 if (!rawOrg.startsWith("org-fullstack-") || !actorId.startsWith("user-fullstack-") ||
     !adminId.startsWith("user-fullstack-") || actorId === adminId ||
@@ -41,7 +41,7 @@ if (!rawOrg.startsWith("org-fullstack-") || !actorId.startsWith("user-fullstack-
 
 const orgId = toOrgId(rawOrg);
 const policy: SyntheticTrialProject = {
-  resolveProject: async actor => actor.orgId === orgId && actor.userId === actorId ? projectId : null,
+  resolveProject: async actor => actor.orgId === orgId && actor.userId === actorId && projectId ? projectId : null,
 };
 
 @Global()
@@ -56,9 +56,26 @@ Object.assign(process.env, {
 const { KernelModule } = await import("../src/kernel.module");
 const imports: unknown[] = Reflect.getMetadata(MODULE_METADATA.IMPORTS, KernelModule) ?? [];
 Reflect.defineMetadata(MODULE_METADATA.IMPORTS, [...imports, W030SyntheticHostFixture], KernelModule);
-const { startApi } = await import("../src/main");
-const app = await startApi({ loadLocalEnv: false, listenHost: "127.0.0.1" });
+const { fullstackApp: app } = await import("./start-fullstack-smoke-api");
 try {
+  const base = await app.getUrl();
+  if (!projectId) {
+    const projectAdmin = required("W030_CARRYOVER_FIXTURE_PROJECT_ADMIN");
+    if (!projectAdmin.startsWith("user-fullstack-") || projectAdmin === actorId) throw Error("Synthetic project admin required");
+    const headers = { "x-kernel-test-principal": `${projectAdmin}:${orgId}`, "content-type": "application/json" };
+    const created = await fetch(`${base}/projects`, {
+      method: "POST", headers, body: JSON.stringify({ orgId, name: "W030 isolated carryover project", kind: "workshop", blueprintVersionId: null }),
+    });
+    if (created.status !== 201) throw Error(`Fixture project setup failed: ${created.status}`);
+    const project = await created.json() as { id?: unknown };
+    if (typeof project.id !== "string" || !project.id) throw Error("Missing created project ID");
+    projectId = project.id;
+    const membership = await fetch(`${base}/projects/${encodeURIComponent(projectId)}/members`, {
+      method: "POST", headers, body: JSON.stringify({ projectId, subject: { kind: "orgUser", ref: actorId }, projectRole: "member", isHost: false }),
+    });
+    if (membership.status !== 201) throw Error(`Fixture ordinary member setup failed: ${membership.status}`);
+  }
+
   const db = app.get<DatabasePort>(DATABASE_PORT);
   const member = await db.withTenant(orgId, async tx => (await tx.query(
     "SELECT 1 FROM project_memberships WHERE org_id=$1 AND project_id=$2 AND user_id=$3 AND project_role='member' AND NOT is_host",
@@ -66,7 +83,6 @@ try {
   )).rows.length === 1);
   if (!member) throw Error("Fixture requires an existing ordinary non-host project member");
 
-  const base = await app.getUrl();
   const pack = await importWorkPack(base, `${adminId}:${orgId}`, "work-sprint-capacity", "0.2.0");
   const versionId = pack.versionIds[0];
   if (!versionId || pack.versionIds.length !== 1) throw Error("Expected exact S070 candidate");

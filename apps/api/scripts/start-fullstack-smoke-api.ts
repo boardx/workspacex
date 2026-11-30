@@ -49,7 +49,7 @@ Object.assign(process.env, {
   PLATFORM_ORG_CATALOG_DB_USER: catalogUser,
   PLATFORM_ORG_CATALOG_DB_PASSWORD: catalogFixture.catalogPassword,
 });
-await startApi({
+export const fullstackApp = await startApi({
   port: apiPort,
   listenHost: "127.0.0.1",
   loadLocalEnv: false,

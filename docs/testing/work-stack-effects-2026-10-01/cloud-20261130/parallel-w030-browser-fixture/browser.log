@@ -1,0 +1,237 @@
+[stack-admission] load1=0.21 cores=5 perCore=0.04 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx3jisz7-3d40a579-917a19fde69c db=wsx_917a19fde69c61845974 compose=wsx-917a19fde69c61845974 pg=20365 redis=21365 api=24365 web=25365 sandbox=26365 model=27365 deep-agent=28365 asr=29365 vision=30365 loopback-sandbox=31365 mail=19365
+ Network wsx-917a19fde69c61845974_default  Creating
+ Network wsx-917a19fde69c61845974_default  Created
+ Container wsx-917a19fde69c61845974-minio-1  Creating
+ Container wsx-917a19fde69c61845974-redis-1  Creating
+ Container wsx-917a19fde69c61845974-postgres-1  Creating
+ Container wsx-917a19fde69c61845974-redis-1  Created
+ Container wsx-917a19fde69c61845974-minio-1  Created
+ Container wsx-917a19fde69c61845974-postgres-1  Created
+ Container wsx-917a19fde69c61845974-redis-1  Starting
+ Container wsx-917a19fde69c61845974-postgres-1  Starting
+ Container wsx-917a19fde69c61845974-minio-1  Starting
+ Container wsx-917a19fde69c61845974-redis-1  Started
+ Container wsx-917a19fde69c61845974-postgres-1  Started
+ Container wsx-917a19fde69c61845974-minio-1  Started
+ Container wsx-917a19fde69c61845974-redis-1  Waiting
+ Container wsx-917a19fde69c61845974-postgres-1  Waiting
+ Container wsx-917a19fde69c61845974-minio-1  Waiting
+ Container wsx-917a19fde69c61845974-redis-1  Healthy
+ Container wsx-917a19fde69c61845974-minio-1  Healthy
+ Container wsx-917a19fde69c61845974-postgres-1  Healthy
+[WebServer] (node:1391513) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1391546) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1391563) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1391576) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1391609) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1391625) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1391638) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1391667) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1391683) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1391720) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1391732) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1391748) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1391780) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1391794) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1391810) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] 127.0.0.1:5432 - accepting connections
+[WebServer] (node:1391871) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1391883) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1391899) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] [fullstack-fixture] recording thread=thread-466-z7-3d40a579-917a19fde69c title=FULLSTACK_RECORDING_THREAD_z7-3d40a579-917a19fde69c
+[WebServer] [fullstack-fixture] db=wsx_917a19fde69c61845974 project=project-fullstack-z7-3d40a579-917a19fde69c sentinel=FULLSTACK_SENTINEL_z7-3d40a579-917a19fde69c.md
+[WebServer] [workflow-runs-i18n-fixture] org=org-workflow-runs-z7-3d40a579-917a19fde69c persisted=3 actorOwned=2 execution=not-tested
+[WebServer] [about-me-i18n-fixture] org=about-org-fullstack-z7-3d40a579-917a19fde69c actor=consultant personal=2 accepted-by-promotion sources=2 canonical-executor extraction=disabled
+[WebServer] (node:1392414) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1392428) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1392444) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] {"level":"info","msg":"instance telemetry disabled (kill_switch)","traceId":"instance-telemetry"}
+[WebServer] {"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+[WebServer] {"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+[WebServer] api listening on 24365
+[WebServer] {"level":"error","msg":"service uptime check: target reported down","traceId":"service-uptime-poll-worker","detail":{"raw":"fetch failed"}}
+[WebServer] platform skill catalog: org created, skills created=[pptx-create,docx-create,xlsx-create,pdf-create] alreadyExisted=[]
+[WebServer] fullstack test API listening on 24365; voice supplier LOCAL_PROTOCOL
+[WebServer] (node:1392626) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] w030-carryover-fixture-ready
+[WebServer] (node:1392675) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer]   ▲ Next.js 14.2.15
+[WebServer]   - Local:        http://127.0.0.1:25365
+[WebServer]   - Network:      http://127.0.0.1:25365
+[WebServer]   - Experiments (use with caution):
+[WebServer]     · proxyTimeout
+[WebServer]
+[WebServer]  ✓ Starting...
+[WebServer]
+[WebServer]    We detected TypeScript in your project and reconfigured your tsconfig.json file for you. Strict-mode is set to false by default.
+[WebServer]    The following suggested values were added to your tsconfig.json. These values can be changed to fit your project's needs:
+[WebServer]
+[WebServer]    	- include was updated to add '.next-w030-browser-run-mx3jisz7-3d40a579-917a19fde69c/types/**/*.ts'
+[WebServer]
+[WebServer]  ✓ Ready in 1501ms
+[WebServer]  ○ Compiling /login ...
+[WebServer]  ✓ Compiled /login in 16.4s (1963 modules)
+[WebServer]  GET /login 200 in 17443ms
+
+Running 4 tests using 1 worker
+
+(node:1392981) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer]  GET /login 200 in 75ms
+[WebServer] (node:1392675) [DEP0060] DeprecationWarning: The `util._extend` API is deprecated. Please use Object.assign() instead.
+[WebServer]  ○ Compiling /home ...
+[WebServer]  ✓ Compiled /home in 9.1s (3537 modules)
+[WebServer]  GET /home 200 in 10024ms
+[WebServer]  ○ Compiling /org-admin/agent ...
+[WebServer]  ✓ Compiled /org-admin/agent in 2.4s (3693 modules)
+[WebServer]  GET /org-admin/agent?screen=manage 200 in 3166ms
+[WebServer]  ✓ Compiled /middleware in 501ms (115 modules)
+[WebServer]  GET /login 200 in 982ms
+[WebServer]  ○ Compiling /org-admin/workflow-grants ...
+[WebServer]  ✓ Compiled /org-admin/workflow-grants in 2.4s (3724 modules)
+[WebServer]  GET /org-admin/workflow-grants 200 in 3250ms
+[WebServer]  ○ Compiling /agent/[id] ...
+[WebServer]  ✓ Compiled /agent/[id] in 1663ms (3718 modules)
+[WebServer] (node:1394382) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer]  GET /agent/agent-39959e2a-dde4-41a2-9c42-617a89a07a0b 200 in 3082ms
+[WebServer]  ○ Compiling /workflows/runs/[instanceId] ...
+[WebServer]  ✓ Compiled /workflows/runs/[instanceId] in 1194ms (3739 modules)
+[WebServer] (node:1394490) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer]  GET /workflows/runs/77493ae1-00d6-4b60-a020-5c84edac6ade 200 in 2310ms
+[WebServer]  GET /login 200 in 169ms
+[WebServer]  ○ Compiling /workflows/runs/[instanceId]/result ...
+[WebServer]  ✓ Compiled /workflows/runs/[instanceId]/result in 34.6s (8788 modules)
+[WebServer] (node:1395295) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer]  GET /workflows/runs/77493ae1-00d6-4b60-a020-5c84edac6ade/result?output=ffd70347-9afb-464f-81db-70ed338b4a3f 200 in 37122ms
+[WebServer]  GET /workflows/runs/77493ae1-00d6-4b60-a020-5c84edac6ade/result?output=ffd70347-9afb-464f-81db-70ed338b4a3f 200 in 144ms
+[WebServer] (node:1395665) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 [release-product] › e2e/w029-browser-journey.spec.ts:16:5 › W029 direct role launch: real grants, four real approval confirmations, persisted PRD and reload (2.6m)
+[WebServer]  GET /login 200 in 233ms
+(node:1395819) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer]  GET /login 200 in 62ms
+[WebServer]  ○ Compiling /home ...
+[WebServer]  ✓ Compiled /home in 1135ms (4515 modules)
+[WebServer]  GET /home 200 in 3287ms
+[WebServer]  GET /org-admin/agent?screen=manage 200 in 233ms
+[WebServer]  GET /org-admin/workflow-grants 200 in 221ms
+[WebServer]  GET /login 200 in 140ms
+[WebServer]  GET /home 200 in 139ms
+[WebServer]  ○ Compiling /agent ...
+[WebServer]  ✓ Compiled /agent in 17.6s (8817 modules)
+[WebServer]  GET /agent 200 in 20056ms
+[WebServer]  GET /login 200 in 8339ms
+[WebServer]  ○ Compiling /agent/[id] ...
+[WebServer]  ✓ Compiled /agent/[id] in 1292ms (4534 modules)
+[WebServer] (node:1397114) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1397172) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer]  GET /workflows/runs/65b6847e-36a8-4e56-8f19-c5b59c7cdb17 200 in 1350ms
+[WebServer]  GET /workflows/runs/65b6847e-36a8-4e56-8f19-c5b59c7cdb17 200 in 135ms
+[WebServer] (node:1397327) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer]  GET /workflows/runs/65b6847e-36a8-4e56-8f19-c5b59c7cdb17/result?output=b5e8f768-05a4-41f6-ad7b-e1b3cd7480ce 200 in 279ms
+[WebServer] (node:1397608) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer]  GET /workflows/runs/65b6847e-36a8-4e56-8f19-c5b59c7cdb17/result?output=b5e8f768-05a4-41f6-ad7b-e1b3cd7480ce 200 in 133ms
+[WebServer] (node:1397743) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer]  GET /login 200 in 540ms
+[WebServer]  GET /login 200 in 67ms
+[WebServer]  GET /home 200 in 270ms
+[WebServer]  GET /login 200 in 94ms
+[WebServer]  GET /home 200 in 162ms
+[WebServer]  GET /login 200 in 105ms
+[WebServer]  GET /home 200 in 152ms
+  ✓  2 [r21-member-revise] › e2e/w029-member-journey.spec.ts:18:5 › D003 funded ordinary member W029: existing initiator gates, immutable PRD, method coordinates and other-member isolation (2.8m)
+(node:1398537) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer]  GET /login 200 in 149ms
+[WebServer]  GET /login 200 in 126ms
+[WebServer]  GET /home 200 in 144ms
+[WebServer]  GET /org-admin/agent?screen=manage 200 in 235ms
+[WebServer]  GET /login 200 in 82ms
+[WebServer]  GET /home 200 in 165ms
+[WebServer]  GET /workflows/runs/65b6847e-36a8-4e56-8f19-c5b59c7cdb17/result 200 in 190ms
+[WebServer] (node:1399076) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1399212) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer]  GET /workflows/runs/65b6847e-36a8-4e56-8f19-c5b59c7cdb17/result 200 in 113ms
+[WebServer] (node:1399270) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer]  GET /workflows/runs/71f4431f-db3e-4e9e-aaf0-a40a4139e10a/result 200 in 158ms
+[WebServer] (node:1399374) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer]  GET /workflows/runs/71f4431f-db3e-4e9e-aaf0-a40a4139e10a/result 200 in 134ms
+[WebServer] (node:1399470) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer]  GET /login 200 in 82ms
+[WebServer]  GET /login 200 in 59ms
+[WebServer]  GET /home 200 in 119ms
+  ✓  3 [r24-prd-user-revision] › e2e/w029-user-revision-journey.spec.ts:13:5 › W029 ordinary user edits actual file v2; old and unapproved references fail; normal G4 approves exact v2 and refresh (1.4m)
+(node:1399773) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer]  GET /login 200 in 105ms
+[WebServer]  GET /home 200 in 138ms
+[WebServer]  GET /org-admin/agent?screen=manage 200 in 61ms
+[WebServer]  GET /login 200 in 483ms
+[WebServer]  GET /home 200 in 141ms
+[WebServer]  GET /login 200 in 112ms
+[WebServer]  GET /home 200 in 76ms
+[WebServer]  GET /login 200 in 94ms
+[WebServer]  GET /workflows/runs/71f4431f-db3e-4e9e-aaf0-a40a4139e10a/result 200 in 150ms
+[WebServer] (node:1400353) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1400453) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer]  ○ Compiling /workflows/runs/[instanceId]/sprint-proposal ...
+[WebServer]  ✓ Compiled /workflows/runs/[instanceId]/sprint-proposal in 18.6s (8808 modules)
+[WebServer] (node:1400781) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer]  GET /workflows/runs/06fd6528-cf00-45b3-9cc2-246bb519463c/sprint-proposal 200 in 22247ms
+[WebServer]  GET /workflows/runs/06fd6528-cf00-45b3-9cc2-246bb519463c/sprint-proposal 200 in 139ms
+[WebServer] (node:1400892) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] {"level":"error","msg":"workflow.stage_failed","traceId":"workflow:890c1b18-0d46-450e-923c-1a5fe4df677d","detail":{"name":"Error","code":null,"reason":null,"stageId":"intake","attempt":1,"failureKind":"unknown"}}
+[WebServer] {"level":"error","msg":"workflow.stage_failed","traceId":"workflow:5420df74-e365-4b5e-9ff2-2bc9fd212b2d","detail":{"name":"Error","code":null,"reason":null,"stageId":"intake","attempt":1,"failureKind":"unknown"}}
+  ✓  4 [r25-controlled-sprint] › e2e/w030-controlled-sprint-journey.spec.ts:26:5 › W030 controlled native Sprint draft from approved exact PRD persists after existing review and reopens; invalid source refuses (1.5m)
+
+  4 passed (9.6m)
+[timing] bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/parallel-w030-browser-fixture/run-isolated-current-browser.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：9m47s
+  清理：1s
+  总计：9m48s

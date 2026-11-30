@@ -1,0 +1,79 @@
+{
+  "sourceId": "71f4431f-db3e-4e9e-aaf0-a40a4139e10a",
+  "instanceId": "06fd6528-cf00-45b3-9cc2-246bb519463c",
+  "saved": {
+    "instanceId": "06fd6528-cf00-45b3-9cc2-246bb519463c",
+    "proposal": {
+      "kind": "controlled-sprint-proposal",
+      "scope": "CONTROLLED_PLAN_ONLY_NOT_W030_ACCEPTANCE",
+      "projectId": "prj-fd08bf91-5d0d-46a4-98a3-eb182fd5cd4a",
+      "title": "受控 Sprint 计划草案",
+      "goal": "R25 synthetic capacity draft",
+      "start": "2026-11-02",
+      "end": "2026-11-06",
+      "capacityHours": 20,
+      "totalHours": 4,
+      "remainingHours": 16,
+      "items": [
+        {
+          "id": "R1",
+          "requirementId": "R1",
+          "text": "R24 用户修订：保留原证据、优先级与指标，仅修改需求文字",
+          "estimateHours": 4
+        }
+      ],
+      "deferredRequirementIds": [],
+      "source": {
+        "instanceId": "71f4431f-db3e-4e9e-aaf0-a40a4139e10a",
+        "reference": {
+          "artifactId": "art-759eeedf-6791-4371-82a5-7f129eba7a0b",
+          "versionId": "ver-523d85bc-a69a-4298-ba4d-8d575d4907e6",
+          "contentHash": "646127c49b021a03b02b4ba24d9331516b66b3f7941782d1ffccd1e759ed7f78"
+        },
+        "approvalGateId": "prd_gate-gate-1-review-1697827f123ff9b66fcd7d1b5e54a5eab0b38d42b324a30e6ac07465245e9b21-r1"
+      },
+      "carryoverPressure": {
+        "basis": "SYNTHETIC_CARRYOVER_ONLY",
+        "window": {
+          "start": "2026-11-02",
+          "end": "2026-11-06"
+        },
+        "receipt": {
+          "trialRunId": "tr_37fcbf1f-c044-49fc-aeaf-4d83a64e9377",
+          "versionId": "skill-version-5e0dcaf2-600a-4b21-9ed7-8a300eae627b",
+          "sha256": "fc54717112bd77d81947e570e26a3c93ade96bbdf5019f69867cf05930db01fb"
+        },
+        "source": {
+          "artifactId": "d344db6d-2aee-4ba2-bc98-f4d014df46f5",
+          "versionId": "1ec00243-6936-42c4-99e2-1f0404758a60",
+          "sha256": "2e0b0f15c4360b454b1831af55298aa96433b5b1d24095e88ed77d33ff537a9b",
+          "projectId": "prj-fd08bf91-5d0d-46a4-98a3-eb182fd5cd4a",
+          "inputAuthority": "fixture-declared-project-file"
+        },
+        "status": "carryover-alone-exceeds-limit",
+        "remainingPersonDays": 4,
+        "committedLoadLimitPersonDays": 3,
+        "deprioritizedIds": [],
+        "chronicCarryoverIds": [
+          "repeat-estimate"
+        ]
+      },
+      "estimationSource": "DECLARED_SYNTHETIC_NOT_TEAM_CONFIRMED",
+      "prototypeVerification": "NOT_CONNECTED",
+      "qualifiedSkillExecution": false,
+      "boardWrite": false,
+      "digest": "b3270f7ba8fe321478d743b2d3f2527a88ef4e358b7592ddd6eca06371547ced"
+    },
+    "file": {
+      "artifactId": "art-d00e0223-188b-4e82-9af5-17bbfaa662dd",
+      "versionId": "ver-4faa059d-d5f8-48a5-8711-84467f168928",
+      "versionNumber": 1,
+      "contentHash": "83ae2d9c2cd450595e4c7a040a8b0018eb85a1d548051577c481082b692cb650",
+      "markdown": "# 受控 Sprint 计划草案\n\n目标：R25 synthetic capacity draft\n\n期间 2026-11-02 至 2026-11-06；声明容量 20 小时；计划 4 小时；余量 16 小时。\n\n| 草案 | PRD需求 | 文字 | 声明估时h |\n|---|---|---|---|\n| R1 | R1 | R24 用户修订：保留原证据、优先级与指标，仅修改需求文字 | 4 |\n\n未纳入需求：无。\n\n来源文件 art-759eeedf-6791-4371-82a5-7f129eba7a0b / ver-523d85bc-a69a-4298-ba4d-8d575d4907e6 / 646127c49b021a03b02b4ba24d9331516b66b3f7941782d1ffccd1e759ed7f78，批准门 prd_gate-gate-1-review-1697827f123ff9b66fcd7d1b5e54a5eab0b38d42b324a30e6ac07465245e9b21-r1。\n\n合成结转预检：剩余 4 人日 / 预检上限 3 人日（仅结转已超上限；反复低估待拆分：repeat-estimate）。该预检不计入上述声明小时。\n预检回执 tr_37fcbf1f-c044-49fc-aeaf-4d83a64e9377 / skill-version-5e0dcaf2-600a-4b21-9ed7-8a300eae627b / fc54717112bd77d81947e570e26a3c93ade96bbdf5019f69867cf05930db01fb。\n\n仅受控演练草案：估时由调用者声明、没有团队确认；未连接定稿原型；未执行合格S067/S076/S068/S070/S142，未形成真实团队承诺、未创建看板卡片、未启动外部分发。\n"
+    }
+  },
+  "invalidInstanceId": "890c1b18-0d46-450e-923c-1a5fe4df677d",
+  "refreshSameFile": true,
+  "carryoverFixture": true,
+  "scope": "real browser/API/PG/native file; historical W029 controlled model, synthetic declared estimates; no qualified W030 Skills, prototype, real team confirmation or board write"
+}
