@@ -963,6 +963,21 @@ function defaultTurnReply(record: RunRecord): string {
 }
 
 function computeSpecialTurnReply(threadId: string, record: RunRecord): string | null {
+  const s158Directory = process.env.LOOPBACK_S158_BROWSER === "1" && record.userText.startsWith("S158-BROWSER-VALIDATE")
+      ? record.userText.match(/"name":"data-validation","directory":"(skill-packages\/[a-f0-9]{64})"/)?.[1]
+      : undefined;
+    const s158Reply = s158Directory ? [
+      "Validation report ready.",
+      "```run_script",
+      "const fs = require('node:fs');",
+      "const path = require('node:path');",
+      `const method = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, ${JSON.stringify(s158Directory + "/scripts/validate.cjs")}));`,
+      "const rows = [{ id: 1, units: 0 }, { id: 1, units: 3 }];",
+      "const report = method.validate({ syntheticOnly: true, datasets: [{ datasetId: 'browser-intake', primaryKey: ['id'], requiredColumns: ['units'], inlineRows: rows }] });",
+      "fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 's158-browser.json'), JSON.stringify(report));",
+      "```",
+    ].join("\n") : undefined;
+  if (s158Reply) return s158Reply;
   const problem = loopbackAidtProblemReply(record.userText);
   if (problem) return problem;
   if (record.canvasGuidanceSeen) {
