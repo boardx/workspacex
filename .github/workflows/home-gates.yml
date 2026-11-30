@@ -24,6 +24,7 @@ on:
     branches: [ develop ]
     paths:
       - 'apps/home/**'
+      - 'docs/modules/marketing-site.md'
       - 'deploy/aliyun/home_cn_language_package.py'
       - 'deploy/aliyun/home-cn-domains.json'
       - 'deploy/aliyun/test_home_cn_language_package.py'
@@ -33,6 +34,7 @@ on:
     branches: [ develop ]
     paths:
       - 'apps/home/**'
+      - 'docs/modules/marketing-site.md'
       - 'deploy/aliyun/home_cn_language_package.py'
       - 'deploy/aliyun/home-cn-domains.json'
       - 'deploy/aliyun/test_home_cn_language_package.py'

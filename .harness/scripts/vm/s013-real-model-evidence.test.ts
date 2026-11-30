@@ -37,7 +37,7 @@ describe('S013 controlled browser runtime lifecycle',()=>{
     const hex=[...digests.matchAll(/\b[0-9a-f]{64}\b/g)].map(match=>match[0]);
     expect(hex.length).toBe(2);
     for(const value of hex){
-      expect(readFileSync(join(repoRoot,'apps/browser-runtime/README.md'),'utf8')).not.toContain(value);
+      expect(readFileSync(join(repoRoot,'docs/modules/browser-runtime.md'),'utf8')).not.toContain(value);
       expect(readFileSync(join(repoRoot,'apps/browser-runtime/docker-compose.browser.yml'),'utf8')).not.toContain(value);
       expect(workflow).not.toContain(value);
     }

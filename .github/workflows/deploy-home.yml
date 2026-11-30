@@ -5,6 +5,7 @@ on:
     branches: [develop]
     paths: &home-paths
       - 'apps/home/**'
+      - 'docs/modules/marketing-site.md'
       - 'apps/web/public/workspacex-logo.png'
       - 'apps/web/public/apple-icon.png'
       - 'LICENSE'
