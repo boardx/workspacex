@@ -1,0 +1,34 @@
+TAP version 13
+# Subtest: source-bound pin preserves exact period and keeps the four controls open even on reconciliation pass
+ok 1 - source-bound pin preserves exact period and keeps the four controls open even on reconciliation pass
+  ---
+  duration_ms: 314.526406
+  type: 'test'
+  ...
+# Subtest: mismatch and incomplete observations retain distinct reconciliation states
+ok 2 - mismatch and incomplete observations retain distinct reconciliation states
+  ---
+  duration_ms: 561.913118
+  type: 'test'
+  ...
+# Subtest: wrong actor, project, digest, revision or self-reported period fails closed
+ok 3 - wrong actor, project, digest, revision or self-reported period fails closed
+  ---
+  duration_ms: 134.202014
+  type: 'test'
+  ...
+# Subtest: it revalidates underlying authorization and detects corrupt stored bytes
+ok 4 - it revalidates underlying authorization and detects corrupt stored bytes
+  ---
+  duration_ms: 174.338029
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2105.041664

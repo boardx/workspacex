@@ -1,0 +1,9 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+ ✓ tests/work-eval/s086-four-receipt-exact-pin.test.ts (3 tests) 207ms
+
+ Test Files  1 passed (1)
+      Tests  3 passed (3)
+   Start at  11:09:47
+   Duration  4.75s (transform 2.73s, setup 0ms, collect 4.19s, tests 207ms, environment 0ms, prepare 78ms)

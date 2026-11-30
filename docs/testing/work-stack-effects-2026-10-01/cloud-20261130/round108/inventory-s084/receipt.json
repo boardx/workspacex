@@ -1,0 +1,84 @@
+{
+  "subject": "0.2.0",
+  "output": {
+    "period": "2026-10",
+    "scope": "month-end-evidence-checklist",
+    "validation": "needs-evidence-or-resolution",
+    "requiresHumanDecision": true,
+    "summary": "0 of 4 required checks have current evidence with no open exceptions reported.",
+    "checks": [
+      {
+        "check": "bank-reconciliation",
+        "state": "missing",
+        "currentEvidenceIds": [],
+        "staleEvidenceIds": [],
+        "openExceptionCount": null,
+        "proposedAction": "obtain-current-evidence"
+      },
+      {
+        "check": "subledger-tie-out",
+        "state": "missing",
+        "currentEvidenceIds": [],
+        "staleEvidenceIds": [],
+        "openExceptionCount": null,
+        "proposedAction": "obtain-current-evidence"
+      },
+      {
+        "check": "cutoff-review",
+        "state": "missing",
+        "currentEvidenceIds": [],
+        "staleEvidenceIds": [],
+        "openExceptionCount": null,
+        "proposedAction": "obtain-current-evidence"
+      },
+      {
+        "check": "journal-review",
+        "state": "missing",
+        "currentEvidenceIds": [],
+        "staleEvidenceIds": [],
+        "openExceptionCount": null,
+        "proposedAction": "obtain-current-evidence"
+      }
+    ],
+    "riskFlags": [
+      {
+        "check": "bank-reconciliation",
+        "state": "missing"
+      },
+      {
+        "check": "subledger-tie-out",
+        "state": "missing"
+      },
+      {
+        "check": "cutoff-review",
+        "state": "missing"
+      },
+      {
+        "check": "journal-review",
+        "state": "missing"
+      }
+    ],
+    "financeEvidence": {
+      "receipt": {
+        "trialRunId": "prior-finance-trial",
+        "versionId": "pinned-s158-0.3.0",
+        "sha256": "285e339012ec37c38ec8e73ef4a18c12d4976ea4b5847c89b40e70fee6a3279d"
+      },
+      "reconciliationStatus": "pass",
+      "exceptionCount": 0,
+      "underlyingSources": {
+        "pbc": {
+          "artifactId": "pbc-artifact",
+          "versionId": "pbc-version",
+          "sha256": "af27ec2eff82a1d7a473e7e66f76713d6b3086e063e40a0f4b7877ff0b97ce40"
+        },
+        "ledger": {
+          "artifactId": "ledger-artifact",
+          "versionId": "ledger-version",
+          "sha256": "15274a001d3e29b05c9dadd2a93f9541834871a6bad41f1257bcab797e1825e5"
+        }
+      }
+    }
+  },
+  "artifactSha256": "dbc49fdfe0f6b4ce98594bb5bac22f4d1f3a8f39894bf8d33ce3be33caffb437"
+}

@@ -1,0 +1,325 @@
+---
+name: month-end-close
+version: 0.2.0
+capability_id: WX-WORK-S084
+metadata:
+  work:
+    stableId: S084
+    evalSuiteId: S084
+    domain: Finance & Investing
+    riskClass: medium
+    dependencies:
+      required: []
+      optional: []
+    provenance:
+      - repo: boardx/workspacex
+        path: requirements/work-stack-v1/skills/S084-month-end-close.md
+        commit: f10f2299e990ac9c4464a8534542cb67a8873a51
+        license: Apache-2.0
+        strategy: original
+        copied: false
+    locales:
+      - en-US
+    jurisdictions:
+      - CN
+      - US
+    inputSchema:
+      type: object
+      properties:
+        period:
+          type: string
+          pattern: ^\d{4}-(0[1-9]|1[0-2])$
+        projectId:
+          type: string
+          minLength: 1
+          maxLength: 100
+        financeEvidence:
+          type: object
+          properties:
+            receipt:
+              type: object
+              properties:
+                trialRunId:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                versionId:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                sha256:
+                  type: string
+                  pattern: ^[0-9a-f]{64}$
+              required:
+                - trialRunId
+                - versionId
+                - sha256
+              additionalProperties: false
+            reconciliationStatus:
+              type: string
+              enum:
+                - pass
+                - fail
+                - unverifiable
+            exceptionCount:
+              type: integer
+              minimum: 0
+              maximum: 10000
+            underlyingSources:
+              type: object
+              properties:
+                pbc:
+                  type: object
+                  properties:
+                    artifactId:
+                      type: string
+                      minLength: 1
+                      maxLength: 100
+                    versionId:
+                      type: string
+                      minLength: 1
+                      maxLength: 100
+                    sha256:
+                      type: string
+                      pattern: ^[0-9a-f]{64}$
+                  required:
+                    - artifactId
+                    - versionId
+                    - sha256
+                  additionalProperties: false
+                ledger:
+                  type: object
+                  properties:
+                    artifactId:
+                      type: string
+                      minLength: 1
+                      maxLength: 100
+                    versionId:
+                      type: string
+                      minLength: 1
+                      maxLength: 100
+                    sha256:
+                      type: string
+                      pattern: ^[0-9a-f]{64}$
+                  required:
+                    - artifactId
+                    - versionId
+                    - sha256
+                  additionalProperties: false
+              required:
+                - pbc
+                - ledger
+              additionalProperties: false
+          required:
+            - receipt
+            - reconciliationStatus
+            - exceptionCount
+            - underlyingSources
+          additionalProperties: false
+      required:
+        - period
+        - projectId
+        - financeEvidence
+      additionalProperties: false
+      $schema: http://json-schema.org/draft-07/schema#
+    outputSchema:
+      type: object
+      properties:
+        period:
+          type: string
+          pattern: ^\d{4}-(0[1-9]|1[0-2])$
+        scope:
+          type: string
+          const: month-end-evidence-checklist
+        validation:
+          type: string
+          const: needs-evidence-or-resolution
+        requiresHumanDecision:
+          type: boolean
+          const: true
+        summary:
+          type: string
+          minLength: 1
+          maxLength: 160
+        checks:
+          type: array
+          items:
+            type: object
+            properties:
+              check:
+                type: string
+                enum:
+                  - bank-reconciliation
+                  - subledger-tie-out
+                  - cutoff-review
+                  - journal-review
+              state:
+                type: string
+                enum:
+                  - evidence-ready
+                  - missing
+                  - stale
+                  - unknown
+                  - conflicting
+                  - open-exceptions
+              currentEvidenceIds:
+                type: array
+                items:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+              staleEvidenceIds:
+                type: array
+                items:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+              openExceptionCount:
+                anyOf:
+                  - type: integer
+                    minimum: 0
+                  - type: "null"
+              proposedAction:
+                type: string
+                enum:
+                  - review-evidence
+                  - obtain-current-evidence
+                  - clarify-open-count
+                  - reconcile-conflicting-counts
+                  - resolve-open-exceptions
+            required:
+              - check
+              - state
+              - currentEvidenceIds
+              - staleEvidenceIds
+              - openExceptionCount
+              - proposedAction
+            additionalProperties: false
+          minItems: 4
+          maxItems: 4
+        riskFlags:
+          type: array
+          items:
+            type: object
+            properties:
+              check:
+                type: string
+                enum:
+                  - bank-reconciliation
+                  - subledger-tie-out
+                  - cutoff-review
+                  - journal-review
+              state:
+                type: string
+                enum:
+                  - missing
+                  - stale
+                  - unknown
+                  - conflicting
+                  - open-exceptions
+            required:
+              - check
+              - state
+            additionalProperties: false
+          maxItems: 4
+        financeEvidence:
+          type: object
+          properties:
+            receipt:
+              type: object
+              properties:
+                trialRunId:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                versionId:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                sha256:
+                  type: string
+                  pattern: ^[0-9a-f]{64}$
+              required:
+                - trialRunId
+                - versionId
+                - sha256
+              additionalProperties: false
+            reconciliationStatus:
+              type: string
+              enum:
+                - pass
+                - fail
+                - unverifiable
+            exceptionCount:
+              type: integer
+              minimum: 0
+              maximum: 10000
+            underlyingSources:
+              type: object
+              properties:
+                pbc:
+                  type: object
+                  properties:
+                    artifactId:
+                      type: string
+                      minLength: 1
+                      maxLength: 100
+                    versionId:
+                      type: string
+                      minLength: 1
+                      maxLength: 100
+                    sha256:
+                      type: string
+                      pattern: ^[0-9a-f]{64}$
+                  required:
+                    - artifactId
+                    - versionId
+                    - sha256
+                  additionalProperties: false
+                ledger:
+                  type: object
+                  properties:
+                    artifactId:
+                      type: string
+                      minLength: 1
+                      maxLength: 100
+                    versionId:
+                      type: string
+                      minLength: 1
+                      maxLength: 100
+                    sha256:
+                      type: string
+                      pattern: ^[0-9a-f]{64}$
+                  required:
+                    - artifactId
+                    - versionId
+                    - sha256
+                  additionalProperties: false
+              required:
+                - pbc
+                - ledger
+              additionalProperties: false
+          required:
+            - receipt
+            - reconciliationStatus
+            - exceptionCount
+            - underlyingSources
+          additionalProperties: false
+      required:
+        - period
+        - scope
+        - validation
+        - requiresHumanDecision
+        - summary
+        - checks
+        - riskFlags
+        - financeEvidence
+      additionalProperties: false
+      $schema: http://json-schema.org/draft-07/schema#
+---
+
+# S084 month-end evidence checklist
+
+The worker passes one exact authorized saved PBC-to-ledger reconciliation receipt to scripts/prepare.cjs.
+
+State the reconciliation result separately and retain all four uncovered controls for human review.

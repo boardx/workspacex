@@ -34,3 +34,33 @@ export const MonthEndCloseOutput = z.object({
     check: MonthEndCloseCheck, state: state.exclude(["evidence-ready"]),
   }).strict()).max(MonthEndCloseCheck.options.length),
 }).strict();
+
+const reconciliationReceipt = z.object({
+  trialRunId: id,
+  versionId: id,
+  sha256: z.string().regex(/^[0-9a-f]{64}$/),
+}).strict();
+export const BoundMonthEndCloseRequest = z.object({
+  compatibility: z.literal("S084-finance-reconciliation-v1"),
+  projectId: id,
+  reconciliation: reconciliationReceipt,
+}).strict();
+
+const financeEvidence = z.object({
+  receipt: reconciliationReceipt,
+  reconciliationStatus: z.enum(["pass", "fail", "unverifiable"]),
+  exceptionCount: z.number().int().min(0).max(10_000),
+  underlyingSources: z.object({
+    pbc: z.object({ artifactId: id, versionId: id, sha256: reconciliationReceipt.shape.sha256 }).strict(),
+    ledger: z.object({ artifactId: id, versionId: id, sha256: reconciliationReceipt.shape.sha256 }).strict(),
+  }).strict(),
+}).strict();
+export const BoundMonthEndCloseInput = z.object({
+  period,
+  projectId: id,
+  financeEvidence,
+}).strict();
+export const BoundMonthEndCloseOutput = MonthEndCloseOutput.extend({
+  validation: z.literal("needs-evidence-or-resolution"),
+  financeEvidence,
+});
