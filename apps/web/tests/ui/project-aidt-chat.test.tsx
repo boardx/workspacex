@@ -55,6 +55,29 @@ it("refreshes the intake cursor after a settled turn only from the active entity
   expect(mocks.loadIntake).toHaveBeenCalledTimes(2);
   expect(mocks.loadIntake).toHaveBeenLastCalledWith("p", 2, "interview", "token", expect.any(AbortSignal));
 });
+it("uses the server cursor for a native Step 3 entity only, then refreshes it after a settled turn", async () => {
+  window.history.replaceState(null, "", "/aidt/p?step=3&entity=primary-surprise");
+  mocks.resolve.mockResolvedValue({ threadId: "definition-thread", skillName: "综合与定义", versionId: "v1" });
+  mocks.loadIntake
+    .mockResolvedValueOnce({ phase: "collecting", revision: 7, nextField: { id: "priorBelief", label: "原先想法" } })
+    .mockResolvedValueOnce({ phase: "collecting", revision: 7, nextField: { id: "observation", label: "观察到的差异" } });
+  const offer = vi.fn(() => "accepted" as const);
+  const base = { projectId: "p", step: AIDT_STEPS[2], thread: null, offerInitial: offer };
+  const { rerender } = render(<ProjectAidtChat {...base} entityId="primary-surprise" entityRevision={7} />);
+  await screen.findByText("当前示例 · 原先想法");
+  const settle = mocks.shell.mock.lastCall?.[0].onConversationSettled;
+  act(() => settle("definition-thread"));
+  await screen.findByText("当前示例 · 观察到的差异");
+  expect(mocks.loadIntake).toHaveBeenCalledTimes(2);
+  expect(mocks.loadIntake).toHaveBeenLastCalledWith("p", 3, "primary-surprise", "token", expect.any(AbortSignal));
+
+  window.history.replaceState(null, "", "/aidt/p?step=3&candidate=persona");
+  rerender(<ProjectAidtChat {...base} />);
+  await screen.findByTestId("chat-shell");
+  expect(mocks.loadIntake).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole("button", { name: "填入演示资料" })).not.toBeInTheDocument();
+  expect(mocks.shell.mock.lastCall?.[0].onConversationSettled).toBeUndefined();
+});
 it("ignores a late response from the previous stage", async () => {
   let first!: (v: AidtStepChat) => void;
   mocks.resolve.mockImplementationOnce(() => new Promise((resolve) => { first = resolve; })).mockResolvedValue({ threadId: "t2", skillName: "共情用户", versionId: "v2" });

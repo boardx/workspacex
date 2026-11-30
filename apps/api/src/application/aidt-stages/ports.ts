@@ -1,4 +1,4 @@
-import type { AidtTimer, SaveStageInput, SharedStageValue } from "@repo/contracts/aidt-stages";
+import type { AidtIntakeStageId, AidtTimer, SaveStageInput, SharedStageValue } from "@repo/contracts/aidt-stages";
 import type { OrgId } from "../../domain/org-id";
 import type { Guarded } from "../security/permission-filter";
 import type { ProjectResourceRow } from "../project/project-resource-ports";
@@ -13,7 +13,7 @@ export interface StageTransaction {
   revision?(stageId: number, revision: number): Promise<Guarded<SharedStageValue | null>>;
   projectResources?(): Promise<Guarded<readonly ProjectResourceRow[] | null>>;
   ensureEntityThread?(threadId: string, title: string, syncInterviewTitle?: boolean): Promise<Guarded<{ threadId: string }>>;
-  intakeTurns?(threadId: string, stageId: 1 | 2, entityId: string): Guarded<AidtIntakeTurns>;
+  intakeTurns?(threadId: string, stageId: AidtIntakeStageId, entityId: string): Guarded<AidtIntakeTurns>;
   current(stageId: number): Promise<Guarded<SharedStageValue | null>>;
   history(stageId:number,beforeRevision:number|undefined,limit:number):Promise<Guarded<SharedStageValue[]>>;
   receipt(operationId:string):Promise<Guarded<{requestKey:string;stage:SharedStageValue}|null>>;

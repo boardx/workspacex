@@ -2,6 +2,13 @@ import { AIDT_DEMO_TURN_MARKER, isAidtProblemControlText, type AidtIntakeFieldId
 import { aidtInterviewFindingReady, getAidtInterviewFinding, isAidtInterviewConfirmed, isAidtObservation, readAidtInterviews } from "@repo/contracts/aidt-workshop/aidt-interviews";
 import { readAidtProblemEntityDraft } from "@repo/contracts/aidt-workshop/aidt-problem-entities";
 import { aidtProblemEntityHasConfirmation } from "@repo/contracts/aidt-workshop/completion";
+import {
+  AIDT_PRIMARY_SURPRISE_ID, aidtDefinitionCards, confirmedAidtDefinitionSurprises,
+  isAidtDefinitionHmwReady, isAidtDefinitionPersonaReady, isAidtDefinitionSurpriseReady,
+  readAidtDefinition, readAidtDefinitionEvidenceRevision,
+} from "@repo/contracts/aidt-workshop/aidt-definition";
+import { parseAidtSurpriseReflection } from "@repo/contracts/aidt-workshop/aidt-surprise-reflection";
+import type { AidtUiStageDraft } from "@repo/contracts/aidt-workshop/types";
 import { AidtStageError } from "../../domain/aidt-stages/errors";
 
 type IntakeField = NonNullable<AidtIntakeState["nextField"]>;
@@ -20,11 +27,21 @@ const fieldLabels = {
   original: ["访谈问题初稿", "访谈问题", "主要问题", "问题初稿"],
   quote: ["一句原话", "受访者原话", "原话"],
   context: ["当时情境", "具体情况", "当时发生了什么"],
+  priorBelief: ["原先想法", "原先判断", "原先的判断"],
+  observation: ["观察到的差异", "实际看到或听到的内容", "具体发现"],
+  personaName: ["画像名称", "画像角色"],
+  personaSituation: ["典型情境", "典型场景", "情境"],
+  personaBehavior: ["用户行为", "观察到的行为", "行为"],
+  personaNeed: ["核心需求", "用户需求", "需求"],
+  hmwText: ["HMW 问题", "HMW问题", "HMW"],
 } satisfies Record<AidtIntakeFieldId, [string, ...string[]]>;
 
 const problemFields: readonly AidtIntakeFieldId[] = ["people", "scene", "initial", "whyWorthStudying", "sourceDetails"];
 const interviewFields: readonly AidtIntakeFieldId[] = ["participant", "goal", "original"];
 const findingFields: readonly AidtIntakeFieldId[] = ["quote", "context"];
+const surpriseFields: readonly AidtIntakeFieldId[] = ["priorBelief", "observation"];
+const personaFields: readonly AidtIntakeFieldId[] = ["personaName", "personaSituation", "personaBehavior", "personaNeed"];
+const hmwFields: readonly AidtIntakeFieldId[] = ["hmwText"];
 
 function hasValue(value: string | undefined): boolean {
   const content = value?.trim().replace(/[?？。！!]+$/u, "");
@@ -69,7 +86,52 @@ async function pending(fields: readonly AidtIntakeFieldId[], saved: Evidence, tu
   return { id, label: fieldLabels[id][0] };
 }
 
-export async function projectAidtIntake(stage: SharedStageValue, entityId: string, turns: AidtIntakeTurns): Promise<AidtIntakeState> {
+type DefinitionIntake = { fields: readonly AidtIntakeFieldId[]; values: Evidence; confirmed: boolean };
+
+function definitionIntake(draft: AidtUiStageDraft, entityId: string, interviews: SharedStageValue): DefinitionIntake {
+  const records = readAidtDefinition(draft.fields);
+  if (records.invalid) throw new AidtStageError("AIDT_STAGE_INVALID");
+  const evidence = interviews.content.draft;
+  const readyInterviewIds = new Set(readAidtInterviews(evidence.fields)
+    .filter(interview => aidtInterviewFindingReady(evidence, interview, interviews.projectId))
+    .map(interview => interview.id));
+  const cards = aidtDefinitionCards(evidence.discoveryCards ?? [], evidence.fields).filter(card => readyInterviewIds.has(card.id));
+  const primary = parseAidtSurpriseReflection(draft, cards, interviews.revision);
+  const primaryConfirmed = primary.confirmed && (primary.status === "none" || primary.cardIds.length > 0);
+  if (entityId === AIDT_PRIMARY_SURPRISE_ID) {
+    return {
+      fields: primary.status === "none" ? [] : surpriseFields,
+      values: { priorBelief: primary.priorBelief, observation: primary.surprisingFinding },
+      confirmed: primaryConfirmed,
+    };
+  }
+
+  // These checks govern only the cursor status. Chat inputs never save or confirm the card.
+  const cardIds = new Set(cards.map(card => card.id));
+  const canConfirm = primaryConfirmed && readAidtDefinitionEvidenceRevision(draft.fields) === interviews.revision;
+  const confirmedSurprises = new Set(confirmedAidtDefinitionSurprises(draft.fields)
+    .filter(item => item.id === AIDT_PRIMARY_SURPRISE_ID || records.surprises.some(record =>
+      record.id === item.id && isAidtDefinitionSurpriseReady(record, cardIds)))
+    .map(item => item.id));
+  const persona = records.personas.find(item => item.id === entityId && !item.archived);
+  if (persona) return {
+    fields: personaFields, values: { personaName: persona.name, personaSituation: persona.situation, personaBehavior: persona.behavior, personaNeed: persona.need },
+    confirmed: canConfirm && persona.confirmed && isAidtDefinitionPersonaReady(persona, cardIds, confirmedSurprises),
+  };
+  const hmw = records.hmws.find(item => item.id === entityId && !item.archived);
+  if (hmw) return {
+    fields: hmwFields, values: { hmwText: hmw.text },
+    confirmed: canConfirm && hmw.confirmed && isAidtDefinitionHmwReady(hmw, records.personas, cardIds, confirmedSurprises),
+  };
+  const surprise = records.surprises.find(item => item.id === entityId && !item.archived);
+  if (surprise) return {
+    fields: surpriseFields, values: { priorBelief: surprise.priorBelief, observation: surprise.observation },
+    confirmed: canConfirm && surprise.confirmed && isAidtDefinitionSurpriseReady(surprise, cardIds),
+  };
+  throw new AidtStageError("AIDT_STAGE_NOT_FOUND");
+}
+
+export async function projectAidtIntake(stage: SharedStageValue, entityId: string, turns: AidtIntakeTurns, interviews?: SharedStageValue): Promise<AidtIntakeState> {
   const { revision } = stage;
   const draft = stage.content.draft;
   const result = (nextField: IntakeField | null, confirmed = false): AidtIntakeState => ({
@@ -78,6 +140,11 @@ export async function projectAidtIntake(stage: SharedStageValue, entityId: strin
   if (stage.stageId === 1) {
     if (await aidtProblemEntityHasConfirmation(stage, entityId)) return result(null, true);
     return result(await pending(problemFields, readAidtProblemEntityDraft(draft, entityId).fields, turns));
+  }
+  if (stage.stageId === 3) {
+    if (!interviews) throw new AidtStageError("AIDT_STAGE_PREREQUISITE");
+    const { fields, values, confirmed } = definitionIntake(draft, entityId, interviews);
+    return confirmed ? result(null, true) : result(await pending(fields, values, turns));
   }
   const interview = readAidtInterviews(draft.fields).find(item => item.id === entityId);
   if (!interview) throw new AidtStageError("AIDT_STAGE_NOT_FOUND");

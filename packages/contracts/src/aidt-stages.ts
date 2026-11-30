@@ -110,6 +110,7 @@ export const AIDT_TIMER_PATH = "/projects/:projectId/aidt/stages/:stageId/entiti
 export const AidtIntakeFieldId = z.enum([
   "people", "scene", "initial", "whyWorthStudying", "sourceDetails",
   "participant", "goal", "original", "quote", "context",
+  "priorBelief", "observation", "personaName", "personaSituation", "personaBehavior", "personaNeed", "hmwText",
 ]);
 export type AidtIntakeFieldId = z.infer<typeof AidtIntakeFieldId>;
 export const AidtIntakeState = z.object({
@@ -119,6 +120,8 @@ export const AidtIntakeState = z.object({
 }).strict();
 export type AidtIntakeState = z.infer<typeof AidtIntakeState>;
 const guidedEntityLocation = location.extend({ stageId: z.union([z.literal(1), z.literal(2)]), entityId: AidtEntityId }).strict();
+const intakeLocation = guidedEntityLocation.extend({ stageId: guidedEntityLocation.shape.stageId.or(z.literal(3)) });
+export type AidtIntakeStageId = z.infer<typeof intakeLocation>["stageId"];
 const entityLocation = location.extend({ entityId: AidtEntityId, purpose: z.enum(["stage", "report"]) }).strict()
   .refine(value => value.purpose !== "report" || value.stageId === 6);
 // Saving appends expectedRevision + 1, so the base must leave room for that new row.
@@ -129,7 +132,7 @@ export const SaveInput = location.extend({ operationId: z.string().uuid(), expec
   if (isStageRequestTooLarge(v)) ctx.addIssue({code:"custom",message:"Stage request too large"});
 });
 export const operations = {
-  intake: { method: "GET", path: "/projects/:projectId/aidt/stages/:stageId/entities/:entityId/intake", in: guidedEntityLocation, out: AidtIntakeState, err: StageError },
+  intake: { method: "GET", path: "/projects/:projectId/aidt/stages/:stageId/entities/:entityId/intake", in: intakeLocation, out: AidtIntakeState, err: StageError },
   reconcileEntity: { method:"POST", path:"/projects/:projectId/aidt/stages/:stageId/entities/:entityId/reconcile", in:guidedEntityLocation,out:z.object({updated:z.boolean()}),err:StageError },
   entityThread: { method: "PUT", path: "/projects/:projectId/aidt/stages/:stageId/entities/:entityId/thread", in: entityLocation, out: z.object({ threadId: z.string().min(1) }), err: StageError },
   revision: { method: "GET", path: "/projects/:projectId/aidt/stages/:stageId/revision/:revision", in: location.extend({ revision: revision.positive() }), out: z.object({ stage: SharedStage.nullable() }), err: StageError },

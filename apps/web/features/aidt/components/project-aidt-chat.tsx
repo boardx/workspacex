@@ -180,7 +180,7 @@ function EnabledAidtChat({ projectId, step, thread, returnRevision, returnEntity
   const current = state?.scope === requestScope ? state : null;
   const [intakeRefreshKey, refreshIntake] = React.useReducer((value: number) => value + 1, 0);
   const activeThreadId = current?.value?.threadId;
-  const usesEntityIntake = step.id === 1 || step.id === 2;
+  const intakeStage = step.id === 1 || step.id === 2 || step.id === 3 ? step.id : null;
   const onConversationSettled = React.useCallback((threadId: string) => {
     if (threadId === activeThreadId && lifecycle.current.scope === scope && lifecycle.current.generation === generation) refreshIntake();
   }, [activeThreadId, scope, generation]);
@@ -203,13 +203,13 @@ function EnabledAidtChat({ projectId, step, thread, returnRevision, returnEntity
       target: conversation?.target ?? null,
       render: (messages, loading, running) => <>
         {conversation?.render(messages, loading, running)}
-        {step.id === 1 || step.id === 2
-          ? entityId && session?.sessionToken && <AidtEntityDemoInput key={requestScope} projectId={projectId} stageId={step.id} entityId={entityId}
+        {intakeStage !== null
+          ? entityId && session?.sessionToken && <AidtEntityDemoInput key={requestScope} projectId={projectId} stageId={intakeStage} entityId={entityId}
               sessionToken={session.sessionToken} revision={entityRevision} refreshKey={intakeRefreshKey} busy={loading || running} offer={offerInitial} />
           : <AidtDemoInput key={requestScope} stageId={step.id} messages={messages} busy={loading || running} offer={offerInitial} />}
       </>,
     } : conversation}>
-      <FocusedSkillNameContext.Provider value={current.value.skillName}><CopilotKitV2Shell hostPanel={hostPanel} threadShareTarget={threadShareTarget} key={current.value.threadId} initialThreadId={current.value.threadId} projectId={projectId} singleConversation threadPath={path} threadFromLocation={fromLocation} projectReturnHref={aidtHref(projectId)} onConversationSettled={usesEntityIntake && entityId && offerInitial ? onConversationSettled : undefined} emptyState={() => purpose === "report" ? <div className="p-6 text-13 text-muted-foreground" data-testid="aidt-summary-empty">核对已确认成果，补充团队、试点与成效资料。右侧可编辑整份报告并导出 PDF。</div> : <AidtChatEmptyState interviewPhase={interviewPhase} step={step} offerInitial={step.id === 1 ? offerInitial : undefined} />} /></FocusedSkillNameContext.Provider>
+      <FocusedSkillNameContext.Provider value={current.value.skillName}><CopilotKitV2Shell hostPanel={hostPanel} threadShareTarget={threadShareTarget} key={current.value.threadId} initialThreadId={current.value.threadId} projectId={projectId} singleConversation threadPath={path} threadFromLocation={fromLocation} projectReturnHref={aidtHref(projectId)} onConversationSettled={intakeStage !== null && entityId && offerInitial && purpose !== "report" ? onConversationSettled : undefined} emptyState={() => purpose === "report" ? <div className="p-6 text-13 text-muted-foreground" data-testid="aidt-summary-empty">核对已确认成果，补充团队、试点与成效资料。右侧可编辑整份报告并导出 PDF。</div> : <AidtChatEmptyState interviewPhase={interviewPhase} step={step} offerInitial={step.id === 1 ? offerInitial : undefined} />} /></FocusedSkillNameContext.Provider>
     </ChatHostConversationContext.Provider>
     </div>
   </CopilotKitV2Providers></CopilotKitV2AgentSelectionProvider></ChatHostNavigationProvider></HostRunContextProvider>;

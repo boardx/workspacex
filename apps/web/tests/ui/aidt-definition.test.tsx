@@ -158,9 +158,8 @@ it("generates an editable persona from the selected interview and confirms only 
   expect(readAidtDefinition(durable.fields).personas[0]?.confirmed).toBe(false);
   const behavior = screen.getByRole("textbox", { name: "可观察的行为" });
   fireEvent.change(behavior, { target: { value: "" } });
-  fireEvent.click(screen.getByRole("button", { name: "确认当前产物" }));
-  expect(screen.getByRole("alert")).toHaveTextContent("可观察的行为");
-  expect(screen.getByRole("alert")).not.toHaveTextContent("确认本组的意外发现");
+  expect(screen.queryByRole("button", { name: "确认当前产物" })).toBeNull();
+  expect(screen.getByText("请在下方补齐「可观察的行为」。")).toBeInTheDocument();
   fireEvent.change(behavior, { target: { value: "先比较两款饮品的口味" } });
   fireEvent.click(screen.getByRole("button", { name: "确认当前产物" }));
   await waitFor(() => expect(readAidtDefinition(durable.fields).personas[0]).toMatchObject({ id: "p1", confirmed: true, behavior: "先比较两款饮品的口味", cardIds: [interviewId] }));

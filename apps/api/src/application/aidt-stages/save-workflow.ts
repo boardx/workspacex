@@ -16,7 +16,7 @@ type SaveOperations = {
 };
 type Operation = { kind: "save"; operations: SaveOperations }
   | { kind: "progress"; stages: Revisions }
-  | { kind: "intake"; stage: SharedStageValue; entityId: string; turns: AidtIntakeTurns };
+  | { kind: "intake"; stage: SharedStageValue; entityId: string; turns: AidtIntakeTurns; interviews?: SharedStageValue };
 
 const WorkshopState = Annotation.Root({
   operation: Annotation<Operation>(),
@@ -35,7 +35,7 @@ function saveOperations(state: typeof WorkshopState.State): SaveOperations {
 const step = new StateGraph(WorkshopState)
   .addNode("resolveIntake", async ({ operation }) => {
     if (operation.kind !== "intake") throw new Error("Expected an AIDT intake operation");
-    return { intake: await projectAidtIntake(operation.stage, operation.entityId, operation.turns) };
+    return { intake: await projectAidtIntake(operation.stage, operation.entityId, operation.turns, operation.interviews) };
   })
   .addNode("validateSources", async state => { await saveOperations(state).validateSources(state.current); return {}; })
   .addNode("validateContent", async state => { await saveOperations(state).validateContent(state.current); return {}; })
@@ -101,8 +101,8 @@ export async function readAidtWorkshopProgress(stages: Revisions) {
   return { completed: new Set(completed), unlocked: new Set(unlocked) };
 }
 
-export async function readAidtStageIntake(stage: SharedStageValue, entityId: string, turns: AidtIntakeTurns): Promise<AidtIntakeState> {
-  const { intake } = await invokeWorkshop({ kind: "intake", stage, entityId, turns });
+export async function readAidtStageIntake(stage: SharedStageValue, entityId: string, turns: AidtIntakeTurns, interviews?: SharedStageValue): Promise<AidtIntakeState> {
+  const { intake } = await invokeWorkshop({ kind: "intake", stage, entityId, turns, interviews });
   if (!intake) throw new Error("AIDT intake workflow finished without a result");
   return intake;
 }

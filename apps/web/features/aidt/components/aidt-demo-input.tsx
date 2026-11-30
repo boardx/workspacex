@@ -1,7 +1,7 @@
 "use client";
 
 import { useContext, useEffect, useState } from "react";
-import type { AidtIntakeFieldId, AidtIntakeState } from "@repo/contracts/aidt-stages";
+import { AIDT_DEMO_TURN_MARKER, type AidtIntakeFieldId, type AidtIntakeStageId, type AidtIntakeState } from "@repo/contracts/aidt-stages";
 import { ChatHostTextActionContext } from "@/components/chat/chat-host-panel";
 import { Button } from "@/components/ui/button";
 import type { ComposerOfferResult } from "@/lib/chat-workbench/use-composer-draft";
@@ -18,13 +18,15 @@ const ENTITY_DEMO_VALUES: Record<AidtIntakeFieldId, string> = {
   original: "可以说说上一次需要调整任务排期时，你先做了什么吗？",
   quote: "我敢挪训练任务，但得先知道能挪多久。",
   context: "训练排期与园区晚高峰重叠。",
+  priorBelief: "看到供电余量就能决定训练排期",
+  observation: "在演示情境中，值班员还要逐项确认训练任务的截止时间",
+  personaName: "算力园区值班主管",
+  personaSituation: "晚高峰前，需要与电网值班员核对训练任务可改期的时段",
+  personaBehavior: "先看供电余量，再逐项询问任务负责人最晚可启动的时间",
+  personaNeed: "同时看清可用窗口和任务期限，并与电网值班员确认同一份排期",
+  hmwText: "我们如何帮助算力值班主管在晚高峰与电网值班员确认可改期的训练任务，同时让关键推理持续运行？",
 };
 const DEMO_INPUTS: Record<number, readonly (readonly [string, string])[]> = {
-  3: [
-    ["原先想法", "看到供电余量就能决定训练排期"],
-    ["画像初稿", "算力园区值班主管，需要同时核对可用窗口与任务期限"],
-    ["HMW", "我们如何帮助值班主管在晚高峰与电网值班员一起确认可改期任务？"],
-  ],
   4: [
     ["速写点子", "用一条共享时间轴显示供电窗口"],
     ["改造点子", "组合时间轴与双岗确认，把决定交给看到同一排期的两位值班员"],
@@ -59,7 +61,7 @@ export function AidtDemoInput({ stageId, messages, busy, offer }: DemoControls &
   return next ? <DemoField key={next[0]} label={next[0]} value={next[1]} busy={busy} offer={offer} /> : null;
 }
 
-type IntakeScope = DemoControls & { projectId: string; stageId: 1 | 2; entityId: string; sessionToken: string };
+type IntakeScope = DemoControls & { projectId: string; stageId: AidtIntakeStageId; entityId: string; sessionToken: string };
 
 export function AidtEntityDemoInput({ revision, refreshKey, ...props }: IntakeScope & { revision?: number; refreshKey: number }) {
   // A new entity, save or completed turn starts a fresh request and discards the previous field.
@@ -93,7 +95,7 @@ function DemoField({ label, value, busy, offer }: DemoControls & { label: string
   const [status, setStatus] = useState("");
   return <div className="flex flex-wrap items-center gap-2 py-2 text-12">
     <Button size="sm" type="button" variant="outline" disabled={busy} onClick={() => {
-      const result = offer(`${label}：${value}\n（演示资料）`);
+      const result = offer(`${label}：${value}\n${AIDT_DEMO_TURN_MARKER}`);
       setStatus(result === "accepted" ? "已填入当前一项，发送后可填下一项。" : result === "occupied" ? "输入框中已有内容。" : "输入框正在准备，请稍后再试。");
     }}>填入演示资料</Button>
     <span className="text-muted-foreground">当前示例 · {label}</span>
