@@ -1,0 +1,107 @@
+{
+  "id": "tr_1427b219-38a8-43e2-a4f0-2584ca43cf2e",
+  "staleId": "tr_bdc5fa3d-35f8-4a8b-9d35-642d9f2978d1",
+  "versionId": "skill-version-e4d53fb5-74ef-4fa9-aa60-2c2f18edf63a",
+  "methodDigest": "565c55be949e82761b3a787361eea49860e7f7d83df8a1e5df19c58b232375fd",
+  "denied": {
+    "outsider": 404,
+    "wrongProject": 404,
+    "digest": 404,
+    "mismatchedCurrency": 404,
+    "callerValues": 404
+  },
+  "output": {
+    "scope": "synthetic-dated-cash-flow",
+    "currency": "USD",
+    "startDate": "2026-10-01",
+    "endDate": "2026-10-31",
+    "opening": {
+      "amountMinorUnits": "100",
+      "evidenceId": "opening-control"
+    },
+    "scenarios": {
+      "base": {
+        "dates": [
+          {
+            "date": "2026-10-01",
+            "netMinorUnits": "0",
+            "closingBalanceMinorUnits": "100",
+            "movementEvidence": [],
+            "missingMovementIds": []
+          },
+          {
+            "date": "2026-10-15",
+            "netMinorUnits": "25",
+            "closingBalanceMinorUnits": "125",
+            "movementEvidence": [
+              "base-ref"
+            ],
+            "missingMovementIds": []
+          },
+          {
+            "date": "2026-10-31",
+            "netMinorUnits": "0",
+            "closingBalanceMinorUnits": "125",
+            "movementEvidence": [],
+            "missingMovementIds": []
+          }
+        ],
+        "firstKnownNegativeDate": null,
+        "complete": true
+      },
+      "downside": {
+        "dates": [
+          {
+            "date": "2026-10-01",
+            "netMinorUnits": "0",
+            "closingBalanceMinorUnits": "100",
+            "movementEvidence": [],
+            "missingMovementIds": []
+          },
+          {
+            "date": "2026-10-15",
+            "netMinorUnits": "-120",
+            "closingBalanceMinorUnits": "-20",
+            "movementEvidence": [
+              "downside-ref"
+            ],
+            "missingMovementIds": []
+          },
+          {
+            "date": "2026-10-31",
+            "netMinorUnits": "0",
+            "closingBalanceMinorUnits": "-20",
+            "movementEvidence": [],
+            "missingMovementIds": []
+          }
+        ],
+        "firstKnownNegativeDate": "2026-10-15",
+        "complete": true
+      }
+    },
+    "requiresHumanDecision": true,
+    "sources": {
+      "projectId": "p-r112-forecast-1ecfabbf-68a9-42c8-becc-387bc45b7f7f",
+      "opening": {
+        "versionId": "3f15a526-9282-496f-82b8-9b221d8811dc",
+        "sha256": "625597c0f7286b7209da921306ae0df59e9c27ac5a6caf486f19a79c228018f7",
+        "artifactId": "b4bae5e0-2be3-427e-80c4-7e8ae335c78d"
+      },
+      "base": {
+        "versionId": "4b1c34ad-518d-4284-83ae-0f181020ff40",
+        "sha256": "25b69a2c4dc76d8df87adc613cd857e085efdab0b037873ff520fc0d6bf491d1",
+        "artifactId": "928d0e79-3d1c-493a-99e7-63b2f30416d8"
+      },
+      "downside": {
+        "versionId": "9ccc9a44-46fa-4b44-81a5-80ea39c16267",
+        "sha256": "7ef3b8185e4b9ece209e1e513a54d40d457de5185cc41b8b9250d01789e9682a",
+        "artifactId": "3b84c243-c398-482c-aeaa-c7bab04111ce"
+      }
+    }
+  },
+  "artifactSha256": "e71232b78c25d2dfa2473d41bd463230986abff9acd0e6afbebc83a99c00964d",
+  "staleStatus": "failed",
+  "staleArtifacts": 0,
+  "sandboxCalls": 2,
+  "modelCalls": 0
+}

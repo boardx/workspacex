@@ -1,3 +1,4 @@
+import { cashFlowForecastTrialScript, isExactCashFlowForecastSourceCandidate, prepareCashFlowForecastTrial } from "./prepare-cash-flow-forecast-trial";
 import { isExactMonthEndCloseSourceCandidate, monthEndCloseTrialScript, prepareMonthEndCloseTrial } from "./prepare-month-end-close-trial";
 import { financeLedgerTrialScript, isExactFinanceLedgerCandidate, prepareFinanceLedgerTrial } from "./prepare-data-validation-finance-trial";
 import { isExactVarianceAnalysisSourceCandidate, prepareVarianceAnalysisTrial, varianceAnalysisTrialScript } from "./prepare-variance-analysis-trial";
@@ -224,7 +225,8 @@ async function runOnce(
   const varianceCandidate = isExactVarianceAnalysisSourceCandidate(skill);
   const financeLedgerCandidate = isExactFinanceLedgerCandidate(skill);
   const monthEndCloseCandidate = isExactMonthEndCloseSourceCandidate(skill);
-  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate;
+  const cashFlowForecastCandidate = isExactCashFlowForecastSourceCandidate(skill);
+  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate;
   const actor = { orgId, userId: run.actorId };
   const prepareScript = async () => {
     const sources = deps.projectSources;
@@ -283,6 +285,10 @@ async function runOnce(
     if (sources && monthEndCloseCandidate) {
       const input = await prepareMonthEndCloseTrial({ sources, store: deps.store, runs: deps.runs, objects: deps.objects }, actor, run.sampleInput);
       if (input) return monthEndCloseTrialScript(input);
+    }
+    if (sources && cashFlowForecastCandidate) {
+      const input = await prepareCashFlowForecastTrial(sources, actor, run.sampleInput);
+      if (input) return cashFlowForecastTrialScript(input);
     }
     throw new TerminalFailure("DEPENDENCY_UNAVAILABLE", "Project evidence unavailable or stale", 0);
   };
