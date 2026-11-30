@@ -1,4 +1,5 @@
-import { AccountHealthCandidateInput } from "@repo/contracts/account-health-candidate";
+import { isDeepStrictEqual } from "node:util";
+import { AccountHealthCandidateInput, AccountHealthCandidateOutput } from "@repo/contracts/account-health-candidate";
 import { z } from "zod";
 import { computeContentHash, versionContentHash } from "../../domain/artifact/content-hash";
 import type { OrgId } from "../../domain/org-id";
@@ -62,5 +63,65 @@ export async function prepareAccountHealthTrial(
     });
   } catch {
     return null;
+  }
+}
+
+type TrialInput = z.infer<typeof AccountHealthCandidateInput>;
+type Dimension = z.infer<typeof AccountHealthCandidateOutput>["dimensions"][number];
+
+export function accountHealthTrialScript(input: TrialInput): string {
+  const payload = Buffer.from(JSON.stringify(input)).toString("base64");
+  return [
+    "```run_script",
+    "const fs = require('node:fs'), path = require('node:path');",
+    "const { reviewAccountHealth } = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/review.cjs'));",
+    `const input = JSON.parse(Buffer.from('${payload}', 'base64').toString('utf8'));`,
+    "fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'account-health-draft.json'), JSON.stringify(reviewAccountHealth(input)));",
+    "console.log('Synthetic account health draft saved for review.');",
+    "```",
+  ].join("\n");
+}
+
+export function matchesAccountHealthDraft(
+  input: TrialInput,
+  files: readonly { readonly name: string; readonly sizeBytes: number; readonly contentBase64: string }[],
+): boolean {
+  const [file] = files;
+  if (files.length !== 1 || file?.name !== "account-health-draft.json") return false;
+  const bytes = Buffer.from(file.contentBase64, "base64");
+  if (bytes.length !== file.sizeBytes) return false;
+  try {
+    const output = AccountHealthCandidateOutput.parse(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)));
+    const { accountId, support, milestones, engagement } = input;
+    if (output.accountId !== accountId ||
+        [support, milestones, engagement].some(item => item !== null && item.accountId !== accountId) ||
+        (milestones && milestones.overdue > milestones.assessed)) return false;
+
+    const supportColor = !support ? "not-visible"
+      : support.openPriorityOne > 0 || support.openEscalations > 0 ? "red"
+        : support.openPastSla > 0 ? "amber" : "green";
+    const valueColor = !milestones || !milestones.assessed ? "not-visible"
+      : milestones.overdue * 2 >= milestones.assessed ? "red"
+        : milestones.overdue > 0 ? "amber" : "green";
+    const lowBase = engagement !== null && engagement.comparison < 3;
+    const change = engagement ? (engagement.current - engagement.comparison) * 100 : 0;
+    const baseline = engagement ? Math.max(engagement.comparison, 1) : 1;
+    const engagementColor = !engagement ? "not-visible" : change <= -40 * baseline ? "red"
+      : change <= -15 * baseline || lowBase ? "amber" : "green";
+    const dimensions: Dimension[] = [
+      { dimension: "support", color: supportColor, sourceRef: support?.sourceRef ?? null, lowBase: false },
+      { dimension: "value", color: valueColor, sourceRef: milestones?.sourceRef ?? null, lowBase: false },
+      { dimension: "engagement", color: engagementColor, sourceRef: engagement?.sourceRef ?? null, lowBase },
+    ];
+    const evidenceThin = dimensions.some(item => item.color === "not-visible");
+    const reds = dimensions.filter(item => item.color === "red");
+    const ambers = dimensions.filter(item => item.color === "amber");
+    const overall = reds.length ? "red" : evidenceThin ? "insufficient-evidence" : ambers.length ? "amber" : "green";
+    const drivers = (overall === "red" ? reds : overall === "amber" ? ambers : []).slice(0, 2).map(item => item.dimension);
+    return output.summary === "Review visible account health dimensions and unresolved coverage." &&
+      output.overall === overall && output.evidenceThin === evidenceThin &&
+      isDeepStrictEqual(output.dimensions, dimensions) && isDeepStrictEqual(output.drivers, drivers);
+  } catch {
+    return false;
   }
 }

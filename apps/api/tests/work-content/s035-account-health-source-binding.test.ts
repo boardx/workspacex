@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { TrustedSkillPackage } from "@repo/contracts/standard-capabilities";
 import { AccountHealthCandidateOutput } from "@repo/contracts/account-health-candidate";
 import { expect, it, vi } from "vitest";
-import { isExactAccountHealthCandidate, prepareAccountHealthTrial } from "../../src/application/skill/prepare-account-health-trial";
+import { isExactAccountHealthCandidate, matchesAccountHealthDraft, prepareAccountHealthTrial } from "../../src/application/skill/prepare-account-health-trial";
 import { ProjectSourceVersionStale, type CurrentProjectSourceBytes } from "../../src/application/work-content/project-source-reader";
 import { computeContentHash, versionContentHash } from "../../src/domain/artifact/content-hash";
 import { toOrgId } from "../../src/domain/org-id";
@@ -78,4 +78,34 @@ it("fails closed on stale, revoked or altered snapshots", async () => {
   const bytes = Buffer.from(source.value.bytes);
   bytes[0] = 0;
   await expect(run(read().mockResolvedValue({ ...source.value, bytes }))).resolves.toBeNull();
+});
+
+const artifact = (data: unknown) => {
+  const bytes = Buffer.from(JSON.stringify(data));
+  return { name: "account-health-draft.json", sizeBytes: bytes.length, contentBase64: bytes.toString("base64") };
+};
+
+it("accepts bound adverse and insufficient-evidence outputs", async () => {
+  const input = await run(read().mockResolvedValue(source.value));
+  if (!input) throw new Error("missing bound trial input");
+  expect(matchesAccountHealthDraft(input, [artifact(reviewAccountHealth(input))])).toBe(true);
+  const sparse = { ...input, support: null, engagement: null };
+  const output = AccountHealthCandidateOutput.parse(reviewAccountHealth(sparse));
+  expect(output.overall).toBe("insufficient-evidence");
+  expect(matchesAccountHealthDraft(sparse, [artifact(output)])).toBe(true);
+});
+
+it("rejects plausible fabricated colors, unrelated anchors and output identity changes", async () => {
+  const input = await run(read().mockResolvedValue(source.value));
+  if (!input) throw new Error("missing bound trial input");
+  const output = AccountHealthCandidateOutput.parse(reviewAccountHealth(input));
+  const [supportRow, ...rest] = output.dimensions;
+  if (!supportRow) throw new Error("missing support evidence");
+  for (const support of [{ ...supportRow, color: "green" }, { ...supportRow, sourceRef: "other#anchor" }]) {
+    expect(matchesAccountHealthDraft(input, [artifact(AccountHealthCandidateOutput.parse({ ...output, dimensions: [support, ...rest] }))])).toBe(false);
+  }
+  const good = artifact(output);
+  expect(matchesAccountHealthDraft(input, [artifact({ ...output, summary: "Renewal approved." })])).toBe(false);
+  expect(matchesAccountHealthDraft(input, [{ ...good, name: "anything.json" }])).toBe(false);
+  expect(matchesAccountHealthDraft(input, [{ ...good, sizeBytes: good.sizeBytes - 1 }])).toBe(false);
 });
