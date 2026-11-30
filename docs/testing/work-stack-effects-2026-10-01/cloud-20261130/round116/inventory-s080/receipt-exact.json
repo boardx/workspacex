@@ -1,0 +1,84 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "dff519d07a93abec2ed5e54b21df92d8348bc250a87514487f485ee6837ffd55",
+  "output": {
+    "scope": "synthetic-budget-allocation-draft",
+    "month": "2026-10",
+    "currency": "USD",
+    "plan": {
+      "state": "within-cap",
+      "cap": {
+        "minorUnits": "100",
+        "evidenceId": "plan-ceiling"
+      },
+      "knownSubtotalMinorUnits": "100",
+      "finalTotalMinorUnits": "100",
+      "knownOverageMinorUnits": null,
+      "missingAllocationIds": []
+    },
+    "centers": [
+      {
+        "state": "within-cap",
+        "cap": {
+          "minorUnits": "60",
+          "evidenceId": "cap-people"
+        },
+        "knownSubtotalMinorUnits": "60",
+        "finalTotalMinorUnits": "60",
+        "knownOverageMinorUnits": null,
+        "missingAllocationIds": [],
+        "centerId": "people",
+        "allocations": [
+          {
+            "allocationId": "p",
+            "centerId": "people",
+            "minorUnits": "60",
+            "evidenceId": "cost-p"
+          }
+        ]
+      },
+      {
+        "state": "within-cap",
+        "cap": {
+          "minorUnits": "40",
+          "evidenceId": "cap-ops"
+        },
+        "knownSubtotalMinorUnits": "40",
+        "finalTotalMinorUnits": "40",
+        "knownOverageMinorUnits": null,
+        "missingAllocationIds": [],
+        "centerId": "ops",
+        "allocations": [
+          {
+            "allocationId": "a",
+            "centerId": "ops",
+            "minorUnits": "25",
+            "evidenceId": "cost-a"
+          },
+          {
+            "allocationId": "b",
+            "centerId": "ops",
+            "minorUnits": "15",
+            "evidenceId": "cost-b"
+          }
+        ]
+      },
+      {
+        "state": "within-cap",
+        "cap": {
+          "minorUnits": "0",
+          "evidenceId": "cap-unused"
+        },
+        "knownSubtotalMinorUnits": "0",
+        "finalTotalMinorUnits": "0",
+        "knownOverageMinorUnits": null,
+        "missingAllocationIds": [],
+        "centerId": "unused",
+        "allocations": []
+      }
+    ],
+    "validation": "ready-for-review",
+    "requiresHumanReview": true
+  },
+  "sha256": "6288d16df34e3fdf8bae71ef61a4a21a753f975c736dc990374b14e4669e5860"
+}

@@ -1,0 +1,65 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "dff519d07a93abec2ed5e54b21df92d8348bc250a87514487f485ee6837ffd55",
+  "output": {
+    "scope": "synthetic-budget-allocation-draft",
+    "month": "2026-10",
+    "currency": "USD",
+    "plan": {
+      "state": "over-cap",
+      "cap": {
+        "minorUnits": "999999999999999999",
+        "evidenceId": "plan-ceiling"
+      },
+      "knownSubtotalMinorUnits": "1999999999999999998",
+      "finalTotalMinorUnits": "1999999999999999998",
+      "knownOverageMinorUnits": "999999999999999999",
+      "missingAllocationIds": []
+    },
+    "centers": [
+      {
+        "state": "within-cap",
+        "cap": {
+          "minorUnits": "999999999999999999",
+          "evidenceId": "cap-a"
+        },
+        "knownSubtotalMinorUnits": "999999999999999999",
+        "finalTotalMinorUnits": "999999999999999999",
+        "knownOverageMinorUnits": null,
+        "missingAllocationIds": [],
+        "centerId": "a",
+        "allocations": [
+          {
+            "allocationId": "a",
+            "centerId": "a",
+            "minorUnits": "999999999999999999",
+            "evidenceId": "cost-a"
+          }
+        ]
+      },
+      {
+        "state": "within-cap",
+        "cap": {
+          "minorUnits": "999999999999999999",
+          "evidenceId": "cap-b"
+        },
+        "knownSubtotalMinorUnits": "999999999999999999",
+        "finalTotalMinorUnits": "999999999999999999",
+        "knownOverageMinorUnits": null,
+        "missingAllocationIds": [],
+        "centerId": "b",
+        "allocations": [
+          {
+            "allocationId": "b",
+            "centerId": "b",
+            "minorUnits": "999999999999999999",
+            "evidenceId": "cost-b"
+          }
+        ]
+      }
+    ],
+    "validation": "needs-resolution",
+    "requiresHumanReview": true
+  },
+  "sha256": "3f4fc56174d82ea50e03c3ae747aa90364f93e7c8ec38141a27faf28f813f659"
+}

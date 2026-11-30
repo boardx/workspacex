@@ -1,0 +1,55 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "dff519d07a93abec2ed5e54b21df92d8348bc250a87514487f485ee6837ffd55",
+  "output": {
+    "scope": "synthetic-budget-allocation-draft",
+    "month": "2026-10",
+    "currency": "USD",
+    "plan": {
+      "state": "unverifiable",
+      "cap": {
+        "minorUnits": "100",
+        "evidenceId": "plan-ceiling"
+      },
+      "knownSubtotalMinorUnits": "50",
+      "finalTotalMinorUnits": null,
+      "knownOverageMinorUnits": null,
+      "missingAllocationIds": [
+        "missing"
+      ]
+    },
+    "centers": [
+      {
+        "state": "unverifiable",
+        "cap": {
+          "minorUnits": "100",
+          "evidenceId": "cap-ops"
+        },
+        "knownSubtotalMinorUnits": "50",
+        "finalTotalMinorUnits": null,
+        "knownOverageMinorUnits": null,
+        "missingAllocationIds": [
+          "missing"
+        ],
+        "centerId": "ops",
+        "allocations": [
+          {
+            "allocationId": "known",
+            "centerId": "ops",
+            "minorUnits": "50",
+            "evidenceId": "cost-known"
+          },
+          {
+            "allocationId": "missing",
+            "centerId": "ops",
+            "minorUnits": null,
+            "evidenceId": "cost-missing"
+          }
+        ]
+      }
+    ],
+    "validation": "needs-resolution",
+    "requiresHumanReview": true
+  },
+  "sha256": "4e26a4b31630592e8db4d737b04b7f07b61a95ee5859db16da098e96baf83a6d"
+}

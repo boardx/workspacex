@@ -1,0 +1,75 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "dff519d07a93abec2ed5e54b21df92d8348bc250a87514487f485ee6837ffd55",
+  "output": {
+    "scope": "synthetic-budget-allocation-draft",
+    "month": "2026-10",
+    "currency": "USD",
+    "plan": {
+      "state": "over-cap",
+      "cap": {
+        "minorUnits": "50",
+        "evidenceId": "plan-ceiling"
+      },
+      "knownSubtotalMinorUnits": "55",
+      "finalTotalMinorUnits": null,
+      "knownOverageMinorUnits": "5",
+      "missingAllocationIds": [
+        "missing"
+      ]
+    },
+    "centers": [
+      {
+        "state": "over-cap",
+        "cap": {
+          "minorUnits": "40",
+          "evidenceId": "cap-known"
+        },
+        "knownSubtotalMinorUnits": "55",
+        "finalTotalMinorUnits": null,
+        "knownOverageMinorUnits": "15",
+        "missingAllocationIds": [
+          "missing"
+        ],
+        "centerId": "known",
+        "allocations": [
+          {
+            "allocationId": "over",
+            "centerId": "known",
+            "minorUnits": "55",
+            "evidenceId": "cost-over"
+          },
+          {
+            "allocationId": "missing",
+            "centerId": "known",
+            "minorUnits": null,
+            "evidenceId": "cost-missing"
+          }
+        ]
+      },
+      {
+        "state": "unverifiable",
+        "cap": {
+          "minorUnits": null,
+          "evidenceId": "cap-unknown-cap"
+        },
+        "knownSubtotalMinorUnits": "0",
+        "finalTotalMinorUnits": "0",
+        "knownOverageMinorUnits": null,
+        "missingAllocationIds": [],
+        "centerId": "unknown-cap",
+        "allocations": [
+          {
+            "allocationId": "known-zero",
+            "centerId": "unknown-cap",
+            "minorUnits": "0",
+            "evidenceId": "cost-known-zero"
+          }
+        ]
+      }
+    ],
+    "validation": "needs-resolution",
+    "requiresHumanReview": true
+  },
+  "sha256": "630e5bafb031dd5e5b66fc776e2fb157ea0d41cca6b370afc922d8f8b3665955"
+}
