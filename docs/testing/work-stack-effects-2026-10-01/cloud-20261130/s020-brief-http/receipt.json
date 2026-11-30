@@ -1,0 +1,85 @@
+{
+  "id": "tr_ee4fc7eb-d1a6-476b-9d5c-d759205a5ec8",
+  "staleId": "tr_916d4a87-81ea-4e78-9e84-9199c68ee9a6",
+  "versionId": "skill-version-7ef71bda-42df-4558-8eb8-1ff28e3cacd9",
+  "methodDigest": "089217c7a19e954617fe34f59c99f0f12b1380cc2869f9e6e6ab35a19c644618",
+  "deniedSubmit": {
+    "memberWithoutProject": 404,
+    "wrongProject": 404,
+    "wrongDigest": 404,
+    "selfReported": 404
+  },
+  "source": {
+    "projectId": "5bb31bba-9211-41e3-a166-1ebea27fd3c8",
+    "artifactId": "67d26e2c-2571-48c2-ac6b-5b67a2e1294d",
+    "versionId": "406ba3cb-2644-42c5-be51-8a34afebd010",
+    "sha256": "bb044ca9c31cbc9f938a0cd8132b1b90dddc5151ae2b1531b75a7f9dd31eb624"
+  },
+  "draft": {
+    "ok": true,
+    "draftKind": "preliminary-draft",
+    "bluf": null,
+    "readerQuestion": "What do the weekly materials cover?",
+    "provisionalLead": {
+      "text": "Preliminary material mentions: The weekly sample has 18 entries.",
+      "refId": "weekly-sample",
+      "assertion": "preliminary"
+    },
+    "draftNotice": "Preliminary draft: the contents have not been verified by the server. Start W001 for a formal brief.",
+    "keyPoints": [
+      {
+        "text": "Preliminary material mentions: The weekly sample has 18 entries.",
+        "refId": "weekly-sample",
+        "refKind": "audited-claim",
+        "assertion": "preliminary",
+        "comparisonShown": false,
+        "usedPartialVersion": false
+      }
+    ],
+    "caveats": [
+      "The sample covers the weekly window only.",
+      "The source has not been independently reviewed."
+    ],
+    "notDecided": "No decision has been made.",
+    "conflicts": [],
+    "unknowns": [],
+    "risks": [],
+    "omittedForAudience": [],
+    "distributionFlags": [],
+    "sentenceMap": [
+      {
+        "sentenceIndex": 0,
+        "section": "provisionalLead",
+        "refIds": [
+          "weekly-sample"
+        ]
+      },
+      {
+        "sentenceIndex": 1,
+        "section": "keyPoints",
+        "refIds": [
+          "weekly-sample"
+        ]
+      }
+    ],
+    "stats": {
+      "bodyLength": 60,
+      "bodyUnit": "words",
+      "blufChars": 64,
+      "itemsIn": 2,
+      "itemsUsed": 1
+    }
+  },
+  "persistedSha256": "c1a9c3a531114462f4ee6a0c789a688e055ff76d7c0581999fc1ad86ea3cfeb9",
+  "artifactReadback": "object-store-and-current-source-validation",
+  "readbackStatus": 200,
+  "deniedReadback": {
+    "otherMember": 404,
+    "otherOrg": 404,
+    "stalePriorSource": "unavailable"
+  },
+  "staleStatus": "failed",
+  "staleArtifacts": 0,
+  "sandboxCalls": 2,
+  "modelCalls": 0
+}
