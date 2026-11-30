@@ -1,6 +1,6 @@
 # Work Stack 运行效果测试与修复 Backlog
 
-当前执行目标与持续循环见[GOAL-64](#goal-64)，最新云端证据见 [R91](#r91)。早期320实体/60工程角色口径保留为历史记录，不代替原始64角色验收。
+当前执行目标与持续循环见[GOAL-64](#goal-64)，最新云端证据见 [R92](#r92)。早期320实体/60工程角色口径保留为历史记录，不代替原始64角色验收。
 
 关联：[Issue #4862](https://github.com/boardx/workspacex/issues/4862)。统一交付：[PR #4867](https://github.com/boardx/workspacex/pull/4867)。基线 `68e1146c3`。
 
@@ -1683,3 +1683,13 @@ R84 基线 `5bb4a6237`，冻结 `57367bfd15be0f3b1aa94585352b9fd9eb6b5874`。以
 - 全量库存新增一个可编译版本，至少一版可编译 **39/200（19.5%）**，按全部版本仍为 29 全部可编译、56 含无效旧版、115 缺包。S012 3.0.0 G0–G2 通过（无正式套件样本），G3/G4 缺匹配证据，G5 未进入比较。正式 Skills **0/200**、数字人 **0/64**；角色开发 **64/64**、受控正向 **60/64**，未新增 Chat 旅程。W055 负责人确认仍停等。
 - `pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash <证据目录>/runtime.sh` **1/1**、退出 0。真实普通成员 HTTP、隔离 PG/MinIO、本地包沙箱，3 次脚本执行、0 次模型调用。实测 260 万淘汰、200 万边界保留、空估算与 USD 对 CNY 待补；读取两次一致。项目外成员、摘要错、请求自填预算均 404。执行中源升版的试跑最终 `DEPENDENCY_UNAVAILABLE`，没有文件引用也没有对象；旧源再次提交 404，新源可重跑并保持待风险评估。打包检查退出 0，全量扫描与正式门禁退出 1。 [运行回执](cloud-20261130/round91/runtime-receipt.json) · [运行日志](cloud-20261130/round91/runtime.log) · [库存](cloud-20261130/round91/schema-inventory.json) · [门禁](cloud-20261130/round91/gates.json)
 - API TypeScript 退出 0。隔离测试服务已清理。
+
+<a id="r92"></a>
+
+## R92 · D001 私聊读回 S012 预算筛选
+
+- 基线 `ee98c4c76`，冻结 `7a02aceaa`。新增只读 `wx_decision_screen_draft_read`，沿现有标准上下文权限供本人项目私聊使用。按试跑 ID、精确 S012 3.0.0 包和摘要定位成功试跑；重核文件读权限、当前版本、项目、原输入来源和保存的产物摘要。读取失败仅返回 unavailable。
+- 回执保留通过预算校验的方案、超上限原因、缺估算待补项与风险待评。持久化 Chat 回复标记为读取时的快照。没有启用 W009 正式风险流程或结论。
+- Skills 至少一版可编译 **39/200（19.5%）**，按全版本仍 **29/200** 全部可编译、56 含无效版、115 缺包。正式 Skills **0/200**；数字人开发 **64/64**、受控正向 **60/64**、正式 **0/64**。D001 仅取得受控 Chat 切片，风险前置、人工批准和正式资格仍有待完成。
+- 冻结上的 API/Web TypeScript、跨语言生成文件检查均退出 0。Contracts 单源检查 2/2，Python 3.13 本地缓存的 standard context/native dispatch 51/51。Python 首次命令误以双括号启动，未执行用例；修正命令后实际退出 0。两条 Python 依赖弃用警告记录在日志。
+- `pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash <证据目录>/browser.sh` 退出 0，真实 Chromium **1/1**。普通项目成员查看并刷新读回保留方案、限额淘汰原因、待补估算和风险待评。另一个已升版预算文件的旧回执不作为当前结果返回；项目外成员用其自己的私聊读取同一凭证返回 unavailable，读取原私聊 404。真实 Web/API/隔离 PG 与 MinIO，回环模型负责触发工具。正式模型路由、W009 的 S010 风险交接及资格未验。 [读回回执](cloud-20261130/round92/browser-readback.json) · [截图](cloud-20261130/round92/private-decision-screen.png) · [Trace](cloud-20261130/round92/trace.zip)

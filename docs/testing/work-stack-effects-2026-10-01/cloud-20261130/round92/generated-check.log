@@ -1,0 +1,3 @@
+
+> @repo/api@0.0.0 gen:native-profile-tools /workspace/workspacex/apps/api
+> tsx scripts/generate-native-profile-tools.ts "--check"

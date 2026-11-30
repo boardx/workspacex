@@ -1,0 +1,132 @@
+{
+  "config": {
+    "argv": [
+      "/workspace/.tooling/npm/_npx/dfb3a9df98450982/node_modules/node/bin/node",
+      "/workspace/workspacex/apps/web/node_modules/@playwright/test/cli.js",
+      "test",
+      "--config",
+      "playwright.work-stack-r92.config.ts"
+    ],
+    "configFile": "/workspace/workspacex/apps/web/playwright.work-stack-r92.config.ts",
+    "rootDir": "/workspace/workspacex/apps/web/e2e",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": "/workspace/workspacex/apps/web/e2e/chat-route-warmup.global-setup.ts",
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/workspace/workspacex/apps/web/test-results/work-stack-r92",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "chat-read",
+        "name": "chat-read",
+        "testDir": "/workspace/workspacex/apps/web/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/work-stack-decision-screen-draft-browser\\.spec\\.ts$/"
+        ],
+        "timeout": 120000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "test-results/work-stack-r92-summary.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.62.0",
+    "workers": 2,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "work-stack-decision-screen-draft-browser.spec.ts",
+      "file": "work-stack-decision-screen-draft-browser.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "private Chat reads the current D001 budget screen and refuses stale or foreign receipts",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 240000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chat-read",
+              "projectName": "chat-read",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 72819,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T09:30:31.922Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "decision-screen-readback",
+                      "contentType": "application/json",
+                      "body": "eyJ0aHJlYWRJZCI6InRoci03YjIxZDg0ZS02NzlhLTRlODctYmU4NS04NmNjYmU5YmYwM2IiLCJyZWNlaXB0Ijp7InN0YXR1cyI6InJlYWQiLCJyZWNlaXB0Ijp7InRyaWFsUnVuSWQiOiJ0cl8wZDMzZTIxYS1iYmE1LTQ4ZWQtOTgwMS1hMDExYmRmYjNmZmQiLCJ2ZXJzaW9uSWQiOiJza2lsbC12ZXJzaW9uLTNmMDg4ZjlkLTlmM2QtNDcyMi04OTg3LWZjMDJjYzQ5YmNlOCIsInNoYTI1NiI6ImIxNTgxZWJlNjI3YjMwMTNhMzM1N2Q2N2M4ODI3NjMzNTM0MDQ1ZDkxY2MxNDBkZDU3ZDVlMDAwYjgzZGMzNTQifSwiZHJhZnQiOnsic2NvcGUiOiJidWRnZXQtc2NyZWVuLW9ubHkiLCJzdGF0dXMiOiJuZWVkcy1mcmFtaW5nIiwiYnVkZ2V0Ijp7ImNvbnN0cmFpbnRJZCI6ImNhcCIsInNvdXJjZSI6ImlucHV0IiwiY3VycmVuY3kiOiJDTlkiLCJtYXhNaW5vclVuaXRzIjoyMDAwMDAwMDB9LCJzdXJ2aXZvcnMiOlt7Im9wdGlvbklkIjoiYmFzZWxpbmUiLCJjb25zdHJhaW50U2F0aXNmaWVkIjp0cnVlLCJjbGFpbVJlZiI6InJvdy1hIn0seyJvcHRpb25JZCI6Im1pc3NpbmciLCJjb25zdHJhaW50U2F0aXNmaWVkIjoidW5rbm93biIsImNsYWltUmVmIjpudWxsfV0sInNjcmVlbmVkT3V0IjpbeyJvcHRpb25JZCI6Im92ZXIiLCJyZWFzb24iOiJ2aW9sYXRlcy1jb25zdHJhaW50IiwiY29uc3RyYWludElkIjoiY2FwIiwiY2xhaW1SZWYiOiJyb3ctYiIsIm1pbm9yVW5pdHMiOjI2MDAwMDAwMH1dLCJvcGVuUXVlc3Rpb25zIjpbIlByb3ZpZGUgYSBDTlkgY29zdCBlc3RpbWF0ZSBmb3IgbWlzc2luZy4iXSwicmlza0hhbmRvZmYiOnsicGVuZGluZyI6dHJ1ZX0sInNvdXJjZSI6eyJ2ZXJzaW9uSWQiOiIwYTIyOTM1OS1mY2I1LTRmNTEtOTU5MS04MjVhYmI2MTRlMzkiLCJzaGEyNTYiOiI2OTg2ZWQzNTM4MzAxZmQ1NDJlNzc0Mjg5YzU5NjE3YzNlNjM2MzM2N2Q0ODA1ZTI2YjI3NGFjOTliOWRiOTc3IiwicHJvamVjdElkIjoicHJvamVjdC1jaGF0LXJlYWQtZTJlLXJlc3RydWN0dXJlIiwiYXJ0aWZhY3RJZCI6ImRlN2MxOTNiLTRkNWItNDlkNC1iNmEyLTA4MWMyNDQxZTBhOCJ9fX0sInBlcnNpc3RlZCI6eyJpZCI6IjM1YmZmMmQ4LTdmNTUtNGQ1Ny1hODFhLTE3NTZmNTkwYzA0NyIsImF1dGhvcktpbmQiOiJhZ2VudCIsImF1dGhvcklkIjoiYWdlbnQtY2hhdC1yZWFkLWUyZS1kZWVwIiwiYWdlbnRJZCI6ImFnZW50LWNoYXQtcmVhZC1lMmUtZGVlcCIsInRleHQiOiJCdWRnZXQgc2NyZWVuIGRyYWZ0IHRyXzBkMzNlMjFhLWJiYTUtNDhlZC05ODAxLWEwMTFiZGZiM2ZmZC4gUmV0YWluZWQ6IGJhc2VsaW5lLiBFeGNsdWRlZDogb3ZlciAoYWJvdmUgY2FwKS4gUGVuZGluZzogUHJvdmlkZSBhIENOWSBjb3N0IGVzdGltYXRlIGZvciBtaXNzaW5nLiBSaXNrIGFzc2Vzc21lbnQgcGVuZGluZy4gU25hcHNob3QgYXQgdGltZSBvZiByZWFkLiIsImNsaWVudE1lc3NhZ2VJZCI6bnVsbCwiYWdlbnRSdW5JZCI6IjYwMTdhMWVkLTEyN2QtNGUyZi1hZGI3LTcyZDFjZjhmYTVjMSIsInJlcGx5VG9NZXNzYWdlSWQiOiI1YzgwYWRmMi03MTlkLTRjM2MtYWVkNS1mNDIyMGZjMzZiYzEiLCJjcmVhdGVkQXQiOiIyMDI2LTExLTMwVDA5OjMwOjU1Ljc0MloifSwic3RhbGVSZXN1bHQiOnsic3RhdHVzIjoidW5hdmFpbGFibGUifSwiZm9yZWlnbiI6eyJzdGF0dXMiOiJ1bmF2YWlsYWJsZSJ9LCJvdXRzaWRlclN0YXR1cyI6NDA0fQ=="
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/workspace/workspacex/apps/web/test-results/work-stack-r92/work-stack-decision-screen-32118-s-stale-or-foreign-receipts-chat-read/trace.zip"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "b0d982114dd8a246c2f0-05ea5586a84aa01586f9",
+          "file": "work-stack-decision-screen-draft-browser.spec.ts",
+          "line": 37,
+          "column": 5
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-11-30T09:27:46.047Z",
+    "duration": 240010.953,
+    "expected": 1,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}

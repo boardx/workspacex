@@ -1,0 +1,72 @@
+{
+  "threadId": "thr-7b21d84e-679a-4e87-be85-86ccbe9bf03b",
+  "receipt": {
+    "status": "read",
+    "receipt": {
+      "trialRunId": "tr_0d33e21a-bba5-48ed-9801-a011bdfb3ffd",
+      "versionId": "skill-version-3f088f9d-9f3d-4722-8987-fc02cc49bce8",
+      "sha256": "b1581ebe627b3013a3357d67c8827633534045d91cc140dd57d5e000b83dc354"
+    },
+    "draft": {
+      "scope": "budget-screen-only",
+      "status": "needs-framing",
+      "budget": {
+        "constraintId": "cap",
+        "source": "input",
+        "currency": "CNY",
+        "maxMinorUnits": 200000000
+      },
+      "survivors": [
+        {
+          "optionId": "baseline",
+          "constraintSatisfied": true,
+          "claimRef": "row-a"
+        },
+        {
+          "optionId": "missing",
+          "constraintSatisfied": "unknown",
+          "claimRef": null
+        }
+      ],
+      "screenedOut": [
+        {
+          "optionId": "over",
+          "reason": "violates-constraint",
+          "constraintId": "cap",
+          "claimRef": "row-b",
+          "minorUnits": 260000000
+        }
+      ],
+      "openQuestions": [
+        "Provide a CNY cost estimate for missing."
+      ],
+      "riskHandoff": {
+        "pending": true
+      },
+      "source": {
+        "versionId": "0a229359-fcb5-4f51-9591-825abb614e39",
+        "sha256": "6986ed3538301fd542e774289c59617c3e6363367d4805e26b274ac99b9db977",
+        "projectId": "project-chat-read-e2e-restructure",
+        "artifactId": "de7c193b-4d5b-49d4-b6a2-081c2441e0a8"
+      }
+    }
+  },
+  "persisted": {
+    "id": "35bff2d8-7f55-4d57-a81a-1756f590c047",
+    "authorKind": "agent",
+    "authorId": "agent-chat-read-e2e-deep",
+    "agentId": "agent-chat-read-e2e-deep",
+    "text": "Budget screen draft tr_0d33e21a-bba5-48ed-9801-a011bdfb3ffd. Retained: baseline. Excluded: over (above cap). Pending: Provide a CNY cost estimate for missing. Risk assessment pending. Snapshot at time of read.",
+    "clientMessageId": null,
+    "agentRunId": "6017a1ed-127d-4e2f-adb7-72d1cf8fa5c1",
+    "replyToMessageId": "5c80adf2-719d-4c3c-aed5-f4220fc36bc1",
+    "createdAt": "2026-11-30T09:30:55.742Z"
+  },
+  "staleResult": {
+    "status": "unavailable"
+  },
+  "foreign": {
+    "status": "unavailable"
+  },
+  "outsiderStatus": 404
+}
