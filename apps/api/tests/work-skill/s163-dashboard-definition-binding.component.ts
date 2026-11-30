@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { BoundDashboardDesignOutput } from "@repo/contracts/dashboard-design-candidate";
 import { MetricDefinitionCandidateInput, MetricDefinitionCandidateOutput } from "@repo/contracts/metric-definition-candidate";
 import { executeScript } from "../../../skill-sandbox/src/execute-script";
+import { executeQueuedTrialRuns, type ExecuteTrialRunDeps } from "../../src/application/skill/execute-trial-run";
 import { computeContentHash, versionContentHash } from "../../src/domain/artifact/content-hash";
 import { toOrgId } from "../../src/domain/org-id";
 import { verifySkillStarterPack } from "../../src/domain/skill/starter-pack";
@@ -105,7 +106,7 @@ async function fixture(missingUnit = false, exactEnvelope = false) {
     widgets: [{ widgetId: "cases", title: "Weekly cases", view: "trend", displayGrain: "week", expectedUnit: "cases",
       maxAgeMinutes: 120, metricTrial: { trialRunId, versionId: metric.versionId, sha256: sha(stored) } }],
   });
-  return { deps, request, evidence, revoke: () => { allowed = false; }, rollover: () => { current = false; },
+  return { deps, request, evidence, inputEnvelope, revoke: () => { allowed = false; }, rollover: () => { current = false; },
     changePin: () => { pinned = { ...dashboard, versionId: metric.versionId }; },
     replaceWithLegacyInput: () => { sampleInput = JSON.stringify(metricInput); },
     corruptCatalog: () => { bytes[0] = 32; },
@@ -196,4 +197,89 @@ test("uses S166 0.2.0 envelope only and rechecks against current source", async 
   const inline = await fixture(false, true);
   inline.replaceWithLegacyInput();
   equal(await prepareDashboardDesignTrial(inline.deps, actor, JSON.stringify(inline.request())), null);
+});
+
+test("worker runs exact S166 then S163 with stored refs and withholds stale downstream output", async () => {
+  const fixtureData = await fixture(false, true);
+  const { deps, request, inputEnvelope, rollover } = fixtureData;
+  const records = new Map<string, TrialRunRow>();
+  const bytes = new Map<string, Uint8Array>();
+  const claims: Awaited<ReturnType<ExecuteTrialRunDeps["store"]["claimQueued"]>>[number][] = [];
+  const failures: Parameters<ExecuteTrialRunDeps["store"]["fail"]>[0][] = [];
+  let modelCalls = 0;
+  let sandboxCalls = 0;
+  let afterSandbox: (() => void) | undefined;
+  const worker: ExecuteTrialRunDeps = {
+    projectSources: deps.sources,
+    store: {
+      claimQueued: async org => org === actor.orgId ? claims.splice(0) : [],
+      enqueue: async () => { throw Error("Unused port"); },
+      succeed: async result => {
+        const prior = records.get(result.id)!;
+        records.set(result.id, { ...prior, ...result, status: "succeeded" });
+      },
+      fail: async failure => {
+        failures.push(failure);
+        const prior = records.get(failure.id)!;
+        records.set(failure.id, { ...prior, status: "failed", failureCode: failure.code, failureStderr: failure.stderr });
+      },
+      findForActor: async query => query.orgId === orgId && query.actorId === userId ? records.get(query.id) ?? null : null,
+    },
+    runs: { readPinnedSkills: async (org, pins) => org === orgId ? [metricExact, dashboard].filter(pin => pins.includes(pin.versionId)) : [] },
+    objects: {
+      putOnce: async (key, content) => { equal(bytes.has(key), false); bytes.set(key, content); },
+      get: async key => bytes.get(key) ?? null,
+      head: async () => null,
+    },
+    sandbox: { run: async options => {
+      sandboxCalls++;
+      const result = await executeScript(options);
+      afterSandbox?.();
+      return result;
+    } },
+    model: { complete: async () => { modelCalls++; throw Error("Unexpected model call"); } },
+    modelProvider: "none", modelId: "", log: () => undefined,
+  };
+  const run = async (id: string, versionId: string, sampleInput: string) => {
+    const item = { id, actorId: userId, versionId, sampleInput };
+    claims.push(item);
+    records.set(id, { ...item, status: "running", output: null, durationMs: null, tokens: null, attempts: 0,
+      artifacts: [], failureCode: null, failureStderr: null });
+    equal(await executeQueuedTrialRuns(worker, { orgId }), 1);
+    return records.get(id)!;
+  };
+  const definition = await run("registered-definition", metricExact.versionId, inputEnvelope);
+  equal(definition.status, "succeeded");
+  const definitionArtifact = definition.artifacts[0];
+  ok(definitionArtifact);
+  equal(definitionArtifact.name, "metric-definition-draft.json");
+  const storedDefinition = bytes.get(definitionArtifact.objectKey);
+  ok(storedDefinition);
+
+  const draftRequest = request();
+  const planInput = JSON.stringify({
+    ...draftRequest, widgets: draftRequest.widgets.map(widget => ({ ...widget, metricTrial: {
+      trialRunId: definition.id, versionId: definition.versionId, sha256: sha(storedDefinition),
+    } })),
+  });
+  const plan = await run("registered-dashboard", dashboard.versionId, planInput);
+  equal(plan.status, "succeeded");
+  const draft = plan.artifacts[0];
+  ok(draft);
+  equal(draft.name, "dashboard-design-draft.json");
+  const output = BoundDashboardDesignOutput.parse(JSON.parse(Buffer.from(bytes.get(draft.objectKey)!).toString()));
+  equal(output.widgets[0]?.metricReceipt?.trialRunId, definition.id);
+  equal(output.widgets[0]?.metric?.unit, "cases");
+  equal(output.requiresHumanReview, true);
+
+  afterSandbox = rollover;
+  const stale = await run("stale-dashboard", dashboard.versionId, planInput);
+  equal(stale.status, "failed");
+  equal(stale.artifacts.length, 0);
+  equal(bytes.size, 2);
+  equal(failures.length, 1);
+  equal(failures[0]?.id, stale.id);
+  equal(failures[0]?.code, "DEPENDENCY_UNAVAILABLE");
+  equal(sandboxCalls, 3);
+  equal(modelCalls, 0);
 });

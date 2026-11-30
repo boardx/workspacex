@@ -1,3 +1,5 @@
+import { isExactDashboardDesignSourceCandidate, prepareDashboardDesignTrial } from "../../application/skill/prepare-dashboard-design-trial";
+import { isExactMetricDefinitionSourceCandidate, prepareMetricDefinitionTrial } from "../../application/skill/prepare-metric-definition-trial";
 import { isExactVendorAgreementReviewCandidate, prepareVendorAgreementReviewTrial } from "../../application/skill/prepare-vendor-agreement-review-trial";
 import { isExactMatterIntakeCandidate, prepareMatterIntakeTrial } from "../../application/skill/prepare-matter-intake-trial";
 import { isExactKnowledgeCaptureCandidate, prepareSyntheticKnowledgeCaptureTrial } from "../../application/skill/prepare-knowledge-capture-trial";
@@ -193,6 +195,14 @@ export class SkillTrialRunController {
             !await prepareDatasetCleanupTrial(this.projectSources, { orgId, userId: principal.userId }, body.sampleInput)) {
           throw new NotFoundException();
         }
+        if (skill && isExactMetricDefinitionSourceCandidate(skill) &&
+            !await prepareMetricDefinitionTrial(this.projectSources, { orgId, userId: principal.userId }, body.sampleInput)) {
+          throw new NotFoundException();
+        }
+        if (skill && isExactDashboardDesignSourceCandidate(skill) && !await prepareDashboardDesignTrial(
+          { sources: this.projectSources, store: this.store, runs: this.runs, objects: this.objects },
+          { orgId, userId: principal.userId }, body.sampleInput,
+        )) throw new NotFoundException();
         if (skill && isExactVarianceAnalysisSourceCandidate(skill) &&
             !await prepareVarianceAnalysisTrial(this.projectSources, { orgId, userId: principal.userId }, body.sampleInput)) {
           throw new NotFoundException();
