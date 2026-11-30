@@ -1,0 +1,5 @@
+# W032 draft-only product readback
+
+The existing actor-scoped Skill Trial result GET now returns structured roadmap dependency pre-review in its existing output field for explicitly source-bound, succeeded S069 trials. It reopens the exact pinned package, project source and persisted artifact, then returns dependency moves, missing outcome anchors and unresolved prerequisites. Inline and incomplete trials keep their current behavior. No new endpoint, workflow, permission, approval or publication was added.
+
+The focused component tests drive actual local S069 script execution via the existing queued worker and exercise the real trial result controller with in-memory auth and storage ports. They cover readable current output, same-route rejection for another member, stale source and missing pin, and normal running-state polling. The resulting data remains an internal draft and does not assert formal reaffirmation or W032 acceptance. This increment did not execute a real HTTP service or browser.

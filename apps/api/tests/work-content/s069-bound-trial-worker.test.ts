@@ -7,6 +7,7 @@ import { ProjectSourceVersionStale } from "../../src/application/work-content/pr
 import { computeContentHash, versionContentHash } from "../../src/domain/artifact/content-hash";
 import { prepareW032RoadmapReview } from "../../src/application/work-content/prepare-w032-roadmap-review";
 import { readW032RoadmapDependenciesDraft } from "../../src/application/work-content/read-w032-roadmap-dependencies-draft";
+import { SkillTrialRunController } from "../../src/interface/controllers/skill-trial-run.controller";
 import { toOrgId } from "../../src/domain/org-id";
 
 const orgId = toOrgId("test-org");
@@ -179,4 +180,42 @@ it.each([
   });
   test.readCurrentBytes.mockRejectedValueOnce(new ProjectSourceVersionStale());
   await expect(prepareW032RoadmapReview(deps, actor, receipt)).resolves.toBeNull();
+});
+
+it("opens a current roadmap review on the existing trial result product path", async () => {
+  const test = setup();
+  await executeQueuedTrialRuns(test.deps, { orgId });
+  const [key, bytes] = test.putOnce.mock.calls[0]!;
+  let row = { id: test.start.id, actorId, versionId, sampleInput: test.start.sampleInput,
+    status: "succeeded" as "succeeded" | "running", output: "raw script is not the review", durationMs: null,
+    tokens: null, failureCode: null, failureStderr: null, attempts: 1,
+    artifacts: [{ name: candidate.file, objectKey: key, mime: "application/octet-stream", sizeBytes: bytes.byteLength }] };
+  let currentPin = true;
+  const get = vi.fn(async () => bytes);
+  type Via = ConstructorParameters<typeof SkillTrialRunController>;
+  const controller = new SkillTrialRunController(
+    { readPinnedSkills: async () => currentPin ? test.deps.runs.readPinnedSkills(orgId, [versionId]) : [] } as unknown as Via[0],
+    {} as Via[1],
+    { findForActor: async (request: Parameters<Via[2]["findForActor"]>[0]) =>
+      request.orgId === orgId && request.actorId === actorId && request.id === row.id ? row : null } as Via[2],
+    {} as Via[3], {} as Via[4],
+    { readCurrentBytes: test.readCurrentBytes }, { get } as unknown as Via[6], { resolveProject: async () => projectId },
+  );
+  const actor = { orgId, userId: actorId };
+  const first = await controller.getTrialRun(actor, row.id);
+  expect(JSON.parse(first.trialRun!.output)).toMatchObject({
+    basis: "W032_SYNTHETIC_DEPENDENCY_REVIEW_ONLY", status: "dependency-changes-to-review",
+    receipt: { trialRunId: row.id, versionId, sha256: createHash("sha256").update(bytes).digest("hex") },
+    dependencyMoves: [{ itemId: "feature", from: "now", to: "next" }],
+    planStatus: "not-committed", reaffirmation: "NOT_EVALUATED_WITHOUT_APPROVED_BASE_AND_RANKING",
+  });
+  expect(get).toHaveBeenCalledTimes(1);
+  await expect(controller.getTrialRun({ ...actor, userId: "other" }, row.id)).rejects.toMatchObject({ status: 404 });
+  expect(get).toHaveBeenCalledTimes(1);
+  test.readCurrentBytes.mockRejectedValueOnce(new ProjectSourceVersionStale());
+  await expect(controller.getTrialRun(actor, row.id)).rejects.toMatchObject({ status: 404 });
+  currentPin = false;
+  await expect(controller.getTrialRun(actor, row.id)).rejects.toMatchObject({ status: 404 });
+  row = { ...row, status: "running" };
+  await expect(controller.getTrialRun(actor, row.id)).resolves.toMatchObject({ status: "running", trialRun: null });
 });

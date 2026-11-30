@@ -9,8 +9,10 @@ export async function prepareW032RoadmapReview(
   receipt: unknown,
 ) {
   const current = await readW032RoadmapDependenciesDraft(deps, actor, receipt);
-  if (!current) return null;
+  return current ? projectRoadmapDependencyReview(current) : null;
+}
 
+export function projectRoadmapDependencyReview(current: NonNullable<Awaited<ReturnType<typeof readW032RoadmapDependenciesDraft>>>) {
   const moves = current.draft.adjustments.filter(adjustment => adjustment.reason === "dependency-later");
   const unanchoredItemIds = current.draft.placements.filter(item => item.outcomeId === null).map(item => item.itemId);
   const unresolvedPrerequisites = current.draft.placements.flatMap(item =>

@@ -59,7 +59,10 @@ export async function prepareS069RoadmapDependenciesTrial(
 
 /** Explicit opt-in keeps the preexisting inline synthetic trial on its normal path. */
 export function isS069SourceTrial(skill: PinnedSkillContent, sampleInput: string): boolean {
-  if (skill.stableName !== "roadmap-planning") return false;
+  return skill.stableName === "roadmap-planning" && requestsS069SourceTrial(sampleInput);
+}
+
+export function requestsS069SourceTrial(sampleInput: string): boolean {
   try {
     return JSON.parse(sampleInput)?.compatibility === compatibility;
   } catch {

@@ -3,8 +3,8 @@ import { z } from "zod";
 import { RoadmapDependenciesCandidateOutput } from "@repo/contracts/roadmap-dependencies-candidate";
 import type { OrgId } from "../../domain/org-id";
 import type { ObjectStore } from "../artifact/ports";
-import type { AgentRunStore } from "../agent-run/ports";
-import type { SkillTrialRunStore } from "../skill/trial-run-async-ports";
+import type { AgentRunStore, PinnedSkillContent } from "../agent-run/ports";
+import type { SkillTrialRunStore, TrialRunRow } from "../skill/trial-run-async-ports";
 import { isS069TrialDraft, prepareBoundS069Trial } from "../skill/prepare-s069-roadmap-dependencies-trial";
 import { resolveSyntheticTrialActor, type SyntheticTrialProject } from "../skill/synthetic-trial-project";
 import type { CurrentProjectSourceBytes } from "./project-source-reader";
@@ -41,6 +41,32 @@ export async function readW032RoadmapDependenciesDraft(
     const [skill, ...extra] = await deps.runs.readPinnedSkills(actor.orgId, [ref.versionId]);
     if (!skill || extra.length || skill.versionId !== ref.versionId) return null;
 
+    return readBoundRoadmapDraft(deps, context, row, skill, ref.expectedSha256);
+  } catch {
+    return null;
+  }
+}
+
+/** Existing actor-scoped trial status GET owns the row and resolves its exact pin. */
+export async function readCurrentW032TrialDraft(
+  deps: Pick<Deps, "objects" | "policy" | "sources">,
+  actor: { orgId: OrgId; userId: string },
+  row: TrialRunRow,
+  skill: PinnedSkillContent,
+) {
+  const context = await resolveSyntheticTrialActor(deps.policy, actor);
+  return context ? readBoundRoadmapDraft(deps, context, row, skill) : null;
+}
+
+async function readBoundRoadmapDraft(
+  deps: Pick<Deps, "objects" | "sources">,
+  context: { orgId: OrgId; userId: string; projectId: string },
+  row: TrialRunRow,
+  skill: PinnedSkillContent,
+  expectedSha256?: string,
+) {
+  if (row.status !== "succeeded" || row.actorId !== context.userId || row.versionId !== skill.versionId || row.artifacts.length !== 1) return null;
+  try {
     const prepared = await prepareBoundS069Trial({ resolveProject: async () => context.projectId },
       deps.sources, context, skill, row.sampleInput);
     const artifact = row.artifacts[0]!;
@@ -49,13 +75,15 @@ export async function readW032RoadmapDependenciesDraft(
         artifact.sizeBytes < 1 || artifact.sizeBytes > 256 * 1024) return null;
 
     const bytes = await deps.objects.get(artifact.objectKey);
-    if (!bytes || bytes.byteLength !== artifact.sizeBytes || createHash("sha256").update(bytes).digest("hex") !== ref.expectedSha256 ||
+    if (!bytes || bytes.byteLength !== artifact.sizeBytes) return null;
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
+    if ((expectedSha256 !== undefined && sha256 !== expectedSha256) ||
         !isS069TrialDraft([{ name: artifact.name, contentBase64: Buffer.from(bytes).toString("base64") }], prepared.input)) return null;
 
     const draft = RoadmapDependenciesCandidateOutput.parse(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)));
     return {
       basis: "SYNTHETIC_ROADMAP_PREFLIGHT_ONLY" as const,
-      receipt: { trialRunId: row.id, versionId: row.versionId, sha256: ref.expectedSha256 },
+      receipt: { trialRunId: row.id, versionId: row.versionId, sha256 },
       source: prepared.origin,
       draft,
     };

@@ -1,3 +1,5 @@
+import { projectRoadmapDependencyReview } from "../../application/work-content/prepare-w032-roadmap-review";
+import { readCurrentW032TrialDraft } from "../../application/work-content/read-w032-roadmap-dependencies-draft";
 import { isExactPilotPriorityCandidate, PILOT_PRIORITY_DRAFT, preparePilotPriorityTrial, readSavedPilotPriorityDraft } from "../../application/skill/prepare-pilot-priority-trial";
 import { isExactPilotCountermetricCandidate, prepareBoundPilotCountermetricTrial } from "../../application/skill/prepare-pilot-countermetric-trial";
 import { prepareProposalQuoteTrial, targetsProposalQuoteTrial } from "../../application/skill/prepare-proposal-quote-trial";
@@ -6,7 +8,7 @@ import { isExactRecruitingPipelineCandidate, prepareRecruitingPipelineTrial } fr
 import { isExactPeopleAnalyticsCandidate, preparePeopleAnalyticsTrial } from "../../application/skill/prepare-people-analytics-trial";
 import { isExactRenewalRadarCandidate, prepareRenewalRadarTrial } from "../../application/skill/prepare-renewal-radar-trial";
 import { isExactAccountHealthCandidate, prepareAccountHealthTrial } from "../../application/skill/prepare-account-health-trial";
-import { isS069SourceTrial, prepareBoundS069Trial } from "../../application/skill/prepare-s069-roadmap-dependencies-trial";
+import { isS069SourceTrial, prepareBoundS069Trial, requestsS069SourceTrial } from "../../application/skill/prepare-s069-roadmap-dependencies-trial";
 import { prepareBusinessModelTrial, targetsBusinessModelTrial } from "../../application/skill/prepare-business-model-trial";
 import { isS074SourceTrial, prepareBoundS074Trial } from "../../application/skill/prepare-s074-activation-cohort-trial";
 import { isExactAiVendorReviewCandidate, prepareAiVendorReviewTrial } from "../../application/skill/prepare-ai-vendor-review-trial";
@@ -645,6 +647,14 @@ export class SkillTrialRunController {
       now: () => new Date(),
       readPinnedSkills: (org, ids) => this.runs.readPinnedSkills(org, ids),
     }, actor, row)) throw new NotFoundException();
+    if (row.status === "succeeded" && requestsS069SourceTrial(row.sampleInput)) {
+      const [pinned, ...extra] = await this.runs.readPinnedSkills(actor.orgId, [row.versionId]);
+      const draft = pinned && !extra.length && await readCurrentW032TrialDraft({
+        policy: this.syntheticTrialProject, sources: this.projectSources, objects: this.objects,
+      }, actor, row, pinned);
+      if (!draft) throw new NotFoundException();
+      return C.operations.getTrialRun.out.parse(toResponse({ ...row, output: JSON.stringify(projectRoadmapDependencyReview(draft), null, 2) }));
+    }
     if (requestsAuditJournalControlDraft(row)) {
       const [pin, ...extra] = await this.runs.readPinnedSkills(actor.orgId, [row.versionId]);
       const draft = pin && !extra.length && await readSavedAuditJournalControlDraft(
