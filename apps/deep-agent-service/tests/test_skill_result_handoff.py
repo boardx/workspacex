@@ -584,3 +584,53 @@ def test_invalid_installed_package_cannot_launch_even_without_a_handoff():
     assert result.status == "success"
     assert result.artifact["wsx_skill_output"]["version_id"] == DRAFT["version_id"]
     assert len(model.received_messages) == 1
+
+
+def test_chat_discovers_bounded_structural_input_for_only_one_installed_skill():
+    schema = {
+        "type": "object", "description": "Private author instructions stay out of tool discovery.",
+        "properties": {
+            "snapshot": {
+                "type": "object",
+                "properties": {"value": {"type": "integer", "minimum": 0, "description": "Do not include this text."}},
+                "required": ["value"],
+            },
+            "report": {"type": "string", "const": "a private literal"},
+        },
+        "required": ["snapshot"], "additionalProperties": False,
+    }
+    consumer = _declared_consumer(schema)
+    model = FakeChatModel("Discovery must not execute a Skill.")
+    tools = build_tools(model)
+    listing = tools[0]
+    builder = StateGraph(MessagesState)
+    builder.add_node("tools", ToolNode([listing]))
+    builder.add_edge(START, "tools")
+    builder.add_edge("tools", END)
+    graph = builder.compile()
+    request = AIMessage(content="", tool_calls=[{
+        "name": "list_org_skills", "args": {"skill_stable_name": "verify"}, "id": "schema",
+    }])
+
+    def discover(*skills):
+        return graph.invoke({"messages": [CURRENT, request]}, config=_config(*skills))["messages"][-1].content
+
+    answer = discover(DRAFT, consumer)
+    digest = consumer["handoff_input_contract"]["schema_sha256"]
+    assert digest in answer
+    assert "Private" not in answer and "Do not include" not in answer and "a private literal" not in answer
+    assert json.loads(answer.split("\n", 1)[1]) == {
+        "type": "object", "required": ["snapshot"], "properties": {
+            "snapshot": {"type": "object", "required": ["value"], "properties": {"value": {"type": "integer"}}},
+            "report": {"type": "string"},
+        }, "additionalProperties": False,
+    }
+
+    for hidden in [discover(DRAFT), discover(consumer, consumer), discover({**consumer, "version_id": "different"})]:
+        assert digest not in hidden
+        assert "snapshot" not in hidden
+    oversized = _declared_consumer({"type": "object", "properties": {
+        ("x" * 300) + str(i): {"type": "string"} for i in range(20)
+    }})
+    assert "输入结构超出查看上限" in discover(oversized)
+    assert not model.received_messages

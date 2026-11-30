@@ -112,7 +112,7 @@ from pydantic import BaseModel, Field, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
 from .native_skill_activity import canonical_package_manifest, emit_legacy_model_handoff
-from .skill_handoff_schema import read_handoff_input_contract, validate_handoff_input
+from .skill_handoff_schema import describe_handoff_shape, read_handoff_input_contract, validate_handoff_input
 from .tool_progress import ToolProgressThrottle, resolve_writer
 
 _logger = logging.getLogger(__name__)
@@ -461,11 +461,28 @@ def build_tools(model: BaseChatModel, *, interactions_only: bool = False) -> lis
     """
 
     @tool
-    def list_org_skills(config: RunnableConfig) -> str:
+    def list_org_skills(config: RunnableConfig, skill_stable_name: str | None = None) -> str:
         """列出本次运行可用的技能（组织已导入、已 pin 到这次对话的技能），每项包含技能的
         工具名（调用 call_skill 时要用的 skill_stable_name）和人类可读名称。固定版本声明
-        可验证的结构化交接时，也会列出顶层必填字段。调用其他工具之前，先用这个看看有哪些技能可用。"""
+        可验证的结构化交接时，也会列出顶层必填字段。传一个确切的 skill_stable_name 可查看该
+        技能已验证的输入字段和类型结构，必要时为前置技能准备对应的 JSON。实际调用仍检查完整合约。"""
         skills = _read_org_skills(config)
+        if skill_stable_name is not None:
+            matches = [skill for skill in skills if skill["stable_name"] == skill_stable_name]
+            if len(matches) != 1:
+                return "本次运行没有唯一可查看的技能挂载。"
+            skill = matches[0]
+            if "package" in skill and _mounted_package_digest(skill, sha256(skill["content"].encode("utf-8")).hexdigest()) is None:
+                return "该技能的挂载包与固定版本不匹配。"
+            allowed, schema, digest = read_handoff_input_contract(skill)
+            if not allowed:
+                return "该技能的前置结果交接不可用。"
+            if schema is None:
+                return "该技能未声明结构化输入合约。"
+            shape = json.dumps(describe_handoff_shape(schema), ensure_ascii=True, separators=(",", ":"))
+            if len(shape) > 4096:
+                return "该技能的输入结构超出查看上限；实际调用仍检查完整合约。"
+            return f"输入结构（仅供规划；实际调用检查完整合约）。SHA-256：{digest}\n{shape}"
         if not skills:
             return "本次运行没有挂载任何技能，直接依靠已有知识回答即可。"
         lines = []

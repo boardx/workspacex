@@ -100,3 +100,19 @@ def validate_handoff_input(skill: dict, data: dict | None) -> tuple[bool, str | 
     if not Draft7Validator(schema, format_checker=FormatChecker(), registry=Registry()).is_valid(data):
         return False, None
     return True, digest
+
+
+def describe_handoff_shape(schema: dict | bool) -> dict | bool:
+    """Project structural fields for planning, excluding authored prose and example values."""
+    if not isinstance(schema, dict):
+        return schema
+    shape = {key: schema[key] for key in ("type", "required") if key in schema}
+    if "properties" in schema:
+        shape["properties"] = {name: describe_handoff_shape(child) for name, child in schema["properties"].items()}
+    for key in ("oneOf", "anyOf", "allOf", "items"):
+        if key in schema:
+            value = schema[key]
+            shape[key] = [describe_handoff_shape(child) for child in value] if isinstance(value, list) else describe_handoff_shape(value)
+    if isinstance(schema.get("additionalProperties"), bool):
+        shape["additionalProperties"] = schema["additionalProperties"]
+    return shape
