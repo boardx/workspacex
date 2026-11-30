@@ -1,10 +1,13 @@
-import { RenewalTrackingCandidateInput } from "@repo/contracts/renewal-tracking-candidate";
+import { isDeepStrictEqual } from "node:util";
+import { RenewalTrackingCandidateInput, RenewalTrackingCandidateOutput } from "@repo/contracts/renewal-tracking-candidate";
 import { z } from "zod";
 import { computeContentHash, versionContentHash } from "../../domain/artifact/content-hash";
 import type { OrgId } from "../../domain/org-id";
 import { workSkillSourceContentDigest } from "../../domain/skill/work-skill-content-digest";
 import type { PinnedSkillContent } from "../agent-run/ports";
 import type { CurrentProjectSourceBytes } from "../work-content/project-source-reader";
+
+import { resolveSyntheticTrialActor, type SyntheticTrialProject } from "./synthetic-trial-project";
 
 const candidateDigest = "a44b14cb0c339559cf838f5911ee6504d2a27a83569c0bca1614e3b1f4c8c156";
 const register = RenewalTrackingCandidateInput.shape.register;
@@ -78,5 +81,88 @@ export async function prepareSyntheticRenewalTrackingTrial(
     });
   } catch {
     return null;
+  }
+}
+
+export async function prepareRenewalTrackingTrial(
+  projectPolicy: SyntheticTrialProject | undefined,
+  sources: CurrentProjectSourceBytes,
+  actor: { orgId: OrgId; userId: string },
+  sampleInput: string,
+) {
+  const trusted = await resolveSyntheticTrialActor(projectPolicy, actor);
+  return trusted ? await prepareSyntheticRenewalTrackingTrial(sources, trusted, sampleInput) : null;
+}
+
+type TrialInput = z.infer<typeof RenewalTrackingCandidateInput>;
+type TrialOutput = z.infer<typeof RenewalTrackingCandidateOutput>;
+
+export function renewalTrackingTrialScript(input: TrialInput): string {
+  const payload = Buffer.from(JSON.stringify(input)).toString("base64");
+  return [
+    "```run_script",
+    "const fs = require('node:fs'), path = require('node:path');",
+    "const { track } = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/track.cjs'));",
+    `const input = JSON.parse(Buffer.from('${payload}', 'base64').toString('utf8'));`,
+    "fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'renewal-review-draft.json'), JSON.stringify(track(input)));",
+    "console.log('Renewal tracking saved for human review.');",
+    "```",
+  ].join("\n");
+}
+
+function expectedRenewals(input: TrialInput): TrialOutput["renewals"] {
+  const dayMs = 86_400_000;
+  const toDay = (date: string) => Date.parse(date) / dayMs;
+  return input.register.agreements.map(({ agreementId, recordedNotice, ...terms }) => {
+    const base = { agreementId, terms, notice: recordedNotice, cutoff: null, daysUntilCutoff: null };
+    if (terms.automatic === false) return { ...base, status: "not-automatic" };
+    if (terms.automatic === null || terms.renewalOn === null || terms.noticeDays === null) {
+      return { ...base, status: "terms-unknown" };
+    }
+    const cutoffDay = toDay(terms.renewalOn) - terms.noticeDays;
+    const formatted = new Date(cutoffDay * dayMs).toISOString();
+    if (formatted.length !== 24) return { ...base, status: "terms-unknown" };
+    const cutoff = formatted.slice(0, 10);
+    const daysUntilCutoff = cutoffDay - toDay(input.scope.asOf);
+    const status = recordedNotice
+      ? recordedNotice.sentOn > input.scope.asOf ? "notice-date-unverified"
+        : recordedNotice.sentOn <= cutoff ? "recorded-on-time" : "recorded-after-cutoff"
+      : daysUntilCutoff < 0 ? "cutoff-passed-without-record"
+        : daysUntilCutoff === 0 ? "due-today"
+        : daysUntilCutoff <= input.register.reviewLeadDays ? "within-review-window" : "outside-review-window";
+    return { ...base, status, cutoff, daysUntilCutoff };
+  });
+}
+
+export function matchesRenewalTrackingDraft(
+  input: TrialInput,
+  files: readonly { readonly name: string; readonly sizeBytes: number; readonly contentBase64: string }[],
+): boolean {
+  const [file] = files;
+  if (files.length !== 1 || file?.name !== "renewal-review-draft.json") return false;
+  const bytes = Buffer.from(file.contentBase64, "base64");
+  if (bytes.length !== file.sizeBytes) return false;
+  try {
+    const result = RenewalTrackingCandidateOutput.parse(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)));
+    const { scope, register } = input;
+    if (!isDeepStrictEqual(result.scope, scope) || !isDeepStrictEqual(result.sourceRefs, { register: register.source }) ||
+        new Set(register.agreements.map(item => item.agreementId)).size !== register.agreements.length) return false;
+    const overlayMatches = scope.jurisdiction === register.jurisdiction;
+    const renewals = overlayMatches ? expectedRenewals(input) : [];
+    const statuses = new Set(renewals.map(item => item.status));
+    const unknown = statuses.has("terms-unknown") || statuses.has("notice-date-unverified");
+    const upcoming = statuses.has("due-today") || statuses.has("within-review-window");
+    const past = statuses.has("cutoff-passed-without-record") || statuses.has("recorded-after-cutoff");
+    return result.summary === (overlayMatches ? "pending-human-review" : "blocked-overlay") &&
+      JSON.stringify(result.renewals) === JSON.stringify(renewals.map(row => RenewalTrackingCandidateOutput.shape.renewals.element.parse(row))) &&
+      isDeepStrictEqual(result.validation, { overlayMatches, termsComplete: overlayMatches && !unknown }) &&
+      isDeepStrictEqual(result.recommendedActions, [
+        ...(!overlayMatches ? ["select-matching-register"] : []),
+        ...(unknown ? ["confirm-missing-terms-or-notice"] : []),
+        ...(upcoming ? ["review-upcoming-cutoff"] : []),
+        ...(past ? ["review-past-cutoff"] : []),
+      ]);
+  } catch {
+    return false;
   }
 }
