@@ -1,4 +1,4 @@
-import { OkrAlignmentCandidateInput, OkrAlignmentFixture } from "@repo/contracts/okr-alignment-candidate";
+import { OkrAlignmentCandidateInput, OkrAlignmentCandidateOutput, OkrAlignmentFixture } from "@repo/contracts/okr-alignment-candidate";
 import { z } from "zod";
 import { computeContentHash, versionContentHash } from "../../domain/artifact/content-hash";
 import type { OrgId } from "../../domain/org-id";
@@ -48,5 +48,86 @@ export async function prepareOkrAlignmentTrial(
     });
   } catch {
     return null;
+  }
+}
+
+type Prepared = NonNullable<Awaited<ReturnType<typeof prepareOkrAlignmentTrial>>>;
+const draftFile = "okr-alignment-draft.json";
+
+export function okrAlignmentTrialScript(prepared: Prepared): string {
+  const payload = Buffer.from(JSON.stringify(prepared)).toString("base64");
+  return [
+    "```run_script",
+    "const fs = require('node:fs'), path = require('node:path');",
+    "const { check } = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/check.cjs'));",
+    `const input = JSON.parse(Buffer.from('${payload}', 'base64').toString('utf8'));`,
+    `fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, '${draftFile}'), JSON.stringify(check(input)));`,
+    "console.log('OKR cycle setup draft saved for review.');",
+    "```",
+  ].join("\n");
+}
+
+export function matchesOkrAlignmentDraft(
+  prepared: Prepared,
+  files: readonly { name: string; contentBase64: string }[],
+): boolean {
+  if (files.length !== 1 || files[0]?.name !== draftFile) return false;
+  try {
+    const output = OkrAlignmentCandidateOutput.parse(
+      JSON.parse(Buffer.from(files[0].contentBase64, "base64").toString("utf8")),
+    );
+    const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
+    const { objectives, keyResults, cycle, config, source } = prepared;
+    if (!output.ok || !same(output.source, source) || !same(output.cycle, cycle) || cycle.start >= cycle.end) return false;
+
+    const levels = { company: 0, division: 1, team: 2 } as const;
+    const objectivesById = new Map(objectives.map(objective => [objective.objectiveId, objective]));
+    const krRange = config?.krPerObjective ?? { min: 2, max: 5 };
+    if (objectivesById.size !== objectives.length || krRange.min > krRange.max ||
+        new Set(keyResults.map(item => item.krId)).size !== keyResults.length ||
+        objectives.some(item => {
+          const links = item.alignsTo ?? [];
+          return new Set(links).size !== links.length || links.some(link => {
+            const parent = objectivesById.get(link);
+            return !parent || levels[parent.level] >= levels[item.level];
+          });
+        })) return false;
+
+    const edges = objectives.flatMap(item => (item.alignsTo ?? []).map(to => ({ from: item.objectiveId, to })));
+    const orphans = objectives.filter(item => item.level !== "company" && !item.alignsTo?.length).map(item => item.objectiveId);
+    const levelsCoverage = {
+      company: objectives.filter(item => item.level === "company").length,
+      division: objectives.filter(item => item.level === "division").length,
+      team: objectives.filter(item => item.level === "team").length,
+    };
+    const counts = objectives.map(item => ({
+      id: item.objectiveId, count: keyResults.filter(kr => kr.objectiveId === item.objectiveId).length,
+    }));
+    const outputShare = keyResults.length ? keyResults.filter(item => item.type === "output").length / keyResults.length : null;
+    const coverage = {
+      objectivesWithoutKr: counts.filter(item => item.count === 0).map(item => item.id),
+      krCountOutOfRange: counts.filter(item => item.count < krRange.min || item.count > krRange.max).map(item => item.id),
+      krWithoutObjective: keyResults.filter(item => !objectivesById.has(item.objectiveId)).map(item => item.krId),
+      outputShare,
+      outputShareAboveThreshold: outputShare === null ? null : outputShare > (config?.outputShareThreshold ?? 0.5),
+    };
+    const krQuality = keyResults.map(item => ({
+      krId: item.krId,
+      flags: [
+        ...(item.baseline == null ? ["no-baseline"] : []),
+        ...(item.target == null ? ["no-target"] : []),
+        ...(!item.ownerRef ? ["no-owner"] : []),
+        ...(!item.metricRef ? ["no-metric-source"] : []),
+        ...(item.type === "output" ? ["output-type"] : []),
+      ],
+    }));
+    const definitionRequests = keyResults.flatMap(item => [
+      ...(item.baseline == null ? [{ krId: item.krId, need: "baseline" }] : []),
+      ...(!item.metricRef ? [{ krId: item.krId, need: "metric-definition" }] : []),
+    ]);
+    return same(output.alignment, { orphans, edges, levelsCoverage }) && same(output.coverage, coverage) &&
+      same(output.krQuality, krQuality) && same(output.definitionRequests, definitionRequests);
+  } catch {
+    return false;
   }
 }

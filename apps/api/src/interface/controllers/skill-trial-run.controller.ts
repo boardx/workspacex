@@ -1,3 +1,4 @@
+import { isExactOkrAlignmentCandidate, prepareOkrAlignmentTrial } from "../../application/skill/prepare-okr-alignment-trial";
 import { isExactInternalInvestigationCandidate, prepareInternalInvestigationTrial } from "../../application/skill/prepare-internal-investigation-trial";
 import { isExactDecisionLogReviewCandidate, prepareDecisionLogReviewTrial } from "../../application/skill/prepare-decision-log-review-trial";
 import { isS065SourceTrial, prepareBoundS065Trial } from "../../application/skill/prepare-s065-opportunity-map-trial";
@@ -391,6 +392,12 @@ export class SkillTrialRunController {
         )) throw new NotFoundException();
         if (skill && isExactWorkItemDeadlineCandidate(skill) &&
             !await prepareWorkItemDeadlineTrial(this.syntheticTrialProject, this.projectSources, {
+              orgId, userId: principal.userId,
+            }, body.sampleInput)) {
+          throw new NotFoundException();
+        }
+        if (skill && isExactOkrAlignmentCandidate(skill) &&
+            !await prepareOkrAlignmentTrial(this.syntheticTrialProject, this.projectSources, {
               orgId, userId: principal.userId,
             }, body.sampleInput)) {
           throw new NotFoundException();

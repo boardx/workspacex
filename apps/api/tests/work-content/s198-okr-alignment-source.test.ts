@@ -39,7 +39,7 @@ function fixture(data: unknown = body) {
   return { request, bytes, metadata, resolveProject, readCurrentBytes, prepare };
 }
 
-it("checks exact S198 worksheet structure and never invents a link from similar text", async () => {
+function candidate() {
   const pack = verifySkillStarterPack(JSON.parse(readFileSync(new URL(
     "../../../../skills/starter-packs/work-okr-alignment/0.1.0.json", import.meta.url,
   ), "utf8")), { packId: "work-okr-alignment", packVersion: "0.1.0" });
@@ -50,6 +50,11 @@ it("checks exact S198 worksheet structure and never invents a link from similar 
     stableName: skill.stableName, name: skill.name, content: "", versionId: "s198-candidate",
     package: { skillId: "s198", versionId: "s198-candidate", files: [...skill.files] },
   };
+  return { skill, pinned };
+}
+
+it("checks exact S198 worksheet structure and never invents a link from similar text", async () => {
+  const { skill, pinned } = candidate();
   expect(isExactOkrAlignmentCandidate(pinned)).toBe(true);
   expect(isExactOkrAlignmentCandidate({ ...pinned, versionId: "different" })).toBe(false);
 
@@ -134,3 +139,104 @@ it("refuses caller facts, individual-level material, stale bytes and unavailable
   expect(await scoped.prepare()).toBeNull();
   expect(await fixture({ ...body, objectives: [{ ...body.objectives[0], level: "individual" }] }).prepare()).toBeNull();
 });
+
+it("checks trusted synthetic scope before S198 1.0.1 queue admission and preserves the old dispatch", async () => {
+  const { SkillTrialRunController } = await import("../../src/interface/controllers/skill-trial-run.controller");
+  const { pinned } = candidate();
+  const pack = verifySkillStarterPack(JSON.parse(readFileSync(new URL(
+    "../../../../skills/starter-packs/work-executive/1.0.0.json", import.meta.url,
+  ), "utf8")), { packId: "work-executive", packVersion: "1.0.0" });
+  const old = pack.skills.find(skill => skill.stableName === "okr-alignment");
+  if (!old) throw new Error("old S198 package missing");
+  const legacy = { ...pinned, versionId: "s198-legacy", package: { ...pinned.package, versionId: "s198-legacy", files: [...old.files] } };
+  expect(isExactOkrAlignmentCandidate(legacy)).toBe(false);
+
+  const { request, resolveProject, readCurrentBytes } = fixture();
+  const enqueue = vi.fn();
+  const kick = vi.fn();
+  const controller = new SkillTrialRunController(
+    { readPinnedSkills: vi.fn(async (_org: string, ids: readonly string[]) =>
+      [pinned, legacy].filter(skill => ids.includes(skill.versionId))) } as unknown as ConstructorParameters<typeof SkillTrialRunController>[0],
+    { findOrgMembership: vi.fn().mockResolvedValue({ orgRole: "consultant" }) } as unknown as ConstructorParameters<typeof SkillTrialRunController>[1],
+    { enqueue } as unknown as ConstructorParameters<typeof SkillTrialRunController>[2], { kick, tick: vi.fn() },
+    {} as ConstructorParameters<typeof SkillTrialRunController>[4], { readCurrentBytes },
+    {} as ConstructorParameters<typeof SkillTrialRunController>[6], { resolveProject },
+  );
+  const submit = (versionId: string, input: unknown) => controller.trialRun(actor, versionId, {
+    versionId, sampleInput: JSON.stringify(input),
+  });
+  resolveProject.mockResolvedValueOnce(null);
+  await expect(submit(pinned.versionId, request)).rejects.toMatchObject({ status: 404 });
+  expect(enqueue).not.toHaveBeenCalled();
+  expect(readCurrentBytes).not.toHaveBeenCalled();
+  const checked = resolveProject.mock.calls.length;
+  await expect(submit(legacy.versionId, { mode: "cycle-setup-check" })).resolves.toMatchObject({ asyncTaskId: expect.any(String) });
+  expect(resolveProject.mock.calls).toHaveLength(checked);
+  expect(readCurrentBytes).not.toHaveBeenCalled();
+  await expect(submit(pinned.versionId, request)).resolves.toMatchObject({ asyncTaskId: expect.any(String) });
+  expect(enqueue).toHaveBeenCalledTimes(2);
+  expect(kick).toHaveBeenCalledWith(actor.orgId);
+});
+
+it.each(["allowed", "no-scope", "stale-source", "fabricated-alignment"] as const)(
+  "saves only an exact validated source worksheet report (%s)", async scenario => {
+    const { executeQueuedTrialRuns } = await import("../../src/application/skill/execute-trial-run");
+    const { pinned } = candidate();
+    const { request, bytes, metadata, readCurrentBytes, resolveProject } = fixture();
+    if (scenario === "stale-source") {
+      readCurrentBytes.mockResolvedValueOnce({ bytes, metadata }).mockRejectedValueOnce(new ProjectSourceVersionStale());
+    }
+    const run = { id: "s198-trial", actorId: actor.userId, versionId: pinned.versionId, sampleInput: JSON.stringify(request) };
+    const sandbox = vi.fn(async (input: Parameters<typeof executeScript>[0]) => {
+      const result = await executeScript(input);
+      if (scenario !== "fabricated-alignment") return result;
+      const original = result.files[0]!;
+      const changed = JSON.parse(Buffer.from(original.contentBase64, "base64").toString("utf8"));
+      changed.alignment.edges.push({ from: "orphan", to: "company" });
+      const bytes = Buffer.from(JSON.stringify(changed));
+      return { ...result, files: [{ ...original, contentBase64: bytes.toString("base64"), sizeBytes: bytes.byteLength }] };
+    });
+    const complete = vi.fn();
+    const putOnce = vi.fn();
+    const succeed = vi.fn();
+    const fail = vi.fn();
+    await executeQueuedTrialRuns({
+      store: { claimQueued: async () => [run], succeed, fail },
+      runs: { readPinnedSkills: async () => [pinned] }, model: { complete }, sandbox: { run: sandbox },
+      objects: { putOnce }, projectSources: { readCurrentBytes },
+      syntheticTrialProject: scenario === "no-scope" ? undefined : { resolveProject },
+      modelProvider: "test", modelId: "", log: () => undefined,
+    } as unknown as Parameters<typeof executeQueuedTrialRuns>[0], { orgId: actor.orgId });
+
+    expect(complete).not.toHaveBeenCalled();
+    if (scenario === "no-scope") {
+      expect(readCurrentBytes).not.toHaveBeenCalled();
+      expect(sandbox).not.toHaveBeenCalled();
+    } else {
+      expect(readCurrentBytes).toHaveBeenCalledTimes(2);
+      expect(sandbox).toHaveBeenCalledTimes(1);
+    }
+    if (scenario !== "allowed") {
+      expect(fail).toHaveBeenCalledWith(expect.objectContaining({
+        code: scenario === "fabricated-alignment" ? "SCRIPT_FAILED_AFTER_RETRIES" : "DEPENDENCY_UNAVAILABLE",
+      }));
+      expect(putOnce).not.toHaveBeenCalled();
+      expect(succeed).not.toHaveBeenCalled();
+      return;
+    }
+
+    expect(fail).not.toHaveBeenCalled();
+    expect(succeed).toHaveBeenCalledWith(expect.objectContaining({ tokens: 0 }));
+    expect(putOnce).toHaveBeenCalledTimes(1);
+    const [key, stored] = putOnce.mock.calls[0]!;
+    expect(key).toBe("skill-trial-runs/s198-trial/okr-alignment-draft.json");
+    const draft = OkrAlignmentCandidateOutput.parse(JSON.parse(Buffer.from(stored).toString("utf8")));
+    expect(draft).toMatchObject({
+      ok: true, mode: "cycle-setup-check", scope: "synthetic-structure-check",
+      source: { versionId: metadata.versionId, sha256: metadata.contentHash },
+      alignment: { orphans: ["orphan"], edges: [{ from: "explicit-team", to: "company" }] },
+      coverage: { outputShare: 0.5, outputShareAboveThreshold: true },
+    });
+    expect(draft).not.toHaveProperty("midCycle");
+  },
+);
