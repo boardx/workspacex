@@ -1,0 +1,79 @@
+{
+  "id": "tr_4ec915a8-714d-4df8-95c6-6b380643292b",
+  "staleId": "tr_d0e18c67-1014-4c3d-b540-fd820f5539d9",
+  "versionId": "skill-version-6edeaf37-7f1d-4af2-86ed-1fa6101bd348",
+  "methodDigest": "3848a91e1c9575b383a165d179185735b42deff171a592d86a4cc7dddc84b807",
+  "deniedSubmit": {
+    "memberWithoutProject": 404,
+    "wrongProject": 404,
+    "wrongDigest": 404,
+    "selfReported": 404
+  },
+  "sources": {
+    "snapshot": {
+      "artifactId": "cb00fe39-20b4-42e8-a052-61478dd95d1c",
+      "versionId": "fb9405d4-7d03-44c8-939e-5fcbf00a3d82",
+      "sha256": "86ad96e0dd64c9886739bf5264fa071d85dbbbdb71510e991550047dd69c8ac2"
+    },
+    "policy": {
+      "artifactId": "ae630f3a-542c-4021-addf-3ee86280f9c0",
+      "versionId": "06c2c8e4-acbb-4b2d-824b-0d3983568680",
+      "sha256": "cd24b6eadc319b8c26815b2664c0c9d8a3aa6bda847e3a5dd048f4bd31c9bc5f"
+    }
+  },
+  "draft": {
+    "summary": "pending-renewal-review",
+    "scope": {
+      "projectId": "99ddf1fd-a05a-46c0-a7bf-be11884bf1f1",
+      "asOf": "2026-01-01",
+      "windowDays": 120
+    },
+    "evidence": {
+      "snapshot": {
+        "versionId": "fb9405d4-7d03-44c8-939e-5fcbf00a3d82",
+        "sha256": "86ad96e0dd64c9886739bf5264fa071d85dbbbdb71510e991550047dd69c8ac2"
+      },
+      "policy": {
+        "versionId": "06c2c8e4-acbb-4b2d-824b-0d3983568680",
+        "sha256": "cd24b6eadc319b8c26815b2664c0c9d8a3aa6bda847e3a5dd048f4bd31c9bc5f"
+      }
+    },
+    "calendar": [
+      {
+        "contractId": "contract",
+        "anchor": "renewal-L1",
+        "expiresOn": "2026-04-01",
+        "noticeDeadline": "2026-01-31",
+        "actionBy": "2026-01-21",
+        "verdict": "at-risk",
+        "reason": "health-red"
+      }
+    ],
+    "unknowns": [],
+    "riskFlags": [
+      "contract"
+    ],
+    "assumptions": [
+      "synthetic-utc-calendar-days"
+    ],
+    "recommendedActions": [
+      "review-flagged-renewals"
+    ],
+    "validation": {
+      "completeWithinWindow": true
+    },
+    "humanDecisionRequired": true
+  },
+  "persistedSha256": "a175908f4bcc84ab0a23cf0fedff7d917ed60f7391fc41532d4c3cdb401f003e",
+  "artifactReadback": "object-store-and-current-source-validation",
+  "readbackStatus": 200,
+  "deniedReadback": {
+    "otherMember": 404,
+    "otherOrg": 404,
+    "stalePriorSource": "unavailable"
+  },
+  "staleStatus": "failed",
+  "staleArtifacts": 0,
+  "sandboxCalls": 2,
+  "modelCalls": 0
+}

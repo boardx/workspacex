@@ -1,0 +1,55 @@
+{
+  "id": "tr_50e9ee0c-b9e6-4b13-b2bd-97d7fe5714d6",
+  "staleId": "tr_c412d6ed-eeb9-41f2-a32d-23d57d7370f7",
+  "versionId": "skill-version-79f6d14e-e127-45f2-9081-f98c299b54c1",
+  "methodDigest": "9d41335f207f92a16e610f190ceaf75dc84d12ae40f2ee334167a3df2ae835a0",
+  "deniedSubmit": {
+    "memberWithoutProject": 404,
+    "wrongProject": 404,
+    "wrongDigest": 404,
+    "selfReported": 404
+  },
+  "source": {
+    "versionId": "6867cea5-0be1-4666-b009-0f7bdba0e506",
+    "sha256": "a73355252fec44eb8983d0300dc150af3e564f12571dec0988886d97024568e6"
+  },
+  "draft": {
+    "source": {
+      "versionId": "6867cea5-0be1-4666-b009-0f7bdba0e506",
+      "sha256": "a73355252fec44eb8983d0300dc150af3e564f12571dec0988886d97024568e6",
+      "artifactId": "d9a49008-9c7b-4fca-a57c-9860cf6d722e"
+    },
+    "quote": {
+      "ok": true,
+      "status": "internal-draft",
+      "currency": "USD",
+      "catalogRef": "synthetic-catalog",
+      "policyRef": "synthetic-policy",
+      "lines": [
+        {
+          "sku": "plan",
+          "quantity": 2,
+          "listUnitMinor": 10000,
+          "netUnitMinor": 9500,
+          "lineSubtotalExTaxMinor": 19000,
+          "requiredApproval": "manager"
+        }
+      ],
+      "subtotalExTaxMinor": 19000,
+      "taxAmount": "not-computed",
+      "readiness": "human-review-required"
+    }
+  },
+  "persistedSha256": "eaac387f2c06df259612d1f192d41f4cdbd72e3049ca1380a50aa2395b0a4da5",
+  "artifactReadback": "object-store-and-current-source-validation",
+  "readbackStatus": 200,
+  "deniedReadback": {
+    "otherMember": 404,
+    "otherOrg": 404,
+    "stalePriorSource": "unavailable"
+  },
+  "staleStatus": "failed",
+  "staleArtifacts": 0,
+  "sandboxCalls": 2,
+  "modelCalls": 0
+}

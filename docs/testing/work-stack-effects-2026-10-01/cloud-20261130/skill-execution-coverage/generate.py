@@ -24,6 +24,8 @@ S017 3.0.0 round96/runtime-receipt.json round96/runtime.exit HTTP
 S018 3.0.0 round88/runtime-receipt.json round88/runtime.exit HTTP
 S019 0.1.0 round50/s019-exact-runtime.json round50/runtime.log HTTP
 S020 1.0.3 s020-brief-http/receipt.json s020-brief-http/runtime.exit RUNTIME
+S033 1.1.0 s033-s036-sales-http/s033-receipt.json s033-s036-sales-http/runtime.exit RUNTIME
+S036 1.0.1 s033-s036-sales-http/s036-receipt.json s033-s036-sales-http/runtime.exit RUNTIME
 S045 0.1.0 round103/inventory-s045/receipt-aligned.json round103/inventory-s045/runtime.exit HTTP
 S063 1.0.1 round81/runtime-receipt.json round81/runtime.exit HTTP
 S064 1.2.0 parallel-s064-framing/runtime-draft.json parallel-s064-framing/runtime.exit HTTP
