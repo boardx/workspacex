@@ -1,0 +1,45 @@
+{
+  "id": "tr_003c805f-a2ae-4414-ab4d-60fbd8be372d",
+  "staleId": "tr_6fce2b23-ec03-480c-a6d0-61bca8b7209e",
+  "versionId": "skill-version-d7879f67-b8e4-4d21-8757-3c26f2ad9f24",
+  "methodDigest": "78b5583aa20fa8095a81e796be6517edd67f2f6c522240f5f2cac60c0656c229",
+  "deniedSubmit": {
+    "memberWithoutProject": 404,
+    "wrongProject": 404,
+    "wrongDigest": 404,
+    "selfReported": 404
+  },
+  "source": {
+    "artifactId": "75553f75-cf90-4392-9d6b-4a70c84130c1",
+    "versionId": "5bc4c2dd-62df-43a4-9f36-490473453b04",
+    "sha256": "9b48e4656c89fa78fa022d9c8a5c5a3c48a2ce7ad81e0f36beb923974054220a"
+  },
+  "draft": {
+    "mode": "synthetic-next-step-evidence",
+    "nextStepId": "review",
+    "status": "one-sided",
+    "dateAsStated": null,
+    "dateIssue": "none",
+    "evidence": [
+      {
+        "segmentId": "L1",
+        "quote": "I will join the review on 2026-12-10.",
+        "side": "us"
+      }
+    ],
+    "annotationAuthority": "fixture-declared",
+    "crmChangeProposals": []
+  },
+  "persistedSha256": "c587fc79e763f1a147c949ed96d4b326a189b3984ec9da8bfd595ed991d27612",
+  "artifactReadback": "object-store-and-current-source-validation",
+  "readbackStatus": 200,
+  "deniedReadback": {
+    "otherMember": 404,
+    "otherOrg": 404,
+    "stalePriorSource": "unavailable"
+  },
+  "staleStatus": "failed",
+  "staleArtifacts": 0,
+  "sandboxCalls": 2,
+  "modelCalls": 0
+}

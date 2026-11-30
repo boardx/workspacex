@@ -1,0 +1,48 @@
+{
+  "id": "tr_91ac8234-5da4-4254-a3d3-4a72c417636b",
+  "staleId": "tr_7b8403e2-69a2-4d05-85ca-9e7dd76484ea",
+  "versionId": "skill-version-3e127ee1-1d6f-4a06-88d6-dc4ae7348e89",
+  "methodDigest": "c572af95480cb350e0d80fe400eeaa123247c318e0e786a90bbc4a802cdc06ed",
+  "deniedSubmit": {
+    "memberWithoutProject": 404,
+    "wrongProject": 404,
+    "wrongDigest": 404,
+    "selfReported": 404
+  },
+  "source": {
+    "artifactId": "07180eaf-b046-4126-a484-da4fc476856c",
+    "versionId": "bece2c37-54c4-4724-a30f-987fbe3c8acf",
+    "sha256": "b4cb0333ab4ada7e12bcec369e60a847a468dd571f39ce4353e0bdb70dee20e2"
+  },
+  "draft": {
+    "mode": "availability-only",
+    "status": "draft-only",
+    "availabilitySource": "stated",
+    "slots": [
+      {
+        "startUtc": "2026-12-02T13:00:00.000Z",
+        "endUtc": "2026-12-02T13:30:00.000Z",
+        "organizerLocalDate": "2026-12-02"
+      },
+      {
+        "startUtc": "2026-12-02T13:30:00.000Z",
+        "endUtc": "2026-12-02T14:00:00.000Z",
+        "organizerLocalDate": "2026-12-02"
+      }
+    ],
+    "calendarVerified": false,
+    "humanApprovalGranted": false
+  },
+  "persistedSha256": "6d5f9106cdd1ead9d096c1a7ed7eeba8c9caf32e9e01669c0f332c3462e4e534",
+  "artifactReadback": "object-store-and-current-source-validation",
+  "readbackStatus": 200,
+  "deniedReadback": {
+    "otherMember": 404,
+    "otherOrg": 404,
+    "stalePriorSource": "unavailable"
+  },
+  "staleStatus": "failed",
+  "staleArtifacts": 0,
+  "sandboxCalls": 2,
+  "modelCalls": 0
+}

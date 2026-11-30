@@ -4,8 +4,8 @@
   "pathBase": "docs/testing/work-stack-effects-2026-10-01",
   "catalog": "cloud-20261130/inventory-1593ac17e/report.json",
   "denominator": 200,
-  "minimumVerifiedCount": 43,
-  "notYetAuditedCount": 157,
+  "minimumVerifiedCount": 45,
+  "notYetAuditedCount": 155,
   "methodDigestNote": "Null means the matching raw receipt does not identify this Skill's method digest.",
   "verified": [
     {
@@ -158,6 +158,30 @@
       "runEvidenceKind": "exit-0",
       "observedMethodSha256": [
         "089217c7a19e954617fe34f59c99f0f12b1380cc2869f9e6e6ab35a19c644618"
+      ]
+    },
+    {
+      "id": "S027",
+      "semanticVersion": "0.1.0",
+      "readback": "RUNTIME",
+      "receipt": "cloud-20261130/s027-s028-http/s027-receipt.json",
+      "receiptSha256": "35a6d0c6223c5c2d9b5eaeff9f728f3ea0a2b99d652d22cb7d570ccc7d786c92",
+      "runEvidence": "cloud-20261130/s027-s028-http/runtime.exit",
+      "runEvidenceKind": "exit-0",
+      "observedMethodSha256": [
+        "c572af95480cb350e0d80fe400eeaa123247c318e0e786a90bbc4a802cdc06ed"
+      ]
+    },
+    {
+      "id": "S028",
+      "semanticVersion": "1.0.1",
+      "readback": "RUNTIME",
+      "receipt": "cloud-20261130/s027-s028-http/s028-receipt.json",
+      "receiptSha256": "3314aa47ef6e2265f5838ffa5d6a20bba435a0b294975b047922b3b3de21d3b4",
+      "runEvidence": "cloud-20261130/s027-s028-http/runtime.exit",
+      "runEvidenceKind": "exit-0",
+      "observedMethodSha256": [
+        "78b5583aa20fa8095a81e796be6517edd67f2f6c522240f5f2cac60c0656c229"
       ]
     },
     {
@@ -513,8 +537,6 @@
     "S024",
     "S025",
     "S026",
-    "S027",
-    "S028",
     "S029",
     "S030",
     "S031",
