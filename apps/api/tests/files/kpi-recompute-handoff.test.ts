@@ -14,6 +14,7 @@ import { CHAT_ATTACHMENT_COMMAND_REPOSITORY, type AttachmentCommandRepository } 
 import { DECISION_ID_FACTORY, IDENTITY_REPOSITORY, type DecisionIdFactory, type IdentityRepository } from "../../src/application/identity/ports";
 import { SKILL_TRIAL_RUN_STORE, type SkillTrialRunStore } from "../../src/application/skill/trial-run-async-ports";
 import { executeQueuedTrialRuns } from "../../src/application/skill/execute-trial-run";
+import { planKpiVerification } from "../../src/application/work-content/plan-kpi-verification";
 import { prepareKpiRecompute } from "../../src/application/work-content/prepare-kpi-recompute";
 import { toOrgId } from "../../src/domain/org-id";
 import { executeScript } from "../../../skill-sandbox/src/execute-script";
@@ -100,7 +101,14 @@ async function runSkill(versionId: string, method: "design" | "recompute", name:
 
 it("recomputes 18 and rejects a claim of 19 using persisted S162 and ACL-checked frozen inputs", async () => {
   const node = (kpiId: string) => ({ kpiId, name: kpiId, unit: "items", grain: "week", intent: "Count accepted items" });
-  const design = await runSkill(designVersion, "design", "kpi-design.json", {
+  const context = {
+    authorizedVersionIds: [designVersion, recomputeVersion],
+    designVersionId: designVersion,
+    recomputeVersionId: recomputeVersion,
+  };
+  const newDesignPlan = planKpiVerification(context, "design-and-verify");
+  expect(newDesignPlan.steps.map(step => step.skill)).toEqual(["S162", "S158"]);
+  const design = await runSkill(newDesignPlan.steps[0]!.versionId, "design", "kpi-design.json", {
     syntheticOnly: true, mode: "design-new", objective: "Review weekly count", reviewCadence: "weekly",
     parent: node("total"), children: [node("north"), node("south")], tolerance: 0,
   });
@@ -129,11 +137,15 @@ it("recomputes 18 and rejects a claim of 19 using persisted S162 and ACL-checked
   const results = [];
   for (const claimedValue of [18, 19]) {
     const prepared = await prepareKpiRecompute(deps, member, { ...request, claimedValue });
-    const recomputed = await runSkill(recomputeVersion, "recompute", "recompute.json", prepared.input);
+    const plan = claimedValue === 18 ? newDesignPlan : planKpiVerification(
+      { ...context, authorizedVersionIds: [recomputeVersion] }, "verify-existing",
+    );
+    if (claimedValue === 19) expect(plan.steps.map(step => step.skill)).toEqual(["S158"]);
+    const recomputed = await runSkill(plan.steps.at(-1)!.versionId, "recompute", "recompute.json", prepared.input);
     expect(DataValidationRecomputeOutput.parse(recomputed.output)).toMatchObject({
       status: claimedValue === 18 ? "match" : "mismatch", recomputedValue: 18, difference: claimedValue - 18,
     });
-    results.push({ sources: prepared.sources, checkId: prepared.checkId, recomputed });
+    results.push({ plan, sources: prepared.sources, checkId: prepared.checkId, recomputed });
   }
   const denied = await fetch(`${base}/chat/threads/${thread}/attachments/${observations.attachmentId}/content`, { headers: principal("other") });
   expect(denied.status).toBe(404);
@@ -142,7 +154,7 @@ it("recomputes 18 and rejects a claim of 19 using persisted S162 and ACL-checked
     .rejects.toThrow("KPI_INPUT_UNAVAILABLE");
   await expect(prepareKpiRecompute({ ...deps, designVersionId: recomputeVersion }, member, request))
     .rejects.toThrow("KPI_INPUT_UNAVAILABLE");
-  const evidence = process.env.WORK_STACK_R59_EVIDENCE;
+  const evidence = process.env.WORK_STACK_R60_EVIDENCE;
   if (evidence) {
     mkdirSync(evidence, { recursive: true });
     writeFileSync(resolve(evidence, "handoff.json"), JSON.stringify({ design, results, otherMemberAttachmentStatus: denied.status }, null, 2) + "\n");
