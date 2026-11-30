@@ -80,6 +80,10 @@
 
 当前可信计数（R104）：角色开发 **64/64**，受控正向 **60/64**，正式 **0/64**。Skills 至少一版可编译 **48/200（24%）**，全部受扫版本可编译 **34**，含无效版本 **56**，缺包 **110**，正式 **0/200**。库存扫描 exit 1，结果见 `cloud-20261130/round104/schema-inventory.json`。Chat 全量验收未完成。
 
+#### R105 接续派工
+
+六条线已接续：w038 实现 S158 财务对账候选；inventory 接入 S085 授权来源；contracts 验证 S064 的实际隔离执行；qualification 整理 S003 精确版本迁移决策所需证据；chat 回归 W002 实时升版；coverage 独立核对 R104 和 D061–D064 原合同。共享 API 本轮由 inventory 独占；重型隔离任务由 contracts 先跑，清理后交 chat，避免争用。
+
 ### 续接时的全量扫描
 
 在 `4b57c0faa` 重跑 `pnpm --filter @repo/api exec tsx scripts/check-all-work-skill-schemas.ts --output /tmp/wsx-r51-schemas.json`。实际退出 1，覆盖 200 项。29 项通过机器编译、56 项机器合约失败、115 项无执行包。历史错误聚在 `summary`，抽查 S010 的同一字段还引用 Markdown 合同，直接忽略该提示不会补齐机器约束。先复用已存在的精确候选与验证，再对缺合约的一批建设真正可执行的输入输出约束。正式通过仍为零。
