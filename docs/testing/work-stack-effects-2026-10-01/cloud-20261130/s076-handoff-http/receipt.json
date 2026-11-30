@@ -1,0 +1,62 @@
+{
+  "id": "tr_3f33f056-a6e5-4db6-aabb-af283a85743b",
+  "staleId": "tr_1eded6e4-0eee-4270-adb8-42b4a006e2df",
+  "versionId": "skill-version-d05995a1-bc7d-4f7f-8ad3-36c6babd19bc",
+  "methodDigest": "e6bf21191490acda8f901a597673192dded8958da5b1109541ddf7378cc84e5b",
+  "deniedSubmit": {
+    "memberWithoutProject": 404,
+    "wrongProject": 404,
+    "wrongDigest": 404,
+    "selfReported": 404
+  },
+  "source": {
+    "artifactId": "7bdc653b-0de2-4587-96af-96f588f97a3b",
+    "versionId": "f06676ec-8173-4694-a62e-bd2015730148",
+    "sha256": "3d04f5b508daed1f87d2aacd8cf3fd9a5c848d06e58f2d5559b907d99a6c3ec0"
+  },
+  "draft": {
+    "mode": "synthetic-draft-scope-check",
+    "prototypeVersionId": "prototype-v1",
+    "workItemDrafts": [
+      {
+        "draftId": "D1",
+        "kind": "vertical-slice",
+        "title": "Intake",
+        "criterionIds": [
+          "C1"
+        ],
+        "requirementIds": [
+          "R1"
+        ],
+        "screenIndexes": [
+          0
+        ],
+        "nodeIds": [
+          "N1"
+        ]
+      }
+    ],
+    "uncoveredRequirements": [
+      "R2"
+    ],
+    "uncoveredMust": [
+      "R2"
+    ],
+    "uncoveredOther": [],
+    "scopeState": "blocked",
+    "untracedElements": [],
+    "gapsAcceptedBy": null
+  },
+  "persistedSha256": "32c9f3b2e911197477d539564f66cf3f4e322e75b8986eaa36d76f87ece71e9c",
+  "artifactReadback": "object-store-and-current-source-validation",
+  "readbackStatus": 200,
+  "deniedReadback": {
+    "otherMember": 404,
+    "otherOrg": 404,
+    "stalePriorSource": "unavailable"
+  },
+  "staleStatus": "failed",
+  "staleArtifacts": 0,
+  "sandboxCalls": 2,
+  "modelCalls": 0
+}

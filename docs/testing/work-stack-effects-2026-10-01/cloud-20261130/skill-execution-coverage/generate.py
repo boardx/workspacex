@@ -29,6 +29,7 @@ S063 1.0.1 round81/runtime-receipt.json round81/runtime.exit HTTP
 S064 1.2.0 parallel-s064-framing/runtime-draft.json parallel-s064-framing/runtime.exit HTTP
 S068 1.0.1 round86/runtime-receipt.json round86/runtime.exit HTTP
 S070 1.0.1 parallel-s070-capacity/runtime-base.json parallel-s070-capacity/runtime.exit HTTP
+S076 1.1.0 s076-handoff-http/receipt.json s076-handoff-http/runtime.exit RUNTIME
 S079 0.2.0 round121/inventory-s079/receipt.json round121/inventory-s079/runtime.exit HTTP
 S080 0.2.0 round118/inventory-s080/receipt.json round118/inventory-s080/runtime.exit HTTP
 S081 0.2.0 round112/inventory-s081/receipt.json round112/inventory-s081/runtime.exit HTTP
