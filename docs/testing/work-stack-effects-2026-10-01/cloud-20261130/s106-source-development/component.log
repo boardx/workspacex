@@ -1,0 +1,10 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+ ✓ tests/work-content/s106-dpa-review-source-binding.test.ts (5 tests) 40ms
+
+ Test Files  1 passed (1)
+      Tests  5 passed (5)
+   Start at  12:31:26
+   Duration  2.58s (transform 1.28s, setup 0ms, collect 2.21s, tests 40ms, environment 0ms, prepare 60ms)
+
