@@ -1,0 +1,80 @@
+{
+  "versionId": "skill-version-5bb82dab-9475-4d14-ae40-4c6c940f6a3c",
+  "methodDigest": "32e4d52fe204a7b520ff50e1b65ea14abee06533867f802e9cda44ad2253f893",
+  "asyncTaskId": "tr_b1e565f1-6292-4aac-866b-fd9912532238",
+  "output": {
+    "scope": "prior-commitment-ledger",
+    "meetingStage": "ongoing",
+    "meetingRef": {
+      "id": "meeting",
+      "startAt": "2026-12-02T00:00:00Z"
+    },
+    "generatedAt": "2026-11-30T00:00:00Z",
+    "validUntil": "2026-12-01T00:00:00.000Z",
+    "priorCommitments": [
+      {
+        "id": "internal",
+        "text": "Provide draft",
+        "owner": "us",
+        "dueAt": "2026-11-29T00:00:00Z",
+        "ref": {
+          "sourceId": "minutes",
+          "versionId": "v1",
+          "citationAnchor": "line-2",
+          "accessibleAt": "2026-11-28T00:00:00Z"
+        },
+        "status": "overdue"
+      },
+      {
+        "id": "external",
+        "text": "Send notes",
+        "owner": "them",
+        "ref": {
+          "sourceId": "minutes",
+          "versionId": "v1",
+          "citationAnchor": "line-2",
+          "accessibleAt": "2026-11-28T00:00:00Z"
+        },
+        "status": "open"
+      },
+      {
+        "id": "uncertain",
+        "text": "Check estimate",
+        "owner": "us",
+        "dueAt": "2026-11-29T00:00:00Z",
+        "ref": {
+          "sourceId": "minutes",
+          "versionId": "v1",
+          "citationAnchor": "line-2",
+          "accessibleAt": "2026-11-28T00:00:00Z"
+        },
+        "status": "unknown"
+      }
+    ],
+    "coverageGaps": []
+  },
+  "readback": {
+    "trialRunId": "tr_b1e565f1-6292-4aac-866b-fd9912532238",
+    "status": "succeeded",
+    "trialRun": {
+      "trialRunId": "tr_b1e565f1-6292-4aac-866b-fd9912532238",
+      "versionId": "skill-version-5bb82dab-9475-4d14-ae40-4c6c940f6a3c",
+      "input": "{\"syntheticOnly\":true,\"meetingStage\":\"ongoing\",\"generatedAt\":\"2026-11-30T00:00:00Z\",\"meetingRef\":{\"id\":\"meeting\",\"startAt\":\"2026-12-02T00:00:00Z\"},\"priorSummaryRefs\":[{\"sourceId\":\"minutes\",\"versionId\":\"v1\",\"citationAnchor\":\"line-2\",\"accessibleAt\":\"2026-11-28T00:00:00Z\"}],\"commitments\":[{\"id\":\"external\",\"text\":\"Send notes\",\"owner\":\"them\",\"recordedStatus\":\"open\",\"ref\":{\"sourceId\":\"minutes\",\"versionId\":\"v1\",\"citationAnchor\":\"line-2\",\"accessibleAt\":\"2026-11-28T00:00:00Z\"}},{\"id\":\"internal\",\"text\":\"Provide draft\",\"owner\":\"us\",\"dueAt\":\"2026-11-29T00:00:00Z\",\"recordedStatus\":\"open\",\"ref\":{\"sourceId\":\"minutes\",\"versionId\":\"v1\",\"citationAnchor\":\"line-2\",\"accessibleAt\":\"2026-11-28T00:00:00Z\"}},{\"id\":\"uncertain\",\"text\":\"Check estimate\",\"owner\":\"us\",\"dueAt\":\"2026-11-29T00:00:00Z\",\"recordedStatus\":\"unknown\",\"ref\":{\"sourceId\":\"minutes\",\"versionId\":\"v1\",\"citationAnchor\":\"line-2\",\"accessibleAt\":\"2026-11-28T00:00:00Z\"}}]}",
+      "output": "```run_script\nconst fs = require('node:fs'), path = require('node:path');\nconst method = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/prepare.cjs'));\nconst result = method.prepare({\"syntheticOnly\":true,\"meetingStage\":\"ongoing\",\"generatedAt\":\"2026-11-30T00:00:00Z\",\"meetingRef\":{\"id\":\"meeting\",\"startAt\":\"2026-12-02T00:00:00Z\"},\"priorSummaryRefs\":[{\"sourceId\":\"minutes\",\"versionId\":\"v1\",\"citationAnchor\":\"line-2\",\"accessibleAt\":\"2026-11-28T00:00:00Z\"}],\"commitments\":[{\"id\":\"external\",\"text\":\"Send notes\",\"owner\":\"them\",\"recordedStatus\":\"open\",\"ref\":{\"sourceId\":\"minutes\",\"versionId\":\"v1\",\"citationAnchor\":\"line-2\",\"accessibleAt\":\"2026-11-28T00:00:00Z\"}},{\"id\":\"internal\",\"text\":\"Provide draft\",\"owner\":\"us\",\"dueAt\":\"2026-11-29T00:00:00Z\",\"recordedStatus\":\"open\",\"ref\":{\"sourceId\":\"minutes\",\"versionId\":\"v1\",\"citationAnchor\":\"line-2\",\"accessibleAt\":\"2026-11-28T00:00:00Z\"}},{\"id\":\"uncertain\",\"text\":\"Check estimate\",\"owner\":\"us\",\"dueAt\":\"2026-11-29T00:00:00Z\",\"recordedStatus\":\"unknown\",\"ref\":{\"sourceId\":\"minutes\",\"versionId\":\"v1\",\"citationAnchor\":\"line-2\",\"accessibleAt\":\"2026-11-28T00:00:00Z\"}}]});\nfs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'commitments.json'), JSON.stringify(result));\n```",
+      "durationMs": 54,
+      "tokens": 0,
+      "hitDataScope": [],
+      "artifacts": [
+        {
+          "name": "commitments.json",
+          "mime": "application/octet-stream",
+          "sizeBytes": 848,
+          "objectKey": "skill-trial-runs/tr_b1e565f1-6292-4aac-866b-fd9912532238/commitments.json"
+        }
+      ],
+      "attempts": 1
+    },
+    "failure": null
+  },
+  "sha256": "a9b2dc59629764c703abff42869d3d49a874dd72b42f7f02b87a56600bb6f913"
+}

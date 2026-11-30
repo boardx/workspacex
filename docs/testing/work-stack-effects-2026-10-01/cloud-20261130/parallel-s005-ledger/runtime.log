@@ -1,0 +1,57 @@
+[stack-admission] load1=1.59 cores=5 perCore=0.32 running=2/2
+[stack-admission] 排队中：已有 2 个隔离栈在跑（上限 2）。已等 0s，5s 后重试。（这不是卡死，也不是你的代码有问题）
+[stack-admission] 排队中：已有 2 个隔离栈在跑（上限 2）。已等 5s，5s 后重试。（这不是卡死，也不是你的代码有问题）
+[stack-admission] 排队中：已有 2 个隔离栈在跑（上限 2）。已等 10s，5s 后重试。（这不是卡死，也不是你的代码有问题）
+[stack-admission] 排队中：已有 2 个隔离栈在跑（上限 2）。已等 15s，5s 后重试。（这不是卡死，也不是你的代码有问题）
+[stack-admission] 排队中：已有 2 个隔离栈在跑（上限 2）。已等 20s，5s 后重试。（这不是卡死，也不是你的代码有问题）
+[stack-admission] 排队中：已有 2 个隔离栈在跑（上限 2）。已等 25s，5s 后重试。（这不是卡死，也不是你的代码有问题）
+[stack-admission] 排队中：已有 2 个隔离栈在跑（上限 2）。已等 30s，5s 后重试。（这不是卡死，也不是你的代码有问题）
+[stack-admission] 排队中：已有 2 个隔离栈在跑（上限 2）。已等 35s，5s 后重试。（这不是卡死，也不是你的代码有问题）
+[stack-admission] 排队中：已有 2 个隔离栈在跑（上限 2）。已等 40s，5s 后重试。（这不是卡死，也不是你的代码有问题）
+[stack-admission] 排队中：已有 2 个隔离栈在跑（上限 2）。已等 45s，5s 后重试。（这不是卡死，也不是你的代码有问题）
+[stack-admission] 排到了，等了 50s
+[test-isolation] id=run-mx34icj8-c5d99e10-69175d404269 db=wsx_69175d40426972440c1c compose=wsx-69175d40426972440c1c pg=20880 redis=21880 api=24880 web=25880 sandbox=26880 model=27880 deep-agent=28880 asr=29880 vision=30880 loopback-sandbox=31880 mail=19880
+ Network wsx-69175d40426972440c1c_default  Creating
+ Network wsx-69175d40426972440c1c_default  Created
+ Container wsx-69175d40426972440c1c-redis-1  Creating
+ Container wsx-69175d40426972440c1c-postgres-1  Creating
+ Container wsx-69175d40426972440c1c-minio-1  Creating
+ Container wsx-69175d40426972440c1c-redis-1  Created
+ Container wsx-69175d40426972440c1c-minio-1  Created
+ Container wsx-69175d40426972440c1c-postgres-1  Created
+ Container wsx-69175d40426972440c1c-redis-1  Starting
+ Container wsx-69175d40426972440c1c-minio-1  Starting
+ Container wsx-69175d40426972440c1c-postgres-1  Starting
+ Container wsx-69175d40426972440c1c-postgres-1  Started
+ Container wsx-69175d40426972440c1c-minio-1  Started
+ Container wsx-69175d40426972440c1c-redis-1  Started
+ Container wsx-69175d40426972440c1c-postgres-1  Waiting
+ Container wsx-69175d40426972440c1c-minio-1  Waiting
+ Container wsx-69175d40426972440c1c-redis-1  Waiting
+ Container wsx-69175d40426972440c1c-minio-1  Healthy
+ Container wsx-69175d40426972440c1c-redis-1  Healthy
+ Container wsx-69175d40426972440c1c-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_69175d40426972440c1c capacity=100 current=6 required=32
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"http exception","traceId":"c1e6fc29-c10b-4192-87ac-d2c71b137ef5","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:193:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"98bdad8c-e8b6-4a8c-9b57-656b77e25379","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:193:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+ ✓ tests/files/s005-meeting-commitment-runtime-candidate.test.ts (4 tests) 71420ms
+
+ Test Files  1 passed (1)
+      Tests  4 passed (4)
+   Start at  10:27:40
+   Duration  76.33s (transform 29.43s, setup 19ms, collect 3.29s, tests 71.42s, environment 0ms, prepare 70ms)
+
+[db-isolation] db=wsx_69175d40426972440c1c peak_connections=7
+[timing] bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/parallel-s005-ledger/runtime.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：50s
+  命令执行：1m27s
+  清理：2s
+  总计：2m19s

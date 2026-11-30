@@ -1,0 +1,365 @@
+{
+  "schemaVersion": 1,
+  "packId": "work-meeting-commitment",
+  "packVersion": "0.1.0",
+  "skills": [
+    {
+      "stableName": "meeting-prep",
+      "name": "S005",
+      "semanticVersion": "1.0.1",
+      "manifest": {
+        "capabilityId": "WX-WORK-S005",
+        "work": {
+          "stableId": "S005",
+          "domain": "Sales",
+          "riskClass": "medium",
+          "dependencies": {
+            "required": [],
+            "optional": []
+          },
+          "provenance": [
+            {
+              "repo": "boardx/workspacex",
+              "path": "requirements/work-stack-v2/skills/S005-meeting-prep.md",
+              "commit": "ddddbec4292648eb90b1cd23d514e73290a29b05",
+              "license": "Apache-2.0",
+              "strategy": "original",
+              "copied": false
+            }
+          ],
+          "locales": [
+            "en-US"
+          ],
+          "jurisdictions": [
+            "CN",
+            "US"
+          ],
+          "evalSuiteId": "S005",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "syntheticOnly": {
+                "type": "boolean",
+                "const": true
+              },
+              "meetingStage": {
+                "type": "string",
+                "const": "ongoing"
+              },
+              "generatedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "meetingRef": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "startAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "id",
+                  "startAt"
+                ],
+                "additionalProperties": false
+              },
+              "priorSummaryRefs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "sourceId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120
+                    },
+                    "versionId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120
+                    },
+                    "citationAnchor": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120
+                    },
+                    "accessibleAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "sourceId",
+                    "versionId",
+                    "citationAnchor",
+                    "accessibleAt"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 20
+              },
+              "commitments": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120
+                    },
+                    "text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                    },
+                    "owner": {
+                      "type": "string",
+                      "enum": [
+                        "us",
+                        "them"
+                      ]
+                    },
+                    "dueAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "recordedStatus": {
+                      "type": "string",
+                      "enum": [
+                        "open",
+                        "done",
+                        "unknown"
+                      ]
+                    },
+                    "ref": {
+                      "type": "object",
+                      "properties": {
+                        "sourceId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120
+                        },
+                        "versionId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120
+                        },
+                        "citationAnchor": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120
+                        },
+                        "accessibleAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "sourceId",
+                        "versionId",
+                        "citationAnchor",
+                        "accessibleAt"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "text",
+                    "owner",
+                    "recordedStatus",
+                    "ref"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 100
+              }
+            },
+            "required": [
+              "syntheticOnly",
+              "meetingStage",
+              "generatedAt",
+              "meetingRef",
+              "priorSummaryRefs",
+              "commitments"
+            ],
+            "additionalProperties": false,
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "outputSchema": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "type": "string",
+                "const": "prior-commitment-ledger"
+              },
+              "meetingStage": {
+                "type": "string",
+                "const": "ongoing"
+              },
+              "meetingRef": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "startAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "id",
+                  "startAt"
+                ],
+                "additionalProperties": false
+              },
+              "generatedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "validUntil": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "priorCommitments": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120
+                    },
+                    "text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                    },
+                    "owner": {
+                      "type": "string",
+                      "enum": [
+                        "us",
+                        "them"
+                      ]
+                    },
+                    "dueAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "ref": {
+                      "type": "object",
+                      "properties": {
+                        "sourceId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120
+                        },
+                        "versionId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120
+                        },
+                        "citationAnchor": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120
+                        },
+                        "accessibleAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "sourceId",
+                        "versionId",
+                        "citationAnchor",
+                        "accessibleAt"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "open",
+                        "done",
+                        "overdue",
+                        "unknown"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "text",
+                    "owner",
+                    "ref",
+                    "status"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 100
+              },
+              "coverageGaps": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "reason": {
+                      "type": "string",
+                      "const": "no-prior-summary"
+                    },
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "reason",
+                    "detail"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 1
+              }
+            },
+            "required": [
+              "scope",
+              "meetingStage",
+              "meetingRef",
+              "generatedAt",
+              "validUntil",
+              "priorCommitments",
+              "coverageGaps"
+            ],
+            "additionalProperties": false,
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          }
+        }
+      },
+      "files": [
+        {
+          "path": "SKILL.md",
+          "mediaType": "text/markdown",
+          "digest": "fdde0310f394508f6ba83b6eca0ffc7f1f4ebb1833394c5cf7c263e7dcdf06a3",
+          "contentBase64": "LS0tCm5hbWU6IG1lZXRpbmctcHJlcAp2ZXJzaW9uOiAxLjAuMQpjYXBhYmlsaXR5X2lkOiBXWC1XT1JLLVMwMDUKbWV0YWRhdGE6CiAgd29yazoKICAgIHN0YWJsZUlkOiBTMDA1CiAgICBldmFsU3VpdGVJZDogUzAwNQogICAgZG9tYWluOiBTYWxlcwogICAgcmlza0NsYXNzOiBtZWRpdW0KICAgIGRlcGVuZGVuY2llczoKICAgICAgcmVxdWlyZWQ6IFtdCiAgICAgIG9wdGlvbmFsOiBbXQogICAgcHJvdmVuYW5jZToKICAgICAgLSByZXBvOiBib2FyZHgvd29ya3NwYWNleAogICAgICAgIHBhdGg6IHJlcXVpcmVtZW50cy93b3JrLXN0YWNrLXYyL3NraWxscy9TMDA1LW1lZXRpbmctcHJlcC5tZAogICAgICAgIGNvbW1pdDogZGRkZGJlYzQyOTI2NDhlYjkwYjFjZDIzZDUxNGU3MzI5MGEyOWIwNQogICAgICAgIGxpY2Vuc2U6IEFwYWNoZS0yLjAKICAgICAgICBzdHJhdGVneTogb3JpZ2luYWwKICAgICAgICBjb3BpZWQ6IGZhbHNlCiAgICBsb2NhbGVzOgogICAgICAtIGVuLVVTCiAgICBqdXJpc2RpY3Rpb25zOgogICAgICAtIENOCiAgICAgIC0gVVMKICAgIGlucHV0U2NoZW1hOgogICAgICB0eXBlOiBvYmplY3QKICAgICAgcHJvcGVydGllczoKICAgICAgICBzeW50aGV0aWNPbmx5OgogICAgICAgICAgdHlwZTogYm9vbGVhbgogICAgICAgICAgY29uc3Q6IHRydWUKICAgICAgICBtZWV0aW5nU3RhZ2U6CiAgICAgICAgICB0eXBlOiBzdHJpbmcKICAgICAgICAgIGNvbnN0OiBvbmdvaW5nCiAgICAgICAgZ2VuZXJhdGVkQXQ6CiAgICAgICAgICB0eXBlOiBzdHJpbmcKICAgICAgICAgIGZvcm1hdDogZGF0ZS10aW1lCiAgICAgICAgbWVldGluZ1JlZjoKICAgICAgICAgIHR5cGU6IG9iamVjdAogICAgICAgICAgcHJvcGVydGllczoKICAgICAgICAgICAgaWQ6CiAgICAgICAgICAgICAgdHlwZTogc3RyaW5nCiAgICAgICAgICAgICAgbWluTGVuZ3RoOiAxCiAgICAgICAgICAgICAgbWF4TGVuZ3RoOiAxMjAKICAgICAgICAgICAgc3RhcnRBdDoKICAgICAgICAgICAgICB0eXBlOiBzdHJpbmcKICAgICAgICAgICAgICBmb3JtYXQ6IGRhdGUtdGltZQogICAgICAgICAgcmVxdWlyZWQ6CiAgICAgICAgICAgIC0gaWQKICAgICAgICAgICAgLSBzdGFydEF0CiAgICAgICAgICBhZGRpdGlvbmFsUHJvcGVydGllczogZmFsc2UKICAgICAgICBwcmlvclN1bW1hcnlSZWZzOgogICAgICAgICAgdHlwZTogYXJyYXkKICAgICAgICAgIGl0ZW1zOgogICAgICAgICAgICB0eXBlOiBvYmplY3QKICAgICAgICAgICAgcHJvcGVydGllczoKICAgICAgICAgICAgICBzb3VyY2VJZDoKICAgICAgICAgICAgICAgIHR5cGU6IHN0cmluZwogICAgICAgICAgICAgICAgbWluTGVuZ3RoOiAxCiAgICAgICAgICAgICAgICBtYXhMZW5ndGg6IDEyMAogICAgICAgICAgICAgIHZlcnNpb25JZDoKICAgICAgICAgICAgICAgIHR5cGU6IHN0cmluZwogICAgICAgICAgICAgICAgbWluTGVuZ3RoOiAxCiAgICAgICAgICAgICAgICBtYXhMZW5ndGg6IDEyMAogICAgICAgICAgICAgIGNpdGF0aW9uQW5jaG9yOgogICAgICAgICAgICAgICAgdHlwZTogc3RyaW5nCiAgICAgICAgICAgICAgICBtaW5MZW5ndGg6IDEKICAgICAgICAgICAgICAgIG1heExlbmd0aDogMTIwCiAgICAgICAgICAgICAgYWNjZXNzaWJsZUF0OgogICAgICAgICAgICAgICAgdHlwZTogc3RyaW5nCiAgICAgICAgICAgICAgICBmb3JtYXQ6IGRhdGUtdGltZQogICAgICAgICAgICByZXF1aXJlZDoKICAgICAgICAgICAgICAtIHNvdXJjZUlkCiAgICAgICAgICAgICAgLSB2ZXJzaW9uSWQKICAgICAgICAgICAgICAtIGNpdGF0aW9uQW5jaG9yCiAgICAgICAgICAgICAgLSBhY2Nlc3NpYmxlQXQKICAgICAgICAgICAgYWRkaXRpb25hbFByb3BlcnRpZXM6IGZhbHNlCiAgICAgICAgICBtYXhJdGVtczogMjAKICAgICAgICBjb21taXRtZW50czoKICAgICAgICAgIHR5cGU6IGFycmF5CiAgICAgICAgICBpdGVtczoKICAgICAgICAgICAgdHlwZTogb2JqZWN0CiAgICAgICAgICAgIHByb3BlcnRpZXM6CiAgICAgICAgICAgICAgaWQ6CiAgICAgICAgICAgICAgICB0eXBlOiBzdHJpbmcKICAgICAgICAgICAgICAgIG1pbkxlbmd0aDogMQogICAgICAgICAgICAgICAgbWF4TGVuZ3RoOiAxMjAKICAgICAgICAgICAgICB0ZXh0OgogICAgICAgICAgICAgICAgdHlwZTogc3RyaW5nCiAgICAgICAgICAgICAgICBtaW5MZW5ndGg6IDEKICAgICAgICAgICAgICAgIG1heExlbmd0aDogNTAwCiAgICAgICAgICAgICAgb3duZXI6CiAgICAgICAgICAgICAgICB0eXBlOiBzdHJpbmcKICAgICAgICAgICAgICAgIGVudW06CiAgICAgICAgICAgICAgICAgIC0gdXMKICAgICAgICAgICAgICAgICAgLSB0aGVtCiAgICAgICAgICAgICAgZHVlQXQ6CiAgICAgICAgICAgICAgICB0eXBlOiBzdHJpbmcKICAgICAgICAgICAgICAgIGZvcm1hdDogZGF0ZS10aW1lCiAgICAgICAgICAgICAgcmVjb3JkZWRTdGF0dXM6CiAgICAgICAgICAgICAgICB0eXBlOiBzdHJpbmcKICAgICAgICAgICAgICAgIGVudW06CiAgICAgICAgICAgICAgICAgIC0gb3BlbgogICAgICAgICAgICAgICAgICAtIGRvbmUKICAgICAgICAgICAgICAgICAgLSB1bmtub3duCiAgICAgICAgICAgICAgcmVmOgogICAgICAgICAgICAgICAgdHlwZTogb2JqZWN0CiAgICAgICAgICAgICAgICBwcm9wZXJ0aWVzOgogICAgICAgICAgICAgICAgICBzb3VyY2VJZDoKICAgICAgICAgICAgICAgICAgICB0eXBlOiBzdHJpbmcKICAgICAgICAgICAgICAgICAgICBtaW5MZW5ndGg6IDEKICAgICAgICAgICAgICAgICAgICBtYXhMZW5ndGg6IDEyMAogICAgICAgICAgICAgICAgICB2ZXJzaW9uSWQ6CiAgICAgICAgICAgICAgICAgICAgdHlwZTogc3RyaW5nCiAgICAgICAgICAgICAgICAgICAgbWluTGVuZ3RoOiAxCiAgICAgICAgICAgICAgICAgICAgbWF4TGVuZ3RoOiAxMjAKICAgICAgICAgICAgICAgICAgY2l0YXRpb25BbmNob3I6CiAgICAgICAgICAgICAgICAgICAgdHlwZTogc3RyaW5nCiAgICAgICAgICAgICAgICAgICAgbWluTGVuZ3RoOiAxCiAgICAgICAgICAgICAgICAgICAgbWF4TGVuZ3RoOiAxMjAKICAgICAgICAgICAgICAgICAgYWNjZXNzaWJsZUF0OgogICAgICAgICAgICAgICAgICAgIHR5cGU6IHN0cmluZwogICAgICAgICAgICAgICAgICAgIGZvcm1hdDogZGF0ZS10aW1lCiAgICAgICAgICAgICAgICByZXF1aXJlZDoKICAgICAgICAgICAgICAgICAgLSBzb3VyY2VJZAogICAgICAgICAgICAgICAgICAtIHZlcnNpb25JZAogICAgICAgICAgICAgICAgICAtIGNpdGF0aW9uQW5jaG9yCiAgICAgICAgICAgICAgICAgIC0gYWNjZXNzaWJsZUF0CiAgICAgICAgICAgICAgICBhZGRpdGlvbmFsUHJvcGVydGllczogZmFsc2UKICAgICAgICAgICAgcmVxdWlyZWQ6CiAgICAgICAgICAgICAgLSBpZAogICAgICAgICAgICAgIC0gdGV4dAogICAgICAgICAgICAgIC0gb3duZXIKICAgICAgICAgICAgICAtIHJlY29yZGVkU3RhdHVzCiAgICAgICAgICAgICAgLSByZWYKICAgICAgICAgICAgYWRkaXRpb25hbFByb3BlcnRpZXM6IGZhbHNlCiAgICAgICAgICBtYXhJdGVtczogMTAwCiAgICAgIHJlcXVpcmVkOgogICAgICAgIC0gc3ludGhldGljT25seQogICAgICAgIC0gbWVldGluZ1N0YWdlCiAgICAgICAgLSBnZW5lcmF0ZWRBdAogICAgICAgIC0gbWVldGluZ1JlZgogICAgICAgIC0gcHJpb3JTdW1tYXJ5UmVmcwogICAgICAgIC0gY29tbWl0bWVudHMKICAgICAgYWRkaXRpb25hbFByb3BlcnRpZXM6IGZhbHNlCiAgICAgICRzY2hlbWE6IGh0dHA6Ly9qc29uLXNjaGVtYS5vcmcvZHJhZnQtMDcvc2NoZW1hIwogICAgb3V0cHV0U2NoZW1hOgogICAgICB0eXBlOiBvYmplY3QKICAgICAgcHJvcGVydGllczoKICAgICAgICBzY29wZToKICAgICAgICAgIHR5cGU6IHN0cmluZwogICAgICAgICAgY29uc3Q6IHByaW9yLWNvbW1pdG1lbnQtbGVkZ2VyCiAgICAgICAgbWVldGluZ1N0YWdlOgogICAgICAgICAgdHlwZTogc3RyaW5nCiAgICAgICAgICBjb25zdDogb25nb2luZwogICAgICAgIG1lZXRpbmdSZWY6CiAgICAgICAgICB0eXBlOiBvYmplY3QKICAgICAgICAgIHByb3BlcnRpZXM6CiAgICAgICAgICAgIGlkOgogICAgICAgICAgICAgIHR5cGU6IHN0cmluZwogICAgICAgICAgICAgIG1pbkxlbmd0aDogMQogICAgICAgICAgICAgIG1heExlbmd0aDogMTIwCiAgICAgICAgICAgIHN0YXJ0QXQ6CiAgICAgICAgICAgICAgdHlwZTogc3RyaW5nCiAgICAgICAgICAgICAgZm9ybWF0OiBkYXRlLXRpbWUKICAgICAgICAgIHJlcXVpcmVkOgogICAgICAgICAgICAtIGlkCiAgICAgICAgICAgIC0gc3RhcnRBdAogICAgICAgICAgYWRkaXRpb25hbFByb3BlcnRpZXM6IGZhbHNlCiAgICAgICAgZ2VuZXJhdGVkQXQ6CiAgICAgICAgICB0eXBlOiBzdHJpbmcKICAgICAgICAgIGZvcm1hdDogZGF0ZS10aW1lCiAgICAgICAgdmFsaWRVbnRpbDoKICAgICAgICAgIHR5cGU6IHN0cmluZwogICAgICAgICAgZm9ybWF0OiBkYXRlLXRpbWUKICAgICAgICBwcmlvckNvbW1pdG1lbnRzOgogICAgICAgICAgdHlwZTogYXJyYXkKICAgICAgICAgIGl0ZW1zOgogICAgICAgICAgICB0eXBlOiBvYmplY3QKICAgICAgICAgICAgcHJvcGVydGllczoKICAgICAgICAgICAgICBpZDoKICAgICAgICAgICAgICAgIHR5cGU6IHN0cmluZwogICAgICAgICAgICAgICAgbWluTGVuZ3RoOiAxCiAgICAgICAgICAgICAgICBtYXhMZW5ndGg6IDEyMAogICAgICAgICAgICAgIHRleHQ6CiAgICAgICAgICAgICAgICB0eXBlOiBzdHJpbmcKICAgICAgICAgICAgICAgIG1pbkxlbmd0aDogMQogICAgICAgICAgICAgICAgbWF4TGVuZ3RoOiA1MDAKICAgICAgICAgICAgICBvd25lcjoKICAgICAgICAgICAgICAgIHR5cGU6IHN0cmluZwogICAgICAgICAgICAgICAgZW51bToKICAgICAgICAgICAgICAgICAgLSB1cwogICAgICAgICAgICAgICAgICAtIHRoZW0KICAgICAgICAgICAgICBkdWVBdDoKICAgICAgICAgICAgICAgIHR5cGU6IHN0cmluZwogICAgICAgICAgICAgICAgZm9ybWF0OiBkYXRlLXRpbWUKICAgICAgICAgICAgICByZWY6CiAgICAgICAgICAgICAgICB0eXBlOiBvYmplY3QKICAgICAgICAgICAgICAgIHByb3BlcnRpZXM6CiAgICAgICAgICAgICAgICAgIHNvdXJjZUlkOgogICAgICAgICAgICAgICAgICAgIHR5cGU6IHN0cmluZwogICAgICAgICAgICAgICAgICAgIG1pbkxlbmd0aDogMQogICAgICAgICAgICAgICAgICAgIG1heExlbmd0aDogMTIwCiAgICAgICAgICAgICAgICAgIHZlcnNpb25JZDoKICAgICAgICAgICAgICAgICAgICB0eXBlOiBzdHJpbmcKICAgICAgICAgICAgICAgICAgICBtaW5MZW5ndGg6IDEKICAgICAgICAgICAgICAgICAgICBtYXhMZW5ndGg6IDEyMAogICAgICAgICAgICAgICAgICBjaXRhdGlvbkFuY2hvcjoKICAgICAgICAgICAgICAgICAgICB0eXBlOiBzdHJpbmcKICAgICAgICAgICAgICAgICAgICBtaW5MZW5ndGg6IDEKICAgICAgICAgICAgICAgICAgICBtYXhMZW5ndGg6IDEyMAogICAgICAgICAgICAgICAgICBhY2Nlc3NpYmxlQXQ6CiAgICAgICAgICAgICAgICAgICAgdHlwZTogc3RyaW5nCiAgICAgICAgICAgICAgICAgICAgZm9ybWF0OiBkYXRlLXRpbWUKICAgICAgICAgICAgICAgIHJlcXVpcmVkOgogICAgICAgICAgICAgICAgICAtIHNvdXJjZUlkCiAgICAgICAgICAgICAgICAgIC0gdmVyc2lvbklkCiAgICAgICAgICAgICAgICAgIC0gY2l0YXRpb25BbmNob3IKICAgICAgICAgICAgICAgICAgLSBhY2Nlc3NpYmxlQXQKICAgICAgICAgICAgICAgIGFkZGl0aW9uYWxQcm9wZXJ0aWVzOiBmYWxzZQogICAgICAgICAgICAgIHN0YXR1czoKICAgICAgICAgICAgICAgIHR5cGU6IHN0cmluZwogICAgICAgICAgICAgICAgZW51bToKICAgICAgICAgICAgICAgICAgLSBvcGVuCiAgICAgICAgICAgICAgICAgIC0gZG9uZQogICAgICAgICAgICAgICAgICAtIG92ZXJkdWUKICAgICAgICAgICAgICAgICAgLSB1bmtub3duCiAgICAgICAgICAgIHJlcXVpcmVkOgogICAgICAgICAgICAgIC0gaWQKICAgICAgICAgICAgICAtIHRleHQKICAgICAgICAgICAgICAtIG93bmVyCiAgICAgICAgICAgICAgLSByZWYKICAgICAgICAgICAgICAtIHN0YXR1cwogICAgICAgICAgICBhZGRpdGlvbmFsUHJvcGVydGllczogZmFsc2UKICAgICAgICAgIG1heEl0ZW1zOiAxMDAKICAgICAgICBjb3ZlcmFnZUdhcHM6CiAgICAgICAgICB0eXBlOiBhcnJheQogICAgICAgICAgaXRlbXM6CiAgICAgICAgICAgIHR5cGU6IG9iamVjdAogICAgICAgICAgICBwcm9wZXJ0aWVzOgogICAgICAgICAgICAgIHJlYXNvbjoKICAgICAgICAgICAgICAgIHR5cGU6IHN0cmluZwogICAgICAgICAgICAgICAgY29uc3Q6IG5vLXByaW9yLXN1bW1hcnkKICAgICAgICAgICAgICBkZXRhaWw6CiAgICAgICAgICAgICAgICB0eXBlOiBzdHJpbmcKICAgICAgICAgICAgcmVxdWlyZWQ6CiAgICAgICAgICAgICAgLSByZWFzb24KICAgICAgICAgICAgICAtIGRldGFpbAogICAgICAgICAgICBhZGRpdGlvbmFsUHJvcGVydGllczogZmFsc2UKICAgICAgICAgIG1heEl0ZW1zOiAxCiAgICAgIHJlcXVpcmVkOgogICAgICAgIC0gc2NvcGUKICAgICAgICAtIG1lZXRpbmdTdGFnZQogICAgICAgIC0gbWVldGluZ1JlZgogICAgICAgIC0gZ2VuZXJhdGVkQXQKICAgICAgICAtIHZhbGlkVW50aWwKICAgICAgICAtIHByaW9yQ29tbWl0bWVudHMKICAgICAgICAtIGNvdmVyYWdlR2FwcwogICAgICBhZGRpdGlvbmFsUHJvcGVydGllczogZmFsc2UKICAgICAgJHNjaGVtYTogaHR0cDovL2pzb24tc2NoZW1hLm9yZy9kcmFmdC0wNy9zY2hlbWEjCi0tLQoKIyBTMDA1IHN5bnRoZXRpYyBvbmdvaW5nLW1lZXRpbmcgY29tbWl0bWVudCBsZWRnZXIKClZhbGlkYXRlIHRoZSBzdHJ1Y3R1cmVkIHN5bnRoZXRpYyBmaXh0dXJlIGFuZCBjYWxsIHByZXBhcmUoaW5wdXQpIGluIHNjcmlwdHMvcHJlcGFyZS5janMuCgpLZWVwIHN1cHBsaWVkIGNpdGF0aW9ucywgcHJpb3JpdGl6ZSBvdmVyZHVlIGludGVybmFsIGNvbW1pdG1lbnRzLCBhbmQgcHJlc2VydmUgdW5rbm93biBzdGF0dXMgYW5kIG1pc3NpbmcgcHJpb3Igc3VtbWFyaWVzLgoKU291cmNlIHJlZmVyZW5jZXMgYXJlIGZpeHR1cmUgZGF0YTsgdGhpcyBjYW5kaWRhdGUgZG9lcyBub3QgcmV0cmlldmUgbWVldGluZ3MsIHZlcmlmeSBhY2Nlc3Mgb3Igc2VuZCBhbnl0aGluZy4K"
+        },
+        {
+          "path": "scripts/prepare.cjs",
+          "mediaType": "application/octet-stream",
+          "digest": "32e4d52fe204a7b520ff50e1b65ea14abee06533867f802e9cda44ad2253f893",
+          "contentBase64": "InVzZSBzdHJpY3QiOwoKY29uc3QgZGF5TXMgPSAyNCAqIDYwICogNjAgKiAxMDAwOwoKZnVuY3Rpb24gY2l0YXRpb25LZXkocmVmKSB7CiAgcmV0dXJuIEpTT04uc3RyaW5naWZ5KFtyZWYuc291cmNlSWQsIHJlZi52ZXJzaW9uSWQsIHJlZi5jaXRhdGlvbkFuY2hvciwgcmVmLmFjY2Vzc2libGVBdF0pOwp9CgpmdW5jdGlvbiBwcmVwYXJlKGlucHV0KSB7CiAgY29uc3QgeyBtZWV0aW5nUmVmLCBnZW5lcmF0ZWRBdCwgcHJpb3JTdW1tYXJ5UmVmcywgY29tbWl0bWVudHMgfSA9IGlucHV0OwogIGlmIChpbnB1dC5zeW50aGV0aWNPbmx5ICE9PSB0cnVlIHx8IGlucHV0Lm1lZXRpbmdTdGFnZSAhPT0gIm9uZ29pbmciKSB7CiAgICB0aHJvdyBuZXcgRXJyb3IoIlMwMDVfT05HT0lOR19TWU5USEVUSUNfSU5QVVRfUkVRVUlSRUQiKTsKICB9CiAgY29uc3Qgbm93ID0gRGF0ZS5wYXJzZShnZW5lcmF0ZWRBdCk7CiAgY29uc3QgbWVldGluZ1N0YXJ0ID0gRGF0ZS5wYXJzZShtZWV0aW5nUmVmLnN0YXJ0QXQpOwogIGlmICghTnVtYmVyLmlzRmluaXRlKG5vdykgfHwgIU51bWJlci5pc0Zpbml0ZShtZWV0aW5nU3RhcnQpKSB0aHJvdyBuZXcgRXJyb3IoIkJSSUVGX1NDSEVNQV9WSU9MQVRJT04iKTsKICBpZiAobWVldGluZ1N0YXJ0IDw9IG5vdykgdGhyb3cgbmV3IEVycm9yKCJNRUVUSU5HX0FMUkVBRFlfU1RBUlRFRCIpOwoKICBjb25zdCByZWZlcmVuY2VzID0gbmV3IFNldChwcmlvclN1bW1hcnlSZWZzLm1hcChjaXRhdGlvbktleSkpOwogIGNvbnN0IGlkcyA9IG5ldyBTZXQoY29tbWl0bWVudHMubWFwKGl0ZW0gPT4gaXRlbS5pZCkpOwogIGlmIChpZHMuc2l6ZSAhPT0gY29tbWl0bWVudHMubGVuZ3RoIHx8IHByaW9yU3VtbWFyeVJlZnMuc29tZShyZWYgPT4gIShEYXRlLnBhcnNlKHJlZi5hY2Nlc3NpYmxlQXQpIDw9IG5vdykpKSB7CiAgICB0aHJvdyBuZXcgRXJyb3IoIkJSSUVGX1NDSEVNQV9WSU9MQVRJT04iKTsKICB9CgogIGNvbnN0IHVyZ2VudCA9IFtdOwogIGNvbnN0IG90aGVyID0gW107CiAgZm9yIChjb25zdCB7IHJlY29yZGVkU3RhdHVzLCAuLi5pdGVtIH0gb2YgY29tbWl0bWVudHMpIHsKICAgIGlmICghcmVmZXJlbmNlcy5oYXMoY2l0YXRpb25LZXkoaXRlbS5yZWYpKSkgdGhyb3cgbmV3IEVycm9yKCJTMDA1X0NPTU1JVE1FTlRfU09VUkNFX1VOUkVTT0xWRUQiKTsKICAgIGNvbnN0IGR1ZU1zID0gaXRlbS5kdWVBdCA9PT0gdW5kZWZpbmVkID8gdW5kZWZpbmVkIDogRGF0ZS5wYXJzZShpdGVtLmR1ZUF0KTsKICAgIGlmIChkdWVNcyAhPT0gdW5kZWZpbmVkICYmICFOdW1iZXIuaXNGaW5pdGUoZHVlTXMpKSB0aHJvdyBuZXcgRXJyb3IoIkJSSUVGX1NDSEVNQV9WSU9MQVRJT04iKTsKICAgIGNvbnN0IHN0YXR1cyA9IHJlY29yZGVkU3RhdHVzID09PSAib3BlbiIgJiYgZHVlTXMgIT09IHVuZGVmaW5lZCAmJiBkdWVNcyA8IG5vdyA/ICJvdmVyZHVlIiA6IHJlY29yZGVkU3RhdHVzOwogICAgY29uc3QgdGFyZ2V0ID0gaXRlbS5vd25lciA9PT0gInVzIiAmJiBzdGF0dXMgPT09ICJvdmVyZHVlIiA/IHVyZ2VudCA6IG90aGVyOwogICAgdGFyZ2V0LnB1c2goeyAuLi5pdGVtLCBzdGF0dXMgfSk7CiAgfQoKICByZXR1cm4gewogICAgc2NvcGU6ICJwcmlvci1jb21taXRtZW50LWxlZGdlciIsCiAgICBtZWV0aW5nU3RhZ2U6ICJvbmdvaW5nIiwKICAgIG1lZXRpbmdSZWYsCiAgICBnZW5lcmF0ZWRBdCwKICAgIHZhbGlkVW50aWw6IG5ldyBEYXRlKE1hdGgubWluKG1lZXRpbmdTdGFydCwgbm93ICsgZGF5TXMpKS50b0lTT1N0cmluZygpLAogICAgcHJpb3JDb21taXRtZW50czogWy4uLnVyZ2VudCwgLi4ub3RoZXJdLAogICAgY292ZXJhZ2VHYXBzOiByZWZlcmVuY2VzLnNpemUgPyBbXSA6IFt7IHJlYXNvbjogIm5vLXByaW9yLXN1bW1hcnkiLCBkZXRhaWw6ICJObyBwcmlvciBzdW1tYXJ5IHdhcyBzdXBwbGllZC4iIH1dLAogIH07Cn0KCm1vZHVsZS5leHBvcnRzID0geyBwcmVwYXJlIH07Cg=="
+        }
+      ]
+    }
+  ],
+  "packDigest": "ba7e0588a2c1d73dc65b80e158a69dd53a8790be982eb1bd5ec3f36893b4f455"
+}

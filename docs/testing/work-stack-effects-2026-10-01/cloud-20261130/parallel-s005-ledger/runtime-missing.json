@@ -1,0 +1,46 @@
+{
+  "versionId": "skill-version-5bb82dab-9475-4d14-ae40-4c6c940f6a3c",
+  "methodDigest": "32e4d52fe204a7b520ff50e1b65ea14abee06533867f802e9cda44ad2253f893",
+  "asyncTaskId": "tr_f0fbb3ac-e660-4b2f-81bd-92c08aa8ab7f",
+  "output": {
+    "scope": "prior-commitment-ledger",
+    "meetingStage": "ongoing",
+    "meetingRef": {
+      "id": "meeting",
+      "startAt": "2026-12-02T00:00:00Z"
+    },
+    "generatedAt": "2026-11-30T00:00:00Z",
+    "validUntil": "2026-12-01T00:00:00.000Z",
+    "priorCommitments": [],
+    "coverageGaps": [
+      {
+        "reason": "no-prior-summary",
+        "detail": "No prior summary was supplied."
+      }
+    ]
+  },
+  "readback": {
+    "trialRunId": "tr_f0fbb3ac-e660-4b2f-81bd-92c08aa8ab7f",
+    "status": "succeeded",
+    "trialRun": {
+      "trialRunId": "tr_f0fbb3ac-e660-4b2f-81bd-92c08aa8ab7f",
+      "versionId": "skill-version-5bb82dab-9475-4d14-ae40-4c6c940f6a3c",
+      "input": "{\"syntheticOnly\":true,\"meetingStage\":\"ongoing\",\"generatedAt\":\"2026-11-30T00:00:00Z\",\"meetingRef\":{\"id\":\"meeting\",\"startAt\":\"2026-12-02T00:00:00Z\"},\"priorSummaryRefs\":[],\"commitments\":[]}",
+      "output": "```run_script\nconst fs = require('node:fs'), path = require('node:path');\nconst method = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/prepare.cjs'));\nconst result = method.prepare({\"syntheticOnly\":true,\"meetingStage\":\"ongoing\",\"generatedAt\":\"2026-11-30T00:00:00Z\",\"meetingRef\":{\"id\":\"meeting\",\"startAt\":\"2026-12-02T00:00:00Z\"},\"priorSummaryRefs\":[],\"commitments\":[]});\nfs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'commitments.json'), JSON.stringify(result));\n```",
+      "durationMs": 48,
+      "tokens": 0,
+      "hitDataScope": [],
+      "artifacts": [
+        {
+          "name": "commitments.json",
+          "mime": "application/octet-stream",
+          "sizeBytes": 311,
+          "objectKey": "skill-trial-runs/tr_f0fbb3ac-e660-4b2f-81bd-92c08aa8ab7f/commitments.json"
+        }
+      ],
+      "attempts": 1
+    },
+    "failure": null
+  },
+  "sha256": "5943d1deaa653dae1834126ec46579008c6e6542c6c56bf229126d387be5a1b0"
+}
