@@ -14,7 +14,7 @@ it("reuses unchanged panel clips and refreshes them when the parent moves or dis
   const parent: BoardFabricObject = {
     id: "panel", kind: "panel", revision: 1, orderKey: "a",
     geometry: { x: 10, y: 20, width: 180, height: 120, rotation: 8 },
-    style: {}, content: { text: "" },
+    style: { fill: "#FFFFFF", textColor: "#222222" }, content: { text: "" },
     panel: { title: "Clip", mode: "freeform", autoExpand: false, clipContent: true },
   };
   applyBoardParentClip(child, parent);
