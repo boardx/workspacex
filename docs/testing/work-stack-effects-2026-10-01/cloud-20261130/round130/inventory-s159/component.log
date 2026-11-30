@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: preserves source snapshots and records exact transformations with original values
+ok 1 - preserves source snapshots and records exact transformations with original values
+  ---
+  duration_ms: 37.804912
+  type: 'test'
+  ...
+# Subtest: distinguishes empty strings, explicit missing and known zero
+ok 2 - distinguishes empty strings, explicit missing and known zero
+  ---
+  duration_ms: 44.142265
+  type: 'test'
+  ...
+# Subtest: converts supported units and rejects type or coercion mismatches per cell
+ok 3 - converts supported units and rejects type or coercion mismatches per cell
+  ---
+  duration_ms: 36.22424
+  type: 'test'
+  ...
+# Subtest: rejects duplicates and mismatched column layout before writing a preview
+ok 4 - rejects duplicates and mismatched column layout before writing a preview
+  ---
+  duration_ms: 185.899847
+  type: 'test'
+  ...
+# Subtest: validates bounded source and rule references, supported operations and synthetic use
+ok 5 - validates bounded source and rule references, supported operations and synthetic use
+  ---
+  duration_ms: 0.732515
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1093.014602

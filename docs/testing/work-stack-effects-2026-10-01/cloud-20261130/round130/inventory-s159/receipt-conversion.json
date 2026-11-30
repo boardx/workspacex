@@ -1,0 +1,67 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "6d06cc22161eae9ad52dff2335320eab731fb12e64514bae00209e9d7c4ffa0c",
+  "output": {
+    "scope": "dataset-cleanup-preview",
+    "dataset": {
+      "datasetId": "test-data",
+      "versionId": "synthetic-v1",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "ruleset": {
+      "rulesetId": "test-rules",
+      "versionId": "synthetic-v1",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "rows": [
+      {
+        "rowId": "r1",
+        "cells": [
+          {
+            "column": "note",
+            "original": "  复核 ",
+            "proposed": "复核",
+            "operation": "trim-text",
+            "state": "transformed"
+          },
+          {
+            "column": "length",
+            "original": "999999999999999999",
+            "proposed": "999999999999999999000",
+            "operation": "exact-integer-unit-conversion",
+            "unit": "meters-to-millimeters",
+            "state": "transformed"
+          }
+        ]
+      },
+      {
+        "rowId": "r2",
+        "cells": [
+          {
+            "column": "note",
+            "original": "unchanged",
+            "proposed": "unchanged",
+            "operation": "trim-text",
+            "state": "unchanged"
+          },
+          {
+            "column": "length",
+            "original": "-2",
+            "proposed": "-2000",
+            "operation": "exact-integer-unit-conversion",
+            "unit": "meters-to-millimeters",
+            "state": "transformed"
+          }
+        ]
+      }
+    ],
+    "counts": {
+      "unchanged": 1,
+      "transformed": 3,
+      "missing": 0,
+      "rejected": 0
+    },
+    "requiresHumanReview": true
+  },
+  "sha256": "0f1945cee4b3bb7650ac54f4f73441133b247f5e30ac07916ad41fbe950bf5dc"
+}
