@@ -923,7 +923,10 @@ async function executeClaimed(
   }
   const attachmentContext=assembleAttachmentContext(run,history);
   history=attachmentContext.history;
-  const artifactContinuation = await deps.artifactContinuations?.prepare(orgId, run.runId);
+  // Native sessions mount the bound artifact version through their authorized input reader.
+  const artifactContinuation = isDeepAgentRun && deps.nativeSessions
+    ? undefined
+    : await deps.artifactContinuations?.prepare(orgId, run.runId);
   let scriptInputs: ReturnType<typeof chatSkillPackageInputs> | undefined;
   if (scriptProtocol !== undefined) {
     try {

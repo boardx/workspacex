@@ -3073,7 +3073,7 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     },
     {
       provide: NATIVE_SESSION_OWNER,
-      useFactory: (db: DatabasePort, objects: ObjectStore, repo: IdentityRepository, ids: DecisionIdFactory, chat: ChatRepository, mcp: McpExecutionSnapshot) => {
+      useFactory: (db: DatabasePort, objects: ObjectStore, repo: IdentityRepository, ids: DecisionIdFactory, chat: ChatRepository, mcp: McpExecutionSnapshot, agentArtifacts: AgentArtifactDeliverySource) => {
         const socket=process.env.NATIVE_SESSION_SOCKET, key=process.env.NATIVE_SESSION_BINDING_KEY;
         if (process.env.KERNEL_NATIVE_RUNTIME === "1" && (!socket || !key)) throw new Error("native_runtime_configuration_missing");
         // #3033：native 准入开着，就必须有 API→Deep Agent 的回调地址。它在 provider 配置里
@@ -3082,9 +3082,9 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
         // 0 秒 0 工具。在 DI 层抛，且措辞用 verify-required-env.ts 的 EXTRACTORS 认得的形状
         // （`missing env var X`），让 5c 在重启前点名它，而不是让用户在聊天框里发现。
         if (process.env.KERNEL_NATIVE_RUNTIME === "1" && !(process.env.KERNEL_SUBTASK_CALLBACK_BASE_URL ?? "").trim()) throw new Error("missing env var KERNEL_SUBTASK_CALLBACK_BASE_URL");
-        return socket && key ? new PgNativeSessionOwner(db,new PgParentRunControlReader(db),createNativeSessionTransport(socket),key,new PgNativeRunInputs(db,objects,{repo,ids,chat}),mcp) : null;
+        return socket && key ? new PgNativeSessionOwner(db,new PgParentRunControlReader(db),createNativeSessionTransport(socket),key,new PgNativeRunInputs(db,objects,{repo,ids,chat},agentArtifacts),mcp) : null;
       },
-      inject: [DATABASE_PORT, OBJECT_STORE, IDENTITY_REPOSITORY, DECISION_ID_FACTORY, CHAT_REPOSITORY, MCP_EXECUTION_SNAPSHOT],
+      inject: [DATABASE_PORT, OBJECT_STORE, IDENTITY_REPOSITORY, DECISION_ID_FACTORY, CHAT_REPOSITORY, MCP_EXECUTION_SNAPSHOT, AGENT_ARTIFACT_DELIVERY_SOURCE],
     },
     {
       provide: PARENT_RUN_CONTROL,
