@@ -1,3 +1,5 @@
+import { isExactArchitectureDesignSourceCandidate, prepareArchitectureDesignTrial } from "../../application/skill/prepare-architecture-design-trial";
+import { isExactDataStoryEvidenceCandidate, prepareDataStoryEvidenceTrial } from "../../application/skill/prepare-data-story-evidence-trial";
 import { isExactLegalResearchCandidate, prepareLegalResearchTrial } from "../../application/skill/prepare-legal-research-trial";
 import { isExactDpaReviewCandidate, prepareDpaReviewTrial } from "../../application/skill/prepare-dpa-review-trial";
 import { isExactDashboardDesignSourceCandidate, prepareDashboardDesignTrial } from "../../application/skill/prepare-dashboard-design-trial";
@@ -210,6 +212,14 @@ export class SkillTrialRunController {
           throw new NotFoundException();
         }
         if (skill && isExactDashboardDesignSourceCandidate(skill) && !await prepareDashboardDesignTrial(
+          { sources: this.projectSources, store: this.store, runs: this.runs, objects: this.objects },
+          { orgId, userId: principal.userId }, body.sampleInput,
+        )) throw new NotFoundException();
+        if (skill && isExactArchitectureDesignSourceCandidate(skill) &&
+            !await prepareArchitectureDesignTrial(this.projectSources, { orgId, userId: principal.userId }, body.sampleInput)) {
+          throw new NotFoundException();
+        }
+        if (skill && isExactDataStoryEvidenceCandidate(skill) && !await prepareDataStoryEvidenceTrial(
           { sources: this.projectSources, store: this.store, runs: this.runs, objects: this.objects },
           { orgId, userId: principal.userId }, body.sampleInput,
         )) throw new NotFoundException();

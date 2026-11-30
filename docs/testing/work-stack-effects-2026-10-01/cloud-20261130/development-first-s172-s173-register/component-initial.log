@@ -1,0 +1,70 @@
+TAP version 13
+# Subtest: uses actual packaged S171 and S063 outputs, then emits only conservative unresolved evidence
+ok 1 - uses actual packaged S171 and S063 outputs, then emits only conservative unresolved evidence
+  ---
+  duration_ms: 264.538989
+  type: 'test'
+  ...
+# Subtest: rejects wrong actor/project/pin/digest or an unrelated purported sibling receipt
+ok 2 - rejects wrong actor/project/pin/digest or an unrelated purported sibling receipt
+  ---
+  duration_ms: 109.806612
+  type: 'test'
+  ...
+# Subtest: revalidates underlying source rollover, revocation and stored artifact bytes
+ok 3 - revalidates underlying source rollover, revocation and stored artifact bytes
+  ---
+  duration_ms: 215.260224
+  type: 'test'
+  ...
+# Subtest: exact registered S172 writes only after revalidation, with stale execution terminal
+ok 4 - exact registered S172 writes only after revalidation, with stale execution terminal
+  ---
+  duration_ms: 225.818441
+  type: 'test'
+  ...
+# Subtest: uses the exact current source and preserves dependency layers in the draft
+ok 5 - uses the exact current source and preserves dependency layers in the draft
+  ---
+  duration_ms: 163.709182
+  type: 'test'
+  ...
+# Subtest: rejects wrong project, actor, version or digest and caller-provided dependencies
+ok 6 - rejects wrong project, actor, version or digest and caller-provided dependencies
+  ---
+  duration_ms: 1.718747
+  type: 'test'
+  ...
+# Subtest: rejects unreadable, stale, invalid-schema and tampered stored bytes
+ok 7 - rejects unreadable, stale, invalid-schema and tampered stored bytes
+  ---
+  duration_ms: 1.222151
+  type: 'test'
+  ...
+# Subtest: exact registered S173 writes only after revalidation, with stale execution terminal
+not ok 8 - exact registered S173 writes only after revalidation, with stale execution terminal
+  ---
+  duration_ms: 8.733119
+  type: 'test'
+  location: '/workspace/workspacex/apps/api/tests/work-skill/s173-architecture-source-binding.component.ts:1:5775'
+  failureType: 'testCodeFailure'
+  error: 'orgId is not defined'
+  code: 'ERR_TEST_FAILURE'
+  name: 'ReferenceError'
+  stack: |-
+    TestContext.<anonymous> (/workspace/workspacex/apps/api/tests/work-skill/s173-architecture-source-binding.component.ts:146:10)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 7
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2000.372049
+undefined
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: tsx --test tests/work-skill/s172-evidence-story-binding.component.ts tests/work-skill/s173-architecture-source-binding.component.ts

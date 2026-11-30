@@ -4,6 +4,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { test } from "node:test";
 import { EvidenceGapStoryOutput } from "@repo/contracts/data-storytelling-candidate";
 import { executeScript } from "../../../skill-sandbox/src/execute-script";
+import { executeQueuedTrialRuns, type ExecuteTrialRunDeps } from "../../src/application/skill/execute-trial-run";
 import { toOrgId } from "../../src/domain/org-id";
 import { verifySkillStarterPack } from "../../src/domain/skill/starter-pack";
 import { evidenceReviewTrialScript, prepareEvidenceReviewTrial } from "../../src/application/skill/prepare-evidence-review-trial";
@@ -137,5 +138,61 @@ test("revalidates underlying source rollover, revocation and stored artifact byt
     const item = await fixture();
     item[invalidate]();
     equal(await prepareDataStoryEvidenceTrial(item.deps, actor, JSON.stringify(item.request)), null);
+  }
+});
+
+
+test("exact registered S172 writes only after revalidation, with stale execution terminal", async () => {
+  for (const stale of [false, true]) {
+    const { deps, request, rollover } = await fixture();
+    const skill = storyPin;
+    const projectSources = deps.sources;
+    const previous = deps.store.findForActor;
+    const stored = new Map<string, Uint8Array>();
+    const finished: Parameters<ExecuteTrialRunDeps["store"]["succeed"]>[0][] = [];
+    const failed: Parameters<ExecuteTrialRunDeps["store"]["fail"]>[0][] = [];
+    const invoke = { sandbox: 0, model: 0 };
+    const id = stale ? "run-stale" : "run-current";
+    equal(await executeQueuedTrialRuns({
+      projectSources,
+      store: {
+        enqueue: async () => { throw Error("unused"); },
+        claimQueued: async org => org === orgId ? [{ id, actorId: actor.userId, versionId: skill.versionId, sampleInput: JSON.stringify(request) }] : [],
+        succeed: async value => { finished.push(value); },
+        fail: async value => { failed.push(value); },
+        findForActor: previous,
+      },
+      runs: { readPinnedSkills: async (org, ids) => org === orgId && ids[0] === skill.versionId ? [skill] : [reviewPin, synthesisPin].filter(pin => org === orgId && ids.includes(pin.versionId)) },
+      objects: {
+        putOnce: async (key, bytes) => { equal(stored.has(key), false); stored.set(key, bytes); },
+        get: async key => stored.get(key) ?? await deps.objects.get(key),
+        head: async () => null,
+      },
+      model: { complete: async () => { invoke.model++; throw Error("Unexpected model"); } },
+      sandbox: { run: async options => {
+        invoke.sandbox++;
+        const result = await executeScript(options);
+        if (stale) rollover();
+        return result;
+      } },
+      modelProvider: "none", modelId: "", log: () => undefined,
+    }, { orgId }), 1);
+    deepStrictEqual(invoke, { sandbox: 1, model: 0 });
+    if (stale) {
+      equal(finished.length, 0);
+      equal(stored.size, 0);
+      equal(failed[0]?.code, "DEPENDENCY_UNAVAILABLE");
+    } else {
+      equal(failed.length, 0);
+      equal(stored.size, 1);
+      const artifact = finished[0]?.artifacts[0];
+      equal(artifact?.name, "data-story-evidence-gap-draft.json");
+      const bytes = stored.get(artifact!.objectKey);
+      ok(bytes);
+      const output = EvidenceGapStoryOutput.parse(JSON.parse(Buffer.from(bytes).toString("utf8")));
+      equal(output.governingMessage.messageKind, "no-conclusion");
+      deepStrictEqual(output.beats, []);
+      deepStrictEqual(output.upstream, { S171: request.review, S063: request.synthesis });
+    }
   }
 });
