@@ -1,3 +1,4 @@
+import { isExactS029OpportunityDraftCandidate, isS029TrialDraft, prepareBoundS029Trial } from "./prepare-s029-opportunity-draft-trial";
 import { complianceCheckTrialScript, isExactComplianceCheckCandidate, matchesComplianceCheckDraft, prepareComplianceCheckTrial } from "./prepare-compliance-check-trial";
 import { isExactS028TranscriptCandidate, isS028TrialDraft, prepareBoundS028Trial } from "./prepare-s028-transcript-trial";
 import { isExactS027AvailabilityCandidate, isS027TrialDraft, prepareBoundS027Trial } from "./prepare-s027-availability-trial";
@@ -298,9 +299,10 @@ async function runOnce(
   const connectorDocumentationCandidate = isExactConnectorDocumentationSourceCandidate(skill);
   const s027Candidate = isExactS027AvailabilityCandidate(skill);
   const s028Candidate = isExactS028TranscriptCandidate(skill);
+  const s029Candidate = isExactS029OpportunityDraftCandidate(skill);
   const s030Candidate = isExactS030PipelineStageCandidate(skill);
   const complianceCheckCandidate = isExactComplianceCheckCandidate(skill);
-  const boundCandidate = s028Candidate || s027Candidate || s030Candidate || evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || dispositionCandidate || knowledgeCaptureCandidate || deadlineCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate || dashboardDesignCandidate || metricDefinitionCandidate || dpaReviewCandidate || legalResearchCandidate || architectureDesignCandidate || dataStoryEvidenceCandidate || regulatoryMonitoringCandidate || systemDesignCandidate || performanceAnalysisCandidate || technicalDocumentationCandidate || codeReviewEvidenceCandidate || functionalTriageCandidate || deployChecklistCandidate || automationDesignCandidate || connectorDocumentationCandidate || regulatoryGapAnalysisCandidate || policyMonitoringCandidate || policyDraftingCandidate || complianceCheckCandidate;
+  const boundCandidate = s029Candidate || s028Candidate || s027Candidate || s030Candidate || evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || dispositionCandidate || knowledgeCaptureCandidate || deadlineCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate || dashboardDesignCandidate || metricDefinitionCandidate || dpaReviewCandidate || legalResearchCandidate || architectureDesignCandidate || dataStoryEvidenceCandidate || regulatoryMonitoringCandidate || systemDesignCandidate || performanceAnalysisCandidate || technicalDocumentationCandidate || codeReviewEvidenceCandidate || functionalTriageCandidate || deployChecklistCandidate || automationDesignCandidate || connectorDocumentationCandidate || regulatoryGapAnalysisCandidate || policyMonitoringCandidate || policyDraftingCandidate || complianceCheckCandidate;
   const actor = { orgId, userId: run.actorId };
   let auditEvidenceInput: Awaited<ReturnType<typeof prepareAuditEvidenceTrial>> = null;
   let captureInput: Awaited<ReturnType<typeof prepareSyntheticKnowledgeCaptureTrial>> = null;
@@ -315,6 +317,10 @@ async function runOnce(
     }
     if (sources && s028Candidate) {
       const prepared = await prepareBoundS028Trial(deps.syntheticTrialProject, sources, actor, skill, run.sampleInput);
+      if (prepared) return prepared.script;
+    }
+    if (sources && s029Candidate) {
+      const prepared = await prepareBoundS029Trial(deps.syntheticTrialProject, sources, actor, skill, run.sampleInput);
       if (prepared) return prepared.script;
     }
     if (sources && s030Candidate) {
@@ -586,6 +592,9 @@ async function runOnce(
   }
   if (s028Candidate && !isS028TrialDraft(loop.files)) {
     throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "Invalid sales next-step draft", loop.attempts);
+  }
+  if (s029Candidate && !isS029TrialDraft(loop.files)) {
+    throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "Invalid opportunity-change draft", loop.attempts);
   }
   if (s030Candidate && !isS030TrialDraft(loop.files)) {
     throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "Invalid pipeline-stage evidence draft", loop.attempts);
