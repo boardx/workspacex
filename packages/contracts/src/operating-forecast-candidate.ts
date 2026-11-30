@@ -33,3 +33,13 @@ export const OperatingForecastOutput = z.object({
   }).strict()).min(1).max(24),
   requiresHumanReview: z.literal(true),
 }).strict();
+
+const sourceRef = z.object({ versionId: id, sha256: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
+export const OperatingForecastSourceRequest = z.object({
+  compatibility: z.literal("S079-project-operating-forecast-v1"),
+  projectId: id,
+  source: sourceRef,
+}).strict();
+const source = sourceRef.extend({ artifactId: id, projectId: id });
+export const BoundOperatingForecastInput = OperatingForecastInput.extend({ source });
+export const BoundOperatingForecastOutput = OperatingForecastOutput.extend({ source });

@@ -1,0 +1,71 @@
+{
+  "subject": "0.2.0",
+  "output": {
+    "scope": "synthetic-operating-forecast",
+    "currency": "USD",
+    "rows": [
+      {
+        "drivers": {
+          "month": "2026-10",
+          "scenario": "base",
+          "unitVolume": {
+            "value": "100",
+            "evidenceId": "volume"
+          },
+          "unitPrice": {
+            "value": "30",
+            "evidenceId": "price"
+          },
+          "variableCostPerUnit": {
+            "value": "20",
+            "evidenceId": "cost"
+          },
+          "fixedCost": {
+            "value": "500",
+            "evidenceId": "fixed"
+          }
+        },
+        "revenueMinorUnits": "3000",
+        "totalVariableCostMinorUnits": "2000",
+        "operatingResultMinorUnits": "500",
+        "status": "profit",
+        "missingDrivers": []
+      },
+      {
+        "drivers": {
+          "month": "2026-10",
+          "scenario": "downside",
+          "unitVolume": {
+            "value": "30",
+            "evidenceId": "downside-volume"
+          },
+          "unitPrice": {
+            "value": "30",
+            "evidenceId": "price"
+          },
+          "variableCostPerUnit": {
+            "value": "20",
+            "evidenceId": "cost"
+          },
+          "fixedCost": {
+            "value": "500",
+            "evidenceId": "fixed"
+          }
+        },
+        "revenueMinorUnits": "900",
+        "totalVariableCostMinorUnits": "600",
+        "operatingResultMinorUnits": "-200",
+        "status": "loss",
+        "missingDrivers": []
+      }
+    ],
+    "requiresHumanReview": true,
+    "source": {
+      "versionId": "forecast-version",
+      "sha256": "f2fdcf2a2cb9273d88cc5d376b7e1f6f8245c208cb2a0e85f8aadddcdbc65ff9",
+      "artifactId": "forecast-artifact",
+      "projectId": "synthetic-operating-project"
+    }
+  },
+  "sha256": "eec5bbb4892eb72df142287a16818828e49710e9aa9b02f22a908769d7ebf51b"
+}
