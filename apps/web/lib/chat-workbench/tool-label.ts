@@ -91,9 +91,18 @@ export const TOOL_LABEL: Record<string, string> = Object.fromEntries(
   Object.entries(TOOL_LABEL_KEYS).map(([name, key]) => [name, translate("zh-CN", key)]),
 );
 
+/** Display the connector and tool from the recorded runtime name, without inferring access or success. */
+export function mcpToolSourceLabel(name: string | null): string | null {
+  if (!name || name.length > 64) return null;
+  const match = /^mcp__([a-z0-9-]+)__([a-z0-9_]+)$/.exec(name);
+  return match?.[0] === name ? `${match[1]} / ${match[2]}` : null;
+}
+
 export function toolLabel(name: string, locale: Locale = "zh-CN"): string {
   const key = Object.hasOwn(TOOL_LABEL_KEYS, name) ? TOOL_LABEL_KEYS[name] : undefined;
-  return key === undefined ? name : translate(locale, key);
+  if (key !== undefined) return translate(locale, key);
+  const mcpSource = mcpToolSourceLabel(name);
+  return mcpSource ? `MCP · ${mcpSource}` : name;
 }
 
 /**

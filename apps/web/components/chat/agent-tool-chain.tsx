@@ -6,6 +6,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import type { AgentRunView } from "@/lib/agent-run";
+import { mcpToolSourceLabel } from "@/lib/chat-workbench/tool-label";
 
 /**
  * agent-tool-chain（TOOLCHAIN-01：活体 run 工具调用链折叠式内联展示）—— 活体生产组件。
@@ -367,15 +368,13 @@ function GenericToolBody({ step }: { step: Step }) {
 }
 
 function McpToolResultSource({ step }: { step: Step }) {
-  const name = step.toolName;
-  if (!name || name.length > 64) return null;
-  const match = /^mcp__([a-z0-9-]+)__([a-z0-9_]+)$/.exec(name);
-  if (!match) return null;
+  const source = mcpToolSourceLabel(step.toolName);
+  if (!source) return null;
   const digest = step.status === "succeeded" && step.toolResultSummary &&
       step.outputDigest && /^[a-f0-9]{64}$/.test(step.outputDigest) ? step.outputDigest : null;
   return (
     <div className="mt-1 text-10 text-muted-foreground" data-testid="agent-tool-chain-mcp-source">
-      <span>MCP 工具来源：{match[1]} / {match[2]}</span>
+      <span>MCP 工具来源：{source}</span>
       {digest ? <span className="ml-2 font-mono" title={digest}>结果摘要指纹：{digest.slice(0, 12)}</span> : null}
     </div>
   );

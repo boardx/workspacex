@@ -160,3 +160,23 @@ it("keeps the inline plan without a duplicate recent-actions list, and retains e
   expect(screen.getByTestId("run-trace-body")).toBeVisible();
   expect(screen.getAllByTestId("run-trace-entry")).toHaveLength(2);
 });
+
+it("replays the recorded MCP source, status and result in a completed Chat trace", () => {
+  const toolName = "mcp__crm-readonly__lookup_account";
+  const successful: ExecutionEvent = { ...base, seq: 1, kind: "tool_end", toolCallId: "mcp-read",
+    toolName, ok: true, result: { structuredContent: { accountRef: "fixture-account", version: 3 } } };
+  const unsuccessful: ExecutionEvent = { ...base, seq: 2, kind: "tool_end", toolCallId: "mcp-other",
+    toolName: "mcp__crm-readonly__lookup_contact", ok: false, result: null };
+  render(<RunTracePanel runId="run-1" events={[successful, unsuccessful]} />);
+  fireEvent.click(screen.getByTestId("run-trace-toggle"));
+  const successLabel = screen.getByText("已执行 · MCP · crm-readonly / lookup_account");
+  const failureLabel = screen.getByText(/MCP · crm-readonly \/ lookup_contact/);
+  expect(successLabel.closest("li")).toHaveAttribute("data-status", "succeeded");
+  expect(successLabel.closest("li")).toHaveAttribute("data-tool-name", toolName);
+  expect(failureLabel.closest("li")).toHaveAttribute("data-status", "failed");
+  fireEvent.click(successLabel);
+  const technical = screen.getByTestId("run-trace-entry-raw").querySelector("summary");
+  if (!technical) throw new Error("Technical result disclosure is missing");
+  fireEvent.click(technical);
+  expect(screen.getByText(/fixture-account/)).toBeVisible();
+});
