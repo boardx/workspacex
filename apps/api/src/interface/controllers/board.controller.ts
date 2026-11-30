@@ -23,17 +23,10 @@ import { ManualSourceWriteback } from "../../application/board/writeback-port";
 import { IllegalTransitionError, TaskNotFoundError } from "../../application/board/errors";
 import { DATABASE_PORT, type DatabasePort } from "../../application/ports/database.port";
 import { IDENTITY_REPOSITORY, type IdentityRepository } from "../../application/identity/ports";
-import type { ProjectRole } from "../../domain/identity/roles";
+import { resolveBoardProjectRole } from "../../application/board/resolve-board-project-role";
 import { CurrentPrincipal } from "../current-principal.decorator";
 import { assertPrincipal, type Principal } from "../../domain/principal";
 import { toOrgId } from "../../domain/org-id";
-
-/** 项目经理/引导师视角——见 R5「可见本项目全部卡」。本仓的 `ProjectRole` 没有单独的
- *  「项目经理」值，`facilitator` 是它在本表里最接近的落点；组织层 `admin`/`lead` 同样
- *  给到不受组限制的全项目可见性（与既有 `authorize.ts` 里"org 层已经先判过"的分层一致）。*/
-function isPrivilegedBoardRole(projectRole: ProjectRole | null, orgRole: string | null): boolean {
-  return projectRole === "facilitator" || orgRole === "admin" || orgRole === "lead";
-}
 
 const manualWriteback = new ManualSourceWriteback();
 
@@ -52,15 +45,10 @@ export class BoardController {
     orgId: ReturnType<typeof toOrgId>,
     userId: string,
     projectId: string,
-  ): Promise<{ role: ProjectRole | "org-wide-admin"; groupId: string | null }> {
-    const [org, membership] = await Promise.all([
-      this.identity.findOrgMembership(userId, orgId),
-      this.identity.findProjectMembership(userId, projectId, orgId),
-    ]);
-    if (membership === null) throw new ForbiddenException("NO_PROJECT_ROLE");
-    if (membership.projectRole === "observer") throw new ForbiddenException("OBSERVER_CANNOT_VIEW_BOARD");
-    const privileged = isPrivilegedBoardRole(membership.projectRole, org?.orgRole ?? null);
-    return { role: privileged ? "org-wide-admin" : membership.projectRole, groupId: membership.groupId };
+  ) {
+    const result = await resolveBoardProjectRole(this.identity, orgId, userId, projectId);
+    if (!result.ok) throw new ForbiddenException(result.code);
+    return result;
   }
 
   @Get("/tasks")
