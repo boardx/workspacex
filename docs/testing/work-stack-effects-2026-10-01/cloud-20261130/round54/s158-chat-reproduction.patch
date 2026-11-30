@@ -1,0 +1,57 @@
+diff --git a/apps/api/tests/chat/chat-skill-mount-produces-pptx-real-stack.test.ts b/apps/api/tests/chat/chat-skill-mount-produces-pptx-real-stack.test.ts
+index 4ba81da35..bae8104c2 100644
+--- a/apps/api/tests/chat/chat-skill-mount-produces-pptx-real-stack.test.ts
++++ b/apps/api/tests/chat/chat-skill-mount-produces-pptx-real-stack.test.ts
+@@ -56,6 +56,7 @@ import { addChatThread } from "../support/chat-db";
+ import {
+   AGENT_RUN_EXECUTOR, type AgentRunExecutorPort,
+ } from "../../src/application/agent-run/ports";
++import { importWorkPack } from "../work-skill/support/catalog-fixture";
+ import { OBJECT_STORE, type ObjectStore } from "../../src/application/artifact/ports";
+ import {
+   LOOPBACK_REAL_STDERR, startLoopbackSkillSandbox,
+@@ -679,3 +680,44 @@ it.each(['requestedSkillVersionId', 'policyProjectId', 'projectId'])('public mes
+     body: JSON.stringify({ clientMessageId: randomUUID(), text: 'client-selected pin', agentId: AGENT, [field]: SKILL_V1 }) });
+   expect(response.status).toBe(422);
+ });
++
++it("ordinary member mounts S158 through HTTP and reads its Chat validation attachment", async () => {
++  const admin = "s158-chat-test-admin";
++  await addOrgMember(ORG, admin, "admin", null);
++  const imported = await importWorkPack(BASE, `${admin}:${ORG}`, "work-data-validation", "0.1.0");
++  const mountPath = `${BASE}/threads/${THREAD}/skill-deviations`;
++  const before = await fetch(mountPath, { headers: principal() });
++  expect(before.status).toBe(200);
++  const { version } = await before.json();
++  const mounted = await fetch(`${BASE}/threads/${THREAD}/skill-mounts`, {
++    method: "POST",
++    headers: principal(),
++    body: JSON.stringify({ threadId: THREAD, skillIds: imported.skillIds, expectedVersion: version }),
++  });
++  expect(mounted.status, await mounted.clone().text()).toBe(201);
++  replyQueue([
++    "```run_script",
++    "const path = require('node:path');",
++    "const fs = require('node:fs');",
++    "const source = path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/validate.cjs');",
++    "const request = { syntheticOnly: true, datasets: [{ datasetId: 'chat-intake', primaryKey: ['id'], requiredColumns: ['units'], inlineRows: [{ id: 1, units: 0 }, { id: 1, units: 3 }] }] };",
++    "fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 's158.json'), JSON.stringify(require(source).validate(request)));",
++    "```",
++  ].join("\n"));
++  const runId = await postMessage("检查这份合成表的主键：id=1、units=0；id=1、units=3。");
++  await tick();
++  const run = await readRunRow(runId);
++  expect(run.status).toBe("succeeded");
++  expect(run.skill_version_ids).toContain(imported.versionIds[0]);
++  const file = run.model_output_files.find(item => item.name === "s158.json");
++  expect(file).toBeDefined();
++  const bytes = await readBackBytes(file!.objectKey);
++  expect(JSON.parse(Buffer.from(bytes).toString())).toMatchObject({
++    gate: "block",
++    datasets: [{ rules: [{ failureCount: 0 }, { rule: "primary-key", failureCount: 1, sampleRows: [2] }] }],
++  });
++  const [message] = await readAssistantBody(runId);
++  expect(await readAttachments(message!.id)).toEqual(expect.arrayContaining([
++    expect.objectContaining({ filename: "s158.json", storage_ref: file!.objectKey }),
++  ]));
++});

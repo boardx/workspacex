@@ -1,0 +1,65 @@
+[stack-admission] load1=0.18 cores=5 perCore=0.04 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx2sdeka-c6e2d09b-81d1abd2e10a db=wsx_81d1abd2e10a6e4cffdb compose=wsx-81d1abd2e10a6e4cffdb pg=20874 redis=21874 api=24874 web=25874 sandbox=26874 model=27874 deep-agent=28874 asr=29874 vision=30874 loopback-sandbox=31874 mail=19874
+ Network wsx-81d1abd2e10a6e4cffdb_default  Creating
+ Network wsx-81d1abd2e10a6e4cffdb_default  Created
+ Container wsx-81d1abd2e10a6e4cffdb-minio-1  Creating
+ Container wsx-81d1abd2e10a6e4cffdb-redis-1  Creating
+ Container wsx-81d1abd2e10a6e4cffdb-postgres-1  Creating
+ Container wsx-81d1abd2e10a6e4cffdb-redis-1  Created
+ Container wsx-81d1abd2e10a6e4cffdb-minio-1  Created
+ Container wsx-81d1abd2e10a6e4cffdb-postgres-1  Created
+ Container wsx-81d1abd2e10a6e4cffdb-postgres-1  Starting
+ Container wsx-81d1abd2e10a6e4cffdb-minio-1  Starting
+ Container wsx-81d1abd2e10a6e4cffdb-redis-1  Starting
+ Container wsx-81d1abd2e10a6e4cffdb-redis-1  Started
+ Container wsx-81d1abd2e10a6e4cffdb-postgres-1  Started
+ Container wsx-81d1abd2e10a6e4cffdb-minio-1  Started
+ Container wsx-81d1abd2e10a6e4cffdb-minio-1  Waiting
+ Container wsx-81d1abd2e10a6e4cffdb-redis-1  Waiting
+ Container wsx-81d1abd2e10a6e4cffdb-postgres-1  Waiting
+ Container wsx-81d1abd2e10a6e4cffdb-redis-1  Healthy
+ Container wsx-81d1abd2e10a6e4cffdb-minio-1  Healthy
+ Container wsx-81d1abd2e10a6e4cffdb-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_81d1abd2e10a6e4cffdb capacity=100 current=6 required=32
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"chat run executed skill script","traceId":"282d563f-7525-4d9b-944b-11c182bc80ac","detail":{"runId":"6007602a-db95-4aac-98e7-57144006f38a","scriptCount":1,"attempts":1,"fileCount":1}}
+ ❯ tests/chat/chat-skill-mount-produces-pptx-real-stack.test.ts (14 tests | 1 failed | 13 skipped) 35470ms
+   × ordinary member mounts S158 through HTTP and reads its Chat validation attachment 1391ms
+     → expected undefined to be defined
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/chat/chat-skill-mount-produces-pptx-real-stack.test.ts > ordinary member mounts S158 through HTTP and reads its Chat validation attachment
+AssertionError: expected undefined to be defined
+ ❯ tests/chat/chat-skill-mount-produces-pptx-real-stack.test.ts:713:16
+    711|   expect(run.skill_version_ids).toContain(imported.versionIds[0]);
+    712|   const file = run.model_output_files.find(item => item.name === "s158…
+    713|   expect(file).toBeDefined();
+       |                ^
+    714|   const bytes = await readBackBytes(file!.objectKey);
+    715|   expect(JSON.parse(Buffer.from(bytes).toString())).toMatchObject({
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 13 skipped (14)
+   Start at  04:47:03
+   Duration  38.79s (transform 10.87s, setup 8ms, collect 2.19s, tests 35.47s, environment 0ms, prepare 49ms)
+
+[db-isolation] db=wsx_81d1abd2e10a6e4cffdb peak_connections=7
+undefined
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: vitest run tests/chat/chat-skill-mount-produces-pptx-real-stack.test.ts -t ordinary member mounts S158
+[timing] bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round54/chat.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：49s
+  清理：1s
+  总计：49s
