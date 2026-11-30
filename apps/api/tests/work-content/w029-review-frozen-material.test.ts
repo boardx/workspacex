@@ -19,6 +19,7 @@ const outputs = {
 const sourceStages = Object.keys(outputs);
 const pins = [
   { stageId: "frame", stableId: "S064", version: "1.0.0" },
+  { stageId: "map", stableId: "S065", version: "1.0.0" },
   { stageId: "prioritize", stableId: "S068", version: "1.0.0" },
   { stageId: "draft", stableId: "S067", version: "1.0.0" },
   { stageId: "revise", stableId: "S067", version: "1.0.0" },
@@ -30,20 +31,22 @@ function setup() {
   const find = vi.fn(async (_org: string, _instance: string, stageId: string, attempt: number) => {
     const content = state.get(stageId);
     if (!content) return null;
-    return { outputId: `out-${stageId}`, attempt, content: stageId === "prd_gate" ? content : { output: content } };
+    return { outputId: `out-${stageId}`, attempt, content: stageId.endsWith("_gate") ? content : { output: content } };
   });
   const publishArtifact = vi.fn(async () => ({ artifactRef: "artifact" }));
   const execute = vi.fn(async (_lease: unknown, call: { args: Record<string, unknown> },
     effect: (args: Record<string, unknown>) => unknown) => ({ result: await effect(call.args) }));
+  const runSkill = vi.fn(async () => ({ preview: true }));
   const deps = {
+    skills: { run: runSkill },
     outputs: { find }, instances: { find: async () => ({ instanceId, initiatorUserId, pinnedSkills: pins }) },
     effects: () => ({ execute }), publishArtifact,
   } as unknown as ProblemToPrdGraphDeps;
-  const exec = { instanceId, stageId: "prd_gate", lease: { orgId }, approval: null } as StageExecution;
+  const exec = { instanceId, stageId: "prd_gate", lease: { orgId }, approval: null, pinnedSkills: pins, input: {} } as StageExecution;
   const graph = problemToPrdGraph(deps);
   const gate = graph.stages.find(stage => stage.stageId === "prd_gate")!;
   const persist = graph.stages.find(stage => stage.stageId === "persist")!;
-  return { state, find, publishArtifact, execute, exec, gate, persist };
+  return { state, find, publishArtifact, execute, exec, gate, persist, graph, runSkill };
 }
 
 it("binds the preview body and approved digest to the single set of stage outputs", async () => {
@@ -84,4 +87,46 @@ it("publishes only the exact preview body and digest; a changed revision is refu
   await expect(test.persist.work({ ...test.exec, stageId: "persist" })).rejects.toThrow("W029_APPROVED_CONTENT_CHANGED");
   expect(test.execute).toHaveBeenCalledTimes(1);
   expect(test.publishArtifact).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  ["frame_gate", ["frame"]],
+  ["target_gate", ["map"]],
+  ["solution_gate", ["solutions_fill", "prioritize"]],
+] as const)("binds %s to the exact stored stage material and recorded actor", async (stageId, sources) => {
+  const test = setup();
+  test.state.set("map", { candidate: "review-only" });
+  test.state.set("solutions_fill", { candidate: "solution-review-only" });
+  const stage = test.graph.stages.find(item => item.stageId === stageId)!;
+  const exec = { ...test.exec, stageId };
+  expect(stage.bindGatePreview).toBe(true);
+
+  const review = await stage.gatePreview!(exec);
+  expect(review.payloadPreview.reviewedStages).toMatchObject({ instanceId, gateStage: stageId,
+    sources: sources.map(source => ({ stageId: source, outputId: `out-${source}`, outputDigest: expect.stringMatching(/^[a-f0-9]{64}$/u) })),
+  });
+  const approval = { gateId: "user-gate", decidedBy: "reviewer", effectPreview: review };
+  const receipt = await stage.work({ ...exec, approval });
+  expect(receipt.content).toMatchObject({ approvedStageReview: review.payloadPreview.reviewedStages,
+    approval: { gateId: "user-gate", decidedBy: "reviewer" } });
+  expect(receipt.content).not.toHaveProperty("selectedOption");
+  test.state.set(sources[0], { modified: true });
+  await expect(stage.work({ ...exec, approval })).rejects.toThrow("W029_APPROVED_STAGE_CHANGED");
+  await expect(stage.work(exec)).rejects.toThrow("W029_STAGE_APPROVAL_UNAVAILABLE");
+});
+
+it("holds downstream Skill execution when the frame changes after its approved stage receipt", async () => {
+  const test = setup();
+  const stage = test.graph.stages.find(item => item.stageId === "frame_gate")!;
+  const frameExec = { ...test.exec, stageId: "frame_gate" };
+  const review = await stage.gatePreview!(frameExec);
+  const receipt = await stage.work({ ...frameExec, approval: { gateId: "g1", decidedBy: "reviewer", effectPreview: review } });
+  test.state.set("frame_gate", receipt.content);
+  const map = test.graph.stages.find(item => item.stageId === "map")!;
+  await map.work({ ...test.exec, stageId: "map" });
+  expect(test.runSkill).toHaveBeenCalledTimes(1);
+  test.runSkill.mockClear();
+  test.state.set("frame", { ...outputs.frame, problemStatement: "Different after approval" });
+  await expect(map.work({ ...test.exec, stageId: "map" })).rejects.toThrow("W029_APPROVED_STAGE_CHANGED");
+  expect(test.runSkill).not.toHaveBeenCalled();
 });

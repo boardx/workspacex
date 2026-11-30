@@ -23,7 +23,7 @@ import { assemblePrdArtifact, prdStageOutputsFrom, selectPrdStage } from "../../
 import { graphRefOf, PRODUCT_LINE_WORKFLOWS } from "../../domain/work-content/product-workflow-definitions";
 import type { LinearWorkflowGraph } from "./workflow-graph-registry";
 import { PrdFileReceipt } from "@repo/contracts/work-content";
-import type { z } from "zod";
+import { z } from "zod";
 
 export interface ProblemToPrdGraphDeps {
   skills: ContentSkillRunnerPort;
@@ -38,13 +38,78 @@ export interface ProblemToPrdGraphDeps {
 
 const W029 = PRODUCT_LINE_WORKFLOWS.find((w) => w.workflowId === "W029")!;
 
+const earlyReviewStages = {
+  frame_gate: { sources: ["frame"], summary: "审核当前保存的问题框定版本" },
+  target_gate: { sources: ["map"], summary: "审核当前保存的机会映射版本" },
+  solution_gate: { sources: ["solutions_fill", "prioritize"], summary: "审核当前保存的解法和优先级版本" },
+} as const;
+type EarlyReviewStage = keyof typeof earlyReviewStages;
+const approvedStageSource = z.object({
+  stageId: z.string(),
+  outputId: z.string().min(1),
+  outputDigest: z.string().regex(/^[a-f0-9]{64}$/u),
+}).strict();
+type ApprovedStageSource = z.infer<typeof approvedStageSource>;
+const earlyReviewSnapshot = z.object({
+  instanceId: z.string().min(1),
+  gateStage: z.enum(["frame_gate", "target_gate", "solution_gate"]),
+  sources: z.array(approvedStageSource).min(1).max(2),
+}).strict();
+
+function sourceProof(stageId: string, row: NonNullable<Awaited<ReturnType<WorkflowStageOutputStore["find"]>>>): ApprovedStageSource {
+  return { stageId, outputId: row.outputId, outputDigest: fingerprint(row.content.output) };
+}
+
+function isEarlyReviewStage(stageId: string): stageId is EarlyReviewStage {
+  return Object.hasOwn(earlyReviewStages, stageId);
+}
+
+async function prepareEarlyReview(deps: ProblemToPrdGraphDeps, exec: Pick<StageExecution, "lease" | "instanceId">, stageId: EarlyReviewStage) {
+  const sources = [];
+  for (const sourceStage of earlyReviewStages[stageId].sources) {
+    const row = await deps.outputs.find(exec.lease.orgId, exec.instanceId, sourceStage, 1);
+    if (!row || row.content.output == null) throw Error("W029_REVIEW_SOURCE_UNAVAILABLE");
+    sources.push(sourceProof(sourceStage, row));
+  }
+  return earlyReviewSnapshot.parse({ instanceId: exec.instanceId, gateStage: stageId, sources });
+}
+
+function earlyReviewWork(deps: ProblemToPrdGraphDeps, stageId: EarlyReviewStage): StageWork {
+  return async exec => {
+    const approval = exec.approval;
+    if (!approval?.gateId || !approval.decidedBy) throw Error("W029_STAGE_APPROVAL_UNAVAILABLE");
+    const approved = earlyReviewSnapshot.parse(approval.effectPreview?.payloadPreview.reviewedStages);
+    const current = await prepareEarlyReview(deps, exec, stageId);
+    if (fingerprint(current) !== fingerprint(approved)) throw Error("W029_APPROVED_STAGE_CHANGED");
+    return { label: `W029/${stageId}`, content: {
+      workflowId: "W029", stageId, approvedStageReview: approved,
+      approval: { gateId: approval.gateId, decidedBy: approval.decidedBy },
+    } };
+  };
+}
+
 async function priorSkillOutputs(deps: ProblemToPrdGraphDeps, exec: StageExecution): Promise<Record<string, unknown>> {
   const out: Record<string, unknown> = {};
+  const proofs = new Map<string, ApprovedStageSource>();
   for (const stage of W029.stages) {
     if (stage.stageId === exec.stageId) break;
-    if (stage.skills.length === 0) continue;
+    if (!stage.skills.length && !isEarlyReviewStage(stage.stageId)) continue;
     const row = await deps.outputs.find(exec.lease.orgId, exec.instanceId, stage.stageId, 1);
-    if (row) out[stage.stageId] = row.content.output;
+    if (!row) continue;
+    if (stage.skills.length) {
+      out[stage.stageId] = row.content.output;
+      if (row.content.output != null) proofs.set(stage.stageId, sourceProof(stage.stageId, row));
+      continue;
+    }
+    // Existing completed gates from before stage binding contain no snapshot.
+    if (row.content.approvedStageReview === undefined) continue;
+    const approval = earlyReviewSnapshot.parse(row.content.approvedStageReview);
+    if (approval.instanceId !== exec.instanceId || approval.gateStage !== stage.stageId ||
+        JSON.stringify(approval.sources.map(source => source.stageId)) !== JSON.stringify(earlyReviewStages[approval.gateStage].sources) ||
+        approval.sources.some(source => {
+          const found = proofs.get(source.stageId);
+          return !found || fingerprint(source) !== fingerprint(found);
+        })) throw Error("W029_APPROVED_STAGE_CHANGED");
   }
   return out;
 }
@@ -188,6 +253,16 @@ export function problemToPrdGraph(deps: ProblemToPrdGraphDeps): LinearWorkflowGr
     graphRef: graphRefOf(W029),
     stages: W029.stages.map((s) => ({
       stageId: s.stageId,
+      ...(isEarlyReviewStage(s.stageId) ? {
+        bindGatePreview: true,
+        gatePreview: async (exec: Omit<StageExecution, "approval">) => {
+          const stageId = s.stageId as EarlyReviewStage;
+          return {
+            capabilityCategory: "workflow.gate", targetSystem: "workflow", summary: earlyReviewStages[stageId].summary,
+            payloadPreview: { stageId, reviewedStages: await prepareEarlyReview(deps, exec, stageId) },
+          };
+        },
+      } : {}),
       ...(s.stageId === "prd_gate" ? {
         bindGatePreview: true,
         gatePreview: async (exec: Omit<StageExecution, "approval">) => {
@@ -201,7 +276,7 @@ export function problemToPrdGraph(deps: ProblemToPrdGraphDeps): LinearWorkflowGr
       work:
         s.stageId === "persist" || s.stageId === "notify"
           ? effectWork(deps, s.stageId)
-          : s.stageId === "prd_gate" ? prdReviewWork(deps) : s.skills.length > 0
+          : s.stageId === "prd_gate" ? prdReviewWork(deps) : isEarlyReviewStage(s.stageId) ? earlyReviewWork(deps, s.stageId) : s.skills.length > 0
             ? skillWork(deps, s.stageId)
             : plainWork(s.stageId),
     })),
