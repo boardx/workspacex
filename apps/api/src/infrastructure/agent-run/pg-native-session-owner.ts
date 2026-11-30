@@ -11,6 +11,7 @@ import type { NativeSessionOwner,NativeSessionTransport,NativePins } from "../..
 import type { ExecutionAuthorityContext,ToolAuthorityReader } from "../../application/agent-run/tool-execution-authority";
 import type { McpExecutionSnapshot } from "../../application/agent-run/mcp-execution-snapshot";
 import type { NativeRunInputs } from "../../application/agent-run/native-run-inputs";
+import { readChatKpiPlanPins } from "./read-chat-kpi-plan-pins";
 import { limits } from "@repo/contracts/sandbox-session";
 type Row={input_manifest:unknown;input_digest:string|null;id:string;org_id:string;run_id:string;status:string;session_id:string;token_cipher:string;expires_at:string;package_digest:string;interrupt_on:Record<string,boolean>};
 const hash=(v:string|Buffer)=>createHash('sha256').update(v).digest('hex');
@@ -101,6 +102,14 @@ export class PgNativeSessionOwner implements NativeSessionOwner {
   }
   return NativeSessionResolved.parse({sessionId:row.session_id,token:this.crypt(row,row.token_cipher,false),expiresAt:Number(row.expires_at),interruptOn:row.interrupt_on,packageDigest:row.package_digest,inputs:pinnedInputs,...(this.mcp?{mcpSnapshot:await this.mcp.resolve(context)}:{})});
  }));}
+ async readKpiPlanPins(bindingId:string,context:ExecutionAuthorityContext){
+  await this.resolve(bindingId,context);
+  return this.authorized(context,async()=>{
+   // Reads use the same current requester/thread authorization as native mounts.
+   if(!this.inputs||!(await this.inputs.read(context)).owner)return null;
+   return this.db.withTenant(context.orgId,session=>readChatKpiPlanPins(session,context));
+  });
+ }
  async releaseForRun(orgId:ExecutionAuthorityContext['orgId'],runId:string){
   const id=await this.db.withTenant(orgId,async s=>(await s.query<{id:string}>('SELECT id FROM native_session_bindings WHERE org_id=$1 AND run_id=$2',[orgId,runId])).rows[0]?.id);
   if(!id)throw new Error('native_session_binding_unavailable');

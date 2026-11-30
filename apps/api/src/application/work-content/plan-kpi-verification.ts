@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-const Intent = z.enum(["design-and-verify", "verify-existing"]);
+export const KpiVerificationIntent = z.enum(["design-and-verify", "verify-existing"]);
 
 /**
  * Internal plan for a future Chat tool. The intent selects from already authorized
@@ -14,7 +14,7 @@ export function planKpiVerification(
   },
   rawIntent: unknown,
 ) {
-  const intent = Intent.safeParse(rawIntent);
+  const intent = KpiVerificationIntent.safeParse(rawIntent);
   const { authorizedVersionIds, designVersionId, recomputeVersionId } = context;
   const allowed = new Set(authorizedVersionIds);
   if (!intent.success || !designVersionId || !recomputeVersionId ||
