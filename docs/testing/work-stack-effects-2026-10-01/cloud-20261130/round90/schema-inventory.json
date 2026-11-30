@@ -1,0 +1,108 @@
+{
+  "before": {
+    "sourceSHA": "dc489d935634cd8c16011b1fc384e4bc2d305b2e",
+    "denominator": 200,
+    "runtimeUnique": 85,
+    "runtimeFiles": 105,
+    "schemaCompiles": 29,
+    "states": {
+      "MISSING_RUNTIME_PACKAGE": 115,
+      "COMPILES": 29,
+      "INVALID_MACHINE_SCHEMA": 56
+    },
+    "atLeastOneCompilingSource": 38,
+    "S012": {
+      "stableId": "S012",
+      "state": "INVALID_MACHINE_SCHEMA",
+      "suitePresent": false,
+      "sources": [
+        {
+          "source": "skills/work-research/decision-brief/SKILL.md",
+          "sourceSha256": "f1465774dea6ea9a1d01d1e67da81882567c1c5d5b9d072ab1f165097582b57a",
+          "inputSchemaSha256": "775058a698b2e3f0d6db03a74c3d44a41f443d5322732d8dd7a6b696b59ec04b",
+          "outputSchemaSha256": "768ac4a53f9f3d529b89a1d217188a0325e7abf724790ef2df5b00e0121d570e",
+          "externalSchemaDigests": [],
+          "casesPath": null,
+          "casesSha256": null,
+          "state": "INVALID_MACHINE_SCHEMA",
+          "issues": [
+            "inputSchema: strict mode: unknown keyword: \"summary\"",
+            "outputSchema: strict mode: unknown keyword: \"summary\""
+          ],
+          "samples": {
+            "cases": 0,
+            "inputsValid": 0,
+            "outputsPresent": 0,
+            "outputsValid": 0,
+            "missingOutputSamples": 0,
+            "outputSampleMismatches": [],
+            "issues": []
+          }
+        }
+      ]
+    }
+  },
+  "after": {
+    "sourceSHA": "b122a484582ff187636e4e8013d4fcd616be6f60",
+    "denominator": 200,
+    "runtimeUnique": 85,
+    "runtimeFiles": 106,
+    "schemaCompiles": 29,
+    "states": {
+      "MISSING_RUNTIME_PACKAGE": 115,
+      "COMPILES": 29,
+      "INVALID_MACHINE_SCHEMA": 56
+    },
+    "atLeastOneCompilingSource": 39,
+    "S012": {
+      "stableId": "S012",
+      "state": "INVALID_MACHINE_SCHEMA",
+      "suitePresent": false,
+      "sources": [
+        {
+          "source": "skills/work-decision-screen-candidate/decision-brief/SKILL.md",
+          "sourceSha256": "595a280aa5daa153fb8a71d0adfd8bcdfd375700eba4150c4d4173a7619b73ac",
+          "inputSchemaSha256": "7068555ec1d5c821a2b6e5a4550db4aff3269df05d5475319acd41f22984e0bd",
+          "outputSchemaSha256": "f1534fb0647bac14a03447079bcd9d1a9dbe373d34c6cf1cff1b7c549bad5873",
+          "externalSchemaDigests": [],
+          "casesPath": null,
+          "casesSha256": null,
+          "state": "COMPILES",
+          "issues": [],
+          "samples": {
+            "cases": 0,
+            "inputsValid": 0,
+            "outputsPresent": 0,
+            "outputsValid": 0,
+            "missingOutputSamples": 0,
+            "outputSampleMismatches": [],
+            "issues": []
+          }
+        },
+        {
+          "source": "skills/work-research/decision-brief/SKILL.md",
+          "sourceSha256": "f1465774dea6ea9a1d01d1e67da81882567c1c5d5b9d072ab1f165097582b57a",
+          "inputSchemaSha256": "775058a698b2e3f0d6db03a74c3d44a41f443d5322732d8dd7a6b696b59ec04b",
+          "outputSchemaSha256": "768ac4a53f9f3d529b89a1d217188a0325e7abf724790ef2df5b00e0121d570e",
+          "externalSchemaDigests": [],
+          "casesPath": null,
+          "casesSha256": null,
+          "state": "INVALID_MACHINE_SCHEMA",
+          "issues": [
+            "inputSchema: strict mode: unknown keyword: \"summary\"",
+            "outputSchema: strict mode: unknown keyword: \"summary\""
+          ],
+          "samples": {
+            "cases": 0,
+            "inputsValid": 0,
+            "outputsPresent": 0,
+            "outputsValid": 0,
+            "missingOutputSamples": 0,
+            "outputSampleMismatches": [],
+            "issues": []
+          }
+        }
+      ]
+    }
+  }
+}

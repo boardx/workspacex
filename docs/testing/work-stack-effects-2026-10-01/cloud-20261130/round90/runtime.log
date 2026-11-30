@@ -1,0 +1,48 @@
+[stack-admission] load1=0.92 cores=5 perCore=0.18 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx323t70-7266898f-de8220adf6b2 db=wsx_de8220adf6b2eab4d2cf compose=wsx-de8220adf6b2eab4d2cf pg=20997 redis=21997 api=24997 web=25997 sandbox=26997 model=27997 deep-agent=28997 asr=29997 vision=30997 loopback-sandbox=31997 mail=19997
+ Network wsx-de8220adf6b2eab4d2cf_default  Creating
+ Network wsx-de8220adf6b2eab4d2cf_default  Created
+ Container wsx-de8220adf6b2eab4d2cf-minio-1  Creating
+ Container wsx-de8220adf6b2eab4d2cf-redis-1  Creating
+ Container wsx-de8220adf6b2eab4d2cf-postgres-1  Creating
+ Container wsx-de8220adf6b2eab4d2cf-redis-1  Created
+ Container wsx-de8220adf6b2eab4d2cf-minio-1  Created
+ Container wsx-de8220adf6b2eab4d2cf-postgres-1  Created
+ Container wsx-de8220adf6b2eab4d2cf-postgres-1  Starting
+ Container wsx-de8220adf6b2eab4d2cf-minio-1  Starting
+ Container wsx-de8220adf6b2eab4d2cf-redis-1  Starting
+ Container wsx-de8220adf6b2eab4d2cf-minio-1  Started
+ Container wsx-de8220adf6b2eab4d2cf-postgres-1  Started
+ Container wsx-de8220adf6b2eab4d2cf-redis-1  Started
+ Container wsx-de8220adf6b2eab4d2cf-minio-1  Waiting
+ Container wsx-de8220adf6b2eab4d2cf-redis-1  Waiting
+ Container wsx-de8220adf6b2eab4d2cf-postgres-1  Waiting
+ Container wsx-de8220adf6b2eab4d2cf-minio-1  Healthy
+ Container wsx-de8220adf6b2eab4d2cf-redis-1  Healthy
+ Container wsx-de8220adf6b2eab4d2cf-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_de8220adf6b2eab4d2cf capacity=100 current=6 required=32
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"http exception","traceId":"a994c5e7-5ed5-4413-8508-7b3066f1bda1","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:158:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"d956d7bc-f003-402c-834d-cf46d96c9f36","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:158:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"e12c6b07-22e5-4d3c-8ec1-549fa8c5ba7e","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:158:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+ ✓ tests/files/s012-decision-screen-runtime-candidate.test.ts (4 tests) 44443ms
+
+ Test Files  1 passed (1)
+      Tests  4 passed (4)
+   Start at  09:19:36
+   Duration  48.94s (transform 15.41s, setup 13ms, collect 2.97s, tests 44.44s, environment 0ms, prepare 54ms)
+
+[db-isolation] db=wsx_de8220adf6b2eab4d2cf peak_connections=7
+[timing] bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round90/runtime.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：1m3s
+  清理：1s
+  总计：1m3s

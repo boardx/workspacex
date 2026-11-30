@@ -1,6 +1,6 @@
 # Work Stack 运行效果测试与修复 Backlog
 
-当前执行目标与持续循环见[GOAL-64](#goal-64)，最新云端证据见 [R89](#r89)。早期320实体/60工程角色口径保留为历史记录，不代替原始64角色验收。
+当前执行目标与持续循环见[GOAL-64](#goal-64)，最新云端证据见 [R90](#r90)。早期320实体/60工程角色口径保留为历史记录，不代替原始64角色验收。
 
 关联：[Issue #4862](https://github.com/boardx/workspacex/issues/4862)。统一交付：[PR #4867](https://github.com/boardx/workspacex/pull/4867)。基线 `68e1146c3`。
 
@@ -1662,3 +1662,14 @@ R84 基线 `5bb4a6237`，冻结 `57367bfd15be0f3b1aa94585352b9fd9eb6b5874`。以
 - GOAL-64-200-CHAT 尚未完成。数字人开发 **64/64**，受控正向 **60/64**，正式 **0/64**。Skills 至少一版可编译 **38/200**，正式 **0/200**。本轮只验证 W055 的受控私聊读回切片。
 - 首次浏览器启动退出 1、零用例（loopback 脚本解释器声明被新增导入移到第二行），修复后原 facilitator 夹具 1/1、退出 0。最终验收以普通项目成员重跑为准。Python 首次现有虚拟环境缺 pytest，离线恢复阶段遇到缓存 ABI 不匹配，最终使用系统 Python 3.13 及现有本地缓存实际运行 native dispatch 和 standard context **50/50**，退出 0。Contracts schema **2/2**、Web TypeScript、两个跨语言生成文件检查均退出 0。
 - 最终 `pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash <证据目录>/browser.sh` 在真实 Chromium、Web、API、隔离 PG/MinIO，使用回环模型触发真实工具，**1/1、退出 0**。普通项目成员刷新后读回同一未确认草案及 p50/p90，已升版旧日志的凭证返回 unavailable，项目外成员在自己的私聊使用该凭证也返回 unavailable，直读原会话为 404。API 冻结类型检查退出 0。只验证受控 Chat 读回，未验证真实模型选择、正式资格或 W055 的 H1。 [读回回执](cloud-20261130/round89/browser-readback.json) · [截图](cloud-20261130/round89/private-process-map.png) · [Trace](cloud-20261130/round89/trace.zip)
+
+<a id="r90"></a>
+
+## R90 · D001/W009 的 S012 预算硬约束筛选
+
+- 原云端基线 `65e35c93f`，冻结 `b122a4845`。D001/W009 依赖 S012 决策简报初筛，再由 S010 处理风险、S012 第二次调用才可进入 ready。旧 `work-research/decision-brief@1.0.0` 的 Markdown 机器合约因 `summary` 无法编译。保留旧文件，新增 **S012 2.0.0**（`work-decision-screen@0.1.0`），提供自包含机器合约和合成用例的可执行预算筛选。
+- 范围是用户给定的同币种预算硬约束，按最小货币单位整数比较。超过上限的方案出局并保留约束 ID 和合成依据 ID；等于上限通过；缺估算和币种不符显式待补，保留风险先决条件。候选未核证来源、未选方案，W009 完整两阶段、S010 以及正式 Chat 路由未接。W055 负责人确认仍停等。
+- 至少一版合约可编译 **38→39/200（19.5%）**。按全部版本统计仍为 **29/200（14.5%）** 全版本可编译、**56** 含无效旧版、**115** 缺包。S012 2.0.0 G0–G2 通过（无正式套件样本）；G3/G4 缺匹配套件和独立证据，G5 未进入比较。Skills 正式 **0/200**；角色开发 **64/64（100%）**、受控正向 **60/64（93.75%）**、正式 **0/64**，未新增 Chat 验收。
+- `pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash <证据目录>/runtime.sh` 退出 0（4/4）。普通成员经 HTTP 试跑、真实包方法、本地沙箱与隔离 PG/MinIO，受控生成器提供脚本调用。实测 200 万上限、260 万淘汰、同值通过、缺估算/币种错分别保留 unknown、重复 ID 重试后落失败且无文件；三份成功草案均持久化，HTTP 重读一致，另一成员读取为 404。打包检查退出 0，200 项扫描和 S012 正式门禁均退出 1。 [隔离日志](cloud-20261130/round90/runtime.log) · [初筛回执](cloud-20261130/round90/runtime-screened.json) · [需补估算](cloud-20261130/round90/runtime-missing.json) · [币种不符](cloud-20261130/round90/runtime-currency-mismatch.json) · [库存](cloud-20261130/round90/schema-inventory.json) · [门禁](cloud-20261130/round90/gates.json)
+- 下一步是从可信项目来源核对候选估算、固定版本及 claimRef，并以实际 D001/W009 前置产物交接；S010 风险及两阶段资格须按原门槛处理。
+- API TypeScript 退出 0。隔离测试服务已清理。

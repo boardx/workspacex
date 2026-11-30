@@ -1,0 +1,66 @@
+{
+  "versionId": "skill-version-aaa3a08a-3a7d-4a92-8e6f-cc70bbe82746",
+  "methodDigest": "73a7bc64802111fcada8a8eadd7397fe01391558b5d87318f89402052cb4eec5",
+  "asyncTaskId": "tr_5b54267c-f32c-4e91-aa66-478f0ff8206f",
+  "output": {
+    "scope": "budget-screen-only",
+    "status": "needs-framing",
+    "budget": {
+      "constraintId": "budget",
+      "source": "input",
+      "currency": "CNY",
+      "maxMinorUnits": 200000000
+    },
+    "survivors": [
+      {
+        "optionId": "baseline",
+        "constraintSatisfied": true,
+        "claimRef": "claim-baseline"
+      },
+      {
+        "optionId": "option-b",
+        "constraintSatisfied": "unknown",
+        "claimRef": "claim-b"
+      }
+    ],
+    "screenedOut": [
+      {
+        "optionId": "option-c",
+        "reason": "violates-constraint",
+        "constraintId": "budget",
+        "claimRef": "claim-c",
+        "minorUnits": 260000000
+      }
+    ],
+    "openQuestions": [
+      "Provide a CNY cost estimate for option-b."
+    ],
+    "riskHandoff": {
+      "pending": true
+    }
+  },
+  "readback": {
+    "trialRunId": "tr_5b54267c-f32c-4e91-aa66-478f0ff8206f",
+    "status": "succeeded",
+    "trialRun": {
+      "trialRunId": "tr_5b54267c-f32c-4e91-aa66-478f0ff8206f",
+      "versionId": "skill-version-aaa3a08a-3a7d-4a92-8e6f-cc70bbe82746",
+      "input": "{\"syntheticOnly\":true,\"mode\":\"evidence-backed\",\"baselineOptionId\":\"baseline\",\"budget\":{\"constraintId\":\"budget\",\"source\":\"input\",\"currency\":\"CNY\",\"maxMinorUnits\":200000000},\"options\":[{\"optionId\":\"baseline\",\"estimate\":{\"currency\":\"CNY\",\"minorUnits\":120000000,\"claimRef\":\"claim-baseline\"}},{\"optionId\":\"option-b\",\"estimate\":{\"currency\":\"USD\",\"minorUnits\":200000000,\"claimRef\":\"claim-b\"}},{\"optionId\":\"option-c\",\"estimate\":{\"currency\":\"CNY\",\"minorUnits\":260000000,\"claimRef\":\"claim-c\"}}]}",
+      "output": "```run_script\nconst fs = require('node:fs'), path = require('node:path');\nconst method = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/screen.cjs'));\nconst result = method.screen({\"syntheticOnly\":true,\"mode\":\"evidence-backed\",\"baselineOptionId\":\"baseline\",\"budget\":{\"constraintId\":\"budget\",\"source\":\"input\",\"currency\":\"CNY\",\"maxMinorUnits\":200000000},\"options\":[{\"optionId\":\"baseline\",\"estimate\":{\"currency\":\"CNY\",\"minorUnits\":120000000,\"claimRef\":\"claim-baseline\"}},{\"optionId\":\"option-b\",\"estimate\":{\"currency\":\"USD\",\"minorUnits\":200000000,\"claimRef\":\"claim-b\"}},{\"optionId\":\"option-c\",\"estimate\":{\"currency\":\"CNY\",\"minorUnits\":260000000,\"claimRef\":\"claim-c\"}}]});\nfs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'budget-screen.json'), JSON.stringify(result));\n```",
+      "durationMs": 45,
+      "tokens": 0,
+      "hitDataScope": [],
+      "artifacts": [
+        {
+          "name": "budget-screen.json",
+          "mime": "application/octet-stream",
+          "sizeBytes": 552,
+          "objectKey": "skill-trial-runs/tr_5b54267c-f32c-4e91-aa66-478f0ff8206f/budget-screen.json"
+        }
+      ],
+      "attempts": 1
+    },
+    "failure": null
+  },
+  "sha256": "714cbd9d3e16794dcd191833c744300167dbb70cba1465ac4a0d4a0409391c1d"
+}
