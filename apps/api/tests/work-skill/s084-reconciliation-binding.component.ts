@@ -2,7 +2,7 @@ import { deepStrictEqual, equal, ok } from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { test } from "node:test";
-import { BoundMonthEndCloseOutput } from "@repo/contracts/month-end-close-candidate";
+import { BankMonthEndCloseOutput, BoundMonthEndCloseOutput } from "@repo/contracts/month-end-close-candidate";
 import { FinanceLedgerOutput } from "@repo/contracts/data-validation-finance";
 import { executeScript } from "../../../skill-sandbox/src/execute-script";
 import { computeContentHash, versionContentHash } from "../../src/domain/artifact/content-hash";
@@ -13,6 +13,8 @@ import {
   isExactMonthEndCloseSourceCandidate, monthEndCloseTrialScript, prepareMonthEndCloseTrial,
 } from "../../src/application/skill/prepare-month-end-close-trial";
 import type { TrialRunRow } from "../../src/application/skill/trial-run-async-ports";
+import { isExactBankMonthEndCloseCandidate, matchesBankMonthEndCloseOutput, prepareBankMonthEndCloseTrial } from "../../src/application/skill/prepare-bank-month-end-close-trial";
+import { executeQueuedTrialRuns, type ExecuteTrialRunDeps } from "../../src/application/skill/execute-trial-run";
 
 const orgId = toOrgId("synthetic-org");
 const userId = "synthetic-member";
@@ -157,4 +159,85 @@ test("it revalidates underlying authorization and detects corrupt stored bytes",
   const corrupted = await fixture("120");
   corrupted.corrupt();
   equal(await prepareMonthEndCloseTrial(corrupted.deps, actor, JSON.stringify(corrupted.request)), null);
+});
+
+test("0.3.0 worker executes exact scoped bank and finance sources, rejects withdrawal and result substitutions", async () => {
+  const selected = await load("work-month-end-close", "0.3.0", "pinned-s084-0.3.0");
+  ok(isExactBankMonthEndCloseCandidate(selected));
+  equal(isExactBankMonthEndCloseCandidate(close), false);
+  equal(isExactMonthEndCloseSourceCandidate(selected), false);
+  const old = await fixture("120");
+  const accountId = "synthetic-account";
+  const bankFile = (artifactId: string, kind: string) => {
+    const bytes = Buffer.from(JSON.stringify({
+      syntheticOnly: true, kind, accountId, projectId, period, currency: "USD",
+      adjustedBalanceMinor: "9007199254740993", unresolvedCount: 0, anchor: artifactId + "-L1",
+    }));
+    const versionId = artifactId + "-v1";
+    const sha256 = versionContentHash([computeContentHash(bytes)]);
+    return { ref: { artifactId, versionId, sha256 }, result: { bytes, metadata: { artifactId, versionId, contentHash: sha256, sizeBytes: bytes.length } } };
+  };
+  const bank = bankFile("bank", "bank-closing-summary");
+  const ledger = bankFile("cash", "ledger-cash-summary");
+  let withdraw = false;
+  let revokeAfterRun = false;
+  let forge = false;
+  let sandboxRuns = 0;
+  const sources = { readCurrentBytes: async (...args: Parameters<typeof old.deps.sources.readCurrentBytes>) => {
+    const [org, user, project, ref] = args;
+    const file = [bank, ledger].find(value => value.ref.versionId === ref.versionId);
+    if (!file) return old.deps.sources.readCurrentBytes(...args);
+    if (org !== orgId || user !== userId || project !== projectId || ref.expectedSha256 !== file.ref.sha256 ||
+        (withdraw && file === bank)) throw Error("denied");
+    return file.result;
+  } };
+  const request = { ...old.request, compatibility: "S084-finance-with-bank-v1", bankControl: { accountId, bank: bank.ref, ledger: ledger.ref } };
+  const sampleInput = JSON.stringify(request);
+  const policy = { resolveProject: async () => projectId };
+  const prepared = await prepareBankMonthEndCloseTrial({ ...old.deps, sources }, policy, actor, sampleInput);
+  ok(prepared);
+  equal(await prepareBankMonthEndCloseTrial({ ...old.deps, sources }, undefined, actor, sampleInput), null);
+  const saved: { key: string; bytes: Uint8Array }[] = [];
+  const failures: string[] = [];
+  const deps = {
+    projectSources: sources, syntheticTrialProject: policy,
+    runs: { readPinnedSkills: async (org: string, versions: readonly string[]) =>
+      versions[0] === selected.versionId ? [selected] : old.deps.runs.readPinnedSkills(toOrgId(org), versions) },
+    store: { ...old.deps.store, claimQueued: async () => [{ id: "current-trial", actorId: userId, versionId: selected.versionId, sampleInput }],
+      succeed: async () => undefined, fail: async ({ code }: { code: string }) => failures.push(code) },
+    objects: { ...old.deps.objects, putOnce: async (key: string, bytes: Uint8Array) => saved.push({ key, bytes }) },
+    model: { complete: async () => { throw Error("unexpected model fallback"); } },
+    sandbox: { run: async (call: Parameters<typeof executeScript>[0]) => {
+      sandboxRuns++;
+      const result = await executeScript(call);
+      if (revokeAfterRun) withdraw = true;
+      if (!forge) return result;
+      const file = result.files[0]!;
+      const output = JSON.parse(Buffer.from(file.contentBase64, "base64").toString("utf8"));
+      output.checks[1].state = "evidence-ready";
+      const forged = Buffer.from(JSON.stringify(output));
+      return { ...result, files: [{ name: file.name, contentBase64: forged.toString("base64"), sizeBytes: forged.length }] };
+    } },
+    modelProvider: "test", modelId: "off", log: () => undefined,
+  } as unknown as ExecuteTrialRunDeps;
+  await executeQueuedTrialRuns(deps, { orgId });
+  equal(sandboxRuns, 1);
+  equal(saved.length, 1);
+  equal(saved[0]!.key, "skill-trial-runs/current-trial/month-end-checklist-draft.json");
+  const bytes = Buffer.from(saved[0]!.bytes);
+  const output = BankMonthEndCloseOutput.parse(JSON.parse(bytes.toString()));
+  deepStrictEqual(output.checks.map(item => item.state), ["evidence-ready", "missing", "missing", "missing"]);
+  equal(output.requiresHumanDecision, true);
+  ok(matchesBankMonthEndCloseOutput(prepared, [{ name: "month-end-checklist-draft.json", sizeBytes: bytes.length, contentBase64: bytes.toString("base64") }]));
+
+  saved.length = 0;
+  forge = true;
+  await executeQueuedTrialRuns(deps, { orgId });
+  equal(saved.length, 0);
+  deepStrictEqual(failures, ["SCRIPT_FAILED_AFTER_RETRIES"]);
+  forge = false;
+  revokeAfterRun = true;
+  await executeQueuedTrialRuns(deps, { orgId });
+  equal(saved.length, 0);
+  deepStrictEqual(failures, ["SCRIPT_FAILED_AFTER_RETRIES", "DEPENDENCY_UNAVAILABLE"]);
 });

@@ -68,6 +68,7 @@ import { isExactOperatingForecastSourceCandidate, operatingForecastTrialScript, 
 import { budgetPlanningTrialScript, isExactBudgetPlanningSourceCandidate, prepareBudgetPlanningTrial } from "./prepare-budget-planning-trial";
 import { isExactJournalEntrySourceCandidate, journalEntryTrialScript, prepareJournalEntryTrial } from "./prepare-journal-entry-trial";
 import { cashFlowForecastTrialScript, isExactCashFlowForecastSourceCandidate, prepareCashFlowForecastTrial } from "./prepare-cash-flow-forecast-trial";
+import { bankMonthEndCloseTrialScript, isExactBankMonthEndCloseCandidate, matchesBankMonthEndCloseOutput, prepareBankMonthEndCloseTrial } from "./prepare-bank-month-end-close-trial";
 import { isExactMonthEndCloseSourceCandidate, monthEndCloseTrialScript, prepareMonthEndCloseTrial } from "./prepare-month-end-close-trial";
 import { financeLedgerTrialScript, isExactFinanceLedgerCandidate, prepareFinanceLedgerTrial } from "./prepare-data-validation-finance-trial";
 import { isExactVarianceAnalysisSourceCandidate, prepareVarianceAnalysisTrial, varianceAnalysisTrialScript } from "./prepare-variance-analysis-trial";
@@ -309,6 +310,7 @@ async function runOnce(
   const auditEvidenceCandidate = auditEvidenceProfile(skill);
   const varianceCandidate = isExactVarianceAnalysisSourceCandidate(skill);
   const financeLedgerCandidate = isExactFinanceLedgerCandidate(skill);
+  const bankMonthEndCloseCandidate = isExactBankMonthEndCloseCandidate(skill);
   const monthEndCloseCandidate = isExactMonthEndCloseSourceCandidate(skill);
   const cashFlowForecastCandidate = isExactCashFlowForecastSourceCandidate(skill);
   const journalEntryCandidate = isExactJournalEntrySourceCandidate(skill);
@@ -368,7 +370,7 @@ async function runOnce(
   const peopleAnalyticsCandidate = isExactPeopleAnalyticsCandidate(skill);
   const renewalRadarCandidate = isExactRenewalRadarCandidate(skill);
   const accountHealthCandidate = isExactAccountHealthCandidate(skill);
-  const boundCandidate = proposalQuoteCandidate || s071SourceCandidate || s069SourceCandidate || businessModelCandidate || s074SourceCandidate || competitiveAnalysisCandidate || s073SourceCandidate || s061SourceCandidate || s065SourceCandidate || s070SourceCandidate || s162SourceCandidate || s068Candidate || s064Candidate || s029Candidate || s028Candidate || s027Candidate || s030Candidate || evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || dispositionCandidate || knowledgeCaptureCandidate || sopCandidate || preliminaryBriefCandidate || scenarioCandidate || strategyReviewCandidate || decisionLogReviewCandidate || okrAlignmentCandidate || deadlineCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate || dashboardDesignCandidate || metricDefinitionCandidate || dpaReviewCandidate || legalResearchCandidate || architectureDesignCandidate || dataStoryEvidenceCandidate || regulatoryMonitoringCandidate || systemDesignCandidate || performanceAnalysisCandidate || technicalDocumentationCandidate || codeReviewEvidenceCandidate || functionalTriageCandidate || deployChecklistCandidate || automationDesignCandidate || connectorDocumentationCandidate || regulatoryGapAnalysisCandidate || policyMonitoringCandidate || policyDraftingCandidate || complianceCheckCandidate || matterManagementCandidate || matterUpdateCandidate || renewalTrackingCandidate || escalationRoutingCandidate || legalChronologyCandidate || internalInvestigationCandidate || privacyImpactAssessmentCandidate || aiImpactAssessmentCandidate || aiVendorReviewCandidate || recruitingPipelineCandidate || peopleAnalyticsCandidate || renewalRadarCandidate || accountHealthCandidate;
+  const boundCandidate = proposalQuoteCandidate || s071SourceCandidate || s069SourceCandidate || businessModelCandidate || s074SourceCandidate || competitiveAnalysisCandidate || s073SourceCandidate || s061SourceCandidate || s065SourceCandidate || s070SourceCandidate || s162SourceCandidate || s068Candidate || s064Candidate || s029Candidate || s028Candidate || s027Candidate || s030Candidate || evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || dispositionCandidate || knowledgeCaptureCandidate || sopCandidate || preliminaryBriefCandidate || scenarioCandidate || strategyReviewCandidate || decisionLogReviewCandidate || okrAlignmentCandidate || deadlineCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || bankMonthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate || dashboardDesignCandidate || metricDefinitionCandidate || dpaReviewCandidate || legalResearchCandidate || architectureDesignCandidate || dataStoryEvidenceCandidate || regulatoryMonitoringCandidate || systemDesignCandidate || performanceAnalysisCandidate || technicalDocumentationCandidate || codeReviewEvidenceCandidate || functionalTriageCandidate || deployChecklistCandidate || automationDesignCandidate || connectorDocumentationCandidate || regulatoryGapAnalysisCandidate || policyMonitoringCandidate || policyDraftingCandidate || complianceCheckCandidate || matterManagementCandidate || matterUpdateCandidate || renewalTrackingCandidate || escalationRoutingCandidate || legalChronologyCandidate || internalInvestigationCandidate || privacyImpactAssessmentCandidate || aiImpactAssessmentCandidate || aiVendorReviewCandidate || recruitingPipelineCandidate || peopleAnalyticsCandidate || renewalRadarCandidate || accountHealthCandidate;
   const actor = { orgId, userId: run.actorId };
   let auditEvidenceInput: Awaited<ReturnType<typeof prepareAuditEvidenceTrial>> = null;
   let captureInput: Awaited<ReturnType<typeof prepareSyntheticKnowledgeCaptureTrial>> = null;
@@ -393,7 +395,8 @@ async function runOnce(
     s136: Awaited<ReturnType<typeof preparePeopleAnalyticsTrial>>;
     s033: Awaited<ReturnType<typeof prepareRenewalRadarTrial>>;
     s035: Awaited<ReturnType<typeof prepareAccountHealthTrial>>;
-  } = { s162: null, s070: null, s065: null, s118: null, s124: null, s125: null, s126: null, s131: null, s136: null, s033: null, s035: null };
+    s084: Awaited<ReturnType<typeof prepareBankMonthEndCloseTrial>>;
+  } = { s162: null, s070: null, s065: null, s118: null, s124: null, s125: null, s126: null, s131: null, s136: null, s033: null, s035: null, s084: null };
   let scenarioInput: Awaited<ReturnType<typeof prepareScenarioAnalysisTrial>> = null;
   let strategyReviewInput: Awaited<ReturnType<typeof prepareStrategyReviewTrial>> = null;
   let legalChronologyInput: Awaited<ReturnType<typeof prepareLegalChronologyTrial>> = null;
@@ -568,6 +571,12 @@ async function runOnce(
     if (sources && financeLedgerCandidate) {
       const input = await prepareFinanceLedgerTrial(sources, actor, run.sampleInput);
       if (input) return financeLedgerTrialScript(input);
+    }
+    if (sources && bankMonthEndCloseCandidate) {
+      revalidated.s084 = await prepareBankMonthEndCloseTrial(
+        { sources, store: deps.store, runs: deps.runs, objects: deps.objects }, deps.syntheticTrialProject, actor, run.sampleInput,
+      );
+      if (revalidated.s084) return bankMonthEndCloseTrialScript(revalidated.s084);
     }
     if (sources && monthEndCloseCandidate) {
       const input = await prepareMonthEndCloseTrial({ sources, store: deps.store, runs: deps.runs, objects: deps.objects }, actor, run.sampleInput);
@@ -942,6 +951,9 @@ async function runOnce(
   if (accountHealthCandidate && (!revalidated.s035 ||
       !matchesAccountHealthDraft(revalidated.s035, loop.files))) {
     throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "Account health did not preserve the authorized trial inputs", loop.attempts);
+  }
+  if (bankMonthEndCloseCandidate && (!revalidated.s084 || !matchesBankMonthEndCloseOutput(revalidated.s084, loop.files))) {
+    throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "Monthly close draft did not preserve authorized controls", loop.attempts);
   }
   const artifacts = await storeArtifacts(deps, run.id, loop.files);
 
