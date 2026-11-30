@@ -56,7 +56,7 @@ import { isExactDashboardDesignSourceCandidate, prepareDashboardDesignTrial } fr
 import { isExactMetricDefinitionSourceCandidate, prepareMetricDefinitionTrial } from "../../application/skill/prepare-metric-definition-trial";
 import { isExactVendorAgreementReviewCandidate, prepareVendorAgreementReviewTrial } from "../../application/skill/prepare-vendor-agreement-review-trial";
 import { isExactMatterIntakeCandidate, prepareMatterIntakeTrial } from "../../application/skill/prepare-matter-intake-trial";
-import { isExactKnowledgeCaptureCandidate, prepareSyntheticKnowledgeCaptureTrial } from "../../application/skill/prepare-knowledge-capture-trial";
+import { isExactKnowledgeCaptureCandidate, mayReadKnowledgeCaptureTrial, prepareSyntheticKnowledgeCaptureTrial } from "../../application/skill/prepare-knowledge-capture-trial";
 import { isExactNdaReviewCandidate, prepareNdaReviewTrial } from "../../application/skill/prepare-nda-review-trial";
 import { isExactContractReviewCandidate, prepareContractReviewTrial } from "../../application/skill/prepare-contract-review-trial";
 import { SYNTHETIC_TRIAL_PROJECT, type SyntheticTrialProject } from "../../application/skill/synthetic-trial-project";
@@ -580,11 +580,18 @@ export class SkillTrialRunController {
     @Param("trialRunId") trialRunId: string,
   ) {
     assertPrincipal(principal);
+    const actor = { orgId: toOrgId(principal.orgId), userId: principal.userId };
     const row = await readTrialRun(
       { store: this.store },
-      { orgId: toOrgId(principal.orgId), actorId: principal.userId, trialRunId },
+      { orgId: actor.orgId, actorId: actor.userId, trialRunId },
     );
-    if (row === null) throw new NotFoundException();
+    if (row === null || !await mayReadKnowledgeCaptureTrial({
+      sources: this.projectSources,
+      artifacts: this.knowledgeCaptureArtifacts,
+      policy: this.syntheticTrialProject,
+      now: () => new Date(),
+      readPinnedSkills: (org, ids) => this.runs.readPinnedSkills(org, ids),
+    }, actor, row)) throw new NotFoundException();
     return C.operations.getTrialRun.out.parse(toResponse(row));
   }
 }

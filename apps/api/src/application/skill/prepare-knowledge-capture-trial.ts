@@ -71,6 +71,35 @@ export async function prepareSyntheticKnowledgeCaptureTrial(
   return scoped ? prepareKnowledgeCaptureTrial(deps, scoped, sampleInput) : null;
 }
 
+/** Safe run-state polling remains available; successful source-backed drafts
+ * require their original read authorization on every response. */
+export async function mayReadKnowledgeCaptureTrial(
+  deps: Partial<Parameters<typeof prepareKnowledgeCaptureTrial>[0]> & {
+    policy?: SyntheticTrialProject;
+    readPinnedSkills: (orgId: OrgId, versionIds: string[]) => Promise<readonly PinnedSkillContent[]>;
+  },
+  actor: { orgId: OrgId; userId: string },
+  row: { status: string; versionId: string; sampleInput: string; artifacts: readonly { name: string }[] },
+): Promise<boolean> {
+  if (row.status !== "succeeded") return true;
+  // The compatibility marker alone is caller input. Limit the special read
+  // policy to results that declare this exact source-backed output as well.
+  if (!row.artifacts.some(artifact => artifact.name === draftFile)) return true;
+  let request: unknown;
+  try { request = JSON.parse(row.sampleInput); } catch { return true; }
+  if (!KnowledgeCaptureSourceRequest.safeParse(request).success) return true;
+
+  try {
+    const [skill, ...extra] = await deps.readPinnedSkills(actor.orgId, [row.versionId]);
+    if (!skill || extra.length || skill.versionId !== row.versionId || !isExactKnowledgeCaptureCandidate(skill) ||
+        !deps.sources || !deps.artifacts || !deps.now) return false;
+    return (await prepareSyntheticKnowledgeCaptureTrial(deps.policy,
+      { sources: deps.sources, artifacts: deps.artifacts, now: deps.now }, actor, row.sampleInput)) !== null;
+  } catch {
+    return false;
+  }
+}
+
 const draftFile = "knowledge-capture-draft.json";
 
 export function knowledgeCaptureTrialScript(input: z.infer<typeof KnowledgeCaptureCandidateInput>): string {
