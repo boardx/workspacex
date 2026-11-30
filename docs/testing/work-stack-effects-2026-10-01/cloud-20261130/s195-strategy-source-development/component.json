@@ -1,0 +1,213 @@
+{
+  "stableId": "S195",
+  "version": "1.0.1",
+  "versionDigest": "sha256:7cc7cd1c28c75c3de3b2e8f80ff1d5b6790f3600b05bca81fdfcc4b0653fa8ac",
+  "scope": "exact synthetic structured source and local package only",
+  "independentReview": false,
+  "formalGateDecision": null,
+  "records": [
+    {
+      "id": "two-visible-dimensions",
+      "exitCode": 0,
+      "output": {
+        "ok": true,
+        "status": "draft",
+        "sensitivity": "exec-confidential",
+        "source": {
+          "artifactId": "strategy",
+          "versionId": "strategy-v1",
+          "sha256": "bd2cc764a7723f8db1d923084c040a44e2fc8b5d7100a7bf7eb67585c56f7ed0"
+        },
+        "allocations": {
+          "budget": {
+            "artifactId": "budget",
+            "versionId": "budget-v1",
+            "sha256": "92ca301214ffcbb887fba7b92f5ac72371b0ec19ac3d5615a8db3501b0a4ec11"
+          },
+          "headcount": {
+            "artifactId": "headcount",
+            "versionId": "headcount-v1",
+            "sha256": "fb9dbd01c9cd61da821eba43ea778a66b06b69dca6ce7f5952855a48f88a6fd4"
+          }
+        },
+        "horizon": {
+          "start": "2027-01-01",
+          "end": "2027-12-31"
+        },
+        "kernel": {
+          "diagnosis": {
+            "state": "present",
+            "anchor": "section:diagnosis"
+          },
+          "guidingPolicy": {
+            "state": "weak",
+            "anchor": "section:policy",
+            "explicitTradeoffs": []
+          },
+          "coherentActions": {
+            "state": "missing",
+            "anchor": null
+          }
+        },
+        "statedVsRevealed": [
+          {
+            "priorityId": "declared",
+            "anchor": "section:priority-a",
+            "minimumShareBps": 4000,
+            "budgetShare": 0.3,
+            "headcountShare": 0.2,
+            "gap": "under-resourced"
+          }
+        ],
+        "undeclaredAllocation": [
+          {
+            "priorityId": "undeclared",
+            "budgetShare": 0.7,
+            "headcountShare": 0.8
+          }
+        ],
+        "betHygiene": [
+          {
+            "betId": "retention",
+            "missing": [
+              "killCriterion",
+              "reviewDate"
+            ]
+          }
+        ],
+        "limitations": [
+          "synthetic-input-only",
+          "allocation-comparison-requires-two-visible-dimensions"
+        ]
+      }
+    },
+    {
+      "id": "headcount-not-visible",
+      "exitCode": 0,
+      "output": {
+        "ok": true,
+        "status": "draft",
+        "sensitivity": "exec-confidential",
+        "source": {
+          "artifactId": "strategy",
+          "versionId": "strategy-v1",
+          "sha256": "bd2cc764a7723f8db1d923084c040a44e2fc8b5d7100a7bf7eb67585c56f7ed0"
+        },
+        "allocations": {
+          "budget": {
+            "artifactId": "budget",
+            "versionId": "budget-v1",
+            "sha256": "92ca301214ffcbb887fba7b92f5ac72371b0ec19ac3d5615a8db3501b0a4ec11"
+          }
+        },
+        "horizon": {
+          "start": "2027-01-01",
+          "end": "2027-12-31"
+        },
+        "kernel": {
+          "diagnosis": {
+            "state": "present",
+            "anchor": "section:diagnosis"
+          },
+          "guidingPolicy": {
+            "state": "weak",
+            "anchor": "section:policy",
+            "explicitTradeoffs": []
+          },
+          "coherentActions": {
+            "state": "missing",
+            "anchor": null
+          }
+        },
+        "statedVsRevealed": [
+          {
+            "priorityId": "declared",
+            "anchor": "section:priority-a",
+            "minimumShareBps": 4000,
+            "budgetShare": 0.3,
+            "headcountShare": "not-visible",
+            "gap": "cannot-assess"
+          }
+        ],
+        "undeclaredAllocation": [
+          {
+            "priorityId": "undeclared",
+            "budgetShare": 0.7,
+            "headcountShare": "not-visible"
+          }
+        ],
+        "betHygiene": [
+          {
+            "betId": "retention",
+            "missing": [
+              "killCriterion",
+              "reviewDate"
+            ]
+          }
+        ],
+        "limitations": [
+          "synthetic-input-only",
+          "allocation-comparison-requires-two-visible-dimensions"
+        ]
+      }
+    },
+    {
+      "id": "no-allocation-visible",
+      "exitCode": 0,
+      "output": {
+        "ok": true,
+        "status": "draft",
+        "sensitivity": "exec-confidential",
+        "source": {
+          "artifactId": "strategy",
+          "versionId": "strategy-v1",
+          "sha256": "bd2cc764a7723f8db1d923084c040a44e2fc8b5d7100a7bf7eb67585c56f7ed0"
+        },
+        "allocations": {},
+        "horizon": {
+          "start": "2027-01-01",
+          "end": "2027-12-31"
+        },
+        "kernel": {
+          "diagnosis": {
+            "state": "present",
+            "anchor": "section:diagnosis"
+          },
+          "guidingPolicy": {
+            "state": "weak",
+            "anchor": "section:policy",
+            "explicitTradeoffs": []
+          },
+          "coherentActions": {
+            "state": "missing",
+            "anchor": null
+          }
+        },
+        "statedVsRevealed": [
+          {
+            "priorityId": "declared",
+            "anchor": "section:priority-a",
+            "minimumShareBps": 4000,
+            "budgetShare": "not-visible",
+            "headcountShare": "not-visible",
+            "gap": "cannot-assess"
+          }
+        ],
+        "undeclaredAllocation": [],
+        "betHygiene": [
+          {
+            "betId": "retention",
+            "missing": [
+              "killCriterion",
+              "reviewDate"
+            ]
+          }
+        ],
+        "limitations": [
+          "synthetic-input-only",
+          "allocation-comparison-requires-two-visible-dimensions"
+        ]
+      }
+    }
+  ]
+}
