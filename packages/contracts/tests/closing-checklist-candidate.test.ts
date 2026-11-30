@@ -47,7 +47,7 @@ describe("S122 closing document candidate", () => {
   it("checks exact records in both phases and preserves review-only status", () => {
     const result = run(fixture());
     expect(result.phases.map(phase => phase.status)).toEqual(["ready-for-document-review", "ready-for-document-review"]);
-    expect(result.phases[0].items[0].matchingReceipts).toEqual([baseReceipt]);
+    expect(result.phases[0]?.items[0]?.matchingReceipts).toEqual([baseReceipt]);
     expect(result.riskFlags).toContain("no-transaction-clearance");
     expect(result.humanReviewRequired).toBe(true);
     expect(ClosingChecklistCandidateOutput.safeParse({ ...result, transactionApproved: true }).success).toBe(false);
@@ -59,7 +59,7 @@ describe("S122 closing document candidate", () => {
     input.receipts.push({ ...baseReceipt, receiptId: "r-wrong-kind", kind: "review-note" });
     const result = run(input);
     expect(result.phases.map(phase => phase.status)).toEqual(["required-evidence-held", "prior-phase-held"]);
-    expect(result.phases[0].items[0]).toMatchObject({
+    expect(result.phases[0]?.items[0]).toMatchObject({
       status: "exact-record-missing", matchingReceipts: [], staleOrMismatchedReceiptIds: ["r-copy", "r-wrong-kind"],
     });
   });
@@ -68,19 +68,19 @@ describe("S122 closing document candidate", () => {
     const input = fixture();
     input.requirements.push({ ...baseItem, itemId: "optional-note", required: false });
     const result = run(input);
-    expect(result.phases[0].items[1].status).toBe("exact-record-missing");
-    expect(result.phases[1].status).toBe("ready-for-document-review");
+    expect(result.phases[0]?.items[1]?.status).toBe("exact-record-missing");
+    expect(result.phases[1]?.status).toBe("ready-for-document-review");
   });
 
   it("distinguishes pending review, conflicting receipts and an unknown owner", () => {
     const input = fixture();
     input.receipts[0] = { ...baseReceipt, status: "pending-review" };
-    expect(run(input).phases[0].items[0].status).toBe("pending-review");
+    expect(run(input).phases[0]?.items[0]?.status).toBe("pending-review");
     input.receipts.push({ ...baseReceipt, receiptId: "r-alternate" });
-    expect(run(input).phases[0].items[0].status).toBe("conflicting-exact-records");
+    expect(run(input).phases[0]?.items[0]?.status).toBe("conflicting-exact-records");
     input.receipts[0] = baseReceipt;
     input.requirements[0] = { ...baseItem, ownerRef: null };
-    expect(run(input).phases[0].items[0].status).toBe("owner-unknown");
+    expect(run(input).phases[0]?.items[0]?.status).toBe("owner-unknown");
   });
 
   it("rejects other workspaces, unknown item IDs, duplicates and non-synthetic input", () => {
