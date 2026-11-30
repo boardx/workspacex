@@ -1,3 +1,4 @@
+import { isExactDecisionScreenSourceCandidate, prepareDecisionScreenTrial } from "../../application/skill/prepare-decision-screen-trial";
 import { isExactProcessMapSourceCandidate, prepareProcessMapTrial } from "../../application/skill/prepare-process-map-trial";
 import { isExactSupportReplyCandidate, prepareSupportReplyTrial } from "../../application/skill/prepare-support-reply-trial";
 import { isExactSynthesisGapCandidate, prepareSynthesisGapTrial } from "../../application/skill/prepare-synthesis-gap-trial";
@@ -108,6 +109,10 @@ export class SkillTrialRunController {
         }
         if (skill && isExactProcessMapSourceCandidate(skill) &&
             !await prepareProcessMapTrial(this.projectSources, { orgId, userId: principal.userId }, body.sampleInput)) {
+          throw new NotFoundException();
+        }
+        if (skill && isExactDecisionScreenSourceCandidate(skill) &&
+            !await prepareDecisionScreenTrial(this.projectSources, { orgId, userId: principal.userId }, body.sampleInput)) {
           throw new NotFoundException();
         }
         if (skill && isExactSupportReplyCandidate(skill) &&

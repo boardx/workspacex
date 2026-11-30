@@ -30,3 +30,18 @@ export const SyntheticDecisionScreenOutput = z.object({
   openQuestions: z.array(z.string()),
   riskHandoff: z.object({ pending: z.literal(true) }).strict(),
 }).strict();
+
+const DecisionSourceLocator = z.object({
+  versionId: id, sha256: z.string().regex(/^[0-9a-f]{64}$/),
+}).strict();
+
+export const DecisionScreenSourceTrialRequest = z.object({
+  compatibility: z.literal("S012-project-budget-v1"),
+  projectId: id,
+  source: DecisionSourceLocator,
+}).strict();
+
+const BoundDecisionSource = DecisionSourceLocator.extend({ projectId: id, artifactId: id });
+
+export const BoundDecisionScreenInput = SyntheticDecisionScreenInput.extend({ source: BoundDecisionSource });
+export const BoundDecisionScreenOutput = SyntheticDecisionScreenOutput.extend({ source: BoundDecisionSource });
