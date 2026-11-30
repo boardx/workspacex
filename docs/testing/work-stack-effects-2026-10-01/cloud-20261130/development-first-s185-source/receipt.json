@@ -1,0 +1,63 @@
+{
+  "subject": "0.2.0",
+  "output": {
+    "scope": "synthetic-automation-governance-draft",
+    "proposalSha256": "0709dd905c091074081d0bff60161d93829c8c728604108d9835dcc36bda62bd",
+    "steps": [
+      {
+        "stepId": "review",
+        "intent": "request-human-review",
+        "ownerRole": "owner",
+        "evidenceRef": "note",
+        "decision": {
+          "decisionId": "d1",
+          "proposalSha256": "0709dd905c091074081d0bff60161d93829c8c728604108d9835dcc36bda62bd",
+          "evidenceRef": "decision-note",
+          "reviewerRole": "reviewer"
+        },
+        "reviewRequired": true,
+        "blockers": []
+      },
+      {
+        "stepId": "propose",
+        "intent": "propose-external-effect",
+        "ownerRole": "owner",
+        "evidenceRef": "note",
+        "decision": {
+          "decisionId": "d2",
+          "proposalSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "evidenceRef": "stale-note",
+          "reviewerRole": "owner"
+        },
+        "reviewRequired": true,
+        "blockers": [
+          "stale-decision-reference",
+          "reviewer-conflicts-with-owner"
+        ]
+      }
+    ],
+    "status": "needs-resolution",
+    "humanDecisionRequired": true,
+    "sources": {
+      "projectId": "synthetic-governance-project",
+      "outline": {
+        "versionId": "outline-version",
+        "sha256": "0709dd905c091074081d0bff60161d93829c8c728604108d9835dcc36bda62bd",
+        "artifactId": "outline-artifact"
+      },
+      "decisions": [
+        {
+          "versionId": "current-decision-version",
+          "sha256": "ca2842fda98848eba9372828923d1384e5749da8d16dd4523286a201ae87fbe8",
+          "artifactId": "current-decision-artifact"
+        },
+        {
+          "versionId": "stale-decision-version",
+          "sha256": "9ac57f9b7abe3f4546d4600d1a9b22def1399f614b0b7d0ceebb500ac5211a74",
+          "artifactId": "stale-decision-artifact"
+        }
+      ]
+    }
+  },
+  "sha256": "4734da7ffcc827df87e1424f8615e6d1b7c1eb03ada165c4077a643b0516ec11"
+}

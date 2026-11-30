@@ -27,3 +27,23 @@ export const AutomationDesignOutput = z.object({
   status: z.enum(["ready-for-human-review", "needs-resolution"]),
   humanDecisionRequired: z.literal(true),
 }).strict();
+
+const coordinateId = z.string().min(1).max(160);
+const sourceRef = z.object({ versionId: coordinateId, sha256: sha }).strict();
+export const AutomationDesignSourceRequest = z.object({
+  compatibility: z.literal("S185-project-governance-outline-v1"),
+  projectId: coordinateId,
+  outline: sourceRef,
+  decisions: z.array(sourceRef).max(20),
+}).strict();
+export const AutomationOutlineSource = z.object({
+  syntheticOnly: z.literal(true), kind: z.literal("outline"),
+  steps: z.array(step.omit({ decision: true }).extend({ decisionId: id.nullable() })).min(1).max(20),
+}).strict();
+export const AutomationDecisionSource = decision.extend({
+  syntheticOnly: z.literal(true), kind: z.literal("decision-reference"),
+});
+const source = sourceRef.extend({ artifactId: coordinateId });
+const sources = z.object({ projectId: coordinateId, outline: source, decisions: z.array(source).max(20) }).strict();
+export const BoundAutomationDesignInput = AutomationDesignInput.extend({ sources });
+export const BoundAutomationDesignOutput = AutomationDesignOutput.extend({ sources });
