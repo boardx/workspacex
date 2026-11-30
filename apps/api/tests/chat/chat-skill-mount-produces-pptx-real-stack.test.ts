@@ -744,3 +744,53 @@ it("ordinary member mounts S158 through HTTP and reads its Chat validation attac
     expect.objectContaining({ filename: "s158.json", storage_ref: file!.objectKey }),
   ]));
 });
+
+it("continues the original Chat after rejecting its pending attachment in another thread", async () => {
+  const otherThread = randomUUID();
+  await addChatThread({
+    orgId: ORG, id: otherThread, projectId: PROJECT, visibilityScope: "plenary", createdBy: ACTOR,
+  });
+  const source = `${BASE}/chat/threads/${THREAD}`;
+  const other = `${BASE}/chat/threads/${otherThread}`;
+  const send = (url: string, text: string, attachmentIds: string[] = []) => fetch(`${url}/messages`, {
+    method: "POST", headers: principal(),
+    body: JSON.stringify({ clientMessageId: randomUUID(), agentId: AGENT, text, attachmentIds }),
+  });
+  replyQueue("Synthetic first reply");
+  const first = await postMessage("Start the review.");
+  await tick();
+  expect((await readRunRow(first)).status).toBe("succeeded");
+
+  const content = "Synthetic saved observation: 18";
+  const form = new FormData();
+  form.set("file", new Blob([content], { type: "text/plain" }), "observation.txt");
+  const upload = await fetch(`${source}/attachments`, {
+    method: "POST", headers: { "x-kernel-test-principal": principal()["x-kernel-test-principal"] }, body: form,
+  });
+  expect(upload.status, await upload.clone().text()).toBe(201);
+  const { id } = await upload.json() as { id: string };
+
+  expect((await fetch(`${other}/messages`, { headers: principal() })).status).toBe(200);
+  const rejected = await send(other, "Continue the review here.", [id]);
+  expect(rejected.status).toBe(422);
+  expect(await rejected.json()).toMatchObject({ reasonCode: "ATTACHMENT_NOT_PENDING" });
+  expect(await asApp(ORG, async client => (await client.query(
+    "SELECT count(*)::int AS count FROM agent_runs WHERE org_id=$1 AND thread_id=$2", [ORG, otherThread],
+  )).rows[0]?.count)).toBe(0);
+
+  replyQueue("Synthetic continuation reply");
+  const resumed = await send(source, "Continue the review with the observation.", [id]);
+  expect(resumed.status, await resumed.clone().text()).toBe(202);
+  const { message, agentRunId } = await resumed.json() as { message: { id: string }; agentRunId: string };
+  await tick();
+  expect((await readRunRow(agentRunId)).status).toBe("succeeded");
+  expect(await readAssistantBody(agentRunId)).toEqual([
+    expect.objectContaining({ body: "Synthetic continuation reply" }),
+  ]);
+  expect(await readAttachments(message.id)).toEqual([
+    expect.objectContaining({ filename: "observation.txt" }),
+  ]);
+  const bytes = await fetch(`${source}/attachments/${id}/content`, { headers: principal() });
+  expect(bytes.status).toBe(200);
+  expect(await bytes.text()).toBe(content);
+});
