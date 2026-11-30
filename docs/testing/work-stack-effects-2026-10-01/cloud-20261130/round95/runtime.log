@@ -1,0 +1,51 @@
+[stack-admission] load1=0.33 cores=5 perCore=0.07 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx32yrok-e25611bb-21be7abf7ce3 db=wsx_21be7abf7ce3b904fa6a compose=wsx-21be7abf7ce3b904fa6a pg=20391 redis=21391 api=24391 web=25391 sandbox=26391 model=27391 deep-agent=28391 asr=29391 vision=30391 loopback-sandbox=31391 mail=19391
+ Network wsx-21be7abf7ce3b904fa6a_default  Creating
+ Network wsx-21be7abf7ce3b904fa6a_default  Created
+ Container wsx-21be7abf7ce3b904fa6a-minio-1  Creating
+ Container wsx-21be7abf7ce3b904fa6a-redis-1  Creating
+ Container wsx-21be7abf7ce3b904fa6a-postgres-1  Creating
+ Container wsx-21be7abf7ce3b904fa6a-redis-1  Created
+ Container wsx-21be7abf7ce3b904fa6a-minio-1  Created
+ Container wsx-21be7abf7ce3b904fa6a-postgres-1  Created
+ Container wsx-21be7abf7ce3b904fa6a-redis-1  Starting
+ Container wsx-21be7abf7ce3b904fa6a-minio-1  Starting
+ Container wsx-21be7abf7ce3b904fa6a-postgres-1  Starting
+ Container wsx-21be7abf7ce3b904fa6a-postgres-1  Started
+ Container wsx-21be7abf7ce3b904fa6a-minio-1  Started
+ Container wsx-21be7abf7ce3b904fa6a-redis-1  Started
+ Container wsx-21be7abf7ce3b904fa6a-postgres-1  Waiting
+ Container wsx-21be7abf7ce3b904fa6a-minio-1  Waiting
+ Container wsx-21be7abf7ce3b904fa6a-redis-1  Waiting
+ Container wsx-21be7abf7ce3b904fa6a-redis-1  Healthy
+ Container wsx-21be7abf7ce3b904fa6a-minio-1  Healthy
+ Container wsx-21be7abf7ce3b904fa6a-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_21be7abf7ce3b904fa6a capacity=100 current=6 required=32
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"http exception","traceId":"e8d5cafc-b4b9-43ab-8aa6-ae7a3950896c","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:126:17)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"9de51047-3c30-4c90-9cfd-eb8dd5b9d48a","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:126:17)"}}
+{"level":"error","msg":"http exception","traceId":"74ce586f-bb57-4528-a201-214c2911dacd","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:126:17)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"b44207e7-a8e9-4fac-a0a0-182e19bf477e","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:173:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"e9fc04c7-ff30-47d2-9cc7-2dd93855ba1e","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:126:17)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+ ✓ tests/files/s006-project-notes-runtime-candidate.test.ts (1 test) 43890ms
+   ✓ extracts draft commitments from authorized notes and rejects revised sources 570ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  09:43:38
+   Duration  48.99s (transform 15.97s, setup 11ms, collect 3.16s, tests 43.89s, environment 0ms, prepare 79ms)
+
+[db-isolation] db=wsx_21be7abf7ce3b904fa6a peak_connections=7
+[timing] bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round95/runtime.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：1m0s
+  清理：1s
+  总计：1m1s

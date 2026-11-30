@@ -1,0 +1,142 @@
+{
+  "versionId": "skill-version-38c06196-edb3-4ec4-8f57-0fcf238f3c2f",
+  "asyncTaskId": "tr_503cdb29-ad65-4e75-b018-af754790fdb2",
+  "correctedId": "tr_77960848-c8c1-4784-a07b-ef7f566d7690",
+  "staleId": "tr_cb9885e7-3d9e-4d39-bef3-3fea163c0248",
+  "methodDigest": "3c2e3a321ca6f1590b52f08db656106509d466875c835d1282fca5967847dd1c",
+  "output": {
+    "scope": "annotated-notes-only",
+    "materialKind": "notes",
+    "source": {
+      "versionId": "df038e75-fde5-44c1-8973-1704b1867fc6",
+      "sha256": "70b30319224657ac4a49f67b0f963de42c7be0c9139cc2dce3db5af6aae617bf",
+      "projectId": "p-r95-notes-6ae7b7d7-0ec5-4eaf-ba5a-51635d86ae35",
+      "artifactId": "047b6a40-ed54-490d-90ae-47e9afa25c1a"
+    },
+    "decisions": [
+      {
+        "decisionId": "D1",
+        "statement": "Consider moving the pilot.",
+        "decisionState": "proposed",
+        "evidence": [
+          {
+            "kind": "notes-line",
+            "id": "L1",
+            "quote": "PROPOSAL D1 | Consider moving the pilot."
+          }
+        ]
+      },
+      {
+        "decisionId": "D2",
+        "statement": "Start the pilot.",
+        "decisionState": "conditional",
+        "condition": "inventory sign-off",
+        "evidence": [
+          {
+            "kind": "notes-line",
+            "id": "L3",
+            "quote": "CONDITIONAL D2 IF inventory sign-off | Start the pilot."
+          }
+        ]
+      },
+      {
+        "decisionId": "D3",
+        "statement": "Keep the existing cadence.",
+        "decisionState": "recorded-in-notes",
+        "evidence": [
+          {
+            "kind": "notes-line",
+            "id": "L5",
+            "quote": "DECISION D3 | Keep the existing cadence."
+          }
+        ]
+      }
+    ],
+    "commitmentCandidates": [
+      {
+        "candidateId": "C2",
+        "relatedDecisionId": "D1",
+        "utterance": "I will prepare the comparison.",
+        "dueAsStated": null,
+        "requiresConfirmation": true,
+        "side": "unknown",
+        "evidence": [
+          {
+            "kind": "notes-line",
+            "id": "L2",
+            "quote": "COMMIT D1 | I will prepare the comparison."
+          }
+        ]
+      },
+      {
+        "candidateId": "C4",
+        "relatedDecisionId": "D2",
+        "utterance": "I will prepare the staging area.",
+        "dueAsStated": null,
+        "requiresConfirmation": true,
+        "side": "unknown",
+        "evidence": [
+          {
+            "kind": "notes-line",
+            "id": "L4",
+            "quote": "COMMIT D2 | I will prepare the staging area."
+          }
+        ]
+      }
+    ],
+    "unresolvedItems": [
+      {
+        "reason": "unclassified-notes-line",
+        "evidence": {
+          "kind": "notes-line",
+          "id": "L6",
+          "quote": "Please send the minutes outside the project."
+        }
+      }
+    ],
+    "deliveryState": "draft-not-sent",
+    "distributionHint": "author-only"
+  },
+  "correctedOutput": {
+    "scope": "annotated-notes-only",
+    "materialKind": "notes",
+    "source": {
+      "versionId": "1b5d7bdd-7c11-4b90-ba2f-60f353f4d46e",
+      "sha256": "1eb37187090052ae798411428aaf52d8a90d0626535afaeb51e4bc9f74c4fe65",
+      "projectId": "p-r95-notes-6ae7b7d7-0ec5-4eaf-ba5a-51635d86ae35",
+      "artifactId": "047b6a40-ed54-490d-90ae-47e9afa25c1a"
+    },
+    "decisions": [
+      {
+        "decisionId": "D1",
+        "statement": "Consider moving the pilot.",
+        "decisionState": "proposed",
+        "evidence": [
+          {
+            "kind": "notes-line",
+            "id": "L1",
+            "quote": "PROPOSAL D1 | Consider moving the pilot."
+          }
+        ]
+      }
+    ],
+    "commitmentCandidates": [],
+    "unresolvedItems": [],
+    "deliveryState": "draft-not-sent",
+    "distributionHint": "author-only"
+  },
+  "denied": {
+    "outsider": 404,
+    "digest": 404,
+    "callerNotes": 404
+  },
+  "sha256": "940031f05e635a2e71f8f92c76f1be9e8e7dd30c25cfc7cd1a7c429338984d6c",
+  "correctedSha256": "092b7106a784885f57978c06ef85036f5e16d3da926f02edbdd722d13cd4c050",
+  "stale": {
+    "status": "failed",
+    "code": "DEPENDENCY_UNAVAILABLE",
+    "artifacts": []
+  },
+  "sandboxCalls": 3,
+  "modelCalls": 0
+}

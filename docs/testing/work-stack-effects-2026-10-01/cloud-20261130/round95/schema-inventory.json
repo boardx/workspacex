@@ -1,0 +1,108 @@
+{
+  "before": {
+    "sourceSHA": "e9d632dc4d6670802a01962a56513471a8b0b862",
+    "denominator": 200,
+    "runtimeUnique": 85,
+    "runtimeFiles": 109,
+    "schemaCompiles": 29,
+    "states": {
+      "MISSING_RUNTIME_PACKAGE": 115,
+      "COMPILES": 29,
+      "INVALID_MACHINE_SCHEMA": 56
+    },
+    "atLeastOneCompilingSource": 40,
+    "S006": {
+      "stableId": "S006",
+      "state": "INVALID_MACHINE_SCHEMA",
+      "suitePresent": false,
+      "sources": [
+        {
+          "source": "skills/work-product/meeting-summary/SKILL.md",
+          "sourceSha256": "d4e044e8418a06fccf86707abc32f82bf408189ba7cfda3876e58074c43f1841",
+          "inputSchemaSha256": "cdfe8bde09ca998d8e26757e6cd96dd90e30c6b091ed36ee2ee5f60e2c3e959a",
+          "outputSchemaSha256": "9d7a273f55602eb81c940b86be0487a2ec819ff03a9f0b472f2e9f7a9203663e",
+          "externalSchemaDigests": [],
+          "casesPath": null,
+          "casesSha256": null,
+          "state": "INVALID_MACHINE_SCHEMA",
+          "issues": [
+            "inputSchema: strict mode: unknown keyword: \"summary\"",
+            "outputSchema: strict mode: unknown keyword: \"summary\""
+          ],
+          "samples": {
+            "cases": 0,
+            "inputsValid": 0,
+            "outputsPresent": 0,
+            "outputsValid": 0,
+            "missingOutputSamples": 0,
+            "outputSampleMismatches": [],
+            "issues": []
+          }
+        }
+      ]
+    }
+  },
+  "after": {
+    "sourceSHA": "da2f312ae156d5a1272b74789af1f705beba0a18",
+    "denominator": 200,
+    "runtimeUnique": 85,
+    "runtimeFiles": 110,
+    "schemaCompiles": 29,
+    "states": {
+      "MISSING_RUNTIME_PACKAGE": 115,
+      "COMPILES": 29,
+      "INVALID_MACHINE_SCHEMA": 56
+    },
+    "atLeastOneCompilingSource": 41,
+    "S006": {
+      "stableId": "S006",
+      "state": "INVALID_MACHINE_SCHEMA",
+      "suitePresent": false,
+      "sources": [
+        {
+          "source": "skills/work-meeting-notes-candidate/meeting-summary/SKILL.md",
+          "sourceSha256": "c63d4ffe991fca5567439acf0ac3121950503cf0067aaa1da3504dbbae872693",
+          "inputSchemaSha256": "6cdf309beba111fa9e905f49e1f82a3fcd603b5f5ec591d708204bdaf0b0ccf2",
+          "outputSchemaSha256": "cf059632e2ee572a19a6f3c8715743e30276a5580c3ccd119475e1b2707f12dc",
+          "externalSchemaDigests": [],
+          "casesPath": null,
+          "casesSha256": null,
+          "state": "COMPILES",
+          "issues": [],
+          "samples": {
+            "cases": 0,
+            "inputsValid": 0,
+            "outputsPresent": 0,
+            "outputsValid": 0,
+            "missingOutputSamples": 0,
+            "outputSampleMismatches": [],
+            "issues": []
+          }
+        },
+        {
+          "source": "skills/work-product/meeting-summary/SKILL.md",
+          "sourceSha256": "d4e044e8418a06fccf86707abc32f82bf408189ba7cfda3876e58074c43f1841",
+          "inputSchemaSha256": "cdfe8bde09ca998d8e26757e6cd96dd90e30c6b091ed36ee2ee5f60e2c3e959a",
+          "outputSchemaSha256": "9d7a273f55602eb81c940b86be0487a2ec819ff03a9f0b472f2e9f7a9203663e",
+          "externalSchemaDigests": [],
+          "casesPath": null,
+          "casesSha256": null,
+          "state": "INVALID_MACHINE_SCHEMA",
+          "issues": [
+            "inputSchema: strict mode: unknown keyword: \"summary\"",
+            "outputSchema: strict mode: unknown keyword: \"summary\""
+          ],
+          "samples": {
+            "cases": 0,
+            "inputsValid": 0,
+            "outputsPresent": 0,
+            "outputsValid": 0,
+            "missingOutputSamples": 0,
+            "outputSampleMismatches": [],
+            "issues": []
+          }
+        }
+      ]
+    }
+  }
+}
