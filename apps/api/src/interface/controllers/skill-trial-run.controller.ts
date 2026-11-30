@@ -1,3 +1,4 @@
+import { isExactComplianceCheckCandidate, prepareComplianceCheckTrial } from "../../application/skill/prepare-compliance-check-trial";
 import { isExactS028TranscriptCandidate, prepareBoundS028Trial } from "../../application/skill/prepare-s028-transcript-trial";
 import { isExactS027AvailabilityCandidate, prepareBoundS027Trial } from "../../application/skill/prepare-s027-availability-trial";
 import { isExactS030PipelineStageCandidate, prepareBoundS030Trial } from "../../application/skill/prepare-s030-pipeline-stage-trial";
@@ -161,6 +162,10 @@ export class SkillTrialRunController {
         }
         if (skill && isExactS030PipelineStageCandidate(skill) &&
             !await prepareBoundS030Trial(this.syntheticTrialProject, this.projectSources, { orgId, userId: principal.userId }, skill, sampleInput)) {
+          throw new NotFoundException();
+        }
+        if (skill && isExactComplianceCheckCandidate(skill) &&
+            !await prepareComplianceCheckTrial(this.syntheticTrialProject, this.projectSources, { orgId, userId: principal.userId }, sampleInput)) {
           throw new NotFoundException();
         }
         if (skill && isExactPolicyDraftingCandidate(skill) &&
