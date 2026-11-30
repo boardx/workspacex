@@ -306,3 +306,7 @@ AccountPlanError = { ok: false; error: { code: S023ErrorCode; retryable: boolean
 - 租户 CRM 连接器（`crm.read`）与销售层级授权的首个落地形态——S021、S032、S034、S023 共同依赖，需 ADR-120 实施项。
 - 上游 Skill 结果（S021 dossier、S033 radar、S035 result）按 Ref 读取的存储与跨 run 可读规则（I2）未定义，proposed-unwired。
 - `staleOpportunity` 21 天阈值与 `goalFreshnessDays` 270 天为作者设定的缺省，需销售运营确认。
+
+## 隔离开发候选 2.0.0
+
+候选验证合成账户计划的里程碑依赖和角色引用。输出区分待审、阻塞、缺依据、已完成和完成冲突，未知依赖或循环会被拒绝。它不向客户发送信息或修改账户。真实来源、产品接入和正式资格仍待验证。
