@@ -28,3 +28,25 @@ export const SyntheticProcessMapOutput = z.object({
   }).strict(),
   openQuestions: z.array(z.string()),
 }).strict();
+
+const SourceLocator = z.object({
+  versionId: id,
+  sha256: z.string().regex(/^[0-9a-f]{64}$/),
+}).strict();
+
+export const ProcessMapSourceTrialRequest = z.object({
+  compatibility: z.literal("S018-project-log-v1"),
+  projectId: id,
+  source: SourceLocator,
+}).strict();
+
+const BoundSource = SourceLocator.extend({ artifactId: id });
+
+export const BoundProcessMapInput = SyntheticProcessMapInput.extend({ source: BoundSource });
+
+export const BoundProcessMapOutput = SyntheticProcessMapOutput.extend({
+  status: z.literal("draft-unconfirmed"),
+  source: BoundSource,
+  nodes: z.array(z.object({ id, kind: z.enum(["handoff", "wait", "activity"]), lane: id }).strict()).length(3),
+  edges: z.array(z.object({ from: id, to: id, kind: z.enum(["handoff", "sequence"]) }).strict()).length(2),
+});

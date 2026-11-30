@@ -1,3 +1,4 @@
+import { isExactProcessMapSourceCandidate, prepareProcessMapTrial, processMapTrialScript } from "./prepare-process-map-trial";
 import { isExactSupportReplyCandidate, prepareSupportReplyTrial, supportReplyTrialScript } from "./prepare-support-reply-trial";
 import { isExactSynthesisGapCandidate, prepareSynthesisGapTrial, synthesisGapTrialScript } from "./prepare-synthesis-gap-trial";
 import { evidenceReviewTrialScript, isExactEvidenceReviewCandidate, prepareEvidenceReviewTrial } from "./prepare-evidence-review-trial";
@@ -202,7 +203,8 @@ async function runOnce(
   const evidenceCandidate = isExactEvidenceReviewCandidate(skill);
   const gapCandidate = isExactSynthesisGapCandidate(skill);
   const supportCandidate = isExactSupportReplyCandidate(skill);
-  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate;
+  const processMapCandidate = isExactProcessMapSourceCandidate(skill);
+  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate;
   const actor = { orgId, userId: run.actorId };
   const prepareScript = async () => {
     const sources = deps.projectSources;
@@ -217,6 +219,10 @@ async function runOnce(
     if (sources && supportCandidate) {
       const input = await prepareSupportReplyTrial(sources, actor, run.sampleInput);
       if (input) return supportReplyTrialScript(input);
+    }
+    if (sources && processMapCandidate) {
+      const input = await prepareProcessMapTrial(sources, actor, run.sampleInput);
+      if (input) return processMapTrialScript(input);
     }
     throw new TerminalFailure("DEPENDENCY_UNAVAILABLE", "Project evidence unavailable or stale", 0);
   };
