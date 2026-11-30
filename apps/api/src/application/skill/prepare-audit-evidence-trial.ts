@@ -12,6 +12,7 @@ import { isExactAuditChecksSourceCandidate, readAuditChecksInput } from "./prepa
 import { isExactFinanceLedgerCandidate, prepareFinanceLedgerTrial } from "./prepare-data-validation-finance-trial";
 import { readCurrentDocumentReviewDraft } from "./prepare-document-review-trial";
 import type { SkillTrialRunStore } from "./trial-run-async-ports";
+import { matchesAuditFinanceBridge } from "./verify-audit-finance-bridge";
 
 type AuditEvidenceProfile = "v1" | "v2" | "v3";
 const profileByDigest = new Map<string, AuditEvidenceProfile>([
@@ -99,7 +100,8 @@ export async function prepareAuditEvidenceTrial(
     const preparedFinance = await prepareFinanceLedgerTrial(deps.sources, actor, financeRow.sampleInput);
     if (!preparedFinance || JSON.stringify(preparedFinance.sources) !== JSON.stringify(financeLedgerDraft.sources) ||
         preparedFinance.currency !== financeLedgerDraft.currency || preparedFinance.period !== financeLedgerDraft.period ||
-        preparedFinance.pbc.length !== financeLedgerDraft.snapshots.pbc || preparedFinance.ledger.length !== financeLedgerDraft.snapshots.ledger) return null;
+        preparedFinance.pbc.length !== financeLedgerDraft.snapshots.pbc || preparedFinance.ledger.length !== financeLedgerDraft.snapshots.ledger ||
+        !matchesAuditFinanceBridge(preparedFinance, financeLedgerDraft)) return null;
     return AuditEvidenceWithFinanceInput.parse({ ...withReview, financeLedger, financeLedgerDraft });
   } catch {
     return null;
