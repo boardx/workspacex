@@ -2,7 +2,7 @@ import {writeFile} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
 import {performance as monotonicClock} from 'node:perf_hooks';
 import {setTimeout as delay} from 'node:timers/promises';
-import {cpus, platform} from 'node:os';
+import {cpus, loadavg, platform} from 'node:os';
 import {expect, test, type APIRequestContext, type Page} from '@playwright/test';
 import * as Y from 'yjs';
 import {WHITEBOARD_SYNC, WhiteboardServerMessage} from '@repo/contracts/whiteboard-sync';
@@ -219,6 +219,7 @@ for (const scenario of scenarios) test(`Board collaboration performance: ${scena
       observer.setDefaultNavigationTimeout(120_000);
       const connected: Peer[] = [];
       let stage = 'setup';
+      let activeHostLoad: number | null = null;
       try {
         const local = scenario !== 'remote', remote = scenario !== 'drag';
         const seeded = [
@@ -252,6 +253,7 @@ for (const scenario of scenarios) test(`Board collaboration performance: ${scena
           return window.performance.now();
         }, scenario);
         stage = 'active';
+        activeHostLoad = loadavg()[0]!;
         const started = monotonicClock.now();
         const producers = Promise.allSettled(connected.map(async (peer, actor) => {
           for (const [index, payload] of peer.updates.entries()) {
@@ -314,6 +316,7 @@ for (const scenario of scenarios) test(`Board collaboration performance: ${scena
             Math.abs(delta.x - first.x) < 1 && Math.abs(delta.y - first.y) < 1)) return 'all ten moved together';
           return deltas.map(delta => ({x: rounded(delta.x), y: rounded(delta.y)}));
         }).toBe('all ten moved together');
+        if (point) await expectBoardSynced(observer);
         await settled(observer);
         await markPhase(observer, 'idle');
         const clocks = await observer.evaluate(() => {
@@ -324,9 +327,12 @@ for (const scenario of scenarios) test(`Board collaboration performance: ${scena
         });
         const remotePresentation = matchRemoteDisplay(clocks.receipt, clocks.projection, activeStartedAt + durationMs);
         expect(remotePresentation.latencies).toHaveLength(edits);
+        let pointerFeedbackMs: number | null = null;
         if (point) {
-          expect(moves).toBeGreaterThanOrEqual(120);
-          await expectBoardSynced(observer);
+          expect(clocks.pointerUp).toHaveLength(1);
+          expect(clocks.commits).toHaveLength(1);
+          pointerFeedbackMs = clocks.commits[0]! - clocks.pointerUp[0]!;
+          expect(Number.isFinite(pointerFeedbackMs) && pointerFeedbackMs >= 0).toBe(true);
           await observer.getByRole('button', {name: '撤销', exact: true}).click();
           await expect.poll(async () => (await canonicalRows(observer)).filter(row => selectedIds.includes(row.id)))
             .toEqual(original.filter(row => selectedIds.includes(row.id)));
@@ -338,6 +344,7 @@ for (const scenario of scenarios) test(`Board collaboration performance: ${scena
         await openBoard(observer, boardId, seeded.length);
         expect((await canonicalRows(observer)).map(row => ({id: row.id, text: row.text, geometry: row.geometry}))).toEqual(persisted);
         expect(persisted.filter(row => remoteIds.includes(row.id)).map(row => row.text)).toEqual(remoteIds.map(() => wantedText));
+        if (point) expect(moves).toBeGreaterThanOrEqual(120);
         const samples = clocks.frames[scenario] ?? [];
         expect(samples.length).toBeGreaterThan(20);
         const cadence = summarizeFrameCadence(samples);
@@ -345,15 +352,15 @@ for (const scenario of scenarios) test(`Board collaboration performance: ${scena
         const drainCadence = summarizeFrameCadence(drainSamples);
         const meetsFrameBudget = (value: typeof cadence) => value.p95Ms <= 16.7 + 1e-9 && value.slowIntervalRate <= .05;
         const activePassed60Hz = meetsFrameBudget(cadence), drainPassed60Hz = meetsFrameBudget(drainCadence);
-        const record = {trial, scenario, moves, edits, activeDurationMs: activeUntil - activeStartedAt, frameCadence: cadence, samples, remoteFrameCount: clocks.receipt.length,
+        const record = {trial, scenario, moves, edits, activeDurationMs: activeUntil - activeStartedAt,
+          hostLoad: {start: activeHostLoad, end: loadavg()[0]}, frameCadence: cadence, samples, remoteFrameCount: clocks.receipt.length,
           drainFrameCadence: drainCadence, drainSamples,
           calibration: summarizeFrameCadence(clocks.frames.calibration ?? []), ackP95Ms: percentile95(receipts.map(value => value.ms)),
           allRemoteAcksElapsedMs: receipts.length ? rounded(Math.max(...receipts.map(value => value.at)) - started) : null,
           senderQueueP95Ms: percentile95(connected.flatMap(peer => peer.queuedMs)),
           remoteEditsReceivedDuringActive: remotePresentation.duringActive,
           remoteReceiptToProjectionPlusTwoFramesP95Ms: percentile95(remotePresentation.latencies),
-          localPointerUpToProjectionPlusTwoFramesMs: clocks.commits.length && clocks.pointerUp.length
-            ? clocks.commits[0]! - clocks.pointerUp.at(-1)! : null,
+          localPointerUpToProjectionPlusTwoFramesMs: pointerFeedbackMs,
           localDispatchToVerifiedProjectionUpperBoundMs: dispatchedAt === null ? null : clocks.now - dispatchedAt,
           converged: true, undoVerified: local, activePassed60Hz, drainPassed60Hz, passed60Hz: activePassed60Hz && drainPassed60Hz};
         const report = {sourceCommit, runtime, browser: browser.version(), platform: platform(), cpu: cpus()[0]?.model, viewport: {width: 1440, height: 900},
@@ -366,7 +373,8 @@ for (const scenario of scenarios) test(`Board collaboration performance: ${scena
         console.log(`[board-collaboration-performance] ${scenario} trial=${trial} cadence=${JSON.stringify(cadence)} ackP95=${record.ackP95Ms}`);
       } catch (error) {
         const frames = await observer.evaluate(() => window.__boardPerformance?.frames ?? null).catch(() => null);
-        const failure = {sourceCommit, scenario, trial, stage, boardObjects, frames, editors: connected.map(peer => ({
+        const failure = {sourceCommit, scenario, trial, stage, boardObjects, frames,
+          hostLoad: {start: activeHostLoad, end: loadavg()[0]}, editors: connected.map(peer => ({
           sent: peer.queuedMs.length, acknowledged: peer.receipts.length, pending: peer.pending.size, errors: peer.failures,
         }))};
         const failurePath = process.env.BOARD_COLLABORATION_REPORT

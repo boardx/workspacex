@@ -1181,6 +1181,8 @@ describe("BoardFabricSurface", () => {
     await waitFor(() => expect(sticky.left).toBe(OBJECTS[0]!.geometry.x));
     expect(sticky.top).toBe(OBJECTS[0]!.geometry.y);
     expect(probe.activeId).toBe("s-1");
+    const scenes = JSON.parse(screen.getByTestId("board-fabric-surface").getAttribute("data-object-scenes")!);
+    expect(scenes).toContainEqual(expect.objectContaining({id: "s-1", left: sticky.left, top: sticky.top}));
   });
 
   it("rolls a transform back when the command callback throws synchronously", () => {

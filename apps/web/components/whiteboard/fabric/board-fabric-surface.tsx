@@ -819,8 +819,25 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
       updatePreviewScenes(members, [...geometries.keys(), ...previewedConnectors]);
       canvas.requestRenderAll();
     };
+    const changedPreviewSceneIds = new Set<string>();
+    let previewSceneFrame: number | null = null;
+    const clearPreviewSceneFrame = () => {
+      if (previewSceneFrame !== null) cancelAnimationFrame(previewSceneFrame);
+      previewSceneFrame = null;
+      changedPreviewSceneIds.clear();
+    };
     const updatePreviewScenes = (members: TaggedFabricObject[] = [], changedIds?: Iterable<string>) => {
-      writeObjectScenes(changedIds);
+      if (changedIds) {
+        for (const id of changedIds) changedPreviewSceneIds.add(id);
+        if (previewSceneFrame === null) previewSceneFrame = requestAnimationFrame(() => {
+          previewSceneFrame = null;
+          writeObjectScenes(changedPreviewSceneIds);
+          changedPreviewSceneIds.clear();
+        });
+      } else {
+        clearPreviewSceneFrame();
+        writeObjectScenes();
+      }
       const active = canvas.getActiveObject();
       if (active && members.length > 1) setSelectionScene({ bounds: active.getBoundingRect(), hitPoints: members.map(member => { const box = member.getBoundingRect(); return { x: box.left + box.width / 2, y: box.top + box.height / 2 }; }) });
     };
@@ -848,12 +865,17 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
         withCanonicalProjectionBatch(members, () => {
           for (const { member, canonical } of canonicals) applyCanonicalObject(member, canonical, true);
         });
+        writeObjectScenes(canonicals.map(({id}) => id));
         canvas.requestRenderAll();
         return;
       }
-      withCanonicalProjectionBatch(canonicals.filter(({ canonical }) => canonical.locked || canonical.kind === "placeholder").map(({ member }) => member), () => {
-        for (const { member, canonical } of canonicals) if (canonical.locked || canonical.kind === "placeholder") applyCanonicalObject(member, canonical, true);
-      });
+      const fixedCanonicals = canonicals.filter(({ canonical }) => canonical.locked || canonical.kind === "placeholder");
+      if (fixedCanonicals.length) {
+        withCanonicalProjectionBatch(fixedCanonicals.map(({ member }) => member), () => {
+          for (const { member, canonical } of fixedCanonicals) applyCanonicalObject(member, canonical, true);
+        });
+        writeObjectScenes(fixedCanonicals.map(({id}) => id));
+      }
       const duplicateOffset = capturedDuplicate ? { x: capturedDuplicate.current.x - capturedDuplicate.start.x, y: capturedDuplicate.current.y - capturedDuplicate.start.y } : null;
       const transforms = movableCanonicals.map(({ id, member, canonical }) => {
         if (duplicateOffset) return { id, geometry: { ...canonical.geometry, x: canonical.geometry.x + duplicateOffset.x, y: canonical.geometry.y + duplicateOffset.y }, parentId: canonical.parentId ?? null };
@@ -866,6 +888,7 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
       });
       const restoreCanonicalGeometry = () => {
         if (disposed) return;
+        const connectors = [...previewedConnectors];
         restoreConnectorPreviews();
         // A delayed result must never mutate a replacement projection. When the
         // object still exists, restore the latest canonical revision so remote
@@ -877,6 +900,7 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
             if (latestCanonical) applyCanonicalObject(member, latestCanonical, stateRef.current.readOnly);
           }
         });
+        writeObjectScenes([...canonicals.map(({id}) => id), ...connectors]);
         canvas.requestRenderAll();
       };
       try {
@@ -1077,6 +1101,7 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
         withCanonicalProjectionBatch([...ids].flatMap(id => {const member=registry.get(id);return member?[member]:[];}),()=>{
           for (const id of ids) {const canonical=canonicalRef.current.get(id),member=registry.get(id);if(canonical&&member)applyCanonicalObject(member,canonical,stateRef.current.readOnly);}
         });
+        writeObjectScenes(ids);
         canvas.requestRenderAll();
       }
     };
@@ -1285,6 +1310,7 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
             withCanonicalProjectionBatch(gesture.ids.flatMap((id) => { const member = registryRef.current.get(id); return member ? [member] : []; }), () => {
               for (const id of gesture.ids) { const canonical = canonicalRef.current.get(id), member = registryRef.current.get(id); if (canonical && member) applyCanonicalObject(member, canonical, stateRef.current.readOnly); }
             });
+            writeObjectScenes(gesture.ids);
             canvas.requestRenderAll();
           }
         }
@@ -1335,6 +1361,7 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
     canvas.on("mouse:out", () => callbacksRef.current.onObjectHoverChange?.(null));
     return () => {
       disposed = true;
+      clearPreviewSceneFrame();
       if (drawingPreviewFrame !== null) cancelAnimationFrame(drawingPreviewFrame);
       edgePan.dispose(); edgeEvent = null;
       for (const type of ["mousedown", "mousemove", "mouseup"] as const) inputDocument.removeEventListener(type, auxiliaryMouse, true);

@@ -4,7 +4,10 @@ import { WorkerWhiteboardUpdateValidator, WhiteboardValidationQueue, WHITEBOARD_
 
 const fake = vi.hoisted(() => ({
   instances: [] as Array<{ emit: (event: string, ...args: unknown[]) => boolean; terminate: ReturnType<typeof vi.fn>;
-    options: { eval: boolean; execArgv: string[]; resourceLimits: { maxOldGenerationSizeMb: number } } }>,
+    stdout: { resume: ReturnType<typeof vi.fn> }; stderr: { resume: ReturnType<typeof vi.fn> };
+    ref: ReturnType<typeof vi.fn>; unref: ReturnType<typeof vi.fn>; postMessage: ReturnType<typeof vi.fn>;
+    payloads: unknown[]; exited: boolean;
+    options: { eval: boolean; execArgv: string[]; workerData?: unknown; resourceLimits: { maxOldGenerationSizeMb: number } } }>,
 }));
 vi.mock('esbuild', () => ({
   context: vi.fn(async () => ({
@@ -17,8 +20,17 @@ vi.mock('node:worker_threads', async () => {
   const { EventEmitter } = await import('node:events');
   return { Worker: class extends EventEmitter {
     stdout = { resume: vi.fn() }; stderr = { resume: vi.fn() };
+    ref = vi.fn(); unref = vi.fn();
+    payloads: unknown[] = [];
+    exited = false;
+    postMessage = vi.fn((payload: unknown) => { this.payloads.push(payload); });
     terminate = vi.fn(async () => { this.emit('exit', 1); return 1; });
-    constructor(_url: unknown, readonly options: typeof fake.instances[number]['options']) { super(); fake.instances.push(this); }
+    constructor(_url: unknown, readonly options: typeof fake.instances[number]['options']) {
+      super();
+      if (options.workerData !== undefined) this.payloads.push(options.workerData);
+      this.once('exit', () => { this.exited = true; });
+      fake.instances.push(this);
+    }
   } };
 });
 let logs: MockInstance<ConsoleLogger['error']>;
@@ -29,8 +41,9 @@ function run(validator = new WorkerWhiteboardUpdateValidator()) {
   return promise;
 }
 async function startedWorker(index = 0) {
-  await vi.waitFor(() => expect(fake.instances[index]).toBeDefined());
-  return fake.instances[index]!;
+  const assigned = () => fake.instances.filter(worker => worker.payloads.length > 0);
+  await vi.waitFor(() => expect(assigned()[index]).toBeDefined());
+  return assigned()[index]!;
 }
 function detail() {
   expect(logs).toHaveBeenCalledTimes(1);
@@ -44,8 +57,9 @@ function detail() {
 }
 beforeEach(() => { fake.instances.length = 0; work.length = 0; logs = vi.spyOn(ConsoleLogger.prototype, 'error').mockImplementation(() => undefined); });
 afterEach(async () => {
-  for (const worker of fake.instances) worker.emit('exit', 1);
+  for (const worker of fake.instances) if (!worker.exited) worker.emit('exit', 1);
   await Promise.allSettled(work);
+  for (const worker of fake.instances) if (!worker.exited) worker.emit('exit', 1);
   vi.useRealTimers(); vi.restoreAllMocks();
 });
 
@@ -130,6 +144,68 @@ describe('safe validator failure diagnostics without changing admission or publi
     const invalid = run(); (await startedWorker(2)).emit('message', {private: 'PRIVATE_DOCUMENT_SECRET'});
     await expect(invalid).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
     expect(logs).not.toHaveBeenCalled();
-    for (const worker of fake.instances) expect(worker.terminate).toHaveBeenCalledTimes(1);
+    for (const worker of fake.instances.filter(worker => worker.payloads.length > 0)) {
+      expect(worker.terminate).toHaveBeenCalledTimes(1);
+      expect(worker.payloads).toHaveLength(1);
+    }
+  });
+});
+
+describe('one-shot validator spare', () => {
+  it('preloads trusted code without data and claims the spare before a second cold launch', async () => {
+    const first = run();
+    const firstWorker = await startedWorker();
+    await vi.waitFor(() => expect(fake.instances).toHaveLength(2));
+    const spare = fake.instances.find(worker => worker.payloads.length === 0)!;
+    expect(spare.options).toMatchObject({eval: true, execArgv: []});
+    expect(spare.options.workerData).toBeUndefined();
+    expect(spare.unref).toHaveBeenCalledOnce();
+    expect(spare.stdout.resume).not.toHaveBeenCalled();
+    expect(spare.stderr.resume).not.toHaveBeenCalled();
+    expect(spare.postMessage).not.toHaveBeenCalled();
+
+    const second = run();
+    await vi.waitFor(() => expect(spare.postMessage).toHaveBeenCalledOnce());
+    expect(spare.ref).toHaveBeenCalledOnce();
+    expect(spare.stdout.resume).toHaveBeenCalledOnce();
+    expect(spare.stderr.resume).toHaveBeenCalledOnce();
+    expect(fake.instances).toHaveLength(2);
+    const queued = run();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(fake.instances).toHaveLength(2);
+
+    let finishTermination!: () => void;
+    firstWorker.terminate.mockImplementationOnce(() => new Promise<number>(resolve => {
+      finishTermination = () => { firstWorker.emit('exit', 1); resolve(1); };
+    }));
+    firstWorker.emit('message', {result: new Uint8Array([0, 0])});
+    await vi.waitFor(() => expect(firstWorker.terminate).toHaveBeenCalledOnce());
+    expect(fake.instances.filter(worker => !worker.exited)).toHaveLength(2);
+    finishTermination();
+    const thirdWorker = await startedWorker(2);
+    expect(spare.payloads).toHaveLength(1);
+    expect(fake.instances.filter(worker => !worker.exited)).toHaveLength(2);
+
+    for (const worker of [spare, thirdWorker]) worker.emit('message', {result: new Uint8Array([0, 0])});
+    await expect(Promise.all([first, second, queued])).resolves.toEqual(Array(3).fill(new Uint8Array([0, 0])));
+  });
+
+  it('discards an unassigned spare that exits and falls back without a readiness message', async () => {
+    const first = run();
+    const firstWorker = await startedWorker();
+    await vi.waitFor(() => expect(fake.instances).toHaveLength(2));
+    const spare = fake.instances.find(worker => worker.payloads.length === 0)!;
+    spare.emit('error', new Error('PRIVATE_DOCUMENT_SECRET'));
+    spare.emit('exit', 1);
+    expect(logs).not.toHaveBeenCalled();
+
+    const second = run();
+    const fallback = await startedWorker(1);
+    expect(fallback).not.toBe(spare);
+    expect(fallback.options.workerData).toBeDefined();
+    expect(spare.payloads).toHaveLength(0);
+    for (const worker of [firstWorker, fallback]) worker.emit('message', {result: new Uint8Array([0, 0])});
+    await expect(Promise.all([first, second])).resolves.toHaveLength(2);
   });
 });
