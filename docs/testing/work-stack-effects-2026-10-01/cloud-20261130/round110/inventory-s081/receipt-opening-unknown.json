@@ -1,0 +1,58 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "7cda17ece966126f951a0ada99e34dfbeb6fda488d8734062a117d9f37666893",
+  "output": {
+    "scope": "synthetic-dated-cash-flow",
+    "currency": "USD",
+    "startDate": "2026-10-01",
+    "endDate": "2026-10-31",
+    "opening": {
+      "amountMinorUnits": null,
+      "evidenceId": "cash-opening"
+    },
+    "scenarios": {
+      "base": {
+        "dates": [
+          {
+            "date": "2026-10-01",
+            "netMinorUnits": "0",
+            "closingBalanceMinorUnits": null,
+            "movementEvidence": [],
+            "missingMovementIds": []
+          },
+          {
+            "date": "2026-10-31",
+            "netMinorUnits": "0",
+            "closingBalanceMinorUnits": null,
+            "movementEvidence": [],
+            "missingMovementIds": []
+          }
+        ],
+        "firstKnownNegativeDate": null,
+        "complete": false
+      },
+      "downside": {
+        "dates": [
+          {
+            "date": "2026-10-01",
+            "netMinorUnits": "0",
+            "closingBalanceMinorUnits": null,
+            "movementEvidence": [],
+            "missingMovementIds": []
+          },
+          {
+            "date": "2026-10-31",
+            "netMinorUnits": "0",
+            "closingBalanceMinorUnits": null,
+            "movementEvidence": [],
+            "missingMovementIds": []
+          }
+        ],
+        "firstKnownNegativeDate": null,
+        "complete": false
+      }
+    },
+    "requiresHumanDecision": true
+  },
+  "sha256": "6024d3d5861fa0c36dbd188279beca0b4fdd23962c1f6088b3b2e7c04cec7590"
+}

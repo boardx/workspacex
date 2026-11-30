@@ -1,0 +1,69 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "7cda17ece966126f951a0ada99e34dfbeb6fda488d8734062a117d9f37666893",
+  "output": {
+    "scope": "synthetic-dated-cash-flow",
+    "currency": "USD",
+    "startDate": "2026-10-01",
+    "endDate": "2026-10-31",
+    "opening": {
+      "amountMinorUnits": "999999999999999999",
+      "evidenceId": "exact-opening"
+    },
+    "scenarios": {
+      "base": {
+        "dates": [
+          {
+            "date": "2026-10-01",
+            "netMinorUnits": "999999999999999999",
+            "closingBalanceMinorUnits": "1999999999999999998",
+            "movementEvidence": [
+              "source-amount"
+            ],
+            "missingMovementIds": []
+          },
+          {
+            "date": "2026-10-25",
+            "netMinorUnits": "0",
+            "closingBalanceMinorUnits": "1999999999999999998",
+            "movementEvidence": [
+              "source-zero"
+            ],
+            "missingMovementIds": []
+          },
+          {
+            "date": "2026-10-31",
+            "netMinorUnits": "0",
+            "closingBalanceMinorUnits": "1999999999999999998",
+            "movementEvidence": [],
+            "missingMovementIds": []
+          }
+        ],
+        "firstKnownNegativeDate": null,
+        "complete": true
+      },
+      "downside": {
+        "dates": [
+          {
+            "date": "2026-10-01",
+            "netMinorUnits": "0",
+            "closingBalanceMinorUnits": "999999999999999999",
+            "movementEvidence": [],
+            "missingMovementIds": []
+          },
+          {
+            "date": "2026-10-31",
+            "netMinorUnits": "0",
+            "closingBalanceMinorUnits": "999999999999999999",
+            "movementEvidence": [],
+            "missingMovementIds": []
+          }
+        ],
+        "firstKnownNegativeDate": null,
+        "complete": true
+      }
+    },
+    "requiresHumanDecision": true
+  },
+  "sha256": "a1bb2c910d35664db1e94c66310135609c98db55ad259323dfdba79478de1dcc"
+}

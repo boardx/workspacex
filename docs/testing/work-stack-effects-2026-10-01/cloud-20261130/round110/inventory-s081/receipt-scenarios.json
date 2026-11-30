@@ -1,0 +1,95 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "7cda17ece966126f951a0ada99e34dfbeb6fda488d8734062a117d9f37666893",
+  "output": {
+    "scope": "synthetic-dated-cash-flow",
+    "currency": "USD",
+    "startDate": "2026-10-01",
+    "endDate": "2026-10-31",
+    "opening": {
+      "amountMinorUnits": "100",
+      "evidenceId": "cash-opening"
+    },
+    "scenarios": {
+      "base": {
+        "dates": [
+          {
+            "date": "2026-10-01",
+            "netMinorUnits": "0",
+            "closingBalanceMinorUnits": "100",
+            "movementEvidence": [],
+            "missingMovementIds": []
+          },
+          {
+            "date": "2026-10-03",
+            "netMinorUnits": "-95",
+            "closingBalanceMinorUnits": "5",
+            "movementEvidence": [
+              "source-rent",
+              "source-offset"
+            ],
+            "missingMovementIds": []
+          },
+          {
+            "date": "2026-10-28",
+            "netMinorUnits": "50",
+            "closingBalanceMinorUnits": "55",
+            "movementEvidence": [
+              "source-later"
+            ],
+            "missingMovementIds": []
+          },
+          {
+            "date": "2026-10-31",
+            "netMinorUnits": "0",
+            "closingBalanceMinorUnits": "55",
+            "movementEvidence": [],
+            "missingMovementIds": []
+          }
+        ],
+        "firstKnownNegativeDate": null,
+        "complete": true
+      },
+      "downside": {
+        "dates": [
+          {
+            "date": "2026-10-01",
+            "netMinorUnits": "0",
+            "closingBalanceMinorUnits": "100",
+            "movementEvidence": [],
+            "missingMovementIds": []
+          },
+          {
+            "date": "2026-10-03",
+            "netMinorUnits": "-120",
+            "closingBalanceMinorUnits": "-20",
+            "movementEvidence": [
+              "source-rent"
+            ],
+            "missingMovementIds": []
+          },
+          {
+            "date": "2026-10-28",
+            "netMinorUnits": "50",
+            "closingBalanceMinorUnits": "30",
+            "movementEvidence": [
+              "source-later"
+            ],
+            "missingMovementIds": []
+          },
+          {
+            "date": "2026-10-31",
+            "netMinorUnits": "0",
+            "closingBalanceMinorUnits": "30",
+            "movementEvidence": [],
+            "missingMovementIds": []
+          }
+        ],
+        "firstKnownNegativeDate": "2026-10-03",
+        "complete": true
+      }
+    },
+    "requiresHumanDecision": true
+  },
+  "sha256": "2c0e2cb1fb73e06faedf4009d47bc0387091173f99524d95956d1f0b9f434a38"
+}
