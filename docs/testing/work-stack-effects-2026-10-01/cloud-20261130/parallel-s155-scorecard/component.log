@@ -1,0 +1,10 @@
+
+ RUN  v2.1.9 /workspace/workspacex/packages/contracts
+
+ ✓ tests/business-scorecard-candidate.test.ts (8 tests) 29ms
+
+ Test Files  1 passed (1)
+      Tests  8 passed (8)
+   Start at  11:59:30
+   Duration  957ms (transform 134ms, setup 0ms, collect 183ms, tests 29ms, environment 0ms, prepare 211ms)
+

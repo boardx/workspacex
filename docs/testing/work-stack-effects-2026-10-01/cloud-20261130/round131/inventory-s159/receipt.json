@@ -1,0 +1,59 @@
+{
+  "subject": "0.2.0",
+  "output": {
+    "scope": "dataset-cleanup-preview",
+    "dataset": {
+      "datasetId": "survey-data",
+      "versionId": "dataset-version",
+      "sha256": "a744047a3770b29480a8cb1dd9ca6a6a7ab50346bbcbce1cf116599dff64c19d"
+    },
+    "ruleset": {
+      "rulesetId": "approved-fixture-rules",
+      "versionId": "ruleset-version",
+      "sha256": "9a58e60381590fe005e3444a575c106cd698fc8b3760d52bc228558200f117a0"
+    },
+    "rows": [
+      {
+        "rowId": "r1",
+        "cells": [
+          {
+            "column": "note",
+            "original": "  example  ",
+            "proposed": "example",
+            "operation": "trim-text",
+            "state": "transformed"
+          },
+          {
+            "column": "length",
+            "original": "4",
+            "proposed": "4000",
+            "operation": "exact-integer-unit-conversion",
+            "unit": "meters-to-millimeters",
+            "state": "transformed"
+          }
+        ]
+      }
+    ],
+    "counts": {
+      "unchanged": 0,
+      "transformed": 2,
+      "missing": 0,
+      "rejected": 0
+    },
+    "requiresHumanReview": true,
+    "sources": {
+      "projectId": "synthetic-cleanup-project",
+      "dataset": {
+        "versionId": "dataset-version",
+        "sha256": "a744047a3770b29480a8cb1dd9ca6a6a7ab50346bbcbce1cf116599dff64c19d",
+        "artifactId": "dataset-artifact"
+      },
+      "ruleset": {
+        "versionId": "ruleset-version",
+        "sha256": "9a58e60381590fe005e3444a575c106cd698fc8b3760d52bc228558200f117a0",
+        "artifactId": "ruleset-artifact"
+      }
+    }
+  },
+  "sha256": "864a34077b1d26b959671b07f8d76ae294b09d5f8b377b9d832ec05049696415"
+}

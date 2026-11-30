@@ -38,3 +38,21 @@ export const DatasetCleanupOutput = z.object({
   }).strict(),
   requiresHumanReview: z.literal(true),
 }).strict();
+
+const sourceRef = z.object({ versionId: id, sha256: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
+export const DatasetCleanupSourceRequest = z.object({
+  compatibility: z.literal("S159-project-cleanup-v1"),
+  projectId: id,
+  dataset: sourceRef,
+  ruleset: sourceRef,
+}).strict();
+export const CleanupDatasetSource = z.object({
+  syntheticOnly: z.literal(true), kind: z.literal("dataset"), datasetId: id, rows: DatasetCleanupInput.shape.rows,
+}).strict();
+export const CleanupRulesetSource = z.object({
+  syntheticOnly: z.literal(true), kind: z.literal("ruleset"), rulesetId: id, rules: DatasetCleanupInput.shape.rules,
+}).strict();
+const receipt = sourceRef.extend({ artifactId: id });
+const sources = z.object({ projectId: id, dataset: receipt, ruleset: receipt }).strict();
+export const BoundDatasetCleanupInput = DatasetCleanupInput.extend({ sources });
+export const BoundDatasetCleanupOutput = DatasetCleanupOutput.extend({ sources });
