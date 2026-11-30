@@ -1,3 +1,4 @@
+import { isExactS030PipelineStageCandidate, prepareBoundS030Trial } from "../../application/skill/prepare-s030-pipeline-stage-trial";
 import { isExactPolicyDraftingCandidate, preparePolicyDraftingTrial } from "../../application/skill/prepare-policy-drafting-trial";
 import { isExactPolicyMonitoringCandidate, preparePolicyMonitoringTrial } from "../../application/skill/prepare-policy-monitoring-trial";
 import { isExactRegulatoryGapAnalysisCandidate, prepareRegulatoryGapAnalysisTrial } from "../../application/skill/prepare-regulatory-gap-analysis-trial";
@@ -148,6 +149,10 @@ export class SkillTrialRunController {
       const orgId = toOrgId(principal.orgId);
       if (await this.identities.findOrgMembership(principal.userId, orgId)) {
         const [skill] = await this.runs.readPinnedSkills(orgId, [versionId]);
+        if (skill && isExactS030PipelineStageCandidate(skill) &&
+            !await prepareBoundS030Trial(this.syntheticTrialProject, this.projectSources, { orgId, userId: principal.userId }, skill, sampleInput)) {
+          throw new NotFoundException();
+        }
         if (skill && isExactPolicyDraftingCandidate(skill) &&
             !await preparePolicyDraftingTrial(this.syntheticTrialProject, this.projectSources, { orgId, userId: principal.userId }, sampleInput)) {
           throw new NotFoundException();

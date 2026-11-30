@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 import { toOrgId } from "../../src/domain/org-id";
 import type { PinnedSkillContent } from "../../src/application/agent-run/ports";
 import { prepareS030PipelineStageSource } from "../../src/application/work-content/prepare-s030-pipeline-stage-source";
-import { prepareS030PipelineStageTrial } from "../../src/application/skill/prepare-s030-pipeline-stage-trial";
+import { isS030TrialDraft, prepareBoundS030Trial, prepareS030PipelineStageTrial } from "../../src/application/skill/prepare-s030-pipeline-stage-trial";
 
 vi.mock("../../src/application/work-content/prepare-s030-pipeline-stage-source", () => ({ prepareS030PipelineStageSource: vi.fn() }));
 
@@ -68,4 +68,25 @@ it("does not prepare an execution script for unavailable source material", async
   const deps = setup();
   read.mockResolvedValue({ status: "unavailable" });
   expect(await prepareS030PipelineStageTrial(deps, context, skill, reference)).toBeNull();
+});
+
+it("requires an installed synthetic-project host policy at the shared trial boundary", async () => {
+  setup();
+  const actor = { orgId: context.orgId, userId: context.userId };
+  expect(await prepareBoundS030Trial(undefined, sources, actor, skill, JSON.stringify(reference))).toBeNull();
+  const resolveProject = vi.fn(async () => context.projectId);
+  const result = await prepareBoundS030Trial({ resolveProject }, sources, actor, skill, JSON.stringify(reference));
+  expect(resolveProject).toHaveBeenCalledWith(actor);
+  expect(read).toHaveBeenCalledWith(sources, context, reference);
+  expect(result).toMatchObject({ versionId: skill.versionId, origin });
+  expect(await prepareBoundS030Trial({ resolveProject }, sources, actor, skill, "not-json")).toBeNull();
+});
+
+it("admits only one well-formed S030 draft artifact before storage", () => {
+  const payload = { mode: "synthetic-stage-evidence", evidenceAuthority: "fixture-declared", opportunities: [] };
+  const file = { name: "pipeline-stage-evidence-draft.json", contentBase64: Buffer.from(JSON.stringify(payload)).toString("base64") };
+  expect(isS030TrialDraft([file])).toBe(true);
+  expect(isS030TrialDraft([file, file])).toBe(false);
+  expect(isS030TrialDraft([{ ...file, name: "different.json" }])).toBe(false);
+  expect(isS030TrialDraft([{ ...file, contentBase64: Buffer.from(JSON.stringify({ ...payload, applyToCrm: true })).toString("base64") }])).toBe(false);
 });

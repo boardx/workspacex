@@ -1,3 +1,5 @@
+import { PipelineStageReviewCandidateOutput } from "@repo/contracts/pipeline-stage-review-candidate";
+import { resolveSyntheticTrialActor, type SyntheticTrialProject } from "./synthetic-trial-project";
 import type { PinnedSkillContent } from "../agent-run/ports";
 import { workSkillSourceContentDigest } from "../../domain/skill/work-skill-content-digest";
 import { prepareS030PipelineStageSource } from "../work-content/prepare-s030-pipeline-stage-source";
@@ -12,7 +14,7 @@ interface Deps {
   authorizeTrial(context: Context & { readonly versionId: string }): Promise<boolean>;
 }
 
-function matchesCandidate(skill: PinnedSkillContent): boolean {
+export function isExactS030PipelineStageCandidate(skill: PinnedSkillContent): boolean {
   const pkg = skill.package;
   return skill.stableName === "pipeline-review" && !!skill.versionId && pkg?.versionId === skill.versionId &&
     workSkillSourceContentDigest(pkg.files.map(file => ({
@@ -28,7 +30,7 @@ export async function prepareS030PipelineStageTrial(
   reference: unknown,
 ) {
   try {
-    if (!matchesCandidate(skill) || !await deps.authorizeTrial({ ...context, versionId: skill.versionId })) return null;
+    if (!isExactS030PipelineStageCandidate(skill) || !await deps.authorizeTrial({ ...context, versionId: skill.versionId })) return null;
 
     const prepared = await prepareS030PipelineStageSource(deps.sources, context, reference);
     if (prepared.status !== "ready") return null;
@@ -45,5 +47,38 @@ export async function prepareS030PipelineStageTrial(
     return { versionId: skill.versionId, input: prepared.input, origin: prepared.origin, outputName, script };
   } catch {
     return null;
+  }
+}
+
+
+/** Resolve project binding from the host-only fixture policy, never from the sample. */
+export async function prepareBoundS030Trial(
+  policy: SyntheticTrialProject | undefined,
+  sources: Deps["sources"],
+  actor: Pick<Context, "orgId" | "userId">,
+  skill: PinnedSkillContent,
+  sampleInput: string,
+) {
+  try {
+    const context = await resolveSyntheticTrialActor(policy, actor);
+    if (!context) return null;
+    return await prepareS030PipelineStageTrial({
+      sources,
+      authorizeTrial: async checked => checked.orgId === context.orgId && checked.userId === context.userId &&
+        checked.projectId === context.projectId && checked.versionId === skill.versionId,
+    }, context, skill, JSON.parse(sampleInput));
+  } catch {
+    return null;
+  }
+}
+
+export function isS030TrialDraft(files: readonly { name: string; contentBase64: string }[]): boolean {
+  const file = files[0];
+  if (files.length !== 1 || file?.name !== outputName) return false;
+  try {
+    const payload = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.from(file.contentBase64, "base64"));
+    return PipelineStageReviewCandidateOutput.safeParse(JSON.parse(payload)).success;
+  } catch {
+    return false;
   }
 }

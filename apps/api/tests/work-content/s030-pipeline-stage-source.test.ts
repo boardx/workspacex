@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { computeContentHash, versionContentHash } from "../../src/domain/artifact/content-hash";
 import { expect, it, vi } from "vitest";
 import { toOrgId } from "../../src/domain/org-id";
 import { ProjectSourceVersionStale } from "../../src/application/work-content/project-source-reader";
@@ -17,7 +17,7 @@ const fixture = {
 };
 function setup(payload: unknown = fixture) {
   const bytes = Buffer.from(JSON.stringify(payload), "utf8");
-  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  const sha256 = versionContentHash([computeContentHash(bytes)]);
   const reference = { artifactId: "file-id", versionId: "frozen-v2", sha256 };
   const metadata = { versionId: reference.versionId, artifactId: reference.artifactId, contentHash: sha256, sizeBytes: bytes.length };
   const readCurrentBytes = vi.fn(async () => ({ metadata, bytes }));
