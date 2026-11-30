@@ -1,3 +1,4 @@
+import { isExactMeetingNotesCandidate, meetingNotesTrialScript, prepareMeetingNotesTrial } from "./prepare-meeting-notes-trial";
 import { isExactW009RiskPreparation, prepareW009RiskTrial, w009RiskTrialScript } from "./prepare-w009-risk-trial";
 import { decisionScreenTrialScript, isExactDecisionScreenSourceCandidate, prepareDecisionScreenTrial } from "./prepare-decision-screen-trial";
 import { isExactProcessMapSourceCandidate, prepareProcessMapTrial, processMapTrialScript } from "./prepare-process-map-trial";
@@ -208,7 +209,8 @@ async function runOnce(
   const processMapCandidate = isExactProcessMapSourceCandidate(skill);
   const decisionScreenCandidate = isExactDecisionScreenSourceCandidate(skill);
   const riskPreparationCandidate = isExactW009RiskPreparation(skill);
-  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate;
+  const meetingNotesCandidate = isExactMeetingNotesCandidate(skill);
+  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate;
   const actor = { orgId, userId: run.actorId };
   const prepareScript = async () => {
     const sources = deps.projectSources;
@@ -235,6 +237,10 @@ async function runOnce(
     if (sources && riskPreparationCandidate) {
       const input = await prepareW009RiskTrial({ sources, store: deps.store, runs: deps.runs, objects: deps.objects }, actor, run.sampleInput);
       if (input) return w009RiskTrialScript(input);
+    }
+    if (sources && meetingNotesCandidate) {
+      const input = await prepareMeetingNotesTrial(sources, actor, run.sampleInput);
+      if (input) return meetingNotesTrialScript(input);
     }
     throw new TerminalFailure("DEPENDENCY_UNAVAILABLE", "Project evidence unavailable or stale", 0);
   };
