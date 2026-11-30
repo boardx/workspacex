@@ -51,7 +51,7 @@ function fixture(inaccessible: readonly string[] = []) {
   return { request, rows, resolveProject, readCurrentBytes, prepare };
 }
 
-it("runs source-bound S195 using only visible dimensions with no recommendation", async () => {
+function candidate() {
   const pack = verifySkillStarterPack(JSON.parse(readFileSync(new URL(
     "../../../../skills/starter-packs/work-strategy-review/0.1.0.json", import.meta.url,
   ), "utf8")), { packId: "work-strategy-review", packVersion: "0.1.0" });
@@ -61,6 +61,11 @@ it("runs source-bound S195 using only visible dimensions with no recommendation"
     versionId: "s195-new", stableName: skill.stableName, name: skill.name, content: "",
     package: { versionId: "s195-new", skillId: "s195", files: [...skill.files] },
   };
+  return { skill, pinned };
+}
+
+it("runs source-bound S195 using only visible dimensions with no recommendation", async () => {
+  const { skill, pinned } = candidate();
   expect(skill.semanticVersion).toBe("1.0.1");
   expect(isExactStrategyReviewCandidate(pinned)).toBe(true);
   expect(isExactStrategyReviewCandidate({ ...pinned, versionId: "different" })).toBe(false);
@@ -128,3 +133,109 @@ it("rejects missing trusted scope, caller facts and stale or altered primary mat
   scoped.readCurrentBytes.mockResolvedValueOnce({ ...row, bytes: Buffer.alloc(row.bytes.byteLength, 0x41) });
   expect(await scoped.prepare()).toBeNull();
 });
+
+it("requires trusted synthetic scope for normal exact S195 trial submission and preserves the older route", async () => {
+  const { SkillTrialRunController } = await import("../../src/interface/controllers/skill-trial-run.controller");
+  const { pinned } = candidate();
+  const oldPack = verifySkillStarterPack(JSON.parse(readFileSync(new URL(
+    "../../../../skills/starter-packs/work-executive/1.0.0.json", import.meta.url,
+  ), "utf8")), { packId: "work-executive", packVersion: "1.0.0" });
+  const old = oldPack.skills.find(skill => skill.stableName === "strategy-review");
+  if (!old) throw new Error("missing S195 legacy");
+  const legacy = { ...pinned, versionId: "s195-legacy", package: { ...pinned.package, versionId: "s195-legacy", files: [...old.files] } };
+  expect(old.semanticVersion).toBe("1.0.0");
+  expect(isExactStrategyReviewCandidate(legacy)).toBe(false);
+  const { request, resolveProject, readCurrentBytes } = fixture();
+  const enqueue = vi.fn();
+  const kick = vi.fn();
+  const controller = new SkillTrialRunController(
+    { readPinnedSkills: vi.fn(async (_org: string, ids: readonly string[]) =>
+      [pinned, legacy].filter(skill => ids.includes(skill.versionId))) } as unknown as ConstructorParameters<typeof SkillTrialRunController>[0],
+    { findOrgMembership: vi.fn().mockResolvedValue({ orgRole: "consultant" }) } as unknown as ConstructorParameters<typeof SkillTrialRunController>[1],
+    { enqueue } as unknown as ConstructorParameters<typeof SkillTrialRunController>[2], { kick, tick: vi.fn() },
+    {} as ConstructorParameters<typeof SkillTrialRunController>[4], { readCurrentBytes },
+    {} as ConstructorParameters<typeof SkillTrialRunController>[6], { resolveProject },
+  );
+  const submit = (versionId: string, input: unknown) => controller.trialRun(actor, versionId, {
+    versionId, sampleInput: JSON.stringify(input),
+  });
+  resolveProject.mockResolvedValueOnce(null);
+  await expect(submit(pinned.versionId, request)).rejects.toMatchObject({ status: 404 });
+  expect(readCurrentBytes).not.toHaveBeenCalled();
+  expect(enqueue).not.toHaveBeenCalled();
+
+  const checked = resolveProject.mock.calls.length;
+  await expect(submit(legacy.versionId, { mode: "review" })).resolves.toMatchObject({ asyncTaskId: expect.any(String) });
+  expect(resolveProject.mock.calls).toHaveLength(checked);
+  expect(readCurrentBytes).not.toHaveBeenCalled();
+
+  await expect(submit(pinned.versionId, request)).resolves.toMatchObject({ asyncTaskId: expect.any(String) });
+  expect(enqueue).toHaveBeenCalledTimes(2);
+  expect(kick).toHaveBeenCalledWith(actor.orgId);
+});
+
+it.each(["two-visible", "headcount-never-visible", "headcount-revoked", "tampered-share", "no-scope"] as const)(
+  "saves only a confidential current S195 draft with independently checked shares (%s)", async scenario => {
+    const { executeQueuedTrialRuns } = await import("../../src/application/skill/execute-trial-run");
+    const { pinned } = candidate();
+    const { request, rows, resolveProject, readCurrentBytes } = fixture(scenario === "headcount-never-visible" ? ["headcount"] : []);
+    const run = { id: "s195-trial", actorId: actor.userId, versionId: pinned.versionId, sampleInput: JSON.stringify(request) };
+    if (scenario === "headcount-revoked") {
+      for (const row of [...rows, ...rows.slice(0, 2)]) readCurrentBytes.mockResolvedValueOnce(row);
+      readCurrentBytes.mockRejectedValueOnce(new ProjectSourceVersionStale());
+    }
+    const sandbox = vi.fn(async (input: Parameters<typeof executeScript>[0]) => {
+      const outcome = await executeScript(input);
+      if (scenario !== "tampered-share") return outcome;
+      const file = outcome.files[0]!;
+      const parsed = JSON.parse(Buffer.from(file.contentBase64, "base64").toString("utf8"));
+      parsed.statedVsRevealed[0].budgetShare = 0.9;
+      const bytes = Buffer.from(JSON.stringify(parsed));
+      return { ...outcome, files: [{ ...file, contentBase64: bytes.toString("base64"), sizeBytes: bytes.length }] };
+    });
+    const complete = vi.fn();
+    const putOnce = vi.fn();
+    const succeed = vi.fn();
+    const fail = vi.fn();
+    await executeQueuedTrialRuns({
+      store: { claimQueued: async () => [run], succeed, fail },
+      runs: { readPinnedSkills: async () => [pinned] }, model: { complete }, sandbox: { run: sandbox },
+      objects: { putOnce }, projectSources: { readCurrentBytes },
+      syntheticTrialProject: scenario === "no-scope" ? undefined : { resolveProject },
+      modelProvider: "test", modelId: "", log: () => undefined,
+    } as unknown as Parameters<typeof executeQueuedTrialRuns>[0], { orgId: actor.orgId });
+
+    expect(complete).not.toHaveBeenCalled();
+    if (scenario === "no-scope") {
+      expect(readCurrentBytes).not.toHaveBeenCalled();
+      expect(sandbox).not.toHaveBeenCalled();
+    } else {
+      expect(readCurrentBytes).toHaveBeenCalledTimes(6);
+      expect(sandbox).toHaveBeenCalledTimes(1);
+    }
+    if (scenario !== "two-visible" && scenario !== "headcount-never-visible") {
+      expect(fail).toHaveBeenCalledWith(expect.objectContaining({
+        code: scenario === "tampered-share" ? "SCRIPT_FAILED_AFTER_RETRIES" : "DEPENDENCY_UNAVAILABLE",
+      }));
+      expect(putOnce).not.toHaveBeenCalled();
+      expect(succeed).not.toHaveBeenCalled();
+      return;
+    }
+    expect(fail).not.toHaveBeenCalled();
+    expect(succeed).toHaveBeenCalledWith(expect.objectContaining({ tokens: 0 }));
+    expect(putOnce).toHaveBeenCalledTimes(1);
+    const [key, bytes] = putOnce.mock.calls[0]!;
+    expect(key).toBe("skill-trial-runs/s195-trial/strategy-review-draft.json");
+    const draft = StrategyReviewCandidateOutput.parse(JSON.parse(Buffer.from(bytes).toString("utf8")));
+    expect(draft).toMatchObject({
+      ok: true, status: "draft", sensitivity: "exec-confidential",
+      source: { versionId: request.strategy.versionId, sha256: request.strategy.sha256 },
+      statedVsRevealed: [{
+        priorityId: "declared", budgetShare: 0.3,
+        headcountShare: scenario === "two-visible" ? 0.2 : "not-visible",
+        gap: scenario === "two-visible" ? "under-resourced" : "cannot-assess",
+      }],
+    });
+    expect(draft).not.toHaveProperty("recommendation");
+  },
+);

@@ -1,3 +1,4 @@
+import { isExactStrategyReviewCandidate, prepareStrategyReviewTrial } from "../../application/skill/prepare-strategy-review-trial";
 import { isS070SourceTrial, prepareBoundS070Trial } from "../../application/skill/prepare-s070-sprint-capacity-trial";
 import { isExactScenarioAnalysisCandidate, prepareScenarioAnalysisTrial } from "../../application/skill/prepare-scenario-analysis-trial";
 import { isS162SourceTrial, prepareBoundS162Trial } from "../../application/skill/prepare-s162-kpi-design-trial";
@@ -374,6 +375,12 @@ export class SkillTrialRunController {
         )) throw new NotFoundException();
         if (skill && isExactWorkItemDeadlineCandidate(skill) &&
             !await prepareWorkItemDeadlineTrial(this.syntheticTrialProject, this.projectSources, {
+              orgId, userId: principal.userId,
+            }, body.sampleInput)) {
+          throw new NotFoundException();
+        }
+        if (skill && isExactStrategyReviewCandidate(skill) &&
+            !await prepareStrategyReviewTrial(this.syntheticTrialProject, this.projectSources, {
               orgId, userId: principal.userId,
             }, body.sampleInput)) {
           throw new NotFoundException();
