@@ -1,0 +1,374 @@
+{
+  "scope": "HTTP trial-run runtime, controlled generator, real L2 process, PG and immutable ObjectStore; no G5 success or L1/network isolation claim",
+  "versionId": "skill-version-4cde2629-3ddd-4c41-85fc-93560846433e",
+  "skillId": "skill-91c965a9-5956-47c2-89ee-e12b0d0bbbce",
+  "records": [
+    {
+      "asyncTaskId": "tr_683c1975-b2fa-40a7-9db0-bfd3ab307e8e",
+      "row": {
+        "id": "tr_683c1975-b2fa-40a7-9db0-bfd3ab307e8e",
+        "actorId": "member",
+        "versionId": "skill-version-4cde2629-3ddd-4c41-85fc-93560846433e",
+        "sampleInput": "{\"syntheticOnly\":true,\"mode\":\"new\",\"processName\":\"Synthetic label intake\",\"sources\":[{\"kind\":\"artifact\",\"id\":\"synthetic-process\",\"version\":\"v1\"}],\"improvementRefs\":[],\"audience\":{\"roles\":[\"Operator\"],\"literacy\":\"operator\",\"locale\":\"en-US\"},\"materials\":[{\"ref\":{\"kind\":\"artifact\",\"id\":\"synthetic-process\",\"version\":\"v1\"},\"processName\":\"Synthetic label intake\",\"purpose\":\"Preserve source labels\",\"scopeIn\":[\"Declared labels\"],\"scopeOut\":[\"Customer communication\"],\"trigger\":\"Label arrives\",\"endState\":\"Label archived\",\"roles\":[{\"role\":\"Operator\",\"raci\":{\"S1\":\"R\",\"S2\":\"R\"}},{\"role\":\"Supervisor\",\"raci\":{\"S1\":\"A\",\"S2\":\"A\"}}],\"steps\":[{\"id\":\"S1\",\"performerRole\":\"Operator\",\"action\":\"Check received label\",\"output\":\"Checked label\",\"prerequisites\":[\"Read permission\"],\"record\":{\"what\":\"Checked label\",\"where\":\"Synthetic register\"},\"critical\":true,\"irreversible\":false,\"evidence\":[{\"kind\":\"artifact\",\"id\":\"synthetic-process\",\"version\":\"v1\"}]},{\"id\":\"S2\",\"performerRole\":\"Operator\",\"action\":\"Archive checked label\",\"output\":\"Archived label\",\"prerequisites\":[],\"critical\":false,\"irreversible\":false,\"evidence\":[{\"kind\":\"artifact\",\"id\":\"synthetic-process\",\"version\":\"v1\"}]}],\"exceptions\":[{\"scenario\":\"Label missing\",\"response\":\"Hold intake\",\"escalateTo\":\"Supervisor\",\"evidence\":[{\"kind\":\"artifact\",\"id\":\"synthetic-process\",\"version\":\"v1\"}]}],\"metrics\":[{\"name\":\"Duration\",\"stepId\":\"S1\",\"target\":null,\"method\":\"Declared start/end time\"}],\"glossary\":[],\"documentOwnerRole\":\"Operator\",\"reviewCadence\":\"Quarterly (source declaration)\"}]}",
+        "status": "succeeded",
+        "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/compile.cjs');const result=require(source).compile({\"syntheticOnly\":true,\"mode\":\"new\",\"processName\":\"Synthetic label intake\",\"sources\":[{\"kind\":\"artifact\",\"id\":\"synthetic-process\",\"version\":\"v1\"}],\"improvementRefs\":[],\"audience\":{\"roles\":[\"Operator\"],\"literacy\":\"operator\",\"locale\":\"en-US\"},\"materials\":[{\"ref\":{\"kind\":\"artifact\",\"id\":\"synthetic-process\",\"version\":\"v1\"},\"processName\":\"Synthetic label intake\",\"purpose\":\"Preserve source labels\",\"scopeIn\":[\"Declared labels\"],\"scopeOut\":[\"Customer communication\"],\"trigger\":\"Label arrives\",\"endState\":\"Label archived\",\"roles\":[{\"role\":\"Operator\",\"raci\":{\"S1\":\"R\",\"S2\":\"R\"}},{\"role\":\"Supervisor\",\"raci\":{\"S1\":\"A\",\"S2\":\"A\"}}],\"steps\":[{\"id\":\"S1\",\"performerRole\":\"Operator\",\"action\":\"Check received label\",\"output\":\"Checked label\",\"prerequisites\":[\"Read permission\"],\"record\":{\"what\":\"Checked label\",\"where\":\"Synthetic register\"},\"critical\":true,\"irreversible\":false,\"evidence\":[{\"kind\":\"artifact\",\"id\":\"synthetic-process\",\"version\":\"v1\"}]},{\"id\":\"S2\",\"performerRole\":\"Operator\",\"action\":\"Archive checked label\",\"output\":\"Archived label\",\"prerequisites\":[],\"critical\":false,\"irreversible\":false,\"evidence\":[{\"kind\":\"artifact\",\"id\":\"synthetic-process\",\"version\":\"v1\"}]}],\"exceptions\":[{\"scenario\":\"Label missing\",\"response\":\"Hold intake\",\"escalateTo\":\"Supervisor\",\"evidence\":[{\"kind\":\"artifact\",\"id\":\"synthetic-process\",\"version\":\"v1\"}]}],\"metrics\":[{\"name\":\"Duration\",\"stepId\":\"S1\",\"target\":null,\"method\":\"Declared start/end time\"}],\"glossary\":[],\"documentOwnerRole\":\"Operator\",\"reviewCadence\":\"Quarterly (source declaration)\"}]});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'sop-draft.json'),JSON.stringify(result));\n```",
+        "durationMs": 67,
+        "tokens": 0,
+        "artifacts": [
+          {
+            "mime": "application/octet-stream",
+            "name": "sop-draft.json",
+            "objectKey": "skill-trial-runs/tr_683c1975-b2fa-40a7-9db0-bfd3ab307e8e/sop-draft.json",
+            "sizeBytes": 1893
+          }
+        ],
+        "failureCode": null,
+        "failureStderr": null,
+        "attempts": 1
+      },
+      "readback": {
+        "trialRunId": "tr_683c1975-b2fa-40a7-9db0-bfd3ab307e8e",
+        "status": "succeeded",
+        "trialRun": {
+          "trialRunId": "tr_683c1975-b2fa-40a7-9db0-bfd3ab307e8e",
+          "versionId": "skill-version-4cde2629-3ddd-4c41-85fc-93560846433e",
+          "input": "{\"syntheticOnly\":true,\"mode\":\"new\",\"processName\":\"Synthetic label intake\",\"sources\":[{\"kind\":\"artifact\",\"id\":\"synthetic-process\",\"version\":\"v1\"}],\"improvementRefs\":[],\"audience\":{\"roles\":[\"Operator\"],\"literacy\":\"operator\",\"locale\":\"en-US\"},\"materials\":[{\"ref\":{\"kind\":\"artifact\",\"id\":\"synthetic-process\",\"version\":\"v1\"},\"processName\":\"Synthetic label intake\",\"purpose\":\"Preserve source labels\",\"scopeIn\":[\"Declared labels\"],\"scopeOut\":[\"Customer communication\"],\"trigger\":\"Label arrives\",\"endState\":\"Label archived\",\"roles\":[{\"role\":\"Operator\",\"raci\":{\"S1\":\"R\",\"S2\":\"R\"}},{\"role\":\"Supervisor\",\"raci\":{\"S1\":\"A\",\"S2\":\"A\"}}],\"steps\":[{\"id\":\"S1\",\"performerRole\":\"Operator\",\"action\":\"Check received label\",\"output\":\"Checked label\",\"prerequisites\":[\"Read permission\"],\"record\":{\"what\":\"Checked label\",\"where\":\"Synthetic register\"},\"critical\":true,\"irreversible\":false,\"evidence\":[{\"kind\":\"artifact\",\"id\":\"synthetic-process\",\"version\":\"v1\"}]},{\"id\":\"S2\",\"performerRole\":\"Operator\",\"action\":\"Archive checked label\",\"output\":\"Archived label\",\"prerequisites\":[],\"critical\":false,\"irreversible\":false,\"evidence\":[{\"kind\":\"artifact\",\"id\":\"synthetic-process\",\"version\":\"v1\"}]}],\"exceptions\":[{\"scenario\":\"Label missing\",\"response\":\"Hold intake\",\"escalateTo\":\"Supervisor\",\"evidence\":[{\"kind\":\"artifact\",\"id\":\"synthetic-process\",\"version\":\"v1\"}]}],\"metrics\":[{\"name\":\"Duration\",\"stepId\":\"S1\",\"target\":null,\"method\":\"Declared start/end time\"}],\"glossary\":[],\"documentOwnerRole\":\"Operator\",\"reviewCadence\":\"Quarterly (source declaration)\"}]}",
+          "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/compile.cjs');const result=require(source).compile({\"syntheticOnly\":true,\"mode\":\"new\",\"processName\":\"Synthetic label intake\",\"sources\":[{\"kind\":\"artifact\",\"id\":\"synthetic-process\",\"version\":\"v1\"}],\"improvementRefs\":[],\"audience\":{\"roles\":[\"Operator\"],\"literacy\":\"operator\",\"locale\":\"en-US\"},\"materials\":[{\"ref\":{\"kind\":\"artifact\",\"id\":\"synthetic-process\",\"version\":\"v1\"},\"processName\":\"Synthetic label intake\",\"purpose\":\"Preserve source labels\",\"scopeIn\":[\"Declared labels\"],\"scopeOut\":[\"Customer communication\"],\"trigger\":\"Label arrives\",\"endState\":\"Label archived\",\"roles\":[{\"role\":\"Operator\",\"raci\":{\"S1\":\"R\",\"S2\":\"R\"}},{\"role\":\"Supervisor\",\"raci\":{\"S1\":\"A\",\"S2\":\"A\"}}],\"steps\":[{\"id\":\"S1\",\"performerRole\":\"Operator\",\"action\":\"Check received label\",\"output\":\"Checked label\",\"prerequisites\":[\"Read permission\"],\"record\":{\"what\":\"Checked label\",\"where\":\"Synthetic register\"},\"critical\":true,\"irreversible\":false,\"evidence\":[{\"kind\":\"artifact\",\"id\":\"synthetic-process\",\"version\":\"v1\"}]},{\"id\":\"S2\",\"performerRole\":\"Operator\",\"action\":\"Archive checked label\",\"output\":\"Archived label\",\"prerequisites\":[],\"critical\":false,\"irreversible\":false,\"evidence\":[{\"kind\":\"artifact\",\"id\":\"synthetic-process\",\"version\":\"v1\"}]}],\"exceptions\":[{\"scenario\":\"Label missing\",\"response\":\"Hold intake\",\"escalateTo\":\"Supervisor\",\"evidence\":[{\"kind\":\"artifact\",\"id\":\"synthetic-process\",\"version\":\"v1\"}]}],\"metrics\":[{\"name\":\"Duration\",\"stepId\":\"S1\",\"target\":null,\"method\":\"Declared start/end time\"}],\"glossary\":[],\"documentOwnerRole\":\"Operator\",\"reviewCadence\":\"Quarterly (source declaration)\"}]});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'sop-draft.json'),JSON.stringify(result));\n```",
+          "durationMs": 67,
+          "tokens": 0,
+          "hitDataScope": [],
+          "artifacts": [
+            {
+              "name": "sop-draft.json",
+              "mime": "application/octet-stream",
+              "sizeBytes": 1893,
+              "objectKey": "skill-trial-runs/tr_683c1975-b2fa-40a7-9db0-bfd3ab307e8e/sop-draft.json"
+            }
+          ],
+          "attempts": 1
+        },
+        "failure": null
+      },
+      "sha256": "521b85ccbbbad5ab4d8af0f7ba42310558230c30977559f786145b7fa39a9dd4",
+      "result": {
+        "status": "draft",
+        "readiness": "blocked",
+        "processName": "Synthetic label intake",
+        "purpose": "Preserve source labels",
+        "scopeIn": [
+          "Declared labels"
+        ],
+        "scopeOut": [
+          "Customer communication"
+        ],
+        "trigger": "Label arrives",
+        "endState": "Label archived",
+        "roles": [
+          {
+            "role": "Operator",
+            "raci": {
+              "S1": "R",
+              "S2": "R"
+            }
+          },
+          {
+            "role": "Supervisor",
+            "raci": {
+              "S1": "A",
+              "S2": "A"
+            }
+          }
+        ],
+        "roleMappings": [],
+        "steps": [
+          {
+            "id": "S1",
+            "performerRole": "Operator",
+            "action": "Check received label",
+            "output": "Checked label",
+            "prerequisites": [
+              "Read permission"
+            ],
+            "record": {
+              "what": "Checked label",
+              "where": "Synthetic register"
+            },
+            "critical": true,
+            "irreversible": false,
+            "evidence": [
+              {
+                "kind": "artifact",
+                "id": "synthetic-process",
+                "version": "v1"
+              }
+            ]
+          },
+          {
+            "id": "S2",
+            "performerRole": "Operator",
+            "action": "Archive checked label",
+            "output": "Archived label",
+            "prerequisites": [],
+            "critical": false,
+            "irreversible": false,
+            "evidence": [
+              {
+                "kind": "artifact",
+                "id": "synthetic-process",
+                "version": "v1"
+              }
+            ]
+          }
+        ],
+        "exceptions": [
+          {
+            "scenario": "Label missing",
+            "response": "Hold intake",
+            "escalateTo": "Supervisor",
+            "evidence": [
+              {
+                "kind": "artifact",
+                "id": "synthetic-process",
+                "version": "v1"
+              }
+            ]
+          }
+        ],
+        "removedSteps": [],
+        "metrics": [
+          {
+            "name": "Duration",
+            "stepId": "S1",
+            "target": null,
+            "method": "Declared start/end time"
+          }
+        ],
+        "approvalBlock": {
+          "drafter": {
+            "role": "Operator",
+            "signedBy": null,
+            "signedAt": null
+          },
+          "reviewer": {
+            "role": "Supervisor",
+            "signedBy": null,
+            "signedAt": null
+          },
+          "approver": {
+            "role": "Supervisor",
+            "signedBy": null,
+            "signedAt": null
+          }
+        },
+        "glossary": [],
+        "gaps": [
+          {
+            "kind": "threshold",
+            "question": "Source metric target unknown: Duration"
+          }
+        ],
+        "complianceFlags": [
+          {
+            "code": "CANDIDATE_STRUCTURED_SOURCE_ONLY",
+            "note": "Supplied synthetic facts only; no authorization/semantic extraction/regulatory judgement or human signature."
+          }
+        ],
+        "docControl": {
+          "draftId": "sop-2e1c401cc488b8644ed76ca2",
+          "version": "0.1.0",
+          "ownerRole": "Operator",
+          "reviewCadence": "Quarterly (source declaration)"
+        },
+        "provenance": [
+          {
+            "kind": "artifact",
+            "id": "synthetic-process",
+            "version": "v1"
+          }
+        ]
+      },
+      "loadedScriptDigest": "b2b2fe85439434e280315be34db71d9767a63bd25e3466b02f8f8748e42d1dc4"
+    },
+    {
+      "asyncTaskId": "tr_ccb9e05e-9baa-4e13-8a98-4df9fe75b008",
+      "row": {
+        "id": "tr_ccb9e05e-9baa-4e13-8a98-4df9fe75b008",
+        "actorId": "member",
+        "versionId": "skill-version-4cde2629-3ddd-4c41-85fc-93560846433e",
+        "sampleInput": "{\"syntheticOnly\":true,\"mode\":\"new\",\"processName\":\"Synthetic label intake\",\"sources\":[{\"kind\":\"artifact\",\"id\":\"synthetic-process\",\"version\":\"v1\"}],\"improvementRefs\":[],\"audience\":{\"roles\":[\"Operator\"],\"literacy\":\"operator\",\"locale\":\"en-US\"},\"materials\":[{\"ref\":{\"kind\":\"artifact\",\"id\":\"synthetic-process\",\"version\":\"v1\"},\"processName\":\"Synthetic label intake\",\"purpose\":\"Preserve source labels\",\"scopeIn\":[\"Declared labels\"],\"scopeOut\":[\"Customer communication\"],\"trigger\":\"Label arrives\",\"endState\":\"Label archived\",\"roles\":[{\"role\":\"Operator\",\"raci\":{\"S1\":\"R\",\"S2\":\"R\"}},{\"role\":\"Supervisor\",\"raci\":{\"S1\":\"A\",\"S2\":\"A\"}}],\"steps\":[{\"id\":\"S1\",\"performerRole\":\"Operator\",\"action\":\"Check received label\",\"output\":\"Checked label\",\"prerequisites\":[\"Read permission\"],\"record\":{\"what\":\"Checked label\",\"where\":\"Synthetic register\"},\"critical\":true,\"irreversible\":false,\"evidence\":[{\"kind\":\"artifact\",\"id\":\"synthetic-process\",\"version\":\"v1\"}]},{\"id\":\"S2\",\"performerRole\":\"Operator\",\"action\":\"Archive checked label\",\"output\":\"Archived label\",\"prerequisites\":[],\"critical\":false,\"irreversible\":false,\"evidence\":[{\"kind\":\"artifact\",\"id\":\"synthetic-process\",\"version\":\"v1\"}]}],\"exceptions\":[{\"scenario\":\"Label missing\",\"response\":\"Hold intake\",\"escalateTo\":\"Supervisor\",\"evidence\":[{\"kind\":\"artifact\",\"id\":\"synthetic-process\",\"version\":\"v1\"}]}],\"metrics\":[{\"name\":\"Duration\",\"stepId\":\"S1\",\"target\":\"20 minutes (synthetic source declaration)\",\"method\":\"Declared start/end time\"}],\"glossary\":[],\"documentOwnerRole\":\"Operator\",\"reviewCadence\":\"Quarterly (source declaration)\"}]}",
+        "status": "succeeded",
+        "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/compile.cjs');const result=require(source).compile({\"syntheticOnly\":true,\"mode\":\"new\",\"processName\":\"Synthetic label intake\",\"sources\":[{\"kind\":\"artifact\",\"id\":\"synthetic-process\",\"version\":\"v1\"}],\"improvementRefs\":[],\"audience\":{\"roles\":[\"Operator\"],\"literacy\":\"operator\",\"locale\":\"en-US\"},\"materials\":[{\"ref\":{\"kind\":\"artifact\",\"id\":\"synthetic-process\",\"version\":\"v1\"},\"processName\":\"Synthetic label intake\",\"purpose\":\"Preserve source labels\",\"scopeIn\":[\"Declared labels\"],\"scopeOut\":[\"Customer communication\"],\"trigger\":\"Label arrives\",\"endState\":\"Label archived\",\"roles\":[{\"role\":\"Operator\",\"raci\":{\"S1\":\"R\",\"S2\":\"R\"}},{\"role\":\"Supervisor\",\"raci\":{\"S1\":\"A\",\"S2\":\"A\"}}],\"steps\":[{\"id\":\"S1\",\"performerRole\":\"Operator\",\"action\":\"Check received label\",\"output\":\"Checked label\",\"prerequisites\":[\"Read permission\"],\"record\":{\"what\":\"Checked label\",\"where\":\"Synthetic register\"},\"critical\":true,\"irreversible\":false,\"evidence\":[{\"kind\":\"artifact\",\"id\":\"synthetic-process\",\"version\":\"v1\"}]},{\"id\":\"S2\",\"performerRole\":\"Operator\",\"action\":\"Archive checked label\",\"output\":\"Archived label\",\"prerequisites\":[],\"critical\":false,\"irreversible\":false,\"evidence\":[{\"kind\":\"artifact\",\"id\":\"synthetic-process\",\"version\":\"v1\"}]}],\"exceptions\":[{\"scenario\":\"Label missing\",\"response\":\"Hold intake\",\"escalateTo\":\"Supervisor\",\"evidence\":[{\"kind\":\"artifact\",\"id\":\"synthetic-process\",\"version\":\"v1\"}]}],\"metrics\":[{\"name\":\"Duration\",\"stepId\":\"S1\",\"target\":\"20 minutes (synthetic source declaration)\",\"method\":\"Declared start/end time\"}],\"glossary\":[],\"documentOwnerRole\":\"Operator\",\"reviewCadence\":\"Quarterly (source declaration)\"}]});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'sop-draft.json'),JSON.stringify(result));\n```",
+        "durationMs": 55,
+        "tokens": 0,
+        "artifacts": [
+          {
+            "mime": "application/octet-stream",
+            "name": "sop-draft.json",
+            "objectKey": "skill-trial-runs/tr_ccb9e05e-9baa-4e13-8a98-4df9fe75b008/sop-draft.json",
+            "sizeBytes": 1869
+          }
+        ],
+        "failureCode": null,
+        "failureStderr": null,
+        "attempts": 1
+      },
+      "readback": {
+        "trialRunId": "tr_ccb9e05e-9baa-4e13-8a98-4df9fe75b008",
+        "status": "succeeded",
+        "trialRun": {
+          "trialRunId": "tr_ccb9e05e-9baa-4e13-8a98-4df9fe75b008",
+          "versionId": "skill-version-4cde2629-3ddd-4c41-85fc-93560846433e",
+          "input": "{\"syntheticOnly\":true,\"mode\":\"new\",\"processName\":\"Synthetic label intake\",\"sources\":[{\"kind\":\"artifact\",\"id\":\"synthetic-process\",\"version\":\"v1\"}],\"improvementRefs\":[],\"audience\":{\"roles\":[\"Operator\"],\"literacy\":\"operator\",\"locale\":\"en-US\"},\"materials\":[{\"ref\":{\"kind\":\"artifact\",\"id\":\"synthetic-process\",\"version\":\"v1\"},\"processName\":\"Synthetic label intake\",\"purpose\":\"Preserve source labels\",\"scopeIn\":[\"Declared labels\"],\"scopeOut\":[\"Customer communication\"],\"trigger\":\"Label arrives\",\"endState\":\"Label archived\",\"roles\":[{\"role\":\"Operator\",\"raci\":{\"S1\":\"R\",\"S2\":\"R\"}},{\"role\":\"Supervisor\",\"raci\":{\"S1\":\"A\",\"S2\":\"A\"}}],\"steps\":[{\"id\":\"S1\",\"performerRole\":\"Operator\",\"action\":\"Check received label\",\"output\":\"Checked label\",\"prerequisites\":[\"Read permission\"],\"record\":{\"what\":\"Checked label\",\"where\":\"Synthetic register\"},\"critical\":true,\"irreversible\":false,\"evidence\":[{\"kind\":\"artifact\",\"id\":\"synthetic-process\",\"version\":\"v1\"}]},{\"id\":\"S2\",\"performerRole\":\"Operator\",\"action\":\"Archive checked label\",\"output\":\"Archived label\",\"prerequisites\":[],\"critical\":false,\"irreversible\":false,\"evidence\":[{\"kind\":\"artifact\",\"id\":\"synthetic-process\",\"version\":\"v1\"}]}],\"exceptions\":[{\"scenario\":\"Label missing\",\"response\":\"Hold intake\",\"escalateTo\":\"Supervisor\",\"evidence\":[{\"kind\":\"artifact\",\"id\":\"synthetic-process\",\"version\":\"v1\"}]}],\"metrics\":[{\"name\":\"Duration\",\"stepId\":\"S1\",\"target\":\"20 minutes (synthetic source declaration)\",\"method\":\"Declared start/end time\"}],\"glossary\":[],\"documentOwnerRole\":\"Operator\",\"reviewCadence\":\"Quarterly (source declaration)\"}]}",
+          "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/compile.cjs');const result=require(source).compile({\"syntheticOnly\":true,\"mode\":\"new\",\"processName\":\"Synthetic label intake\",\"sources\":[{\"kind\":\"artifact\",\"id\":\"synthetic-process\",\"version\":\"v1\"}],\"improvementRefs\":[],\"audience\":{\"roles\":[\"Operator\"],\"literacy\":\"operator\",\"locale\":\"en-US\"},\"materials\":[{\"ref\":{\"kind\":\"artifact\",\"id\":\"synthetic-process\",\"version\":\"v1\"},\"processName\":\"Synthetic label intake\",\"purpose\":\"Preserve source labels\",\"scopeIn\":[\"Declared labels\"],\"scopeOut\":[\"Customer communication\"],\"trigger\":\"Label arrives\",\"endState\":\"Label archived\",\"roles\":[{\"role\":\"Operator\",\"raci\":{\"S1\":\"R\",\"S2\":\"R\"}},{\"role\":\"Supervisor\",\"raci\":{\"S1\":\"A\",\"S2\":\"A\"}}],\"steps\":[{\"id\":\"S1\",\"performerRole\":\"Operator\",\"action\":\"Check received label\",\"output\":\"Checked label\",\"prerequisites\":[\"Read permission\"],\"record\":{\"what\":\"Checked label\",\"where\":\"Synthetic register\"},\"critical\":true,\"irreversible\":false,\"evidence\":[{\"kind\":\"artifact\",\"id\":\"synthetic-process\",\"version\":\"v1\"}]},{\"id\":\"S2\",\"performerRole\":\"Operator\",\"action\":\"Archive checked label\",\"output\":\"Archived label\",\"prerequisites\":[],\"critical\":false,\"irreversible\":false,\"evidence\":[{\"kind\":\"artifact\",\"id\":\"synthetic-process\",\"version\":\"v1\"}]}],\"exceptions\":[{\"scenario\":\"Label missing\",\"response\":\"Hold intake\",\"escalateTo\":\"Supervisor\",\"evidence\":[{\"kind\":\"artifact\",\"id\":\"synthetic-process\",\"version\":\"v1\"}]}],\"metrics\":[{\"name\":\"Duration\",\"stepId\":\"S1\",\"target\":\"20 minutes (synthetic source declaration)\",\"method\":\"Declared start/end time\"}],\"glossary\":[],\"documentOwnerRole\":\"Operator\",\"reviewCadence\":\"Quarterly (source declaration)\"}]});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'sop-draft.json'),JSON.stringify(result));\n```",
+          "durationMs": 55,
+          "tokens": 0,
+          "hitDataScope": [],
+          "artifacts": [
+            {
+              "name": "sop-draft.json",
+              "mime": "application/octet-stream",
+              "sizeBytes": 1869,
+              "objectKey": "skill-trial-runs/tr_ccb9e05e-9baa-4e13-8a98-4df9fe75b008/sop-draft.json"
+            }
+          ],
+          "attempts": 1
+        },
+        "failure": null
+      },
+      "sha256": "f27ca1f703f091d99aab546c33274a79fb8dbf28931b053b95fa481665d2164b",
+      "result": {
+        "status": "draft",
+        "readiness": "ready-for-review",
+        "processName": "Synthetic label intake",
+        "purpose": "Preserve source labels",
+        "scopeIn": [
+          "Declared labels"
+        ],
+        "scopeOut": [
+          "Customer communication"
+        ],
+        "trigger": "Label arrives",
+        "endState": "Label archived",
+        "roles": [
+          {
+            "role": "Operator",
+            "raci": {
+              "S1": "R",
+              "S2": "R"
+            }
+          },
+          {
+            "role": "Supervisor",
+            "raci": {
+              "S1": "A",
+              "S2": "A"
+            }
+          }
+        ],
+        "roleMappings": [],
+        "steps": [
+          {
+            "id": "S1",
+            "performerRole": "Operator",
+            "action": "Check received label",
+            "output": "Checked label",
+            "prerequisites": [
+              "Read permission"
+            ],
+            "record": {
+              "what": "Checked label",
+              "where": "Synthetic register"
+            },
+            "critical": true,
+            "irreversible": false,
+            "evidence": [
+              {
+                "kind": "artifact",
+                "id": "synthetic-process",
+                "version": "v1"
+              }
+            ]
+          },
+          {
+            "id": "S2",
+            "performerRole": "Operator",
+            "action": "Archive checked label",
+            "output": "Archived label",
+            "prerequisites": [],
+            "critical": false,
+            "irreversible": false,
+            "evidence": [
+              {
+                "kind": "artifact",
+                "id": "synthetic-process",
+                "version": "v1"
+              }
+            ]
+          }
+        ],
+        "exceptions": [
+          {
+            "scenario": "Label missing",
+            "response": "Hold intake",
+            "escalateTo": "Supervisor",
+            "evidence": [
+              {
+                "kind": "artifact",
+                "id": "synthetic-process",
+                "version": "v1"
+              }
+            ]
+          }
+        ],
+        "removedSteps": [],
+        "metrics": [
+          {
+            "name": "Duration",
+            "stepId": "S1",
+            "target": "20 minutes (synthetic source declaration)",
+            "method": "Declared start/end time"
+          }
+        ],
+        "approvalBlock": {
+          "drafter": {
+            "role": "Operator",
+            "signedBy": null,
+            "signedAt": null
+          },
+          "reviewer": {
+            "role": "Supervisor",
+            "signedBy": null,
+            "signedAt": null
+          },
+          "approver": {
+            "role": "Supervisor",
+            "signedBy": null,
+            "signedAt": null
+          }
+        },
+        "glossary": [],
+        "gaps": [],
+        "complianceFlags": [
+          {
+            "code": "CANDIDATE_STRUCTURED_SOURCE_ONLY",
+            "note": "Supplied synthetic facts only; no authorization/semantic extraction/regulatory judgement or human signature."
+          }
+        ],
+        "docControl": {
+          "draftId": "sop-eb6ca4c22eec5d5e21b27d4b",
+          "version": "0.1.0",
+          "ownerRole": "Operator",
+          "reviewCadence": "Quarterly (source declaration)"
+        },
+        "provenance": [
+          {
+            "kind": "artifact",
+            "id": "synthetic-process",
+            "version": "v1"
+          }
+        ]
+      },
+      "loadedScriptDigest": "b2b2fe85439434e280315be34db71d9767a63bd25e3466b02f8f8748e42d1dc4"
+    }
+  ]
+}

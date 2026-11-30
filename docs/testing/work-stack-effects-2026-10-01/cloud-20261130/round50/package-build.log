@@ -1,0 +1,5 @@
+work-sop pack 构建失败——1 处问题，未写出任何文件：
+sop-authoring/SKILL.md: metadata.work.evalSuiteId: Required
+undefined
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: tsx scripts/build-work-sop-skill-pack.ts

@@ -2,7 +2,7 @@
   "authority": "Derived view referenced by canonical BACKLOG.md; never edit statuses here. Declared workflow sets are alternatives/coverage requirements, NOT sufficient role acceptance. Inventory status is not exact-version qualification.",
   "sources": {
     "docs/testing/work-stack-effects-2026-10-01/roles/baseline.generated.json": "330e7daeed20dbf1a743dbbbdb6c4e2b37d756b50339f5a23a917db1dac21590",
-    "docs/testing/work-stack-effects-2026-10-01/skills-all/inventory.csv": "3074d8e2160e9037189968876c8a1c11f72281d912ecb0c6ca6309b3260798b8",
+    "docs/testing/work-stack-effects-2026-10-01/skills-all/inventory.csv": "a4f2c2714df0d264427e8251d556fe24651378ed4346a28207226e97bce4f2fd",
     "requirements/work-stack-v2/WORKFLOW-SKILL-MATRIX.md": "4ea855e3b053b0b07bb5c026748ec59149896d46a796112537789bd61469aa74"
   },
   "denominators": {
@@ -873,7 +873,7 @@
         "D056"
       ],
       "count": 13,
-      "aggregateInventoryStatus": "NOT_IMPLEMENTED"
+      "aggregateInventoryStatus": "BLOCKED"
     },
     {
       "skillId": "S015",
@@ -8022,17 +8022,19 @@
         },
         {
           "id": "S019",
-          "aggregateInventoryStatus": "NOT_IMPLEMENTED",
+          "aggregateInventoryStatus": "BLOCKED",
           "exactVersionQualification": "NOT_ESTABLISHED_BY_AGGREGATE_STATUS",
           "requiredRuntimeCapabilities": [],
           "executionEvidence": "NOT_RUN",
           "realModelQuality": "NOT_RUN",
-          "candidateCoordinates": [],
-          "evidencePaths": [
-            "docs/testing/work-stack-effects-2026-10-01/skills-all/machine-schema/report.json"
+          "candidateCoordinates": [
+            "work-sop@0.1.0:sop-authoring@0.1.0"
           ],
+          "evidencePaths": [],
           "blockers": [
-            "no_executable_starter_package"
+            "missing_eval_suite",
+            "unregistered_eval_subject",
+            "runtime_configuration_and_real_model_execution_not_verified"
           ]
         },
         {
@@ -10961,17 +10963,19 @@
         },
         {
           "id": "S019",
-          "aggregateInventoryStatus": "NOT_IMPLEMENTED",
+          "aggregateInventoryStatus": "BLOCKED",
           "exactVersionQualification": "NOT_ESTABLISHED_BY_AGGREGATE_STATUS",
           "requiredRuntimeCapabilities": [],
           "executionEvidence": "NOT_RUN",
           "realModelQuality": "NOT_RUN",
-          "candidateCoordinates": [],
-          "evidencePaths": [
-            "docs/testing/work-stack-effects-2026-10-01/skills-all/machine-schema/report.json"
+          "candidateCoordinates": [
+            "work-sop@0.1.0:sop-authoring@0.1.0"
           ],
+          "evidencePaths": [],
           "blockers": [
-            "no_executable_starter_package"
+            "missing_eval_suite",
+            "unregistered_eval_subject",
+            "runtime_configuration_and_real_model_execution_not_verified"
           ]
         },
         {
@@ -11450,17 +11454,19 @@
         },
         {
           "id": "S019",
-          "aggregateInventoryStatus": "NOT_IMPLEMENTED",
+          "aggregateInventoryStatus": "BLOCKED",
           "exactVersionQualification": "NOT_ESTABLISHED_BY_AGGREGATE_STATUS",
           "requiredRuntimeCapabilities": [],
           "executionEvidence": "NOT_RUN",
           "realModelQuality": "NOT_RUN",
-          "candidateCoordinates": [],
-          "evidencePaths": [
-            "docs/testing/work-stack-effects-2026-10-01/skills-all/machine-schema/report.json"
+          "candidateCoordinates": [
+            "work-sop@0.1.0:sop-authoring@0.1.0"
           ],
+          "evidencePaths": [],
           "blockers": [
-            "no_executable_starter_package"
+            "missing_eval_suite",
+            "unregistered_eval_subject",
+            "runtime_configuration_and_real_model_execution_not_verified"
           ]
         },
         {
@@ -11964,17 +11970,19 @@
         },
         {
           "id": "S019",
-          "aggregateInventoryStatus": "NOT_IMPLEMENTED",
+          "aggregateInventoryStatus": "BLOCKED",
           "exactVersionQualification": "NOT_ESTABLISHED_BY_AGGREGATE_STATUS",
           "requiredRuntimeCapabilities": [],
           "executionEvidence": "NOT_RUN",
           "realModelQuality": "NOT_RUN",
-          "candidateCoordinates": [],
-          "evidencePaths": [
-            "docs/testing/work-stack-effects-2026-10-01/skills-all/machine-schema/report.json"
+          "candidateCoordinates": [
+            "work-sop@0.1.0:sop-authoring@0.1.0"
           ],
+          "evidencePaths": [],
           "blockers": [
-            "no_executable_starter_package"
+            "missing_eval_suite",
+            "unregistered_eval_subject",
+            "runtime_configuration_and_real_model_execution_not_verified"
           ]
         },
         {
@@ -14535,17 +14543,19 @@
         },
         {
           "id": "S019",
-          "aggregateInventoryStatus": "NOT_IMPLEMENTED",
+          "aggregateInventoryStatus": "BLOCKED",
           "exactVersionQualification": "NOT_ESTABLISHED_BY_AGGREGATE_STATUS",
           "requiredRuntimeCapabilities": [],
           "executionEvidence": "NOT_RUN",
           "realModelQuality": "NOT_RUN",
-          "candidateCoordinates": [],
-          "evidencePaths": [
-            "docs/testing/work-stack-effects-2026-10-01/skills-all/machine-schema/report.json"
+          "candidateCoordinates": [
+            "work-sop@0.1.0:sop-authoring@0.1.0"
           ],
+          "evidencePaths": [],
           "blockers": [
-            "no_executable_starter_package"
+            "missing_eval_suite",
+            "unregistered_eval_subject",
+            "runtime_configuration_and_real_model_execution_not_verified"
           ]
         },
         {
@@ -15182,17 +15192,19 @@
         },
         {
           "id": "S019",
-          "aggregateInventoryStatus": "NOT_IMPLEMENTED",
+          "aggregateInventoryStatus": "BLOCKED",
           "exactVersionQualification": "NOT_ESTABLISHED_BY_AGGREGATE_STATUS",
           "requiredRuntimeCapabilities": [],
           "executionEvidence": "NOT_RUN",
           "realModelQuality": "NOT_RUN",
-          "candidateCoordinates": [],
-          "evidencePaths": [
-            "docs/testing/work-stack-effects-2026-10-01/skills-all/machine-schema/report.json"
+          "candidateCoordinates": [
+            "work-sop@0.1.0:sop-authoring@0.1.0"
           ],
+          "evidencePaths": [],
           "blockers": [
-            "no_executable_starter_package"
+            "missing_eval_suite",
+            "unregistered_eval_subject",
+            "runtime_configuration_and_real_model_execution_not_verified"
           ]
         },
         {
@@ -19371,17 +19383,19 @@
         },
         {
           "id": "S019",
-          "aggregateInventoryStatus": "NOT_IMPLEMENTED",
+          "aggregateInventoryStatus": "BLOCKED",
           "exactVersionQualification": "NOT_ESTABLISHED_BY_AGGREGATE_STATUS",
           "requiredRuntimeCapabilities": [],
           "executionEvidence": "NOT_RUN",
           "realModelQuality": "NOT_RUN",
-          "candidateCoordinates": [],
-          "evidencePaths": [
-            "docs/testing/work-stack-effects-2026-10-01/skills-all/machine-schema/report.json"
+          "candidateCoordinates": [
+            "work-sop@0.1.0:sop-authoring@0.1.0"
           ],
+          "evidencePaths": [],
           "blockers": [
-            "no_executable_starter_package"
+            "missing_eval_suite",
+            "unregistered_eval_subject",
+            "runtime_configuration_and_real_model_execution_not_verified"
           ]
         },
         {
@@ -24181,17 +24195,19 @@
         },
         {
           "id": "S019",
-          "aggregateInventoryStatus": "NOT_IMPLEMENTED",
+          "aggregateInventoryStatus": "BLOCKED",
           "exactVersionQualification": "NOT_ESTABLISHED_BY_AGGREGATE_STATUS",
           "requiredRuntimeCapabilities": [],
           "executionEvidence": "NOT_RUN",
           "realModelQuality": "NOT_RUN",
-          "candidateCoordinates": [],
-          "evidencePaths": [
-            "docs/testing/work-stack-effects-2026-10-01/skills-all/machine-schema/report.json"
+          "candidateCoordinates": [
+            "work-sop@0.1.0:sop-authoring@0.1.0"
           ],
+          "evidencePaths": [],
           "blockers": [
-            "no_executable_starter_package"
+            "missing_eval_suite",
+            "unregistered_eval_subject",
+            "runtime_configuration_and_real_model_execution_not_verified"
           ]
         },
         {
@@ -25090,17 +25106,19 @@
         },
         {
           "id": "S019",
-          "aggregateInventoryStatus": "NOT_IMPLEMENTED",
+          "aggregateInventoryStatus": "BLOCKED",
           "exactVersionQualification": "NOT_ESTABLISHED_BY_AGGREGATE_STATUS",
           "requiredRuntimeCapabilities": [],
           "executionEvidence": "NOT_RUN",
           "realModelQuality": "NOT_RUN",
-          "candidateCoordinates": [],
-          "evidencePaths": [
-            "docs/testing/work-stack-effects-2026-10-01/skills-all/machine-schema/report.json"
+          "candidateCoordinates": [
+            "work-sop@0.1.0:sop-authoring@0.1.0"
           ],
+          "evidencePaths": [],
           "blockers": [
-            "no_executable_starter_package"
+            "missing_eval_suite",
+            "unregistered_eval_subject",
+            "runtime_configuration_and_real_model_execution_not_verified"
           ]
         },
         {
@@ -29882,17 +29900,19 @@
         },
         {
           "id": "S019",
-          "aggregateInventoryStatus": "NOT_IMPLEMENTED",
+          "aggregateInventoryStatus": "BLOCKED",
           "exactVersionQualification": "NOT_ESTABLISHED_BY_AGGREGATE_STATUS",
           "requiredRuntimeCapabilities": [],
           "executionEvidence": "NOT_RUN",
           "realModelQuality": "NOT_RUN",
-          "candidateCoordinates": [],
-          "evidencePaths": [
-            "docs/testing/work-stack-effects-2026-10-01/skills-all/machine-schema/report.json"
+          "candidateCoordinates": [
+            "work-sop@0.1.0:sop-authoring@0.1.0"
           ],
+          "evidencePaths": [],
           "blockers": [
-            "no_executable_starter_package"
+            "missing_eval_suite",
+            "unregistered_eval_subject",
+            "runtime_configuration_and_real_model_execution_not_verified"
           ]
         },
         {
@@ -31092,17 +31112,19 @@
         },
         {
           "id": "S019",
-          "aggregateInventoryStatus": "NOT_IMPLEMENTED",
+          "aggregateInventoryStatus": "BLOCKED",
           "exactVersionQualification": "NOT_ESTABLISHED_BY_AGGREGATE_STATUS",
           "requiredRuntimeCapabilities": [],
           "executionEvidence": "NOT_RUN",
           "realModelQuality": "NOT_RUN",
-          "candidateCoordinates": [],
-          "evidencePaths": [
-            "docs/testing/work-stack-effects-2026-10-01/skills-all/machine-schema/report.json"
+          "candidateCoordinates": [
+            "work-sop@0.1.0:sop-authoring@0.1.0"
           ],
+          "evidencePaths": [],
           "blockers": [
-            "no_executable_starter_package"
+            "missing_eval_suite",
+            "unregistered_eval_subject",
+            "runtime_configuration_and_real_model_execution_not_verified"
           ]
         },
         {
@@ -31585,17 +31607,19 @@
         },
         {
           "id": "S019",
-          "aggregateInventoryStatus": "NOT_IMPLEMENTED",
+          "aggregateInventoryStatus": "BLOCKED",
           "exactVersionQualification": "NOT_ESTABLISHED_BY_AGGREGATE_STATUS",
           "requiredRuntimeCapabilities": [],
           "executionEvidence": "NOT_RUN",
           "realModelQuality": "NOT_RUN",
-          "candidateCoordinates": [],
-          "evidencePaths": [
-            "docs/testing/work-stack-effects-2026-10-01/skills-all/machine-schema/report.json"
+          "candidateCoordinates": [
+            "work-sop@0.1.0:sop-authoring@0.1.0"
           ],
+          "evidencePaths": [],
           "blockers": [
-            "no_executable_starter_package"
+            "missing_eval_suite",
+            "unregistered_eval_subject",
+            "runtime_configuration_and_real_model_execution_not_verified"
           ]
         },
         {
@@ -35305,17 +35329,19 @@
         },
         {
           "id": "S019",
-          "aggregateInventoryStatus": "NOT_IMPLEMENTED",
+          "aggregateInventoryStatus": "BLOCKED",
           "exactVersionQualification": "NOT_ESTABLISHED_BY_AGGREGATE_STATUS",
           "requiredRuntimeCapabilities": [],
           "executionEvidence": "NOT_RUN",
           "realModelQuality": "NOT_RUN",
-          "candidateCoordinates": [],
-          "evidencePaths": [
-            "docs/testing/work-stack-effects-2026-10-01/skills-all/machine-schema/report.json"
+          "candidateCoordinates": [
+            "work-sop@0.1.0:sop-authoring@0.1.0"
           ],
+          "evidencePaths": [],
           "blockers": [
-            "no_executable_starter_package"
+            "missing_eval_suite",
+            "unregistered_eval_subject",
+            "runtime_configuration_and_real_model_execution_not_verified"
           ]
         },
         {

@@ -1,0 +1,11 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] selection is DB-free (tests/support/db-free-tests.ts); skipping database setup
+ ✓ tests/work-content/sop-authoring-candidate.test.ts (12 tests) 165ms
+
+ Test Files  1 passed (1)
+      Tests  12 passed (12)
+   Start at  02:54:58
+   Duration  2.92s (transform 1.53s, setup 8ms, collect 2.13s, tests 165ms, environment 0ms, prepare 70ms)
+

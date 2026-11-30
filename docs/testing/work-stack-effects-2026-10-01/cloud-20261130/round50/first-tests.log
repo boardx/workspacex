@@ -1,0 +1,34 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] selection is DB-free (tests/support/db-free-tests.ts); skipping database setup
+ ❯ tests/work-content/sop-authoring-candidate.test.ts (12 tests | 1 failed) 64ms
+   × S019 bounded source compiler, not qualification > actual platform schemas compile and exact package compiles supplied steps with null signatures 53ms
+     → work-sop pack 构建失败——1 处问题，未写出任何文件：
+sop-authoring/SKILL.md: metadata.work.evalSuiteId: Required
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/work-content/sop-authoring-candidate.test.ts > S019 bounded source compiler, not qualification > actual platform schemas compile and exact package compiles supplied steps with null signatures
+Error: work-sop pack 构建失败——1 处问题，未写出任何文件：
+sop-authoring/SKILL.md: metadata.work.evalSuiteId: Required
+ ❯ Module.buildWorkContentPack scripts/work-content-pack.ts:197:32
+    195|   }
+    196| 
+    197|   if (issues.length > 0) throw new WorkContentPackBuildError(packId, i…
+       |                                ^
+    198| 
+    199|   const unsigned = { schemaVersion: 1 as const, packId, packVersion, s…
+ ❯ Module.buildWorkSopPack scripts/build-work-sop-skill-pack.ts:9:35
+ ❯ tests/work-content/sop-authoring-candidate.test.ts:11:142
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 11 passed (12)
+   Start at  02:51:42
+   Duration  2.90s (transform 1.58s, setup 11ms, collect 1.97s, tests 64ms, environment 0ms, prepare 77ms)
+
+undefined
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: vitest run tests/work-content/sop-authoring-candidate.test.ts
