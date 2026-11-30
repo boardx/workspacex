@@ -7,6 +7,10 @@ import type { DocumentSession } from "../../src/application/agent-run/standard-d
 import type { NativeSessionTransport } from "../../src/application/agent-run/native-session-owner";
 import { executeNativeMeetingNotes } from "../../src/infrastructure/agent-run/execute-native-meeting-notes";
 import { PgPublishedNativeSkillProducer } from "../../src/infrastructure/agent-run/pg-published-native-skill-producer";
+import { PgNativeOutputStaging } from "../../src/infrastructure/agent-run/pg-native-output-staging";
+import { toolArgumentsDigest } from "../../src/application/agent-run/tool-arguments-digest";
+import type { NativeSessionOwner } from "../../src/application/agent-run/native-session-owner";
+import type { ToolExecutionAuthority } from "../../src/application/agent-run/tool-execution-authority";
 import type { DatabasePort, TenantSession } from "../../src/application/ports/database.port";
 import type { AgentArtifactDeliverySource } from "../../src/application/files/agent-artifact-delivery-source";
 import type { PermissionDecision } from "../../src/domain/identity/permission-decision";
@@ -176,4 +180,80 @@ it("rejects changed published bytes and revoked access before returning provenan
   await expect(f.producer.resolve(scope, f.ref)).rejects.toThrow("NATIVE_SKILL_PRODUCER_UNAVAILABLE");
   f.resolve.mockResolvedValueOnce({ decision: f.decision, version: f.version }).mockResolvedValueOnce(null);
   await expect(f.producer.resolve(scope, f.ref)).rejects.toThrow("NATIVE_SKILL_PRODUCER_UNAVAILABLE");
+});
+
+async function stagingFixture() {
+  const f = fixture();
+  const receipt = await executeNativeMeetingNotes(f.deps, scope, request);
+  const context = { orgId: scope.orgId, parentRunId: scope.runId, attemptId: scope.attemptId, leaseEpoch: 4,
+    bindingId: "binding", toolCallId: "approved-publish-call" };
+  const check = vi.fn<ToolExecutionAuthority["check"]>().mockResolvedValue({ allowed: true });
+  const resolve = vi.fn<NativeSessionOwner["resolve"]>().mockResolvedValue({} as Awaited<ReturnType<NativeSessionOwner["resolve"]>>);
+  const files = vi.fn(() => { throw new Error("Executor staging must never read a model-controlled workspace"); });
+  const run = { user_id: scope.userId, project_id: scope.projectId, thread_id: scope.threadId, skill_version_ids: [versionId] };
+  const query = vi.fn<TenantSession["query"]>().mockImplementation(async sql => {
+    if (sql.includes("AS user_id")) return { rows: [run] };
+    if (sql.includes("count(*)")) return { rows: [{ count: "0", bytes: "0" }] };
+    return { rows: [] };
+  });
+  const withTenant: DatabasePort["withTenant"] = vi.fn(async (_org, callback) => callback({ query }));
+  const staging = new PgNativeOutputStaging(
+    { withTenant, withoutTenant: vi.fn(), close: vi.fn() },
+    { provision: vi.fn(), resolve, releaseForRun: vi.fn(), release: vi.fn() },
+    { ...f.deps.objects, head: vi.fn() }, { check }, files,
+  );
+  f.deps.objects.get.mockClear();
+  f.deps.objects.putOnce.mockClear();
+  return { ...f, staging, receipt, context, check, resolve, run, query, files };
+}
+
+it("stages the trusted executor's original object under normal publish permission and active binding", async () => {
+  const f = await stagingFixture();
+  const result = await f.staging.stageProducedMeetingNotes(f.context, f.receipt.execution.toolCallId);
+  expect(result).toMatchObject({ status: "staged", sha256: f.receipt.output.sha256, sizeBytes: f.receipt.output.sizeBytes });
+  expect(f.check).toHaveBeenCalledWith({
+    ...f.context, toolName: "wx_artifact_publish", toolArgs: expect.objectContaining({
+      title: "meeting-notes-draft.json", idempotencyKey: `skill-s006:${f.receipt.execution.toolCallId}`,
+    }),
+  });
+  expect(f.resolve).toHaveBeenCalledWith(f.context.bindingId, f.context);
+  const insert = f.query.mock.calls.find(([sql]) => sql.startsWith("INSERT INTO native_output_staging"))!;
+  expect(JSON.parse(insert[1]![6] as string)).toEqual({
+    name: "meeting-notes-draft.json", mime: "application/json", sizeBytes: f.receipt.output.sizeBytes, objectKey: f.receipt.output.objectKey,
+  });
+  expect(f.files).not.toHaveBeenCalled();
+  expect(f.deps.objects.putOnce).not.toHaveBeenCalled();
+});
+
+it("refuses denied report policy, other attempt, wrong actor and unpinned stage before persistence", async () => {
+  const f = await stagingFixture();
+  const execution = f.receipt.execution.toolCallId;
+  f.check.mockResolvedValueOnce({ allowed: false, reason: "approval_required" });
+  await expect(f.staging.stageProducedMeetingNotes(f.context, execution)).rejects.toThrow("native_output_authority_denied");
+  f.check.mockResolvedValueOnce({ allowed: true, reportFile: {
+    jobId: "123e4567-e89b-42d3-a456-426614174003", published: false,
+    publication: { title: "report.pdf", workspacePath: "/workspace/report.pdf", mediaType: "application/pdf", idempotencyKey: "configured-report" },
+  } });
+  await expect(f.staging.stageProducedMeetingNotes(f.context, execution)).rejects.toThrow("native_output_authority_denied");
+  expect(f.deps.objects.get).not.toHaveBeenCalled();
+  await expect(f.staging.stageProducedMeetingNotes({ ...f.context, attemptId: "different" }, execution)).rejects.toThrow();
+  f.run.user_id = "not-the-issuer";
+  await expect(f.staging.stageProducedMeetingNotes(f.context, execution)).rejects.toThrow();
+  f.run.user_id = scope.userId;
+  f.run.skill_version_ids = [];
+  await expect(f.staging.stageProducedMeetingNotes(f.context, execution)).rejects.toThrow("native_output_authority_denied");
+  expect(f.query.mock.calls.some(([sql]) => sql.startsWith("INSERT INTO native_output_staging"))).toBe(false);
+});
+
+it("invalidates an idempotency collision that copied bytes to an unrelated staging key", async () => {
+  const f = await stagingFixture();
+  const executionId = f.receipt.execution.toolCallId;
+  const input = { title: "meeting-notes-draft.json", workspacePath: "/workspace/meeting-notes-draft.json",
+    mediaType: "application/json", idempotencyKey: `skill-s006:${executionId}` };
+  const query = f.query.getMockImplementation()!;
+  f.query.mockImplementation(async (sql, params) => sql.includes("args_digest")
+    ? { rows: [{ id: "other-stage", args_digest: toolArgumentsDigest(input), sha256: f.receipt.output.sha256,
+      file: { objectKey: "ordinary-staged-copy" } }] }
+    : query(sql, params));
+  await expect(f.staging.stageProducedMeetingNotes(f.context, executionId)).rejects.toThrow("native_output_idempotency_conflict");
 });

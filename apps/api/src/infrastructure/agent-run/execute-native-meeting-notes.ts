@@ -97,6 +97,7 @@ export async function executeNativeMeetingNotes(deps: Dependencies, scope: Scope
     stage: "execution_succeeded", toolCallId: executionId, skillId: pinned.skillId,
     skillStableName: skill.stableName, skillVersion: skill.versionId, packageDigest,
   });
+  if (fact.stage !== "execution_succeeded") throw unavailable();
   const receipt = { scope: { ...scope }, source: input.source, execution: fact, output: { objectKey, sha256: outputSha256, sizeBytes: outputBytes.length } };
   const receiptKey = `${prefix}/receipt.json`;
   await storeVerified(deps.objects, objectKey, outputBytes);

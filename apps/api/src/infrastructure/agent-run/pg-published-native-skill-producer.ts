@@ -1,29 +1,16 @@
-import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { MeetingNotesInput, RevisedMeetingNotesOutput } from "@repo/contracts/meeting-notes-candidate";
 import { limits } from "@repo/contracts/sandbox-session";
-import { SkillActivityFact } from "@repo/contracts/skill-activity";
 import { z } from "zod";
 import type { AgentArtifactDeliverySource } from "../../application/files/agent-artifact-delivery-source";
 import type { DatabasePort } from "../../application/ports/database.port";
 import type { OrgId } from "../../domain/org-id";
+import { readNativeMeetingNotesExecution } from "./read-native-meeting-notes-execution";
 
 const id = z.string().min(1).max(256);
 const sha256 = z.string().regex(/^[a-f0-9]{64}$/);
 const Reference = z.object({ artifactId: id, versionId: id, expectedSha256: sha256 }).strict();
-const Receipt = z.object({
-  scope: z.object({ orgId: id, userId: id, projectId: id, threadId: id, runId: id, attemptId: id }).strict(),
-  source: MeetingNotesInput.shape.source,
-  output: z.object({ objectKey: id, sha256, sizeBytes: z.number().int().min(1).max(limits.maxOutputBytes) }).strict(),
-  execution: SkillActivityFact,
-}).strict();
 const NativeOutput = /^native-skill-executions\/([a-f0-9]{64})\/([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})\/([a-f0-9]{64})\.json$/;
-const hash = (value: string | Uint8Array) => createHash("sha256").update(value).digest("hex");
 const unavailable = () => new Error("NATIVE_SKILL_PRODUCER_UNAVAILABLE");
-
-function decode(bytes: Uint8Array) {
-  return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-}
 
 /** Read-only implementation of the native handoff producer port. Published version
  * identity is obtained from normal delivery and immutable writeback, not model input.
@@ -63,22 +50,14 @@ export class PgPublishedNativeSkillProducer {
       if (rows.rows.length !== 1) throw unavailable();
       const { run_id: runId } = rows.rows[0]!;
 
-      const [_, runKey, executionId] = path;
-      const receiptBytes = await this.artifacts.readBytes(`native-skill-executions/${runKey}/${executionId}/receipt.json`);
-      if (!receiptBytes || receiptBytes.byteLength > 8192) throw unavailable();
-      const receipt = Receipt.parse(decode(receiptBytes));
-      const { scope, execution, output, source } = receipt;
-      if (scope.orgId !== orgId || scope.userId !== userId || scope.projectId !== projectId || scope.threadId !== threadId ||
-          scope.runId !== runId || source.projectId !== projectId ||
-          runKey !== hash(JSON.stringify([orgId, runId, scope.attemptId])) ||
-          execution.stage !== "execution_succeeded" || execution.skillStableName !== "meeting-summary" ||
-          execution.toolCallId !== executionId || output.objectKey !== version.objectKey ||
-          output.sha256 !== ref.expectedSha256 || output.sizeBytes !== version.sizeBytes ||
-          execution.factId !== hash(JSON.stringify([runKey, executionId, execution.packageDigest, output.sha256]))) throw unavailable();
-
-      const bytes = await this.artifacts.readBytes(output.objectKey);
-      if (!bytes || bytes.byteLength !== output.sizeBytes || hash(bytes) !== output.sha256 ||
-          !isDeepStrictEqual(RevisedMeetingNotesOutput.parse(decode(bytes)).source, source)) throw unavailable();
+      const runKey = path[1]!;
+      const executionId = path[2]!;
+      const { execution, output } = await readNativeMeetingNotesExecution(
+        key => this.artifacts.readBytes(key), { orgId, userId, projectId, threadId, runId },
+        { runKey, executionId },
+      );
+      if (output.objectKey !== version.objectKey || output.sha256 !== ref.expectedSha256 ||
+          output.sizeBytes !== version.sizeBytes) throw unavailable();
       const current = await this.artifacts.resolve(lookup);
       if (!current?.decision.allowed || !isDeepStrictEqual(current.version, version)) throw unavailable();
       return { orgId, projectId, threadId, runId, artifact: ref, execution };
