@@ -1,3 +1,4 @@
+import { isExactSopAuthoringCandidate, isSuppliedSopAuthoringTrialInput, prepareSopAuthoringTrial } from "../../application/skill/prepare-sop-authoring-trial";
 import { isExactS029OpportunityDraftCandidate, prepareBoundS029Trial } from "../../application/skill/prepare-s029-opportunity-draft-trial";
 import { isExactComplianceCheckCandidate, prepareComplianceCheckTrial } from "../../application/skill/prepare-compliance-check-trial";
 import { isExactS028TranscriptCandidate, prepareBoundS028Trial } from "../../application/skill/prepare-s028-transcript-trial";
@@ -331,6 +332,12 @@ export class SkillTrialRunController {
         )) throw new NotFoundException();
         if (skill && isExactWorkItemDeadlineCandidate(skill) &&
             !await prepareWorkItemDeadlineTrial(this.syntheticTrialProject, this.projectSources, {
+              orgId, userId: principal.userId,
+            }, body.sampleInput)) {
+          throw new NotFoundException();
+        }
+        if (skill && isExactSopAuthoringCandidate(skill) && !isSuppliedSopAuthoringTrialInput(body.sampleInput) &&
+            !await prepareSopAuthoringTrial(this.syntheticTrialProject, this.projectSources, {
               orgId, userId: principal.userId,
             }, body.sampleInput)) {
           throw new NotFoundException();

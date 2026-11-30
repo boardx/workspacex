@@ -1,4 +1,4 @@
-import { SopCompileInput, type SopSourceRef } from "@repo/contracts/sop-authoring-candidate";
+import { SopCompileInput, SopCompileOutput, type SopSourceRef } from "@repo/contracts/sop-authoring-candidate";
 import { z } from "zod";
 import { computeContentHash, versionContentHash } from "../../domain/artifact/content-hash";
 import type { OrgId } from "../../domain/org-id";
@@ -32,6 +32,15 @@ export function isExactSopAuthoringCandidate(skill: PinnedSkillContent) {
     workSkillSourceContentDigest(pkg.files.map(file => ({
       path: file.path, bytes: Buffer.from(file.contentBase64, "base64"),
     }))) === "0d4572517463bed0abd9a0446fb2b4e09b21930545f7a1327e74965d8274b11f";
+}
+
+/** Existing structured supplied-material trials keep their current dispatch. */
+export function isSuppliedSopAuthoringTrialInput(sampleInput: string): boolean {
+  try {
+    return SopCompileInput.safeParse(JSON.parse(sampleInput)).success;
+  } catch {
+    return false;
+  }
 }
 
 /** The exact current project upload supplies process facts, not authority to approve or publish. */
@@ -68,5 +77,41 @@ export async function prepareSopAuthoringTrial(
     return { input, source: { ...ref, sha256: source.sha256 } };
   } catch {
     return null;
+  }
+}
+
+type Prepared = NonNullable<Awaited<ReturnType<typeof prepareSopAuthoringTrial>>>;
+const draftFile = "sop-source-draft.json";
+
+export function sopAuthoringTrialScript(prepared: Prepared): string {
+  const payload = Buffer.from(JSON.stringify(prepared)).toString("base64");
+  return [
+    "```run_script",
+    "const fs = require('node:fs'), path = require('node:path');",
+    "const { compile } = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/compile.cjs'));",
+    `const { source, input } = JSON.parse(Buffer.from('${payload}', 'base64').toString('utf8'));`,
+    `fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, '${draftFile}'), JSON.stringify({ source, draft: compile(input) }));`,
+    "console.log('Unsigned SOP draft saved for review.');",
+    "```",
+  ].join("\n");
+}
+
+export function matchesSopAuthoringDraft(
+  prepared: Prepared,
+  files: readonly { name: string; contentBase64: string }[],
+): boolean {
+  if (files.length !== 1 || files[0]?.name !== draftFile) return false;
+  try {
+    const result = z.object({ source: z.unknown(), draft: SopCompileOutput }).strict()
+      .parse(JSON.parse(Buffer.from(files[0].contentBase64, "base64").toString("utf8")));
+    const material = prepared.input.materials[0];
+    const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+    return !!material && same(result.source, prepared.source) &&
+      result.draft.processName === material.processName && same(result.draft.provenance, prepared.input.sources) &&
+      same(result.draft.steps, material.steps) && same(result.draft.exceptions, material.exceptions) &&
+      same(result.draft.metrics, material.metrics) && result.draft.removedSteps.length === 0 &&
+      result.draft.docControl.supersedes === undefined;
+  } catch {
+    return false;
   }
 }
