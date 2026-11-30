@@ -1170,6 +1170,7 @@ async function runDecisionFramingScenario(parsed: CreateRunBody, threadId: strin
   const options = draft.options.map(option => option.title).join(", ") || "none";
   const criteria = draft.criteria.map(criterion => criterion.label).join(", ") || "none";
   const gaps = draft.framingGaps.join(", ") || "none";
+  const evidence = draft.evidence ? ` Unreviewed source versions: ${draft.evidence.refs.map(ref => ref.versionId).join(", ")}. Evidence binding ${draft.evidence.bindingSha256}.` : "";
   const reply = `Decision draft: ${draft.request} Options: ${options}. Criteria: ${criteria}. Missing framing: ${gaps}. No recommendation, evidence unreviewed.${evidence} Not for distribution.`;
   return { callId, args, toolOutput, reply };
 }
