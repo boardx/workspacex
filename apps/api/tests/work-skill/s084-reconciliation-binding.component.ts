@@ -15,6 +15,7 @@ import {
 import type { TrialRunRow } from "../../src/application/skill/trial-run-async-ports";
 import { bankMonthEndCloseProfile, isExactBankMonthEndCloseCandidate, matchesBankMonthEndCloseOutput, prepareBankMonthEndCloseTrial } from "../../src/application/skill/prepare-bank-month-end-close-trial";
 import { executeQueuedTrialRuns, type ExecuteTrialRunDeps } from "../../src/application/skill/execute-trial-run";
+import { readCurrentMonthEndCloseDraft } from "../../src/application/skill/read-current-month-end-close-draft";
 
 const orgId = toOrgId("synthetic-org");
 const userId = "synthetic-member";
@@ -269,6 +270,39 @@ test(`${version} worker executes exact scoped control sources, rejects withdrawa
   if (profile === "journal") {
     equal(JournalMonthEndCloseOutput.parse(output).journalEvidence?.findings[0]?.reviewAnchor, "review-L1");
     equal(output.validation, "ready-for-human-review");
+    const trial = "current-trial";
+    const key = saved[0]!.key;
+    let stored = bytes;
+    const readbackDeps = {
+      sources,
+      store: { findForActor: async (query: Parameters<typeof old.deps.store.findForActor>[0]) => {
+        if (query.id !== trial) return old.deps.store.findForActor(query);
+        if (query.orgId !== orgId || query.actorId !== userId) return null;
+        return {
+          id: trial, actorId: userId, versionId: selected.versionId, sampleInput, status: "succeeded",
+          output: null, durationMs: 1, tokens: 0, failureCode: null, failureStderr: null, attempts: 1,
+          artifacts: [{ name: "month-end-checklist-draft.json", mime: "application/json", sizeBytes: stored.length, objectKey: key }],
+        } satisfies TrialRunRow;
+      } },
+      runs: deps.runs,
+      objects: { get: async (requested: string) => requested === key ? stored : old.deps.objects.get(requested) },
+    };
+    const receipt = { trialRunId: trial, versionId: selected.versionId, expectedSha256: sha(stored) };
+    const member = { ...actor, projectId };
+    deepStrictEqual((await readCurrentMonthEndCloseDraft(readbackDeps, policy, member, receipt))?.draft, output);
+    equal(await readCurrentMonthEndCloseDraft(readbackDeps, policy, { ...member, userId: "other" }, receipt), null);
+    equal(await readCurrentMonthEndCloseDraft(readbackDeps, policy, { ...member, projectId: "other" }, receipt), null);
+    equal(await readCurrentMonthEndCloseDraft(readbackDeps, policy, member, { ...receipt, expectedSha256: "0".repeat(64) }), null);
+
+    const incorrect = JournalMonthEndCloseOutput.parse(output);
+    incorrect.checks[0]!.state = "unknown";
+    stored = Buffer.from(JSON.stringify(incorrect));
+    equal(await readCurrentMonthEndCloseDraft(readbackDeps, policy, member, { ...receipt, expectedSha256: sha(stored) }), null);
+    stored = bytes;
+    withdraw = true;
+    equal(await readCurrentMonthEndCloseDraft(readbackDeps, policy, member, receipt), null);
+    withdraw = false;
+
   }
   equal(output.requiresHumanDecision, true);
   ok(matchesBankMonthEndCloseOutput(prepared, [{ name: "month-end-checklist-draft.json", sizeBytes: bytes.length, contentBase64: bytes.toString("base64") }]));
