@@ -1,0 +1,185 @@
+{
+  "id": "tr_52b025ea-fff6-48d0-87be-9427a9288a6c",
+  "staleId": "tr_0a68b1ec-9f19-4967-981f-b1ea14e76d34",
+  "versionId": "skill-version-91e8b619-8732-4167-bf78-064fd3011ed0",
+  "deniedSubmit": {
+    "memberWithoutProject": 404,
+    "wrongProject": 404,
+    "wrongDigest": 404,
+    "selfReported": 404
+  },
+  "draft": {
+    "ok": true,
+    "scope": "two-axis-provisional",
+    "method": "axes-2x2",
+    "focalQuestion": "How would volume and service capacity affect a synthetic program?",
+    "decisionObject": "Synthetic program sizing",
+    "horizonUntil": "2027-06-30",
+    "source": {
+      "artifactId": "e0406cc4-985f-4965-8abf-fdb54be52fbc",
+      "versionId": "66372bf0-964e-4b05-8671-111792538182",
+      "sha256": "ebb05de8666a26852c4cd26ecab42a1ec1dd936b4c24295180e259a4645ee3d2"
+    },
+    "scenarios": [
+      {
+        "assignment": [
+          {
+            "driverId": "demand",
+            "valueId": "low"
+          },
+          {
+            "driverId": "capacity",
+            "valueId": "limited"
+          }
+        ],
+        "metric": {
+          "metricId": "served",
+          "unit": "orders",
+          "baseline": 100,
+          "deltas": [
+            -20,
+            -10
+          ],
+          "result": 70
+        },
+        "signposts": [
+          {
+            "signal": "Weekly arrivals",
+            "threshold": "<90",
+            "observeVia": "Synthetic order log"
+          },
+          {
+            "signal": "Available machine hours",
+            "threshold": "<12",
+            "observeVia": "Synthetic shift log"
+          }
+        ],
+        "isDownside": true,
+        "probability": null
+      },
+      {
+        "assignment": [
+          {
+            "driverId": "demand",
+            "valueId": "low"
+          },
+          {
+            "driverId": "capacity",
+            "valueId": "extended"
+          }
+        ],
+        "metric": {
+          "metricId": "served",
+          "unit": "orders",
+          "baseline": 100,
+          "deltas": [
+            -20,
+            10
+          ],
+          "result": 90
+        },
+        "signposts": [
+          {
+            "signal": "Weekly arrivals",
+            "threshold": "<90",
+            "observeVia": "Synthetic order log"
+          },
+          {
+            "signal": "Available machine hours",
+            "threshold": ">16",
+            "observeVia": "Synthetic shift log"
+          }
+        ],
+        "isDownside": true,
+        "probability": null
+      },
+      {
+        "assignment": [
+          {
+            "driverId": "demand",
+            "valueId": "high"
+          },
+          {
+            "driverId": "capacity",
+            "valueId": "limited"
+          }
+        ],
+        "metric": {
+          "metricId": "served",
+          "unit": "orders",
+          "baseline": 100,
+          "deltas": [
+            20,
+            -10
+          ],
+          "result": 110
+        },
+        "signposts": [
+          {
+            "signal": "Weekly arrivals",
+            "threshold": ">110",
+            "observeVia": "Synthetic order log"
+          },
+          {
+            "signal": "Available machine hours",
+            "threshold": "<12",
+            "observeVia": "Synthetic shift log"
+          }
+        ],
+        "isDownside": false,
+        "probability": null
+      },
+      {
+        "assignment": [
+          {
+            "driverId": "demand",
+            "valueId": "high"
+          },
+          {
+            "driverId": "capacity",
+            "valueId": "extended"
+          }
+        ],
+        "metric": {
+          "metricId": "served",
+          "unit": "orders",
+          "baseline": 100,
+          "deltas": [
+            20,
+            10
+          ],
+          "result": 130
+        },
+        "signposts": [
+          {
+            "signal": "Weekly arrivals",
+            "threshold": ">110",
+            "observeVia": "Synthetic order log"
+          },
+          {
+            "signal": "Available machine hours",
+            "threshold": ">16",
+            "observeVia": "Synthetic shift log"
+          }
+        ],
+        "isDownside": false,
+        "probability": null
+      }
+    ],
+    "warnings": [
+      "W_PROBABILITY_OMITTED"
+    ]
+  },
+  "persistedSha256": "86394f9783f38b503c2a730f344c94d37942f3ab973f6916086f4bacce273f11",
+  "domainReadback": "authorized-current-draft",
+  "readbackStatus": 200,
+  "deniedReadback": {
+    "otherMember": 404,
+    "otherOrg": 404,
+    "stalePriorDraft": "unavailable"
+  },
+  "staleStatus": "failed",
+  "staleArtifacts": 0,
+  "sandboxCalls": 2,
+  "modelCalls": 0
+}

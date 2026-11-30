@@ -18,6 +18,7 @@ S007 1.0.1 round65/s007-board-runtime.json round65/runtime.log HTTP
 S010 1.0.1 cloud-20261129/round14/s010-runtime-evidence/s010-dual-runtime.json cloud-20261129/round14/components-summary.json HTTP
 S011 1.0.1 round87/runtime-deviation.json round87/runtime.exit HTTP
 S012 3.0.0 round91/runtime-receipt.json round91/runtime.exit HTTP
+S013 1.0.1 s013-scenario-http/receipt.json s013-scenario-http/runtime.exit RUNTIME
 S014 2.0.0 round100/runtime-receipt.json round100/runtime.exit HTTP
 S017 3.0.0 round96/runtime-receipt.json round96/runtime.exit HTTP
 S018 3.0.0 round88/runtime-receipt.json round88/runtime.exit HTTP
