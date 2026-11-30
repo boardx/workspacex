@@ -33,3 +33,14 @@ export const SystemDesignOutput = z.object({
   validation: z.enum(["ready-for-review", "needs-resolution"]),
   requiresHumanReview: z.literal(true),
 }).strict();
+
+const sourceId = z.string().min(1).max(160);
+const sourceRef = z.object({ versionId: sourceId, sha256: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
+export const SystemDesignSourceRequest = z.object({
+  compatibility: z.literal("S174-project-system-design-v1"),
+  projectId: sourceId,
+  source: sourceRef,
+}).strict();
+const source = sourceRef.extend({ projectId: sourceId, artifactId: sourceId });
+export const BoundSystemDesignInput = SystemDesignInput.extend({ source });
+export const BoundSystemDesignOutput = SystemDesignOutput.extend({ source });

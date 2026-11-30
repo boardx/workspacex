@@ -1,0 +1,48 @@
+{
+  "subject": "0.2.0",
+  "output": {
+    "scope": "synthetic-system-design-draft",
+    "intent": "Review synthetic catalog interfaces",
+    "requirements": [
+      {
+        "requirementId": "R1",
+        "statement": "Show current catalog items",
+        "evidenceRef": "page-request",
+        "interfaceIds": [
+          "I1"
+        ],
+        "blockers": []
+      }
+    ],
+    "interfaces": [
+      {
+        "interfaceId": "I1",
+        "consumer": "catalog-view",
+        "provider": "catalog-service",
+        "contractRef": "query-contract",
+        "effect": "read",
+        "requirementIds": [
+          "R1"
+        ],
+        "blockers": []
+      }
+    ],
+    "mappings": [
+      {
+        "requirementId": "R1",
+        "interfaceId": "I1",
+        "rationaleRef": "catalog-grounding",
+        "status": "documented"
+      }
+    ],
+    "validation": "ready-for-review",
+    "requiresHumanReview": true,
+    "source": {
+      "versionId": "spec-version",
+      "sha256": "7f2eeae51e790529f62b8424bdac6ba1ad9e6adc39494eb05d9fa87effcc68aa",
+      "projectId": "synthetic-system-project",
+      "artifactId": "spec-artifact"
+    }
+  },
+  "sha256": "ab3f55ddd8cfd4d56c1b642f992a0201c1275c2d072a95407ff7ebddf9ce608e"
+}
