@@ -1,0 +1,49 @@
+{
+  "stableId": "S036",
+  "scope": "authorized synthetic source stub and actual packaged method",
+  "formalGateDecision": null,
+  "exitCode": 0,
+  "refused": [
+    "wrong-source-version",
+    "substituted-catalog",
+    "substituted-policy",
+    "downgraded-approval",
+    "wrong-net",
+    "wrong-subtotal"
+  ],
+  "result": {
+    "source": {
+      "versionId": "worksheet-v1",
+      "sha256": "542c19bb5d26abe86996ccf9b358962183fcc5647263e8dbfecd118422ff1f3a",
+      "artifactId": "worksheet"
+    },
+    "quote": {
+      "ok": true,
+      "status": "internal-draft",
+      "currency": "USD",
+      "catalogRef": "synthetic-catalog-v1",
+      "policyRef": "synthetic-policy-v1",
+      "lines": [
+        {
+          "sku": "plan-a",
+          "quantity": 2,
+          "listUnitMinor": 100000,
+          "netUnitMinor": 95000,
+          "lineSubtotalExTaxMinor": 190000,
+          "requiredApproval": "manager"
+        },
+        {
+          "sku": "plan-b",
+          "quantity": 3,
+          "listUnitMinor": 10000,
+          "netUnitMinor": 10000,
+          "lineSubtotalExTaxMinor": 30000,
+          "requiredApproval": "none"
+        }
+      ],
+      "subtotalExTaxMinor": 220000,
+      "taxAmount": "not-computed",
+      "readiness": "human-review-required"
+    }
+  }
+}
