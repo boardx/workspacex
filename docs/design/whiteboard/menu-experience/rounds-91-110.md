@@ -122,4 +122,4 @@ pnpm exec tsx .harness/scripts/with-test-isolation.ts -- \
   pnpm --filter web exec playwright test --config e2e/board-collaboration-performance.config.ts
 ```
 
-设 `BOARD_COLLABORATION_OBJECTS=1000` 切换大板。设 `BOARD_COLLABORATION_SCENARIO=drag|remote|mixed` 可单独复测。设 `BOARD_COLLABORATION_ENFORCE_60HZ=1` 启用严格帧率门槛，活跃与积压处理阶段都必须达标。收敛、ACK、撤销和重载断言始终启用。
+设 `BOARD_COLLABORATION_OBJECTS=1000` 切换大板，或设 `BOARD_COLLABORATION_OBJECTS=20,1000` 在同一个构建中串行复测两档。设 `BOARD_COLLABORATION_SCENARIO=drag|remote|mixed` 可单独复测。设 `BOARD_COLLABORATION_ENFORCE_60HZ=1` 启用严格帧率门槛，活跃与积压处理阶段都必须达标。收敛、ACK、撤销和重载断言始终启用。

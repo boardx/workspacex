@@ -20,7 +20,8 @@ const editsPerPeer = 60;
 const durationMs = 10_000;
 const senderWindow = 8;
 const trials = Number(process.env.BOARD_COLLABORATION_TRIALS ?? 5);
-const boardObjects = Number(process.env.BOARD_COLLABORATION_OBJECTS ?? 20);
+const boardSizes = [...new Set((process.env.BOARD_COLLABORATION_OBJECTS ?? '20').split(',').map(Number))];
+if (boardSizes.some(count => count !== 20 && count !== 1000)) throw Error('INVALID_BOARD_COLLABORATION_OBJECTS');
 const scenarioNames = ['drag', 'remote', 'mixed'] as const;
 const scenarioFilter = process.env.BOARD_COLLABORATION_SCENARIO;
 const scenarios = scenarioNames.filter(scenario => !scenarioFilter || scenario === scenarioFilter);
@@ -197,10 +198,11 @@ async function selectGroup(page: Page) {
   return first;
 }
 
-for (const scenario of scenarios) test(`Board collaboration performance: ${scenario}`, async ({page, browser, request, baseURL}, info) => {
+for (const boardObjects of boardSizes) for (const scenario of scenarios) test(`Board collaboration performance: ${scenario} (${boardObjects} objects)`, async ({page, browser, request, baseURL}, info) => {
   test.setTimeout(20 * 60_000);
   expect(Number.isInteger(trials) && trials > 0).toBe(true);
-  expect([20, 1000]).toContain(boardObjects);
+  const reportPrefix = process.env.BOARD_COLLABORATION_REPORT && (boardSizes.length > 1
+    ? `${process.env.BOARD_COLLABORATION_REPORT}.${boardObjects}` : process.env.BOARD_COLLABORATION_REPORT);
   const sourceCommit = verifySourceCommit();
   const owner = await loginBoardSoakActor(page, {...fixture, role: 'owner'}, 120_000);
   const state = await page.context().storageState();
@@ -365,8 +367,7 @@ for (const scenario of scenarios) test(`Board collaboration performance: ${scena
           converged: true, undoVerified: local, activePassed60Hz, drainPassed60Hz, passed60Hz: activePassed60Hz && drainPassed60Hz};
         const report = {sourceCommit, runtime, browser: browser.version(), platform: platform(), cpu: cpus()[0]?.model, viewport: {width: 1440, height: 900},
           durationMs, peers, editsPerPeer, senderWindow, boardObjects, records: [...records, record]};
-        const reportPath = process.env.BOARD_COLLABORATION_REPORT
-          ? `${process.env.BOARD_COLLABORATION_REPORT}.${scenario}.json` : info.outputPath('collaboration-performance.json');
+        const reportPath = reportPrefix ? `${reportPrefix}.${scenario}.json` : info.outputPath('collaboration-performance.json');
         expect(verifySourceCommit()).toBe(sourceCommit);
         await writeFile(reportPath, JSON.stringify(report, null, 2));
         records.push(record);
@@ -377,8 +378,7 @@ for (const scenario of scenarios) test(`Board collaboration performance: ${scena
           hostLoad: {start: activeHostLoad, end: loadavg()[0]}, editors: connected.map(peer => ({
           sent: peer.queuedMs.length, acknowledged: peer.receipts.length, pending: peer.pending.size, errors: peer.failures,
         }))};
-        const failurePath = process.env.BOARD_COLLABORATION_REPORT
-          ? `${process.env.BOARD_COLLABORATION_REPORT}.${scenario}-${trial}.failure.json` : info.outputPath(`collaboration-${trial}-failure.json`);
+        const failurePath = reportPrefix ? `${reportPrefix}.${scenario}-${trial}.failure.json` : info.outputPath(`collaboration-${trial}-failure.json`);
         await writeFile(failurePath, JSON.stringify(failure, null, 2));
         // Retain the failure and still collect the remaining trials for the denominator.
         expect.soft(error instanceof Error ? error.stack ?? error.message : String(error), `${scenario} trial ${trial} (${stage})`).toBeUndefined();
