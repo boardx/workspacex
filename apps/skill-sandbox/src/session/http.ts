@@ -11,7 +11,7 @@ export async function handleSessionRequest(req: IncomingMessage, res: ServerResp
   if (url.pathname !== "/sessions" && !url.pathname.startsWith("/sessions/")) return false;
   const send = (status: number, value: unknown) => { if (res.destroyed || res.writableEnded) return; res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(value)); };
   try {
-    const body = async (schema: string) => {
+    const body = async (schema?: string) => {
       const chunks: Buffer[] = [];
       let size = 0;
       for await (const chunk of req) {
@@ -21,7 +21,7 @@ export async function handleSessionRequest(req: IncomingMessage, res: ServerResp
       }
       let value: unknown;
       try { value = JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { throw new Error("INVALID_SESSION_INPUT"); }
-      if (!validateSessionBody(schema, value)) throw new Error("INVALID_SESSION_INPUT");
+      if (schema && !validateSessionBody(schema, value)) throw new Error("INVALID_SESSION_INPUT");
       return value;
     };
     if (url.pathname === "/sessions" && req.method === "POST") {
@@ -43,6 +43,11 @@ export async function handleSessionRequest(req: IncomingMessage, res: ServerResp
       const cancellation = requestCancellation(req, res);
       try { send(200, await manager.execute(id, token, { ...input, timeoutMs: input.timeoutMs ?? sessionLimits.defaultTimeoutMs! }, cancellation.signal)); }
       finally { cancellation.dispose(); }
+    } else if (parts.length === 2 && parts[1] === "method-executions" && req.method === "POST") {
+      const input = await body();
+      const cancellation = requestCancellation(req, res);
+      try { send(200, await manager.executeMethod(id, token, input, cancellation.signal)); }
+      finally { cancellation.dispose(); }
     } else if (parts.length === 4 && parts[1] === "executions" && parts[3] === "cancel" && req.method === "POST") {
       send(200, manager.cancel(id, token, parts[2]!));
     } else send(404, { error: "NOT_FOUND" });
@@ -51,7 +56,7 @@ export async function handleSessionRequest(req: IncomingMessage, res: ServerResp
     if (error instanceof CapacityError) {
       res.setHeader("retry-after", "1"); send(error.code === C.waitTimeout ? 503 : 429, { error: error.code }); return true;
     }
-    const status = code === "SESSION_EXECUTION_UNAVAILABLE" ? 503 : ["SESSION_NOT_FOUND", "SESSION_FILE_NOT_FOUND"].includes(code) ? 404 :
+    const status = ["SESSION_EXECUTION_UNAVAILABLE", "SESSION_METHOD_UNAVAILABLE"].includes(code) ? 503 : code === "SESSION_METHOD_DENIED" ? 403 : ["SESSION_NOT_FOUND", "SESSION_FILE_NOT_FOUND"].includes(code) ? 404 :
       code === "SESSION_EXPIRED" ? 410 : ["SESSION_BUSY", "SESSION_EXECUTION_CONFLICT", "SESSION_LIMIT"].includes(code) ? 409 :
         code.startsWith("INVALID_") || code === "SESSION_PATH_READ_ONLY" || code === "SESSION_FILE_TOO_LARGE" ? 400 : 500;
     // Never return internal disk paths or OS errors to the caller.

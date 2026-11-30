@@ -6,6 +6,8 @@ import { dirname, join } from "node:path";
 import { sessionLimits as L } from "./schema.js";
 import { validateSessionPath } from "./paths.js";
 import type { SessionExecutionProvider, SessionExecutionResult } from "./provider.js";
+import { decodeSessionMethod, exactNativeMethodBytes, mountedNativePackageDigests, nativeMethodManifest, resolveNativePythonMethod,
+  type SessionMethodAuthorizer } from "./native-method.js";
 
 import { CapacityError, ExecutionCapacity } from '../execution-capacity.js';
 import { capacityPolicy } from '../capacity-config.js';
@@ -18,7 +20,8 @@ interface Session {
   expiresAt: number;
   busy: boolean;
   execution?: { id: string; abort: AbortController; done: Promise<SessionExecutionResult> };
-  results: Map<string, { command: string; timeoutMs: number; result: SessionExecutionResult }>;
+  results: Map<string, { signature: string; result: SessionExecutionResult }>;
+  methodPackages: Map<string, string>;
 }
 
 /** Metadata and capabilities are held by the trusted service, never inside mounted paths. */
@@ -27,7 +30,8 @@ export class SessionManager {
   private readonly destroyed = new Map<string, { hash: Buffer; expiresAt: number; done: Promise<void>; settled: boolean }>();
   private creating = 0;
   private closing = 0;
-  constructor(private readonly provider: SessionExecutionProvider, private readonly baseDir = tmpdir(), readonly capacity = new ExecutionCapacity(capacityPolicy())) {}
+  constructor(private readonly provider: SessionExecutionProvider, private readonly baseDir = tmpdir(), readonly capacity = new ExecutionCapacity(capacityPolicy()),
+    private readonly authorizeMethod?: SessionMethodAuthorizer) {}
 
   async create(skills: FileInput[] = [], ttlMs = L.defaultTtlMs!, inputs: FileInput[] = [], owner = "unscoped") {
     this.reapTombstones();
@@ -44,6 +48,7 @@ export class SessionManager {
     if (new Set(decoded.map((f) => f.path)).size !== decoded.length ||
       decodedSkills.reduce((size, f) => size + f.bytes.length, 0) > L.maxSkillsBytes! ||
       Buffer.byteLength(JSON.stringify({ skills, inputs, ttlMs })) > L.maxRequestBytes!) throw new Error("INVALID_SESSION_INPUT");
+    const methodPackages = this.authorizeMethod ? mountedNativePackageDigests(decodedSkills) : new Map<string, string>();
     this.creating++;
     let root: string;
     try { root = await mkdtemp(join(this.baseDir, "wx-session-")); }
@@ -60,7 +65,7 @@ export class SessionManager {
       const sessionId = randomUUID();
       const token = randomBytes(32).toString("hex");
       const expiresAt = Date.now() + ttlMs;
-      this.sessions.set(sessionId, { root, owner, token, expiresAt, busy: false, results: new Map() });
+      this.sessions.set(sessionId, { root, owner, token, expiresAt, busy: false, results: new Map(), methodPackages });
       return { sessionId, token, expiresAt };
     } catch (error) { await rm(root, { recursive: true, force: true }); throw error; }
     finally { this.creating--; }
@@ -140,41 +145,95 @@ export class SessionManager {
     if (!input.executionId || input.executionId.length > 128 || typeof input.command !== "string" ||
       !input.command || Buffer.byteLength(input.command) > L.maxCommandBytes! || !Number.isInteger(input.timeoutMs) ||
       input.timeoutMs < 1 || input.timeoutMs > L.maxTimeoutMs!) throw new Error("INVALID_SESSION_INPUT");
-    const old = session.results.get(input.executionId);
+    const signature = JSON.stringify(["shell", input.command, input.timeoutMs]);
+    const cached = this.cachedExecution(session, input.executionId, signature);
+    if (cached) return cached;
+    return this.exclusive(session, () => this.runExecution(session, input.executionId, input.timeoutMs, signature, signal,
+      (timeoutMs, currentSignal) => this.provider.execute({ ...input, timeoutMs, signal: currentSignal, ...this.mounts(session) })));
+  }
+
+  async executeMethod(id: string, token: string, value: unknown, signal?: AbortSignal) {
+    const session = this.get(id, token);
+    const authorize = this.authorizeMethod;
+    const execute = this.provider.executeMethod?.bind(this.provider);
+    if (!authorize || !execute) throw new Error("SESSION_METHOD_UNAVAILABLE");
+    const { identity, stdin, admissionProof } = decodeSessionMethod(value);
+    return this.exclusive(session, async () => {
+      const checkPermission = async () => {
+        if (!await authorize({ ...identity, sessionId: id, owner: session.owner, admissionProof })) {
+          throw new Error("SESSION_METHOD_DENIED");
+        }
+        if (session.expiresAt <= Date.now()) throw new Error("SESSION_EXPIRED");
+      };
+      if (session.methodPackages.get(identity.stableName) !== identity.packageSha256) throw new Error("SESSION_METHOD_DENIED");
+      await checkPermission();
+      const manifestPath = `/skills/${identity.stableName}/${nativeMethodManifest}`;
+      const manifest = await readFile(await this.resolve(session, manifestPath));
+      const scriptPath = resolveNativePythonMethod(manifest, identity);
+      const script = await readFile(await this.resolve(session, scriptPath));
+      if (!exactNativeMethodBytes(script, identity.scriptSha256)) throw new Error("INVALID_SESSION_METHOD");
+      const signature = JSON.stringify(["native-method", identity]);
+      const result = await this.runExecution(session, identity.executionId, L.defaultTimeoutMs!, signature, signal,
+        async (timeoutMs, currentSignal) => {
+          const deadline = Date.now() + timeoutMs;
+          await checkPermission();
+          const remaining = deadline - Date.now();
+          if (currentSignal.aborted || remaining <= 0) {
+            return { executionId: identity.executionId, exitCode: null, output: "", truncated: false,
+              cancelled: currentSignal.aborted, timedOut: !currentSignal.aborted };
+          }
+          return execute({ executionId: identity.executionId, stdin, scriptPath,
+            timeoutMs: remaining, signal: currentSignal, ...this.mounts(session) });
+        });
+      // Recheck after the isolated execution, including on a cached response.
+      await checkPermission();
+      return { ...result, method: identity };
+    });
+  }
+
+  private mounts(session: Session) {
+    return { workspace: join(session.root, "workspace"), skills: join(session.root, "skills"), inputs: join(session.root, "inputs") };
+  }
+
+  private cachedExecution(session: Session, executionId: string, signature: string) {
+    const old = session.results.get(executionId);
     if (old) {
-      if (old.command !== input.command || old.timeoutMs !== input.timeoutMs) throw new Error("SESSION_EXECUTION_CONFLICT");
+      if (old.signature !== signature) throw new Error("SESSION_EXECUTION_CONFLICT");
       return old.result;
     }
+  }
+
+  private async runExecution(session: Session, executionId: string, timeoutMs: number, signature: string,
+    signal: AbortSignal | undefined, dispatch: (timeoutMs: number, signal: AbortSignal) => Promise<SessionExecutionResult>) {
+    const cached = this.cachedExecution(session, executionId, signature);
+    if (cached) return cached;
     if (session.results.size >= L.maxExecutionsPerSession!) throw new Error("SESSION_LIMIT");
-    return this.exclusive(session, async () => {
-      const abort = new AbortController();
-      const deadline = Math.min(Date.now() + input.timeoutMs, session.expiresAt);
-      const combined = signal ? AbortSignal.any([abort.signal, signal]) : abort.signal;
-      const stopped = (cancelled: boolean): SessionExecutionResult => ({
-        executionId: input.executionId, exitCode: null, output: "", truncated: false,
-        timedOut: !cancelled, cancelled,
-      });
-      // Publish execution state before admission, so cancellation also reaches queued work.
-      const done = Promise.resolve().then(() => this.capacity.run(session.owner, async () => {
-        const available = await this.provider.probe();
-        if (combined.aborted || deadline <= Date.now()) return stopped(combined.aborted);
-        if (!available) throw new Error("SESSION_EXECUTION_UNAVAILABLE");
-        return this.provider.execute({ ...input, timeoutMs: deadline - Date.now(),
-          workspace: join(session.root, "workspace"), skills: join(session.root, "skills"),
-          inputs: join(session.root, "inputs"), signal: combined });
-      }, { signal: combined, deadline })).catch(error => {
-        if (error instanceof CapacityError && [C.cancelled, C.waitTimeout].includes(error.code)) {
-          return stopped(error.code === C.cancelled);
-        }
-        throw error;
-      });
-      session.execution = { id: input.executionId, abort, done };
-      try {
-        const result = await done;
-        session.results.set(input.executionId, { ...input, result });
-        return result;
-      } finally { session.execution = undefined; }
+    const abort = new AbortController();
+    const deadline = Math.min(Date.now() + timeoutMs, session.expiresAt);
+    const combined = signal ? AbortSignal.any([abort.signal, signal]) : abort.signal;
+    const stopped = (cancelled: boolean): SessionExecutionResult => ({
+      executionId, exitCode: null, output: "", truncated: false,
+      timedOut: !cancelled, cancelled,
     });
+    // Publish execution state before admission, so cancellation also reaches queued work.
+    const done = Promise.resolve().then(() => this.capacity.run(session.owner, async () => {
+      const available = await this.provider.probe();
+      if (combined.aborted || deadline <= Date.now()) return stopped(combined.aborted);
+      if (!available) throw new Error("SESSION_EXECUTION_UNAVAILABLE");
+      return dispatch(deadline - Date.now(), combined);
+    }, { signal: combined, deadline })).catch(error => {
+      if (error instanceof CapacityError && [C.cancelled, C.waitTimeout].includes(error.code)) {
+        return stopped(error.code === C.cancelled);
+      }
+      throw error;
+    });
+    session.execution = { id: executionId, abort, done };
+    try {
+      const result = await done;
+      if (result.executionId !== executionId) throw new Error("SESSION_FAILED");
+      session.results.set(executionId, { signature, result });
+      return result;
+    } finally { session.execution = undefined; }
   }
 
   cancel(id: string, token: string, executionId: string) {

@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { sessionLimits } from "./schema.js";
 import { access, open } from "node:fs/promises";
+import { nativePythonMethodArguments } from "./native-method.js";
 
 export interface SessionExecutionResult {
   executionId: string;
@@ -19,9 +20,11 @@ export interface SessionExecutionInput {
   inputs?: string;
   signal: AbortSignal;
 }
+export type SessionMethodExecutionInput = Omit<SessionExecutionInput, "command"> & { scriptPath: string; stdin: Buffer };
 export interface SessionExecutionProvider {
   probe(): Promise<boolean>;
   execute(input: SessionExecutionInput): Promise<SessionExecutionResult>;
+  executeMethod?(input: SessionMethodExecutionInput): Promise<SessionExecutionResult>;
 }
 
 /** No host root bind, socket mount, inherited environment or shared PID namespace. */
@@ -67,11 +70,22 @@ export class BubblewrapProvider implements SessionExecutionProvider {
       "--", ...sessionShellArguments(input.command)], input.executionId, input.timeoutMs, input.signal);
   }
 
-  private async run(args: string[], executionId: string, timeoutMs: number, signal: AbortSignal): Promise<SessionExecutionResult> {
+  executeMethod(input: SessionMethodExecutionInput): Promise<SessionExecutionResult> {
+    if (process.platform !== "linux") throw new Error("SESSION_EXECUTION_UNAVAILABLE");
+    return this.run([...bubblewrapArguments(input.workspace, input.skills, input.inputs),
+      "--", ...nativePythonMethodArguments(input.scriptPath)], input.executionId, input.timeoutMs, input.signal, input.stdin);
+  }
+
+  private async run(args: string[], executionId: string, timeoutMs: number, signal: AbortSignal, stdin?: Buffer): Promise<SessionExecutionResult> {
     const filter = await open(this.filter, "r");
     try {
     return await new Promise<SessionExecutionResult>((resolve, reject) => {
-      const child = spawn(this.binary, ["--seccomp", "3", ...args], { env: {}, detached: true, stdio: ["ignore", "pipe", "pipe", filter.fd] });
+      const child = spawn(this.binary, ["--seccomp", "3", ...args], { env: {}, detached: true, stdio: [stdin ? "pipe" : "ignore", "pipe", "pipe", filter.fd] });
+      let incompleteInput = false;
+      if (stdin && child.stdin) {
+        child.stdin.on("error", () => { incompleteInput = true; });
+        child.stdin.end(stdin);
+      }
       let output = Buffer.alloc(0);
       let truncated = false;
       let timedOut = false;
@@ -94,7 +108,7 @@ export class BubblewrapProvider implements SessionExecutionProvider {
       child.once("error", (error) => { cleanup(); reject(error); });
       child.once("close", (exitCode) => {
         cleanup();
-        resolve({ executionId, exitCode, output: output.toString("utf8"), truncated, timedOut, cancelled });
+        resolve({ executionId, exitCode, output: output.toString("utf8"), truncated: truncated || incompleteInput, timedOut, cancelled });
       });
     });
     } finally { await filter.close(); }
