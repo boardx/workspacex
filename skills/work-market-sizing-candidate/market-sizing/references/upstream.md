@@ -1,0 +1,12 @@
+# S167 product or service sizing candidate
+
+The reviewed S167 contract defines two methods with scope alignment and separate reconciliation. This candidate uses synthetic, project-external fixtures only. Top-down adds distinct customer-spend components. Bottom-up multiplies accounts, addressable share, annual units and unit price. Each method uses its own declared source IDs. Matching labels do not establish disjoint populations or actual source independence. A reviewer must inspect both.
+
+Calculations use integer minor units, with fractional minor amounts truncated when applying each basis-point multiplier. The midpoint-relative gap determines whether the two methods reconcile. Rounded basis points are display only. Neither method is averaged into a TAM. SAM and SOM stay as ranges across the two estimates, and SOM is withheld without the required comparable-share evidence. Sources older than three years are flagged. The result is always directional and requires review. The candidate does not retrieve evidence, perform FX conversion or evaluate real estate, energy, sensitivity or growth.
+
+| Practice source | License and source digests | Design decision |
+| --- | --- | --- |
+| [K-Dense sizing calculator](https://github.com/K-Dense-AI/claude-scientific-skills/blob/49c6e97775eaa18ba791bebe23162a70ae601c18/skills/market-research-reports/scripts/calculate_market_sizing.py) | [MIT](https://github.com/K-Dense-AI/claude-scientific-skills/blob/49c6e97775eaa18ba791bebe23162a70ae601c18/LICENSE.md), Copyright (c) 2025 K-Dense Inc. Source SHA-256 `aa6daa9b80707099572cdf513d519fa15836c0bd6c72ba7123d83282b4949c0f`, license SHA-256 `09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1`. | Reconcile independent totals without averaging them. |
+| [Refound market sizing artifact](https://github.com/RefoundAI/lenny-skills/blob/13598cc54e09399bc1bc1398b0fca284110efb2f/skills/evaluating-startup-ideas/references/artifacts.md) | Repository [MIT license](https://github.com/RefoundAI/lenny-skills/blob/13598cc54e09399bc1bc1398b0fca284110efb2f/LICENSE), with underlying contributor rights unverified. Source SHA-256 `66cbbbffb453e3686b81ea66e4b4cda7fd7234dbeec46e0d1e11960440106c20`, license SHA-256 `e282fa0e40644e932d13e2d77e8c91e9599c516deea52f22563e3a9e8389a416`. | Reference only for distinct bottom-up drivers. |
+
+WorkspaceX implements its own bounded method, without copying expression or code from either source. Independent domain and provenance review remain pending.
