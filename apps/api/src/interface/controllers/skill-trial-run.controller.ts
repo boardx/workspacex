@@ -1,3 +1,4 @@
+import { isS071SourceTrial, prepareBoundS071Trial } from "../../application/skill/prepare-s071-experiment-size-trial";
 import { isExactRecruitingPipelineCandidate, prepareRecruitingPipelineTrial } from "../../application/skill/prepare-recruiting-pipeline-trial";
 import { isExactPeopleAnalyticsCandidate, preparePeopleAnalyticsTrial } from "../../application/skill/prepare-people-analytics-trial";
 import { isS069SourceTrial, prepareBoundS069Trial } from "../../application/skill/prepare-s069-roadmap-dependencies-trial";
@@ -191,6 +192,10 @@ export class SkillTrialRunController {
         }
         if (skill && isExactS029OpportunityDraftCandidate(skill) &&
             !await prepareBoundS029Trial(this.syntheticTrialProject, this.projectSources, { orgId, userId: principal.userId }, skill, sampleInput)) {
+          throw new NotFoundException();
+        }
+        if (skill && isS071SourceTrial(skill, sampleInput) &&
+            !await prepareBoundS071Trial(this.syntheticTrialProject, this.projectSources, { orgId, userId: principal.userId }, skill, sampleInput)) {
           throw new NotFoundException();
         }
         if (skill && isS069SourceTrial(skill, sampleInput) &&
