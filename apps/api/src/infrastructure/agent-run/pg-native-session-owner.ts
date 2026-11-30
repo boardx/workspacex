@@ -11,13 +11,16 @@ import type { NativeSessionOwner,NativeSessionTransport,NativePins } from "../..
 import type { ExecutionAuthorityContext,ToolAuthorityReader } from "../../application/agent-run/tool-execution-authority";
 import type { McpExecutionSnapshot } from "../../application/agent-run/mcp-execution-snapshot";
 import type { NativeRunInputs } from "../../application/agent-run/native-run-inputs";
+import { KpiSavedChatHandoff, prepareKpiRecompute, type KpiRecomputePreparationDeps } from "../../application/work-content/prepare-kpi-recompute";
+import { planChatKpiVerification } from "../../application/work-content/plan-chat-kpi-verification";
 import { readChatKpiPlanPins } from "./read-chat-kpi-plan-pins";
 import { limits } from "@repo/contracts/sandbox-session";
 type Row={input_manifest:unknown;input_digest:string|null;id:string;org_id:string;run_id:string;status:string;session_id:string;token_cipher:string;expires_at:string;package_digest:string;interrupt_on:Record<string,boolean>};
 const hash=(v:string|Buffer)=>createHash('sha256').update(v).digest('hex');
 export class PgNativeSessionOwner implements NativeSessionOwner {
  #key:Buffer;
- constructor(private db:DatabasePort,private authority:ToolAuthorityReader,private transport:NativeSessionTransport,keyHex:string,private inputs?:NativeRunInputs,private mcp?:Pick<McpExecutionSnapshot,"capture"|"resolve">){
+ constructor(private db:DatabasePort,private authority:ToolAuthorityReader,private transport:NativeSessionTransport,keyHex:string,private inputs?:NativeRunInputs,private mcp?:Pick<McpExecutionSnapshot,"capture"|"resolve">,
+  private kpiSources?:Omit<KpiRecomputePreparationDeps,"designVersionId">){
   if(!/^[a-f0-9]{64}$/.test(keyHex))throw new Error('native_session_key_unavailable');this.#key=Buffer.from(keyHex,'hex');
  }
  private authorized<T>(context:ExecutionAuthorityContext,fn:()=>Promise<T>){
@@ -102,13 +105,33 @@ export class PgNativeSessionOwner implements NativeSessionOwner {
   }
   return NativeSessionResolved.parse({sessionId:row.session_id,token:this.crypt(row,row.token_cipher,false),expiresAt:Number(row.expires_at),interruptOn:row.interrupt_on,packageDigest:row.package_digest,inputs:pinnedInputs,...(this.mcp?{mcpSnapshot:await this.mcp.resolve(context)}:{})});
  }));}
- async readKpiPlanPins(bindingId:string,context:ExecutionAuthorityContext){
+ private async currentKpiPlan(bindingId:string,context:ExecutionAuthorityContext){
   await this.resolve(bindingId,context);
   return this.authorized(context,async()=>{
    // Reads use the same current requester/thread authorization as native mounts.
-   if(!this.inputs||!(await this.inputs.read(context)).owner)return null;
-   return this.db.withTenant(context.orgId,session=>readChatKpiPlanPins(session,context));
+   const principal=(await this.inputs?.read(context))?.owner;
+   if(!principal||principal.orgId!==context.orgId)return null;
+   const pins=await this.db.withTenant(context.orgId,session=>readChatKpiPlanPins(session,context));
+   return pins?.requesterId===principal.userId?pins:null;
   });
+ }
+ async readKpiPlanPins(bindingId:string,context:ExecutionAuthorityContext){
+  const plan=await this.currentKpiPlan(bindingId,context);
+  if(!plan)return null;
+  return {designVersionId:plan.designVersionId,recomputeVersionId:plan.recomputeVersionId,runPinnedVersionIds:plan.runPinnedVersionIds};
+ }
+ async prepareSavedKpiHandoff(bindingId:string,context:ExecutionAuthorityContext,raw:unknown){
+  if(!this.kpiSources)return null;
+  const input=KpiSavedChatHandoff.parse(raw);
+  const pins=await this.currentKpiPlan(bindingId,context);
+  if(!pins||planChatKpiVerification(pins,"verify-existing").status!=="planned")return null;
+  const prepared=await prepareKpiRecompute({...this.kpiSources,designVersionId:pins.designVersionId},
+   {orgId:context.orgId,userId:pins.requesterId,threadId:pins.threadId},input);
+  const current=await this.currentKpiPlan(bindingId,context);
+  if(!current||current.designVersionId!==pins.designVersionId||current.recomputeVersionId!==pins.recomputeVersionId
+   ||current.requesterId!==pins.requesterId||current.threadId!==pins.threadId
+   ||planChatKpiVerification(current,"verify-existing").status!=="planned")return null;
+  return {versionId:current.recomputeVersionId,prepared};
  }
  async releaseForRun(orgId:ExecutionAuthorityContext['orgId'],runId:string){
   const id=await this.db.withTenant(orgId,async s=>(await s.query<{id:string}>('SELECT id FROM native_session_bindings WHERE org_id=$1 AND run_id=$2',[orgId,runId])).rows[0]?.id);

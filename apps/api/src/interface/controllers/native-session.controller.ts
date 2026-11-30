@@ -5,6 +5,7 @@ import { NATIVE_SESSION_OWNER,type NativeSessionOwner } from '../../application/
 import { TOOL_EXECUTION_AUTHORITY, type ToolExecutionAuthority } from '../../application/agent-run/tool-execution-authority';
 import { NativeMethodInvocation, NativeMethodVerification, issueNativeSkillMethodProof, verifyNativeSkillMethodProof } from '../../application/agent-run/native-skill-method-proof';
 import { planChatKpiVerification } from '../../application/work-content/plan-chat-kpi-verification';
+import { KpiSavedChatHandoff } from '../../application/work-content/prepare-kpi-recompute';
 import { KpiVerificationIntent } from '../../application/work-content/plan-kpi-verification';
 import { toOrgId } from '../../domain/org-id';
 import { Public } from '../public.decorator';
@@ -43,6 +44,17 @@ export class NativeSessionController {
    const pins=await this.owner?.readKpiPlanPins?.(bindingId,{orgId:toOrgId(input.data.orgId),parentRunId:input.data.runId,
     attemptId:input.data.attemptId,leaseEpoch:input.data.leaseEpoch});
    return planChatKpiVerification(pins??null,input.data.intent);
+  }catch{return {status:'unavailable'} as const;}
+ }
+ @Public() @Post('/internal/native-sessions/:bindingId/kpi-saved-handoff') @HttpCode(200) @Header('Cache-Control','no-store')
+ async prepareSavedKpiHandoff(@Headers('x-deep-agent-internal-key') key:string|undefined,@Param('bindingId') bindingId:string,@Body() body:unknown){
+  this.internalKey(key);
+  const input=NativeSessionResolveInput.extend({handoff:KpiSavedChatHandoff}).strict().safeParse(body);
+  if(!input.success||!NativeSessionBindingRef.shape.bindingId.safeParse(bindingId).success)throw new BadRequestException('native_kpi_handoff_invalid');
+  try{
+   const prepared=await this.owner?.prepareSavedKpiHandoff?.(bindingId,{orgId:toOrgId(input.data.orgId),parentRunId:input.data.runId,
+    attemptId:input.data.attemptId,leaseEpoch:input.data.leaseEpoch},input.data.handoff);
+   return prepared?{status:'ready',...prepared}:{status:'unavailable'} as const;
   }catch{return {status:'unavailable'} as const;}
  }
  @Public() @Post('/internal/native-sessions/:bindingId/resolve') @HttpCode(200) @Header('Cache-Control','no-store')

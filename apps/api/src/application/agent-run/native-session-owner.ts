@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import type { NativeSessionBindingRef, NativeSessionResolved } from "@repo/contracts/native-session-binding";
 import type { TrustedSkillPackage } from "@repo/contracts/standard-capabilities";
+import type { prepareKpiRecompute } from "../work-content/prepare-kpi-recompute";
 import type { ChatKpiPlanPins } from "../work-content/plan-chat-kpi-verification";
 import type { ExecutionAuthorityContext } from "./tool-execution-authority";
 export const NATIVE_SESSION_OWNER=Symbol("NativeSessionOwner");
@@ -11,6 +12,8 @@ export interface NativeSessionOwner {
  provision(context:ExecutionAuthorityContext,pins:NativePins,interruptOn:Record<string,boolean>):Promise<NativeBinding>;
  resolve(bindingId:string,context:ExecutionAuthorityContext):Promise<NativeResolved>;
  readKpiPlanPins?(bindingId:string,context:ExecutionAuthorityContext):Promise<ChatKpiPlanPins|null>;
+ prepareSavedKpiHandoff?(bindingId:string,context:ExecutionAuthorityContext,raw:unknown):
+  Promise<{versionId:string;prepared:Awaited<ReturnType<typeof prepareKpiRecompute>>}|null>;
  releaseForRun(orgId:ExecutionAuthorityContext["orgId"],runId:string):Promise<void>;
  release(bindingId:string,orgId:ExecutionAuthorityContext['orgId'],runId:string):Promise<void>;
 }

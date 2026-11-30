@@ -10,17 +10,18 @@ const currentD040 = () => buildOfficialAgentRolePack().agents.find(role => role.
 
 /** Use only the current authored official role and exact published, verified contents. */
 export async function readChatKpiPlanPins(session: TenantSession, context: ExecutionAuthorityContext,
-  role: SignedRole | undefined = currentD040()): Promise<ChatKpiPlanPins | null> {
+  role: SignedRole | undefined = currentD040()): Promise<(ChatKpiPlanPins & { threadId: string; requesterId: string }) | null> {
   if (role?.roleRef !== "D040") return null;
   const coords = role.authoredSkillBindings ?? [];
   const design = coords.filter(entry => entry.stableId === "S162");
   const recompute = coords.filter(entry => entry.stableId === "S158");
   if (design.length !== 1 || recompute.length !== 1) return null;
-  const run = (await session.query<{ runtime_pins: string[]; role_pins: string[] }>(`
-    SELECT r.skill_version_ids AS runtime_pins, v.skill_version_ids AS role_pins
+  const run = (await session.query<{ runtime_pins: string[]; role_pins: string[]; thread_id: string; requester_id: string }>(`
+    SELECT r.skill_version_ids AS runtime_pins, v.skill_version_ids AS role_pins, r.thread_id, m.author_id AS requester_id
       FROM agent_runs r
       JOIN agents a ON a.org_id=r.org_id AND a.id=r.agent_id
       JOIN agent_versions v ON v.org_id=r.org_id AND v.id=r.agent_version_id AND v.agent_id=a.id
+      JOIN chat_messages m ON m.org_id=r.org_id AND m.id=r.input_message_id AND m.thread_id=r.thread_id AND m.author_kind='human'
      WHERE r.org_id=$1 AND r.id=$2 AND r.skill_scope='agent_pins' AND r.runtime_profile='native-v1'
        AND a.catalog_source='official' AND a.status='enabled' AND a.published_version_id=v.id
        AND a.stable_name=$3 AND v.instruction_digest=$4`,
@@ -41,5 +42,6 @@ export async function readChatKpiPlanPins(session: TenantSession, context: Execu
     .map(row => row.id));
   if (designIds!.length !== 1 || recomputeIds!.length !== 1) return null;
   return { designVersionId: designIds![0]!, recomputeVersionId: recomputeIds![0]!,
-    runPinnedVersionIds: run.runtime_pins.filter(id => run.role_pins.includes(id)) };
+    runPinnedVersionIds: run.runtime_pins.filter(id => run.role_pins.includes(id)),
+    threadId: run.thread_id, requesterId: run.requester_id };
 }

@@ -16,6 +16,7 @@ const Request = z.object({
   designAttachment: KpiAttachmentLocator.optional(),
   claimedValue: z.number().int().safe(),
 }).strict();
+export const KpiSavedChatHandoff = Request.extend({ designAttachment: KpiAttachmentLocator }).strict();
 const window = z.tuple([z.string().datetime(), z.string().datetime()]);
 const Definition = z.object({
   kind: z.literal("synthetic-kpi-definition"),

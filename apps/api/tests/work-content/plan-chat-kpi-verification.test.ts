@@ -18,7 +18,7 @@ const versions = [
 
 function fixture(runtimePins: string[], returned = versions) {
   const query = vi.fn()
-    .mockResolvedValueOnce({ rows: [{ runtime_pins: runtimePins, role_pins: ["design", "recompute"] }] })
+    .mockResolvedValueOnce({ rows: [{ runtime_pins: runtimePins, role_pins: ["design", "recompute"], thread_id: "chat", requester_id: "current-member" }] })
     .mockResolvedValueOnce({ rows: returned });
   return { query, session: { query } as unknown as TenantSession };
 }
@@ -74,4 +74,28 @@ describe("private D040 Chat plan eligibility", () => {
       });
     } finally { vi.unstubAllEnvs(); }
   });
+  it("requires the exact saved design attachment and passes no caller-supplied Chat identity", async () => {
+    vi.stubEnv("DEEP_AGENT_SERVICE_INTERNAL_KEY", "controlled-key");
+    try {
+      const prepareSavedKpiHandoff = vi.fn().mockResolvedValue(null);
+      const controller = new NativeSessionController({
+        resolve: vi.fn(), provision: vi.fn(), releaseForRun: vi.fn(), release: vi.fn(), prepareSavedKpiHandoff,
+      });
+      const binding = "11111111-1111-4111-8111-111111111111";
+      const attachment = { attachmentId: "visible-chat-source", sha256: "a".repeat(64) };
+      const handoff = { designRunId: "earlier-design", designSha256: attachment.sha256, checkId: "exact-check",
+        claimedValue: 18, designAttachment: attachment, definition: attachment, observations: attachment };
+      const input = { orgId: "synthetic", runId: "run", attemptId: "run:1", leaseEpoch: 1, handoff };
+      await expect(controller.prepareSavedKpiHandoff(undefined, binding, input)).rejects.toMatchObject({ status: 401 });
+      const { designAttachment: _, ...incomplete } = handoff;
+      await expect(controller.prepareSavedKpiHandoff("controlled-key", binding, { ...input, handoff: incomplete }))
+        .rejects.toMatchObject({ status: 400 });
+      await expect(controller.prepareSavedKpiHandoff("controlled-key", binding, { ...input, threadId: "model-owned" }))
+        .rejects.toMatchObject({ status: 400 });
+      expect(prepareSavedKpiHandoff).not.toHaveBeenCalled();
+      await expect(controller.prepareSavedKpiHandoff("controlled-key", binding, input)).resolves.toEqual({ status: "unavailable" });
+      expect(prepareSavedKpiHandoff).toHaveBeenCalledWith(binding, context, handoff);
+    } finally { vi.unstubAllEnvs(); }
+  });
+
 });

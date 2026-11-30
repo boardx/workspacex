@@ -762,7 +762,7 @@ import { PgEnabledSkillVersionReader } from "./infrastructure/skill/pg-enabled-s
 import { PgChatPresetRepository } from "./infrastructure/chat/pg-chat-preset-repository";
 import { PgArtifactLandingRepository } from "./infrastructure/chat/pg-artifact-landing-repository";
 // #946 · V9-a F150：对话附件上传——独立仓储 + 独立控制器（不塞进 1130 行的 ChatController）。
-import { CHAT_ATTACHMENT_COMMAND_REPOSITORY } from "./application/chat/upload-attachment";
+import { CHAT_ATTACHMENT_COMMAND_REPOSITORY, type AttachmentCommandRepository } from "./application/chat/upload-attachment";
 import { PgChatAttachmentRepository } from "./infrastructure/chat/pg-chat-attachment-repository";
 import {
   ATTACHMENT_TO_MARKDOWN, type AttachmentToMarkdownPort,
@@ -3074,7 +3074,8 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     },
     {
       provide: NATIVE_SESSION_OWNER,
-      useFactory: (db: DatabasePort, objects: ObjectStore, repo: IdentityRepository, ids: DecisionIdFactory, chat: ChatRepository, mcp: McpExecutionSnapshot, agentArtifacts: AgentArtifactDeliverySource) => {
+      useFactory: (db: DatabasePort, objects: ObjectStore, repo: IdentityRepository, ids: DecisionIdFactory, chat: ChatRepository, mcp: McpExecutionSnapshot, agentArtifacts: AgentArtifactDeliverySource,
+        attachments: AttachmentCommandRepository, trials: SkillTrialRunStore) => {
         const socket=process.env.NATIVE_SESSION_SOCKET, key=process.env.NATIVE_SESSION_BINDING_KEY;
         if (process.env.KERNEL_NATIVE_RUNTIME === "1" && (!socket || !key)) throw new Error("native_runtime_configuration_missing");
         // #3033：native 准入开着，就必须有 API→Deep Agent 的回调地址。它在 provider 配置里
@@ -3083,9 +3084,10 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
         // 0 秒 0 工具。在 DI 层抛，且措辞用 verify-required-env.ts 的 EXTRACTORS 认得的形状
         // （`missing env var X`），让 5c 在重启前点名它，而不是让用户在聊天框里发现。
         if (process.env.KERNEL_NATIVE_RUNTIME === "1" && !(process.env.KERNEL_SUBTASK_CALLBACK_BASE_URL ?? "").trim()) throw new Error("missing env var KERNEL_SUBTASK_CALLBACK_BASE_URL");
-        return socket && key ? new PgNativeSessionOwner(db,new PgParentRunControlReader(db),createNativeSessionTransport(socket),key,new PgNativeRunInputs(db,objects,{repo,ids,chat},agentArtifacts),mcp) : null;
+        return socket && key ? new PgNativeSessionOwner(db,new PgParentRunControlReader(db),createNativeSessionTransport(socket),key,new PgNativeRunInputs(db,objects,{repo,ids,chat},agentArtifacts),mcp,
+          { attachments:{repo,ids,chat,attachments,store:objects},trials,objects }) : null;
       },
-      inject: [DATABASE_PORT, OBJECT_STORE, IDENTITY_REPOSITORY, DECISION_ID_FACTORY, CHAT_REPOSITORY, MCP_EXECUTION_SNAPSHOT, AGENT_ARTIFACT_DELIVERY_SOURCE],
+      inject: [DATABASE_PORT, OBJECT_STORE, IDENTITY_REPOSITORY, DECISION_ID_FACTORY, CHAT_REPOSITORY, MCP_EXECUTION_SNAPSHOT, AGENT_ARTIFACT_DELIVERY_SOURCE, CHAT_ATTACHMENT_COMMAND_REPOSITORY, SKILL_TRIAL_RUN_STORE],
     },
     {
       provide: PARENT_RUN_CONTROL,
