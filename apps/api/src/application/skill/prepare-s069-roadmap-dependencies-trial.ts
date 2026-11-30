@@ -102,7 +102,7 @@ export function isS069TrialDraft(
     if (!parsed.success) return false;
     const draft = parsed.data;
     const horizons = ["now", "next", "later"] as const;
-    if (draft.placements.length !== input.items.length) return false;
+    if (draft.placements.length !== input.items.length || !hasValidDependencies(input)) return false;
     const byId = new Map(draft.placements.map(item => [item.itemId, item]));
     const expectedAdjustments: typeof draft.adjustments = [];
     for (const [index, item] of input.items.entries()) {
@@ -136,4 +136,26 @@ export function isS069TrialDraft(
   } catch {
     return false;
   }
+}
+
+
+function hasValidDependencies(input: NonNullable<Awaited<ReturnType<typeof prepareBoundS069Trial>>>["input"]): boolean {
+  const outcomes = new Set(input.outcomeIds);
+  const items = new Map(input.items.map(item => [item.itemId, item]));
+  if (outcomes.size !== input.outcomeIds.length || items.size !== input.items.length) return false;
+  const visiting = new Set<string>();
+  const verified = new Set<string>();
+  function visit(id: string): boolean {
+    if (verified.has(id)) return true;
+    const item = items.get(id);
+    if (!item || visiting.has(id) || (item.outcomeId !== null && !outcomes.has(item.outcomeId))) return false;
+    const dependencies = item.dependencies.map(dep => dep.itemId);
+    if (new Set(dependencies).size !== dependencies.length) return false;
+    visiting.add(id);
+    if (!dependencies.every(visit)) return false;
+    visiting.delete(id);
+    verified.add(id);
+    return true;
+  }
+  return [...items.keys()].every(visit);
 }

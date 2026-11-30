@@ -1,0 +1,5 @@
+# W032 read-only exact S069 dependency draft
+
+The roadmap preparation helper reopens a successful restricted S069 trial only for the current synthetic project and original actor. It verifies the installed candidate, current project file authorization and exact source bytes, trial object path, version and artifact checksum. The parsed dependency draft must also reconcile with its source. The shared S069 validator now rejects cyclic or invalid source dependency graphs before trusting stable-looking placements.
+
+The component tests reopen output originally written by the actual queued worker and offline script, using scoped simulated actor/source/object dependencies, and reject wrong project, actor, version, checksum, stale source and tampered output with a recomputed checksum. W032 remains unavailable for formal operation without its approved roadmap, S068 authority, owner approvals and publish integration. No external service, browser, role promotion or independent formal qualification was exercised.

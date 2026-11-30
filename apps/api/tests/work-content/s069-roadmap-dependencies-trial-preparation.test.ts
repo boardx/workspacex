@@ -101,3 +101,21 @@ it("admits only a draft with exact horizon adjustments and no commitment", () =>
   expect(isS069TrialDraft([makeFile({ ...draft, adjustments: [] })], input)).toBe(false);
   expect(isS069TrialDraft([makeFile({ ...draft, planStatus: "committed" })], input)).toBe(false);
 });
+
+
+it("will not validate a forged stable-looking draft of a cyclic dependency graph", () => {
+  const cycle = {
+    syntheticOnly: true as const, outcomeIds: ["outcome"], items: [
+      { itemId: "A", requestedHorizon: "now" as const, outcomeId: "outcome", dependencies: [{ itemId: "B", type: "technical" as const, acknowledged: true }] },
+      { itemId: "B", requestedHorizon: "now" as const, outcomeId: "outcome", dependencies: [{ itemId: "A", type: "technical" as const, acknowledged: true }] },
+    ],
+  };
+  const output = {
+    mode: "synthetic-roadmap-dependency-preflight", planStatus: "not-committed", adjustments: [],
+    placements: cycle.items.map(({ itemId, outcomeId, requestedHorizon }) => ({
+      itemId, outcomeId, requestedHorizon, effectiveHorizon: "now", waitingForAcknowledgement: [],
+    })),
+  };
+  expect(isS069TrialDraft([{ name: "roadmap-dependencies-source-draft.json",
+    contentBase64: Buffer.from(JSON.stringify(output)).toString("base64") }], cycle)).toBe(false);
+});

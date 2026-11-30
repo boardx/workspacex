@@ -1,9 +1,11 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
 import { executeScript } from "../../../skill-sandbox/src/execute-script";
 import { executeQueuedTrialRuns, type ExecuteTrialRunDeps } from "../../src/application/skill/execute-trial-run";
 import { ProjectSourceVersionStale } from "../../src/application/work-content/project-source-reader";
 import { computeContentHash, versionContentHash } from "../../src/domain/artifact/content-hash";
+import { readW032RoadmapDependenciesDraft } from "../../src/application/work-content/read-w032-roadmap-dependencies-draft";
 import { toOrgId } from "../../src/domain/org-id";
 
 const orgId = toOrgId("test-org");
@@ -48,7 +50,7 @@ function setup(inline = false) {
     objects: { putOnce }, syntheticTrialProject: { resolveProject: async () => projectId },
     projectSources: { readCurrentBytes }, modelProvider: "test", modelId: "controlled-inline", log: vi.fn(),
   } as unknown as ExecuteTrialRunDeps;
-  return { deps, readCurrentBytes, succeed, fail, complete, sandbox, putOnce };
+  return { deps, readCurrentBytes, succeed, fail, complete, sandbox, putOnce, start, reference };
 }
 
 it("executes exact S069 method and persists a source-bound roadmap dependency draft", async () => {
@@ -101,4 +103,47 @@ it("leaves existing inline roadmap preflight runs on normal script generation", 
   expect(test.complete).toHaveBeenCalledTimes(1);
   expect(test.succeed).toHaveBeenCalledTimes(1);
   expect(test.putOnce.mock.calls[0]?.[0]).toBe("skill-trial-runs/trial/roadmap-dependencies.json");
+});
+
+
+it("reads exact saved S069 evidence for the same current authorized synthetic project", async () => {
+  const test = setup();
+  await executeQueuedTrialRuns(test.deps, { orgId });
+  const [key, bytes] = test.putOnce.mock.calls[0]!;
+  const row = { id: test.start.id, actorId, versionId, sampleInput: test.start.sampleInput,
+    status: "succeeded" as const, output: null, durationMs: null, tokens: null, failureCode: null,
+    failureStderr: null, attempts: 1,
+    artifacts: [{ name: candidate.file, objectKey: key, mime: "application/octet-stream", sizeBytes: bytes.byteLength }] };
+  const findForActor = vi.fn(async () => row);
+  const get = vi.fn(async () => bytes);
+  const context = { orgId, userId: actorId, projectId };
+  const deps = { policy: { resolveProject: async () => projectId }, sources: { readCurrentBytes: test.readCurrentBytes },
+    trials: { findForActor }, runs: test.deps.runs, objects: { get } };
+  const ref = { trialRunId: test.start.id, versionId, expectedSha256: createHash("sha256").update(bytes).digest("hex") };
+  const read = readW032RoadmapDependenciesDraft;
+  await expect(read(deps, context, ref)).resolves.toMatchObject({
+    basis: "SYNTHETIC_ROADMAP_PREFLIGHT_ONLY",
+    receipt: { trialRunId: ref.trialRunId, versionId, sha256: ref.expectedSha256 },
+    source: { ...test.reference, projectId },
+    draft: { planStatus: "not-committed", adjustments: [{ itemId: "feature", reason: "dependency-later" }] },
+  });
+  expect(findForActor).toHaveBeenCalledWith({ orgId, actorId, id: ref.trialRunId });
+  findForActor.mockClear();
+  get.mockClear();
+  await expect(read(deps, { ...context, projectId: "outside" }, ref)).resolves.toBeNull();
+  expect(findForActor).not.toHaveBeenCalled();
+  await expect(read(deps, { ...context, userId: "other" }, ref)).resolves.toBeNull();
+  expect(get).not.toHaveBeenCalled();
+  await expect(read(deps, context, { ...ref, versionId: "other-version" })).resolves.toBeNull();
+  await expect(read(deps, context, { ...ref, expectedSha256: "0".repeat(64) })).resolves.toBeNull();
+
+  const tampered = JSON.parse(Buffer.from(bytes).toString("utf8"));
+  const fakeBytes = Buffer.from(JSON.stringify({ ...tampered, adjustments: [] }));
+  findForActor.mockResolvedValueOnce({ ...row, artifacts: [{ ...row.artifacts[0]!, sizeBytes: fakeBytes.length }] });
+  get.mockResolvedValueOnce(fakeBytes);
+  await expect(read(deps, context, { ...ref, expectedSha256: createHash("sha256").update(fakeBytes).digest("hex") })).resolves.toBeNull();
+  test.readCurrentBytes.mockRejectedValueOnce(new ProjectSourceVersionStale());
+  get.mockClear();
+  await expect(read(deps, context, ref)).resolves.toBeNull();
+  expect(get).not.toHaveBeenCalled();
 });
