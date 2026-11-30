@@ -316,6 +316,26 @@ def _structured_skill_predecessor(predecessor: dict) -> dict | None:
         return None
 
 
+def _project_handoff_object(data: dict, pointer: str) -> dict | None:
+    if not pointer.startswith("/") or len(pointer) > 160:
+        return None
+    tokens = pointer[1:].split("/")
+    if len(tokens) > 8:
+        return None
+    value = data
+    for raw in tokens:
+        if re.search(r"~(?![01])", raw):
+            return None
+        key = raw.replace("~1", "/").replace("~0", "~")
+        if isinstance(value, dict) and key in value:
+            value = value[key]
+        elif isinstance(value, list) and re.fullmatch(r"0|[1-9][0-9]{0,4}", key) and int(key) < len(value):
+            value = value[int(key)]
+        else:
+            return None
+    return value if isinstance(value, dict) else None
+
+
 class SubtaskCallback(TypedDict):
     base_url: str
     key: str
@@ -542,6 +562,7 @@ def build_tools(model: BaseChatModel, *, interactions_only: bool = False) -> lis
         predecessor_tool_call_id: str | None = Field(default=None, min_length=1, max_length=160)
         predecessor_format: Literal["json-object"] | None = None
         predecessor_inputs: dict[str, str] | None = Field(default=None, min_length=2, max_length=3)
+        predecessor_pointer: str | None = Field(default=None, min_length=1, max_length=160)
         # InjectedToolCallId 必须原样出现在 args_schema 里——LangChain 认哪个字段是
         # "运行时注入、模型不用填"看的是 schema 上的这个类型标注，不是函数签名。
         # 换成自定义 args_schema 却漏了这一行，第一版实测就是 call_skill() 缺
@@ -573,14 +594,16 @@ def build_tools(model: BaseChatModel, *, interactions_only: bool = False) -> lis
                    turn_messages: Annotated[list | None, InjectedState("messages")] = None,
                    predecessor_tool_call_id: str | None = None,
                    predecessor_format: Literal["json-object"] | None = None,
-                   predecessor_inputs: dict[str, str] | None = None) -> str | ToolMessage:
+                   predecessor_inputs: dict[str, str] | None = None,
+                   predecessor_pointer: str | None = None) -> str | ToolMessage:
         """调用一个已挂载的技能，让它针对给定任务真正执行一次并返回结果——不是复述这个
         技能会做什么，而是把任务交给它去做。`skill_stable_name` 必须是 list_org_skills
         返回过的工具名之一；`task` 要写清这个技能需要知道的全部上下文，描述得越具体，
         结果越可用。需要使用本轮刚完成的另一技能的文本结果时，传入其 predecessor_tool_call_id，
         不要在 task 中重写结果。只接收本轮已成功且仍挂载精确版本的已完成调用；不能交接待执行脚本。
         后续技能固定版本声明输入合约时，前置结果必须是符合该合约的完整 JSON 对象，
-        可使用单个 json 围栏。
+        可使用单个 json 围栏。需从单个结果交接嵌套对象时，使用 predecessor_pointer 指定 JSON Pointer，
+        不要复制或重写源数据。
         对没有输入合约的后续技能，可用 predecessor_format="json-object" 请求结构化交接。
         若声明的合约需要多份数据，可传 predecessor_inputs，将 2–3 个合约字段各绑定一个已完成调用 ID；
         该参数与单一前置参数互斥，所有来源均通过校验后才执行。"""
@@ -596,7 +619,7 @@ def build_tools(model: BaseChatModel, *, interactions_only: bool = False) -> lis
                 f"未知技能「{skill_stable_name}」：本次运行挂载的技能里没有这一个，"
                 "先调用 list_org_skills 看看有哪些，或直接根据已有信息回答。"
             )
-            if predecessor_tool_call_id is not None or predecessor_format is not None or predecessor_inputs is not None:
+            if predecessor_tool_call_id is not None or predecessor_format is not None or predecessor_inputs is not None or predecessor_pointer is not None:
                 return failed_skill_call(message)
             return message
         skill = matches[0]
@@ -611,7 +634,7 @@ def build_tools(model: BaseChatModel, *, interactions_only: bool = False) -> lis
         predecessor = None
         predecessor_group = None
         if predecessor_inputs is not None:
-            if predecessor_tool_call_id is not None or predecessor_format is not None:
+            if predecessor_tool_call_id is not None or predecessor_format is not None or predecessor_pointer is not None:
                 return failed_skill_call("前置技能结果不可用，未执行后续技能。")
             allowed, schema, digest = read_handoff_input_contract(skill)
             if not allowed or schema is None or digest is None:
@@ -641,7 +664,7 @@ def build_tools(model: BaseChatModel, *, interactions_only: bool = False) -> lis
             provenance = {field: {key: value for key, value in source.items() if key != "data"}
                           for field, source in sources.items()}
             predecessor_group = {"data": data, "sources": provenance}
-        if predecessor_format is not None and predecessor_tool_call_id is None:
+        if (predecessor_format is not None or predecessor_pointer is not None) and predecessor_tool_call_id is None:
             return failed_skill_call("前置技能结果不可用，未执行后续技能。")
         if predecessor_tool_call_id is not None:
             predecessor = _read_skill_predecessor(skills, turn_id, turn_history, predecessor_tool_call_id)
@@ -650,10 +673,18 @@ def build_tools(model: BaseChatModel, *, interactions_only: bool = False) -> lis
                 return failed_skill_call("前置技能结果不可用，未执行后续技能。")
             input_contract = skill.get("handoff_input_contract")
             requires_structured = isinstance(input_contract, dict) and input_contract.get("status") == "declared"
+            if predecessor_pointer is not None and not requires_structured:
+                return failed_skill_call("只有声明结构化输入合约的后续技能可以选择前置对象。")
             if requires_structured or predecessor_format == "json-object":
                 predecessor = _structured_skill_predecessor(predecessor)
                 if predecessor is None:
                     return failed_skill_call("前置技能结果不是可安全读取的 JSON 对象，未执行后续技能。")
+            if predecessor_pointer is not None:
+                projected = _project_handoff_object(predecessor["data"], predecessor_pointer)
+                if projected is None:
+                    return failed_skill_call("前置技能结果中没有指定的 JSON 对象，未执行后续技能。")
+                predecessor["data"] = projected
+                predecessor["input_pointer"] = predecessor_pointer
             accepted, schema_digest = validate_handoff_input(skill, predecessor.get("data"))
             if not accepted:
                 return failed_skill_call("前置技能结果不符合后续技能固定版本的输入合约，未执行后续技能。")

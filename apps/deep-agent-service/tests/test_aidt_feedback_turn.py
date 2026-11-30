@@ -390,7 +390,7 @@ def test_focused_feedback_receives_the_exact_snapshot_before_user_and_original_s
 
 def test_graph_state_is_not_a_model_visible_tool_argument():
     _, skill, *_ = build_tools(FocusedModel())
-    assert set(skill.tool_call_schema.model_json_schema()["properties"]) == {"skill_stable_name", "task", "predecessor_tool_call_id", "predecessor_format", "predecessor_inputs"}
+    assert set(skill.tool_call_schema.model_json_schema()["properties"]) == {"skill_stable_name", "task", "predecessor_tool_call_id", "predecessor_format", "predecessor_inputs", "predecessor_pointer"}
 
 
 def test_ordinary_skill_still_receives_only_its_own_prompt_and_task():
