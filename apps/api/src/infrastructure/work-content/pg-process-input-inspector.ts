@@ -1,3 +1,5 @@
+import type { z } from 'zod';
+import type { ProcessInspectionResult } from '@repo/contracts/process-input-inspection';
 import { ProcessInspectionStale } from '../../application/work-content/process-input-inspection-port';
 import {randomUUID} from 'node:crypto';
 import type {DatabasePort} from '../../application/ports/database.port';
@@ -19,7 +21,7 @@ export class PgProcessInputInspector{
    const identity={repo,ids:{next:()=>randomUUID()}};
    const projectAccess=await authorize(identity,{orgId:toOrgId(org),userId:user,projectId,object:{kind:'project',id:projectId},action:'read.published'});
    if(!projectAccess.allowed)throw Error();
-   const sources=[];
+   const sources: z.infer<typeof ProcessInspectionResult>["sources"] = [];
    for(const source of input.evidence){
     const versionId=source.ref.slice('artifact-version:'.length);
     const found=await new PgDownloadGrantRepository(this.db).findVisibleVersion({orgId:toOrgId(org),versionId,requesterTeamId:membership.teamId??null});
