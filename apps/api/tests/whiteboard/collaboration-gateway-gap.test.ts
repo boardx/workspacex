@@ -46,7 +46,8 @@ it('queues ten same-board writers before the store and broadcasts every committe
   };
   const server = createServer(); servers.push(server);
   attachWhiteboardGateway(server, {store, boards, principals: {
-    resolve: async headers => ({orgId, userId: headers.authorization!.slice('Bearer '.length)}),
+    resolve: async headers => typeof headers.authorization === 'string'
+      ? {orgId, userId: headers.authorization.slice('Bearer '.length)} : null,
   }});
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   const url = `ws://127.0.0.1:${(server.address() as AddressInfo).port}/whiteboards/${boardId}/sync`;
@@ -83,13 +84,14 @@ it('queues ten same-board writers before the store and broadcasts every committe
   }
 });
 
-it('fills an external seq gap before broadcasting the later local commit', async () => {
+it('fills an external seq gap and isolates an observer whose access was revoked', async () => {
   const boardId = randomUUID(), principal = { orgId: toOrgId('gateway-gap-test'), userId: 'owner' }, authority = createWhiteboardDocument();
   executeCommands(authority, [{ type: 'create', object: object('seq-1') }], null);
   let seq = 1, appended = false, gapLoads = 0;
   const store: WhiteboardCollaborationStore = {
     head: async () => ({ epoch: 1, seq, role: 'owner', archived: false }),
-    load: async (_principal, _board, vector) => {
+    load: async (actor, _board, vector) => {
+      if (appended && vector && actor.userId === 'revoked') throw new WhiteboardCollaborationError('NOT_FOUND');
       if (appended && vector) gapLoads++;
       return { epoch: 1, seq, role: 'owner', archived: false, update: Y.encodeStateAsUpdate(authority, vector) };
     },
@@ -108,9 +110,18 @@ it('fills an external seq gap before broadcasting the later local commit', async
     members: async () => null, putMember: async () => false, removeMember: async () => false,
   };
   const server = createServer(); servers.push(server);
-  attachWhiteboardGateway(server, { store, boards, principals: { resolve: async () => principal } });
+  attachWhiteboardGateway(server, { store, boards, principals: {
+    resolve: async headers => headers.authorization === 'Bearer revoked' ? {...principal, userId: 'revoked'} : principal,
+  } });
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-  const ws = new WebSocket(`ws://127.0.0.1:${(server.address() as AddressInfo).port}/whiteboards/${boardId}/sync`, [WHITEBOARD_SYNC.protocol, `${WHITEBOARD_SYNC.bearerSubprotocolPrefix}token`]);
+  const url = `ws://127.0.0.1:${(server.address() as AddressInfo).port}/whiteboards/${boardId}/sync`;
+  const revoked = new WebSocket(url, [WHITEBOARD_SYNC.protocol, `${WHITEBOARD_SYNC.bearerSubprotocolPrefix}revoked`]);
+  const revokedMessages: ServerMessage[] = [];
+  revoked.on('message', (raw: RawData) => revokedMessages.push(WhiteboardServerMessage.parse(JSON.parse(raw.toString()))));
+  await new Promise<void>((resolve, reject) => { revoked.once('open', resolve); revoked.once('error', reject); });
+  revoked.send(JSON.stringify({type: 'hello', stateVector: 'AA=='}));
+  await expect.poll(() => revokedMessages.some(message => message.type === 'sync')).toBe(true);
+  const ws = new WebSocket(url, [WHITEBOARD_SYNC.protocol, `${WHITEBOARD_SYNC.bearerSubprotocolPrefix}token`]);
   const messages: ServerMessage[] = [];
   ws.on('message', (raw: RawData) => messages.push(WhiteboardServerMessage.parse(JSON.parse(raw.toString()))));
   await new Promise<void>((resolve, reject) => { ws.once('open', resolve); ws.once('error', reject); });
@@ -128,7 +139,10 @@ it('fills an external seq gap before broadcasting the later local commit', async
   expect(gapLoads).toBe(1);
   expect(readObjects(client).map(item => item.id).sort()).toEqual(['external-seq-2', 'local-seq-3', 'seq-1']);
   expect(messages.some(message => message.type === 'update' && message.seq === 2)).toBe(false);
-  ws.close(); client.destroy(); authority.destroy();
+  expect(messages.some(message => message.type === 'error')).toBe(false);
+  expect(ws.readyState).toBe(WebSocket.OPEN);
+  await expect.poll(() => revokedMessages.find(message => message.type === 'error')).toMatchObject({code: 'ACCESS_REVOKED'});
+  revoked.close(); ws.close(); client.destroy(); authority.destroy();
 });
 
 it('rejects an oversized inbound frame in transport before JSON or Zod parsing', async () => {

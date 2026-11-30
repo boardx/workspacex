@@ -1,4 +1,4 @@
-import {performance} from 'node:perf_hooks';
+import {performance as nodeClock} from 'node:perf_hooks';
 import type {APIRequestContext, Page} from '@playwright/test';
 import {expect} from '@playwright/test';
 import type {WhiteboardObject} from '@repo/whiteboard-core';
@@ -73,7 +73,7 @@ export async function installBrowserMeasurements(page: Page, includeTransitionIn
     if (result.longTaskSupported) new PerformanceObserver(list => {
       for (const entry of list.getEntries()) result.longTasks.push({at: entry.startTime, duration: entry.duration});
     }).observe({type: 'longtask', buffered: true});
-    let previous = performance.now(), previousPhase = 'idle';
+    let previous = window.performance.now(), previousPhase = 'idle';
     const frame = (now: number) => {
       if (result.phase !== 'idle' && (result.phase === previousPhase || result.phase === transition)) {
         (result.frames[result.phase] ??= []).push(now - previous);
@@ -113,4 +113,4 @@ export async function browserNow(page: Page) {
 export async function recordFeedbackSince(page: Page, kind: string, started: number) {
   await page.evaluate(({kind, started}) => {(window.__boardPerformance.feedback[kind] ??= []).push(window.performance.now() - started);}, {kind, started});
 }
-export const monotonicNow = () => performance.now();
+export const monotonicNow = () => nodeClock.now();
