@@ -1,3 +1,4 @@
+import { isExactWorkItemDeadlineCandidate, matchesWorkItemDeadlineDraft, prepareWorkItemDeadlineTrial, workItemDeadlineTrialScript } from "./prepare-work-item-deadline-trial";
 import { connectorDocumentationTrialScript, isExactConnectorDocumentationSourceCandidate, prepareConnectorDocumentationTrial } from "./prepare-connector-documentation-trial";
 import { automationDesignTrialScript, isExactAutomationDesignSourceCandidate, prepareAutomationDesignTrial } from "./prepare-automation-design-trial";
 import { deployChecklistTrialScript, isExactDeployChecklistSourceCandidate, prepareDeployChecklistTrial } from "./prepare-deploy-checklist-trial";
@@ -249,6 +250,7 @@ async function runOnce(
   const riskPreparationCandidate = isExactW009RiskPreparation(skill);
   const meetingNotesCandidate = isExactMeetingNotesCandidate(skill);
   const taskGatesCandidate = isExactTaskGatesSourceCandidate(skill);
+  const deadlineCandidate = isExactWorkItemDeadlineCandidate(skill);
   const knowledgeCaptureCandidate = isExactKnowledgeCaptureCandidate(skill);
   const documentReviewCandidate = isExactDocumentReviewSourceCandidate(skill);
   const auditChecksCandidate = isExactAuditChecksSourceCandidate(skill);
@@ -283,10 +285,11 @@ async function runOnce(
   const deployChecklistCandidate = isExactDeployChecklistSourceCandidate(skill);
   const automationDesignCandidate = isExactAutomationDesignSourceCandidate(skill);
   const connectorDocumentationCandidate = isExactConnectorDocumentationSourceCandidate(skill);
-  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || knowledgeCaptureCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate || dashboardDesignCandidate || metricDefinitionCandidate || dpaReviewCandidate || legalResearchCandidate || architectureDesignCandidate || dataStoryEvidenceCandidate || regulatoryMonitoringCandidate || systemDesignCandidate || performanceAnalysisCandidate || technicalDocumentationCandidate || codeReviewEvidenceCandidate || functionalTriageCandidate || deployChecklistCandidate || automationDesignCandidate || connectorDocumentationCandidate;
+  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || knowledgeCaptureCandidate || deadlineCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate || dashboardDesignCandidate || metricDefinitionCandidate || dpaReviewCandidate || legalResearchCandidate || architectureDesignCandidate || dataStoryEvidenceCandidate || regulatoryMonitoringCandidate || systemDesignCandidate || performanceAnalysisCandidate || technicalDocumentationCandidate || codeReviewEvidenceCandidate || functionalTriageCandidate || deployChecklistCandidate || automationDesignCandidate || connectorDocumentationCandidate;
   const actor = { orgId, userId: run.actorId };
   let auditEvidenceInput: Awaited<ReturnType<typeof prepareAuditEvidenceTrial>> = null;
   let captureInput: Awaited<ReturnType<typeof prepareSyntheticKnowledgeCaptureTrial>> = null;
+  let deadlineInput: Awaited<ReturnType<typeof prepareWorkItemDeadlineTrial>> = null;
   const prepareScript = async () => {
     const sources = deps.projectSources;
     if (sources && evidenceCandidate) {
@@ -320,6 +323,10 @@ async function runOnce(
     if (sources && taskGatesCandidate) {
       const input = await prepareTaskGatesSourceTrial({ sources, store: deps.store, runs: deps.runs, objects: deps.objects }, actor, run.sampleInput);
       if (input) return taskGatesSourceTrialScript(input);
+    }
+    if (sources && deadlineCandidate) {
+      deadlineInput = await prepareWorkItemDeadlineTrial(deps.syntheticTrialProject, sources, actor, run.sampleInput);
+      if (deadlineInput) return workItemDeadlineTrialScript(deadlineInput);
     }
     if (sources && knowledgeCaptureCandidate && deps.knowledgeCaptureArtifacts) {
       captureInput = await prepareSyntheticKnowledgeCaptureTrial(deps.syntheticTrialProject, {
@@ -521,6 +528,9 @@ async function runOnce(
   }
   if (knowledgeCaptureCandidate && (!captureInput || !matchesKnowledgeCaptureDraft(captureInput, loop.files))) {
     throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "Capture draft did not preserve the authorized trial inputs", loop.attempts);
+  }
+  if (deadlineCandidate && (!deadlineInput || !matchesWorkItemDeadlineDraft(deadlineInput, loop.files))) {
+    throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "Deadline draft did not preserve the authorized trial inputs", loop.attempts);
   }
   const artifacts = await storeArtifacts(deps, run.id, loop.files);
 

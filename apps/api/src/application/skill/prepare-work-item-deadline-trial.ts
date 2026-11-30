@@ -1,4 +1,4 @@
-import { WorkItemDeadlineCandidateInput } from "@repo/contracts/work-item-proposals-candidate";
+import { WorkItemDeadlineCandidateInput, WorkItemDeadlineCandidateOutput } from "@repo/contracts/work-item-proposals-candidate";
 import { z } from "zod";
 import { computeContentHash, versionContentHash } from "../../domain/artifact/content-hash";
 import type { OrgId } from "../../domain/org-id";
@@ -73,5 +73,43 @@ export async function prepareWorkItemDeadlineTrial(
     };
   } catch {
     return null;
+  }
+}
+
+type Prepared = NonNullable<Awaited<ReturnType<typeof prepareWorkItemDeadlineTrial>>>;
+const outputFile = "work-item-deadline-draft.json";
+
+export function workItemDeadlineTrialScript(prepared: Prepared): string {
+  const payload = Buffer.from(JSON.stringify(prepared)).toString("base64");
+  return [
+    "```run_script",
+    "const fs = require('node:fs'), path = require('node:path');",
+    "const { propose } = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/propose.cjs'));",
+    `const {scope, sources, input} = JSON.parse(Buffer.from('${payload}', 'base64').toString('utf8'));`,
+    `fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, '${outputFile}'), JSON.stringify({scope, sources, draft: propose(input)}));`,
+    "console.log('Synthetic deadline proposal draft saved for review.');",
+    "```",
+  ].join("\n");
+}
+
+export function matchesWorkItemDeadlineDraft(
+  prepared: Prepared,
+  files: readonly { name: string; contentBase64: string }[],
+): boolean {
+  if (files.length !== 1 || files[0]?.name !== outputFile) return false;
+  try {
+    const result = z.object({
+      scope: z.literal("synthetic-deadline-review-only"), sources: z.unknown(), draft: WorkItemDeadlineCandidateOutput,
+    }).strict().parse(JSON.parse(Buffer.from(files[0].contentBase64, "base64").toString("utf8")));
+    if (JSON.stringify(result.sources) !== JSON.stringify(prepared.sources) ||
+        result.draft.projectId !== prepared.input.projectId) return false;
+    const candidates = new Map(prepared.input.candidates.map(candidate => [candidate.candidateId, candidate]));
+    return result.draft.proposals.every(proposal => {
+      const candidate = candidates.get(proposal.candidateId);
+      return candidate !== undefined && JSON.stringify(candidate.sourceRefs) === JSON.stringify(proposal.sourceRefs) &&
+        (proposal.kind !== "draft-create" || proposal.dueDerivation.stated === candidate.dueAsStated);
+    });
+  } catch {
+    return false;
   }
 }

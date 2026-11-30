@@ -1,3 +1,4 @@
+import { isExactWorkItemDeadlineCandidate, prepareWorkItemDeadlineTrial } from "../../application/skill/prepare-work-item-deadline-trial";
 import { isExactConnectorDocumentationSourceCandidate, prepareConnectorDocumentationTrial } from "../../application/skill/prepare-connector-documentation-trial";
 import { isExactAutomationDesignSourceCandidate, prepareAutomationDesignTrial } from "../../application/skill/prepare-automation-design-trial";
 import { isExactDeployChecklistSourceCandidate, prepareDeployChecklistTrial } from "../../application/skill/prepare-deploy-checklist-trial";
@@ -288,6 +289,12 @@ export class SkillTrialRunController {
           { sources: this.projectSources, store: this.store, runs: this.runs, objects: this.objects },
           { orgId, userId: principal.userId }, body.sampleInput,
         )) throw new NotFoundException();
+        if (skill && isExactWorkItemDeadlineCandidate(skill) &&
+            !await prepareWorkItemDeadlineTrial(this.syntheticTrialProject, this.projectSources, {
+              orgId, userId: principal.userId,
+            }, body.sampleInput)) {
+          throw new NotFoundException();
+        }
         if (skill && isExactKnowledgeCaptureCandidate(skill) && (!this.knowledgeCaptureArtifacts ||
             !await prepareSyntheticKnowledgeCaptureTrial(this.syntheticTrialProject, {
               sources: this.projectSources, artifacts: this.knowledgeCaptureArtifacts, now: () => new Date(),

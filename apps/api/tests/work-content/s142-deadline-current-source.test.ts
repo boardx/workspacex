@@ -47,15 +47,7 @@ function fixture() {
 }
 
 it("binds the exact S142 package and separately re-reads each authorized current fixture", async () => {
-  const pack = verifySkillStarterPack(JSON.parse(readFileSync(new URL(
-    "../../../../skills/starter-packs/work-item-proposals/0.2.0.json", import.meta.url,
-  ), "utf8")), { packId: "work-item-proposals", packVersion: "0.2.0" });
-  const [skill] = pack.skills;
-  if (!skill) throw new Error("missing S142 package");
-  const pinned = {
-    versionId: "skill-v1", stableName: skill.stableName, name: skill.name, content: "",
-    package: { skillId: "s142", versionId: "skill-v1", files: [...skill.files] },
-  };
+  const pinned = readPinnedDeadline();
   expect(isExactWorkItemDeadlineCandidate(pinned)).toBe(true);
   expect(isExactWorkItemDeadlineCandidate({ ...pinned, versionId: "another-version" })).toBe(false);
 
@@ -97,3 +89,106 @@ it("rejects self-reported project data, stale or changed fixtures, and unauthori
   readCurrentBytes.mockResolvedValueOnce(embedded.snapshot);
   expect(await prepare({ ...request, proposalFixture: embedded.locator })).toBeNull();
 });
+
+it("requires trusted synthetic scope in the existing S142 submission controller", async () => {
+  const { SkillTrialRunController } = await import("../../src/interface/controllers/skill-trial-run.controller");
+  const pinned = readPinnedDeadline();
+  const { request, resolveProject, readCurrentBytes } = fixture();
+  const enqueue = vi.fn();
+  const kick = vi.fn();
+  const controller = new SkillTrialRunController(
+    { readPinnedSkills: vi.fn().mockResolvedValue([pinned]) } as unknown as ConstructorParameters<typeof SkillTrialRunController>[0],
+    { findOrgMembership: vi.fn().mockResolvedValue({ orgRole: "consultant" }) } as unknown as ConstructorParameters<typeof SkillTrialRunController>[1],
+    { enqueue } as unknown as ConstructorParameters<typeof SkillTrialRunController>[2], { kick, tick: vi.fn() },
+    {} as ConstructorParameters<typeof SkillTrialRunController>[4], { readCurrentBytes },
+    {} as ConstructorParameters<typeof SkillTrialRunController>[6], { resolveProject },
+  );
+  const submit = () => controller.trialRun(actor, pinned.versionId, {
+    versionId: pinned.versionId, sampleInput: JSON.stringify(request),
+  });
+  resolveProject.mockResolvedValueOnce(null);
+  await expect(submit()).rejects.toMatchObject({ status: 404 });
+  expect(enqueue).not.toHaveBeenCalled();
+  expect(readCurrentBytes).not.toHaveBeenCalled();
+
+  await expect(submit()).resolves.toMatchObject({ asyncTaskId: expect.any(String) });
+  expect(enqueue).toHaveBeenCalledTimes(1);
+  expect(kick).toHaveBeenCalledWith(actor.orgId);
+});
+
+function readPinnedDeadline() {
+  const pack = verifySkillStarterPack(JSON.parse(readFileSync(new URL(
+    "../../../../skills/starter-packs/work-item-proposals/0.2.0.json", import.meta.url,
+  ), "utf8")), { packId: "work-item-proposals", packVersion: "0.2.0" });
+  const [skill] = pack.skills;
+  if (!skill) throw new Error("missing S142 package");
+  return {
+    versionId: "skill-v1", stableName: skill.stableName, name: skill.name, content: "",
+    package: { skillId: "s142", versionId: "skill-v1", files: [...skill.files] },
+  };
+}
+
+it.each(["allowed", "no-scope", "calendar-revoked", "invalid-output"] as const)(
+  "executes S142 without a model and saves only a current review draft (%s)", async scenario => {
+    const { executeQueuedTrialRuns } = await import("../../src/application/skill/execute-trial-run");
+    const { executeScript } = await import("../../../skill-sandbox/src/execute-script");
+    const { WorkItemDeadlineCandidateOutput } = await import("@repo/contracts/work-item-proposals-candidate");
+    const pinned = readPinnedDeadline();
+    const { proposal, calendar, request, resolveProject, readCurrentBytes } = fixture();
+    const run = { id: "trial", actorId: actor.userId, versionId: pinned.versionId, sampleInput: JSON.stringify(request) };
+    const sandbox = vi.fn(executeScript);
+    if (scenario === "calendar-revoked") {
+      readCurrentBytes.mockResolvedValueOnce(proposal.snapshot).mockResolvedValueOnce(calendar.snapshot)
+        .mockResolvedValueOnce(proposal.snapshot).mockRejectedValueOnce(new ProjectSourceVersionStale());
+    }
+    if (scenario === "invalid-output") {
+      sandbox.mockResolvedValueOnce({
+        exitCode: 0, stdout: "", stderr: "", timedOut: false, durationMs: 1,
+        files: [{ name: "work-item-deadline-draft.json", contentBase64: "e30=", sizeBytes: 2 }],
+      });
+    }
+    const complete = vi.fn();
+    const putOnce = vi.fn();
+    const succeed = vi.fn();
+    const fail = vi.fn();
+    await executeQueuedTrialRuns({
+      store: { claimQueued: async () => [run], succeed, fail },
+      runs: { readPinnedSkills: async () => [pinned] },
+      model: { complete }, sandbox: { run: sandbox }, objects: { putOnce },
+      projectSources: { readCurrentBytes },
+      syntheticTrialProject: scenario === "no-scope" ? undefined : { resolveProject },
+      modelProvider: "test", modelId: "test", log: () => undefined,
+    } as unknown as Parameters<typeof executeQueuedTrialRuns>[0], { orgId: actor.orgId });
+    expect(complete).not.toHaveBeenCalled();
+    if (scenario === "no-scope") {
+      expect(readCurrentBytes).not.toHaveBeenCalled();
+      expect(sandbox).not.toHaveBeenCalled();
+    } else {
+      expect(readCurrentBytes).toHaveBeenCalledTimes(4);
+      expect(sandbox).toHaveBeenCalledTimes(1);
+    }
+    if (scenario !== "allowed") {
+      expect(fail).toHaveBeenCalledWith(expect.objectContaining({
+        code: scenario === "invalid-output" ? "SCRIPT_FAILED_AFTER_RETRIES" : "DEPENDENCY_UNAVAILABLE",
+      }));
+      expect(putOnce).not.toHaveBeenCalled();
+      expect(succeed).not.toHaveBeenCalled();
+      return;
+    }
+    expect(fail).not.toHaveBeenCalled();
+    expect(succeed).toHaveBeenCalledWith(expect.objectContaining({ tokens: 0 }));
+    expect(putOnce).toHaveBeenCalledTimes(1);
+    const [key, bytes] = putOnce.mock.calls[0]!;
+    expect(key).toBe("skill-trial-runs/trial/work-item-deadline-draft.json");
+    const output = JSON.parse(Buffer.from(bytes).toString("utf8"));
+    expect(output).toMatchObject({
+      scope: "synthetic-deadline-review-only", sources: { proposal: proposal.receipt, calendar: calendar.receipt },
+    });
+    expect(WorkItemDeadlineCandidateOutput.parse(output.draft)).toMatchObject({
+      effectState: "proposed-not-applied", humanReviewRequired: true, proposals: [{
+        kind: "draft-create", dueAt: "2026-09-26T23:59:59+08:00",
+        dueDerivation: { stated: "1个工作日内", calendar: "synthetic-calendar-v1" },
+      }],
+    });
+  },
+);
