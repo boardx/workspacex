@@ -80,6 +80,7 @@ DISPATCH: dict[str, tuple[str, str, dict]] = {
     "wx_knowledge_search": ("/standard-context/invoke", "returns-refusal", {"query": SENTINEL}),
     "wx_knowledge_read": ("/standard-context/invoke", "returns-refusal", {"sourceId": SENTINEL, "versionId": "v1"}),
     "wx_project_list": ("/standard-context/invoke", "returns-refusal", {"query": SENTINEL}),
+    "wx_decision_framing": ("/standard-context/invoke", "returns-refusal", {"request": SENTINEL}),
     "wx_process_input_inspection": ("/standard-context/invoke", "returns-refusal", {
         "mode": "diagnose_and_plan", "processKey": SENTINEL, "processName": "Review",
         "processOwnerRole": "unconfirmed", "policyRef": "unconfirmed", "locale": "en-US", "timeZone": "UTC",

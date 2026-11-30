@@ -8,6 +8,7 @@ import {AGENT_RUN_STORE,type AgentRunStore} from '../../application/agent-run/po
 import {IDENTITY_REPOSITORY,DECISION_ID_FACTORY,type IdentityRepository,type DecisionIdFactory} from '../../application/identity/ports';
 import {CHAT_REPOSITORY,type ChatRepository} from '../../application/chat/ports';
 import {resolveVisibility} from '../../application/chat/resolve-visibility';
+import { frameDecision } from '../../application/work-content/frame-decision';
 import {toOrgId} from '../../domain/org-id';
 import {Public} from '../public.decorator';
 @Controller()
@@ -34,6 +35,7 @@ export class StandardContextToolsController {
    case 'wx_project_read':return await this.service.project(actor,input.toolArgs);
    case 'wx_knowledge_search':return await this.service.search(actor,input.toolArgs);
    case 'wx_knowledge_read':return await this.service.read(actor,input.toolArgs);
+   case 'wx_decision_framing':return actor.projectId ? frameDecision(input.toolArgs) : { status: 'unavailable' };
    case 'wx_process_input_inspection':return await this.service.processInputInspection(actor,input.toolArgs);
    case 'wx_board_task_snapshot':return await this.service.boardTaskSnapshot(actor,input.toolArgs);
    case 'wx_cite':return await this.service.cite(actor,runId,input.toolArgs,this.runs);

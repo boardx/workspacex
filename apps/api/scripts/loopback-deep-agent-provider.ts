@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { DecisionFramingOutput } from "@repo/contracts/decision-framing-preview";
 import { BoardTaskSnapshotOutput, ProcessInputInspectionOutput } from "@repo/contracts/standard-context-tools";
 /**
  * #728 P6/P7 —— 确定性的 `apps/deep-agent-service` 替身，供 chat-read e2e 用。
@@ -695,6 +696,7 @@ interface RunRecord {
   pausedInterruptTaskId?: string;
   /** issue #4260 —— 引用闭环剧本这一轮真实拿到的两次工具结果；未命中剧本时 `undefined`。 */
   cite?: CiteOutcome;
+  decisionFraming?: Awaited<ReturnType<typeof runDecisionFramingScenario>>;
   processInspection?: Awaited<ReturnType<typeof runProcessInspectionScenario>>;
   boardSnapshot?: {
     callId: string;
@@ -1155,6 +1157,23 @@ async function runBoardSnapshotScenario(parsed: CreateRunBody, threadId: string,
   return { callId, taskId, toolOutput, reply };
 }
 
+async function runDecisionFramingScenario(parsed: CreateRunBody, threadId: string, args: Record<string, unknown>) {
+  const callId = `decision-framing-${threadId}`;
+  const callback = readStandardContextCallback(parsed);
+  const response = callback ? await invokeStandardContext(callback, callId, "wx_decision_framing", args) : null;
+  const toolOutput = response?.ok ? JSON.stringify(response.body) : response?.text ?? "callback missing";
+  const result = response?.ok ? DecisionFramingOutput.safeParse(response.body) : null;
+  if (!result?.success || result.data.status !== "draft") {
+    return { callId, args, toolOutput, reply: "Decision framing unavailable." };
+  }
+  const draft = result.data.draft;
+  const options = draft.options.map(option => option.title).join(", ") || "none";
+  const criteria = draft.criteria.map(criterion => criterion.label).join(", ") || "none";
+  const gaps = draft.framingGaps.join(", ") || "none";
+  const reply = `Decision draft: ${draft.request} Options: ${options}. Criteria: ${criteria}. Missing framing: ${gaps}. No recommendation, evidence unreviewed. Not for distribution.`;
+  return { callId, args, toolOutput, reply };
+}
+
 async function runProcessInspectionScenario(parsed: CreateRunBody, threadId: string, policyVersion: string, eventVersion?: string) {
   const callId = `process-inspection-${threadId}`;
   const callback = readStandardContextCallback(parsed);
@@ -1562,6 +1581,14 @@ const server = createServer((req, res) => {
         const record = runs.get(threadId);
         if (record) record.processInspection = result;
       }
+      const framingInput = process.env.LOOPBACK_D001_BROWSER === "1"
+        ? /^D001-FRAME (\{.*\})$/.exec(lastUserText.split("\n", 1)[0] ?? "")?.[1]
+        : undefined;
+      if (framingInput) {
+        const result = await runDecisionFramingScenario(parsed, threadId, JSON.parse(framingInput));
+        const record = runs.get(threadId);
+        if (record) record.decisionFraming = result;
+      }
       // 用 thread id 直接当 run id：同一线程本进程不并发跑第二个 run，够用，
       // 不需要为了"看起来更像真服务"多维护一份映射。
       sendJson(res, 200, { run_id: threadId });
@@ -1787,6 +1814,8 @@ const server = createServer((req, res) => {
       : isToolFailureTurn(record)
       ? TOOL_FAILURE_REPLY
       // issue #4260 —— 与 `/state` 同一份终稿（`citeReply`）。
+      : record.decisionFraming
+      ? record.decisionFraming.reply
       : record.processInspection
       ? record.processInspection.reply
       : record.boardSnapshot
@@ -1890,6 +1919,16 @@ const server = createServer((req, res) => {
       return;
     }
     // issue #4260 —— 引用闭环：两次工具调用的结果是 API 真实回的那两份（见 `runCiteScenario`）。
+    if (record.decisionFraming) {
+      const framing = record.decisionFraming;
+      sendJson(res, 200, { values: { messages: [
+        { type: "human", content: record.userText },
+        { type: "ai", content: "", tool_calls: [{ id: framing.callId, name: "wx_decision_framing", args: framing.args }] },
+        { type: "tool", tool_call_id: framing.callId, content: framing.toolOutput },
+        { type: "ai", content: framing.reply },
+      ] } });
+      return;
+    }
     if (record.processInspection) {
       const inspection = record.processInspection;
       sendJson(res, 200, { values: { messages: [

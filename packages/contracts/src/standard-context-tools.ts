@@ -3,6 +3,7 @@ import {QueryTask,RetrievalChannelPlan} from './context-pack';
 import {AnchorKind} from './artifact';
 import * as Project from './project';
 import {NativeSessionResolveInput} from './native-session-binding';
+import { DecisionFramingInput, DecisionFramingOutput } from './decision-framing-preview';
 import {CitationAnchorKind} from './chat';
 import { ProcessInspectionChatInput, ProcessInspectionPreview, ProcessInspectionResult } from './process-input-inspection';
 export const STANDARD_CONTEXT_LIMITS={maxIndexedCandidates:100,maxResults:20,maxReadBytes:4194304,maxTextChars:60000,maxResponseBytes:1048576,deadlineMs:30000} as const;
@@ -53,11 +54,12 @@ export const CiteInput=z.object({citations:z.array(z.object({sourceId:z.string()
 export const CiteRejectReason=z.enum(['source_not_visible','anchor_invalid','quote_not_found','run_not_active']);
 export const CiteOutput=z.object({accepted:z.array(z.object({index:z.number().int().positive(),sourceId:z.string(),sourceFullName:z.string()})),rejected:z.array(z.object({sourceId:z.string(),reason:CiteRejectReason}))}).strict();
 const identity=NativeSessionResolveInput.omit({runId:true}).extend({toolCallId:z.string().min(1).max(256),permissionRequestId:z.string().uuid().optional()});
-export const STANDARD_CONTEXT_TOOLS={wx_knowledge_search:{input:KnowledgeSearchInput,output:KnowledgeSearchOutput},wx_knowledge_read:{input:KnowledgeReadInput,output:KnowledgeReadOutput},wx_project_list:{input:ProjectListInput,output:ProjectListOutput},wx_project_read:{input:ProjectReadInput,output:ProjectReadOutput},wx_cite:{input:CiteInput,output:CiteOutput},wx_board_task_snapshot:{input:BoardTaskSnapshotInput,output:BoardTaskSnapshotOutput},wx_process_input_inspection:{input:ProcessInspectionChatInput,output:ProcessInputInspectionOutput}} as const;
+export const STANDARD_CONTEXT_TOOLS={wx_knowledge_search:{input:KnowledgeSearchInput,output:KnowledgeSearchOutput},wx_knowledge_read:{input:KnowledgeReadInput,output:KnowledgeReadOutput},wx_project_list:{input:ProjectListInput,output:ProjectListOutput},wx_project_read:{input:ProjectReadInput,output:ProjectReadOutput},wx_cite:{input:CiteInput,output:CiteOutput},wx_board_task_snapshot:{input:BoardTaskSnapshotInput,output:BoardTaskSnapshotOutput},wx_process_input_inspection:{input:ProcessInspectionChatInput,output:ProcessInputInspectionOutput},wx_decision_framing:{input:DecisionFramingInput,output:DecisionFramingOutput}} as const;
 export const StandardContextInvocation=z.discriminatedUnion('toolName',[
  identity.extend({toolName:z.literal('wx_knowledge_search'),toolArgs:KnowledgeSearchInput}).strict(),identity.extend({toolName:z.literal('wx_knowledge_read'),toolArgs:KnowledgeReadInput}).strict(),
  identity.extend({toolName:z.literal('wx_project_list'),toolArgs:ProjectListInput}).strict(),identity.extend({toolName:z.literal('wx_project_read'),toolArgs:ProjectReadInput}).strict(),
  identity.extend({toolName:z.literal('wx_cite'),toolArgs:CiteInput}).strict(),
  identity.extend({toolName:z.literal('wx_board_task_snapshot'),toolArgs:BoardTaskSnapshotInput}).strict(),
+ identity.extend({toolName:z.literal('wx_decision_framing'),toolArgs:DecisionFramingInput}).strict(),
  identity.extend({toolName:z.literal('wx_process_input_inspection'),toolArgs:ProcessInspectionChatInput}).strict(),
 ]);

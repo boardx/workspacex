@@ -1,0 +1,33 @@
+import { z } from "zod";
+
+const key = z.string().regex(/^[a-zA-Z0-9_-]{1,40}$/);
+const option = z.object({ optionId: key, title: z.string().trim().min(1).max(80), isBaseline: z.boolean().default(false) }).strict();
+const criterion = z.object({
+  criterionId: key, label: z.string().trim().min(1).max(60),
+  direction: z.enum(["higher-better", "lower-better"]),
+}).strict();
+
+export const DecisionFramingInput = z.object({
+  request: z.string().trim().min(1).max(2000),
+  options: z.array(option).max(8).default([]),
+  criteria: z.array(criterion).max(6).default([]),
+}).strict();
+
+export const DecisionFramingDraft = z.object({
+  status: z.enum(["needs-framing", "framed-for-review"]),
+  mode: z.literal("framing-first"),
+  draft: z.literal(true),
+  request: DecisionFramingInput.shape.request,
+  options: z.array(option).max(8),
+  criteria: z.array(criterion).max(6),
+  framingGaps: z.array(z.enum(["options", "baseline", "criteria"])),
+  ratings: z.array(z.object({ optionId: key, criterionId: key, status: z.literal("unknown") }).strict()).max(48),
+  evidenceReviewed: z.literal(false),
+  recommendation: z.literal("no-recommendation"),
+  distributionAllowed: z.literal(false),
+}).strict();
+
+export const DecisionFramingOutput = z.discriminatedUnion("status", [
+  z.object({ status: z.literal("unavailable") }).strict(),
+  z.object({ status: z.literal("draft"), draft: DecisionFramingDraft }).strict(),
+]);
