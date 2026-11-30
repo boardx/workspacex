@@ -1,0 +1,53 @@
+import { DecisionLogReviewCandidateInput, DecisionLogReviewFixture } from "@repo/contracts/decision-log-review-candidate";
+import { z } from "zod";
+import { computeContentHash, versionContentHash } from "../../domain/artifact/content-hash";
+import type { OrgId } from "../../domain/org-id";
+import { workSkillSourceContentDigest } from "../../domain/skill/work-skill-content-digest";
+import type { PinnedSkillContent } from "../agent-run/ports";
+import type { CurrentProjectSourceBytes } from "../work-content/project-source-reader";
+import { resolveSyntheticTrialActor, type SyntheticTrialProject } from "./synthetic-trial-project";
+
+const Request = z.object({
+  compatibility: z.literal("S197-project-decision-review-v1"),
+  source: DecisionLogReviewCandidateInput.shape.source.omit({ artifactId: true }),
+}).strict();
+
+export function isExactDecisionLogReviewCandidate(skill: PinnedSkillContent) {
+  const pkg = skill.package;
+  return skill.stableName === "decision-logging" && pkg?.versionId === skill.versionId &&
+    workSkillSourceContentDigest(pkg.files.map(file => ({
+      path: file.path, bytes: Buffer.from(file.contentBase64, "base64"),
+    }))) === "679db66358d4f27a137ba995d36bbd054e55a73f8b4a45f7dcbd787c4c4bc12f";
+}
+
+/** Read a current synthetic decision-log index without interpreting any event as having occurred. */
+export async function prepareDecisionLogReviewTrial(
+  policy: SyntheticTrialProject | undefined,
+  sources: CurrentProjectSourceBytes,
+  actor: { orgId: OrgId; userId: string },
+  sampleInput: string,
+  now: () => Date,
+) {
+  try {
+    const parsed = Request.safeParse(JSON.parse(sampleInput));
+    if (!parsed.success) return null;
+    const scope = await resolveSyntheticTrialActor(policy, actor);
+    if (!scope) return null;
+
+    const { source } = parsed.data;
+    const { bytes, metadata } = await sources.readCurrentBytes(scope.orgId, scope.userId, scope.projectId, {
+      versionId: source.versionId, expectedSha256: source.sha256,
+    });
+    if (metadata.versionId !== source.versionId || metadata.contentHash !== source.sha256 ||
+        metadata.sizeBytes !== bytes.byteLength || bytes.byteLength > 262_144 ||
+        versionContentHash([computeContentHash(bytes)]) !== source.sha256) return null;
+
+    const fixture = DecisionLogReviewFixture.parse(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)));
+    return DecisionLogReviewCandidateInput.parse({
+      ...fixture, syntheticOnly: true, mode: "review-due", asOf: now().toISOString().slice(0, 10),
+      source: { ...source, artifactId: metadata.artifactId },
+    });
+  } catch {
+    return null;
+  }
+}
