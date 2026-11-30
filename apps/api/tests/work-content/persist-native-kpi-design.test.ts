@@ -1,5 +1,8 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
+import * as attachmentContent from "../../src/application/chat/get-attachment-content";
+import { prepareNativeKpiRecompute } from "../../src/application/work-content/prepare-kpi-recompute";
+import { toOrgId } from "../../src/domain/org-id";
 import { NativeSessionController } from "../../src/interface/controllers/native-session.controller";
 import { ObjectExistsError } from "../../src/application/artifact/ports";
 import { persistNativeKpiDesign, readPersistedNativeKpiDesign } from "../../src/application/work-content/persist-native-kpi-design";
@@ -71,6 +74,39 @@ describe("executor-bound native S162 receipt persistence", () => {
         .resolves.toEqual({ status: "unavailable" });
     } finally {
       vi.unstubAllEnvs();
+    }
+  });
+
+  it("reuses the exact persisted design and current authorized attachment inputs without creating a trial", async () => {
+    const { store } = fixture();
+    const receipt = await persistNativeKpiDesign(store, scope, request, result);
+    const readDesign = await readPersistedNativeKpiDesign(store, scope, receipt);
+    const window = ["2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z"];
+    const definition = { kind: "synthetic-kpi-definition", ref: "definition", metricId: "total",
+      groups: ["east", "west"], unit: "orders", window };
+    const observations = { kind: "synthetic-kpi-observations", ref: "observed", definitionRef: definition.ref,
+      unit: "orders", window, rows: [["east", 7], ["west", 11]] };
+    const bytes = [Buffer.from(JSON.stringify(definition)), Buffer.from(JSON.stringify(observations))];
+    const read = vi.spyOn(attachmentContent, "getAttachmentContent")
+      .mockResolvedValueOnce({ filename: "definition", mime: "application/json", bytes: bytes[0]! })
+      .mockResolvedValueOnce({ filename: "observations", mime: "application/json", bytes: bytes[1]! });
+    try {
+      const context = { orgId: toOrgId("org"), userId: "actor", threadId: "thread" };
+      const handoff = { receipt, claimedValue: 19,
+        definition: { attachmentId: "definition", sha256: digest(bytes[0]!) },
+        observations: { attachmentId: "observations", sha256: digest(bytes[1]!) } };
+      const deps = {} as attachmentContent.GetAttachmentContentDeps;
+      const prepared = await prepareNativeKpiRecompute(deps, context, handoff, readDesign);
+      expect(prepared).toMatchObject({
+        checkId: "check", sources: { receipt, threadId: "thread" },
+        input: { claim: { value: 19 }, snapshot: { rows: [["east", 7], ["west", 11]] } },
+      });
+      expect(read).toHaveBeenCalledWith(deps, { ...context, attachmentId: "definition" });
+      expect(read).toHaveBeenCalledWith(deps, { ...context, attachmentId: "observations" });
+      read.mockRejectedValueOnce(new Error("not visible"));
+      await expect(prepareNativeKpiRecompute(deps, context, handoff, readDesign)).rejects.toThrow("not visible");
+    } finally {
+      read.mockRestore();
     }
   });
 

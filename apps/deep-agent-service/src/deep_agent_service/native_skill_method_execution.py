@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from hashlib import sha256
 from typing import Protocol
 from uuid import UUID
@@ -30,6 +30,7 @@ class NativeMethodDispatchResult:
     output_bytes: bytes
     exit_code: int | None
     complete: bool
+    admission_proof: str | None = field(default=None, repr=False, compare=False)
 
 
 class NativeMethodDispatcher(Protocol):
@@ -53,6 +54,8 @@ class NativeMethodExecutionReceipt:
 class NativeMethodOutput:
     receipt: NativeMethodExecutionReceipt
     output_bytes: bytes
+    # Transient, private authority for the existing protected persistence call.
+    admission_proof: str | None = field(default=None, repr=False, compare=False)
 
 
 class NativeSkillMethodExecution:
@@ -100,5 +103,5 @@ class NativeSkillMethodExecution:
         return NativeMethodOutput(
             NativeMethodExecutionReceipt(self._sandbox.id, execution_id, tool_call_id, method, sha256(input_bytes).hexdigest(),
                                          sha256(result.output_bytes).hexdigest(), len(result.output_bytes)),
-            result.output_bytes,
+            result.output_bytes, result.admission_proof,
         )

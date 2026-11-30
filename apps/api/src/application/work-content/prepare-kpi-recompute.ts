@@ -10,11 +10,14 @@ import type { OrgId } from "../../domain/org-id";
 const id = z.string().min(1).max(160);
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 export const KpiAttachmentLocator = z.object({ attachmentId: id, sha256: hash }).strict();
+const recomputeSources = { definition: KpiAttachmentLocator, observations: KpiAttachmentLocator, claimedValue: z.number().int().safe() };
 const Request = z.object({
-  designRunId: id, designSha256: hash, checkId: id,
-  definition: KpiAttachmentLocator, observations: KpiAttachmentLocator,
-  designAttachment: KpiAttachmentLocator.optional(),
-  claimedValue: z.number().int().safe(),
+  designRunId: id, designSha256: hash, checkId: id, designAttachment: KpiAttachmentLocator.optional(),
+  ...recomputeSources,
+}).strict();
+export const KpiNativeChatHandoff = z.object({
+  receipt: z.object({ executionId: z.string().uuid(), versionId: id, sha256: hash }).strict(),
+  ...recomputeSources,
 }).strict();
 export const KpiSavedChatHandoff = Request.extend({ designAttachment: KpiAttachmentLocator }).strict();
 const window = z.tuple([z.string().datetime(), z.string().datetime()]);
@@ -35,6 +38,7 @@ export interface KpiRecomputePreparationDeps {
   readonly designVersionId: string;
 }
 
+type AttachmentContext = { orgId: OrgId; userId: string; threadId: string };
 const sha256 = (bytes: Uint8Array | string) => createHash("sha256").update(bytes).digest("hex");
 
 function readFrozenJson(bytes: Uint8Array | null, expectedHash: string): unknown {
@@ -59,12 +63,7 @@ export async function prepareKpiRecompute(
   try {
     const request = Request.parse(raw);
     const threadId = id.parse(context.threadId);
-    async function readAttachment(locator: z.infer<typeof KpiAttachmentLocator>) {
-      const attachment = await getAttachmentContent(deps.attachments, {
-        orgId: context.orgId, userId: context.userId, threadId, attachmentId: locator.attachmentId,
-      });
-      return readFrozenJson(attachment.bytes, locator.sha256);
-    }
+    const readAttachment = attachmentReader(deps.attachments, context);
     if (request.designAttachment) {
       if (request.designAttachment.sha256 !== request.designSha256) throw new Error();
       await readAttachment(request.designAttachment);
@@ -79,29 +78,9 @@ export async function prepareKpiRecompute(
     const design = KpiDesignCandidateOutput.parse(
       readFrozenJson(await deps.objects.get(reports[0]!.objectKey), request.designSha256),
     );
-    const check = design.decompositionChecks.find(check => check.checkId === request.checkId);
-    if (!check || check.tolerance !== 0) throw new Error();
-
-    const definition = Definition.parse(await readAttachment(request.definition));
-    const observations = Observations.parse(await readAttachment(request.observations));
-    const parent = design.nodes.find(node => node.kpiId === check.parent);
-    const childIds = new Set(check.children);
-    if (!parent || definition.metricId !== parent.kpiId || definition.unit !== parent.unit ||
-        definition.groups.length !== childIds.size || !definition.groups.every(id => childIds.delete(id)) ||
-        observations.definitionRef !== definition.ref) throw new Error();
-
-    const { ref, unit, window, rows } = observations;
-    const input = DataValidationRecomputeInput.parse({
-      syntheticOnly: true,
-      claim: { definitionRef: definition.ref, value: request.claimedValue, unit: definition.unit, window: definition.window },
-      definition: {
-        status: "synthetic-fixture", ref: definition.ref, unit: definition.unit,
-        window: definition.window, groups: definition.groups,
-      },
-      snapshot: { ref, unit, window, rows, sha256: sha256(JSON.stringify([ref, unit, window, rows])) },
-    });
+    const { input, checkId } = await prepareFromDesign(readAttachment, request, design, request.checkId);
     return {
-      input, checkId: check.checkId,
+      input, checkId,
       sources: {
         designRunId: run.id, designVersionId: run.versionId, designSha256: request.designSha256,
         threadId, definition: request.definition, observations: request.observations,
@@ -111,4 +90,57 @@ export async function prepareKpiRecompute(
   } catch {
     throw new Error("KPI_INPUT_UNAVAILABLE");
   }
+}
+
+function attachmentReader(deps: GetAttachmentContentDeps, context: AttachmentContext) {
+  return async (locator: z.infer<typeof KpiAttachmentLocator>) => {
+    const attachment = await getAttachmentContent(deps, {
+      ...context, threadId: id.parse(context.threadId), attachmentId: locator.attachmentId,
+    });
+    return readFrozenJson(attachment.bytes, locator.sha256);
+  };
+}
+
+async function prepareFromDesign(
+  readAttachment: ReturnType<typeof attachmentReader>,
+  request: Pick<z.infer<typeof KpiNativeChatHandoff>, "definition" | "observations" | "claimedValue">,
+  design: z.infer<typeof KpiDesignCandidateOutput>,
+  checkId: string,
+) {
+  const check = design.decompositionChecks.find(check => check.checkId === checkId);
+  if (!check || check.tolerance !== 0) throw new Error();
+
+  const definition = Definition.parse(await readAttachment(request.definition));
+  const observations = Observations.parse(await readAttachment(request.observations));
+  const parent = design.nodes.find(node => node.kpiId === check.parent);
+  const childIds = new Set(check.children);
+  if (!parent || definition.metricId !== parent.kpiId || definition.unit !== parent.unit ||
+      definition.groups.length !== childIds.size || !definition.groups.every(id => childIds.delete(id)) ||
+      observations.definitionRef !== definition.ref) throw new Error();
+
+  const { ref, unit, window, rows } = observations;
+  const input = DataValidationRecomputeInput.parse({
+    syntheticOnly: true,
+    claim: { definitionRef: definition.ref, value: request.claimedValue, unit: definition.unit, window: definition.window },
+    definition: {
+      status: "synthetic-fixture", ref: definition.ref, unit: definition.unit,
+      window: definition.window, groups: definition.groups,
+    },
+    snapshot: { ref, unit, window, rows, sha256: sha256(JSON.stringify([ref, unit, window, rows])) },
+  });
+  return {input, checkId:check.checkId};
+}
+
+/** Prepared only after the current invocation's protected receipt has been independently read and checked. */
+export async function prepareNativeKpiRecompute(
+  deps: GetAttachmentContentDeps,
+  context: AttachmentContext,
+  request: z.infer<typeof KpiNativeChatHandoff>,
+  verifiedDesign: z.infer<typeof KpiDesignCandidateOutput>,
+) {
+  const { input, checkId } = await prepareFromDesign(attachmentReader(deps, context), request,
+    verifiedDesign, verifiedDesign.decompositionChecks[0]!.checkId);
+  return { input, checkId, sources: {
+    receipt: request.receipt, threadId: context.threadId, definition: request.definition, observations: request.observations,
+  } };
 }

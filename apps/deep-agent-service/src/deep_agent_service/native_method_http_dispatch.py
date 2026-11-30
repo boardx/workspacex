@@ -86,4 +86,4 @@ class HttpNativeMethodDispatcher:
             raise ToolAuthorityError("Native method response does not match its exact invocation")
         output = result["output"].encode("utf-8")
         complete = not any(result[flag] for flag in ("truncated", "timedOut", "cancelled"))
-        return NativeMethodDispatchResult(execution_id, invocation, output, result["exitCode"], complete)
+        return NativeMethodDispatchResult(execution_id, invocation, output, result["exitCode"], complete, proof)

@@ -11,8 +11,8 @@ import type { NativeSessionOwner,NativeSessionTransport,NativePins } from "../..
 import type { ExecutionAuthorityContext,ToolAuthorityReader } from "../../application/agent-run/tool-execution-authority";
 import type { McpExecutionSnapshot } from "../../application/agent-run/mcp-execution-snapshot";
 import type { NativeRunInputs } from "../../application/agent-run/native-run-inputs";
-import { KpiSavedChatHandoff, prepareKpiRecompute, type KpiRecomputePreparationDeps } from "../../application/work-content/prepare-kpi-recompute";
-import { NativeKpiDesignReceiptRequest, persistNativeKpiDesign } from "../../application/work-content/persist-native-kpi-design";
+import { KpiNativeChatHandoff, KpiSavedChatHandoff, prepareKpiRecompute, prepareNativeKpiRecompute, type KpiRecomputePreparationDeps } from "../../application/work-content/prepare-kpi-recompute";
+import { NativeKpiDesignReceiptRequest, persistNativeKpiDesign, readPersistedNativeKpiDesign } from "../../application/work-content/persist-native-kpi-design";
 import type { ObjectStore } from "../../application/artifact/ports";
 import { planChatKpiVerification } from "../../application/work-content/plan-chat-kpi-verification";
 import { readChatKpiPlanPins } from "./read-chat-kpi-plan-pins";
@@ -133,6 +133,27 @@ export class PgNativeSessionOwner implements NativeSessionOwner {
   if(!current||current.designVersionId!==pins.designVersionId||current.recomputeVersionId!==pins.recomputeVersionId
    ||current.requesterId!==pins.requesterId||current.threadId!==pins.threadId
    ||planChatKpiVerification(current,"verify-existing").status!=="planned")return null;
+  return {versionId:current.recomputeVersionId,prepared};
+ }
+ async prepareNativeKpiHandoff(bindingId:string,context:ExecutionAuthorityContext,raw:unknown){
+  const sources=this.kpiSources;
+  if(!sources)return null;
+  const input=KpiNativeChatHandoff.parse(raw);
+  const pins=await this.currentKpiPlan(bindingId,context);
+  if(!pins||input.receipt.versionId!==pins.designVersionId
+   ||planChatKpiVerification(pins,"design-and-verify").status!=="planned")return null;
+  const bound=await this.resolve(bindingId,context);
+  const design=await readPersistedNativeKpiDesign(sources.objects,{
+   orgId:context.orgId,requesterId:pins.requesterId,threadId:pins.threadId,
+   runId:context.parentRunId,attemptId:context.attemptId,sessionId:bound.sessionId,
+  },input.receipt);
+  const prepared=await prepareNativeKpiRecompute(sources.attachments,
+   {orgId:context.orgId,userId:pins.requesterId,threadId:pins.threadId},input,design);
+  const current=await this.currentKpiPlan(bindingId,context);
+  if(!current||current.designVersionId!==pins.designVersionId||current.recomputeVersionId!==pins.recomputeVersionId
+   ||current.requesterId!==pins.requesterId||current.threadId!==pins.threadId
+   ||planChatKpiVerification(current,"design-and-verify").status!=="planned"
+   ||(await this.resolve(bindingId,context)).sessionId!==bound.sessionId)return null;
   return {versionId:current.recomputeVersionId,prepared};
  }
  async persistKpiDesign(bindingId:string,context:ExecutionAuthorityContext,raw:unknown){

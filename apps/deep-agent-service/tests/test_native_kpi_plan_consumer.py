@@ -83,3 +83,103 @@ def test_refuses_unavailable_or_changed_scope_without_partial_dispatch(change):
         assert len(seen) == 1
     else:
         assert len(seen) == 2
+
+
+@pytest.mark.parametrize("change", [None, "invalid-input", "persist-denied", "wrong-receipt", "denied-second-grant"])
+def test_dual_plan_persists_and_reloads_l1_proof_before_authorized_second_method(change):
+    from hashlib import sha256
+    from uuid import UUID
+
+    from deep_agent_service.native_skill_method_admission import NativeSkillMethodAdmission
+    from deep_agent_service.native_skill_method_execution import NativeMethodDispatchResult, NativeSkillMethodExecution
+    from deep_agent_service.native_skill_method_index import NativeSkillMethodIndex
+    from test_native_graph import sandbox
+    from test_native_skill_method_admission import CurrentBinding
+    from test_native_skill_method_index import pin, replace_manifest
+
+    def method_pin(stable_name, version_id, method_id):
+        value = pin()
+        value.update(stable_name=stable_name, version_id=version_id)
+        value["package"]["versionId"] = version_id
+        replace_manifest(value, lambda data: data["methods"][0].update(methodId=method_id))
+        return value
+
+    design_input = {"syntheticOnly": True, "mode": "design-new"}
+    handoff = {"designInput": design_input, "definition": SOURCE, "observations": SOURCE, "claimedValue": 19}
+    if change == "invalid-input":
+        handoff["observations"] = {"attachmentId": "opaque", "sha256": "invalid"}
+    plan = {"status": "planned", "steps": [{"skill": "S162", "versionId": "exact-design"}, PLAN["steps"][0]],
+            "expectedDesignVersionId": "exact-design", "designSource": "new-run",
+            "handoff": "persisted-current-invocation-design"}
+    pins = [method_pin("kpi-design", "exact-design", "design-kpi"),
+            method_pin("data-validation", "exact-recompute", "recompute-kpi")]
+    sandbox_adapter = sandbox(pins)
+    proof = "controlled-proof"
+    design_output = b'{"design":"controlled-synthetic"}'
+    design_execution_id = str(UUID(int=1))
+    receipt = {"executionId": design_execution_id, "versionId": "exact-design",
+               "sha256": sha256(design_output).hexdigest()}
+    seen = []
+    dispatches = []
+    grants = []
+
+    class Host:
+        async def acheck(self, request):
+            grants.append(request)
+            return {"allowed": not (change == "denied-second-grant" and request["id"].endswith(":s158")),
+                    "nativeMethod": {**request["args"], "toolCallId": request["id"]}}
+
+    class Dispatcher:
+        async def dispatch(self, invocation):
+            dispatches.append((invocation.method.stable_name, invocation.tool_call_id, invocation.input_bytes))
+            return NativeMethodDispatchResult(
+                design_execution_id if len(dispatches) == 1 else str(UUID(int=2)),
+                invocation, design_output if len(dispatches) == 1 else b'{"difference":1}', 0, True, proof,
+            )
+
+    def request(req):
+        endpoint = req.url.path.rsplit("/", 1)[-1]
+        args = json.loads(req.content)
+        seen.append(endpoint)
+        if endpoint == "kpi-plan":
+            body = plan
+        elif endpoint == "kpi-design-receipt":
+            assert args["receipt"]["executionId"] == design_execution_id
+            assert args["receipt"]["proof"] == proof
+            assert "output" not in args["receipt"]
+            assert args["receipt"]["method"]["inputSha256"] == sha256(dispatches[0][2]).hexdigest()
+            body = {"status": "unavailable"} if change == "persist-denied" else {"status": "saved", "receipt": receipt}
+        elif endpoint == "kpi-native-handoff":
+            assert args["handoff"] == {"receipt": receipt, "definition": SOURCE, "observations": SOURCE, "claimedValue": 19}
+            current = {**receipt, "sha256": "b" * 64} if change == "wrong-receipt" else receipt
+            body = {"status": "ready", "versionId": "exact-recompute",
+                    "prepared": {"checkId": "same-exact-check", "input": {"claim": {"value": 19}},
+                                 "sources": {"receipt": current, "definition": SOURCE, "observations": SOURCE}}}
+        else:
+            raise AssertionError(endpoint)
+        return httpx.Response(200, stream=httpx.ByteStream(json.dumps(body).encode()))
+
+    async def run():
+        admission = NativeSkillMethodAdmission(NativeSkillMethodIndex(pins), CurrentBinding(), Host())
+        execution = NativeSkillMethodExecution(sandbox_adapter, admission, Dispatcher())
+        async with httpx.AsyncClient(transport=httpx.MockTransport(request)) as client:
+            sources = HttpNativeKpiPlanSources(BINDING, CALLBACK, client)
+            return await NativeKpiPlanConsumer(sources, execution).run("design-and-verify", handoff, tool_call_id="dual")
+
+    if change is None:
+        result = asyncio.run(run())
+        assert result.output_bytes == b'{"difference":1}'
+        assert [item[0] for item in dispatches] == ["kpi-design", "data-validation"]
+        assert [item[1] for item in dispatches] == ["dual:s162", "dual:s158"]
+        assert [check["id"] for check in grants] == ["dual:s162"] * 3 + ["dual:s158"] * 3
+        assert proof not in repr(result)
+    else:
+        with pytest.raises(ToolAuthorityError):
+            asyncio.run(run())
+        assert [item[0] for item in dispatches] == ([] if change == "invalid-input" else ["kpi-design"])
+    if change == "invalid-input":
+        assert seen == []
+    elif change == "persist-denied":
+        assert seen == ["kpi-plan", "kpi-design-receipt"]
+    else:
+        assert seen == ["kpi-plan", "kpi-design-receipt", "kpi-native-handoff"]
