@@ -1,0 +1,100 @@
+{
+  "version": "0.6.0",
+  "versionDigest": "4f5070bdae4942e4ce7197c430afb2f4a5d2fa22f41dfa2b66b1ceac4ded8742",
+  "sources": {
+    "postings": {
+      "versionId": "postings-v1",
+      "artifactId": "postings-v1-artifact",
+      "sha256": "5a7c63f0ea4036151d301f1b4155350a8b4028e2a45ff46b92b83c232125c2eb"
+    },
+    "approvals": {
+      "versionId": "approvals-v1",
+      "artifactId": "approvals-v1-artifact",
+      "sha256": "db7a6843396bb8d74e23a98b4b9bbacbd2f7140294b6b24592f205f499e62fa8"
+    }
+  },
+  "outputSha256": "9605dcf64a259877b20d0e977f8920dc148c56889609ac0c0339d4500d209dec",
+  "output": {
+    "projectId": "synthetic-journal-project",
+    "sources": {
+      "postings": {
+        "versionId": "postings-v1",
+        "artifactId": "postings-v1-artifact",
+        "sha256": "5a7c63f0ea4036151d301f1b4155350a8b4028e2a45ff46b92b83c232125c2eb"
+      },
+      "approvals": {
+        "versionId": "approvals-v1",
+        "artifactId": "approvals-v1-artifact",
+        "sha256": "db7a6843396bb8d74e23a98b4b9bbacbd2f7140294b6b24592f205f499e62fa8"
+      }
+    },
+    "status": "pending-review",
+    "conclusions": [
+      {
+        "entryId": "clean",
+        "status": "no-observed-exception",
+        "issues": [],
+        "approvalIds": [
+          "ok"
+        ]
+      },
+      {
+        "entryId": "late-self",
+        "status": "exception",
+        "issues": [
+          "self-approval",
+          "approved-after-posting"
+        ],
+        "approvalIds": [
+          "late"
+        ]
+      },
+      {
+        "entryId": "missing",
+        "status": "unknown",
+        "issues": [
+          "missing-approval"
+        ],
+        "approvalIds": []
+      },
+      {
+        "entryId": "conflict",
+        "status": "unknown",
+        "issues": [
+          "conflicting-approvals"
+        ],
+        "approvalIds": [
+          "first",
+          "second"
+        ]
+      },
+      {
+        "entryId": "undated",
+        "status": "unknown",
+        "issues": [
+          "missing-control-evidence"
+        ],
+        "approvalIds": [
+          "undated-approval"
+        ]
+      },
+      {
+        "entryId": "simultaneous",
+        "status": "unknown",
+        "issues": [
+          "ordering-indeterminate"
+        ],
+        "approvalIds": [
+          "simultaneous-approval"
+        ]
+      }
+    ],
+    "approvalIdsWithoutPosting": [
+      "orphan"
+    ],
+    "humanDecisionRequired": true
+  },
+  "processExit": 0,
+  "scope": "actual candidate subprocess with in-memory authorized source port",
+  "formalQualification": null
+}
