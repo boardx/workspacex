@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { BoardTaskSnapshotOutput } from "@repo/contracts/standard-context-tools";
+import { BoardTaskSnapshotOutput, ProcessInputInspectionOutput } from "@repo/contracts/standard-context-tools";
 /**
  * #728 P6/P7 —— 确定性的 `apps/deep-agent-service` 替身，供 chat-read e2e 用。
  *
@@ -695,6 +695,7 @@ interface RunRecord {
   pausedInterruptTaskId?: string;
   /** issue #4260 —— 引用闭环剧本这一轮真实拿到的两次工具结果；未命中剧本时 `undefined`。 */
   cite?: CiteOutcome;
+  processInspection?: Awaited<ReturnType<typeof runProcessInspectionScenario>>;
   boardSnapshot?: {
     callId: string;
     taskId: string;
@@ -1154,6 +1155,29 @@ async function runBoardSnapshotScenario(parsed: CreateRunBody, threadId: string,
   return { callId, taskId, toolOutput, reply };
 }
 
+async function runProcessInspectionScenario(parsed: CreateRunBody, threadId: string, policyVersion: string, eventVersion?: string) {
+  const callId = `process-inspection-${threadId}`;
+  const callback = readStandardContextCallback(parsed);
+  const args = {
+    mode: "diagnose_and_plan", processKey: "synthetic-review", processName: "Synthetic review",
+    processOwnerRole: "unconfirmed", policyRef: "unconfirmed", locale: "en-US", timeZone: "UTC",
+    trigger: { reason: "periodic-review", problemStatement: "Check the synthetic handoff inputs." },
+    evidence: [
+      { kind: "policy-doc", ref: `artifact-version:${policyVersion}` },
+      ...(eventVersion ? [{ kind: "event-log", ref: `artifact-version:${eventVersion}` }] : []),
+    ],
+  };
+  const response = callback ? await invokeStandardContext(callback, callId, "wx_process_input_inspection", args) : null;
+  const toolOutput = response?.ok ? JSON.stringify(response.body) : response?.text ?? "callback missing";
+  const parsedOutput = response?.ok ? ProcessInputInspectionOutput.safeParse(response.body) : null;
+  if (!parsedOutput?.success || parsedOutput.data.status !== "read") {
+    return { callId, args, toolOutput, reply: "Process inspection unavailable." };
+  }
+  const { issues, sources } = parsedOutput.data.result;
+  const refs = sources.map(source => `${source.versionId}=${source.contentHash}`).join(", ");
+  return { callId, args, toolOutput, reply: `Process inspection: ${issues.join(", ")}. Sources: ${refs}.` };
+}
+
 /** 这一轮真的检索一次、真的引用检索到的第一条来源。结果记进 record，由 `/state`/`/stream` 揭示。 */
 async function runCiteScenario(parsed: CreateRunBody, threadId: string): Promise<CiteOutcome> {
   const searchCallId = `cite-search-${threadId}`;
@@ -1529,6 +1553,14 @@ const server = createServer((req, res) => {
         const record = runs.get(threadId);
         if (record) record.boardSnapshot = result;
       }
+      const processMatch = process.env.LOOPBACK_W055_BROWSER === "1"
+        ? /^W055-BROWSER ([A-Za-z0-9_-]+)(?: ([A-Za-z0-9_-]+))?$/.exec(lastUserText.split("\n", 1)[0] ?? "")
+        : null;
+      if (processMatch?.[1]) {
+        const result = await runProcessInspectionScenario(parsed, threadId, processMatch[1], processMatch[2]);
+        const record = runs.get(threadId);
+        if (record) record.processInspection = result;
+      }
       // 用 thread id 直接当 run id：同一线程本进程不并发跑第二个 run，够用，
       // 不需要为了"看起来更像真服务"多维护一份映射。
       sendJson(res, 200, { run_id: threadId });
@@ -1754,6 +1786,8 @@ const server = createServer((req, res) => {
       : isToolFailureTurn(record)
       ? TOOL_FAILURE_REPLY
       // issue #4260 —— 与 `/state` 同一份终稿（`citeReply`）。
+      : record.processInspection
+      ? record.processInspection.reply
       : record.boardSnapshot
       ? record.boardSnapshot.reply
       : isCiteTurn(record)
@@ -1855,6 +1889,16 @@ const server = createServer((req, res) => {
       return;
     }
     // issue #4260 —— 引用闭环：两次工具调用的结果是 API 真实回的那两份（见 `runCiteScenario`）。
+    if (record.processInspection) {
+      const inspection = record.processInspection;
+      sendJson(res, 200, { values: { messages: [
+        { type: "human", content: record.userText },
+        { type: "ai", content: "", tool_calls: [{ id: inspection.callId, name: "wx_process_input_inspection", args: inspection.args }] },
+        { type: "tool", tool_call_id: inspection.callId, content: inspection.toolOutput },
+        { type: "ai", content: inspection.reply },
+      ] } });
+      return;
+    }
     if (record.boardSnapshot) {
       const board = record.boardSnapshot;
       sendJson(res, 200, { values: { messages: [

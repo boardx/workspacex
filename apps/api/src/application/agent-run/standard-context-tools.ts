@@ -1,7 +1,8 @@
+import type { ProcessInputInspector } from "../work-content/process-input-inspection-port";
 import { readActionItemStatusSnapshot } from "../work-content/prepare-action-item-status";
 import type {z} from 'zod';
 import type {OrgId} from '../../domain/org-id';
-import {STANDARD_CONTEXT_TOOLS as C,ProjectListOutput,ProjectReadOutput,BoardTaskSnapshotOutput} from '@repo/contracts/standard-context-tools';
+import {STANDARD_CONTEXT_TOOLS as C,ProjectListOutput,ProjectReadOutput,BoardTaskSnapshotOutput,ProcessInputInspectionOutput} from '@repo/contracts/standard-context-tools';
 import {listProjects,type ListProjectsDeps} from '../project/list-projects';
 import {getProjectOverview,type GetProjectOverviewDeps} from '../project/get-project-overview';
 import {citeSources,type RunCitationLedger} from './standard-cite';
@@ -12,13 +13,25 @@ export interface StandardKnowledgeSource {
 }
 export const STANDARD_CONTEXT_SERVICE=Symbol('StandardContextService');
 export class StandardContextService {
- constructor(private lists:ListProjectsDeps,private overview:GetProjectOverviewDeps,private knowledge:StandardKnowledgeSource, private board?: Parameters<typeof readActionItemStatusSnapshot>[0]){}
+ constructor(private lists:ListProjectsDeps,private overview:GetProjectOverviewDeps,private knowledge:StandardKnowledgeSource, private board?: Parameters<typeof readActionItemStatusSnapshot>[0], private processInspector?: ProcessInputInspector){}
  async projects(actor:TrustedContextActor,input:z.infer<typeof C.wx_project_list.input>){
   const projects=await listProjects(this.lists,{orgId:actor.orgId,actorId:actor.userId});
   return ProjectListOutput.parse({projects:input.query?projects.filter(p=>p.name.toLowerCase().includes(input.query!.toLowerCase())):projects,observedAt:new Date().toISOString()});
  }
  async project(actor:TrustedContextActor,input:z.infer<typeof C.wx_project_read.input>){
   return ProjectReadOutput.parse({overview:await getProjectOverview(this.overview,{orgId:actor.orgId,userId:actor.userId,projectId:input.projectId}),observedAt:new Date().toISOString(),sourceRefs:[{kind:'project-overview',projectId:input.projectId}]});
+ }
+ async processInputInspection(actor: TrustedContextActor, input: z.infer<typeof C.wx_process_input_inspection.input>) {
+  if (!this.processInspector || !actor.projectId) return { status: "unavailable" } as const;
+  try {
+   const result = await this.processInspector.inspect(actor.orgId, actor.userId, input, actor.projectId);
+   return ProcessInputInspectionOutput.parse({ status: "read", result });
+  } catch (error) {
+   if (error instanceof Error && "code" in error && error.code === "PROCESS_INPUT_UNAVAILABLE") {
+    return { status: "unavailable" } as const;
+   }
+   throw error;
+  }
  }
  async boardTaskSnapshot(actor: TrustedContextActor, input: z.infer<typeof C.wx_board_task_snapshot.input>) {
   if (!this.board || !actor.projectId) return BoardTaskSnapshotOutput.parse({ status: "unavailable" });

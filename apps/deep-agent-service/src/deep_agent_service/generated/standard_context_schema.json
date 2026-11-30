@@ -424,6 +424,205 @@
           "toolArgs"
         ],
         "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "orgId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "attemptId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "leaseEpoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "toolCallId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "permissionRequestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "toolName": {
+            "type": "string",
+            "const": "wx_process_input_inspection"
+          },
+          "toolArgs": {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "diagnose_and_plan",
+                  "pilot_review"
+                ]
+              },
+              "processKey": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              },
+              "processName": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "processOwnerRole": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              },
+              "policyRef": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              },
+              "locale": {
+                "type": "string",
+                "enum": [
+                  "zh-CN",
+                  "en-US"
+                ]
+              },
+              "timeZone": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              },
+              "lens": {
+                "type": "string",
+                "enum": [
+                  "general",
+                  "lean",
+                  "quality"
+                ],
+                "default": "general"
+              },
+              "audienceLevel": {
+                "type": "string",
+                "enum": [
+                  "org-internal",
+                  "analysis-team"
+                ],
+                "default": "org-internal"
+              },
+              "trigger": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "complaint",
+                      "metric-deviation",
+                      "audit-finding",
+                      "periodic-review",
+                      "owner-request"
+                    ]
+                  },
+                  "problemStatement": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1500
+                  }
+                },
+                "required": [
+                  "reason",
+                  "problemStatement"
+                ],
+                "additionalProperties": false
+              },
+              "evidence": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "interview",
+                        "policy-doc",
+                        "event-log",
+                        "ticket-records",
+                        "meeting-notes",
+                        "measurement"
+                      ]
+                    },
+                    "ref": {
+                      "type": "string",
+                      "pattern": "^artifact-version:[A-Za-z0-9_-]{1,160}$"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "ref"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 60,
+                "default": []
+              },
+              "planInstanceRef": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              },
+              "pilotResults": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "pilotId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 160
+                    },
+                    "metricSeriesRef": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 160
+                    },
+                    "counterMetricSeriesRef": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 160
+                    }
+                  },
+                  "required": [
+                    "pilotId",
+                    "metricSeriesRef"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 60
+              }
+            },
+            "required": [
+              "mode",
+              "processKey",
+              "processName",
+              "processOwnerRole",
+              "policyRef",
+              "locale",
+              "timeZone"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "orgId",
+          "attemptId",
+          "leaseEpoch",
+          "toolCallId",
+          "toolName",
+          "toolArgs"
+        ],
+        "additionalProperties": false
       }
     ],
     "$schema": "http://json-schema.org/draft-07/schema#"
@@ -1463,6 +1662,310 @@
               "status",
               "facts",
               "source"
+            ],
+            "additionalProperties": false
+          }
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      }
+    },
+    "wx_process_input_inspection": {
+      "input": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "diagnose_and_plan",
+              "pilot_review"
+            ]
+          },
+          "processKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "processName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "processOwnerRole": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "policyRef": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "locale": {
+            "type": "string",
+            "enum": [
+              "zh-CN",
+              "en-US"
+            ]
+          },
+          "timeZone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "lens": {
+            "type": "string",
+            "enum": [
+              "general",
+              "lean",
+              "quality"
+            ],
+            "default": "general"
+          },
+          "audienceLevel": {
+            "type": "string",
+            "enum": [
+              "org-internal",
+              "analysis-team"
+            ],
+            "default": "org-internal"
+          },
+          "trigger": {
+            "type": "object",
+            "properties": {
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "complaint",
+                  "metric-deviation",
+                  "audit-finding",
+                  "periodic-review",
+                  "owner-request"
+                ]
+              },
+              "problemStatement": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1500
+              }
+            },
+            "required": [
+              "reason",
+              "problemStatement"
+            ],
+            "additionalProperties": false
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "interview",
+                    "policy-doc",
+                    "event-log",
+                    "ticket-records",
+                    "meeting-notes",
+                    "measurement"
+                  ]
+                },
+                "ref": {
+                  "type": "string",
+                  "pattern": "^artifact-version:[A-Za-z0-9_-]{1,160}$"
+                }
+              },
+              "required": [
+                "kind",
+                "ref"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 60,
+            "default": []
+          },
+          "planInstanceRef": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "pilotResults": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "pilotId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 160
+                },
+                "metricSeriesRef": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 160
+                },
+                "counterMetricSeriesRef": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 160
+                }
+              },
+              "required": [
+                "pilotId",
+                "metricSeriesRef"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 60
+          }
+        },
+        "required": [
+          "mode",
+          "processKey",
+          "processName",
+          "processOwnerRole",
+          "policyRef",
+          "locale",
+          "timeZone"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "output": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "const": "unavailable"
+              }
+            },
+            "required": [
+              "status"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "const": "read"
+              },
+              "result": {
+                "type": "object",
+                "properties": {
+                  "scope": {
+                    "type": "string",
+                    "const": "W055_READ_ONLY_INPUT_QUALITY_NOT_WORKFLOW_ADMISSION"
+                  },
+                  "processKey": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "diagnose_and_plan",
+                      "pilot_review"
+                    ]
+                  },
+                  "sources": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "ref": {
+                          "type": "string",
+                          "pattern": "^artifact-version:[A-Za-z0-9_-]{1,160}$"
+                        },
+                        "declaredKind": {
+                          "type": "string",
+                          "enum": [
+                            "interview",
+                            "policy-doc",
+                            "event-log",
+                            "ticket-records",
+                            "meeting-notes",
+                            "measurement"
+                          ]
+                        },
+                        "versionId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 160
+                        },
+                        "artifactId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 160
+                        },
+                        "contentHash": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "sizeBytes": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 262144
+                        }
+                      },
+                      "required": [
+                        "ref",
+                        "declaredKind",
+                        "versionId",
+                        "artifactId",
+                        "contentHash",
+                        "sizeBytes"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 60
+                  },
+                  "issues": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 160
+                    }
+                  },
+                  "ownerBindingVerified": {
+                    "type": "boolean",
+                    "const": false
+                  },
+                  "observationVerified": {
+                    "type": "boolean",
+                    "const": false
+                  },
+                  "workflowReady": {
+                    "type": "boolean",
+                    "const": false
+                  },
+                  "writes": {
+                    "type": "boolean",
+                    "const": false
+                  }
+                },
+                "required": [
+                  "scope",
+                  "processKey",
+                  "mode",
+                  "sources",
+                  "issues",
+                  "ownerBindingVerified",
+                  "observationVerified",
+                  "workflowReady",
+                  "writes"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "status",
+              "result"
             ],
             "additionalProperties": false
           }

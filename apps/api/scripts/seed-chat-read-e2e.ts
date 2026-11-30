@@ -38,6 +38,7 @@ import { createTemplate } from "../src/application/canvas/create-template";
 import { publishTemplate } from "../src/application/canvas/publish-template";
 import { backfillCanvasBuiltinTemplates } from "./backfill-canvas-builtin-templates";
 import { toOrgId } from "../src/domain/org-id";
+import { materializeArtifact } from "../src/application/artifact/materialize-artifact";
 import { uploadArtifact } from "../src/application/files/upload-artifact";
 import { createObjectStore } from "../src/infrastructure/storage/create-object-store";
 import { PgArtifactRepository } from "../src/infrastructure/artifact/pg-artifact-repository";
@@ -914,6 +915,26 @@ await addProjectMember(ORG_ID, FIRST_VALUE_PROJECT_ID, USER_ID, "facilitator", n
     process.stdout.write(`[chat-read-e2e-fixture] first-value material version=${file.versionId} index=${indexed.status}\n`);
   } catch (error) {
     process.stderr.write(`[chat-read-e2e-fixture] WARN first-value material not ready: ${String(error)}\n`);
+  } finally {
+    await db.close();
+  }
+}
+
+if (process.env.CHAT_E2E_W055 === "1") {
+  const db = new PgDatabase(appConfig());
+  try {
+    const store = await createObjectStore();
+    const repo = new PgArtifactRepository(db);
+    for (const [versionId, title, text] of [
+      [required("CHAT_E2E_W055_POLICY_VERSION"), "Synthetic process policy", "Review and archive the request."],
+      [required("CHAT_E2E_W055_EVENT_VERSION"), "Synthetic event log", "Review: 09:00. Archive: 09:20."],
+    ]) {
+      await materializeArtifact({ repo, store, ids: { next: kind => kind === "ver" ? versionId! : crypto.randomUUID() } }, {
+        orgId: toOrgId(ORG_ID), projectId: RESTRUCTURE_PROJECT_ID,
+        actorId: required("CHAT_E2E_VISION_CREDIT_USER_ID"), source: "upload",
+        title: title!, parts: { original: new TextEncoder().encode(text!) },
+      });
+    }
   } finally {
     await db.close();
   }
