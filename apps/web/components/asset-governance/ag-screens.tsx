@@ -22,6 +22,7 @@ import {
   ScreenHead, BackstageGate, VerdictBadge, Meter, FileTree, CodeView, DangerConfirm, Panel,
 } from "./ag-shared";
 import { AssetCodeEditor } from "./asset-code-editor";
+import { DashboardTrialPreview } from "./dashboard-trial-preview";
 import { ApiError, getStoredSessionToken } from "@/lib/api-client";
 import { getAssetDirectory, readAssetFile, writeAssetFile, type AssetDirectory } from "@/lib/asset-directory";
 import { runSkillTrialRun, pollSkillTrialRun, isTrialRunAuthExpiredError } from "@/lib/skill-trial-run";
@@ -648,7 +649,7 @@ function Editor({
   const [editorTab, setEditorTab] = React.useState<"code" | "trialrun">("code");
   const [trialRunInput, setTrialRunInput] = React.useState("");
   const [trialRunPending, setTrialRunPending] = React.useState(false);
-  const [trialRunOutput, setTrialRunOutput] = React.useState<{ output: string; durationMs: number; tokens: number } | null>(null);
+  const [trialRunOutput, setTrialRunOutput] = React.useState<{ input: string; output: string; durationMs: number; tokens: number } | null>(null);
   const [trialRunError, setTrialRunError] = React.useState<string | null>(null);
   /**
    * #1941 —— 同 issue #1819/PR #1820 里 `chat-live-message-panel.tsx` 的
@@ -703,6 +704,7 @@ function Editor({
         return;
       }
       setTrialRunOutput({
+        input: polled.trialRun.input,
         output: polled.trialRun.output,
         durationMs: polled.trialRun.durationMs,
         tokens: polled.trialRun.tokens,
@@ -870,6 +872,7 @@ function Editor({
             ) : null}
             {trialRunOutput ? (
               <div className="flex flex-col gap-1 rounded-md border border-border-subtle bg-muted/30 p-2" data-testid={`ag-${kind}-trialrun-output`}>
+                <DashboardTrialPreview input={trialRunOutput.input} output={trialRunOutput.output} />
                 <p className="whitespace-pre-wrap font-mono text-11 text-card-foreground">{trialRunOutput.output}</p>
                 <p className="text-9 text-muted-foreground">{trialRunOutput.durationMs}ms · {trialRunOutput.tokens} tokens</p>
               </div>
