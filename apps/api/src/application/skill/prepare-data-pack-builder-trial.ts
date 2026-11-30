@@ -6,6 +6,8 @@ import { workSkillSourceContentDigest } from "../../domain/skill/work-skill-cont
 import type { PinnedSkillContent } from "../agent-run/ports";
 import type { CurrentProjectSourceBytes } from "../work-content/project-source-reader";
 
+import { resolveSyntheticTrialActor, type SyntheticTrialProject } from "./synthetic-trial-project";
+
 const candidateDigest = "16a59741176be02d0eb8e4b8536a54f20a2baa34f0f641edc812d08e0c3c90be";
 const ref = DataPackBuilderInput.shape.requested.element.extend({
   versionSha256: z.string().regex(/^[a-f0-9]{64}$/),
@@ -64,24 +66,14 @@ export async function prepareSyntheticDataPackBuilderTrial(
   }
 }
 
-export const SYNTHETIC_DATA_PACK_PROJECT = Symbol("SyntheticDataPackProject");
-
-export interface SyntheticDataPackProject {
-  resolveProject(actor: { orgId: OrgId; userId: string }): Promise<string | null>;
-}
-
 export async function prepareDataPackBuilderTrial(
-  projectPolicy: SyntheticDataPackProject | undefined,
+  projectPolicy: SyntheticTrialProject | undefined,
   sources: CurrentProjectSourceBytes,
   actor: { orgId: OrgId; userId: string },
   sampleInput: string,
 ) {
-  try {
-    const projectId = await projectPolicy?.resolveProject(actor);
-    return projectId ? await prepareSyntheticDataPackBuilderTrial(sources, { ...actor, projectId }, sampleInput) : null;
-  } catch {
-    return null;
-  }
+  const trusted = await resolveSyntheticTrialActor(projectPolicy, actor);
+  return trusted ? await prepareSyntheticDataPackBuilderTrial(sources, trusted, sampleInput) : null;
 }
 
 export function dataPackBuilderTrialScript(input: z.infer<typeof DataPackBuilderInput>): string {

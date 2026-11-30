@@ -150,7 +150,7 @@ it("rechecks trusted context in the queued worker and discards revoked results b
 
   fail.mockClear();
   const resolveProject = vi.fn().mockResolvedValueOnce(actor.projectId).mockResolvedValueOnce(null);
-  await executeQueuedTrialRuns({ ...deps, syntheticDataPackProject: { resolveProject } }, { orgId: actor.orgId });
+  await executeQueuedTrialRuns({ ...deps, syntheticTrialProject: { resolveProject } }, { orgId: actor.orgId });
   expect(resolveProject).toHaveBeenCalledTimes(2);
   expect(sandbox).toHaveBeenCalledTimes(1);
   expect(sandbox).toHaveBeenCalledWith(expect.objectContaining({ script: expect.stringContaining("scripts/manifest.cjs") }));

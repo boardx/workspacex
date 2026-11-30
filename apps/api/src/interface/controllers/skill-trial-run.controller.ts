@@ -1,5 +1,7 @@
+import { isExactContractReviewCandidate, prepareContractReviewTrial } from "../../application/skill/prepare-contract-review-trial";
+import { SYNTHETIC_TRIAL_PROJECT, type SyntheticTrialProject } from "../../application/skill/synthetic-trial-project";
 import { isExactDatasetCleanupSourceCandidate, prepareDatasetCleanupTrial } from "../../application/skill/prepare-dataset-cleanup-trial";
-import { isExactDataPackBuilderCandidate, prepareDataPackBuilderTrial, SYNTHETIC_DATA_PACK_PROJECT, type SyntheticDataPackProject } from "../../application/skill/prepare-data-pack-builder-trial";
+import { isExactDataPackBuilderCandidate, prepareDataPackBuilderTrial } from "../../application/skill/prepare-data-pack-builder-trial";
 import { isExactBoardFinanceReadinessSourceCandidate, prepareBoardFinanceReadinessTrial } from "../../application/skill/prepare-board-finance-readiness-trial";
 import { isExactTreasuryReserveSourceCandidate, prepareTreasuryReserveTrial } from "../../application/skill/prepare-treasury-reserve-trial";
 import { isExactOperatingForecastSourceCandidate, prepareOperatingForecastTrial } from "../../application/skill/prepare-operating-forecast-trial";
@@ -95,7 +97,7 @@ export class SkillTrialRunController {
     @Inject(LOGGER_PORT) private readonly logger: LoggerPort,
     @Inject(PROJECT_SOURCE_BYTES) private readonly projectSources: CurrentProjectSourceBytes,
     @Inject(OBJECT_STORE) private readonly objects: ObjectStore,
-    @Optional() @Inject(SYNTHETIC_DATA_PACK_PROJECT) private readonly syntheticDataPackProject?: SyntheticDataPackProject,
+    @Optional() @Inject(SYNTHETIC_TRIAL_PROJECT) private readonly syntheticTrialProject?: SyntheticTrialProject,
   ) {}
 
   private readonly log = (message: string, detail: Record<string, unknown>): void => {
@@ -122,8 +124,12 @@ export class SkillTrialRunController {
       const orgId = toOrgId(principal.orgId);
       if (await this.identities.findOrgMembership(principal.userId, orgId)) {
         const [skill] = await this.runs.readPinnedSkills(orgId, [versionId]);
+        if (skill && isExactContractReviewCandidate(skill) &&
+            !await prepareContractReviewTrial(this.syntheticTrialProject, this.projectSources, { orgId, userId: principal.userId }, sampleInput)) {
+          throw new NotFoundException();
+        }
         if (skill && isExactDataPackBuilderCandidate(skill) &&
-            !await prepareDataPackBuilderTrial(this.syntheticDataPackProject, this.projectSources, { orgId, userId: principal.userId }, sampleInput)) {
+            !await prepareDataPackBuilderTrial(this.syntheticTrialProject, this.projectSources, { orgId, userId: principal.userId }, sampleInput)) {
           throw new NotFoundException();
         }
         if (skill && isExactEvidenceReviewCandidate(skill) &&

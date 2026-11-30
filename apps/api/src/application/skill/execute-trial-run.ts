@@ -1,5 +1,7 @@
+import { contractReviewTrialScript, isExactContractReviewCandidate, prepareContractReviewTrial } from "./prepare-contract-review-trial";
+import type { SyntheticTrialProject } from "./synthetic-trial-project";
 import { datasetCleanupTrialScript, isExactDatasetCleanupSourceCandidate, prepareDatasetCleanupTrial } from "./prepare-dataset-cleanup-trial";
-import { dataPackBuilderTrialScript, isExactDataPackBuilderCandidate, prepareDataPackBuilderTrial, type SyntheticDataPackProject } from "./prepare-data-pack-builder-trial";
+import { dataPackBuilderTrialScript, isExactDataPackBuilderCandidate, prepareDataPackBuilderTrial } from "./prepare-data-pack-builder-trial";
 import { boardFinanceReadinessTrialScript, isExactBoardFinanceReadinessSourceCandidate, prepareBoardFinanceReadinessTrial } from "./prepare-board-finance-readiness-trial";
 import { isExactTreasuryReserveSourceCandidate, prepareTreasuryReserveTrial, treasuryReserveTrialScript } from "./prepare-treasury-reserve-trial";
 import { isExactOperatingForecastSourceCandidate, operatingForecastTrialScript, prepareOperatingForecastTrial } from "./prepare-operating-forecast-trial";
@@ -96,7 +98,7 @@ export interface ExecuteTrialRunDeps {
   readonly modelId: string;
   readonly orgAgentModel?: OrgAgentModelReader;
   readonly projectSources?: CurrentProjectSourceBytes;
-  readonly syntheticDataPackProject?: SyntheticDataPackProject;
+  readonly syntheticTrialProject?: SyntheticTrialProject;
   readonly log: (message: string, detail: Record<string, unknown>) => void;
   readonly now?: () => number;
   /** 测试注入可预期的 object key 前缀。 */
@@ -239,9 +241,10 @@ async function runOnce(
   const operatingForecastCandidate = isExactOperatingForecastSourceCandidate(skill);
   const treasuryReserveCandidate = isExactTreasuryReserveSourceCandidate(skill);
   const boardFinanceCandidate = isExactBoardFinanceReadinessSourceCandidate(skill);
+  const contractReviewCandidate = isExactContractReviewCandidate(skill);
   const dataPackCandidate = isExactDataPackBuilderCandidate(skill);
   const datasetCleanupCandidate = isExactDatasetCleanupSourceCandidate(skill);
-  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate;
+  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate;
   const actor = { orgId, userId: run.actorId };
   let auditEvidenceInput: Awaited<ReturnType<typeof prepareAuditEvidenceTrial>> = null;
   const prepareScript = async () => {
@@ -327,12 +330,16 @@ async function runOnce(
       if (input) return boardFinanceReadinessTrialScript(input);
     }
     if (sources && dataPackCandidate) {
-      const input = await prepareDataPackBuilderTrial(deps.syntheticDataPackProject, sources, actor, run.sampleInput);
+      const input = await prepareDataPackBuilderTrial(deps.syntheticTrialProject, sources, actor, run.sampleInput);
       if (input) return dataPackBuilderTrialScript(input);
     }
     if (sources && datasetCleanupCandidate) {
       const input = await prepareDatasetCleanupTrial(sources, actor, run.sampleInput);
       if (input) return datasetCleanupTrialScript(input);
+    }
+    if (sources && contractReviewCandidate) {
+      const input = await prepareContractReviewTrial(deps.syntheticTrialProject, sources, actor, run.sampleInput);
+      if (input) return contractReviewTrialScript(input);
     }
     throw new TerminalFailure("DEPENDENCY_UNAVAILABLE", "Project evidence unavailable or stale", 0);
   };

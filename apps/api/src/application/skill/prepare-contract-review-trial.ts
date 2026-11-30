@@ -6,6 +6,8 @@ import { workSkillSourceContentDigest } from "../../domain/skill/work-skill-cont
 import type { PinnedSkillContent } from "../agent-run/ports";
 import type { CurrentProjectSourceBytes } from "../work-content/project-source-reader";
 
+import { resolveSyntheticTrialActor, type SyntheticTrialProject } from "./synthetic-trial-project";
+
 const candidateDigest = "ed5636a836bb995fd74a66cceeb638cb00fc5e4ed45dd5529ab6159dc55de9dd";
 const ref = ContractReviewCandidateInput.shape.contract.shape.source.extend({
   artifactId: z.string().min(1).max(80),
@@ -67,4 +69,27 @@ export async function prepareSyntheticContractReviewTrial(
   } catch {
     return null;
   }
+}
+
+export async function prepareContractReviewTrial(
+  projectPolicy: SyntheticTrialProject | undefined,
+  sources: CurrentProjectSourceBytes,
+  actor: { orgId: OrgId; userId: string },
+  sampleInput: string,
+) {
+  const trusted = await resolveSyntheticTrialActor(projectPolicy, actor);
+  return trusted ? await prepareSyntheticContractReviewTrial(sources, trusted, sampleInput) : null;
+}
+
+export function contractReviewTrialScript(input: z.infer<typeof ContractReviewCandidateInput>): string {
+  const payload = Buffer.from(JSON.stringify(input)).toString("base64");
+  return [
+    "```run_script",
+    "const fs = require('node:fs'), path = require('node:path');",
+    "const { compare } = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/compare.cjs'));",
+    `const input = JSON.parse(Buffer.from('${payload}', 'base64').toString('utf8'));`,
+    "fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'contract-review-draft.json'), JSON.stringify(compare(input)));",
+    "console.log('Contract comparison saved for human review.');",
+    "```",
+  ].join("\n");
 }
