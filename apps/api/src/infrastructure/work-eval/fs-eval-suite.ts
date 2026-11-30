@@ -33,6 +33,8 @@ export interface EvalCommandOptions {
   runtimes?: Readonly<Record<string,ExactSkillRuntime>>;
   /** Only the trusted host may supply pre-registered, independent comparator runners. */
   independentComparators?: Readonly<Record<string, RegisteredIndependentRuntimeComparator>>;
+  /** Trusted host opt-in for entities that otherwise use the historical comparator. */
+  requireIndependentComparator?: boolean;
   /** 默认 `<repoRoot>/evals/work-stack`；测试指向临时副本以免污染仓库。 */
   evalsRoot?: string;
   baseline?: boolean;
@@ -217,6 +219,10 @@ export async function runEvalCommand(opts: EvalCommandOptions): Promise<EvalComm
     err(`SUITE_INVALID --version ${opts.version}: loopback eval can only run the current working-tree version (${version.digest}, ${version.label})`);
     return none(EXIT.SUITE_INVALID);
   }
+  if (opts.requireIndependentComparator && !opts.baseline) {
+    err(`SUITE_INVALID ${opts.entity}: independent comparison requires a baseline run`);
+    return none(EXIT.SUITE_INVALID);
+  }
   if (opts.baseline && !bundle.suite.baseline) {
     err(`SUITE_INVALID suite.json baseline: --baseline requested but suite declares no baseline (E5)`);
     return none(EXIT.SUITE_INVALID);
@@ -224,7 +230,7 @@ export async function runEvalCommand(opts: EvalCommandOptions): Promise<EvalComm
 
   let baseline = null;
   if (opts.baseline && bundle.suite.baseline) {
-    if (runtimeDigest !== null) {
+    if (runtimeDigest !== null || opts.requireIndependentComparator) {
       baseline = resolveIndependentRuntimeComparator({
         stableId: opts.entity, subjectVersionDigest: version.digest, ...evidenceDigests,
         graderVersion: bundle.suite.graderVersion,
