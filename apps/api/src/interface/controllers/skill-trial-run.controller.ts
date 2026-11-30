@@ -1,3 +1,4 @@
+import { isExactMonthEndCloseSourceCandidate, prepareMonthEndCloseTrial } from "../../application/skill/prepare-month-end-close-trial";
 import { isExactFinanceLedgerCandidate, prepareFinanceLedgerTrial } from "../../application/skill/prepare-data-validation-finance-trial";
 import { isExactVarianceAnalysisSourceCandidate, prepareVarianceAnalysisTrial } from "../../application/skill/prepare-variance-analysis-trial";
 import { auditEvidenceProfile, prepareAuditEvidenceTrial } from "../../application/skill/prepare-audit-evidence-trial";
@@ -123,6 +124,10 @@ export class SkillTrialRunController {
             !await prepareFinanceLedgerTrial(this.projectSources, { orgId, userId: principal.userId }, body.sampleInput)) {
           throw new NotFoundException();
         }
+        if (skill && isExactMonthEndCloseSourceCandidate(skill) && !await prepareMonthEndCloseTrial(
+          { sources: this.projectSources, store: this.store, runs: this.runs, objects: this.objects },
+          { orgId, userId: principal.userId }, body.sampleInput,
+        )) throw new NotFoundException();
         if (skill && isExactVarianceAnalysisSourceCandidate(skill) &&
             !await prepareVarianceAnalysisTrial(this.projectSources, { orgId, userId: principal.userId }, body.sampleInput)) {
           throw new NotFoundException();

@@ -1,0 +1,127 @@
+{
+  "financeId": "tr_26e48a42-cb76-4d61-830d-14842889e775",
+  "financeVersionId": "skill-version-743c508c-06df-4c26-90ee-4997c3a0cd3f",
+  "id": "tr_45f63f6a-91c4-4032-b15a-52bd31286a74",
+  "closeVersionId": "skill-version-00470d04-a85f-4edb-ac09-327431418e36",
+  "staleId": "tr_945aabde-b13b-45f7-aad9-3e2e02151e77",
+  "denied": {
+    "actor": 404,
+    "project": 404,
+    "hash": 404,
+    "period": 404
+  },
+  "sourceMethodDigest": "ca45a36456177dd0025d4aee4e81069bc9a8613f589c0c6de476712a99365508",
+  "closeMethodDigest": "916648510113a63d0939880edc37b04f9f2b6e6833edf0c87534d0c295244250",
+  "output": {
+    "period": "2026-10",
+    "scope": "month-end-evidence-checklist",
+    "validation": "needs-evidence-or-resolution",
+    "requiresHumanDecision": true,
+    "summary": "0 of 4 required checks have current evidence with no open exceptions reported.",
+    "checks": [
+      {
+        "check": "bank-reconciliation",
+        "state": "missing",
+        "currentEvidenceIds": [],
+        "staleEvidenceIds": [],
+        "openExceptionCount": null,
+        "proposedAction": "obtain-current-evidence"
+      },
+      {
+        "check": "subledger-tie-out",
+        "state": "missing",
+        "currentEvidenceIds": [],
+        "staleEvidenceIds": [],
+        "openExceptionCount": null,
+        "proposedAction": "obtain-current-evidence"
+      },
+      {
+        "check": "cutoff-review",
+        "state": "missing",
+        "currentEvidenceIds": [],
+        "staleEvidenceIds": [],
+        "openExceptionCount": null,
+        "proposedAction": "obtain-current-evidence"
+      },
+      {
+        "check": "journal-review",
+        "state": "missing",
+        "currentEvidenceIds": [],
+        "staleEvidenceIds": [],
+        "openExceptionCount": null,
+        "proposedAction": "obtain-current-evidence"
+      }
+    ],
+    "riskFlags": [
+      {
+        "check": "bank-reconciliation",
+        "state": "missing"
+      },
+      {
+        "check": "subledger-tie-out",
+        "state": "missing"
+      },
+      {
+        "check": "cutoff-review",
+        "state": "missing"
+      },
+      {
+        "check": "journal-review",
+        "state": "missing"
+      }
+    ],
+    "financeEvidence": {
+      "receipt": {
+        "trialRunId": "tr_26e48a42-cb76-4d61-830d-14842889e775",
+        "versionId": "skill-version-743c508c-06df-4c26-90ee-4997c3a0cd3f",
+        "sha256": "b96ee8020e38a60e60f91c8e00d05730d549a18d9b54d055f331336fa163f472"
+      },
+      "reconciliationStatus": "pass",
+      "exceptionCount": 0,
+      "underlyingSources": {
+        "pbc": {
+          "artifactId": "e8c9d7e8-39a9-45df-bf0d-3f281ee4db4e",
+          "versionId": "2b783bd6-a168-4053-8469-d03533ae9f2f",
+          "sha256": "606278fc30a3028f484241a57ef571944354b4272ee79e9ee51f889779494fc6"
+        },
+        "ledger": {
+          "artifactId": "618fc4dc-a064-4b04-9c52-3786e74e8af8",
+          "versionId": "016cb898-a566-401b-984c-c5ca006c3340",
+          "sha256": "3b1318cda86e3adb340e3399db398b55dfb31788276ec5c07133d8973e394726"
+        }
+      }
+    }
+  },
+  "readback": {
+    "trialRunId": "tr_45f63f6a-91c4-4032-b15a-52bd31286a74",
+    "status": "succeeded",
+    "trialRun": {
+      "trialRunId": "tr_45f63f6a-91c4-4032-b15a-52bd31286a74",
+      "versionId": "skill-version-00470d04-a85f-4edb-ac09-327431418e36",
+      "input": "{\"compatibility\":\"S084-finance-reconciliation-v1\",\"projectId\":\"p-r109-close-9f696418-89bb-4dd9-b006-ffd83c99469d\",\"reconciliation\":{\"trialRunId\":\"tr_26e48a42-cb76-4d61-830d-14842889e775\",\"versionId\":\"skill-version-743c508c-06df-4c26-90ee-4997c3a0cd3f\",\"sha256\":\"b96ee8020e38a60e60f91c8e00d05730d549a18d9b54d055f331336fa163f472\"}}",
+      "output": "Close checklist evidence prepared for human review.\n",
+      "durationMs": 114,
+      "tokens": 0,
+      "hitDataScope": [],
+      "artifacts": [
+        {
+          "name": "month-end-checklist-draft.json",
+          "mime": "application/octet-stream",
+          "sizeBytes": 1758,
+          "objectKey": "skill-trial-runs/tr_45f63f6a-91c4-4032-b15a-52bd31286a74/month-end-checklist-draft.json"
+        }
+      ],
+      "attempts": 1
+    },
+    "failure": null
+  },
+  "artifactSha256": "2720d38a413ffbd6b02991e415144282f39bb8cc584f5379f760983afc620675",
+  "staleCode": "DEPENDENCY_UNAVAILABLE",
+  "staleArtifacts": [],
+  "sandboxPaths": [
+    "scripts/reconcile.cjs",
+    "scripts/prepare.cjs",
+    "scripts/prepare.cjs"
+  ],
+  "modelCalls": 0
+}

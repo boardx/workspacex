@@ -1,0 +1,52 @@
+[stack-admission] load1=2.78 cores=5 perCore=0.56 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx364elh-08533d92-34df580f7f8d db=wsx_34df580f7f8dd0f29c62 compose=wsx-34df580f7f8dd0f29c62 pg=20303 redis=21303 api=24303 web=25303 sandbox=26303 model=27303 deep-agent=28303 asr=29303 vision=30303 loopback-sandbox=31303 mail=19303
+ Network wsx-34df580f7f8dd0f29c62_default  Creating
+ Network wsx-34df580f7f8dd0f29c62_default  Created
+ Container wsx-34df580f7f8dd0f29c62-redis-1  Creating
+ Container wsx-34df580f7f8dd0f29c62-minio-1  Creating
+ Container wsx-34df580f7f8dd0f29c62-postgres-1  Creating
+ Container wsx-34df580f7f8dd0f29c62-minio-1  Created
+ Container wsx-34df580f7f8dd0f29c62-redis-1  Created
+ Container wsx-34df580f7f8dd0f29c62-postgres-1  Created
+ Container wsx-34df580f7f8dd0f29c62-postgres-1  Starting
+ Container wsx-34df580f7f8dd0f29c62-redis-1  Starting
+ Container wsx-34df580f7f8dd0f29c62-minio-1  Starting
+ Container wsx-34df580f7f8dd0f29c62-minio-1  Started
+ Container wsx-34df580f7f8dd0f29c62-redis-1  Started
+ Container wsx-34df580f7f8dd0f29c62-postgres-1  Started
+ Container wsx-34df580f7f8dd0f29c62-redis-1  Waiting
+ Container wsx-34df580f7f8dd0f29c62-postgres-1  Waiting
+ Container wsx-34df580f7f8dd0f29c62-minio-1  Waiting
+ Container wsx-34df580f7f8dd0f29c62-redis-1  Healthy
+ Container wsx-34df580f7f8dd0f29c62-minio-1  Healthy
+ Container wsx-34df580f7f8dd0f29c62-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_34df580f7f8dd0f29c62 capacity=100 current=6 required=32
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"http exception","traceId":"de9baec3-f4f9-43e9-8723-98376a84d0a5","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:130:18)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"910b6120-7df7-4764-9fa7-3342db373b97","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:130:18)"}}
+{"level":"error","msg":"http exception","traceId":"fd7af5fc-e976-4f38-8709-f20a06f5f075","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:130:18)"}}
+{"level":"error","msg":"http exception","traceId":"a70370a2-9723-41ec-bb4f-29815930b531","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:130:18)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"b48422b1-5f61-48d0-9e24-1d61d987c294","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:209:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"1cbb9514-67fc-4f4e-b0c2-f0d8cfec2749","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:130:18)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+ ✓ tests/files/s084-reconciliation-binding-runtime.test.ts (1 test) 37725ms
+   ✓ uses a stored current reconciliation and withholds S084 output if it becomes stale while running 689ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  11:12:03
+   Duration  41.48s (transform 11.56s, setup 9ms, collect 2.24s, tests 37.72s, environment 0ms, prepare 72ms)
+
+[db-isolation] db=wsx_34df580f7f8dd0f29c62 peak_connections=7
+[timing] bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round109/inventory-s084/runtime.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：56s
+  清理：2s
+  总计：58s
