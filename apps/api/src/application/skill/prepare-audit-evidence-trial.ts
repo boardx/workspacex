@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { BoundModelAuditOutput, BoundReconciliationOutput } from "@repo/contracts/audit-checks-candidate";
 import { AuditEvidenceInput, AuditEvidenceOutput, AuditEvidenceRequest, AuditEvidenceWithDocumentInput, AuditEvidenceWithDocumentOutput, AuditEvidenceWithDocumentRequest, AuditEvidenceWithFinanceInput, AuditEvidenceWithFinanceOutput, AuditEvidenceWithFinanceRequest } from "@repo/contracts/audit-evidence-candidate";
+import { AuditExceptionIndexRequest } from "@repo/contracts/audit-exception-index-candidate";
 import { FinanceLedgerOutput } from "@repo/contracts/data-validation-finance";
 import type { z } from "zod";
 import type { OrgId } from "../../domain/org-id";
@@ -12,15 +13,17 @@ import { isExactAuditChecksSourceCandidate, readAuditChecksInput } from "./prepa
 import { isExactFinanceLedgerCandidate, prepareFinanceLedgerTrial } from "./prepare-data-validation-finance-trial";
 import { readCurrentDocumentReviewDraft } from "./prepare-document-review-trial";
 import type { SkillTrialRunStore } from "./trial-run-async-ports";
+import { matchesAuditExceptionIndex } from "./verify-audit-exception-index";
 import { matchesAuditFinanceBridge } from "./verify-audit-finance-bridge";
 import { matchesAuditModelSums } from "./verify-audit-model-sums";
 import { matchesAuditReconciliation } from "./verify-audit-reconciliation";
 
-type AuditEvidenceProfile = "v1" | "v2" | "v3";
+type AuditEvidenceProfile = "v1" | "v2" | "v3" | "v4";
 const profileByDigest = new Map<string, AuditEvidenceProfile>([
   ["8726aa9190de859096ab8c2f22d66ce73757891374a99ede53b785580c6f0ea3", "v1"],
   ["2185e146e3e6292a5f3a7081831ba2ed1fa5707643ca47a7282d87ae25e60fad", "v2"],
   ["3a9e0ae3d6652b60df8cd8c891c5969ac50caf715d5888f754db8d3bade7a05d", "v3"],
+  ["b39a1179431b6f5541b4cc40e68a322802138a04eff4f19de22bf4fcf807f532", "v4"],
 ]);
 
 export function auditEvidenceProfile(skill: PinnedSkillContent) {
@@ -48,10 +51,14 @@ export async function prepareAuditEvidenceTrial(
   try {
     const schemas = {
       v1: AuditEvidenceRequest, v2: AuditEvidenceWithDocumentRequest, v3: AuditEvidenceWithFinanceRequest,
+      v4: AuditExceptionIndexRequest,
     };
     const schema = schemas[profile];
     const request = schema.parse(JSON.parse(sampleInput));
     const { projectId, reconciliation, modelAudit } = request;
+    if (request.compatibility === "W038-audit-evidence-v4" && new Set([
+      reconciliation.trialRunId, modelAudit.trialRunId, request.documentReview.trialRunId, request.financeLedger.trialRunId,
+    ]).size !== 4) return null;
     const read = async (receipt: typeof reconciliation, stableName: "reconciliation" | "model-audit") => {
       const row = await deps.store.findForActor({ orgId: actor.orgId, actorId: actor.userId, id: receipt.trialRunId });
       if (row?.status !== "succeeded" || row.versionId !== receipt.versionId || row.artifacts.length !== 1) return null;
@@ -114,14 +121,18 @@ export async function prepareAuditEvidenceTrial(
   }
 }
 
-export function auditEvidenceTrialScript(input: AuditEvidenceTrialInput): string {
+function auditEvidenceFilename(profile: AuditEvidenceProfile) {
+  return profile === "v4" ? "exception-index.json" : "audit-evidence-draft.json";
+}
+
+export function auditEvidenceTrialScript(input: AuditEvidenceTrialInput, profile: AuditEvidenceProfile): string {
   const payload = Buffer.from(JSON.stringify(input)).toString("base64");
   return [
     "```run_script",
     "const fs = require('node:fs'), path = require('node:path');",
     "const method = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/prepare.cjs'));",
     `const input = JSON.parse(Buffer.from('${payload}', 'base64').toString('utf8'));`,
-    "fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'audit-evidence-draft.json'), JSON.stringify(method.prepare(input)));",
+    `fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, "${auditEvidenceFilename(profile)}"), JSON.stringify(method.prepare(input)));`,
     "console.log('Audit evidence draft saved; human review required.');",
     "```",
   ].join("\n");
@@ -133,11 +144,12 @@ export function matchesAuditEvidenceTrialOutput(
   files: readonly { readonly name: string; readonly contentBase64: string; readonly sizeBytes: number }[],
 ): boolean {
   const [file] = files;
-  if (files.length !== 1 || file?.name !== "audit-evidence-draft.json") return false;
+  if (files.length !== 1 || file?.name !== auditEvidenceFilename(profile)) return false;
   const bytes = Buffer.from(file.contentBase64, "base64");
   if (bytes.length !== file.sizeBytes) return false;
   try {
     const raw: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    if (profile === "v4") return matchesAuditExceptionIndex(input, raw);
     const schemas = {
       v1: { input: AuditEvidenceInput, output: AuditEvidenceOutput },
       v2: { input: AuditEvidenceWithDocumentInput, output: AuditEvidenceWithDocumentOutput },

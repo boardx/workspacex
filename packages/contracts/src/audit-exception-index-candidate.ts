@@ -1,8 +1,12 @@
 import { z } from "zod";
-import { AuditEvidenceWithFinanceInput } from "./audit-evidence-candidate";
+import { AuditEvidenceWithFinanceInput, AuditEvidenceWithFinanceRequest } from "./audit-evidence-candidate";
 
 const area = z.enum(["reconciliation", "model", "document", "financial-scope"]);
 const receipt = AuditEvidenceWithFinanceInput.shape.reconciliation;
+
+export const AuditExceptionIndexRequest = AuditEvidenceWithFinanceRequest.extend({
+  compatibility: z.literal("W038-audit-evidence-v4"),
+});
 
 export const AuditExceptionIndexInput = AuditEvidenceWithFinanceInput;
 export const AuditExceptionIndexOutput = z.object({

@@ -609,7 +609,7 @@ async function runOnce(
     }
     if (sources && auditEvidenceCandidate) {
       auditEvidenceInput = await prepareAuditEvidenceTrial({ sources, store: deps.store, runs: deps.runs, objects: deps.objects }, actor, run.sampleInput, auditEvidenceCandidate);
-      if (auditEvidenceInput) return auditEvidenceTrialScript(auditEvidenceInput);
+      if (auditEvidenceInput) return auditEvidenceTrialScript(auditEvidenceInput, auditEvidenceCandidate);
     }
     if (sources && varianceCandidate) {
       const input = await prepareVarianceAnalysisTrial(sources, actor, run.sampleInput);
