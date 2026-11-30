@@ -1,6 +1,6 @@
 # Work Stack 运行效果测试与修复 Backlog
 
-当前执行目标与持续循环见[GOAL-64](#goal-64)，最新云端证据见 [R92](#r92)。早期320实体/60工程角色口径保留为历史记录，不代替原始64角色验收。
+当前执行目标与持续循环见[GOAL-64](#goal-64)，最新云端证据见 [R93](#r93)。早期320实体/60工程角色口径保留为历史记录，不代替原始64角色验收。
 
 关联：[Issue #4862](https://github.com/boardx/workspacex/issues/4862)。统一交付：[PR #4867](https://github.com/boardx/workspacex/pull/4867)。基线 `68e1146c3`。
 
@@ -1693,3 +1693,13 @@ R84 基线 `5bb4a6237`，冻结 `57367bfd15be0f3b1aa94585352b9fd9eb6b5874`。以
 - Skills 至少一版可编译 **39/200（19.5%）**，按全版本仍 **29/200** 全部可编译、56 含无效版、115 缺包。正式 Skills **0/200**；数字人开发 **64/64**、受控正向 **60/64**、正式 **0/64**。D001 仅取得受控 Chat 切片，风险前置、人工批准和正式资格仍有待完成。
 - 冻结上的 API/Web TypeScript、跨语言生成文件检查均退出 0。Contracts 单源检查 2/2，Python 3.13 本地缓存的 standard context/native dispatch 51/51。Python 首次命令误以双括号启动，未执行用例；修正命令后实际退出 0。两条 Python 依赖弃用警告记录在日志。
 - `pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash <证据目录>/browser.sh` 退出 0，真实 Chromium **1/1**。普通项目成员查看并刷新读回保留方案、限额淘汰原因、待补估算和风险待评。另一个已升版预算文件的旧回执不作为当前结果返回；项目外成员用其自己的私聊读取同一凭证返回 unavailable，读取原私聊 404。真实 Web/API/隔离 PG 与 MinIO，回环模型负责触发工具。正式模型路由、W009 的 S010 风险交接及资格未验。 [读回回执](cloud-20261130/round92/browser-readback.json) · [截图](cloud-20261130/round92/private-decision-screen.png) · [Trace](cloud-20261130/round92/trace.zip)
+
+<a id="r93"></a>
+
+## R93 · W009 风险证据准备
+
+- 基线 `4f6018ed1`，冻结 `72f410c45`。W009 阶段 6 仅接受 S012 初筛幸存者，执行正式 S010 options 必须内联该实例上游 S171 评审报告。新增隔离预备候选 **S010 2.0.0**（`work-w009-risk-preparation@0.1.0`），原版本与角色挂载原样保留。
+- 正常普通成员试跑读取本人保存的精确 S012 3.0.0 试跑凭证，重查项目、授权、预算和风险文件头版本与摘要；风险记录必须引用该预算产物摘要及已通过预算的选项。状态为 `pending-evidence-review`，区分各方案有未评观察或缺观察，风险在两种情况下均为 unknown。没有正式 S171 报告时保留 blocker，不能把预算通过变成低风险、推荐、风险评估 ID 或 W009 下一阶段。
+- 至少一版可编译仍 **39/200（19.5%）**，全版本 29 全部可编译、56 含无效旧版、115 缺包。该隔离预备版 G0–G2 通过（无匹配正式套件样本），G3/G4 未过，G5 未进入独立比较。数字人开发 **64/64**、受控正向 **60/64**、正式 **0/64**，Skills 正式 **0/200**。本轮未新增 Chat 验收；W055 负责人确认仍停等。
+- `pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash <证据目录>/runtime.sh` **1/1**、退出 0。普通成员真实 HTTP、隔离 PG/MinIO 与本地包脚本沙箱；一次 S012 保存、一次风险准备正向、一次运行期间源升版，共 3 次本地沙箱、0 模型调用。正向落盘并重读；项目外、已淘汰方案、错预算产物摘要、请求自带审查报告均 404，升版导致 `DEPENDENCY_UNAVAILABLE` 且无对象/产物。包检查退出 0，全量扫描及正式资格检查退出 1。下一步仅在真实同实例 S171 报告可用后研究正式 S010 对接，否则继续其他独立技能。 [回执](cloud-20261130/round93/runtime-receipt.json) · [隔离日志](cloud-20261130/round93/runtime.log) · [库存](cloud-20261130/round93/schema-inventory.json) · [门禁](cloud-20261130/round93/gates.json)
+- API TypeScript 退出 0；隔离服务已清理。

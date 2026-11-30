@@ -1,0 +1,132 @@
+{
+  "sourceSHA": "72f410c45cc23026e4582d5a4e5d2e096a96e037",
+  "denominator": 200,
+  "runtimeUnique": 85,
+  "runtimeFiles": 108,
+  "schemaCompiles": 29,
+  "states": {
+    "MISSING_RUNTIME_PACKAGE": 115,
+    "COMPILES": 29,
+    "INVALID_MACHINE_SCHEMA": 56
+  },
+  "atLeastOneCompilingSource": 39,
+  "S010": {
+    "stableId": "S010",
+    "state": "INVALID_MACHINE_SCHEMA",
+    "suitePresent": true,
+    "sources": [
+      {
+        "source": "skills/candidates/work-risk-research-candidate/risk-assessment/SKILL.md",
+        "sourceSha256": "0f8ebb0540b68da180c5f7389df274c3e815b227a04bfa270bdb0e8a6acac89b",
+        "inputSchemaSha256": "2f0a1df45b82ab7d4e50dd37d62340e581ea9cb9090ea7ef2c1af540f81cb459",
+        "outputSchemaSha256": "a0f34f255a149ede62b320e339b8323cf71bbfe28442c7c13177d9d348aa9227",
+        "externalSchemaDigests": [],
+        "casesPath": "evals/work-stack/S010/cases.jsonl",
+        "casesSha256": "dd56129418217d59e21e88040d5f86f005c2965c1a3c07cfe56418ba816aa878",
+        "state": "COMPILES",
+        "issues": [],
+        "samples": {
+          "cases": 7,
+          "inputsValid": 7,
+          "outputsPresent": 7,
+          "outputsValid": 7,
+          "missingOutputSamples": 0,
+          "outputSampleMismatches": [],
+          "issues": []
+        }
+      },
+      {
+        "source": "skills/candidates/work-risk-sales-candidate/risk-assessment/SKILL.md",
+        "sourceSha256": "0f8ebb0540b68da180c5f7389df274c3e815b227a04bfa270bdb0e8a6acac89b",
+        "inputSchemaSha256": "2f0a1df45b82ab7d4e50dd37d62340e581ea9cb9090ea7ef2c1af540f81cb459",
+        "outputSchemaSha256": "a0f34f255a149ede62b320e339b8323cf71bbfe28442c7c13177d9d348aa9227",
+        "externalSchemaDigests": [],
+        "casesPath": "evals/work-stack/S010/cases.jsonl",
+        "casesSha256": "dd56129418217d59e21e88040d5f86f005c2965c1a3c07cfe56418ba816aa878",
+        "state": "COMPILES",
+        "issues": [],
+        "samples": {
+          "cases": 7,
+          "inputsValid": 7,
+          "outputsPresent": 7,
+          "outputsValid": 7,
+          "missingOutputSamples": 0,
+          "outputSampleMismatches": [],
+          "issues": []
+        }
+      },
+      {
+        "source": "skills/work-research/risk-assessment/SKILL.md",
+        "sourceSha256": "42f48e5ccdcbad75b4b66847b855719e08a07e934145d941b9d7c4d1a8dcdea1",
+        "inputSchemaSha256": "056646bdaaf61578d0338e798c8e6541629e7376e11a4bbeb3f1ac38460900c5",
+        "outputSchemaSha256": "949c9add5e68a7c1fc1d6e8b43b995cae60be3b0623c744d9012e0b7e8d869db",
+        "externalSchemaDigests": [],
+        "casesPath": null,
+        "casesSha256": null,
+        "state": "INVALID_MACHINE_SCHEMA",
+        "issues": [
+          "inputSchema: strict mode: unknown keyword: \"summary\"",
+          "outputSchema: strict mode: unknown keyword: \"summary\""
+        ],
+        "samples": {
+          "cases": 0,
+          "inputsValid": 0,
+          "outputsPresent": 0,
+          "outputsValid": 0,
+          "missingOutputSamples": 0,
+          "outputSampleMismatches": [],
+          "issues": [
+            "No evaluation suite targets Skill version 1.0.0"
+          ]
+        }
+      },
+      {
+        "source": "skills/work-sales/risk-assessment/SKILL.md",
+        "sourceSha256": "42f48e5ccdcbad75b4b66847b855719e08a07e934145d941b9d7c4d1a8dcdea1",
+        "inputSchemaSha256": "056646bdaaf61578d0338e798c8e6541629e7376e11a4bbeb3f1ac38460900c5",
+        "outputSchemaSha256": "949c9add5e68a7c1fc1d6e8b43b995cae60be3b0623c744d9012e0b7e8d869db",
+        "externalSchemaDigests": [],
+        "casesPath": null,
+        "casesSha256": null,
+        "state": "INVALID_MACHINE_SCHEMA",
+        "issues": [
+          "inputSchema: strict mode: unknown keyword: \"summary\"",
+          "outputSchema: strict mode: unknown keyword: \"summary\""
+        ],
+        "samples": {
+          "cases": 0,
+          "inputsValid": 0,
+          "outputsPresent": 0,
+          "outputsValid": 0,
+          "missingOutputSamples": 0,
+          "outputSampleMismatches": [],
+          "issues": [
+            "No evaluation suite targets Skill version 1.0.0"
+          ]
+        }
+      },
+      {
+        "source": "skills/work-w009-risk-preparation/risk-assessment/SKILL.md",
+        "sourceSha256": "e16ccb1e0cff767d0a2d7e40ac14468db7c7200f7217598d55bd2b07ecc0e449",
+        "inputSchemaSha256": "ac47e75380b9f9fc47c9e85230b9bed1f8901ebb7f34d54a4c78ebfc92795c48",
+        "outputSchemaSha256": "682001909e2d30714b24900c63d9c7f7a81f98b787305ae1b8d2635a5934878b",
+        "externalSchemaDigests": [],
+        "casesPath": null,
+        "casesSha256": null,
+        "state": "COMPILES",
+        "issues": [],
+        "samples": {
+          "cases": 0,
+          "inputsValid": 0,
+          "outputsPresent": 0,
+          "outputsValid": 0,
+          "missingOutputSamples": 0,
+          "outputSampleMismatches": [],
+          "issues": [
+            "No evaluation suite targets Skill version 2.0.0"
+          ]
+        }
+      }
+    ]
+  }
+}
