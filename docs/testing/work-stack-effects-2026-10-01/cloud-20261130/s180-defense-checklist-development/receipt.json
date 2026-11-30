@@ -1,0 +1,203 @@
+{
+  "stableId": "S180",
+  "version": "0.1.0",
+  "versionDigest": "sha256:5d409a235f17eaa0352bf5cfd22c35ad861afb8d9df848954411851fd7573d9c",
+  "scope": "offline checklist of supplied synthetic attestation metadata",
+  "independentReview": false,
+  "formalGateDecision": null,
+  "evidence": [
+    {
+      "id": "exact-ready",
+      "exitCode": 0,
+      "checklist": {
+        "scope": "synthetic-defensive-attestation-checklist",
+        "subject": {
+          "scopeId": "synthetic-project",
+          "revisionSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "asOf": "2024-02-29",
+        "checks": [
+          {
+            "control": "access-governance",
+            "state": "evidence-ready",
+            "evidence": [
+              {
+                "evidenceRef": "access-governance.evidence",
+                "evidenceSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+              }
+            ]
+          },
+          {
+            "control": "change-authorization",
+            "state": "evidence-ready",
+            "evidence": [
+              {
+                "evidenceRef": "change-authorization.evidence",
+                "evidenceSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+              }
+            ]
+          },
+          {
+            "control": "audit-evidence",
+            "state": "evidence-ready",
+            "evidence": [
+              {
+                "evidenceRef": "audit-evidence.evidence",
+                "evidenceSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+              }
+            ]
+          }
+        ],
+        "reviewState": "evidence-ready-for-human-review",
+        "humanDecisionRequired": true
+      }
+    },
+    {
+      "id": "missing-stale-outdated",
+      "exitCode": 0,
+      "checklist": {
+        "scope": "synthetic-defensive-attestation-checklist",
+        "subject": {
+          "scopeId": "synthetic-project",
+          "revisionSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "asOf": "2024-02-29",
+        "checks": [
+          {
+            "control": "access-governance",
+            "state": "missing-evidence",
+            "evidence": []
+          },
+          {
+            "control": "change-authorization",
+            "state": "revision-mismatch",
+            "evidence": [
+              {
+                "evidenceRef": "change-authorization.evidence",
+                "evidenceSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+              }
+            ]
+          },
+          {
+            "control": "audit-evidence",
+            "state": "outside-validity",
+            "evidence": [
+              {
+                "evidenceRef": "audit-evidence.evidence",
+                "evidenceSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+              }
+            ]
+          }
+        ],
+        "reviewState": "needs-resolution",
+        "humanDecisionRequired": true
+      }
+    },
+    {
+      "id": "out-of-scope-gap-unknown",
+      "exitCode": 0,
+      "checklist": {
+        "scope": "synthetic-defensive-attestation-checklist",
+        "subject": {
+          "scopeId": "synthetic-project",
+          "revisionSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "asOf": "2024-02-29",
+        "checks": [
+          {
+            "control": "access-governance",
+            "state": "scope-mismatch",
+            "evidence": []
+          },
+          {
+            "control": "change-authorization",
+            "state": "reported-gap",
+            "evidence": [
+              {
+                "evidenceRef": "change-authorization.evidence",
+                "evidenceSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+              }
+            ]
+          },
+          {
+            "control": "audit-evidence",
+            "state": "not-assessed",
+            "evidence": [
+              {
+                "evidenceRef": "audit-evidence.evidence",
+                "evidenceSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+              }
+            ]
+          }
+        ],
+        "reviewState": "needs-resolution",
+        "humanDecisionRequired": true
+      }
+    },
+    {
+      "id": "current-disagreement",
+      "exitCode": 0,
+      "checklist": {
+        "scope": "synthetic-defensive-attestation-checklist",
+        "subject": {
+          "scopeId": "synthetic-project",
+          "revisionSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "asOf": "2024-02-29",
+        "checks": [
+          {
+            "control": "access-governance",
+            "state": "multiple-current-attestations",
+            "evidence": [
+              {
+                "evidenceRef": "access-governance.evidence",
+                "evidenceSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+              },
+              {
+                "evidenceRef": "conflicting-evidence",
+                "evidenceSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+              }
+            ]
+          },
+          {
+            "control": "change-authorization",
+            "state": "missing-evidence",
+            "evidence": []
+          },
+          {
+            "control": "audit-evidence",
+            "state": "missing-evidence",
+            "evidence": []
+          }
+        ],
+        "reviewState": "needs-resolution",
+        "humanDecisionRequired": true
+      }
+    },
+    {
+      "id": "not-synthetic",
+      "exitCode": 1,
+      "error": "S180_INPUT_INVALID"
+    },
+    {
+      "id": "impossible-date",
+      "exitCode": 1,
+      "error": "S180_INPUT_INVALID"
+    },
+    {
+      "id": "reverse-validity",
+      "exitCode": 1,
+      "error": "S180_INPUT_INVALID"
+    },
+    {
+      "id": "duplicate-reference",
+      "exitCode": 1,
+      "error": "S180_DUPLICATE_EVIDENCE_REFERENCE"
+    },
+    {
+      "id": "unrequested-input",
+      "exitCode": 1,
+      "error": "S180_INPUT_INVALID"
+    }
+  ]
+}

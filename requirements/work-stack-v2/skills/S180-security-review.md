@@ -1,0 +1,7 @@
+# S180 Security Review
+
+The [original Security Review contract](../../work-stack-v1/skills/S180-security-review.md) defines a reusable engineering review with evidence and a human decision. Candidate `work-security-review/security-review@0.1.0` implements an offline attestation-readiness checklist using synthetic inputs. It covers evidence for access governance, change authorization and audit evidence.
+
+Each attestation cites an evidence ID and SHA-256 and supplies a scope, revision, validity interval and recorded disposition. For each required control, the checklist distinguishes absent evidence, mismatched scope or revision, evidence outside its validity, multiple current attestations, a reported gap and a control that was not assessed. An eligible recorded disposition means its supplied evidence is ready for review. Every result leaves the decision to a human.
+
+The runner evaluates the supplied attestation fields and has no external dependencies. Test evidence uses only synthetic attestation records. The [reference and license record](../../../docs/testing/work-stack-effects-2026-10-01/cloud-20261130/s180-defensive-source/README.md) identifies exact public artifacts consulted without copying their implementations. Scope sufficiency, legal review, real source authorization, evidence authenticity, organizational role binding, independent evaluation and formal qualification remain open.
