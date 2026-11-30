@@ -1,0 +1,79 @@
+{
+  "stableId": "S014",
+  "version": "2.0.0",
+  "versionDigest": "sha256:71e688bcd9cbd3c321ff04bf31f3cbe24ed98a4c2a7315c4692c81efe5c958e3",
+  "scope": "developer-authored deterministic L2 execution; source authorization verified separately",
+  "independentReview": false,
+  "formalGateDecision": null,
+  "records": [
+    {
+      "id": "threshold-95-with-missing-irrelevant-block",
+      "exitCode": 0,
+      "artifactSha256": "1acb82142fc08240a0d3782c42e885fbd3ed506ebbe82200337fd882c6c90d40",
+      "output": {
+        "scope": "exact-text-criteria-only",
+        "artifactVersionId": "synthetic-document-v2",
+        "contentHash": "c9ba6d757161446ff38de078456251d8108dea61f1113cca0cc126a9adcd1b4a",
+        "reviewStandard": {
+          "standardId": "synthetic-standard",
+          "standardVersion": "v3"
+        },
+        "parseCoverage": 0.95,
+        "notReviewed": [
+          "block-19"
+        ],
+        "criteria": [
+          {
+            "criterionId": "signature",
+            "status": "met",
+            "anchor": {
+              "blockId": "block-0",
+              "quote": "reviewer signs"
+            }
+          },
+          {
+            "criterionId": "date",
+            "status": "not-met",
+            "anchor": {
+              "blockId": "block-0",
+              "quote": "",
+              "absenceNote": "Required exact text absent from the specified block."
+            }
+          }
+        ],
+        "status": "pending-review",
+        "sources": {
+          "projectId": "synthetic-project",
+          "document": {
+            "versionId": "synthetic-document-v2",
+            "sha256": "c9ba6d757161446ff38de078456251d8108dea61f1113cca0cc126a9adcd1b4a",
+            "artifactId": "doc"
+          },
+          "standard": {
+            "versionId": "v3",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "artifactId": "standard"
+          }
+        }
+      }
+    },
+    {
+      "id": "below-threshold",
+      "exitCode": 1,
+      "failure": "S014_PARSE_INSUFFICIENT",
+      "artifacts": 0
+    },
+    {
+      "id": "threshold-95-with-missing-required-anchor",
+      "exitCode": 1,
+      "failure": "S014_PARSE_INSUFFICIENT",
+      "artifacts": 0
+    },
+    {
+      "id": "document-digest-mismatch",
+      "exitCode": 1,
+      "failure": "S014_TARGET_DIGEST_MISMATCH",
+      "artifacts": 0
+    }
+  ]
+}
