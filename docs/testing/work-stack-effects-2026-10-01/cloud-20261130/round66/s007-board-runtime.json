@@ -1,0 +1,13 @@
+{
+  "scope": "HTTP trial-run runtime, controlled generator, real L2 process, PG and immutable ObjectStore; no G5 success or L1/network isolation claim",
+  "versionId": "skill-version-7dc0c5e4-654b-44d0-b668-115e6778e3ed",
+  "skillId": "skill-d576a76e-762c-4633-9e91-b4d50312e408",
+  "records": [
+    {
+      "versionId": "skill-version-7dc0c5e4-654b-44d0-b668-115e6778e3ed",
+      "status": 409,
+      "code": "WORK_EVAL_G5_NOT_PASSED",
+      "channel": "candidate"
+    }
+  ]
+}
