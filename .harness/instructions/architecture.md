@@ -5,7 +5,7 @@
 > 私有环境，禁止把业务逻辑绑死在单一云的专有原语上。
 >
 > 两篇配套文档：
-> - **产品域的上下文底座** → `docs/architecture/context-engine.md`（Artifact/Segment/Claim/ContextPack）
+> - **产品域的上下文底座** → `docs/modules/context-engine.md`（Artifact/Segment/Claim/ContextPack）
 > - **产品组织大脑 / 知识图谱的落地方案** → `docs/proposals/PROP-ORG-BRAIN-KG-001.md` + ADR-114（AGE）
 > - **harness 自己的元本体（平台大脑）** → `docs/architecture/knowledge-ontology.md`
 >   （developer/agent/feature/ADR，服务开发过程，**与产品域不共用表**）

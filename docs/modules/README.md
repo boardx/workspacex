@@ -26,3 +26,13 @@
 | [organization-data-export.md](organization-data-export.md) | 组织数据导出 |
 | [whiteboard-core.md](whiteboard-core.md) | 白板核心数据与操作 |
 | [whiteboard-storage.md](whiteboard-storage.md) | 白板存储与容量 |
+
+## 架构与平台运维
+
+| 文件 | 内容 |
+| --- | --- |
+| [deployment-cloud-provision.md](deployment-cloud-provision.md) | 云部署初始化与配置 |
+| [deployment-cloud-file-chain.md](deployment-cloud-file-chain.md) | 云部署文件链路与验收 |
+| [deployment-compose-release.md](deployment-compose-release.md) | 已有 Compose 主机的镜像替换 |
+| [ci-verification.md](ci-verification.md) | CI 检查和定时回归 |
+| [context-engine.md](context-engine.md) | Context Engine 架构 |

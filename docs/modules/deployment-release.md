@@ -18,3 +18,5 @@
 4. 从工作流 Summary 读取实际镜像标签，核对目标环境、源提交、镜像摘要及验收结果。按目标环境的备份、迁移、健康检查和失败恢复流程完成验收。
 
 分支规则来源于[项目约定](../../.harness/instructions/project/PROJECT.md)。工作流输入和部署条件见 [image-release.yml](../../.github/workflows/image-release.yml)，环境映射和标签生成见 [registry-images.py](../../scripts/registry-images.py)。
+
+独立的运维入口见 [云部署初始化](deployment-cloud-provision.md) 和 [已有 Compose 主机的镜像替换](deployment-compose-release.md)。合入前检查与定时回归见 [CI 验证](ci-verification.md)。
