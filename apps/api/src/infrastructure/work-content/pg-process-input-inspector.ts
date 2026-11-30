@@ -23,13 +23,14 @@ export class PgProcessInputInspector {
    const sources = verified.map((source, index) => ({
     ref: input.evidence[index]!.ref, declaredKind: input.evidence[index]!.kind, ...source,
    }));
-   const pilotFiles = input.mode === 'pilot_review' && input.pilotResults
+   const planInstanceRef = input.mode === 'pilot_review' ? input.planInstanceRef : undefined;
+   const pilotFiles = planInstanceRef && input.pilotResults
     ? await readProcessPilotEvidence(this.reader, toOrgId(org), user, projectId, input.pilotResults)
     : undefined;
    const actor = { orgId: toOrgId(org), userId: user, projectId };
    const pilotEvidence = [];
-   for (const row of pilotFiles ?? []) {
-    const coordinate = { processKey: input.processKey, pilotId: row.pilotId };
+   for (const row of pilotFiles && planInstanceRef ? pilotFiles : []) {
+    const coordinate = { processKey: input.processKey, planInstanceRef: planInstanceRef!, pilotId: row.pilotId };
     const metricCheck = row.metric
       ? await checkProcessPilotSeries(this.reader, actor, { ...coordinate, role: 'metric' }, row.metric)
       : null;

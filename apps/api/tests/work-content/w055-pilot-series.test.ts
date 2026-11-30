@@ -4,7 +4,7 @@ import { ProjectSourceVersionStale } from "../../src/application/work-content/pr
 import { toOrgId } from "../../src/domain/org-id";
 
 const actor = { orgId: toOrgId("synthetic"), userId: "author", projectId: "project" };
-const coordinate = { processKey: "process", pilotId: "pilot", role: "metric" as const };
+const coordinate = { processKey: "process", planInstanceRef: "plan", pilotId: "pilot", role: "metric" as const };
 const file = { versionId: "version", artifactId: "artifact", contentHash: "1".repeat(64), sizeBytes: 300 };
 const points = [{ at: "2026-02-01T01:00:00Z", value: 0 }, { at: "2026-02-01T02:00:00Z", value: -1 }];
 const payload = { kind: "w055-pilot-series-v1", ...coordinate, points };
@@ -20,8 +20,9 @@ it("reads current authorized bytes under the selected digest and returns only th
   });
 });
 
-it("rejects another pilot, wrong series role, repeated time and invalid structure", async () => {
+it("rejects another plan or pilot, wrong series role, repeated time and invalid structure", async () => {
   for (const candidate of [
+    { ...payload, planInstanceRef: "old-plan" }, { ...payload, planInstanceRef: undefined },
     { ...payload, pilotId: "other" }, { ...payload, role: "counter-metric" },
     { ...payload, points: [points[0], { ...points[1], at: "2026-02-01T02:00:00+01:00" }] },
     { ...payload, points: [{ ...points[0], value: "1" }] },

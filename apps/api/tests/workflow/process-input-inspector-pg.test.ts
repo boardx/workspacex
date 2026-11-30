@@ -35,3 +35,50 @@ it('native readonly source inspection distinguishes declared evidence gaps, reop
  expect(await counts()).toEqual(before);expect(before).toMatchObject({versions:2,workflows:0,tasks:0});
  if(process.env.WORK_STACK_EVIDENCE_FILE)await writeFile(process.env.WORK_STACK_EVIDENCE_FILE,JSON.stringify({scope:'R47 real PG/identity/file hash reads; synthetic uploads; no model/Skill/HTTP/browser/owner decision',database:process.env.WORKSPACEX_DB,first,second,before,after:await counts(),denied:['missing trigger','invalid timezone','duplicate exact source','pilot references absent','wrong version','same-org nonmember','foreign org','project member revoked']},null,2)+'\n');
 },60000);
+
+it('reopens pilot metric summaries using native authorized sources and rejects a revoked role', async () => {
+ await resetOrgs(ORG);
+ await seedOrg({orgId:ORG,projectId:PROJECT});
+ for(const user of [A,B]) await addOrgMember(ORG,user,'consultant',null);
+ await addProjectMember(ORG,PROJECT,A,'member',null,false);
+ const files={repo:new PgArtifactRepository(db),store:new FsObjectStore(root),ids:{next:()=>randomUUID()}};
+ const upload=async (title:string,role:string)=>materializeArtifact(files,{
+  orgId:toOrgId(ORG),projectId:PROJECT,source:'upload',title,actorId:A,
+  parts:{original:Buffer.from(JSON.stringify({
+   kind:'w055-pilot-series-v1',processKey:'intake',planInstanceRef:'unverified-plan',pilotId:'pilot-one',role,
+   points:[{at:'2026-02-01T01:00:00Z',value:0},{at:'2026-02-01T02:00:00Z',value:8}],
+  }))},
+ });
+ const metric=await upload('Fixture primary series','metric');
+ const counter=await upload('Fixture counter series','counter-metric');
+ const base={
+  mode:'pilot_review',processKey:'intake',processName:'Synthetic intake',processOwnerRole:'not-verified',
+  policyRef:'not-resolved',planInstanceRef:'unverified-plan',locale:'en-US',timeZone:'UTC',
+  pilotResults:[{pilotId:'pilot-one',metricSeriesRef:`artifact-version:${metric.versionId}`,
+   counterMetricSeriesRef:`artifact-version:${counter.versionId}`}],
+ };
+ const service=new PgProcessInputInspector(db,files.store);
+ const inspected=await service.inspect(ORG,A,base,PROJECT,{requireCurrentSources:true});
+ expect(inspected).toMatchObject({
+  pilotEvidence:[{pilotId:'pilot-one',metric:{versionId:metric.versionId,contentHash:metric.contentHash},
+   counterMetric:{versionId:counter.versionId,contentHash:counter.contentHash},
+   metricCheck:{status:'shape-verified',pointCount:2},counterMetricCheck:{status:'shape-verified',pointCount:2}}],
+  ownerBindingVerified:false,observationVerified:false,workflowReady:false,writes:false,
+ });
+ expect(await new PgProcessInputInspector(db,new FsObjectStore(root)).inspect(ORG,A,base,PROJECT)).toEqual(inspected);
+ expect(inspected.issues).toContain('PLAN_AND_METRIC_REFERENCES_REQUIRE_SEPARATE_RESOLVERS');
+ expect(JSON.stringify(inspected)).not.toContain('"points"');
+ const wrongPlan=await service.inspect(ORG,A,{...base,planInstanceRef:'another-plan'},PROJECT);
+ expect(wrongPlan.pilotEvidence?.[0]?.metricCheck).toEqual({status:'invalid-series',pointCount:null});
+ const wrongPilot=await service.inspect(ORG,A,{
+  ...base,pilotResults:[{...base.pilotResults[0],pilotId:'other'}],
+ },PROJECT);
+ expect(wrongPilot.pilotEvidence?.[0]?.metricCheck).toEqual({status:'invalid-series',pointCount:null});
+ await expect(service.inspect(ORG,B,base,PROJECT)).rejects.toThrow('PROCESS_INPUT_UNAVAILABLE');
+ await asApp(ORG,c=>c.query('DELETE FROM project_memberships WHERE org_id=$1 AND project_id=$2 AND user_id=$3',[ORG,PROJECT,A]));
+ await expect(service.inspect(ORG,A,base,PROJECT)).rejects.toThrow('PROCESS_INPUT_UNAVAILABLE');
+ if(process.env.W055_PILOT_EVIDENCE_FILE)await writeFile(process.env.W055_PILOT_EVIDENCE_FILE,JSON.stringify({
+  scope:'isolated native PostgreSQL and object-store reread, no HTTP/browser/H4 approval',
+  inspected,wrongPlan,wrongPilot,refusals:['nonmember','revoked project member'],
+ },null,2)+'\n');
+},60000);
