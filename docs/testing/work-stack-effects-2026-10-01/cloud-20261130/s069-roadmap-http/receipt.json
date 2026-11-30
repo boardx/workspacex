@@ -1,0 +1,60 @@
+{
+  "id": "tr_d0b7986b-5972-4bc1-b6fd-68af24e09889",
+  "staleId": "tr_e8ca511d-b451-446c-8f00-3f7ef41d8d7c",
+  "versionId": "skill-version-05015f1e-065c-4ff8-b8cd-316280ecd7c9",
+  "methodDigest": "02a9a9eb2f7c1b39bce3474ec5177c4d876a9969fb3c77f2a02ad18bc9ad18c2",
+  "deniedSubmit": {
+    "memberWithoutProject": 404,
+    "wrongProject": 404,
+    "wrongDigest": 404,
+    "selfReported": 404
+  },
+  "source": {
+    "artifactId": "ab261890-ed0c-499b-82f4-0b764dc16e71",
+    "versionId": "76bd209c-2361-484a-8a7c-ecf3c7761571",
+    "sha256": "cd6886633e8ed2c4603657758ba0a75bae365071db0ad09220f92dc8762ce380"
+  },
+  "draft": {
+    "mode": "synthetic-roadmap-dependency-preflight",
+    "placements": [
+      {
+        "itemId": "feature",
+        "outcomeId": "reduces-rework",
+        "requestedHorizon": "now",
+        "effectiveHorizon": "next",
+        "waitingForAcknowledgement": []
+      },
+      {
+        "itemId": "data",
+        "outcomeId": "reduces-rework",
+        "requestedHorizon": "next",
+        "effectiveHorizon": "next",
+        "waitingForAcknowledgement": []
+      }
+    ],
+    "adjustments": [
+      {
+        "itemId": "feature",
+        "from": "now",
+        "to": "next",
+        "reason": "dependency-later",
+        "dependencyIds": [
+          "data"
+        ]
+      }
+    ],
+    "planStatus": "not-committed"
+  },
+  "persistedSha256": "a65bcea36b119845a0b4292a91b5bae28d0dc88c68b6d6015535fc50b466b06e",
+  "artifactReadback": "authorized-w032-domain-reader",
+  "readbackStatus": 200,
+  "deniedReadback": {
+    "otherMember": 404,
+    "otherOrg": 404,
+    "stalePriorSource": "unavailable"
+  },
+  "staleStatus": "failed",
+  "staleArtifacts": 0,
+  "sandboxCalls": 2,
+  "modelCalls": 0
+}
