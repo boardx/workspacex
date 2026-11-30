@@ -260,6 +260,8 @@ it("reports authorized W002 checkpoint progress through the existing private too
   const { service, actor, requestedSnapshot } = progressAccess(f);
   const read = () => service.taskGatesDraft(actor, { progress: checkpoint }, true);
   expect(await read()).toEqual({ status: "progress", stage: "notes", state: "queued" });
+  const readDraft = () => service.taskGatesDraft(actor, { progress: { ...checkpoint, includeDraft: true } }, true);
+  expect(await readDraft()).toEqual({ status: "progress", stage: "notes", state: "queued" });
   expect(f.kick).toHaveBeenCalledTimes(1);
   expect(f.rows.size).toBe(1);
 
@@ -274,9 +276,16 @@ it("reports authorized W002 checkpoint progress through the existing private too
   const { meetingReceipt } = JSON.parse(f.rows.get(queued.trialRunId)!.sampleInput);
   const bytes = f.complete(queued.trialRunId, "task-gates-draft.json", prepare({ meetingReceipt, notes: parsedNotes }));
   expect(await read()).toEqual({ status: "progress", stage: "gates", state: "pending-human-review" });
-  expect(await service.taskGatesDraft(actor, {
+  const exact = await service.taskGatesDraft(actor, {
     trialRunId: queued.trialRunId, versionId: gatesVersionId, expectedSha256: hash(bytes),
-  }, true)).toMatchObject({ status: "read" });
+  }, true);
+  expect(exact).toMatchObject({ status: "read", draft: { status: "pending-human-review", meetingReceipt } });
+  expect(await readDraft()).toEqual(exact);
+  expect(await service.taskGatesDraft({ ...actor, userId: "another-member" }, {
+    progress: { ...checkpoint, includeDraft: true },
+  }, true)).toEqual({ status: "unavailable" });
+  f.readCurrentBytes.mockRejectedValueOnce(new Error("source changed"));
+  expect(await readDraft()).toEqual({ status: "unavailable" });
   expect(f.enqueue).toHaveBeenCalledTimes(2);
   expect(f.kick).toHaveBeenCalledTimes(2);
   expect(requestedSnapshot).toHaveBeenCalledWith({

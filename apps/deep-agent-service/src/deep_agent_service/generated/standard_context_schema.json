@@ -558,6 +558,10 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 80
+                      },
+                      "includeDraft": {
+                        "type": "boolean",
+                        "description": "When the exact checkpoint is ready, return its authorized saved draft instead of progress only."
                       }
                     },
                     "required": [
@@ -3314,6 +3318,10 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 80
+              },
+              "includeDraft": {
+                "type": "boolean",
+                "description": "When the exact checkpoint is ready, return its authorized saved draft instead of progress only."
               }
             },
             "required": [

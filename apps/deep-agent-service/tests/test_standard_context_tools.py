@@ -103,5 +103,9 @@ def test_w002_private_progress_and_legacy_receipt_use_the_same_read_tool(monkeyp
     for invalid in [{**progress, **receipt}, {}, {"progress": {**progress["progress"], "orgId": "another"}}]:
         with pytest.raises(web.StandardContextError):
             asyncio.run(web._invoke("wx_task_gates_draft_read", invalid, runtime()))
-    assert [row["toolArgs"] for row in seen] == [progress, receipt]
+    with_draft = {"progress": {**progress["progress"], "includeDraft": True}}
+    assert asyncio.run(web._invoke("wx_task_gates_draft_read", with_draft, runtime())) == {
+        "status": "progress", "stage": "gates", "state": "not-queued",
+    }
+    assert [row["toolArgs"] for row in seen] == [progress, receipt, with_draft]
     assert all(row["toolCallId"] == "actual-call" and row["orgId"] == "org" for row in seen)

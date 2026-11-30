@@ -32,6 +32,7 @@ export const TaskGatesDraftReadOutput = z.discriminatedUnion("status", [
 export const W002TrialProgressInput = z.object({
   requestId: z.string().uuid(),
   notesTrialId: TaskGatesDraftReadInput.shape.trialRunId,
+  includeDraft: z.boolean().optional().describe("When the exact checkpoint is ready, return its authorized saved draft instead of progress only."),
 }).strict();
 /** The model-facing tool declaration stays an object for provider compatibility. */
 export const TaskGatesPrivateChatModelInput = TaskGatesDraftReadInput.partial().extend({
