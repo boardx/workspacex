@@ -571,8 +571,8 @@ it("admits only the current successful tool output proven by its mounted Skill p
   const offloaded = "```run_script\n// complete offloaded artifact\n```";
   const preview = (id: string, path: string) =>
     `Tool result too large, the result of this tool call ${id} was saved in the filesystem at this path: ${path}\n\nPreview only`;
-  const attest = (output: string, turnId = turn) => ({ wsx_skill_output: {
-    skill: skill.stableName, version_id: skill.versionId, turn_id: turnId, content_sha256: digest(content),
+  const attest = (id: string, output: string, turnId = turn) => ({ wsx_skill_output: {
+    skill: skill.stableName, version_id: skill.versionId, turn_id: turnId, tool_call_id: id, content_sha256: digest(content),
     output_sha256: digest(output), package_sha256: digest(canonicalSkillPackageManifest(skill.package.files)),
   } });
   const call = (id: string, name = "call_skill") => ({
@@ -583,18 +583,19 @@ it("admits only the current successful tool output proven by its mounted Skill p
   });
   const messages = [
     { type: "human", id: "wsx-turn:old-run:user", content: "Historical request" },
-    call("old"), tool("old", old, attest(old, "wsx-turn:old-run:user")),
+    call("old"), tool("old", old, attest("old", old, "wsx-turn:old-run:user")),
     { type: "human", id: turn, content: "Current request" },
-    call("foreign", "retrieve"), tool("foreign", old, attest(old)),
-    call("failed"), tool("failed", old, attest(old), "error"),
+    call("foreign", "retrieve"), tool("foreign", old, attest("foreign", old)),
+    call("failed"), tool("failed", old, attest("failed", old), "error"),
     call("unproven"), tool("unproven", old, null),
-    call("different-output"), tool("different-output", old, attest(current)),
-    call("current"), tool("current", current, attest(current)),
-    call("offloaded.1"), tool("offloaded.1", preview("offloaded.1", "/large_tool_results/offloaded_1"), attest(offloaded)),
-    call("tampered"), tool("tampered", preview("tampered", "/large_tool_results/tampered"), attest(offloaded)),
-    call("wrong-slot"), tool("wrong-slot", preview("wrong-slot", "/large_tool_results/offloaded_1"), attest(offloaded)),
-    call("wrong-encoding"), tool("wrong-encoding", preview("wrong-encoding", "/large_tool_results/wrong-encoding"), attest(offloaded)),
-    call("oversized"), tool("oversized", preview("oversized", "/large_tool_results/oversized"), attest(offloaded)),
+    call("different-output"), tool("different-output", old, attest("different-output", current)),
+    call("current"), tool("current", current, attest("current", current)),
+    call("relabeled"), tool("relabeled", current, attest("current", current)),
+    call("offloaded.1"), tool("offloaded.1", preview("offloaded.1", "/large_tool_results/offloaded_1"), attest("offloaded.1", offloaded)),
+    call("tampered"), tool("tampered", preview("tampered", "/large_tool_results/tampered"), attest("tampered", offloaded)),
+    call("wrong-slot"), tool("wrong-slot", preview("wrong-slot", "/large_tool_results/offloaded_1"), attest("wrong-slot", offloaded)),
+    call("wrong-encoding"), tool("wrong-encoding", preview("wrong-encoding", "/large_tool_results/wrong-encoding"), attest("wrong-encoding", offloaded)),
+    call("oversized"), tool("oversized", preview("oversized", "/large_tool_results/oversized"), attest("oversized", offloaded)),
     { type: "ai", content: "Current artifact ready." },
   ];
   const input = { modelProvider: DEEP_AGENT_PROVIDER_NAME, modelId: "m1", system: "s", user: "u", runId: "current-run", skills: [skill] };

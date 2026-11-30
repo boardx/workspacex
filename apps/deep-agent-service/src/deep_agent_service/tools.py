@@ -237,13 +237,14 @@ def _mounted_package_digest(skill: OrgSkill, markdown_digest: str) -> str | None
         return None
 
 
-def _pinned_skill_receipt(skill: OrgSkill, turn_id: str | None, output: str) -> dict | None:
+def _pinned_skill_receipt(skill: OrgSkill, turn_id: str | None, tool_call_id: str, output: str) -> dict | None:
     version_id = skill.get("version_id")
-    if not turn_id or not isinstance(version_id, str) or not version_id:
+    if not turn_id or not tool_call_id or not isinstance(version_id, str) or not version_id:
         return None
     markdown_digest = sha256(skill["content"].encode("utf-8")).hexdigest()
     receipt = {
         "turn_id": turn_id,
+        "tool_call_id": tool_call_id,
         "skill": skill["stable_name"],
         "version_id": version_id,
         "content_sha256": markdown_digest,
@@ -284,9 +285,9 @@ def _read_skill_predecessor(
             or len(output.encode("utf-8")) > _MAX_PREDECESSOR_BYTES or _EXECUTABLE_PREDECESSOR_FENCE.search(output)):
         return None
     matches = [skill for skill in skills if skill["stable_name"] == receipt.get("skill")]
-    if len(matches) != 1 or receipt != _pinned_skill_receipt(matches[0], turn_id, output):
+    if len(matches) != 1 or receipt != _pinned_skill_receipt(matches[0], turn_id, predecessor_id, output):
         return None
-    return {"tool_call_id": predecessor_id, **receipt, "output": output}
+    return {**receipt, "output": output}
 
 
 def _current_skill_turn(config: RunnableConfig, messages: list | None) -> tuple[str | None, list]:
@@ -797,7 +798,7 @@ def build_tools(model: BaseChatModel, *, interactions_only: bool = False) -> lis
             if text == "":
                 raise ValueError("skill tool call returned empty content")
             artifact = {}
-            receipt = _pinned_skill_receipt(skill, turn_id, text)
+            receipt = _pinned_skill_receipt(skill, turn_id, tool_call_id, text)
             if receipt is not None:
                 artifact[_SKILL_OUTPUT_RECEIPT] = receipt
                 if predecessor is not None:

@@ -562,7 +562,7 @@ function collectPinnedTurnScriptCandidates(
     const matching = skills.filter(skill => skill.stableName === proof.skill);
     const [skill] = matching;
     if (matching.length !== 1 || !skill?.package || skill.package.versionId !== skill.versionId ||
-        proof.turn_id !== turnId || proof.version_id !== skill.versionId ||
+        proof.turn_id !== turnId || proof.tool_call_id !== id || proof.version_id !== skill.versionId ||
         proof.content_sha256 !== createHash("sha256").update(skill.content).digest("hex")) continue;
     const candidate = pinnedToolCandidateText(message.content, id, files);
     if (candidate === undefined || proof.output_sha256 !== createHash("sha256").update(candidate).digest("hex")) continue;
