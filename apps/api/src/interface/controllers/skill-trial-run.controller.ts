@@ -1,3 +1,4 @@
+import { isS162SourceTrial, prepareBoundS162Trial } from "../../application/skill/prepare-s162-kpi-design-trial";
 import { isExactEscalationRoutingCandidate, prepareEscalationRoutingTrial } from "../../application/skill/prepare-escalation-routing-trial";
 import { isExactS068PrioritizationCandidate, prepareBoundS068Trial } from "../../application/skill/prepare-s068-prioritization-trial";
 import { isExactRenewalTrackingCandidate, prepareRenewalTrackingTrial } from "../../application/skill/prepare-renewal-tracking-trial";
@@ -171,6 +172,10 @@ export class SkillTrialRunController {
         }
         if (skill && isExactS029OpportunityDraftCandidate(skill) &&
             !await prepareBoundS029Trial(this.syntheticTrialProject, this.projectSources, { orgId, userId: principal.userId }, skill, sampleInput)) {
+          throw new NotFoundException();
+        }
+        if (skill && isS162SourceTrial(skill, sampleInput) &&
+            !await prepareBoundS162Trial(this.syntheticTrialProject, this.projectSources, { orgId, userId: principal.userId }, skill, sampleInput)) {
           throw new NotFoundException();
         }
         if (skill && isExactS068PrioritizationCandidate(skill) &&
