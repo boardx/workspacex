@@ -4,6 +4,9 @@ import { DecisionFramingInput } from "@repo/contracts/decision-framing-preview";
 import { inspect, ProcessInspectionChatInput } from "@repo/contracts/process-input-inspection";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { ARTIFACT_REPOSITORY, OBJECT_STORE, type ArtifactRepository, type ObjectStore } from "../../src/application/artifact/ports";
+import { DATABASE_PORT, type DatabasePort } from "../../src/application/ports/database.port";
+import { PgProjectSourceReader } from "../../src/infrastructure/work-content/pg-project-source-reader";
+import { verifyProjectQuote } from "../../src/application/work-content/verify-project-quote";
 import { STANDARD_CONTEXT_SERVICE, type StandardContextService } from "../../src/application/agent-run/standard-context-tools";
 import { materializeArtifact } from "../../src/application/artifact/materialize-artifact";
 import { toOrgId } from "../../src/domain/org-id";
@@ -53,9 +56,11 @@ it("returns a real project source inspection and rejects an unauthorized or diff
     orgId, projectId: project, actorId: actor, source: "upload",
     title: "Synthetic process policy", parts: { original: Buffer.from("Review the item, then archive it.") },
   });
+  const prefix = "合成记录：";
+  const quote = "Review: 09:00.";
   const observation = await materializeArtifact(files, {
     orgId, projectId: project, actorId: actor, source: "upload",
-    title: "Synthetic declared event log", parts: { original: Buffer.from("Review: 09:00. Archive: 09:20.") },
+    title: "Synthetic declared event log", parts: { original: Buffer.from(`${prefix}${quote} Archive: 09:20.`) },
   });
   const payload = {
     mode: "diagnose_and_plan", processKey: "review", processName: "Review",
@@ -152,6 +157,29 @@ it("returns a real project source inspection and rejects an unauthorized or diff
   };
   for (const denial of Object.values(decisionDenials)) expect(denial).toEqual({ status: "unavailable" });
 
+  const reader = new PgProjectSourceReader(app.get<DatabasePort>(DATABASE_PORT), files.store);
+  const citation = {
+    claim: { claimId: "claim-review-time", text: "The synthetic record gives a review time of 09:00." },
+    evidenceId: "evidence-event",
+    versionId: observation.versionId, expectedSha256: observation.contentHash, quote,
+    anchor: {
+      kind: "utf8-byte-range", start: Buffer.byteLength(prefix), end: Buffer.byteLength(prefix + quote),
+    },
+  };
+  const verifiedQuote = await verifyProjectQuote(reader, context, citation);
+  expect(verifiedQuote).toEqual({
+    status: "verified-verbatim", claimId: citation.claim.claimId, evidenceId: citation.evidenceId,
+    source: { versionId: observation.versionId, contentHash: observation.contentHash, anchor: citation.anchor },
+  });
+  const changedQuote = await verifyProjectQuote(reader, context, { ...citation, quote: "Review: 09:01." });
+  expect(changedQuote).toEqual({ status: "quote-not-found" });
+  const wrongAnchor = await verifyProjectQuote(reader, context, {
+    ...citation, anchor: { ...citation.anchor, start: prefix.length },
+  });
+  expect(wrongAnchor).toEqual({ status: "quote-not-found" });
+  const quoteDenied = await verifyProjectQuote(reader, { ...context, userId: outsider }, citation);
+  expect(quoteDenied).toEqual({ status: "unavailable" });
+
   const newer = await materializeArtifact(files, {
     orgId, projectId: project, actorId: actor, source: "upload", artifactId: observation.artifactId,
     title: "Synthetic declared event log", parts: { original: Buffer.from("Review: 10:00. Archive: 10:25.") },
@@ -172,13 +200,16 @@ it("returns a real project source inspection and rejects an unauthorized or diff
   expect(currentDecision).toMatchObject({ status: "draft", draft: {
     evidenceReviewed: false, evidence: { refs: [{ versionId: newer.versionId, sha256: newer.contentHash }] },
   } });
+  const staleQuote = await verifyProjectQuote(reader, context, citation);
+  expect(staleQuote).toEqual({ status: "stale" });
   const afterRevision = await counts();
   expect(afterRevision).toEqual({ versions: 3, workflows: 0, tasks: 0 });
 
-  const evidence = process.env.WORK_STACK_R76_EVIDENCE ?? process.env.WORK_STACK_R74_EVIDENCE ?? process.env.WORK_STACK_R72_EVIDENCE;
+  const evidence = process.env.WORK_STACK_R77_EVIDENCE ?? process.env.WORK_STACK_R76_EVIDENCE ?? process.env.WORK_STACK_R74_EVIDENCE ?? process.env.WORK_STACK_R72_EVIDENCE;
   if (evidence) {
     await writeFile(evidence, JSON.stringify({
       result, withObservation, denials, before, after, missing, complete, stale, refreshed, afterRevision, decisionDraft, decisionDenials, staleDecision, currentDecision,
+      verifiedQuote, changedQuote, wrongAnchor, quoteDenied, staleQuote,
     }, null, 2) + "\n");
   }
 }, 60_000);
