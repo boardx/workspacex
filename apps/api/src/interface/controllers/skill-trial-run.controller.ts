@@ -1,3 +1,4 @@
+import { isExactSystemDesignSourceCandidate, prepareSystemDesignTrial } from "../../application/skill/prepare-system-design-trial";
 import { isExactRegulatoryMonitoringCandidate, prepareRegulatoryMonitoringTrial } from "../../application/skill/prepare-regulatory-monitoring-trial";
 import { isExactArchitectureDesignSourceCandidate, prepareArchitectureDesignTrial } from "../../application/skill/prepare-architecture-design-trial";
 import { isExactDataStoryEvidenceCandidate, prepareDataStoryEvidenceTrial } from "../../application/skill/prepare-data-story-evidence-trial";
@@ -228,6 +229,10 @@ export class SkillTrialRunController {
           { sources: this.projectSources, store: this.store, runs: this.runs, objects: this.objects },
           { orgId, userId: principal.userId }, body.sampleInput,
         )) throw new NotFoundException();
+        if (skill && isExactSystemDesignSourceCandidate(skill) &&
+            !await prepareSystemDesignTrial(this.projectSources, { orgId, userId: principal.userId }, body.sampleInput)) {
+          throw new NotFoundException();
+        }
         if (skill && isExactVarianceAnalysisSourceCandidate(skill) &&
             !await prepareVarianceAnalysisTrial(this.projectSources, { orgId, userId: principal.userId }, body.sampleInput)) {
           throw new NotFoundException();

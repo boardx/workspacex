@@ -1,3 +1,4 @@
+import { isExactSystemDesignSourceCandidate, prepareSystemDesignTrial, systemDesignTrialScript } from "./prepare-system-design-trial";
 import { isExactRegulatoryMonitoringCandidate, prepareRegulatoryMonitoringTrial, regulatoryMonitoringTrialScript } from "./prepare-regulatory-monitoring-trial";
 import { architectureDesignTrialScript, isExactArchitectureDesignSourceCandidate, prepareArchitectureDesignTrial } from "./prepare-architecture-design-trial";
 import { dataStoryEvidenceTrialScript, isExactDataStoryEvidenceCandidate, prepareDataStoryEvidenceTrial } from "./prepare-data-story-evidence-trial";
@@ -267,7 +268,8 @@ async function runOnce(
   const metricDefinitionCandidate = isExactMetricDefinitionSourceCandidate(skill);
   const architectureDesignCandidate = isExactArchitectureDesignSourceCandidate(skill);
   const dataStoryEvidenceCandidate = isExactDataStoryEvidenceCandidate(skill);
-  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || knowledgeCaptureCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate || dashboardDesignCandidate || metricDefinitionCandidate || dpaReviewCandidate || legalResearchCandidate || architectureDesignCandidate || dataStoryEvidenceCandidate || regulatoryMonitoringCandidate;
+  const systemDesignCandidate = isExactSystemDesignSourceCandidate(skill);
+  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || knowledgeCaptureCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate || dashboardDesignCandidate || metricDefinitionCandidate || dpaReviewCandidate || legalResearchCandidate || architectureDesignCandidate || dataStoryEvidenceCandidate || regulatoryMonitoringCandidate || systemDesignCandidate;
   const actor = { orgId, userId: run.actorId };
   let auditEvidenceInput: Awaited<ReturnType<typeof prepareAuditEvidenceTrial>> = null;
   let captureInput: Awaited<ReturnType<typeof prepareSyntheticKnowledgeCaptureTrial>> = null;
@@ -410,6 +412,10 @@ async function runOnce(
     if (sources && regulatoryMonitoringCandidate) {
       const input = await prepareRegulatoryMonitoringTrial(deps.syntheticTrialProject, sources, actor, run.sampleInput);
       if (input) return regulatoryMonitoringTrialScript(input);
+    }
+    if (sources && systemDesignCandidate) {
+      const input = await prepareSystemDesignTrial(sources, actor, run.sampleInput);
+      if (input) return systemDesignTrialScript(input);
     }
     throw new TerminalFailure("DEPENDENCY_UNAVAILABLE", "Project evidence unavailable or stale", 0);
   };

@@ -1,0 +1,34 @@
+TAP version 13
+# Subtest: uses the exact current source and preserves interface traceability in the draft
+ok 1 - uses the exact current source and preserves interface traceability in the draft
+  ---
+  duration_ms: 141.527767
+  type: 'test'
+  ...
+# Subtest: rejects wrong project, actor, version or digest and caller-provided mappings
+ok 2 - rejects wrong project, actor, version or digest and caller-provided mappings
+  ---
+  duration_ms: 1.178457
+  type: 'test'
+  ...
+# Subtest: rejects unreadable, stale, invalid-schema and tampered stored bytes
+ok 3 - rejects unreadable, stale, invalid-schema and tampered stored bytes
+  ---
+  duration_ms: 0.851091
+  type: 'test'
+  ...
+# Subtest: exact registered S174 writes only after revalidation, with stale execution terminal
+ok 4 - exact registered S174 writes only after revalidation, with stale execution terminal
+  ---
+  duration_ms: 116.650779
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1167.011189
