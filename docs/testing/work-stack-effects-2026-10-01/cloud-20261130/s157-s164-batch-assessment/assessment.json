@@ -1,0 +1,131 @@
+{
+  "scope": "repository-only exact archived developer suite and source gate inspection",
+  "developer": {
+    "executed": false,
+    "reason": "source inventory only; existing developer runs remain separate"
+  },
+  "subjects": [
+    {
+      "stableId": "S157",
+      "stableName": "data-exploration",
+      "version": "1.0.1",
+      "packId": "work-data-profile",
+      "packVersion": "0.1.0",
+      "test": "tests/work-content/s157-profile-source-worker.test.ts",
+      "archivePath": "skills/starter-packs/work-data-profile/0.1.0.json",
+      "packDigest": "697463fe49f5a29c9b55598397ab2c91f59581f2b64aeca318a9e32c5def5a22",
+      "importedContentDigest": "15c53f49438b3eaa9ed4fe8f1ea42ca9bf931fa01657f0fba216450077668cc1",
+      "runtimeBytesDigest": "15c53f49438b3eaa9ed4fe8f1ea42ca9bf931fa01657f0fba216450077668cc1",
+      "sourceResults": [
+        {
+          "path": "skills/work-data-profile-candidate/data-exploration/SKILL.md",
+          "digest": "sha256:15c53f49438b3eaa9ed4fe8f1ea42ca9bf931fa01657f0fba216450077668cc1",
+          "matchesImportedContent": true,
+          "gates": [
+            {
+              "gate": "G0",
+              "outcome": "pass",
+              "reasonCode": "OK",
+              "reason": "stableId S157 unique, listed, 1 entity doc"
+            },
+            {
+              "gate": "G1",
+              "outcome": "pass",
+              "reasonCode": "OK",
+              "reason": "1 provenance entries complete, licenses allowed"
+            },
+            {
+              "gate": "G2",
+              "outcome": "pass",
+              "reasonCode": "OK",
+              "reason": "schemas valid; 0 case inputs/outputs conform"
+            },
+            {
+              "gate": "G3",
+              "outcome": "fail",
+              "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING",
+              "reason": "no valid suite: permission-denial / prompt-injection coverage cannot be shown (E7)"
+            },
+            {
+              "gate": "G4",
+              "outcome": "fail",
+              "reasonCode": "NO_SUITE",
+              "reason": "evals/work-stack/S157/suite.json not found (E1)"
+            },
+            {
+              "gate": "G5",
+              "outcome": "fail",
+              "reasonCode": "PRIOR_GATE_FAILED",
+              "reason": "G0–G4 not all passed"
+            }
+          ],
+          "evidenceReportPath": null
+        }
+      ],
+      "sourceGateMatchesArchive": true,
+      "formalQualificationWritten": false
+    },
+    {
+      "stableId": "S164",
+      "stableName": "data-visualization",
+      "version": "1.1.0",
+      "packId": "data-workflows",
+      "packVersion": "1.1.0",
+      "test": "tests/work-content/s164-authorized-chart-worker.test.ts",
+      "archivePath": "skills/starter-packs/data-workflows/1.1.0.json",
+      "packDigest": "b44dc7689ad11c55cf2c530f10c39c09ee3be756cfd8612c2507b62ddc219215",
+      "importedContentDigest": "642b82f625bf638b599c25cb4ec9766794e15fd10d078a62b54be077fc23b59f",
+      "runtimeBytesDigest": "0d9d4bfcb0e243e5440512be275378f57aa561c7aef0739ba7b84db73160c54a",
+      "sourceResults": [
+        {
+          "path": "skills/data-workflows/data-visualization/versions/1.1.0/SKILL.md",
+          "digest": "sha256:214ae22e5dde9f1b0d529b1ce0ba04cd84ff4a0079208750cb17ff7119a13cd1",
+          "matchesImportedContent": false,
+          "gates": [
+            {
+              "gate": "G0",
+              "outcome": "fail",
+              "reasonCode": "STABLE_ID_MISMATCH",
+              "reason": "stableId S164 also declared by skills/work-research/data-visualization-report/SKILL.md"
+            },
+            {
+              "gate": "G1",
+              "outcome": "pass",
+              "reasonCode": "OK",
+              "reason": "1 provenance entries complete, licenses allowed"
+            },
+            {
+              "gate": "G2",
+              "outcome": "pass",
+              "reasonCode": "OK",
+              "reason": "schemas valid; 0 case inputs/outputs conform"
+            },
+            {
+              "gate": "G3",
+              "outcome": "fail",
+              "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING",
+              "reason": "no valid suite: permission-denial / prompt-injection coverage cannot be shown (E7)"
+            },
+            {
+              "gate": "G4",
+              "outcome": "fail",
+              "reasonCode": "NO_SUITE",
+              "reason": "evals/work-stack/S164/suite.json not found (E1)"
+            },
+            {
+              "gate": "G5",
+              "outcome": "fail",
+              "reasonCode": "PRIOR_GATE_FAILED",
+              "reason": "G0–G4 not all passed"
+            }
+          ],
+          "evidenceReportPath": null
+        }
+      ],
+      "sourceGateMatchesArchive": false,
+      "formalQualificationWritten": false
+    }
+  ],
+  "tenantAdmissionChecked": false,
+  "formalPassesGranted": 0
+}
