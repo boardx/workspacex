@@ -61,6 +61,7 @@ export async function getContentInstanceOutput(
     // Consume the very same immutable byte snapshot whose hash was checked above.
     // Re-reading storage here would permit changed provenance after verification.
     const provenance=JSON.parse(Buffer.from(verifiedProvenance!).toString('utf8'));
+    if(provenance.workflowId!=='W029'||provenance.instanceId!==instanceId||provenance.prdDigest!==output.digest)throw new MaterializationFailedError('PRD immutable provenance does not match approved structured output');
     if(provenance.canonicalQuestions!==undefined)canonicalQuestions=Q.BoundRecord.parse({reference:{artifactId:file.artifactId,versionId:file.versionId,contentHash:file.contentHash},record:provenance.canonicalQuestions});
   }
   return workContent.operations.getInstanceOutput.out.parse({

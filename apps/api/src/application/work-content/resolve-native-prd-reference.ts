@@ -1,4 +1,7 @@
 import {z} from 'zod';
+import {prdArtifactDigest} from '../../domain/work-content/prd-artifact';
+import {renderPrdMarkdown} from './prd-publication';
+import {appendPrdQuestions} from './prd-question-publication';
 import {getContentInstanceOutput,type GetContentInstanceOutputDeps} from './get-content-instance-output';
 
 const Reference=z.object({documentId:z.string().min(1).max(160),versionId:z.string().min(1).max(160)}).strict();
@@ -20,6 +23,10 @@ export async function resolveNativePrdReference(deps:GetContentInstanceOutputDep
  try{
   const saved=await getContentInstanceOutput(deps,orgId,userId,ref.documentId);
   if(saved.instanceId!==ref.documentId||saved.output?.kind!=='prd'||!saved.file||saved.file.versionId!==ref.versionId)throw new NativePrdReferenceUnavailableError();
+  const prd=saved.output;
+  const baseMarkdown=renderPrdMarkdown(prd);
+  const markdown=saved.canonicalQuestions?appendPrdQuestions(baseMarkdown,saved.canonicalQuestions.record.questions):baseMarkdown;
+  if(prdArtifactDigest(prd)!==prd.digest||markdown!==saved.file.markdown)throw new NativePrdReferenceUnavailableError();
   return {
    reference:ref,
    nativeFormat:'W029_NATIVE_PRD_NOT_S067_1_1' as const,

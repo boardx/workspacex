@@ -19,6 +19,12 @@ import { z } from "zod";
 
 export type PrdArtifactT = z.infer<typeof PrdArtifact>;
 
+/** Hash the canonical structured content independently of the supplied digest. */
+export function prdArtifactDigest(body: Omit<PrdArtifactT, "digest">): string {
+  const { kind, title, problem, requirements, metrics } = body;
+  return createHash("sha256").update(JSON.stringify({ kind, title, problem, requirements, metrics })).digest("hex");
+}
+
 export interface PrdStageOutputs {
   /** S064：问题框定。 */
   frame: { problemStatement: string; evidenceRefs: string[]; confidence: "low" | "medium" | "high" };
@@ -57,7 +63,7 @@ export function assemblePrdArtifact(outputs: PrdStageOutputs): PrdArtifactT {
     requirements,
     metrics: outputs.metrics.map((m) => ({ name: m.name, definition: m.definition })),
   };
-  const digest = createHash("sha256").update(JSON.stringify(body)).digest("hex");
+  const digest = prdArtifactDigest(body);
   const parsed = PrdArtifact.safeParse({ ...body, digest });
   if (!parsed.success) throw new PrdAssemblyError(parsed.error.issues[0]?.path.join(".") || "prd");
   return parsed.data;

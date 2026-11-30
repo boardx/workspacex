@@ -8,6 +8,7 @@
  */
 import * as workContent from "@repo/contracts/work-content";
 import type { NotificationPublisher } from "../notifications/notification-center";
+import type { PrdArtifactT } from "../../domain/work-content/prd-artifact";
 import { toOrgId } from "../../domain/org-id";
 import { materializeArtifact, type MaterializeDeps } from "../artifact/materialize-artifact";
 
@@ -15,14 +16,17 @@ export function prdArtifactRefOf(instanceId: string): string {
   return workContent.operations.getInstanceOutput.path.replace(":instanceId", encodeURIComponent(instanceId));
 }
 
-/** Same bytes are previewed, approved and materialized. Pure: does not allocate or publish a version. */
-export function prdPublicationParts(args:{instanceId:string;initiatorUserId:string;prd:Record<string,unknown>;humanRevision?:{sourceInstanceId:string;sourceVersionId:string}}){
-  const prd = workContent.PrdArtifact.parse(args.prd);
-  const markdown = [`# ${prd.title}`, "", "## 问题陈述", prd.problem.text,
+export function renderPrdMarkdown(prd: PrdArtifactT): string {
+  return [`# ${prd.title}`, "", "## 问题陈述", prd.problem.text,
     `来源：${prd.problem.evidenceRefs.join("、")}；置信度：${prd.problem.confidence}`,
     "", "## 需求", ...prd.requirements.map(r => `- ${r.id} [${r.priority}] ${r.text}`),
     "", "## 衡量指标", ...prd.metrics.map(m => `- ${m.name}：${m.definition}`), ""].join("\n");
-  return {"content.md": Buffer.from(markdown, "utf8"), "provenance.json": Buffer.from(JSON.stringify({
+}
+
+/** Same bytes are previewed, approved and materialized. Pure: does not allocate or publish a version. */
+export function prdPublicationParts(args:{instanceId:string;initiatorUserId:string;prd:Record<string,unknown>;humanRevision?:{sourceInstanceId:string;sourceVersionId:string}}){
+  const prd = workContent.PrdArtifact.parse(args.prd);
+  return {"content.md": Buffer.from(renderPrdMarkdown(prd), "utf8"), "provenance.json": Buffer.from(JSON.stringify({
       workflowId: "W029", instanceId: args.instanceId, prdDigest: prd.digest,
       synthesized: true, producerKind: "workflow", initiatorUserId: args.initiatorUserId, semanticSupportVerified: false,
       ...(args.humanRevision?{humanEdited:true,revisionOf:args.humanRevision}:{}),
