@@ -113,9 +113,9 @@ report delivery time. Check question coverage and quote integrity alongside
 latency. A fixture run can demonstrate fewer external requests, while timing
 claims for production require representative live runs.
 
-### Remaining redesign and acceptance
+### Design and acceptance
 
-The following is proposed behavior for the next delivery.
+The design targets the following behavior. The current scheduling overlap is limited to the first enabled chapter.
 
 | Surface | Proposed behavior |
 | --- | --- |
@@ -129,6 +129,25 @@ and event projection with question progress, verified finding references and
 chapter evidence revision. A finding references an accepted source and exact
 verified excerpt. Client projections must enforce the existing session and
 source access checks. Existing snapshots without these fields remain readable.
+
+Run the fixed-input scheduling comparison from the repository root:
+
+```shell
+pnpm --filter @repo/api exec tsx scripts/benchmark-research-acquisition-overlap.ts
+```
+
+Set `WORKSPACEX_ENV_FILE` to an authorized model configuration to run the
+same comparison with genuine inference and replayed search/read delays.
+The benchmark alternates the baseline and current order, measures the
+first approved chapter and final report, and requires valid citations,
+direct verbatim evidence in both chapters, and zero quality warnings.
+The baseline isolates chapter overlap. Its search and report validators
+are shared with the current version.
+
+In the two controlled rounds on 2026-11-30, mean first-chapter time was
+1,113 → 770 ms, and mean report delivery time was 1,307 → 1,168 ms.
+Searches, reads, and model calls were identical. These figures characterize
+the controlled workload and do not establish production latency.
 
 Run two verification rounds against the final revision:
 
