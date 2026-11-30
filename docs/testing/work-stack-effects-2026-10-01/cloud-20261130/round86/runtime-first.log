@@ -1,0 +1,72 @@
+[stack-admission] load1=0.21 cores=5 perCore=0.04 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx312lih-6c9fcb35-cc97712d63eb db=wsx_cc97712d63eb904ea34d compose=wsx-cc97712d63eb904ea34d pg=20973 redis=21973 api=24973 web=25973 sandbox=26973 model=27973 deep-agent=28973 asr=29973 vision=30973 loopback-sandbox=31973 mail=19973
+ Network wsx-cc97712d63eb904ea34d_default  Creating
+ Network wsx-cc97712d63eb904ea34d_default  Created
+ Container wsx-cc97712d63eb904ea34d-minio-1  Creating
+ Container wsx-cc97712d63eb904ea34d-postgres-1  Creating
+ Container wsx-cc97712d63eb904ea34d-redis-1  Creating
+ Container wsx-cc97712d63eb904ea34d-redis-1  Created
+ Container wsx-cc97712d63eb904ea34d-minio-1  Created
+ Container wsx-cc97712d63eb904ea34d-postgres-1  Created
+ Container wsx-cc97712d63eb904ea34d-postgres-1  Starting
+ Container wsx-cc97712d63eb904ea34d-minio-1  Starting
+ Container wsx-cc97712d63eb904ea34d-redis-1  Starting
+ Container wsx-cc97712d63eb904ea34d-postgres-1  Started
+ Container wsx-cc97712d63eb904ea34d-minio-1  Started
+ Container wsx-cc97712d63eb904ea34d-redis-1  Started
+ Container wsx-cc97712d63eb904ea34d-minio-1  Waiting
+ Container wsx-cc97712d63eb904ea34d-redis-1  Waiting
+ Container wsx-cc97712d63eb904ea34d-postgres-1  Waiting
+ Container wsx-cc97712d63eb904ea34d-redis-1  Healthy
+ Container wsx-cc97712d63eb904ea34d-minio-1  Healthy
+ Container wsx-cc97712d63eb904ea34d-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_cc97712d63eb904ea34d capacity=100 current=6 required=32
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"http exception","traceId":"61d7aae7-99bf-4cb5-a61b-bc99a12eb75e","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:153:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+ ❯ tests/files/s068-prioritization-runtime-candidate.test.ts (2 tests | 1 failed) 44062ms
+   × executes exact ICE candidate (duplicate IDs: true) 160ms
+     → expected 3 to be 1 // Object.is equality
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/files/s068-prioritization-runtime-candidate.test.ts > executes exact ICE candidate (duplicate IDs: true)
+AssertionError: expected 3 to be 1 // Object.is equality
+
+- Expected
++ Received
+
+- 1
++ 3
+
+ ❯ tests/files/s068-prioritization-runtime-candidate.test.ts:85:18
+     83|     } }, modelProvider: "controlled-test-generator", modelId: "synthet…
+     84|   }, { orgId });
+     85|   expect(called).toBe(1);
+       |                  ^
+     86|   const saved = await store.findForActor({ orgId, actorId: actor.userI…
+     87|   if (duplicate) {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  08:50:37
+   Duration  47.25s (transform 14.44s, setup 9ms, collect 2.06s, tests 44.06s, environment 0ms, prepare 58ms)
+
+[db-isolation] db=wsx_cc97712d63eb904ea34d peak_connections=7
+undefined
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: vitest run tests/files/s068-prioritization-runtime-candidate.test.ts
+[timing] bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round86/runtime.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：58s
+  清理：1s
+  总计：59s

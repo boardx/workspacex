@@ -1,0 +1,105 @@
+{
+  "before": {
+    "sourceSHA": "57367bfd15be0f3b1aa94585352b9fd9eb6b5874",
+    "denominator": 200,
+    "runtimeUnique": 85,
+    "runtimeFiles": 101,
+    "schemaCompiles": 29,
+    "stableStates": {
+      "MISSING_RUNTIME_PACKAGE": 115,
+      "COMPILES": 29,
+      "INVALID_MACHINE_SCHEMA": 56
+    },
+    "atLeastOneCompilingSource": 36,
+    "S068": {
+      "stableId": "S068",
+      "state": "INVALID_MACHINE_SCHEMA",
+      "suitePresent": false,
+      "sources": [
+        {
+          "source": "skills/work-product/prioritization/SKILL.md",
+          "sourceSha256": "a0e8c0604fce6fdac5827d8584fa03f80c6f34a62ebbeefc4b01de456321d43b",
+          "inputSchemaSha256": "8cd27715652adbc286ad86a0841b98bec16a9c9996dc04e02970a834bde6f15c",
+          "outputSchemaSha256": "c6737791f1d80af40659c924b6241ba771d5c6a828eede94c45139daa50bac40",
+          "externalSchemaDigests": [],
+          "casesPath": null,
+          "casesSha256": null,
+          "state": "INVALID_MACHINE_SCHEMA",
+          "issues": [
+            "inputSchema: strict mode: unknown keyword: \"summary\"",
+            "outputSchema: strict mode: unknown keyword: \"summary\""
+          ],
+          "samples": {
+            "cases": 0,
+            "inputsValid": 0,
+            "outputsPresent": 0,
+            "outputsValid": 0,
+            "missingOutputSamples": 0,
+            "issues": []
+          }
+        }
+      ]
+    }
+  },
+  "after": {
+    "sourceSHA": "6641d642028d9f10d334f841712a3de03648c682",
+    "denominator": 200,
+    "runtimeUnique": 85,
+    "runtimeFiles": 102,
+    "schemaCompiles": 29,
+    "stableStates": {
+      "MISSING_RUNTIME_PACKAGE": 115,
+      "COMPILES": 29,
+      "INVALID_MACHINE_SCHEMA": 56
+    },
+    "atLeastOneCompilingSource": 37,
+    "S068": {
+      "stableId": "S068",
+      "state": "INVALID_MACHINE_SCHEMA",
+      "suitePresent": false,
+      "sources": [
+        {
+          "source": "skills/work-prioritization-candidate/prioritization/SKILL.md",
+          "sourceSha256": "6fb926b2cc084bf52cea53c3683e5d6ff48737e63ede7fdbd4154e6e05b59852",
+          "inputSchemaSha256": "4e8db90478f3d1fd5b5719260eca711aff593e955812317a023cd5dd46928cc8",
+          "outputSchemaSha256": "dabbdf8e8c2e1f88b8bb7298308d5ad6730c8d70c7f153d82e97f440e9bc9a21",
+          "externalSchemaDigests": [],
+          "casesPath": null,
+          "casesSha256": null,
+          "state": "COMPILES",
+          "issues": [],
+          "samples": {
+            "cases": 0,
+            "inputsValid": 0,
+            "outputsPresent": 0,
+            "outputsValid": 0,
+            "missingOutputSamples": 0,
+            "issues": []
+          }
+        },
+        {
+          "source": "skills/work-product/prioritization/SKILL.md",
+          "sourceSha256": "a0e8c0604fce6fdac5827d8584fa03f80c6f34a62ebbeefc4b01de456321d43b",
+          "inputSchemaSha256": "8cd27715652adbc286ad86a0841b98bec16a9c9996dc04e02970a834bde6f15c",
+          "outputSchemaSha256": "c6737791f1d80af40659c924b6241ba771d5c6a828eede94c45139daa50bac40",
+          "externalSchemaDigests": [],
+          "casesPath": null,
+          "casesSha256": null,
+          "state": "INVALID_MACHINE_SCHEMA",
+          "issues": [
+            "inputSchema: strict mode: unknown keyword: \"summary\"",
+            "outputSchema: strict mode: unknown keyword: \"summary\""
+          ],
+          "samples": {
+            "cases": 0,
+            "inputsValid": 0,
+            "outputsPresent": 0,
+            "outputsValid": 0,
+            "missingOutputSamples": 0,
+            "issues": []
+          }
+        }
+      ]
+    }
+  }
+}

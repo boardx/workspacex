@@ -1,0 +1,54 @@
+{
+  "versionId": "skill-version-067d3812-fe25-41bd-86db-142be990c16c",
+  "methodDigest": "56d8662d1ae3c0b241b854899203492c672959fb0db637e7ba4a1ff4ef495d96",
+  "asyncTaskId": "tr_cd651245-9b4d-4f10-af6a-186624a9431a",
+  "output": {
+    "status": "proposed",
+    "scope": "ice-scoring-only",
+    "scores": [
+      {
+        "candidateId": "a",
+        "confidenceUsed": 8,
+        "score": {
+          "value": 160,
+          "display": "band-only"
+        }
+      },
+      {
+        "candidateId": "b",
+        "confidenceUsed": 3,
+        "score": {
+          "value": 60,
+          "display": "band-only"
+        }
+      }
+    ],
+    "unestimated": [
+      "unestimated"
+    ]
+  },
+  "readback": {
+    "trialRunId": "tr_cd651245-9b4d-4f10-af6a-186624a9431a",
+    "status": "succeeded",
+    "trialRun": {
+      "trialRunId": "tr_cd651245-9b4d-4f10-af6a-186624a9431a",
+      "versionId": "skill-version-067d3812-fe25-41bd-86db-142be990c16c",
+      "input": "{\"syntheticOnly\":true,\"candidates\":[{\"candidateId\":\"a\",\"impact\":{\"value\":5,\"source\":\"estimate\"},\"confidence\":{\"value\":8,\"source\":\"estimate\"},\"ease\":{\"value\":4,\"source\":\"estimate\"}},{\"candidateId\":\"b\",\"impact\":{\"value\":5,\"source\":\"assumed\"},\"confidence\":{\"value\":8,\"source\":\"estimate\"},\"ease\":{\"value\":4,\"source\":\"estimate\"}},{\"candidateId\":\"unestimated\",\"impact\":{\"value\":5,\"source\":\"estimate\"},\"confidence\":{\"value\":8,\"source\":\"estimate\"}}]}",
+      "output": "```run_script\nconst fs = require('node:fs'), path = require('node:path');\nconst method = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/rank.cjs'));\nconst result = method.scoreIce({\"syntheticOnly\":true,\"candidates\":[{\"candidateId\":\"a\",\"impact\":{\"value\":5,\"source\":\"estimate\"},\"confidence\":{\"value\":8,\"source\":\"estimate\"},\"ease\":{\"value\":4,\"source\":\"estimate\"}},{\"candidateId\":\"b\",\"impact\":{\"value\":5,\"source\":\"assumed\"},\"confidence\":{\"value\":8,\"source\":\"estimate\"},\"ease\":{\"value\":4,\"source\":\"estimate\"}},{\"candidateId\":\"unestimated\",\"impact\":{\"value\":5,\"source\":\"estimate\"},\"confidence\":{\"value\":8,\"source\":\"estimate\"}}]});\nfs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'ice-scores.json'), JSON.stringify(result));\n```",
+      "durationMs": 87,
+      "tokens": 0,
+      "hitDataScope": [],
+      "artifacts": [
+        {
+          "name": "ice-scores.json",
+          "mime": "application/octet-stream",
+          "sizeBytes": 254,
+          "objectKey": "skill-trial-runs/tr_cd651245-9b4d-4f10-af6a-186624a9431a/ice-scores.json"
+        }
+      ],
+      "attempts": 1
+    },
+    "failure": null
+  },
+  "sha256": "f07cd2aac45ea57a19b29bedce3fc8a581a51c497bd60dd96ab03aa6d25c6e3a"
+}
