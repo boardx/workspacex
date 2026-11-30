@@ -534,10 +534,10 @@ function pinnedToolCandidateText(
 function collectPinnedTurnScriptCandidates(
   messages: readonly ThreadMessage[], turnId: string, skills: readonly PinnedSkillContent[],
   files?: Readonly<Record<string, ThreadStateFileData>>,
-): readonly string[] {
+): readonly { text: string; versionId: string }[] {
   const calls = new Map<string, { count: number; position: number; name: unknown }>();
   const counts = new Map<string, number>();
-  const admitted: string[] = [];
+  const admitted: { text: string; versionId: string }[] = [];
   for (const [position, message] of messages.entries()) {
     if (message.type === "ai" && Array.isArray(message.tool_calls)) {
       for (const call of message.tool_calls) {
@@ -572,7 +572,7 @@ function collectPinnedTurnScriptCandidates(
     } catch {
       continue;
     }
-    admitted.push(candidate);
+    admitted.push({ text: candidate, versionId: skill.versionId });
   }
   return admitted;
 }
@@ -963,10 +963,14 @@ export class DeepAgentModelProvider implements ModelCallPort {
     }
     const finalMessage = [...messages].reverse().find((message) => message.type === "ai" && typeof message.content === "string" && message.content.trim() !== "");
     const current = boundary >= 0 ? messages.slice(boundary + 1) : messages;
-    const scriptCandidates = requirePin
-      ? collectPinnedTurnScriptCandidates(current, turnId, skills, state.values?.files)
-      : collectScriptCandidates(current);
-    return { text, finalMessageId: finalMessage?.id, scriptCandidates };
+    if (requirePin) {
+      const pinnedScriptCandidates = collectPinnedTurnScriptCandidates(current, turnId, skills, state.values?.files);
+      return {
+        text, finalMessageId: finalMessage?.id, scriptCandidates: pinnedScriptCandidates.map(candidate => candidate.text),
+        pinnedScriptCandidates,
+      };
+    }
+    return { text, finalMessageId: finalMessage?.id, scriptCandidates: collectScriptCandidates(current) };
   }
 
   /** `completeWithProgress` 的 tool 事件提取（原内联闭包提为方法，流式与轮询两条通路共用）。

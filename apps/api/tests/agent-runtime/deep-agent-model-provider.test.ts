@@ -608,6 +608,7 @@ it("admits only the current successful tool output proven by its mounted Skill p
   const result = await provider().complete(input);
   expect(result.text).toBe("Current artifact ready.");
   expect(result.scriptCandidates).toEqual([offloaded, current]);
+  expect(result.pinnedScriptCandidates).toEqual([{ text: offloaded, versionId: "maker-v2" }, { text: current, versionId: "maker-v2" }]);
 
   stateSequence = [{ values: { messages: messages.filter(message => !("id" in message && message.id === turn)) } }];
   await expect(provider().complete(input)).rejects.toMatchObject({

@@ -68,7 +68,7 @@ import { trimHistoryToBudget } from "./trim-history-to-budget";
 import { createHash } from "node:crypto";
 import type { OrgId } from "../../domain/org-id";
 import type {
-  AgentRunClock, AgentRunStore, ClaimedAgentRun, ModelCallPort,
+  AgentRunClock, AgentRunStore, ClaimedAgentRun, ModelCallCompletion, ModelCallPort,
   PinnedSkillContent, RunFailureCode, RunFailureReason, RunStepKind, RunStepStatus,
   ThreadHistoryMessage, TokenUsageMeterPort,
 } from "./ports";
@@ -1005,7 +1005,7 @@ async function executeClaimed(
    * Provider 产物保留同一份完成快照；候选脚本与已归档文件不另建平行状态。
    * #1747 的脚本候选缺席时在消费处取空数组；文件仍走既有消息附件写回。
    */
-  let providerOutput: { scriptCandidates?: readonly string[]; files?: readonly ProducedFile[] } = {};
+  let providerOutput: Pick<ModelCallCompletion, "scriptCandidates" | "pinnedScriptCandidates" | "files"> = {};
   // #741: this used to be advanced by `executeToolLoop` as it recorded `tool_call` steps;
   // with that loop retired, `model_called` is the step right after context_built for a
   // FRESH run (stepSeqBase=1 ⇒ context_built=2 ⇒ this starts at 3, the pre-existing
@@ -1316,15 +1316,17 @@ async function executeClaimed(
         cancelAtCheckpoint: () => deps.runs.cancelAtCheckpoint?.(orgId, run.runId) ?? Promise.resolve(false),
         objects: deps.objects,
         log: deps.log,
-        regenerate: async (feedback) => {
+        regenerate: async (feedback, versionId) => {
+          const retrySkills = versionId === undefined ? toolSkills : toolSkills.filter(skill => skill.versionId === versionId);
+          const instructions = versionId === undefined ? "" : chatSkillPackageInputs(retrySkills).instructions;
           const retry = await meterModelCompletion(deps, orgId, run, "script-retry", (onProviderRequest,usageContext) => deps.model.complete({
             ...usageContext,onProviderRequest,
             modelProvider: run.modelProvider,
             modelId: run.modelId,
             system,
-            user: feedback,
+            user: instructions ? `${feedback}\n\n${instructions}` : feedback,
             history: [...history, { role: "assistant", content: text }],
-            skills: toolSkills,
+            skills: retrySkills,
             ...(excludedTools === undefined ? {} : { excludedTools }),
             ...(scriptProtocol === undefined ? {} : { scriptProtocol }),
           }), deps.model);
@@ -1334,7 +1336,18 @@ async function executeClaimed(
           return retryScriptSource(retry);
         },
       },
-      { owner: { orgId, userId: run.requesterUserId ?? "unattributed" }, runId: run.runId, pinnedSkillCount: toolSkills.length, reply: text, scriptSources: providerOutput.scriptCandidates ?? [], inputFiles: scriptInputs?.files ?? artifactContinuation?.inputFiles },
+      {
+        owner: { orgId, userId: run.requesterUserId ?? "unattributed" },
+        runId: run.runId, pinnedSkillCount: toolSkills.length, reply: text,
+        scriptSources: providerOutput.scriptCandidates ?? [], pinnedScriptSources: providerOutput.pinnedScriptCandidates,
+        inputFiles: scriptInputs?.files ?? artifactContinuation?.inputFiles,
+        inputsForPinnedSkill: versionId => {
+          const matches = toolSkills.filter(skill => skill.versionId === versionId);
+          return matches.length === 1 && matches[0]?.package
+            ? chatSkillPackageInputs(matches, artifactContinuation?.inputFiles).files
+            : undefined;
+        },
+      },
     );
     if (scripted.kind === "cancelled") return;
     text = scripted.text;

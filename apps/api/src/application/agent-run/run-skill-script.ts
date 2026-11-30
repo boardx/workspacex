@@ -150,7 +150,7 @@ export interface MaybeRunSkillScriptDeps {
   /** 同上：没有落字节的地方，产出的文件无处可去，不如根本不执行。 */
   readonly objects?: ObjectStore;
   /** 失败回喂时重新问模型要一版脚本。第 1 次**不**走这里（复用已有回复）。 */
-  readonly regenerate: (feedback: string) => Promise<string>;
+  readonly regenerate: (feedback: string, versionId?: string) => Promise<string>;
   readonly log: (message: string, detail: Record<string, unknown>) => void;
   readonly timeoutMs?: number;
   readonly maxAttempts?: number;
@@ -178,6 +178,8 @@ export interface MaybeRunSkillScriptInput {
    *   工具结果是链路中间产物，把它贴给用户等于让用户看到两份互相矛盾的答案。
    */
   readonly scriptSources?: readonly string[];
+  readonly pinnedScriptSources?: ModelCallCompletion["pinnedScriptCandidates"];
+  readonly inputsForPinnedSkill?: (versionId: string) => readonly SandboxInputFile[] | undefined;
 }
 
 /**
@@ -287,13 +289,28 @@ export async function maybeRunSkillScript(
   // discarded every candidate after the first, so the run could claim both formats while
   // only one script ever reached the sandbox. Deduplicate the extracted script bodies
   // because an orchestrator may also repeat a tool result in its final reply.
-  const scriptSources: string[] = [];
+  const scriptSources: { candidate: string; versionId?: string; files?: readonly SandboxInputFile[] }[] = [];
+  const pinnedByScript = new Map<string, string | null>();
+  for (const candidate of input.pinnedScriptSources ?? []) {
+    const script = tryExtractScript(candidate.text);
+    if (script === null) continue;
+    const previous = pinnedByScript.get(script);
+    pinnedByScript.set(script, previous === undefined || previous === candidate.versionId ? candidate.versionId : null);
+  }
   const seenScripts = new Set<string>();
-  for (const candidate of [input.reply, ...(input.scriptSources ?? [])]) {
+  const candidates = input.pinnedScriptSources?.map(source => source.text) ?? input.scriptSources ?? [];
+  for (const candidate of [input.reply, ...candidates]) {
     const script = tryExtractScript(candidate);
     if (script === null || seenScripts.has(script)) continue;
     seenScripts.add(script);
-    scriptSources.push(candidate);
+    const versionId = pinnedByScript.get(script);
+    if (versionId === null) continue;
+    if (versionId === undefined) {
+      scriptSources.push({ candidate, files: input.inputFiles });
+      continue;
+    }
+    const files = input.inputsForPinnedSkill?.(versionId);
+    if (files) scriptSources.push({ candidate, versionId, files });
   }
   if (scriptSources.length === 0) return notAttempted;
 
@@ -305,7 +322,7 @@ export async function maybeRunSkillScript(
   };
   try {
     const loops = [];
-    for (const scriptSource of scriptSources) {
+    for (const { candidate, versionId, files: inputFiles } of scriptSources) {
       loops.push(await runScriptWithRetries({
         owner: input.owner,
         sandbox: { run: async (request) => {
@@ -315,13 +332,13 @@ export async function maybeRunSkillScript(
         } },
         timeoutMs: deps.timeoutMs ?? CHAT_SCRIPT_TIMEOUT_MS,
         maxAttempts: deps.maxAttempts ?? MAX_SCRIPT_ATTEMPTS,
-        inputFiles: input.inputFiles,
+        inputFiles,
         log: deps.log,
         // Each candidate's first attempt reuses its own tool result. A failed candidate
         // alone asks the model for a correction; already successful siblings are not rerun.
         generateScript: async (feedback) => {
           await checkCancellation();
-          return feedback === null ? scriptSource : deps.regenerate(feedback);
+          return feedback === null ? candidate : deps.regenerate(feedback, versionId);
         },
       }));
     }
