@@ -1338,7 +1338,7 @@ async function executeClaimed(
       },
       {
         owner: { orgId, userId: run.requesterUserId ?? "unattributed" },
-        runId: run.runId, pinnedSkillCount: toolSkills.length, reply: text,
+        runId: run.runId, attemptId: executionAttemptId, pinnedSkillCount: toolSkills.length, reply: text,
         scriptSources: providerOutput.scriptCandidates ?? [], pinnedScriptSources: providerOutput.pinnedScriptCandidates,
         inputFiles: scriptInputs?.files ?? artifactContinuation?.inputFiles,
         inputsForPinnedSkill: versionId => {

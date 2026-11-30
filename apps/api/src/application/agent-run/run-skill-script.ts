@@ -66,6 +66,7 @@ import type { SandboxInputFile } from "@repo/skill-sandbox/input-files";
  *   塞不进一个二进制 .pptx。硬改它会把 UC-20 的落地产物语义一起改掉——那是另一件事。
  *   用户要把这个 .pptx 留成项目产物，仍然走既有的显式落地操作。
  */
+import { createHash } from "node:crypto";
 import { outputFileMime } from "./output-file-mime";
 import { ObjectExistsError, type ObjectStore } from "../artifact/ports";
 import { ModelCallError, ModelCallInterruptedError, type ModelCallCompletion, type RunOutputFile } from "./ports";
@@ -162,6 +163,7 @@ export interface MaybeRunSkillScriptInput {
   readonly owner?: Principal;
   readonly inputFiles?: readonly SandboxInputFile[];
   readonly runId: string;
+  readonly attemptId?: string;
   /** 本次 run 钉住的 skill 版本数。0 ⇒ 不执行。 */
   readonly pinnedSkillCount: number;
   /** 模型这一轮的完整回复。 */
@@ -260,6 +262,16 @@ export function retryScriptSource(
   return candidates.find((candidate) => tryExtractScript(candidate) !== null) ?? retry.text;
 }
 
+const sha256 = (value: string | Uint8Array) => createHash("sha256").update(value).digest("hex");
+
+function equalStoredBytes(value: Uint8Array | null, expected: Uint8Array): boolean {
+  return value !== null && Buffer.from(value).equals(expected);
+}
+
+export function pinnedChatSandboxReceiptKey(orgId: string, runId: string, objectKey: string): string {
+  return `chat-sandbox-output-receipts/${sha256(JSON.stringify([orgId, runId, objectKey]))}.json`;
+}
+
 export async function maybeRunSkillScript(
   deps: MaybeRunSkillScriptDeps,
   input: MaybeRunSkillScriptInput,
@@ -289,13 +301,17 @@ export async function maybeRunSkillScript(
   // discarded every candidate after the first, so the run could claim both formats while
   // only one script ever reached the sandbox. Deduplicate the extracted script bodies
   // because an orchestrator may also repeat a tool result in its final reply.
-  const scriptSources: { candidate: string; versionId?: string; files?: readonly SandboxInputFile[] }[] = [];
-  const pinnedByScript = new Map<string, string | null>();
+  type PinnedSource = NonNullable<ModelCallCompletion["pinnedScriptCandidates"]>[number];
+  const scriptSources: { candidate: string; pinned?: PinnedSource; files?: readonly SandboxInputFile[] }[] = [];
+  const pinnedByScript = new Map<string, PinnedSource | null>();
   for (const candidate of input.pinnedScriptSources ?? []) {
     const script = tryExtractScript(candidate.text);
     if (script === null) continue;
     const previous = pinnedByScript.get(script);
-    pinnedByScript.set(script, previous === undefined || previous === candidate.versionId ? candidate.versionId : null);
+    if (previous === undefined) pinnedByScript.set(script, candidate);
+    else if (!previous || previous.versionId !== candidate.versionId || previous.packageSha256 !== candidate.packageSha256) {
+      pinnedByScript.set(script, null);
+    }
   }
   const seenScripts = new Set<string>();
   const candidates = input.pinnedScriptSources?.map(source => source.text) ?? input.scriptSources ?? [];
@@ -303,14 +319,15 @@ export async function maybeRunSkillScript(
     const script = tryExtractScript(candidate);
     if (script === null || seenScripts.has(script)) continue;
     seenScripts.add(script);
-    const versionId = pinnedByScript.get(script);
-    if (versionId === null) continue;
-    if (versionId === undefined) {
+    const pinned = pinnedByScript.get(script);
+    if (pinned === null) continue;
+    if (pinned === undefined) {
       scriptSources.push({ candidate, files: input.inputFiles });
       continue;
     }
-    const files = input.inputsForPinnedSkill?.(versionId);
-    if (files) scriptSources.push({ candidate, versionId, files });
+    if (!input.owner || !input.attemptId) continue;
+    const files = input.inputsForPinnedSkill?.(pinned.versionId);
+    if (files) scriptSources.push({ candidate, pinned, files });
   }
   if (scriptSources.length === 0) return notAttempted;
 
@@ -322,8 +339,8 @@ export async function maybeRunSkillScript(
   };
   try {
     const loops = [];
-    for (const { candidate, versionId, files: inputFiles } of scriptSources) {
-      loops.push(await runScriptWithRetries({
+    for (const { candidate, pinned, files: inputFiles } of scriptSources) {
+      const loop = await runScriptWithRetries({
         owner: input.owner,
         sandbox: { run: async (request) => {
           if (!deps.cancelAtCheckpoint) return sandbox.run(request);
@@ -338,33 +355,54 @@ export async function maybeRunSkillScript(
         // alone asks the model for a correction; already successful siblings are not rerun.
         generateScript: async (feedback) => {
           await checkCancellation();
-          return feedback === null ? candidate : deps.regenerate(feedback, versionId);
+          return feedback === null ? candidate : deps.regenerate(feedback, pinned?.versionId);
         },
-      }));
+      });
+      loops.push({ loop, pinned });
     }
 
     const files: ProducedFile[] = [];
-    for (const file of loops.flatMap((loop) => loop.files)) {
-      const bytes = Buffer.from(file.contentBase64, "base64");
-      const key = deps.objectKeyFor
-        ? deps.objectKeyFor(file.name)
-        : `agent-run-outputs/${input.runId}/${file.name}`;
-      const mime = outputFileMime(file.name);
-      await assertCurrentRunLease();
-      await putOnceIdempotent(objects, key, bytes, mime);
-      files.push({ name: file.name, mime, sizeBytes: bytes.length, objectKey: key });
+    for (const { loop, pinned } of loops) {
+      for (const file of loop.files) {
+        const bytes = Buffer.from(file.contentBase64, "base64");
+        const key = deps.objectKeyFor
+          ? deps.objectKeyFor(file.name)
+          : `agent-run-outputs/${input.runId}/${file.name}`;
+        const mime = outputFileMime(file.name);
+        const stored = { name: file.name, mime, sizeBytes: bytes.length, objectKey: key };
+        await assertCurrentRunLease();
+        await putOnceIdempotent(objects, key, bytes, mime);
+        if (pinned && input.owner && input.attemptId) {
+          const outputSha256 = sha256(bytes);
+          if (!equalStoredBytes(await objects.get(key), bytes)) throw new Error("pinned_skill_output_readback_mismatch");
+          const receipt = {
+            kind: "pinned-chat-sandbox-output-v1",
+            orgId: input.owner.orgId, userId: input.owner.userId, runId: input.runId, attemptId: input.attemptId,
+            sourceToolCallId: pinned.sourceToolCallId, skillStableName: pinned.stableName,
+            skillVersionId: pinned.versionId, packageSha256: pinned.packageSha256,
+            sourceOutputSha256: sha256(pinned.text), executedScriptSha256: sha256(loop.script),
+            attempts: loop.attempts, artifact: { ...stored, sha256: outputSha256 },
+          };
+          const receiptKey = pinnedChatSandboxReceiptKey(receipt.orgId, receipt.runId, key);
+          const encoded = Buffer.from(JSON.stringify(receipt));
+          await assertCurrentRunLease();
+          await putOnceIdempotent(objects, receiptKey, encoded, "application/json");
+          if (!equalStoredBytes(await objects.get(receiptKey), encoded)) throw new Error("pinned_skill_receipt_readback_mismatch");
+        }
+        files.push(stored);
+      }
     }
 
     deps.log("chat run executed skill script", {
       runId: input.runId,
       scriptCount: loops.length,
-      attempts: loops.reduce((sum, loop) => sum + loop.attempts, 0),
+      attempts: loops.reduce((sum, { loop }) => sum + loop.attempts, 0),
       fileCount: files.length,
     });
 
     return {
       kind: "succeeded", text: renderSuccess(reply, files), files,
-      attempts: loops.reduce((sum, loop) => sum + loop.attempts, 0),
+      attempts: loops.reduce((sum, { loop }) => sum + loop.attempts, 0),
     };
   } catch (e) {
     if (e instanceof ScriptCancelledAtBoundary) return { kind: "cancelled", text: reply, files: [] };

@@ -534,10 +534,10 @@ function pinnedToolCandidateText(
 function collectPinnedTurnScriptCandidates(
   messages: readonly ThreadMessage[], turnId: string, skills: readonly PinnedSkillContent[],
   files?: Readonly<Record<string, ThreadStateFileData>>,
-): readonly { text: string; versionId: string }[] {
+): NonNullable<ModelCallCompletion["pinnedScriptCandidates"]> {
   const calls = new Map<string, { count: number; position: number; name: unknown }>();
   const counts = new Map<string, number>();
-  const admitted: { text: string; versionId: string }[] = [];
+  const admitted: Array<NonNullable<ModelCallCompletion["pinnedScriptCandidates"]>[number]> = [];
   for (const [position, message] of messages.entries()) {
     if (message.type === "ai" && Array.isArray(message.tool_calls)) {
       for (const call of message.tool_calls) {
@@ -568,11 +568,12 @@ function collectPinnedTurnScriptCandidates(
     if (candidate === undefined || proof.output_sha256 !== createHash("sha256").update(candidate).digest("hex")) continue;
     try {
       const manifest = canonicalSkillPackageManifest(skill.package.files);
-      if (proof.package_sha256 !== createHash("sha256").update(manifest).digest("hex")) continue;
+      const packageSha256 = createHash("sha256").update(manifest).digest("hex");
+      if (proof.package_sha256 !== packageSha256) continue;
+      admitted.push({ text: candidate, versionId: skill.versionId, stableName: skill.stableName, sourceToolCallId: id, packageSha256 });
     } catch {
       continue;
     }
-    admitted.push({ text: candidate, versionId: skill.versionId });
   }
   return admitted;
 }

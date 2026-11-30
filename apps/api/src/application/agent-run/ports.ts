@@ -1352,7 +1352,9 @@ export interface ModelCallCompletion {
    */
   readonly scriptCandidates?: readonly string[];
   /** Exact mounted version for a verified packaged legacy tool candidate. */
-  readonly pinnedScriptCandidates?: readonly { text: string; versionId: string }[];
+  readonly pinnedScriptCandidates?: readonly {
+    text: string; versionId: string; stableName: string; sourceToolCallId: string; packageSha256: string;
+  }[];
   /**
    * 迭代 12 —— provider 报告本次输出被**长度**截断（OpenAI 兼容接口的
    * `finish_reason === "length"`）。缺席 = 没有报告，**不是**"没被截断"：
