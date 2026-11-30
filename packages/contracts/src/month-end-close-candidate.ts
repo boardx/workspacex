@@ -105,3 +105,26 @@ export const CutoffMonthEndCloseInput = BankMonthEndCloseInput.extend({
 export const CutoffMonthEndCloseOutput = BankMonthEndCloseOutput.extend({
   cutoffEvidence: MonthEndCutoffEvidence.nullable(),
 });
+
+export const MonthEndSubledgerEvidence = z.object({
+  check: z.literal("subledger-tie-out"), projectId: id, period, controlGroup: id, currency: z.enum(["USD", "CNY"]),
+  state: z.enum(["evidence-ready", "unknown", "open-exceptions"]),
+  observedDifferences: z.number().int().min(0).max(200),
+  sourceRefs: z.object({
+    subledger: bankSource.omit({ anchor: true }), generalLedger: bankSource.omit({ anchor: true }),
+  }).strict(),
+  findings: z.array(z.object({
+    accountRef: id,
+    status: z.enum(["matched", "difference", "unknown", "missing-subledger", "missing-general-ledger"]),
+    deltaMinor: MonthEndBankEvidence.shape.deltaMinor,
+    subledgerAnchor: id.nullable(), generalLedgerAnchor: id.nullable(),
+  }).strict()).max(400),
+  requiresHumanDecision: z.literal(true),
+}).strict();
+
+export const SubledgerMonthEndCloseInput = CutoffMonthEndCloseInput.extend({
+  subledgerEvidence: MonthEndSubledgerEvidence.nullable(),
+});
+export const SubledgerMonthEndCloseOutput = CutoffMonthEndCloseOutput.extend({
+  subledgerEvidence: MonthEndSubledgerEvidence.nullable(),
+});
