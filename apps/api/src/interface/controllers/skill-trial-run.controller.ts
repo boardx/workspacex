@@ -1,3 +1,4 @@
+import { isExactAuditChecksSourceCandidate, prepareAuditChecksTrial } from "../../application/skill/prepare-audit-checks-trial";
 import { isExactDocumentReviewSourceCandidate, prepareDocumentReviewTrial } from "../../application/skill/prepare-document-review-trial";
 import { isExactTaskGatesSourceCandidate, prepareTaskGatesSourceTrial } from "../../application/skill/prepare-task-gates-source-trial";
 import { isExactMeetingNotesCandidate, prepareMeetingNotesTrial } from "../../application/skill/prepare-meeting-notes-trial";
@@ -133,6 +134,10 @@ export class SkillTrialRunController {
         )) throw new NotFoundException();
         if (skill && isExactDocumentReviewSourceCandidate(skill) &&
             !await prepareDocumentReviewTrial(this.projectSources, { orgId, userId: principal.userId }, body.sampleInput)) {
+          throw new NotFoundException();
+        }
+        if (skill && isExactAuditChecksSourceCandidate(skill) &&
+            !await prepareAuditChecksTrial(this.projectSources, { orgId, userId: principal.userId }, skill.stableName, body.sampleInput)) {
           throw new NotFoundException();
         }
         if (skill && isExactSupportReplyCandidate(skill) &&

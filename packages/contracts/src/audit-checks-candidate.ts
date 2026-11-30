@@ -31,3 +31,22 @@ export const ModelSumAuditOutput = z.object({
   }).strict()),
   requiresReview: z.literal(true),
 }).strict();
+
+const auditLocator = z.object({ versionId: id, sha256: z.string().regex(/^[0-9a-f]{64}$/) }).strict();
+const auditSource = auditLocator.extend({ artifactId: id });
+const auditRequest = z.object({ projectId: id }).strict();
+export const ReconciliationSourceRequest = auditRequest.extend({
+  compatibility: z.literal("S083-project-reconciliation-v1"), ledger: auditLocator, statement: auditLocator,
+});
+export const ModelAuditSourceRequest = auditRequest.extend({
+  compatibility: z.literal("S090-project-model-audit-v1"), model: auditLocator,
+});
+export const ReconciliationSourceFile = z.object({
+  syntheticOnly: z.literal(true), currency: ReconciliationCheckInput.shape.currency, rows: ReconciliationCheckInput.shape.ledger,
+}).strict();
+const reconciliationSources = auditRequest.extend({ ledger: auditSource, statement: auditSource });
+const modelSources = auditRequest.extend({ model: auditSource });
+export const BoundReconciliationInput = ReconciliationCheckInput.extend({ sources: reconciliationSources });
+export const BoundReconciliationOutput = ReconciliationCheckOutput.extend({ sources: reconciliationSources });
+export const BoundModelAuditInput = ModelSumAuditInput.extend({ sources: modelSources });
+export const BoundModelAuditOutput = ModelSumAuditOutput.extend({ sources: modelSources });

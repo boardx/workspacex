@@ -1,3 +1,4 @@
+import { isExactAuditChecksSourceCandidate, prepareAuditChecksTrial } from "./prepare-audit-checks-trial";
 import { documentReviewTrialScript, isExactDocumentReviewSourceCandidate, prepareDocumentReviewTrial } from "./prepare-document-review-trial";
 import { isExactTaskGatesSourceCandidate, prepareTaskGatesSourceTrial, taskGatesSourceTrialScript } from "./prepare-task-gates-source-trial";
 import { isExactMeetingNotesCandidate, meetingNotesTrialScript, prepareMeetingNotesTrial } from "./prepare-meeting-notes-trial";
@@ -214,7 +215,8 @@ async function runOnce(
   const meetingNotesCandidate = isExactMeetingNotesCandidate(skill);
   const taskGatesCandidate = isExactTaskGatesSourceCandidate(skill);
   const documentReviewCandidate = isExactDocumentReviewSourceCandidate(skill);
-  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate;
+  const auditChecksCandidate = isExactAuditChecksSourceCandidate(skill);
+  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || auditChecksCandidate;
   const actor = { orgId, userId: run.actorId };
   const prepareScript = async () => {
     const sources = deps.projectSources;
@@ -253,6 +255,10 @@ async function runOnce(
     if (sources && documentReviewCandidate) {
       const input = await prepareDocumentReviewTrial(sources, actor, run.sampleInput);
       if (input) return documentReviewTrialScript(input);
+    }
+    if (sources && auditChecksCandidate) {
+      const script = await prepareAuditChecksTrial(sources, actor, skill.stableName, run.sampleInput);
+      if (script) return script;
     }
     throw new TerminalFailure("DEPENDENCY_UNAVAILABLE", "Project evidence unavailable or stale", 0);
   };
