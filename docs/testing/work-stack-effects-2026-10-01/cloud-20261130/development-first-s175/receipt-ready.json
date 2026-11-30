@@ -1,0 +1,36 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "9aacefabd2f77bb00469614c5914b0a6add96bdac6b3843d50f3d58775312d60",
+  "output": {
+    "scope": "synthetic-functional-code-review-evidence",
+    "changeId": "catalog-filter",
+    "revisionSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "checks": [
+      {
+        "checkId": "stable-response",
+        "area": "public-behavior",
+        "status": "pass",
+        "receipt": {
+          "checkId": "stable-response",
+          "revisionSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "receiptSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "outcome": "pass"
+        }
+      },
+      {
+        "checkId": "old-client",
+        "area": "compatibility",
+        "status": "pass",
+        "receipt": {
+          "checkId": "old-client",
+          "revisionSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "receiptSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "outcome": "pass"
+        }
+      }
+    ],
+    "reviewState": "evidence-ready-for-review",
+    "humanDecisionRequired": true
+  },
+  "sha256": "d82429ee9445dd8396703814a9d9243333e6de5c752fa8027dfa5bf76e870023"
+}

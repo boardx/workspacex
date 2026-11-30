@@ -1,0 +1,53 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "9aacefabd2f77bb00469614c5914b0a6add96bdac6b3843d50f3d58775312d60",
+  "output": {
+    "scope": "synthetic-functional-code-review-evidence",
+    "changeId": "catalog-filter",
+    "revisionSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "checks": [
+      {
+        "checkId": "failure",
+        "area": "error-handling",
+        "status": "fail",
+        "receipt": {
+          "checkId": "failure",
+          "revisionSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "receiptSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "outcome": "fail"
+        }
+      },
+      {
+        "checkId": "not-run",
+        "area": "public-behavior",
+        "status": "not-run",
+        "receipt": {
+          "checkId": "not-run",
+          "revisionSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "receiptSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "outcome": "not-run"
+        }
+      },
+      {
+        "checkId": "missing",
+        "area": "public-behavior",
+        "status": "missing-receipt",
+        "receipt": null
+      },
+      {
+        "checkId": "stale",
+        "area": "public-behavior",
+        "status": "stale-revision",
+        "receipt": {
+          "checkId": "stale",
+          "revisionSha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "receiptSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "outcome": "pass"
+        }
+      }
+    ],
+    "reviewState": "needs-resolution",
+    "humanDecisionRequired": true
+  },
+  "sha256": "359c4f82adbe36251f1ac6d04e851e33a9121bc85c8977cc2b2bece0e2d40311"
+}
