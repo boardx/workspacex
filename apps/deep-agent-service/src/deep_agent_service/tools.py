@@ -94,6 +94,7 @@ from __future__ import annotations
 
 import os
 import json
+from collections import Counter
 from hashlib import sha256
 
 import logging
@@ -110,7 +111,7 @@ from langgraph.prebuilt import InjectedState
 from pydantic import BaseModel, Field, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
-from .skill_handoff_schema import validate_handoff_input
+from .skill_handoff_schema import read_handoff_input_contract, validate_handoff_input
 from .tool_progress import ToolProgressThrottle, resolve_writer
 
 _logger = logging.getLogger(__name__)
@@ -436,12 +437,26 @@ def build_tools(model: BaseChatModel, *, interactions_only: bool = False) -> lis
     @tool
     def list_org_skills(config: RunnableConfig) -> str:
         """列出本次运行可用的技能（组织已导入、已 pin 到这次对话的技能），每项包含技能的
-        工具名（调用 call_skill 时要用的 skill_stable_name）和人类可读名称。调用其他工具
-        之前，先用这个看看有哪些技能可用。"""
+        工具名（调用 call_skill 时要用的 skill_stable_name）和人类可读名称。固定版本声明
+        可验证的结构化交接时，也会列出顶层必填字段。调用其他工具之前，先用这个看看有哪些技能可用。"""
         skills = _read_org_skills(config)
         if not skills:
             return "本次运行没有挂载任何技能，直接依靠已有知识回答即可。"
-        lines = [f"- {s['stable_name']}：{s['name']}" for s in skills]
+        lines = []
+        name_counts = Counter(skill["stable_name"] for skill in skills)
+        for skill in skills:
+            stable_name = skill["stable_name"]
+            line = f"- {stable_name}：{skill['name']}"
+            allowed, schema, digest = read_handoff_input_contract(skill)
+            if name_counts[stable_name] != 1 or not allowed:
+                line += "（前置结果交接不可用）"
+            elif schema is not None:
+                required_fields = schema.get("required", [])
+                required = json.dumps(required_fields[:24], ensure_ascii=True)
+                if len(required) > 512 or len(required_fields) > 24:
+                    required = "字段较多，省略"
+                line += f"（交接：JSON 对象；顶层必填字段：{required}；输入合约 SHA-256：{digest}）"
+            lines.append(line)
         return "\n".join(lines)
 
     class CallSkillArgs(BaseModel):

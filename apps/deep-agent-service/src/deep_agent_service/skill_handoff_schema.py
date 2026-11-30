@@ -49,7 +49,7 @@ def _supported_inline_schema(schema: dict) -> bool:
             elif key == "$schema" and depth == 0 and isinstance(value, str) and value in _DRAFT7:
                 continue
             elif key == "pattern" and isinstance(value, str) and _LINEAR_PATTERN.fullmatch(value):
-                continue
+                re.compile(value)
             elif key == "format" and value in ("date-time", "date", "uuid") and value in FormatChecker.checkers:
                 continue
             else:
@@ -57,32 +57,41 @@ def _supported_inline_schema(schema: dict) -> bool:
     return True
 
 
-def validate_handoff_input(skill: dict, data: dict | None) -> tuple[bool, str | None]:
+def read_handoff_input_contract(skill: dict) -> tuple[bool, dict | None, str | None]:
+    """Resolve the same exact mounted contract for discovery and execution."""
     if "handoff_input_contract" not in skill:
-        return "package" not in skill, None
+        return "package" not in skill, None, None
     try:
         contract = skill["handoff_input_contract"]
         package = skill["package"]
         if package["versionId"] != skill["version_id"]:
-            return False, None
+            return False, None, None
         markdown = [file for file in package["files"] if file["path"] == "SKILL.md"]
         markdown_hash = sha256(skill["content"].encode("utf-8")).hexdigest()
         if len(markdown) != 1 or markdown[0]["digest"] != markdown_hash:
-            return False, None
+            return False, None, None
         if contract.get("status") == "undeclared":
-            return True, None
+            return True, None, None
         if (contract.get("status") != "declared" or contract["version_id"] != skill["version_id"]
                 or contract["markdown_sha256"] != markdown_hash):
-            return False, None
+            return False, None, None
         schema_bytes = contract["schema_json"].encode("utf-8")
         schema_digest = sha256(schema_bytes).hexdigest()
         if len(schema_bytes) > _MAX_SCHEMA_BYTES or schema_digest != contract["schema_sha256"]:
-            return False, None
+            return False, None, None
         schema = json.loads(schema_bytes)
         if not isinstance(schema, dict) or schema.get("type") != "object" or not _supported_inline_schema(schema):
-            return False, None
+            return False, None, None
         Draft7Validator.check_schema(schema)
-        Draft7Validator(schema, format_checker=FormatChecker(), registry=Registry()).validate(data)
-        return True, schema_digest
+        return True, schema, schema_digest
     except Exception:
+        return False, None, None
+
+
+def validate_handoff_input(skill: dict, data: dict | None) -> tuple[bool, str | None]:
+    allowed, schema, digest = read_handoff_input_contract(skill)
+    if schema is None:
+        return allowed, None
+    if not Draft7Validator(schema, format_checker=FormatChecker(), registry=Registry()).is_valid(data):
         return False, None
+    return True, digest

@@ -262,3 +262,31 @@ def test_typed_consumer_contract_refuses_untrusted_unavailable_and_unsupported_v
         assert result.content == "前置技能结果不符合后续技能固定版本的输入合约，未执行后续技能。"
         assert result.artifact is None
     assert not model.received_messages
+
+
+def test_chat_discovery_advertises_only_exact_verifiable_mounted_handoff_contracts():
+    consumer = _declared_consumer({**_MEASUREMENT_SCHEMA, "description": "Private author narrative omitted."})
+    digest = consumer["handoff_input_contract"]["schema_sha256"]
+    model = FakeChatModel("must never run for discovery")
+    listing = build_tools(model)[0]
+    builder = StateGraph(MessagesState)
+    builder.add_node("tools", ToolNode([listing]))
+    builder.add_edge(START, "tools")
+    builder.add_edge("tools", END)
+    graph = builder.compile()
+    request = AIMessage(content="", tool_calls=[{"name": "list_org_skills", "args": {}, "id": "discover"}])
+
+    def discover(*skills):
+        return graph.invoke({"messages": [CURRENT, request]}, config=_config(*skills))["messages"][-1].content
+
+    discovered = discover(DRAFT, consumer)
+    assert '- draft：Draft' in discovered
+    assert '顶层必填字段：["measured"]' in discovered
+    assert digest in discovered
+    assert "Private author narrative" not in discovered
+    assert digest not in discover(DRAFT)
+    changed = {**consumer, "version_id": "verify-v8"}
+    for refused in [discover(changed), discover(consumer, changed)]:
+        assert "前置结果交接不可用" in refused
+        assert digest not in refused
+    assert not model.received_messages
