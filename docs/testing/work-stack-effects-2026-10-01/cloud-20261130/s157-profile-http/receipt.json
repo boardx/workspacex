@@ -1,0 +1,65 @@
+{
+  "id": "tr_78eed61f-aff9-41c3-8657-4ecce5183348",
+  "staleId": "tr_76771138-9deb-4212-931b-f20fd4c81fe2",
+  "versionId": "skill-version-38e7f0c5-2c2b-4443-b226-a5b72460683a",
+  "deniedSubmit": {
+    "memberWithoutProject": 404,
+    "wrongProject": 404,
+    "wrongDigest": 404,
+    "selfReported": 404
+  },
+  "draft": {
+    "summary": "Review bounded numeric distributions and the observed grain of this synthetic dataset.",
+    "source": {
+      "datasetId": "bfadc0ab-6886-48ab-9927-9dbf46a529cb",
+      "versionId": "ca11da7b-811c-4eb1-8143-50266927547e",
+      "sha256": "178ca4ddd358316f54575b3b13f392320d2e0348d6eea50ae66b6913050d296f"
+    },
+    "basis": "full",
+    "rowCount": 10,
+    "grain": {
+      "status": "verified",
+      "reason": "full-no-repeats",
+      "duplicateRowCount": 0
+    },
+    "columns": [
+      {
+        "name": "units",
+        "basis": "full",
+        "status": "profiled",
+        "numeric": {
+          "missingCount": 0,
+          "zeroCount": 0,
+          "negativeCount": 0,
+          "p1": 1,
+          "p5": 1,
+          "p25": 3,
+          "p50": 5,
+          "p75": 8,
+          "p95": 10,
+          "p99": 10
+        }
+      }
+    ],
+    "validation": "checked-row-alignment-grain-and-bounded-metrics",
+    "assumptions": [
+      "synthetic-numeric-snapshot-only"
+    ],
+    "riskFlags": [
+      "exploratory-descriptive-only"
+    ],
+    "recommendation": "review-missingness-and-grain-before-aggregation",
+    "humanReviewRequired": true
+  },
+  "persistedSha256": "87a04229f83e1af3cfa34b4067556e023b91dcccbc3bbd41a28fe9ebd9e2729c",
+  "readbackStatus": 200,
+  "deniedReadback": {
+    "otherMember": 404,
+    "otherOrg": 404,
+    "stalePriorRun": 404
+  },
+  "staleStatus": "failed",
+  "staleArtifacts": 0,
+  "sandboxCalls": 2,
+  "modelCalls": 0
+}
