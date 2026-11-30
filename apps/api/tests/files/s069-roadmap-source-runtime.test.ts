@@ -7,7 +7,7 @@ import { NestFactory } from "@nestjs/core";
 import { readW032RoadmapDependenciesDraft } from "../../src/application/work-content/read-w032-roadmap-dependencies-draft";
 import { SYNTHETIC_TRIAL_PROJECT } from "../../src/application/skill/synthetic-trial-project";
 import { traceMiddleware } from "../../src/interface/middleware/trace";
-import { addOrgMember, addProjectMember, ensureDatabase, migrateOnce, resetOrgs, seedOrg } from "../support/db";
+import { addOrgMember, addProjectMember, asApp, ensureDatabase, migrateOnce, resetOrgs, seedOrg } from "../support/db";
 import { importWorkPack } from "../work-skill/support/catalog-fixture";
 import { ARTIFACT_REPOSITORY, OBJECT_STORE, type ArtifactRepository, type ObjectStore } from "../../src/application/artifact/ports";
 import { AGENT_RUN_STORE, type AgentRunStore } from "../../src/application/agent-run/ports";
@@ -156,6 +156,17 @@ it("persists the current authorized 1.0.1 roadmap and denies stale, cross-member
   expect(response.status).toBe(200);
   const readback = await response.json();
   expect(readback).toMatchObject({ status: "succeeded", trialRun: { versionId, artifacts: row?.artifacts } });
+  expect(JSON.parse(readback.trialRun.output)).toMatchObject({
+    basis: "W032_SYNTHETIC_DEPENDENCY_REVIEW_ONLY",
+    receipt: { trialRunId: id, versionId, sha256: expectedSha256 },
+    dependencyMoves: [{ itemId: "feature", reason: "dependency-later", dependencyIds: ["data"] }],
+    planStatus: "not-committed",
+  });
+  await asApp(orgId, db => db.query("DELETE FROM project_memberships WHERE org_id=$1 AND project_id=$2 AND user_id=$3",
+    [orgId, projectId, actor.userId]));
+  expect((await get(id)).status).toBe(404);
+  await addProjectMember(orgId, projectId, actor.userId, "member", null);
+  expect(await (await get(id)).json()).toEqual(readback);
   expect((await get(id, "other")).status).toBe(404);
   expect((await get(id, actor.userId, otherOrgId)).status).toBe(404);
 
@@ -165,12 +176,13 @@ it("persists the current authorized 1.0.1 roadmap and denies stale, cross-member
   expect(stale).toMatchObject({ status: "failed", artifacts: [], failureCode: "DEPENDENCY_UNAVAILABLE" });
   expect(await objects.get(`skill-trial-runs/${staleId}/roadmap-dependencies-source-draft.json`)).toBeNull();
   expect(await readCurrent()).toBeNull();
+  expect((await get(id)).status).toBe(404);
   expect((await post(actor.userId)).status).toBe(404);
   expect({ sandboxCalls, modelCalls }).toEqual({ sandboxCalls: 2, modelCalls: 0 });
   const path = process.env.WORK_STACK_S069_HTTP_EVIDENCE;
   if (path) await writeFile(path, JSON.stringify({ id, staleId, versionId, methodDigest: script?.digest, deniedSubmit, source: request.source, draft,
-    persistedSha256: expectedSha256, artifactReadback: "authorized-w032-domain-reader", readbackStatus: response.status,
-    deniedReadback: { otherMember: 404, otherOrg: 404, stalePriorSource: "unavailable" },
+    persistedSha256: expectedSha256, artifactReadback: "authorized-w032-domain-reader-and-http-projection", readbackStatus: response.status,
+    deniedReadback: { otherMember: 404, otherOrg: 404, stalePriorSource: "unavailable", revokedHttpGet: 404, staleHttpGet: 404 },
     staleStatus: stale?.status, staleArtifacts: stale?.artifacts.length, sandboxCalls, modelCalls,
   }, null, 2) + "\n");
 }, 60_000);

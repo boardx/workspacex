@@ -20,6 +20,7 @@ S011 1.0.1 round87/runtime-deviation.json round87/runtime.exit HTTP
 S012 3.0.0 round91/runtime-receipt.json round91/runtime.exit HTTP
 S013 1.0.1 s013-scenario-http/receipt.json s013-scenario-http/runtime.exit RUNTIME
 S014 2.0.0 round100/runtime-receipt.json round100/runtime.exit HTTP
+S016 1.0.1 s016-s069-http/s016-receipt.json s016-s069-http/runtime.exit RUNTIME
 S017 3.0.0 round96/runtime-receipt.json round96/runtime.exit HTTP
 S018 3.0.0 round88/runtime-receipt.json round88/runtime.exit HTTP
 S019 0.1.0 round50/s019-exact-runtime.json round50/runtime.log HTTP
@@ -31,7 +32,7 @@ S045 0.1.0 round103/inventory-s045/receipt-aligned.json round103/inventory-s045/
 S063 1.0.1 round81/runtime-receipt.json round81/runtime.exit HTTP
 S064 1.2.0 parallel-s064-framing/runtime-draft.json parallel-s064-framing/runtime.exit HTTP
 S068 1.0.1 round86/runtime-receipt.json round86/runtime.exit HTTP
-S069 1.0.1 s069-roadmap-http/receipt.json s069-roadmap-http/runtime.exit RUNTIME
+S069 1.0.1 s016-s069-http/s069-receipt.json s016-s069-http/runtime.exit HTTP
 S070 1.0.1 parallel-s070-capacity/runtime-base.json parallel-s070-capacity/runtime.exit HTTP
 S071 1.0.1 s035-s071-http/s071-receipt.json s035-s071-http/runtime.exit RUNTIME
 S076 1.1.0 s076-handoff-http/receipt.json s076-handoff-http/runtime.exit RUNTIME

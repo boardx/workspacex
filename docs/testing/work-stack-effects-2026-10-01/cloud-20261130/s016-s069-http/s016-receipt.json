@@ -1,0 +1,87 @@
+{
+  "id": "tr_5556fc32-304f-4e88-aadd-8bf652653e88",
+  "staleId": "tr_1b355aa3-4bb2-434b-9298-e8a657317bd6",
+  "versionId": "skill-version-8ae1bb78-0700-4afc-8d99-f6553ee75dc5",
+  "methodDigest": "e61a6242cab75be4a351181564d50b4dd404473efc2412537385d7fffc9c477e",
+  "deniedSubmit": {
+    "memberWithoutProject": 404,
+    "wrongProject": 404,
+    "wrongDigest": 404,
+    "selfReported": 404
+  },
+  "source": {
+    "versionId": "9cd77032-0a1a-443a-8101-ff6f3afa0c1d",
+    "sha256": "4ee7c674e39f1e0e966b3fdaa3735fc86ae3aa6fb466aaec1b5fbcc4ca8d0289"
+  },
+  "draft": {
+    "ok": true,
+    "proposalId": "86ebb5aa2ce9431f179660eea52d5c59a48ca350cdb99cefba5483cc9788dc14",
+    "captureContext": "sweep",
+    "maxLayer": "project",
+    "records": [
+      {
+        "recordId": "9bdcc9a88d2f666a3f62fa73208844d205eeb9b610509c712efac0eb5d7339c8",
+        "sourceId": "653280a9-d400-4ffc-9087-74139471d752",
+        "sourceVersionId": "9cd77032-0a1a-443a-8101-ff6f3afa0c1d",
+        "observedAt": "2026-11-30T19:16:21.582Z",
+        "entityRefs": [],
+        "statement": "Retain the weekly report.",
+        "evidence": [
+          {
+            "quote": "Decision: Retain the weekly report.",
+            "anchor": "L1",
+            "stance": "supporting"
+          }
+        ],
+        "validFrom": "2026-11-30T19:16:21.582Z",
+        "reviewTriggers": [],
+        "proposedLayer": "project",
+        "intent": "new",
+        "captureKind": "decision",
+        "writePath": "proposed-unwired"
+      },
+      {
+        "recordId": "b81b683ac8b48363a72287ee05658b81b345924cc56ca75ccbf37acf565fc269",
+        "sourceId": "653280a9-d400-4ffc-9087-74139471d752",
+        "sourceVersionId": "9cd77032-0a1a-443a-8101-ff6f3afa0c1d",
+        "observedAt": "2026-11-30T19:16:21.582Z",
+        "entityRefs": [],
+        "statement": "Review next Wednesday.",
+        "evidence": [
+          {
+            "quote": "Commitment: Review next Wednesday.",
+            "anchor": "L2",
+            "stance": "supporting"
+          }
+        ],
+        "validFrom": "2026-11-30T19:16:21.582Z",
+        "reviewTriggers": [],
+        "proposedLayer": "project",
+        "intent": "new",
+        "captureKind": "commitment-pointer"
+      }
+    ],
+    "dropped": [],
+    "gaps": [],
+    "blockers": [
+      {
+        "recordId": "9bdcc9a88d2f666a3f62fa73208844d205eeb9b610509c712efac0eb5d7339c8",
+        "code": "CAPTURE_WRITE_PATH_UNWIRED",
+        "detail": "This candidate never writes knowledge."
+      }
+    ],
+    "generatedAt": "2026-11-30T19:16:21.763Z"
+  },
+  "persistedSha256": "7c8e8437e19735cdeb4c93394637a6b44d373fed0ed32f1a6d5a66532638d7d4",
+  "artifactReadback": "object-store-and-current-source-validation",
+  "readbackStatus": 200,
+  "deniedReadback": {
+    "otherMember": 404,
+    "otherOrg": 404,
+    "stalePriorSource": "unavailable"
+  },
+  "staleStatus": "failed",
+  "staleArtifacts": 0,
+  "sandboxCalls": 2,
+  "modelCalls": 0
+}
