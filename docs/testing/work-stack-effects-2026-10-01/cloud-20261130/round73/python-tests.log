@@ -1,0 +1,4 @@
+error: Failed to download `numpy==2.5.3`
+  cause: Network connectivity is disabled, but the requested data wasn't found in the cache for: `https://files.pythonhosted.org/packages/65/af/aa78d1a88805456e212b65461354cd943197fb9acecc4c90fd12295123a3/numpy-2.5.3-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl`
+
+hint: `numpy` (v2.5.3) was included because `deep-agent-service` (v0.1.0) depends on `langchain-community` (v0.4.2) which depends on `numpy`

@@ -1,0 +1,88 @@
+{
+  "initial": {
+    "status": "read",
+    "result": {
+      "scope": "W055_READ_ONLY_INPUT_QUALITY_NOT_WORKFLOW_ADMISSION",
+      "processKey": "synthetic-review",
+      "mode": "diagnose_and_plan",
+      "sources": [
+        {
+          "ref": "artifact-version:r73-w055-synthetic-policy-v1",
+          "declaredKind": "policy-doc",
+          "versionId": "r73-w055-synthetic-policy-v1",
+          "artifactId": "a2bf920c-6318-47ed-8e5d-63feb606572d",
+          "contentHash": "3926225ed4b755ca98ed67a7e22da8ccfce81d8a3fa9561a55fde3110d482f84",
+          "sizeBytes": 31
+        }
+      ],
+      "issues": [
+        "PROCESS_OWNER_BINDING_UNRESOLVED",
+        "POLICY_REFERENCE_NOT_RESOLVED",
+        "NO_OBSERVATIONAL_SOURCE_DECLARED"
+      ],
+      "ownerBindingVerified": false,
+      "observationVerified": false,
+      "workflowReady": false,
+      "writes": false
+    }
+  },
+  "expanded": {
+    "status": "read",
+    "result": {
+      "scope": "W055_READ_ONLY_INPUT_QUALITY_NOT_WORKFLOW_ADMISSION",
+      "processKey": "synthetic-review",
+      "mode": "diagnose_and_plan",
+      "sources": [
+        {
+          "ref": "artifact-version:r73-w055-synthetic-policy-v1",
+          "declaredKind": "policy-doc",
+          "versionId": "r73-w055-synthetic-policy-v1",
+          "artifactId": "a2bf920c-6318-47ed-8e5d-63feb606572d",
+          "contentHash": "3926225ed4b755ca98ed67a7e22da8ccfce81d8a3fa9561a55fde3110d482f84",
+          "sizeBytes": 31
+        },
+        {
+          "ref": "artifact-version:r73-w055-synthetic-event-v1",
+          "declaredKind": "event-log",
+          "versionId": "r73-w055-synthetic-event-v1",
+          "artifactId": "9c8649c6-7b20-4fbe-9d99-b141f35c1452",
+          "contentHash": "b9de842956b50f75da9c4d5e62c4db976b8c74ab7fe731ea73fdb97b5f2f322a",
+          "sizeBytes": 30
+        }
+      ],
+      "issues": [
+        "PROCESS_OWNER_BINDING_UNRESOLVED",
+        "POLICY_REFERENCE_NOT_RESOLVED"
+      ],
+      "ownerBindingVerified": false,
+      "observationVerified": false,
+      "workflowReady": false,
+      "writes": false
+    }
+  },
+  "answer": {
+    "id": "0d251e28-135c-460b-be45-2baf40604dd4",
+    "authorKind": "agent",
+    "authorId": "agent-chat-read-e2e-deep",
+    "agentId": "agent-chat-read-e2e-deep",
+    "text": "Process inspection: PROCESS_OWNER_BINDING_UNRESOLVED, POLICY_REFERENCE_NOT_RESOLVED. Sources: r73-w055-synthetic-policy-v1=3926225ed4b755ca98ed67a7e22da8ccfce81d8a3fa9561a55fde3110d482f84, r73-w055-synthetic-event-v1=b9de842956b50f75da9c4d5e62c4db976b8c74ab7fe731ea73fdb97b5f2f322a.",
+    "clientMessageId": null,
+    "agentRunId": "c78b164f-fdfa-4f82-81f6-f93fafe35d30",
+    "replyToMessageId": "d882db98-a1a9-4067-85ed-26e0493de879",
+    "createdAt": "2026-11-30T07:31:51.535Z"
+  },
+  "denied": {
+    "status": "unavailable"
+  },
+  "refusal": {
+    "id": "887e74fc-b695-41d2-9c2e-a4293c2228d9",
+    "authorKind": "agent",
+    "authorId": "agent-chat-read-e2e",
+    "agentId": "agent-chat-read-e2e",
+    "text": "Process inspection unavailable.",
+    "clientMessageId": null,
+    "agentRunId": "cef9fb2f-f529-47d6-a6bf-e365f072eb44",
+    "replyToMessageId": "a4939b47-f179-4310-a205-1e1bfe09e1d7",
+    "createdAt": "2026-11-30T07:32:33.720Z"
+  }
+}
