@@ -1,6 +1,6 @@
 # Work Stack 运行效果测试与修复 Backlog
 
-当前执行目标与持续循环见[GOAL-64](#goal-64)，最新云端证据见 [R88](#r88)。早期320实体/60工程角色口径保留为历史记录，不代替原始64角色验收。
+当前执行目标与持续循环见[GOAL-64](#goal-64)，最新云端证据见 [R89](#r89)。早期320实体/60工程角色口径保留为历史记录，不代替原始64角色验收。
 
 关联：[Issue #4862](https://github.com/boardx/workspacex/issues/4862)。统一交付：[PR #4867](https://github.com/boardx/workspacex/pull/4867)。基线 `68e1146c3`。
 
@@ -1652,3 +1652,13 @@ R84 基线 `5bb4a6237`，冻结 `57367bfd15be0f3b1aa94585352b9fd9eb6b5874`。以
 - 200 项扫描新增一个可编译版本，原 Skill 分母统计未变。至少一版编译 **38/200（19%）**；按所有版本 29 项可编译、56 含无效版、115 缺包。3.0.0 的 G0–G2 通过（无适用正式样本）；G3/G4 缺套件及匹配回执，G5 未进入比较。数字人开发 **64/64**、受控正向 **60/64**、正式 **0/64**，Skills 正式 **0/200**；未新增 Chat 验收。
 - `pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash <证据目录>/runtime.sh` 退出 0，Vitest 1/1。真实 API、隔离 PG/MinIO、本地脚本沙箱。测得 p50=20ms、p90=45ms，产物及试跑读回成功；缺日志时输出 unknown 和采集问题。项目外成员、摘要错和请求附事件均为 404。执行期间日志升版，被标记 `DEPENDENCY_UNAVAILABLE`，无试跑文件引用、无对象，旧版来源再次提交 404。沙箱调用 3 次，模型调用 0。 [运行回执](cloud-20261130/round88/runtime-receipt.json) · [运行日志](cloud-20261130/round88/runtime.log) · [库存](cloud-20261130/round88/schema-inventory.json) · [门禁](cloud-20261130/round88/gates.json)
 - 同冻结版复跑 R87 的 2.0.0 试跑脚本（`round87/process-map.sh`），3/3，退出 0。API TypeScript 与包重建 `--check` 均退出 0；全量 schema 扫描与 S018 正式门禁均退出 1。下一步为 W055 已有普通成员内部入口消费精确草案、读取时重验授权与来源、保持正式 H1 人工确认。 [旧版回归日志](cloud-20261130/round88/old-version-regression.log)
+
+<a id="r89"></a>
+
+## R89 · W055 私聊读回 S018 测绘草案
+
+- R88 后续基线 `f998e8fa5`，普通项目成员夹具冻结 `75d89d222`。在现有标准上下文调用和逐次权限中加入只读 `wx_process_map_draft_read`。必须是发起者本人在该项目的私聊，根据试跑 ID、精确 S018 版本和对象摘要查本人已成功试跑。重查包摘要、对象键与字节摘要、项目/产物权限和日志头版本，并校验产物来源与原试跑输入一致。
+- 工具只返回真实保存的 `draft-unconfirmed` 内容。无权限、源过时和错误定位均不返回产物；过去已保存的聊天回复是当时的读回快照。未注册或启动 W055，未添加工作流负责人确认，也未改正式 Skill 挂载或资格。
+- GOAL-64-200-CHAT 尚未完成。数字人开发 **64/64**，受控正向 **60/64**，正式 **0/64**。Skills 至少一版可编译 **38/200**，正式 **0/200**。本轮只验证 W055 的受控私聊读回切片。
+- 首次浏览器启动退出 1、零用例（loopback 脚本解释器声明被新增导入移到第二行），修复后原 facilitator 夹具 1/1、退出 0。最终验收以普通项目成员重跑为准。Python 首次现有虚拟环境缺 pytest，离线恢复阶段遇到缓存 ABI 不匹配，最终使用系统 Python 3.13 及现有本地缓存实际运行 native dispatch 和 standard context **50/50**，退出 0。Contracts schema **2/2**、Web TypeScript、两个跨语言生成文件检查均退出 0。
+- 最终 `pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash <证据目录>/browser.sh` 在真实 Chromium、Web、API、隔离 PG/MinIO，使用回环模型触发真实工具，**1/1、退出 0**。普通项目成员刷新后读回同一未确认草案及 p50/p90，已升版旧日志的凭证返回 unavailable，项目外成员在自己的私聊使用该凭证也返回 unavailable，直读原会话为 404。API 冻结类型检查退出 0。只验证受控 Chat 读回，未验证真实模型选择、正式资格或 W055 的 H1。 [读回回执](cloud-20261130/round89/browser-readback.json) · [截图](cloud-20261130/round89/private-process-map.png) · [Trace](cloud-20261130/round89/trace.zip)

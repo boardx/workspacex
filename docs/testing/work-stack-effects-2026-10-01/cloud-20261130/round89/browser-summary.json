@@ -1,0 +1,132 @@
+{
+  "config": {
+    "argv": [
+      "/workspace/.tooling/npm/_npx/dfb3a9df98450982/node_modules/node/bin/node",
+      "/workspace/workspacex/apps/web/node_modules/@playwright/test/cli.js",
+      "test",
+      "--config",
+      "playwright.work-stack-r89.config.ts"
+    ],
+    "configFile": "/workspace/workspacex/apps/web/playwright.work-stack-r89.config.ts",
+    "rootDir": "/workspace/workspacex/apps/web/e2e",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": "/workspace/workspacex/apps/web/e2e/chat-route-warmup.global-setup.ts",
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/workspace/workspacex/apps/web/test-results/work-stack-r89",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "chat-read",
+        "name": "chat-read",
+        "testDir": "/workspace/workspacex/apps/web/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/work-stack-process-map-draft-browser\\.spec\\.ts$/"
+        ],
+        "timeout": 120000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "test-results/work-stack-r89-summary.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.62.0",
+    "workers": 2,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "work-stack-process-map-draft-browser.spec.ts",
+      "file": "work-stack-process-map-draft-browser.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "private Chat reads the current unconfirmed W055 map and refuses stale or foreign receipts",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 240000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chat-read",
+              "projectName": "chat-read",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 69616,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T09:15:53.839Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "process-map-readback",
+                      "contentType": "application/json",
+                      "body": "eyJ0aHJlYWRJZCI6InRoci03MWY0ZjkxYi1jZTU5LTQ2NmItYjQ0Mi1hM2NhNTk0NjJjZTEiLCJyZWNlaXB0Ijp7InN0YXR1cyI6InJlYWQiLCJyZWNlaXB0Ijp7InRyaWFsUnVuSWQiOiJ0cl9iY2U1ZWU1OS0yYjdiLTQ5ZjEtYmFjNC1mZjE1YTQ4M2FhMWMiLCJ2ZXJzaW9uSWQiOiJza2lsbC12ZXJzaW9uLWEwYWU2MmE4LThlYmItNGQ2NC04OWQ3LTc5ZGI0ZTU5N2ZkYiIsInNoYTI1NiI6Ijk5ZDNhNjU2OGZkMTM4NTE1OWUwNjkzNmNlMWM1ZjE5NThlOTJjYjhjNWM1ZjdiY2FlNThjYTcwZjUyOTgwYTAifSwiZHJhZnQiOnsic2NvcGUiOiJoYW5kb2ZmLXdhaXQtcHJldmlldyIsInByb2Nlc3NLZXkiOiJwYWNraW5nIiwid2FpdCI6eyJraW5kIjoid2FpdCIsImxhbmUiOiJwYWNraW5nIiwidGltaW5nIjp7ImJhc2lzIjoibWVhc3VyZWQiLCJwNTBNcyI6MjAsInA5ME1zIjo0NSwiZXZpZGVuY2VJZHMiOlsiZXZlbnQtMCIsImV2ZW50LTEiLCJldmVudC0yIl0sInNhbXBsZUNvdW50IjozfX0sIm9wZW5RdWVzdGlvbnMiOltdLCJzdGF0dXMiOiJkcmFmdC11bmNvbmZpcm1lZCIsInNvdXJjZSI6eyJ2ZXJzaW9uSWQiOiI5YWJjZTE4MC0wY2UzLTQ0NDgtYTQxNC0wYTQ3NmY3ZTI2YzQiLCJzaGEyNTYiOiJhYmI2ZmE0NTc4N2RlNjlhOGQ1Yzg3NWFmZWM3ZDAyNTY1NWY0OTg1ZjY1MTYzZjA1MTcwNTRhMDlkNjA2YWRjIiwiYXJ0aWZhY3RJZCI6IjQyOWUyMTlhLTc1NTMtNGU0Zi1hNDAyLTdjNGNiNjc5YWU1MyJ9LCJub2RlcyI6W3siaWQiOiJxdWV1ZS1lbnRyeSIsImtpbmQiOiJoYW5kb2ZmIiwibGFuZSI6ImludGFrZSJ9LHsiaWQiOiJxdWV1ZS13YWl0Iiwia2luZCI6IndhaXQiLCJsYW5lIjoicGFja2luZyJ9LHsiaWQiOiJuZXh0LXN0ZXAiLCJraW5kIjoiYWN0aXZpdHkiLCJsYW5lIjoicGFja2luZyJ9XSwiZWRnZXMiOlt7ImZyb20iOiJxdWV1ZS1lbnRyeSIsInRvIjoicXVldWUtd2FpdCIsImtpbmQiOiJoYW5kb2ZmIn0seyJmcm9tIjoicXVldWUtd2FpdCIsInRvIjoibmV4dC1zdGVwIiwia2luZCI6InNlcXVlbmNlIn1dfX0sInBlcnNpc3RlZCI6eyJpZCI6IjhiZWRjMGRkLWMwZDMtNDJiMy05N2FmLWYzYjcwMDMyYWIyZSIsImF1dGhvcktpbmQiOiJhZ2VudCIsImF1dGhvcklkIjoiYWdlbnQtY2hhdC1yZWFkLWUyZS1kZWVwIiwiYWdlbnRJZCI6ImFnZW50LWNoYXQtcmVhZC1lMmUtZGVlcCIsInRleHQiOiJVbmNvbmZpcm1lZCBwcm9jZXNzIG1hcCB0cl9iY2U1ZWU1OS0yYjdiLTQ5ZjEtYmFjNC1mZjE1YTQ4M2FhMWMuIGhhbmRvZmYgKGludGFrZSkg4oaSIHdhaXQgKHBhY2tpbmcpIOKGkiBhY3Rpdml0eSAocGFja2luZykuIHA1MCAyMCBtczsgcDkwIDQ1IG1zLiBTb3VyY2UgdmVyc2lvbiA5YWJjZTE4MC0wY2UzLTQ0NDgtYTQxNC0wYTQ3NmY3ZTI2YzQuIE93bmVyIGNvbmZpcm1hdGlvbiBwZW5kaW5nLiBTbmFwc2hvdCBhdCB0aW1lIG9mIHJlYWQuIiwiY2xpZW50TWVzc2FnZUlkIjpudWxsLCJhZ2VudFJ1bklkIjoiZmMxZmY0NTktOTNjMy00YjdkLWIwMWYtOTliMWFhOGZlODdjIiwicmVwbHlUb01lc3NhZ2VJZCI6ImNjMWYzM2FlLTQ3NjEtNGRlYy1hODE4LTQ5NGUzZGM2MDY3OSIsImNyZWF0ZWRBdCI6IjIwMjYtMTEtMzBUMDk6MTY6MjAuOTIzWiJ9LCJzdGFsZVJlc3VsdCI6eyJzdGF0dXMiOiJ1bmF2YWlsYWJsZSJ9LCJmb3JlaWduIjp7InN0YXR1cyI6InVuYXZhaWxhYmxlIn0sIm91dHNpZGVyU3RhdHVzIjo0MDR9"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/workspace/workspacex/apps/web/test-results/work-stack-r89/work-stack-process-map-dra-eb6fb-s-stale-or-foreign-receipts-chat-read/trace.zip"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "37b2a835fd9d7d6ddcb0-ccb86e358d065fc2845e",
+          "file": "work-stack-process-map-draft-browser.spec.ts",
+          "line": 37,
+          "column": 5
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-11-30T09:12:55.463Z",
+    "duration": 249322.946,
+    "expected": 1,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}

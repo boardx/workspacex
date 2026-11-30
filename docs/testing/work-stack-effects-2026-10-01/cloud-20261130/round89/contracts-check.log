@@ -1,0 +1,9 @@
+
+ RUN  v2.1.9 /workspace/workspacex/packages/contracts
+
+ ✓ tests/standard-context-tools.test.ts (2 tests) 56ms
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  09:07:48
+   Duration  1.25s (transform 541ms, setup 0ms, collect 746ms, tests 56ms, environment 0ms, prepare 124ms)

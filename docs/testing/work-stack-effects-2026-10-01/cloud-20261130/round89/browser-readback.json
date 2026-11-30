@@ -1,0 +1,84 @@
+{
+  "threadId": "thr-71f4f91b-ce59-466b-b442-a3ca59462ce1",
+  "receipt": {
+    "status": "read",
+    "receipt": {
+      "trialRunId": "tr_bce5ee59-2b7b-49f1-bac4-ff15a483aa1c",
+      "versionId": "skill-version-a0ae62a8-8ebb-4d64-89d7-79db4e597fdb",
+      "sha256": "99d3a6568fd1385159e06936ce1c5f1958e92cb8c5c5f7bcae58ca70f52980a0"
+    },
+    "draft": {
+      "scope": "handoff-wait-preview",
+      "processKey": "packing",
+      "wait": {
+        "kind": "wait",
+        "lane": "packing",
+        "timing": {
+          "basis": "measured",
+          "p50Ms": 20,
+          "p90Ms": 45,
+          "evidenceIds": [
+            "event-0",
+            "event-1",
+            "event-2"
+          ],
+          "sampleCount": 3
+        }
+      },
+      "openQuestions": [],
+      "status": "draft-unconfirmed",
+      "source": {
+        "versionId": "9abce180-0ce3-4448-a414-0a476f7e26c4",
+        "sha256": "abb6fa45787de69a8d5c875afec7d025655f4985f65163f0517054a09d606adc",
+        "artifactId": "429e219a-7553-4e4f-a402-7c4cb679ae53"
+      },
+      "nodes": [
+        {
+          "id": "queue-entry",
+          "kind": "handoff",
+          "lane": "intake"
+        },
+        {
+          "id": "queue-wait",
+          "kind": "wait",
+          "lane": "packing"
+        },
+        {
+          "id": "next-step",
+          "kind": "activity",
+          "lane": "packing"
+        }
+      ],
+      "edges": [
+        {
+          "from": "queue-entry",
+          "to": "queue-wait",
+          "kind": "handoff"
+        },
+        {
+          "from": "queue-wait",
+          "to": "next-step",
+          "kind": "sequence"
+        }
+      ]
+    }
+  },
+  "persisted": {
+    "id": "8bedc0dd-c0d3-42b3-97af-f3b70032ab2e",
+    "authorKind": "agent",
+    "authorId": "agent-chat-read-e2e-deep",
+    "agentId": "agent-chat-read-e2e-deep",
+    "text": "Unconfirmed process map tr_bce5ee59-2b7b-49f1-bac4-ff15a483aa1c. handoff (intake) → wait (packing) → activity (packing). p50 20 ms; p90 45 ms. Source version 9abce180-0ce3-4448-a414-0a476f7e26c4. Owner confirmation pending. Snapshot at time of read.",
+    "clientMessageId": null,
+    "agentRunId": "fc1ff459-93c3-4b7d-b01f-99b1aa8fe87c",
+    "replyToMessageId": "cc1f33ae-4761-4dec-a818-494e3dc60679",
+    "createdAt": "2026-11-30T09:16:20.923Z"
+  },
+  "staleResult": {
+    "status": "unavailable"
+  },
+  "foreign": {
+    "status": "unavailable"
+  },
+  "outsiderStatus": 404
+}

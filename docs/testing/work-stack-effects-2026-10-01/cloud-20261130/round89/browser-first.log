@@ -1,0 +1,77 @@
+[stack-admission] load1=0.16 cores=5 perCore=0.03 running=0/2
+[test-isolation] id=run-mx31oann-2923898b-2de2dde417c2 db=wsx_2de2dde417c2095ffae4 compose=wsx-2de2dde417c2095ffae4 pg=20660 redis=21660 api=24660 web=25660 sandbox=26660 model=27660 deep-agent=28660 asr=29660 vision=30660 loopback-sandbox=31660 mail=19660
+ Network wsx-2de2dde417c2095ffae4_default  Creating
+ Network wsx-2de2dde417c2095ffae4_default  Created
+ Container wsx-2de2dde417c2095ffae4-postgres-1  Creating
+ Container wsx-2de2dde417c2095ffae4-redis-1  Creating
+ Container wsx-2de2dde417c2095ffae4-minio-1  Creating
+ Container wsx-2de2dde417c2095ffae4-redis-1  Created
+ Container wsx-2de2dde417c2095ffae4-minio-1  Created
+ Container wsx-2de2dde417c2095ffae4-postgres-1  Created
+ Container wsx-2de2dde417c2095ffae4-postgres-1  Starting
+ Container wsx-2de2dde417c2095ffae4-redis-1  Starting
+ Container wsx-2de2dde417c2095ffae4-minio-1  Starting
+ Container wsx-2de2dde417c2095ffae4-redis-1  Started
+ Container wsx-2de2dde417c2095ffae4-postgres-1  Started
+ Container wsx-2de2dde417c2095ffae4-minio-1  Started
+ Container wsx-2de2dde417c2095ffae4-minio-1  Waiting
+ Container wsx-2de2dde417c2095ffae4-redis-1  Waiting
+ Container wsx-2de2dde417c2095ffae4-postgres-1  Waiting
+ Container wsx-2de2dde417c2095ffae4-minio-1  Healthy
+ Container wsx-2de2dde417c2095ffae4-redis-1  Healthy
+ Container wsx-2de2dde417c2095ffae4-postgres-1  Healthy
+[WebServer] (node:971925) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:971937) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:971953) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:971967) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:972000) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:972016) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:972029) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:972041) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:972057) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:972091) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:972103) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] node:internal/modules/run_main:123
+[WebServer]     triggerUncaughtException(
+[WebServer]     ^
+[WebServer]
+[WebServer] Error: Transform failed with 1 error:
+[WebServer] /workspace/workspacex/apps/api/scripts/loopback-deep-agent-provider.ts:2:1: ERROR: Syntax error "!"
+[WebServer]     at failureErrorWithLog (/workspace/workspacex/node_modules/.pnpm/esbuild@0.28.1/node_modules/esbuild/lib/main.js:1748:15)
+[WebServer]     at /workspace/workspacex/node_modules/.pnpm/esbuild@0.28.1/node_modules/esbuild/lib/main.js:1017:50
+[WebServer]     at responseCallbacks.<computed> (/workspace/workspacex/node_modules/.pnpm/esbuild@0.28.1/node_modules/esbuild/lib/main.js:884:9)
+[WebServer]     at handleIncomingPacket (/workspace/workspacex/node_modules/.pnpm/esbuild@0.28.1/node_modules/esbuild/lib/main.js:939:12)
+[WebServer]     at Socket.readFromStdout (/workspace/workspacex/node_modules/.pnpm/esbuild@0.28.1/node_modules/esbuild/lib/main.js:862:7)
+[WebServer]     at Socket.emit (node:events:519:28)
+[WebServer]     at addChunk (node:internal/streams/readable:561:12)
+[WebServer]     at readableAddChunkPushByteMode (node:internal/streams/readable:512:3)
+[WebServer]     at Readable.push (node:internal/streams/readable:392:5)
+[WebServer]     at Pipe.onStreamRead (node:internal/stream_base_commons:189:23) {
+[WebServer]   name: 'TransformError'
+[WebServer] }
+[WebServer]
+[WebServer] Node.js v22.23.5
+Error: Process from config.webServer was not able to start. Exit code: 1
+
+undefined
+/workspace/workspacex/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --config playwright.work-stack-r89.config.ts
+[timing] bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round89/browser.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：17s
+  清理：1s
+  总计：18s
+[test-isolation] 零测试执行：Playwright webServer 启动失败。检查端口占用/服务就绪；这不是测试断言失败。
