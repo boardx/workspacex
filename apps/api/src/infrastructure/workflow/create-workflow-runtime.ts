@@ -1,5 +1,6 @@
 import {prdQuestionRevisionDefinition} from '../../domain/work-content/prd-question-revision-definition';
 import {controlledSprintDefinition} from '../../domain/work-content/controlled-sprint-definition';
+import type { readW030CarryoverPressure } from "../../application/work-content/read-w030-carryover-pressure";
 import {controlledSprintGraph} from './controlled-sprint-graph';
 import {assertSprintProject} from '../work-content/pg-sprint-project-access';
 import {prdRevisionDefinition} from "../../domain/work-content/prd-revision-definition";
@@ -127,6 +128,8 @@ export interface WorkflowRuntimeOptions {
   effectReconcilers?: Record<string, EffectReconcilePort>;
   /** CT06：内容线执行接线（缺省 = 只注册 CT05 的占位图，Skill 不执行、不发布）。 */
   content?: { skills: ContentSkillRunnerPort; notifications: NotificationPublisher; materialization?: MaterializeDeps };
+  /** Internal controlled Sprint evidence is available only when the host supplies its synthetic policy and ports. */
+  carryoverPressure?: Parameters<typeof readW030CarryoverPressure>[0];
   discoveryAdapters?: DiscoveryExecutionDeps["adapters"];
   /**
    * CT09：W011「线索到合格」写回段的租户侧端口（租户 CRM / 站内通知 / 审批人资格）。给了才合成
@@ -179,7 +182,7 @@ export function createWorkflowRuntime(db: DatabasePort, pool: pg.Pool, opts: Wor
       notify: prdPublishedNotifier(opts.content.notifications),
     });
     graphs = [...graphs.filter((g) => g.graphRef !== prd.graphRef && g.graphRef !== "problem-to-prd:2"), prd, { ...prd, graphRef: "problem-to-prd:2" }];
-    if(opts.content.materialization){const sprint=controlledSprintGraph({instances,outputs,files:opts.content.materialization,effects:()=>effectGateway,get:(org,user,id)=>service.get(org,user,id),assertProject:(org,user,project,write)=>assertSprintProject(db,org,user,project,write)});graphs=[...graphs.filter(g=>g.graphRef!==sprint.graphRef),sprint];}
+    if(opts.content.materialization){const sprint=controlledSprintGraph({instances,outputs,files:opts.content.materialization,effects:()=>effectGateway,get:(org,user,id)=>service.get(org,user,id),assertProject:(org,user,project,write)=>assertSprintProject(db,org,user,project,write),carryoverPressure:opts.carryoverPressure});graphs=[...graphs.filter(g=>g.graphRef!==sprint.graphRef),sprint];}
     if(opts.content.materialization){const revision=prdRevisionGraph({instances,outputs,files:opts.content.materialization,effects:()=>effectGateway,get:(org,user,id)=>service.get(org,user,id)},true);graphs=[...graphs.filter(g=>g.graphRef!==revision.graphRef),revision];}
     if(opts.content.materialization){const revision=prdRevisionGraph({instances,outputs,files:opts.content.materialization,effects:()=>effectGateway,get:(org,user,id)=>service.get(org,user,id)});graphs=[...graphs.filter(g=>g.graphRef!==revision.graphRef),revision];}
     const research = researchToBriefGraph({ skills: opts.content.skills, outputs, instances });

@@ -1730,12 +1730,15 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     { provide: SURVEY_REPOSITORY, inject: [DATABASE_PORT], useFactory: (db: DatabasePort) => new PgSurveyRepository(db) },
     // WF03：Workflow 运行时（start/cancel/resume/SSE + 进程内 worker）；checkpoint 走唯一工厂与独立共享池。
     {
-      provide: WORKFLOW_RUNTIME_SERVICE, inject: [DATABASE_PORT, LOGGER_PORT, MODEL_CALL_PORT, NOTIFICATION_CENTER, OBJECT_STORE, ARTIFACT_REPOSITORY, ID_FACTORY],
-      useFactory: (db: DatabasePort, logger: LoggerPort, model: ModelCallPort, notifications: NotificationPublisher, store: ObjectStore, repo: ArtifactRepository, ids: IdFactory) => createProductionWorkflowRuntime(db, () => new pgModule.Pool({ ...appConfig(), max: 3 }), {
+      provide: WORKFLOW_RUNTIME_SERVICE, inject: [DATABASE_PORT, LOGGER_PORT, MODEL_CALL_PORT, NOTIFICATION_CENTER, OBJECT_STORE, ARTIFACT_REPOSITORY, ID_FACTORY,
+        PROJECT_SOURCE_BYTES, SKILL_TRIAL_RUN_STORE, AGENT_RUN_STORE, { token: SYNTHETIC_TRIAL_PROJECT, optional: true }],
+      useFactory: (db: DatabasePort, logger: LoggerPort, model: ModelCallPort, notifications: NotificationPublisher, store: ObjectStore, repo: ArtifactRepository, ids: IdFactory,
+        sources: CurrentProjectSourceBytes, trials: SkillTrialRunStore, runs: AgentRunStore, policy?: SyntheticTrialProject) => createProductionWorkflowRuntime(db, () => new pgModule.Pool({ ...appConfig(), max: 3 }), {
         // CT06：Skill 版本从本组织 Work Skill 目录解析；内容线 Skill 以发起 Agent 固定版本的模型执行，
         // PRD 经 effect-gateway 发布并通知发起人（W029）。
         skills: new PgSkillCatalogVersionResolver(db),
         content: { skills: new ModelContentSkillRunner(model, new PgWorkflowAccess(db), new PgContentSkillInstructions(db)), notifications, materialization: { store, repo, ids } },
+        ...(policy ? { carryoverPressure: { policy, sources, trials, runs, objects: store } } : {}),
         onRunError: (instanceId, err) => logger.error("workflow.run_failed", { traceId: `workflow:${instanceId}`, instanceId, err }),
         // 阶段业务失败（含重试）落日志：只带 name/code/reason 与 failureKind，不带 message / 模型原文。
         onStageFailure: (f) => logger.error(f.final ? "workflow.stage_failed" : "workflow.stage_retried", {

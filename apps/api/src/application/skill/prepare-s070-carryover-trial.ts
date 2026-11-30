@@ -73,6 +73,7 @@ export async function prepareBoundS070CarryoverTrial(
     const input: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
     const compiler = newWorkSkillSchemaValidator();
     if (!compiler.compile(manifest.manifest.inputSchema)(input)) return null;
+    const fixture = input as CapacityFixture;
     const verifyOutput = compiler.compile(manifest.manifest.outputSchema);
 
     const payload = Buffer.from(JSON.stringify(input)).toString("base64");
@@ -89,7 +90,8 @@ export async function prepareBoundS070CarryoverTrial(
       script,
       outputName,
       matchesOutput: (files: readonly { name: string; contentBase64: string }[]) =>
-        matchesFile(files, input as CapacityFixture, verifyOutput),
+        matchesFile(files, fixture, verifyOutput),
+      window: { start: fixture.startDate, end: fixture.endDate },
       origin: { ...ref, projectId: context.projectId, inputAuthority: "fixture-declared-project-file" as const },
     };
   } catch {
