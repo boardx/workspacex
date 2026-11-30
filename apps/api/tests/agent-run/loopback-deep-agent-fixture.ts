@@ -1,3 +1,10 @@
+import { DocumentReviewDraftReadOutput } from "@repo/contracts/document-review-candidate";
+import { TaskGatesDraftReadOutput } from "@repo/contracts/task-gates-source-candidate";
+import { DecisionScreenDraftReadOutput } from "@repo/contracts/decision-screen-candidate";
+import { ProcessMapDraftReadOutput } from "@repo/contracts/process-map-candidate";
+import { SupportDraftReadOutput } from "@repo/contracts/support-reply-candidate";
+import { DecisionFramingOutput } from "@repo/contracts/decision-framing-preview";
+import { BoardTaskSnapshotOutput, ProcessInputInspectionOutput, ProjectReadOutput } from "@repo/contracts/standard-context-tools";
 import { loopbackAidtProblemReply } from "../../scripts/loopback-aidt-problem";
 import { FILE_CONTEXT_MESSAGE_HEADER_PREFIX, FILE_RETRIEVAL_SOURCE_KINDS } from "../../src/application/agent-run/file-retrieval";
 import { TOOL_TRACE_MESSAGE_HEADER_PREFIX } from "../../src/application/agent-run/tool-trace-context";
@@ -45,6 +52,16 @@ export function fixture(extraEnv: Record<string, string> = {}, fetchImpl?: typeo
       if (name === "./loopback-run-cancellation") return {LoopbackRunCancellation};
       if (name === "node:crypto") return {randomUUID};
       if (name === "@repo/contracts/deep-agent-hitl") return {DEEP_AGENT_HITL_TOOL_NAME};
+      if (name === "@repo/contracts/document-review-candidate") return { DocumentReviewDraftReadOutput };
+      if (name === "@repo/contracts/task-gates-source-candidate") return { TaskGatesDraftReadOutput };
+      if (name === "@repo/contracts/decision-screen-candidate") return { DecisionScreenDraftReadOutput };
+      if (name === "@repo/contracts/process-map-candidate") return { ProcessMapDraftReadOutput };
+      if (name === "@repo/contracts/support-reply-candidate") return { SupportDraftReadOutput };
+      if (name === "@repo/contracts/decision-framing-preview") return { DecisionFramingOutput };
+      if (name === "@repo/contracts/standard-context-tools") {
+        return { BoardTaskSnapshotOutput, ProcessInputInspectionOutput, ProjectReadOutput };
+      }
+
       // 路径矩阵 D4：替身判定「skill 目录块」时从产品源码取那一行头，不在替身里抄第二份
       // 字面量（同上面 `DEEP_AGENT_HITL_TOOL_NAME` 那条既有理由：允许分叉就等于允许静默
       // 假绿）。这个 shim 是白名单，新增依赖必须显式列进来——本条正是那个显式动作。

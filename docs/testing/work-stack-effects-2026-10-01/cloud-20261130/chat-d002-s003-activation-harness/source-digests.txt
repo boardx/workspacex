@@ -1,0 +1,6 @@
+a8c4340a410389d3ad435e2204a6eb86eeb17db94f0174ed46a7022d77b110da  apps/api/scripts/loopback-deep-agent-provider.ts
+1bbad32649dc6c0ea94cfc352cc3638c3071a058937bf7f99b418b8cbc014efe  apps/api/tests/agent-run/loopback-cite-scenario.test.ts
+1cead31395926fdfb188731d7748db1c1bd5cd4940bb3f546814b3ebf2091273  apps/api/tests/agent-run/loopback-deep-agent-fixture.ts
+7fa028689dc7e31072afa18022559c3d65ec47dba1b6bde297a20fa547b7000f  apps/web/e2e/work-stack-d002-s003-chat-browser.spec.ts
+555fe52bf03b8dfbec34f5c573cd1d1b60204497130276fe569b7e3e81ab83c0  apps/web/e2e/support/d002-s003-activation-readiness.ts
+7f7ed8969e53c642ffbc1c5441b1736c5c2ad6088f02a95d0d5fabf8c4820b3d  apps/web/playwright.work-stack-d002-s003-chat.config.ts

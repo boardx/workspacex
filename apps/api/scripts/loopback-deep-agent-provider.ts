@@ -2194,7 +2194,8 @@ const server = createServer((req, res) => {
     }
     if (isCiteTurn(record)) {
       const cite = record.cite;
-      const messages: unknown[] = [{ type: "human", content: record.userText }];
+      const messages: unknown[] = [{ type: "human", content: record.userText,
+        ...(record.userMessageId !== undefined ? { id: record.userMessageId } : {}) }];
       if (cite !== undefined) {
         messages.push(
           { type: "ai", content: "我先在你的材料里检索相关来源。", tool_calls: [{ id: cite.searchCallId, name: "wx_knowledge_search", args: cite.searchArgs }] },

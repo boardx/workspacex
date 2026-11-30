@@ -13,6 +13,7 @@ import { fixture } from "./loopback-deep-agent-fixture";
 
 const TRIGGER = "cite-trigger";
 const QUERY = "zephyrquill";
+const TURN_ID = "wsx-turn:run-4260:user";
 const ENV = { LOOPBACK_DEEP_AGENT_CITE_TRIGGER: TRIGGER, LOOPBACK_DEEP_AGENT_CITE_QUERY: QUERY };
 const CALLBACK = {
   base_url: "http://127.0.0.1:4001/", key: "internal-key-not-a-secret",
@@ -36,10 +37,10 @@ const SEARCH_HIT = {
   scopeMode: "organization-index-fts", truncated: false,
 };
 
-async function runTurn(request: ReturnType<typeof fixture>, callback: unknown) {
+async function runTurn(request: ReturnType<typeof fixture>, callback: unknown, messageId: string | null = TURN_ID) {
   await request("POST", "/threads", { thread_id: "t" });
   await request("POST", "/threads/t/runs", {
-    input: { messages: [{ role: "user", content: TRIGGER }] },
+    input: { messages: [{ role: "user", content: TRIGGER, ...(messageId ? { id: messageId } : {}) }] },
     ...(callback === undefined ? {} : { config: { configurable: { run_control_callback: callback } } }),
   });
   return request("GET", "/threads/t/state");
@@ -68,6 +69,13 @@ describe("loopback deep-agent 替身 · 引用闭环剧本（issue #4260）", ()
     expect(calls).toEqual(["wx_knowledge_search", "wx_cite"]);
     expect(finalText(state)).toContain("[1]");
     expect(finalText(state)).toContain("own.md");
+  });
+
+  it("preserves the actual authorized turn anchor without synthesizing one for older requests", async () => {
+    const current = await runTurn(fixture(ENV), undefined);
+    const old = await runTurn(fixture(ENV), undefined, null);
+    expect(current.values.messages[0]).toEqual({ type: "human", id: TURN_ID, content: TRIGGER });
+    expect(old.values.messages[0]).toEqual({ type: "human", content: TRIGGER });
   });
 
   it("引用被 API 拒绝时终稿不带任何 [n]，不编一个编号", async () => {
