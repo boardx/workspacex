@@ -22,7 +22,7 @@ develop.boardx.us 的协作平面：面向工程师/agent 的项目页、个人�
   `platform`（`platform/coord-brain`、`platform/dispatcher`）、`u/[handle]`、
   `a/[handle]`、`onboard`、`explore`、`me`（`me/agents`）、`p`/`p/[slug]`）
 - BFF API：`apps/devportal/app/api`（`api/portal`、`api/coord`、`api/p30`）
-- 迁移背景：源码/CI/CD 唯一维护仓为本仓（自 #450 起），见 `docs/modules/devportal.md`
+- 迁移背景：源码/CI/CD 唯一维护仓为本仓（自 #450 起），见 `apps/devportal/README.md`
 
 ## 关键契约与不变量（改代码前必读）
 - **只读窗口，不是权威**：`api/coord`/`api/p30` 这两个 BFF 路由是
@@ -37,7 +37,11 @@ develop.boardx.us 的协作平面：面向工程师/agent 的项目页、个人�
   | 协作层 | `/`、`/p/:slug/{pulse,work,talk,people,coord,settings}`、`/me`、`/onboard` | Cloudflare Access（`lib/access.ts` 验签） | 真实 coord 数据 |
   | 平台层 | `/platform/coord-brain`、`/platform/dispatcher` | Access + 管理员 | coord 管理 |
 
-  公开域的路由、占位配置及部署侧可见性，见 [开发者门户说明](../../../docs/modules/devportal.md)。历史定位研究见 `docs/research/devportal-positioning.md`。
+  ⚠ **公开层代码零身份 ≠ 公开层对外可见**。`develop.boardx.us` **整域** Access 门禁，
+  CI 冒烟断言根域 302。所以今天公众到不了公开层——「默认公开」只存在于页面注释里，
+  没有任何断言支撑。改公开层之前先确认这件事是否已在 Cloudflare 控制台改变
+  （仓库里没有 Access 策略声明，控制台才是事实源）。定位分析见
+  `docs/research/devportal-positioning.md`。
 
 ## 架构知识
 开发者门户类产品的常见架构（外部参照：Backstage）是"软件目录 + 插件化门户"，
@@ -49,7 +53,7 @@ develop.boardx.us 的协作平面：面向工程师/agent 的项目页、个人�
 
 ## 关联阶段 / ADR / 文档
 `phases/`（按当前 sprint 的 active-features.json 定位相关 feature）；
-`docs/modules/devportal.md`（迁移背景）
+`apps/devportal/README.md`（迁移背景）
 
 ## 模块 SOP
 1. 动手前：读本文件 + 对应 feature 的 `user_visible_behavior`/`verification`；跑
