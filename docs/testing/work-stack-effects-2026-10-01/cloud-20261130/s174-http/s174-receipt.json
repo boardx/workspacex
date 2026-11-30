@@ -1,0 +1,76 @@
+{
+  "id": "tr_66b0d5ea-ad43-4067-ad1d-e0c83203100c",
+  "staleId": "tr_eef4abb4-3093-4844-b523-37a1d9ad7c96",
+  "versionId": "skill-version-c9cfc4d7-4510-4d2b-9a38-2ca572f4e1ed",
+  "methodDigest": "3ec2b51fe001c26b1a312970ae1c375c5e5ea025a90c29774a768f713cf5ba41",
+  "deniedSubmit": {
+    "memberWithoutProject": 404,
+    "wrongProject": 404,
+    "wrongDigest": 404,
+    "selfReported": 404
+  },
+  "source": {
+    "compatibility": "S174-project-system-design-v1",
+    "projectId": "e134091f-90f2-45a1-87f7-817a2bbc26d2",
+    "source": {
+      "versionId": "af164ecf-5fa1-444b-bd97-e94fe98c2d18",
+      "sha256": "7f2eeae51e790529f62b8424bdac6ba1ad9e6adc39494eb05d9fa87effcc68aa"
+    }
+  },
+  "draft": {
+    "scope": "synthetic-system-design-draft",
+    "source": {
+      "versionId": "af164ecf-5fa1-444b-bd97-e94fe98c2d18",
+      "sha256": "7f2eeae51e790529f62b8424bdac6ba1ad9e6adc39494eb05d9fa87effcc68aa",
+      "projectId": "e134091f-90f2-45a1-87f7-817a2bbc26d2",
+      "artifactId": "7504df1c-2725-4c2b-bb1f-d43dc46947c1"
+    },
+    "intent": "Review synthetic catalog interfaces",
+    "requirements": [
+      {
+        "requirementId": "R1",
+        "statement": "Show current catalog items",
+        "evidenceRef": "page-request",
+        "interfaceIds": [
+          "I1"
+        ],
+        "blockers": []
+      }
+    ],
+    "interfaces": [
+      {
+        "interfaceId": "I1",
+        "consumer": "catalog-view",
+        "provider": "catalog-service",
+        "contractRef": "query-contract",
+        "effect": "read",
+        "requirementIds": [
+          "R1"
+        ],
+        "blockers": []
+      }
+    ],
+    "mappings": [
+      {
+        "requirementId": "R1",
+        "interfaceId": "I1",
+        "rationaleRef": "catalog-grounding",
+        "status": "documented"
+      }
+    ],
+    "validation": "ready-for-review",
+    "requiresHumanReview": true
+  },
+  "persistedSha256": "67208bb9d0635344b0da7393192859e934b0c7dd9a7777a4a64f3c70703990dd",
+  "artifactReadback": "object-store-and-current-source-validation",
+  "readbackStatus": 200,
+  "deniedReadback": {
+    "otherMember": 404,
+    "otherOrg": 404,
+    "stalePriorSource": "unavailable"
+  },
+  "staleStatus": "failed",
+  "staleArtifacts": 0,
+  "sandboxCalls": 2,
+  "modelCalls": 0
+}
