@@ -1,0 +1,10 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+ ✓ tests/work-content/s105-vendor-agreement-source-binding.test.ts (5 tests) 36ms
+
+ Test Files  1 passed (1)
+      Tests  5 passed (5)
+   Start at  12:20:18
+   Duration  2.66s (transform 1.42s, setup 0ms, collect 2.29s, tests 36ms, environment 0ms, prepare 63ms)
+
