@@ -34,6 +34,7 @@ export class StandardContextToolsController {
    case 'wx_project_read':return await this.service.project(actor,input.toolArgs);
    case 'wx_knowledge_search':return await this.service.search(actor,input.toolArgs);
    case 'wx_knowledge_read':return await this.service.read(actor,input.toolArgs);
+   case 'wx_task_gates_draft_read':return await this.service.taskGatesDraft(actor,input.toolArgs,visible.thread.visibilityScope==='private'&&visible.thread.createdBy===userId);
    case 'wx_decision_screen_draft_read':return await this.service.decisionScreenDraft(actor,input.toolArgs,visible.thread.visibilityScope==='private'&&visible.thread.createdBy===userId);
    case 'wx_process_map_draft_read':return await this.service.processMapDraft(actor,input.toolArgs,visible.thread.visibilityScope==='private'&&visible.thread.createdBy===userId);
    case 'wx_support_draft_read':return await this.service.supportDraft(actor,input.toolArgs,visible.thread.visibilityScope==='private'&&visible.thread.createdBy===userId);

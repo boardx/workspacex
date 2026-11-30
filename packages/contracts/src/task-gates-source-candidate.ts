@@ -21,3 +21,9 @@ export const TaskGatesSourceOutput = preview.extend({
   })),
   excluded: z.array(SyntheticTaskGatesOutput.shape.excluded.element.extend({ evidence })),
 });
+
+export const TaskGatesDraftReadInput = MeetingNotesReceipt;
+export const TaskGatesDraftReadOutput = z.discriminatedUnion("status", [
+  z.object({ status: z.literal("unavailable") }).strict(),
+  z.object({ status: z.literal("read"), receipt: TaskGatesDraftReadInput, draft: TaskGatesSourceOutput }).strict(),
+]);

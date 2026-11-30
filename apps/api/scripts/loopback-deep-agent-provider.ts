@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { TaskGatesDraftReadOutput } from "@repo/contracts/task-gates-source-candidate";
 import { DecisionScreenDraftReadOutput } from "@repo/contracts/decision-screen-candidate";
 import { ProcessMapDraftReadOutput } from "@repo/contracts/process-map-candidate";
 import { SupportDraftReadOutput } from "@repo/contracts/support-reply-candidate";
@@ -699,6 +700,7 @@ interface RunRecord {
   pausedInterruptTaskId?: string;
   /** issue #4260 —— 引用闭环剧本这一轮真实拿到的两次工具结果；未命中剧本时 `undefined`。 */
   cite?: CiteOutcome;
+  taskGatesDraft?: Awaited<ReturnType<typeof runTaskGatesDraftScenario>>;
   decisionScreenDraft?: Awaited<ReturnType<typeof runDecisionScreenDraftScenario>>;
   processMapDraft?: Awaited<ReturnType<typeof runProcessMapDraftScenario>>;
   supportDraft?: Awaited<ReturnType<typeof runSupportDraftScenario>>;
@@ -1161,6 +1163,22 @@ async function runBoardSnapshotScenario(parsed: CreateRunBody, threadId: string,
   const { facts, source } = snapshot.data;
   const reply = `Board snapshot: ${facts.status}; due ${facts.dueAt ?? "not set"}; source ${source.sha256}.`;
   return { callId, taskId, toolOutput, reply };
+}
+
+async function runTaskGatesDraftScenario(parsed: CreateRunBody, threadId: string, args: Record<string, unknown>) {
+  const callId = `task-gates-${threadId}-${randomUUID()}`;
+  const callback = readStandardContextCallback(parsed);
+  const response = callback ? await invokeStandardContext(callback, callId, "wx_task_gates_draft_read", args) : null;
+  const toolOutput = response?.ok ? JSON.stringify(response.body) : response?.text ?? "callback missing";
+  const result = response?.ok ? TaskGatesDraftReadOutput.safeParse(response.body) : null;
+  if (!result?.success || result.data.status !== "read") {
+    return { callId, args, toolOutput, reply: "Current commitment draft unavailable." };
+  }
+  const { draft, receipt } = result.data;
+  const pending = draft.candidates.map(item => `${item.evidence.id}: ${item.evidence.quote} (${item.decisionGate})`).join(" ");
+  const excluded = draft.excluded.map(item => `${item.evidence.id} (${item.reason})`).join(", ");
+  return { callId, args, toolOutput, reply:
+    `Commitment draft ${receipt.trialRunId}. Pending human review. Evidence: ${pending || "none"}. Excluded: ${excluded || "none"}. Snapshot at time of read.` };
 }
 
 async function runDecisionScreenDraftScenario(parsed: CreateRunBody, threadId: string, args: Record<string, unknown>) {
@@ -1646,6 +1664,14 @@ const server = createServer((req, res) => {
         const record = runs.get(threadId);
         if (record) record.decisionFraming = result;
       }
+      const taskGatesDraft = process.env.LOOPBACK_W002_TASK_GATES_BROWSER === "1"
+        ? /^W002-TASK-GATES (\{.*\})$/.exec(lastUserText.split("\n", 1)[0] ?? "")?.[1]
+        : undefined;
+      if (taskGatesDraft) {
+        const result = await runTaskGatesDraftScenario(parsed, threadId, JSON.parse(taskGatesDraft));
+        const record = runs.get(threadId);
+        if (record) record.taskGatesDraft = result;
+      }
       const decisionScreenDraft = process.env.LOOPBACK_D001_SCREEN_BROWSER === "1"
         ? /^D001-SCREEN (\{.*\})$/.exec(lastUserText.split("\n", 1)[0] ?? "")?.[1]
         : undefined;
@@ -1895,6 +1921,8 @@ const server = createServer((req, res) => {
       : isToolFailureTurn(record)
       ? TOOL_FAILURE_REPLY
       // issue #4260 —— 与 `/state` 同一份终稿（`citeReply`）。
+      : record.taskGatesDraft
+      ? record.taskGatesDraft.reply
       : record.decisionScreenDraft
       ? record.decisionScreenDraft.reply
       : record.processMapDraft
@@ -2006,6 +2034,16 @@ const server = createServer((req, res) => {
       return;
     }
     // issue #4260 —— 引用闭环：两次工具调用的结果是 API 真实回的那两份（见 `runCiteScenario`）。
+    if (record.taskGatesDraft) {
+      const draft = record.taskGatesDraft;
+      sendJson(res, 200, { values: { messages: [
+        { type: "human", content: record.userText },
+        { type: "ai", content: "", tool_calls: [{ id: draft.callId, name: "wx_task_gates_draft_read", args: draft.args }] },
+        { type: "tool", tool_call_id: draft.callId, content: draft.toolOutput },
+        { type: "ai", content: draft.reply },
+      ] } });
+      return;
+    }
     if (record.decisionScreenDraft) {
       const draft = record.decisionScreenDraft;
       sendJson(res, 200, { values: { messages: [

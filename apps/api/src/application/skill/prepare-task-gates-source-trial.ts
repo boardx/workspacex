@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { MeetingNotesTrialRequest, RevisedMeetingNotesOutput } from "@repo/contracts/meeting-notes-candidate";
-import { TaskGatesSourceInput, TaskGatesSourceRequest } from "@repo/contracts/task-gates-source-candidate";
+import { TaskGatesDraftReadInput, TaskGatesSourceOutput, TaskGatesSourceInput, TaskGatesSourceRequest } from "@repo/contracts/task-gates-source-candidate";
 import type { z } from "zod";
 import type { OrgId } from "../../domain/org-id";
 import { workSkillSourceContentDigest } from "../../domain/skill/work-skill-content-digest";
@@ -69,4 +69,34 @@ export function taskGatesSourceTrialScript(input: z.infer<typeof TaskGatesSource
     "console.log('Commitment gates saved; human review required.');",
     "```",
   ].join("\n");
+}
+
+
+export async function readCurrentTaskGatesDraft(
+  deps: Parameters<typeof prepareTaskGatesSourceTrial>[0],
+  actor: { orgId: OrgId; userId: string; projectId: string },
+  receipt: z.infer<typeof TaskGatesDraftReadInput>,
+) {
+  try {
+    const row = await deps.store.findForActor({ orgId: actor.orgId, actorId: actor.userId, id: receipt.trialRunId });
+    if (row?.status !== "succeeded" || row.versionId !== receipt.versionId || row.artifacts.length !== 1) return null;
+    const [skill] = await deps.runs.readPinnedSkills(actor.orgId, [row.versionId]);
+    if (!skill || !isExactTaskGatesSourceCandidate(skill)) return null;
+    const request = TaskGatesSourceRequest.safeParse(JSON.parse(row.sampleInput));
+    if (!request.success || request.data.projectId !== actor.projectId) return null;
+    const artifact = row.artifacts[0]!;
+    const name = "task-gates-draft.json";
+    if (artifact.name !== name || artifact.objectKey !== `skill-trial-runs/${row.id}/${name}`) return null;
+    const bytes = await deps.objects.get(artifact.objectKey);
+    if (!bytes || bytes.length !== artifact.sizeBytes || bytes.length > 262144 ||
+        createHash("sha256").update(bytes).digest("hex") !== receipt.expectedSha256) return null;
+    const draft = TaskGatesSourceOutput.safeParse(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)));
+    if (!draft.success) return null;
+    const prepared = await prepareTaskGatesSourceTrial(deps, actor, row.sampleInput);
+    if (!prepared || JSON.stringify(draft.data.source) !== JSON.stringify(prepared.notes.source) ||
+        JSON.stringify(draft.data.meetingReceipt) !== JSON.stringify(prepared.meetingReceipt)) return null;
+    return { status: "read" as const, receipt, draft: draft.data };
+  } catch {
+    return null;
+  }
 }
