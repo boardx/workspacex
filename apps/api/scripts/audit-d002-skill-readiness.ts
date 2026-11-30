@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { judgeWorkStackGates } from "../src/application/work-eval/work-stack-gates";
 import { buildOfficialAgentRolePack } from "../src/domain/agent/official-role-packs";
 import { OFFICIAL_ROLE_SKILL_COORDINATES } from "../src/domain/agent/official-role-skill-coordinates.generated";
+import { parseSkillFrontmatter } from "../src/domain/skill/skill-frontmatter";
 import { skillContentDigest, verifySkillStarterPack } from "../src/domain/skill/starter-pack";
 import { W001 } from "../src/domain/work-content/definitions/W001";
 import { skillPackageVersion } from "../src/infrastructure/work-eval/fs-eval-suite";
@@ -20,14 +21,27 @@ export function auditD002SkillReadiness(repoRoot: string) {
   const tracked = new Set([...authored.map(binding => binding.stableId), ...Object.keys(W001.skillVersions)]);
   const sources = collectGateSubjects(repoRoot).filter(subject => subject.kind === "skill" && tracked.has(subject.stableId));
   const assessed = sources.map(subject => {
-    const version = skillPackageVersion(resolve(repoRoot, subject.sourcePath));
+    const path = resolve(repoRoot, subject.sourcePath);
+    const version = skillPackageVersion(path);
+    let stableName: string | null = null;
+    try {
+      stableName = parseSkillFrontmatter(readFileSync(path, "utf8")).stableName;
+    } catch {
+      // Invalid frontmatter stays visible in the gate result, without eligible name matching.
+    }
     const gates = judgeWorkStackGates(subject).gates;
     return {
       stableId: subject.stableId,
+      stableName,
       version: version.label.replace(/^skill@/, ""),
       digest: version.digest.replace(/^sha256:/, ""),
       source: subject.sourcePath,
       firstUnmetGate: gates.find(gate => gate.outcome === "fail") ?? null,
+      suite: subject.suite.state === "ok" ? {
+        state: subject.suite.state,
+        ...subject.suite.evidenceDigests,
+        graderVersion: subject.suite.suite.graderVersion,
+      } : subject.suite,
       gates,
     };
   });
@@ -58,6 +72,8 @@ export function auditD002SkillReadiness(repoRoot: string) {
       ...binding,
       exactArchives: archivedCoordinates(binding),
       exactSources: assessed.filter(row => row.stableId === binding.stableId && row.digest === binding.contentDigest),
+      otherSameIdentitySources: assessed.filter(row => row.stableId === binding.stableId &&
+        row.stableName === binding.stableName && row.digest !== binding.contentDigest),
     })),
     workflowVersionReferences: Object.entries(W001.skillVersions).map(([stableId, version]) => {
       const matchingVersionSources = assessed.filter(row => row.stableId === stableId && row.version === version);
