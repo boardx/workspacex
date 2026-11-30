@@ -1,3 +1,4 @@
+import { escalationRoutingTrialScript, isExactEscalationRoutingCandidate, matchesEscalationRoutingDraft, prepareEscalationRoutingTrial } from "./prepare-escalation-routing-trial";
 import { isExactS068PrioritizationCandidate, isS068TrialDraft, prepareBoundS068Trial } from "./prepare-s068-prioritization-trial";
 import { isExactRenewalTrackingCandidate, matchesRenewalTrackingDraft, prepareRenewalTrackingTrial, renewalTrackingTrialScript } from "./prepare-renewal-tracking-trial";
 import { isExactS064ProblemFramingCandidate, isS064TrialDraft, prepareBoundS064Trial } from "./prepare-s064-problem-framing-trial";
@@ -316,7 +317,8 @@ async function runOnce(
   const matterManagementCandidate = isExactMatterManagementCandidate(skill);
   const matterUpdateCandidate = isExactMatterUpdateCandidate(skill);
   const renewalTrackingCandidate = isExactRenewalTrackingCandidate(skill);
-  const boundCandidate = s068Candidate || s064Candidate || s029Candidate || s028Candidate || s027Candidate || s030Candidate || evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || dispositionCandidate || knowledgeCaptureCandidate || sopCandidate || preliminaryBriefCandidate || deadlineCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate || dashboardDesignCandidate || metricDefinitionCandidate || dpaReviewCandidate || legalResearchCandidate || architectureDesignCandidate || dataStoryEvidenceCandidate || regulatoryMonitoringCandidate || systemDesignCandidate || performanceAnalysisCandidate || technicalDocumentationCandidate || codeReviewEvidenceCandidate || functionalTriageCandidate || deployChecklistCandidate || automationDesignCandidate || connectorDocumentationCandidate || regulatoryGapAnalysisCandidate || policyMonitoringCandidate || policyDraftingCandidate || complianceCheckCandidate || matterManagementCandidate || matterUpdateCandidate || renewalTrackingCandidate;
+  const escalationRoutingCandidate = isExactEscalationRoutingCandidate(skill);
+  const boundCandidate = s068Candidate || s064Candidate || s029Candidate || s028Candidate || s027Candidate || s030Candidate || evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || dispositionCandidate || knowledgeCaptureCandidate || sopCandidate || preliminaryBriefCandidate || deadlineCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate || dashboardDesignCandidate || metricDefinitionCandidate || dpaReviewCandidate || legalResearchCandidate || architectureDesignCandidate || dataStoryEvidenceCandidate || regulatoryMonitoringCandidate || systemDesignCandidate || performanceAnalysisCandidate || technicalDocumentationCandidate || codeReviewEvidenceCandidate || functionalTriageCandidate || deployChecklistCandidate || automationDesignCandidate || connectorDocumentationCandidate || regulatoryGapAnalysisCandidate || policyMonitoringCandidate || policyDraftingCandidate || complianceCheckCandidate || matterManagementCandidate || matterUpdateCandidate || renewalTrackingCandidate || escalationRoutingCandidate;
   const actor = { orgId, userId: run.actorId };
   let auditEvidenceInput: Awaited<ReturnType<typeof prepareAuditEvidenceTrial>> = null;
   let captureInput: Awaited<ReturnType<typeof prepareSyntheticKnowledgeCaptureTrial>> = null;
@@ -328,6 +330,7 @@ async function runOnce(
   let matterUpdateInput: Awaited<ReturnType<typeof prepareMatterUpdateTrial>> = null;
   let preliminaryBriefInput: Awaited<ReturnType<typeof prepareExecutiveBriefingTrial>> = null;
   let renewalTrackingInput: Awaited<ReturnType<typeof prepareRenewalTrackingTrial>> = null;
+  let escalationRoutingInput: Awaited<ReturnType<typeof prepareEscalationRoutingTrial>> = null;
   const prepareScript = async () => {
     const sources = deps.projectSources;
     if (sources && s027Candidate) {
@@ -568,6 +571,10 @@ async function runOnce(
       renewalTrackingInput = await prepareRenewalTrackingTrial(deps.syntheticTrialProject, sources, actor, run.sampleInput);
       if (renewalTrackingInput) return renewalTrackingTrialScript(renewalTrackingInput);
     }
+    if (sources && escalationRoutingCandidate) {
+      escalationRoutingInput = await prepareEscalationRoutingTrial(deps.syntheticTrialProject, sources, actor, run.sampleInput);
+      if (escalationRoutingInput) return escalationRoutingTrialScript(escalationRoutingInput);
+    }
     throw new TerminalFailure("DEPENDENCY_UNAVAILABLE", "Project evidence unavailable or stale", 0);
   };
   const boundScript = boundCandidate ? await prepareScript() : null;
@@ -676,6 +683,10 @@ async function runOnce(
   if (renewalTrackingCandidate && (!renewalTrackingInput ||
       !matchesRenewalTrackingDraft(renewalTrackingInput, loop.files))) {
     throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "Renewal draft did not preserve the authorized trial inputs", loop.attempts);
+  }
+  if (escalationRoutingCandidate && (!escalationRoutingInput ||
+      !matchesEscalationRoutingDraft(escalationRoutingInput, loop.files))) {
+    throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "Routing draft did not preserve the authorized trial inputs", loop.attempts);
   }
   const artifacts = await storeArtifacts(deps, run.id, loop.files);
 

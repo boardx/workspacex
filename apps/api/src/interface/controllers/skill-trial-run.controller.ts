@@ -1,3 +1,4 @@
+import { isExactEscalationRoutingCandidate, prepareEscalationRoutingTrial } from "../../application/skill/prepare-escalation-routing-trial";
 import { isExactS068PrioritizationCandidate, prepareBoundS068Trial } from "../../application/skill/prepare-s068-prioritization-trial";
 import { isExactRenewalTrackingCandidate, prepareRenewalTrackingTrial } from "../../application/skill/prepare-renewal-tracking-trial";
 import { isExactS064ProblemFramingCandidate, prepareBoundS064Trial } from "../../application/skill/prepare-s064-problem-framing-trial";
@@ -186,6 +187,10 @@ export class SkillTrialRunController {
         }
         if (skill && isExactMatterManagementCandidate(skill) &&
             !await prepareMatterManagementTrial(this.syntheticTrialProject, this.projectSources, { orgId, userId: principal.userId }, sampleInput)) {
+          throw new NotFoundException();
+        }
+        if (skill && isExactEscalationRoutingCandidate(skill) &&
+            !await prepareEscalationRoutingTrial(this.syntheticTrialProject, this.projectSources, { orgId, userId: principal.userId }, sampleInput)) {
           throw new NotFoundException();
         }
         if (skill && isExactRenewalTrackingCandidate(skill) &&
