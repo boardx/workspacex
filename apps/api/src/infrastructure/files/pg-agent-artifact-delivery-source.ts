@@ -40,6 +40,7 @@ export class PgAgentArtifactDeliverySource implements AgentArtifactDeliverySourc
       JOIN agent_artifacts a ON a.org_id=c.org_id AND a.thread_id=r.thread_id AND a.id=$3
       CROSS JOIN LATERAL jsonb_array_elements(c.output_manifest) item
       WHERE c.org_id=$1 AND c.status='completed' AND item->>'versionId'=$2 AND item->>'artifactId'=$3`,[input.orgId,input.versionId,row.artifact_id])).rows[0];
+   let sandboxExecutionProofSha256:string|undefined;
    if(!metadata&&version.attachmentId){
     const published=(await session.query<Parameters<typeof pinnedSandboxArtifactMetadata>[2]>(
      `SELECT av.produced_by_run_id AS producer_id,m.author_id AS producer_owner,att.filename,
@@ -52,12 +53,16 @@ export class PgAgentArtifactDeliverySource implements AgentArtifactDeliverySourc
       WHERE av.org_id=$1 AND av.id=$2 AND av.artifact_id=$3 AND av.version=$4 AND att.thread_id=$5 AND av.attachment_id=$6
         AND att.storage_ref=av.storage_key AND att.bytes=av.size_bytes AND r.status='succeeded' AND m.author_kind='human'`,
      [input.orgId,input.versionId,row.artifact_id,row.version,locator.threadId,version.attachmentId])).rows[0];
-    if(published) metadata=(await pinnedSandboxArtifactMetadata(this.objects,input.orgId,published))??undefined;
+    const verified=published?await pinnedSandboxArtifactMetadata(this.objects,input.orgId,published):null;
+    if(verified){
+     metadata=verified;
+     sandboxExecutionProofSha256=verified.proofSha256;
+    }
    }
    if(!metadata||!Number.isSafeInteger(Number(metadata.size_bytes))||Number(metadata.size_bytes)>limits.maxFileBytes||!/^([a-f0-9]{64})$/.test(metadata.sha256))throw missing();
    const disclosed=discloseDecided(guard({kind:'artifact',id:row.artifact_id},{versionId:input.versionId,artifactId:row.artifact_id,projectId:locator.projectId,objectKey:metadata.object_key,mime:metadata.mime,sizeBytes:Number(metadata.size_bytes),contentHash:metadata.sha256,ingestionStatus:'STORED' as const}),access.base);
    if(!isDisclosed(disclosed))throw missing();
-   return {version:disclosed.payload,decision:access.base};
+   return {version:disclosed.payload,decision:access.base,...(sandboxExecutionProofSha256?{sandboxExecutionProofSha256}:{})};
   });
  }
 }

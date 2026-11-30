@@ -134,10 +134,16 @@ async function verifiedNativeArtifactInput(
     if (!bytes || bytes.byteLength !== size || hash(bytes) !== version.contentHash) throw unavailable();
 
     const current = await source.resolve(reference);
-    if (!current?.decision.allowed || !isDeepStrictEqual(current.version, version)) throw unavailable();
+    const proof = read.sandboxExecutionProofSha256;
+    if (!current?.decision.allowed || !isDeepStrictEqual(current.version, version) ||
+        current.sandboxExecutionProofSha256 !== proof ||
+        (proof !== undefined && !/^[0-9a-f]{64}$/.test(proof))) throw unavailable();
 
     const filename = name.replace(/[^A-Za-z0-9_.-]/g, "_").replace(/^[.-]+/, "_").slice(0, 200) || "source";
-    const path = `/inputs/${hash(JSON.stringify(["artifact-continuation", artifactId, versionId]))}/${filename}`;
+    // The session cache includes the path, so an exact proof change cannot reuse a previous mount.
+    const mountIdentity = ["artifact-continuation", artifactId, versionId];
+    if (proof !== undefined) mountIdentity.push(proof);
+    const path = `/inputs/${hash(JSON.stringify(mountIdentity))}/${filename}`;
     return {
       manifest: { attachmentId, filename: name, path, mediaType: version.mime, sizeBytes: size, digest: version.contentHash },
       file: { path, contentBase64: Buffer.from(bytes).toString("base64") },

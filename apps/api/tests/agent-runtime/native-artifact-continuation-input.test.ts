@@ -111,6 +111,24 @@ describe("Native session artifact continuation inputs", () => {
     expect(revoked.resolve).toHaveBeenCalledTimes(2);
   });
 
+  it("separates proof-bound mounts from identical bytes and refuses proof changes during authorization", async () => {
+    const first = { ...resolved, sandboxExecutionProofSha256: "a".repeat(64) };
+    const different = { ...resolved, sandboxExecutionProofSha256: "b".repeat(64) };
+    const ordinary = await fixture().reader.read(context);
+    const stable = fixture();
+    stable.resolve.mockResolvedValue(first);
+    const proofBound = await stable.reader.read(context);
+    expect(proofBound.manifest[0]!.digest).toBe(ordinary.manifest[0]!.digest);
+    expect(proofBound.manifest[0]!.path).not.toBe(ordinary.manifest[0]!.path);
+    expect(JSON.stringify(proofBound)).not.toContain(first.sandboxExecutionProofSha256);
+
+    for (const second of [resolved, different]) {
+      const changed = fixture();
+      changed.resolve.mockResolvedValueOnce(first).mockResolvedValueOnce(second);
+      await expect(changed.reader.read(context)).rejects.toThrow(/^native_artifact_source_unavailable$/);
+    }
+  });
+
   it("keeps the selected version distinct from an already authorized human attachment with the same name", async () => {
     const { reader } = fixture({ humanInput: true });
     const { manifest, files } = await reader.read(context);

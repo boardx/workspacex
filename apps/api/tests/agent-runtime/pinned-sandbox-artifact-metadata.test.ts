@@ -29,6 +29,7 @@ describe("pinned sandbox artifact metadata", () => {
   it("binds verified successful bytes to an exact published attachment", async () => {
     await expect(pinnedSandboxArtifactMetadata(store(receipt), "org", row)).resolves.toEqual({
       object_key: row.object_key, mime: row.mime, size_bytes: row.size_bytes, sha256: hash,
+      proofSha256: createHash("sha256").update(JSON.stringify(receipt)).digest("hex"),
     });
   });
 

@@ -34,5 +34,5 @@ export async function pinnedSandboxArtifactMetadata(objects: ObjectStore, orgId:
       artifact.mime !== row.mime || artifact.sizeBytes !== size || !isDigest(artifact.sha256)) return null;
   const bytes = await objects.get(row.object_key);
   if (!bytes || bytes.byteLength !== size || digest(bytes) !== artifact.sha256) return null;
-  return { object_key: row.object_key, mime: row.mime, size_bytes: row.size_bytes, sha256: artifact.sha256 };
+  return { object_key: row.object_key, mime: row.mime, size_bytes: row.size_bytes, sha256: artifact.sha256, proofSha256: digest(encoded) };
 }
