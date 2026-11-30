@@ -1,0 +1,84 @@
+{
+  "versionId": "skill-version-0240bdd9-13ad-4234-b443-9f0e84dc8436",
+  "asyncTaskId": "tr_a147944c-3363-4a80-926e-eab4fd72cf21",
+  "scriptDigest": "8b40db87f47ff86187576a4a2cc51f88a6b99671cbe7021b20c576e5fbec30d6",
+  "sha256": "8d5650c002b6da7239fa39c8b604b4b72f59c4b3178e3f83bd20484747665ab2",
+  "draft": {
+    "status": "draft",
+    "source": {
+      "versionId": "9f39ca65-4a7e-4650-b256-a166d49015fa",
+      "sha256": "b5d300653631b29bed266b7ddf68a13a2aacd4152e352a67cad7cb19fe0dc51b"
+    },
+    "channel": "email",
+    "body": "Hello,\n\nThank you for asking about the setup. [To confirm: verified setup steps.]\n\nThank you for asking about progress. [To confirm: current status from the resolution record.]\n\nThank you,\n[Support team]",
+    "asks": [
+      {
+        "askId": "setup",
+        "disposition": "cannot-answer-yet",
+        "reason": "approved-source-missing"
+      },
+      {
+        "askId": "status",
+        "disposition": "cannot-answer-yet",
+        "reason": "approved-source-missing"
+      }
+    ],
+    "factSlots": [
+      {
+        "slotId": "setup",
+        "source": "unfilled"
+      },
+      {
+        "slotId": "status",
+        "source": "unfilled"
+      }
+    ],
+    "commitments": [],
+    "kbLinksUsed": [],
+    "internalNotes": [
+      {
+        "kind": "unfilled-slot",
+        "text": "Find an approved public guide for the setup steps."
+      },
+      {
+        "kind": "unfilled-slot",
+        "text": "Verify the status with the issue owner before replying."
+      }
+    ],
+    "needsHumanReview": true,
+    "sent": false
+  },
+  "denied": {
+    "outsider": 404,
+    "mismatchedQuote": 404,
+    "wrongProject": 404
+  },
+  "readback": {
+    "trialRunId": "tr_a147944c-3363-4a80-926e-eab4fd72cf21",
+    "status": "succeeded",
+    "trialRun": {
+      "trialRunId": "tr_a147944c-3363-4a80-926e-eab4fd72cf21",
+      "versionId": "skill-version-0240bdd9-13ad-4234-b443-9f0e84dc8436",
+      "input": "{\"compatibility\":\"S188-synthetic-reply-v1\",\"syntheticOnly\":true,\"projectId\":\"p-r82-support-d5c54533-a663-46cf-bfa2-bdfff7217661\",\"source\":{\"versionId\":\"9f39ca65-4a7e-4650-b256-a166d49015fa\",\"sha256\":\"b5d300653631b29bed266b7ddf68a13a2aacd4152e352a67cad7cb19fe0dc51b\"},\"asks\":[{\"askId\":\"setup\",\"kind\":\"product-steps\",\"quote\":\"How do I configure the synthetic workspace?\",\"start\":0,\"end\":43},{\"askId\":\"status\",\"kind\":\"resolution-status\",\"quote\":\"When is the synthetic issue fixed? Internal label CASE-1234.\",\"start\":44,\"end\":104}]}",
+      "output": "",
+      "durationMs": 133,
+      "tokens": 0,
+      "hitDataScope": [],
+      "artifacts": [
+        {
+          "name": "support-draft.json",
+          "mime": "application/octet-stream",
+          "sizeBytes": 935,
+          "objectKey": "skill-trial-runs/tr_a147944c-3363-4a80-926e-eab4fd72cf21/support-draft.json"
+        }
+      ],
+      "attempts": 1
+    },
+    "failure": null
+  },
+  "stale": {
+    "status": "failed",
+    "artifacts": []
+  },
+  "sandboxCalls": 1
+}

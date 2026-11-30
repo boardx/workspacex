@@ -1,0 +1,5 @@
+work-support-reply pack 构建失败——1 处问题，未写出任何文件：
+draft-support-response/SKILL.md: metadata.work.stableId: S188 不是 WORK-STACK-320-LIST.md 第一阶段中已通过（PASS）的实体（未评审的实体须显式登记到 pendingReviewIds）
+undefined
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: tsx scripts/build-work-support-reply-candidate.ts --write
