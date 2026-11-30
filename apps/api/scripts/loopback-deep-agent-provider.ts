@@ -1169,7 +1169,7 @@ async function runBoardSnapshotScenario(parsed: CreateRunBody, threadId: string,
 }
 
 /** Controlled model branch. Each tool response comes from the ordinary product callback. */
-async function runProjectBoardScenario(parsed: CreateRunBody, projectId: string, taskId?: string) {
+async function runProjectBoardScenario(parsed: CreateRunBody, projectId: string, taskId?: string, expectedSha256?: string) {
   const callback = readStandardContextCallback(parsed);
   const calls: { id: string; name: string; args: Record<string, unknown>; output: string }[] = [];
   async function invoke(name: string, args: Record<string, unknown>) {
@@ -1184,7 +1184,12 @@ async function runProjectBoardScenario(parsed: CreateRunBody, projectId: string,
   }
   const summary = `Project context: ${project.data.overview.name}.`;
   if (!taskId) return { calls, reply: summary };
-  const board = BoardTaskSnapshotOutput.safeParse(await invoke("wx_board_task_snapshot", { taskId }));
+  const board = BoardTaskSnapshotOutput.safeParse(await invoke("wx_board_task_snapshot", {
+    taskId, ...(expectedSha256 ? { expectedSha256 } : {}),
+  }));
+  if (board.success && board.data.status === "stale") {
+    return { calls, reply: `${summary} Board snapshot changed. Verify the current version before using it.` };
+  }
   if (!board.success || board.data.status !== "read" || board.data.source.projectId !== project.data.overview.projectId) {
     return { calls, reply: `${summary} Board snapshot unavailable.` };
   }
@@ -1682,10 +1687,10 @@ const server = createServer((req, res) => {
         if (record !== undefined) record.cite = outcome;
       }
       const projectBoard = process.env.LOOPBACK_PROJECT_BOARD_BROWSER === "1"
-        ? /^PROJECT-CONTEXT ([a-z0-9-]+)(?: TASK ([a-f0-9-]{36}))?$/.exec(lastUserText.split("\n", 1)[0] ?? "")
+        ? /^PROJECT-CONTEXT ([a-z0-9-]+)(?: TASK ([a-f0-9-]{36})(?: EXPECT ([a-f0-9]{64}))?)?$/.exec(lastUserText.split("\n", 1)[0] ?? "")
         : null;
       if (projectBoard?.[1]) {
-        const result = await runProjectBoardScenario(parsed, projectBoard[1], projectBoard[2]);
+        const result = await runProjectBoardScenario(parsed, projectBoard[1], projectBoard[2], projectBoard[3]);
         const record = runs.get(threadId);
         if (record) record.projectBoard = result;
       }
@@ -2108,7 +2113,7 @@ const server = createServer((req, res) => {
     if (record.projectBoard) {
       const { calls, reply } = record.projectBoard;
       sendJson(res, 200, { values: { messages: [
-        { type: "human", content: record.userText },
+        { type: "human", content: record.userText, ...(record.userMessageId !== undefined ? { id: record.userMessageId } : {}) },
         ...calls.flatMap(call => [
           { type: "ai", content: "", tool_calls: [{ id: call.id, name: call.name, args: call.args }] },
           { type: "tool", tool_call_id: call.id, content: call.output },

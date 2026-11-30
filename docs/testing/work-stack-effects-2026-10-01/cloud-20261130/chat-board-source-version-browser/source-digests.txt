@@ -1,0 +1,3 @@
+5fca208ea935bfd399ef2d9de77dd3f6be77f7c9783f73310a71c89b77cac6bc  apps/api/scripts/loopback-deep-agent-provider.ts
+1f6b82e1fa75dc9f5756c58aa1c1e69192c9b310cfa11f6d608a3ae783c3518c  apps/web/e2e/work-stack-project-board-composition-browser.spec.ts
+76b514f28739dae2149c7973c93b56f754fbb7ad0f4f96fe459130cb2008fe32  docs/testing/work-stack-effects-2026-10-01/cloud-20261130/chat-board-source-version-browser/browser.sh
