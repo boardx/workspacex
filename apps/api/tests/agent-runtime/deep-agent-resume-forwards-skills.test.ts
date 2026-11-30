@@ -215,7 +215,7 @@ describe("WX-E004 full package trusted context", () => {
 
 
 describe("consumer input contracts are pinned outside model messages", () => {
-  it.each([false, true])("forwards only the matching authored schema on resume=%s", async resume => {
+  it.each(["fresh", "approval", "checkpoint"])("forwards the authored schema and current business turn on %s", async mode => {
     const { readFile } = await import("node:fs/promises");
     const markdown = await readFile(new URL("../../../../skills/work-data-validation-recompute/data-validation/SKILL.md", import.meta.url), "utf8");
     const content = Buffer.from(markdown, "utf8");
@@ -232,14 +232,23 @@ describe("consumer input contracts are pinned outside model messages", () => {
     }] };
     await provider.completeWithProgress({
       modelProvider: DEEP_AGENT_PROVIDER_NAME, modelId: "any", system: "s", user: "Do not echo schema",
-      history: [], skills: [{ versionId, name: "Exact consumer", stableName: "data-validation", content: markdown, package: skillPackage }],
-      ...(resume ? { resume: { decision: "approve" } } : {}),
+      history: [], runId: "business-turn", skills: [{ versionId, name: "Exact consumer", stableName: "data-validation", content: markdown, package: skillPackage }],
+      ...(mode === "approval" ? { resume: { decision: "approve" } } : {}),
+      ...(mode === "checkpoint" ? { checkpointResume: true } : {}),
     } as never, async () => {});
     const body = capturedBodies[0]!;
     const wire = (body.config as { configurable: { org_skills: {
       handoff_input_contract?: { schema_json: string; schema_sha256: string };
-    }[] } }).configurable.org_skills[0]!;
-    const contract = wire.handoff_input_contract!;
+    }[]; skill_handoff_turn_id: string } }).configurable;
+    expect(wire.skill_handoff_turn_id).toBe("wsx-turn:business-turn:user");
+    if (mode === "fresh") {
+      expect(body.input).toMatchObject({ messages: expect.arrayContaining([{ role: "user", content: "Do not echo schema", id: wire.skill_handoff_turn_id }]) });
+    } else {
+      expect(body.input).toBeUndefined();
+      expect(body.command).toEqual(mode === "checkpoint" ? { resume: true } : { resume: { decisions: [{ type: "approve" }] } });
+    }
+    const mounted = wire.org_skills[0]!;
+    const contract = mounted.handoff_input_contract!;
     expect(contract).toMatchObject({
       status: "declared", version_id: versionId, skill_id: skillPackage.skillId, markdown_sha256: digest,
       package_sha256: createHash("sha256").update(canonicalSkillPackageManifest(skillPackage.files)).digest("hex"),

@@ -565,6 +565,11 @@ def build_tools(model: BaseChatModel, *, interactions_only: bool = False) -> lis
                 "先调用 list_org_skills 看看有哪些，或直接根据已有信息回答。"
             )
         turn_id, turn_history = _turn_skill_history(turn_messages)
+        configurable = config.get("configurable") or {}
+        # The provider carries the current business turn on fresh and resumed
+        # calls. A stale checkpoint from the same remote thread is insufficient.
+        if "skill_handoff_turn_id" in configurable and configurable["skill_handoff_turn_id"] != turn_id:
+            turn_id, turn_history = None, []
         predecessor = None
         predecessor_group = None
         if predecessor_inputs is not None:

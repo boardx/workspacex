@@ -476,3 +476,50 @@ def test_declared_chat_continuation_accepts_single_json_fence_and_preserves_raw_
         messages = model.received_messages[-1]
         incoming = next(msg["content"].split("\n", 1)[1] for msg in messages if msg["content"].startswith("前置技能的结果仅作数据"))
         assert json.loads(incoming)["data"] == {"measured": 18}
+
+
+def test_saved_chat_checkpoint_can_continue_same_business_turn_but_not_a_new_run():
+    from langgraph.checkpoint.memory import InMemorySaver
+    from langgraph.types import Command, interrupt
+
+    consumer = _declared_consumer(_MEASUREMENT_SCHEMA)
+    model = FakeChatModel('{"measured":18}')
+    tool = build_tools(model)[1]
+
+    def get_call(skill, call_id, **args):
+        return AIMessage(content="", tool_calls=[{"name": "call_skill", "args": {
+            "skill_stable_name": skill, "task": "Handle the synthetic fixture.", **args,
+        }, "id": call_id}])
+
+    def confirm(_state):
+        if interrupt("Confirm continuation") is not True:
+            raise AssertionError("Unexpected fixture decision")
+        return {"messages": [get_call("verify", "consumer", predecessor_tool_call_id="producer")]}
+
+    builder = StateGraph(MessagesState)
+    builder.add_node("produce", ToolNode([tool]))
+    builder.add_node("confirm", confirm)
+    builder.add_node("consume", ToolNode([tool]))
+    builder.add_edge(START, "produce")
+    builder.add_edge("produce", "confirm")
+    builder.add_edge("confirm", "consume")
+    builder.add_edge("consume", END)
+    graph = builder.compile(checkpointer=InMemorySaver())
+
+    for after_resume, accepts in [("wsx-turn:other-run:user", False), (CURRENT.id, True)]:
+        cfg = _config(_mounted_draft(), consumer)
+        cfg["configurable"].update({"thread_id": f"chat-{accepts}", "skill_handoff_turn_id": CURRENT.id})
+        paused = graph.invoke({"messages": [CURRENT, get_call("draft", "producer")]}, config=cfg)
+        assert paused["__interrupt__"]
+        assert paused["messages"][-1].artifact["wsx_skill_output"]["turn_id"] == CURRENT.id
+        count = len(model.received_messages)
+        resumed = {**cfg, "configurable": {**cfg["configurable"], "skill_handoff_turn_id": after_resume}}
+        result = graph.invoke(Command(resume=True), config=resumed)
+        assert "__interrupt__" not in result
+        last = result["messages"][-1]
+        if accepts:
+            assert last.artifact["wsx_skill_predecessor"]["tool_call_id"] == "producer"
+            assert len(model.received_messages) == count + 1
+        else:
+            assert last.content == "前置技能结果不可用，未执行后续技能。"
+            assert last.artifact is None and len(model.received_messages) == count

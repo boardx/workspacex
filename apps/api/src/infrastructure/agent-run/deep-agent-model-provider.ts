@@ -1361,6 +1361,8 @@ export class DeepAgentModelProvider implements ModelCallPort {
               ...this.requestAccountingConfig(input),
               ...pinnedModelConfig(input),
               org_skills: toWireSkills(input.skills),
+              ...(input.runId && input.skills?.some(skill => skill.package)
+                ? { skill_handoff_turn_id: turnMessageId(input.runId, "user") } : {}),
             // #3749 R2：本轮不挂载的工具（画布请求不需要 skill 工具；见 tool_budget.py）
             ...(input.excludedTools && input.excludedTools.length > 0 ? { excluded_tools: [...input.excludedTools] } : {}),
               ...(input.executionMode === undefined ? {} : { [SC.EXECUTION_MODE_CONFIG_KEY]: SC.RestrictedExecutionMode.parse(input.executionMode) }),
@@ -1459,6 +1461,8 @@ export class DeepAgentModelProvider implements ModelCallPort {
               ...this.requestAccountingConfig(input),
               ...pinnedModelConfig(input),
             org_skills: toWireSkills(input.skills),
+            ...(input.runId && input.skills?.some(skill => skill.package)
+              ? { skill_handoff_turn_id: turnMessageId(turnKey, "user") } : {}),
             // #3749 R2：本轮不挂载的工具（画布请求不需要 skill 工具；见 tool_budget.py）
             ...(input.excludedTools && input.excludedTools.length > 0 ? { excluded_tools: [...input.excludedTools] } : {}),
             ...(input.executionMode === undefined ? {} : { [SC.EXECUTION_MODE_CONFIG_KEY]: SC.RestrictedExecutionMode.parse(input.executionMode) }),
