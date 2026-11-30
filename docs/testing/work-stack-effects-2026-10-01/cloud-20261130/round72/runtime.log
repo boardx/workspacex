@@ -1,0 +1,50 @@
+[stack-admission] load1=1.92 cores=5 perCore=0.38 running=0/2
+[test-isolation] id=run-mx2xz91c-9743b0ad-03ee89371b95 db=wsx_03ee89371b95426a5660 compose=wsx-03ee89371b95426a5660 pg=20343 redis=21343 api=24343 web=25343 sandbox=26343 model=27343 deep-agent=28343 asr=29343 vision=30343 loopback-sandbox=31343 mail=19343
+ Network wsx-03ee89371b95426a5660_default  Creating
+ Network wsx-03ee89371b95426a5660_default  Created
+ Container wsx-03ee89371b95426a5660-minio-1  Creating
+ Container wsx-03ee89371b95426a5660-redis-1  Creating
+ Container wsx-03ee89371b95426a5660-postgres-1  Creating
+ Container wsx-03ee89371b95426a5660-redis-1  Created
+ Container wsx-03ee89371b95426a5660-minio-1  Created
+ Container wsx-03ee89371b95426a5660-postgres-1  Created
+ Container wsx-03ee89371b95426a5660-postgres-1  Starting
+ Container wsx-03ee89371b95426a5660-minio-1  Starting
+ Container wsx-03ee89371b95426a5660-redis-1  Starting
+ Container wsx-03ee89371b95426a5660-minio-1  Started
+ Container wsx-03ee89371b95426a5660-redis-1  Started
+ Container wsx-03ee89371b95426a5660-postgres-1  Started
+ Container wsx-03ee89371b95426a5660-redis-1  Waiting
+ Container wsx-03ee89371b95426a5660-postgres-1  Waiting
+ Container wsx-03ee89371b95426a5660-minio-1  Waiting
+ Container wsx-03ee89371b95426a5660-redis-1  Healthy
+ Container wsx-03ee89371b95426a5660-minio-1  Healthy
+ Container wsx-03ee89371b95426a5660-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_03ee89371b95426a5660 capacity=100 current=6 required=32
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"http exception","traceId":"d13b7b78-0611-40a0-b795-6025e6ed05e9","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at ProcessInputInspectionController.inspect (/workspace/workspacex/apps/api/src/interface/controllers/process-input-inspection.controller.ts:19:15)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"e3e3b767-d837-414f-b4d5-c286a7fbe447","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at ProcessInputInspectionController.inspect (/workspace/workspacex/apps/api/src/interface/controllers/process-input-inspection.controller.ts:19:15)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"10ba3086-95ba-40e0-a319-fed29a50f830","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at ProcessInputInspectionController.inspect (/workspace/workspacex/apps/api/src/interface/controllers/process-input-inspection.controller.ts:19:15)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"2ae36795-268f-4b3e-8ad6-0ac0efa2796e","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at ProcessInputInspectionController.inspect (/workspace/workspacex/apps/api/src/interface/controllers/process-input-inspection.controller.ts:19:15)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+ ✓ tests/workflow/process-input-inspection-http.test.ts (1 test) 43443ms
+   ✓ returns a real project source inspection and rejects an unauthorized or different project 303ms
+ ✓ tests/workflow/process-input-inspector-pg.test.ts (1 test) 415ms
+
+ Test Files  2 passed (2)
+      Tests  2 passed (2)
+   Start at  07:24:01
+   Duration  46.33s (transform 14.76s, setup 17ms, collect 844ms, tests 43.86s, environment 0ms, prepare 95ms)
+
+[db-isolation] db=wsx_03ee89371b95426a5660 peak_connections=7
+[timing] bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round72/runtime.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：56s
+  清理：1s
+  总计：57s

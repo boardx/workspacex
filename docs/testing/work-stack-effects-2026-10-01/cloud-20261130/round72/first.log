@@ -1,0 +1,82 @@
+[stack-admission] load1=0.21 cores=5 perCore=0.04 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx2xxegt-68053239-11b398f8507d db=wsx_11b398f8507dc3fd9a4d compose=wsx-11b398f8507dc3fd9a4d pg=20776 redis=21776 api=24776 web=25776 sandbox=26776 model=27776 deep-agent=28776 asr=29776 vision=30776 loopback-sandbox=31776 mail=19776
+ Network wsx-11b398f8507dc3fd9a4d_default  Creating
+ Network wsx-11b398f8507dc3fd9a4d_default  Created
+ Container wsx-11b398f8507dc3fd9a4d-postgres-1  Creating
+ Container wsx-11b398f8507dc3fd9a4d-minio-1  Creating
+ Container wsx-11b398f8507dc3fd9a4d-redis-1  Creating
+ Container wsx-11b398f8507dc3fd9a4d-redis-1  Created
+ Container wsx-11b398f8507dc3fd9a4d-minio-1  Created
+ Container wsx-11b398f8507dc3fd9a4d-postgres-1  Created
+ Container wsx-11b398f8507dc3fd9a4d-postgres-1  Starting
+ Container wsx-11b398f8507dc3fd9a4d-minio-1  Starting
+ Container wsx-11b398f8507dc3fd9a4d-redis-1  Starting
+ Container wsx-11b398f8507dc3fd9a4d-minio-1  Started
+ Container wsx-11b398f8507dc3fd9a4d-redis-1  Started
+ Container wsx-11b398f8507dc3fd9a4d-postgres-1  Started
+ Container wsx-11b398f8507dc3fd9a4d-minio-1  Waiting
+ Container wsx-11b398f8507dc3fd9a4d-redis-1  Waiting
+ Container wsx-11b398f8507dc3fd9a4d-postgres-1  Waiting
+ Container wsx-11b398f8507dc3fd9a4d-minio-1  Healthy
+ Container wsx-11b398f8507dc3fd9a4d-redis-1  Healthy
+ Container wsx-11b398f8507dc3fd9a4d-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_11b398f8507dc3fd9a4d capacity=100 current=6 required=32
+ ✓ tests/workflow/process-input-inspector-pg.test.ts (1 test) 19985ms
+   ✓ native readonly source inspection distinguishes declared evidence gaps, reopens exact versions and refuses unauthorized/revoked/malformed inputs without writes 380ms
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"http exception","traceId":"28a376b2-66bd-4ef6-932f-04fccf4fc944","detail":{"name":"NotFoundException","message":"Not Found Exception","stack":"NotFoundException: Not Found Exception\n    at ProcessInputInspectionController.inspect (/workspace/workspacex/apps/api/src/interface/controllers/process-input-inspection.controller.ts:19:15)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"d3ed214e-edea-4348-88ff-84b147465686","detail":{"name":"NotFoundException","message":"Not Found Exception","stack":"NotFoundException: Not Found Exception\n    at ProcessInputInspectionController.inspect (/workspace/workspacex/apps/api/src/interface/controllers/process-input-inspection.controller.ts:19:15)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"0075e56f-6daa-43ed-8113-26962c093eed","detail":{"name":"NotFoundException","message":"Not Found Exception","stack":"NotFoundException: Not Found Exception\n    at ProcessInputInspectionController.inspect (/workspace/workspacex/apps/api/src/interface/controllers/process-input-inspection.controller.ts:19:15)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"4fc1362a-9a38-4fe9-9980-9b549583726b","detail":{"name":"NotFoundException","message":"Not Found Exception","stack":"NotFoundException: Not Found Exception\n    at ProcessInputInspectionController.inspect (/workspace/workspacex/apps/api/src/interface/controllers/process-input-inspection.controller.ts:19:15)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+ ❯ tests/workflow/process-input-inspection-http.test.ts (1 test | 1 failed) 23721ms
+   × returns a real project source inspection and rejects an unauthorized or different project 481ms
+     → expected { error: 'not_found', …(1) } to match object { Object (reasonCode) }
+(2 matching properties omitted from actual)
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/workflow/process-input-inspection-http.test.ts > returns a real project source inspection and rejects an unauthorized or different project
+AssertionError: expected { error: 'not_found', …(1) } to match object { Object (reasonCode) }
+(2 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  Object {
+-   "reasonCode": "PROCESS_INPUT_UNAVAILABLE",
++   "error": "not_found",
++   "traceId": "28a376b2-66bd-4ef6-932f-04fccf4fc944",
+  }
+
+ ❯ tests/workflow/process-input-inspection-http.test.ts:87:18
+     85|     expect(response.status, name).toBe(404);
+     86|     const body = await response.json();
+     87|     expect(body).toMatchObject({ reasonCode: "PROCESS_INPUT_UNAVAILABL…
+       |                  ^
+     88|     expect(JSON.stringify(body)).not.toContain(source.versionId);
+     89|     denials.push({ name, status: response.status, body });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  1 failed | 1 passed (2)
+   Start at  07:22:36
+   Duration  47.57s (transform 13.78s, setup 14ms, collect 2.34s, tests 43.71s, environment 0ms, prepare 117ms)
+
+[db-isolation] db=wsx_11b398f8507dc3fd9a4d peak_connections=7
+undefined
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: vitest run tests/workflow/process-input-inspection-http.test.ts tests/workflow/process-input-inspector-pg.test.ts
+[timing] bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round72/runtime.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：59s
+  清理：1s
+  总计：1m0s

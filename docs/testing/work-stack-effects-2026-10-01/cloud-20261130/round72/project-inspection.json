@@ -1,0 +1,101 @@
+{
+  "result": {
+    "scope": "W055_READ_ONLY_INPUT_QUALITY_NOT_WORKFLOW_ADMISSION",
+    "processKey": "review",
+    "mode": "diagnose_and_plan",
+    "sources": [
+      {
+        "ref": "artifact-version:61a943b3-a02d-4c3e-9dad-932eae540110",
+        "declaredKind": "policy-doc",
+        "versionId": "61a943b3-a02d-4c3e-9dad-932eae540110",
+        "artifactId": "9a2c058b-4f0a-4ab8-bedb-1c978ad6eca3",
+        "contentHash": "fc2099809d458caa01907a2061757d0eef8289146fef1698a9158cc5f2b30fdb",
+        "sizeBytes": 33
+      }
+    ],
+    "issues": [
+      "PROCESS_OWNER_BINDING_UNRESOLVED",
+      "POLICY_REFERENCE_NOT_RESOLVED",
+      "NO_OBSERVATIONAL_SOURCE_DECLARED"
+    ],
+    "ownerBindingVerified": false,
+    "observationVerified": false,
+    "workflowReady": false,
+    "writes": false
+  },
+  "withObservation": {
+    "scope": "W055_READ_ONLY_INPUT_QUALITY_NOT_WORKFLOW_ADMISSION",
+    "processKey": "review",
+    "mode": "diagnose_and_plan",
+    "sources": [
+      {
+        "ref": "artifact-version:61a943b3-a02d-4c3e-9dad-932eae540110",
+        "declaredKind": "policy-doc",
+        "versionId": "61a943b3-a02d-4c3e-9dad-932eae540110",
+        "artifactId": "9a2c058b-4f0a-4ab8-bedb-1c978ad6eca3",
+        "contentHash": "fc2099809d458caa01907a2061757d0eef8289146fef1698a9158cc5f2b30fdb",
+        "sizeBytes": 33
+      },
+      {
+        "ref": "artifact-version:5afb28af-cf1c-4152-b1cf-c3dde403c701",
+        "declaredKind": "event-log",
+        "versionId": "5afb28af-cf1c-4152-b1cf-c3dde403c701",
+        "artifactId": "8ae71dc3-694c-4b7f-aef3-4dc4c67d1e86",
+        "contentHash": "b9de842956b50f75da9c4d5e62c4db976b8c74ab7fe731ea73fdb97b5f2f322a",
+        "sizeBytes": 30
+      }
+    ],
+    "issues": [
+      "PROCESS_OWNER_BINDING_UNRESOLVED",
+      "POLICY_REFERENCE_NOT_RESOLVED"
+    ],
+    "ownerBindingVerified": false,
+    "observationVerified": false,
+    "workflowReady": false,
+    "writes": false
+  },
+  "denials": [
+    {
+      "name": "project outsider",
+      "status": 404,
+      "body": {
+        "error": "not_found",
+        "traceId": "d13b7b78-0611-40a0-b795-6025e6ed05e9"
+      }
+    },
+    {
+      "name": "same member, different project",
+      "status": 404,
+      "body": {
+        "error": "not_found",
+        "traceId": "e3e3b767-d837-414f-b4d5-c286a7fbe447"
+      }
+    },
+    {
+      "name": "unknown version",
+      "status": 404,
+      "body": {
+        "error": "not_found",
+        "traceId": "10ba3086-95ba-40e0-a319-fed29a50f830"
+      }
+    },
+    {
+      "name": "outsider with empty evidence",
+      "status": 404,
+      "body": {
+        "error": "not_found",
+        "traceId": "2ae36795-268f-4b3e-8ad6-0ac0efa2796e"
+      }
+    }
+  ],
+  "before": {
+    "versions": 2,
+    "workflows": 0,
+    "tasks": 0
+  },
+  "after": {
+    "versions": 2,
+    "workflows": 0,
+    "tasks": 0
+  }
+}
