@@ -258,11 +258,19 @@ def _pinned_skill_receipt(skill: OrgSkill, turn_id: str | None, tool_call_id: st
     return receipt
 
 
+def _valid_skill_predecessor_handle(value: object) -> bool:
+    # Provider tool IDs are opaque printable strings. Path sanitization applies
+    # only to their stored file name, not to the ID a planner sends back.
+    return isinstance(value, str) and 0 < len(value) <= 160 and value.isprintable()
+
+
 def _read_skill_predecessor(
     skills: list[OrgSkill], turn_id: str | None, history: list, predecessor_id: str, turn_files: dict | None,
 ) -> dict | None:
+    if not turn_id or not _valid_skill_predecessor_handle(predecessor_id):
+        return None
     messages = [message for message in history if isinstance(message, ToolMessage) and message.tool_call_id == predecessor_id]
-    if not turn_id or len(messages) != 1:
+    if len(messages) != 1:
         return None
     message = messages[0]
     if message.name != "call_skill" or message.status != "success" or not isinstance(message.content, str):
@@ -307,8 +315,6 @@ def _list_current_skill_outputs(config: RunnableConfig, skills: list[OrgSkill], 
     results = []
     for message in reversed(candidates[-16:]):
         call_id = message.tool_call_id
-        if not re.fullmatch(r"[a-zA-Z0-9_-]{1,160}", call_id):
-            continue
         observed = _read_skill_predecessor(skills, turn_id, history, call_id, state.get("files"))
         if observed is None:
             continue
@@ -707,7 +713,7 @@ def build_tools(model: BaseChatModel, *, interactions_only: bool = False) -> lis
             if (len(call_ids) != len(predecessor_inputs) or tool_call_id in call_ids
                     or any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,31}", field) or field not in properties
                            for field in predecessor_inputs)
-                    or any(not call_id or len(call_id) > 160 for call_id in call_ids)):
+                    or any(not _valid_skill_predecessor_handle(call_id) for call_id in call_ids)):
                 return failed_skill_call("前置技能结果不可用，未执行后续技能。")
             sources = {}
             combined_size = 0

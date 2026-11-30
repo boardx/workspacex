@@ -733,10 +733,25 @@ def test_chat_typed_calendar_date_matches_gregorian_work_skill_gate():
 def test_chat_continues_from_filesystem_offload_without_trusting_preview_or_other_file():
     from deepagents import FilesystemMiddleware, create_deep_agent
     from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+    from langchain_core.outputs import ChatGeneration, ChatResult
 
     class Planner(GenericFakeChatModel):
         def bind_tools(self, tools, **kwargs):
             return self
+
+        def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+            last = messages[-1]
+            if last.type == "human":
+                selected = call("draft", "produce.1")
+            elif getattr(last, "tool_call_id", None) == "produce.1":
+                selected = discovery
+            elif getattr(last, "name", None) == "list_org_skills":
+                [source] = json.loads(last.content)
+                selected = call("verify", "consume", predecessor_tool_call_id=source["tool_call_id"],
+                                predecessor_pointer="/result")
+            else:
+                selected = AIMessage(content="Done.")
+            return ChatResult(generations=[ChatGeneration(message=selected)])
 
     def call(name, tool_id, **extra):
         return AIMessage(content="", tool_calls=[{"name": "call_skill", "id": tool_id, "args": {
@@ -747,15 +762,19 @@ def test_chat_continues_from_filesystem_offload_without_trusting_preview_or_othe
     consumer = _declared_consumer(_MEASUREMENT_SCHEMA)
     config = _config(_mounted_draft(), consumer)
     model = FakeChatModel(raw)
-    skill = build_tools(model)[1]
-    outer = Planner(messages=iter([
-        call("draft", "produce.1"),
-        call("verify", "consume", predecessor_tool_call_id="produce.1", predecessor_pointer="/result"),
-        AIMessage(content="Done."),
-    ]))
-    graph = create_deep_agent(model=outer, tools=[skill], middleware=[FilesystemMiddleware(tool_token_limit_before_evict=30)])
+    listing, skill, *_ = build_tools(model)
+    discovery = AIMessage(content="", tool_calls=[{
+        "name": "list_org_skills", "id": "discover", "args": {"current_turn_outputs": True},
+    }])
+    outer = Planner(messages=iter([]))
+    graph = create_deep_agent(model=outer, tools=[listing, skill],
+                              middleware=[FilesystemMiddleware(tool_token_limit_before_evict=60)])
     result = graph.invoke({"messages": [CURRENT]}, config=config)
     produced, consumed = [m for m in result["messages"] if getattr(m, "name", None) == "call_skill" and m.type == "tool"]
+    [discovered] = [m for m in result["messages"] if getattr(m, "name", None) == "list_org_skills" and m.type == "tool"]
+    assert json.loads(discovered.content) == [{
+        "tool_call_id": "produce.1", "skill": "draft", "version_id": "draft-v4", "format": "json-object",
+    }]
     path = "/large_tool_results/produce_1"
     assert produced.content.startswith("Tool result too large")
     assert result["files"][path]["content"] == raw
