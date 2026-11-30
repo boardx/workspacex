@@ -27,6 +27,8 @@ S019 0.1.0 round50/s019-exact-runtime.json round50/runtime.log HTTP
 S020 1.0.3 s020-brief-http/receipt.json s020-brief-http/runtime.exit RUNTIME
 S027 0.1.0 s027-s028-http/s027-receipt.json s027-s028-http/runtime.exit RUNTIME
 S028 1.0.1 s027-s028-http/s028-receipt.json s027-s028-http/runtime.exit RUNTIME
+S029 1.0.1 s029-s030-http/s029-receipt.json s029-s030-http/runtime.exit RUNTIME
+S030 1.0.1 s029-s030-http/s030-receipt.json s029-s030-http/runtime.exit RUNTIME
 S033 1.1.0 s033-s036-sales-http/s033-receipt.json s033-s036-sales-http/runtime.exit RUNTIME
 S035 1.0.1 s035-s071-http/s035-receipt.json s035-s071-http/runtime.exit RUNTIME
 S036 1.0.1 s033-s036-sales-http/s036-receipt.json s033-s036-sales-http/runtime.exit RUNTIME

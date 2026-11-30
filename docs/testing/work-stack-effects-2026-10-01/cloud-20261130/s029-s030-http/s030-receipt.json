@@ -1,0 +1,57 @@
+{
+  "id": "tr_aa4028a9-ccee-417e-bdad-d67889a84b3f",
+  "staleId": "tr_a412c69b-70e0-4d7e-9a13-7f82b51023ad",
+  "versionId": "skill-version-fd827263-a84b-4cdd-b312-65f3f40d287a",
+  "methodDigest": "dc6a59d379780c71e8e334b9348c2fd034c46705658af9df35430430dc3c18db",
+  "deniedSubmit": {
+    "memberWithoutProject": 404,
+    "wrongProject": 404,
+    "wrongDigest": 404,
+    "selfReported": 404
+  },
+  "source": {
+    "artifactId": "095d3837-5b56-4c49-a91b-a256d023b931",
+    "versionId": "c4665cde-8997-4a46-80c7-a567bd276617",
+    "sha256": "cade70e24ec03f845363d5bdedf498910721eaa091d58dda74e3ba447611c291"
+  },
+  "draft": {
+    "mode": "synthetic-stage-evidence",
+    "evidenceAuthority": "fixture-declared",
+    "opportunities": [
+      {
+        "id": "synth-deal",
+        "startStage": "qualify",
+        "currentStage": "proposal",
+        "movement": "advancing",
+        "movementBasis": "confirmed-exit",
+        "criteria": [
+          {
+            "stageId": "qualify",
+            "criterionId": "need",
+            "state": "confirmed",
+            "evidenceRef": "fixture:line-12"
+          },
+          {
+            "stageId": "proposal",
+            "criterionId": "proposal-view",
+            "state": "unknown",
+            "evidenceRef": null
+          }
+        ],
+        "evidenceGap": []
+      }
+    ]
+  },
+  "persistedSha256": "e587301da084e410f8b410e8ec38c3651fbc6d56a2e5ac217ec859eab2971797",
+  "artifactReadback": "object-store-and-current-source-validation",
+  "readbackStatus": 200,
+  "deniedReadback": {
+    "otherMember": 404,
+    "otherOrg": 404,
+    "stalePriorSource": "unavailable"
+  },
+  "staleStatus": "failed",
+  "staleArtifacts": 0,
+  "sandboxCalls": 2,
+  "modelCalls": 0
+}

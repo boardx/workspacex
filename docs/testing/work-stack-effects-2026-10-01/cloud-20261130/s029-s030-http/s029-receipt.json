@@ -1,0 +1,59 @@
+{
+  "id": "tr_3c6e4e19-5751-4503-9608-19ca8931e4ef",
+  "staleId": "tr_d874b466-935f-4bcc-9c10-0f5df2291aff",
+  "versionId": "skill-version-7554a684-38d7-4c49-a7ad-2686114f62a2",
+  "methodDigest": "8cac78a061f8bd48a4d3c061f88e74a7ca4ea93e262bcc395c0a4eb2a31d8a81",
+  "deniedSubmit": {
+    "memberWithoutProject": 404,
+    "wrongProject": 404,
+    "wrongDigest": 404,
+    "selfReported": 404
+  },
+  "source": {
+    "artifactId": "38ba5a31-0518-454d-9a0d-274212e69f5b",
+    "versionId": "cae92b78-225f-4691-9c78-d877c4ab6dc9",
+    "sha256": "06365a9e0105fef9a8309759d4dc4e0ae6f254f8183be157652baaf5018b8afc"
+  },
+  "draft": {
+    "mode": "offline-draft",
+    "opportunityRef": "opportunity-fixture",
+    "baselineSource": "caller-supplied",
+    "fields": [
+      {
+        "field": "closeDate",
+        "before": "2026-12-01",
+        "proposals": [
+          {
+            "proposalId": "proposal-1",
+            "field": "closeDate",
+            "to": "2026-12-15",
+            "proposedFrom": "2026-12-01",
+            "source": {
+              "origin": "call-summary",
+              "evidenceRefId": "call:segment-3"
+            }
+          }
+        ],
+        "status": "field-not-writable",
+        "approval": {
+          "requires": "per-field",
+          "unattendedAllowed": false
+        }
+      }
+    ],
+    "writableCount": 0,
+    "effectState": "proposed-not-applied"
+  },
+  "persistedSha256": "1f680e7d54d3f3ce65d448d3349ba902f991df99770ed5e7387653a15d47c640",
+  "artifactReadback": "object-store-and-current-source-validation",
+  "readbackStatus": 200,
+  "deniedReadback": {
+    "otherMember": 404,
+    "otherOrg": 404,
+    "stalePriorSource": "unavailable"
+  },
+  "staleStatus": "failed",
+  "staleArtifacts": 0,
+  "sandboxCalls": 2,
+  "modelCalls": 0
+}
