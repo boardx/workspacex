@@ -1,0 +1,218 @@
+{
+  "stableId": "S196",
+  "version": "1.0.1",
+  "versionDigest": "sha256:38c520c9cf611bf059f8294c9abf5ff5281df48e61be7d9eb3079712a8d7789f",
+  "scope": "local synthetic board pre-read worksheet",
+  "independentReview": false,
+  "formalGateDecision": null,
+  "records": [
+    {
+      "id": "draft-overdue",
+      "exitCode": 0,
+      "output": {
+        "ok": true,
+        "draftStatus": "draft",
+        "sensitivity": "board-confidential",
+        "meetingId": "synthetic-board",
+        "asOf": "2026-11-29",
+        "preReadDeadline": "2026-11-28",
+        "deadlineSourceRef": "synthetic-profile",
+        "readAhead": [
+          {
+            "materialId": "draft-item",
+            "ownerRole": "scribe",
+            "status": "in-review",
+            "docRef": "notes-v1",
+            "readiness": "overdue"
+          },
+          {
+            "materialId": "final-without-evidence",
+            "ownerRole": "secretary",
+            "status": "final",
+            "docRef": null,
+            "readiness": "material-evidence-missing"
+          },
+          {
+            "materialId": "ready",
+            "ownerRole": "controller",
+            "status": "final",
+            "docRef": "numbers-v1",
+            "readiness": "ready-for-review"
+          }
+        ],
+        "governanceChecks": [
+          {
+            "check": "predeliver-period",
+            "state": "unknown"
+          }
+        ],
+        "limitations": [
+          "no-delivery-evidence",
+          "no-governance-determination"
+        ]
+      }
+    },
+    {
+      "id": "no-profile",
+      "exitCode": 0,
+      "output": {
+        "ok": true,
+        "draftStatus": "draft",
+        "sensitivity": "board-confidential",
+        "meetingId": "synthetic-board",
+        "asOf": "2026-11-29",
+        "preReadDeadline": null,
+        "deadlineSourceRef": null,
+        "readAhead": [
+          {
+            "materialId": "draft-item",
+            "ownerRole": "scribe",
+            "status": "in-review",
+            "docRef": "notes-v1",
+            "readiness": "deadline-unknown"
+          },
+          {
+            "materialId": "final-without-evidence",
+            "ownerRole": "secretary",
+            "status": "final",
+            "docRef": null,
+            "readiness": "material-evidence-missing"
+          },
+          {
+            "materialId": "ready",
+            "ownerRole": "controller",
+            "status": "final",
+            "docRef": "numbers-v1",
+            "readiness": "ready-for-review"
+          }
+        ],
+        "governanceChecks": [
+          {
+            "check": "predeliver-period",
+            "state": "unknown"
+          }
+        ],
+        "limitations": [
+          "no-delivery-evidence",
+          "no-governance-determination"
+        ]
+      }
+    },
+    {
+      "id": "due-today",
+      "exitCode": 0,
+      "output": {
+        "ok": true,
+        "draftStatus": "draft",
+        "sensitivity": "board-confidential",
+        "meetingId": "synthetic-board",
+        "asOf": "2026-11-28",
+        "preReadDeadline": "2026-11-28",
+        "deadlineSourceRef": "synthetic-profile",
+        "readAhead": [
+          {
+            "materialId": "draft-item",
+            "ownerRole": "scribe",
+            "status": "in-review",
+            "docRef": "notes-v1",
+            "readiness": "due-today"
+          },
+          {
+            "materialId": "final-without-evidence",
+            "ownerRole": "secretary",
+            "status": "final",
+            "docRef": null,
+            "readiness": "material-evidence-missing"
+          },
+          {
+            "materialId": "ready",
+            "ownerRole": "controller",
+            "status": "final",
+            "docRef": "numbers-v1",
+            "readiness": "ready-for-review"
+          }
+        ],
+        "governanceChecks": [
+          {
+            "check": "predeliver-period",
+            "state": "unknown"
+          }
+        ],
+        "limitations": [
+          "no-delivery-evidence",
+          "no-governance-determination"
+        ]
+      }
+    },
+    {
+      "id": "pending",
+      "exitCode": 0,
+      "output": {
+        "ok": true,
+        "draftStatus": "draft",
+        "sensitivity": "board-confidential",
+        "meetingId": "synthetic-board",
+        "asOf": "2026-11-27",
+        "preReadDeadline": "2026-11-28",
+        "deadlineSourceRef": "synthetic-profile",
+        "readAhead": [
+          {
+            "materialId": "draft-item",
+            "ownerRole": "scribe",
+            "status": "in-review",
+            "docRef": "notes-v1",
+            "readiness": "pending"
+          },
+          {
+            "materialId": "final-without-evidence",
+            "ownerRole": "secretary",
+            "status": "final",
+            "docRef": null,
+            "readiness": "material-evidence-missing"
+          },
+          {
+            "materialId": "ready",
+            "ownerRole": "controller",
+            "status": "final",
+            "docRef": "numbers-v1",
+            "readiness": "ready-for-review"
+          }
+        ],
+        "governanceChecks": [
+          {
+            "check": "predeliver-period",
+            "state": "unknown"
+          }
+        ],
+        "limitations": [
+          "no-delivery-evidence",
+          "no-governance-determination"
+        ]
+      }
+    },
+    {
+      "id": "past-meeting",
+      "exitCode": 0,
+      "output": {
+        "ok": false,
+        "error": "BOARD_MEETING_PAST"
+      }
+    },
+    {
+      "id": "double-material",
+      "exitCode": 0,
+      "output": {
+        "ok": false,
+        "error": "BOARD_INPUT_INVALID"
+      }
+    },
+    {
+      "id": "invalid-profile",
+      "exitCode": 0,
+      "output": {
+        "ok": false,
+        "error": "BOARD_INPUT_INVALID"
+      }
+    }
+  ]
+}
