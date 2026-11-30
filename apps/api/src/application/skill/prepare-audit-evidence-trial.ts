@@ -14,6 +14,7 @@ import { readCurrentDocumentReviewDraft } from "./prepare-document-review-trial"
 import type { SkillTrialRunStore } from "./trial-run-async-ports";
 import { matchesAuditFinanceBridge } from "./verify-audit-finance-bridge";
 import { matchesAuditModelSums } from "./verify-audit-model-sums";
+import { matchesAuditReconciliation } from "./verify-audit-reconciliation";
 
 type AuditEvidenceProfile = "v1" | "v2" | "v3";
 const profileByDigest = new Map<string, AuditEvidenceProfile>([
@@ -70,6 +71,8 @@ export async function prepareAuditEvidenceTrial(
       if (!prepared || JSON.stringify(prepared.input.sources) !== JSON.stringify(draft.sources)) return null;
       if (prepared.filename === "model-audit-draft.json" &&
           !matchesAuditModelSums(prepared.input, BoundModelAuditOutput.parse(draft))) return null;
+      if (prepared.filename === "reconciliation-draft.json" &&
+          !matchesAuditReconciliation(prepared.input, BoundReconciliationOutput.parse(draft))) return null;
       return draft;
     };
     const [reconciliationDraft, modelAuditDraft] = await Promise.all([
