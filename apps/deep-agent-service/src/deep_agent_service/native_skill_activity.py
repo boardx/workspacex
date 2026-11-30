@@ -1,4 +1,4 @@
-"""Observed native Skill discovery/reads, never inferred execution success."""
+"""Observed Skill discovery, reads, and legacy model handoffs."""
 from contextvars import ContextVar
 import hashlib
 import logging
@@ -46,6 +46,35 @@ def observe_skill_execute(command, result):
         return
     activity, call_id, writer = context
     activity.complete_cat_read(command, result.output, call_id, writer)
+
+
+def emit_legacy_model_handoff(skill, predecessor, call_id, writer):
+    """Audit validated data supplied to the focused model, without claiming script execution."""
+    package = skill.get("package")
+    if writer is None or not isinstance(package, dict) or package.get("versionId") != skill.get("version_id"):
+        return
+    try:
+        package_digest = hashlib.sha256(canonical_package_manifest(package["files"]).encode("utf-8")).hexdigest()
+        source = {
+            "skillStableName": predecessor["skill"],
+            "skillVersion": predecessor["version_id"],
+            "toolCallId": predecessor["tool_call_id"],
+            "outputSha256": predecessor["output_sha256"],
+        }
+        if "input_schema_sha256" in predecessor:
+            source["inputSchemaSha256"] = predecessor["input_schema_sha256"]
+        fact = {
+            "contractVersion": 1, "stage": "model_handoff_used", "skillId": package["skillId"],
+            "skillStableName": skill["stable_name"], "skillVersion": package["versionId"],
+            "packageDigest": package_digest, "toolCallId": call_id, "predecessor": source,
+        }
+        material = [predecessor["turn_id"], fact]
+        fact["factId"] = hashlib.sha256(json.dumps(material, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
+        envelope = {"type": "skill_activity", "version": 1, "fact": fact}
+        _VALIDATOR.validate(envelope)
+        writer(envelope)
+    except Exception:
+        logger.warning("Legacy Skill handoff audit delivery failed", extra={"error_code": "SKILL_HANDOFF_AUDIT_FAILED"})
 
 
 class NativeSkillActivity(AgentMiddleware):

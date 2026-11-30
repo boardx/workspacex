@@ -6,6 +6,7 @@ export const chatTraceZhCN = {
 
   "chatTrace.metadata": "发现技能元数据",
   "chatTrace.body": "读取技能正文",
+  "chatTrace.skillHandoff": "已使用前序技能结果",
   "chatTrace.skillRunning": "技能执行中",
   "chatTrace.skillSuccess": "技能执行成功",
   "chatTrace.skillFailed": "技能执行失败",
@@ -52,6 +53,7 @@ export const chatTraceEn: Record<keyof typeof chatTraceZhCN, string> = {
 
   "chatTrace.metadata": "Discovered skill metadata",
   "chatTrace.body": "Read skill instructions",
+  "chatTrace.skillHandoff": "Previous skill result used",
   "chatTrace.skillRunning": "Skill running",
   "chatTrace.skillSuccess": "Skill execution succeeded",
   "chatTrace.skillFailed": "Skill execution failed",

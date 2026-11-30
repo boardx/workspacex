@@ -2,17 +2,26 @@ import { afterEach, it, expect, vi } from "vitest";
 import { SkillActivityFact } from "@repo/contracts/skill-activity";
 import { DeepAgentModelProvider } from "../../src/infrastructure/agent-run/deep-agent-model-provider";
 const fact = { contractVersion:1 as const, factId:"fact1", skillId:"skill", skillStableName:"slides", skillVersion:"version1", packageDigest:"a".repeat(64),stage:"body_read" as const,readPath:"/skills/slides/SKILL.md" };
+const handoff = {
+  contractVersion: 1, factId: "handoff", skillId: "skill", skillStableName: "slides",
+  skillVersion: "version1", packageDigest: "a".repeat(64), stage: "model_handoff_used", toolCallId: "second",
+  predecessor: { skillStableName: "outline", skillVersion: "v1", toolCallId: "first",
+    outputSha256: "b".repeat(64), inputSchemaSha256: "c".repeat(64) },
+} as const;
 afterEach(()=>vi.unstubAllGlobals());
 it("constrains stages and rejects untrusted execution identity",()=>{
   expect(SkillActivityFact.safeParse(fact).success).toBe(true);
   expect(SkillActivityFact.safeParse({...fact,stage:"execution_succeeded"}).success).toBe(false);
   expect(SkillActivityFact.safeParse({...fact,orgId:"spoof"}).success).toBe(false);
   expect(SkillActivityFact.safeParse({...fact,stage:"metadata_discovered"}).success).toBe(false);
+  expect(SkillActivityFact.safeParse(handoff).success).toBe(true);
+  expect(SkillActivityFact.safeParse({...handoff, predecessor:{...handoff.predecessor, output:"private"}}).success).toBe(false);
 });
 for (const resume of [false,true]) it(`awaits real custom skill facts and requests custom stream (resume=${resume})`,async()=>{
   const bodies: unknown[]=[];
   vi.stubGlobal("fetch",vi.fn(async(url:string,init?:RequestInit)=>{
-    if(url.endsWith("/stream"))return new Response(`event: custom\ndata: ${JSON.stringify({type:"skill_activity",version:1,fact})}\n\n`,{headers:{"content-type":"text/event-stream"}});
+    if(url.endsWith("/stream"))return new Response([fact,handoff].map(item=>
+      `event: custom\ndata: ${JSON.stringify({type:"skill_activity",version:1,fact:item})}\n\n`).join(""),{headers:{"content-type":"text/event-stream"}});
     if(init?.method==="POST" && url.endsWith("/runs")){bodies.push(JSON.parse(String(init.body)));return Response.json({run_id:"remote"});}
     if(url.endsWith("/state"))return Response.json({values:{messages:[{type:"ai",id:"final",content:"done"}]}});
     if(url.endsWith("/runs/remote"))return Response.json({status:"success"});
@@ -22,6 +31,7 @@ for (const resume of [false,true]) it(`awaits real custom skill facts and reques
   const provider=new DeepAgentModelProvider({baseUrl:"http://kernel.invalid",streamEnabled:false,timeoutMs:1000,pollIntervalMs:1});
   await provider.completeWithProgress({modelProvider:"deep-agent",modelId:"test",system:"",user:"hi",threadId:"thread",...(resume?{resume:{decision:"approve" as const}}:{}),onSkillActivity:callback},async()=>{});
   expect(callback).toHaveBeenCalledWith(fact);
+  expect(callback).toHaveBeenCalledWith(handoff);
   await expect(new DeepAgentModelProvider({baseUrl:"http://kernel.invalid",streamEnabled:true,timeoutMs:1000,pollIntervalMs:1}).completeWithProgress({modelProvider:"deep-agent",modelId:"test",system:"",user:"hi"},async()=>{},async()=>{}))
     .rejects.toThrow("skill_activity_writer_unavailable");
   expect(bodies[0]).toMatchObject({stream_mode:["messages-tuple","updates","custom"]});

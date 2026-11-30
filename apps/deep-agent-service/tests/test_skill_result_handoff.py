@@ -290,3 +290,37 @@ def test_chat_discovery_advertises_only_exact_verifiable_mounted_handoff_contrac
         assert "前置结果交接不可用" in refused
         assert digest not in refused
     assert not model.received_messages
+
+
+def test_verified_model_handoff_streams_only_digests_into_existing_skill_audit():
+    consumer = _declared_consumer(_MEASUREMENT_SCHEMA)
+    consumer["package"]["skillId"] = "verify-skill"
+    source = '{"measured":18}'
+    config = _config(DRAFT, consumer)
+    first = _call(build_tools(FakeChatModel(source))[1], "draft", "draft-call", [CURRENT], config)
+    tool = build_tools(FakeChatModel("Verified result."))[1]
+    builder = StateGraph(MessagesState)
+    builder.add_node("tools", ToolNode([tool]))
+    builder.add_edge(START, "tools")
+    builder.add_edge("tools", END)
+    graph = builder.compile()
+
+    request = AIMessage(content="", tool_calls=[{"name": "call_skill", "args": {
+        "skill_stable_name": "verify", "task": "Verify.", "predecessor_tool_call_id": "draft-call",
+    }, "id": "verify-call"}])
+    emitted = list(graph.stream({"messages": [CURRENT, first, request]}, config=config, stream_mode="custom"))
+    [event] = [item for item in emitted if item.get("type") == "skill_activity"]
+    assert event["fact"]["stage"] == "model_handoff_used"
+    assert event["fact"]["toolCallId"] == "verify-call"
+    assert event["fact"]["skillVersion"] == "verify-v7"
+    assert event["fact"]["predecessor"] == {
+        "skillStableName": "draft", "skillVersion": "draft-v4", "toolCallId": "draft-call",
+        "outputSha256": sha256(source.encode()).hexdigest(),
+        "inputSchemaSha256": consumer["handoff_input_contract"]["schema_sha256"],
+    }
+    assert "Verified result." not in json.dumps(event)
+    assert "measured" not in json.dumps(event)
+
+    stale = first.model_copy(update={"content": '{"measured":19}'})
+    refused = list(graph.stream({"messages": [CURRENT, stale, request]}, config=config, stream_mode="custom"))
+    assert not any(item.get("type") == "skill_activity" for item in refused)

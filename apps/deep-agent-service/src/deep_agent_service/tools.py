@@ -111,6 +111,7 @@ from langgraph.prebuilt import InjectedState
 from pydantic import BaseModel, Field, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
+from .native_skill_activity import emit_legacy_model_handoff
 from .skill_handoff_schema import read_handoff_input_contract, validate_handoff_input
 from .tool_progress import ToolProgressThrottle, resolve_writer
 
@@ -567,7 +568,8 @@ def build_tools(model: BaseChatModel, *, interactions_only: bool = False) -> lis
         )
         # #3322 —— 这次调用可能跑好几分钟（子模型要写出一整个 pptx 脚本）。在这之前它是
         # 一次阻塞的 `model.invoke`，账本上从 tool_start 到 tool_end 中间**一条事实都没有**。
-        progress = ToolProgressThrottle(resolve_writer(), "call_skill", tool_call_id)
+        writer = resolve_writer()
+        progress = ToolProgressThrottle(writer, "call_skill", tool_call_id)
         try:
             digest = feedback_turn_skill_digest(skill)
             references = None
@@ -596,6 +598,7 @@ def build_tools(model: BaseChatModel, *, interactions_only: bool = False) -> lis
                 artifact[_SKILL_OUTPUT_RECEIPT] = receipt
                 if predecessor is not None:
                     artifact["wsx_skill_predecessor"] = {key: value for key, value in predecessor.items() if key not in ("output", "data")}
+                    emit_legacy_model_handoff(skill, predecessor, tool_call_id, writer)
             if digest is not None:
                 artifact[FEEDBACK_TURN_ARTIFACT_KEY] = {
                     "skill_stable_name": skill_stable_name,

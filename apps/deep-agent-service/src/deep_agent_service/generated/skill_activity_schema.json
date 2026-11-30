@@ -150,6 +150,95 @@
               },
               "stage": {
                 "type": "string",
+                "const": "model_handoff_used"
+              },
+              "predecessor": {
+                "type": "object",
+                "properties": {
+                  "skillStableName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160
+                  },
+                  "skillVersion": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "toolCallId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "outputSha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "inputSchemaSha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "required": [
+                  "skillStableName",
+                  "skillVersion",
+                  "toolCallId",
+                  "outputSha256"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "contractVersion",
+              "factId",
+              "skillId",
+              "skillStableName",
+              "skillVersion",
+              "packageDigest",
+              "toolCallId",
+              "stage",
+              "predecessor"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "contractVersion": {
+                "type": "number",
+                "const": 1
+              },
+              "factId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "skillId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "skillStableName": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              },
+              "skillVersion": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "packageDigest": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "toolCallId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "stage": {
+                "type": "string",
                 "const": "execution_started"
               }
             },

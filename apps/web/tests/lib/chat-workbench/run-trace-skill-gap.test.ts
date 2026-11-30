@@ -30,3 +30,22 @@ it("does not disturb the tool rows around it", () => {
   expect(entries.map((e) => e.kind)).toEqual(["skill", "skill-gap"]);
   expect(entries[0]?.status).toBe("succeeded");
 });
+
+it("replays validated legacy model handoffs as observed provenance, without claiming skill execution", () => {
+  const event: ExecutionEvent = {
+    ...base, seq: 5, kind: "skill_activity", attemptId: "attempt-1",
+    fact: {
+      contractVersion: 1, stage: "model_handoff_used", factId: "handoff-id",
+      skillId: "verify", skillStableName: "verify", skillVersion: "verify-version",
+      packageDigest: "a".repeat(64), toolCallId: "verify-call",
+      predecessor: { skillStableName: "design", skillVersion: "design-version", toolCallId: "design-call",
+        outputSha256: "b".repeat(64), inputSchemaSha256: "c".repeat(64) },
+    },
+  };
+  const [entry] = traceEntries([event]);
+  expect(entry).toMatchObject({
+    id: "skill-fact:handoff-id", kind: "skill", status: "observed", activityStage: "model_handoff_used", text: "design → verify",
+    args: { version: "verify-version", predecessor: { skillVersion: "design-version", toolCallId: "design-call" } },
+  });
+  expect(entry?.result).toBeUndefined();
+});

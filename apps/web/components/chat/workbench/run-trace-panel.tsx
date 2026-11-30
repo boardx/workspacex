@@ -27,6 +27,7 @@ function detail(value: unknown): string {
 }
 const skillStageLabels: Record<string, MessageKey> = {
   metadata_discovered: "chatTrace.metadata", body_read: "chatTrace.body",
+  model_handoff_used: "chatTrace.skillHandoff",
   execution_started: "chatTrace.skillRunning", execution_succeeded: "chatTrace.skillSuccess", execution_failed: "chatTrace.skillFailed",
 };
 function groupLabel(stage: string, count: number, t: TraceTranslate): string {
