@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: documents only supplied relationships and preserves exact evidence coordinates
+ok 1 - documents only supplied relationships and preserves exact evidence coordinates
+  ---
+  duration_ms: 54.769116
+  type: 'test'
+  ...
+# Subtest: marks missing or unmatched evidence explicitly in Chinese and English
+ok 2 - marks missing or unmatched evidence explicitly in Chinese and English
+  ---
+  duration_ms: 111.437717
+  type: 'test'
+  ...
+# Subtest: leaves missing freshness and owner information for human resolution
+ok 3 - leaves missing freshness and owner information for human resolution
+  ---
+  duration_ms: 44.531414
+  type: 'test'
+  ...
+# Subtest: rejects duplicated source or claim coordinates before writing
+ok 4 - rejects duplicated source or claim coordinates before writing
+  ---
+  duration_ms: 82.939273
+  type: 'test'
+  ...
+# Subtest: rejects external readers, raw source text and verification or command claims
+ok 5 - rejects external readers, raw source text and verification or command claims
+  ---
+  duration_ms: 1.432272
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 970.05269

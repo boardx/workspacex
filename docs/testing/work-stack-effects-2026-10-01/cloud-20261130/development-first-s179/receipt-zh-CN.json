@@ -1,0 +1,61 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "95eb9f424120a8cf41e7e54850c6c10bb097ccea78488169dc08e49b636db3e4",
+  "output": {
+    "scope": "synthetic-technical-documentation",
+    "status": "draft",
+    "docType": "architecture",
+    "audience": "author-team",
+    "readerTask": "review-component-relationships",
+    "sections": [
+      {
+        "kind": "high-level-design",
+        "title": "高层设计",
+        "content": "- [未核实] catalog 依赖 store.",
+        "claims": [
+          {
+            "factId": "f1",
+            "component": "catalog",
+            "counterpart": "store",
+            "relation": "depends-on",
+            "evidenceRef": "s2",
+            "claimState": "unverified"
+          }
+        ]
+      },
+      {
+        "kind": "data-flow",
+        "title": "数据流",
+        "content": "- [未核实] catalog 写入 store.",
+        "claims": [
+          {
+            "factId": "f2",
+            "component": "catalog",
+            "counterpart": "store",
+            "relation": "writes-to",
+            "evidenceRef": null,
+            "claimState": "unverified"
+          }
+        ]
+      }
+    ],
+    "metadata": {
+      "owner": "catalog-team",
+      "appliesTo": "1.2.3",
+      "reviewBy": "on-contract-change",
+      "lastVerifiedAt": null,
+      "verifiedBy": null
+    },
+    "publishReadiness": "ready-for-review",
+    "sourceVersions": [
+      {
+        "sourceId": "s1",
+        "version": "1.2.3",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    ],
+    "unverifiedClaimCount": 2,
+    "requiresHumanReview": true
+  },
+  "sha256": "a041dca9891b97113e5e55ca6b899637bf5e912400d8702fb45ac1c318c1db54"
+}

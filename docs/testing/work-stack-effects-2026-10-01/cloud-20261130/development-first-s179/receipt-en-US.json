@@ -1,0 +1,61 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "95eb9f424120a8cf41e7e54850c6c10bb097ccea78488169dc08e49b636db3e4",
+  "output": {
+    "scope": "synthetic-technical-documentation",
+    "status": "draft",
+    "docType": "architecture",
+    "audience": "author-team",
+    "readerTask": "review-component-relationships",
+    "sections": [
+      {
+        "kind": "high-level-design",
+        "title": "High-level design",
+        "content": "- [Unverified] catalog depends on store.",
+        "claims": [
+          {
+            "factId": "f1",
+            "component": "catalog",
+            "counterpart": "store",
+            "relation": "depends-on",
+            "evidenceRef": "s2",
+            "claimState": "unverified"
+          }
+        ]
+      },
+      {
+        "kind": "data-flow",
+        "title": "Data flow",
+        "content": "- [Unverified] catalog writes to store.",
+        "claims": [
+          {
+            "factId": "f2",
+            "component": "catalog",
+            "counterpart": "store",
+            "relation": "writes-to",
+            "evidenceRef": null,
+            "claimState": "unverified"
+          }
+        ]
+      }
+    ],
+    "metadata": {
+      "owner": "catalog-team",
+      "appliesTo": "1.2.3",
+      "reviewBy": "on-contract-change",
+      "lastVerifiedAt": null,
+      "verifiedBy": null
+    },
+    "publishReadiness": "ready-for-review",
+    "sourceVersions": [
+      {
+        "sourceId": "s1",
+        "version": "1.2.3",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    ],
+    "unverifiedClaimCount": 2,
+    "requiresHumanReview": true
+  },
+  "sha256": "54ee83578648713458c7a10eb1c84df21dd44b1879cb0bd3f009bd49dad4b840"
+}
