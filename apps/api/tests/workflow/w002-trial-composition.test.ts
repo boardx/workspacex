@@ -9,6 +9,7 @@ import type { PinnedSkillContent } from "../../src/application/agent-run/ports";
 import type { IdentityRepository } from "../../src/application/identity/ports";
 import type { SkillTrialRunStore, TrialRunRow } from "../../src/application/skill/trial-run-async-ports";
 import { w002TrialComposition } from "../../src/application/work-content/w002-trial-composition";
+import { deterministicWorkDispatch } from "../../src/application/work-content/deterministic-work-dispatch";
 import { toOrgId } from "../../src/domain/org-id";
 
 const require = createRequire(import.meta.url);
@@ -302,4 +303,57 @@ it("rejects non-private callers, stale scopes, incompatible pins, stale notes, a
   expect(TaskGatesPrivateChatInput.safeParse({}).success).toBe(false);
   expect(f.enqueue).toHaveBeenCalledTimes(1);
   expect(f.kick).toHaveBeenCalledTimes(1);
+});
+
+it("dispatches the fixed methods using current run permissions and returns two immutable output receipts", async () => {
+  const f = fixture();
+  const actor = { orgId, userId, projectId, runId: "approved-run" };
+  const currentPermission = vi.fn().mockImplementation(async (run) => ({
+    actor: run, allowedVersionIds: scope.authorizedVersionIds,
+  }));
+  const dispatch = deterministicWorkDispatch(f.deps, currentPermission);
+  const started = await dispatch(actor, { method: "w002.begin", input: notesRequest });
+  if (started.state !== "started") throw new Error("Expected start");
+  const checkpoint = started.checkpoint;
+  expect(checkpoint.requestId).toBe(notesRequest.requestId);
+  await expect(dispatch({ ...actor, runId: "other-run" }, { method: "w002.resume", input: checkpoint }))
+    .rejects.toThrow("DETERMINISTIC_WORK_UNAVAILABLE");
+  const parsed = extract({ materialKind: "notes", source, text });
+  const producer = f.complete(checkpoint.notesTrialId, "meeting-notes-draft.json", parsed);
+  const next = await dispatch(actor, { method: "w002.resume", input: checkpoint });
+  if (next.state !== "progress") throw new Error("Expected queued step");
+  const { trialRunId } = next.result;
+  const { meetingReceipt } = JSON.parse(f.rows.get(trialRunId)!.sampleInput);
+  const consumer = f.complete(trialRunId, "task-gates-draft.json", prepare({ meetingReceipt, notes: parsed }));
+  const finished = await dispatch(actor, { method: "w002.resume", input: checkpoint });
+  expect(finished).toMatchObject({
+    state: "pending-human-review", output: { status: "pending-human-review" },
+    provenance: {
+      runId: actor.runId,
+      producer: { expectedSha256: hash(producer), versionId: notesVersionId, packageSha256: expect.stringMatching(/^[a-f0-9]{64}$/) },
+      consumer: { expectedSha256: hash(consumer), versionId: gatesVersionId, packageSha256: expect.stringMatching(/^[a-f0-9]{64}$/) },
+    },
+  });
+  if (finished.state !== "pending-human-review") throw new Error("Expected ready output");
+  expect(Object.isFrozen(finished.provenance)).toBe(true);
+  expect(Object.isFrozen(finished.provenance.producer)).toBe(true);
+  expect(f.enqueue).toHaveBeenCalledTimes(2);
+  currentPermission.mockResolvedValueOnce(null);
+  await expect(dispatch(actor, { method: "w002.resume", input: checkpoint })).rejects.toThrow("DETERMINISTIC_WORK_UNAVAILABLE");
+});
+
+it("refuses unknown methods, request-supplied versions, permission scope mismatch and missing pins before queueing", async () => {
+  const f = fixture();
+  const actor = { orgId, userId, projectId, runId: "approved-run" };
+  const currentPermission = vi.fn();
+  const dispatch = deterministicWorkDispatch(f.deps, currentPermission);
+  await expect(dispatch(actor, { method: "anything", input: {} })).rejects.toThrow("DETERMINISTIC_WORK_UNAVAILABLE");
+  await expect(dispatch(actor, { method: "w002.begin", input: { ...notesRequest, versionId: "untrusted" } }))
+    .rejects.toThrow("DETERMINISTIC_WORK_UNAVAILABLE");
+  expect(currentPermission).not.toHaveBeenCalled();
+  currentPermission.mockResolvedValueOnce({ actor: { ...actor, projectId: "different" }, allowedVersionIds: scope.authorizedVersionIds });
+  await expect(dispatch(actor, { method: "w002.begin", input: notesRequest })).rejects.toThrow("DETERMINISTIC_WORK_UNAVAILABLE");
+  currentPermission.mockResolvedValueOnce({ actor, allowedVersionIds: [gatesVersionId] });
+  await expect(dispatch(actor, { method: "w002.begin", input: notesRequest })).rejects.toThrow("DETERMINISTIC_WORK_UNAVAILABLE");
+  expect(f.enqueue).not.toHaveBeenCalled();
 });
