@@ -1,0 +1,99 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "7cf994632edbfc88d3fa05b2d5e14d03ec7633f5756824b95791f1481b505c6c",
+  "output": {
+    "scope": "synthetic-operating-forecast",
+    "currency": "USD",
+    "rows": [
+      {
+        "drivers": {
+          "month": "2026-10",
+          "scenario": "base",
+          "unitVolume": {
+            "value": "10",
+            "evidenceId": "2026-10-base-units"
+          },
+          "unitPrice": {
+            "value": "30",
+            "evidenceId": "2026-10-base-price"
+          },
+          "variableCostPerUnit": {
+            "value": "20",
+            "evidenceId": "2026-10-base-variable"
+          },
+          "fixedCost": {
+            "value": null,
+            "evidenceId": "2026-10-base-fixed"
+          }
+        },
+        "revenueMinorUnits": "300",
+        "totalVariableCostMinorUnits": "200",
+        "operatingResultMinorUnits": null,
+        "status": "unverifiable",
+        "missingDrivers": [
+          "fixedCost"
+        ]
+      },
+      {
+        "drivers": {
+          "month": "2026-10",
+          "scenario": "downside",
+          "unitVolume": {
+            "value": "10",
+            "evidenceId": "2026-10-downside-units"
+          },
+          "unitPrice": {
+            "value": null,
+            "evidenceId": "2026-10-downside-price"
+          },
+          "variableCostPerUnit": {
+            "value": "20",
+            "evidenceId": "2026-10-downside-variable"
+          },
+          "fixedCost": {
+            "value": "10",
+            "evidenceId": "2026-10-downside-fixed"
+          }
+        },
+        "revenueMinorUnits": null,
+        "totalVariableCostMinorUnits": "200",
+        "operatingResultMinorUnits": null,
+        "status": "unverifiable",
+        "missingDrivers": [
+          "unitPrice"
+        ]
+      },
+      {
+        "drivers": {
+          "month": "2026-11",
+          "scenario": "base",
+          "unitVolume": {
+            "value": null,
+            "evidenceId": "2026-11-base-units"
+          },
+          "unitPrice": {
+            "value": "30",
+            "evidenceId": "2026-11-base-price"
+          },
+          "variableCostPerUnit": {
+            "value": "20",
+            "evidenceId": "2026-11-base-variable"
+          },
+          "fixedCost": {
+            "value": "10",
+            "evidenceId": "2026-11-base-fixed"
+          }
+        },
+        "revenueMinorUnits": null,
+        "totalVariableCostMinorUnits": null,
+        "operatingResultMinorUnits": null,
+        "status": "unverifiable",
+        "missingDrivers": [
+          "unitVolume"
+        ]
+      }
+    ],
+    "requiresHumanReview": true
+  },
+  "sha256": "72b7978a09c6246f86cd143d1400f46b24dcef46ab5127208a851b20d3c9bd7c"
+}

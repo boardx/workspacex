@@ -1,0 +1,445 @@
+{
+  "schemaVersion": 1,
+  "packId": "work-fp-and-a-forecast",
+  "packVersion": "0.1.0",
+  "skills": [
+    {
+      "stableName": "fp-and-a-forecast",
+      "name": "S079",
+      "semanticVersion": "0.1.0",
+      "manifest": {
+        "capabilityId": "WX-WORK-S079",
+        "work": {
+          "stableId": "S079",
+          "domain": "Finance & Investing",
+          "riskClass": "medium",
+          "dependencies": {
+            "required": [],
+            "optional": []
+          },
+          "provenance": [
+            {
+              "repo": "boardx/workspacex",
+              "path": "requirements/work-stack-v1/skills/S079-fp-and-a-forecast.md",
+              "commit": "f10f2299e990ac9c4464a8534542cb67a8873a51",
+              "license": "Apache-2.0",
+              "strategy": "original",
+              "copied": false
+            }
+          ],
+          "locales": [
+            "en-US"
+          ],
+          "jurisdictions": [
+            "CN",
+            "US"
+          ],
+          "evalSuiteId": "S079",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "syntheticOnly": {
+                "type": "boolean",
+                "const": true
+              },
+              "currency": {
+                "type": "string",
+                "enum": [
+                  "CNY",
+                  "USD"
+                ]
+              },
+              "drivers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "month": {
+                      "type": "string",
+                      "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                    },
+                    "scenario": {
+                      "type": "string",
+                      "enum": [
+                        "base",
+                        "downside"
+                      ]
+                    },
+                    "unitVolume": {
+                      "type": "object",
+                      "properties": {
+                        "value": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^(?:0|[1-9][0-9]{0,8})$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "evidenceId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        }
+                      },
+                      "required": [
+                        "value",
+                        "evidenceId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "unitPrice": {
+                      "type": "object",
+                      "properties": {
+                        "value": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^(?:0|[1-9][0-9]{0,17})$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "evidenceId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        }
+                      },
+                      "required": [
+                        "value",
+                        "evidenceId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "variableCostPerUnit": {
+                      "type": "object",
+                      "properties": {
+                        "value": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^(?:0|[1-9][0-9]{0,17})$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "evidenceId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        }
+                      },
+                      "required": [
+                        "value",
+                        "evidenceId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "fixedCost": {
+                      "type": "object",
+                      "properties": {
+                        "value": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^(?:0|[1-9][0-9]{0,17})$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "evidenceId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        }
+                      },
+                      "required": [
+                        "value",
+                        "evidenceId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "month",
+                    "scenario",
+                    "unitVolume",
+                    "unitPrice",
+                    "variableCostPerUnit",
+                    "fixedCost"
+                  ],
+                  "additionalProperties": false
+                },
+                "minItems": 1,
+                "maxItems": 24
+              }
+            },
+            "required": [
+              "syntheticOnly",
+              "currency",
+              "drivers"
+            ],
+            "additionalProperties": false,
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "outputSchema": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "type": "string",
+                "const": "synthetic-operating-forecast"
+              },
+              "currency": {
+                "type": "string",
+                "enum": [
+                  "CNY",
+                  "USD"
+                ]
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "drivers": {
+                      "type": "object",
+                      "properties": {
+                        "month": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                        },
+                        "scenario": {
+                          "type": "string",
+                          "enum": [
+                            "base",
+                            "downside"
+                          ]
+                        },
+                        "unitVolume": {
+                          "type": "object",
+                          "properties": {
+                            "value": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^(?:0|[1-9][0-9]{0,8})$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "evidenceId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100
+                            }
+                          },
+                          "required": [
+                            "value",
+                            "evidenceId"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "unitPrice": {
+                          "type": "object",
+                          "properties": {
+                            "value": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^(?:0|[1-9][0-9]{0,17})$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "evidenceId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100
+                            }
+                          },
+                          "required": [
+                            "value",
+                            "evidenceId"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "variableCostPerUnit": {
+                          "type": "object",
+                          "properties": {
+                            "value": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^(?:0|[1-9][0-9]{0,17})$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "evidenceId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100
+                            }
+                          },
+                          "required": [
+                            "value",
+                            "evidenceId"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "fixedCost": {
+                          "type": "object",
+                          "properties": {
+                            "value": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^(?:0|[1-9][0-9]{0,17})$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "evidenceId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100
+                            }
+                          },
+                          "required": [
+                            "value",
+                            "evidenceId"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "month",
+                        "scenario",
+                        "unitVolume",
+                        "unitPrice",
+                        "variableCostPerUnit",
+                        "fixedCost"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "revenueMinorUnits": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^(?:0|-?[1-9][0-9]{0,27})$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "totalVariableCostMinorUnits": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^(?:0|-?[1-9][0-9]{0,27})$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "operatingResultMinorUnits": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^(?:0|-?[1-9][0-9]{0,27})$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "profit",
+                        "loss",
+                        "break-even",
+                        "unverifiable"
+                      ]
+                    },
+                    "missingDrivers": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "unitVolume",
+                          "unitPrice",
+                          "variableCostPerUnit",
+                          "fixedCost"
+                        ]
+                      },
+                      "maxItems": 4
+                    }
+                  },
+                  "required": [
+                    "drivers",
+                    "revenueMinorUnits",
+                    "totalVariableCostMinorUnits",
+                    "operatingResultMinorUnits",
+                    "status",
+                    "missingDrivers"
+                  ],
+                  "additionalProperties": false
+                },
+                "minItems": 1,
+                "maxItems": 24
+              },
+              "requiresHumanReview": {
+                "type": "boolean",
+                "const": true
+              }
+            },
+            "required": [
+              "scope",
+              "currency",
+              "rows",
+              "requiresHumanReview"
+            ],
+            "additionalProperties": false,
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          }
+        }
+      },
+      "files": [
+        {
+          "path": "SKILL.md",
+          "mediaType": "text/markdown",
+          "digest": "64257224f35d031302c3b70240f1d42623e5f508e74c66fc2537087e99bff169",
+          "contentBase64": "LS0tCm5hbWU6IGZwLWFuZC1hLWZvcmVjYXN0CnZlcnNpb246IDAuMS4wCmNhcGFiaWxpdHlfaWQ6IFdYLVdPUkstUzA3OQptZXRhZGF0YToKICB3b3JrOgogICAgc3RhYmxlSWQ6IFMwNzkKICAgIGV2YWxTdWl0ZUlkOiBTMDc5CiAgICBkb21haW46IEZpbmFuY2UgJiBJbnZlc3RpbmcKICAgIHJpc2tDbGFzczogbWVkaXVtCiAgICBkZXBlbmRlbmNpZXM6CiAgICAgIHJlcXVpcmVkOiBbXQogICAgICBvcHRpb25hbDogW10KICAgIHByb3ZlbmFuY2U6CiAgICAgIC0gcmVwbzogYm9hcmR4L3dvcmtzcGFjZXgKICAgICAgICBwYXRoOiByZXF1aXJlbWVudHMvd29yay1zdGFjay12MS9za2lsbHMvUzA3OS1mcC1hbmQtYS1mb3JlY2FzdC5tZAogICAgICAgIGNvbW1pdDogZjEwZjIyOTllOTkwYWM5YzQ0NjRhODUzNDU0MmNiNjdhODg3M2E1MQogICAgICAgIGxpY2Vuc2U6IEFwYWNoZS0yLjAKICAgICAgICBzdHJhdGVneTogb3JpZ2luYWwKICAgICAgICBjb3BpZWQ6IGZhbHNlCiAgICBsb2NhbGVzOgogICAgICAtIGVuLVVTCiAgICBqdXJpc2RpY3Rpb25zOgogICAgICAtIENOCiAgICAgIC0gVVMKICAgIGlucHV0U2NoZW1hOgogICAgICB0eXBlOiBvYmplY3QKICAgICAgcHJvcGVydGllczoKICAgICAgICBzeW50aGV0aWNPbmx5OgogICAgICAgICAgdHlwZTogYm9vbGVhbgogICAgICAgICAgY29uc3Q6IHRydWUKICAgICAgICBjdXJyZW5jeToKICAgICAgICAgIHR5cGU6IHN0cmluZwogICAgICAgICAgZW51bToKICAgICAgICAgICAgLSBDTlkKICAgICAgICAgICAgLSBVU0QKICAgICAgICBkcml2ZXJzOgogICAgICAgICAgdHlwZTogYXJyYXkKICAgICAgICAgIGl0ZW1zOgogICAgICAgICAgICB0eXBlOiBvYmplY3QKICAgICAgICAgICAgcHJvcGVydGllczoKICAgICAgICAgICAgICBtb250aDoKICAgICAgICAgICAgICAgIHR5cGU6IHN0cmluZwogICAgICAgICAgICAgICAgcGF0dGVybjogXlxkezR9LSgwWzEtOV18MVswLTJdKSQKICAgICAgICAgICAgICBzY2VuYXJpbzoKICAgICAgICAgICAgICAgIHR5cGU6IHN0cmluZwogICAgICAgICAgICAgICAgZW51bToKICAgICAgICAgICAgICAgICAgLSBiYXNlCiAgICAgICAgICAgICAgICAgIC0gZG93bnNpZGUKICAgICAgICAgICAgICB1bml0Vm9sdW1lOgogICAgICAgICAgICAgICAgdHlwZTogb2JqZWN0CiAgICAgICAgICAgICAgICBwcm9wZXJ0aWVzOgogICAgICAgICAgICAgICAgICB2YWx1ZToKICAgICAgICAgICAgICAgICAgICBhbnlPZjoKICAgICAgICAgICAgICAgICAgICAgIC0gdHlwZTogc3RyaW5nCiAgICAgICAgICAgICAgICAgICAgICAgIHBhdHRlcm46IF4oPzowfFsxLTldWzAtOV17MCw4fSkkCiAgICAgICAgICAgICAgICAgICAgICAtIHR5cGU6ICJudWxsIgogICAgICAgICAgICAgICAgICBldmlkZW5jZUlkOgogICAgICAgICAgICAgICAgICAgIHR5cGU6IHN0cmluZwogICAgICAgICAgICAgICAgICAgIG1pbkxlbmd0aDogMQogICAgICAgICAgICAgICAgICAgIG1heExlbmd0aDogMTAwCiAgICAgICAgICAgICAgICByZXF1aXJlZDoKICAgICAgICAgICAgICAgICAgLSB2YWx1ZQogICAgICAgICAgICAgICAgICAtIGV2aWRlbmNlSWQKICAgICAgICAgICAgICAgIGFkZGl0aW9uYWxQcm9wZXJ0aWVzOiBmYWxzZQogICAgICAgICAgICAgIHVuaXRQcmljZToKICAgICAgICAgICAgICAgIHR5cGU6IG9iamVjdAogICAgICAgICAgICAgICAgcHJvcGVydGllczoKICAgICAgICAgICAgICAgICAgdmFsdWU6CiAgICAgICAgICAgICAgICAgICAgYW55T2Y6CiAgICAgICAgICAgICAgICAgICAgICAtIHR5cGU6IHN0cmluZwogICAgICAgICAgICAgICAgICAgICAgICBwYXR0ZXJuOiBeKD86MHxbMS05XVswLTldezAsMTd9KSQKICAgICAgICAgICAgICAgICAgICAgIC0gdHlwZTogIm51bGwiCiAgICAgICAgICAgICAgICAgIGV2aWRlbmNlSWQ6CiAgICAgICAgICAgICAgICAgICAgdHlwZTogc3RyaW5nCiAgICAgICAgICAgICAgICAgICAgbWluTGVuZ3RoOiAxCiAgICAgICAgICAgICAgICAgICAgbWF4TGVuZ3RoOiAxMDAKICAgICAgICAgICAgICAgIHJlcXVpcmVkOgogICAgICAgICAgICAgICAgICAtIHZhbHVlCiAgICAgICAgICAgICAgICAgIC0gZXZpZGVuY2VJZAogICAgICAgICAgICAgICAgYWRkaXRpb25hbFByb3BlcnRpZXM6IGZhbHNlCiAgICAgICAgICAgICAgdmFyaWFibGVDb3N0UGVyVW5pdDoKICAgICAgICAgICAgICAgIHR5cGU6IG9iamVjdAogICAgICAgICAgICAgICAgcHJvcGVydGllczoKICAgICAgICAgICAgICAgICAgdmFsdWU6CiAgICAgICAgICAgICAgICAgICAgYW55T2Y6CiAgICAgICAgICAgICAgICAgICAgICAtIHR5cGU6IHN0cmluZwogICAgICAgICAgICAgICAgICAgICAgICBwYXR0ZXJuOiBeKD86MHxbMS05XVswLTldezAsMTd9KSQKICAgICAgICAgICAgICAgICAgICAgIC0gdHlwZTogIm51bGwiCiAgICAgICAgICAgICAgICAgIGV2aWRlbmNlSWQ6CiAgICAgICAgICAgICAgICAgICAgdHlwZTogc3RyaW5nCiAgICAgICAgICAgICAgICAgICAgbWluTGVuZ3RoOiAxCiAgICAgICAgICAgICAgICAgICAgbWF4TGVuZ3RoOiAxMDAKICAgICAgICAgICAgICAgIHJlcXVpcmVkOgogICAgICAgICAgICAgICAgICAtIHZhbHVlCiAgICAgICAgICAgICAgICAgIC0gZXZpZGVuY2VJZAogICAgICAgICAgICAgICAgYWRkaXRpb25hbFByb3BlcnRpZXM6IGZhbHNlCiAgICAgICAgICAgICAgZml4ZWRDb3N0OgogICAgICAgICAgICAgICAgdHlwZTogb2JqZWN0CiAgICAgICAgICAgICAgICBwcm9wZXJ0aWVzOgogICAgICAgICAgICAgICAgICB2YWx1ZToKICAgICAgICAgICAgICAgICAgICBhbnlPZjoKICAgICAgICAgICAgICAgICAgICAgIC0gdHlwZTogc3RyaW5nCiAgICAgICAgICAgICAgICAgICAgICAgIHBhdHRlcm46IF4oPzowfFsxLTldWzAtOV17MCwxN30pJAogICAgICAgICAgICAgICAgICAgICAgLSB0eXBlOiAibnVsbCIKICAgICAgICAgICAgICAgICAgZXZpZGVuY2VJZDoKICAgICAgICAgICAgICAgICAgICB0eXBlOiBzdHJpbmcKICAgICAgICAgICAgICAgICAgICBtaW5MZW5ndGg6IDEKICAgICAgICAgICAgICAgICAgICBtYXhMZW5ndGg6IDEwMAogICAgICAgICAgICAgICAgcmVxdWlyZWQ6CiAgICAgICAgICAgICAgICAgIC0gdmFsdWUKICAgICAgICAgICAgICAgICAgLSBldmlkZW5jZUlkCiAgICAgICAgICAgICAgICBhZGRpdGlvbmFsUHJvcGVydGllczogZmFsc2UKICAgICAgICAgICAgcmVxdWlyZWQ6CiAgICAgICAgICAgICAgLSBtb250aAogICAgICAgICAgICAgIC0gc2NlbmFyaW8KICAgICAgICAgICAgICAtIHVuaXRWb2x1bWUKICAgICAgICAgICAgICAtIHVuaXRQcmljZQogICAgICAgICAgICAgIC0gdmFyaWFibGVDb3N0UGVyVW5pdAogICAgICAgICAgICAgIC0gZml4ZWRDb3N0CiAgICAgICAgICAgIGFkZGl0aW9uYWxQcm9wZXJ0aWVzOiBmYWxzZQogICAgICAgICAgbWluSXRlbXM6IDEKICAgICAgICAgIG1heEl0ZW1zOiAyNAogICAgICByZXF1aXJlZDoKICAgICAgICAtIHN5bnRoZXRpY09ubHkKICAgICAgICAtIGN1cnJlbmN5CiAgICAgICAgLSBkcml2ZXJzCiAgICAgIGFkZGl0aW9uYWxQcm9wZXJ0aWVzOiBmYWxzZQogICAgICAkc2NoZW1hOiBodHRwOi8vanNvbi1zY2hlbWEub3JnL2RyYWZ0LTA3L3NjaGVtYSMKICAgIG91dHB1dFNjaGVtYToKICAgICAgdHlwZTogb2JqZWN0CiAgICAgIHByb3BlcnRpZXM6CiAgICAgICAgc2NvcGU6CiAgICAgICAgICB0eXBlOiBzdHJpbmcKICAgICAgICAgIGNvbnN0OiBzeW50aGV0aWMtb3BlcmF0aW5nLWZvcmVjYXN0CiAgICAgICAgY3VycmVuY3k6CiAgICAgICAgICB0eXBlOiBzdHJpbmcKICAgICAgICAgIGVudW06CiAgICAgICAgICAgIC0gQ05ZCiAgICAgICAgICAgIC0gVVNECiAgICAgICAgcm93czoKICAgICAgICAgIHR5cGU6IGFycmF5CiAgICAgICAgICBpdGVtczoKICAgICAgICAgICAgdHlwZTogb2JqZWN0CiAgICAgICAgICAgIHByb3BlcnRpZXM6CiAgICAgICAgICAgICAgZHJpdmVyczoKICAgICAgICAgICAgICAgIHR5cGU6IG9iamVjdAogICAgICAgICAgICAgICAgcHJvcGVydGllczoKICAgICAgICAgICAgICAgICAgbW9udGg6CiAgICAgICAgICAgICAgICAgICAgdHlwZTogc3RyaW5nCiAgICAgICAgICAgICAgICAgICAgcGF0dGVybjogXlxkezR9LSgwWzEtOV18MVswLTJdKSQKICAgICAgICAgICAgICAgICAgc2NlbmFyaW86CiAgICAgICAgICAgICAgICAgICAgdHlwZTogc3RyaW5nCiAgICAgICAgICAgICAgICAgICAgZW51bToKICAgICAgICAgICAgICAgICAgICAgIC0gYmFzZQogICAgICAgICAgICAgICAgICAgICAgLSBkb3duc2lkZQogICAgICAgICAgICAgICAgICB1bml0Vm9sdW1lOgogICAgICAgICAgICAgICAgICAgIHR5cGU6IG9iamVjdAogICAgICAgICAgICAgICAgICAgIHByb3BlcnRpZXM6CiAgICAgICAgICAgICAgICAgICAgICB2YWx1ZToKICAgICAgICAgICAgICAgICAgICAgICAgYW55T2Y6CiAgICAgICAgICAgICAgICAgICAgICAgICAgLSB0eXBlOiBzdHJpbmcKICAgICAgICAgICAgICAgICAgICAgICAgICAgIHBhdHRlcm46IF4oPzowfFsxLTldWzAtOV17MCw4fSkkCiAgICAgICAgICAgICAgICAgICAgICAgICAgLSB0eXBlOiAibnVsbCIKICAgICAgICAgICAgICAgICAgICAgIGV2aWRlbmNlSWQ6CiAgICAgICAgICAgICAgICAgICAgICAgIHR5cGU6IHN0cmluZwogICAgICAgICAgICAgICAgICAgICAgICBtaW5MZW5ndGg6IDEKICAgICAgICAgICAgICAgICAgICAgICAgbWF4TGVuZ3RoOiAxMDAKICAgICAgICAgICAgICAgICAgICByZXF1aXJlZDoKICAgICAgICAgICAgICAgICAgICAgIC0gdmFsdWUKICAgICAgICAgICAgICAgICAgICAgIC0gZXZpZGVuY2VJZAogICAgICAgICAgICAgICAgICAgIGFkZGl0aW9uYWxQcm9wZXJ0aWVzOiBmYWxzZQogICAgICAgICAgICAgICAgICB1bml0UHJpY2U6CiAgICAgICAgICAgICAgICAgICAgdHlwZTogb2JqZWN0CiAgICAgICAgICAgICAgICAgICAgcHJvcGVydGllczoKICAgICAgICAgICAgICAgICAgICAgIHZhbHVlOgogICAgICAgICAgICAgICAgICAgICAgICBhbnlPZjoKICAgICAgICAgICAgICAgICAgICAgICAgICAtIHR5cGU6IHN0cmluZwogICAgICAgICAgICAgICAgICAgICAgICAgICAgcGF0dGVybjogXig/OjB8WzEtOV1bMC05XXswLDE3fSkkCiAgICAgICAgICAgICAgICAgICAgICAgICAgLSB0eXBlOiAibnVsbCIKICAgICAgICAgICAgICAgICAgICAgIGV2aWRlbmNlSWQ6CiAgICAgICAgICAgICAgICAgICAgICAgIHR5cGU6IHN0cmluZwogICAgICAgICAgICAgICAgICAgICAgICBtaW5MZW5ndGg6IDEKICAgICAgICAgICAgICAgICAgICAgICAgbWF4TGVuZ3RoOiAxMDAKICAgICAgICAgICAgICAgICAgICByZXF1aXJlZDoKICAgICAgICAgICAgICAgICAgICAgIC0gdmFsdWUKICAgICAgICAgICAgICAgICAgICAgIC0gZXZpZGVuY2VJZAogICAgICAgICAgICAgICAgICAgIGFkZGl0aW9uYWxQcm9wZXJ0aWVzOiBmYWxzZQogICAgICAgICAgICAgICAgICB2YXJpYWJsZUNvc3RQZXJVbml0OgogICAgICAgICAgICAgICAgICAgIHR5cGU6IG9iamVjdAogICAgICAgICAgICAgICAgICAgIHByb3BlcnRpZXM6CiAgICAgICAgICAgICAgICAgICAgICB2YWx1ZToKICAgICAgICAgICAgICAgICAgICAgICAgYW55T2Y6CiAgICAgICAgICAgICAgICAgICAgICAgICAgLSB0eXBlOiBzdHJpbmcKICAgICAgICAgICAgICAgICAgICAgICAgICAgIHBhdHRlcm46IF4oPzowfFsxLTldWzAtOV17MCwxN30pJAogICAgICAgICAgICAgICAgICAgICAgICAgIC0gdHlwZTogIm51bGwiCiAgICAgICAgICAgICAgICAgICAgICBldmlkZW5jZUlkOgogICAgICAgICAgICAgICAgICAgICAgICB0eXBlOiBzdHJpbmcKICAgICAgICAgICAgICAgICAgICAgICAgbWluTGVuZ3RoOiAxCiAgICAgICAgICAgICAgICAgICAgICAgIG1heExlbmd0aDogMTAwCiAgICAgICAgICAgICAgICAgICAgcmVxdWlyZWQ6CiAgICAgICAgICAgICAgICAgICAgICAtIHZhbHVlCiAgICAgICAgICAgICAgICAgICAgICAtIGV2aWRlbmNlSWQKICAgICAgICAgICAgICAgICAgICBhZGRpdGlvbmFsUHJvcGVydGllczogZmFsc2UKICAgICAgICAgICAgICAgICAgZml4ZWRDb3N0OgogICAgICAgICAgICAgICAgICAgIHR5cGU6IG9iamVjdAogICAgICAgICAgICAgICAgICAgIHByb3BlcnRpZXM6CiAgICAgICAgICAgICAgICAgICAgICB2YWx1ZToKICAgICAgICAgICAgICAgICAgICAgICAgYW55T2Y6CiAgICAgICAgICAgICAgICAgICAgICAgICAgLSB0eXBlOiBzdHJpbmcKICAgICAgICAgICAgICAgICAgICAgICAgICAgIHBhdHRlcm46IF4oPzowfFsxLTldWzAtOV17MCwxN30pJAogICAgICAgICAgICAgICAgICAgICAgICAgIC0gdHlwZTogIm51bGwiCiAgICAgICAgICAgICAgICAgICAgICBldmlkZW5jZUlkOgogICAgICAgICAgICAgICAgICAgICAgICB0eXBlOiBzdHJpbmcKICAgICAgICAgICAgICAgICAgICAgICAgbWluTGVuZ3RoOiAxCiAgICAgICAgICAgICAgICAgICAgICAgIG1heExlbmd0aDogMTAwCiAgICAgICAgICAgICAgICAgICAgcmVxdWlyZWQ6CiAgICAgICAgICAgICAgICAgICAgICAtIHZhbHVlCiAgICAgICAgICAgICAgICAgICAgICAtIGV2aWRlbmNlSWQKICAgICAgICAgICAgICAgICAgICBhZGRpdGlvbmFsUHJvcGVydGllczogZmFsc2UKICAgICAgICAgICAgICAgIHJlcXVpcmVkOgogICAgICAgICAgICAgICAgICAtIG1vbnRoCiAgICAgICAgICAgICAgICAgIC0gc2NlbmFyaW8KICAgICAgICAgICAgICAgICAgLSB1bml0Vm9sdW1lCiAgICAgICAgICAgICAgICAgIC0gdW5pdFByaWNlCiAgICAgICAgICAgICAgICAgIC0gdmFyaWFibGVDb3N0UGVyVW5pdAogICAgICAgICAgICAgICAgICAtIGZpeGVkQ29zdAogICAgICAgICAgICAgICAgYWRkaXRpb25hbFByb3BlcnRpZXM6IGZhbHNlCiAgICAgICAgICAgICAgcmV2ZW51ZU1pbm9yVW5pdHM6CiAgICAgICAgICAgICAgICBhbnlPZjoKICAgICAgICAgICAgICAgICAgLSB0eXBlOiBzdHJpbmcKICAgICAgICAgICAgICAgICAgICBwYXR0ZXJuOiBeKD86MHwtP1sxLTldWzAtOV17MCwyN30pJAogICAgICAgICAgICAgICAgICAtIHR5cGU6ICJudWxsIgogICAgICAgICAgICAgIHRvdGFsVmFyaWFibGVDb3N0TWlub3JVbml0czoKICAgICAgICAgICAgICAgIGFueU9mOgogICAgICAgICAgICAgICAgICAtIHR5cGU6IHN0cmluZwogICAgICAgICAgICAgICAgICAgIHBhdHRlcm46IF4oPzowfC0/WzEtOV1bMC05XXswLDI3fSkkCiAgICAgICAgICAgICAgICAgIC0gdHlwZTogIm51bGwiCiAgICAgICAgICAgICAgb3BlcmF0aW5nUmVzdWx0TWlub3JVbml0czoKICAgICAgICAgICAgICAgIGFueU9mOgogICAgICAgICAgICAgICAgICAtIHR5cGU6IHN0cmluZwogICAgICAgICAgICAgICAgICAgIHBhdHRlcm46IF4oPzowfC0/WzEtOV1bMC05XXswLDI3fSkkCiAgICAgICAgICAgICAgICAgIC0gdHlwZTogIm51bGwiCiAgICAgICAgICAgICAgc3RhdHVzOgogICAgICAgICAgICAgICAgdHlwZTogc3RyaW5nCiAgICAgICAgICAgICAgICBlbnVtOgogICAgICAgICAgICAgICAgICAtIHByb2ZpdAogICAgICAgICAgICAgICAgICAtIGxvc3MKICAgICAgICAgICAgICAgICAgLSBicmVhay1ldmVuCiAgICAgICAgICAgICAgICAgIC0gdW52ZXJpZmlhYmxlCiAgICAgICAgICAgICAgbWlzc2luZ0RyaXZlcnM6CiAgICAgICAgICAgICAgICB0eXBlOiBhcnJheQogICAgICAgICAgICAgICAgaXRlbXM6CiAgICAgICAgICAgICAgICAgIHR5cGU6IHN0cmluZwogICAgICAgICAgICAgICAgICBlbnVtOgogICAgICAgICAgICAgICAgICAgIC0gdW5pdFZvbHVtZQogICAgICAgICAgICAgICAgICAgIC0gdW5pdFByaWNlCiAgICAgICAgICAgICAgICAgICAgLSB2YXJpYWJsZUNvc3RQZXJVbml0CiAgICAgICAgICAgICAgICAgICAgLSBmaXhlZENvc3QKICAgICAgICAgICAgICAgIG1heEl0ZW1zOiA0CiAgICAgICAgICAgIHJlcXVpcmVkOgogICAgICAgICAgICAgIC0gZHJpdmVycwogICAgICAgICAgICAgIC0gcmV2ZW51ZU1pbm9yVW5pdHMKICAgICAgICAgICAgICAtIHRvdGFsVmFyaWFibGVDb3N0TWlub3JVbml0cwogICAgICAgICAgICAgIC0gb3BlcmF0aW5nUmVzdWx0TWlub3JVbml0cwogICAgICAgICAgICAgIC0gc3RhdHVzCiAgICAgICAgICAgICAgLSBtaXNzaW5nRHJpdmVycwogICAgICAgICAgICBhZGRpdGlvbmFsUHJvcGVydGllczogZmFsc2UKICAgICAgICAgIG1pbkl0ZW1zOiAxCiAgICAgICAgICBtYXhJdGVtczogMjQKICAgICAgICByZXF1aXJlc0h1bWFuUmV2aWV3OgogICAgICAgICAgdHlwZTogYm9vbGVhbgogICAgICAgICAgY29uc3Q6IHRydWUKICAgICAgcmVxdWlyZWQ6CiAgICAgICAgLSBzY29wZQogICAgICAgIC0gY3VycmVuY3kKICAgICAgICAtIHJvd3MKICAgICAgICAtIHJlcXVpcmVzSHVtYW5SZXZpZXcKICAgICAgYWRkaXRpb25hbFByb3BlcnRpZXM6IGZhbHNlCiAgICAgICRzY2hlbWE6IGh0dHA6Ly9qc29uLXNjaGVtYS5vcmcvZHJhZnQtMDcvc2NoZW1hIwotLS0KCiMgUzA3OSBkcml2ZXItYmFzZWQgb3BlcmF0aW5nIGZvcmVjYXN0CgpDYWxsIGZvcmVjYXN0KGlucHV0KSBpbiBzY3JpcHRzL2ZvcmVjYXN0LmNqcyB3aXRoIHN5bnRoZXRpYyBtb250aGx5IG9wZXJhdGluZyBkcml2ZXJzIGluIGEgc2luZ2xlIGN1cnJlbmN5LgoKUHJlc2VydmUgZXZpZGVuY2UgcGVyIGRyaXZlciBhbmQgbGVhdmUgcmV2ZW51ZSwgdmFyaWFibGUgY29zdCBvciBvcGVyYXRpbmcgcmVzdWx0IHVua25vd24gd2hlbmV2ZXIgYSByZXF1aXJlZCBpbnB1dCBpcyBtaXNzaW5nLgo="
+        },
+        {
+          "path": "scripts/forecast.cjs",
+          "mediaType": "application/octet-stream",
+          "digest": "7cf994632edbfc88d3fa05b2d5e14d03ec7633f5756824b95791f1481b505c6c",
+          "contentBase64": "InVzZSBzdHJpY3QiOwoKY29uc3QgZmllbGRzID0gWyJ1bml0Vm9sdW1lIiwgInVuaXRQcmljZSIsICJ2YXJpYWJsZUNvc3RQZXJVbml0IiwgImZpeGVkQ29zdCJdOwpjb25zdCBhbW91bnQgPSAvXig/OjB8WzEtOV1bMC05XXswLDE3fSkkLzsKY29uc3Qgdm9sdW1lID0gL14oPzowfFsxLTldWzAtOV17MCw4fSkkLzsKCmZ1bmN0aW9uIHJlYWRWYWx1ZShpbnB1dCwgcGF0dGVybikgewogIGlmIChpbnB1dCA9PT0gbnVsbCkgcmV0dXJuIG51bGw7CiAgaWYgKHR5cGVvZiBpbnB1dCAhPT0gInN0cmluZyIgfHwgIXBhdHRlcm4udGVzdChpbnB1dCkpIHRocm93IG5ldyBFcnJvcigiUzA3OV9JTlZBTElEX0RSSVZFUiIpOwogIHJldHVybiBCaWdJbnQoaW5wdXQpOwp9CgpmdW5jdGlvbiBmb3JlY2FzdChpbnB1dCkgewogIGlmIChpbnB1dC5zeW50aGV0aWNPbmx5ICE9PSB0cnVlKSB0aHJvdyBuZXcgRXJyb3IoIlMwNzlfU1lOVEhFVElDX0lOUFVUX1JFUVVJUkVEIik7CiAgY29uc3Qgcm93cyA9IFtdOwogIGNvbnN0IHNlZW4gPSBuZXcgU2V0KCk7CiAgZm9yIChjb25zdCBkcml2ZXJzIG9mIGlucHV0LmRyaXZlcnMpIHsKICAgIGNvbnN0IGtleSA9IEpTT04uc3RyaW5naWZ5KFtkcml2ZXJzLm1vbnRoLCBkcml2ZXJzLnNjZW5hcmlvXSk7CiAgICBpZiAoc2Vlbi5oYXMoa2V5KSkgdGhyb3cgbmV3IEVycm9yKCJTMDc5X0RVUExJQ0FURV9TQ0VOQVJJT19NT05USCIpOwogICAgc2Vlbi5hZGQoa2V5KTsKICAgIGNvbnN0IHVuaXRzID0gcmVhZFZhbHVlKGRyaXZlcnMudW5pdFZvbHVtZS52YWx1ZSwgdm9sdW1lKTsKICAgIGNvbnN0IHByaWNlID0gcmVhZFZhbHVlKGRyaXZlcnMudW5pdFByaWNlLnZhbHVlLCBhbW91bnQpOwogICAgY29uc3QgdmFyaWFibGUgPSByZWFkVmFsdWUoZHJpdmVycy52YXJpYWJsZUNvc3RQZXJVbml0LnZhbHVlLCBhbW91bnQpOwogICAgY29uc3QgZml4ZWQgPSByZWFkVmFsdWUoZHJpdmVycy5maXhlZENvc3QudmFsdWUsIGFtb3VudCk7CiAgICBjb25zdCByZXZlbnVlID0gdW5pdHMgPT09IG51bGwgfHwgcHJpY2UgPT09IG51bGwgPyBudWxsIDogdW5pdHMgKiBwcmljZTsKICAgIGNvbnN0IGNvc3QgPSB1bml0cyA9PT0gbnVsbCB8fCB2YXJpYWJsZSA9PT0gbnVsbCA/IG51bGwgOiB1bml0cyAqIHZhcmlhYmxlOwogICAgY29uc3QgcmVzdWx0ID0gcmV2ZW51ZSA9PT0gbnVsbCB8fCBjb3N0ID09PSBudWxsIHx8IGZpeGVkID09PSBudWxsID8gbnVsbCA6IHJldmVudWUgLSBjb3N0IC0gZml4ZWQ7CiAgICByb3dzLnB1c2goewogICAgICBkcml2ZXJzLAogICAgICByZXZlbnVlTWlub3JVbml0czogcmV2ZW51ZT8udG9TdHJpbmcoKSA/PyBudWxsLAogICAgICB0b3RhbFZhcmlhYmxlQ29zdE1pbm9yVW5pdHM6IGNvc3Q/LnRvU3RyaW5nKCkgPz8gbnVsbCwKICAgICAgb3BlcmF0aW5nUmVzdWx0TWlub3JVbml0czogcmVzdWx0Py50b1N0cmluZygpID8/IG51bGwsCiAgICAgIHN0YXR1czogcmVzdWx0ID09PSBudWxsID8gInVudmVyaWZpYWJsZSIgOiByZXN1bHQgPiAwbiA/ICJwcm9maXQiIDogcmVzdWx0IDwgMG4gPyAibG9zcyIgOiAiYnJlYWstZXZlbiIsCiAgICAgIG1pc3NpbmdEcml2ZXJzOiBmaWVsZHMuZmlsdGVyKGZpZWxkID0+IGRyaXZlcnNbZmllbGRdLnZhbHVlID09PSBudWxsKSwKICAgIH0pOwogIH0KICByZXR1cm4geyBzY29wZTogInN5bnRoZXRpYy1vcGVyYXRpbmctZm9yZWNhc3QiLCBjdXJyZW5jeTogaW5wdXQuY3VycmVuY3ksIHJvd3MsIHJlcXVpcmVzSHVtYW5SZXZpZXc6IHRydWUgfTsKfQoKbW9kdWxlLmV4cG9ydHMgPSB7IGZvcmVjYXN0IH07Cg=="
+        }
+      ]
+    }
+  ],
+  "packDigest": "a66deae052a81fd7253a8ba79143744b95f23b4744cdb96781f720d7e215c642"
+}
