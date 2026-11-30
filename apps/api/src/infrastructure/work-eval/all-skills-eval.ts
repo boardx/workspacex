@@ -8,8 +8,9 @@
  *   服务端独立做鉴权与 G5 门检查；CLI 不直连数据库。
  * - 汇总写 `<evalsRoot>/_batch/<runId>.json`。
  */
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import type { WorkGateStatus } from "@repo/contracts/work-eval";
 import {
   batchFailed,
@@ -21,7 +22,7 @@ import {
   type BatchSummary,
 } from "../../application/work-eval/eval-all-skills";
 import { EXIT, newRunId, runEvalCommand } from "./fs-eval-suite";
-import { discoverWorkSkillPackages, runWorkStackGates } from "./fs-work-stack-gates";
+import { discoverWorkSkillPackages, gateEvidenceReportPath, runWorkStackGates } from "./fs-work-stack-gates";
 
 export class FsBatchEntityEvaluator implements BatchEntityEvaluator {
   constructor(private readonly opts: { repoRoot: string; evalsRoot?: string; err?: (line: string) => void }) {}
@@ -40,12 +41,19 @@ export class FsBatchEntityEvaluator implements BatchEntityEvaluator {
       return { status: null, reportPath: null, error: `${stableId}: evaluation did not produce a report (exit ${run.exitCode})` };
     }
     const gates = runWorkStackGates({ repoRoot: this.opts.repoRoot, evalsRoot: this.opts.evalsRoot, entity: stableId, out: quiet, err: quiet });
-    const judgement = gates.judgements[0] ?? null;
-    return {
-      status: judgement?.status ?? null,
-      reportPath: run.reportPath ? relative(this.opts.repoRoot, run.reportPath).split("\\").join("/") : null,
-      error: judgement === null ? `${stableId}: no gate judgement` : judgement.statusError,
-    };
+    const reportPath = gateEvidenceReportPath(this.opts.repoRoot, run.reportPath);
+    const status = gates.statuses.find(candidate => candidate.subjectVersionDigest === run.report!.subjectVersionDigest);
+    // A concurrent or future-dated receipt may win the ordinary gate selection. Its
+    // status is never attributed to this batch, and this batch cannot write back over it.
+    if (status?.evidenceReportPath !== reportPath) {
+      return { status: null, reportPath, error: `${stableId}: current evaluation report is not the selected exact gate evidence` };
+    }
+    try {
+      if (!isDeepStrictEqual(JSON.parse(readFileSync(run.reportPath, "utf8")), run.report)) throw new Error();
+    } catch {
+      return { status: null, reportPath, error: `${stableId}: current evaluation report changed or could not be read` };
+    }
+    return { status, reportPath, error: null };
   }
 }
 

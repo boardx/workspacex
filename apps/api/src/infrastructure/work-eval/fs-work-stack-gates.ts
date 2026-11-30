@@ -14,7 +14,7 @@ import {parseSkillFrontmatter} from '../../domain/skill/skill-frontmatter';
  * 回写（`--write-back`）属 EV04，本命令不接受。
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { validateWorkEvalSuiteBundle, WorkEvalReport, type WorkGateStatus } from "@repo/contracts/work-eval";
 import {
@@ -128,6 +128,13 @@ function loadSuite(suiteDir: string, stableId: string): GateSuiteState {
   return { state: "ok", suite: bundle.suite, cases: bundle.cases, fixtureFiles, evidenceDigests: evalEvidenceDigests(suiteDir), hasCalibrationDir: existsSync(join(suiteDir, "calibration")) };
 }
 
+export function gateEvidenceReportPath(repoRoot: string, file: string): string {
+  const path = posix(relative(repoRoot, file));
+  if (!path.startsWith("../")) return path;
+  const suiteRoot = join(dirname(file), "../..");
+  return `evals/work-stack/${posix(relative(suiteRoot, file))}`;
+}
+
 function loadReports(repoRoot: string, suiteDir: string, warn: (l: string) => void): GateSubject["reports"] {
   const dir = join(suiteDir, "reports");
   if (!existsSync(dir)) return [];
@@ -137,7 +144,7 @@ function loadReports(repoRoot: string, suiteDir: string, warn: (l: string) => vo
     const rel = posix(relative(repoRoot, p));
     try {
       const parsed = WorkEvalReport.safeParse(JSON.parse(readFileSync(p, "utf8")));
-      if (parsed.success) out.push({ path: rel.startsWith("..") ? `evals/work-stack/${posix(relative(join(suiteDir, ".."), p))}` : rel, report: parsed.data });
+      if (parsed.success) out.push({ path: gateEvidenceReportPath(repoRoot, p), report: parsed.data });
       else warn(`  ignored report ${rel}: not a WorkEvalReport`);
     } catch {
       warn(`  ignored report ${rel}: invalid JSON`);
