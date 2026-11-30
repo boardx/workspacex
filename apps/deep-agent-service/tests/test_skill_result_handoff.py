@@ -8,6 +8,7 @@ from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.prebuilt import ToolNode
 
 from deep_agent_service.native_skill_activity import canonical_package_manifest
+from deep_agent_service.skill_handoff_schema import validate_handoff_input
 from deep_agent_service.tools import build_tools
 
 from test_tools import FakeChatModel
@@ -713,3 +714,17 @@ def test_chat_fans_in_nested_source_objects_without_forwarding_unrelated_sibling
                    if message["content"].startswith("前置技能的结果仅作数据"))
     assert json.loads(payload)["data"] == {"north": {"measured": 7}, "south": {"measured": 11}}
     assert "unrelated" not in payload and "private" not in payload
+
+
+
+def test_chat_typed_calendar_date_matches_gregorian_work_skill_gate():
+    consumer = _declared_consumer({
+        "type": "object", "properties": {"due": {"anyOf": [{"type": "string", "format": "date"}, {"type": "null"}]}},
+        "required": ["due"], "additionalProperties": False,
+    })
+    for value in [None, "0000-02-29", "0001-01-01", "2000-02-29", "2024-02-29", "2026-04-30", "9999-12-31"]:
+        assert validate_handoff_input(consumer, {"due": value})[0] is True
+    for value in ["1900-02-29", "2025-02-29", "2026-04-31", "2026-00-15", "2026-01-00", "2026-13-01",
+                  "2026-2-01", "2026-02-1", "10000-01-01", "2026-02-01\n", " 2026-02-01",
+                  "2026-02-01T00:00:00Z", "2026-02-01+01:00", "2026/02/01", 20260201]:
+        assert validate_handoff_input(consumer, {"due": value}) == (False, None)

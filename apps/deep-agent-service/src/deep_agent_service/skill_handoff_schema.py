@@ -1,6 +1,7 @@
 """Validate typed handoffs against the consumer's server-pinned Work Skill manifest."""
 from __future__ import annotations
 
+from calendar import monthrange
 from hashlib import sha256
 import json
 import re
@@ -20,6 +21,23 @@ _SCHEMA_FIELDS = frozenset({"additionalProperties", "additionalItems", "not"})
 _ALTERNATIVES = frozenset({"allOf", "anyOf", "oneOf"})
 # One anchored character class and one bounded repeat. Avoid nested regexes and backreferences.
 _LINEAR_PATTERN = re.compile(r"\^\[[A-Za-z0-9_+.:@ /\-]{1,80}\]\{[0-9]{1,3}(?:,[0-9]{1,3})?\}\$")
+
+
+_FORMAT_CHECKER = FormatChecker()
+_ISO_CALENDAR_DATE = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})")
+
+
+@_FORMAT_CHECKER.checks("date")
+def _valid_iso_calendar_date(value: object) -> bool:
+    # Match the API Work Skill validator, including proleptic year 0000.
+    # Schema type validation separately handles values that are not strings.
+    if not isinstance(value, str):
+        return True
+    parsed = _ISO_CALENDAR_DATE.fullmatch(value)
+    if not parsed:
+        return False
+    year, month, day = map(int, parsed.groups())
+    return 1 <= month <= 12 and 1 <= day <= monthrange(year, month)[1]
 
 
 def _supported_inline_schema(schema: dict) -> bool:
@@ -52,7 +70,7 @@ def _supported_inline_schema(schema: dict) -> bool:
                 continue
             elif key == "pattern" and isinstance(value, str) and _LINEAR_PATTERN.fullmatch(value):
                 re.compile(value)
-            elif key == "format" and value in ("date-time", "date", "uuid") and value in FormatChecker.checkers:
+            elif key == "format" and value in ("date-time", "date", "uuid") and value in _FORMAT_CHECKER.checkers:
                 continue
             else:
                 return False
@@ -97,7 +115,7 @@ def validate_handoff_input(skill: dict, data: dict | None) -> tuple[bool, str | 
     allowed, schema, digest = read_handoff_input_contract(skill)
     if schema is None:
         return allowed, None
-    if not Draft7Validator(schema, format_checker=FormatChecker(), registry=Registry()).is_valid(data):
+    if not Draft7Validator(schema, format_checker=_FORMAT_CHECKER, registry=Registry()).is_valid(data):
         return False, None
     return True, digest
 

@@ -1,0 +1,45 @@
+[
+  {
+    "repo": "wshobson/agents",
+    "commit": "c96b5f6552dba32e4492307493ee613581430715",
+    "path": "plugins/review-agent-governance/README.md",
+    "sha256": "ef843f7c1745759cdf228c684116abf710cf602c0b305c357e7b54f3648aa743",
+    "bytes": 11803,
+    "httpStatus": 200
+  },
+  {
+    "repo": "wshobson/agents",
+    "commit": "c96b5f6552dba32e4492307493ee613581430715",
+    "path": "plugins/review-agent-governance/.claude-plugin/plugin.json",
+    "sha256": "0c3e7b49d127ee39932963b0f7b428f554980b0a55ab318326580cab6530b42b",
+    "bytes": 413,
+    "httpStatus": 200,
+    "declaredLicense": "MIT"
+  },
+  {
+    "repo": "wshobson/agents",
+    "commit": "c96b5f6552dba32e4492307493ee613581430715",
+    "path": "LICENSE",
+    "sha256": "f89abb55d9f073f38f1703e4518f0613c788c6174be7f13b8dfe48a1c076c746",
+    "bytes": 1068,
+    "httpStatus": 200,
+    "licenseHeading": "MIT License"
+  },
+  {
+    "repo": "anthropics/skills",
+    "commit": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
+    "path": "skills/skill-creator/SKILL.md",
+    "sha256": "dcd4803e61e913e6fc27294184cd3a71f09f5e924ff20c8a9a20173e7b3c2bcf",
+    "bytes": 33168,
+    "httpStatus": 200
+  },
+  {
+    "repo": "anthropics/skills",
+    "commit": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
+    "path": "skills/skill-creator/LICENSE.txt",
+    "sha256": "bc6b3af2f331cbc7fb0da1344efb2cbe5877a31498b4d70dbc7000f3405a1362",
+    "bytes": 11345,
+    "httpStatus": 200,
+    "licenseHeading": "Apache License"
+  }
+]
