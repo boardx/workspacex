@@ -217,3 +217,43 @@ test("S063 requires the exact actor-owned run and rejects rehashed descriptive r
     ...JSON.parse(synthesisInput), expectedSha256: sha(tampered),
   })), null);
 });
+
+test("W009 returns a source-bound stop for selected comparison cells without running S063", async () => {
+  const { deps, request, revoke } = await fixture();
+  const { DecisionFramingInput, DecisionFramingOutput } = await import("@repo/contracts/decision-framing-preview");
+  const { StandardContextService } = await import("../../src/application/agent-run/standard-context-tools");
+  const reads: string[] = [];
+  const scenarioActor = { ...actor, projectId, threadId: "private-draft-thread" };
+  const service = new StandardContextService(
+    undefined as never, undefined as never, undefined as never, undefined, undefined, undefined,
+    { ...deps, store: { findForActor: async args => { reads.push(args.id); return deps.store.findForActor(args); } } },
+  );
+  const preparation = DecisionFramingInput.parse({
+    request: "Compare the supply choices", options: [{ optionId: "keep", isBaseline: true, title: "Keep" },
+      { optionId: "change", title: "Change" }],
+    criteria: [{ criterionId: "volume", label: "Volume", direction: "higher-better" }],
+    comparisonEvidence: {
+      trialRunId: request.review.trialRunId, versionId: request.review.versionId, expectedSha256: request.review.sha256,
+      cells: [{ optionId: "change", criterionId: "volume", claimId: "weekly" }],
+    },
+  });
+  const output = DecisionFramingOutput.parse(await service.decisionFraming(scenarioActor, preparation, true));
+  ok(output.status === "draft");
+  deepStrictEqual(output.draft.comparisonStop, {
+    scope: "selected-comparison-cells-only", status: "insufficient-evidence", reviewedEvidenceAvailable: false,
+    receipt: request.review,
+    cells: [{ optionId: "change", criterionId: "volume", claimId: "weekly", evidenceNeededToUpgrade: "independent-claim-review" }],
+  });
+  equal(output.draft.recommendation, "no-recommendation");
+  deepStrictEqual(reads, [request.review.trialRunId]);
+  equal((await service.decisionFraming(scenarioActor, preparation, false)).status, "unavailable");
+  const comparisonEvidence = preparation.comparisonEvidence!;
+  equal((await service.decisionFraming(scenarioActor, { ...preparation, comparisonEvidence: {
+    ...comparisonEvidence, cells: [{ ...comparisonEvidence.cells[0]!, claimId: "unknown" }],
+  } }, true)).status, "unavailable");
+  equal((await service.decisionFraming(scenarioActor, { ...preparation, comparisonEvidence: {
+    ...comparisonEvidence, cells: [comparisonEvidence.cells[0]!, comparisonEvidence.cells[0]!],
+  } }, true)).status, "unavailable");
+  revoke();
+  equal((await service.decisionFraming(scenarioActor, preparation, true)).status, "unavailable");
+});

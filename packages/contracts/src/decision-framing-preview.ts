@@ -14,11 +14,18 @@ const sha256 = z.string().regex(/^[a-f0-9]{64}$/);
 const versionId = z.string().regex(/^[a-zA-Z0-9_-]{1,160}$/);
 const evidenceRef = z.object({ versionId, expectedSha256: sha256 }).strict();
 
+const comparisonCell = z.object({ optionId: key, criterionId: key, claimId: versionId }).strict();
+const comparisonEvidenceRequest = z.object({
+  trialRunId: versionId, versionId, expectedSha256: sha256,
+  cells: z.array(comparisonCell).min(1).max(48),
+}).strict();
+
 export const DecisionFramingInput = z.object({
   request: z.string().trim().min(1).max(2000),
   options: z.array(option).max(8).default([]),
   criteria: z.array(criterion).max(6).default([]),
   evidence: z.array(evidenceRef).max(8).optional(),
+  comparisonEvidence: comparisonEvidenceRequest.optional(),
   scenarioReceipt: z.object({ trialRunId: versionId, versionId, expectedSha256: sha256 }).strict().optional(),
   gapReceipt: z.object({ trialRunId: versionId, versionId, expectedSha256: sha256 }).strict().optional(),
   riskPreparationReceipt: z.object({ trialRunId: versionId, versionId, expectedSha256: sha256 }).strict().optional(),
@@ -54,6 +61,13 @@ export const DecisionFramingDraft = z.object({
     draft: ScenarioAnalysisCandidateOutput.options[0],
     conditionalRange: z.object({ minimum: z.number().int(), maximum: z.number().int(),
       downsideCount: z.number().int().min(0).max(4) }).strict(),
+  }).strict().optional(),
+  comparisonStop: z.object({
+    scope: z.literal("selected-comparison-cells-only"),
+    status: z.literal("insufficient-evidence"),
+    reviewedEvidenceAvailable: z.literal(false),
+    receipt: z.object({ trialRunId: versionId, versionId, sha256 }).strict(),
+    cells: z.array(comparisonCell.extend({ evidenceNeededToUpgrade: z.literal("independent-claim-review") }).strict()).min(1).max(48),
   }).strict().optional(),
   briefingReadiness: z.object({
     status: z.literal("insufficient-evidence"), code: z.literal("S020_BLUF_UNSUPPORTED"),

@@ -9,7 +9,7 @@ import { readCurrentProcessMapDraft } from "../skill/prepare-process-map-trial";
 import { readCurrentSupportDraft } from "../skill/prepare-support-reply-trial";
 import { readCurrentW009RiskPreparation } from "../skill/read-w009-risk-preparation";
 import { readCurrentSynthesisGaps } from "../skill/prepare-synthesis-gap-trial";
-import { frameDecision } from "../work-content/frame-decision";
+import { assessDecisionComparisonEvidence, frameDecision } from "../work-content/frame-decision";
 import { ProjectSourceVersionStale, type ProjectSourceReader } from "../work-content/project-source-reader";
 import { createHash } from "node:crypto";
 import { ProcessInspectionStale, type ProcessInputInspector } from "../work-content/process-input-inspection-port";
@@ -72,9 +72,9 @@ export class StandardContextService {
     ?? { status: "unavailable" } as const;
  }
  async decisionFraming(actor: TrustedContextActor, input: z.infer<typeof C.wx_decision_framing.input>, authorOnly: boolean) {
-  const { evidence: requested, gapReceipt, riskPreparationReceipt, scenarioReceipt, ...framing } = input;
+  const { evidence: requested, gapReceipt, riskPreparationReceipt, scenarioReceipt, comparisonEvidence, ...framing } = input;
   if (!actor.projectId) return { status: "unavailable" } as const;
-  if ((requested?.length || gapReceipt || riskPreparationReceipt || scenarioReceipt) && !authorOnly) return { status: "unavailable" } as const;
+  if ((requested?.length || gapReceipt || riskPreparationReceipt || scenarioReceipt || comparisonEvidence) && !authorOnly) return { status: "unavailable" } as const;
 
   try {
    const gaps = gapReceipt && this.savedTrials
@@ -95,6 +95,10 @@ export class StandardContextService {
     : null;
    const scenarioOption = scenario && framing.options.find(option => option.optionId === scenario.draft.decisionObject);
    if (scenarioReceipt && (!scenario || !scenarioOption)) return { status: "unavailable" } as const;
+   const comparisonStop = comparisonEvidence && this.savedTrials
+    ? await assessDecisionComparisonEvidence(this.savedTrials, { ...actor, projectId: actor.projectId }, framing, comparisonEvidence)
+    : undefined;
+   if (comparisonEvidence && !comparisonStop) return { status: "unavailable" } as const;
    let evidence;
    if (requested?.length) {
     if (!this.projectSources || new Set(requested.map(source => source.versionId)).size !== requested.length) {
@@ -108,7 +112,7 @@ export class StandardContextService {
     evidence = { status: "unreviewed" as const, refs, bindingSha256 };
    }
    const draft = frameDecision(framing, evidence);
-   if (draft.status !== "draft" || (!gaps && !riskPreparation && !scenario)) return draft;
+   if (draft.status !== "draft" || (!gaps && !riskPreparation && !scenario && !comparisonStop)) return draft;
    return C.wx_decision_framing.output.parse({
     ...draft,
     draft: {
@@ -118,6 +122,7 @@ export class StandardContextService {
       // The current gap reader has revalidated the owner-scoped S171 upstream.
       briefingReadiness: { status: "insufficient-evidence", code: "S020_BLUF_UNSUPPORTED" },
      } : {}),
+     ...(comparisonStop ? { comparisonStop } : {}),
      ...(scenario && scenarioOption ? {
       scenarioPreparation: { ...scenario, optionId: scenarioOption.optionId },
      } : {}),
