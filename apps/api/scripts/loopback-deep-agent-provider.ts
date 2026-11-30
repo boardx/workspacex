@@ -1,5 +1,5 @@
-import { ProcessMapDraftReadOutput } from "@repo/contracts/process-map-candidate";
 #!/usr/bin/env node
+import { ProcessMapDraftReadOutput } from "@repo/contracts/process-map-candidate";
 import { SupportDraftReadOutput } from "@repo/contracts/support-reply-candidate";
 import { DecisionFramingOutput } from "@repo/contracts/decision-framing-preview";
 import { BoardTaskSnapshotOutput, ProcessInputInspectionOutput } from "@repo/contracts/standard-context-tools";
