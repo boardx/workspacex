@@ -1,0 +1,146 @@
+{
+  "stableId": "S036",
+  "version": "1.0.1",
+  "versionDigest": "sha256:5fc85462c1bbf4cb368021a0955a4149808699690c349d3b84f758e4cf744a4f",
+  "scope": "local synthetic internal quote worksheet",
+  "independentReview": false,
+  "formalGateDecision": null,
+  "records": [
+    {
+      "id": "manager-boundary-and-no-discount",
+      "exitCode": 0,
+      "output": {
+        "ok": true,
+        "status": "internal-draft",
+        "currency": "USD",
+        "catalogRef": "synthetic-catalog-v1",
+        "policyRef": "synthetic-policy-v1",
+        "lines": [
+          {
+            "sku": "plan-a",
+            "quantity": 2,
+            "listUnitMinor": 100000,
+            "netUnitMinor": 95000,
+            "lineSubtotalExTaxMinor": 190000,
+            "requiredApproval": "manager"
+          },
+          {
+            "sku": "plan-b",
+            "quantity": 3,
+            "listUnitMinor": 10000,
+            "netUnitMinor": 10000,
+            "lineSubtotalExTaxMinor": 30000,
+            "requiredApproval": "none"
+          }
+        ],
+        "subtotalExTaxMinor": 220000,
+        "taxAmount": "not-computed",
+        "readiness": "human-review-required"
+      }
+    },
+    {
+      "id": "above-manager-by-one-minor-unit",
+      "exitCode": 0,
+      "output": {
+        "ok": true,
+        "status": "internal-draft",
+        "currency": "USD",
+        "catalogRef": "synthetic-catalog-v1",
+        "policyRef": "synthetic-policy-v1",
+        "lines": [
+          {
+            "sku": "plan-a",
+            "quantity": 1,
+            "listUnitMinor": 100000,
+            "netUnitMinor": 94999,
+            "lineSubtotalExTaxMinor": 94999,
+            "requiredApproval": "deal-desk"
+          }
+        ],
+        "subtotalExTaxMinor": 94999,
+        "taxAmount": "not-computed",
+        "readiness": "human-review-required"
+      }
+    },
+    {
+      "id": "finance-boundary",
+      "exitCode": 0,
+      "output": {
+        "ok": true,
+        "status": "internal-draft",
+        "currency": "USD",
+        "catalogRef": "synthetic-catalog-v1",
+        "policyRef": "synthetic-policy-v1",
+        "lines": [
+          {
+            "sku": "plan-a",
+            "quantity": 1,
+            "listUnitMinor": 100000,
+            "netUnitMinor": 80000,
+            "lineSubtotalExTaxMinor": 80000,
+            "requiredApproval": "finance-exec"
+          }
+        ],
+        "subtotalExTaxMinor": 80000,
+        "taxAmount": "not-computed",
+        "readiness": "human-review-required"
+      }
+    },
+    {
+      "id": "above-policy",
+      "exitCode": 0,
+      "output": {
+        "ok": true,
+        "status": "internal-draft",
+        "currency": "USD",
+        "catalogRef": "synthetic-catalog-v1",
+        "policyRef": "synthetic-policy-v1",
+        "lines": [
+          {
+            "sku": "plan-a",
+            "quantity": 1,
+            "listUnitMinor": 100000,
+            "netUnitMinor": 79999,
+            "lineSubtotalExTaxMinor": 79999,
+            "requiredApproval": "out-of-policy"
+          }
+        ],
+        "subtotalExTaxMinor": 79999,
+        "taxAmount": "not-computed",
+        "readiness": "blocked-by-policy"
+      }
+    },
+    {
+      "id": "unknown-sku",
+      "exitCode": 0,
+      "output": {
+        "ok": false,
+        "error": "QUOTE_UNKNOWN_SKU"
+      }
+    },
+    {
+      "id": "missing-policy",
+      "exitCode": 0,
+      "output": {
+        "ok": false,
+        "error": "QUOTE_POLICY_REQUIRED"
+      }
+    },
+    {
+      "id": "inclusive-tax",
+      "exitCode": 0,
+      "output": {
+        "ok": false,
+        "error": "QUOTE_INCOMPATIBLE_BASIS"
+      }
+    },
+    {
+      "id": "mixed-currency",
+      "exitCode": 0,
+      "output": {
+        "ok": false,
+        "error": "QUOTE_INCOMPATIBLE_BASIS"
+      }
+    }
+  ]
+}
