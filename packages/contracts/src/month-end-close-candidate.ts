@@ -128,3 +128,23 @@ export const SubledgerMonthEndCloseInput = CutoffMonthEndCloseInput.extend({
 export const SubledgerMonthEndCloseOutput = CutoffMonthEndCloseOutput.extend({
   subledgerEvidence: MonthEndSubledgerEvidence.nullable(),
 });
+
+export const MonthEndJournalEvidence = z.object({
+  check: z.literal("journal-review"), projectId: id, period, source: bankSource.omit({ anchor: true }),
+  state: z.enum(["evidence-ready", "unknown", "open-exceptions"]),
+  observedExceptions: z.number().int().min(0).max(200),
+  findings: z.array(z.object({
+    entryId: id,
+    status: z.enum(["issue-open", "same-person", "review-unverified", "no-issue-recorded"]),
+    journalAnchor: id, reviewAnchor: id.nullable(),
+  }).strict()).max(200),
+  requiresHumanDecision: z.literal(true),
+}).strict();
+
+export const JournalMonthEndCloseInput = SubledgerMonthEndCloseInput.extend({
+  journalEvidence: MonthEndJournalEvidence.nullable(),
+});
+export const JournalMonthEndCloseOutput = SubledgerMonthEndCloseOutput.extend({
+  journalEvidence: MonthEndJournalEvidence.nullable(),
+  validation: MonthEndCloseOutput.shape.validation,
+});
