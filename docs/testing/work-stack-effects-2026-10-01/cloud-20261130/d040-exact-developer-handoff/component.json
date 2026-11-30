@@ -1,0 +1,135 @@
+{
+  "scope": "Developer-only exact package subprocess, application handoff and filesystem readback with synthetic metadata ports.",
+  "exclusions": [
+    "Chat",
+    "PostgreSQL",
+    "native session transport",
+    "independent G3/G5"
+  ],
+  "independentReview": false,
+  "baseline": null,
+  "formalGateDecision": null,
+  "frozenHashes": {
+    "definition": "8ee0134307064bc54396a681e56cd43a855a3abd4d564ed8b13f841bc42276eb",
+    "observations": "b07741a58ec03cfaeba04d6c936ea94bd9e0d74566c3e3da62cfcdc1e639bf33"
+  },
+  "receipts": [
+    {
+      "runId": "developer-run-1",
+      "versionId": "S162@1.0.1",
+      "packageSha256": "2fbe455f564ce94b94eed7d572d7917f62d9f6e78d0d8417d98cbc152b5cab70",
+      "sha256": "a8c25104586889c1c5b0f4f795d39f8e4b0565a8dd2153037b0333c196097417",
+      "exitCode": 0
+    },
+    {
+      "runId": "developer-run-2",
+      "versionId": "S158@2.0.0",
+      "packageSha256": "adcb4219b5cda1ea555db543ca2dbf47006827f7279130f8ddc0265c0dfb1963",
+      "sha256": "e6bc41ac8531a1aa891ff18cdbf0b4fa95c92a4b8e9ad2ebdc690bd6f1ea0e46",
+      "exitCode": 0
+    },
+    {
+      "runId": "developer-run-3",
+      "versionId": "S158@2.0.0",
+      "packageSha256": "adcb4219b5cda1ea555db543ca2dbf47006827f7279130f8ddc0265c0dfb1963",
+      "sha256": "41fba08566dffd977d9cbfd5d2c3fbbbb7552e8157e885ded4bac1cc951c361a",
+      "exitCode": 0
+    }
+  ],
+  "match": {
+    "plan": {
+      "steps": [
+        {
+          "skill": "S162",
+          "versionId": "S162@1.0.1"
+        },
+        {
+          "skill": "S158",
+          "versionId": "S158@2.0.0"
+        }
+      ],
+      "designSource": "new-run",
+      "expectedDesignVersionId": "S162@1.0.1"
+    },
+    "checkId": "sum-704f63095970bbb8cefbb164ae5635a5656820f685fcd9e2fe230c8c4fbb87c8",
+    "sources": {
+      "designRunId": "developer-run-1",
+      "designVersionId": "S162@1.0.1",
+      "designSha256": "a8c25104586889c1c5b0f4f795d39f8e4b0565a8dd2153037b0333c196097417",
+      "threadId": "d040-private-thread",
+      "definition": {
+        "attachmentId": "definition",
+        "sha256": "8ee0134307064bc54396a681e56cd43a855a3abd4d564ed8b13f841bc42276eb"
+      },
+      "observations": {
+        "attachmentId": "observations",
+        "sha256": "b07741a58ec03cfaeba04d6c936ea94bd9e0d74566c3e3da62cfcdc1e639bf33"
+      }
+    },
+    "execution": {
+      "runId": "developer-run-2",
+      "versionId": "S158@2.0.0",
+      "sha256": "e6bc41ac8531a1aa891ff18cdbf0b4fa95c92a4b8e9ad2ebdc690bd6f1ea0e46"
+    },
+    "output": {
+      "status": "match",
+      "reason": null,
+      "definitionRef": "fixture-definition@1",
+      "snapshotRef": "fixture-observations@1",
+      "snapshotSha256": "90c89a9e533201becaf9c486e92d4ff37b82ee44a4f61f975c0f8a91df68796d",
+      "claimedValue": 18,
+      "recomputedValue": 18,
+      "difference": 0
+    }
+  },
+  "mismatch": {
+    "plan": {
+      "steps": [
+        {
+          "skill": "S158",
+          "versionId": "S158@2.0.0"
+        }
+      ],
+      "designSource": "saved-run",
+      "expectedDesignVersionId": "S162@1.0.1"
+    },
+    "checkId": "sum-704f63095970bbb8cefbb164ae5635a5656820f685fcd9e2fe230c8c4fbb87c8",
+    "sources": {
+      "designRunId": "developer-run-1",
+      "designVersionId": "S162@1.0.1",
+      "designSha256": "a8c25104586889c1c5b0f4f795d39f8e4b0565a8dd2153037b0333c196097417",
+      "threadId": "d040-private-thread",
+      "definition": {
+        "attachmentId": "definition",
+        "sha256": "8ee0134307064bc54396a681e56cd43a855a3abd4d564ed8b13f841bc42276eb"
+      },
+      "observations": {
+        "attachmentId": "observations",
+        "sha256": "b07741a58ec03cfaeba04d6c936ea94bd9e0d74566c3e3da62cfcdc1e639bf33"
+      },
+      "designAttachment": {
+        "attachmentId": "saved-design",
+        "sha256": "a8c25104586889c1c5b0f4f795d39f8e4b0565a8dd2153037b0333c196097417"
+      }
+    },
+    "execution": {
+      "runId": "developer-run-3",
+      "versionId": "S158@2.0.0",
+      "sha256": "41fba08566dffd977d9cbfd5d2c3fbbbb7552e8157e885ded4bac1cc951c361a"
+    },
+    "output": {
+      "status": "mismatch",
+      "reason": null,
+      "definitionRef": "fixture-definition@1",
+      "snapshotRef": "fixture-observations@1",
+      "snapshotSha256": "90c89a9e533201becaf9c486e92d4ff37b82ee44a4f61f975c0f8a91df68796d",
+      "claimedValue": 19,
+      "recomputedValue": 18,
+      "difference": 1
+    }
+  },
+  "rejectedWithoutNewRun": [
+    "incorrect observation digest",
+    "other member"
+  ]
+}
