@@ -1,0 +1,50 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "bc145c1ea846260f17db4fc59d911b2f7bd640da7bb0535fdd3e78687a35ea2a",
+  "output": {
+    "month": "2026-10",
+    "currency": "USD",
+    "scope": "synthetic-board-finance-readiness",
+    "sections": {
+      "operating": {
+        "status": "available-for-review",
+        "observedMinorUnits": "100",
+        "receipt": {
+          "month": "2026-10",
+          "currency": "USD",
+          "trialRunId": "S079-trial",
+          "versionId": "S079-exact-version",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "stableId": "S079"
+        }
+      },
+      "variance": {
+        "status": "available-for-review",
+        "observedMinorUnits": "0",
+        "receipt": {
+          "month": "2026-10",
+          "currency": "USD",
+          "trialRunId": "S085-trial",
+          "versionId": "S085-exact-version",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "stableId": "S085"
+        }
+      },
+      "liquidity": {
+        "status": "available-for-review",
+        "observedMinorUnits": "0",
+        "receipt": {
+          "month": "2026-10",
+          "currency": "USD",
+          "trialRunId": "S081-trial",
+          "versionId": "S081-exact-version",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "stableId": "S081"
+        }
+      }
+    },
+    "requiresHumanReview": true,
+    "validation": "available-for-review"
+  },
+  "sha256": "3fcd86aa5708abb45d0f730249a970fcc96a317433471967c264292674aa1fff"
+}
