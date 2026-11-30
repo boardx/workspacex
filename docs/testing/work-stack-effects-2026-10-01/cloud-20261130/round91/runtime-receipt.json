@@ -1,0 +1,111 @@
+{
+  "versionId": "skill-version-b805eab5-8eae-4eb0-9e83-1a581aec5141",
+  "asyncTaskId": "tr_154b07b2-d376-486a-bdd0-b526e531cda9",
+  "correctedId": "tr_288b35b3-2450-4ced-95b6-f90454a72292",
+  "staleId": "tr_b0ed70bc-2469-44fc-90bf-7448f1984524",
+  "methodDigest": "d20819cda58210f5daa68e66cd3fc34e30cb24c017e24f64645f3498ba597014",
+  "output": {
+    "scope": "budget-screen-only",
+    "status": "needs-framing",
+    "budget": {
+      "constraintId": "cap",
+      "source": "input",
+      "currency": "CNY",
+      "maxMinorUnits": 200000000
+    },
+    "survivors": [
+      {
+        "optionId": "baseline",
+        "constraintSatisfied": true,
+        "claimRef": "baseline-row"
+      },
+      {
+        "optionId": "missing",
+        "constraintSatisfied": "unknown",
+        "claimRef": null
+      },
+      {
+        "optionId": "fx",
+        "constraintSatisfied": "unknown",
+        "claimRef": "fx-row"
+      }
+    ],
+    "screenedOut": [
+      {
+        "optionId": "over",
+        "reason": "violates-constraint",
+        "constraintId": "cap",
+        "claimRef": "over-row",
+        "minorUnits": 260000000
+      }
+    ],
+    "openQuestions": [
+      "Provide a CNY cost estimate for missing.",
+      "Provide a CNY cost estimate for fx."
+    ],
+    "riskHandoff": {
+      "pending": true
+    },
+    "source": {
+      "versionId": "ef614f01-c5e7-4b3b-bc49-6ab97fcc8005",
+      "sha256": "74e872159e1b24d2dc24287f98988c3557e5a42d04fec5701e70a7fd168c01c3",
+      "projectId": "p-r91-screen-62cd2e44-2d8d-468d-8e6e-e82adb7f8450",
+      "artifactId": "595272e1-5a3f-43d9-bcf2-f3c04af9777e"
+    }
+  },
+  "correctedOutput": {
+    "scope": "budget-screen-only",
+    "status": "provisional-pending-risk",
+    "budget": {
+      "constraintId": "cap",
+      "source": "input",
+      "currency": "CNY",
+      "maxMinorUnits": 200000000
+    },
+    "survivors": [
+      {
+        "optionId": "baseline",
+        "constraintSatisfied": true,
+        "claimRef": "baseline-row"
+      },
+      {
+        "optionId": "missing",
+        "constraintSatisfied": true,
+        "claimRef": "new-row"
+      }
+    ],
+    "screenedOut": [
+      {
+        "optionId": "over",
+        "reason": "violates-constraint",
+        "constraintId": "cap",
+        "claimRef": "over-row",
+        "minorUnits": 260000000
+      }
+    ],
+    "openQuestions": [],
+    "riskHandoff": {
+      "pending": true
+    },
+    "source": {
+      "versionId": "056c2608-97f8-4f75-9f00-88798b7549cb",
+      "sha256": "504fb8e172bf398b751a6241c74127d27b4357f1c7192ba7208bd5c9ec6ab1a6",
+      "projectId": "p-r91-screen-62cd2e44-2d8d-468d-8e6e-e82adb7f8450",
+      "artifactId": "595272e1-5a3f-43d9-bcf2-f3c04af9777e"
+    }
+  },
+  "denied": {
+    "outsider": 404,
+    "digest": 404,
+    "callerBudget": 404
+  },
+  "sha256": "236c7d59cd9cf1d18ad73fa63421ef085069f8bc17589aa6438466552807d29e",
+  "correctedSha256": "7664cbe91f8953b90afc32b16952c94ec9cfead859d5a094c1292931b2e30d53",
+  "stale": {
+    "status": "failed",
+    "code": "DEPENDENCY_UNAVAILABLE",
+    "artifacts": []
+  },
+  "sandboxCalls": 3,
+  "modelCalls": 0
+}

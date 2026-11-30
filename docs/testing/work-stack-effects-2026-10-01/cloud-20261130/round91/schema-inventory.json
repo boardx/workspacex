@@ -1,0 +1,83 @@
+{
+  "sourceSHA": "330810eda8f34383c10c6d1f52ae8aac1fbb0737",
+  "denominator": 200,
+  "runtimeUnique": 85,
+  "runtimeFiles": 107,
+  "schemaCompiles": 29,
+  "states": {
+    "MISSING_RUNTIME_PACKAGE": 115,
+    "COMPILES": 29,
+    "INVALID_MACHINE_SCHEMA": 56
+  },
+  "atLeastOneCompilingSource": 39,
+  "S012": {
+    "stableId": "S012",
+    "state": "INVALID_MACHINE_SCHEMA",
+    "suitePresent": false,
+    "sources": [
+      {
+        "source": "skills/work-decision-screen-candidate/decision-brief/SKILL.md",
+        "sourceSha256": "595a280aa5daa153fb8a71d0adfd8bcdfd375700eba4150c4d4173a7619b73ac",
+        "inputSchemaSha256": "7068555ec1d5c821a2b6e5a4550db4aff3269df05d5475319acd41f22984e0bd",
+        "outputSchemaSha256": "f1534fb0647bac14a03447079bcd9d1a9dbe373d34c6cf1cff1b7c549bad5873",
+        "externalSchemaDigests": [],
+        "casesPath": null,
+        "casesSha256": null,
+        "state": "COMPILES",
+        "issues": [],
+        "samples": {
+          "cases": 0,
+          "inputsValid": 0,
+          "outputsPresent": 0,
+          "outputsValid": 0,
+          "missingOutputSamples": 0,
+          "outputSampleMismatches": [],
+          "issues": []
+        }
+      },
+      {
+        "source": "skills/work-decision-screen-source-candidate/decision-brief/SKILL.md",
+        "sourceSha256": "6030806fb10ed93ac284c85c9fa3b6fc660adafcfcd1e8512aadbbd8ba7d3f77",
+        "inputSchemaSha256": "3f1486dc0a787080bc36dc330a66730b817cbafaafc4a1cd69e593187da4bdff",
+        "outputSchemaSha256": "f0c79450ba91c45572b3a964def7a4f01e8d3dd243afa157859b62837de0958b",
+        "externalSchemaDigests": [],
+        "casesPath": null,
+        "casesSha256": null,
+        "state": "COMPILES",
+        "issues": [],
+        "samples": {
+          "cases": 0,
+          "inputsValid": 0,
+          "outputsPresent": 0,
+          "outputsValid": 0,
+          "missingOutputSamples": 0,
+          "outputSampleMismatches": [],
+          "issues": []
+        }
+      },
+      {
+        "source": "skills/work-research/decision-brief/SKILL.md",
+        "sourceSha256": "f1465774dea6ea9a1d01d1e67da81882567c1c5d5b9d072ab1f165097582b57a",
+        "inputSchemaSha256": "775058a698b2e3f0d6db03a74c3d44a41f443d5322732d8dd7a6b696b59ec04b",
+        "outputSchemaSha256": "768ac4a53f9f3d529b89a1d217188a0325e7abf724790ef2df5b00e0121d570e",
+        "externalSchemaDigests": [],
+        "casesPath": null,
+        "casesSha256": null,
+        "state": "INVALID_MACHINE_SCHEMA",
+        "issues": [
+          "inputSchema: strict mode: unknown keyword: \"summary\"",
+          "outputSchema: strict mode: unknown keyword: \"summary\""
+        ],
+        "samples": {
+          "cases": 0,
+          "inputsValid": 0,
+          "outputsPresent": 0,
+          "outputsValid": 0,
+          "missingOutputSamples": 0,
+          "outputSampleMismatches": [],
+          "issues": []
+        }
+      }
+    ]
+  }
+}
