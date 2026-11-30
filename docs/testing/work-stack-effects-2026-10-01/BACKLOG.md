@@ -10,7 +10,7 @@
 | Skills | 200/200 有执行包且至少一版可编译，见冻结库存 `1593ac17e` | 0/200 | S003 1.0.1 历史 G0–G5 已实读；现有 D002 仍绑定 1.0.0。[迁移提案](../../proposals/PROP-S003-EXACT-PIN-001.md)已获用户批准用于 D002 隔离验收（2026-12-01）。独立资格、合成组织启用和普通成员执行、保存、读回仍待取得回执 |
 | 真实 Chat | 普通成员看板版本拒绝及刷新回读 1/1；D040 单技/双技本地受控通过 | 全链待验 | 真实 Chat 单技、动态双技、产物及审计回查和越权拒绝需在同一隔离环境执行 |
 
-最近独立进展：[真实 Chat 看板回归](cloud-20261130/chat-board-source-version-browser/)、[S003 资格复核](cloud-20261130/s003-import-qualification-read/component.json)、[W030 浏览器夹具](cloud-20261130/parallel-w030-browser-fixture/README.md)。W030 静态检查已通过，正在准备实际隔离浏览器运行。正式新增须逐项记录编号、精确版本、通过回执及下一门禁负责人。
+最近独立进展：[真实 Chat 看板回归](cloud-20261130/chat-board-source-version-browser/)、[S003 资格复核](cloud-20261130/s003-import-qualification-read/component.json)、[W030 浏览器夹具](cloud-20261130/parallel-w030-browser-fixture/README.md)。W030 真实浏览器集成已通过 4/4（含三个 W029 前置）；覆盖结转提交、审批、保存回读及错窗拒绝。正式新增须逐项记录编号、精确版本、通过回执及下一门禁负责人。
 
 关联：[Issue #4862](https://github.com/boardx/workspacex/issues/4862)。统一交付：[PR #4867](https://github.com/boardx/workspacex/pull/4867)。基线 `68e1146c3`。
 
