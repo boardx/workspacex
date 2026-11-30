@@ -1,0 +1,91 @@
+{
+  "threadId": "thr-42961025-f6a3-4d03-9c2f-965845a3aa85",
+  "receipt": {
+    "status": "read",
+    "receipt": {
+      "trialRunId": "tr_44760741-3f4a-4e7d-8c14-be97f19936a4",
+      "versionId": "skill-version-2aa53e89-7b97-4232-8ee5-987c83c40cd2",
+      "expectedSha256": "a9e6eb4dd5ef36e7f5c2bf6d1aa2c37afec9ac7bcb47506a93c021e9c15d2e40"
+    },
+    "draft": {
+      "scope": "decision-gates-only",
+      "status": "pending-human-review",
+      "source": {
+        "versionId": "2ae7580f-7562-4a11-8ade-331fb0d488e8",
+        "sha256": "735c3099cbebb7a7d61526d1c67fdfa5d1e6320cfaba7a530f5cfef7185cbb24",
+        "projectId": "project-chat-read-e2e-restructure",
+        "artifactId": "46dfa17e-613f-4a8b-bcb0-be39805b67dc"
+      },
+      "meetingReceipt": {
+        "trialRunId": "tr_c01b9ada-f5cf-4a14-9038-b870adce3b9e",
+        "versionId": "skill-version-36aaf982-6724-4594-afaa-915bae9a8020",
+        "expectedSha256": "855a49eb1ce2e0e992ed3265486d0e0ad9f606fbb23e909749d13938f01534ff"
+      },
+      "candidates": [
+        {
+          "candidateId": "C4",
+          "evidenceId": "L4",
+          "deliverable": "I will prepare the replacement scope.",
+          "relatedDecisionId": "D2",
+          "dueAsStated": null,
+          "decisionGate": "clear",
+          "requiresConfirmation": true,
+          "precondition": null,
+          "reviveWhen": null,
+          "evidence": {
+            "kind": "notes-line",
+            "id": "L4",
+            "quote": "COMMIT D2 | I will prepare the replacement scope."
+          }
+        },
+        {
+          "candidateId": "C6",
+          "evidenceId": "L6",
+          "deliverable": "I will prepare the staging area.",
+          "relatedDecisionId": "D3",
+          "dueAsStated": null,
+          "decisionGate": "awaiting-condition",
+          "requiresConfirmation": true,
+          "precondition": "inventory sign-off",
+          "reviveWhen": null,
+          "evidence": {
+            "kind": "notes-line",
+            "id": "L6",
+            "quote": "COMMIT D3 | I will prepare the staging area."
+          }
+        }
+      ],
+      "excluded": [
+        {
+          "candidateId": "C2",
+          "evidenceId": "L2",
+          "reason": "decision-superseded",
+          "supersededBy": "D2",
+          "evidence": {
+            "kind": "notes-line",
+            "id": "L2",
+            "quote": "COMMIT D1 | I will prepare the old scope."
+          }
+        }
+      ]
+    }
+  },
+  "persisted": {
+    "id": "b52b27bf-a028-405b-9632-51d5be76f622",
+    "authorKind": "agent",
+    "authorId": "agent-chat-read-e2e-deep",
+    "agentId": "agent-chat-read-e2e-deep",
+    "text": "Commitment draft tr_44760741-3f4a-4e7d-8c14-be97f19936a4. Pending human review. Evidence: L4: COMMIT D2 | I will prepare the replacement scope. (clear) L6: COMMIT D3 | I will prepare the staging area. (awaiting-condition). Excluded: L2 (decision-superseded). Snapshot at time of read.",
+    "clientMessageId": null,
+    "agentRunId": "7c5f2e50-96a1-476a-9305-41ad75562769",
+    "replyToMessageId": "d79226ec-4691-41fe-a92d-9aafb8d2d3de",
+    "createdAt": "2026-11-30T09:55:53.473Z"
+  },
+  "staleResult": {
+    "status": "unavailable"
+  },
+  "foreign": {
+    "status": "unavailable"
+  },
+  "outsiderStatus": 404
+}

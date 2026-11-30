@@ -1,6 +1,6 @@
 # Work Stack 运行效果测试与修复 Backlog
 
-当前执行目标与持续循环见[GOAL-64](#goal-64)，最新云端证据见 [R96](#r96)。早期320实体/60工程角色口径保留为历史记录，不代替原始64角色验收。
+当前执行目标与持续循环见[GOAL-64](#goal-64)，最新云端证据见 [R97](#r97)。早期320实体/60工程角色口径保留为历史记录，不代替原始64角色验收。
 
 关联：[Issue #4862](https://github.com/boardx/workspacex/issues/4862)。统一交付：[PR #4867](https://github.com/boardx/workspacex/pull/4867)。基线 `68e1146c3`。
 
@@ -1733,3 +1733,12 @@ R84 基线 `5bb4a6237`，冻结 `57367bfd15be0f3b1aa94585352b9fd9eb6b5874`。以
 - 完整原生 W002 尚缺真实会议记录/发言人验证、G1 纪要确认、G2a 承诺确认和独立的 S142 拟议动作/权限/去重门。本轮未创建任务或外发，未新增 Chat 验收。至少一版可编译 **41/200（20.5%）**，全部版本 29 全部可编译、56 含无效旧版、115 缺执行包。数字人开发 **64/64**、受控正向 **60/64**、正式 **0/64**，Skills 正式 **0/200**。两个新候选 G0–G2 通过（无正式套件样本），G3/G4 缺匹配证据，G5 未进入比较。
 - `pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash <证据目录>/runtime.sh` **1/1**、退出 0。普通成员真实 HTTP、隔离 PG/MinIO 与本地包沙箱（3 次脚本，0 模型）。正向产物保存及 HTTP 重读一致；关联被取代决议的 L2 仅在排除区，L6 有条件、L8 待决定并保留逐字引文。项目外、错包版本/产物摘要均拒绝；源写出新版本中的试跑为 `DEPENDENCY_UNAVAILABLE` 且无存储对象，新提交旧凭证为 404。两包检查退出 0，全量扫描及两项资格扫描退出 1。 [回执](cloud-20261130/round96/runtime-receipt.json) · [隔离日志](cloud-20261130/round96/runtime.log) · [库存](cloud-20261130/round96/schema-inventory.json)
 - API TypeScript 退出 0；隔离服务已清理。
+
+<a id="r97"></a>
+
+## R97 · W002 私聊读回待确认承诺
+
+- 基线 `16fbc44b9`，冻结 `d786ccdf6`。标准只读工具 `wx_task_gates_draft_read` 仅允许项目内本人私聊。按试跑 ID、精确 S017 包版本、对象路径、字节摘要重查真实保存的草案；复用 S006 交接校验复核当前成员及项目授权、源笔记头版本、S006 试跑摘要与逐字原始行。历史聊天回复标作读取时的快照。
+- 保留条目仍待人审，被取代条目只作为排除证据，无确认、建卡、写日历或外发。W002 尚缺真实会议与发言人验证、G1 和 G2a 人工门、S142 权限与去重。这个私聊切片不新增完整受控角色。
+- 数字人开发 **64/64**、受控正向 **60/64**、正式 **0/64**，Skills 正式 **0/200**。未改技能包，至少一版可编译仍采用 R96 的 **41/200（20.5%）**。
+- `pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash <证据目录>/browser.sh` **1/1**、退出 0。真实 Chromium 与 Web/API、隔离 PG/MinIO，回环模型触发现有内部工具。普通项目成员看到待人审与 L6 逐字引文，L2 只在被取代的排除区，刷新读回一致。另一个升版后的旧凭证返回 unavailable；项目外成员用自己的私聊试读同样拒绝，直接读原私聊 404。API/Web 类型及生成校验退出 0，Contracts 2/2、Python 52/52。 [回执](cloud-20261130/round97/browser-readback.json) · [截图](cloud-20261130/round97/private-task-gates.png) · [Trace](cloud-20261130/round97/trace.zip)

@@ -1,0 +1,132 @@
+{
+  "config": {
+    "argv": [
+      "/workspace/.tooling/npm/_npx/dfb3a9df98450982/node_modules/node/bin/node",
+      "/workspace/workspacex/apps/web/node_modules/@playwright/test/cli.js",
+      "test",
+      "--config",
+      "playwright.work-stack-r97.config.ts"
+    ],
+    "configFile": "/workspace/workspacex/apps/web/playwright.work-stack-r97.config.ts",
+    "rootDir": "/workspace/workspacex/apps/web/e2e",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": "/workspace/workspacex/apps/web/e2e/chat-route-warmup.global-setup.ts",
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/workspace/workspacex/apps/web/test-results/work-stack-r97",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "chat-read",
+        "name": "chat-read",
+        "testDir": "/workspace/workspacex/apps/web/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/work-stack-task-gates-draft-browser\\.spec\\.ts$/"
+        ],
+        "timeout": 120000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "test-results/work-stack-r97-summary.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.62.0",
+    "workers": 2,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "work-stack-task-gates-draft-browser.spec.ts",
+      "file": "work-stack-task-gates-draft-browser.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "private Chat reads the current W002 commitment draft and refuses stale or foreign receipts",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 240000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chat-read",
+              "projectName": "chat-read",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 77307,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T09:55:29.216Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "task-gates-readback",
+                      "contentType": "application/json",
+                      "body": "eyJ0aHJlYWRJZCI6InRoci00Mjk2MTAyNS1mNmEzLTRkMDMtOWMyZi05NjU4NDVhM2FhODUiLCJyZWNlaXB0Ijp7InN0YXR1cyI6InJlYWQiLCJyZWNlaXB0Ijp7InRyaWFsUnVuSWQiOiJ0cl80NDc2MDc0MS0zZjRhLTRlN2QtOGMxNC1iZTk3ZjE5OTM2YTQiLCJ2ZXJzaW9uSWQiOiJza2lsbC12ZXJzaW9uLTJhYTUzZTg5LTdiOTctNDIzMi04ZWU1LTk4N2M4M2M0MGNkMiIsImV4cGVjdGVkU2hhMjU2IjoiYTllNmViNGRkNWVmMzZlN2Y1YzJiZjZkMWFhMmMzN2FmZWM5YWM3YmNiNDc1MDZhOTNjMDIxZTljMTVkMmU0MCJ9LCJkcmFmdCI6eyJzY29wZSI6ImRlY2lzaW9uLWdhdGVzLW9ubHkiLCJzdGF0dXMiOiJwZW5kaW5nLWh1bWFuLXJldmlldyIsInNvdXJjZSI6eyJ2ZXJzaW9uSWQiOiIyYWU3NTgwZi03NTYyLTRhMTEtOGFkZS0zMzFmYjBkNDg4ZTgiLCJzaGEyNTYiOiI3MzVjMzA5OWNiZWJiN2E3ZDYxNTI2ZDFjNjdmZGZhNWQxZTYzMjBjZmFiYTdhNTMwZjVjZmVmNzE4NWNiYjI0IiwicHJvamVjdElkIjoicHJvamVjdC1jaGF0LXJlYWQtZTJlLXJlc3RydWN0dXJlIiwiYXJ0aWZhY3RJZCI6IjQ2ZGZhMTdlLTYxM2YtNGE4Yi1iY2IwLWJlMzk4MDViNjdkYyJ9LCJtZWV0aW5nUmVjZWlwdCI6eyJ0cmlhbFJ1bklkIjoidHJfYzAxYjlhZGEtZjVjZi00YTE0LTkwMzgtYjg3MGFkY2UzYjllIiwidmVyc2lvbklkIjoic2tpbGwtdmVyc2lvbi0zNmFhZjk4Mi02NzI0LTQ1OTQtYWZhYS05MTViYWU5YTgwMjAiLCJleHBlY3RlZFNoYTI1NiI6Ijg1NWE0OWViMWNlMmUwZTk5MmVkMzI2NTQ4NmQwZTBhZDlmNjA2ZmJiMjNlOTA5NzQ5ZDEzOTM4ZjAxNTM0ZmYifSwiY2FuZGlkYXRlcyI6W3siY2FuZGlkYXRlSWQiOiJDNCIsImV2aWRlbmNlSWQiOiJMNCIsImRlbGl2ZXJhYmxlIjoiSSB3aWxsIHByZXBhcmUgdGhlIHJlcGxhY2VtZW50IHNjb3BlLiIsInJlbGF0ZWREZWNpc2lvbklkIjoiRDIiLCJkdWVBc1N0YXRlZCI6bnVsbCwiZGVjaXNpb25HYXRlIjoiY2xlYXIiLCJyZXF1aXJlc0NvbmZpcm1hdGlvbiI6dHJ1ZSwicHJlY29uZGl0aW9uIjpudWxsLCJyZXZpdmVXaGVuIjpudWxsLCJldmlkZW5jZSI6eyJraW5kIjoibm90ZXMtbGluZSIsImlkIjoiTDQiLCJxdW90ZSI6IkNPTU1JVCBEMiB8IEkgd2lsbCBwcmVwYXJlIHRoZSByZXBsYWNlbWVudCBzY29wZS4ifX0seyJjYW5kaWRhdGVJZCI6IkM2IiwiZXZpZGVuY2VJZCI6Ikw2IiwiZGVsaXZlcmFibGUiOiJJIHdpbGwgcHJlcGFyZSB0aGUgc3RhZ2luZyBhcmVhLiIsInJlbGF0ZWREZWNpc2lvbklkIjoiRDMiLCJkdWVBc1N0YXRlZCI6bnVsbCwiZGVjaXNpb25HYXRlIjoiYXdhaXRpbmctY29uZGl0aW9uIiwicmVxdWlyZXNDb25maXJtYXRpb24iOnRydWUsInByZWNvbmRpdGlvbiI6ImludmVudG9yeSBzaWduLW9mZiIsInJldml2ZVdoZW4iOm51bGwsImV2aWRlbmNlIjp7ImtpbmQiOiJub3Rlcy1saW5lIiwiaWQiOiJMNiIsInF1b3RlIjoiQ09NTUlUIEQzIHwgSSB3aWxsIHByZXBhcmUgdGhlIHN0YWdpbmcgYXJlYS4ifX1dLCJleGNsdWRlZCI6W3siY2FuZGlkYXRlSWQiOiJDMiIsImV2aWRlbmNlSWQiOiJMMiIsInJlYXNvbiI6ImRlY2lzaW9uLXN1cGVyc2VkZWQiLCJzdXBlcnNlZGVkQnkiOiJEMiIsImV2aWRlbmNlIjp7ImtpbmQiOiJub3Rlcy1saW5lIiwiaWQiOiJMMiIsInF1b3RlIjoiQ09NTUlUIEQxIHwgSSB3aWxsIHByZXBhcmUgdGhlIG9sZCBzY29wZS4ifX1dfX0sInBlcnNpc3RlZCI6eyJpZCI6ImI1MmIyN2JmLWEwMjgtNDA1Yi05NjMyLTUxZDViZTc2ZjYyMiIsImF1dGhvcktpbmQiOiJhZ2VudCIsImF1dGhvcklkIjoiYWdlbnQtY2hhdC1yZWFkLWUyZS1kZWVwIiwiYWdlbnRJZCI6ImFnZW50LWNoYXQtcmVhZC1lMmUtZGVlcCIsInRleHQiOiJDb21taXRtZW50IGRyYWZ0IHRyXzQ0NzYwNzQxLTNmNGEtNGU3ZC04YzE0LWJlOTdmMTk5MzZhNC4gUGVuZGluZyBodW1hbiByZXZpZXcuIEV2aWRlbmNlOiBMNDogQ09NTUlUIEQyIHwgSSB3aWxsIHByZXBhcmUgdGhlIHJlcGxhY2VtZW50IHNjb3BlLiAoY2xlYXIpIEw2OiBDT01NSVQgRDMgfCBJIHdpbGwgcHJlcGFyZSB0aGUgc3RhZ2luZyBhcmVhLiAoYXdhaXRpbmctY29uZGl0aW9uKS4gRXhjbHVkZWQ6IEwyIChkZWNpc2lvbi1zdXBlcnNlZGVkKS4gU25hcHNob3QgYXQgdGltZSBvZiByZWFkLiIsImNsaWVudE1lc3NhZ2VJZCI6bnVsbCwiYWdlbnRSdW5JZCI6IjdjNWYyZTUwLTk2YTEtNDc2YS05MzA1LTQxYWQ3NTU2Mjc2OSIsInJlcGx5VG9NZXNzYWdlSWQiOiJkNzkyMjZlYy00NjkxLTQxZmUtYTkyZC05YWFmYjhkMmQzZGUiLCJjcmVhdGVkQXQiOiIyMDI2LTExLTMwVDA5OjU1OjUzLjQ3M1oifSwic3RhbGVSZXN1bHQiOnsic3RhdHVzIjoidW5hdmFpbGFibGUifSwiZm9yZWlnbiI6eyJzdGF0dXMiOiJ1bmF2YWlsYWJsZSJ9LCJvdXRzaWRlclN0YXR1cyI6NDA0fQ=="
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/workspace/workspacex/apps/web/test-results/work-stack-r97/work-stack-task-gates-draf-d577f-s-stale-or-foreign-receipts-chat-read/trace.zip"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "3ee8ba8feb8f325c26ed-f568862e802621185b4e",
+          "file": "work-stack-task-gates-draft-browser.spec.ts",
+          "line": 37,
+          "column": 5
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-11-30T09:52:38.739Z",
+    "duration": 249325.119,
+    "expected": 1,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}
