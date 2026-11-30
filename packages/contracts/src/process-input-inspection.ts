@@ -1,0 +1,50 @@
+import { z } from "zod";
+
+const id = z.string().min(1).max(160);
+const evidenceRef = z.string().regex(/^artifact-version:[A-Za-z0-9_-]{1,160}$/);
+const evidenceKind = z.enum(["interview", "policy-doc", "event-log", "ticket-records", "meeting-notes", "measurement"]);
+
+// Read-only W055 preparation subset. This does not describe workflow admission.
+export const ProcessInspectionInput = z.object({
+  mode: z.enum(["diagnose_and_plan", "pilot_review"]),
+  processKey: id,
+  processName: z.string().min(1).max(200),
+  processOwnerRole: id,
+  policyRef: id,
+  locale: z.enum(["zh-CN", "en-US"]),
+  timeZone: id,
+  lens: z.enum(["general", "lean", "quality"]).default("general"),
+  audienceLevel: z.enum(["org-internal", "analysis-team"]).default("org-internal"),
+  trigger: z.object({
+    reason: z.enum(["complaint", "metric-deviation", "audit-finding", "periodic-review", "owner-request"]),
+    problemStatement: z.string().min(1).max(1500),
+  }).strict().optional(),
+  evidence: z.array(z.object({ kind: evidenceKind, ref: evidenceRef }).strict()).max(60).default([]),
+  planInstanceRef: id.optional(),
+  pilotResults: z.array(z.object({
+    pilotId: id, metricSeriesRef: id, counterMetricSeriesRef: id.optional(),
+  }).strict()).max(60).optional(),
+}).strict();
+
+export const ProcessInspectionResult = z.object({
+  scope: z.literal("W055_READ_ONLY_INPUT_QUALITY_NOT_WORKFLOW_ADMISSION"),
+  processKey: id,
+  mode: ProcessInspectionInput.shape.mode,
+  sources: z.array(z.object({
+    ref: evidenceRef, declaredKind: evidenceKind,
+    versionId: id, artifactId: id,
+    contentHash: z.string().regex(/^[a-f0-9]{64}$/), sizeBytes: z.number().int().min(1).max(262144),
+  }).strict()).max(60),
+  issues: z.array(id),
+  ownerBindingVerified: z.literal(false),
+  observationVerified: z.literal(false),
+  workflowReady: z.literal(false),
+  writes: z.literal(false),
+}).strict();
+
+export const inspect = {
+  method: "POST",
+  path: "/projects/:projectId/workflows/process-input-inspection",
+  in: ProcessInspectionInput,
+  out: ProcessInspectionResult,
+} as const;
