@@ -1,0 +1,476 @@
+{
+  "schemaVersion": 1,
+  "packId": "work-scenario-analysis",
+  "packVersion": "0.1.0",
+  "skills": [
+    {
+      "stableName": "scenario-analysis",
+      "name": "S013",
+      "semanticVersion": "1.0.1",
+      "manifest": {
+        "capabilityId": "WX-WORK-S013",
+        "work": {
+          "stableId": "S013",
+          "domain": "Shared",
+          "riskClass": "low",
+          "dependencies": {
+            "required": [],
+            "optional": []
+          },
+          "provenance": [
+            {
+              "repo": "boardx/workspacex",
+              "path": "requirements/work-stack-v2/skills/S013-scenario-analysis.md",
+              "commit": "ddddbec4292648eb90b1cd23d514e73290a29b05",
+              "license": "Apache-2.0",
+              "strategy": "original",
+              "copied": false
+            }
+          ],
+          "locales": [
+            "zh-CN",
+            "en-US"
+          ],
+          "jurisdictions": [
+            "CN",
+            "US"
+          ],
+          "evalSuiteId": "S013",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "compatibility": {
+                "type": "string",
+                "const": "S013-synthetic-two-axis-v1"
+              },
+              "focalQuestion": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              },
+              "decisionObject": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              },
+              "horizonUntil": {
+                "type": "string",
+                "pattern": "^20\\d{2}-\\d{2}-\\d{2}$"
+              },
+              "baseline": {
+                "type": "object",
+                "properties": {
+                  "metricId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,120}$"
+                  },
+                  "value": {
+                    "type": "integer",
+                    "minimum": -1000000000,
+                    "maximum": 1000000000
+                  },
+                  "asOf": {
+                    "type": "string",
+                    "pattern": "^20\\d{2}-\\d{2}-\\d{2}$"
+                  },
+                  "unit": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160
+                  },
+                  "direction": {
+                    "type": "string",
+                    "enum": [
+                      "higher-better",
+                      "lower-better"
+                    ]
+                  }
+                },
+                "required": [
+                  "metricId",
+                  "value",
+                  "asOf",
+                  "unit",
+                  "direction"
+                ],
+                "additionalProperties": false
+              },
+              "axes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "driverId": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_-]{1,120}$"
+                    },
+                    "impact": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 5
+                    },
+                    "uncertainty": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 5
+                    },
+                    "values": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "valueId": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9_-]{1,120}$"
+                          },
+                          "delta": {
+                            "type": "integer",
+                            "minimum": -1000000000,
+                            "maximum": 1000000000
+                          },
+                          "signpost": {
+                            "type": "object",
+                            "properties": {
+                              "signal": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 160
+                              },
+                              "threshold": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 160
+                              },
+                              "observeVia": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 160
+                              }
+                            },
+                            "required": [
+                              "signal",
+                              "threshold",
+                              "observeVia"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "valueId",
+                          "delta",
+                          "signpost"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "minItems": 2,
+                      "maxItems": 2
+                    }
+                  },
+                  "required": [
+                    "driverId",
+                    "impact",
+                    "uncertainty",
+                    "values"
+                  ],
+                  "additionalProperties": false
+                },
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "independentAxes": {
+                "type": "boolean"
+              },
+              "syntheticOnly": {
+                "type": "boolean",
+                "const": true
+              },
+              "source": {
+                "type": "object",
+                "properties": {
+                  "artifactId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,120}$"
+                  },
+                  "versionId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,120}$"
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "required": [
+                  "artifactId",
+                  "versionId",
+                  "sha256"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "compatibility",
+              "focalQuestion",
+              "decisionObject",
+              "horizonUntil",
+              "baseline",
+              "axes",
+              "independentAxes",
+              "syntheticOnly",
+              "source"
+            ],
+            "additionalProperties": false,
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "outputSchema": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "ok": {
+                    "type": "boolean",
+                    "const": true
+                  },
+                  "scope": {
+                    "type": "string",
+                    "const": "two-axis-provisional"
+                  },
+                  "method": {
+                    "type": "string",
+                    "const": "axes-2x2"
+                  },
+                  "focalQuestion": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160
+                  },
+                  "decisionObject": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160
+                  },
+                  "horizonUntil": {
+                    "type": "string",
+                    "pattern": "^20\\d{2}-\\d{2}-\\d{2}$"
+                  },
+                  "source": {
+                    "type": "object",
+                    "properties": {
+                      "artifactId": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,120}$"
+                      },
+                      "versionId": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,120}$"
+                      },
+                      "sha256": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      }
+                    },
+                    "required": [
+                      "artifactId",
+                      "versionId",
+                      "sha256"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "scenarios": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "assignment": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "driverId": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9_-]{1,120}$"
+                              },
+                              "valueId": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9_-]{1,120}$"
+                              }
+                            },
+                            "required": [
+                              "driverId",
+                              "valueId"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "minItems": 2,
+                          "maxItems": 2
+                        },
+                        "metric": {
+                          "type": "object",
+                          "properties": {
+                            "metricId": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9_-]{1,120}$"
+                            },
+                            "unit": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 160
+                            },
+                            "baseline": {
+                              "type": "integer",
+                              "minimum": -1000000000,
+                              "maximum": 1000000000
+                            },
+                            "deltas": {
+                              "type": "array",
+                              "items": {
+                                "type": "integer",
+                                "minimum": -1000000000,
+                                "maximum": 1000000000
+                              },
+                              "minItems": 2,
+                              "maxItems": 2
+                            },
+                            "result": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "metricId",
+                            "unit",
+                            "baseline",
+                            "deltas",
+                            "result"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "signposts": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "signal": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 160
+                              },
+                              "threshold": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 160
+                              },
+                              "observeVia": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 160
+                              }
+                            },
+                            "required": [
+                              "signal",
+                              "threshold",
+                              "observeVia"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "minItems": 2,
+                          "maxItems": 2
+                        },
+                        "isDownside": {
+                          "type": "boolean"
+                        },
+                        "probability": {
+                          "type": "null"
+                        }
+                      },
+                      "required": [
+                        "assignment",
+                        "metric",
+                        "signposts",
+                        "isDownside",
+                        "probability"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "minItems": 4,
+                    "maxItems": 4
+                  },
+                  "warnings": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "W_NO_DOWNSIDE",
+                        "W_PROBABILITY_OMITTED"
+                      ]
+                    },
+                    "minItems": 1,
+                    "maxItems": 2
+                  }
+                },
+                "required": [
+                  "ok",
+                  "scope",
+                  "method",
+                  "focalQuestion",
+                  "decisionObject",
+                  "horizonUntil",
+                  "source",
+                  "scenarios",
+                  "warnings"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "ok": {
+                    "type": "boolean",
+                    "const": false
+                  },
+                  "error": {
+                    "type": "object",
+                    "properties": {
+                      "code": {
+                        "type": "string",
+                        "enum": [
+                          "E_INVALID_INPUT",
+                          "E_AXES_NOT_INDEPENDENT",
+                          "E_INSUFFICIENT_UNCERTAINTY"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "ok",
+                  "error"
+                ],
+                "additionalProperties": false
+              }
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          }
+        }
+      },
+      "files": [
+        {
+          "path": "SKILL.md",
+          "mediaType": "text/markdown",
+          "digest": "ed2b664f72852adc817a939bcd1621e71e45393b25027b727dcc63b817e43491",
+          "contentBase64": "LS0tCm5hbWU6IHNjZW5hcmlvLWFuYWx5c2lzCnZlcnNpb246IDEuMC4xCmNhcGFiaWxpdHlfaWQ6IFdYLVdPUkstUzAxMwptZXRhZGF0YToKICB3b3JrOgogICAgc3RhYmxlSWQ6IFMwMTMKICAgIGV2YWxTdWl0ZUlkOiBTMDEzCiAgICBkb21haW46IFNoYXJlZAogICAgcmlza0NsYXNzOiBsb3cKICAgIGRlcGVuZGVuY2llczoKICAgICAgcmVxdWlyZWQ6IFtdCiAgICAgIG9wdGlvbmFsOiBbXQogICAgcHJvdmVuYW5jZToKICAgICAgLSByZXBvOiBib2FyZHgvd29ya3NwYWNleAogICAgICAgIHBhdGg6IHJlcXVpcmVtZW50cy93b3JrLXN0YWNrLXYyL3NraWxscy9TMDEzLXNjZW5hcmlvLWFuYWx5c2lzLm1kCiAgICAgICAgY29tbWl0OiBkZGRkYmVjNDI5MjY0OGViOTBiMWNkMjNkNTE0ZTczMjkwYTI5YjA1CiAgICAgICAgbGljZW5zZTogQXBhY2hlLTIuMAogICAgICAgIHN0cmF0ZWd5OiBvcmlnaW5hbAogICAgICAgIGNvcGllZDogZmFsc2UKICAgIGxvY2FsZXM6CiAgICAgIC0gemgtQ04KICAgICAgLSBlbi1VUwogICAganVyaXNkaWN0aW9uczoKICAgICAgLSBDTgogICAgICAtIFVTCiAgICBpbnB1dFNjaGVtYToKICAgICAgdHlwZTogb2JqZWN0CiAgICAgIHByb3BlcnRpZXM6CiAgICAgICAgY29tcGF0aWJpbGl0eToKICAgICAgICAgIHR5cGU6IHN0cmluZwogICAgICAgICAgY29uc3Q6IFMwMTMtc3ludGhldGljLXR3by1heGlzLXYxCiAgICAgICAgZm9jYWxRdWVzdGlvbjoKICAgICAgICAgIHR5cGU6IHN0cmluZwogICAgICAgICAgbWluTGVuZ3RoOiAxCiAgICAgICAgICBtYXhMZW5ndGg6IDE2MAogICAgICAgIGRlY2lzaW9uT2JqZWN0OgogICAgICAgICAgdHlwZTogc3RyaW5nCiAgICAgICAgICBtaW5MZW5ndGg6IDEKICAgICAgICAgIG1heExlbmd0aDogMTYwCiAgICAgICAgaG9yaXpvblVudGlsOgogICAgICAgICAgdHlwZTogc3RyaW5nCiAgICAgICAgICBwYXR0ZXJuOiBeMjBcZHsyfS1cZHsyfS1cZHsyfSQKICAgICAgICBiYXNlbGluZToKICAgICAgICAgIHR5cGU6IG9iamVjdAogICAgICAgICAgcHJvcGVydGllczoKICAgICAgICAgICAgbWV0cmljSWQ6CiAgICAgICAgICAgICAgdHlwZTogc3RyaW5nCiAgICAgICAgICAgICAgcGF0dGVybjogXltBLVphLXowLTlfLV17MSwxMjB9JAogICAgICAgICAgICB2YWx1ZToKICAgICAgICAgICAgICB0eXBlOiBpbnRlZ2VyCiAgICAgICAgICAgICAgbWluaW11bTogLTEwMDAwMDAwMDAKICAgICAgICAgICAgICBtYXhpbXVtOiAxMDAwMDAwMDAwCiAgICAgICAgICAgIGFzT2Y6CiAgICAgICAgICAgICAgdHlwZTogc3RyaW5nCiAgICAgICAgICAgICAgcGF0dGVybjogXjIwXGR7Mn0tXGR7Mn0tXGR7Mn0kCiAgICAgICAgICAgIHVuaXQ6CiAgICAgICAgICAgICAgdHlwZTogc3RyaW5nCiAgICAgICAgICAgICAgbWluTGVuZ3RoOiAxCiAgICAgICAgICAgICAgbWF4TGVuZ3RoOiAxNjAKICAgICAgICAgICAgZGlyZWN0aW9uOgogICAgICAgICAgICAgIHR5cGU6IHN0cmluZwogICAgICAgICAgICAgIGVudW06CiAgICAgICAgICAgICAgICAtIGhpZ2hlci1iZXR0ZXIKICAgICAgICAgICAgICAgIC0gbG93ZXItYmV0dGVyCiAgICAgICAgICByZXF1aXJlZDoKICAgICAgICAgICAgLSBtZXRyaWNJZAogICAgICAgICAgICAtIHZhbHVlCiAgICAgICAgICAgIC0gYXNPZgogICAgICAgICAgICAtIHVuaXQKICAgICAgICAgICAgLSBkaXJlY3Rpb24KICAgICAgICAgIGFkZGl0aW9uYWxQcm9wZXJ0aWVzOiBmYWxzZQogICAgICAgIGF4ZXM6CiAgICAgICAgICB0eXBlOiBhcnJheQogICAgICAgICAgaXRlbXM6CiAgICAgICAgICAgIHR5cGU6IG9iamVjdAogICAgICAgICAgICBwcm9wZXJ0aWVzOgogICAgICAgICAgICAgIGRyaXZlcklkOgogICAgICAgICAgICAgICAgdHlwZTogc3RyaW5nCiAgICAgICAgICAgICAgICBwYXR0ZXJuOiBeW0EtWmEtejAtOV8tXXsxLDEyMH0kCiAgICAgICAgICAgICAgaW1wYWN0OgogICAgICAgICAgICAgICAgdHlwZTogaW50ZWdlcgogICAgICAgICAgICAgICAgbWluaW11bTogMQogICAgICAgICAgICAgICAgbWF4aW11bTogNQogICAgICAgICAgICAgIHVuY2VydGFpbnR5OgogICAgICAgICAgICAgICAgdHlwZTogaW50ZWdlcgogICAgICAgICAgICAgICAgbWluaW11bTogMQogICAgICAgICAgICAgICAgbWF4aW11bTogNQogICAgICAgICAgICAgIHZhbHVlczoKICAgICAgICAgICAgICAgIHR5cGU6IGFycmF5CiAgICAgICAgICAgICAgICBpdGVtczoKICAgICAgICAgICAgICAgICAgdHlwZTogb2JqZWN0CiAgICAgICAgICAgICAgICAgIHByb3BlcnRpZXM6CiAgICAgICAgICAgICAgICAgICAgdmFsdWVJZDoKICAgICAgICAgICAgICAgICAgICAgIHR5cGU6IHN0cmluZwogICAgICAgICAgICAgICAgICAgICAgcGF0dGVybjogXltBLVphLXowLTlfLV17MSwxMjB9JAogICAgICAgICAgICAgICAgICAgIGRlbHRhOgogICAgICAgICAgICAgICAgICAgICAgdHlwZTogaW50ZWdlcgogICAgICAgICAgICAgICAgICAgICAgbWluaW11bTogLTEwMDAwMDAwMDAKICAgICAgICAgICAgICAgICAgICAgIG1heGltdW06IDEwMDAwMDAwMDAKICAgICAgICAgICAgICAgICAgICBzaWducG9zdDoKICAgICAgICAgICAgICAgICAgICAgIHR5cGU6IG9iamVjdAogICAgICAgICAgICAgICAgICAgICAgcHJvcGVydGllczoKICAgICAgICAgICAgICAgICAgICAgICAgc2lnbmFsOgogICAgICAgICAgICAgICAgICAgICAgICAgIHR5cGU6IHN0cmluZwogICAgICAgICAgICAgICAgICAgICAgICAgIG1pbkxlbmd0aDogMQogICAgICAgICAgICAgICAgICAgICAgICAgIG1heExlbmd0aDogMTYwCiAgICAgICAgICAgICAgICAgICAgICAgIHRocmVzaG9sZDoKICAgICAgICAgICAgICAgICAgICAgICAgICB0eXBlOiBzdHJpbmcKICAgICAgICAgICAgICAgICAgICAgICAgICBtaW5MZW5ndGg6IDEKICAgICAgICAgICAgICAgICAgICAgICAgICBtYXhMZW5ndGg6IDE2MAogICAgICAgICAgICAgICAgICAgICAgICBvYnNlcnZlVmlhOgogICAgICAgICAgICAgICAgICAgICAgICAgIHR5cGU6IHN0cmluZwogICAgICAgICAgICAgICAgICAgICAgICAgIG1pbkxlbmd0aDogMQogICAgICAgICAgICAgICAgICAgICAgICAgIG1heExlbmd0aDogMTYwCiAgICAgICAgICAgICAgICAgICAgICByZXF1aXJlZDoKICAgICAgICAgICAgICAgICAgICAgICAgLSBzaWduYWwKICAgICAgICAgICAgICAgICAgICAgICAgLSB0aHJlc2hvbGQKICAgICAgICAgICAgICAgICAgICAgICAgLSBvYnNlcnZlVmlhCiAgICAgICAgICAgICAgICAgICAgICBhZGRpdGlvbmFsUHJvcGVydGllczogZmFsc2UKICAgICAgICAgICAgICAgICAgcmVxdWlyZWQ6CiAgICAgICAgICAgICAgICAgICAgLSB2YWx1ZUlkCiAgICAgICAgICAgICAgICAgICAgLSBkZWx0YQogICAgICAgICAgICAgICAgICAgIC0gc2lnbnBvc3QKICAgICAgICAgICAgICAgICAgYWRkaXRpb25hbFByb3BlcnRpZXM6IGZhbHNlCiAgICAgICAgICAgICAgICBtaW5JdGVtczogMgogICAgICAgICAgICAgICAgbWF4SXRlbXM6IDIKICAgICAgICAgICAgcmVxdWlyZWQ6CiAgICAgICAgICAgICAgLSBkcml2ZXJJZAogICAgICAgICAgICAgIC0gaW1wYWN0CiAgICAgICAgICAgICAgLSB1bmNlcnRhaW50eQogICAgICAgICAgICAgIC0gdmFsdWVzCiAgICAgICAgICAgIGFkZGl0aW9uYWxQcm9wZXJ0aWVzOiBmYWxzZQogICAgICAgICAgbWluSXRlbXM6IDIKICAgICAgICAgIG1heEl0ZW1zOiAyCiAgICAgICAgaW5kZXBlbmRlbnRBeGVzOgogICAgICAgICAgdHlwZTogYm9vbGVhbgogICAgICAgIHN5bnRoZXRpY09ubHk6CiAgICAgICAgICB0eXBlOiBib29sZWFuCiAgICAgICAgICBjb25zdDogdHJ1ZQogICAgICAgIHNvdXJjZToKICAgICAgICAgIHR5cGU6IG9iamVjdAogICAgICAgICAgcHJvcGVydGllczoKICAgICAgICAgICAgYXJ0aWZhY3RJZDoKICAgICAgICAgICAgICB0eXBlOiBzdHJpbmcKICAgICAgICAgICAgICBwYXR0ZXJuOiBeW0EtWmEtejAtOV8tXXsxLDEyMH0kCiAgICAgICAgICAgIHZlcnNpb25JZDoKICAgICAgICAgICAgICB0eXBlOiBzdHJpbmcKICAgICAgICAgICAgICBwYXR0ZXJuOiBeW0EtWmEtejAtOV8tXXsxLDEyMH0kCiAgICAgICAgICAgIHNoYTI1NjoKICAgICAgICAgICAgICB0eXBlOiBzdHJpbmcKICAgICAgICAgICAgICBwYXR0ZXJuOiBeW2EtZjAtOV17NjR9JAogICAgICAgICAgcmVxdWlyZWQ6CiAgICAgICAgICAgIC0gYXJ0aWZhY3RJZAogICAgICAgICAgICAtIHZlcnNpb25JZAogICAgICAgICAgICAtIHNoYTI1NgogICAgICAgICAgYWRkaXRpb25hbFByb3BlcnRpZXM6IGZhbHNlCiAgICAgIHJlcXVpcmVkOgogICAgICAgIC0gY29tcGF0aWJpbGl0eQogICAgICAgIC0gZm9jYWxRdWVzdGlvbgogICAgICAgIC0gZGVjaXNpb25PYmplY3QKICAgICAgICAtIGhvcml6b25VbnRpbAogICAgICAgIC0gYmFzZWxpbmUKICAgICAgICAtIGF4ZXMKICAgICAgICAtIGluZGVwZW5kZW50QXhlcwogICAgICAgIC0gc3ludGhldGljT25seQogICAgICAgIC0gc291cmNlCiAgICAgIGFkZGl0aW9uYWxQcm9wZXJ0aWVzOiBmYWxzZQogICAgICAkc2NoZW1hOiBodHRwOi8vanNvbi1zY2hlbWEub3JnL2RyYWZ0LTA3L3NjaGVtYSMKICAgIG91dHB1dFNjaGVtYToKICAgICAgYW55T2Y6CiAgICAgICAgLSB0eXBlOiBvYmplY3QKICAgICAgICAgIHByb3BlcnRpZXM6CiAgICAgICAgICAgIG9rOgogICAgICAgICAgICAgIHR5cGU6IGJvb2xlYW4KICAgICAgICAgICAgICBjb25zdDogdHJ1ZQogICAgICAgICAgICBzY29wZToKICAgICAgICAgICAgICB0eXBlOiBzdHJpbmcKICAgICAgICAgICAgICBjb25zdDogdHdvLWF4aXMtcHJvdmlzaW9uYWwKICAgICAgICAgICAgbWV0aG9kOgogICAgICAgICAgICAgIHR5cGU6IHN0cmluZwogICAgICAgICAgICAgIGNvbnN0OiBheGVzLTJ4MgogICAgICAgICAgICBmb2NhbFF1ZXN0aW9uOgogICAgICAgICAgICAgIHR5cGU6IHN0cmluZwogICAgICAgICAgICAgIG1pbkxlbmd0aDogMQogICAgICAgICAgICAgIG1heExlbmd0aDogMTYwCiAgICAgICAgICAgIGRlY2lzaW9uT2JqZWN0OgogICAgICAgICAgICAgIHR5cGU6IHN0cmluZwogICAgICAgICAgICAgIG1pbkxlbmd0aDogMQogICAgICAgICAgICAgIG1heExlbmd0aDogMTYwCiAgICAgICAgICAgIGhvcml6b25VbnRpbDoKICAgICAgICAgICAgICB0eXBlOiBzdHJpbmcKICAgICAgICAgICAgICBwYXR0ZXJuOiBeMjBcZHsyfS1cZHsyfS1cZHsyfSQKICAgICAgICAgICAgc291cmNlOgogICAgICAgICAgICAgIHR5cGU6IG9iamVjdAogICAgICAgICAgICAgIHByb3BlcnRpZXM6CiAgICAgICAgICAgICAgICBhcnRpZmFjdElkOgogICAgICAgICAgICAgICAgICB0eXBlOiBzdHJpbmcKICAgICAgICAgICAgICAgICAgcGF0dGVybjogXltBLVphLXowLTlfLV17MSwxMjB9JAogICAgICAgICAgICAgICAgdmVyc2lvbklkOgogICAgICAgICAgICAgICAgICB0eXBlOiBzdHJpbmcKICAgICAgICAgICAgICAgICAgcGF0dGVybjogXltBLVphLXowLTlfLV17MSwxMjB9JAogICAgICAgICAgICAgICAgc2hhMjU2OgogICAgICAgICAgICAgICAgICB0eXBlOiBzdHJpbmcKICAgICAgICAgICAgICAgICAgcGF0dGVybjogXlthLWYwLTldezY0fSQKICAgICAgICAgICAgICByZXF1aXJlZDoKICAgICAgICAgICAgICAgIC0gYXJ0aWZhY3RJZAogICAgICAgICAgICAgICAgLSB2ZXJzaW9uSWQKICAgICAgICAgICAgICAgIC0gc2hhMjU2CiAgICAgICAgICAgICAgYWRkaXRpb25hbFByb3BlcnRpZXM6IGZhbHNlCiAgICAgICAgICAgIHNjZW5hcmlvczoKICAgICAgICAgICAgICB0eXBlOiBhcnJheQogICAgICAgICAgICAgIGl0ZW1zOgogICAgICAgICAgICAgICAgdHlwZTogb2JqZWN0CiAgICAgICAgICAgICAgICBwcm9wZXJ0aWVzOgogICAgICAgICAgICAgICAgICBhc3NpZ25tZW50OgogICAgICAgICAgICAgICAgICAgIHR5cGU6IGFycmF5CiAgICAgICAgICAgICAgICAgICAgaXRlbXM6CiAgICAgICAgICAgICAgICAgICAgICB0eXBlOiBvYmplY3QKICAgICAgICAgICAgICAgICAgICAgIHByb3BlcnRpZXM6CiAgICAgICAgICAgICAgICAgICAgICAgIGRyaXZlcklkOgogICAgICAgICAgICAgICAgICAgICAgICAgIHR5cGU6IHN0cmluZwogICAgICAgICAgICAgICAgICAgICAgICAgIHBhdHRlcm46IF5bQS1aYS16MC05Xy1dezEsMTIwfSQKICAgICAgICAgICAgICAgICAgICAgICAgdmFsdWVJZDoKICAgICAgICAgICAgICAgICAgICAgICAgICB0eXBlOiBzdHJpbmcKICAgICAgICAgICAgICAgICAgICAgICAgICBwYXR0ZXJuOiBeW0EtWmEtejAtOV8tXXsxLDEyMH0kCiAgICAgICAgICAgICAgICAgICAgICByZXF1aXJlZDoKICAgICAgICAgICAgICAgICAgICAgICAgLSBkcml2ZXJJZAogICAgICAgICAgICAgICAgICAgICAgICAtIHZhbHVlSWQKICAgICAgICAgICAgICAgICAgICAgIGFkZGl0aW9uYWxQcm9wZXJ0aWVzOiBmYWxzZQogICAgICAgICAgICAgICAgICAgIG1pbkl0ZW1zOiAyCiAgICAgICAgICAgICAgICAgICAgbWF4SXRlbXM6IDIKICAgICAgICAgICAgICAgICAgbWV0cmljOgogICAgICAgICAgICAgICAgICAgIHR5cGU6IG9iamVjdAogICAgICAgICAgICAgICAgICAgIHByb3BlcnRpZXM6CiAgICAgICAgICAgICAgICAgICAgICBtZXRyaWNJZDoKICAgICAgICAgICAgICAgICAgICAgICAgdHlwZTogc3RyaW5nCiAgICAgICAgICAgICAgICAgICAgICAgIHBhdHRlcm46IF5bQS1aYS16MC05Xy1dezEsMTIwfSQKICAgICAgICAgICAgICAgICAgICAgIHVuaXQ6CiAgICAgICAgICAgICAgICAgICAgICAgIHR5cGU6IHN0cmluZwogICAgICAgICAgICAgICAgICAgICAgICBtaW5MZW5ndGg6IDEKICAgICAgICAgICAgICAgICAgICAgICAgbWF4TGVuZ3RoOiAxNjAKICAgICAgICAgICAgICAgICAgICAgIGJhc2VsaW5lOgogICAgICAgICAgICAgICAgICAgICAgICB0eXBlOiBpbnRlZ2VyCiAgICAgICAgICAgICAgICAgICAgICAgIG1pbmltdW06IC0xMDAwMDAwMDAwCiAgICAgICAgICAgICAgICAgICAgICAgIG1heGltdW06IDEwMDAwMDAwMDAKICAgICAgICAgICAgICAgICAgICAgIGRlbHRhczoKICAgICAgICAgICAgICAgICAgICAgICAgdHlwZTogYXJyYXkKICAgICAgICAgICAgICAgICAgICAgICAgaXRlbXM6CiAgICAgICAgICAgICAgICAgICAgICAgICAgdHlwZTogaW50ZWdlcgogICAgICAgICAgICAgICAgICAgICAgICAgIG1pbmltdW06IC0xMDAwMDAwMDAwCiAgICAgICAgICAgICAgICAgICAgICAgICAgbWF4aW11bTogMTAwMDAwMDAwMAogICAgICAgICAgICAgICAgICAgICAgICBtaW5JdGVtczogMgogICAgICAgICAgICAgICAgICAgICAgICBtYXhJdGVtczogMgogICAgICAgICAgICAgICAgICAgICAgcmVzdWx0OgogICAgICAgICAgICAgICAgICAgICAgICB0eXBlOiBpbnRlZ2VyCiAgICAgICAgICAgICAgICAgICAgcmVxdWlyZWQ6CiAgICAgICAgICAgICAgICAgICAgICAtIG1ldHJpY0lkCiAgICAgICAgICAgICAgICAgICAgICAtIHVuaXQKICAgICAgICAgICAgICAgICAgICAgIC0gYmFzZWxpbmUKICAgICAgICAgICAgICAgICAgICAgIC0gZGVsdGFzCiAgICAgICAgICAgICAgICAgICAgICAtIHJlc3VsdAogICAgICAgICAgICAgICAgICAgIGFkZGl0aW9uYWxQcm9wZXJ0aWVzOiBmYWxzZQogICAgICAgICAgICAgICAgICBzaWducG9zdHM6CiAgICAgICAgICAgICAgICAgICAgdHlwZTogYXJyYXkKICAgICAgICAgICAgICAgICAgICBpdGVtczoKICAgICAgICAgICAgICAgICAgICAgIHR5cGU6IG9iamVjdAogICAgICAgICAgICAgICAgICAgICAgcHJvcGVydGllczoKICAgICAgICAgICAgICAgICAgICAgICAgc2lnbmFsOgogICAgICAgICAgICAgICAgICAgICAgICAgIHR5cGU6IHN0cmluZwogICAgICAgICAgICAgICAgICAgICAgICAgIG1pbkxlbmd0aDogMQogICAgICAgICAgICAgICAgICAgICAgICAgIG1heExlbmd0aDogMTYwCiAgICAgICAgICAgICAgICAgICAgICAgIHRocmVzaG9sZDoKICAgICAgICAgICAgICAgICAgICAgICAgICB0eXBlOiBzdHJpbmcKICAgICAgICAgICAgICAgICAgICAgICAgICBtaW5MZW5ndGg6IDEKICAgICAgICAgICAgICAgICAgICAgICAgICBtYXhMZW5ndGg6IDE2MAogICAgICAgICAgICAgICAgICAgICAgICBvYnNlcnZlVmlhOgogICAgICAgICAgICAgICAgICAgICAgICAgIHR5cGU6IHN0cmluZwogICAgICAgICAgICAgICAgICAgICAgICAgIG1pbkxlbmd0aDogMQogICAgICAgICAgICAgICAgICAgICAgICAgIG1heExlbmd0aDogMTYwCiAgICAgICAgICAgICAgICAgICAgICByZXF1aXJlZDoKICAgICAgICAgICAgICAgICAgICAgICAgLSBzaWduYWwKICAgICAgICAgICAgICAgICAgICAgICAgLSB0aHJlc2hvbGQKICAgICAgICAgICAgICAgICAgICAgICAgLSBvYnNlcnZlVmlhCiAgICAgICAgICAgICAgICAgICAgICBhZGRpdGlvbmFsUHJvcGVydGllczogZmFsc2UKICAgICAgICAgICAgICAgICAgICBtaW5JdGVtczogMgogICAgICAgICAgICAgICAgICAgIG1heEl0ZW1zOiAyCiAgICAgICAgICAgICAgICAgIGlzRG93bnNpZGU6CiAgICAgICAgICAgICAgICAgICAgdHlwZTogYm9vbGVhbgogICAgICAgICAgICAgICAgICBwcm9iYWJpbGl0eToKICAgICAgICAgICAgICAgICAgICB0eXBlOiAibnVsbCIKICAgICAgICAgICAgICAgIHJlcXVpcmVkOgogICAgICAgICAgICAgICAgICAtIGFzc2lnbm1lbnQKICAgICAgICAgICAgICAgICAgLSBtZXRyaWMKICAgICAgICAgICAgICAgICAgLSBzaWducG9zdHMKICAgICAgICAgICAgICAgICAgLSBpc0Rvd25zaWRlCiAgICAgICAgICAgICAgICAgIC0gcHJvYmFiaWxpdHkKICAgICAgICAgICAgICAgIGFkZGl0aW9uYWxQcm9wZXJ0aWVzOiBmYWxzZQogICAgICAgICAgICAgIG1pbkl0ZW1zOiA0CiAgICAgICAgICAgICAgbWF4SXRlbXM6IDQKICAgICAgICAgICAgd2FybmluZ3M6CiAgICAgICAgICAgICAgdHlwZTogYXJyYXkKICAgICAgICAgICAgICBpdGVtczoKICAgICAgICAgICAgICAgIHR5cGU6IHN0cmluZwogICAgICAgICAgICAgICAgZW51bToKICAgICAgICAgICAgICAgICAgLSBXX05PX0RPV05TSURFCiAgICAgICAgICAgICAgICAgIC0gV19QUk9CQUJJTElUWV9PTUlUVEVECiAgICAgICAgICAgICAgbWluSXRlbXM6IDEKICAgICAgICAgICAgICBtYXhJdGVtczogMgogICAgICAgICAgcmVxdWlyZWQ6CiAgICAgICAgICAgIC0gb2sKICAgICAgICAgICAgLSBzY29wZQogICAgICAgICAgICAtIG1ldGhvZAogICAgICAgICAgICAtIGZvY2FsUXVlc3Rpb24KICAgICAgICAgICAgLSBkZWNpc2lvbk9iamVjdAogICAgICAgICAgICAtIGhvcml6b25VbnRpbAogICAgICAgICAgICAtIHNvdXJjZQogICAgICAgICAgICAtIHNjZW5hcmlvcwogICAgICAgICAgICAtIHdhcm5pbmdzCiAgICAgICAgICBhZGRpdGlvbmFsUHJvcGVydGllczogZmFsc2UKICAgICAgICAtIHR5cGU6IG9iamVjdAogICAgICAgICAgcHJvcGVydGllczoKICAgICAgICAgICAgb2s6CiAgICAgICAgICAgICAgdHlwZTogYm9vbGVhbgogICAgICAgICAgICAgIGNvbnN0OiBmYWxzZQogICAgICAgICAgICBlcnJvcjoKICAgICAgICAgICAgICB0eXBlOiBvYmplY3QKICAgICAgICAgICAgICBwcm9wZXJ0aWVzOgogICAgICAgICAgICAgICAgY29kZToKICAgICAgICAgICAgICAgICAgdHlwZTogc3RyaW5nCiAgICAgICAgICAgICAgICAgIGVudW06CiAgICAgICAgICAgICAgICAgICAgLSBFX0lOVkFMSURfSU5QVVQKICAgICAgICAgICAgICAgICAgICAtIEVfQVhFU19OT1RfSU5ERVBFTkRFTlQKICAgICAgICAgICAgICAgICAgICAtIEVfSU5TVUZGSUNJRU5UX1VOQ0VSVEFJTlRZCiAgICAgICAgICAgICAgcmVxdWlyZWQ6CiAgICAgICAgICAgICAgICAtIGNvZGUKICAgICAgICAgICAgICBhZGRpdGlvbmFsUHJvcGVydGllczogZmFsc2UKICAgICAgICAgIHJlcXVpcmVkOgogICAgICAgICAgICAtIG9rCiAgICAgICAgICAgIC0gZXJyb3IKICAgICAgICAgIGFkZGl0aW9uYWxQcm9wZXJ0aWVzOiBmYWxzZQogICAgICAkc2NoZW1hOiBodHRwOi8vanNvbi1zY2hlbWEub3JnL2RyYWZ0LTA3L3NjaGVtYSMKLS0tCgojIFMwMTMgYm91bmRlZCB0d28tYXhpcyBzY2VuYXJpbyBjYW5kaWRhdGUKCkNhbGwgc2NlbmFyaW9zKGlucHV0KSBpbiBzY3JpcHRzL3NjZW5hcmlvcy5janMgZm9yIG9uZSBzeW50aGV0aWMgYmFzZWxpbmUgYW5kIHR3byBleHBsaWNpdCBoeXBvdGhldGljYWwgYXhlcy4KCkNvbXB1dGUgZm91ciBhZGRpdGl2ZSBzZW5zaXRpdml0eSBjYXNlcyB1c2luZyB0aGUgc3VwcGxpZWQgZGVsdGFzIGFuZCBwcmVzZXJ2ZSBleGFjdCBzaWducG9zdHMgYW5kIHNvdXJjZSBjb29yZGluYXRlcy4KCk5vIHByb2JhYmlsaXRpZXMsIHJlY29tbWVuZGF0aW9uLCBmb3JlY2FzdCwgb3IgaW5kZXBlbmRlbnQgdmVyaWZpY2F0aW9uIG9mIHRoZSBzb3VyY2UgYXNzdW1wdGlvbnMuCg=="
+        },
+        {
+          "path": "scripts/scenarios.cjs",
+          "mediaType": "application/octet-stream",
+          "digest": "413b7701fe52bdc0c3933dd1d3d939dafad275c3fec55b403a996846fd2720a0",
+          "contentBase64": "InVzZSBzdHJpY3QiOwoKY29uc3QgaXNEYXRlID0gdmFsdWUgPT4gewogIGNvbnN0IHRpbWVzdGFtcCA9IERhdGUucGFyc2UodmFsdWUgKyAiVDAwOjAwOjAwWiIpOwogIHJldHVybiBOdW1iZXIuaXNGaW5pdGUodGltZXN0YW1wKSAmJiBuZXcgRGF0ZSh0aW1lc3RhbXApLnRvSVNPU3RyaW5nKCkuc2xpY2UoMCwgMTApID09PSB2YWx1ZTsKfTsKY29uc3QgZmFpbCA9IGNvZGUgPT4gKHsgb2s6IGZhbHNlLCBlcnJvcjogeyBjb2RlIH0gfSk7CgpmdW5jdGlvbiBzY2VuYXJpb3MoaW5wdXQpIHsKICBjb25zdCB7IGJhc2VsaW5lLCBheGVzLCBob3Jpem9uVW50aWwgfSA9IGlucHV0OwogIGlmIChpbnB1dC5zeW50aGV0aWNPbmx5ICE9PSB0cnVlIHx8ICFpc0RhdGUoaG9yaXpvblVudGlsKSB8fCAhaXNEYXRlKGJhc2VsaW5lLmFzT2YpIHx8CiAgICAgIGhvcml6b25VbnRpbCA8PSBiYXNlbGluZS5hc09mIHx8IGF4ZXMubGVuZ3RoICE9PSAyIHx8IGF4ZXNbMF0uZHJpdmVySWQgPT09IGF4ZXNbMV0uZHJpdmVySWQgfHwKICAgICAgYXhlcy5zb21lKGF4aXMgPT4gYXhpcy52YWx1ZXMubGVuZ3RoICE9PSAyIHx8IGF4aXMudmFsdWVzWzBdLnZhbHVlSWQgPT09IGF4aXMudmFsdWVzWzFdLnZhbHVlSWQpKSB7CiAgICByZXR1cm4gZmFpbCgiRV9JTlZBTElEX0lOUFVUIik7CiAgfQogIGlmIChpbnB1dC5pbmRlcGVuZGVudEF4ZXMgIT09IHRydWUpIHJldHVybiBmYWlsKCJFX0FYRVNfTk9UX0lOREVQRU5ERU5UIik7CiAgaWYgKGF4ZXMuc29tZShheGlzID0+IGF4aXMuaW1wYWN0IDwgMyB8fCBheGlzLnVuY2VydGFpbnR5IDwgMykpIHJldHVybiBmYWlsKCJFX0lOU1VGRklDSUVOVF9VTkNFUlRBSU5UWSIpOwoKICBjb25zdCBvdXRwdXQgPSBheGVzWzBdLnZhbHVlcy5mbGF0TWFwKGxlZnQgPT4gYXhlc1sxXS52YWx1ZXMubWFwKHJpZ2h0ID0+IHsKICAgIGNvbnN0IHJlc3VsdCA9IGJhc2VsaW5lLnZhbHVlICsgbGVmdC5kZWx0YSArIHJpZ2h0LmRlbHRhOwogICAgcmV0dXJuIHsKICAgICAgYXNzaWdubWVudDogW3sgZHJpdmVySWQ6IGF4ZXNbMF0uZHJpdmVySWQsIHZhbHVlSWQ6IGxlZnQudmFsdWVJZCB9LCB7IGRyaXZlcklkOiBheGVzWzFdLmRyaXZlcklkLCB2YWx1ZUlkOiByaWdodC52YWx1ZUlkIH1dLAogICAgICBtZXRyaWM6IHsgbWV0cmljSWQ6IGJhc2VsaW5lLm1ldHJpY0lkLCB1bml0OiBiYXNlbGluZS51bml0LCBiYXNlbGluZTogYmFzZWxpbmUudmFsdWUsIGRlbHRhczogW2xlZnQuZGVsdGEsIHJpZ2h0LmRlbHRhXSwgcmVzdWx0IH0sCiAgICAgIHNpZ25wb3N0czogW2xlZnQuc2lnbnBvc3QsIHJpZ2h0LnNpZ25wb3N0XSwKICAgICAgaXNEb3duc2lkZTogYmFzZWxpbmUuZGlyZWN0aW9uID09PSAiaGlnaGVyLWJldHRlciIgPyByZXN1bHQgPCBiYXNlbGluZS52YWx1ZSA6IHJlc3VsdCA+IGJhc2VsaW5lLnZhbHVlLAogICAgICBwcm9iYWJpbGl0eTogbnVsbCwKICAgIH07CiAgfSkpOwogIGNvbnN0IHdhcm5pbmdzID0gWyJXX1BST0JBQklMSVRZX09NSVRURUQiXTsKICBpZiAoIW91dHB1dC5zb21lKHNjZW5hcmlvID0+IHNjZW5hcmlvLmlzRG93bnNpZGUpKSB3YXJuaW5ncy5wdXNoKCJXX05PX0RPV05TSURFIik7CiAgcmV0dXJuIHsKICAgIG9rOiB0cnVlLCBzY29wZTogInR3by1heGlzLXByb3Zpc2lvbmFsIiwgbWV0aG9kOiAiYXhlcy0yeDIiLCBmb2NhbFF1ZXN0aW9uOiBpbnB1dC5mb2NhbFF1ZXN0aW9uLAogICAgZGVjaXNpb25PYmplY3Q6IGlucHV0LmRlY2lzaW9uT2JqZWN0LCBob3Jpem9uVW50aWwsIHNvdXJjZTogaW5wdXQuc291cmNlLCBzY2VuYXJpb3M6IG91dHB1dCwgd2FybmluZ3MsCiAgfTsKfQoKbW9kdWxlLmV4cG9ydHMgPSB7IHNjZW5hcmlvcyB9Owo="
+        }
+      ]
+    }
+  ],
+  "packDigest": "e57a3fe18d6b0915b18495cc4aaa5991fce35e9df43db622453c64b59291ed4a"
+}
