@@ -1,0 +1,50 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "f7515be4a4181c66649cd38630efe0368cf860666a561d82523d9697e0f3d57d",
+  "output": {
+    "scope": "dashboard-design-draft",
+    "intent": "Review weekly volume and freshness",
+    "reviewStatus": "needs-resolution",
+    "requiresHumanReview": true,
+    "widgets": [
+      {
+        "widgetId": "absent",
+        "title": "Weekly case count",
+        "view": "trend",
+        "displayGrain": "week",
+        "expectedUnit": "cases",
+        "metric": null,
+        "maxAgeMinutes": null,
+        "requiredAccess": "project-read",
+        "blockers": [
+          "missing-metric-definition",
+          "missing-freshness-policy"
+        ]
+      },
+      {
+        "widgetId": "mismatch",
+        "title": "Weekly case count",
+        "view": "trend",
+        "displayGrain": "day",
+        "expectedUnit": "dollars",
+        "metric": {
+          "coordinate": {
+            "metricId": "weekly-cases",
+            "version": "1.0.0"
+          },
+          "versionId": "v1",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "unit": "cases",
+          "grain": "week"
+        },
+        "maxAgeMinutes": 120,
+        "requiredAccess": "project-read",
+        "blockers": [
+          "grain-mismatch",
+          "unit-mismatch"
+        ]
+      }
+    ]
+  },
+  "sha256": "0acead5459999ccc005cd20f2e73e606465a6596e95178125dcfadec96fcf8e3"
+}

@@ -1,0 +1,57 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "f7515be4a4181c66649cd38630efe0368cf860666a561d82523d9697e0f3d57d",
+  "output": {
+    "scope": "dashboard-design-draft",
+    "intent": "Review weekly volume and freshness",
+    "reviewStatus": "needs-resolution",
+    "requiresHumanReview": true,
+    "widgets": [
+      {
+        "widgetId": "first",
+        "title": "Weekly case count",
+        "view": "trend",
+        "displayGrain": "week",
+        "expectedUnit": "cases",
+        "metric": {
+          "coordinate": {
+            "metricId": "weekly-cases",
+            "version": "1.0.0"
+          },
+          "versionId": "v1",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "unit": "cases",
+          "grain": "week"
+        },
+        "maxAgeMinutes": 120,
+        "requiredAccess": "project-read",
+        "blockers": [
+          "mixed-metric-versions"
+        ]
+      },
+      {
+        "widgetId": "second",
+        "title": "Weekly case count",
+        "view": "trend",
+        "displayGrain": "week",
+        "expectedUnit": "cases",
+        "metric": {
+          "coordinate": {
+            "metricId": "weekly-cases",
+            "version": "1.0.0"
+          },
+          "versionId": "v1",
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "unit": "cases",
+          "grain": "week"
+        },
+        "maxAgeMinutes": 120,
+        "requiredAccess": "project-read",
+        "blockers": [
+          "mixed-metric-versions"
+        ]
+      }
+    ]
+  },
+  "sha256": "6dc62ff90131e80a1ee88c3ce03d8c3b4678d648ca2af311a759760d247c0aa3"
+}
