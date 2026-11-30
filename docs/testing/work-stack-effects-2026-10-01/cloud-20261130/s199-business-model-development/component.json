@@ -1,0 +1,244 @@
+{
+  "stableId": "S199",
+  "version": "1.0.1",
+  "versionDigest": "sha256:f42030a8935db3ea7126a8bdecf51dfc5d752f918f0fa198f7e829b663c4b6ea",
+  "scope": "local structured synthetic canvas",
+  "independentReview": false,
+  "formalGateDecision": null,
+  "records": [
+    {
+      "id": "stated-with-unmapped-reference",
+      "exitCode": 0,
+      "output": {
+        "ok": true,
+        "mode": "decompose",
+        "status": "provisional",
+        "sensitivity": "exec-confidential",
+        "subject": {
+          "name": "Synthetic venture",
+          "kind": "proposed-venture"
+        },
+        "canvas": [
+          {
+            "element": "customer-segments",
+            "entries": [
+              {
+                "evidenceState": "stated",
+                "statement": "Independent studios",
+                "sourceRef": "notes"
+              }
+            ]
+          },
+          {
+            "element": "value-propositions",
+            "entries": [
+              {
+                "evidenceState": "missing",
+                "statement": null
+              }
+            ]
+          },
+          {
+            "element": "channels",
+            "entries": [
+              {
+                "evidenceState": "stated",
+                "statement": "Self-serve trial"
+              }
+            ]
+          },
+          {
+            "element": "customer-relationships",
+            "entries": [
+              {
+                "evidenceState": "missing",
+                "statement": null
+              }
+            ]
+          },
+          {
+            "element": "revenue-streams",
+            "entries": [
+              {
+                "evidenceState": "missing",
+                "statement": null
+              }
+            ]
+          },
+          {
+            "element": "key-resources",
+            "entries": [
+              {
+                "evidenceState": "missing",
+                "statement": null
+              }
+            ]
+          },
+          {
+            "element": "key-activities",
+            "entries": [
+              {
+                "evidenceState": "missing",
+                "statement": null
+              }
+            ]
+          },
+          {
+            "element": "key-partners",
+            "entries": [
+              {
+                "evidenceState": "missing",
+                "statement": null
+              }
+            ]
+          },
+          {
+            "element": "cost-structure",
+            "entries": [
+              {
+                "evidenceState": "missing",
+                "statement": null
+              }
+            ]
+          }
+        ],
+        "unmappedSourceRefs": [
+          "unused"
+        ],
+        "limitations": [
+          "source-claims-unverified",
+          "unit-economics-not-evaluated"
+        ]
+      }
+    },
+    {
+      "id": "different-business-structure",
+      "exitCode": 0,
+      "output": {
+        "ok": true,
+        "mode": "decompose",
+        "status": "provisional",
+        "sensitivity": "exec-confidential",
+        "subject": {
+          "name": "Synthetic venture",
+          "kind": "proposed-venture"
+        },
+        "canvas": [
+          {
+            "element": "customer-segments",
+            "entries": [
+              {
+                "evidenceState": "missing",
+                "statement": null
+              }
+            ]
+          },
+          {
+            "element": "value-propositions",
+            "entries": [
+              {
+                "evidenceState": "missing",
+                "statement": null
+              }
+            ]
+          },
+          {
+            "element": "channels",
+            "entries": [
+              {
+                "evidenceState": "missing",
+                "statement": null
+              }
+            ]
+          },
+          {
+            "element": "customer-relationships",
+            "entries": [
+              {
+                "evidenceState": "missing",
+                "statement": null
+              }
+            ]
+          },
+          {
+            "element": "revenue-streams",
+            "entries": [
+              {
+                "evidenceState": "missing",
+                "statement": null
+              }
+            ]
+          },
+          {
+            "element": "key-resources",
+            "entries": [
+              {
+                "evidenceState": "missing",
+                "statement": null
+              }
+            ]
+          },
+          {
+            "element": "key-activities",
+            "entries": [
+              {
+                "evidenceState": "missing",
+                "statement": null
+              }
+            ]
+          },
+          {
+            "element": "key-partners",
+            "entries": [
+              {
+                "evidenceState": "stated",
+                "statement": "Independent service teams"
+              }
+            ]
+          },
+          {
+            "element": "cost-structure",
+            "entries": [
+              {
+                "evidenceState": "missing",
+                "statement": null
+              }
+            ]
+          }
+        ],
+        "unmappedSourceRefs": [
+          "notes",
+          "unused"
+        ],
+        "limitations": [
+          "source-claims-unverified",
+          "unit-economics-not-evaluated"
+        ]
+      }
+    },
+    {
+      "id": "unknown-reference",
+      "exitCode": 0,
+      "output": {
+        "ok": false,
+        "error": "BMODEL_INPUT_INVALID"
+      }
+    },
+    {
+      "id": "duplicate-reference",
+      "exitCode": 0,
+      "output": {
+        "ok": false,
+        "error": "BMODEL_INPUT_INVALID"
+      }
+    },
+    {
+      "id": "unsupported-financial-input",
+      "exitCode": 0,
+      "output": {
+        "ok": false,
+        "error": "BMODEL_INPUT_INVALID"
+      }
+    }
+  ]
+}
