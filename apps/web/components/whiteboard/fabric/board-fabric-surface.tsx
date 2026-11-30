@@ -674,6 +674,7 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
     if (!host || !element) return;
     const registry = registryRef.current;
     const rendered = renderedRef.current;
+    const scenes = objectSceneJsonRef.current;
     let disposed = false;
     const canvas = new Canvas(element, { ...BOARD_FABRIC_VISUAL.marquee, selection: !stateRef.current.readOnly, preserveObjectStacking: true, uniformScaling: true, fireMiddleClick: true, fireRightClick: true, stopContextMenu: true });
     canvasRef.current = canvas;
@@ -1390,7 +1391,7 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
       canvasRef.current = null;
       registry.clear();
       rendered.clear();
-      objectSceneJsonRef.current.clear();
+      scenes.clear();
       delete host.dataset.objectScenes;
       stackingOrderRef.current = [];
       if (renderFrameRef.current !== null) cancelAnimationFrame(renderFrameRef.current);
