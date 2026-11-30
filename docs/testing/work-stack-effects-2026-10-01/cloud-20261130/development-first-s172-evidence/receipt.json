@@ -1,0 +1,33 @@
+{
+  "subject": "0.2.0",
+  "output": {
+    "scope": "synthetic-linked-evidence-gap",
+    "projectId": "synthetic-story",
+    "upstream": {
+      "S171": {
+        "trialRunId": "review-trial",
+        "versionId": "pinned-s171",
+        "sha256": "6d2eb84650df714a703bd6af0d19c914dbd86fc112b77e145b6dbf3227bd2ee5"
+      },
+      "S063": {
+        "trialRunId": "synthesis-trial",
+        "versionId": "pinned-s063",
+        "sha256": "b2b84d082aeba4e5abf3b2c4ebca096930bffee09017ba6686ddaf290aae4e53"
+      }
+    },
+    "unansweredQuestionIds": [
+      "weekly"
+    ],
+    "locale": "en-US",
+    "mode": "evidence-readout",
+    "governingMessage": {
+      "text": "The current evidence is insufficient to support a conclusion.",
+      "messageKind": "no-conclusion",
+      "assertionStrength": "hypothesis"
+    },
+    "beats": [],
+    "rendered": "The current evidence is insufficient to support a conclusion.\nThe unresolved questions still require human review.",
+    "requiresHumanReview": true
+  },
+  "sha256": "d141ca156aaccfb966974dea1a8d8f621b55ab2c0a0782daebb37209dd39ed8b"
+}

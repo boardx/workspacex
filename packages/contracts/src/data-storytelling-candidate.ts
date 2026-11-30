@@ -45,3 +45,31 @@ export const DataStorytellingOutput = z.object({
   rendered: z.string(),
   requiresHumanReview: z.literal(true),
 }).strict();
+
+const id = z.string().regex(/^[A-Za-z0-9_-]{1,160}$/);
+const linkedReceipt = z.object({
+  trialRunId: id, versionId: id, sha256: z.string().regex(/^[a-f0-9]{64}$/),
+}).strict();
+
+export const DataStoryEvidenceRequest = DataStorytellingInput.pick({ question: true, audience: true, locale: true, format: true }).extend({
+  compatibility: z.literal("S172-current-evidence-gap-v1"),
+  projectId: id,
+  review: linkedReceipt,
+  synthesis: linkedReceipt,
+});
+
+export const EvidenceGapStoryInput = DataStorytellingInput.pick({ question: true, audience: true, locale: true, format: true }).extend({
+  scope: z.literal("synthetic-linked-evidence-gap"),
+  projectId: id,
+  upstream: z.object({ S171: linkedReceipt, S063: linkedReceipt }).strict(),
+  unansweredQuestionIds: z.array(id).min(1).max(8),
+});
+export const EvidenceGapStoryOutput = EvidenceGapStoryInput.pick({
+  scope: true, projectId: true, upstream: true, unansweredQuestionIds: true, locale: true,
+}).extend({
+  mode: z.literal("evidence-readout"),
+  governingMessage: DataStorytellingOutput.shape.governingMessage,
+  beats: z.array(z.never()).max(0),
+  rendered: z.string(),
+  requiresHumanReview: z.literal(true),
+});

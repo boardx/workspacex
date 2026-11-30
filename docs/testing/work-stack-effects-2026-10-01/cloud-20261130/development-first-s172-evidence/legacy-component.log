@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: retains exact figures and sources, while limiting ad-hoc evidence to preliminary observations
+ok 1 - retains exact figures and sources, while limiting ad-hoc evidence to preliminary observations
+  ---
+  duration_ms: 43.527764
+  type: 'test'
+  ...
+# Subtest: reports unknown value, missing ratios and time-budget omissions independently
+ok 2 - reports unknown value, missing ratios and time-budget omissions independently
+  ---
+  duration_ms: 46.36287
+  type: 'test'
+  ...
+# Subtest: keeps Chinese caveat and emits no numeric claim when everything is missing
+ok 3 - keeps Chinese caveat and emits no numeric claim when everything is missing
+  ---
+  duration_ms: 29.258225
+  type: 'test'
+  ...
+# Subtest: rejects duplicate result identities before output
+ok 4 - rejects duplicate result identities before output
+  ---
+  duration_ms: 33.392459
+  type: 'test'
+  ...
+# Subtest: machine contract rejects external audience and caller asserted approval or causal inference
+ok 5 - machine contract rejects external audience and caller asserted approval or causal inference
+  ---
+  duration_ms: 1.056978
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 653.131229

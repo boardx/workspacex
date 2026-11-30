@@ -1,0 +1,141 @@
+import { deepStrictEqual, equal, ok } from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFile, writeFile } from "node:fs/promises";
+import { test } from "node:test";
+import { EvidenceGapStoryOutput } from "@repo/contracts/data-storytelling-candidate";
+import { executeScript } from "../../../skill-sandbox/src/execute-script";
+import { toOrgId } from "../../src/domain/org-id";
+import { verifySkillStarterPack } from "../../src/domain/skill/starter-pack";
+import { evidenceReviewTrialScript, prepareEvidenceReviewTrial } from "../../src/application/skill/prepare-evidence-review-trial";
+import { prepareSynthesisGapTrial, synthesisGapTrialScript } from "../../src/application/skill/prepare-synthesis-gap-trial";
+import {
+  dataStoryEvidenceTrialScript, isExactDataStoryEvidenceCandidate, prepareDataStoryEvidenceTrial,
+} from "../../src/application/skill/prepare-data-story-evidence-trial";
+import type { TrialRunRow } from "../../src/application/skill/trial-run-async-ports";
+
+const orgId = toOrgId("synthetic-org");
+const userId = "synthetic-member";
+const actor = { orgId, userId };
+const projectId = "synthetic-story";
+const sha = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+
+async function load(packId: string, packVersion: string, versionId: string) {
+  const path = new URL(`../../../../skills/starter-packs/${packId}/${packVersion}.json`, import.meta.url);
+  const pack = verifySkillStarterPack(JSON.parse(await readFile(path, "utf8")), { packId, packVersion });
+  const [skill] = pack.skills;
+  ok(skill);
+  const markdown = skill.files.find(file => file.path === "SKILL.md");
+  ok(markdown);
+  return {
+    versionId, stableName: skill.stableName, name: skill.name, content: Buffer.from(markdown.contentBase64, "base64").toString(),
+    package: { skillId: skill.stableName, versionId, files: skill.files },
+  };
+}
+
+const [reviewPin, synthesisPin, storyPin, legacy] = await Promise.all([
+  load("work-evidence-review", "0.1.0", "pinned-s171"),
+  load("work-research-synthesis", "0.1.0", "pinned-s063"),
+  load("work-data-storytelling", "0.2.0", "pinned-s172"),
+  load("work-data-storytelling", "0.1.0", "pinned-s172-legacy"),
+]);
+async function execute(skill: typeof storyPin, text: string) {
+  const script = text.split("\n").slice(1, -1).join("\n");
+  const run = await executeScript({
+    script, timeoutMs: 10_000,
+    inputFiles: skill.package.files.map(file => ({ name: file.path, contentBase64: file.contentBase64 })),
+  });
+  equal(run.exitCode, 0, run.stderr);
+  equal(run.files.length, 1);
+  return { name: run.files[0]!.name, bytes: Buffer.from(run.files[0]!.contentBase64, "base64") };
+}
+
+async function fixture() {
+  const quote = "metric=orders; scope=team; period=weekly; unit=items; value=18";
+  const source = { versionId: "weekly-v1", contentHash: sha(Buffer.from(quote)),
+    anchor: { kind: "utf8-byte-range", start: 0, end: Buffer.byteLength(quote) } };
+  const reviewInput = JSON.stringify({
+    compatibility: "S171-project-evidence-trial-v1", projectId, syntheticOnly: true,
+    claims: [{ claimId: "weekly", metric: "orders", scope: "team", period: "weekly", value: 18, unit: "items" }],
+    observations: [{ evidenceId: "weekly-capture", claimId: "weekly", quote, source }],
+  });
+  let current = true;
+  let allowed = true;
+  const rows = new Map<string, TrialRunRow>();
+  const objects = new Map<string, Uint8Array>();
+  const deps: Parameters<typeof prepareDataStoryEvidenceTrial>[0] = {
+    sources: { readCurrentBytes: async (org, user, project, ref) => {
+      if (!allowed || !current || org !== orgId || user !== userId || project !== projectId ||
+          ref.versionId !== source.versionId || ref.expectedSha256 !== source.contentHash) throw Error("denied");
+      return { bytes: Buffer.from(quote), metadata: {
+        versionId: source.versionId, contentHash: source.contentHash, artifactId: "weekly-artifact", sizeBytes: Buffer.byteLength(quote),
+      } };
+    } },
+    store: { findForActor: async query => query.orgId === orgId && query.actorId === userId ? rows.get(query.id) ?? null : null },
+    runs: { readPinnedSkills: async (org, pins) => org === orgId ? [reviewPin, synthesisPin].filter(pin => pins.includes(pin.versionId)) : [] },
+    objects: { get: async key => objects.get(key) ?? null },
+  };
+  const save = async (id: string, pin: typeof storyPin, sampleInput: string, script: string) => {
+    const { name, bytes } = await execute(pin, script);
+    const objectKey = `skill-trial-runs/${id}/${name}`;
+    rows.set(id, { id, actorId: userId, versionId: pin.versionId, sampleInput, status: "succeeded",
+      output: null, durationMs: null, tokens: null, failureCode: null, failureStderr: null, attempts: 1,
+      artifacts: [{ name, mime: "application/json", objectKey, sizeBytes: bytes.length }] });
+    objects.set(objectKey, bytes);
+    return { trialRunId: id, versionId: pin.versionId, sha256: sha(bytes) };
+  };
+  const reviewed = await prepareEvidenceReviewTrial(deps.sources, actor, reviewInput);
+  ok(reviewed);
+  const review = await save("review-trial", reviewPin, reviewInput, evidenceReviewTrialScript(reviewed));
+  const synthesisInput = JSON.stringify({
+    compatibility: "S063-saved-evidence-gap-v1", projectId,
+    reviewTrialRunId: review.trialRunId, reviewVersionId: review.versionId, expectedSha256: review.sha256,
+  });
+  const gap = await prepareSynthesisGapTrial(deps, actor, synthesisInput);
+  ok(gap);
+  const synthesis = await save("synthesis-trial", synthesisPin, synthesisInput, synthesisGapTrialScript(gap));
+  const request = { compatibility: "S172-current-evidence-gap-v1", projectId, review, synthesis,
+    question: "What are the synthetic weekly observations?", audience: { level: "manager", numeracy: "low", timeBudget: "60s" },
+    locale: "en-US", format: "narrative-md" };
+  return { deps, request, rollover: () => { current = false; }, revoke: () => { allowed = false; },
+    corrupt: () => { objects.get(rows.get(synthesis.trialRunId)!.artifacts[0]!.objectKey)![0] = 32; } };
+}
+
+test("uses actual packaged S171 and S063 outputs, then emits only conservative unresolved evidence", async () => {
+  equal(isExactDataStoryEvidenceCandidate(storyPin), true);
+  equal(isExactDataStoryEvidenceCandidate(legacy), false);
+  const { deps, request } = await fixture();
+  const prepared = await prepareDataStoryEvidenceTrial(deps, actor, JSON.stringify(request));
+  ok(prepared);
+  const result = await execute(storyPin, dataStoryEvidenceTrialScript(prepared));
+  const output = EvidenceGapStoryOutput.parse(JSON.parse(result.bytes.toString("utf8")));
+  equal(output.projectId, projectId);
+  equal(output.mode, "evidence-readout");
+  equal(output.governingMessage.messageKind, "no-conclusion");
+  deepStrictEqual(output.upstream, { S171: request.review, S063: request.synthesis });
+  deepStrictEqual(output.unansweredQuestionIds, ["weekly"]);
+  deepStrictEqual(output.beats, []);
+  equal(output.rendered.includes("18"), false);
+  equal(output.requiresHumanReview, true);
+  if (process.env.WORK_STACK_S172_EVIDENCE) await writeFile(process.env.WORK_STACK_S172_EVIDENCE,
+    JSON.stringify({ subject: "0.2.0", output, sha256: sha(result.bytes) }, null, 2) + "\n");
+});
+
+test("rejects wrong actor/project/pin/digest or an unrelated purported sibling receipt", async () => {
+  const { deps, request } = await fixture();
+  const prepare = (raw: unknown, by = actor) => prepareDataStoryEvidenceTrial(deps, by, JSON.stringify(raw));
+  equal(await prepare(request, { ...actor, userId: "other-member" }), null);
+  equal(await prepare({ ...request, projectId: "other-project" }), null);
+  equal(await prepare({ ...request, review: { ...request.review, trialRunId: "unrelated-trial" } }), null);
+  equal(await prepare({ ...request, review: { ...request.review, sha256: "0".repeat(64) } }), null);
+  equal(await prepare({ ...request, synthesis: { ...request.synthesis, versionId: "old-pin" } }), null);
+  equal(await prepare({ ...request, synthesis: request.review }), null);
+  equal(await prepare({ ...request, conclusions: ["not allowed"] }), null);
+});
+
+test("revalidates underlying source rollover, revocation and stored artifact bytes", async () => {
+  for (const invalidate of ["rollover", "revoke", "corrupt"] as const) {
+    const item = await fixture();
+    item[invalidate]();
+    equal(await prepareDataStoryEvidenceTrial(item.deps, actor, JSON.stringify(item.request)), null);
+  }
+});
