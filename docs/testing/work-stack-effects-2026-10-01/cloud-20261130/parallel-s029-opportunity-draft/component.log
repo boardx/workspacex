@@ -1,0 +1,10 @@
+
+ RUN  v2.1.9 /workspace/workspacex/packages/contracts
+
+ ✓ tests/opportunity-draft-candidate.test.ts (4 tests) 10ms
+
+ Test Files  1 passed (1)
+      Tests  4 passed (4)
+   Start at  12:26:23
+   Duration  294ms (transform 66ms, setup 0ms, collect 74ms, tests 10ms, environment 0ms, prepare 62ms)
+
