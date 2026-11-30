@@ -64,3 +64,22 @@ export const BoundMonthEndCloseOutput = MonthEndCloseOutput.extend({
   validation: z.literal("needs-evidence-or-resolution"),
   financeEvidence,
 });
+
+const bankSource = z.object({
+  artifactId: id, versionId: id, sha256: reconciliationReceipt.shape.sha256, anchor: id,
+}).strict();
+
+export const MonthEndBankEvidence = z.object({
+  check: z.literal("bank-reconciliation"), projectId: id, accountId: id, period, currency: z.enum(["USD", "CNY"]),
+  state: z.enum(["evidence-ready", "unknown", "open-exceptions"]),
+  deltaMinor: z.string().regex(/^(?:0|-?[1-9][0-9]{0,18})$/).nullable(),
+  sourceRefs: z.object({ bank: bankSource, ledger: bankSource }).strict(),
+  requiresHumanDecision: z.literal(true),
+}).strict();
+
+export const BankMonthEndCloseInput = BoundMonthEndCloseInput.extend({
+  bankEvidence: MonthEndBankEvidence.nullable(),
+});
+export const BankMonthEndCloseOutput = BoundMonthEndCloseOutput.extend({
+  bankEvidence: MonthEndBankEvidence.nullable(),
+});
