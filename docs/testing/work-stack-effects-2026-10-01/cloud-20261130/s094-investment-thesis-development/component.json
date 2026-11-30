@@ -1,0 +1,192 @@
+{
+  "stableId": "S094",
+  "version": "0.1.0",
+  "versionDigest": "sha256:16438ff6854eb236631852bd4186686fedec9ca4d44eac09c72930412e0e12cd",
+  "scope": "local synthetic hypothesis evidence worksheet",
+  "independentReview": false,
+  "formalGateDecision": null,
+  "records": [
+    {
+      "id": "conflict-and-stale",
+      "exitCode": 0,
+      "output": {
+        "ok": true,
+        "status": "draft-review-required",
+        "asOf": "2026-11-30",
+        "evidenceValidFrom": "2026-11-01",
+        "hypotheses": [
+          {
+            "id": "renewals",
+            "statement": "Renewal rate remains stable",
+            "state": "conflicting",
+            "supporting": [
+              "renewal-up"
+            ],
+            "contradicting": [
+              "renewal-down"
+            ],
+            "inconclusive": [],
+            "stale": []
+          },
+          {
+            "id": "adoption",
+            "statement": "Adoption expands",
+            "state": "insufficient-evidence",
+            "supporting": [],
+            "contradicting": [],
+            "inconclusive": [
+              "inconclusive"
+            ],
+            "stale": [
+              "old-adoption"
+            ]
+          }
+        ],
+        "evidence": [
+          {
+            "id": "renewal-up",
+            "hypothesisId": "renewals",
+            "sourceRef": "panel-a",
+            "date": "2026-11-01",
+            "relation": "supports"
+          },
+          {
+            "id": "renewal-down",
+            "hypothesisId": "renewals",
+            "sourceRef": "panel-b",
+            "date": "2026-11-30",
+            "relation": "contradicts"
+          },
+          {
+            "id": "old-adoption",
+            "hypothesisId": "adoption",
+            "sourceRef": "old-panel",
+            "date": "2026-10-30",
+            "relation": "supports"
+          },
+          {
+            "id": "inconclusive",
+            "hypothesisId": "adoption",
+            "sourceRef": "limited-panel",
+            "date": "2026-11-21",
+            "relation": "inconclusive"
+          }
+        ]
+      }
+    },
+    {
+      "id": "support-only",
+      "exitCode": 0,
+      "output": {
+        "ok": true,
+        "status": "draft-review-required",
+        "asOf": "2026-11-30",
+        "evidenceValidFrom": "2026-11-01",
+        "hypotheses": [
+          {
+            "id": "renewals",
+            "statement": "Renewal rate remains stable",
+            "state": "supporting-evidence-only",
+            "supporting": [
+              "renewal-up"
+            ],
+            "contradicting": [],
+            "inconclusive": [],
+            "stale": []
+          },
+          {
+            "id": "adoption",
+            "statement": "Adoption expands",
+            "state": "insufficient-evidence",
+            "supporting": [],
+            "contradicting": [],
+            "inconclusive": [],
+            "stale": []
+          }
+        ],
+        "evidence": [
+          {
+            "id": "renewal-up",
+            "hypothesisId": "renewals",
+            "sourceRef": "panel-a",
+            "date": "2026-11-01",
+            "relation": "supports"
+          }
+        ]
+      }
+    },
+    {
+      "id": "contradiction-only",
+      "exitCode": 0,
+      "output": {
+        "ok": true,
+        "status": "draft-review-required",
+        "asOf": "2026-11-30",
+        "evidenceValidFrom": "2026-11-01",
+        "hypotheses": [
+          {
+            "id": "renewals",
+            "statement": "Renewal rate remains stable",
+            "state": "contradictory-evidence-only",
+            "supporting": [],
+            "contradicting": [
+              "renewal-down"
+            ],
+            "inconclusive": [],
+            "stale": []
+          },
+          {
+            "id": "adoption",
+            "statement": "Adoption expands",
+            "state": "insufficient-evidence",
+            "supporting": [],
+            "contradicting": [],
+            "inconclusive": [],
+            "stale": []
+          }
+        ],
+        "evidence": [
+          {
+            "id": "renewal-down",
+            "hypothesisId": "renewals",
+            "sourceRef": "panel-b",
+            "date": "2026-11-30",
+            "relation": "contradicts"
+          }
+        ]
+      }
+    },
+    {
+      "id": "future-evidence",
+      "exitCode": 0,
+      "output": {
+        "ok": false,
+        "error": "S094_INPUT_INVALID"
+      }
+    },
+    {
+      "id": "wrong-overlay",
+      "exitCode": 0,
+      "output": {
+        "ok": false,
+        "error": "S094_INPUT_INVALID"
+      }
+    },
+    {
+      "id": "orphan-evidence",
+      "exitCode": 0,
+      "output": {
+        "ok": false,
+        "error": "S094_INPUT_INVALID"
+      }
+    },
+    {
+      "id": "duplicate-evidence",
+      "exitCode": 0,
+      "output": {
+        "ok": false,
+        "error": "S094_INPUT_INVALID"
+      }
+    }
+  ]
+}
