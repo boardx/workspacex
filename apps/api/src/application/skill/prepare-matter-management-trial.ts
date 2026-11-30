@@ -1,10 +1,13 @@
-import { MatterManagementCandidateInput } from "@repo/contracts/matter-management-candidate";
+import { isDeepStrictEqual } from "node:util";
+import { MatterManagementCandidateInput, MatterManagementCandidateOutput } from "@repo/contracts/matter-management-candidate";
 import { z } from "zod";
 import { computeContentHash, versionContentHash } from "../../domain/artifact/content-hash";
 import type { OrgId } from "../../domain/org-id";
 import { workSkillSourceContentDigest } from "../../domain/skill/work-skill-content-digest";
 import type { PinnedSkillContent } from "../agent-run/ports";
 import type { CurrentProjectSourceBytes } from "../work-content/project-source-reader";
+
+import { resolveSyntheticTrialActor, type SyntheticTrialProject } from "./synthetic-trial-project";
 
 const candidateDigest = "2ac5c21ea839f74ee3b699fa413cb00619e01ec1f8f20d5488e257365c1f1635";
 const ref = MatterManagementCandidateInput.shape.checklist.shape.source.extend({ artifactId: z.string().min(1).max(80) });
@@ -81,5 +84,93 @@ export async function prepareSyntheticMatterManagementTrial(
     });
   } catch {
     return null;
+  }
+}
+
+export async function prepareMatterManagementTrial(
+  projectPolicy: SyntheticTrialProject | undefined,
+  sources: CurrentProjectSourceBytes,
+  actor: { orgId: OrgId; userId: string },
+  sampleInput: string,
+) {
+  const trusted = await resolveSyntheticTrialActor(projectPolicy, actor);
+  return trusted ? await prepareSyntheticMatterManagementTrial(sources, trusted, sampleInput) : null;
+}
+
+type TrialInput = z.infer<typeof MatterManagementCandidateInput>;
+type TrialOutput = z.infer<typeof MatterManagementCandidateOutput>;
+
+export function matterManagementTrialScript(input: TrialInput): string {
+  const payload = Buffer.from(JSON.stringify(input)).toString("base64");
+  return [
+    "```run_script",
+    "const fs = require('node:fs'), path = require('node:path');",
+    "const { reviewTimeline } = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/review.cjs'));",
+    `const input = JSON.parse(Buffer.from('${payload}', 'base64').toString('utf8'));`,
+    "fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'matter-timeline-review.json'), JSON.stringify(reviewTimeline(input)));",
+    "console.log('Matter timeline saved for human review.');",
+    "```",
+  ].join("\n");
+}
+
+export function matchesMatterManagementDraft(
+  input: TrialInput,
+  files: readonly { readonly name: string; readonly sizeBytes: number; readonly contentBase64: string }[],
+): boolean {
+  const [file] = files;
+  if (files.length !== 1 || file?.name !== "matter-timeline-review.json") return false;
+  const bytes = Buffer.from(file.contentBase64, "base64");
+  if (bytes.length !== file.sizeBytes) return false;
+  try {
+    const result = MatterManagementCandidateOutput.parse(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)));
+    const { scope, checklist, history } = input;
+    if (history.matterId !== scope.matterId || !isDeepStrictEqual(result.scope, scope) ||
+        !isDeepStrictEqual(result.evidence, { history: history.source, checklist: checklist.source })) return false;
+
+    const overlayMatches = scope.jurisdiction === checklist.jurisdiction;
+    const transitionKey = ({ from, to }: { from: string; to: string }) => JSON.stringify([from, to]);
+    const allowed = new Set(checklist.allowedTransitions.map(transitionKey));
+    if (allowed.size !== checklist.allowedTransitions.length ||
+        new Set(history.events.map(item => item.sequence)).size !== history.events.length) return false;
+    const ordered = overlayMatches ? [...history.events].sort((a, b) => a.sequence - b.sequence) : [];
+    let previousStage = checklist.initialStage;
+    let previousDate: string | null = null;
+    let incomplete = false;
+    const timeline: TrialOutput["timeline"] = ordered.map((item, index) => {
+      let status: TrialOutput["timeline"][number]["status"];
+      if (incomplete) status = "unverified-after-gap";
+      else if (item.sequence !== index + 1) status = "sequence-gap";
+      else if (item.from !== previousStage) status = "stage-discontinuity";
+      else if (previousDate !== null && item.occurredOn < previousDate) status = "date-regression";
+      else if (!allowed.has(transitionKey(item))) status = "transition-not-listed";
+      else status = "consistent";
+      if (status === "consistent") {
+        previousStage = item.to;
+        previousDate = item.occurredOn;
+      } else {
+        incomplete = true;
+      }
+      return { event: item, status };
+    });
+    const completeHistory = overlayMatches && !incomplete && timeline.length > 0;
+    const reproducedStage = completeHistory ? previousStage : null;
+    const reportedStage = overlayMatches ? history.reportedStage : null;
+    const status = !overlayMatches ? "blocked-overlay"
+      : !completeHistory ? "incomplete-history"
+      : reportedStage === null ? "missing-report"
+      : reportedStage === reproducedStage ? "matches" : "disagrees";
+    return result.summary === (overlayMatches ? "pending-human-review" : "blocked-overlay") &&
+      isDeepStrictEqual(result.timeline, timeline) &&
+      isDeepStrictEqual(result.stageCheck, {
+        reportedStage, reproducedStage, status, evidencedThroughStage: previousDate === null ? null : previousStage,
+      }) &&
+      isDeepStrictEqual(result.validation, { overlayMatches, completeHistory }) &&
+      isDeepStrictEqual(result.recommendedActions, [
+        ...(!overlayMatches ? ["select-matching-checklist"] : []),
+        ...(overlayMatches && !completeHistory ? ["reconcile-event-history"] : []),
+        ...(status === "disagrees" || status === "missing-report" ? ["confirm-reported-stage"] : []),
+      ]);
+  } catch {
+    return false;
   }
 }
