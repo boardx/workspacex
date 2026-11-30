@@ -35,7 +35,7 @@ const REQUIRED_TOOLS = [
 function fail(message) {
   process.stderr.write(`✗ [browser-mcp] ${message}\n`);
   process.stderr.write(`  ⇒ 这条 lane 需要 apps/browser-runtime 的 compose 栈在本机监听 ${RAW ?? "(endpoint 未设置)"}。\n`);
-  process.stderr.write("     起法见 apps/browser-runtime/README.md；不要退回进程内浏览器——那不是被验收的运行时。\n");
+  process.stderr.write("     起法见 docs/modules/browser-runtime.md；不要退回进程内浏览器——那不是被验收的运行时。\n");
   process.exit(1);
 }
 
