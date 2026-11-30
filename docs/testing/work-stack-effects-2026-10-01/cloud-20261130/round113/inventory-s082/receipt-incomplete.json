@@ -1,0 +1,53 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "abb0ea1fb6b3f6eb61dffc5c9fbdb2d468cffdf44090d9e623e3048e323adfe1",
+  "output": {
+    "scope": "synthetic-journal-draft",
+    "period": "2026-10",
+    "currency": "USD",
+    "lines": [
+      {
+        "lineId": "unknown-account",
+        "accountCode": null,
+        "side": "debit",
+        "amountMinorUnits": "50",
+        "evidenceId": "source-unknown-account"
+      },
+      {
+        "lineId": "unknown-amount",
+        "accountCode": "synthetic-credit",
+        "side": "credit",
+        "amountMinorUnits": null,
+        "evidenceId": "source-unknown-amount"
+      },
+      {
+        "lineId": "known-zero",
+        "accountCode": "synthetic-credit",
+        "side": "credit",
+        "amountMinorUnits": "0",
+        "evidenceId": "source-known-zero"
+      }
+    ],
+    "status": "incomplete",
+    "knownDebitMinorUnits": "50",
+    "knownCreditMinorUnits": "0",
+    "deltaMinorUnits": null,
+    "missing": [
+      {
+        "lineId": "unknown-account",
+        "fields": [
+          "accountCode"
+        ]
+      },
+      {
+        "lineId": "unknown-amount",
+        "fields": [
+          "amountMinorUnits"
+        ]
+      }
+    ],
+    "requiresHumanReview": true,
+    "posted": false
+  },
+  "sha256": "01d83c59511ce1033854833e5b6a566c4f271a34bd221813b191d31a386af5e4"
+}

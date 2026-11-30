@@ -1,0 +1,33 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "abb0ea1fb6b3f6eb61dffc5c9fbdb2d468cffdf44090d9e623e3048e323adfe1",
+  "output": {
+    "scope": "synthetic-journal-draft",
+    "period": "2026-10",
+    "currency": "USD",
+    "lines": [
+      {
+        "lineId": "debit",
+        "accountCode": "synthetic-debit",
+        "side": "debit",
+        "amountMinorUnits": "35",
+        "evidenceId": "source-debit"
+      },
+      {
+        "lineId": "credit",
+        "accountCode": "synthetic-credit",
+        "side": "credit",
+        "amountMinorUnits": "40",
+        "evidenceId": "source-credit"
+      }
+    ],
+    "status": "unbalanced",
+    "knownDebitMinorUnits": "35",
+    "knownCreditMinorUnits": "40",
+    "deltaMinorUnits": "-5",
+    "missing": [],
+    "requiresHumanReview": true,
+    "posted": false
+  },
+  "sha256": "f6479b59a5b340b03be25290fe53fc5155a4a89af49113b8fe72a9d0e571cff9"
+}

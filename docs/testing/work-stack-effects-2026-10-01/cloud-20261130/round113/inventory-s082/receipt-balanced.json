@@ -1,0 +1,47 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "abb0ea1fb6b3f6eb61dffc5c9fbdb2d468cffdf44090d9e623e3048e323adfe1",
+  "output": {
+    "scope": "synthetic-journal-draft",
+    "period": "2026-10",
+    "currency": "USD",
+    "lines": [
+      {
+        "lineId": "debit-a",
+        "accountCode": "synthetic-debit",
+        "side": "debit",
+        "amountMinorUnits": "999999999999999999",
+        "evidenceId": "source-debit-a"
+      },
+      {
+        "lineId": "debit-b",
+        "accountCode": "synthetic-debit",
+        "side": "debit",
+        "amountMinorUnits": "999999999999999999",
+        "evidenceId": "source-debit-b"
+      },
+      {
+        "lineId": "credit-a",
+        "accountCode": "synthetic-credit",
+        "side": "credit",
+        "amountMinorUnits": "999999999999999999",
+        "evidenceId": "source-credit-a"
+      },
+      {
+        "lineId": "credit-b",
+        "accountCode": "synthetic-credit",
+        "side": "credit",
+        "amountMinorUnits": "999999999999999999",
+        "evidenceId": "source-credit-b"
+      }
+    ],
+    "status": "balanced-draft",
+    "knownDebitMinorUnits": "1999999999999999998",
+    "knownCreditMinorUnits": "1999999999999999998",
+    "deltaMinorUnits": "0",
+    "missing": [],
+    "requiresHumanReview": true,
+    "posted": false
+  },
+  "sha256": "acc243193e2fc4af6abb89141c670022e59b8a142fdc143f9a0c26baa529dddd"
+}
