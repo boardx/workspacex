@@ -1,0 +1,34 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "6fa3b47ff73b7592b7bf80de9ce3c6db035dbe66a1141d9458119b63089ea30d",
+  "output": {
+    "scope": "synthetic-connector-contract-draft",
+    "destinations": [
+      {
+        "name": "display-name",
+        "type": "text",
+        "evidenceRef": "fixture",
+        "required": true,
+        "source": {
+          "name": "name",
+          "type": "text",
+          "evidenceRef": "fixture"
+        },
+        "sourceFieldName": "name",
+        "status": "documented"
+      },
+      {
+        "name": "note",
+        "type": "text",
+        "evidenceRef": "fixture",
+        "required": false,
+        "source": null,
+        "sourceFieldName": null,
+        "status": "optional-unmapped"
+      }
+    ],
+    "status": "ready-for-review",
+    "humanReviewRequired": true
+  },
+  "sha256": "70da00fd318710007ae3c64b6fc34b95ff3ed5cec5c9a27414512ce282aa1900"
+}

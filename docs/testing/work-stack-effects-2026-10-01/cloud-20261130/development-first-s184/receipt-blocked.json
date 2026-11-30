@@ -1,0 +1,69 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "6fa3b47ff73b7592b7bf80de9ce3c6db035dbe66a1141d9458119b63089ea30d",
+  "output": {
+    "scope": "synthetic-connector-contract-draft",
+    "destinations": [
+      {
+        "name": "missing",
+        "type": "text",
+        "evidenceRef": "fixture",
+        "required": true,
+        "source": null,
+        "sourceFieldName": null,
+        "status": "missing-required-mapping"
+      },
+      {
+        "name": "bad-source",
+        "type": "text",
+        "evidenceRef": "fixture",
+        "required": true,
+        "source": null,
+        "sourceFieldName": "other",
+        "status": "unknown-source"
+      },
+      {
+        "name": "bad-type",
+        "type": "integer",
+        "evidenceRef": "fixture",
+        "required": true,
+        "source": {
+          "name": "text",
+          "type": "text",
+          "evidenceRef": "fixture"
+        },
+        "sourceFieldName": "text",
+        "status": "type-mismatch"
+      },
+      {
+        "name": "unknown-type",
+        "type": "text",
+        "evidenceRef": "fixture",
+        "required": true,
+        "source": {
+          "name": "unknown",
+          "type": "unknown",
+          "evidenceRef": "fixture"
+        },
+        "sourceFieldName": "unknown",
+        "status": "unknown-type"
+      },
+      {
+        "name": "bad-evidence",
+        "type": "text",
+        "evidenceRef": "fixture",
+        "required": true,
+        "source": {
+          "name": "missing-note",
+          "type": "text",
+          "evidenceRef": null
+        },
+        "sourceFieldName": "missing-note",
+        "status": "missing-evidence"
+      }
+    ],
+    "status": "needs-resolution",
+    "humanReviewRequired": true
+  },
+  "sha256": "941901b39f1c534d801edfa98e095aaec9e933480b328c05f071b0fd1ac82a63"
+}
