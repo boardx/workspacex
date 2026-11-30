@@ -38,3 +38,22 @@ export const BudgetPlanningOutput = z.object({
   validation: z.enum(["ready-for-review", "needs-resolution"]),
   requiresHumanReview: z.literal(true),
 }).strict();
+
+const sourceRef = z.object({ versionId: id, sha256: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
+export const BudgetPlanningSourceRequest = z.object({
+  compatibility: z.literal("S080-project-budget-v1"),
+  projectId: id,
+  caps: sourceRef,
+  allocations: sourceRef,
+}).strict();
+const context = BudgetPlanningInput.pick({ syntheticOnly: true, month: true, currency: true });
+export const BudgetCapSource = context.extend({
+  kind: z.literal("caps"), planCap: cap, centers: BudgetPlanningInput.shape.centers,
+});
+export const BudgetAllocationSource = context.extend({
+  kind: z.literal("allocations"), allocations: BudgetPlanningInput.shape.allocations,
+});
+const receipt = sourceRef.extend({ artifactId: id });
+const sources = z.object({ projectId: id, caps: receipt, allocations: receipt }).strict();
+export const BoundBudgetPlanningInput = BudgetPlanningInput.extend({ sources });
+export const BoundBudgetPlanningOutput = BudgetPlanningOutput.extend({ sources });

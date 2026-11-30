@@ -1,0 +1,67 @@
+{
+  "subject": "0.2.0",
+  "output": {
+    "scope": "synthetic-budget-allocation-draft",
+    "month": "2026-10",
+    "currency": "USD",
+    "plan": {
+      "state": "unverifiable",
+      "cap": {
+        "minorUnits": "100",
+        "evidenceId": "plan-control"
+      },
+      "knownSubtotalMinorUnits": "55",
+      "finalTotalMinorUnits": null,
+      "knownOverageMinorUnits": null,
+      "missingAllocationIds": [
+        "missing"
+      ]
+    },
+    "centers": [
+      {
+        "state": "over-cap",
+        "cap": {
+          "minorUnits": "40",
+          "evidenceId": "center-control"
+        },
+        "knownSubtotalMinorUnits": "55",
+        "finalTotalMinorUnits": null,
+        "knownOverageMinorUnits": "15",
+        "missingAllocationIds": [
+          "missing"
+        ],
+        "centerId": "operations",
+        "allocations": [
+          {
+            "allocationId": "known",
+            "centerId": "operations",
+            "minorUnits": "55",
+            "evidenceId": "known-cost"
+          },
+          {
+            "allocationId": "missing",
+            "centerId": "operations",
+            "minorUnits": null,
+            "evidenceId": "missing-cost"
+          }
+        ]
+      }
+    ],
+    "validation": "needs-resolution",
+    "requiresHumanReview": true,
+    "sources": {
+      "projectId": "synthetic-budget-project",
+      "caps": {
+        "versionId": "caps-version",
+        "sha256": "96ce5690f0a69bf7c9c2d140b769b32612552e891f193bb5751afb83e7e3f4d2",
+        "artifactId": "caps-artifact"
+      },
+      "allocations": {
+        "versionId": "allocations-version",
+        "sha256": "34879609241fab138928be440ae0f2813c14361b7f0a513f19370b4e89b06403",
+        "artifactId": "allocations-artifact"
+      }
+    }
+  },
+  "sha256": "e6fbf0cdd6dc36855621217a7d660bf264192f9363a654e86b09094860eb9150"
+}

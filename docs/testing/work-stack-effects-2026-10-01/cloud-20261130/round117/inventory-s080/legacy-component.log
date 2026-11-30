@@ -1,0 +1,46 @@
+TAP version 13
+# Subtest: reproduces exact grouped subtotals and inclusive caps with source references
+ok 1 - reproduces exact grouped subtotals and inclusive caps with source references
+  ---
+  duration_ms: 57.631032
+  type: 'test'
+  ...
+# Subtest: knows a lower-bound overage while some allocations and caps remain unknown
+ok 2 - knows a lower-bound overage while some allocations and caps remain unknown
+  ---
+  duration_ms: 48.529446
+  type: 'test'
+  ...
+# Subtest: withholds within-cap when cost lines are incomplete
+ok 3 - withholds within-cap when cost lines are incomplete
+  ---
+  duration_ms: 28.269249
+  type: 'test'
+  ...
+# Subtest: separately evaluates exact plan and center caps above Number precision
+ok 4 - separately evaluates exact plan and center caps above Number precision
+  ---
+  duration_ms: 26.151076
+  type: 'test'
+  ...
+# Subtest: rejects duplicate or undeclared IDs without an artifact
+ok 5 - rejects duplicate or undeclared IDs without an artifact
+  ---
+  duration_ms: 117.16309
+  type: 'test'
+  ...
+# Subtest: rejects malformed, signed or non-synthetic amounts at the machine contract
+ok 6 - rejects malformed, signed or non-synthetic amounts at the machine contract
+  ---
+  duration_ms: 1.169613
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 780.116586
