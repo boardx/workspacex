@@ -1,0 +1,9 @@
+
+ RUN  v2.1.9 /workspace/workspacex/packages/contracts
+
+ ✓ tests/data-validation-finance.test.ts (4 tests) 109ms
+
+ Test Files  1 passed (1)
+      Tests  4 passed (4)
+   Start at  10:52:33
+   Duration  496ms (transform 98ms, setup 0ms, collect 73ms, tests 109ms, environment 0ms, prepare 104ms)
