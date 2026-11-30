@@ -1,3 +1,4 @@
+import { isExactInternalInvestigationCandidate, prepareInternalInvestigationTrial } from "../../application/skill/prepare-internal-investigation-trial";
 import { isExactDecisionLogReviewCandidate, prepareDecisionLogReviewTrial } from "../../application/skill/prepare-decision-log-review-trial";
 import { isS065SourceTrial, prepareBoundS065Trial } from "../../application/skill/prepare-s065-opportunity-map-trial";
 import { isExactLegalChronologyCandidate, prepareLegalChronologyTrial } from "../../application/skill/prepare-legal-chronology-trial";
@@ -206,6 +207,10 @@ export class SkillTrialRunController {
         }
         if (skill && isExactMatterManagementCandidate(skill) &&
             !await prepareMatterManagementTrial(this.syntheticTrialProject, this.projectSources, { orgId, userId: principal.userId }, sampleInput)) {
+          throw new NotFoundException();
+        }
+        if (skill && isExactInternalInvestigationCandidate(skill) &&
+            !await prepareInternalInvestigationTrial(this.syntheticTrialProject, this.projectSources, { orgId, userId: principal.userId }, sampleInput)) {
           throw new NotFoundException();
         }
         if (skill && isExactLegalChronologyCandidate(skill) &&
