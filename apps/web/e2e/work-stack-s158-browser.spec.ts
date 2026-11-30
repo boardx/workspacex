@@ -46,7 +46,12 @@ test("S158 report is downloadable after ordinary member reopens Chat", async ({ 
   await page.reload();
   await expect(page.getByTestId(`chat-thread-${thread}`)).toBeVisible();
   await page.getByTestId("chat-task-workbench-inspector-tab-materials").click();
-  await page.getByTestId("chat-materials-panel").getByText("s158-browser.json", { exact: true }).click();
+  const material = page.getByTestId("chat-materials-panel").locator('[data-testid^="chat-material-"]')
+    .filter({ hasText: "s158-browser.json" });
+  await expect(material).toHaveCount(1);
+  const materialId = await material.getAttribute("data-testid");
+  const attachmentId = materialId!.slice("chat-material-".length);
+  await material.click();
   await expect(page.getByTestId("chat-inspector-file-view")).toBeVisible();
   await page.getByTestId("chat-inspector-artifact-enlarge").click();
   const downloading = page.waitForEvent("download");
@@ -58,4 +63,22 @@ test("S158 report is downloadable after ordinary member reopens Chat", async ({ 
     datasets: [{ rules: [{ failureCount: 0 }, { rule: "primary-key", failureCount: 1, sampleRows: [2] }] }],
   });
   await page.screenshot({ path: info.outputPath("s158-report-reopened.png") });
+
+  // This seeded member belongs to the same organization but only to the other project.
+  const outsider = await browser.newPage({ baseURL: info.project.use.baseURL });
+  try {
+    await login(outsider, fixture.voiceCreditEmail);
+    const response = await outsider.request.get(
+      `/chat/threads/${encodeURIComponent(thread)}/attachments/${encodeURIComponent(attachmentId)}/content`,
+      { headers: { Authorization: `Bearer ${await bearerOf(outsider)}` } },
+    );
+    expect([403, 404]).toContain(response.status());
+    expect(await response.text()).not.toContain("browser-intake");
+    await info.attach("outside-project-denial", {
+      body: JSON.stringify({ status: response.status(), attachmentId }),
+      contentType: "application/json",
+    });
+  } finally {
+    await outsider.close();
+  }
 });
