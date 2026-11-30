@@ -1,3 +1,4 @@
+import { isExactCodeReviewEvidenceSourceCandidate, prepareCodeReviewEvidenceTrial } from "../../application/skill/prepare-code-review-evidence-trial";
 import { isExactTechnicalDocumentationSourceCandidate, prepareTechnicalDocumentationTrial } from "../../application/skill/prepare-technical-documentation-trial";
 import { isExactPerformanceAnalysisSourceCandidate, preparePerformanceAnalysisTrial } from "../../application/skill/prepare-performance-analysis-trial";
 import { isExactSystemDesignSourceCandidate, prepareSystemDesignTrial } from "../../application/skill/prepare-system-design-trial";
@@ -243,6 +244,10 @@ export class SkillTrialRunController {
           { sources: this.projectSources, store: this.store, runs: this.runs, objects: this.objects },
           { orgId, userId: principal.userId }, body.sampleInput,
         )) throw new NotFoundException();
+        if (skill && isExactCodeReviewEvidenceSourceCandidate(skill) &&
+            !await prepareCodeReviewEvidenceTrial(this.projectSources, { orgId, userId: principal.userId }, body.sampleInput)) {
+          throw new NotFoundException();
+        }
         if (skill && isExactVarianceAnalysisSourceCandidate(skill) &&
             !await prepareVarianceAnalysisTrial(this.projectSources, { orgId, userId: principal.userId }, body.sampleInput)) {
           throw new NotFoundException();
