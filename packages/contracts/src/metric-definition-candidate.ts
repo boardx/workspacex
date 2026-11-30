@@ -51,3 +51,18 @@ export const MetricDefinitionCandidateOutput = z.object({
   riskFlags: z.tuple([z.literal("source-authority-unverified")]),
   humanReviewRequired: z.literal(true),
 }).strict();
+
+export const MetricDefinitionFieldCatalog = z.object({
+  syntheticOnly: z.literal(true),
+  kind: z.literal("metric-field-catalog"),
+  scope: MetricDefinitionCandidateInput.shape.scope,
+  anchor: id,
+  fields: MetricDefinitionCandidateInput.shape.fields,
+}).strict();
+export const MetricDefinitionSourceRequest = MetricDefinitionCandidateInput.pick({
+  intent: true, coordinate: true, calculation: true, window: true, ownerRef: true,
+}).extend({
+  compatibility: z.literal("S166-project-field-catalog-v1"),
+  projectId: id,
+  source: evidenceRef.pick({ versionId: true, sha256: true }),
+});

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MetricDefinitionCandidateInput, MetricDefinitionCandidateOutput } from "./metric-definition-candidate";
+import { MetricDefinitionCandidateOutput, MetricDefinitionFieldCatalog } from "./metric-definition-candidate";
 
 const id = z.string().min(1).max(100);
 const grain = z.enum(["day", "week", "month"]);
@@ -49,13 +49,7 @@ export const DashboardDesignSourceRequest = z.object({
   widgets: z.array(widgetRequest).min(1).max(12),
 }).strict();
 
-export const DashboardMetricFieldCatalog = z.object({
-  syntheticOnly: z.literal(true),
-  kind: z.literal("metric-field-catalog"),
-  scope: MetricDefinitionCandidateOutput.shape.definition.shape.scope,
-  anchor: id,
-  fields: MetricDefinitionCandidateInput.shape.fields,
-}).strict();
+export const DashboardMetricFieldCatalog = MetricDefinitionFieldCatalog;
 
 const metricReceipt = trialRef.extend({
   evidence: MetricDefinitionCandidateOutput.shape.definition.shape.evidence,

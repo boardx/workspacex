@@ -1,0 +1,45 @@
+{
+  "subject": "0.2.0",
+  "output": {
+    "summary": "Metric definition is ready for human review.",
+    "status": "pending-review",
+    "definition": {
+      "scope": {
+        "projectId": "synthetic-metric-project",
+        "population": "synthetic cases"
+      },
+      "coordinate": {
+        "metricId": "cases",
+        "version": "1.0.0"
+      },
+      "evidence": {
+        "sourceId": "catalog-artifact",
+        "versionId": "catalog-version",
+        "sha256": "250ebe130d7cca4d6a97d828862c87e5357034bce29d5854ec24cacdf6da0384",
+        "anchor": "fields"
+      },
+      "calculation": {
+        "kind": "sum",
+        "field": "quantity"
+      },
+      "window": "iso-week-utc",
+      "outputUnit": "cases",
+      "nullPolicy": "unknown",
+      "zeroDenominatorPolicy": "unknown",
+      "ownerRef": "proposed-owner"
+    },
+    "unknowns": [],
+    "validation": "declared-fields-compatible",
+    "assumptions": [
+      "synthetic-source-declarations"
+    ],
+    "recommendedActions": [
+      "review-draft-definition"
+    ],
+    "riskFlags": [
+      "source-authority-unverified"
+    ],
+    "humanReviewRequired": true
+  },
+  "sha256": "affc0bc05bade646069f5946228a5cf9f44dfaa2c9876647d009c92ce2c2dd7d"
+}
