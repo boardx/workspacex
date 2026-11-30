@@ -16,12 +16,12 @@ import type { useAidtSharedStages } from "@/features/aidt/lib/use-aidt-shared-st
 import { AIDT_STEPS } from "@/features/aidt/lib/project-aidt";
 import { ApiError } from "@/lib/api-client";
 
-const mocks = vi.hoisted(() => ({ read: vi.fn(), save: vi.fn(), search: "", list: vi.fn() }));
+const mocks = vi.hoisted(() => ({ read: vi.fn(), save: vi.fn(), search: "", list: vi.fn(), progress: vi.fn() }));
 vi.mock("@/components/session/session-provider", () => ({ useOptionalSession: () => ({ session: { currentOrgId: "org-test", userId: "student-test", sessionToken: "token-test" } }) }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(mocks.search), useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("next/dynamic", () => ({ default: () => () => <div /> }));
 vi.mock("@/lib/live-project-resources", () => ({ listProjectResources: mocks.list }));
-vi.mock("@/features/aidt/lib/live-aidt-stages", async original => ({ ...await original<typeof import("@/features/aidt/lib/live-aidt-stages")>(), readAidtStage: mocks.read, saveAidtStage: mocks.save }));
+vi.mock("@/features/aidt/lib/live-aidt-stages", async original => ({ ...await original<typeof import("@/features/aidt/lib/live-aidt-stages")>(), readAidtStage: mocks.read, saveAidtStage: mocks.save, listAidtStages: mocks.progress }));
 
 beforeEach(() => {
   vi.stubGlobal("crypto", webcrypto);
@@ -29,6 +29,7 @@ beforeEach(() => {
   mocks.search = "";
   mocks.read.mockResolvedValue({ stage: null });
   mocks.list.mockResolvedValue({ items: [] });
+  mocks.progress.mockResolvedValue({ items: [] });
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -265,4 +266,40 @@ it("changes the selected problem only after the other entity is explicitly confi
   fireEvent.click(screen.getByRole("button", { name: "确认本轮成果并保存" }));
   expect(await screen.findByText("已完成 · V3")).toBeVisible();
   expect((persisted.mock.calls[1]![0] as AidtSharedStage).content.draft.fields.problemHandoffEntity).toBe(problemB);
+});
+
+it("renders locked stages without navigation and opens the next card when the server unlocks it", () => {
+  const href = (id: number) => `/aidt/group-test?step=${id}`;
+  const view = render(<AidtDashboard href={href} unlocked={new Set([1])} />);
+  expect(screen.getByTestId("aidt-step-2")).toHaveAttribute("aria-disabled", "true");
+  expect(screen.getByTestId("aidt-step-2")).not.toHaveAttribute("href");
+  view.rerender(<AidtDashboard href={href} unlocked={new Set([1, 2])} />);
+  expect(screen.getByTestId("aidt-step-2")).toHaveAttribute("href", href(2));
+  expect(screen.getByTestId("aidt-step-3")).toHaveAttribute("aria-disabled", "true");
+});
+
+it("holds direct step links while stage authorization is loading and directs users back to the first unfinished step", async () => {
+  mocks.search = "step=2";
+  let respond!: (value: unknown) => void;
+  mocks.progress.mockReturnValueOnce(new Promise(resolve => { respond = resolve; }));
+  render(<ProjectAidt projectId="group-test" sub="aidt-2" canWrite />);
+  expect(screen.getByTestId("aidt-stage-access")).toHaveTextContent("正在核对前序步骤");
+  expect(screen.queryByTestId("aidt-native-chat")).toBeNull();
+  await waitFor(() => expect(mocks.progress).toHaveBeenCalled());
+  respond({ reportUnlocked: false, items: AIDT_STEPS.map(({ id }) => ({ stageId: id, revision: 0, confirmed: false, unlocked: id === 1 })) });
+  expect(await screen.findByRole("link", { name: "前往第 1 步" })).toHaveAttribute("href", "/aidt/group-test?step=1");
+  expect(screen.queryByTestId("aidt-native-chat")).toBeNull();
+});
+
+it("opens the seventh card after six confirmations and shows a saved report confirmation", () => {
+  const href = (id: number) => `/aidt/group-test?step=${id}`;
+  const reportHref = "/aidt/group-test?step=6&summary=1";
+  const saved = stage(6);
+  saved.content.summaryReport = { markdown: "# 项目报告", sourceStageRevisions: [], confirmedAtRevision: 1 };
+  const shared = { phase: "ready" as const, stages: { 6: saved } };
+  const view = render(<AidtDashboard href={href} reportHref={reportHref} shared={shared} completed={new Set([1, 2, 3, 4, 5])} />);
+  expect(screen.queryByRole("link", { name: "打开项目报告" })).toBeNull();
+  view.rerender(<AidtDashboard href={href} reportHref={reportHref} shared={shared} completed={new Set([1, 2, 3, 4, 5, 6])} />);
+  expect(screen.getByRole("link", { name: "打开项目报告" })).toHaveAttribute("href", reportHref);
+  expect(screen.getByTestId("aidt-step-7")).toHaveTextContent("已确认");
 });

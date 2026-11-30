@@ -30,7 +30,7 @@ function setup(userText: string, history: { body: string }[], assistantText = as
     user_text: userText, assistant_text: assistantText, source_revision: 1, requested_by: actor.userId, input_at: inputAt }] })
     .mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: history });
   const save = vi.fn().mockResolvedValue({});
-  const stages = { get: vi.fn().mockResolvedValue({ stage }), save, getRevision: vi.fn() };
+  const stages = { get: vi.fn().mockResolvedValue({ stage }), saveWorkshopStage: save, getRevision: vi.fn() };
   return { query, save, stages: stages as unknown as AidtStagesService, session: { query } as TenantSession };
 }
 describe('S1 historical student attribution at the database port', () => {

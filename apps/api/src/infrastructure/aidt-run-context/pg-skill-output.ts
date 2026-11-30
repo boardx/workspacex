@@ -87,7 +87,7 @@ export async function projectSavedSkillOutput(s:TenantSession, stages:AidtStages
     const project=stageId===1?projectProblemSkillDraft:projectInterviewSkillDraft;
     const next=project(current.content.draft,entityId,{verifiedFindingText,projectId:actor.projectId,user:row.user_text,assistant:row.assistant_text,messageId:row.message_id,verifiedInitial});
     if (!next) continue;
-    await stages.save(actor,{projectId:actor.projectId,stageId,operationId:op,expectedRevision:current.revision,
+    await stages.saveWorkshopStage(actor,{projectId:actor.projectId,stageId,operationId:op,expectedRevision:current.revision,
       content:{schemaVersion:1,draft:next},sourceStageRevisions:current.sourceStageRevisions});
     return true;
   }

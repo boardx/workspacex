@@ -32,7 +32,20 @@ function readGroupReport(stage: AidtSharedStage | undefined, entityId?: string) 
 function aidtReportSignature(report: AidtSharedStage["content"]["summaryReport"]) {
   return JSON.stringify(report && [report.markdown, report.sourceStageRevisions, report.confirmedAtRevision]);
 }
+function workshopWriteError(error: unknown) {
+  if (!(error instanceof ApiError)) return null;
+  if (error.reasonCode === "AIDT_STAGE_PREREQUISITE") return "请返回工作坊总览，确认前序步骤后再试。本页内容已保留。";
+  if (error.reasonCode === "AIDT_STAGE_SOURCE_STALE") return "参考资料的版本已变化。请重新读取并核对前序产物。本页内容已保留。";
+  return null;
+}
+
 function clone<T>(value: T): T { return JSON.parse(JSON.stringify(value)) as T; }
+
+function includePreviousStage(sources: Source[], previousStage: AidtSharedStage | undefined): Source[] {
+  if (!previousStage || sources.some(source => source.stageId === previousStage.stageId)) return sources;
+  return [...sources, { stageId: previousStage.stageId, revision: previousStage.revision }].sort((a, b) => a.stageId - b.stageId);
+}
+
 /** Server working drafts, never a completion/confirmation flag. Reads never replace an edited form. */
 function resolveDraftSources(stageId: number | null, draft: AidtUiStageDraft | undefined, chosenSourceStageRevisions: Source[]) {
   // A captured test question stays attached to the historical saved prototype
@@ -53,7 +66,8 @@ function resolveDraftSources(stageId: number | null, draft: AidtUiStageDraft | u
   return { questionRevision, lockedSourceStage, sourceStageRevisions };
 }
 
-export function useAidtSharedStages({ enabled, scope, lifecycleKey, stageId, drafts, canWrite, onHydrate, reportText = null, onHydrateReport, reportEntityId }: {
+export function useAidtSharedStages({ enabled, scope, lifecycleKey, stageId, drafts, canWrite, onHydrate, reportText = null, onHydrateReport, reportEntityId, inheritPreviousStage = false }: {
+  inheritPreviousStage?: boolean;
   enabled: boolean; scope: Scope | null; lifecycleKey: string; stageId: number | null;
   drafts: AidtUiDrafts; canWrite: boolean; onHydrate: (stageId: number, draft: AidtUiStageDraft) => void;
   reportText?: string | null; onHydrateReport?: (markdown: string) => void; reportEntityId?: string;
@@ -94,7 +108,11 @@ export function useAidtSharedStages({ enabled, scope, lifecycleKey, stageId, dra
   const server = stageId ? stages[stageId] : undefined;
   const draft = stageId ? drafts[stageId] : undefined;
   const signature = draft ? aidtSharedDraftSignature(draft) : "";
-  const chosenSourceStageRevisions = stageId && sources?.key === editKey && sources.stages[stageId] !== undefined ? sources.stages[stageId]! : server?.sourceStageRevisions ?? [];
+  const previousStage = inheritPreviousStage && stageId && stageId > 1 ? stages[stageId - 1] : undefined;
+  const baselineSources = includePreviousStage(server?.sourceStageRevisions ?? [], previousStage);
+  const chosenSourceStageRevisions = stageId && sources?.key === editKey && sources.stages[stageId] !== undefined
+    ? includePreviousStage(sources.stages[stageId]!, previousStage)
+    : baselineSources;
   const { questionRevision, lockedSourceStage, sourceStageRevisions } = resolveDraftSources(stageId, draft, chosenSourceStageRevisions);
   const conflicted = currentWrite.phase === "conflict";
   const needsBaseReview = conflicted && baseChoice?.key !== writeKey;
@@ -178,6 +196,7 @@ export function useAidtSharedStages({ enabled, scope, lifecycleKey, stageId, dra
   }
   function chooseSource(id: number, selected: boolean) {
     if (lockedSourceStage?.stageId === id) return;
+    if (id === previousStage?.stageId && !selected) return;
     if (latest.current.writeKey !== writeKey || !latest.current.canWrite || !stages[id] || !stageId || id >= stageId) return;
     const next = sourceStageRevisions.filter(value => value.stageId !== id);
     if (selected) next.push({ stageId: id, revision: stages[id]!.revision });
@@ -204,7 +223,7 @@ export function useAidtSharedStages({ enabled, scope, lifecycleKey, stageId, dra
     const revision = change ? server?.revision ?? 0 : expectedRevision;
     const legacyReport = server?.content.summaryReport;
     const content = { schemaVersion: 1 as const, draft: clone(next), ...(legacyReport ? { summaryReport: legacyReport } : {}) };
-    const refs = clone(change ? resolveDraftSources(stageId, next, server?.sourceStageRevisions ?? []).sourceStageRevisions : sourceStageRevisions);
+    const refs = clone(change ? resolveDraftSources(stageId, next, baselineSources).sourceStageRevisions : sourceStageRevisions);
     const requestSignature = JSON.stringify([scope.projectId, stageId, revision, nextSignature, refs, legacyReport]);
     if (attempt.current?.key !== writeKey || attempt.current.signature !== requestSignature) attempt.current = { key: writeKey, signature: requestSignature, operationId: crypto.randomUUID() };
     const controller = new AbortController(); inFlight.current = { key: writeKey, controller };
@@ -234,6 +253,11 @@ export function useAidtSharedStages({ enabled, scope, lifecycleKey, stageId, dra
       return true;
     } catch (error) {
       if (latest.current.writeKey !== writeKey || controller.signal.aborted) return false;
+      const workflowError = workshopWriteError(error);
+      if (workflowError) {
+        setWrite({ key: writeKey, phase: "error", error: workflowError, signature });
+        return false;
+      }
       if (error instanceof ApiError && error.status === 409) {
         setBaseChoice(null);
         try {
@@ -319,6 +343,11 @@ export function useAidtSharedStages({ enabled, scope, lifecycleKey, stageId, dra
       if (latest.current.reportText === reportText && (reportText !== null || aidtUiReportMarkdown(latest.current.drafts, { discoveryCardsRevision, projectId: scope?.projectId }) === reportMarkdown)) latest.current.onHydrateReport?.(reportMarkdown);
     } catch (error) {
       if (latest.current.key !== key || controller.signal.aborted) return;
+      const workflowError = workshopWriteError(error);
+      if (workflowError) {
+        setReportWrite({ key: reportKey, phase: "error", error: workflowError, signature: reportMarkdown });
+        return;
+      }
       if (error instanceof ApiError && error.status === 409) {
         setReportBase(null);
         try {
@@ -334,5 +363,5 @@ export function useAidtSharedStages({ enabled, scope, lifecycleKey, stageId, dra
   const report: AidtSharedReportController = { available, loading: available && (!currentRead || currentRead.phase === "loading"), saving: currentReportWrite.phase === "saving", canSave: reportCanSave, serverRevision: serverReport ? reportServer!.revision : null, serverMarkdown: serverReport?.markdown ?? null, savedAt: serverReport ? reportServer!.updatedAt : null, savedBy: serverReport ? reportServer!.updatedBy : null, matchesServer: reportMatchesServer, sourceStageRevisions: clone(serverReport?.sourceStageRevisions ?? []), conflict: currentReportWrite.phase === "conflict", needsBaseReview: reportNeedsBaseReview, error: currentReportWrite.error ?? null, loadError: currentRead?.phase === "error" ? currentRead.error ?? "读取失败" : null, availableSources: availableReportRefs, selectedSources: reportRefs,
     chooseSources: (sources) => { if (latest.current.key === key && latest.current.canWrite) setReportSourceChoice({ key: editKey, sources }); },
     confirmedAtRevision: serverReport?.confirmedAtRevision, canConfirm: reportCanConfirm, confirm: () => writeReport(true), save: () => writeReport(false), reload, restore: restoreReport, reviewBase: reviewReportBase };
-  return { key, writeKey, available, read: currentRead, write: currentWrite, stages, server, sourceStageRevisions, questionRevision, lockedSourceStage, expectedRevision, needsBaseReview, canSave, matchesServer, reload, refreshCurrentStage, chooseSource, reviewServerBase, restoreServer, saveCurrent, saveDraft, report };
+  return { key, writeKey, available, read: currentRead, write: currentWrite, stages, server, sourceStageRevisions, previousStage, questionRevision, lockedSourceStage, expectedRevision, needsBaseReview, canSave, matchesServer, reload, refreshCurrentStage, chooseSource, reviewServerBase, restoreServer, saveCurrent, saveDraft, report };
 }

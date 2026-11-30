@@ -17,6 +17,7 @@ import { readAidtIdeaDirectory, readAidtIdeaHmwSource, readAidtIdeaSheetIds } fr
 import { isAidtIdeaChatConfirmed } from "../lib/aidt-idea-chat";
 import { isAidtResearchImage, parseAidtResearchMaterial, researchMaterialKey } from "../lib/aidt-research-material-reference";
 import { AIDT_IDEA_CLASSIFICATION_FIELDS, aidtIdeaClassificationFor, readAidtIdeaClassification } from "../lib/aidt-idea-classification";
+import { AidtIdeationGuide } from "./aidt-ideation-guide";
 import { AidtBrainstormCandidates } from "./aidt-brainstorm-candidates";
 import { AidtSavedTextPrint } from "./aidt-saved-text-print";
 import { AidtIdeaClassification } from "./aidt-idea-classification";
@@ -286,6 +287,17 @@ export function AidtBrainstormConversation({ projectId, session, draft, messages
   }
 
   return <section className="space-y-2 rounded-container border border-border p-3 text-13" aria-label="筛选点子">
+    {!readOnly && !archived && <AidtIdeationGuide key={session.id} hmw={session.source.text} ideas={ideas} onRecord={async idea => {
+      if (busy || running) return false;
+      const entry = { messageId: crypto.randomUUID(), items: [idea] };
+      let accepted = false;
+      const saved = await saveDraft(old => {
+        const updated = addAidtBrainstormCandidates(old, session.id, [entry]);
+        accepted = updated !== old;
+        return updated;
+      });
+      return saved && accepted;
+    }} />}
     <AidtBrainstormCandidates {...{ projectId, session, draft, messages, loading, running, readOnly, saveDraft }} />
     <p>{AIDT_BRAINSTORM_METHODS[session.method]} · {ideas.length}/{session.count} 个候选</p>
     {ideas.length > 0 && <details>

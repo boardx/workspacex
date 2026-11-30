@@ -1,7 +1,7 @@
 import { AIDT_INTERVIEW_SYNTHETIC_ASR_PREFIX } from "@repo/contracts/aidt-test-research";
 import { readAidtInterviews } from "./aidt-interviews";
 import { listAidtProblems } from "./aidt-problem-entities";
-import { aidtDefinitionSummary } from "./aidt-definition";
+import { aidtDefinitionSummary, readAidtDefinitionSelection } from "./aidt-definition";
 import { countAidtPrototypeEntityDrafts } from "./aidt-prototype-handoff";
 import { countAidtInterviewRecords } from "./aidt-interviews";
 import { formatAidtProblemReflectionMarkdown } from "./aidt-problem-reflection";
@@ -9,19 +9,12 @@ import { formatAidtSurpriseMarkdown } from "./aidt-surprise-reflection";
 import { aidtIdeaClassificationLines } from "./aidt-idea-classification";
 import { formatAidtVerificationMarkdown, formatAidtTestReflectionMarkdown } from "./aidt-verification-loop";
 import { AIDT_STEPS } from "@/features/aidt/lib/project-aidt";
-import type { z } from "zod";
-import type { ImageAttachment } from "@repo/contracts/aidt-stages";
 import { aidtDiscoverySourceLabel, discoveryAiKey, readAidtDiscoverySource } from "./aidt-discovery-source-reference";
 import { aidtResearchMaterialLabel, aidtResearchMaterialsFromFields, parseAidtResearchMaterial, researchMaterialKey } from "./aidt-research-material-reference";
 import { aidtEntityReportLines } from "./aidt-entity-report";
 
-export type AidtImageReference = z.infer<typeof ImageAttachment>;
-export type AidtIdeaDraft = { id: string; title: string; description: string; image?: string; imageName?: string; imageAttachment?: AidtImageReference };
-export type AidtDiscoveryCardDraft = {
-  id: string; participantCode: string; headline: string; headlineKind: "quote" | "student-summary";
-  context: string; quote: string; sourceRef: string; photoRef: string; photoAttachment?: AidtImageReference;
-};
-export type AidtUiStageDraft = { fields: Record<string, string>; ideas: AidtIdeaDraft[]; selectedIdeaId: string; selectionReasons?: Record<string, string>; unboundReason?: string; discoveryCards?: AidtDiscoveryCardDraft[] };
+import type { AidtDiscoveryCardDraft, AidtUiStageDraft } from "@repo/contracts/aidt-workshop/types";
+export type { AidtDiscoveryCardDraft, AidtIdeaDraft, AidtImageReference, AidtUiStageDraft } from "@repo/contracts/aidt-workshop/types";
 export type AidtUiDrafts = Record<number, AidtUiStageDraft>;
 export type AidtUiField = { id: string; label: string; placeholder: string };
 export const AIDT_OUTPUTS: Record<number, { title: string; hint: string; fields: readonly AidtUiField[] }> = {
@@ -151,7 +144,60 @@ function discoveryCardLines(cards: readonly AidtDiscoveryCardDraft[], fields: Re
   ]; });
 }
 export function aidtUiReportMarkdown(drafts: AidtUiDrafts, context?: { discoveryCardsRevision?: number; projectId?: string }): string {
-  return ["# 小组研究报告 · 学生审阅稿", "", "根据本页已读取的阶段内容与学生编辑整理，可能包含未保存草稿，不代表系统全部历史资料。共享保存固定这份报告正文与所列来源版本，不代表阶段完成或证据已核实。提交前请核对原始证据、来源与版本；缺少的内容保留缺口，不虚构采访、测试、教师点评或投票。", "", ...AIDT_STEPS.map((s) => aidtUiStageMarkdown(s.id, drafts[s.id]!, drafts[2]?.discoveryCards, context?.discoveryCardsRevision, context?.projectId)), "## 教师点评", "待教师提供并经授权保存。", "", "## 后续建议", "由本组审阅后填写下一假设与行动。", ""].join("\n");
+  const problem = drafts[1]!.fields;
+  const research = drafts[2]!.fields;
+  const definition = drafts[3]!.fields;
+  const prototype = drafts[5]!.fields;
+  const test = drafts[6]!.fields;
+  const hmw = readAidtDefinitionSelection(definition)?.text ?? definition.hmw;
+  const stageDetail = (id: number) => {
+    const records = aidtUiStageMarkdown(id, drafts[id]!, drafts[2]?.discoveryCards, context?.discoveryCardsRevision, context?.projectId);
+    return records.split("\n").slice(4).map(line => line.startsWith("### ") ? `#${line}` : line).join("\n").trim();
+  };
+  const sub = (heading: string, ...entries: (string | undefined)[]) => {
+    const paragraphs = [...new Set(entries.map(entry => entry?.trim()).filter(Boolean))];
+    return [`### ${heading}`, "", paragraphs.join("\n\n") || "待补充。", ""];
+  };
+  return [
+    "# 学生设计思维项目报告",
+    "",
+    "根据本页阶段成果和学生编辑整理，可能包含未保存草稿。提交前请核对原始证据、来源和版本，并补录团队、现场试点和实际成效。",
+    "",
+    "## 一、项目背景", "",
+    ...sub("1.1 项目缘起与选题动机", problem.initial, problem.whyWorthStudying),
+    ...sub("1.2 项目目标与预期价值", problem.rewrittenTheme || problem.focus, problem.activity),
+    ...sub("1.3 项目范围、周期与资源条件", problem.scene, "项目周期、资源条件和范围边界由小组补充。"),
+    "## 二、团队介绍", "",
+    ...sub("2.1 团队成员与专业背景"),
+    ...sub("2.2 成员分工与优势互补"),
+    ...sub("2.3 团队协作方式与决策机制"),
+    "## 三、用户与问题", "",
+    ...sub("3.1 目标用户与典型使用场景", problem.people, problem.scene),
+    ...sub("3.2 用户面临的困难与现有应对方式", definition.patterns, definition.personaBehavior),
+    ...sub("3.3 调研证据与核心需求", research.sources, definition.insight, definition.evidence),
+    ...sub("3.4 核心设计问题与成功标准", hmw, prototype.verificationQuestion, test.questions),
+    "## 四、项目过程", "",
+    ...sub("4.1 共情", stageDetail(2)),
+    ...sub("4.2 定义", stageDetail(1), stageDetail(3)),
+    ...sub("4.3 构思", stageDetail(4)),
+    ...sub("4.4 原型", stageDetail(5)),
+    ...sub("4.5 测试", stageDetail(6)),
+    ...sub("4.6 实施", "待补充真实场景的试点和交付记录。"),
+    "## 五、成果与影响", "",
+    ...sub("5.1 最终设计成果与使用方式", prototype.version, prototype.operations, test.newVersion),
+    ...sub("5.2 目标达成情况与成效证据", test.understandingEvidence, test.feedback),
+    ...sub("5.3 对用户及相关参与者的实际影响", "待补充实际影响及其证据。"),
+    ...sub("5.4 成果的适用范围与延续条件", prototype.verificationLimits, test.unresolvedQuestions),
+    "## 六、团队反思", "",
+    ...sub("6.1 关键转折与团队认知的变化", test.reflection, test.afterTestBelief),
+    ...sub("6.2 团队协作中的收获与不足", research.reflection),
+    ...sub("6.3 成员个人贡献与能力成长"),
+    ...sub("6.4 再做一次时会保留的方法与改进的做法", test.nextAction, test.next),
+    "#### 教师点评",
+    "",
+    "待教师提供并经授权保存。",
+    "",
+  ].join("\n");
 }
 
 /** Readable V2 learning records. Internal JSON and inactive branches stay out of handoffs. */

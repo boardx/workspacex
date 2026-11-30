@@ -88,7 +88,7 @@ export const StageContent = z.object({
 }).strict();
 export const SharedStage = z.object({ projectId: z.string().min(1), stageId: StageId, revision: revision.positive(), content: StageContent, sourceStageRevisions: z.array(SourceStageRevision), updatedBy: z.string().min(1), updatedAt: z.string().datetime() });
 export const StageSummary = z.object({ stageId: StageId, revision: revision.nonnegative(), updatedBy: z.string().nullable(), updatedAt: z.string().datetime().nullable() });
-export const StageError = z.enum(["AIDT_STAGE_NOT_FOUND", "AIDT_STAGE_READONLY", "AIDT_STAGE_REVISION_CONFLICT", "AIDT_STAGE_OPERATION_CONFLICT", "AIDT_STAGE_INVALID", "AIDT_STAGE_TOO_LARGE", "AIDT_STAGE_UNAVAILABLE"]);
+export const StageError = z.enum(["AIDT_STAGE_PREREQUISITE", "AIDT_STAGE_SOURCE_STALE", "AIDT_STAGE_NOT_FOUND", "AIDT_STAGE_READONLY", "AIDT_STAGE_REVISION_CONFLICT", "AIDT_STAGE_OPERATION_CONFLICT", "AIDT_STAGE_INVALID", "AIDT_STAGE_TOO_LARGE", "AIDT_STAGE_UNAVAILABLE"]);
 const location = z.object({ projectId: z.string().min(1), stageId: StageId });
 export const AIDT_ENTITY_THREAD_PREFIX = "thr_aidt_";
 export const AidtEntityId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/);
@@ -119,7 +119,7 @@ export const operations = {
   reconcileEntity: { method:"POST", path:"/projects/:projectId/aidt/stages/:stageId/entities/:entityId/reconcile", in:location.extend({stageId:z.union([z.literal(1),z.literal(2)]),entityId:AidtEntityId}).strict(),out:z.object({updated:z.boolean()}),err:StageError },
   entityThread: { method: "PUT", path: "/projects/:projectId/aidt/stages/:stageId/entities/:entityId/thread", in: entityLocation, out: z.object({ threadId: z.string().min(1) }), err: StageError },
   revision: { method: "GET", path: "/projects/:projectId/aidt/stages/:stageId/revision/:revision", in: location.extend({ revision: revision.positive() }), out: z.object({ stage: SharedStage.nullable() }), err: StageError },
-  list: { method:"GET", path:"/projects/:projectId/aidt/stages", in:z.object({projectId:z.string().min(1)}), out:z.object({items:z.array(StageSummary)}), err:StageError },
+  list: { method:"GET", path:"/projects/:projectId/aidt/stages", in:z.object({projectId:z.string().min(1)}), out:z.object({items:z.array(StageSummary.extend({ confirmed: z.boolean().optional(), unlocked: z.boolean().optional() })), reportUnlocked: z.boolean().optional()}), err:StageError },
   get: { method:"GET", path:"/projects/:projectId/aidt/stages/:stageId", in:location, out:z.object({stage:SharedStage.nullable()}), err:StageError },
   save: { method:"PUT", path:"/projects/:projectId/aidt/stages/:stageId", in:SaveInput, out:z.object({stage:SharedStage,replayed:z.boolean()}), err:StageError },
   history: { method:"GET", path:"/projects/:projectId/aidt/stages/:stageId/revisions", in:location.extend({beforeRevision:revision.positive().optional(),limit:z.number().int().min(1).max(100).default(20)}), out:z.object({items:z.array(SharedStage),nextBeforeRevision:revision.positive().nullable()}), err:StageError },

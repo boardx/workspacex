@@ -38,8 +38,11 @@ export function AidtProblemCandidates({ projectId, entityId, stage, sessionToken
   const latest = React.useRef({ source, stage }); latest.current = { source, stage };
   const controller = useAidtCandidateRequest<string>({ kind: "problem", projectId, entityId, sourceKey: source, messages, loading, running,
     enabled: !!source && !edit && !saving, disabledReason: edit ? "先保存或放弃当前独立草稿，再开始下一轮 AI 候选。" : "先用自己的话保存原始命题、选题理由和观察／抱怨／猜测来源，再请 AI 协助聚焦。",
-    instruction: "先依据我已保存的原始命题、选题理由和来源反思，提供 1 至 3 个不同的可研究命题表达。不要替我编写选题理由、用户证据或 HMW，不宣布问题已证实。每项独立一行，格式为‘候选1：命题表达’，不超过 500 字。只给候选，等待我比较方向、修订和确认。",
-    parseReply: readInterviewDiscoveryCandidates,
+    instruction: "先依据我已保存的原始命题、选题理由和来源反思，提供 3 个不同的可研究命题表达。不要替我编写选题理由、用户证据或 HMW，不宣布问题已证实。按顺序使用候选1、候选2、候选3，每项独立一行，格式为‘候选1：命题表达’，不超过 500 字。只给候选，等待我比较方向、修订和确认。",
+    parseReply: reply => {
+      const candidates = readInterviewDiscoveryCandidates(reply);
+      return candidates.length === 3 ? candidates : [];
+    },
     readCurrentSource: async signal => { const { stage: saved } = await readAidtStage(projectId, 1, sessionToken, signal); return saved ? sourceKey(saved, entityId) : null; },
   });
   const needsSupplement = missing.length > 0 && listAidtProblems(stage.content.draft).some(item => item.id === entityId && !item.archived);

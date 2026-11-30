@@ -13,17 +13,8 @@ export type AidtPrototypeReadContext = {
 };
 export type AidtPrototypeDesign = Pick<DesignProject, "id" | "name" | "ownerId">;
 /** A student-selected reference, not a test result, authorization grant or quality verdict. */
-export type AidtPrototypeVersionReference = {
-  designId: string;
-  versionId: string;
-  designName: string;
-  seq: PrototypeVersionSummary["seq"];
-  summary: PrototypeVersionSummary["summary"];
-  createdAt: PrototypeVersionSummary["createdAt"];
-  frameCount: number;
-  generatedFrameCount: number;
-  source: PrototypeVersionSummary["source"];
-};
+import type { AidtPrototypeVersionReference } from "@repo/contracts/aidt-workshop/types";
+export type { AidtPrototypeVersionReference } from "@repo/contracts/aidt-workshop/types";
 export type AidtPrototypeDesignList = { items: readonly AidtPrototypeDesign[]; unavailableCount: number };
 const validId = (id: string) => !!id.trim() && id !== "." && id !== ".." && !/[\u0000-\u001f\u007f]/.test(id);
 // Existing native service emits links (prototype-versions.ts summaryView); validate that

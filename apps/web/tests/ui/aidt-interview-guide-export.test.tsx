@@ -13,7 +13,7 @@ vi.mock("@/features/aidt/components/aidt-research-material", () => ({ AidtResear
 beforeEach(() => { vi.clearAllMocks(); mocks.preview.mockReset().mockResolvedValue("cancelled"); });
 afterEach(() => { vi.restoreAllMocks(); });
 function Stage({ initial, readOnly = false, projectId = "p" }: { initial?: AidtUiStageDraft; readOnly?: boolean; projectId?: string }) {
-  const [draft, update] = React.useState(initial ?? { ...emptyAidtUiDrafts()[2]!, fields: { guide: "原稿：你是不是喜欢排队？", adoptedGuide: "1. 请讲一次最近排队的经历。\n2. 当时你看到了什么？ <script>只作文字</script>" } });
+  const [draft, update] = React.useState(initial ?? { ...emptyAidtUiDrafts()[2]!, fields: { guide: "原稿：你是不是喜欢排队？", adoptedGuide: "主要问题\n1. 请讲一次最近排队的经历。\n2. 当时你看到了什么？ <script>只作文字</script>\n扩展问题\n1. 后来你是怎么处理的？" } });
   return <><AidtStageOutput projectId={projectId} step={AIDT_STEPS[1]!} draft={draft} update={mutate => update(old => mutate(old))} readOnly={readOnly} toolHref={() => "#"} /><output data-testid="draft">{JSON.stringify(draft)}</output></>;
 }
 it("requires an explicit adopted list and never substitutes the student's original guide", () => {
@@ -27,7 +27,13 @@ it("previews original and adopted drafts separately, passing only exact adopted 
   expect(mocks.preview).not.toHaveBeenCalled(); fireEvent.click(screen.getByTestId("aidt-interview-guide-print")); await waitFor(() => expect(mocks.preview).toHaveBeenCalledOnce());
   const article = mocks.preview.mock.calls[0]![0] as HTMLElement;
   expect(article).toHaveTextContent("<script>只作文字</script>"); expect(article).not.toHaveTextContent("你是不是喜欢排队"); expect(article.querySelector("script")).toBeNull();
-  expect(article.querySelector("pre")?.textContent).toBe((screen.getByLabelText("采纳建议后的问题清单") as HTMLTextAreaElement).value);
+  for (const output of [preview, article]) {
+    const columns = [...output.querySelectorAll("ol")];
+    expect(columns.map(column => [...column.children].map(question => question.textContent))).toEqual([
+      ["请讲一次最近排队的经历。", "当时你看到了什么？ <script>只作文字</script>"],
+      ["后来你是怎么处理的？"],
+    ]);
+  }
   expect(await screen.findByTestId("aidt-interview-guide-status")).toHaveTextContent("已关闭打印预览，清单未改变");
   expect(screen.getByTestId("aidt-interview-guide-status")).not.toHaveTextContent("已保存PDF"); expect(mocks.legacyPrint).not.toHaveBeenCalled();
 });

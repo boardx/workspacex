@@ -24,7 +24,7 @@ vi.mock("@/components/project/project-resource-section", () => ({
   projectResourceHref: (_kind: string, id: string, project: string) => `/studio/board/${id}?projectId=${project}`,
 }));
 
-vi.mock("@/features/aidt/lib/live-aidt-stages", async original => ({...await original<typeof import("@/features/aidt/lib/live-aidt-stages")>(),readAidtStage:mocks.read,readAidtStageRevision:mocks.readRevision,saveAidtStage:mocks.save}));
+vi.mock("@/features/aidt/lib/live-aidt-stages", async original => ({...await original<typeof import("@/features/aidt/lib/live-aidt-stages")>(),readAidtStage:mocks.read,readAidtStageRevision:mocks.readRevision,saveAidtStage:mocks.save,listAidtStages:async()=>({items:[]})}));
 
 import { StageDraft } from "@repo/contracts/aidt-stages";
 import type { AidtUiStageDraft } from "@/features/aidt/lib/aidt-ui-drafts";
@@ -60,10 +60,11 @@ async function actualParent(draft: AidtUiStageDraft, complete: boolean) {
   mocks.read.mockImplementation(async (_p, stageId) => ({ stage: stageId === 2 ? second : null }));
   mocks.search = "";
   const overview = render(<ProjectAidt projectId={projectId} sub={null} canWrite />);
-  const mark = await screen.findByTestId("aidt-stage-save-2");
-  await waitFor(() => expect(screen.queryByTestId("aidt-dashboard-confirmation-loading")).not.toBeInTheDocument());
-  expect(mark).toHaveAttribute("data-completed", String(complete));
-  expect(mark).toHaveTextContent(complete ? "已完成" : "草稿");
+  await waitFor(() => {
+    const mark = screen.getByTestId("aidt-stage-save-2");
+    expect(mark).toHaveAttribute("data-completed", String(complete));
+    expect(mark).toHaveTextContent(complete ? "已完成" : "草稿");
+  });
   overview.unmount();
   mocks.search = "step=2";
   render(<ProjectAidt projectId={projectId} sub="aidt-2" canWrite />);

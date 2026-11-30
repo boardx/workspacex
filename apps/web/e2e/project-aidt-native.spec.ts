@@ -5,10 +5,12 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { chat, skills as skillContracts } from "@repo/contracts";
 import { AidtContextSelector } from "@repo/contracts/aidt-run-context";
+import { aidtRoundConfirmation, aidtRoundDigest, aidtRoundPayload } from "@repo/contracts/aidt-workshop/aidt-round-completion";
 import { isAidtModuleEnabled } from "@/lib/aidt-module-config";
 import { isProjectMemberChatEnabled } from "@/lib/project-member-chat-config";
 import { FULLSTACK_E2E } from "./fullstack-smoke-fixture";
 import { sendViaWorkbench, type PersistedMessage } from "./chat-v2-send";
+import { observeAidtNativePrint, readAidtNativePrints } from "./support/aidt-v2-print-observation";
 
 async function api(page: Page, path: string, method = "GET", body?: unknown) {
   return page.evaluate(async ({ path, method, body }) => {
@@ -36,16 +38,17 @@ async function createProblem(page: Page, title: string) {
   return card;
 }
 
-/** Legacy aggregate tools have an explicit product entry; entity routes are tested separately. */
+/** The legacy aggregate workspace remains available through its compatibility URL. */
 async function openHistoryTools(page: Page) {
-  if (new URL(page.url()).searchParams.get("history") === "1") {
-    await expect(page.getByTestId("aidt-workspace")).toBeVisible();
-    return;
+  await expect.poll(() => new URL(page.url()).searchParams.get("step")).not.toBeNull();
+  const url = new URL(page.url());
+  if (url.searchParams.get("history") !== "1") {
+    await expect(page.getByTestId("aidt-step-entity-directory")).toBeVisible();
+    await expect(page.getByTestId("copilotkit-v2-input")).toHaveCount(0);
+    url.searchParams.set("history", "1");
+    await page.goto(url.toString());
   }
-  await expect(page.getByTestId("aidt-step-entity-directory")).toBeVisible();
-  await expect(page.getByTestId("copilotkit-v2-input")).toHaveCount(0);
-  await page.getByRole("link", { name: "打开早期阶段对话", exact: true }).click();
-  await expect.poll(() => new URL(page.url()).searchParams.get("history")).toBe("1");
+  await expect(page.getByTestId("aidt-workspace")).toBeVisible();
 }
 
 /** Preserve compact/mobile navigation while explicitly entering supported aggregate tools. */
@@ -54,13 +57,17 @@ async function selectHistoryStage(page: Page, stage: number) {
     await page.getByRole("link", { name: /^返回(产物|访谈|问题)列表$/ }).click();
     await expect(page.getByTestId("aidt-step-entity-directory")).toBeVisible();
     await page.getByRole("link", { name: "项目总览", exact: true }).click();
-    await page.getByTestId(`aidt-step-${stage}`).click();
+    const url = new URL(page.url());
+    url.search = new URLSearchParams({ step: String(stage), history: "1" }).toString();
+    await page.goto(url.toString());
     await openHistoryTools(page);
     return;
   }
   if (new URL(page.url()).searchParams.get("step") === "1") {
     await page.getByRole("link", { name: "项目总览" }).click();
-    await page.getByTestId(`aidt-step-${stage}`).click();
+    const url = new URL(page.url());
+    url.search = new URLSearchParams({ step: String(stage), history: "1" }).toString();
+    await page.goto(url.toString());
     await openHistoryTools(page);
     return;
   }
@@ -120,9 +127,9 @@ async function openAssistant(page: Page, expectedChatError = false) {
 }
 async function openGuidance(page: Page) {
   const scaffold = page.getByTestId("aidt-input-scaffold");
-  if (!(await scaffold.isVisible())) {
-    await page.getByText("不知道怎么开始？", { exact: true }).click();
-  }
+  const disclosure = page.getByText("不知道怎么开始？", { exact: true });
+  await expect(scaffold.filter({ visible: true }).or(disclosure)).toBeVisible();
+  if (!(await scaffold.isVisible())) await disclosure.click();
   await expect(scaffold).toBeVisible();
 }
 async function openStageTools(page: Page) {
@@ -155,6 +162,15 @@ test("AIDT native entity entry and explicit history tools: durable Chat, mobile,
   expect(savedProject.tags).toContain("workspacex:aidt");
   await expect(page.getByTestId("aidt-dashboard")).toBeVisible();
   const base = `/aidt/${projectId}?`;
+  await expect(page.getByTestId("aidt-step-2")).toHaveAttribute("aria-disabled", "true");
+  const skipped = await api(page, `/projects/${projectId}/aidt/stages/2`, "PUT", {
+    operationId: randomUUID(), expectedRevision: 0, sourceStageRevisions: [],
+    content: { schemaVersion: 1, draft: { fields: { goal: "越步测试" }, ideas: [], selectedIdeaId: "" } },
+  });
+  expect(skipped.status).toBe(409);
+  expect(skipped.data).toMatchObject({ reasonCode: "AIDT_STAGE_PREREQUISITE" });
+  await page.goto(`${base}step=2`);
+  await expect(page.getByText("请先确认第 1 步「理解与提出问题」的成果。")).toBeVisible();
   await page.goto("/projects");
   await expect(page.getByTestId(`projects-card-${FULLSTACK_E2E.projectId}`)).toBeVisible();
   await expect(page.getByTestId(`projects-card-${projectId}`)).toHaveCount(0);
@@ -176,7 +192,9 @@ test("AIDT native entity entry and explicit history tools: durable Chat, mobile,
   await page.screenshot({ path: test.info().outputPath("aidt-native-problem-directory.png"), fullPage: true });
   const nativeProblemName = "本次原生入口的合成问题";
   const problemCard = await createProblem(page, nativeProblemName);
-  await expect(page.getByTestId("aidt-shared-status")).toContainText("小组已保存");
+  await page.reload();
+  const savedCard = page.getByTestId("aidt-entity-card").filter({ has: problemCard });
+  await expect(savedCard.getByText("已保存", { exact: true })).toBeVisible();
   for (const width of [375, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await expect(problemCard).toBeVisible();
@@ -218,7 +236,7 @@ test("AIDT native entity entry and explicit history tools: durable Chat, mobile,
   await expect(page.getByRole("heading", { name: "先新建一个问题" })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("heading", { name: "先新建一个问题" })).toBeVisible();
-  // The history link is deliberately existing-only and never creates new
+  // The history route is deliberately existing-only and never creates new
   // aggregate conversations. Build explicit, persisted compatibility fixtures
   // using the same native create/mount APIs exercised by the privacy checks.
   // No stage output or completion state is seeded by this setup.
@@ -422,41 +440,12 @@ test("AIDT native entity entry and explicit history tools: durable Chat, mobile,
   }
   expect(stageThreads.size).toBe(6);
   await openOutcome(page);
-  // Exercise the first-party sixth-step report link, including its product
-  // compatibility fix; never navigate around it to manufacture a passing test.
+  // Historical Chat threads and private drafts leave the workshop gate locked.
   await page.getByRole("link", { name: "预览小组报告", exact: true }).click();
-  await expect(page.getByTestId("aidt-report-preview")).toBeVisible();
-  await page.getByRole("button", { name: "编辑报告", exact: true }).click();
-  const reportEditor = page.getByLabel("小组报告草稿", { exact: true });
-  await expect(reportEditor).not.toHaveValue(/本页草稿：改善校园午餐排队/);
-  await expect(reportEditor).toHaveValue(/错峰取餐界面/);
-  const draftReport = await reportEditor.inputValue();
-  await reportEditor.fill(`${draftReport}\n本组本页审阅备注：尚未真实测试。`);
-  const downloading = page.waitForEvent("download");
-  await page.getByRole("button", { name: "下载 Markdown 草稿" }).click();
-  const downloaded = await downloading;
-  const reportFile = test.info().outputPath("aidt-ui-v2-report.md");
-  await downloaded.saveAs(reportFile);
-  const reportBytes = await readFile(reportFile, "utf8");
-  expect(reportBytes).toContain("小组研究报告 · 学生审阅稿");
-  expect(reportBytes).toContain("尚未真实测试");
-  expect(reportBytes).toContain("待教师提供");
-  await page.getByRole("button", { name: "阅读预览", exact: true }).click();
-  await page.getByTestId("aidt-tool-panel").evaluate((element) => { element.scrollTop = 0; });
-  await page.screenshot({ path: test.info().outputPath("aidt-ui-v2-report-preview.png"), fullPage: true });
-  // A report preview is not a conversation. Use its first-party assistant
-  // entry, then the normal report directory, before checking a summary thread.
-  await page.getByTestId("aidt-open-summary-chat").click();
-  await expect(page.getByTestId("aidt-step-entity-directory")).toBeVisible();
-  await page.getByRole("link", { name: "打开小组研究报告", exact: true }).click();
-  await expect(page.getByTestId("copilotkit-v2-input")).toBeVisible();
-  await closeTools(page);
-  await expect.poll(() => {
-    const query = new URL(page.url()).searchParams;
-    return [query.get("step"), query.get("tool") ?? "chat", query.get("summary"), query.get("entity")];
-  }).toEqual(["6", "chat", "1", "group-report"]);
-  await expect.poll(() => new URL(page.url()).searchParams.get("summaryThread")).toBeTruthy();
-  expect(stageThreads.has(new URL(page.url()).searchParams.get("summaryThread")!)).toBe(false);
+  await expect(page.getByText("请先确认第 1 步「理解与提出问题」的成果。")).toBeVisible();
+  await expect(page.getByTestId("aidt-report-preview")).toHaveCount(0);
+  await page.goBack();
+  await expect(page.getByTestId("aidt-workspace")).toBeVisible();
 
   await selectHistoryStage(page, 2);
   await openAssistant(page);
@@ -622,11 +611,14 @@ test("AIDT first step starts in native Chat and hands a confirmed issue and refl
   await expect(page.getByTestId("aidt-stage-navigation")).toHaveCount(0);
   await expect(logo).toHaveCount(0);
   await expect(page.getByText("你们想研究什么？")).toBeVisible();
-  await page.getByRole("button", { name: "确认本轮成果并保存" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "问题来源" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "确认本轮成果并保存" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "继续第2步" })).toHaveCount(0);
+  const composer = page.getByTestId("copilotkit-v2-input");
+  await page.getByRole("button", { name: "填入演示资料", exact: true }).click();
+  await expect(composer).toHaveValue(/^目标用户：[^\n]+\n（演示资料）$/);
+  await composer.clear();
   await page.getByRole("button", { name: "填入回答提纲" }).click();
-  await expect(page.getByTestId("copilotkit-v2-input")).toHaveValue(/原始命题：/);
+  await expect(composer).toHaveValue(/原始命题：/);
   await expect(page.getByText("来自对话的首条回答")).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath("aidt-first-answer.png"), fullPage: true });
 
@@ -710,4 +702,96 @@ test("AIDT first step starts in native Chat and hands a confirmed issue and refl
   expect(back.get("problemEntity")).toBe(problemId);
   expect(back.get("problemRevision")).toBe(String(stored.data.stage.revision));
   expect(back.has("entity")).toBe(false);
+});
+
+test("AIDT Step 7 opens after six confirmed stages and persists the reviewed Markdown report", async ({ page }) => {
+  test.skip(!isAidtModuleEnabled(), "Run with the explicit AIDT full-stack configuration.");
+  test.setTimeout(120_000);
+  await login(page);
+  await page.getByTestId("rail-aidt").click();
+  await page.getByTestId("aidt-new").click();
+  await page.getByTestId("project-new-name").fill(`七步报告验收 ${randomUUID().slice(0, 8)}`);
+  await page.getByTestId("project-new-create").click();
+  await expect(page).toHaveURL(/\/aidt\/[^/?]+$/);
+  const overview = page.url();
+  const projectId = new URL(overview).pathname.split("/").pop()!;
+  const stagePath = `/projects/${projectId}/aidt/stages`;
+  const reportCard = page.getByTestId("aidt-step-7");
+  const reportLink = reportCard.getByRole("link", { name: "打开项目报告" });
+  await expect(reportCard).toContainText("确认前六步成果后开放");
+  await expect(reportLink).toHaveCount(0);
+
+  // Persist synthetic prerequisite snapshots through the normal API so the
+  // report acceptance focuses on the real dashboard, editor, and save path.
+  const snapshots: Record<string, string>[] = [
+    { rewrittenTheme: "学生如何安排午间用餐？" },
+    { interviewObject: "食堂值班经理" },
+    { hmw: "如何帮助学生辨认可领取的餐品？" },
+    { chosenIdea: "错峰取餐界面" },
+    { prototypeDesign: "以静态界面展示可取餐时间" },
+    { reflection: "还需要在真实午饭高峰中复测。" },
+  ];
+  const confirmedSources: { stageId: number; revision: number }[] = [];
+  for (const [index, snapshot] of snapshots.entries()) {
+    const stageId = index + 1;
+    const sourceStageRevisions = confirmedSources.slice(-1);
+    const draft = { fields: { ...snapshot }, ideas: [], selectedIdeaId: "" };
+    const digest = await aidtRoundDigest(aidtRoundPayload(projectId, stageId, draft, sourceStageRevisions));
+    const roundCompletion = aidtRoundConfirmation(projectId, stageId, digest, stageId === 4 || stageId === 5);
+    const response = await api(page, `${stagePath}/${stageId}`, "PUT", {
+      operationId: randomUUID(), expectedRevision: 0, sourceStageRevisions,
+      content: { schemaVersion: 1, draft: { ...draft, fields: { ...draft.fields, roundCompletion } } },
+    });
+    expect(response.status, JSON.stringify(response.data)).toBe(200);
+    expect(response.data.stage.sourceStageRevisions).toEqual(sourceStageRevisions);
+    confirmedSources.push({ stageId, revision: response.data.stage.revision });
+    if (stageId === 5) {
+      await page.reload();
+      await expect(page.getByTestId("aidt-stage-save-5")).toHaveAttribute("data-completed", "true");
+      await expect(reportLink).toHaveCount(0);
+    }
+  }
+
+  await page.reload();
+  await expect(reportLink).toBeVisible();
+  await reportLink.click();
+  const preview = page.getByTestId("aidt-report-preview");
+  await expect(preview).toBeVisible();
+  await preview.getByRole("button", { name: "编辑报告", exact: true }).click();
+  const editor = preview.getByLabel("小组报告草稿", { exact: true });
+  await expect(editor).toHaveValue(/项目背景/);
+  await expect(editor).toHaveValue(/团队反思/);
+  const reviewText = "## 验收补记\n本组将在真实午饭高峰中复测。";
+  await editor.fill(`${await editor.inputValue()}\n\n${reviewText}`);
+  await preview.getByTestId("aidt-report-save").click();
+  await expect(preview.getByTestId("aidt-report-receipt")).toContainText("服务器版本 2");
+  await preview.getByRole("button", { name: "阅读预览", exact: true }).click();
+  await preview.getByRole("button", { name: "确认审阅此版本", exact: true }).click();
+  await preview.getByRole("button", { name: "确认小组报告", exact: true }).click();
+  await expect(preview.getByTestId("aidt-report-save-state")).toContainText(/已确认.*V3/);
+
+  const persisted = await api(page, `${stagePath}/6`);
+  expect(persisted.status).toBe(200);
+  expect(persisted.data.stage.content.summaryReport).toMatchObject({
+    markdown: expect.stringContaining(reviewText), sourceStageRevisions: confirmedSources, confirmedAtRevision: 3,
+  });
+  expect(persisted.data.stage.content.draft.fields.reflection).toBe(snapshots[5]!.reflection);
+
+  await observeAidtNativePrint(page, false, "research-print-pages");
+  await preview.getByRole("button", { name: "PDF 打印预览", exact: true }).click();
+  const printPreview = page.getByRole("dialog", { name: "打印预览", exact: true });
+  const printContent = printPreview.getByTestId("research-print-pages").contentFrame().getByLabel("打印正文");
+  await expect(printContent.getByRole("heading", { name: "学生设计思维项目报告", exact: true })).toBeAttached();
+  await expect(printContent).toContainText("本组将在真实午饭高峰中复测。");
+  await printPreview.getByTestId("research-print-confirm").click();
+  await expect.poll(() => readAidtNativePrints(page)).toContainEqual(expect.objectContaining({
+    event: "beforeprint", text: expect.stringContaining("本组将在真实午饭高峰中复测。"),
+  }));
+  if (await printPreview.isVisible()) await printPreview.getByTestId("research-print-cancel").click();
+  await page.screenshot({ path: test.info().outputPath("aidt-report-confirmed.png"), fullPage: true });
+  await page.getByRole("link", { name: /返回工作坊总览|项目总览/ }).click();
+  await expect(page).toHaveURL(overview);
+  await expect(reportCard).toContainText("已确认");
+  await page.reload();
+  await expect(reportCard).toContainText("已确认");
 });
