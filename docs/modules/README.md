@@ -45,3 +45,5 @@
 | [deployment-cloud-storage.md](deployment-cloud-storage.md) | 云部署 OSS 存储 |
 | [deployment-starter-maintenance.md](deployment-starter-maintenance.md) | Starter 维护、备份与恢复 |
 | [skill-sandbox.md](skill-sandbox.md) | 技能沙箱隔离与离线分析 |
+
+[deployment-cn.md](deployment-cn.md) 集中索引中国环境发布、专用操作与历史记录。
