@@ -1,3 +1,4 @@
+import { chatSkillPackageInputs } from "./chat-skill-package-inputs";
 import { AIDT_ENTITY_THREAD_PREFIX } from "@repo/contracts/aidt-stages";
 import { aidtEntityArtifactInstructions } from "../aidt-run-context/entity-artifact-instructions";
 import {ownedRunCreditFailure} from "./run-credit-failure";
@@ -923,7 +924,21 @@ async function executeClaimed(
   const attachmentContext=assembleAttachmentContext(run,history);
   history=attachmentContext.history;
   const artifactContinuation = await deps.artifactContinuations?.prepare(orgId, run.runId);
+  let scriptInputs: ReturnType<typeof chatSkillPackageInputs> | undefined;
+  if (scriptProtocol !== undefined) {
+    try {
+      scriptInputs = chatSkillPackageInputs(toolSkills, artifactContinuation?.inputFiles);
+    } catch (error) {
+      deps.log("chat skill package inputs rejected", {
+        runId: run.runId, detail: error instanceof Error ? error.message : "invalid inputs",
+      });
+      await deps.runs.failRun(orgId, run.runId, "SKILL_VERSION_UNAVAILABLE");
+      publishStatusChange(deps, orgId, run.runId, "failed");
+      return;
+    }
+  }
   let userText = attachmentContext.user + (artifactContinuation ? `\n\n${artifactContinuation.instruction}` : "");
+  if (scriptInputs?.instructions) userText += `\n\n${scriptInputs.instructions}`;
 
   /*
    * P2（#1561）—— 图像通道：把本轮触发消息挂的图片按可见性规则取出、定界，交给支持视觉的
@@ -1316,7 +1331,7 @@ async function executeClaimed(
           return retryScriptSource(retry);
         },
       },
-      { owner: { orgId, userId: run.requesterUserId ?? "unattributed" }, runId: run.runId, pinnedSkillCount: toolSkills.length, reply: text, scriptSources: providerOutput.scriptCandidates ?? [], inputFiles: artifactContinuation?.inputFiles },
+      { owner: { orgId, userId: run.requesterUserId ?? "unattributed" }, runId: run.runId, pinnedSkillCount: toolSkills.length, reply: text, scriptSources: providerOutput.scriptCandidates ?? [], inputFiles: scriptInputs?.files ?? artifactContinuation?.inputFiles },
     );
     if (scripted.kind === "cancelled") return;
     text = scripted.text;

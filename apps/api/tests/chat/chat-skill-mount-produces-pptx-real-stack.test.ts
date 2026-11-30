@@ -1,3 +1,4 @@
+import { createSandboxServer } from "../../../skill-sandbox/src/server";
 import { acceptHumanMessage, AgentSkillScopeViolationError } from "../../src/application/chat/message-roundtrip";
 import { CHAT_MESSAGE_COMMAND_REPOSITORY, PUBLISHED_AGENT_READER, THREAD_MOUNTED_SKILL_READER, ENABLED_SKILL_VERSION_READER } from "../../src/application/chat/message-command-ports";
 import { CHAT_REPOSITORY } from "../../src/application/chat/ports";
@@ -44,7 +45,7 @@ import { agentDefaults } from "@repo/contracts";
  * 对着刚写出的 buffer 断言，等于测了一次 `Buffer.from`。
  */
 import { createHash, randomUUID } from "node:crypto";
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { createServer, request as forwardHttpRequest, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -56,6 +57,7 @@ import { addChatThread } from "../support/chat-db";
 import {
   AGENT_RUN_EXECUTOR, type AgentRunExecutorPort,
 } from "../../src/application/agent-run/ports";
+import { importWorkPack } from "../work-skill/support/catalog-fixture";
 import { OBJECT_STORE, type ObjectStore } from "../../src/application/artifact/ports";
 import {
   LOOPBACK_REAL_STDERR, startLoopbackSkillSandbox,
@@ -243,6 +245,9 @@ async function mountSkillOnThread(skillId = SKILL, versionId = SKILL_V1): Promis
 let app: NestExpressApplication;
 let BASE = "";
 let sandbox: LoopbackSandboxHandle;
+let sandboxRouter: Server;
+let localSandbox: Server;
+let useLocalSandbox = false;
 
 const principal = () => ({
   "x-kernel-test-principal": `${ACTOR}:${ORG}`,
@@ -322,7 +327,22 @@ beforeAll(async () => {
   process.env.KERNEL_MODEL_BASE_URL = modelBase;
   process.env.KERNEL_MODEL_API_KEY = "sk-i1652-do-not-echo";
   // 真 `HttpSkillSandbox` 的 TCP 分支。生产是 unix socket，协议同一套。
-  process.env.KERNEL_SKILL_SANDBOX_BASE_URL = `http://127.0.0.1:${String(sandbox.port)}`;
+  localSandbox = createSandboxServer();
+  const localHandler = localSandbox.listeners("request")[0] as (req: IncomingMessage, res: ServerResponse) => void;
+  sandboxRouter = createServer((req, res) => {
+    if (useLocalSandbox) {
+      localHandler(req, res);
+      return;
+    }
+    const target = forwardHttpRequest({ hostname: "127.0.0.1", port: sandbox.port, path: req.url, method: req.method, headers: req.headers }, upstream => {
+      res.writeHead(upstream.statusCode ?? 502, upstream.headers);
+      upstream.pipe(res);
+    });
+    target.on("error", () => res.destroy());
+    req.pipe(target);
+  });
+  await new Promise<void>(resolve => sandboxRouter.listen(0, "127.0.0.1", resolve));
+  process.env.KERNEL_SKILL_SANDBOX_BASE_URL = `http://127.0.0.1:${(sandboxRouter.address() as AddressInfo).port}`;
   // 受理时那一脚自动 kick 关掉：本文件要能把「发消息」与「执行」排出确定顺序。
   process.env.KERNEL_AGENT_RUN_AUTOSTART = "0";
 
@@ -336,9 +356,11 @@ afterAll(async () => {
   await app?.close();
   await new Promise<void>((resolve) => modelServer.close(() => resolve()));
   await sandbox?.close();
+  if (sandboxRouter) await new Promise<void>(resolve => sandboxRouter.close(() => resolve()));
 });
 
 beforeEach(async () => {
+  useLocalSandbox = false;
   modelCalls = [];
   replyQueue("（未设置回复）");
   await resetOrgs(ORG);
@@ -678,4 +700,47 @@ it.each(['requestedSkillVersionId', 'policyProjectId', 'projectId'])('public mes
   const response = await fetch(`${BASE}/chat/threads/${THREAD}/messages`, { method: 'POST', headers: principal(),
     body: JSON.stringify({ clientMessageId: randomUUID(), text: 'client-selected pin', agentId: AGENT, [field]: SKILL_V1 }) });
   expect(response.status).toBe(422);
+});
+
+it("ordinary member mounts S158 through HTTP and reads its Chat validation attachment", async () => {
+  useLocalSandbox = true;
+  const admin = "s158-chat-test-admin";
+  await addOrgMember(ORG, admin, "admin", null);
+  const imported = await importWorkPack(BASE, `${admin}:${ORG}`, "work-data-validation", "0.1.0");
+  const mountPath = `${BASE}/threads/${THREAD}/skill-deviations`;
+  const before = await fetch(mountPath, { headers: principal() });
+  expect(before.status).toBe(200);
+  const { version } = await before.json();
+  const mounted = await fetch(`${BASE}/threads/${THREAD}/skill-mounts`, {
+    method: "POST",
+    headers: principal(),
+    body: JSON.stringify({ threadId: THREAD, skillIds: imported.skillIds, expectedVersion: version }),
+  });
+  expect(mounted.status, await mounted.clone().text()).toBe(201);
+  const packageDirectory = createHash("sha256").update(imported.versionIds[0]!).digest("hex");
+  replyQueue([
+    "```run_script",
+    "const path = require('node:path');",
+    "const fs = require('node:fs');",
+    `const source = path.join(process.env.SKILL_SANDBOX_INPUT_DIR, "skill-packages/${packageDirectory}/scripts/validate.cjs");`,
+    "const request = { syntheticOnly: true, datasets: [{ datasetId: 'chat-intake', primaryKey: ['id'], requiredColumns: ['units'], inlineRows: [{ id: 1, units: 0 }, { id: 1, units: 3 }] }] };",
+    "fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 's158.json'), JSON.stringify(require(source).validate(request)));",
+    "```",
+  ].join("\n"));
+  const runId = await postMessage("检查这份合成表的主键：id=1、units=0；id=1、units=3。");
+  await tick();
+  const run = await readRunRow(runId);
+  expect(run.status).toBe("succeeded");
+  expect(run.skill_version_ids).toContain(imported.versionIds[0]);
+  const file = run.model_output_files.find(item => item.name === "s158.json");
+  expect(file).toBeDefined();
+  const bytes = await readBackBytes(file!.objectKey);
+  expect(JSON.parse(Buffer.from(bytes).toString())).toMatchObject({
+    gate: "block",
+    datasets: [{ rules: [{ failureCount: 0 }, { rule: "primary-key", failureCount: 1, sampleRows: [2] }] }],
+  });
+  const [message] = await readAssistantBody(runId);
+  expect(await readAttachments(message!.id)).toEqual(expect.arrayContaining([
+    expect.objectContaining({ filename: "s158.json", storage_ref: file!.objectKey }),
+  ]));
 });
