@@ -222,6 +222,8 @@ for (const boardObjects of boardSizes) for (const scenario of scenarios) test(`B
       const connected: Peer[] = [];
       let stage = 'setup';
       let activeHostLoad: number | null = null;
+      let measuredFrames: Record<string, number[]> | undefined;
+      let measuredMoves: number | undefined;
       try {
         const local = scenario !== 'remote', remote = scenario !== 'drag';
         const seeded = [
@@ -287,6 +289,7 @@ for (const boardObjects of boardSizes) for (const scenario of scenarios) test(`B
           return steps;
         };
         const [moves] = await Promise.all([drag(), delay(durationMs)]);
+        measuredMoves = moves;
         const activeUntil = await observer.evaluate(() => {
           window.__boardPerformance.phase = 'drain';
           return window.performance.now();
@@ -327,6 +330,7 @@ for (const boardObjects of boardSizes) for (const scenario of scenarios) test(`B
           return {receipt: w.boardReceiptTimes, projection: w.boardProjectionTimes, pointerUp: w.boardPointerUpTimes, frames: w.__boardPerformance.frames,
             commits: w.boardCommitTimes, now: performance.now()};
         });
+        measuredFrames = clocks.frames;
         const remotePresentation = matchRemoteDisplay(clocks.receipt, clocks.projection, activeStartedAt + durationMs);
         expect(remotePresentation.latencies).toHaveLength(edits);
         let pointerFeedbackMs: number | null = null;
@@ -373,8 +377,8 @@ for (const boardObjects of boardSizes) for (const scenario of scenarios) test(`B
         records.push(record);
         console.log(`[board-collaboration-performance] ${scenario} trial=${trial} cadence=${JSON.stringify(cadence)} ackP95=${record.ackP95Ms}`);
       } catch (error) {
-        const frames = await observer.evaluate(() => window.__boardPerformance?.frames ?? null).catch(() => null);
-        const failure = {sourceCommit, scenario, trial, stage, boardObjects, frames,
+        const frames = measuredFrames ?? await observer.evaluate(() => window.__boardPerformance?.frames ?? null).catch(() => null);
+        const failure = {sourceCommit, scenario, trial, stage, boardObjects, frames, moves: measuredMoves ?? null,
           hostLoad: {start: activeHostLoad, end: loadavg()[0]}, editors: connected.map(peer => ({
           sent: peer.queuedMs.length, acknowledged: peer.receipts.length, pending: peer.pending.size, errors: peer.failures,
         }))};

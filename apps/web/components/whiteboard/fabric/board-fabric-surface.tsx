@@ -652,14 +652,20 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
     const scenes = objectSceneJsonRef.current;
     const registry = registryRef.current;
     if (!changedIds) scenes.clear();
+    let changed = !changedIds || host.dataset.objectScenes === undefined;
     for (const id of changedIds ?? registry.keys()) {
       const projected = registry.get(id);
-      if (projected) scenes.set(id, JSON.stringify(fabricObjectScene(id, projected)));
-      else scenes.delete(id);
+      if (!projected) {
+        if (scenes.delete(id)) changed = true;
+        continue;
+      }
+      const scene = JSON.stringify(fabricObjectScene(id, projected));
+      if (scenes.get(id) === scene) continue;
+      scenes.set(id, scene);
+      changed = true;
     }
-    // Publish actual Fabric geometry without making the entire React surface
-    // serialize unchanged scene objects during every pointer move.
-    host.dataset.objectScenes = `[${Array.from(scenes.values()).join(",")}]`;
+    // Fixed-size text edits can update the canvas without changing coordinate diagnostics.
+    if (changed) host.dataset.objectScenes = `[${Array.from(scenes.values()).join(",")}]`;
   }, []);
 
   React.useEffect(() => {
@@ -1384,6 +1390,7 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
       canvasRef.current = null;
       registry.clear();
       rendered.clear();
+      objectSceneJsonRef.current.clear();
       delete host.dataset.objectScenes;
       stackingOrderRef.current = [];
       if (renderFrameRef.current !== null) cancelAnimationFrame(renderFrameRef.current);
@@ -1410,6 +1417,7 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
     const canvas = canvasRef.current;
     if (!canvas) return;
     const wasReconcilingSelection = reconcilingSelectionRef.current;
+    const changedScenes = new Set<string>();
     reconcilingSelectionRef.current = true;
     try {
       const incoming = new Map(objects.map((object) => [object.id, object]));
@@ -1429,10 +1437,19 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
       }));
       // Preview echoes may replace the array without changing selected objects.
       // Detach only projections being patched, preserving a held group transform.
+      const touchedSelections = new Set<ActiveSelection>();
       const patchedMembers = [...registryRef.current].flatMap(([id, projected]) => {
         const plan = plans.get(id);
         const changed = !plan || plan.replace || plan.patch;
-        return changed ? [projected] : [];
+        if (!changed) return [];
+        // Detaching a projected member can also recompute its selection's coordinates.
+        if (projected.group instanceof ActiveSelection && !touchedSelections.has(projected.group)) {
+          touchedSelections.add(projected.group);
+          for (const member of projected.group.getObjects() as TaggedFabricObject[]) {
+            if (member.data?.boardObjectId) changedScenes.add(member.data.boardObjectId);
+          }
+        }
+        return [projected];
       });
       withCanonicalProjectionBatch(patchedMembers, () => {
       for (const [id, projected] of registryRef.current) {
@@ -1440,6 +1457,7 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
           canvas.remove(projected);
           registryRef.current.delete(id);
           renderedRef.current.delete(id);
+          changedScenes.add(id);
         }
       }
       const kindOrder = (object: BoardFabricObject) => object.kind === "panel" ? 0 : object.kind === "connector" ? 3 : object.kind === "group" ? 2 : 1;
@@ -1453,6 +1471,7 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
         // Render identity stays local; canonical and preview revision numbers can collide.
         const { connectorRenderIdentity, failedAtThisRevision, replace, patch } = plans.get(object.id)!;
         let rendered = failedAtThisRevision ? renderedRef.current.get(object.id) ?? projectionFailureObject(object) : object;
+        if (replace || patch) changedScenes.add(object.id);
         if (replace) {
           if (current) canvas.remove(current);
           const entry = createProjectionEntry(object, readOnly);
@@ -1510,7 +1529,7 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
       reconcilingSelectionRef.current = wasReconcilingSelection;
     }
     refreshEraserPreviewRef.current();
-    writeObjectScenes();
+    writeObjectScenes(changedScenes);
     scheduleRender();
   }, [editingObjectId, objects, readOnly, scheduleRender, writeObjectScenes]);
 
@@ -1640,7 +1659,7 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
     canvas.requestRenderAll();
   }, [viewport.fitRequest,viewport.fitMode,fitInsets,surfaceSize.width,surfaceSize.height]);
 
-  const selectFromOutline = React.useCallback((objectId: string) => onSelectionChange([objectId], "outline"), [onSelectionChange]);
+  const selectFromOutline = React.useCallback((objectId: string) => callbacksRef.current.onSelectionChange([objectId], "outline"), []);
   const selectedIds = new Set(selectedObjectIds);
   const selectedControlsVisible = objects.some(object => selectedIds.has(object.id) && object.kind !== "connector" && boardObjectControlsVisible(object.geometry, clampBoardZoom(viewport.zoom)));
   return (

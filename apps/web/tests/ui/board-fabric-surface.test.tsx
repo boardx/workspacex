@@ -976,6 +976,23 @@ describe("BoardFabricSurface", () => {
     expect(onObjectTransform).not.toHaveBeenCalled();
   });
 
+  it("keeps unaffected scene geometry cached during an incoming object edit and removes deleted entries", () => {
+    const props = { objects: OBJECTS, selectedObjectIds: [], readOnly: false, tool: "select" as const, viewport: VIEWPORT,
+      onSelectionChange: vi.fn(), onObjectTransform: vi.fn(), onViewportChange: vi.fn() };
+    const view = render(<BoardFabricSurface {...props} />);
+    const host = screen.getByTestId("board-fabric-surface");
+    const before = JSON.parse(host.dataset.objectScenes!);
+    const unchanged = vi.spyOn(probe.objects[1]!, "getBoundingRect");
+    const updated = { ...OBJECTS[0]!, revision: OBJECTS[0]!.revision + 1, geometry: { ...OBJECTS[0]!.geometry, x: 80 } };
+    view.rerender(<BoardFabricSurface {...props} objects={[updated, OBJECTS[1]!]} />);
+    const after = JSON.parse(host.dataset.objectScenes!);
+    expect(after[0]).toMatchObject({ id: updated.id, left: 80 });
+    expect(after[1]).toEqual(before[1]);
+    expect(unchanged).not.toHaveBeenCalled();
+    view.rerender(<BoardFabricSurface {...props} objects={[updated]} />);
+    expect(JSON.parse(host.dataset.objectScenes!)).toEqual([after[0]]);
+  });
+
   it("shows guides for resize and ActiveSelection, with Alt bypass", async () => {
     const target = { ...OBJECTS[0]!, id: "target", geometry: { ...OBJECTS[0]!.geometry, x: 100, y: 0 } };
     renderSurface({ objects: [...OBJECTS, target], selectedObjectIds: ["s-1", "r-1"] });
