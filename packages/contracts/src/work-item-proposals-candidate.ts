@@ -53,3 +53,32 @@ export const WorkItemProposalsCandidateOutput = z.object({
   }).strict()).max(100),
   humanReviewRequired: z.literal(true),
 }).strict();
+
+const workDate = z.string().regex(/^20\d{2}-\d{2}-\d{2}$/);
+const dueCandidate = candidate.extend({ dueAsStated: z.string().min(1).max(160).nullable() });
+
+export const WorkItemDeadlineCandidateInput = WorkItemProposalsCandidateInput.extend({
+  candidates: z.array(dueCandidate).max(100),
+  anchorAt: z.string().datetime({ offset: true }),
+  timeZone: z.enum(["Asia/Shanghai", "America/New_York"]),
+  workCalendar: z.object({
+    ref: id, entries: z.array(z.object({ date: workDate, working: z.boolean() }).strict()).min(1).max(90),
+  }).strict().optional(),
+});
+
+const [noop, merge, create] = WorkItemProposalsCandidateOutput.shape.proposals.element.options;
+export const WorkItemDeadlineCandidateOutput = WorkItemProposalsCandidateOutput.extend({
+  proposals: z.array(z.discriminatedUnion("kind", [noop, merge, create.extend({
+    dueAt: z.string().datetime({ offset: true }).nullable(),
+    dueDerivation: z.object({
+      stated: dueCandidate.shape.dueAsStated,
+      kind: z.enum(["none", "absolute", "relative-resolved", "unresolvable"]),
+      calendar: id.optional(),
+    }).strict(),
+  })])).max(100),
+  deadlineQuestions: z.array(z.object({
+    candidateId: id,
+    code: z.enum(["S142_CALENDAR_MISSING", "S142_CALENDAR_INCOMPLETE", "S142_DEADLINE_UNRESOLVED"]),
+    stated: z.string(),
+  }).strict()).max(100),
+});

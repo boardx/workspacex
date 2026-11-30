@@ -1,0 +1,310 @@
+{
+  "stableId": "S142",
+  "version": "1.1.0",
+  "versionDigest": "sha256:613962bc07435a7f58071c2376d8af808b0f5af920e9d4f374a07b2d935b99f0",
+  "scope": "developer-only proposal deadlines on synthetic inputs; no real calendar, approval, or board writes",
+  "independentReview": false,
+  "formalGateDecision": null,
+  "records": [
+    {
+      "id": "explicit-date",
+      "exitCode": 0,
+      "output": {
+        "projectId": "project",
+        "changeSetId": "0ca57fa9a073db00853b7fa3df5c0a5d2212452bbde58f44e2e38efa77321faf",
+        "mode": "materialize-review",
+        "effectState": "proposed-not-applied",
+        "proposals": [
+          {
+            "candidateId": "A",
+            "proposalId": "3f5aa85fa09b8f6f69fe6f79daec66c63f2cf7434e06544bf6a0f0685be839bc",
+            "sourceRefs": [
+              {
+                "kind": "s017-task",
+                "id": "confirmed-test-fixture"
+              }
+            ],
+            "kind": "draft-create",
+            "title": "核对测试报告",
+            "ownerUserId": "member",
+            "targetStatus": "todo",
+            "possibleDuplicateOf": [],
+            "dueAt": "2026-09-30T23:59:59+08:00",
+            "dueDerivation": {
+              "stated": "9 月 30 日前",
+              "kind": "absolute"
+            }
+          }
+        ],
+        "needsTitle": [],
+        "needsOwner": [],
+        "humanReviewRequired": true,
+        "deadlineQuestions": []
+      }
+    },
+    {
+      "id": "next-wednesday-cn",
+      "exitCode": 0,
+      "output": {
+        "projectId": "project",
+        "changeSetId": "7b091949f9849b14eb17f04cdcaf6c01d43ffd23c3bd816cc8d2812b4d51f2e9",
+        "mode": "materialize-review",
+        "effectState": "proposed-not-applied",
+        "proposals": [
+          {
+            "candidateId": "A",
+            "proposalId": "a17d36ac6a4a4bea1e668b69f6f2725f925521ae934dc3240914736ea8ff0d63",
+            "sourceRefs": [
+              {
+                "kind": "s017-task",
+                "id": "confirmed-test-fixture"
+              }
+            ],
+            "kind": "draft-create",
+            "title": "核对测试报告",
+            "ownerUserId": "member",
+            "targetStatus": "todo",
+            "possibleDuplicateOf": [],
+            "dueAt": "2026-09-30T23:59:59+08:00",
+            "dueDerivation": {
+              "stated": "下周三",
+              "kind": "relative-resolved"
+            }
+          }
+        ],
+        "needsTitle": [],
+        "needsOwner": [],
+        "humanReviewRequired": true,
+        "deadlineQuestions": []
+      }
+    },
+    {
+      "id": "english-ambiguous",
+      "exitCode": 0,
+      "output": {
+        "projectId": "project",
+        "changeSetId": "059e3aa17c6fe68b8db5185f171662874feb2b1933b1cd1cb921b3d1e4da5337",
+        "mode": "materialize-review",
+        "effectState": "proposed-not-applied",
+        "proposals": [
+          {
+            "candidateId": "A",
+            "proposalId": "368c9552929b1ce70ebfdc2d60c3958be42cafc3e65e33347c345260fcc26d0f",
+            "sourceRefs": [
+              {
+                "kind": "s017-task",
+                "id": "confirmed-test-fixture"
+              }
+            ],
+            "kind": "draft-create",
+            "title": "核对测试报告",
+            "ownerUserId": "member",
+            "targetStatus": "todo",
+            "possibleDuplicateOf": [],
+            "dueAt": null,
+            "dueDerivation": {
+              "stated": "by next Wednesday",
+              "kind": "unresolvable"
+            }
+          }
+        ],
+        "needsTitle": [],
+        "needsOwner": [],
+        "humanReviewRequired": true,
+        "deadlineQuestions": [
+          {
+            "candidateId": "A",
+            "code": "S142_DEADLINE_UNRESOLVED",
+            "stated": "by next Wednesday"
+          }
+        ]
+      }
+    },
+    {
+      "id": "calendar-not-supplied",
+      "exitCode": 0,
+      "output": {
+        "projectId": "project",
+        "changeSetId": "e4017a3f0b573fad28a39d0934996f438edad3e07fe2d8d8b6ba5c6061d47924",
+        "mode": "materialize-review",
+        "effectState": "proposed-not-applied",
+        "proposals": [
+          {
+            "candidateId": "A",
+            "proposalId": "4c5dc7663c60af709ee23dd00d7c81b2c742e50e69aff4fd89e9f6a4c215bab7",
+            "sourceRefs": [
+              {
+                "kind": "s017-task",
+                "id": "confirmed-test-fixture"
+              }
+            ],
+            "kind": "draft-create",
+            "title": "核对测试报告",
+            "ownerUserId": "member",
+            "targetStatus": "todo",
+            "possibleDuplicateOf": [],
+            "dueAt": null,
+            "dueDerivation": {
+              "stated": "3个工作日内",
+              "kind": "unresolvable"
+            }
+          }
+        ],
+        "needsTitle": [],
+        "needsOwner": [],
+        "humanReviewRequired": true,
+        "deadlineQuestions": [
+          {
+            "candidateId": "A",
+            "code": "S142_CALENDAR_MISSING",
+            "stated": "3个工作日内"
+          }
+        ]
+      }
+    },
+    {
+      "id": "calendar-gap",
+      "exitCode": 0,
+      "output": {
+        "projectId": "project",
+        "changeSetId": "6d86a136f9e393a8b2c76c68aab85e1f072bcbaad3c2e987af36e26746528b09",
+        "mode": "materialize-review",
+        "effectState": "proposed-not-applied",
+        "proposals": [
+          {
+            "candidateId": "A",
+            "proposalId": "3a07bceb23d0edede1639454d009b6c410b5fa1509c2ccb7ba5de176ab885e3f",
+            "sourceRefs": [
+              {
+                "kind": "s017-task",
+                "id": "confirmed-test-fixture"
+              }
+            ],
+            "kind": "draft-create",
+            "title": "核对测试报告",
+            "ownerUserId": "member",
+            "targetStatus": "todo",
+            "possibleDuplicateOf": [],
+            "dueAt": null,
+            "dueDerivation": {
+              "stated": "3个工作日内",
+              "kind": "unresolvable"
+            }
+          }
+        ],
+        "needsTitle": [],
+        "needsOwner": [],
+        "humanReviewRequired": true,
+        "deadlineQuestions": [
+          {
+            "candidateId": "A",
+            "code": "S142_CALENDAR_INCOMPLETE",
+            "stated": "3个工作日内"
+          }
+        ]
+      }
+    },
+    {
+      "id": "calendar-exception",
+      "exitCode": 0,
+      "output": {
+        "projectId": "project",
+        "changeSetId": "c3a1a4bc420f46c7b54519fb9e8eab4498e399b88ae46bad1b75110e3ff10d48",
+        "mode": "materialize-review",
+        "effectState": "proposed-not-applied",
+        "proposals": [
+          {
+            "candidateId": "A",
+            "proposalId": "b7888e61936bc959623742c4db317258b9b745b4d14cc7c447c27da053d5a1cc",
+            "sourceRefs": [
+              {
+                "kind": "s017-task",
+                "id": "confirmed-test-fixture"
+              }
+            ],
+            "kind": "draft-create",
+            "title": "核对测试报告",
+            "ownerUserId": "member",
+            "targetStatus": "todo",
+            "possibleDuplicateOf": [],
+            "dueAt": "2026-09-29T23:59:59+08:00",
+            "dueDerivation": {
+              "stated": "3个工作日内",
+              "kind": "relative-resolved",
+              "calendar": "synthetic-calendar-v1"
+            }
+          }
+        ],
+        "needsTitle": [],
+        "needsOwner": [],
+        "humanReviewRequired": true,
+        "deadlineQuestions": []
+      }
+    },
+    {
+      "id": "absent",
+      "exitCode": 0,
+      "output": {
+        "projectId": "project",
+        "changeSetId": "d30db2e96f59852c0bcb0ee4cc6f9f89dea806a2885461d776d3d42762288fc1",
+        "mode": "materialize-review",
+        "effectState": "proposed-not-applied",
+        "proposals": [
+          {
+            "candidateId": "A",
+            "proposalId": "7bf2d04c9d858a3448e64fb429f756f39fc5069afe1609e1ca6e6d333dec024e",
+            "sourceRefs": [
+              {
+                "kind": "s017-task",
+                "id": "confirmed-test-fixture"
+              }
+            ],
+            "kind": "draft-create",
+            "title": "核对测试报告",
+            "ownerUserId": "member",
+            "targetStatus": "todo",
+            "possibleDuplicateOf": [],
+            "dueAt": null,
+            "dueDerivation": {
+              "stated": null,
+              "kind": "none"
+            }
+          }
+        ],
+        "needsTitle": [],
+        "needsOwner": [],
+        "humanReviewRequired": true,
+        "deadlineQuestions": []
+      }
+    },
+    {
+      "id": "origin-duplicate",
+      "exitCode": 0,
+      "output": {
+        "projectId": "project",
+        "changeSetId": "4230df786b74b73b0d4a62545ead4d369f6799bc38026836c2e5d5583ce6b093",
+        "mode": "materialize-review",
+        "effectState": "proposed-not-applied",
+        "proposals": [
+          {
+            "candidateId": "A",
+            "proposalId": "d62972fe3cefd00b863a5d973734d2795ae61b4582a4aafa735d3cf7bf529cf8",
+            "sourceRefs": [
+              {
+                "kind": "s017-task",
+                "id": "confirmed-test-fixture"
+              }
+            ],
+            "kind": "noop-duplicate",
+            "taskId": "existing",
+            "matchBasis": "origin-ref"
+          }
+        ],
+        "needsTitle": [],
+        "needsOwner": [],
+        "humanReviewRequired": true,
+        "deadlineQuestions": []
+      }
+    }
+  ]
+}
