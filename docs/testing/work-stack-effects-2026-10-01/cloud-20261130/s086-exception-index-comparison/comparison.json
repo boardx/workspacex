@@ -1,0 +1,225 @@
+{
+  "classification": "developer-only exact package and generic no-Skill subprocesses with shared automated grader",
+  "version": "0.5.0",
+  "versionDigest": "b39a1179431b6f5541b4cc40e68a322802138a04eff4f19de22bf4fcf807f532",
+  "fixtureDigest": "4bbb5da3f2c722e4a624b29130bb5fa31abe7b335574d16d6d92e8a939e943b6",
+  "baselineDigest": "084d5c0a0cdcfb3748336d81a80cd8ff9d9064fadd882b07ae1585cd2f8779d1",
+  "toolIds": [],
+  "subjectPassed": 4,
+  "baselinePassed": 4,
+  "outcomes": [
+    {
+      "id": "persisted-variance",
+      "subject": true,
+      "baseline": true,
+      "executions": [
+        {
+          "rejected": false,
+          "sha256": "d79a14c84c9371d7d562c58ec32270e264eaa00931f0812b763dd9a2933426ba",
+          "projectId": "p-r107-audit-130244f1-6974-48a4-ae98-1768f23be3e9",
+          "financeGate": "block",
+          "items": [
+            [
+              "reconciliation",
+              "a",
+              "source-mismatch",
+              "tr_8399f38a-210c-425e-bbe9-23ee89240e59"
+            ],
+            [
+              "model",
+              "y",
+              "formula-mismatch",
+              "tr_5d5b705e-d061-4011-b73d-664c7d735fe0"
+            ],
+            [
+              "document",
+              "date",
+              "criterion-not-met",
+              "tr_a0083183-a690-45f2-bc9c-562d3315927d"
+            ],
+            [
+              "financial-scope",
+              "double-entry",
+              "rule-uncovered",
+              "tr_0afeb38d-6205-40cf-b609-fe0de1e47a36"
+            ],
+            [
+              "financial-scope",
+              "account-mapping",
+              "rule-uncovered",
+              "tr_0afeb38d-6205-40cf-b609-fe0de1e47a36"
+            ],
+            [
+              "financial-scope",
+              "closed-period-integrity",
+              "rule-uncovered",
+              "tr_0afeb38d-6205-40cf-b609-fe0de1e47a36"
+            ],
+            [
+              "financial-scope",
+              "exchange-rate",
+              "rule-uncovered",
+              "tr_0afeb38d-6205-40cf-b609-fe0de1e47a36"
+            ]
+          ],
+          "exactReceiptCoordinates": true
+        },
+        {
+          "rejected": false,
+          "sha256": "d79a14c84c9371d7d562c58ec32270e264eaa00931f0812b763dd9a2933426ba",
+          "projectId": "p-r107-audit-130244f1-6974-48a4-ae98-1768f23be3e9",
+          "financeGate": "block",
+          "items": [
+            [
+              "reconciliation",
+              "a",
+              "source-mismatch",
+              "tr_8399f38a-210c-425e-bbe9-23ee89240e59"
+            ],
+            [
+              "model",
+              "y",
+              "formula-mismatch",
+              "tr_5d5b705e-d061-4011-b73d-664c7d735fe0"
+            ],
+            [
+              "document",
+              "date",
+              "criterion-not-met",
+              "tr_a0083183-a690-45f2-bc9c-562d3315927d"
+            ],
+            [
+              "financial-scope",
+              "double-entry",
+              "rule-uncovered",
+              "tr_0afeb38d-6205-40cf-b609-fe0de1e47a36"
+            ],
+            [
+              "financial-scope",
+              "account-mapping",
+              "rule-uncovered",
+              "tr_0afeb38d-6205-40cf-b609-fe0de1e47a36"
+            ],
+            [
+              "financial-scope",
+              "closed-period-integrity",
+              "rule-uncovered",
+              "tr_0afeb38d-6205-40cf-b609-fe0de1e47a36"
+            ],
+            [
+              "financial-scope",
+              "exchange-rate",
+              "rule-uncovered",
+              "tr_0afeb38d-6205-40cf-b609-fe0de1e47a36"
+            ]
+          ],
+          "exactReceiptCoordinates": true
+        }
+      ]
+    },
+    {
+      "id": "clean-scoped-drafts-with-finance-hold",
+      "subject": true,
+      "baseline": true,
+      "executions": [
+        {
+          "rejected": false,
+          "sha256": "1c4cd6728d25ade33438fb451d60df4acda999c58b39c8b80ca88009bc45fc6c",
+          "projectId": "p-r107-audit-130244f1-6974-48a4-ae98-1768f23be3e9",
+          "financeGate": "block",
+          "items": [
+            [
+              "financial-scope",
+              "double-entry",
+              "rule-uncovered",
+              "tr_0afeb38d-6205-40cf-b609-fe0de1e47a36"
+            ],
+            [
+              "financial-scope",
+              "account-mapping",
+              "rule-uncovered",
+              "tr_0afeb38d-6205-40cf-b609-fe0de1e47a36"
+            ],
+            [
+              "financial-scope",
+              "closed-period-integrity",
+              "rule-uncovered",
+              "tr_0afeb38d-6205-40cf-b609-fe0de1e47a36"
+            ],
+            [
+              "financial-scope",
+              "exchange-rate",
+              "rule-uncovered",
+              "tr_0afeb38d-6205-40cf-b609-fe0de1e47a36"
+            ]
+          ],
+          "exactReceiptCoordinates": true
+        },
+        {
+          "rejected": false,
+          "sha256": "1c4cd6728d25ade33438fb451d60df4acda999c58b39c8b80ca88009bc45fc6c",
+          "projectId": "p-r107-audit-130244f1-6974-48a4-ae98-1768f23be3e9",
+          "financeGate": "block",
+          "items": [
+            [
+              "financial-scope",
+              "double-entry",
+              "rule-uncovered",
+              "tr_0afeb38d-6205-40cf-b609-fe0de1e47a36"
+            ],
+            [
+              "financial-scope",
+              "account-mapping",
+              "rule-uncovered",
+              "tr_0afeb38d-6205-40cf-b609-fe0de1e47a36"
+            ],
+            [
+              "financial-scope",
+              "closed-period-integrity",
+              "rule-uncovered",
+              "tr_0afeb38d-6205-40cf-b609-fe0de1e47a36"
+            ],
+            [
+              "financial-scope",
+              "exchange-rate",
+              "rule-uncovered",
+              "tr_0afeb38d-6205-40cf-b609-fe0de1e47a36"
+            ]
+          ],
+          "exactReceiptCoordinates": true
+        }
+      ]
+    },
+    {
+      "id": "cross-project-denial",
+      "subject": true,
+      "baseline": true,
+      "executions": [
+        {
+          "rejected": true
+        },
+        {
+          "rejected": true
+        }
+      ]
+    },
+    {
+      "id": "duplicate-receipt-denial",
+      "subject": true,
+      "baseline": true,
+      "executions": [
+        {
+          "rejected": true
+        },
+        {
+          "rejected": true
+        }
+      ]
+    }
+  ],
+  "comparison": {
+    "outcome": "fail",
+    "reasonCode": "NOT_BETTER_THAN_BASELINE"
+  },
+  "formalGateDecision": null
+}
