@@ -1,0 +1,39 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "8a818568c90bc6076592aed531c57af5747c0a3b3f319a0d024ac46c9331b65f",
+  "output": {
+    "scope": "offline-synthetic-release-evidence",
+    "releaseId": "synthetic-catalog-release",
+    "releaseSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "checklist": [
+      {
+        "item": "artifact-provenance",
+        "status": "missing",
+        "evidence": null
+      },
+      {
+        "item": "validation-summary",
+        "status": "missing",
+        "evidence": null
+      },
+      {
+        "item": "observability-plan",
+        "status": "missing",
+        "evidence": null
+      },
+      {
+        "item": "recovery-plan",
+        "status": "missing",
+        "evidence": null
+      },
+      {
+        "item": "handoff-owner",
+        "status": "missing",
+        "evidence": null
+      }
+    ],
+    "reviewState": "needs-resolution",
+    "humanDecisionRequired": true
+  },
+  "sha256": "8b95a4dad1e9a0e8347a39c1610770389cf4b7a9ed567617e06ec5bbad3bea75"
+}

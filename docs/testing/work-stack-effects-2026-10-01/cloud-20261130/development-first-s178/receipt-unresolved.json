@@ -1,0 +1,59 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "8a818568c90bc6076592aed531c57af5747c0a3b3f319a0d024ac46c9331b65f",
+  "output": {
+    "scope": "offline-synthetic-release-evidence",
+    "releaseId": "synthetic-catalog-release",
+    "releaseSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "checklist": [
+      {
+        "item": "artifact-provenance",
+        "status": "documented",
+        "evidence": {
+          "item": "artifact-provenance",
+          "releaseSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "evidenceSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "state": "documented"
+        }
+      },
+      {
+        "item": "validation-summary",
+        "status": "open",
+        "evidence": {
+          "item": "validation-summary",
+          "releaseSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "evidenceSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "state": "open"
+        }
+      },
+      {
+        "item": "observability-plan",
+        "status": "stale-release",
+        "evidence": {
+          "item": "observability-plan",
+          "releaseSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "evidenceSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "state": "documented"
+        }
+      },
+      {
+        "item": "recovery-plan",
+        "status": "unknown",
+        "evidence": {
+          "item": "recovery-plan",
+          "releaseSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "evidenceSha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "state": "unknown"
+        }
+      },
+      {
+        "item": "handoff-owner",
+        "status": "missing",
+        "evidence": null
+      }
+    ],
+    "reviewState": "needs-resolution",
+    "humanDecisionRequired": true
+  },
+  "sha256": "68fb74c4bbe09bdaf0c788d923838868d24f4b8403078499320ecb5250d0c6a2"
+}

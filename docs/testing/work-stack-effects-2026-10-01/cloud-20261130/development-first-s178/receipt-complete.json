@@ -1,0 +1,64 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "8a818568c90bc6076592aed531c57af5747c0a3b3f319a0d024ac46c9331b65f",
+  "output": {
+    "scope": "offline-synthetic-release-evidence",
+    "releaseId": "synthetic-catalog-release",
+    "releaseSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "checklist": [
+      {
+        "item": "artifact-provenance",
+        "status": "documented",
+        "evidence": {
+          "item": "artifact-provenance",
+          "releaseSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "evidenceSha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "state": "documented"
+        }
+      },
+      {
+        "item": "validation-summary",
+        "status": "documented",
+        "evidence": {
+          "item": "validation-summary",
+          "releaseSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "evidenceSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "state": "documented"
+        }
+      },
+      {
+        "item": "observability-plan",
+        "status": "documented",
+        "evidence": {
+          "item": "observability-plan",
+          "releaseSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "evidenceSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "state": "documented"
+        }
+      },
+      {
+        "item": "recovery-plan",
+        "status": "documented",
+        "evidence": {
+          "item": "recovery-plan",
+          "releaseSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "evidenceSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "state": "documented"
+        }
+      },
+      {
+        "item": "handoff-owner",
+        "status": "documented",
+        "evidence": {
+          "item": "handoff-owner",
+          "releaseSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "evidenceSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "state": "documented"
+        }
+      }
+    ],
+    "reviewState": "evidence-ready-for-review",
+    "humanDecisionRequired": true
+  },
+  "sha256": "99dc56edbbde20a71903951b5cf75956b5bf9b8ad7ee33212cfce13741d27a8f"
+}
