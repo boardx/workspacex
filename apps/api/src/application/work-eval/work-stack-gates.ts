@@ -185,11 +185,16 @@ function latestEvidence(s: GateSubject) {
     .filter(r => !r.report.partial && r.report.lane === "loopback" && r.report.stableId === s.stableId)
     .sort((a, b) => b.report.finishedAt.localeCompare(a.report.finishedAt));
   const latest = eligible.find(row => row.report.subjectVersionDigest === s.versionDigest) ?? eligible[0] ?? null;
-  const current = latest && s.versionDigest !== null && s.suite.state === "ok"
-    && latest.report.subjectVersionDigest === s.versionDigest
-    && latest.report.suiteDigest === s.suite.evidenceDigests.suiteDigest
-    && latest.report.fixturesDigest === s.suite.evidenceDigests.fixturesDigest
-    && latest.report.graderVersion === s.suite.suite.graderVersion ? latest : null;
+  const suite = s.suite;
+  // Newer reports for obsolete suite, fixture or grader bytes are diagnostics only.
+  // The newest report for the exact active evaluation tuple remains authoritative.
+  const current = s.versionDigest !== null && suite.state === "ok"
+    ? eligible.find(({ report }) =>
+        report.subjectVersionDigest === s.versionDigest &&
+        report.suiteDigest === suite.evidenceDigests.suiteDigest &&
+        report.fixturesDigest === suite.evidenceDigests.fixturesDigest &&
+        report.graderVersion === suite.suite.graderVersion) ?? null
+    : null;
   return { latest, current };
 }
 
