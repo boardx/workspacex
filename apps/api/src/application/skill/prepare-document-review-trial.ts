@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { BoundDocumentReviewInput, DocumentReviewSourceRequest, ProjectReviewStandard } from "@repo/contracts/document-review-candidate";
+import { BoundDocumentReviewOutput, DocumentReviewDraftReadInput, BoundDocumentReviewInput, DocumentReviewSourceRequest, ProjectReviewStandard } from "@repo/contracts/document-review-candidate";
 import type { z } from "zod";
 import type { OrgId } from "../../domain/org-id";
 import { workSkillSourceContentDigest } from "../../domain/skill/work-skill-content-digest";
@@ -67,4 +67,40 @@ export function documentReviewTrialScript(input: z.infer<typeof BoundDocumentRev
     "console.log('Exact-text review draft saved; review pending.');",
     "```",
   ].join("\n");
+}
+
+export async function readCurrentDocumentReviewDraft(
+  deps: {
+    sources: CurrentProjectSourceBytes;
+    store: Pick<import("./trial-run-async-ports").SkillTrialRunStore, "findForActor">;
+    runs: Pick<import("../agent-run/ports").AgentRunStore, "readPinnedSkills">;
+    objects: Pick<import("../artifact/ports").ObjectStore, "get">;
+  },
+  actor: { orgId: OrgId; userId: string; projectId: string },
+  receipt: z.infer<typeof DocumentReviewDraftReadInput>,
+) {
+  try {
+    const row = await deps.store.findForActor({ orgId: actor.orgId, actorId: actor.userId, id: receipt.trialRunId });
+    if (row?.status !== "succeeded" || row.versionId !== receipt.versionId || row.artifacts.length !== 1) return null;
+    const [skill] = await deps.runs.readPinnedSkills(actor.orgId, [row.versionId]);
+    if (!skill || !isExactDocumentReviewSourceCandidate(skill)) return null;
+    const request = DocumentReviewSourceRequest.safeParse(JSON.parse(row.sampleInput));
+    if (!request.success || request.data.projectId !== actor.projectId) return null;
+    const artifact = row.artifacts[0]!;
+    const name = "document-review-draft.json";
+    if (artifact.name !== name || artifact.objectKey !== `skill-trial-runs/${row.id}/${name}`) return null;
+    const bytes = await deps.objects.get(artifact.objectKey);
+    if (!bytes || bytes.length !== artifact.sizeBytes || bytes.length > 262144 ||
+        createHash("sha256").update(bytes).digest("hex") !== receipt.expectedSha256) return null;
+    const draft = BoundDocumentReviewOutput.safeParse(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)));
+    if (!draft.success) return null;
+    const prepared = await prepareDocumentReviewTrial(deps.sources, actor, row.sampleInput);
+    if (!prepared || JSON.stringify(draft.data.sources) !== JSON.stringify(prepared.sources) ||
+        draft.data.contentHash !== prepared.contentHash || draft.data.artifactVersionId !== prepared.artifactVersionId ||
+        draft.data.reviewStandard.standardId !== prepared.reviewStandard.standardId ||
+        draft.data.reviewStandard.standardVersion !== prepared.reviewStandard.standardVersion) return null;
+    return { status: "read" as const, receipt, draft: draft.data };
+  } catch {
+    return null;
+  }
 }

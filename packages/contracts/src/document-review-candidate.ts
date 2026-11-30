@@ -47,3 +47,9 @@ export const BoundDocumentReviewInput = SyntheticDocumentReviewInput.extend({
 export const BoundDocumentReviewOutput = SyntheticDocumentReviewOutput.extend({
   status: z.literal("pending-review"), sources: ReviewSources,
 });
+
+export const DocumentReviewDraftReadInput = z.object({ trialRunId: id, versionId: id, expectedSha256: hash }).strict();
+export const DocumentReviewDraftReadOutput = z.discriminatedUnion("status", [
+  z.object({ status: z.literal("unavailable") }).strict(),
+  z.object({ status: z.literal("read"), receipt: DocumentReviewDraftReadInput, draft: BoundDocumentReviewOutput }).strict(),
+]);

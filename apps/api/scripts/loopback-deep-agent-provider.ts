@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { DocumentReviewDraftReadOutput } from "@repo/contracts/document-review-candidate";
 import { TaskGatesDraftReadOutput } from "@repo/contracts/task-gates-source-candidate";
 import { DecisionScreenDraftReadOutput } from "@repo/contracts/decision-screen-candidate";
 import { ProcessMapDraftReadOutput } from "@repo/contracts/process-map-candidate";
@@ -700,6 +701,7 @@ interface RunRecord {
   pausedInterruptTaskId?: string;
   /** issue #4260 —— 引用闭环剧本这一轮真实拿到的两次工具结果；未命中剧本时 `undefined`。 */
   cite?: CiteOutcome;
+  documentReviewDraft?: Awaited<ReturnType<typeof runDocumentReviewDraftScenario>>;
   taskGatesDraft?: Awaited<ReturnType<typeof runTaskGatesDraftScenario>>;
   decisionScreenDraft?: Awaited<ReturnType<typeof runDecisionScreenDraftScenario>>;
   processMapDraft?: Awaited<ReturnType<typeof runProcessMapDraftScenario>>;
@@ -1163,6 +1165,20 @@ async function runBoardSnapshotScenario(parsed: CreateRunBody, threadId: string,
   const { facts, source } = snapshot.data;
   const reply = `Board snapshot: ${facts.status}; due ${facts.dueAt ?? "not set"}; source ${source.sha256}.`;
   return { callId, taskId, toolOutput, reply };
+}
+
+async function runDocumentReviewDraftScenario(parsed: CreateRunBody, threadId: string, args: Record<string, unknown>) {
+  const callId = `document-review-${threadId}-${randomUUID()}`;
+  const callback = readStandardContextCallback(parsed);
+  const response = callback ? await invokeStandardContext(callback, callId, "wx_document_review_draft_read", args) : null;
+  const toolOutput = response?.ok ? JSON.stringify(response.body) : response?.text ?? "callback missing";
+  const result = response?.ok ? DocumentReviewDraftReadOutput.safeParse(response.body) : null;
+  if (!result?.success || result.data.status !== "read") {
+    return { callId, args, toolOutput, reply: "Current document review draft unavailable." };
+  }
+  const { draft, receipt } = result.data;
+  const criteria = draft.criteria.map(item => `${item.criterionId} ${item.anchor.blockId}: ${item.anchor.quote || item.anchor.absenceNote}`).join(" ");
+  return { callId, args, toolOutput, reply: `Document review draft ${receipt.trialRunId}. Pending review. ${criteria} Snapshot at time of read.` };
 }
 
 async function runTaskGatesDraftScenario(parsed: CreateRunBody, threadId: string, args: Record<string, unknown>) {
@@ -1664,6 +1680,22 @@ const server = createServer((req, res) => {
         const record = runs.get(threadId);
         if (record) record.decisionFraming = result;
       }
+      const documentReviewDraft = process.env.LOOPBACK_S014_REVIEW_BROWSER === "1"
+        ? /^S014-REVIEW (\{.*\})$/.exec(lastUserText.split("\n", 1)[0] ?? "")?.[1]
+        : undefined;
+      if (documentReviewDraft) {
+        const result = await runDocumentReviewDraftScenario(parsed, threadId, JSON.parse(documentReviewDraft));
+        const record = runs.get(threadId);
+        if (record) record.documentReviewDraft = result;
+      }
+      const decisionScreenDraft = process.env.LOOPBACK_D001_SCREEN_BROWSER === "1"
+        ? /^D001-SCREEN (\{.*\})$/.exec(lastUserText.split("\n", 1)[0] ?? "")?.[1]
+        : undefined;
+      if (decisionScreenDraft) {
+        const result = await runDecisionScreenDraftScenario(parsed, threadId, JSON.parse(decisionScreenDraft));
+        const record = runs.get(threadId);
+        if (record) record.decisionScreenDraft = result;
+      }
       const taskGatesDraft = process.env.LOOPBACK_W002_TASK_GATES_BROWSER === "1"
         ? /^W002-TASK-GATES (\{.*\})$/.exec(lastUserText.split("\n", 1)[0] ?? "")?.[1]
         : undefined;
@@ -1921,6 +1953,8 @@ const server = createServer((req, res) => {
       : isToolFailureTurn(record)
       ? TOOL_FAILURE_REPLY
       // issue #4260 —— 与 `/state` 同一份终稿（`citeReply`）。
+      : record.documentReviewDraft
+      ? record.documentReviewDraft.reply
       : record.taskGatesDraft
       ? record.taskGatesDraft.reply
       : record.decisionScreenDraft
@@ -2034,6 +2068,16 @@ const server = createServer((req, res) => {
       return;
     }
     // issue #4260 —— 引用闭环：两次工具调用的结果是 API 真实回的那两份（见 `runCiteScenario`）。
+    if (record.documentReviewDraft) {
+      const draft = record.documentReviewDraft;
+      sendJson(res, 200, { values: { messages: [
+        { type: "human", content: record.userText },
+        { type: "ai", content: "", tool_calls: [{ id: draft.callId, name: "wx_document_review_draft_read", args: draft.args }] },
+        { type: "tool", tool_call_id: draft.callId, content: draft.toolOutput },
+        { type: "ai", content: draft.reply },
+      ] } });
+      return;
+    }
     if (record.taskGatesDraft) {
       const draft = record.taskGatesDraft;
       sendJson(res, 200, { values: { messages: [

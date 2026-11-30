@@ -1,3 +1,4 @@
+import { readCurrentDocumentReviewDraft } from "../skill/prepare-document-review-trial";
 import { readCurrentTaskGatesDraft } from "../skill/prepare-task-gates-source-trial";
 import { readCurrentDecisionScreenDraft } from "../skill/prepare-decision-screen-trial";
 import { readCurrentProcessMapDraft } from "../skill/prepare-process-map-trial";
@@ -28,6 +29,11 @@ export class StandardContextService {
  }
  async project(actor:TrustedContextActor,input:z.infer<typeof C.wx_project_read.input>){
   return ProjectReadOutput.parse({overview:await getProjectOverview(this.overview,{orgId:actor.orgId,userId:actor.userId,projectId:input.projectId}),observedAt:new Date().toISOString(),sourceRefs:[{kind:'project-overview',projectId:input.projectId}]});
+ }
+ async documentReviewDraft(actor: TrustedContextActor, input: z.infer<typeof C.wx_document_review_draft_read.input>, authorOnly: boolean) {
+  if (!authorOnly || !actor.projectId || !this.savedTrials) return { status: "unavailable" } as const;
+  return await readCurrentDocumentReviewDraft(this.savedTrials, { ...actor, projectId: actor.projectId }, input)
+    ?? { status: "unavailable" } as const;
  }
  async taskGatesDraft(actor: TrustedContextActor, input: z.infer<typeof C.wx_task_gates_draft_read.input>, authorOnly: boolean) {
   if (!authorOnly || !actor.projectId || !this.savedTrials) return { status: "unavailable" } as const;

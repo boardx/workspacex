@@ -3,7 +3,7 @@ import { writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { BoundDocumentReviewOutput } from "@repo/contracts/document-review-candidate";
-import { addOrgMember, addProjectMember, ensureDatabase, migrateOnce, resetOrgs, seedOrg } from "../support/db";
+import { addOrgMember, addProjectMember, asApp, ensureDatabase, migrateOnce, resetOrgs, seedOrg } from "../support/db";
 import { importWorkPack } from "../work-skill/support/catalog-fixture";
 import { ARTIFACT_REPOSITORY, OBJECT_STORE, type ArtifactRepository, type ObjectStore } from "../../src/application/artifact/ports";
 import { AGENT_RUN_STORE, type AgentRunStore } from "../../src/application/agent-run/ports";
@@ -161,14 +161,31 @@ it("reviews two authorized sources and discards output when the standard changes
   const partialRun = await store.findForActor({ orgId, actorId: actor.userId, id: partialId });
   expect(partialRun).toMatchObject({ status: "failed", artifacts: [] });
   expect(partialRun?.failureStderr).toContain("S014_PARSE_INSUFFICIENT");
-  expect({ sandboxCalls, modelCalls }).toEqual({ sandboxCalls: 6, modelCalls: 0 });
+  const pendingRevocation = await submit(actor.userId, { ...request, standard: locator(revised!) });
+  expect(pendingRevocation.status).toBe(201);
+  const revokedId = (await pendingRevocation.json()).asyncTaskId;
+  expect(await tick(async () => {
+    await asApp(orgId, async client => {
+      const result = await client.query(
+        "DELETE FROM project_memberships WHERE org_id=$1 AND project_id=$2 AND user_id=$3",
+        [orgId, projectId, actor.userId],
+      );
+      expect(result.rowCount).toBe(1);
+    });
+  })).toBe(1);
+  const revoked = await store.findForActor({ orgId, actorId: actor.userId, id: revokedId });
+  expect(revoked).toMatchObject({ status: "failed", failureCode: "DEPENDENCY_UNAVAILABLE", artifacts: [] });
+  expect(await objects.get(`skill-trial-runs/${revokedId}/document-review-draft.json`)).toBeNull();
+  expect((await submit(actor.userId, { ...request, standard: locator(revised!) })).status).toBe(404);
+  expect({ sandboxCalls, modelCalls }).toEqual({ sandboxCalls: 7, modelCalls: 0 });
 
-  if (process.env.WORK_STACK_R99_EVIDENCE) {
-    await writeFile(process.env.WORK_STACK_R99_EVIDENCE, JSON.stringify({
+  if (process.env.WORK_STACK_R100_EVIDENCE) {
+    await writeFile(process.env.WORK_STACK_R100_EVIDENCE, JSON.stringify({
       versionId, asyncTaskId, correctedId, staleId, methodDigest: method?.digest, output, correctedOutput, denied,
       sha256: createHash("sha256").update(bytes!).digest("hex"),
       correctedSha256: createHash("sha256").update(correctedBytes!).digest("hex"),
       stale: { status: stale?.status, code: stale?.failureCode, artifacts: stale?.artifacts },
+      revoked: { trialRunId: revokedId, status: revoked?.status, code: revoked?.failureCode, artifacts: revoked?.artifacts },
       sandboxCalls, modelCalls,
     }, null, 2) + "\n");
   }
