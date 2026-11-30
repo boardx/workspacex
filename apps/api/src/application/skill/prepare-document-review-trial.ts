@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { BoundDocumentReviewOutput, DocumentReviewDraftReadInput, BoundDocumentReviewInput, DocumentReviewDispositionInput, DocumentReviewSourceRequest } from "@repo/contracts/document-review-candidate";
+import { BoundDocumentReviewOutput, DocumentReviewDraftReadInput, BoundDocumentReviewInput, DocumentReviewDispositionInput, DocumentReviewDispositionOutput, DocumentReviewSourceRequest } from "@repo/contracts/document-review-candidate";
 import type { z } from "zod";
 import type { OrgId } from "../../domain/org-id";
 import { computeContentHash, versionContentHash } from "../../domain/artifact/content-hash";
@@ -93,17 +93,72 @@ export async function prepareDocumentReviewDispositionTrial(
   return input.success ? input.data : null;
 }
 
+const dispositionFile = "document-review-disposition-draft.json";
+
 export function documentReviewTrialScript(input: z.infer<typeof BoundDocumentReviewInput>): string {
+  return reviewScript(input, "document-review-draft.json");
+}
+
+export function documentReviewDispositionTrialScript(input: z.infer<typeof DocumentReviewDispositionInput>): string {
+  return reviewScript(input, dispositionFile);
+}
+
+function reviewScript(input: z.infer<typeof BoundDocumentReviewInput>, fileName: string): string {
   const payload = Buffer.from(JSON.stringify(input)).toString("base64");
   return [
     "```run_script",
     "const fs = require('node:fs'), path = require('node:path');",
     "const method = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/review.cjs'));",
     `const input = JSON.parse(Buffer.from('${payload}', 'base64').toString('utf8'));`,
-    "fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'document-review-draft.json'), JSON.stringify(method.review(input)));",
+    `fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, '${fileName}'), JSON.stringify(method.review(input)));`,
     "console.log('Exact-text review draft saved; review pending.');",
     "```",
   ].join("\n");
+}
+
+export function matchesDocumentReviewDispositionDraft(
+  input: z.infer<typeof DocumentReviewDispositionInput>,
+  files: readonly { name: string; contentBase64: string }[],
+): boolean {
+  if (files.length !== 1 || files[0]?.name !== dispositionFile) return false;
+  try {
+    const output = DocumentReviewDispositionOutput.parse(
+      JSON.parse(Buffer.from(files[0].contentBase64, "base64").toString("utf8")),
+    );
+    const standard = input.reviewStandard;
+    if (output.artifactVersionId !== input.artifactVersionId || output.contentHash !== input.contentHash ||
+        JSON.stringify(output.sources) !== JSON.stringify(input.sources) ||
+        output.reviewStandard.standardId !== standard.standardId ||
+        output.reviewStandard.standardVersion !== standard.standardVersion ||
+        output.criteria.length !== standard.criteria.length) return false;
+
+    const absent = standard.criteria.filter((criterion, index) => output.criteria[index]?.status === "not-met");
+    const blocks = new Map(input.blocks.map(block => [block.blockId, block.text]));
+    const notReviewed = input.expectedBlockIds.filter(blockId => !blocks.has(blockId));
+    if (output.parseCoverage !== blocks.size / input.expectedBlockIds.length ||
+        JSON.stringify(output.notReviewed) !== JSON.stringify(notReviewed)) return false;
+
+    if (!standard.criteria.every((criterion, index) => {
+      const result = output.criteria[index];
+      const text = blocks.get(criterion.blockId);
+      if (!result || text === undefined || result.criterionId !== criterion.criterionId ||
+          result.anchor.blockId !== criterion.blockId) return false;
+      return text.includes(criterion.requiredText)
+        ? result.status === "met" && result.anchor.quote === criterion.requiredText
+        : result.status === "not-met" && result.anchor.quote === "";
+    }) || output.findings.length !== absent.length ||
+        !absent.every((criterion, index) => {
+          const finding = output.findings[index];
+          return finding?.criterionId === criterion.criterionId && finding.severity === criterion.defaultSeverity &&
+            finding.anchor.blockId === criterion.blockId && finding.requiredOutcome === criterion.requiredText;
+        })) return false;
+
+    const disposition = absent.some(criterion => criterion.defaultSeverity === "blocker") ? "revise"
+      : absent.some(criterion => criterion.defaultSeverity === "major") ? "approve-with-changes" : "approve-recommended";
+    return output.recommendedDisposition === disposition;
+  } catch {
+    return false;
+  }
 }
 
 export async function readCurrentDocumentReviewDraft(

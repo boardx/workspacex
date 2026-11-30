@@ -37,7 +37,7 @@ import { financeLedgerTrialScript, isExactFinanceLedgerCandidate, prepareFinance
 import { isExactVarianceAnalysisSourceCandidate, prepareVarianceAnalysisTrial, varianceAnalysisTrialScript } from "./prepare-variance-analysis-trial";
 import { auditEvidenceTrialScript, auditEvidenceProfile, matchesAuditEvidenceTrialOutput, prepareAuditEvidenceTrial } from "./prepare-audit-evidence-trial";
 import { isExactAuditChecksSourceCandidate, prepareAuditChecksTrial } from "./prepare-audit-checks-trial";
-import { documentReviewTrialScript, isExactDocumentReviewSourceCandidate, prepareDocumentReviewTrial } from "./prepare-document-review-trial";
+import { documentReviewDispositionTrialScript, documentReviewTrialScript, isExactDocumentReviewDispositionCandidate, isExactDocumentReviewSourceCandidate, matchesDocumentReviewDispositionDraft, prepareDocumentReviewDispositionTrial, prepareDocumentReviewTrial } from "./prepare-document-review-trial";
 import { isExactTaskGatesSourceCandidate, prepareTaskGatesSourceTrial, taskGatesSourceTrialScript } from "./prepare-task-gates-source-trial";
 import { isExactMeetingNotesCandidate, meetingNotesTrialScript, prepareMeetingNotesTrial } from "./prepare-meeting-notes-trial";
 import { isExactW009RiskPreparation, prepareW009RiskTrial, w009RiskTrialScript } from "./prepare-w009-risk-trial";
@@ -256,6 +256,7 @@ async function runOnce(
   const taskGatesCandidate = isExactTaskGatesSourceCandidate(skill);
   const deadlineCandidate = isExactWorkItemDeadlineCandidate(skill);
   const knowledgeCaptureCandidate = isExactKnowledgeCaptureCandidate(skill);
+  const dispositionCandidate = isExactDocumentReviewDispositionCandidate(skill);
   const documentReviewCandidate = isExactDocumentReviewSourceCandidate(skill);
   const auditChecksCandidate = isExactAuditChecksSourceCandidate(skill);
   const auditEvidenceCandidate = auditEvidenceProfile(skill);
@@ -293,11 +294,12 @@ async function runOnce(
   const automationDesignCandidate = isExactAutomationDesignSourceCandidate(skill);
   const connectorDocumentationCandidate = isExactConnectorDocumentationSourceCandidate(skill);
   const s030Candidate = isExactS030PipelineStageCandidate(skill);
-  const boundCandidate = s030Candidate || evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || knowledgeCaptureCandidate || deadlineCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate || dashboardDesignCandidate || metricDefinitionCandidate || dpaReviewCandidate || legalResearchCandidate || architectureDesignCandidate || dataStoryEvidenceCandidate || regulatoryMonitoringCandidate || systemDesignCandidate || performanceAnalysisCandidate || technicalDocumentationCandidate || codeReviewEvidenceCandidate || functionalTriageCandidate || deployChecklistCandidate || automationDesignCandidate || connectorDocumentationCandidate || regulatoryGapAnalysisCandidate || policyMonitoringCandidate || policyDraftingCandidate;
+  const boundCandidate = s030Candidate || evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || dispositionCandidate || knowledgeCaptureCandidate || deadlineCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate || dashboardDesignCandidate || metricDefinitionCandidate || dpaReviewCandidate || legalResearchCandidate || architectureDesignCandidate || dataStoryEvidenceCandidate || regulatoryMonitoringCandidate || systemDesignCandidate || performanceAnalysisCandidate || technicalDocumentationCandidate || codeReviewEvidenceCandidate || functionalTriageCandidate || deployChecklistCandidate || automationDesignCandidate || connectorDocumentationCandidate || regulatoryGapAnalysisCandidate || policyMonitoringCandidate || policyDraftingCandidate;
   const actor = { orgId, userId: run.actorId };
   let auditEvidenceInput: Awaited<ReturnType<typeof prepareAuditEvidenceTrial>> = null;
   let captureInput: Awaited<ReturnType<typeof prepareSyntheticKnowledgeCaptureTrial>> = null;
   let deadlineInput: Awaited<ReturnType<typeof prepareWorkItemDeadlineTrial>> = null;
+  let dispositionInput: Awaited<ReturnType<typeof prepareDocumentReviewDispositionTrial>> = null;
   const prepareScript = async () => {
     const sources = deps.projectSources;
     if (sources && s030Candidate) {
@@ -345,6 +347,10 @@ async function runOnce(
         sources, artifacts: deps.knowledgeCaptureArtifacts, now: () => new Date(startedAt),
       }, actor, run.sampleInput);
       if (captureInput) return knowledgeCaptureTrialScript(captureInput);
+    }
+    if (sources && dispositionCandidate) {
+      dispositionInput = await prepareDocumentReviewDispositionTrial(deps.syntheticTrialProject, sources, actor, run.sampleInput);
+      if (dispositionInput) return documentReviewDispositionTrialScript(dispositionInput);
     }
     if (sources && documentReviewCandidate) {
       const input = await prepareDocumentReviewTrial(sources, actor, run.sampleInput);
@@ -558,6 +564,9 @@ async function runOnce(
   }
   if (s030Candidate && !isS030TrialDraft(loop.files)) {
     throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "Invalid pipeline-stage evidence draft", loop.attempts);
+  }
+  if (dispositionCandidate && (!dispositionInput || !matchesDocumentReviewDispositionDraft(dispositionInput, loop.files))) {
+    throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "Disposition draft did not preserve the authorized trial inputs", loop.attempts);
   }
   const artifacts = await storeArtifacts(deps, run.id, loop.files);
 

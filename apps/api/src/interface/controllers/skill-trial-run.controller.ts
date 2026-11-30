@@ -37,7 +37,7 @@ import { isExactFinanceLedgerCandidate, prepareFinanceLedgerTrial } from "../../
 import { isExactVarianceAnalysisSourceCandidate, prepareVarianceAnalysisTrial } from "../../application/skill/prepare-variance-analysis-trial";
 import { auditEvidenceProfile, prepareAuditEvidenceTrial } from "../../application/skill/prepare-audit-evidence-trial";
 import { isExactAuditChecksSourceCandidate, prepareAuditChecksTrial } from "../../application/skill/prepare-audit-checks-trial";
-import { isExactDocumentReviewSourceCandidate, prepareDocumentReviewTrial } from "../../application/skill/prepare-document-review-trial";
+import { isExactDocumentReviewDispositionCandidate, isExactDocumentReviewSourceCandidate, prepareDocumentReviewDispositionTrial, prepareDocumentReviewTrial } from "../../application/skill/prepare-document-review-trial";
 import { isExactTaskGatesSourceCandidate, prepareTaskGatesSourceTrial } from "../../application/skill/prepare-task-gates-source-trial";
 import { isExactMeetingNotesCandidate, prepareMeetingNotesTrial } from "../../application/skill/prepare-meeting-notes-trial";
 import { isExactW009RiskPreparation, prepareW009RiskTrial } from "../../application/skill/prepare-w009-risk-trial";
@@ -319,6 +319,12 @@ export class SkillTrialRunController {
             !await prepareSyntheticKnowledgeCaptureTrial(this.syntheticTrialProject, {
               sources: this.projectSources, artifacts: this.knowledgeCaptureArtifacts, now: () => new Date(),
             }, { orgId, userId: principal.userId }, body.sampleInput))) {
+          throw new NotFoundException();
+        }
+        if (skill && isExactDocumentReviewDispositionCandidate(skill) &&
+            !await prepareDocumentReviewDispositionTrial(this.syntheticTrialProject, this.projectSources, {
+              orgId, userId: principal.userId,
+            }, body.sampleInput)) {
           throw new NotFoundException();
         }
         if (skill && isExactDocumentReviewSourceCandidate(skill) &&
