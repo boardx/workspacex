@@ -6,6 +6,10 @@ import type { PinnedSkillContent } from "../../src/application/agent-run/ports";
 import type { DocumentSession } from "../../src/application/agent-run/standard-document-tools";
 import type { NativeSessionTransport } from "../../src/application/agent-run/native-session-owner";
 import { executeNativeMeetingNotes } from "../../src/infrastructure/agent-run/execute-native-meeting-notes";
+import { PgPublishedNativeSkillProducer } from "../../src/infrastructure/agent-run/pg-published-native-skill-producer";
+import type { DatabasePort, TenantSession } from "../../src/application/ports/database.port";
+import type { AgentArtifactDeliverySource } from "../../src/application/files/agent-artifact-delivery-source";
+import type { PermissionDecision } from "../../src/domain/identity/permission-decision";
 import { sandboxOwnerKey } from "../../src/infrastructure/skill/sandbox-owner-key";
 import { toOrgId } from "../../src/domain/org-id";
 
@@ -112,4 +116,64 @@ it("does not save a receipt if immutable output readback differs", async () => {
   await expect(executeNativeMeetingNotes(f.deps, scope, request)).rejects.toThrow();
   expect(f.deps.objects.putOnce).toHaveBeenCalledOnce();
   expect([...f.objects.keys()].some(key => key.endsWith("/receipt.json"))).toBe(false);
+});
+
+async function publishedFixture() {
+  const f = fixture();
+  const receipt = await executeNativeMeetingNotes(f.deps, scope, request);
+  const ref = { artifactId: "published", versionId: "published-v1", expectedSha256: receipt.output.sha256 };
+  const version = {
+    artifactId: ref.artifactId, versionId: ref.versionId, projectId: scope.projectId,
+    objectKey: receipt.output.objectKey, mime: "application/json", sizeBytes: receipt.output.sizeBytes,
+    contentHash: receipt.output.sha256, ingestionStatus: "STORED" as const,
+  };
+  const decision = { allowed: true } as PermissionDecision;
+  const resolve = vi.fn<AgentArtifactDeliverySource["resolve"]>().mockResolvedValue({ version, decision });
+  const readBytes = vi.fn<AgentArtifactDeliverySource["readBytes"]>().mockImplementation(async key => f.objects.get(key) ?? null);
+  const query = vi.fn<TenantSession["query"]>().mockResolvedValue({ rows: [{ run_id: scope.runId }] });
+  const withTenant: DatabasePort["withTenant"] = vi.fn(async (_org, callback) => callback({ query }));
+  const db = { withTenant, withoutTenant: vi.fn(), close: vi.fn() };
+  return { ...f, receipt, ref, version, decision, query, withTenant, resolve, readBytes,
+    producer: new PgPublishedNativeSkillProducer(db, { resolve, readBytes }) };
+}
+
+it("binds an exact published artifact version to its executor receipt under existing delivery and tenant lineage", async () => {
+  const f = await publishedFixture();
+  expect(await f.producer.resolve(scope, f.ref)).toEqual({
+    orgId: scope.orgId, projectId: scope.projectId, threadId: scope.threadId, runId: scope.runId,
+    artifact: f.ref, execution: f.receipt.execution,
+  });
+  expect(f.withTenant).toHaveBeenCalledWith(scope.orgId, expect.any(Function));
+  expect(f.query).toHaveBeenCalledWith(expect.stringContaining("m.author_id=$8"), [
+    scope.orgId, f.ref.artifactId, f.ref.versionId, f.version.objectKey, f.version.sizeBytes,
+    scope.threadId, scope.projectId, scope.userId, f.ref.expectedSha256,
+  ]);
+  expect(f.readBytes.mock.calls.map(([key]) => key)).toEqual([f.receipt.receiptKey, f.version.objectKey]);
+  expect(f.resolve).toHaveBeenCalledTimes(2);
+});
+
+it("does not look up executor receipts for unapproved, ordinary, wrong-version or wrong-run artifacts", async () => {
+  const f = await publishedFixture();
+  f.resolve.mockResolvedValueOnce(null).mockResolvedValueOnce({
+    decision: f.decision, version: { ...f.version, objectKey: "agent-run-outputs/run/notes.json" },
+  });
+  for (let i = 0; i < 2; i += 1) {
+    await expect(f.producer.resolve(scope, f.ref)).rejects.toThrow("NATIVE_SKILL_PRODUCER_UNAVAILABLE");
+  }
+  await expect(f.producer.resolve(scope, { ...f.ref, versionId: "wrong-version" })).rejects.toThrow("NATIVE_SKILL_PRODUCER_UNAVAILABLE");
+  expect(f.query).not.toHaveBeenCalled();
+  f.query.mockResolvedValueOnce({ rows: [] });
+  await expect(f.producer.resolve({ ...scope, threadId: "wrong-thread" }, f.ref)).rejects.toThrow("NATIVE_SKILL_PRODUCER_UNAVAILABLE");
+  expect(f.readBytes).not.toHaveBeenCalled();
+  f.query.mockResolvedValueOnce({ rows: [{ run_id: "wrong-run" }] });
+  await expect(f.producer.resolve(scope, f.ref)).rejects.toThrow("NATIVE_SKILL_PRODUCER_UNAVAILABLE");
+  expect(f.readBytes.mock.calls).toEqual([[f.receipt.receiptKey]]);
+});
+
+it("rejects changed published bytes and revoked access before returning provenance", async () => {
+  const f = await publishedFixture();
+  f.readBytes.mockResolvedValueOnce(f.objects.get(f.receipt.receiptKey)!).mockResolvedValueOnce(Buffer.from("different bytes"));
+  await expect(f.producer.resolve(scope, f.ref)).rejects.toThrow("NATIVE_SKILL_PRODUCER_UNAVAILABLE");
+  f.resolve.mockResolvedValueOnce({ decision: f.decision, version: f.version }).mockResolvedValueOnce(null);
+  await expect(f.producer.resolve(scope, f.ref)).rejects.toThrow("NATIVE_SKILL_PRODUCER_UNAVAILABLE");
 });
