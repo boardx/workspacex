@@ -1,0 +1,56 @@
+{
+  "versionId": "skill-version-8de54206-4af7-4cd0-ba8b-14c5177fb89c",
+  "methodDigest": "e0e117e2080f052266a8c73c6f48f5bc0d846c36c0e5da802af81eb0a32235d6",
+  "asyncTaskId": "tr_6df33134-8f6b-4223-899b-f0cab8f8cdbe",
+  "output": {
+    "scope": "brand-terminology-only",
+    "result": "terminology-aligned",
+    "disposition": "human-review-required",
+    "channel": "landing-page",
+    "artifactVersionId": "copy-v1",
+    "contentSha256": "c3b328df41c68ebfa4654f6e71e4b742cef8fd170832b6ba23b5523d3d44bb56",
+    "styleguideVersion": "guide-v2",
+    "findings": [
+      {
+        "ruleId": "product-name",
+        "token": "WorkspaceX",
+        "status": "required-present",
+        "anchor": {
+          "start": 11,
+          "end": 21,
+          "quote": "WorkspaceX"
+        }
+      },
+      {
+        "ruleId": "legacy-name",
+        "token": "SuperTool",
+        "status": "avoided",
+        "anchor": null
+      }
+    ]
+  },
+  "readback": {
+    "trialRunId": "tr_6df33134-8f6b-4223-899b-f0cab8f8cdbe",
+    "status": "succeeded",
+    "trialRun": {
+      "trialRunId": "tr_6df33134-8f6b-4223-899b-f0cab8f8cdbe",
+      "versionId": "skill-version-8de54206-4af7-4cd0-ba8b-14c5177fb89c",
+      "input": "{\"syntheticOnly\":true,\"locale\":\"en-US\",\"channel\":\"landing-page\",\"artifactVersionId\":\"copy-v1\",\"contentSha256\":\"c3b328df41c68ebfa4654f6e71e4b742cef8fd170832b6ba23b5523d3d44bb56\",\"text\":\"Welcome to WorkspaceX.\",\"styleguide\":{\"styleguideVersion\":\"guide-v2\",\"channel\":\"landing-page\",\"rules\":[{\"ruleId\":\"product-name\",\"token\":\"WorkspaceX\",\"kind\":\"required\"},{\"ruleId\":\"legacy-name\",\"token\":\"SuperTool\",\"kind\":\"avoid\"}]}}",
+      "output": "```run_script\nconst fs = require('node:fs'), path = require('node:path');\nconst method = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/review.cjs'));\nconst result = method.review({\"syntheticOnly\":true,\"locale\":\"en-US\",\"channel\":\"landing-page\",\"artifactVersionId\":\"copy-v1\",\"contentSha256\":\"c3b328df41c68ebfa4654f6e71e4b742cef8fd170832b6ba23b5523d3d44bb56\",\"text\":\"Welcome to WorkspaceX.\",\"styleguide\":{\"styleguideVersion\":\"guide-v2\",\"channel\":\"landing-page\",\"rules\":[{\"ruleId\":\"product-name\",\"token\":\"WorkspaceX\",\"kind\":\"required\"},{\"ruleId\":\"legacy-name\",\"token\":\"SuperTool\",\"kind\":\"avoid\"}]}});\nfs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'review.json'), JSON.stringify(result));\n```",
+      "durationMs": 64,
+      "tokens": 0,
+      "hitDataScope": [],
+      "artifacts": [
+        {
+          "name": "review.json",
+          "mime": "application/octet-stream",
+          "sizeBytes": 490,
+          "objectKey": "skill-trial-runs/tr_6df33134-8f6b-4223-899b-f0cab8f8cdbe/review.json"
+        }
+      ],
+      "attempts": 1
+    },
+    "failure": null
+  },
+  "sha256": "8aaefae3f63f952a9d4ac5bd1b90422412fdb84ead42b4dbf9d57e7e8e24f74e"
+}

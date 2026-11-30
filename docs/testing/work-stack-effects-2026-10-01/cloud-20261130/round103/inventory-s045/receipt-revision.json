@@ -1,0 +1,56 @@
+{
+  "versionId": "skill-version-8de54206-4af7-4cd0-ba8b-14c5177fb89c",
+  "methodDigest": "e0e117e2080f052266a8c73c6f48f5bc0d846c36c0e5da802af81eb0a32235d6",
+  "asyncTaskId": "tr_464dad6e-1eab-48f9-91b0-531163414b46",
+  "output": {
+    "scope": "brand-terminology-only",
+    "result": "revision-requested",
+    "disposition": "human-review-required",
+    "channel": "landing-page",
+    "artifactVersionId": "copy-v1",
+    "contentSha256": "7c4f6fb67046f03850187e2869151233409cc679f72b8c4c5a0236364bfb8926",
+    "styleguideVersion": "guide-v2",
+    "findings": [
+      {
+        "ruleId": "product-name",
+        "token": "WorkspaceX",
+        "status": "required-missing",
+        "anchor": null
+      },
+      {
+        "ruleId": "legacy-name",
+        "token": "SuperTool",
+        "status": "forbidden-present",
+        "anchor": {
+          "start": 11,
+          "end": 20,
+          "quote": "SUPERTOOL"
+        }
+      }
+    ]
+  },
+  "readback": {
+    "trialRunId": "tr_464dad6e-1eab-48f9-91b0-531163414b46",
+    "status": "succeeded",
+    "trialRun": {
+      "trialRunId": "tr_464dad6e-1eab-48f9-91b0-531163414b46",
+      "versionId": "skill-version-8de54206-4af7-4cd0-ba8b-14c5177fb89c",
+      "input": "{\"syntheticOnly\":true,\"locale\":\"en-US\",\"channel\":\"landing-page\",\"artifactVersionId\":\"copy-v1\",\"contentSha256\":\"7c4f6fb67046f03850187e2869151233409cc679f72b8c4c5a0236364bfb8926\",\"text\":\"Welcome to SUPERTOOL. WorkspaceX-pro has an offer.\",\"styleguide\":{\"styleguideVersion\":\"guide-v2\",\"channel\":\"landing-page\",\"rules\":[{\"ruleId\":\"product-name\",\"token\":\"WorkspaceX\",\"kind\":\"required\"},{\"ruleId\":\"legacy-name\",\"token\":\"SuperTool\",\"kind\":\"avoid\"}]}}",
+      "output": "```run_script\nconst fs = require('node:fs'), path = require('node:path');\nconst method = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/review.cjs'));\nconst result = method.review({\"syntheticOnly\":true,\"locale\":\"en-US\",\"channel\":\"landing-page\",\"artifactVersionId\":\"copy-v1\",\"contentSha256\":\"7c4f6fb67046f03850187e2869151233409cc679f72b8c4c5a0236364bfb8926\",\"text\":\"Welcome to SUPERTOOL. WorkspaceX-pro has an offer.\",\"styleguide\":{\"styleguideVersion\":\"guide-v2\",\"channel\":\"landing-page\",\"rules\":[{\"ruleId\":\"product-name\",\"token\":\"WorkspaceX\",\"kind\":\"required\"},{\"ruleId\":\"legacy-name\",\"token\":\"SuperTool\",\"kind\":\"avoid\"}]}});\nfs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'review.json'), JSON.stringify(result));\n```",
+      "durationMs": 49,
+      "tokens": 0,
+      "hitDataScope": [],
+      "artifacts": [
+        {
+          "name": "review.json",
+          "mime": "application/octet-stream",
+          "sizeBytes": 498,
+          "objectKey": "skill-trial-runs/tr_464dad6e-1eab-48f9-91b0-531163414b46/review.json"
+        }
+      ],
+      "attempts": 1
+    },
+    "failure": null
+  },
+  "sha256": "f7a3a5fd0c2b3b73668f15ffaec0f565190a9350eab6a81007fa5c0a3b0f25e6"
+}
