@@ -32,6 +32,15 @@ export function isExactExecutiveBriefingCandidate(skill: PinnedSkillContent) {
     }))) === candidateDigest;
 }
 
+/** The existing supplied-material contract does not invoke the project reader. */
+export function isSuppliedExecutiveBriefingTrialInput(sampleInput: string): boolean {
+  try {
+    return ExecutiveBriefingCandidateInput.safeParse(JSON.parse(sampleInput)).success;
+  } catch {
+    return false;
+  }
+}
+
 /** Prepares synthetic source material for a preliminary draft. It does not
  * turn versioned project bytes into independently verified evidence. */
 export async function prepareExecutiveBriefingTrial(

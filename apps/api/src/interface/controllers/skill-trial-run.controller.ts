@@ -1,3 +1,4 @@
+import { isExactExecutiveBriefingCandidate, isSuppliedExecutiveBriefingTrialInput, prepareExecutiveBriefingTrial } from "../../application/skill/prepare-executive-briefing-trial";
 import { isExactMatterUpdateCandidate, prepareMatterUpdateTrial } from "../../application/skill/prepare-matter-update-trial";
 import { isExactMatterManagementCandidate, prepareMatterManagementTrial } from "../../application/skill/prepare-matter-management-trial";
 import { isExactSopAuthoringCandidate, isSuppliedSopAuthoringTrialInput, prepareSopAuthoringTrial } from "../../application/skill/prepare-sop-authoring-trial";
@@ -342,6 +343,12 @@ export class SkillTrialRunController {
         )) throw new NotFoundException();
         if (skill && isExactWorkItemDeadlineCandidate(skill) &&
             !await prepareWorkItemDeadlineTrial(this.syntheticTrialProject, this.projectSources, {
+              orgId, userId: principal.userId,
+            }, body.sampleInput)) {
+          throw new NotFoundException();
+        }
+        if (skill && isExactExecutiveBriefingCandidate(skill) && !isSuppliedExecutiveBriefingTrialInput(body.sampleInput) &&
+            !await prepareExecutiveBriefingTrial(this.syntheticTrialProject, this.projectSources, {
               orgId, userId: principal.userId,
             }, body.sampleInput)) {
           throw new NotFoundException();

@@ -142,3 +142,116 @@ it("accepts only the exact local draft, preserving caveats, claim anchors and re
   }))).toBe(false);
   expect(matchesExecutiveBriefingDraft(prepared, [file, { ...file, name: "extra.json" }])).toBe(false);
 });
+
+it("keeps existing supplied-material submission and requires scope for the S020 source locator", async () => {
+  const { SkillTrialRunController } = await import("../../src/interface/controllers/skill-trial-run.controller");
+  const { pinned } = exactS020();
+  const { request, resolveProject, readCurrentBytes } = fixture();
+  const supplied = await fixture().prepare();
+  if (!supplied) throw new Error("missing supplied fixture");
+  const enqueue = vi.fn();
+  const kick = vi.fn();
+  const controller = new SkillTrialRunController(
+    { readPinnedSkills: vi.fn().mockResolvedValue([pinned]) } as unknown as ConstructorParameters<typeof SkillTrialRunController>[0],
+    { findOrgMembership: vi.fn().mockResolvedValue({ orgRole: "consultant" }) } as unknown as ConstructorParameters<typeof SkillTrialRunController>[1],
+    { enqueue } as unknown as ConstructorParameters<typeof SkillTrialRunController>[2], { kick, tick: vi.fn() },
+    {} as ConstructorParameters<typeof SkillTrialRunController>[4], { readCurrentBytes },
+    {} as ConstructorParameters<typeof SkillTrialRunController>[6], { resolveProject },
+  );
+  const submit = (input: unknown) => controller.trialRun(actor, pinned.versionId, {
+    versionId: pinned.versionId, sampleInput: JSON.stringify(input),
+  });
+  resolveProject.mockResolvedValueOnce(null);
+  await expect(submit(request)).rejects.toMatchObject({ status: 404 });
+  await expect(submit({ ...supplied.input, compatibility: request.compatibility })).rejects.toMatchObject({ status: 404 });
+  expect(enqueue).not.toHaveBeenCalled();
+  expect(readCurrentBytes).not.toHaveBeenCalled();
+
+  const checked = resolveProject.mock.calls.length;
+  await expect(submit(supplied.input)).resolves.toMatchObject({ asyncTaskId: expect.any(String) });
+  expect(resolveProject.mock.calls).toHaveLength(checked);
+  expect(readCurrentBytes).not.toHaveBeenCalled();
+  await expect(submit(request)).resolves.toMatchObject({ asyncTaskId: expect.any(String) });
+  expect(enqueue).toHaveBeenCalledTimes(2);
+  expect(kick).toHaveBeenCalledWith(actor.orgId);
+});
+
+it.each(["allowed", "no-scope", "source-revoked", "dropped-caveats", "legacy-supplied"] as const)(
+  "saves only exact preliminary drafts in the S020 source trial (%s)", async scenario => {
+    const { executeQueuedTrialRuns } = await import("../../src/application/skill/execute-trial-run");
+    const { pinned } = exactS020();
+    const { request, bytes, metadata, resolveProject, readCurrentBytes } = fixture();
+    const supplied = await fixture().prepare();
+    if (!supplied) throw new Error("missing supplied fixture");
+    const run = {
+      id: "s020-trial", actorId: actor.userId, versionId: pinned.versionId,
+      sampleInput: JSON.stringify(scenario === "legacy-supplied" ? supplied.input : request),
+    };
+    if (scenario === "source-revoked") {
+      readCurrentBytes.mockResolvedValueOnce({ bytes, metadata }).mockRejectedValueOnce(new ProjectSourceVersionStale());
+    }
+    const sandbox = vi.fn(async (input: Parameters<typeof executeScript>[0]) => {
+      const result = await executeScript(input);
+      if (scenario !== "dropped-caveats") return result;
+      const file = result.files[0]!;
+      const output = JSON.parse(Buffer.from(file.contentBase64, "base64").toString("utf8"));
+      output.draft.caveats = [];
+      const changed = Buffer.from(JSON.stringify(output));
+      return { ...result, files: [{ ...file, contentBase64: changed.toString("base64"), sizeBytes: changed.byteLength }] };
+    });
+    const complete = vi.fn().mockResolvedValue({
+      text: [
+        "```run_script",
+        "const fs = require('node:fs'), path = require('node:path');",
+        "const { brief } = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/brief.cjs'));",
+        `const input = JSON.parse(Buffer.from('${Buffer.from(JSON.stringify(supplied.input)).toString("base64")}', 'base64').toString('utf8'));`,
+        "fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'draft.json'), JSON.stringify(brief(input)));",
+        "```",
+      ].join("\n"), tokens: 0,
+    });
+    const putOnce = vi.fn();
+    const succeed = vi.fn();
+    const fail = vi.fn();
+    await executeQueuedTrialRuns({
+      store: { claimQueued: async () => [run], succeed, fail },
+      runs: { readPinnedSkills: async () => [pinned] }, model: { complete }, sandbox: { run: sandbox },
+      objects: { putOnce }, projectSources: { readCurrentBytes },
+      syntheticTrialProject: scenario === "no-scope" ? undefined : { resolveProject },
+      modelProvider: "test", modelId: "test", log: () => undefined,
+    } as unknown as Parameters<typeof executeQueuedTrialRuns>[0], { orgId: actor.orgId });
+    if (scenario === "legacy-supplied") {
+      expect(readCurrentBytes).not.toHaveBeenCalled();
+      expect(complete).toHaveBeenCalledTimes(1);
+      expect(fail).not.toHaveBeenCalled();
+      expect(putOnce).toHaveBeenCalledWith("skill-trial-runs/s020-trial/draft.json", expect.any(Uint8Array), expect.any(String));
+      return;
+    }
+    expect(complete).not.toHaveBeenCalled();
+    if (scenario === "no-scope") {
+      expect(readCurrentBytes).not.toHaveBeenCalled();
+      expect(sandbox).not.toHaveBeenCalled();
+    } else {
+      expect(readCurrentBytes).toHaveBeenCalledTimes(2);
+      expect(sandbox).toHaveBeenCalledTimes(1);
+    }
+    if (scenario !== "allowed") {
+      expect(fail).toHaveBeenCalledWith(expect.objectContaining({
+        code: scenario === "dropped-caveats" ? "SCRIPT_FAILED_AFTER_RETRIES" : "DEPENDENCY_UNAVAILABLE",
+      }));
+      expect(putOnce).not.toHaveBeenCalled();
+      expect(succeed).not.toHaveBeenCalled();
+      return;
+    }
+
+    expect(fail).not.toHaveBeenCalled();
+    expect(succeed).toHaveBeenCalledWith(expect.objectContaining({ tokens: 0 }));
+    expect(putOnce).toHaveBeenCalledTimes(1);
+    const [key, stored] = putOnce.mock.calls[0]!;
+    expect(key).toBe("skill-trial-runs/s020-trial/executive-briefing-preliminary-draft.json");
+    const output = JSON.parse(Buffer.from(stored).toString("utf8"));
+    expect(output).toMatchObject({
+      scope: "synthetic-preliminary-review-only", source: { projectId, versionId: metadata.versionId, sha256: metadata.contentHash },
+      draft: { ok: true, draftKind: "preliminary-draft", bluf: null, caveats: sourceBody.requiredCaveats },
+    });
+  },
+);
