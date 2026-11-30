@@ -1,3 +1,4 @@
+import { isExactSupportReplyCandidate, prepareSupportReplyTrial, supportReplyTrialScript } from "./prepare-support-reply-trial";
 import { isExactSynthesisGapCandidate, prepareSynthesisGapTrial, synthesisGapTrialScript } from "./prepare-synthesis-gap-trial";
 import { evidenceReviewTrialScript, isExactEvidenceReviewCandidate, prepareEvidenceReviewTrial } from "./prepare-evidence-review-trial";
 import type { CurrentProjectSourceBytes } from "../work-content/project-source-reader";
@@ -200,7 +201,8 @@ async function runOnce(
   }
   const evidenceCandidate = isExactEvidenceReviewCandidate(skill);
   const gapCandidate = isExactSynthesisGapCandidate(skill);
-  const boundCandidate = evidenceCandidate || gapCandidate;
+  const supportCandidate = isExactSupportReplyCandidate(skill);
+  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate;
   const actor = { orgId, userId: run.actorId };
   const prepareScript = async () => {
     const sources = deps.projectSources;
@@ -211,6 +213,10 @@ async function runOnce(
     if (sources && gapCandidate) {
       const input = await prepareSynthesisGapTrial({ sources, store: deps.store, runs: deps.runs, objects: deps.objects }, actor, run.sampleInput);
       if (input) return synthesisGapTrialScript(input);
+    }
+    if (sources && supportCandidate) {
+      const input = await prepareSupportReplyTrial(sources, actor, run.sampleInput);
+      if (input) return supportReplyTrialScript(input);
     }
     throw new TerminalFailure("DEPENDENCY_UNAVAILABLE", "Project evidence unavailable or stale", 0);
   };

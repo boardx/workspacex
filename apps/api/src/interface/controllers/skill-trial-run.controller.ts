@@ -1,3 +1,4 @@
+import { isExactSupportReplyCandidate, prepareSupportReplyTrial } from "../../application/skill/prepare-support-reply-trial";
 import { isExactSynthesisGapCandidate, prepareSynthesisGapTrial } from "../../application/skill/prepare-synthesis-gap-trial";
 import { OBJECT_STORE, type ObjectStore } from "../../application/artifact/ports";
 import { PROJECT_SOURCE_BYTES, isExactEvidenceReviewCandidate, prepareEvidenceReviewTrial } from "../../application/skill/prepare-evidence-review-trial";
@@ -102,6 +103,10 @@ export class SkillTrialRunController {
         const [skill] = await this.runs.readPinnedSkills(orgId, [versionId]);
         if (skill && isExactEvidenceReviewCandidate(skill) &&
             !await prepareEvidenceReviewTrial(this.projectSources, { orgId, userId: principal.userId }, body.sampleInput)) {
+          throw new NotFoundException();
+        }
+        if (skill && isExactSupportReplyCandidate(skill) &&
+            !await prepareSupportReplyTrial(this.projectSources, { orgId, userId: principal.userId }, body.sampleInput)) {
           throw new NotFoundException();
         }
         if (skill && isExactSynthesisGapCandidate(skill) && !await prepareSynthesisGapTrial(
