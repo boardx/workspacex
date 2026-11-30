@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { expect, it } from "vitest";
 import { PeopleAnalyticsCandidateInput, PeopleAnalyticsCandidateOutput } from "@repo/contracts/people-analytics-candidate";
+import { matchesPeopleAnalyticsDraft } from "../../src/application/skill/prepare-people-analytics-trial";
 
 const require = createRequire(import.meta.url);
 const script = "../../../../skills/work-people-analytics-candidate/people-analytics/scripts/calculate.cjs";
@@ -56,4 +57,38 @@ it("refuses individual fields, low thresholds, duplicate metrics and foreign per
   expect(() => run({ policy: { ...policy, minimumCohort: 9 } })).toThrow();
   expect(() => run({ snapshot: { ...snapshot, measures: [training, training] } })).toThrow("S136_DUPLICATE_METRIC");
   expect(() => run({ scope: { ...scope, periodId: "other" } })).toThrow("S136_PERIOD_MISMATCH");
+});
+
+const artifact = (data: unknown) => {
+  const bytes = Buffer.from(JSON.stringify(data));
+  return { name: "people-analytics-draft.json", sizeBytes: bytes.length, contentBase64: bytes.toString("base64") };
+};
+const bound = PeopleAnalyticsCandidateInput.parse({
+  syntheticOnly: true, intent: "compare-aggregate-coverage", scope, snapshot, policy,
+});
+
+it("accepts the exact result and blocks attaching observations to a mismatched overlay", () => {
+  const output = run();
+  expect(matchesPeopleAnalyticsDraft(bound, [artifact(output)])).toBe(true);
+  const other = { ...bound, scope: { ...bound.scope, jurisdiction: "CN" as const } };
+  const held = PeopleAnalyticsCandidateOutput.parse(calculate(other));
+  expect(matchesPeopleAnalyticsDraft(other, [artifact(held)])).toBe(true);
+  expect(matchesPeopleAnalyticsDraft(other, [artifact({ ...held, rates: output.rates })])).toBe(false);
+});
+
+it("rejects plausible fabricated progress, unsuppressed cohort anchors, and unrelated sources", () => {
+  const output = run();
+  const [trainingRate, surveyRate, ...rest] = output.rates;
+  if (!trainingRate || !surveyRate) throw new Error("missing expected rates");
+  const forgedRates = [
+    [{ ...trainingRate, rateBasisPoints: 7501 }, surveyRate, ...rest],
+    [trainingRate, { ...surveyRate, sourceAnchor: "suppressed-survey" }, ...rest],
+  ];
+  for (const rates of forgedRates) {
+    expect(matchesPeopleAnalyticsDraft(bound, [artifact(PeopleAnalyticsCandidateOutput.parse({ ...output, rates }))])).toBe(false);
+  }
+  expect(matchesPeopleAnalyticsDraft(bound, [artifact({ ...output, evidence: { ...output.evidence, snapshot: source("other") } })])).toBe(false);
+  const good = artifact(output);
+  expect(matchesPeopleAnalyticsDraft(bound, [{ ...good, sizeBytes: good.sizeBytes - 1 }])).toBe(false);
+  expect(matchesPeopleAnalyticsDraft(bound, [good, good])).toBe(false);
 });
