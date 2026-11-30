@@ -1,0 +1,17 @@
+{
+  "classification": "developer-functional-evidence",
+  "semanticVersion": "0.4.0",
+  "packVersion": "0.3.0",
+  "sourceDigest": "3a9e0ae3d6652b60df8cd8c891c5969ac50caf715d5888f754db8d3bade7a05d",
+  "starterPackDigest": "62398a429fca56ff063563cae1124f0ef332c90ea11d3aba9790631807234c2b",
+  "fixtureDigest": "4bbb5da3f2c722e4a624b29130bb5fa31abe7b335574d16d6d92e8a939e943b6",
+  "originalTrialId": "tr_834572d6-442e-4c5b-aa11-8c70a9c02aa7",
+  "originalTrialArtifactDigest": "336f2bd56238874c7c03dff687fb43a9b478f493472612107174bbd1c343ae2d",
+  "developerArtifactDigest": "336f2bd56238874c7c03dff687fb43a9b478f493472612107174bbd1c343ae2d",
+  "sandboxExitCode": 0,
+  "output": {
+    "status": "pending-review",
+    "receiptCoverage": "four-scoped-drafts",
+    "financeGate": "block"
+  }
+}

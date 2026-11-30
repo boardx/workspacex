@@ -1,0 +1,26 @@
+{
+  "expected": {
+    "stableId": "S003",
+    "subjectVersionDigest": "sha256:7b5be5eda90cc8e90e484d57166604dd406e43a06ed570510a2b06cc36bbd7bd",
+    "graderVersion": "s003-rules-1.0.1",
+    "suiteDigest": "sha256:293cdbb39c96882bb2f61c3b5d4c1cc6305c2274efc0867e46ca04d8df88b8a6",
+    "fixturesDigest": "sha256:2d60ddf6827efc413ad04a0f3a37af1ddb326c017920214c2f65c075e8b3705c"
+  },
+  "runId": "S003-20261001T071444-f3e91b",
+  "actual": {
+    "report": "matches",
+    "reportDifferences": [],
+    "registration": "missing",
+    "registrationDifferences": null,
+    "comparator": "unequal-declared-tools",
+    "comparatorDifferences": [],
+    "missingTools": [
+      "wx_project_list",
+      "wx_project_read"
+    ],
+    "extraTools": []
+  },
+  "scope": "metadata handoff only; no direct runner qualification or proof of feature parity",
+  "approval": null,
+  "formalGateDecision": null
+}
