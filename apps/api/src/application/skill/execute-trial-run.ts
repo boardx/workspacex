@@ -1,3 +1,5 @@
+import { isExactMatterUpdateCandidate, matchesMatterUpdateDraft, matterUpdateTrialScript, prepareMatterUpdateTrial } from "./prepare-matter-update-trial";
+import { isExactMatterManagementCandidate, matchesMatterManagementDraft, matterManagementTrialScript, prepareMatterManagementTrial } from "./prepare-matter-management-trial";
 import { isExactSopAuthoringCandidate, isSuppliedSopAuthoringTrialInput, matchesSopAuthoringDraft, prepareSopAuthoringTrial, sopAuthoringTrialScript } from "./prepare-sop-authoring-trial";
 import { isExactS029OpportunityDraftCandidate, isS029TrialDraft, prepareBoundS029Trial } from "./prepare-s029-opportunity-draft-trial";
 import { complianceCheckTrialScript, isExactComplianceCheckCandidate, matchesComplianceCheckDraft, prepareComplianceCheckTrial } from "./prepare-compliance-check-trial";
@@ -304,7 +306,9 @@ async function runOnce(
   const s029Candidate = isExactS029OpportunityDraftCandidate(skill);
   const s030Candidate = isExactS030PipelineStageCandidate(skill);
   const complianceCheckCandidate = isExactComplianceCheckCandidate(skill);
-  const boundCandidate = s029Candidate || s028Candidate || s027Candidate || s030Candidate || evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || dispositionCandidate || knowledgeCaptureCandidate || sopCandidate || deadlineCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate || dashboardDesignCandidate || metricDefinitionCandidate || dpaReviewCandidate || legalResearchCandidate || architectureDesignCandidate || dataStoryEvidenceCandidate || regulatoryMonitoringCandidate || systemDesignCandidate || performanceAnalysisCandidate || technicalDocumentationCandidate || codeReviewEvidenceCandidate || functionalTriageCandidate || deployChecklistCandidate || automationDesignCandidate || connectorDocumentationCandidate || regulatoryGapAnalysisCandidate || policyMonitoringCandidate || policyDraftingCandidate || complianceCheckCandidate;
+  const matterManagementCandidate = isExactMatterManagementCandidate(skill);
+  const matterUpdateCandidate = isExactMatterUpdateCandidate(skill);
+  const boundCandidate = s029Candidate || s028Candidate || s027Candidate || s030Candidate || evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || dispositionCandidate || knowledgeCaptureCandidate || sopCandidate || deadlineCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate || dashboardDesignCandidate || metricDefinitionCandidate || dpaReviewCandidate || legalResearchCandidate || architectureDesignCandidate || dataStoryEvidenceCandidate || regulatoryMonitoringCandidate || systemDesignCandidate || performanceAnalysisCandidate || technicalDocumentationCandidate || codeReviewEvidenceCandidate || functionalTriageCandidate || deployChecklistCandidate || automationDesignCandidate || connectorDocumentationCandidate || regulatoryGapAnalysisCandidate || policyMonitoringCandidate || policyDraftingCandidate || complianceCheckCandidate || matterManagementCandidate || matterUpdateCandidate;
   const actor = { orgId, userId: run.actorId };
   let auditEvidenceInput: Awaited<ReturnType<typeof prepareAuditEvidenceTrial>> = null;
   let captureInput: Awaited<ReturnType<typeof prepareSyntheticKnowledgeCaptureTrial>> = null;
@@ -312,6 +316,8 @@ async function runOnce(
   let dispositionInput: Awaited<ReturnType<typeof prepareDocumentReviewDispositionTrial>> = null;
   let complianceCheckInput: Awaited<ReturnType<typeof prepareComplianceCheckTrial>> = null;
   let sopInput: Awaited<ReturnType<typeof prepareSopAuthoringTrial>> = null;
+  let matterManagementInput: Awaited<ReturnType<typeof prepareMatterManagementTrial>> = null;
+  let matterUpdateInput: Awaited<ReturnType<typeof prepareMatterUpdateTrial>> = null;
   const prepareScript = async () => {
     const sources = deps.projectSources;
     if (sources && s027Candidate) {
@@ -528,6 +534,14 @@ async function runOnce(
       complianceCheckInput = await prepareComplianceCheckTrial(deps.syntheticTrialProject, sources, actor, run.sampleInput);
       if (complianceCheckInput) return complianceCheckTrialScript(complianceCheckInput);
     }
+    if (sources && matterManagementCandidate) {
+      matterManagementInput = await prepareMatterManagementTrial(deps.syntheticTrialProject, sources, actor, run.sampleInput);
+      if (matterManagementInput) return matterManagementTrialScript(matterManagementInput);
+    }
+    if (sources && matterUpdateCandidate) {
+      matterUpdateInput = await prepareMatterUpdateTrial(deps.syntheticTrialProject, sources, actor, run.sampleInput);
+      if (matterUpdateInput) return matterUpdateTrialScript(matterUpdateInput);
+    }
     throw new TerminalFailure("DEPENDENCY_UNAVAILABLE", "Project evidence unavailable or stale", 0);
   };
   const boundScript = boundCandidate ? await prepareScript() : null;
@@ -615,6 +629,14 @@ async function runOnce(
   }
   if (sopCandidate && (!sopInput || !matchesSopAuthoringDraft(sopInput, loop.files))) {
     throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "SOP draft did not preserve the authorized trial inputs", loop.attempts);
+  }
+  if (matterManagementCandidate && (!matterManagementInput ||
+      !matchesMatterManagementDraft(matterManagementInput, loop.files))) {
+    throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "Matter timeline did not preserve the authorized trial inputs", loop.attempts);
+  }
+  if (matterUpdateCandidate && (!matterUpdateInput ||
+      !matchesMatterUpdateDraft(matterUpdateInput, loop.files))) {
+    throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "Matter status draft did not preserve the authorized trial inputs", loop.attempts);
   }
   const artifacts = await storeArtifacts(deps, run.id, loop.files);
 

@@ -1,3 +1,5 @@
+import { isExactMatterUpdateCandidate, prepareMatterUpdateTrial } from "../../application/skill/prepare-matter-update-trial";
+import { isExactMatterManagementCandidate, prepareMatterManagementTrial } from "../../application/skill/prepare-matter-management-trial";
 import { isExactSopAuthoringCandidate, isSuppliedSopAuthoringTrialInput, prepareSopAuthoringTrial } from "../../application/skill/prepare-sop-authoring-trial";
 import { isExactS029OpportunityDraftCandidate, prepareBoundS029Trial } from "../../application/skill/prepare-s029-opportunity-draft-trial";
 import { isExactComplianceCheckCandidate, prepareComplianceCheckTrial } from "../../application/skill/prepare-compliance-check-trial";
@@ -168,6 +170,14 @@ export class SkillTrialRunController {
         }
         if (skill && isExactS030PipelineStageCandidate(skill) &&
             !await prepareBoundS030Trial(this.syntheticTrialProject, this.projectSources, { orgId, userId: principal.userId }, skill, sampleInput)) {
+          throw new NotFoundException();
+        }
+        if (skill && isExactMatterManagementCandidate(skill) &&
+            !await prepareMatterManagementTrial(this.syntheticTrialProject, this.projectSources, { orgId, userId: principal.userId }, sampleInput)) {
+          throw new NotFoundException();
+        }
+        if (skill && isExactMatterUpdateCandidate(skill) &&
+            !await prepareMatterUpdateTrial(this.syntheticTrialProject, this.projectSources, { orgId, userId: principal.userId }, sampleInput)) {
           throw new NotFoundException();
         }
         if (skill && isExactComplianceCheckCandidate(skill) &&
