@@ -11,7 +11,7 @@
 | 数字人 | 正式业务验收 | **0/64（0%）** | 需精确依赖资格、成员真实入口、产物读回及权限审计 |
 | Skills | 执行包与机器合约 | **200/200（100%）** | 每个原始 ID 至少一版可编译，见冻结库存 `1593ac17e` |
 | Skills | 冻结评测套件覆盖 | **32/200（16%）** | 同一库存快照中有套件；完整自动执行覆盖尚未按 200 项重算 |
-| Skills | 实际执行、保存及读回 | **至少 30/200（15%）** | 已逐原始编号核对隔离运行证据；其余 170 项在此口径下待核对 |
+| Skills | 实际执行、保存及读回 | **至少 31/200（15.5%）** | 已逐原始编号核对隔离运行证据；其余 169 项在此口径下待核对 |
 | Skills | 自动对照样板 | **S086 双方 10/10，未胜出** | 精确版本、同输入同评分，当前判优未通过 |
 | Skills | 正式资格 | **0/200（0%）** | 按精确版本逐门验收 |
 | Chat | 成员入口、权限和刷新 | **看板无人值守浏览器 1/1（含五种会话场景）** | 实际隔离 API/PG，受控模型；已验证过期版本拒绝和刷新回读 |
@@ -23,6 +23,8 @@
 **25 项执行证据索引**（`cloud-20261130/` 下）：S006→round95、S007→round65、S012→round91、S014→round100、S017→round96、S018→round88、S045→round103/inventory-s045、S063→round81、S068→round86、S079→round121/inventory-s079、S080→round118/inventory-s080、S081→round112/inventory-s081、S082→round115/inventory-s082、S083/S090→round102、S084→round109/inventory-s084、S085→round105/inventory-s085、S086→round104/w038-runtime-*、S091→round127/inventory-s091、S092→round124/inventory-s092、S156→s156-priority-http、S158/S162→round59、S171→round79、S188→round83。22 项有独立退出码 0；S007 与 S158/S162 的历史测试有 1/1 日志和持久化回执。S158/S162 的读回来自工作器存储路径。这一行统计隔离执行证据，正式资格另计。
 
 **新增核对 5 项**（`cloud-20261130/` 下）：S005 1.0.1→parallel-s005-ledger/runtime-valid.json，S011 1.0.1→round87/runtime-deviation.json，S019 0.1.0→round50/s019-exact-runtime.json，S064 1.2.0→parallel-s064-framing/runtime-draft.json，S070 1.0.1→parallel-s070-capacity/runtime-base.json。证据覆盖真实隔离工作器、PG 持久化、对象存储及成员 HTTP 读回。四项有独立退出码 0；S019 有汇总 13/13 的历史运行日志及结构化回执。
+
+**新增核对 S010 1.0.1**：研究与销售两个候选均有精确脚本、真实持久化与对象读回；原编号只计一次。[执行回执](cloud-20261129/round14/s010-runtime-evidence/s010-dual-runtime.json)。
 
 **S086 0.1.0 自动对照已运行。** 被测包与独立实现的零工具通用基线使用相同 8 份输入和原评分器，均为 8/8，现行判优返回 `NOT_BETTER_THAN_BASELINE`。开发回归 3/3、类型退出 0。下一步扩充有真实区分度的业务用例，并运行同样的无人值守对照；平局保留为当前结果。正式注册和资格证据单列。[自动运行结果](cloud-20261130/s086-automated-comparison/README.md)
 
