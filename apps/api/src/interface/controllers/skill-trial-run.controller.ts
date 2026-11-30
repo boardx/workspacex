@@ -1,3 +1,4 @@
+import { prepareProposalQuoteTrial, targetsProposalQuoteTrial } from "../../application/skill/prepare-proposal-quote-trial";
 import { isS071SourceTrial, prepareBoundS071Trial } from "../../application/skill/prepare-s071-experiment-size-trial";
 import { isExactRecruitingPipelineCandidate, prepareRecruitingPipelineTrial } from "../../application/skill/prepare-recruiting-pipeline-trial";
 import { isExactPeopleAnalyticsCandidate, preparePeopleAnalyticsTrial } from "../../application/skill/prepare-people-analytics-trial";
@@ -446,6 +447,12 @@ export class SkillTrialRunController {
             !await prepareWorkItemDeadlineTrial(this.syntheticTrialProject, this.projectSources, {
               orgId, userId: principal.userId,
             }, body.sampleInput)) {
+          throw new NotFoundException();
+        }
+        if (skill && targetsProposalQuoteTrial(skill, sampleInput) &&
+            !await prepareProposalQuoteTrial(this.syntheticTrialProject, this.projectSources, {
+              orgId, userId: principal.userId,
+            }, skill, sampleInput)) {
           throw new NotFoundException();
         }
         if (skill && targetsBusinessModelTrial(skill, sampleInput) &&
