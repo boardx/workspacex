@@ -366,6 +366,21 @@ function GenericToolBody({ step }: { step: Step }) {
   );
 }
 
+function McpToolResultSource({ step }: { step: Step }) {
+  const name = step.toolName;
+  if (!name || name.length > 64) return null;
+  const match = /^mcp__([a-z0-9-]+)__([a-z0-9_]+)$/.exec(name);
+  if (!match) return null;
+  const digest = step.status === "succeeded" && step.toolResultSummary &&
+      step.outputDigest && /^[a-f0-9]{64}$/.test(step.outputDigest) ? step.outputDigest : null;
+  return (
+    <div className="mt-1 text-10 text-muted-foreground" data-testid="agent-tool-chain-mcp-source">
+      <span>MCP 工具来源：{match[1]} / {match[2]}</span>
+      {digest ? <span className="ml-2 font-mono" title={digest}>结果摘要指纹：{digest.slice(0, 12)}</span> : null}
+    </div>
+  );
+}
+
 /** #742 Gap 4：按 `toolName` 分发到贴合数据形状的展示分支；其余工具兜底走
  * `GenericToolBody`（不要求覆盖所有工具）。只在终态（非 `in_progress`）下分发——进行中
  * 态还没有 `toolResultSummary` 可供任何一个专属卡片消费，统一走 Gap 1 的进行中提示。 */
@@ -407,6 +422,7 @@ function ToolChainStep({ step, index }: { step: Step; index: number }) {
         </span>
         <StepStatusBadge status={step.status} />
       </div>
+      <McpToolResultSource step={step} />
       {inProgress ? (
         <>
           {step.toolArgsSummary ? (

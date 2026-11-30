@@ -177,3 +177,19 @@ describe("AgentToolChain per-tool 定制卡片（#742 Gap 4）", () => {
     expect(card).toHaveTextContent("多步执行取证样例正文");
   });
 });
+
+it("shows the MCP source and fingerprint only on a successful recorded tool step", () => {
+  const step = { ...undatedToolStep(), toolName: "mcp__crm-readonly__lookup_account",
+    toolResultSummary: '{"accountRef":"fixture-account"}', outputDigest: "a".repeat(64) };
+  const { rerender } = render(<AgentToolChain steps={[step]} defaultOpen />);
+  const source = screen.getByTestId("agent-tool-chain-mcp-source");
+  expect(source.textContent).toContain("MCP 工具来源：crm-readonly / lookup_account");
+  expect(screen.getByTitle(step.outputDigest).textContent).toContain("结果摘要指纹：aaaaaaaaaaaa");
+
+  rerender(<AgentToolChain steps={[{ ...step, status: "failed" }]} defaultOpen />);
+  expect(screen.getByTestId("agent-tool-chain-mcp-source")).toBeDefined();
+  expect(screen.queryByTitle(step.outputDigest)).toBeNull();
+
+  rerender(<AgentToolChain steps={[{ ...step, toolName: "mcp__unknown", outputDigest: null }]} defaultOpen />);
+  expect(screen.queryByTestId("agent-tool-chain-mcp-source")).toBeNull();
+});
