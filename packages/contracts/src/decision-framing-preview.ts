@@ -41,6 +41,10 @@ export const DecisionFramingDraft = z.object({
     status: z.literal("read"),
     receipt: z.object({ trialRunId: versionId, versionId, sha256 }).strict(),
     draft: W009RiskPreparationOutput,
+    framingCoverage: z.discriminatedUnion("mode", [
+      z.object({ mode: z.literal("receipt-only") }).strict(),
+      z.object({ mode: z.literal("matched-options"), optionsWithoutRiskPreparation: z.array(key).max(8) }).strict(),
+    ]).optional(),
   }).strict().optional(),
   briefingReadiness: z.object({
     status: z.literal("insufficient-evidence"), code: z.literal("S020_BLUF_UNSUPPORTED"),

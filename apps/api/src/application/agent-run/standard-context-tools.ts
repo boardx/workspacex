@@ -83,6 +83,11 @@ export class StandardContextService {
     ? await readCurrentW009RiskPreparation(this.savedTrials, { ...actor, projectId: actor.projectId }, riskPreparationReceipt)
     : null;
    if (riskPreparationReceipt && !riskPreparation) return { status: "unavailable" } as const;
+   const riskOptionIds = new Set(riskPreparation?.draft.options.map(option => option.optionId));
+   const framingOptionIds = new Set(framing.options.map(option => option.optionId));
+   if (framingOptionIds.size && [...riskOptionIds].some(optionId => !framingOptionIds.has(optionId))) {
+    return { status: "unavailable" } as const;
+   }
    let evidence;
    if (requested?.length) {
     if (!this.projectSources || new Set(requested.map(source => source.versionId)).size !== requested.length) {
@@ -106,7 +111,14 @@ export class StandardContextService {
       // The current gap reader has revalidated the owner-scoped S171 upstream.
       briefingReadiness: { status: "insufficient-evidence", code: "S020_BLUF_UNSUPPORTED" },
      } : {}),
-     ...(riskPreparation ? { riskPreparation } : {}),
+     ...(riskPreparation ? {
+      riskPreparation: {
+       ...riskPreparation,
+       framingCoverage: framingOptionIds.size
+        ? { mode: "matched-options", optionsWithoutRiskPreparation: [...framingOptionIds].filter(id => !riskOptionIds.has(id)) }
+        : { mode: "receipt-only" },
+      },
+     } : {}),
     },
    });
   } catch (error) {

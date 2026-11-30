@@ -176,12 +176,24 @@ it("adds exact pending risk preparation only to the requester's private decision
   expect(legacy.status).toBe("draft");
   expect(legacy).not.toHaveProperty("draft.riskPreparation");
 
+  const option = (optionId: string, isBaseline = false) => ({ optionId, title: optionId, isBaseline });
+  const mismatches = [[option("unrelated")], [option("baseline", true), option("other")]];
+  for (const options of mismatches) {
+    await expect(service.decisionFraming(chatActor, { ...request, options }, true)).resolves
+      .toEqual({ status: "unavailable" });
+  }
+  const named = await service.decisionFraming(chatActor, {
+    ...request, options: [option("baseline", true), option("survivor"), option("additional")],
+  }, true);
+  expect(named).toMatchObject({ status: "draft", draft: { riskPreparation: { framingCoverage: {
+    mode: "matched-options", optionsWithoutRiskPreparation: ["additional"],
+  } } } });
   const allowed = DecisionFramingOutput.parse(await service.decisionFraming(chatActor, request, true));
   expect(allowed).toMatchObject({
     status: "draft", draft: {
       recommendation: "no-recommendation", distributionAllowed: false, evidenceReviewed: false,
       riskPreparation: {
-        status: "read", receipt: { sha256: locator.expectedSha256 }, draft: {
+        status: "read", receipt: { sha256: locator.expectedSha256 }, framingCoverage: { mode: "receipt-only" }, draft: {
           blocker: "s171-reviewed-report-required",
           options: [{ optionId: "baseline", riskStatus: "unknown" }, { optionId: "survivor", riskStatus: "unknown" }],
         },
