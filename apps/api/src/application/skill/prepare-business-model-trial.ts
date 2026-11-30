@@ -84,3 +84,38 @@ export function verifyBusinessModelTrial(prepared: Prepared, result: unknown): b
   }
   return remainingElements.size === 0;
 }
+
+const draftFile = "business-model-canvas-draft.json";
+
+export function targetsBusinessModelTrial(skill: PinnedSkillContent, sampleInput: string): boolean {
+  if (isExactBusinessModelCandidate(skill)) return true;
+  if (skill.stableName !== "business-model-analysis") return false;
+  try {
+    return JSON.parse(sampleInput)?.compatibility === Request.shape.compatibility.value;
+  } catch {
+    return false;
+  }
+}
+
+export function businessModelTrialScript(prepared: Prepared): string {
+  const encoded = Buffer.from(JSON.stringify(prepared)).toString("base64");
+  return [
+    "```run_script",
+    "const fs = require('node:fs'), path = require('node:path');",
+    "const { decompose } = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/decompose.cjs'));",
+    `const { source, input } = JSON.parse(Buffer.from('${encoded}', 'base64').toString('utf8'));`,
+    `fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, '${draftFile}'), JSON.stringify({ source, canvas: decompose(input) }));`,
+    "```",
+  ].join("\n");
+}
+
+export function matchesBusinessModelDraft(prepared: Prepared, files: readonly { name: string; contentBase64: string }[]): boolean {
+  const file = files[0];
+  if (files.length !== 1 || file?.name !== draftFile) return false;
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.from(file.contentBase64, "base64"));
+    return verifyBusinessModelTrial(prepared, JSON.parse(text));
+  } catch {
+    return false;
+  }
+}

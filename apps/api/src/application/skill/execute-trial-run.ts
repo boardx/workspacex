@@ -1,3 +1,4 @@
+import { businessModelTrialScript, matchesBusinessModelDraft, prepareBusinessModelTrial, targetsBusinessModelTrial } from "./prepare-business-model-trial";
 import { isS074SourceTrial, isS074TrialDraft, prepareBoundS074Trial } from "./prepare-s074-activation-cohort-trial";
 import { isExactAiVendorReviewCandidate, matchesAiVendorReviewDraft, prepareAiVendorReviewTrial, aiVendorReviewTrialScript } from "./prepare-ai-vendor-review-trial";
 import { isExactAiImpactAssessmentCandidate, matchesAiImpactAssessmentDraft, prepareAiImpactAssessmentTrial, aiImpactAssessmentTrialScript } from "./prepare-ai-impact-assessment-trial";
@@ -283,6 +284,7 @@ async function runOnce(
   const meetingNotesCandidate = isExactMeetingNotesCandidate(skill);
   const taskGatesCandidate = isExactTaskGatesSourceCandidate(skill);
   const deadlineCandidate = isExactWorkItemDeadlineCandidate(skill);
+  const businessModelCandidate = targetsBusinessModelTrial(skill, run.sampleInput);
   const competitiveAnalysisCandidate = targetsCompetitiveAnalysisTrial(skill, run.sampleInput);
   const okrAlignmentCandidate = isExactOkrAlignmentCandidate(skill);
   const decisionLogReviewCandidate = isExactDecisionLogReviewCandidate(skill);
@@ -350,7 +352,7 @@ async function runOnce(
   const privacyImpactAssessmentCandidate = isExactPrivacyImpactAssessmentCandidate(skill);
   const aiImpactAssessmentCandidate = isExactAiImpactAssessmentCandidate(skill);
   const aiVendorReviewCandidate = isExactAiVendorReviewCandidate(skill);
-  const boundCandidate = s074SourceCandidate || competitiveAnalysisCandidate || s073SourceCandidate || s061SourceCandidate || s065SourceCandidate || s070SourceCandidate || s162SourceCandidate || s068Candidate || s064Candidate || s029Candidate || s028Candidate || s027Candidate || s030Candidate || evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || dispositionCandidate || knowledgeCaptureCandidate || sopCandidate || preliminaryBriefCandidate || scenarioCandidate || strategyReviewCandidate || decisionLogReviewCandidate || okrAlignmentCandidate || deadlineCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate || dashboardDesignCandidate || metricDefinitionCandidate || dpaReviewCandidate || legalResearchCandidate || architectureDesignCandidate || dataStoryEvidenceCandidate || regulatoryMonitoringCandidate || systemDesignCandidate || performanceAnalysisCandidate || technicalDocumentationCandidate || codeReviewEvidenceCandidate || functionalTriageCandidate || deployChecklistCandidate || automationDesignCandidate || connectorDocumentationCandidate || regulatoryGapAnalysisCandidate || policyMonitoringCandidate || policyDraftingCandidate || complianceCheckCandidate || matterManagementCandidate || matterUpdateCandidate || renewalTrackingCandidate || escalationRoutingCandidate || legalChronologyCandidate || internalInvestigationCandidate || privacyImpactAssessmentCandidate || aiImpactAssessmentCandidate || aiVendorReviewCandidate;
+  const boundCandidate = businessModelCandidate || s074SourceCandidate || competitiveAnalysisCandidate || s073SourceCandidate || s061SourceCandidate || s065SourceCandidate || s070SourceCandidate || s162SourceCandidate || s068Candidate || s064Candidate || s029Candidate || s028Candidate || s027Candidate || s030Candidate || evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || dispositionCandidate || knowledgeCaptureCandidate || sopCandidate || preliminaryBriefCandidate || scenarioCandidate || strategyReviewCandidate || decisionLogReviewCandidate || okrAlignmentCandidate || deadlineCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate || dashboardDesignCandidate || metricDefinitionCandidate || dpaReviewCandidate || legalResearchCandidate || architectureDesignCandidate || dataStoryEvidenceCandidate || regulatoryMonitoringCandidate || systemDesignCandidate || performanceAnalysisCandidate || technicalDocumentationCandidate || codeReviewEvidenceCandidate || functionalTriageCandidate || deployChecklistCandidate || automationDesignCandidate || connectorDocumentationCandidate || regulatoryGapAnalysisCandidate || policyMonitoringCandidate || policyDraftingCandidate || complianceCheckCandidate || matterManagementCandidate || matterUpdateCandidate || renewalTrackingCandidate || escalationRoutingCandidate || legalChronologyCandidate || internalInvestigationCandidate || privacyImpactAssessmentCandidate || aiImpactAssessmentCandidate || aiVendorReviewCandidate;
   const actor = { orgId, userId: run.actorId };
   let auditEvidenceInput: Awaited<ReturnType<typeof prepareAuditEvidenceTrial>> = null;
   let captureInput: Awaited<ReturnType<typeof prepareSyntheticKnowledgeCaptureTrial>> = null;
@@ -376,6 +378,7 @@ async function runOnce(
   let strategyReviewInput: Awaited<ReturnType<typeof prepareStrategyReviewTrial>> = null;
   let legalChronologyInput: Awaited<ReturnType<typeof prepareLegalChronologyTrial>> = null;
   let decisionLogReviewInput: Awaited<ReturnType<typeof prepareDecisionLogReviewTrial>> = null;
+  let businessModelInput: Awaited<ReturnType<typeof prepareBusinessModelTrial>> = null;
   let competitiveAnalysisInput: Awaited<ReturnType<typeof prepareCompetitiveAnalysisTrial>> = null;
   let okrAlignmentInput: Awaited<ReturnType<typeof prepareOkrAlignmentTrial>> = null;
   const s061Preparation: { current: Awaited<ReturnType<typeof prepareBoundS061Trial>> } = { current: null };
@@ -466,6 +469,10 @@ async function runOnce(
     if (sources && deadlineCandidate) {
       deadlineInput = await prepareWorkItemDeadlineTrial(deps.syntheticTrialProject, sources, actor, run.sampleInput);
       if (deadlineInput) return workItemDeadlineTrialScript(deadlineInput);
+    }
+    if (sources && businessModelCandidate) {
+      businessModelInput = await prepareBusinessModelTrial(deps.syntheticTrialProject, sources, actor, skill, run.sampleInput);
+      if (businessModelInput) return businessModelTrialScript(businessModelInput);
     }
     if (sources && competitiveAnalysisCandidate && isExactCompetitiveAnalysisCandidate(skill)) {
       competitiveAnalysisInput = await prepareCompetitiveAnalysisTrial(deps.syntheticTrialProject, sources, actor, run.sampleInput);
@@ -838,6 +845,9 @@ async function runOnce(
   if (internalInvestigationCandidate && (!revalidated.s118 ||
       !matchesInternalInvestigationDraft(revalidated.s118, loop.files))) {
     throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "Investigation draft did not preserve the authorized trial inputs", loop.attempts);
+  }
+  if (businessModelCandidate && (!businessModelInput || !matchesBusinessModelDraft(businessModelInput, loop.files))) {
+    throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "Business model canvas did not preserve the authorized trial inputs", loop.attempts);
   }
   if (competitiveAnalysisCandidate && (!competitiveAnalysisInput || !matchesCompetitiveAnalysisDraft(competitiveAnalysisInput, loop.files))) {
     throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "Competitive analysis matrix did not preserve the authorized trial inputs", loop.attempts);

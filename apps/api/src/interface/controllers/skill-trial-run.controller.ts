@@ -1,3 +1,4 @@
+import { prepareBusinessModelTrial, targetsBusinessModelTrial } from "../../application/skill/prepare-business-model-trial";
 import { isS074SourceTrial, prepareBoundS074Trial } from "../../application/skill/prepare-s074-activation-cohort-trial";
 import { isExactAiVendorReviewCandidate, prepareAiVendorReviewTrial } from "../../application/skill/prepare-ai-vendor-review-trial";
 import { isExactAiImpactAssessmentCandidate, prepareAiImpactAssessmentTrial } from "../../application/skill/prepare-ai-impact-assessment-trial";
@@ -425,6 +426,12 @@ export class SkillTrialRunController {
             !await prepareWorkItemDeadlineTrial(this.syntheticTrialProject, this.projectSources, {
               orgId, userId: principal.userId,
             }, body.sampleInput)) {
+          throw new NotFoundException();
+        }
+        if (skill && targetsBusinessModelTrial(skill, sampleInput) &&
+            !await prepareBusinessModelTrial(this.syntheticTrialProject, this.projectSources, {
+              orgId, userId: principal.userId,
+            }, skill, sampleInput)) {
           throw new NotFoundException();
         }
         if (skill && targetsCompetitiveAnalysisTrial(skill, sampleInput) &&
