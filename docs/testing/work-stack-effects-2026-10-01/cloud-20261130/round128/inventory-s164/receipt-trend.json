@@ -1,0 +1,103 @@
+{
+  "subject": "1.1.0",
+  "methodDigest": "dfe0b6111ccd782c25023e8683674009c85e3e16c6e9e13b9bb88cd9cd019a61",
+  "output": {
+    "intentResolved": "trend",
+    "intentInferred": false,
+    "inputSha256Recomputed": "19b34b3dac047fa1dccd3392e8172cfb9414c24569ae8273ce3582727c8adcc7",
+    "runtime": {
+      "engine": "spec-only",
+      "fontFamily": "not-rendered",
+      "libVersions": {}
+    },
+    "status": "partial",
+    "charts": [
+      {
+        "chartId": "C1",
+        "status": "ok",
+        "spec": {
+          "chartType": "line",
+          "title": "每日收入",
+          "subtitle": "元 | 2026-10-01 – 2026-10-31 | Asia/Shanghai | CNY 未含税",
+          "x": {
+            "field": "x",
+            "label": "日期",
+            "scale": "time"
+          },
+          "y": {
+            "field": "y",
+            "label": "元",
+            "unit": "元",
+            "scale": "linear",
+            "zero": true
+          },
+          "series": {
+            "field": "series",
+            "palette": "okabe-ito",
+            "order": [
+              "A"
+            ]
+          },
+          "missing": "gap"
+        },
+        "reconciliation": {
+          "pointsChecked": 3,
+          "mismatches": [],
+          "points": [
+            {
+              "seriesKey": "A",
+              "xKey": "2026-10-01",
+              "plotted": "320000000.00",
+              "source": "320000000.00"
+            },
+            {
+              "seriesKey": "A",
+              "xKey": "2026-10-02",
+              "plotted": null,
+              "source": null
+            },
+            {
+              "seriesKey": "A",
+              "xKey": "2026-10-03",
+              "plotted": "0",
+              "source": "0"
+            }
+          ]
+        },
+        "dataTable": [
+          {
+            "x": "2026-10-01",
+            "y": "320000000.00",
+            "series": "A"
+          },
+          {
+            "x": "2026-10-02",
+            "y": null,
+            "series": "A"
+          },
+          {
+            "x": "2026-10-03",
+            "y": "0",
+            "series": "A"
+          }
+        ],
+        "visualCheck": "not-performed",
+        "visualIssues": [],
+        "annotations": [
+          {
+            "source": "method",
+            "text": "未提供区间"
+          }
+        ],
+        "altText": "从 2026-10-01 到 2026-10-31 的趋势规格，共 3 个数据点。数值见附表。",
+        "rejectedAlternatives": [
+          {
+            "chartType": "dual-axis",
+            "reason": "不同量纲需分图显示。"
+          }
+        ]
+      }
+    ]
+  },
+  "sha256": "2b6e2690237b1ea3fbb54b09b3cdac3cc791a75fc28dcf84f73ded4907cc811a"
+}

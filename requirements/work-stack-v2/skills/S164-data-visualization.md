@@ -222,3 +222,7 @@ DataVisualizationError =
 - W039 无 S158 时 `validationGate` 的来源（见 §15-3）。
 - `chart.spec.interactive` 能力分类是否由 ADR-120 新增，还是 W058 直接复用前端 echarts 渲染无需 Skill 侧能力。
 - 红涨绿跌是否需要组织级开关而非按 locale 默认。
+
+### WX-S020 1.1.0 开发候选
+
+`data-workflows/1.1.0` 沿用 WX-S020 的稳定名与能力 ID，并保留旧版离线运行说明和来源文件。当前验证范围是 W058 仪表板、单一指标、按日趋势的 spec-only 路径。除 `sha256` 字段外，数据集以键排序的紧凑 JSON 重算 SHA-256，保留数组行序及原始十进制字符串。图表数据表和对账只验证传入的合成资料；授权产物解析和 S158 正式闸门回查仍待接入。候选拒绝董事会受众，输出 `partial` 与 `visualCheck=not-performed`，仅供开发复核。未变更现行静态渲染的默认版本。

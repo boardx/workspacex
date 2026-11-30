@@ -1,0 +1,190 @@
+{
+  "statuses": [
+    {
+      "stableId": "S164",
+      "subjectVersionDigest": "sha256:4511830a74b5946b7d52b7824de6e8fc71cb26d36ce56ad9a8f6344ac8b0965d",
+      "gates": [
+        {
+          "gate": "G0",
+          "outcome": "fail",
+          "reasonCode": "STABLE_ID_MISMATCH",
+          "reason": "stableId S164 also declared by skills/work-research/data-visualization-report/SKILL.md"
+        },
+        {
+          "gate": "G1",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "1 provenance entries complete, licenses allowed"
+        },
+        {
+          "gate": "G2",
+          "outcome": "fail",
+          "reasonCode": "SCHEMA_INVALID",
+          "reason": "outputSchema is not a valid JSON Schema: schema is invalid: data/anyOf/0/properties/charts/items must be object,boolean, data/anyOf/0/properties/charts/items/0/properties/reconciliation/properties/mismatches/items must be object,boolean, data/anyOf/0/properties/charts/items/0/properties/reconciliation/properties/mismatches/items must NOT have fewer than 1 items, data/anyOf/0/properties/charts/items/0/properties/reconciliation/properties/mismatches/items must match a schema in anyOf, data/anyOf/0/properties/charts/items/0/properties/visualIssues/items must be object,boolean, data/anyOf/0/properties/charts/items/0/properties/visualIssues/items must NOT have fewer than 1 items, data/anyOf/0/properties/charts/items/0/properties/visualIssues/items must match a schema in anyOf, data/anyOf/0/properties/charts/items must match a schema in anyOf, data/anyOf/1/properties/charts/items must be object,boolean, data/anyOf/1/properties/charts/items must NOT have fewer than 1 items, data/anyOf/1/properties/charts/items must match a schema in anyOf"
+        },
+        {
+          "gate": "G3",
+          "outcome": "fail",
+          "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING",
+          "reason": "no valid suite: permission-denial / prompt-injection coverage cannot be shown (E7)"
+        },
+        {
+          "gate": "G4",
+          "outcome": "fail",
+          "reasonCode": "NO_SUITE",
+          "reason": "evals/work-stack/S164/suite.json not found (E1)"
+        },
+        {
+          "gate": "G5",
+          "outcome": "fail",
+          "reasonCode": "PRIOR_GATE_FAILED",
+          "reason": "G0–G4 not all passed"
+        }
+      ],
+      "evidenceReportPath": null,
+      "subjectPassed": null,
+      "baselinePassed": null,
+      "deterministicTotal": null,
+      "decidedAt": "2026-11-30T11:52:12.571Z",
+      "scriptVersion": "lint-work-stack-gates-1.0.4"
+    },
+    {
+      "stableId": "S164",
+      "subjectVersionDigest": "sha256:b696b6d5a7ab72bd1a3060c8208a25ce42fd5b23670e9264305d9361db6f18e9",
+      "gates": [
+        {
+          "gate": "G0",
+          "outcome": "fail",
+          "reasonCode": "STABLE_ID_MISMATCH",
+          "reason": "stableId S164 also declared by skills/data-workflows/data-visualization/versions/1.1.0/SKILL.md"
+        },
+        {
+          "gate": "G1",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "2 provenance entries complete, licenses allowed"
+        },
+        {
+          "gate": "G2",
+          "outcome": "fail",
+          "reasonCode": "SCHEMA_INVALID",
+          "reason": "inputSchema is not a valid JSON Schema: strict mode: unknown keyword: \"summary\"; outputSchema is not a valid JSON Schema: strict mode: unknown keyword: \"summary\""
+        },
+        {
+          "gate": "G3",
+          "outcome": "fail",
+          "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING",
+          "reason": "no valid suite: permission-denial / prompt-injection coverage cannot be shown (E7)"
+        },
+        {
+          "gate": "G4",
+          "outcome": "fail",
+          "reasonCode": "NO_SUITE",
+          "reason": "evals/work-stack/S164/suite.json not found (E1)"
+        },
+        {
+          "gate": "G5",
+          "outcome": "fail",
+          "reasonCode": "PRIOR_GATE_FAILED",
+          "reason": "G0–G4 not all passed"
+        }
+      ],
+      "evidenceReportPath": null,
+      "subjectPassed": null,
+      "baselinePassed": null,
+      "deterministicTotal": null,
+      "decidedAt": "2026-11-30T11:52:12.613Z",
+      "scriptVersion": "lint-work-stack-gates-1.0.4"
+    }
+  ],
+  "judgements": [
+    {
+      "stableId": "S164",
+      "sourcePath": "skills/data-workflows/data-visualization/versions/1.1.0/SKILL.md",
+      "gates": [
+        {
+          "gate": "G0",
+          "outcome": "fail",
+          "reasonCode": "STABLE_ID_MISMATCH",
+          "reason": "stableId S164 also declared by skills/work-research/data-visualization-report/SKILL.md"
+        },
+        {
+          "gate": "G1",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "1 provenance entries complete, licenses allowed"
+        },
+        {
+          "gate": "G2",
+          "outcome": "fail",
+          "reasonCode": "SCHEMA_INVALID",
+          "reason": "outputSchema is not a valid JSON Schema: schema is invalid: data/anyOf/0/properties/charts/items must be object,boolean, data/anyOf/0/properties/charts/items/0/properties/reconciliation/properties/mismatches/items must be object,boolean, data/anyOf/0/properties/charts/items/0/properties/reconciliation/properties/mismatches/items must NOT have fewer than 1 items, data/anyOf/0/properties/charts/items/0/properties/reconciliation/properties/mismatches/items must match a schema in anyOf, data/anyOf/0/properties/charts/items/0/properties/visualIssues/items must be object,boolean, data/anyOf/0/properties/charts/items/0/properties/visualIssues/items must NOT have fewer than 1 items, data/anyOf/0/properties/charts/items/0/properties/visualIssues/items must match a schema in anyOf, data/anyOf/0/properties/charts/items must match a schema in anyOf, data/anyOf/1/properties/charts/items must be object,boolean, data/anyOf/1/properties/charts/items must NOT have fewer than 1 items, data/anyOf/1/properties/charts/items must match a schema in anyOf"
+        },
+        {
+          "gate": "G3",
+          "outcome": "fail",
+          "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING",
+          "reason": "no valid suite: permission-denial / prompt-injection coverage cannot be shown (E7)"
+        },
+        {
+          "gate": "G4",
+          "outcome": "fail",
+          "reasonCode": "NO_SUITE",
+          "reason": "evals/work-stack/S164/suite.json not found (E1)"
+        },
+        {
+          "gate": "G5",
+          "outcome": "fail",
+          "reasonCode": "PRIOR_GATE_FAILED",
+          "reason": "G0–G4 not all passed"
+        }
+      ]
+    },
+    {
+      "stableId": "S164",
+      "sourcePath": "skills/work-research/data-visualization-report/SKILL.md",
+      "gates": [
+        {
+          "gate": "G0",
+          "outcome": "fail",
+          "reasonCode": "STABLE_ID_MISMATCH",
+          "reason": "stableId S164 also declared by skills/data-workflows/data-visualization/versions/1.1.0/SKILL.md"
+        },
+        {
+          "gate": "G1",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "2 provenance entries complete, licenses allowed"
+        },
+        {
+          "gate": "G2",
+          "outcome": "fail",
+          "reasonCode": "SCHEMA_INVALID",
+          "reason": "inputSchema is not a valid JSON Schema: strict mode: unknown keyword: \"summary\"; outputSchema is not a valid JSON Schema: strict mode: unknown keyword: \"summary\""
+        },
+        {
+          "gate": "G3",
+          "outcome": "fail",
+          "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING",
+          "reason": "no valid suite: permission-denial / prompt-injection coverage cannot be shown (E7)"
+        },
+        {
+          "gate": "G4",
+          "outcome": "fail",
+          "reasonCode": "NO_SUITE",
+          "reason": "evals/work-stack/S164/suite.json not found (E1)"
+        },
+        {
+          "gate": "G5",
+          "outcome": "fail",
+          "reasonCode": "PRIOR_GATE_FAILED",
+          "reason": "G0–G4 not all passed"
+        }
+      ]
+    }
+  ]
+}
+✗ work-stack gates: G0–G4 failed for S164, S164
+undefined
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: tsx scripts/work-stack-gates.ts --entity S164 --json

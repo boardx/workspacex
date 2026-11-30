@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: extends the same data-workflows lineage and preserves legacy non-visual bytes
+ok 1 - extends the same data-workflows lineage and preserves legacy non-visual bytes
+  ---
+  duration_ms: 1.425552
+  type: 'test'
+  ...
+# Subtest: sorts a trend and reconciles decimal strings, explicit null and zero exactly
+ok 2 - sorts a trend and reconciles decimal strings, explicit null and zero exactly
+  ---
+  duration_ms: 86.718042
+  type: 'test'
+  ...
+# Subtest: uses zero-baseline grouped bars for two dates and keeps upstream caveat verbatim
+ok 3 - uses zero-baseline grouped bars for two dates and keeps upstream caveat verbatim
+  ---
+  duration_ms: 45.590296
+  type: 'test'
+  ...
+# Subtest: blocked input or changed bytes yield typed refusal without any chart
+ok 4 - blocked input or changed bytes yield typed refusal without any chart
+  ---
+  duration_ms: 104.154158
+  type: 'test'
+  ...
+# Subtest: requires ratio denominator and explicit grid entries, and rejects board or duplicate input
+ok 5 - requires ratio denominator and explicit grid entries, and rejects board or duplicate input
+  ---
+  duration_ms: 131.789437
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1757.059124
