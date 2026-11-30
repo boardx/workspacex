@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { expect, it, vi } from "vitest";
-import { isExactWorkItemDeadlineCandidate, prepareWorkItemDeadlineTrial } from "../../src/application/skill/prepare-work-item-deadline-trial";
+import { isExactWorkItemDeadlineCandidate, matchesWorkItemDeadlineDraft, prepareWorkItemDeadlineTrial } from "../../src/application/skill/prepare-work-item-deadline-trial";
 import { ProjectSourceVersionStale, type CurrentProjectSourceBytes } from "../../src/application/work-content/project-source-reader";
 import { computeContentHash, versionContentHash } from "../../src/domain/artifact/content-hash";
 import { toOrgId } from "../../src/domain/org-id";
@@ -128,7 +129,23 @@ function readPinnedDeadline() {
   };
 }
 
-it.each(["allowed", "no-scope", "calendar-revoked", "invalid-output"] as const)(
+it("checks exact S142 method output before accepting complete current candidate outcomes", async () => {
+  const prepared = await fixture().prepare();
+  if (!prepared) throw new Error("Expected authorized preparation");
+  const script = new URL("../../../../skills/work-item-deadline-candidate/work-item-management/scripts/propose.cjs", import.meta.url);
+  const { propose } = createRequire(import.meta.url)(script.pathname);
+  const draft = propose(prepared.input);
+  const verify = (output: unknown) => matchesWorkItemDeadlineDraft(prepared, [{
+    name: "work-item-deadline-draft.json",
+    contentBase64: Buffer.from(JSON.stringify({ scope: prepared.scope, sources: prepared.sources, draft: output })).toString("base64"),
+  }]);
+  expect(verify(draft)).toBe(true);
+  expect(verify({ ...draft, proposals: [] })).toBe(false);
+  expect(verify({ ...draft, needsTitle: ["A"] })).toBe(false);
+  expect(verify({ ...draft, proposals: [{ ...draft.proposals[0], ownerUserId: "wrong-owner" }] })).toBe(false);
+});
+
+it.each(["allowed", "no-scope", "calendar-revoked", "invalid-output", "omitted-candidate", "duplicate-candidate", "changed-owner"] as const)(
   "executes S142 without a model and saves only a current review draft (%s)", async scenario => {
     const { executeQueuedTrialRuns } = await import("../../src/application/skill/execute-trial-run");
     const { executeScript } = await import("../../../skill-sandbox/src/execute-script");
@@ -145,6 +162,18 @@ it.each(["allowed", "no-scope", "calendar-revoked", "invalid-output"] as const)(
       sandbox.mockResolvedValueOnce({
         exitCode: 0, stdout: "", stderr: "", timedOut: false, durationMs: 1,
         files: [{ name: "work-item-deadline-draft.json", contentBase64: "e30=", sizeBytes: 2 }],
+      });
+    }
+    if (scenario === "omitted-candidate" || scenario === "duplicate-candidate" || scenario === "changed-owner") {
+      sandbox.mockImplementationOnce(async input => {
+        const outcome = await executeScript(input);
+        const file = outcome.files[0]!;
+        const payload = JSON.parse(Buffer.from(file.contentBase64, "base64").toString("utf8"));
+        if (scenario === "omitted-candidate") payload.draft.proposals = [];
+        if (scenario === "duplicate-candidate") payload.draft.needsTitle = ["A"];
+        if (scenario === "changed-owner") payload.draft.proposals[0].ownerUserId = "different-owner";
+        const bytes = Buffer.from(JSON.stringify(payload));
+        return { ...outcome, files: [{ ...file, contentBase64: bytes.toString("base64"), sizeBytes: bytes.length }] };
       });
     }
     const complete = vi.fn();
@@ -169,7 +198,7 @@ it.each(["allowed", "no-scope", "calendar-revoked", "invalid-output"] as const)(
     }
     if (scenario !== "allowed") {
       expect(fail).toHaveBeenCalledWith(expect.objectContaining({
-        code: scenario === "invalid-output" ? "SCRIPT_FAILED_AFTER_RETRIES" : "DEPENDENCY_UNAVAILABLE",
+        code: scenario === "no-scope" || scenario === "calendar-revoked" ? "DEPENDENCY_UNAVAILABLE" : "SCRIPT_FAILED_AFTER_RETRIES",
       }));
       expect(putOnce).not.toHaveBeenCalled();
       expect(succeed).not.toHaveBeenCalled();

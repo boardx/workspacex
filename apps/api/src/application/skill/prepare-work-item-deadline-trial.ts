@@ -104,10 +104,29 @@ export function matchesWorkItemDeadlineDraft(
     if (JSON.stringify(result.sources) !== JSON.stringify(prepared.sources) ||
         result.draft.projectId !== prepared.input.projectId) return false;
     const candidates = new Map(prepared.input.candidates.map(candidate => [candidate.candidateId, candidate]));
-    return result.draft.proposals.every(proposal => {
+    const { proposals, needsTitle, needsOwner, deadlineQuestions } = result.draft;
+    const ids = [...needsTitle, ...needsOwner.map(item => item.candidateId), ...proposals.map(item => item.candidateId)];
+    if (candidates.size !== prepared.input.candidates.length || ids.length !== candidates.size ||
+        new Set(ids).size !== ids.length || ids.some(id => !candidates.has(id))) return false;
+    const members = new Set(prepared.input.declaredMemberIds);
+    const openTasks = new Set(prepared.input.existingItems.filter(item => item.status !== "done").map(item => item.taskId));
+    const creates = new Map(proposals.flatMap(item => item.kind === "draft-create" ? [[item.candidateId, item] as const] : []));
+    if (new Set(deadlineQuestions.map(item => item.candidateId)).size !== deadlineQuestions.length ||
+        deadlineQuestions.some(item => {
+          const proposal = creates.get(item.candidateId);
+          return proposal?.dueDerivation.kind !== "unresolvable" || item.stated !== proposal.dueDerivation.stated;
+        }) || [...creates.values()].filter(item => item.dueDerivation.kind === "unresolvable").length !== deadlineQuestions.length) {
+      return false;
+    }
+    return proposals.every(proposal => {
       const candidate = candidates.get(proposal.candidateId);
-      return candidate !== undefined && JSON.stringify(candidate.sourceRefs) === JSON.stringify(proposal.sourceRefs) &&
-        (proposal.kind !== "draft-create" || proposal.dueDerivation.stated === candidate.dueAsStated);
+      if (!candidate || JSON.stringify(candidate.sourceRefs) !== JSON.stringify(proposal.sourceRefs)) return false;
+      if (proposal.kind !== "draft-create") return openTasks.has(proposal.taskId);
+      return candidate.ownerHint?.side !== "them" && candidate.ownerHint?.principalId === proposal.ownerUserId &&
+        members.has(proposal.ownerUserId) && !proposal.ownerUserId.startsWith("agent:") &&
+        proposal.title === candidate.title.trim().replace(/\s+/gu, " ") &&
+        proposal.dueDerivation.stated === candidate.dueAsStated &&
+        proposal.possibleDuplicateOf.every(id => openTasks.has(id));
     });
   } catch {
     return false;
