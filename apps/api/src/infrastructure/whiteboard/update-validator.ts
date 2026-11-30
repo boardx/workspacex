@@ -2,7 +2,7 @@ import { Worker } from 'node:worker_threads';
 import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
-import { build } from 'esbuild';
+import { context, type BuildContext } from 'esbuild';
 import { WhiteboardCommandBatch, type WhiteboardCommand, type WhiteboardObject } from '@repo/contracts/whiteboard-document';
 import { WHITEBOARD_SYNC } from '@repo/contracts/whiteboard-sync';
 import { WHITEBOARD_UPDATE_LIMITS } from '@repo/whiteboard-core';
@@ -61,30 +61,38 @@ export class WhiteboardValidationQueue {
 }
 const admission = new WhiteboardValidationQueue();
 const workerEntry = new URL('./update-validator-worker.ts', import.meta.url);
-let workerProgram: Promise<string | undefined> | undefined;
+let workerProgram: string | undefined;
+let workerCompilationStarted = false;
 
-function compileWorker(): Promise<string | undefined> {
+function warmWorker(): void {
+  if (workerCompilationStarted) return;
+  workerCompilationStarted = true;
   // Cache only the trusted application code. Payloads are still sent as
-  // structured data to a new, bounded worker for every validation call.
-  if (workerProgram) return workerProgram;
-  let timer: ReturnType<typeof setTimeout>;
-  const source = Promise.resolve().then(() => build({
-    entryPoints: [fileURLToPath(workerEntry)],
-    bundle: true, platform: 'node', target: 'node22', format: 'cjs', write: false, logLevel: 'silent',
-  })).then(result => result.outputFiles[0]?.text, () => undefined);
-  const deadline = new Promise<undefined>(resolve => {
-    timer = setTimeout(() => resolve(undefined), WHITEBOARD_VALIDATOR_LIMITS.timeoutMs);
-    timer.unref();
-  });
-  workerProgram = Promise.race([source, deadline]).then(program => {
-    if (program === undefined) {
-      try { diagnosticLogger.info('whiteboard_validator_bundle_unavailable', {traceId: randomUUID()}); } catch { /* Keep the source-worker fallback. */ }
+  // structured data to a new, bounded worker. Cold jobs can use the source
+  // entry immediately and never wait for compilation.
+  void (async () => {
+    let compiler: BuildContext | undefined, timer: ReturnType<typeof setTimeout> | undefined;
+    let expired = false;
+    try {
+      compiler = await context({
+        entryPoints: [fileURLToPath(workerEntry)],
+        bundle: true, platform: 'node', target: 'node22', format: 'cjs', write: false, logLevel: 'silent',
+      });
+      const build = compiler;
+      timer = setTimeout(() => {
+        expired = true;
+        void build.cancel().catch(() => undefined);
+      }, WHITEBOARD_VALIDATOR_LIMITS.timeoutMs);
+      timer.unref();
+      const result = await build.rebuild();
+      if (!expired) workerProgram = result.outputFiles?.[0]?.text;
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+      await compiler?.dispose();
     }
-    return program;
-  }).finally(() => {
-    clearTimeout(timer);
+  })().catch(() => {
+    try { diagnosticLogger.info('whiteboard_validator_bundle_unavailable', {traceId: randomUUID()}); } catch { /* Keep the source-worker fallback. */ }
   });
-  return workerProgram;
 }
 
 function assertBytes(value: Uint8Array, max: number): void {
@@ -125,11 +133,12 @@ export class WorkerWhiteboardUpdateValidator implements WhiteboardUpdateValidato
     if (!Number.isFinite(this.timeoutMs) || this.timeoutMs < 1) throw unavailable(diagnosticContext(payload.snapshot.byteLength, payload.mode), 'invalid_deadline');
     const inputBytes = Object.values(payload).reduce<number>((total, value) => total + (value instanceof Uint8Array ? value.byteLength : typeof value === 'object' && value !== undefined ? Buffer.byteLength(JSON.stringify(value)) : 0), 0);
     const context = diagnosticContext(inputBytes, payload.mode);
+    warmWorker();
     const release = await admission.acquire(inputBytes, context);
     const acquiredAt = performance.now();
     let worker: Worker | undefined, timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const program = await compileWorker();
+      const program = workerProgram;
       worker = new Worker(program ?? workerEntry, {
         eval: program !== undefined, execArgv: program === undefined ? ['--import', 'tsx'] : [], workerData: payload,
         resourceLimits: { maxOldGenerationSizeMb: WHITEBOARD_VALIDATOR_LIMITS.workerHeapMb, maxYoungGenerationSizeMb: 16, stackSizeMb: 4 },

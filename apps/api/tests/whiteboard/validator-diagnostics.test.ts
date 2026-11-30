@@ -7,7 +7,11 @@ const fake = vi.hoisted(() => ({
     options: { eval: boolean; execArgv: string[]; resourceLimits: { maxOldGenerationSizeMb: number } } }>,
 }));
 vi.mock('esbuild', () => ({
-  build: vi.fn(async () => ({outputFiles: [{text: '/* trusted validator worker */'}]})),
+  context: vi.fn(async () => ({
+    rebuild: async () => ({outputFiles: [{text: '/* trusted validator worker */'}]}),
+    cancel: async () => undefined,
+    dispose: async () => undefined,
+  })),
 }));
 vi.mock('node:worker_threads', async () => {
   const { EventEmitter } = await import('node:events');
@@ -76,7 +80,7 @@ describe('safe validator failure diagnostics without changing admission or publi
     finishTermination(); await rejected;
     expect(detail()).toMatchObject({ reason: 'worker_deadline', mode: 'diff', inputBytes: 2 });
     expect(fake.instances[0]!.options.resourceLimits.maxOldGenerationSizeMb).toBe(WHITEBOARD_VALIDATOR_LIMITS.workerHeapMb);
-    expect(fake.instances[0]!.options).toMatchObject({eval: true, execArgv: []});
+    expect(fake.instances[0]!.options).toMatchObject({eval: false, execArgv: ['--import', 'tsx']});
     expect(fake.instances[0]!.terminate).toHaveBeenCalledTimes(1);
   });
   it.each(['ERR_WORKER_OUT_OF_MEMORY', 'PRIVATE_DOCUMENT_SECRET'])('logs only allowlisted worker error codes: %s', async code => {
@@ -119,6 +123,7 @@ describe('safe validator failure diagnostics without changing admission or publi
   it('keeps valid results and malformed-message rejection free of false unavailable diagnostics', async () => {
     const valid = run(); await startedWorker(); fake.instances[0]!.emit('message', { result: new Uint8Array([0, 0]) });
     await expect(valid).resolves.toEqual(new Uint8Array([0, 0]));
+    expect(fake.instances[0]!.options).toMatchObject({eval: true, execArgv: []});
     const invalid = run(); await startedWorker(1); fake.instances[1]!.emit('message', { private: 'PRIVATE_DOCUMENT_SECRET' });
     await expect(invalid).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
     expect(logs).not.toHaveBeenCalled();

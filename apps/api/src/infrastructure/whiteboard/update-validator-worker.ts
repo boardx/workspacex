@@ -18,7 +18,10 @@ try {
   } else if (input.mode === 'diff') {
     parentPort?.postMessage({ result: Y.encodeStateAsUpdate(doc, input.vector) });
   } else {
-    const before=readObjects(doc);
+    // Simple commands cannot tombstone existing objects. They are already
+    // validated below and do not need a second decoded copy of the input.
+    const trackBefore = input.mode !== 'commands' || input.commands.some(command => command.type === 'delete');
+    const before=trackBefore ? readObjects(doc) : [];
     const beforeById=new Map(before.map(object=>[object.id,object]));
     let update: Uint8Array;
     if(input.mode==='compensate'){
