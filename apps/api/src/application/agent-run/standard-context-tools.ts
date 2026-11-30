@@ -1,3 +1,5 @@
+import { frameDecision } from "../work-content/frame-decision";
+import { ProjectSourceVersionStale, type ProjectSourceReader } from "../work-content/project-source-reader";
 import { createHash } from "node:crypto";
 import { ProcessInspectionStale, type ProcessInputInspector } from "../work-content/process-input-inspection-port";
 import { readActionItemStatusSnapshot } from "../work-content/prepare-action-item-status";
@@ -14,13 +16,32 @@ export interface StandardKnowledgeSource {
 }
 export const STANDARD_CONTEXT_SERVICE=Symbol('StandardContextService');
 export class StandardContextService {
- constructor(private lists:ListProjectsDeps,private overview:GetProjectOverviewDeps,private knowledge:StandardKnowledgeSource, private board?: Parameters<typeof readActionItemStatusSnapshot>[0], private processInspector?: ProcessInputInspector){}
+ constructor(private lists:ListProjectsDeps,private overview:GetProjectOverviewDeps,private knowledge:StandardKnowledgeSource, private board?: Parameters<typeof readActionItemStatusSnapshot>[0], private processInspector?: ProcessInputInspector, private projectSources?: ProjectSourceReader){}
  async projects(actor:TrustedContextActor,input:z.infer<typeof C.wx_project_list.input>){
   const projects=await listProjects(this.lists,{orgId:actor.orgId,actorId:actor.userId});
   return ProjectListOutput.parse({projects:input.query?projects.filter(p=>p.name.toLowerCase().includes(input.query!.toLowerCase())):projects,observedAt:new Date().toISOString()});
  }
  async project(actor:TrustedContextActor,input:z.infer<typeof C.wx_project_read.input>){
   return ProjectReadOutput.parse({overview:await getProjectOverview(this.overview,{orgId:actor.orgId,userId:actor.userId,projectId:input.projectId}),observedAt:new Date().toISOString(),sourceRefs:[{kind:'project-overview',projectId:input.projectId}]});
+ }
+ async decisionFraming(actor: TrustedContextActor, input: z.infer<typeof C.wx_decision_framing.input>, authorOnly: boolean) {
+  const { evidence: requested, ...framing } = input;
+  if (!actor.projectId) return { status: "unavailable" } as const;
+  if (!requested?.length) return frameDecision(framing);
+  if (!authorOnly || !this.projectSources || new Set(requested.map(source => source.versionId)).size !== requested.length) {
+   return { status: "unavailable" } as const;
+  }
+
+  try {
+   const sources = await this.projectSources.read(actor.orgId, actor.userId, actor.projectId, requested, { requireCurrentSources: true });
+   const refs = sources.map(source => ({ versionId: source.versionId, sha256: source.contentHash }));
+   const bindingSha256 = createHash("sha256").update(JSON.stringify([
+    "decision-framing-evidence-v1", actor.orgId, actor.projectId, actor.userId, actor.threadId, framing, refs,
+   ])).digest("hex");
+   return frameDecision(framing, { status: "unreviewed", refs, bindingSha256 });
+  } catch (error) {
+   return { status: error instanceof ProjectSourceVersionStale ? "stale" : "unavailable" } as const;
+  }
  }
  async processInputInspection(actor: TrustedContextActor, input: z.infer<typeof C.wx_process_input_inspection.input>) {
   if (!this.processInspector || !actor.projectId) return { status: "unavailable" } as const;

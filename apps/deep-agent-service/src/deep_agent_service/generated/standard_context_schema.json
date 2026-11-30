@@ -520,6 +520,28 @@
                 },
                 "maxItems": 6,
                 "default": []
+              },
+              "evidence": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "versionId": {
+                      "type": "string",
+                      "pattern": "^[a-zA-Z0-9_-]{1,160}$"
+                    },
+                    "expectedSha256": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    }
+                  },
+                  "required": [
+                    "versionId",
+                    "expectedSha256"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 8
               }
             },
             "required": [
@@ -2212,6 +2234,28 @@
             },
             "maxItems": 6,
             "default": []
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "versionId": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z0-9_-]{1,160}$"
+                },
+                "expectedSha256": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                }
+              },
+              "required": [
+                "versionId",
+                "expectedSha256"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 8
           }
         },
         "required": [
@@ -2228,6 +2272,19 @@
               "status": {
                 "type": "string",
                 "const": "unavailable"
+              }
+            },
+            "required": [
+              "status"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "const": "stale"
               }
             },
             "required": [
@@ -2364,6 +2421,48 @@
                   "evidenceReviewed": {
                     "type": "boolean",
                     "const": false
+                  },
+                  "evidence": {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "const": "unreviewed"
+                      },
+                      "refs": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "versionId": {
+                              "type": "string",
+                              "pattern": "^[a-zA-Z0-9_-]{1,160}$"
+                            },
+                            "sha256": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{64}$"
+                            }
+                          },
+                          "required": [
+                            "versionId",
+                            "sha256"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "minItems": 1,
+                        "maxItems": 8
+                      },
+                      "bindingSha256": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "refs",
+                      "bindingSha256"
+                    ],
+                    "additionalProperties": false
                   },
                   "recommendation": {
                     "type": "string",

@@ -1,7 +1,7 @@
 import { DecisionFramingDraft, DecisionFramingInput, type DecisionFramingOutput } from "@repo/contracts/decision-framing-preview";
 import type { z } from "zod";
 
-export function frameDecision(input: z.infer<typeof DecisionFramingInput>): z.infer<typeof DecisionFramingOutput> {
+export function frameDecision(input: z.infer<typeof DecisionFramingInput>, evidence?: z.infer<typeof DecisionFramingDraft>["evidence"]): z.infer<typeof DecisionFramingOutput> {
   const { request, options, criteria } = input;
   const baselines = options.filter(option => option.isBaseline);
   if (baselines.length > 1 ||
@@ -29,6 +29,7 @@ export function frameDecision(input: z.infer<typeof DecisionFramingInput>): z.in
         optionId: option.optionId, criterionId: criterion.criterionId, status: "unknown",
       }))),
       evidenceReviewed: false,
+      ...(evidence ? { evidence } : {}),
       recommendation: "no-recommendation",
       distributionAllowed: false,
     }),

@@ -7,10 +7,15 @@ const criterion = z.object({
   direction: z.enum(["higher-better", "lower-better"]),
 }).strict();
 
+const sha256 = z.string().regex(/^[a-f0-9]{64}$/);
+const versionId = z.string().regex(/^[a-zA-Z0-9_-]{1,160}$/);
+const evidenceRef = z.object({ versionId, expectedSha256: sha256 }).strict();
+
 export const DecisionFramingInput = z.object({
   request: z.string().trim().min(1).max(2000),
   options: z.array(option).max(8).default([]),
   criteria: z.array(criterion).max(6).default([]),
+  evidence: z.array(evidenceRef).max(8).optional(),
 }).strict();
 
 export const DecisionFramingDraft = z.object({
@@ -23,11 +28,16 @@ export const DecisionFramingDraft = z.object({
   framingGaps: z.array(z.enum(["options", "baseline", "criteria"])),
   ratings: z.array(z.object({ optionId: key, criterionId: key, status: z.literal("unknown") }).strict()).max(48),
   evidenceReviewed: z.literal(false),
+  evidence: z.object({ status: z.literal("unreviewed"),
+    refs: z.array(z.object({ versionId, sha256 }).strict()).min(1).max(8),
+    bindingSha256: sha256,
+  }).strict().optional(),
   recommendation: z.literal("no-recommendation"),
   distributionAllowed: z.literal(false),
 }).strict();
 
 export const DecisionFramingOutput = z.discriminatedUnion("status", [
   z.object({ status: z.literal("unavailable") }).strict(),
+  z.object({ status: z.literal("stale") }).strict(),
   z.object({ status: z.literal("draft"), draft: DecisionFramingDraft }).strict(),
 ]);

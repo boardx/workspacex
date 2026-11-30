@@ -1164,13 +1164,13 @@ async function runDecisionFramingScenario(parsed: CreateRunBody, threadId: strin
   const toolOutput = response?.ok ? JSON.stringify(response.body) : response?.text ?? "callback missing";
   const result = response?.ok ? DecisionFramingOutput.safeParse(response.body) : null;
   if (!result?.success || result.data.status !== "draft") {
-    return { callId, args, toolOutput, reply: "Decision framing unavailable." };
+    return { callId, args, toolOutput, reply: result?.success && result.data.status === "stale" ? "Decision evidence is stale." : "Decision framing unavailable." };
   }
   const draft = result.data.draft;
   const options = draft.options.map(option => option.title).join(", ") || "none";
   const criteria = draft.criteria.map(criterion => criterion.label).join(", ") || "none";
   const gaps = draft.framingGaps.join(", ") || "none";
-  const reply = `Decision draft: ${draft.request} Options: ${options}. Criteria: ${criteria}. Missing framing: ${gaps}. No recommendation, evidence unreviewed. Not for distribution.`;
+  const reply = `Decision draft: ${draft.request} Options: ${options}. Criteria: ${criteria}. Missing framing: ${gaps}. No recommendation, evidence unreviewed.${evidence} Not for distribution.`;
   return { callId, args, toolOutput, reply };
 }
 

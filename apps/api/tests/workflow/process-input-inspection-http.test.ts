@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
+import { DecisionFramingInput } from "@repo/contracts/decision-framing-preview";
 import { inspect, ProcessInspectionChatInput } from "@repo/contracts/process-input-inspection";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { ARTIFACT_REPOSITORY, OBJECT_STORE, type ArtifactRepository, type ObjectStore } from "../../src/application/artifact/ports";
@@ -128,6 +129,29 @@ it("returns a real project source inspection and rejects an unauthorized or diff
   expect(await service.processInputInspection({ ...context, userId: anotherMember }, recheck)).toEqual({ status: "stale" });
   expect(await counts()).toEqual(before);
 
+  const framing = DecisionFramingInput.parse({
+    request: "Compare the two synthetic handoff options",
+    evidence: [{ versionId: observation.versionId, expectedSha256: observation.contentHash }],
+  });
+  const decisionDraft = await service.decisionFraming(context, framing, true);
+  expect(decisionDraft).toMatchObject({ status: "draft", draft: {
+    evidenceReviewed: false, recommendation: "no-recommendation", distributionAllowed: false,
+    evidence: { status: "unreviewed", refs: [{ versionId: observation.versionId, sha256: observation.contentHash }] },
+  } });
+  expect(await service.decisionFraming(context, framing, true)).toEqual(decisionDraft);
+  const secondMemberDraft = await service.decisionFraming({ ...context, userId: anotherMember }, framing, true);
+  expect(secondMemberDraft.status).toBe("draft");
+  expect(secondMemberDraft).not.toEqual(decisionDraft);
+  const decisionDenials = {
+    shared: await service.decisionFraming(context, framing, false),
+    outsider: await service.decisionFraming({ ...context, userId: outsider }, framing, true),
+    differentProject: await service.decisionFraming({ ...context, projectId: otherProject }, framing, true),
+    wrongSha: await service.decisionFraming(context, {
+      ...framing, evidence: [{ versionId: observation.versionId, expectedSha256: "0".repeat(64) }],
+    }, true),
+  };
+  for (const denial of Object.values(decisionDenials)) expect(denial).toEqual({ status: "unavailable" });
+
   const newer = await materializeArtifact(files, {
     orgId, projectId: project, actorId: actor, source: "upload", artifactId: observation.artifactId,
     title: "Synthetic declared event log", parts: { original: Buffer.from("Review: 10:00. Archive: 10:25.") },
@@ -140,13 +164,21 @@ it("returns a real project source inspection and rejects an unauthorized or diff
   expect(refreshed).toMatchObject({ status: "read", result: { sources: [expect.anything(), { versionId: newer.versionId, contentHash: newer.contentHash }] } });
   if (refreshed.status !== "read") throw new Error("Expected refreshed preview");
   expect(refreshed.preview.sha256).not.toBe(complete.preview.sha256);
+  const staleDecision = await service.decisionFraming(context, framing, true);
+  expect(staleDecision).toEqual({ status: "stale" });
+  const currentDecision = await service.decisionFraming(context, {
+    ...framing, evidence: [{ versionId: newer.versionId, expectedSha256: newer.contentHash }],
+  }, true);
+  expect(currentDecision).toMatchObject({ status: "draft", draft: {
+    evidenceReviewed: false, evidence: { refs: [{ versionId: newer.versionId, sha256: newer.contentHash }] },
+  } });
   const afterRevision = await counts();
   expect(afterRevision).toEqual({ versions: 3, workflows: 0, tasks: 0 });
 
-  const evidence = process.env.WORK_STACK_R74_EVIDENCE ?? process.env.WORK_STACK_R72_EVIDENCE;
+  const evidence = process.env.WORK_STACK_R76_EVIDENCE ?? process.env.WORK_STACK_R74_EVIDENCE ?? process.env.WORK_STACK_R72_EVIDENCE;
   if (evidence) {
     await writeFile(evidence, JSON.stringify({
-      result, withObservation, denials, before, after, missing, complete, stale, refreshed, afterRevision,
+      result, withObservation, denials, before, after, missing, complete, stale, refreshed, afterRevision, decisionDraft, decisionDenials, staleDecision, currentDecision,
     }, null, 2) + "\n");
   }
 }, 60_000);
