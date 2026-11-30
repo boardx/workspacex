@@ -1,3 +1,4 @@
+import { isExactCompetitiveAnalysisCandidate, prepareCompetitiveAnalysisTrial, targetsCompetitiveAnalysisTrial } from "../../application/skill/prepare-competitive-analysis-trial";
 import { isS073SourceTrial, prepareBoundS073Trial } from "../../application/skill/prepare-s073-launch-tier-trial";
 import { isExactPrivacyImpactAssessmentCandidate, preparePrivacyImpactAssessmentTrial } from "../../application/skill/prepare-privacy-impact-assessment-trial";
 import { isS061SourceTrial, prepareBoundS061Trial } from "../../application/skill/prepare-s061-discovery-criteria-trial";
@@ -409,6 +410,13 @@ export class SkillTrialRunController {
             !await prepareWorkItemDeadlineTrial(this.syntheticTrialProject, this.projectSources, {
               orgId, userId: principal.userId,
             }, body.sampleInput)) {
+          throw new NotFoundException();
+        }
+        if (skill && targetsCompetitiveAnalysisTrial(skill, sampleInput) &&
+            (!isExactCompetitiveAnalysisCandidate(skill) ||
+              !await prepareCompetitiveAnalysisTrial(this.syntheticTrialProject, this.projectSources, {
+                orgId, userId: principal.userId,
+              }, sampleInput))) {
           throw new NotFoundException();
         }
         if (skill && isExactOkrAlignmentCandidate(skill) &&
