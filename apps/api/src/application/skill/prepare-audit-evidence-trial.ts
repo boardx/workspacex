@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { BoundModelAuditOutput, BoundReconciliationOutput } from "@repo/contracts/audit-checks-candidate";
-import { AuditEvidenceInput, AuditEvidenceRequest } from "@repo/contracts/audit-evidence-candidate";
+import { AuditEvidenceInput, AuditEvidenceRequest, AuditEvidenceWithDocumentInput, AuditEvidenceWithDocumentRequest } from "@repo/contracts/audit-evidence-candidate";
 import type { z } from "zod";
 import type { OrgId } from "../../domain/org-id";
 import { workSkillSourceContentDigest } from "../../domain/skill/work-skill-content-digest";
@@ -8,17 +8,24 @@ import type { AgentRunStore, PinnedSkillContent } from "../agent-run/ports";
 import type { ObjectStore } from "../artifact/ports";
 import type { CurrentProjectSourceBytes } from "../work-content/project-source-reader";
 import { isExactAuditChecksSourceCandidate, readAuditChecksInput } from "./prepare-audit-checks-trial";
+import { readCurrentDocumentReviewDraft } from "./prepare-document-review-trial";
 import type { SkillTrialRunStore } from "./trial-run-async-ports";
 
-const digest = "8726aa9190de859096ab8c2f22d66ce73757891374a99ede53b785580c6f0ea3";
+const profileByDigest = new Map<string, "v1" | "v2">([
+  ["8726aa9190de859096ab8c2f22d66ce73757891374a99ede53b785580c6f0ea3", "v1"],
+  ["2185e146e3e6292a5f3a7081831ba2ed1fa5707643ca47a7282d87ae25e60fad", "v2"],
+]);
 
-export function isExactAuditEvidenceCandidate(skill: PinnedSkillContent) {
+export function auditEvidenceProfile(skill: PinnedSkillContent) {
   const pkg = skill.package;
-  return skill.stableName === "audit-support" && pkg?.versionId === skill.versionId &&
-    workSkillSourceContentDigest(pkg.files.map(file => ({
-      path: file.path, bytes: Buffer.from(file.contentBase64, "base64"),
-    }))) === digest;
+  if (skill.stableName !== "audit-support" || !pkg || pkg.versionId !== skill.versionId) return null;
+  const digest = workSkillSourceContentDigest(pkg.files.map(file => ({
+    path: file.path, bytes: Buffer.from(file.contentBase64, "base64"),
+  })));
+  return profileByDigest.get(digest) ?? null;
 }
+
+type AuditEvidenceTrialInput = z.infer<typeof AuditEvidenceInput> | z.infer<typeof AuditEvidenceWithDocumentInput>;
 
 export async function prepareAuditEvidenceTrial(
   deps: {
@@ -29,9 +36,12 @@ export async function prepareAuditEvidenceTrial(
   },
   actor: { orgId: OrgId; userId: string },
   sampleInput: string,
-): Promise<z.infer<typeof AuditEvidenceInput> | null> {
+  profile: "v1" | "v2",
+): Promise<AuditEvidenceTrialInput | null> {
   try {
-    const { projectId, reconciliation, modelAudit } = AuditEvidenceRequest.parse(JSON.parse(sampleInput));
+    const schema = profile === "v2" ? AuditEvidenceWithDocumentRequest : AuditEvidenceRequest;
+    const request = schema.parse(JSON.parse(sampleInput));
+    const { projectId, reconciliation, modelAudit } = request;
     const read = async (receipt: typeof reconciliation, stableName: "reconciliation" | "model-audit") => {
       const row = await deps.store.findForActor({ orgId: actor.orgId, actorId: actor.userId, id: receipt.trialRunId });
       if (row?.status !== "succeeded" || row.versionId !== receipt.versionId || row.artifacts.length !== 1) return null;
@@ -54,13 +64,22 @@ export async function prepareAuditEvidenceTrial(
     const [reconciliationDraft, modelAuditDraft] = await Promise.all([
       read(reconciliation, "reconciliation"), read(modelAudit, "model-audit"),
     ]);
-    return AuditEvidenceInput.parse({ projectId, reconciliation, modelAudit, reconciliationDraft, modelAuditDraft });
+    const aggregate = { projectId, reconciliation, modelAudit, reconciliationDraft, modelAuditDraft };
+    if (!("documentReview" in request)) return AuditEvidenceInput.parse(aggregate);
+    const documentReview = request.documentReview;
+    const review = await readCurrentDocumentReviewDraft(deps, { ...actor, projectId }, {
+      trialRunId: documentReview.trialRunId,
+      versionId: documentReview.versionId,
+      expectedSha256: documentReview.sha256,
+    });
+    if (!review) return null;
+    return AuditEvidenceWithDocumentInput.parse({ ...aggregate, documentReview, documentReviewDraft: review.draft });
   } catch {
     return null;
   }
 }
 
-export function auditEvidenceTrialScript(input: z.infer<typeof AuditEvidenceInput>): string {
+export function auditEvidenceTrialScript(input: AuditEvidenceTrialInput): string {
   const payload = Buffer.from(JSON.stringify(input)).toString("base64");
   return [
     "```run_script",

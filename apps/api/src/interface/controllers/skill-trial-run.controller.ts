@@ -1,4 +1,4 @@
-import { isExactAuditEvidenceCandidate, prepareAuditEvidenceTrial } from "../../application/skill/prepare-audit-evidence-trial";
+import { auditEvidenceProfile, prepareAuditEvidenceTrial } from "../../application/skill/prepare-audit-evidence-trial";
 import { isExactAuditChecksSourceCandidate, prepareAuditChecksTrial } from "../../application/skill/prepare-audit-checks-trial";
 import { isExactDocumentReviewSourceCandidate, prepareDocumentReviewTrial } from "../../application/skill/prepare-document-review-trial";
 import { isExactTaskGatesSourceCandidate, prepareTaskGatesSourceTrial } from "../../application/skill/prepare-task-gates-source-trial";
@@ -141,9 +141,10 @@ export class SkillTrialRunController {
             !await prepareAuditChecksTrial(this.projectSources, { orgId, userId: principal.userId }, skill.stableName, body.sampleInput)) {
           throw new NotFoundException();
         }
-        if (skill && isExactAuditEvidenceCandidate(skill) && !await prepareAuditEvidenceTrial(
+        const auditEvidence = skill && auditEvidenceProfile(skill);
+        if (auditEvidence && !await prepareAuditEvidenceTrial(
           { sources: this.projectSources, store: this.store, runs: this.runs, objects: this.objects },
-          { orgId, userId: principal.userId }, body.sampleInput,
+          { orgId, userId: principal.userId }, body.sampleInput, auditEvidence,
         )) throw new NotFoundException();
         if (skill && isExactSupportReplyCandidate(skill) &&
             !await prepareSupportReplyTrial(this.projectSources, { orgId, userId: principal.userId }, body.sampleInput)) {
