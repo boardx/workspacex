@@ -1,0 +1,57 @@
+{
+  "id": "tr_620044e5-19ce-45ec-93f6-ebeba5024707",
+  "staleId": "tr_9a2fa04f-aa7b-43f0-8b69-eef994d57a52",
+  "versionId": "skill-version-9401bdbe-ffd2-4254-a446-692571ee5673",
+  "deniedSubmit": {
+    "memberWithoutProject": 404,
+    "outsideCalendar": 404,
+    "wrongDigest": 404,
+    "selfReported": 404
+  },
+  "draft": {
+    "projectId": "7e08217b-421a-470f-8934-8944ca84a67b",
+    "changeSetId": "6fc7320cc14e00d6ba4aded8786c9f8bf4ece4a1a6a5c85ed557b7d32da52b4c",
+    "mode": "materialize-review",
+    "effectState": "proposed-not-applied",
+    "proposals": [
+      {
+        "candidateId": "A",
+        "proposalId": "2cd37a742905748d0f338ae34f94cf8a3cc262ee2e2a68995a1c4ed51b9ef92b",
+        "sourceRefs": [
+          {
+            "kind": "s141-request",
+            "id": "fixture-proposal"
+          }
+        ],
+        "kind": "draft-create",
+        "title": "核对合成测试报告",
+        "ownerUserId": "member",
+        "targetStatus": "todo",
+        "possibleDuplicateOf": [],
+        "dueAt": "2026-09-26T23:59:59+08:00",
+        "dueDerivation": {
+          "stated": "1个工作日内",
+          "kind": "relative-resolved",
+          "calendar": "synthetic-calendar-v1"
+        }
+      }
+    ],
+    "needsTitle": [],
+    "needsOwner": [],
+    "humanReviewRequired": true,
+    "deadlineQuestions": []
+  },
+  "persistedSha256": "e51837aee6259097815765faae958de21a348189f2b4f6c4a2ee259e4bbb56ad",
+  "readbackStatus": 200,
+  "deniedReadback": {
+    "otherMember": 404,
+    "otherOrg": 404,
+    "stalePriorRun": 404
+  },
+  "staleStatus": "failed",
+  "staleArtifacts": 0,
+  "tasksBefore": "0",
+  "tasksAfter": "0",
+  "sandboxCalls": 2,
+  "modelCalls": 0
+}

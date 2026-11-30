@@ -3,6 +3,9 @@ import { z } from "zod";
 import { computeContentHash, versionContentHash } from "../../domain/artifact/content-hash";
 import type { OrgId } from "../../domain/org-id";
 import { workSkillSourceContentDigest } from "../../domain/skill/work-skill-content-digest";
+import type { ObjectStore } from "../artifact/ports";
+import { readSourceBoundTrialDraft } from "./read-source-bound-trial-draft";
+import type { TrialRunRow } from "./trial-run-async-ports";
 import type { PinnedSkillContent } from "../agent-run/ports";
 import type { CurrentProjectSourceBytes } from "../work-content/project-source-reader";
 import { resolveSyntheticTrialActor, type SyntheticTrialProject } from "./synthetic-trial-project";
@@ -17,6 +20,10 @@ const Request = z.object({
   proposalFixture: sourceRef,
   calendarFixture: sourceRef.optional(),
 }).strict();
+export function requestsWorkItemDeadlineTrial(sampleInput: string): boolean {
+  try { return JSON.parse(sampleInput)?.compatibility === "S142-project-deadlines-v1"; } catch { return false; }
+}
+
 const ProposalFixture = WorkItemDeadlineCandidateInput.omit({ workCalendar: true });
 const CalendarFixture = WorkItemDeadlineCandidateInput.shape.workCalendar.unwrap();
 
@@ -92,22 +99,22 @@ export function workItemDeadlineTrialScript(prepared: Prepared): string {
   ].join("\n");
 }
 
-export function matchesWorkItemDeadlineDraft(
+function parseWorkItemDeadlineDraft(
   prepared: Prepared,
   files: readonly { name: string; contentBase64: string }[],
-): boolean {
-  if (files.length !== 1 || files[0]?.name !== outputFile) return false;
+) {
+  if (files.length !== 1 || files[0]?.name !== outputFile) return null;
   try {
     const result = z.object({
       scope: z.literal("synthetic-deadline-review-only"), sources: z.unknown(), draft: WorkItemDeadlineCandidateOutput,
     }).strict().parse(JSON.parse(Buffer.from(files[0].contentBase64, "base64").toString("utf8")));
     if (JSON.stringify(result.sources) !== JSON.stringify(prepared.sources) ||
-        result.draft.projectId !== prepared.input.projectId) return false;
+        result.draft.projectId !== prepared.input.projectId) return null;
     const candidates = new Map(prepared.input.candidates.map(candidate => [candidate.candidateId, candidate]));
     const { proposals, needsTitle, needsOwner, deadlineQuestions } = result.draft;
     const ids = [...needsTitle, ...needsOwner.map(item => item.candidateId), ...proposals.map(item => item.candidateId)];
     if (candidates.size !== prepared.input.candidates.length || ids.length !== candidates.size ||
-        new Set(ids).size !== ids.length || ids.some(id => !candidates.has(id))) return false;
+        new Set(ids).size !== ids.length || ids.some(id => !candidates.has(id))) return null;
     const members = new Set(prepared.input.declaredMemberIds);
     const openTasks = new Set(prepared.input.existingItems.filter(item => item.status !== "done").map(item => item.taskId));
     const creates = new Map(proposals.flatMap(item => item.kind === "draft-create" ? [[item.candidateId, item] as const] : []));
@@ -116,9 +123,9 @@ export function matchesWorkItemDeadlineDraft(
           const proposal = creates.get(item.candidateId);
           return proposal?.dueDerivation.kind !== "unresolvable" || item.stated !== proposal.dueDerivation.stated;
         }) || [...creates.values()].filter(item => item.dueDerivation.kind === "unresolvable").length !== deadlineQuestions.length) {
-      return false;
+      return null;
     }
-    return proposals.every(proposal => {
+    const valid = proposals.every(proposal => {
       const candidate = candidates.get(proposal.candidateId);
       if (!candidate || JSON.stringify(candidate.sourceRefs) !== JSON.stringify(proposal.sourceRefs)) return false;
       if (proposal.kind !== "draft-create") return openTasks.has(proposal.taskId);
@@ -139,7 +146,28 @@ export function matchesWorkItemDeadlineDraft(
         proposal.dueDerivation.stated === candidate.dueAsStated &&
         proposal.possibleDuplicateOf.every(id => openTasks.has(id));
     });
+    return valid ? result : null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+export function matchesWorkItemDeadlineDraft(
+  prepared: Prepared, files: readonly { name: string; contentBase64: string }[],
+): boolean {
+  return parseWorkItemDeadlineDraft(prepared, files) !== null;
+}
+
+export async function readSavedWorkItemDeadlineDraft(
+  deps: { policy: SyntheticTrialProject | undefined; reader: CurrentProjectSourceBytes; objects: Pick<ObjectStore, "get"> },
+  actor: { orgId: OrgId; userId: string },
+  row: TrialRunRow,
+  pinned: PinnedSkillContent,
+) {
+  return readSourceBoundTrialDraft({
+    objects: deps.objects, actorId: actor.userId, row, pinned,
+    expectedName: outputFile, isExactPackage: isExactWorkItemDeadlineCandidate,
+    prepareCurrentInput: () => prepareWorkItemDeadlineTrial(deps.policy, deps.reader, actor, row.sampleInput),
+    validate: parseWorkItemDeadlineDraft,
+  });
 }

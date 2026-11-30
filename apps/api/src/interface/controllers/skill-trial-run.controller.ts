@@ -44,7 +44,7 @@ import { isExactPolicyMonitoringCandidate, preparePolicyMonitoringTrial } from "
 import { isExactRegulatoryGapAnalysisCandidate, prepareRegulatoryGapAnalysisTrial } from "../../application/skill/prepare-regulatory-gap-analysis-trial";
 import { isExactDashboardVisualizationCandidate, prepareDashboardVisualizationTrial, readSavedDashboardVisualizationDraft, requestsDashboardVisualizationTrial } from "../../application/skill/prepare-dashboard-visualization-trial";
 import { isExactDataProfileCandidate, prepareDataProfileTrial, readSavedDataProfileDraft, requestsDataProfileTrial } from "../../application/skill/prepare-data-profile-trial";
-import { isExactWorkItemDeadlineCandidate, prepareWorkItemDeadlineTrial } from "../../application/skill/prepare-work-item-deadline-trial";
+import { isExactWorkItemDeadlineCandidate, prepareWorkItemDeadlineTrial, readSavedWorkItemDeadlineDraft, requestsWorkItemDeadlineTrial } from "../../application/skill/prepare-work-item-deadline-trial";
 import { isExactConnectorDocumentationSourceCandidate, prepareConnectorDocumentationTrial } from "../../application/skill/prepare-connector-documentation-trial";
 import { isExactAutomationDesignSourceCandidate, prepareAutomationDesignTrial } from "../../application/skill/prepare-automation-design-trial";
 import { isExactDeployChecklistSourceCandidate, prepareDeployChecklistTrial } from "../../application/skill/prepare-deploy-checklist-trial";
@@ -660,7 +660,8 @@ export class SkillTrialRunController {
     }
     const readSourceBoundDraft = row.artifacts.some(artifact => artifact.name === PILOT_PRIORITY_DRAFT) ? readSavedPilotPriorityDraft
       : requestsDashboardVisualizationTrial(row.sampleInput) ? readSavedDashboardVisualizationDraft
-      : requestsDataProfileTrial(row.sampleInput) ? readSavedDataProfileDraft : null;
+      : requestsDataProfileTrial(row.sampleInput) ? readSavedDataProfileDraft
+      : requestsWorkItemDeadlineTrial(row.sampleInput) ? readSavedWorkItemDeadlineDraft : null;
     if (row.status === "succeeded" && readSourceBoundDraft) {
       const [pinned, ...extra] = await this.runs.readPinnedSkills(actor.orgId, [row.versionId]);
       const result = pinned && !extra.length && await readSourceBoundDraft({

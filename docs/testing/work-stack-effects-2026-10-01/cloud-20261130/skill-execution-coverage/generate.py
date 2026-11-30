@@ -39,6 +39,7 @@ S090 0.2.0 round102/runtime-model-audit.json round102/runtime.exit HTTP
 S091 0.2.0 round127/inventory-s091/receipt.json round127/inventory-s091/runtime.exit HTTP
 S092 0.2.0 round124/inventory-s092/receipt.json round124/inventory-s092/runtime.exit HTTP
 S156 1.0.2 s156-priority-http/receipt.json s156-priority-http/runtime.exit HTTP
+S142 1.1.0 s142-deadline-http/receipt.json s142-deadline-http/runtime.exit HTTP
 S157 1.0.1 s157-profile-http/receipt.json s157-profile-http/runtime.exit HTTP
 S158 2.0.0 round59/handoff.json round59/runtime.log worker-store
 S162 1.0.1 round59/handoff.json round59/runtime.log worker-store
