@@ -4,7 +4,8 @@ import {createHash} from "node:crypto";
 import {isRiskCallerEnvelope,prepareRiskCallerInput} from "../skill/prepare-risk-caller-input";
 import {ReportFileArtifactPolicy,REPORT_FILE_POST_PUBLISH_TOOLS,NATIVE_ARTIFACT_TOOL} from "@repo/contracts/native-artifact-publish";
 import {toolArgumentsDigest} from "./tool-arguments-digest";
-import type { ToolExecutionCheckOutput } from "@repo/contracts/run-control";
+import { NATIVE_SKILL_METHOD_ADMISSION_CHECK, NativeSkillMethodCheck, type ToolExecutionCheckOutput } from "@repo/contracts/run-control";
+import { matchesNativeSkillMethod, nativeSkillMethodGrantAddress } from "./native-skill-method-admission";
 import type { OrgId } from "../../domain/org-id";
 import { classifyToolCallRisk, resolveSkillRiskLevels } from "../../domain/agent-run/skill-risk-level";
 import type { AgentRunStore } from "./ports";
@@ -60,6 +61,21 @@ export class ToolExecutionAuthority {
       if(reportFile){
         if(reportFile.published&&!REPORT_FILE_POST_PUBLISH_TOOLS.some(name=>name===input.toolName))return {allowed:false,reason:"report_output_published",reportFile};
         if(input.toolName===NATIVE_ARTIFACT_TOOL&&toolArgumentsDigest(input.toolArgs)!==toolArgumentsDigest(reportFile.publication))return {allowed:false,reason:"report_output_mismatch"};
+      }
+      if (input.toolName === NATIVE_SKILL_METHOD_ADMISSION_CHECK) {
+        if (snapshot.runtimeProfile !== "native-v1" || !input.toolCallId || input.toolCallId.length > 160 || snapshot.pendingApprovalCall || snapshot.explicitlyDenied) {
+          return { allowed: false, reason: "run_unavailable" };
+        }
+        const method = NativeSkillMethodCheck.safeParse(input.toolArgs);
+        if (!method.success) return { allowed: false, reason: "skill_task_invalid" };
+        const pinned = (await this.runs.readPinnedSkills(input.orgId, snapshot.skillVersionIds))
+          .filter(skill => skill.stableName === method.data.stableName);
+        if (pinned.length !== 1 || !matchesNativeSkillMethod(pinned[0]!, method.data)) {
+          return { allowed: false, reason: "skill_not_mounted" };
+        }
+        const address = nativeSkillMethodGrantAddress(input.parentRunId, method.data);
+        if (!await this.grants.hasGrant(input.orgId, input.parentRunId, address)) return { allowed: false, reason: "approval_required" };
+        return { allowed: true, nativeMethod: { ...method.data, toolCallId: input.toolCallId } };
       }
       const skills = input.toolName === "call_skill" ? await this.runs.readPinnedSkills(input.orgId, snapshot.skillVersionIds) : [];
       const actualSkill = input.toolArgs && typeof input.toolArgs === "object" && !Array.isArray(input.toolArgs)

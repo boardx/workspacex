@@ -57,6 +57,53 @@
             "type": "boolean",
             "const": true
           },
+          "nativeMethod": {
+            "type": "object",
+            "properties": {
+              "stableName": {
+                "type": "string",
+                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+                "maxLength": 160
+              },
+              "versionId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "methodId": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                "maxLength": 64
+              },
+              "packageSha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "scriptSha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "inputSha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "toolCallId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              }
+            },
+            "required": [
+              "stableName",
+              "versionId",
+              "methodId",
+              "packageSha256",
+              "scriptSha256",
+              "inputSha256",
+              "toolCallId"
+            ],
+            "additionalProperties": false
+          },
           "preparedSkillTask": {
             "type": "object",
             "properties": {
