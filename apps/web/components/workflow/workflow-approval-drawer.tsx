@@ -3,6 +3,7 @@
  * WF08 —— 审批抽屉（面板与「待我审批」列表共用）。
  * 裁决后不本地预测结果：只发请求，结果由服务端回包 / projection 权威更新。
  */
+import { W029FrontierChoices } from "@repo/contracts/workflow-runtime";
 import { Badge } from "@/components/ui/badge";
 import * as React from "react";
 import { useState } from "react";
@@ -40,14 +41,20 @@ export function WorkflowApprovalDrawer(props: WorkflowApprovalDrawerProps) {
   const names = useOrgMemberNames(session?.session?.currentOrgId ?? null);
   const me = session?.session?.userId ?? null;
   const [reason, setReason] = useState("");
+  const [selection, setSelection] = useState<{ gateId: string; opportunityId: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<"idle" | "approve" | "deny">("idle");
   const [decided, setDecided] = useState<WorkflowGateView | null>(gate.decision ? gate : null);
   const shown = decided ?? gate;
+  const parsedChoices = W029FrontierChoices.safeParse(shown.effectPreview.payloadPreview.frontierChoices);
+  const frontierChoices = shown.stageId === "target_gate" && parsedChoices.success ? parsedChoices.data : null;
+  const selectedOpportunityId = selection?.gateId === gate.gateId ? selection.opportunityId : undefined;
+  const needsSelection = !!frontierChoices && !frontierChoices.some(choice => choice.opportunityId === selectedOpportunityId);
   const locked = busy || shown.decision !== null || props.readOnly === true || !gate.viewerCanDecide;
 
   async function decide(kind: "approve" | "deny") {
+    if (kind === "approve" && needsSelection) return;
     if (kind === "deny" && reason.trim() === "") {
       setError(describeWorkflowError("deny_reason_required"));
       return;
@@ -57,7 +64,7 @@ export function WorkflowApprovalDrawer(props: WorkflowApprovalDrawerProps) {
     try {
       const expectedStateVersion = props.expectedStateVersion ?? (await getWorkflowInstance(props.instanceId)).stateVersion;
       const base = { instanceId: props.instanceId, gateId: gate.gateId, expectedStateVersion };
-      const res = kind === "approve" ? await approveWorkflowGate(base) : await denyWorkflowGate({ ...base, reason: reason.trim() });
+      const res = kind === "approve" ? await approveWorkflowGate({ ...base, selectedOpportunityId: frontierChoices ? selectedOpportunityId : undefined }) : await denyWorkflowGate({ ...base, reason: reason.trim() });
       setDecided(res.gate);
       props.onDecided?.(res.gate);
     } catch (err) {
@@ -131,6 +138,9 @@ export function WorkflowApprovalDrawer(props: WorkflowApprovalDrawerProps) {
         >
           {shown.decision === "approved" ? "已批准" : "已驳回"}
           {shown.decidedBy ? `（${memberLabel(shown.decidedBy, me, names)}）` : ""}
+          {shown.selectedOpportunityId
+            ? `：${frontierChoices?.find(choice => choice.opportunityId === shown.selectedOpportunityId)?.statement ?? shown.selectedOpportunityId}`
+            : ""}
           {shown.reason ? `：${shown.reason}` : ""}
         </p>
       ) : null}
@@ -148,6 +158,20 @@ export function WorkflowApprovalDrawer(props: WorkflowApprovalDrawerProps) {
             onChange={(e) => setReason(e.target.value)}
             className="w-full rounded-control border border-border bg-background p-2 text-13 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
+        </label>
+      ) : null}
+      {mode === "approve" && !locked && frontierChoices ? (
+        <label className="flex flex-col gap-1">
+          <span className="text-12 font-medium">选择目标机会（必填）</span>
+          <select
+            data-testid="workflow-frontier-choice"
+            value={selectedOpportunityId ?? ""}
+            className="rounded-control border border-border bg-background p-2"
+            onChange={event => setSelection({ gateId: gate.gateId, opportunityId: event.target.value })}
+          >
+            <option value="">请选择</option>
+            {frontierChoices.map(choice => <option key={choice.opportunityId} value={choice.opportunityId}>{choice.statement}</option>)}
+          </select>
         </label>
       ) : null}
       {mode === "approve" && !locked ? (
@@ -169,7 +193,7 @@ export function WorkflowApprovalDrawer(props: WorkflowApprovalDrawerProps) {
           </>
         ) : mode === "approve" ? (
           <>
-            <Button size="sm" variant="primary" data-testid="workflow-approve-confirm" disabled={busy} aria-busy={busy} onClick={() => void decide("approve")}>
+            <Button size="sm" variant="primary" data-testid="workflow-approve-confirm" disabled={busy || needsSelection} aria-busy={busy} onClick={() => void decide("approve")}>
               {busyText ?? "确认批准"}
             </Button>
             <Button size="sm" variant="ghost" data-testid="workflow-decision-cancel" disabled={busy} onClick={() => setMode("idle")}>取消</Button>

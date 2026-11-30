@@ -33,7 +33,7 @@ export interface StageExecution {
   /** 本次执行持有的 lease：阶段内调用 effect-gateway 时原样传入（E2）。 */
   lease: WorkflowLease;
   /** WF05：经过人工门时的审批决定（写入副作用 provenance）；无门为 null。 */
-  approval: { gateId: string; decidedBy: string; effectPreview?: GateEffectPreview } | null;
+  approval: { gateId: string; decidedBy: string; selectedOpportunityId?: string; effectPreview?: GateEffectPreview } | null;
 }
 
 /** 阶段可选的门预览（gate_opened 事件内容）；不得含密钥/凭证（I-15）。 */
@@ -175,7 +175,7 @@ export async function runInstance(deps: RunInstanceDeps, lease: WorkflowLease): 
     const samePreview=latest&&fingerprint(latest.effectPreview)===fingerprint(effectPreview);
     const gateId = !bindGatePreview?gateIdOf(stageId,attempt):samePreview?latest.gateId:`${gateIdOf(stageId,attempt)}-review-${fingerprint(effectPreview)}-r${stageHistory.length+1}`;
     const current = history.find(g=>g.gateId===gateId);
-    if (current?.decision === "approved") return { gateId, decidedBy: current.decidedBy ?? "",effectPreview:current.effectPreview };
+    if (current?.decision === "approved") return { gateId, decidedBy: current.decidedBy ?? "",effectPreview:current.effectPreview, selectedOpportunityId:current.selectedOpportunityId };
     if (!current) {
       const previous=history.filter(g=>g.stageId===stageId).at(-1);
       await append(

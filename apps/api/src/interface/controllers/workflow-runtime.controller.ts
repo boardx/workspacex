@@ -34,6 +34,7 @@ const HTTP_STATUS: Record<WorkflowErrorCode, number> = {
   instance_terminal: 409,
   gate_already_decided: 409,
   gate_not_open: 409,
+  w029_frontier_choice_invalid: 422,
   prd_review_required:409,
   not_designated_approver: 403,
   self_approval_forbidden: 403,

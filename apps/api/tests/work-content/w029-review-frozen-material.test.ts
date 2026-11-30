@@ -183,3 +183,46 @@ it.each([
   const receipt = await gate.work({ ...exec, approval: { gateId: "g2", decidedBy: "reviewer", effectPreview: preview } });
   expect(receipt.content).not.toHaveProperty("acceptedTarget");
 });
+
+it("binds a human-selected frontier target to the exact reviewed map and actor", async () => {
+  const test = setup();
+  const map = {
+    ...proposedMap,
+    decision: { status: "needs-choice", proposedTarget: null },
+    comparisons: [{ frontier: ["handoff", "intake", "retired"] }],
+    opportunities: [...proposedMap.opportunities,
+      { oppId: "retired", statement: "Retired", retired: {} },
+      { oppId: "off-frontier", statement: "Other" }],
+  };
+  test.state.set("map", map);
+  const exec = { ...test.exec, stageId: "target_gate" };
+  const gate = test.graph.stages.find(stage => stage.stageId === exec.stageId)!;
+  const preview = await gate.gatePreview!(exec);
+  expect(preview.payloadPreview.frontierChoices).toEqual([
+    { opportunityId: "handoff", statement: "Reduce handoff delays" },
+    { opportunityId: "intake", statement: "Clarify intake" },
+  ]);
+  const approval = { gateId: "g2", decidedBy: "reviewer", effectPreview: preview };
+  await expect(gate.work({ ...exec, approval })).rejects.toThrow("W029_STAGE_APPROVAL_UNAVAILABLE");
+  await expect(gate.work({ ...exec, approval: { ...approval, selectedOpportunityId: "off-frontier" } }))
+    .rejects.toThrow("W029_STAGE_APPROVAL_UNAVAILABLE");
+  const selected = { ...approval, selectedOpportunityId: "intake" };
+  const receipt = await gate.work({ ...exec, approval: selected });
+  expect(receipt.content).toMatchObject({
+    acceptedTarget: { mapId: "discovery-map", mapVersion: 2, opportunityId: "intake" },
+    approval: { decidedBy: "reviewer", selectedOpportunityId: "intake" },
+  });
+  test.state.set("target_gate", receipt.content);
+  const solutions = test.graph.stages.find(stage => stage.stageId === "solutions_fill")!;
+  const nextExec = {
+    ...exec, stageId: "solutions_fill",
+    pinnedSkills: [...pins, { stageId: "solutions_fill", stableId: "S065", version: "1.0.0" }],
+  } as StageExecution;
+  await solutions.work(nextExec);
+  expect(test.runSkill).toHaveBeenCalledWith(expect.objectContaining({
+    prior: expect.objectContaining({ acceptedTarget: expect.objectContaining({ opportunityId: "intake" }) }),
+  }));
+  test.state.set("map", { ...map, version: 3 });
+  await expect(gate.work({ ...exec, approval: selected })).rejects.toThrow("W029_APPROVED_STAGE_CHANGED");
+  await expect(solutions.work(nextExec)).rejects.toThrow("W029_APPROVED_STAGE_CHANGED");
+});

@@ -55,6 +55,7 @@ const ERROR_KEYS: Record<WorkflowErrorCode, MessageKey> = {
   instance_terminal: "workflows.error.instance_terminal",
   gate_already_decided: "workflows.error.gate_already_decided",
   gate_not_open: "workflows.error.gate_not_open",
+  w029_frontier_choice_invalid: "workflows.error.w029_frontier_choice_invalid",
   prd_review_required:"workflows.error.prd_review_required",
   not_designated_approver: "workflows.error.not_designated_approver",
   self_approval_forbidden: "workflows.error.self_approval_forbidden",

@@ -15,7 +15,7 @@
  * deny：不交给 worker 执行门阶段——该阶段不会产生 effect receipt（I-17）；onDenyStageId 前向 → 实例继续
  *   running，worker 把门阶段到目标之间的阶段记 skipped；null（或回退，需 WF08 的新 attempt）→ 实例 rejected。
  */
-import { workflowRuntime, type WorkflowInstanceStatus } from "@repo/contracts/workflow-runtime";
+import { W029FrontierChoices, workflowRuntime, type WorkflowInstanceStatus } from "@repo/contracts/workflow-runtime";
 import { deriveGates, forwardDenyTarget, gateEligibility, gateView, humanGateOf, type WorkflowGateView } from "./human-gate-state";
 import { fingerprint, idempotent, latestProjectionFor, WorkflowCommandShapeError, type InstanceCommandDeps } from "./instance-commands";
 import { loadVisibleProjection, resolveActor } from "./instance-projection";
@@ -48,7 +48,7 @@ function parseGateBody(op: Op, cmd: GateCommand) {
     }
     const parsed = workflowRuntime.denyGate.in.safeParse(input);
     if (!parsed.success) throw new WorkflowCommandShapeError(parsed.error.issues);
-    return parsed.data;
+    return { ...parsed.data, selectedOpportunityId: undefined };
   }
   const parsed = workflowRuntime.approveGate.in.safeParse(input);
   if (!parsed.success) throw new WorkflowCommandShapeError(parsed.error.issues);
@@ -83,6 +83,7 @@ async function decide(deps: InstanceCommandDeps, op: Op, cmd: GateCommand): Prom
       gateId: cmd.gateId,
       v: body.expectedStateVersion,
       reason: body.reason,
+      ...(body.selectedOpportunityId === undefined ? {} : { selectedOpportunityId: body.selectedOpportunityId }),
       by: cmd.userId,
     }),
   };
@@ -107,6 +108,17 @@ async function decide(deps: InstanceCommandDeps, op: Op, cmd: GateCommand): Prom
       if (snap.instance.stateVersion !== body.expectedStateVersion) throw await stale();
       if (snap.instance.status !== "awaiting_gate_decision") throw new WorkflowUseCaseError("gate_not_open", "gate is not open");
 
+      if (op === "approve") {
+        const frontier = definition.key === "problem-to-prd" && gate.stageId === "target_gate"
+          ? gate.effectPreview.payloadPreview.frontierChoices : undefined;
+        const choices = W029FrontierChoices.safeParse(frontier);
+        if (frontier !== undefined
+          ? !choices.success || !choices.data.some(choice => choice.opportunityId === body.selectedOpportunityId)
+          : body.selectedOpportunityId !== undefined) {
+          throw new WorkflowUseCaseError("w029_frontier_choice_invalid", "select an opportunity listed in this review");
+        }
+      }
+
       const denyTarget = op === "deny" ? forwardDenyTarget(definition, gate.stageId) : null;
       const nextStatus: WorkflowInstanceStatus = op === "approve" || denyTarget ? "running" : "rejected";
       const appended = await deps.events.append(
@@ -122,6 +134,7 @@ async function decide(deps: InstanceCommandDeps, op: Op, cmd: GateCommand): Prom
             decision: op === "approve" ? "approved" : "denied",
             decidedBy: actor.userId,
             reason: body.reason,
+            ...(body.selectedOpportunityId === undefined ? {} : { selectedOpportunityId: body.selectedOpportunityId }),
             onDenyStageId: denyTarget,
             requestId: body.requestId,
           },

@@ -87,6 +87,7 @@ export const WorkflowErrorCode = z.enum([
   "instance_terminal", // 409：对终态实例 cancel/retry/resume
   "gate_already_decided", // 409：人工门已被他人决定（A5/E13）
   "prd_review_required", // 409: current exact PRD file needs normal review
+  "w029_frontier_choice_invalid", // 422
   "gate_not_open", // 409：阶段当前不在 awaiting_gate_decision
   "not_designated_approver", // 403：非指定审批人
   "self_approval_forbidden", // 403：allowSelfApproval=false 时发起人自批
@@ -211,6 +212,12 @@ export const PinnedSkillVersion = z
   .object({ stageId: WorkflowStageId, stableId: z.string().min(1), version: z.string().min(1) })
   .strict();
 
+export const W029TargetChoiceId = z.string().min(1).max(160);
+export const W029FrontierChoices = z.array(z.object({
+  opportunityId: W029TargetChoiceId,
+  statement: z.string().trim().min(1).max(120),
+}).strict()).min(1).max(150);
+
 export const WorkflowGateView = z
   .object({
     gateId: z.string().min(1),
@@ -226,6 +233,7 @@ export const WorkflowGateView = z
       .strict(),
     decision: WorkflowGateDecision.nullable(),
     decidedBy: z.string().nullable(),
+    selectedOpportunityId: W029TargetChoiceId.optional(),
     decidedAt: z.string().nullable(),
     reason: z.string().nullable(),
     /** 当前查看者能否决定（前端据此启用按钮；E13）。 */
@@ -560,6 +568,7 @@ export const workflowRuntime = {
         gateId: z.string().min(1),
         expectedStateVersion: ExpectedStateVersion,
         requestId: WorkflowRequestId,
+        selectedOpportunityId: W029TargetChoiceId.optional(),
       })
       .strict(),
     out: z.object({ gate: WorkflowGateView, status: WorkflowInstanceStatus, stateVersion: z.number().int() }).strict(),
@@ -568,6 +577,7 @@ export const workflowRuntime = {
       "state_version_conflict",
       "gate_already_decided",
       "gate_not_open",
+      "w029_frontier_choice_invalid",
       "not_designated_approver",
       "self_approval_forbidden",
       "idempotency_key_reused",

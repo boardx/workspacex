@@ -1,4 +1,4 @@
-import { W029ProposedTarget, w029ProposedTarget } from "./w029-proposed-target";
+import { W029ProposedTarget, w029FrontierTargets, w029ProposedTarget } from "./w029-proposed-target";
 import { prdPublicationParts } from "../../application/work-content/prd-publication";
 import { computeContentHash, versionContentHash } from "../../domain/artifact/content-hash";
 import { fingerprint } from "../../application/workflow/instance-commands";
@@ -56,6 +56,7 @@ const earlyReviewSnapshot = z.object({
   gateStage: z.enum(["frame_gate", "target_gate", "solution_gate"]),
   sources: z.array(approvedStageSource).min(1).max(2),
   proposedTarget: W029ProposedTarget.optional(),
+  frontierTargets: z.array(W029ProposedTarget).min(1).max(150).optional(),
 }).strict();
 
 function sourceProof(stageId: string, row: NonNullable<Awaited<ReturnType<WorkflowStageOutputStore["find"]>>>): ApprovedStageSource {
@@ -68,15 +69,21 @@ function isEarlyReviewStage(stageId: string): stageId is EarlyReviewStage {
 
 async function prepareEarlyReview(deps: ProblemToPrdGraphDeps, exec: Pick<StageExecution, "lease" | "instanceId">, stageId: EarlyReviewStage) {
   const sources = [];
+  let frontierTargets: ReturnType<typeof w029FrontierTargets> = [];
   let proposedTarget: z.infer<typeof W029ProposedTarget> | undefined;
   for (const sourceStage of earlyReviewStages[stageId].sources) {
     const row = await deps.outputs.find(exec.lease.orgId, exec.instanceId, sourceStage, 1);
     if (!row || row.content.output == null) throw Error("W029_REVIEW_SOURCE_UNAVAILABLE");
     sources.push(sourceProof(sourceStage, row));
-    if (stageId === "target_gate") proposedTarget = w029ProposedTarget(row.content.output);
+    if (stageId === "target_gate") {
+      proposedTarget = w029ProposedTarget(row.content.output);
+      frontierTargets = w029FrontierTargets(row.content.output);
+    }
   }
   return earlyReviewSnapshot.parse({
-    instanceId: exec.instanceId, gateStage: stageId, sources, ...(proposedTarget ? { proposedTarget } : {}),
+    instanceId: exec.instanceId, gateStage: stageId, sources,
+    ...(proposedTarget ? { proposedTarget } : {}),
+    ...(frontierTargets.length ? { frontierTargets } : {}),
   });
 }
 
@@ -87,10 +94,15 @@ function earlyReviewWork(deps: ProblemToPrdGraphDeps, stageId: EarlyReviewStage)
     const approved = earlyReviewSnapshot.parse(approval.effectPreview?.payloadPreview.reviewedStages);
     const current = await prepareEarlyReview(deps, exec, stageId);
     if (fingerprint(current) !== fingerprint(approved)) throw Error("W029_APPROVED_STAGE_CHANGED");
+    const selectedOpportunityId = approval.selectedOpportunityId;
+    const selected = approved.frontierTargets?.find(target => target.opportunityId === selectedOpportunityId);
+    if (approved.frontierTargets ? !selected : selectedOpportunityId !== undefined) throw Error("W029_STAGE_APPROVAL_UNAVAILABLE");
+    const acceptedTarget = approved.proposedTarget ?? selected;
     return { label: `W029/${stageId}`, content: {
       workflowId: "W029", stageId, approvedStageReview: approved,
-      approval: { gateId: approval.gateId, decidedBy: approval.decidedBy },
-      ...(stageId === "target_gate" && approved.proposedTarget ? { acceptedTarget: approved.proposedTarget } : {}),
+      approval: { gateId: approval.gateId, decidedBy: approval.decidedBy,
+        ...(selectedOpportunityId === undefined ? {} : { selectedOpportunityId }) },
+      ...(stageId === "target_gate" && acceptedTarget ? { acceptedTarget } : {}),
     } };
   };
 }
@@ -117,11 +129,15 @@ async function priorSkillOutputs(deps: ProblemToPrdGraphDeps, exec: StageExecuti
           const found = proofs.get(source.stageId);
           return !found || fingerprint(source) !== fingerprint(found);
         })) throw Error("W029_APPROVED_STAGE_CHANGED");
-    if (stage.stageId === "target_gate" && approval.proposedTarget) {
+    if (stage.stageId === "target_gate" && (approval.proposedTarget || approval.frontierTargets)) {
       const acceptedTarget = W029ProposedTarget.parse(row.content.acceptedTarget);
-      const currentProposal = w029ProposedTarget(out.map);
-      if (!currentProposal || fingerprint(acceptedTarget) !== fingerprint(currentProposal) ||
-          fingerprint(acceptedTarget) !== fingerprint(approval.proposedTarget)) throw Error("W029_APPROVED_STAGE_CHANGED");
+      const selectedOpportunityId = z.object({ selectedOpportunityId: z.string().optional() })
+        .parse(row.content.approval).selectedOpportunityId;
+      const approvedTarget = approval.proposedTarget ?? approval.frontierTargets?.find(target => target.opportunityId === selectedOpportunityId);
+      const currentTarget = approval.proposedTarget ? w029ProposedTarget(out.map)
+        : w029FrontierTargets(out.map).find(target => target.opportunityId === selectedOpportunityId);
+      if (!currentTarget || !approvedTarget || fingerprint(acceptedTarget) !== fingerprint(currentTarget) ||
+          fingerprint(acceptedTarget) !== fingerprint(approvedTarget)) throw Error("W029_APPROVED_STAGE_CHANGED");
       out.acceptedTarget = acceptedTarget;
     }
   }
@@ -274,10 +290,14 @@ export function problemToPrdGraph(deps: ProblemToPrdGraphDeps): LinearWorkflowGr
           const reviewedStages = await prepareEarlyReview(deps, exec, stageId);
           const summary = reviewedStages.proposedTarget
             ? `接受此机会：${reviewedStages.proposedTarget.statement}`
-            : earlyReviewStages[stageId].summary;
+            : reviewedStages.frontierTargets ? "从候选机会中选择一个目标" : earlyReviewStages[stageId].summary;
           return {
             capabilityCategory: "workflow.gate", targetSystem: "workflow", summary,
-            payloadPreview: { stageId, reviewedStages },
+            payloadPreview: { stageId, reviewedStages,
+              ...(reviewedStages.frontierTargets ? { frontierChoices: reviewedStages.frontierTargets.map(
+                ({ opportunityId, statement }) => ({ opportunityId, statement }),
+              ) } : {}),
+            },
           };
         },
       } : {}),

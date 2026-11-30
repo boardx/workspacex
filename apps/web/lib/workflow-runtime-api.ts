@@ -110,10 +110,10 @@ export function retryWorkflowStage(cmd: Cmd & { stageId: string }): Promise<z.in
   });
 }
 
-export function approveWorkflowGate(cmd: Cmd & { gateId: string }): Promise<z.infer<typeof C.approveGate.out>> {
+export function approveWorkflowGate(cmd: Cmd & { gateId: string; selectedOpportunityId?: string }): Promise<z.infer<typeof C.approveGate.out>> {
   return apiRequest(fill(C.approveGate.path, cmd), {
     method: "POST",
-    body: { expectedStateVersion: cmd.expectedStateVersion, requestId: newWorkflowRequestId() },
+    body: { expectedStateVersion: cmd.expectedStateVersion, requestId: newWorkflowRequestId(), selectedOpportunityId: cmd.selectedOpportunityId },
   });
 }
 

@@ -35,3 +35,19 @@ export function w029ProposedTarget(raw: unknown): z.infer<typeof W029ProposedTar
   if (!opportunity || opportunity.retired !== undefined || !grounded.safeParse(opportunity.grounding).success) return undefined;
   return { mapId, mapVersion: version, opportunityId: opportunity.oppId, statement: opportunity.statement };
 }
+
+const frontierMap = proposedMap.omit({ decision: true, root: true }).extend({
+  decision: z.object({ status: z.enum(["needs-choice", "insufficient-evidence"]), proposedTarget: z.null() }),
+  comparisons: z.array(z.object({ frontier: z.array(id).max(150) })).max(150),
+});
+
+export function w029FrontierTargets(raw: unknown): z.infer<typeof W029ProposedTarget>[] {
+  const parsed = frontierMap.safeParse(raw);
+  if (!parsed.success) return [];
+  const { mapId, version, opportunities, comparisons } = parsed.data;
+  if (new Set(opportunities.map(item => item.oppId)).size !== opportunities.length) return [];
+  const frontier = new Set(comparisons.flatMap(item => item.frontier));
+  return opportunities
+    .filter(item => frontier.has(item.oppId) && item.retired === undefined)
+    .map(item => ({ mapId, mapVersion: version, opportunityId: item.oppId, statement: item.statement }));
+}

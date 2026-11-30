@@ -25,6 +25,7 @@ export interface GateState {
   openedAt: string;
   decision: "approved" | "denied" | null;
   decidedBy: string | null;
+  selectedOpportunityId?: string;
   decidedAt: string | null;
   reason: string | null;
   onDenyStageId: string | null;
@@ -59,6 +60,7 @@ export function deriveGates(events: readonly WorkflowStoredEvent[]): Map<string,
       if (!g || g.decision) continue; // I-17：只认第一个决定
       g.decision = e.data.decision === "denied" ? "denied" : "approved";
       g.decidedBy = typeof e.data.decidedBy === "string" ? e.data.decidedBy : null;
+      if (g.decision === "approved" && typeof e.data.selectedOpportunityId === "string") g.selectedOpportunityId = e.data.selectedOpportunityId;
       g.decidedAt = e.createdAt;
       g.reason = typeof e.data.reason === "string" ? e.data.reason : null;
       g.onDenyStageId = typeof e.data.onDenyStageId === "string" ? e.data.onDenyStageId : null;
@@ -120,6 +122,7 @@ export function gateView(
     effectPreview: { ...g.effectPreview, payloadPreview: { ...g.effectPreview.payloadPreview } },
     decision: g.decision,
     decidedBy: g.decidedBy,
+    ...(g.selectedOpportunityId === undefined ? {} : { selectedOpportunityId: g.selectedOpportunityId }),
     decidedAt: g.decidedAt,
     reason: g.reason,
     viewerCanDecide: eligible && !g.supersededBy && g.decision === null && instance.status === "awaiting_gate_decision",
