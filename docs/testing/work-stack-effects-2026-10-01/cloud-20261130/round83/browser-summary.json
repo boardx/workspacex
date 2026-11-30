@@ -1,0 +1,132 @@
+{
+  "config": {
+    "argv": [
+      "/workspace/.tooling/npm/_npx/dfb3a9df98450982/node_modules/node/bin/node",
+      "/workspace/workspacex/apps/web/node_modules/@playwright/test/cli.js",
+      "test",
+      "--config",
+      "playwright.work-stack-r83.config.ts"
+    ],
+    "configFile": "/workspace/workspacex/apps/web/playwright.work-stack-r83.config.ts",
+    "rootDir": "/workspace/workspacex/apps/web/e2e",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": "/workspace/workspacex/apps/web/e2e/chat-route-warmup.global-setup.ts",
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/workspace/workspacex/apps/web/test-results/work-stack-r83",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "chat-read",
+        "name": "chat-read",
+        "testDir": "/workspace/workspacex/apps/web/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/work-stack-support-draft-browser\\.spec\\.ts$/"
+        ],
+        "timeout": 120000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "test-results/work-stack-r83-summary.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.62.0",
+    "workers": 2,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "work-stack-support-draft-browser.spec.ts",
+      "file": "work-stack-support-draft-browser.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "an ordinary member reads their exact unsent support draft in private Chat",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 240000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chat-read",
+              "projectName": "chat-read",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 42140,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T08:38:02.593Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "support-draft-readback",
+                      "contentType": "application/json",
+                      "body": "eyJ0aHJlYWRJZCI6InRoci01NjQ5ZWQ5NS01NjYzLTRhMTQtYjNjMi0xNGMwMDNjMDk0M2MiLCJyZWNlaXB0Ijp7InN0YXR1cyI6InJlYWQiLCJyZWNlaXB0Ijp7InRyaWFsUnVuSWQiOiJ0cl81MDBlZWEwNy01ZDhiLTRiZDUtYjllZS0xNWViNDQ3NjUzMDciLCJ2ZXJzaW9uSWQiOiJza2lsbC12ZXJzaW9uLTkzNGY0OTY5LWM5Y2YtNDcyYi1hNmNiLTQxOTMxY2Q5N2RhMyIsInNoYTI1NiI6ImZjZTAyNDcyNzBkODQzZmMyNzFlNDUyYzUwZTdmYWRjMTZiYTI2MWQ0Nzk3Yzk1MTZkMTA4OWI0MTYxN2YzNWUifSwiZHJhZnQiOnsic3RhdHVzIjoiZHJhZnQiLCJzb3VyY2UiOnsidmVyc2lvbklkIjoiMDIwNmJmNjMtNDgyYi00ZmE2LTk2ZGUtMThjOTA5N2FkNGVmIiwic2hhMjU2IjoiMGE3ZDgwOTM0ZDg1YTc1YjE1NjA2MDNkYjAyZjRmZTk5NWI3NDMxM2Y2NjYxNzFjNDc1OWM2NTUwNzA5NzAwMSJ9LCJjaGFubmVsIjoiZW1haWwiLCJib2R5IjoiSGVsbG8sXG5cblRoYW5rIHlvdSBmb3IgYXNraW5nIGFib3V0IHRoZSBzZXR1cC4gW1RvIGNvbmZpcm06IHZlcmlmaWVkIHNldHVwIHN0ZXBzLl1cblxuVGhhbmsgeW91LFxuW1N1cHBvcnQgdGVhbV0iLCJhc2tzIjpbeyJhc2tJZCI6InNldHVwIiwiZGlzcG9zaXRpb24iOiJjYW5ub3QtYW5zd2VyLXlldCIsInJlYXNvbiI6ImFwcHJvdmVkLXNvdXJjZS1taXNzaW5nIn1dLCJmYWN0U2xvdHMiOlt7InNsb3RJZCI6InNldHVwIiwic291cmNlIjoidW5maWxsZWQifV0sImNvbW1pdG1lbnRzIjpbXSwia2JMaW5rc1VzZWQiOltdLCJpbnRlcm5hbE5vdGVzIjpbeyJraW5kIjoidW5maWxsZWQtc2xvdCIsInRleHQiOiJGaW5kIGFuIGFwcHJvdmVkIHB1YmxpYyBndWlkZSBmb3IgdGhlIHNldHVwIHN0ZXBzLiJ9XSwibmVlZHNIdW1hblJldmlldyI6dHJ1ZSwic2VudCI6ZmFsc2V9fSwicGVyc2lzdGVkIjp7ImlkIjoiZmU4N2RiNzQtNTdhZS00MTQ4LTg1YTUtZjg0OTVhNTRhM2VjIiwiYXV0aG9yS2luZCI6ImFnZW50IiwiYXV0aG9ySWQiOiJhZ2VudC1jaGF0LXJlYWQtZTJlLWRlZXAiLCJhZ2VudElkIjoiYWdlbnQtY2hhdC1yZWFkLWUyZS1kZWVwIiwidGV4dCI6IlVuc2VudCBzdXBwb3J0IGRyYWZ0IHRyXzUwMGVlYTA3LTVkOGItNGJkNS1iOWVlLTE1ZWI0NDc2NTMwNy4gSGVsbG8sIFRoYW5rIHlvdSBmb3IgYXNraW5nIGFib3V0IHRoZSBzZXR1cC4gW1RvIGNvbmZpcm06IHZlcmlmaWVkIHNldHVwIHN0ZXBzLl0gVGhhbmsgeW91LCBbU3VwcG9ydCB0ZWFtXSBJbnRlcm5hbCBub3RlczogRmluZCBhbiBhcHByb3ZlZCBwdWJsaWMgZ3VpZGUgZm9yIHRoZSBzZXR1cCBzdGVwcy4gSHVtYW4gcmV2aWV3IHJlcXVpcmVkLiIsImNsaWVudE1lc3NhZ2VJZCI6bnVsbCwiYWdlbnRSdW5JZCI6IjhkMjM3ZmU2LWYzZjktNDQ4OC1hNDI2LWRhODRmMDg0M2I1ZSIsInJlcGx5VG9NZXNzYWdlSWQiOiJiOWY4NDY5ZS1jYTFkLTQ3ZGUtYTZlNi00OWE3N2JhZjdhYzgiLCJjcmVhdGVkQXQiOiIyMDI2LTExLTMwVDA4OjM4OjIyLjY0NFoifSwib3V0c2lkZXJTdGF0dXMiOjQwNH0="
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/workspace/workspacex/apps/web/test-results/work-stack-r83/work-stack-support-draft-b-6af42-pport-draft-in-private-Chat-chat-read/trace.zip"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "df0c0d89d6795dbaadda-dd4cdb1c48088998074d",
+          "file": "work-stack-support-draft-browser.spec.ts",
+          "line": 10,
+          "column": 5
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-11-30T08:35:35.602Z",
+    "duration": 190494.798,
+    "expected": 1,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}

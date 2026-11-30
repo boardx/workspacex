@@ -1,0 +1,51 @@
+[stack-admission] load1=0.24 cores=5 perCore=0.05 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx30hzdf-85b97a1c-cbf7025020fc db=wsx_cbf7025020fc5fcc0ffd compose=wsx-cbf7025020fc5fcc0ffd pg=20832 redis=21832 api=24832 web=25832 sandbox=26832 model=27832 deep-agent=28832 asr=29832 vision=30832 loopback-sandbox=31832 mail=19832
+ Network wsx-cbf7025020fc5fcc0ffd_default  Creating
+ Network wsx-cbf7025020fc5fcc0ffd_default  Created
+ Container wsx-cbf7025020fc5fcc0ffd-minio-1  Creating
+ Container wsx-cbf7025020fc5fcc0ffd-redis-1  Creating
+ Container wsx-cbf7025020fc5fcc0ffd-postgres-1  Creating
+ Container wsx-cbf7025020fc5fcc0ffd-redis-1  Created
+ Container wsx-cbf7025020fc5fcc0ffd-minio-1  Created
+ Container wsx-cbf7025020fc5fcc0ffd-postgres-1  Created
+ Container wsx-cbf7025020fc5fcc0ffd-postgres-1  Starting
+ Container wsx-cbf7025020fc5fcc0ffd-minio-1  Starting
+ Container wsx-cbf7025020fc5fcc0ffd-redis-1  Starting
+ Container wsx-cbf7025020fc5fcc0ffd-postgres-1  Started
+ Container wsx-cbf7025020fc5fcc0ffd-redis-1  Started
+ Container wsx-cbf7025020fc5fcc0ffd-minio-1  Started
+ Container wsx-cbf7025020fc5fcc0ffd-redis-1  Waiting
+ Container wsx-cbf7025020fc5fcc0ffd-postgres-1  Waiting
+ Container wsx-cbf7025020fc5fcc0ffd-minio-1  Waiting
+ Container wsx-cbf7025020fc5fcc0ffd-redis-1  Healthy
+ Container wsx-cbf7025020fc5fcc0ffd-minio-1  Healthy
+ Container wsx-cbf7025020fc5fcc0ffd-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_cbf7025020fc5fcc0ffd capacity=100 current=6 required=32
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"http exception","traceId":"a1c5d63a-defc-4531-9abe-e106441a0c19","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:110:17)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"9db29cbc-721a-45b5-8622-d9e51469a126","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:110:17)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"7870d97e-fda8-4393-a245-150682f9d8fd","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:110:17)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"5bcc6f6a-7837-40fd-8f48-d94f193d955f","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:153:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"446056ed-2c21-4483-8596-9f5fa38ab5f6","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:110:17)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+ ✓ tests/files/s188-support-reply-runtime.test.ts (1 test) 44427ms
+   ✓ executes and saves an unsent S188 draft for two verified questions 607ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  08:34:35
+   Duration  49.71s (transform 15.85s, setup 25ms, collect 3.49s, tests 44.43s, environment 0ms, prepare 80ms)
+
+[db-isolation] db=wsx_cbf7025020fc5fcc0ffd peak_connections=7
+[timing] bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round83/runtime.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：1m0s
+  清理：1s
+  总计：1m1s
