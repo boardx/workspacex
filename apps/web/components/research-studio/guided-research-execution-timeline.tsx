@@ -18,10 +18,20 @@ export function GuidedResearchExecutionTimeline({state,interrupted=false}:{state
   const started = state.activity?.find(event => event.executionVersion === state.version && event.status === 'started');
   const startedAt = started ? Date.parse(started.occurredAt) : NaN;
   const elapsed = now !== null && state.busy && Number.isFinite(startedAt) ? Math.max(0, Math.floor((now - startedAt) / 1000)) : null;
+  const findings = state.completed || state.report ? [] : state.sources
+    .filter(source => source.decision === "accepted" && source.verifiedExcerpt)
+    .slice(0, 3);
   return <section aria-label={t("research.timeline.heading")} data-testid="research-execution-timeline" className="rounded-xl border border-border bg-card p-5">
     <h2 className="text-base font-semibold">{t("research.timeline.heading")}</h2>
     {elapsed !== null && <p className="mt-2 text-sm text-muted-foreground" data-testid="research-execution-elapsed">{t("research.timeline.elapsed", { minutes: Math.floor(elapsed / 60), seconds: elapsed % 60 })}</p>}
     <p role="status" className="mt-2 text-sm text-muted-foreground">{timeline.summary}</p>
     <ol className="mt-4 space-y-3">{timeline.rows.map(row=><li key={row.id} data-testid={`execution-${row.id}`} className="text-sm"><div className="flex items-start justify-between gap-4"><span>{row.title}</span><span className={row.status==='failed'?'shrink-0 text-destructive':'shrink-0 text-muted-foreground'}>{row.id === 'documents' && row.status === 'warning' ? t('research.timeline.continueDocuments') : t(labels[row.status])}</span></div>{row.detail && <p className="mt-1 break-words text-xs text-muted-foreground">{row.detail}</p>}</li>)}</ol>
+    {findings.length > 0 && <div className="mt-5 border-t border-border pt-4" data-testid="research-verified-excerpts">
+      <h3 className="text-sm font-semibold">{t("research.timeline.verifiedExcerpts")}</h3>
+      <ul className="mt-3 space-y-3">{findings.map(source => <li key={source.id} className="text-sm">
+        <blockquote className="break-words">{source.verifiedExcerpt}</blockquote>
+        <a className="text-muted-foreground underline" href={source.url} target="_blank" rel="noreferrer">{source.presentation?.title ?? source.title}</a>
+      </li>)}</ul>
+    </div>}
   </section>;
 }

@@ -155,6 +155,7 @@ export async function executeTaskPipeline(state: ResearchRuntime, persist: Runti
         if (changedMaterial) {
           if (hit.presentation) existing.presentation = hit.presentation; else delete existing.presentation;
         } else if (!existing.presentation && hit.presentation) existing.presentation = hit.presentation;
+        if (hit.verifiedExcerpt && existing.document?.text.includes(hit.verifiedExcerpt)) existing.verifiedExcerpt = hit.verifiedExcerpt;
         if (!existing.addedByUser) existing.relevanceBasis = sourceRelevanceBasis(state, existing);
       } else state.sources.push(hit);
     }
@@ -289,13 +290,33 @@ export async function executeTaskPipeline(state: ResearchRuntime, persist: Runti
   };
   const sectionOrder = new Map([...state.outline].sort((a, b) => a.order - b.order).map((section, index) => [section.id, index]));
   const ordered = [...state.tasks].sort((a, b) => (sectionOrder.get(a.sectionId) ?? Infinity) - (sectionOrder.get(b.sectionId) ?? Infinity));
+  const finishedFromMaterials = new Set<string>();
+  const evidenceFor = (task: Task) => state.sources
+    .filter(source => source.decision === "accepted" && source.document && sourceTaskIds(source).includes(task.id))
+    .slice(0, 9)
+    .flatMap(source => source.document ? [{ title: source.title, excerpt: source.document.text.slice(0, 1800) }] : []);
+  const decideSearch = async (task: Task, evidence: ReturnType<typeof evidenceFor>) => {
+    try { return await recoveryQueries(state, task, model(false), evidence); }
+    catch (error) { check(); rethrowCreditConsumption(error); return undefined; }
+  };
   const work = async (task: Task) => {
     if (task.status === "succeeded") return false;
     const previousError = task.searchAttempts?.at(-1)?.errorCode ?? task.errorCode;
     await commit(async () => { task.attempts++; task.searchAttempts ??= []; await save(); });
     let errorCode = previousError;
     if (task.searchAttempts!.length < C.GUIDED_RESEARCH_SEARCH_ATTEMPT_LIMIT && !(task.searchAttempts!.length && isRecoverableSearchFailure(previousError))) {
-      errorCode = await attempt(task, task.searchAttempts!.at(-1)?.query ?? task.query, true);
+      const evidence = task.searchAttempts!.length ? [] : evidenceFor(task);
+      const decision = evidence.length ? await decideSearch(task, evidence) : undefined;
+      if (decision?.length === 0) {
+        await commit(async () => {
+          task.status = "succeeded";
+          task.errorCode = null;
+          finishedFromMaterials.add(task.id);
+          await save();
+        });
+        return false;
+      }
+      errorCode = await attempt(task, decision?.[0] ?? task.searchAttempts!.at(-1)?.query ?? task.query, true);
     }
     return isRecoverableSearchFailure(errorCode) && task.searchAttempts!.length < C.GUIDED_RESEARCH_SEARCH_ATTEMPT_LIMIT;
   };
@@ -345,20 +366,17 @@ export async function executeTaskPipeline(state: ResearchRuntime, persist: Runti
       const fallback = new Set<string>();
       for (const { task, query } of scopedSupplementQueries(state, section, ordered)) {
         check();
-        if (!supplementAllowance(task)) continue;
+        if (finishedFromMaterials.has(task.id) || !supplementAllowance(task)) continue;
         const remaining = C.GUIDED_RESEARCH_SEARCH_ATTEMPT_LIMIT - (task.searchAttempts?.length ?? 0);
         if (remaining <= 0) continue;
         if (!decided.has(task.id)) {
           decided.add(task.id);
           let useFallback = true;
           for (let round = 0; round < Math.min(2, remaining) && supplementAllowance(task); round++) {
-            const evidence = state.sources.filter(source => source.decision === "accepted" && source.document
-              && sourceTaskIds(source).includes(task.id)).slice(0, 9)
-              .map(source => ({ title: source.title, excerpt: source.document!.text.slice(0, 1800) }));
+            const evidence = evidenceFor(task);
             if (!evidence.length) break;
-            let queries: string[];
-            try { queries = await recoveryQueries(state, task, model(false), evidence); }
-            catch (error) { check(); rethrowCreditConsumption(error); useFallback = true; break; }
+            const queries = await decideSearch(task, evidence);
+            if (!queries) { useFallback = true; break; }
             useFallback = false;
             const targeted = queries[0];
             if (!targeted) break;

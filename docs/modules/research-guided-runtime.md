@@ -76,8 +76,14 @@ decision cannot be used, the runtime retains the existing scoped supplement
 path. Search snippets remain useful for discovery. The report evidence
 pipeline still verifies supporting excerpts against the original text.
 
-Earlier delivery of cited findings, initial search decisions, and
-overlapping acquisition with chapter writing are subsequent design steps.
+For a fresh task with already accepted original documents, the runtime can
+reuse those documents or change the initial query based on the same decision
+instructions. Preview excerpts come from direct matches verified verbatim
+against original documents. They are sent with authorized progress snapshots
+and displayed with source links until the report is available.
+
+Packaging the policy as an independently installable Skill and overlapping
+acquisition with chapter writing remain subsequent design steps.
 
 ```mermaid
 flowchart LR
