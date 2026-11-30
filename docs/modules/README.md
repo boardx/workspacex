@@ -13,3 +13,16 @@
 | [whiteboard-service-actor-api.md](whiteboard-service-actor-api.md) | 白板服务账号凭证、权限和 API |
 
 新增或更新模块说明时，优先补充已有的 `<module>.md`。需要独立查阅的复杂功能可以使用 `<module>-<feature>.md`，并从模块总览链接过去。
+
+## 组件运行与部署
+
+| 文件 | 内容 |
+| --- | --- |
+| [browser-runtime.md](browser-runtime.md) | 受控浏览器运行时 |
+| [deep-agent-memory.md](deep-agent-memory.md) | Deep Agent 原生记忆部署 |
+| [marketing-site.md](marketing-site.md) | 官网开发与发布 |
+| [control-runtime.md](control-runtime.md) | 控制运行时候选打包 |
+| [local-desktop.md](local-desktop.md) | 桌面单机版运行手册 |
+| [organization-data-export.md](organization-data-export.md) | 组织数据导出 |
+| [whiteboard-core.md](whiteboard-core.md) | 白板核心数据与操作 |
+| [whiteboard-storage.md](whiteboard-storage.md) | 白板存储与容量 |

@@ -2,6 +2,8 @@
 
 白板与聊天的往返、评论存储、第三方导入和可移植白板包。服务端集成见 [服务账号 API](whiteboard-service-actor-api.md)，部署见 [白板自托管](whiteboard-self-host.md)，验证入口见 [白板 CI 验收](../whiteboard/board-acceptance-ci.md)。
 
+相关实现见 [白板核心](whiteboard-core.md) 和 [白板存储及容量](whiteboard-storage.md)。
+
 ## Chat → Board 图形往返
 
 支持实际 Chat 的 Mermaid flowchart/sequence 与内置 persona 围栏。先通过 Chat 保存产物，再点击“插入 Board”。捕获的是当前 Fabric 模型，服务端从不可变产物字节验证逻辑源；不重新运行布局，不以截图代替节点。
@@ -87,6 +89,10 @@ Official sources checked 2026-09-27:
 - [Arrow references](https://developers.mural.co/public/reference/createarrow).
 - [Image fields](https://developers.mural.co/public/reference/createimage); the GET schema additionally defines expiring `url` and cropping `mask`.
 
+
+### Import API and input bounds
+
+The import API provides upload, preflight, execute, status and report routes. The upload route uses a dedicated JSON parser sized for the 32 MiB binary limit plus base64 overhead. JSON, CSV and ZIP inputs are constrained by size and depth. ZIP also has entry count, expanded size and compression ratio limits. Archive traversal, symlinks, invalid MIME and unverified images are rejected.
 
 ### Atomicity and retries
 

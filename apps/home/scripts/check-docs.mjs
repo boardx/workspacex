@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const readme = readFileSync(join(root, 'README.md'), 'utf8');
+const readme = readFileSync(join(root, '../../docs/modules/marketing-site.md'), 'utf8');
 const problems = [];
 
 const rows = (re) => [...readme.matchAll(re)].map((m) => m[1]);
