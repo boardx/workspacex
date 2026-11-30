@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: current zero-exception evidence is ready for human review
+ok 1 - current zero-exception evidence is ready for human review
+  ---
+  duration_ms: 92.23442
+  type: 'test'
+  ...
+# Subtest: stale, positive, conflicting and missing checks have distinct review actions
+ok 2 - stale, positive, conflicting and missing checks have distinct review actions
+  ---
+  duration_ms: 45.878659
+  type: 'test'
+  ...
+# Subtest: an unknown observation remains unresolved beside a current reported zero
+ok 3 - an unknown observation remains unresolved beside a current reported zero
+  ---
+  duration_ms: 101.481266
+  type: 'test'
+  ...
+# Subtest: duplicate evidence IDs fail during execution without producing an artifact
+ok 4 - duplicate evidence IDs fail during execution without producing an artifact
+  ---
+  duration_ms: 45.244365
+  type: 'test'
+  ...
+# Subtest: bad periods, real data labels, and negative exception counts are rejected by contract
+ok 5 - bad periods, real data labels, and negative exception counts are rejected by contract
+  ---
+  duration_ms: 0.732525
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 921.706766

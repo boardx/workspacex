@@ -1,0 +1,66 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "fa20fbd24a66db82c66c6ee760cfa1613848fc92c18262b7d398fe98f6996043",
+  "output": {
+    "period": "2026-10",
+    "scope": "month-end-evidence-checklist",
+    "validation": "needs-evidence-or-resolution",
+    "requiresHumanDecision": true,
+    "summary": "0 of 4 required checks have current evidence with no open exceptions reported.",
+    "checks": [
+      {
+        "check": "bank-reconciliation",
+        "state": "unknown",
+        "currentEvidenceIds": [
+          "bank-known",
+          "bank-count-unknown"
+        ],
+        "staleEvidenceIds": [],
+        "openExceptionCount": null,
+        "proposedAction": "clarify-open-count"
+      },
+      {
+        "check": "subledger-tie-out",
+        "state": "missing",
+        "currentEvidenceIds": [],
+        "staleEvidenceIds": [],
+        "openExceptionCount": null,
+        "proposedAction": "obtain-current-evidence"
+      },
+      {
+        "check": "cutoff-review",
+        "state": "missing",
+        "currentEvidenceIds": [],
+        "staleEvidenceIds": [],
+        "openExceptionCount": null,
+        "proposedAction": "obtain-current-evidence"
+      },
+      {
+        "check": "journal-review",
+        "state": "missing",
+        "currentEvidenceIds": [],
+        "staleEvidenceIds": [],
+        "openExceptionCount": null,
+        "proposedAction": "obtain-current-evidence"
+      }
+    ],
+    "riskFlags": [
+      {
+        "check": "bank-reconciliation",
+        "state": "unknown"
+      },
+      {
+        "check": "subledger-tie-out",
+        "state": "missing"
+      },
+      {
+        "check": "cutoff-review",
+        "state": "missing"
+      },
+      {
+        "check": "journal-review",
+        "state": "missing"
+      }
+    ]
+  }
+}

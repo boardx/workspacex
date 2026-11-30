@@ -1,0 +1,54 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "fa20fbd24a66db82c66c6ee760cfa1613848fc92c18262b7d398fe98f6996043",
+  "output": {
+    "period": "2026-10",
+    "scope": "month-end-evidence-checklist",
+    "validation": "ready-for-human-review",
+    "requiresHumanDecision": true,
+    "summary": "4 of 4 required checks have current evidence with no open exceptions reported.",
+    "checks": [
+      {
+        "check": "bank-reconciliation",
+        "state": "evidence-ready",
+        "currentEvidenceIds": [
+          "bank-reconciliation-source"
+        ],
+        "staleEvidenceIds": [],
+        "openExceptionCount": 0,
+        "proposedAction": "review-evidence"
+      },
+      {
+        "check": "subledger-tie-out",
+        "state": "evidence-ready",
+        "currentEvidenceIds": [
+          "subledger-tie-out-source"
+        ],
+        "staleEvidenceIds": [],
+        "openExceptionCount": 0,
+        "proposedAction": "review-evidence"
+      },
+      {
+        "check": "cutoff-review",
+        "state": "evidence-ready",
+        "currentEvidenceIds": [
+          "cutoff-review-source"
+        ],
+        "staleEvidenceIds": [],
+        "openExceptionCount": 0,
+        "proposedAction": "review-evidence"
+      },
+      {
+        "check": "journal-review",
+        "state": "evidence-ready",
+        "currentEvidenceIds": [
+          "journal-review-source"
+        ],
+        "staleEvidenceIds": [],
+        "openExceptionCount": 0,
+        "proposedAction": "review-evidence"
+      }
+    ],
+    "riskFlags": []
+  }
+}
