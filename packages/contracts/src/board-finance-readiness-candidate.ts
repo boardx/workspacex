@@ -41,3 +41,14 @@ export const BoardFinanceReadinessOutput = context.extend({
   requiresHumanReview: z.literal(true),
   validation: z.enum(["available-for-review", "needs-follow-up"]),
 });
+
+const trialRef = receipt.pick({ trialRunId: true, versionId: true, sha256: true });
+export const BoardFinanceReadinessRequest = context.extend({
+  compatibility: z.literal("S091-current-finance-trials-v1"),
+  projectId: id,
+  operating: trialRef.nullable(),
+  variance: trialRef.nullable(),
+  liquidity: trialRef.nullable(),
+});
+export const BoundBoardFinanceReadinessInput = BoardFinanceReadinessInput.extend({ projectId: id });
+export const BoundBoardFinanceReadinessOutput = BoardFinanceReadinessOutput.extend({ projectId: id });
