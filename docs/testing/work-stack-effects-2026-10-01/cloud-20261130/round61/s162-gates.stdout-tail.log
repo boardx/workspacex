@@ -1,0 +1,4 @@
+
+undefined
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: tsx scripts/work-stack-gates.ts --entity S162 --json

@@ -1,0 +1,47 @@
+[stack-admission] load1=0.01 cores=5 perCore=0.00 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx2u35m3-efcf8c33-aba8e11cdec3 db=wsx_aba8e11cdec35b7e04b8 compose=wsx-aba8e11cdec35b7e04b8 pg=20612 redis=21612 api=24612 web=25612 sandbox=26612 model=27612 deep-agent=28612 asr=29612 vision=30612 loopback-sandbox=31612 mail=19612
+ Network wsx-aba8e11cdec35b7e04b8_default  Creating
+ Network wsx-aba8e11cdec35b7e04b8_default  Created
+ Container wsx-aba8e11cdec35b7e04b8-redis-1  Creating
+ Container wsx-aba8e11cdec35b7e04b8-postgres-1  Creating
+ Container wsx-aba8e11cdec35b7e04b8-minio-1  Creating
+ Container wsx-aba8e11cdec35b7e04b8-redis-1  Created
+ Container wsx-aba8e11cdec35b7e04b8-minio-1  Created
+ Container wsx-aba8e11cdec35b7e04b8-postgres-1  Created
+ Container wsx-aba8e11cdec35b7e04b8-postgres-1  Starting
+ Container wsx-aba8e11cdec35b7e04b8-redis-1  Starting
+ Container wsx-aba8e11cdec35b7e04b8-minio-1  Starting
+ Container wsx-aba8e11cdec35b7e04b8-redis-1  Started
+ Container wsx-aba8e11cdec35b7e04b8-minio-1  Started
+ Container wsx-aba8e11cdec35b7e04b8-postgres-1  Started
+ Container wsx-aba8e11cdec35b7e04b8-postgres-1  Waiting
+ Container wsx-aba8e11cdec35b7e04b8-minio-1  Waiting
+ Container wsx-aba8e11cdec35b7e04b8-redis-1  Waiting
+ Container wsx-aba8e11cdec35b7e04b8-redis-1  Healthy
+ Container wsx-aba8e11cdec35b7e04b8-minio-1  Healthy
+ Container wsx-aba8e11cdec35b7e04b8-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_aba8e11cdec35b7e04b8 capacity=100 current=6 required=32
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"http exception","traceId":"86e35c8d-b60e-4697-8b2e-eb24ee40f2de","detail":{"name":"ConflictException","message":"Conflict Exception","stack":"ConflictException: Conflict Exception\n    at mapError (/workspace/workspacex/apps/api/src/interface/controllers/work-skill-catalog.controller.ts:108:11)\n    at WorkSkillCatalogController.update (/workspace/workspacex/apps/api/src/interface/controllers/work-skill-catalog.controller.ts:239:14)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"b088bd78-09df-4404-aba4-74f43ca99234","detail":{"name":"ConflictException","message":"Conflict Exception","stack":"ConflictException: Conflict Exception\n    at mapError (/workspace/workspacex/apps/api/src/interface/controllers/work-skill-catalog.controller.ts:108:11)\n    at WorkSkillCatalogController.update (/workspace/workspacex/apps/api/src/interface/controllers/work-skill-catalog.controller.ts:239:14)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+ ✓ tests/files/kpi-recompute-handoff.test.ts (2 tests | 1 skipped) 34658ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 1 skipped (2)
+   Start at  05:35:04
+   Duration  37.74s (transform 10.78s, setup 8ms, collect 1.93s, tests 34.66s, environment 0ms, prepare 67ms)
+
+[db-isolation] db=wsx_aba8e11cdec35b7e04b8 peak_connections=7
+[timing] bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round61/runtime.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：47s
+  清理：1s
+  总计：48s
