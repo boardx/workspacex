@@ -1,4 +1,9 @@
 export const chatToolsZhCN = {
+  "chatTools.scenario.heading": "情景假设摘要",
+  "chatTools.scenario.range": "选项 {option} · {minimum} 至 {maximum} {unit}",
+  "chatTools.scenario.downside": "{total} 个假设情景中有 {count} 个逊于基线",
+  "chatTools.scenario.historical": "保存时的假设结果。未估算概率，仍待评审。",
+  "chatTools.scenario.receipt": "回执 {receipt}",
   "chatTools.disclosureCollapse": "收起工具调用",
   "chatTools.disclosureCount": "工具调用 · {count} 步",
   "chatTools.disclosureCount.one": "工具调用 · {count} 步",
@@ -93,6 +98,11 @@ export const chatToolsZhCN = {
 } as const;
 
 export const chatToolsEn: Record<keyof typeof chatToolsZhCN, string> = {
+  "chatTools.scenario.heading": "Scenario assumptions",
+  "chatTools.scenario.range": "Option {option} · {minimum} to {maximum} {unit}",
+  "chatTools.scenario.downside": "{count} of {total} scenarios are worse than baseline",
+  "chatTools.scenario.historical": "Hypothetical results at the time of saving. Probabilities were omitted. Review is pending.",
+  "chatTools.scenario.receipt": "Receipt {receipt}",
   "chatTools.disclosureCollapse": "Collapse tool calls",
   "chatTools.disclosureCount": "Tool calls · {count} steps",
   "chatTools.disclosureCount.one": "Tool calls · {count} step",

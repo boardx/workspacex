@@ -40,3 +40,48 @@ it("preserves authoritative failure and raw server result in the actual SDK rend
   expect(screen.getByTestId("copilotkit-v2-tool-generic-result")).toBe(raw); expect(raw.textContent).toBe(result);
   expect(within(card).getByLabelText("失败")).toBeTruthy(); expect(card.getAttribute("data-tool-status")).toBe("failed");
 });
+
+it("renders a stored decision scenario summary and keeps the exact original result available", () => {
+  const sha256 = "b".repeat(64);
+  const result = JSON.stringify({ status: "draft", draft: {
+    status: "needs-framing", mode: "framing-first", draft: true, request: "Frame a synthetic choice.",
+    options: [], criteria: [], framingGaps: ["options"], ratings: [], evidenceReviewed: false,
+    recommendation: "no-recommendation", distributionAllowed: false,
+    scenarioPreparation: {
+      optionId: "option-a", receipt: { trialRunId: "scenario-run", versionId: "v1", sha256 },
+      conditionalRange: { minimum: 65, maximum: 130, downsideCount: 2 },
+      draft: { ok: true, scope: "two-axis-provisional", method: "axes-2x2",
+        focalQuestion: "What if demand changes?", decisionObject: "option-a", horizonUntil: "2026-08-01",
+        source: { artifactId: "upload", versionId: "upload-v1", sha256 },
+        warnings: ["W_PROBABILITY_OMITTED"], scenarios: [65,90,105,130].map((value, index) => ({
+          assignment: [{ driverId: "demand", valueId: index < 2 ? "low" : "high" },
+            { driverId: "supply", valueId: index % 2 ? "high" : "low" }],
+          metric: { metricId: "output", baseline: 100, deltas: [value - 100, 0], result: value, unit: "items" },
+          signposts: Array.from({ length: 2 }, () => ({ signal: "test", threshold: "test", observeVia: "log" })),
+          isDownside: value < 100, probability: null,
+        })),
+      },
+    },
+  } });
+  show([
+    { ...base, seq: 1, kind: "tool_start", toolCallId: "scenario", toolName: "wx_decision_framing", args: {} },
+    { ...base, seq: 2, kind: "tool_end", toolCallId: "scenario", toolName: "wx_decision_framing", result, ok: true },
+  ]);
+  const summary = screen.getByTestId("chat-decision-scenario");
+  expect(within(summary).getByText("Option option-a · 65 to 130 items")).toBeTruthy();
+  expect(within(summary).getByText("2 of 4 scenarios are worse than baseline")).toBeTruthy();
+  expect(within(summary).getAllByRole("listitem")).toHaveLength(4);
+  expect(screen.getByTestId("copilotkit-v2-tool-generic-result").textContent).toBe(result);
+  fireEvent.click(screen.getByRole("button", { name: "switch language" }));
+  expect(within(summary).getByText("情景假设摘要")).toBeTruthy();
+});
+
+it("keeps unknown or truncated framing output on the existing raw renderer", () => {
+  const result = '{"status":"draft","draft":';
+  show([
+    { ...base, seq: 1, kind: "tool_start", toolCallId: "scenario", toolName: "wx_decision_framing", args: {} },
+    { ...base, seq: 2, kind: "tool_end", toolCallId: "scenario", toolName: "wx_decision_framing", result, ok: true },
+  ]);
+  expect(screen.queryByTestId("chat-decision-scenario")).toBeNull();
+  expect(screen.getByTestId("copilotkit-v2-tool-generic-result").textContent).toBe(result);
+});
