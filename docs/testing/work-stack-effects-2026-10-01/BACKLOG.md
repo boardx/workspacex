@@ -1325,3 +1325,9 @@ R49实际收尾：browser冻结302016f6、7/7 exit0；baseline首次check exit1�
 `pnpm --filter @repo/api exec vitest run tests/work-content/data-validation-candidate.test.ts tests/work-content/sop-authoring-candidate.test.ts --reporter=dot` 退出 0，15/15（S158 3、S019 12），无数据库。全量严格扫描退出 1；S158 候选可编译，旧 S158 分支仍无有效机器合约，聚合行仍为 `INVALID_MACHINE_SCHEMA`。正式资格及角色计数未变。
 
 下一批接隔离 Runtime、鉴权来源和原合同其他规则。当前只覆盖内联基础核验，未验证 Chat、文件来源、场景 profile、重算或对账。
+
+### R53：S158 精确版本 Runtime
+
+冻结 `e243a40ae8defa8534a8ed442026aa937c49e817`。在隔离合成组织以正常 HTTP 导入 `work-data-validation@0.1.0` 的 S158 `1.0.1`，普通成员提交两个任务。真实队列和 L2 本地进程执行导入的固定脚本，重复键产物为 block 并定位第 2 行，修正键产物为 pass。产物通过对象存储读取，运行回执重复 HTTP 读回一致，同组织另一成员两次均 HTTP 404。PG 和服务为实际隔离实例，脚本包装由受控生成器提供。
+
+`pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round53/runtime.sh` 退出 0，1/1 集成用例、内含两次任务，隔离栈正常清理。原始日志、产物回执和脚本见 `cloud-20261130/round53/`。成员 Chat 入口仍待接线，需完整来源鉴权、原合同其他规则和现行正式资格。角色开发 64/64、受控正向 60/64、正式 0/64，Skill 正式 0/200，均不变。

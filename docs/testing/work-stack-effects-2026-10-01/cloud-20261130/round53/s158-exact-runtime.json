@@ -1,0 +1,155 @@
+{
+  "scope": "HTTP trial-run runtime, controlled generator, real L2 process, PG and immutable ObjectStore; no G5 success or L1/network isolation claim",
+  "versionId": "skill-version-aed2b01a-3d4a-4c4e-bd66-3b39af3c2666",
+  "skillId": "skill-407fa094-8f5f-4442-9694-7bc2a6bc47a9",
+  "records": [
+    {
+      "asyncTaskId": "tr_4c8580e0-75b7-45a9-8bef-d9277568f0f8",
+      "row": {
+        "id": "tr_4c8580e0-75b7-45a9-8bef-d9277568f0f8",
+        "actorId": "member",
+        "versionId": "skill-version-aed2b01a-3d4a-4c4e-bd66-3b39af3c2666",
+        "sampleInput": "{\"syntheticOnly\":true,\"datasets\":[{\"datasetId\":\"synthetic-intake\",\"primaryKey\":[\"region\",\"id\"],\"requiredColumns\":[\"units\"],\"inlineRows\":[{\"region\":\"A\",\"id\":1,\"units\":0},{\"region\":\"A\",\"id\":1,\"units\":2}]}]}",
+        "status": "succeeded",
+        "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/validate.cjs');const result=require(source).validate({\"syntheticOnly\":true,\"datasets\":[{\"datasetId\":\"synthetic-intake\",\"primaryKey\":[\"region\",\"id\"],\"requiredColumns\":[\"units\"],\"inlineRows\":[{\"region\":\"A\",\"id\":1,\"units\":0},{\"region\":\"A\",\"id\":1,\"units\":2}]}]});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'validation-report.json'),JSON.stringify(result));\n```",
+        "durationMs": 65,
+        "tokens": 0,
+        "artifacts": [
+          {
+            "mime": "application/octet-stream",
+            "name": "validation-report.json",
+            "objectKey": "skill-trial-runs/tr_4c8580e0-75b7-45a9-8bef-d9277568f0f8/validation-report.json",
+            "sizeBytes": 316
+          }
+        ],
+        "failureCode": null,
+        "failureStderr": null,
+        "attempts": 1
+      },
+      "readback": {
+        "trialRunId": "tr_4c8580e0-75b7-45a9-8bef-d9277568f0f8",
+        "status": "succeeded",
+        "trialRun": {
+          "trialRunId": "tr_4c8580e0-75b7-45a9-8bef-d9277568f0f8",
+          "versionId": "skill-version-aed2b01a-3d4a-4c4e-bd66-3b39af3c2666",
+          "input": "{\"syntheticOnly\":true,\"datasets\":[{\"datasetId\":\"synthetic-intake\",\"primaryKey\":[\"region\",\"id\"],\"requiredColumns\":[\"units\"],\"inlineRows\":[{\"region\":\"A\",\"id\":1,\"units\":0},{\"region\":\"A\",\"id\":1,\"units\":2}]}]}",
+          "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/validate.cjs');const result=require(source).validate({\"syntheticOnly\":true,\"datasets\":[{\"datasetId\":\"synthetic-intake\",\"primaryKey\":[\"region\",\"id\"],\"requiredColumns\":[\"units\"],\"inlineRows\":[{\"region\":\"A\",\"id\":1,\"units\":0},{\"region\":\"A\",\"id\":1,\"units\":2}]}]});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'validation-report.json'),JSON.stringify(result));\n```",
+          "durationMs": 65,
+          "tokens": 0,
+          "hitDataScope": [],
+          "artifacts": [
+            {
+              "name": "validation-report.json",
+              "mime": "application/octet-stream",
+              "sizeBytes": 316,
+              "objectKey": "skill-trial-runs/tr_4c8580e0-75b7-45a9-8bef-d9277568f0f8/validation-report.json"
+            }
+          ],
+          "attempts": 1
+        },
+        "failure": null
+      },
+      "sha256": "c15784e9787a956ef7756f05e9843d37c997291d9edbcf3cf99d31135b047c6f",
+      "result": {
+        "gate": "block",
+        "datasets": [
+          {
+            "datasetId": "synthetic-intake",
+            "rowCount": 2,
+            "snapshotSha256": "719acbe08bb13ba524a3c25fba4f289bb5e60987fa4c3237f92f25b554f7e09e",
+            "rules": [
+              {
+                "rule": "required-value",
+                "column": "units",
+                "failureCount": 0,
+                "sampleRows": []
+              },
+              {
+                "rule": "primary-key",
+                "column": null,
+                "failureCount": 1,
+                "sampleRows": [
+                  2
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "loadedScriptDigest": "62966fa1acc87335722490e43fb75034bd08eec50636a624da822fdd96b4482f"
+    },
+    {
+      "asyncTaskId": "tr_267c6a1a-602e-417e-b401-48b278fdf891",
+      "row": {
+        "id": "tr_267c6a1a-602e-417e-b401-48b278fdf891",
+        "actorId": "member",
+        "versionId": "skill-version-aed2b01a-3d4a-4c4e-bd66-3b39af3c2666",
+        "sampleInput": "{\"syntheticOnly\":true,\"datasets\":[{\"datasetId\":\"synthetic-intake\",\"primaryKey\":[\"region\",\"id\"],\"requiredColumns\":[\"units\"],\"inlineRows\":[{\"region\":\"A\",\"id\":1,\"units\":0},{\"region\":\"A\",\"id\":2,\"units\":2}]}]}",
+        "status": "succeeded",
+        "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/validate.cjs');const result=require(source).validate({\"syntheticOnly\":true,\"datasets\":[{\"datasetId\":\"synthetic-intake\",\"primaryKey\":[\"region\",\"id\"],\"requiredColumns\":[\"units\"],\"inlineRows\":[{\"region\":\"A\",\"id\":1,\"units\":0},{\"region\":\"A\",\"id\":2,\"units\":2}]}]});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'validation-report.json'),JSON.stringify(result));\n```",
+        "durationMs": 54,
+        "tokens": 0,
+        "artifacts": [
+          {
+            "mime": "application/octet-stream",
+            "name": "validation-report.json",
+            "objectKey": "skill-trial-runs/tr_267c6a1a-602e-417e-b401-48b278fdf891/validation-report.json",
+            "sizeBytes": 314
+          }
+        ],
+        "failureCode": null,
+        "failureStderr": null,
+        "attempts": 1
+      },
+      "readback": {
+        "trialRunId": "tr_267c6a1a-602e-417e-b401-48b278fdf891",
+        "status": "succeeded",
+        "trialRun": {
+          "trialRunId": "tr_267c6a1a-602e-417e-b401-48b278fdf891",
+          "versionId": "skill-version-aed2b01a-3d4a-4c4e-bd66-3b39af3c2666",
+          "input": "{\"syntheticOnly\":true,\"datasets\":[{\"datasetId\":\"synthetic-intake\",\"primaryKey\":[\"region\",\"id\"],\"requiredColumns\":[\"units\"],\"inlineRows\":[{\"region\":\"A\",\"id\":1,\"units\":0},{\"region\":\"A\",\"id\":2,\"units\":2}]}]}",
+          "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/validate.cjs');const result=require(source).validate({\"syntheticOnly\":true,\"datasets\":[{\"datasetId\":\"synthetic-intake\",\"primaryKey\":[\"region\",\"id\"],\"requiredColumns\":[\"units\"],\"inlineRows\":[{\"region\":\"A\",\"id\":1,\"units\":0},{\"region\":\"A\",\"id\":2,\"units\":2}]}]});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'validation-report.json'),JSON.stringify(result));\n```",
+          "durationMs": 54,
+          "tokens": 0,
+          "hitDataScope": [],
+          "artifacts": [
+            {
+              "name": "validation-report.json",
+              "mime": "application/octet-stream",
+              "sizeBytes": 314,
+              "objectKey": "skill-trial-runs/tr_267c6a1a-602e-417e-b401-48b278fdf891/validation-report.json"
+            }
+          ],
+          "attempts": 1
+        },
+        "failure": null
+      },
+      "sha256": "de5508490820b7a9d52d2eba8dc9ca0ff3da577802c043741586a14b5e1d7f35",
+      "result": {
+        "gate": "pass",
+        "datasets": [
+          {
+            "datasetId": "synthetic-intake",
+            "rowCount": 2,
+            "snapshotSha256": "098c06d4806562fd62e5059429394f7988f08f5e48f556b73bc99a514557d6f6",
+            "rules": [
+              {
+                "rule": "required-value",
+                "column": "units",
+                "failureCount": 0,
+                "sampleRows": []
+              },
+              {
+                "rule": "primary-key",
+                "column": null,
+                "failureCount": 0,
+                "sampleRows": []
+              }
+            ]
+          }
+        ]
+      },
+      "loadedScriptDigest": "62966fa1acc87335722490e43fb75034bd08eec50636a624da822fdd96b4482f"
+    }
+  ]
+}
