@@ -1,0 +1,49 @@
+[stack-admission] load1=2.05 cores=5 perCore=0.41 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx2zmufh-a6390399-ae12a836880e db=wsx_ae12a836880e6efd8099 compose=wsx-ae12a836880e6efd8099 pg=20294 redis=21294 api=24294 web=25294 sandbox=26294 model=27294 deep-agent=28294 asr=29294 vision=30294 loopback-sandbox=31294 mail=19294
+ Network wsx-ae12a836880e6efd8099_default  Creating
+ Network wsx-ae12a836880e6efd8099_default  Created
+ Container wsx-ae12a836880e6efd8099-postgres-1  Creating
+ Container wsx-ae12a836880e6efd8099-redis-1  Creating
+ Container wsx-ae12a836880e6efd8099-minio-1  Creating
+ Container wsx-ae12a836880e6efd8099-minio-1  Created
+ Container wsx-ae12a836880e6efd8099-redis-1  Created
+ Container wsx-ae12a836880e6efd8099-postgres-1  Created
+ Container wsx-ae12a836880e6efd8099-postgres-1  Starting
+ Container wsx-ae12a836880e6efd8099-minio-1  Starting
+ Container wsx-ae12a836880e6efd8099-redis-1  Starting
+ Container wsx-ae12a836880e6efd8099-minio-1  Started
+ Container wsx-ae12a836880e6efd8099-postgres-1  Started
+ Container wsx-ae12a836880e6efd8099-redis-1  Started
+ Container wsx-ae12a836880e6efd8099-postgres-1  Waiting
+ Container wsx-ae12a836880e6efd8099-minio-1  Waiting
+ Container wsx-ae12a836880e6efd8099-redis-1  Waiting
+ Container wsx-ae12a836880e6efd8099-minio-1  Healthy
+ Container wsx-ae12a836880e6efd8099-redis-1  Healthy
+ Container wsx-ae12a836880e6efd8099-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_ae12a836880e6efd8099 capacity=100 current=6 required=32
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"http exception","traceId":"5a9a03b8-5f5e-4a7a-9914-75241b37bf6b","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at ChatAttachmentController.content (/workspace/workspacex/apps/api/src/interface/controllers/chat-attachment.controller.ts:305:53)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"d832ab94-05ef-40ab-9c62-a52e106516fa","detail":{"name":"ConflictException","message":"Conflict Exception","stack":"ConflictException: Conflict Exception\n    at mapError (/workspace/workspacex/apps/api/src/interface/controllers/work-skill-catalog.controller.ts:108:11)\n    at WorkSkillCatalogController.update (/workspace/workspacex/apps/api/src/interface/controllers/work-skill-catalog.controller.ts:239:14)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"b4639a08-c282-42e3-bbfd-0a4fcaf5bdf3","detail":{"name":"ConflictException","message":"Conflict Exception","stack":"ConflictException: Conflict Exception\n    at mapError (/workspace/workspacex/apps/api/src/interface/controllers/work-skill-catalog.controller.ts:108:11)\n    at WorkSkillCatalogController.update (/workspace/workspacex/apps/api/src/interface/controllers/work-skill-catalog.controller.ts:239:14)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+ ✓ tests/files/kpi-recompute-handoff.test.ts (2 tests) 45555ms
+   ✓ recomputes 18 and rejects a claim of 19 using persisted S162 and ACL-checked frozen inputs 347ms
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  08:10:22
+   Duration  49.67s (transform 15.40s, setup 11ms, collect 2.85s, tests 45.56s, environment 0ms, prepare 56ms)
+
+[db-isolation] db=wsx_ae12a836880e6efd8099 peak_connections=7
+[timing] bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round79/regression.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：1m0s
+  清理：1s
+  总计：1m2s

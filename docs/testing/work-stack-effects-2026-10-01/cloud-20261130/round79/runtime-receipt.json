@@ -1,0 +1,112 @@
+{
+  "versionId": "skill-version-c7b41dc0-d96f-415a-b5fb-cf5d9a9d49dc",
+  "methodDigest": "047aba98d4473fa53bbc99dcfd5c84bcdb5cd1cabedc84cc471c5fae9f05f161",
+  "asyncTaskId": "tr_0ed95f3c-9753-4b7b-b8d9-ec78bd4c5e78",
+  "output": {
+    "scope": "synthetic-descriptive-comparison",
+    "appraisal": "pending-independent-review",
+    "claims": [
+      {
+        "claimId": "claim-18",
+        "links": [
+          {
+            "evidenceId": "source-0",
+            "quote": "metric=processed; scope=pilot; period=week-01; unit=items; value=18",
+            "source": {
+              "versionId": "a835081a-3f2b-4b16-9bf7-35f2d04f0b0a",
+              "contentHash": "675bae293cf89ae07f10d8e501d6bb17ad8434ce6e16bd3d4cbb18cc8aaeb209",
+              "anchor": {
+                "kind": "utf8-byte-range",
+                "start": 0,
+                "end": 67
+              }
+            },
+            "relation": "supports"
+          }
+        ],
+        "certainty": "insufficient",
+        "allowedAssertion": "omit"
+      },
+      {
+        "claimId": "claim-19",
+        "links": [
+          {
+            "evidenceId": "source-1",
+            "quote": "metric=processed; scope=pilot; period=week-01; unit=items; value=18",
+            "source": {
+              "versionId": "5da25310-e050-4665-a630-f99c9e7b6609",
+              "contentHash": "675bae293cf89ae07f10d8e501d6bb17ad8434ce6e16bd3d4cbb18cc8aaeb209",
+              "anchor": {
+                "kind": "utf8-byte-range",
+                "start": 0,
+                "end": 67
+              }
+            },
+            "relation": "contradicts"
+          }
+        ],
+        "certainty": "insufficient",
+        "allowedAssertion": "omit"
+      },
+      {
+        "claimId": "claim-20",
+        "links": [
+          {
+            "evidenceId": "source-2",
+            "quote": "metric=processed; scope=another-group; period=week-01; unit=items; value=18",
+            "source": {
+              "versionId": "8b50f239-d0f6-4b06-a26d-980e540f5f0c",
+              "contentHash": "052e7e28585a49fe84e28dc7057913ba329d2a3e5a3e9edad54b5210edcc4d23",
+              "anchor": {
+                "kind": "utf8-byte-range",
+                "start": 0,
+                "end": 75
+              }
+            },
+            "relation": "irrelevant"
+          }
+        ],
+        "certainty": "insufficient",
+        "allowedAssertion": "omit"
+      }
+    ]
+  },
+  "readback": {
+    "trialRunId": "tr_0ed95f3c-9753-4b7b-b8d9-ec78bd4c5e78",
+    "status": "succeeded",
+    "trialRun": {
+      "trialRunId": "tr_0ed95f3c-9753-4b7b-b8d9-ec78bd4c5e78",
+      "versionId": "skill-version-c7b41dc0-d96f-415a-b5fb-cf5d9a9d49dc",
+      "input": "{\"syntheticOnly\":true,\"claims\":[{\"claimId\":\"claim-18\",\"metric\":\"processed\",\"scope\":\"pilot\",\"period\":\"week-01\",\"unit\":\"items\",\"value\":18},{\"claimId\":\"claim-19\",\"metric\":\"processed\",\"scope\":\"pilot\",\"period\":\"week-01\",\"unit\":\"items\",\"value\":19},{\"claimId\":\"claim-20\",\"metric\":\"processed\",\"scope\":\"pilot\",\"period\":\"week-01\",\"unit\":\"items\",\"value\":20}],\"observations\":[{\"evidenceId\":\"source-0\",\"claimId\":\"claim-18\",\"quote\":\"metric=processed; scope=pilot; period=week-01; unit=items; value=18\",\"source\":{\"versionId\":\"a835081a-3f2b-4b16-9bf7-35f2d04f0b0a\",\"contentHash\":\"675bae293cf89ae07f10d8e501d6bb17ad8434ce6e16bd3d4cbb18cc8aaeb209\",\"anchor\":{\"kind\":\"utf8-byte-range\",\"start\":0,\"end\":67}}},{\"evidenceId\":\"source-1\",\"claimId\":\"claim-19\",\"quote\":\"metric=processed; scope=pilot; period=week-01; unit=items; value=18\",\"source\":{\"versionId\":\"5da25310-e050-4665-a630-f99c9e7b6609\",\"contentHash\":\"675bae293cf89ae07f10d8e501d6bb17ad8434ce6e16bd3d4cbb18cc8aaeb209\",\"anchor\":{\"kind\":\"utf8-byte-range\",\"start\":0,\"end\":67}}},{\"evidenceId\":\"source-2\",\"claimId\":\"claim-20\",\"quote\":\"metric=processed; scope=another-group; period=week-01; unit=items; value=18\",\"source\":{\"versionId\":\"8b50f239-d0f6-4b06-a26d-980e540f5f0c\",\"contentHash\":\"052e7e28585a49fe84e28dc7057913ba329d2a3e5a3e9edad54b5210edcc4d23\",\"anchor\":{\"kind\":\"utf8-byte-range\",\"start\":0,\"end\":75}}}],\"compatibility\":\"S171-project-evidence-trial-v1\",\"projectId\":\"p-r78-evidence-76e39e49-9b4a-405a-abd0-369c9b79671a\"}",
+      "output": "",
+      "durationMs": 172,
+      "tokens": 0,
+      "hitDataScope": [],
+      "artifacts": [
+        {
+          "name": "comparison.json",
+          "mime": "application/octet-stream",
+          "sizeBytes": 1339,
+          "objectKey": "skill-trial-runs/tr_0ed95f3c-9753-4b7b-b8d9-ec78bd4c5e78/comparison.json"
+        }
+      ],
+      "attempts": 1
+    },
+    "failure": null
+  },
+  "rejected": {
+    "outsider": 404,
+    "raw": 404,
+    "forged": 404,
+    "wrongQuote": 404,
+    "stale": 404
+  },
+  "expired": {
+    "id": "tr_d229c045-a312-4546-ac88-b8795bf83231",
+    "status": "failed",
+    "code": "DEPENDENCY_UNAVAILABLE",
+    "artifacts": []
+  },
+  "sandboxCalls": 1,
+  "sha256": "765ecdecea546caec721f02833c8091dee52115202936879ad9ec5ab4b90a18a"
+}
