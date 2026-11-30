@@ -1,0 +1,11 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+ ✓ tests/agent-runtime/native-skill-artifact-handoff.test.ts (4 tests) 19ms
+ ✓ tests/agent-runtime/native-artifact-continuation-input.test.ts (5 tests) 18ms
+
+ Test Files  2 passed (2)
+      Tests  9 passed (9)
+   Start at  12:10:07
+   Duration  547ms (transform 270ms, setup 0ms, collect 452ms, tests 37ms, environment 0ms, prepare 140ms)
+
