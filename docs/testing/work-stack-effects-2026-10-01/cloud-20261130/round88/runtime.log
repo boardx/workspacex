@@ -1,0 +1,51 @@
+[stack-admission] load1=0.27 cores=5 perCore=0.05 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx31gnge-5f589779-f43a1a6c09b3 db=wsx_f43a1a6c09b3e8625318 compose=wsx-f43a1a6c09b3e8625318 pg=20556 redis=21556 api=24556 web=25556 sandbox=26556 model=27556 deep-agent=28556 asr=29556 vision=30556 loopback-sandbox=31556 mail=19556
+ Network wsx-f43a1a6c09b3e8625318_default  Creating
+ Network wsx-f43a1a6c09b3e8625318_default  Created
+ Container wsx-f43a1a6c09b3e8625318-minio-1  Creating
+ Container wsx-f43a1a6c09b3e8625318-postgres-1  Creating
+ Container wsx-f43a1a6c09b3e8625318-redis-1  Creating
+ Container wsx-f43a1a6c09b3e8625318-redis-1  Created
+ Container wsx-f43a1a6c09b3e8625318-minio-1  Created
+ Container wsx-f43a1a6c09b3e8625318-postgres-1  Created
+ Container wsx-f43a1a6c09b3e8625318-redis-1  Starting
+ Container wsx-f43a1a6c09b3e8625318-postgres-1  Starting
+ Container wsx-f43a1a6c09b3e8625318-minio-1  Starting
+ Container wsx-f43a1a6c09b3e8625318-postgres-1  Started
+ Container wsx-f43a1a6c09b3e8625318-minio-1  Started
+ Container wsx-f43a1a6c09b3e8625318-redis-1  Started
+ Container wsx-f43a1a6c09b3e8625318-redis-1  Waiting
+ Container wsx-f43a1a6c09b3e8625318-postgres-1  Waiting
+ Container wsx-f43a1a6c09b3e8625318-minio-1  Waiting
+ Container wsx-f43a1a6c09b3e8625318-minio-1  Healthy
+ Container wsx-f43a1a6c09b3e8625318-redis-1  Healthy
+ Container wsx-f43a1a6c09b3e8625318-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_f43a1a6c09b3e8625318 capacity=100 current=6 required=32
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"http exception","traceId":"713c3e54-c31e-4bde-92af-a995849348fe","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:111:17)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"374f33c0-7b26-4157-b20d-e2e8ae303d51","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:111:17)"}}
+{"level":"error","msg":"http exception","traceId":"e30cef7d-b5bc-4fbe-8c0b-26ac03df36f2","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:111:17)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"e137f20e-a803-42c6-9f69-b26ab3446173","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:158:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"7debe930-89d0-443f-81f4-0455f42a69e9","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:111:17)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+ ✓ tests/files/s018-project-log-runtime-candidate.test.ts (1 test) 41472ms
+   ✓ maps only the authorized current log and discards a draft if the log changes during execution 546ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  09:01:34
+   Duration  46.10s (transform 14.76s, setup 12ms, collect 3.01s, tests 41.47s, environment 0ms, prepare 70ms)
+
+[db-isolation] db=wsx_f43a1a6c09b3e8625318 peak_connections=7
+[timing] bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round88/runtime.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：58s
+  清理：1s
+  总计：59s

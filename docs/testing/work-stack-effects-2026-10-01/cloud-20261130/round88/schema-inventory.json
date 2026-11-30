@@ -1,0 +1,83 @@
+{
+  "sourceSHA": "dc489d935634cd8c16011b1fc384e4bc2d305b2e",
+  "denominator": 200,
+  "runtimeUnique": 85,
+  "runtimeFiles": 105,
+  "schemaCompiles": 29,
+  "states": {
+    "MISSING_RUNTIME_PACKAGE": 115,
+    "COMPILES": 29,
+    "INVALID_MACHINE_SCHEMA": 56
+  },
+  "atLeastOneCompilingSource": 38,
+  "S018": {
+    "stableId": "S018",
+    "state": "INVALID_MACHINE_SCHEMA",
+    "suitePresent": false,
+    "sources": [
+      {
+        "source": "skills/work-process-map-candidate/process-mapping/SKILL.md",
+        "sourceSha256": "b3cea75e97b48796884b1612cc040a9674f9d700d7d4c5ab441c54733988008e",
+        "inputSchemaSha256": "ace258a8c24c2bffae01ed89b832966e980984121818ad73d7419132366d5b2a",
+        "outputSchemaSha256": "533585ff1d54547a4fe548e1caed5b07992c072a821c15ccc5cc0ad5fa77866e",
+        "externalSchemaDigests": [],
+        "casesPath": null,
+        "casesSha256": null,
+        "state": "COMPILES",
+        "issues": [],
+        "samples": {
+          "cases": 0,
+          "inputsValid": 0,
+          "outputsPresent": 0,
+          "outputsValid": 0,
+          "missingOutputSamples": 0,
+          "outputSampleMismatches": [],
+          "issues": []
+        }
+      },
+      {
+        "source": "skills/work-process-map-source-candidate/process-mapping/SKILL.md",
+        "sourceSha256": "6ca9ba169be872d600546f6d905187bdb979bc4164f49d4888afdf6b21611da5",
+        "inputSchemaSha256": "03e992e57eaa5a0b7e6fc6eb33629c00998851f65d73f438bf3c98d7a0a4bece",
+        "outputSchemaSha256": "aed8688f1de8821a6710a29a8a44df3162efdd048210e0033b634da3064e7409",
+        "externalSchemaDigests": [],
+        "casesPath": null,
+        "casesSha256": null,
+        "state": "COMPILES",
+        "issues": [],
+        "samples": {
+          "cases": 0,
+          "inputsValid": 0,
+          "outputsPresent": 0,
+          "outputsValid": 0,
+          "missingOutputSamples": 0,
+          "outputSampleMismatches": [],
+          "issues": []
+        }
+      },
+      {
+        "source": "skills/work-product/process-mapping/SKILL.md",
+        "sourceSha256": "84c377e6cc85905378ed89769dd6b21c62cbb6ece53c7da6af9ef8dddaf95e0d",
+        "inputSchemaSha256": "ebac75029fe32785acb5d5db374410d68e9f724e7ab96da8948e8edde19f79eb",
+        "outputSchemaSha256": "75cc6122b69ec35b9ec944872b8f642c6fbd8cfa492c8cf7515bb70b07086dcc",
+        "externalSchemaDigests": [],
+        "casesPath": null,
+        "casesSha256": null,
+        "state": "INVALID_MACHINE_SCHEMA",
+        "issues": [
+          "inputSchema: strict mode: unknown keyword: \"summary\"",
+          "outputSchema: strict mode: unknown keyword: \"summary\""
+        ],
+        "samples": {
+          "cases": 0,
+          "inputsValid": 0,
+          "outputsPresent": 0,
+          "outputsValid": 0,
+          "missingOutputSamples": 0,
+          "outputSampleMismatches": [],
+          "issues": []
+        }
+      }
+    ]
+  }
+}

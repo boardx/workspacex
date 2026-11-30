@@ -1,6 +1,6 @@
 # Work Stack 运行效果测试与修复 Backlog
 
-当前执行目标与持续循环见[GOAL-64](#goal-64)，最新云端证据见 [R87](#r87)。早期320实体/60工程角色口径保留为历史记录，不代替原始64角色验收。
+当前执行目标与持续循环见[GOAL-64](#goal-64)，最新云端证据见 [R88](#r88)。早期320实体/60工程角色口径保留为历史记录，不代替原始64角色验收。
 
 关联：[Issue #4862](https://github.com/boardx/workspacex/issues/4862)。统一交付：[PR #4867](https://github.com/boardx/workspacex/pull/4867)。基线 `68e1146c3`。
 
@@ -1642,3 +1642,13 @@ R84 基线 `5bb4a6237`，冻结 `57367bfd15be0f3b1aa94585352b9fd9eb6b5874`。以
 - 下一批按 D007/W055 原合同完成可重用的精确版本来源证据和流程待补项，S018 完整图谱的契约、独立套件和正式准入保持开放。
 - S018 冻结 `60d614dd1`。分别运行 `pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash <证据目录>/runtime.sh` 与同命令的 `process-map.sh`，S011 与 S018 各 3/3、退出 0。普通成员通过 HTTP 试跑，真实调用包脚本、本地沙箱和隔离 PG/对象存储，以受控生成器提供脚本调用；两种结果均持久化并再次读取，其他成员 404，重复证据最终失败且无产物。全量扫描和两个门禁检查均退出 1。S011 初次打包因第一阶段范围不含该项失败，修正为包含原目录第二阶段，未更改评审状态或门。 [S018 日志](cloud-20261130/round87/map.log) · [测量回执](cloud-20261130/round87/map-measured.json) · [缺日志回执](cloud-20261130/round87/map-missing.json) · [S011 日志](cloud-20261130/round87/runtime.log) · [库存及字段差异](cloud-20261130/round87/schema-inventory.json)
 - 最终冻结上的 API TypeScript 检查 `pnpm --filter @repo/api typecheck` 退出 0；隔离服务已清理。
+
+<a id="r88"></a>
+
+## R88 · S018 绑定项目日志的未确认测绘
+
+- 基线 `775528adc`，冻结 `dc489d935`。新增不可变 **S018 3.0.0**（`work-process-map@0.2.0`），沿用原项目文件和产物读权限。普通成员提交现有试跑 API，仅可传项目、文件版本与摘要；事件和泳道来自服务端读取的合成上传日志。入队、执行前和沙箱返回后写产物前均重新核对；旧版 2.0.0 的文件及绑定不变。
+- 草案保存一个跨泳道交接的三节点两连线、证据 ID 与文件产物/版本/摘要、等待分位和缺日志问题。状态固定 `draft-unconfirmed`。该输出是单交接草案，待 W055 消费者接入并按原合同取得负责人确认后方可继续其正式流程。
+- 200 项扫描新增一个可编译版本，原 Skill 分母统计未变。至少一版编译 **38/200（19%）**；按所有版本 29 项可编译、56 含无效版、115 缺包。3.0.0 的 G0–G2 通过（无适用正式样本）；G3/G4 缺套件及匹配回执，G5 未进入比较。数字人开发 **64/64**、受控正向 **60/64**、正式 **0/64**，Skills 正式 **0/200**；未新增 Chat 验收。
+- `pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash <证据目录>/runtime.sh` 退出 0，Vitest 1/1。真实 API、隔离 PG/MinIO、本地脚本沙箱。测得 p50=20ms、p90=45ms，产物及试跑读回成功；缺日志时输出 unknown 和采集问题。项目外成员、摘要错和请求附事件均为 404。执行期间日志升版，被标记 `DEPENDENCY_UNAVAILABLE`，无试跑文件引用、无对象，旧版来源再次提交 404。沙箱调用 3 次，模型调用 0。 [运行回执](cloud-20261130/round88/runtime-receipt.json) · [运行日志](cloud-20261130/round88/runtime.log) · [库存](cloud-20261130/round88/schema-inventory.json) · [门禁](cloud-20261130/round88/gates.json)
+- 同冻结版复跑 R87 的 2.0.0 试跑脚本（`round87/process-map.sh`），3/3，退出 0。API TypeScript 与包重建 `--check` 均退出 0；全量 schema 扫描与 S018 正式门禁均退出 1。下一步为 W055 已有普通成员内部入口消费精确草案、读取时重验授权与来源、保持正式 H1 人工确认。 [旧版回归日志](cloud-20261130/round88/old-version-regression.log)

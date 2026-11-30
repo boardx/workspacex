@@ -1,0 +1,125 @@
+{
+  "versionId": "skill-version-dcb703b0-1554-4da6-b2e1-ea47c6d96cb3",
+  "asyncTaskId": "tr_735aec29-9c5e-43bd-a5d3-d7e09ebdbb9e",
+  "missingId": "tr_2adee5d9-e954-4f69-845e-7b40bcd3e201",
+  "staleId": "tr_b6151711-e86f-4ab4-a205-2fc0c7025fe7",
+  "methodDigest": "96f88f11d18eaabe4654345c5f7f8b510c8b791841a44754480426f761c4f7d4",
+  "output": {
+    "scope": "handoff-wait-preview",
+    "processKey": "packing",
+    "wait": {
+      "kind": "wait",
+      "lane": "packing",
+      "timing": {
+        "basis": "measured",
+        "p50Ms": 20,
+        "p90Ms": 45,
+        "evidenceIds": [
+          "event-0",
+          "event-1",
+          "event-2"
+        ],
+        "sampleCount": 3
+      }
+    },
+    "openQuestions": [],
+    "status": "draft-unconfirmed",
+    "source": {
+      "versionId": "32f4ce25-268c-4477-824c-e9019c1a0549",
+      "sha256": "abb6fa45787de69a8d5c875afec7d025655f4985f65163f0517054a09d606adc",
+      "artifactId": "34cd07c9-42e4-492d-9b2c-6679e9f9698a"
+    },
+    "nodes": [
+      {
+        "id": "queue-entry",
+        "kind": "handoff",
+        "lane": "intake"
+      },
+      {
+        "id": "queue-wait",
+        "kind": "wait",
+        "lane": "packing"
+      },
+      {
+        "id": "next-step",
+        "kind": "activity",
+        "lane": "packing"
+      }
+    ],
+    "edges": [
+      {
+        "from": "queue-entry",
+        "to": "queue-wait",
+        "kind": "handoff"
+      },
+      {
+        "from": "queue-wait",
+        "to": "next-step",
+        "kind": "sequence"
+      }
+    ]
+  },
+  "missingOutput": {
+    "scope": "handoff-wait-preview",
+    "processKey": "packing",
+    "wait": {
+      "kind": "wait",
+      "lane": "packing",
+      "timing": {
+        "basis": "unknown"
+      }
+    },
+    "openQuestions": [
+      "Collect paired queue-entry and next-step start timestamps."
+    ],
+    "status": "draft-unconfirmed",
+    "source": {
+      "versionId": "fca60fbd-bd7c-4130-8f83-7a418d758cae",
+      "sha256": "a5ca1db3b4ad292285c3534d76d690c9bba54c8e83b82167915aba40c9eaa7c2",
+      "artifactId": "34cd07c9-42e4-492d-9b2c-6679e9f9698a"
+    },
+    "nodes": [
+      {
+        "id": "queue-entry",
+        "kind": "handoff",
+        "lane": "intake"
+      },
+      {
+        "id": "queue-wait",
+        "kind": "wait",
+        "lane": "packing"
+      },
+      {
+        "id": "next-step",
+        "kind": "activity",
+        "lane": "packing"
+      }
+    ],
+    "edges": [
+      {
+        "from": "queue-entry",
+        "to": "queue-wait",
+        "kind": "handoff"
+      },
+      {
+        "from": "queue-wait",
+        "to": "next-step",
+        "kind": "sequence"
+      }
+    ]
+  },
+  "denied": {
+    "outsider": 404,
+    "digest": 404,
+    "callerEvents": 404
+  },
+  "sha256": "0686cd749471fe5443f401a8ad9abee17d4cce7fb11ea504be96075a8b339299",
+  "missingSha256": "cea71499df36aec96b72a3f8dce57e5f0ec1fecf533edf500e4c7754c742516a",
+  "stale": {
+    "status": "failed",
+    "code": "DEPENDENCY_UNAVAILABLE",
+    "artifacts": []
+  },
+  "sandboxCalls": 3,
+  "modelCalls": 0
+}
