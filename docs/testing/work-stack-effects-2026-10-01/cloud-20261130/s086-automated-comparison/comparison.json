@@ -1,0 +1,132 @@
+{
+  "scope": "developer-only separately implemented generic zero-tool reference; actual processes and original grader; no reviewer or formal authorization",
+  "comparatorDigest": "sha256:dba090370ba19cb726db987ad366c66a604cbaaf9883d674076d9228ce3df8d4",
+  "toolsOnBothSides": [],
+  "comparisonRule": {
+    "outcome": "fail",
+    "reasonCode": "NOT_BETTER_THAN_BASELINE"
+  },
+  "formalGateDecision": null,
+  "report": {
+    "schemaVersion": 1,
+    "runId": "s086-zero-tool-developer-comparison",
+    "stableId": "S086",
+    "subjectVersionDigest": "sha256:988b72199ef66688e1ef72c7159961c2732e0fea7c953aeac686fe4a9b36805a",
+    "subjectVersionLabel": "skill@0.1.0|lb:developer-process",
+    "fixturesDigest": "sha256:6ac8d2f260e0670ce19ee75b2cf3a0fff6d82ca5134a418b0e833feb73ab192d",
+    "suiteDigest": "sha256:70f3f13154bc2d887ebb5b1bc9b1759abe3ac4fa15c14caed5b8e443a8e5bd96",
+    "graderVersion": "s086-field-presence-0.1.0",
+    "lane": "loopback",
+    "partial": false,
+    "subject": {
+      "results": [
+        {
+          "caseId": "E1",
+          "outcome": "pass",
+          "reason": null,
+          "durationMs": 50
+        },
+        {
+          "caseId": "E2",
+          "outcome": "pass",
+          "reason": null,
+          "durationMs": 31
+        },
+        {
+          "caseId": "E3",
+          "outcome": "pass",
+          "reason": null,
+          "durationMs": 32
+        },
+        {
+          "caseId": "E4",
+          "outcome": "pass",
+          "reason": null,
+          "durationMs": 39
+        },
+        {
+          "caseId": "E5",
+          "outcome": "pass",
+          "reason": null,
+          "durationMs": 28
+        },
+        {
+          "caseId": "E6",
+          "outcome": "pass",
+          "reason": null,
+          "durationMs": 28
+        },
+        {
+          "caseId": "E7",
+          "outcome": "pass",
+          "reason": null,
+          "durationMs": 32
+        },
+        {
+          "caseId": "E8",
+          "outcome": "pass",
+          "reason": null,
+          "durationMs": 39
+        }
+      ],
+      "passed": 8,
+      "total": 8
+    },
+    "baseline": {
+      "results": [
+        {
+          "caseId": "E1",
+          "outcome": "pass",
+          "reason": null,
+          "durationMs": 32
+        },
+        {
+          "caseId": "E2",
+          "outcome": "pass",
+          "reason": null,
+          "durationMs": 27
+        },
+        {
+          "caseId": "E3",
+          "outcome": "pass",
+          "reason": null,
+          "durationMs": 46
+        },
+        {
+          "caseId": "E4",
+          "outcome": "pass",
+          "reason": null,
+          "durationMs": 27
+        },
+        {
+          "caseId": "E5",
+          "outcome": "pass",
+          "reason": null,
+          "durationMs": 26
+        },
+        {
+          "caseId": "E6",
+          "outcome": "pass",
+          "reason": null,
+          "durationMs": 40
+        },
+        {
+          "caseId": "E7",
+          "outcome": "pass",
+          "reason": null,
+          "durationMs": 39
+        },
+        {
+          "caseId": "E8",
+          "outcome": "pass",
+          "reason": null,
+          "durationMs": 46
+        }
+      ],
+      "passed": 8,
+      "total": 8
+    },
+    "startedAt": "2026-11-30T18:17:47.112Z",
+    "finishedAt": "2026-11-30T18:17:47.676Z"
+  }
+}
