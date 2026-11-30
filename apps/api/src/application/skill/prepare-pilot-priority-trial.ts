@@ -1,3 +1,6 @@
+import type { ObjectStore } from "../artifact/ports";
+import type { TrialRunRow } from "./trial-run-async-ports";
+import { readSourceBoundTrialDraft } from "./read-source-bound-trial-draft";
 import { isDeepStrictEqual } from "node:util";
 import type { PinnedSkillContent } from "../agent-run/ports";
 import { workSkillSourceContentDigest } from "../../domain/skill/work-skill-content-digest";
@@ -7,6 +10,8 @@ import type { OrgId } from "../../domain/org-id";
 import { computeContentHash, versionContentHash } from "../../domain/artifact/content-hash";
 import type { CurrentProjectSourceBytes } from "../work-content/project-source-reader";
 import { resolveSyntheticTrialActor, type SyntheticTrialProject } from "./synthetic-trial-project";
+
+export const PILOT_PRIORITY_DRAFT = "pilot-priority-draft.json";
 
 const coordinate = z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,79}$/);
 const source = z.object({ versionId: z.string().uuid(), sha256: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
@@ -44,7 +49,8 @@ export function pilotPriorityTrialScript(prepared: NonNullable<Awaited<ReturnTyp
     "const fs = require('node:fs'), path = require('node:path');",
     "const { plan } = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/plan.cjs'));",
     `const { input, binding } = JSON.parse(Buffer.from('${base64}', 'base64').toString('utf8'));`,
-    "fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'pilot-priority-draft.json'), JSON.stringify({ ...plan(input), binding }));",
+    `fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, "${PILOT_PRIORITY_DRAFT}"), JSON.stringify({ ...plan(input), binding }));`,
+    "console.log('Pilot prioritization draft requires human review.');",
   ].join("\n");
 }
 
@@ -56,11 +62,11 @@ export function isExactPilotPriorityCandidate(skill: PinnedSkillContent) {
     }))) === "718b88d6a36ee0e247d107af615ea38346bcb72e701000b68eaf937b35bf0006";
 }
 
-export function matchesPilotPriorityDraft(
+function readPilotPriorityDraft(
   prepared: NonNullable<Awaited<ReturnType<typeof preparePilotPriorityTrial>>>,
   files: readonly { name: string; contentBase64: string }[],
 ) {
-  if (files.length !== 1 || files[0]?.name !== "pilot-priority-draft.json") return false;
+  if (files.length !== 1 || files[0]?.name !== PILOT_PRIORITY_DRAFT) return null;
   try {
     const { input, binding } = prepared;
     const { binding: actualBinding, ...draft } = JSON.parse(
@@ -80,10 +86,29 @@ export function matchesPilotPriorityDraft(
     const ranked = eligible.map((candidate, index) => ({
       ...candidate, disposition: index < availableSlots ? "proposed-pilot" : "queued",
     }));
-    return isDeepStrictEqual(actualBinding, binding) && isDeepStrictEqual(PilotPriorityOutput.parse(draft), {
+    const parsed = PilotPriorityOutput.parse(draft);
+    return isDeepStrictEqual(actualBinding, binding) && isDeepStrictEqual(parsed, {
       availableSlots, ranked, held, humanDecisionRequired: true,
-    });
+    }) ? { ...parsed, binding } : null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+export function matchesPilotPriorityDraft(...args: Parameters<typeof readPilotPriorityDraft>) {
+  return readPilotPriorityDraft(...args) !== null;
+}
+
+export async function readSavedPilotPriorityDraft(
+  deps: { policy: SyntheticTrialProject | undefined; reader: CurrentProjectSourceBytes; objects: Pick<ObjectStore, "get"> },
+  actor: { orgId: OrgId; userId: string },
+  row: TrialRunRow,
+  pinned: PinnedSkillContent,
+) {
+  return readSourceBoundTrialDraft({
+    objects: deps.objects, actorId: actor.userId, row, pinned,
+    expectedName: PILOT_PRIORITY_DRAFT, isExactPackage: isExactPilotPriorityCandidate,
+    prepareCurrentInput: () => preparePilotPriorityTrial(deps.policy, deps.reader, actor, row.sampleInput),
+    validate: readPilotPriorityDraft,
+  });
 }

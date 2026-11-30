@@ -1,4 +1,4 @@
-import { isExactPilotPriorityCandidate, preparePilotPriorityTrial } from "../../application/skill/prepare-pilot-priority-trial";
+import { isExactPilotPriorityCandidate, PILOT_PRIORITY_DRAFT, preparePilotPriorityTrial, readSavedPilotPriorityDraft } from "../../application/skill/prepare-pilot-priority-trial";
 import { isExactPilotCountermetricCandidate, prepareBoundPilotCountermetricTrial } from "../../application/skill/prepare-pilot-countermetric-trial";
 import { prepareProposalQuoteTrial, targetsProposalQuoteTrial } from "../../application/skill/prepare-proposal-quote-trial";
 import { isS071SourceTrial, prepareBoundS071Trial } from "../../application/skill/prepare-s071-experiment-size-trial";
@@ -658,7 +658,8 @@ export class SkillTrialRunController {
       if (!draft) throw new NotFoundException();
       return C.operations.getTrialRun.out.parse(toResponse({ ...row, output: JSON.stringify(draft, null, 2) }));
     }
-    const readSourceBoundDraft = requestsDashboardVisualizationTrial(row.sampleInput) ? readSavedDashboardVisualizationDraft
+    const readSourceBoundDraft = row.artifacts.some(artifact => artifact.name === PILOT_PRIORITY_DRAFT) ? readSavedPilotPriorityDraft
+      : requestsDashboardVisualizationTrial(row.sampleInput) ? readSavedDashboardVisualizationDraft
       : requestsDataProfileTrial(row.sampleInput) ? readSavedDataProfileDraft : null;
     if (row.status === "succeeded" && readSourceBoundDraft) {
       const [pinned, ...extra] = await this.runs.readPinnedSkills(actor.orgId, [row.versionId]);
