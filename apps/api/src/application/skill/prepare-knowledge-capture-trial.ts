@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { KnowledgeCaptureCandidateInput, KnowledgeCaptureCandidateOutput, KnowledgeCaptureSourceRequest } from "@repo/contracts/knowledge-capture-candidate";
 import type { z } from "zod";
 import { computeContentHash, versionContentHash } from "../../domain/artifact/content-hash";
@@ -85,6 +86,19 @@ export function knowledgeCaptureTrialScript(input: z.infer<typeof KnowledgeCaptu
   ].join("\n");
 }
 
+const captureKinds = {
+  "en-US": new Map([
+    ["Decision", "decision"], ["Fact", "fact"], ["Definition", "definition"], ["Procedure", "procedure"],
+    ["Open question", "open-question"], ["Commitment", "commitment-pointer"], ["Opinion", "opinion"],
+  ]),
+  "zh-CN": new Map([
+    ["决定", "decision"], ["事实", "fact"], ["定义", "definition"], ["步骤", "procedure"],
+    ["待回答", "open-question"], ["承诺", "commitment-pointer"], ["意见", "opinion"],
+  ]),
+};
+
+const digestCapture = (identity: readonly string[]) => createHash("sha256").update(JSON.stringify(identity)).digest("hex");
+
 export function matchesKnowledgeCaptureDraft(
   input: z.infer<typeof KnowledgeCaptureCandidateInput>,
   files: readonly { name: string; contentBase64: string }[],
@@ -94,11 +108,44 @@ export function matchesKnowledgeCaptureDraft(
     const output = KnowledgeCaptureCandidateOutput.parse(JSON.parse(Buffer.from(files[0].contentBase64, "base64").toString("utf8")));
     if (!output.ok || output.generatedAt !== input.generatedAt || output.maxLayer !== input.source.sourceLayer ||
         output.records.length > input.maxRecords) return false;
-    const lines = input.source.content.split(/\r?\n/u);
-    return output.records.every(record =>
-      record.sourceId === input.source.sourceId && record.sourceVersionId === input.source.sourceVersionId &&
-      record.proposedLayer === input.source.sourceLayer && record.observedAt === input.source.observedAt &&
-      record.evidence.every(({ quote, anchor }) => lines[Number(anchor.slice(1)) - 1]?.includes(quote)));
+    const { source } = input;
+    if (output.proposalId !== digestCapture([source.sourceId, source.sourceVersionId, source.sha256])) return false;
+    const lines = source.content.split(/\r?\n/u);
+    const ids = new Set<string>();
+    const usedAnchors = new Set<string>();
+    const gaps = new Map<string, string>();
+    const blockers = new Set<string>();
+    for (const record of output.records) {
+      const { anchor, quote } = record.evidence[0]!;
+      const expectedQuote = lines[Number(anchor.slice(1)) - 1]?.trim();
+      const match = /^([^:：]{1,20})\s*[:：]\s*(.\S|\S)(.*)$/u.exec(quote);
+      if (record.sourceId !== source.sourceId || record.sourceVersionId !== source.sourceVersionId ||
+          record.proposedLayer !== source.sourceLayer || record.observedAt !== source.observedAt ||
+          record.validFrom !== source.observedAt || quote !== expectedQuote || !match ||
+          captureKinds[input.locale].get(match[1]!.trim()) !== record.captureKind ||
+          quote.slice(quote.search(/[:：]/u) + 1).trim() !== record.statement ||
+          record.recordId !== digestCapture([source.sourceId, source.sourceVersionId, anchor]) || ids.has(record.recordId)) return false;
+      ids.add(record.recordId);
+      usedAnchors.add(anchor);
+      if (record.captureKind === "open-question") gaps.set(anchor, record.statement);
+      else if (record.captureKind !== "commitment-pointer") blockers.add(record.recordId);
+    }
+    for (const dropped of output.dropped) {
+      if (!/^L[1-9][0-9]*$/u.test(dropped.unitRef) || usedAnchors.has(dropped.unitRef)) return false;
+      const quote = lines[Number(dropped.unitRef.slice(1)) - 1]?.trim();
+      if (!quote) return false;
+      const match = /^([^:：]{1,20})\s*[:：]\s*(.\S|\S)(.*)$/u.exec(quote);
+      const kind = match && captureKinds[input.locale].get(match[1]!.trim());
+      const reason = !kind || quote.length > 280 ? "no-verbatim-support" : kind === "opinion" ? "opinion-only" : null;
+      if (dropped.reason !== reason) return false;
+      usedAnchors.add(dropped.unitRef);
+    }
+    if (output.gaps.length !== gaps.size || output.blockers.length !== blockers.size) return false;
+    for (const gap of output.gaps) {
+      if (gap.askedIn.sourceId !== source.sourceId || gaps.get(gap.askedIn.anchor) !== gap.question) return false;
+      gaps.delete(gap.askedIn.anchor);
+    }
+    return output.blockers.every(blocker => blocker.detail === "This candidate never writes knowledge." && blockers.delete(blocker.recordId));
   } catch {
     return false;
   }
