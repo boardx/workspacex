@@ -1,0 +1,339 @@
+{
+  "sourceSHA": "c0e1b61a73b81d78db7a0e3fc5c2aded438db2ca",
+  "groups": {
+    "unsupported-summary-annotation": {
+      "versionCount": 62,
+      "idCount": 56,
+      "versions": [
+        {
+          "id": "S005",
+          "source": "skills/work-sales/meeting-prep/SKILL.md"
+        },
+        {
+          "id": "S006",
+          "source": "skills/work-product/meeting-summary/SKILL.md"
+        },
+        {
+          "id": "S007",
+          "source": "skills/work-product/status-update/SKILL.md"
+        },
+        {
+          "id": "S008",
+          "source": "skills/work-product/competitive-analysis/SKILL.md"
+        },
+        {
+          "id": "S009",
+          "source": "skills/work-product/customer-research/SKILL.md"
+        },
+        {
+          "id": "S009",
+          "source": "skills/work-sales/customer-research/SKILL.md"
+        },
+        {
+          "id": "S010",
+          "source": "skills/work-research/risk-assessment/SKILL.md"
+        },
+        {
+          "id": "S010",
+          "source": "skills/work-sales/risk-assessment/SKILL.md"
+        },
+        {
+          "id": "S012",
+          "source": "skills/work-research/decision-brief/SKILL.md"
+        },
+        {
+          "id": "S016",
+          "source": "skills/work-research/knowledge-capture/SKILL.md"
+        },
+        {
+          "id": "S017",
+          "source": "skills/work-product/task-extraction/SKILL.md"
+        },
+        {
+          "id": "S017",
+          "source": "skills/work-research/task-extraction/SKILL.md"
+        },
+        {
+          "id": "S018",
+          "source": "skills/work-product/process-mapping/SKILL.md"
+        },
+        {
+          "id": "S020",
+          "source": "skills/work-research/executive-briefing/SKILL.md"
+        },
+        {
+          "id": "S021",
+          "source": "skills/work-sales/customer-intelligence/SKILL.md"
+        },
+        {
+          "id": "S022",
+          "source": "skills/work-sales/account-tiering/SKILL.md"
+        },
+        {
+          "id": "S023",
+          "source": "skills/work-sales/account-planning/SKILL.md"
+        },
+        {
+          "id": "S024",
+          "source": "skills/work-sales/prospecting/SKILL.md"
+        },
+        {
+          "id": "S025",
+          "source": "skills/work-sales/lead-triage/SKILL.md"
+        },
+        {
+          "id": "S026",
+          "source": "skills/work-sales/outreach/SKILL.md"
+        },
+        {
+          "id": "S028",
+          "source": "skills/work-sales/sales-call-summary/SKILL.md"
+        },
+        {
+          "id": "S029",
+          "source": "skills/work-sales/opportunity-update/SKILL.md"
+        },
+        {
+          "id": "S030",
+          "source": "skills/work-sales/pipeline-review/SKILL.md"
+        },
+        {
+          "id": "S031",
+          "source": "skills/work-sales/forecasting/SKILL.md"
+        },
+        {
+          "id": "S032",
+          "source": "skills/work-sales/close-plan/SKILL.md"
+        },
+        {
+          "id": "S033",
+          "source": "skills/work-sales/renewal-radar/SKILL.md"
+        },
+        {
+          "id": "S034",
+          "source": "skills/work-sales/crm-hygiene/SKILL.md"
+        },
+        {
+          "id": "S035",
+          "source": "skills/work-sales/customer-health/SKILL.md"
+        },
+        {
+          "id": "S036",
+          "source": "skills/work-sales/proposal-builder/SKILL.md"
+        },
+        {
+          "id": "S061",
+          "source": "skills/work-product/product-discovery/SKILL.md"
+        },
+        {
+          "id": "S062",
+          "source": "skills/work-product/user-interview-planning/SKILL.md"
+        },
+        {
+          "id": "S063",
+          "source": "skills/work-product/research-synthesis/SKILL.md"
+        },
+        {
+          "id": "S063",
+          "source": "skills/work-research/research-synthesis/SKILL.md"
+        },
+        {
+          "id": "S064",
+          "source": "skills/work-product/problem-framing/SKILL.md"
+        },
+        {
+          "id": "S065",
+          "source": "skills/work-product/opportunity-mapping/SKILL.md"
+        },
+        {
+          "id": "S066",
+          "source": "skills/work-product/product-brainstorming/SKILL.md"
+        },
+        {
+          "id": "S067",
+          "source": "skills/work-product/prd-spec-writing/SKILL.md"
+        },
+        {
+          "id": "S068",
+          "source": "skills/work-product/prioritization/SKILL.md"
+        },
+        {
+          "id": "S069",
+          "source": "skills/work-product/roadmap-planning/SKILL.md"
+        },
+        {
+          "id": "S070",
+          "source": "skills/work-product/sprint-planning/SKILL.md"
+        },
+        {
+          "id": "S071",
+          "source": "skills/work-product/experiment-design/SKILL.md"
+        },
+        {
+          "id": "S072",
+          "source": "skills/work-product/metrics-review/SKILL.md"
+        },
+        {
+          "id": "S073",
+          "source": "skills/work-product/product-launch/SKILL.md"
+        },
+        {
+          "id": "S074",
+          "source": "skills/work-product/user-activation/SKILL.md"
+        },
+        {
+          "id": "S075",
+          "source": "skills/work-product/design-critique/SKILL.md"
+        },
+        {
+          "id": "S076",
+          "source": "skills/work-product/design-handoff/SKILL.md"
+        },
+        {
+          "id": "S142",
+          "source": "skills/work-product/work-item-management/SKILL.md"
+        },
+        {
+          "id": "S155",
+          "source": "skills/work-product/business-review/SKILL.md"
+        },
+        {
+          "id": "S157",
+          "source": "skills/work-product/data-exploration/SKILL.md"
+        },
+        {
+          "id": "S157",
+          "source": "skills/work-research/data-exploration/SKILL.md"
+        },
+        {
+          "id": "S158",
+          "source": "skills/work-research/data-validation/SKILL.md"
+        },
+        {
+          "id": "S160",
+          "source": "skills/work-research/sql-query/SKILL.md"
+        },
+        {
+          "id": "S161",
+          "source": "skills/work-product/statistical-analysis/SKILL.md"
+        },
+        {
+          "id": "S161",
+          "source": "skills/work-research/statistical-analysis/SKILL.md"
+        },
+        {
+          "id": "S162",
+          "source": "skills/work-product/kpi-design/SKILL.md"
+        },
+        {
+          "id": "S164",
+          "source": "skills/work-research/data-visualization-report/SKILL.md"
+        },
+        {
+          "id": "S167",
+          "source": "skills/work-research/market-sizing/SKILL.md"
+        },
+        {
+          "id": "S168",
+          "source": "skills/work-research/trend-analysis/SKILL.md"
+        },
+        {
+          "id": "S169",
+          "source": "skills/work-research/knowledge-synthesis-review/SKILL.md"
+        },
+        {
+          "id": "S170",
+          "source": "skills/work-research/scientific-research-planning/SKILL.md"
+        },
+        {
+          "id": "S171",
+          "source": "skills/work-research/evidence-review/SKILL.md"
+        },
+        {
+          "id": "S172",
+          "source": "skills/work-research/data-storytelling/SKILL.md"
+        }
+      ]
+    },
+    "unregistered-date-format": {
+      "versionCount": 14,
+      "idCount": 14,
+      "versions": [
+        {
+          "id": "S008",
+          "source": "skills/work-competitive-analysis-candidate/competitive-analysis/SKILL.md"
+        },
+        {
+          "id": "S094",
+          "source": "skills/work-investment-thesis-candidate/investment-thesis/SKILL.md"
+        },
+        {
+          "id": "S107",
+          "source": "skills/work-legal-research-candidate/legal-research/SKILL.md"
+        },
+        {
+          "id": "S108",
+          "source": "skills/work-regulatory-monitoring-candidate/regulatory-monitoring/SKILL.md"
+        },
+        {
+          "id": "S109",
+          "source": "skills/work-regulatory-gap-analysis-candidate/regulatory-gap-analysis/SKILL.md"
+        },
+        {
+          "id": "S110",
+          "source": "skills/work-policy-monitoring-candidate/policy-monitoring/SKILL.md"
+        },
+        {
+          "id": "S113",
+          "source": "skills/work-matter-management-candidate/matter-management/SKILL.md"
+        },
+        {
+          "id": "S114",
+          "source": "skills/work-matter-intake-candidate/matter-intake/SKILL.md"
+        },
+        {
+          "id": "S115",
+          "source": "skills/work-matter-update-candidate/matter-update/SKILL.md"
+        },
+        {
+          "id": "S116",
+          "source": "skills/work-renewal-tracking-candidate/renewal-tracking/SKILL.md"
+        },
+        {
+          "id": "S119",
+          "source": "skills/work-legal-chronology-candidate/legal-chronology/SKILL.md"
+        },
+        {
+          "id": "S197",
+          "source": "skills/work-decision-log-review-candidate/decision-logging/SKILL.md"
+        },
+        {
+          "id": "S198",
+          "source": "skills/work-okr-alignment-candidate/okr-alignment/SKILL.md"
+        },
+        {
+          "id": "S199",
+          "source": "skills/work-business-model-candidate/business-model-analysis/SKILL.md"
+        }
+      ]
+    },
+    "invalid-empty-items-tuple": {
+      "versionCount": 3,
+      "idCount": 3,
+      "versions": [
+        {
+          "id": "S016",
+          "source": "skills/work-knowledge-capture-candidate/knowledge-capture/SKILL.md"
+        },
+        {
+          "id": "S020",
+          "source": "skills/work-executive-briefing-candidate/executive-briefing/SKILL.md"
+        },
+        {
+          "id": "S165",
+          "source": "skills/work-data-context-candidate/data-context-extraction/SKILL.md"
+        }
+      ]
+    }
+  }
+}

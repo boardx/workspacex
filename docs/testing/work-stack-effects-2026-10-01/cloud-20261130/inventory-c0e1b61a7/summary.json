@@ -1,0 +1,57 @@
+{
+  "sourceSHA": "c0e1b61a73b81d78db7a0e3fc5c2aded438db2ca",
+  "denominator": 200,
+  "runtimeUnique": 199,
+  "runtimeFiles": 287,
+  "suitePresent": 32,
+  "entityStates": {
+    "COMPILES": 129,
+    "INVALID_MACHINE_SCHEMA": 70,
+    "MISSING_RUNTIME_PACKAGE": 1
+  },
+  "atLeastOneCompiles": 165,
+  "versionStates": {
+    "COMPILES": 208,
+    "INVALID_MACHINE_SCHEMA": 79
+  },
+  "missingIds": [
+    "S180"
+  ],
+  "noCompilingVersionIds": [
+    "S008",
+    "S009",
+    "S016",
+    "S020",
+    "S021",
+    "S022",
+    "S023",
+    "S024",
+    "S025",
+    "S026",
+    "S031",
+    "S032",
+    "S033",
+    "S034",
+    "S035",
+    "S036",
+    "S062",
+    "S066",
+    "S071",
+    "S072",
+    "S075",
+    "S094",
+    "S107",
+    "S108",
+    "S109",
+    "S110",
+    "S113",
+    "S114",
+    "S115",
+    "S116",
+    "S119",
+    "S157",
+    "S165",
+    "S170"
+  ],
+  "quality": "BLOCKED: compilation is not subject execution or model quality evidence"
+}
