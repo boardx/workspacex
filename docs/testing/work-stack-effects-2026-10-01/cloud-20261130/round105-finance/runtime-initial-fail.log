@@ -1,0 +1,64 @@
+[stack-admission] load1=4.56 cores=5 perCore=0.91 running=1/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx35ie34-f7cd5f51-a1299187a24a db=wsx_a1299187a24a4fd2c44e compose=wsx-a1299187a24a4fd2c44e pg=20007 redis=21007 api=24007 web=25007 sandbox=26007 model=27007 deep-agent=28007 asr=29007 vision=30007 loopback-sandbox=31007 mail=19007
+ Network wsx-a1299187a24a4fd2c44e_default  Creating
+ Network wsx-a1299187a24a4fd2c44e_default  Created
+ Container wsx-a1299187a24a4fd2c44e-redis-1  Creating
+ Container wsx-a1299187a24a4fd2c44e-postgres-1  Creating
+ Container wsx-a1299187a24a4fd2c44e-minio-1  Creating
+ Container wsx-a1299187a24a4fd2c44e-redis-1  Created
+ Container wsx-a1299187a24a4fd2c44e-minio-1  Created
+ Container wsx-a1299187a24a4fd2c44e-postgres-1  Created
+ Container wsx-a1299187a24a4fd2c44e-redis-1  Starting
+ Container wsx-a1299187a24a4fd2c44e-postgres-1  Starting
+ Container wsx-a1299187a24a4fd2c44e-minio-1  Starting
+ Container wsx-a1299187a24a4fd2c44e-redis-1  Started
+ Container wsx-a1299187a24a4fd2c44e-postgres-1  Started
+ Container wsx-a1299187a24a4fd2c44e-minio-1  Started
+ Container wsx-a1299187a24a4fd2c44e-postgres-1  Waiting
+ Container wsx-a1299187a24a4fd2c44e-minio-1  Waiting
+ Container wsx-a1299187a24a4fd2c44e-redis-1  Waiting
+ Container wsx-a1299187a24a4fd2c44e-redis-1  Healthy
+ Container wsx-a1299187a24a4fd2c44e-minio-1  Healthy
+ Container wsx-a1299187a24a4fd2c44e-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_a1299187a24a4fd2c44e capacity=100 current=6 required=32
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+ ❯ tests/files/s158-finance-ledger-candidate.test.ts (1 test | 1 failed) 70338ms
+   × runs imported immutable code on authorized frozen sources without modifying source bytes 4091ms
+     → expected null not to be null
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/files/s158-finance-ledger-candidate.test.ts > runs imported immutable code on authorized frozen sources without modifying source bytes
+AssertionError: expected null not to be null
+ ❯ tests/files/s158-finance-ledger-candidate.test.ts:71:24
+     69|   const prepare = (input: unknown, user = actor) => prepareFinanceLedg…
+     70|   const prepared = await prepare(request);
+     71|   expect(prepared).not.toBeNull();
+       |                        ^
+     72|   const execute = async (input: z.infer<typeof FinanceLedgerInput>) =>…
+     73|     const payload = Buffer.from(JSON.stringify(input)).toString("base6…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  10:54:57
+   Duration  77.60s (transform 22.95s, setup 27ms, collect 5.56s, tests 70.34s, environment 0ms, prepare 92ms)
+
+[db-isolation] db=wsx_a1299187a24a4fd2c44e peak_connections=7
+undefined
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: vitest run tests/files/s158-finance-ledger-candidate.test.ts
+[timing] bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round105-finance/runtime.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：1m33s
+  清理：3s
+  总计：1m36s

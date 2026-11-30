@@ -1,0 +1,57 @@
+[stack-admission] load1=5.53 cores=5 perCore=1.11 running=2/2
+[stack-admission] 排队中：已有 2 个隔离栈在跑（上限 2）。已等 0s，5s 后重试。（这不是卡死，也不是你的代码有问题）
+[stack-admission] 排队中：已有 2 个隔离栈在跑（上限 2）。已等 5s，5s 后重试。（这不是卡死，也不是你的代码有问题）
+[stack-admission] 排队中：已有 2 个隔离栈在跑（上限 2）。已等 10s，5s 后重试。（这不是卡死，也不是你的代码有问题）
+[stack-admission] 排队中：已有 2 个隔离栈在跑（上限 2）。已等 15s，5s 后重试。（这不是卡死，也不是你的代码有问题）
+[stack-admission] 排队中：已有 2 个隔离栈在跑（上限 2）。已等 20s，5s 后重试。（这不是卡死，也不是你的代码有问题）
+[stack-admission] 排队中：已有 2 个隔离栈在跑（上限 2）。已等 25s，5s 后重试。（这不是卡死，也不是你的代码有问题）
+[stack-admission] 排队中：已有 2 个隔离栈在跑（上限 2）。已等 30s，5s 后重试。（这不是卡死，也不是你的代码有问题）
+[stack-admission] 排队中：已有 2 个隔离栈在跑（上限 2）。已等 35s，5s 后重试。（这不是卡死，也不是你的代码有问题）
+[stack-admission] 排队中：已有 2 个隔离栈在跑（上限 2）。已等 40s，5s 后重试。（这不是卡死，也不是你的代码有问题）
+[stack-admission] 排队中：已有 2 个隔离栈在跑（上限 2）。已等 45s，5s 后重试。（这不是卡死，也不是你的代码有问题）
+[stack-admission] 排队中：已有 2 个隔离栈在跑（上限 2）。已等 50s，5s 后重试。（这不是卡死，也不是你的代码有问题）
+[stack-admission] 排到了，等了 55s
+[test-isolation] id=run-mx35l24n-98b22752-f32c4d5610cf db=wsx_f32c4d5610cf55fb85f0 compose=wsx-f32c4d5610cf55fb85f0 pg=20870 redis=21870 api=24870 web=25870 sandbox=26870 model=27870 deep-agent=28870 asr=29870 vision=30870 loopback-sandbox=31870 mail=19870
+ Network wsx-f32c4d5610cf55fb85f0_default  Creating
+ Network wsx-f32c4d5610cf55fb85f0_default  Created
+ Container wsx-f32c4d5610cf55fb85f0-redis-1  Creating
+ Container wsx-f32c4d5610cf55fb85f0-postgres-1  Creating
+ Container wsx-f32c4d5610cf55fb85f0-minio-1  Creating
+ Container wsx-f32c4d5610cf55fb85f0-minio-1  Created
+ Container wsx-f32c4d5610cf55fb85f0-redis-1  Created
+ Container wsx-f32c4d5610cf55fb85f0-postgres-1  Created
+ Container wsx-f32c4d5610cf55fb85f0-minio-1  Starting
+ Container wsx-f32c4d5610cf55fb85f0-redis-1  Starting
+ Container wsx-f32c4d5610cf55fb85f0-postgres-1  Starting
+ Container wsx-f32c4d5610cf55fb85f0-postgres-1  Started
+ Container wsx-f32c4d5610cf55fb85f0-minio-1  Started
+ Container wsx-f32c4d5610cf55fb85f0-redis-1  Started
+ Container wsx-f32c4d5610cf55fb85f0-redis-1  Waiting
+ Container wsx-f32c4d5610cf55fb85f0-postgres-1  Waiting
+ Container wsx-f32c4d5610cf55fb85f0-minio-1  Waiting
+ Container wsx-f32c4d5610cf55fb85f0-redis-1  Healthy
+ Container wsx-f32c4d5610cf55fb85f0-minio-1  Healthy
+ Container wsx-f32c4d5610cf55fb85f0-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_f32c4d5610cf55fb85f0 capacity=100 current=6 required=32
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+ ✓ tests/files/s158-finance-ledger-candidate.test.ts (1 test) 52494ms
+   ✓ runs imported immutable code on authorized frozen sources without modifying source bytes 2353ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  10:57:50
+   Duration  57.13s (transform 19.21s, setup 14ms, collect 2.83s, tests 52.49s, environment 0ms, prepare 65ms)
+
+[db-isolation] db=wsx_f32c4d5610cf55fb85f0 peak_connections=7
+[timing] bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round105-finance/runtime.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：55s
+  命令执行：1m7s
+  清理：1s
+  总计：2m3s

@@ -1,6 +1,6 @@
-import { createHash } from "node:crypto";
 import { FinanceLedgerInput, FinanceLedgerSourceFile, FinanceLedgerTrialRequest } from "@repo/contracts/data-validation-finance";
 import type { z } from "zod";
+import { computeContentHash, versionContentHash } from "../../domain/artifact/content-hash";
 import type { OrgId } from "../../domain/org-id";
 import { workSkillSourceContentDigest } from "../../domain/skill/work-skill-content-digest";
 import type { PinnedSkillContent } from "../agent-run/ports";
@@ -28,8 +28,8 @@ export async function prepareFinanceLedgerTrial(
         versionId: ref.versionId,
         expectedSha256: ref.sha256,
       });
-      if (bytes.length > 1048576 || metadata.versionId !== ref.versionId || metadata.contentHash !== ref.sha256 ||
-          createHash("sha256").update(bytes).digest("hex") !== ref.sha256) return null;
+      if (bytes.length > 262144 || metadata.versionId !== ref.versionId || metadata.contentHash !== ref.sha256 ||
+          versionContentHash([computeContentHash(bytes)]) !== ref.sha256) return null;
       const file = FinanceLedgerSourceFile.parse(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)));
       return { file, ref: { ...ref, artifactId: metadata.artifactId } };
     };
