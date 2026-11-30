@@ -1,0 +1,45 @@
+{
+  "versionId": "skill-version-0adee1b8-973f-4d63-8403-9d6d1c674a1c",
+  "trialId": "tr_b4b776e7-35a6-4ccd-973b-e09ad5fc5445",
+  "output": {
+    "scope": "exact-key-reconciliation",
+    "currency": "USD",
+    "rows": [
+      {
+        "key": "a",
+        "status": "mismatch",
+        "deltaMinorUnits": 2,
+        "ledgerEvidence": "ledger-a",
+        "statementEvidence": "statement-a"
+      }
+    ],
+    "requiresReview": true,
+    "sources": {
+      "projectId": "p-r102-audit-db8b6e13-5f24-48af-858f-d76efebfa22a",
+      "ledger": {
+        "versionId": "069fe5ec-8cda-40a9-b171-081a7c058ea3",
+        "sha256": "9ad3406c73b1d566bc0d5071c069753716db484fe1073cd18857e0afc403275d",
+        "artifactId": "3ae76605-35b5-4ee8-bbf0-d00cbe8628ec"
+      },
+      "statement": {
+        "versionId": "4c23a48b-0f35-4659-9f8d-c19aead4ef21",
+        "sha256": "de3683796a77ee88221a774daf190172e0339730aa6929cafdb9d3d1d7ea66dd",
+        "artifactId": "0721009b-93bc-4aa9-9b68-3e3ba5f68045"
+      }
+    }
+  },
+  "denied": {
+    "outsider": 404,
+    "project": 404,
+    "digest": 404
+  },
+  "sha256": "c99b57b85c5a8a9ebda367c52df811439ac3e2c3fc2a92ab41f36381e3d91699",
+  "stale": {
+    "id": "tr_f93c49e4-a200-4cc6-93b3-fc5ef701d58c",
+    "status": "failed",
+    "code": "DEPENDENCY_UNAVAILABLE",
+    "artifacts": []
+  },
+  "sandboxCalls": 2,
+  "modelCalls": 0
+}

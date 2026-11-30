@@ -1,0 +1,43 @@
+{
+  "versionId": "skill-version-cc41b12d-13f3-4a12-b8b6-ad98c4cec4a7",
+  "trialId": "tr_6f4836cf-f574-4061-80d2-df33ba6dc45c",
+  "output": {
+    "scope": "linear-sum-audit",
+    "checks": [
+      {
+        "cellId": "y",
+        "status": "formula-mismatch",
+        "expected": 8,
+        "reported": 10,
+        "formulaEvidence": "sheet-y",
+        "inputEvidence": [
+          "sheet-x"
+        ],
+        "unknownTerms": []
+      }
+    ],
+    "requiresReview": true,
+    "sources": {
+      "projectId": "p-r102-audit-db8b6e13-5f24-48af-858f-d76efebfa22a",
+      "model": {
+        "versionId": "d9fce353-565d-48bd-864f-fdea76bd817a",
+        "sha256": "3dd83a36a4ba390b924f4f7492c39cdb6fc4735a5271542274f7eaf4eb10ca85",
+        "artifactId": "8acb362a-6251-4316-9049-83db41bba200"
+      }
+    }
+  },
+  "denied": {
+    "outsider": 404,
+    "project": 404,
+    "digest": 404
+  },
+  "sha256": "8fa6e251f431cef631d71558d4c374614108d83b4e7182c565047e9fe15a463d",
+  "stale": {
+    "id": "tr_3342ef49-1e57-40fc-adf7-5a14d76aa811",
+    "status": "failed",
+    "code": "DEPENDENCY_UNAVAILABLE",
+    "artifacts": []
+  },
+  "sandboxCalls": 2,
+  "modelCalls": 0
+}

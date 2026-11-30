@@ -1,0 +1,109 @@
+{
+  "sourceSHA": "870846b17be6110ff9277bb833d2eabb9fffa388",
+  "denominator": 200,
+  "runtimeUnique": 88,
+  "runtimeFiles": 118,
+  "schemaCompiles": 32,
+  "states": {
+    "MISSING_RUNTIME_PACKAGE": 112,
+    "COMPILES": 32,
+    "INVALID_MACHINE_SCHEMA": 56
+  },
+  "atLeastOneCompilingSource": 44,
+  "selectedRows": [
+    {
+      "stableId": "S083",
+      "state": "COMPILES",
+      "suitePresent": false,
+      "sources": [
+        {
+          "source": "skills/work-audit-checks-candidate/reconciliation/SKILL.md",
+          "sourceSha256": "988012b1b75673aa2e75859502e6048d2732214c2fc61ff780323272ce172b86",
+          "inputSchemaSha256": "9bfa32f95c71a1c3b96e479ad1d7f43fcbca3f0f1e52284715ddd3cf5be6aa75",
+          "outputSchemaSha256": "9bf07e13b32a354231c20edc397b671ca7a76b34b45d005daf59c87b09a82d16",
+          "externalSchemaDigests": [],
+          "casesPath": null,
+          "casesSha256": null,
+          "state": "COMPILES",
+          "issues": [],
+          "samples": {
+            "cases": 0,
+            "inputsValid": 0,
+            "outputsPresent": 0,
+            "outputsValid": 0,
+            "missingOutputSamples": 0,
+            "outputSampleMismatches": [],
+            "issues": []
+          }
+        },
+        {
+          "source": "skills/work-audit-checks-source-candidate/reconciliation/SKILL.md",
+          "sourceSha256": "0e411dbc162f1751d161d4514da40522c5fa2353e78cfd476fd68bda516f423e",
+          "inputSchemaSha256": "ffd5123de451f4140ac7fa20dfb5ef4afd6255d9a81efaea560bf4c7031bccc5",
+          "outputSchemaSha256": "c61b2f3d2a0af6d1b7f4bcb665604140ffd045598439d7ac524a009b3433b4d0",
+          "externalSchemaDigests": [],
+          "casesPath": null,
+          "casesSha256": null,
+          "state": "COMPILES",
+          "issues": [],
+          "samples": {
+            "cases": 0,
+            "inputsValid": 0,
+            "outputsPresent": 0,
+            "outputsValid": 0,
+            "missingOutputSamples": 0,
+            "outputSampleMismatches": [],
+            "issues": []
+          }
+        }
+      ]
+    },
+    {
+      "stableId": "S090",
+      "state": "COMPILES",
+      "suitePresent": false,
+      "sources": [
+        {
+          "source": "skills/work-audit-checks-candidate/model-audit/SKILL.md",
+          "sourceSha256": "a236e8ee624f2b9c5c21b64662132b462f5d06c46d5508fb88a9b10c8b8368cc",
+          "inputSchemaSha256": "62608dd68cc3a93a295b2261e7930bb1b8b74430445e82bbff9ecbffb2a069ae",
+          "outputSchemaSha256": "d29e70569be2aede7a4a1869b5efe1337df3c6929d0ec5e9378010c667bacd46",
+          "externalSchemaDigests": [],
+          "casesPath": null,
+          "casesSha256": null,
+          "state": "COMPILES",
+          "issues": [],
+          "samples": {
+            "cases": 0,
+            "inputsValid": 0,
+            "outputsPresent": 0,
+            "outputsValid": 0,
+            "missingOutputSamples": 0,
+            "outputSampleMismatches": [],
+            "issues": []
+          }
+        },
+        {
+          "source": "skills/work-audit-checks-source-candidate/model-audit/SKILL.md",
+          "sourceSha256": "b1a0406ba41adf3f7adc0dc7959ea9cfda72af4aaf8e2ac967f4fdb3568344fd",
+          "inputSchemaSha256": "534cc6c0e9a8e6ac852ca75d7fe3593ce7c67311bbf0a93a7ca5292bd8032d55",
+          "outputSchemaSha256": "f801b31bb135b1bedb000e64d2a7ea5305a569b6b344485845bbe5d1574878ae",
+          "externalSchemaDigests": [],
+          "casesPath": null,
+          "casesSha256": null,
+          "state": "COMPILES",
+          "issues": [],
+          "samples": {
+            "cases": 0,
+            "inputsValid": 0,
+            "outputsPresent": 0,
+            "outputsValid": 0,
+            "missingOutputSamples": 0,
+            "outputSampleMismatches": [],
+            "issues": []
+          }
+        }
+      ]
+    }
+  ]
+}

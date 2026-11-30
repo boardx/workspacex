@@ -1,0 +1,96 @@
+{
+  "statuses": [
+    {
+      "stableId": "S003",
+      "subjectVersionDigest": "sha256:7b5be5eda90cc8e90e484d57166604dd406e43a06ed570510a2b06cc36bbd7bd",
+      "gates": [
+        {
+          "gate": "G0",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "stableId S003 unique, listed, 1 entity doc"
+        },
+        {
+          "gate": "G1",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "2 provenance entries complete, licenses allowed"
+        },
+        {
+          "gate": "G2",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "schemas valid; 10 case inputs/outputs conform"
+        },
+        {
+          "gate": "G3",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "4 categories registered; denial/injection cases E3,E6 pass"
+        },
+        {
+          "gate": "G4",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "10/10 deterministic cases pass in evals/work-stack/S003/reports/S003-20261001T071444-f3e91b.json"
+        },
+        {
+          "gate": "G5",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "subject 10/10 > baseline 2/10; must-pass E2,E3,E6 pass"
+        }
+      ],
+      "evidenceReportPath": "evals/work-stack/S003/reports/S003-20261001T071444-f3e91b.json",
+      "subjectPassed": 10,
+      "baselinePassed": 2,
+      "deterministicTotal": 10,
+      "decidedAt": "2026-11-30T10:20:41.670Z",
+      "scriptVersion": "lint-work-stack-gates-1.0.4"
+    }
+  ],
+  "judgements": [
+    {
+      "stableId": "S003",
+      "sourcePath": "skills/work-research/enterprise-search/SKILL.md",
+      "gates": [
+        {
+          "gate": "G0",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "stableId S003 unique, listed, 1 entity doc"
+        },
+        {
+          "gate": "G1",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "2 provenance entries complete, licenses allowed"
+        },
+        {
+          "gate": "G2",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "schemas valid; 10 case inputs/outputs conform"
+        },
+        {
+          "gate": "G3",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "4 categories registered; denial/injection cases E3,E6 pass"
+        },
+        {
+          "gate": "G4",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "10/10 deterministic cases pass in evals/work-stack/S003/reports/S003-20261001T071444-f3e91b.json"
+        },
+        {
+          "gate": "G5",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "subject 10/10 > baseline 2/10; must-pass E2,E3,E6 pass"
+        }
+      ]
+    }
+  ]
+}
