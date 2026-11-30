@@ -1,0 +1,108 @@
+{
+  "id": "tr_7764b0be-2ea3-4318-a1d6-d7adb4af931c",
+  "staleId": "tr_0975840c-4fe7-4623-a18f-54ae26e32543",
+  "versionId": "skill-version-6868e8a8-ae63-4cab-8829-2f268c130c28",
+  "methodDigest": "9f2e7c9ca459763992be2a46c125bfea6c37e242d649420172ff139c77fb7b97",
+  "denied": {
+    "outsider": 404,
+    "wrongProject": 404,
+    "digest": 404,
+    "mismatchedCurrency": 404,
+    "callerValues": 404
+  },
+  "output": {
+    "scope": "synthetic-operating-forecast",
+    "currency": "USD",
+    "rows": [
+      {
+        "drivers": {
+          "month": "2026-10",
+          "scenario": "base",
+          "unitVolume": {
+            "value": "100",
+            "evidenceId": "volume"
+          },
+          "unitPrice": {
+            "value": "30",
+            "evidenceId": "price"
+          },
+          "variableCostPerUnit": {
+            "value": "20",
+            "evidenceId": "variable"
+          },
+          "fixedCost": {
+            "value": "500",
+            "evidenceId": "fixed"
+          }
+        },
+        "revenueMinorUnits": "3000",
+        "totalVariableCostMinorUnits": "2000",
+        "operatingResultMinorUnits": "500",
+        "status": "profit",
+        "missingDrivers": []
+      },
+      {
+        "drivers": {
+          "month": "2026-10",
+          "scenario": "downside",
+          "unitVolume": {
+            "value": "30",
+            "evidenceId": "downside-volume"
+          },
+          "unitPrice": {
+            "value": "30",
+            "evidenceId": "price"
+          },
+          "variableCostPerUnit": {
+            "value": "20",
+            "evidenceId": "variable"
+          },
+          "fixedCost": {
+            "value": "500",
+            "evidenceId": "fixed"
+          }
+        },
+        "revenueMinorUnits": "900",
+        "totalVariableCostMinorUnits": "600",
+        "operatingResultMinorUnits": "-200",
+        "status": "loss",
+        "missingDrivers": []
+      }
+    ],
+    "requiresHumanReview": true,
+    "source": {
+      "versionId": "531b78ea-86a4-4e97-b888-cb9a2747139e",
+      "sha256": "6d1150dc758a5557b3f6ec28ef7fa8a8d4967d0428a13123528a13726933016d",
+      "artifactId": "487e6540-f7a4-45d5-adb0-f72107661dce",
+      "projectId": "p-r121-operating-65621a21-33bf-43eb-aca8-de9555b28d81"
+    }
+  },
+  "readback": {
+    "trialRunId": "tr_7764b0be-2ea3-4318-a1d6-d7adb4af931c",
+    "status": "succeeded",
+    "trialRun": {
+      "trialRunId": "tr_7764b0be-2ea3-4318-a1d6-d7adb4af931c",
+      "versionId": "skill-version-6868e8a8-ae63-4cab-8829-2f268c130c28",
+      "input": "{\"compatibility\":\"S079-project-operating-forecast-v1\",\"projectId\":\"p-r121-operating-65621a21-33bf-43eb-aca8-de9555b28d81\",\"source\":{\"versionId\":\"531b78ea-86a4-4e97-b888-cb9a2747139e\",\"sha256\":\"6d1150dc758a5557b3f6ec28ef7fa8a8d4967d0428a13123528a13726933016d\"}}",
+      "output": "Operating forecast draft prepared for human review.\n",
+      "durationMs": 71,
+      "tokens": 0,
+      "hitDataScope": [],
+      "artifacts": [
+        {
+          "name": "operating-forecast-draft.json",
+          "mime": "application/octet-stream",
+          "sizeBytes": 1150,
+          "objectKey": "skill-trial-runs/tr_7764b0be-2ea3-4318-a1d6-d7adb4af931c/operating-forecast-draft.json"
+        }
+      ],
+      "attempts": 1
+    },
+    "failure": null
+  },
+  "artifactSha256": "6927479f24a891a02e65f7db057667b17ca953f951ee876c5a5ad5713de994a4",
+  "staleStatus": "failed",
+  "staleArtifacts": 0,
+  "sandboxCalls": 2,
+  "modelCalls": 0
+}

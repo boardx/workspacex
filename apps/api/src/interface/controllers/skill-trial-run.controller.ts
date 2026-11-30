@@ -1,3 +1,4 @@
+import { isExactOperatingForecastSourceCandidate, prepareOperatingForecastTrial } from "../../application/skill/prepare-operating-forecast-trial";
 import { isExactBudgetPlanningSourceCandidate, prepareBudgetPlanningTrial } from "../../application/skill/prepare-budget-planning-trial";
 import { isExactJournalEntrySourceCandidate, prepareJournalEntryTrial } from "../../application/skill/prepare-journal-entry-trial";
 import { isExactCashFlowForecastSourceCandidate, prepareCashFlowForecastTrial } from "../../application/skill/prepare-cash-flow-forecast-trial";
@@ -141,6 +142,10 @@ export class SkillTrialRunController {
         }
         if (skill && isExactBudgetPlanningSourceCandidate(skill) &&
             !await prepareBudgetPlanningTrial(this.projectSources, { orgId, userId: principal.userId }, body.sampleInput)) {
+          throw new NotFoundException();
+        }
+        if (skill && isExactOperatingForecastSourceCandidate(skill) &&
+            !await prepareOperatingForecastTrial(this.projectSources, { orgId, userId: principal.userId }, body.sampleInput)) {
           throw new NotFoundException();
         }
         if (skill && isExactVarianceAnalysisSourceCandidate(skill) &&
