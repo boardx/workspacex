@@ -31,7 +31,11 @@ it("compares separate zero-tool implementations through the same S086 fixtures a
     baseline: { kind: "generic-agent-same-tools", tools: [] },
   });
   expect(suite.toolsUnderTest).toEqual([]);
-  const cases = readFileSync(join(source, "cases.jsonl"), "utf8").trim().split("\n").map(line => WorkEvalCase.parse(JSON.parse(line)));
+  const archives = readFileSync(join(source, "cases.jsonl"), "utf8").trim();
+  const extra = readFileSync(join(import.meta.dirname, "support/s086-additional-field-presence.jsonl"), "utf8").trim();
+  const combined = archives + "\n" + extra + "\n";
+  const cases = combined.trim().split("\n").map(line => WorkEvalCase.parse(JSON.parse(line)));
+  expect(cases.map(item => item.id)).toEqual(["E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8", "D9", "D10"]);
 
   const prepared = mkdtempSync(join(tmpdir(), "s086-local-comparison-"));
   const execute = async (input: unknown, files: typeof subjectFiles, script: string) => {
@@ -45,7 +49,8 @@ it("compares separate zero-tool implementations through the same S086 fixtures a
   };
 
   try {
-    for (const path of ["cases.jsonl", "grader.ts", "fixtures"]) cpSync(join(source, path), join(prepared, path), { recursive: true });
+    for (const path of ["grader.ts", "fixtures"]) cpSync(join(source, path), join(prepared, path), { recursive: true });
+    writeFileSync(join(prepared, "cases.jsonl"), combined);
     writeFileSync(join(prepared, "suite.json"), JSON.stringify(suite, null, 2) + "\n");
     const report = await runLoopbackEval({
       suite, cases,
@@ -91,10 +96,10 @@ it("compares separate zero-tool implementations through the same S086 fixtures a
         },
       },
       subjectVersionDigest: S086_VERSION_DIGEST, subjectVersionLabel: "skill@0.1.0|lb:developer-process",
-      ...evalEvidenceDigests(prepared), runId: "s086-zero-tool-developer-comparison",
+      ...evalEvidenceDigests(prepared), runId: "s086-zero-tool-expanded-comparison",
     });
-    expect(report.subject).toMatchObject({ passed: 8, total: 8 });
-    expect(report.baseline).toMatchObject({ passed: 8, total: 8 });
+    expect(report.subject).toMatchObject({ passed: 10, total: 10 });
+    expect(report.baseline).toMatchObject({ passed: 10, total: 10 });
     const comparisonRule = decideG5({
       priorGatesPassed: true, subjectPassed: report.subject.passed, baselinePassed: report.baseline!.passed,
       mustPassAllPassed: suite.mustPassCaseIds.every(id => report.subject.results.some(row => row.caseId === id && row.outcome === "pass")),
@@ -103,7 +108,7 @@ it("compares separate zero-tool implementations through the same S086 fixtures a
     if (process.env.WORK_STACK_S086_AUTOMATED_EVIDENCE) {
       writeFileSync(process.env.WORK_STACK_S086_AUTOMATED_EVIDENCE, JSON.stringify({
         scope: "developer-only separately implemented generic zero-tool reference; actual processes and original grader; no reviewer or formal authorization",
-        comparatorDigest, toolsOnBothSides: [], comparisonRule, formalGateDecision: null, report,
+        comparatorDigest, toolsOnBothSides: [], extraCases: ["D9", "D10"], comparisonRule, formalGateDecision: null, report,
       }, null, 2) + "\n");
     }
   } finally {
