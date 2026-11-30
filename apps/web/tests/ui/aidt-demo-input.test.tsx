@@ -7,18 +7,40 @@ vi.mock("@/lib/api-client", () => ({ apiRequest }));
 
 it("preserves the existing demo sequence in stages without an intake cursor", () => {
   const offer = vi.fn<() => "accepted" | "occupied">().mockReturnValueOnce("accepted").mockReturnValueOnce("occupied").mockReturnValue("accepted");
-  const { rerender } = render(<AidtDemoInput stageId={3} messages={[]} busy={false} offer={offer} />);
+  const { rerender } = render(<AidtDemoInput stageId={4} messages={[]} busy={false} offer={offer} />);
   const button = screen.getByRole("button", { name: "填入演示资料" });
   fireEvent.click(button);
   fireEvent.click(button);
-  const initial = "原先想法：看到供电余量就能决定训练排期\n（演示资料）";
+  const initial = "速写点子：用一条共享时间轴显示供电窗口\n（演示资料）";
   expect(offer).toHaveBeenNthCalledWith(1, initial);
   expect(offer).toHaveBeenNthCalledWith(2, initial);
   expect(screen.getByRole("status")).toHaveTextContent("输入框中已有内容");
 
-  rerender(<AidtDemoInput stageId={3} messages={[{ role: "user", content: initial }]} busy={false} offer={offer} />);
+  rerender(<AidtDemoInput stageId={4} messages={[{ role: "user", content: initial }]} busy={false} offer={offer} />);
   fireEvent.click(screen.getByRole("button", { name: "填入演示资料" }));
-  expect(offer).toHaveBeenNthCalledWith(3, "画像初稿：算力园区值班主管，需要同时核对可用窗口与任务期限\n（演示资料）");
+  expect(offer).toHaveBeenNthCalledWith(3, "改造点子：组合时间轴与双岗确认，把决定交给看到同一排期的两位值班员\n（演示资料）");
+});
+
+it("offers only the Step 3 entity's current server field and hides the demo for a saved review checkpoint", async () => {
+  apiRequest.mockReset()
+    .mockResolvedValueOnce({ phase: "collecting", revision: 3, nextField: { id: "personaSituation", label: "典型情境" } })
+    .mockResolvedValueOnce({ phase: "reviewing", revision: 4, nextField: null })
+    .mockResolvedValueOnce({ phase: "collecting", revision: 4, nextField: { id: "hmwText", label: "HMW 问题" } });
+  const offer = vi.fn(() => "accepted" as const);
+  const props = { projectId: "project", stageId: 3 as const, sessionToken: "token", refreshKey: 0, busy: false, offer };
+  const { rerender } = render(<AidtEntityDemoInput {...props} entityId="persona" revision={3} />);
+  fireEvent.click(await screen.findByRole("button", { name: "填入演示资料" }));
+  expect(offer).toHaveBeenCalledTimes(1);
+  expect(offer.mock.lastCall).toEqual([expect.stringMatching(/^典型情境：[^\n]+\n（演示资料）$/u)]);
+  expect(apiRequest).toHaveBeenLastCalledWith("/projects/project/aidt/stages/3/entities/persona/intake", expect.anything());
+
+  await act(async () => rerender(<AidtEntityDemoInput {...props} entityId="persona" revision={4} />));
+  expect(screen.queryByRole("button", { name: "填入演示资料" })).not.toBeInTheDocument();
+
+  rerender(<AidtEntityDemoInput {...props} entityId="hmw" revision={4} />);
+  fireEvent.click(await screen.findByRole("button", { name: "填入演示资料" }));
+  expect(offer.mock.lastCall).toEqual([expect.stringMatching(/^HMW 问题：[^\n]+\n（演示资料）$/u)]);
+  expect(apiRequest).toHaveBeenLastCalledWith("/projects/project/aidt/stages/3/entities/hmw/intake", expect.anything());
 });
 
 it("reads the current field, re-reads after a send at the same revision, and hides the demo while reviewing", async () => {

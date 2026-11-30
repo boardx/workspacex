@@ -10,6 +10,7 @@ import { AidtStageError } from "../../domain/aidt-stages/errors";
 import type { AidtStageRepository, StageActor, StageTransaction } from "./ports";
 import { aidtEntityThreadId, aidtSavedEntityTitle, isAidtPrototypeEntityArchived } from "./entity-thread";
 import type { PermissionDecision } from "../../domain/identity/permission-decision";
+import { readAidtDefinitionEvidenceRevision } from "@repo/contracts/aidt-workshop/aidt-definition";
 function unwrap<T>(value:Guarded<T>,decision:PermissionDecision):T { const out=discloseDecided(value,decision); if(!isDisclosed(out)) throw new AidtStageError("AIDT_STAGE_NOT_FOUND"); return out.payload; }
 /** Stable key for normalized contract values; key order cannot break retry identity. */
 export function stageRequestKey(value:unknown):string {
@@ -44,15 +45,26 @@ export class AidtStagesService {
     return this.access(actor, false, async (tx, decision) => {
       const stage = unwrap(await tx.current(stageId), decision);
       if (!stage || !aidtSavedEntityTitle(stage, entityId, "stage")) throw new AidtStageError("AIDT_STAGE_NOT_FOUND");
-      if (stageId === 2) {
-        const previous = unwrap(await tx.current(1), decision);
-        const { unlocked } = await readAidtWorkshopProgress(previous ? { 1: previous } : {});
+      const sources: Record<number, SharedStageValue> = {};
+      for (let id = 1; id < stageId; id++) {
+        const previous = unwrap(await tx.current(id), decision);
+        if (previous) sources[id] = previous;
+      }
+      if (stageId > 1) {
+        const { unlocked } = await readAidtWorkshopProgress(sources);
         if (!unlocked.has(stageId)) throw new AidtStageError("AIDT_STAGE_PREREQUISITE");
+      }
+      if (stageId === 3) {
+        const evidenceRevision = readAidtDefinitionEvidenceRevision(stage.content.draft.fields);
+        if ((evidenceRevision !== null && evidenceRevision !== sources[2]?.revision)
+          || stage.sourceStageRevisions.some(source => source.revision !== sources[source.stageId]?.revision)) {
+          throw new AidtStageError("AIDT_STAGE_SOURCE_STALE");
+        }
       }
       if (!tx.intakeTurns) throw new AidtStageError("AIDT_STAGE_UNAVAILABLE");
       const threadId = aidtEntityThreadId(actor, stageId, entityId, "stage");
       const turns = unwrap(tx.intakeTurns(threadId, stageId, entityId), decision);
-      return readAidtStageIntake(stage, entityId, turns);
+      return readAidtStageIntake(stage, entityId, turns, sources[2]);
     });
   }
   cardTimer(actor: StageActor, stageId: number, entityId: string, command?: AidtTimerAction) {

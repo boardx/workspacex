@@ -119,6 +119,82 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
     expect((await service.get(actor, 2)).stage?.content.draft.discoveryCards).toBeUndefined();
     expect((await service.list(actor)).items[2]?.unlocked).toBe(false);
   });
+
+  it("guides each Step 3 card separately and keeps confirmation tied to current saved evidence", async () => {
+    const { service, intakeTurns } = fixture();
+    const entityId = "persona-a";
+    const cardId = randomUUID();
+    const persona = { id: entityId, name: "受访果农", situation: "", behavior: "", need: "", limits: "", cardIds: [cardId], confirmed: false, archived: false };
+    const definition = input(3);
+    definition.sourceStageRevisions = [{ stageId: 2, revision: 1 }];
+
+    await service.save(actor, input(1));
+    const evidence = input(2);
+    const material = `interviewMaterial:${cardId}:one`;
+    Object.assign(evidence.content.draft.fields, {
+      [`interviewRecord:${cardId}`]: JSON.stringify({
+        version: 1, id: cardId, code: "U01", topicRevision: 1, topic: "分拣", goal: "如何分拣", original: "如何分拣？",
+        adopted: "上一次是怎么分拣的？", guideConfirmed: true,
+        consent: { observedAt: "2026-12-01T00:00:00.000Z", notes: true, photos: false, audio: true },
+      }),
+      [material]: JSON.stringify({ name: "U01.wav", mime: "audio/wav", artifactId: "audio", versionId: "v1", runId: "upload", sha256: "a".repeat(64), bytes: 32, projectId: actor.projectId }),
+      [`interviewTranscript:${cardId}`]: JSON.stringify({ sourceKey: material, checked: true, text: "分拣耗时", locator: "01:42" }),
+      [`interviewConfirmed:${cardId}`]: "true",
+    });
+    evidence.content.draft.discoveryCards = [{ id: cardId, participantCode: "U01", headline: "分拣耗时", headlineKind: "quote", quote: "分拣耗时", context: "采摘后", sourceRef: "U01.wav · 01:42", photoRef: "" }];
+    await service.save(actor, evidence);
+    const fields = definition.content.draft.fields;
+    Object.assign(fields, {
+      definitionEvidenceRevision: "1", definitionPrimaryEntity: "true", surpriseStatus: "none", surpriseConfirmed: "true",
+      ["definitionPersona:" + entityId]: JSON.stringify(persona),
+      "definitionPersona:archived": JSON.stringify({ ...persona, id: "archived", archived: true }),
+      "definitionSurprise:surprise-a": JSON.stringify({ id: "surprise-a", priorBelief: "", observation: "", interpretation: "", unknowns: "", cardIds: [cardId], confirmed: false, archived: false }),
+      "definitionHmw:hmw-a": JSON.stringify({ id: "hmw-a", text: "", rationale: "", cardIds: [], personaIds: [entityId], confirmed: false, archived: false }),
+    });
+    await service.save(actor, definition);
+
+    const cursor = (id = entityId) => service.intake(actor, { entityId: id, stageId: 3 });
+    await expect(cursor()).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_PREREQUISITE" });
+    const first = input(1, 1);
+    const firstDraft = first.content.draft;
+    firstDraft.fields.roundCompletion = aidtRoundConfirmation(actor.projectId, 1,
+      await aidtRoundDigest(aidtRoundPayload(actor.projectId, 1, firstDraft, [])), false);
+    await service.save(actor, first);
+    await expect(cursor("archived")).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_NOT_FOUND" });
+    await expect(service.intake({ ...actor, userId: "outsider" }, { stageId: 3, entityId })).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_NOT_FOUND" });
+    expect(await cursor("primary-surprise")).toEqual({ revision: 1, phase: "confirmed", nextField: null });
+    expect((await cursor("surprise-a")).nextField?.id).toBe("priorBelief");
+    intakeTurns.set(aidtEntityThreadId(actor, 3, "surprise-a", "stage"), [{ body: "原先的判断：先分拣后发货" }]);
+    expect((await cursor("surprise-a")).nextField?.id).toBe("observation");
+    expect((await cursor("hmw-a")).nextField?.id).toBe("hmwText");
+    intakeTurns.set(aidtEntityThreadId(actor, 3, "hmw-a", "stage"), [{ body: "HMW 问题：我们如何帮助果农按时发货？" }]);
+    expect((await cursor("hmw-a")).phase).toBe("reviewing");
+
+    const turns = [{ body: "核心需求：按时发货" }];
+    intakeTurns.set(aidtEntityThreadId(actor, 3, entityId, "stage"), turns);
+    expect((await cursor()).nextField?.id).toBe("personaSituation");
+    turns.push({ body: "典型情境：采摘后分拣\n用户行为：用手工挑选" });
+    expect((await cursor()).nextField?.id).toBe("personaBehavior");
+    turns.push({ body: "用户行为：用手工挑选" }, { body: "核心需求：按时发货\n（演示资料）" });
+    expect(await cursor()).toEqual({ revision: 1, phase: "reviewing", nextField: null });
+    expect(JSON.parse((await service.get(actor, 3)).stage!.content.draft.fields["definitionPersona:" + entityId]!).situation).toBe("");
+    expect((await service.list(actor)).items[3]?.unlocked).toBe(false);
+
+    const savePersona = (expectedRevision: number, cardIds: string[]) => service.save(actor, {
+      ...definition, expectedRevision, operationId: randomUUID(), content: { schemaVersion: 1, draft: { ...definition.content.draft, fields: {
+        ...fields, ["definitionPersona:" + entityId]: JSON.stringify({ ...persona, situation: "采摘后", behavior: "手工挑选", need: "按时发货", cardIds, confirmed: true }),
+      } } },
+    });
+    await savePersona(1, ["missing-card"]);
+    expect((await cursor()).phase).toBe("reviewing");
+    await savePersona(2, [cardId]);
+    expect((await cursor()).phase).toBe("confirmed");
+
+    await service.save(actor, { ...evidence, operationId: randomUUID(), expectedRevision: 1 });
+    await expect(cursor()).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_SOURCE_STALE" });
+    expect(operations.reconcileEntity.in.safeParse({ stageId: 3, entityId, projectId: actor.projectId }).success).toBe(false);
+  });
+
   it("shares countdown control between members of one card and isolates other cards and groups", async () => {
     const { service, setState } = fixture();
     const teammate = { ...actor, userId: "student-b" };

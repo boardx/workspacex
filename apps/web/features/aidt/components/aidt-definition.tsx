@@ -8,7 +8,6 @@ import { AidtCardFilters, AidtCardHeader, AidtCardStatus, AidtEntityCard, AidtNe
 import Link from "next/link";
 import { ChatHostTextActionContext } from "@/components/chat/chat-host-panel";
 import { useOptionalSession } from "@/components/session/session-provider";
-import { AidtConfirmAction } from "./aidt-confirm-action";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -581,7 +580,8 @@ export function AidtDefinitionChatArtifact({ entityId, messages, loading, runnin
       : !revision || !persona?.cardIds.length || persona.cardIds.some(id => !cards.some(card => card.id === id))
         ? "请在下方关联第 2 步已确认的人物发现卡。"
         : "请核对下方关联的意外发现和访谈来源。";
-  const confirmationBlocker = next !== draft ? null : unavailable ? "请先恢复或刷新第 2 步的来源访问，再核对草稿。"
+  const confirmationBlocker = unavailable ? "请先恢复或刷新第 2 步的来源访问，再核对草稿。"
+    : next !== draft ? null
     : entityKind === "surprise" ? "请选择「有意外发现」或「暂无意外发现」。有发现时，请填写原先判断、具体发现，并关联已确认的发现卡。"
     : entityKind === "persona" ? personaBlocker
     : "请先确认本组的意外发现记录和画像，再填写 HMW 并核对所关联的发现来源。";
@@ -589,7 +589,10 @@ export function AidtDefinitionChatArtifact({ entityId, messages, loading, runnin
   return <section aria-label="对话产物确认" className="space-y-3 rounded-xl border border-border bg-card p-4">
     <p className="text-13 font-medium">{kindLabels[entityKind]} · {saved && localConfirmed ? "已确认" : "草稿"}</p>
     {historicalWithoutSource && canApply && candidate && <Button type="button" size="sm" variant="outline" disabled={checkingSource} onClick={() => void freshChange((old, currentCards) => applyAidtDefinitionCandidate(old, entityId, candidate, currentCards, revision), false)}>采用本轮新稿</Button>}
-    {!localConfirmed && <AidtConfirmAction disabled={running || loading || checkingSource} blocker={confirmationBlocker} onBlocked={() => setManualDraft(true)} onConfirm={() => void freshChange((old, currentCards) => confirmAidtDefinitionChatEntity(old, entityId, currentCards, revision), true)}>确认当前产物</AidtConfirmAction>}
+    {!localConfirmed && !running && !loading && (confirmationBlocker
+      ? <p role="status" className="text-13 text-muted-foreground">{confirmationBlocker}</p>
+      : <Button type="button" variant="secondary" disabled={checkingSource}
+          onClick={() => void freshChange((old, currentCards) => confirmAidtDefinitionChatEntity(old, entityId, currentCards, revision), true)}>确认当前产物</Button>)}
     {localConfirmed && !saved && !running && !loading && <Button type="button" disabled={checkingSource} onClick={() => void freshChange((old, currentCards) => confirmAidtDefinitionChatEntity(old, entityId, currentCards, revision), true)}>重试保存确认</Button>}
     {!persona && (!localConfirmed || entityKind === "surprise") && !running && !loading && <Button type="button" size="sm" variant="ghost" disabled={checkingSource || unavailable} aria-expanded={manualDraft} onClick={() => setManualDraft(value => !value)}>{manualDraft ? "收起编辑区" : localConfirmed ? "修订记录" : "编辑草稿和来源"}</Button>}
     {sourceFailure && <p role="alert" className="text-13">{sourceFailure}</p>}
