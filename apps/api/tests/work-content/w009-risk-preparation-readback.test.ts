@@ -1,0 +1,151 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { expect, it, vi } from "vitest";
+import { BoundDecisionScreenOutput } from "@repo/contracts/decision-screen-candidate";
+import { W009RiskPreparationOutput } from "@repo/contracts/w009-risk-preparation";
+import { executeScript } from "../../../skill-sandbox/src/execute-script";
+import { decisionScreenTrialScript, prepareDecisionScreenTrial } from "../../src/application/skill/prepare-decision-screen-trial";
+import { prepareW009RiskTrial, w009RiskTrialScript } from "../../src/application/skill/prepare-w009-risk-trial";
+import { readCurrentW009RiskPreparation } from "../../src/application/skill/read-w009-risk-preparation";
+import type { TrialRunRow } from "../../src/application/skill/trial-run-async-ports";
+import { ProjectSourceVersionStale, type CurrentProjectSourceBytes } from "../../src/application/work-content/project-source-reader";
+import { computeContentHash, versionContentHash } from "../../src/domain/artifact/content-hash";
+import { toOrgId } from "../../src/domain/org-id";
+import { verifySkillStarterPack } from "../../src/domain/skill/starter-pack";
+
+const actor = { orgId: toOrgId("w009-risk-draft"), userId: "member-a", projectId: "project-a" };
+const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+const observation = { optionId: "baseline", observationId: "fact-1", event: "Synthetic delivery missed its milestone." };
+
+function signed(packId: string, packVersion: string, versionId: string) {
+  const pack = verifySkillStarterPack(JSON.parse(readFileSync(new URL(
+    `../../../../skills/starter-packs/${packId}/${packVersion}.json`, import.meta.url,
+  ), "utf8")), { packId, packVersion });
+  const [skill] = pack.skills;
+  if (!skill) throw new Error("missing package Skill");
+  return {
+    stableName: skill.stableName, name: skill.name, content: "", versionId,
+    package: { skillId: packId, versionId, files: [...skill.files] },
+  };
+}
+
+function upload(artifactId: string, raw: unknown) {
+  const bytes = Buffer.from(JSON.stringify(raw));
+  const versionId = `${artifactId}-v1`;
+  const contentHash = versionContentHash([computeContentHash(bytes)]);
+  return { bytes, metadata: { artifactId, versionId, contentHash, sizeBytes: bytes.byteLength } };
+}
+
+function row(id: string, versionId: string, sampleInput: string, name: string, bytes: Uint8Array): TrialRunRow {
+  return {
+    id, actorId: actor.userId, versionId, sampleInput, status: "succeeded",
+    durationMs: null, tokens: null, output: null, failureCode: null, failureStderr: null, attempts: 1,
+    artifacts: [{ name, objectKey: `skill-trial-runs/${id}/${name}`, mime: "application/json", sizeBytes: bytes.byteLength }],
+  };
+}
+
+async function run(skill: ReturnType<typeof signed>, script: string, filename: string) {
+  const result = await executeScript({
+    inputFiles: skill.package.files.map(file => ({ name: file.path, contentBase64: file.contentBase64 })),
+    script: script.split("\n").slice(1, -1).join("\n"), timeoutMs: 5_000,
+  });
+  expect(result.exitCode, result.stderr).toBe(0);
+  const file = result.files.find(item => item.name === filename);
+  if (!file) throw new Error("missing actual draft");
+  return Buffer.from(file.contentBase64, "base64");
+}
+
+async function fixture() {
+  const budgetSkill = signed("work-decision-screen", "0.2.0", "s012-version");
+  const riskSkill = signed("work-w009-risk-preparation", "0.1.0", "s010-w009-version");
+  const budget = upload("budget", {
+    syntheticOnly: true, mode: "evidence-backed", baselineOptionId: "baseline",
+    budget: { constraintId: "cap", source: "input", currency: "CNY", maxMinorUnits: 200 },
+    options: [
+      { optionId: "baseline", estimate: { currency: "CNY", minorUnits: 100, claimRef: "row-1" } },
+      { optionId: "survivor", estimate: { currency: "CNY", minorUnits: 200, claimRef: "row-2" } },
+      { optionId: "excluded", estimate: { currency: "CNY", minorUnits: 201, claimRef: "row-3" } },
+    ],
+  });
+  const uploads = [budget];
+  const readCurrentBytes = vi.fn<CurrentProjectSourceBytes["readCurrentBytes"]>(async (orgId, userId, projectId, locator) => {
+    expect({ orgId, userId, projectId }).toEqual(actor);
+    const snapshot = uploads.find(item => item.metadata.versionId === locator.versionId &&
+      item.metadata.contentHash === locator.expectedSha256);
+    if (!snapshot) throw new Error("not available");
+    return snapshot;
+  });
+  const sources = { readCurrentBytes };
+  const locator = (file: typeof budget) => ({ versionId: file.metadata.versionId, sha256: file.metadata.contentHash });
+  const budgetRequest = JSON.stringify({
+    compatibility: "S012-project-budget-v1", projectId: actor.projectId, source: locator(budget),
+  });
+  const budgetInput = await prepareDecisionScreenTrial(sources, actor, budgetRequest);
+  if (!budgetInput) throw new Error("missing budget input");
+  const budgetBytes = await run(budgetSkill, decisionScreenTrialScript(budgetInput), "budget-screen-draft.json");
+  const budgetDraft = BoundDecisionScreenOutput.parse(JSON.parse(budgetBytes.toString("utf8")));
+  expect(budgetDraft.screenedOut.map(item => item.optionId)).toEqual(["excluded"]);
+  const budgetRow = row("budget-trial", budgetSkill.versionId, budgetRequest, "budget-screen-draft.json", budgetBytes);
+  const budgetReceipt = { trialRunId: budgetRow.id, versionId: budgetRow.versionId, expectedSha256: sha256(budgetBytes) };
+
+  const risk = upload("risk", { syntheticOnly: true, budgetArtifactSha256: budgetReceipt.expectedSha256, observations: [observation] });
+  uploads.push(risk);
+  const riskRequest = JSON.stringify({
+    compatibility: "W009-risk-evidence-preparation-v1", projectId: actor.projectId, budgetReceipt, riskSource: locator(risk),
+  });
+  const rows = [budgetRow];
+  const saved = new Map<string, Uint8Array>([[budgetRow.artifacts[0]!.objectKey, budgetBytes]]);
+  const deps = {
+    sources, store: { findForActor: vi.fn(async (scope: { orgId: string; actorId: string; id: string }) =>
+      scope.orgId === actor.orgId && scope.actorId === actor.userId ? rows.find(item => item.id === scope.id) ?? null : null) },
+    runs: { readPinnedSkills: vi.fn(async (org: string, versions: readonly string[]) =>
+      org === actor.orgId ? [budgetSkill, riskSkill].filter(skill => versions.includes(skill.versionId)) : []) },
+    objects: { get: vi.fn(async (key: string) => saved.get(key) ?? null) },
+  };
+  const riskInput = await prepareW009RiskTrial(deps, actor, riskRequest);
+  if (!riskInput) throw new Error("missing W009 input");
+  const rawDraft = await run(riskSkill, w009RiskTrialScript(riskInput), "risk-evidence-preparation.json");
+  const draft = W009RiskPreparationOutput.parse(JSON.parse(rawDraft.toString("utf8")));
+  function saveDraft(bytes: Uint8Array) {
+    const next = row("risk-trial", riskSkill.versionId, riskRequest, "risk-evidence-preparation.json", bytes);
+    rows[1] = next;
+    saved.set(next.artifacts[0]!.objectKey, bytes);
+    return { trialRunId: next.id, versionId: next.versionId, expectedSha256: sha256(bytes) };
+  }
+  return { deps, draft, locator: saveDraft(rawDraft), saveDraft, readCurrentBytes };
+}
+
+it("reads current exact budget-bound W009 draft while keeping every risk unknown", async () => {
+  const { deps, locator, readCurrentBytes } = await fixture();
+  readCurrentBytes.mockClear();
+  expect(await readCurrentW009RiskPreparation(deps, actor, locator)).toMatchObject({
+    status: "read", draft: {
+      status: "pending-evidence-review", blocker: "s171-reviewed-report-required", options: [
+        { optionId: "baseline", riskStatus: "unknown", evidenceStatus: "unreviewed", observations: [observation] },
+        { optionId: "survivor", riskStatus: "unknown", evidenceStatus: "missing", observations: [] },
+      ],
+    },
+  });
+  expect(readCurrentBytes).toHaveBeenCalledTimes(2);
+});
+
+it("rejects wrong actors, stale sources and an altered draft even with its SHA recalculated", async () => {
+  const { deps, locator, draft, readCurrentBytes, saveDraft } = await fixture();
+  deps.objects.get.mockClear();
+  expect(await readCurrentW009RiskPreparation(deps, { ...actor, userId: "member-b" }, locator)).toBeNull();
+  expect(await readCurrentW009RiskPreparation(deps, { ...actor, projectId: "another-project" }, locator)).toBeNull();
+  expect(await readCurrentW009RiskPreparation(deps, actor, { ...locator, versionId: "wrong-skill-version" })).toBeNull();
+  expect(deps.objects.get).not.toHaveBeenCalled();
+
+  readCurrentBytes.mockRejectedValueOnce(new ProjectSourceVersionStale());
+  expect(await readCurrentW009RiskPreparation(deps, actor, locator)).toBeNull();
+  expect(deps.objects.get).not.toHaveBeenCalledWith("skill-trial-runs/risk-trial/risk-evidence-preparation.json");
+
+  expect(await readCurrentW009RiskPreparation(deps, actor, { ...locator, expectedSha256: "a".repeat(64) })).toBeNull();
+  const alternate = {
+    ...draft, options: draft.options.map(option =>
+      option.optionId === "survivor" ? { ...option, optionId: "excluded" } : option),
+  };
+  const tampered = saveDraft(Buffer.from(JSON.stringify(alternate)));
+  expect(await readCurrentW009RiskPreparation(deps, actor, tampered)).toBeNull();
+});
