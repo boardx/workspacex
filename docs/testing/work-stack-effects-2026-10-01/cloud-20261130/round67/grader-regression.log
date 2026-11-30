@@ -1,0 +1,12 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] selection is DB-free (tests/support/db-free-tests.ts); skipping database setup
+ ✓ tests/work-content/s158-recompute-eval.test.ts (5 tests) 6ms
+ ✓ tests/work-content/s007-status-eval.test.ts (5 tests) 7ms
+
+ Test Files  2 passed (2)
+      Tests  10 passed (10)
+   Start at  06:38:01
+   Duration  1.69s (transform 424ms, setup 24ms, collect 172ms, tests 13ms, environment 0ms, prepare 528ms)
+

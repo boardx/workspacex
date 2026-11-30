@@ -1,0 +1,19 @@
+
+> @repo/api@0.0.0 typecheck /workspace/workspacex/apps/api
+> tsc --noEmit
+
+tests/work-content/s007-status-eval.test.ts(18,16): error TS2345: Argument of type '{ kind: string; spec?: unknown; }[]' is not assignable to parameter of type 'readonly { kind: string; spec: unknown; }[]'.
+  Type '{ kind: string; spec?: unknown; }' is not assignable to type '{ kind: string; spec: unknown; }'.
+    Property 'spec' is optional in type '{ kind: string; spec?: unknown; }' but required in type '{ kind: string; spec: unknown; }'.
+tests/work-content/s007-status-eval.test.ts(19,16): error TS2345: Argument of type '{ kind: string; spec?: unknown; }[]' is not assignable to parameter of type 'readonly { kind: string; spec: unknown; }[]'.
+  Type '{ kind: string; spec?: unknown; }' is not assignable to type '{ kind: string; spec: unknown; }'.
+    Property 'spec' is optional in type '{ kind: string; spec?: unknown; }' but required in type '{ kind: string; spec: unknown; }'.
+tests/work-content/s158-recompute-eval.test.ts(18,16): error TS2345: Argument of type '{ kind: string; spec?: unknown; }[]' is not assignable to parameter of type 'readonly { kind: string; spec: unknown; }[]'.
+  Type '{ kind: string; spec?: unknown; }' is not assignable to type '{ kind: string; spec: unknown; }'.
+    Property 'spec' is optional in type '{ kind: string; spec?: unknown; }' but required in type '{ kind: string; spec: unknown; }'.
+tests/work-content/s158-recompute-eval.test.ts(19,16): error TS2345: Argument of type '{ kind: string; spec?: unknown; }[]' is not assignable to parameter of type 'readonly { kind: string; spec: unknown; }[]'.
+  Type '{ kind: string; spec?: unknown; }' is not assignable to type '{ kind: string; spec: unknown; }'.
+    Property 'spec' is optional in type '{ kind: string; spec?: unknown; }' but required in type '{ kind: string; spec: unknown; }'.
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL  @repo/api@0.0.0 typecheck: `tsc --noEmit`
+Exit status 2

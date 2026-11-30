@@ -1,0 +1,21 @@
+{
+  "accepted": 202,
+  "tool": 200,
+  "snapshot": {
+    "status": "read",
+    "facts": {
+      "status": "todo",
+      "dueAt": "2026-01-09T16:00:00.000Z",
+      "needsOwner": false
+    },
+    "source": {
+      "projectId": "project-context-4df527e8-4df8-4a46-b77d-37e5cb3ffaf6",
+      "taskId": "1515e0ba-8cad-4dcb-9ebb-42c1b815efc9",
+      "updatedAt": "2026-11-30T06:37:22.271Z",
+      "sha256": "ade9852211981dc0ad83379135259dbb63f35a818c67e7fad426489ab6bdb1e8",
+      "observedAt": "2026-11-30T06:37:22.384Z",
+      "grain": "utc-calendar-day"
+    }
+  },
+  "deniedAfterRevocation": 403
+}

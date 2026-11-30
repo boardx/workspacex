@@ -1,0 +1,58 @@
+[stack-admission] load1=1.69 cores=5 perCore=0.34 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx2waaxd-8d9f91a0-0bd151591941 db=wsx_0bd15159194150283464 compose=wsx-0bd15159194150283464 pg=20225 redis=21225 api=24225 web=25225 sandbox=26225 model=27225 deep-agent=28225 asr=29225 vision=30225 loopback-sandbox=31225 mail=19225
+ Network wsx-0bd15159194150283464_default  Creating
+ Network wsx-0bd15159194150283464_default  Created
+ Container wsx-0bd15159194150283464-postgres-1  Creating
+ Container wsx-0bd15159194150283464-redis-1  Creating
+ Container wsx-0bd15159194150283464-minio-1  Creating
+ Container wsx-0bd15159194150283464-minio-1  Created
+ Container wsx-0bd15159194150283464-redis-1  Created
+ Container wsx-0bd15159194150283464-postgres-1  Created
+ Container wsx-0bd15159194150283464-redis-1  Starting
+ Container wsx-0bd15159194150283464-postgres-1  Starting
+ Container wsx-0bd15159194150283464-minio-1  Starting
+ Container wsx-0bd15159194150283464-redis-1  Started
+ Container wsx-0bd15159194150283464-postgres-1  Started
+ Container wsx-0bd15159194150283464-minio-1  Started
+ Container wsx-0bd15159194150283464-postgres-1  Waiting
+ Container wsx-0bd15159194150283464-minio-1  Waiting
+ Container wsx-0bd15159194150283464-redis-1  Waiting
+ Container wsx-0bd15159194150283464-minio-1  Healthy
+ Container wsx-0bd15159194150283464-redis-1  Healthy
+ Container wsx-0bd15159194150283464-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_0bd15159194150283464 capacity=100 current=6 required=32
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"http exception","traceId":"d8ac4691-6964-4bc7-a10e-ddafef37f882","detail":{"name":"BadRequestException","message":"standard_context_invalid_or_unsupported_input","stack":"BadRequestException: standard_context_invalid_or_unsupported_input\n    at StandardContextToolsController.invoke (/workspace/workspacex/apps/api/src/interface/controllers/standard-context-tools.controller.ts:23:83)\n    at /workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/router/router-execution-context.js:38:29\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"508bec41-c19c-4a45-a309-70a60b9c9694","detail":{"name":"ForbiddenException","message":"standard_context_denied","stack":"ForbiddenException: standard_context_denied\n    at StandardContextToolsController.invoke (/workspace/workspacex/apps/api/src/interface/controllers/standard-context-tools.controller.ts:25:108)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"1f005850-2c84-42a8-a46a-76a5b5d37fbc","detail":{"name":"ForbiddenException","message":"standard_context_denied","stack":"ForbiddenException: standard_context_denied\n    at StandardContextToolsController.invoke (/workspace/workspacex/apps/api/src/interface/controllers/standard-context-tools.controller.ts:25:108)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"412dfc5a-3d9b-4560-9914-401301c8e0b4","detail":{"name":"UnauthorizedException","message":"Unauthorized","stack":"UnauthorizedException: Unauthorized\n    at StandardContextToolsController.invoke (/workspace/workspacex/apps/api/src/interface/controllers/standard-context-tools.controller.ts:22:97)\n    at /workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/router/router-execution-context.js:38:29\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"a682fb53-35d1-4e9b-b33c-648e3399655e","detail":{"name":"ForbiddenException","message":"standard_context_denied","stack":"ForbiddenException: standard_context_denied\n    at StandardContextToolsController.invoke (/workspace/workspacex/apps/api/src/interface/controllers/standard-context-tools.controller.ts:28:30)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"1566ffca-0fb7-49fe-a149-ed0504e93c1a","detail":{"name":"ForbiddenException","message":"standard_context_denied","stack":"ForbiddenException: standard_context_denied\n    at StandardContextToolsController.invoke (/workspace/workspacex/apps/api/src/interface/controllers/standard-context-tools.controller.ts:30:35)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"http exception","traceId":"8dc1d5d9-531c-4a34-aa19-ddbab672f8ca","detail":{"name":"BadRequestException","message":"standard_context_invalid_or_unsupported_input","stack":"BadRequestException: standard_context_invalid_or_unsupported_input\n    at StandardContextToolsController.invoke (/workspace/workspacex/apps/api/src/interface/controllers/standard-context-tools.controller.ts:23:83)\n    at /workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/router/router-execution-context.js:38:29\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"b8d5d312-75d4-49ea-9628-ce9cbb40fcd6","detail":{"name":"ForbiddenException","message":"standard_context_denied","stack":"ForbiddenException: standard_context_denied\n    at StandardContextToolsController.invoke (/workspace/workspacex/apps/api/src/interface/controllers/standard-context-tools.controller.ts:30:35)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+ ✓ tests/agent-runtime/standard-context-source.test.ts (7 tests) 40924ms
+   ✓ production HTTP bridge uses real run requester/authority and project API parity 20745ms
+   ✓ reads and fences Board facts using an ordinary member's accepted Chat run 771ms
+
+ Test Files  1 passed (1)
+      Tests  7 passed (7)
+   Start at  06:36:38
+   Duration  44.95s (transform 13.65s, setup 13ms, collect 2.51s, tests 40.92s, environment 0ms, prepare 63ms)
+
+[db-isolation] db=wsx_0bd15159194150283464 peak_connections=12
+[timing] bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round67/runtime.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：55s
+  清理：1s
+  总计：56s
