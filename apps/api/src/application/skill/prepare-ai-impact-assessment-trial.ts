@@ -1,4 +1,5 @@
-import { AiImpactAssessmentCandidateInput } from "@repo/contracts/ai-impact-assessment-candidate";
+import { isDeepStrictEqual } from "node:util";
+import { AiImpactAssessmentCandidateInput, AiImpactAssessmentCandidateOutput } from "@repo/contracts/ai-impact-assessment-candidate";
 import { z } from "zod";
 import { computeContentHash, versionContentHash } from "../../domain/artifact/content-hash";
 import type { OrgId } from "../../domain/org-id";
@@ -72,4 +73,74 @@ export async function prepareAiImpactAssessmentTrial(
 ) {
   const trusted = await resolveSyntheticTrialActor(projectPolicy, actor);
   return trusted ? await prepareSyntheticAiImpactAssessmentTrial(sources, trusted, sampleInput) : null;
+}
+
+type TrialInput = z.infer<typeof AiImpactAssessmentCandidateInput>;
+type TrialOutput = z.infer<typeof AiImpactAssessmentCandidateOutput>;
+
+export function aiImpactAssessmentTrialScript(input: TrialInput): string {
+  const payload = Buffer.from(JSON.stringify(input)).toString("base64");
+  return [
+    "```run_script",
+    "const fs = require('node:fs'), path = require('node:path');",
+    "const { assess } = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/assess.cjs'));",
+    `const input = JSON.parse(Buffer.from('${payload}', 'base64').toString('utf8'));`,
+    "fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'ai-impact-draft.json'), JSON.stringify(assess(input)));",
+    "console.log('AI impact evidence saved for human review.');",
+    "```",
+  ].join("\n");
+}
+
+export function matchesAiImpactAssessmentDraft(
+  input: TrialInput,
+  files: readonly { readonly name: string; readonly sizeBytes: number; readonly contentBase64: string }[],
+): boolean {
+  const [file] = files;
+  if (files.length !== 1 || file?.name !== "ai-impact-draft.json") return false;
+  const bytes = Buffer.from(file.contentBase64, "base64");
+  if (bytes.length !== file.sizeBytes) return false;
+  try {
+    const result = AiImpactAssessmentCandidateOutput.parse(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)));
+    const { scope, inventory, checklist } = input;
+    if (scope.systemId !== inventory.systemId || inventory.source.versionId === checklist.source.versionId ||
+        !isDeepStrictEqual(result.scope, scope) ||
+        !isDeepStrictEqual(result.evidence, { inventory: inventory.source, checklist: checklist.source })) return false;
+
+    const overlayMatches = scope.jurisdiction === checklist.jurisdiction;
+    if (overlayMatches && (
+      new Set(inventory.observations.map(item => item.anchor)).size !== inventory.observations.length ||
+      new Set(checklist.rules.map(rule => rule.check)).size !== checklist.rules.length ||
+      checklist.rules.some(rule => new Set(rule.when).size !== rule.when.length)
+    )) return false;
+
+    const matrix: TrialOutput["matrix"] = overlayMatches ? checklist.rules.map(rule => {
+      const traits = rule.when.map(trait => inventory.traits[trait]);
+      const applicable = traits.every(value => value === true);
+      const evidence = applicable ? inventory.observations.filter(item => item.check === rule.check) : [];
+      const hasControl = evidence.some(item => item.finding === "documented");
+      const hasGap = evidence.some(item => item.finding === "gap");
+      let status: TrialOutput["matrix"][number]["status"];
+      if (traits.includes(false)) status = "out-of-supplied-scope";
+      else if (!applicable) status = "applicability-unknown";
+      else if (hasControl && hasGap) status = "conflicting-evidence";
+      else if (hasControl) status = "documented-control";
+      else if (hasGap) status = "documented-gap";
+      else status = "evidence-missing";
+      return { check: rule.check, ruleAnchor: rule.anchor, status, evidenceAnchors: evidence.map(item => item.anchor) };
+    }) : [];
+    const unknownStates = new Set(["applicability-unknown", "evidence-missing", "conflicting-evidence"]);
+    const unknowns = matrix.filter(row => unknownStates.has(row.status)).map(row => row.check);
+    const gaps = matrix.filter(row => row.status === "documented-gap" || row.status === "conflicting-evidence");
+    return result.summary === (overlayMatches ? "pending-human-review" : "blocked-overlay") &&
+      isDeepStrictEqual(result.matrix, matrix) && isDeepStrictEqual(result.unknowns, unknowns) &&
+      isDeepStrictEqual(result.riskFlags, gaps.map(row => row.check)) &&
+      isDeepStrictEqual(result.validation, { overlayMatches, allApplicableChecksEvaluable: overlayMatches && !unknowns.length }) &&
+      isDeepStrictEqual(result.recommendedActions, [
+        ...(!overlayMatches ? ["select-matching-checklist"] : []),
+        ...(unknowns.length ? ["resolve-missing-or-conflicting-evidence"] : []),
+        ...(matrix.some(row => row.status === "documented-gap") ? ["review-documented-gaps"] : []),
+      ]);
+  } catch {
+    return false;
+  }
 }
