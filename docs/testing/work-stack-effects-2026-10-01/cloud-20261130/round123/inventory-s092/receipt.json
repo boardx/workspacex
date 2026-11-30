@@ -1,0 +1,48 @@
+{
+  "subject": "0.2.0",
+  "output": {
+    "scope": "synthetic-reserve-coverage-draft",
+    "currency": "USD",
+    "periods": [
+      {
+        "evidence": {
+          "month": "2026-10",
+          "unrestrictedCash": {
+            "minorUnits": "40",
+            "evidenceId": "cash"
+          },
+          "restrictedCash": {
+            "minorUnits": "90",
+            "evidenceId": "restricted-cash"
+          },
+          "reserveTarget": {
+            "minorUnits": "60",
+            "evidenceId": "target"
+          },
+          "facility": {
+            "minorUnits": "35",
+            "evidenceId": "facility",
+            "access": "available"
+          }
+        },
+        "cashOnly": {
+          "status": "shortfall",
+          "headroomMinorUnits": "-20"
+        },
+        "knownAvailableFacilityMinorUnits": "35",
+        "cashPlusFacility": {
+          "status": "covered",
+          "headroomMinorUnits": "15"
+        }
+      }
+    ],
+    "requiresHumanReview": true,
+    "source": {
+      "versionId": "reserve-version",
+      "sha256": "847f065e111d1486899848675e9e5d3fb494eb16e35cb13f14072bccc816fe0f",
+      "artifactId": "reserve-artifact",
+      "projectId": "synthetic-treasury-project"
+    }
+  },
+  "sha256": "4269a7e8a201e85bdec3f1944969bd2f5666167e35ca90a542cb8c66a85a6bb1"
+}

@@ -30,3 +30,13 @@ export const TreasuryReserveOutput = z.object({
   }).strict()).min(1).max(12),
   requiresHumanReview: z.literal(true),
 }).strict();
+
+const sourceRef = z.object({ versionId: id, sha256: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
+export const TreasuryReserveSourceRequest = z.object({
+  compatibility: z.literal("S092-project-treasury-reserve-v1"),
+  projectId: id,
+  source: sourceRef,
+}).strict();
+const source = sourceRef.extend({ artifactId: id, projectId: id });
+export const BoundTreasuryReserveInput = TreasuryReserveInput.extend({ source });
+export const BoundTreasuryReserveOutput = TreasuryReserveOutput.extend({ source });

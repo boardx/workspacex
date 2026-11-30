@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: preserves evidence and reports cash-only shortfall separately from supplemental coverage
+ok 1 - preserves evidence and reports cash-only shortfall separately from supplemental coverage
+  ---
+  duration_ms: 132.311354
+  type: 'test'
+  ...
+# Subtest: unavailable credit is excluded and unknown access or amount is unresolved
+ok 2 - unavailable credit is excluded and unknown access or amount is unresolved
+  ---
+  duration_ms: 108.55904
+  type: 'test'
+  ...
+# Subtest: leaves unknown cash or target unresolved and calculates exact large values
+ok 3 - leaves unknown cash or target unresolved and calculates exact large values
+  ---
+  duration_ms: 83.726514
+  type: 'test'
+  ...
+# Subtest: duplicate months fail before writing a draft
+ok 4 - duplicate months fail before writing a draft
+  ---
+  duration_ms: 119.688734
+  type: 'test'
+  ...
+# Subtest: rejects malformed amounts, currency and months, and nonsynthetic input
+ok 5 - rejects malformed amounts, currency and months, and nonsynthetic input
+  ---
+  duration_ms: 1.937542
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2613.023217
