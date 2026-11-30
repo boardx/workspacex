@@ -1,3 +1,4 @@
+import { isS073SourceTrial, prepareBoundS073Trial } from "../../application/skill/prepare-s073-launch-tier-trial";
 import { isExactPrivacyImpactAssessmentCandidate, preparePrivacyImpactAssessmentTrial } from "../../application/skill/prepare-privacy-impact-assessment-trial";
 import { isS061SourceTrial, prepareBoundS061Trial } from "../../application/skill/prepare-s061-discovery-criteria-trial";
 import { isExactOkrAlignmentCandidate, prepareOkrAlignmentTrial } from "../../application/skill/prepare-okr-alignment-trial";
@@ -182,6 +183,10 @@ export class SkillTrialRunController {
         }
         if (skill && isExactS029OpportunityDraftCandidate(skill) &&
             !await prepareBoundS029Trial(this.syntheticTrialProject, this.projectSources, { orgId, userId: principal.userId }, skill, sampleInput)) {
+          throw new NotFoundException();
+        }
+        if (skill && isS073SourceTrial(skill, sampleInput) &&
+            !await prepareBoundS073Trial(this.syntheticTrialProject, this.projectSources, { orgId, userId: principal.userId }, skill, sampleInput)) {
           throw new NotFoundException();
         }
         if (skill && isS061SourceTrial(skill, sampleInput) &&
