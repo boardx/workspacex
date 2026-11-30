@@ -26,6 +26,11 @@ export const ProcessInspectionInput = z.object({
   }).strict()).max(60).optional(),
 }).strict();
 
+const pilotArtifact = z.object({
+  versionId: id, artifactId: id,
+  contentHash: z.string().regex(/^[a-f0-9]{64}$/), sizeBytes: z.number().int().min(1).max(262144),
+}).strict();
+
 export const ProcessInspectionResult = z.object({
   scope: z.literal("W055_READ_ONLY_INPUT_QUALITY_NOT_WORKFLOW_ADMISSION"),
   processKey: id,
@@ -35,6 +40,9 @@ export const ProcessInspectionResult = z.object({
     versionId: id, artifactId: id,
     contentHash: z.string().regex(/^[a-f0-9]{64}$/), sizeBytes: z.number().int().min(1).max(262144),
   }).strict()).max(60),
+  pilotEvidence: z.array(z.object({
+    pilotId: id, metric: pilotArtifact.nullable(), counterMetric: pilotArtifact.nullable(),
+  }).strict()).max(60).optional(),
   issues: z.array(id),
   ownerBindingVerified: z.literal(false),
   observationVerified: z.literal(false),
