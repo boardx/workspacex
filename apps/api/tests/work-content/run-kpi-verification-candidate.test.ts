@@ -3,7 +3,10 @@ import { toOrgId } from "../../src/domain/org-id";
 import { prepareKpiRecompute } from "../../src/application/work-content/prepare-kpi-recompute";
 import { runKpiVerificationCandidate } from "../../src/application/work-content/run-kpi-verification-candidate";
 
-vi.mock("../../src/application/work-content/prepare-kpi-recompute", () => ({ prepareKpiRecompute: vi.fn() }));
+vi.mock("../../src/application/work-content/prepare-kpi-recompute", async importOriginal => ({
+  ...await importOriginal<typeof import("../../src/application/work-content/prepare-kpi-recompute")>(),
+  prepareKpiRecompute: vi.fn(),
+}));
 
 const actor = { orgId: toOrgId("workspace-a"), userId: "member", threadId: "authorized-thread" };
 const sha256 = "a".repeat(64);
@@ -17,7 +20,7 @@ const newDesign = {
   ...common, intent: "design-and-verify",
   designInput: { syntheticOnly: true, mode: "design-new", objective: "Review count", reviewCadence: "weekly", parent, children, tolerance: 0 },
 };
-const existingDesign = { ...common, intent: "verify-existing", designRunId: "design-run", designSha256: sha256, checkId: "check" };
+const existingDesign = { ...common, intent: "verify-existing", designRunId: "design-run", designSha256: sha256, checkId: "check", designAttachment: { attachmentId: "design", sha256 } };
 
 function fixture() {
   const executeTrial = vi.fn<Parameters<typeof runKpiVerificationCandidate>[0]["executeTrial"]>();
@@ -35,6 +38,8 @@ it("rejects unauthorized pins or request-supplied actor/version before execution
   await expect(runKpiVerificationCandidate(deps, actor, ["design-pin"], existingDesign)).rejects.toThrow("KPI_PLAN_UNAVAILABLE");
   await expect(runKpiVerificationCandidate(deps, actor, ["recompute-pin"], { ...existingDesign, threadId: "another" })).rejects.toThrow();
   await expect(runKpiVerificationCandidate(deps, actor, ["recompute-pin"], { ...existingDesign, versionId: "another" })).rejects.toThrow();
+  const { designAttachment: _, ...unattached } = existingDesign;
+  await expect(runKpiVerificationCandidate(deps, actor, ["recompute-pin"], unattached)).rejects.toThrow();
   expect(deps.executeTrial).not.toHaveBeenCalled();
   expect(prepare).not.toHaveBeenCalled();
 });
@@ -44,7 +49,7 @@ it("stops before recompute when the normal exact source resolver denies the save
   const prepare = vi.mocked(prepareKpiRecompute).mockClear().mockRejectedValueOnce(new Error("KPI_INPUT_UNAVAILABLE"));
   await expect(runKpiVerificationCandidate(deps, actor, ["recompute-pin"], existingDesign)).rejects.toThrow("KPI_INPUT_UNAVAILABLE");
   expect(prepare).toHaveBeenCalledWith(deps, actor, expect.objectContaining({
-    checkId: "check", designRunId: "design-run", designSha256: sha256,
+    checkId: "check", designRunId: "design-run", designSha256: sha256, designAttachment: existingDesign.designAttachment,
   }));
   expect(deps.executeTrial).not.toHaveBeenCalled();
 });

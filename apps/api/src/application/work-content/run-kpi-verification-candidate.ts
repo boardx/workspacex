@@ -2,19 +2,18 @@ import { z } from "zod";
 import { KpiDesignCandidateInput, KpiDesignCandidateOutput } from "@repo/contracts/kpi-design-candidate";
 import { DataValidationRecomputeOutput } from "@repo/contracts/data-validation-recompute";
 import { planKpiVerification } from "./plan-kpi-verification";
-import { prepareKpiRecompute, type KpiRecomputePreparationDeps } from "./prepare-kpi-recompute";
+import { KpiAttachmentLocator, prepareKpiRecompute, type KpiRecomputePreparationDeps } from "./prepare-kpi-recompute";
 
 const id = z.string().min(1).max(160);
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
-const attachment = z.object({ attachmentId: id, sha256: digest }).strict();
 const sources = {
-  definition: attachment,
-  observations: attachment,
+  definition: KpiAttachmentLocator,
+  observations: KpiAttachmentLocator,
   claimedValue: z.number().int().safe(),
 };
 const request = z.discriminatedUnion("intent", [
   z.object({ intent: z.literal("design-and-verify"), designInput: KpiDesignCandidateInput, ...sources }).strict(),
-  z.object({ intent: z.literal("verify-existing"), designRunId: id, designSha256: digest, checkId: id, ...sources }).strict(),
+  z.object({ intent: z.literal("verify-existing"), designRunId: id, designSha256: digest, checkId: id, designAttachment: KpiAttachmentLocator, ...sources }).strict(),
 ]);
 const receipt = z.object({ runId: id, versionId: id, sha256: digest });
 
@@ -61,6 +60,7 @@ export async function runKpiVerificationCandidate(
   const prepared = await prepareKpiRecompute(deps, actor, {
     designRunId, designSha256,
     checkId, definition: input.definition, observations: input.observations, claimedValue: input.claimedValue,
+    ...(input.intent === "verify-existing" ? { designAttachment: input.designAttachment } : {}),
   });
   const recompute = await deps.executeTrial(actor, { versionId: deps.recomputeVersionId, input: prepared.input });
   const execution = receipt.parse(recompute);

@@ -146,10 +146,15 @@ it("recomputes 18 and rejects a claim of 19 using persisted S162 and ACL-checked
   await addChatThread({ orgId: org, id: otherThread, projectId: project, visibilityScope: "plenary", createdBy: "member" });
   await expect(prepareKpiRecompute(deps, { ...member, threadId: otherThread }, request))
     .rejects.toThrow("KPI_INPUT_UNAVAILABLE");
+  const designTrial = await deps.trials.findForActor({ orgId, actorId: member.userId, id: request.designRunId });
+  const designBytes = await objectStore.get(designTrial!.artifacts[0]!.objectKey);
+  const designAttachment = await upload("same-chat-design.txt", JSON.parse(Buffer.from(designBytes!).toString("utf8")));
+  expect(designAttachment.sha256).toBe(request.designSha256);
   const verified = await runKpiVerificationCandidate(deps, member, [recomputeVersion], {
-    ...request, intent: "verify-existing", claimedValue: 19,
+    ...request, designAttachment, intent: "verify-existing", claimedValue: 19,
   });
   expect(verified.plan.steps.map(step => step.skill)).toEqual(["S158"]);
+  expect(verified.sources.designAttachment).toEqual(designAttachment);
   const results = [designed, verified];
   for (const [index, result] of results.entries()) {
     expect(result.sources.threadId).toBe(thread);

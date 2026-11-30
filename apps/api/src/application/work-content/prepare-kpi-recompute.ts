@@ -9,10 +9,11 @@ import type { OrgId } from "../../domain/org-id";
 
 const id = z.string().min(1).max(160);
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
-const Locator = z.object({ attachmentId: id, sha256: hash }).strict();
+export const KpiAttachmentLocator = z.object({ attachmentId: id, sha256: hash }).strict();
 const Request = z.object({
   designRunId: id, designSha256: hash, checkId: id,
-  definition: Locator, observations: Locator,
+  definition: KpiAttachmentLocator, observations: KpiAttachmentLocator,
+  designAttachment: KpiAttachmentLocator.optional(),
   claimedValue: z.number().int().safe(),
 }).strict();
 const window = z.tuple([z.string().datetime(), z.string().datetime()]);
@@ -44,6 +45,9 @@ function readFrozenJson(bytes: Uint8Array | null, expectedHash: string): unknown
 
 /** Internal synthetic adapter. The normal attachment ACL runs before bytes are read.
  * The caller supplies the authenticated actor and current thread separately from tool input.
+ * A reused design can be supplied as a verified attachment of the current Chat;
+ * the original execution still has to match independently. A newly run design
+ * has no attachment because it is handed off within the same invocation.
  * Fixture format and hashes do not grant approval or establish a production metric definition.
  */
 export async function prepareKpiRecompute(
@@ -54,10 +58,21 @@ export async function prepareKpiRecompute(
   try {
     const request = Request.parse(raw);
     const threadId = id.parse(context.threadId);
+    async function readAttachment(locator: z.infer<typeof KpiAttachmentLocator>) {
+      const attachment = await getAttachmentContent(deps.attachments, {
+        orgId: context.orgId, userId: context.userId, threadId, attachmentId: locator.attachmentId,
+      });
+      return readFrozenJson(attachment.bytes, locator.sha256);
+    }
+    if (request.designAttachment) {
+      if (request.designAttachment.sha256 !== request.designSha256) throw new Error();
+      await readAttachment(request.designAttachment);
+    }
     const run = await deps.trials.findForActor({
       orgId: context.orgId, actorId: context.userId, id: request.designRunId,
     });
-    if (run?.status !== "succeeded" || run.versionId !== deps.designVersionId) throw new Error();
+    if (run?.status !== "succeeded" || run.versionId !== deps.designVersionId ||
+        run.actorId !== context.userId || run.id !== request.designRunId) throw new Error();
     const reports = run.artifacts.filter(file => file.name === "kpi-design.json");
     if (reports.length !== 1) throw new Error();
     const design = KpiDesignCandidateOutput.parse(
@@ -66,12 +81,6 @@ export async function prepareKpiRecompute(
     const check = design.decompositionChecks.find(check => check.checkId === request.checkId);
     if (!check || check.tolerance !== 0) throw new Error();
 
-    async function readAttachment(locator: z.infer<typeof Locator>) {
-      const attachment = await getAttachmentContent(deps.attachments, {
-        orgId: context.orgId, userId: context.userId, threadId, attachmentId: locator.attachmentId,
-      });
-      return readFrozenJson(attachment.bytes, locator.sha256);
-    }
     const definition = Definition.parse(await readAttachment(request.definition));
     const observations = Observations.parse(await readAttachment(request.observations));
     const parent = design.nodes.find(node => node.kpiId === check.parent);
@@ -95,6 +104,7 @@ export async function prepareKpiRecompute(
       sources: {
         designRunId: run.id, designVersionId: run.versionId, designSha256: request.designSha256,
         threadId, definition: request.definition, observations: request.observations,
+        ...(request.designAttachment ? { designAttachment: request.designAttachment } : {}),
       },
     };
   } catch {
