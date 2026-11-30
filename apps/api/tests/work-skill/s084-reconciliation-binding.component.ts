@@ -1,4 +1,4 @@
-import { deepStrictEqual, equal, ok } from "node:assert/strict";
+import { deepStrictEqual, equal, ok, rejects } from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { test } from "node:test";
@@ -16,6 +16,7 @@ import type { TrialRunRow } from "../../src/application/skill/trial-run-async-po
 import { bankMonthEndCloseProfile, isExactBankMonthEndCloseCandidate, matchesBankMonthEndCloseOutput, prepareBankMonthEndCloseTrial } from "../../src/application/skill/prepare-bank-month-end-close-trial";
 import { executeQueuedTrialRuns, type ExecuteTrialRunDeps } from "../../src/application/skill/execute-trial-run";
 import { readCurrentMonthEndCloseDraft } from "../../src/application/skill/read-current-month-end-close-draft";
+import { SkillTrialRunController } from "../../src/interface/controllers/skill-trial-run.controller";
 
 const orgId = toOrgId("synthetic-org");
 const userId = "synthetic-member";
@@ -289,6 +290,15 @@ test(`${version} worker executes exact scoped control sources, rejects withdrawa
     };
     const receipt = { trialRunId: trial, versionId: selected.versionId, expectedSha256: sha(stored) };
     const member = { ...actor, projectId };
+    type ControllerDeps = ConstructorParameters<typeof SkillTrialRunController>;
+    const controller = new SkillTrialRunController(
+      readbackDeps.runs as ControllerDeps[0], {} as ControllerDeps[1], readbackDeps.store as ControllerDeps[2],
+      {} as ControllerDeps[3], {} as ControllerDeps[4], sources, readbackDeps.objects as ControllerDeps[6], policy,
+    );
+    const response = await controller.getTrialRun(actor, trial);
+    ok(response.trialRun);
+    deepStrictEqual(JSON.parse(response.trialRun.output), output);
+    await rejects(controller.getTrialRun({ ...actor, userId: "other" }, trial), { status: 404 });
     deepStrictEqual((await readCurrentMonthEndCloseDraft(readbackDeps, policy, member, receipt))?.draft, output);
     equal(await readCurrentMonthEndCloseDraft(readbackDeps, policy, { ...member, userId: "other" }, receipt), null);
     equal(await readCurrentMonthEndCloseDraft(readbackDeps, policy, { ...member, projectId: "other" }, receipt), null);
@@ -300,6 +310,7 @@ test(`${version} worker executes exact scoped control sources, rejects withdrawa
     equal(await readCurrentMonthEndCloseDraft(readbackDeps, policy, member, { ...receipt, expectedSha256: sha(stored) }), null);
     stored = bytes;
     withdraw = true;
+    await rejects(controller.getTrialRun(actor, trial), { status: 404 });
     equal(await readCurrentMonthEndCloseDraft(readbackDeps, policy, member, receipt), null);
     withdraw = false;
 

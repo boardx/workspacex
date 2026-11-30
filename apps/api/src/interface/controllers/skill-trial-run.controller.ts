@@ -73,6 +73,7 @@ import { isExactOperatingForecastSourceCandidate, prepareOperatingForecastTrial 
 import { isExactBudgetPlanningSourceCandidate, prepareBudgetPlanningTrial } from "../../application/skill/prepare-budget-planning-trial";
 import { isExactJournalEntrySourceCandidate, prepareJournalEntryTrial } from "../../application/skill/prepare-journal-entry-trial";
 import { isExactCashFlowForecastSourceCandidate, prepareCashFlowForecastTrial } from "../../application/skill/prepare-cash-flow-forecast-trial";
+import { readSavedMonthEndCloseDraft, requestsFourControlMonthEndDraft } from "../../application/skill/read-current-month-end-close-draft";
 import { bankMonthEndCloseProfile, prepareBankMonthEndCloseTrial } from "../../application/skill/prepare-bank-month-end-close-trial";
 import { isExactMonthEndCloseSourceCandidate, prepareMonthEndCloseTrial } from "../../application/skill/prepare-month-end-close-trial";
 import { isExactFinanceLedgerCandidate, prepareFinanceLedgerTrial } from "../../application/skill/prepare-data-validation-finance-trial";
@@ -631,6 +632,15 @@ export class SkillTrialRunController {
       now: () => new Date(),
       readPinnedSkills: (org, ids) => this.runs.readPinnedSkills(org, ids),
     }, actor, row)) throw new NotFoundException();
+    if (requestsFourControlMonthEndDraft(row)) {
+      const [pinned, ...extra] = await this.runs.readPinnedSkills(actor.orgId, [row.versionId]);
+      const draft = pinned && !extra.length && await readSavedMonthEndCloseDraft(
+        { sources: this.projectSources, store: this.store, runs: this.runs, objects: this.objects },
+        this.syntheticTrialProject, actor, row, pinned,
+      );
+      if (!draft) throw new NotFoundException();
+      return C.operations.getTrialRun.out.parse(toResponse({ ...row, output: JSON.stringify(draft, null, 2) }));
+    }
     if (row.status === "succeeded" && requestsDashboardVisualizationTrial(row.sampleInput)) {
       const [pinned, ...extra] = await this.runs.readPinnedSkills(actor.orgId, [row.versionId]);
       const result = pinned && !extra.length && await readSavedDashboardVisualizationDraft({
