@@ -19,6 +19,7 @@ it("defers explicitly unestimated requirements without counting them as zero-hou
     items: [{ requirementId: "R1", estimateHours: 8 }],
     deferredRequirementIds: ["R2"],
     needsEstimateRequirementIds: ["R2"],
+    pendingEstimateDetails: [{ requirementId: "R2", text: "未选择需求" }],
     totalHours: 8, remainingHours: 12,
     qualifiedSkillExecution: false, boardWrite: false,
   });
@@ -30,4 +31,14 @@ it("defers explicitly unestimated requirements without counting them as zero-hou
   expect(explicitlyEstimated.digest).not.toBe(partial.digest);
   draft.items[1]!.estimateHours = 13;
   expect(() => buildControlledSprint(draft, prd(), "gate")).toThrow("SPRINT_CAPACITY_EXCEEDED");
+});
+
+it("keeps historical pending IDs readable without substituting current PRD wording", () => {
+  const draft = input();
+  draft.items.push({ id: "await-estimate", requirementId: "R2", estimateHours: null });
+  const proposal = buildControlledSprint(draft, prd(), "gate");
+  const { pendingEstimateDetails: _newDetails, ...historical } = proposal;
+  expect(renderControlledSprint(historical)).toContain("待补估时（未纳入计划）：R2");
+  expect(renderControlledSprint(historical)).not.toContain("未选择需求");
+  expect(renderControlledSprint(proposal)).toContain("- R2：未选择需求");
 });

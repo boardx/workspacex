@@ -83,7 +83,7 @@ it("uses exact W029 selected-target proof through intake, plan review and fresh 
     const reviewExec = { ...exec, stageId: "plan_gate" };
     const gate = stage("plan_gate");
     const preview = await gate.gatePreview!(reviewExec);
-    expect(preview.payloadPreview.body).toContain("待补估时（未纳入计划）：R2");
+    expect(preview.payloadPreview.body).toContain("- R2：Work awaiting an estimate");
     const review = await gate.work({ ...reviewExec, approval: { gateId: "sprint-review", decidedBy: "reviewer", effectPreview: preview } });
     rows.set("plan_gate", review.content);
     const publish = () => stage("publish_plan").work({ ...exec, stageId: "publish_plan" });
@@ -102,7 +102,7 @@ it("uses exact W029 selected-target proof through intake, plan review and fresh 
       proposal: { source: { targetReviewDigest: digest }, needsEstimateRequirementIds: ["R2"] },
     });
     const [markdownKey] = (published.content.file as { materializedKeys: string[] }).materializedKeys;
-    expect(Buffer.from((await files.store.get(markdownKey!))!).toString("utf8")).toContain("待补估时（未纳入计划）：R2");
+    expect(Buffer.from((await files.store.get(markdownKey!))!).toString("utf8")).toContain("- R2：Work awaiting an estimate");
     expect(version?.artifactId).not.toBe(file.artifactId);
   } finally {
     await rm(root, { recursive: true, force: true });
