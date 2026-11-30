@@ -27,6 +27,19 @@ function reviewAcceptance(draft:Draft):PrdReviewIssue[]{
  }
  return issues;
 }
+// These syntactic signals leave ambiguous architecture wording to the semantic reviewer.
+const implementationMarkers = [
+  /\b(?:GET|POST|PUT|PATCH|DELETE)\s+\/[^\s,;。]+/u,
+  /(?:^|\s)\/api\/[a-zA-Z0-9_/-]+/u,
+  /\b(?:React|Next\.js|Vue\.js|Angular|PostgreSQL|Django|FastAPI)\b/u,
+  /(?:\btable\b|表)\s*[`"]?[a-z][a-z0-9]*_[a-z0-9_]+/iu,
+  /\b\d+(?:\.\d+)?\s*px\b/iu,
+  /(?:^|[\s(：:])#(?=[\da-f]*[a-f])(?:[\da-f]{8}|[\da-f]{6}|[\da-f]{4}|[\da-f]{3})(?![\da-f])/iu,
+];
+function hasImplementationLeak(requirement:Draft["requirements"][number]):boolean{
+ return requirement.flags.includes('implementationLeak')||implementationMarkers.some(marker=>marker.test(requirement.text));
+}
+
 /** Development review helper, NOT a Skill executor, qualification grader or human approval. */
 export function reviewCandidateRevision(previous:Draft,next:Draft):PrdReviewIssue[]{
  const issues:PrdReviewIssue[]=[];
@@ -55,7 +68,8 @@ export function reviewCandidateRevision(previous:Draft,next:Draft):PrdReviewIssu
  // Conservative subset: no caller-declared scopeChangeAck; no semantic non-goal inference.
  const cut=[...before].some(id=>!after.has(id)&&retired.has(id));
  if(added.length&&!cut&&!next.timelineImpact?.trim())issues.push({code:'SCOPE_GROWTH_UNBALANCED',ref:next.documentId});
- return [...issues,...reviewAcceptance(next)];
+ const leaks=next.requirements.filter(hasImplementationLeak).map(r=>({code:'implementation-leak',ref:r.requirementId}));
+ return [...issues,...leaks,...reviewAcceptance(next)];
 }
 
 export type PrdSnapshot={documentId:string;versionId:string;body:Draft};
@@ -68,7 +82,7 @@ export async function inspectCandidateReadiness(reader:PrdReviewReader,orgId:str
  const snapshot=await reader.read(orgId,userId,ref);
  if(!snapshot)throw new Error('EVIDENCE_UNAVAILABLE'); // no existence disclosure
  if(snapshot.documentId!==ref.documentId||snapshot.versionId!==ref.versionId||snapshot.body.documentId!==ref.documentId)throw new Error('REFERENCE_MISMATCH');
- const blockers=collectPrdStructuralBlockers({questions:snapshot.body.openQuestions.map(q=>({id:q.questionId,blocking:q.blocking})),requirements:snapshot.body.requirements.map(r=>({id:r.requirementId,hasAcceptance:r.acceptance.length>0,implementationLeak:r.flags.includes('implementationLeak')})),goals:snapshot.body.goals.map(g=>({id:g.goalId,metricPending:g.metricPending}))});
+ const blockers=collectPrdStructuralBlockers({questions:snapshot.body.openQuestions.map(q=>({id:q.questionId,blocking:q.blocking})),requirements:snapshot.body.requirements.map(r=>({id:r.requirementId,hasAcceptance:r.acceptance.length>0,implementationLeak:hasImplementationLeak(r)})),goals:snapshot.body.goals.map(g=>({id:g.goalId,metricPending:g.metricPending}))});
  return {qualification:'DEVELOPMENT_STRUCTURAL_PREFLIGHT_NOT_S067_READINESS' as const,reference:ref,blockers:[...blockers,...reviewAcceptance(snapshot.body)],requiresSemanticReview:true as const,writes:false as const};
 }
 

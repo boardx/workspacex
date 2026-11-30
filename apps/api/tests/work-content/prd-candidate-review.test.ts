@@ -69,3 +69,32 @@ describe("S067 candidate deterministic acceptance criteria", () => {
     ]);
   });
 });
+
+describe("S067 candidate implementation detail review", () => {
+  it.each([
+    "Save the export through POST /reports/export.",
+    "Render the status with React.",
+    "Write the decision to table report_audit.",
+    "将决定写入表 report_audit。",
+    "Keep a 24px gap and show #c0ffee.",
+  ])("locates explicit implementation detail in %s", async text => {
+    const body = previous();
+    body.requirements[0]!.text = text;
+    body.requirements[0]!.changeKind = "reworded";
+    const issue = { code: "implementation-leak", ref: "REQ-1" };
+    expect(reviewCandidateRevision(previous(), body)).toEqual([issue]);
+    const coordinates = { documentId: "cedar", versionId: "v1" };
+    const reader: PrdReviewReader = { read: async () => ({ ...coordinates, body }) };
+    expect(await inspectCandidateReadiness(reader, "org", "user", coordinates)).toMatchObject({
+      blockers: [issue], requiresSemanticReview: true, writes: false,
+    });
+  });
+
+  it("leaves measurable outcomes and explicitly separate hard constraints to semantic review", () => {
+    const body = previous();
+    body.requirements[0]!.text = "Export the authorized report #123 within 2 seconds.";
+    body.requirements[0]!.changeKind = "reworded";
+    body.constraints = [{ text: "Use existing PostgreSQL infrastructure.", kind: "hard" }];
+    expect(reviewCandidateRevision(previous(), body)).toEqual([]);
+  });
+});
