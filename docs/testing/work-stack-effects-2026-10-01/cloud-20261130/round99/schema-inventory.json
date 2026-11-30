@@ -1,0 +1,60 @@
+{
+  "sourceSHA": "c65d97fd2225a8f4a568250e81d789de8b810755",
+  "denominator": 200,
+  "runtimeUnique": 86,
+  "runtimeFiles": 114,
+  "schemaCompiles": 30,
+  "states": {
+    "MISSING_RUNTIME_PACKAGE": 114,
+    "COMPILES": 30,
+    "INVALID_MACHINE_SCHEMA": 56
+  },
+  "atLeastOneCompilingSource": 42,
+  "S014": {
+    "stableId": "S014",
+    "state": "COMPILES",
+    "suitePresent": false,
+    "sources": [
+      {
+        "source": "skills/work-document-review-candidate/document-review/SKILL.md",
+        "sourceSha256": "43337773c46df39da3f73180120b2f19ba5b3ad4975820d773662d70fd5dbe1c",
+        "inputSchemaSha256": "8fb29cd8000b7f02dc9971111a711f5fbaefb6a346195bb3fb8740174357d1c2",
+        "outputSchemaSha256": "a1f0a4becf0858446355cdb476b6bc44069fe0cf9814d7c576b654453e7954f6",
+        "externalSchemaDigests": [],
+        "casesPath": null,
+        "casesSha256": null,
+        "state": "COMPILES",
+        "issues": [],
+        "samples": {
+          "cases": 0,
+          "inputsValid": 0,
+          "outputsPresent": 0,
+          "outputsValid": 0,
+          "missingOutputSamples": 0,
+          "outputSampleMismatches": [],
+          "issues": []
+        }
+      },
+      {
+        "source": "skills/work-document-review-source-candidate/document-review/SKILL.md",
+        "sourceSha256": "5f0325ba508813f4ad3213d1ba82c31a6ead5ad03d6d9c507b3e40aa668678cf",
+        "inputSchemaSha256": "1dd6a97923768e28c8e66b00c05f60adb4ee646e04f927de8a955d4e8d20098e",
+        "outputSchemaSha256": "758399e36ffc844729fe09c2ddddbb787b01df19c97d6e95c1183df104a267c2",
+        "externalSchemaDigests": [],
+        "casesPath": null,
+        "casesSha256": null,
+        "state": "COMPILES",
+        "issues": [],
+        "samples": {
+          "cases": 0,
+          "inputsValid": 0,
+          "outputsPresent": 0,
+          "outputsValid": 0,
+          "missingOutputSamples": 0,
+          "outputSampleMismatches": [],
+          "issues": []
+        }
+      }
+    ]
+  }
+}
