@@ -73,7 +73,10 @@ def test_rejects_prior_turn_changed_pins_missing_duplicated_or_edited_output():
     ]
     for messages, config, selected in denied:
         result = _call(second, "verify", "verify-call", messages, config, selected)
-        assert result.content == "前置技能结果不可用，未执行后续技能。"
+        if len(config["configurable"]["org_skills"]) == 3:
+            assert result.content == "该技能的挂载版本不唯一，未执行技能。"
+        else:
+            assert result.content == "前置技能结果不可用，未执行后续技能。"
         assert result.status == "error"
         assert result.artifact is None
     assert model.received_messages == []
@@ -525,3 +528,26 @@ def test_saved_chat_checkpoint_can_continue_same_business_turn_but_not_a_new_run
             assert last.content == "前置技能结果不可用，未执行后续技能。"
             assert last.status == "error"
             assert last.artifact is None and len(model.received_messages) == count
+
+
+def test_installed_skill_discovery_and_launch_never_choose_between_ambiguous_versions():
+    first = _mounted_draft()
+    second = {**first, "version_id": "draft-v5", "name": "Replacement",
+              "package": {**first["package"], "versionId": "draft-v5"}}
+    model = FakeChatModel("Selected version used.")
+    listing, execute, *_ = build_tools(model)
+    both = _config(first, second, VERIFY)
+    rendered = listing.invoke({}, config=both)
+    assert rendered.count("- draft：") == 1
+    assert "挂载版本不唯一，无法执行" in rendered
+    result = _call(execute, "draft", "ambiguous", [CURRENT], both)
+    assert result.status == "error"
+    assert result.artifact is None
+    assert model.received_messages == []
+
+    chosen = _config(second, VERIFY)
+    assert "- draft：Replacement" in listing.invoke({}, config=chosen)
+    result = _call(execute, "draft", "unique", [CURRENT], chosen)
+    assert result.status == "success"
+    assert result.artifact["wsx_skill_output"]["version_id"] == "draft-v5"
+    assert len(model.received_messages) == 1

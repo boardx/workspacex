@@ -193,13 +193,6 @@ def _read_script_protocol(config: RunnableConfig) -> str | None:
     return protocol if isinstance(protocol, str) and protocol.strip() != "" else None
 
 
-def _find_skill(skills: list[OrgSkill], stable_name: str) -> OrgSkill | None:
-    for skill in skills:
-        if skill["stable_name"] == stable_name:
-            return skill
-    return None
-
-
 _SKILL_OUTPUT_RECEIPT = "wsx_skill_output"
 _MAX_PREDECESSOR_BYTES = 16 * 1024
 _MAX_HANDOFF_JSON_DEPTH = 16
@@ -470,11 +463,18 @@ def build_tools(model: BaseChatModel, *, interactions_only: bool = False) -> lis
             return "本次运行没有挂载任何技能，直接依靠已有知识回答即可。"
         lines = []
         name_counts = Counter(skill["stable_name"] for skill in skills)
+        seen = set()
         for skill in skills:
             stable_name = skill["stable_name"]
+            if stable_name in seen:
+                continue
+            seen.add(stable_name)
+            if name_counts[stable_name] != 1:
+                lines.append(f"- {stable_name}：挂载版本不唯一，无法执行；前置结果交接不可用。")
+                continue
             line = f"- {stable_name}：{skill['name']}"
             allowed, schema, digest = read_handoff_input_contract(skill)
-            if name_counts[stable_name] != 1 or not allowed:
+            if not allowed:
                 line += "（前置结果交接不可用）"
             elif schema is not None:
                 required_fields = schema.get("required", [])
@@ -557,19 +557,22 @@ def build_tools(model: BaseChatModel, *, interactions_only: bool = False) -> lis
         对没有输入合约的后续技能，可用 predecessor_format="json-object" 请求结构化交接。
         若声明的合约需要多份数据，可传 predecessor_inputs，将 2–3 个合约字段各绑定一个已完成调用 ID；
         该参数与单一前置参数互斥，所有来源均通过校验后才执行。"""
-        def failed_handoff(message: str) -> ToolMessage:
+        def failed_skill_call(message: str) -> ToolMessage:
             return ToolMessage(content=message, name="call_skill", tool_call_id=tool_call_id, status="error")
 
         skills = _read_org_skills(config)
-        skill = _find_skill(skills, skill_stable_name)
-        if skill is None:
+        matches = [skill for skill in skills if skill["stable_name"] == skill_stable_name]
+        if len(matches) > 1:
+            return failed_skill_call("该技能的挂载版本不唯一，未执行技能。")
+        if not matches:
             message = (
                 f"未知技能「{skill_stable_name}」：本次运行挂载的技能里没有这一个，"
                 "先调用 list_org_skills 看看有哪些，或直接根据已有信息回答。"
             )
             if predecessor_tool_call_id is not None or predecessor_format is not None or predecessor_inputs is not None:
-                return failed_handoff(message)
+                return failed_skill_call(message)
             return message
+        skill = matches[0]
         turn_id, turn_history = _turn_skill_history(turn_messages)
         configurable = config.get("configurable") or {}
         # The provider carries the current business turn on fresh and resumed
@@ -579,54 +582,52 @@ def build_tools(model: BaseChatModel, *, interactions_only: bool = False) -> lis
         predecessor = None
         predecessor_group = None
         if predecessor_inputs is not None:
-            if (predecessor_tool_call_id is not None or predecessor_format is not None
-                    or len([s for s in skills if s["stable_name"] == skill_stable_name]) != 1):
-                return failed_handoff("前置技能结果不可用，未执行后续技能。")
+            if predecessor_tool_call_id is not None or predecessor_format is not None:
+                return failed_skill_call("前置技能结果不可用，未执行后续技能。")
             allowed, schema, digest = read_handoff_input_contract(skill)
             if not allowed or schema is None or digest is None:
-                return failed_handoff("前置技能结果不符合后续技能固定版本的输入合约，未执行后续技能。")
+                return failed_skill_call("前置技能结果不符合后续技能固定版本的输入合约，未执行后续技能。")
             call_ids = set(predecessor_inputs.values())
             properties = schema.get("properties", {})
             if (len(call_ids) != len(predecessor_inputs) or tool_call_id in call_ids
                     or any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,31}", field) or field not in properties
                            for field in predecessor_inputs)
                     or any(not call_id or len(call_id) > 160 for call_id in call_ids)):
-                return failed_handoff("前置技能结果不可用，未执行后续技能。")
+                return failed_skill_call("前置技能结果不可用，未执行后续技能。")
             sources = {}
             combined_size = 0
             for field, call_id in predecessor_inputs.items():
                 observed = _read_skill_predecessor(skills, turn_id, turn_history, call_id)
                 if observed is None:
-                    return failed_handoff("前置技能结果不可用，未执行后续技能。")
+                    return failed_skill_call("前置技能结果不可用，未执行后续技能。")
                 combined_size += len(observed["output"].encode("utf-8"))
                 structured = _structured_skill_predecessor(observed)
                 if combined_size > _MAX_PREDECESSOR_BYTES or structured is None:
-                    return failed_handoff("前置技能结果不是可安全读取的 JSON 对象，未执行后续技能。")
+                    return failed_skill_call("前置技能结果不是可安全读取的 JSON 对象，未执行后续技能。")
                 sources[field] = {**structured, "input_schema_sha256": digest}
             data = {field: source["data"] for field, source in sources.items()}
             accepted, _ = validate_handoff_input(skill, data)
             if not accepted:
-                return failed_handoff("前置技能结果不符合后续技能固定版本的输入合约，未执行后续技能。")
+                return failed_skill_call("前置技能结果不符合后续技能固定版本的输入合约，未执行后续技能。")
             provenance = {field: {key: value for key, value in source.items() if key != "data"}
                           for field, source in sources.items()}
             predecessor_group = {"data": data, "sources": provenance}
         if predecessor_format is not None and predecessor_tool_call_id is None:
-            return failed_handoff("前置技能结果不可用，未执行后续技能。")
+            return failed_skill_call("前置技能结果不可用，未执行后续技能。")
         if predecessor_tool_call_id is not None:
             predecessor = _read_skill_predecessor(skills, turn_id, turn_history, predecessor_tool_call_id)
             version_id = skill.get("version_id")
-            if (predecessor is None or len([s for s in skills if s["stable_name"] == skill_stable_name]) != 1
-                    or not isinstance(version_id, str) or not version_id or predecessor_tool_call_id == tool_call_id):
-                return failed_handoff("前置技能结果不可用，未执行后续技能。")
+            if (predecessor is None or not isinstance(version_id, str) or not version_id or predecessor_tool_call_id == tool_call_id):
+                return failed_skill_call("前置技能结果不可用，未执行后续技能。")
             input_contract = skill.get("handoff_input_contract")
             requires_structured = isinstance(input_contract, dict) and input_contract.get("status") == "declared"
             if requires_structured or predecessor_format == "json-object":
                 predecessor = _structured_skill_predecessor(predecessor)
                 if predecessor is None:
-                    return failed_handoff("前置技能结果不是可安全读取的 JSON 对象，未执行后续技能。")
+                    return failed_skill_call("前置技能结果不是可安全读取的 JSON 对象，未执行后续技能。")
             accepted, schema_digest = validate_handoff_input(skill, predecessor.get("data"))
             if not accepted:
-                return failed_handoff("前置技能结果不符合后续技能固定版本的输入合约，未执行后续技能。")
+                return failed_skill_call("前置技能结果不符合后续技能固定版本的输入合约，未执行后续技能。")
             if schema_digest is not None:
                 predecessor["input_schema_sha256"] = schema_digest
         # #1747 -- when the caller tells us a sandbox is behind this run, the focused call
@@ -669,7 +670,7 @@ def build_tools(model: BaseChatModel, *, interactions_only: bool = False) -> lis
                 raise ValueError("skill tool call returned empty content")
             artifact = {}
             receipt = _pinned_skill_receipt(skill, turn_id, text)
-            if receipt is not None and len([s for s in skills if s["stable_name"] == skill_stable_name]) == 1:
+            if receipt is not None:
                 artifact[_SKILL_OUTPUT_RECEIPT] = receipt
                 if predecessor is not None:
                     artifact["wsx_skill_predecessor"] = {key: value for key, value in predecessor.items() if key not in ("output", "data")}
@@ -693,7 +694,7 @@ def build_tools(model: BaseChatModel, *, interactions_only: bool = False) -> lis
             # `ModelCallError`/`executeSkillTool` use on the TS side) -- the orchestrating
             # deep agent only sees that the call failed, not why.
             message = f"技能「{skill['name']}」执行失败。"
-            return failed_handoff(message) if predecessor is not None or predecessor_group is not None else message
+            return failed_skill_call(message) if predecessor is not None or predecessor_group is not None else message
 
     @tool
     def confirm_task_intent(
