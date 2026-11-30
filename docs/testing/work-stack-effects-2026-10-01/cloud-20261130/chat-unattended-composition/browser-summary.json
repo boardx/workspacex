@@ -1,0 +1,132 @@
+{
+  "config": {
+    "argv": [
+      "/workspace/.tooling/npm/_npx/dfb3a9df98450982/node_modules/node/bin/node",
+      "/workspace/workspacex/apps/web/node_modules/@playwright/test/cli.js",
+      "test",
+      "--config",
+      "playwright.work-stack-r108-chat.config.ts"
+    ],
+    "configFile": "/workspace/workspacex/apps/web/playwright.work-stack-r108-chat.config.ts",
+    "rootDir": "/workspace/workspacex/apps/web/e2e",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": "/workspace/workspacex/apps/web/e2e/chat-route-warmup.global-setup.ts",
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/workspace/workspacex/apps/web/test-results/work-stack-r108-chat",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "chat-read",
+        "name": "chat-read",
+        "testDir": "/workspace/workspacex/apps/web/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/work-stack-project-board-composition-browser\\.spec\\.ts$/"
+        ],
+        "timeout": 120000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "test-results/work-stack-r108-chat-summary.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.62.0",
+    "workers": 2,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "work-stack-project-board-composition-browser.spec.ts",
+      "file": "work-stack-project-board-composition-browser.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "ordinary Chat selects single or composed authorized reads and preserves scoped history",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 240000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chat-read",
+              "projectName": "chat-read",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 129740,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T18:21:23.117Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "project-board-composition",
+                      "contentType": "application/json",
+                      "body": "eyJpbml0aWFsIjp7InRocmVhZElkIjoidGhyLWI4MzAyZjUwLTZkZmItNGFjZS04N2Y2LTE2NDE1ZTIxOGFlOCIsInJlcGx5Ijp7ImlkIjoiNjY5NjU3ZWQtNWJkMy00NDA1LWJiMjgtODFiYmVjMDNlNzVlIiwiYXV0aG9yS2luZCI6ImFnZW50IiwiYXV0aG9ySWQiOiJhZ2VudC1jaGF0LXJlYWQtZTJlLWRlZXAiLCJhZ2VudElkIjoiYWdlbnQtY2hhdC1yZWFkLWUyZS1kZWVwIiwidGV4dCI6IlByb2plY3QgY29udGV4dDogcHJvamVjdCBwcm9qZWN0LWNoYXQtcmVhZC1lMmUtcmVzdHJ1Y3R1cmUuIEJvYXJkIHNuYXBzaG90OiB0b2RvOyBkdWUgMjAyNi0wMS0wOVQxNjowMDowMC4wMDBaOyBzb3VyY2UgY2EwMmU0N2YwY2MzN2E1NjMzMDFhZDE0MTM0MDgyM2EzMTUzN2E0ZGE1MGViNmM5NmQzMmIyMjIxMjA2ZGZjYi4iLCJjbGllbnRNZXNzYWdlSWQiOm51bGwsImFnZW50UnVuSWQiOiIzMzg1MmRlZS0yNmRmLTQyNTUtODQxYS0xMTY3YWIxODQ0MzMiLCJyZXBseVRvTWVzc2FnZUlkIjoiYjE2OWZkMTQtNWVlNi00ZTdhLTk1NGEtNjY4MzRmMmM4YzU2IiwiY3JlYXRlZEF0IjoiMjAyNi0xMS0zMFQxODoyMTo0NC40OTNaIn0sImNhbGxzIjpbeyJpZCI6InByb2plY3QtYm9hcmQtZTYwNjQ4ZGUtNzRkZC00MTNiLWIzZjgtMTUxMGZmYWIyNjVjIiwibmFtZSI6Ind4X3Byb2plY3RfcmVhZCIsImFyZ3MiOnsicHJvamVjdElkIjoicHJvamVjdC1jaGF0LXJlYWQtZTJlLXJlc3RydWN0dXJlIn0sIm91dHB1dCI6IntcIm92ZXJ2aWV3XCI6e1wicHJvamVjdElkXCI6XCJwcm9qZWN0LWNoYXQtcmVhZC1lMmUtcmVzdHJ1Y3R1cmVcIixcIm5hbWVcIjpcInByb2plY3QgcHJvamVjdC1jaGF0LXJlYWQtZTJlLXJlc3RydWN0dXJlXCIsXCJraW5kXCI6XCJ3b3Jrc2hvcFwiLFwic3RhdHVzXCI6XCJhY3RpdmVcIixcImN1cnJlbnRBZ2VuZGFTZWdtZW50XCI6bnVsbCxcInJvbGVDb3VudHNcIjp7XCJmYWNpbGl0YXRvclwiOjIsXCJncm91cExlYWRcIjowLFwibWVtYmVyXCI6MCxcIm9ic2VydmVyXCI6MH0sXCJiYWNrZmxvd1wiOltdLFwiYmx1ZXByaW50XCI6bnVsbH0sXCJvYnNlcnZlZEF0XCI6XCIyMDI2LTExLTMwVDE4OjIxOjQyLjQwOVpcIixcInNvdXJjZVJlZnNcIjpbe1wia2luZFwiOlwicHJvamVjdC1vdmVydmlld1wiLFwicHJvamVjdElkXCI6XCJwcm9qZWN0LWNoYXQtcmVhZC1lMmUtcmVzdHJ1Y3R1cmVcIn1dfSJ9LHsiaWQiOiJwcm9qZWN0LWJvYXJkLTk1YjM4NjE1LWEzOTEtNGVlZS05ZjBkLTc0MzdkMGZiYjZhYSIsIm5hbWUiOiJ3eF9ib2FyZF90YXNrX3NuYXBzaG90IiwiYXJncyI6eyJ0YXNrSWQiOiIwZWRkMjkxMy05YWJmLTRmMjctODVlYi0yMjE5ZDVmZTk4MDYifSwib3V0cHV0Ijoie1wic3RhdHVzXCI6XCJyZWFkXCIsXCJmYWN0c1wiOntcInN0YXR1c1wiOlwidG9kb1wiLFwiZHVlQXRcIjpcIjIwMjYtMDEtMDlUMTY6MDA6MDAuMDAwWlwiLFwibmVlZHNPd25lclwiOmZhbHNlfSxcInNvdXJjZVwiOntcInByb2plY3RJZFwiOlwicHJvamVjdC1jaGF0LXJlYWQtZTJlLXJlc3RydWN0dXJlXCIsXCJ0YXNrSWRcIjpcIjBlZGQyOTEzLTlhYmYtNGYyNy04NWViLTIyMTlkNWZlOTgwNlwiLFwidXBkYXRlZEF0XCI6XCIyMDI2LTExLTMwVDE4OjIxOjMxLjkzMlpcIixcInNoYTI1NlwiOlwiY2EwMmU0N2YwY2MzN2E1NjMzMDFhZDE0MTM0MDgyM2EzMTUzN2E0ZGE1MGViNmM5NmQzMmIyMjIxMjA2ZGZjYlwiLFwib2JzZXJ2ZWRBdFwiOlwiMjAyNi0xMS0zMFQxODoyMTo0Mi40MzBaXCIsXCJncmFpblwiOlwidXRjLWNhbGVuZGFyLWRheVwifX0ifV19LCJzdGFsZSI6eyJ0aHJlYWRJZCI6InRoci0xZDJmYTE1MC0yZTkwLTRiYTEtODFhOS01MDZjOWE2MWJlMjkiLCJyZXBseSI6eyJpZCI6IjY5OWEyZWE5LWJlNzEtNDMyNS05ZDFjLWVhMjE5NGE3OTQ2YiIsImF1dGhvcktpbmQiOiJhZ2VudCIsImF1dGhvcklkIjoiYWdlbnQtY2hhdC1yZWFkLWUyZS1kZWVwIiwiYWdlbnRJZCI6ImFnZW50LWNoYXQtcmVhZC1lMmUtZGVlcCIsInRleHQiOiJQcm9qZWN0IGNvbnRleHQ6IHByb2plY3QgcHJvamVjdC1jaGF0LXJlYWQtZTJlLXJlc3RydWN0dXJlLiBCb2FyZCBzbmFwc2hvdCBjaGFuZ2VkLiBWZXJpZnkgdGhlIGN1cnJlbnQgdmVyc2lvbiBiZWZvcmUgdXNpbmcgaXQuIiwiY2xpZW50TWVzc2FnZUlkIjpudWxsLCJhZ2VudFJ1bklkIjoiZGE4NmFmYzgtOWU0Yy00YzZlLTg0NDEtZjc3MGI0NjI1NjQwIiwicmVwbHlUb01lc3NhZ2VJZCI6IjJiMDE2NDI5LWZiYWMtNGIxZS04NTIxLWIwZDRhMjQ3MjI5MCIsImNyZWF0ZWRBdCI6IjIwMjYtMTEtMzBUMTg6MjI6MDIuMDUwWiJ9LCJjYWxscyI6W3siaWQiOiJwcm9qZWN0LWJvYXJkLTNmMmJmNjc5LWUyMjMtNDZkOS1hZTY1LThkMDk3OWI4MjM5NSIsIm5hbWUiOiJ3eF9wcm9qZWN0X3JlYWQiLCJhcmdzIjp7InByb2plY3RJZCI6InByb2plY3QtY2hhdC1yZWFkLWUyZS1yZXN0cnVjdHVyZSJ9LCJvdXRwdXQiOiJ7XCJvdmVydmlld1wiOntcInByb2plY3RJZFwiOlwicHJvamVjdC1jaGF0LXJlYWQtZTJlLXJlc3RydWN0dXJlXCIsXCJuYW1lXCI6XCJwcm9qZWN0IHByb2plY3QtY2hhdC1yZWFkLWUyZS1yZXN0cnVjdHVyZVwiLFwia2luZFwiOlwid29ya3Nob3BcIixcInN0YXR1c1wiOlwiYWN0aXZlXCIsXCJjdXJyZW50QWdlbmRhU2VnbWVudFwiOm51bGwsXCJyb2xlQ291bnRzXCI6e1wiZmFjaWxpdGF0b3JcIjoyLFwiZ3JvdXBMZWFkXCI6MCxcIm1lbWJlclwiOjAsXCJvYnNlcnZlclwiOjB9LFwiYmFja2Zsb3dcIjpbXSxcImJsdWVwcmludFwiOm51bGx9LFwib2JzZXJ2ZWRBdFwiOlwiMjAyNi0xMS0zMFQxODoyMjowMC41MTNaXCIsXCJzb3VyY2VSZWZzXCI6W3tcImtpbmRcIjpcInByb2plY3Qtb3ZlcnZpZXdcIixcInByb2plY3RJZFwiOlwicHJvamVjdC1jaGF0LXJlYWQtZTJlLXJlc3RydWN0dXJlXCJ9XX0ifSx7ImlkIjoicHJvamVjdC1ib2FyZC1kMDdkY2IzOS1jZGU2LTQ2NTItYWJhOS1hOTNjNTc3ZTk2MjIiLCJuYW1lIjoid3hfYm9hcmRfdGFza19zbmFwc2hvdCIsImFyZ3MiOnsidGFza0lkIjoiMGVkZDI5MTMtOWFiZi00ZjI3LTg1ZWItMjIxOWQ1ZmU5ODA2IiwiZXhwZWN0ZWRTaGEyNTYiOiJjYTAyZTQ3ZjBjYzM3YTU2MzMwMWFkMTQxMzQwODIzYTMxNTM3YTRkYTUwZWI2Yzk2ZDMyYjIyMjEyMDZkZmNiIn0sIm91dHB1dCI6IntcInN0YXR1c1wiOlwic3RhbGVcIn0ifV19LCJjdXJyZW50Ijp7InRocmVhZElkIjoidGhyLTE5MzNlYzMwLTI0YjUtNDQ4Zi1iODczLWI2MjE0YTQ5ZThlMSIsInJlcGx5Ijp7ImlkIjoiYzkwYzAxNTAtYzY1YS00ZTA3LWExN2MtNmZjMzlhMTBkMTY0IiwiYXV0aG9yS2luZCI6ImFnZW50IiwiYXV0aG9ySWQiOiJhZ2VudC1jaGF0LXJlYWQtZTJlLWRlZXAiLCJhZ2VudElkIjoiYWdlbnQtY2hhdC1yZWFkLWUyZS1kZWVwIiwidGV4dCI6IlByb2plY3QgY29udGV4dDogcHJvamVjdCBwcm9qZWN0LWNoYXQtcmVhZC1lMmUtcmVzdHJ1Y3R1cmUuIEJvYXJkIHNuYXBzaG90OiBpbl9wcm9ncmVzczsgZHVlIDIwMjYtMDEtMDlUMTY6MDA6MDAuMDAwWjsgc291cmNlIDI5MTU4YjViMDU2MjYyYzRjMzgzOGIxN2NlNjdlZWM3MmMyMmE1ZjBiOWNlOGE1MDE1NTI0ZDJmN2M5MmQ5YTMuIiwiY2xpZW50TWVzc2FnZUlkIjpudWxsLCJhZ2VudFJ1bklkIjoiZDk1Yzk0OWYtMDhkYS00YTE1LThiY2ItODkzNjliM2ZmM2NkIiwicmVwbHlUb01lc3NhZ2VJZCI6IjM0ZTNmOTk3LTM2YjgtNDg5ZS1iNmFkLTMxMGYzNTRkZjQyZiIsImNyZWF0ZWRBdCI6IjIwMjYtMTEtMzBUMTg6MjI6MTUuODI1WiJ9LCJjYWxscyI6W3siaWQiOiJwcm9qZWN0LWJvYXJkLTM5ZWIwYTEwLTU1NWMtNDBkYi04MWNkLTFkNDkyZmQyNTdhMSIsIm5hbWUiOiJ3eF9wcm9qZWN0X3JlYWQiLCJhcmdzIjp7InByb2plY3RJZCI6InByb2plY3QtY2hhdC1yZWFkLWUyZS1yZXN0cnVjdHVyZSJ9LCJvdXRwdXQiOiJ7XCJvdmVydmlld1wiOntcInByb2plY3RJZFwiOlwicHJvamVjdC1jaGF0LXJlYWQtZTJlLXJlc3RydWN0dXJlXCIsXCJuYW1lXCI6XCJwcm9qZWN0IHByb2plY3QtY2hhdC1yZWFkLWUyZS1yZXN0cnVjdHVyZVwiLFwia2luZFwiOlwid29ya3Nob3BcIixcInN0YXR1c1wiOlwiYWN0aXZlXCIsXCJjdXJyZW50QWdlbmRhU2VnbWVudFwiOm51bGwsXCJyb2xlQ291bnRzXCI6e1wiZmFjaWxpdGF0b3JcIjoyLFwiZ3JvdXBMZWFkXCI6MCxcIm1lbWJlclwiOjAsXCJvYnNlcnZlclwiOjB9LFwiYmFja2Zsb3dcIjpbXSxcImJsdWVwcmludFwiOm51bGx9LFwib2JzZXJ2ZWRBdFwiOlwiMjAyNi0xMS0zMFQxODoyMjoxMy43MTZaXCIsXCJzb3VyY2VSZWZzXCI6W3tcImtpbmRcIjpcInByb2plY3Qtb3ZlcnZpZXdcIixcInByb2plY3RJZFwiOlwicHJvamVjdC1jaGF0LXJlYWQtZTJlLXJlc3RydWN0dXJlXCJ9XX0ifSx7ImlkIjoicHJvamVjdC1ib2FyZC1lZTdlMGYyMC04ZGE3LTRhNzMtYjg4YS0zMWM4NGE5ZDcxMTYiLCJuYW1lIjoid3hfYm9hcmRfdGFza19zbmFwc2hvdCIsImFyZ3MiOnsidGFza0lkIjoiMGVkZDI5MTMtOWFiZi00ZjI3LTg1ZWItMjIxOWQ1ZmU5ODA2In0sIm91dHB1dCI6IntcInN0YXR1c1wiOlwicmVhZFwiLFwiZmFjdHNcIjp7XCJzdGF0dXNcIjpcImluX3Byb2dyZXNzXCIsXCJkdWVBdFwiOlwiMjAyNi0wMS0wOVQxNjowMDowMC4wMDBaXCIsXCJuZWVkc093bmVyXCI6ZmFsc2V9LFwic291cmNlXCI6e1wicHJvamVjdElkXCI6XCJwcm9qZWN0LWNoYXQtcmVhZC1lMmUtcmVzdHJ1Y3R1cmVcIixcInRhc2tJZFwiOlwiMGVkZDI5MTMtOWFiZi00ZjI3LTg1ZWItMjIxOWQ1ZmU5ODA2XCIsXCJ1cGRhdGVkQXRcIjpcIjIwMjYtMTEtMzBUMTg6MjE6NTAuMzE3WlwiLFwic2hhMjU2XCI6XCIyOTE1OGI1YjA1NjI2MmM0YzM4MzhiMTdjZTY3ZWVjNzJjMjJhNWYwYjljZThhNTAxNTUyNGQyZjdjOTJkOWEzXCIsXCJvYnNlcnZlZEF0XCI6XCIyMDI2LTExLTMwVDE4OjIyOjEzLjczMVpcIixcImdyYWluXCI6XCJ1dGMtY2FsZW5kYXItZGF5XCJ9fSJ9XX0sInN1bW1hcnkiOnsidGhyZWFkSWQiOiJ0aHItOGFiMmExNGMtNDc1NS00NjU3LWJjNDAtZTNkYzNiYjEwZjI5IiwicmVwbHkiOnsiaWQiOiJhZTE3ZTdkNi1mMzRhLTQxOTgtYmNkMS0zMTk5YjJlOTJlM2UiLCJhdXRob3JLaW5kIjoiYWdlbnQiLCJhdXRob3JJZCI6ImFnZW50LWNoYXQtcmVhZC1lMmUtZGVlcCIsImFnZW50SWQiOiJhZ2VudC1jaGF0LXJlYWQtZTJlLWRlZXAiLCJ0ZXh0IjoiUHJvamVjdCBjb250ZXh0OiBwcm9qZWN0IHByb2plY3QtY2hhdC1yZWFkLWUyZS1yZXN0cnVjdHVyZS4iLCJjbGllbnRNZXNzYWdlSWQiOm51bGwsImFnZW50UnVuSWQiOiIzZmFlNjk3NS02ZTI4LTRjY2QtYmI0NC1iYzE1ZDYzZjQ3N2YiLCJyZXBseVRvTWVzc2FnZUlkIjoiMzcxYmYyODMtYjI3Ny00NGNhLWFlODQtYWM1YjE3ZWRmNmUwIiwiY3JlYXRlZEF0IjoiMjAyNi0xMS0zMFQxODoyMjo1My41ODlaIn0sImNhbGxzIjpbeyJpZCI6InByb2plY3QtYm9hcmQtOTY0YTQwNWEtODAzNy00NGVlLTlhZTEtZmRiZTdhZDQxZmJkIiwibmFtZSI6Ind4X3Byb2plY3RfcmVhZCIsImFyZ3MiOnsicHJvamVjdElkIjoicHJvamVjdC1jaGF0LXJlYWQtZTJlLXJlc3RydWN0dXJlIn0sIm91dHB1dCI6IntcIm92ZXJ2aWV3XCI6e1wicHJvamVjdElkXCI6XCJwcm9qZWN0LWNoYXQtcmVhZC1lMmUtcmVzdHJ1Y3R1cmVcIixcIm5hbWVcIjpcInByb2plY3QgcHJvamVjdC1jaGF0LXJlYWQtZTJlLXJlc3RydWN0dXJlXCIsXCJraW5kXCI6XCJ3b3Jrc2hvcFwiLFwic3RhdHVzXCI6XCJhY3RpdmVcIixcImN1cnJlbnRBZ2VuZGFTZWdtZW50XCI6bnVsbCxcInJvbGVDb3VudHNcIjp7XCJmYWNpbGl0YXRvclwiOjIsXCJncm91cExlYWRcIjowLFwibWVtYmVyXCI6MCxcIm9ic2VydmVyXCI6MH0sXCJiYWNrZmxvd1wiOltdLFwiYmx1ZXByaW50XCI6bnVsbH0sXCJvYnNlcnZlZEF0XCI6XCIyMDI2LTExLTMwVDE4OjIyOjUyLjgwMFpcIixcInNvdXJjZVJlZnNcIjpbe1wia2luZFwiOlwicHJvamVjdC1vdmVydmlld1wiLFwicHJvamVjdElkXCI6XCJwcm9qZWN0LWNoYXQtcmVhZC1lMmUtcmVzdHJ1Y3R1cmVcIn1dfSJ9XX0sImRlbmllZCI6eyJ0aHJlYWRJZCI6InRoci04MjYwOGVjMC0wZjUyLTQ4MzktYThjZi03ZDQwMWViODY0MDgiLCJyZXBseSI6eyJpZCI6ImM1ODIzM2E3LTc2MDMtNGUxMC1hYzFiLTQzY2U2MTRmNjhhNyIsImF1dGhvcktpbmQiOiJhZ2VudCIsImF1dGhvcklkIjoiYWdlbnQtY2hhdC1yZWFkLWUyZS1kZWVwIiwiYWdlbnRJZCI6ImFnZW50LWNoYXQtcmVhZC1lMmUtZGVlcCIsInRleHQiOiJQcm9qZWN0IGNvbnRleHQgdW5hdmFpbGFibGUuIEJvYXJkIHdhcyBub3QgcXVlcmllZC4iLCJjbGllbnRNZXNzYWdlSWQiOm51bGwsImFnZW50UnVuSWQiOiIyNmM0OGFjMS1kMDI4LTQ4NGMtODM4MC1jY2U3ZjU0OTUzMzAiLCJyZXBseVRvTWVzc2FnZUlkIjoiZGNiYmExM2ItY2QxMS00MGU3LTgxNmItNzcwOWRmYWJlODkzIiwiY3JlYXRlZEF0IjoiMjAyNi0xMS0zMFQxODoyMzoyMS4yMzFaIn0sImNhbGxzIjpbeyJpZCI6InByb2plY3QtYm9hcmQtOTczNGY0YmYtMGZmOS00YzZhLWJmZGItMTkzNjE5ZjM3MTY3IiwibmFtZSI6Ind4X3Byb2plY3RfcmVhZCIsImFyZ3MiOnsicHJvamVjdElkIjoicHJvamVjdC1jaGF0LXJlYWQtZTJlLXJlc3RydWN0dXJlIn0sIm91dHB1dCI6IldvcmtzcGFjZSBjb250ZXh0IHVuYXZhaWxhYmxlIG9yIHJlcXVlc3QgcmVmdXNlZDsgbm8gY29udGVudCBjb25maXJtZWQgKEhUVFBTdGF0dXNFcnJvcjo1MDMpLiJ9XX19"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/workspace/workspacex/apps/web/test-results/work-stack-r108-chat/work-stack-project-board-c-5f95d-nd-preserves-scoped-history-chat-read/trace.zip"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "ede1cd8ac9bacc4591e3-0b5787870a3f84ef4b15",
+          "file": "work-stack-project-board-composition-browser.spec.ts",
+          "line": 15,
+          "column": 5
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-11-30T18:19:08.630Z",
+    "duration": 266117.06899999996,
+    "expected": 1,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}

@@ -1,0 +1,3 @@
+d55e0e3c5e3cd4d4d4d8b3d89ad83a2cdd340325e4dfdfeb91759b0e10f443b4  .harness/scripts/run-work-stack-chat-composition.sh
+a2ec1f8c2eabfc27608076eb0d8d7105efccfc2e4c4b4671e33dbef22368fd45  apps/web/e2e/support/ordinary-chat-composition.ts
+29b3e18e87dead519718170f3d2c0fef34aa5e8c487c95fefde0e6a48339df14  apps/web/e2e/work-stack-project-board-composition-browser.spec.ts
