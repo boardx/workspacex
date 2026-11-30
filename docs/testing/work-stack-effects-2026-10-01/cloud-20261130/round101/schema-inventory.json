@@ -1,0 +1,98 @@
+{
+  "before": {
+    "sourceSHA": "c65d97fd2225a8f4a568250e81d789de8b810755",
+    "denominator": 200,
+    "runtimeUnique": 86,
+    "runtimeFiles": 114,
+    "schemaCompiles": 30,
+    "states": {
+      "MISSING_RUNTIME_PACKAGE": 114,
+      "COMPILES": 30,
+      "INVALID_MACHINE_SCHEMA": 56
+    },
+    "atLeastOneCompilingSource": 42,
+    "selectedRows": [
+      {
+        "stableId": "S083",
+        "state": "MISSING_RUNTIME_PACKAGE",
+        "suitePresent": false,
+        "sources": []
+      },
+      {
+        "stableId": "S090",
+        "state": "MISSING_RUNTIME_PACKAGE",
+        "suitePresent": false,
+        "sources": []
+      }
+    ]
+  },
+  "after": {
+    "sourceSHA": "86664d4bb7ebc59bac140478b9880776756cf904",
+    "denominator": 200,
+    "runtimeUnique": 88,
+    "runtimeFiles": 116,
+    "schemaCompiles": 32,
+    "states": {
+      "MISSING_RUNTIME_PACKAGE": 112,
+      "COMPILES": 32,
+      "INVALID_MACHINE_SCHEMA": 56
+    },
+    "atLeastOneCompilingSource": 44,
+    "selectedRows": [
+      {
+        "stableId": "S083",
+        "state": "COMPILES",
+        "suitePresent": false,
+        "sources": [
+          {
+            "source": "skills/work-audit-checks-candidate/reconciliation/SKILL.md",
+            "sourceSha256": "988012b1b75673aa2e75859502e6048d2732214c2fc61ff780323272ce172b86",
+            "inputSchemaSha256": "9bfa32f95c71a1c3b96e479ad1d7f43fcbca3f0f1e52284715ddd3cf5be6aa75",
+            "outputSchemaSha256": "9bf07e13b32a354231c20edc397b671ca7a76b34b45d005daf59c87b09a82d16",
+            "externalSchemaDigests": [],
+            "casesPath": null,
+            "casesSha256": null,
+            "state": "COMPILES",
+            "issues": [],
+            "samples": {
+              "cases": 0,
+              "inputsValid": 0,
+              "outputsPresent": 0,
+              "outputsValid": 0,
+              "missingOutputSamples": 0,
+              "outputSampleMismatches": [],
+              "issues": []
+            }
+          }
+        ]
+      },
+      {
+        "stableId": "S090",
+        "state": "COMPILES",
+        "suitePresent": false,
+        "sources": [
+          {
+            "source": "skills/work-audit-checks-candidate/model-audit/SKILL.md",
+            "sourceSha256": "a236e8ee624f2b9c5c21b64662132b462f5d06c46d5508fb88a9b10c8b8368cc",
+            "inputSchemaSha256": "62608dd68cc3a93a295b2261e7930bb1b8b74430445e82bbff9ecbffb2a069ae",
+            "outputSchemaSha256": "d29e70569be2aede7a4a1869b5efe1337df3c6929d0ec5e9378010c667bacd46",
+            "externalSchemaDigests": [],
+            "casesPath": null,
+            "casesSha256": null,
+            "state": "COMPILES",
+            "issues": [],
+            "samples": {
+              "cases": 0,
+              "inputsValid": 0,
+              "outputsPresent": 0,
+              "outputsValid": 0,
+              "missingOutputSamples": 0,
+              "outputSampleMismatches": [],
+              "issues": []
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

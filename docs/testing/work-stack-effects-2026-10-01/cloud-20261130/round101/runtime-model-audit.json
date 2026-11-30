@@ -1,0 +1,72 @@
+{
+  "versionId": "skill-version-eb5f7b13-f6d8-4bcf-b0d7-852730f95a17",
+  "methodDigest": "b99ab22a3fe7ab9d848f2b8580e38ff207256dc1af278edd8ffa5f58a6c3a6aa",
+  "asyncTaskId": "tr_02503538-bcbe-406b-bb95-b6d7200b9ee2",
+  "output": {
+    "scope": "linear-sum-audit",
+    "checks": [
+      {
+        "cellId": "C",
+        "status": "match",
+        "expected": 18,
+        "reported": 18,
+        "formulaEvidence": "formula-C",
+        "inputEvidence": [
+          "source-A",
+          "source-B"
+        ],
+        "unknownTerms": []
+      },
+      {
+        "cellId": "D",
+        "status": "formula-mismatch",
+        "expected": 18,
+        "reported": 19,
+        "formulaEvidence": "formula-D",
+        "inputEvidence": [
+          "source-A",
+          "source-B"
+        ],
+        "unknownTerms": []
+      },
+      {
+        "cellId": "E",
+        "status": "unknown",
+        "expected": null,
+        "reported": 7,
+        "formulaEvidence": "formula-E",
+        "inputEvidence": [
+          "source-A"
+        ],
+        "unknownTerms": [
+          "unknown"
+        ]
+      }
+    ],
+    "requiresReview": true
+  },
+  "readback": {
+    "trialRunId": "tr_02503538-bcbe-406b-bb95-b6d7200b9ee2",
+    "status": "succeeded",
+    "trialRun": {
+      "trialRunId": "tr_02503538-bcbe-406b-bb95-b6d7200b9ee2",
+      "versionId": "skill-version-eb5f7b13-f6d8-4bcf-b0d7-852730f95a17",
+      "input": "{\"syntheticOnly\":true,\"inputs\":[{\"cellId\":\"A\",\"value\":7,\"evidenceRef\":\"source-A\"},{\"cellId\":\"B\",\"value\":11,\"evidenceRef\":\"source-B\"}],\"checks\":[{\"cellId\":\"C\",\"terms\":[\"A\",\"B\"],\"reported\":18,\"evidenceRef\":\"formula-C\"},{\"cellId\":\"D\",\"terms\":[\"A\",\"B\"],\"reported\":19,\"evidenceRef\":\"formula-D\"},{\"cellId\":\"E\",\"terms\":[\"A\",\"unknown\"],\"reported\":7,\"evidenceRef\":\"formula-E\"}]}",
+      "output": "```run_script\nconst fs = require('node:fs'), path = require('node:path');\nconst method = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/check.cjs'));\nconst result = method.check({\"syntheticOnly\":true,\"inputs\":[{\"cellId\":\"A\",\"value\":7,\"evidenceRef\":\"source-A\"},{\"cellId\":\"B\",\"value\":11,\"evidenceRef\":\"source-B\"}],\"checks\":[{\"cellId\":\"C\",\"terms\":[\"A\",\"B\"],\"reported\":18,\"evidenceRef\":\"formula-C\"},{\"cellId\":\"D\",\"terms\":[\"A\",\"B\"],\"reported\":19,\"evidenceRef\":\"formula-D\"},{\"cellId\":\"E\",\"terms\":[\"A\",\"unknown\"],\"reported\":7,\"evidenceRef\":\"formula-E\"}]});\nfs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'review.json'), JSON.stringify(result));\n```",
+      "durationMs": 29,
+      "tokens": 0,
+      "hitDataScope": [],
+      "artifacts": [
+        {
+          "name": "review.json",
+          "mime": "application/octet-stream",
+          "sizeBytes": 517,
+          "objectKey": "skill-trial-runs/tr_02503538-bcbe-406b-bb95-b6d7200b9ee2/review.json"
+        }
+      ],
+      "attempts": 1
+    },
+    "failure": null
+  },
+  "sha256": "51084c2fdbbe1675964bc5a5044f80b049db2bfc504f24b23c5b44b9afde2f44"
+}

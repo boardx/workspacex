@@ -1,0 +1,71 @@
+{
+  "versionId": "skill-version-93895674-fd94-430e-a9c3-9b1632c7957e",
+  "methodDigest": "60f074a1cee0e63a58e0c73265783e05ffc05910d91cd923ebdce209cfbdf132",
+  "asyncTaskId": "tr_e07ea76e-1f3b-43d1-b7b1-97dee38dd987",
+  "output": {
+    "scope": "exact-key-reconciliation",
+    "currency": "CNY",
+    "rows": [
+      {
+        "key": "both",
+        "status": "matched",
+        "deltaMinorUnits": 0,
+        "ledgerEvidence": "ledger-1",
+        "statementEvidence": "statement-1"
+      },
+      {
+        "key": "different",
+        "status": "mismatch",
+        "deltaMinorUnits": 3,
+        "ledgerEvidence": "ledger-2",
+        "statementEvidence": "statement-2"
+      },
+      {
+        "key": "only-ledger",
+        "status": "missing-statement",
+        "deltaMinorUnits": null,
+        "ledgerEvidence": "ledger-4",
+        "statementEvidence": null
+      },
+      {
+        "key": "only-statement",
+        "status": "missing-ledger",
+        "deltaMinorUnits": null,
+        "ledgerEvidence": null,
+        "statementEvidence": "statement-4"
+      },
+      {
+        "key": "unknown",
+        "status": "unknown",
+        "deltaMinorUnits": null,
+        "ledgerEvidence": "ledger-3",
+        "statementEvidence": "statement-3"
+      }
+    ],
+    "requiresReview": true
+  },
+  "readback": {
+    "trialRunId": "tr_e07ea76e-1f3b-43d1-b7b1-97dee38dd987",
+    "status": "succeeded",
+    "trialRun": {
+      "trialRunId": "tr_e07ea76e-1f3b-43d1-b7b1-97dee38dd987",
+      "versionId": "skill-version-93895674-fd94-430e-a9c3-9b1632c7957e",
+      "input": "{\"syntheticOnly\":true,\"currency\":\"CNY\",\"ledger\":[{\"key\":\"both\",\"minorUnits\":20,\"evidenceRef\":\"ledger-1\"},{\"key\":\"different\",\"minorUnits\":10,\"evidenceRef\":\"ledger-2\"},{\"key\":\"unknown\",\"minorUnits\":null,\"evidenceRef\":\"ledger-3\"},{\"key\":\"only-ledger\",\"minorUnits\":0,\"evidenceRef\":\"ledger-4\"}],\"statement\":[{\"key\":\"both\",\"minorUnits\":20,\"evidenceRef\":\"statement-1\"},{\"key\":\"different\",\"minorUnits\":7,\"evidenceRef\":\"statement-2\"},{\"key\":\"unknown\",\"minorUnits\":0,\"evidenceRef\":\"statement-3\"},{\"key\":\"only-statement\",\"minorUnits\":0,\"evidenceRef\":\"statement-4\"}]}",
+      "output": "```run_script\nconst fs = require('node:fs'), path = require('node:path');\nconst method = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/check.cjs'));\nconst result = method.check({\"syntheticOnly\":true,\"currency\":\"CNY\",\"ledger\":[{\"key\":\"both\",\"minorUnits\":20,\"evidenceRef\":\"ledger-1\"},{\"key\":\"different\",\"minorUnits\":10,\"evidenceRef\":\"ledger-2\"},{\"key\":\"unknown\",\"minorUnits\":null,\"evidenceRef\":\"ledger-3\"},{\"key\":\"only-ledger\",\"minorUnits\":0,\"evidenceRef\":\"ledger-4\"}],\"statement\":[{\"key\":\"both\",\"minorUnits\":20,\"evidenceRef\":\"statement-1\"},{\"key\":\"different\",\"minorUnits\":7,\"evidenceRef\":\"statement-2\"},{\"key\":\"unknown\",\"minorUnits\":0,\"evidenceRef\":\"statement-3\"},{\"key\":\"only-statement\",\"minorUnits\":0,\"evidenceRef\":\"statement-4\"}]});\nfs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'review.json'), JSON.stringify(result));\n```",
+      "durationMs": 63,
+      "tokens": 0,
+      "hitDataScope": [],
+      "artifacts": [
+        {
+          "name": "review.json",
+          "mime": "application/octet-stream",
+          "sizeBytes": 701,
+          "objectKey": "skill-trial-runs/tr_e07ea76e-1f3b-43d1-b7b1-97dee38dd987/review.json"
+        }
+      ],
+      "attempts": 1
+    },
+    "failure": null
+  },
+  "sha256": "9f50e351ef96314cd88b0beae3baa1b6cd865c79f76a0cce9309f9c023d9a4b8"
+}
