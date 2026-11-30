@@ -1,0 +1,17 @@
+{
+  "source": "intercepted readback fixture, local restricted worker",
+  "browserVersion": "151.0.7922.173",
+  "workerExit": 0,
+  "semanticVersion": "1.1.0",
+  "contentDigest": "642b82f625bf638b599c25cb4ec9766794e15fd10d078a62b54be077fc23b59f",
+  "chartVisible": true,
+  "reloadVisible": true,
+  "deniedReadHidesChart": true,
+  "readCount": 3,
+  "values": [
+    "18.00",
+    null,
+    "0"
+  ],
+  "browserErrors": []
+}
