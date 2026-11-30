@@ -107,6 +107,8 @@ from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import HumanMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import InjectedToolCallId, tool
+from deepagents.backends.utils import sanitize_tool_call_id
+from deepagents.middleware.filesystem import TOO_LARGE_TOOL_MSG
 from langgraph.prebuilt import InjectedState
 from pydantic import BaseModel, Field, model_validator
 from pydantic.json_schema import SkipJsonSchema
@@ -255,18 +257,31 @@ def _pinned_skill_receipt(skill: OrgSkill, turn_id: str | None, output: str) -> 
     return receipt
 
 
-def _read_skill_predecessor(skills: list[OrgSkill], turn_id: str | None, history: list, predecessor_id: str) -> dict | None:
+def _read_skill_predecessor(
+    skills: list[OrgSkill], turn_id: str | None, history: list, predecessor_id: str, turn_files: dict | None,
+) -> dict | None:
     messages = [message for message in history if isinstance(message, ToolMessage) and message.tool_call_id == predecessor_id]
     if not turn_id or len(messages) != 1:
         return None
     message = messages[0]
     if message.name != "call_skill" or message.status != "success" or not isinstance(message.content, str):
         return None
-    output = message.content
-    if not output or len(output.encode("utf-8")) > _MAX_PREDECESSOR_BYTES or _EXECUTABLE_PREDECESSOR_FENCE.search(output):
-        return None
     receipt = message.artifact.get(_SKILL_OUTPUT_RECEIPT) if isinstance(message.artifact, dict) else None
-    if not isinstance(receipt, dict):
+    if not isinstance(receipt, dict) or receipt.get("turn_id") != turn_id:
+        return None
+    output = message.content
+    # The middleware may replace the message text with its own preview. Resolve
+    # only that call's file from injected state and still verify the original
+    # receipt below. Neither the model nor the preview chooses the lookup path.
+    path = f"/large_tool_results/{sanitize_tool_call_id(predecessor_id)}"
+    header = TOO_LARGE_TOOL_MSG.splitlines()[0].format(tool_call_id=predecessor_id, file_path=path)
+    if output.startswith(header + "\n"):
+        stored = turn_files.get(path) if isinstance(turn_files, dict) else None
+        if not isinstance(stored, dict) or stored.get("encoding") != "utf-8":
+            return None
+        output = stored.get("content")
+    if (not isinstance(output, str) or not output or len(output) > _MAX_PREDECESSOR_BYTES
+            or len(output.encode("utf-8")) > _MAX_PREDECESSOR_BYTES or _EXECUTABLE_PREDECESSOR_FENCE.search(output)):
         return None
     matches = [skill for skill in skills if skill["stable_name"] == receipt.get("skill")]
     if len(matches) != 1 or receipt != _pinned_skill_receipt(matches[0], turn_id, output):
@@ -576,6 +591,7 @@ def build_tools(model: BaseChatModel, *, interactions_only: bool = False) -> lis
         # tool_call_id 直接 TypeError，而且是**所有**既有测试一起红。
         tool_call_id: Annotated[str, InjectedToolCallId]
         turn_messages: Annotated[list | None, InjectedState("messages")] = None
+        turn_context: Annotated[dict | None, InjectedState] = None
 
         @model_validator(mode="before")
         @classmethod
@@ -599,6 +615,7 @@ def build_tools(model: BaseChatModel, *, interactions_only: bool = False) -> lis
     def call_skill(skill_stable_name: str, task: str, config: RunnableConfig,
                    tool_call_id: Annotated[str, InjectedToolCallId],
                    turn_messages: Annotated[list | None, InjectedState("messages")] = None,
+                   turn_context: Annotated[dict | None, InjectedState] = None,
                    predecessor_tool_call_id: str | None = None,
                    predecessor_format: Literal["json-object"] | None = None,
                    predecessor_inputs: dict[str, str | _HandoffProjection] | None = None,
@@ -634,6 +651,7 @@ def build_tools(model: BaseChatModel, *, interactions_only: bool = False) -> lis
         if "package" in skill and _mounted_package_digest(skill, sha256(skill["content"].encode("utf-8")).hexdigest()) is None:
             return failed_skill_call("该技能的挂载包与固定版本不匹配，未执行技能。")
         turn_id, turn_history = _turn_skill_history(turn_messages)
+        turn_files = turn_context.get("files") if isinstance(turn_context, dict) else None
         configurable = config.get("configurable") or {}
         # The provider carries the current business turn on fresh and resumed
         # calls. A stale checkpoint from the same remote thread is insufficient.
@@ -659,7 +677,7 @@ def build_tools(model: BaseChatModel, *, interactions_only: bool = False) -> lis
             sources = {}
             combined_size = 0
             for field, (call_id, pointer) in references.items():
-                observed = _read_skill_predecessor(skills, turn_id, turn_history, call_id)
+                observed = _read_skill_predecessor(skills, turn_id, turn_history, call_id, turn_files)
                 if observed is None:
                     return failed_skill_call("前置技能结果不可用，未执行后续技能。")
                 combined_size += len(observed["output"].encode("utf-8"))
@@ -683,7 +701,7 @@ def build_tools(model: BaseChatModel, *, interactions_only: bool = False) -> lis
         if (predecessor_format is not None or predecessor_pointer is not None) and predecessor_tool_call_id is None:
             return failed_skill_call("前置技能结果不可用，未执行后续技能。")
         if predecessor_tool_call_id is not None:
-            predecessor = _read_skill_predecessor(skills, turn_id, turn_history, predecessor_tool_call_id)
+            predecessor = _read_skill_predecessor(skills, turn_id, turn_history, predecessor_tool_call_id, turn_files)
             version_id = skill.get("version_id")
             if (predecessor is None or not isinstance(version_id, str) or not version_id or predecessor_tool_call_id == tool_call_id):
                 return failed_skill_call("前置技能结果不可用，未执行后续技能。")
