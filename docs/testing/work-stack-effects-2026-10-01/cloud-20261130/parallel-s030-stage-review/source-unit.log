@@ -1,0 +1,10 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+ ✓ tests/work-content/s030-pipeline-stage-source.test.ts (4 tests) 18ms
+
+ Test Files  1 passed (1)
+      Tests  4 passed (4)
+   Start at  13:36:34
+   Duration  882ms (transform 496ms, setup 0ms, collect 592ms, tests 18ms, environment 0ms, prepare 84ms)
+
