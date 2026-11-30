@@ -1,0 +1,53 @@
+{
+  "id": "tr_6855e812-01dc-4e90-bf8b-4180973fc8ec",
+  "staleId": "tr_74c3551d-a427-44d9-96ec-606982ea3522",
+  "versionId": "skill-version-033eda19-1eec-4106-ba09-b566142d2131",
+  "deniedSubmit": {
+    "memberWithoutProject": 404,
+    "wrongProject": 404,
+    "wrongDigest": 404,
+    "selfReported": 404
+  },
+  "binding": {
+    "projectId": "652be373-8efe-4eda-93d8-c8e8cfd3f558",
+    "processKey": "intake",
+    "planInstanceRef": "synthetic-plan",
+    "versionId": "b198bc6a-ef51-4cc5-b010-8bb81d024f25",
+    "sha256": "eccb56f156514101d0f06bdb05eb676c6f265248305c59b281a7fcd70718cb44",
+    "artifactId": "abbccef3-2edf-4678-a25b-4058d5d79a89"
+  },
+  "draft": {
+    "availableSlots": 1,
+    "ranked": [
+      {
+        "id": "shorten",
+        "rootCauseId": "routing",
+        "numerator": 18,
+        "denominator": 4,
+        "effortRef": "estimate",
+        "disposition": "proposed-pilot"
+      },
+      {
+        "id": "queue",
+        "rootCauseId": "routing",
+        "numerator": 16,
+        "denominator": 4,
+        "effortRef": "estimate",
+        "disposition": "queued"
+      }
+    ],
+    "held": [],
+    "humanDecisionRequired": true
+  },
+  "persistedSha256": "2c68e060e82174d75b449fc3c170d678d5beb2d08979992f5d4e074d61246e64",
+  "readbackStatus": 200,
+  "deniedReadback": {
+    "otherMember": 404,
+    "otherOrg": 404,
+    "stalePriorRun": 404
+  },
+  "staleStatus": "failed",
+  "staleArtifacts": 0,
+  "sandboxCalls": 2,
+  "modelCalls": 0
+}
