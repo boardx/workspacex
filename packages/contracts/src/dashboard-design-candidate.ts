@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MetricDefinitionCandidateOutput } from "./metric-definition-candidate";
+import { MetricDefinitionCandidateInput, MetricDefinitionCandidateOutput } from "./metric-definition-candidate";
 
 const id = z.string().min(1).max(100);
 const grain = z.enum(["day", "week", "month"]);
@@ -37,3 +37,40 @@ export const DashboardDesignOutput = z.object({
     blockers: z.array(blocker).max(5),
   })).min(1).max(12),
 }).strict();
+
+const trialRef = z.object({
+  trialRunId: id, versionId: id, sha256: z.string().regex(/^[a-f0-9]{64}$/),
+}).strict();
+const widgetRequest = widget.omit({ metric: true }).extend({ metricTrial: trialRef.nullable() });
+export const DashboardDesignSourceRequest = z.object({
+  compatibility: z.literal("S163-metric-receipts-v1"),
+  projectId: id,
+  intent: DashboardDesignInput.shape.intent,
+  widgets: z.array(widgetRequest).min(1).max(12),
+}).strict();
+
+export const DashboardMetricFieldCatalog = z.object({
+  syntheticOnly: z.literal(true),
+  kind: z.literal("metric-field-catalog"),
+  scope: MetricDefinitionCandidateOutput.shape.definition.shape.scope,
+  anchor: id,
+  fields: MetricDefinitionCandidateInput.shape.fields,
+}).strict();
+
+const metricReceipt = trialRef.extend({
+  evidence: MetricDefinitionCandidateOutput.shape.definition.shape.evidence,
+  status: MetricDefinitionCandidateOutput.shape.status,
+  requiresReview: z.literal(true),
+});
+const boundWidget = widget.extend({ metricReceipt: metricReceipt.nullable() });
+export const BoundDashboardDesignInput = DashboardDesignInput.extend({
+  projectId: id,
+  widgets: z.array(boundWidget).min(1).max(12),
+});
+export const BoundDashboardDesignOutput = DashboardDesignOutput.extend({
+  projectId: id,
+  widgets: z.array(boundWidget.extend({
+    requiredAccess: z.literal("project-read"),
+    blockers: z.array(z.union([blocker, z.literal("metric-draft-needs-input")])).max(6),
+  })).min(1).max(12),
+});
