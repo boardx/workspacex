@@ -1,0 +1,76 @@
+{
+  "sourceSHA": "c3e4e5c799b9de66102b8de4ead9d52d2b2b2c69",
+  "denominator": 200,
+  "S020": {
+    "stableId": "S020",
+    "state": "INVALID_MACHINE_SCHEMA",
+    "suitePresent": false,
+    "sources": [
+      {
+        "source": "skills/work-executive-briefing-candidate/executive-briefing/SKILL.md",
+        "sourceSha256": "465fba72a5c05ebc077a2d979c10059cd0b28cdede23bc11d7d3e47408eba3f5",
+        "inputSchemaSha256": "8b695c94c5bd9e307c0acfa0e36b6a1f97c11ad5e4409c8d03035bc6167d4b12",
+        "outputSchemaSha256": "8c38ce509e01aa34ecd737179ea8b73adb0ca05eceb0c3b95db853919a388276",
+        "externalSchemaDigests": [],
+        "casesPath": null,
+        "casesSha256": null,
+        "state": "INVALID_MACHINE_SCHEMA",
+        "issues": [
+          "outputSchema: schema is invalid: data/anyOf/0/properties/conflicts/items must be object,boolean, data/anyOf/0/properties/conflicts/items must NOT have fewer than 1 items, data/anyOf/0/properties/conflicts/items must match a schema in anyOf, data/anyOf/0/properties/unknowns/items must be object,boolean, data/anyOf/0/properties/unknowns/items must NOT have fewer than 1 items, data/anyOf/0/properties/unknowns/items must match a schema in anyOf, data/anyOf/0/properties/risks/items must be object,boolean, data/anyOf/0/properties/risks/items must NOT have fewer than 1 items, data/anyOf/0/properties/risks/items must match a schema in anyOf, data/anyOf/0/properties/omittedForAudience/items must be object,boolean, data/anyOf/0/properties/omittedForAudience/items must NOT have fewer than 1 items, data/anyOf/0/properties/omittedForAudience/items must match a schema in anyOf, data/anyOf/0/properties/distributionFlags/items must be object,boolean, data/anyOf/0/properties/distributionFlags/items must NOT have fewer than 1 items, data/anyOf/0/properties/distributionFlags/items must match a schema in anyOf"
+        ],
+        "samples": {
+          "cases": 0,
+          "inputsValid": 0,
+          "outputsPresent": 0,
+          "outputsValid": 0,
+          "missingOutputSamples": 0,
+          "outputSampleMismatches": [],
+          "issues": []
+        }
+      },
+      {
+        "source": "skills/work-executive-briefing-schema-candidate/executive-briefing/SKILL.md",
+        "sourceSha256": "7bd675589248bd9821020ca2713716d2213f2f01287b735f2995007a0ab4e8b3",
+        "inputSchemaSha256": "8b695c94c5bd9e307c0acfa0e36b6a1f97c11ad5e4409c8d03035bc6167d4b12",
+        "outputSchemaSha256": "d5585450a8f3ef5c92089c9dc3b83fd0acca898ad3c34ed6a18aeb7728e6f922",
+        "externalSchemaDigests": [],
+        "casesPath": null,
+        "casesSha256": null,
+        "state": "COMPILES",
+        "issues": [],
+        "samples": {
+          "cases": 0,
+          "inputsValid": 0,
+          "outputsPresent": 0,
+          "outputsValid": 0,
+          "missingOutputSamples": 0,
+          "outputSampleMismatches": [],
+          "issues": []
+        }
+      },
+      {
+        "source": "skills/work-research/executive-briefing/SKILL.md",
+        "sourceSha256": "40173344c9e95094b2d3d7f7dc5649b7d67762da4d55d773e047079f20b01fc8",
+        "inputSchemaSha256": "4952f210c604f8fd67ecaa8213813d218691a1fdc51c2202c860d76a0d5b7a91",
+        "outputSchemaSha256": "deb21a0807f884ef4a6228a13abbfab653088468f3962225e4de81f033b9f4fa",
+        "externalSchemaDigests": [],
+        "casesPath": null,
+        "casesSha256": null,
+        "state": "INVALID_MACHINE_SCHEMA",
+        "issues": [
+          "inputSchema: strict mode: unknown keyword: \"summary\"",
+          "outputSchema: strict mode: unknown keyword: \"summary\""
+        ],
+        "samples": {
+          "cases": 0,
+          "inputsValid": 0,
+          "outputsPresent": 0,
+          "outputsValid": 0,
+          "missingOutputSamples": 0,
+          "outputSampleMismatches": [],
+          "issues": []
+        }
+      }
+    ]
+  }
+}

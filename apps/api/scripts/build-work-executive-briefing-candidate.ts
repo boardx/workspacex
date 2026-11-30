@@ -3,7 +3,7 @@ import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { zodToJsonSchema } from "zod-to-json-schema";
 import { stringify } from "yaml";
-import { ExecutiveBriefingCandidateInput, ExecutiveBriefingCandidateOutput } from "@repo/contracts/executive-briefing-candidate";
+import { ExecutiveBriefingCandidateInput, ExecutiveBriefingCandidateOutput, ExecutiveBriefingMachineCandidateOutput } from "@repo/contracts/executive-briefing-candidate";
 import { buildWorkContentPack, runWorkContentPackCli, type WorkContentPackSpec } from "./work-content-pack";
 
 const scriptPath = fileURLToPath(import.meta.url);
@@ -15,9 +15,17 @@ const spec: WorkContentPackSpec = {
   passSections: ["## 第一阶段", "## 第二阶段"],
 };
 
+const machineSpec: WorkContentPackSpec = {
+  ...spec,
+  root: resolve(dirname(scriptPath), "../../../skills/work-executive-briefing-schema-candidate"),
+  packVersion: "0.2.0",
+};
+
 export const buildExecutiveBriefingCandidate = () => buildWorkContentPack(spec);
 
 if (process.argv[1] && resolve(process.argv[1]) === scriptPath) {
+  const machineCompatible = process.argv.includes("--machine-compatible");
+  const selectedPack = machineCompatible ? machineSpec : spec;
   if (process.argv.includes("--write-contract")) {
     const work = {
       stableId: "S020",
@@ -36,17 +44,17 @@ if (process.argv[1] && resolve(process.argv[1]) === scriptPath) {
       locales: ["zh-CN", "en-US"],
       jurisdictions: ["CN", "US"],
       inputSchema: zodToJsonSchema(ExecutiveBriefingCandidateInput, { $refStrategy: "none" }),
-      outputSchema: zodToJsonSchema(ExecutiveBriefingCandidateOutput, { $refStrategy: "none" }),
+      outputSchema: zodToJsonSchema(machineCompatible ? ExecutiveBriefingMachineCandidateOutput : ExecutiveBriefingCandidateOutput, { $refStrategy: "none" }),
     };
-    const manifest = { name: "executive-briefing", version: "1.0.1", capability_id: "WX-WORK-S020", metadata: { work } };
+    const manifest = { name: "executive-briefing", version: machineCompatible ? "1.0.2" : "1.0.1", capability_id: "WX-WORK-S020", metadata: { work } };
     const instructions = [
       "# S020 preliminary executive briefing candidate",
       "Call brief(input) in scripts/brief.cjs for self or team audited-claim drafts. Preserve claim IDs and required caveats.",
       "Direct chat renders unverified preliminary material with no BLUF. Workflow requires verified report access that this candidate does not provide.",
       "Reject unsupported input without producing a brief. This candidate does not publish, distribute or approve any brief.",
     ].join("\n\n");
-    writeFileSync(resolve(spec.root, "executive-briefing/SKILL.md"), "---\n" + stringify(manifest) + "---\n\n" + instructions + "\n");
+    writeFileSync(resolve(selectedPack.root, "executive-briefing/SKILL.md"), "---\n" + stringify(manifest) + "---\n\n" + instructions + "\n");
   } else {
-    runWorkContentPackCli(spec);
+    runWorkContentPackCli(selectedPack);
   }
 }

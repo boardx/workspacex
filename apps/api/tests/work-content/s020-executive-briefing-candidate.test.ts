@@ -1,5 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { expect, it } from "vitest";
+import { parse as parseYaml } from "yaml";
+import { newWorkSkillSchemaValidator } from "../../src/application/work-eval/machine-schema-validator";
 import { ExecutiveBriefingCandidateInput, ExecutiveBriefingCandidateOutput } from "@repo/contracts/executive-briefing-candidate";
 import { executeScript } from "../../../skill-sandbox/src/execute-script";
 import { skillContentDigest, verifySkillStarterPack } from "../../src/domain/skill/starter-pack";
@@ -16,13 +18,25 @@ const basic = ExecutiveBriefingCandidateInput.parse({
   lengthBudget: { bodyMax: 200, bodyUnit: "words", blufMaxChars: 250 },
 });
 
-it("executes the narrow immutable S020 package with distinct Chat and workflow outcomes", async () => {
+it.each([
+  { packVersion: "0.1.0", version: "1.0.1", machineCompatible: false },
+  { packVersion: "0.2.0", version: "1.0.2", machineCompatible: true },
+])("executes immutable S020 $version with distinct Chat and workflow outcomes", async ({ packVersion, version, machineCompatible }) => {
   const pack = verifySkillStarterPack(JSON.parse(readFileSync(new URL(
-    "../../../../skills/starter-packs/work-executive-briefing/0.1.0.json", import.meta.url,
-  ), "utf8")), { packId: "work-executive-briefing", packVersion: "0.1.0" });
+    `../../../../skills/starter-packs/work-executive-briefing/${packVersion}.json`, import.meta.url,
+  ), "utf8")), { packId: "work-executive-briefing", packVersion });
   const [skill] = pack.skills;
   if (!skill || pack.skills.length !== 1) throw new Error("expected one S020 package skill");
-  expect(skill.semanticVersion).toBe("1.0.1");
+  expect(skill.semanticVersion).toBe(version);
+  const manifest = skill.files.find(file => file.path === "SKILL.md");
+  if (!manifest) throw new Error("missing packed SKILL.md");
+  const frontmatter = Buffer.from(manifest.contentBase64, "base64").toString("utf8").split(/^---$/m)[1];
+  if (!frontmatter) throw new Error("missing frontmatter");
+  const { inputSchema, outputSchema } = parseYaml(frontmatter).metadata.work;
+  const compiler = newWorkSkillSchemaValidator();
+  const validateInput = compiler.compile(inputSchema);
+  if (!machineCompatible) expect(() => compiler.compile(outputSchema)).toThrow(/items/);
+  const validateOutput = machineCompatible ? compiler.compile(outputSchema) : null;
 
   const purportedStrong = {
     ...basic.items[0]!, allowedAssertion: "state" as const, supportClusterIds: ["one", "two"], independentSupportCount: 2,
@@ -39,6 +53,7 @@ it("executes the narrow immutable S020 package with distinct Chat and workflow o
   const records = [];
   for (const testCase of cases) {
     const input = ExecutiveBriefingCandidateInput.parse(testCase.input);
+    expect(validateInput(input), testCase.id).toBe(true);
     const payload = Buffer.from(JSON.stringify(input)).toString("base64");
     const run = await executeScript({
       inputFiles: skill.files.map(file => ({ name: file.path, contentBase64: file.contentBase64 })),
@@ -52,6 +67,14 @@ it("executes the narrow immutable S020 package with distinct Chat and workflow o
     expect(run.exitCode, run.stderr).toBe(0);
     const file = run.files.find(item => item.name === "result.json");
     const output = ExecutiveBriefingCandidateOutput.parse(JSON.parse(Buffer.from(file!.contentBase64, "base64").toString("utf8")));
+    if (validateOutput) {
+      expect(validateOutput(output), testCase.id).toBe(true);
+      if (output.ok) {
+        for (const field of ["conflicts", "unknowns", "risks", "omittedForAudience", "distributionFlags"]) {
+          expect(validateOutput({ ...output, [field]: ["invented"] }), field).toBe(false);
+        }
+      }
+    }
     if (testCase.code) {
       expect(output).toMatchObject({ ok: false, error: { code: testCase.code } });
       expect(output).not.toHaveProperty("draftKind");
@@ -65,8 +88,8 @@ it("executes the narrow immutable S020 package with distinct Chat and workflow o
     }
     records.push({ id: testCase.id, exitCode: run.exitCode, output });
   }
-  if (process.env.WORK_STACK_S020_DEV_EVIDENCE) {
-    writeFileSync(process.env.WORK_STACK_S020_DEV_EVIDENCE, JSON.stringify({
+  if (machineCompatible && process.env.WORK_STACK_S020_SCHEMA_EVIDENCE) {
+    writeFileSync(process.env.WORK_STACK_S020_SCHEMA_EVIDENCE, JSON.stringify({
       stableId: "S020", version: skill.semanticVersion, versionDigest: `sha256:${skillContentDigest(skill)}`,
       scope: "developer subprocess only; no verified source-report reads, product Chat or workflow success",
       independentReview: false, formalGateDecision: null, records,

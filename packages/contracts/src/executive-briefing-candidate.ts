@@ -49,3 +49,15 @@ export const ExecutiveBriefingCandidateOutput = z.discriminatedUnion("ok", [
     retryable: z.boolean(), detail: z.string(),
   }).strict() }).strict(),
 ]);
+
+// Draft-07 represents an always-empty array with maxItems, not an empty tuple.
+export const ExecutiveBriefingMachineCandidateOutput = z.discriminatedUnion("ok", [
+  ExecutiveBriefingCandidateOutput.options[0].extend({
+    conflicts: z.array(z.never()).max(0),
+    unknowns: z.array(z.never()).max(0),
+    risks: z.array(z.never()).max(0),
+    omittedForAudience: z.array(z.never()).max(0),
+    distributionFlags: z.array(z.never()).max(0),
+  }),
+  ExecutiveBriefingCandidateOutput.options[1],
+]);
