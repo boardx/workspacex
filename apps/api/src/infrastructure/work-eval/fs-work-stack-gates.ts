@@ -1,3 +1,4 @@
+import { selectEvalSuite } from "./select-eval-suite";
 import {parseSkillFrontmatter} from '../../domain/skill/skill-frontmatter';
 /**
  * EV03 `pnpm run lint:work-stack-gates [--entity <ID>] [--json]` 的 IO 侧（04-eval-gates R3.5–3.6）。
@@ -148,10 +149,13 @@ function loadReports(repoRoot: string, suiteDir: string, warn: (l: string) => vo
 export function collectGateSubjects(repoRoot: string, evalsRoot = join(repoRoot, "evals/work-stack"), warn: (l: string) => void = () => {}): GateSubject[] {
   const packages = discoverWorkSkillPackages(repoRoot);
   const listed = listedIds(repoRoot);
-  const digests = new Map(packages.map(p => [p, skillPackageVersion(p.skillMd).digest]));
+  const versions = new Map(packages.map(p => [p, skillPackageVersion(p.skillMd)]));
+  const digests = new Map(packages.map(p => [p, versions.get(p)!.digest]));
   const coordinates=new Map(packages.map(p=>{try{const c=parseSkillFrontmatter(readFileSync(p.skillMd,'utf8'));return [p,{name:c.stableName,version:c.semanticVersion,capabilityId:c.capabilityId}] as const;}catch{return [p,null] as const;}}));
   return packages.map(pkg => {
-    const suiteDir = join(evalsRoot, pkg.stableId);
+    const selection = /^[SWD]\d{3}$/.test(pkg.stableId)
+      ? selectEvalSuite(join(evalsRoot, pkg.stableId), pkg.kind, versions.get(pkg)?.label.slice("skill@".length))
+      : { state: "missing" as const };
     return {
       stableId: pkg.stableId,
       kind: pkg.kind,
@@ -172,8 +176,8 @@ export function collectGateSubjects(repoRoot: string, evalsRoot = join(repoRoot,
           })
           .map(o => posix(relative(repoRoot, o.skillMd))),
       },
-      suite: /^[SWD]\d{3}$/.test(pkg.stableId) ? loadSuite(suiteDir, pkg.stableId) : { state: "missing" as const },
-      reports: /^[SWD]\d{3}$/.test(pkg.stableId) ? loadReports(repoRoot, suiteDir, warn) : [],
+      suite: selection.state === "ok" ? loadSuite(selection.directory, pkg.stableId) : selection,
+      reports: selection.state === "ok" ? loadReports(repoRoot, selection.directory, warn) : [],
     };
   });
 }

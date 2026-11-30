@@ -184,7 +184,7 @@ function latestEvidence(s: GateSubject) {
   const eligible = s.reports
     .filter(r => !r.report.partial && r.report.lane === "loopback" && r.report.stableId === s.stableId)
     .sort((a, b) => b.report.finishedAt.localeCompare(a.report.finishedAt));
-  const latest = eligible[0] ?? null;
+  const latest = eligible.find(row => row.report.subjectVersionDigest === s.versionDigest) ?? eligible[0] ?? null;
   const current = latest && s.versionDigest !== null && s.suite.state === "ok"
     && latest.report.subjectVersionDigest === s.versionDigest
     && latest.report.suiteDigest === s.suite.evidenceDigests.suiteDigest

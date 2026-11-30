@@ -1,3 +1,4 @@
+import { selectEvalSuite } from "./select-eval-suite";
 import {parse as parseYaml} from 'yaml';
 import {s010RuntimeSubject,S010_VERSION_DIGEST} from '../../application/work-eval/s010-runtime-subject';
 import {s086RuntimeSubject,type ExactSkillRuntime} from '../../application/work-eval/s086-runtime-subject';
@@ -79,7 +80,7 @@ export function evalEvidenceDigests(suiteDir: string): { suiteDigest: string; fi
   ]));
   const suiteFiles = walk(suiteDir).filter(path => {
     const first = relative(suiteDir, path).split(sep)[0];
-    return first !== "reports" && first !== "fixtures";
+    return first !== "reports" && first !== "fixtures" && first !== "versions";
   }).sort();
   const fixtureRoot = join(suiteDir, "fixtures");
   return {
@@ -112,7 +113,11 @@ export function skillPackageVersion(skillMd: string): { digest: string; label: s
   const dir = join(skillMd, "..");
   const files = walk(dir).sort();
   const fm = /^---\n([\s\S]*?)\n---/.exec(readFileSync(skillMd, "utf8"))?.[1] ?? "";
-  const version = /^\s*version:\s*["']?([\w.+-]+)/m.exec(fm)?.[1] ?? "unversioned";
+  let version = "unversioned";
+  try {
+    const frontmatter = parseYaml(fm);
+    if (typeof frontmatter?.version === "string") version = frontmatter.version;
+  } catch { /* Manifest diagnostics are emitted by gate collection. */ }
   const label = `skill@${version}`.slice(0, 64);
   // Work Skill 包：与导入后 `skill_versions.content_digest` 同一算法（EV04 回写按它核 digest）。
   const imported = workSkillSourceContentDigest(files.map(f => ({ path: relative(dir, f).split(sep).join("/"), bytes: readFileSync(f) })));
@@ -128,12 +133,26 @@ export async function runEvalCommand(opts: EvalCommandOptions): Promise<EvalComm
   const out = opts.out ?? (l => process.stdout.write(`${l}\n`));
   const err = opts.err ?? (l => process.stderr.write(`${l}\n`));
   const none = (exitCode: number): EvalCommandResult => ({ exitCode, report: null, reportPath: null });
-  const suiteDir = join(opts.evalsRoot ?? join(opts.repoRoot, "evals/work-stack"), opts.entity);
-
-  if (!existsSync(join(suiteDir, "suite.json"))) {
-    err(`SUITE_INVALID ${show(opts.repoRoot, suiteDir)}/suite.json (file): suite not found`);
+  const suiteRoot = join(opts.evalsRoot ?? join(opts.repoRoot, "evals/work-stack"), opts.entity);
+  if (!existsSync(join(suiteRoot, "suite.json")) && !existsSync(join(suiteRoot, "versions"))) {
+    err(`SUITE_INVALID suite.json not found for ${opts.entity}`);
     return none(EXIT.SUITE_INVALID);
   }
+  const version = resolveSubjectVersion(opts.repoRoot, opts.entity, opts.version);
+  if (!version) {
+    err(`SUITE_INVALID ${opts.entity}: cannot locate an unambiguous subject; specify --version with an available exact digest`);
+    return none(EXIT.SUITE_INVALID);
+  }
+  const selection = selectEvalSuite(
+    suiteRoot,
+    "skill",
+    version.label.startsWith("skill@") ? version.label.slice("skill@".length) : undefined,
+  );
+  if (selection.state !== "ok") {
+    err(`SUITE_INVALID suite.json for ${opts.entity}: ${selection.state === "invalid" ? selection.issues.join("; ") : "suite not found"}`);
+    return none(EXIT.SUITE_INVALID);
+  }
+  const suiteDir = selection.directory;
   const fixturesDir = join(suiteDir, "fixtures");
   // 递归收集（子目录夹具同样进 E11 扫描与 fixturesDigest），名字用相对 fixtures/ 的 posix 路径，与 fixtureRefs 同形。
   const fixtureFiles = walk(fixturesDir).map(p => relative(fixturesDir, p).split(sep).join("/")).sort();
@@ -184,11 +203,6 @@ export async function runEvalCommand(opts: EvalCommandOptions): Promise<EvalComm
   const subject = opts.entity==='S010'?s010RuntimeSubject(opts.runtimes?.S010):opts.entity==='S086'?s086RuntimeSubject(opts.runtimes?.S086):LOOPBACK_SUBJECTS[opts.entity];
   if (!subject) {
     err(`SUITE_INVALID ${opts.entity}: no loopback subject registered for this entity`);
-    return none(EXIT.SUITE_INVALID);
-  }
-  const version = resolveSubjectVersion(opts.repoRoot, opts.entity, opts.version);
-  if (!version) {
-    err(`SUITE_INVALID ${opts.entity}: cannot locate an unambiguous subject; specify --version with an available exact digest`);
     return none(EXIT.SUITE_INVALID);
   }
   if(opts.entity==='S010'&&version.digest!==S010_VERSION_DIGEST){err('SUITE_INVALID --version: registered S010 runtime supports only exact candidate 1.0.1');return none(EXIT.SUITE_INVALID);}

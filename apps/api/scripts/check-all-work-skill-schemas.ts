@@ -4,6 +4,8 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve, relative, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { discoverWorkSkillPackages } from "../src/infrastructure/work-eval/fs-work-stack-gates";
+import { selectEvalSuite } from "../src/infrastructure/work-eval/select-eval-suite";
+import { skillPackageVersion } from "../src/infrastructure/work-eval/fs-eval-suite";
 import { newWorkSkillSchemaValidator } from "../src/application/work-eval/machine-schema-validator";
 
 import { sha256 } from "../src/domain/skill/starter-pack";
@@ -44,9 +46,11 @@ const rows = ids.map(stableId => {
         validators.set(field, newWorkSkillSchemaValidator().compile(schema as Record<string, unknown>));
       } catch (error) { issues.push(`${field}: ${error instanceof Error ? error.message : String(error)}`); }
     }
-    const casesFile = resolve(root, `evals/work-stack/${stableId}/cases.jsonl`);
-    const sampleIssues: string[] = []; let cases = 0; let inputsValid = 0; let outputsPresent = 0; let outputsValid = 0;
-    if (existsSync(casesFile)) for (const line of readFileSync(casesFile, "utf8").split("\n").filter(line => line.trim())) {
+    const semanticVersion = skillPackageVersion(pkg.skillMd).label.slice("skill@".length);
+    const suite = selectEvalSuite(resolve(root, `evals/work-stack/${stableId}`), pkg.kind, semanticVersion);
+    const casesFile = suite.state === "ok" ? resolve(suite.directory, "cases.jsonl") : null;
+    const sampleIssues: string[] = suite.state === "invalid" ? [...suite.issues] : []; let cases = 0; let inputsValid = 0; let outputsPresent = 0; let outputsValid = 0;
+    if (casesFile && existsSync(casesFile)) for (const line of readFileSync(casesFile, "utf8").split("\n").filter(line => line.trim())) {
       try {
         const sample = JSON.parse(line) as { id?: string; input?: unknown; expect?: { outputSample?: unknown } };
         cases++;
@@ -60,13 +64,16 @@ const rows = ids.map(stableId => {
         }
       } catch (error) { sampleIssues.push(`case JSON invalid: ${String(error)}`); }
     }
-    return { source: relative(root, pkg.skillMd), sourceSha256: sha256(readFileSync(pkg.skillMd)), inputSchemaSha256: schemaDigest("inputSchema"), outputSchemaSha256: schemaDigest("outputSchema"), externalSchemaDigests, casesSha256: existsSync(casesFile) ? sha256(readFileSync(casesFile)) : null, state: issues.length ? "INVALID_MACHINE_SCHEMA" : "COMPILES", issues,
+    return { source: relative(root, pkg.skillMd), sourceSha256: sha256(readFileSync(pkg.skillMd)), inputSchemaSha256: schemaDigest("inputSchema"), outputSchemaSha256: schemaDigest("outputSchema"), externalSchemaDigests, casesPath: casesFile ? relative(root, casesFile) : null, casesSha256: casesFile && existsSync(casesFile) ? sha256(readFileSync(casesFile)) : null, state: issues.length ? "INVALID_MACHINE_SCHEMA" : "COMPILES", issues,
       samples: { cases, inputsValid, outputsPresent, outputsValid, missingOutputSamples: cases - outputsPresent, issues: sampleIssues } };
 
   });
-  return { stableId, state: sources.length === 0 ? "MISSING_RUNTIME_PACKAGE" : sources.every(source => source.state === "COMPILES") ? "COMPILES" : "INVALID_MACHINE_SCHEMA", suitePresent: existsSync(resolve(root, `evals/work-stack/${stableId}/suite.json`)), sources };
+  return { stableId, state: sources.length === 0 ? "MISSING_RUNTIME_PACKAGE" : sources.every(source => source.state === "COMPILES") ? "COMPILES" : "INVALID_MACHINE_SCHEMA", suitePresent: existsSync(resolve(root, `evals/work-stack/${stableId}/suite.json`)) || sources.some(source => source.casesPath !== null), sources };
 });
-const samples = rows.flatMap(row => row.sources[0]?.samples.cases ? [row.sources[0].samples] : []);
+const samples = rows.flatMap(row => [
+  ...new Map(row.sources.filter(source => source.casesPath && source.samples.cases)
+    .map(source => [source.casesPath, source.samples])).values(),
+]);
 const uniqueSuiteSamples = {
   cases: samples.reduce((n, sample) => n + sample.cases, 0),
   inputsValid: samples.reduce((n, sample) => n + sample.inputsValid, 0),
