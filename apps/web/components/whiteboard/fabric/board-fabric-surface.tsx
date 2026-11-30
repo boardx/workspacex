@@ -462,7 +462,8 @@ export function setProjectedTextEditingVisibility(projected: TaggedFabricObject,
     : ["sticky", "shape", "ellipse", "rectangle"].includes(object.kind) && projected instanceof Group
       ? projected.getObjects()[1]
       : undefined;
-  label?.set({ opacity: editing ? 0 : 1 });
+  const opacity = editing ? 0 : 1;
+  if (label && label.opacity !== opacity) label.set({ opacity });
 }
 
 function applyCanonicalObjectInScene(projected: TaggedFabricObject, object: BoardFabricObject, readOnly: boolean): void {
@@ -1506,7 +1507,9 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
         if (projected) {
           // Canonical refreshes must not reactivate object dragging under navigation or drawing tools.
           const interactive = !readOnly && !stateRef.current.creationMode && stateRef.current.tool === "select" && !rendered.hidden && rendered.kind !== "placeholder";
-          projected.set({ selectable: interactive, evented: interactive });
+          if (projected.selectable !== interactive || projected.evented !== interactive) {
+            projected.set({ selectable: interactive, evented: interactive });
+          }
         }
         if (projected?.data) projected.data.connectorRenderIdentity = connectorRenderIdentity;
         renderedRef.current.set(object.id, rendered);
