@@ -1,6 +1,6 @@
 import { TaskGatesDraftReadOutput } from "@repo/contracts/task-gates-source-candidate";
 import { describe, expect, it } from "vitest";
-import { w002ItemReviewIntent } from "../../src/application/workflow/w002-item-review-intent";
+import { matchW002ItemReviewGate, w002ItemReviewGatePreview, w002ItemReviewIntent } from "../../src/application/workflow/w002-item-review-intent";
 
 const hash = "a".repeat(64);
 const scope = { orgId: "org-1", instanceId: "workflow-1", attempt: 1, projectId: "project-1" };
@@ -82,4 +82,27 @@ describe("W002 item review intent", () => {
     expect(() => w002ItemReviewIntent({ ...scope, projectId: "other-project" }, currentDraft()))
       .toThrow("W002_ITEM_REVIEW_UNAVAILABLE");
   });
+});
+
+it("matches a trusted plan approval only for its exact selected item, evidence and current attempt", () => {
+  const stage = {
+    stageId: "plan", attempt: scope.attempt, instanceId: scope.instanceId,
+    lease: { orgId: scope.orgId, instanceId: scope.instanceId, holder: "fixture-holder", epoch: 1 },
+  };
+  const current = currentDraft();
+  const selection = { reviewVersion: w002ItemReviewIntent(scope, current).reviewVersion, candidateId: "C3", evidenceId: "L3" };
+  const preview = w002ItemReviewGatePreview(stage, scope.projectId, current, selection);
+  expect(preview.payloadPreview).toEqual({ ...selection, inputDigest: expect.stringMatching(/^[a-f0-9]{64}$/) });
+  const approval = { gateId: "plan-gate-1", decidedBy: "fixture-reviewer", effectPreview: preview };
+  const match = (data = current, candidate: unknown = selection) =>
+    matchW002ItemReviewGate({ ...stage, approval }, scope.projectId, data, candidate);
+  expect(match()).toEqual({ gateId: approval.gateId, decidedBy: approval.decidedBy });
+  expect(match(current, { ...selection, candidateId: "C2", evidenceId: "L2" })).toBeNull();
+  expect(match(current, { ...selection, evidenceId: "L99" })).toBeNull();
+  expect(matchW002ItemReviewGate({ ...stage, approval: null }, scope.projectId, current, selection)).toBeNull();
+  expect(matchW002ItemReviewGate({ ...stage, attempt: 2, approval }, scope.projectId, current, selection)).toBeNull();
+  expect(matchW002ItemReviewGate({ ...stage, stageId: "apply", approval }, scope.projectId, current, selection)).toBeNull();
+  const moved = currentDraft();
+  moved.draft.candidates[0]!.evidence.quote = "Changed evidence";
+  expect(match(moved)).toBeNull();
 });

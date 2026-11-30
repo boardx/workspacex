@@ -1,9 +1,12 @@
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import {
   TaskGatesDraftReadInput,
   TaskGatesDraftReadOutput,
 } from "@repo/contracts/task-gates-source-candidate";
 import { fingerprint } from "./instance-commands";
+import { gateIdOf, type GateEffectPreview } from "./human-gate-state";
+import type { StageExecution } from "./run-instance";
 
 type CurrentDraft = Extract<z.infer<typeof TaskGatesDraftReadOutput>, { status: "read" }>;
 type ReviewScope = { orgId: string; instanceId: string; attempt: number; projectId: string };
@@ -55,4 +58,44 @@ export function w002ItemReviewIntent(scope: ReviewScope, current: CurrentDraft) 
       };
     },
   };
+}
+
+type ReviewStage = Pick<StageExecution, "instanceId" | "stageId" | "attempt" | "lease">;
+
+/** Binds the plan stage's human review to one current item and its exact evidence.
+ * The preview itself grants no membership, condition resolution or board access.
+ */
+export function w002ItemReviewGatePreview(
+  stage: ReviewStage, projectId: string, current: CurrentDraft, selection: unknown,
+): GateEffectPreview {
+  if (stage.stageId !== "plan" || stage.lease.instanceId !== stage.instanceId) throw new W002ItemReviewUnavailable();
+  const scope = { orgId: stage.lease.orgId, instanceId: stage.instanceId, attempt: stage.attempt, projectId };
+  const selected = w002ItemReviewIntent(scope, current).select(selection);
+  const item = current.draft.candidates.find(candidate => candidate.candidateId === selected.candidateId);
+  if (!item) throw new W002ItemReviewUnavailable();
+  return {
+    capabilityCategory: "board.read",
+    targetSystem: "board",
+    summary: "Review one meeting commitment before planning a board proposal.",
+    payloadPreview: {
+      reviewVersion: selected.reviewVersion, candidateId: selected.candidateId, evidenceId: selected.evidenceId,
+      inputDigest: fingerprint(item),
+    },
+  };
+}
+
+/** Matches a human review from trusted native execution, without granting S142 eligibility. */
+export function matchW002ItemReviewGate(
+  stage: ReviewStage & Pick<StageExecution, "approval">, projectId: string, current: CurrentDraft, selection: unknown,
+) {
+  const { approval } = stage;
+  if (!approval?.decidedBy.trim() || approval.gateId !== gateIdOf(stage.stageId, stage.attempt)) return null;
+  try {
+    const expected = w002ItemReviewGatePreview(stage, projectId, current, selection);
+    if (!isDeepStrictEqual(approval.effectPreview, expected)) return null;
+    return { gateId: approval.gateId, decidedBy: approval.decidedBy };
+  } catch (error) {
+    if (error instanceof W002ItemReviewUnavailable) return null;
+    throw error;
+  }
 }
