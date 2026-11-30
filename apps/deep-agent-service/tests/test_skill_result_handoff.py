@@ -791,3 +791,41 @@ def test_chat_continues_from_filesystem_offload_without_trusting_preview_or_othe
     assert failed.status == "error"
     assert len(model.received_messages) == 2
     assert "turn_context" not in skill.tool_call_schema.model_json_schema()["properties"]
+
+
+def test_planner_discovers_verified_current_turn_handles_without_receiving_output_bytes():
+    config = _config(DRAFT, VERIFY)
+    source = '{"measured":18,"literal":"synthetic payload"}'
+    producer = build_tools(FakeChatModel(source))[1]
+    predecessor = _call(producer, "draft", "actual-output", [CURRENT], config)
+    edited = predecessor.model_copy(update={"tool_call_id": "edited", "content": "altered"})
+    planner = FakeChatModel("Only the consumer should execute.")
+    listing, consumer, *_ = build_tools(planner)
+    builder = StateGraph(MessagesState)
+    builder.add_node("tools", ToolNode([listing]))
+    builder.add_edge(START, "tools")
+    builder.add_edge("tools", END)
+    graph = builder.compile()
+    assert "turn_context" not in listing.tool_call_schema.model_json_schema()["properties"]
+
+    request = AIMessage(content="", tool_calls=[{
+        "name": "list_org_skills", "args": {"current_turn_outputs": True}, "id": "discover-results",
+    }])
+
+    def discover(messages, configuration=config):
+        return graph.invoke({"messages": [*messages, request]}, config=configuration)["messages"][-1].content
+
+    summary = discover([CURRENT, predecessor, edited])
+    assert "synthetic payload" not in summary
+    assert json.loads(summary) == [{
+        "tool_call_id": "actual-output", "skill": "draft", "version_id": "draft-v4", "format": "json-object",
+    }]
+    assert discover([CURRENT, predecessor], _config({**DRAFT, "version_id": "changed"}, VERIFY)) == "[]"
+    stale = {"configurable": {**config["configurable"], "skill_handoff_turn_id": "wsx-turn:another:user"}}
+    assert discover([CURRENT, predecessor], stale) == "[]"
+    assert not planner.received_messages
+
+    selected = json.loads(summary)[0]["tool_call_id"]
+    result = _call(consumer, "verify", "consumer-call", [CURRENT, predecessor], config, selected, "json-object")
+    assert result.status == "success"
+    assert result.artifact["wsx_skill_predecessor"]["tool_call_id"] == selected

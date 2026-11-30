@@ -289,6 +289,37 @@ def _read_skill_predecessor(
     return {"tool_call_id": predecessor_id, **receipt, "output": output}
 
 
+def _current_skill_turn(config: RunnableConfig, messages: list | None) -> tuple[str | None, list]:
+    turn_id, history = _turn_skill_history(messages)
+    configurable = config.get("configurable") or {}
+    if "skill_handoff_turn_id" in configurable and configurable["skill_handoff_turn_id"] != turn_id:
+        return None, []
+    return turn_id, history
+
+
+def _list_current_skill_outputs(config: RunnableConfig, skills: list[OrgSkill], context: dict | None) -> str:
+    state = context if isinstance(context, dict) else {}
+    turn_id, history = _current_skill_turn(config, state.get("messages"))
+    # Keep discovery bounded even for a long tool loop. The actual consumer still
+    # checks the entire current turn, including duplicate call IDs.
+    candidates = [message for message in history if isinstance(message, ToolMessage) and message.name == "call_skill"]
+    results = []
+    for message in reversed(candidates[-16:]):
+        call_id = message.tool_call_id
+        if not re.fullmatch(r"[a-zA-Z0-9_-]{1,160}", call_id):
+            continue
+        observed = _read_skill_predecessor(skills, turn_id, history, call_id, state.get("files"))
+        if observed is None:
+            continue
+        results.append({
+            "tool_call_id": call_id,
+            "skill": observed["skill"],
+            "version_id": observed["version_id"],
+            "format": "json-object" if _structured_skill_predecessor(observed) is not None else "text",
+        })
+    return json.dumps(results, ensure_ascii=True, separators=(",", ":"))
+
+
 def _structured_skill_predecessor(predecessor: dict) -> dict | None:
     def unique_object(pairs):
         output = dict(pairs)
@@ -503,12 +534,20 @@ def build_tools(model: BaseChatModel, *, interactions_only: bool = False) -> lis
     """
 
     @tool
-    def list_org_skills(config: RunnableConfig, skill_stable_name: str | None = None) -> str:
+    def list_org_skills(config: RunnableConfig, skill_stable_name: str | None = None,
+                        current_turn_outputs: bool = False,
+                        turn_context: Annotated[dict | None, InjectedState] = None) -> str:
         """列出本次运行可用的技能（组织已导入、已 pin 到这次对话的技能），每项包含技能的
         工具名（调用 call_skill 时要用的 skill_stable_name）和人类可读名称。固定版本声明
         可验证的结构化交接时，也会列出顶层必填字段。传一个确切的 skill_stable_name 可查看该
-        技能已验证的输入字段和类型结构，必要时为前置技能准备对应的 JSON。实际调用仍检查完整合约。"""
+        技能已验证的输入字段和类型结构，必要时为前置技能准备对应的 JSON。实际调用仍检查完整合约。
+        仅传 current_turn_outputs=true 可查看本轮已验证的前置调用 ID、固定版本和数据格式，
+        供 call_skill 的 predecessor_tool_call_id 或 predecessor_inputs 使用。列表不包含结果正文。"""
         skills = _read_org_skills(config)
+        if current_turn_outputs:
+            if skill_stable_name is not None:
+                return "请选择查看一个技能的输入结构，或查看当前轮的前置结果。"
+            return _list_current_skill_outputs(config, skills, turn_context)
         if skill_stable_name is not None:
             matches = [skill for skill in skills if skill["stable_name"] == skill_stable_name]
             if len(matches) != 1:
@@ -650,13 +689,8 @@ def build_tools(model: BaseChatModel, *, interactions_only: bool = False) -> lis
         skill = matches[0]
         if "package" in skill and _mounted_package_digest(skill, sha256(skill["content"].encode("utf-8")).hexdigest()) is None:
             return failed_skill_call("该技能的挂载包与固定版本不匹配，未执行技能。")
-        turn_id, turn_history = _turn_skill_history(turn_messages)
+        turn_id, turn_history = _current_skill_turn(config, turn_messages)
         turn_files = turn_context.get("files") if isinstance(turn_context, dict) else None
-        configurable = config.get("configurable") or {}
-        # The provider carries the current business turn on fresh and resumed
-        # calls. A stale checkpoint from the same remote thread is insufficient.
-        if "skill_handoff_turn_id" in configurable and configurable["skill_handoff_turn_id"] != turn_id:
-            turn_id, turn_history = None, []
         predecessor = None
         predecessor_group = None
         if predecessor_inputs is not None:
