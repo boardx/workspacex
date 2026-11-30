@@ -7,8 +7,9 @@ process.env.BOARD_COLLABORATION_BUILD_SHA ??= execFileSync('git', ['rev-parse', 
 
 const fullstackDist = '.next-fullstack-e2e';
 const collaborationDist = '.next-board-collaboration';
+process.env.BOARD_COLLABORATION_BUILD_DIR = collaborationDist;
 const webServer = base.webServer.map(server => {
-  if (server.env?.NEXT_DIST_DIR !== fullstackDist) return server;
+  if (!('NEXT_DIST_DIR' in server.env) || server.env.NEXT_DIST_DIR !== fullstackDist) return server;
   // Use a dedicated build while the isolation wrapper serializes browser suites.
   return {
     ...server,

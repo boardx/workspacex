@@ -15,7 +15,8 @@ export function runtimeSourceIdentity() {
   return sha;
 }
 /** Observe HTTP bytes only; never intercept, mock or rewrite application requests. */
-export function observeRuntimeChunks(page: Page) {
+export function observeRuntimeChunks(page: Page, distDirectory = '.next-fullstack-e2e') {
+  const buildRoot = resolve(root, 'apps/web', distDirectory);
   const records = new Map<string, {url: string; sha256: string; localSha256: string}>();
   const pending: Promise<void>[] = [], errors: string[] = [];
   page.on('response', response => {
@@ -24,8 +25,8 @@ export function observeRuntimeChunks(page: Page) {
     const promise = (async () => {
       try {
         const relative = decodeURIComponent(url.pathname.slice('/_next/'.length));
-        const path = resolve(root, 'apps/web/.next-fullstack-e2e', relative);
-        if (!path.startsWith(resolve(root, 'apps/web/.next-fullstack-e2e/static') + '/')) throw new Error('UNSAFE_CHUNK_PATH');
+        const path = resolve(buildRoot, relative);
+        if (!path.startsWith(resolve(buildRoot, 'static') + '/')) throw new Error('UNSAFE_CHUNK_PATH');
         // Playwright implements `response.body()` through CDP
         // `Network.getResponseBody`. A navigation can dispose that request before
         // CDP serves the bytes, even though the immutable chunk was loaded and
@@ -47,17 +48,19 @@ export function observeRuntimeChunks(page: Page) {
   });
   return async () => {await Promise.all(pending); expect(errors).toEqual([]); expect(records.size).toBeGreaterThan(0); return [...records.values()];};
 }
-export async function verifyRuntimeIdentity(api: APIRequestContext, beforeSha: string, chunks: Awaited<ReturnType<ReturnType<typeof observeRuntimeChunks>>>) {
-  expect(runtimeSourceIdentity()).toBe(beforeSha);
+export async function verifyRuntimeIdentity(api: APIRequestContext, beforeSha: string, chunks: Awaited<ReturnType<ReturnType<typeof observeRuntimeChunks>>>,
+  distDirectory = '.next-fullstack-e2e', readSourceIdentity = runtimeSourceIdentity) {
+  expect(readSourceIdentity()).toBe(beforeSha);
   const expectedMarker = process.env.BOARD_ACCEPTANCE_RUNTIME_MARKER;
   expect(expectedMarker, 'Run through the fresh-server acceptance config').toMatch(/^[a-f0-9-]{36}$/);
   const response = await api.get(`${apiOrigin()}/healthz`); expect(response.ok()).toBe(true);
   const health = await response.json() as {deploymentMarker?: string}; expect(health.deploymentMarker).toBe(expectedMarker);
-  const path = resolve(root, 'apps/web/.next-fullstack-e2e/BUILD_ID');
+  const path = resolve(root, 'apps/web', distDirectory, 'BUILD_ID');
   const [buildId, info] = await Promise.all([readFile(path, 'utf8'), stat(path)]);
   const startedAt = process.env.BOARD_ACCEPTANCE_RUNTIME_STARTED_AT ?? '';
   expect(Number.isFinite(Date.parse(startedAt))).toBe(true);
   expect(info.mtimeMs, 'An old build cannot satisfy this run').toBeGreaterThanOrEqual(Date.parse(startedAt));
-  return {sha: beforeSha, buildSha: beforeSha, dirty: false, method: 'fresh-server-marker-and-built-chunk-hashes',
+  return {sha: beforeSha, buildSha: beforeSha, dirty: false, sourceScope: readSourceIdentity === runtimeSourceIdentity ? 'worktree' : 'runtime-paths',
+    method: 'fresh-server-marker-and-built-chunk-hashes',
     deploymentMarker: health.deploymentMarker!, runStartedAt: startedAt, buildCreatedAt: info.mtime.toISOString(), buildId: buildId.trim(), chunks};
 }
