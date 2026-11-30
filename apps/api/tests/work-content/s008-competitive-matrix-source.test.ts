@@ -3,6 +3,7 @@ import { expect, it, vi } from "vitest";
 import { CompetitiveAnalysisCandidateOutput } from "@repo/contracts/competitive-analysis-candidate";
 import { executeScript } from "../../../skill-sandbox/src/execute-script";
 import { isExactCompetitiveAnalysisCandidate, prepareCompetitiveAnalysisTrial } from "../../src/application/skill/prepare-competitive-analysis-trial";
+import { verifyCompetitiveAnalysisTrial } from "../../src/application/skill/verify-competitive-analysis-trial";
 import { ProjectSourceVersionStale, type CurrentProjectSourceBytes } from "../../src/application/work-content/project-source-reader";
 import { computeContentHash, versionContentHash } from "../../src/domain/artifact/content-hash";
 import { toOrgId } from "../../src/domain/org-id";
@@ -84,10 +85,29 @@ it("uses scoped and dated S008 observations, never treating silence as a negativ
     const raw = execution.files.find(item => item.name === "matrix.json");
     if (!raw) throw new Error("missing matrix");
     const output = CompetitiveAnalysisCandidateOutput.parse(JSON.parse(Buffer.from(raw.contentBase64, "base64").toString("utf8")));
+    const outputVerified = verifyCompetitiveAnalysisTrial(input, output);
+    const corruptions: { case: string; accepted: boolean }[] = [];
     if (item.id === "future-source") {
+      expect(outputVerified).toBe(false);
       expect(output).toEqual({ ok: false, error: "SCHEMA_INVARIANT_VIOLATED" });
     } else {
       if (!output.ok) throw new Error(output.error);
+      expect(outputVerified).toBe(true);
+      const corrupt = (name: string, modify: (result: Extract<typeof output, { ok: true }>) => void) => {
+        const updated = structuredClone(output);
+        modify(updated);
+        const accepted = verifyCompetitiveAnalysisTrial(input, updated);
+        expect(accepted, name).toBe(false);
+        corruptions.push({ case: name, accepted });
+      };
+      corrupt("wrong-source", result => { result.source.versionId = "other"; });
+      corrupt("wrong-scope", result => { result.comparisonBasis.edition = "Other"; });
+      corrupt("silence-as-negative", result => { result.matrix[4]!.status = "no"; });
+      corrupt("false-freshness", result => { result.matrix[5]!.stale = false; });
+      corrupt("substituted-evidence", result => { result.matrix[6]!.evidenceIds = ["other-edition"]; });
+      corrupt("missing-row", result => { result.matrix.pop(); });
+      corrupt("dropped-unknown", result => { result.unknowns.pop(); });
+      corrupt("invented-off-scope", result => { result.offScopeEvidenceIds.push("invented"); });
       expect(output.status).toBe("provisional");
       expect(output.source).toEqual(input.source);
       expect(output.offScopeEvidenceIds).toEqual(["other-edition"]);
@@ -106,7 +126,7 @@ it("uses scoped and dated S008 observations, never treating silence as a negativ
       }
       expect(output).not.toHaveProperty("recommendation");
     }
-    records.push({ id: item.id, exitCode: execution.exitCode, output });
+    records.push({ id: item.id, exitCode: execution.exitCode, outputVerified, corruptions, output });
   }
   if (process.env.WORK_STACK_S008_DEV_EVIDENCE) {
     writeFileSync(process.env.WORK_STACK_S008_DEV_EVIDENCE, JSON.stringify({
