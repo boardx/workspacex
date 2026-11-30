@@ -1,0 +1,10 @@
+
+ RUN  v2.1.9 /workspace/workspacex/packages/contracts
+
+ ✓ tests/pipeline-stage-review-candidate.test.ts (4 tests) 10ms
+
+ Test Files  1 passed (1)
+      Tests  4 passed (4)
+   Start at  13:35:42
+   Duration  400ms (transform 101ms, setup 0ms, collect 102ms, tests 10ms, environment 0ms, prepare 91ms)
+
