@@ -113,7 +113,7 @@ it("queues only the exact scoped profile through the existing submission control
   expect(enqueue).toHaveBeenCalledTimes(1);
 });
 
-it.each(["current", "revoked", "invalid-output"] as const)(
+it.each(["current", "revoked", "invalid-output", "changed-quantile"] as const)(
   "executes restricted S157 worker and persists only a current profile (%s)",
   async scenario => {
     const { executeQueuedTrialRuns } = await import("../../src/application/skill/execute-trial-run");
@@ -127,12 +127,13 @@ it.each(["current", "revoked", "invalid-output"] as const)(
         .mockRejectedValueOnce(new Error("fixture permission revoked"));
     }
     const sandbox = vi.fn(executeScript);
-    if (scenario === "invalid-output") {
+    if (scenario === "invalid-output" || scenario === "changed-quantile") {
       sandbox.mockImplementationOnce(async input => {
         const outcome = await executeScript(input);
         const file = outcome.files[0]!;
         const draft = JSON.parse(Buffer.from(file.contentBase64, "base64").toString("utf8"));
-        draft.source.versionId = "changed";
+        if (scenario === "invalid-output") draft.source.versionId = "changed";
+        else draft.columns[0].numeric.p50 = 6;
         const bytes = Buffer.from(JSON.stringify(draft));
         return { ...outcome, files: [{ ...file, contentBase64: bytes.toString("base64"), sizeBytes: bytes.length }] };
       });
@@ -190,6 +191,8 @@ it.each(["current", "revoked", "invalid-output"] as const)(
     await expect(controller.getTrialRun(actor, run.id)).rejects.toMatchObject({ status: 404 });
     expect(get).not.toHaveBeenCalled();
     get.mockResolvedValueOnce(Buffer.from(Buffer.from(content).toString("utf8").replace('"fixture-v1"', '"fixture-v2"')));
+    await expect(controller.getTrialRun(actor, run.id)).rejects.toMatchObject({ status: 404 });
+    get.mockResolvedValueOnce(Buffer.from(Buffer.from(content).toString("utf8").replace('"p50":5', '"p50":6')));
     await expect(controller.getTrialRun(actor, run.id)).rejects.toMatchObject({ status: 404 });
   },
 );

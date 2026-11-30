@@ -60,6 +60,36 @@ export async function prepareDataProfileTrial(
 
 type Profile = NonNullable<Awaited<ReturnType<typeof prepareDataProfileTrial>>>;
 export const DATA_PROFILE_DRAFT_FILE = "data-profile-draft.json";
+const minimumCell = 10;
+const discloseCount = (value: number) => value > 0 && value < minimumCell ? null : value;
+
+/** Check the immutable worker's aggregate claims against the authorized numeric snapshot. */
+function matchesProfileEvidence(input: Profile, draft: z.infer<typeof DataProfileCandidateOutput>): boolean {
+  const keys = input.grainKeys.filter(value => value !== null);
+  const duplicates = keys.length - new Set(keys).size;
+  const reason = duplicates ? "duplicate-observed" : keys.length !== input.rowCount ? "missing-key"
+    : input.basis === "sample" ? "sample-only" : "full-no-repeats";
+  const grainStatus = duplicates ? "refuted" : reason === "full-no-repeats" ? "verified" : "unverified";
+  if (input.grainKeys.length !== input.rowCount || draft.grain.reason !== reason ||
+      draft.grain.status !== grainStatus || draft.grain.duplicateRowCount !== discloseCount(duplicates)) return false;
+
+  const quantiles = { p1: 1, p5: 5, p25: 25, p50: 50, p75: 75, p95: 95, p99: 99 } as const;
+  return draft.columns.every((column, index) => {
+    const metric = input.metrics[index];
+    if (!metric || metric.values.length !== input.rowCount ||
+        column.basis !== input.basis || column.name !== metric.name) return false;
+    const values = metric.values.filter(value => value !== null);
+    if (values.length < minimumCell) return column.status === "suppressed-small-cell" && column.numeric === null;
+    const observed = column.numeric;
+    if (column.status !== "profiled" || !observed ||
+        observed.missingCount !== discloseCount(input.rowCount - values.length) ||
+        observed.zeroCount !== discloseCount(values.filter(value => value === 0).length) ||
+        observed.negativeCount !== discloseCount(values.filter(value => value < 0).length)) return false;
+    values.sort((left, right) => left - right);
+    return (Object.keys(quantiles) as Array<keyof typeof quantiles>).every(field =>
+      observed[field] === values[Math.ceil(values.length * quantiles[field] / 100) - 1]);
+  });
+}
 
 export function dataProfileTrialScript(input: Profile) {
   const payload = Buffer.from(JSON.stringify(input)).toString("base64");
@@ -78,9 +108,7 @@ export function readDataProfileDraft(input: Profile, files: readonly { name: str
     if (bytes.byteLength > 262_144) return null;
     const draft = DataProfileCandidateOutput.parse(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)));
     if (!isDeepStrictEqual(draft.source, input.source) || draft.basis !== input.basis || draft.rowCount !== input.rowCount ||
-        draft.columns.length !== input.metrics.length ||
-        draft.columns.some((column, index) => column.basis !== input.basis || column.name !== input.metrics[index]?.name) ||
-        (input.basis === "sample" && draft.grain.status === "verified")) return null;
+        draft.columns.length !== input.metrics.length || !matchesProfileEvidence(input, draft)) return null;
     return draft;
   } catch {
     return null;
