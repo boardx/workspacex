@@ -46,3 +46,24 @@ it("does not fall back to older passing evidence after an exact rerun fails", ()
   });
   expect(gates.find(gate => gate.gate === "G5")).toMatchObject({ outcome: "fail", reasonCode: "PRIOR_GATE_FAILED" });
 });
+
+it.each(["missing", "duplicate", "other-suite-case"] as const)("rejects a comparator with a %s case result", mutation => {
+  const { subject, exact } = enterpriseSearch();
+  expect(judgeWorkStackGates({ ...subject, reports: [exact] }).gates.find(gate => gate.gate === "G5"))
+    .toMatchObject({ outcome: "pass" });
+  const baseline = exact.report.baseline;
+  if (!baseline || baseline.results.length < 2) throw new Error("Expected an archived comparison");
+  const results = [...baseline.results];
+  if (mutation === "missing") results.pop();
+  if (mutation === "duplicate") results[1] = results[0]!;
+  if (mutation === "other-suite-case") results[1] = { ...results[1]!, caseId: "previous-suite-case" };
+
+  const result = judgeWorkStackGates({
+    ...subject, reports: [{ ...exact, report: { ...exact.report, baseline: { ...baseline, results } } }],
+  });
+  expect(result.gates.find(gate => gate.gate === "G4")).toMatchObject({ outcome: "pass" });
+  expect(result.gates.find(gate => gate.gate === "G5")).toMatchObject({
+    outcome: "fail", reasonCode: "NO_BASELINE", reason: expect.stringContaining("exactly one result per suite case"),
+  });
+  expect(result.status?.baselinePassed).toBeNull();
+});

@@ -260,12 +260,19 @@ export function judgeWorkStackGates(s: GateSubject, now: Date = new Date()): Gat
   let deterministicTotal: number | null = null;
   if (!isSkill) g5 = na("G5");
   else {
-    const det = s.suite.state === "ok" ? s.suite.cases.filter(c => c.deterministic).map(c => c.id) : [];
+    const cases = s.suite.state === "ok" ? s.suite.cases : [];
+    const suiteCaseIds = new Set(cases.map(c => c.id));
+    const det = cases.filter(c => c.deterministic).map(c => c.id);
     const detSet = new Set(det);
     const report = ev.current?.report ?? null;
+    const baseline = report?.baseline ?? null;
+    const baselineCaseIds = new Set(baseline?.results.map(r => r.caseId));
+    const baselineHasExactCases = baseline !== null &&
+      baseline.total === suiteCaseIds.size && baseline.results.length === suiteCaseIds.size &&
+      baselineCaseIds.size === suiteCaseIds.size && [...baselineCaseIds].every(id => suiteCaseIds.has(id));
     if (report) {
       subjectPassed = report.subject.results.filter(r => detSet.has(r.caseId) && r.outcome === "pass").length;
-      baselinePassed = report.baseline ? report.baseline.results.filter(r => detSet.has(r.caseId) && r.outcome === "pass").length : null;
+      baselinePassed = baselineHasExactCases ? baseline.results.filter(r => detSet.has(r.caseId) && r.outcome === "pass").length : null;
       deterministicTotal = det.length;
     }
     const mustPass = s.suite.state === "ok" ? s.suite.suite.mustPassCaseIds : [];
@@ -279,7 +286,9 @@ export function judgeWorkStackGates(s: GateSubject, now: Date = new Date()): Gat
     });
     g5 = d.outcome === "pass"
       ? pass("G5", `subject ${subjectPassed}/${deterministicTotal} > baseline ${baselinePassed}/${deterministicTotal}; must-pass ${mustPass.join(",")} pass`)
-      : fail("G5", d.reasonCode, g5Reason(d.reasonCode, subjectPassed, baselinePassed));
+      : fail("G5", d.reasonCode, d.reasonCode === "NO_BASELINE" && suiteHasBaseline && baseline && !baselineHasExactCases
+          ? "baseline must contain exactly one result per suite case (E5)"
+          : g5Reason(d.reasonCode, subjectPassed, baselinePassed));
   }
   const gates = [...before, g5];
 
