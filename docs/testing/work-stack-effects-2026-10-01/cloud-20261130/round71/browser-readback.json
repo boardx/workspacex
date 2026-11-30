@@ -1,0 +1,11 @@
+{
+  "fresh-session-readback": {
+    "thread": "thread-chat-read-e2e-causal-check",
+    "attachmentId": "4b37793b-0216-47e3-a2fb-31fa753136a1",
+    "sha256": "46c7b6f299911683b6ff09b20db872f9711f39bceead18e53abdfcfee69d0462"
+  },
+  "outside-project-denial": {
+    "status": 404,
+    "attachmentId": "4b37793b-0216-47e3-a2fb-31fa753136a1"
+  }
+}

@@ -1,0 +1,145 @@
+[stack-admission] load1=0.34 cores=5 perCore=0.07 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx2xgx3r-fce3a405-c3f59c4f27df db=wsx_c3f59c4f27df8e4dd600 compose=wsx-c3f59c4f27df8e4dd600 pg=20455 redis=21455 api=24455 web=25455 sandbox=26455 model=27455 deep-agent=28455 asr=29455 vision=30455 loopback-sandbox=31455 mail=19455
+ Network wsx-c3f59c4f27df8e4dd600_default  Creating
+ Network wsx-c3f59c4f27df8e4dd600_default  Created
+ Container wsx-c3f59c4f27df8e4dd600-minio-1  Creating
+ Container wsx-c3f59c4f27df8e4dd600-postgres-1  Creating
+ Container wsx-c3f59c4f27df8e4dd600-redis-1  Creating
+ Container wsx-c3f59c4f27df8e4dd600-redis-1  Created
+ Container wsx-c3f59c4f27df8e4dd600-minio-1  Created
+ Container wsx-c3f59c4f27df8e4dd600-postgres-1  Created
+ Container wsx-c3f59c4f27df8e4dd600-minio-1  Starting
+ Container wsx-c3f59c4f27df8e4dd600-redis-1  Starting
+ Container wsx-c3f59c4f27df8e4dd600-postgres-1  Starting
+ Container wsx-c3f59c4f27df8e4dd600-postgres-1  Started
+ Container wsx-c3f59c4f27df8e4dd600-redis-1  Started
+ Container wsx-c3f59c4f27df8e4dd600-minio-1  Started
+ Container wsx-c3f59c4f27df8e4dd600-redis-1  Waiting
+ Container wsx-c3f59c4f27df8e4dd600-postgres-1  Waiting
+ Container wsx-c3f59c4f27df8e4dd600-minio-1  Waiting
+ Container wsx-c3f59c4f27df8e4dd600-redis-1  Healthy
+ Container wsx-c3f59c4f27df8e4dd600-minio-1  Healthy
+ Container wsx-c3f59c4f27df8e4dd600-postgres-1  Healthy
+[WebServer] (node:896731) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:896777) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:896797) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:896810) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:896822) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:896838) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:896851) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:896863) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:896879) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:896912) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:896924) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:896940) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:896975) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:896987) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:897003) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:897129) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:897142) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:897158) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:897414) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:897446) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:897462) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:897805) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:897822) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[chat-route-warmup] compiling /api/copilotkit/info
+[WebServer] (node:898069) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[chat-route-warmup] compiling /chat
+[WebServer] Lit is in dev mode. Not recommended for production! See https://lit.dev/msg/dev-mode for more information.
+[chat-route-warmup] compiling /chat/warmup-route-compile-only
+[WebServer] (node:898552) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] Multiple versions of Lit loaded. Loading multiple versions is not recommended. See https://lit.dev/msg/multiple-versions for more information.
+[chat-route-warmup] compiling /login
+[chat-route-warmup] compiling /home
+[chat-route-warmup] compiling /projects
+[WebServer] (node:897822) [DEP0060] DeprecationWarning: The `util._extend` API is deprecated. Please use Object.assign() instead.
+
+Running 1 test using 1 worker
+
+(node:898737) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:899130) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:899188) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:899407) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 [chat-read] › e2e/work-stack-s158-browser.spec.ts:16:5 › ordinary member recovers the exact S158 report in a fresh browser session (3.0m)
+
+
+  1) [chat-read] › e2e/work-stack-s158-browser.spec.ts:16:5 › ordinary member recovers the exact S158 report in a fresh browser session 
+
+    Test timeout of 180000ms exceeded.
+
+    Error: page.waitForEvent: Test ended.
+    =========================== logs ===========================
+    waiting for event "download"
+    ============================================================
+
+      56 |     await expect(current.getByTestId("chat-inspector-file-view")).toBeVisible();
+      57 |     await current.getByTestId("chat-inspector-artifact-enlarge").click();
+    > 58 |     const downloadLink = current.getByTestId("chat-attachment-preview-download");
+         |                                 ^
+      59 |     await expect(downloadLink).toHaveAttribute("href", /^blob:/);
+      60 |     const downloading = current.waitForEvent("download");
+      61 |     await downloadLink.click();
+        at downloadReport (/workspace/workspacex/apps/web/e2e/work-stack-s158-browser.spec.ts:58:33)
+        at /workspace/workspacex/apps/web/e2e/work-stack-s158-browser.spec.ts:73:23
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/work-stack-r56/work-stack-s158-browser-or-32667--in-a-fresh-browser-session-chat-read/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/work-stack-r56/work-stack-s158-browser-or-32667--in-a-fresh-browser-session-chat-read/test-failed-2.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/work-stack-r56/work-stack-s158-browser-or-32667--in-a-fresh-browser-session-chat-read/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/work-stack-r56/work-stack-s158-browser-or-32667--in-a-fresh-browser-session-chat-read/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/work-stack-r56/work-stack-s158-browser-or-32667--in-a-fresh-browser-session-chat-read/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    [chat-read] › e2e/work-stack-s158-browser.spec.ts:16:5 › ordinary member recovers the exact S158 report in a fresh browser session 
+undefined
+/workspace/workspacex/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --config playwright.work-stack-r56.config.ts
+[timing] bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round71/browser.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：5m15s
+  清理：3s
+  总计：5m18s

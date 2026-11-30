@@ -1,0 +1,137 @@
+{
+  "config": {
+    "argv": [
+      "/workspace/.tooling/npm/_npx/dfb3a9df98450982/node_modules/node/bin/node",
+      "/workspace/workspacex/apps/web/node_modules/@playwright/test/cli.js",
+      "test",
+      "--config",
+      "playwright.work-stack-r56.config.ts"
+    ],
+    "configFile": "/workspace/workspacex/apps/web/playwright.work-stack-r56.config.ts",
+    "rootDir": "/workspace/workspacex/apps/web/e2e",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": "/workspace/workspacex/apps/web/e2e/chat-route-warmup.global-setup.ts",
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/workspace/workspacex/apps/web/test-results/work-stack-r56",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "chat-read",
+        "name": "chat-read",
+        "testDir": "/workspace/workspacex/apps/web/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/work-stack-s158-browser\\.spec\\.ts$/"
+        ],
+        "timeout": 120000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "test-results/work-stack-r56-summary.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.62.0",
+    "workers": 2,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "work-stack-s158-browser.spec.ts",
+      "file": "work-stack-s158-browser.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "ordinary member recovers the exact S158 report in a fresh browser session",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chat-read",
+              "projectName": "chat-read",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 81603,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T07:17:34.609Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "fresh-session-readback",
+                      "contentType": "application/json",
+                      "body": "eyJ0aHJlYWQiOiJ0aHJlYWQtY2hhdC1yZWFkLWUyZS1jYXVzYWwtY2hlY2siLCJhdHRhY2htZW50SWQiOiI0YjM3NzkzYi0wMjE2LTQ3ZTMtYTJmYi0zMWZhNzUzMTM2YTEiLCJzaGEyNTYiOiI0NmM3YjZmMjk5OTExNjgzYjZmZjA5YjIwZGI4NzJmOTcxMWYzOWJjZWVhZDE4ZTUzYWJkZmNmZWU2OWQwNDYyIn0="
+                    },
+                    {
+                      "name": "outside-project-denial",
+                      "contentType": "application/json",
+                      "body": "eyJzdGF0dXMiOjQwNCwiYXR0YWNobWVudElkIjoiNGIzNzc5M2ItMDIxNi00N2UzLWEyZmItMzFmYTc1MzEzNmExIn0="
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/workspace/workspacex/apps/web/test-results/work-stack-r56/work-stack-s158-browser-or-32667--in-a-fresh-browser-session-chat-read/trace.zip"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "80f7f9ff9cee1b9b282f-5975036d91d624d82387",
+          "file": "work-stack-s158-browser.spec.ts",
+          "line": 16,
+          "column": 5
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-11-30T07:15:20.535Z",
+    "duration": 217384.261,
+    "expected": 1,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}

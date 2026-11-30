@@ -1,0 +1,24 @@
+[
+  {
+    "id": "S158",
+    "version": {
+      "digest": "sha256:adcb4219b5cda1ea555db543ca2dbf47006827f7279130f8ddc0265c0dfb1963",
+      "label": "skill@2.0.0"
+    },
+    "target": "=2.0.0",
+    "graderVersion": "s158-synthetic-recompute-1",
+    "suiteDigest": "sha256:67309d0e161563d3bf11c67cc2669440b07d84b4db0ef09b5a35fac8389b98f9",
+    "fixturesDigest": "sha256:7a191e1c373ecdfdad3301377cd048b6ee7edf8cde46b4722f1a2249aabe66c6"
+  },
+  {
+    "id": "S162",
+    "version": {
+      "digest": "sha256:2fbe455f564ce94b94eed7d572d7917f62d9f6e78d0d8417d98cbc152b5cab70",
+      "label": "skill@1.0.1"
+    },
+    "target": "=1.0.1",
+    "graderVersion": "s162-synthetic-sum-1",
+    "suiteDigest": "sha256:418fe788c255d7d74c2e105cacfcf6a1a4c6c8a9f51eef6c15861e06425bbad5",
+    "fixturesDigest": "sha256:6632479d9186dc8d85959043ef59455d597d8d518309bf252d86cac21781b58e"
+  }
+]

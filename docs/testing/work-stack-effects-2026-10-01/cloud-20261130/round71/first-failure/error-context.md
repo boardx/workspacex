@@ -1,0 +1,320 @@
+# Instructions
+
+- Following Playwright test failed.
+- Explain why, be concise, respect Playwright best practices.
+- Provide a snippet of code with the fix, if possible.
+
+# Test info
+
+- Name: work-stack-s158-browser.spec.ts >> ordinary member recovers the exact S158 report in a fresh browser session
+- Location: e2e/work-stack-s158-browser.spec.ts:16:5
+
+# Error details
+
+```
+Test timeout of 180000ms exceeded.
+```
+
+# Page snapshot
+
+```yaml
+- generic:
+  - alert
+  - generic:
+    - link:
+      - /url: "#wsx-main-content"
+      - text: 跳到主要内容
+    - generic:
+      - navigation "主导航":
+        - generic:
+          - button:
+            - generic: o
+        - generic:
+          - generic:
+            - link:
+              - /url: /home
+            - link:
+              - /url: /chat
+          - generic:
+            - link:
+              - /url: /aidt
+            - link:
+              - /url: /projects
+          - generic:
+            - link:
+              - /url: /studio/board
+            - link:
+              - /url: /research
+            - link:
+              - /url: /itv
+            - link:
+              - /url: /rec
+            - link:
+              - /url: /studio/survey
+            - link:
+              - /url: /studio/design-workbench
+            - link:
+              - /url: /studio/feedback-drafts
+          - generic:
+            - link:
+              - /url: /brain
+        - generic:
+          - generic:
+            - button:
+              - generic: "1"
+            - generic: 1 条未读
+          - button
+          - button:
+            - generic: C
+    - generic:
+      - generic:
+        - main:
+          - generic:
+            - complementary:
+              - generic: ⌘K
+              - generic:
+                - button: 新建对话
+                - paragraph: 本项目的对话，按对话权限可见
+                - searchbox
+              - generic:
+                - paragraph: 今天
+                - generic:
+                  - button:
+                    - generic: Canvas guidance in real chat check thread
+                    - generic:
+                      - text: 还没开始
+                      - generic: · 07:10
+                  - button
+                  - button
+                - generic:
+                  - button:
+                    - generic: Keyboard reachability check thread B
+                    - generic:
+                      - text: 还没开始
+                      - generic: · 07:10
+                  - button
+                  - button
+                - generic:
+                  - button:
+                    - generic: Keyboard reachability check thread A
+                    - generic:
+                      - text: 还没开始
+                      - generic: · 07:10
+                  - button
+                  - button
+                - generic:
+                  - button:
+                    - generic: Tool trace cross-run check fixture thread
+                    - generic:
+                      - text: 已完成
+                      - generic: · 07:10
+                  - button
+                  - button
+                - generic:
+                  - button:
+                    - generic: L2 rolling summary check fixture thread
+                    - generic:
+                      - text: 已完成
+                      - generic: · 07:10
+                  - button
+                  - button
+                - generic:
+                  - button:
+                    - generic: Diagram save/reopen roundtrip fixture thread
+                    - generic:
+                      - text: 还没开始
+                      - generic: · 07:10
+                  - button
+                  - button
+                - generic:
+                  - button:
+                    - generic: Attachment preview fixture thread
+                    - generic:
+                      - text: 还没开始
+                      - generic: · 07:10
+                  - button
+                  - button
+                - generic:
+                  - button:
+                    - generic: Image vision extraction fixture thread
+                    - generic:
+                      - text: 还没开始
+                      - generic: · 07:10
+                  - button
+                  - button
+                - generic:
+                  - button:
+                    - generic: Context check fixture thread
+                    - generic:
+                      - text: 还没开始
+                      - generic: · 07:10
+                  - button
+                  - button
+                - generic:
+                  - button:
+                    - generic: Causal check fixture thread
+                    - generic:
+                      - text: 已完成
+                      - generic: · 07:10
+                  - button
+                  - button
+                - generic:
+                  - button:
+                    - generic: Skill mount check fixture thread
+                    - generic:
+                      - text: 还没开始
+                      - generic: · 07:10
+                  - button
+                  - button
+            - generic:
+              - navigation:
+                - link:
+                  - /url: /projects/project-chat-read-e2e-restructure?org=org-chat-read-e2e
+                  - text: 返回项目
+                - generic: project project-chat-read-e2e-restructure
+              - generic:
+                - generic: Causal check fixture thread
+                - generic: 按对话权限可见
+              - generic:
+                - generic:
+                  - generic:
+                    - generic:
+                      - generic:
+                        - status
+                        - generic:
+                          - generic:
+                            - generic:
+                              - generic:
+                                - generic:
+                                  - generic:
+                                    - generic: "S158-BROWSER-VALIDATE: check the synthetic duplicate key"
+                                    - generic:
+                                      - generic:
+                                        - button
+                                        - button
+                                  - generic:
+                                    - button "执行过程 · 历时 00:06 · 工具 2 次"
+                                    - generic:
+                                      - generic:
+                                        - generic: 计划 3/3
+                                        - list:
+                                          - listitem:
+                                            - generic: 理解用户问题
+                                          - listitem:
+                                            - generic:
+                                              - generic: 查询当前时间
+                                              - group:
+                                                - generic "1 个动作"
+                                          - listitem:
+                                            - generic: 组织最终回答
+                                  - generic:
+                                    - generic:
+                                      - generic: R
+                                      - generic: Read Agent
+                                    - generic:
+                                      - generic:
+                                        - generic:
+                                          - paragraph: Validation report ready.
+                                          - generic:
+                                            - generic:
+                                              - generic: run_script
+                                              - generic: · 6 行
+                                              - button "复制"
+                                              - button [expanded]: 隐藏代码
+                                            - generic:
+                                              - code: "const fs = require('node:fs'); const path = require('node:path'); const method = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, \"skill-packages/0eda0debea01acc93253b4859fc2d1d81b407e6b281323d91abe9fd71d50e13b/scripts/validate.cjs\")); const rows = [{ id: 1, units: 0 }, { id: 1, units: 3 }]; const report = method.validate({ syntheticOnly: true, datasets: [{ datasetId: 'browser-intake', primaryKey: ['id'], requiredColumns: ['units'], inlineRows: rows }] }); fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 's158-browser.json'), JSON.stringify(report));"
+                                          - separator
+                                          - paragraph: 已在沙箱中执行上面的脚本，生成以下文件（见本条消息的附件）：
+                                          - list:
+                                            - listitem: s158-browser.json（314 字节）
+                                      - generic:
+                                        - generic:
+                                          - button
+                                          - button
+                                          - generic:
+                                            - generic:
+                                              - button
+                                              - button
+                                          - button
+                                    - generic:
+                                      - generic:
+                                        - generic:
+                                          - generic:
+                                            - generic:
+                                              - paragraph: s158-browser.json
+                                            - paragraph: 314 B
+                                          - generic:
+                                            - link "下载":
+                                              - /url: blob:http://127.0.0.1:25455/15c2fd44-a04a-4424-87ae-bd24313f39f2
+                        - generic:
+                          - generic:
+                            - generic:
+                              - button: 生成会话画布验收模板
+                              - button
+                            - generic:
+                              - button: 生成用户画像
+                              - button
+                          - generic:
+                            - generic:
+                              - generic:
+                                - textbox:
+                                  - /placeholder: 输入任务目标，Shift+Enter 换行，Enter 发送
+                              - generic:
+                                - generic:
+                                  - generic:
+                                    - generic:
+                                      - button
+                                  - generic:
+                                    - generic:
+                                      - button
+                                      - generic: "1"
+                                  - generic:
+                                    - generic:
+                                      - button:
+                                        - generic: R
+                                        - generic: Read Agent
+                                        - generic: ▾
+                                  - generic:
+                                    - generic:
+                                      - generic: 数据校验
+                                      - button
+                                      - button
+                                - generic:
+                                  - generic:
+                                    - status
+                                    - button:
+                                      - generic: 语音输入
+                                    - button
+                                  - button [disabled]
+            - complementary:
+              - separator
+              - tablist:
+                - tab
+                - tab [selected]:
+                  - generic: 产物
+                - tab
+                - tab
+                - tab
+                - button [expanded]
+              - tabpanel:
+                - generic:
+                  - generic:
+                    - button: 产物
+                    - generic: s158-browser.json
+                    - button [disabled]
+                    - button [disabled]
+                    - button
+                  - paragraph: application/octet-stream
+                  - generic:
+                    - paragraph: 该文件类型不支持预览，请下载查看。
+  - dialog [active] [ref=f2e2]:
+    - generic [ref=f2e3]:
+      - heading "s158-browser.json" [level=2] [ref=f2e4]
+      - paragraph [ref=f2e5]: application/octet-stream · 314 B
+    - paragraph [ref=f2e8]: 该文件类型不支持预览，请下载查看。
+    - generic [ref=f2e9]:
+      - button "关闭" [ref=f2e10] [cursor=pointer]
+      - link "下载" [ref=f2e11] [cursor=pointer]:
+        - /url: blob:http://127.0.0.1:25455/690d2b8b-1a76-4efc-bb91-b2e3c2eb891a
+    - button "关闭" [ref=f2e15] [cursor=pointer]
+```
