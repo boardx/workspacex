@@ -527,3 +527,29 @@ describe("DeepAgentModelProvider.completeWithProgress (#783, #742 Gap 1 in_progr
     expect(complete?.toolArgsSummary).toBe('{"todos":[{"content":"画架构图","status":"pending"}]}');
   });
 });
+
+it("reports a rejected skill continuation as a failed tool, without failing the whole Chat run", async () => {
+  threadId = `thread-${randomUUID()}`;
+  runId = `run-${randomUUID()}`;
+  statusSequence = ["success"];
+  const refusal = "前置技能结果不可用，未执行后续技能。";
+  stateSequence = [{
+    values: { messages: [
+      { type: "human", content: "核对观察值" },
+      { type: "ai", content: "", tool_calls: [{ id: "rejected-continuation", name: "call_skill",
+        args: { skill_stable_name: "verify", task: "核对", predecessor_tool_call_id: "stale-producer" } }] },
+      { type: "tool", tool_call_id: "rejected-continuation", status: "error", content: refusal },
+      { type: "ai", content: "需要重新生成当前证据。" },
+    ] },
+  }];
+  const events: unknown[] = [];
+  const result = await provider().completeWithProgress(
+    { modelProvider: DEEP_AGENT_PROVIDER_NAME, modelId: "m1", system: "s", user: "u" },
+    async event => { events.push(event); },
+  );
+  expect(result.text).toBe("需要重新生成当前证据。");
+  expect(events).toContainEqual(expect.objectContaining({
+    toolName: "call_skill", phase: "complete", toolCallId: "rejected-continuation", ok: false,
+    toolResultSummary: refusal,
+  }));
+});

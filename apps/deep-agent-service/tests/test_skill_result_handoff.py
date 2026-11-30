@@ -74,6 +74,7 @@ def test_rejects_prior_turn_changed_pins_missing_duplicated_or_edited_output():
     for messages, config, selected in denied:
         result = _call(second, "verify", "verify-call", messages, config, selected)
         assert result.content == "前置技能结果不可用，未执行后续技能。"
+        assert result.status == "error"
         assert result.artifact is None
     assert model.received_messages == []
 
@@ -522,4 +523,5 @@ def test_saved_chat_checkpoint_can_continue_same_business_turn_but_not_a_new_run
             assert len(model.received_messages) == count + 1
         else:
             assert last.content == "前置技能结果不可用，未执行后续技能。"
+            assert last.status == "error"
             assert last.artifact is None and len(model.received_messages) == count
