@@ -2,7 +2,7 @@ import { deepStrictEqual, equal, ok } from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { test } from "node:test";
-import { BankMonthEndCloseOutput, BoundMonthEndCloseOutput, CutoffMonthEndCloseOutput } from "@repo/contracts/month-end-close-candidate";
+import { BankMonthEndCloseOutput, BoundMonthEndCloseOutput, CutoffMonthEndCloseOutput, SubledgerMonthEndCloseOutput, JournalMonthEndCloseOutput } from "@repo/contracts/month-end-close-candidate";
 import { FinanceLedgerOutput } from "@repo/contracts/data-validation-finance";
 import { executeScript } from "../../../skill-sandbox/src/execute-script";
 import { computeContentHash, versionContentHash } from "../../src/domain/artifact/content-hash";
@@ -161,7 +161,7 @@ test("it revalidates underlying authorization and detects corrupt stored bytes",
   equal(await prepareMonthEndCloseTrial(corrupted.deps, actor, JSON.stringify(corrupted.request)), null);
 });
 
-for (const [version, profile] of [["0.3.0", "bank"], ["0.4.0", "cutoff"]] as const) {
+for (const [version, profile] of [["0.3.0", "bank"], ["0.4.0", "cutoff"], ["0.5.0", "subledger"], ["0.6.0", "journal"]] as const) {
 test(`${version} worker executes exact scoped control sources, rejects withdrawal and result substitutions`, async () => {
   const selected = await load("work-month-end-close", version, `pinned-s084-${version}`);
   equal(bankMonthEndCloseProfile(selected), profile);
@@ -189,22 +189,40 @@ test(`${version} worker executes exact scoped control sources, rejects withdrawa
     ref: { artifactId: "cutoff", versionId: "cutoff-v1", sha256: cutoffHash },
     result: { bytes: cutoffBytes, metadata: { artifactId: "cutoff", versionId: "cutoff-v1", contentHash: cutoffHash, sizeBytes: cutoffBytes.length } },
   };
+  const sourceFile = (artifactId: string, data: Record<string, unknown>) => {
+    const bytes = Buffer.from(JSON.stringify({ projectId, period, syntheticOnly: true, ...data }));
+    const versionId = artifactId + "-v1";
+    const sha256 = versionContentHash([computeContentHash(bytes)]);
+    return { ref: { artifactId, versionId, sha256 }, result: { bytes, metadata: { artifactId, versionId, contentHash: sha256, sizeBytes: bytes.length } } };
+  };
+  const controlGroup = "synthetic-control";
+  const aggregate = { controlGroup, currency: "USD", rows: [{ accountRef: "a", totalMinor: "10", anchor: "source-L1" }] };
+  const subledger = sourceFile("subledger", { ...aggregate, kind: "subledger-totals" });
+  const generalLedger = sourceFile("general-ledger", { ...aggregate, kind: "general-ledger-control-totals" });
+  const journal = sourceFile("journal", { kind: "monthly-journal-review-register", coverage: "complete-synthetic-sample", rows: [
+    { entryId: "j1", preparerRef: "a", anchor: "entry-L1", review: { reviewerRef: "b", result: "no-issue-recorded", anchor: "review-L1" } },
+  ] });
+  const sourcesForProfile = { bank, cutoff, subledger, journal };
+  const hasCutoff = profile !== "bank";
+  const hasSubledger = profile === "subledger" || profile === "journal";
   let withdraw = false;
   let revokeAfterRun = false;
   let forge = false;
   let sandboxRuns = 0;
   const sources = { readCurrentBytes: async (...args: Parameters<typeof old.deps.sources.readCurrentBytes>) => {
     const [org, user, project, ref] = args;
-    const file = [bank, ledger, cutoff].find(value => value.ref.versionId === ref.versionId);
+    const file = [bank, ledger, cutoff, subledger, generalLedger, journal].find(value => value.ref.versionId === ref.versionId);
     if (!file) return old.deps.sources.readCurrentBytes(...args);
     if (org !== orgId || user !== userId || project !== projectId || ref.expectedSha256 !== file.ref.sha256 ||
-        (withdraw && file === (profile === "bank" ? bank : cutoff))) throw Error("denied");
+        (withdraw && file === sourcesForProfile[profile])) throw Error("denied");
     return file.result;
   } };
   const request = {
-    ...old.request, compatibility: profile === "bank" ? "S084-finance-with-bank-v1" : "S084-finance-with-cutoff-v1",
+    ...old.request, compatibility: `S084-finance-with-${profile}-v1`,
     bankControl: { accountId, bank: bank.ref, ledger: ledger.ref },
-    ...(profile === "cutoff" ? { cutoff: cutoff.ref } : {}),
+    ...(hasCutoff ? { cutoff: cutoff.ref } : {}),
+    ...(hasSubledger ? { subledgerControl: { controlGroup, subledger: subledger.ref, generalLedger: generalLedger.ref } } : {}),
+    ...(profile === "journal" ? { journal: journal.ref } : {}),
   };
   const sampleInput = JSON.stringify(request);
   const policy = { resolveProject: async () => projectId };
@@ -228,7 +246,7 @@ test(`${version} worker executes exact scoped control sources, rejects withdrawa
       if (!forge) return result;
       const file = result.files[0]!;
       const output = JSON.parse(Buffer.from(file.contentBase64, "base64").toString("utf8"));
-      output.checks[1].state = "evidence-ready";
+      output.checks[1].state = hasSubledger ? "missing" : "evidence-ready";
       const forged = Buffer.from(JSON.stringify(output));
       return { ...result, files: [{ name: file.name, contentBase64: forged.toString("base64"), sizeBytes: forged.length }] };
     } },
@@ -239,9 +257,19 @@ test(`${version} worker executes exact scoped control sources, rejects withdrawa
   equal(saved.length, 1);
   equal(saved[0]!.key, "skill-trial-runs/current-trial/month-end-checklist-draft.json");
   const bytes = Buffer.from(saved[0]!.bytes);
-  const output = (profile === "cutoff" ? CutoffMonthEndCloseOutput : BankMonthEndCloseOutput).parse(JSON.parse(bytes.toString()));
-  deepStrictEqual(output.checks.map(item => item.state), ["evidence-ready", "missing", profile === "cutoff" ? "evidence-ready" : "missing", "missing"]);
+  const outputSchema = {
+    bank: BankMonthEndCloseOutput, cutoff: CutoffMonthEndCloseOutput, subledger: SubledgerMonthEndCloseOutput, journal: JournalMonthEndCloseOutput,
+  };
+  const output = outputSchema[profile].parse(JSON.parse(bytes.toString()));
+  deepStrictEqual(output.checks.map(item => item.state), [
+    "evidence-ready", hasSubledger ? "evidence-ready" : "missing", hasCutoff ? "evidence-ready" : "missing",
+    profile === "journal" ? "evidence-ready" : "missing",
+  ]);
   if (profile === "cutoff") equal(CutoffMonthEndCloseOutput.parse(output).cutoffEvidence?.findings[0]?.anchor, "cutoff-L1");
+  if (profile === "journal") {
+    equal(JournalMonthEndCloseOutput.parse(output).journalEvidence?.findings[0]?.reviewAnchor, "review-L1");
+    equal(output.validation, "ready-for-human-review");
+  }
   equal(output.requiresHumanDecision, true);
   ok(matchesBankMonthEndCloseOutput(prepared, [{ name: "month-end-checklist-draft.json", sizeBytes: bytes.length, contentBase64: bytes.toString("base64") }]));
 

@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd apps/api
+config=$(mktemp "$PWD/.s084-types-XXXXXX.json")
+trap 'rm -f "$config"' EXIT
+cat > "$config" <<'CONFIG'
+{
+  "extends": "./tsconfig.json",
+  "include": [
+    "src/application/skill/execute-trial-run.ts",
+    "src/application/skill/prepare-bank-month-end-close-trial.ts",
+    "src/interface/controllers/skill-trial-run.controller.ts",
+    "tests/work-skill/s084-reconciliation-binding.component.ts"
+  ]
+}
+CONFIG
+pnpm exec tsc -p "$config"
