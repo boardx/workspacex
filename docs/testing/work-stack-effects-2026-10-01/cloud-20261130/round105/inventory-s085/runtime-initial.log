@@ -1,0 +1,78 @@
+[stack-admission] load1=1.10 cores=5 perCore=0.22 running=1/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx35eipu-3c79fb22-9a54a76fc728 db=wsx_9a54a76fc728b0e3c5db compose=wsx-9a54a76fc728b0e3c5db pg=20151 redis=21151 api=24151 web=25151 sandbox=26151 model=27151 deep-agent=28151 asr=29151 vision=30151 loopback-sandbox=31151 mail=19151
+ Network wsx-9a54a76fc728b0e3c5db_default  Creating
+ Network wsx-9a54a76fc728b0e3c5db_default  Created
+ Container wsx-9a54a76fc728b0e3c5db-minio-1  Creating
+ Container wsx-9a54a76fc728b0e3c5db-redis-1  Creating
+ Container wsx-9a54a76fc728b0e3c5db-postgres-1  Creating
+ Container wsx-9a54a76fc728b0e3c5db-redis-1  Created
+ Container wsx-9a54a76fc728b0e3c5db-minio-1  Created
+ Container wsx-9a54a76fc728b0e3c5db-postgres-1  Created
+ Container wsx-9a54a76fc728b0e3c5db-postgres-1  Starting
+ Container wsx-9a54a76fc728b0e3c5db-minio-1  Starting
+ Container wsx-9a54a76fc728b0e3c5db-redis-1  Starting
+ Container wsx-9a54a76fc728b0e3c5db-minio-1  Started
+ Container wsx-9a54a76fc728b0e3c5db-postgres-1  Started
+ Container wsx-9a54a76fc728b0e3c5db-redis-1  Started
+ Container wsx-9a54a76fc728b0e3c5db-minio-1  Waiting
+ Container wsx-9a54a76fc728b0e3c5db-redis-1  Waiting
+ Container wsx-9a54a76fc728b0e3c5db-postgres-1  Waiting
+ Container wsx-9a54a76fc728b0e3c5db-minio-1  Healthy
+ Container wsx-9a54a76fc728b0e3c5db-redis-1  Healthy
+ Container wsx-9a54a76fc728b0e3c5db-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_9a54a76fc728b0e3c5db capacity=100 current=6 required=32
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"http exception","traceId":"6720db5a-6f69-4854-b2e0-e7525b2ce003","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:123:17)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"bb2adb86-1243-4cbd-8555-93f98cd5f2b1","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:123:17)"}}
+{"level":"error","msg":"http exception","traceId":"67808fc3-33c4-44c2-9c8d-d56bc9f83ec0","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:123:17)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"82471e6c-0456-4064-919f-c6927e6403ff","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:123:17)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"8c229d9c-5e55-4fcb-a8b0-c32a84254e49","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:199:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+ ❯ tests/files/s085-project-sources-runtime-candidate.test.ts (1 test | 1 failed) 39397ms
+   × bridges two authorized current finance artifacts and withholds output after a source changes 618ms
+     → expected 'Project evidence unavailable or stale' to contain 'Project evidence changed during execu…'
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"http exception","traceId":"94d64146-6d03-4c06-9018-217eedb0cfe8","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:199:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+ ✓ tests/files/s085-variance-analysis-runtime-candidate.test.ts (2 tests) 7831ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/files/s085-project-sources-runtime-candidate.test.ts > bridges two authorized current finance artifacts and withholds output after a source changes
+AssertionError: expected 'Project evidence unavailable or stale' to contain 'Project evidence changed during execu…'
+
+Expected: "Project evidence changed during execution"
+Received: "Project evidence unavailable or stale"
+
+ ❯ tests/files/s085-project-sources-runtime-candidate.test.ts:123:32
+    121|   const stale = await read(staleId, actor.userId);
+    122|   expect(stale?.status).toBe("failed");
+    123|   expect(stale?.failureStderr).toContain("Project evidence changed dur…
+       |                                ^
+    124|   expect(stale?.artifacts).toEqual([]);
+    125|   expect((await submit(actor.userId)).status).toBe(404);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  1 failed | 2 passed (3)
+   Start at  10:51:48
+   Duration  51.73s (transform 12.26s, setup 19ms, collect 3.12s, tests 47.23s, environment 0ms, prepare 103ms)
+
+[db-isolation] db=wsx_9a54a76fc728b0e3c5db peak_connections=8
+undefined
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: vitest run tests/files/s085-project-sources-runtime-candidate.test.ts tests/files/s085-variance-analysis-runtime-candidate.test.ts
+[timing] bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round105/inventory-s085/runtime.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：59s
+  清理：1s
+  总计：1m0s

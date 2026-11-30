@@ -1,0 +1,51 @@
+{
+  "id": "tr_0af8930c-a1ca-421e-94a3-d730e4c2081d",
+  "staleId": "tr_2781b5c4-2f9c-4b48-a809-f68d6a749454",
+  "versionId": "skill-version-92b6ba27-9e4f-44db-86ee-f9cf66fa5ff6",
+  "methodDigest": "901b2a7fa718fe8c0637057e25ca00c2aaeb18c430c5c622199ffe637b392d46",
+  "denied": {
+    "outsider": 404,
+    "wrongProject": 404,
+    "digest": 404,
+    "mismatchedCurrency": 404,
+    "callerValues": 404
+  },
+  "output": {
+    "scope": "price-volume-bridge-only",
+    "currency": "USD",
+    "period": "2026-10",
+    "baselineKind": "budget",
+    "requiresReview": true,
+    "rows": [
+      {
+        "sku": "A",
+        "actualEvidence": "actual-A",
+        "baselineEvidence": "budget-A",
+        "status": "reconciled",
+        "actualMinor": 96,
+        "baselineMinor": 100,
+        "deltaMinor": -4,
+        "priceEffectMinor": 16,
+        "volumeEffectMinor": -20,
+        "unknownInputs": []
+      }
+    ],
+    "sources": {
+      "actual": {
+        "versionId": "a229b741-ac5e-4e7a-aaf6-04623ce79854",
+        "sha256": "50a353f337aa39f0af44ed93bf0d2c84beb46632f8243ac8abbc77c154197e98",
+        "artifactId": "cb4aeb07-8b7d-4a24-ae7f-4cb713b20017"
+      },
+      "baseline": {
+        "versionId": "71dec03b-9c5b-4d3e-aa59-2a7b3754362c",
+        "sha256": "25fa632a343404afba834fddf8bde11d874a711ea117b5a77ea02cac470166df",
+        "artifactId": "df336864-22f8-49df-8ca1-c878d034f245"
+      }
+    }
+  },
+  "artifactSha256": "ff8a9132ab69c517e3c0eae067999ef8e1964801028740d059c5e7d584ee0861",
+  "staleStatus": "failed",
+  "staleArtifacts": 0,
+  "sandboxCalls": 2,
+  "modelCalls": 0
+}

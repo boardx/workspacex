@@ -36,3 +36,26 @@ export const VarianceAnalysisOutput = z.object({
     unknownInputs: z.array(z.enum(["actual.unitPriceMinor", "actual.units", "baseline.unitPriceMinor", "baseline.units"])),
   }).strict()).min(1).max(100),
 }).strict();
+
+const sourceRef = z.object({
+  versionId: z.string().min(1).max(160),
+  sha256: z.string().regex(/^[0-9a-f]{64}$/),
+}).strict();
+const sourceReceipt = sourceRef.extend({ artifactId: z.string().min(1).max(160) });
+const sideFields = {
+  syntheticOnly: z.literal(true),
+  currency: VarianceAnalysisInput.shape.currency,
+  period: VarianceAnalysisInput.shape.period,
+  observations: z.array(observation.extend({ sku: id })).min(1).max(100),
+};
+export const VarianceActualSource = z.object({ ...sideFields, kind: z.literal("actual") }).strict();
+export const VarianceBaselineSource = z.object({ ...sideFields, kind: VarianceAnalysisInput.shape.baselineKind }).strict();
+export const VarianceSourceTrialRequest = z.object({
+  compatibility: z.literal("S085-project-sources-v1"),
+  projectId: z.string().min(1).max(160),
+  actual: sourceRef,
+  baseline: sourceRef,
+}).strict();
+const sources = z.object({ actual: sourceReceipt, baseline: sourceReceipt }).strict();
+export const BoundVarianceAnalysisInput = VarianceAnalysisInput.extend({ sources });
+export const BoundVarianceAnalysisOutput = VarianceAnalysisOutput.extend({ sources });

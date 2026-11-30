@@ -1,0 +1,58 @@
+[stack-admission] load1=4.57 cores=5 perCore=0.91 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx35kn1b-56894be0-2e455add668e db=wsx_2e455add668e9cd54260 compose=wsx-2e455add668e9cd54260 pg=20181 redis=21181 api=24181 web=25181 sandbox=26181 model=27181 deep-agent=28181 asr=29181 vision=30181 loopback-sandbox=31181 mail=19181
+ Network wsx-2e455add668e9cd54260_default  Creating
+ Network wsx-2e455add668e9cd54260_default  Created
+ Container wsx-2e455add668e9cd54260-postgres-1  Creating
+ Container wsx-2e455add668e9cd54260-redis-1  Creating
+ Container wsx-2e455add668e9cd54260-minio-1  Creating
+ Container wsx-2e455add668e9cd54260-redis-1  Created
+ Container wsx-2e455add668e9cd54260-minio-1  Created
+ Container wsx-2e455add668e9cd54260-postgres-1  Created
+ Container wsx-2e455add668e9cd54260-redis-1  Starting
+ Container wsx-2e455add668e9cd54260-postgres-1  Starting
+ Container wsx-2e455add668e9cd54260-minio-1  Starting
+ Container wsx-2e455add668e9cd54260-postgres-1  Started
+ Container wsx-2e455add668e9cd54260-redis-1  Started
+ Container wsx-2e455add668e9cd54260-minio-1  Started
+ Container wsx-2e455add668e9cd54260-minio-1  Waiting
+ Container wsx-2e455add668e9cd54260-redis-1  Waiting
+ Container wsx-2e455add668e9cd54260-postgres-1  Waiting
+ Container wsx-2e455add668e9cd54260-minio-1  Healthy
+ Container wsx-2e455add668e9cd54260-redis-1  Healthy
+ Container wsx-2e455add668e9cd54260-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_2e455add668e9cd54260 capacity=100 current=6 required=32
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"http exception","traceId":"f5d49917-c5fd-4389-9e7f-919d54a1532e","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:123:17)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"735f3763-69bf-46ec-bdfd-f1dddb9d5449","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:123:17)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"99f46b61-167f-41f9-a39b-9ab046c92d2d","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:123:17)"}}
+{"level":"error","msg":"http exception","traceId":"cfc12ef6-b987-46cf-8d14-21671e8406a6","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:123:17)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"2be66265-ee4b-400a-9686-f959eff66155","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:123:17)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"4a1b02db-6114-4094-91e3-290033b81ab3","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:199:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"8be78702-8887-4354-abfc-32685d8be24a","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:123:17)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+ ✓ tests/files/s085-project-sources-runtime-candidate.test.ts (1 test) 40984ms
+   ✓ bridges two authorized current finance artifacts and withholds output after a source changes 577ms
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"http exception","traceId":"9a4ff826-a156-4b72-9e54-af3ff6d174bb","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:199:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+ ✓ tests/files/s085-variance-analysis-runtime-candidate.test.ts (2 tests) 6940ms
+
+ Test Files  2 passed (2)
+      Tests  3 passed (3)
+   Start at  10:56:44
+   Duration  53.90s (transform 14.58s, setup 28ms, collect 3.82s, tests 47.92s, environment 0ms, prepare 146ms)
+
+[db-isolation] db=wsx_2e455add668e9cd54260 peak_connections=7
+[timing] bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round105/inventory-s085/runtime.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：1m12s
+  清理：1s
+  总计：1m12s

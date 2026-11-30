@@ -1,3 +1,4 @@
+import { isExactVarianceAnalysisSourceCandidate, prepareVarianceAnalysisTrial } from "../../application/skill/prepare-variance-analysis-trial";
 import { auditEvidenceProfile, prepareAuditEvidenceTrial } from "../../application/skill/prepare-audit-evidence-trial";
 import { isExactAuditChecksSourceCandidate, prepareAuditChecksTrial } from "../../application/skill/prepare-audit-checks-trial";
 import { isExactDocumentReviewSourceCandidate, prepareDocumentReviewTrial } from "../../application/skill/prepare-document-review-trial";
@@ -115,6 +116,10 @@ export class SkillTrialRunController {
         }
         if (skill && isExactProcessMapSourceCandidate(skill) &&
             !await prepareProcessMapTrial(this.projectSources, { orgId, userId: principal.userId }, body.sampleInput)) {
+          throw new NotFoundException();
+        }
+        if (skill && isExactVarianceAnalysisSourceCandidate(skill) &&
+            !await prepareVarianceAnalysisTrial(this.projectSources, { orgId, userId: principal.userId }, body.sampleInput)) {
           throw new NotFoundException();
         }
         if (skill && isExactDecisionScreenSourceCandidate(skill) &&

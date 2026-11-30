@@ -1,3 +1,4 @@
+import { isExactVarianceAnalysisSourceCandidate, prepareVarianceAnalysisTrial, varianceAnalysisTrialScript } from "./prepare-variance-analysis-trial";
 import { auditEvidenceTrialScript, auditEvidenceProfile, prepareAuditEvidenceTrial } from "./prepare-audit-evidence-trial";
 import { isExactAuditChecksSourceCandidate, prepareAuditChecksTrial } from "./prepare-audit-checks-trial";
 import { documentReviewTrialScript, isExactDocumentReviewSourceCandidate, prepareDocumentReviewTrial } from "./prepare-document-review-trial";
@@ -218,7 +219,8 @@ async function runOnce(
   const documentReviewCandidate = isExactDocumentReviewSourceCandidate(skill);
   const auditChecksCandidate = isExactAuditChecksSourceCandidate(skill);
   const auditEvidenceCandidate = auditEvidenceProfile(skill);
-  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || auditChecksCandidate || auditEvidenceCandidate;
+  const varianceCandidate = isExactVarianceAnalysisSourceCandidate(skill);
+  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate;
   const actor = { orgId, userId: run.actorId };
   const prepareScript = async () => {
     const sources = deps.projectSources;
@@ -265,6 +267,10 @@ async function runOnce(
     if (sources && auditEvidenceCandidate) {
       const input = await prepareAuditEvidenceTrial({ sources, store: deps.store, runs: deps.runs, objects: deps.objects }, actor, run.sampleInput, auditEvidenceCandidate);
       if (input) return auditEvidenceTrialScript(input);
+    }
+    if (sources && varianceCandidate) {
+      const input = await prepareVarianceAnalysisTrial(sources, actor, run.sampleInput);
+      if (input) return varianceAnalysisTrialScript(input);
     }
     throw new TerminalFailure("DEPENDENCY_UNAVAILABLE", "Project evidence unavailable or stale", 0);
   };
