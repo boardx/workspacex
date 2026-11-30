@@ -73,9 +73,13 @@
 
 远端同步立即应用到 Yjs 并处理确认。展示层在每帧读取最新文档一次。发生本地命令时立即刷新展示，同时包含已经应用的远端改动。在线选区和评论标记按对象 ID 查找。压力测试单独运行，避免浏览器矩阵的并行任务占用测量设备。
 
+真实网关的压力反证暴露了服务端的排队。无流量窗口时，600 次编辑收到 31 次确认，存储查到 41 个远端修订。按产品八条待确认窗口复测，同样的生成负载在 120 秒内收到 274 次确认。服务端报 `DEPENDENCY_UNAVAILABLE`。这组数据表明需要同时处理服务端排队和浏览器刷新。
+
+同板的 WebSocket 写入在进入持久化之前排队，写入与广播维持提交序列。数据库事务、权限、内容验证和 ACK 规则沿用现有服务。生产模式测试记录每次生成到发送的排队时间，并分开采样活跃与松手后的积压阶段。对合并的 WebSocket 数据帧，按每个对象实际新增的修改数核对呈现与收敛。
+
 ```bash
 pnpm exec tsx .harness/scripts/with-test-isolation.ts -- \
   pnpm --filter web exec playwright test --config e2e/board-collaboration-performance.config.ts
 ```
 
-设 `BOARD_COLLABORATION_OBJECTS=1000` 切换大板。设 `BOARD_COLLABORATION_ENFORCE_60HZ=1` 启用严格帧率门槛。收敛、ACK、撤销和重载断言始终启用。
+设 `BOARD_COLLABORATION_OBJECTS=1000` 切换大板。设 `BOARD_COLLABORATION_SCENARIO=drag|remote|mixed` 可单独复测。设 `BOARD_COLLABORATION_ENFORCE_60HZ=1` 启用严格帧率门槛，活跃与积压处理阶段都必须达标。收敛、ACK、撤销和重载断言始终启用。

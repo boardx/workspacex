@@ -1,6 +1,6 @@
 import {writeFile} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
-import {performance} from 'node:perf_hooks';
+import {performance as monotonicClock} from 'node:perf_hooks';
 import {setTimeout as delay} from 'node:timers/promises';
 import {cpus, platform} from 'node:os';
 import {expect, test, type APIRequestContext, type Page} from '@playwright/test';
@@ -17,17 +17,20 @@ import {FULLSTACK_E2E as fixture} from './fullstack-smoke-fixture';
 const peers = 10;
 const editsPerPeer = 60;
 const durationMs = 10_000;
+const senderWindow = 8;
 const trials = Number(process.env.BOARD_COLLABORATION_TRIALS ?? 5);
 const boardObjects = Number(process.env.BOARD_COLLABORATION_OBJECTS ?? 20);
 const scenarioNames = ['drag', 'remote', 'mixed'] as const;
 const scenarioFilter = process.env.BOARD_COLLABORATION_SCENARIO;
+const scenarios = scenarioNames.filter(scenario => !scenarioFilter || scenario === scenarioFilter);
+if (!scenarios.length) throw Error('INVALID_BOARD_COLLABORATION_SCENARIO');
 const selectedIds = Array.from({length: 10}, (_, i) => `local-${i}`);
 const remoteIds = Array.from({length: peers}, (_, i) => `remote-${i}`);
 const percentile95 = (samples: number[]) => !samples.length ? null : [...samples].sort((a, b) => a - b)[Math.ceil(.95 * samples.length) - 1];
 const rounded = (value: number) => Math.round(value * 100) / 100;
 
 type Ack = {seq: number; ms: number};
-type Peer = {socket: WebSocket; updates: string[]; receipts: Ack[]; failures: string[]; pending: Map<string, number>};
+type Peer = {socket: WebSocket; updates: string[]; receipts: Ack[]; failures: string[]; pending: Map<string, number>; queuedMs: number[]};
 type ReceivedFrame = {at: number; text: string};
 type DisplaySample = {id: string; edits: number; at: number};
 
@@ -44,12 +47,15 @@ function connectPeer(boardId: string, token: string, objectId: string): Promise<
   return new Promise((resolve, reject) => {
     const url = apiOrigin().replace(/^http/, 'ws') + WHITEBOARD_SYNC.path.replace(':boardId', boardId);
     const socket = new WebSocket(url, [WHITEBOARD_SYNC.protocol, WHITEBOARD_SYNC.bearerSubprotocolPrefix + token]);
-    const peer: Peer = {socket, updates: [], receipts: [], failures: [], pending: new Map()};
+    const peer: Peer = {socket, updates: [], receipts: [], failures: [], pending: new Map(), queuedMs: []};
     const timeout = setTimeout(() => { socket.close(); reject(Error('COLLABORATION_HANDSHAKE_TIMEOUT')); }, 30_000);
     socket.addEventListener('open', () => socket.send(JSON.stringify({type: 'hello', stateVector: 'AA=='})));
     socket.addEventListener('error', () => {
       peer.failures.push('SOCKET_ERROR');
       clearTimeout(timeout); reject(Error('COLLABORATION_SOCKET_ERROR'));
+    });
+    socket.addEventListener('close', event => {
+      if (peer.receipts.length < editsPerPeer) peer.failures.push(`SOCKET_CLOSED_${event.code}`);
     });
     socket.addEventListener('message', event => {
       // Record metadata only. Peer documents each edit a distinct shared text.
@@ -80,7 +86,7 @@ function connectPeer(boardId: string, token: string, objectId: string): Promise<
         const sent = peer.pending.get(message.updateId);
         if (sent === undefined) { peer.failures.push('UNEXPECTED_OR_DUPLICATE_ACK'); return; }
         peer.pending.delete(message.updateId);
-        peer.receipts.push({seq: message.seq, ms: rounded(performance.now() - sent)});
+        peer.receipts.push({seq: message.seq, ms: rounded(monotonicClock.now() - sent)});
       }
     });
   });
@@ -177,12 +183,10 @@ async function selectGroup(page: Page) {
   return first;
 }
 
-test('10 selected sticky notes and 10 authenticated editors under concurrent load', async ({page, browser, request, baseURL}, info) => {
+for (const scenario of scenarios) test(`Board collaboration performance: ${scenario}`, async ({page, browser, request, baseURL}, info) => {
   test.setTimeout(20 * 60_000);
   expect(Number.isInteger(trials) && trials > 0).toBe(true);
   expect([20, 1000]).toContain(boardObjects);
-  const scenarios = scenarioNames.filter(scenario => !scenarioFilter || scenario === scenarioFilter);
-  expect(scenarios.length).toBeGreaterThan(0);
   const sourceCommit = execFileSync('git', ['rev-parse', 'HEAD'], {encoding: 'utf8'}).trim();
   const owner = await loginBoardSoakActor(page, {...fixture, role: 'owner'}, 120_000);
   const state = await page.context().storageState();
@@ -193,7 +197,7 @@ test('10 selected sticky notes and 10 authenticated editors under concurrent loa
     for (const actor of identities.slice(1)) {
       editors.push({actor, token: await login(request, actor)});
     }
-    for (let trial = 1; trial <= trials; trial++) for (const scenario of scenarios) {
+    for (let trial = 1; trial <= trials; trial++) {
       const boardId = await createAcceptanceBoard(request, owner, `Collaboration performance ${trial} ${scenario}`);
       const context = await browser.newContext({baseURL, storageState: state, viewport: {width: 1440, height: 900}});
       const observer = await context.newPage();
@@ -221,37 +225,49 @@ test('10 selected sticky notes and 10 authenticated editors under concurrent loa
         const point = local ? await selectGroup(observer) : null;
         const original = await canonicalRows(observer);
         await startProjectionClock(observer);
+        console.log(`[board-collaboration-performance] ${scenario} trial=${trial} ready peers=${connected.length} objects=${seeded.length}`);
         await markPhase(observer, 'calibration');
         await delay(1000);
         if (point) { await observer.mouse.move(point.x, point.y); await observer.mouse.down(); }
         await markPhase(observer, scenario);
-        const started = performance.now();
-        const producers = connected.map(async (peer, actor) => {
+        const started = monotonicClock.now();
+        const producers = Promise.allSettled(connected.map(async (peer, actor) => {
           for (const [index, payload] of peer.updates.entries()) {
-            await delay(Math.max(0, started + index * durationMs / editsPerPeer + actor * 2 - performance.now()));
+            const generatedAt = started + index * durationMs / editsPerPeer + actor * 2;
+            await delay(Math.max(0, generatedAt - monotonicClock.now()));
+            // The workload keeps its generation schedule while the transport
+            // waits for confirmation slots, as the product's outbox does.
+            while (peer.pending.size >= senderWindow && !peer.failures.length && monotonicClock.now() - started < 120_000) await delay(8);
+            if (peer.pending.size >= senderWindow || peer.failures.length || peer.socket.readyState !== WebSocket.OPEN) {
+              throw Error(`COLLABORATION_SENDER_STALLED:${actor}:${peer.receipts.length}:${peer.failures.join(',')}`);
+            }
             const id = (JSON.parse(payload) as {updateId: string}).updateId;
-            peer.pending.set(id, performance.now());
+            const sentAt = monotonicClock.now();
+            peer.queuedMs.push(Math.max(0, sentAt - generatedAt));
+            peer.pending.set(id, sentAt);
             peer.socket.send(payload);
           }
-        });
+        }));
         const drag = async () => {
           if (!point) return 0;
           let steps = 0;
-          while (performance.now() < started + durationMs) {
-            const progress = Math.min(1, (performance.now() - started) / durationMs);
+          while (monotonicClock.now() < started + durationMs) {
+            const progress = Math.min(1, (monotonicClock.now() - started) / durationMs);
             await observer.mouse.move(point.x + 60 * progress, point.y - 80 * progress);
             steps++;
-            await delay(Math.max(0, started + steps * 1000 / 60 - performance.now()));
+            await delay(Math.max(0, started + steps * 1000 / 60 - monotonicClock.now()));
           }
           await observer.mouse.move(point.x + 60, point.y - 80);
           return steps;
         };
-        const [moves] = await Promise.all([drag(), Promise.all(producers), delay(durationMs)]);
+        const [moves] = await Promise.all([drag(), delay(durationMs)]);
         await markPhase(observer, 'drain');
         const dispatchedAt = point ? await observer.evaluate(() => performance.now()) : null;
         if (point) await observer.mouse.up();
         const edits = remote ? peers * editsPerPeer : 0;
         const wantedText = remote ? 'seed' + '0123456789'.repeat(editsPerPeer / 10) : 'seed';
+        const sendResults = await producers;
+        expect(sendResults.flatMap(result => result.status === 'rejected' ? [String(result.reason)] : [])).toEqual([]);
         await expect.poll(() => connected.flatMap(peer => peer.receipts).length, {timeout: 120_000}).toBe(edits);
         expect(connected.flatMap(peer => peer.failures)).toEqual([]);
         const receipts = connected.flatMap(peer => peer.receipts);
@@ -305,6 +321,7 @@ test('10 selected sticky notes and 10 authenticated editors under concurrent loa
         const record = {trial, scenario, moves, edits, frameCadence: cadence, samples, remoteFrameCount: clocks.receipt.length,
           drainFrameCadence: drainCadence, drainSamples,
           calibration: summarizeFrameCadence(clocks.frames.calibration ?? []), ackP95Ms: percentile95(receipts.map(value => value.ms)),
+          senderQueueP95Ms: percentile95(connected.flatMap(peer => peer.queuedMs)),
           remoteReceiptToProjectionPlusTwoFramesP95Ms: percentile95(remotePresentation),
           localPointerUpToProjectionPlusTwoFramesMs: clocks.commits.length && clocks.pointerUp.length
             ? clocks.commits[0]! - clocks.pointerUp.at(-1)! : null,
@@ -313,8 +330,19 @@ test('10 selected sticky notes and 10 authenticated editors under concurrent loa
         records.push(record);
         console.log(`[board-collaboration-performance] ${scenario} trial=${trial} cadence=${JSON.stringify(cadence)} ackP95=${record.ackP95Ms}`);
         const report = {sourceCommit, browser: browser.version(), platform: platform(), cpu: cpus()[0]?.model, viewport: {width: 1440, height: 900},
-          durationMs, peers, editsPerPeer, boardObjects, records};
-        await writeFile(process.env.BOARD_COLLABORATION_REPORT ?? info.outputPath('collaboration-performance.json'), JSON.stringify(report, null, 2));
+          durationMs, peers, editsPerPeer, senderWindow, boardObjects, records};
+        const reportPath = process.env.BOARD_COLLABORATION_REPORT
+          ? `${process.env.BOARD_COLLABORATION_REPORT}.${scenario}.json` : info.outputPath('collaboration-performance.json');
+        await writeFile(reportPath, JSON.stringify(report, null, 2));
+      } catch (error) {
+        const frames = await observer.evaluate(() => window.__boardPerformance?.frames ?? null).catch(() => null);
+        const failure = {sourceCommit, scenario, trial, boardObjects, frames, editors: connected.map(peer => ({
+          sent: peer.queuedMs.length, acknowledged: peer.receipts.length, pending: peer.pending.size, errors: peer.failures,
+        }))};
+        const failurePath = process.env.BOARD_COLLABORATION_REPORT
+          ? `${process.env.BOARD_COLLABORATION_REPORT}.${scenario}-${trial}.failure.json` : info.outputPath('collaboration-failure.json');
+        await writeFile(failurePath, JSON.stringify(failure, null, 2));
+        throw error;
       } finally {
         for (const peer of connected) peer.socket.close();
         await context.close();

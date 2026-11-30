@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { setTimeout as delay } from 'node:timers/promises';
 import { afterEach, expect, it, vi } from 'vitest';
 import WebSocket, { type RawData } from 'ws';
 import * as Y from 'yjs';
@@ -14,6 +15,73 @@ import { attachWhiteboardGateway } from '../../src/interface/ws/whiteboard.gatew
 const servers: ReturnType<typeof createServer>[] = [];
 afterEach(async () => { await Promise.all(servers.splice(0).map(server => new Promise<void>(resolve => server.close(() => resolve())))); });
 const object = (id: string) => ({ id, kind: 'sticky' as const, schemaVersion: 1 as const, text: id, style: {}, parentId: null, orderKey: '', geometry: { x: 0, y: 0, width: 1, height: 1, rotation: 0 } });
+
+it('queues ten same-board writers before the store and broadcasts every committed sequence in order', async () => {
+  const boardId = randomUUID(), orgId = toOrgId('gateway-concurrent-writers'), authority = createWhiteboardDocument();
+  let seq = 0, writing = 0, peakWriting = 0, catchups = 0;
+  const store: WhiteboardCollaborationStore = {
+    head: async () => ({epoch: 1, seq, role: 'editor', archived: false}),
+    load: async (_actor, _board, vector) => {
+      if (vector && seq) catchups++;
+      return {epoch: 1, seq, role: 'editor', archived: false, update: Y.encodeStateAsUpdate(authority, vector)};
+    },
+    loadInTransaction: async () => { throw new Error('unused'); },
+    writeCommands: async () => { throw new Error('unused'); },
+    writeCommandsInTransaction: async () => { throw new Error('unused'); },
+    append: async (_actor, _board, input) => {
+      peakWriting = Math.max(peakWriting, ++writing);
+      try {
+        await delay(20);
+        Y.applyUpdate(authority, input.update);
+        return {epoch: 1, seq: ++seq, updateId: input.updateId, gestureId: input.gestureId, replayed: false, update: input.update};
+      } finally { writing--; }
+    },
+  };
+  const boards: WhiteboardRepository = {
+    get: async () => ({id: boardId, name: 'concurrent', ownerId: 'owner', role: 'editor', archived: false,
+      lifecycleRevision: 0, tagIds: [], tagsRevision: 0, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString()}),
+    mentionableMembers: async () => [], list: async () => ({items: [], nextCursor: null}), create: async () => { throw new Error('unused'); },
+    update: async () => null, permanentlyDelete: async () => null, members: async () => null,
+    putMember: async () => false, removeMember: async () => false,
+  };
+  const server = createServer(); servers.push(server);
+  attachWhiteboardGateway(server, {store, boards, principals: {
+    resolve: async headers => ({orgId, userId: headers.authorization!.slice('Bearer '.length)}),
+  }});
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const url = `ws://127.0.0.1:${(server.address() as AddressInfo).port}/whiteboards/${boardId}/sync`;
+  const clients = Array.from({length: 10}, (_, index) => {
+    const ws = new WebSocket(url, [WHITEBOARD_SYNC.protocol, `${WHITEBOARD_SYNC.bearerSubprotocolPrefix}writer-${index}`]);
+    const messages: ServerMessage[] = [];
+    ws.on('message', (raw: RawData) => messages.push(WhiteboardServerMessage.parse(JSON.parse(raw.toString()))));
+    return {ws, messages, doc: createWhiteboardDocument(), id: `sticky-${index}`, updateId: randomUUID()};
+  });
+  try {
+    await Promise.all(clients.map(async client => {
+      await new Promise<void>((resolve, reject) => { client.ws.once('open', resolve); client.ws.once('error', reject); });
+      client.ws.send(JSON.stringify({type: 'hello', stateVector: 'AA=='}));
+      await expect.poll(() => client.messages.some(message => message.type === 'sync')).toBe(true);
+    }));
+    for (const client of clients) {
+      executeCommands(client.doc, [{type: 'create', object: object(client.id)}], null);
+      client.ws.send(JSON.stringify({type: 'update', epoch: 1, updateId: client.updateId, gestureId: client.updateId,
+        update: Buffer.from(Y.encodeStateAsUpdate(client.doc)).toString('base64')}));
+    }
+    await expect.poll(() => clients.every(client => client.messages.filter(message => message.type === 'update').length === 10)).toBe(true);
+    expect(peakWriting).toBe(1);
+    expect(catchups).toBe(0);
+    for (const client of clients) {
+      expect(client.messages.filter(message => message.type === 'ack').map(message => message.updateId)).toEqual([client.updateId]);
+      const updates = client.messages.filter(message => message.type === 'update');
+      expect(updates.map(message => message.seq)).toEqual([1,2,3,4,5,6,7,8,9,10]);
+      for (const message of updates) Y.applyUpdate(client.doc, Buffer.from(message.update, 'base64'));
+      expect(readObjects(client.doc).map(entry => entry.id)).toEqual(clients.map(entry => entry.id));
+    }
+  } finally {
+    for (const client of clients) { client.ws.close(); client.doc.destroy(); }
+    authority.destroy();
+  }
+});
 
 it('fills an external seq gap before broadcasting the later local commit', async () => {
   const boardId = randomUUID(), principal = { orgId: toOrgId('gateway-gap-test'), userId: 'owner' }, authority = createWhiteboardDocument();
