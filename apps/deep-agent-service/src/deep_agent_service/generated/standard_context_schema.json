@@ -542,6 +542,29 @@
                   "additionalProperties": false
                 },
                 "maxItems": 8
+              },
+              "gapReceipt": {
+                "type": "object",
+                "properties": {
+                  "trialRunId": {
+                    "type": "string",
+                    "pattern": "^[a-zA-Z0-9_-]{1,160}$"
+                  },
+                  "versionId": {
+                    "type": "string",
+                    "pattern": "^[a-zA-Z0-9_-]{1,160}$"
+                  },
+                  "expectedSha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "required": [
+                  "trialRunId",
+                  "versionId",
+                  "expectedSha256"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
@@ -2256,6 +2279,29 @@
               "additionalProperties": false
             },
             "maxItems": 8
+          },
+          "gapReceipt": {
+            "type": "object",
+            "properties": {
+              "trialRunId": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_-]{1,160}$"
+              },
+              "versionId": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_-]{1,160}$"
+              },
+              "expectedSha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            },
+            "required": [
+              "trialRunId",
+              "versionId",
+              "expectedSha256"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -2461,6 +2507,108 @@
                       "status",
                       "refs",
                       "bindingSha256"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "evidenceGaps": {
+                    "type": "object",
+                    "properties": {
+                      "receipt": {
+                        "type": "object",
+                        "properties": {
+                          "trialRunId": {
+                            "type": "string",
+                            "pattern": "^[a-zA-Z0-9_-]{1,160}$"
+                          },
+                          "versionId": {
+                            "type": "string",
+                            "pattern": "^[a-zA-Z0-9_-]{1,160}$"
+                          },
+                          "sha256": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{64}$"
+                          }
+                        },
+                        "required": [
+                          "trialRunId",
+                          "versionId",
+                          "sha256"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "report": {
+                        "type": "object",
+                        "properties": {
+                          "scope": {
+                            "type": "string",
+                            "const": "synthetic-reviewed-evidence-gaps"
+                          },
+                          "upstream": {
+                            "type": "object",
+                            "properties": {
+                              "trialRunId": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9_-]{1,160}$"
+                              },
+                              "versionId": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9_-]{1,160}$"
+                              },
+                              "sha256": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{64}$"
+                              }
+                            },
+                            "required": [
+                              "trialRunId",
+                              "versionId",
+                              "sha256"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "findings": {
+                            "type": "array",
+                            "items": {
+                              "not": {}
+                            },
+                            "maxItems": 0
+                          },
+                          "unansweredQuestions": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "questionId": {
+                                  "type": "string",
+                                  "pattern": "^[A-Za-z0-9_-]{1,160}$"
+                                },
+                                "why": {
+                                  "type": "string",
+                                  "const": "insufficient"
+                                }
+                              },
+                              "required": [
+                                "questionId",
+                                "why"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "minItems": 1,
+                            "maxItems": 8
+                          }
+                        },
+                        "required": [
+                          "scope",
+                          "upstream",
+                          "findings",
+                          "unansweredQuestions"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "receipt",
+                      "report"
                     ],
                     "additionalProperties": false
                   },

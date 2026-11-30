@@ -2,6 +2,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { DecisionFramingInput } from "@repo/contracts/decision-framing-preview";
+import { STANDARD_CONTEXT_SERVICE, type StandardContextService } from "../../src/application/agent-run/standard-context-tools";
 import { SynthesisGapOutput } from "@repo/contracts/synthesis-gap-candidate";
 import { SyntheticEvidenceReviewInput, SyntheticEvidenceReviewOutput } from "@repo/contracts/evidence-review-candidate";
 import { addOrgMember, addProjectMember, ensureDatabase, migrateOnce, resetOrgs, seedOrg } from "../support/db";
@@ -170,6 +172,20 @@ it("executes the exact candidate on byte-verified synthetic records and persists
   const gapStored = await gapReadback.json();
   expect(await (await readGap(actor.userId)).json()).toEqual(gapStored);
   expect((await readGap("other")).status).toBe(404);
+  const contextService = app.get<StandardContextService>(STANDARD_CONTEXT_SERVICE);
+  const context = { orgId, projectId, userId: actor.userId, threadId: "synthetic-private-project-chat" };
+  const gapFraming = DecisionFramingInput.parse({
+    request: "Prepare evidence gaps",
+    gapReceipt: { trialRunId: gapRunId, versionId: synthesisVersionId,
+      expectedSha256: createHash("sha256").update(gapBytes!).digest("hex") },
+  });
+  const currentDraft = await contextService.decisionFraming(context, gapFraming, true);
+  expect(currentDraft).toMatchObject({ status: "draft", draft: {
+    evidenceReviewed: false, recommendation: "no-recommendation", evidenceGaps: { report: gapOutput },
+  } });
+  expect(await contextService.decisionFraming({ ...context, userId: "other" }, gapFraming, true)).toEqual({ status: "unavailable" });
+  expect(await contextService.decisionFraming(context, gapFraming, false)).toEqual({ status: "unavailable" });
+
   const queuedGap = await submitGap(actor.userId);
   expect(queuedGap.status).toBe(201);
   const staleGapId = (await queuedGap.json()).asyncTaskId;
@@ -181,6 +197,9 @@ it("executes the exact candidate on byte-verified synthetic records and persists
     orgId, projectId, actorId: actor.userId, source: "upload", artifactId: firstArtifactId,
     title: "Synthetic observations", parts: { original: Buffer.from("A newer synthetic observation") },
   });
+  const staleDraft = await contextService.decisionFraming(context, gapFraming, true);
+  expect(staleDraft).toEqual({ status: "unavailable" });
+  expect((await readGap(actor.userId)).status).toBe(200);
   const staleGapSubmit = await submitGap(actor.userId);
   expect(staleGapSubmit.status).toBe(404);
   const staleSubmit = await submit(actor.userId);
@@ -194,10 +213,10 @@ it("executes the exact candidate on byte-verified synthetic records and persists
   expect(expired).toMatchObject({ status: "failed", failureCode: "DEPENDENCY_UNAVAILABLE", artifacts: [] });
   expect(await objects.get(`skill-trial-runs/${staleId}/comparison.json`)).toBeNull();
 
-  if (process.env.WORK_STACK_R80_EVIDENCE) {
-    await writeFile(process.env.WORK_STACK_R80_EVIDENCE, JSON.stringify({
+  if (process.env.WORK_STACK_R81_EVIDENCE) {
+    await writeFile(process.env.WORK_STACK_R81_EVIDENCE, JSON.stringify({
       versionId, methodDigest: method?.digest, asyncTaskId, output, readback,
-      synthesisVersionId, gapRunId, gapOutput, gapStored, refusals, staleGapStatus: staleGapSubmit.status,
+      synthesisVersionId, gapRunId, gapOutput, gapStored, refusals, currentDraft, staleDraft, staleGapStatus: staleGapSubmit.status,
       expiredGap: { id: staleGapId, status: expiredGap?.status, artifacts: expiredGap?.artifacts },
       rejected: { outsider: outsider.status, raw: raw.status, forged: forged.status, wrongQuote: wrongQuote.status, stale: staleSubmit.status },
       expired: { id: staleId, status: expired?.status, code: expired?.failureCode, artifacts: expired?.artifacts }, sandboxCalls: called,

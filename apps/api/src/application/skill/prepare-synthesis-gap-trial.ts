@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { SyntheticEvidenceReviewOutput } from "@repo/contracts/evidence-review-candidate";
-import { SynthesisGapInput, SynthesisGapTrialRequest } from "@repo/contracts/synthesis-gap-candidate";
+import { SynthesisGapInput, SynthesisGapOutput, SynthesisGapTrialRequest } from "@repo/contracts/synthesis-gap-candidate";
 import type { z } from "zod";
 import type { OrgId } from "../../domain/org-id";
 import { workSkillSourceContentDigest } from "../../domain/skill/work-skill-content-digest";
@@ -70,4 +70,39 @@ export function synthesisGapTrialScript(input: z.infer<typeof SynthesisGapInput>
     "fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'evidence-gaps.json'), JSON.stringify(method.gaps(input)));",
     "```",
   ].join("\n");
+}
+
+export async function readCurrentSynthesisGaps(
+  deps: Parameters<typeof prepareSynthesisGapTrial>[0],
+  actor: Parameters<typeof prepareSynthesisGapTrial>[1],
+  projectId: string,
+  locator: { trialRunId: string; versionId: string; expectedSha256: string },
+) {
+  const row = await deps.store.findForActor({ orgId: actor.orgId, actorId: actor.userId, id: locator.trialRunId });
+  if (row?.status !== "succeeded" || row.versionId !== locator.versionId || row.artifacts.length !== 1) return null;
+  const [skill] = await deps.runs.readPinnedSkills(actor.orgId, [row.versionId]);
+  if (!skill || !isExactSynthesisGapCandidate(skill)) return null;
+  let request: unknown;
+  try { request = JSON.parse(row.sampleInput); } catch { return null; }
+  const gapRequest = SynthesisGapTrialRequest.safeParse(request);
+  if (!gapRequest.success || gapRequest.data.projectId !== projectId) return null;
+  const binding = await prepareSynthesisGapTrial(deps, actor, row.sampleInput);
+  if (!binding) return null;
+  const artifact = row.artifacts[0]!;
+  if (artifact.name !== "evidence-gaps.json" || artifact.objectKey !== `skill-trial-runs/${row.id}/evidence-gaps.json`) return null;
+  const bytes = await deps.objects.get(artifact.objectKey);
+  if (!bytes || bytes.length !== artifact.sizeBytes || bytes.length > 262144 ||
+      createHash("sha256").update(bytes).digest("hex") !== locator.expectedSha256) return null;
+  let raw: unknown;
+  try { raw = JSON.parse(Buffer.from(bytes).toString("utf8")); } catch { return null; }
+  const output = SynthesisGapOutput.safeParse(raw);
+  if (!output.success ||
+      JSON.stringify(output.data.upstream) !== JSON.stringify(binding.upstream) ||
+      JSON.stringify(output.data.unansweredQuestions.map(question => question.questionId)) !== JSON.stringify(binding.claimIds)) {
+    return null;
+  }
+  return {
+    receipt: { trialRunId: row.id, versionId: row.versionId, sha256: locator.expectedSha256 },
+    report: output.data,
+  };
 }

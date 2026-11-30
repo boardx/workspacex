@@ -1,3 +1,4 @@
+import { readCurrentSynthesisGaps } from "../skill/prepare-synthesis-gap-trial";
 import { frameDecision } from "../work-content/frame-decision";
 import { ProjectSourceVersionStale, type ProjectSourceReader } from "../work-content/project-source-reader";
 import { createHash } from "node:crypto";
@@ -16,7 +17,7 @@ export interface StandardKnowledgeSource {
 }
 export const STANDARD_CONTEXT_SERVICE=Symbol('StandardContextService');
 export class StandardContextService {
- constructor(private lists:ListProjectsDeps,private overview:GetProjectOverviewDeps,private knowledge:StandardKnowledgeSource, private board?: Parameters<typeof readActionItemStatusSnapshot>[0], private processInspector?: ProcessInputInspector, private projectSources?: ProjectSourceReader){}
+ constructor(private lists:ListProjectsDeps,private overview:GetProjectOverviewDeps,private knowledge:StandardKnowledgeSource, private board?: Parameters<typeof readActionItemStatusSnapshot>[0], private processInspector?: ProcessInputInspector, private projectSources?: ProjectSourceReader, private synthesisGaps?: Parameters<typeof readCurrentSynthesisGaps>[0]){}
  async projects(actor:TrustedContextActor,input:z.infer<typeof C.wx_project_list.input>){
   const projects=await listProjects(this.lists,{orgId:actor.orgId,actorId:actor.userId});
   return ProjectListOutput.parse({projects:input.query?projects.filter(p=>p.name.toLowerCase().includes(input.query!.toLowerCase())):projects,observedAt:new Date().toISOString()});
@@ -25,20 +26,29 @@ export class StandardContextService {
   return ProjectReadOutput.parse({overview:await getProjectOverview(this.overview,{orgId:actor.orgId,userId:actor.userId,projectId:input.projectId}),observedAt:new Date().toISOString(),sourceRefs:[{kind:'project-overview',projectId:input.projectId}]});
  }
  async decisionFraming(actor: TrustedContextActor, input: z.infer<typeof C.wx_decision_framing.input>, authorOnly: boolean) {
-  const { evidence: requested, ...framing } = input;
+  const { evidence: requested, gapReceipt, ...framing } = input;
   if (!actor.projectId) return { status: "unavailable" } as const;
-  if (!requested?.length) return frameDecision(framing);
-  if (!authorOnly || !this.projectSources || new Set(requested.map(source => source.versionId)).size !== requested.length) {
-   return { status: "unavailable" } as const;
-  }
+  if ((requested?.length || gapReceipt) && !authorOnly) return { status: "unavailable" } as const;
 
   try {
-   const sources = await this.projectSources.read(actor.orgId, actor.userId, actor.projectId, requested, { requireCurrentSources: true });
-   const refs = sources.map(source => ({ versionId: source.versionId, sha256: source.contentHash }));
-   const bindingSha256 = createHash("sha256").update(JSON.stringify([
-    "decision-framing-evidence-v1", actor.orgId, actor.projectId, actor.userId, actor.threadId, framing, refs,
-   ])).digest("hex");
-   return frameDecision(framing, { status: "unreviewed", refs, bindingSha256 });
+   const gaps = gapReceipt && this.synthesisGaps
+    ? await readCurrentSynthesisGaps(this.synthesisGaps, actor, actor.projectId, gapReceipt)
+    : undefined;
+   if (gapReceipt && !gaps) return { status: "unavailable" } as const;
+   let evidence;
+   if (requested?.length) {
+    if (!this.projectSources || new Set(requested.map(source => source.versionId)).size !== requested.length) {
+     return { status: "unavailable" } as const;
+    }
+    const sources = await this.projectSources.read(actor.orgId, actor.userId, actor.projectId, requested, { requireCurrentSources: true });
+    const refs = sources.map(source => ({ versionId: source.versionId, sha256: source.contentHash }));
+    const bindingSha256 = createHash("sha256").update(JSON.stringify([
+     "decision-framing-evidence-v1", actor.orgId, actor.projectId, actor.userId, actor.threadId, framing, refs,
+    ])).digest("hex");
+    evidence = { status: "unreviewed" as const, refs, bindingSha256 };
+   }
+   const draft = frameDecision(framing, evidence);
+   return draft.status === "draft" && gaps ? { ...draft, draft: { ...draft.draft, evidenceGaps: gaps } } : draft;
   } catch (error) {
    return { status: error instanceof ProjectSourceVersionStale ? "stale" : "unavailable" } as const;
   }

@@ -1,3 +1,4 @@
+import { SynthesisGapOutput } from "./synthesis-gap-candidate";
 import { z } from "zod";
 
 const key = z.string().regex(/^[a-zA-Z0-9_-]{1,40}$/);
@@ -16,6 +17,7 @@ export const DecisionFramingInput = z.object({
   options: z.array(option).max(8).default([]),
   criteria: z.array(criterion).max(6).default([]),
   evidence: z.array(evidenceRef).max(8).optional(),
+  gapReceipt: z.object({ trialRunId: versionId, versionId, expectedSha256: sha256 }).strict().optional(),
 }).strict();
 
 export const DecisionFramingDraft = z.object({
@@ -32,6 +34,7 @@ export const DecisionFramingDraft = z.object({
     refs: z.array(z.object({ versionId, sha256 }).strict()).min(1).max(8),
     bindingSha256: sha256,
   }).strict().optional(),
+  evidenceGaps: z.object({ receipt: z.object({ trialRunId: versionId, versionId, sha256 }).strict(), report: SynthesisGapOutput }).strict().optional(),
   recommendation: z.literal("no-recommendation"),
   distributionAllowed: z.literal(false),
 }).strict();
