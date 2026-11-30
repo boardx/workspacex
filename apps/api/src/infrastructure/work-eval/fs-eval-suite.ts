@@ -1,7 +1,7 @@
 import { selectEvalSuite } from "./select-eval-suite";
 import {parse as parseYaml} from 'yaml';
 import {s010RuntimeSubject,S010_VERSION_DIGEST} from '../../application/work-eval/s010-runtime-subject';
-import {s086RuntimeSubject,type ExactSkillRuntime} from '../../application/work-eval/s086-runtime-subject';
+import {s086RuntimeSubject,S086_VERSION_DIGEST,type ExactSkillRuntime} from '../../application/work-eval/s086-runtime-subject';
 /**
  * EV02 `pnpm harness eval` 的 IO 侧：读 `evals/work-stack/<ID>/`、定位被测固定版本并算 digest、
  * 加载套件自带 grader、写 `reports/<runId>.json`。编排逻辑在 application/work-eval/eval-runner.ts。
@@ -17,6 +17,7 @@ import { WorkEvalCliExit, validateWorkEvalSuiteBundle, type WorkEvalReport } fro
 import { formatSummary, reportFailed, runLoopbackEval, type EvalGrader } from "../../application/work-eval/eval-runner";
 import { scanFixtureForPersonalData } from "../../application/work-eval/fixture-privacy";
 import { workSkillSourceContentDigest } from "../../domain/skill/work-skill-content-digest";
+import { resolveIndependentRuntimeComparator, type RegisteredIndependentRuntimeComparator } from "../../application/work-eval/independent-runtime-comparator";
 import { genericAgentBaselineLoopback, LOOPBACK_SUBJECTS } from "../../application/work-eval/loopback-agents";
 
 // Node caches dynamic imports and their static helpers. Never claim new suite bytes
@@ -30,6 +31,8 @@ export interface EvalCommandOptions {
   entity: string;
   /** Trusted isolated runtime composition; never sourced from suite/case JSON. */
   runtimes?: Readonly<Record<string,ExactSkillRuntime>>;
+  /** Only the trusted host may supply pre-registered, independent comparator runners. */
+  independentComparators?: Readonly<Record<string, RegisteredIndependentRuntimeComparator>>;
   /** 默认 `<repoRoot>/evals/work-stack`；测试指向临时副本以免污染仓库。 */
   evalsRoot?: string;
   baseline?: boolean;
@@ -205,7 +208,11 @@ export async function runEvalCommand(opts: EvalCommandOptions): Promise<EvalComm
     err(`SUITE_INVALID ${opts.entity}: no loopback subject registered for this entity`);
     return none(EXIT.SUITE_INVALID);
   }
-  if(opts.entity==='S010'&&version.digest!==S010_VERSION_DIGEST){err('SUITE_INVALID --version: registered S010 runtime supports only exact candidate 1.0.1');return none(EXIT.SUITE_INVALID);}
+  const runtimeDigest = opts.entity === "S010" ? S010_VERSION_DIGEST : opts.entity === "S086" ? S086_VERSION_DIGEST : null;
+  if (runtimeDigest !== null && version.digest !== runtimeDigest) {
+    err(`SUITE_INVALID --version: registered ${opts.entity} runtime supports only its exact candidate digest`);
+    return none(EXIT.SUITE_INVALID);
+  }
   if (opts.version !== undefined && opts.version !== version.digest) {
     err(`SUITE_INVALID --version ${opts.version}: loopback eval can only run the current working-tree version (${version.digest}, ${version.label})`);
     return none(EXIT.SUITE_INVALID);
@@ -213,6 +220,22 @@ export async function runEvalCommand(opts: EvalCommandOptions): Promise<EvalComm
   if (opts.baseline && !bundle.suite.baseline) {
     err(`SUITE_INVALID suite.json baseline: --baseline requested but suite declares no baseline (E5)`);
     return none(EXIT.SUITE_INVALID);
+  }
+
+  let baseline = null;
+  if (opts.baseline && bundle.suite.baseline) {
+    if (runtimeDigest !== null) {
+      baseline = resolveIndependentRuntimeComparator({
+        stableId: opts.entity, subjectVersionDigest: version.digest, ...evidenceDigests,
+        graderVersion: bundle.suite.graderVersion,
+      }, bundle.suite.toolsUnderTest, bundle.suite.baseline.tools, opts.independentComparators?.[opts.entity]);
+      if (!baseline) {
+        err(`SUITE_INVALID ${opts.entity}: exact independent comparator registration and matching tool scope required`);
+        return none(EXIT.SUITE_INVALID);
+      }
+    } else {
+      baseline = genericAgentBaselineLoopback;
+    }
   }
 
   const graderUrl = pathToFileURL(join(suiteDir, "grader.ts"));
@@ -240,7 +263,7 @@ export async function runEvalCommand(opts: EvalCommandOptions): Promise<EvalComm
       invalidFixtures,
       grader: { version: graderMod.GRADER_VERSION, grade: graderMod.grade },
       subject,
-      baseline: opts.baseline ? genericAgentBaselineLoopback : null,
+      baseline,
       subjectVersionDigest: version.digest,
       // digest 只覆盖 Skill 包/实体文档；回环行为由 policyVersion 决定（ADR-118 #9 的已知限制：内容改了、
       // 回环策略没改时 digest 变而行为不变）。把 policyVersion 写进 label，让报告可追溯到实际跑的策略。
