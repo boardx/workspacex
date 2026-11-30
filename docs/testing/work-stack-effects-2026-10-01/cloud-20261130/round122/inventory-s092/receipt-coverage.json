@@ -1,0 +1,74 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "dd4d8b277e30d049166c82a67be2ae2ed0f9f8bc184ca9a6bcde306a902e824c",
+  "output": {
+    "scope": "synthetic-reserve-coverage-draft",
+    "currency": "USD",
+    "periods": [
+      {
+        "evidence": {
+          "month": "2026-09",
+          "unrestrictedCash": {
+            "minorUnits": "40",
+            "evidenceId": "cash-2026-09"
+          },
+          "restrictedCash": {
+            "minorUnits": "90",
+            "evidenceId": "restricted-2026-09"
+          },
+          "reserveTarget": {
+            "minorUnits": "60",
+            "evidenceId": "reserve-2026-09"
+          },
+          "facility": {
+            "minorUnits": "35",
+            "evidenceId": "facility-2026-09",
+            "access": "available"
+          }
+        },
+        "cashOnly": {
+          "status": "shortfall",
+          "headroomMinorUnits": "-20"
+        },
+        "knownAvailableFacilityMinorUnits": "35",
+        "cashPlusFacility": {
+          "status": "covered",
+          "headroomMinorUnits": "15"
+        }
+      },
+      {
+        "evidence": {
+          "month": "2026-10",
+          "unrestrictedCash": {
+            "minorUnits": "60",
+            "evidenceId": "cash-2026-10"
+          },
+          "restrictedCash": {
+            "minorUnits": "1",
+            "evidenceId": "restricted-2026-10"
+          },
+          "reserveTarget": {
+            "minorUnits": "60",
+            "evidenceId": "reserve-2026-10"
+          },
+          "facility": {
+            "minorUnits": "0",
+            "evidenceId": "facility-2026-10",
+            "access": "available"
+          }
+        },
+        "cashOnly": {
+          "status": "covered",
+          "headroomMinorUnits": "0"
+        },
+        "knownAvailableFacilityMinorUnits": "0",
+        "cashPlusFacility": {
+          "status": "covered",
+          "headroomMinorUnits": "0"
+        }
+      }
+    ],
+    "requiresHumanReview": true
+  },
+  "sha256": "7ad3cec437f53caa051b70cb80f40f2ca1670c08e17555404239b60dbadec1c7"
+}

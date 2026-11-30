@@ -1,0 +1,100 @@
+{
+  "statuses": [
+    {
+      "stableId": "S092",
+      "subjectVersionDigest": "sha256:de75b188f9aa1db50c66d85d8e6bf1365fedfefa04d043eb624876dd8203c756",
+      "gates": [
+        {
+          "gate": "G0",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "stableId S092 unique, listed, 1 entity doc"
+        },
+        {
+          "gate": "G1",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "1 provenance entries complete, licenses allowed"
+        },
+        {
+          "gate": "G2",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "schemas valid; 0 case inputs/outputs conform"
+        },
+        {
+          "gate": "G3",
+          "outcome": "fail",
+          "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING",
+          "reason": "no valid suite: permission-denial / prompt-injection coverage cannot be shown (E7)"
+        },
+        {
+          "gate": "G4",
+          "outcome": "fail",
+          "reasonCode": "NO_SUITE",
+          "reason": "evals/work-stack/S092/suite.json not found (E1)"
+        },
+        {
+          "gate": "G5",
+          "outcome": "fail",
+          "reasonCode": "PRIOR_GATE_FAILED",
+          "reason": "G0–G4 not all passed"
+        }
+      ],
+      "evidenceReportPath": null,
+      "subjectPassed": null,
+      "baselinePassed": null,
+      "deterministicTotal": null,
+      "decidedAt": "2026-11-30T11:36:54.721Z",
+      "scriptVersion": "lint-work-stack-gates-1.0.4"
+    }
+  ],
+  "judgements": [
+    {
+      "stableId": "S092",
+      "sourcePath": "skills/work-treasury-planning-candidate/treasury-planning/SKILL.md",
+      "gates": [
+        {
+          "gate": "G0",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "stableId S092 unique, listed, 1 entity doc"
+        },
+        {
+          "gate": "G1",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "1 provenance entries complete, licenses allowed"
+        },
+        {
+          "gate": "G2",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "schemas valid; 0 case inputs/outputs conform"
+        },
+        {
+          "gate": "G3",
+          "outcome": "fail",
+          "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING",
+          "reason": "no valid suite: permission-denial / prompt-injection coverage cannot be shown (E7)"
+        },
+        {
+          "gate": "G4",
+          "outcome": "fail",
+          "reasonCode": "NO_SUITE",
+          "reason": "evals/work-stack/S092/suite.json not found (E1)"
+        },
+        {
+          "gate": "G5",
+          "outcome": "fail",
+          "reasonCode": "PRIOR_GATE_FAILED",
+          "reason": "G0–G4 not all passed"
+        }
+      ]
+    }
+  ]
+}
+✗ work-stack gates: G0–G4 failed for S092
+undefined
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: tsx scripts/work-stack-gates.ts --entity S092 --json

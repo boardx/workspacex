@@ -1,0 +1,105 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "dd4d8b277e30d049166c82a67be2ae2ed0f9f8bc184ca9a6bcde306a902e824c",
+  "output": {
+    "scope": "synthetic-reserve-coverage-draft",
+    "currency": "USD",
+    "periods": [
+      {
+        "evidence": {
+          "month": "2026-09",
+          "unrestrictedCash": {
+            "minorUnits": "40",
+            "evidenceId": "cash-2026-09"
+          },
+          "restrictedCash": {
+            "minorUnits": "90",
+            "evidenceId": "restricted-2026-09"
+          },
+          "reserveTarget": {
+            "minorUnits": "60",
+            "evidenceId": "reserve-2026-09"
+          },
+          "facility": {
+            "minorUnits": "100000",
+            "evidenceId": "facility-2026-09",
+            "access": "unavailable"
+          }
+        },
+        "cashOnly": {
+          "status": "shortfall",
+          "headroomMinorUnits": "-20"
+        },
+        "knownAvailableFacilityMinorUnits": "0",
+        "cashPlusFacility": {
+          "status": "shortfall",
+          "headroomMinorUnits": "-20"
+        }
+      },
+      {
+        "evidence": {
+          "month": "2026-10",
+          "unrestrictedCash": {
+            "minorUnits": "40",
+            "evidenceId": "cash-2026-10"
+          },
+          "restrictedCash": {
+            "minorUnits": null,
+            "evidenceId": "restricted-2026-10"
+          },
+          "reserveTarget": {
+            "minorUnits": "60",
+            "evidenceId": "reserve-2026-10"
+          },
+          "facility": {
+            "minorUnits": "100000",
+            "evidenceId": "facility-2026-10",
+            "access": "unknown"
+          }
+        },
+        "cashOnly": {
+          "status": "shortfall",
+          "headroomMinorUnits": "-20"
+        },
+        "knownAvailableFacilityMinorUnits": null,
+        "cashPlusFacility": {
+          "status": "unverifiable",
+          "headroomMinorUnits": null
+        }
+      },
+      {
+        "evidence": {
+          "month": "2026-11",
+          "unrestrictedCash": {
+            "minorUnits": "40",
+            "evidenceId": "cash-2026-11"
+          },
+          "restrictedCash": {
+            "minorUnits": "90",
+            "evidenceId": "restricted-2026-11"
+          },
+          "reserveTarget": {
+            "minorUnits": "60",
+            "evidenceId": "reserve-2026-11"
+          },
+          "facility": {
+            "minorUnits": null,
+            "evidenceId": "facility-2026-11",
+            "access": "available"
+          }
+        },
+        "cashOnly": {
+          "status": "shortfall",
+          "headroomMinorUnits": "-20"
+        },
+        "knownAvailableFacilityMinorUnits": null,
+        "cashPlusFacility": {
+          "status": "unverifiable",
+          "headroomMinorUnits": null
+        }
+      }
+    ],
+    "requiresHumanReview": true
+  },
+  "sha256": "661a69ad61a2503f2f5319a6e2d1fe228d2b8c2ed8a2fe165a12defd1d7779b0"
+}
