@@ -6,6 +6,8 @@ import { workSkillSourceContentDigest } from "../../domain/skill/work-skill-cont
 import type { PinnedSkillContent } from "../agent-run/ports";
 import type { CurrentProjectSourceBytes } from "../work-content/project-source-reader";
 
+import { resolveSyntheticTrialActor, type SyntheticTrialProject } from "./synthetic-trial-project";
+
 const candidateDigest = "ed98f61dad60407fb8b2b11be4837ec17ea3576df3cca6583870408990363271";
 const ref = PolicyMonitoringCandidateInput.shape.baseline.shape.source.extend({ artifactId: z.string().min(1).max(80) });
 const request = PolicyMonitoringCandidateInput.omit({ baseline: true, current: true }).extend({
@@ -57,4 +59,27 @@ export async function prepareSyntheticPolicyMonitoringTrial(
   } catch {
     return null;
   }
+}
+
+export async function preparePolicyMonitoringTrial(
+  projectPolicy: SyntheticTrialProject | undefined,
+  sources: CurrentProjectSourceBytes,
+  actor: { orgId: OrgId; userId: string },
+  sampleInput: string,
+) {
+  const trusted = await resolveSyntheticTrialActor(projectPolicy, actor);
+  return trusted ? await prepareSyntheticPolicyMonitoringTrial(sources, trusted, sampleInput) : null;
+}
+
+export function policyMonitoringTrialScript(input: z.infer<typeof PolicyMonitoringCandidateInput>): string {
+  const payload = Buffer.from(JSON.stringify(input)).toString("base64");
+  return [
+    "```run_script",
+    "const fs = require('node:fs'), path = require('node:path');",
+    "const { compare } = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/compare.cjs'));",
+    `const input = JSON.parse(Buffer.from('${payload}', 'base64').toString('utf8'));`,
+    "fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'policy-revision-diff.json'), JSON.stringify(compare(input)));",
+    "console.log('Policy comparison saved for human review.');",
+    "```",
+  ].join("\n");
 }
