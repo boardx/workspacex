@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 import { toOrgId } from "../../src/domain/org-id";
 import type { PinnedSkillContent } from "../../src/application/agent-run/ports";
 import { prepareS029OpportunityDraftSource } from "../../src/application/work-content/prepare-s029-opportunity-draft-source";
-import { prepareS029OpportunityDraftTrial } from "../../src/application/skill/prepare-s029-opportunity-draft-trial";
+import { isS029TrialDraft, prepareBoundS029Trial, prepareS029OpportunityDraftTrial } from "../../src/application/skill/prepare-s029-opportunity-draft-trial";
 
 vi.mock("../../src/application/work-content/prepare-s029-opportunity-draft-source", () => ({ prepareS029OpportunityDraftSource: vi.fn() }));
 
@@ -67,4 +67,31 @@ it("does not prepare an execution script for unavailable source material", async
   const deps = setup();
   read.mockResolvedValue({ status: "unavailable" });
   expect(await prepareS029OpportunityDraftTrial(deps, context, skill, reference)).toBeNull();
+});
+
+it("uses only the host synthetic project and a strict source reference at the shared boundary", async () => {
+  setup();
+  const actor = { orgId: context.orgId, userId: context.userId };
+  expect(await prepareBoundS029Trial(undefined, sources, actor, skill, JSON.stringify(reference))).toBeNull();
+  expect(read).not.toHaveBeenCalled();
+  const resolveProject = vi.fn(async () => context.projectId);
+  const result = await prepareBoundS029Trial({ resolveProject }, sources, actor, skill, JSON.stringify(reference));
+  expect(resolveProject).toHaveBeenCalledWith(actor);
+  expect(read).toHaveBeenCalledWith(sources, context, reference);
+  expect(result).toMatchObject({ versionId: skill.versionId, origin });
+  expect(await prepareBoundS029Trial({ resolveProject }, sources, actor, skill, "not-json")).toBeNull();
+});
+
+it("admits exactly one draft artifact without writable CRM effects", () => {
+  const payload = { mode: "offline-draft", opportunityRef: input.opportunityRef, baselineSource: "caller-supplied",
+    fields: [{ field: "closeDate", before: input.baseline.closeDate, proposals: input.proposals, status: "field-not-writable",
+      approval: { requires: "per-field", unattendedAllowed: false } }],
+    writableCount: 0, effectState: "proposed-not-applied" };
+  const file = { name: "opportunity-change-draft.json", contentBase64: Buffer.from(JSON.stringify(payload)).toString("base64") };
+  expect(isS029TrialDraft([file])).toBe(true);
+  expect(isS029TrialDraft([file, file])).toBe(false);
+  expect(isS029TrialDraft([{ ...file, name: "different.json" }])).toBe(false);
+  expect(isS029TrialDraft([{ ...file, contentBase64: Buffer.from(JSON.stringify({
+    ...payload, writableCount: 1,
+  })).toString("base64") }])).toBe(false);
 });
