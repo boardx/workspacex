@@ -3,7 +3,7 @@ import { writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { SupportReplyCandidateOutput } from "@repo/contracts/support-reply-candidate";
-import { addOrgMember, addProjectMember, ensureDatabase, migrateOnce, resetOrgs, seedOrg } from "../support/db";
+import { addOrgMember, addProjectMember, asApp, ensureDatabase, migrateOnce, resetOrgs, seedOrg } from "../support/db";
 import { importWorkPack } from "../work-skill/support/catalog-fixture";
 import { STANDARD_CONTEXT_SERVICE, type StandardContextService } from "../../src/application/agent-run/standard-context-tools";
 import { AGENT_RUN_STORE, type AgentRunStore } from "../../src/application/agent-run/ports";
@@ -121,6 +121,18 @@ it("executes and saves an unsent S188 draft for two verified questions", async (
   expect(await service.supportDraft(actor, locator, false)).toEqual({ status: "unavailable" });
   expect(await service.supportDraft(actor, { ...locator, expectedSha256: "0".repeat(64) }, true)).toEqual({ status: "unavailable" });
 
+  await asApp(orgId, client => client.query(
+    "DELETE FROM project_memberships WHERE org_id=$1 AND project_id=$2 AND user_id=$3",
+    [orgId, projectId, actor.userId],
+  ));
+  const revoked = await service.supportDraft(actor, locator, true);
+  expect(revoked).toEqual({ status: "unavailable" });
+  expect((await submit(actor.userId)).status).toBe(404);
+  const historicalAfterRevocation = (await read(actor.userId)).status;
+  expect(historicalAfterRevocation).toBe(200);
+  await addProjectMember(orgId, projectId, actor.userId, "member", null);
+  expect(await service.supportDraft(actor, locator, true)).toEqual(current);
+
   const pending = await submit("member");
   expect(pending.status).toBe(201);
   const staleId = (await pending.json()).asyncTaskId;
@@ -136,10 +148,10 @@ it("executes and saves an unsent S188 draft for two verified questions", async (
   const staleRead = await service.supportDraft(actor, locator, true);
   expect(staleRead).toEqual({ status: "unavailable" });
   expect((await read("member")).status).toBe(200);
-  if (process.env.WORK_STACK_R83_EVIDENCE) {
-    await writeFile(process.env.WORK_STACK_R83_EVIDENCE, JSON.stringify({
+  if (process.env.WORK_STACK_R84_EVIDENCE) {
+    await writeFile(process.env.WORK_STACK_R84_EVIDENCE, JSON.stringify({
       versionId, asyncTaskId, scriptDigest: packaged?.digest, sha256: createHash("sha256").update(bytes!).digest("hex"),
-      draft, denied, readback: saved, current, staleRead, stale: { status: stale?.status, artifacts: stale?.artifacts }, sandboxCalls: calls,
+      draft, denied, readback: saved, current, staleRead, revoked, historicalAfterRevocation, stale: { status: stale?.status, artifacts: stale?.artifacts }, sandboxCalls: calls,
     }, null, 2) + "\n");
   }
 }, 60_000);
