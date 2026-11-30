@@ -1,0 +1,50 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "89a4a4248a47f95b30d7734bfbf77c749a127776e1ab143a1ef8dbca3d751ad7",
+  "output": {
+    "scope": "synthetic-functional-triage-draft",
+    "observations": [
+      {
+        "checkId": "unknown-baseline",
+        "area": "ordering",
+        "baseline": "unknown",
+        "candidate": "differs-from-expectation",
+        "baselineEvidence": "baseline-observation",
+        "candidateEvidence": "candidate-observation",
+        "disposition": "evidence-missing",
+        "gaps": [
+          "baseline"
+        ]
+      },
+      {
+        "checkId": "no-candidate-source",
+        "area": "ordering",
+        "baseline": "matches-expectation",
+        "candidate": "differs-from-expectation",
+        "baselineEvidence": "baseline-observation",
+        "candidateEvidence": null,
+        "disposition": "evidence-missing",
+        "gaps": [
+          "candidate"
+        ]
+      },
+      {
+        "checkId": "neither-source",
+        "area": "ordering",
+        "baseline": "matches-expectation",
+        "candidate": "matches-expectation",
+        "baselineEvidence": null,
+        "candidateEvidence": null,
+        "disposition": "evidence-missing",
+        "gaps": [
+          "baseline",
+          "candidate"
+        ]
+      }
+    ],
+    "validation": "needs-evidence",
+    "cause": "not-determined",
+    "requiresHumanReview": true
+  },
+  "sha256": "0b2ad42ef4fdd0a664e38c268411c13ab1cdee248dac448273f87293200d92d2"
+}

@@ -1,0 +1,53 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "89a4a4248a47f95b30d7734bfbf77c749a127776e1ab143a1ef8dbca3d751ad7",
+  "output": {
+    "scope": "synthetic-functional-triage-draft",
+    "observations": [
+      {
+        "checkId": "candidate-only",
+        "area": "ordering",
+        "baseline": "matches-expectation",
+        "candidate": "differs-from-expectation",
+        "baselineEvidence": "baseline-observation",
+        "candidateEvidence": "candidate-observation",
+        "disposition": "candidate-only-difference",
+        "gaps": []
+      },
+      {
+        "checkId": "both",
+        "area": "ordering",
+        "baseline": "differs-from-expectation",
+        "candidate": "differs-from-expectation",
+        "baselineEvidence": "baseline-observation",
+        "candidateEvidence": "candidate-observation",
+        "disposition": "both-differ",
+        "gaps": []
+      },
+      {
+        "checkId": "baseline-only",
+        "area": "ordering",
+        "baseline": "differs-from-expectation",
+        "candidate": "matches-expectation",
+        "baselineEvidence": "baseline-observation",
+        "candidateEvidence": "candidate-observation",
+        "disposition": "baseline-only-difference",
+        "gaps": []
+      },
+      {
+        "checkId": "neither",
+        "area": "ordering",
+        "baseline": "matches-expectation",
+        "candidate": "matches-expectation",
+        "baselineEvidence": "baseline-observation",
+        "candidateEvidence": "candidate-observation",
+        "disposition": "both-match",
+        "gaps": []
+      }
+    ],
+    "validation": "observations-ready-for-review",
+    "cause": "not-determined",
+    "requiresHumanReview": true
+  },
+  "sha256": "64bab5119b86be0d8818126f0129132abde36c6515d609678a27c3fdd2e42016"
+}
