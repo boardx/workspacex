@@ -1,0 +1,27 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+ ✓ tests/work-content/plan-kpi-verification.test.ts (2 tests) 6ms
+ ❯ tests/work-content/run-kpi-verification-candidate.test.ts (3 tests | 1 failed) 15ms
+   × stops when the executor returns a different version for a newly designed KPI 5ms
+     → Invalid Chai property: toHaveBeenCalledExactlyOnceWith
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/work-content/run-kpi-verification-candidate.test.ts > stops when the executor returns a different version for a newly designed KPI
+Error: Invalid Chai property: toHaveBeenCalledExactlyOnceWith
+ ❯ tests/work-content/run-kpi-verification-candidate.test.ts:58:27
+     56|   await expect(runKpiVerificationCandidate(deps, actor, ["design-pin",…
+     57|     .rejects.toThrow("KPI_PLAN_UNAVAILABLE");
+     58|   expect(deps.executeTrial).toHaveBeenCalledExactlyOnceWith(actor, { v…
+       |                           ^
+     59|   expect(prepare).not.toHaveBeenCalled();
+     60| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  1 failed | 4 passed (5)
+   Start at  13:38:29
+   Duration  665ms (transform 261ms, setup 0ms, collect 365ms, tests 21ms, environment 0ms, prepare 199ms)
+
