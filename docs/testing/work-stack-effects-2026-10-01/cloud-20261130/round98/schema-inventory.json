@@ -1,0 +1,61 @@
+{
+  "before": {
+    "sourceSHA": "7bb33361f2128d9cb4e3c1b6c6d16b4761855886",
+    "denominator": 200,
+    "runtimeUnique": 85,
+    "runtimeFiles": 112,
+    "schemaCompiles": 29,
+    "states": {
+      "MISSING_RUNTIME_PACKAGE": 115,
+      "COMPILES": 29,
+      "INVALID_MACHINE_SCHEMA": 56
+    },
+    "atLeastOneCompilingSource": 41,
+    "S014": {
+      "stableId": "S014",
+      "state": "MISSING_RUNTIME_PACKAGE",
+      "suitePresent": false,
+      "sources": []
+    }
+  },
+  "after": {
+    "sourceSHA": "5e294f905ed15b80510ef2b1929128841e872620",
+    "denominator": 200,
+    "runtimeUnique": 86,
+    "runtimeFiles": 113,
+    "schemaCompiles": 30,
+    "states": {
+      "MISSING_RUNTIME_PACKAGE": 114,
+      "COMPILES": 30,
+      "INVALID_MACHINE_SCHEMA": 56
+    },
+    "atLeastOneCompilingSource": 42,
+    "S014": {
+      "stableId": "S014",
+      "state": "COMPILES",
+      "suitePresent": false,
+      "sources": [
+        {
+          "source": "skills/work-document-review-candidate/document-review/SKILL.md",
+          "sourceSha256": "43337773c46df39da3f73180120b2f19ba5b3ad4975820d773662d70fd5dbe1c",
+          "inputSchemaSha256": "8fb29cd8000b7f02dc9971111a711f5fbaefb6a346195bb3fb8740174357d1c2",
+          "outputSchemaSha256": "a1f0a4becf0858446355cdb476b6bc44069fe0cf9814d7c576b654453e7954f6",
+          "externalSchemaDigests": [],
+          "casesPath": null,
+          "casesSha256": null,
+          "state": "COMPILES",
+          "issues": [],
+          "samples": {
+            "cases": 0,
+            "inputsValid": 0,
+            "outputsPresent": 0,
+            "outputsValid": 0,
+            "missingOutputSamples": 0,
+            "outputSampleMismatches": [],
+            "issues": []
+          }
+        }
+      ]
+    }
+  }
+}

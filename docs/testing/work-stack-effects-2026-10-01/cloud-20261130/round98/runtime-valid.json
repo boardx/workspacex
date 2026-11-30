@@ -1,0 +1,59 @@
+{
+  "versionId": "skill-version-8d555571-bb0f-4d3a-8998-f1f8b67ddeaf",
+  "methodDigest": "217c93928328447cf9de9b434c7463f47158a7ce07c155bdd1fba04fdb30f159",
+  "asyncTaskId": "tr_c2a1f0a3-c093-431a-8a91-6511c6117889",
+  "output": {
+    "scope": "exact-text-criteria-only",
+    "artifactVersionId": "v1",
+    "contentHash": "6811aae6e0a59474f9e957b2dbe59fab4407d7b295fd351aff7b816cfe2623b4",
+    "reviewStandard": {
+      "standardId": "review-checklist",
+      "standardVersion": "1"
+    },
+    "parseCoverage": 1,
+    "notReviewed": [],
+    "criteria": [
+      {
+        "criterionId": "reviewer",
+        "status": "met",
+        "anchor": {
+          "blockId": "intro",
+          "quote": "reviewer must sign"
+        }
+      },
+      {
+        "criterionId": "date",
+        "status": "not-met",
+        "anchor": {
+          "blockId": "handoff",
+          "quote": "",
+          "absenceNote": "Required exact text absent from the specified block."
+        }
+      }
+    ]
+  },
+  "readback": {
+    "trialRunId": "tr_c2a1f0a3-c093-431a-8a91-6511c6117889",
+    "status": "succeeded",
+    "trialRun": {
+      "trialRunId": "tr_c2a1f0a3-c093-431a-8a91-6511c6117889",
+      "versionId": "skill-version-8d555571-bb0f-4d3a-8998-f1f8b67ddeaf",
+      "input": "{\"syntheticOnly\":true,\"artifactVersionId\":\"v1\",\"contentHash\":\"6811aae6e0a59474f9e957b2dbe59fab4407d7b295fd351aff7b816cfe2623b4\",\"expectedBlockIds\":[\"intro\",\"handoff\"],\"blocks\":[{\"blockId\":\"intro\",\"text\":\"A reviewer must sign.\"},{\"blockId\":\"handoff\",\"text\":\"Send to the queue.\"}],\"reviewStandard\":{\"standardId\":\"review-checklist\",\"standardVersion\":\"1\",\"criteria\":[{\"criterionId\":\"reviewer\",\"blockId\":\"intro\",\"requiredText\":\"reviewer must sign\"},{\"criterionId\":\"date\",\"blockId\":\"handoff\",\"requiredText\":\"Date of review:\"}]}}",
+      "output": "```run_script\nconst fs = require('node:fs'), path = require('node:path');\nconst method = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/review.cjs'));\nconst result = method.review({\"syntheticOnly\":true,\"artifactVersionId\":\"v1\",\"contentHash\":\"6811aae6e0a59474f9e957b2dbe59fab4407d7b295fd351aff7b816cfe2623b4\",\"expectedBlockIds\":[\"intro\",\"handoff\"],\"blocks\":[{\"blockId\":\"intro\",\"text\":\"A reviewer must sign.\"},{\"blockId\":\"handoff\",\"text\":\"Send to the queue.\"}],\"reviewStandard\":{\"standardId\":\"review-checklist\",\"standardVersion\":\"1\",\"criteria\":[{\"criterionId\":\"reviewer\",\"blockId\":\"intro\",\"requiredText\":\"reviewer must sign\"},{\"criterionId\":\"date\",\"blockId\":\"handoff\",\"requiredText\":\"Date of review:\"}]}});\nfs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'review.json'), JSON.stringify(result));\n```",
+      "durationMs": 69,
+      "tokens": 0,
+      "hitDataScope": [],
+      "artifacts": [
+        {
+          "name": "review.json",
+          "mime": "application/octet-stream",
+          "sizeBytes": 516,
+          "objectKey": "skill-trial-runs/tr_c2a1f0a3-c093-431a-8a91-6511c6117889/review.json"
+        }
+      ],
+      "attempts": 1
+    },
+    "failure": null
+  },
+  "sha256": "24266484236351722b4e42bc6a3d2d82fc98f83747efd57e2a4e722514f50fd3"
+}
