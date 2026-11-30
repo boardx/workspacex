@@ -6,6 +6,8 @@ import { workSkillSourceContentDigest } from "../../domain/skill/work-skill-cont
 import type { PinnedSkillContent } from "../agent-run/ports";
 import type { CurrentProjectSourceBytes } from "../work-content/project-source-reader";
 
+import { resolveSyntheticTrialActor, type SyntheticTrialProject } from "./synthetic-trial-project";
+
 const candidateDigest = "06f26e742332b44990c1979aa19476090c141f649e28bb4cc2a42ea2f21a211b";
 const ref = NdaReviewCandidateInput.shape.nda.shape.source.extend({
   artifactId: z.string().min(1).max(80),
@@ -67,4 +69,27 @@ export async function prepareSyntheticNdaReviewTrial(
   } catch {
     return null;
   }
+}
+
+export async function prepareNdaReviewTrial(
+  projectPolicy: SyntheticTrialProject | undefined,
+  sources: CurrentProjectSourceBytes,
+  actor: { orgId: OrgId; userId: string },
+  sampleInput: string,
+) {
+  const trusted = await resolveSyntheticTrialActor(projectPolicy, actor);
+  return trusted ? await prepareSyntheticNdaReviewTrial(sources, trusted, sampleInput) : null;
+}
+
+export function ndaReviewTrialScript(input: z.infer<typeof NdaReviewCandidateInput>): string {
+  const payload = Buffer.from(JSON.stringify(input)).toString("base64");
+  return [
+    "```run_script",
+    "const fs = require('node:fs'), path = require('node:path');",
+    "const { triage } = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/triage.cjs'));",
+    `const input = JSON.parse(Buffer.from('${payload}', 'base64').toString('utf8'));`,
+    "fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'nda-review-draft.json'), JSON.stringify(triage(input)));",
+    "console.log('NDA triage saved for human review.');",
+    "```",
+  ].join("\n");
 }

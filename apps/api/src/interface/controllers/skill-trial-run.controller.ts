@@ -1,3 +1,4 @@
+import { isExactNdaReviewCandidate, prepareNdaReviewTrial } from "../../application/skill/prepare-nda-review-trial";
 import { isExactContractReviewCandidate, prepareContractReviewTrial } from "../../application/skill/prepare-contract-review-trial";
 import { SYNTHETIC_TRIAL_PROJECT, type SyntheticTrialProject } from "../../application/skill/synthetic-trial-project";
 import { isExactDatasetCleanupSourceCandidate, prepareDatasetCleanupTrial } from "../../application/skill/prepare-dataset-cleanup-trial";
@@ -124,6 +125,10 @@ export class SkillTrialRunController {
       const orgId = toOrgId(principal.orgId);
       if (await this.identities.findOrgMembership(principal.userId, orgId)) {
         const [skill] = await this.runs.readPinnedSkills(orgId, [versionId]);
+        if (skill && isExactNdaReviewCandidate(skill) &&
+            !await prepareNdaReviewTrial(this.syntheticTrialProject, this.projectSources, { orgId, userId: principal.userId }, sampleInput)) {
+          throw new NotFoundException();
+        }
         if (skill && isExactContractReviewCandidate(skill) &&
             !await prepareContractReviewTrial(this.syntheticTrialProject, this.projectSources, { orgId, userId: principal.userId }, sampleInput)) {
           throw new NotFoundException();

@@ -1,0 +1,14 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+ ✓ tests/work-content/s103-contract-review-source-binding.test.ts (7 tests) 620ms
+   ✓ rejects a submission without synthetic authority and accepts a matching server-selected scope 521ms
+ ✓ tests/work-content/s104-nda-review-source-binding.test.ts (7 tests) 947ms
+   ✓ rejects a submission without synthetic authority and accepts a matching server-selected scope 875ms
+ ✓ tests/work-content/s102-data-pack-source-binding.test.ts (7 tests) 283ms
+
+ Test Files  3 passed (3)
+      Tests  21 passed (21)
+   Start at  12:08:33
+   Duration  5.89s (transform 1.93s, setup 0ms, collect 3.44s, tests 1.85s, environment 0ms, prepare 142ms)
+

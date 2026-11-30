@@ -1,3 +1,4 @@
+import { isExactNdaReviewCandidate, ndaReviewTrialScript, prepareNdaReviewTrial } from "./prepare-nda-review-trial";
 import { contractReviewTrialScript, isExactContractReviewCandidate, prepareContractReviewTrial } from "./prepare-contract-review-trial";
 import type { SyntheticTrialProject } from "./synthetic-trial-project";
 import { datasetCleanupTrialScript, isExactDatasetCleanupSourceCandidate, prepareDatasetCleanupTrial } from "./prepare-dataset-cleanup-trial";
@@ -241,10 +242,11 @@ async function runOnce(
   const operatingForecastCandidate = isExactOperatingForecastSourceCandidate(skill);
   const treasuryReserveCandidate = isExactTreasuryReserveSourceCandidate(skill);
   const boardFinanceCandidate = isExactBoardFinanceReadinessSourceCandidate(skill);
+  const ndaReviewCandidate = isExactNdaReviewCandidate(skill);
   const contractReviewCandidate = isExactContractReviewCandidate(skill);
   const dataPackCandidate = isExactDataPackBuilderCandidate(skill);
   const datasetCleanupCandidate = isExactDatasetCleanupSourceCandidate(skill);
-  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate;
+  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate;
   const actor = { orgId, userId: run.actorId };
   let auditEvidenceInput: Awaited<ReturnType<typeof prepareAuditEvidenceTrial>> = null;
   const prepareScript = async () => {
@@ -340,6 +342,10 @@ async function runOnce(
     if (sources && contractReviewCandidate) {
       const input = await prepareContractReviewTrial(deps.syntheticTrialProject, sources, actor, run.sampleInput);
       if (input) return contractReviewTrialScript(input);
+    }
+    if (sources && ndaReviewCandidate) {
+      const input = await prepareNdaReviewTrial(deps.syntheticTrialProject, sources, actor, run.sampleInput);
+      if (input) return ndaReviewTrialScript(input);
     }
     throw new TerminalFailure("DEPENDENCY_UNAVAILABLE", "Project evidence unavailable or stale", 0);
   };
