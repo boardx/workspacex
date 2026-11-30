@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useState} from 'react';
 import type {Doc} from 'yjs';
-import {readObjects} from '@repo/whiteboard-core';
+import {readStoredObject} from '@repo/whiteboard-core';
 import type {WhiteboardAIProposal} from '@repo/contracts/whiteboard-operation';
 import {boardOrganizeActors,organizeBoard,undoAIProposal,type BoardAIUndoTarget} from '@/lib/whiteboard-operation-client';
 import {Sparkles,SlidersHorizontal} from 'lucide-react';
@@ -11,7 +11,14 @@ export function BoardOrganizeControls({boardId,selectedIds,doc,readOnly,onPropos
   const[actors,setActors]=useState<Array<{actorId:string;model:string;skill:string}>>([]),[actor,setActor]=useState(''),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[detailsOpen,setDetailsOpen]=useState(false);
   const [,setRevision]=useState(0);
   useEffect(()=>{if(!doc)return;const changed=()=>setRevision(value=>value+1);doc.on('update',changed);return()=>{doc.off('update',changed);};},[doc]);
-  const validSelection=!doc||selectedIds.every(id=>readObjects(doc).some(object=>object.id===id&&object.kind==='sticky'&&!object.locked));
+  const validSelection = !doc || selectedIds.every(id => {
+    const deleted = doc.getMap('deletedObjects');
+    if (deleted.has(id)) return false;
+    const object = readStoredObject(doc, id);
+    if (object?.kind !== 'sticky' || object.locked) return false;
+    const endpoints = [object.connector?.from, object.connector?.to];
+    return endpoints.every(endpoint => !endpoint || (doc.getMap('objects').has(endpoint) && !deleted.has(endpoint)));
+  });
   useEffect(()=>{let current=true;if(!readOnly)void boardOrganizeActors(boardId).then(values=>{if(current){setActors(values);setActor(values[0]?.actorId??'');}}).catch(()=>{if(current)setNotice('AI Agent 暂不可用，请检查授权和已发布模型配置。');});return()=>{current=false;};},[boardId,readOnly]);
   const run=async()=>{if(!validSelection||busy||!actor||selectedIds.length<2||selectedIds.length>60)return;setBusy(true);setNotice('正在读取所选便利贴并生成主题…');try{onProposal(await organizeBoard(boardId,actor,selectedIds));setNotice('预览已生成，确认前不会修改白板。');}catch(error){setDetailsOpen(true);setNotice(error instanceof Error&&error.message==='BOARD_OPERATION_CONFLICT'?'白板已变化，请重新选择并生成。':'未能生成主题；请检查模型配置或重试，白板未修改。');}finally{setBusy(false);}};
   const undoOnce=async()=>{if(!undo)return;setBusy(true);try{await undoAIProposal(undo,undo.expectedRevision);onUndone();setNotice('AI 整理已整体撤销。');}catch(error){setNotice(error instanceof Error&&error.message==='BOARD_OPERATION_CONFLICT'?'白板已被修改，不能覆盖这些修改；AI 撤销未执行。':'撤销尚未确认，请重试。');}finally{setBusy(false);}};
