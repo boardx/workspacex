@@ -1,4 +1,5 @@
-import { RenewalRadarCandidateInput } from "@repo/contracts/renewal-radar-candidate";
+import { isDeepStrictEqual } from "node:util";
+import { RenewalRadarCandidateInput, RenewalRadarCandidateOutput } from "@repo/contracts/renewal-radar-candidate";
 import { z } from "zod";
 import { computeContentHash, versionContentHash } from "../../domain/artifact/content-hash";
 import type { OrgId } from "../../domain/org-id";
@@ -74,4 +75,80 @@ export async function prepareRenewalRadarTrial(
 ) {
   const trusted = await resolveSyntheticTrialActor(projectPolicy, actor);
   return trusted ? await prepareSyntheticRenewalRadarTrial(sources, trusted, sampleInput) : null;
+}
+
+type TrialInput = z.infer<typeof RenewalRadarCandidateInput>;
+type CalendarRow = z.infer<typeof RenewalRadarCandidateOutput>["calendar"][number];
+
+export function renewalRadarTrialScript(input: TrialInput): string {
+  const payload = Buffer.from(JSON.stringify(input)).toString("base64");
+  return [
+    "```run_script",
+    "const fs = require('node:fs'), path = require('node:path');",
+    "const { review } = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/review.cjs'));",
+    `const input = JSON.parse(Buffer.from('${payload}', 'base64').toString('utf8'));`,
+    "fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'renewal-radar-draft.json'), JSON.stringify(review(input)));",
+    "console.log('Synthetic renewal calendar saved for review.');",
+    "```",
+  ].join("\n");
+}
+
+function shiftDate(day: string, offset: number): string {
+  const date = new Date(`${day}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + offset);
+  return z.string().date().parse(date.toISOString().split("T")[0]);
+}
+
+export function matchesRenewalRadarDraft(
+  input: TrialInput,
+  files: readonly { readonly name: string; readonly sizeBytes: number; readonly contentBase64: string }[],
+): boolean {
+  const [file] = files;
+  if (files.length !== 1 || file?.name !== "renewal-radar-draft.json") return false;
+  const bytes = Buffer.from(file.contentBase64, "base64");
+  if (bytes.length !== file.sizeBytes) return false;
+  try {
+    const output = RenewalRadarCandidateOutput.parse(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)));
+    const { scope, snapshot, policy } = input;
+    if (snapshot.source.versionId === policy.source.versionId ||
+        new Set(snapshot.contracts.map(row => row.contractId)).size !== snapshot.contracts.length ||
+        !isDeepStrictEqual(output.scope, scope) ||
+        !isDeepStrictEqual(output.evidence, { snapshot: snapshot.source, policy: policy.source })) return false;
+    const dayMillis = 86_400_000;
+    const end = Date.parse(scope.asOf) + scope.windowDays * dayMillis;
+    const calendar: CalendarRow[] = [];
+    for (const row of snapshot.contracts) {
+      const { contractId, expiresOn, autoRenews, noticeDays, signal, anchor } = row;
+      if (expiresOn !== null && (expiresOn < scope.asOf || Date.parse(expiresOn) > end)) continue;
+
+      const noticeDeadline = expiresOn !== null && autoRenews === true && noticeDays !== null
+        ? shiftDate(expiresOn, -noticeDays) : null;
+      const actionBy = noticeDeadline !== null ? shiftDate(noticeDeadline, -policy.internalLeadDays)
+        : expiresOn !== null && autoRenews === false ? shiftDate(expiresOn, -policy.procurementLeadDays) : null;
+      const assessment: Pick<CalendarRow, "verdict" | "reason"> =
+        signal === "non-renewal-notice-received" || signal === "health-red" ? { verdict: "at-risk", reason: signal }
+          : signal === "open-escalation" ? { verdict: "needs-attention", reason: signal }
+            : actionBy === null ? { verdict: "insufficient-evidence", reason: "terms-unverified" }
+              : signal === "recent-activity" ? { verdict: "on-track", reason: signal }
+                : { verdict: "insufficient-evidence", reason: "signals-unverified" };
+      calendar.push({ contractId, anchor, expiresOn, noticeDeadline, actionBy, ...assessment });
+    }
+    calendar.sort((a, b) => {
+      const aDate = a.actionBy ?? "9999-99-99";
+      const bDate = b.actionBy ?? "9999-99-99";
+      if (aDate !== bDate) return aDate < bDate ? -1 : 1;
+      return a.contractId < b.contractId ? -1 : a.contractId > b.contractId ? 1 : 0;
+    });
+
+    const unknowns = calendar.filter(row => row.actionBy === null || row.verdict === "insufficient-evidence").map(row => row.contractId);
+    const riskFlags = calendar.filter(row => row.verdict === "at-risk" || row.verdict === "needs-attention").map(row => row.contractId);
+    return isDeepStrictEqual(output.calendar, calendar) && isDeepStrictEqual(output.unknowns, unknowns) &&
+      isDeepStrictEqual(output.riskFlags, riskFlags) &&
+      isDeepStrictEqual(output.recommendedActions, [
+        ...(unknowns.length ? ["verify-missing-terms-or-signals"] : []),
+        ...(riskFlags.length ? ["review-flagged-renewals"] : []),
+      ]) && output.validation.completeWithinWindow === (unknowns.length === 0);
+  } catch {
+    return false;
+  }
 }

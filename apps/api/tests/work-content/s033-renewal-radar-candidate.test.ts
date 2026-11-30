@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { expect, it } from "vitest";
 import { RenewalRadarCandidateInput, RenewalRadarCandidateOutput } from "@repo/contracts/renewal-radar-candidate";
+import { matchesRenewalRadarDraft } from "../../src/application/skill/prepare-renewal-radar-trial";
 
 const require = createRequire(import.meta.url);
 const script = "../../../../skills/work-renewal-radar-candidate/renewal-radar/scripts/review.cjs";
@@ -49,4 +50,36 @@ it("retains an adverse signal amid missing terms and rejects duplicate reference
   });
   expect(() => run({ snapshot: { ...snapshot, contracts: [auto, auto] } })).toThrow("S033_DUPLICATE_CONTRACT");
   expect(() => run({ scope: { ...scope, asOf: "2026-02-30" } })).toThrow();
+});
+
+const artifact = (data: unknown) => {
+  const bytes = Buffer.from(JSON.stringify(data));
+  return { name: "renewal-radar-draft.json", sizeBytes: bytes.length, contentBase64: bytes.toString("base64") };
+};
+const bound = RenewalRadarCandidateInput.parse({ syntheticOnly: true, mode: "radar", scope, snapshot, policy });
+
+it("accepts correctly ordered output from the exact package, including missing-term holds", () => {
+  expect(matchesRenewalRadarDraft(bound, [artifact(run())])).toBe(true);
+  const unresolved = RenewalRadarCandidateInput.parse({
+    ...bound, snapshot: { ...snapshot, contracts: [{ ...auto, noticeDays: null }, manually] },
+  });
+  expect(matchesRenewalRadarDraft(unresolved, [artifact(review(unresolved))])).toBe(true);
+});
+
+it("rejects shape-valid changes to action dates, sources, ordering, and adverse findings", () => {
+  const output = run();
+  const [first, second] = output.calendar;
+  if (!first || !second) throw new Error("expected two calendar rows");
+  const changes = [
+    { ...output, calendar: [{ ...first, actionBy: "2026-02-21" }, second] },
+    { ...output, calendar: [second, first] },
+    { ...output, calendar: [{ ...first, verdict: "on-track", reason: "recent-activity" }, second], riskFlags: [], recommendedActions: [] },
+    { ...output, evidence: { ...output.evidence, policy: source("other") } },
+  ];
+  for (const changed of changes) {
+    expect(matchesRenewalRadarDraft(bound, [artifact(RenewalRadarCandidateOutput.parse(changed))])).toBe(false);
+  }
+  const valid = artifact(output);
+  expect(matchesRenewalRadarDraft(bound, [{ ...valid, sizeBytes: valid.sizeBytes - 1 }])).toBe(false);
+  expect(matchesRenewalRadarDraft(bound, [valid, valid])).toBe(false);
 });
