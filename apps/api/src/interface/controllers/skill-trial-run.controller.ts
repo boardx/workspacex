@@ -1,3 +1,4 @@
+import { isS069SourceTrial, prepareBoundS069Trial } from "../../application/skill/prepare-s069-roadmap-dependencies-trial";
 import { prepareBusinessModelTrial, targetsBusinessModelTrial } from "../../application/skill/prepare-business-model-trial";
 import { isS074SourceTrial, prepareBoundS074Trial } from "../../application/skill/prepare-s074-activation-cohort-trial";
 import { isExactAiVendorReviewCandidate, prepareAiVendorReviewTrial } from "../../application/skill/prepare-ai-vendor-review-trial";
@@ -188,6 +189,10 @@ export class SkillTrialRunController {
         }
         if (skill && isExactS029OpportunityDraftCandidate(skill) &&
             !await prepareBoundS029Trial(this.syntheticTrialProject, this.projectSources, { orgId, userId: principal.userId }, skill, sampleInput)) {
+          throw new NotFoundException();
+        }
+        if (skill && isS069SourceTrial(skill, sampleInput) &&
+            !await prepareBoundS069Trial(this.syntheticTrialProject, this.projectSources, { orgId, userId: principal.userId }, skill, sampleInput)) {
           throw new NotFoundException();
         }
         if (skill && isS074SourceTrial(skill, sampleInput) &&
