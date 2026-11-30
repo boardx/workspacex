@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { SaveStageInput } from "@repo/contracts/aidt-stages";
+import { aidtRoundConfirmation, aidtRoundDigest, aidtRoundPayload } from "@repo/contracts/aidt-workshop/aidt-round-completion";
 import { AidtStagesService } from "../../../src/application/aidt-stages/service";
 import { importSkillStarterPack } from "../../../src/application/skill-import/import-skill-starter-pack";
 import type { PublishedAgentSnapshot } from "../../../src/application/chat/message-command-ports";
@@ -45,6 +46,11 @@ export async function createBridgePgFixture(db: PgDatabase) {
     const { stage } = await stages.get(actor, stageId);
     return (await stages.save(actor, { projectId, stageId, operationId: randomUUID(), expectedRevision: stage?.revision ?? 0,
       content: { schemaVersion: 1, draft: { fields, ideas: [], selectedIdeaId: "" } }, sourceStageRevisions })).stage;
+  }
+  async function confirmProblemStage(fields: Record<string, string> = { initial: "午休时如何确认取餐位置？" }) {
+    const draft = { fields, ideas: [], selectedIdeaId: "" };
+    const digest = await aidtRoundDigest(aidtRoundPayload(projectId, 1, draft, []));
+    return save(1, { ...fields, roundCompletion: aidtRoundConfirmation(projectId, 1, digest, false) });
   }
   const s1 = await save(1, { initial: markers.s1, initialSource: "guess", initialBasis: "Synthetic classroom guess, not research." });
   const s2 = await save(2, { guide: markers.s2 }, [{ stageId: 1, revision: s1.revision }]);
@@ -93,5 +99,5 @@ export async function createBridgePgFixture(db: PgDatabase) {
     return { skillId, versionId, mountId };
   }
   return { prefix, orgId, otherOrgId, projectId, privateProjectId, otherProjectId, ownerId, studentId, outsiderId, importerId, threadId, summaryThreadId,
-    actor, owner, markers, stages, s1, s2, save, mountApprovedSkill, mountUntrustedSkill, publishAgent, cleanup: () => resetOrgs(orgId, otherOrgId) };
+    actor, owner, markers, stages, s1, s2, save, confirmProblemStage, mountApprovedSkill, mountUntrustedSkill, publishAgent, cleanup: () => resetOrgs(orgId, otherOrgId) };
 }

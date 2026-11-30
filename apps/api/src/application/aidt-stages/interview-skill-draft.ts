@@ -1,4 +1,4 @@
-import type { SharedStageValue } from "@repo/contracts/aidt-stages";
+import { AIDT_DEMO_TURN_MARKER, type SharedStageValue } from "@repo/contracts/aidt-stages";
 import { isAidtCandidateRequest } from "@repo/contracts/aidt-candidate-request";
 import {
   AIDT_INTERVIEW_SYNTHETIC_ASR_PREFIX,
@@ -9,6 +9,7 @@ import {
   AidtInterviewExcerptSchema,
   AidtSavedSyntheticAsrSchema,
 } from "@repo/contracts/aidt-test-research";
+import { isAidtInterviewBackgroundLine, isAidtInterviewBackgroundOnly, readAidtIntakeFieldLine } from "./intake";
 
 /** A named recipient constrains generic proposals until explicitly reassigned. */
 function interviewDraftRecipient(line: string): string | undefined {
@@ -109,13 +110,15 @@ export function projectInterviewSkillDraft(draft: Draft, entityId: string, turn:
   if (!userText) return null;
   // Save student-authored questions even when the Skill first asks to clarify the interview context.
   const openingHasQuestion = userText.split(/\n+/u).some(line => {
-    const text = line.trim();
+    if (isAidtInterviewBackgroundLine(line)) return false;
+    const text = readAidtIntakeFieldLine(line, "original", false)?.trim() ?? line.trim();
     if (text.length < 4 || /^(?:你好|您好|在吗|hello|hi)[呀啊吗？?!！,.，。\s]*$/iu.test(text)) return false;
     if (/(?:帮我|代我|替我|如何|怎么)(?:来)?(?:生成|编写|设计|改写|优化|导出|保存)(?:访谈)?(?:问题|提纲|清单)|(?:如何|怎么)使用(?:这个)?(?:工具|系统|技能)|(?:how do i use|help me (?:write|generate|edit))/iu.test(text)) return false;
     return /[？?]|(?:能否|怎样|如何|什么|哪[一件次个]|什么时候|请(?:回想|回忆|描述|介绍|说说))/u.test(text);
   });
-  const captureOpening = openingHasQuestion && !current.original && !current.consent && !current.guideConfirmed && userText.length <= 1000;
-  const guide = !current.guideConfirmed && (Boolean(current.original) || captureOpening) && data?.questions;
+  const hasOpening = Boolean(current.original) && !isAidtInterviewBackgroundOnly(current.original);
+  const captureOpening = openingHasQuestion && !hasOpening && !current.consent && !current.guideConfirmed && userText.length <= 1000;
+  const guide = !current.guideConfirmed && (hasOpening || captureOpening) && data?.questions;
   const adopted = guide ? guide.join("\n") : current.adopted;
   const goal = guide && data.goal ? data.goal : current.goal;
   const original = captureOpening ? userText : current.original;
@@ -123,7 +126,8 @@ export function projectInterviewSkillDraft(draft: Draft, entityId: string, turn:
   const fields = { ...draft.fields };
   let cards = draft.discoveryCards;
   let changed = original !== current.original || adopted !== current.adopted || goal !== current.goal;
-  if (data?.finding && current.consent?.notes && fields["interviewConfirmed:" + entityId] !== "true") {
+  if (data?.finding && !userText.endsWith(AIDT_DEMO_TURN_MARKER)
+    && current.consent?.notes && fields["interviewConfirmed:" + entityId] !== "true") {
     const source = turn.projectId ? checkedInterviewExcerpt(fields, entityId, turn.projectId) : undefined;
     const prior = cards?.find(card => card.id === entityId);
     const next = prior ? { ...prior } : { id: entityId, participantCode: current.code, headlineKind: "student-summary" as const, headline: "", quote: "", context: "", sourceRef: "", photoRef: "" };

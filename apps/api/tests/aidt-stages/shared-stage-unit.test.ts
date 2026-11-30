@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { operations, SaveInput, SharedStage, SourceStageRevision, StageContent, StageSummary, type AidtTimer, type SaveStageInput, type SharedStageValue } from "@repo/contracts/aidt-stages";
 import { AidtStagesService } from "../../src/application/aidt-stages/service";
-import { aidtSavedEntityContext } from "../../src/application/aidt-stages/entity-thread";
+import { aidtEntityThreadId, aidtSavedEntityContext } from "../../src/application/aidt-stages/entity-thread";
 import type { AidtStageRepository, StageActor, StageTransaction } from "../../src/application/aidt-stages/ports";
 import type { IdentityRepository } from "../../src/application/identity/ports";
 import { guard } from "../../src/application/security/permission-filter";
@@ -13,6 +13,7 @@ function input(stageId=1,expectedRevision=0):SaveStageInput{return {projectId:ac
 function fixture(){
   const timers = new Map<string, AidtTimer>();
   const entityThreads = new Map<string, string>();
+  const intakeTurns = new Map<string, { body: string }[]>();
   const records:Array<{stage:SharedStageValue;requestKey:string;operationId:string;actor:string}>=[];
   const members=new Map([["student-a","owner"],["student-b","collaborator"]]);
   let state={status:"active",orgStatus:"active",aidt:true};let fail=false;let queue=Promise.resolve();
@@ -36,6 +37,7 @@ function fixture(){
         if (syncInterviewTitle || !entityThreads.has(threadId)) entityThreads.set(threadId, title);
         return guard(ref, { threadId });
       },
+      intakeTurns: threadId => guard(ref, intakeTurns.get(threadId) ?? []),
       current:async stageId=>guard(ref,own().filter(r=>r.stage.stageId===stageId).at(-1)?.stage??null),
       revision:async(stageId,revision)=>guard(ref,own().find(r=>r.stage.stageId===stageId&&r.stage.revision===revision)?.stage??null),
       history:async(stageId,before,limit)=>guard(ref,own().filter(r=>r.stage.stageId===stageId&&(!before||r.stage.revision<before)).map(r=>r.stage).reverse().slice(0,limit)),
@@ -45,9 +47,78 @@ function fixture(){
       append:async(value,requestKey)=>{const stage={projectId:who.projectId,stageId:value.stageId,revision:value.expectedRevision+1,content:structuredClone(value.content),sourceStageRevisions:value.sourceStageRevisions,updatedBy:who.userId,updatedAt:new Date().toISOString()};records.push({stage,requestKey,actor:who.userId,operationId:value.operationId});return guard(ref,stage);},
     });}finally{release();}
   }};
-  return {service:new AidtStagesService(repo,()=>true),repo,records,members,entityThreads,setState:(v:Partial<typeof state>)=>{state={...state,...v};},fail:()=>{fail=true;}};
+  return {service:new AidtStagesService(repo,()=>true),repo,records,members,entityThreads,intakeTurns,setState:(v:Partial<typeof state>)=>{state={...state,...v};},fail:()=>{fail=true;}};
 }
 describe("AIDT shared stage transaction behavior (in-memory ports, not PG evidence)",()=>{
+  it("collects one field from each eligible Step 1 turn and keeps revision and entity scope", async () => {
+    const { service, intakeTurns } = fixture();
+    const entityId = randomUUID();
+    const otherId = randomUUID();
+    const archivedId = randomUUID();
+    const stage = input();
+    stage.content.draft.fields = {
+      ["problemEntity:" + entityId]: JSON.stringify({ id: entityId, title: "果农", archived: false }),
+      ["problemEntity:" + otherId]: JSON.stringify({ id: otherId, title: "未归档", archived: false }),
+      ["problemEntity:" + archivedId]: JSON.stringify({ id: archivedId, title: "已归档", archived: true }),
+    };
+    await service.save(actor, stage);
+    const turns = [{ body: "目标用户是谁？" }];
+    intakeTurns.set(aidtEntityThreadId(actor, 1, entityId, "stage"), turns);
+    const cursor = () => service.intake(actor, { entityId, stageId: 1 });
+    expect(await cursor()).toEqual({ revision: 1, phase: "collecting", nextField: { id: "people", label: "目标用户" } });
+    turns.push({ body: "目标用户是果农\n具体场景：采摘之后" });
+    expect((await cursor()).nextField?.id).toBe("scene");
+    turns.push({ body: "目标用户是果农" });
+    expect((await cursor()).nextField?.id).toBe("scene");
+    turns.push(
+      { body: "具体场景：采摘之后" },
+      { body: "遇到的问题：分拣耗时" },
+      { body: "选题理由：错过当天发货时间" },
+      { body: "问题来源：果农口头反馈" },
+    );
+    expect(await cursor()).toEqual({ revision: 1, phase: "reviewing", nextField: null });
+    expect((await service.intake(actor, { entityId: otherId, stageId: 1 })).nextField?.id).toBe("people");
+    await expect(service.intake(actor, { entityId: archivedId, stageId: 1 })).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_NOT_FOUND" });
+    await expect(service.intake({ ...actor, userId: "outsider" }, { entityId, stageId: 1 })).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_NOT_FOUND" });
+    await expect(service.intake({ ...actor, projectId: "project-b" }, { entityId, stageId: 1 })).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_NOT_FOUND" });
+  });
+
+  it("requires a confirmed predecessor and collects interview evidence only after guide review", async () => {
+    const { service, intakeTurns } = fixture();
+    const entityId = randomUUID();
+    const interview = { version: 1, id: entityId, code: "U01", topicRevision: 1, topic: "午休取餐", goal: "",
+      original: "想了解什么：如何判断哪些任务能改期",
+      adopted: "", guideConfirmed: false, consent: null };
+    const fields = { ["interviewRecord:" + entityId]: JSON.stringify(interview) };
+    await service.save(actor, { ...input(2), content: { schemaVersion: 1, draft: { fields, ideas: [], selectedIdeaId: "" } } });
+    const cursor = () => service.intake(actor, { entityId, stageId: 2 });
+    await expect(cursor()).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_PREREQUISITE" });
+    const first = input();
+    first.content.draft.fields.roundCompletion = aidtRoundConfirmation(actor.projectId, 1,
+      await aidtRoundDigest(aidtRoundPayload(actor.projectId, 1, first.content.draft, [])), false);
+    await service.save(actor, first);
+
+    const turns = [{ body: "想了解什么：如何判断哪些任务能改期" }];
+    intakeTurns.set(aidtEntityThreadId(actor, 2, entityId, "stage"), turns);
+    expect((await cursor()).nextField?.id).toBe("participant");
+    turns.push({ body: "访谈对象：算力园区值班主管" });
+    expect((await cursor()).nextField?.id).toBe("goal");
+    turns.push({ body: "想了解什么：如何判断哪些任务能改期" });
+    expect((await cursor()).nextField?.id).toBe("original");
+    turns.push({ body: "访谈问题初稿：上次你是如何改期的？" });
+    expect(await cursor()).toMatchObject({ phase: "reviewing", nextField: null });
+
+    await service.save(actor, { ...input(2, 1), content: { schemaVersion: 1, draft: { fields: {
+      ["interviewRecord:" + entityId]: JSON.stringify({ ...interview, guideConfirmed: true, adopted: "能改期的依据是什么？" }),
+    }, ideas: [], selectedIdeaId: "" } } });
+    expect((await cursor()).nextField?.id).toBe("quote");
+    turns.push({ body: "一句原话：我需要先看交付期限。\n（演示资料）" });
+    expect((await cursor()).nextField?.id).toBe("context");
+    turns.push({ body: "当时情境：值班时收到改期请求。\n（演示资料）" });
+    expect(await cursor()).toEqual({ revision: 2, phase: "reviewing", nextField: null });
+    expect((await service.get(actor, 2)).stage?.content.draft.discoveryCards).toBeUndefined();
+    expect((await service.list(actor)).items[2]?.unlocked).toBe(false);
+  });
   it("shares countdown control between members of one card and isolates other cards and groups", async () => {
     const { service, setState } = fixture();
     const teammate = { ...actor, userId: "student-b" };

@@ -2,20 +2,22 @@ import * as React from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ProjectAidtChat } from "@/features/aidt/components/project-aidt-chat";
+import { ChatHostConversationContext } from "@/components/chat/chat-host-panel";
 import type { AidtStepChat } from "@/features/aidt/lib/live-aidt-step-chat";
 import { useHostRunContext } from "@/lib/chat/host-run-context";
 import { useChatHostReturnHref } from "@/lib/chat/chat-host-navigation";
 import { AIDT_STEPS } from "@/lib/project-aidt";
-const mocks = vi.hoisted(() => ({ enabled: true, resolve: vi.fn(), createLatest: vi.fn(), loadContext: vi.fn(), loadSharedContext: vi.fn(), loadReturnContext: vi.fn(), shell: vi.fn(), returnHref: vi.fn(), context: vi.fn(), host: vi.fn(), turn:vi.fn(), receipt:vi.fn(), session: { currentOrgId: "o", userId: "u", sessionToken: "token" } }));
+const mocks = vi.hoisted(() => ({ enabled: true, resolve: vi.fn(), createLatest: vi.fn(), loadContext: vi.fn(), loadSharedContext: vi.fn(), loadReturnContext: vi.fn(), loadIntake: vi.fn(), shell: vi.fn(), returnHref: vi.fn(), context: vi.fn(), host: vi.fn(), turn:vi.fn(), receipt:vi.fn(), session: { currentOrgId: "o", userId: "u", sessionToken: "token" } }));
 vi.mock("@/features/aidt/lib/aidt-module-config", () => ({ isAidtModuleEnabled: () => mocks.enabled }));
 vi.mock("@/features/aidt/lib/live-aidt-step-chat", () => ({ resolveAidtStepChat: mocks.resolve, createAidtStepChatWithLatest: mocks.createLatest, AidtStepChatChoiceError: class extends Error {} }));
 vi.mock("@/features/aidt/lib/aidt-chat-saved-context", async (original) => ({ ...await original<typeof import("@/features/aidt/lib/aidt-chat-saved-context")>(), loadAidtSavedChatContext: mocks.loadContext }));
 vi.mock("@/features/aidt/lib/aidt-chat-shared-context", async (original) => ({ ...await original<typeof import("@/features/aidt/lib/aidt-chat-shared-context")>(), loadAidtSharedChatContext: mocks.loadSharedContext }));
 vi.mock("@/features/aidt/lib/aidt-chat-return-context", async (original) => ({ ...await original<typeof import("@/features/aidt/lib/aidt-chat-return-context")>(), loadAidtReturnChatContext: mocks.loadReturnContext }));
+vi.mock("@/features/aidt/lib/live-aidt-stages", async (original) => ({ ...await original<typeof import("@/features/aidt/lib/live-aidt-stages")>(), readAidtEntityIntake: mocks.loadIntake }));
 vi.mock("@/components/session/session-provider", () => ({ useSession: () => ({ session: mocks.session }) }));
 vi.mock("@copilotkit/react-core/v2", () => ({ useAgentContext: mocks.context }));
 vi.mock("@/features/aidt/components/aidt-run-context-receipt",()=>({AidtRunContextReceipt:(props:any)=>{mocks.receipt(props);return props.runId?<div data-testid="observed-run-receipt">{props.runId}</div>:null;}}));
-vi.mock("@/components/chat/copilotkit-v2-shell", () => ({ CopilotKitV2Shell: function NativeShellStub(props: Record<string, unknown>) { mocks.shell(props); const host=useHostRunContext({orgId:mocks.session.currentOrgId,userId:mocks.session.userId,sessionToken:mocks.session.sessionToken,projectId:props.projectId as string,threadId:props.initialThreadId as string}); try { const turn=host.capture();mocks.turn(turn);mocks.host(turn.forwardedProps); } catch { mocks.host(null); } mocks.returnHref(useChatHostReturnHref(props.projectId as string)); return <div data-testid="chat-shell"><textarea aria-label="native-unsent-input" defaultValue="" /></div>; } }));
+vi.mock("@/components/chat/copilotkit-v2-shell", () => ({ CopilotKitV2Shell: function NativeShellStub(props: Record<string, unknown>) { mocks.shell(props); const host=useHostRunContext({orgId:mocks.session.currentOrgId,userId:mocks.session.userId,sessionToken:mocks.session.sessionToken,projectId:props.projectId as string,threadId:props.initialThreadId as string}); try { const turn=host.capture();mocks.turn(turn);mocks.host(turn.forwardedProps); } catch { mocks.host(null); } mocks.returnHref(useChatHostReturnHref(props.projectId as string)); const conversation = React.useContext(ChatHostConversationContext); return <div data-testid="chat-shell"><textarea aria-label="native-unsent-input" defaultValue="" />{conversation?.render([], false, false)}</div>; } }));
 vi.mock("@/app/chat/copilotkit-v2/copilotkit-v2-providers", () => ({ CopilotKitV2Providers: ({ children }: React.PropsWithChildren) => children }));
 vi.mock("@/lib/copilotkit-v2-agent-selection", () => ({ CopilotKitV2AgentSelectionProvider: ({ children }: React.PropsWithChildren) => children }));
 beforeEach(() => { vi.clearAllMocks(); mocks.enabled = true; mocks.session = { currentOrgId: "o", userId: "u", sessionToken: "token" }; mocks.loadReturnContext.mockResolvedValue({ status: "ready", items: [], issues: [] }); mocks.loadSharedContext.mockResolvedValue({ status: "ready", items: [], issues: [] }); mocks.loadContext.mockResolvedValue({ status: "ready", items: [], issues: [] }); window.history.replaceState(null, "", "/aidt/p?step=1"); });
@@ -35,6 +37,23 @@ it("shows a recoverable failure and does not offer an unconfigured composer", as
   mocks.resolve.mockResolvedValue({ threadId: "t1", skillName: "理解问题", versionId: "v1" });
   fireEvent.click(screen.getByRole("button", { name: "重试" }));
   await screen.findByTestId("chat-shell");
+});
+it("refreshes the intake cursor after a settled turn only from the active entity thread", async () => {
+  window.history.replaceState(null, "", "/aidt/p?step=2&entity=interview");
+  mocks.resolve.mockResolvedValue({ threadId: "t2", skillName: "共情", versionId: "v1" });
+  mocks.loadIntake
+    .mockResolvedValueOnce({ phase: "collecting", revision: 7, nextField: { id: "participant", label: "访谈对象" } })
+    .mockResolvedValueOnce({ phase: "collecting", revision: 7, nextField: { id: "goal", label: "想了解什么" } });
+  const offer = vi.fn(() => "accepted" as const);
+  render(<ProjectAidtChat projectId="p" step={AIDT_STEPS[1]} thread={null} entityId="interview" entityRevision={7} offerInitial={offer} />);
+  await screen.findByText("当前示例 · 访谈对象");
+  const settle = mocks.shell.mock.lastCall?.[0].onConversationSettled;
+  act(() => settle("other-thread"));
+  expect(mocks.loadIntake).toHaveBeenCalledTimes(1);
+  act(() => settle("t2"));
+  await screen.findByText("当前示例 · 想了解什么");
+  expect(mocks.loadIntake).toHaveBeenCalledTimes(2);
+  expect(mocks.loadIntake).toHaveBeenLastCalledWith("p", 2, "interview", "token", expect.any(AbortSignal));
 });
 it("ignores a late response from the previous stage", async () => {
   let first!: (v: AidtStepChat) => void;

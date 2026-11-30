@@ -9,17 +9,19 @@ import { aidtAllActivePrototypeEntitiesConfirmed } from "./aidt-prototype-handof
 import { isAidtReflectionConfirmed } from "./aidt-verification-loop";
 import { aidtTestGroupsComplete } from "./aidt-test-groups";
 
+export async function aidtProblemEntityHasConfirmation(stage: AidtSharedStage, entityId: string): Promise<boolean> {
+  const draft = readAidtProblemEntityDraft(stage.content.draft, entityId);
+  if (aidtRoundMissingOutput(1, draft) !== null) return false;
+  const digest = await aidtRoundDigest(aidtRoundPayload(stage.projectId, 1, draft, stage.sourceStageRevisions));
+  return draft.fields[AIDT_ROUND_COMPLETION_FIELD] === aidtRoundConfirmation(stage.projectId, 1, digest, false);
+}
+
 export async function aidtStageHasConfirmation(stage: AidtSharedStage, stages?: Readonly<Record<number, AidtSharedStage>>): Promise<boolean> {
   const saved = stage.content.draft;
   if (stage.stageId === 1 && readAidtProblemHandoffDraft(saved) !== undefined) {
     const active = listAidtProblems(saved).filter(problem => !problem.archived);
     if (!active.length || !readAidtProblemHandoffDraft(saved)) return false;
-    const confirmations = await Promise.all(active.map(async problem => {
-      const draft = readAidtProblemEntityDraft(saved, problem.id);
-      if (aidtRoundMissingOutput(1, draft) !== null) return false;
-      const digest = await aidtRoundDigest(aidtRoundPayload(stage.projectId, 1, draft, stage.sourceStageRevisions));
-      return draft.fields[AIDT_ROUND_COMPLETION_FIELD] === aidtRoundConfirmation(stage.projectId, 1, digest, false);
-    }));
+    const confirmations = await Promise.all(active.map(problem => aidtProblemEntityHasConfirmation(stage, problem.id)));
     return confirmations.every(Boolean);
   }
   if (stage.stageId === 2 && Object.keys(saved.fields).some(key => key.startsWith("interviewRecord:"))) {

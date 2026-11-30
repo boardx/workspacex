@@ -24,7 +24,10 @@ function fixture(stage = row()) {
   const db: DatabasePort = { async withTenant() { throw new Error("Unexpected outer DB access"); }, async withoutTenant() { throw new Error("Forbidden"); }, async close() {} };
   const store = { readIn: vi.fn(), readScopeIn: vi.fn(), saveIn: vi.fn(), appendIn: vi.fn(), eventsIn: vi.fn() } as AidtRunContextSnapshotStore;
   const provider = new PgAidtRunContextProvider(db, { load: vi.fn() }, store, () => true);
-  const stages = { list: vi.fn(async () => ({ items: [stage] })), getRevision: vi.fn(async () => ({ stage })) };
+  const stages = {
+    list: vi.fn(async () => ({ items: [{ stageId: 2, revision: 0, unlocked: true }, { ...stage, unlocked: true }] })),
+    getRevision: vi.fn(async () => ({ stage })),
+  };
   const access = vi.fn(async () => ({ decision: {}, stages, db }));
   const focus = vi.fn(async () => ({ skillId: "qa-skill", skillVersionId: "qa-skill-version", skillStableName: AIDT_STAGE_IDENTITIES.find(item => item.id === 2)!.skill, title: "共情用户" }));
   Reflect.set(provider, "accessIn", access); Reflect.set(provider, "focusIn", focus);
@@ -59,4 +62,10 @@ it("retains exact-history, confirmation, project and target-stage refusal after 
     const f = fixture(stage);
     await expect(f.provider.prepareIn(f.session, actor, selector, run)).rejects.toMatchObject({ reasonCode: "AIDT_CONTEXT_NOT_AVAILABLE" });
   }
+});
+it("a return reference cannot bypass the native predecessor gate", async () => {
+  const f = fixture();
+  f.stages.list.mockResolvedValue({ items: [{ stageId: 2, revision: 0, unlocked: false }] });
+  await expect(f.provider.prepareIn(f.session, actor, selector, run)).rejects.toMatchObject({ reasonCode: "AIDT_CONTEXT_CONFLICT" });
+  expect(f.stages.getRevision).not.toHaveBeenCalled();
 });

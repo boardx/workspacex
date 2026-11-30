@@ -1,4 +1,4 @@
-import { isAidtProblemControlText, type SharedStageValue } from "@repo/contracts/aidt-stages";
+import { AIDT_DEMO_TURN_MARKER, isAidtProblemControlText, type SharedStageValue } from "@repo/contracts/aidt-stages";
 import { createHash } from "node:crypto";
 import type { PermissionDecision } from "../../domain/identity/permission-decision";
 import { guard, discloseDecided, isDisclosed } from "../../application/security/permission-filter";
@@ -81,7 +81,8 @@ export async function projectSavedSkillOutput(s:TenantSession, stages:AidtStages
         WHERE EXISTS (SELECT 1 FROM chat_messages
           WHERE org_id=$1 AND thread_id=$2 AND author_kind='human' AND NOT raw_transcript
             AND COALESCE(visibility_scope,'plenary')='plenary' AND created_at <= $3
-            AND strpos(body,candidate)>0)`, [actor.orgId,actor.threadId,row.input_at,candidates]);
+            AND right(rtrim(body, E' \\t\\r\\n'), char_length($5::text)) <> $5
+            AND strpos(body,candidate)>0)`, [actor.orgId,actor.threadId,row.input_at,candidates,AIDT_DEMO_TURN_MARKER]);
       verifiedFindingText = evidence.rows.map(item => item.candidate);
     }
     const project=stageId===1?projectProblemSkillDraft:projectInterviewSkillDraft;

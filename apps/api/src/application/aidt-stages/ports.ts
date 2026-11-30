@@ -3,6 +3,7 @@ import type { OrgId } from "../../domain/org-id";
 import type { Guarded } from "../security/permission-filter";
 import type { ProjectResourceRow } from "../project/project-resource-ports";
 import type { IdentityRepository } from "../identity/ports";
+import type { AidtIntakeTurns } from "./intake";
 export type StageActor = { orgId: OrgId; userId: string; projectId: string };
 export interface StageTransaction {
   timer?(stageId: number, entityId: string): Promise<{ timer: AidtTimer | null; nowMs: number }>;
@@ -12,6 +13,7 @@ export interface StageTransaction {
   revision?(stageId: number, revision: number): Promise<Guarded<SharedStageValue | null>>;
   projectResources?(): Promise<Guarded<readonly ProjectResourceRow[] | null>>;
   ensureEntityThread?(threadId: string, title: string, syncInterviewTitle?: boolean): Promise<Guarded<{ threadId: string }>>;
+  intakeTurns?(threadId: string, stageId: 1 | 2, entityId: string): Guarded<AidtIntakeTurns>;
   current(stageId: number): Promise<Guarded<SharedStageValue | null>>;
   history(stageId:number,beforeRevision:number|undefined,limit:number):Promise<Guarded<SharedStageValue[]>>;
   receipt(operationId:string):Promise<Guarded<{requestKey:string;stage:SharedStageValue}|null>>;

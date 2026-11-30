@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { SharedStageValue } from "@repo/contracts/aidt-stages";
+import { AIDT_DEMO_TURN_MARKER, type SharedStageValue } from "@repo/contracts/aidt-stages";
 import { aidtSavedEntityContext } from "../../src/application/aidt-stages/entity-thread";
 import { projectInterviewSkillDraft } from "../../src/application/aidt-stages/interview-skill-draft";
 
@@ -19,6 +19,35 @@ describe("S2 durable Skill output", () => {
   });
   it("does not capture greetings as original interview questions", () => {
     expect(projectInterviewSkillDraft(base, id, { ...guideTurn, user: "你好！", assistant: "你好，先说说想了解什么。" })).toBeNull();
+  });
+  it.each([
+    "访谈对象：怎么排队的学生", "想了解什么：学生在菜单前需要哪些信息",
+    "访谈目标：了解为什么需要改期？", "想了解什么？", "访谈问题初稿：", "访谈问题初稿？",
+  ])("does not treat guided background or a blank label as the original question: %s", user => {
+    expect(projectInterviewSkillDraft(base, id, { ...guideTurn, user })).toBeNull();
+  });
+  it.each(["访谈问题初稿：你上次是怎样选择饮品的？", "受访者如何选择饮品？"])(
+    "still saves a labeled or natural student-authored question: %s", user => {
+      const next = projectInterviewSkillDraft(base, id, { ...guideTurn, user });
+      expect(JSON.parse(next!.fields[key]!)).toMatchObject({ original: user });
+    });
+  it("keeps marked demo context and observations out of participant evidence", () => {
+    const fields = { ...base.fields, [key]: JSON.stringify({ ...row, original: "真实问题", guideConfirmed: true, consent: { notes: true } }) };
+    const context = "午休十二点在学校食堂", headline = "停在菜单前比较字样";
+    expect(projectInterviewSkillDraft({ ...base, fields }, id, {
+      messageId: "demo", user: `当时情境：${context}\n${headline}\n${AIDT_DEMO_TURN_MARKER}`,
+      assistant: `### 人物发现卡（草稿）\n一句发现：${headline}\n具体情况：${context}`,
+    })).toBeNull();
+  });
+  it("allows a real question to replace an old draft that only contains interview background", () => {
+    const original = "想了解什么：学生在菜单前需要哪些信息";
+    const draft = { ...base, fields: { ...base.fields, [key]: JSON.stringify({ ...row, original }) } };
+    expect(projectInterviewSkillDraft(draft, id, { ...guideTurn, user: "可以给提纲建议吗" })).toBeNull();
+    const next = projectInterviewSkillDraft(draft, id, guideTurn);
+    expect(JSON.parse(next!.fields[key]!)).toMatchObject({ original: guideTurn.user });
+    const mixed = original + "\n当时你先看了哪些信息？";
+    const kept = projectInterviewSkillDraft({ ...base, fields: { ...base.fields, [key]: JSON.stringify({ ...row, original: mixed }) } }, id, guideTurn);
+    expect(JSON.parse(kept!.fields[key]!)).toMatchObject({ original: mixed });
   });
   it("persists only the student's opening questions during clarification and drafts the guide in a later turn", () => {
     const opening = projectInterviewSkillDraft(base, id, { ...guideTurn, assistant: "打算了解哪类受访者的经历？" })!;

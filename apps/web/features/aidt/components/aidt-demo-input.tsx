@@ -1,22 +1,25 @@
 "use client";
 
-import { useState } from "react";
+import { useContext, useEffect, useState } from "react";
+import type { AidtIntakeFieldId, AidtIntakeState } from "@repo/contracts/aidt-stages";
+import { ChatHostTextActionContext } from "@/components/chat/chat-host-panel";
 import { Button } from "@/components/ui/button";
 import type { ComposerOfferResult } from "@/lib/chat-workbench/use-composer-draft";
+import { readAidtEntityIntake } from "../lib/live-aidt-stages";
 
+const ENTITY_DEMO_VALUES: Record<AidtIntakeFieldId, string> = {
+  people: "宁波算力园区的电网值班员和算力运营员",
+  scene: "晚高峰时，一批可延期的模型训练与实时推理同时占用算力",
+  initial: "两边无法及时确认供电余量和可改期时间",
+  whyWorthStudying: "想知道双方怎样共同确认排期，保护需要持续运行的任务",
+  sourceDetails: "团队演示假设，待实地调研",
+  participant: "算力园区值班主管",
+  goal: "如何判断哪些训练任务可以改期",
+  original: "可以说说上一次需要调整任务排期时，你先做了什么吗？",
+  quote: "我敢挪训练任务，但得先知道能挪多久。",
+  context: "训练排期与园区晚高峰重叠。",
+};
 const DEMO_INPUTS: Record<number, readonly (readonly [string, string])[]> = {
-  1: [
-    ["目标用户", "宁波算力园区的电网值班员和算力运营员"],
-    ["具体场景", "晚高峰时，一批可延期的模型训练与实时推理同时占用算力"],
-    ["遇到的问题", "两边无法及时确认供电余量和可改期时间"],
-    ["选题理由", "想知道双方怎样共同确认排期，保护需要持续运行的任务"],
-    ["问题来源", "团队演示假设，待实地调研"],
-  ],
-  2: [
-    ["访谈对象", "算力园区值班主管"],
-    ["想了解什么", "如何判断哪些训练任务可以改期"],
-    ["访谈问题初稿", "可以说说上一次需要调整任务排期时，你先做了什么吗？"],
-  ],
   3: [
     ["原先想法", "看到供电余量就能决定训练排期"],
     ["画像初稿", "算力园区值班主管，需要同时核对可用窗口与任务期限"],
@@ -41,28 +44,59 @@ const DEMO_INPUTS: Record<number, readonly (readonly [string, string])[]> = {
   ],
 };
 
-export function AidtDemoInput({ stageId, messages, busy, offer }: {
+type DemoControls = { busy: boolean; offer: (text: string) => ComposerOfferResult };
+
+export function AidtDemoInput({ stageId, messages, busy, offer }: DemoControls & {
   stageId: number;
   messages: readonly { role: string; content?: unknown }[];
-  busy: boolean;
-  offer: (text: string) => ComposerOfferResult;
 }) {
-  const [status, setStatus] = useState("");
   const inputs = DEMO_INPUTS[stageId] ?? [];
   const sentLabels = new Set(messages.flatMap(message => {
     if (message.role !== "user" || typeof message.content !== "string") return [];
     return message.content.split("\n").map(line => line.split(/[:：]/, 1)[0]?.trim());
   }));
   const next = inputs.find(([label]) => !sentLabels.has(label));
-  if (!next) return null;
+  return next ? <DemoField key={next[0]} label={next[0]} value={next[1]} busy={busy} offer={offer} /> : null;
+}
 
+type IntakeScope = DemoControls & { projectId: string; stageId: 1 | 2; entityId: string; sessionToken: string };
+
+export function AidtEntityDemoInput({ revision, refreshKey, ...props }: IntakeScope & { revision?: number; refreshKey: number }) {
+  // A new entity, save or completed turn starts a fresh request and discards the previous field.
+  const key = JSON.stringify([props.projectId, props.stageId, props.entityId, props.sessionToken, revision, refreshKey]);
+  return <AidtEntityDemoRequest key={key} {...props} />;
+}
+
+function AidtEntityDemoRequest({ projectId, stageId, entityId, sessionToken, busy, offer }: IntakeScope) {
+  const host = useContext(ChatHostTextActionContext);
+  const [result, setResult] = useState<AidtIntakeState | "error" | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    void readAidtEntityIntake(projectId, stageId, entityId, sessionToken, controller.signal).then(value => {
+      if (!controller.signal.aborted) setResult(value);
+    }).catch(() => {
+      if (!controller.signal.aborted) setResult("error");
+    });
+    return () => controller.abort();
+  }, [projectId, stageId, entityId, sessionToken, attempt]);
+  if (result === null) return <p role="status" className="py-2 text-12 text-muted-foreground">正在读取当前要补充的信息…</p>;
+  if (result === "error") return <div role="alert" className="flex items-center gap-2 py-2 text-12">
+    <p>暂时无法读取当前要补充的信息。</p>
+    <Button type="button" size="sm" variant="ghost" onClick={() => { setResult(null); setAttempt(value => value + 1); }}>重试</Button>
+  </div>;
+  if (result.phase !== "collecting" || !result.nextField) return null;
+  return <DemoField label={result.nextField.label} value={ENTITY_DEMO_VALUES[result.nextField.id]} busy={busy || host?.running === true} offer={offer} />;
+}
+
+function DemoField({ label, value, busy, offer }: DemoControls & { label: string; value: string }) {
+  const [status, setStatus] = useState("");
   return <div className="flex flex-wrap items-center gap-2 py-2 text-12">
     <Button size="sm" type="button" variant="outline" disabled={busy} onClick={() => {
-      const [label, value] = next;
       const result = offer(`${label}：${value}\n（演示资料）`);
       setStatus(result === "accepted" ? "已填入当前一项，发送后可填下一项。" : result === "occupied" ? "输入框中已有内容。" : "输入框正在准备，请稍后再试。");
     }}>填入演示资料</Button>
-    <span className="text-muted-foreground">当前示例 · {next[0]}</span>
+    <span className="text-muted-foreground">当前示例 · {label}</span>
     {status && <span role="status" className="text-muted-foreground">{status}</span>}
   </div>;
 }

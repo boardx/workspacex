@@ -1,5 +1,6 @@
 import {recoverProblemFraming} from "../../src/infrastructure/aidt-run-context/pg-skill-output";
 import {randomUUID} from "node:crypto";
+import { AIDT_DEMO_TURN_MARKER } from "@repo/contracts/aidt-stages";
 import {afterAll,beforeAll,expect,it} from "vitest";
 import {writeBackPendingRuns} from "../../src/application/agent-run/writeback";
 import {PgAgentRunRepository} from "../../src/infrastructure/agent-run/pg-agent-run-repository";
@@ -45,6 +46,14 @@ it("committed reply updates only its entity without a browser; receipt replay an
    return runId;
   };
   const initial=await read();
+  const intake = () => f.stages.intake(f.actor, { stageId: 1, entityId });
+  expect((await intake()).nextField?.id).toBe("people");
+  await asApp(f.orgId, s => s.query(
+    "INSERT INTO chat_messages (id,org_id,thread_id,author_kind,author_id,body) VALUES ($1,$2,$3,'human',$4,$5)",
+    [randomUUID(), f.orgId, threadId, f.studentId, "目标用户是没有关联到 AIDT 的普通消息"]));
+  expect((await intake()).nextField?.id).toBe("people");
+  await run("目标用户是果农\n具体场景：采摘后的分拣", "已经记录。");
+  expect((await intake()).nextField?.id).toBe("scene");
   await run("你好","你好！想研究什么？");
   expect((await read()).revision).toEqual(initial.revision);
   const result=await run("新手司机夜间高速公路开车","### 原始命题\n新手司机夜间高速公路开车\n### 选题价值\n小组担心临时施工时的提示");
@@ -71,16 +80,17 @@ it("committed reply updates only its entity without a browser; receipt replay an
 it("uses the reviewed recording excerpt and same-thread student observations when the next turn builds a finding", async () => {
  const f = await createBridgePgFixture(db);
  try {
+  const topic = await f.confirmProblemStage();
   const id = randomUUID(), sibling = randomUUID(), projectId = f.projectId;
   const row = { version: 1, id, code: "U01", original: "如何选饮料？", adopted: "上次怎么选的？", guideConfirmed: true,
-   topic: "午休", goal: "选择过程", consent: { notes: true, audio: true } };
+   topicRevision: topic.revision, topic: "午休", goal: "选择过程", consent: { notes: true, audio: true } };
   const material = "interviewMaterial:" + id + ":one", quote = "我看不出口味差别";
   await f.save(2, {
    ["interviewRecord:" + id]: JSON.stringify(row),
    ["interviewRecord:" + sibling]: JSON.stringify({ ...row, id: sibling, code: "U02" }),
    [material]: JSON.stringify({ name: "U01.wav", mime: "audio/wav", artifactId: "audio", versionId: "v1", projectId }),
    ["interviewTranscript:" + id]: JSON.stringify({ sourceKey: material, checked: true, text: quote, locator: "01:42" }),
-  });
+  }, [{ stageId: 1, revision: topic.revision }]);
   const { threadId } = await f.stages.entityThread(f.actor, { entityId: id, stageId: 2, purpose: "stage" });
   const store = new PgAidtRunContextStore(db);
   const contexts = new PgAidtRunContextProvider(db, new FileSkillStarterPackSource(REPO_SKILL_STARTER_PACK_ROOT), store, () => true);
@@ -89,8 +99,15 @@ it("uses the reviewed recording excerpt and same-thread student observations whe
   const snapshot = await f.publishAgent([pin.versionId]);
   const read = async () => (await f.stages.get(f.actor, 2)).stage!;
   const observation = "他在菜单前反复比较口味";
-  for (const [text, answer] of [[observation, "你在哪个场景观察到的？"], ["午休时在食堂窗口",
-   "### 人物发现卡（草稿）\n一句发现：" + observation + "\n具体情况：午休时在食堂窗口\n受访者原话：" + quote]] as const) {
+  const demonstration = "顾客绕大厅走了一圈";
+  const demonstrationFinding = "### 人物发现卡（草稿）\n具体情况：" + demonstration;
+  const turns = [
+   ["当时情境：" + demonstration + "\n" + AIDT_DEMO_TURN_MARKER, demonstrationFinding],
+   ["请整理刚才的话", demonstrationFinding],
+   [observation, "你在哪个场景观察到的？"],
+   ["午休时在食堂窗口", "### 人物发现卡（草稿）\n一句发现：" + observation + "\n具体情况：午休时在食堂窗口\n受访者原话：" + quote],
+  ] as const;
+  for (const [index, [text, answer]] of turns.entries()) {
    const runId = randomUUID(), revision = (await read()).revision;
    await commands.accept(f.orgId, { projectId, threadId, actorId: f.studentId, clientMessageId: randomUUID(), messageId: randomUUID(),
     runId, selectedAgentId: snapshot.agentId, text, snapshot, aidtContext: { schemaVersion: 1, purpose: "stage", stageId: 2,
@@ -106,6 +123,7 @@ it("uses the reviewed recording excerpt and same-thread student observations whe
    await writeBackPendingRuns({ runs, aidtContexts: contexts, clock: { now: () => new Date().toISOString(), newStepId: randomUUID },
     log: message => errors.push(message) }, { orgId: f.orgId });
    expect(errors).toEqual([]);
+   if (index < 2) expect((await read()).content.draft.discoveryCards).toBeUndefined();
   }
   const draft = (await read()).content.draft;
   expect(draft.discoveryCards).toMatchObject([{ id, headline: observation, context: "午休时在食堂窗口", quote, sourceRef: "U01.wav · 01:42" }]);
