@@ -1,0 +1,48 @@
+{
+  "subject": "0.2.0",
+  "output": {
+    "scope": "synthetic-functional-triage-draft",
+    "observations": [
+      {
+        "checkId": "sort",
+        "area": "ordering",
+        "baseline": "matches-expectation",
+        "candidate": "differs-from-expectation",
+        "baselineEvidence": "baseline-sort",
+        "candidateEvidence": "candidate-sort",
+        "disposition": "candidate-only-difference",
+        "gaps": []
+      },
+      {
+        "checkId": "label",
+        "area": "display",
+        "baseline": "differs-from-expectation",
+        "candidate": "unknown",
+        "baselineEvidence": "baseline-label",
+        "candidateEvidence": null,
+        "disposition": "evidence-missing",
+        "gaps": [
+          "candidate"
+        ]
+      }
+    ],
+    "validation": "needs-evidence",
+    "cause": "not-determined",
+    "requiresHumanReview": true,
+    "sources": {
+      "projectId": "synthetic-triage-project",
+      "caseSetId": "catalog-functional",
+      "baseline": {
+        "versionId": "baseline-version",
+        "sha256": "8f37d24fe7a8d6ac29536918eec2aeb8c6b86ecca0925c0be056ce5eec002d41",
+        "artifactId": "baseline-artifact"
+      },
+      "candidate": {
+        "versionId": "candidate-version",
+        "sha256": "d10e5144a6276218f58b34a4ee99013e762cec058573f9a03e5c47c7064070f3",
+        "artifactId": "candidate-artifact"
+      }
+    }
+  },
+  "sha256": "db330449f247b45c467b2510f8a7d323ce9f9afe1b19b9cd0268e09100485d53"
+}

@@ -1,0 +1,34 @@
+TAP version 13
+# Subtest: classifies observed functional differences without a cause conclusion
+ok 1 - classifies observed functional differences without a cause conclusion
+  ---
+  duration_ms: 35.256151
+  type: 'test'
+  ...
+# Subtest: retains missing baseline and candidate evidence separately from differences
+ok 2 - retains missing baseline and candidate evidence separately from differences
+  ---
+  duration_ms: 31.353628
+  type: 'test'
+  ...
+# Subtest: rejects duplicate observations before saving a draft
+ok 3 - rejects duplicate observations before saving a draft
+  ---
+  duration_ms: 29.541904
+  type: 'test'
+  ...
+# Subtest: validates the limited functional scope and rejects execution inputs or external targets
+ok 4 - validates the limited functional scope and rejects execution inputs or external targets
+  ---
+  duration_ms: 0.849729
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 638.14531

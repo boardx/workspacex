@@ -19,3 +19,24 @@ export const FunctionalTriageOutput = z.object({
   validation: z.enum(["observations-ready-for-review", "needs-evidence"]),
   cause: z.literal("not-determined"), requiresHumanReview: z.literal(true),
 }).strict();
+
+const coordinateId = z.string().min(1).max(160);
+const sourceRef = z.object({ versionId: coordinateId, sha256: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
+export const FunctionalTriageSourceRequest = z.object({
+  compatibility: z.literal("S176-project-functional-observations-v1"),
+  projectId: coordinateId,
+  baseline: sourceRef,
+  candidate: sourceRef,
+}).strict();
+export const FunctionalObservationSource = z.object({
+  syntheticOnly: z.literal(true),
+  kind: z.enum(["baseline", "candidate"]),
+  caseSetId: id,
+  rows: z.array(z.object({
+    checkId: id, area: observation.shape.area, observed: result, evidenceRef: id.nullable(),
+  }).strict()).min(1).max(30),
+}).strict();
+const receipt = sourceRef.extend({ artifactId: coordinateId });
+const sources = z.object({ projectId: coordinateId, caseSetId: id, baseline: receipt, candidate: receipt }).strict();
+export const BoundFunctionalTriageInput = FunctionalTriageInput.extend({ sources });
+export const BoundFunctionalTriageOutput = FunctionalTriageOutput.extend({ sources });
