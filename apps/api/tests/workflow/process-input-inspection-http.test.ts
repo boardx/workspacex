@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
-import { inspect } from "@repo/contracts/process-input-inspection";
+import { inspect, ProcessInspectionChatInput } from "@repo/contracts/process-input-inspection";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { ARTIFACT_REPOSITORY, OBJECT_STORE, type ArtifactRepository, type ObjectStore } from "../../src/application/artifact/ports";
+import { STANDARD_CONTEXT_SERVICE, type StandardContextService } from "../../src/application/agent-run/standard-context-tools";
 import { materializeArtifact } from "../../src/application/artifact/materialize-artifact";
 import { toOrgId } from "../../src/domain/org-id";
 import { addOrgMember, addProjectMember, asApp, asOwner, ensureDatabase, migrateOnce, resetOrgs, seedOrg } from "../support/db";
@@ -104,7 +105,48 @@ it("returns a real project source inspection and rejects an unauthorized or diff
   const after = await counts();
   expect(after).toEqual(before);
   expect(after).toMatchObject({ versions: 2, workflows: 0, tasks: 0 });
-  if (process.env.WORK_STACK_R72_EVIDENCE) {
-    await writeFile(process.env.WORK_STACK_R72_EVIDENCE, JSON.stringify({ result, withObservation, denials, before, after }, null, 2) + "\n");
+  const service = app.get<StandardContextService>(STANDARD_CONTEXT_SERVICE);
+  const context = { orgId, userId: actor, projectId: project, threadId: "r74-thread" };
+  const preview = ProcessInspectionChatInput.parse({
+    ...payload, evidence: [...payload.evidence, { kind: "event-log", ref: `artifact-version:${observation.versionId}` }],
+  });
+  const missing = await service.processInputInspection(context, ProcessInspectionChatInput.parse(payload));
+  expect(missing).toMatchObject({ status: "read", preview: { status: "blocked", evidence: "missing" } });
+  const complete = await service.processInputInspection(context, preview);
+  expect(complete).toMatchObject({
+    status: "read",
+    preview: { status: "blocked", evidence: "declared-unverified", blockedAt: "intake", nextReview: "confirm-owner-and-policy" },
+  });
+  if (complete.status !== "read") throw new Error("Expected a current preview");
+  const recheck = { ...preview, expectedPreviewSha256: complete.preview.sha256 };
+  expect(await service.processInputInspection(context, recheck)).toEqual(complete);
+  expect(await service.processInputInspection({ ...context, projectId: otherProject }, recheck)).toEqual({ status: "unavailable" });
+  expect(await service.processInputInspection({ ...context, userId: outsider }, recheck)).toEqual({ status: "unavailable" });
+  const anotherMember = "r74-second-project-member";
+  await addOrgMember(orgId, anotherMember, "consultant", null);
+  await addProjectMember(orgId, project, anotherMember, "member", null);
+  expect(await service.processInputInspection({ ...context, userId: anotherMember }, recheck)).toEqual({ status: "stale" });
+  expect(await counts()).toEqual(before);
+
+  const newer = await materializeArtifact(files, {
+    orgId, projectId: project, actorId: actor, source: "upload", artifactId: observation.artifactId,
+    title: "Synthetic declared event log", parts: { original: Buffer.from("Review: 10:00. Archive: 10:25.") },
+  });
+  const stale = await service.processInputInspection(context, recheck);
+  expect(stale).toEqual({ status: "stale" });
+  const refreshedInput = { ...preview, evidence: [preview.evidence[0]!, { kind: "event-log" as const, ref: `artifact-version:${newer.versionId}` }] };
+  expect(await service.processInputInspection(context, { ...refreshedInput, expectedPreviewSha256: complete.preview.sha256 })).toEqual({ status: "stale" });
+  const refreshed = await service.processInputInspection(context, refreshedInput);
+  expect(refreshed).toMatchObject({ status: "read", result: { sources: [expect.anything(), { versionId: newer.versionId, contentHash: newer.contentHash }] } });
+  if (refreshed.status !== "read") throw new Error("Expected refreshed preview");
+  expect(refreshed.preview.sha256).not.toBe(complete.preview.sha256);
+  const afterRevision = await counts();
+  expect(afterRevision).toEqual({ versions: 3, workflows: 0, tasks: 0 });
+
+  const evidence = process.env.WORK_STACK_R74_EVIDENCE ?? process.env.WORK_STACK_R72_EVIDENCE;
+  if (evidence) {
+    await writeFile(evidence, JSON.stringify({
+      result, withObservation, denials, before, after, missing, complete, stale, refreshed, afterRevision,
+    }, null, 2) + "\n");
   }
 }, 60_000);

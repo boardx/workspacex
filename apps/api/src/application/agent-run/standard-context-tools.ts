@@ -1,4 +1,5 @@
-import type { ProcessInputInspector } from "../work-content/process-input-inspection-port";
+import { createHash } from "node:crypto";
+import { ProcessInspectionStale, type ProcessInputInspector } from "../work-content/process-input-inspection-port";
 import { readActionItemStatusSnapshot } from "../work-content/prepare-action-item-status";
 import type {z} from 'zod';
 import type {OrgId} from '../../domain/org-id';
@@ -24,9 +25,20 @@ export class StandardContextService {
  async processInputInspection(actor: TrustedContextActor, input: z.infer<typeof C.wx_process_input_inspection.input>) {
   if (!this.processInspector || !actor.projectId) return { status: "unavailable" } as const;
   try {
-   const result = await this.processInspector.inspect(actor.orgId, actor.userId, input, actor.projectId);
-   return ProcessInputInspectionOutput.parse({ status: "read", result });
+   const { expectedPreviewSha256, ...inspection } = input;
+   const result = await this.processInspector.inspect(actor.orgId, actor.userId, inspection, actor.projectId, { requireCurrentSources: true });
+   const sha256 = createHash("sha256").update(JSON.stringify([
+    "W055-preview-v1", actor.orgId, actor.projectId, actor.userId, inspection, result,
+   ])).digest("hex");
+   if (expectedPreviewSha256 && expectedPreviewSha256 !== sha256) return { status: "stale" } as const;
+   const evidence = result.issues.some(issue => issue === "NO_EVIDENCE_DECLARED" || issue === "NO_OBSERVATIONAL_SOURCE_DECLARED")
+    ? "missing" : "declared-unverified";
+   return ProcessInputInspectionOutput.parse({
+    status: "read", result,
+    preview: { status: "blocked", evidence, blockedAt: "intake", nextReview: "confirm-owner-and-policy", sha256 },
+   });
   } catch (error) {
+   if (error instanceof ProcessInspectionStale) return { status: "stale" } as const;
    if (error instanceof Error && "code" in error && error.code === "PROCESS_INPUT_UNAVAILABLE") {
     return { status: "unavailable" } as const;
    }

@@ -600,6 +600,10 @@
                   "additionalProperties": false
                 },
                 "maxItems": 60
+              },
+              "expectedPreviewSha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
               }
             },
             "required": [
@@ -1817,6 +1821,10 @@
               "additionalProperties": false
             },
             "maxItems": 60
+          },
+          "expectedPreviewSha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
           }
         },
         "required": [
@@ -1839,6 +1847,19 @@
               "status": {
                 "type": "string",
                 "const": "unavailable"
+              }
+            },
+            "required": [
+              "status"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "const": "stale"
               }
             },
             "required": [
@@ -1961,11 +1982,48 @@
                   "writes"
                 ],
                 "additionalProperties": false
+              },
+              "preview": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "const": "blocked"
+                  },
+                  "evidence": {
+                    "type": "string",
+                    "enum": [
+                      "missing",
+                      "declared-unverified"
+                    ]
+                  },
+                  "blockedAt": {
+                    "type": "string",
+                    "const": "intake"
+                  },
+                  "nextReview": {
+                    "type": "string",
+                    "const": "confirm-owner-and-policy"
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "required": [
+                  "status",
+                  "evidence",
+                  "blockedAt",
+                  "nextReview",
+                  "sha256"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
               "status",
-              "result"
+              "result",
+              "preview"
             ],
             "additionalProperties": false
           }

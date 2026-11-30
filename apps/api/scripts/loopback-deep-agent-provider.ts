@@ -1174,8 +1174,9 @@ async function runProcessInspectionScenario(parsed: CreateRunBody, threadId: str
     return { callId, args, toolOutput, reply: "Process inspection unavailable." };
   }
   const { issues, sources } = parsedOutput.data.result;
+  const { preview } = parsedOutput.data;
   const refs = sources.map(source => `${source.versionId}=${source.contentHash}`).join(", ");
-  return { callId, args, toolOutput, reply: `Process inspection: ${issues.join(", ")}. Sources: ${refs}.` };
+  return { callId, args, toolOutput, reply: `Process inspection: ${issues.join(", ")}. Sources: ${refs}. Plan blocked at intake until owner and policy are confirmed. Preview ${preview.sha256}.` };
 }
 
 /** 这一轮真的检索一次、真的引用检索到的第一条来源。结果记进 record，由 `/state`/`/stream` 揭示。 */

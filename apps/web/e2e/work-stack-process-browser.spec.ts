@@ -36,7 +36,7 @@ test("ordinary Chat reads W055 preparation gaps for the current project and keep
 
   await sendInV2AndAwaitStoredReply(page, thread, `W055-BROWSER ${versions.policy}`, observationGap);
   const initial = await receipt(thread);
-  expect(initial).toMatchObject({ status: "read", result: { sources: [{ versionId: versions.policy }], issues: expect.arrayContaining([observationGap]) } });
+  expect(initial).toMatchObject({ status: "read", result: { sources: [{ versionId: versions.policy }], issues: expect.arrayContaining([observationGap]) }, preview: { status: "blocked", evidence: "missing" } });
 
   const both = `W055-BROWSER ${versions.policy} ${versions.event}`;
   await sendInV2AndAwaitStoredReply(page, thread, both, versions.event);
@@ -47,6 +47,7 @@ test("ordinary Chat reads W055 preparation gaps for the current project and keep
       issues: expect.arrayContaining(["PROCESS_OWNER_BINDING_UNRESOLVED", "POLICY_REFERENCE_NOT_RESOLVED"]),
       ownerBindingVerified: false, observationVerified: false, workflowReady: false, writes: false,
     },
+    preview: { status: "blocked", evidence: "declared-unverified", blockedAt: "intake", nextReview: "confirm-owner-and-policy" },
   });
   if (expanded.status !== "read") throw new Error("Process inspection returned no sources");
   expect(expanded.result.issues).not.toContain(observationGap);
@@ -54,6 +55,8 @@ test("ordinary Chat reads W055 preparation gaps for the current project and keep
   const answer = (await listPersistedMessages(page, thread, await bearerOf(page)))
     .find(message => message.authorKind === "agent" && message.text.includes(digest));
   expect(answer?.text).toContain(versions.event);
+  expect(answer?.text).toContain(expanded.preview.sha256);
+  expect(answer?.text).toContain("Plan blocked at intake until owner and policy are confirmed.");
   expect(answer?.text).not.toContain(observationGap);
 
   await page.reload();

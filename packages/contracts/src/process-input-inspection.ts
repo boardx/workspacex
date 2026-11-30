@@ -42,6 +42,20 @@ export const ProcessInspectionResult = z.object({
   writes: z.literal(false),
 }).strict();
 
+const previewDigest = z.string().regex(/^[a-f0-9]{64}$/);
+
+export const ProcessInspectionChatInput = ProcessInspectionInput.extend({
+  expectedPreviewSha256: previewDigest.optional(),
+}).strict();
+
+export const ProcessInspectionPreview = z.object({
+  status: z.literal("blocked"),
+  evidence: z.enum(["missing", "declared-unverified"]),
+  blockedAt: z.literal("intake"),
+  nextReview: z.literal("confirm-owner-and-policy"),
+  sha256: previewDigest,
+}).strict();
+
 export const inspect = {
   method: "POST",
   path: "/projects/:projectId/workflows/process-input-inspection",
