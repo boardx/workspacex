@@ -1,3 +1,5 @@
+import { PROJECT_SOURCE_BYTES, isExactEvidenceReviewCandidate, prepareEvidenceReviewTrial } from "../../application/skill/prepare-evidence-review-trial";
+import type { CurrentProjectSourceBytes } from "../../application/work-content/project-source-reader";
 import {AGENT_RUN_STORE,type AgentRunStore} from '../../application/agent-run/ports';
 import {isRiskCallerEnvelope,prepareRiskCallerInput,RiskCallerInputError} from '../../application/skill/prepare-risk-caller-input';
 /**
@@ -68,6 +70,7 @@ export class SkillTrialRunController {
     @Inject(SKILL_TRIAL_RUN_STORE) private readonly store: SkillTrialRunStore,
     @Inject(SKILL_TRIAL_RUN_EXECUTOR) private readonly executor: SkillTrialRunExecutorPort,
     @Inject(LOGGER_PORT) private readonly logger: LoggerPort,
+    @Inject(PROJECT_SOURCE_BYTES) private readonly projectSources: CurrentProjectSourceBytes,
   ) {}
 
   private readonly log = (message: string, detail: Record<string, unknown>): void => {
@@ -90,6 +93,14 @@ export class SkillTrialRunController {
         const skill=(await this.runs.readPinnedSkills(toOrgId(principal.orgId),[versionId]))[0];
         if(!skill||skill.versionId!==versionId)throw new NotFoundException();
         try{sampleInput=prepareRiskCallerInput(sampleInput,skill).sampleInput;}catch(e){if(e instanceof RiskCallerInputError)throw new BadRequestException({reasonCode:e.code});throw e;}
+      }
+      const orgId = toOrgId(principal.orgId);
+      if (await this.identities.findOrgMembership(principal.userId, orgId)) {
+        const [skill] = await this.runs.readPinnedSkills(orgId, [versionId]);
+        if (skill && isExactEvidenceReviewCandidate(skill) &&
+            !await prepareEvidenceReviewTrial(this.projectSources, { orgId, userId: principal.userId }, body.sampleInput)) {
+          throw new NotFoundException();
+        }
       }
       const { asyncTaskId } = await submitTrialRun(
         { identities: this.identities, store: this.store, executor: this.executor },

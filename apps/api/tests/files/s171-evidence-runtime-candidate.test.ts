@@ -8,11 +8,10 @@ import { importWorkPack } from "../work-skill/support/catalog-fixture";
 import { AGENT_RUN_STORE, type AgentRunStore, type ModelCallPort } from "../../src/application/agent-run/ports";
 import { ARTIFACT_REPOSITORY, OBJECT_STORE, type ArtifactRepository, type ObjectStore } from "../../src/application/artifact/ports";
 import { materializeArtifact } from "../../src/application/artifact/materialize-artifact";
-import { DATABASE_PORT, type DatabasePort } from "../../src/application/ports/database.port";
 import { executeQueuedTrialRuns } from "../../src/application/skill/execute-trial-run";
 import { SKILL_TRIAL_RUN_STORE, type SkillTrialRunStore } from "../../src/application/skill/trial-run-async-ports";
-import { verifyProjectQuote } from "../../src/application/work-content/verify-project-quote";
-import { PgProjectSourceReader } from "../../src/infrastructure/work-content/pg-project-source-reader";
+import { PROJECT_SOURCE_BYTES } from "../../src/application/skill/prepare-evidence-review-trial";
+import type { CurrentProjectSourceBytes } from "../../src/application/work-content/project-source-reader";
 import { toOrgId } from "../../src/domain/org-id";
 import { executeScript } from "../../../skill-sandbox/src/execute-script";
 
@@ -51,34 +50,42 @@ afterAll(async () => {
 it("executes the exact candidate on byte-verified synthetic records and persists bounded claim relations", async () => {
   const objects = app.get<ObjectStore>(OBJECT_STORE);
   const artifacts = app.get<ArtifactRepository>(ARTIFACT_REPOSITORY);
-  const reader = new PgProjectSourceReader(app.get<DatabasePort>(DATABASE_PORT), objects);
+  const projectSources = app.get<CurrentProjectSourceBytes>(PROJECT_SOURCE_BYTES);
   const dimensions = { metric: "processed", scope: "pilot", period: "week-01", unit: "items" };
   const claims = [18, 19, 20].map(value => ({ ...dimensions, claimId: `claim-${value}`, value }));
   const observations = [];
+  const files = { store: objects, repo: artifacts, ids: { next: () => randomUUID() } };
+  let firstArtifactId = "";
   for (const [index, claim] of claims.entries()) {
     const scope = index === 2 ? "another-group" : dimensions.scope;
     const quote = `metric=processed; scope=${scope}; period=week-01; unit=items; value=18`;
-    const file = await materializeArtifact({ store: objects, repo: artifacts, ids: { next: () => randomUUID() } }, {
+    const file = await materializeArtifact(files, {
       orgId, projectId, actorId: actor.userId, source: "upload", title: "Synthetic observations",
       parts: { original: Buffer.from(quote) },
     });
-    const request = {
-      claim: { claimId: claim.claimId, text: `The test value was ${claim.value}.` },
-      evidenceId: `source-${index}`, quote, versionId: file.versionId, expectedSha256: file.contentHash,
-      anchor: { kind: "utf8-byte-range", start: 0, end: Buffer.byteLength(quote) },
-    };
-    expect(await verifyProjectQuote(reader, { ...actor, userId: "other" }, request)).toEqual({ status: "unavailable" });
-    const verified = await verifyProjectQuote(reader, actor, request);
-    expect(verified.status).toBe("verified-verbatim");
-    if (verified.status !== "verified-verbatim") throw new Error("Citation verification failed");
-    observations.push({ ...verified, quote });
+    if (index === 0) firstArtifactId = file.artifactId;
+    observations.push({
+      claimId: claim.claimId, evidenceId: `source-${index}`, quote,
+      source: { versionId: file.versionId, contentHash: file.contentHash,
+        anchor: { kind: "utf8-byte-range", start: 0, end: Buffer.byteLength(quote) } },
+    });
   }
-  const input = SyntheticEvidenceReviewInput.parse({
-    syntheticOnly: true, claims, observations: observations.map(({ status: _, ...evidence }) => evidence),
+  const input = SyntheticEvidenceReviewInput.parse({ syntheticOnly: true, claims, observations });
+  const envelope = { ...input, compatibility: "S171-project-evidence-trial-v1", projectId };
+  const submit = (user: string, sample: unknown = envelope) => fetch(`${base}/skill-versions/${versionId}/trial-run`, {
+    method: "POST", headers: headers(user), body: JSON.stringify({ versionId, sampleInput: JSON.stringify(sample) }),
   });
-  const run = await fetch(`${base}/skill-versions/${versionId}/trial-run`, {
-    method: "POST", headers: headers(actor.userId), body: JSON.stringify({ versionId, sampleInput: JSON.stringify(input) }),
+  const outsider = await submit("other");
+  expect(outsider.status).toBe(404);
+  const raw = await submit(actor.userId, input);
+  const forged = await submit(actor.userId, {
+    ...envelope, observations: [{ ...input.observations[0], status: "verified-verbatim" }],
   });
+  const wrongQuote = await submit(actor.userId, {
+    ...envelope, observations: [{ ...input.observations[0], quote: "Not the uploaded record" }],
+  });
+  expect([raw.status, forged.status, wrongQuote.status]).toEqual([404, 404, 404]);
+  const run = await submit(actor.userId);
   expect(run.status, await run.clone().text()).toBe(201);
   const { asyncTaskId } = await run.json();
   const runs = app.get<AgentRunStore>(AGENT_RUN_STORE);
@@ -88,21 +95,17 @@ it("executes the exact candidate on byte-verified synthetic records and persists
   const method = loaded?.package?.files.find(file => file.path === "scripts/review.cjs");
   expect(method).toBeDefined();
 
-  const script = [
-    "const fs = require('node:fs'), path = require('node:path');",
-    "const method = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/review.cjs'));",
-    `const result = method.review(${JSON.stringify(input)});`,
-    "fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'comparison.json'), JSON.stringify(result));",
-  ].join("\n");
-  const model = { complete: async () => ({ text: "```run_script\n" + script + "\n```", tokens: 0 }) } as ModelCallPort;
   let called = 0;
-  await executeQueuedTrialRuns({
-    store, objects, runs, model, sandbox: { run: async call => {
+  const tick = () => executeQueuedTrialRuns({
+    store, objects, runs, projectSources,
+    model: { complete: async () => { throw new Error("S171 should not call a model"); } } as ModelCallPort,
+    sandbox: { run: async call => {
       called++;
       expect(call.inputFiles?.find(file => file.name === "scripts/review.cjs")?.contentBase64).toBe(method?.contentBase64);
       return executeScript(call);
-    } }, modelProvider: "controlled-test-generator", modelId: "synthetic-no-charge", log: () => undefined,
+    } }, modelProvider: "unused", modelId: "", log: () => undefined,
   }, { orgId });
+  await tick();
   expect(called).toBe(1);
   const saved = await store.findForActor({ orgId, actorId: actor.userId, id: asyncTaskId });
   expect(saved?.status, saved?.failureStderr ?? "").toBe("succeeded");
@@ -121,9 +124,26 @@ it("executes the exact candidate on byte-verified synthetic records and persists
   expect(await (await read(actor.userId)).json()).toEqual(readback);
   expect((await read("other")).status).toBe(404);
 
-  if (process.env.WORK_STACK_R78_EVIDENCE) {
-    await writeFile(process.env.WORK_STACK_R78_EVIDENCE, JSON.stringify({
+  const queued = await submit(actor.userId);
+  expect(queued.status).toBe(201);
+  const staleId = (await queued.json()).asyncTaskId;
+  await materializeArtifact(files, {
+    orgId, projectId, actorId: actor.userId, source: "upload", artifactId: firstArtifactId,
+    title: "Synthetic observations", parts: { original: Buffer.from("A newer synthetic observation") },
+  });
+  const staleSubmit = await submit(actor.userId);
+  expect(staleSubmit.status).toBe(404);
+  await tick();
+  expect(called).toBe(1);
+  const expired = await store.findForActor({ orgId, actorId: actor.userId, id: staleId });
+  expect(expired).toMatchObject({ status: "failed", failureCode: "DEPENDENCY_UNAVAILABLE", artifacts: [] });
+  expect(await objects.get(`skill-trial-runs/${staleId}/comparison.json`)).toBeNull();
+
+  if (process.env.WORK_STACK_R79_EVIDENCE) {
+    await writeFile(process.env.WORK_STACK_R79_EVIDENCE, JSON.stringify({
       versionId, methodDigest: method?.digest, asyncTaskId, output, readback,
+      rejected: { outsider: outsider.status, raw: raw.status, forged: forged.status, wrongQuote: wrongQuote.status, stale: staleSubmit.status },
+      expired: { id: staleId, status: expired?.status, code: expired?.failureCode, artifacts: expired?.artifacts }, sandboxCalls: called,
       sha256: createHash("sha256").update(bytes!).digest("hex"),
     }, null, 2) + "\n");
   }

@@ -117,6 +117,8 @@ import {CREDIT_CANDIDATES} from './application/credit-candidates/ports';
 import {PgCreditCandidates} from './infrastructure/work-content/pg-credit-candidates';
 import {ProcessInputInspectionController} from './interface/controllers/process-input-inspection.controller';
 import {PROCESS_INPUT_INSPECTOR,type ProcessInputInspector} from './application/work-content/process-input-inspection-port';
+import {PROJECT_SOURCE_BYTES} from './application/skill/prepare-evidence-review-trial';
+import type {CurrentProjectSourceBytes} from './application/work-content/project-source-reader';
 import {PgProjectSourceReader} from './infrastructure/work-content/pg-project-source-reader';
 import {PgProcessInputInspector} from './infrastructure/work-content/pg-process-input-inspector';
 import {ProcessCandidatesController} from './interface/controllers/process-candidates.controller';
@@ -1657,6 +1659,7 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     {provide:REVENUE_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgRevenueCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:LEARNING_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgLearningCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:TRACEABILITY_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgTraceabilityCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
+    {provide:PROJECT_SOURCE_BYTES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgProjectSourceReader(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:PROCESS_INPUT_INSPECTOR,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgProcessInputInspector(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:PROCESS_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgProcessCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
     {provide:CREDIT_CANDIDATES,useFactory:(db:DatabasePort,objects:ObjectStore)=>new PgCreditCandidates(db,objects),inject:[DATABASE_PORT,OBJECT_STORE]},
@@ -2727,6 +2730,7 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
         objects: ObjectStore,
         orgAgentModel: OrgAgentModelReader,
         logger: LoggerPort,
+        projectSources: CurrentProjectSourceBytes,
       ) => {
         const trialRunModel = readSkillTrialRunModelConfig();
         return new SkillTrialRunExecutor(
@@ -2737,6 +2741,7 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
             sandbox,
             objects,
             orgAgentModel,
+            projectSources,
             // 部署配置兜底，与 SKILL_TRIALRUN_MODEL_ID 同源同值；组织里有已发布 agent 时
             // 由 orgAgentModel 覆盖（自愈式回退，见 trial-run-skill.ts 头注）。
             modelProvider: trialRunModel.provider,
@@ -2754,6 +2759,7 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
         OBJECT_STORE,
         ORG_AGENT_MODEL_READER,
         LOGGER_PORT,
+        PROJECT_SOURCE_BYTES,
       ],
     },
     {

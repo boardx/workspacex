@@ -1,3 +1,5 @@
+import { evidenceReviewTrialScript, isExactEvidenceReviewCandidate, prepareEvidenceReviewTrial } from "./prepare-evidence-review-trial";
+import type { CurrentProjectSourceBytes } from "../work-content/project-source-reader";
 import {rethrowCreditConsumption} from "../billing/credit-consumption";
 import {withCreditSubject} from "../billing/credit-execution-context";
 /**
@@ -72,6 +74,7 @@ export interface ExecuteTrialRunDeps {
   readonly modelProvider: string;
   readonly modelId: string;
   readonly orgAgentModel?: OrgAgentModelReader;
+  readonly projectSources?: CurrentProjectSourceBytes;
   readonly log: (message: string, detail: Record<string, unknown>) => void;
   readonly now?: () => number;
   /** 测试注入可预期的 object key 前缀。 */
@@ -183,7 +186,6 @@ async function runOnce(
   const usable = orgModel !== null && orgModel.modelId !== "";
   const modelProvider = usable ? orgModel.provider : deps.modelProvider;
   const modelId = usable ? orgModel.modelId : deps.modelId;
-  if (modelId === "") throw new TerminalFailure("MODEL_UNAVAILABLE", "no model configured", 0);
 
   const skills = await deps.runs.readPinnedSkills(orgId, [run.versionId]);
   if (skills.length !== 1) {
@@ -195,6 +197,17 @@ async function runOnce(
   if (skillPackage && (skillPackage.versionId !== run.versionId || skill.versionId !== run.versionId)) {
     throw new TerminalFailure("DEPENDENCY_UNAVAILABLE", "trial package version mismatch", 0);
   }
+  const evidenceCandidate = isExactEvidenceReviewCandidate(skill);
+  const prepareEvidence = async () => {
+    const input = deps.projectSources && await prepareEvidenceReviewTrial(
+      deps.projectSources, { orgId, userId: run.actorId }, run.sampleInput,
+    );
+    if (!input) throw new TerminalFailure("DEPENDENCY_UNAVAILABLE", "Project evidence unavailable or stale", 0);
+    return input;
+  };
+  const evidenceInput = evidenceCandidate ? await prepareEvidence() : null;
+  if (!evidenceCandidate && modelId === "") throw new TerminalFailure("MODEL_UNAVAILABLE", "no model configured", 0);
+
   // The package is loaded from immutable, hash-verified storage, never supplied by the model.
   const inputFiles = skillPackage ? parseInputFiles(skillPackage.files.map(file => ({ name: file.path, contentBase64: file.contentBase64 }))) : undefined;
   const packagePrompt = inputFiles ? "\n\nThe immutable Skill package is mounted read-only at process.env.SKILL_SANDBOX_INPUT_DIR. Resolve all Skill-relative references, scripts and assets against that directory; preserve subdirectories. Write new outputs only to process.env.SKILL_SANDBOX_OUT_DIR." : "";
@@ -214,6 +227,7 @@ async function runOnce(
     maxAttempts: deps.maxAttempts ?? MAX_SCRIPT_ATTEMPTS,
     log: deps.log,
     generateScript: async (feedback) => {
+      if (evidenceInput) return evidenceReviewTrialScript(evidenceInput);
       let completion: { readonly text: string; readonly tokens?: number };
       try {
         completion = await withCreditSubject({orgId,userId:run.actorId},()=>deps.model.complete({
@@ -242,6 +256,7 @@ async function runOnce(
     },
   });
 
+  if (evidenceCandidate) await prepareEvidence();
   const artifacts = await storeArtifacts(deps, run.id, loop.files);
 
   return {
