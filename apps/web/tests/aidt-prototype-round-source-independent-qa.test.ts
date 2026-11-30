@@ -62,16 +62,21 @@ it("pins the single voted idea from a guided round and rejects other candidates 
     guided: { phase: "selecting", seedIdeaId: seed, dimension: "C", variants: [{ ideaId: variant, dimension: "C" }] } });
   fields[completionKey] = JSON.stringify({ ...snapshot, method: AIDT_GUIDED_BRAINSTORM_METHOD,
     selectedIds: [winner], sheets: snapshot.sheets.filter((sheet: { id: string }) => sheet.id === winner) });
-  formal = stage(4, 12, { ...formal.content.draft, fields });
+  formal = { ...stage(4, 12, { ...formal.content.draft, fields }), sourceStageRevisions: [{ stageId: 3, revision: snapshot.source.revision }] };
 
   expect(aidtChosenPrototypeIdeas(formal, a.sessionId).map(idea => idea.id)).toEqual([winner]);
   const base = empty();
   expect(pinAidtPrototypeInputs(base, formal, [seed!], a.sessionId)).toBe(base);
   const valid = readAidtPrototypeInputSelection(pinAidtPrototypeInputs(base, formal, [winner!], a.sessionId))!;
   expect(resolveAidtPrototypeInputIdeas(valid, formal).map(idea => idea.id)).toEqual([winner]);
+  expect((await loadAidtPrototypeTextSources({ projectId, sessionToken: "qa-token", selection: valid })).items.map(item => item.ideaId)).toEqual([winner]);
   const forged = { ...valid, ideaIds: [variant!] };
   expect(resolveAidtPrototypeInputIdeas(forged, formal)).toEqual([]);
   await expect(loadAidtPrototypeTextSources({ projectId, sessionToken: "qa-token", selection: forged })).rejects.toThrow("AIDT_PROTOTYPE_SOURCE_UNCONFIRMED");
+  formal = { ...formal, sourceStageRevisions: [{ stageId: 3, revision: snapshot.source.revision + 1 }] };
+  expect(aidtChosenPrototypeIdeas(formal, a.sessionId)).toEqual([]);
+  expect(resolveAidtPrototypeInputIdeas(valid, formal)).toEqual([]);
+  await expect(loadAidtPrototypeTextSources({ projectId, sessionToken: "qa-token", selection: valid })).rejects.toThrow("AIDT_PROTOTYPE_SOURCE_UNCONFIRMED");
 });
 
 it("uses the frozen A sheet/classification even after global ideas, HMW and classification drift to B or a later draft", async () => {

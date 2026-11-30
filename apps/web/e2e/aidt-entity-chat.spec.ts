@@ -5,6 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { chat, files } from "@repo/contracts";
 import { AidtContextReceipt, AidtContextSelector } from "@repo/contracts/aidt-run-context";
 import { AidtIntakeState, AidtTimerResponse, SharedStage, operations as aidtStageOperations } from "@repo/contracts/aidt-stages";
+import { aidtRoundConfirmation, aidtRoundDigest, aidtRoundPayload } from "@repo/contracts/aidt-workshop/aidt-round-completion";
 import { confirmAidtIdeaFromChat } from "../features/aidt/lib/aidt-idea-chat";
 import { AIDT_IDEA_CLASSIFICATION_FIELDS, confirmAidtIdeaClassification, setAidtIdeaCategory, setAidtIdeaClassificationReason } from "../features/aidt/lib/aidt-idea-classification";
 import { readAidtIdeaHandoff, readAidtIdeaHmwSource } from "../features/aidt/lib/aidt-idea-handoff";
@@ -636,7 +637,8 @@ test("AIDT Step 4 resumes Crazy 8s, records SCAMPER and confirms one illustrated
   await review.getByRole("button", { name: "确认完成本阶段", exact: true }).click();
   await expect(review.getByText("本阶段已确认完成。", { exact: true })).toBeVisible();
   const confirmed = await head();
-  expect(readAidtConfirmedBrainstormRounds(confirmed.content.draft, projectId, { sessionId: entityId })[0]).toMatchObject({
+  const originalRound = readAidtConfirmedBrainstormRounds(confirmed.content.draft, projectId, { sessionId: entityId })[0];
+  expect(originalRound).toMatchObject({
     selectedIds: [chosenId], sheetIds: [chosenId], source: { id: hmwId, text: hmwText, revision: definition.revision },
   });
   const output = page.getByTestId("aidt-brainstorm-output");
@@ -658,6 +660,90 @@ test("AIDT Step 4 resumes Crazy 8s, records SCAMPER and confirms one illustrated
   await expect(sourceIdeas.getByRole("checkbox", { name: "口味对比卡", exact: true })).toHaveCount(0);
   await expect(sourceIdeas.getByRole("checkbox")).toHaveCount(1);
   await prototype.screenshot({ path: test.info().outputPath("confirmed-idea-only-in-prototype.png") });
+
+  // Reconfirm Step 3 through its authenticated public save contract with a new HMW
+  // linked to the same already verified synthetic Step 2 evidence.
+  const newHmwId = randomUUID();
+  const newHmwText = "我们如何帮助赶课的学生在等餐时找到适合自己的饮品？";
+  const revisedContent = structuredClone(definition.content);
+  const revisedDraft = revisedContent.draft;
+  revisedDraft.fields[`definitionHmw:${newHmwId}`] = JSON.stringify({
+    id: newHmwId, text: newHmwText, rationale: "围绕同一访谈线索，具体到等餐期间的选择。",
+    personaIds: [personaId], cardIds: [evidenceId], confirmed: true, archived: false,
+  });
+  revisedDraft.fields.definitionHmwId = newHmwId;
+  revisedDraft.fields.hmw = newHmwText;
+  const references = definition.sourceStageRevisions;
+  const digest = await aidtRoundDigest(aidtRoundPayload(projectId, 3, revisedDraft, references));
+  revisedDraft.fields.roundCompletion = aidtRoundConfirmation(projectId, 3, digest);
+  const revisedResponse = await page.request.put(`/__fullstack_api/projects/${projectId}/aidt/stages/3`, { headers, data: {
+    operationId: randomUUID(), expectedRevision: definition.revision, sourceStageRevisions: references, content: revisedContent,
+  } });
+  expect(revisedResponse.ok(), await revisedResponse.text()).toBe(true);
+  const revisedDefinition = SharedStage.parse((await revisedResponse.json()).stage);
+  expect(revisedDefinition.revision).toBeGreaterThan(definition.revision);
+
+  await page.goto(dashboard);
+  await expect(stepFour).toHaveAttribute("href", /\?step=4$/);
+  await expect(page.getByTestId("aidt-stage-save-4")).toHaveAttribute("data-completed", "false");
+  await expect(stepFive.getByText("待前序步骤确认", { exact: true })).toBeVisible();
+  await page.goto(`${dashboard}?step=5`);
+  await expect(page.getByTestId("aidt-stage-access")).toContainText(/请先确认第 4 步/);
+
+  const historicDirectory = `${dashboard}?step=4&hmwRevision=${definition.revision}`;
+  await page.goto(historicDirectory);
+  const brainstormDirectory = page.getByRole("region", { name: "头脑风暴", exact: true });
+  const oldTitle = "午间点单创意";
+  const renamedOldTitle = "午间点单创意 · 已留档";
+  const oldRoundLink = (title: string) => brainstormDirectory.getByRole("link", { name: `打开「${title}」对话`, exact: true });
+  await expect(oldRoundLink(oldTitle)).toBeVisible();
+  await brainstormDirectory.getByRole("button", { name: `编辑 ${oldTitle}`, exact: true }).click();
+  const rename = page.getByRole("dialog", { name: "编辑头脑风暴", exact: true });
+  await rename.getByRole("textbox", { name: "场次名称", exact: true }).fill(renamedOldTitle);
+  await rename.getByRole("button", { name: "保存名称", exact: true }).click();
+  await expect(oldRoundLink(renamedOldTitle)).toBeVisible();
+  expect((await head()).sourceStageRevisions).toEqual(confirmed.sourceStageRevisions);
+
+  await brainstormDirectory.getByTestId("aidt-new-entity-card").click();
+  const updatedHmw = dialog.getByRole("combobox", { name: "HMW", exact: true });
+  await expect(updatedHmw.getByRole("option", { name: newHmwText, exact: true })).toHaveAttribute("value", newHmwId);
+  await updatedHmw.selectOption(newHmwId);
+  await dialog.getByRole("textbox", { name: "场次名称", exact: true }).fill("等餐时的饮品选择");
+  await dialog.getByRole("button", { name: "开始头脑风暴", exact: true }).click();
+  await expect(activity).toContainText(newHmwText);
+  await expect(start).toBeVisible();
+  await expect.poll(() => urlId("entity")).toMatch(/^brainstorm-/);
+  const newRoundId = urlId("entity")!;
+  expect(newRoundId).not.toBe(entityId);
+  const updatedStage = await head();
+  expect(updatedStage.sourceStageRevisions).toContainEqual({ stageId: 3, revision: revisedDefinition.revision });
+  expect(readAidtBrainstorm(updatedStage.content.draft.fields, newRoundId)).toMatchObject({
+    source: { id: newHmwId, text: newHmwText, revision: revisedDefinition.revision },
+    guided: { phase: "sketching" }, candidates: [],
+  });
+  expect(readAidtConfirmedBrainstormRounds(updatedStage.content.draft, projectId, { sessionId: entityId })[0]).toEqual(originalRound);
+  await start.click();
+  await share.click();
+  await expect(activity.getByRole("textbox", { name: "速写点子", exact: true })).toBeVisible();
+  expect(readAidtBrainstorm((await head()).content.draft.fields, newRoundId)?.guided?.phase).toBe("sharing");
+
+  await page.goto(roundUrl.href);
+  await expect(page.getByText(/第 03 步已更新，本轮仍使用原 HMW/)).toBeVisible();
+  await expect(output).toContainText(description);
+  await expect(output.getByRole("link", { name: `第 3 步 V${definition.revision}`, exact: true })).toBeVisible();
+  await expect(image).toBeVisible();
+  await expect(selection.getByRole("link", { name: "使用已确认轮进入原型制作", exact: true })).toHaveCount(0);
+  await page.goto(historicDirectory);
+  await brainstormDirectory.getByRole("button", { name: `删除 ${renamedOldTitle}`, exact: true }).click();
+  const archive = page.getByRole("dialog", { name: "删除头脑风暴", exact: true });
+  await archive.getByRole("button", { name: "确认删除", exact: true }).click();
+  await expect(brainstormDirectory.getByText("已删除场次（1）", { exact: true })).toBeVisible();
+  const archivedStage = await head();
+  expect(readAidtBrainstorm(archivedStage.content.draft.fields, entityId)?.archived).toBe(true);
+  expect(readAidtConfirmedBrainstormRounds(archivedStage.content.draft, projectId, { sessionId: entityId, includeArchived: true })[0]).toEqual(originalRound);
+  await page.goto(dashboard);
+  await expect(stepFive.getByText("待前序步骤确认", { exact: true })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("new-hmw-locks-prototype.png") });
 });
 
 test("six brainstorm methods keep their explicit method, frozen HMW and independent Chat without completing the stage", async ({ page }) => {

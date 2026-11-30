@@ -42,6 +42,9 @@ export async function aidtStageHasConfirmation(stage: AidtSharedStage, stages?: 
     if (guided.length || ["ideaHmwSource", "ideaSheetIds", "ideaHandoffIds"].some(key => Object.hasOwn(saved.fields, key))) {
       const handoff = readAidtIdeaHandoff(saved, stage.projectId);
       if (!handoff) return false;
+      if (guided.length && !stage.sourceStageRevisions.some(source => source.stageId === 3 && source.revision === handoff.hmw.revision)) {
+        return false;
+      }
       const selectedSession = guided.find(session => session.candidates.some(id => handoff.selectedIds.includes(id)));
       return !selectedSession || readAidtConfirmedBrainstormRounds(saved, stage.projectId, { sessionId: selectedSession.id })
         .some(round => round.selectedIds[0] === handoff.selectedIds[0]);

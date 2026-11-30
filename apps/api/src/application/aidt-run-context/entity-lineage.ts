@@ -110,7 +110,7 @@ export async function entityLineage(stage: SharedStageValue, entityId: string,
       const hmw = parsedRound?.projectId === stage.projectId ? await exact(3,parsedRound.source.revision) : null;
       const round = parsedRound && hmw?.projectId === stage.projectId && hmw.stageId === 3 && hmw.revision === parsedRound.source.revision
         && isAidtConfirmedHmwSource(hmw,parsedRound.source) ? parsedRound : null;
-      const sheet = round && canUseAidtRoundIdeaForPrototype(round, ref.entityId)
+      const sheet = round && canUseAidtRoundIdeaForPrototype(round, ref.entityId, upstream)
         ? round.sheets.find(idea => idea.id === ref.entityId) : undefined;
       const content = round && sheet ? {
         trust: "untrusted-student-material", evidenceStatus: "not-verified", reviewStatus: "student-confirmed-round",

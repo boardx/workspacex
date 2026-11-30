@@ -2,6 +2,7 @@ import * as React from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ApiError } from "@/lib/api-client";
+import { AIDT_BRAINSTORM_PREFIX, AIDT_GUIDED_BRAINSTORM_METHOD } from "@repo/contracts/aidt-brainstorm";
 import { StageDraft } from "@repo/contracts/aidt-stages";
 import { AidtSharedStagePanel } from "@/features/aidt/components/aidt-shared-stage-panel";
 import { addAidtProblem, listAidtProblems } from "@/features/aidt/lib/aidt-problem-entities";
@@ -16,14 +17,14 @@ function draft(text = "", stageId = 1) { return StageDraft.parse({ ...emptyAidtU
 function saved(text = "服务器问题", revision = 1, stageId = 1): AidtSharedStage { return { projectId: "project", stageId, revision, updatedBy: "student-b", updatedAt: "2026-11-15T00:00:00.000Z", content: { schemaVersion: 1, draft: draft(text, stageId) }, sourceStageRevisions: [] }; }
 function deferred<T>() { let resolve!: (value: T) => void; let reject!: (error: unknown) => void; const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; }
 let exposed: ReturnType<typeof useAidtSharedStages>;
-function Harness({ actor = "student-a", token = "token-a", life = "a", canWrite = true, initial = "本页学生问题", stageId = 1, enabled = true, reportInitial = null, localImage, inheritPreviousStage = false }: { actor?: string; token?: string; life?: string; canWrite?: boolean; initial?: string; stageId?: number; enabled?: boolean; reportInitial?: string | null; localImage?: string; inheritPreviousStage?: boolean }) {
+function Harness({ actor = "student-a", token = "token-a", life = "a", canWrite = true, initial = "本页学生问题", stageId = 1, enabled = true, reportInitial = null, localImage, inheritPreviousStage = false, activeIdeaEntityId }: { actor?: string; token?: string; life?: string; canWrite?: boolean; initial?: string; stageId?: number; enabled?: boolean; reportInitial?: string | null; localImage?: string; inheritPreviousStage?: boolean; activeIdeaEntityId?: string }) {
   const [state, setState] = React.useState<{ life: string; drafts: AidtUiDrafts }>({ life, drafts: { ...emptyAidtUiDrafts(), [stageId]: { ...draft(initial, stageId), ...(localImage ? { ideas: [{ id: "idea-local", title: "学生点子", description: "学生的点子说明", image: localImage }] } : {}) } } });
   const drafts = state.life === life ? state.drafts : emptyAidtUiDrafts();
   React.useEffect(() => { setState(old => old.life === life ? old : { life, drafts: emptyAidtUiDrafts() }); }, [life]);
   const [reportState, setReport] = React.useState<{ life: string; text: string | null }>({ life, text: reportInitial });
   const reportText = reportState.life === life ? reportState.text : null;
   React.useEffect(() => { setReport(old => old.life === life ? old : { life, text: null }); }, [life]);
-  const c = useAidtSharedStages({ enabled, inheritPreviousStage, scope: { orgId: "org", projectId: "project", userId: actor, sessionToken: token }, lifecycleKey: life, stageId, drafts, canWrite, reportText, onHydrateReport: text => setReport({ life, text }), onHydrate: (id, restored) => { mocks.hydrate(id, restored); setState(old => ({ life, drafts: { ...(old.life === life ? old.drafts : emptyAidtUiDrafts()), [id]: restored } })); } });
+  const c = useAidtSharedStages({ enabled, inheritPreviousStage, activeIdeaEntityId, scope: { orgId: "org", projectId: "project", userId: actor, sessionToken: token }, lifecycleKey: life, stageId, drafts, canWrite, reportText, onHydrateReport: text => setReport({ life, text }), onHydrate: (id, restored) => { mocks.hydrate(id, restored); setState(old => ({ life, drafts: { ...(old.life === life ? old.drafts : emptyAidtUiDrafts()), [id]: restored } })); } });
   exposed = c;
   return <><label>学生本页内容<input aria-label="学生本页内容" disabled={!canWrite} value={drafts[stageId]!.fields[fieldFor(stageId)] ?? ""} onChange={event => { const value = event.currentTarget.value; setState(old => ({ life, drafts: { ...old.drafts, [stageId]: { ...old.drafts[stageId]!, fields: { ...old.drafts[stageId]!.fields, [fieldFor(stageId)]: value } } } })); }} /></label><output data-testid="full-drafts">{JSON.stringify(drafts)}</output><label>本页报告<textarea aria-label="本页报告" disabled={!canWrite} value={reportText ?? ""} onChange={event => setReport({ life, text: event.currentTarget.value })} /></label><button disabled={!c.report.canSave} onClick={() => void c.report.save()} data-testid="save-report">保存报告</button><output data-testid="report-server">{c.report.serverMarkdown}</output><output data-testid="report-error">{c.report.error}{c.report.loadError}</output><AidtSharedStagePanel key={c.writeKey} controller={c} stageNumber={stageId} readOnly={!canWrite} /></>;
 }
@@ -41,6 +42,42 @@ it("carries forward the prior saved stage when an existing draft has no legacy r
   fireEvent.click(screen.getByTestId("aidt-shared-save"));
   await screen.findByTestId("aidt-shared-receipt");
   expect(mocks.save.mock.calls[0]![0].sourceStageRevisions).toEqual([{ stageId: 1, revision: 3 }]);
+});
+
+it("pins new guided brainstorming work to the current HMW while keeping a prior confirmed output", async () => {
+  const historicalHmw = JSON.stringify({ id: "old-hmw", text: "旧版问题？", revision: 3 });
+  const stage4 = saved("上轮资料", 9, 4);
+  stage4.content.draft.fields.ideaHmwSource = historicalHmw;
+  stage4.sourceStageRevisions = [{ stageId: 3, revision: 3 }];
+  mocks.read.mockImplementation(async (_project, id) => ({ stage: id === 3 ? saved("已保存的新 HMW", 4, 3) : id === 4 ? stage4 : null }));
+  render(<Harness stageId={4} inheritPreviousStage />);
+  await ready();
+
+  await act(async () => {
+    expect(await exposed.saveDraft(old => ({ ...old, fields: { ...old.fields, task: "新一轮头脑风暴" } }), 4)).toBe(true);
+  });
+  const request = mocks.save.mock.calls[0]![0] as AidtSaveStageInput;
+  expect(request.sourceStageRevisions).toEqual([{ stageId: 3, revision: 4 }]);
+  expect(request.content.draft.fields.ideaHmwSource).toBe(historicalHmw);
+});
+
+it("uses the active guided candidate's HMW for follow-up saves", async () => {
+  const historicalHmw = JSON.stringify({ id: "old-hmw", text: "旧版问题？", revision: 3 });
+  const stage4 = saved("新一轮头脑风暴", 9, 4);
+  stage4.content.draft.fields.ideaHmwSource = historicalHmw;
+  stage4.content.draft.fields[AIDT_BRAINSTORM_PREFIX + "brainstorm-next"] = JSON.stringify({
+    id: "brainstorm-next", source: { id: "new-hmw", text: "当前问题？", revision: 4 },
+    method: AIDT_GUIDED_BRAINSTORM_METHOD, count: 3, candidates: ["next-candidate"], guided: { phase: "sharing", variants: [] },
+  });
+  stage4.sourceStageRevisions = [{ stageId: 3, revision: 4 }];
+  mocks.read.mockImplementation(async (_project, id) => ({ stage: id === 3 ? saved("已保存的新 HMW", 4, 3) : id === 4 ? stage4 : null }));
+  render(<Harness stageId={4} inheritPreviousStage activeIdeaEntityId="next-candidate" />);
+  await ready();
+
+  await act(async () => { expect(await exposed.saveDraft(old => ({ ...old, fields: { ...old.fields, task: "新候选的资料" } }))).toBe(true); });
+  const request = mocks.save.mock.calls[0]![0] as AidtSaveStageInput;
+  expect(request.sourceStageRevisions).toEqual([{ stageId: 3, revision: 4 }]);
+  expect(request.content.draft.fields.ideaHmwSource).toBe(historicalHmw);
 });
 
 it("keeps unsaved content distinct and waits for a real server receipt", async () => {

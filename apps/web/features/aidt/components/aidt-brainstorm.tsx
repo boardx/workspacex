@@ -26,18 +26,22 @@ import { AidtResearchMaterialPreview } from "./aidt-research-material";
 import type { AidtUiStageDraft } from "../lib/aidt-ui-drafts";
 import type { AidtSharedStage } from "../lib/live-aidt-stages";
 
-type SaveDraft = (change: (old: AidtUiStageDraft) => AidtUiStageDraft) => Promise<boolean>;
+type SaveDraft = (change: (old: AidtUiStageDraft) => AidtUiStageDraft, guidedSource?: number | "saved") => Promise<boolean>;
 type Message = { id: string; role: string; content?: unknown };
 
-export function AidtBrainstormDirectory({ definition, draft, readOnly, href, onOpen, saveDraft }: {
+function confirmedHmwChoices(stage: AidtSharedStage | null | undefined) {
+  return stage ? readAidtDefinition(stage.content.draft.fields).hmws.filter(hmw => hmw.confirmed && !hmw.archived && hmw.text.trim()) : [];
+}
+
+export function AidtBrainstormDirectory({ definition, currentDefinition = definition, draft, readOnly, href, onOpen, saveDraft }: {
   definition?: AidtSharedStage | null;
+  currentDefinition?: AidtSharedStage | null;
   draft: AidtUiStageDraft;
   readOnly: boolean;
   href: (id: string) => string;
   onOpen: (id: string) => void;
   saveDraft: SaveDraft;
 }) {
-  const choices = definition ? readAidtDefinition(definition.content.draft.fields).hmws.filter(hmw => hmw.confirmed && !hmw.archived && hmw.text.trim()) : [];
   const sessions = readAidtBrainstorms(draft.fields);
   const tags = useAidtCreateTags(draft);
   const [action, setAction] = React.useState<{ kind: "create" } | { kind: "edit" | "delete"; session: AidtBrainstorm } | null>(null);
@@ -48,6 +52,10 @@ export function AidtBrainstormDirectory({ definition, draft, readOnly, href, onO
   const [saving, setSaving] = React.useState(false);
   const [failed, setFailed] = React.useState(false);
   const draftId = React.useRef<{ key: string; id: string } | null>(null);
+  const guidedMethod = method === AIDT_GUIDED_BRAINSTORM_METHOD;
+  const sourceStage = guidedMethod ? currentDefinition : definition;
+  const choices = confirmedHmwChoices(sourceStage);
+  const canCreate = choices.length > 0 || confirmedHmwChoices(guidedMethod ? definition : currentDefinition).length > 0;
   const selected = choices.find(choice => choice.id === hmw);
   const planned = Number(count);
   const methodGuide = AIDT_BRAINSTORM_METHOD_GUIDES[method];
@@ -77,14 +85,14 @@ export function AidtBrainstormDirectory({ definition, draft, readOnly, href, onO
     setFailed(false);
     try {
       if (action.kind === "create") {
-        if (!definition || !selected) return;
-        const key = JSON.stringify([name, selected.id, definition.revision, method, planned]);
+        if (!sourceStage || !selected) return;
+        const key = JSON.stringify([name, selected.id, sourceStage.revision, method, planned]);
         if (draftId.current?.key !== key) draftId.current = { key, id: `brainstorm-${crypto.randomUUID()}` };
         const session: AidtBrainstorm = { id: draftId.current.id, title: name,
-          source: { id: selected.id, text: selected.text.trim(), revision: definition.revision },
+          source: { id: selected.id, text: selected.text.trim(), revision: sourceStage.revision },
           method, candidates: [], count: planned,
           ...(method === AIDT_GUIDED_BRAINSTORM_METHOD ? { guided: { phase: "sketching", variants: [] } } : {}) };
-        if (!await saveDraft(old => tags.apply(createAidtBrainstorm(old, session), session.id))) { setFailed(true); return; }
+        if (!await saveDraft(old => tags.apply(createAidtBrainstorm(old, session), session.id), guidedMethod ? sourceStage.revision : undefined)) { setFailed(true); return; }
         draftId.current = null;
         setAction(null);
         onOpen(session.id);
@@ -97,7 +105,7 @@ export function AidtBrainstormDirectory({ definition, draft, readOnly, href, onO
         const next = action.kind === "edit" ? { ...existing, title: name } : { ...existing, archived: true };
         const updated = { ...old, fields: { ...old.fields, [AIDT_BRAINSTORM_PREFIX + target.id]: JSON.stringify(next) } };
         return action.kind === "edit" ? tags.apply(updated, target.id) : updated;
-      })) { setFailed(true); return; }
+      }, target.guided ? "saved" : undefined)) { setFailed(true); return; }
       setAction(null);
     } catch { setFailed(true); }
     finally { setSaving(false); }
@@ -106,10 +114,10 @@ export function AidtBrainstormDirectory({ definition, draft, readOnly, href, onO
   return <section className="space-y-3" aria-label="头脑风暴">
     <header className="flex items-center justify-between gap-3">
       <h2 className="text-xl font-semibold">头脑风暴</h2>
-      {!readOnly && <AidtNewEntityCardButton disabled={!choices.length || saving} onClick={() => open({ kind: "create" })} />}
+      {!readOnly && <AidtNewEntityCardButton disabled={!canCreate || saving} onClick={() => open({ kind: "create" })} />}
     </header>
     <AidtCardFilters />
-    {!choices.length && <p className="text-13 text-muted-foreground">先在第 3 步确认一个 HMW。</p>}
+    {!canCreate && <p className="text-13 text-muted-foreground">先在第 3 步确认一个 HMW。</p>}
     {active.length ? <ul className="grid gap-4 sm:grid-cols-2">{active.map(session => <AidtEntityCard key={session.id} entityId={session.id}
       action={<Button asChild variant="primary" size="sm"><Link href={href(session.id)} aria-label={`打开「${aidtBrainstormTitle(session)}」对话`}>打开场次</Link></Button>}
       management={!readOnly && <>
@@ -146,6 +154,7 @@ export function AidtBrainstormDirectory({ definition, draft, readOnly, href, onO
                 <select className={style} value={method} onChange={event => {
                   const next = event.target.value as typeof method;
                   setMethod(next);
+                  if ((next === AIDT_GUIDED_BRAINSTORM_METHOD) !== guidedMethod && currentDefinition?.revision !== definition?.revision) setHmw("");
                 }} disabled={saving}>
                   {Object.entries(AIDT_BRAINSTORM_METHODS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 </select>
@@ -178,11 +187,12 @@ export function AidtBrainstormOutput({ projectId, session, draft }: { projectId:
   const formal = readAidtConfirmedBrainstormRounds(draft, projectId, { sessionId: session.id, includeArchived: true })[0];
   if (session.guided && !formal) return <p className="text-13 text-muted-foreground">确认入选点子的图文描述单后，会在这里显示。</p>;
   const ideas = formal?.ideas ?? sessionIdeas(session, draft);
+  const editableIds = new Set(readAidtIdeaDirectory(draft).filter(idea => !idea.archived).map(idea => idea.id));
   const choice = readAidtBrainstormSelectionForSession(draft, session.id);
   const selected = formal?.selectedIds ?? choice?.selectedIds ?? [];
   const source = formal?.source ?? session.source;
   return <section className="space-y-3" aria-label="头脑风暴产物" data-testid="aidt-brainstorm-output">
-    <h3 className="font-semibold">{AIDT_BRAINSTORM_METHODS[formal?.method ?? session.method]} · {ideas.length} 个候选{selected.length > 0 && ` · 入选 ${selected.length}`}</h3>
+    <h3 className="font-semibold">{AIDT_BRAINSTORM_METHODS[formal?.method ?? session.method]} · {session.guided ? `${ideas.length} 份已确认描述单` : `${ideas.length} 个候选`}{selected.length > 0 && ` · 入选 ${selected.length}`}</h3>
     <p className="text-13">{source.text} · <Link className="text-primary underline"
       href={`/aidt/${encodeURIComponent(projectId)}?${new URLSearchParams({ step: "3", entity: source.id, entityRevision: String(source.revision) })}`}>第 3 步 V{source.revision}</Link></p>
     {ideas.length ? <ol className="list-decimal space-y-2 pl-5 text-13">{ideas.map(idea => {
@@ -191,7 +201,7 @@ export function AidtBrainstormOutput({ projectId, session, draft }: { projectId:
         <span className="font-medium">{idea.title}</span>{selected.includes(idea.id) && <span className="ml-2 text-primary">入选</span>}
         <p className="text-muted-foreground">{idea.description}</p>
         {reference && <AidtResearchMaterialPreview projectId={projectId} reference={reference} alt="点子配图" />}
-        {reference && <Link className="text-primary underline" href={`/aidt/${encodeURIComponent(projectId)}?${new URLSearchParams({ step: "4", entity: idea.id, tool: "outcome" })}`}>打开点子描述单</Link>}
+        {reference && editableIds.has(idea.id) && !session.archived && <Link className="text-primary underline" href={`/aidt/${encodeURIComponent(projectId)}?${new URLSearchParams({ step: "4", entity: idea.id, tool: "outcome" })}`}>打开当前可编辑描述单</Link>}
       </li>;
     })}</ol> : <p className="text-13 text-muted-foreground">在对话中贡献第一个想法。</p>}
   </section>;

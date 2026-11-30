@@ -42,7 +42,7 @@ export async function loadAidtPrototypeTextSources(input: Input): Promise<AidtPr
     { sessionId: input.selection.brainstormId, includeArchived: true }).find(round => round.stableId === input.selection.brainstormId && !round.legacy) : null;
   const legacy = input.selection.brainstormId ? null : readAidtIdeaHandoff(ideation.content.draft, input.projectId);
   const available = formalRound
-    ? formalRound.ideas.filter(idea => canUseAidtRoundIdeaForPrototype(formalRound, idea.id))
+    ? formalRound.ideas.filter(idea => canUseAidtRoundIdeaForPrototype(formalRound, idea.id, ideation))
     : legacy?.ideas ?? [];
   if ((input.selection.brainstormId && !formalRound) || !input.selection.ideaIds.length
     || !input.selection.ideaIds.every(id => available.some(idea => idea.id === id))) throw new Error("AIDT_PROTOTYPE_SOURCE_UNCONFIRMED");

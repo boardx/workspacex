@@ -1,9 +1,9 @@
 import * as React from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { AIDT_BRAINSTORM_METHODS, AIDT_BRAINSTORM_METHOD_GUIDES, AIDT_GUIDED_BRAINSTORM_METHOD } from "@repo/contracts/aidt-brainstorm";
+import { AIDT_BRAINSTORM_METHODS, AIDT_BRAINSTORM_METHOD_GUIDES, AIDT_BRAINSTORM_PREFIX, AIDT_GUIDED_BRAINSTORM_METHOD, aidtBrainstormRoundCompletionKey, readAidtBrainstorm } from "@repo/contracts/aidt-brainstorm";
 import { AIDT_STEPS } from "@/features/aidt/lib/project-aidt";
-import { AidtBrainstormDirectory } from "@/features/aidt/components/aidt-brainstorm";
+import { AidtBrainstormDirectory, AidtBrainstormOutput } from "@/features/aidt/components/aidt-brainstorm";
 import { AidtEntityCardDirectory } from "@/features/aidt/components/aidt-entity-card";
 import type { AidtSharedStage } from "@/features/aidt/lib/live-aidt-stages";
 import { AidtIdeaDirectory } from "@/features/aidt/components/aidt-idea-directory";
@@ -11,6 +11,7 @@ import { AidtIdeaHandoff } from "@/features/aidt/components/aidt-idea-handoff";
 import { AidtStageOutput } from "@/features/aidt/components/aidt-stage-output";
 import { archiveAidtIdea, createAidtIdea, invalidateAidtIdeaSheets, readAidtIdeaDirectory, readAidtIdeaHandoff } from "@/features/aidt/lib/aidt-idea-handoff";
 import { emptyAidtUiDrafts } from "@/features/aidt/lib/aidt-ui-drafts";
+import { completed, empty, projectId } from "../aidt-round-fixture-independent-qa";
 
 const ids = ["menu", "comparison", "samples"];
 const hmw = { revision: 7, id: "hmw-1", text: "我们如何帮助学生看懂新品口味？" };
@@ -97,6 +98,49 @@ it("defaults to guided ideation while offering the six prior methods and their s
     expect(dialog.getByRole("spinbutton", { name: "希望探索的点子数" })).toHaveValue(5);
     expect(dialog.getByRole("button", { name: "开始头脑风暴" })).toBeEnabled();
   }
+});
+
+it("offers the latest confirmed HMW for new guided rounds even when a historical route is open", async () => {
+  const makeDefinition = (id: string, text: string, revision: number) => ({ stageId: 3, revision, content: { draft: { fields: {
+    ["definitionHmw:" + id]: JSON.stringify({ id, text, confirmed: true, archived: false, cardIds: [], personaIds: [], rationale: "" }),
+  } } } } as AidtSharedStage);
+  const historic = makeDefinition("archived-hmw", "上一轮 HMW？", 3);
+  const current = makeDefinition("current-hmw", "本轮 HMW？", 4);
+  const revisions: (number | "saved" | undefined)[] = [];
+  render(<AidtBrainstormDirectory definition={historic} currentDefinition={current} draft={emptyAidtUiDrafts()[4]!} readOnly={false}
+    href={id => id} onOpen={() => {}} saveDraft={async (_change, revision) => { revisions.push(revision); return true; }} />);
+  fireEvent.click(screen.getByRole("button", { name: "新建卡片" }));
+  const dialog = within(screen.getByRole("dialog", { name: "新建头脑风暴" }));
+  const method = dialog.getByRole("combobox", { name: "发散方法" });
+  const source = dialog.getByRole("combobox", { name: "HMW" });
+  expect(within(source).getByRole("option", { name: "本轮 HMW？" })).toBeInTheDocument();
+  expect(within(source).queryByRole("option", { name: "上一轮 HMW？" })).not.toBeInTheDocument();
+  fireEvent.change(method, { target: { value: "reverse" } });
+  expect(within(source).getByRole("option", { name: "上一轮 HMW？" })).toBeInTheDocument();
+  fireEvent.change(method, { target: { value: AIDT_GUIDED_BRAINSTORM_METHOD } });
+  fireEvent.change(dialog.getByRole("textbox", { name: "场次名称" }), { target: { value: "新一轮" } });
+  fireEvent.change(source, { target: { value: "current-hmw" } });
+  fireEvent.click(dialog.getByRole("button", { name: "开始头脑风暴" }));
+  await waitFor(() => expect(revisions).toEqual([4]));
+});
+
+it("shows the frozen guided description and identifies its separate current editor", () => {
+  const { draft, ids: [winner, , variant], sessionId } = completed(empty(), "a");
+  const sessionKey = AIDT_BRAINSTORM_PREFIX + sessionId;
+  const completionKey = aidtBrainstormRoundCompletionKey(sessionId);
+  const snapshot = JSON.parse(draft.fields[completionKey]!);
+  const fields = { ...draft.fields,
+    [sessionKey]: JSON.stringify({ ...readAidtBrainstorm(draft.fields, sessionId), method: AIDT_GUIDED_BRAINSTORM_METHOD,
+      guided: { phase: "selecting", seedIdeaId: winner, dimension: "C", variants: [{ ideaId: variant, dimension: "C" }] } }),
+    [completionKey]: JSON.stringify({ ...snapshot, method: AIDT_GUIDED_BRAINSTORM_METHOD,
+      sheets: snapshot.sheets.filter((sheet: { id: string }) => sheet.id === winner) }),
+  };
+  const current = { ...draft, fields, ideas: draft.ideas.map(idea => idea.id === winner ? { ...idea, title: "更新后的描述单" } : idea) };
+  render(<AidtBrainstormOutput projectId={projectId} session={readAidtBrainstorm(fields, sessionId)!} draft={current} />);
+  expect(screen.getByRole("heading", { name: /1 份已确认描述单/ })).toBeInTheDocument();
+  expect(screen.getByText("a 比较卡")).toBeInTheDocument();
+  expect(screen.queryByText("更新后的描述单")).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "打开当前可编辑描述单" })).toHaveAttribute("href", `/aidt/${projectId}?step=4&entity=${winner}&tool=outcome`);
 });
 
 describe("AIDT idea directory and handoff", () => {

@@ -13,7 +13,9 @@ import type { AidtStageRepository, StageActor, StageTransaction } from "./ports"
 import { aidtEntityThreadId, aidtSavedEntityTitle, isAidtPrototypeEntityArchived } from "./entity-thread";
 import type { PermissionDecision } from "../../domain/identity/permission-decision";
 import { readAidtDefinitionEvidenceRevision } from "@repo/contracts/aidt-workshop/aidt-definition";
-import { confirmAidtBrainstormCompletion, readAidtBrainstormSelectionForSession, validateAidtGuidedBrainstormTransition } from "@repo/contracts/aidt-workshop/aidt-brainstorm";
+import { confirmAidtBrainstormCompletion, readAidtBrainstormSelectionForSession, readAidtConfirmedBrainstormRounds, validateAidtGuidedBrainstormTransition } from "@repo/contracts/aidt-workshop/aidt-brainstorm";
+import { AIDT_IDEA_CLASSIFICATION_FIELDS } from "@repo/contracts/aidt-workshop/aidt-idea-classification";
+import { readAidtIdeaDirectory, readAidtIdeaHandoff } from "@repo/contracts/aidt-workshop/aidt-idea-handoff";
 function unwrap<T>(value:Guarded<T>,decision:PermissionDecision):T { const out=discloseDecided(value,decision); if(!isDisclosed(out)) throw new AidtStageError("AIDT_STAGE_NOT_FOUND"); return out.payload; }
 /** Stable key for normalized contract values; key order cannot break retry identity. */
 export function stageRequestKey(value:unknown):string {
@@ -22,17 +24,46 @@ export function stageRequestKey(value:unknown):string {
   return JSON.stringify(value);
 }
 
-function guidedSessionsChanged(input: SaveStageInput, current: SharedStageValue | null) {
-  if (input.stageId !== 4) return [];
-  const { fields } = input.content.draft;
-  const prior = current?.content.draft.fields ?? {};
-  const selected = readAidtBrainstormSelection(input.content.draft)?.session.id;
-  return readAidtBrainstorms(fields).filter(session => session.guided && (
-    fields[AIDT_BRAINSTORM_PREFIX + session.id] !== prior[AIDT_BRAINSTORM_PREFIX + session.id]
-    || fields[aidtBrainstormRoundSelectionKey(session.id)] !== prior[aidtBrainstormRoundSelectionKey(session.id)]
-    || fields[aidtBrainstormRoundCompletionKey(session.id)] !== prior[aidtBrainstormRoundCompletionKey(session.id)]
-    || (selected === session.id && fields[AIDT_BRAINSTORM_SELECTION_FIELD] !== prior[AIDT_BRAINSTORM_SELECTION_FIELD])
-  ));
+const ideaHandoffFields = ["ideaHmwSource", "ideaHandoffIds", "ideaSheetIds", AIDT_BRAINSTORM_SELECTION_FIELD,
+  ...Object.values(AIDT_IDEA_CLASSIFICATION_FIELDS)];
+
+function guidedChanges(input: SaveStageInput, current: SharedStageValue | null) {
+  const next = input.content.draft;
+  const prior = current?.content.draft;
+  const { fields } = next;
+  const previousFields = prior?.fields ?? {};
+  const changedKeys = Array.from(new Set([...Object.keys(fields), ...Object.keys(previousFields)]))
+    .filter(key => fields[key] !== previousFields[key]);
+  const handoffChanged = ideaHandoffFields.some(key => changedKeys.includes(key));
+  const currentSelection = readAidtBrainstormSelection(next);
+  const previousSelection = prior && readAidtBrainstormSelection(prior);
+  const handoffOwner = currentSelection?.session.id ?? previousSelection?.session.id;
+  const nextIdeas = new Map(next.ideas.map(idea => [idea.id, idea]));
+  const previousIdeas = new Map(prior?.ideas.map(idea => [idea.id, idea]));
+  const nextArchived = new Set(readAidtIdeaDirectory(next).filter(idea => idea.archived).map(idea => idea.id));
+  const previousArchived = new Set(prior && readAidtIdeaDirectory(prior).filter(idea => idea.archived).map(idea => idea.id));
+  const metadataKeys = new Set<string>();
+  const activity = readAidtBrainstorms(fields).filter(session => {
+    if (!session.guided) return false;
+    const key = AIDT_BRAINSTORM_PREFIX + session.id;
+    const previous = readAidtBrainstorm(previousFields, session.id);
+    const sameSession = previous && (!previous.archived || session.archived)
+      && stageRequestKey({ ...previous, title: session.title, archived: session.archived }) === stageRequestKey(session);
+    if (!sameSession) return true;
+    metadataKeys.add(key);
+    metadataKeys.add(`cardTags:${session.id}`);
+    return changedKeys.includes(aidtBrainstormRoundSelectionKey(session.id))
+      || changedKeys.includes(aidtBrainstormRoundCompletionKey(session.id))
+      || (handoffChanged && handoffOwner === session.id)
+      || session.candidates.some(id => nextArchived.has(id) !== previousArchived.has(id)
+        || stageRequestKey(nextIdeas.get(id)) !== stageRequestKey(previousIdeas.get(id))
+        || changedKeys.some(key => key.startsWith("idea") && key.endsWith(`:${id}`)));
+  });
+  const metadataOnly = Boolean(prior && changedKeys.length && !activity.length
+    && changedKeys.every(key => metadataKeys.has(key))
+    && stageRequestKey({ ...next, fields: previousFields }) === stageRequestKey(prior)
+    && stageRequestKey(input.sourceStageRevisions) === stageRequestKey(current?.sourceStageRevisions));
+  return { activity, metadataOnly, handoffChanged, previousSelection };
 }
 
 function validateGuidedRoundRecords(input: SaveStageInput, current: SharedStageValue | null, id: string) {
@@ -130,7 +161,15 @@ export class AidtStagesService {
       if (command && !canControl) throw new AidtStageError("AIDT_STAGE_READONLY");
       if (!tx.timer || !tx.saveTimer) throw new AidtStageError("AIDT_STAGE_UNAVAILABLE");
       const { timer, nowMs } = await tx.timer(stageId, entityId);
-      const guided = stageId === 4 && saved && readAidtBrainstorm(saved.content.draft.fields, entityId)?.guided;
+      const session = stageId === 4 && saved ? readAidtBrainstorm(saved.content.draft.fields, entityId) : null;
+      const guided = session?.guided;
+      if (session && guided && command && command.action !== "close") {
+        const definition = unwrap(await tx.current(3), decision);
+        if (!isAidtConfirmedHmwSource(definition, session.source)
+          || !saved?.sourceStageRevisions.some(ref => ref.stageId === 3 && ref.revision === session.source.revision)) {
+          throw new AidtStageError("AIDT_STAGE_SOURCE_STALE");
+        }
+      }
       if (guided && command?.action === "start"
         && (guided.phase !== "sketching" || command.durationMs !== AIDT_CRAZY_EIGHTS_DURATION_MS)) {
         throw new AidtStageError("AIDT_STAGE_INVALID");
@@ -213,6 +252,7 @@ export class AidtStagesService {
     const writesReport = (current: SharedStageValue | null) => Boolean(
       report && stageRequestKey(report) !== stageRequestKey(previousReport(current)),
     );
+    let guided: ReturnType<typeof guidedChanges> | undefined;
     return this.access(actor,true,(tx,d)=>runAidtStageSave({
       readReceipt: async () => {
         const receipt = unwrap(await tx.receipt(input.operationId), d);
@@ -226,8 +266,8 @@ export class AidtStagesService {
         return current;
       },
       validatePrerequisites: async current => {
-        const guided = guidedSessionsChanged(input, current);
-        if (!ordered && !guided.length) return;
+        guided = input.stageId === 4 ? guidedChanges(input, current) : undefined;
+        if (guided?.metadataOnly || (!ordered && !guided?.activity.length)) return;
         const candidateReport = report && writesReport(current) ? report : undefined;
         const target = candidateReport ? 7 : input.stageId;
         if (target === 1) return;
@@ -256,7 +296,7 @@ export class AidtStagesService {
           throw new AidtStageError("AIDT_STAGE_SOURCE_STALE");
         }
         const definition = stages[3];
-        if (guided.some(session => !definition || !isAidtConfirmedHmwSource(definition, session.source))) {
+        if (guided?.activity.some(session => !definition || !isAidtConfirmedHmwSource(definition, session.source))) {
           throw new AidtStageError("AIDT_STAGE_SOURCE_STALE");
         }
       },
@@ -311,10 +351,31 @@ export class AidtStagesService {
           }
           if (fields.ideaHmwSource) {
             const hmw = readIdeaHmwSource(fields.ideaHmwSource);
-            if (!hmw || !input.sourceStageRevisions.some(source => source.stageId === 3 && source.revision === hmw.revision)) throw new AidtStageError("AIDT_STAGE_INVALID");
+            const reference = input.sourceStageRevisions.find(source => source.stageId === 3);
+            if (!hmw || !reference) throw new AidtStageError("AIDT_STAGE_INVALID");
             const definition = await getDefinition(hmw.revision);
             const historical = definition.content.draft.fields;
-            if (!isAidtConfirmedHmwSource(definition, hmw) && (historical.definitionHmwId !== hmw.id || historical.hmw?.trim() !== hmw.text)) throw new AidtStageError("AIDT_STAGE_INVALID");
+            const confirmed = isAidtConfirmedHmwSource(definition, hmw);
+            if (!confirmed && (historical.definitionHmwId !== hmw.id || historical.hmw?.trim() !== hmw.text)) throw new AidtStageError("AIDT_STAGE_INVALID");
+            if (reference.revision !== hmw.revision) {
+              // A newer guided round may carry the saved selection, including an unfinished shortlist.
+              const previous = current?.content.draft;
+              if (!guided || !previous || guided.handoffChanged) throw new AidtStageError("AIDT_STAGE_INVALID");
+              const selection = guided.previousSelection;
+              const owner = selection?.session;
+              const validPriorHandoff = owner?.guided
+                ? confirmed && readAidtBrainstormSelectionForSession(previous, owner.id)?.selectedIds[0] === selection?.selectedIds[0]
+                : owner
+                  ? readAidtConfirmedBrainstormRounds(previous, input.projectId, { sessionId: owner.id, includeArchived: true })
+                    .some(round => round.selectedIds[0] === selection?.selectedIds[0])
+                  : Boolean(readAidtIdeaHandoff(previous, input.projectId));
+              if (!validPriorHandoff) throw new AidtStageError("AIDT_STAGE_INVALID");
+              if (!guided.metadataOnly) {
+                const latest = unwrap(await tx.current(3), d);
+                if (latest?.revision !== reference.revision || !sessions.some(session => session.guided && !session.archived
+                  && isAidtConfirmedHmwSource(latest, session.source))) throw new AidtStageError("AIDT_STAGE_INVALID");
+              }
+            }
           }
         }
 

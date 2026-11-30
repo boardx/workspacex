@@ -249,7 +249,7 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
   }, [uiScope, uiGeneration, threadResolutionScope]);
   const checkpointThread = canWrite ? resolvedThread?.scope === threadResolutionScope ? resolvedThread.id : null : thread;
   const checkpointScope: AidtPersonalStageScope | null = authenticated && identity?.currentOrgId && identity.userId && identity.sessionToken ? { orgId: identity.currentOrgId, userId: identity.userId, projectId, sessionToken: identity.sessionToken } : null;
-  const shared = useAidtSharedStages({ enabled: isAidtModuleEnabled(), inheritPreviousStage: search.get("history") !== "1", scope: checkpointScope, lifecycleKey: uiLifecycleKey, stageId: step?.id ?? null, drafts: currentUi.drafts, canWrite, reportEntityId, reportText: currentUi.reports[reportDraftKey]?.text ?? null, onHydrateReport: (markdown) => {
+  const shared = useAidtSharedStages({ enabled: isAidtModuleEnabled(), inheritPreviousStage: search.get("history") !== "1", scope: checkpointScope, lifecycleKey: uiLifecycleKey, stageId: step?.id ?? null, activeIdeaEntityId: step?.id === 4 ? activeEntityId : undefined, drafts: currentUi.drafts, canWrite, reportEntityId, reportText: currentUi.reports[reportDraftKey]?.text ?? null, onHydrateReport: (markdown) => {
     setUi(old => {
       if (latestUiScope.current !== uiScope || uiLifecycle.current.generation !== uiGeneration) return old;
       const base = old.scope === uiScope ? old : freshUi();
@@ -424,8 +424,13 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
   const currentStage = shared.stages[step.id];
   const brainstormFields = step.id === 4 ? currentStage?.content.draft.fields : undefined;
   const activeBrainstorm = brainstormFields && activeEntityId ? readAidtBrainstorm(brainstormFields, activeEntityId) : null;
-  const isBrainstormCandidate = brainstormFields && activeEntityId
-    ? readAidtBrainstorms(brainstormFields).some(session => session.candidates.includes(activeEntityId)) : false;
+  const candidateBrainstorm = brainstormFields && activeEntityId
+    ? readAidtBrainstorms(brainstormFields).find(session => session.candidates.includes(activeEntityId)) : undefined;
+  const workingBrainstorm = activeBrainstorm ?? candidateBrainstorm;
+  const staleGuidedHmw = Boolean(workingBrainstorm?.guided && latestHmwStage && workingBrainstorm.source.revision !== latestHmwStage.revision);
+  const staleGuidedNotice = staleGuidedHmw && <p role="status" className="text-13 text-muted-foreground">
+    第 03 步已更新，本轮仍使用原 HMW。<Link href={directoryHref} className="text-primary underline">返回头脑风暴列表</Link>，可使用新版 HMW 开始一轮。
+  </p>;
   const activeProblem = problemStep && activeEntityId && currentStage
     ? listAidtProblems(currentStage.content.draft).find(item => item.id === activeEntityId && !item.archived) : undefined;
   const entityHeading = activeInterview ? aidtInterviewTitle(activeInterview.code, activeInterview.displayName) : activeProblem?.title ?? projectName;
@@ -513,7 +518,7 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
                 discoveryCardFields={shared.stages[2]?.content.draft.fields} entityHref={entityHref} />
             </>
           : step.id === 4 ? <>
-              <AidtBrainstormDirectory definition={hmwStage} draft={savedDraft ?? draft} readOnly={!canWrite}
+              <AidtBrainstormDirectory definition={hmwStage} currentDefinition={latestHmwStage ?? null} draft={savedDraft ?? draft} readOnly={!canWrite}
                 href={entityHref} onOpen={openCreated} saveDraft={shared.saveDraft} />
               <AidtIdeaDirectory initialSource={ideaHandoff.hmw} sources={hmwStage ? readAidtDefinition(hmwStage.content.draft.fields).hmws.filter(item => item.confirmed && !item.archived && item.text.trim()).map(item => ({ revision: hmwStage.revision, id: item.id, text: item.text })) : []} draft={draft} saved={savedDraft} href={entityHref} onCreated={openCreated} update={update} readOnly={!canWrite} saveDraft={shared.saveDraft} />
             </>
@@ -671,19 +676,21 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
                 target: null,
                 render: (messages, loading, running) => <>
                   <AidtOpenOnNewTurn key={threadResolutionScope} messages={messages} loading={loading} open={() => setWorkspaceToolsOpen(true)} />
+                  {staleGuidedNotice}
                   <AidtBrainstormConversation key={activeBrainstorm.id} projectId={projectId} session={activeBrainstorm} draft={currentStage.content.draft}
                     sessionToken={checkpointScope?.sessionToken} revision={currentStage.revision}
-                    messages={messages} loading={loading} running={running} readOnly={!canWrite} saveDraft={shared.saveDraft}
-                    onConfirmed={activeBrainstorm.guided ? () => setWorkspaceToolsOpen(true) : undefined} nextHref={nextStageHref ?? undefined} />
+                    messages={messages} loading={loading} running={running} readOnly={!canWrite || staleGuidedHmw} saveDraft={shared.saveDraft}
+                    onConfirmed={activeBrainstorm.guided ? () => setWorkspaceToolsOpen(true) : undefined} nextHref={staleGuidedHmw ? undefined : nextStageHref ?? undefined} />
                 </>,
               } : step.id === 4 && activeEntityId ? {
                 target: null,
                 render: (messages, loading, running) => <>
                   <AidtOpenOnNewTurn key={threadResolutionScope} messages={messages} loading={loading} open={() => setWorkspaceToolsOpen(true)} />
+                  {staleGuidedNotice}
                   <AidtIdeaConversation key={activeEntityId} projectId={projectId} entityId={activeEntityId}
-                    draft={currentUi.drafts[4]!} savedDraft={shared.stages[4]?.content.draft} readOnly={!canWrite}
+                    draft={currentUi.drafts[4]!} savedDraft={shared.stages[4]?.content.draft} readOnly={!canWrite || staleGuidedHmw}
                     messages={messages} loading={loading} running={running} update={mutate => updateStage(4, mutate)}
-                    requestSave={requestEntitySave} handoff={isBrainstormCandidate ? undefined : ideaHandoff} onProposalReady={() => setWorkspaceToolsOpen(true)} />
+                    requestSave={requestEntitySave} handoff={candidateBrainstorm ? undefined : ideaHandoff} onProposalReady={() => setWorkspaceToolsOpen(true)} />
                 </>,
               } : problemStep && canWrite && checkpointScope ? { target: null, render: (messages, loading, running) => <AidtProblemChatReview key={threadResolutionScope} projectId={projectId} entityId={activeEntityId} stage={savedProblemStage} sessionToken={checkpointScope.sessionToken} threadId={checkpointThread} messages={messages} loading={loading} running={running} onRefresh={shared.refreshCurrentStage} /> } : activeInterview && shared.read?.phase === "ready" && !isAidtInterviewArchived(currentUi.drafts[2]!.fields, activeInterview.id) ? {
                 target: null, render: (messages, loading, running) => <>

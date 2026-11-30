@@ -33,15 +33,20 @@ export function readAidtPrototypeInputSelection(draft: AidtUiStageDraft): AidtPr
   } catch { return null; }
 }
 
-export function canUseAidtRoundIdeaForPrototype(round: Pick<AidtConfirmedBrainstormRound, "method" | "selectedIds">, ideaId: string) {
-  return round.method !== AIDT_GUIDED_BRAINSTORM_METHOD || (round.selectedIds.length === 1 && round.selectedIds[0] === ideaId);
+export function canUseAidtRoundIdeaForPrototype(
+  round: Pick<AidtConfirmedBrainstormRound, "method" | "selectedIds" | "source">,
+  ideaId: string,
+  stage: Pick<AidtSharedStage, "sourceStageRevisions">,
+) {
+  return round.method !== AIDT_GUIDED_BRAINSTORM_METHOD || (round.selectedIds.length === 1 && round.selectedIds[0] === ideaId
+    && stage.sourceStageRevisions.some(source => source.stageId === 3 && source.revision === round.source.revision));
 }
 
 export function readAidtPrototypeIdeaRounds(stage: AidtSharedStage | undefined) {
   if (stage?.stageId !== 4) return [];
   return readAidtConfirmedBrainstormRounds(stage.content.draft, stage.projectId)
     .filter(round => !round.legacy)
-    .map(round => ({ ...round, ideas: round.ideas.filter(idea => canUseAidtRoundIdeaForPrototype(round, idea.id)) }))
+    .map(round => ({ ...round, ideas: round.ideas.filter(idea => canUseAidtRoundIdeaForPrototype(round, idea.id, stage)) }))
     .filter(round => round.ideas.length > 0);
 }
 
@@ -64,7 +69,7 @@ export function resolveAidtPrototypeInputIdeas(selection: AidtPrototypeInputSele
   if (selection.brainstormId) {
     const round = readAidtConfirmedBrainstormRounds(stage.content.draft, stage.projectId, { sessionId: selection.brainstormId, includeArchived: true })
       .find(value => value.stableId === selection.brainstormId && !value.legacy);
-    if (!round || !selection.ideaIds.every(id => canUseAidtRoundIdeaForPrototype(round, id) && round.ideas.some(idea => idea.id === id))) return [];
+    if (!round || !selection.ideaIds.every(id => canUseAidtRoundIdeaForPrototype(round, id, stage) && round.ideas.some(idea => idea.id === id))) return [];
     return selection.ideaIds.flatMap(id => round.ideas.filter(idea => idea.id === id));
   }
   // Historical prototypes retain their exact previously pinned source. This
