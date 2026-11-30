@@ -21,6 +21,7 @@ const basic = ExecutiveBriefingCandidateInput.parse({
 it.each([
   { packVersion: "0.1.0", version: "1.0.1", machineCompatible: false },
   { packVersion: "0.2.0", version: "1.0.2", machineCompatible: true },
+  { packVersion: "0.3.0", version: "1.0.3", machineCompatible: true },
 ])("executes immutable S020 $version with distinct Chat and workflow outcomes", async ({ packVersion, version, machineCompatible }) => {
   const pack = verifySkillStarterPack(JSON.parse(readFileSync(new URL(
     `../../../../skills/starter-packs/work-executive-briefing/${packVersion}.json`, import.meta.url,
@@ -88,11 +89,60 @@ it.each([
     }
     records.push({ id: testCase.id, exitCode: run.exitCode, output });
   }
-  if (machineCompatible && process.env.WORK_STACK_S020_SCHEMA_EVIDENCE) {
-    writeFileSync(process.env.WORK_STACK_S020_SCHEMA_EVIDENCE, JSON.stringify({
+  const evidencePath = packVersion === "0.3.0" ? process.env.WORK_STACK_S020_BUDGET_EVIDENCE
+    : packVersion === "0.2.0" ? process.env.WORK_STACK_S020_SCHEMA_EVIDENCE : process.env.WORK_STACK_S020_DEV_EVIDENCE;
+  if (evidencePath) {
+    writeFileSync(evidencePath, JSON.stringify({
       stableId: "S020", version: skill.semanticVersion, versionDigest: `sha256:${skillContentDigest(skill)}`,
       scope: "developer subprocess only; no verified source-report reads, product Chat or workflow success",
       independentReview: false, formalGateDecision: null, records,
     }, null, 2) + "\n");
   }
 }, 30_000);
+
+it.each([
+  { id: "lead-character-budget", first: "The source lists queue records for " + "each available group ".repeat(6), bodyMax: 200, blufMaxChars: 80 },
+  { id: "body-budget", first: "The source lists " + "the queue group ".repeat(8), bodyMax: 82, blufMaxChars: 250 },
+])("selects a shorter qualifying lead when the first point fails $id", async ({ first, bodyMax, blufMaxChars }) => {
+  const input = ExecutiveBriefingCandidateInput.parse({
+    ...basic,
+    lengthBudget: { ...basic.lengthBudget, bodyMax, blufMaxChars },
+    items: [
+      { ...basic.items[0]!, claimId: "long", text: first },
+      { ...basic.items[0]!, claimId: "compact", text: "Queue entries exist." },
+      { ...basic.items[0]!, claimId: "excluded", text: "This proves a cause." },
+    ],
+  });
+  const payload = Buffer.from(JSON.stringify(input)).toString("base64");
+  const outcomes = [];
+  for (const packVersion of ["0.2.0", "0.3.0"]) {
+    const pack = verifySkillStarterPack(JSON.parse(readFileSync(new URL(
+      `../../../../skills/starter-packs/work-executive-briefing/${packVersion}.json`, import.meta.url,
+    ), "utf8")), { packId: "work-executive-briefing", packVersion });
+    const [skill] = pack.skills;
+    if (!skill) throw new Error("missing S020 pack");
+    const manifest = skill.files.find(file => file.path === "SKILL.md");
+    const contract = parseYaml(Buffer.from(manifest!.contentBase64, "base64").toString("utf8").split(/^---$/m)[1]!).metadata.work;
+    const compiler = newWorkSkillSchemaValidator();
+    expect(compiler.compile(contract.inputSchema)(input)).toBe(true);
+    const run = await executeScript({
+      inputFiles: skill.files.map(file => ({ name: file.path, contentBase64: file.contentBase64 })),
+      script: [
+        "const fs = require('node:fs'), path = require('node:path');",
+        "const { brief } = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/brief.cjs'));",
+        `const input = JSON.parse(Buffer.from('${payload}', 'base64').toString('utf8'));`,
+        "fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'result.json'), JSON.stringify(brief(input)));",
+      ].join("\n"), timeoutMs: 5_000,
+    });
+    expect(run.exitCode, run.stderr).toBe(0);
+    const file = run.files.find(item => item.name === "result.json")!;
+    const draft = ExecutiveBriefingCandidateOutput.parse(JSON.parse(Buffer.from(file.contentBase64, "base64").toString("utf8")));
+    expect(compiler.compile(contract.outputSchema)(draft)).toBe(true);
+    outcomes.push(draft);
+  }
+  expect(outcomes[0]).toMatchObject({ ok: false, error: { code: "S020_BUDGET_UNSATISFIABLE" } });
+  expect(outcomes[1]).toMatchObject({
+    ok: true, bluf: null, provisionalLead: { refId: "compact" }, keyPoints: [{ refId: "compact" }],
+    caveats: basic.requiredCaveats, stats: { itemsUsed: 1, itemsIn: 3 },
+  });
+});
