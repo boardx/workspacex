@@ -35,6 +35,7 @@ from .harness import build_middleware
 from .native_skill_activity import NativeSkillActivity, SkillActivityError
 from .native_skill_method_index import NativeSkillMethodIndex
 from .native_skill_method_admission import NativeSkillMethodAdmission
+from .native_skill_method_execution import NativeSkillMethodExecution
 from .sandbox_backend import HttpSessionSandbox, SandboxTransportError
 from .skill_packages import package_mount_files
 from .native_tool_identity import verify_native_tool_identities
@@ -94,12 +95,13 @@ class _BoundSkillsMiddleware(SkillsMiddleware):
         # Official by-name override: exactly one SkillsMiddleware in the graph.
         return "SkillsMiddleware"
 
-    def __init__(self, backend, binding: str, activity=None, pinned_skills=(), method_index=None, method_admission=None):
+    def __init__(self, backend, binding: str, activity=None, pinned_skills=(), method_index=None, method_admission=None, method_execution=None):
         super().__init__(backend=backend, sources=["/skills/"])
         self._binding = binding
         self._activity = activity
         self.method_index = method_index
         self.method_admission = method_admission
+        self.method_execution = method_execution
         self._verified_metadata = metadata_from_pins(pinned_skills)
 
     def _validate_binding(self, state):
@@ -225,6 +227,7 @@ def create_native_graph(
     activity = NativeSkillActivity(pinned_skills)
     method_index = NativeSkillMethodIndex(pinned_skills)
     method_admission = NativeSkillMethodAdmission(method_index, binding_guard, method_authority)
+    method_execution = NativeSkillMethodExecution(sandbox, method_admission)
     delegated_inputs = validated_inputs(list(inputs))
     graph = create_deep_agent(
         model=model, tools=tools, system_prompt=system_prompt, backend=backend,
@@ -235,7 +238,7 @@ def create_native_graph(
                     "description": "Text-only reasoning and drafting. No tools, files, skills or code execution.",
                     "runnable": create_agent(model, tools=[], system_prompt="Provide text-only reasoning or drafting. You have no tools, files, skills, or code execution.")},
                    *([file_delegation_subagent(model, sandbox, delegated_inputs, tool_authority, file_authority)] if delegated_inputs else [])],
-        middleware=[_ReportToolOutcomeFailures(), _BoundSkillsMiddleware(backend, binding, activity, pinned_skills, method_index, method_admission), activity, *middleware, *([snapshot] if snapshot is not None else []), NativeSandboxDispatch(sandbox.id, binding_guard=binding_guard), authority_middleware, NativeTaskObservation(), NativeHumanInTheLoop(interrupt_on=interrupt_on)],
+        middleware=[_ReportToolOutcomeFailures(), _BoundSkillsMiddleware(backend, binding, activity, pinned_skills, method_index, method_admission, method_execution), activity, *middleware, *([snapshot] if snapshot is not None else []), NativeSandboxDispatch(sandbox.id, binding_guard=binding_guard), authority_middleware, NativeTaskObservation(), NativeHumanInTheLoop(interrupt_on=interrupt_on)],
         checkpointer=checkpointer, store=store, interrupt_on={},
     )
 
