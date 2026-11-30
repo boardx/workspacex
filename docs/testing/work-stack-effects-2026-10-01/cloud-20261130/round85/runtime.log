@@ -1,0 +1,54 @@
+[stack-admission] load1=0.25 cores=5 perCore=0.05 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx30vstd-68cafea8-db317959cda2 db=wsx_db317959cda2f3681c6c compose=wsx-db317959cda2f3681c6c pg=20633 redis=21633 api=24633 web=25633 sandbox=26633 model=27633 deep-agent=28633 asr=29633 vision=30633 loopback-sandbox=31633 mail=19633
+ Network wsx-db317959cda2f3681c6c_default  Creating
+ Network wsx-db317959cda2f3681c6c_default  Created
+ Container wsx-db317959cda2f3681c6c-minio-1  Creating
+ Container wsx-db317959cda2f3681c6c-redis-1  Creating
+ Container wsx-db317959cda2f3681c6c-postgres-1  Creating
+ Container wsx-db317959cda2f3681c6c-redis-1  Created
+ Container wsx-db317959cda2f3681c6c-minio-1  Created
+ Container wsx-db317959cda2f3681c6c-postgres-1  Created
+ Container wsx-db317959cda2f3681c6c-minio-1  Starting
+ Container wsx-db317959cda2f3681c6c-postgres-1  Starting
+ Container wsx-db317959cda2f3681c6c-redis-1  Starting
+ Container wsx-db317959cda2f3681c6c-minio-1  Started
+ Container wsx-db317959cda2f3681c6c-redis-1  Started
+ Container wsx-db317959cda2f3681c6c-postgres-1  Started
+ Container wsx-db317959cda2f3681c6c-minio-1  Waiting
+ Container wsx-db317959cda2f3681c6c-redis-1  Waiting
+ Container wsx-db317959cda2f3681c6c-postgres-1  Waiting
+ Container wsx-db317959cda2f3681c6c-minio-1  Healthy
+ Container wsx-db317959cda2f3681c6c-redis-1  Healthy
+ Container wsx-db317959cda2f3681c6c-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_db317959cda2f3681c6c capacity=100 current=6 required=32
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"http exception","traceId":"fb89f2d8-053a-4a76-988b-60819535b25a","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:110:17)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"51beec77-234d-4025-ab4c-a25d646b5f08","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:110:17)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"2854cf2b-9cb2-4979-9c93-6c80736cf881","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:110:17)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"56f2c1f6-4735-42c9-b2bd-5ed163811862","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:153:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"eccacf57-855b-4059-8d9b-5acd1cbd00c1","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:110:17)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"910dc860-66e1-48c0-89f2-4f71412e1541","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.trialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:110:17)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+ ✓ tests/files/s188-support-reply-runtime.test.ts (1 test) 42781ms
+   ✓ executes and saves an unsent S188 draft for two verified questions 722ms
+ ✓ tests/work-content/s188-support-reply-development.test.ts (4 tests) 7ms
+ ✓ tests/work-content/s188-versioned-eval.test.ts (4 tests) 8ms
+
+ Test Files  3 passed (3)
+      Tests  9 passed (9)
+   Start at  08:45:19
+   Duration  46.41s (transform 15.09s, setup 19ms, collect 2.22s, tests 42.80s, environment 0ms, prepare 156ms)
+
+[db-isolation] db=wsx_db317959cda2f3681c6c peak_connections=7
+[timing] bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round85/runtime.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：56s
+  清理：1s
+  总计：57s

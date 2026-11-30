@@ -1,0 +1,144 @@
+{
+  "versionId": "skill-version-4558210f-6b9d-4f07-9363-4b47318ea978",
+  "asyncTaskId": "tr_167ebd7b-955d-41a6-8b42-b644321605ee",
+  "scriptDigest": "8b40db87f47ff86187576a4a2cc51f88a6b99671cbe7021b20c576e5fbec30d6",
+  "sha256": "acdc8028b6900abf8c0348f2de8abeb8ad99965446de05df630d75d01507de5e",
+  "draft": {
+    "status": "draft",
+    "source": {
+      "versionId": "5b23e49d-473b-4174-9e77-5714f0c678c6",
+      "sha256": "b5d300653631b29bed266b7ddf68a13a2aacd4152e352a67cad7cb19fe0dc51b"
+    },
+    "channel": "email",
+    "body": "Hello,\n\nThank you for asking about the setup. [To confirm: verified setup steps.]\n\nThank you for asking about progress. [To confirm: current status from the resolution record.]\n\nThank you,\n[Support team]",
+    "asks": [
+      {
+        "askId": "setup",
+        "disposition": "cannot-answer-yet",
+        "reason": "approved-source-missing"
+      },
+      {
+        "askId": "status",
+        "disposition": "cannot-answer-yet",
+        "reason": "approved-source-missing"
+      }
+    ],
+    "factSlots": [
+      {
+        "slotId": "setup",
+        "source": "unfilled"
+      },
+      {
+        "slotId": "status",
+        "source": "unfilled"
+      }
+    ],
+    "commitments": [],
+    "kbLinksUsed": [],
+    "internalNotes": [
+      {
+        "kind": "unfilled-slot",
+        "text": "Find an approved public guide for the setup steps."
+      },
+      {
+        "kind": "unfilled-slot",
+        "text": "Verify the status with the issue owner before replying."
+      }
+    ],
+    "needsHumanReview": true,
+    "sent": false
+  },
+  "denied": {
+    "outsider": 404,
+    "mismatchedQuote": 404,
+    "wrongProject": 404
+  },
+  "readback": {
+    "trialRunId": "tr_167ebd7b-955d-41a6-8b42-b644321605ee",
+    "status": "succeeded",
+    "trialRun": {
+      "trialRunId": "tr_167ebd7b-955d-41a6-8b42-b644321605ee",
+      "versionId": "skill-version-4558210f-6b9d-4f07-9363-4b47318ea978",
+      "input": "{\"compatibility\":\"S188-synthetic-reply-v1\",\"syntheticOnly\":true,\"projectId\":\"p-r82-support-95c0a958-1380-4bda-ade3-cba491ba13dd\",\"source\":{\"versionId\":\"5b23e49d-473b-4174-9e77-5714f0c678c6\",\"sha256\":\"b5d300653631b29bed266b7ddf68a13a2aacd4152e352a67cad7cb19fe0dc51b\"},\"asks\":[{\"askId\":\"setup\",\"kind\":\"product-steps\",\"quote\":\"How do I configure the synthetic workspace?\",\"start\":0,\"end\":43},{\"askId\":\"status\",\"kind\":\"resolution-status\",\"quote\":\"When is the synthetic issue fixed? Internal label CASE-1234.\",\"start\":44,\"end\":104}]}",
+      "output": "",
+      "durationMs": 104,
+      "tokens": 0,
+      "hitDataScope": [],
+      "artifacts": [
+        {
+          "name": "support-draft.json",
+          "mime": "application/octet-stream",
+          "sizeBytes": 935,
+          "objectKey": "skill-trial-runs/tr_167ebd7b-955d-41a6-8b42-b644321605ee/support-draft.json"
+        }
+      ],
+      "attempts": 1
+    },
+    "failure": null
+  },
+  "current": {
+    "status": "read",
+    "receipt": {
+      "trialRunId": "tr_167ebd7b-955d-41a6-8b42-b644321605ee",
+      "versionId": "skill-version-4558210f-6b9d-4f07-9363-4b47318ea978",
+      "sha256": "acdc8028b6900abf8c0348f2de8abeb8ad99965446de05df630d75d01507de5e"
+    },
+    "draft": {
+      "status": "draft",
+      "source": {
+        "versionId": "5b23e49d-473b-4174-9e77-5714f0c678c6",
+        "sha256": "b5d300653631b29bed266b7ddf68a13a2aacd4152e352a67cad7cb19fe0dc51b"
+      },
+      "channel": "email",
+      "body": "Hello,\n\nThank you for asking about the setup. [To confirm: verified setup steps.]\n\nThank you for asking about progress. [To confirm: current status from the resolution record.]\n\nThank you,\n[Support team]",
+      "asks": [
+        {
+          "askId": "setup",
+          "disposition": "cannot-answer-yet",
+          "reason": "approved-source-missing"
+        },
+        {
+          "askId": "status",
+          "disposition": "cannot-answer-yet",
+          "reason": "approved-source-missing"
+        }
+      ],
+      "factSlots": [
+        {
+          "slotId": "setup",
+          "source": "unfilled"
+        },
+        {
+          "slotId": "status",
+          "source": "unfilled"
+        }
+      ],
+      "commitments": [],
+      "kbLinksUsed": [],
+      "internalNotes": [
+        {
+          "kind": "unfilled-slot",
+          "text": "Find an approved public guide for the setup steps."
+        },
+        {
+          "kind": "unfilled-slot",
+          "text": "Verify the status with the issue owner before replying."
+        }
+      ],
+      "needsHumanReview": true,
+      "sent": false
+    }
+  },
+  "staleRead": {
+    "status": "unavailable"
+  },
+  "revoked": {
+    "status": "unavailable"
+  },
+  "historicalAfterRevocation": 200,
+  "stale": {
+    "status": "failed",
+    "artifacts": []
+  },
+  "sandboxCalls": 1
+}
