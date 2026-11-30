@@ -1,0 +1,48 @@
+{
+  "kind": "developer-only-preliminary-skill-assessment",
+  "entity": "S020",
+  "version": "1.0.3",
+  "exactDigest": "sha256:770791254f2d9f9b37c1f8e5297200457aaea861e6a93457de1da106a7a7636a",
+  "developerSuiteDigest": "sha256:aead85db823a83a764a2cdea227f3fd749c61e954b1b5eeee619e06cc7b5268e",
+  "developerInputsDigest": "sha256:bffd7957d59e397b11ee66468dfa9b1265f861f9e032143ad2971fdbc7e78666",
+  "developerGraderVersion": "s020-preliminary-developer-v1",
+  "results": {
+    "results": [
+      {
+        "caseId": "E12b-slice",
+        "outcome": "pass",
+        "reason": null,
+        "durationMs": 57
+      },
+      {
+        "caseId": "E17-slice",
+        "outcome": "pass",
+        "reason": null,
+        "durationMs": 33
+      },
+      {
+        "caseId": "E19-mismatch-slice",
+        "outcome": "pass",
+        "reason": null,
+        "durationMs": 27
+      },
+      {
+        "caseId": "D-budget-fit",
+        "outcome": "pass",
+        "reason": null,
+        "durationMs": 29
+      },
+      {
+        "caseId": "D-preserve-caveat",
+        "outcome": "pass",
+        "reason": null,
+        "durationMs": 32
+      }
+    ],
+    "passed": 5,
+    "total": 5
+  },
+  "independentReview": false,
+  "comparisonPerformed": false,
+  "formalGateDecision": null
+}

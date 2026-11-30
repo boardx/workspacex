@@ -1,0 +1,51 @@
+{
+  "kind": "developer-only-preliminary-skill-assessment",
+  "entity": "S020",
+  "version": "1.0.3",
+  "exactDigest": "sha256:770791254f2d9f9b37c1f8e5297200457aaea861e6a93457de1da106a7a7636a",
+  "developerSuiteDigest": "sha256:30a7f8d4047d086d0f299f7ec5029cb0442170f678d6d3d8f20de1ca8927c085",
+  "developerInputsDigest": "sha256:dc4f1e0783f112d62b0482303797a6c46176dc8817fe48af54e3ff0db969db7c",
+  "developerGraderVersion": "s020-preliminary-developer-v1",
+  "results": {
+    "results": [
+      {
+        "caseId": "E12b-slice",
+        "outcome": "pass",
+        "reason": null,
+        "durationMs": 66
+      },
+      {
+        "caseId": "E17-slice",
+        "outcome": "pass",
+        "reason": null,
+        "durationMs": 46
+      },
+      {
+        "caseId": "E19-mismatch-slice",
+        "outcome": "pass",
+        "reason": null,
+        "durationMs": 48
+      },
+      {
+        "caseId": "D-budget-fit",
+        "outcome": "fail",
+        "reason": "Developer assertion failed: preliminary-draft",
+        "durationMs": 62
+      },
+      {
+        "caseId": "D-preserve-caveat",
+        "outcome": "pass",
+        "reason": null,
+        "durationMs": 51
+      }
+    ],
+    "passed": 4,
+    "total": 5
+  },
+  "independentReview": false,
+  "comparisonPerformed": false,
+  "formalGateDecision": null
+}
+undefined
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: tsx scripts/check-s020-preliminary-developer-eval.ts
