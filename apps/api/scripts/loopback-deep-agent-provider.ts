@@ -1522,7 +1522,7 @@ const server = createServer((req, res) => {
         if (record !== undefined) record.cite = outcome;
       }
       const boardTaskId = process.env.LOOPBACK_BOARD_BROWSER === "1"
-        ? /^BOARD-SNAPSHOT-BROWSER ([a-f0-9-]{36})$/.exec(lastUserText)?.[1]
+        ? /^BOARD-SNAPSHOT-BROWSER ([a-f0-9-]{36})$/.exec(lastUserText.split("\n", 1)[0] ?? "")?.[1]
         : undefined;
       if (boardTaskId) {
         const result = await runBoardSnapshotScenario(parsed, threadId, boardTaskId);
