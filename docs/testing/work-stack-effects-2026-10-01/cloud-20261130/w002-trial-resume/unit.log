@@ -1,0 +1,10 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+ ✓ tests/workflow/w002-trial-composition.test.ts (8 tests) 378ms
+
+ Test Files  1 passed (1)
+      Tests  8 passed (8)
+   Start at  12:27:29
+   Duration  3.08s (transform 1.60s, setup 0ms, collect 2.44s, tests 378ms, environment 0ms, prepare 93ms)
+

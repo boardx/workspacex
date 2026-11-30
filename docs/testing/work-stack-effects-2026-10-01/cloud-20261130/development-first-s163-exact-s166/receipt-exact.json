@@ -1,0 +1,47 @@
+{
+  "subject": "0.2.0",
+  "upstream": "S166/0.2.0",
+  "output": {
+    "scope": "dashboard-design-draft",
+    "intent": "Review synthetic cases",
+    "reviewStatus": "ready-for-review",
+    "requiresHumanReview": true,
+    "widgets": [
+      {
+        "widgetId": "cases",
+        "title": "Weekly cases",
+        "view": "trend",
+        "displayGrain": "week",
+        "expectedUnit": "cases",
+        "metric": {
+          "coordinate": {
+            "metricId": "weekly-cases",
+            "version": "1.0.0"
+          },
+          "versionId": "pinned-s166-0.2.0",
+          "sha256": "e0523e397cabd93ea3cbca134623d581a42aa10dc13c9ed2dab8ccb734b8ad44",
+          "unit": "cases",
+          "grain": "week"
+        },
+        "maxAgeMinutes": 120,
+        "metricReceipt": {
+          "trialRunId": "synthetic-metric-trial",
+          "versionId": "pinned-s166-0.2.0",
+          "sha256": "e0523e397cabd93ea3cbca134623d581a42aa10dc13c9ed2dab8ccb734b8ad44",
+          "evidence": {
+            "sourceId": "catalog-file",
+            "versionId": "catalog-v1",
+            "sha256": "0fabf70e04c0e7a79421797004113ea4cc109f57438511f0b6af5d342a3690b9",
+            "anchor": "fields"
+          },
+          "status": "pending-review",
+          "requiresReview": true
+        },
+        "requiredAccess": "project-read",
+        "blockers": []
+      }
+    ],
+    "projectId": "synthetic-dashboard"
+  },
+  "sha256": "c2dff85de1995e9bd9fec7981d9ef3a7bdd1383f1f66cde3c7b08356cdfa57bc"
+}

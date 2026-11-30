@@ -1,19 +1,19 @@
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
-  BoundDashboardDesignInput, DashboardDesignSourceRequest, DashboardMetricFieldCatalog,
+  BoundDashboardDesignInput, DashboardDesignSourceRequest,
 } from "@repo/contracts/dashboard-design-candidate";
 import { MetricDefinitionCandidateInput, MetricDefinitionCandidateOutput } from "@repo/contracts/metric-definition-candidate";
 import type { z } from "zod";
-import { computeContentHash, versionContentHash } from "../../domain/artifact/content-hash";
 import type { OrgId } from "../../domain/org-id";
 import { workSkillSourceContentDigest } from "../../domain/skill/work-skill-content-digest";
 import type { AgentRunStore, PinnedSkillContent } from "../agent-run/ports";
 import type { ObjectStore } from "../artifact/ports";
 import type { CurrentProjectSourceBytes } from "../work-content/project-source-reader";
+import { isExactMetricDefinitionSourceCandidate, prepareMetricDefinitionTrial } from "./prepare-metric-definition-trial";
 import type { SkillTrialRunStore } from "./trial-run-async-ports";
 
-const metricDigest = "46d65512047fdb758f64cc942c1ce3b58d4541f553e05e1b1d3065c6c667e379";
+const legacyMetricDigest = "46d65512047fdb758f64cc942c1ce3b58d4541f553e05e1b1d3065c6c667e379";
 const dashboardDigest = "40882417bec3d9e83e4ed873fcb3eb32c9ac7fca189173df98554926bc4ac236";
 type MetricInput = z.infer<typeof MetricDefinitionCandidateInput>;
 
@@ -50,6 +50,23 @@ function expectedUnit({ fields, calculation }: MetricInput): string | null {
   return units[0] ?? null;
 }
 
+async function readMetricInput(
+  sources: CurrentProjectSourceBytes,
+  actor: { orgId: OrgId; userId: string },
+  skill: PinnedSkillContent,
+  sampleInput: string,
+): Promise<MetricInput | null> {
+  if (isExactMetricDefinitionSourceCandidate(skill)) return prepareMetricDefinitionTrial(sources, actor, sampleInput);
+  if (!matches(skill, "metric-definition", legacyMetricDigest)) return null;
+  const legacy = MetricDefinitionCandidateInput.parse(JSON.parse(sampleInput));
+  const { scope, evidence, intent, coordinate, calculation, window, ownerRef } = legacy;
+  const current = await prepareMetricDefinitionTrial(sources, actor, JSON.stringify({
+    compatibility: "S166-project-field-catalog-v1", projectId: scope.projectId,
+    source: { versionId: evidence.versionId, sha256: evidence.sha256 }, intent, coordinate, calculation, window, ownerRef,
+  }));
+  return isDeepStrictEqual(current, legacy) ? current : null;
+}
+
 export async function prepareDashboardDesignTrial(
   deps: {
     sources: CurrentProjectSourceBytes;
@@ -70,7 +87,7 @@ export async function prepareDashboardDesignTrial(
       if (!row || row.id !== trialRunId || row.actorId !== actor.userId || row.versionId !== versionId ||
           row.status !== "succeeded" || row.artifacts.length !== 1) throw Error("Metric receipt unavailable");
       const [skill] = await deps.runs.readPinnedSkills(actor.orgId, [versionId]);
-      if (!skill || skill.versionId !== versionId || !matches(skill, "metric-definition", metricDigest)) throw Error("Metric version mismatch");
+      if (!skill || skill.versionId !== versionId) throw Error("Metric version mismatch");
       const [artifact] = row.artifacts;
       const name = "metric-definition-draft.json";
       if (artifact?.name !== name || artifact.objectKey !== `skill-trial-runs/${trialRunId}/${name}`) throw Error("Metric artifact mismatch");
@@ -79,7 +96,8 @@ export async function prepareDashboardDesignTrial(
           createHash("sha256").update(bytes).digest("hex") !== sha256) throw Error("Metric receipt bytes mismatch");
       const decode = (data: Uint8Array) => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(data)) as unknown;
       const report = MetricDefinitionCandidateOutput.parse(decode(bytes));
-      const input = MetricDefinitionCandidateInput.parse(JSON.parse(row.sampleInput));
+      const input = await readMetricInput(deps.sources, actor, skill, row.sampleInput);
+      if (!input || input.scope.projectId !== projectId) throw Error("Metric source mismatch");
       const { scope, coordinate, evidence, calculation, window, ownerRef } = input;
       const { definition } = report;
       if (scope.projectId !== projectId || !isDeepStrictEqual(
@@ -88,19 +106,6 @@ export async function prepareDashboardDesignTrial(
           calculation: definition.calculation, window: definition.window, ownerRef: definition.ownerRef },
       )) throw Error("Metric project or definition mismatch");
 
-      const upstream = await deps.sources.readCurrentBytes(actor.orgId, actor.userId, projectId, {
-        versionId: evidence.versionId, expectedSha256: evidence.sha256,
-      });
-      const { metadata } = upstream;
-      if (upstream.bytes.length > 262144 || upstream.bytes.length !== metadata.sizeBytes ||
-          metadata.versionId !== evidence.versionId || metadata.artifactId !== evidence.sourceId ||
-          metadata.contentHash !== evidence.sha256 || versionContentHash([computeContentHash(upstream.bytes)]) !== evidence.sha256) {
-        throw Error("Metric source mismatch");
-      }
-      const catalog = DashboardMetricFieldCatalog.parse(decode(upstream.bytes));
-      if (catalog.anchor !== evidence.anchor || !isDeepStrictEqual(catalog.scope, scope) || !isDeepStrictEqual(catalog.fields, input.fields)) {
-        throw Error("Metric source declarations incomplete");
-      }
       const unit = expectedUnit(input);
       if (unit !== definition.outputUnit || report.status !== (unit === null || ownerRef === null ? "needs-input" : "pending-review")) {
         throw Error("Metric interpretation mismatch");

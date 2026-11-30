@@ -6,6 +6,8 @@ import { workSkillSourceContentDigest } from "../../domain/skill/work-skill-cont
 import type { PinnedSkillContent } from "../agent-run/ports";
 import type { CurrentProjectSourceBytes } from "../work-content/project-source-reader";
 
+import { resolveSyntheticTrialActor, type SyntheticTrialProject } from "./synthetic-trial-project";
+
 const candidateDigest = "b0a38eb78c00bf463759be5c76190ceeaf47974e1d60bd6cdffa27294b6a834f";
 const ref = MatterIntakeCandidateInput.shape.request.shape.requestSource.extend({
   artifactId: z.string().min(1).max(80),
@@ -84,4 +86,27 @@ export async function prepareSyntheticMatterIntakeTrial(
   } catch {
     return null;
   }
+}
+
+export async function prepareMatterIntakeTrial(
+  projectPolicy: SyntheticTrialProject | undefined,
+  sources: CurrentProjectSourceBytes,
+  actor: { orgId: OrgId; userId: string },
+  sampleInput: string,
+) {
+  const trusted = await resolveSyntheticTrialActor(projectPolicy, actor);
+  return trusted ? await prepareSyntheticMatterIntakeTrial(sources, trusted, sampleInput) : null;
+}
+
+export function matterIntakeTrialScript(input: z.infer<typeof MatterIntakeCandidateInput>): string {
+  const payload = Buffer.from(JSON.stringify(input)).toString("base64");
+  return [
+    "```run_script",
+    "const fs = require('node:fs'), path = require('node:path');",
+    "const { prepareIntake } = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/intake.cjs'));",
+    `const input = JSON.parse(Buffer.from('${payload}', 'base64').toString('utf8'));`,
+    "fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'matter-intake-draft.json'), JSON.stringify(prepareIntake(input)));",
+    "console.log('Matter intake draft saved for human review.');",
+    "```",
+  ].join("\n");
 }

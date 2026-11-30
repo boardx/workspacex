@@ -6,6 +6,8 @@ import { workSkillSourceContentDigest } from "../../domain/skill/work-skill-cont
 import type { PinnedSkillContent } from "../agent-run/ports";
 import type { CurrentProjectSourceBytes } from "../work-content/project-source-reader";
 
+import { resolveSyntheticTrialActor, type SyntheticTrialProject } from "./synthetic-trial-project";
+
 const candidateDigest = "651fc15c5174bbf38ec05cbb8a283c9517ac382d6efd401d3e7ff6a330f66e78";
 const ref = VendorAgreementReviewCandidateInput.shape.agreement.shape.source.extend({
   artifactId: z.string().min(1).max(80),
@@ -67,4 +69,27 @@ export async function prepareSyntheticVendorAgreementReviewTrial(
   } catch {
     return null;
   }
+}
+
+export async function prepareVendorAgreementReviewTrial(
+  projectPolicy: SyntheticTrialProject | undefined,
+  sources: CurrentProjectSourceBytes,
+  actor: { orgId: OrgId; userId: string },
+  sampleInput: string,
+) {
+  const trusted = await resolveSyntheticTrialActor(projectPolicy, actor);
+  return trusted ? await prepareSyntheticVendorAgreementReviewTrial(sources, trusted, sampleInput) : null;
+}
+
+export function vendorAgreementReviewTrialScript(input: z.infer<typeof VendorAgreementReviewCandidateInput>): string {
+  const payload = Buffer.from(JSON.stringify(input)).toString("base64");
+  return [
+    "```run_script",
+    "const fs = require('node:fs'), path = require('node:path');",
+    "const { triage } = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/triage.cjs'));",
+    `const input = JSON.parse(Buffer.from('${payload}', 'base64').toString('utf8'));`,
+    "fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'vendor-agreement-draft.json'), JSON.stringify(triage(input)));",
+    "console.log('Vendor agreement triage saved for human review.');",
+    "```",
+  ].join("\n");
 }

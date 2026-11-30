@@ -1,0 +1,43 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+ ❯ tests/work-content/s105-vendor-agreement-source-binding.test.ts (0 test)
+ ✓ tests/work-content/s114-matter-intake-source-binding.test.ts (7 tests) 942ms
+   ✓ rejects a submission without synthetic authority and accepts a matching server-selected scope 806ms
+ ✓ tests/work-content/s103-contract-review-source-binding.test.ts (7 tests) 273ms
+ ✓ tests/work-content/s104-nda-review-source-binding.test.ts (7 tests) 454ms
+   ✓ rejects a submission without synthetic authority and accepts a matching server-selected scope 377ms
+ ✓ tests/work-content/s102-data-pack-source-binding.test.ts (7 tests) 348ms
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/work-content/s105-vendor-agreement-source-binding.test.ts [ tests/work-content/s105-vendor-agreement-source-binding.test.ts ]
+Error: Transform failed with 1 error:
+/workspace/workspacex/apps/api/tests/work-content/s105-vendor-agreement-source-binding.test.ts:53:6: ERROR: The symbol "pinnedCandidate" has already been declared
+  Plugin: vite:esbuild
+  File: /workspace/workspacex/apps/api/tests/work-content/s105-vendor-agreement-source-binding.test.ts:53:6
+
+  The symbol "pinnedCandidate" has already been declared
+  51 |  };
+  52 |
+  53 |  const pinnedCandidate = () => {
+     |        ^
+  54 |    const candidate = pinnedCandidate();
+  55 |    return candidate;
+
+ ❯ failureErrorWithLog ../../node_modules/.pnpm/esbuild@0.21.5/node_modules/esbuild/lib/main.js:1472:15
+ ❯ ../../node_modules/.pnpm/esbuild@0.21.5/node_modules/esbuild/lib/main.js:755:50
+ ❯ responseCallbacks.<computed> ../../node_modules/.pnpm/esbuild@0.21.5/node_modules/esbuild/lib/main.js:622:9
+ ❯ handleIncomingPacket ../../node_modules/.pnpm/esbuild@0.21.5/node_modules/esbuild/lib/main.js:677:12
+ ❯ Socket.readFromStdout ../../node_modules/.pnpm/esbuild@0.21.5/node_modules/esbuild/lib/main.js:600:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed | 4 passed (5)
+      Tests  28 passed (28)
+   Start at  12:27:22
+   Duration  8.50s (transform 2.37s, setup 0ms, collect 5.10s, tests 2.02s, environment 1ms, prepare 287ms)
+
+undefined
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: vitest run --config /tmp/wsx-s086-vitest-CCBEJF.mjs tests/work-content/s105-vendor-agreement-source-binding.test.ts tests/work-content/s114-matter-intake-source-binding.test.ts tests/work-content/s104-nda-review-source-binding.test.ts tests/work-content/s103-contract-review-source-binding.test.ts tests/work-content/s102-data-pack-source-binding.test.ts

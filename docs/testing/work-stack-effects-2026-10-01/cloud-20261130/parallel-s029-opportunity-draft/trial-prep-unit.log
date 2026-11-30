@@ -1,0 +1,10 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+ ✓ tests/work-content/s029-opportunity-draft-trial-preparation.test.ts (4 tests) 74ms
+
+ Test Files  1 passed (1)
+      Tests  4 passed (4)
+   Start at  12:27:41
+   Duration  3.97s (transform 2.24s, setup 0ms, collect 3.59s, tests 74ms, environment 0ms, prepare 81ms)
+

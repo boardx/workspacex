@@ -1,3 +1,5 @@
+import { isExactVendorAgreementReviewCandidate, prepareVendorAgreementReviewTrial } from "../../application/skill/prepare-vendor-agreement-review-trial";
+import { isExactMatterIntakeCandidate, prepareMatterIntakeTrial } from "../../application/skill/prepare-matter-intake-trial";
 import { isExactKnowledgeCaptureCandidate, prepareSyntheticKnowledgeCaptureTrial } from "../../application/skill/prepare-knowledge-capture-trial";
 import { isExactNdaReviewCandidate, prepareNdaReviewTrial } from "../../application/skill/prepare-nda-review-trial";
 import { isExactContractReviewCandidate, prepareContractReviewTrial } from "../../application/skill/prepare-contract-review-trial";
@@ -127,6 +129,14 @@ export class SkillTrialRunController {
       const orgId = toOrgId(principal.orgId);
       if (await this.identities.findOrgMembership(principal.userId, orgId)) {
         const [skill] = await this.runs.readPinnedSkills(orgId, [versionId]);
+        if (skill && isExactVendorAgreementReviewCandidate(skill) &&
+            !await prepareVendorAgreementReviewTrial(this.syntheticTrialProject, this.projectSources, { orgId, userId: principal.userId }, sampleInput)) {
+          throw new NotFoundException();
+        }
+        if (skill && isExactMatterIntakeCandidate(skill) &&
+            !await prepareMatterIntakeTrial(this.syntheticTrialProject, this.projectSources, { orgId, userId: principal.userId }, sampleInput)) {
+          throw new NotFoundException();
+        }
         if (skill && isExactNdaReviewCandidate(skill) &&
             !await prepareNdaReviewTrial(this.syntheticTrialProject, this.projectSources, { orgId, userId: principal.userId }, sampleInput)) {
           throw new NotFoundException();

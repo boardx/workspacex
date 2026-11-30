@@ -27,6 +27,13 @@ const NotesRequest = z.object({ requestId: z.string().uuid(), notes: MeetingNote
 const GatesRequest = z.object({ requestId: z.string().uuid(), notesTrialId: TaskGatesDraftReadInput.shape.trialRunId }).strict();
 const digest = (bytes: string | Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 const unavailable = () => new Error("W002_TRIAL_COMPOSITION_UNAVAILABLE");
+function persistedJson(json: string): unknown {
+  try {
+    return JSON.parse(json);
+  } catch {
+    throw unavailable();
+  }
+}
 
 /** Internal composition of two existing background trials. The scope is obtained
  * from a trusted caller and supplies the authorized exact versions, never from a
@@ -49,9 +56,8 @@ export function w002TrialComposition(deps: Dependencies, scope: Scope) {
   }
 
   async function savedReceipt(id: string, versionId: string, name: string) {
-    const row = await deps.store.findForActor({ ...owner, id });
-    if (row?.id !== id || row.actorId !== userId || row.versionId !== versionId ||
-        row.status !== "succeeded" || row.artifacts.length !== 1) throw unavailable();
+    const row = await readStage(id, versionId);
+    if (row.status !== "succeeded" || row.artifacts.length !== 1) throw unavailable();
     const artifact = row.artifacts[0]!;
     if (artifact.name !== name || artifact.objectKey !== `skill-trial-runs/${id}/${name}` ||
         artifact.sizeBytes < 1 || artifact.sizeBytes > 262144) throw unavailable();
@@ -60,9 +66,17 @@ export function w002TrialComposition(deps: Dependencies, scope: Scope) {
     return { row, receipt: TaskGatesDraftReadInput.parse({ trialRunId: id, versionId, expectedSha256: digest(bytes) }) };
   }
 
-  async function enqueue(kind: "notes" | "gates", requestId: string, versionId: string, input: object) {
+  function runIdFor(kind: "notes" | "gates", requestKey: string) {
+    return `tr_w002_${digest(JSON.stringify([orgId, userId, projectId, kind, requestKey]))}`;
+  }
+
+  function compositionKey(requestId: string) {
+    return `composition/${digest(JSON.stringify([requestId, notesVersionId, gatesVersionId]))}`;
+  }
+
+  async function enqueue(kind: "notes" | "gates", requestKey: string, versionId: string, input: object) {
     const sampleInput = JSON.stringify(input);
-    const id = `tr_w002_${digest(JSON.stringify([orgId, userId, projectId, kind, requestId]))}`;
+    const id = runIdFor(kind, requestKey);
     const replay = async () => {
       const row = await deps.store.findForActor({ ...owner, id });
       if (!row) return null;
@@ -93,40 +107,99 @@ export function w002TrialComposition(deps: Dependencies, scope: Scope) {
     if (!await deps.identities.findOrgMembership(userId, orgId)) throw unavailable();
   }
 
-  return {
-    async submitNotes(raw: unknown) {
-      const request = NotesRequest.safeParse(raw);
-      if (!request.success || request.data.notes.projectId !== projectId) throw unavailable();
-      await requireMember();
-      const versionId = await requirePackage("notes");
-      const notes = request.data.notes;
-      if (!await prepareMeetingNotesTrial(deps.sources, actor, JSON.stringify(notes))) throw unavailable();
-      return enqueue("notes", request.data.requestId, versionId, notes);
-    },
+  async function checkNotes(input: unknown) {
+    const notes = MeetingNotesTrialRequest.safeParse(input);
+    if (!notes.success || notes.data.projectId !== projectId ||
+        !await prepareMeetingNotesTrial(deps.sources, actor, JSON.stringify(notes.data))) throw unavailable();
+    return notes.data;
+  }
 
-    async submitGates(raw: unknown) {
-      const request = GatesRequest.safeParse(raw);
-      if (!request.success) throw unavailable();
-      await requireMember();
-      const notesVersion = await requirePackage("notes");
-      const versionId = await requirePackage("gates");
-      const { receipt: meetingReceipt } = await savedReceipt(request.data.notesTrialId, notesVersion, notesFile);
-      const input = { compatibility: "S017-s006-draft-v1", projectId, meetingReceipt };
-      if (!await prepareTaskGatesSourceTrial(deps, actor, JSON.stringify(input))) throw unavailable();
-      const queued = await enqueue("gates", request.data.requestId, versionId, input);
-      return { ...queued, meetingReceipt };
-    },
+  async function submitNotes(raw: unknown) {
+    const request = NotesRequest.safeParse(raw);
+    if (!request.success) throw unavailable();
+    await requireMember();
+    const versionId = await requirePackage("notes");
+    const notes = await checkNotes(request.data.notes);
+    return enqueue("notes", request.data.requestId, versionId, notes);
+  }
 
-    async readGates(trialRunId: string) {
-      await requireMember();
-      await requirePackage("notes");
-      const versionId = await requirePackage("gates");
-      const { row, receipt } = await savedReceipt(TaskGatesDraftReadInput.shape.trialRunId.parse(trialRunId), versionId, gatesFile);
-      const request = TaskGatesSourceRequest.safeParse(JSON.parse(row.sampleInput));
-      if (!request.success || request.data.projectId !== projectId || request.data.meetingReceipt.versionId !== notesVersionId) throw unavailable();
-      const result = await readCurrentTaskGatesDraft(deps, actor, receipt);
-      if (!result) throw unavailable();
-      return result;
-    },
-  };
+  async function queueGates(requestKey: string, notesTrialId: string) {
+    const notesVersion = await requirePackage("notes");
+    const versionId = await requirePackage("gates");
+    const { receipt: meetingReceipt } = await savedReceipt(notesTrialId, notesVersion, notesFile);
+    const input = { compatibility: "S017-s006-draft-v1", projectId, meetingReceipt };
+    if (!await prepareTaskGatesSourceTrial(deps, actor, JSON.stringify(input))) throw unavailable();
+    const queued = await enqueue("gates", requestKey, versionId, input);
+    return { ...queued, meetingReceipt };
+  }
+
+  async function submitGates(raw: unknown) {
+    const request = GatesRequest.safeParse(raw);
+    if (!request.success) throw unavailable();
+    await requireMember();
+    return queueGates(request.data.requestId, request.data.notesTrialId);
+  }
+
+  async function readGates(trialRunId: string) {
+    await requireMember();
+    await requirePackage("notes");
+    const versionId = await requirePackage("gates");
+    const { row, receipt } = await savedReceipt(TaskGatesDraftReadInput.shape.trialRunId.parse(trialRunId), versionId, gatesFile);
+    const request = TaskGatesSourceRequest.safeParse(persistedJson(row.sampleInput));
+    if (!request.success || request.data.projectId !== projectId || request.data.meetingReceipt.versionId !== notesVersionId) throw unavailable();
+    const result = await readCurrentTaskGatesDraft(deps, actor, receipt);
+    if (!result) throw unavailable();
+    return result;
+  }
+
+  async function readStage(trialRunId: string, versionId: string) {
+    const row = await deps.store.findForActor({ ...owner, id: trialRunId });
+    if (row?.id !== trialRunId || row.actorId !== userId || row.versionId !== versionId) throw unavailable();
+    return row;
+  }
+
+  async function begin(raw: unknown) {
+    const request = NotesRequest.safeParse(raw);
+    if (!request.success) throw unavailable();
+    await requireMember();
+    const versionId = await requirePackage("notes");
+    await requirePackage("gates");
+    const notes = await checkNotes(request.data.notes);
+    const requestId = request.data.requestId;
+    const { trialRunId: notesTrialId } = await enqueue("notes", compositionKey(requestId), versionId, notes);
+    return { requestId, notesTrialId };
+  }
+
+  /** Advance only on an explicit internal resume. Existing actor-owned rows are
+   * the durable state; no in-memory runner, polling loop or external effects.
+   */
+  async function resume(rawCheckpoint: unknown) {
+    const checkpoint = GatesRequest.safeParse(rawCheckpoint);
+    if (!checkpoint.success) throw unavailable();
+    const { requestId, notesTrialId } = checkpoint.data;
+    const requestKey = compositionKey(requestId);
+    if (notesTrialId !== runIdFor("notes", requestKey)) throw unavailable();
+
+    await requireMember();
+    const notesVersion = await requirePackage("notes");
+    await requirePackage("gates");
+    const notes = await readStage(notesTrialId, notesVersion);
+    await checkNotes(persistedJson(notes.sampleInput));
+    if (notes.status !== "succeeded") {
+      if (notes.status === "queued") deps.executor.kick(orgId);
+      return { status: notes.status, stage: "notes" as const, trialRunId: notesTrialId };
+    }
+
+    const gates = await queueGates(requestKey, notesTrialId);
+    const downstream = await readStage(gates.trialRunId, gates.versionId);
+    if (downstream.status !== "succeeded") {
+      return { status: downstream.status, stage: "gates" as const, trialRunId: gates.trialRunId };
+    }
+    return {
+      status: "pending-human-review" as const, stage: "gates" as const, trialRunId: gates.trialRunId,
+      result: await readGates(gates.trialRunId),
+    };
+  }
+
+  return { submitNotes, submitGates, readGates, begin, resume };
 }

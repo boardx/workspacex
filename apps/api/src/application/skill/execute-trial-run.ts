@@ -1,3 +1,5 @@
+import { isExactVendorAgreementReviewCandidate, prepareVendorAgreementReviewTrial, vendorAgreementReviewTrialScript } from "./prepare-vendor-agreement-review-trial";
+import { isExactMatterIntakeCandidate, matterIntakeTrialScript, prepareMatterIntakeTrial } from "./prepare-matter-intake-trial";
 import { isExactKnowledgeCaptureCandidate, knowledgeCaptureTrialScript, matchesKnowledgeCaptureDraft, prepareSyntheticKnowledgeCaptureTrial } from "./prepare-knowledge-capture-trial";
 import { isExactNdaReviewCandidate, ndaReviewTrialScript, prepareNdaReviewTrial } from "./prepare-nda-review-trial";
 import { contractReviewTrialScript, isExactContractReviewCandidate, prepareContractReviewTrial } from "./prepare-contract-review-trial";
@@ -245,11 +247,13 @@ async function runOnce(
   const operatingForecastCandidate = isExactOperatingForecastSourceCandidate(skill);
   const treasuryReserveCandidate = isExactTreasuryReserveSourceCandidate(skill);
   const boardFinanceCandidate = isExactBoardFinanceReadinessSourceCandidate(skill);
+  const vendorAgreementCandidate = isExactVendorAgreementReviewCandidate(skill);
+  const matterIntakeCandidate = isExactMatterIntakeCandidate(skill);
   const ndaReviewCandidate = isExactNdaReviewCandidate(skill);
   const contractReviewCandidate = isExactContractReviewCandidate(skill);
   const dataPackCandidate = isExactDataPackBuilderCandidate(skill);
   const datasetCleanupCandidate = isExactDatasetCleanupSourceCandidate(skill);
-  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || knowledgeCaptureCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate;
+  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || knowledgeCaptureCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate;
   const actor = { orgId, userId: run.actorId };
   let auditEvidenceInput: Awaited<ReturnType<typeof prepareAuditEvidenceTrial>> = null;
   let captureInput: Awaited<ReturnType<typeof prepareSyntheticKnowledgeCaptureTrial>> = null;
@@ -356,6 +360,14 @@ async function runOnce(
     if (sources && ndaReviewCandidate) {
       const input = await prepareNdaReviewTrial(deps.syntheticTrialProject, sources, actor, run.sampleInput);
       if (input) return ndaReviewTrialScript(input);
+    }
+    if (sources && vendorAgreementCandidate) {
+      const input = await prepareVendorAgreementReviewTrial(deps.syntheticTrialProject, sources, actor, run.sampleInput);
+      if (input) return vendorAgreementReviewTrialScript(input);
+    }
+    if (sources && matterIntakeCandidate) {
+      const input = await prepareMatterIntakeTrial(deps.syntheticTrialProject, sources, actor, run.sampleInput);
+      if (input) return matterIntakeTrialScript(input);
     }
     throw new TerminalFailure("DEPENDENCY_UNAVAILABLE", "Project evidence unavailable or stale", 0);
   };

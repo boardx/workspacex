@@ -153,3 +153,82 @@ it("recovers an equivalent concurrent submission after the store unique-key race
   expect(f.rows.size).toBe(1);
   expect(f.kick).toHaveBeenCalledTimes(2);
 });
+
+it("reopens durable state with a new coordinator and creates one successor after the exact producer finishes", async () => {
+  const f = fixture();
+  const open = () => w002TrialComposition(f.deps, scope);
+  const checkpoint = await open().begin(notesRequest);
+  expect(await open().begin(notesRequest)).toEqual(checkpoint);
+  expect(await open().resume(checkpoint)).toEqual({
+    status: "queued", stage: "notes", trialRunId: checkpoint.notesTrialId,
+  });
+  const noteRow = f.rows.get(checkpoint.notesTrialId)!;
+  f.rows.set(noteRow.id, { ...noteRow, status: "running" });
+  expect(await open().resume(checkpoint)).toEqual({
+    status: "running", stage: "notes", trialRunId: checkpoint.notesTrialId,
+  });
+  expect(f.rows.size).toBe(1);
+
+  const parsedNotes = extract({ materialKind: "notes", source, text });
+  f.complete(checkpoint.notesTrialId, "meeting-notes-draft.json", parsedNotes);
+  const queued = await open().resume(checkpoint);
+  expect(queued).toMatchObject({ status: "queued", stage: "gates" });
+  expect(await open().resume(checkpoint)).toEqual(queued);
+  expect(f.rows.size).toBe(2);
+
+  const gateRow = f.rows.get(queued.trialRunId)!;
+  const { meetingReceipt } = JSON.parse(gateRow.sampleInput);
+  f.complete(gateRow.id, "task-gates-draft.json", prepare({ meetingReceipt, notes: parsedNotes }));
+  const reopened = await open().resume(checkpoint);
+  expect(reopened).toMatchObject({
+    status: "pending-human-review", stage: "gates", trialRunId: gateRow.id,
+    result: { status: "read", draft: { meetingReceipt, status: "pending-human-review" } },
+  });
+  expect(await open().resume(checkpoint)).toEqual(reopened);
+  expect(f.enqueue).toHaveBeenCalledTimes(2);
+});
+
+it("refuses modified checkpoints, changed exact pins, missing membership or stale source on reopen", async () => {
+  const f = fixture();
+  const chain = w002TrialComposition(f.deps, scope);
+  const checkpoint = await chain.begin(notesRequest);
+  const alternate = { ...scope, gatesVersionId: "new-gates-version", authorizedVersionIds: [notesVersionId, "new-gates-version"] };
+  await expect(w002TrialComposition(f.deps, alternate).resume(checkpoint)).rejects.toThrow("W002_TRIAL_COMPOSITION_UNAVAILABLE");
+  for (const raw of [
+    { ...checkpoint, notesTrialId: "other-row" },
+    { ...checkpoint, requestId: gatesRequest.requestId },
+    { ...checkpoint, gatesVersionId },
+  ]) {
+    await expect(chain.resume(raw)).rejects.toThrow("W002_TRIAL_COMPOSITION_UNAVAILABLE");
+  }
+  f.membership.mockResolvedValueOnce(null);
+  await expect(chain.resume(checkpoint)).rejects.toThrow("W002_TRIAL_COMPOSITION_UNAVAILABLE");
+  f.readCurrentBytes.mockRejectedValueOnce(new Error("source stale"));
+  await expect(chain.resume(checkpoint)).rejects.toThrow("W002_TRIAL_COMPOSITION_UNAVAILABLE");
+  expect(f.enqueue).toHaveBeenCalledOnce();
+});
+
+it("does not retry failed stages or place a successor after producer failure", async () => {
+  const f = fixture();
+  const chain = w002TrialComposition(f.deps, scope);
+  const checkpoint = await chain.begin(notesRequest);
+  const noteRow = f.rows.get(checkpoint.notesTrialId)!;
+  f.rows.set(noteRow.id, { ...noteRow, status: "failed" });
+  expect(await chain.resume(checkpoint)).toEqual({
+    status: "failed", stage: "notes", trialRunId: noteRow.id,
+  });
+  expect(f.rows.size).toBe(1);
+
+  const downstream = fixture();
+  const otherChain = w002TrialComposition(downstream.deps, scope);
+  const otherCheckpoint = await otherChain.begin(notesRequest);
+  downstream.complete(otherCheckpoint.notesTrialId, "meeting-notes-draft.json", extract({ materialKind: "notes", source, text }));
+  const queued = await otherChain.resume(otherCheckpoint);
+  const gateRow = downstream.rows.get(queued.trialRunId)!;
+  downstream.rows.set(gateRow.id, { ...gateRow, status: "failed" });
+  expect(await otherChain.resume(otherCheckpoint)).toEqual({
+    status: "failed", stage: "gates", trialRunId: gateRow.id,
+  });
+  expect(downstream.rows.size).toBe(2);
+  expect(downstream.kick).toHaveBeenCalledTimes(2);
+});

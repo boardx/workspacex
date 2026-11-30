@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: resolves an actual S166 draft and binds reviewed requirements to its exact stored identity
+ok 1 - resolves an actual S166 draft and binds reviewed requirements to its exact stored identity
+  ---
+  duration_ms: 243.663865
+  type: 'test'
+  ...
+# Subtest: keeps missing metric units and pending input explicit
+ok 2 - keeps missing metric units and pending input explicit
+  ---
+  duration_ms: 123.589597
+  type: 'test'
+  ...
+# Subtest: rejects actor or project mismatch, wrong hash, missing source, forged output and wrong pin
+ok 3 - rejects actor or project mismatch, wrong hash, missing source, forged output and wrong pin
+  ---
+  duration_ms: 147.076133
+  type: 'test'
+  ...
+# Subtest: refuses a revoked, stale or corrupted catalog even when the stored trial still exists
+ok 4 - refuses a revoked, stale or corrupted catalog even when the stored trial still exists
+  ---
+  duration_ms: 231.6461
+  type: 'test'
+  ...
+# Subtest: uses S166 0.2.0 envelope only and rechecks against current source
+ok 5 - uses S166 0.2.0 envelope only and rechecks against current source
+  ---
+  duration_ms: 191.522083
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1931.125575

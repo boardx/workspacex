@@ -11,6 +11,7 @@ import { verifySkillStarterPack } from "../../src/domain/skill/starter-pack";
 import {
   dashboardDesignTrialScript, isExactDashboardDesignSourceCandidate, prepareDashboardDesignTrial,
 } from "../../src/application/skill/prepare-dashboard-design-trial";
+import { metricDefinitionTrialScript, prepareMetricDefinitionTrial } from "../../src/application/skill/prepare-metric-definition-trial";
 import type { TrialRunRow } from "../../src/application/skill/trial-run-async-ports";
 
 const orgId = toOrgId("synthetic-org");
@@ -35,8 +36,9 @@ async function load(packId: string, packVersion: string, versionId: string) {
   };
 }
 
-const [metric, dashboard, legacy] = await Promise.all([
+const [metricLegacy, metricExact, dashboard, legacy] = await Promise.all([
   load("work-metric-definition", "0.1.0", "pinned-s166"),
+  load("work-metric-definition", "0.2.0", "pinned-s166-0.2.0"),
   load("work-dashboard-design", "0.2.0", "pinned-s163"),
   load("work-dashboard-design", "0.1.0", "pinned-s163-legacy"),
 ]);
@@ -51,7 +53,8 @@ async function execute(skill: typeof dashboard, text: string) {
   return { name: run.files[0]!.name, bytes: Buffer.from(run.files[0]!.contentBase64, "base64") };
 }
 
-async function fixture(missingUnit = false) {
+async function fixture(missingUnit = false, exactEnvelope = false) {
+  const metric = exactEnvelope ? metricExact : metricLegacy;
   const scope = { projectId, population: "synthetic cases" };
   const fields = [{ key: "quantity", kind: "integer", ...(missingUnit ? {} : { unit: "cases" }) }];
   const anchor = "fields";
@@ -63,17 +66,13 @@ async function fixture(missingUnit = false) {
     coordinate: { metricId: "weekly-cases", version: "1.0.0" }, evidence, fields,
     calculation: { kind: "sum", field: "quantity" }, window: "iso-week-utc", ownerRef: "synthetic-owner",
   });
-  const executed = await execute(metric, [
-    "```run_script",
-    "const fs = require('node:fs'), path = require('node:path');",
-    "const { defineMetric } = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/define.cjs'));",
-    `const result = defineMetric(${JSON.stringify(metricInput)});`,
-    `fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, "${draftName}"), JSON.stringify(result));`,
-    "```",
-  ].join("\n"));
-  equal(executed.name, draftName);
-  const original = MetricDefinitionCandidateOutput.parse(JSON.parse(executed.bytes.toString()));
-  let stored = executed.bytes;
+  const inputEnvelope = JSON.stringify({
+    compatibility: "S166-project-field-catalog-v1", projectId,
+    source: { versionId: evidence.versionId, sha256: evidence.sha256 },
+    intent: metricInput.intent, coordinate: metricInput.coordinate, window: metricInput.window,
+    calculation: metricInput.calculation, ownerRef: metricInput.ownerRef,
+  });
+  let sampleInput = exactEnvelope ? inputEnvelope : JSON.stringify(metricInput);
   let pinned = metric;
   let allowed = true;
   let current = true;
@@ -84,8 +83,14 @@ async function fixture(missingUnit = false) {
       return { bytes, metadata };
     },
   };
+  const prepared = exactEnvelope ? await prepareMetricDefinitionTrial(sources, actor, sampleInput) : metricInput;
+  ok(prepared);
+  const executed = await execute(metric, metricDefinitionTrialScript(prepared));
+  equal(executed.name, draftName);
+  const original = MetricDefinitionCandidateOutput.parse(JSON.parse(executed.bytes.toString()));
+  let stored = executed.bytes;
   const trial = (): TrialRunRow => ({
-    id: trialRunId, actorId: userId, versionId: metric.versionId, sampleInput: JSON.stringify(metricInput), status: "succeeded",
+    id: trialRunId, actorId: userId, versionId: metric.versionId, sampleInput, status: "succeeded",
     output: null, durationMs: 1, tokens: 0, failureCode: null, failureStderr: null, attempts: 1,
     artifacts: [{ name: draftName, mime: "application/json", objectKey, sizeBytes: stored.length }],
   });
@@ -102,6 +107,7 @@ async function fixture(missingUnit = false) {
   });
   return { deps, request, evidence, revoke: () => { allowed = false; }, rollover: () => { current = false; },
     changePin: () => { pinned = { ...dashboard, versionId: metric.versionId }; },
+    replaceWithLegacyInput: () => { sampleInput = JSON.stringify(metricInput); },
     corruptCatalog: () => { bytes[0] = 32; },
     falsifyDefinition: () => { stored = Buffer.from(JSON.stringify({ ...original, definition: { ...original.definition, outputUnit: "fabricated" } })); },
   };
@@ -121,7 +127,7 @@ test("resolves an actual S166 draft and binds reviewed requirements to its exact
   const [item] = output.widgets;
   ok(item);
   deepStrictEqual(item.metric, { coordinate: { metricId: "weekly-cases", version: "1.0.0" },
-    versionId: metric.versionId, sha256: request().widgets[0]!.metricTrial.sha256, unit: "cases", grain: "week" });
+    versionId: metricLegacy.versionId, sha256: request().widgets[0]!.metricTrial.sha256, unit: "cases", grain: "week" });
   deepStrictEqual(item.metricReceipt, { ...request().widgets[0]!.metricTrial, evidence, status: "pending-review", requiresReview: true });
   equal(item.requiredAccess, "project-read");
   if (process.env.WORK_STACK_S163_EVIDENCE) {
@@ -168,4 +174,26 @@ test("refuses a revoked, stale or corrupted catalog even when the stored trial s
     item[invalidate]();
     equal(await prepareDashboardDesignTrial(item.deps, actor, JSON.stringify(item.request())), null);
   }
+});
+
+
+test("uses S166 0.2.0 envelope only and rechecks against current source", async () => {
+  const current = await fixture(false, true);
+  const { deps, request } = current;
+  const prepared = await prepareDashboardDesignTrial(deps, actor, JSON.stringify(request()));
+  ok(prepared);
+  const result = await execute(dashboard, dashboardDesignTrialScript(prepared));
+  const output = BoundDashboardDesignOutput.parse(JSON.parse(result.bytes.toString("utf8")));
+  equal(output.widgets[0]?.metric?.versionId, metricExact.versionId);
+  equal(output.widgets[0]?.metric?.unit, "cases");
+  equal(output.widgets[0]?.metricReceipt?.status, "pending-review");
+  if (process.env.WORK_STACK_S163_EVIDENCE) {
+    await writeFile(process.env.WORK_STACK_S163_EVIDENCE + "-exact.json",
+      JSON.stringify({ subject: "0.2.0", upstream: "S166/0.2.0", output, sha256: sha(result.bytes) }, null, 2) + "\n");
+  }
+  current.rollover();
+  equal(await prepareDashboardDesignTrial(deps, actor, JSON.stringify(request())), null);
+  const inline = await fixture(false, true);
+  inline.replaceWithLegacyInput();
+  equal(await prepareDashboardDesignTrial(inline.deps, actor, JSON.stringify(inline.request())), null);
 });
