@@ -5,6 +5,7 @@ import { executeScript } from "../../../skill-sandbox/src/execute-script";
 import { executeQueuedTrialRuns, type ExecuteTrialRunDeps } from "../../src/application/skill/execute-trial-run";
 import { ProjectSourceVersionStale } from "../../src/application/work-content/project-source-reader";
 import { computeContentHash, versionContentHash } from "../../src/domain/artifact/content-hash";
+import { prepareW032RoadmapReview } from "../../src/application/work-content/prepare-w032-roadmap-review";
 import { readW032RoadmapDependenciesDraft } from "../../src/application/work-content/read-w032-roadmap-dependencies-draft";
 import { toOrgId } from "../../src/domain/org-id";
 
@@ -23,15 +24,15 @@ const candidate = {
   },
 };
 
-function setup(inline = false) {
+function setup(inline = false, input: unknown = candidate.input) {
   const pack = JSON.parse(readFileSync(new URL(`../../../../skills/starter-packs/${candidate.packId}/0.1.0.json`, import.meta.url), "utf8"));
   const skill = { versionId, stableName: candidate.stableName, content: "offline candidate",
     package: { skillId: "synth-skill", versionId, files: pack.skills[0].files } };
-  const bytes = Buffer.from(JSON.stringify(candidate.input));
+  const bytes = Buffer.from(JSON.stringify(input));
   const reference = { artifactId: "input", versionId: "input-version", sha256: versionContentHash([computeContentHash(bytes)]) };
   const metadata = { artifactId: reference.artifactId, versionId: reference.versionId,
     contentHash: reference.sha256, sizeBytes: bytes.length };
-  const start = { id: "trial", actorId, versionId, sampleInput: JSON.stringify(inline ? candidate.input : { compatibility: "S069-project-roadmap-dependencies-v1", source: reference }) };
+  const start = { id: "trial", actorId, versionId, sampleInput: JSON.stringify(inline ? input : { compatibility: "S069-project-roadmap-dependencies-v1", source: reference }) };
   const readCurrentBytes = vi.fn(async () => ({ metadata, bytes }));
   const succeed = vi.fn();
   const fail = vi.fn();
@@ -146,4 +147,36 @@ it("reads exact saved S069 evidence for the same current authorized synthetic pr
   get.mockClear();
   await expect(read(deps, context, ref)).resolves.toBeNull();
   expect(get).not.toHaveBeenCalled();
+});
+
+
+it.each([
+  [candidate.input, "dependency-changes-to-review", { dependencyMoves: [{ itemId: "feature" }], unresolvedPrerequisites: [] }],
+  [{ syntheticOnly: true, outcomeIds: ["o"], items: [
+    { itemId: "feature", requestedHorizon: "now", outcomeId: "o", dependencies: [{ itemId: "data", type: "external", acknowledged: false }] },
+    { itemId: "data", requestedHorizon: "now", outcomeId: "o", dependencies: [] },
+  ] }, "awaiting-dependency-acknowledgement", { dependencyMoves: [], unresolvedPrerequisites: [{ itemId: "feature", prerequisiteId: "data" }] }],
+  [{ syntheticOnly: true, outcomeIds: ["o"], items: [{ itemId: "feature", requestedHorizon: "now", outcomeId: "o", dependencies: [] }] },
+    "no-dependency-changes-detected", { dependencyMoves: [], unresolvedPrerequisites: [] }],
+  [{ syntheticOnly: true, outcomeIds: ["o"], items: [{ itemId: "idea", requestedHorizon: "now", outcomeId: null, dependencies: [] }] },
+    "dependency-changes-to-review", { dependencyMoves: [], unanchoredItemIds: ["idea"] }],
+] as const)("triages persisted roadmap dependency output using real S069 bytes", async (input, status, expected) => {
+  const test = setup(false, input);
+  await executeQueuedTrialRuns(test.deps, { orgId });
+  const [key, bytes] = test.putOnce.mock.calls[0]!;
+  const row = { id: test.start.id, actorId, versionId, sampleInput: test.start.sampleInput, status: "succeeded" as const,
+    output: null, durationMs: null, tokens: null, failureCode: null, failureStderr: null, attempts: 1,
+    artifacts: [{ name: candidate.file, objectKey: key, mime: "application/octet-stream", sizeBytes: bytes.byteLength }] };
+  const deps = {
+    policy: { resolveProject: async () => projectId }, sources: { readCurrentBytes: test.readCurrentBytes },
+    trials: { findForActor: async () => row }, runs: test.deps.runs, objects: { get: async () => bytes },
+  };
+  const actor = { orgId, userId: actorId, projectId };
+  const receipt = { trialRunId: row.id, versionId, expectedSha256: createHash("sha256").update(bytes).digest("hex") };
+  await expect(prepareW032RoadmapReview(deps, actor, receipt)).resolves.toMatchObject({
+    basis: "W032_SYNTHETIC_DEPENDENCY_REVIEW_ONLY", status, ...expected, planStatus: "not-committed",
+    reaffirmation: "NOT_EVALUATED_WITHOUT_APPROVED_BASE_AND_RANKING",
+  });
+  test.readCurrentBytes.mockRejectedValueOnce(new ProjectSourceVersionStale());
+  await expect(prepareW032RoadmapReview(deps, actor, receipt)).resolves.toBeNull();
 });
