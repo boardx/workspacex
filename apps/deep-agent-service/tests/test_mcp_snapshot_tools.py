@@ -56,3 +56,23 @@ def test_real_toolnode_cannot_replace_trusted_callback_with_model_runtime(monkey
  assert len(result['messages'])==2
  assert seen[0]['orgId']=='org' and seen[0]['toolCallId']=='real-toolnode-call'
  assert seen[0]['toolArgs']=={'q':'hello'}
+
+
+@pytest.mark.parametrize("args", [{}, {"q": 5}, {"q": "valid", "extra": True}])
+def test_missing_mismatched_or_unexpected_arguments_are_rejected_before_callback(monkeypatch, args):
+    def reject_transport(**_kwargs):
+        pytest.fail("invalid arguments must not open the transport")
+
+    monkeypatch.setattr(mcp.httpx, "AsyncClient", reject_transport)
+    value = snapshot()
+    value["tools"][0]["inputSchema"].update(required=["q"], additionalProperties=False)
+    tool = mcp.mcp_snapshot_tools(value)[0]
+    with pytest.raises(mcp.McpExecutionError, match="unavailable or unconfirmed"):
+        asyncio.run(tool.coroutine(runtime=runtime(), **args))
+
+
+def test_invalid_frozen_schema_cannot_be_advertised():
+    value = snapshot()
+    value["tools"][0]["inputSchema"]["required"] = "q"
+    with pytest.raises(mcp.McpExecutionError, match="MCP input schema invalid"):
+        mcp.mcp_snapshot_tools(value)
