@@ -1,0 +1,10 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+ ✓ tests/work-content/s108-regulatory-monitoring-candidate.test.ts (5 tests) 24ms
+
+ Test Files  1 passed (1)
+      Tests  5 passed (5)
+   Start at  12:39:40
+   Duration  403ms (transform 54ms, setup 0ms, collect 63ms, tests 24ms, environment 0ms, prepare 82ms)
+
