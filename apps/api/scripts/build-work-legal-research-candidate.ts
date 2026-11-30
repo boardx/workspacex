@@ -1,0 +1,52 @@
+import { writeFileSync } from "node:fs";
+import { resolve, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { zodToJsonSchema } from "zod-to-json-schema";
+import { stringify } from "yaml";
+import { LegalResearchCandidateInput, LegalResearchCandidateOutput } from "@repo/contracts/legal-research-candidate";
+import { buildWorkContentPack, runWorkContentPackCli, type WorkContentPackSpec } from "./work-content-pack";
+
+const scriptPath = fileURLToPath(import.meta.url);
+const spec: WorkContentPackSpec = {
+  root: resolve(dirname(scriptPath), "../../../skills/work-legal-research-candidate"),
+  packId: "work-legal-research",
+  packVersion: "0.1.0",
+  expectedStableIds: ["S107"],
+  pendingReviewIds: ["S107"],
+};
+
+export const buildLegalResearchCandidate = () => buildWorkContentPack(spec);
+
+if (process.argv[1] && resolve(process.argv[1]) === scriptPath) {
+  if (process.argv.includes("--write-contract")) {
+    const work = {
+      stableId: "S107",
+      evalSuiteId: "S107",
+      domain: "Legal & Compliance",
+      riskClass: "medium",
+      dependencies: { required: [], optional: [] },
+      provenance: [{
+        repo: "boardx/workspacex",
+        path: "requirements/work-stack-v1/skills/S107-legal-research.md",
+        commit: "f10f2299e990ac9c4464a8534542cb67a8873a51",
+        license: "Apache-2.0",
+        strategy: "original",
+        copied: false,
+      }],
+      locales: ["en-US"],
+      jurisdictions: ["CN", "US"],
+      inputSchema: zodToJsonSchema(LegalResearchCandidateInput, { $refStrategy: "none" }),
+      outputSchema: zodToJsonSchema(LegalResearchCandidateOutput, { $refStrategy: "none" }),
+    };
+    const manifest = { name: "legal-research", version: "0.1.0", capability_id: "WX-WORK-S107", metadata: { work } };
+    const instructions = [
+      "# S107 synthetic closed corpus research evidence",
+      "Call checkCoverage(input) in scripts/check.cjs with a fixed synthetic research plan and bounded source records.",
+      "Retain eligible anchors, disclose dated or foreign exclusions, and report missing source kinds and competing positions.",
+      "Wait for a human reviewer. Coverage is limited to the supplied synthetic corpus.",
+    ].join("\n\n");
+    writeFileSync(resolve(spec.root, "legal-research/SKILL.md"), "---\n" + stringify(manifest) + "---\n\n" + instructions + "\n");
+  } else {
+    runWorkContentPackCli(spec);
+  }
+}
