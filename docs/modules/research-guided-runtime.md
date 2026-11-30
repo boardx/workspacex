@@ -82,8 +82,11 @@ instructions. Preview excerpts come from direct matches verified verbatim
 against original documents. They are sent with authorized progress snapshots
 and displayed with source links until the report is available.
 
-Packaging the policy as an independently installable Skill and overlapping
-acquisition with chapter writing remain subsequent design steps.
+The runtime loads its bundled research-acquisition Skill from
+`apps/api/src/application/research/skills/research-acquisition/SKILL.md`.
+Its instructions are versioned with the application and the runtime validates
+each decision. Overlapping acquisition with chapter writing remains a
+subsequent design step.
 
 ```mermaid
 flowchart LR
