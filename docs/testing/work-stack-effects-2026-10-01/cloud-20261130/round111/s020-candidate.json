@@ -1,0 +1,188 @@
+{
+  "stableId": "S020",
+  "version": "1.0.1",
+  "versionDigest": "sha256:144e200d37f50faad2c86b1f75e9e64d38c77790cd06b0b173502958b17c610c",
+  "scope": "developer subprocess only; no verified source-report reads, product Chat or workflow success",
+  "independentReview": false,
+  "formalGateDecision": null,
+  "records": [
+    {
+      "id": "workflow-refuses-weak",
+      "exitCode": 0,
+      "output": {
+        "ok": false,
+        "error": {
+          "code": "S020_BLUF_UNSUPPORTED",
+          "retryable": false,
+          "detail": "No supplied claim meets the lead threshold."
+        }
+      }
+    },
+    {
+      "id": "workflow-refuses-unverified",
+      "exitCode": 0,
+      "output": {
+        "ok": false,
+        "error": {
+          "code": "S020_DEPENDENCY_UNAVAILABLE",
+          "retryable": true,
+          "detail": "No trusted report reader is configured for this candidate."
+        }
+      }
+    },
+    {
+      "id": "chat-weak-to-preliminary",
+      "exitCode": 0,
+      "output": {
+        "ok": true,
+        "draftKind": "preliminary-draft",
+        "bluf": null,
+        "readerQuestion": "What is in the weekly material?",
+        "provisionalLead": {
+          "text": "Preliminary material mentions: The order count was 18 in week 1.",
+          "refId": "claim-1",
+          "assertion": "preliminary"
+        },
+        "draftNotice": "Preliminary draft: the contents have not been verified by the server. Start W001 for a formal brief.",
+        "keyPoints": [
+          {
+            "text": "Preliminary material mentions: The order count was 18 in week 1.",
+            "refId": "claim-1",
+            "refKind": "audited-claim",
+            "assertion": "preliminary",
+            "comparisonShown": false,
+            "usedPartialVersion": false
+          }
+        ],
+        "caveats": [
+          "Only the weekly sample was supplied.",
+          "The source report has not been cross-checked."
+        ],
+        "notDecided": "No decision has been made.",
+        "conflicts": [],
+        "unknowns": [],
+        "risks": [],
+        "omittedForAudience": [],
+        "distributionFlags": [],
+        "sentenceMap": [
+          {
+            "sentenceIndex": 0,
+            "section": "provisionalLead",
+            "refIds": [
+              "claim-1"
+            ]
+          },
+          {
+            "sentenceIndex": 1,
+            "section": "keyPoints",
+            "refIds": [
+              "claim-1"
+            ]
+          }
+        ],
+        "stats": {
+          "bodyLength": 63,
+          "bodyUnit": "words",
+          "blufChars": 64,
+          "itemsIn": 1,
+          "itemsUsed": 1
+        }
+      }
+    },
+    {
+      "id": "chat-clamps-strong",
+      "exitCode": 0,
+      "output": {
+        "ok": true,
+        "draftKind": "preliminary-draft",
+        "bluf": null,
+        "readerQuestion": "What is in the weekly material?",
+        "provisionalLead": {
+          "text": "Preliminary material mentions: The order count was 18 in week 1.",
+          "refId": "claim-1",
+          "assertion": "preliminary"
+        },
+        "draftNotice": "Preliminary draft: the contents have not been verified by the server. Start W001 for a formal brief.",
+        "keyPoints": [
+          {
+            "text": "Preliminary material mentions: The order count was 18 in week 1.",
+            "refId": "claim-1",
+            "refKind": "audited-claim",
+            "assertion": "preliminary",
+            "comparisonShown": false,
+            "usedPartialVersion": false
+          }
+        ],
+        "caveats": [
+          "Only the weekly sample was supplied.",
+          "The source report has not been cross-checked."
+        ],
+        "notDecided": "No decision has been made.",
+        "conflicts": [],
+        "unknowns": [],
+        "risks": [],
+        "omittedForAudience": [],
+        "distributionFlags": [],
+        "sentenceMap": [
+          {
+            "sentenceIndex": 0,
+            "section": "provisionalLead",
+            "refIds": [
+              "claim-1"
+            ]
+          },
+          {
+            "sentenceIndex": 1,
+            "section": "keyPoints",
+            "refIds": [
+              "claim-1"
+            ]
+          }
+        ],
+        "stats": {
+          "bodyLength": 63,
+          "bodyUnit": "words",
+          "blufChars": 64,
+          "itemsIn": 1,
+          "itemsUsed": 1
+        }
+      }
+    },
+    {
+      "id": "chat-respects-omit",
+      "exitCode": 0,
+      "output": {
+        "ok": false,
+        "error": {
+          "code": "S020_INSUFFICIENT_POINTS",
+          "retryable": false,
+          "detail": "No claim can be rendered as a preliminary point."
+        }
+      }
+    },
+    {
+      "id": "chat-rejects-elevated",
+      "exitCode": 0,
+      "output": {
+        "ok": false,
+        "error": {
+          "code": "S020_INSUFFICIENT_POINTS",
+          "retryable": false,
+          "detail": "No claim can be rendered as a preliminary point."
+        }
+      }
+    },
+    {
+      "id": "chat-preserves-caveats-or-refuses",
+      "exitCode": 0,
+      "output": {
+        "ok": false,
+        "error": {
+          "code": "S020_BUDGET_UNSATISFIABLE",
+          "retryable": false,
+          "detail": "The lead, first point, notice and required caveats exceed the budget."
+        }
+      }
+    }
+  ]
+}
