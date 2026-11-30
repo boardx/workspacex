@@ -1,0 +1,35 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "f5478ef0aee8a935562c42c693787903201c105a48d064fcdbb7d58ef15a8239",
+  "output": {
+    "scope": "synthetic-latency-comparison-draft",
+    "operation": "catalog-list",
+    "method": "nearest-rank",
+    "baseline": {
+      "evidenceRef": "baseline-run",
+      "workloadRef": "catalog-fixture",
+      "known": 19,
+      "missing": 0,
+      "p50Ms": null,
+      "p95Ms": null
+    },
+    "candidate": {
+      "evidenceRef": "candidate-run",
+      "workloadRef": "another-workload",
+      "known": 20,
+      "missing": 0,
+      "p50Ms": 11,
+      "p95Ms": 11
+    },
+    "p95DeltaMs": null,
+    "budgetP95Ms": null,
+    "budgetStatus": "unverifiable",
+    "blockers": [
+      "workload-mismatch",
+      "fewer-than-20-samples",
+      "missing-budget"
+    ],
+    "requiresHumanReview": true
+  },
+  "sha256": "fa58251b4d93faf0ad2ad54c907b9c4684ed5f09de60c9c7787decdfc04f0b8f"
+}
