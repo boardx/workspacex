@@ -1,0 +1,101 @@
+import { createHash } from "node:crypto";
+import { z } from "zod";
+import { KpiDesignCandidateOutput } from "@repo/contracts/kpi-design-candidate";
+import { DataValidationRecomputeInput } from "@repo/contracts/data-validation-recompute";
+import { getAttachmentContent, type GetAttachmentContentDeps } from "../chat/get-attachment-content";
+import type { SkillTrialRunStore } from "../skill/trial-run-async-ports";
+import type { ObjectStore } from "../artifact/ports";
+import type { OrgId } from "../../domain/org-id";
+
+const id = z.string().min(1).max(160);
+const hash = z.string().regex(/^[a-f0-9]{64}$/);
+const Locator = z.object({ attachmentId: id, sha256: hash }).strict();
+const Request = z.object({
+  designRunId: id, designSha256: hash, checkId: id, threadId: id,
+  definition: Locator, observations: Locator,
+  claimedValue: z.number().int().safe(),
+}).strict();
+const window = z.tuple([z.string().datetime(), z.string().datetime()]);
+const Definition = z.object({
+  kind: z.literal("synthetic-kpi-definition"),
+  ref: id, metricId: id, groups: z.array(id).min(2).max(50), unit: id, window,
+}).strict();
+const Observations = z.object({
+  kind: z.literal("synthetic-kpi-observations"),
+  ref: id, definitionRef: id, unit: id, window, rows: z.array(z.tuple([id, z.number().int().safe()])).max(50),
+}).strict();
+
+export interface KpiRecomputePreparationDeps {
+  readonly attachments: GetAttachmentContentDeps;
+  readonly trials: Pick<SkillTrialRunStore, "findForActor">;
+  readonly objects: Pick<ObjectStore, "get">;
+  /** Trusted installed coordinate for S162, supplied by the internal caller. */
+  readonly designVersionId: string;
+}
+
+const sha256 = (bytes: Uint8Array | string) => createHash("sha256").update(bytes).digest("hex");
+
+function readFrozenJson(bytes: Uint8Array | null, expectedHash: string): unknown {
+  if (!bytes || bytes.byteLength > 256 * 1024 || sha256(bytes) !== expectedHash) {
+    throw new Error("KPI_INPUT_UNAVAILABLE");
+  }
+  return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+}
+
+/** Internal synthetic adapter. The normal attachment ACL runs before bytes are read.
+ * Fixture format and hashes do not grant approval or establish a production metric definition.
+ */
+export async function prepareKpiRecompute(
+  deps: KpiRecomputePreparationDeps,
+  actor: { orgId: OrgId; userId: string },
+  raw: unknown,
+) {
+  try {
+    const request = Request.parse(raw);
+    const run = await deps.trials.findForActor({
+      orgId: actor.orgId, actorId: actor.userId, id: request.designRunId,
+    });
+    if (run?.status !== "succeeded" || run.versionId !== deps.designVersionId) throw new Error();
+    const reports = run.artifacts.filter(file => file.name === "kpi-design.json");
+    if (reports.length !== 1) throw new Error();
+    const design = KpiDesignCandidateOutput.parse(
+      readFrozenJson(await deps.objects.get(reports[0]!.objectKey), request.designSha256),
+    );
+    const check = design.decompositionChecks.find(check => check.checkId === request.checkId);
+    if (!check || check.tolerance !== 0) throw new Error();
+
+    async function readAttachment(locator: z.infer<typeof Locator>) {
+      const attachment = await getAttachmentContent(deps.attachments, {
+        ...actor, threadId: request.threadId, attachmentId: locator.attachmentId,
+      });
+      return readFrozenJson(attachment.bytes, locator.sha256);
+    }
+    const definition = Definition.parse(await readAttachment(request.definition));
+    const observations = Observations.parse(await readAttachment(request.observations));
+    const parent = design.nodes.find(node => node.kpiId === check.parent);
+    const childIds = new Set(check.children);
+    if (!parent || definition.metricId !== parent.kpiId || definition.unit !== parent.unit ||
+        definition.groups.length !== childIds.size || !definition.groups.every(id => childIds.delete(id)) ||
+        observations.definitionRef !== definition.ref) throw new Error();
+
+    const { ref, unit, window, rows } = observations;
+    const input = DataValidationRecomputeInput.parse({
+      syntheticOnly: true,
+      claim: { definitionRef: definition.ref, value: request.claimedValue, unit: definition.unit, window: definition.window },
+      definition: {
+        status: "synthetic-fixture", ref: definition.ref, unit: definition.unit,
+        window: definition.window, groups: definition.groups,
+      },
+      snapshot: { ref, unit, window, rows, sha256: sha256(JSON.stringify([ref, unit, window, rows])) },
+    });
+    return {
+      input, checkId: check.checkId,
+      sources: {
+        designRunId: run.id, designVersionId: run.versionId, designSha256: request.designSha256,
+        threadId: request.threadId, definition: request.definition, observations: request.observations,
+      },
+    };
+  } catch {
+    throw new Error("KPI_INPUT_UNAVAILABLE");
+  }
+}
