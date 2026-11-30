@@ -1,0 +1,72 @@
+{
+  "subject": "0.2.0",
+  "output": {
+    "scope": "synthetic-technical-documentation",
+    "status": "draft",
+    "docType": "architecture",
+    "audience": "author-team",
+    "readerTask": "review-component-relationships",
+    "sections": [
+      {
+        "kind": "high-level-design",
+        "title": "High-level design",
+        "content": "- The design draft records that catalog depends on store. [s1]\n- [Unverified] The design draft records that catalog depends on adapter.",
+        "claims": [
+          {
+            "factId": "f1",
+            "component": "catalog",
+            "counterpart": "store",
+            "relation": "depends-on",
+            "evidenceRef": "s1",
+            "claimState": "evidenced"
+          },
+          {
+            "factId": "f2",
+            "component": "catalog",
+            "counterpart": "adapter",
+            "relation": "depends-on",
+            "evidenceRef": null,
+            "claimState": "unverified"
+          }
+        ]
+      },
+      {
+        "kind": "data-flow",
+        "title": "Data flow",
+        "content": "",
+        "claims": []
+      }
+    ],
+    "metadata": {
+      "owner": "catalog-team",
+      "appliesTo": "1.2.3",
+      "reviewBy": "on-contract-change",
+      "lastVerifiedAt": null,
+      "verifiedBy": null
+    },
+    "publishReadiness": "ready-for-review",
+    "sourceVersions": [
+      {
+        "sourceId": "s1",
+        "version": "0.2.0",
+        "sha256": "b258ba9e60cb4bdaabdcc36938bd600e909fa464e90cc472c814c14edf80f542"
+      }
+    ],
+    "unverifiedClaimCount": 1,
+    "requiresHumanReview": true,
+    "provenance": {
+      "projectId": "synthetic-techdoc",
+      "architecture": {
+        "trialRunId": "synthetic-architecture-trial",
+        "versionId": "pinned-s173-0.2.0",
+        "sha256": "b258ba9e60cb4bdaabdcc36938bd600e909fa464e90cc472c814c14edf80f542"
+      },
+      "graph": {
+        "artifactId": "graph-file",
+        "versionId": "graph-v1",
+        "sha256": "5e234925a9fe98cb2c5c32fa080c947bb231487cbee7b063c9138fe6fd3898c8"
+      }
+    }
+  },
+  "sha256": "95adb771d7181c9bd294acdfae6da517dabe114b0a4d6f7770f74effe61076b5"
+}

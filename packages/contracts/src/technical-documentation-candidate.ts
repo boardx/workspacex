@@ -39,3 +39,19 @@ export const TechnicalDocumentationOutput = z.object({
   unverifiedClaimCount: z.number().int().min(0).max(30),
   requiresHumanReview: z.literal(true),
 }).strict();
+
+const artifactId = z.string().min(1).max(160);
+const digest = z.string().regex(/^[a-f0-9]{64}$/);
+const trialRef = z.object({ trialRunId: artifactId, versionId: artifactId, sha256: digest }).strict();
+export const TechnicalDocumentationSourceRequest = TechnicalDocumentationInput.pick({ locale: true, metadata: true }).extend({
+  compatibility: z.literal("S179-current-architecture-draft-v1"),
+  projectId: artifactId,
+  architecture: trialRef,
+});
+const provenance = z.object({
+  projectId: artifactId,
+  architecture: trialRef,
+  graph: z.object({ artifactId, versionId: artifactId, sha256: digest }).strict(),
+}).strict();
+export const BoundTechnicalDocumentationInput = TechnicalDocumentationInput.extend({ provenance });
+export const BoundTechnicalDocumentationOutput = TechnicalDocumentationOutput.extend({ provenance });
