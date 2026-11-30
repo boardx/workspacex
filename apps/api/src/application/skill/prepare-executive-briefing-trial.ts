@@ -1,4 +1,4 @@
-import { ExecutiveBriefingCandidateInput } from "@repo/contracts/executive-briefing-candidate";
+import { ExecutiveBriefingCandidateInput, ExecutiveBriefingCandidateOutput } from "@repo/contracts/executive-briefing-candidate";
 import { z } from "zod";
 import { computeContentHash, versionContentHash } from "../../domain/artifact/content-hash";
 import type { OrgId } from "../../domain/org-id";
@@ -68,5 +68,77 @@ export async function prepareExecutiveBriefingTrial(
     };
   } catch {
     return null;
+  }
+}
+
+type Prepared = NonNullable<Awaited<ReturnType<typeof prepareExecutiveBriefingTrial>>>;
+const draftFile = "executive-briefing-preliminary-draft.json";
+const previewScope = "synthetic-preliminary-review-only";
+// Expected text from the immutable S020 1.0.1 bundle.
+const wording = {
+  "zh-CN": {
+    prefix: "初步材料提到：",
+    notice: "初步草稿：内容未经服务端证据核验，正式简报请发起 W001",
+    notDecided: "尚未形成决定。",
+  },
+  "en-US": {
+    prefix: "Preliminary material mentions: ",
+    notice: "Preliminary draft: the contents have not been verified by the server. Start W001 for a formal brief.",
+    notDecided: "No decision has been made.",
+  },
+};
+
+export function executiveBriefingTrialScript(prepared: Prepared): string {
+  const payload = Buffer.from(JSON.stringify({ ...prepared, scope: previewScope })).toString("base64");
+  return [
+    "```run_script",
+    "const fs = require('node:fs'), path = require('node:path');",
+    "const { brief } = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/brief.cjs'));",
+    `const { source, input, scope } = JSON.parse(Buffer.from('${payload}', 'base64').toString('utf8'));`,
+    `fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, '${draftFile}'), JSON.stringify({ scope, source, draft: brief(input) }));`,
+    "```",
+  ].join("\n");
+}
+
+export function matchesExecutiveBriefingDraft(
+  prepared: Prepared,
+  files: readonly { name: string; contentBase64: string }[],
+): boolean {
+  if (files.length !== 1 || files[0]?.name !== draftFile) return false;
+  try {
+    const result = z.object({ scope: z.literal(previewScope), source: z.unknown(), draft: ExecutiveBriefingCandidateOutput })
+      .strict().parse(JSON.parse(Buffer.from(files[0].contentBase64, "base64").toString("utf8")));
+    const { draft } = result;
+    const { input } = prepared;
+    const expectedWording = wording[input.audience.locale];
+    const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
+    if (!draft.ok || !same(result.source, prepared.source) || draft.readerQuestion !== input.question ||
+        !same(draft.caveats, input.requiredCaveats) || draft.draftNotice !== expectedWording.notice ||
+        draft.notDecided !== expectedWording.notDecided) return false;
+
+    const claims = new Map(input.items.map(item => [item.claimId, item]));
+    const keys = draft.keyPoints.map(point => point.refId);
+    if (new Set(keys).size !== keys.length ||
+        !draft.keyPoints.every(point => {
+          const item = claims.get(point.refId);
+          return item?.allowedAssertion === "preliminary" && !point.usedPartialVersion &&
+            point.text === expectedWording.prefix + item.text.trim();
+        })) return false;
+
+    const first = draft.keyPoints[0];
+    const body = [draft.readerQuestion, draft.provisionalLead.text, draft.draftNotice, ...draft.caveats,
+      draft.notDecided, ...draft.keyPoints.map(point => point.text)].join(" ");
+    const bodyLength = input.lengthBudget.bodyUnit === "cjk-chars" ? (body.match(/\p{Script=Han}/gu) ?? []).length
+      : body.trim().split(/\s+/u).filter(Boolean).length;
+    return first !== undefined && draft.provisionalLead.refId === first.refId && draft.provisionalLead.text === first.text &&
+      same(draft.sentenceMap, [
+        { sentenceIndex: 0, section: "provisionalLead", refIds: [first.refId] },
+        ...keys.map((refId, index) => ({ sentenceIndex: index + 1, section: "keyPoints", refIds: [refId] })),
+      ]) && draft.stats.bodyUnit === input.lengthBudget.bodyUnit &&
+      draft.stats.bodyLength === bodyLength && bodyLength <= input.lengthBudget.bodyMax && draft.stats.blufChars === first.text.length &&
+      draft.stats.blufChars <= input.lengthBudget.blufMaxChars &&
+      draft.stats.itemsIn === input.items.length && draft.stats.itemsUsed === keys.length;
+  } catch {
+    return false;
   }
 }

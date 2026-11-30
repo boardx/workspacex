@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
 import { ExecutiveBriefingCandidateOutput } from "@repo/contracts/executive-briefing-candidate";
 import { executeScript } from "../../../skill-sandbox/src/execute-script";
-import { isExactExecutiveBriefingCandidate, prepareExecutiveBriefingTrial } from "../../src/application/skill/prepare-executive-briefing-trial";
+import { executiveBriefingTrialScript, isExactExecutiveBriefingCandidate, matchesExecutiveBriefingDraft, prepareExecutiveBriefingTrial } from "../../src/application/skill/prepare-executive-briefing-trial";
 import { ProjectSourceVersionStale, type CurrentProjectSourceBytes } from "../../src/application/work-content/project-source-reader";
 import { computeContentHash, versionContentHash } from "../../src/domain/artifact/content-hash";
 import { toOrgId } from "../../src/domain/org-id";
@@ -37,16 +37,20 @@ function fixture(body: unknown = sourceBody) {
   return { bytes, metadata, resolveProject, readCurrentBytes, request, prepare };
 }
 
-it("uses the exact authorized S020 upload to produce a preliminary draft with source caveats", async () => {
+function exactS020() {
   const pack = verifySkillStarterPack(JSON.parse(readFileSync(new URL(
     "../../../../skills/starter-packs/work-executive-briefing/0.1.0.json", import.meta.url,
   ), "utf8")), { packId: "work-executive-briefing", packVersion: "0.1.0" });
   const [skill] = pack.skills;
   if (!skill) throw new Error("missing S020 package");
-  const pinned = {
+  return { skill, pinned: {
     stableName: skill.stableName, name: skill.name, content: "", versionId: "skill-s020",
     package: { skillId: "S020", versionId: "skill-s020", files: [...skill.files] },
-  };
+  } };
+}
+
+it("uses the exact authorized S020 upload to produce a preliminary draft with source caveats", async () => {
+  const { skill, pinned } = exactS020();
   expect(skill.semanticVersion).toBe("1.0.1");
   expect(isExactExecutiveBriefingCandidate(pinned)).toBe(true);
   expect(isExactExecutiveBriefingCandidate({ ...pinned, versionId: "different" })).toBe(false);
@@ -105,4 +109,36 @@ it("rejects caller assertions, stale or tampered snapshots and fixtures that cla
     ...sourceBody, items: [{ ...sourceBody.items[0], allowedAssertion: "state", independentSupportCount: 3 }],
   });
   expect(await overstated.prepare()).toBeNull();
+});
+
+it("accepts only the exact local draft, preserving caveats, claim anchors and review status", async () => {
+  const { skill } = exactS020();
+  const prepared = await fixture().prepare();
+  if (!prepared) throw new Error("missing prepared source");
+  const execution = await executeScript({
+    inputFiles: skill.files.map(file => ({ name: file.path, contentBase64: file.contentBase64 })),
+    script: executiveBriefingTrialScript(prepared).split("\n").slice(1, -1).join("\n"),
+    timeoutMs: 5_000,
+  });
+  expect(execution.exitCode, execution.stderr).toBe(0);
+  expect(matchesExecutiveBriefingDraft(prepared, execution.files)).toBe(true);
+
+  const [file] = execution.files;
+  if (!file) throw new Error("missing preliminary draft");
+  const base = JSON.parse(Buffer.from(file.contentBase64, "base64").toString("utf8"));
+  const change = (input: unknown) => [{ ...file, contentBase64: Buffer.from(JSON.stringify(input)).toString("base64") }];
+  expect(matchesExecutiveBriefingDraft(prepared, change({ ...base, source: { ...base.source, versionId: "older" } }))).toBe(false);
+  expect(matchesExecutiveBriefingDraft(prepared, change({ ...base, draft: { ...base.draft, caveats: [] } }))).toBe(false);
+  expect(matchesExecutiveBriefingDraft(prepared, change({ ...base, draft: { ...base.draft, draftNotice: "Verified." } }))).toBe(false);
+  expect(matchesExecutiveBriefingDraft(prepared, change({ ...base, draft: { ...base.draft, draftKind: "brief" } }))).toBe(false);
+  expect(matchesExecutiveBriefingDraft(prepared, change({
+    ...base, draft: { ...base.draft, keyPoints: [{ ...base.draft.keyPoints[0], refId: "unverified-causes" }] },
+  }))).toBe(false);
+  expect(matchesExecutiveBriefingDraft(prepared, change({
+    ...base, draft: { ...base.draft, sentenceMap: [{ ...base.draft.sentenceMap[0], refIds: ["different"] }] },
+  }))).toBe(false);
+  expect(matchesExecutiveBriefingDraft(prepared, change({
+    ...base, draft: { ...base.draft, stats: { ...base.draft.stats, bodyLength: 0 } },
+  }))).toBe(false);
+  expect(matchesExecutiveBriefingDraft(prepared, [file, { ...file, name: "extra.json" }])).toBe(false);
 });
