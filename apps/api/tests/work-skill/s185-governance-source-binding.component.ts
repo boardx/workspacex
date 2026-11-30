@@ -4,6 +4,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { test } from "node:test";
 import { BoundAutomationDesignOutput } from "@repo/contracts/automation-design-candidate";
 import { executeScript } from "../../../skill-sandbox/src/execute-script";
+import { executeQueuedTrialRuns, type ExecuteTrialRunDeps } from "../../src/application/skill/execute-trial-run";
 import { computeContentHash, versionContentHash } from "../../src/domain/artifact/content-hash";
 import { toOrgId } from "../../src/domain/org-id";
 import { verifySkillStarterPack } from "../../src/domain/skill/starter-pack";
@@ -111,4 +112,59 @@ test("requires correct source kind, distinct artifact and cited decision IDs and
   equal(await prepare({ ...request, decisions: [alias.ref] }), null);
   exact.bytes[0] = 32;
   equal(await prepare(request), null);
+});
+
+test("exact registered S185 writes only after revalidation, with stale execution terminal", async () => {
+  for (const stale of [false, true]) {
+    const { sources: projectSources, request, rollover } = fixture();
+    const skill = await load("0.2.0");
+    const previous: ExecuteTrialRunDeps["store"]["findForActor"] = async () => null;
+    const stored = new Map<string, Uint8Array>();
+    const finished: Parameters<ExecuteTrialRunDeps["store"]["succeed"]>[0][] = [];
+    const failed: Parameters<ExecuteTrialRunDeps["store"]["fail"]>[0][] = [];
+    const invoke = { sandbox: 0, model: 0 };
+    const id = stale ? "run-stale" : "run-current";
+    equal(await executeQueuedTrialRuns({
+      projectSources,
+      store: {
+        enqueue: async () => { throw Error("unused"); },
+        claimQueued: async org => org === actor.orgId ? [{ id, actorId: actor.userId, versionId: skill.versionId, sampleInput: JSON.stringify(request) }] : [],
+        succeed: async value => { finished.push(value); },
+        fail: async value => { failed.push(value); },
+        findForActor: previous,
+      },
+      runs: { readPinnedSkills: async (org, ids) => org === actor.orgId && ids[0] === skill.versionId ? [skill] : [] },
+      objects: {
+        putOnce: async (key, bytes) => { equal(stored.has(key), false); stored.set(key, bytes); },
+        get: async key => stored.get(key) ?? null,
+        head: async () => null,
+      },
+      model: { complete: async () => { invoke.model++; throw Error("Unexpected model"); } },
+      sandbox: { run: async options => {
+        invoke.sandbox++;
+        const result = await executeScript(options);
+        if (stale) rollover();
+        return result;
+      } },
+      modelProvider: "none", modelId: "", log: () => undefined,
+    }, { orgId: actor.orgId }), 1);
+    deepStrictEqual(invoke, { sandbox: 1, model: 0 });
+    if (stale) {
+      equal(finished.length, 0);
+      equal(stored.size, 0);
+      equal(failed[0]?.code, "DEPENDENCY_UNAVAILABLE");
+    } else {
+      equal(failed.length, 0);
+      equal(stored.size, 1);
+      const artifact = finished[0]?.artifacts[0];
+      equal(artifact?.name, "automation-governance-draft.json");
+      const bytes = stored.get(artifact!.objectKey);
+      ok(bytes);
+      const output = BoundAutomationDesignOutput.parse(JSON.parse(Buffer.from(bytes).toString("utf8")));
+      deepStrictEqual(output.steps.map(step => step.blockers), [[], ["stale-decision-reference", "reviewer-conflicts-with-owner"]]);
+      equal(output.status, "needs-resolution");
+      equal(output.humanDecisionRequired, true);
+      equal(output.sources.outline.sha256, request.outline.sha256);
+    }
+  }
 });

@@ -1,3 +1,4 @@
+import { automationDesignTrialScript, isExactAutomationDesignSourceCandidate, prepareAutomationDesignTrial } from "./prepare-automation-design-trial";
 import { deployChecklistTrialScript, isExactDeployChecklistSourceCandidate, prepareDeployChecklistTrial } from "./prepare-deploy-checklist-trial";
 import { functionalTriageTrialScript, isExactFunctionalTriageSourceCandidate, prepareFunctionalTriageTrial } from "./prepare-functional-triage-trial";
 import { codeReviewEvidenceTrialScript, isExactCodeReviewEvidenceSourceCandidate, prepareCodeReviewEvidenceTrial } from "./prepare-code-review-evidence-trial";
@@ -279,7 +280,8 @@ async function runOnce(
   const codeReviewEvidenceCandidate = isExactCodeReviewEvidenceSourceCandidate(skill);
   const functionalTriageCandidate = isExactFunctionalTriageSourceCandidate(skill);
   const deployChecklistCandidate = isExactDeployChecklistSourceCandidate(skill);
-  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || knowledgeCaptureCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate || dashboardDesignCandidate || metricDefinitionCandidate || dpaReviewCandidate || legalResearchCandidate || architectureDesignCandidate || dataStoryEvidenceCandidate || regulatoryMonitoringCandidate || systemDesignCandidate || performanceAnalysisCandidate || technicalDocumentationCandidate || codeReviewEvidenceCandidate || functionalTriageCandidate || deployChecklistCandidate;
+  const automationDesignCandidate = isExactAutomationDesignSourceCandidate(skill);
+  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || knowledgeCaptureCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate || dashboardDesignCandidate || metricDefinitionCandidate || dpaReviewCandidate || legalResearchCandidate || architectureDesignCandidate || dataStoryEvidenceCandidate || regulatoryMonitoringCandidate || systemDesignCandidate || performanceAnalysisCandidate || technicalDocumentationCandidate || codeReviewEvidenceCandidate || functionalTriageCandidate || deployChecklistCandidate || automationDesignCandidate;
   const actor = { orgId, userId: run.actorId };
   let auditEvidenceInput: Awaited<ReturnType<typeof prepareAuditEvidenceTrial>> = null;
   let captureInput: Awaited<ReturnType<typeof prepareSyntheticKnowledgeCaptureTrial>> = null;
@@ -446,6 +448,10 @@ async function runOnce(
     if (sources && deployChecklistCandidate) {
       const input = await prepareDeployChecklistTrial(sources, actor, run.sampleInput);
       if (input) return deployChecklistTrialScript(input);
+    }
+    if (sources && automationDesignCandidate) {
+      const input = await prepareAutomationDesignTrial(sources, actor, run.sampleInput);
+      if (input) return automationDesignTrialScript(input);
     }
     throw new TerminalFailure("DEPENDENCY_UNAVAILABLE", "Project evidence unavailable or stale", 0);
   };
