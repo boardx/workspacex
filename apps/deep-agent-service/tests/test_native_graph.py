@@ -121,6 +121,21 @@ def _many_pins(count):
     return pins
 
 
+@pytest.mark.parametrize("reverse", [False, True])
+def test_native_graph_rejects_ambiguous_advertised_skill_names_before_planning(reverse):
+    pins = _many_pins(2)
+    body = base64.b64decode(pins[1]["package"]["files"][0]["contentBase64"])
+    body = body.replace(b"name: example1", b"name: example0")
+    pins[1]["package"]["files"][0].update(
+        contentBase64=base64.b64encode(body).decode(), digest=hashlib.sha256(body).hexdigest(),
+    )
+    if reverse:
+        pins.reverse()
+    with pytest.raises(ValueError, match="ambiguous mounted name"):
+        create_native_graph(model(), sandbox=sandbox(pins), pinned_skills=pins,
+                            tool_authority=FakeAuthority(), interrupt_on={})
+
+
 def _counting_sandbox(pins, counter):
     """Same trusted mount as `sandbox()`, but every round trip is recorded."""
     mounted = {f"/skills/{skill['stable_name']}/{f['path']}": f["contentBase64"] for skill in pins for f in skill["package"]["files"]}

@@ -58,10 +58,10 @@ def metadata_from_pins(pinned_skills):
     thread, including turns that call no tool at all.
 
     Parsing stays upstream's: the same `_skill_metadata_from_response` the
-    official loader feeds its download responses to, and the same "key by
-    frontmatter name, last one wins" collapse from `before_agent`. A drift
-    gate asserts this returns exactly what the official loader returns for the
-    same mount (`test_pin_seeded_metadata_matches_official_loader`); if
+    official loader feeds its download responses to. An exact native binding
+    rejects duplicate advertised names instead of picking the last pin. A drift
+    gate asserts this returns exactly what the official loader returns for an
+    unambiguous mount (`test_pin_seeded_metadata_matches_official_loader`); if
     upstream changes how it parses, that test goes red rather than this
     silently serving a stale shape.
     """
@@ -76,7 +76,10 @@ def metadata_from_pins(pinned_skills):
             FileDownloadResponse(path=path, content=base64.b64decode(body["contentBase64"], validate=True), error=None),
             directory, path)
         if metadata is not None:
-            by_name[metadata["name"]] = metadata
+            name = metadata["name"]
+            if name in by_name:
+                raise ValueError("Native skill discovery found an ambiguous mounted name")
+            by_name[name] = metadata
     return list(by_name.values())
 
 
@@ -93,7 +96,7 @@ class _BoundSkillsMiddleware(SkillsMiddleware):
         super().__init__(backend=backend, sources=["/skills/"])
         self._binding = binding
         self._activity = activity
-        self._pinned = list(pinned_skills)
+        self._verified_metadata = metadata_from_pins(pinned_skills)
 
     def _validate_binding(self, state):
         previous = state.get("native_skills_binding")
@@ -119,7 +122,7 @@ class _BoundSkillsMiddleware(SkillsMiddleware):
         """
         if "skills_metadata" in state:
             return None
-        return SkillsStateUpdate(skills_metadata=metadata_from_pins(self._pinned))
+        return SkillsStateUpdate(skills_metadata=self._verified_metadata)
 
     def before_agent(self, state, runtime, config):
         self._validate_binding(state)
