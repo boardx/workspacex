@@ -72,7 +72,8 @@ export type PipelineMetrics = { durationMs: number; firstSourceMs: number | null
 /** Local task workers are computation closures, not durable agents. Only short
  * admissions/merges publish state; all issued callbacks drain before returning. */
 export async function executeTaskPipeline(state: ResearchRuntime, persist: RuntimePersistence, search: GuidedSearchPort,
-  budget: SearchBudget, complete: PipelineComplete, metrics?: (result: PipelineMetrics) => void): Promise<void> {
+  budget: SearchBudget, complete: PipelineComplete, metrics?: (result: PipelineMetrics) => void,
+  sectionReady?: (sectionId: string, admit: (work: () => Promise<void>) => Promise<void>, signal: AbortSignal) => Promise<void>): Promise<void> {
   const started = Date.now(), initialModels = state.modelCalls.length;
   const negativeCache = new NegativeSourceScreenCache();
   const discovered = new Set<string>(), readUrls = new Set<string>(), screenedUrls = new Set<string>();
@@ -299,8 +300,18 @@ export async function executeTaskPipeline(state: ResearchRuntime, persist: Runti
     try { return await recoveryQueries(state, task, model(false), evidence); }
     catch (error) { check(); rethrowCreditConsumption(error); return undefined; }
   };
+  const firstSection = state.outline.find(section => section.enabled);
+  let earlyWork: Promise<void> | undefined;
+  const notifyReadySection = (sectionId: string) => {
+    if (!sectionReady || earlyWork || sectionId !== firstSection?.id) return;
+    if (chapterUrls(sectionId).size < chapterSourceTarget(state, sectionId)
+      || ordered.some(task => task.sectionId === sectionId && task.status !== "succeeded")) return;
+    if (!ordered.some(task => task.sectionId !== sectionId && (task.status === "pending" || task.status === "running"
+      || task.searchAttempts?.some(attempt => attempt.status === "running")))) return;
+    earlyWork = sectionReady(sectionId, commit, signal).catch(stop);
+  };
   const work = async (task: Task) => {
-    if (task.status === "succeeded") return false;
+    if (task.status === "succeeded") { notifyReadySection(task.sectionId); return false; }
     const previousError = task.searchAttempts?.at(-1)?.errorCode ?? task.errorCode;
     await commit(async () => { task.attempts++; task.searchAttempts ??= []; await save(); });
     let errorCode = previousError;
@@ -314,10 +325,12 @@ export async function executeTaskPipeline(state: ResearchRuntime, persist: Runti
           finishedFromMaterials.add(task.id);
           await save();
         });
+        notifyReadySection(task.sectionId);
         return false;
       }
       errorCode = await attempt(task, decision?.[0] ?? task.searchAttempts!.at(-1)?.query ?? task.query, true);
     }
+    notifyReadySection(task.sectionId);
     return isRecoverableSearchFailure(errorCode) && task.searchAttempts!.length < C.GUIDED_RESEARCH_SEARCH_ATTEMPT_LIMIT;
   };
   const recover = async (task: Task) => {
@@ -329,6 +342,7 @@ export async function executeTaskPipeline(state: ResearchRuntime, persist: Runti
     for (const query of queries.slice(0, C.GUIDED_RESEARCH_SEARCH_ATTEMPT_LIMIT - task.searchAttempts!.length)) {
       check(); if (!isRecoverableSearchFailure(await attempt(task, query, true))) break;
     }
+    notifyReadySection(task.sectionId);
   };
   const workers = async <T>(items: readonly T[], run: (item: T) => Promise<void>) => {
     let cursor = 0;
@@ -391,10 +405,13 @@ export async function executeTaskPipeline(state: ResearchRuntime, persist: Runti
         if ((task.searchAttempts ?? []).some(record => record.query.trim().toLowerCase() === query.trim().toLowerCase())) continue;
         await attempt(task, query, false);
       }
+      notifyReadySection(section.id);
     });
+    await earlyWork;
     await writes; check();
     if (state.tasks.some(task => task.status === "failed")) throw new ResearchRuntimeError("RESEARCH_SEARCH_PARTIAL_FAILURE");
   } catch (error) {
+    await earlyWork;
     // All workers have drained. Mark issued work interrupted before the service's
     // terminal write; undispatched pending tasks and trusted successes stay intact.
     const code = error instanceof ResearchRuntimeError ? error.reasonCode : "RESEARCH_SEARCH_UNAVAILABLE";

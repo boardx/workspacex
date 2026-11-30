@@ -85,8 +85,19 @@ and displayed with source links until the report is available.
 The runtime loads its bundled research-acquisition Skill from
 `apps/api/src/application/research/skills/research-acquisition/SKILL.md`.
 Its instructions are versioned with the application and the runtime validates
-each decision. Overlapping acquisition with chapter writing remains a
-subsequent design step.
+each decision.
+
+During composite report generation, the first enabled chapter can start
+writing and review while another chapter is still searching. The early path
+requires successful local tasks and the existing readable-source target.
+It uses a scoped snapshot, and records model attempts on the same durable
+write lane as acquisition. Its provisional chapter stays private during
+search. After source preparation, the runtime checks the scoped evidence
+fingerprint. A changed source, task association or chapter scope discards
+the early result and triggers normal writing. An unchanged chapter enters
+the ordered checkpoint with its question evidence and review warnings.
+Warnings still block formal publication and remain eligible for later retry.
+The final report is synthesized and validated only after acquisition ends.
 
 ```mermaid
 flowchart LR

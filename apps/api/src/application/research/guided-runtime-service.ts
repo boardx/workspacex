@@ -1,3 +1,4 @@
+import { EarlyReportChapter } from "./guided-early-report-chapter";
 import { ownedRunCreditFailure } from "../agent-run/run-credit-failure";
 import {rethrowCreditConsumption} from "../billing/credit-consumption";
 import { reportPerformance } from "./guided-report-performance";
@@ -307,7 +308,7 @@ export class GuidedRuntimeService {
       evidenceGaps: state.reportPartial ? state.tasks.filter((task) => task.status === "failed").map(({ sectionId, query, errorCode }) => ({ sectionId, query, errorCode })) : [],
       reportPartial: state.reportPartial ?? false, messages: state.messages.slice(-20) };
   }
-  private async generate(state: ResearchRuntime, node: Node, persist: RuntimePersistence, instruction?: string, resume = false) {
+  private async generate(state: ResearchRuntime, node: Node, persist: RuntimePersistence, instruction?: string, resume = false, earlyChapter?: EarlyReportChapter) {
     // For a named brief the generated topic would be discarded below, and all
     // other fields are already retained verbatim. Validate/commit that same
     // scope without paying for an external request that cannot change it.
@@ -352,11 +353,12 @@ export class GuidedRuntimeService {
     }
     if (node === "report" && !state.sources.some((source) => source.decision === "accepted")) throw new ResearchRuntimeError("RESEARCH_SOURCES_REQUIRED");
     if (node === "report") { appendActivity(state, "writing", "开始基于逐问题证据撰写报告", "started"); await persist(); }
-    const value = node === "report" ? await generateReportChapters(state, this.reportModel, this.modelConfig, persist, instruction, resume, (event) => this.debugTrace?.record({
+    const seededChapter = node === "report" && !instruction && earlyChapter?.seed(state);
+    const value = node === "report" ? await generateReportChapters(state, this.reportModel, this.modelConfig, persist, instruction, resume || Boolean(seededChapter), (event) => this.debugTrace?.record({
       traceId: persist.requestId ?? state.sessionId, kind: "research.report.evidence_attempt", level: event.failed ? "warn" : "info",
       msg: "Report evidence validation attempt", durationMs: event.durationMs, data: { sessionId: state.sessionId, ...event },
     }), event => reportMetrics.record({ ...event, ...(["first_prose", "first_approved_chapter", "report"].includes(event.stage)
-      ? { durationMs: Math.max(0, performance.now() - reportStarted) } : {}) })) : await this.completeJson(state, node, `Generate the ${node} step. Output exactly ${node === "brief" ? '{"topic":string}' : shapes[node]}. ${node === "brief" ? "Do not repeat goal, focus, timeRange or region; the server retains the complete original brief. " : ""}${researchDesignInstruction(node)} For reports cover every enabled outline section exactly once; cite only provided accepted source IDs in sourceIds; do not put URLs or bracket citation markers in prose; state evidence limitations. When reportPartial is true, explicitly identify failed-query coverage gaps from evidenceGaps and do not claim exhaustive research.`, { brief: state.brief, sourcePolicy: state.sourcePolicy ?? null, ...(node === "outline" ? { directions: state.directions.filter((item) => item.enabled) } : {}), instruction }, persist, (generated) => {
+      ? { durationMs: Math.max(0, performance.now() - reportStarted) } : {}) }), Boolean(seededChapter)) : await this.completeJson(state, node, `Generate the ${node} step. Output exactly ${node === "brief" ? '{"topic":string}' : shapes[node]}. ${node === "brief" ? "Do not repeat goal, focus, timeRange or region; the server retains the complete original brief. " : ""}${researchDesignInstruction(node)} For reports cover every enabled outline section exactly once; cite only provided accepted source IDs in sourceIds; do not put URLs or bracket citation markers in prose; state evidence limitations. When reportPartial is true, explicitly identify failed-query coverage gaps from evidenceGaps and do not claim exhaustive research.`, { brief: state.brief, sourcePolicy: state.sourcePolicy ?? null, ...(node === "outline" ? { directions: state.directions.filter((item) => item.enabled) } : {}), instruction }, persist, (generated) => {
       const candidate = C.GuidedResearchRuntimeDraft.safeParse({ node, value: node === "brief"
         ? { ...state.brief, topic: (generated as Partial<ResearchRuntime["brief"]> | null)?.topic } : generated });
       if (!candidate.success) throw new ResearchRuntimeError("RESEARCH_NODE_STATE_INVALID");
@@ -431,16 +433,16 @@ export class GuidedRuntimeService {
     }
     await persist();
   }
-  private async executeSearch(state: ResearchRuntime, persist: RuntimePersistence, internalSources: Awaited<ReturnType<GuidedInternalSourceAccessPort["loadAuthorizedSources"]>> = []) {
+  private async executeSearch(state: ResearchRuntime, persist: RuntimePersistence, internalSources: Awaited<ReturnType<GuidedInternalSourceAccessPort["loadAuthorizedSources"]>> = [], earlyChapter?: EarlyReportChapter) {
     const budget = SearchBudget.perCall();
     const search: GuidedSearchPort = {
       search: (query, options) => budget.run(signal => this.search.search(query, { signal }), GUIDED_SEARCH_CALL_BUDGET_MS, "RESEARCH_SEARCH_REQUEST_TIMEOUT", options?.signal),
       ...(this.search.read ? { read: (url: string, options?: { signal?: AbortSignal }) => budget.run(signal => this.search.read!(url, { signal }), GUIDED_READ_CALL_BUDGET_MS, "RESEARCH_DOCUMENT_TIMEOUT", options?.signal) } : {}),
     };
-    try { await this.executeSearchWithinBudget(state, persist, internalSources, budget, search); }
+    try { await this.executeSearchWithinBudget(state, persist, internalSources, budget, search, earlyChapter); }
     finally { budget.dispose(); }
   }
-  private async executeSearchWithinBudget(state: ResearchRuntime, persist: RuntimePersistence, internalSources: Awaited<ReturnType<GuidedInternalSourceAccessPort["loadAuthorizedSources"]>>, budget: SearchBudget, search: GuidedSearchPort) {
+  private async executeSearchWithinBudget(state: ResearchRuntime, persist: RuntimePersistence, internalSources: Awaited<ReturnType<GuidedInternalSourceAccessPort["loadAuthorizedSources"]>>, budget: SearchBudget, search: GuidedSearchPort, earlyChapter?: EarlyReportChapter) {
     appendActivity(state, "searching", "按来源策略开始检索", "started");
     if (state.sourcePolicy?.mode === "materials") {
       if (!state.tasks.length) state.tasks = tasksFromConfirmedQuestions(state);
@@ -490,7 +492,8 @@ export class GuidedRuntimeService {
       ...(search.read ? { read: (url: string, options?: { signal?: AbortSignal }) => search.read!(url, options) } : {}),
     }, budget, (system, context, validate, admit, check, signal, relevance) =>
       this.completeJson(state, "research", system, context, persist, validate, relevance ? parseSourceRelevanceJson : extractJson, budget, admit, check, signal),
-      result => this.debugTrace?.record({ traceId: persist.requestId, kind: "research.search.pipeline", level: "info", msg: "Bounded task pipeline completed", durationMs: result.durationMs, data: { sessionId: state.sessionId, ...result } }));
+      result => this.debugTrace?.record({ traceId: persist.requestId, kind: "research.search.pipeline", level: "info", msg: "Bounded task pipeline completed", durationMs: result.durationMs, data: { sessionId: state.sessionId, ...result } }),
+      earlyChapter ? (sectionId, admit, signal) => earlyChapter.prepare(state, sectionId, persist, admit, signal) : undefined);
     appendActivity(state, "searching", "检索与来源筛选完成", "succeeded");
   }
   /** Screening providers may overlap; attempt registration and durable writes cannot.
@@ -569,13 +572,14 @@ export class GuidedRuntimeService {
     if (!state.sources.some((source) => source.decision === "accepted")) throw new ResearchRuntimeError("RESEARCH_SOURCES_REQUIRED");
   }
   private async perform(state: ResearchRuntime, command: RuntimeCommand, persist: RuntimePersistence,
-    internalSources: Awaited<ReturnType<GuidedInternalSourceAccessPort["loadAuthorizedSources"]>> = [], compositeContinuation = false) {
+    internalSources: Awaited<ReturnType<GuidedInternalSourceAccessPort["loadAuthorizedSources"]>> = [], compositeContinuation = false, earlyChapter?: EarlyReportChapter) {
     const { node, action } = command;
     if (!compositeContinuation && (["prepare_plan", "generate_report"].includes(action) || (action === "retry" && state.executionGoal))) {
+      const preparation = action === "generate_report" ? new EarlyReportChapter(this.reportModel, this.modelConfig) : undefined;
       await executeComposite(state, command, persist, {
         save: draft => this.perform(state, { ...command, node: draft.node, action: "save", draft }, persist, internalSources),
-        generate: (target, resume) => this.generate(state, target, persist, undefined, resume),
-        search: resume => this.perform(state, { ...command, node: "research", action: resume ? "retry" : "start", draft: undefined }, persist, internalSources, true),
+        generate: (target, resume) => this.generate(state, target, persist, undefined, resume, preparation),
+        search: resume => this.perform(state, { ...command, node: "research", action: resume ? "retry" : "start", draft: undefined }, persist, internalSources, true, preparation),
         completeReport: () => this.perform(state, { ...command, node: "report", action: "complete", draft: undefined }, persist, internalSources),
         validateOutline: () => validateRuntimeDraft(state, { node: "outline", value: state.outline }),
         activity: (stage, summary, status) => appendActivity(state, stage, summary, status),
@@ -659,7 +663,7 @@ export class GuidedRuntimeService {
       }
       // Explicit refresh retries missing reading metadata without resetting successful searches.
       if (action === "start") for (const source of state.sources) if (!source.presentation && !source.addedByUser && source.decision !== "excluded") delete source.relevanceBasis;
-      await this.executeSearch(state, persist, internalSources); return;
+      await this.executeSearch(state, persist, internalSources, earlyChapter); return;
     }
     if (action === "confirm" || action === "complete") {
       if (node !== state.currentNode && !command.draft) throw new ResearchRuntimeError("RESEARCH_NODE_MISMATCH");
