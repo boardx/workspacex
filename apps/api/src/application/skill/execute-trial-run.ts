@@ -1,3 +1,4 @@
+import { isExactTaskGatesSourceCandidate, prepareTaskGatesSourceTrial, taskGatesSourceTrialScript } from "./prepare-task-gates-source-trial";
 import { isExactMeetingNotesCandidate, meetingNotesTrialScript, prepareMeetingNotesTrial } from "./prepare-meeting-notes-trial";
 import { isExactW009RiskPreparation, prepareW009RiskTrial, w009RiskTrialScript } from "./prepare-w009-risk-trial";
 import { decisionScreenTrialScript, isExactDecisionScreenSourceCandidate, prepareDecisionScreenTrial } from "./prepare-decision-screen-trial";
@@ -210,7 +211,8 @@ async function runOnce(
   const decisionScreenCandidate = isExactDecisionScreenSourceCandidate(skill);
   const riskPreparationCandidate = isExactW009RiskPreparation(skill);
   const meetingNotesCandidate = isExactMeetingNotesCandidate(skill);
-  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate;
+  const taskGatesCandidate = isExactTaskGatesSourceCandidate(skill);
+  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate;
   const actor = { orgId, userId: run.actorId };
   const prepareScript = async () => {
     const sources = deps.projectSources;
@@ -241,6 +243,10 @@ async function runOnce(
     if (sources && meetingNotesCandidate) {
       const input = await prepareMeetingNotesTrial(sources, actor, run.sampleInput);
       if (input) return meetingNotesTrialScript(input);
+    }
+    if (sources && taskGatesCandidate) {
+      const input = await prepareTaskGatesSourceTrial({ sources, store: deps.store, runs: deps.runs, objects: deps.objects }, actor, run.sampleInput);
+      if (input) return taskGatesSourceTrialScript(input);
     }
     throw new TerminalFailure("DEPENDENCY_UNAVAILABLE", "Project evidence unavailable or stale", 0);
   };

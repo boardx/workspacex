@@ -1,0 +1,23 @@
+import { z } from "zod";
+import { MeetingNotesInput, RevisedMeetingNotesOutput } from "./meeting-notes-candidate";
+import { SyntheticTaskGatesOutput } from "./task-gates-candidate";
+
+const id = z.string().min(1).max(80);
+const evidence = RevisedMeetingNotesOutput.shape.commitmentCandidates.element.shape.evidence.element;
+const preview = SyntheticTaskGatesOutput.omit({ candidates: true, excluded: true });
+export const MeetingNotesReceipt = z.object({
+  trialRunId: id, versionId: id, expectedSha256: MeetingNotesInput.shape.source.shape.sha256,
+}).strict();
+export const TaskGatesSourceRequest = z.object({
+  compatibility: z.literal("S017-s006-draft-v1"), projectId: id, meetingReceipt: MeetingNotesReceipt,
+}).strict();
+export const TaskGatesSourceInput = z.object({ meetingReceipt: MeetingNotesReceipt, notes: RevisedMeetingNotesOutput }).strict();
+export const TaskGatesSourceOutput = preview.extend({
+  status: z.literal("pending-human-review"),
+  source: MeetingNotesInput.shape.source,
+  meetingReceipt: MeetingNotesReceipt,
+  candidates: z.array(SyntheticTaskGatesOutput.shape.candidates.element.extend({
+    requiresConfirmation: z.literal(true), evidence,
+  })),
+  excluded: z.array(SyntheticTaskGatesOutput.shape.excluded.element.extend({ evidence })),
+});

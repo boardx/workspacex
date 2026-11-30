@@ -5,14 +5,17 @@ import { workSkillSourceContentDigest } from "../../domain/skill/work-skill-cont
 import type { PinnedSkillContent } from "../agent-run/ports";
 import type { CurrentProjectSourceBytes } from "../work-content/project-source-reader";
 
-const candidateDigest = "82beac10d1b6a0f4b0825c3cd218543efcbcf023137d027c7a1d2dc18bad88ee";
+const candidateDigests = new Set([
+  "82beac10d1b6a0f4b0825c3cd218543efcbcf023137d027c7a1d2dc18bad88ee",
+  "bff48c0accaac74ce4f214df5b0fa51caa243d07170aaa8779aae6ccf29d74bf",
+]);
 
 export function isExactMeetingNotesCandidate(skill: PinnedSkillContent) {
   const pkg = skill.package;
   return skill.stableName === "meeting-summary" && pkg?.versionId === skill.versionId &&
-    workSkillSourceContentDigest(pkg.files.map(file => ({
+    candidateDigests.has(workSkillSourceContentDigest(pkg.files.map(file => ({
       path: file.path, bytes: Buffer.from(file.contentBase64, "base64"),
-    }))) === candidateDigest;
+    }))) ?? "");
 }
 
 export async function prepareMeetingNotesTrial(

@@ -1,3 +1,4 @@
+import { isExactTaskGatesSourceCandidate, prepareTaskGatesSourceTrial } from "../../application/skill/prepare-task-gates-source-trial";
 import { isExactMeetingNotesCandidate, prepareMeetingNotesTrial } from "../../application/skill/prepare-meeting-notes-trial";
 import { isExactW009RiskPreparation, prepareW009RiskTrial } from "../../application/skill/prepare-w009-risk-trial";
 import { isExactDecisionScreenSourceCandidate, prepareDecisionScreenTrial } from "../../application/skill/prepare-decision-screen-trial";
@@ -125,6 +126,10 @@ export class SkillTrialRunController {
             !await prepareMeetingNotesTrial(this.projectSources, { orgId, userId: principal.userId }, body.sampleInput)) {
           throw new NotFoundException();
         }
+        if (skill && isExactTaskGatesSourceCandidate(skill) && !await prepareTaskGatesSourceTrial(
+          { sources: this.projectSources, store: this.store, runs: this.runs, objects: this.objects },
+          { orgId, userId: principal.userId }, body.sampleInput,
+        )) throw new NotFoundException();
         if (skill && isExactSupportReplyCandidate(skill) &&
             !await prepareSupportReplyTrial(this.projectSources, { orgId, userId: principal.userId }, body.sampleInput)) {
           throw new NotFoundException();

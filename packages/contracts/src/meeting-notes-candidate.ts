@@ -34,3 +34,7 @@ export const MeetingNotesOutput = z.object({
   deliveryState: z.literal("draft-not-sent"),
   distributionHint: z.literal("author-only"),
 }).strict();
+
+export const RevisedMeetingNotesOutput = MeetingNotesOutput.extend({
+  decisions: z.array(MeetingNotesOutput.shape.decisions.element.extend({ supersedes: id.optional() })),
+});
