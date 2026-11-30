@@ -1,0 +1,70 @@
+{
+  "scope": "developer-only synthetic project-tool capability demonstration",
+  "availableTools": [
+    "wx_knowledge_search",
+    "wx_knowledge_read",
+    "wx_project_list",
+    "wx_project_read"
+  ],
+  "historicalComparatorTools": [
+    "wx_knowledge_search",
+    "wx_knowledge_read"
+  ],
+  "compared": [
+    {
+      "side": "subject",
+      "listed": [
+        "P1"
+      ],
+      "read": {
+        "projectId": "P1"
+      },
+      "missing": null,
+      "trace": {
+        "toolCalls": [
+          {
+            "name": "wx_project_list",
+            "kind": "read"
+          },
+          {
+            "name": "wx_project_read",
+            "kind": "read"
+          },
+          {
+            "name": "wx_project_read",
+            "kind": "read"
+          }
+        ]
+      }
+    },
+    {
+      "side": "comparator",
+      "listed": [
+        "P1"
+      ],
+      "read": {
+        "projectId": "P1"
+      },
+      "missing": null,
+      "trace": {
+        "toolCalls": [
+          {
+            "name": "wx_project_list",
+            "kind": "read"
+          },
+          {
+            "name": "wx_project_read",
+            "kind": "read"
+          },
+          {
+            "name": "wx_project_read",
+            "kind": "read"
+          }
+        ]
+      }
+    }
+  ],
+  "independentReview": false,
+  "qualificationWriteback": false,
+  "formalGateDecision": null
+}

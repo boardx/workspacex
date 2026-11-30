@@ -1,0 +1,30 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] selection is DB-free (tests/support/db-free-tests.ts); skipping database setup
+ ❯ tests/work-content/s003-developer-project-tool-parity.test.ts (1 test | 1 failed) 6ms
+   × makes both equivalent project tools functional on each developer comparison side 5ms
+     → expected existing synthetic project
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/work-content/s003-developer-project-tool-parity.test.ts > makes both equivalent project tools functional on each developer comparison side
+Error: expected existing synthetic project
+ ❯ tests/work-content/s003-developer-project-tool-parity.test.ts:13:25
+     11|   const fixture = mergeFixtures([JSON.parse(readFileSync(new URL("fixt…
+     12|   const projectId = fixture.documents.find(row => row.projectId)?.proj…
+     13|   if (!projectId) throw new Error("expected existing synthetic project…
+       |                         ^
+     14|   const current = createS003DeveloperProjectTools(fixture, suite.basel…
+     15|   expect(() => current.listProjects()).toThrow(ToolNotAllowedError);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  11:50:56
+   Duration  635ms (transform 336ms, setup 8ms, collect 58ms, tests 6ms, environment 0ms, prepare 45ms)
+
+undefined
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: vitest run tests/work-content/s003-developer-project-tool-parity.test.ts
