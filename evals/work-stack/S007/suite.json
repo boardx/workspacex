@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "stableId": "S007",
+  "entityKind": "skill",
+  "targetVersionRange": "=1.0.1",
+  "toolsUnderTest": [],
+  "baseline": null,
+  "mustPassCaseIds": ["WithinTolerance", "BeyondTolerance", "MissingDueDate", "UnverifiedClosure", "StaleEvidence"],
+  "caseTimeoutMs": 60000,
+  "llmJudge": null,
+  "graderVersion": "s007-synthetic-action-state-1"
+}

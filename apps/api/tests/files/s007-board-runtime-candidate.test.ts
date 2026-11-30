@@ -22,7 +22,7 @@ let app:Awaited<ReturnType<typeof import('../../src/main')['createApp']>>,base:s
 const headers=(actor='member')=>({'content-type':'application/json','x-kernel-test-principal':`${actor}:${org}`});
 const records:unknown[]=[];
 beforeAll(async()=>{await ensureDatabase();await migrateOnce();await seedOrg({orgId:org,projectId:'p-'+org});await addOrgMember(org,'member','consultant',null);await addOrgMember(org,'other','consultant',null);await addOrgMember(org,'admin','admin',null);await addProjectMember(org,'p-'+org,'member','facilitator',null);Object.assign(process.env,{KERNEL_ALLOW_TEST_PRINCIPAL:'1',KERNEL_QUIET:'1',KERNEL_AGENT_RUN_AUTOSTART:'0',KERNEL_SKILL_TRIALRUN_AUTOSTART:'0',SKILL_STARTER_PACK_ROOT:resolve(root,'skills/starter-packs')});app=await(await import('../../src/main')).createApp();await app.listen(0,'127.0.0.1');base=await app.getUrl();const imported=await importWorkPack(base,`admin:${org}`,'work-status-update','0.1.0');if(imported.versionIds.length!==1||imported.skillIds.length!==1)throw Error('S007_IMPORT_COORDINATE_COUNT');versionId=imported.versionIds[0]!;skillId=imported.skillIds[0]!;},180_000);
-afterAll(async()=>{if(process.env.WORK_STACK_R65_EVIDENCE){mkdirSync(process.env.WORK_STACK_R65_EVIDENCE,{recursive:true});writeFileSync(resolve(process.env.WORK_STACK_R65_EVIDENCE,'s007-board-runtime.json'),JSON.stringify({scope:'HTTP trial-run runtime, controlled generator, real L2 process, PG and immutable ObjectStore; no G5 success or L1/network isolation claim',versionId,skillId,records},null,2)+'\n');}await app?.close();await resetOrgs(org);});
+afterAll(async()=>{if(process.env.WORK_STACK_R66_EVIDENCE){mkdirSync(process.env.WORK_STACK_R66_EVIDENCE,{recursive:true});writeFileSync(resolve(process.env.WORK_STACK_R66_EVIDENCE,'s007-board-runtime.json'),JSON.stringify({scope:'HTTP trial-run runtime, controlled generator, real L2 process, PG and immutable ObjectStore; no G5 success or L1/network isolation claim',versionId,skillId,records},null,2)+'\n');}await app?.close();await resetOrgs(org);});
 it("runs S007 on authorized board facts and refuses inaccessible or stale snapshots", async () => {
  const deps = {
    db: app.get<DatabasePort>(DATABASE_PORT), tasks: app.get<TaskRepository>(TASK_REPOSITORY),
@@ -76,3 +76,20 @@ it("runs S007 on authorized board facts and refuses inaccessible or stale snapsh
  : {status:"needs-human-judgment",ruleId:"SR-A4",reason:"no-due-date",evidenceRef:"sha256:"+source.source.sha256});expect((await fetch(`${base}/skill-trial-runs/${asyncTaskId}`,{headers:headers('other')})).status).toBe(404);const first=await(await fetch(`${base}/skill-trial-runs/${asyncTaskId}`,{headers:headers()})).json();expect(await(await fetch(`${base}/skill-trial-runs/${asyncTaskId}`,{headers:headers()})).json()).toEqual(first);outputs.push(result);records.push({asyncTaskId,row,readback:first,sha256:createHash('sha256').update(bytes!).digest('hex'),result,loadedScriptDigest:sourceScript.digest});}
  expect(outputs[0]).not.toEqual(outputs[1]);
 }, 60_000);
+
+it("refuses to promote the exact S007 Board candidate without a passing G5 record", async () => {
+  const response = await fetch(`${base}/admin/skills/catalog/${skillId}`, {
+    method: "PATCH",
+    headers: headers("admin"),
+    body: JSON.stringify({ channel: "verified", expectedChannel: "candidate", idempotencyKey: randomUUID() }),
+  });
+  const body = await response.json();
+  expect(response.status, JSON.stringify(body)).toBe(409);
+  expect(body.code).toBe("WORK_EVAL_G5_NOT_PASSED");
+  const db = app.get<DatabasePort>(DATABASE_PORT);
+  const channel = await db.withTenant(toOrgId(org), async session => (await session.query<{ channel: string }>(
+    "SELECT channel FROM skill_catalog_entries WHERE org_id=$1 AND skill_id=$2", [org, skillId],
+  )).rows[0]?.channel);
+  expect(channel).toBe("candidate");
+  records.push({ versionId, status: response.status, code: body.code, channel });
+});

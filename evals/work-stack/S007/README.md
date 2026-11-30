@@ -1,0 +1,1 @@
+Developer evaluation for S007 1.0.1 action-item classification. The fixtures declare UTC days, an explicit holiday, and synthetic facts. They do not use real project data or evaluate server permissions. Independent review, authorized execution reports and same-capability baseline remain pending.

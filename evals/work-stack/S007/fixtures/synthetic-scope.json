@@ -1,0 +1,5 @@
+{
+  "source": "Repository-authored synthetic task facts",
+  "scope": "Read-only action-item state with explicit UTC calendar and holiday",
+  "approval": "none"
+}
