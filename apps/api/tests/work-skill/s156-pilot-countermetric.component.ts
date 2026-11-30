@@ -1,3 +1,5 @@
+import { BoundPilotCountermetricOutput } from "@repo/contracts/pilot-countermetric-candidate";
+import { executeQueuedTrialRuns, type ExecuteTrialRunDeps } from "../../src/application/skill/execute-trial-run";
 import { preparePilotCountermetricTrial } from "../../src/application/skill/prepare-pilot-countermetric-trial";
 import { computeContentHash, versionContentHash } from "../../src/domain/artifact/content-hash";
 import { toOrgId } from "../../src/domain/org-id";
@@ -86,17 +88,24 @@ function frozenFixture() {
       artifactId: `artifact-${role}`, versionId, contentHash: sha256, sizeBytes: bytes.length,
     } };
   }
-  function prepare(primary = source("primary"), counter: ReturnType<typeof source> | null = source("counter"),
+  let allowed = true;
+  function setup(primary = source("primary"), counter: ReturnType<typeof source> | null = source("counter"),
       patch: Record<string, unknown> = {}) {
-    return preparePilotCountermetricTrial({ readCurrentBytes: async (org, user, project, locator) => {
-      if (org !== actor.orgId || user !== actor.userId || project !== actor.projectId) throw Error("denied");
+    const sources: NonNullable<ExecuteTrialRunDeps["projectSources"]> = { readCurrentBytes: async (org, user, project, locator) => {
+      if (!allowed || org !== actor.orgId || user !== actor.userId || project !== actor.projectId) throw Error("denied");
       const found = [primary, counter].find(item => item?.ref.versionId === locator.versionId);
       if (!found || found.ref.sha256 !== locator.expectedSha256) throw Error("expired");
       return found;
-    } }, actor, JSON.stringify({ compatibility: "S156-project-paired-pilot-v1", projectId: actor.projectId,
-      ...coordinates, primary: primary.ref, counter: counter?.ref ?? null, ...patch }));
+    } };
+    const request = JSON.stringify({ compatibility: "S156-project-paired-pilot-v1", projectId: actor.projectId,
+      ...coordinates, primary: primary.ref, counter: counter?.ref ?? null, ...patch });
+    return { sources, request };
   }
-  return { prepare, source };
+  function prepare(...args: Parameters<typeof setup>) {
+    const { sources, request } = setup(...args);
+    return preparePilotCountermetricTrial(sources, actor, request);
+  }
+  return { prepare, source, setup, actor, revoke: () => { allowed = false; } };
 }
 
 test("runs the immutable skill from currently authorized, separate paired source artifacts", async () => {
@@ -122,4 +131,56 @@ test("rejects changed plan/window, swapped roles, wrong digest and another proje
   equal(await prepare(undefined, null, { primary: { ...source("primary").ref, sha256: "0".repeat(64) } }), null);
   equal(await prepare(undefined, null, { projectId: "another-project" }), null);
   equal(await prepare(undefined, null, { primary: { ...source("primary").ref, observed: 999 } }), null);
+});
+
+test("existing shared worker saves a source-bound provisional result, and never saves on revoked or altered results", async () => {
+  for (const mode of ["allowed", "revoked", "wrong-output", "default-denial"]) {
+    const { setup, actor, revoke } = frozenFixture();
+    const { sources, request } = setup();
+    const versionId = "s156-pinned-version";
+    const pinned = { versionId, name: skill!.name, stableName: skill!.stableName, content: "",
+      package: { versionId, skillId: "S156", files: skill!.files } };
+    const stored = new Map<string, Uint8Array>();
+    const failures: Parameters<ExecuteTrialRunDeps["store"]["fail"]>[0][] = [];
+    let sandboxCalls = 0;
+    const deps: ExecuteTrialRunDeps = {
+      projectSources: sources,
+      ...(mode === "default-denial" ? {} : { syntheticTrialProject: { resolveProject: async () => actor.projectId } }),
+      runs: { readPinnedSkills: async () => [pinned] },
+      store: {
+        enqueue: async () => { throw Error("unused"); },
+        claimQueued: async () => [{ id: "pilot-trial", actorId: actor.userId, versionId, sampleInput: request }],
+        findForActor: async () => null,
+        succeed: async () => {},
+        fail: async failure => { failures.push(failure); },
+      },
+      objects: { get: async key => stored.get(key) ?? null, head: async () => null,
+        putOnce: async (key, bytes) => { stored.set(key, bytes); } },
+      model: { complete: async () => { throw Error("unexpected model execution"); } },
+      modelProvider: "none", modelId: "", log: () => {},
+      sandbox: { run: async options => {
+        sandboxCalls++;
+        const result = await executeScript(options);
+        if (mode === "revoked") revoke();
+        if (mode !== "wrong-output") return result;
+        return { ...result, files: result.files.map(file => {
+          const output = JSON.parse(Buffer.from(file.contentBase64, "base64").toString("utf8"));
+          const bytes = Buffer.from(JSON.stringify({ ...output, meetsStandardizeIf: "cannot-assess" }));
+          return { ...file, contentBase64: bytes.toString("base64"), sizeBytes: bytes.byteLength };
+        }) };
+      } },
+    };
+    equal(await executeQueuedTrialRuns(deps, { orgId: actor.orgId }), 1);
+    equal(sandboxCalls, mode === "default-denial" ? 0 : 1);
+    if (mode === "allowed") {
+      equal(failures.length, 0);
+      const output = BoundPilotCountermetricOutput.parse(JSON.parse(Buffer.from([...stored.values()][0]!).toString("utf8")));
+      equal(output.binding.planInstanceRef, "frozen-plan");
+      equal(output.meetsStandardizeIf, false);
+      equal(output.humanDecisionRequired, true);
+    } else {
+      equal(stored.size, 0);
+      equal(failures[0]?.code, mode === "wrong-output" ? "SCRIPT_FAILED_AFTER_RETRIES" : "DEPENDENCY_UNAVAILABLE");
+    }
+  }
 });

@@ -47,3 +47,7 @@ export const BoundPilotCountermetricInput = z.object({
   input: PilotCountermetricInput,
   binding: z.object({ projectId: scopeKey, ...coordinates, primary: boundLocator, counter: boundLocator.nullable() }).strict(),
 }).strict();
+
+export const BoundPilotCountermetricOutput = PilotCountermetricOutput.extend({
+  binding: BoundPilotCountermetricInput.shape.binding,
+});
