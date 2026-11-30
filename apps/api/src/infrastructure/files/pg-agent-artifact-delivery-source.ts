@@ -5,6 +5,7 @@ import {FilesDeliveryError} from '../../application/files/deliver-artifact';
 import {getArtifact,type ArtifactReadDeps} from '../../application/artifacts-steering/read-artifact';
 import {resolveVisibility} from '../../application/chat/resolve-visibility';
 import {guard,discloseDecided,isDisclosed} from '../../application/security/permission-filter';
+import {pinnedSandboxArtifactMetadata} from './pinned-sandbox-artifact-metadata';
 import {limits} from '@repo/contracts/sandbox-session';
 /** Existing getArtifact is the source-version visibility authority. Staging supplies immutable byte identity. */
 export class PgAgentArtifactDeliverySource implements AgentArtifactDeliverySource {
@@ -25,7 +26,7 @@ export class PgAgentArtifactDeliverySource implements AgentArtifactDeliverySourc
    if(!locator)throw missing();
    const access=await resolveVisibility(this.deps,{...input,...locator});
    if(access.kind!=='allow')throw missing();
-   const metadata=version.attachmentId?(await session.query<{sha256:string;mime:string;size_bytes:string;object_key:string}>(
+   let metadata=version.attachmentId?(await session.query<{sha256:string;mime:string;size_bytes:string;object_key:string}>(
     `SELECT st.sha256,att.mime,av.size_bytes,att.storage_ref AS object_key
      FROM agent_artifact_versions av JOIN chat_message_attachments att ON att.org_id=av.org_id AND att.id=av.attachment_id
      JOIN native_output_staging st ON st.org_id=av.org_id AND st.run_id=av.produced_by_run_id AND st.file->>'objectKey'=av.storage_key
@@ -39,6 +40,20 @@ export class PgAgentArtifactDeliverySource implements AgentArtifactDeliverySourc
       JOIN agent_artifacts a ON a.org_id=c.org_id AND a.thread_id=r.thread_id AND a.id=$3
       CROSS JOIN LATERAL jsonb_array_elements(c.output_manifest) item
       WHERE c.org_id=$1 AND c.status='completed' AND item->>'versionId'=$2 AND item->>'artifactId'=$3`,[input.orgId,input.versionId,row.artifact_id])).rows[0];
+   if(!metadata&&version.attachmentId){
+    const published=(await session.query<Parameters<typeof pinnedSandboxArtifactMetadata>[2]>(
+     `SELECT av.produced_by_run_id AS producer_id,m.author_id AS producer_owner,att.filename,
+       att.mime,av.size_bytes,av.storage_key AS object_key
+      FROM agent_artifact_versions av JOIN chat_message_attachments att ON att.org_id=av.org_id AND att.id=av.attachment_id
+      JOIN agent_runs r ON r.org_id=av.org_id AND r.id=av.produced_by_run_id AND r.thread_id=att.thread_id
+      JOIN chat_messages m ON m.org_id=r.org_id AND m.id=r.input_message_id AND m.thread_id=r.thread_id
+      JOIN chat_messages answer ON answer.org_id=r.org_id AND answer.id=att.message_id
+        AND answer.thread_id=r.thread_id AND answer.agent_run_id=r.id AND answer.author_kind='agent'
+      WHERE av.org_id=$1 AND av.id=$2 AND av.artifact_id=$3 AND av.version=$4 AND att.thread_id=$5 AND av.attachment_id=$6
+        AND att.storage_ref=av.storage_key AND att.bytes=av.size_bytes AND r.status='succeeded' AND m.author_kind='human'`,
+     [input.orgId,input.versionId,row.artifact_id,row.version,locator.threadId,version.attachmentId])).rows[0];
+    if(published) metadata=(await pinnedSandboxArtifactMetadata(this.objects,input.orgId,published))??undefined;
+   }
    if(!metadata||!Number.isSafeInteger(Number(metadata.size_bytes))||Number(metadata.size_bytes)>limits.maxFileBytes||!/^([a-f0-9]{64})$/.test(metadata.sha256))throw missing();
    const disclosed=discloseDecided(guard({kind:'artifact',id:row.artifact_id},{versionId:input.versionId,artifactId:row.artifact_id,projectId:locator.projectId,objectKey:metadata.object_key,mime:metadata.mime,sizeBytes:Number(metadata.size_bytes),contentHash:metadata.sha256,ingestionStatus:'STORED' as const}),access.base);
    if(!isDisclosed(disclosed))throw missing();
