@@ -90,7 +90,34 @@ export async function readCurrentDecisionScreenDraft(deps: {
       draft.data.source.versionId !== prepared.source.versionId ||
       draft.data.source.sha256 !== prepared.source.sha256 ||
       !matchesBudgetScreen(prepared, draft.data)) return null;
-  return { status: "read" as const, receipt: { trialRunId: row.id, versionId: row.versionId, sha256: input.expectedSha256 }, draft: draft.data };
+  return {
+    status: "read" as const,
+    receipt: { trialRunId: row.id, versionId: row.versionId, sha256: input.expectedSha256 },
+    draft: draft.data,
+    budgetSensitivity: budgetThresholdSensitivity(prepared),
+  };
+}
+
+/** A change to the fixed estimated cost with the cap held constant. It says
+ * nothing about option preference, risk, or the probability of the change. */
+function budgetThresholdSensitivity(input: z.infer<typeof BoundDecisionScreenInput>) {
+  const { budget } = input;
+  const options = input.options.map(({ optionId, estimate }) => {
+    if (!estimate || estimate.currency !== budget.currency) {
+      return {
+        optionId, claimRef: estimate?.claimRef ?? null, status: "unknown" as const,
+        reason: !estimate ? "missing-estimate" as const : "currency-mismatch" as const,
+      };
+    }
+    const headroomMinorUnits = budget.maxMinorUnits - estimate.minorUnits;
+    if (headroomMinorUnits < 0) {
+      return { optionId, claimRef: estimate.claimRef, status: "above-limit" as const,
+        reductionToReenterMinorUnits: -headroomMinorUnits };
+    }
+    return { optionId, claimRef: estimate.claimRef, status: "within-limit" as const, headroomMinorUnits,
+      increaseToExclusionMinorUnits: budget.maxMinorUnits < Number.MAX_SAFE_INTEGER ? headroomMinorUnits + 1 : null };
+  });
+  return { scope: "budget-threshold-only" as const, constraintId: budget.constraintId, currency: budget.currency, options };
 }
 
 function matchesBudgetScreen(

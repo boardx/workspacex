@@ -50,11 +50,26 @@ export const DecisionScreenDraftReadInput = z.object({
   trialRunId: id, versionId: id, expectedSha256: DecisionSourceLocator.shape.sha256,
 }).strict();
 
+const BudgetSensitivity = z.object({
+  scope: z.literal("budget-threshold-only"),
+  constraintId: id,
+  currency,
+  options: z.array(z.discriminatedUnion("status", [
+    z.object({ optionId: id, claimRef: id.nullable(), status: z.literal("unknown"),
+      reason: z.enum(["missing-estimate", "currency-mismatch"]) }).strict(),
+    z.object({ optionId: id, claimRef: id, status: z.literal("within-limit"),
+      headroomMinorUnits: amount, increaseToExclusionMinorUnits: amount.nullable() }).strict(),
+    z.object({ optionId: id, claimRef: id, status: z.literal("above-limit"),
+      reductionToReenterMinorUnits: amount }).strict(),
+  ])).min(2).max(20),
+}).strict();
+
 export const DecisionScreenDraftReadOutput = z.discriminatedUnion("status", [
   z.object({ status: z.literal("unavailable") }).strict(),
   z.object({
     status: z.literal("read"),
     receipt: z.object({ trialRunId: id, versionId: id, sha256: DecisionSourceLocator.shape.sha256 }).strict(),
     draft: BoundDecisionScreenOutput,
+    budgetSensitivity: BudgetSensitivity.optional(),
   }).strict(),
 ]);

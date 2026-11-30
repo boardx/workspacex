@@ -209,6 +209,15 @@ it("adds exact pending risk preparation only to the requester's private decision
 it("refuses rehashed S012 survivor, budget and claim substitutions before W009 composition", async () => {
   const { deps, budgetDraft, budgetReceipt, budgetRow, rows, saved, readCurrentBytes } = await fixture();
   expect(await readCurrentDecisionScreenDraft(deps, actor, budgetReceipt)).toMatchObject({ status: "read" });
+  expect(await readCurrentDecisionScreenDraft(deps, actor, budgetReceipt)).toMatchObject({
+    budgetSensitivity: { scope: "budget-threshold-only", constraintId: "cap", options: [
+      { optionId: "baseline", claimRef: "row-1", status: "within-limit", headroomMinorUnits: 100,
+        increaseToExclusionMinorUnits: 101 },
+      { optionId: "survivor", claimRef: "row-2", status: "within-limit", headroomMinorUnits: 0,
+        increaseToExclusionMinorUnits: 1 },
+      { optionId: "excluded", claimRef: "row-3", status: "above-limit", reductionToReenterMinorUnits: 1 },
+    ] },
+  });
   const artifact = budgetRow.artifacts[0]!;
   for (const forged of [
     { ...budgetDraft, budget: { ...budgetDraft.budget, maxMinorUnits: 201 } },
@@ -226,4 +235,36 @@ it("refuses rehashed S012 survivor, budget and claim substitutions before W009 c
   readCurrentBytes.mockRejectedValueOnce(new Error("revoked"));
   expect(await readCurrentDecisionScreenDraft(deps, actor, budgetReceipt)).toBeNull();
   expect(deps.objects.get).not.toHaveBeenCalled();
+});
+
+it("reports unknown cost without currency conversion or fictitious budget space", async () => {
+  const skill = signed("work-decision-screen", "0.2.0", "s012-version");
+  const budget = upload("separate-budget", {
+    syntheticOnly: true, mode: "evidence-backed", baselineOptionId: "baseline",
+    budget: { constraintId: "cap", source: "input", currency: "CNY", maxMinorUnits: Number.MAX_SAFE_INTEGER },
+    options: [
+      { optionId: "baseline", estimate: { currency: "CNY", minorUnits: 0, claimRef: "row-a" } },
+      { optionId: "foreign", estimate: { currency: "USD", minorUnits: 1, claimRef: "row-b" } },
+      { optionId: "missing", estimate: null },
+    ],
+  });
+  const request = JSON.stringify({ compatibility: "S012-project-budget-v1", projectId: actor.projectId,
+    source: { versionId: budget.metadata.versionId, sha256: budget.metadata.contentHash },
+  });
+  const sources = { readCurrentBytes: async () => budget };
+  const prepared = await prepareDecisionScreenTrial(sources, actor, request);
+  if (!prepared) throw Error("missing prepared budget");
+  const bytes = await run(skill, decisionScreenTrialScript(prepared), "budget-screen-draft.json");
+  const saved = row("isolated-budget", skill.versionId, request, "budget-screen-draft.json", bytes);
+  const output = await readCurrentDecisionScreenDraft({
+    sources, store: { findForActor: async () => saved }, runs: { readPinnedSkills: async () => [skill] },
+    objects: { get: async () => bytes },
+  }, actor, { trialRunId: saved.id, versionId: saved.versionId, expectedSha256: sha256(bytes) });
+  expect(output?.budgetSensitivity.options).toEqual([
+    { optionId: "baseline", claimRef: "row-a", status: "within-limit",
+      headroomMinorUnits: Number.MAX_SAFE_INTEGER, increaseToExclusionMinorUnits: null },
+    { optionId: "foreign", claimRef: "row-b", status: "unknown", reason: "currency-mismatch" },
+    { optionId: "missing", claimRef: null, status: "unknown", reason: "missing-estimate" },
+  ]);
+  expect(output?.draft).toMatchObject({ status: "needs-framing", riskHandoff: { pending: true } });
 });
