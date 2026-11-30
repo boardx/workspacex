@@ -1,0 +1,29 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+ ❯ tests/work-content/s102-data-pack-source-binding.test.ts (5 tests | 1 failed) 40ms
+   × uses the authorized project reader and verifies both native and raw content digests 8ms
+     → Invalid Chai property: toHaveBeenCalledExactlyOnceWith
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/work-content/s102-data-pack-source-binding.test.ts > uses the authorized project reader and verifies both native and raw content digests
+Error: Invalid Chai property: toHaveBeenCalledExactlyOnceWith
+ ❯ tests/work-content/s102-data-pack-source-binding.test.ts:41:26
+     39|   const readCurrentBytes = vi.fn<CurrentProjectSourceBytes["readCurren…
+     40|   const prepared = await prepare({ readCurrentBytes });
+     41|   expect(readCurrentBytes).toHaveBeenCalledExactlyOnceWith(actor.orgId…
+       |                          ^
+     42|     versionId: exact.versionId, expectedSha256: versionSha256,
+     43|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 4 passed (5)
+   Start at  11:56:54
+   Duration  2.51s (transform 1.22s, setup 0ms, collect 2.14s, tests 40ms, environment 0ms, prepare 66ms)
+
+undefined
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: vitest run --config /tmp/wsx-s086-vitest-jMyNco.mjs tests/work-content/s102-data-pack-source-binding.test.ts
