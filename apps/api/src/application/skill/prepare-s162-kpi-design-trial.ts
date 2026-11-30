@@ -7,8 +7,9 @@ import { workSkillSourceContentDigest } from "../../domain/skill/work-skill-cont
 import { prepareS162KpiDesignSource } from "../work-content/prepare-s162-kpi-design-source";
 
 const exactDigest = "2fbe455f564ce94b94eed7d572d7917f62d9f6e78d0d8417d98cbc152b5cab70";
+const compatibility = "S162-project-kpi-design-v1";
 const sourceRequest = z.object({
-  compatibility: z.literal("S162-project-kpi-design-v1"),
+  compatibility: z.literal(compatibility),
   source: z.unknown(),
 }).strict();
 const outputName = "kpi-design-source-draft.json";
@@ -56,6 +57,16 @@ export async function prepareS162KpiDesignTrial(
   }
 }
 
+
+/** Explicit opt-in keeps the preexisting internal inline KPI composition on its normal path. */
+export function isS162SourceTrial(skill: PinnedSkillContent, sampleInput: string): boolean {
+  if (skill.stableName !== "kpi-design") return false;
+  try {
+    return JSON.parse(sampleInput)?.compatibility === compatibility;
+  } catch {
+    return false;
+  }
+}
 
 /** Resolve project binding from the host-only fixture policy, never from the sample. */
 export async function prepareBoundS162Trial(
