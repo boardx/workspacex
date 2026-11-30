@@ -56,7 +56,8 @@ export async function loginBoardSoakActor(page: Page, actor: SoakIdentity, timeo
     await page.goto('/login');
     await page.getByTestId('login-email').fill(actor.email);
     await page.getByTestId('login-password').fill(actor.password);
-    const authenticated = page.waitForResponse(response => new URL(response.url()).pathname === '/auth/login' && response.request().method() === 'POST');
+    const authenticated = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/auth/login') && response.request().method() === 'POST',
+      {timeout});
     await page.getByTestId('login-submit').click();
     const response = await authenticated;
     if (!response.ok()) throw new Error('AUTHENTICATION_REJECTED');

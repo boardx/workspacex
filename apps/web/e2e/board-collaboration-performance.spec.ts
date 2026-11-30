@@ -111,28 +111,30 @@ async function startProjectionClock(page: Page) {
     const mirror = document.querySelector('[data-testid="board-a11y-mirror"]')!;
     const values: DisplaySample[] = [];
     const input: number[] = [];
-    const localGeometry = mirror.querySelector<HTMLElement>('li[data-object-id="local-0"]')!;
-    const initialGeometry = localGeometry.dataset.geometry;
+    const firstLocalGeometry = () => mirror.querySelector<HTMLElement>('li[data-object-id="local-0"]')?.dataset.geometry;
+    const initialGeometry = firstLocalGeometry();
     const commits: number[] = [];
     const latest = new Map<string, number>();
-    new MutationObserver(changes => {
-      for (const change of changes) {
-        const note = change.target as HTMLElement;
-        const id = note.dataset.objectId;
-        if (!id?.startsWith('remote-')) continue;
-        const edits = (note.dataset.objectText?.length ?? 0) - 4;
-        if (edits <= (latest.get(id) ?? 0)) continue;
-        latest.set(id, edits);
-        requestAnimationFrame(() => requestAnimationFrame(() => values.push({id, edits, at: performance.now()})));
-      }
-    }).observe(mirror, {subtree: true, attributeFilter: ['data-object-text']});
-    new MutationObserver(() => {
-      if (localGeometry.dataset.geometry !== initialGeometry && !commits.length) {
+    const projectionObserver = new MutationObserver(changes => {
+      if (input.length && firstLocalGeometry() !== initialGeometry && !commits.length) {
         requestAnimationFrame(() => requestAnimationFrame(() => { if (!commits.length) commits.push(performance.now()); }));
       }
-    }).observe(localGeometry, {attributeFilter: ['data-geometry']});
+      for (const change of changes) {
+        const changed = change.type === 'childList' ? [...change.addedNodes] : [change.target];
+        for (const note of changed) {
+          if (!(note instanceof HTMLElement)) continue;
+          const id = note.dataset.objectId;
+          if (!id?.startsWith('remote-')) continue;
+          const edits = (note.dataset.objectText?.length ?? 0) - 4;
+          if (edits <= (latest.get(id) ?? 0)) continue;
+          latest.set(id, edits);
+          requestAnimationFrame(() => requestAnimationFrame(() => values.push({id, edits, at: performance.now()})));
+        }
+      }
+    });
+    projectionObserver.observe(mirror, {subtree: true, childList: true, attributeFilter: ['data-object-text', 'data-geometry']});
     document.addEventListener('pointerup', () => input.push(performance.now()), {capture: true});
-    Object.assign(window, { boardProjectionTimes: values, boardPointerUpTimes: input, boardCommitTimes: commits });
+    Object.assign(window, { boardProjectionTimes: values, boardPointerUpTimes: input, boardCommitTimes: commits, projectionObserver });
   });
 }
 
