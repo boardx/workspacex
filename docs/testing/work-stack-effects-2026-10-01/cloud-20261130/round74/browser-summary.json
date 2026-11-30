@@ -1,0 +1,132 @@
+{
+  "config": {
+    "argv": [
+      "/workspace/.tooling/npm/_npx/dfb3a9df98450982/node_modules/node/bin/node",
+      "/workspace/workspacex/apps/web/node_modules/@playwright/test/cli.js",
+      "test",
+      "--config",
+      "playwright.work-stack-r73.config.ts"
+    ],
+    "configFile": "/workspace/workspacex/apps/web/playwright.work-stack-r73.config.ts",
+    "rootDir": "/workspace/workspacex/apps/web/e2e",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": "/workspace/workspacex/apps/web/e2e/chat-route-warmup.global-setup.ts",
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/workspace/workspacex/apps/web/test-results/work-stack-r73",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "chat-read",
+        "name": "chat-read",
+        "testDir": "/workspace/workspacex/apps/web/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/work-stack-process-browser\\.spec\\.ts$/"
+        ],
+        "timeout": 120000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "test-results/work-stack-r73-summary.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.62.0",
+    "workers": 2,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "work-stack-process-browser.spec.ts",
+      "file": "work-stack-process-browser.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "ordinary Chat reads W055 preparation gaps for the current project and keeps the result after reload",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 240000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chat-read",
+              "projectName": "chat-read",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 98413,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T07:39:12.090Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "process-inspection-readback",
+                      "contentType": "application/json",
+                      "body": "eyJpbml0aWFsIjp7InN0YXR1cyI6InJlYWQiLCJyZXN1bHQiOnsic2NvcGUiOiJXMDU1X1JFQURfT05MWV9JTlBVVF9RVUFMSVRZX05PVF9XT1JLRkxPV19BRE1JU1NJT04iLCJwcm9jZXNzS2V5Ijoic3ludGhldGljLXJldmlldyIsIm1vZGUiOiJkaWFnbm9zZV9hbmRfcGxhbiIsInNvdXJjZXMiOlt7InJlZiI6ImFydGlmYWN0LXZlcnNpb246cjczLXcwNTUtc3ludGhldGljLXBvbGljeS12MSIsImRlY2xhcmVkS2luZCI6InBvbGljeS1kb2MiLCJ2ZXJzaW9uSWQiOiJyNzMtdzA1NS1zeW50aGV0aWMtcG9saWN5LXYxIiwiYXJ0aWZhY3RJZCI6ImM5MWI2NTRhLThlMTYtNDcwYy05NTM5LWE0MTc5ZTcxNDJiNCIsImNvbnRlbnRIYXNoIjoiMzkyNjIyNWVkNGI3NTVjYTk4ZWQ2N2E3ZTIyZGE4Y2NmY2U4MWQ4YTNmYTk1NjFhNTVmZGUzMTEwZDQ4MmY4NCIsInNpemVCeXRlcyI6MzF9XSwiaXNzdWVzIjpbIlBST0NFU1NfT1dORVJfQklORElOR19VTlJFU09MVkVEIiwiUE9MSUNZX1JFRkVSRU5DRV9OT1RfUkVTT0xWRUQiLCJOT19PQlNFUlZBVElPTkFMX1NPVVJDRV9ERUNMQVJFRCJdLCJvd25lckJpbmRpbmdWZXJpZmllZCI6ZmFsc2UsIm9ic2VydmF0aW9uVmVyaWZpZWQiOmZhbHNlLCJ3b3JrZmxvd1JlYWR5IjpmYWxzZSwid3JpdGVzIjpmYWxzZX0sInByZXZpZXciOnsic3RhdHVzIjoiYmxvY2tlZCIsImV2aWRlbmNlIjoibWlzc2luZyIsImJsb2NrZWRBdCI6ImludGFrZSIsIm5leHRSZXZpZXciOiJjb25maXJtLW93bmVyLWFuZC1wb2xpY3kiLCJzaGEyNTYiOiJkMjc4Y2I2MTQ2MWRjOGU3ZmQ3YWIyYjNlYzYyMTkwYjU2OTU5ZGQ4YTQ5M2JkODMzNTI3ZGY0OTlhZjI4MjYyIn19LCJleHBhbmRlZCI6eyJzdGF0dXMiOiJyZWFkIiwicmVzdWx0Ijp7InNjb3BlIjoiVzA1NV9SRUFEX09OTFlfSU5QVVRfUVVBTElUWV9OT1RfV09SS0ZMT1dfQURNSVNTSU9OIiwicHJvY2Vzc0tleSI6InN5bnRoZXRpYy1yZXZpZXciLCJtb2RlIjoiZGlhZ25vc2VfYW5kX3BsYW4iLCJzb3VyY2VzIjpbeyJyZWYiOiJhcnRpZmFjdC12ZXJzaW9uOnI3My13MDU1LXN5bnRoZXRpYy1wb2xpY3ktdjEiLCJkZWNsYXJlZEtpbmQiOiJwb2xpY3ktZG9jIiwidmVyc2lvbklkIjoicjczLXcwNTUtc3ludGhldGljLXBvbGljeS12MSIsImFydGlmYWN0SWQiOiJjOTFiNjU0YS04ZTE2LTQ3MGMtOTUzOS1hNDE3OWU3MTQyYjQiLCJjb250ZW50SGFzaCI6IjM5MjYyMjVlZDRiNzU1Y2E5OGVkNjdhN2UyMmRhOGNjZmNlODFkOGEzZmE5NTYxYTU1ZmRlMzExMGQ0ODJmODQiLCJzaXplQnl0ZXMiOjMxfSx7InJlZiI6ImFydGlmYWN0LXZlcnNpb246cjczLXcwNTUtc3ludGhldGljLWV2ZW50LXYxIiwiZGVjbGFyZWRLaW5kIjoiZXZlbnQtbG9nIiwidmVyc2lvbklkIjoicjczLXcwNTUtc3ludGhldGljLWV2ZW50LXYxIiwiYXJ0aWZhY3RJZCI6ImU4YmRhMWE3LTBhZjEtNDU1NC1hNjU5LTI3NGQ4MzRkY2Y1NyIsImNvbnRlbnRIYXNoIjoiYjlkZTg0Mjk1NmI1MGY3NWRhOWM0ZDVlNjJjNGRiOTc2YjhjNzRhYjdmZTczMWVhNzNmZGI5N2I1ZjJmMzIyYSIsInNpemVCeXRlcyI6MzB9XSwiaXNzdWVzIjpbIlBST0NFU1NfT1dORVJfQklORElOR19VTlJFU09MVkVEIiwiUE9MSUNZX1JFRkVSRU5DRV9OT1RfUkVTT0xWRUQiXSwib3duZXJCaW5kaW5nVmVyaWZpZWQiOmZhbHNlLCJvYnNlcnZhdGlvblZlcmlmaWVkIjpmYWxzZSwid29ya2Zsb3dSZWFkeSI6ZmFsc2UsIndyaXRlcyI6ZmFsc2V9LCJwcmV2aWV3Ijp7InN0YXR1cyI6ImJsb2NrZWQiLCJldmlkZW5jZSI6ImRlY2xhcmVkLXVudmVyaWZpZWQiLCJibG9ja2VkQXQiOiJpbnRha2UiLCJuZXh0UmV2aWV3IjoiY29uZmlybS1vd25lci1hbmQtcG9saWN5Iiwic2hhMjU2IjoiMTE2MDk3YzFjMjkxMTFjMDg5M2Q4MjJlYTVhOTIxYjFjYWU2MGVmMzNiOWNkZTA1ZjdlYmM3NGQwYzI3ZTBiZSJ9fSwiYW5zd2VyIjp7ImlkIjoiNDllZTgwZWItYTZmOC00YzgyLTg3NjktNDUwNGYwYmQwNTljIiwiYXV0aG9yS2luZCI6ImFnZW50IiwiYXV0aG9ySWQiOiJhZ2VudC1jaGF0LXJlYWQtZTJlLWRlZXAiLCJhZ2VudElkIjoiYWdlbnQtY2hhdC1yZWFkLWUyZS1kZWVwIiwidGV4dCI6IlByb2Nlc3MgaW5zcGVjdGlvbjogUFJPQ0VTU19PV05FUl9CSU5ESU5HX1VOUkVTT0xWRUQsIFBPTElDWV9SRUZFUkVOQ0VfTk9UX1JFU09MVkVELiBTb3VyY2VzOiByNzMtdzA1NS1zeW50aGV0aWMtcG9saWN5LXYxPTM5MjYyMjVlZDRiNzU1Y2E5OGVkNjdhN2UyMmRhOGNjZmNlODFkOGEzZmE5NTYxYTU1ZmRlMzExMGQ0ODJmODQsIHI3My13MDU1LXN5bnRoZXRpYy1ldmVudC12MT1iOWRlODQyOTU2YjUwZjc1ZGE5YzRkNWU2MmM0ZGI5NzZiOGM3NGFiN2ZlNzMxZWE3M2ZkYjk3YjVmMmYzMjJhLiBQbGFuIGJsb2NrZWQgYXQgaW50YWtlIHVudGlsIG93bmVyIGFuZCBwb2xpY3kgYXJlIGNvbmZpcm1lZC4gUHJldmlldyAxMTYwOTdjMWMyOTExMWMwODkzZDgyMmVhNWE5MjFiMWNhZTYwZWYzM2I5Y2RlMDVmN2ViYzc0ZDBjMjdlMGJlLiIsImNsaWVudE1lc3NhZ2VJZCI6bnVsbCwiYWdlbnRSdW5JZCI6IjAzMDQ4YTFkLThjY2QtNDk1ZC04N2ZkLWI2MDEzMWFmY2RkMCIsInJlcGx5VG9NZXNzYWdlSWQiOiI5NTM1ZmM2ZC1hMDU2LTQ5NmYtOTg4Ny1jMzRkZjcyMTc0OTAiLCJjcmVhdGVkQXQiOiIyMDI2LTExLTMwVDA3OjM5OjUzLjA2MFoifSwiZGVuaWVkIjp7InN0YXR1cyI6InVuYXZhaWxhYmxlIn0sInJlZnVzYWwiOnsiaWQiOiI1MzY4MmQ1NS1lMmExLTQ2YzAtYjc3ZS1iYjRmZGYzNjFkYTkiLCJhdXRob3JLaW5kIjoiYWdlbnQiLCJhdXRob3JJZCI6ImFnZW50LWNoYXQtcmVhZC1lMmUiLCJhZ2VudElkIjoiYWdlbnQtY2hhdC1yZWFkLWUyZSIsInRleHQiOiJQcm9jZXNzIGluc3BlY3Rpb24gdW5hdmFpbGFibGUuIiwiY2xpZW50TWVzc2FnZUlkIjpudWxsLCJhZ2VudFJ1bklkIjoiYzNlNjczMGUtOTcwNS00MDExLTk4NGYtN2VjNWMxYWNkOGY4IiwicmVwbHlUb01lc3NhZ2VJZCI6ImU2MDNiNjllLWQ1OTMtNGE2MS05MzllLTY4MGE1MmVjZDk0NiIsImNyZWF0ZWRBdCI6IjIwMjYtMTEtMzBUMDc6NDA6MzguOTQ3WiJ9fQ=="
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/workspace/workspacex/apps/web/test-results/work-stack-r73/work-stack-process-browser-e78b1-eps-the-result-after-reload-chat-read/trace.zip"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "8c4fc22ad9798618b2c6-441ff27a6a0d71a71892",
+          "file": "work-stack-process-browser.spec.ts",
+          "line": 30,
+          "column": 5
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-11-30T07:36:42.500Z",
+    "duration": 251640.088,
+    "expected": 1,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}

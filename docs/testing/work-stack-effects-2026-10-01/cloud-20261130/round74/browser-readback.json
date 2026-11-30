@@ -1,0 +1,102 @@
+{
+  "initial": {
+    "status": "read",
+    "result": {
+      "scope": "W055_READ_ONLY_INPUT_QUALITY_NOT_WORKFLOW_ADMISSION",
+      "processKey": "synthetic-review",
+      "mode": "diagnose_and_plan",
+      "sources": [
+        {
+          "ref": "artifact-version:r73-w055-synthetic-policy-v1",
+          "declaredKind": "policy-doc",
+          "versionId": "r73-w055-synthetic-policy-v1",
+          "artifactId": "c91b654a-8e16-470c-9539-a4179e7142b4",
+          "contentHash": "3926225ed4b755ca98ed67a7e22da8ccfce81d8a3fa9561a55fde3110d482f84",
+          "sizeBytes": 31
+        }
+      ],
+      "issues": [
+        "PROCESS_OWNER_BINDING_UNRESOLVED",
+        "POLICY_REFERENCE_NOT_RESOLVED",
+        "NO_OBSERVATIONAL_SOURCE_DECLARED"
+      ],
+      "ownerBindingVerified": false,
+      "observationVerified": false,
+      "workflowReady": false,
+      "writes": false
+    },
+    "preview": {
+      "status": "blocked",
+      "evidence": "missing",
+      "blockedAt": "intake",
+      "nextReview": "confirm-owner-and-policy",
+      "sha256": "d278cb61461dc8e7fd7ab2b3ec62190b56959dd8a493bd833527df499af28262"
+    }
+  },
+  "expanded": {
+    "status": "read",
+    "result": {
+      "scope": "W055_READ_ONLY_INPUT_QUALITY_NOT_WORKFLOW_ADMISSION",
+      "processKey": "synthetic-review",
+      "mode": "diagnose_and_plan",
+      "sources": [
+        {
+          "ref": "artifact-version:r73-w055-synthetic-policy-v1",
+          "declaredKind": "policy-doc",
+          "versionId": "r73-w055-synthetic-policy-v1",
+          "artifactId": "c91b654a-8e16-470c-9539-a4179e7142b4",
+          "contentHash": "3926225ed4b755ca98ed67a7e22da8ccfce81d8a3fa9561a55fde3110d482f84",
+          "sizeBytes": 31
+        },
+        {
+          "ref": "artifact-version:r73-w055-synthetic-event-v1",
+          "declaredKind": "event-log",
+          "versionId": "r73-w055-synthetic-event-v1",
+          "artifactId": "e8bda1a7-0af1-4554-a659-274d834dcf57",
+          "contentHash": "b9de842956b50f75da9c4d5e62c4db976b8c74ab7fe731ea73fdb97b5f2f322a",
+          "sizeBytes": 30
+        }
+      ],
+      "issues": [
+        "PROCESS_OWNER_BINDING_UNRESOLVED",
+        "POLICY_REFERENCE_NOT_RESOLVED"
+      ],
+      "ownerBindingVerified": false,
+      "observationVerified": false,
+      "workflowReady": false,
+      "writes": false
+    },
+    "preview": {
+      "status": "blocked",
+      "evidence": "declared-unverified",
+      "blockedAt": "intake",
+      "nextReview": "confirm-owner-and-policy",
+      "sha256": "116097c1c29111c0893d822ea5a921b1cae60ef33b9cde05f7ebc74d0c27e0be"
+    }
+  },
+  "answer": {
+    "id": "49ee80eb-a6f8-4c82-8769-4504f0bd059c",
+    "authorKind": "agent",
+    "authorId": "agent-chat-read-e2e-deep",
+    "agentId": "agent-chat-read-e2e-deep",
+    "text": "Process inspection: PROCESS_OWNER_BINDING_UNRESOLVED, POLICY_REFERENCE_NOT_RESOLVED. Sources: r73-w055-synthetic-policy-v1=3926225ed4b755ca98ed67a7e22da8ccfce81d8a3fa9561a55fde3110d482f84, r73-w055-synthetic-event-v1=b9de842956b50f75da9c4d5e62c4db976b8c74ab7fe731ea73fdb97b5f2f322a. Plan blocked at intake until owner and policy are confirmed. Preview 116097c1c29111c0893d822ea5a921b1cae60ef33b9cde05f7ebc74d0c27e0be.",
+    "clientMessageId": null,
+    "agentRunId": "03048a1d-8ccd-495d-87fd-b60131afcdd0",
+    "replyToMessageId": "9535fc6d-a056-496f-9887-c34df7217490",
+    "createdAt": "2026-11-30T07:39:53.060Z"
+  },
+  "denied": {
+    "status": "unavailable"
+  },
+  "refusal": {
+    "id": "53682d55-e2a1-46c0-b77e-bb4fdf361da9",
+    "authorKind": "agent",
+    "authorId": "agent-chat-read-e2e",
+    "agentId": "agent-chat-read-e2e",
+    "text": "Process inspection unavailable.",
+    "clientMessageId": null,
+    "agentRunId": "c3e6730e-9705-4011-984f-7ec5c1acd8f8",
+    "replyToMessageId": "e603b69e-d593-4a61-939e-680a52ecd946",
+    "createdAt": "2026-11-30T07:40:38.947Z"
+  }
+}
