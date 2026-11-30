@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "stableId": "S158",
+  "entityKind": "skill",
+  "targetVersionRange": "=2.0.0",
+  "toolsUnderTest": [],
+  "baseline": null,
+  "mustPassCaseIds": ["Match", "Mismatch", "DuplicateGroup", "Overflow", "UnreadableDefinition"],
+  "caseTimeoutMs": 60000,
+  "llmJudge": null,
+  "graderVersion": "s158-synthetic-recompute-1"
+}
