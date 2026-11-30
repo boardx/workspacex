@@ -1493,9 +1493,8 @@ def _call_skill_requires_hitl(request: ToolCallRequest) -> bool:
       调用方看到的行为必须与本 feature 之前逐字相同——每次 `call_skill` 都停。
     - 键存在但形状不是"字符串数组" ⇒ `True`：同上，坏形状按"没有名单"最保守处理，
       不静默放行。
-    - 键存在且是数组 ⇒ 只有这次调用的 `skill_stable_name` 落在名单内才 `True`；
-      参数缺失/不是字符串（理论上不该发生，`call_skill` 的签名要求它）同样按
-      "不在名单"处理，不猜。
+    - 键存在且是数组 ⇒ 使用与 `call_skill` 相同的参数解析规则识别目标；
+      目标在名单内、缺失或形状不正确时仍要求确认。
     """
     try:
         config = get_config()
@@ -1515,8 +1514,8 @@ def _call_skill_requires_hitl(request: ToolCallRequest) -> bool:
         return True
     allowed = set(raw)
     args = request.tool_call.get("args") or {}
-    stable_name = args.get("skill_stable_name") if isinstance(args, dict) else None
-    return isinstance(stable_name, str) and stable_name in allowed
+    stable_name, _ = call_skill_argument_values(args) if isinstance(args, dict) else (None, None)
+    return not isinstance(stable_name, str) or not stable_name.strip() or stable_name in allowed
 
 
 # issue #3132（B7）—— 计划确认门：`write_todos` 的第一次实质性计划写入前停下等用户确认。

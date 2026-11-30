@@ -999,8 +999,8 @@ def test_call_skill_interrupt_on_is_conditional_by_skill():
 
     from deep_agent_service.harness import _call_skill_requires_hitl
 
-    def request(skill_stable_name: str | None) -> ToolCallRequest:
-        args = {} if skill_stable_name is None else {"skill_stable_name": skill_stable_name}
+    def request(skill_stable_name: str | None, name_field: str) -> ToolCallRequest:
+        args = {} if skill_stable_name is None else {name_field: skill_stable_name}
         return ToolCallRequest(
             tool_call={"id": "c1", "name": "call_skill", "args": args, "type": "tool_call"},
             tool=None,
@@ -1010,11 +1010,11 @@ def test_call_skill_interrupt_on_is_conditional_by_skill():
 
     import deep_agent_service.harness as harness_module
 
-    def call(configurable: dict, skill_stable_name: str | None) -> bool:
+    def call(configurable: dict, skill_stable_name: str | None, name_field: str = "skill_stable_name") -> bool:
         original = harness_module.get_config
         harness_module.get_config = lambda: {"configurable": configurable}
         try:
-            return harness_module._call_skill_requires_hitl(request(skill_stable_name))
+            return harness_module._call_skill_requires_hitl(request(skill_stable_name, name_field))
         finally:
             harness_module.get_config = original
 
@@ -1024,9 +1024,12 @@ def test_call_skill_interrupt_on_is_conditional_by_skill():
     )
     assert call({"hitl_skill_names": []}, "pdf-create") is False, "空名单同样是『没有 L2 skill』"
     assert call({"hitl_skill_names": ["pdf-create"]}, "pdf-create") is True, "目标 skill 在名单内必须仍然 interrupt"
-    assert call({"hitl_skill_names": ["pdf-create"]}, None) is False, (
-        "拿不到 skill_stable_name（理论上不该发生）按『不在名单』处理，不猜测放行为 True"
-    )
+    assert call({"hitl_skill_names": ["pdf-create"]}, None) is True
+    assert call({"hitl_skill_names": []}, "   ") is True
+    # Compatibility with accepted tool argument spelling must not vary by tier.
+    for name_field in ("skill", "skill_name", "name"):
+        assert call({"hitl_skill_names": ["pdf-create"]}, "pdf-create", name_field) is True
+        assert call({"hitl_skill_names": []}, "pdf-create", name_field) is False
     assert call({"hitl_skill_names": "not-a-list"}, "pdf-create") is True, "形状不对按最保守处理"
 
 
