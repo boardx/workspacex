@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { research as C } from "@repo/contracts";
 import { initialRuntime } from "../../src/application/research/guided-runtime-service";
-import { recoveryQueries } from "../../src/application/research/guided-search-recovery";
+import { canAdaptResearchQuery, recoveryQueries } from "../../src/application/research/guided-search-recovery";
 
 const session = C.GuidedResearchSession.parse({ sessionId: "scope", title: "Public API research", brief: { topic: "Public API behavior", goal: "Answer confirmed questions", region: "Global", focus: "Official sources", timeRange: "Current" }, stage: "researching", resumeStage: "researching", status: "active", progress: 0, sourceCount: 0, reportId: null, createdAt: "now", updatedAt: "now" });
 async function queries(original: string, recovered: string[], previous: string[] = []) {
@@ -39,7 +39,9 @@ describe("recovery retains explicit confirmed query site constraints", () => {
     expect(await queries("(same words) site:official.example/API", ["site:other.example same words", "site:official.example alternative"])).toEqual(["(alternative) site:official.example/API"]);
   });
   it("does not silently change a mixed site boolean expression", async () => {
-    expect(await queries("(site:a.example OR site:b.example) site:c.example original", ["alternative"])).toEqual([]);
+    const original = "(site:a.example OR site:b.example) site:c.example original";
+    expect(canAdaptResearchQuery(original)).toBe(false);
+    expect(await queries(original, ["alternative"])).toEqual([]);
   });
   it("deduplicates an equivalent scoped union with grouped replacement keywords", async () => {
     expect(await queries("(site:a.example OR site:b.example) -site:c.example original", ["original"])).toEqual([]);

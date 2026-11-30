@@ -112,16 +112,15 @@ function retainSiteScope(query: string, scope: string) {
   const words = recoveryKeywords(query);
   return words ? `(${words}) ${scope}` : "";
 }
+export const canAdaptResearchQuery = (query: string) => confirmedSiteScope(query) !== null;
+
 const recoveryOutput = C.GuidedResearchSearchRecoveryModelOutput;
 const evidenceOutput = recoveryOutput.extend({ queries: recoveryOutput.shape.queries.min(0) });
 const responseSchema = (output: typeof recoveryOutput) => JSON.stringify(zodToJsonSchema(output, { $refStrategy: "none" }));
 export async function recoveryQueries(state: ResearchRuntime, task: Task, complete: (system: string, context: unknown, validate: (value: unknown) => void) => Promise<unknown>, evidence?: readonly { title: string; excerpt: string }[]): Promise<string[]> {
   const tried = new Set([task.query, ...(task.searchAttempts ?? []).map((attempt) => attempt.query)].map(normalizedQuery));
   const scope = confirmedSiteScope(task.query);
-  if (scope === null) {
-    if (evidence) throw new ResearchRuntimeError("RESEARCH_NODE_STATE_INVALID");
-    return [];
-  }
+  if (scope === null) return [];
   const outputSchema = evidence ? evidenceOutput : recoveryOutput;
   const parse = (value: unknown) => {
     const output = outputSchema.safeParse(value);

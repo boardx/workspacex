@@ -7,7 +7,7 @@ import { reportQuestions } from "./guided-report-evidence";
 import { collectSourceDocuments } from "./guided-source-documents";
 import { screenResearchSources, sourceRelevanceBasis, sourceTaskIds } from "./guided-source-relevance";
 import { NegativeSourceScreenCache } from "./guided-negative-screen-cache";
-import { isRecoverableSearchFailure, recoveryQueries } from "./guided-search-recovery";
+import { canAdaptResearchQuery, isRecoverableSearchFailure, recoveryQueries } from "./guided-search-recovery";
 import { supplementQuery } from "./guided-supplement-query";
 import { ResearchRuntimeError, type GuidedSearchPort, type ResearchRuntime } from "./guided-runtime-ports";
 import type { RuntimePersistence } from "./guided-report-stream";
@@ -305,7 +305,7 @@ export async function executeTaskPipeline(state: ResearchRuntime, persist: Runti
     await commit(async () => { task.attempts++; task.searchAttempts ??= []; await save(); });
     let errorCode = previousError;
     if (task.searchAttempts!.length < C.GUIDED_RESEARCH_SEARCH_ATTEMPT_LIMIT && !(task.searchAttempts!.length && isRecoverableSearchFailure(previousError))) {
-      const evidence = task.searchAttempts!.length ? [] : evidenceFor(task);
+      const evidence = task.searchAttempts!.length || !canAdaptResearchQuery(task.query) ? [] : evidenceFor(task);
       const decision = evidence.length ? await decideSearch(task, evidence) : undefined;
       if (decision?.length === 0) {
         await commit(async () => {
