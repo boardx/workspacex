@@ -1,8 +1,9 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { CHAT_READ_E2E as fixture } from "./chat-read-fixture";
 import { bearerOf } from "./chat-v2-send";
+import { importExactChatSkill, mountExactChatSkill } from "./support/exact-chat-skill-mount";
 import { selectWorkbenchAgent } from "./support/workbench-run-evidence";
 
 async function login(page: Page, email: string) {
@@ -16,18 +17,16 @@ async function login(page: Page, email: string) {
 test("ordinary member recovers the exact S158 report in a fresh browser session", async ({ page: original, browser }, info) => {
   let page = original;
   test.setTimeout(180_000);
+  const apiBaseUrl = `http://127.0.0.1:${process.env.WORKSPACEX_API_PORT}`;
   const admin = await browser.newPage({ baseURL: info.project.use.baseURL });
-  let skillId: string;
+  let pin: Awaited<ReturnType<typeof importExactChatSkill>>;
   try {
     await login(admin, fixture.seedAdminEmail);
-    const response = await admin.request.post(
-      `http://127.0.0.1:${process.env.WORKSPACEX_API_PORT}/admin/skills/starter-pack-imports`,
-      { headers: { Authorization: `Bearer ${await bearerOf(admin)}` },
-        data: { packId: "work-data-validation", packVersion: "0.1.0", idempotencyKey: randomUUID() } },
-    );
-    expect(response.status(), await response.text()).toBe(201);
-    [skillId] = (await response.json()).skillIds;
-    expect(skillId).toBeTruthy();
+    pin = await importExactChatSkill(admin, apiBaseUrl, {
+      packId: "work-data-validation",
+      packVersion: "0.1.0",
+      packDigest: "cdf12bc99a2a7b48668e2a5c695cca847e9a10aef8ff16fb052be10aff4569bc",
+    });
   } finally {
     await admin.close();
   }
@@ -37,9 +36,7 @@ test("ordinary member recovers the exact S158 report in a fresh browser session"
   const url = `/chat?projectId=${fixture.restructureProjectId}&thread=${thread}`;
   await page.goto(url);
   await selectWorkbenchAgent(page, fixture.agentId);
-  await page.getByTestId("chat-skill-mount").click();
-  await page.getByTestId(`chat-skill-mount-option-${skillId}`).click();
-  await expect(page.getByTestId(`chat-skill-mounted-${skillId}`)).toBeVisible();
+  await mountExactChatSkill(page, apiBaseUrl, thread, pin);
 
   await page.getByTestId("copilotkit-v2-input").fill("S158-BROWSER-VALIDATE: check the synthetic duplicate key");
   await page.getByTestId("copilotkit-v2-send").click();
