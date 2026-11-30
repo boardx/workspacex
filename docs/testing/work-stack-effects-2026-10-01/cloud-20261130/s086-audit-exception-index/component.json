@@ -1,0 +1,86 @@
+{
+  "version": "0.5.0",
+  "digest": "b39a1179431b6f5541b4cc40e68a322802138a04eff4f19de22bf4fcf807f532",
+  "fixtureDigest": "4bbb5da3f2c722e4a624b29130bb5fa31abe7b335574d16d6d92e8a939e943b6",
+  "outputSha256": "d79a14c84c9371d7d562c58ec32270e264eaa00931f0812b763dd9a2933426ba",
+  "exitCode": 0,
+  "output": {
+    "projectId": "p-r107-audit-130244f1-6974-48a4-ae98-1768f23be3e9",
+    "status": "pending-review",
+    "financeGate": "block",
+    "items": [
+      {
+        "area": "reconciliation",
+        "subjectId": "a",
+        "reason": "source-mismatch",
+        "receipt": {
+          "trialRunId": "tr_8399f38a-210c-425e-bbe9-23ee89240e59",
+          "versionId": "skill-version-ff33e515-b88f-4706-bad8-3b05685c36a9",
+          "sha256": "b9ac49dcb4746ce33457783689aefa0e8febc02dd5f36dc126e04e154dc46a47"
+        }
+      },
+      {
+        "area": "model",
+        "subjectId": "y",
+        "reason": "formula-mismatch",
+        "receipt": {
+          "trialRunId": "tr_5d5b705e-d061-4011-b73d-664c7d735fe0",
+          "versionId": "skill-version-b6e7339e-1a07-458e-9371-1ce137e7f0ca",
+          "sha256": "d39f614b77df9fe42c55ff5eeaeea34dfe75a95aa6853d4a3891f10ca7f61deb"
+        }
+      },
+      {
+        "area": "document",
+        "subjectId": "date",
+        "reason": "criterion-not-met",
+        "receipt": {
+          "trialRunId": "tr_a0083183-a690-45f2-bc9c-562d3315927d",
+          "versionId": "skill-version-20385399-8643-4c7b-8e18-6869733e8c5b",
+          "sha256": "211879f6b56ddfb10efb7f3c7dd0e09ac6f62b81da0e11bfde695bcf6f3e1c32"
+        }
+      },
+      {
+        "area": "financial-scope",
+        "subjectId": "double-entry",
+        "reason": "rule-uncovered",
+        "receipt": {
+          "trialRunId": "tr_0afeb38d-6205-40cf-b609-fe0de1e47a36",
+          "versionId": "skill-version-44c0d6ec-eebb-45c3-95cd-def3ca5adb94",
+          "sha256": "6b657e4b97b66b74ad4706aece901b3c235148b54dfbbe6f3a186aa7676a7ff6"
+        }
+      },
+      {
+        "area": "financial-scope",
+        "subjectId": "account-mapping",
+        "reason": "rule-uncovered",
+        "receipt": {
+          "trialRunId": "tr_0afeb38d-6205-40cf-b609-fe0de1e47a36",
+          "versionId": "skill-version-44c0d6ec-eebb-45c3-95cd-def3ca5adb94",
+          "sha256": "6b657e4b97b66b74ad4706aece901b3c235148b54dfbbe6f3a186aa7676a7ff6"
+        }
+      },
+      {
+        "area": "financial-scope",
+        "subjectId": "closed-period-integrity",
+        "reason": "rule-uncovered",
+        "receipt": {
+          "trialRunId": "tr_0afeb38d-6205-40cf-b609-fe0de1e47a36",
+          "versionId": "skill-version-44c0d6ec-eebb-45c3-95cd-def3ca5adb94",
+          "sha256": "6b657e4b97b66b74ad4706aece901b3c235148b54dfbbe6f3a186aa7676a7ff6"
+        }
+      },
+      {
+        "area": "financial-scope",
+        "subjectId": "exchange-rate",
+        "reason": "rule-uncovered",
+        "receipt": {
+          "trialRunId": "tr_0afeb38d-6205-40cf-b609-fe0de1e47a36",
+          "versionId": "skill-version-44c0d6ec-eebb-45c3-95cd-def3ca5adb94",
+          "sha256": "6b657e4b97b66b74ad4706aece901b3c235148b54dfbbe6f3a186aa7676a7ff6"
+        }
+      }
+    ]
+  },
+  "scope": "offline developer process over authentic persisted synthetic receipt",
+  "formalQualification": null
+}
