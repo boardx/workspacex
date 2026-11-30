@@ -69,7 +69,7 @@ import { isExactOperatingForecastSourceCandidate, prepareOperatingForecastTrial 
 import { isExactBudgetPlanningSourceCandidate, prepareBudgetPlanningTrial } from "../../application/skill/prepare-budget-planning-trial";
 import { isExactJournalEntrySourceCandidate, prepareJournalEntryTrial } from "../../application/skill/prepare-journal-entry-trial";
 import { isExactCashFlowForecastSourceCandidate, prepareCashFlowForecastTrial } from "../../application/skill/prepare-cash-flow-forecast-trial";
-import { isExactBankMonthEndCloseCandidate, prepareBankMonthEndCloseTrial } from "../../application/skill/prepare-bank-month-end-close-trial";
+import { bankMonthEndCloseProfile, prepareBankMonthEndCloseTrial } from "../../application/skill/prepare-bank-month-end-close-trial";
 import { isExactMonthEndCloseSourceCandidate, prepareMonthEndCloseTrial } from "../../application/skill/prepare-month-end-close-trial";
 import { isExactFinanceLedgerCandidate, prepareFinanceLedgerTrial } from "../../application/skill/prepare-data-validation-finance-trial";
 import { isExactVarianceAnalysisSourceCandidate, prepareVarianceAnalysisTrial } from "../../application/skill/prepare-variance-analysis-trial";
@@ -359,9 +359,10 @@ export class SkillTrialRunController {
             !await prepareFinanceLedgerTrial(this.projectSources, { orgId, userId: principal.userId }, body.sampleInput)) {
           throw new NotFoundException();
         }
-        if (skill && isExactBankMonthEndCloseCandidate(skill) && !await prepareBankMonthEndCloseTrial(
+        const closeControlProfile = skill ? bankMonthEndCloseProfile(skill) : null;
+        if (closeControlProfile && !await prepareBankMonthEndCloseTrial(
           { sources: this.projectSources, store: this.store, runs: this.runs, objects: this.objects },
-          this.syntheticTrialProject, { orgId, userId: principal.userId }, sampleInput,
+          this.syntheticTrialProject, { orgId, userId: principal.userId }, sampleInput, closeControlProfile,
         )) throw new NotFoundException();
         if (skill && isExactMonthEndCloseSourceCandidate(skill) && !await prepareMonthEndCloseTrial(
           { sources: this.projectSources, store: this.store, runs: this.runs, objects: this.objects },

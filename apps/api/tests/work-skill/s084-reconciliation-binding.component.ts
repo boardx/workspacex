@@ -2,7 +2,7 @@ import { deepStrictEqual, equal, ok } from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { test } from "node:test";
-import { BankMonthEndCloseOutput, BoundMonthEndCloseOutput } from "@repo/contracts/month-end-close-candidate";
+import { BankMonthEndCloseOutput, BoundMonthEndCloseOutput, CutoffMonthEndCloseOutput } from "@repo/contracts/month-end-close-candidate";
 import { FinanceLedgerOutput } from "@repo/contracts/data-validation-finance";
 import { executeScript } from "../../../skill-sandbox/src/execute-script";
 import { computeContentHash, versionContentHash } from "../../src/domain/artifact/content-hash";
@@ -13,7 +13,7 @@ import {
   isExactMonthEndCloseSourceCandidate, monthEndCloseTrialScript, prepareMonthEndCloseTrial,
 } from "../../src/application/skill/prepare-month-end-close-trial";
 import type { TrialRunRow } from "../../src/application/skill/trial-run-async-ports";
-import { isExactBankMonthEndCloseCandidate, matchesBankMonthEndCloseOutput, prepareBankMonthEndCloseTrial } from "../../src/application/skill/prepare-bank-month-end-close-trial";
+import { bankMonthEndCloseProfile, isExactBankMonthEndCloseCandidate, matchesBankMonthEndCloseOutput, prepareBankMonthEndCloseTrial } from "../../src/application/skill/prepare-bank-month-end-close-trial";
 import { executeQueuedTrialRuns, type ExecuteTrialRunDeps } from "../../src/application/skill/execute-trial-run";
 
 const orgId = toOrgId("synthetic-org");
@@ -161,9 +161,10 @@ test("it revalidates underlying authorization and detects corrupt stored bytes",
   equal(await prepareMonthEndCloseTrial(corrupted.deps, actor, JSON.stringify(corrupted.request)), null);
 });
 
-test("0.3.0 worker executes exact scoped bank and finance sources, rejects withdrawal and result substitutions", async () => {
-  const selected = await load("work-month-end-close", "0.3.0", "pinned-s084-0.3.0");
-  ok(isExactBankMonthEndCloseCandidate(selected));
+for (const [version, profile] of [["0.3.0", "bank"], ["0.4.0", "cutoff"]] as const) {
+test(`${version} worker executes exact scoped control sources, rejects withdrawal and result substitutions`, async () => {
+  const selected = await load("work-month-end-close", version, `pinned-s084-${version}`);
+  equal(bankMonthEndCloseProfile(selected), profile);
   equal(isExactBankMonthEndCloseCandidate(close), false);
   equal(isExactMonthEndCloseSourceCandidate(selected), false);
   const old = await fixture("120");
@@ -179,24 +180,37 @@ test("0.3.0 worker executes exact scoped bank and finance sources, rejects withd
   };
   const bank = bankFile("bank", "bank-closing-summary");
   const ledger = bankFile("cash", "ledger-cash-summary");
+  const cutoffBytes = Buffer.from(JSON.stringify({
+    projectId, period, kind: "monthly-cutoff-observations", syntheticOnly: true,
+    coverage: "complete-synthetic-sample", rows: [{ entryId: "cutoff", serviceDate: "2026-10-31", postingPeriod: period, anchor: "cutoff-L1" }],
+  }));
+  const cutoffHash = versionContentHash([computeContentHash(cutoffBytes)]);
+  const cutoff = {
+    ref: { artifactId: "cutoff", versionId: "cutoff-v1", sha256: cutoffHash },
+    result: { bytes: cutoffBytes, metadata: { artifactId: "cutoff", versionId: "cutoff-v1", contentHash: cutoffHash, sizeBytes: cutoffBytes.length } },
+  };
   let withdraw = false;
   let revokeAfterRun = false;
   let forge = false;
   let sandboxRuns = 0;
   const sources = { readCurrentBytes: async (...args: Parameters<typeof old.deps.sources.readCurrentBytes>) => {
     const [org, user, project, ref] = args;
-    const file = [bank, ledger].find(value => value.ref.versionId === ref.versionId);
+    const file = [bank, ledger, cutoff].find(value => value.ref.versionId === ref.versionId);
     if (!file) return old.deps.sources.readCurrentBytes(...args);
     if (org !== orgId || user !== userId || project !== projectId || ref.expectedSha256 !== file.ref.sha256 ||
-        (withdraw && file === bank)) throw Error("denied");
+        (withdraw && file === (profile === "bank" ? bank : cutoff))) throw Error("denied");
     return file.result;
   } };
-  const request = { ...old.request, compatibility: "S084-finance-with-bank-v1", bankControl: { accountId, bank: bank.ref, ledger: ledger.ref } };
+  const request = {
+    ...old.request, compatibility: profile === "bank" ? "S084-finance-with-bank-v1" : "S084-finance-with-cutoff-v1",
+    bankControl: { accountId, bank: bank.ref, ledger: ledger.ref },
+    ...(profile === "cutoff" ? { cutoff: cutoff.ref } : {}),
+  };
   const sampleInput = JSON.stringify(request);
   const policy = { resolveProject: async () => projectId };
-  const prepared = await prepareBankMonthEndCloseTrial({ ...old.deps, sources }, policy, actor, sampleInput);
+  const prepared = await prepareBankMonthEndCloseTrial({ ...old.deps, sources }, policy, actor, sampleInput, profile);
   ok(prepared);
-  equal(await prepareBankMonthEndCloseTrial({ ...old.deps, sources }, undefined, actor, sampleInput), null);
+  equal(await prepareBankMonthEndCloseTrial({ ...old.deps, sources }, undefined, actor, sampleInput, profile), null);
   const saved: { key: string; bytes: Uint8Array }[] = [];
   const failures: string[] = [];
   const deps = {
@@ -225,8 +239,9 @@ test("0.3.0 worker executes exact scoped bank and finance sources, rejects withd
   equal(saved.length, 1);
   equal(saved[0]!.key, "skill-trial-runs/current-trial/month-end-checklist-draft.json");
   const bytes = Buffer.from(saved[0]!.bytes);
-  const output = BankMonthEndCloseOutput.parse(JSON.parse(bytes.toString()));
-  deepStrictEqual(output.checks.map(item => item.state), ["evidence-ready", "missing", "missing", "missing"]);
+  const output = (profile === "cutoff" ? CutoffMonthEndCloseOutput : BankMonthEndCloseOutput).parse(JSON.parse(bytes.toString()));
+  deepStrictEqual(output.checks.map(item => item.state), ["evidence-ready", "missing", profile === "cutoff" ? "evidence-ready" : "missing", "missing"]);
+  if (profile === "cutoff") equal(CutoffMonthEndCloseOutput.parse(output).cutoffEvidence?.findings[0]?.anchor, "cutoff-L1");
   equal(output.requiresHumanDecision, true);
   ok(matchesBankMonthEndCloseOutput(prepared, [{ name: "month-end-checklist-draft.json", sizeBytes: bytes.length, contentBase64: bytes.toString("base64") }]));
 
@@ -241,3 +256,4 @@ test("0.3.0 worker executes exact scoped bank and finance sources, rejects withd
   equal(saved.length, 0);
   deepStrictEqual(failures, ["SCRIPT_FAILED_AFTER_RETRIES", "DEPENDENCY_UNAVAILABLE"]);
 });
+}
