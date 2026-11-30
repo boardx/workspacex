@@ -1,3 +1,4 @@
+import { isExactLegalChronologyCandidate, legalChronologyTrialScript, matchesLegalChronologyDraft, prepareLegalChronologyTrial } from "./prepare-legal-chronology-trial";
 import { isExactStrategyReviewCandidate, matchesStrategyReviewDraft, prepareStrategyReviewTrial, strategyReviewTrialScript } from "./prepare-strategy-review-trial";
 import { isS070SourceTrial, isS070TrialDraft, prepareBoundS070Trial } from "./prepare-s070-sprint-capacity-trial";
 import { isExactScenarioAnalysisCandidate, matchesScenarioAnalysisDraft, prepareScenarioAnalysisTrial, scenarioAnalysisTrialScript } from "./prepare-scenario-analysis-trial";
@@ -326,7 +327,8 @@ async function runOnce(
   const matterUpdateCandidate = isExactMatterUpdateCandidate(skill);
   const renewalTrackingCandidate = isExactRenewalTrackingCandidate(skill);
   const escalationRoutingCandidate = isExactEscalationRoutingCandidate(skill);
-  const boundCandidate = s070SourceCandidate || s162SourceCandidate || s068Candidate || s064Candidate || s029Candidate || s028Candidate || s027Candidate || s030Candidate || evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || dispositionCandidate || knowledgeCaptureCandidate || sopCandidate || preliminaryBriefCandidate || scenarioCandidate || strategyReviewCandidate || deadlineCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate || dashboardDesignCandidate || metricDefinitionCandidate || dpaReviewCandidate || legalResearchCandidate || architectureDesignCandidate || dataStoryEvidenceCandidate || regulatoryMonitoringCandidate || systemDesignCandidate || performanceAnalysisCandidate || technicalDocumentationCandidate || codeReviewEvidenceCandidate || functionalTriageCandidate || deployChecklistCandidate || automationDesignCandidate || connectorDocumentationCandidate || regulatoryGapAnalysisCandidate || policyMonitoringCandidate || policyDraftingCandidate || complianceCheckCandidate || matterManagementCandidate || matterUpdateCandidate || renewalTrackingCandidate || escalationRoutingCandidate;
+  const legalChronologyCandidate = isExactLegalChronologyCandidate(skill);
+  const boundCandidate = s070SourceCandidate || s162SourceCandidate || s068Candidate || s064Candidate || s029Candidate || s028Candidate || s027Candidate || s030Candidate || evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || dispositionCandidate || knowledgeCaptureCandidate || sopCandidate || preliminaryBriefCandidate || scenarioCandidate || strategyReviewCandidate || deadlineCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate || dashboardDesignCandidate || metricDefinitionCandidate || dpaReviewCandidate || legalResearchCandidate || architectureDesignCandidate || dataStoryEvidenceCandidate || regulatoryMonitoringCandidate || systemDesignCandidate || performanceAnalysisCandidate || technicalDocumentationCandidate || codeReviewEvidenceCandidate || functionalTriageCandidate || deployChecklistCandidate || automationDesignCandidate || connectorDocumentationCandidate || regulatoryGapAnalysisCandidate || policyMonitoringCandidate || policyDraftingCandidate || complianceCheckCandidate || matterManagementCandidate || matterUpdateCandidate || renewalTrackingCandidate || escalationRoutingCandidate || legalChronologyCandidate;
   const actor = { orgId, userId: run.actorId };
   let auditEvidenceInput: Awaited<ReturnType<typeof prepareAuditEvidenceTrial>> = null;
   let captureInput: Awaited<ReturnType<typeof prepareSyntheticKnowledgeCaptureTrial>> = null;
@@ -345,6 +347,7 @@ async function runOnce(
   } = { s162: null, s070: null };
   let scenarioInput: Awaited<ReturnType<typeof prepareScenarioAnalysisTrial>> = null;
   let strategyReviewInput: Awaited<ReturnType<typeof prepareStrategyReviewTrial>> = null;
+  let legalChronologyInput: Awaited<ReturnType<typeof prepareLegalChronologyTrial>> = null;
   const prepareScript = async () => {
     const sources = deps.projectSources;
     if (sources && s027Candidate) {
@@ -605,6 +608,10 @@ async function runOnce(
       escalationRoutingInput = await prepareEscalationRoutingTrial(deps.syntheticTrialProject, sources, actor, run.sampleInput);
       if (escalationRoutingInput) return escalationRoutingTrialScript(escalationRoutingInput);
     }
+    if (sources && legalChronologyCandidate) {
+      legalChronologyInput = await prepareLegalChronologyTrial(deps.syntheticTrialProject, sources, actor, run.sampleInput);
+      if (legalChronologyInput) return legalChronologyTrialScript(legalChronologyInput);
+    }
     throw new TerminalFailure("DEPENDENCY_UNAVAILABLE", "Project evidence unavailable or stale", 0);
   };
   const boundScript = boundCandidate ? await prepareScript() : null;
@@ -729,6 +736,10 @@ async function runOnce(
   }
   if (strategyReviewCandidate && (!strategyReviewInput || !matchesStrategyReviewDraft(strategyReviewInput, loop.files))) {
     throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "Strategy review draft did not preserve the authorized trial inputs", loop.attempts);
+  }
+  if (legalChronologyCandidate && (!legalChronologyInput ||
+      !matchesLegalChronologyDraft(legalChronologyInput, loop.files))) {
+    throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "Chronology draft did not preserve the authorized trial inputs", loop.attempts);
   }
   const artifacts = await storeArtifacts(deps, run.id, loop.files);
 
