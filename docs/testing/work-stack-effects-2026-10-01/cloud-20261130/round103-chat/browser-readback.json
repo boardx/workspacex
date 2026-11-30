@@ -1,0 +1,92 @@
+{
+  "sharedThread": "thr-45e3b242-74e4-49a1-96a6-3a0fd7c9d9b6",
+  "wrongThread": "thr-dbf4441f-e8a0-4a37-909f-e202c4dd442b",
+  "privateThread": "thr-56fc19a0-9e1a-44c5-b28d-13a5e722e5b7",
+  "sharedReply": {
+    "id": "6097c2d2-27e3-46af-9f14-17d581e08e75",
+    "authorKind": "agent",
+    "authorId": "agent-chat-read-e2e-deep",
+    "agentId": "agent-chat-read-e2e-deep",
+    "text": "Current commitment draft unavailable.",
+    "clientMessageId": null,
+    "agentRunId": "0f5cdfe1-a4bf-4732-b09e-0a7cce74a154",
+    "replyToMessageId": "f2e2a52e-d9d5-430c-946f-f6113e069ada",
+    "createdAt": "2026-11-30T10:30:47.344Z"
+  },
+  "sharedTool": {
+    "status": "unavailable"
+  },
+  "wrongTool": {
+    "status": "unavailable"
+  },
+  "privateTool": {
+    "status": "read",
+    "receipt": {
+      "trialRunId": "tr_ad0da62f-64c6-463b-bef7-63c5a5400328",
+      "versionId": "skill-version-e5ee49ea-67d7-4d5e-ba95-53916d06ea84",
+      "expectedSha256": "886366f01541e8b5bf2c9ede288bb57fd4ffefebfaf27af84c884745163046fc"
+    },
+    "draft": {
+      "scope": "decision-gates-only",
+      "status": "pending-human-review",
+      "source": {
+        "versionId": "dbabb495-2d1e-4ac6-a4a7-3f20820ae878",
+        "sha256": "735c3099cbebb7a7d61526d1c67fdfa5d1e6320cfaba7a530f5cfef7185cbb24",
+        "projectId": "project-chat-read-e2e-restructure",
+        "artifactId": "761ea05b-23ff-47a4-9435-0f6d7cd1e6cf"
+      },
+      "meetingReceipt": {
+        "trialRunId": "tr_3e8cf6ce-a6ef-4873-b959-1463e6d9bd39",
+        "versionId": "skill-version-c2dec79b-176c-4a50-b693-b8116bdae2d9",
+        "expectedSha256": "b9529a0d79e3495fb0637e3dd9c54209ea3537a7b7a7bc4c558755c5ebad6bc1"
+      },
+      "candidates": [
+        {
+          "candidateId": "C4",
+          "evidenceId": "L4",
+          "deliverable": "I will prepare the replacement scope.",
+          "relatedDecisionId": "D2",
+          "dueAsStated": null,
+          "decisionGate": "clear",
+          "requiresConfirmation": true,
+          "precondition": null,
+          "reviveWhen": null,
+          "evidence": {
+            "kind": "notes-line",
+            "id": "L4",
+            "quote": "COMMIT D2 | I will prepare the replacement scope."
+          }
+        },
+        {
+          "candidateId": "C6",
+          "evidenceId": "L6",
+          "deliverable": "I will prepare the staging area.",
+          "relatedDecisionId": "D3",
+          "dueAsStated": null,
+          "decisionGate": "awaiting-condition",
+          "requiresConfirmation": true,
+          "precondition": "inventory sign-off",
+          "reviveWhen": null,
+          "evidence": {
+            "kind": "notes-line",
+            "id": "L6",
+            "quote": "COMMIT D3 | I will prepare the staging area."
+          }
+        }
+      ],
+      "excluded": [
+        {
+          "candidateId": "C2",
+          "evidenceId": "L2",
+          "reason": "decision-superseded",
+          "supersededBy": "D2",
+          "evidence": {
+            "kind": "notes-line",
+            "id": "L2",
+            "quote": "COMMIT D1 | I will prepare the old scope."
+          }
+        }
+      ]
+    }
+  }
+}

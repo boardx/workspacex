@@ -1,0 +1,141 @@
+{
+  "sourceSHA": "5e87cb1d9419be43499554fded4172613cb20c0b",
+  "denominator": 200,
+  "runtimeUnique": 89,
+  "runtimeFiles": 121,
+  "schemaCompiles": 33,
+  "states": {
+    "MISSING_RUNTIME_PACKAGE": 111,
+    "COMPILES": 33,
+    "INVALID_MACHINE_SCHEMA": 56
+  },
+  "atLeastOneCompilingSource": 46,
+  "selectedRows": [
+    {
+      "stableId": "S005",
+      "state": "INVALID_MACHINE_SCHEMA",
+      "suitePresent": false,
+      "sources": [
+        {
+          "source": "skills/work-meeting-commitment-candidate/meeting-prep/SKILL.md",
+          "sourceSha256": "fdde0310f394508f6ba83b6eca0ffc7f1f4ebb1833394c5cf7c263e7dcdf06a3",
+          "inputSchemaSha256": "2574dfd851d7297bdb2d51d2726decd94a5c2089d13300f4fdac36c90221f78e",
+          "outputSchemaSha256": "8468b1384423a6e019124f5d34186994bd5c0664665acdd6f2100b57a0f7ef4b",
+          "externalSchemaDigests": [],
+          "casesPath": null,
+          "casesSha256": null,
+          "state": "COMPILES",
+          "issues": [],
+          "samples": {
+            "cases": 0,
+            "inputsValid": 0,
+            "outputsPresent": 0,
+            "outputsValid": 0,
+            "missingOutputSamples": 0,
+            "outputSampleMismatches": [],
+            "issues": []
+          }
+        },
+        {
+          "source": "skills/work-sales/meeting-prep/SKILL.md",
+          "sourceSha256": "f1e1d9bc6033f74dfd6e5faa5481ddda9bd56eb455541bc1371fd48914a0d497",
+          "inputSchemaSha256": "633948cc3845b75095080be21b2b917c4352e37368c10523e2fbd3bda8579524",
+          "outputSchemaSha256": "31e08410c244146374788651bb93ec5d52af25bc4fa73b8b8e341c5144c6cf74",
+          "externalSchemaDigests": [],
+          "casesPath": null,
+          "casesSha256": null,
+          "state": "INVALID_MACHINE_SCHEMA",
+          "issues": [
+            "inputSchema: strict mode: unknown keyword: \"summary\"",
+            "outputSchema: strict mode: unknown keyword: \"summary\""
+          ],
+          "samples": {
+            "cases": 0,
+            "inputsValid": 0,
+            "outputsPresent": 0,
+            "outputsValid": 0,
+            "missingOutputSamples": 0,
+            "outputSampleMismatches": [],
+            "issues": []
+          }
+        }
+      ]
+    },
+    {
+      "stableId": "S045",
+      "state": "COMPILES",
+      "suitePresent": false,
+      "sources": [
+        {
+          "source": "skills/work-brand-terminology-candidate/brand-review/SKILL.md",
+          "sourceSha256": "e72decc124f82195fb614b95a9dc93c4a91315f442d84019beca120e4004bf37",
+          "inputSchemaSha256": "7813ada65ab345ad3a2c1df2a9ed7ee0ff24efe31696815b5c828ed96a893dc1",
+          "outputSchemaSha256": "22080511e4a58f4af69930483a884f6a03c389225b4a5878be5caf6af6f1d6b4",
+          "externalSchemaDigests": [],
+          "casesPath": null,
+          "casesSha256": null,
+          "state": "COMPILES",
+          "issues": [],
+          "samples": {
+            "cases": 0,
+            "inputsValid": 0,
+            "outputsPresent": 0,
+            "outputsValid": 0,
+            "missingOutputSamples": 0,
+            "outputSampleMismatches": [],
+            "issues": []
+          }
+        }
+      ]
+    },
+    {
+      "stableId": "S086",
+      "state": "COMPILES",
+      "suitePresent": true,
+      "sources": [
+        {
+          "source": "skills/work-audit-evidence-candidate/audit-support/SKILL.md",
+          "sourceSha256": "6986f8d868e26ee03ee64b48cc497230c03b656baa87b0e94b171beb9870e98b",
+          "inputSchemaSha256": "3fa046c290e3f4afce0608691afcd14e478f0ab9a6b2aecc6a8f144d13fb3fb8",
+          "outputSchemaSha256": "66ab7513918cd01a1c7ab63d1eed8c8b78d5b65a08bd13f1267a595609b1856e",
+          "externalSchemaDigests": [],
+          "casesPath": null,
+          "casesSha256": null,
+          "state": "COMPILES",
+          "issues": [],
+          "samples": {
+            "cases": 0,
+            "inputsValid": 0,
+            "outputsPresent": 0,
+            "outputsValid": 0,
+            "missingOutputSamples": 0,
+            "outputSampleMismatches": [],
+            "issues": [
+              "No evaluation suite targets Skill version 0.2.0"
+            ]
+          }
+        },
+        {
+          "source": "skills/work-audit/audit-support/SKILL.md",
+          "sourceSha256": "998955241f65c377299058d011bcfc342123094ffb3efa7c0f805c80bbb5d611",
+          "inputSchemaSha256": "c28f326011bcacbf779f9177df2a46a7a4ac3e5d505b4c7470fc31391bf596ec",
+          "outputSchemaSha256": "250d35dba0b74975d03fd5b31706e78237a70a22f9b89ce9c97c4486891588b4",
+          "externalSchemaDigests": [],
+          "casesPath": "evals/work-stack/S086/cases.jsonl",
+          "casesSha256": "e10cf6a084ac23bacc3d7d828a2e350ec3b2c01a8f37bcd2e9ae7b939cd7c9a2",
+          "state": "COMPILES",
+          "issues": [],
+          "samples": {
+            "cases": 8,
+            "inputsValid": 8,
+            "outputsPresent": 8,
+            "outputsValid": 8,
+            "missingOutputSamples": 0,
+            "outputSampleMismatches": [],
+            "issues": []
+          }
+        }
+      ]
+    }
+  ]
+}

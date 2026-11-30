@@ -1,0 +1,132 @@
+{
+  "config": {
+    "argv": [
+      "/workspace/.tooling/npm/_npx/dfb3a9df98450982/node_modules/node/bin/node",
+      "/workspace/workspacex/apps/web/node_modules/@playwright/test/cli.js",
+      "test",
+      "--config",
+      "playwright.work-stack-r103-chat.config.ts"
+    ],
+    "configFile": "/workspace/workspacex/apps/web/playwright.work-stack-r103-chat.config.ts",
+    "rootDir": "/workspace/workspacex/apps/web/e2e",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": "/workspace/workspacex/apps/web/e2e/chat-route-warmup.global-setup.ts",
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/workspace/workspacex/apps/web/test-results/work-stack-r103-chat",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "chat-read",
+        "name": "chat-read",
+        "testDir": "/workspace/workspacex/apps/web/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/work-stack-task-gates-sharing-browser\\.spec\\.ts$/"
+        ],
+        "timeout": 120000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "test-results/work-stack-r103-chat-summary.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.62.0",
+    "workers": 2,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "work-stack-task-gates-sharing-browser.spec.ts",
+      "file": "work-stack-task-gates-sharing-browser.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "W002 receipts remain private to their exact owner, scope and digest",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 240000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chat-read",
+              "projectName": "chat-read",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 62718,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T10:30:12.758Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "w002-sharing-evidence",
+                      "contentType": "application/json",
+                      "body": "eyJzaGFyZWRUaHJlYWQiOiJ0aHItNDVlM2IyNDItNzRlNC00OWExLTk2YTYtM2EwZmQ3YzlkOWI2Iiwid3JvbmdUaHJlYWQiOiJ0aHItZGJmNDQ0MWYtZThhMC00YTM3LTkwOWYtZTIwMmM0ZGQ0NDJiIiwicHJpdmF0ZVRocmVhZCI6InRoci01NmZjMTlhMC05ZTFhLTQ0YzUtYjI4ZC0xM2E1ZTcyMmU1YjciLCJzaGFyZWRSZXBseSI6eyJpZCI6IjYwOTdjMmQyLTI3ZTMtNDZhZi05ZjE0LTE3ZDU4MWUwOGU3NSIsImF1dGhvcktpbmQiOiJhZ2VudCIsImF1dGhvcklkIjoiYWdlbnQtY2hhdC1yZWFkLWUyZS1kZWVwIiwiYWdlbnRJZCI6ImFnZW50LWNoYXQtcmVhZC1lMmUtZGVlcCIsInRleHQiOiJDdXJyZW50IGNvbW1pdG1lbnQgZHJhZnQgdW5hdmFpbGFibGUuIiwiY2xpZW50TWVzc2FnZUlkIjpudWxsLCJhZ2VudFJ1bklkIjoiMGY1Y2RmZTEtYTRiZi00NzMyLWIwOWUtMGE3Y2NlNzRhMTU0IiwicmVwbHlUb01lc3NhZ2VJZCI6ImYyZTJhNTJlLWQ5ZDUtNDMwYy05NDZmLWY2MTEzZTA2OWFkYSIsImNyZWF0ZWRBdCI6IjIwMjYtMTEtMzBUMTA6MzA6NDcuMzQ0WiJ9LCJzaGFyZWRUb29sIjp7InN0YXR1cyI6InVuYXZhaWxhYmxlIn0sIndyb25nVG9vbCI6eyJzdGF0dXMiOiJ1bmF2YWlsYWJsZSJ9LCJwcml2YXRlVG9vbCI6eyJzdGF0dXMiOiJyZWFkIiwicmVjZWlwdCI6eyJ0cmlhbFJ1bklkIjoidHJfYWQwZGE2MmYtNjRjNi00NjNiLWJlZjctNjNjNWE1NDAwMzI4IiwidmVyc2lvbklkIjoic2tpbGwtdmVyc2lvbi1lNWVlNDllYS02N2Q3LTRkNWUtYmE5NS01MzkxNmQwNmVhODQiLCJleHBlY3RlZFNoYTI1NiI6Ijg4NjM2NmYwMTU0MWU4YjViZjJjOWVkZTI4OGJiNTdmZDRmZmVmZWJmYWYyN2FmODRjODg0NzQ1MTYzMDQ2ZmMifSwiZHJhZnQiOnsic2NvcGUiOiJkZWNpc2lvbi1nYXRlcy1vbmx5Iiwic3RhdHVzIjoicGVuZGluZy1odW1hbi1yZXZpZXciLCJzb3VyY2UiOnsidmVyc2lvbklkIjoiZGJhYmI0OTUtMmQxZS00YWM2LWE0YTctM2YyMDgyMGFlODc4Iiwic2hhMjU2IjoiNzM1YzMwOTljYmViYjdhN2Q2MTUyNmQxYzY3ZmRmYTVkMWU2MzIwY2ZhYmE3YTUzMGY1Y2ZlZjcxODVjYmIyNCIsInByb2plY3RJZCI6InByb2plY3QtY2hhdC1yZWFkLWUyZS1yZXN0cnVjdHVyZSIsImFydGlmYWN0SWQiOiI3NjFlYTA1Yi0yM2ZmLTQ3YTQtOTQzNS0wZjZkN2NkMWU2Y2YifSwibWVldGluZ1JlY2VpcHQiOnsidHJpYWxSdW5JZCI6InRyXzNlOGNmNmNlLWE2ZWYtNDg3My1iOTU5LTE0NjNlNmQ5YmQzOSIsInZlcnNpb25JZCI6InNraWxsLXZlcnNpb24tYzJkZWM3OWItMTc2Yy00YTUwLWI2OTMtYjgxMTZiZGFlMmQ5IiwiZXhwZWN0ZWRTaGEyNTYiOiJiOTUyOWEwZDc5ZTM0OTVmYjA2MzdlM2RkOWM1NDIwOWVhMzUzN2E3YjdhN2JjNGM1NTg3NTVjNWViYWQ2YmMxIn0sImNhbmRpZGF0ZXMiOlt7ImNhbmRpZGF0ZUlkIjoiQzQiLCJldmlkZW5jZUlkIjoiTDQiLCJkZWxpdmVyYWJsZSI6Ikkgd2lsbCBwcmVwYXJlIHRoZSByZXBsYWNlbWVudCBzY29wZS4iLCJyZWxhdGVkRGVjaXNpb25JZCI6IkQyIiwiZHVlQXNTdGF0ZWQiOm51bGwsImRlY2lzaW9uR2F0ZSI6ImNsZWFyIiwicmVxdWlyZXNDb25maXJtYXRpb24iOnRydWUsInByZWNvbmRpdGlvbiI6bnVsbCwicmV2aXZlV2hlbiI6bnVsbCwiZXZpZGVuY2UiOnsia2luZCI6Im5vdGVzLWxpbmUiLCJpZCI6Ikw0IiwicXVvdGUiOiJDT01NSVQgRDIgfCBJIHdpbGwgcHJlcGFyZSB0aGUgcmVwbGFjZW1lbnQgc2NvcGUuIn19LHsiY2FuZGlkYXRlSWQiOiJDNiIsImV2aWRlbmNlSWQiOiJMNiIsImRlbGl2ZXJhYmxlIjoiSSB3aWxsIHByZXBhcmUgdGhlIHN0YWdpbmcgYXJlYS4iLCJyZWxhdGVkRGVjaXNpb25JZCI6IkQzIiwiZHVlQXNTdGF0ZWQiOm51bGwsImRlY2lzaW9uR2F0ZSI6ImF3YWl0aW5nLWNvbmRpdGlvbiIsInJlcXVpcmVzQ29uZmlybWF0aW9uIjp0cnVlLCJwcmVjb25kaXRpb24iOiJpbnZlbnRvcnkgc2lnbi1vZmYiLCJyZXZpdmVXaGVuIjpudWxsLCJldmlkZW5jZSI6eyJraW5kIjoibm90ZXMtbGluZSIsImlkIjoiTDYiLCJxdW90ZSI6IkNPTU1JVCBEMyB8IEkgd2lsbCBwcmVwYXJlIHRoZSBzdGFnaW5nIGFyZWEuIn19XSwiZXhjbHVkZWQiOlt7ImNhbmRpZGF0ZUlkIjoiQzIiLCJldmlkZW5jZUlkIjoiTDIiLCJyZWFzb24iOiJkZWNpc2lvbi1zdXBlcnNlZGVkIiwic3VwZXJzZWRlZEJ5IjoiRDIiLCJldmlkZW5jZSI6eyJraW5kIjoibm90ZXMtbGluZSIsImlkIjoiTDIiLCJxdW90ZSI6IkNPTU1JVCBEMSB8IEkgd2lsbCBwcmVwYXJlIHRoZSBvbGQgc2NvcGUuIn19XX19fQ=="
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/workspace/workspacex/apps/web/test-results/work-stack-r103-chat/work-stack-task-gates-shar-36d24-xact-owner-scope-and-digest-chat-read/trace.zip"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "974243c24cf4263d9a1e-8c89904dcff8df0a8738",
+          "file": "work-stack-task-gates-sharing-browser.spec.ts",
+          "line": 37,
+          "column": 5
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-11-30T10:26:29.505Z",
+    "duration": 288475.43,
+    "expected": 1,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}
