@@ -82,7 +82,7 @@ it.each([false, true])("executes exact ICE candidate (duplicate IDs: %s)", async
       return executeScript(call);
     } }, modelProvider: "controlled-test-generator", modelId: "synthetic-no-charge", log: () => undefined,
   }, { orgId });
-  expect(called).toBe(1);
+  expect(called).toBe(duplicate ? 3 : 1);
   const saved = await store.findForActor({ orgId, actorId: actor.userId, id: asyncTaskId });
   if (duplicate) {
     expect(saved?.status).toBe("failed");
