@@ -6,14 +6,14 @@ const fields = new Set([
 ]);
 
 /** Developer evaluation oracle. Expectations come from the declared case data. */
-export function grade(assertions: readonly { kind: string; spec: unknown }[], raw: unknown) {
+export function grade(assertions: readonly { kind: string; spec?: unknown }[], raw: unknown) {
   if (typeof raw !== "object" || raw === null) {
     return { outcome: "fail" as const, reason: "Output must be an object" };
   }
   const output = raw as Record<string, unknown>;
   for (const { kind, spec } of assertions) {
     if (!fields.has(kind)) throw new Error(`Unknown S158 assertion: ${kind}`);
-    if (!Object.is(output[kind], spec)) {
+    if (spec === undefined || !Object.is(output[kind], spec)) {
       return { outcome: "fail" as const, reason: `${kind} differs from the declared expectation` };
     }
   }
