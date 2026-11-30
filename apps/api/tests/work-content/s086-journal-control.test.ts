@@ -3,9 +3,13 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { AuditJournalControlOutput } from "@repo/contracts/audit-journal-control-candidate";
 import { decideG5 } from "@repo/contracts/work-eval";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { executeScript } from "../../../skill-sandbox/src/execute-script";
 import { prepareAuditJournalControl } from "../../src/application/skill/prepare-audit-journal-control";
+import { isExactAuditJournalControlCandidate } from "../../src/application/skill/prepare-audit-journal-control";
+import { executeQueuedTrialRuns, type ExecuteTrialRunDeps } from "../../src/application/skill/execute-trial-run";
+import type { TrialRunRow } from "../../src/application/skill/trial-run-async-ports";
+import { computeContentHash, versionContentHash } from "../../src/domain/artifact/content-hash";
 import { toOrgId } from "../../src/domain/org-id";
 import { skillContentDigest, verifySkillStarterPack } from "../../src/domain/skill/starter-pack";
 
@@ -33,13 +37,14 @@ const bytesByVersion = new Map([
   ["postings-v1", Buffer.from(JSON.stringify(postings))],
   ["approvals-v1", Buffer.from(JSON.stringify(approvals))],
 ]);
-const coordinate = (versionId: string) => ({ versionId, expectedSha256: hash(bytesByVersion.get(versionId)!) });
+const sourceHash = (bytes: Uint8Array) => versionContentHash([computeContentHash(bytes)]);
+const coordinate = (versionId: string) => ({ versionId, expectedSha256: sourceHash(bytesByVersion.get(versionId)!) });
 const request = { projectId, postings: coordinate("postings-v1"), approvals: coordinate("approvals-v1") };
 const sources: Parameters<typeof prepareAuditJournalControl>[0] = {
   async readCurrentBytes(orgId, userId, project, ref) {
     const bytes = bytesByVersion.get(ref.versionId);
     if (!bytes || orgId !== actor.orgId || userId !== actor.userId || project !== projectId) throw new Error("unavailable");
-    return { metadata: { versionId: ref.versionId, artifactId: ref.versionId + "-artifact", contentHash: hash(bytes), sizeBytes: bytes.length }, bytes };
+    return { metadata: { versionId: ref.versionId, artifactId: ref.versionId + "-artifact", contentHash: sourceHash(bytes), sizeBytes: bytes.length }, bytes };
   },
 };
 
@@ -221,3 +226,90 @@ it("compares the exact package and a generic zero-tool relational review on the 
     }, null, 2) + "\n");
   }
 }, 30_000);
+
+it("executes and reopens the exact journal trial and blocks forged output or source withdrawal", async () => {
+  const packId = "work-audit-evidence";
+  const packVersion = "0.5.0";
+  const [skill] = verifySkillStarterPack(JSON.parse(readFileSync(resolve(root,
+    `skills/starter-packs/${packId}/${packVersion}.json`), "utf8")), { packId, packVersion }).skills;
+  if (!skill) throw new Error("missing journal candidate");
+  const versionId = "journal-0.6.0";
+  const pinned = { versionId, stableName: skill.stableName, name: skill.name, content: "",
+    package: { skillId: skill.stableName, versionId, files: skill.files } };
+  expect(isExactAuditJournalControlCandidate(pinned)).toBe(true);
+
+  const { SkillTrialRunController } = await import("../../src/interface/controllers/skill-trial-run.controller");
+  const sampleInput = JSON.stringify({ ...request, compatibility: "W038-audit-journal-raw-v1" });
+  const id = "journal-trial";
+  const policy = { resolveProject: async () => projectId };
+  let withdraw = false;
+  let revokeAfterScript = false;
+  let forge = false;
+  const sourcePort = {
+    async readCurrentBytes(...args: Parameters<typeof sources.readCurrentBytes>) {
+      if (withdraw && args[3].versionId === request.approvals.versionId) throw Error("denied");
+      return sources.readCurrentBytes(...args);
+    },
+  };
+  const objectGet = vi.fn(async () => savedBytes);
+  let savedBytes: Uint8Array | null = null;
+  let row: TrialRunRow | null = null;
+  const fail = vi.fn();
+  const enqueue = vi.fn();
+  const kick = vi.fn();
+  const model = vi.fn();
+  const deps = {
+    runs: { readPinnedSkills: async () => [pinned] },
+    store: { enqueue, claimQueued: async () => [{ id, actorId: actor.userId, versionId, sampleInput }],
+      succeed: async (result: Pick<TrialRunRow, "output" | "artifacts" | "attempts" | "tokens" | "durationMs">) => {
+        row = { ...result, id, actorId: actor.userId, sampleInput, versionId, status: "succeeded", failureCode: null, failureStderr: null };
+      },
+      findForActor: async (query: { orgId: string; actorId: string; id: string }) =>
+        query.orgId === actor.orgId && query.actorId === actor.userId && query.id === id ? row : null,
+      fail,
+    },
+    objects: { get: objectGet, putOnce: async (_key: string, bytes: Uint8Array) => { savedBytes = bytes; } },
+    projectSources: sourcePort,
+    model: { complete: model },
+    sandbox: { run: async (call: Parameters<typeof executeScript>[0]) => {
+      const result = await executeScript(call);
+      if (revokeAfterScript) withdraw = true;
+      if (!forge) return result;
+      const file = result.files[0]!;
+      const draft = AuditJournalControlOutput.parse(JSON.parse(Buffer.from(file.contentBase64, "base64").toString()));
+      draft.conclusions[1] = { ...draft.conclusions[1]!, status: "no-observed-exception", issues: [] };
+      const bytes = Buffer.from(JSON.stringify(draft));
+      return { ...result, files: [{ ...file, sizeBytes: bytes.length, contentBase64: bytes.toString("base64") }] };
+    } },
+    modelProvider: "none", modelId: "", log: () => undefined,
+  } as unknown as ExecuteTrialRunDeps;
+  type ControllerDeps = ConstructorParameters<typeof SkillTrialRunController>;
+  const controller = new SkillTrialRunController(
+    deps.runs as ControllerDeps[0], { findOrgMembership: async () => ({ orgRole: "consultant" }) } as unknown as ControllerDeps[1],
+    deps.store as ControllerDeps[2], { kick, tick: async () => 0 }, {} as ControllerDeps[4], sourcePort, deps.objects as ControllerDeps[6], policy,
+  );
+  await expect(controller.trialRun(actor, versionId, { versionId, sampleInput })).resolves.toMatchObject({ asyncTaskId: expect.any(String) });
+  expect(enqueue).toHaveBeenCalledTimes(1);
+  expect(await executeQueuedTrialRuns({ ...deps, syntheticTrialProject: policy }, { orgId: actor.orgId })).toBe(1);
+  const got = await controller.getTrialRun(actor, id);
+  const draft = AuditJournalControlOutput.parse(JSON.parse(got.trialRun!.output));
+  expect(draft).toMatchObject({ status: "pending-review", humanDecisionRequired: true,
+    conclusions: [expect.anything(), { status: "exception", issues: ["self-approval", "approved-after-posting"] }, ...Array(4).fill(expect.anything())],
+  });
+  expect(fail).not.toHaveBeenCalled();
+  await expect(controller.getTrialRun({ ...actor, userId: "other" }, id)).rejects.toMatchObject({ status: 404 });
+  forge = true;
+  savedBytes = null;
+  await executeQueuedTrialRuns({ ...deps, syntheticTrialProject: policy }, { orgId: actor.orgId });
+  expect(fail).toHaveBeenLastCalledWith(expect.objectContaining({ code: "SCRIPT_FAILED_AFTER_RETRIES" }));
+  expect(savedBytes).toBeNull();
+  forge = false;
+  revokeAfterScript = true;
+  await executeQueuedTrialRuns({ ...deps, syntheticTrialProject: policy }, { orgId: actor.orgId });
+  expect(fail).toHaveBeenLastCalledWith(expect.objectContaining({ code: "DEPENDENCY_UNAVAILABLE" }));
+  expect(savedBytes).toBeNull();
+  objectGet.mockClear();
+  await expect(controller.getTrialRun(actor, id)).rejects.toMatchObject({ status: 404 });
+  expect(objectGet).not.toHaveBeenCalled();
+  expect(model).not.toHaveBeenCalled();
+});

@@ -80,6 +80,7 @@ import { bankMonthEndCloseProfile, prepareBankMonthEndCloseTrial } from "../../a
 import { isExactMonthEndCloseSourceCandidate, prepareMonthEndCloseTrial } from "../../application/skill/prepare-month-end-close-trial";
 import { isExactFinanceLedgerCandidate, prepareFinanceLedgerTrial } from "../../application/skill/prepare-data-validation-finance-trial";
 import { isExactVarianceAnalysisSourceCandidate, prepareVarianceAnalysisTrial } from "../../application/skill/prepare-variance-analysis-trial";
+import { isExactAuditJournalControlCandidate, prepareAuditJournalControlTrial, readSavedAuditJournalControlDraft, requestsAuditJournalControlDraft } from "../../application/skill/prepare-audit-journal-control";
 import { auditEvidenceProfile, prepareAuditEvidenceTrial } from "../../application/skill/prepare-audit-evidence-trial";
 import { isExactAuditChecksSourceCandidate, prepareAuditChecksTrial } from "../../application/skill/prepare-audit-checks-trial";
 import { isExactDocumentReviewDispositionCandidate, isExactDocumentReviewSourceCandidate, prepareDocumentReviewDispositionTrial, prepareDocumentReviewTrial } from "../../application/skill/prepare-document-review-trial";
@@ -582,6 +583,10 @@ export class SkillTrialRunController {
             !await prepareAuditChecksTrial(this.projectSources, { orgId, userId: principal.userId }, skill.stableName, body.sampleInput)) {
           throw new NotFoundException();
         }
+        if (skill && isExactAuditJournalControlCandidate(skill) &&
+            !await prepareAuditJournalControlTrial(this.syntheticTrialProject, this.projectSources, { orgId, userId: principal.userId }, sampleInput)) {
+          throw new NotFoundException();
+        }
         const auditEvidence = skill && auditEvidenceProfile(skill);
         if (auditEvidence && !await prepareAuditEvidenceTrial(
           { sources: this.projectSources, store: this.store, runs: this.runs, objects: this.objects },
@@ -640,6 +645,14 @@ export class SkillTrialRunController {
       now: () => new Date(),
       readPinnedSkills: (org, ids) => this.runs.readPinnedSkills(org, ids),
     }, actor, row)) throw new NotFoundException();
+    if (requestsAuditJournalControlDraft(row)) {
+      const [pin, ...extra] = await this.runs.readPinnedSkills(actor.orgId, [row.versionId]);
+      const draft = pin && !extra.length && await readSavedAuditJournalControlDraft(
+        this.syntheticTrialProject, this.projectSources, this.objects, actor, row, pin,
+      );
+      if (!draft) throw new NotFoundException();
+      return C.operations.getTrialRun.out.parse(toResponse({ ...row, output: JSON.stringify(draft, null, 2) }));
+    }
     if (requestsCurrentFourEvidenceDraft(row)) {
       const [pinned, ...extra] = await this.runs.readPinnedSkills(actor.orgId, [row.versionId]);
       const draft = pinned && !extra.length && await readCurrentAuditEvidenceDraft(

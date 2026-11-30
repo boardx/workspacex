@@ -78,6 +78,7 @@ import { bankMonthEndCloseTrialScript, bankMonthEndCloseProfile, matchesBankMont
 import { isExactMonthEndCloseSourceCandidate, monthEndCloseTrialScript, prepareMonthEndCloseTrial } from "./prepare-month-end-close-trial";
 import { financeLedgerTrialScript, isExactFinanceLedgerCandidate, prepareFinanceLedgerTrial } from "./prepare-data-validation-finance-trial";
 import { isExactVarianceAnalysisSourceCandidate, prepareVarianceAnalysisTrial, varianceAnalysisTrialScript } from "./prepare-variance-analysis-trial";
+import { auditJournalControlTrialScript, isExactAuditJournalControlCandidate, prepareAuditJournalControlTrial, verifiedAuditJournalControlOutput } from "./prepare-audit-journal-control";
 import { auditEvidenceTrialScript, auditEvidenceProfile, matchesAuditEvidenceTrialOutput, prepareAuditEvidenceTrial } from "./prepare-audit-evidence-trial";
 import { isExactAuditChecksSourceCandidate, prepareAuditChecksTrial } from "./prepare-audit-checks-trial";
 import { documentReviewDispositionTrialScript, documentReviewTrialScript, isExactDocumentReviewDispositionCandidate, isExactDocumentReviewSourceCandidate, matchesDocumentReviewDispositionDraft, prepareDocumentReviewDispositionTrial, prepareDocumentReviewTrial } from "./prepare-document-review-trial";
@@ -321,6 +322,7 @@ async function runOnce(
   const dispositionCandidate = isExactDocumentReviewDispositionCandidate(skill);
   const documentReviewCandidate = isExactDocumentReviewSourceCandidate(skill);
   const auditChecksCandidate = isExactAuditChecksSourceCandidate(skill);
+  const auditJournalCandidate = isExactAuditJournalControlCandidate(skill);
   const auditEvidenceCandidate = auditEvidenceProfile(skill);
   const varianceCandidate = isExactVarianceAnalysisSourceCandidate(skill);
   const financeLedgerCandidate = isExactFinanceLedgerCandidate(skill);
@@ -388,7 +390,7 @@ async function runOnce(
   const accountHealthCandidate = isExactAccountHealthCandidate(skill);
   const pilotCountermetricCandidate = isExactPilotCountermetricCandidate(skill);
   const pilotPriorityCandidate = isExactPilotPriorityCandidate(skill);
-  const boundCandidate = pilotPriorityCandidate || pilotCountermetricCandidate || proposalQuoteCandidate || s071SourceCandidate || s069SourceCandidate || businessModelCandidate || s074SourceCandidate || competitiveAnalysisCandidate || s073SourceCandidate || s061SourceCandidate || s065SourceCandidate || s076ScopeCandidate || s070CarryoverCandidate || s070SourceCandidate || s162SourceCandidate || s068Candidate || s064Candidate || s029Candidate || s028Candidate || s027Candidate || s030Candidate || evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || dispositionCandidate || knowledgeCaptureCandidate || sopCandidate || preliminaryBriefCandidate || scenarioCandidate || strategyReviewCandidate || decisionLogReviewCandidate || okrAlignmentCandidate || dashboardVisualizationCandidate || dataProfileCandidate || deadlineCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || closeControlProfile !== null || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate || dashboardDesignCandidate || metricDefinitionCandidate || dpaReviewCandidate || legalResearchCandidate || architectureDesignCandidate || dataStoryEvidenceCandidate || regulatoryMonitoringCandidate || systemDesignCandidate || performanceAnalysisCandidate || technicalDocumentationCandidate || codeReviewEvidenceCandidate || functionalTriageCandidate || deployChecklistCandidate || automationDesignCandidate || connectorDocumentationCandidate || regulatoryGapAnalysisCandidate || policyMonitoringCandidate || policyDraftingCandidate || complianceCheckCandidate || matterManagementCandidate || matterUpdateCandidate || renewalTrackingCandidate || escalationRoutingCandidate || legalChronologyCandidate || internalInvestigationCandidate || privacyImpactAssessmentCandidate || aiImpactAssessmentCandidate || aiVendorReviewCandidate || recruitingPipelineCandidate || peopleAnalyticsCandidate || renewalRadarCandidate || accountHealthCandidate;
+  const boundCandidate = pilotPriorityCandidate || pilotCountermetricCandidate || proposalQuoteCandidate || s071SourceCandidate || s069SourceCandidate || businessModelCandidate || s074SourceCandidate || competitiveAnalysisCandidate || s073SourceCandidate || s061SourceCandidate || s065SourceCandidate || s076ScopeCandidate || s070CarryoverCandidate || s070SourceCandidate || s162SourceCandidate || s068Candidate || s064Candidate || s029Candidate || s028Candidate || s027Candidate || s030Candidate || evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || dispositionCandidate || knowledgeCaptureCandidate || sopCandidate || preliminaryBriefCandidate || scenarioCandidate || strategyReviewCandidate || decisionLogReviewCandidate || okrAlignmentCandidate || dashboardVisualizationCandidate || dataProfileCandidate || deadlineCandidate || auditChecksCandidate || auditEvidenceCandidate || auditJournalCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || closeControlProfile !== null || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate || dashboardDesignCandidate || metricDefinitionCandidate || dpaReviewCandidate || legalResearchCandidate || architectureDesignCandidate || dataStoryEvidenceCandidate || regulatoryMonitoringCandidate || systemDesignCandidate || performanceAnalysisCandidate || technicalDocumentationCandidate || codeReviewEvidenceCandidate || functionalTriageCandidate || deployChecklistCandidate || automationDesignCandidate || connectorDocumentationCandidate || regulatoryGapAnalysisCandidate || policyMonitoringCandidate || policyDraftingCandidate || complianceCheckCandidate || matterManagementCandidate || matterUpdateCandidate || renewalTrackingCandidate || escalationRoutingCandidate || legalChronologyCandidate || internalInvestigationCandidate || privacyImpactAssessmentCandidate || aiImpactAssessmentCandidate || aiVendorReviewCandidate || recruitingPipelineCandidate || peopleAnalyticsCandidate || renewalRadarCandidate || accountHealthCandidate;
   const actor = { orgId, userId: run.actorId };
   let auditEvidenceInput: Awaited<ReturnType<typeof prepareAuditEvidenceTrial>> = null;
   let captureInput: Awaited<ReturnType<typeof prepareSyntheticKnowledgeCaptureTrial>> = null;
@@ -416,7 +418,8 @@ async function runOnce(
     s033: Awaited<ReturnType<typeof prepareRenewalRadarTrial>>;
     s035: Awaited<ReturnType<typeof prepareAccountHealthTrial>>;
     s084: Awaited<ReturnType<typeof prepareBankMonthEndCloseTrial>>;
-  } = { s162: null, s070: null, s065: null, s118: null, s124: null, s125: null, s126: null, s131: null, s136: null, s033: null, s035: null, s084: null };
+    journal: Awaited<ReturnType<typeof prepareAuditJournalControlTrial>>;
+  } = { s162: null, s070: null, s065: null, s118: null, s124: null, s125: null, s126: null, s131: null, s136: null, s033: null, s035: null, s084: null, journal: null };
   let scenarioInput: Awaited<ReturnType<typeof prepareScenarioAnalysisTrial>> = null;
   let strategyReviewInput: Awaited<ReturnType<typeof prepareStrategyReviewTrial>> = null;
   let legalChronologyInput: Awaited<ReturnType<typeof prepareLegalChronologyTrial>> = null;
@@ -606,6 +609,10 @@ async function runOnce(
     if (sources && auditChecksCandidate) {
       const script = await prepareAuditChecksTrial(sources, actor, skill.stableName, run.sampleInput);
       if (script) return script;
+    }
+    if (sources && auditJournalCandidate) {
+      revalidated.journal = await prepareAuditJournalControlTrial(deps.syntheticTrialProject, sources, actor, run.sampleInput);
+      if (revalidated.journal) return auditJournalControlTrialScript(revalidated.journal);
     }
     if (sources && auditEvidenceCandidate) {
       auditEvidenceInput = await prepareAuditEvidenceTrial({ sources, store: deps.store, runs: deps.runs, objects: deps.objects }, actor, run.sampleInput, auditEvidenceCandidate);
@@ -1026,6 +1033,9 @@ async function runOnce(
     if (!matchesPilotPriorityDraft(current, loop.files)) {
       throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "Pilot priority draft did not preserve the authorized inputs", loop.attempts);
     }
+  }
+  if (auditJournalCandidate && (!revalidated.journal || !verifiedAuditJournalControlOutput(revalidated.journal, loop.files))) {
+    throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "Journal draft did not preserve authorized source observations", loop.attempts);
   }
   const artifacts = await storeArtifacts(deps, run.id, loop.files);
 
