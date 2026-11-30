@@ -314,3 +314,7 @@ QualityCode =
 - RQ 覆盖面板是否支持每场自定义 RQ 文本与数量 `UNVERIFIED`（§12）。
 - `knowledge.read`、`interview.read`、`sandbox.exec` 三个能力分类在 ADR-120 目录中的登记（目录 owner）。
 - 8 个新质量码并入契约枚举需要一次契约评审（`packages/contracts/src/interview.ts`）。
+
+## 隔离开发候选 2.0.0
+
+候选核对合成访谈议程的开放式提问覆盖、所需时间和同意事项的说明时段。提问分类由输入给定，未做语义判定。草案不处理个人资料、招募或联系，不把议程视为同意记录。产品接入和正式资格仍待验证。
