@@ -44,13 +44,17 @@ type TaggedFabricObject = FabricObject & {
   data?: { boardObjectId?: string; adapterKind?: BoardFabricObject["kind"]; renderedRevision?: number; connectorRenderIdentity?: string; projectionFailure?: boolean; stickyVariant?: BoardFabricStickyAppearance["variant"]; sizingMode?: BoardFabricStickyAppearance["sizingMode"]; drawingPreview?: boolean };
 };
 
-export function serializeFabricObjectScenes(registry: ReadonlyMap<string, FabricObject>) {
-  return [...registry].map(([id, projected]) => ({
+function fabricObjectScene(id: string, projected: FabricObject) {
+  return {
     id,
     ...projected.getBoundingRect(),
     transformMatrix: [...projected.calcTransformMatrix()],
     worldCorners: projected.getCoords().map(({ x, y }) => ({ x, y })),
-  }));
+  };
+}
+
+export function serializeFabricObjectScenes(registry: ReadonlyMap<string, FabricObject>) {
+  return [...registry].map(([id, projected]) => fabricObjectScene(id, projected));
 }
 
 type DrawingTool = "pen" | "marker" | "highlighter" | "eraser";
@@ -622,7 +626,7 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
   const [eraserPointer, setEraserPointer] = React.useState<{ x: number; y: number } | null>(null);
   const [snapPreview, setSnapPreview] = React.useState<SnapResult | null>(null);
   const [selectionScene, setSelectionScene] = React.useState<{ bounds: { left: number; top: number; width: number; height: number }; hitPoints: Array<{ x: number; y: number }> } | null>(null);
-  const [objectScenes, setObjectScenes] = React.useState<ReturnType<typeof serializeFabricObjectScenes>>([]);
+  const objectSceneJsonRef = React.useRef(new Map<string, string>());
   const selectedObjectIdsRef = React.useRef(selectedObjectIds);
   const reconcilingSelectionRef = React.useRef(false);
   const renderFrameRef = React.useRef<number | null>(null);
@@ -641,6 +645,21 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
       renderFrameRef.current = null;
       canvasRef.current?.requestRenderAll();
     });
+  }, []);
+  const writeObjectScenes = React.useCallback((changedIds?: Iterable<string>) => {
+    const host = hostRef.current;
+    if (!host) return;
+    const scenes = objectSceneJsonRef.current;
+    const registry = registryRef.current;
+    if (!changedIds) scenes.clear();
+    for (const id of changedIds ?? registry.keys()) {
+      const projected = registry.get(id);
+      if (projected) scenes.set(id, JSON.stringify(fabricObjectScene(id, projected)));
+      else scenes.delete(id);
+    }
+    // Publish actual Fabric geometry without making the entire React surface
+    // serialize unchanged scene objects during every pointer move.
+    host.dataset.objectScenes = `[${Array.from(scenes.values()).join(",")}]`;
   }, []);
 
   React.useEffect(() => {
@@ -765,11 +784,12 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
         return [{ id, geometry: members.length > 1 ? geometryFromFabricSceneTransform(member) : geometryFromFabric(member, canonical) }];
       });
       const geometries = new Map(items.map(item => [item.id, item.geometry]));
-      const previewObstacles = [...canonicalRef.current.values()].map(item => ({
+      const buildPreviewObstacles = () => [...canonicalRef.current.values()].map(item => ({
         ...item,
         kind: item.kind === "panel" ? "frame" as const : item.kind,
         geometry: geometries.get(item.id) ?? item.geometry,
       }));
+      let previewObstacles: ReturnType<typeof buildPreviewObstacles> | undefined;
       for (const object of canonicalRef.current.values()) {
         const edge = object.connector;
         if (object.kind !== "connector" || !edge || !(edge.automaticPath || edge.from && geometries.has(edge.from) || edge.to && geometries.has(edge.to))) continue;
@@ -784,6 +804,7 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
           return rotatedAnchorPoint({ geometry }, anchor, { x: attached.x - base.x, y: attached.y - base.y });
         };
         const start = endpoint(edge.from, edge.fromAnchor, edge.start), end = endpoint(edge.to, edge.toAnchor, edge.end);
+        previewObstacles ??= buildPreviewObstacles();
         const preview = { ...object, geometry: { x: Math.min(start.x, end.x), y: Math.min(start.y, end.y), width: Math.max(1, Math.abs(end.x-start.x)), height: Math.max(1, Math.abs(end.y-start.y)), rotation: 0 }, connector: { ...edge, start, end, automaticPath: automaticConnectorRoute({ start, end, type: edge.type, route: edge.route, fromAnchor: edge.fromAnchor, toAnchor: edge.toAnchor }, previewObstacles, edge.from, edge.to, Boolean(edge.fromOffset), Boolean(edge.toOffset)) } };
         const existing = registryRef.current.get(object.id);
         if (!existing || JSON.stringify(preview.connector) === JSON.stringify(edge) && !previewedConnectors.has(object.id)) continue;
@@ -795,11 +816,11 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
         registryRef.current.set(object.id, replacement); previewedConnectors.add(object.id);
       }
       callbacksRef.current.onTransformPreview?.(items);
-      updatePreviewScenes(members);
+      updatePreviewScenes(members, [...geometries.keys(), ...previewedConnectors]);
       canvas.requestRenderAll();
     };
-    const updatePreviewScenes = (members: TaggedFabricObject[] = []) => {
-      setObjectScenes(serializeFabricObjectScenes(registry));
+    const updatePreviewScenes = (members: TaggedFabricObject[] = [], changedIds?: Iterable<string>) => {
+      writeObjectScenes(changedIds);
       const active = canvas.getActiveObject();
       if (active && members.length > 1) setSelectionScene({ bounds: active.getBoundingRect(), hitPoints: members.map(member => { const box = member.getBoundingRect(); return { x: box.left + box.width / 2, y: box.top + box.height / 2 }; }) });
     };
@@ -1336,11 +1357,12 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
       canvasRef.current = null;
       registry.clear();
       rendered.clear();
+      delete host.dataset.objectScenes;
       stackingOrderRef.current = [];
       if (renderFrameRef.current !== null) cancelAnimationFrame(renderFrameRef.current);
       renderFrameRef.current = null;
     };
-  }, []);
+  }, [writeObjectScenes]);
 
   React.useEffect(() => {
     const canvas = canvasRef.current, fonts = document.fonts;
@@ -1351,10 +1373,11 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
         const canonical = canonicalRef.current.get(id);
         if (canonical?.kind === "sticky") applyCanonicalObject(projected, canonical, stateRef.current.readOnly);
       }
+      writeObjectScenes();
       canvas.requestRenderAll();
     };
     return watchStickyFontLayouts(fonts, canvas, refresh);
-  }, []);
+  }, [writeObjectScenes]);
 
   React.useEffect(() => {
     const canvas = canvasRef.current;
@@ -1460,9 +1483,9 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
       reconcilingSelectionRef.current = wasReconcilingSelection;
     }
     refreshEraserPreviewRef.current();
-    setObjectScenes(serializeFabricObjectScenes(registryRef.current));
+    writeObjectScenes();
     scheduleRender();
-  }, [editingObjectId, objects, readOnly, scheduleRender]);
+  }, [editingObjectId, objects, readOnly, scheduleRender, writeObjectScenes]);
 
   React.useEffect(() => {
     const canvas = canvasRef.current;
@@ -1602,7 +1625,6 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
       data-object-controls-visible={selectedControlsVisible ? "true" : "false"}
       data-viewport-zoom={clampBoardZoom(viewport.zoom)} data-viewport-pan-x={viewport.panX} data-viewport-pan-y={viewport.panY}
       data-selection-scene={selectionScene ? JSON.stringify(selectionScene) : undefined}
-      data-object-scenes={JSON.stringify(objectScenes)}
       data-drawing-preview-segments="0"
       onPointerMove={event => { if (tool === "erase") { const bounds = event.currentTarget.getBoundingClientRect(); setEraserPointer({ x: event.clientX - bounds.left, y: event.clientY - bounds.top }); } }}
       onMouseMove={event => { if (tool === "erase") { const bounds = event.currentTarget.getBoundingClientRect(); setEraserPointer({ x: event.clientX - bounds.left, y: event.clientY - bounds.top }); } }}
