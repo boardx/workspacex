@@ -1,0 +1,16 @@
+[
+  {
+    "skillId": "skill-6cf9eeb1-f899-4cd0-a9dd-54904866c907",
+    "versionId": "skill-version-bce1ec1d-4ef8-44b4-8005-4870054b9b7a",
+    "status": 409,
+    "code": "WORK_EVAL_G5_NOT_PASSED",
+    "channel": "candidate"
+  },
+  {
+    "skillId": "skill-8c122186-aab9-4409-a763-0e68683fe4ba",
+    "versionId": "skill-version-2f7d467d-a248-4e9b-92e5-97b823776085",
+    "status": 409,
+    "code": "WORK_EVAL_G5_NOT_PASSED",
+    "channel": "candidate"
+  }
+]

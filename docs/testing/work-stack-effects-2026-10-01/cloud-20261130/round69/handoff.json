@@ -1,0 +1,165 @@
+{
+  "design": {
+    "runId": "tr_7855b53c-7e2b-447d-84d3-f9c7059c80ea",
+    "versionId": "skill-version-bce1ec1d-4ef8-44b4-8005-4870054b9b7a",
+    "sha256": "a8c25104586889c1c5b0f4f795d39f8e4b0565a8dd2153037b0333c196097417",
+    "output": {
+      "mode": "design-new",
+      "objective": "Review weekly count",
+      "reviewCadence": "weekly",
+      "nodes": [
+        {
+          "kpiId": "total",
+          "name": "total",
+          "unit": "items",
+          "grain": "week",
+          "intent": "Count accepted items"
+        },
+        {
+          "kpiId": "north",
+          "name": "north",
+          "unit": "items",
+          "grain": "week",
+          "intent": "Count accepted items"
+        },
+        {
+          "kpiId": "south",
+          "name": "south",
+          "unit": "items",
+          "grain": "week",
+          "intent": "Count accepted items"
+        }
+      ],
+      "decompositionChecks": [
+        {
+          "checkId": "sum-704f63095970bbb8cefbb164ae5635a5656820f685fcd9e2fe230c8c4fbb87c8",
+          "parent": "total",
+          "children": [
+            "north",
+            "south"
+          ],
+          "relation": "sum",
+          "tolerance": 0
+        }
+      ],
+      "definitionRequests": [
+        {
+          "kpiId": "total",
+          "intent": "Count accepted items",
+          "grain": "week",
+          "ambiguities": [
+            "Resolve the approved definition and windows; confirm coverage and disjoint child groups."
+          ]
+        },
+        {
+          "kpiId": "north",
+          "intent": "Count accepted items",
+          "grain": "week",
+          "ambiguities": [
+            "Resolve the approved definition and windows; confirm coverage and disjoint child groups."
+          ]
+        },
+        {
+          "kpiId": "south",
+          "intent": "Count accepted items",
+          "grain": "week",
+          "ambiguities": [
+            "Resolve the approved definition and windows; confirm coverage and disjoint child groups."
+          ]
+        }
+      ],
+      "handoff": "definitions-and-observations-required"
+    }
+  },
+  "results": [
+    {
+      "plan": {
+        "steps": [
+          {
+            "skill": "S162",
+            "versionId": "skill-version-bce1ec1d-4ef8-44b4-8005-4870054b9b7a"
+          },
+          {
+            "skill": "S158",
+            "versionId": "skill-version-2f7d467d-a248-4e9b-92e5-97b823776085"
+          }
+        ],
+        "designSource": "new-run",
+        "expectedDesignVersionId": "skill-version-bce1ec1d-4ef8-44b4-8005-4870054b9b7a"
+      },
+      "sources": {
+        "designRunId": "tr_7855b53c-7e2b-447d-84d3-f9c7059c80ea",
+        "designVersionId": "skill-version-bce1ec1d-4ef8-44b4-8005-4870054b9b7a",
+        "designSha256": "a8c25104586889c1c5b0f4f795d39f8e4b0565a8dd2153037b0333c196097417",
+        "threadId": "t-kpi-handoff-0f22b6b2-f612-47f0-9052-3f02f462b11d",
+        "definition": {
+          "attachmentId": "att-76b1a1e3-1ff9-4600-96a8-642b4aa52613",
+          "sha256": "8ee0134307064bc54396a681e56cd43a855a3abd4d564ed8b13f841bc42276eb"
+        },
+        "observations": {
+          "attachmentId": "att-fe991fed-af51-4059-ac03-5669807c8bd4",
+          "sha256": "b07741a58ec03cfaeba04d6c936ea94bd9e0d74566c3e3da62cfcdc1e639bf33"
+        }
+      },
+      "checkId": "sum-704f63095970bbb8cefbb164ae5635a5656820f685fcd9e2fe230c8c4fbb87c8",
+      "recomputed": {
+        "runId": "tr_55e10b86-f7ce-43fc-af22-c219f0423f71",
+        "versionId": "skill-version-2f7d467d-a248-4e9b-92e5-97b823776085",
+        "sha256": "e6bc41ac8531a1aa891ff18cdbf0b4fa95c92a4b8e9ad2ebdc690bd6f1ea0e46",
+        "output": {
+          "definitionRef": "fixture-definition@1",
+          "snapshotRef": "fixture-observations@1",
+          "snapshotSha256": "90c89a9e533201becaf9c486e92d4ff37b82ee44a4f61f975c0f8a91df68796d",
+          "claimedValue": 18,
+          "recomputedValue": 18,
+          "difference": 0,
+          "status": "match",
+          "reason": null
+        }
+      }
+    },
+    {
+      "plan": {
+        "steps": [
+          {
+            "skill": "S158",
+            "versionId": "skill-version-2f7d467d-a248-4e9b-92e5-97b823776085"
+          }
+        ],
+        "designSource": "saved-run",
+        "expectedDesignVersionId": "skill-version-bce1ec1d-4ef8-44b4-8005-4870054b9b7a"
+      },
+      "sources": {
+        "designRunId": "tr_7855b53c-7e2b-447d-84d3-f9c7059c80ea",
+        "designVersionId": "skill-version-bce1ec1d-4ef8-44b4-8005-4870054b9b7a",
+        "designSha256": "a8c25104586889c1c5b0f4f795d39f8e4b0565a8dd2153037b0333c196097417",
+        "threadId": "t-kpi-handoff-0f22b6b2-f612-47f0-9052-3f02f462b11d",
+        "definition": {
+          "attachmentId": "att-76b1a1e3-1ff9-4600-96a8-642b4aa52613",
+          "sha256": "8ee0134307064bc54396a681e56cd43a855a3abd4d564ed8b13f841bc42276eb"
+        },
+        "observations": {
+          "attachmentId": "att-fe991fed-af51-4059-ac03-5669807c8bd4",
+          "sha256": "b07741a58ec03cfaeba04d6c936ea94bd9e0d74566c3e3da62cfcdc1e639bf33"
+        }
+      },
+      "checkId": "sum-704f63095970bbb8cefbb164ae5635a5656820f685fcd9e2fe230c8c4fbb87c8",
+      "recomputed": {
+        "runId": "tr_6947725d-7945-4398-84c4-d48208905a10",
+        "versionId": "skill-version-2f7d467d-a248-4e9b-92e5-97b823776085",
+        "sha256": "41fba08566dffd977d9cbfd5d2c3fbbbb7552e8157e885ded4bac1cc951c361a",
+        "output": {
+          "definitionRef": "fixture-definition@1",
+          "snapshotRef": "fixture-observations@1",
+          "snapshotSha256": "90c89a9e533201becaf9c486e92d4ff37b82ee44a4f61f975c0f8a91df68796d",
+          "claimedValue": 19,
+          "recomputedValue": 18,
+          "difference": 1,
+          "status": "mismatch",
+          "reason": null
+        }
+      }
+    }
+  ],
+  "otherMemberAttachmentStatus": 404
+}

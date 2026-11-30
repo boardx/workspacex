@@ -1,0 +1,48 @@
+[stack-admission] load1=0.96 cores=5 perCore=0.19 running=0/2
+[test-isolation] id=run-mx2x7a6l-cc6f8abc-de76b0dee78a db=wsx_de76b0dee78a8ff0cace compose=wsx-de76b0dee78a8ff0cace pg=20478 redis=21478 api=24478 web=25478 sandbox=26478 model=27478 deep-agent=28478 asr=29478 vision=30478 loopback-sandbox=31478 mail=19478
+ Network wsx-de76b0dee78a8ff0cace_default  Creating
+ Network wsx-de76b0dee78a8ff0cace_default  Created
+ Container wsx-de76b0dee78a8ff0cace-redis-1  Creating
+ Container wsx-de76b0dee78a8ff0cace-postgres-1  Creating
+ Container wsx-de76b0dee78a8ff0cace-minio-1  Creating
+ Container wsx-de76b0dee78a8ff0cace-redis-1  Created
+ Container wsx-de76b0dee78a8ff0cace-minio-1  Created
+ Container wsx-de76b0dee78a8ff0cace-postgres-1  Created
+ Container wsx-de76b0dee78a8ff0cace-minio-1  Starting
+ Container wsx-de76b0dee78a8ff0cace-redis-1  Starting
+ Container wsx-de76b0dee78a8ff0cace-postgres-1  Starting
+ Container wsx-de76b0dee78a8ff0cace-minio-1  Started
+ Container wsx-de76b0dee78a8ff0cace-postgres-1  Started
+ Container wsx-de76b0dee78a8ff0cace-redis-1  Started
+ Container wsx-de76b0dee78a8ff0cace-redis-1  Waiting
+ Container wsx-de76b0dee78a8ff0cace-postgres-1  Waiting
+ Container wsx-de76b0dee78a8ff0cace-minio-1  Waiting
+ Container wsx-de76b0dee78a8ff0cace-minio-1  Healthy
+ Container wsx-de76b0dee78a8ff0cace-redis-1  Healthy
+ Container wsx-de76b0dee78a8ff0cace-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_de76b0dee78a8ff0cace capacity=100 current=6 required=32
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"http exception","traceId":"f3366549-f4e1-4898-b698-77fe8c441c17","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at ChatAttachmentController.content (/workspace/workspacex/apps/api/src/interface/controllers/chat-attachment.controller.ts:305:53)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"971acfa8-df42-49f4-9176-f7b71af5dea9","detail":{"name":"ConflictException","message":"Conflict Exception","stack":"ConflictException: Conflict Exception\n    at mapError (/workspace/workspacex/apps/api/src/interface/controllers/work-skill-catalog.controller.ts:108:11)\n    at WorkSkillCatalogController.update (/workspace/workspacex/apps/api/src/interface/controllers/work-skill-catalog.controller.ts:239:14)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"738bc5e7-2194-455b-ba32-02e258775ec3","detail":{"name":"ConflictException","message":"Conflict Exception","stack":"ConflictException: Conflict Exception\n    at mapError (/workspace/workspacex/apps/api/src/interface/controllers/work-skill-catalog.controller.ts:108:11)\n    at WorkSkillCatalogController.update (/workspace/workspacex/apps/api/src/interface/controllers/work-skill-catalog.controller.ts:239:14)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+ ✓ tests/files/kpi-recompute-handoff.test.ts (2 tests) 43236ms
+   ✓ recomputes 18 and rejects a claim of 19 using persisted S162 and ACL-checked frozen inputs 463ms
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  07:02:17
+   Duration  47.80s (transform 15.29s, setup 20ms, collect 3.06s, tests 43.24s, environment 0ms, prepare 64ms)
+
+[db-isolation] db=wsx_de76b0dee78a8ff0cace peak_connections=7
+[timing] bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round69/runtime.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：58s
+  清理：1s
+  总计：59s
