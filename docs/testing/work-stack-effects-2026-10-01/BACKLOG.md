@@ -1317,3 +1317,11 @@ R48终态：冻结22/22、API typecheck/lint、baseline/计划/diff check均exit
 三类暂保持开发64/64=100%、受控正向60/64=93.75%、正式0/64=0%，goal.isComplete=false；原64/200分母与真实外部/发布0不变。无Mac、push/merge/deploy、采购、真实租户或外部模型；D005没有镜像拉取/构建，S067正式资格未重跑。
 
 R49实际收尾：browser冻结302016f6、7/7 exit0；baseline首次check exit1（新回执致派生视图过期），既有生成器刷新后check exit0，仅D002/D003旅程与D005边界证据字段更新，计数完全不变；依赖生成/--check及diff check exit0。运行日志保留预期prd_not_ready和辅助uptime报错，未称503/健康已修复。Next自动include经等价核对还原，冻结后应用源码无改，隔离壳释放全部本轮服务/租约，Docker运行列表空、余量约5.4GB。证据/三项可分配解锁/停止无增量条件见本段及[本轮README](cloud-20261129/round49/README.md)。开发64/64=100%、受控正向60/64=93.75%、正式0/64=0%，goal=false未完成。
+
+### S158：内联数据校验候选
+
+源码冻结 `01121fc9126325f2199b9cde27f1ecc1a1209160`。`work-data-validation@0.1.0` 提供 S158 `1.0.1` 候选。输入为合成内联表，执行必填值和复合主键检查，结果包含阻断状态、数据快照摘要、全部失败计数及每条规则最多 50 个行号。空表阻断，保留原已发布版本。包构建及 `--check` 退出 0。
+
+`pnpm --filter @repo/api exec vitest run tests/work-content/data-validation-candidate.test.ts tests/work-content/sop-authoring-candidate.test.ts --reporter=dot` 退出 0，15/15（S158 3、S019 12），无数据库。全量严格扫描退出 1；S158 候选可编译，旧 S158 分支仍无有效机器合约，聚合行仍为 `INVALID_MACHINE_SCHEMA`。正式资格及角色计数未变。
+
+下一批接隔离 Runtime、鉴权来源和原合同其他规则。当前只覆盖内联基础核验，未验证 Chat、文件来源、场景 profile、重算或对账。
