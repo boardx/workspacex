@@ -1,0 +1,40 @@
+{
+  "id": "tr_ef6d6cdc-dd56-490b-a4ec-e71e435235c8",
+  "staleId": "tr_7e6f53de-b5be-448d-aae1-29bcdd155bf4",
+  "versionId": "skill-version-56441d89-b0db-4ae7-9e1a-8ab07baddfa3",
+  "methodDigest": "a9ecbfd300585394f1b6100fdef2adb3791760bfd077e82d570f9cb66071fd9a",
+  "deniedSubmit": {
+    "memberWithoutProject": 404,
+    "wrongProject": 404,
+    "wrongDigest": 404,
+    "selfReported": 404
+  },
+  "source": {
+    "artifactId": "b9be161e-d564-486c-977f-e91487236437",
+    "versionId": "b80bc6a7-f764-4b80-8deb-8ea269b4f943",
+    "sha256": "922f48eee8ccb7dbb7ec2e939e857a436ae110750c814271878cc670b0ec3488"
+  },
+  "draft": {
+    "mode": "synthetic-two-proportion-sizing",
+    "status": "sizing-preview",
+    "alpha": 0.05,
+    "power": 0.8,
+    "dilutionFactor": 1,
+    "effectiveMde": 0.005,
+    "samplePerArm": 57760,
+    "requiredDurationDays": 14,
+    "experimentStarted": false
+  },
+  "persistedSha256": "b351a63ddc7fe33a99274c2c6206ccc4b64d611053016da36cbbc90387957ddd",
+  "artifactReadback": "object-store-and-current-source-validation",
+  "readbackStatus": 200,
+  "deniedReadback": {
+    "otherMember": 404,
+    "otherOrg": 404,
+    "stalePriorSource": "unavailable"
+  },
+  "staleStatus": "failed",
+  "staleArtifacts": 0,
+  "sandboxCalls": 2,
+  "modelCalls": 0
+}

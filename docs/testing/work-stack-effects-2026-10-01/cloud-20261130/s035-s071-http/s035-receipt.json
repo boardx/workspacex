@@ -1,0 +1,67 @@
+{
+  "id": "tr_d0534732-8695-4019-a596-d22b5bb96bba",
+  "staleId": "tr_be9fae6e-677c-407d-9cee-09cd11401345",
+  "versionId": "skill-version-ad9166ae-a2ab-4060-9729-ab19ccf7e4d9",
+  "methodDigest": "22692db19e780813571478259d27c3f9564d435bb26c0f2c9817adb49b64f7e2",
+  "deniedSubmit": {
+    "memberWithoutProject": 404,
+    "wrongProject": 404,
+    "wrongDigest": 404,
+    "selfReported": 404
+  },
+  "source": {
+    "artifactId": "132c4d05-3708-4d31-a21f-c63feee43650",
+    "versionId": "5609f864-8f45-42cb-bf90-fb2be053db98",
+    "sha256": "9b310d4c55df1bceef2b2783b76a490eed4a52c6263cbb692cf8089780edb768"
+  },
+  "draft": {
+    "summary": "Review visible account health dimensions and unresolved coverage.",
+    "accountId": "synthetic-account",
+    "dimensions": [
+      {
+        "dimension": "support",
+        "color": "red",
+        "sourceRef": "5609f864-8f45-42cb-bf90-fb2be053db98#support-L3",
+        "lowBase": false
+      },
+      {
+        "dimension": "value",
+        "color": "not-visible",
+        "sourceRef": null,
+        "lowBase": false
+      },
+      {
+        "dimension": "engagement",
+        "color": "amber",
+        "sourceRef": "5609f864-8f45-42cb-bf90-fb2be053db98#aggregate-L1",
+        "lowBase": false
+      }
+    ],
+    "overall": "red",
+    "drivers": [
+      "support"
+    ],
+    "evidenceThin": true,
+    "validation": "checked-evidence-scope-and-ordered-health-rules",
+    "assumptions": [
+      "synthetic-adopted-account-aggregate-input"
+    ],
+    "riskFlags": [
+      "review-only-partial-dimensions"
+    ],
+    "recommendation": "review-current-evidence-and-missing-dimensions",
+    "humanReviewRequired": true
+  },
+  "persistedSha256": "cd7d185c9e961c222a64a4b70f4b8bb7c2facdf521adf133c9323e5e2cdfb1ab",
+  "artifactReadback": "object-store-and-current-source-validation",
+  "readbackStatus": 200,
+  "deniedReadback": {
+    "otherMember": 404,
+    "otherOrg": 404,
+    "stalePriorSource": "unavailable"
+  },
+  "staleStatus": "failed",
+  "staleArtifacts": 0,
+  "sandboxCalls": 2,
+  "modelCalls": 0
+}
