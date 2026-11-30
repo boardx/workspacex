@@ -19,11 +19,18 @@ export function isExactAuditChecksSourceCandidate(skill: PinnedSkillContent) {
 }
 
 export async function prepareAuditChecksTrial(
+  ...args: Parameters<typeof readAuditChecksInput>
+): Promise<string | null> {
+  const prepared = await readAuditChecksInput(...args);
+  return prepared ? auditChecksScript(prepared.input, prepared.filename) : null;
+}
+
+export async function readAuditChecksInput(
   sources: CurrentProjectSourceBytes,
   actor: { orgId: OrgId; userId: string },
   stableName: string,
   sampleInput: string,
-): Promise<string | null> {
+) {
   try {
     const raw: unknown = JSON.parse(sampleInput);
     const read = async (projectId: string, ref: { versionId: string; sha256: string }) => {
@@ -42,17 +49,17 @@ export async function prepareAuditChecksTrial(
       const a = ReconciliationSourceFile.parse(left.data);
       const b = ReconciliationSourceFile.parse(right.data);
       if (left.source.artifactId === right.source.artifactId || a.currency !== b.currency) return null;
-      return auditChecksScript(BoundReconciliationInput.parse({
+      return { input: BoundReconciliationInput.parse({
         syntheticOnly: true, currency: a.currency, ledger: a.rows, statement: b.rows,
         sources: { projectId, ledger: left.source, statement: right.source },
-      }), "reconciliation-draft.json");
+      }), filename: "reconciliation-draft.json" as const };
     }
     if (stableName === "model-audit") {
       const { projectId, model } = ModelAuditSourceRequest.parse(raw);
       const { data, source } = await read(projectId, model);
-      return auditChecksScript(BoundModelAuditInput.parse({
+      return { input: BoundModelAuditInput.parse({
         ...ModelSumAuditInput.parse(data), sources: { projectId, model: source },
-      }), "model-audit-draft.json");
+      }), filename: "model-audit-draft.json" as const };
     }
     return null;
   } catch {
