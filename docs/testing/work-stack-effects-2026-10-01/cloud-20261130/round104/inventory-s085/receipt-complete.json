@@ -1,0 +1,76 @@
+{
+  "versionId": "skill-version-e7218c9c-4dd9-4e8f-9203-977cf367e6f8",
+  "methodDigest": "f498d22d7d0315d9c0ca55da01f060ff357aaa4399719950e123dba873df8356",
+  "asyncTaskId": "tr_44e8d1b1-930a-4a82-b43d-6f1ca569c7f1",
+  "output": {
+    "scope": "price-volume-bridge-only",
+    "currency": "USD",
+    "period": "2026-10",
+    "baselineKind": "budget",
+    "requiresReview": true,
+    "rows": [
+      {
+        "sku": "A",
+        "actualEvidence": "actual-A",
+        "baselineEvidence": "budget-A",
+        "status": "reconciled",
+        "actualMinor": 96,
+        "baselineMinor": 100,
+        "deltaMinor": -4,
+        "priceEffectMinor": 16,
+        "volumeEffectMinor": -20,
+        "unknownInputs": []
+      },
+      {
+        "sku": "B",
+        "actualEvidence": "actual-B",
+        "baselineEvidence": "budget-B",
+        "status": "reconciled",
+        "actualMinor": 0,
+        "baselineMinor": 0,
+        "deltaMinor": 0,
+        "priceEffectMinor": -40,
+        "volumeEffectMinor": 40,
+        "unknownInputs": []
+      },
+      {
+        "sku": "C",
+        "actualEvidence": "actual-C",
+        "baselineEvidence": "budget-C",
+        "status": "unknown",
+        "actualMinor": null,
+        "baselineMinor": 20,
+        "deltaMinor": null,
+        "priceEffectMinor": null,
+        "volumeEffectMinor": null,
+        "unknownInputs": [
+          "actual.unitPriceMinor"
+        ]
+      }
+    ]
+  },
+  "readback": {
+    "trialRunId": "tr_44e8d1b1-930a-4a82-b43d-6f1ca569c7f1",
+    "status": "succeeded",
+    "trialRun": {
+      "trialRunId": "tr_44e8d1b1-930a-4a82-b43d-6f1ca569c7f1",
+      "versionId": "skill-version-e7218c9c-4dd9-4e8f-9203-977cf367e6f8",
+      "input": "{\"syntheticOnly\":true,\"currency\":\"USD\",\"period\":\"2026-10\",\"baselineKind\":\"budget\",\"rows\":[{\"sku\":\"A\",\"actual\":{\"unitPriceMinor\":12,\"units\":8,\"evidenceRef\":\"actual-A\"},\"baseline\":{\"unitPriceMinor\":10,\"units\":10,\"evidenceRef\":\"budget-A\"}},{\"sku\":\"B\",\"actual\":{\"unitPriceMinor\":0,\"units\":4,\"evidenceRef\":\"actual-B\"},\"baseline\":{\"unitPriceMinor\":10,\"units\":0,\"evidenceRef\":\"budget-B\"}},{\"sku\":\"C\",\"actual\":{\"unitPriceMinor\":null,\"units\":2,\"evidenceRef\":\"actual-C\"},\"baseline\":{\"unitPriceMinor\":20,\"units\":1,\"evidenceRef\":\"budget-C\"}}]}",
+      "output": "```run_script\nconst fs = require('node:fs'), path = require('node:path');\nconst method = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/bridge.cjs'));\nconst result = method.bridge({\"syntheticOnly\":true,\"currency\":\"USD\",\"period\":\"2026-10\",\"baselineKind\":\"budget\",\"rows\":[{\"sku\":\"A\",\"actual\":{\"unitPriceMinor\":12,\"units\":8,\"evidenceRef\":\"actual-A\"},\"baseline\":{\"unitPriceMinor\":10,\"units\":10,\"evidenceRef\":\"budget-A\"}},{\"sku\":\"B\",\"actual\":{\"unitPriceMinor\":0,\"units\":4,\"evidenceRef\":\"actual-B\"},\"baseline\":{\"unitPriceMinor\":10,\"units\":0,\"evidenceRef\":\"budget-B\"}},{\"sku\":\"C\",\"actual\":{\"unitPriceMinor\":null,\"units\":2,\"evidenceRef\":\"actual-C\"},\"baseline\":{\"unitPriceMinor\":20,\"units\":1,\"evidenceRef\":\"budget-C\"}}]});\nfs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'variance.json'), JSON.stringify(result));\n```",
+      "durationMs": 57,
+      "tokens": 0,
+      "hitDataScope": [],
+      "artifacts": [
+        {
+          "name": "variance.json",
+          "mime": "application/octet-stream",
+          "sizeBytes": 779,
+          "objectKey": "skill-trial-runs/tr_44e8d1b1-930a-4a82-b43d-6f1ca569c7f1/variance.json"
+        }
+      ],
+      "attempts": 1
+    },
+    "failure": null
+  },
+  "sha256": "d51637be08e94ef40d98a424ff797994c1321e2655e733fd1da056a5329ed437"
+}

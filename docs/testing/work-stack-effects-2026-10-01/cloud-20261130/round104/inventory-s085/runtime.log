@@ -1,0 +1,45 @@
+[stack-admission] load1=0.88 cores=5 perCore=0.18 running=1/2
+[test-isolation] id=run-mx34u314-5ffc5f26-f844e1b245b2 db=wsx_f844e1b245b286e647f3 compose=wsx-f844e1b245b286e647f3 pg=20794 redis=21794 api=24794 web=25794 sandbox=26794 model=27794 deep-agent=28794 asr=29794 vision=30794 loopback-sandbox=31794 mail=19794
+ Network wsx-f844e1b245b286e647f3_default  Creating
+ Network wsx-f844e1b245b286e647f3_default  Created
+ Container wsx-f844e1b245b286e647f3-redis-1  Creating
+ Container wsx-f844e1b245b286e647f3-postgres-1  Creating
+ Container wsx-f844e1b245b286e647f3-minio-1  Creating
+ Container wsx-f844e1b245b286e647f3-redis-1  Created
+ Container wsx-f844e1b245b286e647f3-minio-1  Created
+ Container wsx-f844e1b245b286e647f3-postgres-1  Created
+ Container wsx-f844e1b245b286e647f3-postgres-1  Starting
+ Container wsx-f844e1b245b286e647f3-minio-1  Starting
+ Container wsx-f844e1b245b286e647f3-redis-1  Starting
+ Container wsx-f844e1b245b286e647f3-redis-1  Started
+ Container wsx-f844e1b245b286e647f3-postgres-1  Started
+ Container wsx-f844e1b245b286e647f3-minio-1  Started
+ Container wsx-f844e1b245b286e647f3-minio-1  Waiting
+ Container wsx-f844e1b245b286e647f3-redis-1  Waiting
+ Container wsx-f844e1b245b286e647f3-postgres-1  Waiting
+ Container wsx-f844e1b245b286e647f3-minio-1  Healthy
+ Container wsx-f844e1b245b286e647f3-redis-1  Healthy
+ Container wsx-f844e1b245b286e647f3-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_f844e1b245b286e647f3 capacity=100 current=6 required=32
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"http exception","traceId":"642590e8-6339-468a-87ca-e26850dfcd51","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:194:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+ ✓ tests/files/s085-variance-analysis-runtime-candidate.test.ts (2 tests) 48954ms
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  10:35:58
+   Duration  53.34s (transform 17.49s, setup 13ms, collect 3.02s, tests 48.95s, environment 0ms, prepare 76ms)
+
+[db-isolation] db=wsx_f844e1b245b286e647f3 peak_connections=7
+[timing] bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round104/inventory-s085/runtime.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：1m4s
+  清理：2s
+  总计：1m5s

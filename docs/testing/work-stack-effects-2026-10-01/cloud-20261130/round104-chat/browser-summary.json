@@ -1,0 +1,132 @@
+{
+  "config": {
+    "argv": [
+      "/workspace/.tooling/npm/_npx/dfb3a9df98450982/node_modules/node/bin/node",
+      "/workspace/workspacex/apps/web/node_modules/@playwright/test/cli.js",
+      "test",
+      "--config",
+      "playwright.work-stack-r104-chat.config.ts"
+    ],
+    "configFile": "/workspace/workspacex/apps/web/playwright.work-stack-r104-chat.config.ts",
+    "rootDir": "/workspace/workspacex/apps/web/e2e",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": "/workspace/workspacex/apps/web/e2e/chat-route-warmup.global-setup.ts",
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/workspace/workspacex/apps/web/test-results/work-stack-r104-chat",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "chat-read",
+        "name": "chat-read",
+        "testDir": "/workspace/workspacex/apps/web/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/work-stack-task-gates-revocation-browser\\.spec\\.ts$/"
+        ],
+        "timeout": 120000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "test-results/work-stack-r104-chat-summary.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.62.0",
+    "workers": 2,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "work-stack-task-gates-revocation-browser.spec.ts",
+      "file": "work-stack-task-gates-revocation-browser.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "W002 receipt can no longer be read after the project facilitator revokes access",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 240000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chat-read",
+              "projectName": "chat-read",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 57148,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T10:45:29.320Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "w002-membership-revocation-evidence",
+                      "contentType": "application/json",
+                      "body": "eyJ0aHJlYWRJZCI6InRoci01YTMyMDUyNi05ODdkLTQ3MmItYmExOC0zOWM4MWVlYzNjN2QiLCJyZWNlaXB0Ijp7InN0YXR1cyI6InJlYWQiLCJyZWNlaXB0Ijp7InRyaWFsUnVuSWQiOiJ0cl8wOTFlZGZhZC02MTFiLTQ1MDEtYmI5NC1hMzU0ZjczN2Y1N2EiLCJ2ZXJzaW9uSWQiOiJza2lsbC12ZXJzaW9uLTEzZjNjNTU3LTk5NjMtNGZiNy05MzNlLTgyZDYyMWViNDYwNCIsImV4cGVjdGVkU2hhMjU2IjoiMGEzNTVhODBkOGFkMGFhZmFjMTAyZDA4NDQ1NWE1MjQzYzQ1N2I1MjdhNGY3MDI2YTQxOTUxN2UyZTgwMTQ0ZiJ9LCJkcmFmdCI6eyJzY29wZSI6ImRlY2lzaW9uLWdhdGVzLW9ubHkiLCJzdGF0dXMiOiJwZW5kaW5nLWh1bWFuLXJldmlldyIsInNvdXJjZSI6eyJ2ZXJzaW9uSWQiOiIxZjU2ZjBkZC00ZDU2LTQzNGMtODk1Zi1jOTFkMjc1YzlkMzgiLCJzaGEyNTYiOiI3MzVjMzA5OWNiZWJiN2E3ZDYxNTI2ZDFjNjdmZGZhNWQxZTYzMjBjZmFiYTdhNTMwZjVjZmVmNzE4NWNiYjI0IiwicHJvamVjdElkIjoicHJvamVjdC1jaGF0LXJlYWQtZTJlLXJlc3RydWN0dXJlIiwiYXJ0aWZhY3RJZCI6IjNiZjEyNjVmLTczY2QtNGEzYy04ZmEyLWYzNmRlYTg4MWI0NiJ9LCJtZWV0aW5nUmVjZWlwdCI6eyJ0cmlhbFJ1bklkIjoidHJfZTFlNmZhOWMtMzJiMS00Zjg2LTk2ZDctMjA1OGYwNTM1NmQ2IiwidmVyc2lvbklkIjoic2tpbGwtdmVyc2lvbi01NTg3MWE1Yi1lM2YwLTQxY2YtOTUwYy1hYjAzMDcyMmMzNTIiLCJleHBlY3RlZFNoYTI1NiI6IjIwMzFiMGEzM2VlZTY5ZjA0ZTgxN2U0MmY1NjZhNDI0M2Y2Zjk3YzcwMjQzZWZlMzQ5NzNkY2IyZmNkMzViOWMifSwiY2FuZGlkYXRlcyI6W3siY2FuZGlkYXRlSWQiOiJDNCIsImV2aWRlbmNlSWQiOiJMNCIsImRlbGl2ZXJhYmxlIjoiSSB3aWxsIHByZXBhcmUgdGhlIHJlcGxhY2VtZW50IHNjb3BlLiIsInJlbGF0ZWREZWNpc2lvbklkIjoiRDIiLCJkdWVBc1N0YXRlZCI6bnVsbCwiZGVjaXNpb25HYXRlIjoiY2xlYXIiLCJyZXF1aXJlc0NvbmZpcm1hdGlvbiI6dHJ1ZSwicHJlY29uZGl0aW9uIjpudWxsLCJyZXZpdmVXaGVuIjpudWxsLCJldmlkZW5jZSI6eyJraW5kIjoibm90ZXMtbGluZSIsImlkIjoiTDQiLCJxdW90ZSI6IkNPTU1JVCBEMiB8IEkgd2lsbCBwcmVwYXJlIHRoZSByZXBsYWNlbWVudCBzY29wZS4ifX0seyJjYW5kaWRhdGVJZCI6IkM2IiwiZXZpZGVuY2VJZCI6Ikw2IiwiZGVsaXZlcmFibGUiOiJJIHdpbGwgcHJlcGFyZSB0aGUgc3RhZ2luZyBhcmVhLiIsInJlbGF0ZWREZWNpc2lvbklkIjoiRDMiLCJkdWVBc1N0YXRlZCI6bnVsbCwiZGVjaXNpb25HYXRlIjoiYXdhaXRpbmctY29uZGl0aW9uIiwicmVxdWlyZXNDb25maXJtYXRpb24iOnRydWUsInByZWNvbmRpdGlvbiI6ImludmVudG9yeSBzaWduLW9mZiIsInJldml2ZVdoZW4iOm51bGwsImV2aWRlbmNlIjp7ImtpbmQiOiJub3Rlcy1saW5lIiwiaWQiOiJMNiIsInF1b3RlIjoiQ09NTUlUIEQzIHwgSSB3aWxsIHByZXBhcmUgdGhlIHN0YWdpbmcgYXJlYS4ifX1dLCJleGNsdWRlZCI6W3siY2FuZGlkYXRlSWQiOiJDMiIsImV2aWRlbmNlSWQiOiJMMiIsInJlYXNvbiI6ImRlY2lzaW9uLXN1cGVyc2VkZWQiLCJzdXBlcnNlZGVkQnkiOiJEMiIsImV2aWRlbmNlIjp7ImtpbmQiOiJub3Rlcy1saW5lIiwiaWQiOiJMMiIsInF1b3RlIjoiQ09NTUlUIEQxIHwgSSB3aWxsIHByZXBhcmUgdGhlIG9sZCBzY29wZS4ifX1dfX0sInBlcnNpc3RlZCI6eyJpZCI6ImQxYzE0NWNiLWMxMWYtNGVjNy1iZGRkLTc3NjFmMTBjZjY3OSIsImF1dGhvcktpbmQiOiJhZ2VudCIsImF1dGhvcklkIjoiYWdlbnQtY2hhdC1yZWFkLWUyZS1kZWVwIiwiYWdlbnRJZCI6ImFnZW50LWNoYXQtcmVhZC1lMmUtZGVlcCIsInRleHQiOiJDb21taXRtZW50IGRyYWZ0IHRyXzA5MWVkZmFkLTYxMWItNDUwMS1iYjk0LWEzNTRmNzM3ZjU3YS4gUGVuZGluZyBodW1hbiByZXZpZXcuIEV2aWRlbmNlOiBMNDogQ09NTUlUIEQyIHwgSSB3aWxsIHByZXBhcmUgdGhlIHJlcGxhY2VtZW50IHNjb3BlLiAoY2xlYXIpIEw2OiBDT01NSVQgRDMgfCBJIHdpbGwgcHJlcGFyZSB0aGUgc3RhZ2luZyBhcmVhLiAoYXdhaXRpbmctY29uZGl0aW9uKS4gRXhjbHVkZWQ6IEwyIChkZWNpc2lvbi1zdXBlcnNlZGVkKS4gU25hcHNob3QgYXQgdGltZSBvZiByZWFkLiIsImNsaWVudE1lc3NhZ2VJZCI6bnVsbCwiYWdlbnRSdW5JZCI6IjBjZThiYTllLWVjZmUtNDMyNC1hZWM2LTkxNzJmMmNmMTVlNCIsInJlcGx5VG9NZXNzYWdlSWQiOiI3ZDk4YTRjMy0xY2ZjLTRhZjEtYTFjZi03NGJkNjkxYzdmNDUiLCJjcmVhdGVkQXQiOiIyMDI2LTExLTMwVDEwOjQ1OjUxLjA2NVoifSwicmV2b2NhdGlvbiI6eyJwcm9qZWN0SWQiOiJwcm9qZWN0LWNoYXQtcmVhZC1lMmUtcmVzdHJ1Y3R1cmUiLCJ1c2VySWQiOiJ1c2VyLWNoYXQtcmVhZC12aXNpb24tY3JlZGl0LWUyZSIsInByb3ZlbmFuY2VFdmVudElkIjoiZWM3MjNhOTUtZGUxMy00NjU1LWE2ZjUtNjE5NjgwOGVkMjVhIn0sImRlbmllZFN0YXR1cyI6NDA0LCJkZW5pYWxCb2R5Ijoie1wiZXJyb3JcIjpcIm5vdF9mb3VuZFwiLFwidHJhY2VJZFwiOlwiZWQyZTc4OTEtNmQxYy00NmYyLTgxZmQtOGE4NDFhZTE5MmQxXCJ9In0="
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/workspace/workspacex/apps/web/test-results/work-stack-r104-chat/work-stack-task-gates-revo-6e500--facilitator-revokes-access-chat-read/trace.zip"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "11d310680d8f1a949c69-f4f8faef010794ff07fd",
+          "file": "work-stack-task-gates-revocation-browser.spec.ts",
+          "line": 38,
+          "column": 5
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-11-30T10:42:49.196Z",
+    "duration": 219118.30899999998,
+    "expected": 1,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}

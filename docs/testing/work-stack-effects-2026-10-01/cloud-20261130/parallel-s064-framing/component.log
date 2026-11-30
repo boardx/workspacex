@@ -1,0 +1,9 @@
+
+ RUN  v2.1.9 /workspace/workspacex/packages/contracts
+
+ ✓ tests/problem-framing-candidate.test.ts (9 tests) 24ms
+
+ Test Files  1 passed (1)
+      Tests  9 passed (9)
+   Start at  10:36:17
+   Duration  321ms (transform 56ms, setup 0ms, collect 56ms, tests 24ms, environment 0ms, prepare 65ms)

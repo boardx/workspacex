@@ -1,0 +1,137 @@
+{
+  "trialId": "tr_a930a87c-89e3-40b4-9c6e-c819ea0844f6",
+  "output": {
+    "projectId": "p-r104-audit-9a7baacf-4270-4b36-bfe2-f7e8fab636bc",
+    "reconciliation": {
+      "trialRunId": "tr_f451448c-44c5-4d2d-83a7-76ea1de90d3d",
+      "versionId": "skill-version-9cc80822-ea0f-47db-aa17-1cfc639dbe56",
+      "sha256": "d3e6bb9627fa0e4e5b5987e44c82156b67ead5a0947e767684d3ccd9ca7053cf"
+    },
+    "modelAudit": {
+      "trialRunId": "tr_2bc3c0d0-596b-4443-bca0-bded431a38eb",
+      "versionId": "skill-version-37c64d76-bc7e-493c-87a1-fbeedc450a69",
+      "sha256": "49052a3f2ebd96fee252c27ccdc6ed1f77d966d0a36a3557215c63d155328cb5"
+    },
+    "reconciliationDraft": {
+      "scope": "exact-key-reconciliation",
+      "currency": "USD",
+      "rows": [
+        {
+          "key": "a",
+          "status": "mismatch",
+          "deltaMinorUnits": 2,
+          "ledgerEvidence": "ledger-a",
+          "statementEvidence": "statement-a"
+        }
+      ],
+      "requiresReview": true,
+      "sources": {
+        "projectId": "p-r104-audit-9a7baacf-4270-4b36-bfe2-f7e8fab636bc",
+        "ledger": {
+          "versionId": "1b5711d6-297f-4439-9e08-4be7c7c943e3",
+          "sha256": "9ad3406c73b1d566bc0d5071c069753716db484fe1073cd18857e0afc403275d",
+          "artifactId": "52f998fa-147c-4fcf-a88c-55c99c468bfe"
+        },
+        "statement": {
+          "versionId": "425754c2-4484-470b-b5c4-b4255da15247",
+          "sha256": "de3683796a77ee88221a774daf190172e0339730aa6929cafdb9d3d1d7ea66dd",
+          "artifactId": "1b8329b2-f723-4057-8980-854e03d403ac"
+        }
+      }
+    },
+    "modelAuditDraft": {
+      "scope": "linear-sum-audit",
+      "checks": [
+        {
+          "cellId": "y",
+          "status": "formula-mismatch",
+          "expected": 8,
+          "reported": 10,
+          "formulaEvidence": "sheet-y",
+          "inputEvidence": [
+            "sheet-x"
+          ],
+          "unknownTerms": []
+        }
+      ],
+      "requiresReview": true,
+      "sources": {
+        "projectId": "p-r104-audit-9a7baacf-4270-4b36-bfe2-f7e8fab636bc",
+        "model": {
+          "versionId": "da6f6e42-375e-4027-b96b-e79e6631c96a",
+          "sha256": "3dd83a36a4ba390b924f4f7492c39cdb6fc4735a5271542274f7eaf4eb10ca85",
+          "artifactId": "349270ec-92ae-4fff-8f97-50c667fc3ff6"
+        }
+      }
+    },
+    "documentReview": {
+      "trialRunId": "tr_b1059cfa-dff0-4491-b567-c22881406fd6",
+      "versionId": "skill-version-b5e0696a-98a7-4e4a-8067-44d306e7f196",
+      "sha256": "d80f35c54cef79deb4285e23b759da3ffd136481253968a45e062497f7749a50"
+    },
+    "documentReviewDraft": {
+      "scope": "exact-text-criteria-only",
+      "artifactVersionId": "17a1398b-7750-4cb5-9cdd-fda2060c7b05",
+      "contentHash": "317e710170beb4614239c79b13abff99026a08c91e076ac8f1457e8c7d059d52",
+      "reviewStandard": {
+        "standardId": "review-checklist",
+        "standardVersion": "1"
+      },
+      "parseCoverage": 1,
+      "notReviewed": [],
+      "criteria": [
+        {
+          "criterionId": "reviewer",
+          "status": "met",
+          "anchor": {
+            "blockId": "L1",
+            "quote": "reviewer must sign"
+          }
+        },
+        {
+          "criterionId": "date",
+          "status": "not-met",
+          "anchor": {
+            "blockId": "L2",
+            "quote": "",
+            "absenceNote": "Required exact text absent from the specified block."
+          }
+        }
+      ],
+      "status": "pending-review",
+      "sources": {
+        "projectId": "p-r104-audit-9a7baacf-4270-4b36-bfe2-f7e8fab636bc",
+        "document": {
+          "versionId": "17a1398b-7750-4cb5-9cdd-fda2060c7b05",
+          "sha256": "01b203acaf6dd5957bdde418f283e479d2869ca0815138c0b4391fc351e2c238",
+          "artifactId": "f03f979c-45dc-47fe-84c6-203d864cbb3e"
+        },
+        "standard": {
+          "versionId": "d58f9354-1277-4c59-b237-c3296df112fa",
+          "sha256": "6459f0f783d4db2f900f2c44d1340aa98ef7ba1c69270358e0e84704ca3a52d4",
+          "artifactId": "826971fc-cb73-4974-a7b9-02d4bfd8a597"
+        }
+      }
+    },
+    "status": "pending-review",
+    "missingChecks": [
+      "S158"
+    ]
+  },
+  "denied": {
+    "outsider": 404,
+    "project": 404,
+    "digest": 404,
+    "wrongKind": 404,
+    "missingThird": 404
+  },
+  "sha256": "f50cc70b0fe59deb36293ebf96569768f9339dba1cf463075709ea50e06f7d92",
+  "stale": {
+    "id": "tr_2ba722ef-221f-4d5d-a74d-0111155a84c2",
+    "status": "failed",
+    "code": "DEPENDENCY_UNAVAILABLE",
+    "artifacts": []
+  },
+  "sandboxCalls": 5,
+  "modelCalls": 0
+}

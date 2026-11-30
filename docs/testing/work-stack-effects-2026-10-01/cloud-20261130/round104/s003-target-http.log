@@ -1,0 +1,36 @@
+[stack-admission] load1=0.40 cores=5 perCore=0.08 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx34titm-3ffb9e80-6b06a11a007d db=wsx_6b06a11a007da839d509 compose=wsx-6b06a11a007da839d509 pg=20570 redis=21570 api=24570 web=25570 sandbox=26570 model=27570 deep-agent=28570 asr=29570 vision=30570 loopback-sandbox=31570 mail=19570
+ Network wsx-6b06a11a007da839d509_default  Creating
+ Network wsx-6b06a11a007da839d509_default  Created
+ Container wsx-6b06a11a007da839d509-postgres-1  Creating
+ Container wsx-6b06a11a007da839d509-postgres-1  Created
+ Container wsx-6b06a11a007da839d509-postgres-1  Starting
+ Container wsx-6b06a11a007da839d509-postgres-1  Started
+ Container wsx-6b06a11a007da839d509-postgres-1  Waiting
+ Container wsx-6b06a11a007da839d509-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_6b06a11a007da839d509 capacity=100 current=6 required=32
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"http exception","traceId":"461e97d4-a436-4697-b261-cbb942d72484","detail":{"name":"NotFoundException","message":"Not Found Exception","stack":"NotFoundException: Not Found Exception\n    at workSkillError (/workspace/workspacex/apps/api/src/interface/controllers/work-skill-catalog.controller.ts:88:10)\n    at mapError (/workspace/workspacex/apps/api/src/interface/controllers/work-skill-catalog.controller.ts:96:11)\n    at WorkSkillCatalogController.get (/workspace/workspacex/apps/api/src/interface/controllers/work-skill-catalog.controller.ts:205:14)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"68f07990-1058-49cc-9cd7-33a43a2d91c1","detail":{"name":"NotFoundException","message":"Not Found Exception","stack":"NotFoundException: Not Found Exception\n    at workSkillError (/workspace/workspacex/apps/api/src/interface/controllers/work-skill-catalog.controller.ts:88:10)\n    at mapError (/workspace/workspacex/apps/api/src/interface/controllers/work-skill-catalog.controller.ts:96:11)\n    at WorkSkillCatalogController.get (/workspace/workspacex/apps/api/src/interface/controllers/work-skill-catalog.controller.ts:205:14)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+ ✓ tests/work-skill/s003-exact-pin-target-http.test.ts (1 test) 40012ms
+   ✓ allows ordinary members to read exactly S003 1.0.1 catalog metadata without satisfying the D002 1.0.0 pin 784ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  10:35:33
+   Duration  43.83s (transform 14.06s, setup 20ms, collect 2.38s, tests 40.01s, environment 0ms, prepare 175ms)
+
+[db-isolation] db=wsx_6b06a11a007da839d509 peak_connections=8
+[timing] bash -c docker compose -f apps/api/docker-compose.dev.yml -p "$COMPOSE_PROJECT_NAME" up -d --pull never --no-build --wait postgres && WORKSPACEX_REUSE_INFRA=1 pnpm --filter @repo/api exec vitest run tests/work-skill/s003-exact-pin-target-http.test.ts
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：56s
+  清理：1s
+  总计：57s
