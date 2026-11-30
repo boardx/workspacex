@@ -40,7 +40,7 @@ function verifySourceCommit() {
   return revision;
 }
 
-type Ack = {seq: number; ms: number};
+type Ack = {seq: number; ms: number; at: number};
 type Peer = {socket: WebSocket; updates: string[]; receipts: Ack[]; failures: string[]; pending: Map<string, number>; queuedMs: number[]};
 type ReceivedFrame = {at: number; text: string};
 type DisplaySample = {id: string; edits: number; at: number};
@@ -97,7 +97,8 @@ function connectPeer(boardId: string, token: string, objectId: string): Promise<
         const sent = peer.pending.get(message.updateId);
         if (sent === undefined) { peer.failures.push('UNEXPECTED_OR_DUPLICATE_ACK'); return; }
         peer.pending.delete(message.updateId);
-        peer.receipts.push({seq: message.seq, ms: rounded(monotonicClock.now() - sent)});
+        const at = monotonicClock.now();
+        peer.receipts.push({seq: message.seq, ms: rounded(at - sent), at});
       }
     });
   });
@@ -156,7 +157,7 @@ async function startProjectionClock(page: Page) {
   });
 }
 
-function matchRemoteDisplay(frames: ReceivedFrame[], samples: DisplaySample[]) {
+function matchRemoteDisplay(frames: ReceivedFrame[], samples: DisplaySample[], activeUntil: number) {
   const mirror = new Y.Doc();
   const arrivals = new Map(remoteIds.map(id => [id, [] as number[]]));
   const projections = new Map(remoteIds.map(id => [id, [] as number[]]));
@@ -179,7 +180,7 @@ function matchRemoteDisplay(frames: ReceivedFrame[], samples: DisplaySample[]) {
     }
     const latencies = [...arrivals].flatMap(([id, times]) => times.map((at, i) => projections.get(id)![i]! - at));
     expect(latencies.every(value => Number.isFinite(value) && value >= 0)).toBe(true);
-    return latencies;
+    return {latencies, duringActive: [...arrivals.values()].flat().filter(at => at <= activeUntil).length};
   } finally { mirror.destroy(); }
 }
 
@@ -214,6 +215,7 @@ for (const scenario of scenarios) test(`Board collaboration performance: ${scena
       const observer = await context.newPage();
       observer.setDefaultNavigationTimeout(120_000);
       const connected: Peer[] = [];
+      let stage = 'setup';
       try {
         const local = scenario !== 'remote', remote = scenario !== 'drag';
         const seeded = [
@@ -241,6 +243,7 @@ for (const scenario of scenarios) test(`Board collaboration performance: ${scena
         await delay(1000);
         if (point) { await observer.mouse.move(point.x, point.y); await observer.mouse.down(); }
         await markPhase(observer, scenario);
+        stage = 'active';
         const started = monotonicClock.now();
         const producers = Promise.allSettled(connected.map(async (peer, actor) => {
           for (const [index, payload] of peer.updates.entries()) {
@@ -272,7 +275,11 @@ for (const scenario of scenarios) test(`Board collaboration performance: ${scena
           return steps;
         };
         const [moves] = await Promise.all([drag(), delay(durationMs)]);
-        await markPhase(observer, 'drain');
+        const activeUntil = await observer.evaluate(() => {
+          window.__boardPerformance.phase = 'drain';
+          return window.performance.now();
+        });
+        stage = 'drain';
         const dispatchedAt = point ? await observer.evaluate(() => performance.now()) : null;
         if (point) await observer.mouse.up();
         const edits = remote ? peers * editsPerPeer : 0;
@@ -286,6 +293,7 @@ for (const scenario of scenarios) test(`Board collaboration performance: ${scena
         expect(connected.every(peer => peer.pending.size === 0 && peer.receipts.length === editsPerPeer)).toBe(true);
         await expect.poll(async () => (await canonicalRows(observer)).filter(row => remoteIds.includes(row.id)).map(row => row.text),
           {timeout: 120_000}).toEqual(remoteIds.map(() => wantedText));
+        stage = 'verification';
         if (point) await expect.poll(async () => {
           const deltas = (await canonicalRows(observer)).filter(row => selectedIds.includes(row.id)).map(row => {
             const before = original.find(value => value.id === row.id)!;
@@ -306,8 +314,8 @@ for (const scenario of scenarios) test(`Board collaboration performance: ${scena
           return {receipt: w.boardReceiptTimes, projection: w.boardProjectionTimes, pointerUp: w.boardPointerUpTimes, frames: w.__boardPerformance.frames,
             commits: w.boardCommitTimes, now: performance.now()};
         });
-        const remotePresentation = matchRemoteDisplay(clocks.receipt, clocks.projection);
-        expect(remotePresentation).toHaveLength(edits);
+        const remotePresentation = matchRemoteDisplay(clocks.receipt, clocks.projection, activeUntil);
+        expect(remotePresentation.latencies).toHaveLength(edits);
         if (point) {
           expect(moves).toBeGreaterThanOrEqual(120);
           await expectBoardSynced(observer);
@@ -332,8 +340,10 @@ for (const scenario of scenarios) test(`Board collaboration performance: ${scena
         const record = {trial, scenario, moves, edits, frameCadence: cadence, samples, remoteFrameCount: clocks.receipt.length,
           drainFrameCadence: drainCadence, drainSamples,
           calibration: summarizeFrameCadence(clocks.frames.calibration ?? []), ackP95Ms: percentile95(receipts.map(value => value.ms)),
+          allRemoteAcksElapsedMs: receipts.length ? rounded(Math.max(...receipts.map(value => value.at)) - started) : null,
           senderQueueP95Ms: percentile95(connected.flatMap(peer => peer.queuedMs)),
-          remoteReceiptToProjectionPlusTwoFramesP95Ms: percentile95(remotePresentation),
+          remoteEditsReceivedDuringActive: remotePresentation.duringActive,
+          remoteReceiptToProjectionPlusTwoFramesP95Ms: percentile95(remotePresentation.latencies),
           localPointerUpToProjectionPlusTwoFramesMs: clocks.commits.length && clocks.pointerUp.length
             ? clocks.commits[0]! - clocks.pointerUp.at(-1)! : null,
           localDispatchToVerifiedProjectionUpperBoundMs: dispatchedAt === null ? null : clocks.now - dispatchedAt,
@@ -348,13 +358,14 @@ for (const scenario of scenarios) test(`Board collaboration performance: ${scena
         await writeFile(reportPath, JSON.stringify(report, null, 2));
       } catch (error) {
         const frames = await observer.evaluate(() => window.__boardPerformance?.frames ?? null).catch(() => null);
-        const failure = {sourceCommit, scenario, trial, boardObjects, frames, editors: connected.map(peer => ({
+        const failure = {sourceCommit, scenario, trial, stage, boardObjects, frames, editors: connected.map(peer => ({
           sent: peer.queuedMs.length, acknowledged: peer.receipts.length, pending: peer.pending.size, errors: peer.failures,
         }))};
         const failurePath = process.env.BOARD_COLLABORATION_REPORT
           ? `${process.env.BOARD_COLLABORATION_REPORT}.${scenario}-${trial}.failure.json` : info.outputPath('collaboration-failure.json');
         await writeFile(failurePath, JSON.stringify(failure, null, 2));
-        throw error;
+        // Retain the failure and still collect the remaining trials for the denominator.
+        expect.soft(error instanceof Error ? error.stack ?? error.message : String(error), `${scenario} trial ${trial} (${stage})`).toBeUndefined();
       } finally {
         for (const peer of connected) peer.socket.close();
         await context.close();
