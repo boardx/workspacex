@@ -48,7 +48,7 @@ it("makes an explicit provisional frame and carries assumptions and unknowns to 
   });
   expect(result.statement).toMatch(/^Hypothesis:/);
   expect(result.statement).not.toContain("reminder button");
-  expect(result.openQuestions).toContainEqual({ text: fixture.alternativeFrames[0].discriminatingQuestion, suggestTo: "S009" });
+  expect(result.openQuestions).toContainEqual({ text: fixture.alternativeFrames[0]!.discriminatingQuestion, suggestTo: "S009" });
 });
 
 it("does not resolve multiple competing problems or hand them downstream", () => {

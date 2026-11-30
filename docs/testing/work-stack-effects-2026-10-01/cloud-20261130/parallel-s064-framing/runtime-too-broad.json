@@ -1,0 +1,108 @@
+{
+  "versionId": "skill-version-464fdd6b-8d63-46c6-bc53-ccee2271d176",
+  "methodDigest": "9c66b83deffaf559d2d98eaf803cc66ff69a89e2c0c15ca832cd67d7aab1de34",
+  "asyncTaskId": "tr_be306df3-9db8-472d-8d2f-d3a9ccc0216a",
+  "output": {
+    "frameId": "expense-approvals",
+    "version": 1,
+    "status": "too-broad",
+    "locale": "en-US",
+    "intake": {
+      "kind": "feature-request"
+    },
+    "strippedSolution": {
+      "original": "Add a reminder button",
+      "impliedProblems": [
+        "Requesters lose track of pending reviews"
+      ]
+    },
+    "actor": {
+      "role": "department expense requesters",
+      "situation": "monthly close"
+    },
+    "struggle": [
+      {
+        "text": "Repeated status requests after submitting expenses",
+        "grounding": {
+          "kind": "assumption"
+        }
+      }
+    ],
+    "costOfInaction": {
+      "user": "unknown",
+      "business": "unknown",
+      "trust": "unknown"
+    },
+    "inScope": [
+      "Submitted expenses"
+    ],
+    "outOfScope": [
+      {
+        "text": "Supplier invoices",
+        "reason": "Different approval path"
+      },
+      {
+        "text": "Declined expenses",
+        "reason": "Known final status"
+      }
+    ],
+    "outcomeSignals": [
+      "Fewer requests for status"
+    ],
+    "falsifiers": [],
+    "alternativeFrames": [
+      {
+        "text": "Reviewers overlook work",
+        "discriminatingQuestion": "Have reviewers seen pending expenses?"
+      }
+    ],
+    "statement": "Hypothesis: Requesters lose track of pending reviews. This may affect department expense requesters in monthly close.",
+    "openQuestions": [
+      {
+        "text": "Can we observe: Repeated status requests after submitting expenses?",
+        "suggestTo": "S062"
+      },
+      {
+        "text": "What is the user impact?",
+        "suggestTo": "S062"
+      },
+      {
+        "text": "What is the business impact?",
+        "suggestTo": "S062"
+      },
+      {
+        "text": "What is the compliance or trust impact?",
+        "suggestTo": "S062"
+      },
+      {
+        "text": "Have reviewers seen pending expenses?",
+        "suggestTo": "S009"
+      }
+    ],
+    "handoff": {}
+  },
+  "readback": {
+    "trialRunId": "tr_be306df3-9db8-472d-8d2f-d3a9ccc0216a",
+    "status": "succeeded",
+    "trialRun": {
+      "trialRunId": "tr_be306df3-9db8-472d-8d2f-d3a9ccc0216a",
+      "versionId": "skill-version-464fdd6b-8d63-46c6-bc53-ccee2271d176",
+      "input": "{\"syntheticOnly\":true,\"frameId\":\"expense-approvals\",\"locale\":\"en-US\",\"rawFeatureRequest\":\"Add a reminder button\",\"featureTerms\":[\"reminder button\"],\"impliedProblems\":[\"Requesters lose track of pending reviews\"],\"actor\":{\"role\":\"department expense requesters\",\"situation\":\"monthly close\"},\"observedStruggles\":[\"Repeated status requests after submitting expenses\"],\"inScope\":[\"Submitted expenses\"],\"outOfScope\":[{\"text\":\"Supplier invoices\",\"reason\":\"Different approval path\"},{\"text\":\"Declined expenses\",\"reason\":\"Known final status\"}],\"outcomeSignals\":[\"fewer-status-requests\"],\"falsifiers\":[],\"alternativeFrames\":[{\"text\":\"Reviewers overlook work\",\"discriminatingQuestion\":\"Have reviewers seen pending expenses?\"}]}",
+      "output": "```run_script\nconst fs = require('node:fs'), path = require('node:path');\nconst method = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/frame.cjs'));\nconst result = method.frame({\"syntheticOnly\":true,\"frameId\":\"expense-approvals\",\"locale\":\"en-US\",\"rawFeatureRequest\":\"Add a reminder button\",\"featureTerms\":[\"reminder button\"],\"impliedProblems\":[\"Requesters lose track of pending reviews\"],\"actor\":{\"role\":\"department expense requesters\",\"situation\":\"monthly close\"},\"observedStruggles\":[\"Repeated status requests after submitting expenses\"],\"inScope\":[\"Submitted expenses\"],\"outOfScope\":[{\"text\":\"Supplier invoices\",\"reason\":\"Different approval path\"},{\"text\":\"Declined expenses\",\"reason\":\"Known final status\"}],\"outcomeSignals\":[\"fewer-status-requests\"],\"falsifiers\":[],\"alternativeFrames\":[{\"text\":\"Reviewers overlook work\",\"discriminatingQuestion\":\"Have reviewers seen pending expenses?\"}]});\nfs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'problem-frame.json'), JSON.stringify(result));\n```",
+      "durationMs": 46,
+      "tokens": 0,
+      "hitDataScope": [],
+      "artifacts": [
+        {
+          "name": "problem-frame.json",
+          "mime": "application/octet-stream",
+          "sizeBytes": 1366,
+          "objectKey": "skill-trial-runs/tr_be306df3-9db8-472d-8d2f-d3a9ccc0216a/problem-frame.json"
+        }
+      ],
+      "attempts": 1
+    },
+    "failure": null
+  },
+  "sha256": "5ea0746db06edaa1d74a0ad2652f8bd6aa347a25c55bd3efd392555fc20be9c7"
+}
