@@ -20,6 +20,7 @@ import { isS065SourceTrial, prepareBoundS065Trial } from "../../application/skil
 import { isExactLegalChronologyCandidate, prepareLegalChronologyTrial } from "../../application/skill/prepare-legal-chronology-trial";
 import { isExactStrategyReviewCandidate, prepareStrategyReviewTrial } from "../../application/skill/prepare-strategy-review-trial";
 import { isS076HandoffScopeSourceTrial, prepareBoundS076HandoffScopeTrial } from "../../application/skill/prepare-s076-handoff-scope-trial";
+import { isS070CarryoverSourceTrial, prepareBoundS070CarryoverTrial } from "../../application/skill/prepare-s070-carryover-trial";
 import { isS070SourceTrial, prepareBoundS070Trial } from "../../application/skill/prepare-s070-sprint-capacity-trial";
 import { isExactScenarioAnalysisCandidate, prepareScenarioAnalysisTrial } from "../../application/skill/prepare-scenario-analysis-trial";
 import { isS162SourceTrial, prepareBoundS162Trial } from "../../application/skill/prepare-s162-kpi-design-trial";
@@ -225,6 +226,10 @@ export class SkillTrialRunController {
         }
         if (skill && isS076HandoffScopeSourceTrial(skill, sampleInput) &&
             !await prepareBoundS076HandoffScopeTrial(this.syntheticTrialProject, this.projectSources, { orgId, userId: principal.userId }, skill, sampleInput)) {
+          throw new NotFoundException();
+        }
+        if (skill && isS070CarryoverSourceTrial(skill, sampleInput) &&
+            !await prepareBoundS070CarryoverTrial(this.syntheticTrialProject, this.projectSources, { orgId, userId: principal.userId }, skill, sampleInput)) {
           throw new NotFoundException();
         }
         if (skill && isS070SourceTrial(skill, sampleInput) &&

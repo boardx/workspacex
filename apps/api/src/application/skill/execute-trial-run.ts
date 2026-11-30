@@ -20,6 +20,7 @@ import { isS065SourceTrial, isS065TrialDraft, prepareBoundS065Trial } from "./pr
 import { isExactLegalChronologyCandidate, legalChronologyTrialScript, matchesLegalChronologyDraft, prepareLegalChronologyTrial } from "./prepare-legal-chronology-trial";
 import { isExactStrategyReviewCandidate, matchesStrategyReviewDraft, prepareStrategyReviewTrial, strategyReviewTrialScript } from "./prepare-strategy-review-trial";
 import { isS076HandoffScopeSourceTrial, prepareBoundS076HandoffScopeTrial } from "./prepare-s076-handoff-scope-trial";
+import { isS070CarryoverSourceTrial, prepareBoundS070CarryoverTrial } from "./prepare-s070-carryover-trial";
 import { isS070SourceTrial, isS070TrialDraft, prepareBoundS070Trial } from "./prepare-s070-sprint-capacity-trial";
 import { isExactScenarioAnalysisCandidate, matchesScenarioAnalysisDraft, prepareScenarioAnalysisTrial, scenarioAnalysisTrialScript } from "./prepare-scenario-analysis-trial";
 import { isS162SourceTrial, isS162TrialDraft, prepareBoundS162Trial } from "./prepare-s162-kpi-design-trial";
@@ -353,6 +354,7 @@ async function runOnce(
   const s061SourceCandidate = isS061SourceTrial(skill, run.sampleInput);
   const s065SourceCandidate = isS065SourceTrial(skill, run.sampleInput);
   const s076ScopeCandidate = isS076HandoffScopeSourceTrial(skill, run.sampleInput);
+  const s070CarryoverCandidate = isS070CarryoverSourceTrial(skill, run.sampleInput);
   const s070SourceCandidate = isS070SourceTrial(skill, run.sampleInput);
   const s162SourceCandidate = isS162SourceTrial(skill, run.sampleInput);
   const s068Candidate = isExactS068PrioritizationCandidate(skill);
@@ -372,7 +374,7 @@ async function runOnce(
   const peopleAnalyticsCandidate = isExactPeopleAnalyticsCandidate(skill);
   const renewalRadarCandidate = isExactRenewalRadarCandidate(skill);
   const accountHealthCandidate = isExactAccountHealthCandidate(skill);
-  const boundCandidate = proposalQuoteCandidate || s071SourceCandidate || s069SourceCandidate || businessModelCandidate || s074SourceCandidate || competitiveAnalysisCandidate || s073SourceCandidate || s061SourceCandidate || s065SourceCandidate || s076ScopeCandidate || s070SourceCandidate || s162SourceCandidate || s068Candidate || s064Candidate || s029Candidate || s028Candidate || s027Candidate || s030Candidate || evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || dispositionCandidate || knowledgeCaptureCandidate || sopCandidate || preliminaryBriefCandidate || scenarioCandidate || strategyReviewCandidate || decisionLogReviewCandidate || okrAlignmentCandidate || deadlineCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || closeControlProfile !== null || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate || dashboardDesignCandidate || metricDefinitionCandidate || dpaReviewCandidate || legalResearchCandidate || architectureDesignCandidate || dataStoryEvidenceCandidate || regulatoryMonitoringCandidate || systemDesignCandidate || performanceAnalysisCandidate || technicalDocumentationCandidate || codeReviewEvidenceCandidate || functionalTriageCandidate || deployChecklistCandidate || automationDesignCandidate || connectorDocumentationCandidate || regulatoryGapAnalysisCandidate || policyMonitoringCandidate || policyDraftingCandidate || complianceCheckCandidate || matterManagementCandidate || matterUpdateCandidate || renewalTrackingCandidate || escalationRoutingCandidate || legalChronologyCandidate || internalInvestigationCandidate || privacyImpactAssessmentCandidate || aiImpactAssessmentCandidate || aiVendorReviewCandidate || recruitingPipelineCandidate || peopleAnalyticsCandidate || renewalRadarCandidate || accountHealthCandidate;
+  const boundCandidate = proposalQuoteCandidate || s071SourceCandidate || s069SourceCandidate || businessModelCandidate || s074SourceCandidate || competitiveAnalysisCandidate || s073SourceCandidate || s061SourceCandidate || s065SourceCandidate || s076ScopeCandidate || s070CarryoverCandidate || s070SourceCandidate || s162SourceCandidate || s068Candidate || s064Candidate || s029Candidate || s028Candidate || s027Candidate || s030Candidate || evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || dispositionCandidate || knowledgeCaptureCandidate || sopCandidate || preliminaryBriefCandidate || scenarioCandidate || strategyReviewCandidate || decisionLogReviewCandidate || okrAlignmentCandidate || deadlineCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || closeControlProfile !== null || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate || dashboardDesignCandidate || metricDefinitionCandidate || dpaReviewCandidate || legalResearchCandidate || architectureDesignCandidate || dataStoryEvidenceCandidate || regulatoryMonitoringCandidate || systemDesignCandidate || performanceAnalysisCandidate || technicalDocumentationCandidate || codeReviewEvidenceCandidate || functionalTriageCandidate || deployChecklistCandidate || automationDesignCandidate || connectorDocumentationCandidate || regulatoryGapAnalysisCandidate || policyMonitoringCandidate || policyDraftingCandidate || complianceCheckCandidate || matterManagementCandidate || matterUpdateCandidate || renewalTrackingCandidate || escalationRoutingCandidate || legalChronologyCandidate || internalInvestigationCandidate || privacyImpactAssessmentCandidate || aiImpactAssessmentCandidate || aiVendorReviewCandidate || recruitingPipelineCandidate || peopleAnalyticsCandidate || renewalRadarCandidate || accountHealthCandidate;
   const actor = { orgId, userId: run.actorId };
   let auditEvidenceInput: Awaited<ReturnType<typeof prepareAuditEvidenceTrial>> = null;
   let captureInput: Awaited<ReturnType<typeof prepareSyntheticKnowledgeCaptureTrial>> = null;
@@ -410,6 +412,7 @@ async function runOnce(
   const s061Preparation: { current: Awaited<ReturnType<typeof prepareBoundS061Trial>> } = { current: null };
   const s073Preparation: { current: Awaited<ReturnType<typeof prepareBoundS073Trial>> } = { current: null };
   const s074Preparation: { current: Awaited<ReturnType<typeof prepareBoundS074Trial>> } = { current: null };
+  const s070CarryoverPreparation: { current: Awaited<ReturnType<typeof prepareBoundS070CarryoverTrial>> } = { current: null };
   const s076Preparation: { current: Awaited<ReturnType<typeof prepareBoundS076HandoffScopeTrial>> } = { current: null };
   const s069Preparation: { current: Awaited<ReturnType<typeof prepareBoundS069Trial>> } = { current: null };
   const s071Preparation: { current: Awaited<ReturnType<typeof prepareBoundS071Trial>> } = { current: null };
@@ -454,6 +457,10 @@ async function runOnce(
     if (sources && s076ScopeCandidate) {
       s076Preparation.current = await prepareBoundS076HandoffScopeTrial(deps.syntheticTrialProject, sources, actor, skill, run.sampleInput);
       if (s076Preparation.current) return s076Preparation.current.script;
+    }
+    if (sources && s070CarryoverCandidate) {
+      s070CarryoverPreparation.current = await prepareBoundS070CarryoverTrial(deps.syntheticTrialProject, sources, actor, skill, run.sampleInput);
+      if (s070CarryoverPreparation.current) return s070CarryoverPreparation.current.script;
     }
     if (sources && s070SourceCandidate) {
       revalidated.s070 = await prepareBoundS070Trial(deps.syntheticTrialProject, sources, actor, skill, run.sampleInput);
@@ -860,6 +867,9 @@ async function runOnce(
   }
   if (s076ScopeCandidate && !s076Preparation.current?.matchesOutput(loop.files)) {
     throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "Design handoff scope draft did not preserve authorized trial inputs", loop.attempts);
+  }
+  if (s070CarryoverCandidate && !s070CarryoverPreparation.current?.matchesOutput(loop.files)) {
+    throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "Sprint carryover draft did not preserve authorized trial inputs", loop.attempts);
   }
   if (s070SourceCandidate && (!revalidated.s070 || !isS070TrialDraft(loop.files, revalidated.s070.input))) {
     throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "Sprint capacity draft did not preserve authorized input", loop.attempts);
