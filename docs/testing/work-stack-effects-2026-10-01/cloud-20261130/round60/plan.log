@@ -1,0 +1,13 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] selection is DB-free (tests/support/db-free-tests.ts); skipping database setup
+ ✓ tests/work-content/data-validation-candidate.test.ts (3 tests) 73ms
+ ✓ tests/work-content/kpi-design-candidate.test.ts (2 tests) 75ms
+ ✓ tests/work-content/plan-kpi-verification.test.ts (2 tests) 4ms
+
+ Test Files  3 passed (3)
+      Tests  7 passed (7)
+   Start at  05:20:13
+   Duration  3.81s (transform 1.52s, setup 20ms, collect 2.60s, tests 151ms, environment 0ms, prepare 154ms)
+
