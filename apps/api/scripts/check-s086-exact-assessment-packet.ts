@@ -1,0 +1,55 @@
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { suiteCoverageGaps } from "@repo/contracts/work-eval";
+import { S086_VERSION_DIGEST } from "../src/application/work-eval/s086-runtime-subject";
+import { judgeWorkStackGates } from "../src/application/work-eval/work-stack-gates";
+import { collectGateSubjects } from "../src/infrastructure/work-eval/fs-work-stack-gates";
+
+export function checkS086ExactAssessmentPacket(repoRoot: string, evalsRoot?: string) {
+  const subject = collectGateSubjects(repoRoot, evalsRoot).find(row =>
+    row.stableId === "S086" && row.versionDigest === S086_VERSION_DIGEST);
+  if (!subject) throw new Error("S086 0.1.0 exact subject is unavailable");
+  const { gates, status } = judgeWorkStackGates(subject);
+  const suite = subject.suite;
+  const report = subject.reports.find(row => row.path === status?.evidenceReportPath)?.report;
+  const tools = suite.state === "ok" ? suite.suite.toolsUnderTest : [];
+  const baselineTools = suite.state === "ok" ? suite.suite.baseline?.tools : undefined;
+  const exactToolScope = baselineTools !== undefined && tools.length === baselineTools.length &&
+    new Set(tools).size === tools.length && new Set(baselineTools).size === baselineTools.length &&
+    tools.every(tool => baselineTools.includes(tool));
+  return {
+    stableId: subject.stableId, version: "0.1.0", subjectVersionDigest: S086_VERSION_DIGEST,
+    subjectEvidence: report ? {
+      runId: report.runId, reportPath: status?.evidenceReportPath,
+      suiteDigest: report.suiteDigest, fixturesDigest: report.fixturesDigest, graderVersion: report.graderVersion,
+      passed: status?.subjectPassed, total: status?.deterministicTotal,
+    } : null,
+    coverageGaps: suite.state === "ok" ? suiteCoverageGaps(suite.cases) : null,
+    comparison: {
+      subjectTools: tools, baselineTools: baselineTools ?? null, exactToolScope,
+      baselineResultPresent: report?.baseline !== undefined && report.baseline !== null,
+      baselineUsableByGate: status?.baselinePassed !== null && status?.baselinePassed !== undefined,
+    },
+    gateDiagnostics: gates.map(({ gate, outcome, reasonCode }) => ({ gate, outcome, reasonCode })),
+    packetComplete: !!report && exactToolScope && gates.slice(0, 5).every(gate => gate.outcome === "pass") &&
+      status?.baselinePassed !== null && status?.baselinePassed !== undefined,
+    independentReviewerVerified: false, independentRegistrationVerified: false, gateWriteback: false,
+  };
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const [evalsRoot, ...extra] = process.argv.slice(2);
+  if (extra.length) {
+    console.error("usage: tsx check-s086-exact-assessment-packet.ts [eval-root]");
+    process.exitCode = 2;
+  } else {
+    try {
+      const result = checkS086ExactAssessmentPacket(fileURLToPath(new URL("../../../", import.meta.url)), evalsRoot && resolve(evalsRoot));
+      console.log(JSON.stringify(result, null, 2));
+      process.exitCode = result.packetComplete ? 0 : 1;
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : "Packet unavailable");
+      process.exitCode = 2;
+    }
+  }
+}

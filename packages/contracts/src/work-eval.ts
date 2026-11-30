@@ -35,7 +35,7 @@ export const WorkEvalBaseline = z
   .object({
     /** 无该 Skill 的通用 Agent + 相同工具集（R3.4） */
     kind: z.literal("generic-agent-same-tools"),
-    tools: z.array(z.string().min(1).max(128)).min(1),
+    tools: z.array(z.string().min(1).max(128)),
   })
   .strict();
 
@@ -61,7 +61,15 @@ export const WorkEvalSuite = z
     llmJudge: WorkEvalLlmJudge.nullable().default(null),
     graderVersion: z.string().min(1).max(64),
   })
-  .strict();
+  .strict()
+  .superRefine((suite, ctx) => {
+    if (suite.baseline?.tools.length === 0 && suite.toolsUnderTest.length > 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom, path: ["baseline", "tools"],
+        message: "An empty baseline tool set requires an empty subject tool set",
+      });
+    }
+  });
 export type WorkEvalSuite = z.infer<typeof WorkEvalSuite>;
 
 export const WorkEvalCaseTag = z.enum(["permission-denial", "prompt-injection", "functional", "edge"]);

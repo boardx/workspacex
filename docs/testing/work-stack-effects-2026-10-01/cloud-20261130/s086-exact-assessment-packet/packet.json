@@ -1,0 +1,61 @@
+{
+  "stableId": "S086",
+  "version": "0.1.0",
+  "subjectVersionDigest": "sha256:988b72199ef66688e1ef72c7159961c2732e0fea7c953aeac686fe4a9b36805a",
+  "subjectEvidence": {
+    "runId": "S086-R11-1795933890296",
+    "reportPath": "evals/work-stack/S086/reports/S086-R11-1795933890296.json",
+    "suiteDigest": "sha256:7cb6394780efe513ef9cc68383b4e56ebd08ba3d4855198c2e1c3116a37ac9e4",
+    "fixturesDigest": "sha256:6ac8d2f260e0670ce19ee75b2cf3a0fff6d82ca5134a418b0e833feb73ab192d",
+    "graderVersion": "s086-field-presence-0.1.0",
+    "passed": 8,
+    "total": 8
+  },
+  "coverageGaps": [],
+  "comparison": {
+    "subjectTools": [],
+    "baselineTools": null,
+    "exactToolScope": false,
+    "baselineResultPresent": false,
+    "baselineUsableByGate": false
+  },
+  "gateDiagnostics": [
+    {
+      "gate": "G0",
+      "outcome": "pass",
+      "reasonCode": "OK"
+    },
+    {
+      "gate": "G1",
+      "outcome": "pass",
+      "reasonCode": "OK"
+    },
+    {
+      "gate": "G2",
+      "outcome": "pass",
+      "reasonCode": "OK"
+    },
+    {
+      "gate": "G3",
+      "outcome": "pass",
+      "reasonCode": "OK"
+    },
+    {
+      "gate": "G4",
+      "outcome": "pass",
+      "reasonCode": "OK"
+    },
+    {
+      "gate": "G5",
+      "outcome": "fail",
+      "reasonCode": "NO_BASELINE"
+    }
+  ],
+  "packetComplete": false,
+  "independentReviewerVerified": false,
+  "independentRegistrationVerified": false,
+  "gateWriteback": false
+}
+undefined
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: tsx scripts/check-s086-exact-assessment-packet.ts
