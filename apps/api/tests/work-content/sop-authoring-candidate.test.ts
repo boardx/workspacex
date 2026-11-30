@@ -1,0 +1,20 @@
+import {createRequire} from 'node:module';
+import {resolve} from 'node:path';
+import {describe,it,expect} from 'vitest';
+import {SopCompileInput,SopCompileOutput} from '@repo/contracts/sop-authoring-candidate';
+import {buildWorkSopPack} from '../../scripts/build-work-sop-skill-pack';
+import {WorkSkillManifest} from '@repo/contracts/work-skill-meta';
+import {newWorkSkillSchemaValidator} from '../../src/application/work-eval/machine-schema-validator';
+const {compile}=createRequire(import.meta.url)(resolve(process.cwd(),'../../skills/work-sop/sop-authoring/scripts/compile.cjs'));
+import {sample} from './support/sop-source-fixture';
+describe('S019 bounded source compiler, not qualification',()=>{
+ it('actual platform schemas compile and exact package compiles supplied steps with null signatures',()=>{const work=WorkSkillManifest.parse(buildWorkSopPack().skills[0]!.manifest!.work),v=newWorkSkillSchemaValidator();expect(v.compile(work.inputSchema)(sample())).toBe(true);const result=compile(sample());expect(SopCompileOutput.parse(result).status).toBe('draft');expect(v.compile(work.outputSchema)(result)).toBe(true);expect(result.steps).toEqual(sample().materials[0]!.steps);expect(result.approvalBlock.drafter.signedBy).toBeNull();expect(result.approvalBlock.approver.signedAt).toBeNull();});
+ it('unknown source boundaries stay blocked with an exact gap, never invented',()=>{const x=sample();x.materials[0]!.trigger='';const r=compile(x);expect(r.readiness).toBe('blocked');expect(r.trigger).toBe('');expect(r.gaps).toContainEqual({kind:'boundary',question:'Source does not specify trigger'});});
+ it('unknown metric targets remain null and blocked, source values differ without canned output',()=>{const x=sample();x.materials[0]!.metrics[0]!.target=null;const r=compile(x);expect(r.metrics[0].target).toBeNull();expect(r.readiness).toBe('blocked');expect(r).not.toEqual(compile(sample()));});
+ it('refuses name-only and incomplete source snapshots',()=>{const x=sample();x.materials=[];expect(()=>compile(x)).toThrow('E_INSUFFICIENT_SOURCE');const y=sample();y.sources.push({...y.sources[0]!,id:'unread'});expect(()=>compile(y)).toThrow('E_SOURCE_FORBIDDEN');});
+ it.each(['duplicate','dangling','cycle','unreachable'])('refuses %s graph rather than claiming executable instructions',kind=>{const x=sample(),m=x.materials[0]!;if(kind==='duplicate')m.steps[1]!.id='S1';if(kind==='dangling')m.steps[0]!.decision={criterion:'Checked state',ifTrue:'S99',ifFalse:'END'};if(kind==='cycle')m.steps[1]!.decision={criterion:'Checked state',ifTrue:'S1',ifFalse:'S1'};if(kind==='unreachable')m.steps[0]!.decision={criterion:'Checked state',ifTrue:'END',ifFalse:'END'};expect(()=>compile(x)).toThrow('E_INVARIANT_FAILED');});
+ it('refuses wrong RACI, missing critical record and irreversible unverified rollback',()=>{for(const kind of ['raci','record','rollback']){const x=sample(),m=x.materials[0]!;if(kind==='raci')m.roles[1]!.raci.S1='C';if(kind==='record')delete m.steps[0]!.record;if(kind==='rollback')m.steps[0]!.irreversible=true;expect(()=>compile(x)).toThrow('E_INVARIANT_FAILED');}});
+ it('refuses uncited steps, unsupported KPI authority and unlinked improvements',()=>{for(const kind of ['source','kpi','origin']){const x=sample(),m=x.materials[0]!;if(kind==='source')m.steps[0]!.evidence=[{kind:'artifact',id:'not-supplied',version:'v1'}];if(kind==='kpi')m.metrics[0]!.kpiRef='invented-kpi';if(kind==='origin')m.steps[0]!.changeOrigin={kind:'S011.countermeasure',id:'not-supplied'};expect(()=>compile(x)).toThrow();}});
+ it('does not disguise vague source wording as an approved procedure',()=>{const x=sample();x.materials[0]!.steps[0]!.action='Check ASAP';expect(()=>compile(x)).toThrow('E_INVARIANT_FAILED');});
+ it('does not resolve conflicting sources by arbitrary preference',()=>{const x=sample();const m=structuredClone(x.materials[0]!);m.ref.id='synthetic-conflict';m.trigger='Different trigger';x.materials.push(m);x.sources.push(m.ref);expect(()=>compile(x)).toThrow('E_SOURCE_CONFLICT_UNRESOLVABLE');});
+});
