@@ -1,3 +1,4 @@
+import { isExactRenewalTrackingCandidate, prepareRenewalTrackingTrial } from "../../application/skill/prepare-renewal-tracking-trial";
 import { isExactS064ProblemFramingCandidate, prepareBoundS064Trial } from "../../application/skill/prepare-s064-problem-framing-trial";
 import { isExactExecutiveBriefingCandidate, isSuppliedExecutiveBriefingTrialInput, prepareExecutiveBriefingTrial } from "../../application/skill/prepare-executive-briefing-trial";
 import { isExactMatterUpdateCandidate, prepareMatterUpdateTrial } from "../../application/skill/prepare-matter-update-trial";
@@ -180,6 +181,10 @@ export class SkillTrialRunController {
         }
         if (skill && isExactMatterManagementCandidate(skill) &&
             !await prepareMatterManagementTrial(this.syntheticTrialProject, this.projectSources, { orgId, userId: principal.userId }, sampleInput)) {
+          throw new NotFoundException();
+        }
+        if (skill && isExactRenewalTrackingCandidate(skill) &&
+            !await prepareRenewalTrackingTrial(this.syntheticTrialProject, this.projectSources, { orgId, userId: principal.userId }, sampleInput)) {
           throw new NotFoundException();
         }
         if (skill && isExactMatterUpdateCandidate(skill) &&
