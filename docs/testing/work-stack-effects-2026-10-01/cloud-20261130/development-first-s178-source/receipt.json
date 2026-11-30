@@ -1,0 +1,68 @@
+{
+  "subject": "0.2.0",
+  "output": {
+    "scope": "offline-synthetic-release-evidence",
+    "releaseId": "catalog-release",
+    "releaseSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "checklist": [
+      {
+        "item": "artifact-provenance",
+        "status": "documented",
+        "evidence": {
+          "item": "artifact-provenance",
+          "releaseSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "evidenceSha256": "4947a30149f1f05bbabe4741f32077993538836be77550e0cc41b5ef08b318f3",
+          "state": "documented"
+        }
+      },
+      {
+        "item": "validation-summary",
+        "status": "missing",
+        "evidence": null
+      },
+      {
+        "item": "observability-plan",
+        "status": "missing",
+        "evidence": null
+      },
+      {
+        "item": "recovery-plan",
+        "status": "stale-release",
+        "evidence": {
+          "item": "recovery-plan",
+          "releaseSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "evidenceSha256": "f8ea20e2c2ae63976535f27e6f386931116f7d0096f59316b43ac923cfd5f97b",
+          "state": "documented"
+        }
+      },
+      {
+        "item": "handoff-owner",
+        "status": "missing",
+        "evidence": null
+      }
+    ],
+    "reviewState": "needs-resolution",
+    "humanDecisionRequired": true,
+    "sources": {
+      "projectId": "synthetic-release-project",
+      "release": {
+        "versionId": "release-version",
+        "sha256": "f57f9ea77141730e77270dfba1aa4d40e8894b1f628ef47f8e59df5fe1da6615",
+        "artifactId": "release-artifact"
+      },
+      "materials": [
+        {
+          "versionId": "exact-version",
+          "sha256": "4947a30149f1f05bbabe4741f32077993538836be77550e0cc41b5ef08b318f3",
+          "artifactId": "exact-artifact"
+        },
+        {
+          "versionId": "stale-version",
+          "sha256": "f8ea20e2c2ae63976535f27e6f386931116f7d0096f59316b43ac923cfd5f97b",
+          "artifactId": "stale-artifact"
+        }
+      ]
+    }
+  },
+  "sha256": "2a6591db85953c957e1a236936d6c11a354f7932e6f82d2f4074a24ae3a4a9b0"
+}

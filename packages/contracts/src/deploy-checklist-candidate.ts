@@ -24,3 +24,20 @@ export const DeployChecklistOutput = z.object({
   reviewState: z.enum(["evidence-ready-for-review", "needs-resolution"]),
   humanDecisionRequired: z.literal(true),
 }).strict();
+
+const coordinateId = z.string().min(1).max(160);
+const sourceRef = z.object({ versionId: coordinateId, sha256: sha }).strict();
+export const DeployChecklistSourceRequest = z.object({
+  compatibility: z.literal("S178-project-release-evidence-v1"),
+  projectId: coordinateId,
+  release: sourceRef,
+  materials: z.array(sourceRef).max(5),
+}).strict();
+export const DeployReleaseSource = DeployChecklistInput.omit({ materials: true }).extend({ kind: z.literal("release") });
+export const DeployEvidenceSource = evidence.omit({ evidenceSha256: true }).extend({
+  syntheticOnly: z.literal(true), kind: z.literal("evidence"), releaseId: id,
+});
+const source = sourceRef.extend({ artifactId: coordinateId });
+const sources = z.object({ projectId: coordinateId, release: source, materials: z.array(source).max(5) }).strict();
+export const BoundDeployChecklistInput = DeployChecklistInput.extend({ sources });
+export const BoundDeployChecklistOutput = DeployChecklistOutput.extend({ sources });
