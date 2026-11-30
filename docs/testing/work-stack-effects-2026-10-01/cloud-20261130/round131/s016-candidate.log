@@ -1,0 +1,13 @@
+work-knowledge-capture pack 构建成功：1 个 Skill → ../../skills/starter-packs/work-knowledge-capture/0.1.0.json（packDigest 81f762e94750…）
+work-knowledge-capture pack 与源一致。
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] selection is DB-free (tests/support/db-free-tests.ts); skipping database setup
+ ✓ tests/work-content/s016-knowledge-capture-candidate.test.ts (1 test) 167ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  12:00:02
+   Duration  2.95s (transform 1.51s, setup 9ms, collect 2.12s, tests 167ms, environment 0ms, prepare 44ms)
+
