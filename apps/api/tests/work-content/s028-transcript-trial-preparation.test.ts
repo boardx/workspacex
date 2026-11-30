@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 import { toOrgId } from "../../src/domain/org-id";
 import type { PinnedSkillContent } from "../../src/application/agent-run/ports";
 import { prepareS028TranscriptSource } from "../../src/application/work-content/prepare-s028-transcript-source";
-import { prepareS028TranscriptTrial } from "../../src/application/skill/prepare-s028-transcript-trial";
+import { isS028TrialDraft, prepareBoundS028Trial, prepareS028TranscriptTrial } from "../../src/application/skill/prepare-s028-transcript-trial";
 
 vi.mock("../../src/application/work-content/prepare-s028-transcript-source", () => ({ prepareS028TranscriptSource: vi.fn() }));
 
@@ -67,4 +67,29 @@ it("does not prepare an execution script for unavailable source material", async
   const deps = setup();
   read.mockResolvedValue({ status: "unavailable" });
   expect(await prepareS028TranscriptTrial(deps, context, skill, reference)).toBeNull();
+});
+
+it("uses only the host synthetic project and a strict source reference at the shared boundary", async () => {
+  setup();
+  const actor = { orgId: context.orgId, userId: context.userId };
+  expect(await prepareBoundS028Trial(undefined, sources, actor, skill, JSON.stringify(reference))).toBeNull();
+  expect(read).not.toHaveBeenCalled();
+  const resolveProject = vi.fn(async () => context.projectId);
+  const result = await prepareBoundS028Trial({ resolveProject }, sources, actor, skill, JSON.stringify(reference));
+  expect(resolveProject).toHaveBeenCalledWith(actor);
+  expect(read).toHaveBeenCalledWith(sources, context, reference);
+  expect(result).toMatchObject({ versionId: skill.versionId, origin });
+  expect(await prepareBoundS028Trial({ resolveProject }, sources, actor, skill, "not-json")).toBeNull();
+});
+
+it("admits exactly one draft artifact without CRM or outreach claims", () => {
+  const payload = { mode: "synthetic-next-step-evidence", status: "none", nextStepId: "review", dateAsStated: null,
+    dateIssue: "none", evidence: [], annotationAuthority: "fixture-declared", crmChangeProposals: [] };
+  const file = { name: "sales-next-step-draft.json", contentBase64: Buffer.from(JSON.stringify(payload)).toString("base64") };
+  expect(isS028TrialDraft([file])).toBe(true);
+  expect(isS028TrialDraft([file, file])).toBe(false);
+  expect(isS028TrialDraft([{ ...file, name: "different.json" }])).toBe(false);
+  expect(isS028TrialDraft([{ ...file, contentBase64: Buffer.from(JSON.stringify({
+    ...payload, crmChangeProposals: [{ field: "nextStep" }],
+  })).toString("base64") }])).toBe(false);
 });
