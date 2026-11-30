@@ -1,7 +1,7 @@
 import * as React from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { AIDT_BRAINSTORM_METHODS, AIDT_BRAINSTORM_METHOD_GUIDES } from "@repo/contracts/aidt-brainstorm";
+import { AIDT_BRAINSTORM_METHODS, AIDT_BRAINSTORM_METHOD_GUIDES, AIDT_GUIDED_BRAINSTORM_METHOD } from "@repo/contracts/aidt-brainstorm";
 import { AIDT_STEPS } from "@/features/aidt/lib/project-aidt";
 import { AidtBrainstormDirectory } from "@/features/aidt/components/aidt-brainstorm";
 import { AidtEntityCardDirectory } from "@/features/aidt/components/aidt-entity-card";
@@ -72,7 +72,7 @@ it("creates a named tagged brainstorm card and keeps its saved route after renam
   expect(screen.getByText("已删除场次（1）")).toBeInTheDocument();
 });
 
-it("offers exactly six methods with explicit choice and the corresponding starting guide", () => {
+it("defaults to guided ideation while offering the six prior methods and their starting guides", () => {
   const definition = { stageId: 3, revision: 7, content: { draft: { fields: {
     ["definitionHmw:" + hmw.id]: JSON.stringify({ id: hmw.id, text: hmw.text, confirmed: true, archived: false, cardIds: [], personaIds: [], rationale: "" }),
   } } } } as AidtSharedStage;
@@ -81,12 +81,13 @@ it("offers exactly six methods with explicit choice and the corresponding starti
   fireEvent.click(screen.getByRole("button", { name: "新建卡片" }));
   const dialog = within(screen.getByRole("dialog", { name: "新建头脑风暴" }));
   const method = dialog.getByRole("combobox", { name: "发散方法" });
-  expect(method).toHaveValue("");
-  expect(dialog.queryByTestId("aidt-brainstorm-method-guide")).toBeNull();
+  expect(method).toHaveValue(AIDT_GUIDED_BRAINSTORM_METHOD);
+  expect(dialog.getByTestId("aidt-brainstorm-method-guide")).toHaveTextContent(AIDT_BRAINSTORM_METHOD_GUIDES[AIDT_GUIDED_BRAINSTORM_METHOD].description);
+  expect(dialog.getByRole("button", { name: "开始头脑风暴" })).toBeDisabled();
   fireEvent.change(dialog.getByRole("textbox", { name: "场次名称" }), { target: { value: "学生选择的方法" } });
   fireEvent.change(dialog.getByRole("combobox", { name: "HMW" }), { target: { value: hmw.id } });
-  expect(dialog.getByRole("button", { name: "开始头脑风暴" })).toBeDisabled();
-  expect(Object.keys(AIDT_BRAINSTORM_METHODS)).toEqual(["free", "reverse", "scamper", "analogy", "role", "brainwriting"]);
+  expect(dialog.getByRole("button", { name: "开始头脑风暴" })).toBeEnabled();
+  expect(Object.keys(AIDT_BRAINSTORM_METHODS)).toEqual([AIDT_GUIDED_BRAINSTORM_METHOD, "free", "reverse", "scamper", "analogy", "role", "brainwriting"]);
   expect(within(method).getAllByRole("option")).toHaveLength(7);
   for (const key of Object.keys(AIDT_BRAINSTORM_METHODS) as (keyof typeof AIDT_BRAINSTORM_METHODS)[]) {
     fireEvent.change(method, { target: { value: key } });

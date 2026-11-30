@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { StageDraft } from "@repo/contracts/aidt-stages";
-import { aidtBrainstormRoundCompletionKey } from "@repo/contracts/aidt-brainstorm";
+import { AIDT_BRAINSTORM_PREFIX, AIDT_GUIDED_BRAINSTORM_METHOD, aidtBrainstormRoundCompletionKey } from "@repo/contracts/aidt-brainstorm";
 import { readAidtPrototypeIdeaRounds, aidtChosenPrototypeIdeas, pinAidtPrototypeInputs, readAidtPrototypeInputSelection, resolveAidtPrototypeInputIdeas, readAidtPrototypeHmwSource } from "@/features/aidt/lib/aidt-prototype-handoff";
 import { loadAidtPrototypeTextSources } from "@/features/aidt/lib/aidt-prototype-text-sources";
 import type { AidtSharedStage } from "@/features/aidt/lib/live-aidt-stages";
@@ -49,6 +49,29 @@ it("does not admit a cross-round mix, implicit/default round, duplicate choice, 
   delete legacy.content.draft.fields[aidtBrainstormRoundCompletionKey(b.sessionId)];
   expect(readAidtPrototypeIdeaRounds(legacy)).toEqual([]);
   expect(pinAidtPrototypeInputs(base, legacy, b.ids, b.sessionId)).toBe(base);
+});
+
+it("pins the single voted idea from a guided round and rejects other candidates at the exact revision", async () => {
+  const [seed, winner, variant] = a.ids;
+  const sessionKey = AIDT_BRAINSTORM_PREFIX + a.sessionId;
+  const completionKey = aidtBrainstormRoundCompletionKey(a.sessionId);
+  const fields = { ...formal.content.draft.fields };
+  const session = JSON.parse(fields[sessionKey]!);
+  const snapshot = JSON.parse(fields[completionKey]!);
+  fields[sessionKey] = JSON.stringify({ ...session, method: AIDT_GUIDED_BRAINSTORM_METHOD,
+    guided: { phase: "selecting", seedIdeaId: seed, dimension: "C", variants: [{ ideaId: variant, dimension: "C" }] } });
+  fields[completionKey] = JSON.stringify({ ...snapshot, method: AIDT_GUIDED_BRAINSTORM_METHOD,
+    selectedIds: [winner], sheets: snapshot.sheets.filter((sheet: { id: string }) => sheet.id === winner) });
+  formal = stage(4, 12, { ...formal.content.draft, fields });
+
+  expect(aidtChosenPrototypeIdeas(formal, a.sessionId).map(idea => idea.id)).toEqual([winner]);
+  const base = empty();
+  expect(pinAidtPrototypeInputs(base, formal, [seed!], a.sessionId)).toBe(base);
+  const valid = readAidtPrototypeInputSelection(pinAidtPrototypeInputs(base, formal, [winner!], a.sessionId))!;
+  expect(resolveAidtPrototypeInputIdeas(valid, formal).map(idea => idea.id)).toEqual([winner]);
+  const forged = { ...valid, ideaIds: [variant!] };
+  expect(resolveAidtPrototypeInputIdeas(forged, formal)).toEqual([]);
+  await expect(loadAidtPrototypeTextSources({ projectId, sessionToken: "qa-token", selection: forged })).rejects.toThrow("AIDT_PROTOTYPE_SOURCE_UNCONFIRMED");
 });
 
 it("uses the frozen A sheet/classification even after global ideas, HMW and classification drift to B or a later draft", async () => {

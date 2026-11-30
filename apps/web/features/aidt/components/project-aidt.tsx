@@ -539,7 +539,7 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
               "", "打开问题卡，核对原始命题、来源和改写命题，然后确认保存。",
               "新建访谈或观察，核对计划、原始材料与发现卡。",
               "确认意外发现或暂无、画像和 HMW，再选择本轮 HMW。",
-              "审阅至少三份图文描述单，确认分类及入选点子。",
+              "按发散场次的方法完成筛选，确认入选点子、分类和图文描述单。",
               "核对验证问题、文字设计和实际产出的原型版本，然后确认原型。",
               "关联测试证据，确认认识变化与下一步行动。",
             ][step.id]}</p>}
@@ -596,7 +596,7 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
     </div>}
   </>;
   return <section className={`flex min-h-0 flex-1 flex-col ${isProjectMemberChatEnabled() ? "pb-12 md:pb-0" : ""}`} data-testid="aidt-workspace" onClickCapture={navigateWorkspace}>
-    {activeEntityId && checkpointScope?.sessionToken && !reportMode && <AidtCardTimer
+    {activeEntityId && checkpointScope?.sessionToken && !reportMode && !activeBrainstorm?.guided && <AidtCardTimer
       key={`${uiScope}:${step.id}:${activeEntityId}`} projectId={projectId} stageId={step.id}
       entityId={activeEntityId} sessionToken={checkpointScope.sessionToken} />}
     <div className={problemStep || activeEntityId ? "flex min-h-0 flex-1 flex-col" : "flex min-h-0 flex-1 flex-col xl:flex-row xl:gap-3 xl:p-3"}>
@@ -672,7 +672,9 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
                 render: (messages, loading, running) => <>
                   <AidtOpenOnNewTurn key={threadResolutionScope} messages={messages} loading={loading} open={() => setWorkspaceToolsOpen(true)} />
                   <AidtBrainstormConversation key={activeBrainstorm.id} projectId={projectId} session={activeBrainstorm} draft={currentStage.content.draft}
-                    messages={messages} loading={loading} running={running} readOnly={!canWrite} saveDraft={shared.saveDraft} nextHref={nextStageHref ?? undefined} />
+                    sessionToken={checkpointScope?.sessionToken} revision={currentStage.revision}
+                    messages={messages} loading={loading} running={running} readOnly={!canWrite} saveDraft={shared.saveDraft}
+                    onConfirmed={activeBrainstorm.guided ? () => setWorkspaceToolsOpen(true) : undefined} nextHref={nextStageHref ?? undefined} />
                 </>,
               } : step.id === 4 && activeEntityId ? {
                 target: null,
@@ -690,7 +692,7 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
                   {advance}
                 </>
               } : null}>
-              <Chat threadShareTarget={activeEntityId ? threadShareTarget : undefined} interviewPhase={activeInterview ? activeInterview.guideConfirmed || activeInterview.consent ? "fieldwork" : activeInterview.original ? "revision" : "initial" : undefined} offerInitial={canWrite && search.get("history") !== "1" ? text => toChat(text, false) : undefined} key={`${uiScope}:${step.id}:${reportMode ? "report" : "stage"}:${activeEntityId ?? ""}`} entityId={activeEntityId} entityRevision={activeEntityId ? shared.stages[step.id]?.revision : undefined} sourceEntityId={sourceProblem?.id} sourceRevision={sourceProblem?.revision} projectId={projectId} step={step} thread={reportMode ? summaryThread : thread} purpose={reportMode ? "report" : undefined} returnRevision={returnRevision} returnEntity={search.get("returnEntity")} taskHref={href(reportMode ? "report" : "outcome")} onResolvedThread={onResolvedThread} savedContextRefs={activeEntityId ? [] : savedContextRefs} sharedContextRefs={sharedContextRefs} sharedContextReady={shared.read?.phase === "ready"} referencePanel={referencePanel} hostPanel={{ scope: `${uiLifecycleKey}:${step.id}:${activeEntityId ?? ""}`, title: problemStep ? "工作坊问题" : "成果", placement: problemStep || activeEntityId ? "artifacts" : undefined, open: tool !== "chat", content: workspaceTools, savedArtifactTitle: activeInterview && shared.read?.phase === "ready" ? savedAidtInterviewArtifactTitle(shared.stages[2]?.content.draft, activeInterview.id) : undefined, materialsContent: activeInterview ? <div className="p-4"><AidtInterviewWorkspace projectId={projectId} draft={currentUi.drafts[2]!} entityId={activeInterview.id} readOnly={!canWrite} surface="materials" update={updateInterview} /></div> : undefined, recordingContent: activeInterview && !isAidtObservation(activeInterview) ? (openMaterials) => <div className="p-4"><AidtInterviewWorkspace projectId={projectId} draft={currentUi.drafts[2]!} entityId={activeInterview.id} readOnly={!canWrite} surface="recording" openMaterials={openMaterials} update={updateInterview} /></div> : undefined, onOpenChange: setWorkspaceToolsOpen }} />
+              <Chat threadShareTarget={activeEntityId ? threadShareTarget : undefined} interviewPhase={activeInterview ? activeInterview.guideConfirmed || activeInterview.consent ? "fieldwork" : activeInterview.original ? "revision" : "initial" : undefined} offerInitial={canWrite && search.get("history") !== "1" && !activeBrainstorm?.guided ? text => toChat(text, false) : undefined} key={`${uiScope}:${step.id}:${reportMode ? "report" : "stage"}:${activeEntityId ?? ""}`} entityId={activeEntityId} entityRevision={activeEntityId ? shared.stages[step.id]?.revision : undefined} sourceEntityId={sourceProblem?.id} sourceRevision={sourceProblem?.revision} projectId={projectId} step={step} thread={reportMode ? summaryThread : thread} purpose={reportMode ? "report" : undefined} returnRevision={returnRevision} returnEntity={search.get("returnEntity")} taskHref={href(reportMode ? "report" : "outcome")} onResolvedThread={onResolvedThread} savedContextRefs={activeEntityId ? [] : savedContextRefs} sharedContextRefs={sharedContextRefs} sharedContextReady={shared.read?.phase === "ready"} referencePanel={referencePanel} hostPanel={{ scope: `${uiLifecycleKey}:${step.id}:${activeEntityId ?? ""}`, title: problemStep ? "工作坊问题" : "成果", placement: problemStep || activeEntityId ? "artifacts" : undefined, open: tool !== "chat", content: workspaceTools, savedArtifactTitle: activeInterview && shared.read?.phase === "ready" ? savedAidtInterviewArtifactTitle(shared.stages[2]?.content.draft, activeInterview.id) : undefined, materialsContent: activeInterview ? <div className="p-4"><AidtInterviewWorkspace projectId={projectId} draft={currentUi.drafts[2]!} entityId={activeInterview.id} readOnly={!canWrite} surface="materials" update={updateInterview} /></div> : undefined, recordingContent: activeInterview && !isAidtObservation(activeInterview) ? (openMaterials) => <div className="p-4"><AidtInterviewWorkspace projectId={projectId} draft={currentUi.drafts[2]!} entityId={activeInterview.id} readOnly={!canWrite} surface="recording" openMaterials={openMaterials} update={updateInterview} /></div> : undefined, onOpenChange: setWorkspaceToolsOpen }} />
               </ChatHostConversationContext.Provider>
             </div> : <ProjectConversations key={uiScope} projectId={projectId} canWrite={false} />}
           </AidtAssistantPanel>

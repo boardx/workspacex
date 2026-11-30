@@ -10,7 +10,7 @@ import { readAidtDefinition, readAidtDefinitionEvidenceRevision } from "./aidt-d
 import { readAidtInterviews, isAidtInterviewArchived, isAidtInterviewConfirmed } from "./aidt-interviews";
 import { listAidtProblems, readAidtProblemEntityDraft } from "./aidt-problem-entities";
 import { AidtPrototypeLineage, type AidtPrototypeTraceReference } from "./aidt-prototype-text-state";
-import type { AidtPrototypeInputSelection } from "./aidt-prototype-handoff";
+import { canUseAidtRoundIdeaForPrototype, type AidtPrototypeInputSelection } from "./aidt-prototype-handoff";
 
 type Input = { projectId: string; sessionToken: string; selection: AidtPrototypeInputSelection; signal?: AbortSignal; lineage?: AidtPrototypeLineage };
 export type AidtPrototypeSourceView = { reference: AidtPrototypeTraceReference; title: string; text: string; href: string; image?: AidtResearchMaterialReference };
@@ -41,7 +41,9 @@ export async function loadAidtPrototypeTextSources(input: Input): Promise<AidtPr
   const formalRound = input.selection.brainstormId ? readAidtConfirmedBrainstormRounds(ideation.content.draft, input.projectId,
     { sessionId: input.selection.brainstormId, includeArchived: true }).find(round => round.stableId === input.selection.brainstormId && !round.legacy) : null;
   const legacy = input.selection.brainstormId ? null : readAidtIdeaHandoff(ideation.content.draft, input.projectId);
-  const available = formalRound?.ideas ?? legacy?.ideas ?? [];
+  const available = formalRound
+    ? formalRound.ideas.filter(idea => canUseAidtRoundIdeaForPrototype(formalRound, idea.id))
+    : legacy?.ideas ?? [];
   if ((input.selection.brainstormId && !formalRound) || !input.selection.ideaIds.length
     || !input.selection.ideaIds.every(id => available.some(idea => idea.id === id))) throw new Error("AIDT_PROTOTYPE_SOURCE_UNCONFIRMED");
   const frozenDraft = formalRound?.draft ?? ideation.content.draft;

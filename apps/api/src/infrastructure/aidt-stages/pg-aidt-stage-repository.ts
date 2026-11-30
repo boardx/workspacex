@@ -57,7 +57,7 @@ export class PgAidtStageRepository implements AidtStageRepository {
             [...key, timer.remainingMs, timer.endsAtMs]);
         },
         projectResources: () => new PgProjectResourceRepository(db).listProjectResources(actor.orgId, actor.projectId),
-        intakeTurns(threadId, stageId, entityId) {
+        intakeTurns(threadId, stageId, entityId, stageRevision) {
           // Walk the existing chat index in bounded pages. A server-pinned selector binds each admitted human turn.
           const pageSize = 50;
           const turns = async function* () {
@@ -79,11 +79,13 @@ export class PgAidtStageRepository implements AidtStageRepository {
                   AND snap.input_message_id=human.id AND snap.requested_by=human.author_id
                   AND snap.selector_json->>'purpose'='stage' AND snap.selector_json->>'stageId'=$4
                   AND snap.selector_json->>'entityId'=$5
+                  AND ($9::integer IS NULL OR snap.selector_json->'stageRevisions' @>
+                    jsonb_build_array(jsonb_build_object('stageId',$4::text::integer,'revision',$9::integer)))
               )
               AND ($6::timestamptz IS NULL OR (human.created_at,human.id) > ($6::timestamptz,$7::text))
             ORDER BY human.created_at,human.id LIMIT $8`, [
                 actor.orgId, actor.projectId, threadId, String(stageId), entityId,
-                after?.created_at ?? null, after?.id ?? null, pageSize,
+                after?.created_at ?? null, after?.id ?? null, pageSize, stageRevision ?? null,
               ]);
               yield* rows;
               if (rows.length < pageSize) return;

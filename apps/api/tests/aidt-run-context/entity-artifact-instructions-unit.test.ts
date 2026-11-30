@@ -6,6 +6,8 @@ it("binds ideation to the saved current activity and permits an explicit AI prev
   expect(instructions).toContain("brainstorm.activity.methodKey");
   expect(instructions).toContain("activity.methodGuide.startPrompt");
   expect(instructions).toContain("activity.methodGuide.description");
+  expect(instructions).toContain("activity.guided.phase");
+  expect(instructions).toContain("seed 和 dimension.prompt");
   expect(instructions).toContain("即使没有学生点子，也按已保存的 HMW 和当前方法输出 AI 起始候选");
   expect(instructions).toContain("不自动分类、投票或选择");
   expect(instructions).toContain("不默认自由联想");

@@ -3,7 +3,8 @@ import type { AidtUiStageDraft } from "./types";
 import type { AidtSharedStage } from "./types";
 import { getAidtPrototypeGenerationReadiness, aidtVerificationConfirmation } from "./aidt-verification-loop";
 import { readAidtPrototypeReference } from "./aidt-prototype-reference";
-import { readAidtConfirmedBrainstormRounds } from "./aidt-brainstorm";
+import { readAidtConfirmedBrainstormRounds, type AidtConfirmedBrainstormRound } from "./aidt-brainstorm";
+import { AIDT_GUIDED_BRAINSTORM_METHOD } from "../aidt-brainstorm";
 import { AIDT_PROTOTYPE_TEXT_FIELDS, aidtPrototypeTextStorageKey, isAidtPrototypeTextConfirmed, aidtPrototypeOutputMatchesText } from "./aidt-prototype-text-state";
 import { isAidtCandidateRequest } from "../aidt-candidate-request";
 import { projectAidtPrototypeTextEntity, AidtPrototypeInputSelection as Selection } from "../aidt-prototype-text";
@@ -32,8 +33,16 @@ export function readAidtPrototypeInputSelection(draft: AidtUiStageDraft): AidtPr
   } catch { return null; }
 }
 
+export function canUseAidtRoundIdeaForPrototype(round: Pick<AidtConfirmedBrainstormRound, "method" | "selectedIds">, ideaId: string) {
+  return round.method !== AIDT_GUIDED_BRAINSTORM_METHOD || (round.selectedIds.length === 1 && round.selectedIds[0] === ideaId);
+}
+
 export function readAidtPrototypeIdeaRounds(stage: AidtSharedStage | undefined) {
-  return stage?.stageId === 4 ? readAidtConfirmedBrainstormRounds(stage.content.draft, stage.projectId).filter(round => !round.legacy) : [];
+  if (stage?.stageId !== 4) return [];
+  return readAidtConfirmedBrainstormRounds(stage.content.draft, stage.projectId)
+    .filter(round => !round.legacy)
+    .map(round => ({ ...round, ideas: round.ideas.filter(idea => canUseAidtRoundIdeaForPrototype(round, idea.id)) }))
+    .filter(round => round.ideas.length > 0);
 }
 
 export function aidtChosenPrototypeIdeas(stage: AidtSharedStage | undefined, brainstormId?: string) {
@@ -55,7 +64,7 @@ export function resolveAidtPrototypeInputIdeas(selection: AidtPrototypeInputSele
   if (selection.brainstormId) {
     const round = readAidtConfirmedBrainstormRounds(stage.content.draft, stage.projectId, { sessionId: selection.brainstormId, includeArchived: true })
       .find(value => value.stableId === selection.brainstormId && !value.legacy);
-    if (!round || !selection.ideaIds.every(id => round.ideas.some(idea => idea.id === id))) return [];
+    if (!round || !selection.ideaIds.every(id => canUseAidtRoundIdeaForPrototype(round, id) && round.ideas.some(idea => idea.id === id))) return [];
     return selection.ideaIds.flatMap(id => round.ideas.filter(idea => idea.id === id));
   }
   // Historical prototypes retain their exact previously pinned source. This

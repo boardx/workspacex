@@ -1,7 +1,9 @@
 import { readAidtStageIntake, readAidtWorkshopProgress, runAidtStageSave } from "./save-workflow";
 import { type AidtTimerAction } from "@repo/contracts/aidt-stages";
 import { transitionAidtTimer } from "./timer";
-import { AIDT_BRAINSTORM_PREFIX, AIDT_BRAINSTORM_SELECTION_FIELD, readAidtBrainstorm, readAidtBrainstormSelection, readAidtBrainstorms } from "@repo/contracts/aidt-brainstorm";
+import { AIDT_BRAINSTORM_PREFIX, AIDT_BRAINSTORM_SELECTION_FIELD, AIDT_CRAZY_EIGHTS_DURATION_MS,
+  aidtBrainstormRoundCompletionKey, aidtBrainstormRoundSelectionKey, readAidtBrainstorm,
+  readAidtBrainstormRoundCompletion, readAidtBrainstormSelection, readAidtBrainstorms } from "@repo/contracts/aidt-brainstorm";
 import { randomUUID } from "node:crypto";
 import { operations, SaveInput, isStageRequestTooLarge, isAidtConfirmedHmwSource, readIdeaHmwSource, type SaveStageInput, type SharedStageValue } from "@repo/contracts/aidt-stages";
 import { authorize } from "../identity/authorize";
@@ -11,12 +13,50 @@ import type { AidtStageRepository, StageActor, StageTransaction } from "./ports"
 import { aidtEntityThreadId, aidtSavedEntityTitle, isAidtPrototypeEntityArchived } from "./entity-thread";
 import type { PermissionDecision } from "../../domain/identity/permission-decision";
 import { readAidtDefinitionEvidenceRevision } from "@repo/contracts/aidt-workshop/aidt-definition";
+import { confirmAidtBrainstormCompletion, readAidtBrainstormSelectionForSession, validateAidtGuidedBrainstormTransition } from "@repo/contracts/aidt-workshop/aidt-brainstorm";
 function unwrap<T>(value:Guarded<T>,decision:PermissionDecision):T { const out=discloseDecided(value,decision); if(!isDisclosed(out)) throw new AidtStageError("AIDT_STAGE_NOT_FOUND"); return out.payload; }
 /** Stable key for normalized contract values; key order cannot break retry identity. */
 export function stageRequestKey(value:unknown):string {
   if(Array.isArray(value)) return `[${value.map(stageRequestKey).join(",")}]`;
   if(value!==null && typeof value==="object") return `{${Object.entries(value).filter(([,v])=>v!==undefined).sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>`${JSON.stringify(k)}:${stageRequestKey(v)}`).join(",")}}`;
   return JSON.stringify(value);
+}
+
+function guidedSessionsChanged(input: SaveStageInput, current: SharedStageValue | null) {
+  if (input.stageId !== 4) return [];
+  const { fields } = input.content.draft;
+  const prior = current?.content.draft.fields ?? {};
+  const selected = readAidtBrainstormSelection(input.content.draft)?.session.id;
+  return readAidtBrainstorms(fields).filter(session => session.guided && (
+    fields[AIDT_BRAINSTORM_PREFIX + session.id] !== prior[AIDT_BRAINSTORM_PREFIX + session.id]
+    || fields[aidtBrainstormRoundSelectionKey(session.id)] !== prior[aidtBrainstormRoundSelectionKey(session.id)]
+    || fields[aidtBrainstormRoundCompletionKey(session.id)] !== prior[aidtBrainstormRoundCompletionKey(session.id)]
+    || (selected === session.id && fields[AIDT_BRAINSTORM_SELECTION_FIELD] !== prior[AIDT_BRAINSTORM_SELECTION_FIELD])
+  ));
+}
+
+function validateGuidedRoundRecords(input: SaveStageInput, current: SharedStageValue | null, id: string) {
+  const next = input.content.draft;
+  const prior = current?.content.draft;
+  const previous = prior && readAidtBrainstorm(prior.fields, id);
+  const selectionKey = aidtBrainstormRoundSelectionKey(id);
+  const completionKey = aidtBrainstormRoundCompletionKey(id);
+  const selected = readAidtBrainstormSelectionForSession(next, id);
+  const global = readAidtBrainstormSelection(next);
+  const selectionChanged = next.fields[selectionKey] !== prior?.fields[selectionKey];
+  if (selectionChanged && (!selected || previous?.archived || previous?.guided?.phase !== "selecting")) {
+    throw new AidtStageError("AIDT_STAGE_INVALID");
+  }
+  if (global?.session.id === id && (!selected || global.selectedIds[0] !== selected.selectedIds[0])) {
+    throw new AidtStageError("AIDT_STAGE_INVALID");
+  }
+  if (next.fields[completionKey] === prior?.fields[completionKey]) return;
+  const saved = readAidtBrainstormRoundCompletion(next.fields, id);
+  const confirmed = prior && !selectionChanged && saved
+    ? confirmAidtBrainstormCompletion(prior, id, saved.sheets.map(sheet => sheet.id), input.projectId) : null;
+  if (!saved || !confirmed || confirmed === prior || confirmed.fields[completionKey] !== next.fields[completionKey]) {
+    throw new AidtStageError("AIDT_STAGE_INVALID");
+  }
 }
 export class AidtStagesService {
   constructor(private readonly repo:AidtStageRepository,private readonly enabled:()=>boolean=()=>false) {}
@@ -61,9 +101,18 @@ export class AidtStagesService {
           throw new AidtStageError("AIDT_STAGE_SOURCE_STALE");
         }
       }
+      if (stageId === 4) {
+        const session = readAidtBrainstorm(stage.content.draft.fields, entityId);
+        if (!session?.guided) throw new AidtStageError("AIDT_STAGE_NOT_FOUND");
+        const source = sources[3];
+        if (!source || !isAidtConfirmedHmwSource(source, session.source)
+          || stage.sourceStageRevisions.some(ref => ref.revision !== sources[ref.stageId]?.revision)) {
+          throw new AidtStageError("AIDT_STAGE_SOURCE_STALE");
+        }
+      }
       if (!tx.intakeTurns) throw new AidtStageError("AIDT_STAGE_UNAVAILABLE");
       const threadId = aidtEntityThreadId(actor, stageId, entityId, "stage");
-      const turns = unwrap(tx.intakeTurns(threadId, stageId, entityId), decision);
+      const turns = unwrap(tx.intakeTurns(threadId, stageId, entityId, stageId === 4 ? stage.revision : undefined), decision);
       return readAidtStageIntake(stage, entityId, turns, sources[2]);
     });
   }
@@ -81,6 +130,12 @@ export class AidtStagesService {
       if (command && !canControl) throw new AidtStageError("AIDT_STAGE_READONLY");
       if (!tx.timer || !tx.saveTimer) throw new AidtStageError("AIDT_STAGE_UNAVAILABLE");
       const { timer, nowMs } = await tx.timer(stageId, entityId);
+      const guided = stageId === 4 && saved && readAidtBrainstorm(saved.content.draft.fields, entityId)?.guided;
+      if (guided && command?.action === "start"
+        && (guided.phase !== "sketching" || command.durationMs !== AIDT_CRAZY_EIGHTS_DURATION_MS)) {
+        throw new AidtStageError("AIDT_STAGE_INVALID");
+      }
+      if (guided && command?.action === "add") throw new AidtStageError("AIDT_STAGE_INVALID");
       const next = command ? transitionAidtTimer(timer, command, nowMs) : timer;
       if (next !== timer) await tx.saveTimer(stageId, entityId, next);
       return { timer: next, nowMs, canControl };
@@ -171,7 +226,8 @@ export class AidtStagesService {
         return current;
       },
       validatePrerequisites: async current => {
-        if (!ordered) return;
+        const guided = guidedSessionsChanged(input, current);
+        if (!ordered && !guided.length) return;
         const candidateReport = report && writesReport(current) ? report : undefined;
         const target = candidateReport ? 7 : input.stageId;
         if (target === 1) return;
@@ -197,6 +253,10 @@ export class AidtStagesService {
             if (source && stageRequestKey(source.content.draft) === stageRequestKey(stage.content.draft)
               && stageRequestKey(source.sourceStageRevisions) === stageRequestKey(stage.sourceStageRevisions)) continue;
           }
+          throw new AidtStageError("AIDT_STAGE_SOURCE_STALE");
+        }
+        const definition = stages[3];
+        if (guided.some(session => !definition || !isAidtConfirmedHmwSource(definition, session.source))) {
           throw new AidtStageError("AIDT_STAGE_SOURCE_STALE");
         }
       },
@@ -233,6 +293,12 @@ export class AidtStagesService {
             } else {
               const definition = await getDefinition(session.source.revision);
               if (!isAidtConfirmedHmwSource(definition, session.source)) throw new AidtStageError("AIDT_STAGE_INVALID");
+            }
+            if (session.guided) {
+              if (!validateAidtGuidedBrainstormTransition(current?.content.draft, input.content.draft, session)) throw new AidtStageError("AIDT_STAGE_INVALID");
+              if (existing?.guided?.phase === "sketching" && session.guided.phase === "sharing"
+                && !(await tx.timer?.(4, session.id))?.timer) throw new AidtStageError("AIDT_STAGE_INVALID");
+              validateGuidedRoundRecords(input, current, session.id);
             }
           }
           const ideaIds = new Set(ideas.map(idea => idea.id));

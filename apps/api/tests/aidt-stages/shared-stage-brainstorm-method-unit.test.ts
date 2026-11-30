@@ -1,11 +1,12 @@
 import { expect, it } from "vitest";
-import { AIDT_BRAINSTORM_METHOD_GUIDES, AIDT_BRAINSTORM_METHODS, AidtBrainstorm, type AidtBrainstormMethod } from "@repo/contracts/aidt-brainstorm";
+import { AIDT_BRAINSTORM_METHOD_GUIDES, AIDT_BRAINSTORM_METHODS, AIDT_GUIDED_BRAINSTORM_METHOD, AidtBrainstorm, type AidtBrainstormMethod } from "@repo/contracts/aidt-brainstorm";
 import { AIDT_CONTEXT_LIMITS, aidtContextCanonicalJson, type AidtContextSelector } from "@repo/contracts/aidt-run-context";
 import { SharedStage, type SharedStageValue } from "@repo/contracts/aidt-stages";
 import { aidtSavedEntityContext } from "../../src/application/aidt-stages/entity-thread";
 import { prepareAidtContext } from "../../src/application/aidt-run-context/prepare";
 
-const methods = Object.keys(AIDT_BRAINSTORM_METHODS) as AidtBrainstormMethod[];
+const methods = (Object.keys(AIDT_BRAINSTORM_METHODS) as AidtBrainstormMethod[])
+  .filter(method => method !== AIDT_GUIDED_BRAINSTORM_METHOD);
 const id = "brainstorm-selected";
 const source = { id: "hmw-frozen", revision: 4, text: "我们如何帮助赶课的学生理解等待信息？" };
 const focus = { skillId: "skill-ideate", skillVersionId: "skill-v1", skillStableName: "aidt-ideate", title: "创意发散" };

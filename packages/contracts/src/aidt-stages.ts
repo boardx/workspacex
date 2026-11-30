@@ -111,6 +111,7 @@ export const AidtIntakeFieldId = z.enum([
   "people", "scene", "initial", "whyWorthStudying", "sourceDetails",
   "participant", "goal", "original", "quote", "context",
   "priorBelief", "observation", "personaName", "personaSituation", "personaBehavior", "personaNeed", "hmwText",
+  "sketchIdea", "scamperIdea",
 ]);
 export type AidtIntakeFieldId = z.infer<typeof AidtIntakeFieldId>;
 export const AidtIntakeState = z.object({
@@ -120,7 +121,7 @@ export const AidtIntakeState = z.object({
 }).strict();
 export type AidtIntakeState = z.infer<typeof AidtIntakeState>;
 const guidedEntityLocation = location.extend({ stageId: z.union([z.literal(1), z.literal(2)]), entityId: AidtEntityId }).strict();
-const intakeLocation = guidedEntityLocation.extend({ stageId: guidedEntityLocation.shape.stageId.or(z.literal(3)) });
+const intakeLocation = guidedEntityLocation.extend({ stageId: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]) });
 export type AidtIntakeStageId = z.infer<typeof intakeLocation>["stageId"];
 const entityLocation = location.extend({ entityId: AidtEntityId, purpose: z.enum(["stage", "report"]) }).strict()
   .refine(value => value.purpose !== "report" || value.stageId === 6);

@@ -1,6 +1,8 @@
 import { expect, it } from "vitest";
+import { AIDT_GUIDED_BRAINSTORM_METHOD, AIDT_SCAMPER_DIMENSIONS } from "@repo/contracts/aidt-brainstorm";
 import type { SharedStageValue } from "@repo/contracts/aidt-stages";
 import { entityLineage, problemReference } from "../../src/application/aidt-run-context/entity-lineage";
+import { aidtSavedEntityContext } from "../../src/application/aidt-stages/entity-thread";
 
 const make=(stageId:number,revision:number,fields:Record<string,string>):SharedStageValue=>({
   projectId:"project", stageId, revision, content:{schemaVersion:1,draft:{fields,ideas:[],selectedIdeaId:""}},
@@ -56,4 +58,20 @@ it("follows both a brainstorm and its candidate to the same exact authorized HMW
   }
   delete stage.content.draft.fields[`ideaBrainstorm:${session}`];
   expect(await entityLineage(stage, candidate, async () => { throw new Error("Unexpected fallback"); })).toEqual([]);
+});
+
+it("passes the current guided action and only its own seed to the Step 4 Skill", () => {
+  const id = "brainstorm-current";
+  const seed = { id: `${id}-seed`, title: "纸卡", description: "用纸卡比较口味。" };
+  const stage = make(4, 7, { [`ideaBrainstorm:${id}`]: json({ id, count: 8, method: AIDT_GUIDED_BRAINSTORM_METHOD,
+    source: { id: "hmw", revision: 4, text: "如何比较口味？" }, candidates: [seed.id],
+    guided: { phase: "scamper", seedIdeaId: seed.id, dimension: "C", variants: [] },
+  }) });
+  stage.content.draft.ideas.push(seed, { id: "brainstorm-other-seed", title: "其他轮次的点子", description: "不属于当前活动。" });
+
+  const context = aidtSavedEntityContext(stage, id);
+  expect(context).toMatchObject({ brainstorm: { activity: { methodKey: AIDT_GUIDED_BRAINSTORM_METHOD,
+    guided: { phase: "scamper", dimension: { id: "C", ...AIDT_SCAMPER_DIMENSIONS.C }, seed },
+  } }, existingCandidateTitles: [seed.title] });
+  expect(json(context)).not.toContain("其他轮次的点子");
 });

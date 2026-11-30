@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   AIDT_BRAINSTORM_METHOD_GUIDES, AIDT_BRAINSTORM_METHOD_REGISTRY, AIDT_BRAINSTORM_METHODS,
+  AIDT_GUIDED_BRAINSTORM_METHOD, AIDT_GUIDED_BRAINSTORM_MIN_CANDIDATES, AIDT_SCAMPER_DIMENSIONS,
   AidtBrainstorm, readAidtBrainstorm, type AidtBrainstormMethod,
 } from "../src/aidt-brainstorm";
 
@@ -9,19 +10,36 @@ const source = { id: "hmw-original", revision: 4, text: "我们如何帮助午�
 const row = (method: AidtBrainstormMethod, count = 5) => ({ id: "brainstorm-one", source, method, count, candidates: [] });
 
 describe("one brainstorming method registry feeds labels, guide and persisted validation", () => {
-  it("covers exactly the six requested stable keys, each with a distinct strategy and student first prompt", () => {
-    expect(Object.keys(AIDT_BRAINSTORM_METHOD_REGISTRY)).toEqual(methods);
-    expect(Object.keys(AIDT_BRAINSTORM_METHODS)).toEqual(methods);
-    expect(Object.keys(AIDT_BRAINSTORM_METHOD_GUIDES)).toEqual(methods);
-    expect(new Set(methods.map(key => AIDT_BRAINSTORM_METHOD_GUIDES[key].description)).size).toBe(methods.length);
-    expect(new Set(methods.map(key => AIDT_BRAINSTORM_METHOD_GUIDES[key].startPrompt)).size).toBe(methods.length);
-    for (const method of methods) {
+  it("shares the guided method and six legacy keys across labels and teaching prompts", () => {
+    const available: AidtBrainstormMethod[] = [AIDT_GUIDED_BRAINSTORM_METHOD, ...methods];
+    expect(Object.keys(AIDT_BRAINSTORM_METHOD_REGISTRY)).toEqual(available);
+    expect(Object.keys(AIDT_BRAINSTORM_METHODS)).toEqual(available);
+    expect(Object.keys(AIDT_BRAINSTORM_METHOD_GUIDES)).toEqual(available);
+    expect(new Set(available.map(key => AIDT_BRAINSTORM_METHOD_GUIDES[key].description)).size).toBe(available.length);
+    expect(new Set(available.map(key => AIDT_BRAINSTORM_METHOD_GUIDES[key].startPrompt)).size).toBe(available.length);
+    for (const method of available) {
       const entry = AIDT_BRAINSTORM_METHOD_REGISTRY[method];
       expect(AIDT_BRAINSTORM_METHODS[method]).toBe(entry.label);
       expect(AIDT_BRAINSTORM_METHOD_GUIDES[method]).toMatchObject({ description: entry.description, startPrompt: entry.startPrompt });
       expect(entry.description.length).toBeGreaterThan(20);
       expect(entry.startPrompt.length).toBeGreaterThan(15);
     }
+  });
+  it("requires guided state and binds each variant to a real sketch and stable SCAMPER dimension", () => {
+    const minimum = AIDT_GUIDED_BRAINSTORM_MIN_CANDIDATES;
+    const base = row(AIDT_GUIDED_BRAINSTORM_METHOD, minimum);
+    const sketching = { ...base, guided: { phase: "sketching", variants: [] } };
+    expect(Object.keys(AIDT_SCAMPER_DIMENSIONS)).toEqual(["S", "C", "A", "M", "P", "E", "R"]);
+    expect(AidtBrainstorm.parse(sketching)).toEqual(sketching);
+    expect(AidtBrainstorm.safeParse(base).success).toBe(false);
+    expect(AidtBrainstorm.safeParse({ ...sketching, count: minimum - 1 }).success).toBe(false);
+    expect(AidtBrainstorm.safeParse({ ...sketching, method: "free" }).success).toBe(false);
+    const selected = { ...base, candidates: ["sketch", "variant"], guided: {
+      phase: "selecting", seedIdeaId: "sketch", dimension: "C", variants: [{ ideaId: "variant", dimension: "C" }],
+    } };
+    expect(AidtBrainstorm.parse(selected)).toEqual(selected);
+    expect(AidtBrainstorm.safeParse({ ...selected, guided: { ...selected.guided, seedIdeaId: "variant" } }).success).toBe(false);
+    expect(AidtBrainstorm.safeParse({ ...selected, guided: { ...selected.guided, variants: [] } }).success).toBe(false);
   });
   it.each(methods)("reads an explicit %s saved scene without changing its frozen HMW or choice", method => {
     const original = row(method);
