@@ -1,0 +1,3 @@
+# S200 AI Transformation Assessment
+
+The original contract is archived at `f10f2299e990ac9c4464a8534542cb67a8873a51:requirements/work-stack-v1/skills/S200-ai-transformation-assessment.md`. Version 0.1.0 is an original synthetic development candidate. It inventories four types of workstream evidence for human review: a baseline, accountability, evaluation and rollback. Absent, adverse and conflicting observations have distinct outputs. Evidence references come from the supplied synthetic fixture. The result conveys evidence readiness and does not authorize rollout or model access. Source authorization and independent qualification remain pending.
