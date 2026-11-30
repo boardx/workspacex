@@ -4,7 +4,7 @@ import { expect, it, vi } from "vitest";
 import { BoundDecisionScreenOutput } from "@repo/contracts/decision-screen-candidate";
 import { W009RiskPreparationOutput } from "@repo/contracts/w009-risk-preparation";
 import { executeScript } from "../../../skill-sandbox/src/execute-script";
-import { decisionScreenTrialScript, prepareDecisionScreenTrial } from "../../src/application/skill/prepare-decision-screen-trial";
+import { decisionScreenTrialScript, prepareDecisionScreenTrial, readCurrentDecisionScreenDraft } from "../../src/application/skill/prepare-decision-screen-trial";
 import { prepareW009RiskTrial, w009RiskTrialScript } from "../../src/application/skill/prepare-w009-risk-trial";
 import { readCurrentW009RiskPreparation } from "../../src/application/skill/read-w009-risk-preparation";
 import type { TrialRunRow } from "../../src/application/skill/trial-run-async-ports";
@@ -112,7 +112,7 @@ async function fixture() {
     saved.set(next.artifacts[0]!.objectKey, bytes);
     return { trialRunId: next.id, versionId: next.versionId, expectedSha256: sha256(bytes) };
   }
-  return { deps, draft, locator: saveDraft(rawDraft), saveDraft, readCurrentBytes };
+  return { deps, draft, locator: saveDraft(rawDraft), saveDraft, readCurrentBytes, budgetDraft, budgetReceipt, budgetRow, rows, saved };
 }
 
 it("reads current exact budget-bound W009 draft while keeping every risk unknown", async () => {
@@ -204,4 +204,26 @@ it("adds exact pending risk preparation only to the requester's private decision
 
   readCurrentBytes.mockRejectedValueOnce(new ProjectSourceVersionStale());
   expect(await service.decisionFraming(chatActor, request, true)).toEqual({ status: "unavailable" });
+});
+
+it("refuses rehashed S012 survivor, budget and claim substitutions before W009 composition", async () => {
+  const { deps, budgetDraft, budgetReceipt, budgetRow, rows, saved, readCurrentBytes } = await fixture();
+  expect(await readCurrentDecisionScreenDraft(deps, actor, budgetReceipt)).toMatchObject({ status: "read" });
+  const artifact = budgetRow.artifacts[0]!;
+  for (const forged of [
+    { ...budgetDraft, budget: { ...budgetDraft.budget, maxMinorUnits: 201 } },
+    { ...budgetDraft, survivors: [budgetDraft.survivors[0], { ...budgetDraft.survivors[1], optionId: "excluded" }] },
+    { ...budgetDraft, screenedOut: budgetDraft.screenedOut.map(option => ({ ...option, claimRef: "wrong-source" })) },
+  ]) {
+    const bytes = Buffer.from(JSON.stringify(forged));
+    rows[0] = { ...budgetRow, artifacts: [{ ...artifact, sizeBytes: bytes.length }] };
+    saved.set(artifact.objectKey, bytes);
+    expect(await readCurrentDecisionScreenDraft(deps, actor, { ...budgetReceipt, expectedSha256: sha256(bytes) }))
+      .toBeNull();
+  }
+
+  deps.objects.get.mockClear();
+  readCurrentBytes.mockRejectedValueOnce(new Error("revoked"));
+  expect(await readCurrentDecisionScreenDraft(deps, actor, budgetReceipt)).toBeNull();
+  expect(deps.objects.get).not.toHaveBeenCalled();
 });

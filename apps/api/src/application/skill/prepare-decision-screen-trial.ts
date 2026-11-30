@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { BoundDecisionScreenOutput, DecisionScreenDraftReadInput, BoundDecisionScreenInput, DecisionScreenSourceTrialRequest, SyntheticDecisionScreenInput } from "@repo/contracts/decision-screen-candidate";
 import type { z } from "zod";
 import type { OrgId } from "../../domain/org-id";
@@ -65,27 +66,60 @@ export async function readCurrentDecisionScreenDraft(deps: {
   objects: Pick<import("../artifact/ports").ObjectStore, "get">;
 }, actor: { orgId: OrgId; userId: string; projectId: string }, input: z.infer<typeof DecisionScreenDraftReadInput>) {
   const row = await deps.store.findForActor({ orgId: actor.orgId, actorId: actor.userId, id: input.trialRunId });
-  if (row?.status !== "succeeded" || row.versionId !== input.versionId || row.artifacts.length !== 1) return null;
-  const [skill] = await deps.runs.readPinnedSkills(actor.orgId, [row.versionId]);
-  if (!skill || !isExactDecisionScreenSourceCandidate(skill)) return null;
+  if (row?.status !== "succeeded" || row.id !== input.trialRunId || row.actorId !== actor.userId ||
+      row.versionId !== input.versionId || row.artifacts.length !== 1) return null;
+  const [skill, ...extra] = await deps.runs.readPinnedSkills(actor.orgId, [row.versionId]);
+  if (!skill || extra.length || skill.versionId !== row.versionId || !isExactDecisionScreenSourceCandidate(skill)) return null;
 
   const request = DecisionScreenSourceTrialRequest.safeParse(parseJson(row.sampleInput));
   if (!request.success || request.data.projectId !== actor.projectId) return null;
   const artifact = row.artifacts[0]!;
   const name = "budget-screen-draft.json";
-  if (artifact.name !== name || artifact.objectKey !== `skill-trial-runs/${row.id}/${name}`) return null;
+  if (artifact.name !== name || artifact.objectKey !== `skill-trial-runs/${row.id}/${name}` ||
+      artifact.sizeBytes < 1 || artifact.sizeBytes > 262144) return null;
+  const prepared = await prepareDecisionScreenTrial(deps.sources, actor, row.sampleInput);
+  if (!prepared) return null;
   const bytes = await deps.objects.get(artifact.objectKey);
   if (!bytes || bytes.length !== artifact.sizeBytes || bytes.length > 262144 ||
       createHash("sha256").update(bytes).digest("hex") !== input.expectedSha256) return null;
 
   const draft = BoundDecisionScreenOutput.safeParse(parseJson(Buffer.from(bytes).toString("utf8")));
   if (!draft.success) return null;
-  const prepared = await prepareDecisionScreenTrial(deps.sources, actor, row.sampleInput);
-  if (!prepared || draft.data.source.projectId !== actor.projectId ||
+  if (draft.data.source.projectId !== actor.projectId ||
       draft.data.source.artifactId !== prepared.source.artifactId ||
       draft.data.source.versionId !== prepared.source.versionId ||
-      draft.data.source.sha256 !== prepared.source.sha256) return null;
+      draft.data.source.sha256 !== prepared.source.sha256 ||
+      !matchesBudgetScreen(prepared, draft.data)) return null;
   return { status: "read" as const, receipt: { trialRunId: row.id, versionId: row.versionId, sha256: input.expectedSha256 }, draft: draft.data };
+}
+
+function matchesBudgetScreen(
+  input: z.infer<typeof BoundDecisionScreenInput>, draft: z.infer<typeof BoundDecisionScreenOutput>,
+): boolean {
+  const { budget } = input;
+  const survivors: typeof draft.survivors = [];
+  const screenedOut: typeof draft.screenedOut = [];
+  const openQuestions: string[] = [];
+  for (const { optionId, estimate } of input.options) {
+    if (!estimate || estimate.currency !== budget.currency) {
+      survivors.push({ optionId, constraintSatisfied: "unknown", claimRef: estimate?.claimRef ?? null });
+      openQuestions.push(`Provide a ${budget.currency} cost estimate for ${optionId}.`);
+    } else if (estimate.minorUnits > budget.maxMinorUnits) {
+      screenedOut.push({ optionId, reason: "violates-constraint", constraintId: budget.constraintId,
+        claimRef: estimate.claimRef, minorUnits: estimate.minorUnits });
+    } else {
+      survivors.push({ optionId, constraintSatisfied: true, claimRef: estimate.claimRef });
+    }
+  }
+  if (!survivors.some(option => option.optionId === input.baselineOptionId)) {
+    openQuestions.push("Provide a baseline that satisfies the budget constraint.");
+  }
+  if (survivors.length < 2 || survivors.length > 3) {
+    openQuestions.push("Frame a comparison of two or three surviving options with the baseline.");
+  }
+  return draft.status === (openQuestions.length ? "needs-framing" : "provisional-pending-risk") &&
+    isDeepStrictEqual(draft.budget, budget) && isDeepStrictEqual(draft.survivors, survivors) &&
+    isDeepStrictEqual(draft.screenedOut, screenedOut) && isDeepStrictEqual(draft.openQuestions, openQuestions);
 }
 
 function parseJson(text: string): unknown {
