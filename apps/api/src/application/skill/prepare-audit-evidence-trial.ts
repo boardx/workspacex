@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { BoundModelAuditOutput, BoundReconciliationOutput } from "@repo/contracts/audit-checks-candidate";
-import { AuditEvidenceInput, AuditEvidenceRequest, AuditEvidenceWithDocumentInput, AuditEvidenceWithDocumentRequest } from "@repo/contracts/audit-evidence-candidate";
+import { AuditEvidenceInput, AuditEvidenceRequest, AuditEvidenceWithDocumentInput, AuditEvidenceWithDocumentRequest, AuditEvidenceWithFinanceInput, AuditEvidenceWithFinanceRequest } from "@repo/contracts/audit-evidence-candidate";
+import { FinanceLedgerOutput } from "@repo/contracts/data-validation-finance";
 import type { z } from "zod";
 import type { OrgId } from "../../domain/org-id";
 import { workSkillSourceContentDigest } from "../../domain/skill/work-skill-content-digest";
@@ -8,12 +9,15 @@ import type { AgentRunStore, PinnedSkillContent } from "../agent-run/ports";
 import type { ObjectStore } from "../artifact/ports";
 import type { CurrentProjectSourceBytes } from "../work-content/project-source-reader";
 import { isExactAuditChecksSourceCandidate, readAuditChecksInput } from "./prepare-audit-checks-trial";
+import { isExactFinanceLedgerCandidate, prepareFinanceLedgerTrial } from "./prepare-data-validation-finance-trial";
 import { readCurrentDocumentReviewDraft } from "./prepare-document-review-trial";
 import type { SkillTrialRunStore } from "./trial-run-async-ports";
 
-const profileByDigest = new Map<string, "v1" | "v2">([
+type AuditEvidenceProfile = "v1" | "v2" | "v3";
+const profileByDigest = new Map<string, AuditEvidenceProfile>([
   ["8726aa9190de859096ab8c2f22d66ce73757891374a99ede53b785580c6f0ea3", "v1"],
   ["2185e146e3e6292a5f3a7081831ba2ed1fa5707643ca47a7282d87ae25e60fad", "v2"],
+  ["3a9e0ae3d6652b60df8cd8c891c5969ac50caf715d5888f754db8d3bade7a05d", "v3"],
 ]);
 
 export function auditEvidenceProfile(skill: PinnedSkillContent) {
@@ -25,7 +29,7 @@ export function auditEvidenceProfile(skill: PinnedSkillContent) {
   return profileByDigest.get(digest) ?? null;
 }
 
-type AuditEvidenceTrialInput = z.infer<typeof AuditEvidenceInput> | z.infer<typeof AuditEvidenceWithDocumentInput>;
+type AuditEvidenceTrialInput = z.infer<typeof AuditEvidenceInput> | z.infer<typeof AuditEvidenceWithDocumentInput> | z.infer<typeof AuditEvidenceWithFinanceInput>;
 
 export async function prepareAuditEvidenceTrial(
   deps: {
@@ -36,10 +40,13 @@ export async function prepareAuditEvidenceTrial(
   },
   actor: { orgId: OrgId; userId: string },
   sampleInput: string,
-  profile: "v1" | "v2",
+  profile: AuditEvidenceProfile,
 ): Promise<AuditEvidenceTrialInput | null> {
   try {
-    const schema = profile === "v2" ? AuditEvidenceWithDocumentRequest : AuditEvidenceRequest;
+    const schemas = {
+      v1: AuditEvidenceRequest, v2: AuditEvidenceWithDocumentRequest, v3: AuditEvidenceWithFinanceRequest,
+    };
+    const schema = schemas[profile];
     const request = schema.parse(JSON.parse(sampleInput));
     const { projectId, reconciliation, modelAudit } = request;
     const read = async (receipt: typeof reconciliation, stableName: "reconciliation" | "model-audit") => {
@@ -73,7 +80,27 @@ export async function prepareAuditEvidenceTrial(
       expectedSha256: documentReview.sha256,
     });
     if (!review) return null;
-    return AuditEvidenceWithDocumentInput.parse({ ...aggregate, documentReview, documentReviewDraft: review.draft });
+    const withReview = { ...aggregate, documentReview, documentReviewDraft: review.draft };
+    if (!("financeLedger" in request)) return AuditEvidenceWithDocumentInput.parse(withReview);
+
+    const financeLedger = request.financeLedger;
+    const financeRow = await deps.store.findForActor({ orgId: actor.orgId, actorId: actor.userId, id: financeLedger.trialRunId });
+    if (financeRow?.status !== "succeeded" || financeRow.versionId !== financeLedger.versionId || financeRow.artifacts.length !== 1) return null;
+    const [financeSkill] = await deps.runs.readPinnedSkills(actor.orgId, [financeRow.versionId]);
+    if (!financeSkill || !isExactFinanceLedgerCandidate(financeSkill)) return null;
+    const financeArtifact = financeRow.artifacts[0]!;
+    const financeName = "finance-ledger-draft.json";
+    if (financeArtifact.name !== financeName || financeArtifact.objectKey !== `skill-trial-runs/${financeRow.id}/${financeName}`) return null;
+    const financeBytes = await deps.objects.get(financeArtifact.objectKey);
+    if (!financeBytes || financeBytes.length !== financeArtifact.sizeBytes || financeBytes.length > 262144 ||
+        createHash("sha256").update(financeBytes).digest("hex") !== financeLedger.sha256) return null;
+    const financeLedgerDraft = FinanceLedgerOutput.parse(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(financeBytes)));
+    if (financeLedgerDraft.sources.projectId !== projectId) return null;
+    const preparedFinance = await prepareFinanceLedgerTrial(deps.sources, actor, financeRow.sampleInput);
+    if (!preparedFinance || JSON.stringify(preparedFinance.sources) !== JSON.stringify(financeLedgerDraft.sources) ||
+        preparedFinance.currency !== financeLedgerDraft.currency || preparedFinance.period !== financeLedgerDraft.period ||
+        preparedFinance.pbc.length !== financeLedgerDraft.snapshots.pbc || preparedFinance.ledger.length !== financeLedgerDraft.snapshots.ledger) return null;
+    return AuditEvidenceWithFinanceInput.parse({ ...withReview, financeLedger, financeLedgerDraft });
   } catch {
     return null;
   }
