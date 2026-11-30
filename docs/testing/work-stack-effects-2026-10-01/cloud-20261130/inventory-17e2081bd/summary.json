@@ -1,0 +1,18 @@
+{
+  "sourceSHA": "17e2081bdd39d0a67a7aeb83885bfda2d76e0695",
+  "denominator": 200,
+  "runtimeUnique": 135,
+  "runtimeFiles": 212,
+  "suitePresent": 32,
+  "entityStates": {
+    "MISSING_RUNTIME_PACKAGE": 65,
+    "COMPILES": 71,
+    "INVALID_MACHINE_SCHEMA": 64
+  },
+  "atLeastOneCompiles": 99,
+  "versionStates": {
+    "COMPILES": 140,
+    "INVALID_MACHINE_SCHEMA": 72
+  },
+  "quality": "BLOCKED: compilation is not subject execution or model quality evidence"
+}
