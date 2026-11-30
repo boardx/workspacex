@@ -1,0 +1,39 @@
+{
+  "subject": "0.2.0",
+  "output": {
+    "scope": "synthetic-connector-contract-draft",
+    "destinations": [
+      {
+        "name": "name",
+        "type": "text",
+        "evidenceRef": "destination-schema",
+        "required": true,
+        "source": {
+          "name": "title",
+          "type": "text",
+          "evidenceRef": "source-schema"
+        },
+        "sourceFieldName": "title",
+        "status": "documented"
+      },
+      {
+        "name": "tag",
+        "type": "text",
+        "evidenceRef": "destination-schema",
+        "required": false,
+        "source": null,
+        "sourceFieldName": null,
+        "status": "optional-unmapped"
+      }
+    ],
+    "status": "ready-for-review",
+    "humanReviewRequired": true,
+    "source": {
+      "versionId": "static-contract-version",
+      "sha256": "e0397ec57cfcdfa729b15c128183b606146c20916c04e87b74b4905bd142af41",
+      "projectId": "synthetic-connector-project",
+      "artifactId": "static-contract-artifact"
+    }
+  },
+  "sha256": "97e2fed604a6b02b1519a7bcef4ed624c40f731a44bd6d0fba43261fa54813cf"
+}

@@ -21,3 +21,14 @@ export const ConnectorDocumentationOutput = z.object({
   status: z.enum(["ready-for-review", "needs-resolution"]),
   humanReviewRequired: z.literal(true),
 }).strict();
+
+const sourceId = z.string().min(1).max(160);
+const sourceRef = z.object({ versionId: sourceId, sha256: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
+export const ConnectorDocumentationSourceRequest = z.object({
+  compatibility: z.literal("S184-project-connector-contract-v1"),
+  projectId: sourceId,
+  source: sourceRef,
+}).strict();
+const source = sourceRef.extend({ projectId: sourceId, artifactId: sourceId });
+export const BoundConnectorDocumentationInput = ConnectorDocumentationInput.extend({ source });
+export const BoundConnectorDocumentationOutput = ConnectorDocumentationOutput.extend({ source });

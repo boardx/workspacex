@@ -1,0 +1,34 @@
+TAP version 13
+# Subtest: documents exact types and leaves optional unmapped fields separate from defects
+ok 1 - documents exact types and leaves optional unmapped fields separate from defects
+  ---
+  duration_ms: 58.483608
+  type: 'test'
+  ...
+# Subtest: reports missing mappings, undeclared sources, unknown/incompatible type and missing evidence distinctly
+ok 2 - reports missing mappings, undeclared sources, unknown/incompatible type and missing evidence distinctly
+  ---
+  duration_ms: 45.16315
+  type: 'test'
+  ...
+# Subtest: rejects duplicate or undeclared destination mappings and duplicate declared fields
+ok 3 - rejects duplicate or undeclared destination mappings and duplicate declared fields
+  ---
+  duration_ms: 124.491994
+  type: 'test'
+  ...
+# Subtest: rejects actual connector configuration and network or credential fields
+ok 4 - rejects actual connector configuration and network or credential fields
+  ---
+  duration_ms: 1.191285
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 736.316625
