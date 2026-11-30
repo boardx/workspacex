@@ -50,3 +50,4 @@
 
 - [deployment-us.md](deployment-us.md) 说明 US 首次安装和发布接入。
 - [whiteboard-acceptance.md](whiteboard-acceptance.md) 说明白板 CI 入口及验收证据。
+[deployment-cn.md](deployment-cn.md) 集中索引中国环境发布、专用操作与历史记录。

@@ -24,6 +24,8 @@
 
 ## 全仓文档目录
 
+分类及处置的判据见[文档整理计划](document-organization.md)。
+
 从仓库根运行 `python3 scripts/document-catalog.py /tmp/workspacex-documents.html`，在浏览器打开生成的目录。每份 Git 跟踪的文档各有一个条目，可按类别筛选、按仓库路径搜索，并打开本地原件。
 
 目录纳入 Markdown、纯文本、HTML、PDF、Office 文档、CSV 和许可证等。截图、运行日志、源码及结构化配置由对应说明或证据入口引用。现行模块说明从上方模块入口进入，阶段契约、测试夹具和证据保留原路径以供流程读取。
