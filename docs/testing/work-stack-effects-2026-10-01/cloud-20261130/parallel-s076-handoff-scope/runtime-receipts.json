@@ -1,0 +1,147 @@
+{
+  "stableId": "S076",
+  "version": "1.1.0",
+  "packDigest": "e9f64f4ec70d02c5df7a55b58ba43e2ca594b881fc00a025a07f02fd19c507a4",
+  "versionDigest": "4d29e1287c6b63e11a73dae4a948585dc8ad6ce1a4af958c8250f603c68f3f31",
+  "independentReview": false,
+  "formalGateDecision": null,
+  "receipts": [
+    {
+      "case": "must-missing",
+      "exitCode": 0,
+      "output": {
+        "mode": "synthetic-draft-scope-check",
+        "prototypeVersionId": "synthetic-prototype-v2",
+        "workItemDrafts": [
+          {
+            "draftId": "D1",
+            "kind": "vertical-slice",
+            "title": "Existing trace",
+            "criterionIds": [
+              "C1"
+            ],
+            "requirementIds": [
+              "R1"
+            ],
+            "screenIndexes": [
+              0
+            ],
+            "nodeIds": [
+              "N1"
+            ]
+          }
+        ],
+        "uncoveredRequirements": [
+          "R2",
+          "R3"
+        ],
+        "uncoveredMust": [
+          "R2"
+        ],
+        "uncoveredOther": [
+          "R3"
+        ],
+        "scopeState": "blocked",
+        "untracedElements": [
+          {
+            "screenIndex": 0,
+            "nodeId": "N2"
+          }
+        ],
+        "gapsAcceptedBy": null
+      }
+    },
+    {
+      "case": "optional-missing",
+      "exitCode": 0,
+      "output": {
+        "mode": "synthetic-draft-scope-check",
+        "prototypeVersionId": "synthetic-prototype-v2",
+        "workItemDrafts": [
+          {
+            "draftId": "D1",
+            "kind": "vertical-slice",
+            "title": "Existing trace",
+            "criterionIds": [
+              "C1"
+            ],
+            "requirementIds": [
+              "R1"
+            ],
+            "screenIndexes": [
+              0
+            ],
+            "nodeIds": [
+              "N1"
+            ]
+          }
+        ],
+        "uncoveredRequirements": [
+          "R2",
+          "R3"
+        ],
+        "uncoveredMust": [],
+        "uncoveredOther": [
+          "R2",
+          "R3"
+        ],
+        "scopeState": "with-gaps",
+        "untracedElements": [
+          {
+            "screenIndex": 0,
+            "nodeId": "N2"
+          }
+        ],
+        "gapsAcceptedBy": null
+      }
+    },
+    {
+      "case": "clear",
+      "exitCode": 0,
+      "output": {
+        "mode": "synthetic-draft-scope-check",
+        "prototypeVersionId": "synthetic-prototype-v2",
+        "workItemDrafts": [
+          {
+            "draftId": "D1",
+            "kind": "vertical-slice",
+            "title": "Existing trace",
+            "criterionIds": [
+              "C1"
+            ],
+            "requirementIds": [
+              "R1"
+            ],
+            "screenIndexes": [
+              0
+            ],
+            "nodeIds": [
+              "N1"
+            ]
+          }
+        ],
+        "uncoveredRequirements": [],
+        "uncoveredMust": [],
+        "uncoveredOther": [],
+        "scopeState": "clear",
+        "untracedElements": [],
+        "gapsAcceptedBy": null
+      }
+    },
+    {
+      "case": "outside-requirement",
+      "exitCode": 1,
+      "reason": "INPUT_INVALID"
+    },
+    {
+      "case": "duplicate-priority",
+      "exitCode": 1,
+      "reason": "INPUT_INVALID"
+    },
+    {
+      "case": "forged-draft-reference",
+      "exitCode": 1,
+      "reason": "OUTPUT_INVARIANT_VIOLATION"
+    }
+  ]
+}
