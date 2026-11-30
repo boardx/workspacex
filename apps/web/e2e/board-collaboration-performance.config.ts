@@ -1,4 +1,9 @@
+import {execFileSync} from 'node:child_process';
 import base from './board-performance-acceptance.config';
+
+// Set in the runner before either production server starts. Worker processes
+// inherit this value, even if the local branch moves while Next is compiling.
+process.env.BOARD_COLLABORATION_BUILD_SHA ??= execFileSync('git', ['rev-parse', 'HEAD'], {encoding: 'utf8'}).trim();
 
 export default {
   ...base,

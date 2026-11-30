@@ -28,6 +28,17 @@ const selectedIds = Array.from({length: 10}, (_, i) => `local-${i}`);
 const remoteIds = Array.from({length: peers}, (_, i) => `remote-${i}`);
 const percentile95 = (samples: number[]) => !samples.length ? null : [...samples].sort((a, b) => a - b)[Math.ceil(.95 * samples.length) - 1];
 const rounded = (value: number) => Math.round(value * 100) / 100;
+const runtimePaths = ['pnpm-lock.yaml', 'apps/api/package.json', 'apps/api/src', 'apps/web/app', 'apps/web/components',
+  'apps/web/lib', 'packages/whiteboard-core/src', 'packages/contracts/src'].map(path => `:(top)${path}`);
+
+function verifySourceCommit() {
+  const revision = process.env.BOARD_COLLABORATION_BUILD_SHA ?? execFileSync('git', ['rev-parse', 'HEAD'], {encoding: 'utf8'}).trim();
+  expect(revision).toMatch(/^[a-f0-9]{40}$/);
+  execFileSync('git', ['diff', '--quiet', revision, '--', ...runtimePaths]);
+  expect(execFileSync('git', ['ls-files', '--others', '--exclude-standard', '--', ...runtimePaths],
+    {encoding: 'utf8'}).trim()).toBe('');
+  return revision;
+}
 
 type Ack = {seq: number; ms: number};
 type Peer = {socket: WebSocket; updates: string[]; receipts: Ack[]; failures: string[]; pending: Map<string, number>; queuedMs: number[]};
@@ -187,7 +198,7 @@ for (const scenario of scenarios) test(`Board collaboration performance: ${scena
   test.setTimeout(20 * 60_000);
   expect(Number.isInteger(trials) && trials > 0).toBe(true);
   expect([20, 1000]).toContain(boardObjects);
-  const sourceCommit = execFileSync('git', ['rev-parse', 'HEAD'], {encoding: 'utf8'}).trim();
+  const sourceCommit = verifySourceCommit();
   const owner = await loginBoardSoakActor(page, {...fixture, role: 'owner'}, 120_000);
   const state = await page.context().storageState();
   const identities: SoakIdentity[] = await seedBoardSoakIdentities(peers + 1);
@@ -333,6 +344,7 @@ for (const scenario of scenarios) test(`Board collaboration performance: ${scena
           durationMs, peers, editsPerPeer, senderWindow, boardObjects, records};
         const reportPath = process.env.BOARD_COLLABORATION_REPORT
           ? `${process.env.BOARD_COLLABORATION_REPORT}.${scenario}.json` : info.outputPath('collaboration-performance.json');
+        expect(verifySourceCommit()).toBe(sourceCommit);
         await writeFile(reportPath, JSON.stringify(report, null, 2));
       } catch (error) {
         const frames = await observer.evaluate(() => window.__boardPerformance?.frames ?? null).catch(() => null);

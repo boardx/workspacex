@@ -121,10 +121,13 @@ describe('safe validator failure diagnostics without changing admission or publi
     expect(JSON.stringify(logs.mock.calls)).not.toMatch(/PRIVATE_DOCUMENT_SECRET|private-object|workerData|snapshot/);
   });
   it('keeps valid results and malformed-message rejection free of false unavailable diagnostics', async () => {
-    const valid = run(); await startedWorker(); fake.instances[0]!.emit('message', { result: new Uint8Array([0, 0]) });
+    const prime = run(); (await startedWorker()).emit('message', {result: new Uint8Array([0, 0])});
+    await prime;
+    const valid = run(); const compiled = await startedWorker(1);
+    compiled.emit('message', {result: new Uint8Array([0, 0])});
     await expect(valid).resolves.toEqual(new Uint8Array([0, 0]));
-    expect(fake.instances[0]!.options).toMatchObject({eval: true, execArgv: []});
-    const invalid = run(); await startedWorker(1); fake.instances[1]!.emit('message', { private: 'PRIVATE_DOCUMENT_SECRET' });
+    expect(compiled.options).toMatchObject({eval: true, execArgv: []});
+    const invalid = run(); (await startedWorker(2)).emit('message', {private: 'PRIVATE_DOCUMENT_SECRET'});
     await expect(invalid).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
     expect(logs).not.toHaveBeenCalled();
     for (const worker of fake.instances) expect(worker.terminate).toHaveBeenCalledTimes(1);
