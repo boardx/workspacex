@@ -6,6 +6,8 @@ import { workSkillSourceContentDigest } from "../../domain/skill/work-skill-cont
 import type { PinnedSkillContent } from "../agent-run/ports";
 import type { CurrentProjectSourceBytes } from "../work-content/project-source-reader";
 
+import { resolveSyntheticTrialActor, type SyntheticTrialProject } from "./synthetic-trial-project";
+
 const candidateDigest = "11416c529c1087c6ad32669f37c5291befc327592a8bca2ee79e7bbc226917b4";
 const ref = DpaReviewCandidateInput.shape.agreement.shape.source.extend({
   artifactId: z.string().min(1).max(80),
@@ -67,4 +69,27 @@ export async function prepareSyntheticDpaReviewTrial(
   } catch {
     return null;
   }
+}
+
+export async function prepareDpaReviewTrial(
+  projectPolicy: SyntheticTrialProject | undefined,
+  sources: CurrentProjectSourceBytes,
+  actor: { orgId: OrgId; userId: string },
+  sampleInput: string,
+) {
+  const trusted = await resolveSyntheticTrialActor(projectPolicy, actor);
+  return trusted ? await prepareSyntheticDpaReviewTrial(sources, trusted, sampleInput) : null;
+}
+
+export function dpaReviewTrialScript(input: z.infer<typeof DpaReviewCandidateInput>): string {
+  const payload = Buffer.from(JSON.stringify(input)).toString("base64");
+  return [
+    "```run_script",
+    "const fs = require('node:fs'), path = require('node:path');",
+    "const { compare } = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/compare.cjs'));",
+    `const input = JSON.parse(Buffer.from('${payload}', 'base64').toString('utf8'));`,
+    "fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'dpa-review-draft.json'), JSON.stringify(compare(input)));",
+    "console.log('DPA comparison saved for human review.');",
+    "```",
+  ].join("\n");
 }

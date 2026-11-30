@@ -1,3 +1,4 @@
+import { dpaReviewTrialScript, isExactDpaReviewCandidate, prepareDpaReviewTrial } from "./prepare-dpa-review-trial";
 import { dashboardDesignTrialScript, isExactDashboardDesignSourceCandidate, prepareDashboardDesignTrial } from "./prepare-dashboard-design-trial";
 import { isExactMetricDefinitionSourceCandidate, metricDefinitionTrialScript, prepareMetricDefinitionTrial } from "./prepare-metric-definition-trial";
 import { isExactVendorAgreementReviewCandidate, prepareVendorAgreementReviewTrial, vendorAgreementReviewTrialScript } from "./prepare-vendor-agreement-review-trial";
@@ -249,6 +250,7 @@ async function runOnce(
   const operatingForecastCandidate = isExactOperatingForecastSourceCandidate(skill);
   const treasuryReserveCandidate = isExactTreasuryReserveSourceCandidate(skill);
   const boardFinanceCandidate = isExactBoardFinanceReadinessSourceCandidate(skill);
+  const dpaReviewCandidate = isExactDpaReviewCandidate(skill);
   const vendorAgreementCandidate = isExactVendorAgreementReviewCandidate(skill);
   const matterIntakeCandidate = isExactMatterIntakeCandidate(skill);
   const ndaReviewCandidate = isExactNdaReviewCandidate(skill);
@@ -257,7 +259,7 @@ async function runOnce(
   const datasetCleanupCandidate = isExactDatasetCleanupSourceCandidate(skill);
   const dashboardDesignCandidate = isExactDashboardDesignSourceCandidate(skill);
   const metricDefinitionCandidate = isExactMetricDefinitionSourceCandidate(skill);
-  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || knowledgeCaptureCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate || dashboardDesignCandidate || metricDefinitionCandidate;
+  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || knowledgeCaptureCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate || dashboardDesignCandidate || metricDefinitionCandidate || dpaReviewCandidate;
   const actor = { orgId, userId: run.actorId };
   let auditEvidenceInput: Awaited<ReturnType<typeof prepareAuditEvidenceTrial>> = null;
   let captureInput: Awaited<ReturnType<typeof prepareSyntheticKnowledgeCaptureTrial>> = null;
@@ -380,6 +382,10 @@ async function runOnce(
     if (sources && dashboardDesignCandidate) {
       const input = await prepareDashboardDesignTrial({ sources, store: deps.store, runs: deps.runs, objects: deps.objects }, actor, run.sampleInput);
       if (input) return dashboardDesignTrialScript(input);
+    }
+    if (sources && dpaReviewCandidate) {
+      const input = await prepareDpaReviewTrial(deps.syntheticTrialProject, sources, actor, run.sampleInput);
+      if (input) return dpaReviewTrialScript(input);
     }
     throw new TerminalFailure("DEPENDENCY_UNAVAILABLE", "Project evidence unavailable or stale", 0);
   };
