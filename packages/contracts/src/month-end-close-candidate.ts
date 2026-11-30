@@ -83,3 +83,25 @@ export const BankMonthEndCloseInput = BoundMonthEndCloseInput.extend({
 export const BankMonthEndCloseOutput = BoundMonthEndCloseOutput.extend({
   bankEvidence: MonthEndBankEvidence.nullable(),
 });
+
+export const MonthEndCutoffEvidence = z.object({
+  check: z.literal("cutoff-review"), projectId: id, period,
+  source: bankSource.omit({ anchor: true }),
+  state: z.enum(["evidence-ready", "unknown", "open-exceptions"]),
+  observedExceptionCount: z.number().int().min(0).max(200),
+  findings: z.array(z.object({
+    entryId: id,
+    servicePeriod: period.nullable(),
+    postingPeriod: period.nullable(),
+    anchor: id,
+    status: z.enum(["unknown", "outside-period", "aligned", "cutoff-difference"]),
+  }).strict()).max(200),
+  requiresHumanDecision: z.literal(true),
+}).strict();
+
+export const CutoffMonthEndCloseInput = BankMonthEndCloseInput.extend({
+  cutoffEvidence: MonthEndCutoffEvidence.nullable(),
+});
+export const CutoffMonthEndCloseOutput = BankMonthEndCloseOutput.extend({
+  cutoffEvidence: MonthEndCutoffEvidence.nullable(),
+});
