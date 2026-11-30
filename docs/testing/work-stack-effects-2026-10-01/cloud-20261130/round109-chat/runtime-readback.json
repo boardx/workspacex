@@ -1,0 +1,28 @@
+{
+  "reopened": {
+    "stageId": "intake",
+    "attempt": 1,
+    "outputId": "out-w002-notes-source",
+    "label": "Meeting notes source accepted",
+    "content": {
+      "source": {
+        "sha256": "81ffc0eb0d3679626c549cafee1133bf2c0d4cabd029538a861cce19d8036652",
+        "projectId": "proj-org-w002-intake",
+        "versionId": "b0e8d575-412b-4156-8623-6602e09b66ab",
+        "artifactId": "4651eb3b-328f-4585-b7e1-17924b9a8d2d"
+      },
+      "status": "material_ready",
+      "materialKind": "notes"
+    }
+  },
+  "replacementVersion": "487f0bf7-1cd7-4b3f-8ece-8c19a8fd170b",
+  "rejected": [
+    "same-org nonmember",
+    "source superseded"
+  ],
+  "counts": {
+    "receipts": 0,
+    "tasks": 0,
+    "stage_outputs": 1
+  }
+}

@@ -1,0 +1,31 @@
+[stack-admission] load1=0.83 cores=5 perCore=0.17 running=1/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx36cw1q-bebdd834-0cd07558a85c db=wsx_0cd07558a85c4bd61eff compose=wsx-0cd07558a85c4bd61eff pg=20120 redis=21120 api=24120 web=25120 sandbox=26120 model=27120 deep-agent=28120 asr=29120 vision=30120 loopback-sandbox=31120 mail=19120
+ Network wsx-0cd07558a85c4bd61eff_default  Creating
+ Network wsx-0cd07558a85c4bd61eff_default  Created
+ Container wsx-0cd07558a85c4bd61eff-postgres-1  Creating
+ Container wsx-0cd07558a85c4bd61eff-postgres-1  Created
+ Container wsx-0cd07558a85c4bd61eff-postgres-1  Starting
+ Container wsx-0cd07558a85c4bd61eff-postgres-1  Started
+ Container wsx-0cd07558a85c4bd61eff-postgres-1  Waiting
+ Container wsx-0cd07558a85c4bd61eff-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_0cd07558a85c4bd61eff capacity=100 current=6 required=32
+ ✓ tests/workflow/w002-notes-intake-pg.test.ts (1 test) 20363ms
+   ✓ reopens exact accepted source metadata in PostgreSQL and saves nothing on stale or foreign sources 20352ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  11:18:34
+   Duration  25.31s (transform 2.50s, setup 13ms, collect 3.55s, tests 20.36s, environment 0ms, prepare 62ms)
+
+[db-isolation] db=wsx_0cd07558a85c4bd61eff peak_connections=3
+[timing] bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round109-chat/runtime.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：35s
+  清理：1s
+  总计：35s
