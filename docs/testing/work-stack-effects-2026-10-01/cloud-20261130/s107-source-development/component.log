@@ -1,0 +1,10 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+ ✓ tests/work-content/s107-legal-research-source-binding.test.ts (5 tests) 81ms
+
+ Test Files  1 passed (1)
+      Tests  5 passed (5)
+   Start at  12:36:20
+   Duration  3.46s (transform 1.91s, setup 0ms, collect 2.99s, tests 81ms, environment 0ms, prepare 76ms)
+
