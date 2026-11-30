@@ -1,0 +1,46 @@
+[stack-admission] load1=0.22 cores=5 perCore=0.04 running=0/2
+[test-isolation] id=run-mx2xcq3l-cd3137d1-7ac98226aab1 db=wsx_7ac98226aab1e0a16c9d compose=wsx-7ac98226aab1e0a16c9d pg=20406 redis=21406 api=24406 web=25406 sandbox=26406 model=27406 deep-agent=28406 asr=29406 vision=30406 loopback-sandbox=31406 mail=19406
+ Network wsx-7ac98226aab1e0a16c9d_default  Creating
+ Network wsx-7ac98226aab1e0a16c9d_default  Created
+ Container wsx-7ac98226aab1e0a16c9d-minio-1  Creating
+ Container wsx-7ac98226aab1e0a16c9d-redis-1  Creating
+ Container wsx-7ac98226aab1e0a16c9d-postgres-1  Creating
+ Container wsx-7ac98226aab1e0a16c9d-redis-1  Created
+ Container wsx-7ac98226aab1e0a16c9d-minio-1  Created
+ Container wsx-7ac98226aab1e0a16c9d-postgres-1  Created
+ Container wsx-7ac98226aab1e0a16c9d-minio-1  Starting
+ Container wsx-7ac98226aab1e0a16c9d-redis-1  Starting
+ Container wsx-7ac98226aab1e0a16c9d-postgres-1  Starting
+ Container wsx-7ac98226aab1e0a16c9d-minio-1  Started
+ Container wsx-7ac98226aab1e0a16c9d-redis-1  Started
+ Container wsx-7ac98226aab1e0a16c9d-postgres-1  Started
+ Container wsx-7ac98226aab1e0a16c9d-redis-1  Waiting
+ Container wsx-7ac98226aab1e0a16c9d-postgres-1  Waiting
+ Container wsx-7ac98226aab1e0a16c9d-minio-1  Waiting
+ Container wsx-7ac98226aab1e0a16c9d-redis-1  Healthy
+ Container wsx-7ac98226aab1e0a16c9d-minio-1  Healthy
+ Container wsx-7ac98226aab1e0a16c9d-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_7ac98226aab1e0a16c9d capacity=100 current=6 required=32
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"http exception","traceId":"01d78eee-4eec-4efe-97ae-48fd406f4b9b","detail":{"name":"UnprocessableEntityException","message":"Unprocessable Entity Exception","stack":"UnprocessableEntityException: Unprocessable Entity Exception\n    at ChatController.createMessage (/workspace/workspacex/apps/api/src/interface/controllers/chat.controller.ts:468:15)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+ ✓ tests/chat/chat-skill-mount-produces-pptx-real-stack.test.ts (15 tests | 14 skipped) 33149ms
+   ✓ continues the original Chat after rejecting its pending attachment in another thread 1138ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 14 skipped (15)
+   Start at  07:06:30
+   Duration  36.86s (transform 10.71s, setup 13ms, collect 2.33s, tests 33.15s, environment 0ms, prepare 68ms)
+
+[db-isolation] db=wsx_7ac98226aab1e0a16c9d peak_connections=7
+[timing] bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round70/chat.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：47s
+  清理：1s
+  总计：48s

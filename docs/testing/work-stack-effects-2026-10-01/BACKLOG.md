@@ -1,6 +1,6 @@
 # Work Stack 运行效果测试与修复 Backlog
 
-当前执行目标与持续循环见[GOAL-64](#goal-64)，最新云端证据见[R69](#r69s162s158-引用限定为当前会话)。早期320实体/60工程角色口径保留为历史记录，不代替原始64角色验收。
+当前执行目标与持续循环见[GOAL-64](#goal-64)，最新云端证据见[R70](#r70-chat-续作附件隔离与两版资格回读)。早期320实体/60工程角色口径保留为历史记录，不代替原始64角色验收。
 
 关联：[Issue #4862](https://github.com/boardx/workspacex/issues/4862)。统一交付：[PR #4867](https://github.com/boardx/workspacex/pull/4867)。基线 `68e1146c3`。
 
@@ -1445,3 +1445,11 @@ API 类型检查先定位到 R62/R66 的两份开发评分器把可选 spec 写�
 最小接线前置改动：内部 KPI 交接从可信调用上下文获取当前会话，工具载荷不接受会话 ID；已有会话附件 ACL、附件和已保存设计报告的 SHA-256 校验、设计运行所有权及版本检查仍生效。首跑新增回归在旧实现下得到成功而非拒绝，隔离命令退出 1。修复后同一命令退出 0、2/2 通过：请求不能指定会话，同一成员在另一个可见会话也无法解析该附件，项目外成员 404；隔离真实 Skill 运行器以持久化的 S162 结果交接 S158，两组 7、11 均重算 18，主张 18 匹配、主张 19 差 1。集成由测试发起，使用真实本地 HTTP、PG、对象存储与 L2 脚本运行，不是产品 Chat 调度或浏览器重开。
 
 复现命令 `pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round69/runtime.sh`；`pnpm --filter @repo/api typecheck` 退出 0；原始红灯、退出码、交接产物和两份资格回执见 `cloud-20261130/round69/`。开发覆盖 64/64（100%），受控角色 60/64（93.75%），正式角色 0/64，Skills 正式 0/200，沿用已证实的单工具 Chat 浏览器结果。下一缺口是两版各自的匹配正式执行回执、合法独立比较和校准；资格到位后，才能以当前 run 的普通成员会话上下文挂载并验证浏览器双技、单技反证和持久化刷新。
+
+### R70：Chat 续作附件隔离与两版资格回读
+
+基线 `aabed7e20`，冻结 `597233be903156cad06da111262d7fdc6d5f7951`。重新运行 `pnpm --filter @repo/api exec tsx scripts/work-stack-gates.ts --entity <ID> --json`，S158、S162 均退出 1。精确候选 S158 2.0.0（`sha256:adcb4219b5cda1ea555db543ca2dbf47006827f7279130f8ddc0265c0dfb1963`）和 S162 1.0.1（`sha256:2fbe455f564ce94b94eed7d572d7917f62d9f6e78d0d8417d98cbc152b5cab70`）均 G0–G2 通过；G3 为 `INJECTION_OR_DENIAL_CASE_MISSING`（两类正式覆盖均缺），G4 `REPORT_STALE`（没有匹配的完整报告），G5 `PRIOR_GATE_FAILED`（未进入独立比较）。现有开发者套件都声明 `baseline: null`。用上述摘要分别调用 `pnpm --filter @repo/api exec tsx scripts/work-eval.ts --entity <ID> --version <digest>`，均退出 2，`no loopback subject registered`，未产生报告。首个解锁材料为**获授权的独立评测负责人审阅确认的精确候选 G3 用例包**，包括批准的权限拒绝及安全防护覆盖，随后才能用注册的真实执行主体生成完整报告，再进入独立比较。
+
+新增普通成员真实 Chat HTTP、PG、对象存储续作回归。成员先完成原会话首轮，再上传合成附件。另一条同项目且同成员可见的会话提交该附件时得到 422 `ATTACHMENT_NOT_PENDING`，数据库中没有该会话的运行。原会话继续用同一附件，HTTP 202，续作运行成功，回复持久化且附件字节由原会话端点读回。模型上游为本地确定性回环；本项是对话后续一轮 API 测试，未验证暂停后 checkpoint 恢复、Chromium 或双 Skill 调度。
+
+复现命令 `pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round70/chat.sh` 退出 0，续作和历史 S158 单技定向回归 **2/2**，筛选跳过 13。首轮仅续作用例 1/1，退出 0；隔离栈已清理。日志、命令和原始门禁输出见 `cloud-20261130/round70/`。数字人开发覆盖 64/64（100%）、受控 60/64（93.75%）、正式 0/64，Skills 正式 0/200；Chat 双技正式验收仍待资格链与浏览器证据。

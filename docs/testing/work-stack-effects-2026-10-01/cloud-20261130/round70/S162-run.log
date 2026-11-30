@@ -1,0 +1,4 @@
+SUITE_INVALID S162: no loopback subject registered for this entity
+undefined
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 2: tsx scripts/work-eval.ts --entity S162 --version sha256:2fbe455f564ce94b94eed7d572d7917f62d9f6e78d0d8417d98cbc152b5cab70
