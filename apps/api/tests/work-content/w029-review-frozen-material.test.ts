@@ -61,7 +61,7 @@ it("binds the preview body and approved digest to the single set of stage output
   const review = await test.gate.gatePreview!(test.exec);
   expect(review.payloadPreview.body).toContain("Reviewed title");
   expect(review.payloadPreview.body).not.toContain("Other revision");
-  expect(test.find.mock.calls.map(([, , stage]) => stage).sort()).toEqual([...sourceStages].sort());
+  expect(test.find.mock.calls.map(([, , stage]) => stage).sort()).toEqual(["target_gate", ...sourceStages].sort());
   const snapshot = review.payloadPreview.contentApproval as { contentHash: string; sources: { stageId: string; outputId: string }[] };
   expect(snapshot.sources).toContainEqual(expect.objectContaining({ stageId: "revise", outputId: "out-revise" }));
   // The changed revision is read on the later gate resume call and must never be approved.
@@ -80,7 +80,7 @@ it("publishes only the exact preview body and digest; a changed revision is refu
   expect(parts["content.md"]!.toString()).toBe(review.payloadPreview.body);
   expect(versionContentHash(Object.values(parts).map(computeContentHash)))
     .toBe((review.payloadPreview.contentApproval as { contentHash: string }).contentHash);
-  expect(test.find.mock.calls.map(([, , stage]) => stage).sort()).toEqual(["prd_gate", ...sourceStages].sort());
+  expect(test.find.mock.calls.map(([, , stage]) => stage).sort()).toEqual(["prd_gate", "target_gate", ...sourceStages].sort());
   expect(test.publishArtifact).toHaveBeenCalledTimes(1);
 
   test.state.set("revise", { ...outputs.revise, title: "Changed after approval" });
@@ -225,4 +225,36 @@ it("binds a human-selected frontier target to the exact reviewed map and actor",
   test.state.set("map", { ...map, version: 3 });
   await expect(gate.work({ ...exec, approval: selected })).rejects.toThrow("W029_APPROVED_STAGE_CHANGED");
   await expect(solutions.work(nextExec)).rejects.toThrow("W029_APPROVED_STAGE_CHANGED");
+});
+
+it("binds the reviewed target and map into G4 and refuses changed material before publishing", async () => {
+  const test = setup();
+  test.state.set("map", proposedMap);
+  const g2 = test.graph.stages.find(stage => stage.stageId === "target_gate")!;
+  const g2Exec = { ...test.exec, stageId: "target_gate" };
+  const g2Preview = await g2.gatePreview!(g2Exec);
+  const g2Receipt = await g2.work({ ...g2Exec, approval: { gateId: "g2", decidedBy: "g2-reviewer", effectPreview: g2Preview } });
+  test.state.set("target_gate", g2Receipt.content);
+  const g4Preview = await test.gate.gatePreview!(test.exec);
+  expect(g4Preview.payloadPreview.acceptedTarget).toMatchObject({ opportunityId: "handoff", mapVersion: 2 });
+  expect(g4Preview.payloadPreview.contentApproval).toMatchObject({ sources: expect.arrayContaining([
+    expect.objectContaining({ stageId: "map", outputId: "out-map" }),
+    expect.objectContaining({ stageId: "target_gate", outputId: "out-target_gate" }),
+  ]) });
+  const g4Approval = { gateId: "g4", decidedBy: "g4-reviewer", effectPreview: g4Preview };
+  const g4Receipt = await test.gate.work({ ...test.exec, approval: g4Approval });
+  test.state.set("prd_gate", g4Receipt.content);
+  const persist = { ...test.exec, stageId: "persist" };
+
+  test.state.set("map", { ...proposedMap, version: 3 });
+  await expect(test.gate.work({ ...test.exec, approval: g4Approval })).rejects.toThrow("W029_APPROVED_STAGE_CHANGED");
+  await expect(test.persist.work(persist)).rejects.toThrow("W029_APPROVED_STAGE_CHANGED");
+  test.state.set("map", proposedMap);
+  test.state.set("target_gate", { ...g2Receipt.content, approval: { gateId: "g2", decidedBy: "changed-reviewer" } });
+  await expect(test.persist.work(persist)).rejects.toThrow("W029_APPROVED_CONTENT_CHANGED");
+  expect(test.publishArtifact).not.toHaveBeenCalled();
+
+  test.state.set("target_gate", g2Receipt.content);
+  await expect(test.persist.work(persist)).resolves.toMatchObject({ content: { artifactRef: "artifact" } });
+  expect(test.publishArtifact).toHaveBeenCalledTimes(1);
 });

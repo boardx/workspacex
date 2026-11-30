@@ -107,6 +107,22 @@ function earlyReviewWork(deps: ProblemToPrdGraphDeps, stageId: EarlyReviewStage)
   };
 }
 
+function validateReviewedTarget(approval: z.infer<typeof earlyReviewSnapshot>, receipt: Record<string, unknown>, map: unknown) {
+  if (!approval.proposedTarget && !approval.frontierTargets) return undefined;
+  const accepted = W029ProposedTarget.safeParse(receipt.acceptedTarget);
+  const decision = z.object({
+    gateId: z.string().min(1), decidedBy: z.string().min(1), selectedOpportunityId: z.string().optional(),
+  }).safeParse(receipt.approval);
+  if (!accepted.success || !decision.success) throw Error("W029_APPROVED_STAGE_CHANGED");
+  const selected = decision.data.selectedOpportunityId;
+  const approved = approval.proposedTarget ?? approval.frontierTargets?.find(target => target.opportunityId === selected);
+  const current = approval.proposedTarget ? w029ProposedTarget(map)
+    : w029FrontierTargets(map).find(target => target.opportunityId === selected);
+  if (!current || !approved || fingerprint(accepted.data) !== fingerprint(current) ||
+      fingerprint(accepted.data) !== fingerprint(approved)) throw Error("W029_APPROVED_STAGE_CHANGED");
+  return accepted.data;
+}
+
 async function priorSkillOutputs(deps: ProblemToPrdGraphDeps, exec: StageExecution): Promise<Record<string, unknown>> {
   const out: Record<string, unknown> = {};
   const proofs = new Map<string, ApprovedStageSource>();
@@ -129,16 +145,9 @@ async function priorSkillOutputs(deps: ProblemToPrdGraphDeps, exec: StageExecuti
           const found = proofs.get(source.stageId);
           return !found || fingerprint(source) !== fingerprint(found);
         })) throw Error("W029_APPROVED_STAGE_CHANGED");
-    if (stage.stageId === "target_gate" && (approval.proposedTarget || approval.frontierTargets)) {
-      const acceptedTarget = W029ProposedTarget.parse(row.content.acceptedTarget);
-      const selectedOpportunityId = z.object({ selectedOpportunityId: z.string().optional() })
-        .parse(row.content.approval).selectedOpportunityId;
-      const approvedTarget = approval.proposedTarget ?? approval.frontierTargets?.find(target => target.opportunityId === selectedOpportunityId);
-      const currentTarget = approval.proposedTarget ? w029ProposedTarget(out.map)
-        : w029FrontierTargets(out.map).find(target => target.opportunityId === selectedOpportunityId);
-      if (!currentTarget || !approvedTarget || fingerprint(acceptedTarget) !== fingerprint(currentTarget) ||
-          fingerprint(acceptedTarget) !== fingerprint(approvedTarget)) throw Error("W029_APPROVED_STAGE_CHANGED");
-      out.acceptedTarget = acceptedTarget;
+    if (stage.stageId === "target_gate") {
+      const target = validateReviewedTarget(approval, row.content, out.map);
+      if (target) out.acceptedTarget = target;
     }
   }
   return out;
@@ -187,21 +196,42 @@ async function prepareReviewMaterial(
     materialSources.push({
       stageId,
       row,
+      material: row.content.output,
       pinnedSkills: instance.pinnedSkills.filter(pin => pin.stageId === stageId)
         .map(({ stableId, version }) => ({ stableId, version })),
     });
   }
+  const targetGate = await deps.outputs.find(orgId, exec.instanceId, "target_gate", 1);
+  const targetReview = targetGate?.content.approvedStageReview;
+  let acceptedTarget: ReturnType<typeof validateReviewedTarget>;
+  if (targetGate && targetReview !== undefined) {
+    const approval = earlyReviewSnapshot.parse(targetReview);
+    if (approval.proposedTarget || approval.frontierTargets) {
+      const map = await deps.outputs.find(orgId, exec.instanceId, "map", 1);
+      if (!map || map.content.output == null || approval.instanceId !== exec.instanceId ||
+          approval.gateStage !== "target_gate" || approval.sources.length !== 1 ||
+          fingerprint(approval.sources[0]) !== fingerprint(sourceProof("map", map))) {
+        throw Error("W029_APPROVED_STAGE_CHANGED");
+      }
+      acceptedTarget = validateReviewedTarget(approval, targetGate.content, map.content.output);
+      materialSources.push({
+        stageId: "map", row: map, material: map.content.output,
+        pinnedSkills: instance.pinnedSkills.filter(pin => pin.stageId === "map")
+          .map(({ stableId, version }) => ({ stableId, version })),
+      }, { stageId: "target_gate", row: targetGate, material: targetGate.content, pinnedSkills: [] });
+    }
+  }
   const selection = selectPrdStage(prior);
   const prd = assemblePrdArtifact(prdStageOutputsFrom(prior));
   const parts = prdPublicationParts({ instanceId: exec.instanceId, initiatorUserId: instance.initiatorUserId, prd });
-  const sources = materialSources.map(({ stageId, row, pinnedSkills }) => ({
-    stageId, outputId: row.outputId, outputDigest: fingerprint(row.content.output), pinnedSkills,
+  const sources = materialSources.map(({ stageId, row, material, pinnedSkills }) => ({
+    stageId, outputId: row.outputId, outputDigest: fingerprint(material), pinnedSkills,
   }));
   const snapshot = PrdApprovalSnapshot.parse({
     kind: "w029-prd-review", documentId: exec.instanceId, reviewVersion: fingerprint({ prd, sources }),
     prdDigest: prd.digest, contentHash: versionContentHash(Object.values(parts).map(computeContentHash)), sources,
   });
-  return { snapshot, selection, prd, parts, materialSources };
+  return { snapshot, selection, prd, parts, materialSources, acceptedTarget };
 }
 
 function prdReviewWork(deps: ProblemToPrdGraphDeps): StageWork {
@@ -241,9 +271,9 @@ function effectWork(deps: ProblemToPrdGraphDeps, stageId: "persist" | "notify"):
       const material = await prepareReviewMaterial(deps, exec);
       if (fingerprint(material.snapshot) !== fingerprint(approved)) throw Error("W029_APPROVED_CONTENT_CHANGED");
       const { selection, prd } = material;
-      const sources = material.materialSources.map(({ stageId, row, pinnedSkills }) => ({
+      const sources = material.materialSources.map(({ stageId, row, material, pinnedSkills }) => ({
         stageId, attempt: row.attempt, outputId: row.outputId,
-        serializedOutputDigest: createHash("sha256").update(JSON.stringify(row.content.output)).digest("hex"),
+        serializedOutputDigest: createHash("sha256").update(JSON.stringify(material)).digest("hex"),
         pinnedSkills,
       }));
       const prdSelection = {
@@ -304,10 +334,11 @@ export function problemToPrdGraph(deps: ProblemToPrdGraphDeps): LinearWorkflowGr
       ...(s.stageId === "prd_gate" ? {
         bindGatePreview: true,
         gatePreview: async (exec: Omit<StageExecution, "approval">) => {
-          const { snapshot, parts } = await prepareReviewMaterial(deps, exec);
+          const { snapshot, parts, acceptedTarget } = await prepareReviewMaterial(deps, exec);
           return {
             capabilityCategory: "artifact.write", targetSystem: "artifact", summary: "批准此修订PRD的冻结内容；变更需重新审批",
-            payloadPreview: { stageId: "prd_gate", contentApproval: snapshot, body: parts["content.md"]!.toString() },
+            payloadPreview: { stageId: "prd_gate", contentApproval: snapshot, body: parts["content.md"]!.toString(),
+              ...(acceptedTarget ? { acceptedTarget } : {}), },
           };
         },
       } : {}),
