@@ -10,9 +10,10 @@ export async function verifyS003ProjectLedger(
   source: Pick<StandardKnowledgeSource, "read">,
   actor: TrustedContextActor,
   candidateLedger: unknown,
+  expectedQuestion?: string,
 ) {
   const ledger = S003OutputSchema.safeParse(candidateLedger);
-  if (!ledger.success || !actor.projectId) return null;
+  if (!ledger.success || !actor.projectId || (expectedQuestion !== undefined && ledger.data.question !== expectedQuestion)) return null;
   const projectId = actor.projectId;
   const scope = ledger.data.scopeDeclared;
   if (scope.projectIds.length !== 1 || scope.projectIds[0] !== projectId ||

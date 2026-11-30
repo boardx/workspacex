@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import type { EffectGateway } from "../../application/workflow/effect-gateway";
 import type { ResearchBriefPublication } from "../../application/work-content/research-brief-publication";
+import { prepareS003ResearchMaterials, S003_NATIVE_SEARCH_VERSION, type ScopedS003ResearchSearch } from "../../application/research/prepare-s003-research-materials";
+import { toOrgId } from "../../domain/org-id";
 import type { ContentSkillRunnerPort } from "../../application/work-content/content-skill-runner";
 import { researchClaims, researchMaterials } from "../../application/work-content/research-stage-content";
 import type { StageExecution, StageWork } from "../../application/workflow/run-instance";
@@ -13,6 +15,7 @@ import type { LinearWorkflowGraph } from "./workflow-graph-registry";
 
 export interface ResearchToBriefGraphDeps {
   skills: ContentSkillRunnerPort;
+  scopedSearch?: ScopedS003ResearchSearch;
   outputs: WorkflowStageOutputStore;
   instances: WorkflowInstanceRepository;
   effects?: () => EffectGateway;
@@ -109,6 +112,19 @@ export function researchToBriefGraph(deps: ResearchToBriefGraphDeps, version = 1
       if (pins.length !== expected.length || expected.some((id) => !pins.some((pin) => pin.stableId === id))) {
         throw new ResearchStageContentError("pinned_skill_missing_or_duplicated");
       }
+      if (stageId === "search" && pins[0]?.version === S003_NATIVE_SEARCH_VERSION) {
+        const frozenPin = instance.pinnedSkills.find(pin => pin.stageId === stageId && pin.stableId === "S003");
+        if (frozenPin?.version !== S003_NATIVE_SEARCH_VERSION || !deps.scopedSearch) {
+          throw new ResearchStageContentError("exact_project_search_not_configured");
+        }
+        const result = await prepareS003ResearchMaterials(deps.scopedSearch, {
+          orgId: toOrgId(orgId), initiatorUserId: instance.initiatorUserId, instanceId: instance.instanceId,
+          agentVersionId: instance.agentVersionId, question,
+        });
+        if (!result) throw new ResearchStageContentError("exact_project_search_unavailable");
+        return content(result);
+      }
+
       let output: Record<string, unknown> = {};
       if (expected.length) {
         if (stageId !== "search" && (materials.length === 0 ||
