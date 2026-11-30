@@ -1,6 +1,6 @@
 # Work Stack 运行效果测试与修复 Backlog
 
-当前执行目标与持续循环见[GOAL-64](#goal-64)，最新云端证据见[R77](#r77s171-前置的逐字引文定位核验)。早期320实体/60工程角色口径保留为历史记录，不代替原始64角色验收。
+当前执行目标与持续循环见[GOAL-64](#goal-64)，最新云端证据见[R78](#r78s171-合成描述性比较候选)。早期320实体/60工程角色口径保留为历史记录，不代替原始64角色验收。
 
 关联：[Issue #4862](https://github.com/boardx/workspacex/issues/4862)。统一交付：[PR #4867](https://github.com/boardx/workspacex/pull/4867)。基线 `68e1146c3`。
 
@@ -1543,3 +1543,13 @@ R76 基线 `b8b95e30f`，冻结源码 `0d8124b4fa6fd8b259476dfff3c0b080759d4c1a`
 真实隔离 Nest/PG/对象存储 **2/2 通过、退出 0**，包含共享读取器既有回归。带中文前缀的合成原文逐字定位为 `[15,29)`；改写引文或把字符索引当字节位置返回 `quote-not-found`，无权返回 `unavailable`，同一源新增真实文件版本后旧请求返回 `stale`。命令 `pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round77/runtime.sh`，API 类型检查退出 0，隔离服务已清理。真实执行回执 `cloud-20261130/round77/quote-verification.json`，无浏览器测试。
 
 下一具体缺口是可运行的精确 S171 评审主体，接入可定位引文后独立产出每条主张的证据关系、确定性和措辞上限。本轮未执行 S171/S063。开发覆盖 64/64（100%）、受控正向 60/64（93.75%）、正式 0/64；Skills 正式 0/200。
+
+### R78：S171 合成描述性比较候选
+
+R77 基线 `c651e176f`，冻结 `cd5c86c5892ec1be4bde18d32ea21c72a27c2ffe`。新包 `work-evidence-review@0.1.0` 内 S171 `1.0.1`（版本摘要 `sha256:692ada5703a9d21c28f8dc0774e7895d6cf1ebe0174564882e01bce190cc3ab6`，starter pack 摘要 `c43cbf870a8b599c0c4822a285612ee74a89c6fb6f1d477ca51abfd05c094c5c`）。生产 1.0.0 未更改。窄合约只比较合成描述性计数，指标、范围、周期和单位一致才比较数值。相同字节的授权记录可以与 18 相符、与 19 矛盾；范围不同即不相关。没有独立性或来源可信度材料，所有主张保持 `insufficient / omit`。此包不实现正式 S171 关系推断、来源分级、独立性、冲突处置、因果或原稿 overclaim 审核。
+
+正式门脚本 `pnpm --filter @repo/api exec tsx scripts/work-stack-gates.ts --entity S171 --json` 退出 1。精确候选 G0–G2 通过，G3 缺正式安全与权限套件（`INJECTION_OR_DENIAL_CASE_MISSING`），G4 `NO_SUITE`，G5 `PRIOR_GATE_FAILED`，尚未进入比较。旧版另有 G2 schema 红灯。原始 JSON 保留。
+
+隔离管理员按正常 HTTP 导入候选；普通合成成员的三条定位先经 R77 真实 PG／对象存储核验，项目外成员均被拒绝。测试编排显式将核验过的合成参数提交 HTTP trial-run，以受控生成器调用已导入真实包脚本，实际 L2 进程执行一次。保存的三项关系为 `supports / contradicts / irrelevant`，都为 `insufficient / omit`。普通成员两次 HTTP 读回一致，另一成员读回 404。此核验是隔离测试编排；产品接口不把用户自报输入当成授权引文。命令 `pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round78/runtime.sh`，**1/1、退出 0**。包一致性和 API 类型检查退出 0；日志、产物与摘要见 `cloud-20261130/round78/`，服务已清理。本轮未运行浏览器、Chat 或正式模型。
+
+下一缺口是给同一精确版本建立获授权的真实评审套件与执行主体，覆盖来源可信度、独立性和正式权限，之后才接 S063。开发覆盖 64/64（100%）、受控正向 60/64（93.75%）、正式 0/64；Skills 正式 0/200。
