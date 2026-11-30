@@ -1,0 +1,156 @@
+{
+  "stableId": "S198",
+  "version": "1.0.1",
+  "versionDigest": "sha256:17b16ec20ca5cca0bbfd2c08f0316f6fa7323c94d9760abdc9b76f21660caa67",
+  "scope": "developer-only exact structured synthetic source and local process",
+  "independentReview": false,
+  "formalGateDecision": null,
+  "records": [
+    {
+      "id": "explicit-edges-only",
+      "exitCode": 0,
+      "output": {
+        "ok": true,
+        "mode": "cycle-setup-check",
+        "scope": "synthetic-structure-check",
+        "cycle": {
+          "name": "Synthetic Q1",
+          "start": "2027-01-01",
+          "end": "2027-03-31"
+        },
+        "source": {
+          "artifactId": "okr-index",
+          "versionId": "okr-index-v1",
+          "sha256": "fe07b6d82d4037891f4dae95bfb2fdc7a5dd841421e55c3e174d9e8df7836622"
+        },
+        "alignment": {
+          "orphans": [
+            "orphan"
+          ],
+          "edges": [
+            {
+              "from": "explicit-team",
+              "to": "company"
+            }
+          ],
+          "levelsCoverage": {
+            "company": 1,
+            "division": 0,
+            "team": 2
+          }
+        },
+        "krQuality": [
+          {
+            "krId": "output",
+            "flags": [
+              "no-baseline",
+              "output-type"
+            ]
+          },
+          {
+            "krId": "missing-refs",
+            "flags": [
+              "no-target",
+              "no-owner",
+              "no-metric-source"
+            ]
+          }
+        ],
+        "coverage": {
+          "objectivesWithoutKr": [
+            "company",
+            "orphan"
+          ],
+          "krCountOutOfRange": [
+            "company",
+            "orphan",
+            "explicit-team"
+          ],
+          "krWithoutObjective": [
+            "missing-refs"
+          ],
+          "outputShare": 0.5,
+          "outputShareAboveThreshold": true
+        },
+        "definitionRequests": [
+          {
+            "krId": "output",
+            "need": "baseline"
+          },
+          {
+            "krId": "missing-refs",
+            "need": "metric-definition"
+          }
+        ]
+      }
+    },
+    {
+      "id": "same-level-edge",
+      "exitCode": 0,
+      "output": {
+        "ok": false,
+        "error": "OKR_ALIGNS_TO_LOWER_LEVEL"
+      }
+    },
+    {
+      "id": "backwards-cycle",
+      "exitCode": 0,
+      "output": {
+        "ok": false,
+        "error": "OKR_CYCLE_MISMATCH"
+      }
+    },
+    {
+      "id": "empty-key-results",
+      "exitCode": 0,
+      "output": {
+        "ok": true,
+        "mode": "cycle-setup-check",
+        "scope": "synthetic-structure-check",
+        "cycle": {
+          "name": "Synthetic Q1",
+          "start": "2027-01-01",
+          "end": "2027-03-31"
+        },
+        "source": {
+          "artifactId": "okr-index",
+          "versionId": "okr-index-v1",
+          "sha256": "e59ec95daaacfdaccf8aaf227cb99d646500a4f45f91370fb24f5a2ebdc966ed"
+        },
+        "alignment": {
+          "orphans": [
+            "orphan"
+          ],
+          "edges": [
+            {
+              "from": "explicit-team",
+              "to": "company"
+            }
+          ],
+          "levelsCoverage": {
+            "company": 1,
+            "division": 0,
+            "team": 2
+          }
+        },
+        "krQuality": [],
+        "coverage": {
+          "objectivesWithoutKr": [
+            "company",
+            "orphan",
+            "explicit-team"
+          ],
+          "krCountOutOfRange": [
+            "company",
+            "orphan",
+            "explicit-team"
+          ],
+          "krWithoutObjective": [],
+          "outputShare": null,
+          "outputShareAboveThreshold": null
+        },
+        "definitionRequests": []
+      }
+    }
+  ]
+}
