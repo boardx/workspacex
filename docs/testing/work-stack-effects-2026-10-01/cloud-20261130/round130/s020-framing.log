@@ -1,0 +1,24 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] selection is DB-free (tests/support/db-free-tests.ts); skipping database setup
+ ✓ tests/work-content/s020-current-s171-receipt.test.ts (1 test) 58ms
+ ✓ tests/work-content/s020-executive-briefing-candidate.test.ts (1 test) 446ms
+   ✓ executes the narrow immutable S020 package with distinct Chat and workflow outcomes 445ms
+ ✓ tests/work-content/s020-private-framing-readiness.test.ts (1 test) 7ms
+
+ Test Files  3 passed (3)
+      Tests  3 passed (3)
+   Start at  11:57:15
+   Duration  6.55s (transform 2.46s, setup 36ms, collect 4.54s, tests 511ms, environment 1ms, prepare 238ms)
+
+
+ RUN  v2.1.9 /workspace/workspacex/packages/contracts
+
+ ✓ tests/standard-context-tools.test.ts (2 tests) 39ms
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  11:57:23
+   Duration  1.05s (transform 501ms, setup 0ms, collect 714ms, tests 39ms, environment 0ms, prepare 53ms)
+

@@ -78,7 +78,16 @@ export class StandardContextService {
     evidence = { status: "unreviewed" as const, refs, bindingSha256 };
    }
    const draft = frameDecision(framing, evidence);
-   return draft.status === "draft" && gaps ? { ...draft, draft: { ...draft.draft, evidenceGaps: gaps } } : draft;
+   if (draft.status !== "draft" || !gaps) return draft;
+   return C.wx_decision_framing.output.parse({
+    ...draft,
+    draft: {
+     ...draft.draft,
+     evidenceGaps: gaps,
+     // The current gap reader has revalidated the owner-scoped S171 upstream.
+     briefingReadiness: { status: "insufficient-evidence", code: "S020_BLUF_UNSUPPORTED" },
+    },
+   });
   } catch (error) {
    return { status: error instanceof ProjectSourceVersionStale ? "stale" : "unavailable" } as const;
   }

@@ -2930,6 +2930,24 @@
                     ],
                     "additionalProperties": false
                   },
+                  "briefingReadiness": {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "const": "insufficient-evidence"
+                      },
+                      "code": {
+                        "type": "string",
+                        "const": "S020_BLUF_UNSUPPORTED"
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  },
                   "recommendation": {
                     "type": "string",
                     "const": "no-recommendation"

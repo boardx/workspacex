@@ -35,6 +35,9 @@ export const DecisionFramingDraft = z.object({
     bindingSha256: sha256,
   }).strict().optional(),
   evidenceGaps: z.object({ receipt: z.object({ trialRunId: versionId, versionId, sha256 }).strict(), report: SynthesisGapOutput }).strict().optional(),
+  briefingReadiness: z.object({
+    status: z.literal("insufficient-evidence"), code: z.literal("S020_BLUF_UNSUPPORTED"),
+  }).strict().optional(),
   recommendation: z.literal("no-recommendation"),
   distributionAllowed: z.literal(false),
 }).strict();
