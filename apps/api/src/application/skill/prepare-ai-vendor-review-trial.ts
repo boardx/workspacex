@@ -1,4 +1,5 @@
-import { AiVendorReviewCandidateInput } from "@repo/contracts/ai-vendor-review-candidate";
+import { isDeepStrictEqual } from "node:util";
+import { AiVendorReviewCandidateInput, AiVendorReviewCandidateOutput } from "@repo/contracts/ai-vendor-review-candidate";
 import { z } from "zod";
 import { computeContentHash, versionContentHash } from "../../domain/artifact/content-hash";
 import type { OrgId } from "../../domain/org-id";
@@ -77,5 +78,61 @@ export async function prepareAiVendorReviewTrial(
     });
   } catch {
     return null;
+  }
+}
+
+type TrialInput = z.infer<typeof AiVendorReviewCandidateInput>;
+type TrialOutput = z.infer<typeof AiVendorReviewCandidateOutput>;
+
+export function aiVendorReviewTrialScript(input: TrialInput): string {
+  const payload = Buffer.from(JSON.stringify(input)).toString("base64");
+  return [
+    "```run_script",
+    "const fs = require('node:fs'), path = require('node:path');",
+    "const { reviewVendorEvidence } = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/review.cjs'));",
+    `const input = JSON.parse(Buffer.from('${payload}', 'base64').toString('utf8'));`,
+    "fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'ai-vendor-review-draft.json'), JSON.stringify(reviewVendorEvidence(input)));",
+    "console.log('Synthetic vendor evidence saved for human review.');",
+    "```",
+  ].join("\n");
+}
+
+export function matchesAiVendorReviewDraft(
+  input: TrialInput,
+  files: readonly { readonly name: string; readonly sizeBytes: number; readonly contentBase64: string }[],
+): boolean {
+  const [file] = files;
+  if (files.length !== 1 || file?.name !== "ai-vendor-review-draft.json") return false;
+  const bytes = Buffer.from(file.contentBase64, "base64");
+  if (bytes.length !== file.sizeBytes) return false;
+  try {
+    const result = AiVendorReviewCandidateOutput.parse(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)));
+    const { scope, fixturePolicy, criteria, observations } = input;
+    const observedTopics = new Set(criteria.map(row => row.topic));
+    if (observedTopics.size !== criteria.length ||
+        new Set(observations.map(row => row.observationId)).size !== observations.length ||
+        observations.some(row => row.projectId !== scope.projectId || row.vendorRef !== scope.vendorRef || !observedTopics.has(row.topic))) return false;
+    const findings: TrialOutput["findings"] = criteria.map(criterion => {
+      const exactObservations: TrialInput["observations"] = [];
+      const mismatchedObservationIds: string[] = [];
+      for (const observation of observations) {
+        if (observation.topic !== criterion.topic) continue;
+        if (isDeepStrictEqual(observation.source, criterion.expectedSource)) exactObservations.push(observation);
+        else mismatchedObservationIds.push(observation.observationId);
+      }
+      const matches = exactObservations.some(row => row.declared === criterion.expected);
+      const deviates = exactObservations.some(row => row.declared !== criterion.expected);
+      let status: TrialOutput["findings"][number]["status"];
+      if (matches && deviates) status = "conflicting-declarations";
+      else if (matches) status = "declared-match";
+      else if (deviates) status = "declared-deviation";
+      else status = "unknown";
+      return { ...criterion, status, exactObservations, mismatchedObservationIds };
+    });
+    return result.summary === "Review scoped synthetic declarations and gaps against the fixture criteria." &&
+      isDeepStrictEqual(result.scope, scope) && isDeepStrictEqual(result.fixturePolicy, fixturePolicy) &&
+      isDeepStrictEqual(result.findings, findings);
+  } catch {
+    return false;
   }
 }

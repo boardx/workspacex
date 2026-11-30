@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { TrustedSkillPackage } from "@repo/contracts/standard-capabilities";
 import { AiVendorReviewCandidateOutput } from "@repo/contracts/ai-vendor-review-candidate";
 import { expect, it, vi } from "vitest";
-import { isExactAiVendorReviewCandidate, prepareAiVendorReviewTrial } from "../../src/application/skill/prepare-ai-vendor-review-trial";
+import { isExactAiVendorReviewCandidate, matchesAiVendorReviewDraft, prepareAiVendorReviewTrial } from "../../src/application/skill/prepare-ai-vendor-review-trial";
 import { ProjectSourceVersionStale, type CurrentProjectSourceBytes } from "../../src/application/work-content/project-source-reader";
 import { computeContentHash, versionContentHash } from "../../src/domain/artifact/content-hash";
 import { toOrgId } from "../../src/domain/org-id";
@@ -81,4 +81,42 @@ it("fails closed for denied, stale, or changed packet bytes", async () => {
   const bytes = Buffer.from(packet.value.bytes);
   bytes[0] = 0;
   await expect(run(read().mockResolvedValueOnce(policy.value).mockResolvedValueOnce({ ...packet.value, bytes }))).resolves.toBeNull();
+});
+
+const outputFile = (output: unknown) => {
+  const bytes = Buffer.from(JSON.stringify(output));
+  return { name: "ai-vendor-review-draft.json", sizeBytes: bytes.length, contentBase64: bytes.toString("base64") };
+};
+
+it("accepts only the exact file and rejects well-formed changes to findings, anchors, and summary", async () => {
+  const input = await run(read().mockResolvedValueOnce(policy.value).mockResolvedValueOnce(packet.value));
+  if (!input) throw new Error("fixture sources were not bound");
+  const output = AiVendorReviewCandidateOutput.parse(reviewVendorEvidence(input));
+  const file = outputFile(output);
+  expect(matchesAiVendorReviewDraft(input, [file])).toBe(true);
+  expect(matchesAiVendorReviewDraft(input, [{ ...file, name: "vendor-approval.json" }])).toBe(false);
+  expect(matchesAiVendorReviewDraft(input, [{ ...file, sizeBytes: file.sizeBytes + 1 }])).toBe(false);
+  expect(matchesAiVendorReviewDraft(input, [file, file])).toBe(false);
+  const finding = output.findings[0];
+  const changed = AiVendorReviewCandidateOutput.parse({ ...output,
+    findings: [{ ...finding, status: "unknown", exactObservations: [], mismatchedObservationIds: [] }],
+  });
+  expect(matchesAiVendorReviewDraft(input, [outputFile(changed)])).toBe(false);
+  expect(matchesAiVendorReviewDraft(input, [outputFile({ ...output, fixturePolicy: { ...output.fixturePolicy, anchor: "other" } })])).toBe(false);
+  expect(matchesAiVendorReviewDraft(input, [outputFile({ ...output, summary: "Vendor approved." })])).toBe(false);
+});
+
+it("accepts a genuine conflict and refuses duplicate source observations", async () => {
+  const conflictPacket = snapshot("packet", { ...evidence,
+    observations: [evidence.observations[0], { ...evidence.observations[1], anchor: "p1" }],
+  });
+  const conflictPolicy = snapshot("fixture", { ...fixture, packet: conflictPacket.ref });
+  const input = await run(read().mockResolvedValueOnce(conflictPolicy.value).mockResolvedValueOnce(conflictPacket.value), {
+    policy: conflictPolicy.ref, packet: conflictPacket.ref,
+  });
+  if (!input) throw new Error("conflicting fixture sources were not bound");
+  const output = AiVendorReviewCandidateOutput.parse(reviewVendorEvidence(input));
+  expect(output.findings[0]?.status).toBe("conflicting-declarations");
+  expect(matchesAiVendorReviewDraft(input, [outputFile(output)])).toBe(true);
+  expect(matchesAiVendorReviewDraft({ ...input, observations: [...input.observations, ...input.observations] }, [outputFile(output)])).toBe(false);
 });
