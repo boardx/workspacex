@@ -1,0 +1,10 @@
+# S168 monthly calendar alignment candidate
+
+This bounded candidate implements monthly alignment and same-month year-over-year observations for a synthetic UTC metric series. The declared window contains at most 120 months. Months absent from the fixture and explicit nulls stay missing. Comparison never sums rates or estimates absent values. The latest declared definition change starts a new comparable segment. At least 24 calendar months and no more than 20 percent missing in that segment are required before building comparisons. The method does not fit a trend, infer a change point, or evaluate seasonality. No output asserts persistence or carries values outside the declared window.
+
+| Practice source | License and source digests | Design decision |
+| --- | --- | --- |
+| [Anthropic statistical analysis](https://github.com/anthropics/knowledge-work-plugins/blob/da38ec1ee89d41e5380e652a97382695003396e7/data/skills/statistical-analysis/SKILL.md) | [Apache-2.0](https://github.com/anthropics/knowledge-work-plugins/blob/da38ec1ee89d41e5380e652a97382695003396e7/data/LICENSE). Source SHA-256 `91a15cfc144efffcd622b09827362a73993a3ff30e3a78114801832477c9f8a0`, license SHA-256 `cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30`. | Keep comparisons on the same annual calendar phase. |
+| [K-Dense time series reference](https://github.com/K-Dense-AI/claude-scientific-skills/blob/49c6e97775eaa18ba791bebe23162a70ae601c18/skills/statsmodels/references/time_series.md) | [MIT](https://github.com/K-Dense-AI/claude-scientific-skills/blob/49c6e97775eaa18ba791bebe23162a70ae601c18/LICENSE.md), Copyright (c) 2025 K-Dense Inc. Source SHA-256 `f84020f9d70396c0af6e4eceb6fc001967d5631f230fa06b2ec987fa13b27415`, license SHA-256 `09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1`. | Check source regularity and missingness before inference. |
+
+WorkspaceX implements the bounded routine without copying either upstream artifact. Source authority and independent review remain pending.
