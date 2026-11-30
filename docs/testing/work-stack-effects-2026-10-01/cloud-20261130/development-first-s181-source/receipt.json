@@ -1,0 +1,48 @@
+{
+  "subject": "0.2.0",
+  "output": {
+    "scope": "synthetic-latency-comparison-draft",
+    "operation": "catalog-list",
+    "method": "nearest-rank",
+    "baseline": {
+      "evidenceRef": "34bdc743-0e1e-484c-9050-a6df536b4418",
+      "workloadRef": "synthetic-workload",
+      "known": 20,
+      "missing": 0,
+      "p50Ms": 9,
+      "p95Ms": 18
+    },
+    "candidate": {
+      "evidenceRef": "084139d1-bd89-4592-a43d-5708b47a2e74",
+      "workloadRef": "synthetic-workload",
+      "known": 20,
+      "missing": 0,
+      "p50Ms": 11,
+      "p95Ms": 20
+    },
+    "p95DeltaMs": 2,
+    "budgetP95Ms": 19,
+    "budgetStatus": "over-budget",
+    "blockers": [],
+    "requiresHumanReview": true,
+    "sources": {
+      "projectId": "synthetic-performance-project",
+      "baseline": {
+        "versionId": "baseline-version",
+        "sha256": "cab3a599162103ea8de6a365f8aa7cf6b42f545d5fcfcecc62291c2e95cfd9c6",
+        "artifactId": "34bdc743-0e1e-484c-9050-a6df536b4418"
+      },
+      "candidate": {
+        "versionId": "candidate-version",
+        "sha256": "136551df0aee4fa5d082febfc2b2efe70fea2b3906d43f95a6426bc3832560ee",
+        "artifactId": "084139d1-bd89-4592-a43d-5708b47a2e74"
+      },
+      "budget": {
+        "versionId": "budget-version",
+        "sha256": "e5f64e704829957972ef1b970e6d164a4cce931ed99d2c7512bfd89916a8187c",
+        "artifactId": "budget-artifact"
+      }
+    }
+  },
+  "sha256": "2d42763ef5b9c62fe38b01a803d41fcf0d38e9b073350041fef1e8724c673ccb"
+}

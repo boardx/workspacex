@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: calculates nearest-rank p50 and p95 with evidence and an exact budget boundary
+ok 1 - calculates nearest-rank p50 and p95 with evidence and an exact budget boundary
+  ---
+  duration_ms: 75.895756
+  type: 'test'
+  ...
+# Subtest: does not treat missing observations as zero or count an incomplete percentile
+ok 2 - does not treat missing observations as zero or count an incomplete percentile
+  ---
+  duration_ms: 61.474964
+  type: 'test'
+  ...
+# Subtest: separates noncomparable workload, too few observations and missing budget
+ok 3 - separates noncomparable workload, too few observations and missing budget
+  ---
+  duration_ms: 30.219793
+  type: 'test'
+  ...
+# Subtest: rejects reused evidence and duplicate sample identities before writing
+ok 4 - rejects reused evidence and duplicate sample identities before writing
+  ---
+  duration_ms: 60.5641
+  type: 'test'
+  ...
+# Subtest: rejects invalid latency, production claims and extra execution metadata
+ok 5 - rejects invalid latency, production claims and extra execution metadata
+  ---
+  duration_ms: 2.183505
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 793.124482

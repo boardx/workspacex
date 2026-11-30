@@ -1,0 +1,34 @@
+TAP version 13
+# Subtest: uses all three exact sources and retains the candidate's source-backed budget result
+ok 1 - uses all three exact sources and retains the candidate's source-backed budget result
+  ---
+  duration_ms: 126.414697
+  type: 'test'
+  ...
+# Subtest: does not treat authorized evidence from a different workload as a comparison
+ok 2 - does not treat authorized evidence from a different workload as a comparison
+  ---
+  duration_ms: 32.400013
+  type: 'test'
+  ...
+# Subtest: rejects wrong project, actor, source digest or caller data, rollover and revocation
+ok 3 - rejects wrong project, actor, source digest or caller data, rollover and revocation
+  ---
+  duration_ms: 2.585481
+  type: 'test'
+  ...
+# Subtest: requires three distinct artifact sources with matching budget operation/workload, and verifies actual bytes
+ok 4 - requires three distinct artifact sources with matching budget operation/workload, and verifies actual bytes
+  ---
+  duration_ms: 1.73479
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 915.991367

@@ -29,3 +29,34 @@ export const PerformanceAnalysisOutput = z.object({
   blockers: z.array(z.enum(["workload-mismatch", "incomplete-samples", "fewer-than-20-samples", "missing-budget"])).max(4),
   requiresHumanReview: z.literal(true),
 }).strict();
+
+const sourceId = z.string().min(1).max(160);
+const sourceRef = z.object({ versionId: sourceId, sha256: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
+export const PerformanceAnalysisSourceRequest = z.object({
+  compatibility: z.literal("S181-project-latency-comparison-v1"),
+  projectId: sourceId,
+  baseline: sourceRef,
+  candidate: sourceRef,
+  budget: sourceRef,
+}).strict();
+const context = PerformanceAnalysisInput.pick({ syntheticOnly: true, operation: true });
+export const PerformanceSeriesSource = context.extend({
+  kind: z.enum(["baseline", "candidate"]),
+  workloadRef: id,
+  samples: series.shape.samples,
+});
+export const PerformanceBudgetSource = context.extend({
+  kind: z.literal("budget"),
+  workloadRef: id,
+  budgetP95Ms: PerformanceAnalysisInput.shape.budgetP95Ms,
+});
+const receipt = sourceRef.extend({ artifactId: sourceId });
+const sources = z.object({ projectId: sourceId, baseline: receipt, candidate: receipt, budget: receipt }).strict();
+const boundSeries = series.extend({ evidenceRef: sourceId });
+const boundSummary = summary.extend({ evidenceRef: sourceId });
+export const BoundPerformanceAnalysisInput = PerformanceAnalysisInput.extend({
+  sources, baseline: boundSeries, candidate: boundSeries,
+});
+export const BoundPerformanceAnalysisOutput = PerformanceAnalysisOutput.extend({
+  sources, baseline: boundSummary, candidate: boundSummary,
+});
