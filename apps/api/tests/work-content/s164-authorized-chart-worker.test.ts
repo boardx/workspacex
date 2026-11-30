@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
 import { executeScript } from "../../../skill-sandbox/src/execute-script";
 import { dashboardVisualizationTrialScript, prepareDashboardVisualizationTrial, readDashboardVisualizationDraft } from "../../src/application/skill/prepare-dashboard-visualization-trial";
+import type { SkillTrialRunStore } from "../../src/application/skill/trial-run-async-ports";
 import type { CurrentProjectSourceBytes } from "../../src/application/work-content/project-source-reader";
 import { computeContentHash, versionContentHash } from "../../src/domain/artifact/content-hash";
 import { toOrgId } from "../../src/domain/org-id";
@@ -162,4 +163,29 @@ it.each(["current", "revoked", "changed-point"] as const)("runs the exact S164 w
     source: { artifactId: current.metadata.artifactId, sha256: current.request.sha256 },
     draft: { status: "partial", charts: [{ dataTable: [{ y: "18.00" }, { y: null }, { y: "0" }] }] },
   });
+
+  const { SkillTrialRunController } = await import("../../src/interface/controllers/skill-trial-run.controller");
+  const terminal = succeed.mock.calls[0]![0];
+  const row = { ...run, status: "succeeded" as const, output: terminal.output, artifacts: terminal.artifacts,
+    durationMs: 10, tokens: 0, attempts: 1, failureCode: null, failureStderr: null };
+  const findForActor = vi.fn<SkillTrialRunStore["findForActor"]>(async ({ actorId, orgId, id }) =>
+    actorId === actor.userId && orgId === actor.orgId && id === run.id ? row : null);
+  const get = vi.fn().mockResolvedValue(bytes);
+  const controller = new SkillTrialRunController(
+    { readPinnedSkills: vi.fn().mockResolvedValue([pinned]) } as unknown as ConstructorParameters<typeof SkillTrialRunController>[0],
+    {} as ConstructorParameters<typeof SkillTrialRunController>[1],
+    { findForActor } as unknown as ConstructorParameters<typeof SkillTrialRunController>[2],
+    { kick: vi.fn(), tick: vi.fn() }, {} as ConstructorParameters<typeof SkillTrialRunController>[4],
+    { readCurrentBytes: current.readCurrentBytes }, { get } as unknown as ConstructorParameters<typeof SkillTrialRunController>[6], current.policy,
+  );
+  const readBack = await controller.getTrialRun(actor, run.id);
+  expect(JSON.parse(readBack.trialRun?.output ?? "null")).toEqual(JSON.parse(Buffer.from(bytes).toString("utf8")));
+  expect(get).toHaveBeenCalledWith(key);
+  get.mockClear();
+  await expect(controller.getTrialRun({ ...actor, userId: "other-member" }, run.id)).rejects.toMatchObject({ status: 404 });
+  current.readCurrentBytes.mockRejectedValueOnce(new Error("project source revoked"));
+  await expect(controller.getTrialRun(actor, run.id)).rejects.toMatchObject({ status: 404 });
+  expect(get).not.toHaveBeenCalled();
+  get.mockResolvedValueOnce(Buffer.from(Buffer.from(bytes).toString("utf8").replace('"y":"18.00"', '"y":"19.00"')));
+  await expect(controller.getTrialRun(actor, run.id)).rejects.toMatchObject({ status: 404 });
 });

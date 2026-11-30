@@ -5,8 +5,10 @@ import { computeContentHash, versionContentHash } from "../../domain/artifact/co
 import type { OrgId } from "../../domain/org-id";
 import { workSkillSourceContentDigest } from "../../domain/skill/work-skill-content-digest";
 import type { PinnedSkillContent } from "../agent-run/ports";
+import type { ObjectStore } from "../artifact/ports";
 import type { CurrentProjectSourceBytes } from "../work-content/project-source-reader";
 import { resolveSyntheticTrialActor, type SyntheticTrialProject } from "./synthetic-trial-project";
+import type { TrialRunRow } from "./trial-run-async-ports";
 
 const requestSchema = z.object({
   compatibility: z.literal("S164-project-visualization-v1"),
@@ -92,6 +94,35 @@ export function readDashboardVisualizationDraft(prepared: Prepared, files: reado
           chart.reconciliation.points.some(point => point.plotted !== point.source || !matches(point.seriesKey, point.xKey, point.source))) return null;
     }
     return { source: prepared.source, draft };
+  } catch {
+    return null;
+  }
+}
+
+/** The caller must have obtained this trial through the existing actor-scoped store. */
+export async function readSavedDashboardVisualizationDraft(
+  deps: {
+    policy: SyntheticTrialProject | undefined;
+    reader: CurrentProjectSourceBytes;
+    objects: Pick<ObjectStore, "get">;
+  },
+  actor: { orgId: OrgId; userId: string },
+  row: TrialRunRow,
+  pinned: PinnedSkillContent,
+) {
+  if (row.status !== "succeeded" || row.actorId !== actor.userId ||
+      row.versionId !== pinned.versionId || !isExactDashboardVisualizationCandidate(pinned) ||
+      row.artifacts.length !== 1) return null;
+  const [file] = row.artifacts;
+  if (!file || file.name !== DASHBOARD_VISUALIZATION_DRAFT || file.sizeBytes < 1 || file.sizeBytes > 262_144 ||
+      file.objectKey !== `skill-trial-runs/${row.id}/${DASHBOARD_VISUALIZATION_DRAFT}`) return null;
+
+  const current = await prepareDashboardVisualizationTrial(deps.policy, deps.reader, actor, row.sampleInput);
+  if (!current) return null;
+  try {
+    const bytes = await deps.objects.get(file.objectKey);
+    if (!bytes || bytes.byteLength !== file.sizeBytes) return null;
+    return readDashboardVisualizationDraft(current, [{ name: file.name, contentBase64: Buffer.from(bytes).toString("base64") }]);
   } catch {
     return null;
   }
