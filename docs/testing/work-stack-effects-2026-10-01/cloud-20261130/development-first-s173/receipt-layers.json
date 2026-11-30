@@ -1,0 +1,62 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "e77419a99fa325862057ddfbbaadf68d207358902d5657008ff5fed965f177eb",
+  "output": {
+    "scope": "synthetic-architecture-dependency-draft",
+    "validation": "ready-for-review",
+    "components": [
+      {
+        "id": "Reader",
+        "responsibility": "interface",
+        "evidenceRef": "design"
+      },
+      {
+        "id": "Store",
+        "responsibility": "storage",
+        "evidenceRef": "design"
+      },
+      {
+        "id": "Cache",
+        "responsibility": "storage",
+        "evidenceRef": "design"
+      },
+      {
+        "id": "Catalog",
+        "responsibility": "application",
+        "evidenceRef": "design"
+      }
+    ],
+    "dependencies": [
+      {
+        "dependent": "Reader",
+        "prerequisite": "Catalog",
+        "evidenceRef": "diagram"
+      },
+      {
+        "dependent": "Catalog",
+        "prerequisite": "Cache",
+        "evidenceRef": "diagram"
+      },
+      {
+        "dependent": "Catalog",
+        "prerequisite": "Store",
+        "evidenceRef": "diagram"
+      }
+    ],
+    "prerequisiteLayers": [
+      [
+        "Cache",
+        "Store"
+      ],
+      [
+        "Catalog"
+      ],
+      [
+        "Reader"
+      ]
+    ],
+    "risks": [],
+    "requiresHumanReview": true
+  },
+  "sha256": "ba82f1b71f0aec61995114f8dbf6082ae8c094110c7af5eb8a88fcbb43330b8c"
+}

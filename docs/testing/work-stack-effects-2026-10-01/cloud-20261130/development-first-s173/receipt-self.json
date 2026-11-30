@@ -1,0 +1,33 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "e77419a99fa325862057ddfbbaadf68d207358902d5657008ff5fed965f177eb",
+  "output": {
+    "scope": "synthetic-architecture-dependency-draft",
+    "validation": "needs-resolution",
+    "components": [
+      {
+        "id": "A",
+        "responsibility": "application",
+        "evidenceRef": "design"
+      }
+    ],
+    "dependencies": [
+      {
+        "dependent": "A",
+        "prerequisite": "A",
+        "evidenceRef": "diagram"
+      }
+    ],
+    "prerequisiteLayers": [],
+    "risks": [
+      {
+        "code": "dependency-cycle-or-blocked",
+        "componentIds": [
+          "A"
+        ]
+      }
+    ],
+    "requiresHumanReview": true
+  },
+  "sha256": "a60d25c9400a30c7e2ed925565a265068c3cb41f080ca21b35e4097a6dc49a32"
+}

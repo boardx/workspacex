@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: reports deterministic prerequisite layers with retained evidence
+ok 1 - reports deterministic prerequisite layers with retained evidence
+  ---
+  duration_ms: 62.885579
+  type: 'test'
+  ...
+# Subtest: unmapped targets and missing evidence are distinct and withhold prerequisite ordering
+ok 2 - unmapped targets and missing evidence are distinct and withhold prerequisite ordering
+  ---
+  duration_ms: 52.303921
+  type: 'test'
+  ...
+# Subtest: preserves a sortable independent component and reports cyclic or blocked components separately
+ok 3 - preserves a sortable independent component and reports cyclic or blocked components separately
+  ---
+  duration_ms: 58.227001
+  type: 'test'
+  ...
+# Subtest: rejects duplicate components or dependencies before writing a draft
+ok 4 - rejects duplicate components or dependencies before writing a draft
+  ---
+  duration_ms: 69.327689
+  type: 'test'
+  ...
+# Subtest: rejects production or caller approval fields at the machine contract
+ok 5 - rejects production or caller approval fields at the machine contract
+  ---
+  duration_ms: 0.992811
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 999.048887

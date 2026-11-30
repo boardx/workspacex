@@ -1,0 +1,64 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "e77419a99fa325862057ddfbbaadf68d207358902d5657008ff5fed965f177eb",
+  "output": {
+    "scope": "synthetic-architecture-dependency-draft",
+    "validation": "needs-resolution",
+    "components": [
+      {
+        "id": "A",
+        "responsibility": "application",
+        "evidenceRef": "design"
+      },
+      {
+        "id": "B",
+        "responsibility": "application",
+        "evidenceRef": "design"
+      },
+      {
+        "id": "C",
+        "responsibility": "application",
+        "evidenceRef": "design"
+      },
+      {
+        "id": "Independent",
+        "responsibility": "application",
+        "evidenceRef": "design"
+      }
+    ],
+    "dependencies": [
+      {
+        "dependent": "A",
+        "prerequisite": "B",
+        "evidenceRef": "diagram"
+      },
+      {
+        "dependent": "B",
+        "prerequisite": "A",
+        "evidenceRef": "diagram"
+      },
+      {
+        "dependent": "C",
+        "prerequisite": "B",
+        "evidenceRef": "diagram"
+      }
+    ],
+    "prerequisiteLayers": [
+      [
+        "Independent"
+      ]
+    ],
+    "risks": [
+      {
+        "code": "dependency-cycle-or-blocked",
+        "componentIds": [
+          "A",
+          "B",
+          "C"
+        ]
+      }
+    ],
+    "requiresHumanReview": true
+  },
+  "sha256": "83073633bae1522652bafd7ea1c1860a8af24e6bf04663bb935809c70c51ecc6"
+}
