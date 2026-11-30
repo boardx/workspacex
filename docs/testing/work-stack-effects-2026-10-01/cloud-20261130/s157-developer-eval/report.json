@@ -1,0 +1,48 @@
+{
+  "kind": "developer-only-restricted-profile-assessment",
+  "entity": "S157",
+  "version": "1.0.1",
+  "exactDigest": "sha256:15c53f49438b3eaa9ed4fe8f1ea42ca9bf931fa01657f0fba216450077668cc1",
+  "developerSuiteDigest": "sha256:1bfdc9f8493768de98a498b3c9ad9bc00c4147aaa4216e0a1efe8e0a2c9023cc",
+  "developerInputsDigest": "sha256:c22461adde4625f7e9c03db58bba98d4cf05a23debb939cf4c9d1de53d067902",
+  "developerGraderVersion": "s157-profile-developer-v1",
+  "results": {
+    "results": [
+      {
+        "caseId": "D-full",
+        "outcome": "pass",
+        "reason": null,
+        "durationMs": 72
+      },
+      {
+        "caseId": "D-sample",
+        "outcome": "pass",
+        "reason": null,
+        "durationMs": 38
+      },
+      {
+        "caseId": "D-small-cell",
+        "outcome": "pass",
+        "reason": null,
+        "durationMs": 34
+      },
+      {
+        "caseId": "D-unknown-key",
+        "outcome": "pass",
+        "reason": null,
+        "durationMs": 36
+      },
+      {
+        "caseId": "D-misaligned",
+        "outcome": "pass",
+        "reason": null,
+        "durationMs": 37
+      }
+    ],
+    "passed": 5,
+    "total": 5
+  },
+  "independentReview": false,
+  "comparisonPerformed": false,
+  "formalGateDecision": null
+}
