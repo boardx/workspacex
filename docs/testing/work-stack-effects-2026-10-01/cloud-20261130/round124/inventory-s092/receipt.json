@@ -1,0 +1,85 @@
+{
+  "id": "tr_8bc02a8d-17d2-4680-861d-60922be0c7fa",
+  "staleId": "tr_631713b9-f37a-4a99-b501-2601c01b4c37",
+  "versionId": "skill-version-a99b6003-3bac-4287-9b53-70604537b543",
+  "methodDigest": "52723b36ef545afd895549da5382e7ec6a188ffef797959db2e1bcf5354f5d6f",
+  "denied": {
+    "outsider": 404,
+    "wrongProject": 404,
+    "digest": 404,
+    "mismatchedCurrency": 404,
+    "callerValues": 404
+  },
+  "output": {
+    "scope": "synthetic-reserve-coverage-draft",
+    "currency": "USD",
+    "periods": [
+      {
+        "evidence": {
+          "month": "2026-10",
+          "unrestrictedCash": {
+            "minorUnits": "40",
+            "evidenceId": "cash"
+          },
+          "restrictedCash": {
+            "minorUnits": "90",
+            "evidenceId": "restricted"
+          },
+          "reserveTarget": {
+            "minorUnits": "60",
+            "evidenceId": "target"
+          },
+          "facility": {
+            "minorUnits": "35",
+            "evidenceId": "facility",
+            "access": "available"
+          }
+        },
+        "cashOnly": {
+          "status": "shortfall",
+          "headroomMinorUnits": "-20"
+        },
+        "knownAvailableFacilityMinorUnits": "35",
+        "cashPlusFacility": {
+          "status": "covered",
+          "headroomMinorUnits": "15"
+        }
+      }
+    ],
+    "requiresHumanReview": true,
+    "source": {
+      "versionId": "f5b55ba0-a320-4367-b9c9-a53f6b3f461b",
+      "sha256": "14c33d0f2a18cfdd9b8b7956701a450f2fbf0ec8f53e2e33ffe8705d0ecf0263",
+      "artifactId": "e83ff71f-e3a7-45c2-ab57-3e8770dcd7cc",
+      "projectId": "p-r124-treasury-99a60473-4c74-47bc-b070-8ed89ddf1a9f"
+    }
+  },
+  "readback": {
+    "trialRunId": "tr_8bc02a8d-17d2-4680-861d-60922be0c7fa",
+    "status": "succeeded",
+    "trialRun": {
+      "trialRunId": "tr_8bc02a8d-17d2-4680-861d-60922be0c7fa",
+      "versionId": "skill-version-a99b6003-3bac-4287-9b53-70604537b543",
+      "input": "{\"compatibility\":\"S092-project-treasury-reserve-v1\",\"projectId\":\"p-r124-treasury-99a60473-4c74-47bc-b070-8ed89ddf1a9f\",\"source\":{\"versionId\":\"f5b55ba0-a320-4367-b9c9-a53f6b3f461b\",\"sha256\":\"14c33d0f2a18cfdd9b8b7956701a450f2fbf0ec8f53e2e33ffe8705d0ecf0263\"}}",
+      "output": "Treasury reserve draft prepared for human review.\n",
+      "durationMs": 82,
+      "tokens": 0,
+      "hitDataScope": [],
+      "artifacts": [
+        {
+          "name": "treasury-reserve-draft.json",
+          "mime": "application/octet-stream",
+          "sizeBytes": 813,
+          "objectKey": "skill-trial-runs/tr_8bc02a8d-17d2-4680-861d-60922be0c7fa/treasury-reserve-draft.json"
+        }
+      ],
+      "attempts": 1
+    },
+    "failure": null
+  },
+  "artifactSha256": "109b9e5851ae558b94d43c6042c4326d2bdecd2a0aa31b5216a8b3f4f36a75e1",
+  "staleStatus": "failed",
+  "staleArtifacts": 0,
+  "sandboxCalls": 2,
+  "modelCalls": 0
+}

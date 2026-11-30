@@ -1,3 +1,4 @@
+import { isExactTreasuryReserveSourceCandidate, prepareTreasuryReserveTrial, treasuryReserveTrialScript } from "./prepare-treasury-reserve-trial";
 import { isExactOperatingForecastSourceCandidate, operatingForecastTrialScript, prepareOperatingForecastTrial } from "./prepare-operating-forecast-trial";
 import { budgetPlanningTrialScript, isExactBudgetPlanningSourceCandidate, prepareBudgetPlanningTrial } from "./prepare-budget-planning-trial";
 import { isExactJournalEntrySourceCandidate, journalEntryTrialScript, prepareJournalEntryTrial } from "./prepare-journal-entry-trial";
@@ -232,7 +233,8 @@ async function runOnce(
   const journalEntryCandidate = isExactJournalEntrySourceCandidate(skill);
   const budgetPlanningCandidate = isExactBudgetPlanningSourceCandidate(skill);
   const operatingForecastCandidate = isExactOperatingForecastSourceCandidate(skill);
-  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate;
+  const treasuryReserveCandidate = isExactTreasuryReserveSourceCandidate(skill);
+  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate;
   const actor = { orgId, userId: run.actorId };
   const prepareScript = async () => {
     const sources = deps.projectSources;
@@ -307,6 +309,10 @@ async function runOnce(
     if (sources && operatingForecastCandidate) {
       const input = await prepareOperatingForecastTrial(sources, actor, run.sampleInput);
       if (input) return operatingForecastTrialScript(input);
+    }
+    if (sources && treasuryReserveCandidate) {
+      const input = await prepareTreasuryReserveTrial(sources, actor, run.sampleInput);
+      if (input) return treasuryReserveTrialScript(input);
     }
     throw new TerminalFailure("DEPENDENCY_UNAVAILABLE", "Project evidence unavailable or stale", 0);
   };
