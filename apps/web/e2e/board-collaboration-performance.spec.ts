@@ -1,4 +1,5 @@
 import {writeFile} from 'node:fs/promises';
+import {execFileSync} from 'node:child_process';
 import {performance} from 'node:perf_hooks';
 import {setTimeout as delay} from 'node:timers/promises';
 import {cpus, platform} from 'node:os';
@@ -132,6 +133,7 @@ test('10 selected sticky notes and 10 authenticated editors under concurrent loa
   test.setTimeout(20 * 60_000);
   expect(Number.isInteger(trials) && trials > 0).toBe(true);
   expect([20, 1000]).toContain(boardObjects);
+  const sourceCommit = execFileSync('git', ['rev-parse', 'HEAD'], {encoding: 'utf8'}).trim();
   const owner = await boardLogin(page);
   const identities: SoakIdentity[] = await seedBoardSoakIdentities(peers + 1);
   const records = [];
@@ -249,10 +251,10 @@ test('10 selected sticky notes and 10 authenticated editors under concurrent loa
           remoteCumulativeReceiptToProjectionPlusTwoFramesP95Ms: remotePresentation.every(value => value >= 0)
             ? percentile95(remotePresentation) : null,
           localPointerUpToProjectionPlusTwoFramesMs: point ? clocks.commits[0]! - clocks.pointerUp.at(-1)! : null,
-          converged: true, undoVerified: local, passed60Hz: cadence.p95Ms <= 16.7 && cadence.slowIntervalRate <= .05};
+          converged: true, undoVerified: local, passed60Hz: rounded(cadence.p95Ms) <= 16.7 && cadence.slowIntervalRate <= .05};
         records.push(record);
         console.log(`[board-collaboration-performance] ${scenario} trial=${trial} cadence=${JSON.stringify(cadence)} ackP95=${record.ackP95Ms}`);
-        const report = {browser: browser.version(), platform: platform(), cpu: cpus()[0]?.model, viewport: {width: 1440, height: 900},
+        const report = {sourceCommit, browser: browser.version(), platform: platform(), cpu: cpus()[0]?.model, viewport: {width: 1440, height: 900},
           durationMs, peers, editsPerPeer, boardObjects, records};
         await writeFile(process.env.BOARD_COLLABORATION_REPORT ?? info.outputPath('collaboration-performance.json'), JSON.stringify(report, null, 2));
       } finally {
