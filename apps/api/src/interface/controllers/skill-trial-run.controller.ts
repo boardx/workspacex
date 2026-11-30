@@ -1,3 +1,4 @@
+import { isExactFunctionalTriageSourceCandidate, prepareFunctionalTriageTrial } from "../../application/skill/prepare-functional-triage-trial";
 import { isExactCodeReviewEvidenceSourceCandidate, prepareCodeReviewEvidenceTrial } from "../../application/skill/prepare-code-review-evidence-trial";
 import { isExactTechnicalDocumentationSourceCandidate, prepareTechnicalDocumentationTrial } from "../../application/skill/prepare-technical-documentation-trial";
 import { isExactPerformanceAnalysisSourceCandidate, preparePerformanceAnalysisTrial } from "../../application/skill/prepare-performance-analysis-trial";
@@ -246,6 +247,10 @@ export class SkillTrialRunController {
         )) throw new NotFoundException();
         if (skill && isExactCodeReviewEvidenceSourceCandidate(skill) &&
             !await prepareCodeReviewEvidenceTrial(this.projectSources, { orgId, userId: principal.userId }, body.sampleInput)) {
+          throw new NotFoundException();
+        }
+        if (skill && isExactFunctionalTriageSourceCandidate(skill) &&
+            !await prepareFunctionalTriageTrial(this.projectSources, { orgId, userId: principal.userId }, body.sampleInput)) {
           throw new NotFoundException();
         }
         if (skill && isExactVarianceAnalysisSourceCandidate(skill) &&

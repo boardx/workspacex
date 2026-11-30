@@ -1,3 +1,4 @@
+import { functionalTriageTrialScript, isExactFunctionalTriageSourceCandidate, prepareFunctionalTriageTrial } from "./prepare-functional-triage-trial";
 import { codeReviewEvidenceTrialScript, isExactCodeReviewEvidenceSourceCandidate, prepareCodeReviewEvidenceTrial } from "./prepare-code-review-evidence-trial";
 import { isExactTechnicalDocumentationSourceCandidate, prepareTechnicalDocumentationTrial, technicalDocumentationTrialScript } from "./prepare-technical-documentation-trial";
 import { isExactPerformanceAnalysisSourceCandidate, performanceAnalysisTrialScript, preparePerformanceAnalysisTrial } from "./prepare-performance-analysis-trial";
@@ -275,7 +276,8 @@ async function runOnce(
   const performanceAnalysisCandidate = isExactPerformanceAnalysisSourceCandidate(skill);
   const technicalDocumentationCandidate = isExactTechnicalDocumentationSourceCandidate(skill);
   const codeReviewEvidenceCandidate = isExactCodeReviewEvidenceSourceCandidate(skill);
-  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || knowledgeCaptureCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate || dashboardDesignCandidate || metricDefinitionCandidate || dpaReviewCandidate || legalResearchCandidate || architectureDesignCandidate || dataStoryEvidenceCandidate || regulatoryMonitoringCandidate || systemDesignCandidate || performanceAnalysisCandidate || technicalDocumentationCandidate || codeReviewEvidenceCandidate;
+  const functionalTriageCandidate = isExactFunctionalTriageSourceCandidate(skill);
+  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || knowledgeCaptureCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate || dashboardDesignCandidate || metricDefinitionCandidate || dpaReviewCandidate || legalResearchCandidate || architectureDesignCandidate || dataStoryEvidenceCandidate || regulatoryMonitoringCandidate || systemDesignCandidate || performanceAnalysisCandidate || technicalDocumentationCandidate || codeReviewEvidenceCandidate || functionalTriageCandidate;
   const actor = { orgId, userId: run.actorId };
   let auditEvidenceInput: Awaited<ReturnType<typeof prepareAuditEvidenceTrial>> = null;
   let captureInput: Awaited<ReturnType<typeof prepareSyntheticKnowledgeCaptureTrial>> = null;
@@ -434,6 +436,10 @@ async function runOnce(
     if (sources && codeReviewEvidenceCandidate) {
       const input = await prepareCodeReviewEvidenceTrial(sources, actor, run.sampleInput);
       if (input) return codeReviewEvidenceTrialScript(input);
+    }
+    if (sources && functionalTriageCandidate) {
+      const input = await prepareFunctionalTriageTrial(sources, actor, run.sampleInput);
+      if (input) return functionalTriageTrialScript(input);
     }
     throw new TerminalFailure("DEPENDENCY_UNAVAILABLE", "Project evidence unavailable or stale", 0);
   };
