@@ -1,0 +1,132 @@
+{
+  "config": {
+    "argv": [
+      "/workspace/.tooling/npm/_npx/dfb3a9df98450982/node_modules/node/bin/node",
+      "/workspace/workspacex/apps/web/node_modules/@playwright/test/cli.js",
+      "test",
+      "--config",
+      "playwright.work-stack-r108-chat.config.ts"
+    ],
+    "configFile": "/workspace/workspacex/apps/web/playwright.work-stack-r108-chat.config.ts",
+    "rootDir": "/workspace/workspacex/apps/web/e2e",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": "/workspace/workspacex/apps/web/e2e/chat-route-warmup.global-setup.ts",
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/workspace/workspacex/apps/web/test-results/work-stack-r108-chat",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "chat-read",
+        "name": "chat-read",
+        "testDir": "/workspace/workspacex/apps/web/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/work-stack-project-board-composition-browser\\.spec\\.ts$/"
+        ],
+        "timeout": 120000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "test-results/work-stack-r108-chat-summary.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.62.0",
+    "workers": 2,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "work-stack-project-board-composition-browser.spec.ts",
+      "file": "work-stack-project-board-composition-browser.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "controlled Chat selects two authorized reads only when asked for a task in a visible project",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 240000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chat-read",
+              "projectName": "chat-read",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 79960,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T11:09:54.714Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "project-board-composition",
+                      "contentType": "application/json",
+                      "body": "eyJjb21iaW5lZFRocmVhZCI6InRoci1kMDJmMDc1OS1hNGY1LTQ1NTMtOTAzZS1iNmViMGVkZjZkM2QiLCJzdW1tYXJ5VGhyZWFkIjoidGhyLWRkZGM2MjMxLTFiYmUtNDlkOC1iNjU1LTZmZjdiNGZiNjBhYyIsImRlbmllZFRocmVhZCI6InRoci1hYjNmNzgxMC03MTYwLTQxN2MtYjc0YS01ZTkyMWE5MjY5NDYiLCJjb21iaW5lZCI6W3siaWQiOiJwcm9qZWN0LWJvYXJkLTA4YzEyMzI0LTYwZWEtNDMyYy05MWVmLWUzMmE3NTdhZjExYyIsIm5hbWUiOiJ3eF9wcm9qZWN0X3JlYWQiLCJhcmdzIjp7InByb2plY3RJZCI6InByb2plY3QtY2hhdC1yZWFkLWUyZS1yZXN0cnVjdHVyZSJ9LCJvdXRwdXQiOiJ7XCJvdmVydmlld1wiOntcInByb2plY3RJZFwiOlwicHJvamVjdC1jaGF0LXJlYWQtZTJlLXJlc3RydWN0dXJlXCIsXCJuYW1lXCI6XCJwcm9qZWN0IHByb2plY3QtY2hhdC1yZWFkLWUyZS1yZXN0cnVjdHVyZVwiLFwia2luZFwiOlwid29ya3Nob3BcIixcInN0YXR1c1wiOlwiYWN0aXZlXCIsXCJjdXJyZW50QWdlbmRhU2VnbWVudFwiOm51bGwsXCJyb2xlQ291bnRzXCI6e1wiZmFjaWxpdGF0b3JcIjoyLFwiZ3JvdXBMZWFkXCI6MCxcIm1lbWJlclwiOjAsXCJvYnNlcnZlclwiOjB9LFwiYmFja2Zsb3dcIjpbXSxcImJsdWVwcmludFwiOm51bGx9LFwib2JzZXJ2ZWRBdFwiOlwiMjAyNi0xMS0zMFQxMToxMDoxNS41MzVaXCIsXCJzb3VyY2VSZWZzXCI6W3tcImtpbmRcIjpcInByb2plY3Qtb3ZlcnZpZXdcIixcInByb2plY3RJZFwiOlwicHJvamVjdC1jaGF0LXJlYWQtZTJlLXJlc3RydWN0dXJlXCJ9XX0ifSx7ImlkIjoicHJvamVjdC1ib2FyZC1hOTMzZTgxZS0wZjk4LTRlMzktYmE1Yy03ZDIwZGUzNmJhYzYiLCJuYW1lIjoid3hfYm9hcmRfdGFza19zbmFwc2hvdCIsImFyZ3MiOnsidGFza0lkIjoiZmNlNTYxNDYtNzliYS00MWJkLThhZTktZDBjN2QzYWY4NjZhIn0sIm91dHB1dCI6IntcInN0YXR1c1wiOlwicmVhZFwiLFwiZmFjdHNcIjp7XCJzdGF0dXNcIjpcInRvZG9cIixcImR1ZUF0XCI6XCIyMDI2LTAxLTA5VDE2OjAwOjAwLjAwMFpcIixcIm5lZWRzT3duZXJcIjpmYWxzZX0sXCJzb3VyY2VcIjp7XCJwcm9qZWN0SWRcIjpcInByb2plY3QtY2hhdC1yZWFkLWUyZS1yZXN0cnVjdHVyZVwiLFwidGFza0lkXCI6XCJmY2U1NjE0Ni03OWJhLTQxYmQtOGFlOS1kMGM3ZDNhZjg2NmFcIixcInVwZGF0ZWRBdFwiOlwiMjAyNi0xMS0zMFQxMToxMDowMi45MTNaXCIsXCJzaGEyNTZcIjpcIjBkY2QwYjEyMDI5NWNhNWYzYzFjOWJjNTIwOGEwMWJmYjkwNmJmODMxMmU4ZTY2ZDBhYjVjNTU2MGYzNzM5ODRcIixcIm9ic2VydmVkQXRcIjpcIjIwMjYtMTEtMzBUMTE6MTA6MTUuNTYzWlwiLFwiZ3JhaW5cIjpcInV0Yy1jYWxlbmRhci1kYXlcIn19In1dLCJzdW1tYXJ5IjpbeyJpZCI6InByb2plY3QtYm9hcmQtYWMzNmYyMTgtMWQwNC00NjhhLWE5ODYtZmQ5N2U5YWQyZmExIiwibmFtZSI6Ind4X3Byb2plY3RfcmVhZCIsImFyZ3MiOnsicHJvamVjdElkIjoicHJvamVjdC1jaGF0LXJlYWQtZTJlLXJlc3RydWN0dXJlIn0sIm91dHB1dCI6IntcIm92ZXJ2aWV3XCI6e1wicHJvamVjdElkXCI6XCJwcm9qZWN0LWNoYXQtcmVhZC1lMmUtcmVzdHJ1Y3R1cmVcIixcIm5hbWVcIjpcInByb2plY3QgcHJvamVjdC1jaGF0LXJlYWQtZTJlLXJlc3RydWN0dXJlXCIsXCJraW5kXCI6XCJ3b3Jrc2hvcFwiLFwic3RhdHVzXCI6XCJhY3RpdmVcIixcImN1cnJlbnRBZ2VuZGFTZWdtZW50XCI6bnVsbCxcInJvbGVDb3VudHNcIjp7XCJmYWNpbGl0YXRvclwiOjIsXCJncm91cExlYWRcIjowLFwibWVtYmVyXCI6MCxcIm9ic2VydmVyXCI6MH0sXCJiYWNrZmxvd1wiOltdLFwiYmx1ZXByaW50XCI6bnVsbH0sXCJvYnNlcnZlZEF0XCI6XCIyMDI2LTExLTMwVDExOjEwOjM1LjQyMlpcIixcInNvdXJjZVJlZnNcIjpbe1wia2luZFwiOlwicHJvamVjdC1vdmVydmlld1wiLFwicHJvamVjdElkXCI6XCJwcm9qZWN0LWNoYXQtcmVhZC1lMmUtcmVzdHJ1Y3R1cmVcIn1dfSJ9XSwiZGVuaWVkIjpbeyJpZCI6InByb2plY3QtYm9hcmQtYjFlMzFlNmItN2JjOS00MDNiLWFmZjgtMWViNTI0NDhhODIyIiwibmFtZSI6Ind4X3Byb2plY3RfcmVhZCIsImFyZ3MiOnsicHJvamVjdElkIjoicHJvamVjdC1jaGF0LXJlYWQtZTJlLXJlc3RydWN0dXJlIn0sIm91dHB1dCI6IldvcmtzcGFjZSBjb250ZXh0IHVuYXZhaWxhYmxlIG9yIHJlcXVlc3QgcmVmdXNlZDsgbm8gY29udGVudCBjb25maXJtZWQgKEhUVFBTdGF0dXNFcnJvcjo1MDMpLiJ9XSwiYW5zd2VyIjp7ImlkIjoiZDAwMzcyOGMtOTgzNi00ZTJlLWEyZGQtMzk1YzRlN2RjNzdiIiwiYXV0aG9yS2luZCI6ImFnZW50IiwiYXV0aG9ySWQiOiJhZ2VudC1jaGF0LXJlYWQtZTJlLWRlZXAiLCJhZ2VudElkIjoiYWdlbnQtY2hhdC1yZWFkLWUyZS1kZWVwIiwidGV4dCI6IlByb2plY3QgY29udGV4dDogcHJvamVjdCBwcm9qZWN0LWNoYXQtcmVhZC1lMmUtcmVzdHJ1Y3R1cmUuIEJvYXJkIHNuYXBzaG90OiB0b2RvOyBkdWUgMjAyNi0wMS0wOVQxNjowMDowMC4wMDBaOyBzb3VyY2UgMGRjZDBiMTIwMjk1Y2E1ZjNjMWM5YmM1MjA4YTAxYmZiOTA2YmY4MzEyZThlNjZkMGFiNWM1NTYwZjM3Mzk4NC4iLCJjbGllbnRNZXNzYWdlSWQiOm51bGwsImFnZW50UnVuSWQiOiI3NjZkZmJiMC1mYjFmLTRmNGUtYmM1Zi02YTA5MGQzOGU1ODYiLCJyZXBseVRvTWVzc2FnZUlkIjoiZDA1YjZlNDAtMDNiNS00YTdlLTk5YTUtOTQ3NTAxMjE5OTEzIiwiY3JlYXRlZEF0IjoiMjAyNi0xMS0zMFQxMToxMDoxNy42MzZaIn19"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/workspace/workspacex/apps/web/test-results/work-stack-r108-chat/work-stack-project-board-c-600ff-a-task-in-a-visible-project-chat-read/trace.zip"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "ede1cd8ac9bacc4591e3-37ede3cd3c67eb4c59b6",
+          "file": "work-stack-project-board-composition-browser.spec.ts",
+          "line": 40,
+          "column": 5
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-11-30T11:07:39.947Z",
+    "duration": 216377.339,
+    "expected": 1,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}

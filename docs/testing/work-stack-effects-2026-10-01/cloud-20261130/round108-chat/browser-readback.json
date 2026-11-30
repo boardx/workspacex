@@ -1,0 +1,54 @@
+{
+  "combinedThread": "thr-d02f0759-a4f5-4553-903e-b6eb0edf6d3d",
+  "summaryThread": "thr-dddc6231-1bbe-49d8-b655-6ff7b4fb60ac",
+  "deniedThread": "thr-ab3f7810-7160-417c-b74a-5e921a926946",
+  "combined": [
+    {
+      "id": "project-board-08c12324-60ea-432c-91ef-e32a757af11c",
+      "name": "wx_project_read",
+      "args": {
+        "projectId": "project-chat-read-e2e-restructure"
+      },
+      "output": "{\"overview\":{\"projectId\":\"project-chat-read-e2e-restructure\",\"name\":\"project project-chat-read-e2e-restructure\",\"kind\":\"workshop\",\"status\":\"active\",\"currentAgendaSegment\":null,\"roleCounts\":{\"facilitator\":2,\"groupLead\":0,\"member\":0,\"observer\":0},\"backflow\":[],\"blueprint\":null},\"observedAt\":\"2026-11-30T11:10:15.535Z\",\"sourceRefs\":[{\"kind\":\"project-overview\",\"projectId\":\"project-chat-read-e2e-restructure\"}]}"
+    },
+    {
+      "id": "project-board-a933e81e-0f98-4e39-ba5c-7d20de36bac6",
+      "name": "wx_board_task_snapshot",
+      "args": {
+        "taskId": "fce56146-79ba-41bd-8ae9-d0c7d3af866a"
+      },
+      "output": "{\"status\":\"read\",\"facts\":{\"status\":\"todo\",\"dueAt\":\"2026-01-09T16:00:00.000Z\",\"needsOwner\":false},\"source\":{\"projectId\":\"project-chat-read-e2e-restructure\",\"taskId\":\"fce56146-79ba-41bd-8ae9-d0c7d3af866a\",\"updatedAt\":\"2026-11-30T11:10:02.913Z\",\"sha256\":\"0dcd0b120295ca5f3c1c9bc5208a01bfb906bf8312e8e66d0ab5c5560f373984\",\"observedAt\":\"2026-11-30T11:10:15.563Z\",\"grain\":\"utc-calendar-day\"}}"
+    }
+  ],
+  "summary": [
+    {
+      "id": "project-board-ac36f218-1d04-468a-a986-fd97e9ad2fa1",
+      "name": "wx_project_read",
+      "args": {
+        "projectId": "project-chat-read-e2e-restructure"
+      },
+      "output": "{\"overview\":{\"projectId\":\"project-chat-read-e2e-restructure\",\"name\":\"project project-chat-read-e2e-restructure\",\"kind\":\"workshop\",\"status\":\"active\",\"currentAgendaSegment\":null,\"roleCounts\":{\"facilitator\":2,\"groupLead\":0,\"member\":0,\"observer\":0},\"backflow\":[],\"blueprint\":null},\"observedAt\":\"2026-11-30T11:10:35.422Z\",\"sourceRefs\":[{\"kind\":\"project-overview\",\"projectId\":\"project-chat-read-e2e-restructure\"}]}"
+    }
+  ],
+  "denied": [
+    {
+      "id": "project-board-b1e31e6b-7bc9-403b-aff8-1eb52448a822",
+      "name": "wx_project_read",
+      "args": {
+        "projectId": "project-chat-read-e2e-restructure"
+      },
+      "output": "Workspace context unavailable or request refused; no content confirmed (HTTPStatusError:503)."
+    }
+  ],
+  "answer": {
+    "id": "d003728c-9836-4e2e-a2dd-395c4e7dc77b",
+    "authorKind": "agent",
+    "authorId": "agent-chat-read-e2e-deep",
+    "agentId": "agent-chat-read-e2e-deep",
+    "text": "Project context: project project-chat-read-e2e-restructure. Board snapshot: todo; due 2026-01-09T16:00:00.000Z; source 0dcd0b120295ca5f3c1c9bc5208a01bfb906bf8312e8e66d0ab5c5560f373984.",
+    "clientMessageId": null,
+    "agentRunId": "766dfbb0-fb1f-4f4e-bc5f-6a090d38e586",
+    "replyToMessageId": "d05b6e40-03b5-4a7e-99a5-947501219913",
+    "createdAt": "2026-11-30T11:10:17.636Z"
+  }
+}

@@ -5,7 +5,7 @@ import { DecisionScreenDraftReadOutput } from "@repo/contracts/decision-screen-c
 import { ProcessMapDraftReadOutput } from "@repo/contracts/process-map-candidate";
 import { SupportDraftReadOutput } from "@repo/contracts/support-reply-candidate";
 import { DecisionFramingOutput } from "@repo/contracts/decision-framing-preview";
-import { BoardTaskSnapshotOutput, ProcessInputInspectionOutput } from "@repo/contracts/standard-context-tools";
+import { BoardTaskSnapshotOutput, ProcessInputInspectionOutput, ProjectReadOutput } from "@repo/contracts/standard-context-tools";
 /**
  * #728 P6/P7 —— 确定性的 `apps/deep-agent-service` 替身，供 chat-read e2e 用。
  *
@@ -703,6 +703,7 @@ interface RunRecord {
   cite?: CiteOutcome;
   documentReviewDraft?: Awaited<ReturnType<typeof runDocumentReviewDraftScenario>>;
   taskGatesDraft?: Awaited<ReturnType<typeof runTaskGatesDraftScenario>>;
+  projectBoard?: Awaited<ReturnType<typeof runProjectBoardScenario>>;
   decisionScreenDraft?: Awaited<ReturnType<typeof runDecisionScreenDraftScenario>>;
   processMapDraft?: Awaited<ReturnType<typeof runProcessMapDraftScenario>>;
   supportDraft?: Awaited<ReturnType<typeof runSupportDraftScenario>>;
@@ -1165,6 +1166,30 @@ async function runBoardSnapshotScenario(parsed: CreateRunBody, threadId: string,
   const { facts, source } = snapshot.data;
   const reply = `Board snapshot: ${facts.status}; due ${facts.dueAt ?? "not set"}; source ${source.sha256}.`;
   return { callId, taskId, toolOutput, reply };
+}
+
+/** Controlled model branch. Each tool response comes from the ordinary product callback. */
+async function runProjectBoardScenario(parsed: CreateRunBody, projectId: string, taskId?: string) {
+  const callback = readStandardContextCallback(parsed);
+  const calls: { id: string; name: string; args: Record<string, unknown>; output: string }[] = [];
+  async function invoke(name: string, args: Record<string, unknown>) {
+    const id = `project-board-${randomUUID()}`;
+    const response = callback ? await invokeStandardContext(callback, id, name, args) : null;
+    calls.push({ id, name, args, output: response?.ok ? JSON.stringify(response.body) : response?.text ?? "callback missing" });
+    return response?.ok ? response.body : undefined;
+  }
+  const project = ProjectReadOutput.safeParse(await invoke("wx_project_read", { projectId }));
+  if (!project.success || !project.data.sourceRefs.some(source => source.projectId === projectId)) {
+    return { calls, reply: "Project context unavailable. Board was not queried." };
+  }
+  const summary = `Project context: ${project.data.overview.name}.`;
+  if (!taskId) return { calls, reply: summary };
+  const board = BoardTaskSnapshotOutput.safeParse(await invoke("wx_board_task_snapshot", { taskId }));
+  if (!board.success || board.data.status !== "read" || board.data.source.projectId !== project.data.overview.projectId) {
+    return { calls, reply: `${summary} Board snapshot unavailable.` };
+  }
+  const { facts, source } = board.data;
+  return { calls, reply: `${summary} Board snapshot: ${facts.status}; due ${facts.dueAt ?? "not set"}; source ${source.sha256}.` };
 }
 
 async function runDocumentReviewDraftScenario(parsed: CreateRunBody, threadId: string, args: Record<string, unknown>) {
@@ -1656,6 +1681,14 @@ const server = createServer((req, res) => {
         const record = runs.get(threadId);
         if (record !== undefined) record.cite = outcome;
       }
+      const projectBoard = process.env.LOOPBACK_PROJECT_BOARD_BROWSER === "1"
+        ? /^PROJECT-CONTEXT ([a-z0-9-]+)(?: TASK ([a-f0-9-]{36}))?$/.exec(lastUserText.split("\n", 1)[0] ?? "")
+        : null;
+      if (projectBoard?.[1]) {
+        const result = await runProjectBoardScenario(parsed, projectBoard[1], projectBoard[2]);
+        const record = runs.get(threadId);
+        if (record) record.projectBoard = result;
+      }
       const boardTaskId = process.env.LOOPBACK_BOARD_BROWSER === "1"
         ? /^BOARD-SNAPSHOT-BROWSER ([a-f0-9-]{36})$/.exec(lastUserText.split("\n", 1)[0] ?? "")?.[1]
         : undefined;
@@ -1949,6 +1982,8 @@ const server = createServer((req, res) => {
       ? record.documentReviewDraft.reply
       : record.taskGatesDraft
       ? record.taskGatesDraft.reply
+      : record.projectBoard
+      ? record.projectBoard.reply
       : record.decisionScreenDraft
       ? record.decisionScreenDraft.reply
       : record.processMapDraft
@@ -2067,6 +2102,18 @@ const server = createServer((req, res) => {
         { type: "ai", content: "", tool_calls: [{ id: draft.callId, name: "wx_document_review_draft_read", args: draft.args }] },
         { type: "tool", tool_call_id: draft.callId, content: draft.toolOutput },
         { type: "ai", content: draft.reply },
+      ] } });
+      return;
+    }
+    if (record.projectBoard) {
+      const { calls, reply } = record.projectBoard;
+      sendJson(res, 200, { values: { messages: [
+        { type: "human", content: record.userText },
+        ...calls.flatMap(call => [
+          { type: "ai", content: "", tool_calls: [{ id: call.id, name: call.name, args: call.args }] },
+          { type: "tool", tool_call_id: call.id, content: call.output },
+        ]),
+        { type: "ai", content: reply },
       ] } });
       return;
     }
