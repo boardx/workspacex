@@ -55,8 +55,10 @@ test("ordinary member recovers the exact S158 report in a fresh browser session"
     await material.click();
     await expect(current.getByTestId("chat-inspector-file-view")).toBeVisible();
     await current.getByTestId("chat-inspector-artifact-enlarge").click();
+    const downloadLink = current.getByTestId("chat-attachment-preview-download");
+    await expect(downloadLink).toHaveAttribute("href", /^blob:/);
     const downloading = current.waitForEvent("download");
-    await current.getByTestId("chat-attachment-preview-download").click();
+    await downloadLink.click();
     const download = await downloading;
     expect(download.suggestedFilename()).toBe("s158-browser.json");
     return { attachmentId, bytes: await readFile((await download.path())!) };
