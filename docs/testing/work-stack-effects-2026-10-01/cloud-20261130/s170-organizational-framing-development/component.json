@@ -1,0 +1,81 @@
+{
+  "stableId": "S170",
+  "version": "1.0.1",
+  "versionDigest": "sha256:b529ea6173c0a3219962f6e103d46999c47b85974505a9f65ea2108b09dc9f6a",
+  "scope": "local synthetic organizational planning draft",
+  "independentReview": false,
+  "formalGateDecision": null,
+  "records": [
+    {
+      "id": "comparison-and-open-slots",
+      "exitCode": 0,
+      "output": {
+        "ok": true,
+        "status": "draft-review-required",
+        "framework": "org-frame",
+        "decisionContext": {
+          "decision": "Decide whether to review queue staffing"
+        },
+        "items": [
+          {
+            "questionId": "Q1",
+            "frame": {
+              "subject": "Queues in a fictional service desk",
+              "change": "Existing ticket routing",
+              "baseline": "Previous routing",
+              "metric": "Resolved ticket count",
+              "timeWindow": "Matching fictional weeks"
+            },
+            "status": "draft-ready",
+            "claimType": "descriptive",
+            "minimumEvidenceDesign": "system-record",
+            "answerCriteria": "matching-baseline-and-current-aggregate-records-with-identical-metric-definitions"
+          },
+          {
+            "questionId": "Q2",
+            "frame": {
+              "subject": "Queues in a fictional service desk",
+              "change": "Existing ticket routing",
+              "baseline": null,
+              "metric": null,
+              "timeWindow": "Matching fictional weeks"
+            },
+            "status": "needs-context",
+            "openSlots": [
+              "baseline",
+              "metric"
+            ]
+          }
+        ],
+        "limitations": [
+          "descriptive-only",
+          "evidence-not-collected"
+        ]
+      }
+    },
+    {
+      "id": "missing-decision",
+      "exitCode": 0,
+      "output": {
+        "ok": false,
+        "error": "PLAN_DECISION_CONTEXT_MISSING"
+      }
+    },
+    {
+      "id": "duplicate-item",
+      "exitCode": 0,
+      "output": {
+        "ok": false,
+        "error": "PLAN_INPUT_INVALID"
+      }
+    },
+    {
+      "id": "unsupported-regime",
+      "exitCode": 0,
+      "output": {
+        "ok": false,
+        "error": "PLAN_INPUT_INVALID"
+      }
+    }
+  ]
+}
