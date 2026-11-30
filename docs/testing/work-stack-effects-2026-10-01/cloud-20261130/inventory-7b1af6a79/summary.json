@@ -1,0 +1,35 @@
+{
+  "sourceSHA": "7b1af6a79a6db3a2421122e8252edd41b5dcd50f",
+  "denominator": 200,
+  "runtimeUnique": 185,
+  "runtimeFiles": 272,
+  "suitePresent": 32,
+  "entityStates": {
+    "COMPILES": 116,
+    "INVALID_MACHINE_SCHEMA": 69,
+    "MISSING_RUNTIME_PACKAGE": 15
+  },
+  "atLeastOneCompiles": 151,
+  "versionStates": {
+    "COMPILES": 194,
+    "INVALID_MACHINE_SCHEMA": 78
+  },
+  "missingIds": [
+    "S088",
+    "S093",
+    "S094",
+    "S095",
+    "S096",
+    "S097",
+    "S128",
+    "S129",
+    "S130",
+    "S131",
+    "S132",
+    "S134",
+    "S135",
+    "S136",
+    "S180"
+  ],
+  "quality": "BLOCKED: compilation is not subject execution or model quality evidence"
+}
