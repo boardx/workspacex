@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { DataValidationRecomputeOutput } from "@repo/contracts/data-validation-recompute";
 import { KpiDesignCandidateOutput } from "@repo/contracts/kpi-design-candidate";
-import { addOrgMember, addProjectMember, ensureDatabase, migrateOnce, resetOrgs, seedOrg } from "../support/db";
+import { addOrgMember, addProjectMember, asApp, ensureDatabase, migrateOnce, resetOrgs, seedOrg } from "../support/db";
 import { addChatThread } from "../support/chat-db";
 import { importWorkPack } from "../work-skill/support/catalog-fixture";
 import { AGENT_RUN_STORE, type AgentRunStore, type ModelCallPort } from "../../src/application/agent-run/ports";
@@ -32,6 +32,7 @@ let app: Awaited<ReturnType<typeof import("../../src/main")["createApp"]>>;
 let base: string;
 let designVersion: string;
 let recomputeVersion: string;
+let candidateSkillIds: string[];
 
 beforeAll(async () => {
   await ensureDatabase();
@@ -49,8 +50,11 @@ beforeAll(async () => {
   app = await (await import("../../src/main")).createApp();
   await app.listen(0, "127.0.0.1");
   base = await app.getUrl();
-  designVersion = (await importWorkPack(base, `admin:${org}`, "work-kpi-design", "0.1.0")).versionIds[0]!;
-  recomputeVersion = (await importWorkPack(base, `admin:${org}`, "work-data-validation", "0.2.0")).versionIds[0]!;
+  const design = await importWorkPack(base, `admin:${org}`, "work-kpi-design", "0.1.0");
+  const recompute = await importWorkPack(base, `admin:${org}`, "work-data-validation", "0.2.0");
+  designVersion = design.versionIds[0]!;
+  recomputeVersion = recompute.versionIds[0]!;
+  candidateSkillIds = [design.skillIds[0]!, recompute.skillIds[0]!];
 }, 180_000);
 
 afterAll(async () => {
@@ -160,3 +164,30 @@ it("recomputes 18 and rejects a claim of 19 using persisted S162 and ACL-checked
     writeFileSync(resolve(evidence, "handoff.json"), JSON.stringify({ design, results, otherMemberAttachmentStatus: denied.status }, null, 2) + "\n");
   }
 }, 60_000);
+
+
+it("refuses promotion of both exact KPI candidates without their G5 records", async () => {
+  const receipts = [];
+  for (const [index, skillId] of candidateSkillIds.entries()) {
+    const versionId = [designVersion, recomputeVersion][index]!;
+    const response = await fetch(`${base}/admin/skills/catalog/${skillId}`, {
+      method: "PATCH",
+      headers: { ...principal("admin"), "content-type": "application/json" },
+      body: JSON.stringify({ channel: "verified", expectedChannel: "candidate", idempotencyKey: randomUUID() }),
+    });
+    const body = await response.json();
+    expect(response.status, JSON.stringify(body)).toBe(409);
+    expect(body.code).toBe("WORK_EVAL_G5_NOT_PASSED");
+    const persisted = await asApp(org, async client => (await client.query(
+      "SELECT e.channel, v.id AS version_id FROM skill_catalog_entries e JOIN skill_versions v ON v.org_id=e.org_id AND v.skill_id=e.skill_id WHERE e.org_id=$1 AND e.skill_id=$2 AND v.id=$3",
+      [org, skillId, versionId],
+    )).rows[0]);
+    expect(persisted).toEqual({ channel: "candidate", version_id: versionId });
+    receipts.push({ skillId, versionId, status: response.status, code: body.code, channel: persisted.channel });
+  }
+  const evidence = process.env.WORK_STACK_R61_EVIDENCE;
+  if (evidence) {
+    mkdirSync(evidence, { recursive: true });
+    writeFileSync(resolve(evidence, "qualification-denials.json"), JSON.stringify(receipts, null, 2) + "\n");
+  }
+});

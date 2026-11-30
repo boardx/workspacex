@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { WorkEvalCase } from "@repo/contracts/work-eval";
+import { grade } from "../../../../evals/work-stack/S162/grader";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { expect, it } from "vitest";
@@ -41,5 +44,15 @@ it("rejects duplicate IDs, incompatible units, and mixed observation grains", ()
     const request = input();
     request.children[0] = { ...request.children[0]!, [field!]: value };
     expect(() => design(request)).toThrow(error);
+  }
+});
+
+it("executes the registered-format developer fixtures and detects a wrong structural result", () => {
+  const source = readFileSync(resolve(process.cwd(), "../../evals/work-stack/S162/cases.jsonl"), "utf8");
+  for (const line of source.trim().split("\n")) {
+    const scenario = WorkEvalCase.parse(JSON.parse(line));
+    const output = design(scenario.input);
+    expect(grade(scenario.expect.assertions, output).outcome).toBe("pass");
+    expect(grade(scenario.expect.assertions, { ...output, definitionRequests: [] }).outcome).toBe("fail");
   }
 });
