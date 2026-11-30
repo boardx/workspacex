@@ -1,0 +1,14 @@
+work-kpi-design pack 构建成功：1 个 Skill → ../../skills/starter-packs/work-kpi-design/0.1.0.json（packDigest 46613140fb78…）
+work-kpi-design pack 与源一致。
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] selection is DB-free (tests/support/db-free-tests.ts); skipping database setup
+ ✓ tests/work-content/data-validation-candidate.test.ts (3 tests) 79ms
+ ✓ tests/work-content/kpi-design-candidate.test.ts (2 tests) 170ms
+
+ Test Files  2 passed (2)
+      Tests  5 passed (5)
+   Start at  05:08:05
+   Duration  3.70s (transform 1.66s, setup 14ms, collect 2.44s, tests 249ms, environment 0ms, prepare 101ms)
+

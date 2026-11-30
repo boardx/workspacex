@@ -1,0 +1,117 @@
+{
+  "sourceSHA": "21e9b161ebab23123ece02906f2a1bf49a0cc972",
+  "scriptVersion": "lint-work-stack-gates-1.0.3",
+  "compilerImplementationSha256": "0fa3c916ea72fc3e9440920e2a95cff3c68b0c6a43b03360ec3ac435fe7cae3c",
+  "scannerImplementationSha256": "d08a26f991236d64fb2c5b154263b36ad6ad0432da184974adc9f4658df9a7f9",
+  "denominatorSourceSha256": "c9e028c37ace8f83a2afa21320fd944a2c3798ca72036275a0832cf582ce1244",
+  "schemaDigestEncoding": "sha256(JSON.stringify(parsed metadata.work schema)); externalSchemaDigests hash available local JSON bytes, without claiming reference resolution",
+  "uniqueSuiteSamples": {
+    "cases": 282,
+    "inputsValid": 282,
+    "outputsPresent": 263,
+    "outputsValid": 263,
+    "missingOutputSamples": 19
+  },
+  "denominator": 200,
+  "runtimeUnique": 85,
+  "runtimeFiles": 96,
+  "suitePresent": 29,
+  "schemaCompiles": 29,
+  "quality": "BLOCKED: compilation is not subject execution or model quality evidence",
+  "rows": [
+    {
+      "stableId": "S158",
+      "state": "INVALID_MACHINE_SCHEMA",
+      "suitePresent": false,
+      "sources": [
+        {
+          "source": "skills/work-data-validation/data-validation/SKILL.md",
+          "sourceSha256": "c70bb4b0d21837c04641b3d29628b8da6fb91b4917724628e706cacb75d0de85",
+          "inputSchemaSha256": "057dedc95e53e5c2a9f87d02df76c39d69173c621283a431fbd08e3e0ba572ea",
+          "outputSchemaSha256": "6e5f6a614e1146d8f3c3e90b1ba02f31984ac105c12ab30a030dee66cbb33e89",
+          "externalSchemaDigests": [],
+          "casesSha256": null,
+          "state": "COMPILES",
+          "issues": [],
+          "samples": {
+            "cases": 0,
+            "inputsValid": 0,
+            "outputsPresent": 0,
+            "outputsValid": 0,
+            "missingOutputSamples": 0,
+            "issues": []
+          }
+        },
+        {
+          "source": "skills/work-research/data-validation/SKILL.md",
+          "sourceSha256": "e3d54ef9d70b13673f202bde9adc0735fdfdfa4d8639dca9381c9ee82fcd859e",
+          "inputSchemaSha256": "1f39cdc36ddf1f7bd1caf80dd002275e822abe878a8feedac756a9d0f277ae87",
+          "outputSchemaSha256": "cf847e98524070abb8608045b4c8f1dde7f2db3116eafc20cf89da4f83b3906a",
+          "externalSchemaDigests": [],
+          "casesSha256": null,
+          "state": "INVALID_MACHINE_SCHEMA",
+          "issues": [
+            "inputSchema: strict mode: unknown keyword: \"summary\"",
+            "outputSchema: strict mode: unknown keyword: \"summary\""
+          ],
+          "samples": {
+            "cases": 0,
+            "inputsValid": 0,
+            "outputsPresent": 0,
+            "outputsValid": 0,
+            "missingOutputSamples": 0,
+            "issues": []
+          }
+        }
+      ]
+    },
+    {
+      "stableId": "S162",
+      "state": "INVALID_MACHINE_SCHEMA",
+      "suitePresent": false,
+      "sources": [
+        {
+          "source": "skills/work-kpi-design/kpi-design/SKILL.md",
+          "sourceSha256": "11fc7181f85aa5545dd527857edfb8e494e04911a3fdd9d6ddb9736507ac1314",
+          "inputSchemaSha256": "eca99cf4966eccb3e41cd384abfb04eefeafbfe25a970740bcb740b20aacc38b",
+          "outputSchemaSha256": "24f20ef3a3ec73998796180af2e798fdfd36716051bac134abff35e7b42264fd",
+          "externalSchemaDigests": [],
+          "casesSha256": null,
+          "state": "COMPILES",
+          "issues": [],
+          "samples": {
+            "cases": 0,
+            "inputsValid": 0,
+            "outputsPresent": 0,
+            "outputsValid": 0,
+            "missingOutputSamples": 0,
+            "issues": []
+          }
+        },
+        {
+          "source": "skills/work-product/kpi-design/SKILL.md",
+          "sourceSha256": "914dfaed142dcecf628c0ed13d7f88cb62c19c9e7dbad6deead2788105a254ad",
+          "inputSchemaSha256": "c740fd6e78bbb60e146cd961dbd242304d945a95913112265bbf456d17d6bea3",
+          "outputSchemaSha256": "d907a5ac4e0464e8b249b1cf7bf09983c2c947efbf3437ac5867972d3b43f7bf",
+          "externalSchemaDigests": [],
+          "casesSha256": null,
+          "state": "INVALID_MACHINE_SCHEMA",
+          "issues": [
+            "inputSchema: strict mode: unknown keyword: \"summary\"",
+            "outputSchema: strict mode: unknown keyword: \"summary\""
+          ],
+          "samples": {
+            "cases": 0,
+            "inputsValid": 0,
+            "outputsPresent": 0,
+            "outputsValid": 0,
+            "missingOutputSamples": 0,
+            "issues": []
+          }
+        }
+      ]
+    }
+  ],
+  "rowsAreExcerpt": true,
+  "exitCode": 1
+}
