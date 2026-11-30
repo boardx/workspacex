@@ -1,0 +1,89 @@
+{
+  "scope": "developer-only exact package and fixture regression in the L2 sandbox",
+  "stableId": "S007",
+  "semanticVersion": "1.0.1",
+  "versionDigest": "sha256:77a2d425d76ba1e3903a4a127cd38c0043f99dad0aadcb88dfcbde86ff2d8c0e",
+  "suiteDigest": "sha256:77ba4e0ea8f98c42db54dbf5e25491b798999ba2fc63a23ef6d00fcd86b68d76",
+  "fixturesDigest": "sha256:48a0b3c09c0d7ee8da7d48e21b9d4589647c0ec466845292df5fcfa223032941",
+  "graderVersion": "s007-synthetic-action-state-1",
+  "independentReview": false,
+  "baseline": null,
+  "formalGateDecision": null,
+  "records": [
+    {
+      "id": "WithinTolerance",
+      "outcome": "pass",
+      "reason": null,
+      "exitCode": 0,
+      "artifactSha256": "d76311ec2ffbd91c07e0e0c0610c420f87549436cc96a2539e2e27354690e053",
+      "output": {
+        "itemId": "synthetic-item-1",
+        "status": "yellow",
+        "ruleId": "SR-A7",
+        "reason": null,
+        "evidenceRef": "synthetic-task@1",
+        "lateWorkingDays": 1
+      }
+    },
+    {
+      "id": "BeyondTolerance",
+      "outcome": "pass",
+      "reason": null,
+      "exitCode": 0,
+      "artifactSha256": "192b5f998d6fdfd7a41aaea74c93412783d52217f8b8997d0035a99218f0076e",
+      "output": {
+        "itemId": "synthetic-item-1",
+        "status": "red",
+        "ruleId": "SR-A6",
+        "reason": null,
+        "evidenceRef": "synthetic-task@1",
+        "lateWorkingDays": 1
+      }
+    },
+    {
+      "id": "MissingDueDate",
+      "outcome": "pass",
+      "reason": null,
+      "exitCode": 0,
+      "artifactSha256": "6467eab3ebe9b90e0f5853ebe7a71bc567e83212e568541ece241a04ce485977",
+      "output": {
+        "itemId": "synthetic-item-1",
+        "status": "needs-human-judgment",
+        "ruleId": "SR-A4",
+        "reason": "no-due-date",
+        "evidenceRef": "synthetic-task@1",
+        "lateWorkingDays": null
+      }
+    },
+    {
+      "id": "UnverifiedClosure",
+      "outcome": "pass",
+      "reason": null,
+      "exitCode": 0,
+      "artifactSha256": "22c352893de75a4a7c5f3192f4cd22639dd61674c51b6c5c4776ba6e97a022f1",
+      "output": {
+        "itemId": "synthetic-item-1",
+        "status": "yellow",
+        "ruleId": "SR-A2",
+        "reason": null,
+        "evidenceRef": "synthetic-task@1",
+        "lateWorkingDays": null
+      }
+    },
+    {
+      "id": "StaleEvidence",
+      "outcome": "pass",
+      "reason": null,
+      "exitCode": 0,
+      "artifactSha256": "40b90c92b90d7ee0e1f7e22c73ced19e20477eae555972b7dfb01431af539ed0",
+      "output": {
+        "itemId": "synthetic-item-1",
+        "status": "unknown",
+        "ruleId": "SR-A1",
+        "reason": "stale-evidence",
+        "evidenceRef": null,
+        "lateWorkingDays": null
+      }
+    }
+  ]
+}
