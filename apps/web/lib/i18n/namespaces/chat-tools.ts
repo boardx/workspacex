@@ -1,4 +1,7 @@
 export const chatToolsZhCN = {
+  "chatTools.comparisonStop.heading": "所选比较项证据不足",
+  "chatTools.comparisonStop.nextAction": "以下主张需独立复核，之后才能用于比较。",
+  "chatTools.comparisonStop.cell": "{option} · {criterion} · 主张 {claim}",
   "chatTools.scenario.heading": "情景假设摘要",
   "chatTools.scenario.range": "选项 {option} · {minimum} 至 {maximum} {unit}",
   "chatTools.scenario.downside": "{total} 个假设情景中有 {count} 个逊于基线",
@@ -98,6 +101,9 @@ export const chatToolsZhCN = {
 } as const;
 
 export const chatToolsEn: Record<keyof typeof chatToolsZhCN, string> = {
+  "chatTools.comparisonStop.heading": "Insufficient evidence for selected comparisons",
+  "chatTools.comparisonStop.nextAction": "These claims need independent review before they can inform a comparison.",
+  "chatTools.comparisonStop.cell": "{option} · {criterion} · Claim {claim}",
   "chatTools.scenario.heading": "Scenario assumptions",
   "chatTools.scenario.range": "Option {option} · {minimum} to {maximum} {unit}",
   "chatTools.scenario.downside": "{count} of {total} scenarios are worse than baseline",

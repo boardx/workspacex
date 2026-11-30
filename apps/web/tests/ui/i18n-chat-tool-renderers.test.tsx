@@ -85,3 +85,30 @@ it("keeps unknown or truncated framing output on the existing raw renderer", () 
   expect(screen.queryByTestId("chat-decision-scenario")).toBeNull();
   expect(screen.getByTestId("copilotkit-v2-tool-generic-result").textContent).toBe(result);
 });
+
+it("renders the exact W009 comparison stop as a localized review list without an approval action", () => {
+  const result = JSON.stringify({ status: "draft", draft: {
+    status: "framed-for-review", mode: "framing-first", draft: true, request: "Compare capacity options.",
+    options: [{ optionId: "a", title: "Keep current volume", isBaseline: true }, { optionId: "b", title: "Change volume", isBaseline: false }],
+    criteria: [{ criterionId: "volume", label: "Daily volume", direction: "higher-better" }],
+    framingGaps: [], ratings: [], evidenceReviewed: false, recommendation: "no-recommendation", distributionAllowed: false,
+    comparisonStop: {
+      scope: "selected-comparison-cells-only", status: "insufficient-evidence", reviewedEvidenceAvailable: false,
+      receipt: { trialRunId: "review-run", versionId: "review-v1", sha256: "a".repeat(64) },
+      cells: [{ optionId: "b", criterionId: "volume", claimId: "claim-volume", evidenceNeededToUpgrade: "independent-claim-review" }],
+    },
+  } });
+  show([
+    { ...base, seq: 1, kind: "tool_start", toolCallId: "evidence-stop", toolName: "wx_decision_framing", args: {} },
+    { ...base, seq: 2, kind: "tool_end", toolCallId: "evidence-stop", toolName: "wx_decision_framing", result, ok: true },
+  ]);
+  const review = screen.getByTestId("chat-decision-comparison-stop");
+  expect(within(review).getByText("Insufficient evidence for selected comparisons")).toBeTruthy();
+  expect(within(review).getByText("Change volume · Daily volume · Claim claim-volume")).toBeTruthy();
+  expect(within(review).getByText("Receipt review-run")).toBeTruthy();
+  expect(within(review).queryByRole("button")).toBeNull();
+  expect(screen.queryByTestId("chat-decision-scenario")).toBeNull();
+  expect(screen.getByTestId("copilotkit-v2-tool-generic-result").textContent).toBe(result);
+  fireEvent.click(screen.getByRole("button", { name: "switch language" }));
+  expect(within(review).getByText("所选比较项证据不足")).toBeTruthy();
+});

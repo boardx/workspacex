@@ -16,7 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { TOOL_LABEL, toolLabel, toolObject, isEmptyToolResult } from "@/lib/chat-workbench/tool-label";
 import { evictedToolResultNotice, parseEvictedToolResult } from "@/lib/tool-result-eviction";
-import { DecisionScenarioResult, parseDecisionScenarioResult } from "./decision-scenario-result";
+import { DecisionComparisonStop, DecisionScenarioResult, parseDecisionFramingDraft } from "./decision-scenario-result";
 import { useToolCardStatus, isSettled, type ToolCardStatus } from "@/lib/chat-workbench/tool-outcome";
 
 /**
@@ -329,8 +329,8 @@ function GenericToolCard({
       return null;
     }
   }, [name, parameters]);
-  const scenario = name === "wx_decision_framing" && status === "complete" && result
-    ? parseDecisionScenarioResult(result)
+  const framing = name === "wx_decision_framing" && status === "complete" && result
+    ? parseDecisionFramingDraft(result)
     : null;
   return (
     <Card data-testid="copilotkit-v2-tool-generic" data-tool-name={name} data-tool-status={status}>
@@ -347,9 +347,14 @@ function GenericToolCard({
             对非技术用户不是「空」，是「出错了」，而这一步的图标恰恰是成功。判据走
             `isEmptyToolResult`（与执行过程展开层共用的那一份）。 */}
         {isSettled(status) && typeof result === "string" && !isEmptyToolResult(result) ? (
-          scenario ? (
+          framing && (framing.scenarioPreparation || framing.comparisonStop) ? (
             <>
-              <DecisionScenarioResult scenario={scenario} />
+              {framing.comparisonStop
+                ? <DecisionComparisonStop comparison={framing.comparisonStop} options={framing.options} criteria={framing.criteria} />
+                : null}
+              {framing.scenarioPreparation
+                ? <DecisionScenarioResult scenario={framing.scenarioPreparation} />
+                : null}
               <details>
                 <summary>{t("chatTools.showRaw")}</summary>
                 <ToolResultText result={result} testId="copilotkit-v2-tool-generic-result" />
