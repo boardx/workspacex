@@ -1,0 +1,97 @@
+{
+  "versionId": "skill-version-dfddd0f1-fa30-4640-b668-53ce721cffca",
+  "notesVersionId": "skill-version-8190c04d-d888-454f-9b53-9b419029519f",
+  "trialId": "tr_feab4991-71ba-4a3f-b786-ac7b1d2e509b",
+  "staleId": "tr_eca51f75-7ec8-4bdb-9434-32c9dc0f2858",
+  "sha256": "13f39d3891304fe25aaf1e6a070f7743b68b0606d0b793791bf239edca2e7b83",
+  "output": {
+    "scope": "decision-gates-only",
+    "status": "pending-human-review",
+    "source": {
+      "versionId": "057b08f8-d14c-4c1b-9c2b-a4478b7cc0c9",
+      "sha256": "d8ab6402d7f43881b8535f1b0f3193a33523c5087f823f2e55112e1a3fdb47df",
+      "projectId": "p-r96-tasks-e25d28a8-f732-41bb-aff8-5cea876b765b",
+      "artifactId": "c138e0ee-50ff-4266-83b5-a3bbae1cf507"
+    },
+    "meetingReceipt": {
+      "trialRunId": "tr_d507a33b-0ca8-43ef-a8c5-23b53a70902c",
+      "versionId": "skill-version-8190c04d-d888-454f-9b53-9b419029519f",
+      "expectedSha256": "a28655fe3075401e8010caed84d13b15c2cc1e113a6d20f7028bc20fcbdbae65"
+    },
+    "candidates": [
+      {
+        "candidateId": "C4",
+        "evidenceId": "L4",
+        "deliverable": "I will prepare the replacement scope.",
+        "relatedDecisionId": "D2",
+        "dueAsStated": null,
+        "decisionGate": "clear",
+        "requiresConfirmation": true,
+        "precondition": null,
+        "reviveWhen": null,
+        "evidence": {
+          "kind": "notes-line",
+          "id": "L4",
+          "quote": "COMMIT D2 | I will prepare the replacement scope."
+        }
+      },
+      {
+        "candidateId": "C6",
+        "evidenceId": "L6",
+        "deliverable": "I will prepare the staging area.",
+        "relatedDecisionId": "D3",
+        "dueAsStated": null,
+        "decisionGate": "awaiting-condition",
+        "requiresConfirmation": true,
+        "precondition": "inventory sign-off",
+        "reviveWhen": null,
+        "evidence": {
+          "kind": "notes-line",
+          "id": "L6",
+          "quote": "COMMIT D3 | I will prepare the staging area."
+        }
+      },
+      {
+        "candidateId": "C8",
+        "evidenceId": "L8",
+        "deliverable": "I will outline another option.",
+        "relatedDecisionId": "D4",
+        "dueAsStated": null,
+        "decisionGate": "awaiting-decision",
+        "requiresConfirmation": true,
+        "precondition": null,
+        "reviveWhen": null,
+        "evidence": {
+          "kind": "notes-line",
+          "id": "L8",
+          "quote": "COMMIT D4 | I will outline another option."
+        }
+      }
+    ],
+    "excluded": [
+      {
+        "candidateId": "C2",
+        "evidenceId": "L2",
+        "reason": "decision-superseded",
+        "supersededBy": "D2",
+        "evidence": {
+          "kind": "notes-line",
+          "id": "L2",
+          "quote": "COMMIT D1 | I will prepare the old scope."
+        }
+      }
+    ]
+  },
+  "denied": {
+    "outsider": 404,
+    "wrongVersion": 404,
+    "wrongDigest": 404
+  },
+  "stale": {
+    "status": "failed",
+    "code": "DEPENDENCY_UNAVAILABLE",
+    "artifacts": []
+  },
+  "sandboxCalls": 3,
+  "modelCalls": 0
+}

@@ -1,0 +1,178 @@
+{
+  "sourceSHA": "7bb33361f2128d9cb4e3c1b6c6d16b4761855886",
+  "denominator": 200,
+  "runtimeUnique": 85,
+  "runtimeFiles": 112,
+  "schemaCompiles": 29,
+  "states": {
+    "MISSING_RUNTIME_PACKAGE": 115,
+    "COMPILES": 29,
+    "INVALID_MACHINE_SCHEMA": 56
+  },
+  "atLeastOneCompilingSource": 41,
+  "selectedRows": [
+    {
+      "stableId": "S006",
+      "state": "INVALID_MACHINE_SCHEMA",
+      "suitePresent": false,
+      "sources": [
+        {
+          "source": "skills/work-meeting-notes-candidate/meeting-summary/SKILL.md",
+          "sourceSha256": "c63d4ffe991fca5567439acf0ac3121950503cf0067aaa1da3504dbbae872693",
+          "inputSchemaSha256": "6cdf309beba111fa9e905f49e1f82a3fcd603b5f5ec591d708204bdaf0b0ccf2",
+          "outputSchemaSha256": "cf059632e2ee572a19a6f3c8715743e30276a5580c3ccd119475e1b2707f12dc",
+          "externalSchemaDigests": [],
+          "casesPath": null,
+          "casesSha256": null,
+          "state": "COMPILES",
+          "issues": [],
+          "samples": {
+            "cases": 0,
+            "inputsValid": 0,
+            "outputsPresent": 0,
+            "outputsValid": 0,
+            "missingOutputSamples": 0,
+            "outputSampleMismatches": [],
+            "issues": []
+          }
+        },
+        {
+          "source": "skills/work-meeting-notes-revision-candidate/meeting-summary/SKILL.md",
+          "sourceSha256": "4a1a8c1357153db136e6cd2f4d8027e8bea6ae29fae74775b1b2d3852d040b51",
+          "inputSchemaSha256": "6cdf309beba111fa9e905f49e1f82a3fcd603b5f5ec591d708204bdaf0b0ccf2",
+          "outputSchemaSha256": "e5813f16d3b63f35aabed00a327c6b35a9f954fc37c20cce1592de84ea24acd5",
+          "externalSchemaDigests": [],
+          "casesPath": null,
+          "casesSha256": null,
+          "state": "COMPILES",
+          "issues": [],
+          "samples": {
+            "cases": 0,
+            "inputsValid": 0,
+            "outputsPresent": 0,
+            "outputsValid": 0,
+            "missingOutputSamples": 0,
+            "outputSampleMismatches": [],
+            "issues": []
+          }
+        },
+        {
+          "source": "skills/work-product/meeting-summary/SKILL.md",
+          "sourceSha256": "d4e044e8418a06fccf86707abc32f82bf408189ba7cfda3876e58074c43f1841",
+          "inputSchemaSha256": "cdfe8bde09ca998d8e26757e6cd96dd90e30c6b091ed36ee2ee5f60e2c3e959a",
+          "outputSchemaSha256": "9d7a273f55602eb81c940b86be0487a2ec819ff03a9f0b472f2e9f7a9203663e",
+          "externalSchemaDigests": [],
+          "casesPath": null,
+          "casesSha256": null,
+          "state": "INVALID_MACHINE_SCHEMA",
+          "issues": [
+            "inputSchema: strict mode: unknown keyword: \"summary\"",
+            "outputSchema: strict mode: unknown keyword: \"summary\""
+          ],
+          "samples": {
+            "cases": 0,
+            "inputsValid": 0,
+            "outputsPresent": 0,
+            "outputsValid": 0,
+            "missingOutputSamples": 0,
+            "outputSampleMismatches": [],
+            "issues": []
+          }
+        }
+      ]
+    },
+    {
+      "stableId": "S017",
+      "state": "INVALID_MACHINE_SCHEMA",
+      "suitePresent": false,
+      "sources": [
+        {
+          "source": "skills/work-product/task-extraction/SKILL.md",
+          "sourceSha256": "3671ebb13c2ec4ad689e35627929dce4ac1d430a30933baa0176332f63e14070",
+          "inputSchemaSha256": "b020113249e164e6e2a622fd820087b3d800dff8bb5b4fe2785462a8ad221800",
+          "outputSchemaSha256": "a363a7161d97c0b68d75b63f5b45355df56374cd9cdcb75181cc19d61764f0ca",
+          "externalSchemaDigests": [],
+          "casesPath": null,
+          "casesSha256": null,
+          "state": "INVALID_MACHINE_SCHEMA",
+          "issues": [
+            "inputSchema: strict mode: unknown keyword: \"summary\"",
+            "outputSchema: strict mode: unknown keyword: \"summary\""
+          ],
+          "samples": {
+            "cases": 0,
+            "inputsValid": 0,
+            "outputsPresent": 0,
+            "outputsValid": 0,
+            "missingOutputSamples": 0,
+            "outputSampleMismatches": [],
+            "issues": []
+          }
+        },
+        {
+          "source": "skills/work-research/task-extraction/SKILL.md",
+          "sourceSha256": "3671ebb13c2ec4ad689e35627929dce4ac1d430a30933baa0176332f63e14070",
+          "inputSchemaSha256": "b020113249e164e6e2a622fd820087b3d800dff8bb5b4fe2785462a8ad221800",
+          "outputSchemaSha256": "a363a7161d97c0b68d75b63f5b45355df56374cd9cdcb75181cc19d61764f0ca",
+          "externalSchemaDigests": [],
+          "casesPath": null,
+          "casesSha256": null,
+          "state": "INVALID_MACHINE_SCHEMA",
+          "issues": [
+            "inputSchema: strict mode: unknown keyword: \"summary\"",
+            "outputSchema: strict mode: unknown keyword: \"summary\""
+          ],
+          "samples": {
+            "cases": 0,
+            "inputsValid": 0,
+            "outputsPresent": 0,
+            "outputsValid": 0,
+            "missingOutputSamples": 0,
+            "outputSampleMismatches": [],
+            "issues": []
+          }
+        },
+        {
+          "source": "skills/work-task-gates-candidate/task-extraction/SKILL.md",
+          "sourceSha256": "2c64c2a0d4aac1f17f2b89ccff7f5eaddd77b126542e114616e081eae012bb40",
+          "inputSchemaSha256": "5b5f4cc3a76ff5e41ac81ee18b7a602e2b64b4fc269ee0a9fbff157e59e10d44",
+          "outputSchemaSha256": "ad93373fbc312f53c9ec145ebc87a7e7a9dca4592959062feca1a121122bb801",
+          "externalSchemaDigests": [],
+          "casesPath": null,
+          "casesSha256": null,
+          "state": "COMPILES",
+          "issues": [],
+          "samples": {
+            "cases": 0,
+            "inputsValid": 0,
+            "outputsPresent": 0,
+            "outputsValid": 0,
+            "missingOutputSamples": 0,
+            "outputSampleMismatches": [],
+            "issues": []
+          }
+        },
+        {
+          "source": "skills/work-task-gates-source-candidate/task-extraction/SKILL.md",
+          "sourceSha256": "447652397f3da34f44e99795dbf33e265b3d0d22ca57355440a2cffed5411c5a",
+          "inputSchemaSha256": "934c31d97061eef70b2b1c3157662004fbb5d8bc01e26d1e895a87e6fbff6ae0",
+          "outputSchemaSha256": "578d12d756027adb04d9eb64cb9444fc78952220d20f1e7a7dfa9ce6bfba945a",
+          "externalSchemaDigests": [],
+          "casesPath": null,
+          "casesSha256": null,
+          "state": "COMPILES",
+          "issues": [],
+          "samples": {
+            "cases": 0,
+            "inputsValid": 0,
+            "outputsPresent": 0,
+            "outputsValid": 0,
+            "missingOutputSamples": 0,
+            "outputSampleMismatches": [],
+            "issues": []
+          }
+        }
+      ]
+    }
+  ]
+}
