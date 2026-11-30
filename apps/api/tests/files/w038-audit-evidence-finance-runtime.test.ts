@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { AuditExceptionIndexOutput } from "@repo/contracts/audit-exception-index-candidate";
 import { AuditEvidenceWithFinanceOutput } from "@repo/contracts/audit-evidence-candidate";
 import { addOrgMember, addProjectMember, asApp, ensureDatabase, migrateOnce, resetOrgs, seedOrg } from "../support/db";
 import { importWorkPack } from "../work-skill/support/catalog-fixture";
@@ -46,6 +47,9 @@ beforeAll(async () => {
   const evidence = await importWorkPack(base, `admin:${orgId}`, "work-audit-evidence", "0.3.0");
   expect(evidence.versionIds).toHaveLength(1);
   versions.set("audit-support", evidence.versionIds[0]!);
+  const exceptionIndex = await importWorkPack(base, `admin:${orgId}`, "work-audit-evidence", "0.4.0");
+  expect(exceptionIndex.versionIds).toHaveLength(1);
+  versions.set("audit-exception-index", exceptionIndex.versionIds[0]!);
   const review = await importWorkPack(base, `admin:${orgId}`, "work-document-review", "0.2.0");
   expect(review.versionIds).toHaveLength(1);
   versions.set("document-review", review.versionIds[0]!);
@@ -177,6 +181,35 @@ it("includes four exact receipts while keeping the finance gate blocked", async 
   expect(await (await read(actor.userId)).json()).toEqual(reopened);
   expect((await read("other")).status).toBe(404);
 
+  const exceptionRequest = { ...request, compatibility: "W038-audit-evidence-v4" };
+  const indexVersion = versions.get("audit-exception-index")!;
+  const [pinnedIndex] = await runs.readPinnedSkills(orgId, [indexVersion]);
+  expect(pinnedIndex?.content).toContain("version: 0.5.0");
+  expect((await submit("audit-exception-index", request)).status).toBe(404);
+  expect((await submit("audit-exception-index", { ...exceptionRequest, financeLedger: audit.receipt })).status).toBe(404);
+  const exceptionId = await queue("audit-exception-index", exceptionRequest);
+  expect(await tick()).toBe(1);
+  const storedIndex = await receipt("audit-exception-index", exceptionId, "exception-index.json");
+  const exceptionOutput = AuditExceptionIndexOutput.parse(JSON.parse(Buffer.from(storedIndex.bytes).toString("utf8")));
+  expect(exceptionOutput).toEqual({
+    projectId, status: "pending-review", financeGate: "block",
+    items: [
+      { area: "reconciliation", subjectId: "a", reason: "source-mismatch", receipt: recon.receipt },
+      { area: "model", subjectId: "y", reason: "formula-mismatch", receipt: audit.receipt },
+      { area: "document", subjectId: "date", reason: "criterion-not-met", receipt: review.receipt },
+      ...["double-entry", "account-mapping", "closed-period-integrity", "exchange-rate"].map(subjectId =>
+        ({ area: "financial-scope", subjectId, reason: "rule-uncovered", receipt: finance.receipt })),
+    ],
+  });
+  const reopenIndex = (user = actor.userId) => fetch(`${base}/skill-trial-runs/${exceptionId}`, { headers: headers(user) });
+  const allowed = await reopenIndex();
+  expect(allowed.status).toBe(200);
+  const indexReadback = await allowed.json();
+  expect(JSON.parse(indexReadback.trialRun.output)).toEqual(exceptionOutput);
+  expect(await (await reopenIndex()).json()).toEqual(indexReadback);
+  const otherIndex = (await reopenIndex("other")).status;
+  expect(otherIndex).toBe(404);
+
   const revokedId = await queue("audit-support", request);
   await asApp(orgId, async client => {
     const outcome = await client.query(
@@ -186,6 +219,8 @@ it("includes four exact receipts while keeping the finance gate blocked", async 
     expect(outcome.rowCount).toBe(1);
   });
   expect((await read(actor.userId)).status).toBe(404);
+  const revokedIndex = (await reopenIndex()).status;
+  expect(revokedIndex).toBe(404);
   const callsAtRevocation = sandboxCalls;
   expect(await tick()).toBe(1);
   const revoked = await saved(revokedId);
@@ -195,19 +230,23 @@ it("includes four exact receipts while keeping the finance gate blocked", async 
   expect((await submit("audit-support", request)).status).toBe(404);
   await addProjectMember(orgId, projectId, actor.userId, "member", null);
 
-  const staleId = await queue("audit-support", request);
+  const staleId = await queue("audit-exception-index", exceptionRequest);
   expect(await tick(() => upload({ ...pbc, rows: [{ key: ["a", "unit"], amountMinorUnits: "12" }] }, financePbc.artifactId))).toBe(1);
   const stale = await saved(staleId);
   expect(stale).toMatchObject({ status: "failed", failureCode: "DEPENDENCY_UNAVAILABLE", artifacts: [] });
-  expect(await objects.get(`skill-trial-runs/${staleId}/audit-evidence-draft.json`)).toBeNull();
+  expect(await objects.get(`skill-trial-runs/${staleId}/exception-index.json`)).toBeNull();
   expect((await submit("audit-support", request)).status).toBe(404);
   expect((await read(actor.userId)).status).toBe(404);
-  expect({ sandboxCalls, modelCalls }).toEqual({ sandboxCalls: 6, modelCalls: 0 });
+  const staleIndex = (await reopenIndex()).status;
+  expect(staleIndex).toBe(404);
+  expect({ sandboxCalls, modelCalls }).toEqual({ sandboxCalls: 7, modelCalls: 0 });
   if (process.env.WORK_STACK_W038_SOURCE_AUTH_EVIDENCE) {
     await writeFile(process.env.WORK_STACK_W038_SOURCE_AUTH_EVIDENCE, JSON.stringify({
       trialId, output, denied, sha256: aggregate.receipt.sha256,
       revoked: { id: revokedId, status: revoked?.status, code: revoked?.failureCode, artifacts: revoked?.artifacts, additionalSandboxCalls: 0 },
       stale: { id: staleId, status: stale?.status, code: stale?.failureCode, artifacts: stale?.artifacts },
+      exceptionIndex: { exceptionId, indexVersion, artifactSha256: storedIndex.receipt.sha256, output: exceptionOutput,
+        reopened: allowed.status, otherIndex, revokedIndex, staleIndex },
       sandboxCalls, modelCalls,
     }, null, 2) + "\n");
   }
