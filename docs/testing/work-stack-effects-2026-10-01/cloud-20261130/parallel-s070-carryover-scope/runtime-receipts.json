@@ -1,0 +1,131 @@
+{
+  "stableId": "S070",
+  "version": "1.1.0",
+  "packDigest": "307d27aac697949d5a43abe5dac01f782b10acdc6ed32329f9d6ea4285ad62a8",
+  "versionDigest": "255b281988212fc45772facc774042993d20f89b5270d09e22605b4569141bd3",
+  "independentReview": false,
+  "formalGateDecision": null,
+  "receipts": [
+    {
+      "case": "at-limit",
+      "exitCode": 0,
+      "output": {
+        "mode": "capacity-carryover-preflight",
+        "capacity": {
+          "basis": "cold-start",
+          "unit": "person-days",
+          "people": [
+            {
+              "principalId": "member",
+              "workingDays": 5,
+              "ptoDays": 0,
+              "meetingDays": 0,
+              "onCallDaysLost": 0,
+              "allocation": 1,
+              "availablePersonDays": 5,
+              "source": "declared-by-caller"
+            }
+          ],
+          "capacity": 5,
+          "loadCeiling": 0.6,
+          "committedLoadLimit": 3
+        },
+        "carryover": {
+          "active": [
+            {
+              "candidateId": "existing",
+              "tier": "must",
+              "remainingPersonDays": 3
+            }
+          ],
+          "deprioritized": [
+            "left-out"
+          ],
+          "chronicCarryover": [
+            {
+              "candidateId": "existing",
+              "kind": "chronic-carryover",
+              "recommendation": "split-for-review"
+            },
+            {
+              "candidateId": "left-out",
+              "kind": "chronic-carryover",
+              "recommendation": "split-for-review"
+            }
+          ],
+          "remainingLoad": 3,
+          "status": "within-carryover-only-limit"
+        },
+        "assumptions": [
+          "undeclared-us-holidays-not-deducted",
+          "roster-declared-by-caller"
+        ],
+        "risks": [
+          "no-velocity-baseline"
+        ],
+        "needsEstimate": [
+          "awaiting-new-estimate"
+        ]
+      }
+    },
+    {
+      "case": "over-limit",
+      "exitCode": 0,
+      "output": {
+        "mode": "capacity-carryover-preflight",
+        "capacity": {
+          "basis": "cold-start",
+          "unit": "person-days",
+          "people": [
+            {
+              "principalId": "member",
+              "workingDays": 5,
+              "ptoDays": 0,
+              "meetingDays": 0,
+              "onCallDaysLost": 0,
+              "allocation": 1,
+              "availablePersonDays": 5,
+              "source": "declared-by-caller"
+            }
+          ],
+          "capacity": 5,
+          "loadCeiling": 0.6,
+          "committedLoadLimit": 3
+        },
+        "carryover": {
+          "active": [
+            {
+              "candidateId": "existing",
+              "tier": "must",
+              "remainingPersonDays": 3.1
+            }
+          ],
+          "deprioritized": [],
+          "chronicCarryover": [],
+          "remainingLoad": 3.1,
+          "status": "carryover-alone-exceeds-limit"
+        },
+        "assumptions": [
+          "undeclared-us-holidays-not-deducted",
+          "roster-declared-by-caller"
+        ],
+        "risks": [
+          "no-velocity-baseline"
+        ],
+        "needsEstimate": [
+          "awaiting-new-estimate"
+        ]
+      }
+    },
+    {
+      "case": "missing-reason",
+      "exitCode": 1,
+      "reason": "CARRYOVER_REASON_MISSING"
+    },
+    {
+      "case": "duplicate-across-scope",
+      "exitCode": 1,
+      "reason": "INPUT_INVALID"
+    }
+  ]
+}
