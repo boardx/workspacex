@@ -336,6 +336,13 @@ def _project_handoff_object(data: dict, pointer: str) -> dict | None:
     return value if isinstance(value, dict) else None
 
 
+class _HandoffProjection(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    tool_call_id: str = Field(min_length=1, max_length=160)
+    pointer: str = Field(min_length=1, max_length=160)
+
+
 class SubtaskCallback(TypedDict):
     base_url: str
     key: str
@@ -561,7 +568,7 @@ def build_tools(model: BaseChatModel, *, interactions_only: bool = False) -> lis
         task: str = Field(validation_alias="task")
         predecessor_tool_call_id: str | None = Field(default=None, min_length=1, max_length=160)
         predecessor_format: Literal["json-object"] | None = None
-        predecessor_inputs: dict[str, str] | None = Field(default=None, min_length=2, max_length=3)
+        predecessor_inputs: dict[str, str | _HandoffProjection] | None = Field(default=None, min_length=2, max_length=3)
         predecessor_pointer: str | None = Field(default=None, min_length=1, max_length=160)
         # InjectedToolCallId 必须原样出现在 args_schema 里——LangChain 认哪个字段是
         # "运行时注入、模型不用填"看的是 schema 上的这个类型标注，不是函数签名。
@@ -594,7 +601,7 @@ def build_tools(model: BaseChatModel, *, interactions_only: bool = False) -> lis
                    turn_messages: Annotated[list | None, InjectedState("messages")] = None,
                    predecessor_tool_call_id: str | None = None,
                    predecessor_format: Literal["json-object"] | None = None,
-                   predecessor_inputs: dict[str, str] | None = None,
+                   predecessor_inputs: dict[str, str | _HandoffProjection] | None = None,
                    predecessor_pointer: str | None = None) -> str | ToolMessage:
         """调用一个已挂载的技能，让它针对给定任务真正执行一次并返回结果——不是复述这个
         技能会做什么，而是把任务交给它去做。`skill_stable_name` 必须是 list_org_skills
@@ -606,6 +613,7 @@ def build_tools(model: BaseChatModel, *, interactions_only: bool = False) -> lis
         不要复制或重写源数据。
         对没有输入合约的后续技能，可用 predecessor_format="json-object" 请求结构化交接。
         若声明的合约需要多份数据，可传 predecessor_inputs，将 2–3 个合约字段各绑定一个已完成调用 ID；
+        值可为调用 ID，或用 {"tool_call_id": "...", "pointer": "/..."} 选择该结果的嵌套对象。
         该参数与单一前置参数互斥，所有来源均通过校验后才执行。"""
         def failed_skill_call(message: str) -> ToolMessage:
             return ToolMessage(content=message, name="call_skill", tool_call_id=tool_call_id, status="error")
@@ -639,7 +647,9 @@ def build_tools(model: BaseChatModel, *, interactions_only: bool = False) -> lis
             allowed, schema, digest = read_handoff_input_contract(skill)
             if not allowed or schema is None or digest is None:
                 return failed_skill_call("前置技能结果不符合后续技能固定版本的输入合约，未执行后续技能。")
-            call_ids = set(predecessor_inputs.values())
+            references = {field: (source, None) if isinstance(source, str) else (source.tool_call_id, source.pointer)
+                          for field, source in predecessor_inputs.items()}
+            call_ids = {call_id for call_id, _ in references.values()}
             properties = schema.get("properties", {})
             if (len(call_ids) != len(predecessor_inputs) or tool_call_id in call_ids
                     or any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,31}", field) or field not in properties
@@ -648,7 +658,7 @@ def build_tools(model: BaseChatModel, *, interactions_only: bool = False) -> lis
                 return failed_skill_call("前置技能结果不可用，未执行后续技能。")
             sources = {}
             combined_size = 0
-            for field, call_id in predecessor_inputs.items():
+            for field, (call_id, pointer) in references.items():
                 observed = _read_skill_predecessor(skills, turn_id, turn_history, call_id)
                 if observed is None:
                     return failed_skill_call("前置技能结果不可用，未执行后续技能。")
@@ -656,6 +666,12 @@ def build_tools(model: BaseChatModel, *, interactions_only: bool = False) -> lis
                 structured = _structured_skill_predecessor(observed)
                 if combined_size > _MAX_PREDECESSOR_BYTES or structured is None:
                     return failed_skill_call("前置技能结果不是可安全读取的 JSON 对象，未执行后续技能。")
+                if pointer is not None:
+                    projected = _project_handoff_object(structured["data"], pointer)
+                    if projected is None:
+                        return failed_skill_call("前置技能结果中没有指定的 JSON 对象，未执行后续技能。")
+                    structured["data"] = projected
+                    structured["input_pointer"] = pointer
                 sources[field] = {**structured, "input_schema_sha256": digest}
             data = {field: source["data"] for field, source in sources.items()}
             accepted, _ = validate_handoff_input(skill, data)

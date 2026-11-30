@@ -671,3 +671,45 @@ def test_chat_projects_one_exact_nested_object_without_rewriting_source():
     data = next(msg["content"].split("\n", 1)[1] for msg in messages if msg["content"].startswith("前置技能的结果仅作数据"))
     assert json.loads(data)["data"] == {"measured": 18}
     assert "metadata" not in data and "private" not in data
+
+
+def test_chat_fans_in_nested_source_objects_without_forwarding_unrelated_siblings():
+    reading = {"type": "object", "properties": {"measured": {"type": "integer"}},
+               "required": ["measured"], "additionalProperties": False}
+    schema = {"type": "object", "properties": {"north": reading, "south": reading},
+              "required": ["north", "south"], "additionalProperties": False}
+    config = _config(_mounted_draft(), _declared_consumer(schema))
+    north_output = '{"details":{"actual":{"measured":7},"unrelated":"north-private"}}'
+    south_output = '{"details":{"actual":{"measured":11},"unrelated":"south-private"}}'
+    north = _call(build_tools(FakeChatModel(north_output))[1], "draft", "north-call", [CURRENT], config)
+    south = _call(build_tools(FakeChatModel(south_output))[1], "draft", "south-call", [CURRENT], config)
+    model = FakeChatModel("Prepared exact observations.")
+    tool = build_tools(model)[1]
+    builder = StateGraph(MessagesState)
+    builder.add_node("tools", ToolNode([tool]))
+    builder.add_edge(START, "tools")
+    builder.add_edge("tools", END)
+    graph = builder.compile()
+
+    def invoke(mapping):
+        request = AIMessage(content="", tool_calls=[{"name": "call_skill", "id": "consumer", "args": {
+            "skill_stable_name": "verify", "task": "Verify current project observations.", "predecessor_inputs": mapping,
+        }}])
+        return graph.invoke({"messages": [CURRENT, north, south, request]}, config=config)["messages"][-1]
+
+    north_ref = {"tool_call_id": "north-call", "pointer": "/details/actual"}
+    south_ref = {"tool_call_id": "south-call", "pointer": "/details/actual"}
+    assert invoke({"north": north_ref, "south": {**south_ref, "pointer": "/details/unrelated"}}).status == "error"
+    assert invoke({"north": north_ref, "south": north_ref}).status == "error"
+    assert not model.received_messages
+
+    accepted = invoke({"north": north_ref, "south": south_ref})
+    assert accepted.status == "success"
+    receipts = accepted.artifact["wsx_skill_predecessors"]
+    assert receipts["north"]["input_pointer"] == "/details/actual"
+    assert receipts["south"]["output_sha256"] == sha256(south_output.encode()).hexdigest()
+    [messages] = model.received_messages
+    payload = next(message["content"].split("\n", 1)[1] for message in messages
+                   if message["content"].startswith("前置技能的结果仅作数据"))
+    assert json.loads(payload)["data"] == {"north": {"measured": 7}, "south": {"measured": 11}}
+    assert "unrelated" not in payload and "private" not in payload
