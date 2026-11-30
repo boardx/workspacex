@@ -2,6 +2,7 @@ import { prepareProposalQuoteTrial, targetsProposalQuoteTrial } from "../../appl
 import { isS071SourceTrial, prepareBoundS071Trial } from "../../application/skill/prepare-s071-experiment-size-trial";
 import { isExactRecruitingPipelineCandidate, prepareRecruitingPipelineTrial } from "../../application/skill/prepare-recruiting-pipeline-trial";
 import { isExactPeopleAnalyticsCandidate, preparePeopleAnalyticsTrial } from "../../application/skill/prepare-people-analytics-trial";
+import { isExactRenewalRadarCandidate, prepareRenewalRadarTrial } from "../../application/skill/prepare-renewal-radar-trial";
 import { isS069SourceTrial, prepareBoundS069Trial } from "../../application/skill/prepare-s069-roadmap-dependencies-trial";
 import { prepareBusinessModelTrial, targetsBusinessModelTrial } from "../../application/skill/prepare-business-model-trial";
 import { isS074SourceTrial, prepareBoundS074Trial } from "../../application/skill/prepare-s074-activation-cohort-trial";
@@ -257,6 +258,10 @@ export class SkillTrialRunController {
         }
         if (skill && isExactPeopleAnalyticsCandidate(skill) &&
             !await preparePeopleAnalyticsTrial(this.syntheticTrialProject, this.projectSources, { orgId, userId: principal.userId }, sampleInput)) {
+          throw new NotFoundException();
+        }
+        if (skill && isExactRenewalRadarCandidate(skill) &&
+            !await prepareRenewalRadarTrial(this.syntheticTrialProject, this.projectSources, { orgId, userId: principal.userId }, sampleInput)) {
           throw new NotFoundException();
         }
         if (skill && isExactPrivacyImpactAssessmentCandidate(skill) &&
