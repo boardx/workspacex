@@ -70,6 +70,7 @@ function startFake(): Promise<{ baseUrl: string; capturedResumeBodies: Record<st
     }
     if (req.method === "GET" && /^\/threads\/[^/]+\/runs\/[^/]+$/.test(url)) return json({ status: "success" });
     if (req.method === "GET" && /^\/threads\/[^/]+\/state$/.test(url)) {
+      const currentConfig = (capturedBodies.at(-1)?.config as { configurable?: Record<string, unknown> } | undefined)?.configurable;
       const lastResume = capturedResumeBodies[capturedResumeBodies.length - 1];
       const configurable = (lastResume?.config as { configurable?: Record<string, unknown> } | undefined)
         ?.configurable ?? {};
@@ -81,7 +82,7 @@ function startFake(): Promise<{ baseUrl: string; capturedResumeBodies: Record<st
       return json({
         values: {
           messages: [
-            { type: "human", content: "生成一个 pdf" },
+            { type: "human", content: "生成一个 pdf", id: currentConfig?.skill_handoff_turn_id },
             {
               type: "ai", content: "我来用 PDF 技能生成一份说明文档。",
               tool_calls: [{ id: "call-1", name: "call_skill", args: { skill_stable_name: SKILL_STABLE_NAME, task: "t" } }],

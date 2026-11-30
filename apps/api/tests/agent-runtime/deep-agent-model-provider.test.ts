@@ -1,3 +1,4 @@
+import { canonicalSkillPackageManifest } from "@repo/contracts/skill-package-manifest";
 /**
  * #740 -- `DeepAgentModelProvider`. Same philosophy as
  * `configured-model-provider-stream.test.ts` and `deep-research-agent-bootstrap-chat.test.ts`:
@@ -5,7 +6,7 @@
  * (create thread / create run / poll status / read state), not a mocked `fetch` -- the thing
  * that can actually be wrong here is how this file talks HTTP, not business logic.
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -552,4 +553,50 @@ it("reports a rejected skill continuation as a failed tool, without failing the 
     toolName: "call_skill", phase: "complete", toolCallId: "rejected-continuation", ok: false,
     toolResultSummary: refusal,
   }));
+});
+
+it("admits only the current successful tool output proven by its mounted Skill package", async () => {
+  threadId = `thread-${randomUUID()}`;
+  runId = `run-${randomUUID()}`;
+  statusSequence = ["success"];
+  const turn = "wsx-turn:current-run:user";
+  const content = "# Mounted file maker";
+  const digest = (value: string) => createHash("sha256").update(value).digest("hex");
+  const skill = { versionId: "maker-v2", stableName: "maker", name: "Maker", content,
+    package: { skillId: "maker-skill", versionId: "maker-v2", files: [
+      { path: "SKILL.md", mediaType: "text/markdown", contentBase64: Buffer.from(content).toString("base64"), digest: digest(content) },
+    ] } };
+  const current = "```run_script\n// current file creation\n```";
+  const old = "```run_script\n// historical file creation\n```";
+  const attest = (output: string, turnId = turn) => ({ wsx_skill_output: {
+    skill: skill.stableName, version_id: skill.versionId, turn_id: turnId, content_sha256: digest(content),
+    output_sha256: digest(output), package_sha256: digest(canonicalSkillPackageManifest(skill.package.files)),
+  } });
+  const call = (id: string, name = "call_skill") => ({
+    type: "ai", content: "", tool_calls: [{ id, name, args: { skill_stable_name: "maker", task: "Create artifact." } }],
+  });
+  const tool = (id: string, output: string, artifact: unknown, status = "success") => ({
+    type: "tool", tool_call_id: id, status, content: output, artifact,
+  });
+  const messages = [
+    { type: "human", id: "wsx-turn:old-run:user", content: "Historical request" },
+    call("old"), tool("old", old, attest(old, "wsx-turn:old-run:user")),
+    { type: "human", id: turn, content: "Current request" },
+    call("foreign", "retrieve"), tool("foreign", old, attest(old)),
+    call("failed"), tool("failed", old, attest(old), "error"),
+    call("unproven"), tool("unproven", old, null),
+    call("different-output"), tool("different-output", old, attest(current)),
+    call("current"), tool("current", current, attest(current)),
+    { type: "ai", content: "Current artifact ready." },
+  ];
+  const input = { modelProvider: DEEP_AGENT_PROVIDER_NAME, modelId: "m1", system: "s", user: "u", runId: "current-run", skills: [skill] };
+  stateSequence = [{ values: { messages } }];
+  const result = await provider().complete(input);
+  expect(result.text).toBe("Current artifact ready.");
+  expect(result.scriptCandidates).toEqual([current]);
+
+  stateSequence = [{ values: { messages: messages.filter(message => !("id" in message && message.id === turn)) } }];
+  await expect(provider().complete(input)).rejects.toMatchObject({
+    code: "MODEL_CALL_FAILED", detail: "missing_current_skill_execution_turn",
+  });
 });

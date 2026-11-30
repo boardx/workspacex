@@ -510,6 +510,54 @@ function collectScriptCandidates(messages: readonly ThreadMessage[]): readonly s
   return candidates;
 }
 
+
+/** Scripts from a package-backed tool result must have been returned by a
+ * completed call in this turn and carry the exact installed package receipt.
+ */
+function collectPinnedTurnScriptCandidates(
+  messages: readonly ThreadMessage[], turnId: string, skills: readonly PinnedSkillContent[],
+): readonly string[] {
+  const calls = new Map<string, { count: number; position: number; name: unknown }>();
+  const counts = new Map<string, number>();
+  const admitted: string[] = [];
+  for (const [position, message] of messages.entries()) {
+    if (message.type === "ai" && Array.isArray(message.tool_calls)) {
+      for (const call of message.tool_calls) {
+        if (typeof call.id !== "string") continue;
+        calls.set(call.id, { count: (calls.get(call.id)?.count ?? 0) + 1, position, name: call.name });
+      }
+    } else if (message.type === "tool" && typeof message.tool_call_id === "string") {
+      const id = message.tool_call_id;
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+  }
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i]!;
+    const id = message.tool_call_id;
+    if (message.type !== "tool" || typeof id !== "string" || message.status !== "success" ||
+        counts.get(id) !== 1 || typeof message.content !== "string" || !message.content.trim()) continue;
+    const call = calls.get(id);
+    if (call?.count !== 1 || call.position >= i || call.name !== "call_skill") continue;
+    const receipt = (message.artifact as { wsx_skill_output?: unknown } | null)?.wsx_skill_output;
+    if (!receipt || typeof receipt !== "object" || Array.isArray(receipt)) continue;
+    const proof = receipt as Record<string, unknown>;
+    const matching = skills.filter(skill => skill.stableName === proof.skill);
+    const [skill] = matching;
+    if (matching.length !== 1 || !skill?.package || skill.package.versionId !== skill.versionId ||
+        proof.turn_id !== turnId || proof.version_id !== skill.versionId ||
+        proof.content_sha256 !== createHash("sha256").update(skill.content).digest("hex") ||
+        proof.output_sha256 !== createHash("sha256").update(message.content).digest("hex")) continue;
+    try {
+      const manifest = canonicalSkillPackageManifest(skill.package.files);
+      if (proof.package_sha256 !== createHash("sha256").update(manifest).digest("hex")) continue;
+    } catch {
+      continue;
+    }
+    admitted.push(message.content);
+  }
+  return admitted;
+}
+
 /** Wire shape for `config.configurable.org_skills` -- matches
  * `apps/deep-agent-service/src/deep_agent_service/tools.py`'s `OrgSkill` TypedDict field
  * names verbatim (snake_case, because that side reads it as plain JSON, not through this
@@ -709,7 +757,7 @@ export class DeepAgentModelProvider implements ModelCallPort {
       if (input.onSkillActivity) return this.completeWithProgress(input, async () => {});
       const { baseUrl, threadId, runId, deadline, pollIntervalMs, timeoutMs } = await this.startRun(input);
       await this.pollToTerminal(baseUrl, threadId, runId, deadline, pollIntervalMs, timeoutMs);
-      return this.readCompletion(baseUrl, threadId, completionTurnKey(input.runId));
+      return this.readCompletion(baseUrl, threadId, completionTurnKey(input.runId), input.skills);
     });
   }
 
@@ -808,7 +856,7 @@ export class DeepAgentModelProvider implements ModelCallPort {
                `scriptCandidates`（`call_skill` 的工具结果里可能含脚本块）。
                这条**流式**分支若只返回 `{ text }`，脚本候选会被静默丢掉——
                症状是"挂了 skill 但没产出文件"，与 #1747 修的正是同一个形状。 */
-            return await this.readCompletion(baseUrl, threadId, completionTurnKey(input.runId));
+            return await this.readCompletion(baseUrl, threadId, completionTurnKey(input.runId), input.skills);
           }
           if (status === "interrupted") {
             // DA-07b：停在 interrupt_on 等人裁决——不是失败。读 state 找出待批的调用。
@@ -870,7 +918,7 @@ export class DeepAgentModelProvider implements ModelCallPort {
     // closes it the identical way -- it never introduces a new race, only catches up.
     await emitNewEvents();
 
-    return this.readCompletion(baseUrl, threadId, completionTurnKey(input.runId));
+    return this.readCompletion(baseUrl, threadId, completionTurnKey(input.runId), input.skills);
   }
 
   /**
@@ -880,16 +928,26 @@ export class DeepAgentModelProvider implements ModelCallPort {
    * 工具结果」可能来自不同时刻——那正是本仓一再栽的「同一事实取自两处」。
    */
   private async readCompletion(
-    baseUrl: string, threadId: string, turnKey?: string,
+    baseUrl: string, threadId: string, turnKey?: string, skills: readonly PinnedSkillContent[] = [],
   ): Promise<ModelCallCompletion> {
     const state = await this.readState(baseUrl, threadId);
     const messages = state.values?.messages ?? [];
+    const turnId = turnKey === undefined ? undefined : turnMessageId(turnKey, "user");
+    const boundary = turnId === undefined ? -1 : messages.findIndex(message => message.id === turnId && message.type === "human");
+    const requirePin = turnId !== undefined && skills.some(skill => skill.package);
+    if (requirePin && boundary < 0) {
+      throw new ModelCallError("MODEL_CALL_FAILED", "missing_current_skill_execution_turn");
+    }
     const text = describeModelCallLimit(readTurnReply(messages, turnKey));
     if (text.trim() === "") {
       throw new ModelCallError("MODEL_CALL_FAILED", "deep agent run succeeded but produced no assistant message");
     }
     const finalMessage = [...messages].reverse().find((message) => message.type === "ai" && typeof message.content === "string" && message.content.trim() !== "");
-    return { text, finalMessageId: finalMessage?.id, scriptCandidates: collectScriptCandidates(messages) };
+    const current = boundary >= 0 ? messages.slice(boundary + 1) : messages;
+    const scriptCandidates = requirePin
+      ? collectPinnedTurnScriptCandidates(current, turnId, skills)
+      : collectScriptCandidates(current);
+    return { text, finalMessageId: finalMessage?.id, scriptCandidates };
   }
 
   /** `completeWithProgress` 的 tool 事件提取（原内联闭包提为方法，流式与轮询两条通路共用）。
