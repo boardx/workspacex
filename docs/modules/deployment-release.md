@@ -20,3 +20,5 @@
 分支规则来源于[项目约定](../../.harness/instructions/project/PROJECT.md)。工作流输入和部署条件见 [image-release.yml](../../.github/workflows/image-release.yml)，环境映射和标签生成见 [registry-images.py](../../scripts/registry-images.py)。
 
 独立的运维入口见 [云部署初始化](deployment-cloud-provision.md) 和 [已有 Compose 主机的镜像替换](deployment-compose-release.md)。合入前检查与定时回归见 [CI 验证](ci-verification.md)。
+
+US 首次安装和发布 Runner 接入见 [US 镜像安装与发布](deployment-us.md)。
