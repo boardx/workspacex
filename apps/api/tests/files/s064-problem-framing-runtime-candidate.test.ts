@@ -5,16 +5,25 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { ProblemFramingCandidateInput, ProblemFramingCandidateOutput } from "@repo/contracts/problem-framing-candidate";
 import { addOrgMember, addProjectMember, ensureDatabase, migrateOnce, resetOrgs, seedOrg } from "../support/db";
 import { importWorkPack } from "../work-skill/support/catalog-fixture";
-import { OBJECT_STORE, type ObjectStore } from "../../src/application/artifact/ports";
-import { AGENT_RUN_STORE, type AgentRunStore, type ModelCallPort } from "../../src/application/agent-run/ports";
+import { ARTIFACT_REPOSITORY, OBJECT_STORE, type ArtifactRepository, type ObjectStore } from "../../src/application/artifact/ports";
+import { AGENT_RUN_STORE, type AgentRunStore } from "../../src/application/agent-run/ports";
 import { executeQueuedTrialRuns } from "../../src/application/skill/execute-trial-run";
 import { SKILL_TRIAL_RUN_STORE, type SkillTrialRunStore } from "../../src/application/skill/trial-run-async-ports";
 import { toOrgId } from "../../src/domain/org-id";
 import { executeScript } from "../../../skill-sandbox/src/execute-script";
 
+import { materializeArtifact } from "../../src/application/artifact/materialize-artifact";
+import { PROJECT_SOURCE_BYTES } from "../../src/application/skill/prepare-evidence-review-trial";
+import type { CurrentProjectSourceBytes } from "../../src/application/work-content/project-source-reader";
+import { SkillTrialRunController } from "../../src/interface/controllers/skill-trial-run.controller";
+import type { SyntheticTrialProject } from "../../src/application/skill/synthetic-trial-project";
+
 const orgId = toOrgId("s064-framing-" + randomUUID());
 const projectId = "p-" + orgId;
 const actor = { orgId, projectId, userId: "member" };
+const syntheticTrialProject: SyntheticTrialProject = {
+  resolveProject: async caller => caller.orgId === orgId && caller.userId === actor.userId ? projectId : null,
+};
 const headers = (user: string) => ({ "content-type": "application/json", "x-kernel-test-principal": `${user}:${orgId}` });
 let app: Awaited<ReturnType<typeof import("../../src/main")["createApp"]>>;
 let base: string;
@@ -32,6 +41,7 @@ beforeAll(async () => {
     KERNEL_SKILL_TRIALRUN_AUTOSTART: "0", SKILL_STARTER_PACK_ROOT: resolve("../../skills/starter-packs"),
   });
   app = await (await import("../../src/main")).createApp();
+  Object.assign(app.get(SkillTrialRunController), { syntheticTrialProject });
   await app.listen(0, "127.0.0.1");
   base = await app.getUrl();
   const imported = await importWorkPack(base, `admin:${orgId}`, "work-problem-framing", "0.1.0");
@@ -67,8 +77,14 @@ it.each(["draft", "needs-choice", "too-broad"] as const)("executes exact S064 pr
     falsifiers: scenario === "too-broad" ? [] : ["Requesters can identify the current reviewer without assistance"],
     alternativeFrames: [{ text: "Reviewers overlook work", discriminatingQuestion: "Have reviewers seen pending expenses?" }],
   });
+  const file = await materializeArtifact({
+    store: objects, repo: app.get<ArtifactRepository>(ARTIFACT_REPOSITORY), ids: { next: () => randomUUID() },
+  }, { orgId, projectId, actorId: actor.userId, source: "upload",
+    title: "Synthetic problem framing input", parts: { original: Buffer.from(JSON.stringify(input)) },
+  });
+  const reference = { artifactId: file.artifactId, versionId: file.versionId, sha256: file.contentHash };
   const run = await fetch(`${base}/skill-versions/${versionId}/trial-run`, {
-    method: "POST", headers: headers(actor.userId), body: JSON.stringify({ versionId, sampleInput: JSON.stringify(input) }),
+    method: "POST", headers: headers(actor.userId), body: JSON.stringify({ versionId, sampleInput: JSON.stringify(reference) }),
   });
   expect(run.status, await run.clone().text()).toBe(201);
   const { asyncTaskId } = await run.json();
@@ -79,20 +95,15 @@ it.each(["draft", "needs-choice", "too-broad"] as const)("executes exact S064 pr
   const method = loaded?.package?.files.find(file => file.path === "scripts/frame.cjs");
   expect(method).toBeDefined();
 
-  const script = [
-    "const fs = require('node:fs'), path = require('node:path');",
-    "const method = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/frame.cjs'));",
-    `const result = method.frame(${JSON.stringify(input)});`,
-    "fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'problem-frame.json'), JSON.stringify(result));",
-  ].join("\n");
-  const model = { complete: async () => ({ text: "```run_script\n" + script + "\n```", tokens: 0 }) } as ModelCallPort;
+  const model = { complete: async () => { throw new Error("Unexpected model fallback"); } };
   let called = 0;
   await executeQueuedTrialRuns({
-    store, objects, runs, model, sandbox: { run: async call => {
+    store, objects, runs, model, syntheticTrialProject,
+    projectSources: app.get<CurrentProjectSourceBytes>(PROJECT_SOURCE_BYTES), sandbox: { run: async call => {
       called++;
       expect(call.inputFiles?.find(file => file.name === "scripts/frame.cjs")?.contentBase64).toBe(method?.contentBase64);
       return executeScript(call);
-    } }, modelProvider: "controlled-test-generator", modelId: "synthetic-no-charge", log: () => undefined,
+    } }, modelProvider: "", modelId: "", log: () => undefined,
   }, { orgId });
   expect(called).toBe(1);
   const saved = await store.findForActor({ orgId, actorId: actor.userId, id: asyncTaskId });

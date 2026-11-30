@@ -1,3 +1,4 @@
+import { isExactS064ProblemFramingCandidate, isS064TrialDraft, prepareBoundS064Trial } from "./prepare-s064-problem-framing-trial";
 import { executiveBriefingTrialScript, isExactExecutiveBriefingCandidate, isSuppliedExecutiveBriefingTrialInput, matchesExecutiveBriefingDraft, prepareExecutiveBriefingTrial } from "./prepare-executive-briefing-trial";
 import { isExactMatterUpdateCandidate, matchesMatterUpdateDraft, matterUpdateTrialScript, prepareMatterUpdateTrial } from "./prepare-matter-update-trial";
 import { isExactMatterManagementCandidate, matchesMatterManagementDraft, matterManagementTrialScript, prepareMatterManagementTrial } from "./prepare-matter-management-trial";
@@ -306,11 +307,12 @@ async function runOnce(
   const s027Candidate = isExactS027AvailabilityCandidate(skill);
   const s028Candidate = isExactS028TranscriptCandidate(skill);
   const s029Candidate = isExactS029OpportunityDraftCandidate(skill);
+  const s064Candidate = isExactS064ProblemFramingCandidate(skill);
   const s030Candidate = isExactS030PipelineStageCandidate(skill);
   const complianceCheckCandidate = isExactComplianceCheckCandidate(skill);
   const matterManagementCandidate = isExactMatterManagementCandidate(skill);
   const matterUpdateCandidate = isExactMatterUpdateCandidate(skill);
-  const boundCandidate = s029Candidate || s028Candidate || s027Candidate || s030Candidate || evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || dispositionCandidate || knowledgeCaptureCandidate || sopCandidate || preliminaryBriefCandidate || deadlineCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate || dashboardDesignCandidate || metricDefinitionCandidate || dpaReviewCandidate || legalResearchCandidate || architectureDesignCandidate || dataStoryEvidenceCandidate || regulatoryMonitoringCandidate || systemDesignCandidate || performanceAnalysisCandidate || technicalDocumentationCandidate || codeReviewEvidenceCandidate || functionalTriageCandidate || deployChecklistCandidate || automationDesignCandidate || connectorDocumentationCandidate || regulatoryGapAnalysisCandidate || policyMonitoringCandidate || policyDraftingCandidate || complianceCheckCandidate || matterManagementCandidate || matterUpdateCandidate;
+  const boundCandidate = s064Candidate || s029Candidate || s028Candidate || s027Candidate || s030Candidate || evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || dispositionCandidate || knowledgeCaptureCandidate || sopCandidate || preliminaryBriefCandidate || deadlineCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate || dashboardDesignCandidate || metricDefinitionCandidate || dpaReviewCandidate || legalResearchCandidate || architectureDesignCandidate || dataStoryEvidenceCandidate || regulatoryMonitoringCandidate || systemDesignCandidate || performanceAnalysisCandidate || technicalDocumentationCandidate || codeReviewEvidenceCandidate || functionalTriageCandidate || deployChecklistCandidate || automationDesignCandidate || connectorDocumentationCandidate || regulatoryGapAnalysisCandidate || policyMonitoringCandidate || policyDraftingCandidate || complianceCheckCandidate || matterManagementCandidate || matterUpdateCandidate;
   const actor = { orgId, userId: run.actorId };
   let auditEvidenceInput: Awaited<ReturnType<typeof prepareAuditEvidenceTrial>> = null;
   let captureInput: Awaited<ReturnType<typeof prepareSyntheticKnowledgeCaptureTrial>> = null;
@@ -333,6 +335,10 @@ async function runOnce(
     }
     if (sources && s029Candidate) {
       const prepared = await prepareBoundS029Trial(deps.syntheticTrialProject, sources, actor, skill, run.sampleInput);
+      if (prepared) return prepared.script;
+    }
+    if (sources && s064Candidate) {
+      const prepared = await prepareBoundS064Trial(deps.syntheticTrialProject, sources, actor, skill, run.sampleInput);
       if (prepared) return prepared.script;
     }
     if (sources && s030Candidate) {
@@ -623,6 +629,9 @@ async function runOnce(
   }
   if (s029Candidate && !isS029TrialDraft(loop.files)) {
     throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "Invalid opportunity-change draft", loop.attempts);
+  }
+  if (s064Candidate && !isS064TrialDraft(loop.files)) {
+    throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "Invalid problem framing draft", loop.attempts);
   }
   if (s030Candidate && !isS030TrialDraft(loop.files)) {
     throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "Invalid pipeline-stage evidence draft", loop.attempts);
