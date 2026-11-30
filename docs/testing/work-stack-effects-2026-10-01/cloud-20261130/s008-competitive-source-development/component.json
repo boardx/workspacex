@@ -1,0 +1,270 @@
+{
+  "stableId": "S008",
+  "version": "1.0.1",
+  "versionDigest": "sha256:efdc088544a3256aae12a7a22c1dbb74f1669599a0815954235338e881d84f0f",
+  "scope": "developer-only structured exact synthetic source and local process; no external collection or formal evaluation",
+  "independentReview": false,
+  "formalGateDecision": null,
+  "records": [
+    {
+      "id": "basis-and-freshness",
+      "exitCode": 0,
+      "output": {
+        "ok": true,
+        "mode": "landscape",
+        "scope": "bounded-evidence-matrix",
+        "status": "provisional",
+        "comparisonBasis": {
+          "geography": "US",
+          "segment": "Sample teams",
+          "edition": "Core",
+          "asOf": "2026-09-01"
+        },
+        "source": {
+          "artifactId": "matrix",
+          "versionId": "matrix-v1",
+          "sha256": "b79dca661855e6a59f7d79c85c4d9e8402f3735dc3a1dfce79a771dcb7ea5952"
+        },
+        "matrix": [
+          {
+            "competitorId": "our",
+            "featureId": "sso",
+            "status": "unknown",
+            "evidenceIds": [],
+            "stale": false,
+            "strongestSourceClass": null
+          },
+          {
+            "competitorId": "our",
+            "featureId": "price",
+            "status": "unknown",
+            "evidenceIds": [],
+            "stale": false,
+            "strongestSourceClass": null
+          },
+          {
+            "competitorId": "our",
+            "featureId": "integration",
+            "status": "unknown",
+            "evidenceIds": [],
+            "stale": false,
+            "strongestSourceClass": null
+          },
+          {
+            "competitorId": "our",
+            "featureId": "offline",
+            "status": "unknown",
+            "evidenceIds": [],
+            "stale": false,
+            "strongestSourceClass": null
+          },
+          {
+            "competitorId": "competitor",
+            "featureId": "sso",
+            "status": "unknown",
+            "evidenceIds": [],
+            "stale": false,
+            "strongestSourceClass": null
+          },
+          {
+            "competitorId": "competitor",
+            "featureId": "price",
+            "status": "yes",
+            "evidenceIds": [
+              "old-price"
+            ],
+            "stale": true,
+            "strongestSourceClass": "vendor-claim"
+          },
+          {
+            "competitorId": "competitor",
+            "featureId": "integration",
+            "status": "yes",
+            "evidenceIds": [
+              "fresh-integration"
+            ],
+            "stale": false,
+            "strongestSourceClass": "third-party-review"
+          },
+          {
+            "competitorId": "competitor",
+            "featureId": "offline",
+            "status": "no",
+            "evidenceIds": [
+              "vendor-explicit-no"
+            ],
+            "stale": false,
+            "strongestSourceClass": "vendor-claim"
+          }
+        ],
+        "unknowns": [
+          {
+            "competitorId": "our",
+            "featureId": "sso",
+            "evidenceNeeded": "explicit-in-scope-observation"
+          },
+          {
+            "competitorId": "our",
+            "featureId": "price",
+            "evidenceNeeded": "explicit-in-scope-observation"
+          },
+          {
+            "competitorId": "our",
+            "featureId": "integration",
+            "evidenceNeeded": "explicit-in-scope-observation"
+          },
+          {
+            "competitorId": "our",
+            "featureId": "offline",
+            "evidenceNeeded": "explicit-in-scope-observation"
+          },
+          {
+            "competitorId": "competitor",
+            "featureId": "sso",
+            "evidenceNeeded": "explicit-in-scope-observation"
+          }
+        ],
+        "offScopeEvidenceIds": [
+          "other-edition"
+        ]
+      }
+    },
+    {
+      "id": "conflicting-fresh-evidence",
+      "exitCode": 0,
+      "output": {
+        "ok": true,
+        "mode": "landscape",
+        "scope": "bounded-evidence-matrix",
+        "status": "provisional",
+        "comparisonBasis": {
+          "geography": "US",
+          "segment": "Sample teams",
+          "edition": "Core",
+          "asOf": "2026-09-01"
+        },
+        "source": {
+          "artifactId": "matrix",
+          "versionId": "matrix-v1",
+          "sha256": "94690a7b5082478ba1c5ee5e138e0146b2f83d5e88de330217fa2d09ded47094"
+        },
+        "matrix": [
+          {
+            "competitorId": "our",
+            "featureId": "sso",
+            "status": "unknown",
+            "evidenceIds": [],
+            "stale": false,
+            "strongestSourceClass": null
+          },
+          {
+            "competitorId": "our",
+            "featureId": "price",
+            "status": "unknown",
+            "evidenceIds": [],
+            "stale": false,
+            "strongestSourceClass": null
+          },
+          {
+            "competitorId": "our",
+            "featureId": "integration",
+            "status": "unknown",
+            "evidenceIds": [],
+            "stale": false,
+            "strongestSourceClass": null
+          },
+          {
+            "competitorId": "our",
+            "featureId": "offline",
+            "status": "unknown",
+            "evidenceIds": [],
+            "stale": false,
+            "strongestSourceClass": null
+          },
+          {
+            "competitorId": "competitor",
+            "featureId": "sso",
+            "status": "unknown",
+            "evidenceIds": [],
+            "stale": false,
+            "strongestSourceClass": null
+          },
+          {
+            "competitorId": "competitor",
+            "featureId": "price",
+            "status": "yes",
+            "evidenceIds": [
+              "old-price"
+            ],
+            "stale": true,
+            "strongestSourceClass": "vendor-claim"
+          },
+          {
+            "competitorId": "competitor",
+            "featureId": "integration",
+            "status": "unknown",
+            "evidenceIds": [
+              "fresh-integration",
+              "negative-integration"
+            ],
+            "stale": false,
+            "strongestSourceClass": null
+          },
+          {
+            "competitorId": "competitor",
+            "featureId": "offline",
+            "status": "no",
+            "evidenceIds": [
+              "vendor-explicit-no"
+            ],
+            "stale": false,
+            "strongestSourceClass": "vendor-claim"
+          }
+        ],
+        "unknowns": [
+          {
+            "competitorId": "our",
+            "featureId": "sso",
+            "evidenceNeeded": "explicit-in-scope-observation"
+          },
+          {
+            "competitorId": "our",
+            "featureId": "price",
+            "evidenceNeeded": "explicit-in-scope-observation"
+          },
+          {
+            "competitorId": "our",
+            "featureId": "integration",
+            "evidenceNeeded": "explicit-in-scope-observation"
+          },
+          {
+            "competitorId": "our",
+            "featureId": "offline",
+            "evidenceNeeded": "explicit-in-scope-observation"
+          },
+          {
+            "competitorId": "competitor",
+            "featureId": "sso",
+            "evidenceNeeded": "explicit-in-scope-observation"
+          },
+          {
+            "competitorId": "competitor",
+            "featureId": "integration",
+            "evidenceNeeded": "resolve-conflicting-observations"
+          }
+        ],
+        "offScopeEvidenceIds": [
+          "other-edition"
+        ]
+      }
+    },
+    {
+      "id": "future-source",
+      "exitCode": 0,
+      "output": {
+        "ok": false,
+        "error": "SCHEMA_INVARIANT_VIOLATED"
+      }
+    }
+  ]
+}
