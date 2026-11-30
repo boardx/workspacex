@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isDeepStrictEqual } from "node:util";
 import type { PinnedSkillContent } from "../agent-run/ports";
 import { newWorkSkillSchemaValidator } from "../work-eval/machine-schema-validator";
 import { computeContentHash, versionContentHash } from "../../domain/artifact/content-hash";
@@ -16,6 +17,23 @@ const sourceRequest = z.object({
   source: z.object({ artifactId: id, versionId: id, sha256: z.string().regex(/^[a-f0-9]{64}$/u) }).strict(),
 }).strict();
 const outputName = "handoff-scope-source-draft.json";
+
+interface ScopeInput {
+  prototypeVersionId: string;
+  requirementIds: string[];
+  requirementPriorities: { requirementId: string; priority: string }[];
+  screens: { screenIndex: number; nodes: { nodeId: string; requirementIds: string[] }[] }[];
+  criteria: { criterionId: string; requirementId: string; screenIndex: number; nodeIds: string[] }[];
+  draftSlices: { draftId: string; title: string; kind: string; criterionIds: string[] }[];
+}
+
+export function isS076HandoffScopeSourceTrial(skill: PinnedSkillContent, sampleInput: string): boolean {
+  try {
+    return skill.stableName === "design-handoff" && JSON.parse(sampleInput)?.compatibility === compatibility;
+  } catch {
+    return false;
+  }
+}
 
 /** Internal admission helper. Project comes from the host's synthetic trial policy, and the
  * authorized file supplies all mappings. Neither the fixture nor this helper asserts full W030 readiness.
@@ -48,7 +66,9 @@ export async function prepareBoundS076HandoffScopeTrial(
         metadata.contentHash !== ref.sha256 || metadata.sizeBytes !== bytes.byteLength || bytes.byteLength > 256 * 1024 ||
         versionContentHash([computeContentHash(bytes)]) !== ref.sha256) return null;
     const input: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-    if (!newWorkSkillSchemaValidator().compile(manifest.manifest.inputSchema)(input)) return null;
+    const compiler = newWorkSkillSchemaValidator();
+    if (!compiler.compile(manifest.manifest.inputSchema)(input)) return null;
+    const verifyOutput = compiler.compile(manifest.manifest.outputSchema);
 
     const payload = Buffer.from(JSON.stringify(input)).toString("base64");
     const script = [
@@ -63,9 +83,43 @@ export async function prepareBoundS076HandoffScopeTrial(
       versionId: skill.versionId,
       script,
       outputName,
+      matchesOutput: (files: readonly { name: string; contentBase64: string }[]) =>
+        matchesFile(files, input as ScopeInput, verifyOutput),
       origin: { ...ref, projectId: context.projectId, inputAuthority: "fixture-declared-project-file" as const },
     };
   } catch {
     return null;
+  }
+}
+
+
+function matchesFile(files: readonly { name: string; contentBase64: string }[], input: ScopeInput, verify: (data: unknown) => boolean): boolean {
+  const file = files[0];
+  if (files.length !== 1 || file?.name !== outputName) return false;
+  try {
+    const output: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.from(file.contentBase64, "base64")));
+    if (!verify(output)) return false;
+
+    const nodes = input.screens.flatMap(screen => screen.nodes.map(node => ({ screenIndex: screen.screenIndex, ...node })));
+    const covered = new Set(nodes.flatMap(node => node.requirementIds));
+    const must = new Set(input.requirementPriorities.filter(item => item.priority === "must").map(item => item.requirementId));
+    const uncoveredRequirements = input.requirementIds.filter(id => !covered.has(id));
+    const uncoveredMust = uncoveredRequirements.filter(id => must.has(id));
+    const uncoveredOther = uncoveredRequirements.filter(id => !must.has(id));
+    const untracedElements = nodes.filter(node => node.requirementIds.length === 0).map(({ screenIndex, nodeId }) => ({ screenIndex, nodeId }));
+    const criteria = new Map(input.criteria.map(item => [item.criterionId, item]));
+    const workItemDrafts = input.draftSlices.map(draft => {
+      const selected = draft.criterionIds.map(id => criteria.get(id)!);
+      return { ...draft, requirementIds: [...new Set(selected.map(item => item.requirementId))],
+        screenIndexes: [...new Set(selected.map(item => item.screenIndex))],
+        nodeIds: [...new Set(selected.flatMap(item => item.nodeIds))] };
+    });
+    const scopeState = uncoveredMust.length ? "blocked" : uncoveredOther.length || untracedElements.length ? "with-gaps" : "clear";
+    return isDeepStrictEqual(output, {
+      mode: "synthetic-draft-scope-check", prototypeVersionId: input.prototypeVersionId, workItemDrafts,
+      uncoveredRequirements, uncoveredMust, uncoveredOther, scopeState, untracedElements, gapsAcceptedBy: null,
+    });
+  } catch {
+    return false;
   }
 }
