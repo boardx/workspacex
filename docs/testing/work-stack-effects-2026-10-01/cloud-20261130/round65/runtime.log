@@ -1,0 +1,48 @@
+[stack-admission] load1=0.10 cores=5 perCore=0.02 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx2ulynw-241724d1-2964382a02a0 db=wsx_2964382a02a0d943bed5 compose=wsx-2964382a02a0d943bed5 pg=20834 redis=21834 api=24834 web=25834 sandbox=26834 model=27834 deep-agent=28834 asr=29834 vision=30834 loopback-sandbox=31834 mail=19834
+ Network wsx-2964382a02a0d943bed5_default  Creating
+ Network wsx-2964382a02a0d943bed5_default  Created
+ Container wsx-2964382a02a0d943bed5-redis-1  Creating
+ Container wsx-2964382a02a0d943bed5-postgres-1  Creating
+ Container wsx-2964382a02a0d943bed5-minio-1  Creating
+ Container wsx-2964382a02a0d943bed5-redis-1  Created
+ Container wsx-2964382a02a0d943bed5-minio-1  Created
+ Container wsx-2964382a02a0d943bed5-postgres-1  Created
+ Container wsx-2964382a02a0d943bed5-minio-1  Starting
+ Container wsx-2964382a02a0d943bed5-postgres-1  Starting
+ Container wsx-2964382a02a0d943bed5-redis-1  Starting
+ Container wsx-2964382a02a0d943bed5-minio-1  Started
+ Container wsx-2964382a02a0d943bed5-redis-1  Started
+ Container wsx-2964382a02a0d943bed5-postgres-1  Started
+ Container wsx-2964382a02a0d943bed5-postgres-1  Waiting
+ Container wsx-2964382a02a0d943bed5-minio-1  Waiting
+ Container wsx-2964382a02a0d943bed5-redis-1  Waiting
+ Container wsx-2964382a02a0d943bed5-redis-1  Healthy
+ Container wsx-2964382a02a0d943bed5-minio-1  Healthy
+ Container wsx-2964382a02a0d943bed5-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_2964382a02a0d943bed5 capacity=100 current=6 required=32
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"http exception","traceId":"22b35db9-2985-4f83-a72c-59810bd1d5f3","detail":{"name":"ForbiddenException","message":"NO_PROJECT_ROLE","stack":"ForbiddenException: NO_PROJECT_ROLE\n    at BoardController.resolveProjectRole (/workspace/workspacex/apps/api/src/interface/controllers/board.controller.ts:50:27)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at BoardController.list (/workspace/workspacex/apps/api/src/interface/controllers/board.controller.ts:71:31)"}}
+{"level":"error","msg":"http exception","traceId":"7760e245-d22f-49b0-9199-26a975569754","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:130:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"3bbb04e2-7f27-4b8f-8eb2-b70aa9600011","detail":{"name":"NotFoundException","message":"Not Found","stack":"NotFoundException: Not Found\n    at SkillTrialRunController.getTrialRun (/workspace/workspacex/apps/api/src/interface/controllers/skill-trial-run.controller.ts:130:29)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+ ✓ tests/files/s007-board-runtime-candidate.test.ts (1 test) 33746ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  05:49:42
+   Duration  36.76s (transform 10.45s, setup 15ms, collect 1.92s, tests 33.75s, environment 0ms, prepare 47ms)
+
+[db-isolation] db=wsx_2964382a02a0d943bed5 peak_connections=7
+[timing] bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round65/runtime.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：46s
+  清理：1s
+  总计：47s

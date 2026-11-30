@@ -1,0 +1,146 @@
+{
+  "scope": "HTTP trial-run runtime, controlled generator, real L2 process, PG and immutable ObjectStore; no G5 success or L1/network isolation claim",
+  "versionId": "skill-version-4f9a0f25-0e5c-4b42-a828-00600a1c12ad",
+  "skillId": "skill-9325bf80-ad3b-455d-af2a-40ba4b08fda2",
+  "records": [
+    {
+      "board": {
+        "visible": 200,
+        "denied": 403,
+        "stale": true
+      },
+      "sources": [
+        {
+          "projectId": "p-s007-board-51393ae7-fc5b-41c6-a77d-c65fd18d42bb",
+          "taskId": "dfa0a28b-25f5-436c-8d08-2415d73756cd",
+          "updatedAt": "2026-11-30T05:50:18.445Z",
+          "sha256": "5f32790cd75718640f95d53160674867187162746631291927dee51df0c4dce6",
+          "observedAt": "2026-01-13T16:00:00.000Z",
+          "grain": "utc-calendar-day"
+        },
+        {
+          "projectId": "p-s007-board-51393ae7-fc5b-41c6-a77d-c65fd18d42bb",
+          "taskId": "1ddacca3-e010-4c46-825f-07f0122efe4a",
+          "updatedAt": "2026-11-30T05:50:18.469Z",
+          "sha256": "02655fa188fb30f22ed71d61ef3242c448a1f496725ffcdc4521ce0e89ab26c0",
+          "observedAt": "2026-01-13T16:00:00.000Z",
+          "grain": "utc-calendar-day"
+        }
+      ]
+    },
+    {
+      "asyncTaskId": "tr_0a0dc800-d838-4d6e-a5e3-74f797741113",
+      "row": {
+        "id": "tr_0a0dc800-d838-4d6e-a5e3-74f797741113",
+        "actorId": "member",
+        "versionId": "skill-version-4f9a0f25-0e5c-4b42-a828-00600a1c12ad",
+        "sampleInput": "{\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":0,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"snapshot\",\"id\":\"dfa0a28b-25f5-436c-8d08-2415d73756cd\",\"evidenceRef\":\"sha256:5f32790cd75718640f95d53160674867187162746631291927dee51df0c4dce6\",\"status\":\"todo\",\"dueAt\":\"2026-01-09\",\"needsOwner\":false,\"findings\":[]}}",
+        "status": "succeeded",
+        "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/status.cjs');const result=require(source).statusUpdate({\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":0,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"snapshot\",\"id\":\"dfa0a28b-25f5-436c-8d08-2415d73756cd\",\"evidenceRef\":\"sha256:5f32790cd75718640f95d53160674867187162746631291927dee51df0c4dce6\",\"status\":\"todo\",\"dueAt\":\"2026-01-09\",\"needsOwner\":false,\"findings\":[]}});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'status-report.json'),JSON.stringify(result));\n```",
+        "durationMs": 53,
+        "tokens": 0,
+        "artifacts": [
+          {
+            "mime": "application/octet-stream",
+            "name": "status-report.json",
+            "objectKey": "skill-trial-runs/tr_0a0dc800-d838-4d6e-a5e3-74f797741113/status-report.json",
+            "sizeBytes": 203
+          }
+        ],
+        "failureCode": null,
+        "failureStderr": null,
+        "attempts": 1
+      },
+      "readback": {
+        "trialRunId": "tr_0a0dc800-d838-4d6e-a5e3-74f797741113",
+        "status": "succeeded",
+        "trialRun": {
+          "trialRunId": "tr_0a0dc800-d838-4d6e-a5e3-74f797741113",
+          "versionId": "skill-version-4f9a0f25-0e5c-4b42-a828-00600a1c12ad",
+          "input": "{\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":0,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"snapshot\",\"id\":\"dfa0a28b-25f5-436c-8d08-2415d73756cd\",\"evidenceRef\":\"sha256:5f32790cd75718640f95d53160674867187162746631291927dee51df0c4dce6\",\"status\":\"todo\",\"dueAt\":\"2026-01-09\",\"needsOwner\":false,\"findings\":[]}}",
+          "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/status.cjs');const result=require(source).statusUpdate({\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":0,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"snapshot\",\"id\":\"dfa0a28b-25f5-436c-8d08-2415d73756cd\",\"evidenceRef\":\"sha256:5f32790cd75718640f95d53160674867187162746631291927dee51df0c4dce6\",\"status\":\"todo\",\"dueAt\":\"2026-01-09\",\"needsOwner\":false,\"findings\":[]}});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'status-report.json'),JSON.stringify(result));\n```",
+          "durationMs": 53,
+          "tokens": 0,
+          "hitDataScope": [],
+          "artifacts": [
+            {
+              "name": "status-report.json",
+              "mime": "application/octet-stream",
+              "sizeBytes": 203,
+              "objectKey": "skill-trial-runs/tr_0a0dc800-d838-4d6e-a5e3-74f797741113/status-report.json"
+            }
+          ],
+          "attempts": 1
+        },
+        "failure": null
+      },
+      "sha256": "ca66eabde51d06436a28926a202378312d81cd98d39852a047565547d7bb0b4c",
+      "result": {
+        "itemId": "dfa0a28b-25f5-436c-8d08-2415d73756cd",
+        "status": "red",
+        "ruleId": "SR-A6",
+        "reason": null,
+        "evidenceRef": "sha256:5f32790cd75718640f95d53160674867187162746631291927dee51df0c4dce6",
+        "lateWorkingDays": 1
+      },
+      "loadedScriptDigest": "1676abaf313097bba5b5228d35a8715beb8aded75a267a5baf661385cf0f8af4"
+    },
+    {
+      "asyncTaskId": "tr_de509134-541a-4586-804b-51ec3670b176",
+      "row": {
+        "id": "tr_de509134-541a-4586-804b-51ec3670b176",
+        "actorId": "member",
+        "versionId": "skill-version-4f9a0f25-0e5c-4b42-a828-00600a1c12ad",
+        "sampleInput": "{\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":0,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"snapshot\",\"id\":\"1ddacca3-e010-4c46-825f-07f0122efe4a\",\"evidenceRef\":\"sha256:02655fa188fb30f22ed71d61ef3242c448a1f496725ffcdc4521ce0e89ab26c0\",\"status\":\"todo\",\"dueAt\":null,\"needsOwner\":false,\"findings\":[]}}",
+        "status": "succeeded",
+        "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/status.cjs');const result=require(source).statusUpdate({\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":0,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"snapshot\",\"id\":\"1ddacca3-e010-4c46-825f-07f0122efe4a\",\"evidenceRef\":\"sha256:02655fa188fb30f22ed71d61ef3242c448a1f496725ffcdc4521ce0e89ab26c0\",\"status\":\"todo\",\"dueAt\":null,\"needsOwner\":false,\"findings\":[]}});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'status-report.json'),JSON.stringify(result));\n```",
+        "durationMs": 35,
+        "tokens": 0,
+        "artifacts": [
+          {
+            "mime": "application/octet-stream",
+            "name": "status-report.json",
+            "objectKey": "skill-trial-runs/tr_de509134-541a-4586-804b-51ec3670b176/status-report.json",
+            "sizeBytes": 232
+          }
+        ],
+        "failureCode": null,
+        "failureStderr": null,
+        "attempts": 1
+      },
+      "readback": {
+        "trialRunId": "tr_de509134-541a-4586-804b-51ec3670b176",
+        "status": "succeeded",
+        "trialRun": {
+          "trialRunId": "tr_de509134-541a-4586-804b-51ec3670b176",
+          "versionId": "skill-version-4f9a0f25-0e5c-4b42-a828-00600a1c12ad",
+          "input": "{\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":0,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"snapshot\",\"id\":\"1ddacca3-e010-4c46-825f-07f0122efe4a\",\"evidenceRef\":\"sha256:02655fa188fb30f22ed71d61ef3242c448a1f496725ffcdc4521ce0e89ab26c0\",\"status\":\"todo\",\"dueAt\":null,\"needsOwner\":false,\"findings\":[]}}",
+          "output": "```run_script\nconst fs=require('node:fs'),p=require('node:path');const source=p.join(process.env.SKILL_SANDBOX_INPUT_DIR,'scripts/status.cjs');const result=require(source).statusUpdate({\"syntheticOnly\":true,\"asOf\":\"2026-01-13\",\"toleranceWorkingDays\":0,\"holidays\":[\"2026-01-12\"],\"item\":{\"state\":\"snapshot\",\"id\":\"1ddacca3-e010-4c46-825f-07f0122efe4a\",\"evidenceRef\":\"sha256:02655fa188fb30f22ed71d61ef3242c448a1f496725ffcdc4521ce0e89ab26c0\",\"status\":\"todo\",\"dueAt\":null,\"needsOwner\":false,\"findings\":[]}});fs.writeFileSync(p.join(process.env.SKILL_SANDBOX_OUT_DIR,'status-report.json'),JSON.stringify(result));\n```",
+          "durationMs": 35,
+          "tokens": 0,
+          "hitDataScope": [],
+          "artifacts": [
+            {
+              "name": "status-report.json",
+              "mime": "application/octet-stream",
+              "sizeBytes": 232,
+              "objectKey": "skill-trial-runs/tr_de509134-541a-4586-804b-51ec3670b176/status-report.json"
+            }
+          ],
+          "attempts": 1
+        },
+        "failure": null
+      },
+      "sha256": "8e0c57c9571c099b8f28f772e98849dc71e9b7abb8d881eec71cce3e5ec00735",
+      "result": {
+        "itemId": "1ddacca3-e010-4c46-825f-07f0122efe4a",
+        "status": "needs-human-judgment",
+        "ruleId": "SR-A4",
+        "reason": "no-due-date",
+        "evidenceRef": "sha256:02655fa188fb30f22ed71d61ef3242c448a1f496725ffcdc4521ce0e89ab26c0",
+        "lateWorkingDays": null
+      },
+      "loadedScriptDigest": "1676abaf313097bba5b5228d35a8715beb8aded75a267a5baf661385cf0f8af4"
+    }
+  ]
+}

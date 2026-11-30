@@ -1,0 +1,41 @@
+[stack-admission] load1=0.75 cores=5 perCore=0.15 running=0/2
+[test-isolation] id=run-mx2unbed-351ed935-75176ebffd19 db=wsx_75176ebffd199feee79c compose=wsx-75176ebffd199feee79c pg=20951 redis=21951 api=24951 web=25951 sandbox=26951 model=27951 deep-agent=28951 asr=29951 vision=30951 loopback-sandbox=31951 mail=19951
+ Network wsx-75176ebffd199feee79c_default  Creating
+ Network wsx-75176ebffd199feee79c_default  Created
+ Container wsx-75176ebffd199feee79c-redis-1  Creating
+ Container wsx-75176ebffd199feee79c-postgres-1  Creating
+ Container wsx-75176ebffd199feee79c-minio-1  Creating
+ Container wsx-75176ebffd199feee79c-redis-1  Created
+ Container wsx-75176ebffd199feee79c-minio-1  Created
+ Container wsx-75176ebffd199feee79c-postgres-1  Created
+ Container wsx-75176ebffd199feee79c-minio-1  Starting
+ Container wsx-75176ebffd199feee79c-postgres-1  Starting
+ Container wsx-75176ebffd199feee79c-redis-1  Starting
+ Container wsx-75176ebffd199feee79c-minio-1  Started
+ Container wsx-75176ebffd199feee79c-postgres-1  Started
+ Container wsx-75176ebffd199feee79c-redis-1  Started
+ Container wsx-75176ebffd199feee79c-postgres-1  Waiting
+ Container wsx-75176ebffd199feee79c-minio-1  Waiting
+ Container wsx-75176ebffd199feee79c-redis-1  Waiting
+ Container wsx-75176ebffd199feee79c-minio-1  Healthy
+ Container wsx-75176ebffd199feee79c-redis-1  Healthy
+ Container wsx-75176ebffd199feee79c-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_75176ebffd199feee79c capacity=100 current=6 required=32
+ ✓ tests/board/board-controller-write-guard.test.ts (5 tests) 4ms
+
+ Test Files  1 passed (1)
+      Tests  5 passed (5)
+   Start at  05:50:46
+   Duration  3.21s (transform 1.53s, setup 8ms, collect 1.96s, tests 4ms, environment 0ms, prepare 50ms)
+
+[db-isolation] db=wsx_75176ebffd199feee79c peak_connections=1
+[timing] bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round65/board-regression.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：14s
+  清理：1s
+  总计：15s
