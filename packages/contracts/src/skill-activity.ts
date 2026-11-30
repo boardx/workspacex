@@ -15,6 +15,7 @@ export const SkillActivityFact = z.discriminatedUnion("stage", [
     skillVersion: identity.skillVersion,
     toolCallId: execution.toolCallId,
     outputSha256: sha256,
+    packageDigest: sha256.optional(),
     inputSchemaSha256: sha256.optional(),
   }).strict() }).strict(),
   z.object({ ...execution, stage: z.literal("execution_started") }).strict(),

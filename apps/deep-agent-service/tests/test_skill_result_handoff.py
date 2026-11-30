@@ -296,7 +296,7 @@ def test_verified_model_handoff_streams_only_digests_into_existing_skill_audit()
     consumer = _declared_consumer(_MEASUREMENT_SCHEMA)
     consumer["package"]["skillId"] = "verify-skill"
     source = '{"measured":18}'
-    config = _config(DRAFT, consumer)
+    config = _config(_mounted_draft(), consumer)
     first = _call(build_tools(FakeChatModel(source))[1], "draft", "draft-call", [CURRENT], config)
     tool = build_tools(FakeChatModel("Verified result."))[1]
     builder = StateGraph(MessagesState)
@@ -316,6 +316,7 @@ def test_verified_model_handoff_streams_only_digests_into_existing_skill_audit()
     assert event["fact"]["predecessor"] == {
         "skillStableName": "draft", "skillVersion": "draft-v4", "toolCallId": "draft-call",
         "outputSha256": sha256(source.encode()).hexdigest(),
+        "packageDigest": first.artifact["wsx_skill_output"]["package_sha256"],
         "inputSchemaSha256": consumer["handoff_input_contract"]["schema_sha256"],
     }
     assert "Verified result." not in json.dumps(event)
@@ -324,3 +325,41 @@ def test_verified_model_handoff_streams_only_digests_into_existing_skill_audit()
     stale = first.model_copy(update={"content": '{"measured":19}'})
     refused = list(graph.stream({"messages": [CURRENT, stale, request]}, config=config, stream_mode="custom"))
     assert not any(item.get("type") == "skill_activity" for item in refused)
+
+
+
+def _mounted_draft():
+    return {
+        **DRAFT,
+        "package": {
+            "skillId": "draft-skill",
+            "versionId": DRAFT["version_id"],
+            "files": [
+                {"path": "SKILL.md", "digest": sha256(DRAFT["content"].encode()).hexdigest()},
+                {"path": "scripts/extract.cjs", "digest": sha256(b"actual installed script").hexdigest()},
+            ],
+        },
+    }
+
+
+def test_pinned_handoff_preserves_full_package_identity_across_resume():
+    draft = _mounted_draft()
+    package = draft["package"]
+    original = _config(draft, VERIFY)
+    first = _call(build_tools(FakeChatModel("Bound source."))[1], "draft", "source", [CURRENT], original)
+    digest = first.artifact["wsx_skill_output"]["package_sha256"]
+    model = FakeChatModel("Source checked.")
+    verify = build_tools(model)[1]
+    swapped_script = {**draft, "package": {**package, "files": [
+        package["files"][0], {"path": "scripts/extract.cjs", "digest": sha256(b"replacement script").hexdigest()},
+    ]}}
+    duplicate_path = {**draft, "package": {**package, "files": [*package["files"], package["files"][1]]}}
+    for changed in [DRAFT, swapped_script, duplicate_path, {**draft, "package": {**package, "versionId": "wrong"}}]:
+        result = _call(verify, "verify", "verify-call", [CURRENT, first], _config(changed, VERIFY), "source")
+        assert result.content == "前置技能结果不可用，未执行后续技能。"
+    assert model.received_messages == []
+
+    reordered = {**draft, "package": {**package, "files": list(reversed(package["files"]))}}
+    accepted = _call(verify, "verify", "verify-call", [CURRENT, first], _config(reordered, VERIFY), "source")
+    assert accepted.artifact["wsx_skill_predecessor"]["package_sha256"] == digest
+    assert len(model.received_messages) == 1

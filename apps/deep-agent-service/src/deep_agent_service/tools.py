@@ -111,7 +111,7 @@ from langgraph.prebuilt import InjectedState
 from pydantic import BaseModel, Field, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
-from .native_skill_activity import emit_legacy_model_handoff
+from .native_skill_activity import canonical_package_manifest, emit_legacy_model_handoff
 from .skill_handoff_schema import read_handoff_input_contract, validate_handoff_input
 from .tool_progress import ToolProgressThrottle, resolve_writer
 
@@ -121,6 +121,7 @@ _logger = logging.getLogger(__name__)
 class OrgSkill(TypedDict):
     version_id: NotRequired[str]
     handoff_input_contract: NotRequired[dict]
+    package: NotRequired[dict]
     stable_name: str
     name: str
     content: str
@@ -226,13 +227,31 @@ def _pinned_skill_receipt(skill: OrgSkill, turn_id: str | None, output: str) -> 
     version_id = skill.get("version_id")
     if not turn_id or not isinstance(version_id, str) or not version_id:
         return None
-    return {
+    markdown_digest = sha256(skill["content"].encode("utf-8")).hexdigest()
+    receipt = {
         "turn_id": turn_id,
         "skill": skill["stable_name"],
         "version_id": version_id,
-        "content_sha256": sha256(skill["content"].encode("utf-8")).hexdigest(),
+        "content_sha256": markdown_digest,
         "output_sha256": sha256(output.encode("utf-8")).hexdigest(),
     }
+    if "package" not in skill:
+        return receipt
+
+    # The API supplies package files from the digest-validated installed version.
+    # Bind the complete mounted manifest so the same Markdown cannot stand in
+    # for a package with a different script, reference, or asset after resume.
+    try:
+        package = skill["package"]
+        files = package["files"]
+        markdown = [file for file in files if file["path"] == "SKILL.md"]
+        if (package["versionId"] != version_id or len(markdown) != 1 or markdown[0]["digest"] != markdown_digest
+                or not all(re.fullmatch(r"[a-f0-9]{64}", file["digest"]) for file in files)):
+            return None
+        receipt["package_sha256"] = sha256(canonical_package_manifest(files).encode("utf-8")).hexdigest()
+    except (KeyError, TypeError, ValueError, RuntimeError):
+        return None
+    return receipt
 
 
 def _read_skill_predecessor(skills: list[OrgSkill], turn_id: str | None, history: list, predecessor_id: str) -> dict | None:

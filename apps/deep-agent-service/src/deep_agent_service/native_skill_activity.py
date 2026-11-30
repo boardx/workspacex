@@ -61,6 +61,8 @@ def emit_legacy_model_handoff(skill, predecessor, call_id, writer):
             "toolCallId": predecessor["tool_call_id"],
             "outputSha256": predecessor["output_sha256"],
         }
+        if "package_sha256" in predecessor:
+            source["packageDigest"] = predecessor["package_sha256"]
         if "input_schema_sha256" in predecessor:
             source["inputSchemaSha256"] = predecessor["input_schema_sha256"]
         fact = {

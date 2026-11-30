@@ -174,6 +174,10 @@
                     "type": "string",
                     "pattern": "^[a-f0-9]{64}$"
                   },
+                  "packageDigest": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
                   "inputSchemaSha256": {
                     "type": "string",
                     "pattern": "^[a-f0-9]{64}$"
