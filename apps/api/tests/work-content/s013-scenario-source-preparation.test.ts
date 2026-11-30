@@ -43,7 +43,7 @@ function projectFixture(body: unknown = scenarioFixture) {
   return { request, bytes, metadata, resolveProject, readCurrentBytes, prepare };
 }
 
-it("executes exact source-bound S013 1.0.1, with four distinct scenarios and no probabilities or choice", async () => {
+function candidate() {
   const pack = verifySkillStarterPack(JSON.parse(readFileSync(new URL(
     "../../../../skills/starter-packs/work-scenario-analysis/0.1.0.json", import.meta.url,
   ), "utf8")), { packId: "work-scenario-analysis", packVersion: "0.1.0" });
@@ -53,6 +53,11 @@ it("executes exact source-bound S013 1.0.1, with four distinct scenarios and no 
     versionId: "s013-v1", stableName: skill.stableName, name: skill.name, content: "",
     package: { versionId: "s013-v1", skillId: "s013", files: [...skill.files] },
   };
+  return { skill, pinned };
+}
+
+it("executes exact source-bound S013 1.0.1, with four distinct scenarios and no probabilities or choice", async () => {
+  const { skill, pinned } = candidate();
   expect(skill.semanticVersion).toBe("1.0.1");
   expect(isExactScenarioAnalysisCandidate(pinned)).toBe(true);
   expect(isExactScenarioAnalysisCandidate({ ...pinned, versionId: "another" })).toBe(false);
@@ -119,3 +124,108 @@ it("rejects supplied facts, missing trusted scope and unavailable or altered sou
   fixture.readCurrentBytes.mockResolvedValueOnce({ bytes: Buffer.alloc(fixture.bytes.byteLength, 0x41), metadata: fixture.metadata });
   expect(await fixture.prepare()).toBeNull();
 });
+
+it("requires trusted scope for S013 1.0.1 submission while the published 1.0.0 path is unchanged", async () => {
+  const { SkillTrialRunController } = await import("../../src/interface/controllers/skill-trial-run.controller");
+  const { pinned } = candidate();
+  const legacyPack = verifySkillStarterPack(JSON.parse(readFileSync(new URL(
+    "../../../../skills/starter-packs/work-executive/1.0.0.json", import.meta.url,
+  ), "utf8")), { packId: "work-executive", packVersion: "1.0.0" });
+  const old = legacyPack.skills.find(skill => skill.stableName === "scenario-analysis");
+  if (!old) throw new Error("old S013 package missing");
+  expect(old.semanticVersion).toBe("1.0.0");
+  const legacy = {
+    stableName: old.stableName, name: old.name, content: "", versionId: "s013-legacy",
+    package: { skillId: "s013", versionId: "s013-legacy", files: [...old.files] },
+  };
+  expect(isExactScenarioAnalysisCandidate(legacy)).toBe(false);
+
+  const { request, resolveProject, readCurrentBytes } = projectFixture();
+  const enqueue = vi.fn();
+  const kick = vi.fn();
+  const controller = new SkillTrialRunController(
+    { readPinnedSkills: vi.fn(async (_orgId: string, ids: readonly string[]) =>
+      [pinned, legacy].filter(skill => ids.includes(skill.versionId))) } as unknown as ConstructorParameters<typeof SkillTrialRunController>[0],
+    { findOrgMembership: vi.fn().mockResolvedValue({ orgRole: "consultant" }) } as unknown as ConstructorParameters<typeof SkillTrialRunController>[1],
+    { enqueue } as unknown as ConstructorParameters<typeof SkillTrialRunController>[2], { kick, tick: vi.fn() },
+    {} as ConstructorParameters<typeof SkillTrialRunController>[4], { readCurrentBytes },
+    {} as ConstructorParameters<typeof SkillTrialRunController>[6], { resolveProject },
+  );
+  const submit = (versionId: string, input: unknown) => controller.trialRun(actor, versionId, {
+    versionId, sampleInput: JSON.stringify(input),
+  });
+  resolveProject.mockResolvedValueOnce(null);
+  await expect(submit(pinned.versionId, request)).rejects.toMatchObject({ status: 404 });
+  expect(enqueue).not.toHaveBeenCalled();
+  expect(readCurrentBytes).not.toHaveBeenCalled();
+  const checked = resolveProject.mock.calls.length;
+
+  await expect(submit(legacy.versionId, { invocation: "chat-direct" })).resolves.toMatchObject({ asyncTaskId: expect.any(String) });
+  expect(resolveProject.mock.calls).toHaveLength(checked);
+  expect(readCurrentBytes).not.toHaveBeenCalled();
+  await expect(submit(pinned.versionId, request)).resolves.toMatchObject({ asyncTaskId: expect.any(String) });
+  expect(enqueue).toHaveBeenCalledTimes(2);
+  expect(kick).toHaveBeenCalledWith(actor.orgId);
+});
+
+it.each(["allowed", "no-scope", "stale-source", "tampered-result"] as const)(
+  "saves only computed provisional scenarios from current authorized source (%s)", async scenario => {
+    const { executeQueuedTrialRuns } = await import("../../src/application/skill/execute-trial-run");
+    const { pinned } = candidate();
+    const { request, bytes, metadata, resolveProject, readCurrentBytes } = projectFixture();
+    if (scenario === "stale-source") {
+      readCurrentBytes.mockResolvedValueOnce({ bytes, metadata }).mockRejectedValueOnce(new ProjectSourceVersionStale());
+    }
+    const run = { id: "s013-trial", actorId: actor.userId, versionId: pinned.versionId, sampleInput: JSON.stringify(request) };
+    const sandbox = vi.fn(async (input: Parameters<typeof executeScript>[0]) => {
+      const result = await executeScript(input);
+      if (scenario !== "tampered-result") return result;
+      const original = result.files[0]!;
+      const draft = JSON.parse(Buffer.from(original.contentBase64, "base64").toString("utf8"));
+      draft.scenarios[0].metric.result += 1;
+      const changed = Buffer.from(JSON.stringify(draft));
+      return { ...result, files: [{ ...original, contentBase64: changed.toString("base64"), sizeBytes: changed.byteLength }] };
+    });
+    const complete = vi.fn();
+    const putOnce = vi.fn();
+    const succeed = vi.fn();
+    const fail = vi.fn();
+    await executeQueuedTrialRuns({
+      store: { claimQueued: async () => [run], succeed, fail },
+      runs: { readPinnedSkills: async () => [pinned] }, model: { complete }, sandbox: { run: sandbox },
+      objects: { putOnce }, projectSources: { readCurrentBytes },
+      syntheticTrialProject: scenario === "no-scope" ? undefined : { resolveProject },
+      modelProvider: "test", modelId: "", log: () => undefined,
+    } as unknown as Parameters<typeof executeQueuedTrialRuns>[0], { orgId: actor.orgId });
+
+    expect(complete).not.toHaveBeenCalled();
+    if (scenario === "no-scope") {
+      expect(readCurrentBytes).not.toHaveBeenCalled();
+      expect(sandbox).not.toHaveBeenCalled();
+    } else {
+      expect(readCurrentBytes).toHaveBeenCalledTimes(2);
+      expect(sandbox).toHaveBeenCalledTimes(1);
+    }
+    if (scenario !== "allowed") {
+      expect(fail).toHaveBeenCalledWith(expect.objectContaining({
+        code: scenario === "tampered-result" ? "SCRIPT_FAILED_AFTER_RETRIES" : "DEPENDENCY_UNAVAILABLE",
+      }));
+      expect(putOnce).not.toHaveBeenCalled();
+      expect(succeed).not.toHaveBeenCalled();
+      return;
+    }
+
+    expect(fail).not.toHaveBeenCalled();
+    expect(succeed).toHaveBeenCalledWith(expect.objectContaining({ tokens: 0 }));
+    expect(putOnce).toHaveBeenCalledTimes(1);
+    const [key, stored] = putOnce.mock.calls[0]!;
+    expect(key).toBe("skill-trial-runs/s013-trial/scenario-analysis-draft.json");
+    const output = ScenarioAnalysisCandidateOutput.parse(JSON.parse(Buffer.from(stored).toString("utf8")));
+    if (!output.ok) throw new Error(output.error.code);
+    expect(output.scope).toBe("two-axis-provisional");
+    expect(output.source).toMatchObject({ versionId: metadata.versionId, sha256: metadata.contentHash });
+    expect(output.scenarios.map(item => [item.metric.result, item.probability])).toEqual([
+      [70, null], [90, null], [110, null], [130, null],
+    ]);
+  },
+);

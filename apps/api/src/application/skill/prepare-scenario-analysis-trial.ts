@@ -1,4 +1,4 @@
-import { ScenarioAnalysisCandidateInput, ScenarioAnalysisFixture } from "@repo/contracts/scenario-analysis-candidate";
+import { ScenarioAnalysisCandidateInput, ScenarioAnalysisCandidateOutput, ScenarioAnalysisFixture } from "@repo/contracts/scenario-analysis-candidate";
 import { z } from "zod";
 import { computeContentHash, versionContentHash } from "../../domain/artifact/content-hash";
 import type { OrgId } from "../../domain/org-id";
@@ -46,5 +46,64 @@ export async function prepareScenarioAnalysisTrial(
     });
   } catch {
     return null;
+  }
+}
+
+type Prepared = NonNullable<Awaited<ReturnType<typeof prepareScenarioAnalysisTrial>>>;
+const draftFile = "scenario-analysis-draft.json";
+
+export function scenarioAnalysisTrialScript(prepared: Prepared): string {
+  const payload = Buffer.from(JSON.stringify(prepared)).toString("base64");
+  return [
+    "```run_script",
+    "const fs = require('node:fs'), path = require('node:path');",
+    "const { scenarios } = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/scenarios.cjs'));",
+    `const input = JSON.parse(Buffer.from('${payload}', 'base64').toString('utf8'));`,
+    `fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, '${draftFile}'), JSON.stringify(scenarios(input)));`,
+    "console.log('Provisional scenario analysis saved for review.');",
+    "```",
+  ].join("\n");
+}
+
+export function matchesScenarioAnalysisDraft(
+  prepared: Prepared,
+  files: readonly { name: string; contentBase64: string }[],
+): boolean {
+  if (files.length !== 1 || files[0]?.name !== draftFile) return false;
+  try {
+    const output = ScenarioAnalysisCandidateOutput.parse(
+      JSON.parse(Buffer.from(files[0].contentBase64, "base64").toString("utf8")),
+    );
+    const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
+    const isDate = (value: string) => {
+      const parsed = new Date(value + "T00:00:00Z");
+      return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+    };
+    if (!output.ok || !same(output.source, prepared.source) || output.focalQuestion !== prepared.focalQuestion ||
+        output.decisionObject !== prepared.decisionObject || output.horizonUntil !== prepared.horizonUntil ||
+        !isDate(prepared.horizonUntil) || !isDate(prepared.baseline.asOf) || prepared.horizonUntil <= prepared.baseline.asOf ||
+        !prepared.independentAxes || prepared.axes.some(axis => axis.impact < 3 || axis.uncertainty < 3)) return false;
+
+    const [first, second] = prepared.axes;
+    if (!first || !second || first.driverId === second.driverId ||
+        prepared.axes.some(axis => new Set(axis.values.map(value => value.valueId)).size !== 2)) return false;
+    const baseline = prepared.baseline;
+    const expected = first.values.flatMap(left => second.values.map(right => {
+      const result = baseline.value + left.delta + right.delta;
+      return {
+        assignment: [{ driverId: first.driverId, valueId: left.valueId }, { driverId: second.driverId, valueId: right.valueId }],
+        metric: {
+          metricId: baseline.metricId, unit: baseline.unit, baseline: baseline.value, deltas: [left.delta, right.delta], result,
+        },
+        signposts: [left.signpost, right.signpost],
+        isDownside: baseline.direction === "higher-better" ? result < baseline.value : result > baseline.value,
+        probability: null,
+      };
+    }));
+    const warnings = expected.some(item => item.isDownside)
+      ? ["W_PROBABILITY_OMITTED"] : ["W_PROBABILITY_OMITTED", "W_NO_DOWNSIDE"];
+    return same(output.scenarios, expected) && same(output.warnings, warnings);
+  } catch {
+    return false;
   }
 }
