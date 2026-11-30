@@ -48,7 +48,7 @@ def observe_skill_execute(command, result):
     activity.complete_cat_read(command, result.output, call_id, writer)
 
 
-def emit_legacy_model_handoff(skill, predecessor, call_id, writer):
+def emit_legacy_model_handoff(skill, predecessor, call_id, writer, *, input_field=None):
     """Audit validated data supplied to the focused model, without claiming script execution."""
     package = skill.get("package")
     if writer is None or not isinstance(package, dict) or package.get("versionId") != skill.get("version_id"):
@@ -61,6 +61,8 @@ def emit_legacy_model_handoff(skill, predecessor, call_id, writer):
             "toolCallId": predecessor["tool_call_id"],
             "outputSha256": predecessor["output_sha256"],
         }
+        if input_field is not None:
+            source["inputField"] = input_field
         if "package_sha256" in predecessor:
             source["packageDigest"] = predecessor["package_sha256"]
         if "input_schema_sha256" in predecessor:

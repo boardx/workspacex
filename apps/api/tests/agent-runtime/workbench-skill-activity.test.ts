@@ -6,7 +6,7 @@ const handoff = {
   contractVersion: 1, factId: "handoff", skillId: "skill", skillStableName: "slides",
   skillVersion: "version1", packageDigest: "a".repeat(64), stage: "model_handoff_used", toolCallId: "second",
   predecessor: { skillStableName: "outline", skillVersion: "v1", toolCallId: "first",
-    outputSha256: "b".repeat(64), inputSchemaSha256: "c".repeat(64) },
+    outputSha256: "b".repeat(64), inputField: "measurement", inputSchemaSha256: "c".repeat(64) },
 } as const;
 afterEach(()=>vi.unstubAllGlobals());
 it("constrains stages and rejects untrusted execution identity",()=>{
@@ -16,6 +16,7 @@ it("constrains stages and rejects untrusted execution identity",()=>{
   expect(SkillActivityFact.safeParse({...fact,stage:"metadata_discovered"}).success).toBe(false);
   expect(SkillActivityFact.safeParse(handoff).success).toBe(true);
   expect(SkillActivityFact.safeParse({...handoff, predecessor:{...handoff.predecessor, output:"private"}}).success).toBe(false);
+  expect(SkillActivityFact.safeParse({...handoff, predecessor:{...handoff.predecessor, inputField:"unsafe.field"}}).success).toBe(false);
 });
 for (const resume of [false,true]) it(`awaits real custom skill facts and requests custom stream (resume=${resume})`,async()=>{
   const bodies: unknown[]=[];

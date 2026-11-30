@@ -88,7 +88,9 @@ export function traceEntries(events: readonly ExecutionEvent[]): TraceEntry[] {
       const execution = Boolean(toolCallId) && !handoff;
       const key = execution ? `skill:${fact.skillId}:${fact.skillVersion}:${toolCallId}` : `skill-fact:${fact.factId}`;
       const next: TraceEntry = {
-        id: key, kind: "skill", text: handoff ? `${handoff.skillStableName} → ${fact.skillStableName}` : fact.skillStableName, activityStage: fact.stage,
+        id: key, kind: "skill", text: handoff
+          ? `${handoff.skillStableName} → ${fact.skillStableName}${handoff.inputField ? ` · ${handoff.inputField}` : ""}`
+          : fact.skillStableName, activityStage: fact.stage,
         status: fact.stage === "execution_succeeded" ? "succeeded" : fact.stage === "execution_failed" ? "failed" : fact.stage === "execution_started" ? "running" : "observed",
         args: { skillId: fact.skillId, version: fact.skillVersion, packageDigest: fact.packageDigest, ...(readPath ? { readPath } : {}), ...(toolCallId ? { toolCallId } : {}), ...(handoff ? { predecessor: handoff } : {}) },
         ...(errorCode ? { result: { errorCode } } : {}),

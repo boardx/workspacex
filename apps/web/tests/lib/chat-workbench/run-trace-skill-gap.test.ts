@@ -39,12 +39,12 @@ it("replays validated legacy model handoffs as observed provenance, without clai
       skillId: "verify", skillStableName: "verify", skillVersion: "verify-version",
       packageDigest: "a".repeat(64), toolCallId: "verify-call",
       predecessor: { skillStableName: "design", skillVersion: "design-version", toolCallId: "design-call",
-        outputSha256: "b".repeat(64), inputSchemaSha256: "c".repeat(64) },
+        outputSha256: "b".repeat(64), inputField: "observation", inputSchemaSha256: "c".repeat(64) },
     },
   };
   const [entry] = traceEntries([event]);
   expect(entry).toMatchObject({
-    id: "skill-fact:handoff-id", kind: "skill", status: "observed", activityStage: "model_handoff_used", text: "design → verify",
+    id: "skill-fact:handoff-id", kind: "skill", status: "observed", activityStage: "model_handoff_used", text: "design → verify · observation",
     args: { version: "verify-version", predecessor: { skillVersion: "design-version", toolCallId: "design-call" } },
   });
   expect(entry?.result).toBeUndefined();

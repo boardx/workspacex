@@ -433,7 +433,8 @@ def test_declared_consumer_can_use_two_independent_verified_predecessors_in_chat
 
     used = run(mapping, [north, south])
     facts = [item["fact"] for mode, item in used if mode == "custom" and item.get("type") == "skill_activity"]
-    assert {fact["predecessor"]["toolCallId"] for fact in facts} == {"north-call", "south-call"}
+    assert {fact["predecessor"]["inputField"]: fact["predecessor"]["toolCallId"] for fact in facts} == mapping
+    assert len({fact["factId"] for fact in facts}) == 2
     assert len(facts) == 2
     [messages] = model.received_messages
     handoff = json.loads(next(msg["content"].split("\n", 1)[1] for msg in messages

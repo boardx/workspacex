@@ -658,8 +658,8 @@ def build_tools(model: BaseChatModel, *, interactions_only: bool = False) -> lis
                     emit_legacy_model_handoff(skill, predecessor, tool_call_id, writer)
                 if predecessor_group is not None:
                     artifact["wsx_skill_predecessors"] = predecessor_group["sources"]
-                    for source in predecessor_group["sources"].values():
-                        emit_legacy_model_handoff(skill, source, tool_call_id, writer)
+                    for field, source in predecessor_group["sources"].items():
+                        emit_legacy_model_handoff(skill, source, tool_call_id, writer, input_field=field)
             if digest is not None:
                 artifact[FEEDBACK_TURN_ARTIFACT_KEY] = {
                     "skill_stable_name": skill_stable_name,

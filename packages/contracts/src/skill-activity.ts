@@ -15,6 +15,7 @@ export const SkillActivityFact = z.discriminatedUnion("stage", [
     skillVersion: identity.skillVersion,
     toolCallId: execution.toolCallId,
     outputSha256: sha256,
+    inputField: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,31}$/).optional(),
     packageDigest: sha256.optional(),
     inputSchemaSha256: sha256.optional(),
   }).strict() }).strict(),
