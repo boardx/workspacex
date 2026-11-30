@@ -1,0 +1,47 @@
+[stack-admission] load1=0.19 cores=5 perCore=0.04 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx2shjmf-a569486d-7d12cfcad02a db=wsx_7d12cfcad02a671a40ad compose=wsx-7d12cfcad02a671a40ad pg=20842 redis=21842 api=24842 web=25842 sandbox=26842 model=27842 deep-agent=28842 asr=29842 vision=30842 loopback-sandbox=31842 mail=19842
+ Network wsx-7d12cfcad02a671a40ad_default  Creating
+ Network wsx-7d12cfcad02a671a40ad_default  Created
+ Container wsx-7d12cfcad02a671a40ad-minio-1  Creating
+ Container wsx-7d12cfcad02a671a40ad-redis-1  Creating
+ Container wsx-7d12cfcad02a671a40ad-postgres-1  Creating
+ Container wsx-7d12cfcad02a671a40ad-redis-1  Created
+ Container wsx-7d12cfcad02a671a40ad-minio-1  Created
+ Container wsx-7d12cfcad02a671a40ad-postgres-1  Created
+ Container wsx-7d12cfcad02a671a40ad-minio-1  Starting
+ Container wsx-7d12cfcad02a671a40ad-redis-1  Starting
+ Container wsx-7d12cfcad02a671a40ad-postgres-1  Starting
+ Container wsx-7d12cfcad02a671a40ad-minio-1  Started
+ Container wsx-7d12cfcad02a671a40ad-postgres-1  Started
+ Container wsx-7d12cfcad02a671a40ad-redis-1  Started
+ Container wsx-7d12cfcad02a671a40ad-redis-1  Waiting
+ Container wsx-7d12cfcad02a671a40ad-postgres-1  Waiting
+ Container wsx-7d12cfcad02a671a40ad-minio-1  Waiting
+ Container wsx-7d12cfcad02a671a40ad-minio-1  Healthy
+ Container wsx-7d12cfcad02a671a40ad-redis-1  Healthy
+ Container wsx-7d12cfcad02a671a40ad-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_7d12cfcad02a671a40ad capacity=100 current=6 required=32
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"chat run executed skill script","traceId":"e0b65404-65b2-44a2-a63a-155f588695f3","detail":{"runId":"afbe2621-cb55-476e-9236-9ea5c3932194","scriptCount":1,"attempts":1,"fileCount":1}}
+ ✓ tests/chat/chat-skill-mount-produces-pptx-real-stack.test.ts (14 tests | 13 skipped) 34261ms
+   ✓ ordinary member mounts S158 through HTTP and reads its Chat validation attachment 1506ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 13 skipped (14)
+   Start at  04:50:16
+   Duration  37.45s (transform 10.10s, setup 8ms, collect 2.02s, tests 34.26s, environment 0ms, prepare 58ms)
+
+[db-isolation] db=wsx_7d12cfcad02a671a40ad peak_connections=7
+[timing] bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round55/chat.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：47s
+  清理：1s
+  总计：48s

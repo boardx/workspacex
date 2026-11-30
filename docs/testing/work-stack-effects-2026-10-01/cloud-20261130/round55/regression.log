@@ -1,0 +1,68 @@
+[stack-admission] load1=1.01 cores=5 perCore=0.20 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx2sircv-e055a947-c408bef1156c db=wsx_c408bef1156cf627410e compose=wsx-c408bef1156cf627410e pg=20505 redis=21505 api=24505 web=25505 sandbox=26505 model=27505 deep-agent=28505 asr=29505 vision=30505 loopback-sandbox=31505 mail=19505
+ Network wsx-c408bef1156cf627410e_default  Creating
+ Network wsx-c408bef1156cf627410e_default  Created
+ Container wsx-c408bef1156cf627410e-redis-1  Creating
+ Container wsx-c408bef1156cf627410e-postgres-1  Creating
+ Container wsx-c408bef1156cf627410e-minio-1  Creating
+ Container wsx-c408bef1156cf627410e-redis-1  Created
+ Container wsx-c408bef1156cf627410e-minio-1  Created
+ Container wsx-c408bef1156cf627410e-postgres-1  Created
+ Container wsx-c408bef1156cf627410e-postgres-1  Starting
+ Container wsx-c408bef1156cf627410e-redis-1  Starting
+ Container wsx-c408bef1156cf627410e-minio-1  Starting
+ Container wsx-c408bef1156cf627410e-postgres-1  Started
+ Container wsx-c408bef1156cf627410e-minio-1  Started
+ Container wsx-c408bef1156cf627410e-redis-1  Started
+ Container wsx-c408bef1156cf627410e-postgres-1  Waiting
+ Container wsx-c408bef1156cf627410e-minio-1  Waiting
+ Container wsx-c408bef1156cf627410e-redis-1  Waiting
+ Container wsx-c408bef1156cf627410e-redis-1  Healthy
+ Container wsx-c408bef1156cf627410e-minio-1  Healthy
+ Container wsx-c408bef1156cf627410e-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_c408bef1156cf627410e capacity=100 current=6 required=32
+{"level":"info","msg":"instance telemetry disabled (endpoint_unset)","traceId":"instance-telemetry"}
+{"level":"info","msg":"dev-process projection sync disabled (WSX_DEV_PROJECTION_SYNC_ORG unset)","traceId":"dev-process-projection-sync"}
+{"level":"info","msg":"kg embedding worker not started: no embedding model configured; memory recall uses text + graph only","traceId":"kg-embedding","code":"embedding_not_configured"}
+{"level":"error","msg":"chat run executed skill script","traceId":"d5f11825-58d4-4c80-a73e-2ac376a68dd4","detail":{"runId":"fe02d085-4396-4b77-87e4-ca9b3d69a11e","scriptCount":1,"attempts":1,"fileCount":1}}
+{"level":"error","msg":"chat run executed skill script","traceId":"dd7a461d-673b-4246-a8c2-0bdfdaf53796","detail":{"runId":"37b9a747-ca3d-460b-b98f-ba66d7d053b5","scriptCount":1,"attempts":1,"fileCount":1}}
+{"level":"error","msg":"skill trial run script attempt failed","traceId":"ca6b60af-b11e-4c1b-beae-d0090dcca24e","detail":{"attempt":1,"exitCode":1,"stderrExcerpt":"TypeError: pres.ShapeType is not a function\n    at Object.<anonymous> (/tmp/work/script.js:7:22)\n    at Module._compile (node:internal/modules/cjs/loader:1546:14)"}}
+{"level":"error","msg":"skill trial run script attempt failed","traceId":"66ee39f0-bcf6-4628-b798-a8522081d98a","detail":{"attempt":2,"exitCode":1,"stderrExcerpt":"TypeError: pres.ShapeType is not a function\n    at Object.<anonymous> (/tmp/work/script.js:7:22)\n    at Module._compile (node:internal/modules/cjs/loader:1546:14)"}}
+{"level":"error","msg":"skill trial run script attempt failed","traceId":"62e47eef-9dc9-46f6-aa59-7ce9b296f67c","detail":{"attempt":3,"exitCode":1,"stderrExcerpt":"TypeError: pres.ShapeType is not a function\n    at Object.<anonymous> (/tmp/work/script.js:7:22)\n    at Module._compile (node:internal/modules/cjs/loader:1546:14)"}}
+{"level":"error","msg":"chat run skill script execution failed","traceId":"33ed9367-05c7-4131-a3d4-23b20de536c4","detail":{"runId":"d1401b7f-68ef-46eb-9f03-d6284481d236","code":"SCRIPT_FAILED_AFTER_RETRIES","stderrExcerpt":"TypeError: pres.ShapeType is not a function\n    at Object.<anonymous> (/tmp/work/script.js:7:22)\n    at Module._compile (node:internal/modules/cjs/loader:1546:14)"}}
+{"level":"error","msg":"skill trial run script attempt failed","traceId":"531d50f6-fbe2-4ab4-94f8-59561d062445","detail":{"attempt":1,"exitCode":1,"stderrExcerpt":"TypeError: pres.ShapeType is not a function\n    at Object.<anonymous> (/tmp/work/script.js:7:22)\n    at Module._compile (node:internal/modules/cjs/loader:1546:14)"}}
+{"level":"error","msg":"chat run executed skill script","traceId":"40036532-5d64-43a7-a7e4-5dfdf1ac281c","detail":{"runId":"02408df8-7feb-47f8-850a-a9563e97408c","scriptCount":1,"attempts":2,"fileCount":1}}
+{"level":"error","msg":"http exception","traceId":"ac85d02f-e0f1-4796-9da9-e0de52c9db81","detail":{"name":"UnprocessableEntityException","message":"MESSAGE_INVALID","stack":"UnprocessableEntityException: MESSAGE_INVALID\n    at ChatController.createMessage (/workspace/workspacex/apps/api/src/interface/controllers/chat.controller.ts:438:32)\n    at /workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/router/router-execution-context.js:38:29\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"896060f3-4ead-417c-a316-148640f71c7e","detail":{"name":"UnprocessableEntityException","message":"MESSAGE_INVALID","stack":"UnprocessableEntityException: MESSAGE_INVALID\n    at ChatController.createMessage (/workspace/workspacex/apps/api/src/interface/controllers/chat.controller.ts:438:32)\n    at /workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/router/router-execution-context.js:38:29\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"db48bae7-7136-4c0c-982b-658383bd0491","detail":{"name":"UnprocessableEntityException","message":"MESSAGE_INVALID","stack":"UnprocessableEntityException: MESSAGE_INVALID\n    at ChatController.createMessage (/workspace/workspacex/apps/api/src/interface/controllers/chat.controller.ts:438:32)\n    at /workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/router/router-execution-context.js:38:29\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"error","msg":"http exception","traceId":"3fedabe7-47df-45c7-9e0d-6723b881a3df","detail":{"name":"UnprocessableEntityException","message":"MESSAGE_INVALID","stack":"UnprocessableEntityException: MESSAGE_INVALID\n    at ChatController.createMessage (/workspace/workspacex/apps/api/src/interface/controllers/chat.controller.ts:438:32)\n    at /workspace/workspacex/node_modules/.pnpm/@nestjs+core@10.4.22_@nestjs+common@10.4.22_class-transformer@0.5.1_class-validator@0.14.4_re_sgffei4zmw63aa4v2dkhbu25m4/node_modules/@nestjs/core/router/router-execution-context.js:38:29\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)"}}
+{"level":"info","msg":"credit_receipts_pending","traceId":"credit-receipt-replay","pending":9}
+{"level":"error","msg":"chat run executed skill script","traceId":"59e59a4f-603d-4cdf-aab4-1fa936c8d5c7","detail":{"runId":"0804917a-bcc1-4e60-82bd-b90d2218e8fc","scriptCount":1,"attempts":1,"fileCount":1}}
+ ✓ tests/chat/chat-skill-mount-produces-pptx-real-stack.test.ts (14 tests) 37971ms
+   ✓ T1 端到端：`#` 挂 skill → 发一句话 → 真的产出一个可解析的 .pptx > run 走到 succeeded，产物字节从 ObjectStore 读回来是合法 OOXML，且挂成了消息附件 652ms
+   ✓ T1 端到端：`#` 挂 skill → 发一句话 → 真的产出一个可解析的 .pptx > T1-CP：沙箱回 0 字节 ⇒ 同一段读回+OOXML 断言必须变红 531ms
+   ✓ T3 触发判据：不满足时沙箱一次都不被调用 > 组织没有已启用 skill、agent 也没钉 ⇒ 沙箱调用计数为 0，正文就是模型原文 460ms
+   ✓ T3 触发判据：不满足时沙箱一次都不被调用 > 挂了 skill 但模型这轮只是在说话（没有可执行块）⇒ 沙箱调用计数仍为 0 460ms
+   ✓ T4 失败诚实：真实 stderr 出现在消息里，不翻译成「请重试」 > 脚本恒失败 ⇒ 助手消息带真实 stderr 原文，且不匹配 /请重试|please try again/i 429ms
+   ✓ T5 回喂重试循环真的在重试 > 第 1 次失败、第 2 次成功 ⇒ 确实发生 2 次执行，且第 2 次的模型输入带着第 1 次的真实 stderr 355ms
+   ✓ ordinary member mounts S158 through HTTP and reads its Chat validation attachment 1186ms
+ ✓ tests/agent-runtime/chat-skill-script-execution.test.ts (13 tests) 9ms
+ ✓ tests/agent-runtime/chat-skill-package-inputs.test.ts (2 tests) 4ms
+
+ Test Files  3 passed (3)
+      Tests  29 passed (29)
+   Start at  04:51:14
+   Duration  42.36s (transform 10.80s, setup 20ms, collect 2.71s, tests 37.98s, environment 0ms, prepare 136ms)
+
+[db-isolation] db=wsx_c408bef1156cf627410e peak_connections=7
+[timing] bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round55/regression.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：53s
+  清理：1s
+  总计：53s
