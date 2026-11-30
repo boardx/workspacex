@@ -1,0 +1,3 @@
+# S046 Brand Guidelines
+
+The original requirement is archived at `f10f2299e990ac9c4464a8534542cb67a8873a51:requirements/work-stack-v1/skills/S046-brand-guidelines.md`. The synthetic 0.1.0 development candidate checks exact-case required and prohibited ASCII terms or phrases against submitted copy. Unicode letter, digit and combining-mark boundaries prevent partial word matches. Missing copy and guideline citations are explicit unknowns. The review draft covers only the submitted terminology rules. Product source integration, localization beyond this bounded vocabulary and formal qualification remain pending.
