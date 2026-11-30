@@ -6,6 +6,10 @@ import type { PinnedSkillContent } from "../../src/application/agent-run/ports";
 import type { DocumentSession } from "../../src/application/agent-run/standard-document-tools";
 import type { NativeSessionTransport } from "../../src/application/agent-run/native-session-owner";
 import { executeNativeMeetingNotes } from "../../src/infrastructure/agent-run/execute-native-meeting-notes";
+import { createNativeMeetingNotesDispatch } from "../../src/infrastructure/agent-run/dispatch-native-meeting-notes";
+import type { GetThreadDeps } from "../../src/application/chat/get-thread";
+import type { resolveVisibility } from "../../src/application/chat/resolve-visibility";
+import type { ToolAuthorityReader, ToolAuthoritySnapshot } from "../../src/application/agent-run/tool-execution-authority";
 import { PgPublishedNativeSkillProducer } from "../../src/infrastructure/agent-run/pg-published-native-skill-producer";
 import { PgNativeOutputStaging } from "../../src/infrastructure/agent-run/pg-native-output-staging";
 import { toolArgumentsDigest } from "../../src/application/agent-run/tool-arguments-digest";
@@ -256,4 +260,65 @@ it("invalidates an idempotency collision that copied bytes to an unrelated stagi
       file: { objectKey: "ordinary-staged-copy" } }] }
     : query(sql, params));
   await expect(f.staging.stageProducedMeetingNotes(f.context, executionId)).rejects.toThrow("native_output_idempotency_conflict");
+});
+
+function dispatchFixture() {
+  const f = fixture();
+  const context = { orgId: scope.orgId, parentRunId: scope.runId, attemptId: scope.attemptId,
+    leaseEpoch: 4, bindingId: "binding", toolCallId: "approved-publish-call" };
+  const current: ToolAuthoritySnapshot = {
+    active: true, cancelRequested: false, leaseValid: true, attemptId: scope.attemptId,
+    runtimeProfile: "native-v1", skillVersionIds: [versionId],
+  };
+  const readSnapshot = vi.fn().mockReturnValue(current);
+  const withSnapshot: ToolAuthorityReader["withSnapshot"] = async (_input, consume) => consume(readSnapshot());
+  const approval = { scope, requestSha256: toolArgumentsDigest(request), allowedVersionIds: [versionId] };
+  const readOwnerAuthorization = vi.fn().mockResolvedValue(approval);
+  const stage = vi.fn<PgNativeOutputStaging["stageProducedMeetingNotes"]>().mockResolvedValue({
+    publishId: "123e4567-e89b-42d3-a456-426614174003", status: "staged", sha256: "a".repeat(64), sizeBytes: 42,
+  });
+  const runs = { ...f.deps.runs, findLocator: vi.fn().mockResolvedValue({ projectId: scope.projectId, threadId: scope.threadId }),
+    findRequesterUserId: vi.fn().mockResolvedValue(scope.userId) };
+  const visibility = vi.fn<typeof resolveVisibility>().mockResolvedValue({ kind: "allow" } as Awaited<ReturnType<typeof resolveVisibility>>);
+  const dispatch = createNativeMeetingNotesDispatch("/run/synthetic.sock", {
+    runs, sources: f.deps.sources, objects: f.deps.objects,
+    authority: { withSnapshot }, visibility: {} as GetThreadDeps, readOwnerAuthorization,
+    staging: { stageProducedMeetingNotes: stage },
+  }, (_path, deps) => (actor, raw) => executeNativeMeetingNotes({ ...f.deps, ...deps }, actor, raw), visibility);
+  return { ...f, context, current, readSnapshot, approval, readOwnerAuthorization, runs, stage, dispatch, visibility };
+}
+
+it("runs the trusted owner action and hands its actual execution identity to normal staging", async () => {
+  const f = dispatchFixture();
+  const stage = await f.dispatch(f.context, request);
+  const execution = f.execute.mock.calls[0]![0].executionId;
+  expect(stage.status).toBe("staged");
+  expect(f.stage).toHaveBeenCalledWith(f.context, execution);
+  expect(f.readOwnerAuthorization).toHaveBeenCalledTimes(4);
+  expect(f.readOwnerAuthorization).toHaveBeenCalledWith(f.context);
+});
+
+it("denies absent owner action, altered material, mismatched requester, and missing pinned ability before execution", async () => {
+  const f = dispatchFixture();
+  f.readOwnerAuthorization.mockResolvedValueOnce(null);
+  await expect(f.dispatch(f.context, request)).rejects.toThrow("NATIVE_MEETING_NOTES_DISPATCH_UNAVAILABLE");
+  await expect(f.dispatch(f.context, { ...request, source: { ...request.source, versionId: "different" } }))
+    .rejects.toThrow("NATIVE_MEETING_NOTES_DISPATCH_UNAVAILABLE");
+  f.runs.findRequesterUserId.mockResolvedValueOnce("another-member");
+  await expect(f.dispatch(f.context, request)).rejects.toThrow("NATIVE_MEETING_NOTES_DISPATCH_UNAVAILABLE");
+  f.readSnapshot.mockReturnValueOnce({ ...f.current, skillVersionIds: [] });
+  await expect(f.dispatch(f.context, request)).rejects.toThrow("NATIVE_MEETING_NOTES_DISPATCH_UNAVAILABLE");
+  f.visibility.mockResolvedValueOnce({ kind: "not-found", decisionId: "decision" });
+  await expect(f.dispatch(f.context, request)).rejects.toThrow("NATIVE_MEETING_NOTES_DISPATCH_UNAVAILABLE");
+  expect(f.execute).not.toHaveBeenCalled();
+  expect(f.stage).not.toHaveBeenCalled();
+});
+
+it("refuses staging when the existing run is cancelled after verified execution", async () => {
+  const f = dispatchFixture();
+  f.readSnapshot.mockReturnValueOnce(f.current).mockReturnValueOnce(f.current).mockReturnValueOnce(f.current)
+    .mockReturnValueOnce({ ...f.current, cancelRequested: true });
+  await expect(f.dispatch(f.context, request)).rejects.toThrow("NATIVE_MEETING_NOTES_DISPATCH_UNAVAILABLE");
+  expect(f.execute).toHaveBeenCalledOnce();
+  expect(f.stage).not.toHaveBeenCalled();
 });
