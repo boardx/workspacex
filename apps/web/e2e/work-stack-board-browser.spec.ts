@@ -46,7 +46,7 @@ test("ordinary Chat reads the current project's Board task and keeps the answer 
   expect(allowedCallback).toMatchObject({ status: "read", facts: { status: "todo", dueAt }, source: { projectId: fixture.restructureProjectId, taskId } });
   expect(answer!.text).toContain(allowedCallback.source.sha256);
   await page.reload();
-  await expect(page.getByText(answer!.text, { exact: true })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId("copilot-assistant-message").getByText(answer!.text, { exact: true })).toBeVisible({ timeout: 60_000 });
   await page.screenshot({ path: info.outputPath("reopened-board-answer.png") });
 
   const outsider = await browser.newPage({ baseURL: info.project.use.baseURL });
