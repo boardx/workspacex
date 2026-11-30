@@ -1171,8 +1171,8 @@ async function runDecisionFramingScenario(parsed: CreateRunBody, threadId: strin
   const criteria = draft.criteria.map(criterion => criterion.label).join(", ") || "none";
   const gaps = draft.framingGaps.join(", ") || "none";
   const evidence = draft.evidence ? ` Unreviewed source versions: ${draft.evidence.refs.map(ref => ref.versionId).join(", ")}. Evidence binding ${draft.evidence.bindingSha256}.` : "";
-  const gaps = draft.evidenceGaps ? ` Saved gap receipt ${draft.evidenceGaps.receipt.trialRunId} / ${draft.evidenceGaps.receipt.versionId} / ${draft.evidenceGaps.receipt.sha256}. Unanswered: ${draft.evidenceGaps.report.unansweredQuestions.map(item => `${item.questionId}=${item.why}`).join(", ")}. No findings.` : "";
-  const reply = `Decision draft: ${draft.request} Options: ${options}. Criteria: ${criteria}. Missing framing: ${gaps}. No recommendation, evidence unreviewed.${evidence}${gaps} Not for distribution.`;
+  const savedGaps = draft.evidenceGaps ? ` Saved gap receipt ${draft.evidenceGaps.receipt.trialRunId} / ${draft.evidenceGaps.receipt.versionId} / ${draft.evidenceGaps.receipt.sha256}. Unanswered: ${draft.evidenceGaps.report.unansweredQuestions.map(item => `${item.questionId}=${item.why}`).join(", ")}. No findings.` : "";
+  const reply = `Decision draft: ${draft.request} Options: ${options}. Criteria: ${criteria}. Missing framing: ${gaps}. No recommendation, evidence unreviewed.${evidence}${savedGaps} Not for distribution.`;
   return { callId, args, toolOutput, reply };
 }
 
