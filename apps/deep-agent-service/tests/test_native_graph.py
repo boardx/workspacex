@@ -136,6 +136,30 @@ def test_native_graph_rejects_ambiguous_advertised_skill_names_before_planning(r
                             tool_authority=FakeAuthority(), interrupt_on={})
 
 
+def test_verified_native_graph_builds_private_exact_method_index_without_mounting_dispatch(monkeypatch):
+    from test_native_skill_method_index import pin
+    pinned = pin()
+    seen = []
+    original = native_graph.create_deep_agent
+
+    def capture(**kwargs):
+        bound = next(m for m in kwargs["middleware"] if isinstance(m, _BoundSkillsMiddleware))
+        seen.append(bound.method_index.resolve("report", "exact-v1", "make-report"))
+        return original(**kwargs)
+
+    monkeypatch.setattr(native_graph, "create_deep_agent", capture)
+    graph = create_native_graph(model(), sandbox=sandbox([pinned]), pinned_skills=[pinned],
+                                tool_authority=FakeAuthority(), interrupt_on={})
+    assert seen[0].script_path == "/skills/report/scripts/report.py"
+    node = graph.nodes["tools"]
+    assert "call_skill" not in getattr(node, "bound", node).tools_by_name
+
+    pinned["version_id"] = "wrong"
+    with pytest.raises(ValueError, match="Invalid mounted native skill method index"):
+        create_native_graph(model(), sandbox=sandbox([pinned]), pinned_skills=[pinned],
+                            tool_authority=FakeAuthority(), interrupt_on={})
+
+
 def _counting_sandbox(pins, counter):
     """Same trusted mount as `sandbox()`, but every round trip is recorded."""
     mounted = {f"/skills/{skill['stable_name']}/{f['path']}": f["contentBase64"] for skill in pins for f in skill["package"]["files"]}
