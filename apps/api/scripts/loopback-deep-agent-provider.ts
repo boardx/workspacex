@@ -1,3 +1,4 @@
+import { ProcessMapDraftReadOutput } from "@repo/contracts/process-map-candidate";
 #!/usr/bin/env node
 import { SupportDraftReadOutput } from "@repo/contracts/support-reply-candidate";
 import { DecisionFramingOutput } from "@repo/contracts/decision-framing-preview";
@@ -697,6 +698,7 @@ interface RunRecord {
   pausedInterruptTaskId?: string;
   /** issue #4260 —— 引用闭环剧本这一轮真实拿到的两次工具结果；未命中剧本时 `undefined`。 */
   cite?: CiteOutcome;
+  processMapDraft?: Awaited<ReturnType<typeof runProcessMapDraftScenario>>;
   supportDraft?: Awaited<ReturnType<typeof runSupportDraftScenario>>;
   decisionFraming?: Awaited<ReturnType<typeof runDecisionFramingScenario>>;
   processInspection?: Awaited<ReturnType<typeof runProcessInspectionScenario>>;
@@ -1159,6 +1161,22 @@ async function runBoardSnapshotScenario(parsed: CreateRunBody, threadId: string,
   return { callId, taskId, toolOutput, reply };
 }
 
+async function runProcessMapDraftScenario(parsed: CreateRunBody, threadId: string, args: Record<string, unknown>) {
+  const callId = `process-map-draft-${threadId}-${randomUUID()}`;
+  const callback = readStandardContextCallback(parsed);
+  const response = callback ? await invokeStandardContext(callback, callId, "wx_process_map_draft_read", args) : null;
+  const toolOutput = response?.ok ? JSON.stringify(response.body) : response?.text ?? "callback missing";
+  const result = response?.ok ? ProcessMapDraftReadOutput.safeParse(response.body) : null;
+  if (!result?.success || result.data.status !== "read") {
+    return { callId, args, toolOutput, reply: "Current process map draft unavailable." };
+  }
+  const { draft, receipt } = result.data;
+  const { timing } = draft.wait;
+  const wait = timing.basis === "measured" ? `p50 ${timing.p50Ms} ms; p90 ${timing.p90Ms} ms` : "wait timing unknown";
+  return { callId, args, toolOutput, reply:
+    `Unconfirmed process map ${receipt.trialRunId}. ${draft.nodes.map(node => `${node.kind} (${node.lane})`).join(" → ")}. ${wait}. Source version ${draft.source.versionId}. Owner confirmation pending. Snapshot at time of read.` };
+}
+
 async function runSupportDraftScenario(parsed: CreateRunBody, threadId: string, args: Record<string, unknown>) {
   const callId = `support-draft-${threadId}`;
   const callback = readStandardContextCallback(parsed);
@@ -1608,6 +1626,14 @@ const server = createServer((req, res) => {
         const record = runs.get(threadId);
         if (record) record.decisionFraming = result;
       }
+      const processMapDraft = process.env.LOOPBACK_W055_MAP_BROWSER === "1"
+        ? /^W055-MAP (\{.*\})$/.exec(lastUserText.split("\n", 1)[0] ?? "")?.[1]
+        : undefined;
+      if (processMapDraft) {
+        const result = await runProcessMapDraftScenario(parsed, threadId, JSON.parse(processMapDraft));
+        const record = runs.get(threadId);
+        if (record) record.processMapDraft = result;
+      }
       const supportDraft = process.env.LOOPBACK_D006_BROWSER === "1"
         ? /^D006-READ (\{.*\})$/.exec(lastUserText.split("\n", 1)[0] ?? "")?.[1]
         : undefined;
@@ -1841,6 +1867,8 @@ const server = createServer((req, res) => {
       : isToolFailureTurn(record)
       ? TOOL_FAILURE_REPLY
       // issue #4260 —— 与 `/state` 同一份终稿（`citeReply`）。
+      : record.processMapDraft
+      ? record.processMapDraft.reply
       : record.supportDraft
       ? record.supportDraft.reply
       : record.decisionFraming
@@ -1948,6 +1976,16 @@ const server = createServer((req, res) => {
       return;
     }
     // issue #4260 —— 引用闭环：两次工具调用的结果是 API 真实回的那两份（见 `runCiteScenario`）。
+    if (record.processMapDraft) {
+      const draft = record.processMapDraft;
+      sendJson(res, 200, { values: { messages: [
+        { type: "human", content: record.userText },
+        { type: "ai", content: "", tool_calls: [{ id: draft.callId, name: "wx_process_map_draft_read", args: draft.args }] },
+        { type: "tool", tool_call_id: draft.callId, content: draft.toolOutput },
+        { type: "ai", content: draft.reply },
+      ] } });
+      return;
+    }
     if (record.supportDraft) {
       const support = record.supportDraft;
       sendJson(res, 200, { values: { messages: [

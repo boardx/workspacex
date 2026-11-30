@@ -50,3 +50,16 @@ export const BoundProcessMapOutput = SyntheticProcessMapOutput.extend({
   nodes: z.array(z.object({ id, kind: z.enum(["handoff", "wait", "activity"]), lane: id }).strict()).length(3),
   edges: z.array(z.object({ from: id, to: id, kind: z.enum(["handoff", "sequence"]) }).strict()).length(2),
 });
+
+export const ProcessMapDraftReadInput = z.object({
+  trialRunId: id, versionId: id, expectedSha256: SourceLocator.shape.sha256,
+}).strict();
+
+export const ProcessMapDraftReadOutput = z.discriminatedUnion("status", [
+  z.object({ status: z.literal("unavailable") }).strict(),
+  z.object({
+    status: z.literal("read"),
+    receipt: z.object({ trialRunId: id, versionId: id, sha256: SourceLocator.shape.sha256 }).strict(),
+    draft: BoundProcessMapOutput,
+  }).strict(),
+]);
