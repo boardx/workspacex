@@ -1,3 +1,5 @@
+import { isExactSynthesisGapCandidate, prepareSynthesisGapTrial } from "../../application/skill/prepare-synthesis-gap-trial";
+import { OBJECT_STORE, type ObjectStore } from "../../application/artifact/ports";
 import { PROJECT_SOURCE_BYTES, isExactEvidenceReviewCandidate, prepareEvidenceReviewTrial } from "../../application/skill/prepare-evidence-review-trial";
 import type { CurrentProjectSourceBytes } from "../../application/work-content/project-source-reader";
 import {AGENT_RUN_STORE,type AgentRunStore} from '../../application/agent-run/ports';
@@ -71,6 +73,7 @@ export class SkillTrialRunController {
     @Inject(SKILL_TRIAL_RUN_EXECUTOR) private readonly executor: SkillTrialRunExecutorPort,
     @Inject(LOGGER_PORT) private readonly logger: LoggerPort,
     @Inject(PROJECT_SOURCE_BYTES) private readonly projectSources: CurrentProjectSourceBytes,
+    @Inject(OBJECT_STORE) private readonly objects: ObjectStore,
   ) {}
 
   private readonly log = (message: string, detail: Record<string, unknown>): void => {
@@ -101,6 +104,10 @@ export class SkillTrialRunController {
             !await prepareEvidenceReviewTrial(this.projectSources, { orgId, userId: principal.userId }, body.sampleInput)) {
           throw new NotFoundException();
         }
+        if (skill && isExactSynthesisGapCandidate(skill) && !await prepareSynthesisGapTrial(
+          { sources: this.projectSources, runs: this.runs, store: this.store, objects: this.objects },
+          { orgId, userId: principal.userId }, body.sampleInput,
+        )) throw new NotFoundException();
       }
       const { asyncTaskId } = await submitTrialRun(
         { identities: this.identities, store: this.store, executor: this.executor },

@@ -27,11 +27,12 @@ export async function prepareEvidenceReviewTrial(
   sources: CurrentProjectSourceBytes,
   actor: { orgId: OrgId; userId: string },
   sampleInput: string,
+  expectedProjectId?: string,
 ): Promise<z.infer<typeof SyntheticEvidenceReviewInput> | null> {
   let raw: unknown;
   try { raw = JSON.parse(sampleInput); } catch { return null; }
   const envelope = Envelope.safeParse(raw);
-  if (!envelope.success) return null;
+  if (!envelope.success || (expectedProjectId !== undefined && envelope.data.projectId !== expectedProjectId)) return null;
   const { projectId, claims, observations } = envelope.data;
   const claimsById = new Map(claims.map(claim => [claim.claimId, claim]));
   if (claimsById.size !== claims.length || new Set(observations.map(item => item.evidenceId)).size !== observations.length) {

@@ -1,3 +1,4 @@
+import { isExactSynthesisGapCandidate, prepareSynthesisGapTrial, synthesisGapTrialScript } from "./prepare-synthesis-gap-trial";
 import { evidenceReviewTrialScript, isExactEvidenceReviewCandidate, prepareEvidenceReviewTrial } from "./prepare-evidence-review-trial";
 import type { CurrentProjectSourceBytes } from "../work-content/project-source-reader";
 import {rethrowCreditConsumption} from "../billing/credit-consumption";
@@ -198,15 +199,23 @@ async function runOnce(
     throw new TerminalFailure("DEPENDENCY_UNAVAILABLE", "trial package version mismatch", 0);
   }
   const evidenceCandidate = isExactEvidenceReviewCandidate(skill);
-  const prepareEvidence = async () => {
-    const input = deps.projectSources && await prepareEvidenceReviewTrial(
-      deps.projectSources, { orgId, userId: run.actorId }, run.sampleInput,
-    );
-    if (!input) throw new TerminalFailure("DEPENDENCY_UNAVAILABLE", "Project evidence unavailable or stale", 0);
-    return input;
+  const gapCandidate = isExactSynthesisGapCandidate(skill);
+  const boundCandidate = evidenceCandidate || gapCandidate;
+  const actor = { orgId, userId: run.actorId };
+  const prepareScript = async () => {
+    const sources = deps.projectSources;
+    if (sources && evidenceCandidate) {
+      const input = await prepareEvidenceReviewTrial(sources, actor, run.sampleInput);
+      if (input) return evidenceReviewTrialScript(input);
+    }
+    if (sources && gapCandidate) {
+      const input = await prepareSynthesisGapTrial({ sources, store: deps.store, runs: deps.runs, objects: deps.objects }, actor, run.sampleInput);
+      if (input) return synthesisGapTrialScript(input);
+    }
+    throw new TerminalFailure("DEPENDENCY_UNAVAILABLE", "Project evidence unavailable or stale", 0);
   };
-  const evidenceInput = evidenceCandidate ? await prepareEvidence() : null;
-  if (!evidenceCandidate && modelId === "") throw new TerminalFailure("MODEL_UNAVAILABLE", "no model configured", 0);
+  const boundScript = boundCandidate ? await prepareScript() : null;
+  if (!boundScript && modelId === "") throw new TerminalFailure("MODEL_UNAVAILABLE", "no model configured", 0);
 
   // The package is loaded from immutable, hash-verified storage, never supplied by the model.
   const inputFiles = skillPackage ? parseInputFiles(skillPackage.files.map(file => ({ name: file.path, contentBase64: file.contentBase64 }))) : undefined;
@@ -227,7 +236,7 @@ async function runOnce(
     maxAttempts: deps.maxAttempts ?? MAX_SCRIPT_ATTEMPTS,
     log: deps.log,
     generateScript: async (feedback) => {
-      if (evidenceInput) return evidenceReviewTrialScript(evidenceInput);
+      if (boundScript) return boundScript;
       let completion: { readonly text: string; readonly tokens?: number };
       try {
         completion = await withCreditSubject({orgId,userId:run.actorId},()=>deps.model.complete({
@@ -256,7 +265,9 @@ async function runOnce(
     },
   });
 
-  if (evidenceCandidate) await prepareEvidence();
+  if (boundScript && await prepareScript() !== boundScript) {
+    throw new TerminalFailure("DEPENDENCY_UNAVAILABLE", "Project evidence changed during execution", loop.attempts);
+  }
   const artifacts = await storeArtifacts(deps, run.id, loop.files);
 
   return {

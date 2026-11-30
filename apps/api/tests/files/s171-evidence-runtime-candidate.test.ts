@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { SynthesisGapOutput } from "@repo/contracts/synthesis-gap-candidate";
 import { SyntheticEvidenceReviewInput, SyntheticEvidenceReviewOutput } from "@repo/contracts/evidence-review-candidate";
 import { addOrgMember, addProjectMember, ensureDatabase, migrateOnce, resetOrgs, seedOrg } from "../support/db";
 import { importWorkPack } from "../work-skill/support/catalog-fixture";
@@ -22,6 +23,7 @@ const headers = (user: string) => ({ "content-type": "application/json", "x-kern
 let app: Awaited<ReturnType<typeof import("../../src/main")["createApp"]>>;
 let base: string;
 let versionId: string;
+let synthesisVersionId: string;
 
 beforeAll(async () => {
   await ensureDatabase();
@@ -40,6 +42,9 @@ beforeAll(async () => {
   const imported = await importWorkPack(base, `admin:${orgId}`, "work-evidence-review", "0.1.0");
   expect(imported.versionIds).toHaveLength(1);
   [versionId] = imported.versionIds as [string];
+  const synthesis = await importWorkPack(base, `admin:${orgId}`, "work-research-synthesis", "0.1.0");
+  expect(synthesis.versionIds).toHaveLength(1);
+  [synthesisVersionId] = synthesis.versionIds as [string];
 }, 120_000);
 
 afterAll(async () => {
@@ -91,9 +96,12 @@ it("executes the exact candidate on byte-verified synthetic records and persists
   const runs = app.get<AgentRunStore>(AGENT_RUN_STORE);
   const store = app.get<SkillTrialRunStore>(SKILL_TRIAL_RUN_STORE);
   const [loaded] = await runs.readPinnedSkills(orgId, [versionId]);
+  const [loadedSynthesis] = await runs.readPinnedSkills(orgId, [synthesisVersionId]);
   expect(loaded?.content).toContain("version: 1.0.1");
   const method = loaded?.package?.files.find(file => file.path === "scripts/review.cjs");
   expect(method).toBeDefined();
+  const gapMethod = loadedSynthesis?.package?.files.find(file => file.path === "scripts/gaps.cjs");
+  expect(gapMethod).toBeDefined();
 
   let called = 0;
   const tick = () => executeQueuedTrialRuns({
@@ -101,7 +109,8 @@ it("executes the exact candidate on byte-verified synthetic records and persists
     model: { complete: async () => { throw new Error("S171 should not call a model"); } } as ModelCallPort,
     sandbox: { run: async call => {
       called++;
-      expect(call.inputFiles?.find(file => file.name === "scripts/review.cjs")?.contentBase64).toBe(method?.contentBase64);
+      const expected = called === 1 ? method : gapMethod;
+      expect(call.inputFiles?.find(file => file.name === expected?.path)?.contentBase64).toBe(expected?.contentBase64);
       return executeScript(call);
     } }, modelProvider: "unused", modelId: "", log: () => undefined,
   }, { orgId });
@@ -124,6 +133,47 @@ it("executes the exact candidate on byte-verified synthetic records and persists
   expect(await (await read(actor.userId)).json()).toEqual(readback);
   expect((await read("other")).status).toBe(404);
 
+  const reviewSha256 = createHash("sha256").update(bytes!).digest("hex");
+  const gapRequest = {
+    compatibility: "S063-saved-evidence-gap-v1", projectId,
+    reviewTrialRunId: asyncTaskId, reviewVersionId: versionId, expectedSha256: reviewSha256,
+  };
+  const submitGap = (user: string, input: unknown = gapRequest) => fetch(`${base}/skill-versions/${synthesisVersionId}/trial-run`, {
+    method: "POST", headers: headers(user), body: JSON.stringify({ versionId: synthesisVersionId, sampleInput: JSON.stringify(input) }),
+  });
+  const refusals = {
+    other: (await submitGap("other")).status,
+    wrongVersion: (await submitGap(actor.userId, { ...gapRequest, reviewVersionId: synthesisVersionId })).status,
+    wrongProject: (await submitGap(actor.userId, { ...gapRequest, projectId: "another-project" })).status,
+    wrongDigest: (await submitGap(actor.userId, { ...gapRequest, expectedSha256: "0".repeat(64) })).status,
+  };
+  expect(Object.values(refusals)).toEqual([404, 404, 404, 404]);
+  const gapResponse = await submitGap(actor.userId);
+  expect(gapResponse.status, await gapResponse.clone().text()).toBe(201);
+  const gapRunId = (await gapResponse.json()).asyncTaskId;
+  await tick();
+  expect(called).toBe(2);
+  const gapSaved = await store.findForActor({ orgId, actorId: actor.userId, id: gapRunId });
+  expect(gapSaved?.status, gapSaved?.failureStderr ?? "").toBe("succeeded");
+  expect(gapSaved?.artifacts).toHaveLength(1);
+  const gapBytes = await objects.get(gapSaved!.artifacts[0]!.objectKey);
+  const gapOutput = SynthesisGapOutput.parse(JSON.parse(Buffer.from(gapBytes!).toString("utf8")));
+  expect(gapOutput).toEqual({
+    scope: "synthetic-reviewed-evidence-gaps",
+    upstream: { trialRunId: asyncTaskId, versionId, sha256: reviewSha256 },
+    findings: [],
+    unansweredQuestions: claims.map(claim => ({ questionId: claim.claimId, why: "insufficient" })),
+  });
+  const readGap = (user: string) => fetch(`${base}/skill-trial-runs/${gapRunId}`, { headers: headers(user) });
+  const gapReadback = await readGap(actor.userId);
+  expect(gapReadback.status).toBe(200);
+  const gapStored = await gapReadback.json();
+  expect(await (await readGap(actor.userId)).json()).toEqual(gapStored);
+  expect((await readGap("other")).status).toBe(404);
+  const queuedGap = await submitGap(actor.userId);
+  expect(queuedGap.status).toBe(201);
+  const staleGapId = (await queuedGap.json()).asyncTaskId;
+
   const queued = await submit(actor.userId);
   expect(queued.status).toBe(201);
   const staleId = (await queued.json()).asyncTaskId;
@@ -131,17 +181,24 @@ it("executes the exact candidate on byte-verified synthetic records and persists
     orgId, projectId, actorId: actor.userId, source: "upload", artifactId: firstArtifactId,
     title: "Synthetic observations", parts: { original: Buffer.from("A newer synthetic observation") },
   });
+  const staleGapSubmit = await submitGap(actor.userId);
+  expect(staleGapSubmit.status).toBe(404);
   const staleSubmit = await submit(actor.userId);
   expect(staleSubmit.status).toBe(404);
   await tick();
-  expect(called).toBe(1);
+  expect(called).toBe(2);
+  const expiredGap = await store.findForActor({ orgId, actorId: actor.userId, id: staleGapId });
+  expect(expiredGap).toMatchObject({ status: "failed", failureCode: "DEPENDENCY_UNAVAILABLE", artifacts: [] });
+  expect(await objects.get(`skill-trial-runs/${staleGapId}/evidence-gaps.json`)).toBeNull();
   const expired = await store.findForActor({ orgId, actorId: actor.userId, id: staleId });
   expect(expired).toMatchObject({ status: "failed", failureCode: "DEPENDENCY_UNAVAILABLE", artifacts: [] });
   expect(await objects.get(`skill-trial-runs/${staleId}/comparison.json`)).toBeNull();
 
-  if (process.env.WORK_STACK_R79_EVIDENCE) {
-    await writeFile(process.env.WORK_STACK_R79_EVIDENCE, JSON.stringify({
+  if (process.env.WORK_STACK_R80_EVIDENCE) {
+    await writeFile(process.env.WORK_STACK_R80_EVIDENCE, JSON.stringify({
       versionId, methodDigest: method?.digest, asyncTaskId, output, readback,
+      synthesisVersionId, gapRunId, gapOutput, gapStored, refusals, staleGapStatus: staleGapSubmit.status,
+      expiredGap: { id: staleGapId, status: expiredGap?.status, artifacts: expiredGap?.artifacts },
       rejected: { outsider: outsider.status, raw: raw.status, forged: forged.status, wrongQuote: wrongQuote.status, stale: staleSubmit.status },
       expired: { id: staleId, status: expired?.status, code: expired?.failureCode, artifacts: expired?.artifacts }, sandboxCalls: called,
       sha256: createHash("sha256").update(bytes!).digest("hex"),
