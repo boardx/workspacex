@@ -36,3 +36,13 @@ export const JournalEntryOutput = z.object({
   requiresHumanReview: z.literal(true),
   posted: z.literal(false),
 }).strict();
+
+const sourceRef = z.object({ versionId: id, sha256: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
+export const JournalEntrySourceRequest = z.object({
+  compatibility: z.literal("S082-project-journal-v1"),
+  projectId: id,
+  source: sourceRef,
+}).strict();
+const source = sourceRef.extend({ artifactId: id, projectId: id });
+export const BoundJournalEntryInput = JournalEntryInput.extend({ source });
+export const BoundJournalEntryOutput = JournalEntryOutput.extend({ source });

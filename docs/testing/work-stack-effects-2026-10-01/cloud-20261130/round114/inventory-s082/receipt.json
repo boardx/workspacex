@@ -1,0 +1,38 @@
+{
+  "subject": "0.2.0",
+  "output": {
+    "scope": "synthetic-journal-draft",
+    "period": "2026-10",
+    "currency": "USD",
+    "lines": [
+      {
+        "lineId": "debit",
+        "accountCode": "synthetic-cash",
+        "side": "debit",
+        "amountMinorUnits": "50",
+        "evidenceId": "source-debit"
+      },
+      {
+        "lineId": "credit",
+        "accountCode": "synthetic-clearing",
+        "side": "credit",
+        "amountMinorUnits": "50",
+        "evidenceId": "source-credit"
+      }
+    ],
+    "status": "balanced-draft",
+    "knownDebitMinorUnits": "50",
+    "knownCreditMinorUnits": "50",
+    "deltaMinorUnits": "0",
+    "missing": [],
+    "requiresHumanReview": true,
+    "posted": false,
+    "source": {
+      "versionId": "journal-version",
+      "sha256": "8c9c736bb0856123ac8ce80619d5906d15dfe48d55ce4e9033d05e38198c4818",
+      "artifactId": "journal-artifact",
+      "projectId": "synthetic-journal-project"
+    }
+  },
+  "sha256": "14109bd7d4d55df273ad3b28660217418ff7e140ae7477a8207b22ed7bd6f1ea"
+}
