@@ -40,6 +40,7 @@ import { isExactS030PipelineStageCandidate, isS030TrialDraft, prepareBoundS030Tr
 import { isExactPolicyDraftingCandidate, policyDraftingTrialScript, preparePolicyDraftingTrial } from "./prepare-policy-drafting-trial";
 import { isExactPolicyMonitoringCandidate, policyMonitoringTrialScript, preparePolicyMonitoringTrial } from "./prepare-policy-monitoring-trial";
 import { isExactRegulatoryGapAnalysisCandidate, prepareRegulatoryGapAnalysisTrial, regulatoryGapAnalysisTrialScript } from "./prepare-regulatory-gap-analysis-trial";
+import { dataProfileTrialScript, isExactDataProfileCandidate, prepareDataProfileTrial, readDataProfileDraft, requestsDataProfileTrial } from "./prepare-data-profile-trial";
 import { isExactWorkItemDeadlineCandidate, matchesWorkItemDeadlineDraft, prepareWorkItemDeadlineTrial, workItemDeadlineTrialScript } from "./prepare-work-item-deadline-trial";
 import { connectorDocumentationTrialScript, isExactConnectorDocumentationSourceCandidate, prepareConnectorDocumentationTrial } from "./prepare-connector-documentation-trial";
 import { automationDesignTrialScript, isExactAutomationDesignSourceCandidate, prepareAutomationDesignTrial } from "./prepare-automation-design-trial";
@@ -293,6 +294,10 @@ async function runOnce(
   const riskPreparationCandidate = isExactW009RiskPreparation(skill);
   const meetingNotesCandidate = isExactMeetingNotesCandidate(skill);
   const taskGatesCandidate = isExactTaskGatesSourceCandidate(skill);
+  const dataProfileCandidate = isExactDataProfileCandidate(skill);
+  if (requestsDataProfileTrial(run.sampleInput) && !dataProfileCandidate) {
+    throw new TerminalFailure("DEPENDENCY_UNAVAILABLE", "Exact S157 profile package unavailable", 0);
+  }
   const deadlineCandidate = isExactWorkItemDeadlineCandidate(skill);
   const proposalQuoteCandidate = targetsProposalQuoteTrial(skill, run.sampleInput);
   const businessModelCandidate = targetsBusinessModelTrial(skill, run.sampleInput);
@@ -374,10 +379,11 @@ async function runOnce(
   const peopleAnalyticsCandidate = isExactPeopleAnalyticsCandidate(skill);
   const renewalRadarCandidate = isExactRenewalRadarCandidate(skill);
   const accountHealthCandidate = isExactAccountHealthCandidate(skill);
-  const boundCandidate = proposalQuoteCandidate || s071SourceCandidate || s069SourceCandidate || businessModelCandidate || s074SourceCandidate || competitiveAnalysisCandidate || s073SourceCandidate || s061SourceCandidate || s065SourceCandidate || s076ScopeCandidate || s070CarryoverCandidate || s070SourceCandidate || s162SourceCandidate || s068Candidate || s064Candidate || s029Candidate || s028Candidate || s027Candidate || s030Candidate || evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || dispositionCandidate || knowledgeCaptureCandidate || sopCandidate || preliminaryBriefCandidate || scenarioCandidate || strategyReviewCandidate || decisionLogReviewCandidate || okrAlignmentCandidate || deadlineCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || closeControlProfile !== null || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate || dashboardDesignCandidate || metricDefinitionCandidate || dpaReviewCandidate || legalResearchCandidate || architectureDesignCandidate || dataStoryEvidenceCandidate || regulatoryMonitoringCandidate || systemDesignCandidate || performanceAnalysisCandidate || technicalDocumentationCandidate || codeReviewEvidenceCandidate || functionalTriageCandidate || deployChecklistCandidate || automationDesignCandidate || connectorDocumentationCandidate || regulatoryGapAnalysisCandidate || policyMonitoringCandidate || policyDraftingCandidate || complianceCheckCandidate || matterManagementCandidate || matterUpdateCandidate || renewalTrackingCandidate || escalationRoutingCandidate || legalChronologyCandidate || internalInvestigationCandidate || privacyImpactAssessmentCandidate || aiImpactAssessmentCandidate || aiVendorReviewCandidate || recruitingPipelineCandidate || peopleAnalyticsCandidate || renewalRadarCandidate || accountHealthCandidate;
+  const boundCandidate = proposalQuoteCandidate || s071SourceCandidate || s069SourceCandidate || businessModelCandidate || s074SourceCandidate || competitiveAnalysisCandidate || s073SourceCandidate || s061SourceCandidate || s065SourceCandidate || s076ScopeCandidate || s070CarryoverCandidate || s070SourceCandidate || s162SourceCandidate || s068Candidate || s064Candidate || s029Candidate || s028Candidate || s027Candidate || s030Candidate || evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || dispositionCandidate || knowledgeCaptureCandidate || sopCandidate || preliminaryBriefCandidate || scenarioCandidate || strategyReviewCandidate || decisionLogReviewCandidate || okrAlignmentCandidate || dataProfileCandidate || deadlineCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || closeControlProfile !== null || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate || dashboardDesignCandidate || metricDefinitionCandidate || dpaReviewCandidate || legalResearchCandidate || architectureDesignCandidate || dataStoryEvidenceCandidate || regulatoryMonitoringCandidate || systemDesignCandidate || performanceAnalysisCandidate || technicalDocumentationCandidate || codeReviewEvidenceCandidate || functionalTriageCandidate || deployChecklistCandidate || automationDesignCandidate || connectorDocumentationCandidate || regulatoryGapAnalysisCandidate || policyMonitoringCandidate || policyDraftingCandidate || complianceCheckCandidate || matterManagementCandidate || matterUpdateCandidate || renewalTrackingCandidate || escalationRoutingCandidate || legalChronologyCandidate || internalInvestigationCandidate || privacyImpactAssessmentCandidate || aiImpactAssessmentCandidate || aiVendorReviewCandidate || recruitingPipelineCandidate || peopleAnalyticsCandidate || renewalRadarCandidate || accountHealthCandidate;
   const actor = { orgId, userId: run.actorId };
   let auditEvidenceInput: Awaited<ReturnType<typeof prepareAuditEvidenceTrial>> = null;
   let captureInput: Awaited<ReturnType<typeof prepareSyntheticKnowledgeCaptureTrial>> = null;
+  let dataProfileInput: Awaited<ReturnType<typeof prepareDataProfileTrial>> = null;
   let deadlineInput: Awaited<ReturnType<typeof prepareWorkItemDeadlineTrial>> = null;
   let dispositionInput: Awaited<ReturnType<typeof prepareDocumentReviewDispositionTrial>> = null;
   let complianceCheckInput: Awaited<ReturnType<typeof prepareComplianceCheckTrial>> = null;
@@ -513,6 +519,10 @@ async function runOnce(
     if (sources && taskGatesCandidate) {
       const input = await prepareTaskGatesSourceTrial({ sources, store: deps.store, runs: deps.runs, objects: deps.objects }, actor, run.sampleInput);
       if (input) return taskGatesSourceTrialScript(input);
+    }
+    if (sources && dataProfileCandidate) {
+      dataProfileInput = await prepareDataProfileTrial(deps.syntheticTrialProject, sources, actor, run.sampleInput);
+      if (dataProfileInput) return "```run_script\n" + dataProfileTrialScript(dataProfileInput) + "\n```";
     }
     if (sources && deadlineCandidate) {
       deadlineInput = await prepareWorkItemDeadlineTrial(deps.syntheticTrialProject, sources, actor, run.sampleInput);
@@ -834,6 +844,9 @@ async function runOnce(
   }
   if (knowledgeCaptureCandidate && (!captureInput || !matchesKnowledgeCaptureDraft(captureInput, loop.files))) {
     throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "Capture draft did not preserve the authorized trial inputs", loop.attempts);
+  }
+  if (dataProfileCandidate && (!dataProfileInput || !readDataProfileDraft(dataProfileInput, loop.files))) {
+    throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "Profile draft did not preserve the authorized trial inputs", loop.attempts);
   }
   if (deadlineCandidate && (!deadlineInput || !matchesWorkItemDeadlineDraft(deadlineInput, loop.files))) {
     throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "Deadline draft did not preserve the authorized trial inputs", loop.attempts);

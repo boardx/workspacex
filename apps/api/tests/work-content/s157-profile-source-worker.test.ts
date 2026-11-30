@@ -81,3 +81,90 @@ it("refuses missing trusted scope, caller-defined source or bytes mismatching th
   expect(await current.prepare()).toBeNull();
   expect(await fixture({ ...baseline, source: { datasetId: "self-reported" } }).prepare()).toBeNull();
 });
+
+function pinnedProfile() {
+  const skill = archivedSkill();
+  const versionId = "profile-v1";
+  return { versionId, stableName: skill.stableName, name: skill.name, content: "",
+    package: { skillId: "s157", versionId, files: [...skill.files] } };
+}
+
+it("queues only the exact scoped profile through the existing submission controller", async () => {
+  const { SkillTrialRunController } = await import("../../src/interface/controllers/skill-trial-run.controller");
+  const pinned = pinnedProfile();
+  const current = fixture();
+  const enqueue = vi.fn();
+  const pinnedLookup = vi.fn().mockResolvedValue([pinned]);
+  const controller = new SkillTrialRunController(
+    { readPinnedSkills: pinnedLookup } as unknown as ConstructorParameters<typeof SkillTrialRunController>[0],
+    { findOrgMembership: vi.fn().mockResolvedValue({ orgRole: "consultant" }) } as unknown as ConstructorParameters<typeof SkillTrialRunController>[1],
+    { enqueue } as unknown as ConstructorParameters<typeof SkillTrialRunController>[2], { kick: vi.fn(), tick: vi.fn() },
+    {} as ConstructorParameters<typeof SkillTrialRunController>[4], { readCurrentBytes: current.readCurrentBytes },
+    {} as ConstructorParameters<typeof SkillTrialRunController>[6], current.policy,
+  );
+  const send = () => controller.trialRun(actor, pinned.versionId, { versionId: pinned.versionId, sampleInput: JSON.stringify(current.request) });
+  current.policy.resolveProject.mockResolvedValueOnce(null);
+  await expect(send()).rejects.toMatchObject({ status: 404 });
+  pinnedLookup.mockResolvedValueOnce([{ ...pinned, package: { ...pinned.package, files: [] } }]);
+  await expect(send()).rejects.toMatchObject({ status: 404 });
+  expect(enqueue).not.toHaveBeenCalled();
+  await expect(send()).resolves.toHaveProperty("asyncTaskId");
+  expect(enqueue).toHaveBeenCalledTimes(1);
+});
+
+it.each(["current", "revoked", "invalid-output"] as const)(
+  "executes restricted S157 worker and persists only a current profile (%s)",
+  async scenario => {
+    const { executeQueuedTrialRuns } = await import("../../src/application/skill/execute-trial-run");
+    const pinned = pinnedProfile();
+    const current = fixture();
+    if (scenario === "revoked") {
+      const original = await current.readCurrentBytes(actor.orgId, actor.userId, project, {
+        versionId: current.request.versionId, expectedSha256: current.request.sha256,
+      });
+      current.readCurrentBytes.mockClear().mockResolvedValueOnce(original)
+        .mockRejectedValueOnce(new Error("fixture permission revoked"));
+    }
+    const sandbox = vi.fn(executeScript);
+    if (scenario === "invalid-output") {
+      sandbox.mockImplementationOnce(async input => {
+        const outcome = await executeScript(input);
+        const file = outcome.files[0]!;
+        const draft = JSON.parse(Buffer.from(file.contentBase64, "base64").toString("utf8"));
+        draft.source.versionId = "changed";
+        const bytes = Buffer.from(JSON.stringify(draft));
+        return { ...outcome, files: [{ ...file, contentBase64: bytes.toString("base64"), sizeBytes: bytes.length }] };
+      });
+    }
+    const putOnce = vi.fn();
+    const succeed = vi.fn();
+    const fail = vi.fn();
+    const complete = vi.fn();
+    const run = { id: "profile-trial", actorId: actor.userId, versionId: pinned.versionId, sampleInput: JSON.stringify(current.request) };
+    await executeQueuedTrialRuns({
+      store: { claimQueued: async () => [run], succeed, fail }, runs: { readPinnedSkills: async () => [pinned] },
+      model: { complete }, sandbox: { run: sandbox }, objects: { putOnce },
+      projectSources: { readCurrentBytes: current.readCurrentBytes }, syntheticTrialProject: current.policy,
+      modelProvider: "test", modelId: "test", log: () => undefined,
+    } as unknown as Parameters<typeof executeQueuedTrialRuns>[0], { orgId: actor.orgId });
+    expect(complete).not.toHaveBeenCalled();
+    expect(current.readCurrentBytes).toHaveBeenCalledTimes(2);
+    expect(sandbox).toHaveBeenCalledTimes(1);
+    if (scenario !== "current") {
+      expect(succeed).not.toHaveBeenCalled();
+      expect(putOnce).not.toHaveBeenCalled();
+      expect(fail).toHaveBeenCalledWith(expect.objectContaining({
+        code: scenario === "revoked" ? "DEPENDENCY_UNAVAILABLE" : "SCRIPT_FAILED_AFTER_RETRIES",
+      }));
+      return;
+    }
+    expect(fail).not.toHaveBeenCalled();
+    expect(succeed).toHaveBeenCalledWith(expect.objectContaining({ tokens: 0 }));
+    const [key, content] = putOnce.mock.calls[0]!;
+    expect(key).toBe("skill-trial-runs/profile-trial/data-profile-draft.json");
+    expect(JSON.parse(Buffer.from(content).toString("utf8"))).toMatchObject({
+      source: { versionId: current.metadata.versionId, sha256: current.metadata.contentHash },
+      grain: { status: "verified" }, columns: [{ numeric: { p50: 5 } }],
+    });
+  },
+);

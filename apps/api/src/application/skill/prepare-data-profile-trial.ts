@@ -3,6 +3,8 @@ import { DataProfileCandidateInput, DataProfileCandidateOutput } from "@repo/con
 import { z } from "zod";
 import { computeContentHash, versionContentHash } from "../../domain/artifact/content-hash";
 import type { OrgId } from "../../domain/org-id";
+import { workSkillSourceContentDigest } from "../../domain/skill/work-skill-content-digest";
+import type { PinnedSkillContent } from "../agent-run/ports";
 import type { CurrentProjectSourceBytes } from "../work-content/project-source-reader";
 import { resolveSyntheticTrialActor, type SyntheticTrialProject } from "./synthetic-trial-project";
 
@@ -12,6 +14,19 @@ const requestSchema = z.object({
   sha256: z.string().regex(/^[a-f0-9]{64}$/),
 }).strict();
 const fixtureSchema = DataProfileCandidateInput.omit({ source: true });
+const candidateDigest = "15c53f49438b3eaa9ed4fe8f1ea42ca9bf931fa01657f0fba216450077668cc1";
+
+export function requestsDataProfileTrial(sampleInput: string): boolean {
+  try { return JSON.parse(sampleInput)?.compatibility === "S157-project-profile-v1"; } catch { return false; }
+}
+
+export function isExactDataProfileCandidate(skill: PinnedSkillContent): boolean {
+  const pkg = skill.package;
+  return skill.stableName === "data-exploration" && pkg?.versionId === skill.versionId &&
+    workSkillSourceContentDigest(pkg.files.map(file => ({
+      path: file.path, bytes: Buffer.from(file.contentBase64, "base64"),
+    }))) === candidateDigest;
+}
 
 export async function prepareDataProfileTrial(
   policy: SyntheticTrialProject | undefined,
@@ -19,12 +34,11 @@ export async function prepareDataProfileTrial(
   actor: { orgId: OrgId; userId: string },
   request: unknown,
 ) {
-  const parsed = requestSchema.safeParse(request);
-  if (!parsed.success) return null;
-  const scope = await resolveSyntheticTrialActor(policy, actor);
-  if (!scope) return null;
-
   try {
+    const parsed = requestSchema.safeParse(typeof request === "string" ? JSON.parse(request) : request);
+    if (!parsed.success) return null;
+    const scope = await resolveSyntheticTrialActor(policy, actor);
+    if (!scope) return null;
     const { versionId, sha256 } = parsed.data;
     const { metadata, bytes } = await reader.readCurrentBytes(scope.orgId, scope.userId, scope.projectId, {
       versionId, expectedSha256: sha256,
