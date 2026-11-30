@@ -1,0 +1,172 @@
+{
+  "versionId": "skill-version-5304cd97-778f-4064-9e6d-d320b2b5294a",
+  "methodDigest": "047aba98d4473fa53bbc99dcfd5c84bcdb5cd1cabedc84cc471c5fae9f05f161",
+  "asyncTaskId": "tr_1b314e4d-3fbb-48b2-9064-e179d406d692",
+  "output": {
+    "scope": "synthetic-descriptive-comparison",
+    "appraisal": "pending-independent-review",
+    "claims": [
+      {
+        "claimId": "claim-18",
+        "links": [
+          {
+            "evidenceId": "source-0",
+            "quote": "metric=processed; scope=pilot; period=week-01; unit=items; value=18",
+            "source": {
+              "versionId": "7c1d5a42-0666-4d61-811f-fc9e936acee7",
+              "contentHash": "675bae293cf89ae07f10d8e501d6bb17ad8434ce6e16bd3d4cbb18cc8aaeb209",
+              "anchor": {
+                "kind": "utf8-byte-range",
+                "start": 0,
+                "end": 67
+              }
+            },
+            "relation": "supports"
+          }
+        ],
+        "certainty": "insufficient",
+        "allowedAssertion": "omit"
+      },
+      {
+        "claimId": "claim-19",
+        "links": [
+          {
+            "evidenceId": "source-1",
+            "quote": "metric=processed; scope=pilot; period=week-01; unit=items; value=18",
+            "source": {
+              "versionId": "729624eb-7cd8-4080-a687-d3f8a8bffdd0",
+              "contentHash": "675bae293cf89ae07f10d8e501d6bb17ad8434ce6e16bd3d4cbb18cc8aaeb209",
+              "anchor": {
+                "kind": "utf8-byte-range",
+                "start": 0,
+                "end": 67
+              }
+            },
+            "relation": "contradicts"
+          }
+        ],
+        "certainty": "insufficient",
+        "allowedAssertion": "omit"
+      },
+      {
+        "claimId": "claim-20",
+        "links": [
+          {
+            "evidenceId": "source-2",
+            "quote": "metric=processed; scope=another-group; period=week-01; unit=items; value=18",
+            "source": {
+              "versionId": "f60ed9e1-2aa2-4977-beb4-ff2dd6759419",
+              "contentHash": "052e7e28585a49fe84e28dc7057913ba329d2a3e5a3e9edad54b5210edcc4d23",
+              "anchor": {
+                "kind": "utf8-byte-range",
+                "start": 0,
+                "end": 75
+              }
+            },
+            "relation": "irrelevant"
+          }
+        ],
+        "certainty": "insufficient",
+        "allowedAssertion": "omit"
+      }
+    ]
+  },
+  "readback": {
+    "trialRunId": "tr_1b314e4d-3fbb-48b2-9064-e179d406d692",
+    "status": "succeeded",
+    "trialRun": {
+      "trialRunId": "tr_1b314e4d-3fbb-48b2-9064-e179d406d692",
+      "versionId": "skill-version-5304cd97-778f-4064-9e6d-d320b2b5294a",
+      "input": "{\"syntheticOnly\":true,\"claims\":[{\"claimId\":\"claim-18\",\"metric\":\"processed\",\"scope\":\"pilot\",\"period\":\"week-01\",\"unit\":\"items\",\"value\":18},{\"claimId\":\"claim-19\",\"metric\":\"processed\",\"scope\":\"pilot\",\"period\":\"week-01\",\"unit\":\"items\",\"value\":19},{\"claimId\":\"claim-20\",\"metric\":\"processed\",\"scope\":\"pilot\",\"period\":\"week-01\",\"unit\":\"items\",\"value\":20}],\"observations\":[{\"evidenceId\":\"source-0\",\"claimId\":\"claim-18\",\"quote\":\"metric=processed; scope=pilot; period=week-01; unit=items; value=18\",\"source\":{\"versionId\":\"7c1d5a42-0666-4d61-811f-fc9e936acee7\",\"contentHash\":\"675bae293cf89ae07f10d8e501d6bb17ad8434ce6e16bd3d4cbb18cc8aaeb209\",\"anchor\":{\"kind\":\"utf8-byte-range\",\"start\":0,\"end\":67}}},{\"evidenceId\":\"source-1\",\"claimId\":\"claim-19\",\"quote\":\"metric=processed; scope=pilot; period=week-01; unit=items; value=18\",\"source\":{\"versionId\":\"729624eb-7cd8-4080-a687-d3f8a8bffdd0\",\"contentHash\":\"675bae293cf89ae07f10d8e501d6bb17ad8434ce6e16bd3d4cbb18cc8aaeb209\",\"anchor\":{\"kind\":\"utf8-byte-range\",\"start\":0,\"end\":67}}},{\"evidenceId\":\"source-2\",\"claimId\":\"claim-20\",\"quote\":\"metric=processed; scope=another-group; period=week-01; unit=items; value=18\",\"source\":{\"versionId\":\"f60ed9e1-2aa2-4977-beb4-ff2dd6759419\",\"contentHash\":\"052e7e28585a49fe84e28dc7057913ba329d2a3e5a3e9edad54b5210edcc4d23\",\"anchor\":{\"kind\":\"utf8-byte-range\",\"start\":0,\"end\":75}}}],\"compatibility\":\"S171-project-evidence-trial-v1\",\"projectId\":\"p-r78-evidence-8a0128c7-76ae-4f07-96fc-eeed8c614bb7\"}",
+      "output": "",
+      "durationMs": 150,
+      "tokens": 0,
+      "hitDataScope": [],
+      "artifacts": [
+        {
+          "name": "comparison.json",
+          "mime": "application/octet-stream",
+          "sizeBytes": 1339,
+          "objectKey": "skill-trial-runs/tr_1b314e4d-3fbb-48b2-9064-e179d406d692/comparison.json"
+        }
+      ],
+      "attempts": 1
+    },
+    "failure": null
+  },
+  "synthesisVersionId": "skill-version-6fb41ee2-e9ad-4ce5-844d-5f5859c97b07",
+  "gapRunId": "tr_633d29a7-1e57-48f7-8e10-aafa4c951322",
+  "gapOutput": {
+    "scope": "synthetic-reviewed-evidence-gaps",
+    "upstream": {
+      "trialRunId": "tr_1b314e4d-3fbb-48b2-9064-e179d406d692",
+      "versionId": "skill-version-5304cd97-778f-4064-9e6d-d320b2b5294a",
+      "sha256": "0f8117034eaaea307a03b339080d7b9f8f3c16ba20c3081d30ce90792be19121"
+    },
+    "findings": [],
+    "unansweredQuestions": [
+      {
+        "questionId": "claim-18",
+        "why": "insufficient"
+      },
+      {
+        "questionId": "claim-19",
+        "why": "insufficient"
+      },
+      {
+        "questionId": "claim-20",
+        "why": "insufficient"
+      }
+    ]
+  },
+  "gapStored": {
+    "trialRunId": "tr_633d29a7-1e57-48f7-8e10-aafa4c951322",
+    "status": "succeeded",
+    "trialRun": {
+      "trialRunId": "tr_633d29a7-1e57-48f7-8e10-aafa4c951322",
+      "versionId": "skill-version-6fb41ee2-e9ad-4ce5-844d-5f5859c97b07",
+      "input": "{\"compatibility\":\"S063-saved-evidence-gap-v1\",\"projectId\":\"p-r78-evidence-8a0128c7-76ae-4f07-96fc-eeed8c614bb7\",\"reviewTrialRunId\":\"tr_1b314e4d-3fbb-48b2-9064-e179d406d692\",\"reviewVersionId\":\"skill-version-5304cd97-778f-4064-9e6d-d320b2b5294a\",\"expectedSha256\":\"0f8117034eaaea307a03b339080d7b9f8f3c16ba20c3081d30ce90792be19121\"}",
+      "output": "",
+      "durationMs": 162,
+      "tokens": 0,
+      "hitDataScope": [],
+      "artifacts": [
+        {
+          "name": "evidence-gaps.json",
+          "mime": "application/octet-stream",
+          "sizeBytes": 432,
+          "objectKey": "skill-trial-runs/tr_633d29a7-1e57-48f7-8e10-aafa4c951322/evidence-gaps.json"
+        }
+      ],
+      "attempts": 1
+    },
+    "failure": null
+  },
+  "refusals": {
+    "other": 404,
+    "wrongVersion": 404,
+    "wrongProject": 404,
+    "wrongDigest": 404
+  },
+  "staleGapStatus": 404,
+  "expiredGap": {
+    "id": "tr_949b773b-1dcb-4ce2-affa-dbfb071ccaa3",
+    "status": "failed",
+    "artifacts": []
+  },
+  "rejected": {
+    "outsider": 404,
+    "raw": 404,
+    "forged": 404,
+    "wrongQuote": 404,
+    "stale": 404
+  },
+  "expired": {
+    "id": "tr_8a9eafd9-4491-4f05-b6f8-80a101d2c5a5",
+    "status": "failed",
+    "code": "DEPENDENCY_UNAVAILABLE",
+    "artifacts": []
+  },
+  "sandboxCalls": 2,
+  "sha256": "0f8117034eaaea307a03b339080d7b9f8f3c16ba20c3081d30ce90792be19121"
+}
