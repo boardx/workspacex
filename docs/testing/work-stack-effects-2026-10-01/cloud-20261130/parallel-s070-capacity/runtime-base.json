@@ -1,0 +1,62 @@
+{
+  "versionId": "skill-version-76d772a2-2211-4259-a2d0-89b3ded3d2d7",
+  "methodDigest": "fa83c445a6676a48a45089a02e361579418bd9d32e796e9998f6686549b29883",
+  "asyncTaskId": "tr_761f670c-5dc3-4d48-9572-bc1297a8beba",
+  "output": {
+    "mode": "capacity-preflight",
+    "capacity": {
+      "basis": "cold-start",
+      "unit": "person-days",
+      "people": [
+        {
+          "principalId": "synthetic-member",
+          "workingDays": 5,
+          "ptoDays": 1,
+          "meetingDays": 1,
+          "onCallDaysLost": 0.5,
+          "allocation": 1,
+          "availablePersonDays": 2.5,
+          "source": "declared-by-caller"
+        }
+      ],
+      "capacity": 2.5,
+      "loadCeiling": 0.6,
+      "committedLoadLimit": 1.5
+    },
+    "assumptions": [
+      "undeclared-us-holidays-not-deducted",
+      "roster-declared-by-caller"
+    ],
+    "risks": [
+      "no-velocity-baseline"
+    ],
+    "needsEstimate": [
+      "needs-team-estimate"
+    ]
+  },
+  "readback": {
+    "trialRunId": "tr_761f670c-5dc3-4d48-9572-bc1297a8beba",
+    "status": "succeeded",
+    "trialRun": {
+      "trialRunId": "tr_761f670c-5dc3-4d48-9572-bc1297a8beba",
+      "versionId": "skill-version-76d772a2-2211-4259-a2d0-89b3ded3d2d7",
+      "input": "{\"syntheticOnly\":true,\"market\":\"US\",\"startDate\":\"2026-06-01\",\"endDate\":\"2026-06-05\",\"ceremonyHours\":3,\"loadCeiling\":0.85,\"members\":[{\"principalId\":\"synthetic-member\",\"allocation\":1,\"ptoDates\":[\"2026-06-02\"],\"onCallDates\":[\"2026-06-02\",\"2026-06-03\"],\"recurringMeetingHoursPerWeek\":5}],\"mustItems\":[{\"candidateId\":\"known-estimate\",\"estimateSource\":\"team\"},{\"candidateId\":\"needs-team-estimate\",\"estimateSource\":\"skill-proposed\"}]}",
+      "output": "```run_script\nconst fs = require('node:fs'), path = require('node:path');\nconst method = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/capacity.cjs'));\nconst result = method.preflight({\"syntheticOnly\":true,\"market\":\"US\",\"startDate\":\"2026-06-01\",\"endDate\":\"2026-06-05\",\"ceremonyHours\":3,\"loadCeiling\":0.85,\"members\":[{\"principalId\":\"synthetic-member\",\"allocation\":1,\"ptoDates\":[\"2026-06-02\"],\"onCallDates\":[\"2026-06-02\",\"2026-06-03\"],\"recurringMeetingHoursPerWeek\":5}],\"mustItems\":[{\"candidateId\":\"known-estimate\",\"estimateSource\":\"team\"},{\"candidateId\":\"needs-team-estimate\",\"estimateSource\":\"skill-proposed\"}]});\nfs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'sprint-capacity.json'), JSON.stringify(result));\n```",
+      "durationMs": 74,
+      "tokens": 0,
+      "hitDataScope": [],
+      "artifacts": [
+        {
+          "name": "sprint-capacity.json",
+          "mime": "application/octet-stream",
+          "sizeBytes": 479,
+          "objectKey": "skill-trial-runs/tr_761f670c-5dc3-4d48-9572-bc1297a8beba/sprint-capacity.json"
+        }
+      ],
+      "attempts": 1
+    },
+    "failure": null
+  },
+  "otherStatus": 404,
+  "sha256": "a512c90f25ade2a1f6e4143ff155d5441e5c31b0908095cc61d07c1f12fdf0a9"
+}

@@ -1,0 +1,19 @@
+{
+  "versionId": "skill-version-76d772a2-2211-4259-a2d0-89b3ded3d2d7",
+  "methodDigest": "fa83c445a6676a48a45089a02e361579418bd9d32e796e9998f6686549b29883",
+  "asyncTaskId": "tr_e0b946cd-410e-4d7b-b989-96fb92312687",
+  "status": "failed",
+  "artifactCount": 0,
+  "failureStderr": "/tmp/skill-sandbox-cOOnlf/work/input/scripts/capacity.cjs:34\n  if (input.market !== \"US\") throw new Error(\"CALENDAR_UNRESOLVED\");\n                             ^\n\nError: CALENDAR_UNRESOLVED\n    at Object.preflight (/tmp/skill-sandbox-cOOnlf/work/input/scripts/capacity.cjs:34:36)\n    at Object.<anonymous> (/tmp/skill-sandbox-cOOnlf/work/script.js:3:23)\n    at Module._compile (node:internal/modules/cjs/loader:1781:14)\n    at Object..js (node:internal/modules/cjs/loader:1913:10)\n    at Module.load (node:internal/modules/cjs/loader:1505:32)\n    at Function._load (node:internal/modules/cjs/loader:1309:12)\n    at wrapModuleLoad (node:internal/modules/cjs/loader:254:19)\n    at Function.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:171:5)\n    at node:internal/main/run_main_module:36:49\n\nNode.js v22.23.5\n",
+  "otherStatus": 404,
+  "readback": {
+    "trialRunId": "tr_e0b946cd-410e-4d7b-b989-96fb92312687",
+    "status": "failed",
+    "trialRun": null,
+    "failure": {
+      "code": "SCRIPT_FAILED_AFTER_RETRIES",
+      "stderr": "/tmp/skill-sandbox-cOOnlf/work/input/scripts/capacity.cjs:34\n  if (input.market !== \"US\") throw new Error(\"CALENDAR_UNRESOLVED\");\n                             ^\n\nError: CALENDAR_UNRESOLVED\n    at Object.preflight (/tmp/skill-sandbox-cOOnlf/work/input/scripts/capacity.cjs:34:36)\n    at Object.<anonymous> (/tmp/skill-sandbox-cOOnlf/work/script.js:3:23)\n    at Module._compile (node:internal/modules/cjs/loader:1781:14)\n    at Object..js (node:internal/modules/cjs/loader:1913:10)\n    at Module.load (node:internal/modules/cjs/loader:1505:32)\n    at Function._load (node:internal/modules/cjs/loader:1309:12)\n    at wrapModuleLoad (node:internal/modules/cjs/loader:254:19)\n    at Function.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:171:5)\n    at node:internal/main/run_main_module:36:49\n\nNode.js v22.23.5\n",
+      "attempts": 3
+    }
+  }
+}
