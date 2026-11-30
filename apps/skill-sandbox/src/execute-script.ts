@@ -3,7 +3,7 @@
  *
  * ## 这一层挡什么、不挡什么——请先读这段再改任何一行
  *
- * 本文件用 `node --experimental-permission --allow-fs-read=<workdir>
+ * 本文件用 `node --permission --allow-fs-read=<workdir>
  * --allow-fs-write=<outdir>` 起子进程，**不给** `--allow-child-process` /
  * `--allow-worker`。它挡住的是：文件越界读、文件越界写、起子进程。
  *
@@ -20,7 +20,7 @@
  *
  * ## 为什么是 spawn 一个新进程，而不是 vm / worker_threads
  *
- * `--experimental-permission` 是**进程级**旗标，只能在进程启动时给。`vm` 模块从来
+ * `--permission` 是**进程级**旗标，只能在进程启动时给。`vm` 模块从来
  * 不是安全边界（Node 官方文档自己写着不要拿它当沙箱），`worker_threads` 与主进程
  * 共享权限集。所以唯一能真的挂上 L2 的形态就是 spawn 一个带旗标的新 node 进程。
  *
@@ -86,7 +86,7 @@ export interface ExecuteScriptOptions {
 /**
  * 去掉 Node 权限模型每次启动都打的那两行实验性提示（#3872 R22）。
  *
- * 它是**我们**加的 `--experimental-permission` 引出来的，不是脚本的输出，却原样进了
+ * 它是**我们**加的 `--permission` 引出来的，不是脚本的输出，却原样进了
  * 回喂给模型的 stderr——每次运行都有，模型据此以为脚本出了问题（安装版实机每条
  * `/run` 结果都带着它）。只去掉这一对固定的行；脚本自己发出的警告（包括别的
  * ExperimentalWarning）一行不动。不用 `--no-warnings`：那会连脚本的警告一起吞掉。
@@ -173,7 +173,7 @@ async function runOnce(options: ExecuteScriptOptions, paths: Paths): Promise<Exe
   ];
 
   const args = [
-    "--experimental-permission",
+    "--permission",
     /**
      * ⚠ **每个路径一个独立的 `--allow-fs-read`,不要合并成逗号分隔的一个。**
      *

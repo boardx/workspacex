@@ -30,7 +30,7 @@
  *    `require('docx')` 会拿到 `MODULE_NOT_FOUND`——不是没装,是发布过程本身的真空。
  * 3. 把 `.sandbox-modules` 做成指向真实目录的符号链接、用 `rename()` 原子切换
  *    符号链接本身:**这次不是竞态,是 Node 权限模型的硬限制**——
- *    `--experimental-permission` 下 Node 解析 `workdir/node_modules/docx` 这条路径时,
+ *    `--permission` 下 Node 解析 `workdir/node_modules/docx` 这条路径时,
  *    要经过 `.sandbox-modules` 这一层符号链接本身,而 `realpathSync` 这一步对
  *    **符号链接这个目录项自身**也要过权限检查,我们只对它解出来的最终真实路径
  *    做了 `--allow-fs-read`,没有也没法覆盖"这一层符号链接"这个中间产物——实测

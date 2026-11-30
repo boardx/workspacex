@@ -3,7 +3,7 @@
 # ⚠⚠ 这个镜像本身**不构成**安全边界的全部。contract §4 的隔离是**两层**：
 #
 #   L1 容器：network: none / 只读 rootfs / 非 root / tmpfs workdir / mem·cpu·pids 上限
-#   L2 进程：node --experimental-permission（见 src/execute-script.ts）
+#   L2 进程：node --permission（见 src/execute-script.ts）
 #
 # 本文件负责 L1 里"镜像能提供的那部分"（非 root、干净的只读文件布局）。
 # **`network: none`、只读 rootfs、tmpfs、资源上限是 `run`/compose 侧的参数，

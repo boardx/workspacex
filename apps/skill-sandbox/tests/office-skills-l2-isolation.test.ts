@@ -3,7 +3,7 @@
  * 三个新增预装库(docx/exceljs/pdf-lib)。
  *
  * ⚠ 为什么不是把 `execute-script-isolation.test.ts` 的 V2-a 四条断言原样复制
- * 三份(一份一个库):`execute-script.ts` 的 L2 隔离机制(`--experimental-permission`
+ * 三份(一份一个库):`execute-script.ts` 的 L2 隔离机制(`--permission`
  * 的读写授权集合)完全通用,不因加载了哪个 npm 模块而改变——真正**值得单独测**的
  * 不是"这套机制还工作"(那已经被 V2-a 覆盖了),而是"这三个新库各自的依赖链会不会
  * **意外触发**一个 V2-a 没预料到的越界操作"。这是真实存在的风险,不是走过场:
