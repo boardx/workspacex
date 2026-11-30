@@ -137,14 +137,13 @@ export function BoardBottomDock({ editing=false,connectorEnabled=false,stickyCol
   useLayoutEffect(() => {
     if (!pickerOpen || !focusPicker.current) return;
     focusPicker.current = false;
-    pickerRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled):not([tabindex="-1"])')?.focus();
+    pickerRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled):not([tabindex="-1"])')?.focus({ preventScroll: true });
   }, [pickerOpen, pickerKind]);
   useLayoutEffect(() => {
     if (!pickerOpen || !pickerKind) return;
     const dock = dockRef.current;
-    const triggerId = `board-add-${pickerKind === "content" ? "more" : pickerKind}`;
-    const trigger = dock?.querySelector<HTMLElement>(`[data-testid="${triggerId}"]`);
-    if (!dock || !trigger) return;
+    const trigger = triggerRef.current;
+    if (!dock || !trigger || !dock.contains(trigger)) return;
     const update = () => {
       const anchor = trigger.getBoundingClientRect();
       const preferredWidth = pickerKind === "connector" ? 208 : pickerKind === "text" ? 360 : 420;

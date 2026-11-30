@@ -3,15 +3,16 @@ import {execFileSync} from 'node:child_process';
 import {performance} from 'node:perf_hooks';
 import {setTimeout as delay} from 'node:timers/promises';
 import {cpus, platform} from 'node:os';
-import {expect, test, type Page} from '@playwright/test';
+import {expect, test, type APIRequestContext, type Page} from '@playwright/test';
 import * as Y from 'yjs';
 import {WHITEBOARD_SYNC, WhiteboardServerMessage} from '@repo/contracts/whiteboard-sync';
-import {apiOrigin, archiveAcceptanceBoard, boardApi, boardLogin, canonicalBoardSnapshot, canonicalRows,
+import {apiOrigin, archiveAcceptanceBoard, boardApi, canonicalBoardSnapshot, canonicalRows,
   createAcceptanceBoard, createCommands, object, objectPoint, openBoard, operate, settled} from './board-acceptance-support';
 import {installBrowserMeasurements, markPhase} from './board-performance-support';
-import {removeBoardSoakIdentities, seedBoardSoakIdentities, type SoakIdentity} from './support/board-soak-identities';
+import {loginBoardSoakActor, removeBoardSoakIdentities, seedBoardSoakIdentities, type SoakIdentity} from './support/board-soak-identities';
 import {expectBoardSynced} from './support/board-sync-status';
 import {summarizeFrameCadence} from '../scripts/board-performance-policy.mjs';
+import {FULLSTACK_E2E as fixture} from './fullstack-smoke-fixture';
 
 const peers = 10;
 const editsPerPeer = 60;
@@ -26,6 +27,18 @@ const rounded = (value: number) => Math.round(value * 100) / 100;
 
 type Ack = {seq: number; ms: number};
 type Peer = {socket: WebSocket; updates: string[]; receipts: Ack[]; failures: string[]; pending: Map<string, number>};
+type ReceivedFrame = {at: number; text: string};
+type DisplaySample = {id: string; edits: number; at: number};
+
+async function login(request: APIRequestContext, actor: Pick<SoakIdentity, 'userId' | 'email' | 'password'>) {
+  const response = await request.post(`${apiOrigin()}/auth/login`, {data: {email: actor.email, password: actor.password}});
+  expect(response.ok()).toBe(true);
+  const session = await response.json() as {userId: string; sessionToken: string};
+  expect(session.userId).toBe(actor.userId);
+  expect(session.sessionToken).toBeTruthy();
+  return session.sessionToken;
+}
+
 function connectPeer(boardId: string, token: string, objectId: string): Promise<Peer> {
   return new Promise((resolve, reject) => {
     const url = apiOrigin().replace(/^http/, 'ws') + WHITEBOARD_SYNC.path.replace(':boardId', boardId);
@@ -75,14 +88,16 @@ function connectPeer(boardId: string, token: string, objectId: string): Promise<
 /** Tap receipt arrival inside the observer page, before the product listens to each socket. */
 async function installReceiptClock(page: Page) {
   await page.addInitScript(() => {
-    const wire: number[] = [];
+    const wire: ReceivedFrame[] = [];
     class ObservedSocket extends WebSocket {
       constructor(url: string | URL, protocols?: string | string[]) {
         super(url, protocols);
         if (!String(url).includes('/whiteboards/') || !String(url).endsWith('/sync')) return;
         this.addEventListener('message', event => {
-          // Protocol JSON uses a top-level type field. Parse only the timed update frames.
-          if (typeof event.data === 'string' && event.data.startsWith('{"type":"update"')) wire.push(performance.now());
+          if (typeof event.data !== 'string') return;
+          if (event.data.startsWith('{"type":"update"') || event.data.startsWith('{"type":"sync"')) {
+            wire.push({at: performance.now(), text: event.data});
+          }
         });
       }
     }
@@ -94,18 +109,21 @@ async function installReceiptClock(page: Page) {
 async function startProjectionClock(page: Page) {
   await page.evaluate(() => {
     const mirror = document.querySelector('[data-testid="board-a11y-mirror"]')!;
-    const values: Array<{edits: number; at: number}> = [];
+    const values: DisplaySample[] = [];
     const input: number[] = [];
     const localGeometry = mirror.querySelector<HTMLElement>('li[data-object-id="local-0"]')!;
     const initialGeometry = localGeometry.dataset.geometry;
     const commits: number[] = [];
-    let count = 0;
-    new MutationObserver(() => {
-      const edits = Array.from(mirror.querySelectorAll<HTMLElement>('li[data-object-id^="remote-"]'))
-        .reduce((total, note) => total + Math.max(0, (note.dataset.objectText?.length ?? 0) - 4), 0);
-      if (edits > count) {
-        count = edits;
-        requestAnimationFrame(() => requestAnimationFrame(() => values.push({edits, at: performance.now()})));
+    const latest = new Map<string, number>();
+    new MutationObserver(changes => {
+      for (const change of changes) {
+        const note = change.target as HTMLElement;
+        const id = note.dataset.objectId;
+        if (!id?.startsWith('remote-')) continue;
+        const edits = (note.dataset.objectText?.length ?? 0) - 4;
+        if (edits <= (latest.get(id) ?? 0)) continue;
+        latest.set(id, edits);
+        requestAnimationFrame(() => requestAnimationFrame(() => values.push({id, edits, at: performance.now()})));
       }
     }).observe(mirror, {subtree: true, attributeFilter: ['data-object-text']});
     new MutationObserver(() => {
@@ -116,6 +134,33 @@ async function startProjectionClock(page: Page) {
     document.addEventListener('pointerup', () => input.push(performance.now()), {capture: true});
     Object.assign(window, { boardProjectionTimes: values, boardPointerUpTimes: input, boardCommitTimes: commits });
   });
+}
+
+function matchRemoteDisplay(frames: ReceivedFrame[], samples: DisplaySample[]) {
+  const mirror = new Y.Doc();
+  const arrivals = new Map(remoteIds.map(id => [id, [] as number[]]));
+  const projections = new Map(remoteIds.map(id => [id, [] as number[]]));
+  try {
+    // Match individual source edits even when one sync or catch-up contains
+    // several of them, and ignore the observer's independent local transform.
+    for (const {at, text} of frames) {
+      const message = WhiteboardServerMessage.parse(JSON.parse(text));
+      if (message.type !== 'sync' && message.type !== 'update') continue;
+      Y.applyUpdate(mirror, Buffer.from(message.update, 'base64'));
+      const objects = mirror.getMap<Y.Map<unknown>>('objects');
+      for (const [id, times] of arrivals) {
+        const value = objects.get(id)?.get('text');
+        if (value instanceof Y.Text) while (times.length < value.length - 4) times.push(at);
+      }
+    }
+    for (const {id, edits, at} of samples) {
+      const times = projections.get(id)!;
+      while (times.length < edits) times.push(at);
+    }
+    const latencies = [...arrivals].flatMap(([id, times]) => times.map((at, i) => projections.get(id)![i]! - at));
+    expect(latencies.every(value => Number.isFinite(value) && value >= 0)).toBe(true);
+    return latencies;
+  } finally { mirror.destroy(); }
 }
 
 async function selectGroup(page: Page) {
@@ -129,28 +174,25 @@ async function selectGroup(page: Page) {
   return first;
 }
 
-test('10 selected sticky notes and 10 authenticated editors under concurrent load', async ({page, browser, request}, info) => {
+test('10 selected sticky notes and 10 authenticated editors under concurrent load', async ({page, browser, request, baseURL}, info) => {
   test.setTimeout(20 * 60_000);
   expect(Number.isInteger(trials) && trials > 0).toBe(true);
   expect([20, 1000]).toContain(boardObjects);
   const sourceCommit = execFileSync('git', ['rev-parse', 'HEAD'], {encoding: 'utf8'}).trim();
-  const owner = await boardLogin(page);
+  const owner = await loginBoardSoakActor(page, {...fixture, role: 'owner'}, 120_000);
+  const state = await page.context().storageState();
   const identities: SoakIdentity[] = await seedBoardSoakIdentities(peers + 1);
   const records = [];
   try {
     const editors = [];
     for (const actor of identities.slice(1)) {
-      const response = await request.post(`${apiOrigin()}/auth/login`, {data: {email: actor.email, password: actor.password}});
-      expect(response.ok()).toBe(true);
-      const session = await response.json() as {userId: string; sessionToken: string};
-      expect(session.userId).toBe(actor.userId);
-      editors.push({actor, token: session.sessionToken});
+      editors.push({actor, token: await login(request, actor)});
     }
-    const state = await page.context().storageState();
     for (let trial = 1; trial <= trials; trial++) for (const scenario of scenarioNames) {
       const boardId = await createAcceptanceBoard(request, owner, `Collaboration performance ${trial} ${scenario}`);
-      const context = await browser.newContext({baseURL: info.project.use.baseURL, storageState: state, viewport: {width: 1440, height: 900}});
+      const context = await browser.newContext({baseURL, storageState: state, viewport: {width: 1440, height: 900}});
       const observer = await context.newPage();
+      observer.setDefaultNavigationTimeout(120_000);
       const connected: Peer[] = [];
       try {
         const local = scenario !== 'remote', remote = scenario !== 'drag';
@@ -200,7 +242,7 @@ test('10 selected sticky notes and 10 authenticated editors under concurrent loa
           return steps;
         };
         const [moves] = await Promise.all([drag(), Promise.all(producers), delay(durationMs)]);
-        await markPhase(observer, 'idle');
+        await markPhase(observer, 'drain');
         if (point) await observer.mouse.up();
         const edits = remote ? peers * editsPerPeer : 0;
         const wantedText = remote ? 'seed' + '0123456789'.repeat(editsPerPeer / 10) : 'seed';
@@ -218,13 +260,15 @@ test('10 selected sticky notes and 10 authenticated editors under concurrent loa
               Math.abs(row.geometry.y - before.geometry.y + 80 / point.zoom) < 2;
           })).toBe(true);
         await settled(observer);
+        await markPhase(observer, 'idle');
         const clocks = await observer.evaluate(() => {
-          const w = window as typeof window & {boardReceiptTimes: number[]; boardProjectionTimes: Array<{edits: number; at: number}>; boardPointerUpTimes: number[];
+          const w = window as typeof window & {boardReceiptTimes: ReceivedFrame[]; boardProjectionTimes: DisplaySample[]; boardPointerUpTimes: number[];
             boardCommitTimes: number[]};
           return {receipt: w.boardReceiptTimes, projection: w.boardProjectionTimes, pointerUp: w.boardPointerUpTimes, frames: w.__boardPerformance.frames,
             commits: w.boardCommitTimes};
         });
-        if (remote) expect(clocks.projection.at(-1)?.edits).toBe(edits);
+        const remotePresentation = matchRemoteDisplay(clocks.receipt, clocks.projection);
+        expect(remotePresentation).toHaveLength(edits);
         if (point) {
           expect(moves).toBeGreaterThanOrEqual(120);
           expect(clocks.commits).toHaveLength(1);
@@ -244,12 +288,11 @@ test('10 selected sticky notes and 10 authenticated editors under concurrent loa
         const samples = clocks.frames[scenario] ?? [];
         expect(samples.length).toBeGreaterThan(20);
         const cadence = summarizeFrameCadence(samples);
-        const remotePresentation = clocks.receipt.length === edits
-          ? clocks.receipt.map((at, index) => clocks.projection.find(item => item.edits > index)!.at - at) : [];
+        const drainSamples = clocks.frames.drain ?? [];
         const record = {trial, scenario, moves, edits, frameCadence: cadence, samples, remoteFrameCount: clocks.receipt.length,
+          drainFrameCadence: drainSamples.length ? summarizeFrameCadence(drainSamples) : null,
           calibration: summarizeFrameCadence(clocks.frames.calibration ?? []), ackP95Ms: percentile95(receipts.map(value => value.ms)),
-          remoteCumulativeReceiptToProjectionPlusTwoFramesP95Ms: remotePresentation.every(value => value >= 0)
-            ? percentile95(remotePresentation) : null,
+          remoteReceiptToProjectionPlusTwoFramesP95Ms: percentile95(remotePresentation),
           localPointerUpToProjectionPlusTwoFramesMs: point ? clocks.commits[0]! - clocks.pointerUp.at(-1)! : null,
           converged: true, undoVerified: local, passed60Hz: rounded(cadence.p95Ms) <= 16.7 && cadence.slowIntervalRate <= .05};
         records.push(record);

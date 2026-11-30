@@ -51,7 +51,7 @@ export async function removeBoardSoakIdentities(actors: SoakIdentity[]) {
   await asOwner(db => db.query('DELETE FROM credentials WHERE user_id=ANY($1::text[])', [ids]));
 }
 
-export async function loginBoardSoakActor(page: Page, actor: SoakIdentity) {
+export async function loginBoardSoakActor(page: Page, actor: SoakIdentity, timeout = 30_000) {
   try {
     await page.goto('/login');
     await page.getByTestId('login-email').fill(actor.email);
@@ -62,7 +62,7 @@ export async function loginBoardSoakActor(page: Page, actor: SoakIdentity) {
     if (!response.ok()) throw new Error('AUTHENTICATION_REJECTED');
     const session = await response.json() as {userId?: string; orgs?: string[]; sessionToken?: string};
     if (session.userId !== actor.userId || !session.orgs?.includes(FULLSTACK_E2E.orgId)) throw new Error('SOAK_AUTHENTICATED_IDENTITY_MISMATCH');
-    await page.waitForURL(/\/(?:home|projects)$/, {timeout: 30_000});
+    await page.waitForURL(/\/(?:home|projects)$/, {timeout});
     const token = await page.evaluate(key => localStorage.getItem(key), SESSION_TOKEN_STORAGE_KEY);
     if (!token || token !== session.sessionToken) throw new Error('NO_MATCHING_SESSION');
     return token;
