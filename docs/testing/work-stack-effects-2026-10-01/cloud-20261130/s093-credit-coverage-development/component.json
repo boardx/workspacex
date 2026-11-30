@@ -1,0 +1,263 @@
+{
+  "stableId": "S093",
+  "version": "0.1.0",
+  "versionDigest": "sha256:36236cd7e140638f9110c4312eae74623b2e251d9ead473dc919e1c315ee26fa",
+  "scope": "local synthetic debt-service coverage worksheet",
+  "independentReview": false,
+  "formalGateDecision": null,
+  "records": [
+    {
+      "id": "complete",
+      "exitCode": 0,
+      "output": {
+        "ok": true,
+        "status": "draft-review-required",
+        "basis": {
+          "currency": "USD",
+          "month": "2026-10"
+        },
+        "inputs": {
+          "cashAvailable": {
+            "currency": "USD",
+            "month": "2026-10",
+            "amountMinor": 150000,
+            "sourceRef": "cash-note"
+          },
+          "principalDue": {
+            "currency": "USD",
+            "month": "2026-10",
+            "amountMinor": 90000,
+            "sourceRef": "principal-note"
+          },
+          "interestDue": {
+            "currency": "USD",
+            "month": "2026-10",
+            "amountMinor": 10000,
+            "sourceRef": "interest-note"
+          }
+        },
+        "debtServiceMinor": 100000,
+        "coverage": {
+          "state": "computed",
+          "ratio": 1.5,
+          "formula": "cash-available/debt-service"
+        },
+        "issues": [],
+        "reviewFlag": "none"
+      }
+    },
+    {
+      "id": "cash-shortfall",
+      "exitCode": 0,
+      "output": {
+        "ok": true,
+        "status": "draft-review-required",
+        "basis": {
+          "currency": "USD",
+          "month": "2026-10"
+        },
+        "inputs": {
+          "cashAvailable": {
+            "currency": "USD",
+            "month": "2026-10",
+            "amountMinor": 75000,
+            "sourceRef": "cash-note"
+          },
+          "principalDue": {
+            "currency": "USD",
+            "month": "2026-10",
+            "amountMinor": 90000,
+            "sourceRef": "principal-note"
+          },
+          "interestDue": {
+            "currency": "USD",
+            "month": "2026-10",
+            "amountMinor": 10000,
+            "sourceRef": "interest-note"
+          }
+        },
+        "debtServiceMinor": 100000,
+        "coverage": {
+          "state": "computed",
+          "ratio": 0.75,
+          "formula": "cash-available/debt-service"
+        },
+        "issues": [],
+        "reviewFlag": "possible-cash-shortfall"
+      }
+    },
+    {
+      "id": "negative-cash",
+      "exitCode": 0,
+      "output": {
+        "ok": true,
+        "status": "draft-review-required",
+        "basis": {
+          "currency": "USD",
+          "month": "2026-10"
+        },
+        "inputs": {
+          "cashAvailable": {
+            "currency": "USD",
+            "month": "2026-10",
+            "amountMinor": -10000,
+            "sourceRef": "cash-note"
+          },
+          "principalDue": {
+            "currency": "USD",
+            "month": "2026-10",
+            "amountMinor": 90000,
+            "sourceRef": "principal-note"
+          },
+          "interestDue": {
+            "currency": "USD",
+            "month": "2026-10",
+            "amountMinor": 10000,
+            "sourceRef": "interest-note"
+          }
+        },
+        "debtServiceMinor": 100000,
+        "coverage": {
+          "state": "computed",
+          "ratio": -0.1,
+          "formula": "cash-available/debt-service"
+        },
+        "issues": [],
+        "reviewFlag": "negative-cash-available"
+      }
+    },
+    {
+      "id": "missing-interest",
+      "exitCode": 0,
+      "output": {
+        "ok": true,
+        "status": "draft-review-required",
+        "basis": {
+          "currency": "USD",
+          "month": "2026-10"
+        },
+        "inputs": {
+          "cashAvailable": {
+            "currency": "USD",
+            "month": "2026-10",
+            "amountMinor": 150000,
+            "sourceRef": "cash-note"
+          },
+          "principalDue": {
+            "currency": "USD",
+            "month": "2026-10",
+            "amountMinor": 90000,
+            "sourceRef": "principal-note"
+          },
+          "interestDue": null
+        },
+        "debtServiceMinor": null,
+        "coverage": {
+          "state": "not-computable",
+          "reason": "evidence-incomplete"
+        },
+        "issues": [
+          {
+            "field": "interestDue",
+            "reason": "missing"
+          }
+        ],
+        "reviewFlag": "insufficient-evidence"
+      }
+    },
+    {
+      "id": "period-mismatch",
+      "exitCode": 0,
+      "output": {
+        "ok": true,
+        "status": "draft-review-required",
+        "basis": {
+          "currency": "USD",
+          "month": "2026-10"
+        },
+        "inputs": {
+          "cashAvailable": {
+            "currency": "USD",
+            "month": "2026-10",
+            "amountMinor": 150000,
+            "sourceRef": "cash-note"
+          },
+          "principalDue": null,
+          "interestDue": {
+            "currency": "USD",
+            "month": "2026-10",
+            "amountMinor": 10000,
+            "sourceRef": "interest-note"
+          }
+        },
+        "debtServiceMinor": null,
+        "coverage": {
+          "state": "not-computable",
+          "reason": "evidence-incomplete"
+        },
+        "issues": [
+          {
+            "field": "principalDue",
+            "reason": "basis-mismatch"
+          }
+        ],
+        "reviewFlag": "insufficient-evidence"
+      }
+    },
+    {
+      "id": "zero-denominator",
+      "exitCode": 0,
+      "output": {
+        "ok": true,
+        "status": "draft-review-required",
+        "basis": {
+          "currency": "USD",
+          "month": "2026-10"
+        },
+        "inputs": {
+          "cashAvailable": {
+            "currency": "USD",
+            "month": "2026-10",
+            "amountMinor": 150000,
+            "sourceRef": "cash-note"
+          },
+          "principalDue": {
+            "currency": "USD",
+            "month": "2026-10",
+            "amountMinor": 0,
+            "sourceRef": "principal-note"
+          },
+          "interestDue": {
+            "currency": "USD",
+            "month": "2026-10",
+            "amountMinor": 0,
+            "sourceRef": "interest-note"
+          }
+        },
+        "debtServiceMinor": 0,
+        "coverage": {
+          "state": "not-computable",
+          "reason": "zero-debt-service"
+        },
+        "issues": [],
+        "reviewFlag": "zero-debt-service"
+      }
+    },
+    {
+      "id": "wrong-overlay",
+      "exitCode": 0,
+      "output": {
+        "ok": false,
+        "error": "S093_INPUT_INVALID"
+      }
+    },
+    {
+      "id": "invalid-obligation",
+      "exitCode": 0,
+      "output": {
+        "ok": false,
+        "error": "S093_INPUT_INVALID"
+      }
+    }
+  ]
+}
