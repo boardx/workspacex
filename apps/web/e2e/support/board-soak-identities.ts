@@ -17,7 +17,7 @@ const fixtures = () => fixturePromise ??= loadApiFixture('tests/support/db.ts') 
 export type SoakIdentity = {userId: string; email: string; password: string; role: 'owner' | 'editor' | 'viewer'};
 /** Only identity prerequisites are seeded. Board membership and edits use real product APIs/UI.
  * Never invokes ensureDatabase/migrate/reset: the main session owns the isolated stack. */
-export async function seedBoardSoakIdentities(): Promise<SoakIdentity[]> {
+export async function seedBoardSoakIdentities(count = 50): Promise<SoakIdentity[]> {
   if (!process.env.WORKSPACEX_ISOLATION_ID || !process.env.WORKSPACEX_DB
     || process.env.WORKSPACEX_DB === 'workspacex') throw new Error('SOAK_REQUIRES_MAIN_SESSION_ISOLATED_STACK');
   const {asOwner, addOrgMember} = await fixtures();
@@ -31,7 +31,7 @@ export async function seedBoardSoakIdentities(): Promise<SoakIdentity[]> {
   const {BcryptPasswordHasher} = await loadApiFixture('src/infrastructure/auth/bcrypt-password-hasher.ts') as {BcryptPasswordHasher: new () => {hash(value: string): Promise<string>}};
   const hasher = new BcryptPasswordHasher();
   try {
-    for (let index = 0; index < 50; index++) {
+    for (let index = 0; index < count; index++) {
       const actor: SoakIdentity = {userId: `soak-${run}-${index}`, email: `soak-${run}-${index}@example.test`,
         password: `Soak-${randomBytes(24).toString('base64url')}!`, role: index === 0 ? 'owner' : index < 20 ? 'editor' : 'viewer'};
       actors.push(actor);

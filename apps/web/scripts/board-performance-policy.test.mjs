@@ -1,9 +1,18 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {resolve} from 'node:path';
-import {boardPerformancePolicy, percentile95, validateBoardPerformanceArtifact} from './board-performance-policy.mjs';
+import {boardPerformancePolicy, percentile95, summarizeFrameCadence, validateBoardPerformanceArtifact} from './board-performance-policy.mjs';
 const root = resolve(import.meta.dirname, '../../..'), sha = 'a'.repeat(40), hash = 'b'.repeat(64);
 const policy = boardPerformancePolicy(root);
+test('reports long and missed frame intervals without trusting average callback Hz', () => {
+  const cadence = summarizeFrameCadence([...Array(17).fill(16.7), 26, 33, 55]);
+  assert.equal(cadence.p50Ms, 16.7);
+  assert.equal(cadence.p95Ms, 33);
+  assert.equal(cadence.p99Ms, 55);
+  assert.equal(cadence.slowIntervalRate, .15);
+  assert.equal(cadence.longIntervals, 1);
+  assert.throws(() => summarizeFrameCadence([0, 16.7]), /INVALID_FRAME_CADENCE/);
+});
 /** Synthetic validator UNIT fixture only; never an acceptance artifact or lane. */
 function fixture(count = 5000) {
   return {version: 1, objectCount: count, apiObjectCount: count, datasetHash: hash,

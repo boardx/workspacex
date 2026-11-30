@@ -1,0 +1,266 @@
+import {writeFile} from 'node:fs/promises';
+import {performance} from 'node:perf_hooks';
+import {setTimeout as delay} from 'node:timers/promises';
+import {cpus, platform} from 'node:os';
+import {expect, test, type Page} from '@playwright/test';
+import * as Y from 'yjs';
+import {WHITEBOARD_SYNC, WhiteboardServerMessage} from '@repo/contracts/whiteboard-sync';
+import {apiOrigin, archiveAcceptanceBoard, boardApi, boardLogin, canonicalBoardSnapshot, canonicalRows,
+  createAcceptanceBoard, createCommands, object, objectPoint, openBoard, operate, settled} from './board-acceptance-support';
+import {installBrowserMeasurements, markPhase} from './board-performance-support';
+import {removeBoardSoakIdentities, seedBoardSoakIdentities, type SoakIdentity} from './support/board-soak-identities';
+import {expectBoardSynced} from './support/board-sync-status';
+import {summarizeFrameCadence} from '../scripts/board-performance-policy.mjs';
+
+const peers = 10;
+const editsPerPeer = 60;
+const durationMs = 10_000;
+const trials = Number(process.env.BOARD_COLLABORATION_TRIALS ?? 5);
+const boardObjects = Number(process.env.BOARD_COLLABORATION_OBJECTS ?? 20);
+const scenarioNames = ['drag', 'remote', 'mixed'] as const;
+const selectedIds = Array.from({length: 10}, (_, i) => `local-${i}`);
+const remoteIds = Array.from({length: peers}, (_, i) => `remote-${i}`);
+const percentile95 = (samples: number[]) => !samples.length ? null : [...samples].sort((a, b) => a - b)[Math.ceil(.95 * samples.length) - 1];
+const rounded = (value: number) => Math.round(value * 100) / 100;
+
+type Ack = {seq: number; ms: number};
+type Peer = {socket: WebSocket; updates: string[]; receipts: Ack[]; failures: string[]; pending: Map<string, number>};
+function connectPeer(boardId: string, token: string, objectId: string): Promise<Peer> {
+  return new Promise((resolve, reject) => {
+    const url = apiOrigin().replace(/^http/, 'ws') + WHITEBOARD_SYNC.path.replace(':boardId', boardId);
+    const socket = new WebSocket(url, [WHITEBOARD_SYNC.protocol, WHITEBOARD_SYNC.bearerSubprotocolPrefix + token]);
+    const peer: Peer = {socket, updates: [], receipts: [], failures: [], pending: new Map()};
+    const timeout = setTimeout(() => { socket.close(); reject(Error('COLLABORATION_HANDSHAKE_TIMEOUT')); }, 30_000);
+    socket.addEventListener('open', () => socket.send(JSON.stringify({type: 'hello', stateVector: 'AA=='})));
+    socket.addEventListener('error', () => {
+      peer.failures.push('SOCKET_ERROR');
+      clearTimeout(timeout); reject(Error('COLLABORATION_SOCKET_ERROR'));
+    });
+    socket.addEventListener('message', event => {
+      // Record metadata only. Peer documents each edit a distinct shared text.
+      const parsed = WhiteboardServerMessage.safeParse(JSON.parse(String(event.data)));
+      if (!parsed.success) { peer.failures.push('INVALID_SERVER_FRAME'); return; }
+      const message = parsed.data;
+      if (message.type === 'error') { peer.failures.push(message.code); return; }
+      if (message.type === 'sync') {
+        clearTimeout(timeout);
+        if (message.role !== 'editor') { socket.close(); reject(Error('COLLABORATION_EDITOR_ROLE_REQUIRED')); return; }
+        const doc = new Y.Doc();
+        try {
+          Y.applyUpdate(doc, Buffer.from(message.update, 'base64'));
+          const current = doc.getMap<Y.Map<unknown>>('objects').get(objectId)?.get('text');
+          if (!(current instanceof Y.Text)) throw Error('COLLABORATION_TEXT_MISSING');
+          for (let index = 0; index < editsPerPeer; index++) {
+            const before = Y.encodeStateVector(doc);
+            current.insert(current.length, String(index % 10));
+            const updateId = crypto.randomUUID();
+            peer.updates.push(JSON.stringify({type: 'update', epoch: message.epoch, updateId,
+              gestureId: updateId, update: Buffer.from(Y.encodeStateAsUpdate(doc, before)).toString('base64')}));
+          }
+          resolve(peer);
+        } catch (error) { socket.close(); reject(error); }
+        finally { doc.destroy(); }
+      }
+      if (message.type === 'ack') {
+        const sent = peer.pending.get(message.updateId);
+        if (sent === undefined) { peer.failures.push('UNEXPECTED_OR_DUPLICATE_ACK'); return; }
+        peer.pending.delete(message.updateId);
+        peer.receipts.push({seq: message.seq, ms: rounded(performance.now() - sent)});
+      }
+    });
+  });
+}
+
+/** Tap receipt arrival inside the observer page, before the product listens to each socket. */
+async function installReceiptClock(page: Page) {
+  await page.addInitScript(() => {
+    const wire: number[] = [];
+    class ObservedSocket extends WebSocket {
+      constructor(url: string | URL, protocols?: string | string[]) {
+        super(url, protocols);
+        if (!String(url).includes('/whiteboards/') || !String(url).endsWith('/sync')) return;
+        this.addEventListener('message', event => {
+          // Protocol JSON uses a top-level type field. Parse only the timed update frames.
+          if (typeof event.data === 'string' && event.data.startsWith('{"type":"update"')) wire.push(performance.now());
+        });
+      }
+    }
+    window.WebSocket = ObservedSocket;
+    Object.assign(window, { boardReceiptTimes: wire });
+  });
+}
+
+async function startProjectionClock(page: Page) {
+  await page.evaluate(() => {
+    const mirror = document.querySelector('[data-testid="board-a11y-mirror"]')!;
+    const values: Array<{edits: number; at: number}> = [];
+    const input: number[] = [];
+    const localGeometry = mirror.querySelector<HTMLElement>('li[data-object-id="local-0"]')!;
+    const initialGeometry = localGeometry.dataset.geometry;
+    const commits: number[] = [];
+    let count = 0;
+    new MutationObserver(() => {
+      const edits = Array.from(mirror.querySelectorAll<HTMLElement>('li[data-object-id^="remote-"]'))
+        .reduce((total, note) => total + Math.max(0, (note.dataset.objectText?.length ?? 0) - 4), 0);
+      if (edits > count) {
+        count = edits;
+        requestAnimationFrame(() => requestAnimationFrame(() => values.push({edits, at: performance.now()})));
+      }
+    }).observe(mirror, {subtree: true, attributeFilter: ['data-object-text']});
+    new MutationObserver(() => {
+      if (localGeometry.dataset.geometry !== initialGeometry && !commits.length) {
+        requestAnimationFrame(() => requestAnimationFrame(() => { if (!commits.length) commits.push(performance.now()); }));
+      }
+    }).observe(localGeometry, {attributeFilter: ['data-geometry']});
+    document.addEventListener('pointerup', () => input.push(performance.now()), {capture: true});
+    Object.assign(window, { boardProjectionTimes: values, boardPointerUpTimes: input, boardCommitTimes: commits });
+  });
+}
+
+async function selectGroup(page: Page) {
+  const first = await objectPoint(page, 'local-0'), last = await objectPoint(page, 'local-9');
+  await page.mouse.move(first.x - 50, first.y - 50);
+  await page.mouse.down();
+  await page.mouse.move(last.x + 50, last.y + 50, {steps: 12});
+  await page.mouse.up();
+  await expect(page.getByTestId('board-a11y-selection-announcement')).toHaveText('已选择 10 个对象');
+  await settled(page);
+  return first;
+}
+
+test('10 selected sticky notes and 10 authenticated editors under concurrent load', async ({page, browser, request}, info) => {
+  test.setTimeout(20 * 60_000);
+  expect(Number.isInteger(trials) && trials > 0).toBe(true);
+  expect([20, 1000]).toContain(boardObjects);
+  const owner = await boardLogin(page);
+  const identities: SoakIdentity[] = await seedBoardSoakIdentities(peers + 1);
+  const records = [];
+  try {
+    const editors = [];
+    for (const actor of identities.slice(1)) {
+      const response = await request.post(`${apiOrigin()}/auth/login`, {data: {email: actor.email, password: actor.password}});
+      expect(response.ok()).toBe(true);
+      const session = await response.json() as {userId: string; sessionToken: string};
+      expect(session.userId).toBe(actor.userId);
+      editors.push({actor, token: session.sessionToken});
+    }
+    const state = await page.context().storageState();
+    for (let trial = 1; trial <= trials; trial++) for (const scenario of scenarioNames) {
+      const boardId = await createAcceptanceBoard(request, owner, `Collaboration performance ${trial} ${scenario}`);
+      const context = await browser.newContext({baseURL: info.project.use.baseURL, storageState: state, viewport: {width: 1440, height: 900}});
+      const observer = await context.newPage();
+      const connected: Peer[] = [];
+      try {
+        const local = scenario !== 'remote', remote = scenario !== 'drag';
+        const seeded = [
+          ...selectedIds.map((id, i) => object(id, 'sticky', 240 + i % 5 * 125, 235 + Math.floor(i / 5) * 128, id, 80, 80)),
+          ...remoteIds.map((id, i) => object(id, 'sticky', 200 + i * 105, 590, 'seed', 76, 76)),
+          ...Array.from({length: boardObjects - selectedIds.length - remoteIds.length}, (_, i) =>
+            object(`background-${i}`, 'sticky', 1600 + i % 35 * 140, 160 + Math.floor(i / 35) * 120, 'Context', 80, 80)),
+        ];
+        for (let start = 0; start < seeded.length; start += 200) {
+          await operate(request, owner, boardId, createCommands(seeded.slice(start, start + 200)));
+        }
+        if (remote) {
+          for (const [index, {actor, token}] of editors.entries()) {
+            await boardApi(request, owner, 'PUT', `/whiteboards/${boardId}/members`, {userId: actor.userId, role: 'editor'});
+            connected.push(await connectPeer(boardId, token, remoteIds[index]!));
+          }
+        }
+        await installBrowserMeasurements(observer); await installReceiptClock(observer);
+        await openBoard(observer, boardId, seeded.length);
+        const point = local ? await selectGroup(observer) : null;
+        const original = await canonicalRows(observer);
+        await startProjectionClock(observer);
+        await markPhase(observer, 'calibration');
+        await delay(1000);
+        if (point) { await observer.mouse.move(point.x, point.y); await observer.mouse.down(); }
+        await markPhase(observer, scenario);
+        const started = performance.now();
+        const producers = connected.map(async (peer, actor) => {
+          for (const [index, payload] of peer.updates.entries()) {
+            await delay(Math.max(0, started + index * durationMs / editsPerPeer + actor * 2 - performance.now()));
+            const id = (JSON.parse(payload) as {updateId: string}).updateId;
+            peer.pending.set(id, performance.now());
+            peer.socket.send(payload);
+          }
+        });
+        const drag = async () => {
+          if (!point) return 0;
+          let steps = 0;
+          while (performance.now() < started + durationMs) {
+            const progress = Math.min(1, (performance.now() - started) / durationMs);
+            await observer.mouse.move(point.x + 60 * progress, point.y - 80 * progress);
+            steps++;
+            await delay(Math.max(0, started + steps * 1000 / 60 - performance.now()));
+          }
+          await observer.mouse.move(point.x + 60, point.y - 80);
+          return steps;
+        };
+        const [moves] = await Promise.all([drag(), Promise.all(producers), delay(durationMs)]);
+        await markPhase(observer, 'idle');
+        if (point) await observer.mouse.up();
+        const edits = remote ? peers * editsPerPeer : 0;
+        const wantedText = remote ? 'seed' + '0123456789'.repeat(editsPerPeer / 10) : 'seed';
+        await expect.poll(() => connected.flatMap(peer => peer.receipts).length, {timeout: 120_000}).toBe(edits);
+        expect(connected.flatMap(peer => peer.failures)).toEqual([]);
+        const receipts = connected.flatMap(peer => peer.receipts);
+        expect(new Set(receipts.map(receipt => receipt.seq)).size).toBe(edits);
+        expect(connected.every(peer => peer.pending.size === 0 && peer.receipts.length === editsPerPeer)).toBe(true);
+        await expect.poll(async () => (await canonicalRows(observer)).filter(row => remoteIds.includes(row.id)).map(row => row.text),
+          {timeout: 120_000}).toEqual(remoteIds.map(() => wantedText));
+        if (point) await expect.poll(async () => (await canonicalRows(observer)).filter(row => selectedIds.includes(row.id))
+          .every(row => {
+            const before = original.find(value => value.id === row.id)!;
+            return Math.abs(row.geometry.x - before.geometry.x - 60 / point.zoom) < 2 &&
+              Math.abs(row.geometry.y - before.geometry.y + 80 / point.zoom) < 2;
+          })).toBe(true);
+        await settled(observer);
+        const clocks = await observer.evaluate(() => {
+          const w = window as typeof window & {boardReceiptTimes: number[]; boardProjectionTimes: Array<{edits: number; at: number}>; boardPointerUpTimes: number[];
+            boardCommitTimes: number[]};
+          return {receipt: w.boardReceiptTimes, projection: w.boardProjectionTimes, pointerUp: w.boardPointerUpTimes, frames: w.__boardPerformance.frames,
+            commits: w.boardCommitTimes};
+        });
+        if (remote) expect(clocks.projection.at(-1)?.edits).toBe(edits);
+        if (point) {
+          expect(moves).toBeGreaterThanOrEqual(120);
+          expect(clocks.commits).toHaveLength(1);
+          expect(clocks.commits[0]).toBeGreaterThanOrEqual(clocks.pointerUp.at(-1)!);
+          await expectBoardSynced(observer);
+          await observer.getByRole('button', {name: '撤销', exact: true}).click();
+          await expect.poll(async () => (await canonicalRows(observer)).filter(row => selectedIds.includes(row.id)))
+            .toEqual(original.filter(row => selectedIds.includes(row.id)));
+          await expectBoardSynced(observer);
+        }
+        const snapshot = await canonicalBoardSnapshot(request, owner, boardId);
+        expect(snapshot.objects).toHaveLength(seeded.length);
+        const persisted = [...snapshot.objects].sort((a, b) => a.id.localeCompare(b.id)).map(row => ({id: row.id, text: row.text, geometry: row.geometry}));
+        await openBoard(observer, boardId, seeded.length);
+        expect((await canonicalRows(observer)).map(row => ({id: row.id, text: row.text, geometry: row.geometry}))).toEqual(persisted);
+        expect(persisted.filter(row => remoteIds.includes(row.id)).map(row => row.text)).toEqual(remoteIds.map(() => wantedText));
+        const samples = clocks.frames[scenario] ?? [];
+        expect(samples.length).toBeGreaterThan(20);
+        const cadence = summarizeFrameCadence(samples);
+        const remotePresentation = clocks.receipt.length === edits
+          ? clocks.receipt.map((at, index) => clocks.projection.find(item => item.edits > index)!.at - at) : [];
+        const record = {trial, scenario, moves, edits, frameCadence: cadence, samples, remoteFrameCount: clocks.receipt.length,
+          calibration: summarizeFrameCadence(clocks.frames.calibration ?? []), ackP95Ms: percentile95(receipts.map(value => value.ms)),
+          remoteCumulativeReceiptToProjectionPlusTwoFramesP95Ms: remotePresentation.every(value => value >= 0)
+            ? percentile95(remotePresentation) : null,
+          localPointerUpToProjectionPlusTwoFramesMs: point ? clocks.commits[0]! - clocks.pointerUp.at(-1)! : null,
+          converged: true, undoVerified: local, passed60Hz: cadence.p95Ms <= 16.7 && cadence.slowIntervalRate <= .05};
+        records.push(record);
+        console.log(`[board-collaboration-performance] ${scenario} trial=${trial} cadence=${JSON.stringify(cadence)} ackP95=${record.ackP95Ms}`);
+        const report = {browser: browser.version(), platform: platform(), cpu: cpus()[0]?.model, viewport: {width: 1440, height: 900},
+          durationMs, peers, editsPerPeer, boardObjects, records};
+        await writeFile(process.env.BOARD_COLLABORATION_REPORT ?? info.outputPath('collaboration-performance.json'), JSON.stringify(report, null, 2));
+      } finally {
+        for (const peer of connected) peer.socket.close();
+        await context.close();
+        await archiveAcceptanceBoard(request, owner, boardId);
+      }
+    }
+  } finally { await removeBoardSoakIdentities(identities); }
+  if (process.env.BOARD_COLLABORATION_ENFORCE_60HZ === '1') expect(records.every(record => record.passed60Hz)).toBe(true);
+});

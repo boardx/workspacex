@@ -129,8 +129,11 @@ export function canonicalSceneBounds(geometry: WhiteboardGeometry): { left: numb
 
 /** Resolve once in caller order. Selection may span containers, but arrange operations may not. */
 export function resolveSelection(objects: readonly WhiteboardObject[], objectIds: readonly string[]): SelectionResolution {
+  return selectionFromIndex(new Map(objects.map(value => [value.id, value])), objectIds);
+}
+
+function selectionFromIndex(byId: ReadonlyMap<string, WhiteboardObject>, objectIds: readonly string[]): SelectionResolution {
   if (objectIds.length === 0 || new Set(objectIds).size !== objectIds.length) throw new Error('SELECTION_INVALID');
-  const byId = new Map(objects.map(value => [value.id, value]));
   const selected = objectIds.map(id => {
     const value = byId.get(id);
     if (!value) throw new Error('OBJECT_NOT_FOUND');
@@ -249,14 +252,31 @@ function placementMap(selection: SelectionResolution, input: WhiteboardLayoutCom
   return result;
 }
 
-function descendants(current: Snapshot, roots: readonly WhiteboardObject[]): WhiteboardObject[] {
-  const selected = new Set(roots.map(value => value.id));
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (const value of current.objects) if (value.parentId && selected.has(value.parentId) && !selected.has(value.id)) { selected.add(value.id); changed = true; }
+function indexLayoutChildren(objects: readonly WhiteboardObject[]) {
+  const children = new Map<string, WhiteboardObject[]>();
+  const order = new Map<string, number>();
+  objects.forEach((object, index) => {
+    order.set(object.id, index);
+    if (object.parentId) {
+      const siblings = children.get(object.parentId) ?? [];
+      siblings.push(object);
+      children.set(object.parentId, siblings);
+    }
+  });
+  return { children, order };
+}
+
+function layoutDescendants(root: WhiteboardObject, index: ReturnType<typeof indexLayoutChildren>): WhiteboardObject[] {
+  const result = [root];
+  const seen = new Set([root.id]);
+  for (let cursor = 0; cursor < result.length; cursor++) {
+    for (const child of index.children.get(result[cursor]!.id) ?? []) {
+      if (seen.has(child.id)) continue;
+      seen.add(child.id);
+      result.push(child);
+    }
   }
-  return current.objects.filter(value => selected.has(value.id));
+  return result.sort((a, b) => index.order.get(a.id)! - index.order.get(b.id)!);
 }
 
 function verifyNoNestedSelection(current: Snapshot, selection: SelectionResolution): void {
@@ -294,15 +314,17 @@ function within(child: WhiteboardGeometry, parent: WhiteboardGeometry): boolean 
 
 function build(current: Snapshot, input: WhiteboardLayoutCommand, allowNoChange = false) {
   const command = WhiteboardLayoutCommand.parse(input);
-  const selection = resolveSelection(current.objects, command.objectIds);
+  const selection = selectionFromIndex(current.byId, command.objectIds);
   if (selection.parentBoundary === 'mixed-parent') throw new Error('SELECTION_PARENT_BOUNDARY');
   verifyNoNestedSelection(current, selection);
   const placements = placementMap(selection, command);
+  const containsChildren = (item: WhiteboardObject) => item.kind === 'frame' || item.kind === 'group';
+  const children = selection.objects.some(containsChildren) ? indexLayoutChildren(current.objects) : null;
   const commands: { type: 'geometry'; id: string; geometry: WhiteboardGeometry }[] = [];
   for (const item of selection.objects) {
     const next = placements.get(item.id)!;
     const dx = next.x - item.geometry.x, dy = next.y - item.geometry.y;
-    const moved = ['frame', 'group'].includes(item.kind) ? descendants(current, [item]) : [item];
+    const moved = children && containsChildren(item) ? layoutDescendants(item, children) : [item];
     for (const descendant of moved) {
       if (descendant.locked) throw new Error('OBJECT_LOCKED');
       const geometry = descendant.id === item.id ? next : { ...descendant.geometry, x: descendant.geometry.x + dx, y: descendant.geometry.y + dy };
@@ -397,12 +419,12 @@ export class SelectionLayoutCommandPort {
     if (mutationIds(current, built).some(id => !expected.has(id))) throw new Error('LAYOUT_CONFLICT');
     const accepted = this.commandPort.dispatch({ boardId: input.boardId, clientId: input.clientId, gestureId: input.gestureId, commands: built.commands });
     const updated = snapshot(this.doc);
-    const selected = new Set(built.selection.objectIds);
+    const selectedOrder = new Map(built.selection.objectIds.map((id, index) => [id, index]));
+    const unselectedOrder = selectedOrder.size;
     const changed = current.objects.filter(value => {
       const next = updated.byId.get(value.id);
       return next && !sameGeometry(value.geometry, next.geometry);
-    }).sort((a, b) => Number(selected.has(b.id)) - Number(selected.has(a.id))
-      || built.selection.objectIds.indexOf(a.id) - built.selection.objectIds.indexOf(b.id)
+    }).sort((a, b) => (selectedOrder.get(a.id) ?? unselectedOrder) - (selectedOrder.get(b.id) ?? unselectedOrder)
       || a.id.localeCompare(b.id));
     const event: ObjectsArrangedEvent = {
       type: 'ObjectsArranged', operationId: accepted.operationId, layoutKind: input.command.kind,
@@ -437,11 +459,28 @@ export class SelectionLayoutCommandPort {
 }
 
 type Anchor = { value: number; anchor: 'start' | 'center' | 'end' };
-function anchors(geometry: WhiteboardGeometry, axis: 'x' | 'y'): Anchor[] {
-  const bounds = canonicalSceneBounds(geometry);
-  const start = axis === 'x' ? bounds.left : bounds.top;
-  const size = axis === 'x' ? bounds.width : bounds.height;
+type Bounds = ReturnType<typeof canonicalSceneBounds>;
+type BoundedTarget = { id: string; bounds: Bounds };
+const axes = {
+  x: { start: 'left', end: 'right', size: 'width' },
+  y: { start: 'top', end: 'bottom', size: 'height' },
+} as const;
+function anchors(start: number, size: number): Anchor[] {
   return [{ value: start, anchor: 'start' }, { value: start + size / 2, anchor: 'center' }, { value: start + size, anchor: 'end' }];
+}
+
+function nearestSpacingTargets(targets: readonly BoundedTarget[], axis: keyof typeof axes, start: number, end: number) {
+  const keys = axes[axis];
+  let before: BoundedTarget | undefined;
+  let after: BoundedTarget | undefined;
+  for (const target of targets) {
+    const targetStart = target.bounds[keys.start], targetEnd = target.bounds[keys.end];
+    if (targetEnd <= start && (!before || targetEnd > before.bounds[keys.end]
+      || targetEnd === before.bounds[keys.end] && target.id.localeCompare(before.id) < 0)) before = target;
+    if (targetStart >= end && (!after || targetStart < after.bounds[keys.start]
+      || targetStart === after.bounds[keys.start] && target.id.localeCompare(after.id) < 0)) after = target;
+  }
+  return { before, after };
 }
 
 /** Pure guide model: no Fabric/Yjs dependency and deterministic tie-breaking. */
@@ -452,43 +491,31 @@ export function calculateSnapGuides(
 ): SnapResult {
   if (!Number.isFinite(threshold) || threshold < 0 || threshold > 100) throw new Error('SNAP_THRESHOLD_INVALID');
   WhiteboardGeometrySchema.parse(moving);
-  for (const target of targets) WhiteboardGeometrySchema.parse(target.geometry);
-  const visible = targets.filter(value => !value.hidden).sort((a, b) => a.id.localeCompare(b.id));
+  const visible: BoundedTarget[] = [];
+  for (const target of targets) {
+    WhiteboardGeometrySchema.parse(target.geometry);
+    if (!target.hidden) visible.push({ id: target.id, bounds: canonicalSceneBounds(target.geometry) });
+  }
+  const movingBounds = canonicalSceneBounds(moving);
   const guides: SnapGuide[] = [];
   const delta = { x: 0, y: 0 };
   for (const axis of ['x', 'y'] as const) {
+    const { start: startKey, end: endKey, size: sizeKey } = axes[axis];
+    const start = movingBounds[startKey], size = movingBounds[sizeKey];
+    const movingAnchors = anchors(start, size);
     let winner: { distance: number; signed: number; guide: SnapGuide } | null = null;
-    for (const source of anchors(moving, axis)) for (const target of visible) for (const candidate of anchors(target.geometry, axis)) {
-      const signed = candidate.value - source.value, distance = Math.abs(signed);
-      const guide: SnapGuide = { axis, position: candidate.value, movingAnchor: source.anchor, targetAnchor: candidate.anchor, targetId: target.id };
-      if (distance <= threshold && (!winner || distance < winner.distance
-        || (distance === winner.distance && JSON.stringify(guide) < JSON.stringify(winner.guide)))) winner = { distance, signed, guide };
+    for (const target of visible) {
+      const targetAnchors = anchors(target.bounds[startKey], target.bounds[sizeKey]);
+      for (const source of movingAnchors) for (const candidate of targetAnchors) {
+        const signed = candidate.value - source.value, distance = Math.abs(signed);
+        if (distance > threshold || winner && distance > winner.distance) continue;
+        const guide: SnapGuide = { axis, position: candidate.value, movingAnchor: source.anchor, targetAnchor: candidate.anchor, targetId: target.id };
+        if (!winner || distance < winner.distance || JSON.stringify(guide) < JSON.stringify(winner.guide)) winner = { distance, signed, guide };
+      }
     }
-    const movingBounds = canonicalSceneBounds(moving);
-    const start = axis === 'x' ? movingBounds.left : movingBounds.top;
-    const size = axis === 'x' ? movingBounds.width : movingBounds.height;
-    const before = visible.filter(value => {
-      const bounds = canonicalSceneBounds(value.geometry);
-      const end = axis === 'x' ? bounds.right : bounds.bottom;
-      return end <= start;
-    }).sort((a, b) => {
-      const aBounds = canonicalSceneBounds(a.geometry), bBounds = canonicalSceneBounds(b.geometry);
-      const aEnd = axis === 'x' ? aBounds.right : aBounds.bottom;
-      const bEnd = axis === 'x' ? bBounds.right : bBounds.bottom;
-      return bEnd - aEnd || a.id.localeCompare(b.id);
-    })[0];
-    const after = visible.filter(value => {
-      const bounds = canonicalSceneBounds(value.geometry);
-      return (axis === 'x' ? bounds.left : bounds.top) >= start + size;
-    }).sort((a, b) => {
-      const aBounds = canonicalSceneBounds(a.geometry), bBounds = canonicalSceneBounds(b.geometry);
-      return (axis === 'x' ? aBounds.left - bBounds.left : aBounds.top - bBounds.top) || a.id.localeCompare(b.id);
-    })[0];
+    const { before, after } = nearestSpacingTargets(visible, axis, start, start + size);
     if (before && after) {
-      const beforeBounds = canonicalSceneBounds(before.geometry), afterBounds = canonicalSceneBounds(after.geometry);
-      const beforeEnd = axis === 'x' ? beforeBounds.right : beforeBounds.bottom;
-      const afterStart = axis === 'x' ? afterBounds.left : afterBounds.top;
-      const signed = (beforeEnd + afterStart - size) / 2 - start;
+      const signed = (before.bounds[endKey] + after.bounds[startKey] - size) / 2 - start;
       if (Math.abs(signed) <= threshold && (!winner || Math.abs(signed) < winner.distance)) {
         winner = null;
         delta[axis] = signed;
@@ -498,33 +525,20 @@ export function calculateSnapGuides(
   }
   const geometry = { ...moving, x: moving.x + delta.x, y: moving.y + delta.y };
   const measurements: SnapMeasurement[] = [];
-  const geometryBounds = canonicalSceneBounds(geometry);
-  const left = visible.filter(value => canonicalSceneBounds(value.geometry).right <= geometryBounds.left)
-    .sort((a, b) => canonicalSceneBounds(b.geometry).right - canonicalSceneBounds(a.geometry).right)[0];
-  const right = visible.filter(value => canonicalSceneBounds(value.geometry).left >= geometryBounds.right)
-    .sort((a, b) => canonicalSceneBounds(a.geometry).left - canonicalSceneBounds(b.geometry).left)[0];
-  if (left && right) {
-    const leftBounds = canonicalSceneBounds(left.geometry), rightBounds = canonicalSceneBounds(right.geometry);
-    const a = geometryBounds.left - leftBounds.right, b = rightBounds.left - geometryBounds.right;
-    if (Math.abs(a - b) <= threshold) {
-      measurements.push(
-        { axis: 'x', size: a, from: leftBounds.right, to: geometryBounds.left, relatedObjectIds: [left.id, right.id], equalSpacing: true },
-        { axis: 'x', size: b, from: geometryBounds.right, to: rightBounds.left, relatedObjectIds: [left.id, right.id], equalSpacing: true },
-      );
-    }
-  }
-  const above = visible.filter(value => canonicalSceneBounds(value.geometry).bottom <= geometryBounds.top)
-    .sort((a, b) => canonicalSceneBounds(b.geometry).bottom - canonicalSceneBounds(a.geometry).bottom)[0];
-  const below = visible.filter(value => canonicalSceneBounds(value.geometry).top >= geometryBounds.bottom)
-    .sort((a, b) => canonicalSceneBounds(a.geometry).top - canonicalSceneBounds(b.geometry).top)[0];
-  if (above && below) {
-    const aboveBounds = canonicalSceneBounds(above.geometry), belowBounds = canonicalSceneBounds(below.geometry);
-    const a = geometryBounds.top - aboveBounds.bottom, b = belowBounds.top - geometryBounds.bottom;
-    if (Math.abs(a - b) <= threshold) {
-      measurements.push(
-        { axis: 'y', size: a, from: aboveBounds.bottom, to: geometryBounds.top, relatedObjectIds: [above.id, below.id], equalSpacing: true },
-        { axis: 'y', size: b, from: geometryBounds.bottom, to: belowBounds.top, relatedObjectIds: [above.id, below.id], equalSpacing: true },
-      );
+  const movedBounds = canonicalSceneBounds(geometry);
+  for (const axis of ['x', 'y'] as const) {
+    const { start: startKey, end: endKey } = axes[axis];
+    const start = movedBounds[startKey], end = movedBounds[endKey];
+    const { before, after } = nearestSpacingTargets(visible, axis, start, end);
+    if (before && after) {
+      const beforeEnd = before.bounds[endKey], afterStart = after.bounds[startKey];
+      const a = start - beforeEnd, b = afterStart - end;
+      if (Math.abs(a - b) <= threshold) {
+        measurements.push(
+          { axis, size: a, from: beforeEnd, to: start, relatedObjectIds: [before.id, after.id], equalSpacing: true },
+          { axis, size: b, from: end, to: afterStart, relatedObjectIds: [before.id, after.id], equalSpacing: true },
+        );
+      }
     }
   }
   return { geometry, delta, guides, measurements };

@@ -13,13 +13,40 @@ export function useWhiteboardDocument(doc: Y.Doc, readOnly: boolean) {
   const undo = useRef<WhiteboardUndo | null>(null);
   const port = useRef<BoardCommandPort | null>(null);
   useEffect(() => {
-    const update = () => {
+    let pendingFrame: number | null = null;
+    const publish = () => {
       if (snapshot.current?.doc !== doc) return;
       snapshot.current = { doc, objects: readObjects(doc) };
       render();
     };
+    const flush = () => {
+      if (pendingFrame !== null) cancelAnimationFrame(pendingFrame);
+      pendingFrame = null;
+      publish();
+    };
+    const update = (_bytes: Uint8Array, _origin: unknown, _doc: Y.Doc, transaction: Y.Transaction) => {
+      // The document and transport have already applied this transaction.
+      // Only the display snapshot can wait. Local commands keep immediate
+      // feedback and also pick up any remote changes pending for this frame.
+      if (transaction.local || document.visibilityState === 'hidden') {
+        flush();
+      } else if (pendingFrame === null) {
+        pendingFrame = requestAnimationFrame(() => {
+          pendingFrame = null;
+          publish();
+        });
+      }
+    };
+    const visibilityChanged = () => {
+      if (document.visibilityState === 'hidden' && pendingFrame !== null) flush();
+    };
     doc.on('update', update);
-    return () => { doc.off('update', update); };
+    document.addEventListener('visibilitychange', visibilityChanged);
+    return () => {
+      doc.off('update', update);
+      document.removeEventListener('visibilitychange', visibilityChanged);
+      if (pendingFrame !== null) cancelAnimationFrame(pendingFrame);
+    };
   }, [doc]);
   useEffect(() => {
     const local = new WhiteboardUndo(doc);

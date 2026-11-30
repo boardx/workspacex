@@ -6,7 +6,7 @@ import {expect, test, type CDPSession, type Page} from '@playwright/test';
 import {archiveAcceptanceBoard, boardApi, boardLogin, canonicalRows, createAcceptanceBoard, objectPoint, openBoard, settled} from './board-acceptance-support';
 import {browserNow, canonicalSnapshot, installBrowserMeasurements, markPhase, monotonicNow, observeBoardTransport, provisionDataset, recordFeedbackSince} from './board-performance-support';
 import {observeRuntimeChunks, runtimeSourceIdentity, sha256, verifyRuntimeIdentity} from './board-runtime-evidence';
-import {boardPerformancePolicy, validateBoardPerformanceArtifact} from '../scripts/board-performance-policy.mjs';
+import {boardPerformancePolicy, summarizeFrameCadence, validateBoardPerformanceArtifact} from '../scripts/board-performance-policy.mjs';
 import {scrubSecrets} from './support/real-model-evidence';
 
 const root = resolve(__dirname, '../../..');
@@ -223,11 +223,16 @@ for (const count of [1000, 5000, 10000]) test(`fabric ${count / 1000}k performan
     const report = {version: 1, objectCount: count, apiObjectCount: dataset.snapshot.objects.length, datasetHash: dataset.datasetHash,
       kindCounts: dataset.kindCounts, runtimeIdentity, samples, retainedHeapBytes: samples.heapBytes.at(-1), longTasks: browserMeasurements.longTasks,
       transport, peerConverged: true, reloadConverged: true, durableImagesVerified: true, trace, loadTraces,
+      frameCadence: {
+        pan: summarizeFrameCadence(samples.panFrameMs), zoom: summarizeFrameCadence(samples.zoomFrameMs),
+        drag: summarizeFrameCadence(samples.dragFrameMs),
+      },
       environment: {platform: platform(), cpu: cpus()[0]?.model, logicalCpus: cpus().length, totalMemoryBytes: totalmem(), browser: 'chromium',
         viewport: {width: 1440, height: 900}, coldNetwork: {megabitsPerSecond: 50, rttMs: 100}},
       measurementDefinitions: {dragFeedbackMs: 'immediately before pointerup dispatch -> canonical DOM mutation -> two animation frames (upper bound)',
         textFeedbackMs: 'immediately before fill dispatch -> canonical DOM mutation -> two animation frames (upper bound)', renderedVisible: 'projected scene bounds intersecting viewport; not proof of culling',
-        heapBytes: 'CDP JSHeapUsedSize samples; sampled peak, not continuous heap maximum', reconnectMs: 'two-client offline catch-up; not the 60s/100-edit reliability soak'},
+        heapBytes: 'CDP JSHeapUsedSize samples; sampled peak, not continuous heap maximum', reconnectMs: 'two-client offline catch-up; not the 60s/100-edit reliability soak',
+        frameCadence: 'rAF intervals during gesture; slow intervals exceed 1.5 times the 60Hz period; not compositor presented-frame counts'},
       policy};
     const validation = validateBoardPerformanceArtifact(report, policy, sha, count);
     const reportPath = test.info().outputPath(`performance-${count}.json`); await writeFile(reportPath, JSON.stringify({...report, validation}, null, 2));

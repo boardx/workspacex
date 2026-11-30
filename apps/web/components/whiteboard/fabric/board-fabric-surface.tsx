@@ -925,6 +925,7 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
     let drawing: { tool: DrawingTool; appearance: BoardDrawingToolStyle; points: Array<{ x: number; y: number; pressure: number }> } | null = null;
     let drawingPreview: TaggedFabricObject[] = [];
     let drawingPreviewSegments = 0;
+    let drawingPreviewFrame: number | null = null;
     const erasedPreviewIds = new Set<string>();
     const exposeDrawingPreviewCount = () => { host.dataset.drawingPreviewSegments = String(drawingPreviewSegments); };
     const clearDrawingPreview = () => {
@@ -970,7 +971,26 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
       canvas.requestRenderAll();
     };
     refreshEraserPreviewRef.current = refreshEraserPreview;
+    const paintDrawingPreview = () => {
+      drawingPreviewFrame = null;
+      if (!drawing || drawing.tool === "eraser") return;
+      const style = drawing.appearance;
+      const preview = new Path(drawingStrokePath(drawing.points, style.width), {
+        fill: style.color, stroke: undefined, strokeWidth: 0, opacity: style.opacity, fillRule: "nonzero", selectable: false, evented: false,
+      }) as TaggedFabricObject;
+      preview.data = { drawingPreview: true };
+      for (const previous of drawingPreview) canvas.remove(previous);
+      drawingPreview = [preview];
+      drawingPreviewSegments = drawing.points.length - 1;
+      canvas.add(preview);
+      exposeDrawingPreviewCount();
+      // Already inside the display frame. Render now so the deferred rebuild
+      // does not delay visible ink by a second requestAnimationFrame.
+      canvas.renderAll();
+    };
     const cancelDrawing = () => {
+      if (drawingPreviewFrame !== null) cancelAnimationFrame(drawingPreviewFrame);
+      drawingPreviewFrame = null;
       drawing = null;
       clearDrawingPreview();
     };
@@ -1204,17 +1224,9 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
         const next = { x: pointer.x, y: pointer.y, pressure: pressureOf(input) };
         drawing.points.push(next);
         if (drawing.tool === "eraser") { refreshEraserPreview(); return; }
-        const style = drawing.appearance;
-        const segment = new Path(drawingStrokePath(drawing.points, style.width), {
-          fill: style.color, stroke: undefined, strokeWidth: 0, opacity: style.opacity, fillRule: "nonzero", selectable: false, evented: false,
-        }) as TaggedFabricObject;
-        segment.data = { drawingPreview: true };
-        for (const previous of drawingPreview) canvas.remove(previous);
-        drawingPreview = [segment];
-        drawingPreviewSegments = drawing.points.length - 1;
-        canvas.add(segment);
-        exposeDrawingPreviewCount();
-        canvas.requestRenderAll();
+        // Keep every canonical sample and rebuild the disposable preview once
+        // at the display cadence, rather than parsing a path for every input.
+        if (drawingPreviewFrame === null) drawingPreviewFrame = requestAnimationFrame(paintDrawingPreview);
         return;
       }
       if (!panning) return;
@@ -1258,8 +1270,8 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
       }
       duplicateGesture = null;
       if (drawing) {
-        const completed = drawing; drawing = null;
-        clearDrawingPreview();
+        const completed = drawing;
+        cancelDrawing();
         if (completed.points.length > 1) callbacksRef.current.onDrawingComplete?.({ tool: completed.tool, appearance: completed.appearance, points: completed.points, ...(completed.tool === "eraser" ? { targetObjectIds: drawingEraserTargets(canonicalRef.current.values(), completed.points, completed.appearance.width) } : {}) });
         return;
       }
@@ -1302,6 +1314,7 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
     canvas.on("mouse:out", () => callbacksRef.current.onObjectHoverChange?.(null));
     return () => {
       disposed = true;
+      if (drawingPreviewFrame !== null) cancelAnimationFrame(drawingPreviewFrame);
       edgePan.dispose(); edgeEvent = null;
       for (const type of ["mousedown", "mousemove", "mouseup"] as const) inputDocument.removeEventListener(type, auxiliaryMouse, true);
       inputDocument.removeEventListener("contextmenu", preventAuxiliaryMenu);
@@ -1523,9 +1536,12 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
     const canvas = canvasRef.current;
     if (!canvas) return;
     const zoom = clampBoardZoom(viewport.zoom);
-    for (const [id, projected] of registryRef.current) {
+    // Fabric only paints handles for the active selection. A different object
+    // is refreshed as soon as it enters the controlled selection.
+    for (const id of selectedObjectIds) {
+      const projected = registryRef.current.get(id);
       const object = canonicalRef.current.get(id);
-      if (object) projected.set({ hasControls: object.kind !== "connector" && boardObjectControlsVisible({ width: projected.width * Math.abs(projected.scaleX), height: projected.height * Math.abs(projected.scaleY) }, zoom) });
+      if (projected && object) projected.set({ hasControls: object.kind !== "connector" && boardObjectControlsVisible({ width: projected.width * Math.abs(projected.scaleX), height: projected.height * Math.abs(projected.scaleY) }, zoom) });
     }
     const active = canvas.getActiveObject();
     if (active instanceof ActiveSelection) {
@@ -1575,13 +1591,15 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
   }, [viewport.fitRequest,viewport.fitMode,fitInsets,surfaceSize.width,surfaceSize.height]);
 
   const selectFromOutline = React.useCallback((objectId: string) => onSelectionChange([objectId], "outline"), [onSelectionChange]);
+  const selectedIds = new Set(selectedObjectIds);
+  const selectedControlsVisible = objects.some(object => selectedIds.has(object.id) && object.kind !== "connector" && boardObjectControlsVisible(object.geometry, clampBoardZoom(viewport.zoom)));
   return (
     <div ref={hostRef} tabIndex={0} onPointerDownCapture={(event) => {
       // Fabric's upper canvas is generated imperatively and is not focusable.
       // Keep keyboard shortcuts within this board after a real canvas gesture.
       if (event.target instanceof HTMLCanvasElement) event.currentTarget.focus({ preventScroll: true });
     }} className={className ?? "relative h-full w-full overflow-hidden bg-background"} style={boardDotGridStyle(viewport)} data-testid="board-fabric-surface"
-      data-object-controls-visible={objects.filter(object => selectedObjectIds.includes(object.id) && object.kind !== "connector" && boardObjectControlsVisible(object.geometry, clampBoardZoom(viewport.zoom))).length > 0 ? "true" : "false"}
+      data-object-controls-visible={selectedControlsVisible ? "true" : "false"}
       data-viewport-zoom={clampBoardZoom(viewport.zoom)} data-viewport-pan-x={viewport.panX} data-viewport-pan-y={viewport.panY}
       data-selection-scene={selectionScene ? JSON.stringify(selectionScene) : undefined}
       data-object-scenes={JSON.stringify(objectScenes)}

@@ -9,6 +9,13 @@ describe("drawing-only eraser hit testing", () => {
   it("does not hit empty space inside a drawing bounding box or any non-drawing", () => {
     expect(drawingEraserTargets([ink, { ...ink, id: "sticky", kind: "sticky" }], [{ x: 10, y: 210 }, { x: 15, y: 215 }], 2)).toEqual([]);
   });
+  it("includes thick ink beyond the geometry even when a narrow eraser only touches the outer edge", () => {
+    const thick: BoardFabricObject = { ...ink, geometry: {x:0,y:0,width:200,height:1,rotation:0},
+      boardContent: {version:1,type:"drawing",strokes:[{id:"line",tool:"pen",color:"#18181B",width:20,opacity:.5,
+        points:[{x:0,y:0,pressure:1},{x:100,y:0,pressure:1}]}]} };
+    expect(drawingEraserTargets([thick], [{x:80,y:21},{x:120,y:21}], 2)).toEqual(["ink"]);
+    expect(drawingEraserTargets([thick], [{x:80,y:22},{x:120,y:22}], 2)).toEqual([]);
+  });
   it("never targets locked ink or old eraser strokes", () => {
     expect(drawingEraserTargets([{ ...ink, locked: true }], [{ x: 40, y: 295 }, { x: 60, y: 305 }], 2)).toEqual([]);
     const erased: BoardFabricObject = { ...ink, boardContent: { version: 1, type: "drawing", strokes: [{ id: "mask", tool: "eraser", color: "#fff", width: 24, opacity: 1, points: [{ x: 0, y: 0, pressure: 1 }, { x: 100, y: 100, pressure: 1 }] }] } };

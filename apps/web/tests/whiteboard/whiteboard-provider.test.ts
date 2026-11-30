@@ -460,14 +460,62 @@ it('permission rejection stops retry and clears visible document', () => {
   expect(state?.phase).toBe('blocked'); expect(doc.getMap('objects').size).toBe(0);
   vi.advanceTimersByTime(60000); expect(Socket.sockets).toHaveLength(1); provider.close(); doc.destroy();
 });
-it('throttles awareness and sends the latest world cursor without client identity', () => {
-  const doc=createWhiteboardDocument(),server=createWhiteboardDocument();
-  const provider=new WhiteboardProvider(doc,'board-1',()=>{}),socket=Socket.sockets[0]!;
-  socket.message({type:'sync',epoch:1,seq:0,update:bytesToBase64(Y.encodeStateAsUpdate(server)),role:'editor',archived:false});
-  provider.awareness({x:10,y:20},['a']); provider.awareness({x:30,y:40},['b']);
-  expect(socket.sent).toHaveLength(0);vi.advanceTimersByTime(50);
-  expect(JSON.parse(socket.sent[0]!)).toEqual({type:'awareness',pointer:null,cursor:{x:30,y:40},selected:['b'],editingObjectId:null,viewport:null,presenting:false,followingActorId:null});
-  provider.close();doc.destroy();server.destroy();
+it('sends the idle cursor immediately and coalesces the rate-limited trailing cursor', () => {
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => Date.now());
+  const doc = createWhiteboardDocument(), server = createWhiteboardDocument();
+  const provider = new WhiteboardProvider(doc, 'board-1', () => {}), socket = Socket.sockets[0]!;
+  try {
+    sync(socket, server);
+    provider.awareness({ x: 10, y: 20 }, ['a']);
+    provider.awareness({ x: 20, y: 30 }, ['b']);
+    provider.awareness({ x: 30, y: 40 }, ['c']);
+    expect(JSON.parse(socket.sent[0]!)).toMatchObject({ type: 'awareness', cursor: { x: 10, y: 20 } });
+    vi.advanceTimersByTime(49);
+    expect(socket.sent).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(JSON.parse(socket.sent[1]!)).toEqual({
+      type: 'awareness', pointer: null, cursor: { x: 30, y: 40 }, selected: ['c'], editingObjectId: null,
+      viewport: null, presenting: false, followingActorId: null,
+    });
+  } finally { clock.mockRestore(); provider.close(); doc.destroy(); server.destroy(); }
+});
+
+it('deduplicates only the previously validated presence frame on the current socket', () => {
+  const doc = createWhiteboardDocument(), server = createWhiteboardDocument();
+  const observe = vi.fn();
+  const provider = new WhiteboardProvider(doc, 'board-1', observe), first = Socket.sockets[0]!;
+  sync(first, server);
+  observe.mockClear();
+  const peers = [{
+    actorId: 'peer-1', displayName: 'Peer', principalKind: 'user', avatarUrl: null, contributorColor: '#2563EB',
+    cursor: { x: 10, y: 20 }, selected: [], editingObjectId: null, pointer: null, viewport: null,
+    presenting: false, followingActorId: null, expiresAt: '2099-01-01T00:00:00.000Z',
+  }];
+  first.message({ type: 'presence', peers });
+  first.message({ type: 'presence', peers });
+  expect(observe).toHaveBeenCalledTimes(1);
+  first.message({ type: 'presence', peers: [] });
+  first.message({ type: 'presence', peers });
+  expect(observe).toHaveBeenCalledTimes(3);
+  expect(observe.mock.lastCall?.[0]).toMatchObject({ peers });
+  provider.close(); doc.destroy(); server.destroy();
+});
+
+it('discards the unsent cursor from a disconnected socket before a fresh handshake', () => {
+  const doc = createWhiteboardDocument(), server = createWhiteboardDocument();
+  const provider = new WhiteboardProvider(doc, 'board-1', () => {}), first = Socket.sockets[0]!;
+  sync(first, server);
+  provider.awareness({ x: 10, y: 20 }, []);
+  provider.awareness({ x: 30, y: 40 }, []);
+  first.onclose?.({ code: 1006 });
+  vi.advanceTimersByTime(500);
+  const second = Socket.sockets[1]!;
+  sync(second, server);
+  vi.advanceTimersByTime(100);
+  expect(messages(second).filter(message => message.type === 'awareness')).toEqual([]);
+  provider.awareness({ x: 50, y: 60 }, []);
+  expect(messages(second).filter(message => message.type === 'awareness')).toHaveLength(1);
+  provider.close(); doc.destroy(); server.destroy();
 });
 
 it('reports duplicate ACKs, blocks unknown ACK conflicts, and never removes another pending update', () => {

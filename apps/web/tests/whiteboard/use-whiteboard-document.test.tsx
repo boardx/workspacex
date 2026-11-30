@@ -2,6 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { createWhiteboardDocument, executeCommands, readObjects } from "@repo/whiteboard-core";
 import { useWhiteboardDocument } from "@/components/whiteboard/use-whiteboard-document";
+import * as Y from "yjs";
 
 vi.mock("@repo/whiteboard-core", async (importOriginal) => {
   const original = await importOriginal<typeof import("@repo/whiteboard-core")>();
@@ -76,4 +77,47 @@ it("decodes a replacement document without retaining the previous board", () => 
   view.unmount();
   first.destroy();
   second.destroy();
+});
+
+it("applies remote edits immediately and decodes only the latest display snapshot per frame", async () => {
+  const doc = createWhiteboardDocument();
+  const peer = createWhiteboardDocument();
+  const view = renderHook(() => useWhiteboardDocument(doc, false));
+  const create = (target: Y.Doc, id: string) => executeCommands(target, [{
+    type: "create",
+    object: { id, kind: "sticky", schemaVersion: 1, geometry: { x: 0, y: 0, width: 100, height: 100, rotation: 0 },
+      text: id, style: {}, parentId: null, orderKey: "" },
+  }], "test");
+  const remote = (id: string) => {
+    const previous = Y.encodeStateVector(peer);
+    create(peer, id);
+    Y.applyUpdate(doc, Y.encodeStateAsUpdate(peer, previous), "remote");
+  };
+  const waitForFrame = () => act(async () => { await new Promise(requestAnimationFrame); });
+
+  act(() => {
+    remote("a");
+    remote("b");
+    expect(doc.getMap("objects").size).toBe(2);
+  });
+  expect(view.result.current.objects).toHaveLength(0);
+  expect(readObjects).toHaveBeenCalledTimes(1);
+  await waitForFrame();
+  expect(view.result.current.objects.map(({id}) => id)).toEqual(["a", "b"]);
+  expect(readObjects).toHaveBeenCalledTimes(2);
+
+  act(() => {
+    remote("c");
+    create(doc, "local");
+  });
+  expect(view.result.current.objects.map(({id}) => id)).toEqual(["a", "b", "c", "local"]);
+  await waitForFrame();
+  expect(readObjects).toHaveBeenCalledTimes(3);
+
+  act(() => remote("d"));
+  view.unmount();
+  await waitForFrame();
+  expect(readObjects).toHaveBeenCalledTimes(3);
+  doc.destroy();
+  peer.destroy();
 });
