@@ -23,3 +23,27 @@ export const PilotCountermetricOutput = z.object({
   meetsStandardizeIf: z.union([z.literal(false), z.literal("cannot-assess")]),
   humanDecisionRequired: z.literal(true),
 }).strict();
+
+const locator = z.object({
+  versionId: z.string().regex(/^[A-Za-z0-9_-]{1,160}$/),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+}).strict();
+const scopeKey = z.string().min(1).max(160);
+const coordinates = {
+  processKey: scopeKey, planInstanceRef: scopeKey, pilotId: key, baselineWindow: key, pilotWindow: key,
+};
+export const PilotCountermetricFile = z.object({
+  kind: z.literal("s156-paired-observations-v1"), syntheticOnly: z.literal(true),
+  ...coordinates, role: z.enum(["primary", "counter"]),
+  ...series.omit({ sourceRef: true }).shape,
+}).strict();
+export const PilotCountermetricSourceRequest = z.object({
+  compatibility: z.literal("S156-project-paired-pilot-v1"),
+  projectId: scopeKey, ...coordinates, primary: locator, counter: locator.nullable(),
+}).strict();
+
+const boundLocator = locator.extend({ artifactId: scopeKey });
+export const BoundPilotCountermetricInput = z.object({
+  input: PilotCountermetricInput,
+  binding: z.object({ projectId: scopeKey, ...coordinates, primary: boundLocator, counter: boundLocator.nullable() }).strict(),
+}).strict();

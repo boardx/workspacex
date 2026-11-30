@@ -1,3 +1,6 @@
+import { preparePilotCountermetricTrial } from "../../src/application/skill/prepare-pilot-countermetric-trial";
+import { computeContentHash, versionContentHash } from "../../src/domain/artifact/content-hash";
+import { toOrgId } from "../../src/domain/org-id";
 import { deepStrictEqual, equal, ok, throws } from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
@@ -66,4 +69,57 @@ test("compiles immutable strict package schemas and refuses approval fields", as
   equal(checkInput({ ...base, approved: true }), false);
   const checkOutput = newWorkSkillSchemaValidator().compile(work.outputSchema);
   equal(checkOutput(await run(base)), true);
+});
+
+function frozenFixture() {
+  const actor = { orgId: toOrgId("synthetic"), userId: "member", projectId: "project" };
+  const coordinates = { processKey: "intake", planInstanceRef: "frozen-plan", pilotId: "pilot",
+    baselineWindow: "before", pilotWindow: "after" };
+  function source(role: "primary" | "counter", fields = {}) {
+    const metric = role === "primary" ? base.primary : base.counter;
+    const { direction, baseline, observed } = metric;
+    const bytes = Buffer.from(JSON.stringify({ ...coordinates, kind: "s156-paired-observations-v1",
+      syntheticOnly: true, role, direction, baseline, observed, ...fields }));
+    const sha256 = versionContentHash([computeContentHash(bytes)]);
+    const versionId = `source-${role}`;
+    return { bytes, ref: { versionId, sha256 }, metadata: {
+      artifactId: `artifact-${role}`, versionId, contentHash: sha256, sizeBytes: bytes.length,
+    } };
+  }
+  function prepare(primary = source("primary"), counter: ReturnType<typeof source> | null = source("counter"),
+      patch: Record<string, unknown> = {}) {
+    return preparePilotCountermetricTrial({ readCurrentBytes: async (org, user, project, locator) => {
+      if (org !== actor.orgId || user !== actor.userId || project !== actor.projectId) throw Error("denied");
+      const found = [primary, counter].find(item => item?.ref.versionId === locator.versionId);
+      if (!found || found.ref.sha256 !== locator.expectedSha256) throw Error("expired");
+      return found;
+    } }, actor, JSON.stringify({ compatibility: "S156-project-paired-pilot-v1", projectId: actor.projectId,
+      ...coordinates, primary: primary.ref, counter: counter?.ref ?? null, ...patch }));
+  }
+  return { prepare, source };
+}
+
+test("runs the immutable skill from currently authorized, separate paired source artifacts", async () => {
+  const { prepare } = frozenFixture();
+  const bound = await prepare();
+  ok(bound);
+  equal(bound.binding.planInstanceRef, "frozen-plan");
+  deepStrictEqual([bound.binding.primary.artifactId, bound.binding.counter?.artifactId],
+    ["artifact-primary", "artifact-counter"]);
+  const output = await run(bound.input);
+  equal(output.observation, "counter-metric-worse");
+  equal(output.counter?.sourceRef, `source-${bound.binding.counter?.sha256}`);
+  const incomplete = await prepare(undefined, null);
+  ok(incomplete);
+  equal((await run(incomplete.input)).meetsStandardizeIf, "cannot-assess");
+});
+
+test("rejects changed plan/window, swapped roles, wrong digest and another project", async () => {
+  const { prepare, source } = frozenFixture();
+  equal(await prepare(source("primary", { planInstanceRef: "unrelated" })), null);
+  equal(await prepare(undefined, source("counter", { baselineWindow: "other-period" })), null);
+  equal(await prepare(source("primary", { role: "counter" })), null);
+  equal(await prepare(undefined, null, { primary: { ...source("primary").ref, sha256: "0".repeat(64) } }), null);
+  equal(await prepare(undefined, null, { projectId: "another-project" }), null);
+  equal(await prepare(undefined, null, { primary: { ...source("primary").ref, observed: 999 } }), null);
 });
