@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { executeScript } from "../../skill-sandbox/src/execute-script";
+import { asApp } from "../tests/support/db";
 import { importWorkPack } from "../tests/work-skill/support/catalog-fixture";
 import { AGENT_RUN_STORE, type AgentRunStore, type ModelCallPort } from "../src/application/agent-run/ports";
 import { ARTIFACT_REPOSITORY, OBJECT_STORE, type ArtifactRepository, type ObjectStore } from "../src/application/artifact/ports";
@@ -24,6 +25,14 @@ const orgId = toOrgId(required("CHAT_E2E_ORG_ID"));
 const actorId = required("CHAT_E2E_VISION_CREDIT_USER_ID");
 const projectId = required("CHAT_E2E_RESTRUCTURE_PROJECT_ID");
 const admin = `${required("CHAT_E2E_USER_ID")}-canvas-admin`;
+await asApp(orgId, async client => {
+  const updated = await client.query(
+    "UPDATE project_memberships SET project_role='member' WHERE org_id=$1 AND project_id=$2 AND user_id=$3",
+    [orgId, projectId, actorId],
+  );
+  if (updated.rowCount !== 1) throw new Error("Expected one isolated project membership");
+});
+
 Object.assign(process.env, {
   KERNEL_ALLOW_TEST_PRINCIPAL: "1", KERNEL_AGENT_RUN_AUTOSTART: "0", KERNEL_SKILL_TRIALRUN_AUTOSTART: "0",
   SKILL_STARTER_PACK_ROOT: resolve("../../skills/starter-packs"),
