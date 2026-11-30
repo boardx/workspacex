@@ -1,0 +1,211 @@
+{
+  "trialId": "tr_aeaef16a-f1e5-46a1-8f23-f76d39440518",
+  "output": {
+    "projectId": "p-r107-audit-20ad3aa1-39b5-406c-b859-2682d93bead9",
+    "reconciliation": {
+      "trialRunId": "tr_318cf955-a390-441d-a708-5f8c6a2222b7",
+      "versionId": "skill-version-10cb70cf-ce1b-4207-953e-2022e03f3b82",
+      "sha256": "bdb588173e5fba3045539d2e61d30bb7e9a7818a4d37d13ea1e2cde042b81d4e"
+    },
+    "modelAudit": {
+      "trialRunId": "tr_fc48f4ce-87a7-42c1-af0b-b77a48a7c9b0",
+      "versionId": "skill-version-d254f05e-b682-41be-a186-2ce2c80b55bd",
+      "sha256": "5b720e341c110ccaa561aaa26cb6e2058c83e865344789923993a3a1ddd39a93"
+    },
+    "reconciliationDraft": {
+      "scope": "exact-key-reconciliation",
+      "currency": "USD",
+      "rows": [
+        {
+          "key": "a",
+          "status": "mismatch",
+          "deltaMinorUnits": 2,
+          "ledgerEvidence": "ledger-a",
+          "statementEvidence": "statement-a"
+        }
+      ],
+      "requiresReview": true,
+      "sources": {
+        "projectId": "p-r107-audit-20ad3aa1-39b5-406c-b859-2682d93bead9",
+        "ledger": {
+          "versionId": "866ed98c-415c-4992-9ae0-7c92b651570c",
+          "sha256": "9ad3406c73b1d566bc0d5071c069753716db484fe1073cd18857e0afc403275d",
+          "artifactId": "c31d8d6d-59a5-4ef5-a7bf-2ef6ea960606"
+        },
+        "statement": {
+          "versionId": "74e30bbb-3993-4bc2-9c29-450191f2bd95",
+          "sha256": "de3683796a77ee88221a774daf190172e0339730aa6929cafdb9d3d1d7ea66dd",
+          "artifactId": "4fab2dce-823f-435c-9448-54d69160f451"
+        }
+      }
+    },
+    "modelAuditDraft": {
+      "scope": "linear-sum-audit",
+      "checks": [
+        {
+          "cellId": "y",
+          "status": "formula-mismatch",
+          "expected": 8,
+          "reported": 10,
+          "formulaEvidence": "sheet-y",
+          "inputEvidence": [
+            "sheet-x"
+          ],
+          "unknownTerms": []
+        }
+      ],
+      "requiresReview": true,
+      "sources": {
+        "projectId": "p-r107-audit-20ad3aa1-39b5-406c-b859-2682d93bead9",
+        "model": {
+          "versionId": "f4684fc6-93a4-4e17-9973-bc1322c336af",
+          "sha256": "3dd83a36a4ba390b924f4f7492c39cdb6fc4735a5271542274f7eaf4eb10ca85",
+          "artifactId": "7dc73bc8-56a2-48e4-8f4b-935e5956391e"
+        }
+      }
+    },
+    "documentReview": {
+      "trialRunId": "tr_d7b2483a-b837-49c7-95f1-4c952d97cd55",
+      "versionId": "skill-version-33d4a51e-d0ae-497b-bc6b-ccb99317a2f0",
+      "sha256": "5d9128b389b9129c6665f34884b4f7b5eddc19d293b7cb4b86159d1309d22ab7"
+    },
+    "documentReviewDraft": {
+      "scope": "exact-text-criteria-only",
+      "artifactVersionId": "450c36bc-7800-4d4c-98fd-a652d8992c82",
+      "contentHash": "317e710170beb4614239c79b13abff99026a08c91e076ac8f1457e8c7d059d52",
+      "reviewStandard": {
+        "standardId": "review-checklist",
+        "standardVersion": "1"
+      },
+      "parseCoverage": 1,
+      "notReviewed": [],
+      "criteria": [
+        {
+          "criterionId": "reviewer",
+          "status": "met",
+          "anchor": {
+            "blockId": "L1",
+            "quote": "reviewer must sign"
+          }
+        },
+        {
+          "criterionId": "date",
+          "status": "not-met",
+          "anchor": {
+            "blockId": "L2",
+            "quote": "",
+            "absenceNote": "Required exact text absent from the specified block."
+          }
+        }
+      ],
+      "status": "pending-review",
+      "sources": {
+        "projectId": "p-r107-audit-20ad3aa1-39b5-406c-b859-2682d93bead9",
+        "document": {
+          "versionId": "450c36bc-7800-4d4c-98fd-a652d8992c82",
+          "sha256": "01b203acaf6dd5957bdde418f283e479d2869ca0815138c0b4391fc351e2c238",
+          "artifactId": "2f770663-5411-41cb-bacb-5e86f8f1bcd2"
+        },
+        "standard": {
+          "versionId": "25a9a270-d5ed-4b33-ac4b-ead1a53f6d89",
+          "sha256": "6459f0f783d4db2f900f2c44d1340aa98ef7ba1c69270358e0e84704ca3a52d4",
+          "artifactId": "9f3d5620-0347-47fd-8de5-81f90ed34a38"
+        }
+      }
+    },
+    "financeLedger": {
+      "trialRunId": "tr_ef98bdf5-f71f-4cbe-9a1f-9d090c830ed4",
+      "versionId": "skill-version-6f558679-a512-4480-b935-6b57212c7570",
+      "sha256": "f564e296c35e2dc7637239f4c5e4123a9c5a276e5aee069fe6e441d793ef1c02"
+    },
+    "financeLedgerDraft": {
+      "profile": "finance-ledger",
+      "scope": "pbc-ledger-reconciliation",
+      "currency": "USD",
+      "period": "2026-09",
+      "sources": {
+        "projectId": "p-r107-audit-20ad3aa1-39b5-406c-b859-2682d93bead9",
+        "pbc": {
+          "versionId": "75c451ab-b574-4e4a-814a-8219c804a57e",
+          "sha256": "5ef066aa585f655585b4dcd6496f56e202a70bfe0178ca5d4a77b6066b3762a6",
+          "artifactId": "636cd269-2f2e-43f8-b46a-b490cd7fac30"
+        },
+        "ledger": {
+          "versionId": "c244825a-bf76-4a13-a701-f14ccbb756d2",
+          "sha256": "1e44451342e1ec11ff7e61b27015d7326b67c474c17674fddf4842be8177cf2a",
+          "artifactId": "1c99f7ef-bc65-4053-943a-5eee3b63a125"
+        }
+      },
+      "status": "pending-review",
+      "gate": "block",
+      "uncoveredRuleFamilies": [
+        "double-entry",
+        "account-mapping",
+        "closed-period-integrity",
+        "exchange-rate"
+      ],
+      "reconciliationStatus": "pass",
+      "snapshots": {
+        "pbc": 1,
+        "ledger": 1
+      },
+      "counts": [
+        {
+          "reason": "missing-pbc",
+          "count": 0
+        },
+        {
+          "reason": "missing-ledger",
+          "count": 0
+        },
+        {
+          "reason": "amount-mismatch",
+          "count": 0
+        },
+        {
+          "reason": "missing-amount",
+          "count": 0
+        },
+        {
+          "reason": "duplicate-key",
+          "count": 0
+        }
+      ],
+      "samples": [],
+      "bridge": {
+        "pbcTotal": "9007199254740993",
+        "pbcOnly": "0",
+        "ledgerOnly": "0",
+        "pairedDifference": "0",
+        "bridgedLedger": "9007199254740993",
+        "ledgerTotal": "9007199254740993"
+      }
+    },
+    "status": "pending-review",
+    "receiptCoverage": "four-scoped-drafts",
+    "financeGate": "block"
+  },
+  "denied": {
+    "outsider": 404,
+    "project": 404,
+    "digest": 404,
+    "wrongKind": 404,
+    "missingFourth": 404
+  },
+  "sha256": "c3b7dc9bc413afc6aff5eb3a656aa8b58d2a0d1ff6bd0117418197e5ce83b5a2",
+  "revoked": {
+    "id": "tr_1c96ff75-8823-4c4c-986d-d04d2dbb0978",
+    "status": "failed",
+    "code": "DEPENDENCY_UNAVAILABLE",
+    "artifacts": [],
+    "additionalSandboxCalls": 0
+  },
+  "stale": {
+    "id": "tr_92d05c99-d33a-4dd4-b0f1-f83cc47eb3e5",
+    "status": "failed",
+    "code": "DEPENDENCY_UNAVAILABLE",
+    "artifacts": []
+  },
+  "sandboxCalls": 6,
+  "modelCalls": 0
+}
