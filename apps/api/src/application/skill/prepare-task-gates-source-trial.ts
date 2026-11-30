@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { MeetingNotesTrialRequest, RevisedMeetingNotesOutput } from "@repo/contracts/meeting-notes-candidate";
 import { TaskGatesDraftReadInput, TaskGatesSourceOutput, TaskGatesSourceInput, TaskGatesSourceRequest } from "@repo/contracts/task-gates-source-candidate";
 import type { z } from "zod";
@@ -71,6 +72,27 @@ export function taskGatesSourceTrialScript(input: z.infer<typeof TaskGatesSource
   ].join("\n");
 }
 
+export function matchesTaskGatesSource(
+  input: z.infer<typeof TaskGatesSourceInput>,
+  draft: z.infer<typeof TaskGatesSourceOutput>,
+): boolean {
+  if (!isDeepStrictEqual(draft.source, input.notes.source) ||
+      !isDeepStrictEqual(draft.meetingReceipt, input.meetingReceipt)) return false;
+
+  const originals = new Map(input.notes.commitmentCandidates.map(item => [item.candidateId, item]));
+  const rows = [...draft.candidates, ...draft.excluded];
+  if (originals.size !== input.notes.commitmentCandidates.length ||
+      rows.length !== originals.size || new Set(rows.map(row => row.candidateId)).size !== rows.length) return false;
+
+  return rows.every(row => {
+    const original = originals.get(row.candidateId);
+    if (!original || row.evidenceId !== original.evidence[0]?.id ||
+        !isDeepStrictEqual(row.evidence, original.evidence[0])) return false;
+    return !("deliverable" in row) || (row.deliverable === original.utterance &&
+      row.dueAsStated === original.dueAsStated && row.relatedDecisionId === original.relatedDecisionId);
+  });
+}
+
 
 export async function readCurrentTaskGatesDraft(
   deps: Parameters<typeof prepareTaskGatesSourceTrial>[0],
@@ -93,8 +115,7 @@ export async function readCurrentTaskGatesDraft(
     const draft = TaskGatesSourceOutput.safeParse(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)));
     if (!draft.success) return null;
     const prepared = await prepareTaskGatesSourceTrial(deps, actor, row.sampleInput);
-    if (!prepared || JSON.stringify(draft.data.source) !== JSON.stringify(prepared.notes.source) ||
-        JSON.stringify(draft.data.meetingReceipt) !== JSON.stringify(prepared.meetingReceipt)) return null;
+    if (!prepared || !matchesTaskGatesSource(prepared, draft.data)) return null;
     return { status: "read" as const, receipt, draft: draft.data };
   } catch {
     return null;

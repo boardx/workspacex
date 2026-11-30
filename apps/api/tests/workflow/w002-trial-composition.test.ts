@@ -366,3 +366,25 @@ it("refuses unknown methods, request-supplied versions, permission scope mismatc
   await expect(dispatch(actor, { method: "w002.begin", input: notesRequest })).rejects.toThrow("DETERMINISTIC_WORK_UNAVAILABLE");
   expect(f.enqueue).not.toHaveBeenCalled();
 });
+
+it("rejects a stored S017 draft that alters saved S006 commitments or omits their evidence rows", async () => {
+  const f = fixture();
+  const chain = w002TrialComposition(f.deps, scope);
+  const upstream = await chain.submitNotes(notesRequest);
+  const parsedNotes = extract({ materialKind: "notes", source, text });
+  f.complete(upstream.trialRunId, "meeting-notes-draft.json", parsedNotes);
+  const downstream = await chain.submitGates({ ...gatesRequest, notesTrialId: upstream.trialRunId });
+  const draft = prepare({ meetingReceipt: downstream.meetingReceipt, notes: parsedNotes });
+  const [candidate] = draft.candidates;
+  f.complete(downstream.trialRunId, "task-gates-draft.json", draft);
+  await expect(chain.readGates(downstream.trialRunId)).resolves.toMatchObject({ status: "read" });
+
+  for (const invalid of [
+    { ...draft, candidates: [{ ...candidate, deliverable: "Rewritten task" }] },
+    { ...draft, candidates: [{ ...candidate, evidence: { ...candidate.evidence, quote: "Changed quote" } }] },
+    { ...draft, candidates: [] },
+  ]) {
+    f.complete(downstream.trialRunId, "task-gates-draft.json", invalid);
+    await expect(chain.readGates(downstream.trialRunId)).rejects.toThrow("W002_TRIAL_COMPOSITION_UNAVAILABLE");
+  }
+});
