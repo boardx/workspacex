@@ -1,0 +1,10 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+ ✓ tests/work-content/s103-contract-review-candidate.test.ts (5 tests) 23ms
+
+ Test Files  1 passed (1)
+      Tests  5 passed (5)
+   Start at  12:01:01
+   Duration  423ms (transform 46ms, setup 0ms, collect 62ms, tests 23ms, environment 0ms, prepare 75ms)
+
