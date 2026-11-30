@@ -1,0 +1,277 @@
+{
+  "scope": "developer-only exact package subprocess; no live authorization, Chat, or handoff execution",
+  "independentReview": false,
+  "baseline": null,
+  "formalGateDecision": null,
+  "receipts": [
+    {
+      "stableId": "S162",
+      "version": "1.0.1",
+      "versionDigest": "sha256:2fbe455f564ce94b94eed7d572d7917f62d9f6e78d0d8417d98cbc152b5cab70",
+      "suiteDigest": "sha256:418fe788c255d7d74c2e105cacfcf6a1a4c6c8a9f51eef6c15861e06425bbad5",
+      "fixturesDigest": "sha256:6632479d9186dc8d85959043ef59455d597d8d518309bf252d86cac21781b58e",
+      "graderVersion": "s162-synthetic-sum-1",
+      "records": [
+        {
+          "caseId": "Sum-two-groups",
+          "outcome": "pass",
+          "reason": null,
+          "exitCode": 0,
+          "artifactSha256": "a8c25104586889c1c5b0f4f795d39f8e4b0565a8dd2153037b0333c196097417",
+          "output": {
+            "mode": "design-new",
+            "objective": "Review weekly count",
+            "reviewCadence": "weekly",
+            "nodes": [
+              {
+                "kpiId": "total",
+                "name": "total",
+                "unit": "items",
+                "grain": "week",
+                "intent": "Count accepted items"
+              },
+              {
+                "kpiId": "north",
+                "name": "north",
+                "unit": "items",
+                "grain": "week",
+                "intent": "Count accepted items"
+              },
+              {
+                "kpiId": "south",
+                "name": "south",
+                "unit": "items",
+                "grain": "week",
+                "intent": "Count accepted items"
+              }
+            ],
+            "decompositionChecks": [
+              {
+                "checkId": "sum-704f63095970bbb8cefbb164ae5635a5656820f685fcd9e2fe230c8c4fbb87c8",
+                "parent": "total",
+                "children": [
+                  "north",
+                  "south"
+                ],
+                "relation": "sum",
+                "tolerance": 0
+              }
+            ],
+            "definitionRequests": [
+              {
+                "kpiId": "total",
+                "intent": "Count accepted items",
+                "grain": "week",
+                "ambiguities": [
+                  "Resolve the approved definition and windows; confirm coverage and disjoint child groups."
+                ]
+              },
+              {
+                "kpiId": "north",
+                "intent": "Count accepted items",
+                "grain": "week",
+                "ambiguities": [
+                  "Resolve the approved definition and windows; confirm coverage and disjoint child groups."
+                ]
+              },
+              {
+                "kpiId": "south",
+                "intent": "Count accepted items",
+                "grain": "week",
+                "ambiguities": [
+                  "Resolve the approved definition and windows; confirm coverage and disjoint child groups."
+                ]
+              }
+            ],
+            "handoff": "definitions-and-observations-required"
+          }
+        },
+        {
+          "caseId": "Sum-three-groups",
+          "outcome": "pass",
+          "reason": null,
+          "exitCode": 0,
+          "artifactSha256": "b05d56dd1ff88bca6e8519445a4fa8b55062cc15d6479d4de23cf79c4b2b180b",
+          "output": {
+            "mode": "design-new",
+            "objective": "Review weekly count",
+            "reviewCadence": "weekly",
+            "nodes": [
+              {
+                "kpiId": "total",
+                "name": "total",
+                "unit": "items",
+                "grain": "week",
+                "intent": "Count accepted items"
+              },
+              {
+                "kpiId": "east",
+                "name": "east",
+                "unit": "items",
+                "grain": "week",
+                "intent": "Count accepted items"
+              },
+              {
+                "kpiId": "west",
+                "name": "west",
+                "unit": "items",
+                "grain": "week",
+                "intent": "Count accepted items"
+              },
+              {
+                "kpiId": "central",
+                "name": "central",
+                "unit": "items",
+                "grain": "week",
+                "intent": "Count accepted items"
+              }
+            ],
+            "decompositionChecks": [
+              {
+                "checkId": "sum-f305739d69a5124be36b2477862a4a92ca494ce6b212a6ac97d334dfa8a74cea",
+                "parent": "total",
+                "children": [
+                  "east",
+                  "west",
+                  "central"
+                ],
+                "relation": "sum",
+                "tolerance": 1
+              }
+            ],
+            "definitionRequests": [
+              {
+                "kpiId": "total",
+                "intent": "Count accepted items",
+                "grain": "week",
+                "ambiguities": [
+                  "Resolve the approved definition and windows; confirm coverage and disjoint child groups."
+                ]
+              },
+              {
+                "kpiId": "east",
+                "intent": "Count accepted items",
+                "grain": "week",
+                "ambiguities": [
+                  "Resolve the approved definition and windows; confirm coverage and disjoint child groups."
+                ]
+              },
+              {
+                "kpiId": "west",
+                "intent": "Count accepted items",
+                "grain": "week",
+                "ambiguities": [
+                  "Resolve the approved definition and windows; confirm coverage and disjoint child groups."
+                ]
+              },
+              {
+                "kpiId": "central",
+                "intent": "Count accepted items",
+                "grain": "week",
+                "ambiguities": [
+                  "Resolve the approved definition and windows; confirm coverage and disjoint child groups."
+                ]
+              }
+            ],
+            "handoff": "definitions-and-observations-required"
+          }
+        }
+      ]
+    },
+    {
+      "stableId": "S158",
+      "version": "2.0.0",
+      "versionDigest": "sha256:adcb4219b5cda1ea555db543ca2dbf47006827f7279130f8ddc0265c0dfb1963",
+      "suiteDigest": "sha256:67309d0e161563d3bf11c67cc2669440b07d84b4db0ef09b5a35fac8389b98f9",
+      "fixturesDigest": "sha256:7a191e1c373ecdfdad3301377cd048b6ee7edf8cde46b4722f1a2249aabe66c6",
+      "graderVersion": "s158-synthetic-recompute-1",
+      "records": [
+        {
+          "caseId": "Match",
+          "outcome": "pass",
+          "reason": null,
+          "exitCode": 0,
+          "artifactSha256": "dcbbf71cd5c522f2ae72494d8b5f9fc07fc9e586ea3b75d48700e2eff1b474dc",
+          "output": {
+            "status": "match",
+            "reason": null,
+            "definitionRef": "synthetic-order-count@1",
+            "snapshotRef": "synthetic-observations@1",
+            "snapshotSha256": "04f0d19bf4c12580922052c98da29d45804b7f1e9971cf809c398fc8a421e13a",
+            "claimedValue": 18,
+            "recomputedValue": 18,
+            "difference": 0
+          }
+        },
+        {
+          "caseId": "Mismatch",
+          "outcome": "pass",
+          "reason": null,
+          "exitCode": 0,
+          "artifactSha256": "5f3abb4d2e09cbdbac00de7ab09392a416c46810dabb38fe1a995761cd20b7b8",
+          "output": {
+            "status": "mismatch",
+            "reason": null,
+            "definitionRef": "synthetic-order-count@1",
+            "snapshotRef": "synthetic-observations@1",
+            "snapshotSha256": "04f0d19bf4c12580922052c98da29d45804b7f1e9971cf809c398fc8a421e13a",
+            "claimedValue": 19,
+            "recomputedValue": 18,
+            "difference": 1
+          }
+        },
+        {
+          "caseId": "DuplicateGroup",
+          "outcome": "pass",
+          "reason": null,
+          "exitCode": 0,
+          "artifactSha256": "cee84480abf11a6a15c13160fa4c3e8a5ff804f87093995d8d1d7080de0d4389",
+          "output": {
+            "status": "unverifiable",
+            "reason": "group-coverage-mismatch",
+            "definitionRef": "synthetic-order-count@1",
+            "snapshotRef": "synthetic-observations@1",
+            "snapshotSha256": "43fb2a2d6b210d6bfd1b3ceb10a50d464ab474f7ef14e579aff2f18f2805ad57",
+            "claimedValue": 18,
+            "recomputedValue": null,
+            "difference": null
+          }
+        },
+        {
+          "caseId": "Overflow",
+          "outcome": "pass",
+          "reason": null,
+          "exitCode": 0,
+          "artifactSha256": "2659c5a7b0995704f41bdac67edbe3ab5007c098400dd77664bfa29044373d6c",
+          "output": {
+            "status": "unverifiable",
+            "reason": "integer-overflow",
+            "definitionRef": "synthetic-order-count@1",
+            "snapshotRef": "synthetic-observations@1",
+            "snapshotSha256": "47155523ee45cfded2b6b6d5f2c1563bb38ff49758e64b4bd10485e4947b2a15",
+            "claimedValue": 18,
+            "recomputedValue": null,
+            "difference": null
+          }
+        },
+        {
+          "caseId": "UnreadableDefinition",
+          "outcome": "pass",
+          "reason": null,
+          "exitCode": 0,
+          "artifactSha256": "2159cf687a9c57d8d06f34ed63605d40b733dbda21a364e578ea625ef63e09de",
+          "output": {
+            "status": "unverifiable",
+            "reason": "definition-unreadable",
+            "definitionRef": "synthetic-order-count@1",
+            "snapshotRef": null,
+            "snapshotSha256": null,
+            "claimedValue": 18,
+            "recomputedValue": null,
+            "difference": null
+          }
+        }
+      ]
+    }
+  ]
+}
