@@ -1,0 +1,32 @@
+import { z } from "zod";
+
+const id = z.string().min(1).max(80);
+const amount = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+const currency = z.enum(["CNY", "USD"]);
+
+export const SyntheticDecisionScreenInput = z.object({
+  syntheticOnly: z.literal(true),
+  mode: z.literal("evidence-backed"),
+  baselineOptionId: id,
+  budget: z.object({ constraintId: id, source: z.literal("input"), currency, maxMinorUnits: amount }).strict(),
+  options: z.array(z.object({
+    optionId: id,
+    estimate: z.object({ currency, minorUnits: amount, claimRef: id }).strict().nullable(),
+  }).strict()).min(2).max(20),
+}).strict();
+
+export const SyntheticDecisionScreenOutput = z.object({
+  scope: z.literal("budget-screen-only"),
+  status: z.enum(["needs-framing", "provisional-pending-risk"]),
+  budget: SyntheticDecisionScreenInput.shape.budget,
+  survivors: z.array(z.object({
+    optionId: id, constraintSatisfied: z.union([z.literal(true), z.literal("unknown")]),
+    claimRef: id.nullable(),
+  }).strict()),
+  screenedOut: z.array(z.object({
+    optionId: id, reason: z.literal("violates-constraint"), constraintId: id,
+    claimRef: id, minorUnits: amount,
+  }).strict()),
+  openQuestions: z.array(z.string()),
+  riskHandoff: z.object({ pending: z.literal(true) }).strict(),
+}).strict();
