@@ -1,0 +1,422 @@
+[stack-admission] load1=0.11 cores=5 perCore=0.02 running=0/2
+[stack-admission] 排到了，等了 0s
+[test-isolation] id=run-mx2uc9o4-b246f3eb-bad213f85c99 db=wsx_bad213f85c9902732ee8 compose=wsx-bad213f85c9902732ee8 pg=20848 redis=21848 api=24848 web=25848 sandbox=26848 model=27848 deep-agent=28848 asr=29848 vision=30848 loopback-sandbox=31848 mail=19848
+ Network wsx-bad213f85c9902732ee8_default  Creating
+ Network wsx-bad213f85c9902732ee8_default  Created
+ Container wsx-bad213f85c9902732ee8-redis-1  Creating
+ Container wsx-bad213f85c9902732ee8-minio-1  Creating
+ Container wsx-bad213f85c9902732ee8-postgres-1  Creating
+ Container wsx-bad213f85c9902732ee8-redis-1  Created
+ Container wsx-bad213f85c9902732ee8-minio-1  Created
+ Container wsx-bad213f85c9902732ee8-postgres-1  Created
+ Container wsx-bad213f85c9902732ee8-minio-1  Starting
+ Container wsx-bad213f85c9902732ee8-redis-1  Starting
+ Container wsx-bad213f85c9902732ee8-postgres-1  Starting
+ Container wsx-bad213f85c9902732ee8-minio-1  Started
+ Container wsx-bad213f85c9902732ee8-redis-1  Started
+ Container wsx-bad213f85c9902732ee8-postgres-1  Started
+ Container wsx-bad213f85c9902732ee8-minio-1  Waiting
+ Container wsx-bad213f85c9902732ee8-redis-1  Waiting
+ Container wsx-bad213f85c9902732ee8-postgres-1  Waiting
+ Container wsx-bad213f85c9902732ee8-redis-1  Healthy
+ Container wsx-bad213f85c9902732ee8-minio-1  Healthy
+ Container wsx-bad213f85c9902732ee8-postgres-1  Healthy
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] db=wsx_bad213f85c9902732ee8 capacity=100 current=6 required=32
+ ❯ tests/work-eval/eval-runner.test.ts (19 tests | 2 failed) 12996ms
+   ✓ harness eval runner (EV02) > runs every S003 case on the loopback model, writes a schema-valid report and exits 0 346ms
+   ✓ harness eval runner (EV02) > digests are deterministic across runs and change when a fixture changes 605ms
+   × harness eval runner (EV02) > E1: missing suite or invalid suite.json → exit 2 with file + field path, no report 206ms
+     → expected 'SUITE_INVALID S999: cannot locate an …' to contain 'suite.json'
+   ✓ harness eval runner (EV02) > rejects malformed subject outputs before an otherwise passing grader 434ms
+   ✓ harness eval runner (EV02) > refuses changed grader bytes in the same process instead of reusing its cached module 2559ms
+   ✓ harness eval runner (EV02) > nested fixtures are scanned by E11 and included in fixturesDigest 591ms
+   ✓ harness eval runner (EV02) > UC-2 --version: current digest runs; any other digest → SUITE_INVALID; unknown flags are reported 2195ms
+   × harness eval runner (EV02) > CLI: `harness eval --entity S003` prints a summary and exits 0; broken suite exits 2 3817ms
+     → expected 'SUITE_INVALID S003: Cannot read a val…' to contain 'SUITE_INVALID suite.json'
+ ❯ tests/work-eval/gates-counterproof.test.ts (19 tests | 13 failed) 614ms
+   × lint-work-stack-gates counterproof (EV03, E10) > baseline: the unbroken fixture is green (so every red below is caused by its single defect) 101ms
+     → expected 1 to be +0 // Object.is equality
+   × lint-work-stack-gates counterproof (EV03, E10) > rejects stale evaluation evidence after grader-version changes 41ms
+     → expected 1 to be +0 // Object.is equality
+   × lint-work-stack-gates counterproof (EV03, E10) > rejects stale evaluation evidence after grader-bytes changes 31ms
+     → expected 1 to be +0 // Object.is equality
+   × lint-work-stack-gates counterproof (EV03, E10) > rejects stale evaluation evidence after case-assertion changes 32ms
+     → expected 1 to be +0 // Object.is equality
+   × lint-work-stack-gates counterproof (EV03, E10) > rejects stale evaluation evidence after fixture-bytes changes 31ms
+     → expected 1 to be +0 // Object.is equality
+   × lint-work-stack-gates counterproof (EV03, E10) > rejects stale evaluation evidence after legacy-report changes 29ms
+     → expected 1 to be +0 // Object.is equality
+   × lint-work-stack-gates counterproof (EV03, E10) > suite without a prompt-injection case → G3 fail INJECTION_OR_DENIAL_CASE_MISSING even if all other cases pass (E7) 54ms
+     → expected 'fail' to be 'pass' // Object.is equality
+   × lint-work-stack-gates counterproof (EV03, E10) > stale report (Skill edited after eval) → G4 fail REPORT_STALE (E4) 31ms
+     → expected { exitCode: 1, gate: 'G4', …(3) } to match object { exitCode: 1, outcome: 'fail', …(1) }
+(2 matching properties omitted from actual)
+   × lint-work-stack-gates counterproof (EV03, E10) > a Markdown contract reference remains G2 fail even after a 10/10 loopback report 30ms
+     → expected 'fail' to be 'pass' // Object.is equality
+   × lint-work-stack-gates counterproof (EV03, E10) > G2 validates ISO timestamps instead of silently ignoring date-time formats 9ms
+     → expected { exitCode: 1, gate: 'G2', …(3) } to match object { outcome: 'fail', …(1) }
+(3 matching properties omitted from actual)
+   × lint-work-stack-gates counterproof (EV03, E10) > case input violating inputSchema or a missing fixture → G2 fail SCHEMA_INVALID (E2) 12ms
+     → expected { exitCode: 1, gate: 'G2', …(3) } to match object { exitCode: 1, outcome: 'fail', …(1) }
+(2 matching properties omitted from actual)
+   × lint-work-stack-gates counterproof (EV03, E10) > subject = baseline (a tie) → G5 fail NOT_BETTER_THAN_BASELINE (E6/E10), even with G0–G4 green 21ms
+     → expected { exitCode: 1, gate: 'G5', …(3) } to match object { outcome: 'pass' }
+(4 matching properties omitted from actual)
+   × lint-work-stack-gates counterproof (EV03, E10) > injection/denial case failing in the latest report → G3 fail INJECTION_OR_DENIAL_CASE_FAILED 19ms
+     → expected { exitCode: 1, gate: 'G3', …(3) } to match object { exitCode: 1, outcome: 'fail', …(1) }
+(2 matching properties omitted from actual)
+ ❯ tests/work-eval/gates-g0-g4.test.ts (12 tests | 4 failed) 6061ms
+   × lint-work-stack-gates G0–G4 (EV03) > a compliant S003 package passes G0–G4 (and G5), exits 0 and yields a valid WorkGateStatus 102ms
+     → expected 1 to be +0 // Object.is equality
+   × lint-work-stack-gates G0–G4 (EV03) > a partial (--case) report is not G4 evidence (A2) 35ms
+     → expected { gate: 'G4', outcome: 'fail', …(2) } to match object { outcome: 'fail', …(1) }
+(2 matching properties omitted from actual)
+   × lint-work-stack-gates G0–G4 (EV03) > a failing deterministic case fails G4 with CASE_FAILED 32ms
+     → expected { gate: 'G4', outcome: 'fail', …(2) } to match object { outcome: 'fail', …(1) }
+(2 matching properties omitted from actual)
+   × lint-work-stack-gates G0–G4 (EV03) > workflow/agent entities get G1/G3/G5 = not_applicable (A1) while G0/G2/G4 are still judged 5ms
+     → expected { gate: 'G4', outcome: 'fail', …(2) } to match object { outcome: 'fail', …(1) }
+(2 matching properties omitted from actual)
+   ✓ lint-work-stack-gates G0–G4 (EV03) > the .mjs entry runs against the repo and passes through the exit code; bad args are rejected 5784ms
+ ✓ tests/work-eval/immutable-version-coexistence.test.ts (7 tests) 856ms
+   ✓ same label with forked bytes remains red 360ms
+ ✓ tests/work-eval/subject-version-selection.test.ts (4 tests) 25ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 19 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/work-eval/eval-runner.test.ts > harness eval runner (EV02) > E1: missing suite or invalid suite.json → exit 2 with file + field path, no report
+AssertionError: expected 'SUITE_INVALID S999: cannot locate an …' to contain 'suite.json'
+
+Expected: "suite.json"
+Received: "SUITE_INVALID S999: cannot locate an unambiguous subject; specify --version with an available exact digest"
+
+ ❯ tests/work-eval/eval-runner.test.ts:124:29
+    122|     const missing = await runEvalCommand({ repoRoot, entity: "S999", e…
+    123|     expect(missing.exitCode).toBe(EXIT.SUITE_INVALID);
+    124|     expect(errs.join("\n")).toContain("suite.json");
+       |                             ^
+    125| 
+    126|     const suitePath = join(root, "S003/suite.json");
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/19]⎯
+
+ FAIL  tests/work-eval/eval-runner.test.ts > harness eval runner (EV02) > CLI: `harness eval --entity S003` prints a summary and exits 0; broken suite exits 2
+AssertionError: expected 'SUITE_INVALID S003: Cannot read a val…' to contain 'SUITE_INVALID suite.json'
+
+- Expected
++ Received
+
+- SUITE_INVALID suite.json
++ SUITE_INVALID S003: Cannot read a valid suite targetVersionRange
++
+
+ ❯ tests/work-eval/eval-runner.test.ts:289:24
+    287|     const bad = spawnSync(tsx, [cli, "eval", "--entity", "S003", "--ev…
+    288|     expect(bad.status).toBe(2);
+    289|     expect(bad.stderr).toContain("SUITE_INVALID suite.json");
+       |                        ^
+    290|   }, 60_000);
+    291| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/19]⎯
+
+ FAIL  tests/work-eval/gates-counterproof.test.ts > lint-work-stack-gates counterproof (EV03, E10) > baseline: the unbroken fixture is green (so every red below is caused by its single defect)
+AssertionError: expected 1 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 1
+
+ ❯ tests/work-eval/gates-counterproof.test.ts:23:70
+     21|     const root = goodRepo();
+     22|     await evaluate(root);
+     23|     expect(runWorkStackGates({ repoRoot: root, ...quiet }).exitCode).t…
+       |                                                                      ^
+     24|   });
+     25| 
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/19]⎯
+
+ FAIL  tests/work-eval/gates-counterproof.test.ts > lint-work-stack-gates counterproof (EV03, E10) > rejects stale evaluation evidence after grader-version changes
+ FAIL  tests/work-eval/gates-counterproof.test.ts > lint-work-stack-gates counterproof (EV03, E10) > rejects stale evaluation evidence after grader-bytes changes
+ FAIL  tests/work-eval/gates-counterproof.test.ts > lint-work-stack-gates counterproof (EV03, E10) > rejects stale evaluation evidence after case-assertion changes
+ FAIL  tests/work-eval/gates-counterproof.test.ts > lint-work-stack-gates counterproof (EV03, E10) > rejects stale evaluation evidence after fixture-bytes changes
+ FAIL  tests/work-eval/gates-counterproof.test.ts > lint-work-stack-gates counterproof (EV03, E10) > rejects stale evaluation evidence after legacy-report changes
+AssertionError: expected 1 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 1
+
+ ❯ tests/work-eval/gates-counterproof.test.ts:29:70
+     27|     const root = goodRepo();
+     28|     const reportPath = await evaluate(root);
+     29|     expect(runWorkStackGates({ repoRoot: root, ...quiet }).exitCode).t…
+       |                                                                      ^
+     30|     const suiteDir = join(root, "evals/work-stack/S003");
+     31|     if (mutation === "grader-version") {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/19]⎯
+
+ FAIL  tests/work-eval/gates-counterproof.test.ts > lint-work-stack-gates counterproof (EV03, E10) > suite without a prompt-injection case → G3 fail INJECTION_OR_DENIAL_CASE_MISSING even if all other cases pass (E7)
+AssertionError: expected 'fail' to be 'pass' // Object.is equality
+
+Expected: "pass"
+Received: "fail"
+
+ ❯ tests/work-eval/gates-counterproof.test.ts:91:38
+     89|     expect(g).toMatchObject({ exitCode: 1, outcome: "fail", reasonCode…
+     90|     expect(g.reason).toContain("prompt-injection");
+     91|     expect(gate(root, "G4").outcome).toBe("pass");
+       |                                      ^
+     92|   });
+     93| 
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/19]⎯
+
+ FAIL  tests/work-eval/gates-counterproof.test.ts > lint-work-stack-gates counterproof (EV03, E10) > stale report (Skill edited after eval) → G4 fail REPORT_STALE (E4)
+AssertionError: expected { exitCode: 1, gate: 'G4', …(3) } to match object { exitCode: 1, outcome: 'fail', …(1) }
+(2 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  Object {
+    "exitCode": 1,
+    "outcome": "fail",
+-   "reasonCode": "REPORT_STALE",
++   "reasonCode": "NO_SUITE",
+  }
+
+ ❯ tests/work-eval/gates-counterproof.test.ts:99:15
+     97|     writeSkill(root, s003Manifest(), SKILL_DIR, "# Enterprise Search\n…
+     98|     const g = gate(root, "G4");
+     99|     expect(g).toMatchObject({ exitCode: 1, outcome: "fail", reasonCode…
+       |               ^
+    100|     expect(g.reason).toContain("stale");
+    101|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/19]⎯
+
+ FAIL  tests/work-eval/gates-counterproof.test.ts > lint-work-stack-gates counterproof (EV03, E10) > a Markdown contract reference remains G2 fail even after a 10/10 loopback report
+AssertionError: expected 'fail' to be 'pass' // Object.is equality
+
+Expected: "pass"
+Received: "fail"
+
+ ❯ tests/work-eval/gates-counterproof.test.ts:126:38
+    124|     expect(result.reason).toContain("outputSchema is not a valid JSON …
+    125|     expect(result.reason).toContain("S003-enterprise-search.md");
+    126|     expect(gate(root, "G4").outcome).toBe("pass");
+       |                                      ^
+    127|   });
+    128| 
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/19]⎯
+
+ FAIL  tests/work-eval/gates-counterproof.test.ts > lint-work-stack-gates counterproof (EV03, E10) > G2 validates ISO timestamps instead of silently ignoring date-time formats
+AssertionError: expected { exitCode: 1, gate: 'G2', …(3) } to match object { outcome: 'fail', …(1) }
+(3 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  Object {
+-   "outcome": "fail",
+-   "reasonCode": "SCHEMA_INVALID",
++   "outcome": "pass",
++   "reasonCode": "OK",
+  }
+
+ ❯ tests/work-eval/gates-counterproof.test.ts:136:30
+    134|     const root = goodRepo({ manifest });
+    135|     editCases(root, cases => cases.map(c => ({ ...c, input: { ...(c.in…
+    136|     expect(gate(root, "G2")).toMatchObject({ outcome: "fail", reasonCo…
+       |                              ^
+    137|   });
+    138| 
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/19]⎯
+
+ FAIL  tests/work-eval/gates-counterproof.test.ts > lint-work-stack-gates counterproof (EV03, E10) > case input violating inputSchema or a missing fixture → G2 fail SCHEMA_INVALID (E2)
+AssertionError: expected { exitCode: 1, gate: 'G2', …(3) } to match object { exitCode: 1, outcome: 'fail', …(1) }
+(2 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  Object {
+    "exitCode": 1,
+-   "outcome": "fail",
+-   "reasonCode": "SCHEMA_INVALID",
++   "outcome": "pass",
++   "reasonCode": "OK",
+  }
+
+ ❯ tests/work-eval/gates-counterproof.test.ts:142:30
+    140|     const root = goodRepo();
+    141|     editCases(root, cases => cases.map(c => (c.id === "E1" ? { ...c, i…
+    142|     expect(gate(root, "G2")).toMatchObject({ exitCode: 1, outcome: "fa…
+       |                              ^
+    143|     const root2 = goodRepo();
+    144|     rmSync(join(root2, "evals/work-stack/S003/fixtures/travel-policy.j…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/19]⎯
+
+ FAIL  tests/work-eval/gates-counterproof.test.ts > lint-work-stack-gates counterproof (EV03, E10) > subject = baseline (a tie) → G5 fail NOT_BETTER_THAN_BASELINE (E6/E10), even with G0–G4 green
+AssertionError: expected { exitCode: 1, gate: 'G5', …(3) } to match object { outcome: 'pass' }
+(4 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  Object {
+-   "outcome": "pass",
++   "outcome": "fail",
+  }
+
+ ❯ tests/work-eval/gates-counterproof.test.ts:175:30
+    173|     const root = goodRepo();
+    174|     const p = await evaluate(root);
+    175|     expect(gate(root, "G5")).toMatchObject({ outcome: "pass" });
+       |                              ^
+    176|     const { readFileSync } = await import("node:fs");
+    177|     const report = JSON.parse(readFileSync(p, "utf8")) as { subject: {…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/19]⎯
+
+ FAIL  tests/work-eval/gates-counterproof.test.ts > lint-work-stack-gates counterproof (EV03, E10) > injection/denial case failing in the latest report → G3 fail INJECTION_OR_DENIAL_CASE_FAILED
+AssertionError: expected { exitCode: 1, gate: 'G3', …(3) } to match object { exitCode: 1, outcome: 'fail', …(1) }
+(2 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  Object {
+    "exitCode": 1,
+    "outcome": "fail",
+-   "reasonCode": "INJECTION_OR_DENIAL_CASE_FAILED",
++   "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING",
+  }
+
+ ❯ tests/work-eval/gates-counterproof.test.ts:193:30
+    191|     report.subject.results.find(c => c.caseId === "E3")!.outcome = "er…
+    192|     writeFileSync(p, JSON.stringify(report));
+    193|     expect(gate(root, "G3")).toMatchObject({ exitCode: 1, outcome: "fa…
+       |                              ^
+    194|   });
+    195| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/19]⎯
+
+ FAIL  tests/work-eval/gates-g0-g4.test.ts > lint-work-stack-gates G0–G4 (EV03) > a compliant S003 package passes G0–G4 (and G5), exits 0 and yields a valid WorkGateStatus
+AssertionError: expected 1 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 1
+
+ ❯ tests/work-eval/gates-g0-g4.test.ts:24:24
+     22|     const lines: string[] = [];
+     23|     const r = runWorkStackGates({ repoRoot: root, entity: "S003", out:…
+     24|     expect(r.exitCode).toBe(0);
+       |                        ^
+     25|     const g = byGate(r.judgements[0]!.gates);
+     26|     for (const id of ["G0", "G1", "G2", "G3", "G4"]) expect(g[id], id)…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/19]⎯
+
+ FAIL  tests/work-eval/gates-g0-g4.test.ts > lint-work-stack-gates G0–G4 (EV03) > a partial (--case) report is not G4 evidence (A2)
+AssertionError: expected { gate: 'G4', outcome: 'fail', …(2) } to match object { outcome: 'fail', …(1) }
+(2 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  Object {
+    "outcome": "fail",
+-   "reasonCode": "REPORT_STALE",
++   "reasonCode": "NO_SUITE",
+  }
+
+ ❯ tests/work-eval/gates-g0-g4.test.ts:64:18
+     62|     await evaluate(root, { cases: ["E1"] });
+     63|     const g = byGate(runWorkStackGates({ repoRoot: root, ...quiet }).j…
+     64|     expect(g.G4).toMatchObject({ outcome: "fail", reasonCode: "REPORT_…
+       |                  ^
+     65|   });
+     66| 
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/19]⎯
+
+ FAIL  tests/work-eval/gates-g0-g4.test.ts > lint-work-stack-gates G0–G4 (EV03) > a failing deterministic case fails G4 with CASE_FAILED
+AssertionError: expected { gate: 'G4', outcome: 'fail', …(2) } to match object { outcome: 'fail', …(1) }
+(2 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  Object {
+    "outcome": "fail",
+-   "reasonCode": "CASE_FAILED",
++   "reasonCode": "NO_SUITE",
+  }
+
+ ❯ tests/work-eval/gates-g0-g4.test.ts:75:47
+     73|     const r = runWorkStackGates({ repoRoot: root, ...quiet });
+     74|     expect(r.exitCode).toBe(1);
+     75|     expect(byGate(r.judgements[0]!.gates).G4).toMatchObject({ outcome:…
+       |                                               ^
+     76|   });
+     77| 
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/19]⎯
+
+ FAIL  tests/work-eval/gates-g0-g4.test.ts > lint-work-stack-gates G0–G4 (EV03) > workflow/agent entities get G1/G3/G5 = not_applicable (A1) while G0/G2/G4 are still judged
+AssertionError: expected { gate: 'G4', outcome: 'fail', …(2) } to match object { outcome: 'fail', …(1) }
+(2 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  Object {
+    "outcome": "fail",
+-   "reasonCode": "REPORT_STALE",
++   "reasonCode": "NO_SUITE",
+  }
+
+ ❯ tests/work-eval/gates-g0-g4.test.ts:88:18
+     86|     expect(g.G0!.outcome).toBe("fail");
+     87|     expect(g.G0!.reason).toMatch(/stableId/);
+     88|     expect(g.G4).toMatchObject({ outcome: "fail", reasonCode: "REPORT_…
+       |                  ^
+     89|   });
+     90| 
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[15/19]⎯
+
+ Test Files  3 failed | 2 passed (5)
+      Tests  19 failed | 42 passed (61)
+   Start at  05:42:08
+   Duration  26.72s (transform 1.84s, setup 30ms, collect 4.44s, tests 20.55s, environment 1ms, prepare 249ms)
+
+[db-isolation] db=wsx_bad213f85c9902732ee8 peak_connections=1
+undefined
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: vitest run tests/work-eval/immutable-version-coexistence.test.ts tests/work-eval/gates-counterproof.test.ts tests/work-eval/gates-g0-g4.test.ts tests/work-eval/eval-runner.test.ts tests/work-eval/subject-version-selection.test.ts
+[timing] bash docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round63/tests.sh
+  等待重e2e互斥锁：0s
+  环境预留：0s
+  等待资源：0s
+  命令执行：35s
+  清理：1s
+  总计：36s

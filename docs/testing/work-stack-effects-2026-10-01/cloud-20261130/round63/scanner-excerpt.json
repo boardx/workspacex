@@ -1,0 +1,145 @@
+{
+  "sourceSHA": "db0350face90abfa659c53dc795ac78477f63613",
+  "scriptVersion": "lint-work-stack-gates-1.0.4",
+  "compilerImplementationSha256": "0fa3c916ea72fc3e9440920e2a95cff3c68b0c6a43b03360ec3ac435fe7cae3c",
+  "scannerImplementationSha256": "f48c1b9e805fe2a75e416aec2109c020034183467ec0c6c77be73b28d8ee9fcf",
+  "denominatorSourceSha256": "c9e028c37ace8f83a2afa21320fd944a2c3798ca72036275a0832cf582ce1244",
+  "schemaDigestEncoding": "sha256(JSON.stringify(parsed metadata.work schema)); externalSchemaDigests hash available local JSON bytes, without claiming reference resolution",
+  "uniqueSuiteSamples": {
+    "cases": 289,
+    "inputsValid": 289,
+    "outputsPresent": 270,
+    "outputsValid": 270,
+    "missingOutputSamples": 19
+  },
+  "denominator": 200,
+  "runtimeUnique": 85,
+  "runtimeFiles": 97,
+  "suitePresent": 31,
+  "schemaCompiles": 29,
+  "quality": "BLOCKED: compilation is not subject execution or model quality evidence",
+  "rows": [
+    {
+      "stableId": "S158",
+      "state": "INVALID_MACHINE_SCHEMA",
+      "suitePresent": true,
+      "sources": [
+        {
+          "source": "skills/work-data-validation-recompute/data-validation/SKILL.md",
+          "sourceSha256": "a4118be4b7e53360280536807aa44fb96c8c930ec92b48fc9db9545c0e0a1c37",
+          "inputSchemaSha256": "b5897790ed5b35c302b499e2c9c45a44b60d74c702f28dd1142227034c70466c",
+          "outputSchemaSha256": "8f7e75f6fc4fb200eda34ca41a6701903bf046779941eaa966c88c04f8456c87",
+          "externalSchemaDigests": [],
+          "casesPath": "evals/work-stack/S158/cases.jsonl",
+          "casesSha256": "b71ef0ce008efcce532901d32be14cafaa11cb28642ef792ec8ef4bf89861bc0",
+          "state": "COMPILES",
+          "issues": [],
+          "samples": {
+            "cases": 5,
+            "inputsValid": 5,
+            "outputsPresent": 5,
+            "outputsValid": 5,
+            "missingOutputSamples": 0,
+            "issues": []
+          }
+        },
+        {
+          "source": "skills/work-data-validation/data-validation/SKILL.md",
+          "sourceSha256": "c70bb4b0d21837c04641b3d29628b8da6fb91b4917724628e706cacb75d0de85",
+          "inputSchemaSha256": "057dedc95e53e5c2a9f87d02df76c39d69173c621283a431fbd08e3e0ba572ea",
+          "outputSchemaSha256": "6e5f6a614e1146d8f3c3e90b1ba02f31984ac105c12ab30a030dee66cbb33e89",
+          "externalSchemaDigests": [],
+          "casesPath": null,
+          "casesSha256": null,
+          "state": "COMPILES",
+          "issues": [],
+          "samples": {
+            "cases": 0,
+            "inputsValid": 0,
+            "outputsPresent": 0,
+            "outputsValid": 0,
+            "missingOutputSamples": 0,
+            "issues": [
+              "No evaluation suite targets Skill version 1.0.1"
+            ]
+          }
+        },
+        {
+          "source": "skills/work-research/data-validation/SKILL.md",
+          "sourceSha256": "e3d54ef9d70b13673f202bde9adc0735fdfdfa4d8639dca9381c9ee82fcd859e",
+          "inputSchemaSha256": "1f39cdc36ddf1f7bd1caf80dd002275e822abe878a8feedac756a9d0f277ae87",
+          "outputSchemaSha256": "cf847e98524070abb8608045b4c8f1dde7f2db3116eafc20cf89da4f83b3906a",
+          "externalSchemaDigests": [],
+          "casesPath": null,
+          "casesSha256": null,
+          "state": "INVALID_MACHINE_SCHEMA",
+          "issues": [
+            "inputSchema: strict mode: unknown keyword: \"summary\"",
+            "outputSchema: strict mode: unknown keyword: \"summary\""
+          ],
+          "samples": {
+            "cases": 0,
+            "inputsValid": 0,
+            "outputsPresent": 0,
+            "outputsValid": 0,
+            "missingOutputSamples": 0,
+            "issues": [
+              "No evaluation suite targets Skill version 1.0.0"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "stableId": "S162",
+      "state": "INVALID_MACHINE_SCHEMA",
+      "suitePresent": true,
+      "sources": [
+        {
+          "source": "skills/work-kpi-design/kpi-design/SKILL.md",
+          "sourceSha256": "11fc7181f85aa5545dd527857edfb8e494e04911a3fdd9d6ddb9736507ac1314",
+          "inputSchemaSha256": "eca99cf4966eccb3e41cd384abfb04eefeafbfe25a970740bcb740b20aacc38b",
+          "outputSchemaSha256": "24f20ef3a3ec73998796180af2e798fdfd36716051bac134abff35e7b42264fd",
+          "externalSchemaDigests": [],
+          "casesPath": "evals/work-stack/S162/cases.jsonl",
+          "casesSha256": "10677452ca2928c24792ed5ca3aaea7bcf8774571f4a40c7868b4730ec2b66ac",
+          "state": "COMPILES",
+          "issues": [],
+          "samples": {
+            "cases": 2,
+            "inputsValid": 2,
+            "outputsPresent": 2,
+            "outputsValid": 2,
+            "missingOutputSamples": 0,
+            "issues": []
+          }
+        },
+        {
+          "source": "skills/work-product/kpi-design/SKILL.md",
+          "sourceSha256": "914dfaed142dcecf628c0ed13d7f88cb62c19c9e7dbad6deead2788105a254ad",
+          "inputSchemaSha256": "c740fd6e78bbb60e146cd961dbd242304d945a95913112265bbf456d17d6bea3",
+          "outputSchemaSha256": "d907a5ac4e0464e8b249b1cf7bf09983c2c947efbf3437ac5867972d3b43f7bf",
+          "externalSchemaDigests": [],
+          "casesPath": null,
+          "casesSha256": null,
+          "state": "INVALID_MACHINE_SCHEMA",
+          "issues": [
+            "inputSchema: strict mode: unknown keyword: \"summary\"",
+            "outputSchema: strict mode: unknown keyword: \"summary\""
+          ],
+          "samples": {
+            "cases": 0,
+            "inputsValid": 0,
+            "outputsPresent": 0,
+            "outputsValid": 0,
+            "missingOutputSamples": 0,
+            "issues": [
+              "No evaluation suite targets Skill version 1.0.0"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "rowsAreExcerpt": true
+}
