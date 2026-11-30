@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { SupportDraftReadOutput } from "@repo/contracts/support-reply-candidate";
 import { DecisionFramingOutput } from "@repo/contracts/decision-framing-preview";
 import { BoardTaskSnapshotOutput, ProcessInputInspectionOutput } from "@repo/contracts/standard-context-tools";
 /**
@@ -696,6 +697,7 @@ interface RunRecord {
   pausedInterruptTaskId?: string;
   /** issue #4260 —— 引用闭环剧本这一轮真实拿到的两次工具结果；未命中剧本时 `undefined`。 */
   cite?: CiteOutcome;
+  supportDraft?: Awaited<ReturnType<typeof runSupportDraftScenario>>;
   decisionFraming?: Awaited<ReturnType<typeof runDecisionFramingScenario>>;
   processInspection?: Awaited<ReturnType<typeof runProcessInspectionScenario>>;
   boardSnapshot?: {
@@ -1157,6 +1159,21 @@ async function runBoardSnapshotScenario(parsed: CreateRunBody, threadId: string,
   return { callId, taskId, toolOutput, reply };
 }
 
+async function runSupportDraftScenario(parsed: CreateRunBody, threadId: string, args: Record<string, unknown>) {
+  const callId = `support-draft-${threadId}`;
+  const callback = readStandardContextCallback(parsed);
+  const response = callback ? await invokeStandardContext(callback, callId, "wx_support_draft_read", args) : null;
+  const toolOutput = response?.ok ? JSON.stringify(response.body) : response?.text ?? "callback missing";
+  const result = response?.ok ? SupportDraftReadOutput.safeParse(response.body) : null;
+  if (!result?.success || result.data.status !== "read") {
+    return { callId, args, toolOutput, reply: "Support draft unavailable." };
+  }
+  const { draft, receipt } = result.data;
+  const notes = draft.internalNotes.map(note => note.text).join(" ");
+  const body = draft.body.replace(/\s+/g, " ");
+  return { callId, args, toolOutput, reply: `Unsent support draft ${receipt.trialRunId}. ${body} Internal notes: ${notes} Human review required.` };
+}
+
 async function runDecisionFramingScenario(parsed: CreateRunBody, threadId: string, args: Record<string, unknown>) {
   const callId = `decision-framing-${threadId}`;
   const callback = readStandardContextCallback(parsed);
@@ -1591,6 +1608,14 @@ const server = createServer((req, res) => {
         const record = runs.get(threadId);
         if (record) record.decisionFraming = result;
       }
+      const supportDraft = process.env.LOOPBACK_D006_BROWSER === "1"
+        ? /^D006-READ (\{.*\})$/.exec(lastUserText.split("\n", 1)[0] ?? "")?.[1]
+        : undefined;
+      if (supportDraft) {
+        const result = await runSupportDraftScenario(parsed, threadId, JSON.parse(supportDraft));
+        const record = runs.get(threadId);
+        if (record) record.supportDraft = result;
+      }
       // 用 thread id 直接当 run id：同一线程本进程不并发跑第二个 run，够用，
       // 不需要为了"看起来更像真服务"多维护一份映射。
       sendJson(res, 200, { run_id: threadId });
@@ -1816,6 +1841,8 @@ const server = createServer((req, res) => {
       : isToolFailureTurn(record)
       ? TOOL_FAILURE_REPLY
       // issue #4260 —— 与 `/state` 同一份终稿（`citeReply`）。
+      : record.supportDraft
+      ? record.supportDraft.reply
       : record.decisionFraming
       ? record.decisionFraming.reply
       : record.processInspection
@@ -1921,6 +1948,16 @@ const server = createServer((req, res) => {
       return;
     }
     // issue #4260 —— 引用闭环：两次工具调用的结果是 API 真实回的那两份（见 `runCiteScenario`）。
+    if (record.supportDraft) {
+      const support = record.supportDraft;
+      sendJson(res, 200, { values: { messages: [
+        { type: "human", content: record.userText },
+        { type: "ai", content: "", tool_calls: [{ id: support.callId, name: "wx_support_draft_read", args: support.args }] },
+        { type: "tool", tool_call_id: support.callId, content: support.toolOutput },
+        { type: "ai", content: support.reply },
+      ] } });
+      return;
+    }
     if (record.decisionFraming) {
       const framing = record.decisionFraming;
       sendJson(res, 200, { values: { messages: [

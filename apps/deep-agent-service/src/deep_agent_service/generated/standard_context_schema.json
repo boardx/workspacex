@@ -451,6 +451,68 @@
           },
           "toolName": {
             "type": "string",
+            "const": "wx_support_draft_read"
+          },
+          "toolArgs": {
+            "type": "object",
+            "properties": {
+              "trialRunId": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,160}$"
+              },
+              "versionId": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,160}$"
+              },
+              "expectedSha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            },
+            "required": [
+              "trialRunId",
+              "versionId",
+              "expectedSha256"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "orgId",
+          "attemptId",
+          "leaseEpoch",
+          "toolCallId",
+          "toolName",
+          "toolArgs"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "orgId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "attemptId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "leaseEpoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "toolCallId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "permissionRequestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "toolName": {
+            "type": "string",
             "const": "wx_decision_framing"
           },
           "toolArgs": {
@@ -2639,6 +2701,233 @@
             },
             "required": [
               "status",
+              "draft"
+            ],
+            "additionalProperties": false
+          }
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      }
+    },
+    "wx_support_draft_read": {
+      "input": {
+        "type": "object",
+        "properties": {
+          "trialRunId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,160}$"
+          },
+          "versionId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,160}$"
+          },
+          "expectedSha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "required": [
+          "trialRunId",
+          "versionId",
+          "expectedSha256"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "output": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "const": "unavailable"
+              }
+            },
+            "required": [
+              "status"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "const": "read"
+              },
+              "receipt": {
+                "type": "object",
+                "properties": {
+                  "trialRunId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,160}$"
+                  },
+                  "versionId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,160}$"
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "required": [
+                  "trialRunId",
+                  "versionId",
+                  "sha256"
+                ],
+                "additionalProperties": false
+              },
+              "draft": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "const": "draft"
+                  },
+                  "source": {
+                    "type": "object",
+                    "properties": {
+                      "versionId": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,160}$"
+                      },
+                      "sha256": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      }
+                    },
+                    "required": [
+                      "versionId",
+                      "sha256"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "channel": {
+                    "type": "string",
+                    "const": "email"
+                  },
+                  "body": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "asks": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "askId": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{1,160}$"
+                        },
+                        "disposition": {
+                          "type": "string",
+                          "const": "cannot-answer-yet"
+                        },
+                        "reason": {
+                          "type": "string",
+                          "const": "approved-source-missing"
+                        }
+                      },
+                      "required": [
+                        "askId",
+                        "disposition",
+                        "reason"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "minItems": 1,
+                    "maxItems": 2
+                  },
+                  "factSlots": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "slotId": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{1,160}$"
+                        },
+                        "source": {
+                          "type": "string",
+                          "const": "unfilled"
+                        }
+                      },
+                      "required": [
+                        "slotId",
+                        "source"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "minItems": 1,
+                    "maxItems": 2
+                  },
+                  "commitments": {
+                    "type": "array",
+                    "items": {
+                      "not": {}
+                    },
+                    "maxItems": 0
+                  },
+                  "kbLinksUsed": {
+                    "type": "array",
+                    "items": {
+                      "not": {}
+                    },
+                    "maxItems": 0
+                  },
+                  "internalNotes": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "unfilled-slot"
+                        },
+                        "text": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "text"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "minItems": 1,
+                    "maxItems": 2
+                  },
+                  "needsHumanReview": {
+                    "type": "boolean",
+                    "const": true
+                  },
+                  "sent": {
+                    "type": "boolean",
+                    "const": false
+                  }
+                },
+                "required": [
+                  "status",
+                  "source",
+                  "channel",
+                  "body",
+                  "asks",
+                  "factSlots",
+                  "commitments",
+                  "kbLinksUsed",
+                  "internalNotes",
+                  "needsHumanReview",
+                  "sent"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "status",
+              "receipt",
               "draft"
             ],
             "additionalProperties": false

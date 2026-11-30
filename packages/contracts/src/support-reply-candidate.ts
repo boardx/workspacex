@@ -33,3 +33,13 @@ export const SupportReplyCandidateOutput = z.object({
   needsHumanReview: z.literal(true),
   sent: z.literal(false),
 }).strict();
+
+export const SupportDraftReadInput = z.object({ trialRunId: id, versionId: id, expectedSha256: sha256 }).strict();
+export const SupportDraftReadOutput = z.discriminatedUnion("status", [
+  z.object({ status: z.literal("unavailable") }).strict(),
+  z.object({
+    status: z.literal("read"),
+    receipt: z.object({ trialRunId: id, versionId: id, sha256 }).strict(),
+    draft: SupportReplyCandidateOutput,
+  }).strict(),
+]);

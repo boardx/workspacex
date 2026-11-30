@@ -1,3 +1,4 @@
+import { readCurrentSupportDraft } from "../skill/prepare-support-reply-trial";
 import { readCurrentSynthesisGaps } from "../skill/prepare-synthesis-gap-trial";
 import { frameDecision } from "../work-content/frame-decision";
 import { ProjectSourceVersionStale, type ProjectSourceReader } from "../work-content/project-source-reader";
@@ -17,7 +18,7 @@ export interface StandardKnowledgeSource {
 }
 export const STANDARD_CONTEXT_SERVICE=Symbol('StandardContextService');
 export class StandardContextService {
- constructor(private lists:ListProjectsDeps,private overview:GetProjectOverviewDeps,private knowledge:StandardKnowledgeSource, private board?: Parameters<typeof readActionItemStatusSnapshot>[0], private processInspector?: ProcessInputInspector, private projectSources?: ProjectSourceReader, private synthesisGaps?: Parameters<typeof readCurrentSynthesisGaps>[0]){}
+ constructor(private lists:ListProjectsDeps,private overview:GetProjectOverviewDeps,private knowledge:StandardKnowledgeSource, private board?: Parameters<typeof readActionItemStatusSnapshot>[0], private processInspector?: ProcessInputInspector, private projectSources?: ProjectSourceReader, private savedTrials?: Parameters<typeof readCurrentSynthesisGaps>[0]){}
  async projects(actor:TrustedContextActor,input:z.infer<typeof C.wx_project_list.input>){
   const projects=await listProjects(this.lists,{orgId:actor.orgId,actorId:actor.userId});
   return ProjectListOutput.parse({projects:input.query?projects.filter(p=>p.name.toLowerCase().includes(input.query!.toLowerCase())):projects,observedAt:new Date().toISOString()});
@@ -25,14 +26,19 @@ export class StandardContextService {
  async project(actor:TrustedContextActor,input:z.infer<typeof C.wx_project_read.input>){
   return ProjectReadOutput.parse({overview:await getProjectOverview(this.overview,{orgId:actor.orgId,userId:actor.userId,projectId:input.projectId}),observedAt:new Date().toISOString(),sourceRefs:[{kind:'project-overview',projectId:input.projectId}]});
  }
+ async supportDraft(actor: TrustedContextActor, input: z.infer<typeof C.wx_support_draft_read.input>, authorOnly: boolean) {
+  if (!authorOnly || !actor.projectId || !this.savedTrials) return { status: "unavailable" } as const;
+  return await readCurrentSupportDraft(this.savedTrials, { ...actor, projectId: actor.projectId }, input)
+    ?? { status: "unavailable" } as const;
+ }
  async decisionFraming(actor: TrustedContextActor, input: z.infer<typeof C.wx_decision_framing.input>, authorOnly: boolean) {
   const { evidence: requested, gapReceipt, ...framing } = input;
   if (!actor.projectId) return { status: "unavailable" } as const;
   if ((requested?.length || gapReceipt) && !authorOnly) return { status: "unavailable" } as const;
 
   try {
-   const gaps = gapReceipt && this.synthesisGaps
-    ? await readCurrentSynthesisGaps(this.synthesisGaps, actor, actor.projectId, gapReceipt)
+   const gaps = gapReceipt && this.savedTrials
+    ? await readCurrentSynthesisGaps(this.savedTrials, actor, actor.projectId, gapReceipt)
     : undefined;
    if (gapReceipt && !gaps) return { status: "unavailable" } as const;
    let evidence;

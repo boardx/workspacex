@@ -5,6 +5,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { SupportReplyCandidateOutput } from "@repo/contracts/support-reply-candidate";
 import { addOrgMember, addProjectMember, ensureDatabase, migrateOnce, resetOrgs, seedOrg } from "../support/db";
 import { importWorkPack } from "../work-skill/support/catalog-fixture";
+import { STANDARD_CONTEXT_SERVICE, type StandardContextService } from "../../src/application/agent-run/standard-context-tools";
 import { AGENT_RUN_STORE, type AgentRunStore } from "../../src/application/agent-run/ports";
 import { ARTIFACT_REPOSITORY, OBJECT_STORE, type ArtifactRepository, type ObjectStore } from "../../src/application/artifact/ports";
 import { materializeArtifact } from "../../src/application/artifact/materialize-artifact";
@@ -110,6 +111,16 @@ it("executes and saves an unsent S188 draft for two verified questions", async (
   expect(await (await read("member")).json()).toEqual(saved);
   expect((await read("outsider")).status).toBe(404);
 
+  const service = app.get<StandardContextService>(STANDARD_CONTEXT_SERVICE);
+  const actor = { orgId, userId: "member", projectId, threadId: "fixture-private-thread" };
+  const locator = { trialRunId: asyncTaskId, versionId, expectedSha256: createHash("sha256").update(bytes!).digest("hex") };
+  const current = await service.supportDraft(actor, locator, true);
+  expect(current).toMatchObject({ status: "read", draft });
+  expect(await service.supportDraft({ ...actor, userId: "outsider" }, locator, true)).toEqual({ status: "unavailable" });
+  expect(await service.supportDraft({ ...actor, projectId: "other-project" }, locator, true)).toEqual({ status: "unavailable" });
+  expect(await service.supportDraft(actor, locator, false)).toEqual({ status: "unavailable" });
+  expect(await service.supportDraft(actor, { ...locator, expectedSha256: "0".repeat(64) }, true)).toEqual({ status: "unavailable" });
+
   const pending = await submit("member");
   expect(pending.status).toBe(201);
   const staleId = (await pending.json()).asyncTaskId;
@@ -122,10 +133,13 @@ it("executes and saves an unsent S188 draft for two verified questions", async (
   expect(calls).toBe(1);
   const stale = await store.findForActor({ orgId, actorId: "member", id: staleId });
   expect(stale).toMatchObject({ status: "failed", artifacts: [] });
-  if (process.env.WORK_STACK_R82_EVIDENCE) {
-    await writeFile(process.env.WORK_STACK_R82_EVIDENCE, JSON.stringify({
+  const staleRead = await service.supportDraft(actor, locator, true);
+  expect(staleRead).toEqual({ status: "unavailable" });
+  expect((await read("member")).status).toBe(200);
+  if (process.env.WORK_STACK_R83_EVIDENCE) {
+    await writeFile(process.env.WORK_STACK_R83_EVIDENCE, JSON.stringify({
       versionId, asyncTaskId, scriptDigest: packaged?.digest, sha256: createHash("sha256").update(bytes!).digest("hex"),
-      draft, denied, readback: saved, stale: { status: stale?.status, artifacts: stale?.artifacts }, sandboxCalls: calls,
+      draft, denied, readback: saved, current, staleRead, stale: { status: stale?.status, artifacts: stale?.artifacts }, sandboxCalls: calls,
     }, null, 2) + "\n");
   }
 }, 60_000);
