@@ -1,3 +1,4 @@
+import { isS065SourceTrial, isS065TrialDraft, prepareBoundS065Trial } from "./prepare-s065-opportunity-map-trial";
 import { isExactLegalChronologyCandidate, legalChronologyTrialScript, matchesLegalChronologyDraft, prepareLegalChronologyTrial } from "./prepare-legal-chronology-trial";
 import { isExactStrategyReviewCandidate, matchesStrategyReviewDraft, prepareStrategyReviewTrial, strategyReviewTrialScript } from "./prepare-strategy-review-trial";
 import { isS070SourceTrial, isS070TrialDraft, prepareBoundS070Trial } from "./prepare-s070-sprint-capacity-trial";
@@ -317,6 +318,7 @@ async function runOnce(
   const s027Candidate = isExactS027AvailabilityCandidate(skill);
   const s028Candidate = isExactS028TranscriptCandidate(skill);
   const s029Candidate = isExactS029OpportunityDraftCandidate(skill);
+  const s065SourceCandidate = isS065SourceTrial(skill, run.sampleInput);
   const s070SourceCandidate = isS070SourceTrial(skill, run.sampleInput);
   const s162SourceCandidate = isS162SourceTrial(skill, run.sampleInput);
   const s068Candidate = isExactS068PrioritizationCandidate(skill);
@@ -328,7 +330,7 @@ async function runOnce(
   const renewalTrackingCandidate = isExactRenewalTrackingCandidate(skill);
   const escalationRoutingCandidate = isExactEscalationRoutingCandidate(skill);
   const legalChronologyCandidate = isExactLegalChronologyCandidate(skill);
-  const boundCandidate = s070SourceCandidate || s162SourceCandidate || s068Candidate || s064Candidate || s029Candidate || s028Candidate || s027Candidate || s030Candidate || evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || dispositionCandidate || knowledgeCaptureCandidate || sopCandidate || preliminaryBriefCandidate || scenarioCandidate || strategyReviewCandidate || deadlineCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate || dashboardDesignCandidate || metricDefinitionCandidate || dpaReviewCandidate || legalResearchCandidate || architectureDesignCandidate || dataStoryEvidenceCandidate || regulatoryMonitoringCandidate || systemDesignCandidate || performanceAnalysisCandidate || technicalDocumentationCandidate || codeReviewEvidenceCandidate || functionalTriageCandidate || deployChecklistCandidate || automationDesignCandidate || connectorDocumentationCandidate || regulatoryGapAnalysisCandidate || policyMonitoringCandidate || policyDraftingCandidate || complianceCheckCandidate || matterManagementCandidate || matterUpdateCandidate || renewalTrackingCandidate || escalationRoutingCandidate || legalChronologyCandidate;
+  const boundCandidate = s065SourceCandidate || s070SourceCandidate || s162SourceCandidate || s068Candidate || s064Candidate || s029Candidate || s028Candidate || s027Candidate || s030Candidate || evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || dispositionCandidate || knowledgeCaptureCandidate || sopCandidate || preliminaryBriefCandidate || scenarioCandidate || strategyReviewCandidate || deadlineCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate || vendorAgreementCandidate || matterIntakeCandidate || dashboardDesignCandidate || metricDefinitionCandidate || dpaReviewCandidate || legalResearchCandidate || architectureDesignCandidate || dataStoryEvidenceCandidate || regulatoryMonitoringCandidate || systemDesignCandidate || performanceAnalysisCandidate || technicalDocumentationCandidate || codeReviewEvidenceCandidate || functionalTriageCandidate || deployChecklistCandidate || automationDesignCandidate || connectorDocumentationCandidate || regulatoryGapAnalysisCandidate || policyMonitoringCandidate || policyDraftingCandidate || complianceCheckCandidate || matterManagementCandidate || matterUpdateCandidate || renewalTrackingCandidate || escalationRoutingCandidate || legalChronologyCandidate;
   const actor = { orgId, userId: run.actorId };
   let auditEvidenceInput: Awaited<ReturnType<typeof prepareAuditEvidenceTrial>> = null;
   let captureInput: Awaited<ReturnType<typeof prepareSyntheticKnowledgeCaptureTrial>> = null;
@@ -348,6 +350,7 @@ async function runOnce(
   let scenarioInput: Awaited<ReturnType<typeof prepareScenarioAnalysisTrial>> = null;
   let strategyReviewInput: Awaited<ReturnType<typeof prepareStrategyReviewTrial>> = null;
   let legalChronologyInput: Awaited<ReturnType<typeof prepareLegalChronologyTrial>> = null;
+  let completedS065Preparation: Awaited<ReturnType<typeof prepareBoundS065Trial>> = null;
   const prepareScript = async () => {
     const sources = deps.projectSources;
     if (sources && s027Candidate) {
@@ -361,6 +364,10 @@ async function runOnce(
     if (sources && s029Candidate) {
       const prepared = await prepareBoundS029Trial(deps.syntheticTrialProject, sources, actor, skill, run.sampleInput);
       if (prepared) return prepared.script;
+    }
+    if (sources && s065SourceCandidate) {
+      completedS065Preparation = await prepareBoundS065Trial(deps.syntheticTrialProject, sources, actor, skill, run.sampleInput);
+      if (completedS065Preparation) return completedS065Preparation.script;
     }
     if (sources && s070SourceCandidate) {
       revalidated.s070 = await prepareBoundS070Trial(deps.syntheticTrialProject, sources, actor, skill, run.sampleInput);
@@ -686,6 +693,9 @@ async function runOnce(
   }
   if (s029Candidate && !isS029TrialDraft(loop.files)) {
     throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "Invalid opportunity-change draft", loop.attempts);
+  }
+  if (s065SourceCandidate && (!completedS065Preparation || !isS065TrialDraft(loop.files, completedS065Preparation.input))) {
+    throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "Opportunity map draft did not preserve authorized input", loop.attempts);
   }
   if (s070SourceCandidate && (!revalidated.s070 || !isS070TrialDraft(loop.files, revalidated.s070.input))) {
     throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "Sprint capacity draft did not preserve authorized input", loop.attempts);
