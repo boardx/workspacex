@@ -1,3 +1,4 @@
+import { isExactKnowledgeCaptureCandidate, knowledgeCaptureTrialScript, matchesKnowledgeCaptureDraft, prepareSyntheticKnowledgeCaptureTrial } from "./prepare-knowledge-capture-trial";
 import { isExactNdaReviewCandidate, ndaReviewTrialScript, prepareNdaReviewTrial } from "./prepare-nda-review-trial";
 import { contractReviewTrialScript, isExactContractReviewCandidate, prepareContractReviewTrial } from "./prepare-contract-review-trial";
 import type { SyntheticTrialProject } from "./synthetic-trial-project";
@@ -100,6 +101,7 @@ export interface ExecuteTrialRunDeps {
   readonly orgAgentModel?: OrgAgentModelReader;
   readonly projectSources?: CurrentProjectSourceBytes;
   readonly syntheticTrialProject?: SyntheticTrialProject;
+  readonly knowledgeCaptureArtifacts?: Parameters<typeof prepareSyntheticKnowledgeCaptureTrial>[1]["artifacts"];
   readonly log: (message: string, detail: Record<string, unknown>) => void;
   readonly now?: () => number;
   /** 测试注入可预期的 object key 前缀。 */
@@ -230,6 +232,7 @@ async function runOnce(
   const riskPreparationCandidate = isExactW009RiskPreparation(skill);
   const meetingNotesCandidate = isExactMeetingNotesCandidate(skill);
   const taskGatesCandidate = isExactTaskGatesSourceCandidate(skill);
+  const knowledgeCaptureCandidate = isExactKnowledgeCaptureCandidate(skill);
   const documentReviewCandidate = isExactDocumentReviewSourceCandidate(skill);
   const auditChecksCandidate = isExactAuditChecksSourceCandidate(skill);
   const auditEvidenceCandidate = auditEvidenceProfile(skill);
@@ -246,9 +249,10 @@ async function runOnce(
   const contractReviewCandidate = isExactContractReviewCandidate(skill);
   const dataPackCandidate = isExactDataPackBuilderCandidate(skill);
   const datasetCleanupCandidate = isExactDatasetCleanupSourceCandidate(skill);
-  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate;
+  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || knowledgeCaptureCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate || budgetPlanningCandidate || operatingForecastCandidate || treasuryReserveCandidate || boardFinanceCandidate || dataPackCandidate || datasetCleanupCandidate || contractReviewCandidate || ndaReviewCandidate;
   const actor = { orgId, userId: run.actorId };
   let auditEvidenceInput: Awaited<ReturnType<typeof prepareAuditEvidenceTrial>> = null;
+  let captureInput: Awaited<ReturnType<typeof prepareSyntheticKnowledgeCaptureTrial>> = null;
   const prepareScript = async () => {
     const sources = deps.projectSources;
     if (sources && evidenceCandidate) {
@@ -282,6 +286,12 @@ async function runOnce(
     if (sources && taskGatesCandidate) {
       const input = await prepareTaskGatesSourceTrial({ sources, store: deps.store, runs: deps.runs, objects: deps.objects }, actor, run.sampleInput);
       if (input) return taskGatesSourceTrialScript(input);
+    }
+    if (sources && knowledgeCaptureCandidate && deps.knowledgeCaptureArtifacts) {
+      captureInput = await prepareSyntheticKnowledgeCaptureTrial(deps.syntheticTrialProject, {
+        sources, artifacts: deps.knowledgeCaptureArtifacts, now: () => new Date(startedAt),
+      }, actor, run.sampleInput);
+      if (captureInput) return knowledgeCaptureTrialScript(captureInput);
     }
     if (sources && documentReviewCandidate) {
       const input = await prepareDocumentReviewTrial(sources, actor, run.sampleInput);
@@ -406,6 +416,9 @@ async function runOnce(
   if (auditEvidenceCandidate && (!auditEvidenceInput ||
       !matchesAuditEvidenceTrialOutput(auditEvidenceCandidate, auditEvidenceInput, loop.files))) {
     throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "Audit draft did not preserve the authorized trial inputs", loop.attempts);
+  }
+  if (knowledgeCaptureCandidate && (!captureInput || !matchesKnowledgeCaptureDraft(captureInput, loop.files))) {
+    throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "Capture draft did not preserve the authorized trial inputs", loop.attempts);
   }
   const artifacts = await storeArtifacts(deps, run.id, loop.files);
 

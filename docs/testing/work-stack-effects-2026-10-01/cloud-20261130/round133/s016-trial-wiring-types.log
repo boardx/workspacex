@@ -1,0 +1,28 @@
+
+> @repo/api@0.0.0 typecheck /workspace/workspacex/apps/api
+> tsc --noEmit
+
+
+<--- Last few GCs --->
+
+[1146122:0x798c000]   155988 ms: Mark-Compact 4040.1 (4136.1) -> 4025.4 (4137.3) MB, pooled: 0 MB, 2756.20 / 0.00 ms  (average mu = 0.102, current mu = 0.024) allocation failure; scavenge might not succeed
+[1146122:0x798c000]   158721 ms: Mark-Compact 4041.4 (4137.6) -> 4027.6 (4139.8) MB, pooled: 0 MB, 2672.38 / 0.00 ms  (average mu = 0.066, current mu = 0.022) allocation failure; scavenge might not succeed
+
+
+<--- JS stacktrace --->
+
+FATAL ERROR: Ineffective mark-compacts near heap limit Allocation failed - JavaScript heap out of memory
+----- Native stack trace -----
+
+ 1: 0xe48c12 node::OOMErrorHandler(char const*, v8::OOMDetails const&) [node]
+ 2: 0x1249780 v8::Utils::ReportOOMFailure(v8::internal::Isolate*, char const*, v8::OOMDetails const&) [node]
+ 3: 0x1249a57 v8::internal::V8::FatalProcessOutOfMemory(v8::internal::Isolate*, char const*, v8::OOMDetails const&) [node]
+ 4: 0x1478965  [node]
+ 5: 0x1478993  [node]
+ 6: 0x1491a6a  [node]
+ 7: 0x1494c38  [node]
+ 8: 0x1cfd6e1  [node]
+Aborted
+/workspace/workspacex/apps/api:
+ ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL  @repo/api@0.0.0 typecheck: `tsc --noEmit`
+Exit status 134

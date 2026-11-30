@@ -1,3 +1,4 @@
+import { isExactKnowledgeCaptureCandidate, prepareSyntheticKnowledgeCaptureTrial } from "../../application/skill/prepare-knowledge-capture-trial";
 import { isExactNdaReviewCandidate, prepareNdaReviewTrial } from "../../application/skill/prepare-nda-review-trial";
 import { isExactContractReviewCandidate, prepareContractReviewTrial } from "../../application/skill/prepare-contract-review-trial";
 import { SYNTHETIC_TRIAL_PROJECT, type SyntheticTrialProject } from "../../application/skill/synthetic-trial-project";
@@ -22,7 +23,7 @@ import { isExactDecisionScreenSourceCandidate, prepareDecisionScreenTrial } from
 import { isExactProcessMapSourceCandidate, prepareProcessMapTrial } from "../../application/skill/prepare-process-map-trial";
 import { isExactSupportReplyCandidate, prepareSupportReplyTrial } from "../../application/skill/prepare-support-reply-trial";
 import { isExactSynthesisGapCandidate, prepareSynthesisGapTrial } from "../../application/skill/prepare-synthesis-gap-trial";
-import { OBJECT_STORE, type ObjectStore } from "../../application/artifact/ports";
+import { ARTIFACT_REPOSITORY, OBJECT_STORE, type ArtifactRepository, type ObjectStore } from "../../application/artifact/ports";
 import { PROJECT_SOURCE_BYTES, isExactEvidenceReviewCandidate, prepareEvidenceReviewTrial } from "../../application/skill/prepare-evidence-review-trial";
 import type { CurrentProjectSourceBytes } from "../../application/work-content/project-source-reader";
 import {AGENT_RUN_STORE,type AgentRunStore} from '../../application/agent-run/ports';
@@ -99,6 +100,7 @@ export class SkillTrialRunController {
     @Inject(PROJECT_SOURCE_BYTES) private readonly projectSources: CurrentProjectSourceBytes,
     @Inject(OBJECT_STORE) private readonly objects: ObjectStore,
     @Optional() @Inject(SYNTHETIC_TRIAL_PROJECT) private readonly syntheticTrialProject?: SyntheticTrialProject,
+    @Optional() @Inject(ARTIFACT_REPOSITORY) private readonly knowledgeCaptureArtifacts?: Pick<ArtifactRepository, "findVersion">,
   ) {}
 
   private readonly log = (message: string, detail: Record<string, unknown>): void => {
@@ -201,6 +203,12 @@ export class SkillTrialRunController {
           { sources: this.projectSources, store: this.store, runs: this.runs, objects: this.objects },
           { orgId, userId: principal.userId }, body.sampleInput,
         )) throw new NotFoundException();
+        if (skill && isExactKnowledgeCaptureCandidate(skill) && (!this.knowledgeCaptureArtifacts ||
+            !await prepareSyntheticKnowledgeCaptureTrial(this.syntheticTrialProject, {
+              sources: this.projectSources, artifacts: this.knowledgeCaptureArtifacts, now: () => new Date(),
+            }, { orgId, userId: principal.userId }, body.sampleInput))) {
+          throw new NotFoundException();
+        }
         if (skill && isExactDocumentReviewSourceCandidate(skill) &&
             !await prepareDocumentReviewTrial(this.projectSources, { orgId, userId: principal.userId }, body.sampleInput)) {
           throw new NotFoundException();
