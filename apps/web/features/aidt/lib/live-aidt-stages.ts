@@ -16,6 +16,12 @@ export async function readAidtStage(projectId: string, stageId: number, sessionT
   if (result.stage && (result.stage.projectId !== projectId || result.stage.stageId !== stageId)) throw new Error("AIDT_STAGE_SCOPE_MISMATCH");
   return result;
 }
+export async function readAidtEntityIntake(projectId: string, stageId: 1 | 2, entityId: string, sessionToken: string, signal?: AbortSignal) {
+  operations.intake.in.parse({ projectId, stageId, entityId });
+  return operations.intake.out.parse(await apiRequest<unknown>(path(projectId, stageId) + "/entities/" + encodeURIComponent(entityId) + "/intake", {
+    method: "GET", sessionToken, signal,
+  }));
+}
 export async function saveAidtStage(input: AidtSaveStageInput, sessionToken: string, signal?: AbortSignal) {
   const body = operations.save.in.parse(input);
   const result = operations.save.out.parse(await apiRequest<unknown>(path(body.projectId, body.stageId), { method: "PUT", sessionToken, signal, body }));

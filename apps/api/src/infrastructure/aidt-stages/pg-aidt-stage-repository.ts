@@ -57,6 +57,41 @@ export class PgAidtStageRepository implements AidtStageRepository {
             [...key, timer.remainingMs, timer.endsAtMs]);
         },
         projectResources: () => new PgProjectResourceRepository(db).listProjectResources(actor.orgId, actor.projectId),
+        intakeTurns(threadId, stageId, entityId) {
+          // Walk the existing chat index in bounded pages. A server-pinned selector binds each admitted human turn.
+          const pageSize = 50;
+          const turns = async function* () {
+            type Turn = { id: string; created_at: string; body: string };
+            let after: Turn | undefined;
+            for (;;) {
+              const { rows } = await s.query<Turn>(`
+            SELECT human.id, human.created_at::text AS created_at, LEFT(human.body, 6000) AS body
+            FROM chat_threads t
+            JOIN chat_messages human ON human.org_id=t.org_id AND human.thread_id=t.id
+              AND human.author_kind='human' AND NOT human.raw_transcript
+              AND COALESCE(human.visibility_scope,t.visibility_scope)='plenary'
+            WHERE t.org_id=$1 AND t.project_id=$2 AND t.id=$3
+              AND t.visibility_scope='plenary' AND t.ownership_layer='project'
+              AND NOT t.agent_private AND t.group_id IS NULL
+              AND EXISTS (
+                SELECT 1 FROM aidt_run_context_snapshots snap
+                WHERE snap.org_id=t.org_id AND snap.project_id=t.project_id AND snap.thread_id=t.id
+                  AND snap.input_message_id=human.id AND snap.requested_by=human.author_id
+                  AND snap.selector_json->>'purpose'='stage' AND snap.selector_json->>'stageId'=$4
+                  AND snap.selector_json->>'entityId'=$5
+              )
+              AND ($6::timestamptz IS NULL OR (human.created_at,human.id) > ($6::timestamptz,$7::text))
+            ORDER BY human.created_at,human.id LIMIT $8`, [
+                actor.orgId, actor.projectId, threadId, String(stageId), entityId,
+                after?.created_at ?? null, after?.id ?? null, pageSize,
+              ]);
+              yield* rows;
+              if (rows.length < pageSize) return;
+              after = rows.at(-1);
+            }
+          };
+          return guard(ref, turns());
+        },
         async ensureEntityThread(threadId, title, syncInterviewTitle) {
           // The project row lock above serializes this lookup, insert and audit.
           const chat = new PgChatRepository(db);

@@ -2,6 +2,7 @@
 import { z } from "zod";
 export const STAGE_REQUEST_BODY_LIMIT_BYTES = 256 * 1024;
 export const AIDT_STAGE_IDEA_LIMIT = 100;
+export const AIDT_DEMO_TURN_MARKER = "（演示资料）";
 export function isStageRequestTooLarge(value: unknown): boolean { return new TextEncoder().encode(JSON.stringify(value)).length > STAGE_REQUEST_BODY_LIMIT_BYTES; }
 const greeting = /^(?:(?:你|您)好(?:呀|啊)?|大家好|嗨|哈[喽啰]|hello|hi|hey)[\s!！。.?？~～]*$/iu;
 
@@ -106,6 +107,18 @@ export const AidtTimerResponse = z.object({ timer: AidtTimerState.nullable(), no
 export type AidtTimer = z.infer<typeof AidtTimerState>;
 export type AidtTimerAction = z.infer<typeof AidtTimerCommand>;
 export const AIDT_TIMER_PATH = "/projects/:projectId/aidt/stages/:stageId/entities/:entityId/timer";
+export const AidtIntakeFieldId = z.enum([
+  "people", "scene", "initial", "whyWorthStudying", "sourceDetails",
+  "participant", "goal", "original", "quote", "context",
+]);
+export type AidtIntakeFieldId = z.infer<typeof AidtIntakeFieldId>;
+export const AidtIntakeState = z.object({
+  revision: revision.positive(),
+  phase: z.enum(["collecting", "reviewing", "confirmed"]),
+  nextField: z.object({ id: AidtIntakeFieldId, label: z.string().min(1) }).strict().nullable(),
+}).strict();
+export type AidtIntakeState = z.infer<typeof AidtIntakeState>;
+const guidedEntityLocation = location.extend({ stageId: z.union([z.literal(1), z.literal(2)]), entityId: AidtEntityId }).strict();
 const entityLocation = location.extend({ entityId: AidtEntityId, purpose: z.enum(["stage", "report"]) }).strict()
   .refine(value => value.purpose !== "report" || value.stageId === 6);
 // Saving appends expectedRevision + 1, so the base must leave room for that new row.
@@ -116,7 +129,8 @@ export const SaveInput = location.extend({ operationId: z.string().uuid(), expec
   if (isStageRequestTooLarge(v)) ctx.addIssue({code:"custom",message:"Stage request too large"});
 });
 export const operations = {
-  reconcileEntity: { method:"POST", path:"/projects/:projectId/aidt/stages/:stageId/entities/:entityId/reconcile", in:location.extend({stageId:z.union([z.literal(1),z.literal(2)]),entityId:AidtEntityId}).strict(),out:z.object({updated:z.boolean()}),err:StageError },
+  intake: { method: "GET", path: "/projects/:projectId/aidt/stages/:stageId/entities/:entityId/intake", in: guidedEntityLocation, out: AidtIntakeState, err: StageError },
+  reconcileEntity: { method:"POST", path:"/projects/:projectId/aidt/stages/:stageId/entities/:entityId/reconcile", in:guidedEntityLocation,out:z.object({updated:z.boolean()}),err:StageError },
   entityThread: { method: "PUT", path: "/projects/:projectId/aidt/stages/:stageId/entities/:entityId/thread", in: entityLocation, out: z.object({ threadId: z.string().min(1) }), err: StageError },
   revision: { method: "GET", path: "/projects/:projectId/aidt/stages/:stageId/revision/:revision", in: location.extend({ revision: revision.positive() }), out: z.object({ stage: SharedStage.nullable() }), err: StageError },
   list: { method:"GET", path:"/projects/:projectId/aidt/stages", in:z.object({projectId:z.string().min(1)}), out:z.object({items:z.array(StageSummary.extend({ confirmed: z.boolean().optional(), unlocked: z.boolean().optional() })), reportUnlocked: z.boolean().optional()}), err:StageError },

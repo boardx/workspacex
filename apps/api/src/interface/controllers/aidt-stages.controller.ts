@@ -13,6 +13,12 @@ function parse<T>(schema:{safeParse(v:unknown):{success:true;data:T}|{success:fa
 export class AidtStagesController {
   constructor(@Inject(AIDT_STAGES_SERVICE) private readonly service:AidtStagesService,
     @Optional() @Inject(AIDT_RUN_CONTEXT_EXECUTION) private readonly projection?:AidtRunContextExecutionPort) {}
+  @Get(C.intake.path)
+  intake(@CurrentPrincipal() principal: Principal, @Param() params: Record<string, string>) {
+    assertPrincipal(principal);
+    const input = parse(C.intake.in, { ...params, stageId: Number(params.stageId) });
+    return respond(() => this.service.intake({ ...principal, projectId: input.projectId }, input));
+  }
   @Get(AIDT_TIMER_PATH)
   readCardTimer(@CurrentPrincipal() principal: Principal, @Param() params: Record<string, string>) {
     assertPrincipal(principal);

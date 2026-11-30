@@ -226,6 +226,7 @@ export function CopilotKitV2Shell({
   emptyState,
   hostPanel,
   threadShareTarget,
+  onConversationSettled,
 }: {
   initialThreadId: string | null;
   projectId?: string | null;
@@ -239,6 +240,7 @@ export function CopilotKitV2Shell({
   hostPanel?: ChatHostPanel;
   /** Omitted keeps the native header; null waits for the host header to mount. */
   threadShareTarget?: HTMLElement | null;
+  onConversationSettled?: (threadId: string) => void;
 }): JSX.Element {
   const { locale, t } = useI18n();
   const router = useRouter();
@@ -1422,6 +1424,7 @@ export function CopilotKitV2Shell({
             void loadRightPanel();
             void reloadThreads();
             setHandoffRefreshKey((n) => n + 1);
+            if (selectedThreadId) onConversationSettled?.(selectedThreadId);
           }}
           /* issue #2050 —— 落地成功后重读右栏「产物」，让新产物真的出现在栏里。 */
           onArtifactLanded={() => void loadRightPanel()}

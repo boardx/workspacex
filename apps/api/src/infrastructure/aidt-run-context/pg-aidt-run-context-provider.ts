@@ -88,7 +88,8 @@ export class PgAidtRunContextProvider implements AidtMessageAcceptancePort,AidtR
  }
  async prepareIn(session:TenantSession,actor:AidtContextActor,raw:AidtContextSelector,run:AidtContextFocusRun){
   const selector=this.selector(raw);if(selector.projectId!==actor.projectId)return unavailable();
-  if (actor.threadId.startsWith(AIDT_ENTITY_THREAD_PREFIX)) {
+  const nativeEntityThread = actor.threadId.startsWith(AIDT_ENTITY_THREAD_PREFIX);
+  if (nativeEntityThread) {
     const stageId = selector.purpose === "stage" ? selector.stageId : 6;
     const purpose = selector.purpose === "stage" ? "stage" : "report";
     if (!selector.entityId || aidtEntityThreadId(actor, stageId, selector.entityId, purpose) !== actor.threadId) return unavailable();
@@ -97,8 +98,14 @@ export class PgAidtRunContextProvider implements AidtMessageAcceptancePort,AidtR
   } else if (selector.entityId) return unavailable();
 
   return this.timed(session,async s=>{
-   const scope=await this.accessIn(s,actor,true),focus=await this.focusIn(s,actor,selector,run.skillVersionIds,scope.db);
-   const heads=new Map((await scope.stages.list(actor)).items.map(row=>[row.stageId,row.revision]));const loaded:LoadedAidtContextSource[]=[];
+   const scope=await this.accessIn(s,actor,true);
+   const progress=await scope.stages.list(actor);
+   if (nativeEntityThread && (selector.purpose === "summary" ? !progress.reportUnlocked
+     : !progress.items.some(row => row.stageId === selector.stageId && row.unlocked))) {
+     throw new AidtContextError("AIDT_CONTEXT_CONFLICT");
+   }
+   const focus=await this.focusIn(s,actor,selector,run.skillVersionIds,scope.db);
+   const heads=new Map(progress.items.map(row=>[row.stageId,row.revision]));const loaded:LoadedAidtContextSource[]=[];
    const revisions = new Map<string, SharedStageValue>();
    const exact = async (step:number,revision:number) => {
      const key = step + ":" + revision;

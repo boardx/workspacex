@@ -1,4 +1,4 @@
-import { readAidtWorkshopProgress, runAidtStageSave } from "./save-workflow";
+import { readAidtStageIntake, readAidtWorkshopProgress, runAidtStageSave } from "./save-workflow";
 import { type AidtTimerAction } from "@repo/contracts/aidt-stages";
 import { transitionAidtTimer } from "./timer";
 import { AIDT_BRAINSTORM_PREFIX, AIDT_BRAINSTORM_SELECTION_FIELD, readAidtBrainstorm, readAidtBrainstormSelection, readAidtBrainstorms } from "@repo/contracts/aidt-brainstorm";
@@ -36,6 +36,24 @@ export class AidtStagesService {
       }
       return fn(tx,read);
     }); } catch(e) { if(e instanceof AidtStageError) throw e; throw new AidtStageError("AIDT_STAGE_UNAVAILABLE"); }
+  }
+  intake(actor: StageActor, raw: { stageId: number; entityId: string }) {
+    const input = operations.intake.in.safeParse({ ...raw, projectId: actor.projectId });
+    if (!input.success) throw new AidtStageError("AIDT_STAGE_INVALID");
+    const { stageId, entityId } = input.data;
+    return this.access(actor, false, async (tx, decision) => {
+      const stage = unwrap(await tx.current(stageId), decision);
+      if (!stage || !aidtSavedEntityTitle(stage, entityId, "stage")) throw new AidtStageError("AIDT_STAGE_NOT_FOUND");
+      if (stageId === 2) {
+        const previous = unwrap(await tx.current(1), decision);
+        const { unlocked } = await readAidtWorkshopProgress(previous ? { 1: previous } : {});
+        if (!unlocked.has(stageId)) throw new AidtStageError("AIDT_STAGE_PREREQUISITE");
+      }
+      if (!tx.intakeTurns) throw new AidtStageError("AIDT_STAGE_UNAVAILABLE");
+      const threadId = aidtEntityThreadId(actor, stageId, entityId, "stage");
+      const turns = unwrap(tx.intakeTurns(threadId, stageId, entityId), decision);
+      return readAidtStageIntake(stage, entityId, turns);
+    });
   }
   cardTimer(actor: StageActor, stageId: number, entityId: string, command?: AidtTimerAction) {
     return this.access(actor, false, async (tx, decision) => {

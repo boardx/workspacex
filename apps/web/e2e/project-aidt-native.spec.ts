@@ -585,7 +585,8 @@ test("AIDT native entity entry and explicit history tools: durable Chat, mobile,
 
 
 test("AIDT first step starts in native Chat and hands a confirmed issue and reflection to interviews", async ({ page }) => {
-  test.setTimeout(150_000);
+  test.skip(!isAidtModuleEnabled(), "Run with the explicit AIDT full-stack configuration.");
+  test.setTimeout(210_000);
   await login(page);
   await page.getByTestId("rail-aidt").click();
   await expect(page.getByRole("heading", { name: "设计思维工作坊" })).toBeVisible();
@@ -599,6 +600,7 @@ test("AIDT first step starts in native Chat and hands a confirmed issue and refl
   await page.getByTestId("project-new-create").click();
   await expect(page).toHaveURL(/\/aidt\/[^/?]+$/);
   const projectId = new URL(page.url()).pathname.split("/").pop()!;
+  const stagePath = `/projects/${projectId}/aidt/stages`;
   await page.getByTestId("aidt-step-1").click();
   await expect(page.getByTestId("aidt-problem-directory")).toBeVisible();
   await expect(page.getByTestId("copilotkit-v2-input")).toHaveCount(0);
@@ -614,8 +616,22 @@ test("AIDT first step starts in native Chat and hands a confirmed issue and refl
   await expect(page.getByRole("button", { name: "确认本轮成果并保存" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "继续第2步" })).toHaveCount(0);
   const composer = page.getByTestId("copilotkit-v2-input");
-  await page.getByRole("button", { name: "填入演示资料", exact: true }).click();
-  await expect(composer).toHaveValue(/^目标用户：[^\n]+\n（演示资料）$/);
+  const demo = page.getByRole("button", { name: "填入演示资料", exact: true });
+  const intake = (stageId: 1 | 2, entityId: string) => api(page, `${stagePath}/${stageId}/entities/${entityId}/intake`);
+  const expectField = async (stageId: 1 | 2, entityId: string, id: string, label: string) => {
+    await expect.poll(() => intake(stageId, entityId)).toMatchObject({
+      status: 200, data: { phase: "collecting", nextField: { id, label } },
+    });
+    await expect(page.getByText(`当前示例 · ${label}`, { exact: true })).toBeVisible();
+  };
+  const fillDemo = async (label: string) => {
+    await demo.click();
+    await expect(composer).toHaveValue(new RegExp(`^${label}：[^\\n]+\\n（演示资料）$`));
+  };
+  await expectField(1, problemId, "people", "目标用户");
+  const beforeFill = await intake(1, problemId);
+  await fillDemo("目标用户");
+  expect(await intake(1, problemId)).toEqual(beforeFill);
   await composer.clear();
   await page.getByRole("button", { name: "填入回答提纲" }).click();
   await expect(composer).toHaveValue(/原始命题：/);
@@ -624,21 +640,40 @@ test("AIDT first step starts in native Chat and hands a confirmed issue and refl
 
   const initial = problemInitial;
   const confirmed = problemRevision;
-  const runInChat = async (text: string) => {
+  const runInChat = async (text: string, scope = { stageId: 1, entityId: problemId, threadId: problemThread }) => {
     const request = await sendViaWorkbench(page, text);
-    expect(AidtContextSelector.parse(request.postDataJSON().forwardedProps?.aidtContext)).toMatchObject({ projectId, stageId: 1, entityId: problemId });
+    const selector = AidtContextSelector.parse(request.postDataJSON().forwardedProps?.aidtContext);
+    expect(selector).toMatchObject({ projectId, stageId: scope.stageId, entityId: scope.entityId });
     await expect.poll(async () => {
-      const reply = await api(page, `/chat/threads/${problemThread}/messages?limit=100`);
+      const reply = await api(page, `/chat/threads/${scope.threadId}/messages?limit=100`);
       const rows: PersistedMessage[] = reply.data.messages;
       const human = rows.find(row => row.authorKind === "human" && row.text === text);
       return Boolean(human?.agentRunId && rows.some(row => row.authorKind === "agent" && row.agentRunId === human.agentRunId));
     }, { timeout: 60_000 }).toBe(true);
+    return selector;
   };
   await runInChat("你好");
   await openOutcome(page);
   const output = page.getByTestId("aidt-stage-output");
   await expect(output).not.toContainText("你好");
   await expect(output.getByRole("textbox")).toHaveCount(0);
+  await expectField(1, problemId, "people", "目标用户");
+  await runInChat("目标用户是午休时间有限的大学生\n具体场景：学生在奶茶窗口等候");
+  await expectField(1, problemId, "scene", "具体场景");
+  await fillDemo("具体场景");
+  await runInChat("具体场景：午饭高峰时在校园食堂看见奶茶新品菜单\n（演示资料）");
+  await expectField(1, problemId, "initial", "遇到的问题");
+  await page.reload();
+  await expectField(1, problemId, "initial", "遇到的问题");
+  await fillDemo("遇到的问题");
+  await runInChat(`遇到的问题：${initial}`);
+  await expectField(1, problemId, "whyWorthStudying", "选题理由");
+  await runInChat("选题理由：了解买奶茶是否占用午休时间");
+  await expectField(1, problemId, "sourceDetails", "问题来源");
+  await runInChat("问题来源：两位同学看菜单后离开");
+  await expect.poll(() => intake(1, problemId)).toMatchObject({ status: 200, data: { phase: "reviewing", nextField: null } });
+  await expect(demo).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "确认本轮成果并保存" })).toHaveCount(0);
   await runInChat(initial);
   await expect(output).toContainText(initial, { timeout: 30_000 });
   await expect(output).toContainText("草稿");
@@ -657,7 +692,8 @@ test("AIDT first step starts in native Chat and hands a confirmed issue and refl
   await confirmation.click();
   const next = page.getByRole("link", { name: "继续第2步" });
   await expect(next).toBeVisible();
-  const stored = await api(page, `/projects/${projectId}/aidt/stages/1`);
+  await expect.poll(() => intake(1, problemId)).toMatchObject({ status: 200, data: { phase: "confirmed", nextField: null } });
+  const stored = await api(page, `${stagePath}/1`);
   expect(stored.status).toBe(200);
   const stage1Fields = stored.data.stage.content.draft.fields;
   expect(stage1Fields.problemHandoffEntity).toBe(problemId);
@@ -677,7 +713,7 @@ test("AIDT first step starts in native Chat and hands a confirmed issue and refl
   await page.getByTestId("aidt-new-entity-card").click();
   await page.getByRole("button", { name: "创建访谈" }).click();
   await expect.poll(() => new URL(page.url()).searchParams.get("thread")).toMatch(/^thr_aidt_/);
-  const storedInterview = await api(page, `/projects/${projectId}/aidt/stages/2`);
+  const storedInterview = await api(page, `${stagePath}/2`);
   expect(storedInterview.status).toBe(200);
   const interviewFields: Record<string, string> = storedInterview.data.stage.content.draft.fields;
   const records = Object.entries(interviewFields).filter(([key]) => key.startsWith("interviewRecord:"));
@@ -690,12 +726,42 @@ test("AIDT first step starts in native Chat and hands a confirmed issue and refl
   expect(new URL(page.url()).searchParams.get("entity")).toBe(interviewId);
   await expect(page).toHaveURL(/step=2.*entity=/);
   await expect.poll(() => new URL(page.url()).searchParams.get("thread")).toMatch(/^thr_aidt_/);
-  expect(new URL(page.url()).searchParams.get("thread")).not.toBe(problemThread);
-  await expect(page.getByTestId("copilotkit-v2-input")).toBeVisible();
-  const interview = await sendViaWorkbench(page, "我先拟一道访谈问题：请回想最近一次你看见新品菜单时发生了什么。");
-  const context = AidtContextSelector.parse(interview.postDataJSON().forwardedProps?.aidtContext);
-  await page.screenshot({ path: test.info().outputPath("aidt-interview-handoff.png"), fullPage: true });
+  const interviewThread = new URL(page.url()).searchParams.get("thread")!;
+  expect(interviewThread).not.toBe(problemThread);
+  const interviewScope = { stageId: 2, entityId: interviewId, threadId: interviewThread };
+  await expectField(2, interviewId, "participant", "访谈对象");
+  const context = await runInChat("想了解什么：学生如何决定要不要购买奶茶新品", interviewScope);
   expect(context).toMatchObject({ projectId, stageId: 2, entityId: interviewId, sourceEntityId: problemId, stageRevisions: [{ stageId: 1, revision: stored.data.stage.revision }, { stageId: 2, revision: 1 }] });
+  expect(await intake(2, interviewId)).toMatchObject({ status: 200, data: { phase: "collecting", nextField: { id: "participant" } } });
+  await fillDemo("访谈对象");
+  await runInChat("访谈对象：午休时去食堂饮品窗口的学生", interviewScope);
+  await expectField(2, interviewId, "goal", "想了解什么");
+  await fillDemo("想了解什么");
+  await runInChat("想了解什么：学生在菜单前需要哪些信息", interviewScope);
+  await expectField(2, interviewId, "original", "访谈问题初稿");
+  await fillDemo("访谈问题初稿");
+  await runInChat("访谈问题初稿：请回想最近一次你看见新品菜单时发生了什么。", interviewScope);
+  await expect.poll(() => intake(2, interviewId)).toMatchObject({ status: 200, data: { phase: "reviewing", nextField: null } });
+  await expect(demo).toHaveCount(0);
+  const interviewActions = page.getByTestId("aidt-interview-chat-actions");
+  const interviewQuestion = "你上一次选新品时，哪一条信息影响了决定？";
+  await interviewActions.getByRole("textbox", { name: "手动录入访谈问题" }).fill(interviewQuestion);
+  await interviewActions.getByRole("button", { name: "确认这份问题清单", exact: true }).click();
+  await expect(page.getByTestId("aidt-interview-save-state")).toHaveText("已保存");
+  await openOutcome(page);
+  await expect(output.getByTestId("aidt-interview-question-list")).toContainText(interviewQuestion);
+  await expectField(2, interviewId, "quote", "一句原话");
+  await fillDemo("一句原话");
+  await runInChat("一句原话：我先看口味，再看排队时间。\n（演示资料）", interviewScope);
+  await expectField(2, interviewId, "context", "当时情境");
+  await fillDemo("当时情境");
+  await runInChat("当时情境：学生在午饭高峰看校园食堂饮品菜单。\n（演示资料）", interviewScope);
+  await expect.poll(() => intake(2, interviewId)).toMatchObject({ status: 200, data: { phase: "reviewing", nextField: null } });
+  await expect(demo).toHaveCount(0);
+  const projectStages = await api(page, stagePath);
+  expect(projectStages.status).toBe(200);
+  expect(projectStages.data.items).toContainEqual(expect.objectContaining({ stageId: 3, unlocked: false }));
+  await page.screenshot({ path: test.info().outputPath("aidt-interview-handoff.png"), fullPage: true });
   await page.getByRole("link", { name: "返回访谈列表" }).click();
   await expect(page.getByTestId("aidt-step-entity-directory")).toBeVisible();
   const back = new URL(page.url()).searchParams;

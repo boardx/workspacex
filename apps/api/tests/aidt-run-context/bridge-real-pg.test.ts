@@ -92,7 +92,7 @@ describe("approved AIDT bridge: real database to actual adapter without supplier
     const s1=await fixture.save(1,{["problemDraft:"+problem]:JSON.stringify(problemFields),
       ["problemDraft:"+other]:JSON.stringify({rewrittenTheme:"同组无关记录"}),problemHandoffEntity:problem});
     const s2=await fixture.save(2,{["interviewRecord:"+interview]:JSON.stringify({id:interview,code:"U01",problemEntityId:problem,topicRevision:s1.revision})});
-    await fixture.save(1,{["problemDraft:"+problem]:JSON.stringify({...problemFields,rewrittenTheme:"新版主题"})});
+    await fixture.confirmProblemStage({initial:"新版主题"});
     const threadId=aidtEntityThreadId(fixture.actor,2,interview,"stage");
     await addChatThread({orgId:fixture.orgId,id:threadId,projectId:fixture.projectId,createdBy:fixture.studentId,visibilityScope:"plenary"});
     const mount=await fixture.mountApprovedSkill("aidt-methods","1.3.0",AIDT_STAGE_IDENTITIES[1].skill,threadId);
@@ -105,6 +105,30 @@ describe("approved AIDT bridge: real database to actual adapter without supplier
     expect(content).toContain(question); expect(content).toContain("夜间高速施工区");
     expect(content).toContain("entityRevision="+s1.revision); expect(content).toContain(problem);
     for (const unrelated of ["同组无关记录","新版主题","whyWorthStudying","你好"]) expect(content).not.toContain(unrelated);
+  });
+  it("rejects native later-step runs atomically until the predecessor is confirmed", async () => {
+    const interview = randomUUID();
+    const s2 = await fixture.save(2, {
+      ["interviewRecord:" + interview]: JSON.stringify({
+        id: interview, code: "U01", version: 1, topicRevision: null, topic: "午休取餐",
+        goal: "", original: "", adopted: "", consent: null, guideConfirmed: false,
+      }),
+    });
+    const { threadId } = await fixture.stages.entityThread(fixture.actor, { stageId: 2, entityId: interview, purpose: "stage" });
+    const mount = await fixture.mountApprovedSkill("aidt-methods", "1.3.0", AIDT_STAGE_IDENTITIES[1].skill, threadId);
+    agent = await fixture.publishAgent([mount.versionId]);
+    const request = { ...input({
+      schemaVersion: 1, purpose: "stage", stageId: 2, projectId: fixture.projectId, entityId: interview,
+      stageRevisions: [{ stageId: 2, revision: s2.revision }],
+    }), threadId, text: "访谈对象：食堂员工" };
+    const before = await countRows();
+    await expect(acceptValue(commands, request)).rejects.toMatchObject({ reasonCode: "AIDT_CONTEXT_CONFLICT" });
+    expect(await countRows()).toEqual(before);
+    await fixture.confirmProblemStage();
+    expect((await acceptValue(commands, request)).kind).toBe("created");
+    expect(await fixture.stages.intake(fixture.actor, { stageId: 2, entityId: interview })).toMatchObject({
+      revision: s2.revision, phase: "collecting", nextField: { id: "goal" },
+    });
   });
   it("CTX-P01/N01/I03: atomic source snapshot reaches exact actual HTTP history slot; human remains exact", async () => {
     const request = { ...input(), context: { forged: fixture.markers.forged }, state: { teacherComment: fixture.markers.forged } };
