@@ -1,0 +1,77 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "44a7910a12a0240bf39d273ff30a4170a71d096d2ea7c8e1f8ef9807b71f374e",
+  "output": {
+    "scope": "synthetic-system-design-draft",
+    "intent": "Review a bounded synthetic catalog interface plan",
+    "requirements": [
+      {
+        "requirementId": "R1",
+        "statement": "Review the synthetic catalog requirement",
+        "evidenceRef": "scope-note",
+        "interfaceIds": [
+          "I1"
+        ],
+        "blockers": []
+      },
+      {
+        "requirementId": "R2",
+        "statement": "Review the synthetic catalog requirement",
+        "evidenceRef": "scope-note",
+        "interfaceIds": [
+          "I1",
+          "I2"
+        ],
+        "blockers": []
+      }
+    ],
+    "interfaces": [
+      {
+        "interfaceId": "I1",
+        "consumer": "catalog-view",
+        "provider": "catalog-service",
+        "contractRef": "contract",
+        "effect": "read",
+        "requirementIds": [
+          "R1",
+          "R2"
+        ],
+        "blockers": []
+      },
+      {
+        "interfaceId": "I2",
+        "consumer": "catalog-view",
+        "provider": "catalog-service",
+        "contractRef": "contract",
+        "effect": "write",
+        "requirementIds": [
+          "R2"
+        ],
+        "blockers": []
+      }
+    ],
+    "mappings": [
+      {
+        "requirementId": "R1",
+        "interfaceId": "I1",
+        "rationaleRef": "design-rationale",
+        "status": "documented"
+      },
+      {
+        "requirementId": "R2",
+        "interfaceId": "I1",
+        "rationaleRef": "design-rationale",
+        "status": "documented"
+      },
+      {
+        "requirementId": "R2",
+        "interfaceId": "I2",
+        "rationaleRef": "design-rationale",
+        "status": "documented"
+      }
+    ],
+    "validation": "ready-for-review",
+    "requiresHumanReview": true
+  },
+  "sha256": "442614deed375a63f41226e091a1c4ad38029d813868a7dca44ed5fe9eb8592e"
+}

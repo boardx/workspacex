@@ -1,0 +1,82 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "44a7910a12a0240bf39d273ff30a4170a71d096d2ea7c8e1f8ef9807b71f374e",
+  "output": {
+    "scope": "synthetic-system-design-draft",
+    "intent": "Review a bounded synthetic catalog interface plan",
+    "requirements": [
+      {
+        "requirementId": "R1",
+        "statement": "Review the synthetic catalog requirement",
+        "evidenceRef": null,
+        "interfaceIds": [
+          "I1",
+          "Unknown"
+        ],
+        "blockers": [
+          "missing-requirement-evidence",
+          "unresolved-interface"
+        ]
+      },
+      {
+        "requirementId": "R2",
+        "statement": "Review the synthetic catalog requirement",
+        "evidenceRef": "scope-note",
+        "interfaceIds": [],
+        "blockers": [
+          "no-interface-mapping"
+        ]
+      }
+    ],
+    "interfaces": [
+      {
+        "interfaceId": "I1",
+        "consumer": "catalog-view",
+        "provider": "catalog-service",
+        "contractRef": null,
+        "effect": "unknown",
+        "requirementIds": [
+          "R1"
+        ],
+        "blockers": [
+          "missing-interface-contract",
+          "unknown-effect"
+        ]
+      },
+      {
+        "interfaceId": "I2",
+        "consumer": "catalog-view",
+        "provider": "catalog-service",
+        "contractRef": "contract",
+        "effect": "read",
+        "requirementIds": [],
+        "blockers": [
+          "no-requirement-mapping"
+        ]
+      }
+    ],
+    "mappings": [
+      {
+        "requirementId": "R1",
+        "interfaceId": "I1",
+        "rationaleRef": null,
+        "status": "missing-rationale"
+      },
+      {
+        "requirementId": "R1",
+        "interfaceId": "Unknown",
+        "rationaleRef": "design-rationale",
+        "status": "unresolved-reference"
+      },
+      {
+        "requirementId": "External",
+        "interfaceId": "I2",
+        "rationaleRef": "design-rationale",
+        "status": "unresolved-reference"
+      }
+    ],
+    "validation": "needs-resolution",
+    "requiresHumanReview": true
+  },
+  "sha256": "7a480b452f197dfdb93ef205ea9be778f1822310641ed263e4acecda610576e3"
+}

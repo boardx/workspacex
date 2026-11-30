@@ -1,0 +1,24 @@
+{
+  "subject": "0.1.0",
+  "methodDigest": "44a7910a12a0240bf39d273ff30a4170a71d096d2ea7c8e1f8ef9807b71f374e",
+  "output": {
+    "scope": "synthetic-system-design-draft",
+    "intent": "Review a bounded synthetic catalog interface plan",
+    "requirements": [
+      {
+        "requirementId": "R1",
+        "statement": "Review the synthetic catalog requirement",
+        "evidenceRef": "scope-note",
+        "interfaceIds": [],
+        "blockers": [
+          "no-interface-mapping"
+        ]
+      }
+    ],
+    "interfaces": [],
+    "mappings": [],
+    "validation": "needs-resolution",
+    "requiresHumanReview": true
+  },
+  "sha256": "e75d9a564851ed04c35ebaa5c46d57574a302fe2b4f29bc1fa3eb8c108b0381a"
+}
