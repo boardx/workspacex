@@ -37,10 +37,10 @@ function fixture(body: unknown = sourceBody) {
   return { bytes, metadata, resolveProject, readCurrentBytes, request, prepare };
 }
 
-function exactS020() {
+function exactS020(packVersion = "0.1.0") {
   const pack = verifySkillStarterPack(JSON.parse(readFileSync(new URL(
-    "../../../../skills/starter-packs/work-executive-briefing/0.1.0.json", import.meta.url,
-  ), "utf8")), { packId: "work-executive-briefing", packVersion: "0.1.0" });
+    `../../../../skills/starter-packs/work-executive-briefing/${packVersion}.json`, import.meta.url,
+  ), "utf8")), { packId: "work-executive-briefing", packVersion });
   const [skill] = pack.skills;
   if (!skill) throw new Error("missing S020 package");
   return { skill, pinned: {
@@ -49,11 +49,17 @@ function exactS020() {
   } };
 }
 
-it("uses the exact authorized S020 upload to produce a preliminary draft with source caveats", async () => {
-  const { skill, pinned } = exactS020();
-  expect(skill.semanticVersion).toBe("1.0.1");
+it.each([
+  { packVersion: "0.1.0", version: "1.0.1" }, { packVersion: "0.2.0", version: "1.0.2" },
+])("uses the exact authorized S020 $version upload to produce a preliminary draft", async ({ packVersion, version }) => {
+  const { skill, pinned } = exactS020(packVersion);
+  expect(skill.semanticVersion).toBe(version);
   expect(isExactExecutiveBriefingCandidate(pinned)).toBe(true);
   expect(isExactExecutiveBriefingCandidate({ ...pinned, versionId: "different" })).toBe(false);
+  expect(isExactExecutiveBriefingCandidate({
+    ...pinned, package: { ...pinned.package, files: pinned.package.files.map(file =>
+      file.path === "scripts/brief.cjs" ? { ...file, contentBase64: Buffer.from("changed").toString("base64") } : file) },
+  })).toBe(false);
 
   const { prepare, request, readCurrentBytes, metadata } = fixture();
   const prepared = await prepare();
@@ -111,8 +117,8 @@ it("rejects caller assertions, stale or tampered snapshots and fixtures that cla
   expect(await overstated.prepare()).toBeNull();
 });
 
-it("accepts only the exact local draft, preserving caveats, claim anchors and review status", async () => {
-  const { skill } = exactS020();
+it.each(["0.1.0", "0.2.0"])("guards the exact local draft from pack %s", async packVersion => {
+  const { skill } = exactS020(packVersion);
   const prepared = await fixture().prepare();
   if (!prepared) throw new Error("missing prepared source");
   const execution = await executeScript({
@@ -143,9 +149,9 @@ it("accepts only the exact local draft, preserving caveats, claim anchors and re
   expect(matchesExecutiveBriefingDraft(prepared, [file, { ...file, name: "extra.json" }])).toBe(false);
 });
 
-it("keeps existing supplied-material submission and requires scope for the S020 source locator", async () => {
+it.each(["0.1.0", "0.2.0"])("keeps supplied-material and scoped source modes for pack %s", async packVersion => {
   const { SkillTrialRunController } = await import("../../src/interface/controllers/skill-trial-run.controller");
-  const { pinned } = exactS020();
+  const { pinned } = exactS020(packVersion);
   const { request, resolveProject, readCurrentBytes } = fixture();
   const supplied = await fixture().prepare();
   if (!supplied) throw new Error("missing supplied fixture");
@@ -176,10 +182,11 @@ it("keeps existing supplied-material submission and requires scope for the S020 
   expect(kick).toHaveBeenCalledWith(actor.orgId);
 });
 
-it.each(["allowed", "no-scope", "source-revoked", "dropped-caveats", "legacy-supplied"] as const)(
-  "saves only exact preliminary drafts in the S020 source trial (%s)", async scenario => {
+const workerScenarios = ["allowed", "no-scope", "source-revoked", "dropped-caveats", "legacy-supplied"] as const;
+it.each(["0.1.0", "0.2.0"].flatMap(packVersion => workerScenarios.map(scenario => ({ packVersion, scenario }))))(
+  "saves only exact preliminary drafts in S020 pack $packVersion ($scenario)", async ({ packVersion, scenario }) => {
     const { executeQueuedTrialRuns } = await import("../../src/application/skill/execute-trial-run");
-    const { pinned } = exactS020();
+    const { pinned } = exactS020(packVersion);
     const { request, bytes, metadata, resolveProject, readCurrentBytes } = fixture();
     const supplied = await fixture().prepare();
     if (!supplied) throw new Error("missing supplied fixture");

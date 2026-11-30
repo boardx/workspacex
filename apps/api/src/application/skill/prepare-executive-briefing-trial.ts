@@ -7,7 +7,11 @@ import type { PinnedSkillContent } from "../agent-run/ports";
 import type { CurrentProjectSourceBytes } from "../work-content/project-source-reader";
 import { resolveSyntheticTrialActor, type SyntheticTrialProject } from "./synthetic-trial-project";
 
-const candidateDigest = "144e200d37f50faad2c86b1f75e9e64d38c77790cd06b0b173502958b17c610c";
+// S020 1.0.2 only changes the empty-array JSON Schema; the preliminary method is byte-identical.
+const candidateDigests = new Set([
+  "144e200d37f50faad2c86b1f75e9e64d38c77790cd06b0b173502958b17c610c",
+  "caa7f37374357f8cb750eff1765539fd47f1a71558c55dceb9d66c3d3025bfc4",
+]);
 const Request = ExecutiveBriefingCandidateInput.pick({ question: true, audience: true, lengthBudget: true }).extend({
   compatibility: z.literal("S020-project-preliminary-brief-v1"),
   source: z.object({
@@ -26,10 +30,11 @@ const SourceFixture = z.object({
 
 export function isExactExecutiveBriefingCandidate(skill: PinnedSkillContent) {
   const pkg = skill.package;
-  return skill.stableName === "executive-briefing" && pkg?.versionId === skill.versionId &&
-    workSkillSourceContentDigest(pkg.files.map(file => ({
-      path: file.path, bytes: Buffer.from(file.contentBase64, "base64"),
-    }))) === candidateDigest;
+  if (skill.stableName !== "executive-briefing" || !skill.versionId || pkg?.versionId !== skill.versionId) return false;
+  const digest = workSkillSourceContentDigest(pkg.files.map(file => ({
+    path: file.path, bytes: Buffer.from(file.contentBase64, "base64"),
+  })));
+  return digest !== null && candidateDigests.has(digest);
 }
 
 /** The existing supplied-material contract does not invoke the project reader. */
@@ -83,7 +88,7 @@ export async function prepareExecutiveBriefingTrial(
 type Prepared = NonNullable<Awaited<ReturnType<typeof prepareExecutiveBriefingTrial>>>;
 const draftFile = "executive-briefing-preliminary-draft.json";
 const previewScope = "synthetic-preliminary-review-only";
-// Expected text from the immutable S020 1.0.1 bundle.
+// Expected text shared by both immutable S020 preliminary bundles.
 const wording = {
   "zh-CN": {
     prefix: "初步材料提到：",
