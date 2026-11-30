@@ -1,0 +1,75 @@
+{
+  "id": "tr_9df8d61c-658e-4dba-8b70-b12099ea2a3a",
+  "staleId": "tr_062f9b60-42d0-422c-bbab-4e31a50c66de",
+  "versionId": "skill-version-accf9e7c-fa01-468c-8437-d76a6f68828b",
+  "methodDigest": "02e6de0b45d0cc527ed060a79b9ee56afd9651dd5eb81ab58fac979ffba9b332",
+  "denied": {
+    "outsider": 404,
+    "wrongProject": 404,
+    "digest": 404,
+    "mismatchedCurrency": 404,
+    "callerValues": 404
+  },
+  "output": {
+    "scope": "synthetic-journal-draft",
+    "period": "2026-10",
+    "currency": "USD",
+    "lines": [
+      {
+        "lineId": "debit",
+        "accountCode": "cash",
+        "side": "debit",
+        "amountMinorUnits": "45",
+        "evidenceId": "debit-source"
+      },
+      {
+        "lineId": "credit",
+        "accountCode": "clearing",
+        "side": "credit",
+        "amountMinorUnits": "45",
+        "evidenceId": "credit-source"
+      }
+    ],
+    "status": "balanced-draft",
+    "knownDebitMinorUnits": "45",
+    "knownCreditMinorUnits": "45",
+    "deltaMinorUnits": "0",
+    "missing": [],
+    "requiresHumanReview": true,
+    "posted": false,
+    "source": {
+      "versionId": "976b3eaf-3a4a-4732-afe0-135daf3ff6d3",
+      "sha256": "e02a16b10639c9c8f85f0680803f466f0848bf38323897e13e6aa104ca122cae",
+      "artifactId": "0a200b28-4d76-4c14-8bda-62ac52a95f03",
+      "projectId": "p-r115-journal-73d6dc3d-fbbe-4190-b973-eb34083f0e69"
+    }
+  },
+  "readback": {
+    "trialRunId": "tr_9df8d61c-658e-4dba-8b70-b12099ea2a3a",
+    "status": "succeeded",
+    "trialRun": {
+      "trialRunId": "tr_9df8d61c-658e-4dba-8b70-b12099ea2a3a",
+      "versionId": "skill-version-accf9e7c-fa01-468c-8437-d76a6f68828b",
+      "input": "{\"compatibility\":\"S082-project-journal-v1\",\"projectId\":\"p-r115-journal-73d6dc3d-fbbe-4190-b973-eb34083f0e69\",\"source\":{\"versionId\":\"976b3eaf-3a4a-4732-afe0-135daf3ff6d3\",\"sha256\":\"e02a16b10639c9c8f85f0680803f466f0848bf38323897e13e6aa104ca122cae\"}}",
+      "output": "Journal draft prepared for human review.\n",
+      "durationMs": 107,
+      "tokens": 0,
+      "hitDataScope": [],
+      "artifacts": [
+        {
+          "name": "journal-entry-draft.json",
+          "mime": "application/octet-stream",
+          "sizeBytes": 718,
+          "objectKey": "skill-trial-runs/tr_9df8d61c-658e-4dba-8b70-b12099ea2a3a/journal-entry-draft.json"
+        }
+      ],
+      "attempts": 1
+    },
+    "failure": null
+  },
+  "artifactSha256": "69ee0a86690b36ca588c65cdc51cdd1a939da06cf45e8b5696f65dab45d77a66",
+  "staleStatus": "failed",
+  "staleArtifacts": 0,
+  "sandboxCalls": 2,
+  "modelCalls": 0
+}

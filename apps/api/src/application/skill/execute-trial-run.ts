@@ -1,3 +1,4 @@
+import { isExactJournalEntrySourceCandidate, journalEntryTrialScript, prepareJournalEntryTrial } from "./prepare-journal-entry-trial";
 import { cashFlowForecastTrialScript, isExactCashFlowForecastSourceCandidate, prepareCashFlowForecastTrial } from "./prepare-cash-flow-forecast-trial";
 import { isExactMonthEndCloseSourceCandidate, monthEndCloseTrialScript, prepareMonthEndCloseTrial } from "./prepare-month-end-close-trial";
 import { financeLedgerTrialScript, isExactFinanceLedgerCandidate, prepareFinanceLedgerTrial } from "./prepare-data-validation-finance-trial";
@@ -226,7 +227,8 @@ async function runOnce(
   const financeLedgerCandidate = isExactFinanceLedgerCandidate(skill);
   const monthEndCloseCandidate = isExactMonthEndCloseSourceCandidate(skill);
   const cashFlowForecastCandidate = isExactCashFlowForecastSourceCandidate(skill);
-  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate;
+  const journalEntryCandidate = isExactJournalEntrySourceCandidate(skill);
+  const boundCandidate = evidenceCandidate || gapCandidate || supportCandidate || processMapCandidate || decisionScreenCandidate || riskPreparationCandidate || meetingNotesCandidate || taskGatesCandidate || documentReviewCandidate || auditChecksCandidate || auditEvidenceCandidate || varianceCandidate || financeLedgerCandidate || monthEndCloseCandidate || cashFlowForecastCandidate || journalEntryCandidate;
   const actor = { orgId, userId: run.actorId };
   const prepareScript = async () => {
     const sources = deps.projectSources;
@@ -289,6 +291,10 @@ async function runOnce(
     if (sources && cashFlowForecastCandidate) {
       const input = await prepareCashFlowForecastTrial(sources, actor, run.sampleInput);
       if (input) return cashFlowForecastTrialScript(input);
+    }
+    if (sources && journalEntryCandidate) {
+      const input = await prepareJournalEntryTrial(sources, actor, run.sampleInput);
+      if (input) return journalEntryTrialScript(input);
     }
     throw new TerminalFailure("DEPENDENCY_UNAVAILABLE", "Project evidence unavailable or stale", 0);
   };

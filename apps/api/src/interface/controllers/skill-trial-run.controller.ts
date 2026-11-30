@@ -1,3 +1,4 @@
+import { isExactJournalEntrySourceCandidate, prepareJournalEntryTrial } from "../../application/skill/prepare-journal-entry-trial";
 import { isExactCashFlowForecastSourceCandidate, prepareCashFlowForecastTrial } from "../../application/skill/prepare-cash-flow-forecast-trial";
 import { isExactMonthEndCloseSourceCandidate, prepareMonthEndCloseTrial } from "../../application/skill/prepare-month-end-close-trial";
 import { isExactFinanceLedgerCandidate, prepareFinanceLedgerTrial } from "../../application/skill/prepare-data-validation-finance-trial";
@@ -131,6 +132,10 @@ export class SkillTrialRunController {
         )) throw new NotFoundException();
         if (skill && isExactCashFlowForecastSourceCandidate(skill) &&
             !await prepareCashFlowForecastTrial(this.projectSources, { orgId, userId: principal.userId }, body.sampleInput)) {
+          throw new NotFoundException();
+        }
+        if (skill && isExactJournalEntrySourceCandidate(skill) &&
+            !await prepareJournalEntryTrial(this.projectSources, { orgId, userId: principal.userId }, body.sampleInput)) {
           throw new NotFoundException();
         }
         if (skill && isExactVarianceAnalysisSourceCandidate(skill) &&
