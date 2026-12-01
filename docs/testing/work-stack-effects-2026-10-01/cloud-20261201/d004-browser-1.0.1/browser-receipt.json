@@ -1,0 +1,19 @@
+{
+  "commit": "9d4bb89e879aa91885d29949bfb054dae77fbbb6",
+  "command": "playwright test --config playwright.work-stack-r27.config.ts --project r27-growth --no-deps",
+  "startupRecovery": [
+    "pnpm_config_verify_deps_before_run=false",
+    "apps/web/node_modules/.bin on PATH",
+    "WORK_STACK_BROWSER_BUILD_CACHE_DIR on /tmp"
+  ],
+  "previousSetupFailures": [
+    "pnpm attempted install",
+    "next not on PATH",
+    "ENOSPC"
+  ],
+  "exitCode": 0,
+  "passed": 1,
+  "durationMs": 10611,
+  "localTrace": "apps/web/test-results/work-stack-r27/growth-candidate-journey-D-957ca-mutable-readback-and-denial-r27-growth/trace.zip",
+  "traceSha256": "5be351ac712e11043fa852528d8bcc43c49cf40041dc1652ec7098822ee006ac"
+}

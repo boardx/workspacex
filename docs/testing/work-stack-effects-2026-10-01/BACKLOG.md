@@ -4,6 +4,8 @@
 
 ## 当前验收进展
 
+**D004 1.0.1 浏览器复验**。冻结 `9d4bb89e8`，独立 PG/Redis/MinIO 和 Chromium，普通成员项目候选入口 1/1、退出 0。保存、刷新同版、不同业务输入、未知值及无权拒绝均过。启动分别修复 pnpm 自动安装、Next PATH、缓存磁盘不足，最终用 /tmp 缓存完成完整 Web 构建。该路径为原生项目候选，正式 Chat 未验证。截图、回执和本地 trace 摘要见[证据](cloud-20261201/d004-browser-1.0.1/)。
+
 **D004 锁坐标修复**。新写入使用候选 1.0.1 当前锁摘要，保留 1.0.0 精确历史坐标的反序列化，拒绝混配。冻结父提交 `1e0fddd2d` 加本次合同及测试变更。隔离 HTTP/PG/Redis/MinIO 6/6、退出 0，原坐标失败已转绿。通过原隔离脚本，以现存镜像 `up -d --no-build --pull never --wait postgres redis minio` 后运行 `apps/api` 的 `./node_modules/.bin/vitest run tests/files/growth-candidates-http.test.ts --maxWorkers=1 --minWorkers=1`。隔离项目 `wsx-0cf04ee292c83c301044` 已清理。未运行 Chromium，未改角色验收计数。
 
 **六条并行复验**。S173 0.2.0 隔离 HTTP/PG/MinIO 执行与读回 1/1、退出 0，加入实际执行索引。[回执](cloud-20261130/s173-http/s173-receipt.json)。S198 1.0.1 受信适配定向 11/11，CLI 无实际 Runtime 明确退出 2，未生成评测报告。D002 资格读取回归 5/5，精确 1.0.1 绑定预检退出 1，未启动 Chromium。S086 0.4.0 预检回归 3/3，仍缺精确套件与运行回执。S164 旧目录记录须走受校验的坐标迁移，继续保持 G0 拒绝。
