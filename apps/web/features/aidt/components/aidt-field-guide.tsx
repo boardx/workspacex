@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { ArrowUp, Check, Loader2 } from "lucide-react";
 import { AIDT_GUIDE_FIELDS, aidtObservationGuideField, aidtGuideDisplayValue, type AidtGuideCommand, type AidtGuideState } from "@repo/contracts/aidt-workshop/guide";
 import { Button } from "@/components/ui/button";
@@ -8,6 +9,7 @@ import { chatComposerAction, chatComposerInput, chatComposerSurface } from "@/co
 import { ApiError } from "@/lib/api-client";
 import { requestAidtGuide, type AidtGuideScope } from "../lib/live-aidt-guide";
 import { AIDT_STEPS } from "../lib/project-aidt";
+import { isAidtArtifactConfirmation } from "../lib/aidt-guide-confirmation";
 
 import { AidtInterviewQuestionList } from "./aidt-interview-guide-export";
 import { useAidtInterviewMaterialChat, type AidtInterviewMaterialChatOptions } from "./use-aidt-interview-material-chat";
@@ -17,6 +19,11 @@ type Props = AidtGuideScope & {
   interviewMaterials?: AidtInterviewMaterialChatOptions;
   artifactRevision?: number;
   artifactConfirmed?: boolean;
+  testMaterialsConfirmed?: boolean;
+  onConfirmTestMaterials?: (state: AidtGuideState, signal: AbortSignal) => Promise<void>;
+  verificationConfirmed?: boolean;
+  onConfirmVerification?: (state: AidtGuideState, signal: AbortSignal) => Promise<void>;
+  workshopHref?: string;
   entityTitle?: string;
   expectedOutput?: string;
   onGenerate?: (state: AidtGuideState, signal: AbortSignal) => Promise<void>;
@@ -32,14 +39,15 @@ export function AidtFieldGuide(props: Props) {
 }
 
 function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, artifactRevision, artifactConfirmed,
-  entityTitle, expectedOutput, interviewMaterials, onGenerate, onArtifactChanged, onProgressChanged }: Props) {
+  entityTitle, expectedOutput, interviewMaterials, onGenerate, onArtifactChanged, onProgressChanged,
+  verificationConfirmed, onConfirmVerification, workshopHref, testMaterialsConfirmed, onConfirmTestMaterials }: Props) {
   const scope = React.useMemo(() => ({ projectId, stageId, entityId, sessionToken }), [projectId, stageId, entityId, sessionToken]);
   const materials = useAidtInterviewMaterialChat(interviewMaterials);
   const [state, setState] = React.useState<AidtGuideState>();
   const [draft, setDraft] = React.useState("");
   const [error, setError] = React.useState("");
   const [reading, setReading] = React.useState(true);
-  const [busy, setBusy] = React.useState<"message" | "generate" | null>(null);
+  const [busy, setBusy] = React.useState<"message" | "generate" | "verification" | "materials" | null>(null);
   const [retry, reload] = React.useReducer((n: number) => n + 1, 0);
   const operation = React.useRef<AbortController | null>(null);
   const lastCommand = React.useRef<Extract<AidtGuideCommand, { action: "message" }> | null>(null);
@@ -53,7 +61,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
   const restoredArtifact = artifactConfirmed && !exchanges?.length;
   const lastReply = exchanges?.at(-1)?.assistant.trim();
   const needsPrompt = state?.currentField && lastReply && !state.proposal && !state.waitingFor
-    && !/[?？][”」』]?$/u.test(lastReply) && !lastReply.includes(state.currentField.prompt);
+    && !lastReply.includes(state.currentField.prompt);
   const interview = stageId === 2;
   const outline = interview && state?.currentField?.id === "interviewQuestions";
   const activity = materials.observation ? "观察计划" : "访谈提纲";
@@ -64,6 +72,9 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
     ? (!lastReply?.includes(state.proposal.value) || !lastReply.includes("回复")) && `待核对的${activity}：\n${state.proposal.value}\n可以直接告诉我怎么改，或回复“确认${activity}”。`
     : !lastReply?.includes(state.currentField!.prompt) && state.currentField!.prompt);
   const ready = state?.phase === "ready" && !state.waitingFor;
+  const pendingTestMaterials = stageId === 6 && Boolean(onConfirmTestMaterials) && !testMaterialsConfirmed
+    && ["testGoal", "testTask", "testQuestions", "testObservation"].every(field => Boolean(state?.confirmed[field]?.trim()));
+  const pendingVerification = stageId === 5 && Boolean(onConfirmVerification) && !verificationConfirmed;
 
   React.useEffect(() => {
     const refresh = () => { if (!operation.current) reload(); };
@@ -94,13 +105,19 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
     if (area && follow.current) area.scrollTop = area.scrollHeight;
   }, [state, busy, error, materials.prompt, artifactRevision]);
 
-  async function submit(action: "message" | "generate") {
+  async function submit(action: "message" | "generate" | "verification" | "materials") {
     if (!state || operation.current || materials.busy || readOnly) return;
     const value = draft.trim();
     if (action === "message" && !value) return;
-    const typedConfirmation = interview && action === "message" && /^(?:(?:请|我(?:们)?)(?:现在)?|现在)?(?:确认(?:并)?生成(?:这张)?(?:观察)?发现卡|确认(?:这张)?(?:观察)?发现卡|生成(?:这张)?(?:观察)?发现卡|确认)[。！!]?$/u.test(value);
+    const typedMaterials = action === "message" && /^(?:确认测试材料|确认)[。！!]?$/u.test(value);
+    if (typedMaterials && pendingTestMaterials) action = "materials";
+    if (action === "materials" && (!pendingTestMaterials || !onConfirmTestMaterials || reading || (value && !typedMaterials))) return;
+    const typedVerification = action === "message" && /^(?:确认验证问题|确认)[。！!]?$/u.test(value);
+    if (typedVerification && pendingVerification && ready) action = "verification";
+    if (action === "verification" && (!pendingVerification || !onConfirmVerification || !ready || reading || (value && !typedVerification))) return;
+    const typedConfirmation = action === "message" && isAidtArtifactConfirmation(value, output);
     if (typedConfirmation && ready && !artifactConfirmed) action = "generate";
-    if (action === "generate" && ((!typedConfirmation && reading) || !onGenerate || !ready || (value && !typedConfirmation) || artifactConfirmed)) return;
+    if (action === "generate" && (pendingTestMaterials || pendingVerification || (!typedConfirmation && reading) || !onGenerate || !ready || (value && !typedConfirmation) || artifactConfirmed)) return;
     const controller = new AbortController();
     operation.current = controller;
     latestRead.current?.abort();
@@ -109,7 +126,13 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
     setBusy(action);
     setError("");
     try {
-      if (action === "generate" && onGenerate) {
+      if (action === "materials" && onConfirmTestMaterials) {
+        await onConfirmTestMaterials(state, controller.signal);
+        if (!controller.signal.aborted) { setDraft(""); lastCommand.current = null; onArtifactChanged(); }
+      } else if (action === "verification" && onConfirmVerification) {
+        await onConfirmVerification(state, controller.signal);
+        if (!controller.signal.aborted) { setDraft(""); lastCommand.current = null; onArtifactChanged(); }
+      } else if (action === "generate" && onGenerate) {
         await onGenerate(state, controller.signal);
         if (!controller.signal.aborted) { setDraft(""); onArtifactChanged(); }
       } else {
@@ -141,7 +164,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
       }
     } catch (cause) {
       if (!controller.signal.aborted) {
-        setError((action === "generate" || interviewMaterials && !(cause instanceof ApiError)) && cause instanceof Error ? cause.message : guideError(cause, "暂未收到回复。可以重试这条消息，或重新读取对话。"));
+        setError((action === "generate" || action === "verification" || action === "materials" || interviewMaterials && !(cause instanceof ApiError)) && cause instanceof Error ? cause.message : guideError(cause, "暂未收到回复。可以重试这条消息，或重新读取对话。"));
         if (cause instanceof ApiError && cause.reasonCode === "AIDT_STAGE_READONLY") {
           lastCommand.current = null;
           setState(undefined);
@@ -190,15 +213,24 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
           </details>}
           {!outline && materials.transcript}
           {!restoredArtifact && state.waitingFor && !materials.prompt && <p role="status" className="text-14">{state.waitingFor}</p>}
-          {(ready || (!exchanges?.length && Object.keys(state.confirmed).length > 0)) &&
-            <details key={ready ? "ready" : "restored"} open={ready || undefined} className="rounded-lg border border-border px-4 py-3 text-13">
+          {(ready || pendingTestMaterials || (!exchanges?.length && Object.keys(state.confirmed).length > 0)) &&
+            <details key={ready ? "ready" : "restored"} open={ready || pendingTestMaterials || undefined} className="rounded-lg border border-border px-4 py-3 text-13">
               <summary className="cursor-pointer font-medium">{ready ? "核对本次整理的内容" : "已保存的讨论要点"}</summary>
               <dl className="mt-3 space-y-2">{AIDT_GUIDE_FIELDS[stageId].filter(field => state.confirmed[field.id] && field.id !== "interviewQuestions").map(field =>
                 <div key={field.id}><dt className="text-muted-foreground">{materials.observation ? aidtObservationGuideField(field).label : field.label}</dt><dd className="whitespace-pre-wrap break-words">{aidtGuideDisplayValue(field.id, state.confirmed[field.id]!)}</dd></div>)}</dl>
             </details>}
-          {artifactConfirmed ? <p role="status" className="flex items-center gap-2 text-13"><Check aria-hidden className="size-4" />已生成{output}</p>
-            : ready && onGenerate && !readOnly && (interview ? <p role="status" className="text-14">核对上面的内容后，在输入框回复“确认生成{output}”，也可以告诉我哪里要改。</p> : <Button type="button" variant="primary" data-testid="aidt-guide-confirm" disabled={Boolean(busy) || reading || Boolean(draft.trim())}
-              onClick={() => void submit("generate")}>{busy === "generate" ? "正在生成…" : "确认并生成" + output}</Button>)}
+          {pendingTestMaterials && !readOnly && <p role="status" className="text-14">核对上面的测试任务、问题和观察计划后，在输入框回复“确认测试材料”。这些是计划，尚不代表已经完成测试。</p>}
+          {stageId === 5 && verificationConfirmed && workshopHref && <div className="space-y-2 text-14">
+            <p>验证问题已确认。接下来保存并确认文字设计，再制作并核对实际原型图片。</p>
+            <Link href={workshopHref} className="text-primary underline">继续制作原型</Link>
+          </div>}
+          {pendingVerification && ready && !readOnly ? <p role="status" className="text-14">核对上面的验证目标后，在输入框回复“确认验证问题”，也可以继续补充或修改。</p>
+            : artifactConfirmed ? <p role="status" className="flex items-center gap-2 text-13"><Check aria-hidden className="size-4" />已生成{output}</p>
+            : ready && !pendingTestMaterials && onGenerate && !readOnly && <div className="space-y-3">
+              <p role="status" className="text-14">核对上面的内容后，在输入框回复“确认生成{output}”，也可以告诉我哪里要改。</p>
+              {!interview && <Button type="button" variant="primary" data-testid="aidt-guide-confirm" disabled={Boolean(busy) || reading || Boolean(draft.trim())}
+                onClick={() => void submit("generate")}>{busy === "generate" ? "正在生成…" : "确认并生成" + output}</Button>}
+            </div>}
         </>}
         {!state && reading && <p role="status" className="text-13 text-muted-foreground">正在读取这张卡片的对话…</p>}
         {busy === "message" && <div role="status" className="space-y-3"><p className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-xl bg-muted px-4 py-2 text-14">{draft}</p><p className="text-13 text-muted-foreground">正在整理你的消息…</p></div>}

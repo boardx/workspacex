@@ -1,16 +1,22 @@
 import { randomUUID } from "node:crypto";
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { type SharedStageValue } from "@repo/contracts/aidt-stages";
 import { AIDT_GUIDE_FIELDS, type AidtGuideStage, type AidtGuideCommand } from "@repo/contracts/aidt-workshop/guide";
 import { AIDT_GUIDED_BRAINSTORM_METHOD, readAidtBrainstorm, type AidtBrainstorm } from "@repo/contracts/aidt-brainstorm";
 import { confirmAidtIdeaFromChat, isAidtIdeaChatConfirmed } from "@repo/contracts/aidt-workshop/aidt-idea-chat";
-import { createAidtBrainstorm } from "@repo/contracts/aidt-workshop/aidt-brainstorm";
-import { emptyGuideDraft, guideConfig, applyGuideField } from "../../src/application/aidt-stages/guide-artifacts";
+import { applyAidtGuidedBrainstormAction, confirmAidtBrainstormSelection, createAidtBrainstorm } from "@repo/contracts/aidt-workshop/aidt-brainstorm";
+import { emptyGuideDraft, guideConfig, applyGuideField, guideSuggestion } from "../../src/application/aidt-stages/guide-artifacts";
 import { confirmedScopes } from "../../src/application/aidt-stages/guide-enrollment";
 import { applyGuideBrainstorm } from "../../src/application/aidt-stages/guide-brainstorm";
 import { explicitInterviewTurn, recoverInterviewOutline } from "../../src/application/aidt-stages/guide-interview";
 import type { AidtInterview } from "@repo/contracts/aidt-workshop/aidt-interviews";
 import type { GuideRecord } from "../../src/application/aidt-stages/guide-workflow";
+import { guideDialogueInterpreter } from "../../src/application/aidt-stages/guide-dialogue";
+import { toOrgId } from "../../src/domain/org-id";
+import { confirmAidtVerificationQuestion, isVerificationQuestionConfirmed } from "@repo/contracts/aidt-workshop/aidt-verification-loop";
+import { aidtPrototypePreparationError, readAidtPrototypeEntityDraft, updateAidtPrototypeEntityDraft } from "@repo/contracts/aidt-workshop/aidt-prototype-handoff";
+import { aidtTestMaterialsKey, hasAidtTestMaterials, readAidtTestMaterials } from "@repo/contracts/aidt-workshop/aidt-test-materials";
+import { readAidtTestGroups } from "@repo/contracts/aidt-workshop/aidt-test-groups";
 import { runAidtGuide } from "../../src/application/aidt-stages/save-workflow";
 
 const ninePanels = Array.from({ length: 9 }, (_, index) => `${index + 1}. 午休找餐位的第 ${index + 1} 个场景`).join("\n");
@@ -98,8 +104,110 @@ describe("configured workshop graphs", () => {
     expect(resumed.view).toEqual(answer.view);
     expect(resumed.view.exchanges).toEqual([{ student: value, assistant: "还有哪些细节？" }]);
   });
+  it("discards a dependent proposal when its prerequisite changes in conversation", async () => {
+    const record: GuideRecord = { revision: 3, sourceKey: "[]",
+      confirmed: { purpose: "帮助新生找路", visualBrief: "校园路线", prototypeType: "九宫格故事板", verificationQuestion: "是否看得懂路线？", beforeTestBelief: "不确定", verificationBasis: "尚无证据", verificationLimits: "只能了解理解", task: "找到校门" },
+      proposal: { fieldId: "storyboard", value: ninePanels, artifactRevision: 9 } };
+    const result = await runAidtGuide({ stageId: 5, record, artifactRevision: 9,
+      config: confirmed => guideConfig(5, null, undefined, confirmed),
+      command: { action: "message", value: "改成设施示意图", expectedRevision: 3, operationId: randomUUID() },
+      dialogue: { intent: "correct", answers: [{ fieldId: "prototypeType", value: "设施示意图" }], reply: "已改成设施示意图。" } });
+    expect(result.record.proposal).toBeNull();
+    expect(result.view).toMatchObject({ phase: "ready", currentField: null, proposal: null });
+  });
+  it("retains an unrelated proposal during a correction and accepts a fresh dependent answer", async () => {
+    const record: GuideRecord = { revision: 3, sourceKey: "[]",
+      confirmed: { purpose: "帮助新生找路", visualBrief: "校园路线", prototypeType: "设施示意图" },
+      proposal: { fieldId: "purpose", value: "帮助老师找路", artifactRevision: 9 } };
+    const run = (answers: { fieldId: string; value: string }[]) => runAidtGuide({ stageId: 5, record, artifactRevision: 9,
+      config: confirmed => guideConfig(5, null, undefined, confirmed),
+      command: { action: "message", value: "改成九宫格故事板", expectedRevision: 3, operationId: randomUUID() },
+      dialogue: { intent: "correct", answers, reply: "收到修订。" } });
+    const changed = await run([{ fieldId: "prototypeType", value: "九宫格故事板" }]);
+    expect(changed.record.proposal).toEqual(record.proposal);
+    const complete = await run([{ fieldId: "prototypeType", value: "九宫格故事板" }, { fieldId: "storyboard", value: ninePanels }]);
+    expect(complete.record.confirmed.storyboard).toBe(ninePanels);
+    expect(complete.record.proposal).toEqual(record.proposal);
+  });
+  it("collects the prototype verification question without native confirmation and preserves legacy confirmed cards", async () => {
+    const id = randomUUID();
+    const question = "学生能否理解取餐路线？";
+    const native = updateAidtPrototypeEntityDraft(emptyGuideDraft(), id, old => ({ ...old, fields: { purpose: "展示路线", verificationQuestion: question } }));
+    const stage = (draft: ReturnType<typeof emptyGuideDraft>) => ({ stageId: 5, content: { draft } }) as SharedStageValue;
+    expect(guideConfig(5, stage(native), id, {}).fields.map(field => field.id)).toContain("verificationQuestion");
+    expect(guideSuggestion(stage(native), 5, id, "verificationQuestion")).toBe(question);
+    const corrected = applyGuideField(5, native, id, "verificationQuestion", "用户能否找到取餐口？", {});
+    const entity = readAidtPrototypeEntityDraft(corrected, id)!;
+    expect(entity.fields.verificationQuestion).toBe("用户能否找到取餐口？");
+    expect(isVerificationQuestionConfirmed(entity)).toBe(false);
+    const prepared = [
+      ["beforeTestBelief", "不确定"], ["verificationBasis", "尚无证据"],
+      ["verificationLimits", "静态图只能了解理解，不能证实实际行为"], ["task", "找到取餐口"],
+      ["prototypeType", "设施示意图"], ["purpose", "课前在食堂取餐"],
+    ].reduce((draft, [field, value]) => applyGuideField(5, draft, id, field!, value!, {}), corrected);
+    for (const field of ["beforeTestBelief", "verificationBasis", "verificationLimits", "task"]) {
+      expect(guideSuggestion(stage(prepared), 5, id, field)).toBe(readAidtPrototypeEntityDraft(prepared, id)!.fields[field]);
+    }
+    expect(aidtPrototypePreparationError(readAidtPrototypeEntityDraft(prepared, id)!)).toBeTruthy();
+    const confirmed = updateAidtPrototypeEntityDraft(prepared, id, old => confirmAidtVerificationQuestion(old)!);
+    expect(aidtPrototypePreparationError(readAidtPrototypeEntityDraft(confirmed, id)!)).toBeNull();
+    for (const field of ["verificationQuestion", "beforeTestBelief", "verificationBasis", "verificationLimits", "task"]) {
+      expect(guideConfig(5, stage(confirmed), id, {}).fields.map(item => item.id)).not.toContain(field);
+    }
+    expect(guideConfig(5, stage(confirmed), id, { verificationQuestion: question }).fields.map(field => field.id)).toContain("verificationQuestion");
+    const record: GuideRecord = { revision: 0, sourceKey: "source", proposal: null, confirmed: { purpose: "展示路线", visualBrief: "设施示意", prototypeType: "设施示意图" } };
+    expect((await runAidtGuide({ stageId: 5, record, artifactRevision: 1, config: values => guideConfig(5, stage(confirmed), id, values) })).view.phase).toBe("ready");
+    const pending = await runAidtGuide({ stageId: 5, record, artifactRevision: 1, config: values => guideConfig(5, stage(native), id, values) });
+    expect(pending.view).toMatchObject({ phase: "collecting", currentField: { id: "verificationQuestion" } });
+  });
+  it("collects test materials without fabricating a native record and retains only matching legacy sources", async () => {
+    const id = randomUUID();
+    const group = { schemaVersion: 1, id, stage5Revision: 2, designId: "design-a", versionId: "version-a", name: "本轮测试", archived: false,
+      task: "理解路线", participant: "学生", situation: "课前", method: "interview", source: null, sourceLocation: "", material: null,
+      said: "", did: "", interpretation: "", decision: "pending", decisionReason: "" };
+    const draft = { ...emptyGuideDraft(), fields: { ["testGroup:" + id]: JSON.stringify(group) } };
+    const stage = (draft: ReturnType<typeof emptyGuideDraft>) => ({ stageId: 6, content: { draft } }) as SharedStageValue;
+    const answers = { testGoal: group.task, testTask: "找到取餐口", testQuestions: "你怎样理解这条路线？", testObservation: "观察是否能指出入口" };
+    const config = (draft: ReturnType<typeof emptyGuideDraft>, confirmed: Record<string, string>) => guideConfig(6, stage(draft), id, confirmed);
+    expect(config(draft, { testGoal: group.task }).fields.map(field => field.id)).toContain("testTask");
+    const partial = applyGuideField(6, draft, id, "testTask", answers.testTask, {});
+    expect(readAidtTestMaterials(partial, readAidtTestGroups(partial.fields)[0]!)).toBeNull();
+    expect(config(partial, answers).waiting(config(partial, answers).fields.find(field => field.id === "feedback")!)).toContain("确认测试材料");
+    const material = { schemaVersion: 1, stage5Revision: 2, designId: "design-a", versionId: "version-a", goal: group.task,
+      task: answers.testTask, questions: answers.testQuestions, observation: answers.testObservation };
+    const saved = { ...draft, fields: { ...draft.fields, [aidtTestMaterialsKey(id)]: JSON.stringify(material) } };
+    const nativeGroup = readAidtTestGroups(saved.fields)[0]!;
+    expect(hasAidtTestMaterials(saved, nativeGroup, group.task)).toBe(true);
+    expect(applyGuideField(6, saved, id, "testGoal", group.task, {})).toBe(saved);
+    for (const field of ["testTask", "testQuestions", "testObservation"]) {
+      expect(config(saved, { testGoal: group.task }).fields.map(item => item.id)).not.toContain(field);
+      expect(config(saved, answers).fields.map(item => item.id)).toContain(field);
+      expect(guideSuggestion(stage(saved), 6, id, field)).toBe(answers[field as keyof typeof answers]);
+      expect(applyGuideField(6, saved, id, field, answers[field as keyof typeof answers], {})).toBe(saved);
+      expect(readAidtTestMaterials(applyGuideField(6, saved, id, field, "修订后的内容", {}), nativeGroup)).toBeNull();
+    }
+    const turn = (turnAnswers: { fieldId: string; value: string }[]) => runAidtGuide({ stageId: 6,
+      record: { revision: 0, sourceKey: "source", proposal: null, confirmed: answers }, artifactRevision: 1,
+      config: confirmed => config(saved, confirmed),
+      command: { action: "message", value: "更新测试计划与反馈", expectedRevision: 0, operationId: randomUUID() },
+      dialogue: { intent: "correct", answers: turnAnswers, reply: "请核对测试材料。" } });
+    await expect(turn([{ fieldId: "testTask", value: "找到另一处出口" }, { fieldId: "feedback", value: "能够理解出口" }])).rejects.toThrow("AIDT_STAGE_INVALID");
+    const revised = await turn([{ fieldId: "testTask", value: "找到另一处出口" }]);
+    expect(revised.view.waitingFor).toContain("确认测试材料");
+    const unchanged = await turn([{ fieldId: "testTask", value: answers.testTask }, { fieldId: "feedback", value: "能够理解入口" }]);
+    expect(unchanged.record.confirmed.feedback).toBe("能够理解入口");
+    const wrongSource = { ...saved, fields: { ...saved.fields, [aidtTestMaterialsKey(id)]: JSON.stringify({ ...material, versionId: "other-version" }) } };
+    expect(config(wrongSource, { testGoal: group.task }).fields.map(item => item.id)).toContain("testTask");
+    expect(guideSuggestion(stage(wrongSource), 6, id, "testTask")).toBeUndefined();
+    const record: GuideRecord = { revision: 1, sourceKey: "source", proposal: null,
+      confirmed: { ...answers, feedback: "旧反馈", improvement: "旧改进" } };
+    const result = await runAidtGuide({ stageId: 6, record, artifactRevision: 1, config: () => config(saved, answers),
+      command: { action: "message", value: "更改目标", expectedRevision: 1, operationId: randomUUID() },
+      dialogue: { intent: "correct", answers: [{ fieldId: "testGoal", value: "确认是否看懂入口" }], reply: "请重新核对测试材料。" } });
+    expect(result.record.confirmed).toEqual({ testGoal: "确认是否看懂入口" });
+  });
   it("requires nine nonempty storyboard panels in reading order on proposal and confirmation", async () => {
-    const stageId = 5, confirmed = { purpose: "给学生看", visualBrief: "展示场景变化", prototypeType: "九宫格故事板" };
+    const stageId = 5, confirmed = { purpose: "给学生看", visualBrief: "展示场景变化", prototypeType: "九宫格故事板", verificationQuestion: "是否看得懂路线？", beforeTestBelief: "不确定", verificationBasis: "尚无证据", verificationLimits: "只能了解理解", task: "找到校门" };
     const empty: GuideRecord = { revision: 3, sourceKey: "[]", confirmed, proposal: null };
     const run = (record: GuideRecord, command?: AidtGuideCommand) => runAidtGuide({ stageId, record, command, artifactRevision: 9, config: values => guideConfig(stageId, null, undefined, values) });
     const propose = (value: string) => ({ operationId: randomUUID(), action: "propose" as const, expectedRevision: 3, fieldId: "storyboard", value });
@@ -131,6 +239,40 @@ describe("configured workshop graphs", () => {
     const config = guideConfig(4, { stageId: 4, content: { draft: withVariant } } as SharedStageValue, id, {});
     expect(config.waiting(config.fields.find(field => field.id === "selectedIdea")!)).toContain("投票");
   });
+  it("offers exact native titles after ideation closes while keeping active creation free", async () => {
+    const id = "brainstorm-" + randomUUID();
+    const session: AidtBrainstorm = { id, method: AIDT_GUIDED_BRAINSTORM_METHOD, count: 5, candidates: [],
+      source: { id: "hmw-1", revision: 2, text: "如何减少等候" }, guided: { phase: "sharing", variants: [] } };
+    const config = (draft: ReturnType<typeof emptyGuideDraft>) => guideConfig(4, { stageId: 4, content: { draft } } as SharedStageValue, id, {});
+    const choices = (draft: ReturnType<typeof emptyGuideDraft>, field: string) => config(draft).fields.find(f => f.id === field)?.choices;
+    const shared = applyGuideBrainstorm(createAidtBrainstorm(emptyGuideDraft(), session), id, "sketchIdea", "排队看板提前显示窗口等待人数");
+    expect(choices(shared, "sketchIdea")).toBeUndefined();
+    const dimension = applyGuideBrainstorm(applyGuideBrainstorm(shared, id, "seedIdea", "排队看板提前显示窗口等待人数"), id, "dimension", "组合");
+    const variant = applyGuideBrainstorm(dimension, id, "scamperIdea", "预约与看板组合减少无效排队");
+    expect(choices(variant, "scamperIdea")).toBeUndefined();
+    const selecting = applyAidtGuidedBrainstormAction(variant, id, { kind: "finish-variants" });
+    const selected = confirmAidtBrainstormSelection(selecting, id, [selecting.ideas[1]!.id]);
+    expect(choices(selected, "sketchIdea")).toEqual({ "排队看板提前显示窗口等待人数": "排队看板提前显示窗口等待人数" });
+    expect(choices(selected, "seedIdea")).toEqual({ "排队看板提前显示窗口等待人数": "排队看板提前显示窗口等待人数" });
+    expect(choices(selected, "scamperIdea")).toEqual({ "预约与看板组合减少无效排队": "预约与看板组合减少无效排队" });
+    expect(choices(selected, "selectedIdea")).toEqual({ "预约与看板组合减少无效排队": "预约与看板组合减少无效排队" });
+    expect(choices(selected, "dimension")).toEqual({ C: "组合" });
+    const answers = [ { fieldId: "sketchIdea", value: "排队看板提前显示窗口等待人数" }, { fieldId: "seedIdea", value: "排队看板提前显示窗口等待人数" },
+      { fieldId: "dimension", value: "C" }, { fieldId: "scamperIdea", value: "预约与看板组合减少无效排队" }, { fieldId: "selectedIdea", value: "预约与看板组合减少无效排队" } ];
+    const record: GuideRecord = { revision: 0, sourceKey: "source", confirmed: {}, proposal: null };
+    const result = await runAidtGuide({ stageId: 4, record, artifactRevision: 9, config: () => config(selected),
+      command: { action: "message", value: "核对刚才选的方案", expectedRevision: 0, operationId: randomUUID() },
+      dialogue: { intent: "answer", answers, reply: "请核对使用过程。" } });
+    expect(result.view.currentField?.id).toBe("usage");
+    const complete = vi.fn().mockResolvedValue({ text: JSON.stringify({ intent: "answer", answers, reply: "请核对使用过程。" }) });
+    await guideDialogueInterpreter({ complete }, "workshop", "text")({ orgId: toOrgId("org-test"), userId: "student", projectId: "project" },
+      { stageId: 4, fields: [...config(selected).fields], currentField: config(selected).fields[0]!, confirmed: {}, proposal: null, waitingFor: null, message: "沿用已有的点子和选定方案" });
+    expect(JSON.parse(complete.mock.calls[0]![0].user).fields).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "selectedIdea", choices: { "预约与看板组合减少无效排队": "预约与看板组合减少无效排队" } }),
+      expect.objectContaining({ id: "dimension", choices: { C: "组合" } }),
+    ]));
+    for (const answer of answers) expect(() => applyGuideBrainstorm(selected, id, answer.fieldId, answer.value)).not.toThrow();
+  });
   it("collects missing native persona behavior and restores a pre-existing behavior without adding a gate", () => {
     const id = randomUUID(), key = "definitionPersona:" + id;
     const draft = { ...emptyGuideDraft(), fields: { [key]: JSON.stringify({
@@ -143,6 +285,25 @@ describe("configured workshop graphs", () => {
     expect(JSON.parse(updated.fields[key]!)).toMatchObject({ behavior, confirmed: false });
     const legacy = { stageId: 3, content: { draft:updated } } as SharedStageValue;
     expect(guideConfig(3, legacy, id, {}).fields.map(f => f.id)).not.toContain("personaBehavior");
+  });
+  it("suggests only the current HMW field from its unique confirmed active persona", () => {
+    const persona = { id: "p1", name: "时间受限的学生", situation: "课前取餐", behavior: "等待", need: "及时取餐", limits: "排队时间不确定", archived: false, confirmed: true, cardIds: ["c1"] };
+    const hmw = { id: "h1", text: "我们如何帮助学生及时取餐？", rationale: "", personaIds: ["p1"], cardIds: ["c1"], confirmed: false, archived: false };
+    const stage = (p = persona, h = hmw) => ({ stageId: 3, content: { draft: { ...emptyGuideDraft(), fields: {
+      ["definitionPersona:" + p.id]: JSON.stringify(p), ["definitionHmw:" + h.id]: JSON.stringify(h),
+    } } } }) as SharedStageValue;
+    for (const [field, expected] of Object.entries({ targetUser: persona.name, scene: persona.situation, obstacle: persona.limits, outcome: persona.need })) {
+      expect(guideSuggestion(stage(), 3, "h1", field)).toBe(expected);
+      expect(guideSuggestion(stage({ ...persona, confirmed: false }), 3, "h1", field)).toBeUndefined();
+      expect(guideSuggestion(stage({ ...persona, archived: true }), 3, "h1", field)).toBeUndefined();
+      expect(guideSuggestion(stage(persona, { ...hmw, personaIds: [] }), 3, "h1", field)).toBeUndefined();
+      expect(guideSuggestion(stage(persona, { ...hmw, personaIds: ["missing"] }), 3, "h1", field)).toBeUndefined();
+      expect(guideSuggestion(stage(persona, { ...hmw, personaIds: ["p1", "p2"] }), 3, "h1", field)).toBeUndefined();
+      expect(guideSuggestion(stage(persona, { ...hmw, archived: true }), 3, "h1", field)).toBeUndefined();
+    }
+    expect(guideSuggestion(stage(), 3, "h1", "hmwText")).toBe(hmw.text);
+    expect(guideSuggestion(stage(), 3, "h1", "personaBehavior")).toBeUndefined();
+    expect(guideSuggestion(stage(), 3, "other", "targetUser")).toBeUndefined();
   });
   it("reopens an approved idea when the proposed verification goal changes", () => {
     const id = randomUUID(), description = "学生打开实训排班表。夜班同学可以在上面查看接送车时间。";

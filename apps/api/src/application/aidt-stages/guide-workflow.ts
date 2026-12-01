@@ -19,6 +19,8 @@ export const GuideRecord = z.object({
 });
 export type GuideRecord = z.infer<typeof GuideRecord>;
 const ideaDetails = ["usage", "verificationGoal"];
+const testPreparation = ["testTask", "testQuestions", "testObservation"];
+const testResults = ["feedback", "evidenceGap", "improvement", "understandingChangeStatus", "afterTestBelief", "returnStep", "returnReason"];
 const scamperOutputs = ["scamperIdea", "selectedIdea", ...ideaDetails];
 /** Revisit the result and next action when the student changes the type of research. */
 export function forTestBasis(record: GuideRecord, basis: z.infer<typeof AidtTestGuideBasis>): GuideRecord {
@@ -34,7 +36,8 @@ const dependencies: Partial<Record<AidtGuideStage, Record<string, string[]>>> = 
   2: { participant: ["interviewQuestions", "observationFinding", "quote", "context"], goal: ["interviewQuestions", "observationFinding", "quote", "context"], interviewQuestions: ["observationFinding", "quote", "context"] },
   4: { seedIdea: ["dimension", ...scamperOutputs], dimension: scamperOutputs, selectedIdea: ideaDetails },
   5: { prototypeType: ["storyboard"] },
-  6: { testGoal: ["feedback", "evidenceGap", "improvement", "understandingChangeStatus", "afterTestBelief", "returnStep", "returnReason"],
+  6: { testGoal: [...testPreparation, ...testResults],
+    testTask: testResults, testQuestions: testResults, testObservation: testResults,
     feedback: ["improvement", "understandingChangeStatus", "afterTestBelief", "returnStep", "returnReason"],
     evidenceGap: ["improvement", "understandingChangeStatus", "afterTestBelief", "returnStep", "returnReason"],
     understandingChangeStatus: ["afterTestBelief"], returnStep: ["returnReason"] },
@@ -110,6 +113,7 @@ export function applyAidtGuideMessage(input: AidtGuideInput, { record }: AidtGui
   if (command?.action !== "message" || !dialogue) throw new AidtStageError("AIDT_STAGE_INVALID");
   const confirmed = { ...record.confirmed };
   const visited = new Set<string>();
+  const invalidated = new Set<string>();
   // Correcting a prerequisite clears dependent answers before an explicit replacement in this turn.
   for (const item of AIDT_GUIDE_FIELDS[stageId]) {
     const answers = dialogue.answers.filter(answer => answer.fieldId === item.id);
@@ -122,13 +126,16 @@ export function applyAidtGuideMessage(input: AidtGuideInput, { record }: AidtGui
     }
     if (record.proposal?.fieldId === field.id && record.proposal.value === value
       && record.proposal.artifactRevision !== input.artifactRevision) throw new AidtStageError("AIDT_STAGE_REVISION_CONFLICT");
+    if (confirmed[field.id] && confirmed[field.id] !== value) {
+      for (const dependent of dependencies[stageId]?.[field.id] ?? []) invalidated.add(dependent);
+    }
     visited.add(field.id);
     collectAnswer(confirmed, stageId, field.id, value);
   }
   if (visited.size !== dialogue.answers.length) throw new AidtStageError("AIDT_STAGE_INVALID");
   return readAidtGuideProjection(input, { ...record, revision: record.revision + 1, confirmed,
     dialogue: dialogue.answers.length ? true : record.dialogue,
-    proposal: record.proposal && !visited.has(record.proposal.fieldId) ? record.proposal : null,
+    proposal: record.proposal && !visited.has(record.proposal.fieldId) && !invalidated.has(record.proposal.fieldId) ? record.proposal : null,
     exchanges: [...record.exchanges ?? [], { student: command.value, assistant: dialogue.reply }],
   });
 }

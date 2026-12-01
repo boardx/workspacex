@@ -11,6 +11,15 @@ const makeState = (stageId: AidtGuideStage): AidtGuideState => ({
   stageId, revision: 0, phase: "collecting", confirmed: {}, currentField: AIDT_GUIDE_FIELDS[stageId][0],
   proposal: null, artifactRevision: 3, waitingFor: null,
 });
+it("keeps the actual next question visible when a model reply asks about an older state", async () => {
+  request.mockReset();
+  const field = AIDT_GUIDE_FIELDS[6].find(item => item.id === "improvement")!;
+  request.mockResolvedValue({ ...makeState(6), currentField: field, confirmed: { evidenceGap: "尚未真实测试" },
+    exchanges: [{ student: "尚未真实测试", assistant: "在准备现场材料的同时，你们打算找哪些人？" }] });
+  render(<AidtFieldGuide {...scope} stageId={6} readOnly={false} onArtifactChanged={vi.fn()} />);
+  expect(await screen.findByText(field.prompt)).toBeVisible();
+  expect(screen.getByRole("textbox")).not.toHaveAttribute("readonly");
+});
 it("sends the student's next answer while refreshing a newer stage revision", async () => {
   const state = makeState(6);
   request.mockReset();
@@ -131,9 +140,9 @@ it("refreshes the safe guide after an evidence readonly rejection and keeps the 
 });
 
 it("routes every outline review reply past material collection", async () => {
-  const module = await import("@/features/aidt/components/use-aidt-interview-material-chat");
+  const materialChatModule = await import("@/features/aidt/components/use-aidt-interview-material-chat");
   const material = vi.fn().mockResolvedValue(true);
-  const hook = vi.spyOn(module, "useAidtInterviewMaterialChat").mockReturnValue({
+  const hook = vi.spyOn(materialChatModule, "useAidtInterviewMaterialChat").mockReturnValue({
     handleMessage: material, transcript: null, composerTools: null, busy: false, prompt: null, observation: false,
   });
   try {
@@ -150,4 +159,73 @@ it("routes every outline review reply past material collection", async () => {
     expect(request.mock.calls[1]?.[2]).toMatchObject({ action: "message", value: "确认提纲" });
     expect(material).not.toHaveBeenCalled();
   } finally { hook.mockRestore(); }
+});
+
+it.each(["确认验证问题", "确认"])("confirms the ready prototype verification question with %s without publishing the artifact", async confirmation => {
+  const state = { ...makeState(5), phase: "ready" as const, currentField: null, confirmed: { purpose: "检验能否识别等待时段" } };
+  request.mockReset().mockResolvedValue(state);
+  const confirm = vi.fn().mockResolvedValue(undefined);
+  const generate = vi.fn();
+  const changed = vi.fn();
+  const props = { ...scope, stageId: 5 as const, readOnly: false, verificationConfirmed: false,
+    onConfirmVerification: confirm, onGenerate: generate, onArtifactChanged: changed, workshopHref: "/aidt/classroom?step=5&tool=outcome" };
+  const ui = render(<AidtFieldGuide {...props} />);
+  expect(await screen.findByText(/回复“确认验证问题”/)).toBeVisible();
+  expect(screen.queryByTestId("aidt-guide-confirm")).toBeNull();
+  const input = screen.getByRole("textbox");
+  fireEvent.change(input, { target: { value: confirmation } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+  expect(confirm).toHaveBeenCalledWith(state, expect.any(AbortSignal));
+  expect(generate).not.toHaveBeenCalled();
+  expect(request).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+  ui.rerender(<AidtFieldGuide {...props} verificationConfirmed />);
+  expect(screen.getByRole("link", { name: "继续制作原型" })).toHaveAttribute("href", props.workshopHref);
+  expect(screen.getByText(/保存并确认文字设计/)).toBeVisible();
+});
+
+it("does not confirm a prototype question while guide answers are incomplete", async () => {
+  const state = makeState(5);
+  request.mockReset().mockResolvedValue(state);
+  const confirm = vi.fn();
+  render(<AidtFieldGuide {...scope} stageId={5} readOnly={false} verificationConfirmed={false}
+    onConfirmVerification={confirm} onArtifactChanged={vi.fn()} />);
+  const input = await screen.findByRole("textbox");
+  fireEvent.change(input, { target: { value: "确认验证问题" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  expect(confirm).not.toHaveBeenCalled();
+});
+
+it.each(["确认测试材料", "确认"])("confirms test materials with %s before collecting feedback without publishing", async confirmation => {
+  const state = { ...makeState(6), confirmed: { testGoal: "检验是否看懂", testTask: "指出较短队伍", testQuestions: "你依据什么选择？", testObservation: "记录首次选择和解释" },
+    waitingFor: "在输入框回复确认测试材料", currentField: AIDT_GUIDE_FIELDS[6].find(field => field.id === "feedback")! };
+  request.mockReset().mockResolvedValue(state);
+  const confirm = vi.fn().mockResolvedValue(undefined);
+  const generate = vi.fn();
+  const changed = vi.fn();
+  render(<AidtFieldGuide {...scope} stageId={6} readOnly={false} testMaterialsConfirmed={false}
+    onConfirmTestMaterials={confirm} onGenerate={generate} onArtifactChanged={changed} />);
+  expect(await screen.findByText("指出较短队伍")).toBeVisible();
+  const input = screen.getByRole("textbox");
+  fireEvent.change(input, { target: { value: confirmation } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+  expect(confirm).toHaveBeenCalledWith(state, expect.any(AbortSignal));
+  expect(generate).not.toHaveBeenCalled();
+  expect(request).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+});
+
+it("keeps incomplete test materials on the dialogue path", async () => {
+  request.mockReset().mockResolvedValue({ ...makeState(6), confirmed: { testGoal: "了解理解情况" } });
+  const confirm = vi.fn();
+  render(<AidtFieldGuide {...scope} stageId={6} readOnly={false} testMaterialsConfirmed={false}
+    onConfirmTestMaterials={confirm} onArtifactChanged={vi.fn()} />);
+  const input = await screen.findByRole("textbox");
+  fireEvent.change(input, { target: { value: "确认测试材料" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  expect(confirm).not.toHaveBeenCalled();
 });

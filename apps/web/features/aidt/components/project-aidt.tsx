@@ -4,6 +4,10 @@ import { readAidtGuideMaterials } from "@repo/contracts/aidt-workshop/guide";
 import { ApiError } from "@/lib/api-client";
 import { confirmAidtGuideArtifact, hasAidtGuideArtifact } from "../lib/aidt-guide-artifact";
 import { saveGuideTestOrReport } from "../lib/aidt-guide-final-report-test";
+import { confirmAidtGuideVerification } from "../lib/aidt-guide-verification";
+import { confirmAidtGuideTestMaterials } from "../lib/aidt-guide-test-materials";
+import { isVerificationQuestionConfirmed } from "@repo/contracts/aidt-workshop/aidt-verification-loop";
+import { hasAidtTestMaterials } from "@repo/contracts/aidt-workshop/aidt-test-materials";
 import { AidtTestGroupIteration } from "./aidt-test-group-iteration";
 import { AidtTestMaterialsPanel } from "./aidt-test-worksheets";
 import { AidtFieldGuide } from "./aidt-field-guide";
@@ -602,6 +606,33 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
       throw error;
     }
   }
+  async function confirmGuideVerification(state: AidtGuideState, signal: AbortSignal) {
+    if (!checkpointScope || !canWrite || guideStageId !== 5 || !guideEntityId) throw new Error("当前卡片不能确认验证问题。");
+    const token = checkpointScope.sessionToken;
+    const { stage } = await readAidtStage(projectId, 5, token, signal);
+    signal.throwIfAborted();
+    if (!stage) throw new Error("请先重新读取当前原型卡片。");
+    const draft = confirmAidtGuideVerification(stage, guideEntityId, state);
+    await saveAidtStage({ projectId, stageId: 5, expectedRevision: stage.revision, operationId: crypto.randomUUID(),
+      content: { schemaVersion: 1, draft: StageDraft.parse(draft) }, sourceStageRevisions: stage.sourceStageRevisions }, token, signal);
+    await shared.refreshCurrentStage({ fallbackToReload: false, afterGuideWrite: true });
+    signal.throwIfAborted();
+    refreshGuideProgress();
+  }
+  const guidePrototype = guideStageId === 5 && guideEntityId && stageHead ? readAidtPrototypeEntityDraft(stageHead.content.draft, guideEntityId) : null;
+  async function confirmGuideTestMaterials(state: AidtGuideState, signal: AbortSignal) {
+    if (!checkpointScope || !canWrite || guideStageId !== 6 || !guideEntityId) throw new Error("当前卡片不能确认测试材料。");
+    const token = checkpointScope.sessionToken;
+    const { stage } = await readAidtStage(projectId, 6, token, signal);
+    signal.throwIfAborted();
+    if (!stage) throw new Error("请先重新读取当前测试卡片。");
+    const draft = confirmAidtGuideTestMaterials(stage, guideEntityId, state);
+    await saveAidtStage({ projectId, stageId: 6, expectedRevision: stage.revision, operationId: crypto.randomUUID(),
+      content: { schemaVersion: 1, draft: StageDraft.parse(draft) }, sourceStageRevisions: stage.sourceStageRevisions }, token, signal);
+    await shared.refreshCurrentStage({ fallbackToReload: false });
+    signal.throwIfAborted();
+    refreshGuideProgress();
+  }
   const guide = guideEntityId && checkpointScope && guideStageId && (interviewCard || search.get("history") !== "1")
     && (guideStageId !== 5 || prototypeIntakeAvailable) ?
     <AidtFieldGuide projectId={projectId} stageId={guideStageId} entityId={guideEntityId} entityTitle={entityTitle} expectedOutput={expectedOutput}
@@ -610,6 +641,11 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
         sessionToken: checkpointScope.sessionToken, draft: currentStage.content.draft, readOnly: !canWrite || isAidtInterviewArchived(currentStage.content.draft.fields, activeInterview.id),
         saveDraft: shared.saveDraft } : undefined}
       artifactConfirmed={artifactConfirmed} onGenerate={generateGuideArtifact}
+      verificationConfirmed={guideStageId === 5 ? Boolean(guidePrototype && isVerificationQuestionConfirmed(guidePrototype)) : undefined}
+      onConfirmVerification={guideStageId === 5 ? confirmGuideVerification : undefined}
+      workshopHref={guideStageId === 5 ? href("chat") + "&history=1" : undefined}
+      testMaterialsConfirmed={guideStageId === 6 ? Boolean(activeTest && stageHead && hasAidtTestMaterials(stageHead.content.draft, activeTest, activeTest.task)) : undefined}
+      onConfirmTestMaterials={guideStageId === 6 ? confirmGuideTestMaterials : undefined}
       onArtifactChanged={write => {
         if (guideStageId === 7 && write && write.after === write.before + 1) {
           const previous = reportGuideWrite.current;
