@@ -1,0 +1,63 @@
+{
+  "parent": "8ab7920b1",
+  "candidateVersion": "0.1.0",
+  "gateScan": {
+    "command": "node .harness/scripts/lint-work-stack-gates.mjs --json",
+    "exitCode": 1,
+    "status": {
+      "stableId": "S093",
+      "subjectVersionDigest": "sha256:36236cd7e140638f9110c4312eae74623b2e251d9ead473dc919e1c315ee26fa",
+      "gates": [
+        {
+          "gate": "G0",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "stableId S093 unique, listed, 1 entity doc"
+        },
+        {
+          "gate": "G1",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "1 provenance entries complete, licenses allowed"
+        },
+        {
+          "gate": "G2",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "schemas valid; 0 case inputs/outputs conform"
+        },
+        {
+          "gate": "G3",
+          "outcome": "fail",
+          "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING",
+          "reason": "no valid suite: permission-denial / prompt-injection coverage cannot be shown (E7)"
+        },
+        {
+          "gate": "G4",
+          "outcome": "fail",
+          "reasonCode": "NO_SUITE",
+          "reason": "evals/work-stack/S093/suite.json not found (E1)"
+        },
+        {
+          "gate": "G5",
+          "outcome": "fail",
+          "reasonCode": "PRIOR_GATE_FAILED",
+          "reason": "G0\u2013G4 not all passed"
+        }
+      ],
+      "evidenceReportPath": null,
+      "subjectPassed": null,
+      "baselinePassed": null,
+      "deterministicTotal": null,
+      "decidedAt": "2026-12-01T00:45:39.526Z",
+      "scriptVersion": "lint-work-stack-gates-1.0.4"
+    }
+  },
+  "candidateTest": {
+    "cwd": "apps/api",
+    "command": "./node_modules/.bin/vitest run tests/work-content/s093-credit-analysis-candidate.test.ts",
+    "exitCode": 0,
+    "passed": 1,
+    "databaseUsed": false
+  }
+}
