@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import type { SharedStageValue } from "@repo/contracts/aidt-stages";
+import { StageDraft, type SharedStageValue } from "@repo/contracts/aidt-stages";
 import { aidtRoundConfirmation, aidtRoundDigest, aidtRoundPayload } from "@repo/contracts/aidt-workshop/aidt-round-completion";
 import { aidtGuideScopeKey } from "@repo/contracts/aidt-workshop/guide";
 import { confirmAidtInterviewFinding } from "@repo/contracts/aidt-workshop/aidt-interviews";
@@ -132,7 +132,7 @@ it("revokes the exact interview source in guide state, current card, revision hi
     await approve(f,2,id,"context",context);
     row = (await f.stages.get(f.actor,2)).stage!;
     const findings = { ...row.content.draft, discoveryCards:row.content.draft.discoveryCards!.map(card=>({...card,headline:"学生在雨天绕道"})) };
-    const noDiagram = confirmAidtInterviewFinding(findings,id,f.projectId);
+    const noDiagram = StageDraft.parse(confirmAidtInterviewFinding(findings,id,f.projectId));
     await expect(saveDraft(f,2,noDiagram)).rejects.toMatchObject({reasonCode:"AIDT_STAGE_PREREQUISITE"});
     const captured = await saveDraft(f,2,{...noDiagram,fields:{...noDiagram.fields,["interviewSituationDiagram:"+id]:"入口\n东侧通道"}});
     expect(JSON.stringify(captured.result)).toContain(secret);
@@ -196,5 +196,15 @@ it("binds S6 feedback to the live authorized survey response, including replacem
     const replaced = (await f.stages.get(f.actor,6)).stage!;
     expect(replaced.content.guideMaterials?.[aidtGuideScopeKey(6,id)]?.feedback).toBe("根据新答卷，先寻找无障碍指示");
     expect(JSON.stringify(replaced)).not.toContain(secret);
+    // An empty native evidence field does not make the survey binding public: the guide still contains a protected answer.
+    const groupKey = "testGroup:"+id;
+    const emptyNative = {...JSON.parse(replaced.content.draft.fields[groupKey]!),sourceLocation:""};
+    const native = await saveDraft(f,6,{...replaced.content.draft,fields:{...replaced.content.draft.fields,[groupKey]:JSON.stringify(emptyNative)}});
+    const owner = (await f.stages.get(f.owner,6)).stage!;
+    expect(owner.content.draft.fields[groupKey]).toBe(native.result.stage.content.draft.fields[groupKey]);
+    await expect(f.stages.saveWorkshopStage(f.owner,{...native.input,expectedRevision:owner.revision,operationId:randomUUID(),
+      content:{...owner.content,draft:{...owner.content.draft,fields:{...owner.content.draft.fields,
+        [groupKey]:JSON.stringify({...emptyNative,source:null,surveyResponseId:undefined})}}}
+    })).rejects.toMatchObject({reasonCode:"AIDT_STAGE_READONLY"});
   } finally { await f.cleanup(); }
 });
