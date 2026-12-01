@@ -126,7 +126,7 @@ export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarde
   if (recovered && change?.action === "confirm") throw new AidtStageError("AIDT_STAGE_REVISION_CONFLICT");
   const editingOutline = !!fieldInterview && change?.action === "message" && (isAidtInterviewOutlineEdit(change.value)
     || (record.proposal?.fieldId === "interviewQuestions" && !!explicitInterviewTurn({
-      stageId, fields: config(record.confirmed).fields, confirmed: record.confirmed, currentField: null,
+      stageId, fields: [...config(record.confirmed).fields], confirmed: record.confirmed, currentField: null,
       proposal: record.proposal, waitingFor: null, message: change.value,
     })?.approveInterviewQuestions));
   if (change && !editingOutline && !basisChanged && !evidenceKey && saved && (saved.transcriptEvidenceKey || saved.evidenceKey || sensitive.some(field => saved.confirmed[field])
