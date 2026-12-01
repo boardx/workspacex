@@ -37,7 +37,7 @@ it.each([
   ["unclosed attempt", [start, { ...success, seq: 1 }]],
   ["wrong run", [start, { ...end, runId: "other-run" }, success]],
   ["legacy transcript", [{ ...start, source: "legacy" }, end, success]],
-  ["tool name mismatch", [start, { ...end, toolName: "wx_project_read" }, success]],
+  ["tool name mismatch", [start, event(1, { kind: "tool_end", toolName: "wx_project_read", toolCallId: "call-1", result: null, ok: false }), success]],
   ["skipped sequence", [start, success]],
 ] satisfies [string, ExecutionEvent[]][])("rejects %s", async (_name, events) => {
   const read = createS003RuntimeJournalReader({ readExecutionEvents: async (_org, _run, afterSeq) => events.filter(e => e.seq > afterSeq) });
