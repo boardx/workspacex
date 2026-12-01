@@ -1,0 +1,372 @@
+{
+  "config": {
+    "argv": [
+      "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+      "/workspace/workspacex/apps/web/node_modules/@playwright/test/cli.js",
+      "test",
+      "--config",
+      "playwright.work-stack-r27.config.ts",
+      "--project",
+      "r27-redesign",
+      "--no-deps"
+    ],
+    "configFile": "/workspace/workspacex/apps/web/playwright.work-stack-r27.config.ts",
+    "rootDir": "/workspace/workspacex/apps/web/e2e",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/workspace/workspacex/apps/web/test-results/work-stack-r27",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "release-sales-boundary",
+        "name": "release-sales-boundary",
+        "testDir": "/workspace/workspacex/apps/web/e2e",
+        "testIgnore": [
+          "**/aidt-v2-student-journey.spec.ts",
+          "**/aidt-v2-courses.spec.ts",
+          "**/aidt-v2-context-prepared.spec.ts",
+          "**/aidt-v2-completion.spec.ts",
+          "**/aidt-v2-completion-continuation.spec.ts",
+          "**/aidt-v2-deliverables.spec.ts",
+          "**/aidt-v2-s2-supplement.spec.ts",
+          "**/aidt-native-draft-zero.spec.ts",
+          "**/aidt-member-existing-zero.spec.ts"
+        ],
+        "testMatch": [
+          "d005-mcp-boundary.spec.ts"
+        ],
+        "timeout": 30000
+      },
+      {
+        "outputDir": "/workspace/workspacex/apps/web/test-results/work-stack-r27",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "release-research",
+        "name": "release-research",
+        "testDir": "/workspace/workspacex/apps/web/e2e",
+        "testIgnore": [
+          "**/aidt-v2-student-journey.spec.ts",
+          "**/aidt-v2-courses.spec.ts",
+          "**/aidt-v2-context-prepared.spec.ts",
+          "**/aidt-v2-completion.spec.ts",
+          "**/aidt-v2-completion-continuation.spec.ts",
+          "**/aidt-v2-deliverables.spec.ts",
+          "**/aidt-v2-s2-supplement.spec.ts",
+          "**/aidt-native-draft-zero.spec.ts",
+          "**/aidt-member-existing-zero.spec.ts"
+        ],
+        "testMatch": [
+          "w001-browser-journey.spec.ts"
+        ],
+        "timeout": 30000
+      },
+      {
+        "outputDir": "/workspace/workspacex/apps/web/test-results/work-stack-r27",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "release-product",
+        "name": "release-product",
+        "testDir": "/workspace/workspacex/apps/web/e2e",
+        "testIgnore": [
+          "**/aidt-v2-student-journey.spec.ts",
+          "**/aidt-v2-courses.spec.ts",
+          "**/aidt-v2-context-prepared.spec.ts",
+          "**/aidt-v2-completion.spec.ts",
+          "**/aidt-v2-completion-continuation.spec.ts",
+          "**/aidt-v2-deliverables.spec.ts",
+          "**/aidt-v2-s2-supplement.spec.ts",
+          "**/aidt-native-draft-zero.spec.ts",
+          "**/aidt-member-existing-zero.spec.ts"
+        ],
+        "testMatch": [
+          "w029-browser-journey.spec.ts"
+        ],
+        "timeout": 30000
+      },
+      {
+        "outputDir": "/workspace/workspacex/apps/web/test-results/work-stack-r27",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "r21-member-revise",
+        "name": "r21-member-revise",
+        "testDir": "/workspace/workspacex/apps/web/e2e",
+        "testIgnore": [
+          "**/aidt-v2-student-journey.spec.ts",
+          "**/aidt-v2-courses.spec.ts",
+          "**/aidt-v2-context-prepared.spec.ts",
+          "**/aidt-v2-completion.spec.ts",
+          "**/aidt-v2-completion-continuation.spec.ts",
+          "**/aidt-v2-deliverables.spec.ts",
+          "**/aidt-v2-s2-supplement.spec.ts",
+          "**/aidt-native-draft-zero.spec.ts",
+          "**/aidt-member-existing-zero.spec.ts"
+        ],
+        "testMatch": [
+          "w029-member-journey.spec.ts"
+        ],
+        "timeout": 30000
+      },
+      {
+        "outputDir": "/workspace/workspacex/apps/web/test-results/work-stack-r27",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "r24-prd-user-revision",
+        "name": "r24-prd-user-revision",
+        "testDir": "/workspace/workspacex/apps/web/e2e",
+        "testIgnore": [
+          "**/aidt-v2-student-journey.spec.ts",
+          "**/aidt-v2-courses.spec.ts",
+          "**/aidt-v2-context-prepared.spec.ts",
+          "**/aidt-v2-completion.spec.ts",
+          "**/aidt-v2-completion-continuation.spec.ts",
+          "**/aidt-v2-deliverables.spec.ts",
+          "**/aidt-v2-s2-supplement.spec.ts",
+          "**/aidt-native-draft-zero.spec.ts",
+          "**/aidt-member-existing-zero.spec.ts"
+        ],
+        "testMatch": [
+          "w029-user-revision-journey.spec.ts"
+        ],
+        "timeout": 30000
+      },
+      {
+        "outputDir": "/workspace/workspacex/apps/web/test-results/work-stack-r27",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "r27-canonical",
+        "name": "r27-canonical",
+        "testDir": "/workspace/workspacex/apps/web/e2e",
+        "testIgnore": [
+          "**/aidt-v2-student-journey.spec.ts",
+          "**/aidt-v2-courses.spec.ts",
+          "**/aidt-v2-context-prepared.spec.ts",
+          "**/aidt-v2-completion.spec.ts",
+          "**/aidt-v2-completion-continuation.spec.ts",
+          "**/aidt-v2-deliverables.spec.ts",
+          "**/aidt-v2-s2-supplement.spec.ts",
+          "**/aidt-native-draft-zero.spec.ts",
+          "**/aidt-member-existing-zero.spec.ts"
+        ],
+        "testMatch": [
+          "w029-canonical-questions-journey.spec.ts"
+        ],
+        "timeout": 30000
+      },
+      {
+        "outputDir": "/workspace/workspacex/apps/web/test-results/work-stack-r27",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "r27-growth",
+        "name": "r27-growth",
+        "testDir": "/workspace/workspacex/apps/web/e2e",
+        "testIgnore": [
+          "**/aidt-v2-student-journey.spec.ts",
+          "**/aidt-v2-courses.spec.ts",
+          "**/aidt-v2-context-prepared.spec.ts",
+          "**/aidt-v2-completion.spec.ts",
+          "**/aidt-v2-completion-continuation.spec.ts",
+          "**/aidt-v2-deliverables.spec.ts",
+          "**/aidt-v2-s2-supplement.spec.ts",
+          "**/aidt-native-draft-zero.spec.ts",
+          "**/aidt-member-existing-zero.spec.ts"
+        ],
+        "testMatch": [
+          "growth-candidate-journey.spec.ts"
+        ],
+        "timeout": 30000
+      },
+      {
+        "outputDir": "/workspace/workspacex/apps/web/test-results/work-stack-r27",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "r27-redesign",
+        "name": "r27-redesign",
+        "testDir": "/workspace/workspacex/apps/web/e2e",
+        "testIgnore": [
+          "**/aidt-v2-student-journey.spec.ts",
+          "**/aidt-v2-courses.spec.ts",
+          "**/aidt-v2-context-prepared.spec.ts",
+          "**/aidt-v2-completion.spec.ts",
+          "**/aidt-v2-completion-continuation.spec.ts",
+          "**/aidt-v2-deliverables.spec.ts",
+          "**/aidt-v2-s2-supplement.spec.ts",
+          "**/aidt-native-draft-zero.spec.ts",
+          "**/aidt-member-existing-zero.spec.ts"
+        ],
+        "testMatch": [
+          "redesign-candidate-journey.spec.ts"
+        ],
+        "timeout": 30000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "test-results/work-stack-r27-summary.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.62.0",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "redesign-candidate-journey.spec.ts",
+      "file": "redesign-candidate-journey.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "D014 candidate: redesign 流程改造差量与回本边界, changed declared input and explicit unknown, immutable readback and denial",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "r27-redesign",
+              "projectName": "r27-redesign",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 10781,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-01T01:55:16.098Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "candidate-synthetic-member-precondition",
+                      "contentType": "application/json",
+                      "body": "ewogICJwcm9qZWN0SWQiOiAicHJvamVjdC1mdWxsc3RhY2stMjItNzgzMDg1MTAtODgwYzc3YTg1Yzk3IiwKICAiZmFjaWxpdGF0b3IiOiAidXNlci1mdWxsc3RhY2stMjItNzgzMDg1MTAtODgwYzc3YTg1Yzk3IiwKICAiYmVmb3JlIjogWwogICAgewogICAgICAidXNlcklkIjogInVzZXItZnVsbHN0YWNrLTIyLTc4MzA4NTEwLTg4MGM3N2E4NWM5NyIsCiAgICAgICJkaXNwbGF5TmFtZSI6ICJGdWxsc3RhY2sgRTJFIiwKICAgICAgInByb2plY3RSb2xlIjogImZhY2lsaXRhdG9yIiwKICAgICAgImlzSG9zdCI6IHRydWUKICAgIH0sCiAgICB7CiAgICAgICJ1c2VySWQiOiAidXNlci1mdWxsc3RhY2stZmVlZGJhY2stYWRtaW4tMjItNzgzMDg1MTAtODgwYzc3YTg1Yzk3IiwKICAgICAgImRpc3BsYXlOYW1lIjogIkZ1bGxzdGFjayBFMkUgZmVlZGJhY2sgYWRtaW4iLAogICAgICAicHJvamVjdFJvbGUiOiAiZmFjaWxpdGF0b3IiLAogICAgICAiaXNIb3N0IjogZmFsc2UKICAgIH0sCiAgICB7CiAgICAgICJ1c2VySWQiOiAidXNlci1mdWxsc3RhY2stZmVlZGJhY2stZHJhZnQtMjItNzgzMDg1MTAtODgwYzc3YTg1Yzk3IiwKICAgICAgImRpc3BsYXlOYW1lIjogIkZ1bGxzdGFjayBmZWVkYmFjayBkcmFmdCIsCiAgICAgICJwcm9qZWN0Um9sZSI6ICJmYWNpbGl0YXRvciIsCiAgICAgICJpc0hvc3QiOiB0cnVlCiAgICB9LAogICAgewogICAgICAidXNlcklkIjogInVzZXItZnVsbHN0YWNrLWd1aWRlZC1yZXNlYXJjaC0yMi03ODMwODUxMC04ODBjNzdhODVjOTciLAogICAgICAiZGlzcGxheU5hbWUiOiAiRnVsbHN0YWNrIGd1aWRlZCByZXNlYXJjaCIsCiAgICAgICJwcm9qZWN0Um9sZSI6ICJmYWNpbGl0YXRvciIsCiAgICAgICJpc0hvc3QiOiB0cnVlCiAgICB9LAogICAgewogICAgICAidXNlcklkIjogInVzZXItZnVsbHN0YWNrLWkxOG4taW50ZXJ2aWV3LTIyLTc4MzA4NTEwLTg4MGM3N2E4NWM5NyIsCiAgICAgICJkaXNwbGF5TmFtZSI6ICJGdWxsc3RhY2sgaTE4biBpbnRlcnZpZXciLAogICAgICAicHJvamVjdFJvbGUiOiAiZmFjaWxpdGF0b3IiLAogICAgICAiaXNIb3N0IjogdHJ1ZQogICAgfSwKICAgIHsKICAgICAgInVzZXJJZCI6ICJ1c2VyLWZ1bGxzdGFjay1pMThuLXJlY29yZGluZy0yMi03ODMwODUxMC04ODBjNzdhODVjOTciLAogICAgICAiZGlzcGxheU5hbWUiOiAiRnVsbHN0YWNrIGkxOG4gcmVjb3JkaW5nIiwKICAgICAgInByb2plY3RSb2xlIjogImZhY2lsaXRhdG9yIiwKICAgICAgImlzSG9zdCI6IHRydWUKICAgIH0sCiAgICB7CiAgICAgICJ1c2VySWQiOiAidXNlci1mdWxsc3RhY2staTE4bi1yZXNlYXJjaC0yMi03ODMwODUxMC04ODBjNzdhODVjOTciLAogICAgICAiZGlzcGxheU5hbWUiOiAiRnVsbHN0YWNrIGkxOG4gcmVzZWFyY2giLAogICAgICAicHJvamVjdFJvbGUiOiAiZmFjaWxpdGF0b3IiLAogICAgICAiaXNIb3N0IjogdHJ1ZQogICAgfSwKICAgIHsKICAgICAgInVzZXJJZCI6ICJ1c2VyLWZ1bGxzdGFjay1pMThuLXJlc2VhcmNoLXF1ZXJ5LTIyLTc4MzA4NTEwLTg4MGM3N2E4NWM5NyIsCiAgICAgICJkaXNwbGF5TmFtZSI6ICJGdWxsc3RhY2sgaTE4biByZXNlYXJjaCBxdWVyeSIsCiAgICAgICJwcm9qZWN0Um9sZSI6ICJmYWNpbGl0YXRvciIsCiAgICAgICJpc0hvc3QiOiB0cnVlCiAgICB9LAogICAgewogICAgICAidXNlcklkIjogInVzZXItZnVsbHN0YWNrLWludGVydmlldy1pbnRha2UtMjItNzgzMDg1MTAtODgwYzc3YTg1Yzk3IiwKICAgICAgImRpc3BsYXlOYW1lIjogIkZ1bGxzdGFjayBpbnRlcnZpZXcgaW50YWtlIiwKICAgICAgInByb2plY3RSb2xlIjogImZhY2lsaXRhdG9yIiwKICAgICAgImlzSG9zdCI6IHRydWUKICAgIH0sCiAgICB7CiAgICAgICJ1c2VySWQiOiAidXNlci1mdWxsc3RhY2stdGFza3MtMjItNzgzMDg1MTAtODgwYzc3YTg1Yzk3IiwKICAgICAgImRpc3BsYXlOYW1lIjogIkZ1bGxzdGFjayBFMkUgdGFza3MiLAogICAgICAicHJvamVjdFJvbGUiOiAiZmFjaWxpdGF0b3IiLAogICAgICAiaXNIb3N0IjogdHJ1ZQogICAgfSwKICAgIHsKICAgICAgInVzZXJJZCI6ICJ1c2VyLWZ1bGxzdGFjay12b2ljZS1qb3VybmV5LTIyLTc4MzA4NTEwLTg4MGM3N2E4NWM5NyIsCiAgICAgICJkaXNwbGF5TmFtZSI6ICJGdWxsc3RhY2sgdm9pY2Ugam91cm5leSIsCiAgICAgICJwcm9qZWN0Um9sZSI6ICJmYWNpbGl0YXRvciIsCiAgICAgICJpc0hvc3QiOiB0cnVlCiAgICB9CiAgXSwKICAiYXNzaWduZWQiOiB7CiAgICAicHJvamVjdElkIjogInByb2plY3QtZnVsbHN0YWNrLTIyLTc4MzA4NTEwLTg4MGM3N2E4NWM5NyIsCiAgICAidXNlcklkIjogInVzZXItZnVsbHN0YWNrLW1lbWJlci0yMi03ODMwODUxMC04ODBjNzdhODVjOTciLAogICAgInByb2plY3RSb2xlIjogIm1lbWJlciIsCiAgICAiaXNIb3N0IjogZmFsc2UsCiAgICAicHJvdmVuYW5jZUV2ZW50SWQiOiAiNWQ4YTdkYWMtZjUyZC00NGYwLWI3NjQtZjk2OWI2ZDJiYzZkIgogIH0sCiAgImFmdGVyIjogewogICAgInVzZXJJZCI6ICJ1c2VyLWZ1bGxzdGFjay1tZW1iZXItMjItNzgzMDg1MTAtODgwYzc3YTg1Yzk3IiwKICAgICJkaXNwbGF5TmFtZSI6ICJGdWxsc3RhY2sgRTJFIG1lbWJlciIsCiAgICAicHJvamVjdFJvbGUiOiAibWVtYmVyIiwKICAgICJpc0hvc3QiOiBmYWxzZQogIH0sCiAgInNjb3BlIjogImV4aXN0aW5nIHN5bnRoZXRpYyBvcmcgdXNlcjsgbm9ybWFsIHByb2plY3QgZmFjaWxpdGF0b3IgYXNzaWdubWVudCBvbmx5OyBvcmRpbmFyeSBtZW1iZXIgYW5kIG5vbi1ob3N0OyBubyBvcmcgYWRtaW4gcm9sZS9wcm9kdWN0aW9uIHBvbGljeSBjaGFuZ2UiCn0="
+                    },
+                    {
+                      "name": "D014-01-business-result",
+                      "contentType": "image/png",
+                      "path": "/workspace/workspacex/apps/web/test-results/work-stack-r27/redesign-candidate-journey-11465-mutable-readback-and-denial-r27-redesign/attachments/D014-01-business-result-a4c062d2675f1e3bd59bdc1be981c0e0f7c87286.png"
+                    },
+                    {
+                      "name": "D014-02-refresh-same-version",
+                      "contentType": "image/png",
+                      "path": "/workspace/workspacex/apps/web/test-results/work-stack-r27/redesign-candidate-journey-11465-mutable-readback-and-denial-r27-redesign/attachments/D014-02-refresh-same-version-132967592875fa7df94750c159c165bc9f3bbd22.png"
+                    },
+                    {
+                      "name": "D014-03-changed-business-input",
+                      "contentType": "image/png",
+                      "path": "/workspace/workspacex/apps/web/test-results/work-stack-r27/redesign-candidate-journey-11465-mutable-readback-and-denial-r27-redesign/attachments/D014-03-changed-business-input-62adc86da9364e92b57be06d4eb3b43f950ccf57.png"
+                    },
+                    {
+                      "name": "D014-04-explicit-unknown",
+                      "contentType": "image/png",
+                      "path": "/workspace/workspacex/apps/web/test-results/work-stack-r27/redesign-candidate-journey-11465-mutable-readback-and-denial-r27-redesign/attachments/D014-04-explicit-unknown-b98fd2872bd96e3f0d038a5a7799fa1fe194627f.png"
+                    },
+                    {
+                      "name": "D014-05-project-denial",
+                      "contentType": "image/png",
+                      "path": "/workspace/workspacex/apps/web/test-results/work-stack-r27/redesign-candidate-journey-11465-mutable-readback-and-denial-r27-redesign/attachments/D014-05-project-denial-14d53b395717c957c860882de56e50f3d3732bbd.png"
+                    },
+                    {
+                      "name": "candidate-controlled-journey-evidence",
+                      "contentType": "application/json",
+                      "body": "ewogICJyb2xlUmVmIjogIkQwMTQiLAogICJvcmlnaW5hbElkIjogImh1bWFuLzE0IiwKICAiY2FuZGlkYXRlT25seSI6IHRydWUsCiAgIm9mZmljaWFsQWdlbnRJbnN0YWxsZWQiOiBmYWxzZSwKICAicXVhbGlmaWVkU2tpbGwiOiBmYWxzZSwKICAibmF0aXZlQWdlbnRTZXNzaW9uIjogZmFsc2UsCiAgImZpcnN0IjogewogICAgImFydGlmYWN0SWQiOiAiZjYzYjllYmQtOGY3ZS00ZDI0LTkzNTUtNmY1OWRhNzNiNWMwIiwKICAgICJ2ZXJzaW9uSWQiOiAiZTdhYTZlN2ItZjc2ZS00MjM3LTg5ZmUtYjg2MWI0MTgzZDYwIiwKICAgICJ2ZXJzaW9uTnVtYmVyIjogMSwKICAgICJjb250ZW50SGFzaCI6ICIxZWM3OTQ1MGMyZDU1N2QyZWNmODNiMzgwNzhhZTk4N2NmYzY1OTgyNWFkYTFkZDFjMmUzN2UxMmQzOTJkZjA3IiwKICAgICJydW4iOiB7CiAgICAgICJzY2hlbWFWZXJzaW9uIjogMSwKICAgICAgInJvbGVSZWYiOiAiRDAxNCIsCiAgICAgICJvcmlnaW5hbElkIjogImh1bWFuLzE0IiwKICAgICAgInF1YWxpZmljYXRpb24iOiAiQ0FORElEQVRFX05PVF9JTlNUQUxMRURfT1JfUVVBTElGSUVEIiwKICAgICAgImV4ZWN1dG9yIjogewogICAgICAgICJpZCI6ICJ3b3JrLXN0YWNrL0QwMTQvcHJvY2Vzcy1yZWRlc2lnbiIsCiAgICAgICAgInJvbGVSZWYiOiAiRDAxNCIsCiAgICAgICAgInZlcnNpb24iOiAiMS4wLjEiLAogICAgICAgICJzb3VyY2VEaWdlc3QiOiAiNWZiMjkzMDQwZTliYTIwNTZlZTdmYWFlZjdjYjNmMmJiN2E1MDY0MjBlMzI3MjY2YzRkNmQ4ODcxNDExNzIyZSIsCiAgICAgICAgImFkYXB0ZXJEaWdlc3QiOiAiOGU0YjU1YmM5NjA4ZGE3Y2NjODAyNzY0OGEwNTM4YTBkMTk3OTJmYWVjMjE2MTBhMjI5YzVkODBlZTYzYmRjOCIsCiAgICAgICAgImRlcGVuZGVuY3lMb2NrRGlnZXN0IjogImNiZDBlNTdkYTY1N2Q2NjMwMmMwYzZiMDZkMzlhOTc1NzViZTdlZDZiMzRjOTE0MTQzODU5NTljOTFjODI4MzkiLAogICAgICAgICJraW5kIjogInJlcG9zaXRvcnktbmF0aXZlLWNvbXBvbmVudCIsCiAgICAgICAgInNraWxsUXVhbGlmaWNhdGlvbiI6ICJOT1RfQV9RVUFMSUZJRURfU0tJTEwiCiAgICAgIH0sCiAgICAgICJwcm9qZWN0SWQiOiAicHJvamVjdC1mdWxsc3RhY2stMjItNzgzMDg1MTAtODgwYzc3YTg1Yzk3IiwKICAgICAgImFjdG9ySWQiOiAidXNlci1mdWxsc3RhY2stbWVtYmVyLTIyLTc4MzA4NTEwLTg4MGM3N2E4NWM5NyIsCiAgICAgICJpbnB1dCI6IHsKICAgICAgICAicHJvamVjdElkIjogInByb2plY3QtZnVsbHN0YWNrLTIyLTc4MzA4NTEwLTg4MGM3N2E4NWM5NyIsCiAgICAgICAgInNvdXJjZVByb2plY3RJZCI6ICJwcm9qZWN0LWZ1bGxzdGFjay0yMi03ODMwODUxMC04ODBjNzdhODVjOTciLAogICAgICAgICJzeW50aGV0aWNPbmx5IjogdHJ1ZSwKICAgICAgICAibGFiZWwiOiAic3ludGhldGljLXJlZGVzaWduIiwKICAgICAgICAic291cmNlcyI6IFsKICAgICAgICAgIHsKICAgICAgICAgICAgImlkIjogInNvdXJjZS0xIiwKICAgICAgICAgICAgInNvdXJjZVByb2plY3RJZCI6ICJwcm9qZWN0LWZ1bGxzdGFjay0yMi03ODMwODUxMC04ODBjNzdhODVjOTciLAogICAgICAgICAgICAic291cmNlUmVmIjogInN5bnRoZXRpYzpzb3VyY2UtMSIKICAgICAgICAgIH0KICAgICAgICBdLAogICAgICAgICJiYXNlbGluZSI6IHsKICAgICAgICAgICJpZCI6ICJhcy1pcyIsCiAgICAgICAgICAiY29zdFBlckNhc2UiOiA2MCwKICAgICAgICAgICJzdGVwcyI6IFsKICAgICAgICAgICAgewogICAgICAgICAgICAgICJpZCI6ICJ3b3JrIiwKICAgICAgICAgICAgICAidG91Y2hNaW51dGVzIjogMTAsCiAgICAgICAgICAgICAgIndhaXRNaW51dGVzIjogNTAsCiAgICAgICAgICAgICAgInNvdXJjZUlkIjogInNvdXJjZS0xIgogICAgICAgICAgICB9CiAgICAgICAgICBdCiAgICAgICAgfSwKICAgICAgICAicHJvcG9zYWwiOiB7CiAgICAgICAgICAiaWQiOiAiZnV0dXJlIiwKICAgICAgICAgICJjb3N0UGVyQ2FzZSI6IDQwLAogICAgICAgICAgInN0ZXBzIjogWwogICAgICAgICAgICB7CiAgICAgICAgICAgICAgImlkIjogIndvcmsiLAogICAgICAgICAgICAgICJ0b3VjaE1pbnV0ZXMiOiAxMiwKICAgICAgICAgICAgICAid2FpdE1pbnV0ZXMiOiA4LAogICAgICAgICAgICAgICJzb3VyY2VJZCI6ICJzb3VyY2UtMSIKICAgICAgICAgICAgfQogICAgICAgICAgXQogICAgICAgIH0sCiAgICAgICAgImNhc2VzUGVyUGVyaW9kIjogMTAwLAogICAgICAgICJ1cGZyb250Q29zdCI6IDQwMDAsCiAgICAgICAgImNvc3RTb3VyY2VJZCI6ICJzb3VyY2UtMSIsCiAgICAgICAgImN1cnJlbmN5IjogIkNOWSIsCiAgICAgICAgInJvbGVSZWYiOiAiRDAxNCIsCiAgICAgICAgImV4ZWN1dG9yVmVyc2lvbiI6ICIxLjAuMSIsCiAgICAgICAgImV4ZWN1dG9yRGlnZXN0IjogIjVmYjI5MzA0MGU5YmEyMDU2ZWU3ZmFhZWY3Y2IzZjJiYjdhNTA2NDIwZTMyNzI2NmM0ZDZkODg3MTQxMTcyMmUiCiAgICAgIH0sCiAgICAgICJpbnB1dERpZ2VzdCI6ICIyMDEyYWM5Yzg5ZDFhOTBlODIwNDU1ZjhkNjcxZmViZTJhOGYxMDcxZTY1ODExODRlMGNmMDIzNjJjNDdlY2VhIiwKICAgICAgIm1hcmtkb3duIjogIiMg5rWB56iL5pS56YCg5beu6YeP5LiO5Zue5pys6L6555WM77yIRDAxNO+8jOWQiOaIkOW+heWkjeaguO+8iVxuXG7lo7DmmI7kuLLooYzot6/lvoTnmoTlpITnkIYr562J5b6F5LuF6KGo56S65Lqk5LuY5pe26Ze077yM5LiN5bCG6IqC55yB5pe26Ze06Ieq5Yqo5o2i566X5Li6546w6YeR5oiW6KOB5ZGY77yb6LSn5biB5oiQ5pys5p2l6Ieq5Y2V54us5aOw5piO77yM5pyq5ZCr5oqY546w44CB6J6N6LWE5oiW6aOO6Zmp5L+u5q2j44CCXG5cbnwg5oOF5pmvIHwgbGVhZCBtaW4gfCDlo7DmmI7mr4/moYjmiJDmnKwgfFxufC0tLXwtLS18LS0tfFxufCBhcy1pcyB8IDYwIHwgNjAgfFxufCBmdXR1cmUgfCAyMCB8IDQwIHxcblxu5q+P5qGIbGVhZOiKguecgSA0MCBtaW7vvJvmr4/moYjmiJDmnKzoioLnnIEgMjAgQ05Z77yb5q+P5pyf5aOw5piO6IqC55yBIDIwMDDvvJvnroDljZXlm57mnKzmnJ8gMu+8m+WbnuacrOahiOmHjyAyMDDvvJvlm57mnKznirbmgIEgZGVjbGFyZWRfcG9zaXRpdmVfc2F2aW5nc+OAguaIkOacrOadpea6kCBzb3VyY2UtMeOAglxuXG7nvLrmiJDmnKzmiJbmoYjph4/kuI3nrpfkvZznm4jliKnvvJvml6DmraPoioLnnIHkuI3lo7Dnp7Dog73lm57mnKzjgILmnKrmiafooYzmtYHnqIvmlLnpgKDjgIHoh6rliqjljJbph4fotK3jgIHop5LoibLph43nu4TmiJbnnJ/lrp7pooTnrpflj5jmm7TjgIJcbiIsCiAgICAgICJtYXJrZG93bkRpZ2VzdCI6ICJlZDIzOWZhZjZjYTExMTk1YWMzMzMyODViYTc2OGY4OTkwOGQ4ZmVhNzEzODlkOWRiM2U1NzY1ZjdlZDdjYmI0IiwKICAgICAgInJldmlld1JlcXVpcmVkIjogdHJ1ZSwKICAgICAgInNvdXJjZVZlcmlmaWNhdGlvbiI6ICJERUNMQVJFRF9TWU5USEVUSUNfRklFTERTX09OTFkiLAogICAgICAiY3JlYXRlZEF0IjogIjIwMjYtMTItMDFUMDE6NTU6MjMuMzM5WiIKICAgIH0KICB9LAogICJjb3JyZWN0ZWQiOiB7CiAgICAiYXJ0aWZhY3RJZCI6ICIwNzlkOTcwMi1mYjE2LTQyNjAtOGVkMy02ZjM2NGRlODEwODAiLAogICAgInZlcnNpb25JZCI6ICI5N2VhOGMzNS1lNDIzLTRhMDMtOTkzZC1lYjVhZmUzODcxOGEiLAogICAgInZlcnNpb25OdW1iZXIiOiAxLAogICAgImNvbnRlbnRIYXNoIjogIjYzM2IxZDk3ZDEzYmM5YWJlNjRlYjZiNmQ4ZDk1NzhhYjljNWY5OTI3YmNhNzg2YzVmYzUzMzY3ZDhmY2QwN2EiLAogICAgInJ1biI6IHsKICAgICAgInNjaGVtYVZlcnNpb24iOiAxLAogICAgICAicm9sZVJlZiI6ICJEMDE0IiwKICAgICAgIm9yaWdpbmFsSWQiOiAiaHVtYW4vMTQiLAogICAgICAicXVhbGlmaWNhdGlvbiI6ICJDQU5ESURBVEVfTk9UX0lOU1RBTExFRF9PUl9RVUFMSUZJRUQiLAogICAgICAiZXhlY3V0b3IiOiB7CiAgICAgICAgImlkIjogIndvcmstc3RhY2svRDAxNC9wcm9jZXNzLXJlZGVzaWduIiwKICAgICAgICAicm9sZVJlZiI6ICJEMDE0IiwKICAgICAgICAidmVyc2lvbiI6ICIxLjAuMSIsCiAgICAgICAgInNvdXJjZURpZ2VzdCI6ICI1ZmIyOTMwNDBlOWJhMjA1NmVlN2ZhYWVmN2NiM2YyYmI3YTUwNjQyMGUzMjcyNjZjNGQ2ZDg4NzE0MTE3MjJlIiwKICAgICAgICAiYWRhcHRlckRpZ2VzdCI6ICI4ZTRiNTViYzk2MDhkYTdjY2M4MDI3NjQ4YTA1MzhhMGQxOTc5MmZhZWMyMTYxMGEyMjljNWQ4MGVlNjNiZGM4IiwKICAgICAgICAiZGVwZW5kZW5jeUxvY2tEaWdlc3QiOiAiY2JkMGU1N2RhNjU3ZDY2MzAyYzBjNmIwNmQzOWE5NzU3NWJlN2VkNmIzNGM5MTQxNDM4NTk1OWM5MWM4MjgzOSIsCiAgICAgICAgImtpbmQiOiAicmVwb3NpdG9yeS1uYXRpdmUtY29tcG9uZW50IiwKICAgICAgICAic2tpbGxRdWFsaWZpY2F0aW9uIjogIk5PVF9BX1FVQUxJRklFRF9TS0lMTCIKICAgICAgfSwKICAgICAgInByb2plY3RJZCI6ICJwcm9qZWN0LWZ1bGxzdGFjay0yMi03ODMwODUxMC04ODBjNzdhODVjOTciLAogICAgICAiYWN0b3JJZCI6ICJ1c2VyLWZ1bGxzdGFjay1tZW1iZXItMjItNzgzMDg1MTAtODgwYzc3YTg1Yzk3IiwKICAgICAgImlucHV0IjogewogICAgICAgICJwcm9qZWN0SWQiOiAicHJvamVjdC1mdWxsc3RhY2stMjItNzgzMDg1MTAtODgwYzc3YTg1Yzk3IiwKICAgICAgICAic291cmNlUHJvamVjdElkIjogInByb2plY3QtZnVsbHN0YWNrLTIyLTc4MzA4NTEwLTg4MGM3N2E4NWM5NyIsCiAgICAgICAgInN5bnRoZXRpY09ubHkiOiB0cnVlLAogICAgICAgICJsYWJlbCI6ICJzeW50aGV0aWMtcmVkZXNpZ24iLAogICAgICAgICJzb3VyY2VzIjogWwogICAgICAgICAgewogICAgICAgICAgICAiaWQiOiAic291cmNlLTEiLAogICAgICAgICAgICAic291cmNlUHJvamVjdElkIjogInByb2plY3QtZnVsbHN0YWNrLTIyLTc4MzA4NTEwLTg4MGM3N2E4NWM5NyIsCiAgICAgICAgICAgICJzb3VyY2VSZWYiOiAic3ludGhldGljOnNvdXJjZS0xIgogICAgICAgICAgfQogICAgICAgIF0sCiAgICAgICAgImJhc2VsaW5lIjogewogICAgICAgICAgImlkIjogImFzLWlzIiwKICAgICAgICAgICJjb3N0UGVyQ2FzZSI6IDYwLAogICAgICAgICAgInN0ZXBzIjogWwogICAgICAgICAgICB7CiAgICAgICAgICAgICAgImlkIjogIndvcmsiLAogICAgICAgICAgICAgICJ0b3VjaE1pbnV0ZXMiOiAxMCwKICAgICAgICAgICAgICAid2FpdE1pbnV0ZXMiOiA1MCwKICAgICAgICAgICAgICAic291cmNlSWQiOiAic291cmNlLTEiCiAgICAgICAgICAgIH0KICAgICAgICAgIF0KICAgICAgICB9LAogICAgICAgICJwcm9wb3NhbCI6IHsKICAgICAgICAgICJpZCI6ICJmdXR1cmUiLAogICAgICAgICAgImNvc3RQZXJDYXNlIjogNzAsCiAgICAgICAgICAic3RlcHMiOiBbCiAgICAgICAgICAgIHsKICAgICAgICAgICAgICAiaWQiOiAid29yayIsCiAgICAgICAgICAgICAgInRvdWNoTWludXRlcyI6IDEyLAogICAgICAgICAgICAgICJ3YWl0TWludXRlcyI6IDgsCiAgICAgICAgICAgICAgInNvdXJjZUlkIjogInNvdXJjZS0xIgogICAgICAgICAgICB9CiAgICAgICAgICBdCiAgICAgICAgfSwKICAgICAgICAiY2FzZXNQZXJQZXJpb2QiOiAxMDAsCiAgICAgICAgInVwZnJvbnRDb3N0IjogNDAwMCwKICAgICAgICAiY29zdFNvdXJjZUlkIjogInNvdXJjZS0xIiwKICAgICAgICAiY3VycmVuY3kiOiAiQ05ZIiwKICAgICAgICAicm9sZVJlZiI6ICJEMDE0IiwKICAgICAgICAiZXhlY3V0b3JWZXJzaW9uIjogIjEuMC4xIiwKICAgICAgICAiZXhlY3V0b3JEaWdlc3QiOiAiNWZiMjkzMDQwZTliYTIwNTZlZTdmYWFlZjdjYjNmMmJiN2E1MDY0MjBlMzI3MjY2YzRkNmQ4ODcxNDExNzIyZSIKICAgICAgfSwKICAgICAgImlucHV0RGlnZXN0IjogImJlODQwYWNhZGRjZTI5ZmNjNGIxN2E2MzI3NTEwNTUzOTFmMGZkNDg4NjYzM2ZiYjAxZDk4NGJlMzgyMGFlMDQiLAogICAgICAibWFya2Rvd24iOiAiIyDmtYHnqIvmlLnpgKDlt67ph4/kuI7lm57mnKzovrnnlYzvvIhEMDE077yM5ZCI5oiQ5b6F5aSN5qC477yJXG5cbuWjsOaYjuS4suihjOi3r+W+hOeahOWkhOeQhivnrYnlvoXku4XooajnpLrkuqTku5jml7bpl7TvvIzkuI3lsIboioLnnIHml7bpl7Toh6rliqjmjaLnrpfkuLrnjrDph5HmiJboo4HlkZjvvJvotKfluIHmiJDmnKzmnaXoh6rljZXni6zlo7DmmI7vvIzmnKrlkKvmipjnjrDjgIHono3otYTmiJbpo47pmankv67mraPjgIJcblxufCDmg4Xmma8gfCBsZWFkIG1pbiB8IOWjsOaYjuavj+ahiOaIkOacrCB8XG58LS0tfC0tLXwtLS18XG58IGFzLWlzIHwgNjAgfCA2MCB8XG58IGZ1dHVyZSB8IDIwIHwgNzAgfFxuXG7mr4/moYhsZWFk6IqC55yBIDQwIG1pbu+8m+avj+ahiOaIkOacrOiKguecgSAtMTAgQ05Z77yb5q+P5pyf5aOw5piO6IqC55yBIC0xMDAw77yb566A5Y2V5Zue5pys5pyfIOacquefpe+8m+WbnuacrOahiOmHjyDmnKrnn6XvvJvlm57mnKznirbmgIEgbm90X3JlY291cGVkX2Zyb21fZGVjbGFyZWRfc2F2aW5nc+OAguaIkOacrOadpea6kCBzb3VyY2UtMeOAglxuXG7nvLrmiJDmnKzmiJbmoYjph4/kuI3nrpfkvZznm4jliKnvvJvml6DmraPoioLnnIHkuI3lo7Dnp7Dog73lm57mnKzjgILmnKrmiafooYzmtYHnqIvmlLnpgKDjgIHoh6rliqjljJbph4fotK3jgIHop5LoibLph43nu4TmiJbnnJ/lrp7pooTnrpflj5jmm7TjgIJcbiIsCiAgICAgICJtYXJrZG93bkRpZ2VzdCI6ICJjMTU0ZGVjMmMyMjg2YjM5ZDQ3MTNhZWQyN2IwMDk0YTdhODc3OTUzMzFiM2NjZTBlOWFmZGVmZTA1YzQ0NWZmIiwKICAgICAgInJldmlld1JlcXVpcmVkIjogdHJ1ZSwKICAgICAgInNvdXJjZVZlcmlmaWNhdGlvbiI6ICJERUNMQVJFRF9TWU5USEVUSUNfRklFTERTX09OTFkiLAogICAgICAiY3JlYXRlZEF0IjogIjIwMjYtMTItMDFUMDE6NTU6MjQuMTk2WiIKICAgIH0KICB9LAogICJuZWdhdGl2ZSI6IHsKICAgICJhcnRpZmFjdElkIjogIjE1ZGFiMjk0LTAyY2MtNGNlNy1iZTdjLWQwOTBkMmJlYTkyOSIsCiAgICAidmVyc2lvbklkIjogIjc2NWE5YzhkLTE1YTYtNDk1Ni1hNTk5LWRjMTBjZTJhYTU5MCIsCiAgICAidmVyc2lvbk51bWJlciI6IDEsCiAgICAiY29udGVudEhhc2giOiAiYzFhMGUzNzgxMDdkZGViODIxYmE5MDQxYjZlODc2Y2Q4Y2JmZWUwOTM5NjZhNjI1MDBkMDA3ODZiMDkzMjUwOCIsCiAgICAicnVuIjogewogICAgICAic2NoZW1hVmVyc2lvbiI6IDEsCiAgICAgICJyb2xlUmVmIjogIkQwMTQiLAogICAgICAib3JpZ2luYWxJZCI6ICJodW1hbi8xNCIsCiAgICAgICJxdWFsaWZpY2F0aW9uIjogIkNBTkRJREFURV9OT1RfSU5TVEFMTEVEX09SX1FVQUxJRklFRCIsCiAgICAgICJleGVjdXRvciI6IHsKICAgICAgICAiaWQiOiAid29yay1zdGFjay9EMDE0L3Byb2Nlc3MtcmVkZXNpZ24iLAogICAgICAgICJyb2xlUmVmIjogIkQwMTQiLAogICAgICAgICJ2ZXJzaW9uIjogIjEuMC4xIiwKICAgICAgICAic291cmNlRGlnZXN0IjogIjVmYjI5MzA0MGU5YmEyMDU2ZWU3ZmFhZWY3Y2IzZjJiYjdhNTA2NDIwZTMyNzI2NmM0ZDZkODg3MTQxMTcyMmUiLAogICAgICAgICJhZGFwdGVyRGlnZXN0IjogIjhlNGI1NWJjOTYwOGRhN2NjYzgwMjc2NDhhMDUzOGEwZDE5NzkyZmFlYzIxNjEwYTIyOWM1ZDgwZWU2M2JkYzgiLAogICAgICAgICJkZXBlbmRlbmN5TG9ja0RpZ2VzdCI6ICJjYmQwZTU3ZGE2NTdkNjYzMDJjMGM2YjA2ZDM5YTk3NTc1YmU3ZWQ2YjM0YzkxNDE0Mzg1OTU5YzkxYzgyODM5IiwKICAgICAgICAia2luZCI6ICJyZXBvc2l0b3J5LW5hdGl2ZS1jb21wb25lbnQiLAogICAgICAgICJza2lsbFF1YWxpZmljYXRpb24iOiAiTk9UX0FfUVVBTElGSUVEX1NLSUxMIgogICAgICB9LAogICAgICAicHJvamVjdElkIjogInByb2plY3QtZnVsbHN0YWNrLTIyLTc4MzA4NTEwLTg4MGM3N2E4NWM5NyIsCiAgICAgICJhY3RvcklkIjogInVzZXItZnVsbHN0YWNrLW1lbWJlci0yMi03ODMwODUxMC04ODBjNzdhODVjOTciLAogICAgICAiaW5wdXQiOiB7CiAgICAgICAgInByb2plY3RJZCI6ICJwcm9qZWN0LWZ1bGxzdGFjay0yMi03ODMwODUxMC04ODBjNzdhODVjOTciLAogICAgICAgICJzb3VyY2VQcm9qZWN0SWQiOiAicHJvamVjdC1mdWxsc3RhY2stMjItNzgzMDg1MTAtODgwYzc3YTg1Yzk3IiwKICAgICAgICAic3ludGhldGljT25seSI6IHRydWUsCiAgICAgICAgImxhYmVsIjogInN5bnRoZXRpYy1yZWRlc2lnbiIsCiAgICAgICAgInNvdXJjZXMiOiBbCiAgICAgICAgICB7CiAgICAgICAgICAgICJpZCI6ICJzb3VyY2UtMSIsCiAgICAgICAgICAgICJzb3VyY2VQcm9qZWN0SWQiOiAicHJvamVjdC1mdWxsc3RhY2stMjItNzgzMDg1MTAtODgwYzc3YTg1Yzk3IiwKICAgICAgICAgICAgInNvdXJjZVJlZiI6ICJzeW50aGV0aWM6c291cmNlLTEiCiAgICAgICAgICB9CiAgICAgICAgXSwKICAgICAgICAiYmFzZWxpbmUiOiB7CiAgICAgICAgICAiaWQiOiAiYXMtaXMiLAogICAgICAgICAgImNvc3RQZXJDYXNlIjogNjAsCiAgICAgICAgICAic3RlcHMiOiBbCiAgICAgICAgICAgIHsKICAgICAgICAgICAgICAiaWQiOiAid29yayIsCiAgICAgICAgICAgICAgInRvdWNoTWludXRlcyI6IDEwLAogICAgICAgICAgICAgICJ3YWl0TWludXRlcyI6IDUwLAogICAgICAgICAgICAgICJzb3VyY2VJZCI6ICJzb3VyY2UtMSIKICAgICAgICAgICAgfQogICAgICAgICAgXQogICAgICAgIH0sCiAgICAgICAgInByb3Bvc2FsIjogewogICAgICAgICAgImlkIjogImZ1dHVyZSIsCiAgICAgICAgICAiY29zdFBlckNhc2UiOiBudWxsLAogICAgICAgICAgInN0ZXBzIjogWwogICAgICAgICAgICB7CiAgICAgICAgICAgICAgImlkIjogIndvcmsiLAogICAgICAgICAgICAgICJ0b3VjaE1pbnV0ZXMiOiAxMiwKICAgICAgICAgICAgICAid2FpdE1pbnV0ZXMiOiA4LAogICAgICAgICAgICAgICJzb3VyY2VJZCI6ICJzb3VyY2UtMSIKICAgICAgICAgICAgfQogICAgICAgICAgXQogICAgICAgIH0sCiAgICAgICAgImNhc2VzUGVyUGVyaW9kIjogMTAwLAogICAgICAgICJ1cGZyb250Q29zdCI6IDQwMDAsCiAgICAgICAgImNvc3RTb3VyY2VJZCI6ICJzb3VyY2UtMSIsCiAgICAgICAgImN1cnJlbmN5IjogIkNOWSIsCiAgICAgICAgInJvbGVSZWYiOiAiRDAxNCIsCiAgICAgICAgImV4ZWN1dG9yVmVyc2lvbiI6ICIxLjAuMSIsCiAgICAgICAgImV4ZWN1dG9yRGlnZXN0IjogIjVmYjI5MzA0MGU5YmEyMDU2ZWU3ZmFhZWY3Y2IzZjJiYjdhNTA2NDIwZTMyNzI2NmM0ZDZkODg3MTQxMTcyMmUiCiAgICAgIH0sCiAgICAgICJpbnB1dERpZ2VzdCI6ICJlYzEzZTVjNDZmMzY3MjhlY2Q4MTFlMjgwZTg2MjFmMTVmOGZlN2FjZTYwMmU1ZjNkZWU3NGIzODNiZWI4NzI4IiwKICAgICAgIm1hcmtkb3duIjogIiMg5rWB56iL5pS56YCg5beu6YeP5LiO5Zue5pys6L6555WM77yIRDAxNO+8jOWQiOaIkOW+heWkjeaguO+8iVxuXG7lo7DmmI7kuLLooYzot6/lvoTnmoTlpITnkIYr562J5b6F5LuF6KGo56S65Lqk5LuY5pe26Ze077yM5LiN5bCG6IqC55yB5pe26Ze06Ieq5Yqo5o2i566X5Li6546w6YeR5oiW6KOB5ZGY77yb6LSn5biB5oiQ5pys5p2l6Ieq5Y2V54us5aOw5piO77yM5pyq5ZCr5oqY546w44CB6J6N6LWE5oiW6aOO6Zmp5L+u5q2j44CCXG5cbnwg5oOF5pmvIHwgbGVhZCBtaW4gfCDlo7DmmI7mr4/moYjmiJDmnKwgfFxufC0tLXwtLS18LS0tfFxufCBhcy1pcyB8IDYwIHwgNjAgfFxufCBmdXR1cmUgfCAyMCB8IOacquefpSB8XG5cbuavj+ahiGxlYWToioLnnIEgNDAgbWlu77yb5q+P5qGI5oiQ5pys6IqC55yBIOacquefpSBDTlnvvJvmr4/mnJ/lo7DmmI7oioLnnIEg5pyq55+l77yb566A5Y2V5Zue5pys5pyfIOacquefpe+8m+WbnuacrOahiOmHjyDmnKrnn6XvvJvlm57mnKznirbmgIEgdW5rbm93buOAguaIkOacrOadpea6kCBzb3VyY2UtMeOAglxuXG7nvLrmiJDmnKzmiJbmoYjph4/kuI3nrpfkvZznm4jliKnvvJvml6DmraPoioLnnIHkuI3lo7Dnp7Dog73lm57mnKzjgILmnKrmiafooYzmtYHnqIvmlLnpgKDjgIHoh6rliqjljJbph4fotK3jgIHop5LoibLph43nu4TmiJbnnJ/lrp7pooTnrpflj5jmm7TjgIJcbiIsCiAgICAgICJtYXJrZG93bkRpZ2VzdCI6ICIwZGEyNTZlYmJlMDU3MjBiMzU5MTRkNjA2ODhkMDBlNjMwNmI0MTI1ODRhMGUzMjQyZTcxMDQxMmNhYTk4NDU0IiwKICAgICAgInJldmlld1JlcXVpcmVkIjogdHJ1ZSwKICAgICAgInNvdXJjZVZlcmlmaWNhdGlvbiI6ICJERUNMQVJFRF9TWU5USEVUSUNfRklFTERTX09OTFkiLAogICAgICAiY3JlYXRlZEF0IjogIjIwMjYtMTItMDFUMDE6NTU6MjQuNjE3WiIKICAgIH0KICB9LAogICJyZWZ1c2VkIjogewogICAgInN0YXR1cyI6IDQwMywKICAgICJib2R5IjogewogICAgICAiZXJyb3IiOiAiZm9yYmlkZGVuIiwKICAgICAgInRyYWNlSWQiOiAiMjI0NjM1NjctYTM0MC00MmFlLWJkMzUtY2FmNzU5MjM3ZDczIiwKICAgICAgInJlYXNvbkNvZGUiOiAiUkVERVNJR05fQ0FORElEQVRFX0RFTklFRCIKICAgIH0KICB9LAogICJhdWRpdHMiOiBbCiAgICB7CiAgICAgICJhY3Rvcl9pZCI6ICJ1c2VyLWZ1bGxzdGFjay1tZW1iZXItMjItNzgzMDg1MTAtODgwYzc3YTg1Yzk3IiwKICAgICAgImRldGFpbCI6IHsKICAgICAgICAiYWN0aW9uIjogInJlZGVzaWduLWNhbmRpZGF0ZS1jb21wdXRlZCIsCiAgICAgICAgInJvbGVSZWYiOiAiRDAxNCIsCiAgICAgICAgImV4ZWN1dG9yIjogewogICAgICAgICAgImlkIjogIndvcmstc3RhY2svRDAxNC9wcm9jZXNzLXJlZGVzaWduIiwKICAgICAgICAgICJraW5kIjogInJlcG9zaXRvcnktbmF0aXZlLWNvbXBvbmVudCIsCiAgICAgICAgICAicm9sZVJlZiI6ICJEMDE0IiwKICAgICAgICAgICJ2ZXJzaW9uIjogIjEuMC4xIiwKICAgICAgICAgICJzb3VyY2VEaWdlc3QiOiAiNWZiMjkzMDQwZTliYTIwNTZlZTdmYWFlZjdjYjNmMmJiN2E1MDY0MjBlMzI3MjY2YzRkNmQ4ODcxNDExNzIyZSIsCiAgICAgICAgICAiYWRhcHRlckRpZ2VzdCI6ICI4ZTRiNTViYzk2MDhkYTdjY2M4MDI3NjQ4YTA1MzhhMGQxOTc5MmZhZWMyMTYxMGEyMjljNWQ4MGVlNjNiZGM4IiwKICAgICAgICAgICJza2lsbFF1YWxpZmljYXRpb24iOiAiTk9UX0FfUVVBTElGSUVEX1NLSUxMIiwKICAgICAgICAgICJkZXBlbmRlbmN5TG9ja0RpZ2VzdCI6ICJjYmQwZTU3ZGE2NTdkNjYzMDJjMGM2YjA2ZDM5YTk3NTc1YmU3ZWQ2YjM0YzkxNDE0Mzg1OTU5YzkxYzgyODM5IgogICAgICAgIH0sCiAgICAgICAgInByb2plY3RJZCI6ICJwcm9qZWN0LWZ1bGxzdGFjay0yMi03ODMwODUxMC04ODBjNzdhODVjOTciLAogICAgICAgICJ2ZXJzaW9uSWQiOiAiZTdhYTZlN2ItZjc2ZS00MjM3LTg5ZmUtYjg2MWI0MTgzZDYwIiwKICAgICAgICAiY29udGVudEhhc2giOiAiMWVjNzk0NTBjMmQ1NTdkMmVjZjgzYjM4MDc4YWU5ODdjZmM2NTk4MjVhZGExZGQxYzJlMzdlMTJkMzkyZGYwNyIsCiAgICAgICAgImlucHV0RGlnZXN0IjogIjIwMTJhYzljODlkMWE5MGU4MjA0NTVmOGQ2NzFmZWJlMmE4ZjEwNzFlNjU4MTE4NGUwY2YwMjM2MmM0N2VjZWEiLAogICAgICAgICJzb3VyY2VWZXJpZmljYXRpb24iOiAiREVDTEFSRURfU1lOVEhFVElDX0ZJRUxEU19PTkxZIiwKICAgICAgICAib2ZmaWNpYWxSb2xlRW5hYmxlZCI6IGZhbHNlCiAgICAgIH0sCiAgICAgICJ2ZXJzaW9uX2lkIjogImU3YWE2ZTdiLWY3NmUtNDIzNy04OWZlLWI4NjFiNDE4M2Q2MCIsCiAgICAgICJjcmVhdG9yX2tpbmQiOiAidXNlciIsCiAgICAgICJhZ2VudF9ydW5faWQiOiBudWxsLAogICAgICAicHJvamVjdF9pZCI6ICJwcm9qZWN0LWZ1bGxzdGFjay0yMi03ODMwODUxMC04ODBjNzdhODVjOTciLAogICAgICAic291cmNlIjogInByb3RvdHlwZS1ydW4iCiAgICB9LAogICAgewogICAgICAiYWN0b3JfaWQiOiAidXNlci1mdWxsc3RhY2stbWVtYmVyLTIyLTc4MzA4NTEwLTg4MGM3N2E4NWM5NyIsCiAgICAgICJkZXRhaWwiOiB7CiAgICAgICAgImFjdGlvbiI6ICJyZWRlc2lnbi1jYW5kaWRhdGUtY29tcHV0ZWQiLAogICAgICAgICJyb2xlUmVmIjogIkQwMTQiLAogICAgICAgICJleGVjdXRvciI6IHsKICAgICAgICAgICJpZCI6ICJ3b3JrLXN0YWNrL0QwMTQvcHJvY2Vzcy1yZWRlc2lnbiIsCiAgICAgICAgICAia2luZCI6ICJyZXBvc2l0b3J5LW5hdGl2ZS1jb21wb25lbnQiLAogICAgICAgICAgInJvbGVSZWYiOiAiRDAxNCIsCiAgICAgICAgICAidmVyc2lvbiI6ICIxLjAuMSIsCiAgICAgICAgICAic291cmNlRGlnZXN0IjogIjVmYjI5MzA0MGU5YmEyMDU2ZWU3ZmFhZWY3Y2IzZjJiYjdhNTA2NDIwZTMyNzI2NmM0ZDZkODg3MTQxMTcyMmUiLAogICAgICAgICAgImFkYXB0ZXJEaWdlc3QiOiAiOGU0YjU1YmM5NjA4ZGE3Y2NjODAyNzY0OGEwNTM4YTBkMTk3OTJmYWVjMjE2MTBhMjI5YzVkODBlZTYzYmRjOCIsCiAgICAgICAgICAic2tpbGxRdWFsaWZpY2F0aW9uIjogIk5PVF9BX1FVQUxJRklFRF9TS0lMTCIsCiAgICAgICAgICAiZGVwZW5kZW5jeUxvY2tEaWdlc3QiOiAiY2JkMGU1N2RhNjU3ZDY2MzAyYzBjNmIwNmQzOWE5NzU3NWJlN2VkNmIzNGM5MTQxNDM4NTk1OWM5MWM4MjgzOSIKICAgICAgICB9LAogICAgICAgICJwcm9qZWN0SWQiOiAicHJvamVjdC1mdWxsc3RhY2stMjItNzgzMDg1MTAtODgwYzc3YTg1Yzk3IiwKICAgICAgICAidmVyc2lvbklkIjogIjk3ZWE4YzM1LWU0MjMtNGEwMy05OTNkLWViNWFmZTM4NzE4YSIsCiAgICAgICAgImNvbnRlbnRIYXNoIjogIjYzM2IxZDk3ZDEzYmM5YWJlNjRlYjZiNmQ4ZDk1NzhhYjljNWY5OTI3YmNhNzg2YzVmYzUzMzY3ZDhmY2QwN2EiLAogICAgICAgICJpbnB1dERpZ2VzdCI6ICJiZTg0MGFjYWRkY2UyOWZjYzRiMTdhNjMyNzUxMDU1MzkxZjBmZDQ4ODY2MzNmYmIwMWQ5ODRiZTM4MjBhZTA0IiwKICAgICAgICAic291cmNlVmVyaWZpY2F0aW9uIjogIkRFQ0xBUkVEX1NZTlRIRVRJQ19GSUVMRFNfT05MWSIsCiAgICAgICAgIm9mZmljaWFsUm9sZUVuYWJsZWQiOiBmYWxzZQogICAgICB9LAogICAgICAidmVyc2lvbl9pZCI6ICI5N2VhOGMzNS1lNDIzLTRhMDMtOTkzZC1lYjVhZmUzODcxOGEiLAogICAgICAiY3JlYXRvcl9raW5kIjogInVzZXIiLAogICAgICAiYWdlbnRfcnVuX2lkIjogbnVsbCwKICAgICAgInByb2plY3RfaWQiOiAicHJvamVjdC1mdWxsc3RhY2stMjItNzgzMDg1MTAtODgwYzc3YTg1Yzk3IiwKICAgICAgInNvdXJjZSI6ICJwcm90b3R5cGUtcnVuIgogICAgfSwKICAgIHsKICAgICAgImFjdG9yX2lkIjogInVzZXItZnVsbHN0YWNrLW1lbWJlci0yMi03ODMwODUxMC04ODBjNzdhODVjOTciLAogICAgICAiZGV0YWlsIjogewogICAgICAgICJhY3Rpb24iOiAicmVkZXNpZ24tY2FuZGlkYXRlLWNvbXB1dGVkIiwKICAgICAgICAicm9sZVJlZiI6ICJEMDE0IiwKICAgICAgICAiZXhlY3V0b3IiOiB7CiAgICAgICAgICAiaWQiOiAid29yay1zdGFjay9EMDE0L3Byb2Nlc3MtcmVkZXNpZ24iLAogICAgICAgICAgImtpbmQiOiAicmVwb3NpdG9yeS1uYXRpdmUtY29tcG9uZW50IiwKICAgICAgICAgICJyb2xlUmVmIjogIkQwMTQiLAogICAgICAgICAgInZlcnNpb24iOiAiMS4wLjEiLAogICAgICAgICAgInNvdXJjZURpZ2VzdCI6ICI1ZmIyOTMwNDBlOWJhMjA1NmVlN2ZhYWVmN2NiM2YyYmI3YTUwNjQyMGUzMjcyNjZjNGQ2ZDg4NzE0MTE3MjJlIiwKICAgICAgICAgICJhZGFwdGVyRGlnZXN0IjogIjhlNGI1NWJjOTYwOGRhN2NjYzgwMjc2NDhhMDUzOGEwZDE5NzkyZmFlYzIxNjEwYTIyOWM1ZDgwZWU2M2JkYzgiLAogICAgICAgICAgInNraWxsUXVhbGlmaWNhdGlvbiI6ICJOT1RfQV9RVUFMSUZJRURfU0tJTEwiLAogICAgICAgICAgImRlcGVuZGVuY3lMb2NrRGlnZXN0IjogImNiZDBlNTdkYTY1N2Q2NjMwMmMwYzZiMDZkMzlhOTc1NzViZTdlZDZiMzRjOTE0MTQzODU5NTljOTFjODI4MzkiCiAgICAgICAgfSwKICAgICAgICAicHJvamVjdElkIjogInByb2plY3QtZnVsbHN0YWNrLTIyLTc4MzA4NTEwLTg4MGM3N2E4NWM5NyIsCiAgICAgICAgInZlcnNpb25JZCI6ICI3NjVhOWM4ZC0xNWE2LTQ5NTYtYTU5OS1kYzEwY2UyYWE1OTAiLAogICAgICAgICJjb250ZW50SGFzaCI6ICJjMWEwZTM3ODEwN2RkZWI4MjFiYTkwNDFiNmU4NzZjZDhjYmZlZTA5Mzk2NmE2MjUwMGQwMDc4NmIwOTMyNTA4IiwKICAgICAgICAiaW5wdXREaWdlc3QiOiAiZWMxM2U1YzQ2ZjM2NzI4ZWNkODExZTI4MGU4NjIxZjE1ZjhmZTdhY2U2MDJlNWYzZGVlNzRiMzgzYmViODcyOCIsCiAgICAgICAgInNvdXJjZVZlcmlmaWNhdGlvbiI6ICJERUNMQVJFRF9TWU5USEVUSUNfRklFTERTX09OTFkiLAogICAgICAgICJvZmZpY2lhbFJvbGVFbmFibGVkIjogZmFsc2UKICAgICAgfSwKICAgICAgInZlcnNpb25faWQiOiAiNzY1YTljOGQtMTVhNi00OTU2LWE1OTktZGMxMGNlMmFhNTkwIiwKICAgICAgImNyZWF0b3Jfa2luZCI6ICJ1c2VyIiwKICAgICAgImFnZW50X3J1bl9pZCI6IG51bGwsCiAgICAgICJwcm9qZWN0X2lkIjogInByb2plY3QtZnVsbHN0YWNrLTIyLTc4MzA4NTEwLTg4MGM3N2E4NWM5NyIsCiAgICAgICJzb3VyY2UiOiAicHJvdG90eXBlLXJ1biIKICAgIH0KICBdLAogICJyZWZyZXNoU2FtZVZlcnNpb24iOiB0cnVlLAogICJzY29wZSI6ICJyZWFsIGJyb3dzZXIvQVBJL1BHL0FydGlmYWN0U3RvcmU7IGRlY2xhcmVkIHJlZGVzaWduIGNvdmVyYWdlL2NhcGFjaXR5IG9ubHk7IG5vIHJlYWwgcHVibGljYXRpb24gb3IgZGlzdHJpYnV0aW9uIgp9"
+                    },
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "/workspace/workspacex/apps/web/test-results/work-stack-r27/redesign-candidate-journey-11465-mutable-readback-and-denial-r27-redesign/test-finished-1.png"
+                    },
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "/workspace/workspacex/apps/web/test-results/work-stack-r27/redesign-candidate-journey-11465-mutable-readback-and-denial-r27-redesign/test-finished-2.png"
+                    },
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "/workspace/workspacex/apps/web/test-results/work-stack-r27/redesign-candidate-journey-11465-mutable-readback-and-denial-r27-redesign/test-finished-3.png"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/workspace/workspacex/apps/web/test-results/work-stack-r27/redesign-candidate-journey-11465-mutable-readback-and-denial-r27-redesign/trace.zip"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "702e1a0f7eb9af3f8c37-d2e1efcc3a7200a90fcd",
+          "file": "redesign-candidate-journey.spec.ts",
+          "line": 13,
+          "column": 5
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-01T01:48:50.350Z",
+    "duration": 398008.23,
+    "expected": 1,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}

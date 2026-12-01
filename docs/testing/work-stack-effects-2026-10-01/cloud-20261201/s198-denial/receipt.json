@@ -1,0 +1,13 @@
+{
+  "parent": "432c1e8bd",
+  "command": "vitest run tests/files/s198-source-runtime.test.ts --maxWorkers=1 --minWorkers=1",
+  "exitCode": 0,
+  "passed": 1,
+  "deniedSubmit": {
+    "memberWithoutProject": 404,
+    "wrongProject": 404,
+    "wrongDigest": 404,
+    "selfReported": 404
+  },
+  "deniedQueuedTrials": 0
+}

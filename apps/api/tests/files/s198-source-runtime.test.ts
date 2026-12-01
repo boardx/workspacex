@@ -112,11 +112,19 @@ it("executes, saves and reads the exact isolated S198 draft", async () => {
     method: "POST", headers: headers(user), body: JSON.stringify({ versionId, sampleInput: JSON.stringify(sample) }),
   });
   const get = (id: string, user = actor.userId, org = orgId) => fetch(`${base}/skill-trial-runs/${id}`, { headers: headers(user, org) });
+  const assertDeniedSubmission = async (response: Response) => {
+    expect(response.status).toBe(404);
+    const body = await response.json();
+    expect(body).not.toHaveProperty("asyncTaskId");
+    expect(body).not.toHaveProperty("trialRun");
+    expect(body).not.toHaveProperty("artifacts");
+    return response.status;
+  };
   const deniedSubmit = {
-    memberWithoutProject: (await post("other")).status,
-    wrongProject: (await post(actor.userId, requestFor(ref(outside)))).status,
-    wrongDigest: (await post(actor.userId, requestFor({ ...ref(sourceFile), sha256: "0".repeat(64) }))).status,
-    selfReported: (await post(actor.userId, { ...request, input })).status,
+    memberWithoutProject: await assertDeniedSubmission(await post("other")),
+    wrongProject: await assertDeniedSubmission(await post(actor.userId, requestFor(ref(outside)))),
+    wrongDigest: await assertDeniedSubmission(await post(actor.userId, requestFor({ ...ref(sourceFile), sha256: "0".repeat(64) }))),
+    selfReported: await assertDeniedSubmission(await post(actor.userId, { ...request, input })),
   };
   expect(deniedSubmit).toEqual({ memberWithoutProject: 404, wrongProject: 404, wrongDigest: 404, selfReported: 404 });
   const accept = async (sample: unknown = request) => {
@@ -147,6 +155,9 @@ it("executes, saves and reads the exact isolated S198 draft", async () => {
     } }, modelProvider: "none", modelId: "", log: () => undefined,
   }, { orgId });
   const find = (id: string) => store.findForActor({ orgId, actorId: actor.userId, id });
+  const deniedQueuedTrials = await tick();
+  expect(deniedQueuedTrials).toBe(0);
+  expect({ sandboxCalls, modelCalls }).toEqual({ sandboxCalls: 0, modelCalls: 0 });
   const id = await accept();
   expect(await tick()).toBe(1);
   const row = await find(id);
@@ -259,7 +270,7 @@ it("executes, saves and reads the exact isolated S198 draft", async () => {
     suiteEvidence: { enteredQualificationDirectory: false,
       scope: "Exact canonical loopback suite through HTTP/PG. Logical source coordinates normalized only after verifying the persisted authorized live source.",
       runtimeRows, report },
-    methodDigest: script?.digest, deniedSubmit, source: request, draft,
+    methodDigest: script?.digest, deniedSubmit, deniedQueuedTrials, source: request, draft,
     persistedSha256: expectedSha256, artifactReadback: "object-store-and-current-source-validation", readbackStatus: response.status,
     deniedReadback: { otherMember: 404, otherOrg: 404, stalePriorSource: "unavailable" },
     staleStatus: stale?.status, staleArtifacts: stale?.artifacts.length, sandboxCalls, modelCalls,

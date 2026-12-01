@@ -1,0 +1,16 @@
+{
+  "browserCommit": "432c1e8bd029650e3c81775c77e80cc3bd5a2780",
+  "command": "playwright test --config playwright.work-stack-r27.config.ts --project r27-redesign --no-deps",
+  "exitCode": 0,
+  "passed": 1,
+  "durationMs": 10781,
+  "environment": "repository with-test-isolation; installed dependencies; chromium executable; isolated PG/Redis/MinIO existing local images no-build/no-pull; Next cache on /tmp",
+  "traceSha256": "4417007b4bb3a767bc449b59541edac31a501792b2201487cb4e1828eb399ee5",
+  "screenshots": [
+    "D014-01-business-result.png",
+    "D014-02-refresh-same-version.png",
+    "D014-03-changed-business-input.png",
+    "D014-04-explicit-unknown.png",
+    "D014-05-project-denial.png"
+  ]
+}

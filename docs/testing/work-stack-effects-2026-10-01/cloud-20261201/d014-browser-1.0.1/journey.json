@@ -1,0 +1,326 @@
+{
+  "roleRef": "D014",
+  "originalId": "human/14",
+  "candidateOnly": true,
+  "officialAgentInstalled": false,
+  "qualifiedSkill": false,
+  "nativeAgentSession": false,
+  "first": {
+    "artifactId": "f63b9ebd-8f7e-4d24-9355-6f59da73b5c0",
+    "versionId": "e7aa6e7b-f76e-4237-89fe-b861b4183d60",
+    "versionNumber": 1,
+    "contentHash": "1ec79450c2d557d2ecf83b38078ae987cfc659825ada1dd1c2e37e12d392df07",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D014",
+      "originalId": "human/14",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D014/process-redesign",
+        "roleRef": "D014",
+        "version": "1.0.1",
+        "sourceDigest": "5fb293040e9ba2056ee7faaef7cb3f2bb7a506420e327266c4d6d8871411722e",
+        "adapterDigest": "8e4b55bc9608da7ccc8027648a0538a0d19792faec21610a229c5d80ee63bdc8",
+        "dependencyLockDigest": "cbd0e57da657d66302c0c6b06d39a97575be7ed6b34c91414385959c91c82839",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-22-78308510-880c77a85c97",
+      "actorId": "user-fullstack-member-22-78308510-880c77a85c97",
+      "input": {
+        "projectId": "project-fullstack-22-78308510-880c77a85c97",
+        "sourceProjectId": "project-fullstack-22-78308510-880c77a85c97",
+        "syntheticOnly": true,
+        "label": "synthetic-redesign",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-22-78308510-880c77a85c97",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "baseline": {
+          "id": "as-is",
+          "costPerCase": 60,
+          "steps": [
+            {
+              "id": "work",
+              "touchMinutes": 10,
+              "waitMinutes": 50,
+              "sourceId": "source-1"
+            }
+          ]
+        },
+        "proposal": {
+          "id": "future",
+          "costPerCase": 40,
+          "steps": [
+            {
+              "id": "work",
+              "touchMinutes": 12,
+              "waitMinutes": 8,
+              "sourceId": "source-1"
+            }
+          ]
+        },
+        "casesPerPeriod": 100,
+        "upfrontCost": 4000,
+        "costSourceId": "source-1",
+        "currency": "CNY",
+        "roleRef": "D014",
+        "executorVersion": "1.0.1",
+        "executorDigest": "5fb293040e9ba2056ee7faaef7cb3f2bb7a506420e327266c4d6d8871411722e"
+      },
+      "inputDigest": "2012ac9c89d1a90e820455f8d671febe2a8f1071e6581184e0cf02362c47ecea",
+      "markdown": "# 流程改造差量与回本边界（D014，合成待复核）\n\n声明串行路径的处理+等待仅表示交付时间，不将节省时间自动换算为现金或裁员；货币成本来自单独声明，未含折现、融资或风险修正。\n\n| 情景 | lead min | 声明每案成本 |\n|---|---|---|\n| as-is | 60 | 60 |\n| future | 20 | 40 |\n\n每案lead节省 40 min；每案成本节省 20 CNY；每期声明节省 2000；简单回本期 2；回本案量 200；回本状态 declared_positive_savings。成本来源 source-1。\n\n缺成本或案量不算作盈利；无正节省不声称能回本。未执行流程改造、自动化采购、角色重组或真实预算变更。\n",
+      "markdownDigest": "ed239faf6ca11195ac333285ba768f89908d8fea71389d9db3e5765f7ed7cbb4",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-12-01T01:55:23.339Z"
+    }
+  },
+  "corrected": {
+    "artifactId": "079d9702-fb16-4260-8ed3-6f364de81080",
+    "versionId": "97ea8c35-e423-4a03-993d-eb5afe38718a",
+    "versionNumber": 1,
+    "contentHash": "633b1d97d13bc9abe64eb6b6d8d9578ab9c5f9927bca786c5fc53367d8fcd07a",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D014",
+      "originalId": "human/14",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D014/process-redesign",
+        "roleRef": "D014",
+        "version": "1.0.1",
+        "sourceDigest": "5fb293040e9ba2056ee7faaef7cb3f2bb7a506420e327266c4d6d8871411722e",
+        "adapterDigest": "8e4b55bc9608da7ccc8027648a0538a0d19792faec21610a229c5d80ee63bdc8",
+        "dependencyLockDigest": "cbd0e57da657d66302c0c6b06d39a97575be7ed6b34c91414385959c91c82839",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-22-78308510-880c77a85c97",
+      "actorId": "user-fullstack-member-22-78308510-880c77a85c97",
+      "input": {
+        "projectId": "project-fullstack-22-78308510-880c77a85c97",
+        "sourceProjectId": "project-fullstack-22-78308510-880c77a85c97",
+        "syntheticOnly": true,
+        "label": "synthetic-redesign",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-22-78308510-880c77a85c97",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "baseline": {
+          "id": "as-is",
+          "costPerCase": 60,
+          "steps": [
+            {
+              "id": "work",
+              "touchMinutes": 10,
+              "waitMinutes": 50,
+              "sourceId": "source-1"
+            }
+          ]
+        },
+        "proposal": {
+          "id": "future",
+          "costPerCase": 70,
+          "steps": [
+            {
+              "id": "work",
+              "touchMinutes": 12,
+              "waitMinutes": 8,
+              "sourceId": "source-1"
+            }
+          ]
+        },
+        "casesPerPeriod": 100,
+        "upfrontCost": 4000,
+        "costSourceId": "source-1",
+        "currency": "CNY",
+        "roleRef": "D014",
+        "executorVersion": "1.0.1",
+        "executorDigest": "5fb293040e9ba2056ee7faaef7cb3f2bb7a506420e327266c4d6d8871411722e"
+      },
+      "inputDigest": "be840acaddce29fcc4b17a632751055391f0fd4886633fbb01d984be3820ae04",
+      "markdown": "# 流程改造差量与回本边界（D014，合成待复核）\n\n声明串行路径的处理+等待仅表示交付时间，不将节省时间自动换算为现金或裁员；货币成本来自单独声明，未含折现、融资或风险修正。\n\n| 情景 | lead min | 声明每案成本 |\n|---|---|---|\n| as-is | 60 | 60 |\n| future | 20 | 70 |\n\n每案lead节省 40 min；每案成本节省 -10 CNY；每期声明节省 -1000；简单回本期 未知；回本案量 未知；回本状态 not_recouped_from_declared_savings。成本来源 source-1。\n\n缺成本或案量不算作盈利；无正节省不声称能回本。未执行流程改造、自动化采购、角色重组或真实预算变更。\n",
+      "markdownDigest": "c154dec2c2286b39d4713aed27b0094a7a87795331b3cce0e9afdefe05c445ff",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-12-01T01:55:24.196Z"
+    }
+  },
+  "negative": {
+    "artifactId": "15dab294-02cc-4ce7-be7c-d090d2bea929",
+    "versionId": "765a9c8d-15a6-4956-a599-dc10ce2aa590",
+    "versionNumber": 1,
+    "contentHash": "c1a0e378107ddeb821ba9041b6e876cd8cbfee093966a62500d00786b0932508",
+    "run": {
+      "schemaVersion": 1,
+      "roleRef": "D014",
+      "originalId": "human/14",
+      "qualification": "CANDIDATE_NOT_INSTALLED_OR_QUALIFIED",
+      "executor": {
+        "id": "work-stack/D014/process-redesign",
+        "roleRef": "D014",
+        "version": "1.0.1",
+        "sourceDigest": "5fb293040e9ba2056ee7faaef7cb3f2bb7a506420e327266c4d6d8871411722e",
+        "adapterDigest": "8e4b55bc9608da7ccc8027648a0538a0d19792faec21610a229c5d80ee63bdc8",
+        "dependencyLockDigest": "cbd0e57da657d66302c0c6b06d39a97575be7ed6b34c91414385959c91c82839",
+        "kind": "repository-native-component",
+        "skillQualification": "NOT_A_QUALIFIED_SKILL"
+      },
+      "projectId": "project-fullstack-22-78308510-880c77a85c97",
+      "actorId": "user-fullstack-member-22-78308510-880c77a85c97",
+      "input": {
+        "projectId": "project-fullstack-22-78308510-880c77a85c97",
+        "sourceProjectId": "project-fullstack-22-78308510-880c77a85c97",
+        "syntheticOnly": true,
+        "label": "synthetic-redesign",
+        "sources": [
+          {
+            "id": "source-1",
+            "sourceProjectId": "project-fullstack-22-78308510-880c77a85c97",
+            "sourceRef": "synthetic:source-1"
+          }
+        ],
+        "baseline": {
+          "id": "as-is",
+          "costPerCase": 60,
+          "steps": [
+            {
+              "id": "work",
+              "touchMinutes": 10,
+              "waitMinutes": 50,
+              "sourceId": "source-1"
+            }
+          ]
+        },
+        "proposal": {
+          "id": "future",
+          "costPerCase": null,
+          "steps": [
+            {
+              "id": "work",
+              "touchMinutes": 12,
+              "waitMinutes": 8,
+              "sourceId": "source-1"
+            }
+          ]
+        },
+        "casesPerPeriod": 100,
+        "upfrontCost": 4000,
+        "costSourceId": "source-1",
+        "currency": "CNY",
+        "roleRef": "D014",
+        "executorVersion": "1.0.1",
+        "executorDigest": "5fb293040e9ba2056ee7faaef7cb3f2bb7a506420e327266c4d6d8871411722e"
+      },
+      "inputDigest": "ec13e5c46f36728ecd811e280e8621f15f8fe7ace602e5f3dee74b383beb8728",
+      "markdown": "# 流程改造差量与回本边界（D014，合成待复核）\n\n声明串行路径的处理+等待仅表示交付时间，不将节省时间自动换算为现金或裁员；货币成本来自单独声明，未含折现、融资或风险修正。\n\n| 情景 | lead min | 声明每案成本 |\n|---|---|---|\n| as-is | 60 | 60 |\n| future | 20 | 未知 |\n\n每案lead节省 40 min；每案成本节省 未知 CNY；每期声明节省 未知；简单回本期 未知；回本案量 未知；回本状态 unknown。成本来源 source-1。\n\n缺成本或案量不算作盈利；无正节省不声称能回本。未执行流程改造、自动化采购、角色重组或真实预算变更。\n",
+      "markdownDigest": "0da256ebbe05720b35914d60688d00e6306b412584a0e3242e710412caa98454",
+      "reviewRequired": true,
+      "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+      "createdAt": "2026-12-01T01:55:24.617Z"
+    }
+  },
+  "refused": {
+    "status": 403,
+    "body": {
+      "error": "forbidden",
+      "traceId": "22463567-a340-42ae-bd35-caf759237d73",
+      "reasonCode": "REDESIGN_CANDIDATE_DENIED"
+    }
+  },
+  "audits": [
+    {
+      "actor_id": "user-fullstack-member-22-78308510-880c77a85c97",
+      "detail": {
+        "action": "redesign-candidate-computed",
+        "roleRef": "D014",
+        "executor": {
+          "id": "work-stack/D014/process-redesign",
+          "kind": "repository-native-component",
+          "roleRef": "D014",
+          "version": "1.0.1",
+          "sourceDigest": "5fb293040e9ba2056ee7faaef7cb3f2bb7a506420e327266c4d6d8871411722e",
+          "adapterDigest": "8e4b55bc9608da7ccc8027648a0538a0d19792faec21610a229c5d80ee63bdc8",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "cbd0e57da657d66302c0c6b06d39a97575be7ed6b34c91414385959c91c82839"
+        },
+        "projectId": "project-fullstack-22-78308510-880c77a85c97",
+        "versionId": "e7aa6e7b-f76e-4237-89fe-b861b4183d60",
+        "contentHash": "1ec79450c2d557d2ecf83b38078ae987cfc659825ada1dd1c2e37e12d392df07",
+        "inputDigest": "2012ac9c89d1a90e820455f8d671febe2a8f1071e6581184e0cf02362c47ecea",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "e7aa6e7b-f76e-4237-89fe-b861b4183d60",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-22-78308510-880c77a85c97",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-22-78308510-880c77a85c97",
+      "detail": {
+        "action": "redesign-candidate-computed",
+        "roleRef": "D014",
+        "executor": {
+          "id": "work-stack/D014/process-redesign",
+          "kind": "repository-native-component",
+          "roleRef": "D014",
+          "version": "1.0.1",
+          "sourceDigest": "5fb293040e9ba2056ee7faaef7cb3f2bb7a506420e327266c4d6d8871411722e",
+          "adapterDigest": "8e4b55bc9608da7ccc8027648a0538a0d19792faec21610a229c5d80ee63bdc8",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "cbd0e57da657d66302c0c6b06d39a97575be7ed6b34c91414385959c91c82839"
+        },
+        "projectId": "project-fullstack-22-78308510-880c77a85c97",
+        "versionId": "97ea8c35-e423-4a03-993d-eb5afe38718a",
+        "contentHash": "633b1d97d13bc9abe64eb6b6d8d9578ab9c5f9927bca786c5fc53367d8fcd07a",
+        "inputDigest": "be840acaddce29fcc4b17a632751055391f0fd4886633fbb01d984be3820ae04",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "97ea8c35-e423-4a03-993d-eb5afe38718a",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-22-78308510-880c77a85c97",
+      "source": "prototype-run"
+    },
+    {
+      "actor_id": "user-fullstack-member-22-78308510-880c77a85c97",
+      "detail": {
+        "action": "redesign-candidate-computed",
+        "roleRef": "D014",
+        "executor": {
+          "id": "work-stack/D014/process-redesign",
+          "kind": "repository-native-component",
+          "roleRef": "D014",
+          "version": "1.0.1",
+          "sourceDigest": "5fb293040e9ba2056ee7faaef7cb3f2bb7a506420e327266c4d6d8871411722e",
+          "adapterDigest": "8e4b55bc9608da7ccc8027648a0538a0d19792faec21610a229c5d80ee63bdc8",
+          "skillQualification": "NOT_A_QUALIFIED_SKILL",
+          "dependencyLockDigest": "cbd0e57da657d66302c0c6b06d39a97575be7ed6b34c91414385959c91c82839"
+        },
+        "projectId": "project-fullstack-22-78308510-880c77a85c97",
+        "versionId": "765a9c8d-15a6-4956-a599-dc10ce2aa590",
+        "contentHash": "c1a0e378107ddeb821ba9041b6e876cd8cbfee093966a62500d00786b0932508",
+        "inputDigest": "ec13e5c46f36728ecd811e280e8621f15f8fe7ace602e5f3dee74b383beb8728",
+        "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
+        "officialRoleEnabled": false
+      },
+      "version_id": "765a9c8d-15a6-4956-a599-dc10ce2aa590",
+      "creator_kind": "user",
+      "agent_run_id": null,
+      "project_id": "project-fullstack-22-78308510-880c77a85c97",
+      "source": "prototype-run"
+    }
+  ],
+  "refreshSameVersion": true,
+  "scope": "real browser/API/PG/ArtifactStore; declared redesign coverage/capacity only; no real publication or distribution"
+}
