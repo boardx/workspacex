@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "stableId": "S086",
+  "entityKind": "skill",
+  "targetVersionRange": "=0.4.0",
+  "toolsUnderTest": [],
+  "baseline": null,
+  "mustPassCaseIds": [
+    "FourReceipts",
+    "UnverifiableFinance"
+  ],
+  "caseTimeoutMs": 60000,
+  "llmJudge": null,
+  "graderVersion": "s086-four-receipt-draft-0.4.0"
+}
