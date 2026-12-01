@@ -134,7 +134,7 @@ function AidtPrototypeConfirmation({ workflow, projectId, designId, draft, readO
 
 export type AidtPrototypeEntityProps = Omit<Props, "draft"> & { stageDraft: AidtUiStageDraft };
 
-export function AidtPrototypeEntityOutput({ stageDraft, presentationOnly, ...props }: AidtPrototypeEntityProps & { presentationOnly?: boolean }) {
+export function AidtPrototypeEntityOutput({ stageDraft, presentationOnly, sheetOnly, ...props }: AidtPrototypeEntityProps & { presentationOnly?: boolean; sheetOnly?: boolean }) {
   const { projectId, designId, workflow, readOnly, update } = props;
   const draft = readAidtPrototypeEntityDraft(stageDraft, designId) ?? { fields: {}, ideas: [], selectedIdeaId: "" };
   const entity = {
@@ -144,6 +144,7 @@ export function AidtPrototypeEntityOutput({ stageDraft, presentationOnly, ...pro
       if (!readOnly) update(previous => updateAidtPrototypeEntityDraft(previous, designId, change));
     },
   };
+  if (sheetOnly) return <PrototypeArtifact {...entity} sheetOnly readOnly />;
   if (presentationOnly) return <><PrototypeArtifact {...entity} /><AidtPrototypeTextDesign projectId={projectId} designId={designId} stageDraft={stageDraft}
     savedStage={workflow.savedPrototype} matchesServer={workflow.matchesServer} readOnly update={update} requestSave={() => undefined} /></>;
   const fields = AIDT_OUTPUTS[5]!.fields.filter(field => !["idea", "hypothesis", "version"].includes(field.id));
@@ -184,7 +185,7 @@ function PrototypeQuestionPrint({ draft, designId, projectId }: Pick<Props, "dra
     }} />;
 }
 
-function PrototypeArtifact({ draft, designId, projectId, ideaRevision, workflow, returnContext, readOnly }: Props) {
+function PrototypeArtifact({ draft, designId, projectId, ideaRevision, workflow, returnContext, readOnly, sheetOnly = false }: Props & { sheetOnly?: boolean }) {
   const reference = readAidtPrototypeReference(draft);
   const confirmed = isAidtPrototypeHandoffConfirmed(draft);
   const proposal = readAidtSavedPrototypeDiscussion(draft);
@@ -196,15 +197,16 @@ function PrototypeArtifact({ draft, designId, projectId, ideaRevision, workflow,
     && isAidtPrototypeHandoffConfirmed(savedEntity));
   const materials = readAidtGuideMaterials(saved, 5, designId);
   const storyboard = isAidtStoryboardType(materials.prototypeType) ? materials.storyboard : undefined;
+  if (sheetOnly && (!formal || !reference)) return null;
   const mainImage = reference && <AidtPrototypeImagePreview board={formal} storyboard={storyboard} projectId={projectId} reference={reference} binding={textOutput?.versionId === reference.versionId ? textOutput : null} />;
   return <section data-testid="aidt-prototype-entity-output" aria-label="当前原型产物" className="space-y-4">
-    <PrototypeQuestionPrint draft={draft} designId={designId} projectId={projectId} />
+    {!sheetOnly && <PrototypeQuestionPrint draft={draft} designId={designId} projectId={projectId} />}
     {formal && reference ? <AidtWorkshopSheet code="5-1" note={`已确认 · V${saved?.revision}`}>
       <p className="text-16 font-semibold">{materials.purpose || draft.fields.situation || reference.designName}</p>
       {mainImage}
       <AidtSheetFields rows={[["展示图说明", materials.visualBrief || draft.fields.requirements], ["来源版本", aidtPrototypeVersionLabel(reference)], ...(storyboard ? [["九格分镜", storyboard] as const] : [])]} />
     </AidtWorkshopSheet> : <div className="flex items-center justify-between gap-2"><h3 className="text-16 font-semibold">原型产物</h3><span className="text-12 text-muted-foreground">待确认草稿</span></div>}
-    {["verificationQuestion", "beforeTestBelief"].map(key => {
+    {!sheetOnly && <>{["verificationQuestion", "beforeTestBelief"].map(key => {
       const field = key as keyof typeof AIDT_PROTOTYPE_DISCUSSION_FIELDS;
       const value = proposal?.[field] ?? draft.fields[field];
       return value ? <div key={key}><h4 className="text-12 font-semibold">{AIDT_PROTOTYPE_DISCUSSION_FIELDS[field]}</h4><p className="whitespace-pre-wrap break-words text-13">{value}</p></div> : null;
@@ -222,7 +224,7 @@ function PrototypeArtifact({ draft, designId, projectId, ideaRevision, workflow,
       {textOutput?.versionId === reference.versionId && <p className="text-12">此原型已记录文字设计依据 · 第 5 步 V{textOutput.textStageRevision}（学生／应用关联记录）。</p>}
     </>}
     <AidtPrototypeTextBinding projectId={projectId} designId={designId} draft={draft} matchesServer={workflow.matchesServer} readOnly onBind={() => undefined} />
-    {canOpen && <Button asChild variant="outline"><Link href={aidtPrototypeEntityHref(projectId, designId, "design", ideaRevision, returnContext)}>打开 Design 工作台</Link></Button>}
+    {canOpen && <Button asChild variant="outline"><Link href={aidtPrototypeEntityHref(projectId, designId, "design", ideaRevision, returnContext)}>打开 Design 工作台</Link></Button>}</>}
   </section>;
 }
 

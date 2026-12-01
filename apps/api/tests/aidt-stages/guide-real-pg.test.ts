@@ -38,3 +38,117 @@ it("persists one shared review across independent connections, serialized writer
     expect(leaked.rows).toHaveLength(0);
   } finally { await f.cleanup(); }
 });
+
+it("reviews library interview questions in chat, preserves the goal, and waits for evidence after approval", async () => {
+  const f = await createBridgePgFixture(db);
+  try {
+    const first = await f.confirmProblemStage(), id = randomUUID(), key = "interviewRecord:" + id;
+    const role = "图书管理员", goal = "哪些书多人借";
+    const interview = { version: 1, id, code: "U01", topicRevision: first.revision, topic: "图书馆使用体验",
+      goal: "", original: "", adopted: "", guideConfirmed: false, consent: null };
+    await f.save(2, { [key]: JSON.stringify(interview) }, [{ stageId: 1, revision: first.revision }]);
+    const post = (value: string, expectedRevision: number) => ({ action: "message" as const, value, expectedRevision, operationId: randomUUID() });
+    const service = new AidtStagesService(new PgAidtStageRepository(db), () => true, async (_, context) => {
+      if (context.message === role || context.message === goal) {
+        return { intent: "answer", answers: [{ fieldId: context.currentField!.id, value: context.message }], reply: "已记下。" };
+      }
+      if (context.message === "我还不确定，应该怎么问？") {
+        return { intent: "clarify", answers: [], reply: "可以请对方讲最近一次经历。" };
+      }
+      throw new Error("Numbered questions and explicit adoption use the reviewed text directly");
+    });
+    const send = (text: string, rev: number) => service.guide(f.actor, 2, id, post(text, rev));
+    expect((await send(role, 0)).currentField?.id).toBe("goal");
+    const suggested = await send(goal, 1);
+    expect(suggested.proposal?.fieldId).toBe("interviewQuestions");
+    expect(suggested.exchanges?.at(-1)?.assistant).toContain(suggested.proposal!.value);
+    const questions = "1、图书馆哪些书更多人借？\n2、图书馆设计多大合适？";
+    const edited = await send(questions, 2);
+    expect(edited).toMatchObject({ confirmed: { participant: role, goal }, proposal: { fieldId: "interviewQuestions", value: questions } });
+    expect(edited.confirmed.interviewQuestions).toBeUndefined();
+    const help = await send("我还不确定，应该怎么问？", 3);
+    expect(help.proposal).toEqual(edited.proposal);
+    expect(help.artifactRevision).toBe(suggested.artifactRevision);
+    expect(await f.stages.guide(f.owner, 2, id)).toEqual(help);
+    const op = post("就用这两题", 4);
+    const adopted = await f.stages.guide(f.actor, 2, id, op);
+    expect(adopted).toMatchObject({ currentField: null, proposal: null, confirmed: { interviewQuestions: questions } });
+    expect(adopted.waitingFor).toMatch(/笔记.*原件.*摘录/u);
+    expect(await f.stages.guide(f.actor, 2, id, op)).toEqual(adopted);
+    const saved = (await f.stages.get(f.actor, 2)).stage!.content.draft;
+    expect(JSON.parse(saved.fields[key]!)).toMatchObject({ participantRole: role, goal, adopted: questions, original: questions, guideConfirmed: true, consent: null });
+    expect(saved.discoveryCards?.some(card => card.id === id && card.quote)).toBeFalsy();
+  } finally { await f.cleanup(); }
+});
+
+it("repairs a legacy goal containing a list and binds a renewed outline to the revision the student reviewed", async () => {
+  const f = await createBridgePgFixture(db);
+  try {
+    const first = await f.confirmProblemStage(), id = randomUUID(), key = "interviewRecord:" + id;
+    const questions = "1、哪些书常被借走？\n2、最近一次是什么时候？";
+    const original = { version: 1, id, code: "U02", topicRevision: first.revision, topic: "图书馆",
+      participantRole: "管理员", goal: questions, original: "", adopted: "", guideConfirmed: false, consent: null };
+    const refs = [{ stageId: 1, revision: first.revision }];
+    await f.save(2, { [key]: JSON.stringify(original) }, refs);
+    const service = new AidtStagesService(new PgAidtStageRepository(db), () => true, async () =>
+      ({ intent: "correct", answers: [{ fieldId: "goal", value: "了解图书借阅情况" }], reply: "目标已经更正。" }));
+    const send = (value: string, expectedRevision: number) => service.guide(f.actor, 2, id,
+      { action: "message", operationId: randomUUID(), value, expectedRevision });
+    expect(await service.guide(f.actor, 2, id)).toMatchObject({ currentField: { id: "goal" }, confirmed: { participant: "管理员" } });
+    const repaired = await send("目标是了解图书借阅情况", 0);
+    expect(repaired.proposal?.value).toBe(questions);
+    expect(repaired.confirmed.goal).toBe("了解图书借阅情况");
+    const saved = (await f.stages.get(f.actor, 2)).stage!;
+    const current = JSON.parse(saved.content.draft.fields[key]!);
+    await f.save(2, { ...saved.content.draft.fields, [key]: JSON.stringify({ ...current, participantRole: "读者" }) }, refs);
+    await expect(send("确认提纲", 1)).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_REVISION_CONFLICT" });
+    const edited = await send("1、您最近借过哪本书？", 1);
+    expect(edited.confirmed.participant).toBe("读者");
+    expect((await send("确认这份提纲", 2)).confirmed.interviewQuestions).toBe("1、您最近借过哪本书？");
+  } finally { await f.cleanup(); }
+});
+
+it("restores a legacy student's latest numbered outline for review and accepts an acknowledgement against the displayed revision", async () => {
+  const f = await createBridgePgFixture(db);
+  try {
+    const source = await f.confirmProblemStage();
+    const role = "图书管理员", goal = "了解借阅较多的图书以及图书馆适合的规模";
+    const questions = "1、图书馆哪些书更多人借？\n2、图书馆设计多大合适？";
+    const ids = [randomUUID(), randomUUID()];
+    const refs = [{stageId:1, revision:source.revision}];
+    const fields = Object.fromEntries(ids.map((id,i) => ["interviewRecord:"+id, JSON.stringify({ version:1, id, code:"U0"+(i+1),
+      topicRevision:source.revision, topic:"校园图书馆", participantRole:role, goal, original:"", adopted:"", guideConfirmed:false, consent:null })]));
+    await f.save(2,fields,refs);
+    const repo = new PgAidtStageRepository(db);
+    const service = new AidtStagesService(repo, () => true); // No model required to restore or accept an exact list.
+    const exchanges = [
+      { student:"1、以前读过什么书？", assistant:"你们想改哪一题？" },
+      { student:questions, assistant:"已更新访谈目标，接下来请在访谈提纲中确认。" },
+      { student:"已确认", assistant:"请先在访谈提纲中核对问题。" },
+    ];
+    for (const [i,id] of ids.entries()) await repo.inProject(f.actor, async tx => {
+      await tx.guide!.append(2,id,{ revision:3,sourceKey:JSON.stringify([[1,source.revision]]),proposal:null,
+        confirmed:{participant:role,goal},exchanges:i === 0 ? exchanges : [...exchanges,{student:"第二题不要了，我们换一个研究方向。",assistant:"我们再讨论。"}] },
+        randomUUID(),"seed-legacy-guide");
+    });
+    const id = ids[0]!;
+    expect((await service.guide(f.actor,2,ids[1])).proposal).toBeNull();
+    const read = await service.guide(f.actor,2,id);
+    expect(read).toMatchObject({revision:3,phase:"reviewing",proposal:{fieldId:"interviewQuestions",value:questions},confirmed:{participant:role,goal}});
+    const rawGuide = await asApp(f.orgId,s=>s.query<{ count:number; pending:unknown }>(
+      "SELECT count(*)::int AS count, jsonb_agg(record->'proposal') AS pending FROM aidt_guide_revisions WHERE project_id=$1 AND entity_id=$2",[f.projectId,id]));
+    expect(rawGuide.rows[0]).toEqual({count:1,pending:[null]});
+    const before = (await service.get(f.actor,2)).stage!;
+    expect(JSON.parse(before.content.draft.fields["interviewRecord:"+id]!)).toMatchObject({guideConfirmed:false,consent:null});
+    expect(read.artifactRevision).toBe(before.revision);
+    await f.save(2,{...fields, note:"另一个组员更新了工作区"},refs);
+    const cmd = {action:"message" as const, expectedRevision:3, value:"已确认", operationId:randomUUID(), expectedArtifactRevision:read.artifactRevision};
+    await expect(service.guide(f.actor,2,id,cmd)).rejects.toMatchObject({reasonCode:"AIDT_STAGE_REVISION_CONFLICT"});
+    const reviewed = await service.guide(f.actor,2,id);
+    const next = await service.guide(f.actor,2,id,{...cmd,expectedArtifactRevision:reviewed.artifactRevision});
+    expect(next).toMatchObject({revision:4,proposal:null,confirmed:{interviewQuestions:questions}});
+    expect(next.exchanges?.at(-1)?.assistant).toMatch(/已确认.*[\s\S]*笔记.*原件.*摘录/u);
+    expect(JSON.parse((await service.get(f.actor,2)).stage!.content.draft.fields["interviewRecord:"+id]!))
+      .toMatchObject({original:questions,adopted:questions,guideConfirmed:true,consent:null,goal});
+  } finally { await f.cleanup(); }
+});

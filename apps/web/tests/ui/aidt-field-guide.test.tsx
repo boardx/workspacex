@@ -52,7 +52,11 @@ it.each([1, 2, 3, 4, 5, 6, 7] as const)("restores a discussion and requires expl
   draw();
   expect(await screen.findByLabelText("你的消息")).toHaveTextContent(answer);
   expect(generate).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByTestId("aidt-guide-confirm"));
+  if (stageId === 2) {
+    expect(screen.queryByTestId("aidt-guide-confirm")).toBeNull();
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "确认生成发现卡" } });
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+  } else fireEvent.click(screen.getByTestId("aidt-guide-confirm"));
   await waitFor(() => expect(generate).toHaveBeenCalledWith(stored, expect.any(AbortSignal)));
 });
 

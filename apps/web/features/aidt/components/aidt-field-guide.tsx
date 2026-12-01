@@ -2,15 +2,19 @@
 
 import * as React from "react";
 import { ArrowUp, Check, Loader2 } from "lucide-react";
-import { AIDT_GUIDE_FIELDS, aidtGuideDisplayValue, type AidtGuideCommand, type AidtGuideState } from "@repo/contracts/aidt-workshop/guide";
+import { AIDT_GUIDE_FIELDS, aidtObservationGuideField, aidtGuideDisplayValue, type AidtGuideCommand, type AidtGuideState } from "@repo/contracts/aidt-workshop/guide";
 import { Button } from "@/components/ui/button";
 import { chatComposerAction, chatComposerInput, chatComposerSurface } from "@/components/chat/chat-composer-style";
 import { ApiError } from "@/lib/api-client";
 import { requestAidtGuide, type AidtGuideScope } from "../lib/live-aidt-guide";
 import { AIDT_STEPS } from "../lib/project-aidt";
 
+import { AidtInterviewQuestionList } from "./aidt-interview-guide-export";
+import { useAidtInterviewMaterialChat, type AidtInterviewMaterialChatOptions } from "./use-aidt-interview-material-chat";
+
 type Props = AidtGuideScope & {
   readOnly: boolean;
+  interviewMaterials?: AidtInterviewMaterialChatOptions;
   artifactRevision?: number;
   artifactConfirmed?: boolean;
   entityTitle?: string;
@@ -28,8 +32,9 @@ export function AidtFieldGuide(props: Props) {
 }
 
 function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, artifactRevision, artifactConfirmed,
-  entityTitle, expectedOutput, onGenerate, onArtifactChanged, onProgressChanged }: Props) {
+  entityTitle, expectedOutput, interviewMaterials, onGenerate, onArtifactChanged, onProgressChanged }: Props) {
   const scope = React.useMemo(() => ({ projectId, stageId, entityId, sessionToken }), [projectId, stageId, entityId, sessionToken]);
+  const materials = useAidtInterviewMaterialChat(interviewMaterials);
   const [state, setState] = React.useState<AidtGuideState>();
   const [draft, setDraft] = React.useState("");
   const [error, setError] = React.useState("");
@@ -49,6 +54,15 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
   const lastReply = exchanges?.at(-1)?.assistant.trim();
   const needsPrompt = state?.currentField && lastReply && !state.proposal && !state.waitingFor
     && !/[?？][”」』]?$/u.test(lastReply) && !lastReply.includes(state.currentField.prompt);
+  const interview = stageId === 2;
+  const outline = interview && state?.currentField?.id === "interviewQuestions";
+  const activity = materials.observation ? "观察计划" : "访谈提纲";
+  const introduction = materials.observation
+    ? "先说你想观察谁、想弄清什么。我们一起确定观察重点。去现场后，把实际看到的行为记下来，回到这里提交记录、核对出处，整理出观察发现卡。"
+    : "先说你想访谈谁、想弄清什么。我会和你一起拟问题。确认提纲后，带着问题做访谈，再回到这里提交真实记录、核对原话，整理出发现卡。";
+  const outlineReminder = outline && !restoredArtifact && !!exchanges?.length && (state.proposal?.fieldId === "interviewQuestions"
+    ? (!lastReply?.includes(state.proposal.value) || !lastReply.includes("回复")) && `待核对的${activity}：\n${state.proposal.value}\n可以直接告诉我怎么改，或回复“确认${activity}”。`
+    : !lastReply?.includes(state.currentField!.prompt) && state.currentField!.prompt);
   const ready = state?.phase === "ready" && !state.waitingFor;
 
   React.useEffect(() => {
@@ -78,13 +92,15 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
   React.useEffect(() => {
     const area = scrollArea.current;
     if (area && follow.current) area.scrollTop = area.scrollHeight;
-  }, [state, busy, error]);
+  }, [state, busy, error, materials.prompt, artifactRevision]);
 
   async function submit(action: "message" | "generate") {
-    if (!state || operation.current || readOnly) return;
+    if (!state || operation.current || materials.busy || readOnly) return;
     const value = draft.trim();
     if (action === "message" && !value) return;
-    if (action === "generate" && (reading || !onGenerate || !ready || value || artifactConfirmed)) return;
+    const typedConfirmation = interview && action === "message" && /^(?:(?:请|我(?:们)?)(?:现在)?|现在)?(?:确认(?:并)?生成(?:这张)?(?:观察)?发现卡|确认(?:这张)?(?:观察)?发现卡|生成(?:这张)?(?:观察)?发现卡|确认)[。！!]?$/u.test(value);
+    if (typedConfirmation && ready && !artifactConfirmed) action = "generate";
+    if (action === "generate" && ((!typedConfirmation && reading) || !onGenerate || !ready || (value && !typedConfirmation) || artifactConfirmed)) return;
     const controller = new AbortController();
     operation.current = controller;
     latestRead.current?.abort();
@@ -95,12 +111,20 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
     try {
       if (action === "generate" && onGenerate) {
         await onGenerate(state, controller.signal);
-        if (!controller.signal.aborted) onArtifactChanged();
+        if (!controller.signal.aborted) { setDraft(""); onArtifactChanged(); }
       } else {
+        if (interviewMaterials && await materials.handleMessage(value)) {
+          if (!controller.signal.aborted) { setDraft(""); lastCommand.current = null; reload(); }
+          return;
+        }
+        if (value.length > 2000) {
+          setError("这条消息超过了 2000 字。可以分几次发送，较长的现场记录可以作为原件附上。");
+          return;
+        }
         // Replay an uncertain delivery even if a background read has advanced the revision.
         const previous = lastCommand.current;
         const command = previous?.value === value ? previous
-          : { action: "message" as const, value, expectedRevision: state.revision, operationId: crypto.randomUUID() };
+          : { action: "message" as const, value, expectedRevision: state.revision, ...(interview && { expectedArtifactRevision: state.artifactRevision }), operationId: crypto.randomUUID() };
         lastCommand.current = command;
         const result = await requestAidtGuide(scope, controller.signal, command);
         if (controller.signal.aborted) return;
@@ -117,7 +141,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
       }
     } catch (cause) {
       if (!controller.signal.aborted) {
-        setError(action === "generate" && cause instanceof Error ? cause.message : guideError(cause, "暂未收到回复。可以重试这条消息，或重新读取对话。"));
+        setError((action === "generate" || interviewMaterials && !(cause instanceof ApiError)) && cause instanceof Error ? cause.message : guideError(cause, "暂未收到回复。可以重试这条消息，或重新读取对话。"));
         if (cause instanceof ApiError && [401, 403, 404].includes(cause.status)) setState(undefined);
         if (cause instanceof ApiError && cause.status === 409) {
           lastCommand.current = null;
@@ -137,7 +161,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
       <div className="mx-auto w-full max-w-3xl space-y-5 px-4 py-5 sm:px-6" data-testid="aidt-guide-transcript">
         <header className="space-y-2">
           <h2 id={heading} className="text-16 font-semibold">{entityTitle || step?.title || "总结归档"}</h2>
-          <p className="text-14 leading-relaxed">{step?.summary ?? "回顾前六步已经确认的成果，梳理团队分工、实施进展和研究证据。"}</p>
+          <p className="text-14 leading-relaxed">{interview ? introduction : step?.summary ?? "回顾前六步已经确认的成果，梳理团队分工、实施进展和研究证据。"}</p>
           <p className="text-13 text-muted-foreground">{artifactConfirmed ? "已保存的成果可以在产物面板查看。" : "确认后生成" + output + "。"}</p>
         </header>
         {state && <>
@@ -149,17 +173,23 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
             <p className="whitespace-pre-wrap text-14">上次讨论到{state.currentField?.label}。你们留下了「{state.proposal.value}」。这句话准确吗？可以直接告诉我怎么改。</p>
             : state.currentField && <div className="space-y-1 text-14"><p>{state.currentField.prompt}</p>
               {state.suggestedValue && <p className="whitespace-pre-wrap text-muted-foreground">已有记录写的是「{state.suggestedValue}」。你也可以补充或更正。</p>}</div>)}
-          {needsPrompt && <p className="text-14 leading-relaxed">{state.currentField?.prompt}</p>}
-          {!restoredArtifact && state.waitingFor && <p role="status" className="text-14">{state.waitingFor}</p>}
+          {outlineReminder && <p className="whitespace-pre-wrap text-14">{outlineReminder}</p>}
+          {!outline && needsPrompt && <p className="text-14 leading-relaxed">{state.currentField?.prompt}</p>}
+          {interview && state.confirmed.interviewQuestions && <details className="rounded-lg border border-border px-4 py-3 text-13" data-testid="aidt-approved-outline">
+            <summary className="cursor-pointer font-medium">已确认的{activity}</summary>
+            <div className="pt-3"><AidtInterviewQuestionList adopted={state.confirmed.interviewQuestions} observation={materials.observation} /></div>
+          </details>}
+          {materials.transcript}
+          {!restoredArtifact && state.waitingFor && !materials.prompt && <p role="status" className="text-14">{state.waitingFor}</p>}
           {(ready || (!exchanges?.length && Object.keys(state.confirmed).length > 0)) &&
             <details key={ready ? "ready" : "restored"} open={ready || undefined} className="rounded-lg border border-border px-4 py-3 text-13">
               <summary className="cursor-pointer font-medium">{ready ? "核对本次整理的内容" : "已保存的讨论要点"}</summary>
-              <dl className="mt-3 space-y-2">{AIDT_GUIDE_FIELDS[stageId].filter(field => state.confirmed[field.id]).map(field =>
-                <div key={field.id}><dt className="text-muted-foreground">{field.label}</dt><dd className="whitespace-pre-wrap break-words">{aidtGuideDisplayValue(field.id, state.confirmed[field.id]!)}</dd></div>)}</dl>
+              <dl className="mt-3 space-y-2">{AIDT_GUIDE_FIELDS[stageId].filter(field => state.confirmed[field.id] && field.id !== "interviewQuestions").map(field =>
+                <div key={field.id}><dt className="text-muted-foreground">{materials.observation ? aidtObservationGuideField(field).label : field.label}</dt><dd className="whitespace-pre-wrap break-words">{aidtGuideDisplayValue(field.id, state.confirmed[field.id]!)}</dd></div>)}</dl>
             </details>}
           {artifactConfirmed ? <p role="status" className="flex items-center gap-2 text-13"><Check aria-hidden className="size-4" />已生成{output}</p>
-            : ready && onGenerate && !readOnly && <Button type="button" variant="primary" data-testid="aidt-guide-confirm" disabled={Boolean(busy) || reading || Boolean(draft.trim())}
-              onClick={() => void submit("generate")}>{busy === "generate" ? "正在生成…" : "确认并生成" + output}</Button>}
+            : ready && onGenerate && !readOnly && (interview ? <p role="status" className="text-14">核对上面的内容后，在输入框回复“确认生成{output}”，也可以告诉我哪里要改。</p> : <Button type="button" variant="primary" data-testid="aidt-guide-confirm" disabled={Boolean(busy) || reading || Boolean(draft.trim())}
+              onClick={() => void submit("generate")}>{busy === "generate" ? "正在生成…" : "确认并生成" + output}</Button>)}
         </>}
         {!state && reading && <p role="status" className="text-13 text-muted-foreground">正在读取这张卡片的对话…</p>}
         {busy === "message" && <div role="status" className="space-y-3"><p className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-xl bg-muted px-4 py-2 text-14">{draft}</p><p className="text-13 text-muted-foreground">正在整理你的消息…</p></div>}
@@ -167,16 +197,17 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
       </div>
     </div>
     {!readOnly && state && <form aria-label="卡片对话" onSubmit={event => { event.preventDefault(); void submit("message"); }} className="mx-auto w-full max-w-3xl px-4 pb-3 pt-2 sm:px-6">
+      {materials.composerTools}
       <div className={chatComposerSurface + " flex items-end gap-2 p-2 focus-within:ring-1 focus-within:ring-ring"}>
-        <textarea aria-label="消息内容" data-testid="copilotkit-v2-input" placeholder="回答、提问或补充你的想法…" rows={2} maxLength={2000}
-          className={chatComposerInput + " flex-1"} value={busy === "message" ? "" : draft} readOnly={Boolean(busy)}
+        <textarea aria-label="消息内容" data-testid="copilotkit-v2-input" placeholder="回答、提问或补充你的想法…" rows={2} maxLength={interviewMaterials ? undefined : 2000}
+          className={chatComposerInput + " flex-1"} value={busy === "message" ? "" : draft} readOnly={Boolean(busy) || materials.busy}
           onChange={event => setDraft(event.target.value)} onKeyDown={event => {
             if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
               event.preventDefault(); void submit("message");
             }
           }} />
         <Button type="submit" aria-label="发送消息" data-testid="copilotkit-v2-send" variant="primary" size="icon" className={chatComposerAction}
-          disabled={Boolean(busy) || !draft.trim()}>{busy === "message" ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <ArrowUp aria-hidden className="size-4" />}</Button>
+          disabled={Boolean(busy) || materials.busy || !draft.trim()}>{busy === "message" ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <ArrowUp aria-hidden className="size-4" />}</Button>
       </div>
     </form>}
   </section>;

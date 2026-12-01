@@ -8,10 +8,27 @@ import { createAidtBrainstorm } from "@repo/contracts/aidt-workshop/aidt-brainst
 import { emptyGuideDraft, guideConfig, applyGuideField } from "../../src/application/aidt-stages/guide-artifacts";
 import { confirmedScopes } from "../../src/application/aidt-stages/guide-enrollment";
 import { applyGuideBrainstorm } from "../../src/application/aidt-stages/guide-brainstorm";
+import { explicitInterviewTurn, recoverInterviewOutline } from "../../src/application/aidt-stages/guide-interview";
+import type { AidtInterview } from "@repo/contracts/aidt-workshop/aidt-interviews";
 import { runAidtGuide, type GuideRecord } from "../../src/application/aidt-stages/guide-workflow";
 
 const ninePanels = Array.from({ length: 9 }, (_, index) => `${index + 1}. 午休找餐位的第 ${index + 1} 个场景`).join("\n");
 describe("configured workshop graphs", () => {
+  it("recovers only the newest applicable student list and recognizes completed confirmations", () => {
+    const value = "1、图书馆哪些书更多人借？\n2、图书馆设计多大合适？";
+    const interview: AidtInterview = { version:1,id:randomUUID(),code:"U01",participantRole:"图书管理员",goal:"借阅和空间",
+      topic:"图书馆",topicRevision:1,original:"想了解什么：哪些书多人借",adopted:"",guideConfirmed:false,consent:null };
+    const record: GuideRecord = { revision:5, sourceKey:"source", confirmed:{participant:interview.participantRole!,goal:interview.goal}, proposal:null,
+      exchanges:[{student:value,assistant:"请在访谈提纲中核对问题。"},{student:"已确认",assistant:"请先核对。" }] };
+    expect(recoverInterviewOutline(record, interview)).toBe(value);
+    expect(recoverInterviewOutline({ ...record, exchanges:[{student:value,assistant:"可改成：\n1、以前去过哪里？"},{student:"已确认",assistant:"请核对。"}] }, interview)).toBeUndefined();
+    expect(recoverInterviewOutline(record, {...interview,adopted:"先前在编辑器中采用的另一份提纲"})).toBeUndefined();
+    for (const message of ["已确认", "已经确认了", "我确认了", "确认好了"]) {
+      const field = AIDT_GUIDE_FIELDS[2].find(item=>item.id==="interviewQuestions")!;
+      expect(explicitInterviewTurn({stageId:2,fields:[field],currentField:field,waitingFor:null,confirmed:record.confirmed,
+        message,proposal:{fieldId:field.id,value}})).toMatchObject({approveInterviewQuestions:true,answers:[{fieldId:field.id,value}]});
+    }
+  });
   it("keeps the group's version of a problem until its original is changed", () => {
     const draft = { ...emptyGuideDraft(), fields: { initial: "原问题", rewrittenTheme: "小组修订的问题", problemDirectionId: "selected" } };
     expect(applyGuideField(1, draft, undefined, "initial", "原问题", {}).fields).toMatchObject({ rewrittenTheme: "小组修订的问题", problemDirectionId: "selected" });

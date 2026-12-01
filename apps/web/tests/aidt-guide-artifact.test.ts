@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import { readAidtSituationDiagram } from "@repo/contracts/aidt-workshop/aidt-situation-diagram";
 import { StageDraft } from "@repo/contracts/aidt-stages";
 import type { AidtGuideState } from "@repo/contracts/aidt-workshop/guide";
 import { addAidtProblem, readAidtProblemEntityDraft, updateAidtProblemEntity } from "@/features/aidt/lib/aidt-problem-entities";
@@ -60,7 +61,8 @@ it("confirms a located interview quote and reuses its authorized card to confirm
   interview.fields[key] = JSON.stringify({ projectId, runId: "run", artifactId: "note", versionId: "v1", name: "课堂夹具.txt", mime: "text/plain", sha256: "b".repeat(64), bytes: 42 });
   interview = writeAidtInterviewFinding(interview, record, { quote, context: "点单" });
   interview = writeAidtInterviewTranscript(interview, id, { sourceKey: key, text: quote + "，再比较价格。", locator: "第 2 段", checked: true }, projectId);
-  const result = saved(2, await confirmAidtGuideArtifact(saved(2, interview), id, ready(2, { quote }), "token"));
+  const result = saved(2, await confirmAidtGuideArtifact(saved(2, interview), id, ready(2, { quote, context: "点单" }), "token"));
+  expect(readAidtSituationDiagram(result.content.draft, id)).toEqual(["当时情境 · 点单", "受访者原话 · " + quote]);
   expect(await hasAidtGuideArtifact(result, 2, id)).toBe(true);
   const correctedQuote = "再比较价格";
   const correctedFinding = writeAidtInterviewFinding(result.content.draft, record, { quote: correctedQuote });
@@ -79,7 +81,27 @@ it("confirms a located interview quote and reuses its authorized card to confirm
     const finalized = saved(3, await confirmAidtGuideArtifact(saved(3, person), "persona1", ready(3, {}), "token", result));
     expect(read).toHaveBeenCalledWith(projectId, 2, "token", undefined);
     expect(await hasAidtGuideArtifact(finalized, 3, "persona1", result)).toBe(true);
+    const withdrawn = writeAidtInterview(result.content.draft, { ...record, consent: { ...record.consent, notes: false } });
+    expect(await hasAidtGuideArtifact(finalized, 3, "persona1", saved(2, withdrawn))).toBe(false);
   } finally { read.mockRestore(); }
+});
+
+it("confirms the reviewed observation as a student summary without attributing a participant quote", async () => {
+  const id = "a213a14a-9b19-4caf-bcb3-e2db74a797cc";
+  const record = { version: 1 as const, kind: "observation" as const, topicRevision: 1, id, code: "O01", topic: "点单",
+    goal: "记录学生看价签的动作", original: "观察窗口", adopted: "观察窗口", guideConfirmed: true,
+    consent: { notes: true, photos: false, audio: false, observedAt: "2026-12-01T00:00:00Z" } };
+  let draft = writeAidtInterview(empty(), record);
+  const key = aidtInterviewMaterialKey(id, "note");
+  draft.fields[key] = JSON.stringify({ projectId, runId: "run", artifactId: "note", versionId: "v1", name: "观察记录.txt", mime: "text/plain", sha256: "b".repeat(64), bytes: 42 });
+  const observationFinding = "两人先比较价格，再走向窗口。", context = "午间开放的两个点单窗口前";
+  draft = writeAidtInterviewFinding(draft, record, { headline: observationFinding, context });
+  draft = writeAidtInterviewTranscript(draft, id, { sourceKey: key, text: "两人查看两个价签，随后走向左边窗口。", locator: "第 3 段", checked: true }, projectId);
+  const stage = saved(2, draft);
+  await expect(confirmAidtGuideArtifact(stage, id, ready(2, { observationFinding: "两人直接走向窗口", context }), "token")).rejects.toThrow("重新核对");
+  const confirmed = await confirmAidtGuideArtifact(stage, id, ready(2, { observationFinding, context }), "token");
+  expect(confirmed.discoveryCards?.find(card => card.id === id)).toMatchObject({ headline: observationFinding, headlineKind: "student-summary", quote: "", sourceRef: "观察记录.txt · 第 3 段" });
+  expect(await hasAidtGuideArtifact(saved(2, confirmed), 2, id)).toBe(true);
 });
 
 it("turns reviewed brainstorm sheets and a bound prototype image into their native outputs", async () => {

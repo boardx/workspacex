@@ -15,8 +15,8 @@ import { AidtInterviewGuideExport, AidtInterviewQuestionList } from "./aidt-inte
 import { AidtImageAttachmentPreview, type AidtImageAttachmentState } from "./aidt-image-attachment-picker";
 import { AidtResearchMaterialPreview } from "./aidt-research-material";
 
-export function AidtInterviewOutput({ projectId, entityId, draft, savedDraft = draft, guided = false, frozenSourceId, photoAllowed = true, notesAllowed = true, audioAllowed = true }: {
-  projectId: string; entityId: string; draft: AidtUiStageDraft; savedDraft?: AidtUiStageDraft | null; guided?: boolean; frozenSourceId?: string | null; photoAllowed?: boolean; notesAllowed?: boolean; audioAllowed?: boolean;
+export function AidtInterviewOutput({ projectId, entityId, draft, savedDraft = draft, guided = false, displayOnly = false, frozenSourceId, photoAllowed = true, notesAllowed = true, audioAllowed = true }: {
+  projectId: string; entityId: string; draft: AidtUiStageDraft; savedDraft?: AidtUiStageDraft | null; guided?: boolean; displayOnly?: boolean; frozenSourceId?: string | null; photoAllowed?: boolean; notesAllowed?: boolean; audioAllowed?: boolean;
 }) {
   const interview = readAidtInterviews(draft.fields).find(item => item.id === entityId);
   const printable = React.useRef<HTMLDivElement>(null);
@@ -120,18 +120,18 @@ export function AidtInterviewOutput({ projectId, entityId, draft, savedDraft = d
         <p className="text-12 text-muted-foreground">{guideConfirmed ? "学生已确认" : "待确认草稿"}</p>
         <AidtInterviewQuestionList adopted={interview.adopted} observation={observation} />
       </>}
-      {guideConfirmed && <AidtInterviewGuideExport kind={observation ? "observation" : "interview"} scopeKey={entityId} guide={interview.original} adoptedGuide={interview.adopted} metadata={[interview.code, interview.topic].filter(Boolean).join("\n")} />}
+      {!displayOnly && guideConfirmed && <AidtInterviewGuideExport kind={observation ? "observation" : "interview"} scopeKey={entityId} guide={interview.original} adoptedGuide={interview.adopted} metadata={[interview.code, interview.topic].filter(Boolean).join("\n")} />}
     </section>
     <section data-testid="aidt-interview-finding" className="space-y-2 border-t border-border pt-4">
       <div ref={printable}><AidtWorkshopSheet code="2-2" confirmed={confirmed && !observation} note={interview.code + " · 已核对"}>{findingBody}</AidtWorkshopSheet></div>
-      {hasFinding && reviewedMaterial && !frozenSourceId && <>
+      {!displayOnly && hasFinding && reviewedMaterial && !frozenSourceId && <>
         <Button variant="ghost" size="sm" aria-expanded={showSource === reviewedMaterial.key}
           onClick={() => setShowSource(showSource === reviewedMaterial.key ? null : reviewedMaterial.key)}>
           {showSource === reviewedMaterial.key ? `收起${subject}原件` : `查看${subject}原件`}
         </Button>
         {showSource === reviewedMaterial.key && <AidtResearchMaterialPreview projectId={projectId} reference={reviewedMaterial.reference} quote={quote} />}
       </>}
-      {confirmed && <Button variant="outline" size="sm" disabled={Boolean(photo || chatPhoto) && !photoState?.src && !photoState?.failed} onClick={async () => {
+      {!displayOnly && confirmed && <Button variant="outline" size="sm" disabled={Boolean(photo || chatPhoto) && !photoState?.src && !photoState?.failed} onClick={async () => {
         const element = printable.current;
         if (!element) return;
         setError("");

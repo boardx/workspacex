@@ -101,6 +101,15 @@ export async function aidtFixtureApi<T = unknown>(page: Page, path: string, meth
   return response.json() as Promise<T>;
 }
 
+export async function createAidtFixtureProject(page: Page, name: string) {
+  const created = await aidtFixtureApi(page, project.operations.createProject.path, "POST", {
+    name: name + " " + randomUUID().slice(0, 8), orgId: FULLSTACK_E2E.orgId, kind: "general", blueprintVersionId: null,
+  });
+  const { id } = project.operations.createProject.out.omit({ provenanceEventId: true }).parse(created);
+  await aidtFixtureApi(page, `/projects/${id}/tags`, "PATCH", { projectId: id, tags: ["workspacex:aidt"] });
+  return id;
+}
+
 export async function seedLegacyDesignVersion(page: Page, projectId: string) {
   const config = await isolatedDatabaseConfig("appConfig");
   const design = designWorkbench.operations.createProject.out.parse(await aidtFixtureApi(page, "/pm-designs", "POST", {

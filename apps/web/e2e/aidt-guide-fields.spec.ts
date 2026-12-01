@@ -69,8 +69,17 @@ async function checkField(page: Page, projectId: string, stageId: AidtGuideStage
   expect(before.currentField?.label).toBe(label);
   const transcript = page.getByTestId("aidt-guide-transcript");
   // Stage 2 resumes an already confirmed discovery card. The next turn amends it.
-  if (stageId === 2) await expect(transcript).toContainText("已生成发现卡");
-  else await expect(transcript).toContainText(before.currentField!.prompt);
+  await expect(page.getByTestId("chat-task-workbench-inspector")).toHaveCount(0);
+  const formalPanel = page.locator("[data-aidt-artifact-stage]");
+  if (stageId === 2) {
+    await expect(transcript).toContainText("已生成发现卡");
+    await expect(formalPanel).toHaveAttribute("data-aidt-artifact-stage", "2");
+    await expect(formalPanel.locator("input, textarea, select, [role=tab]")).toHaveCount(0);
+  } else {
+    await expect(transcript).toContainText(before.currentField!.prompt);
+    await expect(formalPanel).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "查看本步产物" })).toHaveCount(0);
+  }
   await expect(page.getByTestId("aidt-guide-confirm")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "提交本项" })).toHaveCount(0);
   await sendGuideMessage(page, answer);
@@ -140,7 +149,11 @@ for (const [stageId, label, answer] of cases) {
       }).toBe(true);
       await page.reload();
       const output = await during();
+      const confirmedPanel = page.locator(`[data-aidt-artifact-stage="${stageId}"]`);
+      await expect(confirmedPanel).toBeVisible();
+      await expect(confirmedPanel.locator("input, textarea, select, [role=tab]")).toHaveCount(0);
       if (stageId === 7) {
+        await expect(confirmedPanel.getByRole("article", { name: "报告正文" })).toContainText(answer);
         expect(output.content.reports?.["group-report"]?.markdown).toContain(answer);
         expect(output.content.reports?.["group-report"]?.sourceStageRevisions).toHaveLength(6);
       } else {

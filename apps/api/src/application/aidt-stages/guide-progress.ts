@@ -37,6 +37,10 @@ export function pendingGuideHeads(stages: Readonly<Record<number, SharedStageVal
     if (stage && stageId === 2 && entityId) {
       const draft = stage.content.draft;
       const interview = readAidtInterviews(draft.fields).find(i => i.id === entityId);
+      if (interview?.kind === "observation" && record.observationGuide) {
+        const card = draft.discoveryCards?.find(c => c.id === entityId);
+        if (!card || card.headline !== record.confirmed.observationFinding || card.context !== record.confirmed.context || card.quote) return true;
+      }
       if (interview && interview.kind !== "observation" && !interviewSyntheticAsrContext(draft.fields, entityId, stage.projectId)) {
         const card = draft.discoveryCards?.find(c => c.id === entityId);
         const excerpt = checkedInterviewExcerpt(draft.fields, entityId, stage.projectId);
@@ -51,7 +55,7 @@ export function pendingGuideHeads(stages: Readonly<Record<number, SharedStageVal
       if (group && basis !== "field" && record.confirmed.evidenceGap && (group.evidenceGap !== record.confirmed.evidenceGap
         || group.said.trim() || group.did.trim() || (group.understandingChange && group.understandingChange !== "insufficient"))) return true;
     }
-    const config = guideConfig(stageId, stage, entityId || undefined, record.confirmed, record.dialogue);
+    const config = guideConfig(stageId, stage, entityId || undefined, record.confirmed, record.dialogue, record.observationGuide);
     return record.sourceKey !== guideSources(stages, stageId) || !!record.proposal || config.fields.some(f => !record.confirmed[f.id] || (stageId === 5 && f.id === "storyboard" && !parseAidtStoryboard(record.confirmed[f.id])) || config.waiting(f));
   });
 }

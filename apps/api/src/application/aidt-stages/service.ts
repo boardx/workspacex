@@ -1,3 +1,4 @@
+import { explicitInterviewTurn } from "./guide-interview";
 import { rethrowCreditConsumption } from "../billing/credit-consumption";
 import { changeTestGuideBasis, reconcileGuideDraft, validateGuideTestReferences } from "./guide-native-save";
 import { confirmedScopes } from "./guide-enrollment";
@@ -154,12 +155,12 @@ export class AidtStagesService {
       const current = await this.access(actor, true, (tx, decision) => useAidtGuide(tx, row => unwrap(row, decision),
         actor, stageId, entityId, command, { prepare(context, version) { snapshot = { context, version }; } }));
       if (!snapshot) return current; // Already committed operation; replay without another model call.
-      if (!this.interpret) throw new AidtStageError("AIDT_STAGE_UNAVAILABLE");
       const { context, version } = snapshot;
-      const result = await this.interpret(actor, context).catch(error => {
+      const result = explicitInterviewTurn(context) ?? await this.interpret?.(actor, context).catch(error => {
         rethrowCreditConsumption(error);
         throw new AidtStageError("AIDT_STAGE_UNAVAILABLE");
       });
+      if (!result) throw new AidtStageError("AIDT_STAGE_UNAVAILABLE");
       return this.access(actor, true, (tx, decision) => useAidtGuide(tx, row => unwrap(row, decision),
         actor, stageId, entityId, command, { version, result }));
     }

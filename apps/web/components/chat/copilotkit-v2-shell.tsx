@@ -223,6 +223,7 @@ export function CopilotKitV2Shell({
   threadFromLocation,
   projectReturnHref,
   singleConversation = false,
+  showTaskInspector = true,
   conversationSurface,
   emptyState,
   hostPanel,
@@ -237,6 +238,7 @@ export function CopilotKitV2Shell({
   projectReturnHref?: string;
   /** Hosts with their own conversation navigation (e.g. AIDT steps). */
   singleConversation?: boolean;
+  showTaskInspector?: boolean;
   /** A host may supply its own persisted conversation while retaining the native inspector. */
   conversationSurface?: React.ReactNode;
   emptyState?: (setDraft: (text: string) => void) => React.ReactNode;
@@ -1459,7 +1461,7 @@ export function CopilotKitV2Shell({
           issue #2099（真实 devapp 实测：条目点了没反应）—— `onOpenArtifact` 打开下面
           的只读预览弹窗；`ChatTaskInspector` 内部把它原样转给 `ChatArtifactsPanel`
           的 `onOpen`，不在这一层重新实现点击逻辑。 */}
-      <ChatTaskInspector
+      {showTaskInspector && <ChatTaskInspector
         hostPanel={hostPanel}
         onRunStarted={handleExternalRunStarted}
         projectId={projectId}
@@ -1521,7 +1523,7 @@ export function CopilotKitV2Shell({
           onRemove: (agentId) => void runRosterMutation({ add: [], remove: [agentId] }),
           onRetry: () => void loadRoster(),
         }}
-      />
+      />}
       {/* issue #2099 —— 只读预览弹窗，Radix `Dialog` 自己 portal 到 body，挂在这个
           位置纯粹是"逻辑上属于这棵组件树"，不影响实际渲染层级。个人线程恒
           `projectId=null`（本壳从不传 projectId，与 `landAsArtifact`/`listThread

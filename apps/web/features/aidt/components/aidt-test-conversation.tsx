@@ -36,6 +36,7 @@ type OutputProps = {
   readPrototypeEntity?: AidtReadPrototypeEntity;
   savedStage?: import("../lib/live-aidt-stages").AidtSharedStage;
   historical?: boolean;
+  sheetsOnly?: boolean;
   proposal?: AidtTestProposal | null;
   savedRevision?: number;
   readOnly?: boolean;
@@ -156,7 +157,7 @@ export function AidtTestConversation({ projectId, entityId, draft, savedDraft, m
   </section>;
 }
 
-export function AidtTestGroupOutput({ projectId, draft, activeEntityId, savedDraft, readPrototypeEntity, proposal, historical, savedRevision, savedStage, readOnly = true, saveDraft }: OutputProps) {
+export function AidtTestGroupOutput({ projectId, draft, activeEntityId, savedDraft, readPrototypeEntity, proposal, historical, sheetsOnly, savedRevision, savedStage, readOnly = true, saveDraft }: OutputProps) {
   const group = readAidtTestGroups(draft.fields).find(item => item.id === activeEntityId && (historical || !item.archived));
   const session = useOptionalSession()?.session;
   const access = useTestEvidenceAccess(projectId, group);
@@ -193,7 +194,7 @@ export function AidtTestGroupOutput({ projectId, draft, activeEntityId, savedDra
     </div>
     {saved && savedDraft && <AidtTestMaterialsPanel projectId={projectId} group={saved} savedDraft={savedDraft} goal={guide.testGoal} readOnly={readOnly || !!historical} saveDraft={saveDraft} completed={formal} />}
     {formal && <AidtTestResultSheets feedback={visibleFeedback} gap={guide.evidenceGap || group.evidenceGap} improvement={improvement} revision={savedRevision} />}
-    {virtual && <AidtTestVirtualResearch projectId={projectId} group={group} draft={draft} readOnly update={() => {}} />}
+    {!sheetsOnly && virtual && <AidtTestVirtualResearch projectId={projectId} group={group} draft={draft} readOnly update={() => {}} />}
     {group.evidenceOrigin === "synthetic-file-asr" && <AidtSavedSyntheticAsrView projectId={projectId} group={group} draft={draft} />}
     {!proposed && saved && JSON.stringify(saved) === JSON.stringify(group) && (formal || !Object.keys(guide).length) && fields.length > 0 && <AidtTestRecordPrint projectId={projectId} group={saved} expectedRevision={savedStage?.revision} visibleFields={printableFields} />}
     {!fields.length && <p className="text-13 text-muted-foreground">讨论后，测试草稿会出现在这里。</p>}
@@ -208,7 +209,7 @@ export function AidtTestGroupOutput({ projectId, draft, activeEntityId, savedDra
       {evidenceFields.length > 0 && <dl className="mt-2 space-y-2">{evidenceFields.map(([key, title]) => <div key={key}><dt className="font-medium">{title}</dt><dd className="whitespace-pre-wrap break-words">{shown[key]}</dd></div>)}</dl>}
       {session?.sessionToken && session.userId && <AidtTestPrototypeSource group={group} context={{ projectId, sessionToken: session.sessionToken, userId: session.userId }} readPrototypeEntity={readPrototypeEntity} />}
       {group.source && access?.source && <Link className="text-primary underline" href={projectResourceHref(group.source.kind, group.source.id, projectId)}>打开关联资料</Link>}
-      {group.source?.kind === "survey" && access?.source && <AidtTestSurveyCollection key={group.source.id} projectId={projectId} groupId={group.id} surveyId={group.source.id} responseId={group.surveyResponseId} />}
+      {!sheetsOnly && group.source?.kind === "survey" && access?.source && <AidtTestSurveyCollection key={group.source.id} projectId={projectId} groupId={group.id} surveyId={group.source.id} responseId={group.surveyResponseId} />}
       {group.source && access && !access.source && <p className="text-muted-foreground">当前无权读取已关联来源。</p>}
       {group.material && access?.material && <AidtResearchMaterialPreview projectId={projectId} reference={group.material} quote={group.said} />}
     </details>

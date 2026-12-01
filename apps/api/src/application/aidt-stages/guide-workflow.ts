@@ -11,6 +11,7 @@ export const GuideRecord = z.object({
   sourceKey: z.string(),
   exchanges: z.array(AidtGuideExchange).optional(),
   dialogue: z.literal(true).optional(),
+  observationGuide: z.literal(true).optional(),
   transcriptEvidenceKey: z.string().optional(),
   evidenceKey: z.string().optional(),
   testBasis: AidtTestGuideBasis.optional(),
@@ -31,7 +32,7 @@ export function forTestBasis(record: GuideRecord, basis: z.infer<typeof AidtTest
  * Native drafts and prior revisions retain the old text for that review. */
 const dependencies: Partial<Record<AidtGuideStage, Record<string, string[]>>> = {
   3: { surpriseStatus: ["observation"] },
-  2: { participant: ["quote", "context"], goal: ["quote", "context"] },
+  2: { participant: ["interviewQuestions", "observationFinding", "quote", "context"], goal: ["interviewQuestions", "observationFinding", "quote", "context"], interviewQuestions: ["observationFinding", "quote", "context"] },
   4: { seedIdea: ["dimension", ...scamperOutputs], dimension: scamperOutputs, selectedIdea: ideaDetails },
   5: { prototypeType: ["storyboard"] },
   6: { testGoal: ["feedback", "evidenceGap", "improvement", "understandingChangeStatus", "afterTestBelief", "returnStep", "returnReason"],
