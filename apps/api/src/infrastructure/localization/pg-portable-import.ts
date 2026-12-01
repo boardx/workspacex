@@ -104,6 +104,8 @@ async function applyMetadata(s: TenantSession, input: Input, ids: readonly strin
     const localization = PackLocalization.parse(entry.localization);
     const entityId = ids[index];
     requireMatch(entityId);
+    // Official pack expansion keeps existing role definitions and translations.
+    if (input.kind === "official-agent" && createdIds && !createdIds.has(entityId)) continue;
     const candidate = (await localizationSources(s, input.orgId, kind, [entityId]))[0];
     requireMatch(candidate);
     const disclosed = discloseDecided(guard({ kind: "capability",id: candidate.source.entityId },candidate),input.localizationAuthorize(candidate.facts));
@@ -139,6 +141,10 @@ export async function persistPortableImport(db: DatabasePort, input: Input, crea
   try {
     return await db.withTenant(input.orgId, async s => {
       await s.query("SELECT pg_advisory_xact_lock(hashtextextended($1,6156))", [input.orgId]);
+      // Legacy official imports share this lock with the localized path.
+      if (input.kind === "official-agent") {
+        await s.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 418))", [input.orgId]);
+      }
       requireMatch(input.localizationAuthorize);
       const table = input.kind === "skill" ? "starter_pack_imports" : "agent_starter_pack_imports";
       const sameKey = (await s.query<{ id: string; payload_digest: string; status: string }>(`SELECT id,payload_digest,status FROM ${table} WHERE org_id=$1 AND idempotency_key=$2`, [input.orgId, input.idempotencyKey])).rows[0];
@@ -146,9 +152,10 @@ export async function persistPortableImport(db: DatabasePort, input: Input, crea
       const prior = (await s.query<Ledger>(`SELECT pack_digest,pack_version,source_definition_digest,result_json FROM ${table}
         WHERE org_id=$1 AND pack_id=$2 AND status='succeeded' ORDER BY imported_at DESC,id DESC LIMIT 1`, [input.orgId, input.pack.packId])).rows[0];
       const fingerprint = sourceDefinitionDigest(input);
-      if (prior) {
-        requireMatch(prior.source_definition_digest === fingerprint ||
-          (prior.source_definition_digest === null && legacyEquivalentDigest(input, prior.pack_version) === prior.pack_digest));
+      const sameDefinition = prior && (prior.source_definition_digest === fingerprint ||
+        (prior.source_definition_digest === null && legacyEquivalentDigest(input, prior.pack_version) === prior.pack_digest));
+      if (prior && !sameDefinition) requireMatch(input.kind === "official-agent");
+      if (prior && sameDefinition) {
         const ids = await currentIds(s, input, prior);
         await applyMetadata(s, input, ids, false);
         if (input.kind === "skill") {

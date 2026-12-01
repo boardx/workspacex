@@ -34,6 +34,19 @@ function isRetryableFailure(row: ImportRow, digest: string): boolean {
   return row.status === "failed" && row.payload_digest === digest;
 }
 
+interface InstalledOfficialRole {
+  id: string;
+  stable_name: string;
+  version_id: string;
+  role_ref: string;
+}
+
+function isLaterRelease(next: string, previous: string): boolean {
+  const release = /^\d+\.\d+\.\d+$/;
+  return release.test(next) && release.test(previous)
+    && next.localeCompare(previous, "en", { numeric: true }) > 0;
+}
+
 export class PgOfficialAgentRolePackImportRepository implements OfficialAgentRolePackImportRepository {
   constructor(private readonly db: DatabasePort) {}
 
@@ -59,9 +72,39 @@ export class PgOfficialAgentRolePackImportRepository implements OfficialAgentRol
       if (retrying) await s.query("UPDATE agent_starter_pack_imports SET status='pending',failure_code=NULL,result_json=NULL,pack_digest=$3,administrator_id=$4,imported_at=$5 WHERE id=$1 AND org_id=$2", [importId, input.orgId, input.pack.packDigest, input.actorId, importedAt]);
       else await s.query(`INSERT INTO agent_starter_pack_imports (id,org_id,pack_id,pack_version,pack_digest,payload_digest,idempotency_key,administrator_id,imported_at,status,result_json,failure_code) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'pending',NULL,NULL)`, [importId, input.orgId, input.pack.packId, input.pack.packVersion, input.pack.packDigest, input.payloadDigest, input.idempotencyKey, input.actorId, importedAt]);
 
+      const history = (await s.query<{ pack_version: string; pack_digest: string; result_json: AgentStarterImportResult }>(
+        `SELECT pack_version,pack_digest,result_json FROM agent_starter_pack_imports
+         WHERE org_id=$1 AND pack_id=$2 AND status='succeeded'`,
+        [input.orgId, input.pack.packId],
+      )).rows;
+      // Upgrade receipts contain only selected roles. Use all successful receipts for provenance.
+      const previousIds = [...new Set(history.flatMap((row) => row.result_json.agentIds))];
+      const installed = new Map<string, InstalledOfficialRole>();
+      if (previousIds.length > 0 && previousIds.length < input.pack.agents.length
+          && history.every((row) => isLaterRelease(input.pack.packVersion, row.pack_version)
+            || (row.pack_version === input.pack.packVersion && row.pack_digest === input.pack.packDigest))) {
+        const rows = await s.query<InstalledOfficialRole>(
+          `SELECT a.id,a.stable_name,v.id AS version_id,c.abbr AS role_ref
+           FROM agents a
+           JOIN agent_versions v ON v.org_id=a.org_id AND v.agent_id=a.id AND v.id=a.published_version_id
+           JOIN capability_listings c ON c.org_id=a.org_id AND c.id=a.id AND c.kind='agent'
+           WHERE a.org_id=$1 AND a.catalog_source='official' AND v.catalog_source='official'
+             AND a.id=ANY($2::text[])
+           FOR UPDATE OF a`,
+          [input.orgId, previousIds],
+        );
+        const nextRoleRefs = new Map(input.pack.agents.map((agent) => [agent.stableName, agent.roleRef]));
+        // Treat the new release as additive only if every previously imported role still belongs to this pack.
+        if (rows.rows.length === previousIds.length
+            && rows.rows.every((row) => nextRoleRefs.get(row.stable_name) === row.role_ref)) {
+          for (const role of rows.rows) installed.set(role.stable_name, role);
+        }
+      }
+      const newAgents = input.pack.agents.filter((agent) => !installed.has(agent.stableName));
+
       // UC-3 E2 后半：挂载的 skillVersions 必须在本组织已发布目录里、Skill 为 verified 且摘要一致，否则
       // UNRESOLVED_SKILL_REF，事务回滚、DB 无新增行（下面的 INSERT 都还没跑）。
-      const refs = input.pack.agents.flatMap((agent) => agent.skillVersions);
+      const refs = newAgents.flatMap((agent) => agent.skillVersions);
       if (refs.length) {
         // EV05 / ADR-119 #4（work-eval I-8）：官方 Agent 只能绑定目录通道为 verified 的 Skill；
         // 无目录行 / candidate / deprecated 一律视为无法解析（同一失败码 UNRESOLVED_SKILL_REF）。
@@ -79,10 +122,10 @@ export class PgOfficialAgentRolePackImportRepository implements OfficialAgentRol
         }
       }
 
-      const stableNames = input.pack.agents.map((agent) => agent.stableName);
-      const names = input.pack.agents.map((agent) => agent.name.toLocaleLowerCase());
+      const stableNames = newAgents.map((agent) => agent.stableName);
+      const names = newAgents.map((agent) => agent.name.toLocaleLowerCase());
       const conflicts = await s.query<{ present: boolean }>(`SELECT EXISTS (SELECT 1 FROM agents WHERE org_id=$1 AND (stable_name=ANY($2::text[]) OR lower(name)=ANY($3::text[])) UNION ALL SELECT 1 FROM capability_listings WHERE org_id=$1 AND kind='agent' AND lower(name)=ANY($3::text[])) AS present`, [input.orgId, stableNames, names]);
-      if (conflicts.rows[0]?.present) {
+      if (conflicts.rows[0]?.present || (history.length > 0 && installed.size === 0 && input.pack.schemaVersion === 2)) {
         await s.query("UPDATE agent_starter_pack_imports SET status='failed',failure_code='AGENT_STARTER_PACK_CONFLICT' WHERE id=$1 AND org_id=$2", [importId, input.orgId]);
         return { kind: "name-conflict" };
       }
@@ -90,6 +133,12 @@ export class PgOfficialAgentRolePackImportRepository implements OfficialAgentRol
       const resolvedSkills = await resolveOfficialRoleSkillRefs(s, input.orgId, input.pack);
       const agentIds: string[] = []; const versionIds: string[] = [];
       for (const agent of input.pack.agents) {
+        const existingRole = installed.get(agent.stableName);
+        if (existingRole) {
+          agentIds.push(existingRole.id);
+          versionIds.push(existingRole.version_id);
+          continue;
+        }
         const agentId = `agent-${randomUUID()}`; const versionId = `agent-version-${randomUUID()}`;
         agentIds.push(agentId); versionIds.push(versionId);
         await s.query(
