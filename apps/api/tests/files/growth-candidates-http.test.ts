@@ -51,6 +51,10 @@ it('D004 exact kernel adapter and lock coordinates match source bytes',()=>{for(
 it('D004 independent variants persist native artifacts and actual generated audit',async()=>{const response=await create();
 expect(response.status,await response.clone().text()).toBe(200);
 const first=C.Receipt.parse(await response.json());
+expect(first.run.executor.version).toBe('1.0.1');
+const historical={...first.run,executor:{...first.run.executor,version:'1.0.0',dependencyLockDigest:'bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1'},input:{...first.run.input,executorVersion:'1.0.0'}};
+expect(C.Run.safeParse(historical).success).toBe(true);
+expect(C.Run.safeParse({...historical,executor:{...historical.executor,dependencyLockDigest:C.executor.dependencyLockDigest}}).success).toBe(false);
 expect(first.run.markdown).toContain('| A | 0.1 | 0.2 | 0.2 | 100 | 25 | 4 |');
 const corrected=sample();
 corrected.channels[0]!.spend=200;
