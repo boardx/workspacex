@@ -1,0 +1,13 @@
+file:///workspace/workspacex/docs/testing/work-stack-effects-2026-10-01/roles/generate-baseline.mjs:53
+  if(e.sourceDigest!==hash(kernels[0])||e.adapterDigest!==hash(adapters[0])||e.dependencyLockDigest!==hash('pnpm-lock.yaml'))throw Error('candidate_executor_source_coordinate_mismatch:'+identity.engineeringId);
+                                                                                                                                   ^
+
+Error: candidate_executor_source_coordinate_mismatch:D004
+    at file:///workspace/workspacex/docs/testing/work-stack-effects-2026-10-01/roles/generate-baseline.mjs:53:132
+    at Array.map (<anonymous>)
+    at file:///workspace/workspacex/docs/testing/work-stack-effects-2026-10-01/roles/generate-baseline.mjs:45:25
+    at ModuleJob.run (node:internal/modules/esm/module_job:439:25)
+    at async node:internal/modules/esm/loader:643:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5)
+
+Node.js v24.19.0

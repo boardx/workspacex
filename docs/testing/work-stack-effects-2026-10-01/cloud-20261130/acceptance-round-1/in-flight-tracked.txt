@@ -1,0 +1,4 @@
+apps/api/src/application/work-eval/eval-runner.ts
+apps/api/src/application/work-eval/independent-runtime-comparator.ts
+apps/api/src/application/work-eval/loopback-agents.ts
+apps/api/src/infrastructure/work-eval/fs-eval-suite.ts
