@@ -46,6 +46,39 @@ async function saveDraft(f: Fixture, stageId: number, draft: Draft) {
   return { input, result };
 }
 
+/** A project owner editing a full projected draft cannot read or destroy another student's evidence. */
+async function verifyRestrictedEditor(f: Fixture, stageId: 2 | 6, id: string, secret: string, sourceKey?: string) {
+  const student = (await f.stages.get(f.actor,stageId)).stage!;
+  const visible = (await f.stages.get(f.owner,stageId)).stage!;
+  const draft = visible.content.draft;
+  expect(JSON.stringify(student)).toContain(secret);
+  expect(JSON.stringify(visible)).not.toContain(secret);
+  const request = (draft: Draft) => ({ projectId:f.projectId, expectedRevision:visible.revision, stageId,
+    operationId:randomUUID(), sourceStageRevisions:visible.sourceStageRevisions, content:{ ...visible.content,draft } });
+  const guide = await f.stages.guide(f.owner,stageId,id);
+  await expect(f.stages.guide(f.owner,stageId,id,{operationId:randomUUID(),expectedRevision:guide.revision,action:"propose",
+    fieldId:stageId === 2 ? "participant" : "testGoal",value:"与受限材料关联的修改"})).rejects.toMatchObject({reasonCode:"AIDT_STAGE_READONLY"});
+  const rowKey = (stageId === 2 ? "interviewRecord:" : "testGroup:")+id;
+  const entity = JSON.parse(draft.fields[rowKey]!);
+  const badSource = stageId === 2 ? { ...draft.fields,[sourceKey!]:"" }
+    : { ...draft.fields,[rowKey]:JSON.stringify({...entity,source:null,surveyResponseId:undefined}) };
+  await expect(f.stages.saveWorkshopStage(f.owner,request({...draft,fields:badSource}))).rejects.toMatchObject({reasonCode:"AIDT_STAGE_READONLY"});
+  const overwrite = stageId === 2 ? {...draft,discoveryCards:draft.discoveryCards!.map(c=>c.id === id ? {...c,quote:"改写其他成员的原话"} : c)}
+    : {...draft,fields:{...draft.fields,[rowKey]:JSON.stringify({...entity,said:"改写其他成员的反馈"})}};
+  await expect(f.stages.saveWorkshopStage(f.owner,request(overwrite))).rejects.toMatchObject({reasonCode:"AIDT_STAGE_READONLY"});
+  const sibling = randomUUID(), key = (stageId === 2 ? "interviewRecord:" : "testGroup:")+sibling;
+  const value = JSON.stringify(stageId === 2 ? {...entity,id:sibling,code:"U02",guideConfirmed:false,consent:null}
+    : {...entity,id:sibling,name:"另一组",source:null,surveyResponseId:undefined});
+  const cmd = request({...draft,fields:{...draft.fields,[key]:value}});
+  const saved = await f.stages.saveWorkshopStage(f.owner,cmd);
+  expect(saved.stage.content.draft.fields[key]).toBe(value);
+  expect(JSON.stringify(saved)).not.toContain(secret);
+  expect(JSON.stringify(await f.stages.saveWorkshopStage(f.owner,cmd))).not.toContain(secret);
+  expect(JSON.stringify(await f.stages.get(f.owner,stageId))).not.toContain(secret);
+  const checked = (await f.stages.get(f.actor,stageId)).stage!;
+  expect(checked.content).toEqual({...student.content,draft:{...student.content.draft,fields:{...student.content.draft.fields,[key]:value}}});
+}
+
 it("applies enrollment from the first native confirmation, preserving only the exact pre-rollout outcome", async () => {
   const f = await createBridgePgFixture(db);
   try {
@@ -77,8 +110,10 @@ it("revokes the exact interview source in guide state, current card, revision hi
     const bytes = new TextEncoder().encode(secret), filename = "interview-notes.txt", sha256 = computeContentHash(bytes);
     const uploads = new AidtRawFilesService(new PgAidtRawFilesRepository(db),new FakeObjectStore(),
       {next: prefix => prefix+"_"+randomUUID()}, { raise: async () => undefined }, () => true);
+    await asApp(f.orgId,s=>s.query("UPDATE org_memberships SET team_id=$1 WHERE org_id=$2 AND user_id=$3",
+      [f.orgId+"-team-energy",f.orgId,f.studentId]));
     const receipt = (await uploads.upload(f.actor,{projectId:f.projectId,agendaSegmentId:null,confidential:false,
-      files:[{filename,sizeBytes:bytes.length,sha256}],visibilityScope:"org-wide",onDuplicate:"use-existing"},[{filename,bytes}])).runs[0]!;
+      files:[{filename,sizeBytes:bytes.length,sha256}],visibilityScope:"team-only",onDuplicate:"use-existing"},[{filename,bytes}])).runs[0]!;
     const raw = await uploads.content(f.actor,receipt.ingestionRunId,f.projectId);
     const reference = {projectId:f.projectId, runId:receipt.ingestionRunId,artifactId:raw.artifactId,versionId:raw.versionId,name:filename,
       mime:"text/plain",sha256,bytes:bytes.length};
@@ -101,6 +136,7 @@ it("revokes the exact interview source in guide state, current card, revision hi
     await expect(saveDraft(f,2,noDiagram)).rejects.toMatchObject({reasonCode:"AIDT_STAGE_PREREQUISITE"});
     const captured = await saveDraft(f,2,{...noDiagram,fields:{...noDiagram.fields,["interviewSituationDiagram:"+id]:"入口\n东侧通道"}});
     expect(JSON.stringify(captured.result)).toContain(secret);
+    await verifyRestrictedEditor(f,2,id,secret,sourceKey);
     const { threadId } = await f.stages.entityThread(f.actor,{stageId:2,entityId:id,purpose:"stage"});
     const pin = await f.mountApprovedSkill("aidt-methods","1.4.2","aidt-empathize",threadId);
     const agent = await f.publishAgent([pin.versionId]);
@@ -152,6 +188,7 @@ it("binds S6 feedback to the live authorized survey response, including replacem
     expect(stage.content.guideMaterials?.[aidtGuideScopeKey(6,id)]?.feedback).toBe(secret);
     expect(JSON.stringify(await f.stages.guide(f.owner,6,id))).not.toContain(secret);
     expect(JSON.stringify(await f.stages.get(f.owner,6))).not.toContain(secret);
+    await verifyRestrictedEditor(f,6,id,secret);
     await asApp(f.orgId,s=>s.query("UPDATE survey_workspaces SET document=$1 WHERE org_id=$2 AND id=$3",[doc("更新后的答卷"),f.orgId,survey]));
     expect(JSON.stringify(await f.stages.getRevision(f.actor,6,stage.revision))).not.toContain(secret);
     expect(JSON.stringify(await f.stages.guide(f.actor,6,id))).not.toContain(secret);

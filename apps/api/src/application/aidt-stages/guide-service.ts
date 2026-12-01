@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { AidtGuideStage, aidtGuideScopeKey, type AidtGuideCommand, type AidtGuideState } from "@repo/contracts/aidt-workshop/guide";
 import { AidtEntityId, StageContent, isStageRequestTooLarge, type SharedStageValue } from "@repo/contracts/aidt-stages";
 import { aidtSituationDiagramKey, readAidtInterviews } from "@repo/contracts/aidt-workshop/aidt-interviews";
-import { readAidtTestGroups } from "@repo/contracts/aidt-workshop/aidt-test-groups";
+import { readAidtTestGroups, updateAidtTestGroup } from "@repo/contracts/aidt-workshop/aidt-test-groups";
 import { readAidtPrototypeEntityDraft, readAidtPrototypeInputSelection } from "@repo/contracts/aidt-workshop/aidt-prototype-handoff";
 import { readAidtDefinitionEvidenceRevision } from "@repo/contracts/aidt-workshop/aidt-definition";
 import { readAidtBrainstorm } from "@repo/contracts/aidt-brainstorm";
@@ -83,6 +83,8 @@ export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarde
       proposal: record.proposal && !sensitive.includes(record.proposal.fieldId) ? record.proposal : null };
   }
   const change = receipt ? undefined : command;
+  if (change && !evidenceKey && saved && (sensitive.some(field => saved.confirmed[field])
+    || (saved.proposal && sensitive.includes(saved.proposal.fieldId)))) throw new AidtStageError("AIDT_STAGE_READONLY");
   if (change && stageId === 2 && entityId && current && change.fieldId === "quote") {
     const quote = change.action === "propose" ? change.value : record.proposal?.value;
     const excerpt = checkedInterviewExcerpt(current.content.draft.fields, entityId, actor.projectId);
@@ -107,8 +109,13 @@ export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarde
     if (stageId === 2 && entityId && evidenceKey && previousEvidence && previousEvidence !== evidenceKey) {
       const fields = { ...base.fields };
       delete fields[aidtSituationDiagramKey(entityId)];
+      delete fields["interviewInterpretation:"+entityId];
       base = { ...base, fields, discoveryCards: base.discoveryCards?.map(card => card.id === entityId
-        ? { ...card, quote: "", context: "" } : card) };
+        ? { ...card, quote: "", context: "", headline:"", sourceRef:"" } : card) };
+    }
+    if (stageId === 6 && entityId && evidenceKey && previousEvidence && previousEvidence !== evidenceKey && sensitive.includes(change.fieldId)) {
+      const group = readAidtTestGroups(base.fields).find(item => item.id === entityId);
+      if (group) base = updateAidtTestGroup(base,{...group,said:"",did:"",interpretation:"",confirmedFromMessageId:undefined});
     }
     const nextDraft = applyGuideField(stageId, base, entityId, change.fieldId, record.confirmed[change.fieldId]!, stages);
     let reportContent = current?.content;

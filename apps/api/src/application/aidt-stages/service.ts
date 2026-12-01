@@ -1,3 +1,4 @@
+import { reconcileGuideDraft } from "./guide-native-save";
 import { confirmedScopes } from "./guide-enrollment";
 import { discloseGuideStage } from "./guide-evidence";
 import { incompleteGuides, projectWorkshopProgress } from "./guide-progress";
@@ -300,7 +301,7 @@ export class AidtStagesService {
   save(actor:StageActor,raw:SaveStageInput, ordered = false) {
     if(isStageRequestTooLarge(raw)) throw new AidtStageError("AIDT_STAGE_TOO_LARGE");
     const parsed=SaveInput.safeParse({...raw,projectId:actor.projectId}); if(!parsed.success) throw new AidtStageError("AIDT_STAGE_INVALID");
-    const input=parsed.data; const key=stageRequestKey(input);
+    let input=parsed.data; const key=stageRequestKey(input);
     const report = input.content.summaryReport;
     const previousReport = (current: SharedStageValue | null) => input.reportEntityId
       ? current?.content.reports?.[input.reportEntityId]
@@ -309,6 +310,7 @@ export class AidtStagesService {
       report && stageRequestKey(report) !== stageRequestKey(previousReport(current)),
     );
     let guided: ReturnType<typeof guidedChanges> | undefined;
+    let hasRedactedDraft = false;
     return this.access(actor,true,(tx,d)=>runAidtStageSave({
       readReceipt: async () => {
         const receipt = unwrap(await tx.receipt(input.operationId), d);
@@ -319,6 +321,14 @@ export class AidtStagesService {
       readCurrent: async () => {
         const current = unwrap(await tx.current(input.stageId), d);
         if ((current?.revision ?? 0) !== input.expectedRevision) throw new AidtStageError("AIDT_STAGE_REVISION_CONFLICT", current && await visibleStage(tx,d,current,current));
+        if (current && (input.stageId === 2 || input.stageId === 6)) {
+          const visible = await visibleStage(tx,d,current,current);
+          hasRedactedDraft = visible.content.draft !== current.content.draft;
+          const draft = await reconcileGuideDraft(tx,current,visible,input.content.draft);
+          if (report && previousReport(current) && !previousReport(visible)) throw new AidtStageError("AIDT_STAGE_READONLY");
+          input = { ...input, content: { ...input.content, draft } };
+          if (isStageRequestTooLarge(input)) throw new AidtStageError("AIDT_STAGE_TOO_LARGE");
+        }
         return current;
       },
       validatePrerequisites: async current => {
@@ -454,7 +464,7 @@ export class AidtStagesService {
             }
             const final = target === 7 ? !!report?.confirmedAtRevision
               : await aidtStageHasConfirmation(candidate, stages) && (!current || !await aidtStageHasConfirmation(current, stages)
-                || stageRequestKey(candidate.content.draft) !== stageRequestKey(current.content.draft));
+                || (!hasRedactedDraft && stageRequestKey(candidate.content.draft) !== stageRequestKey(current.content.draft)));
             const blocked = await incompleteGuides(tx, row => unwrap(row, d), stages, relevant, target);
             if (target === 7 && final && !relevant.length && tx.guide.legacy) throw new AidtStageError("AIDT_STAGE_PREREQUISITE");
             if (final && blocked.length) throw new AidtStageError("AIDT_STAGE_PREREQUISITE");

@@ -1,0 +1,73 @@
+import type { SharedStageValue } from "@repo/contracts/aidt-stages";
+import { aidtContextCanonicalJson } from "@repo/contracts/aidt-run-context";
+import { aidtGuideScopeKey } from "@repo/contracts/aidt-workshop/guide";
+import { readAidtInterviews, readAidtInterviewMaterials, readAidtInterviewTranscript } from "@repo/contracts/aidt-workshop/aidt-interviews";
+import type { StageTransaction } from "./ports";
+import { AidtStageError } from "../../domain/aidt-stages/errors";
+
+type Draft = SharedStageValue["content"]["draft"];
+const same = (a: unknown, b: unknown) => a === b || (a !== undefined && b !== undefined && aidtContextCanonicalJson(a) === aidtContextCanonicalJson(b));
+const readOnly = () => { throw new AidtStageError("AIDT_STAGE_READONLY"); };
+
+/** The native editor submits full drafts. Only changes relative to the actor's own projection are edits.
+ * Perform the merge on the locked CAS head before content validation. A redacted value is never a write. */
+export async function reconcileGuideDraft(tx: StageTransaction, current: SharedStageValue, visible: SharedStageValue, submitted: Draft): Promise<Draft> {
+  const stored = current.content.draft, view = visible.content.draft;
+  if (stored === view) return submitted;
+  const fields = { ...submitted.fields };
+  const keys = new Set([...Object.keys(stored.fields),...Object.keys(view.fields),...Object.keys(fields)]);
+  const newTranscripts = new Set<string>();
+  if (current.stageId === 2) {
+    for (const interview of readAidtInterviews(stored.fields)) {
+      const key = "interviewTranscript:"+interview.id;
+      if (!interview.consent?.notes || stored.fields[key] === view.fields[key] || submitted.fields[key] === view.fields[key]) continue;
+      const old = readAidtInterviewTranscript(stored.fields,interview.id);
+      const next = readAidtInterviewTranscript(submitted.fields,interview.id);
+      if (!next || !old || stored.fields[old.sourceKey] || next.sourceKey === old.sourceKey) continue;
+      const material = readAidtInterviewMaterials(submitted.fields,interview.id,current.projectId).find(item=>item.key === next.sourceKey);
+      if (material && await tx.evidence?.readableFile(material.reference)) newTranscripts.add(key);
+    }
+  }
+  // The native S6 group is one serialized resource: source selection, consent, location, and feedback must stay together.
+  // The same comparison handles the S2 transcript, drawings, captured text and scalar legacy slots.
+  for (const key of keys) {
+    if (stored.fields[key] === view.fields[key] || newTranscripts.has(key)) continue;
+    if (fields[key] !== view.fields[key]) readOnly();
+    if (stored.fields[key] === undefined) delete fields[key];
+    else fields[key] = stored.fields[key]!;
+  }
+  if (current.stageId !== 2) return { ...submitted, fields };
+
+  const before = new Map(stored.discoveryCards?.map(card => [card.id,card]));
+  const projected = new Map(view.discoveryCards?.map(card => [card.id,card]));
+  const posted = new Map(submitted.discoveryCards?.map(card => [card.id,card]));
+  const restricted = new Set<string>();
+  for (const [id, card] of before) if (!same(card,projected.get(id))) restricted.add(id);
+  for (const { id } of readAidtInterviews(stored.fields)) {
+    const scope = aidtGuideScopeKey(2,id);
+    if (!same(current.content.guideMaterials?.[scope], visible.content.guideMaterials?.[scope])
+      || [...keys].some(key => interviewField(key,id) && stored.fields[key] !== view.fields[key])) restricted.add(id);
+  }
+  for (const id of restricted) {
+    // Removing a card, editing its source or replacing the masked values would mutate the protected entity.
+    if (!same(posted.get(id),projected.get(id)) || (submitted.discoveryCards?.filter(card => card.id === id).length ?? 0) > 1) readOnly();
+    const transcript = readAidtInterviewTranscript(stored.fields,id);
+    const hasBoundSource = !!(transcript && stored.fields[transcript.sourceKey]);
+    for (const key of keys) {
+      if (!interviewField(key,id) || submitted.fields[key] === view.fields[key] || newTranscripts.has(key)) continue;
+      // Once an original has actually been detached, a fresh independent attachment may be added.
+      if (!hasBoundSource && !stored.fields[key] && key.startsWith("interviewMaterial:"+id+":")) continue;
+      readOnly();
+    }
+  }
+  return { ...submitted, fields, ...(submitted.discoveryCards && {
+    discoveryCards: submitted.discoveryCards.map(card => restricted.has(card.id) ? before.get(card.id)! : card),
+  }) };
+}
+
+function interviewField(key: string, id: string) {
+  return key === "interviewRecord:"+id || key === "interviewConfirmed:"+id || key === "interviewArchived:"+id
+    || key === "interviewTranscript:"+id || key === "interviewInterpretation:"+id || key === "interviewSituationDiagram:"+id
+    || key === "discoveryFile:"+id || key === "discoveryPhoto:"+id || key.startsWith("interviewMaterial:"+id+":")
+    || key.startsWith("captured:interviewMaterial:"+id+":");
+}
