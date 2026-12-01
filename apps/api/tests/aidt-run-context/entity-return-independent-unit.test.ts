@@ -139,3 +139,23 @@ it("rejects archived guided rounds and their candidates while keeping legacy his
   const legacy = brainstormFixture({ legacy: true, roundHead: 8, hmwHead: 5 });
   await expect(legacy.prepare()).resolves.toMatchObject({ snapshot: { selector: { stageRevisions: [{ stageId: 4, revision: 7 }] } } });
 });
+
+it("rejects a new native prototype Skill turn on an old stage or retired brainstorm", async () => {
+  const designId = "prototype-current";
+  const stage: SharedStageValue = { ...row(), stageId: 5, revision: 3,
+    sourceStageRevisions: [{ stageId: 4, revision: 7 }], content: { schemaVersion: 1, draft: {
+      fields: { ["prototypeEntity:" + designId]: JSON.stringify({ prototypeIdeaSource: '{"revision":7,"brainstormId":"old","ideaIds":["idea"]}' }) },
+      ideas: [], selectedIdeaId: "",
+    } } };
+  const f = fixture(stage, 5);
+  f.stages.list.mockResolvedValue({ items: [
+    { stageId: 4, revision: 8, unlocked: true }, { stageId: 5, revision: 3, unlocked: true },
+  ] });
+  for (const revision of [undefined, 2, 3]) {
+    await expect(f.provider.prepareIn(f.session, { ...base, threadId: aidtEntityThreadId(base, 5, designId, "stage") }, {
+      schemaVersion: 1, projectId: base.projectId, purpose: "stage", stageId: 5, entityId: designId,
+      stageRevisions: revision ? [{ stageId: 5, revision }] : [],
+    }, run)).rejects.toMatchObject({ reasonCode: "AIDT_CONTEXT_CONFLICT" });
+  }
+  expect(f.stages.getRevision.mock.calls.map(([, step, revision]) => [step, revision])).toEqual([[5, 3]]);
+});

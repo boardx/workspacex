@@ -51,7 +51,10 @@ export async function aidtStageHasConfirmation(stage: AidtSharedStage, stages?: 
     }
   }
   if (stage.stageId === 5 && Object.keys(saved.fields).some(key => key.startsWith("prototypeEntity:") || key === "prototypeHandoffEntity")) {
-    return aidtAllActivePrototypeEntitiesConfirmed(saved);
+    const pinnedIdeas = stage.sourceStageRevisions.find(source => source.stageId === 4);
+    const currentIdeas = stages?.[4];
+    if (currentIdeas && (currentIdeas.projectId !== stage.projectId || (pinnedIdeas && pinnedIdeas.revision !== currentIdeas.revision))) return false;
+    return aidtAllActivePrototypeEntitiesConfirmed(saved, currentIdeas?.revision ?? pinnedIdeas?.revision);
   }
   if (stage.stageId === 6 && Object.keys(saved.fields).some(key => key.startsWith("testGroup:"))) {
     return aidtTestGroupsComplete(saved) && isAidtReflectionConfirmed(saved);

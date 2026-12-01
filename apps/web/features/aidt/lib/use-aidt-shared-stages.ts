@@ -217,7 +217,7 @@ export function useAidtSharedStages({ enabled, scope, lifecycleKey, stageId, dra
   async function saveCurrent() {
     await saveDraft();
   }
-  async function saveDraft(change?: (old: AidtUiStageDraft) => AidtUiStageDraft, guidedSource?: number | "saved"): Promise<boolean> {
+  async function saveDraft(change?: (old: AidtUiStageDraft) => AidtUiStageDraft, sourceOverride?: number | "saved"): Promise<boolean> {
     if (latest.current.writeKey !== writeKey || !latest.current.canWrite || !canWriteDraft || !scope || !stageId || !draft || inFlight.current) return false;
     // An explicit directory action writes against the saved head. Other edits in the local form stay local.
     const base = change ? server?.content.draft ?? emptyAidtUiDrafts()[stageId]! : draft;
@@ -228,11 +228,14 @@ export function useAidtSharedStages({ enabled, scope, lifecycleKey, stageId, dra
     const revision = change ? server?.revision ?? 0 : expectedRevision;
     const legacyReport = server?.content.summaryReport;
     const content = { schemaVersion: 1 as const, draft: clone(next), ...(legacyReport ? { summaryReport: legacyReport } : {}) };
-    if (typeof guidedSource === "number" && (stageId !== 4 || guidedSource !== previousStage?.revision)) return false;
+    if (typeof sourceOverride === "number" && ((stageId !== 4 && stageId !== 5) || sourceOverride !== previousStage?.revision)) return false;
     // A new guided round may use a newer HMW while its predecessor's published output remains frozen.
-    const workingHmwRevision = typeof guidedSource === "number" ? guidedSource : guidedHmwRevision;
+    const workingHmwRevision = stageId === 4 && typeof sourceOverride === "number" ? sourceOverride : guidedHmwRevision;
     const draftRefs = change ? resolveDraftSources(stageId, next, baselineSources, workingHmwRevision).sourceStageRevisions : sourceStageRevisions;
-    const refs = clone(guidedSource === "saved" && stageId === 4 && server ? server.sourceStageRevisions : draftRefs);
+    const refs = clone(sourceOverride === "saved" && stageId === 4 && server ? server.sourceStageRevisions
+      : stageId === 5 && typeof sourceOverride === "number"
+        ? includePreviousStage(draftRefs.filter(source => source.stageId !== 4), previousStage)
+        : draftRefs);
     const requestSignature = JSON.stringify([scope.projectId, stageId, revision, nextSignature, refs, legacyReport]);
     if (attempt.current?.key !== writeKey || attempt.current.signature !== requestSignature) attempt.current = { key: writeKey, signature: requestSignature, operationId: crypto.randomUUID() };
     const controller = new AbortController(); inFlight.current = { key: writeKey, controller };
@@ -242,6 +245,7 @@ export function useAidtSharedStages({ enabled, scope, lifecycleKey, stageId, dra
       if (latest.current.writeKey !== writeKey || !latest.current.canWrite || controller.signal.aborted) return false;
       if (result.stage.projectId !== scope.projectId || result.stage.stageId !== stageId) throw new Error("stage scope mismatch");
       setRead(old => ({ key, phase: "ready", stages: { ...(old?.key === key ? old.stages : {}), [stageId]: result.stage } }));
+      if (stageId === 5 && typeof sourceOverride === "number") setStageSources(result.stage.sourceStageRevisions);
       if (change) {
         const current = latest.current.drafts[stageId]!;
         const changedFields = { ...current.fields };

@@ -80,6 +80,28 @@ it("uses the active guided candidate's HMW for follow-up saves", async () => {
   expect(request.content.draft.fields.ideaHmwSource).toBe(historicalHmw);
 });
 
+it("writes the current Stage 4 revision alongside an explicitly adopted prototype source", async () => {
+  const stage5 = saved("原型资料", 9, 5);
+  stage5.sourceStageRevisions = [{ stageId: 3, revision: 4 }, { stageId: 4, revision: 6 }];
+  const previousSibling = JSON.stringify({ prototypeCardTitle: "历史原型", prototypeIdeaSource: JSON.stringify({ revision: 6, ideaIds: ["old"], brainstormId: "old-round" }) });
+  stage5.content.draft.fields["prototypeEntity:historical"] = previousSibling;
+  mocks.read.mockImplementation(async (_project, id) => ({ stage: id === 4 ? saved("新点子", 8, 4) : id === 5 ? stage5 : null }));
+  render(<Harness initial="" stageId={5} inheritPreviousStage />);
+  await ready();
+
+  const newSource = JSON.stringify({ revision: 8, ideaIds: ["current"], brainstormId: "current-round" });
+  const change = (old: AidtUiStageDraft) => ({ ...old, fields: { ...old.fields, "prototypeEntity:current": JSON.stringify({ prototypeIdeaSource: newSource }) } });
+  await act(async () => { expect(await exposed.saveDraft(change, 6)).toBe(false); });
+  expect(mocks.save).not.toHaveBeenCalled();
+  await act(async () => { expect(await exposed.saveDraft(change, 8)).toBe(true); });
+
+  const request = mocks.save.mock.calls[0]![0] as AidtSaveStageInput;
+  expect(request.sourceStageRevisions).toEqual([{ stageId: 3, revision: 4 }, { stageId: 4, revision: 8 }]);
+  expect(request.content.draft.fields["prototypeEntity:current"]).toBe(JSON.stringify({ prototypeIdeaSource: newSource }));
+  expect(request.content.draft.fields["prototypeEntity:historical"]).toBe(previousSibling);
+  expect(exposed.sourceStageRevisions).toEqual(request.sourceStageRevisions);
+});
+
 it("keeps unsaved content distinct and waits for a real server receipt", async () => {
   const pending = deferred<{ stage: AidtSharedStage; replayed: boolean }>(); mocks.save.mockReturnValue(pending.promise);
   render(<Harness />); await ready(); expect(screen.getByTestId("aidt-shared-status")).toHaveTextContent("尚未保存"); expect(mocks.save).not.toHaveBeenCalled();

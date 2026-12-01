@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { expect, it, vi } from "vitest";
 import { AidtPrototypeConversation, AidtPrototypeEntityOutput } from "@/features/aidt/components/aidt-prototype-handoff";
 import { AidtPrototypeDirectory } from "@/features/aidt/components/aidt-prototype-directory";
-import { aidtAllActivePrototypeEntitiesConfirmed, archiveAidtPrototypeCard, confirmAidtPrototypeEntityHandoff, readAidtPrototypeEntityDraft, updateAidtPrototypeCard, updateAidtPrototypeEntityDraft } from "@/features/aidt/lib/aidt-prototype-handoff";
+import { aidtAllActivePrototypeEntitiesConfirmed, archiveAidtPrototypeCard, confirmAidtPrototypeEntityHandoff, pinAidtPrototypeInputs, readAidtPrototypeEntityDraft, readAidtPrototypeInputSelection, updateAidtPrototypeCard, updateAidtPrototypeEntityDraft } from "@/features/aidt/lib/aidt-prototype-handoff";
 import { readyFormalPrototypeFixture, reviewedFormalRoundFixture, storeFormalPrototypeFixture } from "../aidt-round-fixture-independent-qa";
 import { StageDraft } from "@repo/contracts/aidt-stages";
 import type { AidtSharedStage } from "@/features/aidt/lib/live-aidt-stages";
@@ -18,6 +18,19 @@ vi.mock("@/features/aidt/components/aidt-prototype-version-picker", () => ({ Aid
 const empty = (): AidtUiStageDraft => ({ fields: {}, ideas: [], selectedIdeaId: "" });
 const designId = "native-design";
 const requestSave = vi.fn();
+function prototypeSourceFixture() {
+  const formal = reviewedFormalRoundFixture({ projectId: "project", sessionId: "brainstorm-prototype-test",
+    source: { id: "hmw", text: "如何帮助学生比较口味？", revision: 1 }, selectedIndices: [0], ideas: [
+      { title: "菜单标签", description: "并排展示各款口味。学生自行比较。" },
+      { title: "试饮卡", description: "学生用卡领取小杯。再决定是否购买。" },
+      { title: "选择卡", description: "给学生显示两种口味。把决定交给学生。" },
+    ] });
+  const source: AidtSharedStage = { projectId: "project", stageId: 4, revision: 6, sourceStageRevisions: [],
+    content: { schemaVersion: 1, draft: StageDraft.parse(formal.draft) }, updatedBy: "u", updatedAt: "2026-11-22T06:00:00Z" };
+  const initial = updateAidtPrototypeEntityDraft(updateAidtPrototypeCard(empty(), designId, "菜单卡"), designId,
+    draft => pinAidtPrototypeInputs(draft, source, formal.selectedIds, formal.sessionId));
+  return { source, formal, initial };
+}
 
 it("projects the entity discussion to the read-only inspector, confirming only from Chat", async () => {
   const messages = [
@@ -27,7 +40,7 @@ it("projects the entity discussion to the read-only inspector, confirming only f
   function Harness() {
     const [stageDraft, setDraft] = React.useState(() => updateAidtPrototypeCard(empty(), designId, "菜单卡"));
     const shared = { designId, projectId: "project", workflow: { matchesServer: false }, stageDraft, update: setDraft, readOnly: false };
-    return <><AidtPrototypeConversation {...shared} messages={messages} loading={false} running={false} requestSave={requestSave} persistConfirmation={async () => false} />
+    return <><AidtPrototypeConversation {...shared} messages={messages} loading={false} running={false} requestSave={requestSave} persistDraft={async () => false} />
       <AidtPrototypeEntityOutput {...shared} presentationOnly /><output data-testid="stage">{JSON.stringify(stageDraft)}</output></>;
   }
   render(<Harness />);
@@ -43,6 +56,56 @@ it("projects the entity discussion to the read-only inspector, confirming only f
   expect(draft?.fields.prototypeReference).toBeUndefined();
   expect(draft?.fields.prototypeArchived).toBeUndefined();
   expect(requestSave).toHaveBeenCalledOnce();
+});
+
+it("shows the exact selected Stage 4 source and waits for all seven inputs before showing question confirmation", async () => {
+  const { source, initial } = prototypeSourceFixture();
+  const turns = [
+    "验证问题：学生能否快速区分口味？", "测试前看法：并排阅读可能更快。", "已有依据：只有小组猜测。", "验证范围：只测试理解。",
+    "原型形式：菜单卡", "使用情境：午休点餐", "可观察的任务：比较两种口味后做选择",
+  ].map((content, index) => ({ id: String(index), role: "user", content }));
+  const saved = vi.fn();
+  function Harness({ count }: { count: number }) {
+    const [stageDraft, setDraft] = React.useState(initial);
+    return <><AidtPrototypeConversation projectId="project" designId={designId} workflow={{ ideas: source, matchesServer: true }} stageDraft={stageDraft}
+      update={setDraft} readOnly={false} messages={turns.slice(0, count)} loading={false} running={false} requestSave={saved} persistDraft={async () => false} />
+      <output data-testid="prototype-stage">{JSON.stringify(stageDraft)}</output></>;
+  }
+  const { rerender } = render(<Harness count={6} />);
+  const inputs = within(screen.getByTestId("aidt-prototype-chat-ideas"));
+  expect(inputs.getByText("固定引用第 4 步 V6")).toBeInTheDocument();
+  expect(inputs.getByText("菜单标签")).toBeInTheDocument();
+  expect(inputs.getByRole("link", { name: "查看已确认来源列表" })).toHaveAttribute("href", expect.stringContaining("entityRevision=6"));
+  const actions = within(screen.getByRole("region", { name: "原型对话操作" }));
+  fireEvent.click(await actions.findByRole("button", { name: "保存原型草稿" }));
+  expect(actions.queryByRole("button", { name: "确认验证问题" })).toBeNull();
+  expect(actions.queryByRole("button", { name: "确认本原型" })).toBeNull();
+  rerender(<Harness count={7} />);
+  fireEvent.click(await actions.findByRole("button", { name: "确认验证问题" }));
+  const draft = readAidtPrototypeEntityDraft(JSON.parse(screen.getByTestId("prototype-stage").textContent!), designId);
+  expect(draft?.fields.task).toBe("比较两种口味后做选择");
+  expect(draft?.fields.verificationQuestionConfirmed).toBe("true");
+  expect(actions.queryByRole("button", { name: "确认本原型" })).toBeNull();
+  expect(saved).toHaveBeenCalledTimes(2);
+});
+
+it("preserves the historical source link and sends the current revision when explicitly adopting a new source", () => {
+  const { source, formal, initial } = prototypeSourceFixture();
+  const latest = { ...source, revision: 8 };
+  const persistDraft = vi.fn(async (_change: (old: AidtUiStageDraft) => AidtUiStageDraft, _revision?: number) => true);
+  render(<AidtPrototypeConversation projectId="project" designId={designId} workflow={{ ideas: latest, matchesServer: true }} stageDraft={initial}
+    update={() => {}} readOnly={false} messages={[]} loading={false} running={false} requestSave={() => {}} persistDraft={persistDraft} />);
+  expect(screen.getByRole("link", { name: "查看已确认来源列表" })).toHaveAttribute("href", expect.stringContaining("entityRevision=6"));
+  expect(screen.queryByRole("button", { name: "确认本原型" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "打开 Design 工作台" })).toBeNull();
+  fireEvent.click(screen.getByRole("link", { name: "去采用当前点子" }));
+  fireEvent.change(screen.getByRole("combobox", { name: "已确认 Ideation 列表" }), { target: { value: formal.sessionId } });
+  fireEvent.click(screen.getByRole("checkbox", { name: "菜单标签" }));
+  fireEvent.click(screen.getByRole("button", { name: "采用所选列表点子" }));
+  expect(persistDraft.mock.lastCall?.[1]).toBe(8);
+  const selectedDraft = persistDraft.mock.lastCall![0](initial);
+  expect(readAidtPrototypeInputSelection(readAidtPrototypeEntityDraft(selectedDraft, designId)!)).toMatchObject({ revision: 8, ideaIds: formal.selectedIds });
+  expect(readAidtPrototypeInputSelection(readAidtPrototypeEntityDraft(initial, designId)!)).toMatchObject({ revision: 6 });
 });
 
 it("requires every active prototype to have a matching persisted confirmation and preserves archived drafts", () => {

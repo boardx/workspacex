@@ -216,11 +216,12 @@ export function archiveAidtPrototypeCard(draft: AidtUiStageDraft, id: string) {
   return { ...next, fields: { ...next.fields, prototypeHandoffEntity: "" } };
 }
 
-export function aidtAllActivePrototypeEntitiesConfirmed(draft: AidtUiStageDraft) {
+export function aidtAllActivePrototypeEntitiesConfirmed(draft: AidtUiStageDraft, requiredIdeaRevision?: number) {
   const active = Object.keys(draft.fields).filter(key => key.startsWith(entityPrefix))
     .map(key => readAidtPrototypeEntityDraft(draft, key.slice(entityPrefix.length)))
     .filter(candidate => candidate?.fields.prototypeArchived !== "true");
-  return active.length > 0 && active.every(candidate => candidate && isAidtPrototypeHandoffConfirmed(candidate))
+  return active.length > 0 && active.every(candidate => candidate && isAidtPrototypeHandoffConfirmed(candidate)
+    && (requiredIdeaRevision === undefined || readAidtPrototypeInputSelection(candidate)?.revision === requiredIdeaRevision))
     && Boolean(readAidtConfirmedPrototypeHandoff(draft));
 }
 

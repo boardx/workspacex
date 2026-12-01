@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { beforeEach, expect, it, vi } from "vitest";
 import { loadAidtPrototypeDesigns, loadAidtPrototypeVersions, resolveAidtPrototypeVersion, saveAidtPrototypeImage } from "@/features/aidt/lib/aidt-prototype-versions";
 const mocks = vi.hoisted(() => ({ enabled: true, request: vi.fn() }));
@@ -91,6 +92,46 @@ it("saves an image as an exact immutable native version without overwriting exis
   expect(saved).toMatchObject({ designId: "design", versionId: "image-v2", seq: 2, frameCount: 2, source: "user" });
   expect(await saveAidtPrototypeImage(context, "design", source, "菜单")).toEqual(saved);
   expect(patch).toHaveBeenCalledTimes(1);
+});
+
+it("reads back a patched image with a long text version and keeps distinct text bases on retry", async () => {
+  const source = "data:image/png;base64,aGVsbG8=";
+  const originalRequest = mocks.request.getMockImplementation()!;
+  const images = new Map<string, unknown>();
+  const patch = vi.fn(async (options) => {
+    const { summary: title, ops } = options.body;
+    const seq = images.size + 2;
+    const receipt = {
+      ...summary(`image-${seq}`), seq, source: "user" as const,
+      summary: title.trim().slice(0, 120), frames: ["图片原型"], links: [[]],
+    };
+    images.set(receipt.id, { ...receipt, prototype: [ops[0].root] });
+    versions = [receipt, ...versions];
+    return {};
+  });
+  mocks.request.mockImplementation(async (path, options) => {
+    if (path === "/pm-designs/design/prototype/patch") return patch(options);
+    const id = path.split("/").at(-1) ?? "";
+    if (images.has(id)) return { version: images.get(id) };
+    return originalRequest(path, options);
+  });
+  const original = { stageRevision: 9, textVersion: "f9ea997c-b2d7-40e5-a259-dfa6b5c9b4fa" };
+  const revised = { ...original, textVersion: "f9ea997c-b2d7-40e5-a259-dfa6b5c9b4fb" };
+
+  const first = await saveAidtPrototypeImage(context, "design", source, "菜单", original);
+  const second = await saveAidtPrototypeImage(context, "design", source, "菜单", revised);
+  expect(second.versionId).not.toBe(first.versionId);
+  expect(await saveAidtPrototypeImage(context, "design", source, "菜单", original)).toEqual(first);
+
+  const legacyBasis = { ...original, stageRevision: 8 };
+  const imageHash = createHash("sha256").update(source).digest("hex");
+  const legacy = { ...summary("legacy-image"), seq: 4, source: "user" as const,
+    summary: `AIDT 图片原型 · ${imageHash} · 文字设计 S5 V8 / ${legacyBasis.textVersion}`.slice(0, 120),
+    frames: ["图片原型"], links: [[]] };
+  images.set(legacy.id, { ...legacy, prototype: [{ type: "image", props: { src: source, alt: "菜单" } }] });
+  versions = [legacy, ...versions];
+  expect(await saveAidtPrototypeImage(context, "design", source, "菜单", legacyBasis)).toMatchObject({ versionId: legacy.id });
+  expect(patch).toHaveBeenCalledTimes(2);
 });
 
 it("rejects an unlinked design before writing or accepting an image reference", async () => {

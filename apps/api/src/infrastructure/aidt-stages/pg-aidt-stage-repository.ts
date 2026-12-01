@@ -9,6 +9,7 @@ import { PgIdentityRepository } from "../identity/pg-identity-repository";
 import { PgChatRepository } from "../chat/pg-chat-repository";
 import { PgProjectResourceRepository } from "../project/pg-project-resource-repository";
 import { PgProvenanceRepository } from "../provenance/pg-provenance-repository";
+import { PgDesignProjectRepository } from "../design-workbench/pg-design-project-repository";
 import { AidtStageError } from "../../domain/aidt-stages/errors";
 import type { OrgId } from "../../domain/org-id";
 function boundDatabase(session:TenantSession,orgId:OrgId):DatabasePort { return {
@@ -57,6 +58,20 @@ export class PgAidtStageRepository implements AidtStageRepository {
             [...key, timer.remainingMs, timer.endsAtMs]);
         },
         projectResources: () => new PgProjectResourceRepository(db).listProjectResources(actor.orgId, actor.projectId),
+        async linkedPrototypeDesign(designId) {
+          const { rows } = await s.query<{ owner_id: string }>(
+            `SELECT design.owner_id FROM project_resource_links link
+             JOIN design_projects design ON design.org_id=link.org_id AND design.id=link.resource_id
+             WHERE link.org_id=$1 AND link.project_id=$2 AND link.kind='design' AND design.id=$3
+             FOR SHARE OF link,design`, [actor.orgId, actor.projectId, designId]);
+          return guard(ref, rows[0] ? { ownerId: rows[0].owner_id } : null);
+        },
+        async prototypeVersion(designId, versionId) {
+          const version = await new PgDesignProjectRepository(db).forOrg(actor.orgId).getVersion(designId, versionId);
+          if (!version || version.frames.length !== version.prototype.length) return guard(ref, null);
+          return guard(ref, { seq: version.seq, source: version.source, summary: version.summary, createdAt: version.createdAt,
+            frameCount: version.frames.length, generatedFrameCount: version.prototype.filter(Boolean).length });
+        },
         intakeTurns(threadId, stageId, entityId, stageRevision) {
           // Walk the existing chat index in bounded pages. A server-pinned selector binds each admitted human turn.
           const pageSize = 50;

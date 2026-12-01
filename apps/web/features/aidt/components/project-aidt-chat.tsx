@@ -180,7 +180,7 @@ function EnabledAidtChat({ projectId, step, thread, returnRevision, returnEntity
   const current = state?.scope === requestScope ? state : null;
   const [intakeRefreshKey, refreshIntake] = React.useReducer((value: number) => value + 1, 0);
   const activeThreadId = current?.value?.threadId;
-  const intakeStage = step.id === 1 || step.id === 2 || step.id === 3 ? step.id : null;
+  const intakeStage = step.id === 1 || step.id === 2 || step.id === 3 || step.id === 5 ? step.id : null;
   const onConversationSettled = React.useCallback((threadId: string) => {
     if (threadId === activeThreadId && lifecycle.current.scope === scope && lifecycle.current.generation === generation) refreshIntake();
   }, [activeThreadId, scope, generation]);

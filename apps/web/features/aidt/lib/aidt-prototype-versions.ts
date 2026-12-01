@@ -23,6 +23,10 @@ const nativeLinks = designPrototype.PrototypeLink.array().array().optional();
 const nativeSummary = designWorkbench.PrototypeVersionSummary.extend({ links: nativeLinks }).strict();
 const nativeVersion = designWorkbench.PrototypeVersion.extend({ links: nativeLinks }).strict();
 const imageVersionPrefix = "AIDT 图片原型 · ";
+async function imageVersionHash(value: string) {
+  return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))),
+    byte => byte.toString(16).padStart(2, "0")).join("");
+}
 function current(context: AidtPrototypeReadContext) {
   if (!isAidtModuleEnabled() || context.signal?.aborted) throw new Error("AIDT_CONTEXT_CHANGED");
   if (![context.projectId, context.userId].every(validId) || !context.sessionToken) throw new Error("AIDT_PROTOTYPE_UNAVAILABLE");
@@ -116,13 +120,20 @@ export async function saveAidtPrototypeImage(
   const image = designPrototype.PrototypeNode.parse({
     type: "image", props: { alt: name.trim().slice(0, 120) || "图片原型", src: source },
   });
-  const sha = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(source))),
-    byte => byte.toString(16).padStart(2, "0")).join("");
-  const summary = imageVersionPrefix + sha + (textBasis ? ` · 文字设计 S5 V${textBasis.stageRevision} / ${textBasis.textVersion}` : "");
+  const imageHash = await imageVersionHash(source);
+  const summary = imageVersionPrefix + (textBasis
+    ? await imageVersionHash(JSON.stringify([imageHash, textBasis.stageRevision, textBasis.textVersion]))
+    : imageHash);
+  // Design stored up to 120 characters of the previous summary. A retry can
+  // recover that image using the exact confirmed revision and image contents.
+  const legacySummary = textBasis
+    ? `${imageVersionPrefix}${imageHash} · 文字设计 S5 V${textBasis.stageRevision} / ${textBasis.textVersion}`.slice(0, 120)
+    : undefined;
 
   async function findVersion() {
     const versions = await loadAidtPrototypeVersions(context, designId);
-    const candidate = versions.find(version => version.source === "user" && version.summary === summary);
+    const candidate = versions.find(version => version.source === "user" && version.summary === summary)
+      ?? versions.find(version => version.source === "user" && version.summary === legacySummary);
     if (!candidate) return null;
     const raw = await read(context, designWorkbench.operations.getPrototypeVersion.path, designId, candidate.id);
     const { version } = designWorkbench.operations.getPrototypeVersion.out.extend({ version: nativeVersion }).parse(raw);

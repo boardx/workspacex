@@ -4,8 +4,8 @@ import { Button } from "@/components/ui/button";
 import type { AidtUiStageDraft } from "@/features/aidt/lib/aidt-ui-drafts";
 import { confirmAidtVerificationQuestion, isVerificationQuestionConfirmed, updateAidtVerificationField } from "@/features/aidt/lib/aidt-verification-loop";
 
-export function AidtVerificationQuestion({ draft, onChange, readOnly = false }: {
-  draft: AidtUiStageDraft; onChange: (draft: AidtUiStageDraft) => void; readOnly?: boolean;
+export function AidtVerificationQuestion({ draft, onChange, readOnly = false, showConfirmation = true }: {
+  draft: AidtUiStageDraft; onChange: (draft: AidtUiStageDraft) => void; readOnly?: boolean; showConfirmation?: boolean;
 }) {
   const id = React.useId();
   const [error, setError] = React.useState("");
@@ -27,12 +27,12 @@ export function AidtVerificationQuestion({ draft, onChange, readOnly = false }: 
       ] as const).map(([field, label, placeholder]) => <label className="block" key={field} htmlFor={`${id}-${field}`}>{label}<textarea id={`${id}-${field}`} className="mt-1 min-h-20 w-full rounded-md border border-border bg-background p-2 text-13 disabled:bg-disabled disabled:text-disabled-foreground" value={draft.fields[field] ?? ""} maxLength={2000} disabled={readOnly} placeholder={placeholder} onChange={(event) => update(field, event.currentTarget.value)} /></label>)}
       <p className="text-muted-foreground">不清楚的部分可以留空，作为测试前的缺口保留。</p>
     </div></details>
-    <div className="flex flex-wrap items-center gap-3"><Button type="button" size="sm" variant="outline" disabled={readOnly || !draft.fields.verificationQuestion?.trim() || confirmed} onClick={() => {
+    {showConfirmation && <div className="flex flex-wrap items-center gap-3"><Button type="button" size="sm" variant="outline" disabled={readOnly || !draft.fields.verificationQuestion?.trim() || confirmed} onClick={() => {
       if (readOnly) return;
       const next = confirmAidtVerificationQuestion(draft);
       if (next) onChange(next);
       else setError("问题卡过长，请精简后再确认；原稿仍可保存。");
-    }}>{confirmed ? "本轮问题已确认" : "确认本轮验证问题"}</Button><span className="text-12 text-muted-foreground" role="status">{confirmed ? "仍待真实测试；编辑问题卡后需重新确认。" : "可先保存草稿，确认后再生成原型。"}</span></div>
+    }}>{confirmed ? "本轮问题已确认" : "确认本轮验证问题"}</Button><span className="text-12 text-muted-foreground" role="status">{confirmed ? "仍待真实测试；编辑问题卡后需重新确认。" : "可先保存草稿，确认后再生成原型。"}</span></div>}
     {error && <p role="alert" className="text-12 text-destructive">{error}</p>}
   </section>;
 }

@@ -107,11 +107,15 @@ export const AidtTimerResponse = z.object({ timer: AidtTimerState.nullable(), no
 export type AidtTimer = z.infer<typeof AidtTimerState>;
 export type AidtTimerAction = z.infer<typeof AidtTimerCommand>;
 export const AIDT_TIMER_PATH = "/projects/:projectId/aidt/stages/:stageId/entities/:entityId/timer";
+export const AIDT_PROTOTYPE_INTAKE_FIELDS = [
+  "verificationQuestion", "beforeTestBelief", "verificationBasis", "verificationLimits", "type", "situation", "task",
+] as const;
 export const AidtIntakeFieldId = z.enum([
   "people", "scene", "initial", "whyWorthStudying", "sourceDetails",
   "participant", "goal", "original", "quote", "context",
   "priorBelief", "observation", "personaName", "personaSituation", "personaBehavior", "personaNeed", "hmwText",
   "sketchIdea", "scamperIdea",
+  ...AIDT_PROTOTYPE_INTAKE_FIELDS,
 ]);
 export type AidtIntakeFieldId = z.infer<typeof AidtIntakeFieldId>;
 export const AidtIntakeState = z.object({
@@ -121,7 +125,7 @@ export const AidtIntakeState = z.object({
 }).strict();
 export type AidtIntakeState = z.infer<typeof AidtIntakeState>;
 const guidedEntityLocation = location.extend({ stageId: z.union([z.literal(1), z.literal(2)]), entityId: AidtEntityId }).strict();
-const intakeLocation = guidedEntityLocation.extend({ stageId: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]) });
+const intakeLocation = guidedEntityLocation.extend({ stageId: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]) });
 export type AidtIntakeStageId = z.infer<typeof intakeLocation>["stageId"];
 const entityLocation = location.extend({ entityId: AidtEntityId, purpose: z.enum(["stage", "report"]) }).strict()
   .refine(value => value.purpose !== "report" || value.stageId === 6);

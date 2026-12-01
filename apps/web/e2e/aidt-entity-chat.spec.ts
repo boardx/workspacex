@@ -15,6 +15,7 @@ import { readAidtPrototypeEntityDraft, readAidtPrototypeInputSelection } from ".
 import { AidtResearchMaterial, aidtResearchContentPath, researchMaterialKey } from "../features/aidt/lib/aidt-research-material-reference";
 import type { AidtUiStageDraft } from "../features/aidt/lib/aidt-ui-drafts";
 import { seedAidtConfirmedResearch } from "./aidt-confirmed-prerequisites";
+import { verifyAidtPrototypeIntake } from "./aidt-prototype-intake";
 import { FULLSTACK_E2E } from "./fullstack-smoke-fixture";
 import { bearerOf, sendViaWorkbench } from "./chat-v2-send";
 
@@ -660,6 +661,11 @@ test("AIDT Step 4 resumes Crazy 8s, records SCAMPER and confirms one illustrated
   await expect(sourceIdeas.getByRole("checkbox", { name: "口味对比卡", exact: true })).toHaveCount(0);
   await expect(sourceIdeas.getByRole("checkbox")).toHaveCount(1);
   await prototype.screenshot({ path: test.info().outputPath("confirmed-idea-only-in-prototype.png") });
+
+  await test.step("Step 5 collects one item at a time and supplies the confirmed Design version to Step 6", async () => {
+    await verifyAidtPrototypeIntake({ page, dialog: prototype, projectId, chosenTitle, read,
+      source: { revision: confirmed.revision, brainstormId: entityId, ideaIds: [chosenId] } });
+  });
 
   // Reconfirm Step 3 through its authenticated public save contract with a new HMW
   // linked to the same already verified synthetic Step 2 evidence.
