@@ -116,7 +116,7 @@ export function parseAidtStoryboard(value?: string): readonly string[] | null {
   if (lines?.length !== 9) return null;
   const captions: string[] = [];
   for (const [index, line] of lines.entries()) {
-    const prefix = /^(?:第\s*([0-9０-９一二三四五六七八九十]+)\s*格\s*[：:、.．)）]?|([0-9０-９]+)\s*[：:、.．)）])/u.exec(line);
+    const prefix = /^(?:第\s*([0-9０-９一二三四五六七八九十]+)\s*格\s*[：:、.．)）]?|([0-9０-９一二三四五六七八九]+)(?:\s*[：:、.．)）]|\s+|$))/u.exec(line);
     if (prefix) {
       const label = (prefix[1] ?? prefix[2]!).normalize("NFKC");
       if (label !== String(index + 1) && label !== "一二三四五六七八九"[index]) return null;

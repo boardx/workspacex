@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { designPrototype, designWorkbench, project } from "@repo/contracts";
-import { operations as stageOperations, type SharedStageValue } from "@repo/contracts/aidt-stages";
+import { operations as stageOperations, StageDraft, type SharedStageValue } from "@repo/contracts/aidt-stages";
 import { aidtRoundDigest, aidtRoundPayload, aidtRoundConfirmation } from "@repo/contracts/aidt-workshop/aidt-round-completion";
 import { confirmAidtVerificationQuestion } from "../features/aidt/lib/aidt-verification-loop";
 import { updateAidtPrototypeReference } from "../features/aidt/lib/aidt-prototype-reference";
@@ -132,6 +132,6 @@ export async function seedLegacyDesignVersion(page: Page, projectId: string) {
   if (!question) throw new Error("Expected a valid saved verification question.");
   const previous = await seedPriorWorkshopStages(page, projectId, 4);
   const sourceStageRevisions = [{ stageId: 4, revision: previous!.revision }];
-  const stage5 = await seedLegacyStage(page, projectId, 5, question, sourceStageRevisions);
+  const stage5 = await seedLegacyStage(page, projectId, 5, StageDraft.parse(question), sourceStageRevisions);
   return { designId: design.id, versionId: version.id, revision: stage5.revision, stage: stage5 };
 }

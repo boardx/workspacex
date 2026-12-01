@@ -23,11 +23,11 @@ type TileProps = {
 export function WorkshopStepTile({ step, status, locked, href, onSelect, actionId, label }: TileProps) {
   const Icon = icons[step.id - 1]!;
   const content = <>
-    <span className={styles.tileTop}><Icon size={24} strokeWidth={1.5} aria-hidden /><span>{String(step.id).padStart(2, "0")}</span></span>
-    <h2 id={`aidt-step-title-${step.id}`} className={styles.tileTitle}>{step.title}</h2>
-    <p id={`aidt-step-description-${step.id}`} className={styles.tileSummary}>{step.summary}</p>
-    <div id={`aidt-step-status-${step.id}`} className={styles.tileStatus}>{status}</div>
-    <span className={styles.tileArrow} data-testid={actionId}><ArrowRight size={18} aria-hidden /></span>
+    <span className={styles["tile-top"]}><Icon size={24} strokeWidth={1.5} aria-hidden /><span>{String(step.id).padStart(2, "0")}</span></span>
+    <h2 id={`aidt-step-title-${step.id}`} className={styles["tile-title"]}>{step.title}</h2>
+    <p id={`aidt-step-description-${step.id}`} className={styles["tile-summary"]}>{step.summary}</p>
+    <div id={`aidt-step-status-${step.id}`} className={styles["tile-status"]}>{status}</div>
+    <span className={styles["tile-arrow"]} data-testid={actionId}><ArrowRight size={18} aria-hidden /></span>
   </>;
   const attrs = { className: styles.tile, "data-testid": `aidt-step-${step.id}` };
   if (locked) return <div {...attrs} aria-disabled="true">{content}</div>;

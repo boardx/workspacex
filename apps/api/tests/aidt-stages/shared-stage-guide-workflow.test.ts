@@ -39,7 +39,7 @@ describe("configured workshop graphs", () => {
     const run = (record: GuideRecord, command?: AidtGuideCommand) => runAidtGuide({ stageId, record, command, artifactRevision: 9, config: values => guideConfig(stageId, null, undefined, values) });
     const propose = (value: string) => ({ operationId: randomUUID(), action: "propose" as const, expectedRevision: 3, fieldId: "storyboard", value });
     const approve = { operationId: randomUUID(), action: "confirm" as const, expectedRevision: 4, fieldId: "storyboard" };
-    for (const invalid of ["一张图概括整个故事", ninePanels.replace("8. ", "7. "), ninePanels.replace(/9\. .+$/u, "9.")]) {
+    for (const invalid of ["一张图概括整个故事", Array.from({ length: 9 }, (_, i) => i + 1).join("\n"), ninePanels.replace("8. ", "7. "), ninePanels.replace(/9\. .+$/u, "9.")]) {
       await expect(run(empty, propose(invalid))).rejects.toThrow();
       await expect(run({ ...empty, revision: 4, proposal: { value: invalid, fieldId: "storyboard", artifactRevision: 9 } }, approve)).rejects.toThrow();
     }

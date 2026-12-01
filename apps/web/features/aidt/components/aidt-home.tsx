@@ -95,7 +95,7 @@ export function AidtHome() {
         {!hasIdentity ? <p>请先登录并选择组织。</p> : !current ? <p role="status">正在加载小组…</p> : current.error
           ? <div role="alert"><p>小组加载失败。</p><Button variant="outline" onClick={() => setRevision(n => n + 1)}>重试</Button></div>
           : current.projects?.length ? <ul className="space-y-2">{current.projects.map(({ project }) => <li key={project.id}>
-            <Link className="flex items-center justify-between rounded-control border border-border px-4 py-3 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+            <Link className="flex items-center justify-between rounded-control border border-border px-4 py-3 transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
               href={destinationHref(project.id, destination ?? "overview")}>{project.name}<ArrowRight aria-hidden size={16} /></Link>
           </li>)}</ul> : <p>还没有可进入的小组空间。</p>}
         {canCreate && <Button variant="outline" onClick={() => { select(null); setCreationScope(key); }}>新建小组空间</Button>}

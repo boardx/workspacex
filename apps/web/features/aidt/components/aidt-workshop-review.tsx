@@ -53,7 +53,7 @@ export function WorkshopShareStep({ href }: { href: string }) {
 }
 
 export function WorkshopArtifacts({ children }: { children: React.ReactNode }) {
-  return <aside className={styles.stageArtifacts} aria-label="本步产物">
+  return <aside className={styles["stage-artifacts"]} aria-label="本步产物">
     <h2><Diamond size={16} aria-hidden />产物</h2>{children}
   </aside>;
 }
