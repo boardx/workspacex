@@ -19,6 +19,8 @@ import { scanFixtureForPersonalData } from "../../application/work-eval/fixture-
 import { workSkillSourceContentDigest } from "../../domain/skill/work-skill-content-digest";
 import { resolveIndependentRuntimeComparator, type RegisteredIndependentRuntimeComparator } from "../../application/work-eval/independent-runtime-comparator";
 import { genericAgentBaselineLoopback, LOOPBACK_SUBJECTS } from "../../application/work-eval/loopback-agents";
+import { s003RuntimeSubject, type S003EvalRuntime } from "../../application/work-eval/s003-runtime-subject";
+import { S003_NATIVE_SEARCH_DIGEST } from "../../application/research/prepare-s003-research-materials";
 
 // Node caches dynamic imports and their static helpers. Never claim new suite bytes
 // were executed by a module already loaded from the same mutable suite directory.
@@ -31,6 +33,8 @@ export interface EvalCommandOptions {
   entity: string;
   /** Trusted isolated runtime composition; never sourced from suite/case JSON. */
   runtimes?: Readonly<Record<string,ExactSkillRuntime>>;
+  /** Opt-in for the exact S003 persisted execution and journal, supplied only by the trusted host. */
+  s003Runtime?: S003EvalRuntime;
   /** Only the trusted host may supply pre-registered, independent comparator runners. */
   independentComparators?: Readonly<Record<string, RegisteredIndependentRuntimeComparator>>;
   /** Trusted host opt-in for entities that otherwise use the historical comparator. */
@@ -205,12 +209,15 @@ export async function runEvalCommand(opts: EvalCommandOptions): Promise<EvalComm
     return none(EXIT.FIXTURE_REAL_DATA_SUSPECTED);
   }
 
-  const subject = opts.entity==='S010'?s010RuntimeSubject(opts.runtimes?.S010):opts.entity==='S086'?s086RuntimeSubject(opts.runtimes?.S086):LOOPBACK_SUBJECTS[opts.entity];
+  const s003Runtime = opts.entity === "S003" ? opts.s003Runtime : undefined;
+  const subject = s003Runtime ? s003RuntimeSubject(s003Runtime)
+    : opts.entity==='S010'?s010RuntimeSubject(opts.runtimes?.S010):opts.entity==='S086'?s086RuntimeSubject(opts.runtimes?.S086):LOOPBACK_SUBJECTS[opts.entity];
   if (!subject) {
     err(`SUITE_INVALID ${opts.entity}: no loopback subject registered for this entity`);
     return none(EXIT.SUITE_INVALID);
   }
-  const runtimeDigest = opts.entity === "S010" ? S010_VERSION_DIGEST : opts.entity === "S086" ? S086_VERSION_DIGEST : null;
+  const runtimeDigest = s003Runtime ? S003_NATIVE_SEARCH_DIGEST
+    : opts.entity === "S010" ? S010_VERSION_DIGEST : opts.entity === "S086" ? S086_VERSION_DIGEST : null;
   if (runtimeDigest !== null && version.digest !== runtimeDigest) {
     err(`SUITE_INVALID --version: registered ${opts.entity} runtime supports only its exact candidate digest`);
     return none(EXIT.SUITE_INVALID);
@@ -219,7 +226,7 @@ export async function runEvalCommand(opts: EvalCommandOptions): Promise<EvalComm
     err(`SUITE_INVALID --version ${opts.version}: loopback eval can only run the current working-tree version (${version.digest}, ${version.label})`);
     return none(EXIT.SUITE_INVALID);
   }
-  if (opts.requireIndependentComparator && !opts.baseline) {
+  if ((opts.requireIndependentComparator || s003Runtime) && !opts.baseline) {
     err(`SUITE_INVALID ${opts.entity}: independent comparison requires a baseline run`);
     return none(EXIT.SUITE_INVALID);
   }
@@ -237,6 +244,10 @@ export async function runEvalCommand(opts: EvalCommandOptions): Promise<EvalComm
       }, bundle.suite.toolsUnderTest, bundle.suite.baseline.tools, opts.independentComparators?.[opts.entity]);
       if (!baseline) {
         err(`SUITE_INVALID ${opts.entity}: exact independent comparator registration and matching tool scope required`);
+        return none(EXIT.SUITE_INVALID);
+      }
+      if (s003Runtime && !("runTraced" in baseline)) {
+        err("SUITE_INVALID S003: a runtime comparison requires a persisted tool journal on both sides");
         return none(EXIT.SUITE_INVALID);
       }
     } else {

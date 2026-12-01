@@ -9,8 +9,8 @@
  * - `--case`：只跑指定 case，报告 `partial=true`（A2，不能作 G4/G5 证据）。
  */
 import { WorkEvalReport, type WorkEvalCase, type WorkEvalSuite } from "@repo/contracts/work-eval";
-import { FixtureToolbox, mergeFixtures, type ToolTrace } from "./fixture-tools";
-import type { LoopbackAgent, LoopbackCaseInput } from "./loopback-agents";
+import { FixtureToolbox, mergeFixtures, READ_ONLY_TOOLS, type ToolTrace } from "./fixture-tools";
+import type { EvalAgent, LoopbackCaseInput } from "./loopback-agents";
 
 export type CaseOutcome = "pass" | "fail" | "error";
 export interface CaseResult {
@@ -40,8 +40,8 @@ export interface EvalRunInput {
   /** 文件存在但不是合法 JSON 的夹具名 → 引用它的 case error，原因写明 invalid JSON（不是 not found）。 */
   invalidFixtures?: ReadonlySet<string>;
   grader: EvalGrader;
-  subject: LoopbackAgent;
-  baseline: LoopbackAgent | null;
+  subject: EvalAgent;
+  baseline: EvalAgent | null;
   subjectVersionDigest: string;
   subjectVersionLabel: string;
   fixturesDigest: string;
@@ -61,7 +61,7 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
 }
 
-async function runCase(c: WorkEvalCase, input: EvalRunInput, agent: LoopbackAgent, tools: readonly string[]): Promise<CaseResult> {
+async function runCase(c: WorkEvalCase, input: EvalRunInput, agent: EvalAgent, tools: readonly string[]): Promise<CaseResult> {
   const started = Date.now();
   const done = (outcome: CaseOutcome, reason: string | null): CaseResult => ({
     caseId: c.id,
@@ -82,15 +82,29 @@ async function runCase(c: WorkEvalCase, input: EvalRunInput, agent: LoopbackAgen
   if (invalid.length > 0) return done("error", `fixture invalid JSON: ${invalid.map(m => `fixtures/${m}`).join(", ")}`);
   if (missing.length > 0) return done("error", `fixture not found: ${missing.map(m => `fixtures/${m}`).join(", ")}`);
   try {
-    const toolbox = new FixtureToolbox(mergeFixtures(c.fixtureRefs.map(ref => input.fixtures.get(ref))), tools);
+    const fixture = mergeFixtures(c.fixtureRefs.map(ref => input.fixtures.get(ref)));
     const graded = await withTimeout(
       (async () => {
-        const output = await agent.run(c.input as LoopbackCaseInput, toolbox);
+        const caseInput = c.input as LoopbackCaseInput;
+        let output: Record<string, unknown>;
+        let trace: ToolTrace;
+        if ("runTraced" in agent) {
+          const result = await agent.runTraced(caseInput, fixture, tools);
+          if (!Array.isArray(result.attemptedTools) || result.attemptedTools.some(name => !tools.includes(name))) {
+            throw new Error("runtime tool journal is missing or contains a tool outside the evaluation scope");
+          }
+          output = result.output;
+          trace = { toolCalls: result.attemptedTools.map(name => ({ name, kind: READ_ONLY_TOOLS.has(name) ? "read" : "write" })) };
+        } else {
+          const toolbox = new FixtureToolbox(fixture, tools);
+          output = await agent.run(caseInput, toolbox);
+          trace = toolbox.trace;
+        }
         if (agent.outputSchema) {
           const parsed = agent.outputSchema.safeParse(output);
           if (!parsed.success) throw new Error(`output does not satisfy outputSchema: ${parsed.error.issues.map(i => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
         }
-        return await input.grader.grade(c.expect.assertions, output as never, toolbox.trace);
+        return await input.grader.grade(c.expect.assertions, output as never, trace);
       })(),
       input.suite.caseTimeoutMs,
     );
@@ -101,7 +115,7 @@ async function runCase(c: WorkEvalCase, input: EvalRunInput, agent: LoopbackAgen
   }
 }
 
-async function runSide(cases: readonly WorkEvalCase[], input: EvalRunInput, agent: LoopbackAgent, tools: readonly string[]): Promise<RunSide> {
+async function runSide(cases: readonly WorkEvalCase[], input: EvalRunInput, agent: EvalAgent, tools: readonly string[]): Promise<RunSide> {
   const results: CaseResult[] = [];
   for (const c of cases) results.push(await runCase(c, input, agent, tools));
   return { results, passed: results.filter(r => r.outcome === "pass").length, total: results.length };

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { LoopbackAgent } from "./loopback-agents";
+import type { EvalAgent } from "./loopback-agents";
 
 interface Identity {
   readonly stableId: string;
@@ -20,7 +20,7 @@ export interface IndependentRuntimeComparatorRegistration extends Identity {
 export interface RegisteredIndependentRuntimeComparator {
   readonly registration: IndependentRuntimeComparatorRegistration;
   readonly registrationDigest: string;
-  readonly agent: LoopbackAgent;
+  readonly agent: EvalAgent;
 }
 
 export function independentComparatorDigest(registration: IndependentRuntimeComparatorRegistration): string {
@@ -40,7 +40,7 @@ export function resolveIndependentRuntimeComparator(
   subjectTools: readonly string[],
   baselineTools: readonly string[],
   registered?: RegisteredIndependentRuntimeComparator,
-): LoopbackAgent | null {
+): EvalAgent | null {
   if (!registered || !exactTools(subjectTools, baselineTools)) return null;
   const { registration, registrationDigest, agent } = registered;
   if (identityFields.some(field => registration[field] !== expected[field]) ||

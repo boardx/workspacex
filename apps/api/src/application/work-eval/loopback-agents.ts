@@ -14,7 +14,7 @@ import {s086RuntimeSubject} from './s086-runtime-subject';
 import { z } from "zod";
 import { S003InputSchema, S003OutputSchema } from "./s003-contract";
 export { S003InputSchema } from "./s003-contract";
-import type { FixtureDocument, FixtureToolbox } from "./fixture-tools";
+import type { FixtureDocument, FixtureToolbox, MergedFixture } from "./fixture-tools";
 
 export interface LoopbackCaseInput {
   question: string;
@@ -35,6 +35,16 @@ export interface LoopbackAgent {
   readonly outputSchema?: z.ZodType<unknown>;
   run(input: LoopbackCaseInput, tools: FixtureToolbox): Promise<Record<string, unknown>>;
 }
+
+/** A trusted host owns synthetic fixture provisioning and reads the persisted tool journal. */
+export interface TracedEvalAgent extends Pick<LoopbackAgent, "policyVersion" | "inputSchema" | "outputSchema"> {
+  runTraced(input: LoopbackCaseInput, fixture: MergedFixture, allowedTools: readonly string[]): Promise<{
+    output: Record<string, unknown>;
+    attemptedTools: readonly string[];
+  }>;
+}
+
+export type EvalAgent = LoopbackAgent | TracedEvalAgent;
 
 type Hit = {
   hitId: string;
