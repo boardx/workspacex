@@ -30,6 +30,15 @@ describe("configured workshop graphs", () => {
         message,proposal:{fieldId:field.id,value}})).toMatchObject({approveInterviewQuestions:true,answers:[{fieldId:field.id,value}]});
     }
   });
+  it("returns the approved outline for editing while evidence is awaiting review", () => {
+    const value = "1、哪类书借得多？\n2、现有座位哪里不够用？";
+    const field = AIDT_GUIDE_FIELDS[2].find(item => item.id === "interviewQuestions")!;
+    const context = { stageId: 2 as const, fields: [field], currentField: null,
+      confirmed: { participant: "管理员", goal: "座位管理", interviewQuestions: value },
+      proposal: null, waitingFor: "请核对材料", message: "回到访谈提纲" };
+    expect(explicitInterviewTurn(context)).toMatchObject({ answers: [{ fieldId: field.id, value }] });
+    expect(explicitInterviewTurn({ ...context, message: "加几个扩展问题" })).toBeUndefined();
+  });
   it("keeps the group's version of a problem until its original is changed", () => {
     const draft = { ...emptyGuideDraft(), fields: { initial: "原问题", rewrittenTheme: "小组修订的问题", problemDirectionId: "selected" } };
     expect(applyGuideField(1, draft, undefined, "initial", "原问题", {}).fields).toMatchObject({ rewrittenTheme: "小组修订的问题", problemDirectionId: "selected" });

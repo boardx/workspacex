@@ -60,6 +60,11 @@ describe("访谈输入框的材料操作", () => {
     expect(readAidtInterviewTranscript(host.saved.fields, id)?.locator).toBe("");
     await host.send("我现在要做什么");
     expect(readAidtInterviewTranscript(host.saved.fields, id)?.locator).toBe("");
+    const beforeOutlineEdit = JSON.stringify(host.saved);
+    expect(await host.send("回到访谈提纲")).toBe(false);
+    expect(await host.send("加几个扩展问题")).toBe(false);
+    expect(await host.send("你帮我推理几个问题")).toBe(false);
+    expect(JSON.stringify(host.saved)).toBe(beforeOutlineEdit);
     await host.send("第 3 段");
     await host.send("我现在要做什么");
     expect(readAidtInterviewTranscript(host.saved.fields, id)?.text).toBe("");

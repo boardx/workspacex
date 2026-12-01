@@ -74,6 +74,10 @@ export function explicitInterviewTurn(context: GuideDialogueContext): GuideDialo
   if (context.proposal?.fieldId === fieldId && simpleAssent.test(value)) {
     return { intent: "clarify", answers: [], reply: reviewInterviewQuestions(context.proposal.value, context.observation) };
   }
+  if (/^(?:请)?(?:回退|回到|返回)(?:到)?(?:上一步|访谈提纲|提纲|拟题)(?:阶段)?[。！!]?$/u.test(value)) {
+    const questions = context.proposal?.value || context.confirmed.interviewQuestions;
+    if (questions) return { intent: "correct", answers: [{ fieldId, value: questions }], reply: reviewInterviewQuestions(questions, context.observation) };
+  }
   if (context.currentField?.id === fieldId && !context.proposal && confirms) {
     const questions = context.suggestedValue || suggestInterviewQuestions(context.confirmed.goal!, context.observation);
     return { intent: "answer", answers: [{ fieldId, value: questions }], reply: "请先核对清单。" };

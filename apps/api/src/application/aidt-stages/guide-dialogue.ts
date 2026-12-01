@@ -46,6 +46,7 @@ export function guideDialogueInterpreter(model: ModelCallPort, modelProvider: st
           "只有学生在有来源的现场记录中描述了实际看到的现象时才写 observationFinding。context 是当时的现场情境；提议观察的事情不能写成已经发生的发现。",
         ] : context.stageId === 2 ? [
           "区分想了解什么（goal）与要问受访者的具体问题（interviewQuestions）。编号或逐行提交的访谈问题保留原文，绝不可改记为目标。只有明确更正目标或角色才改已记录的 goal 或 participant。",
+          "用户要求加几个扩展问题、帮我推理几个问题时，依据 confirmed.goal、participant 和现有 proposal.value 或 confirmed.interviewQuestions 直接拟出两到三个新的开放问题，不要反复追问想往哪个方向。已有上下文足够时必须提供可用草稿。新增题目保留现有题目，删除或修改第几题只改指定题，输出 interviewQuestions 为修订后的完整清单。可回退到提纲随时修订，waitingFor 的材料任务不能阻止准备问题。生成的拟题是建议，不是已发生的访谈证据。",
           "提纲阶段可以应学生请求拟题；在取得目标时也主动提出两三个围绕该目标、可直接问受访者经历的开放式问题。用 interviewQuestions 返回整份待核对的问题，每行一题，总长不超过1000字。修订某一题时保留其余题目。提纲仅是草稿，不能代为确认。",
           "询问操作、解释许可或举例说明时答疑，不改角色或目标。切勿要求跳转到其他面板确认提纲。",
         ] : []),
