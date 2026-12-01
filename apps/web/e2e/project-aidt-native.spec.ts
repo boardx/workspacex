@@ -680,9 +680,8 @@ test("AIDT first step starts in native Chat and hands a confirmed issue and refl
   await runInChat(problemDiscussion);
   await expect(output).toContainText(confirmed, { timeout: 30_000 });
   await expect(output).toContainText("两位同学看菜单后离开");
-  // Read-only output may expose its one exact print action, never an editor.
-  await expect(output.getByRole("button", { name: "打印", exact: true }).and(output.locator('button[type="button"]'))).toHaveCount(1);
-  await expect(output.locator('button,[role="button"]')).toHaveCount(1);
+  await expect(output.getByRole("button", { name: "打印", exact: true })).toHaveCount(0);
+  await expect(output.getByRole("heading", { name: "问题方向卡" })).toHaveCount(0);
   await expect(output.locator('input,textarea,select,[contenteditable]:not([contenteditable="false"])')).toHaveCount(0);
   await page.reload();
   await expect(output).toContainText(confirmed);
@@ -692,6 +691,8 @@ test("AIDT first step starts in native Chat and hands a confirmed issue and refl
   await expect(output).toContainText(confirmed);
   const confirmation = page.getByTestId("aidt-round-completion").getByRole("button", { name: "确认本轮成果并保存" });
   await confirmation.click();
+  await expect(output.getByRole("heading", { name: "问题方向卡" })).toBeVisible();
+  await expect(output.getByRole("button", { name: "打印", exact: true })).toBeVisible();
   const next = page.getByRole("link", { name: "继续第2步" });
   await expect(next).toBeVisible();
   await expect.poll(() => intake(1, problemId)).toMatchObject({ status: 200, data: { phase: "confirmed", nextField: null } });

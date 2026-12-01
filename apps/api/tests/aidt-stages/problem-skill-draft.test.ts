@@ -155,10 +155,12 @@ it("projects individually submitted problem card fields from the student's turn 
   const draft = { ...base, fields: { "problemDraft:p": "{}" } };
   expect(projectProblemSkillDraft(draft, "p", turn("目标用户：", "请填写用户。"))).toBeNull();
   expect(projectProblemSkillDraft(draft, "p", turn("目标用户：示例用户\n（演示资料）", "请描述场景。"))).toBeNull();
-  const people = projectProblemSkillDraft(draft, "p", turn("目标用户：夜班护士", "原始命题：夜班护士", "people"))!;
+  const people = projectProblemSkillDraft(draft, "p", turn("目标用户：夜班护士\n包括实习护士", "原始命题：夜班护士", "people"))!;
   const scene = projectProblemSkillDraft(people, "p", turn("具体场景：早晨换班时", "遇到了什么问题？", "scene"))!;
-  const problem = projectProblemSkillDraft(scene, "p", turn("遇到的问题：不同病区的交班时间重叠", "请核对。", "problem"))!;
-  expect(JSON.parse(problem.fields["problemDraft:p"]!)).toEqual({
-    people: "夜班护士", scene: "早晨换班时", initial: "不同病区的交班时间重叠", draftTurnId: "problem",
+  const problem = projectProblemSkillDraft(scene, "p", turn("遇到的问题：不同病区的交班时间重叠", "原始命题：交班时间重叠", "problem"))!;
+  const reason = projectProblemSkillDraft(problem, "p", turn("选题理由：延误交接", "请继续。", "reason"))!;
+  const source = projectProblemSkillDraft(reason, "p", turn("问题来源：交接现场观察", "请继续。", "source"))!;
+  expect(JSON.parse(source.fields["problemDraft:p"]!)).toEqual({
+    people: "夜班护士\n包括实习护士", scene: "早晨换班时", initial: "不同病区的交班时间重叠", whyWorthStudying: "延误交接", sourceDetails: "交接现场观察", draftTurnId: "source",
   });
 });

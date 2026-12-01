@@ -72,6 +72,8 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
     intakeTurns.set(aidtEntityThreadId(actor, 1, entityId, "stage"), turns);
     const cursor = () => service.intake(actor, { entityId, stageId: 1 });
     expect(await cursor()).toEqual({ revision: 1, phase: "collecting", nextField: { id: "people", label: "目标用户" } });
+    turns.push({ body: "目标用户：" + "字".repeat(651) });
+    expect((await cursor()).nextField?.id).toBe("people");
     turns.push({ body: "目标用户是果农\n具体场景：采摘之后" });
     expect((await cursor()).nextField?.id).toBe("scene");
     turns.push({ body: "目标用户是果农" });

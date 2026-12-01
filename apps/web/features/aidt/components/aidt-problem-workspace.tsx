@@ -32,8 +32,8 @@ export function AidtProblemWorkspace({ draft, revision, confirmed, projectId }: 
     ["为什么值得研究", fields.whyWorthStudying], ["仍需了解什么", fields.sourceUncertainty],
   ];
   const populated = Boolean(theme || rows.length || directions.length || cardFields.some(([, value]) => value?.trim()));
-  const printable = populated && revision && revision > 0 && projectId && session?.userId
-    ? ["# 问题方向卡", `${confirmed ? "方向已确认" : "已保存草稿"} · V${revision}`, "", ...formatAidtProblemReflectionMarkdown(draft)].join("\n") : "";
+  const printable = confirmed && populated && revision && revision > 0 && projectId && session?.userId
+    ? ["# 问题方向卡", `方向已确认 · V${revision}`, "", ...formatAidtProblemReflectionMarkdown(draft)].join("\n") : "";
   const scope = JSON.stringify([session?.currentOrgId, session?.userId, projectId, revision, printable]);
   const current = React.useRef(scope); current.current = scope;
   const mounted = React.useRef(true);
@@ -43,7 +43,7 @@ export function AidtProblemWorkspace({ draft, revision, confirmed, projectId }: 
       {printable && <Button type="button" size="sm" variant="ghost" onClick={() => { void previewAidtText(printable, `问题方向卡 · V${revision}`, { isCurrent: () => mounted.current && current.current === scope, defaultPaper: "A4" }); }}><Printer aria-hidden className="mr-1 size-3.5" />打印</Button>}
     </div>
     {populated ? <>
-      <article className="[container-type:inline-size] space-y-4 rounded-container border border-border bg-card p-4 shadow-sm">
+      {confirmed ? <article className="[container-type:inline-size] space-y-4 rounded-container border border-border bg-card p-4 shadow-sm">
         <header className="flex flex-wrap items-center gap-4 border-b-2 border-primary pb-3">
           <WorkspaceXWordmark className="h-5 w-auto" />
           <div><h3 className="font-serif text-20 font-semibold">问题方向卡</h3><p className="text-12 text-muted-foreground">Problem Direction</p></div>
@@ -57,9 +57,15 @@ export function AidtProblemWorkspace({ draft, revision, confirmed, projectId }: 
         </dl>
         <footer className="flex justify-between gap-3 text-12 text-muted-foreground">
           <span>WorkspaceX · AIDT · 1-1</span>
-          <span>{confirmed ? "方向已确认" : "草稿"}{revision && ` · V${revision}`}</span>
+          <span>方向已确认{revision && ` · V${revision}`}</span>
         </footer>
-      </article>
+      </article> : <div className="space-y-3">
+        <p className="font-semibold">待确认草稿{revision && ` · V${revision}`}</p>
+        {theme && theme !== original && <p className="whitespace-pre-wrap break-words">{theme}</p>}
+        <dl className="space-y-2">{cardFields.filter(([, value]) => value?.trim()).map(([label, value]) => <div key={label}>
+          <dt className="text-12 text-muted-foreground">{label}</dt><dd className="whitespace-pre-wrap break-words text-14">{value}</dd>
+        </div>)}</dl>
+      </div>}
       {selected && <p className="text-13">本轮方向 · {selected.title}</p>}
       {rows.length > 0 && <details className="text-13">
         <summary className="cursor-pointer font-medium">选题反思</summary>

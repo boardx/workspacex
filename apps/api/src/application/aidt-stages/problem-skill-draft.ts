@@ -261,13 +261,16 @@ export function projectProblemSkillDraft(draft: Draft, entityId: string, turn: {
     if ((existing && !isAidtProblemControlText(existing)) ||
         (!initialAttribution.includes(output.initial) && turn.verifiedInitial !== output.initial)) delete output.initial;
   }
-  if (!output.initial && (!previous.initial?.trim() || isAidtProblemControlText(previous.initial.trim()))) {
+  const needsInitial = !previous.initial?.trim() || isAidtProblemControlText(previous.initial.trim());
+  if (input.initial && needsInitial) output.initial = input.initial;
+  if (!output.initial && needsInitial) {
     const initial = studentProblemStatement(initialAttribution) ?? input.initial;
     if (initial && !isAidtProblemControlText(initial)) output.initial = initial;
-    else if (!input.people && !input.scene) return null;
+    else if (!Object.keys(input).length) return null;
   }
   if (input.people) output.people = input.people;
   if (input.scene) output.scene = input.scene;
+  if (input.whyWorthStudying) output.whyWorthStudying = input.whyWorthStudying;
   const {directionsText,selectedText,...patch}=output;
   const selectedByStudent = /^(?:本组选择的研究方向|本轮选定方向)[：:]([^\r\n]+)$/mu.exec(student)?.[1]?.trim() || studentShortSelection(student);
   const statedSelection = selectedByStudent && !studentDefersDecision(selectedByStudent) && !/^(?:暂无|未定|待定|还没定|没想好)[。.]?$/u.test(selectedByStudent) ? selectedByStudent : undefined;
@@ -298,6 +301,7 @@ export function projectProblemSkillDraft(draft: Draft, entityId: string, turn: {
     if (statedSourceDetails) patch.sourceDetails = statedSourceDetails;
     else if (naturalSource?.value) patch.sourceDetails = naturalSource.value;
     else if (naturalGuess) patch.sourceDetails = naturalGuess;
+    else if (input.sourceDetails && !statedSourceType) patch.sourceDetails = input.sourceDetails;
     else delete patch.sourceDetails;
   }
   type Direction = { id:string; title:string; source:string };

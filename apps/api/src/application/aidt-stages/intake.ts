@@ -41,7 +41,8 @@ const fieldLabels = {
   scamperIdea: ["改造点子", "SCAMPER 变体"],
 } satisfies Record<AidtIntakeFieldId, [string, ...string[]]>;
 
-const problemFields: readonly AidtIntakeFieldId[] = ["people", "scene", "initial", "whyWorthStudying", "sourceDetails"];
+const problemFields = ["people", "scene", "initial", "whyWorthStudying", "sourceDetails"] as const;
+type ProblemInput = Partial<Record<(typeof problemFields)[number], string>>;
 const interviewFields: readonly AidtIntakeFieldId[] = ["participant", "goal", "original"];
 const findingFields: readonly AidtIntakeFieldId[] = ["quote", "context"];
 const surpriseFields: readonly AidtIntakeFieldId[] = ["priorBelief", "observation"];
@@ -65,12 +66,19 @@ export function readAidtIntakeFieldLine(line: string, field: AidtIntakeFieldId, 
 }
 
 /** A single labeled student answer may populate the direction card before the Skill has a full draft. */
-export function readAidtProblemInput(body: string): Partial<Record<"people" | "scene" | "initial", string>> {
-  const line = body.trim();
-  if (line.includes("\n")) return {};
-  for (const field of ["people", "scene", "initial"] as const) {
-    const value = readAidtIntakeFieldLine(line, field, false)?.trim();
-    if (value && value.length <= 650 && hasValue(value)) return { [field]: value };
+export function readAidtProblemInput(body: string): ProblemInput {
+  const [first, ...rest] = body.trim().split(/\r?\n/u);
+  if (!first || body.trimEnd().endsWith(AIDT_DEMO_TURN_MARKER)) return {};
+  for (const field of problemFields) {
+    const firstValue = readAidtIntakeFieldLine(first, field);
+    if (firstValue === undefined) continue;
+    const parts = [firstValue];
+    for (const line of rest) {
+      if (problemFields.some(key => readAidtIntakeFieldLine(line, key) !== undefined)) break;
+      parts.push(line);
+    }
+    const value = parts.join("\n").trim();
+    return value.length <= 650 && hasValue(value) ? { [field]: value } : {};
   }
   return {};
 }
@@ -87,6 +95,7 @@ export function isAidtInterviewBackgroundOnly(text: string): boolean {
 }
 
 function suppliesField(body: string, field: AidtIntakeFieldId): boolean {
+  if (problemFields.some(key => key === field)) return Object.hasOwn(readAidtProblemInput(body), field);
   if ((field === "sketchIdea" || field === "scamperIdea") && isAidtCandidateRequest(body, "ideation")) return false;
   return body.split(/\r?\n/u).some(line => hasValue(readAidtIntakeFieldLine(line, field)));
 }
