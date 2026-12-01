@@ -1,4 +1,4 @@
-import { readAidtProblemInput } from "./intake";
+import { hasValue, problemFields, readAidtIntakeFieldLine, type ProblemInput } from "./intake-fields";
 import { createHash } from "node:crypto";
 import { isAidtCandidateRequest } from "@repo/contracts/aidt-candidate-request";
 import { AIDT_DEMO_TURN_MARKER, isAidtGreetingText, isAidtProblemControlText, type SharedStageValue } from "@repo/contracts/aidt-stages";
@@ -193,7 +193,7 @@ function naturalStudentDeclaration(prose: string, kind: "source" | "rewrite", ha
     // A source description can be supplied independently in a later turn.
     const sourceType = kind === "source" ? /^(?:问题来源|来源类型)[：:]\s*(亲自观察|听到抱怨|我们的猜测|猜测)[。.]?$/u.exec(line) : null;
     const sourceExplanation = sourceType ? /^(?:来源描述|来源说明)[：:]\s*(\S.*)$/u.exec(lines[index + 1]?.trim() ?? "") : null;
-    const standaloneDescription = kind === "source" ? /^来源描述[：:]\s*(\S.*)$/u.exec(line) : null;
+    const standaloneDescription = kind === "source" && !sourceType ? /^(?:来源描述|问题来源|信息来源)[：:]\s*(\S.*)$/u.exec(line) : null;
     const match = sourceType && sourceExplanation ? [line, sourceType[1], sourceExplanation[1]]
       : standaloneDescription ? [line, undefined, standaloneDescription[1]]
       : kind === "source" ? /^(?:(?:我们|本组|我)(?:的)?)?(?:选题|问题)?来源(?:是|为|来自)\s*(亲自观察|听到抱怨|我们的猜测|猜测)(?:[：:]\s*(\S.*)|[。.]?)$/u.exec(line)
@@ -243,6 +243,26 @@ function naturalStudentDeclaration(prose: string, kind: "source" | "rewrite", ha
 
 const withoutFinalPeriod = (value: string | undefined) => value?.trim().replace(/[。.]$/u, "");
 
+/** A single labeled student answer may populate the direction card before the Skill has a full draft. */
+export function readAidtProblemInput(body: string): ProblemInput {
+  const [first, ...rest] = studentProblemAttributionText(body).trim().split(/\r?\n/u);
+  if (!first || body.trimEnd().endsWith(AIDT_DEMO_TURN_MARKER)) return {};
+  for (const field of problemFields) {
+    const firstValue = readAidtIntakeFieldLine(first, field);
+    if (firstValue === undefined) continue;
+    const parts = [firstValue];
+    for (const line of rest) {
+      if (declaresComparisonQuote(line) || problemFields.some(key => readAidtIntakeFieldLine(line, key) !== undefined)) break;
+      parts.push(line);
+    }
+    const value = field === "sourceDetails"
+      ? naturalStudentDeclaration(body, "source")?.value ?? ""
+      : parts.join("\n").trim();
+    return value.length <= 650 && hasValue(value) ? { [field]: value } : {};
+  }
+  return {};
+}
+
 export function projectProblemSkillDraft(draft: Draft, entityId: string, turn: { user:string; assistant:string; messageId:string; verifiedInitial?: string }): Draft | null {
   if (turn.user.trimEnd().endsWith(AIDT_DEMO_TURN_MARKER) || isAidtCandidateRequest(turn.user, "problem") || isAidtGreetingText(turn.user.trim())) return null;
   const key = "problemDraft:" + entityId;
@@ -252,7 +272,7 @@ export function projectProblemSkillDraft(draft: Draft, entityId: string, turn: {
     || previous.draftTurnId === turn.messageId) return null;
   const student = studentRevisionText(turn.user);
   const initialAttribution = studentProblemAttributionText(turn.user);
-  const input = readAidtProblemInput(initialAttribution);
+  const input = readAidtProblemInput(turn.user);
   // A participant supplying the audience or setting has not yet proposed a research question.
   const output = input.people || input.scene ? {} : problemSkillFields(turn.assistant);
   if (output.initial) {
@@ -301,7 +321,6 @@ export function projectProblemSkillDraft(draft: Draft, entityId: string, turn: {
     if (statedSourceDetails) patch.sourceDetails = statedSourceDetails;
     else if (naturalSource?.value) patch.sourceDetails = naturalSource.value;
     else if (naturalGuess) patch.sourceDetails = naturalGuess;
-    else if (input.sourceDetails && !statedSourceType) patch.sourceDetails = input.sourceDetails;
     else delete patch.sourceDetails;
   }
   type Direction = { id:string; title:string; source:string };

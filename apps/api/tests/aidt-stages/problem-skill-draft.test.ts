@@ -164,3 +164,10 @@ it("projects individually submitted problem card fields from the student's turn 
     people: "夜班护士\n包括实习护士", scene: "早晨换班时", initial: "不同病区的交班时间重叠", whyWorthStudying: "延误交接", sourceDetails: "交接现场观察", draftTurnId: "source",
   });
 });
+
+it.each(["问题来源：亲自观察", "来源描述：换班记录重复。\n我们撤回刚才的来源判断。"])("keeps the saved source description for %s", user => {
+  const fields = { initial: "如何改善交班？", sourceDetails: "之前的访谈", problemSources: '["complaint"]' };
+  const draft = { ...base, fields: { "problemDraft:p": JSON.stringify(fields) } };
+  const updated = projectProblemSkillDraft(draft, "p", turn(user, "请继续。")) ?? draft;
+  expect(JSON.parse(updated.fields["problemDraft:p"]!).sourceDetails).toBe(fields.sourceDetails);
+});
