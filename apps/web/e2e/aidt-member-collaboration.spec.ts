@@ -167,7 +167,7 @@ test("shared AIDT legacy aggregate stages: two members persist revisions, stale 
     const existing = await seedPriorWorkshopStages(page, reportProjectId, 6, { orgId: FULLSTACK_E2E.collaborationOrgId, userId: FULLSTACK_E2E.collaborationLeadUserId });
     const stage6Input = { projectId: reportProjectId, stageId: 6, operationId: randomUUID(), expectedRevision: 1,
       content: existing!.content, sourceStageRevisions: existing!.sourceStageRevisions };
-    const summaryReport = { markdown: "# 小组研究档案草稿\n尚未开展真实测试；不能宣称原型已获认可。", sourceStageRevisions: [{ stageId: 1, revision: 1 }, { stageId: 6, revision: 1 }] };
+    const summaryReport = { markdown: "# 小组研究档案草稿\n尚未开展真实测试；不能宣称原型已获认可。", sourceStageRevisions: Array.from({ length: 6 }, (_, i) => ({ stageId: i + 1, revision: 1 })) };
     const reportSaved = await request(page, stage6Path, "PUT", { ...stage6Input, operationId: randomUUID(), expectedRevision: 1, content: { ...stage6Input.content, summaryReport } });
     expect(reportSaved.status, JSON.stringify(reportSaved.data)).toBe(200);
     expect(stages.operations.save.out.parse(reportSaved.data).stage.content.summaryReport).toEqual(summaryReport);
@@ -175,7 +175,8 @@ test("shared AIDT legacy aggregate stages: two members persist revisions, stale 
     const wrongReportStage = await request(page, `/projects/${reportProjectId}/aidt/stages/2`, "PUT", { ...stage6Input, stageId: 2, operationId: randomUUID(), expectedRevision: 1, content: { ...stage6Input.content, summaryReport } });
     expect(wrongReportStage.status).toBe(422);
     const missingReportSource = await request(page, stage6Path, "PUT", { ...stage6Input, operationId: randomUUID(), expectedRevision: 2, content: { ...stage6Input.content, summaryReport: { ...summaryReport, sourceStageRevisions: [{ stageId: 3, revision: 123 }] } } });
-    expect(missingReportSource.status).toBe(422);
+    expect(missingReportSource.status).toBe(409);
+    expect(missingReportSource.data.reasonCode).toBe("AIDT_STAGE_SOURCE_STALE");
     await page.goto(`/aidt/${reportProjectId}?step=6&tool=outcome&history=1`);
     const stage6Reflection = "阶段六未保存反思：新版仍需真实测试。";
     await page.getByRole("textbox", { name: "反思与解释", exact: true }).fill(stage6Reflection);

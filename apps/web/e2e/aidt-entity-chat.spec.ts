@@ -73,7 +73,7 @@ test("ten interviews bind to ten native conversations and reopening never copies
     const response = await fetch("/__fullstack_api/projects/" + path.split("/").pop() + "/aidt/stages/2", {
       method: "PUT",
       headers: { "content-type": "application/json", authorization: "Bearer " + localStorage.getItem("wsx.sessionToken") },
-      body: JSON.stringify({ operationId, expectedRevision: 0, sourceStageRevisions: [],
+      body: JSON.stringify({ operationId, expectedRevision: 0, sourceStageRevisions: [{ stageId: 1, revision: 1 }],
         content: { schemaVersion: 1, draft: { fields, ideas: [], selectedIdeaId: "" } } }),
     });
     return response.status;
@@ -157,7 +157,7 @@ test("ten interviews bind to ten native conversations and reopening never copies
     const original = JSON.parse(head.stage.content.draft.fields["interviewRecord:" + firstId]);
     const nextFields = { ...head.stage.content.draft.fields, ["interviewRecord:" + firstId]: JSON.stringify({ ...original, code: "U01 最新标题", original: "你怎样选新品？", adopted: "上次看了什么？" }) };
     const next = await fetch(endpoint + "2", { method: "PUT", headers, body: JSON.stringify({
-      operationId: ids[0], expectedRevision: head.stage.revision, sourceStageRevisions: [],
+      operationId: ids[0], expectedRevision: head.stage.revision, sourceStageRevisions: head.stage.sourceStageRevisions,
       content: { schemaVersion: 1, draft: { fields: nextFields, ideas: [], selectedIdeaId: "" } },
     }) });
     return next.status;
@@ -257,7 +257,7 @@ test.describe("recording evidence in the interview Chat", () => {
         consent: { notes: true, photos: false, audio: true, capture: true, asr: false, observedAt: new Date().toISOString() } })]));
     const endpoint = projectStages + "/2";
     expect((await page.request.put(endpoint, { headers, data: { operationId: randomUUID(), expectedRevision: 0,
-      sourceStageRevisions: [], content: { schemaVersion: 1, draft: { fields, selectedIdeaId: "", ideas: [] } } } })).ok()).toBe(true);
+      sourceStageRevisions: [{ stageId: 1, revision: 1 }], content: { schemaVersion: 1, draft: { fields, selectedIdeaId: "", ideas: [] } } } })).ok()).toBe(true);
     const url = path + "?step=2&entity=" + first + "&tool=outcome";
     await openInterview(page, url);
     await confirmBrowserGuideFields(page, [["访谈对象", "食堂饮品窗口的学生"], ["访谈目标", "了解选择"]]);
@@ -994,7 +994,7 @@ test("directory creation saves named problems, findings, ideas and native Design
     if (kind === "意外发现" || kind === "点子" || kind === "原型") await newProjectForStep(step);
     const directory = pathname + "?step=" + step;
     await page.goto(directory);
-    if (kind === "点子") await page.getByRole("button", { name: "新建点子", exact: true }).click();
+    if (kind === "点子") await page.getByRole("region", { name: "点子列表", exact: true }).getByRole("button", { name: "新建卡片" }).click();
     else if (kind === "头脑风暴") await page.getByRole("region", { name: "头脑风暴", exact: true }).getByTestId("aidt-new-entity-card").click();
     else await page.getByTestId("aidt-new-entity-card").click();
     if (step === 3) await page.getByRole("button", { name: "新建" + kind, exact: true }).click();
@@ -1064,7 +1064,9 @@ test("directory creation saves named problems, findings, ideas and native Design
       await expect(prototype.getByRole("textbox", { name: "可编辑文字设计" })).toBeVisible();
       await messages.hover({ position: { x: 20, y: 30 } });
       await page.mouse.wheel(0, 1800);
-      await expect(prototype.getByRole("button", { name: "确认本原型", exact: true })).toBeInViewport();
+      const confirmation = prototype.getByRole("region", { name: "原型确认进度" });
+      await expect(confirmation.getByRole("status")).toBeInViewport();
+      await expect(confirmation).toContainText("文字设计 · 待保存并确认");
       await expect(composer(page)).toBeInViewport();
       await page.setViewportSize(viewport);
       const response = await page.request.get("/__fullstack_api/projects/" + projectId + "/aidt/stages/5", { headers });
