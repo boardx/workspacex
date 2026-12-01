@@ -353,6 +353,8 @@ test("AIDT native entity entry and explicit history tools: durable Chat, mobile,
   expect(messagesAfterCheckpoint.data.messages).toHaveLength(messagesBeforeCheckpoint.data.messages.length);
   await page.screenshot({ path: test.info().outputPath("aidt-personal-checkpoint-receipt.png"), fullPage: true });
   await page.reload();
+  await expect(page.getByTestId("aidt-card-artifacts")).toHaveCount(0);
+  await page.getByRole("link", { name: "返回对话", exact: true }).click();
   await expect(page.getByTestId("copilotkit-v2-input")).toBeVisible();
   await openOutcome(page);
   await expect(page.getByTestId("aidt-stage-output").getByRole("textbox")).toHaveCount(0);
