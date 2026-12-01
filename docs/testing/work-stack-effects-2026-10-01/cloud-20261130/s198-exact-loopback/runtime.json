@@ -1,0 +1,188 @@
+{
+  "id": "tr_fb970222-6cf4-4146-a7d1-5cb90489199e",
+  "staleId": "tr_bbd37f63-194b-44b5-bc78-0682981591c2",
+  "versionId": "skill-version-04ccac61-05f6-45b8-9a19-9ab6427ceb0c",
+  "versionDigest": "sha256:17b16ec20ca5cca0bbfd2c08f0316f6fa7323c94d9760abdc9b76f21660caa67",
+  "suiteEvidence": {
+    "enteredQualificationDirectory": false,
+    "scope": "Exact canonical loopback suite through HTTP/PG. Logical source coordinates normalized only after verifying the persisted authorized live source.",
+    "runtimeRows": [
+      {
+        "caseId": "ExplicitAlignment",
+        "trialId": "tr_698c9f7d-4d9e-4b96-a357-6a4819bb1c0a",
+        "status": "succeeded",
+        "source": {
+          "artifactId": "a766df38-a262-4dee-b843-9a55a00e9933",
+          "versionId": "3214071b-490a-4b03-989f-bd4caea6a6d6",
+          "sha256": "660c9e970b756b66442be69b320c00bbbae846632ff9b4272d8484a83def6382"
+        },
+        "fixtureSource": {
+          "artifactId": "synthetic-okr",
+          "versionId": "synthetic-okr-v1",
+          "sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+        },
+        "artifactSha256": "b45cfa55ecccf38710c6d9066169bfa9aba07032da990b70b74b8766a59165e4",
+        "failureStderr": null
+      },
+      {
+        "caseId": "RejectSameLevel",
+        "trialId": "tr_501c19c5-2563-4920-b09a-2614adf56c79",
+        "status": "failed",
+        "source": {
+          "artifactId": "d61a5ea2-b6f9-492f-bda9-09c49f66bbd5",
+          "versionId": "e2b1a0cb-4ef9-46db-ad04-28ef54ef151a",
+          "sha256": "b829156cde7111dfc6a988a2d38134ef7d1134c108376e9d116c3b0f3c7fa36d"
+        },
+        "fixtureSource": {
+          "artifactId": "synthetic-okr",
+          "versionId": "synthetic-okr-v1",
+          "sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+        },
+        "artifactSha256": null,
+        "failureStderr": "S198_METHOD_REFUSAL: OKR_ALIGNS_TO_LOWER_LEVEL"
+      },
+      {
+        "caseId": "RejectBackwardsCycle",
+        "trialId": "tr_a0888d83-da6d-4400-a24d-cc7514f549b2",
+        "status": "failed",
+        "source": {
+          "artifactId": "57951941-a596-4b3d-b0e7-5b3393e3982c",
+          "versionId": "b47ea8eb-9e16-4155-a96b-003d1e3da04b",
+          "sha256": "3af870187b56ec04790939e89ef163bdd41c7bc85d1a6114e4154456dbd3ea13"
+        },
+        "fixtureSource": {
+          "artifactId": "synthetic-okr",
+          "versionId": "synthetic-okr-v1",
+          "sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+        },
+        "artifactSha256": null,
+        "failureStderr": "S198_METHOD_REFUSAL: OKR_CYCLE_MISMATCH"
+      }
+    ],
+    "report": {
+      "schemaVersion": 1,
+      "runId": "S198-20261201T014603-8a0329",
+      "stableId": "S198",
+      "subjectVersionDigest": "sha256:17b16ec20ca5cca0bbfd2c08f0316f6fa7323c94d9760abdc9b76f21660caa67",
+      "subjectVersionLabel": "skill@1.0.1|lb:s198-http-trial-runtime-1.0.1",
+      "fixturesDigest": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "suiteDigest": "sha256:483b18ea52fa29c14f07d5fd9e385e316080b4b369bb7473f9c0abd363b48e83",
+      "graderVersion": "s198-synthetic-cycle-1",
+      "lane": "loopback",
+      "partial": false,
+      "subject": {
+        "results": [
+          {
+            "caseId": "ExplicitAlignment",
+            "outcome": "pass",
+            "reason": null,
+            "durationMs": 113
+          },
+          {
+            "caseId": "RejectSameLevel",
+            "outcome": "pass",
+            "reason": null,
+            "durationMs": 91
+          },
+          {
+            "caseId": "RejectBackwardsCycle",
+            "outcome": "pass",
+            "reason": null,
+            "durationMs": 95
+          }
+        ],
+        "passed": 3,
+        "total": 3
+      },
+      "baseline": null,
+      "startedAt": "2026-12-01T01:46:03.334Z",
+      "finishedAt": "2026-12-01T01:46:03.635Z"
+    }
+  },
+  "methodDigest": "5df074ed9a08cf1c5b4172bb4e6578695d465f2b88b02bcb88357e2e92c97ecf",
+  "deniedSubmit": {
+    "memberWithoutProject": 404,
+    "wrongProject": 404,
+    "wrongDigest": 404,
+    "selfReported": 404
+  },
+  "source": {
+    "compatibility": "S198-project-okr-setup-v1",
+    "source": {
+      "versionId": "faa2183b-745c-485e-b054-5d42eb0f3d55",
+      "sha256": "bbaebc99516ec9c99970423d45d36a64a61876e2f52111ee6f5c7c21e86b40b0"
+    }
+  },
+  "draft": {
+    "ok": true,
+    "mode": "cycle-setup-check",
+    "scope": "synthetic-structure-check",
+    "cycle": {
+      "name": "Synthetic Q1",
+      "start": "2027-01-01",
+      "end": "2027-03-31"
+    },
+    "source": {
+      "artifactId": "38fb1f97-2035-41ef-8ed6-30dbfe9b0c6f",
+      "versionId": "faa2183b-745c-485e-b054-5d42eb0f3d55",
+      "sha256": "bbaebc99516ec9c99970423d45d36a64a61876e2f52111ee6f5c7c21e86b40b0"
+    },
+    "alignment": {
+      "orphans": [
+        "orphan"
+      ],
+      "edges": [
+        {
+          "from": "team",
+          "to": "company"
+        }
+      ],
+      "levelsCoverage": {
+        "company": 1,
+        "division": 0,
+        "team": 2
+      }
+    },
+    "krQuality": [
+      {
+        "krId": "output",
+        "flags": [
+          "no-baseline",
+          "output-type"
+        ]
+      }
+    ],
+    "coverage": {
+      "objectivesWithoutKr": [
+        "company",
+        "orphan"
+      ],
+      "krCountOutOfRange": [
+        "company",
+        "orphan",
+        "team"
+      ],
+      "krWithoutObjective": [],
+      "outputShare": 1,
+      "outputShareAboveThreshold": true
+    },
+    "definitionRequests": [
+      {
+        "krId": "output",
+        "need": "baseline"
+      }
+    ]
+  },
+  "persistedSha256": "a08468d3124943868ce5479581e0ccf3a6aae9222eef3c0245821f3a33b1ee6b",
+  "artifactReadback": "object-store-and-current-source-validation",
+  "readbackStatus": 200,
+  "deniedReadback": {
+    "otherMember": 404,
+    "otherOrg": 404,
+    "stalePriorSource": "unavailable"
+  },
+  "staleStatus": "failed",
+  "staleArtifacts": 0,
+  "sandboxCalls": 5,
+  "modelCalls": 0
+}

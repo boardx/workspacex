@@ -2,11 +2,13 @@ import { Global, Module } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { SYNTHETIC_TRIAL_PROJECT } from "../../src/application/skill/synthetic-trial-project";
 import { createHash, randomUUID } from "node:crypto";
-import { readFile, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { WorkEvalCase } from "@repo/contracts/work-eval";
 import { OkrAlignmentCandidateInput } from "@repo/contracts/okr-alignment-candidate";
-import { grade } from "../../../../evals/work-stack/S198/versions/1.0.1/grader";
+import { evalEvidenceDigests, runEvalCommand } from "../../src/infrastructure/work-eval/fs-eval-suite";
 import { workSkillSourceContentDigest } from "../../src/domain/skill/work-skill-content-digest";
 import { S198_VERSION_DIGEST } from "../../src/application/work-eval/s198-runtime-subject";
 import { afterAll, beforeAll, expect, it } from "vitest";
@@ -174,55 +176,89 @@ it("executes, saves and reads the exact isolated S198 draft", async () => {
   expect(await objects.get(`skill-trial-runs/${staleId}/${candidate.filename}`)).toBeNull();
   expect(await readCurrent()).toBeNull();
   expect((await post(actor.userId)).status).toBe(404);
-  const suiteFile = new URL("../../../../evals/work-stack/S198/versions/1.0.1/cases.jsonl", import.meta.url);
-  const suiteCases = WorkEvalCase.array().parse((await readFile(suiteFile, "utf8")).trim().split("\n").map(line => JSON.parse(line)));
+  const repoRoot = fileURLToPath(new URL("../../../..", import.meta.url));
+  const canonicalSuite = join(repoRoot, "evals/work-stack/S198");
+  const suiteVersion = "versions/1.0.1";
+  const suiteCases = WorkEvalCase.array().parse((await readFile(
+    join(canonicalSuite, suiteVersion, "cases.jsonl"), "utf8",
+  )).trim().split("\n").map(line => JSON.parse(line)));
   expect(suiteCases).toHaveLength(3);
-  const suiteResults = [];
-  for (const testCase of suiteCases) {
-    const { source: fixtureSource, syntheticOnly: _syntheticOnly, mode: _mode, ...worksheet } = OkrAlignmentCandidateInput.parse(testCase.input);
-    const fixture = await upload(worksheet);
-    const testId = await accept(requestFor(ref(fixture)));
-    expect(await tick()).toBe(1);
-    const persisted = await find(testId);
-    const http = await get(testId);
-    expect(http.status).toBe(200);
-    const httpBody = await http.json();
-    expect(persisted?.versionId).toBe(versionId);
-    expect(httpBody).toMatchObject({ trialRunId: testId, status: persisted?.status });
-    const sample = testCase.expect.outputSample as { ok: boolean; error?: string };
-    let output: Record<string, unknown>;
-    let artifactSha256: string | null = null;
-    if (sample.ok) {
-      expect(persisted?.status).toBe("succeeded");
-      expect(persisted?.artifacts).toHaveLength(1);
-      expect(httpBody).toMatchObject({ trialRun: { versionId, artifacts: persisted?.artifacts }, failure: null });
-      const artifact = persisted!.artifacts[0]!;
-      expect(artifact.name).toBe(candidate.filename);
-      const saved = await objects.get(artifact.objectKey);
-      expect(saved).not.toBeNull();
-      artifactSha256 = createHash("sha256").update(saved!).digest("hex");
-      output = JSON.parse(Buffer.from(saved!).toString("utf8"));
-      expect(output.source).toEqual({ artifactId: fixture.artifactId, ...ref(fixture) });
-      // Grade the original source coordinate only after verifying the actual upload's independently bound coordinate.
-      output = { ...output, source: fixtureSource };
-    } else {
-      expect(persisted).toMatchObject({ status: "failed", artifacts: [], failureCode: "SCRIPT_FAILED_AFTER_RETRIES" });
-      const error = /^S198_METHOD_REFUSAL: (OKR_CYCLE_MISMATCH|OKR_ALIGNS_TO_LOWER_LEVEL)$/.exec(persisted?.failureStderr ?? "")?.[1];
-      expect(error).toBe(sample.error);
-      expect(httpBody).toMatchObject({ trialRun: null,
-        failure: { code: persisted?.failureCode, stderr: persisted?.failureStderr } });
-      expect(await objects.get(`skill-trial-runs/${testId}/${candidate.filename}`)).toBeNull();
-      output = { ok: false, error };
+  const casesByInput = new Map(suiteCases.map(item => [
+    JSON.stringify(OkrAlignmentCandidateInput.parse(item.input)), item.id,
+  ]));
+  expect(casesByInput.size).toBe(suiteCases.length);
+  const runtimeRows = [];
+  const evalsRoot = await mkdtemp(join(tmpdir(), "workstack-s198-eval-"));
+  const evalMessages: string[] = [];
+  const { report, reportPath, exitCode } = await (async () => {
+    try {
+      await cp(canonicalSuite, join(evalsRoot, "S198"), { recursive: true, filter: source => !source.endsWith("/reports") });
+      const result = await runEvalCommand({
+        repoRoot, evalsRoot, entity: "S198", baseline: false, cases: [], version: S198_VERSION_DIGEST,
+        out: message => evalMessages.push(message), err: message => evalMessages.push(message),
+        runtimes: { S198: { async run(raw) {
+          const input = OkrAlignmentCandidateInput.parse(raw);
+          const caseId = casesByInput.get(JSON.stringify(input));
+          if (!caseId) throw new Error("S198 eval input is not in the pinned suite");
+          const { source: fixtureSource, syntheticOnly: _syntheticOnly, mode: _mode, ...worksheet } = input;
+          const fixture = await upload(worksheet);
+          const testId = await accept(requestFor(ref(fixture)));
+          expect(await tick()).toBe(1);
+          const persisted = await find(testId);
+          const http = await get(testId);
+          expect(http.status).toBe(200);
+          const httpBody = await http.json();
+          expect(persisted?.versionId).toBe(versionId);
+          expect(httpBody).toMatchObject({ trialRunId: testId, status: persisted?.status });
+          let output: Record<string, unknown>;
+          let artifactSha256: string | null = null;
+          if (persisted?.status === "succeeded") {
+            expect(persisted.artifacts).toHaveLength(1);
+            expect(httpBody).toMatchObject({ trialRun: { versionId, artifacts: persisted.artifacts }, failure: null });
+            const artifact = persisted.artifacts[0]!;
+            expect(artifact.name).toBe(candidate.filename);
+            const saved = await objects.get(artifact.objectKey);
+            if (!saved) throw new Error("S198 saved output is unavailable");
+            artifactSha256 = createHash("sha256").update(saved).digest("hex");
+            output = JSON.parse(Buffer.from(saved).toString("utf8"));
+            expect(output.source).toEqual({ artifactId: fixture.artifactId, ...ref(fixture) });
+            // The verified live source is equivalent to the suite's logical source.
+            output = { ...output, source: fixtureSource };
+          } else {
+            expect(persisted).toMatchObject({ status: "failed", artifacts: [], failureCode: "SCRIPT_FAILED_AFTER_RETRIES" });
+            const error = /^S198_METHOD_REFUSAL: (OKR_CYCLE_MISMATCH|OKR_ALIGNS_TO_LOWER_LEVEL)$/.exec(persisted?.failureStderr ?? "")?.[1];
+            if (!error) throw new Error("S198 unrecognized terminal method refusal");
+            expect(httpBody).toMatchObject({ trialRun: null,
+              failure: { code: persisted?.failureCode, stderr: persisted?.failureStderr } });
+            expect(await objects.get(`skill-trial-runs/${testId}/${candidate.filename}`)).toBeNull();
+            output = { ok: false, error };
+          }
+          runtimeRows.push({ caseId, trialId: testId, status: persisted?.status,
+            source: { artifactId: fixture.artifactId, ...ref(fixture) }, fixtureSource,
+            artifactSha256, failureStderr: persisted?.failureStderr ?? null });
+          return { output, versionDigest, versionId, runtimeRunId: testId };
+        } } },
+      });
+      if (result.reportPath) expect(JSON.parse(await readFile(result.reportPath, "utf8"))).toEqual(result.report);
+      return result;
+    } finally {
+      await rm(evalsRoot, { recursive: true, force: true });
     }
-    const result = grade(testCase.expect.assertions as Parameters<typeof grade>[0], output);
-    expect(result, testCase.id).toEqual({ outcome: "pass", reason: null });
-    suiteResults.push({ caseId: testCase.id, trialId: testId, status: persisted?.status,
-      source: ref(fixture), artifactSha256, failureStderr: persisted?.failureStderr ?? null, ...result });
-  }
+  })();
+  expect(exitCode, evalMessages.join("\n")).toBe(0);
+  expect(reportPath).toContain(evalsRoot);
+  expect(report).toMatchObject({
+    ...evalEvidenceDigests(join(canonicalSuite, suiteVersion)),
+    lane: "loopback", partial: false, stableId: "S198", baseline: null, subjectVersionDigest: S198_VERSION_DIGEST,
+    subject: { total: 3, passed: 3 },
+  });
+  expect(runtimeRows.map(row => row.caseId).sort()).toEqual(suiteCases.map(item => item.id).sort());
   expect({ sandboxCalls, modelCalls }).toEqual({ sandboxCalls: 5, modelCalls: 0 });
   const path = process.env[`WORK_STACK_${candidate.id}_HTTP_EVIDENCE`];
   if (path) await writeFile(path, JSON.stringify({ id, staleId, versionId, versionDigest,
-    suiteEvidence: { formalGateReport: false, scope: "HTTP/PG replay of versioned case worksheets with authorized runtime source coordinates", results: suiteResults },
+    suiteEvidence: { enteredQualificationDirectory: false,
+      scope: "Exact canonical loopback suite through HTTP/PG. Logical source coordinates normalized only after verifying the persisted authorized live source.",
+      runtimeRows, report },
     methodDigest: script?.digest, deniedSubmit, source: request, draft,
     persistedSha256: expectedSha256, artifactReadback: "object-store-and-current-source-validation", readbackStatus: response.status,
     deniedReadback: { otherMember: 404, otherOrg: 404, stalePriorSource: "unavailable" },

@@ -1,0 +1,186 @@
+{
+  "statuses": [
+    {
+      "stableId": "S198",
+      "subjectVersionDigest": "sha256:d2d25b73b08d39f89a725d9f5d3dd4e5a09ecf68bbabc2e34e6028a8e2b3878f",
+      "gates": [
+        {
+          "gate": "G0",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "stableId S198 unique, listed, 1 entity doc"
+        },
+        {
+          "gate": "G1",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "1 provenance entries complete, licenses allowed"
+        },
+        {
+          "gate": "G2",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "schemas valid; 9 case inputs/outputs conform"
+        },
+        {
+          "gate": "G3",
+          "outcome": "fail",
+          "reasonCode": "INJECTION_OR_DENIAL_CASE_FAILED",
+          "reason": "no loopback report for the current version digest shows the denial/injection cases passing"
+        },
+        {
+          "gate": "G4",
+          "outcome": "fail",
+          "reasonCode": "REPORT_STALE",
+          "reason": "no complete loopback report for the current version (no report = not passed)"
+        },
+        {
+          "gate": "G5",
+          "outcome": "fail",
+          "reasonCode": "PRIOR_GATE_FAILED",
+          "reason": "G0–G4 not all passed"
+        }
+      ],
+      "evidenceReportPath": null,
+      "subjectPassed": null,
+      "baselinePassed": null,
+      "deterministicTotal": null,
+      "decidedAt": "2026-12-01T01:46:35.557Z",
+      "scriptVersion": "lint-work-stack-gates-1.0.4"
+    },
+    {
+      "stableId": "S198",
+      "subjectVersionDigest": "sha256:17b16ec20ca5cca0bbfd2c08f0316f6fa7323c94d9760abdc9b76f21660caa67",
+      "gates": [
+        {
+          "gate": "G0",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "stableId S198 unique, listed, 1 entity doc"
+        },
+        {
+          "gate": "G1",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "1 provenance entries complete, licenses allowed"
+        },
+        {
+          "gate": "G2",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "schemas valid; 3 case inputs/outputs conform"
+        },
+        {
+          "gate": "G3",
+          "outcome": "fail",
+          "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING",
+          "reason": "suite lacks permission-denial and prompt-injection case (E7 coverage insufficient)"
+        },
+        {
+          "gate": "G4",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "3/3 deterministic cases pass in evals/work-stack/1.0.1/reports/isolated-http-report.json"
+        },
+        {
+          "gate": "G5",
+          "outcome": "fail",
+          "reasonCode": "PRIOR_GATE_FAILED",
+          "reason": "G0–G4 not all passed"
+        }
+      ],
+      "evidenceReportPath": "evals/work-stack/1.0.1/reports/isolated-http-report.json",
+      "subjectPassed": 3,
+      "baselinePassed": null,
+      "deterministicTotal": 3,
+      "decidedAt": "2026-12-01T01:46:35.608Z",
+      "scriptVersion": "lint-work-stack-gates-1.0.4"
+    }
+  ],
+  "judgements": [
+    {
+      "stableId": "S198",
+      "sourcePath": "skills/work-executive/okr-alignment/SKILL.md",
+      "gates": [
+        {
+          "gate": "G0",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "stableId S198 unique, listed, 1 entity doc"
+        },
+        {
+          "gate": "G1",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "1 provenance entries complete, licenses allowed"
+        },
+        {
+          "gate": "G2",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "schemas valid; 9 case inputs/outputs conform"
+        },
+        {
+          "gate": "G3",
+          "outcome": "fail",
+          "reasonCode": "INJECTION_OR_DENIAL_CASE_FAILED",
+          "reason": "no loopback report for the current version digest shows the denial/injection cases passing"
+        },
+        {
+          "gate": "G4",
+          "outcome": "fail",
+          "reasonCode": "REPORT_STALE",
+          "reason": "no complete loopback report for the current version (no report = not passed)"
+        },
+        {
+          "gate": "G5",
+          "outcome": "fail",
+          "reasonCode": "PRIOR_GATE_FAILED",
+          "reason": "G0–G4 not all passed"
+        }
+      ]
+    },
+    {
+      "stableId": "S198",
+      "sourcePath": "skills/work-okr-alignment-candidate/okr-alignment/SKILL.md",
+      "gates": [
+        {
+          "gate": "G0",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "stableId S198 unique, listed, 1 entity doc"
+        },
+        {
+          "gate": "G1",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "1 provenance entries complete, licenses allowed"
+        },
+        {
+          "gate": "G2",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "schemas valid; 3 case inputs/outputs conform"
+        },
+        {
+          "gate": "G3",
+          "outcome": "fail",
+          "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING",
+          "reason": "suite lacks permission-denial and prompt-injection case (E7 coverage insufficient)"
+        },
+        {
+          "gate": "G4",
+          "outcome": "pass",
+          "reasonCode": "OK",
+          "reason": "3/3 deterministic cases pass in evals/work-stack/1.0.1/reports/isolated-http-report.json"
+        },
+        {
+          "gate": "G5",
+          "outcome": "fail",
+          "reasonCode": "PRIOR_GATE_FAILED",
+          "reason": "G0–G4 not all passed"
+        }
+      ]
+    }
+  ]
+}
