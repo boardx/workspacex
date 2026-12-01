@@ -935,7 +935,7 @@ test("AIDT guided fields preserve their review, form a direction card and unlock
   await expect(page.getByTestId("aidt-stage-output").getByRole("heading", { name: "问题方向卡" })).toBeVisible();
   await page.reload();
   await expect(page.getByTestId("aidt-stage-output")).toContainText("第一次到馆领取预约书的新生和转学生");
-  await page.getByRole("link", { name: "继续第2步" }).click();
+  await page.getByTestId("aidt-stage-next").click();
   await expect(page.getByTestId("aidt-step-entity-directory")).toBeVisible();
   await expect(page).toHaveURL(/step=2/);
 });
