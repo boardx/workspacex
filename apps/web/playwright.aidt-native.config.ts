@@ -1,4 +1,5 @@
 import { defineConfig } from "@playwright/test";
+import { FULLSTACK_E2E } from "./e2e/fullstack-smoke-fixture";
 import fullstack from "./playwright.fullstack-smoke.config";
 const outputDir = process.env.AIDT_E2E_OUTPUT_DIR ?? "test-results/aidt-native";
 
@@ -15,6 +16,7 @@ export default defineConfig({
   })),
   webServer: (Array.isArray(fullstack.webServer) ? fullstack.webServer : fullstack.webServer ? [fullstack.webServer] : []).map(server => ({
     ...server,
+    env: { ...server.env, KERNEL_MODEL_ID: FULLSTACK_E2E.agentModelId, FULLSTACK_E2E_FUND_AIDT_LEAD: "1" },
     command: server.command.replace("next start -p", "next start -H 127.0.0.1 -p"),
   })),
   outputDir,

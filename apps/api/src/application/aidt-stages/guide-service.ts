@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { AidtGuideStage, aidtGuideScopeKey, type AidtGuideCommand, type AidtGuideState } from "@repo/contracts/aidt-workshop/guide";
+import { AIDT_GUIDE_FIELDS, AidtGuideStage, aidtGuideScopeKey, type AidtGuideCommand, type AidtGuideState } from "@repo/contracts/aidt-workshop/guide";
 import { AidtEntityId, StageContent, isStageRequestTooLarge, type SharedStageValue } from "@repo/contracts/aidt-stages";
 import { aidtSituationDiagramKey, readAidtInterviews } from "@repo/contracts/aidt-workshop/aidt-interviews";
 import { aidtTestGuideBasis, readAidtTestGroups, updateAidtTestGroup } from "@repo/contracts/aidt-workshop/aidt-test-groups";
@@ -9,16 +9,21 @@ import { readAidtBrainstorm } from "@repo/contracts/aidt-brainstorm";
 import { isAidtConfirmedHmwSource } from "@repo/contracts/aidt-stages";
 import { AidtStageError } from "../../domain/aidt-stages/errors";
 import { checkedInterviewExcerpt } from "./interview-skill-draft";
-import { liveGuideEvidence, sensitiveGuideFields } from "./guide-evidence";
+import { clearGuideTestRound, evidenceBoundGuideFields, liveGuideEvidence, sensitiveGuideFields } from "./guide-evidence";
 import { guideSources, projectWorkshopProgress } from "./guide-progress";
 import { aidtSavedEntityTitle, isAidtPrototypeEntityArchived } from "./entity-thread";
 import { forTestBasis, runAidtGuide, type GuideRecord } from "./guide-workflow";
 import { applyGuideField, emptyGuideDraft, guideConfig, guideSuggestion, hasNativeDirectory } from "./guide-artifacts";
+import type { GuideDialogueContext, GuideDialogueResult } from "./guide-dialogue";
 import type { StageTransaction, StageActor } from "./ports";
 import type { Guarded } from "../security/permission-filter";
 
+type DialoguePass =
+  | { prepare(context: GuideDialogueContext, version: string): void }
+  | { version: string; result: GuideDialogueResult };
+
 export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarded<T>) => T, actor: StageActor,
-  stageId: AidtGuideStage, entity: string | undefined, command?: AidtGuideCommand): Promise<AidtGuideState> {
+  stageId: AidtGuideStage, entity: string | undefined, command?: AidtGuideCommand, dialogue?: DialoguePass): Promise<AidtGuideState> {
   if (!tx.guide) throw new AidtStageError("AIDT_STAGE_UNAVAILABLE");
   const entityId = stageId === 7 ? entity ?? "group-report" : entity;
   if (!AidtGuideStage.safeParse(stageId).success || (entityId !== undefined && !AidtEntityId.safeParse(entityId).success)) {
@@ -67,46 +72,106 @@ export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarde
   const basis = aidtTestGuideBasis(testGroup);
   const basisChanged = stageId === 6 && (record.testBasis ?? "field") !== basis;
   if (stageId === 6) record = forTestBasis(record,basis);
-  const requestKey = command && JSON.stringify([stageId, entityId ?? null, command.expectedRevision, command.action, command.fieldId,
-    command.action === "propose" ? command.value : null]);
+  const requestKey = command && JSON.stringify([stageId, entityId ?? null, command.expectedRevision, command.action, command.action === "message" ? null : command.fieldId,
+    command.action === "confirm" ? null : command.value]);
   const receipt = command && disclose(await tx.guide.receipt(command.operationId));
   if (receipt && receipt.requestKey !== requestKey) throw new AidtStageError("AIDT_STAGE_OPERATION_CONFLICT");
   const sensitive = sensitiveGuideFields(stageId);
+  const protectedFields = evidenceBoundGuideFields(stageId);
   const evidenceKey = sensitive.length && entityId ? await liveGuideEvidence(tx, current, entityId) : null;
   const permitted = !!evidenceKey && record.evidenceKey === evidenceKey;
+  const activeDialogue = command?.action === "message" && (!testGroup?.confirmedFromMessageId ||
+    (dialogue && "result" in dialogue && dialogue.result.answers.length > 0));
   const configFor = (artifact: SharedStageValue | null, confirmed: Record<string, string>) => {
-    const base = guideConfig(stageId, artifact, entityId, confirmed);
+    const base = guideConfig(stageId, artifact, entityId, confirmed, record.dialogue || activeDialogue);
     return { ...base, waiting: (field: (typeof base.fields)[number]) => base.waiting(field) ?? (
       sensitive.includes(field.id) && !evidenceKey ? (stageId === 2 ? "请先关联可访问的访谈原件，定位并核对摘录。"
         : "请先关联可访问的现场材料或有效问卷答卷。") : null) };
   };
-  const config = (confirmed: Record<string, string>) => configFor(current, confirmed);
+  let dialogueStage = current;
+  let switchingToGap = false;
+  const config = (confirmed: Record<string, string>) => {
+    const base = configFor(dialogueStage, confirmed);
+    return switchingToGap ? { ...base, waiting: (field: (typeof base.fields)[number]) =>
+      field.id === "evidenceGap" ? null : base.waiting(field) } : base;
+  };
+  // An explicit lack of evidence is a possible student answer only for an
+  // empty field-research group. Never detach an existing source via dialogue.
+  const canDeclareGap = testGroup && basis === "field" && !testGroup.source && !testGroup.material &&
+    !testGroup.said && !testGroup.did && !testGroup.interpretation && !record.confirmed.feedback && !record.evidenceKey;
+  if (record.transcriptEvidenceKey && record.transcriptEvidenceKey !== evidenceKey) {
+    record = { ...record, transcriptEvidenceKey: undefined, exchanges: undefined };
+  }
   if (sensitive.length && !permitted) {
-    const confirmed = Object.fromEntries(Object.entries(record.confirmed).filter(([id]) => !sensitive.includes(id)));
+    const hidden = record.evidenceKey ? protectedFields : sensitive;
+    const confirmed = Object.fromEntries(Object.entries(record.confirmed).filter(([id]) => !hidden.includes(id)));
     record = { ...record, confirmed, evidenceKey: undefined,
-      proposal: record.proposal && !sensitive.includes(record.proposal.fieldId) ? record.proposal : null };
+      proposal: record.proposal && !hidden.includes(record.proposal.fieldId) ? record.proposal : null };
   }
   const change = receipt ? undefined : command;
-  if (change && !basisChanged && !evidenceKey && saved && (sensitive.some(field => saved.confirmed[field])
+  if (change && !basisChanged && !evidenceKey && saved && (saved.transcriptEvidenceKey || saved.evidenceKey || sensitive.some(field => saved.confirmed[field])
     || (saved.proposal && sensitive.includes(saved.proposal.fieldId)))) throw new AidtStageError("AIDT_STAGE_READONLY");
-  if (change && stageId === 2 && entityId && current && change.fieldId === "quote") {
+  if (change?.action === "message") {
+    if (change.expectedRevision !== record.revision) throw new AidtStageError("AIDT_STAGE_REVISION_CONFLICT");
+    const version = JSON.stringify([before, record.revision, sourceKey, evidenceKey]);
+    if (dialogue && "prepare" in dialogue) {
+      const { view } = await runAidtGuide({ stageId, config, record, artifactRevision: before });
+      const available = config(record.confirmed);
+      const { suggestedValue } = withSuggestion(view, current);
+      const fields = available.fields.filter(f => !available.waiting(f));
+      if (canDeclareGap) fields.push(AIDT_GUIDE_FIELDS[6].find(field => field.id === "evidenceGap")!);
+      dialogue.prepare({ stageId, message: change.value, confirmed: record.confirmed,
+        proposal: view.proposal, suggestedValue, waitingFor: view.waitingFor, currentField: view.currentField,
+        exchanges: record.exchanges?.slice(-12),
+        fields,
+      }, version);
+      return view;
+    }
+    if (!dialogue || dialogue.version !== version) throw new AidtStageError("AIDT_STAGE_REVISION_CONFLICT");
+  }
+  const interpreted = change?.action === "message" && dialogue && "result" in dialogue ? dialogue.result : undefined;
+  const learned = interpreted?.answers ?? [];
+  const gap = learned.find(answer => answer.fieldId === "evidenceGap");
+  if (gap && canDeclareGap && current && testGroup) {
+    if (gap.value.length > 400) throw new AidtStageError("AIDT_STAGE_INVALID");
+    const nextDraft = updateAidtTestGroup(current.content.draft, { ...testGroup, evidenceGap: gap.value,
+      understandingChange: "insufficient", confirmedFromMessageId: undefined });
+    if (aidtTestGuideBasis(readAidtTestGroups(nextDraft.fields).find(g => g.id === testGroup.id)) !== "gap") {
+      throw new AidtStageError("AIDT_STAGE_INVALID");
+    }
+    dialogueStage = { ...current, content: { ...current.content, draft: { ...current.content.draft, fields: nextDraft.fields } } };
+    record = { ...forTestBasis(record, "gap"), exchanges: record.exchanges };
+    switchingToGap = true;
+  }
+  if (change && change.action !== "message" && stageId === 2 && entityId && current && change.fieldId === "quote") {
     const quote = change.action === "propose" ? change.value : record.proposal?.value;
     const excerpt = checkedInterviewExcerpt(current.content.draft.fields, entityId, actor.projectId);
     if (!quote || !excerpt?.text.includes(quote)) throw new AidtStageError("AIDT_STAGE_INVALID");
   }
-  const transition = await runAidtGuide({ stageId, config, record, artifactRevision: before, command: change });
+  const messageQuote = learned.find(answer => answer.fieldId === "quote");
+  if (messageQuote && stageId === 2 && entityId && current &&
+    !checkedInterviewExcerpt(current.content.draft.fields, entityId, actor.projectId)?.text.includes(messageQuote.value)) {
+    throw new AidtStageError("AIDT_STAGE_INVALID");
+  }
+  const transition = await runAidtGuide({ stageId, config, record, artifactRevision: before, command: change, dialogue: interpreted });
   function withSuggestion(view: AidtGuideState, stage: SharedStageValue | null) {
     const field = view.currentField;
     if (!field || view.proposal) return view;
-    if (sensitive.includes(field.id) && !permitted) return view;
+    if (!permitted && (sensitive.includes(field.id) || (saved?.evidenceKey && protectedFields.includes(field.id)))) return view;
     const suggestion = guideSuggestion(stage, stageId, entityId, field.id) || (!basisChanged && saved?.confirmed[field.id]);
     return suggestion && suggestion.length <= field.maxLength ? { ...view, suggestedValue: suggestion } : view;
   }
   if (!change || !requestKey) return withSuggestion(transition.view, current);
+  const previous = record;
   record = transition.record;
-  if (evidenceKey && sensitive.includes(change.fieldId)) record = { ...record, evidenceKey };
+  const written = change.action === "confirm" ? [change.fieldId]
+    : Object.keys(record.confirmed).filter(id => previous.confirmed[id] !== record.confirmed[id] && learned.some(answer => answer.fieldId === id));
+  if (evidenceKey && (change.action === "message" ? written.some(id => protectedFields.includes(id)) : protectedFields.includes(change.fieldId))) {
+    record = { ...record, evidenceKey };
+  }
+  if (evidenceKey && change.action === "message") record = { ...record, transcriptEvidenceKey: evidenceKey };
   let artifact = current;
-  if (change.action === "confirm") {
+  if (written.length) {
     let base = current?.content.draft ?? emptyGuideDraft();
     const scope = aidtGuideScopeKey(stageId, entityId);
     const previousEvidence = current?.content.guideEvidence?.[scope];
@@ -117,11 +182,15 @@ export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarde
       base = { ...base, fields, discoveryCards: base.discoveryCards?.map(card => card.id === entityId
         ? { ...card, quote: "", context: "", headline:"", sourceRef:"" } : card) };
     }
-    if (stageId === 6 && entityId && evidenceKey && previousEvidence && previousEvidence !== evidenceKey && sensitive.includes(change.fieldId)) {
+    if (stageId === 6 && entityId && evidenceKey && previousEvidence && previousEvidence !== evidenceKey && written.some(id => protectedFields.includes(id))) {
       const group = readAidtTestGroups(base.fields).find(item => item.id === entityId);
-      if (group) base = updateAidtTestGroup(base,{...group,said:"",did:"",interpretation:"",confirmedFromMessageId:undefined});
+      if (group) base = updateAidtTestGroup(base,{...group,said:"",did:"",interpretation:"",reflection:"",decisionReason:"",afterTestBelief:undefined,confirmedFromMessageId:undefined});
+      const fields = { ...base.fields };
+      clearGuideTestRound(fields, entityId);
+      base = { ...base, fields };
     }
-    const nextDraft = applyGuideField(stageId, base, entityId, change.fieldId, record.confirmed[change.fieldId]!, stages);
+    let nextDraft = base;
+    for (const id of written) nextDraft = applyGuideField(stageId, nextDraft, entityId, id, record.confirmed[id]!, stages);
     let reportContent = current?.content;
     if (stageId === 7 && reportContent) {
       const reports = { ...reportContent.reports };
@@ -140,7 +209,17 @@ export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarde
     artifact = disclose(await tx.append({ projectId: actor.projectId, stageId: physicalId, operationId: randomUUID(),
       expectedRevision: before, content: content.data, sourceStageRevisions: refs }, requestKey));
   }
-  await tx.guide.append(stageId, entityId ?? "", record, change.operationId, requestKey);
   const next = (confirmed: Record<string, string>) => configFor(artifact, confirmed);
-  return withSuggestion((await runAidtGuide({ stageId, config: next, record, artifactRevision: artifact?.revision ?? 0 })).view, artifact);
+  const { view } = await runAidtGuide({ stageId, config: next, record, artifactRevision: artifact?.revision ?? 0 });
+  // A brief acknowledgement still needs a next question. Use the actual state
+  // after native writes (some answers change the allowed next activity).
+  const last = record.exchanges?.at(-1);
+  if (change.action === "message" && last && view.currentField && !/[？?]/u.test(last.assistant)) {
+    const prompt = view.currentField.prompt.slice(0, 1000);
+    const assistant = last.assistant.slice(0, 1998 - prompt.length) + "\n\n" + prompt;
+    record = { ...record, exchanges: [...record.exchanges!.slice(0, -1), { ...last, assistant }] };
+  }
+  if (isStageRequestTooLarge(record)) throw new AidtStageError("AIDT_STAGE_TOO_LARGE");
+  await tx.guide.append(stageId, entityId ?? "", record, change.operationId, requestKey);
+  return withSuggestion({ ...view, ...(record.exchanges && { exchanges: record.exchanges }) }, artifact);
 }

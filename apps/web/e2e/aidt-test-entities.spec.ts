@@ -1,9 +1,9 @@
-import { aidtFixtureApi as api, seedLegacyDesignVersion } from "./aidt-guide-fixture";
+import { aidtFixtureApi as api, seedLegacyDesignVersion, sendGuideMessage } from "./aidt-guide-fixture";
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { operations as stageOperations } from "@repo/contracts/aidt-stages";
 import { isAidtModuleEnabled } from "@/lib/aidt-module-config";
-import { confirmAidtTestProposal } from "../features/aidt/lib/aidt-test-proposal";
+import { openCardTools, returnToCardGuide } from "./aidt-card-tools";
 import { readAidtTestGroups } from "../features/aidt/lib/aidt-test-groups";
 import { sendViaWorkbench, type PersistedMessage } from "./chat-v2-send";
 import { FULLSTACK_E2E } from "./fullstack-smoke-fixture";
@@ -114,6 +114,7 @@ test("AIDT legacy test groups bind an immutable Design and isolate parallel nati
     expect(threadA).toBe(threadPeer);
     expect(threadA).not.toBe(threadB);
     const message = "合成验收：先写一项可观察的测试任务。";
+    await openCardTools(a!);
     await sendViaWorkbench(a!, message);
     await expect.poll(async () => (await api<{ messages: PersistedMessage[] }>(a!, `/chat/threads/${threadA}/messages?limit=100`)).messages.some(item => item.authorKind === "human" && item.text === message)).toBe(true);
     expect((await api<{ messages: PersistedMessage[] }>(b!, `/chat/threads/${threadB}/messages?limit=100`)).messages.find(item => item.text === message)).toBeUndefined();
@@ -121,10 +122,10 @@ test("AIDT legacy test groups bind an immutable Design and isolate parallel nati
     const outcome = new URL(hrefs[1]!);
     outcome.searchParams.set("tool", "outcome");
     await b!.goto(outcome.toString());
-    const detail = b!.getByTestId("aidt-test-group-detail");
-    await expect(detail).toBeVisible();
-    await expect(detail.getByRole("textbox")).toHaveCount(0);
-    await expect(detail.getByRole("combobox")).toHaveCount(0);
+    await expect(b!.getByText("确认后，产物会显示在这里。", { exact: true })).toBeVisible();
+    await expect(b!.getByTestId("aidt-test-group-detail")).toHaveCount(0);
+    await sendGuideMessage(b!, "请用户查看两种口味，记录能否分辨奶感差异。");
+    await openCardTools(b!);
     await b!.getByText("关联测试材料", { exact: true }).click();
     const sources = b!.getByTestId("aidt-test-group-sources");
     await expect(sources.getByRole("combobox", { name: "研究路径", exact: true })).toHaveValue("survey");
@@ -137,13 +138,14 @@ test("AIDT legacy test groups bind an immutable Design and isolate parallel nati
       return readAidtTestGroups(stage!.content.draft.fields).find(group => group.name === "B 非高峰问卷")?.surveyResponseId;
     }).toBe(survey.responseId);
     await b!.reload();
-    await detail.getByText("原型版本与来源", { exact: true }).click();
-    await expect(detail).toContainText(prototype.versionId);
-    await expect(detail.getByRole("link", { name: "打开关联资料" })).toHaveAttribute("href", `/studio/survey/${survey.id}?projectId=${projectId}`);
-    await expect(detail.getByRole("link", { name: "查看原生答卷" })).toHaveAttribute("href", new RegExp(`/studio/survey/${survey.id}/responses`));
-    await expect(detail.getByText(`已定位答卷 ${survey.responseId}`, { exact: true })).toBeVisible();
-    await detail.getByText("查看所选答卷的原始回答", { exact: true }).click();
-    await expect(detail.getByText("能分辨", { exact: true })).toBeVisible();
+    const tools = b!.getByTestId("aidt-test-chat-confirmation");
+    await tools.getByRole("button", { name: "查看被测原型依据" }).click();
+    await expect(tools).toContainText(prototype.versionId);
+    await tools.getByText("关联测试材料", { exact: true }).click();
+    await expect(sources.getByRole("link", { name: "查看原生答卷" })).toHaveAttribute("href", new RegExp(`/studio/survey/${survey.id}/responses`));
+    await expect(sources.getByText(`已定位答卷 ${survey.responseId}`, { exact: true })).toBeVisible();
+    await sources.getByText("查看所选答卷的原始回答", { exact: true }).click();
+    await expect(sources.getByText("能分辨", { exact: true })).toBeVisible();
     await expect(a!.getByText(`已定位答卷 ${survey.responseId}`, { exact: true })).toHaveCount(0);
     await expect.poll(() => routeThread(b!)).toBe(threadB);
     const { stage } = stageOperations.get.out.parse(await api(page, `/projects/${projectId}/aidt/stages/6`));
@@ -154,29 +156,38 @@ test("AIDT legacy test groups bind an immutable Design and isolate parallel nati
     ]);
     await b!.screenshot({ path: info.outputPath("aidt-survey-test-group.png"), fullPage: true });
 
-    // Use a deterministic saved reflection to exercise real browser routing and history reads without relying on model wording.
-    let current = stage!;
+    const checklist = b!.getByRole("region", { name: "测试材料" });
+    await checklist.getByText("准备测试材料", { exact: true }).click();
+    await checklist.getByRole("textbox", { name: "要请参与者做什么" }).fill("比较两种饮品的口味标签");
+    await checklist.getByRole("textbox", { name: "要问的问题" }).fill("能分辨奶感差别吗？");
+    await checklist.getByRole("textbox", { name: "现场观察重点" }).fill("是否依据标签独立选择饮品");
+    await checklist.getByRole("button", { name: "确认并保存测试材料" }).click();
+    await expect(checklist.getByRole("button", { name: "打印测试清单和空白反馈表" })).toBeEnabled();
+    await returnToCardGuide(b!);
+    await sendGuideMessage(b!, "有效的地方：所选答卷写了能分辨。");
+    const nextAction = "下一轮先核对口味标签能否帮助赶课的学生";
+    await sendGuideMessage(b!, nextAction);
+    await sendGuideMessage(b!, "这次证据不足，还不能判断。");
     let earlierReturn: { href: string; revision: number } | undefined;
     for (const target of ["2", "4", "5"] as const) {
       const bySurvey = records[1]!;
-      const nextAction = `下一轮先核对第 ${target} 步的问题`;
-      const reviewed = confirmAidtTestProposal(current.content.draft, {
-        messageId: `seeded-test-review-${target}`,
-        result: { entityId: bySurvey.id, task: "查看两种口味", reflection: "反馈不足以确认", evidenceGap: "仅一份问卷",
-          round: { understandingChangeStatus: "insufficient", unresolvedQuestions: "是否适用于赶课者",
-            returnStep: target, returnReason: "实际答卷不足", nextAction } },
-      }, true);
-      expect(reviewed.fields.reflectionTestEntityId).toBe(bySurvey.id);
-      current = stageOperations.save.out.parse(await api(page, `/projects/${projectId}/aidt/stages/6`, "PUT", {
-        projectId, stageId: 6, operationId: randomUUID(), expectedRevision: current.revision,
-        content: { schemaVersion: 1, draft: reviewed }, sourceStageRevisions: current.sourceStageRevisions,
-      })).stage;
+      if (target === "2") await sendGuideMessage(b!, target);
+      else {
+        await openTest(b!, hrefs[1]!);
+        await sendGuideMessage(b!, `我想把优先返回步骤改成第 ${target} 步。`);
+      }
+      const reason = `实际答卷只有一份，希望回第 ${target} 步继续核对。`;
+      await sendGuideMessage(b!, reason);
+      await b!.getByTestId("aidt-guide-confirm").click();
+      await expect(b!.getByTestId("aidt-guide-transcript")).toContainText("已生成测试迭代记录");
+      const { stage: current } = stageOperations.get.out.parse(await api(page, `/projects/${projectId}/aidt/stages/6`));
+      expect(current!.content.draft.fields.reflectionTestEntityId).toBe(bySurvey.id);
       // The saved return action lives in this entity's normal Chat surface,
       // not its read-only outcome. Reuse the UI-captured entry and exact thread.
       expect(await openTest(b!, hrefs[1]!)).toBe(threadB);
       expect(new URL(b!.url()).searchParams.get("entity")).toBe(bySurvey.id);
       const returnLink = b!.getByTestId("aidt-round-navigation").getByRole("link");
-      const returnHref = `${pathname}?step=${target}&tool=outcome&returnRevision=${current.revision}`;
+      const returnHref = `${pathname}?step=${target}&tool=outcome&returnRevision=${current!.revision}&returnEntity=${encodeURIComponent(bySurvey.id)}`;
       await expect(returnLink).toHaveAttribute("href", returnHref);
 
       if (target === "2") {
@@ -187,14 +198,15 @@ test("AIDT legacy test groups bind an immutable Design and isolate parallel nati
         expect(await openTest(page, hrefs[1]!)).toBe(threadB);
         expect(new URL(page.url()).searchParams.get("entity")).toBe(bySurvey.id);
         await expect(page.getByTestId("aidt-round-navigation").getByRole("link")).toHaveAttribute("href", returnHref);
-        earlierReturn = { href: returnHref, revision: current.revision };
+        earlierReturn = { href: returnHref, revision: current!.revision };
       }
       await returnLink.click();
       const returned = b!.getByTestId("aidt-return-context");
       await expect(b!.getByTestId("aidt-step-entity-directory")).toBeVisible();
       await expect(returned).toContainText(nextAction);
+      await expect(returned).toContainText(reason);
       await expect(returned).toContainText("能否区分两种奶感？");
-      await expect(returned).toContainText(`第6步共享 V${current.revision}`);
+      await expect(returned).toContainText(`第6步共享 V${current!.revision}`);
       await b!.reload();
       await expect(returned).toContainText(nextAction);
       await b!.screenshot({ path: info.outputPath(`aidt-test-return-to-${target}.png`), fullPage: true });
@@ -202,6 +214,6 @@ test("AIDT legacy test groups bind an immutable Design and isolate parallel nati
     expect(earlierReturn).toBeDefined();
     await b!.goto(earlierReturn!.href);
     await expect(b!.getByTestId("aidt-return-context")).toContainText(`第6步共享 V${earlierReturn!.revision}`);
-    await expect(b!.getByTestId("aidt-return-context")).toContainText("下一轮先核对第 2 步的问题");
+    await expect(b!.getByTestId("aidt-return-context")).toContainText("希望回第 2 步继续核对");
   } finally { await Promise.all(tabs.map(tab => tab.close())); }
 });

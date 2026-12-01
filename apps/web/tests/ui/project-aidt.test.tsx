@@ -232,12 +232,13 @@ describe("native AIDT project workspace", () => {
       mocks.search = String(query);
       render(<ProjectAidt projectId="p1" sub={`aidt-${stageId}`} canWrite />);
       expect(await screen.findByTestId("aidt-step-entity-directory")).toBeVisible();
+      expect(screen.queryByRole("complementary", { name: "本步产物" })).toBeNull();
       expect(screen.queryByTestId("aidt-report-preview")).toBeNull();
       expect(screen.queryByTestId("native-chat")).toBeNull();
       if (String(query).includes("summary=1")) expect(await screen.findByRole("link", { name: "打开小组研究报告" })).toHaveAttribute("href", "/aidt/p1?step=6&summary=1&entity=group-report");
     } finally { read.mockRestore(); }
   });
-  it("opens the shared Markdown report editor from the Step 7 preview route", async () => {
+  it("opens the report directory from the Step 7 workshop link", async () => {
     const stages = await import("@/features/aidt/lib/live-aidt-stages");
     const summaries = [1, 2, 3, 4, 5, 6].map(stageId => ({
       stageId: stageId as 1 | 2 | 3 | 4 | 5 | 6,
@@ -254,13 +255,23 @@ describe("native AIDT project workspace", () => {
     try {
       mocks.search = "step=6&tool=report&summary=1";
       render(<ProjectAidt projectId="p1" sub="aidt-6" canWrite />);
-      expect(await screen.findByTestId("aidt-report-preview")).toBeVisible();
-      expect(screen.getByRole("article", { name: "小组报告阅读预览" })).toHaveTextContent("学生设计思维项目报告");
-      expect(screen.queryByTestId("aidt-step-entity-directory")).toBeNull();
+      expect(await screen.findByRole("link", { name: "打开小组研究报告" })).toHaveAttribute("href", "/aidt/p1?step=6&summary=1&entity=group-report");
+      expect(screen.queryByTestId("aidt-report-preview")).toBeNull();
+      expect(screen.queryByRole("complementary", { name: "本步产物" })).toBeNull();
     } finally {
       read.mockRestore();
       list.mockRestore();
     }
+  });
+  it("keeps the open card in native tools when its output is toggled", async () => {
+    const id = "1759ccdf-7523-4372-b86f-ea093212b169";
+    mocks.search = `step=1&history=1&entity=${id}`;
+    render(<ProjectAidt projectId="p1" sub="aidt-1" canWrite activeEntityId={id} />);
+    await screen.findByTestId("native-chat");
+    const target = new URL(mocks.chat.mock.lastCall![0].taskHref, "https://example.test");
+    expect(target.searchParams.get("entity")).toBe(id);
+    expect(target.searchParams.get("history")).toBe("1");
+    expect(target.searchParams.get("tool")).toBe("outcome");
   });
   it("passes the actual project, step and current thread into canonical Chat v2", async () => {
     mocks.search = "thread=t1&history=1";

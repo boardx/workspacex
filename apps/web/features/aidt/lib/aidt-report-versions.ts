@@ -1,8 +1,10 @@
 import { listAidtStageHistory, type AidtSharedStage } from "./live-aidt-stages";
+import { savedGroupReport } from "./aidt-report-task";
 import { aidtReportSourceLinks } from "./aidt-report-source-links";
 
-export function reportInStage(stage: AidtSharedStage, reportEntityId?: string) {
-  return reportEntityId ? stage.content.reports?.[reportEntityId] : stage.content.summaryReport;
+export function reportInStage(stage: AidtSharedStage | undefined, reportEntityId?: string) {
+  if (reportEntityId === "group-report") return savedGroupReport(stage);
+  return reportEntityId ? stage?.content.reports?.[reportEntityId] : stage?.content.summaryReport;
 }
 
 export function isConfirmedReportVersion(stage: AidtSharedStage, reportEntityId?: string): boolean {

@@ -1,11 +1,13 @@
 import type { SharedStageValue } from "@repo/contracts/aidt-stages";
 import { aidtContextCanonicalJson } from "@repo/contracts/aidt-run-context";
+import { AIDT_TEST_GROUP_ROUND_PREFIX } from "@repo/contracts/aidt-return-reflection";
 import { randomUUID } from "node:crypto";
+import { clearGuideTestRound, liveGuideEvidence } from "./guide-evidence";
 import { forTestBasis } from "./guide-workflow";
 import type { Guarded } from "../security/permission-filter";
 import { aidtGuideScopeKey } from "@repo/contracts/aidt-workshop/guide";
 import { readAidtInterviews, readAidtInterviewMaterials, readAidtInterviewTranscript } from "@repo/contracts/aidt-workshop/aidt-interviews";
-import { aidtTestGuideBasis, readAidtTestGroups, updateAidtTestGroup } from "@repo/contracts/aidt-workshop/aidt-test-groups";
+import { aidtTestGuideBasis, isAidtGuideFeedbackReference, readAidtTestGroups, updateAidtTestGroup } from "@repo/contracts/aidt-workshop/aidt-test-groups";
 import type { StageTransaction } from "./ports";
 import { AidtStageError } from "../../domain/aidt-stages/errors";
 
@@ -106,9 +108,40 @@ export async function changeTestGuideBasis(tx: StageTransaction, disclose: <T>(r
       interpretation:next.interpretation === old.interpretation ? "" : next.interpretation,
       sourceLocation:next.sourceLocation === old.sourceLocation ? "" : next.sourceLocation,
       understandingChange:basis === "field" ? undefined : "insufficient"}).fields };
+    draft = { ...draft, fields: { ...draft.fields } };
+    clearGuideTestRound(draft.fields, next.id);
     if (!tx.guide) continue;
     const prior = disclose(await tx.guide.current(6,next.id));
     if (prior) await tx.guide.append(6,next.id,{...forTestBasis(prior,basis),revision:prior.revision+1},randomUUID(),"change-test-research-basis");
   }
   return changed ? { ...content,draft,...(content.guideMaterials && {guideMaterials:materials}),...(content.guideEvidence && {guideEvidence:evidence}) } : content;
+}
+
+/** A native save may reference an accepted conversational result only in the same live guide. */
+export async function validateGuideTestReferences(tx: StageTransaction, disclose: <T>(row: Guarded<T>) => T,
+  stage: SharedStageValue | null, submitted: Draft) {
+  const previous = readAidtTestGroups(stage?.content.draft.fields ?? {});
+  for (const group of readAidtTestGroups(submitted.fields)) {
+    if (!isAidtGuideFeedbackReference(group)) continue;
+    const before = previous.find(item => item.id === group.id);
+    if (before && same(before, group)) continue;
+    const record = tx.guide && disclose(await tx.guide.current(6, group.id));
+    if (!stage || !before || !record || group.confirmedFromMessageId !== `guide:${record.revision}`
+      || group.task !== record.confirmed.testGoal || group.reflection !== record.confirmed.improvement
+      || !same(before.source, group.source) || !same(before.material, group.material) || before.sourceLocation !== group.sourceLocation
+      || before.audioConsentAt !== group.audioConsentAt || before.surveyResponseId !== group.surveyResponseId
+      || aidtTestGuideBasis(group) !== aidtTestGuideBasis(before)) throw new AidtStageError("AIDT_STAGE_PREREQUISITE");
+    const prefix = AIDT_TEST_GROUP_ROUND_PREFIX + group.id + ":";
+    for (const field of ["understandingChangeStatus", "returnStep", "returnReason", "afterTestBelief"]) {
+      const reviewed = record.confirmed[field];
+      if (reviewed && (submitted.fields[prefix + field] !== reviewed || (
+        submitted.fields.reflectionSourceEntity === group.id && submitted.fields[field] !== reviewed))) {
+        throw new AidtStageError("AIDT_STAGE_PREREQUISITE");
+      }
+    }
+    if (aidtTestGuideBasis(group) === "field") {
+      if (!record.confirmed.feedback || !record.evidenceKey || record.evidenceKey !== await liveGuideEvidence(tx, stage, group.id))
+        throw new AidtStageError("AIDT_STAGE_PREREQUISITE");
+    } else if (!group.evidenceGap || group.evidenceGap !== record.confirmed.evidenceGap) throw new AidtStageError("AIDT_STAGE_PREREQUISITE");
+  }
 }

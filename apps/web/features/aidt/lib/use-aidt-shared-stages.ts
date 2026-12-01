@@ -1,4 +1,5 @@
 "use client";
+import { reportInStage } from "./aidt-report-versions";
 import * as React from "react";
 import { StageContent } from "@repo/contracts/aidt-stages";
 import { readAidtBrainstorms } from "@repo/contracts/aidt-brainstorm";
@@ -26,9 +27,6 @@ export type AidtSharedReportController = {
 };
 export function aidtSharedDraftSignature(value: AidtUiStageDraft): string {
   return JSON.stringify(value, (_key, item: unknown) => item && typeof item === "object" && !Array.isArray(item) ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b))) : item);
-}
-function readGroupReport(stage: AidtSharedStage | undefined, entityId?: string) {
-  return entityId ? stage?.content.reports?.[entityId] : stage?.content.summaryReport;
 }
 function aidtReportSignature(report: AidtSharedStage["content"]["summaryReport"]) {
   return JSON.stringify(report && [report.markdown, report.sourceStageRevisions, report.confirmedAtRevision]);
@@ -154,8 +152,8 @@ export function useAidtSharedStages({ enabled, scope, lifecycleKey, stageId, dra
         const cleanServerProjection = current && previous && aidtSharedDraftSignature(current) === aidtSharedDraftSignature(previous.content.draft);
         if (current && unchanged && (untouchedEmpty || cleanServerProjection) && aidtSharedDraftSignature(current) !== aidtSharedDraftSignature(item.content.draft)) latest.current.onHydrate(item.stageId, clone(item.content.draft));
       }
-      const report = readGroupReport(loaded[6], reportEntityId);
-      const previousReport = readGroupReport(previousStages[6], reportEntityId);
+      const report = reportInStage(loaded[6], reportEntityId);
+      const previousReport = reportInStage(previousStages[6], reportEntityId);
       if (report && latest.current.reportText === originalReport && report.markdown !== latest.current.reportText && (originalReport === null || originalReport === previousReport?.markdown)) latest.current.onHydrateReport?.(report.markdown);
     }).catch(() => { if (active && latest.current.key === key) setRead(old => ({ key, phase: "error", stages: old?.key === key ? old.stages : {}, error: "小组成果读取失败。本页内容仍保留，请重试。" })); });
     return () => { active = false; cancellation.abort(); };
@@ -284,7 +282,7 @@ export function useAidtSharedStages({ enabled, scope, lifecycleKey, stageId, dra
       return false;
     } finally { if (inFlight.current?.controller === controller) inFlight.current = null; }
   }
-  const reportServer = stages[6], serverReport = readGroupReport(reportServer, reportEntityId);
+  const reportServer = stages[6], serverReport = reportInStage(reportServer, reportEntityId);
   const discoveryCardsRevision = stages[2] && aidtSharedDraftSignature(stages[2].content.draft) === aidtSharedDraftSignature(drafts[2]!) ? stages[2].revision : undefined;
   const assembledReport = aidtUiReportMarkdown(drafts, { discoveryCardsRevision, projectId: scope?.projectId });
   const reportMarkdown = reportText ?? assembledReport;
@@ -341,7 +339,7 @@ export function useAidtSharedStages({ enabled, scope, lifecycleKey, stageId, dra
       const result = await saveAidtStage({ projectId: scope.projectId, stageId: 6, expectedRevision, operationId: reportAttempt.current.operationId, content: StageContent.parse(content), sourceStageRevisions: refs, ...(reportEntityId ? { reportEntityId } : {}) }, scope.sessionToken, controller.signal);
       if (latest.current.key !== key || !latest.current.canWrite || controller.signal.aborted) return;
       if (result.stage.projectId !== scope.projectId || result.stage.stageId !== 6
-        || aidtReportSignature(readGroupReport(result.stage, reportEntityId)) !== aidtReportSignature(content.summaryReport)) {
+        || aidtReportSignature(reportInStage(result.stage, reportEntityId)) !== aidtReportSignature(content.summaryReport)) {
         throw new Error("report save not confirmed");
       }
       setRead(old => ({ key, phase: "ready", stages: { ...(old?.key === key ? old.stages : {}), 6: result.stage } }));

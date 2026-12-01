@@ -158,6 +158,12 @@ await asOwner(client => client.query(
   [userId],
 ));
 
+// Only the opt-in workshop lane runs billable guide turns as the project lead.
+if (process.env.FULLSTACK_E2E_FUND_AIDT_LEAD === "1") await asOwner(client => client.query(
+  "INSERT INTO credit_wallets(owner_type, owner_id, balance) VALUES ('user', $1, 20000) ON CONFLICT (owner_type, owner_id) DO NOTHING",
+  [leadUserId],
+));
+
 // Canvas simulation and feedback use real Credit admission with separate seeded admins.
 await asOwner(client => client.query(
   "INSERT INTO credit_wallets(owner_type, owner_id, balance) VALUES ('user', $1, 20000), ('user', $2, 20000) ON CONFLICT (owner_type, owner_id) DO NOTHING",

@@ -13,17 +13,21 @@ import { bearerOf } from "./chat-v2-send";
 
 const requireApi = createRequire(resolve(__dirname, "../../api/package.json"));
 
+/** Submit through the visible conversation and wait for the server to accept the turn. */
+export async function sendGuideMessage(page: Page, message: string) {
+  const composer = page.getByTestId("copilotkit-v2-input");
+  await expect(composer).toBeVisible();
+  await composer.fill(message);
+  const [response] = await Promise.all([
+    page.waitForResponse(r => r.request().method() === "POST" && /\/guide(?:\?|$)/u.test(r.url())),
+    composer.press("Enter"),
+  ]);
+  expect(response.ok(), `guide turn returned ${response.status()}: ${await response.text()}`).toBe(true);
+  await expect(page.getByTestId("aidt-guide-transcript")).toContainText(message);
+}
+
 export async function confirmBrowserGuideFields(page: Page, answers: readonly (readonly [string, string])[]) {
-  const guide = page.getByTestId("aidt-field-guide");
-  for (const [label, answer] of answers) {
-    const field = guide.getByRole("textbox", { name: label, exact: true });
-    await field.fill(answer);
-    await guide.getByRole("button", { name: "提交本项", exact: true }).click();
-    const proposal = guide.getByTestId("aidt-guide-proposal");
-    await expect(proposal).toHaveText(answer);
-    await guide.getByRole("button", { name: "确认并继续", exact: true }).click();
-    await expect(proposal).toHaveCount(0);
-  }
+  for (const [, answer] of answers) await sendGuideMessage(page, answer);
 }
 
 async function isolatedDatabaseConfig(kind: "appConfig" | "migrationConfig") {
@@ -43,20 +47,21 @@ async function isolatedDatabaseConfig(kind: "appConfig" | "migrationConfig") {
 /** Reconstruct a pre-guide fixture at the migration boundary. Fresh work is
  * always exercised from an actual guide and the normal application API. */
 export async function seedLegacyStage(page: Page, projectId: string, stageId: number,
-  draft: SharedStageValue["content"]["draft"], sourceStageRevisions: SharedStageValue["sourceStageRevisions"]) {
+  draft: SharedStageValue["content"]["draft"], sourceStageRevisions: SharedStageValue["sourceStageRevisions"],
+  actor = { orgId: String(FULLSTACK_E2E.orgId), userId: String(FULLSTACK_E2E.leadUserId) }) {
   const digest = await aidtRoundDigest(aidtRoundPayload(projectId, stageId, draft, sourceStageRevisions));
   const content = { schemaVersion: 1, draft: { ...draft, fields: { ...draft.fields,
-    roundCompletion: aidtRoundConfirmation(projectId, stageId, digest, stageId === 4 || stageId === 5) } } };
+    roundCompletion: draft.fields.roundCompletion ?? aidtRoundConfirmation(projectId, stageId, digest, stageId === 4 || stageId === 5) } } };
   const { Client } = requireApi("pg");
   const client = new Client(await isolatedDatabaseConfig("migrationConfig"));
   await client.connect();
   try {
     await client.query("BEGIN");
-    await client.query("SELECT set_config('app.current_org',$1,true)", [FULLSTACK_E2E.orgId]);
+    await client.query("SELECT set_config('app.current_org',$1,true)", [actor.orgId]);
     await client.query(`INSERT INTO aidt_stage_revisions(org_id,project_id,stage_id,revision,content,source_stage_revisions,updated_by,operation_id,request_key)
       VALUES($1,$2,$3,1,$4::jsonb,$5::jsonb,$6,$7,'historical-browser-fixture')`,
-      [FULLSTACK_E2E.orgId, projectId, stageId, JSON.stringify(content), JSON.stringify(sourceStageRevisions), FULLSTACK_E2E.leadUserId, randomUUID()]);
-    await client.query("INSERT INTO aidt_guide_legacy_heads(org_id,project_id,stage_id,revision) VALUES($1,$2,$3,1)", [FULLSTACK_E2E.orgId, projectId, stageId]);
+      [actor.orgId, projectId, stageId, JSON.stringify(content), JSON.stringify(sourceStageRevisions), actor.userId, randomUUID()]);
+    await client.query("INSERT INTO aidt_guide_legacy_heads(org_id,project_id,stage_id,revision) VALUES($1,$2,$3,1)", [actor.orgId, projectId, stageId]);
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK");
@@ -71,7 +76,7 @@ export async function seedLegacyStage(page: Page, projectId: string, stageId: nu
 
 /** Isolated compatibility snapshots are prerequisite data only. The subject of each
  * guide test is proposed and confirmed through the rendered controls. */
-export async function seedPriorWorkshopStages(page: Page, projectId: string, count: number) {
+export async function seedPriorWorkshopStages(page: Page, projectId: string, count: number, actor?: { orgId: string; userId: string }) {
   const rows: Record<string, string>[] = [
     { rewrittenTheme: "合成夹具：如何减少午休时排队等候？" }, { interviewObject: "合成夹具：赶课的学生" },
     { hmw: "合成夹具：如何让学生比较等候时间？" }, { chosenIdea: "合成夹具：显示可领取时段" },
@@ -82,7 +87,7 @@ export async function seedPriorWorkshopStages(page: Page, projectId: string, cou
     const stageId = index + 1;
     const sourceStageRevisions: { stageId: number; revision: number }[] = prior ? [{ stageId: prior.stageId, revision: prior.revision }] : [];
     const draft = { fields: { ...rows[index] }, ideas: [], selectedIdeaId: "" };
-    prior = await seedLegacyStage(page, projectId, stageId, draft, sourceStageRevisions);
+    prior = await seedLegacyStage(page, projectId, stageId, draft, sourceStageRevisions, actor);
   }
   return prior;
 }

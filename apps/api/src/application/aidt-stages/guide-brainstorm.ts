@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { AIDT_SCAMPER_DIMENSIONS, aidtBrainstormRoundCompletionKey, readAidtBrainstorm, type AidtScamperDimension } from "@repo/contracts/aidt-brainstorm";
 import { applyAidtGuidedBrainstormAction, readAidtBrainstormSelectionForSession, type AidtGuidedBrainstormAction } from "@repo/contracts/aidt-workshop/aidt-brainstorm";
+import { invalidateAidtIdeaChatConfirmation } from "@repo/contracts/aidt-workshop/aidt-idea-chat";
 import { invalidateAidtIdeaSheets, readAidtIdeaDirectory } from "@repo/contracts/aidt-workshop/aidt-idea-handoff";
 import type { AidtUiStageDraft } from "@repo/contracts/aidt-workshop/types";
 import { AidtStageError } from "../../domain/aidt-stages/errors";
@@ -42,6 +43,7 @@ export function applyGuideBrainstorm(draft: AidtUiStageDraft, id: string, field:
   } else if (!session && field === "usage") {
     next = { ...draft, ideas: draft.ideas.map(idea => idea.id === id ? { ...idea, description: value } : idea) };
   }
+  if (!session) next = invalidateAidtIdeaChatConfirmation(next, id);
   const fields = { ...next.fields };
   delete fields[aidtBrainstormRoundCompletionKey(id)];
   // A different session may still be the current handoff. Keep that selection untouched.

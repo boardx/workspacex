@@ -1,9 +1,11 @@
-import { changeTestGuideBasis, reconcileGuideDraft } from "./guide-native-save";
+import { rethrowCreditConsumption } from "../billing/credit-consumption";
+import { changeTestGuideBasis, reconcileGuideDraft, validateGuideTestReferences } from "./guide-native-save";
 import { confirmedScopes } from "./guide-enrollment";
 import { discloseGuideStage } from "./guide-evidence";
 import { incompleteGuides, projectWorkshopProgress } from "./guide-progress";
 import { aidtStageHasConfirmation } from "@repo/contracts/aidt-workshop/completion";
 import { hasAidtReportChapters } from "@repo/contracts/aidt-workshop/report-chapters";
+import type { GuideDialogueContext, GuideDialogueInterpreter } from "./guide-dialogue";
 import { useAidtGuide } from "./guide-service";
 import { AidtGuideCommand, type AidtGuideStage } from "@repo/contracts/aidt-workshop/guide";
 import { readAidtStageIntake, runAidtStageSave } from "./save-workflow";
@@ -123,7 +125,8 @@ function validateGuidedRoundRecords(input: SaveStageInput, current: SharedStageV
   }
 }
 export class AidtStagesService {
-  constructor(private readonly repo:AidtStageRepository,private readonly enabled:()=>boolean=()=>false) {}
+  constructor(private readonly repo:AidtStageRepository,private readonly enabled:()=>boolean=()=>false,
+    private readonly interpret?: GuideDialogueInterpreter) {}
   private async access<T>(actor:StageActor,write:boolean,fn:(tx:StageTransaction,d:PermissionDecision)=>Promise<T>):Promise<T> {
     if(!this.enabled()) throw new AidtStageError("AIDT_STAGE_NOT_FOUND");
     try { return await this.repo.inProject(actor,async tx=>{
@@ -142,9 +145,24 @@ export class AidtStagesService {
       return fn(tx,read);
     }); } catch(e) { if(e instanceof AidtStageError) throw e; throw new AidtStageError("AIDT_STAGE_UNAVAILABLE"); }
   }
-  guide(actor: StageActor, stageId: AidtGuideStage, entityId?: string, raw?: AidtGuideCommand) {
+  async guide(actor: StageActor, stageId: AidtGuideStage, entityId?: string, raw?: AidtGuideCommand) {
     const parsed = raw === undefined ? undefined : AidtGuideCommand.safeParse(raw);
     if (parsed && !parsed.success) throw new AidtStageError("AIDT_STAGE_INVALID");
+    const command = parsed?.data;
+    if (command?.action === "message") {
+      let snapshot: { context: GuideDialogueContext; version: string } | undefined;
+      const current = await this.access(actor, true, (tx, decision) => useAidtGuide(tx, row => unwrap(row, decision),
+        actor, stageId, entityId, command, { prepare(context, version) { snapshot = { context, version }; } }));
+      if (!snapshot) return current; // Already committed operation; replay without another model call.
+      if (!this.interpret) throw new AidtStageError("AIDT_STAGE_UNAVAILABLE");
+      const { context, version } = snapshot;
+      const result = await this.interpret(actor, context).catch(error => {
+        rethrowCreditConsumption(error);
+        throw new AidtStageError("AIDT_STAGE_UNAVAILABLE");
+      });
+      return this.access(actor, true, (tx, decision) => useAidtGuide(tx, row => unwrap(row, decision),
+        actor, stageId, entityId, command, { version, result }));
+    }
     return this.access(actor, raw !== undefined, (tx, decision) =>
       useAidtGuide(tx, row => unwrap(row, decision), actor, stageId, entityId, parsed?.data));
   }
@@ -445,6 +463,7 @@ export class AidtStagesService {
           }
         }
 
+        if (input.stageId === 6) await validateGuideTestReferences(tx, row => unwrap(row, d), current, input.content.draft);
         for(const idea of input.content.draft.ideas) if(idea.imageAttachment && !await tx.hasImageAttachment(idea.imageAttachment)) throw new AidtStageError("AIDT_STAGE_INVALID");
         for(const card of input.content.draft.discoveryCards??[]) if(card.photoAttachment && !await tx.hasImageAttachment(card.photoAttachment)) throw new AidtStageError("AIDT_STAGE_INVALID");
       },

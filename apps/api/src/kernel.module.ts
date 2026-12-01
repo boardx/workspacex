@@ -684,8 +684,7 @@ import { readFollowUpSuggestionsModelConfig } from "./infrastructure/chat/follow
 import { THREAD_TITLE_MODEL_CONFIG, type ThreadTitleModelConfig } from "./application/chat/generate-thread-title";
 import { readThreadTitleModelConfig } from "./infrastructure/chat/thread-title-model-config";
 import { SkillTrialRunController, SKILL_TRIALRUN_MODEL_ID } from "./interface/controllers/skill-trial-run.controller";
-import { ORG_AGENT_MODEL_READER } from "./application/skill/trial-run-skill";
-import type { OrgAgentModelReader } from "./application/skill/trial-run-skill";
+import { ORG_AGENT_MODEL_READER, type OrgAgentModelReader } from "./application/skill/trial-run-skill";
 // F962（design-delta `skill-sandbox-execution`）：端口在 application，实现在 infrastructure，
 // controller 只认端口 —— 与 ORG_AGENT_MODEL_READER 同一条洋葱先例（lint-arch-deps 机械门控）。
 import { SKILL_SANDBOX_PORT, type SkillSandboxPort } from "./application/skill/skill-sandbox-port";
@@ -1056,6 +1055,7 @@ import { AIDT_COURSES_SERVICE, AidtCoursesService } from "./application/aidt-cou
 import { PgAidtCourseRepository } from "./infrastructure/aidt-courses/pg-aidt-course-repository";
 import { AidtStagesController } from "./interface/controllers/aidt-stages.controller";
 import { ProjectMemberChatController } from "./interface/controllers/project-member-chat.controller";
+import { guideDialogueInterpreter } from "./application/aidt-stages/guide-dialogue";
 import { AIDT_STAGES_SERVICE, AidtStagesService } from "./application/aidt-stages/service";
 import { PgAidtStageRepository } from "./infrastructure/aidt-stages/pg-aidt-stage-repository";
 import { isAidtModuleEnabled } from "./infrastructure/aidt/aidt-module";
@@ -3176,8 +3176,11 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     },
     {
       provide: AIDT_STAGES_SERVICE,
-      useFactory: (db: DatabasePort) => new AidtStagesService(new PgAidtStageRepository(db), isAidtModuleEnabled),
-      inject: [DATABASE_PORT],
+      useFactory: (db: DatabasePort, model: ModelCallPort, orgModels: OrgAgentModelReader) =>
+        new AidtStagesService(new PgAidtStageRepository(db), isAidtModuleEnabled,
+          guideDialogueInterpreter(model, readModelProviderConfig().provider,
+            process.env.KERNEL_MODEL_ID?.trim() || process.env.KERNEL_DEFAULT_AGENT_MODEL_ID?.trim() || "", orgModels)),
+      inject: [DATABASE_PORT, MODEL_CALL_PORT, ORG_AGENT_MODEL_READER],
     },
     {
       provide: PROJECT_MEMBER_CHAT_REPOSITORY,

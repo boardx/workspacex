@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { isAidtObservation, isAidtInterviewArchived, readAidtInterviews, readAidtInterviewMaterials, writeAidtInterview, type AidtInterview } from "../lib/aidt-interviews";
 import type { AidtUiStageDraft } from "../lib/aidt-ui-drafts";
 import { AidtInterviewSyntheticAsrPortal } from "./aidt-interview-synthetic-asr";
+import { AidtInterviewGuideExport } from "./aidt-interview-guide-export";
 import { AidtInterviewWorkspace } from "./aidt-interview-workspace";
 import { AidtInterviewDiscoveryCandidates } from "./aidt-interview-discovery-candidates";
 
@@ -72,10 +73,11 @@ export function AidtInterviewConversation({ projectId, interview, draft, message
     const last = messages.findLast(message => message.role === "assistant" || message.role === "user");
     if (last?.role === "assistant" && last.id) onSettled(last.id);
   }, [loading, running, messages, onSettled]);
-  if (!interview.original && !interview.adopted && !interview.consent) return null;
+  if (!interview.goal && !interview.original && !interview.adopted && !interview.consent) return null;
   return <section data-testid="aidt-interview-chat-actions" aria-label={isAidtObservation(interview) ? "本次观察的对话操作" : "本次访谈的对话操作"} className="mx-auto w-full max-w-3xl space-y-3 px-4 py-2">
     {interview.consent?.notes && interview.consent.audio && !isAidtInterviewArchived(draft.fields, interview.id) && readAidtInterviewMaterials(draft.fields, interview.id, projectId).filter(item => item.reference.mime.startsWith("audio/")).map(item => <AidtInterviewSyntheticAsrPortal key={item.key} projectId={projectId} entityId={interview.id} materialKey={item.key} draft={draft} saveDraft={saveDraft} />)}
     {!loading && !running && <GuideDecision key={JSON.stringify([interview.id, interview.adopted])} interview={interview} update={update} />}
+    {interview.guideConfirmed && <AidtInterviewGuideExport scopeKey={interview.id} kind={isAidtObservation(interview) ? "observation" : "interview"} guide={interview.original} adoptedGuide={interview.adopted} metadata={[interview.code, interview.topic].filter(Boolean).join("\n")} />}
     {interview.consent?.notes && <AidtInterviewDiscoveryCandidates {...{ projectId, interview, draft, messages, loading, running, saveDraft }} />}
     {!loading && !running && interview.consent?.notes && <AidtInterviewWorkspace projectId={projectId} entityId={interview.id} draft={draft} update={update} readOnly={false} surface="finding" />}
   </section>;

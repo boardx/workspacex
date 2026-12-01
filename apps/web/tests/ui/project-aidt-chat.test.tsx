@@ -17,7 +17,7 @@ vi.mock("@/features/aidt/lib/live-aidt-stages", async (original) => ({ ...await 
 vi.mock("@/components/session/session-provider", () => ({ useSession: () => ({ session: mocks.session }) }));
 vi.mock("@copilotkit/react-core/v2", () => ({ useAgentContext: mocks.context }));
 vi.mock("@/features/aidt/components/aidt-run-context-receipt",()=>({AidtRunContextReceipt:(props:any)=>{mocks.receipt(props);return props.runId?<div data-testid="observed-run-receipt">{props.runId}</div>:null;}}));
-vi.mock("@/components/chat/copilotkit-v2-shell", () => ({ CopilotKitV2Shell: function NativeShellStub(props: Record<string, unknown>) { mocks.shell(props); const host=useHostRunContext({orgId:mocks.session.currentOrgId,userId:mocks.session.userId,sessionToken:mocks.session.sessionToken,projectId:props.projectId as string,threadId:props.initialThreadId as string}); try { const turn=host.capture();mocks.turn(turn);mocks.host(turn.forwardedProps); } catch { mocks.host(null); } mocks.returnHref(useChatHostReturnHref(props.projectId as string)); const conversation = React.useContext(ChatHostConversationContext); return <div data-testid="chat-shell"><textarea aria-label="native-unsent-input" defaultValue="" />{conversation?.render([], false, false)}</div>; } }));
+vi.mock("@/components/chat/copilotkit-v2-shell", () => ({ CopilotKitV2Shell: function NativeShellStub(props: Record<string, unknown>) { mocks.shell(props); const host=useHostRunContext({orgId:mocks.session.currentOrgId,userId:mocks.session.userId,sessionToken:mocks.session.sessionToken,projectId:props.projectId as string,threadId:props.initialThreadId as string}); try { const turn=host.capture();mocks.turn(turn);mocks.host(turn.forwardedProps); } catch { mocks.host(null); } mocks.returnHref(useChatHostReturnHref(props.projectId as string)); const conversation = React.useContext(ChatHostConversationContext); return <div data-testid="chat-shell">{props.conversationSurface as React.ReactNode ?? <><textarea aria-label="native-unsent-input" defaultValue="" />{conversation?.render([], false, false)}</>}</div>; } }));
 vi.mock("@/app/chat/copilotkit-v2/copilotkit-v2-providers", () => ({ CopilotKitV2Providers: ({ children }: React.PropsWithChildren) => children }));
 vi.mock("@/lib/copilotkit-v2-agent-selection", () => ({ CopilotKitV2AgentSelectionProvider: ({ children }: React.PropsWithChildren) => children }));
 beforeEach(() => { vi.clearAllMocks(); mocks.enabled = true; mocks.session = { currentOrgId: "o", userId: "u", sessionToken: "token" }; mocks.loadReturnContext.mockResolvedValue({ status: "ready", items: [], issues: [] }); mocks.loadSharedContext.mockResolvedValue({ status: "ready", items: [], issues: [] }); mocks.loadContext.mockResolvedValue({ status: "ready", items: [], issues: [] }); window.history.replaceState(null, "", "/aidt/p?step=1"); });
@@ -37,6 +37,19 @@ it("shows a recoverable failure and does not offer an unconfigured composer", as
   mocks.resolve.mockResolvedValue({ threadId: "t1", skillName: "理解问题", versionId: "v1" });
   fireEvent.click(screen.getByRole("button", { name: "重试" }));
   await screen.findByTestId("chat-shell");
+});
+it("keeps a card's unsent draft when the router publishes its resolved thread", async () => {
+  window.history.replaceState(null, "", "/aidt/p?step=6&summary=1&entity=group-report");
+  mocks.resolve.mockResolvedValue({ threadId: "summary-bound", skillName: "总结", versionId: "v1" });
+  const props = { projectId: "p", step: AIDT_STEPS[5], entityId: "group-report", purpose: "report" as const,
+    guide: <textarea aria-label="卡片草稿" defaultValue="" /> };
+  const view = render(<ProjectAidtChat {...props} thread={null} />);
+  const input = await screen.findByRole("textbox", { name: "卡片草稿" });
+  fireEvent.change(input, { target: { value: "尚未发送的补充" } });
+  view.rerender(<ProjectAidtChat {...props} thread="summary-bound" />);
+  expect(await screen.findByRole("textbox", { name: "卡片草稿" })).toBe(input);
+  expect(input).toHaveValue("尚未发送的补充");
+  expect(mocks.resolve).toHaveBeenCalledTimes(1);
 });
 it("refreshes the intake cursor after a settled turn only from the active entity thread", async () => {
   window.history.replaceState(null, "", "/aidt/p?step=2&entity=interview");
@@ -415,4 +428,19 @@ it("keeps manual stage tools available through the same Inspector when Chat prep
   const input = screen.getByLabelText("manual outcome");fireEvent.change(input,{target:{value:"保留学生手填内容"}});
   expect(input).toHaveValue("保留学生手填内容");
   expect(screen.getAllByTestId("chat-task-workbench-inspector")).toHaveLength(1);
+});
+
+it("opens a card in its own conversation with a separate route to the scoped native tools", async () => {
+  window.history.replaceState(null, "", "/aidt/p?step=1&entity=card");
+  mocks.resolve.mockResolvedValue({ threadId: "native", skillName: "理解", versionId: "v1" });
+  render(<ChatHostConversationContext.Provider value={{ target: null, render: () => <div>旧版工具</div> }}>
+    <ProjectAidtChat projectId="p" step={AIDT_STEPS[0]} thread={null} entityId="card" guide={<textarea aria-label="卡片输入" />} />
+  </ChatHostConversationContext.Provider>);
+  expect(await screen.findByLabelText("卡片输入")).toBeVisible();
+  expect(screen.getAllByRole("textbox")).toHaveLength(1);
+  expect(screen.queryByText("旧版工具")).toBeNull();
+  const href = new URL(screen.getByRole("link", { name: /工具与历史对话/ }).getAttribute("href")!, window.location.href);
+  expect(href.searchParams.get("entity")).toBe("card");
+  expect(href.searchParams.get("history")).toBe("1");
+  expect(href.searchParams.get("thread")).toBe("native");
 });
