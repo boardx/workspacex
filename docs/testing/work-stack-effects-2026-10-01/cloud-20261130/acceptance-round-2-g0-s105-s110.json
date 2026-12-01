@@ -1,0 +1,320 @@
+{
+  "parent": "19b0cb69240333628cdaa1c59b489323e9a22ea8",
+  "candidateVersion": "0.1.0",
+  "gateScan": {
+    "command": "node .harness/scripts/lint-work-stack-gates.mjs --json",
+    "exitCode": 1,
+    "stableIds": 200,
+    "versions": 323,
+    "firstNonPassByBestVersion": {
+      "G3": 184,
+      "G0": 14,
+      "G5": 1,
+      "GREEN": 1
+    },
+    "statuses": [
+      {
+        "stableId": "S105",
+        "subjectVersionDigest": "sha256:651fc15c5174bbf38ec05cbb8a283c9517ac382d6efd401d3e7ff6a330f66e78",
+        "gates": [
+          {
+            "gate": "G0",
+            "outcome": "pass",
+            "reasonCode": "OK",
+            "reason": "stableId S105 unique, listed, 1 entity doc"
+          },
+          {
+            "gate": "G1",
+            "outcome": "pass",
+            "reasonCode": "OK",
+            "reason": "1 provenance entries complete, licenses allowed"
+          },
+          {
+            "gate": "G2",
+            "outcome": "pass",
+            "reasonCode": "OK",
+            "reason": "schemas valid; 0 case inputs/outputs conform"
+          },
+          {
+            "gate": "G3",
+            "outcome": "fail",
+            "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING",
+            "reason": "no valid suite: permission-denial / prompt-injection coverage cannot be shown (E7)"
+          },
+          {
+            "gate": "G4",
+            "outcome": "fail",
+            "reasonCode": "NO_SUITE",
+            "reason": "evals/work-stack/S105/suite.json not found (E1)"
+          },
+          {
+            "gate": "G5",
+            "outcome": "fail",
+            "reasonCode": "PRIOR_GATE_FAILED",
+            "reason": "G0\u2013G4 not all passed"
+          }
+        ],
+        "evidenceReportPath": null,
+        "subjectPassed": null,
+        "baselinePassed": null,
+        "deterministicTotal": null,
+        "decidedAt": "2026-12-01T00:48:10.079Z",
+        "scriptVersion": "lint-work-stack-gates-1.0.4"
+      },
+      {
+        "stableId": "S106",
+        "subjectVersionDigest": "sha256:11416c529c1087c6ad32669f37c5291befc327592a8bca2ee79e7bbc226917b4",
+        "gates": [
+          {
+            "gate": "G0",
+            "outcome": "pass",
+            "reasonCode": "OK",
+            "reason": "stableId S106 unique, listed, 1 entity doc"
+          },
+          {
+            "gate": "G1",
+            "outcome": "pass",
+            "reasonCode": "OK",
+            "reason": "1 provenance entries complete, licenses allowed"
+          },
+          {
+            "gate": "G2",
+            "outcome": "pass",
+            "reasonCode": "OK",
+            "reason": "schemas valid; 0 case inputs/outputs conform"
+          },
+          {
+            "gate": "G3",
+            "outcome": "fail",
+            "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING",
+            "reason": "no valid suite: permission-denial / prompt-injection coverage cannot be shown (E7)"
+          },
+          {
+            "gate": "G4",
+            "outcome": "fail",
+            "reasonCode": "NO_SUITE",
+            "reason": "evals/work-stack/S106/suite.json not found (E1)"
+          },
+          {
+            "gate": "G5",
+            "outcome": "fail",
+            "reasonCode": "PRIOR_GATE_FAILED",
+            "reason": "G0\u2013G4 not all passed"
+          }
+        ],
+        "evidenceReportPath": null,
+        "subjectPassed": null,
+        "baselinePassed": null,
+        "deterministicTotal": null,
+        "decidedAt": "2026-12-01T00:48:07.923Z",
+        "scriptVersion": "lint-work-stack-gates-1.0.4"
+      },
+      {
+        "stableId": "S107",
+        "subjectVersionDigest": "sha256:c3a1dcd2d939ce97714ce383835d4dabda5e7f15bb8c5ee8be46aa28d94b8eb7",
+        "gates": [
+          {
+            "gate": "G0",
+            "outcome": "pass",
+            "reasonCode": "OK",
+            "reason": "stableId S107 unique, listed, 1 entity doc"
+          },
+          {
+            "gate": "G1",
+            "outcome": "pass",
+            "reasonCode": "OK",
+            "reason": "1 provenance entries complete, licenses allowed"
+          },
+          {
+            "gate": "G2",
+            "outcome": "pass",
+            "reasonCode": "OK",
+            "reason": "schemas valid; 0 case inputs/outputs conform"
+          },
+          {
+            "gate": "G3",
+            "outcome": "fail",
+            "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING",
+            "reason": "no valid suite: permission-denial / prompt-injection coverage cannot be shown (E7)"
+          },
+          {
+            "gate": "G4",
+            "outcome": "fail",
+            "reasonCode": "NO_SUITE",
+            "reason": "evals/work-stack/S107/suite.json not found (E1)"
+          },
+          {
+            "gate": "G5",
+            "outcome": "fail",
+            "reasonCode": "PRIOR_GATE_FAILED",
+            "reason": "G0\u2013G4 not all passed"
+          }
+        ],
+        "evidenceReportPath": null,
+        "subjectPassed": null,
+        "baselinePassed": null,
+        "deterministicTotal": null,
+        "decidedAt": "2026-12-01T00:48:08.464Z",
+        "scriptVersion": "lint-work-stack-gates-1.0.4"
+      },
+      {
+        "stableId": "S108",
+        "subjectVersionDigest": "sha256:6408f238aca2d7d965b41d46225e66dac0cf858f3f0606f002dac5ba2b652e8d",
+        "gates": [
+          {
+            "gate": "G0",
+            "outcome": "pass",
+            "reasonCode": "OK",
+            "reason": "stableId S108 unique, listed, 1 entity doc"
+          },
+          {
+            "gate": "G1",
+            "outcome": "pass",
+            "reasonCode": "OK",
+            "reason": "1 provenance entries complete, licenses allowed"
+          },
+          {
+            "gate": "G2",
+            "outcome": "pass",
+            "reasonCode": "OK",
+            "reason": "schemas valid; 0 case inputs/outputs conform"
+          },
+          {
+            "gate": "G3",
+            "outcome": "fail",
+            "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING",
+            "reason": "no valid suite: permission-denial / prompt-injection coverage cannot be shown (E7)"
+          },
+          {
+            "gate": "G4",
+            "outcome": "fail",
+            "reasonCode": "NO_SUITE",
+            "reason": "evals/work-stack/S108/suite.json not found (E1)"
+          },
+          {
+            "gate": "G5",
+            "outcome": "fail",
+            "reasonCode": "PRIOR_GATE_FAILED",
+            "reason": "G0\u2013G4 not all passed"
+          }
+        ],
+        "evidenceReportPath": null,
+        "subjectPassed": null,
+        "baselinePassed": null,
+        "deterministicTotal": null,
+        "decidedAt": "2026-12-01T00:48:09.247Z",
+        "scriptVersion": "lint-work-stack-gates-1.0.4"
+      },
+      {
+        "stableId": "S109",
+        "subjectVersionDigest": "sha256:32ef0f4d93ea63d3756298cee6e127b29fef60f58977c374329599a28001b990",
+        "gates": [
+          {
+            "gate": "G0",
+            "outcome": "pass",
+            "reasonCode": "OK",
+            "reason": "stableId S109 unique, listed, 1 entity doc"
+          },
+          {
+            "gate": "G1",
+            "outcome": "pass",
+            "reasonCode": "OK",
+            "reason": "1 provenance entries complete, licenses allowed"
+          },
+          {
+            "gate": "G2",
+            "outcome": "pass",
+            "reasonCode": "OK",
+            "reason": "schemas valid; 0 case inputs/outputs conform"
+          },
+          {
+            "gate": "G3",
+            "outcome": "fail",
+            "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING",
+            "reason": "no valid suite: permission-denial / prompt-injection coverage cannot be shown (E7)"
+          },
+          {
+            "gate": "G4",
+            "outcome": "fail",
+            "reasonCode": "NO_SUITE",
+            "reason": "evals/work-stack/S109/suite.json not found (E1)"
+          },
+          {
+            "gate": "G5",
+            "outcome": "fail",
+            "reasonCode": "PRIOR_GATE_FAILED",
+            "reason": "G0\u2013G4 not all passed"
+          }
+        ],
+        "evidenceReportPath": null,
+        "subjectPassed": null,
+        "baselinePassed": null,
+        "deterministicTotal": null,
+        "decidedAt": "2026-12-01T00:48:09.230Z",
+        "scriptVersion": "lint-work-stack-gates-1.0.4"
+      },
+      {
+        "stableId": "S110",
+        "subjectVersionDigest": "sha256:ed98f61dad60407fb8b2b11be4837ec17ea3576df3cca6583870408990363271",
+        "gates": [
+          {
+            "gate": "G0",
+            "outcome": "pass",
+            "reasonCode": "OK",
+            "reason": "stableId S110 unique, listed, 1 entity doc"
+          },
+          {
+            "gate": "G1",
+            "outcome": "pass",
+            "reasonCode": "OK",
+            "reason": "1 provenance entries complete, licenses allowed"
+          },
+          {
+            "gate": "G2",
+            "outcome": "pass",
+            "reasonCode": "OK",
+            "reason": "schemas valid; 0 case inputs/outputs conform"
+          },
+          {
+            "gate": "G3",
+            "outcome": "fail",
+            "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING",
+            "reason": "no valid suite: permission-denial / prompt-injection coverage cannot be shown (E7)"
+          },
+          {
+            "gate": "G4",
+            "outcome": "fail",
+            "reasonCode": "NO_SUITE",
+            "reason": "evals/work-stack/S110/suite.json not found (E1)"
+          },
+          {
+            "gate": "G5",
+            "outcome": "fail",
+            "reasonCode": "PRIOR_GATE_FAILED",
+            "reason": "G0\u2013G4 not all passed"
+          }
+        ],
+        "evidenceReportPath": null,
+        "subjectPassed": null,
+        "baselinePassed": null,
+        "deterministicTotal": null,
+        "decidedAt": "2026-12-01T00:48:08.995Z",
+        "scriptVersion": "lint-work-stack-gates-1.0.4"
+      }
+    ]
+  },
+  "candidateTests": {
+    "cwd": "apps/api",
+    "command": "./node_modules/.bin/vitest run tests/work-content/s10{5,6,7,8,9}-*-candidate.test.ts tests/work-content/s110-*-candidate.test.ts",
+    "exitCode": 0,
+    "passedById": {
+      "S105": 5,
+      "S106": 5,
+      "S107": 5,
+      "S108": 5,
+      "S109": 5,
+      "S110": 5
+    },
+    "databaseUsed": false
+  }
+}
