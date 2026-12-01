@@ -89,7 +89,7 @@ export function AidtCardTimer(props: Props) {
   const status = active ? paused ? "已暂停" : "计时中" : timer ? "时间到" : "设定时长";
   const canStart = Number.isInteger(Number(minutes)) && durationMs >= 60_000 && durationMs <= 86_400_000;
 
-  return <div className="fixed bottom-20 right-4 z-40 max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-card text-card-foreground shadow-lg"
+  return <div className={`fixed bottom-2 z-40 max-h-[calc(100dvh-6rem)] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-2xl border border-border bg-card text-card-foreground shadow-lg md:bottom-20 md:right-4 ${open ? "right-4" : "right-32"}`}
     data-testid="aidt-card-timer"
     onKeyDown={event => {
       if (event.key === "Escape" && open) {
@@ -99,7 +99,7 @@ export function AidtCardTimer(props: Props) {
       }
     }}>
     <Button type="button" size="md" variant="ghost"
-      className={open ? "w-full justify-between rounded-t-2xl px-4 text-card-foreground" : "rounded-2xl px-3 text-card-foreground"}
+      className={`h-7 text-12 md:h-9 md:text-13 ${open ? "w-full justify-between rounded-t-2xl px-4 text-card-foreground" : "rounded-2xl px-3 text-card-foreground"}`}
       aria-label={open ? "收起小组计时器" : undefined}
       aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={() => setOpen(!open)}>
       <span className="flex items-center gap-2">

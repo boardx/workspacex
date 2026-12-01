@@ -109,7 +109,7 @@ export async function confirmAidtGuideArtifact(stage: AidtSharedStage, id: strin
       const next = confirmAidtDefinitionChatEntity(draft, id, cards, revision);
       if (!aidtDefinitionEntityConfirmed(next, id, cards, revision)) {
         if (aidtDefinitionEntityKind(draft, id) === "surprise") throw new Error("请打开「工具与历史对话」，在「编辑草稿和来源」中勾选本次引用的访谈发现卡，保存后回来确认。");
-        throw new Error("请在步骤工具中核对本卡引用的访谈发现、画像或 HMW。");
+        throw new Error("请打开上方『工具与历史对话』，核对本卡引用的访谈发现、画像或 HMW，再回来确认。");
       }
       return aidtDefinitionEntityKind(next, id) === "hmw" ? chooseAidtDefinitionHmw(next, id, new Set(cards.map(card => card.id))) : next;
     }
@@ -127,12 +127,12 @@ export async function confirmAidtGuideArtifact(stage: AidtSharedStage, id: strin
       const selected = readAidtBrainstormSelectionForSession(draft, id);
       const reviewed = session.guided ? selected?.selectedIds ?? [] : session.candidates.filter(ideaId => isAidtIdeaChatConfirmed(draft, ideaId));
       const next = confirmAidtBrainstormCompletion(draft, id, reviewed, stage.projectId);
-      if (next === draft) throw new Error("请在步骤工具内完成投票，核对入选点子的图文描述单与分类。");
+      if (next === draft) throw new Error("请打开上方『工具与历史对话』，记录小组投票选择，核对入选点子的图文描述单与分类，再回来确认。");
       return next;
     }
     case 5: {
       const next = confirmAidtPrototypeEntityHandoff(draft, id);
-      if (next === draft) throw new Error("请在步骤工具中核对验证问题和文字设计，生成或选择本轮实际原型图。");
+      if (next === draft) throw new Error("请打开上方『工具与历史对话』，核对验证问题，保存并确认文字设计，再生成或上传本轮实际原型图，完成后回来确认。");
       return next;
     }
     default: throw new Error("此步骤暂时无法生成产物。");

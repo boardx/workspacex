@@ -1,0 +1,35 @@
+[
+  {
+    "round": "round1",
+    "stats": {
+      "startTime": "2026-12-01T19:26:07.627Z",
+      "duration": 1323446.618,
+      "expected": 25,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    }
+  },
+  {
+    "round": "round2",
+    "stats": {
+      "startTime": "2026-12-01T19:54:57.233Z",
+      "duration": 795809.01,
+      "expected": 25,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    }
+  },
+  {
+    "round": "expanded-regression",
+    "stats": {
+      "startTime": "2026-12-01T20:34:54.145Z",
+      "duration": 655931.9639999999,
+      "expected": 25,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    }
+  }
+]

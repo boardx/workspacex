@@ -15,6 +15,7 @@ import { bindAidtPrototypeTextOutput, confirmAidtPrototypeText, editAidtPrototyp
 import { updateAidtPrototypeReference } from "@repo/contracts/aidt-workshop/aidt-prototype-reference";
 import { confirmAidtVerificationQuestion } from "@repo/contracts/aidt-workshop/aidt-verification-loop";
 import { CreditConsumptionError } from "../../src/application/billing/credit-consumption";
+import { guideConfig, guideSuggestion } from "../../src/application/aidt-stages/guide-artifacts";
 import { guideDialogueInterpreter } from "../../src/application/aidt-stages/guide-dialogue";
 import { AidtStagesService } from "../../src/application/aidt-stages/service";
 import { aidtEntityThreadId, aidtSavedEntityContext } from "../../src/application/aidt-stages/entity-thread";
@@ -214,6 +215,68 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
     expect(JSON.parse(complete.mock.calls[2]![0].user)).toMatchObject({ message: "说错了，是夜班老师。", confirmed: answer.confirmed, exchanges: q.exchanges });
     await expect(service.guide(actor, 1, undefined, post("过期请求", 0))).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_REVISION_CONFLICT" });
     expect(complete).toHaveBeenCalledTimes(3);
+  });
+  it("binds the persona focus response to the current question without asserting unrecorded changes", async () => {
+    const complete = vi.fn().mockResolvedValue({ text: JSON.stringify({ intent: "answer",
+      answers: [{ fieldId: "personaFocus", value: "时间受限的场景" }], reply: "画像将突出时间受限的场景，不推断所有学生都赶时间。" }) });
+    const interpret = guideDialogueInterpreter({ complete }, "workshop", "text");
+    const field = AIDT_GUIDE_FIELDS[3].find(item => item.id === "personaFocus")!;
+    const context = { stageId: 3 as const, currentField: field, fields: [...AIDT_GUIDE_FIELDS[3]],
+      confirmed: { personaName: "临近上课的学生", personaBehavior: "等待取餐" }, proposal: null, waitingFor: null,
+      message: "突出时间受限的场景，不能断言学生都赶时间。" };
+    const result = await interpret(actor, context);
+    expect(result.answers).toEqual([{ fieldId: "personaFocus", value: "时间受限的场景" }]);
+    const request = complete.mock.calls[0]![0];
+    expect(JSON.parse(request.user)).toMatchObject(context);
+    expect(request.system).toContain("学生明确回答 currentField 时，answers 必须包含该字段");
+    expect(request.system).toContain("不得只修改其他字段就跳问后续问题");
+    expect(request.system).toContain("reply 只能对本轮 answers 实际包含的字段声称已记录或已修改");
+    expect(request.system).toContain("不能断言学生都赶时间");
+    expect(request.system).toContain("不能自加下一阶段任务当必填");
+  });
+  it("keeps requested interview expansions under the existing outline section headings", async () => {
+    const outline = "主要问题\n1、上次怎样取餐？\n扩展问题\n1、那次有什么例外？";
+    const complete = vi.fn().mockResolvedValue({ text: JSON.stringify({ intent: "correct",
+      answers: [{ fieldId: "interviewQuestions", value: outline }], reply: "请核对主要问题和扩展问题。" }) });
+    const field = AIDT_GUIDE_FIELDS[2].find(field => field.id === "interviewQuestions")!;
+    const result = await guideDialogueInterpreter({ complete }, "workshop", "text")(actor, {
+      stageId: 2, fields: [field], currentField: field, confirmed: { interviewQuestions: "主要问题\n1、上次怎样取餐？" },
+      proposal: null, waitingFor: null, message: "加几个扩展问题",
+    });
+    expect(result.answers).toEqual([{ fieldId: "interviewQuestions", value: outline }]);
+    expect(complete.mock.calls[0]![0].system).toContain("新拟的扩展问题只放在「扩展问题」标题下");
+    expect(complete.mock.calls[0]![0].system).toContain("保留既有主要问题与已有扩展问题");
+  });
+  it("allows explicitly unknown prototype beliefs and limits without inventing evidence", async () => {
+    const answers = [ { fieldId: "beforeTestBelief", value: "不确定" }, { fieldId: "verificationBasis", value: "尚无证据" },
+      { fieldId: "verificationLimits", value: "静态图只能了解理解，不能证实实际行为" }, { fieldId: "task", value: "找到取餐口" } ];
+    const complete = vi.fn().mockResolvedValue({ text: JSON.stringify({ intent: "answer", answers, reply: "请核对以上内容后确认验证问题。" }) });
+    const result = await guideDialogueInterpreter({ complete }, "workshop", "text")(actor, {
+      stageId: 5, fields: [...AIDT_GUIDE_FIELDS[5]], currentField: AIDT_GUIDE_FIELDS[5].find(field => field.id === "beforeTestBelief")!,
+      confirmed: {}, proposal: null, waitingFor: null, message: "不确定，尚无证据，静态图只能了解理解，不能证实实际行为。任务是找到取餐口。",
+    });
+    expect(result.answers).toEqual(answers);
+    expect(complete.mock.calls[0]![0].system).toContain("不要求编造预期或研究证据");
+    expect(complete.mock.calls[0]![0].system).toContain("记录这些内容不等于已确认验证问题");
+  });
+  it("passes the linked persona suggestion only for the current HMW question without confirming it", async () => {
+    const persona = { id: "p1", name: "受访学生", situation: "课前取餐", behavior: "排队", need: "及时取餐", limits: "时间有限", cardIds: ["c1"], confirmed: true, archived: false };
+    const stage = { stageId: 3, content: { draft: { fields: {
+      "definitionPersona:p1": JSON.stringify(persona),
+      "definitionHmw:h1": JSON.stringify({ id: "h1", text: "", rationale: "", personaIds: ["p1"], cardIds: ["c1"], confirmed: false, archived: false }),
+    }, ideas: [], selectedIdeaId: "" } } } as SharedStageValue;
+    const complete = vi.fn().mockResolvedValue({ text: JSON.stringify({ intent: "clarify", answers: [], reply: "请核对已有画像中的场景，是否沿用？" }) });
+    const interpret = guideDialogueInterpreter({ complete }, "workshop", "text");
+    const confirmed = { targetUser: "受访学生" };
+    const fields = [...guideConfig(3, stage, "h1", confirmed).fields];
+    const currentField = fields.find(field => !confirmed[field.id as keyof typeof confirmed])!;
+    const context = { stageId: 3 as const, fields, currentField, confirmed, proposal: null, waitingFor: null,
+      suggestedValue: guideSuggestion(stage, 3, "h1", currentField.id), message: "可以沿用哪些已确认内容？" };
+    const result = await interpret(actor, context);
+    expect(JSON.parse(complete.mock.calls[0]![0].user)).toMatchObject({ currentField: { id: "scene" }, suggestedValue: persona.situation, confirmed });
+    expect(result.answers).toEqual([]);
+    expect(confirmed).toEqual({ targetUser: "受访学生" });
+    expect(complete.mock.calls[0]![0].system).toContain("学生明确认可它时可收录相应的字段");
   });
   it("resolves the organization's published model and preserves a declined credit charge without saving a turn", async () => {
     const { service: native, repo } = fixture();

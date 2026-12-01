@@ -4,6 +4,7 @@ import { operations, StageDraft, type SharedStageValue } from "@repo/contracts/a
 import { readAidtPrototypeEntityDraft, readAidtPrototypeInputSelection } from "@repo/contracts/aidt-workshop/aidt-prototype-handoff";
 import { AidtGuideState, type AidtGuideStage } from "@repo/contracts/aidt-workshop/guide";
 import { createAidtTestGroup, updateAidtTestGroup } from "@repo/contracts/aidt-workshop/aidt-test-groups";
+import { isVerificationQuestionConfirmed } from "@repo/contracts/aidt-workshop/aidt-verification-loop";
 import { createAidtQuestionSnapshot } from "@repo/contracts/aidt-workshop/aidt-verification-loop";
 import { aidtFixtureApi, seedLegacyDesignVersion, seedPriorWorkshopStages, sendGuideMessage } from "./aidt-guide-fixture";
 import { seedAidtConfirmedResearch } from "./aidt-confirmed-prerequisites";
@@ -43,8 +44,6 @@ async function prepare(page: Page, projectId: string, step: (typeof cases)[numbe
     const group = createAidtTestGroup(snapshot.snapshot, id);
     if (!group) throw new Error("Expected the real saved Design snapshot.");
     const content = updateAidtTestGroup(draft, { ...group, name: "午休观察 · 软件验收", researchPath: "offline" });
-    content.fields["testMaterials:" + id] = JSON.stringify({ schemaVersion: 1, stage5Revision: group.stage5Revision, designId: group.designId, versionId: group.versionId,
-      goal: cases.find(row => row[0] === 6)![2], task: "选择取餐窗口", questions: "你会先看哪里？", observation: "记录首次选择" });
     await aidtFixtureApi(page, path + "/6", "PUT", { operationId: randomUUID(), expectedRevision: 0,
       sourceStageRevisions: [{ stageId: 5, revision: stage.revision }], content: { schemaVersion: 1, draft: content } });
     return id;
@@ -91,6 +90,32 @@ async function prepare(page: Page, projectId: string, step: (typeof cases)[numbe
   return id;
 }
 
+/** Floating controls must leave the actual mobile input and send hit areas clear. */
+async function expectMobileTimerClearOfComposer(page: Page, stageId: AidtGuideStage) {
+  const timer = page.getByTestId("aidt-card-timer");
+  // Summary reports intentionally have no card timer.
+  if (stageId === 7) {
+    await expect(timer).toHaveCount(0);
+    return;
+  }
+  await expect(timer).toBeVisible();
+  await expect(timer.getByRole("button").first()).toHaveAttribute("aria-expanded", "false");
+  await expect.poll(async () => {
+    const timerBounds = await timer.boundingBox();
+    const controls = await Promise.all([
+      page.getByTestId("copilotkit-v2-input").boundingBox(),
+      page.getByTestId("copilotkit-v2-send").boundingBox(),
+    ]);
+    if (!timerBounds || controls.some(bounds => !bounds)) return false;
+    return controls.every(bounds => bounds && (
+      timerBounds.x + timerBounds.width <= bounds.x ||
+      bounds.x + bounds.width <= timerBounds.x ||
+      timerBounds.y + timerBounds.height <= bounds.y ||
+      bounds.y + bounds.height <= timerBounds.y
+    ));
+  }, { message: "Closed mobile timer must not overlap the textarea or send button" }).toBe(true);
+}
+
 async function checkField(page: Page, projectId: string, stageId: AidtGuideStage, entityId: string | undefined, label: string, answer: string) {
   const root = `/projects/${projectId}/aidt/stages`;
   const guidePath = root + "/" + stageId + "/guide" + (entityId ? "?" + new URLSearchParams({ entityId }) : "");
@@ -109,6 +134,23 @@ async function checkField(page: Page, projectId: string, stageId: AidtGuideStage
     await expect(transcript).toContainText(before.currentField!.prompt);
     await expect(formalPanel).toHaveCount(0);
     await expect(page.getByRole("button", { name: "查看本步产物" })).toHaveCount(0);
+  }
+  if (stageId >= 3) {
+    const desktopViewport = page.viewportSize()!;
+    await page.setViewportSize({ width: 390, height: 844 });
+    const composer = page.getByTestId("copilotkit-v2-input");
+    await expect(composer).toBeVisible();
+    await expect(composer).toBeEditable();
+    await expect(composer).toBeInViewport();
+    await expect.poll(() => composer.evaluate(element => {
+      const bounds = element.getBoundingClientRect();
+      return bounds.left >= 0 && bounds.right <= innerWidth && bounds.bottom <= innerHeight;
+    })).toBe(true);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await expect(formalPanel).toHaveCount(0);
+    await expectMobileTimerClearOfComposer(page, stageId);
+    await page.screenshot({ path: test.info().outputPath(`step-${stageId}-mobile-before-output.png`), fullPage: true });
+    await page.setViewportSize(desktopViewport);
   }
   await expect(page.getByTestId("aidt-guide-confirm")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "提交本项" })).toHaveCount(0);
@@ -160,8 +202,66 @@ for (const [stageId, label, answer] of cases) {
       await expect.poll(() => new URL(page.url()).searchParams.get("entity")).toBe("group-report");
     }
     await checkField(page, projectId, stageId, entityId, label, answer);
+    if (stageId === 5) {
+      const during = async () => operations.get.out.parse(await aidtFixtureApi(page, `/projects/${projectId}/aidt/stages/5`)).stage!;
+      const question = "学生能否独立从提示图识别等待较短的窗口？";
+      for (const reply of [
+        "清晰的食堂窗口示意图，用颜色区分示意等待时长，数据均标为待核实。", "设施示意", question,
+        "目前不确定学生是否能理解窗口的等待时长提示，需要实际核对。",
+        "依据只有本轮合成练习材料，尚无真实现场测试或用户行为证据。",
+        "静态示意图只能帮助了解信息是否看懂，不能证明实际排队减少或选择行为改变。",
+        "请学生在示意图中指出等待较短的窗口并说明依据，记录能否独立完成和解释。",
+      ]) {
+        await sendGuideMessage(page, reply);
+      }
+      await expect(page.getByTestId("aidt-guide-transcript")).toContainText("回复“确认验证问题”");
+      await expect(page.getByTestId("aidt-guide-confirm")).toHaveCount(0);
+      const unconfirmed = readAidtPrototypeEntityDraft((await during()).content.draft, entityId!)!;
+      expect(isVerificationQuestionConfirmed(unconfirmed)).toBe(false);
+      const composer = page.getByTestId("copilotkit-v2-input");
+      await composer.fill("确认验证问题");
+      const [savedResponse] = await Promise.all([
+        page.waitForResponse(response => response.request().method() === "PUT" &&
+          new URL(response.url()).pathname.endsWith(`/projects/${projectId}/aidt/stages/5`)),
+        composer.press("Enter"),
+      ]);
+      expect(savedResponse.ok(), `verification confirmation returned ${savedResponse.status()}`).toBe(true);
+      await expect.poll(async () => isVerificationQuestionConfirmed(readAidtPrototypeEntityDraft((await during()).content.draft, entityId!)!)).toBe(true);
+      await page.reload();
+      const confirmed = readAidtPrototypeEntityDraft((await during()).content.draft, entityId!)!;
+      expect(isVerificationQuestionConfirmed(confirmed)).toBe(true);
+      expect(confirmed.fields.verificationQuestion).toBe(question);
+      await expect(page.getByRole("link", { name: "继续制作原型", exact: true })).toBeVisible();
+      await expect(page.getByTestId("aidt-guide-transcript")).toContainText("保存并确认文字设计");
+      await expect(page.locator("[data-aidt-artifact-stage]")).toHaveCount(0);
+      await page.screenshot({ path: test.info().outputPath("step-5-verification-confirmed-before-image.png"), fullPage: true });
+    }
     if (stageId === 6 || stageId === 7) {
       const during = async () => operations.get.out.parse(await aidtFixtureApi(page, `/projects/${projectId}/aidt/stages/6`)).stage!;
+      if (stageId === 6) {
+        const materialAnswers = ["请在已保存原型中指出等待较短的窗口，并解释选择依据。", "你先看哪里？哪些提示帮助你比较窗口？", "计划记录首次选择、解释和困惑，不把尚未执行的观察写成事实。"];
+        for (const reply of materialAnswers) await sendGuideMessage(page, reply);
+        await expect(page.getByTestId("aidt-guide-transcript")).toContainText("回复“确认测试材料”");
+        const beforeMaterials = await during();
+        expect(beforeMaterials.content.draft.fields["testMaterials:" + entityId]).toBeFalsy();
+        const composer = page.getByTestId("copilotkit-v2-input");
+        await composer.fill("确认测试材料");
+        const [materialsResponse] = await Promise.all([
+          page.waitForResponse(response => response.request().method() === "PUT" &&
+            new URL(response.url()).pathname.endsWith(`/projects/${projectId}/aidt/stages/6`)),
+          composer.press("Enter"),
+        ]);
+        expect(materialsResponse.ok(), `test material confirmation returned ${materialsResponse.status()}`).toBe(true);
+        await expect.poll(async () => (await during()).content.draft.fields["testMaterials:" + entityId]).toBeTruthy();
+        await page.reload();
+        const savedMaterials = (await during()).content.draft;
+        const frozenGroup = JSON.parse(savedMaterials.fields["testGroup:" + entityId]!);
+        expect(JSON.parse(savedMaterials.fields["testMaterials:" + entityId]!)).toMatchObject({
+          stage5Revision: frozenGroup.stage5Revision, designId: frozenGroup.designId, versionId: frozenGroup.versionId,
+          goal: answer, task: materialAnswers[0], questions: materialAnswers[1], observation: materialAnswers[2],
+        });
+        await expect(page.locator("[data-aidt-artifact-stage]")).toHaveCount(0);
+      }
       const replies = stageId === 6 ? [
         "没有做现场测试，目前还缺少真实用户反馈。", "要先改进取餐窗口的提示", "这次证据不足，还不能判断。", "我们决定回第五步。", "要先做好窗口提示再进行测试。",
       ] : ["目前完成访谈和纸面原型，尚待现场试点。", "还没有成效数据，将记录用户选择的时间。", "下一轮先补充对排队学生的观察。"];
@@ -171,7 +271,14 @@ for (const [stageId, label, answer] of cases) {
       const unconfirmed = await during();
       if (stageId === 7) expect(unconfirmed.content.reports?.["group-report"]?.confirmedAtRevision).toBeFalsy();
       else expect(JSON.parse(unconfirmed.content.draft.fields["testGroup:" + entityId]!)).not.toHaveProperty("confirmedFromMessageId");
-      await button.click();
+      const composer = page.getByTestId("copilotkit-v2-input");
+      await composer.fill(stageId === 6 ? "确认生成测试迭代记录" : "确认生成小组研究报告");
+      const [savedResponse] = await Promise.all([
+        page.waitForResponse(response => response.request().method() === "PUT" &&
+          new URL(response.url()).pathname.endsWith(`/projects/${projectId}/aidt/stages/6`)),
+        composer.press("Enter"),
+      ]);
+      expect(savedResponse.ok(), `typed confirmation returned ${savedResponse.status()}`).toBe(true);
       await expect.poll(async () => {
         const saved = await during();
         return stageId === 7 ? !!saved.content.reports?.["group-report"]?.confirmedAtRevision :
@@ -182,6 +289,24 @@ for (const [stageId, label, answer] of cases) {
       const confirmedPanel = page.locator(`[data-aidt-artifact-stage="${stageId}"]`);
       await expect(confirmedPanel).toBeVisible();
       await expect(confirmedPanel.locator("input, textarea, select, [role=tab]")).toHaveCount(0);
+      const desktopViewport = page.viewportSize()!;
+      await page.setViewportSize({ width: 390, height: 844 });
+      const openOutput = page.getByRole("button", { name: "查看本步产物", exact: true });
+      await expect(openOutput).toBeVisible();
+      await expect(confirmedPanel).toBeHidden();
+      await expect(page.getByTestId("copilotkit-v2-input")).toBeInViewport();
+      await openOutput.click();
+      await expect(confirmedPanel).toBeVisible();
+      await expect(page.getByTestId("copilotkit-v2-input")).toBeHidden();
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await page.screenshot({ path: test.info().outputPath(`step-${stageId}-mobile-confirmed-output.png`), fullPage: true });
+      await page.getByRole("button", { name: "返回对话", exact: true }).click();
+      await expect(confirmedPanel).toBeHidden();
+      await expect(page.getByTestId("copilotkit-v2-input")).toBeVisible();
+      await expect(page.getByTestId("copilotkit-v2-input")).toBeEditable();
+      await expect(page.getByTestId("copilotkit-v2-input")).toBeInViewport();
+      await expectMobileTimerClearOfComposer(page, stageId);
+      await page.setViewportSize(desktopViewport);
       if (stageId === 7) {
         await expect(confirmedPanel.getByRole("article", { name: "报告正文" })).toContainText(answer);
         expect(output.content.reports?.["group-report"]?.markdown).toContain(answer);
