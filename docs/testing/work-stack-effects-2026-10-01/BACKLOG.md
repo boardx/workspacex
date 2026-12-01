@@ -4,6 +4,8 @@
 
 ## 当前验收进展
 
+**第二轮 S164 隔离复验**。在冻结 `552e09f53` 上，用临时 Docker 配置及已存在的本地镜像 `sha256:7a5e2ac761cea433b92105bc4e3982530184c6c414c49fa561c89251b558d8a3`，由原隔离外壳分配独立 Compose 项目和 PG。预启动命令 `docker compose -f apps/api/docker-compose.dev.yml -p "$COMPOSE_PROJECT_NAME" up -d --no-build --pull never --wait postgres`。随后运行 `cd apps/api && ./node_modules/.bin/vitest run tests/files/s164-chart-source-runtime.test.ts tests/work-content/s164-authorized-chart-worker.test.ts`，真实隔离 HTTP/PG 7/7、退出 0。两文件分别 1/1、6/6，隔离项目 `wsx-58fdc785faf77c02fe20` 运行结束后已清理。G0 重复申报仍在，无正式通过或 Chat 计数变化。
+
 
 **第二轮 S164 身份核对**。v2 规格决策 1 指定 WX-S020 的 data-workflows 路线，现有 1.1.0 候选的离线组件 5/5、退出 0。work-research 的 WX-WORK-S164 仍存在于两个固定 starter pack（1.0.0、1.0.1），同时申报相同 ID，G0 仍失败。需通过正常版本化路径定义旧坐标的兼容迁移后再复验；本次未改现有版本或弱化唯一性。真实 PG 两个测试文件均未执行：隔离准备先因 Docker 配置目录只读退出 1，改用临时配置后被 Compose 的强制镜像重建阻断，构建步骤退出 100、测试命令退出 1。无新增正式通过。组件命令为 `apps/api/node_modules/.bin/tsx --test apps/api/tests/work-skill/s164-dashboard-spec.component.ts`。
 
