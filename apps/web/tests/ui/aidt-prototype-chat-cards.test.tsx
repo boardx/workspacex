@@ -140,8 +140,11 @@ it("keeps manual preparation edits after applying Chat, reopening, and saving a 
 it("preserves the historical source link and sends the current revision when explicitly adopting a new source", () => {
   const { source, formal, initial } = prototypeSourceFixture();
   const latest = { ...source, revision: 8 };
+  const local = updateAidtPrototypeEntityDraft(initial, designId, current => ({
+    ...current, fields: { ...current.fields, situation: "尚未保存的使用情境" },
+  }));
   const persistDraft = vi.fn(async (_change: (old: AidtUiStageDraft) => AidtUiStageDraft, _revision?: number) => true);
-  render(<AidtPrototypeConversation projectId="project" designId={designId} workflow={{ ideas: latest, matchesServer: true }} stageDraft={initial}
+  render(<AidtPrototypeConversation projectId="project" designId={designId} workflow={{ ideas: latest, matchesServer: true }} stageDraft={local}
     update={() => {}} readOnly={false} messages={[]} loading={false} running={false} requestSave={() => {}} persistDraft={persistDraft} />);
   expect(screen.getByRole("link", { name: "查看已确认来源列表" })).toHaveAttribute("href", expect.stringContaining("entityRevision=6"));
   expect(screen.queryByRole("button", { name: "确认本原型" })).toBeNull();
@@ -152,6 +155,7 @@ it("preserves the historical source link and sends the current revision when exp
   fireEvent.click(screen.getByRole("button", { name: "采用所选列表点子" }));
   expect(persistDraft.mock.lastCall?.[1]).toBe(8);
   const selectedDraft = persistDraft.mock.lastCall![0](initial);
+  expect(readAidtPrototypeEntityDraft(selectedDraft, designId)?.fields.situation).toBe("尚未保存的使用情境");
   expect(readAidtPrototypeInputSelection(readAidtPrototypeEntityDraft(selectedDraft, designId)!)).toMatchObject({ revision: 8, ideaIds: formal.selectedIds });
   expect(readAidtPrototypeInputSelection(readAidtPrototypeEntityDraft(initial, designId)!)).toMatchObject({ revision: 6 });
 });

@@ -300,7 +300,7 @@ export function AidtPrototypeConversation({ messages, loading, running, requestS
   async function adoptPrototypeSource(stage: AidtSharedStage, ids: string[], roundId: string) {
     setAdoptionError(false);
     const change = (previous: AidtUiStageDraft) => updateAidtPrototypeEntityDraft(previous, designId,
-      current => pinAidtPrototypeInputs(current, stage, ids, roundId));
+      () => pinAidtPrototypeInputs(draft, stage, ids, roundId));
     try {
       if (!await persistDraft(change, stage.revision)) setAdoptionError(true);
     } catch {
