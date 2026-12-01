@@ -543,6 +543,7 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
         <WorkshopShareStep key={directoryHref} href={directoryHref} />
       </header>
       <div className={workshopStyles["stage-work"]}><div className={`${workshopStyles["stage-work-inner"]} space-y-5`}>
+        {returnRevision && step.id < 6 && shared.read?.phase === "ready" && roundNavigation}
         {shared.read?.phase === "error"
           ? <div role="alert" className="space-y-2"><p>小组产物读取失败。</p><Button variant="outline" onClick={shared.reload}>重试</Button></div>
           : shared.read?.phase !== "ready" && <p role="status">正在读取小组产物…</p>}
