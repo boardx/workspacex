@@ -1,7 +1,7 @@
 import * as React from "react";
 import { webcrypto } from "node:crypto";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { SharedStage, StageDraft } from "@repo/contracts/aidt-stages";
 import { ProjectAidt } from "@/features/aidt/components/project-aidt";
 import { AidtDashboard } from "@/features/aidt/components/project-aidt-dashboard";
@@ -292,6 +292,29 @@ it("keeps the current workspace mounted during a guide edit, while a new downstr
   expect(view.result.current.current).toBeNull();
   expect(view.result.current.route?.unlocked.has(3)).toBe(true);
   view.rerender({ key: 1, predecessors: 3 });
+  expect(view.result.current.route).toBeNull();
+});
+
+it("retains an authorized report only across its own acknowledged revision while checking all six prerequisites", async () => {
+  const heads = Object.fromEntries(AIDT_STEPS.map(({ id }) => [id, stage(id)]));
+  const progress = { reportUnlocked: true, items: AIDT_STEPS.map(({ id }) => ({ stageId: id, revision: 1, confirmed: true, unlocked: true })) };
+  let respond!: (result: typeof progress) => void;
+  mocks.progress.mockResolvedValueOnce(progress).mockImplementation(() => new Promise(resolve => { respond = resolve; }));
+  const view = renderHook(({ token, revision, previousStage, after }) => useAidtWorkshopProgress("p", token, "identity",
+    { ...heads, 5: stage(5, previousStage), 6: stage(6, revision) }, true, 6, 0, { before: 1, after }),
+    { initialProps: { token: "member", revision: 1, previousStage: 1, after: 2 } });
+  await waitFor(() => expect(view.result.current.route?.reportUnlocked).toBe(true));
+  view.rerender({ token: "member", revision: 2, previousStage: 1, after: 2 });
+  expect(view.result.current.current).toBeNull();
+  expect(view.result.current.route?.reportUnlocked).toBe(true);
+  view.rerender({ token: "member", revision: 3, previousStage: 1, after: 2 });
+  expect(view.result.current.route).toBeNull();
+  view.rerender({ token: "member", revision: 2, previousStage: 2, after: 2 });
+  expect(view.result.current.route).toBeNull();
+  view.rerender({ token: "member", revision: 2, previousStage: 1, after: 2 });
+  await act(async () => respond({ ...progress, reportUnlocked: false, items: progress.items.map(item => item.stageId === 6 ? { ...item, revision: 2, confirmed: false } : item) }));
+  expect(view.result.current.route?.reportUnlocked).toBe(false);
+  view.rerender({ token: "next-member", revision: 2, previousStage: 1, after: 2 });
   expect(view.result.current.route).toBeNull();
 });
 

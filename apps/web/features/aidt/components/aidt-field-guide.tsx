@@ -16,7 +16,7 @@ type Props = AidtGuideScope & {
   entityTitle?: string;
   expectedOutput?: string;
   onGenerate?: (state: AidtGuideState, signal: AbortSignal) => Promise<void>;
-  onArtifactChanged: () => void;
+  onArtifactChanged: (write?: { before: number; after: number }) => void;
   onProgressChanged?: () => void;
 };
 
@@ -109,8 +109,11 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
         setState(result);
         setDraft("");
         lastCommand.current = null;
-        if (result.artifactRevision !== state.artifactRevision) onArtifactChanged();
-        onProgressChanged?.();
+        if (result.artifactRevision !== state.artifactRevision) {
+          onArtifactChanged({ before: state.artifactRevision, after: result.artifactRevision });
+        } else {
+          onProgressChanged?.();
+        }
       }
     } catch (cause) {
       if (!controller.signal.aborted) {

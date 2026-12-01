@@ -352,7 +352,10 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
   const isWorkshopReport = search.get("summary") === "1";
   const prerequisiteCount = isWorkshopReport ? 6 : (step?.id ?? 1) - 1;
   const [guideRefreshKey, refreshGuideProgress] = React.useReducer((value: number) => value + 1, 0);
-  const workflow = useAidtWorkshopProgress(projectId, checkpointScope?.sessionToken, uiLifecycleKey, shared.stages, stagesReady, prerequisiteCount, guideRefreshKey);
+  const reportScope = JSON.stringify([uiLifecycleKey, checkpointScope?.sessionToken, reportEntityId]);
+  const reportGuideWrite = React.useRef<{ scope: string; before: number; after: number } | null>(null);
+  const workflow = useAidtWorkshopProgress(projectId, checkpointScope?.sessionToken, uiLifecycleKey, shared.stages, stagesReady, prerequisiteCount, guideRefreshKey,
+    isWorkshopReport && reportGuideWrite.current?.scope === reportScope ? reportGuideWrite.current : null);
   const legacyCompletion = useAidtConfirmedStages(shared.stages, stagesReady && workflow.phase === "legacy" ? uiLifecycleKey : null);
   const completedStages = workflow.current?.completed ?? legacyCompletion;
   function toChat(text: string, closePanel = true): ComposerOfferResult {
@@ -624,7 +627,13 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
     <AidtFieldGuide projectId={projectId} stageId={guideStageId} entityId={guideEntityId} entityTitle={entityTitle} expectedOutput={expectedOutput}
       sessionToken={checkpointScope.sessionToken} readOnly={!canWrite} artifactRevision={currentStage?.revision}
       artifactConfirmed={artifactConfirmed} onGenerate={generateGuideArtifact}
-      onArtifactChanged={() => { void shared.refreshCurrentStage(); }} onProgressChanged={refreshGuideProgress} /> : undefined;
+      onArtifactChanged={write => {
+        if (guideStageId === 7 && write && write.after === write.before + 1) {
+          const previous = reportGuideWrite.current;
+          reportGuideWrite.current = { scope: reportScope, before: previous?.scope === reportScope && previous.after === write.before ? previous.before : write.before, after: write.after };
+        }
+        void shared.refreshCurrentStage();
+      }} onProgressChanged={refreshGuideProgress} /> : undefined;
   const toolContent = <div className="space-y-4 p-4" data-testid="aidt-tool-panel">
     {tool === "outcome" && !problemStep && !activeEntityId && <AidtSharedStagePanel key={shared.writeKey} stageNumber={step.id} controller={shared} readOnly={!canWrite} />}
         {(tool === "sources" || tool === "transcript" || tool === "record") && <AidtEvidenceGuide />}

@@ -15,7 +15,8 @@ type ProgressRead = { scope: string; revisions: string; token: string; guideRefr
   | { phase: "legacy" | "error" }
 );
 
-export function useAidtWorkshopProgress(projectId: string, token: string | undefined, scope: string, stages: Readonly<Record<number, AidtSharedStage>>, ready: boolean, prerequisiteCount: number, guideRefreshKey = 0) {
+export function useAidtWorkshopProgress(projectId: string, token: string | undefined, scope: string, stages: Readonly<Record<number, AidtSharedStage>>, ready: boolean, prerequisiteCount: number, guideRefreshKey = 0,
+  reportGuideWrite?: { before: number; after: number } | null) {
   const revisions = [1, 2, 3, 4, 5, 6].map(id => stages[id]?.revision ?? 0).join(",");
   const [read, setRead] = React.useState<ProgressRead | null>(null);
   React.useEffect(() => {
@@ -52,14 +53,22 @@ export function useAidtWorkshopProgress(projectId: string, token: string | undef
 
   const scoped = read?.scope === scope && read.token === token ? read : null;
   const current = ready && scoped?.revisions === revisions && scoped.guideRefreshKey === guideRefreshKey ? scoped : null;
-  const relevant = scoped?.revisions.split(",").slice(0, prerequisiteCount).join(",")
-    === revisions.split(",").slice(0, prerequisiteCount).join(",");
+  const previousHeads = scoped?.revisions.split(",");
+  const currentHeads = revisions.split(",");
+  const relevant = previousHeads?.slice(0, prerequisiteCount).join(",") === currentHeads.slice(0, prerequisiteCount).join(",");
+  // The report shares storage with step 6. Its own acknowledged conversation
+  // writes change that revision without changing any of the six prerequisites.
+  const previousTest = Number(previousHeads?.[5]);
+  const sameReport = scoped?.prerequisiteCount === 6 && prerequisiteCount === 6 && reportGuideWrite
+    && previousHeads?.slice(0, 5).join(",") === currentHeads.slice(0, 5).join(",")
+    && previousTest >= reportGuideWrite.before && previousTest < reportGuideWrite.after
+    && reportGuideWrite.after === stages[6]?.revision;
   return {
     phase: current?.phase ?? "loading",
     current: current?.phase === "ready" ? current.progress : null,
     // Edits in this step invalidate downstream progress. Keep the existing
     // workspace mounted while checking unchanged prerequisites for this route.
-    route: ready && scoped?.phase === "ready" && relevant
+    route: ready && scoped?.phase === "ready" && (relevant || sameReport)
       && (scoped.guideRefreshKey === guideRefreshKey || scoped.prerequisiteCount === prerequisiteCount) ? scoped.progress : null,
   };
 }
