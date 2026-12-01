@@ -1,0 +1,137 @@
+{
+  "id": "tr_ab6d96f2-fac3-44f2-87f5-1321923bfcf4",
+  "staleId": "tr_84aef003-4a20-4d86-9ae7-b1ce9b097ac1",
+  "versionId": "skill-version-600c2724-dffd-4bd1-8557-119d82ac2d72",
+  "versionDigest": "sha256:17b16ec20ca5cca0bbfd2c08f0316f6fa7323c94d9760abdc9b76f21660caa67",
+  "suiteEvidence": {
+    "formalGateReport": false,
+    "scope": "HTTP/PG replay of versioned case worksheets with authorized runtime source coordinates",
+    "results": [
+      {
+        "caseId": "ExplicitAlignment",
+        "trialId": "tr_77524ff0-a8aa-4092-a07e-147556d25461",
+        "status": "succeeded",
+        "source": {
+          "versionId": "8560acc5-e705-4e23-af0f-3616d9eeec9f",
+          "sha256": "660c9e970b756b66442be69b320c00bbbae846632ff9b4272d8484a83def6382"
+        },
+        "artifactSha256": "903bfa7316b6de9e6cc2af2197de45b681a02a4cce1cc5a776e0e4f596e74516",
+        "failureStderr": null,
+        "outcome": "pass",
+        "reason": null
+      },
+      {
+        "caseId": "RejectSameLevel",
+        "trialId": "tr_a3e1d329-2c23-460b-bf5a-dbb9f74b9680",
+        "status": "failed",
+        "source": {
+          "versionId": "ccb78753-e961-49ac-92ba-8f14914fe8a9",
+          "sha256": "b829156cde7111dfc6a988a2d38134ef7d1134c108376e9d116c3b0f3c7fa36d"
+        },
+        "artifactSha256": null,
+        "failureStderr": "S198_METHOD_REFUSAL: OKR_ALIGNS_TO_LOWER_LEVEL",
+        "outcome": "pass",
+        "reason": null
+      },
+      {
+        "caseId": "RejectBackwardsCycle",
+        "trialId": "tr_5ace4bba-b84d-49c1-94d3-9ae99f4c116f",
+        "status": "failed",
+        "source": {
+          "versionId": "9ebb5e73-7b8c-4cd7-a710-c93d0b7bcda4",
+          "sha256": "3af870187b56ec04790939e89ef163bdd41c7bc85d1a6114e4154456dbd3ea13"
+        },
+        "artifactSha256": null,
+        "failureStderr": "S198_METHOD_REFUSAL: OKR_CYCLE_MISMATCH",
+        "outcome": "pass",
+        "reason": null
+      }
+    ]
+  },
+  "methodDigest": "5df074ed9a08cf1c5b4172bb4e6578695d465f2b88b02bcb88357e2e92c97ecf",
+  "deniedSubmit": {
+    "memberWithoutProject": 404,
+    "wrongProject": 404,
+    "wrongDigest": 404,
+    "selfReported": 404
+  },
+  "source": {
+    "compatibility": "S198-project-okr-setup-v1",
+    "source": {
+      "versionId": "b1d5d058-2b80-476f-a606-7103afcba260",
+      "sha256": "bbaebc99516ec9c99970423d45d36a64a61876e2f52111ee6f5c7c21e86b40b0"
+    }
+  },
+  "draft": {
+    "ok": true,
+    "mode": "cycle-setup-check",
+    "scope": "synthetic-structure-check",
+    "cycle": {
+      "name": "Synthetic Q1",
+      "start": "2027-01-01",
+      "end": "2027-03-31"
+    },
+    "source": {
+      "artifactId": "b0e09c17-9311-4a70-b2a9-09f08dffc494",
+      "versionId": "b1d5d058-2b80-476f-a606-7103afcba260",
+      "sha256": "bbaebc99516ec9c99970423d45d36a64a61876e2f52111ee6f5c7c21e86b40b0"
+    },
+    "alignment": {
+      "orphans": [
+        "orphan"
+      ],
+      "edges": [
+        {
+          "from": "team",
+          "to": "company"
+        }
+      ],
+      "levelsCoverage": {
+        "company": 1,
+        "division": 0,
+        "team": 2
+      }
+    },
+    "krQuality": [
+      {
+        "krId": "output",
+        "flags": [
+          "no-baseline",
+          "output-type"
+        ]
+      }
+    ],
+    "coverage": {
+      "objectivesWithoutKr": [
+        "company",
+        "orphan"
+      ],
+      "krCountOutOfRange": [
+        "company",
+        "orphan",
+        "team"
+      ],
+      "krWithoutObjective": [],
+      "outputShare": 1,
+      "outputShareAboveThreshold": true
+    },
+    "definitionRequests": [
+      {
+        "krId": "output",
+        "need": "baseline"
+      }
+    ]
+  },
+  "persistedSha256": "00daad28ac3d1818569f742e48fd8471cc1aca5008ce66ed392f0838aff3ee96",
+  "artifactReadback": "object-store-and-current-source-validation",
+  "readbackStatus": 200,
+  "deniedReadback": {
+    "otherMember": 404,
+    "otherOrg": 404,
+    "stalePriorSource": "unavailable"
+  },
+  "staleStatus": "failed",
+  "staleArtifacts": 0,
+  "sandboxCalls": 5,
+  "modelCalls": 0
+}

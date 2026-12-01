@@ -2,8 +2,13 @@ import { Global, Module } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { SYNTHETIC_TRIAL_PROJECT } from "../../src/application/skill/synthetic-trial-project";
 import { createHash, randomUUID } from "node:crypto";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { WorkEvalCase } from "@repo/contracts/work-eval";
+import { OkrAlignmentCandidateInput } from "@repo/contracts/okr-alignment-candidate";
+import { grade } from "../../../../evals/work-stack/S198/versions/1.0.1/grader";
+import { workSkillSourceContentDigest } from "../../src/domain/skill/work-skill-content-digest";
+import { S198_VERSION_DIGEST } from "../../src/application/work-eval/s198-runtime-subject";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { prepareOkrAlignmentTrial } from "../../src/application/skill/prepare-okr-alignment-trial";
 import { addOrgMember, addProjectMember, ensureDatabase, migrateOnce, resetOrgs, seedOrg } from "../support/db";
@@ -112,14 +117,18 @@ it("executes, saves and reads the exact isolated S198 draft", async () => {
     selfReported: (await post(actor.userId, { ...request, input })).status,
   };
   expect(deniedSubmit).toEqual({ memberWithoutProject: 404, wrongProject: 404, wrongDigest: 404, selfReported: 404 });
-  const accept = async () => {
-    const response = await post(actor.userId);
+  const accept = async (sample: unknown = request) => {
+    const response = await post(actor.userId, sample);
     expect(response.status, await response.clone().text()).toBe(201);
     return (await response.json()).asyncTaskId as string;
   };
   const [skill] = await runs.readPinnedSkills(orgId, [versionId]);
   expect(skill?.content).toContain(`version: ${candidate.version}`);
   expect(skill?.stableName).toBe(candidate.stableName);
+  const versionDigest = "sha256:" + workSkillSourceContentDigest(skill!.package!.files.map(file => ({
+    path: file.path, bytes: Buffer.from(file.contentBase64, "base64"),
+  })));
+  expect(versionDigest).toBe(S198_VERSION_DIGEST);
   const script = skill?.package?.files.find(file => file.path === candidate.method);
   expect(script).toBeDefined();
   let sandboxCalls = 0;
@@ -165,9 +174,56 @@ it("executes, saves and reads the exact isolated S198 draft", async () => {
   expect(await objects.get(`skill-trial-runs/${staleId}/${candidate.filename}`)).toBeNull();
   expect(await readCurrent()).toBeNull();
   expect((await post(actor.userId)).status).toBe(404);
-  expect({ sandboxCalls, modelCalls }).toEqual({ sandboxCalls: 2, modelCalls: 0 });
+  const suiteFile = new URL("../../../../evals/work-stack/S198/versions/1.0.1/cases.jsonl", import.meta.url);
+  const suiteCases = WorkEvalCase.array().parse((await readFile(suiteFile, "utf8")).trim().split("\n").map(line => JSON.parse(line)));
+  expect(suiteCases).toHaveLength(3);
+  const suiteResults = [];
+  for (const testCase of suiteCases) {
+    const { source: fixtureSource, syntheticOnly: _syntheticOnly, mode: _mode, ...worksheet } = OkrAlignmentCandidateInput.parse(testCase.input);
+    const fixture = await upload(worksheet);
+    const testId = await accept(requestFor(ref(fixture)));
+    expect(await tick()).toBe(1);
+    const persisted = await find(testId);
+    const http = await get(testId);
+    expect(http.status).toBe(200);
+    const httpBody = await http.json();
+    expect(persisted?.versionId).toBe(versionId);
+    expect(httpBody).toMatchObject({ trialRunId: testId, status: persisted?.status });
+    const sample = testCase.expect.outputSample as { ok: boolean; error?: string };
+    let output: Record<string, unknown>;
+    let artifactSha256: string | null = null;
+    if (sample.ok) {
+      expect(persisted?.status).toBe("succeeded");
+      expect(persisted?.artifacts).toHaveLength(1);
+      expect(httpBody).toMatchObject({ trialRun: { versionId, artifacts: persisted?.artifacts }, failure: null });
+      const artifact = persisted!.artifacts[0]!;
+      expect(artifact.name).toBe(candidate.filename);
+      const saved = await objects.get(artifact.objectKey);
+      expect(saved).not.toBeNull();
+      artifactSha256 = createHash("sha256").update(saved!).digest("hex");
+      output = JSON.parse(Buffer.from(saved!).toString("utf8"));
+      expect(output.source).toEqual({ artifactId: fixture.artifactId, ...ref(fixture) });
+      // Grade the original source coordinate only after verifying the actual upload's independently bound coordinate.
+      output = { ...output, source: fixtureSource };
+    } else {
+      expect(persisted).toMatchObject({ status: "failed", artifacts: [], failureCode: "SCRIPT_FAILED_AFTER_RETRIES" });
+      const error = /^S198_METHOD_REFUSAL: (OKR_CYCLE_MISMATCH|OKR_ALIGNS_TO_LOWER_LEVEL)$/.exec(persisted?.failureStderr ?? "")?.[1];
+      expect(error).toBe(sample.error);
+      expect(httpBody).toMatchObject({ trialRun: null,
+        failure: { code: persisted?.failureCode, stderr: persisted?.failureStderr } });
+      expect(await objects.get(`skill-trial-runs/${testId}/${candidate.filename}`)).toBeNull();
+      output = { ok: false, error };
+    }
+    const result = grade(testCase.expect.assertions as Parameters<typeof grade>[0], output);
+    expect(result, testCase.id).toEqual({ outcome: "pass", reason: null });
+    suiteResults.push({ caseId: testCase.id, trialId: testId, status: persisted?.status,
+      source: ref(fixture), artifactSha256, failureStderr: persisted?.failureStderr ?? null, ...result });
+  }
+  expect({ sandboxCalls, modelCalls }).toEqual({ sandboxCalls: 5, modelCalls: 0 });
   const path = process.env[`WORK_STACK_${candidate.id}_HTTP_EVIDENCE`];
-  if (path) await writeFile(path, JSON.stringify({ id, staleId, versionId, methodDigest: script?.digest, deniedSubmit, source: request, draft,
+  if (path) await writeFile(path, JSON.stringify({ id, staleId, versionId, versionDigest,
+    suiteEvidence: { formalGateReport: false, scope: "HTTP/PG replay of versioned case worksheets with authorized runtime source coordinates", results: suiteResults },
+    methodDigest: script?.digest, deniedSubmit, source: request, draft,
     persistedSha256: expectedSha256, artifactReadback: "object-store-and-current-source-validation", readbackStatus: response.status,
     deniedReadback: { otherMember: 404, otherOrg: 404, stalePriorSource: "unavailable" },
     staleStatus: stale?.status, staleArtifacts: stale?.artifacts.length, sandboxCalls, modelCalls,
