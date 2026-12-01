@@ -193,10 +193,9 @@ test("AIDT Step 3 advances one sent item at a time in each native definition Cha
     ["核心阻碍", "柜台信息没有直接呈现两种饮品的口味差异"], ["期望结果", "点单前能看清口味差异"],
   ]);
   const reviewed = await readDefinition();
-  if (await editSources.isVisible()) await editSources.click();
-  await artifact.getByLabel("用户情境", { exact: true }).fill("午休时在食堂点单");
-  await artifact.getByLabel("可观察的行为", { exact: true }).fill(behavior);
-  await artifact.getByLabel("需求", { exact: true }).fill(need);
+  await expect(artifact.getByRole("textbox", { name: "用户情境", exact: true })).toHaveValue("午休时在食堂点单");
+  await expect(artifact.getByRole("textbox", { name: "需求", exact: true })).toHaveValue(need);
+  await artifact.getByRole("textbox", { name: "可观察的行为", exact: true }).fill(behavior);
   await expect(confirm).toBeEnabled();
   expect(await readDefinition()).toEqual(reviewed);
   await confirm.click();
