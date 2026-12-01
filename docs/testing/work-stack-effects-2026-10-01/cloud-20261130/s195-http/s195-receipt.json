@@ -1,0 +1,110 @@
+{
+  "id": "tr_c287d532-0a29-4f8f-8412-d354bcb09904",
+  "staleId": "tr_7c6c5052-2e46-413b-aa17-081f715d48ec",
+  "versionId": "skill-version-43fd8953-ca99-494a-a330-a6fa20dd98a3",
+  "methodDigest": "ca4760a1c20e351a4c2b2ed342067112d220dd95c1fc29588b89e95e72cd238c",
+  "deniedSubmit": {
+    "memberWithoutProject": 404,
+    "wrongProject": 404,
+    "wrongDigest": 404,
+    "selfReported": 404
+  },
+  "source": {
+    "compatibility": "S195-project-strategy-review-v1",
+    "strategy": {
+      "versionId": "a3a007ca-ba93-48be-8c63-2d9c7ed17c0b",
+      "sha256": "bd2cc764a7723f8db1d923084c040a44e2fc8b5d7100a7bf7eb67585c56f7ed0"
+    },
+    "budget": {
+      "versionId": "13244c59-8a9a-4cab-b478-3e1d54cf2efe",
+      "sha256": "92ca301214ffcbb887fba7b92f5ac72371b0ec19ac3d5615a8db3501b0a4ec11"
+    },
+    "headcount": {
+      "versionId": "2f5e2688-c290-4d4e-b2c0-bd81b1f77d21",
+      "sha256": "fb9dbd01c9cd61da821eba43ea778a66b06b69dca6ce7f5952855a48f88a6fd4"
+    }
+  },
+  "draft": {
+    "ok": true,
+    "status": "draft",
+    "sensitivity": "exec-confidential",
+    "source": {
+      "artifactId": "b534cfd1-2bac-46ac-81f9-6fd0a6dced44",
+      "versionId": "a3a007ca-ba93-48be-8c63-2d9c7ed17c0b",
+      "sha256": "bd2cc764a7723f8db1d923084c040a44e2fc8b5d7100a7bf7eb67585c56f7ed0"
+    },
+    "horizon": {
+      "start": "2027-01-01",
+      "end": "2027-12-31"
+    },
+    "allocations": {
+      "budget": {
+        "artifactId": "8d19622e-b292-43c0-a354-b22f2e4f2d4d",
+        "versionId": "13244c59-8a9a-4cab-b478-3e1d54cf2efe",
+        "sha256": "92ca301214ffcbb887fba7b92f5ac72371b0ec19ac3d5615a8db3501b0a4ec11"
+      },
+      "headcount": {
+        "artifactId": "63ba9f54-589a-4e38-93c9-6eca699751e1",
+        "versionId": "2f5e2688-c290-4d4e-b2c0-bd81b1f77d21",
+        "sha256": "fb9dbd01c9cd61da821eba43ea778a66b06b69dca6ce7f5952855a48f88a6fd4"
+      }
+    },
+    "kernel": {
+      "diagnosis": {
+        "state": "present",
+        "anchor": "section:diagnosis"
+      },
+      "guidingPolicy": {
+        "state": "weak",
+        "anchor": "section:policy",
+        "explicitTradeoffs": []
+      },
+      "coherentActions": {
+        "state": "missing",
+        "anchor": null
+      }
+    },
+    "statedVsRevealed": [
+      {
+        "priorityId": "declared",
+        "anchor": "section:priority-a",
+        "minimumShareBps": 4000,
+        "budgetShare": 0.3,
+        "headcountShare": 0.2,
+        "gap": "under-resourced"
+      }
+    ],
+    "undeclaredAllocation": [
+      {
+        "priorityId": "undeclared",
+        "budgetShare": 0.7,
+        "headcountShare": 0.8
+      }
+    ],
+    "betHygiene": [
+      {
+        "betId": "retention",
+        "missing": [
+          "killCriterion",
+          "reviewDate"
+        ]
+      }
+    ],
+    "limitations": [
+      "synthetic-input-only",
+      "allocation-comparison-requires-two-visible-dimensions"
+    ]
+  },
+  "persistedSha256": "471b56edd64d7e9d5f31e5de34a8aa9938d52340ca3adcd3a701c68f379718af",
+  "artifactReadback": "object-store-and-current-source-validation",
+  "readbackStatus": 200,
+  "deniedReadback": {
+    "otherMember": 404,
+    "otherOrg": 404,
+    "stalePriorSource": "unavailable"
+  },
+  "staleStatus": "failed",
+  "staleArtifacts": 0,
+  "sandboxCalls": 2,
+  "modelCalls": 0
+}
