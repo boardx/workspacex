@@ -1,0 +1,99 @@
+{
+  "id": "tr_550ec0f8-1651-4903-b377-67510758ae8f",
+  "staleId": "tr_c5ce6352-8210-4298-be46-8001fee6f765",
+  "versionId": "skill-version-759894c6-e84d-4967-80dc-47457e48e075",
+  "methodDigest": "4189a7db5e190f01cc60719dfb04ae3aa695b6fab42476f5deaa9e916cb9dea3",
+  "deniedSubmit": {
+    "memberWithoutProject": 404,
+    "wrongProject": 404,
+    "wrongDigest": 404,
+    "selfReported": 404
+  },
+  "source": {
+    "syntheticOnly": true,
+    "intent": "compare-regulatory-notice-snapshots",
+    "compatibility": "S108-project-notice-snapshots-v1",
+    "scope": {
+      "projectId": "da9f5c25-cdd1-4ba9-b19d-75cc5b091e44",
+      "jurisdiction": "US",
+      "topics": [
+        "reports"
+      ]
+    },
+    "baseline": {
+      "artifactId": "19825921-012e-483e-b5ae-7bd33abd90b5",
+      "versionId": "71c1208b-cbea-4cf4-82d3-61674bd99725",
+      "sha256": "3c1ac456d4cb1c5750d2ac89fb90233c729d24904440ab8a5f383b63c1df4f6d"
+    },
+    "current": {
+      "artifactId": "c79d12f8-3194-43eb-8908-92db203ffe9f",
+      "versionId": "0b6f34d2-433a-42a1-9522-8f75fe61619e",
+      "sha256": "2057d3eb95fbbd87df0df5a721db3b417031f1095ef759358f5eb428247dca75"
+    }
+  },
+  "draft": {
+    "scope": {
+      "projectId": "da9f5c25-cdd1-4ba9-b19d-75cc5b091e44",
+      "jurisdiction": "US",
+      "topics": [
+        "reports"
+      ]
+    },
+    "summary": "pending-human-review",
+    "evidence": {
+      "baseline": {
+        "versionId": "71c1208b-cbea-4cf4-82d3-61674bd99725",
+        "sha256": "3c1ac456d4cb1c5750d2ac89fb90233c729d24904440ab8a5f383b63c1df4f6d"
+      },
+      "current": {
+        "versionId": "0b6f34d2-433a-42a1-9522-8f75fe61619e",
+        "sha256": "2057d3eb95fbbd87df0df5a721db3b417031f1095ef759358f5eb428247dca75"
+      }
+    },
+    "changes": [
+      {
+        "noticeId": "report",
+        "status": "presence-unknown",
+        "fields": [],
+        "before": {
+          "noticeId": "report",
+          "topic": "reports",
+          "phase": "draft",
+          "statedEffectiveDate": null,
+          "textSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "anchor": "row"
+        },
+        "after": null
+      }
+    ],
+    "unchangedCount": 0,
+    "assumptions": [
+      "synthetic-snapshot-diff-only",
+      "snapshot-absence-does-not-establish-legal-status"
+    ],
+    "recommendedActions": [
+      "verify-collection-coverage",
+      "review-observed-changes"
+    ],
+    "validation": {
+      "overlayMatches": true,
+      "completeCollections": false
+    },
+    "riskFlags": [
+      "incomplete-collection"
+    ],
+    "humanDecisionRequired": true
+  },
+  "persistedSha256": "b844f86504d98092de82f7ba9718deb6e8e1f3f6be3579131c757bc1c3fa18e6",
+  "artifactReadback": "object-store-and-current-source-validation",
+  "readbackStatus": 200,
+  "deniedReadback": {
+    "otherMember": 404,
+    "otherOrg": 404,
+    "stalePriorSource": "unavailable"
+  },
+  "staleStatus": "failed",
+  "staleArtifacts": 0,
+  "sandboxCalls": 2,
+  "modelCalls": 0
+}

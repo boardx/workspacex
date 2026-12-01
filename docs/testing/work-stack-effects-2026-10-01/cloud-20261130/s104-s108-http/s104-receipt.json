@@ -1,0 +1,102 @@
+{
+  "id": "tr_7d57897e-5c10-4b4f-91ec-2af95f6f6356",
+  "staleId": "tr_fcf2467e-9306-4cb1-9701-098dd6ca6e77",
+  "versionId": "skill-version-c1d608f7-877c-4869-9d72-d2f7c18afc2d",
+  "methodDigest": "701259f4f5ceb8f6989d9d4456f62785cdec5855afcaa4c473347d4131ae3749",
+  "deniedSubmit": {
+    "memberWithoutProject": 404,
+    "wrongProject": 404,
+    "wrongDigest": 404,
+    "selfReported": 404
+  },
+  "source": {
+    "syntheticOnly": true,
+    "intent": "triage-nda-obligations",
+    "compatibility": "S104-project-nda-review-v1",
+    "scope": {
+      "projectId": "da9f5c25-cdd1-4ba9-b19d-75cc5b091e44",
+      "jurisdiction": "US"
+    },
+    "nda": {
+      "artifactId": "a496face-dd89-4709-bfbf-ae737a7c6fd0",
+      "versionId": "528bcfd6-445a-4d0f-8ca5-336c98c10263",
+      "sha256": "083d3b8447cac1c3a0d1e2ab7bd8bbc30c4b290bdac1428776048df28a8304a2"
+    },
+    "checklist": {
+      "artifactId": "2e1a02c4-3701-4db4-b8b3-5c2ecf4ed0fe",
+      "versionId": "1d829df6-c93e-4dd7-9d08-575904fd241d",
+      "sha256": "9a124993c8e460546f40312a2afbd27baec0a07ee6a8f3141b3235e1890f36b0"
+    }
+  },
+  "draft": {
+    "scope": {
+      "projectId": "da9f5c25-cdd1-4ba9-b19d-75cc5b091e44",
+      "jurisdiction": "US"
+    },
+    "summary": "pending-review",
+    "obligationMatrix": [
+      {
+        "receivingPartyId": "alpha",
+        "status": "within-limit",
+        "term": {
+          "kind": "fixed-days",
+          "days": 365
+        },
+        "anchors": [
+          {
+            "blockId": "L4",
+            "quote": "Alpha: 365 days."
+          }
+        ]
+      },
+      {
+        "receivingPartyId": "beta",
+        "status": "missing",
+        "term": null,
+        "anchors": []
+      }
+    ],
+    "evidence": {
+      "nda": {
+        "versionId": "528bcfd6-445a-4d0f-8ca5-336c98c10263",
+        "sha256": "083d3b8447cac1c3a0d1e2ab7bd8bbc30c4b290bdac1428776048df28a8304a2"
+      },
+      "checklist": {
+        "versionId": "1d829df6-c93e-4dd7-9d08-575904fd241d",
+        "sha256": "9a124993c8e460546f40312a2afbd27baec0a07ee6a8f3141b3235e1890f36b0"
+      }
+    },
+    "assumptions": [
+      "synthetic-normalized-confidentiality-obligations"
+    ],
+    "unknowns": [
+      "beta"
+    ],
+    "recommendedActions": [
+      "confirm-direction",
+      "confirm-terms"
+    ],
+    "validation": {
+      "overlayMatches": true,
+      "directionality": "one-direction-evidenced",
+      "requiredDirectionsEvidenced": false
+    },
+    "riskFlags": [
+      "direction-unverified",
+      "terms-unresolved"
+    ],
+    "humanDecisionRequired": true
+  },
+  "persistedSha256": "74687e4da3065ca0db1eb5ba354c34ff9bac7919fb8614835ba0b865cd605527",
+  "artifactReadback": "object-store-and-current-source-validation",
+  "readbackStatus": 200,
+  "deniedReadback": {
+    "otherMember": 404,
+    "otherOrg": 404,
+    "stalePriorSource": "unavailable"
+  },
+  "staleStatus": "failed",
+  "staleArtifacts": 0,
+  "sandboxCalls": 2,
+  "modelCalls": 0
+}
