@@ -113,7 +113,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
         await onGenerate(state, controller.signal);
         if (!controller.signal.aborted) { setDraft(""); onArtifactChanged(); }
       } else {
-        if (interviewMaterials && await materials.handleMessage(value)) {
+        if (interviewMaterials && !outline && await materials.handleMessage(value)) {
           if (!controller.signal.aborted) { setDraft(""); lastCommand.current = null; reload(); }
           return;
         }
@@ -188,7 +188,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
             <summary className="cursor-pointer font-medium">已确认的{activity}</summary>
             <div className="pt-3"><AidtInterviewQuestionList adopted={state.confirmed.interviewQuestions} observation={materials.observation} /></div>
           </details>}
-          {materials.transcript}
+          {!outline && materials.transcript}
           {!restoredArtifact && state.waitingFor && !materials.prompt && <p role="status" className="text-14">{state.waitingFor}</p>}
           {(ready || (!exchanges?.length && Object.keys(state.confirmed).length > 0)) &&
             <details key={ready ? "ready" : "restored"} open={ready || undefined} className="rounded-lg border border-border px-4 py-3 text-13">
@@ -206,7 +206,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
       </div>
     </div>
     {!readOnly && state && <form aria-label="卡片对话" onSubmit={event => { event.preventDefault(); void submit("message"); }} className="mx-auto w-full max-w-3xl px-4 pb-3 pt-2 sm:px-6">
-      {materials.composerTools}
+      {!outline && materials.composerTools}
       <div className={chatComposerSurface + " flex items-end gap-2 p-2 focus-within:ring-1 focus-within:ring-ring"}>
         <textarea aria-label="消息内容" data-testid="copilotkit-v2-input" placeholder="回答、提问或补充你的想法…" rows={2} maxLength={interviewMaterials ? undefined : 2000}
           className={chatComposerInput + " flex-1"} value={busy === "message" ? "" : draft} readOnly={Boolean(busy) || materials.busy}

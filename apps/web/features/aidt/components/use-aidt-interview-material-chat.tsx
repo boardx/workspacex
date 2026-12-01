@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { isAidtInterviewOutlineEdit } from "@repo/contracts/aidt-workshop/guide";
 import { Paperclip } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AidtInterviewRecorder, type AidtRecordedInterview, type AidtInterviewRecorderActions } from "./aidt-interview-recorder";
@@ -122,6 +123,7 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
     if (!options || !state || options.readOnly) return false;
     const { entityId: id, projectId } = options;
     const text = message.trim();
+    if (isAidtInterviewOutlineEdit(text)) return false;
     const edit = parseMaterialConsent(text);
     if (edit) {
       const next = updateMaterialConsent(consent ?? null, edit);

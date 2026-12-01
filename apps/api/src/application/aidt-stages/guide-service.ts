@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { AIDT_GUIDE_FIELDS, AidtGuideStage, aidtGuideScopeKey, type AidtGuideCommand, type AidtGuideState } from "@repo/contracts/aidt-workshop/guide";
+import { isAidtInterviewOutlineEdit, AIDT_GUIDE_FIELDS, AidtGuideStage, aidtGuideScopeKey, type AidtGuideCommand, type AidtGuideState } from "@repo/contracts/aidt-workshop/guide";
 import { AidtEntityId, StageContent, isStageRequestTooLarge, type SharedStageValue } from "@repo/contracts/aidt-stages";
 import { isAidtInterviewConfirmed, aidtSituationDiagramKey, readAidtInterviews } from "@repo/contracts/aidt-workshop/aidt-interviews";
 import { aidtTestGuideBasis, readAidtTestGroups, updateAidtTestGroup } from "@repo/contracts/aidt-workshop/aidt-test-groups";
@@ -8,7 +8,7 @@ import { readAidtDefinitionEvidenceRevision } from "@repo/contracts/aidt-worksho
 import { readAidtBrainstorm } from "@repo/contracts/aidt-brainstorm";
 import { isAidtConfirmedHmwSource } from "@repo/contracts/aidt-stages";
 import { AidtStageError } from "../../domain/aidt-stages/errors";
-import { recoverInterviewOutline, resumeInterviewGuide, reviewInterviewQuestions, studentQuestionList, suggestInterviewQuestions } from "./guide-interview";
+import { explicitInterviewTurn, recoverInterviewOutline, resumeInterviewGuide, reviewInterviewQuestions, studentQuestionList, suggestInterviewQuestions } from "./guide-interview";
 import { checkedInterviewExcerpt, interviewSyntheticAsrContext } from "./interview-skill-draft";
 import { clearGuideTestRound, evidenceBoundGuideFields, liveGuideEvidence, sensitiveGuideFields } from "./guide-evidence";
 import { guideSources, projectWorkshopProgress } from "./guide-progress";
@@ -124,7 +124,12 @@ export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarde
   if (recovered) record = { ...record, proposal: { fieldId: "interviewQuestions", value: recovered, artifactRevision: before } };
   const change = receipt ? undefined : command;
   if (recovered && change?.action === "confirm") throw new AidtStageError("AIDT_STAGE_REVISION_CONFLICT");
-  if (change && !basisChanged && !evidenceKey && saved && (saved.transcriptEvidenceKey || saved.evidenceKey || sensitive.some(field => saved.confirmed[field])
+  const editingOutline = !!fieldInterview && change?.action === "message" && (isAidtInterviewOutlineEdit(change.value)
+    || (record.proposal?.fieldId === "interviewQuestions" && !!explicitInterviewTurn({
+      stageId, fields: [...config(record.confirmed).fields], confirmed: record.confirmed, currentField: null,
+      proposal: record.proposal, waitingFor: null, message: change.value,
+    })?.approveInterviewQuestions));
+  if (change && !editingOutline && !basisChanged && !evidenceKey && saved && (saved.transcriptEvidenceKey || saved.evidenceKey || sensitive.some(field => saved.confirmed[field])
     || (saved.proposal && sensitive.includes(saved.proposal.fieldId)))) throw new AidtStageError("AIDT_STAGE_READONLY");
   if (change?.action === "message") {
     if (change.expectedRevision !== record.revision || (change.expectedArtifactRevision !== undefined && change.expectedArtifactRevision !== before)) throw new AidtStageError("AIDT_STAGE_REVISION_CONFLICT");
@@ -151,6 +156,7 @@ export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarde
   }
   let questionDraft: string | undefined;
   if (fieldInterview && interpreted && !interpreted.approveInterviewQuestions) {
+    if (editingOutline && interpreted.answers.some(answer => answer.fieldId !== "interviewQuestions")) throw new AidtStageError("AIDT_STAGE_INVALID");
     const outlines = interpreted.answers.filter(answer => answer.fieldId === "interviewQuestions");
     if (outlines.length > 1) throw new AidtStageError("AIDT_STAGE_INVALID");
     questionDraft = outlines[0]?.value;

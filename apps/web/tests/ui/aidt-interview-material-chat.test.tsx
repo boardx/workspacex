@@ -60,6 +60,11 @@ describe("访谈输入框的材料操作", () => {
     expect(readAidtInterviewTranscript(host.saved.fields, id)?.locator).toBe("");
     await host.send("我现在要做什么");
     expect(readAidtInterviewTranscript(host.saved.fields, id)?.locator).toBe("");
+    const beforeOutlineEdit = JSON.stringify(host.saved);
+    expect(await host.send("回到访谈提纲")).toBe(false);
+    expect(await host.send("加几个扩展问题")).toBe(false);
+    expect(await host.send("你帮我推理几个问题")).toBe(false);
+    expect(JSON.stringify(host.saved)).toBe(beforeOutlineEdit);
     await host.send("第 3 段");
     await host.send("我现在要做什么");
     expect(readAidtInterviewTranscript(host.saved.fields, id)?.text).toBe("");
@@ -155,4 +160,12 @@ describe("访谈输入框的材料操作", () => {
     await waitFor(() => expect(mocks.startCapture).toHaveBeenCalledOnce());
     expect(screen.getByText(/请确认浏览器已获麦克风权限/)).toBeVisible();
   });
+});
+
+
+it("keeps explicit source and excerpt payloads ahead of outline intent", async () => {
+  const { isAidtInterviewOutlineEdit } = await import("@repo/contracts/aidt-workshop/guide");
+  expect(isAidtInterviewOutlineEdit("原文：后来我们增加了座位，解决了排队问题。")).toBe(false);
+  expect(isAidtInterviewOutlineEdit("摘录：后来我们增加了座位，解决了排队问题。")).toBe(false);
+  expect(isAidtInterviewOutlineEdit("加几个扩展问题")).toBe(true);
 });
