@@ -59,6 +59,16 @@ it("opens the report output after an authorized Chat result without adopting or 
   expect(input.shared.confirm).toHaveBeenCalledOnce();
 });
 
+it("lets the student edit the shared Markdown from the card tools", () => {
+  const input = props();
+  render(<AidtReportConversation {...input} messages={[]} text={draft} />);
+  fireEvent.click(screen.getByRole("button", { name: "编辑 Markdown" }));
+  const editor = screen.getByRole("textbox", { name: "报告 Markdown 正文" });
+  expect(editor).toHaveValue(draft);
+  fireEvent.change(editor, { target: { value: draft + "\n小组补充" } });
+  expect(input.onChange).toHaveBeenCalledWith(draft + "\n小组补充");
+});
+
 it("discards a late candidate after the report entity changes", async () => {
   let complete!: (result: unknown) => void;
   read.mockImplementationOnce(() => new Promise(resolve => { complete = resolve; }));

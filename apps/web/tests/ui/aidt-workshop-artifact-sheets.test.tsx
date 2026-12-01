@@ -160,14 +160,12 @@ it("fills S6 feedback quadrants only from authorized test evidence and keeps the
   expect(screen.getByRole("article", { name: "迭代记录卡" })).toHaveTextContent("当前要改进的列表加大字号");
 });
 
-it("renders all six S7 chapters in saved order and allows a Markdown edit without offering a draft PDF", () => {
+it("renders all six confirmed S7 chapters in saved order and withholds draft PDF export", () => {
   const drafts = emptyAidtUiDrafts(), markdown = aidtUiReportMarkdown(drafts), change = vi.fn();
-  const view = render(<AidtReportOutput text={markdown} onChange={change} />);
+  const view = render(<AidtReportOutput shared={{ serverMarkdown: markdown, confirmedAtRevision: 2 }} />);
   const headings = within(screen.getByRole("article", { name: "报告正文" })).getAllByRole("heading", { level: 2 });
   expect(headings.map(node => node.textContent?.trim())).toEqual(["一、项目背景", "二、团队介绍", "三、用户与问题", "四、项目过程", "五、成果与影响", "六、团队反思"]);
-  fireEvent.click(screen.getByRole("button", { name: "编辑 Markdown" }));
-  fireEvent.change(screen.getByRole("textbox", { name: "报告 Markdown 正文" }), { target: { value: markdown + "\n小组补充" } });
-  expect(change).toHaveBeenCalledWith(markdown + "\n小组补充");
+  expect(screen.queryByRole("textbox")).toBeNull();
   view.unmount();
   render(<AidtReportPreview drafts={drafts} text={markdown} sourceRevision={1} revision={1} onChange={change} regenerate={vi.fn()} readOnly={false} initialPreview />);
   expect(screen.queryByRole("button", { name: "PDF 打印预览" })).toBeNull();
