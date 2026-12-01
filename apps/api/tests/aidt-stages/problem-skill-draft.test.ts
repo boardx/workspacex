@@ -1,4 +1,5 @@
 import {expect,it} from "vitest";
+import starter from "../../../../skills/aidt-methods-candidates/1.4.2/aidt-understand/starter.json";
 import liveRevision from "../fixtures/aidt-s1-live-revision-45007428075.json";
 import quotedLiveRevision from "../fixtures/aidt-s1-live-revision-45014881332.json";
 import numberedLiveRevision from "../fixtures/aidt-s1-live-revision-45046283397.json";
@@ -166,13 +167,21 @@ it("projects individually submitted problem card fields from the student's turn 
 });
 
 it("keeps each student field separate when the group sends a complete outline together", () => {
-  const group = "目标用户：夜班护士\n具体场景：早晨交班\n原始命题：如何改善交接？\n选题理由：交班时间有限\n问题来源：我们还只是在猜测";
+  const group = "目标用户：夜班护士\n具体场景：早晨交班\n07:30 两班核对记录\n原始命题：如何改善交接？\n选题理由：交班时间有限\n问题来源：我们还只是在猜测";
   for (const assistant of ["原始命题：如何改善交接？", "还需要了解哪些问题？"]) {
     const saved = projectProblemSkillDraft(base, "p", turn(group, assistant))!;
     expect(JSON.parse(saved.fields["problemDraft:p"]!)).toMatchObject({
-      people: "夜班护士", scene: "早晨交班", initial: "如何改善交接？", whyWorthStudying: "交班时间有限", sourceDetails: "我们还只是在猜测",
+      people: "夜班护士", scene: "早晨交班\n07:30 两班核对记录", initial: "如何改善交接？", whyWorthStudying: "交班时间有限", sourceDetails: "我们还只是在猜测",
     });
   }
+});
+
+it("only saves the student's actual question from the native Skill outline", () => {
+  expect(projectProblemSkillDraft(base, "p", turn(starter.draftTemplate, "原始命题：暂定用户与场景"))).toBeNull();
+  const values = ["如何改善交接？", "夜班护士早晨交班", "检查记录"];
+  const filled = starter.draftTemplate.split("\n").map((line, index) => line + values[index]).join("\n");
+  const saved = projectProblemSkillDraft(base, "p", turn(filled, "还需要了解什么？"))!;
+  expect(JSON.parse(saved.fields["problemDraft:p"]!).initial).toBe(values[0]);
 });
 
 it.each(["问题来源：亲自观察", "来源描述：换班记录重复。\n我们撤回刚才的来源判断。"])("keeps the saved source description for %s", user => {

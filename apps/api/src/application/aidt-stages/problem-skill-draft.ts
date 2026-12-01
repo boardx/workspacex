@@ -252,6 +252,12 @@ function problemInputLine(line: string) {
   }
 }
 
+function isOtherOutlineLabel(line: string) {
+  const label = quoteContextText(line).split(/[：:]/u, 1)[0]!.trim();
+  // These two discussion prompts in the v1.4.2 outline have no direction-card field.
+  return label === "暂定用户与场景" || label === "想了解的活动或体验" || Object.hasOwn(sections, label);
+}
+
 /** Students may submit one field, or several labeled fields in the same outline. */
 export function readAidtProblemInput(body: string): ProblemInput {
   if (body.trimEnd().endsWith(AIDT_DEMO_TURN_MARKER)) return {};
@@ -265,7 +271,7 @@ export function readAidtProblemInput(body: string): ProblemInput {
     if (match) {
       parts = [match.value];
       groups.set(match.field, parts);
-    } else if (Object.hasOwn(sections, quoteContextText(line).split(/[：:]/u, 1)[0]!.trim())) {
+    } else if (isOtherOutlineLabel(line)) {
       parts = undefined;
     } else {
       parts?.push(line);
@@ -291,19 +297,18 @@ export function projectProblemSkillDraft(draft: Draft, entityId: string, turn: {
   const student = studentRevisionText(turn.user);
   const initialAttribution = studentProblemAttributionText(turn.user);
   const input = readAidtProblemInput(turn.user);
-  // A participant supplying the audience or setting has not yet proposed a research question.
-  const contextOnly = (input.people || input.scene) && !input.initial;
-  const output = contextOnly ? {} : problemSkillFields(turn.assistant);
+  const outlineWithoutQuestion = !input.initial && Boolean(problemInputLine(initialAttribution.trimStart().split(/\r?\n/u, 1)[0]!));
+  const output = outlineWithoutQuestion && (input.people || input.scene) ? {} : problemSkillFields(turn.assistant);
   if (output.initial) {
     const existing = previous.initial?.trim();
     // Students' first framing stays intact. A later reformulation has its own field.
-    if ((existing && !isAidtProblemControlText(existing)) ||
+    if (outlineWithoutQuestion || (existing && !isAidtProblemControlText(existing)) ||
         (!initialAttribution.includes(output.initial) && turn.verifiedInitial !== output.initial)) delete output.initial;
   }
   const needsInitial = !previous.initial?.trim() || isAidtProblemControlText(previous.initial.trim());
   if (input.initial && needsInitial) output.initial = input.initial;
   if (!output.initial && needsInitial) {
-    const initial = contextOnly ? undefined : studentProblemStatement(initialAttribution);
+    const initial = outlineWithoutQuestion ? undefined : studentProblemStatement(initialAttribution);
     if (initial && !isAidtProblemControlText(initial)) output.initial = initial;
     else if (!Object.keys(input).length) return null;
   }
