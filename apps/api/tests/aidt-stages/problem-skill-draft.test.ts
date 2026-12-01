@@ -171,3 +171,10 @@ it.each(["问题来源：亲自观察", "来源描述：换班记录重复。\n�
   const updated = projectProblemSkillDraft(draft, "p", turn(user, "请继续。")) ?? draft;
   expect(JSON.parse(updated.fields["problemDraft:p"]!).sourceDetails).toBe(fields.sourceDetails);
 });
+
+it("keeps the explanation following a source category on the same line", () => {
+  const draft = { ...base, fields: { "problemDraft:p": "{}" } };
+  const note = "换班时看到两名护士重复记录同一药品。";
+  const saved = projectProblemSkillDraft(draft, "p", turn("问题来源：亲自观察。" + note, "请继续。"))!;
+  expect(JSON.parse(saved.fields["problemDraft:p"]!)).toMatchObject({ sourceDetails: note, problemSources: '["observation"]' });
+});
