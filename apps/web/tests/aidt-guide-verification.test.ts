@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { StageContent } from "@repo/contracts/aidt-stages";
 import type { AidtGuideState } from "@repo/contracts/aidt-workshop/guide";
 import { readAidtPrototypeEntityDraft, updateAidtPrototypeEntityDraft } from "@repo/contracts/aidt-workshop/aidt-prototype-handoff";
 import { isVerificationQuestionConfirmed } from "@repo/contracts/aidt-workshop/aidt-verification-loop";
@@ -10,7 +11,7 @@ const base = { fields: {}, ideas: [], selectedIdeaId: "" };
 const draft = updateAidtPrototypeEntityDraft(updateAidtPrototypeEntityDraft(base, id, old => ({ ...old, fields: { verificationQuestion: question,
   beforeTestBelief: "不确定", verificationBasis: "只有合成功能验收记录", verificationLimits: "不证明真实效果。",
   type: "设施示意", situation: "课间到馆借书时", task: "选择一个时段并解释原因" } })), other, old => ({ ...old, fields: { verificationQuestion: "另一个问题" } }));
-const stage: AidtSharedStage = { projectId: "p", stageId: 5, revision: 4, sourceStageRevisions: [{ stageId: 4, revision: 8 }], updatedBy: "student", updatedAt: "2026-12-02T00:00:00Z", content: { schemaVersion: 1, draft } };
+const stage: AidtSharedStage = { projectId: "p", stageId: 5, revision: 4, sourceStageRevisions: [{ stageId: 4, revision: 8 }], updatedBy: "student", updatedAt: "2026-12-02T00:00:00Z", content: StageContent.parse({ schemaVersion: 1, draft }) };
 const state: AidtGuideState = { stageId: 5, revision: 2, artifactRevision: 4, phase: "ready", currentField: null, proposal: null, waitingFor: null, confirmed: { verificationQuestion: question } };
 it("confirms only the explicitly reviewed current question and preserves native limits and other prototypes", () => {
   const result = confirmAidtGuideVerification(stage, id, state);
@@ -27,5 +28,5 @@ it("rejects stale, incomplete, blocked, mismatched and other-entity confirmation
   }
   expect(() => confirmAidtGuideVerification(stage, other, state)).toThrow();
   const incomplete = updateAidtPrototypeEntityDraft(draft, id, old => ({ ...old, fields: { ...old.fields, task: "" } }));
-  expect(() => confirmAidtGuideVerification({ ...stage, content: { ...stage.content, draft: incomplete } }, id, state)).toThrow();
+  expect(() => confirmAidtGuideVerification({ ...stage, content: StageContent.parse({ ...stage.content, draft: incomplete }) }, id, state)).toThrow();
 });
