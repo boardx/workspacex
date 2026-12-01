@@ -12,12 +12,13 @@ export const GuideRecord = z.object({
   proposal: z.object({ fieldId: z.string(), value: z.string(), artifactRevision: z.number().int().nonnegative() }).nullable(),
 });
 export type GuideRecord = z.infer<typeof GuideRecord>;
+const ideaDetails = ["usage", "verificationGoal"];
+const scamperOutputs = ["scamperIdea", "selectedIdea", ...ideaDetails];
 /** Changing a source answer requires the student to review its dependent material again.
  * Native drafts and prior revisions retain the old text for that review. */
 const dependencies: Partial<Record<AidtGuideStage, Record<string, string[]>>> = {
   2: { participant: ["quote", "context"], goal: ["quote", "context"] },
-  4: { seedIdea: ["dimension", "scamperIdea", "selectedIdea", "usage", "verificationGoal"],
-    dimension: ["scamperIdea", "selectedIdea", "usage", "verificationGoal"], selectedIdea: ["usage", "verificationGoal"] },
+  4: { seedIdea: ["dimension", ...scamperOutputs], dimension: scamperOutputs, selectedIdea: ideaDetails },
   5: { prototypeType: ["storyboard"] },
   6: { testGoal: ["feedback", "improvement"], feedback: ["improvement"] },
 };
