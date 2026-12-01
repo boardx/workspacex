@@ -93,8 +93,10 @@ export async function readPublishedCatalogSkill(
     semantic_label: string;
     content_digest: string;
     manifest: unknown;
+    directly_available: boolean;
   }>(
-    `SELECT sk.id,sk.name,sk.stable_name,v.semantic_label,v.content_digest,v.manifest
+    `SELECT sk.id,sk.name,sk.stable_name,v.semantic_label,v.content_digest,v.manifest,
+           (v.manifest->'work' IS NULL OR ai_catalog_work_skill_is_verified(v.skill_id, v.id, v.content_digest)) AS directly_available
     FROM skills sk JOIN skill_versions v ON v.skill_id=sk.id AND v.org_id=sk.org_id
     WHERE sk.org_id=$1 AND sk.id=$2 AND v.id=$3 AND sk.status='enabled' AND v.published`,
     [PLATFORM_ORG_ID, id, versionId],
@@ -118,6 +120,7 @@ export async function readPublishedCatalogSkill(
     semanticLabel: row.semantic_label,
     digest: row.content_digest,
     manifest: row.manifest,
+    directlyAvailable: row.directly_available,
     files: files.rows.map((f) => ({
       path: f.path,
       content: f.content,
@@ -132,7 +135,7 @@ export async function copyPublishedCatalogSkill(
   s: TenantSession,
   orgId: string,
   actorId: string,
-  source: PublishedSkillSnapshot,
+  source: Omit<PublishedSkillSnapshot, "directlyAvailable">,
 ) {
   let id = `skill-${randomUUID()}`;
   const versionId = `skill-version-${randomUUID()}`;

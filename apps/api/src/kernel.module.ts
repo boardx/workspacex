@@ -2,7 +2,7 @@ import {listTemplates} from "./application/canvas/list-templates";
 import { PlatformSkillReviewController } from "./interface/controllers/platform-skill-review.controller";
 import { AI_CATALOG_ADMIN_SERVICE, AiCatalogAdminService } from "./application/ai-catalog/admin-service";
 import { AI_CATALOG_STORAGE, type AiCatalogStorage } from "./application/ai-catalog/storage-port";
-import { catalogIdempotency, catalogTargetExists, catalogAudit, catalogMarkManaged, catalogMarkPublished, catalogPublications, catalogPublicationExists, catalogEnabledOrigins, catalogLockOrganization, catalogFindEnablement, catalogRecordEnablement, catalogDefinition, catalogEntries, catalogWrite, catalogPublish, catalogDisable } from "./infrastructure/ai-catalog/catalog-storage";
+import { catalogIdempotency, catalogTargetExists, catalogAudit, catalogMarkManaged, catalogMarkPublished, catalogPublications, catalogPublicationExists, catalogLockOrganization, catalogFindEnablement, catalogRecordEnablement, catalogDefinition, catalogEntries, catalogWrite, catalogPublish, catalogDisable } from "./infrastructure/ai-catalog/catalog-storage";
 import { readPublishedCatalogAgent, copyPublishedCatalogAgent } from "./infrastructure/ai-catalog/agent-adapter";
 import { readPublishedCatalogSkill, copyPublishedCatalogSkill } from "./infrastructure/skill/ai-catalog-skill-storage";
 import { AiCatalogAdminController } from "./interface/controllers/ai-catalog-admin.controller";
@@ -1415,7 +1415,7 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
   ],
   providers: [
     { provide: AI_CATALOG_ADMIN_SERVICE, useFactory: (storage: AiCatalogStorage, db: DatabasePort, identities: IdentityRepository, organizations: PlatformOrganizationRepository) => new AiCatalogAdminService(storage, db, identities, organizations), inject: [AI_CATALOG_STORAGE, DATABASE_PORT, IDENTITY_REPOSITORY, PLATFORM_ORGANIZATION_REPOSITORY] },
-    { provide: AI_CATALOG_STORAGE, useFactory: (): AiCatalogStorage => ({ catalogIdempotency, catalogTargetExists, catalogAudit, catalogMarkManaged, catalogMarkPublished, catalogPublications, catalogPublicationExists, catalogEnabledOrigins, catalogLockOrganization, catalogFindEnablement, catalogRecordEnablement, catalogDefinition, catalogEntries, catalogWrite, catalogPublish, catalogDisable, readPublishedCatalogAgent, copyPublishedCatalogAgent, readPublishedCatalogSkill, copyPublishedCatalogSkill }) },
+    { provide: AI_CATALOG_STORAGE, useFactory: (): AiCatalogStorage => ({ catalogIdempotency, catalogTargetExists, catalogAudit, catalogMarkManaged, catalogMarkPublished, catalogPublications, catalogPublicationExists, catalogLockOrganization, catalogFindEnablement, catalogRecordEnablement, catalogDefinition, catalogEntries, catalogWrite, catalogPublish, catalogDisable, readPublishedCatalogAgent, copyPublishedCatalogAgent, readPublishedCatalogSkill, copyPublishedCatalogSkill }) },
     ...enterpriseManagementProviders,
     ...reportFileProviders,
     {provide: INTERVIEW_CUSTOM_EXPERT_LIBRARY, useFactory:(db:DatabasePort)=>new PgCustomExpertLibrary(db),inject:[DATABASE_PORT]},

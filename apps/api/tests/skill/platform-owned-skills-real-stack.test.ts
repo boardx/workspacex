@@ -18,7 +18,7 @@ import type { NestExpressApplication } from "@nestjs/platform-express";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { inspectPptx } from "@repo/skill-sandbox/ooxml";
 import {
-  addOrgMember, addProjectMember, asApp, asOwner, ensureDatabase, migrateOnce, resetOrgs, seedOrg,
+  addCredential, addOrgMember, addProjectMember, asApp, asOwner, ensureDatabase, migrateOnce, resetOrgs, seedOrg,
 } from "../support/db";
 import { addChatThread } from "../support/chat-db";
 import { backfillPlatformOrg } from "../../scripts/backfill-platform-org";
@@ -26,6 +26,7 @@ import { backfillPlatformSkills, OFFICIAL_SKILLS } from "../../scripts/backfill-
 import {
   AGENT_RUN_EXECUTOR, type AgentRunExecutorPort,
 } from "../../src/application/agent-run/ports";
+import { ENSURE_DEFAULT_AGENT_REPOSITORY, ensureDefaultAgent } from "../../src/application/agent/ensure-default-agent";
 import { OBJECT_STORE, type ObjectStore } from "../../src/application/artifact/ports";
 import {
   startLoopbackSkillSandbox, type LoopbackSandboxHandle,
@@ -41,6 +42,8 @@ process.env.KERNEL_QUIET = "1";
 
 const PROVIDER = "i-platform-skills-loopback";
 const MODEL = "i-platform-skills-model";
+const CATALOG_OPS = "u-platform-shared-catalog-ops";
+const CATALOG_OPS_EMAIL = "u-platform-shared-catalog-ops@example.test";
 
 // Bind model admission to this suite's HTTP loopback provider.
 vi.mock("../../src/infrastructure/agent/pg-default-agent-repository", async (importOriginal) => ({
@@ -136,6 +139,8 @@ beforeAll(async () => {
   process.env.KERNEL_SKILL_SANDBOX_BASE_URL = `http://127.0.0.1:${String(sandbox.port)}`;
   process.env.KERNEL_AGENT_RUN_AUTOSTART = "0";
 
+  await addCredential(CATALOG_OPS, CATALOG_OPS_EMAIL, "Platform catalog operator");
+  vi.stubEnv("PLATFORM_SUPERUSER_EMAILS", CATALOG_OPS_EMAIL);
   const { createApp } = await import("../../src/main");
   app = await createApp();
   await app.listen(0, "127.0.0.1");
@@ -146,6 +151,7 @@ afterAll(async () => {
   await app?.close();
   await new Promise<void>((resolve) => modelServer.close(() => resolve()));
   await sandbox?.close();
+  vi.unstubAllEnvs();
   // ⚠ 不在这里清理 `backfillPlatformSkills()` 写进 org-platform 的行：
   // `skill_versions`/`skill_version_files` 一旦 `published` 就被
   // `wave2_skill_immutable_trg`（20260804031000_wave2_skill_starter_import.sql）
@@ -427,3 +433,112 @@ describe("V6 — backfill 脚本幂等，可安全重跑", () => {
     for (const row of rows.rows) expect(row.n).toBe("1");
   });
 });
+
+
+it("runs the same published catalog Agent and Skill in two organizations without installing copies", async () => {
+  const path = `/platform/organizations/${PLATFORM_ORG_ID}/ai-catalog`;
+  const catalog = (route: string, body: unknown) => fetch(`${BASE}${path}${route}`, {
+    method: "POST",
+    headers: principal(CATALOG_OPS, PLATFORM_ORG_ID),
+    body: JSON.stringify(body),
+  });
+  const agentDraft = await catalog("", {
+    kind: "agent", input: { name: "Shared catalog Agent", description: "Shared agent",
+      instructions: "Respond with the result of the mounted Skill.", modelId: null },
+  });
+  expect(agentDraft.status, await agentDraft.clone().text()).toBe(201);
+  const { id: agentId } = await agentDraft.json();
+  const skillDraft = await catalog("", {
+    kind: "skill", input: { name: "Shared catalog Skill", stableName: "shared-catalog-skill-runtime",
+      description: "Shared execution instructions", content: "# Shared catalog Skill\n\nReturn the requested result." },
+  });
+  expect(skillDraft.status, await skillDraft.clone().text()).toBe(201);
+  const { id: skillId, versionId: skillVersionId } = await skillDraft.json();
+  const consumerOrgs = ["org-catalog-shared-run-one", "org-catalog-shared-run-two"] as const;
+  try {
+    for (const orgId of consumerOrgs) {
+      const actor = `${orgId}-member`;
+      const project = `${orgId}-project`;
+      await seedOrg({ orgId, projectId: project });
+      await addOrgMember(orgId, actor, "consultant", null);
+      await addProjectMember(orgId, project, actor, "facilitator", null);
+      await addChatThread({ orgId, id: `${orgId}-thread`, projectId: project, visibilityScope: "plenary", createdBy: actor });
+      // @global-scope-fixture table:credit_wallets: fund only the dedicated fixture user.
+      await asOwner(c => c.query(
+        "INSERT INTO credit_wallets(owner_type,owner_id,balance) VALUES ('user',$1,20000)", [actor],
+      ));
+      const hidden = await asApp(orgId, s => s.query(
+        "SELECT id FROM agents WHERE id=$1 UNION ALL SELECT id FROM skill_versions WHERE id=$2",
+        [agentId, skillVersionId],
+      ));
+      expect(hidden.rows).toEqual([]);
+    }
+    const publishedAgent = await catalog(`/agent/${agentId}/publish`, {});
+    expect(publishedAgent.status, await publishedAgent.clone().text()).toBe(201);
+    const { versionId: agentVersionId } = await publishedAgent.json();
+    const publishedSkill = await catalog(`/skill/${skillId}/publish`, {});
+    expect(publishedSkill.status, await publishedSkill.clone().text()).toBe(201);
+    for (const orgId of consumerOrgs) {
+      const headers = principal(`${orgId}-member`, orgId);
+      const threadId = `${orgId}-thread`;
+      const directory = await fetch(`${BASE}/agents/directory`, { headers });
+      expect(directory.status).toBe(200);
+      expect(JSON.stringify(await directory.json())).toContain(agentId);
+      for (const [kind, id] of [["agent", agentId], ["skill", skillId]]) {
+        const candidates = await fetch(`${BASE}/capabilities?orgId=${orgId}&kind=${kind}`, { headers });
+        expect(candidates.status).toBe(200);
+        expect(await candidates.json()).toContainEqual(expect.objectContaining({ id, enabled: true }));
+      }
+      const send = async (selectedAgentId: string) => {
+        replyQueue("Shared catalog execution succeeded.");
+        const response = await fetch(`${BASE}/chat/threads/${threadId}/messages`, {
+          method: "POST", headers,
+          body: JSON.stringify({ clientMessageId: randomUUID(), text: "Run this capability", agentId: selectedAgentId }),
+        });
+        expect(response.status, await response.clone().text()).toBe(202);
+        const { agentRunId } = await response.json();
+        await tick(orgId);
+        return asApp(orgId, s => s.query(
+          "SELECT org_id,agent_version_id,skill_version_ids,status FROM agent_runs WHERE id=$1", [agentRunId],
+        ));
+      };
+      expect((await send(agentId)).rows).toEqual([{ org_id: orgId, agent_version_id: agentVersionId,
+        skill_version_ids: [], status: "succeeded" }]);
+      const defaultAgent = await ensureDefaultAgent(
+        { repo: app.get(ENSURE_DEFAULT_AGENT_REPOSITORY) },
+        { orgId, actorId: `${orgId}-member` },
+      );
+      const mounts = await fetch(`${BASE}/threads/${threadId}/skill-mounts`, {
+        method: "POST", headers,
+        body: JSON.stringify({ threadId, skillIds: [skillId], expectedVersion: EMPTY_MOUNT_FINGERPRINT }),
+      });
+      expect(mounts.status, await mounts.clone().text()).toBe(201);
+      const skillRun = await send(defaultAgent.agentId);
+      expect(skillRun.rows[0]).toMatchObject({ org_id: orgId, status: "succeeded" });
+      expect(skillRun.rows[0]?.skill_version_ids).toContain(skillVersionId);
+      const copies = await asApp(orgId, s => s.query(
+        "SELECT local_id FROM ai_catalog_enablements WHERE org_id=$1 AND origin_id IN ($2,$3)",
+        [orgId, agentId, skillId],
+      ));
+      expect(copies.rows).toEqual([]);
+    }
+    expect((await catalog(`/agent/${agentId}/disable`, {})).status).toBe(201);
+    expect((await catalog(`/skill/${skillId}/disable`, {})).status).toBe(201);
+    for (const orgId of consumerOrgs) {
+      const unavailable = await asApp(orgId, s => s.query(
+        "SELECT id FROM agents WHERE id=$1 UNION ALL SELECT id FROM skill_versions WHERE id=$2",
+        [agentId, skillVersionId],
+      ));
+      expect(unavailable.rows).toEqual([]);
+      const history = await asApp(orgId, s => s.query("SELECT id FROM agent_versions WHERE id=$1", [agentVersionId]));
+      expect(history.rows).toEqual([{ id: agentVersionId }]);
+      const denied = await fetch(`${BASE}/chat/threads/${orgId}-thread/messages`, {
+        method: "POST", headers: principal(`${orgId}-member`, orgId),
+        body: JSON.stringify({ clientMessageId: randomUUID(), text: "Try withdrawn agent", agentId }),
+      });
+      expect(denied.status, await denied.clone().text()).toBe(422);
+    }
+  } finally {
+    await resetOrgs(...consumerOrgs);
+  }
+}, 30_000);

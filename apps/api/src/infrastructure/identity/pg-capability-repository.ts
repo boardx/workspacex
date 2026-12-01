@@ -63,6 +63,23 @@ const COLUMNS = "id, org_id, kind, name, scope, owner_team_id, enabled, endpoint
  * `resolveRunSkillVersionIds` 实现，这里只是把「它会走哪条」告诉目录的读者。
  */
 const LISTING_WITH_ORCHESTRATION = `
+  WITH listings AS (
+    SELECT ${COLUMNS} FROM capability_listings
+    UNION ALL
+    SELECT sk.id, sk.org_id, 'skill', sk.name, 'org-wide', NULL, true,
+           NULL, NULL, NULL
+      FROM skills sk
+     WHERE sk.org_id = '${PLATFORM_ORG_ID}' AND sk.status = 'enabled'
+       AND EXISTS (
+         SELECT 1 FROM ai_catalog_managed m WHERE m.kind = 'skill' AND m.entity_id = sk.id
+       )
+       AND EXISTS (
+         SELECT 1 FROM skill_versions v
+         JOIN ai_catalog_publications p ON p.kind = 'skill' AND p.entity_id = sk.id AND p.version_id = v.id
+         WHERE v.org_id = sk.org_id AND v.skill_id = sk.id AND v.published
+       )
+       AND NOT EXISTS (SELECT 1 FROM capability_listings cl WHERE cl.id = sk.id)
+  )
   SELECT cl.id, cl.org_id, cl.kind, cl.name, cl.scope, cl.owner_team_id, cl.enabled,
          cl.endpoint, cl.abbr, cl.duty,
          CASE WHEN cl.kind = 'skill' THEN COALESCE(
@@ -79,7 +96,7 @@ const LISTING_WITH_ORCHESTRATION = `
            WHEN cardinality(v.skill_version_ids) > 0 THEN 'curated'
            ELSE 'all-enabled'
          END AS skill_orchestration
-    FROM capability_listings cl
+    FROM listings cl
     LEFT JOIN LATERAL (
       SELECT manifest FROM skill_versions
        WHERE org_id = cl.org_id AND skill_id = cl.id AND published
@@ -130,14 +147,14 @@ export class PgCapabilityRepository implements CapabilityRepository {
    * `PLATFORM_ORG_ID` (the four official Skills' `capability_listings` row), not just the
    * caller's own org. RLS's `capability_listings_platform_read` policy is what actually
    * permits reading them; this `OR` is what makes them show up in results instead of just
-   * being technically-readable-but-never-queried. Sharing is limited to Skills: Agents
-   * must resolve within the requesting organization when a conversation starts.
+   * being technically-readable-but-never-queried. The policy also admits active
+   * catalog releases and continues to enforce tenant-only writes.
    */
   async listByKind(orgId: OrgId, kind: CapabilityKind): Promise<readonly GuardedCapability[]> {
     return this.db.withTenant(orgId, async (s) => {
       const r = await s.query<Row>(
         `${LISTING_WITH_ORCHESTRATION}
-          WHERE (cl.org_id = $1 OR (cl.org_id = $3 AND cl.kind = 'skill')) AND cl.kind = $2
+          WHERE (cl.org_id = $1 OR cl.org_id = $3) AND cl.kind = $2
           ORDER BY cl.name`,
         [orgId, kind, PLATFORM_ORG_ID],
       );
@@ -149,7 +166,7 @@ export class PgCapabilityRepository implements CapabilityRepository {
     return this.db.withTenant(orgId, async (s) => {
       const r = await s.query<Row>(
         `${LISTING_WITH_ORCHESTRATION}
-          WHERE cl.org_id = $1 OR (cl.org_id = $2 AND cl.kind = 'skill')
+          WHERE cl.org_id = $1 OR cl.org_id = $2
           ORDER BY cl.kind, cl.name`,
         [orgId, PLATFORM_ORG_ID],
       );
@@ -161,7 +178,7 @@ export class PgCapabilityRepository implements CapabilityRepository {
     return this.db.withTenant(orgId, async (s) => {
       const r = await s.query<Row>(
         `${LISTING_WITH_ORCHESTRATION}
-          WHERE (cl.org_id = $1 OR (cl.org_id = $3 AND cl.kind = 'skill')) AND cl.id = $2`,
+          WHERE (cl.org_id = $1 OR cl.org_id = $3) AND cl.id = $2`,
         [orgId, id, PLATFORM_ORG_ID],
       );
       const row = r.rows[0];

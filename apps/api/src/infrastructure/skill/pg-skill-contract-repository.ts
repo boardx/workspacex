@@ -337,7 +337,7 @@ export class ScopedPgSkillContractRepository
               WHERE org_id=sk.org_id AND skill_id=sk.id AND published
               ORDER BY created_at DESC, id DESC LIMIT 1
            ) sv ON true
-          WHERE (sk.org_id = $1 OR sk.org_id = $2) AND sk.status = 'enabled'
+          WHERE (sk.org_id = $1 OR (sk.org_id = $2 AND sv.id IS NOT NULL)) AND sk.status = 'enabled'
           ORDER BY sk.created_at DESC, sk.id`,
         [orgId, PLATFORM_ORG_ID],
       );

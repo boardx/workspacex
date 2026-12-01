@@ -250,7 +250,7 @@ export class AiCatalogAdminService {
                 orgId: PLATFORM_ORG_ID, id: snapshot.id, kind: "skill", entityType: "skill",
                 name: snapshot.name, description: typeof manifest?.description === "string" ? manifest.description : "",
                 ...(workSkillId.success ? { workSkillId: workSkillId.data } : {}),
-                avatarUrl: null, versionId: snapshot.versionId, scope: "public", published: true, enabled: true,
+                avatarUrl: null, versionId: snapshot.versionId, scope: "public", published: true, enabled: snapshot.directlyAvailable,
               }));
             }
             continue;
@@ -276,17 +276,8 @@ export class AiCatalogAdminService {
         return { entries: rows, hasMore: pub.length > q.limit };
       },
     );
-    const entries = result.entries;
-    const enabled = await this.transaction(orgId, (s) =>
-      this.storage.catalogEnabledOrigins(s, orgId, q.kind),
-    );
     return C.Page.parse({
-      entries: entries.map((r) => ({
-        ...r,
-        enabled: enabled.some(
-          (e) => e.origin_id === r.id && e.origin_version_id === r.versionId,
-        ),
-      })),
+      entries: result.entries,
       nextCursor: result.hasMore ? String(offset + q.limit) : null,
     });
   }

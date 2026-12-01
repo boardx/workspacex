@@ -9,6 +9,7 @@ import {
   resetOrgs,
   asApp,
 } from "../support/db";
+import { seedGateRecord } from "../work-eval/support/gate-record";
 const ORG = "org-catalog-skill-http",
   PLATFORM = "org-platform",
   OPS = "catalog-skill-ops",
@@ -48,7 +49,7 @@ function request(user: string, path: string, body?: unknown) {
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 }
-it("public Skill requires publication then administrator enablement; raw source remains tenant-hidden", async () => {
+it("public Skill is directly available after publication and legacy installations still work", async () => {
   const path = `/platform/organizations/${PLATFORM}/ai-catalog`;
   expect(
     (
@@ -100,7 +101,7 @@ it("public Skill requires publication then administrator enablement; raw source 
   expect(
     (await offer()).entries.find((x: { id: string }) => x.id === source.id)
       ?.enabled,
-  ).toBe(false);
+  ).toBe(true);
   const body = {
     kind: "skill",
     id: source.id,
@@ -150,7 +151,7 @@ it("public Skill requires publication then administrator enablement; raw source 
         ]),
       )
     ).rows,
-  ).toHaveLength(0);
+  ).toHaveLength(1);
   const draft2=await fetch(base+`${path}/skill/${source.id}`,{method:'PATCH',headers:{'content-type':'application/json','x-kernel-test-principal':`${OPS}:${ORG}`},body:JSON.stringify({kind:'skill',input:{name:'Public HTTP Skill',stableName:'public-http-skill',description:'Second draft description',content:'# Second immutable version'}})});expect(draft2.status).toBe(200);
   expect((await offer()).entries.find((x:{id:string})=>x.id===source.id)).toMatchObject({versionId:out.versionId,description:'Public short description'});
   const pub2=await request(OPS,`${path}/skill/${source.id}/publish`,{});expect(pub2.status).toBe(201);const version2=await pub2.json();
@@ -165,7 +166,7 @@ it("public Skill requires publication then administrator enablement; raw source 
 
 });
 
-it("preserves Work Skill identity in a public offer and its enabled organization copy", async () => {
+it("requires a verified exact G5 result for direct Work Skill use and preserves legacy copies", async () => {
   const path = `/platform/organizations/${PLATFORM}/ai-catalog`;
   const created = await request(OPS, path, {
     kind: "skill",
@@ -194,7 +195,24 @@ it("preserves Work Skill identity in a public offer and its enabled organization
   const offer = await request(MEMBER, `/organizations/${ORG}/public-ai-catalog?kind=skill`);
   expect(offer.status).toBe(200);
   expect((await offer.json()).entries.find((row: { id: string }) => row.id === source.id))
-    .toMatchObject({ workSkillId: "S020", versionId });
+    .toMatchObject({ workSkillId: "S020", versionId, enabled: false });
+  const sharedVersionAndGate = () => asApp(ORG, async s => ({
+    versions: (await s.query("SELECT id FROM skill_versions WHERE id=$1", [versionId])).rows,
+    privateGate: (await s.query("SELECT skill_version_id FROM skill_gate_records WHERE skill_version_id=$1", [versionId])).rows,
+  }));
+  expect(await sharedVersionAndGate()).toEqual({ versions: [], privateGate: [] });
+  await asApp(PLATFORM, s => s.query(
+    `INSERT INTO skill_catalog_entries (org_id, skill_id, stable_id, domain, channel, updated_by, updated_at)
+     VALUES ($1,$2,'S020','test','candidate',$3,now())`, [PLATFORM, source.id, OPS],
+  ));
+  await seedGateRecord(PLATFORM, source.id, "S020", "pass", OPS);
+  expect((await sharedVersionAndGate()).versions).toEqual([]);
+  await asApp(PLATFORM, s => s.query(
+    "UPDATE skill_catalog_entries SET channel='verified' WHERE org_id=$1 AND skill_id=$2", [PLATFORM, source.id],
+  ));
+  expect(await sharedVersionAndGate()).toEqual({ versions: [{ id: versionId }], privateGate: [] });
+  await seedGateRecord(PLATFORM, source.id, "S020", "tie", OPS);
+  expect(await sharedVersionAndGate()).toEqual({ versions: [], privateGate: [] });
   const enabled = await request(ADMIN, `/organizations/${ORG}/public-ai-catalog/enable`, {
     kind: "skill", id: source.id, versionId, idempotencyKey: "work-skill-enable",
   });

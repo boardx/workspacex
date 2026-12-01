@@ -211,7 +211,8 @@ export class PublishedSubtaskInstructionReader {
   return this.db.withTenant(orgId, async (s) => {
       const r = await s.query<{ instructions: string }>(
         `SELECT v.instructions FROM agent_runs r
-         JOIN agent_versions v ON v.id=$3 AND v.org_id=r.org_id AND v.agent_id=r.agent_id
+         JOIN agent_versions v ON v.id=$3 AND v.id=r.agent_version_id AND v.agent_id=r.agent_id
+          AND (v.org_id=r.org_id OR v.org_id='org-platform')
          WHERE r.org_id=$1 AND r.id=$2 AND v.published_at IS NOT NULL`, [orgId,run.parentRunId,run.snapshot.agentVersionId]);
       return r.rows[0];
     });
