@@ -119,8 +119,7 @@ export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarde
     record = { ...record, confirmed, evidenceKey: undefined,
       proposal: record.proposal && !hidden.includes(record.proposal.fieldId) ? record.proposal : null };
   }
-  const recovered = fieldInterview && saved && !saved.confirmed.interviewQuestions && !saved.evidenceKey && !saved.transcriptEvidenceKey
-    && saved.confirmed.goal === record.confirmed.goal && saved.confirmed.participant === record.confirmed.participant
+  const recovered = fieldInterview && saved && !saved.confirmed.interviewQuestions
     ? recoverInterviewOutline(record, fieldInterview) : undefined;
   if (recovered) record = { ...record, proposal: { fieldId: "interviewQuestions", value: recovered, artifactRevision: before } };
   const change = receipt ? undefined : command;
