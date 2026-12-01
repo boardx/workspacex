@@ -5,6 +5,7 @@
 ## 当前验收进展
 
 **六条并行复验**。S173 0.2.0 隔离 HTTP/PG/MinIO 执行与读回 1/1、退出 0，加入实际执行索引。[回执](cloud-20261130/s173-http/s173-receipt.json)。S198 1.0.1 受信适配定向 11/11，CLI 无实际 Runtime 明确退出 2，未生成评测报告。D002 资格读取回归 5/5，精确 1.0.1 绑定预检退出 1，未启动 Chromium。S086 0.4.0 预检回归 3/3，仍缺精确套件与运行回执。S164 旧目录记录须走受校验的坐标迁移，继续保持 G0 拒绝。
+**D004 当前坐标复验**。合成成员实际 HTTP/PG 5/6、退出 1。唯一失败是依赖锁摘要漂移；未改历史合同，未刷新当前计数。可用磁盘 353 MiB，未启动需构建的 Chromium。[原始回执](cloud-20261201/d004-current-rerun/)。
 
 **第二轮 S164 隔离复验**。在冻结 `552e09f53` 上，用临时 Docker 配置及已存在的本地镜像 `sha256:7a5e2ac761cea433b92105bc4e3982530184c6c414c49fa561c89251b558d8a3`，由原隔离外壳分配独立 Compose 项目和 PG。预启动命令 `docker compose -f apps/api/docker-compose.dev.yml -p "$COMPOSE_PROJECT_NAME" up -d --no-build --pull never --wait postgres`。随后运行 `cd apps/api && ./node_modules/.bin/vitest run tests/files/s164-chart-source-runtime.test.ts tests/work-content/s164-authorized-chart-worker.test.ts`，真实隔离 HTTP/PG 7/7、退出 0。两文件分别 1/1、6/6，隔离项目 `wsx-58fdc785faf77c02fe20` 运行结束后已清理。G0 重复申报仍在，无正式通过或 Chat 计数变化。
 
