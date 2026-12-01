@@ -192,5 +192,9 @@ it("binds S6 feedback to the live authorized survey response, including replacem
     await asApp(f.orgId,s=>s.query("UPDATE survey_workspaces SET document=$1 WHERE org_id=$2 AND id=$3",[doc("更新后的答卷"),f.orgId,survey]));
     expect(JSON.stringify(await f.stages.getRevision(f.actor,6,stage.revision))).not.toContain(secret);
     expect(JSON.stringify(await f.stages.guide(f.actor,6,id))).not.toContain(secret);
+    await approve(f,6,id,"feedback","根据新答卷，先寻找无障碍指示");
+    const replaced = (await f.stages.get(f.actor,6)).stage!;
+    expect(replaced.content.guideMaterials?.[aidtGuideScopeKey(6,id)]?.feedback).toBe("根据新答卷，先寻找无障碍指示");
+    expect(JSON.stringify(replaced)).not.toContain(secret);
   } finally { await f.cleanup(); }
 });

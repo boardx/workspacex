@@ -2,6 +2,7 @@ import type { SharedStageValue } from "@repo/contracts/aidt-stages";
 import { aidtContextCanonicalJson } from "@repo/contracts/aidt-run-context";
 import { aidtGuideScopeKey } from "@repo/contracts/aidt-workshop/guide";
 import { readAidtInterviews, readAidtInterviewMaterials, readAidtInterviewTranscript } from "@repo/contracts/aidt-workshop/aidt-interviews";
+import { readAidtTestGroups } from "@repo/contracts/aidt-workshop/aidt-test-groups";
 import type { StageTransaction } from "./ports";
 import { AidtStageError } from "../../domain/aidt-stages/errors";
 
@@ -36,7 +37,14 @@ export async function reconcileGuideDraft(tx: StageTransaction, current: SharedS
     if (stored.fields[key] === undefined) delete fields[key];
     else fields[key] = stored.fields[key]!;
   }
-  if (current.stageId !== 2) return { ...submitted, fields };
+  if (current.stageId === 6) {
+    for (const { id } of readAidtTestGroups(stored.fields)) {
+      const scope = aidtGuideScopeKey(6,id), key = "testGroup:"+id;
+      if (!same(current.content.guideMaterials?.[scope],visible.content.guideMaterials?.[scope])
+        && submitted.fields[key] !== view.fields[key]) readOnly();
+    }
+    return { ...submitted, fields };
+  }
 
   const before = new Map(stored.discoveryCards?.map(card => [card.id,card]));
   const projected = new Map(view.discoveryCards?.map(card => [card.id,card]));
