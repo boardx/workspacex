@@ -261,10 +261,12 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
   });
   it("passes the linked persona suggestion only for the current HMW question without confirming it", async () => {
     const persona = { id: "p1", name: "受访学生", situation: "课前取餐", behavior: "排队", need: "及时取餐", limits: "时间有限", cardIds: ["c1"], confirmed: true, archived: false };
-    const stage = { stageId: 3, content: { draft: { fields: {
+    const stage: SharedStageValue = { projectId: actor.projectId, stageId: 3, revision: 1,
+      updatedBy: actor.userId, updatedAt: new Date().toISOString(), sourceStageRevisions: [],
+      content: { schemaVersion: 1, draft: { fields: {
       "definitionPersona:p1": JSON.stringify(persona),
       "definitionHmw:h1": JSON.stringify({ id: "h1", text: "", rationale: "", personaIds: ["p1"], cardIds: ["c1"], confirmed: false, archived: false }),
-    }, ideas: [], selectedIdeaId: "" } } } as SharedStageValue;
+    }, ideas: [], selectedIdeaId: "" } } };
     const complete = vi.fn().mockResolvedValue({ text: JSON.stringify({ intent: "clarify", answers: [], reply: "请核对已有画像中的场景，是否沿用？" }) });
     const interpret = guideDialogueInterpreter({ complete }, "workshop", "text");
     const confirmed = { targetUser: "受访学生" };
