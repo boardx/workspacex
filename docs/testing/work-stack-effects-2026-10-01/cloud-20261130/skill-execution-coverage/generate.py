@@ -69,6 +69,7 @@ S181 0.2.0 s181-http/s181-receipt.json s181-http/runtime.exit HTTP
 S184 0.2.0 s184-s185-http/s184-receipt.json s184-s185-http/runtime.exit HTTP
 S185 0.2.0 s184-s185-http/s185-receipt.json s184-s185-http/runtime.exit HTTP
 S188 1.0.1 round83/runtime-receipt.json round83/runtime.exit HTTP
+S197 1.0.1 s197-http/s197-receipt.json s197-http/runtime.exit HTTP
 S198 1.0.1 s198-http/s198-receipt.json s198-http/runtime.exit HTTP
 """
 HEX = re.compile(r"[0-9a-f]{64}")

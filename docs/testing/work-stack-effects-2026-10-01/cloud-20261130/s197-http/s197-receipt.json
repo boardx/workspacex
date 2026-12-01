@@ -1,0 +1,56 @@
+{
+  "id": "tr_713829b5-b489-40c2-b885-dc14bb0f2cab",
+  "staleId": "tr_2e014e4a-f662-4bc3-83b8-c2bdb1a1af1f",
+  "versionId": "skill-version-30fa6d80-dd86-4602-9a1e-d9cb9708746a",
+  "methodDigest": "2b44552be9e6eb698a712d15d6b31af0b27218d11e6b25ee9daaafd755a9516c",
+  "deniedSubmit": {
+    "memberWithoutProject": 404,
+    "wrongProject": 404,
+    "wrongDigest": 404,
+    "selfReported": 404
+  },
+  "source": {
+    "compatibility": "S197-project-decision-review-v1",
+    "source": {
+      "versionId": "fc579815-81ce-47d1-9de5-e7cb04bb49c0",
+      "sha256": "4af80eee8338b17c6de3552288ebb3a471450df6e80563cbfdf8efa2a473f399"
+    }
+  },
+  "draft": {
+    "ok": true,
+    "mode": "review-due",
+    "scope": "synthetic-review-list",
+    "asOf": "2026-12-01",
+    "source": {
+      "artifactId": "7605958b-e618-447f-aa89-c1724b9438c7",
+      "versionId": "fc579815-81ce-47d1-9de5-e7cb04bb49c0",
+      "sha256": "4af80eee8338b17c6de3552288ebb3a471450df6e80563cbfdf8efa2a473f399"
+    },
+    "effectState": "proposed-not-applied",
+    "reviewDue": [
+      {
+        "entryId": "overdue",
+        "dueBecause": "date-passed",
+        "since": "2026-09-15"
+      }
+    ],
+    "notEvaluated": [
+      {
+        "entryId": "event",
+        "reason": "event-not-verified"
+      }
+    ]
+  },
+  "persistedSha256": "79974c8fadec6db960a0e868fe857e94b671955346d0e5918553eff40e0065d2",
+  "artifactReadback": "object-store-and-current-source-validation",
+  "readbackStatus": 200,
+  "deniedReadback": {
+    "otherMember": 404,
+    "otherOrg": 404,
+    "stalePriorSource": "unavailable"
+  },
+  "staleStatus": "failed",
+  "staleArtifacts": 0,
+  "sandboxCalls": 2,
+  "modelCalls": 0
+}
