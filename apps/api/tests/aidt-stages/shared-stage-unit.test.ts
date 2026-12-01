@@ -72,6 +72,8 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
     intakeTurns.set(aidtEntityThreadId(actor, 1, entityId, "stage"), turns);
     const cursor = () => service.intake(actor, { entityId, stageId: 1 });
     expect(await cursor()).toEqual({ revision: 1, phase: "collecting", nextField: { id: "people", label: "目标用户" } });
+    turns.push({ body: "目标用户：" + "字".repeat(651) });
+    expect((await cursor()).nextField?.id).toBe("people");
     turns.push({ body: "目标用户是果农\n具体场景：采摘之后" });
     expect((await cursor()).nextField?.id).toBe("scene");
     turns.push({ body: "目标用户是果农" });
@@ -118,9 +120,11 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
       ["interviewRecord:" + entityId]: JSON.stringify({ ...interview, guideConfirmed: true, adopted: "能改期的依据是什么？" }),
     }, ideas: [], selectedIdeaId: "" } } });
     expect((await cursor()).nextField?.id).toBe("quote");
-    turns.push({ body: "一句原话：我需要先看交付期限。\n（演示资料）" });
+    turns.push({ body: "一句原话：课堂示例。\n（演示资料）" });
+    expect((await cursor()).nextField?.id).toBe("quote");
+    turns.push({ body: "一句原话：我需要先看交付期限。" });
     expect((await cursor()).nextField?.id).toBe("context");
-    turns.push({ body: "当时情境：值班时收到改期请求。\n（演示资料）" });
+    turns.push({ body: "当时情境：值班时收到改期请求。" });
     expect(await cursor()).toEqual({ revision: 2, phase: "reviewing", nextField: null });
     expect((await service.get(actor, 2)).stage?.content.draft.discoveryCards).toBeUndefined();
     expect((await service.list(actor)).items[2]?.unlocked).toBe(false);
@@ -181,7 +185,7 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
     expect((await cursor()).nextField?.id).toBe("personaSituation");
     turns.push({ body: "典型情境：采摘后分拣\n用户行为：用手工挑选" });
     expect((await cursor()).nextField?.id).toBe("personaBehavior");
-    turns.push({ body: "用户行为：用手工挑选" }, { body: "核心需求：按时发货\n（演示资料）" });
+    turns.push({ body: "用户行为：用手工挑选" }, { body: "核心需求：按时发货" });
     expect(await cursor()).toEqual({ revision: 1, phase: "reviewing", nextField: null });
     expect(JSON.parse((await service.get(actor, 3)).stage!.content.draft.fields["definitionPersona:" + entityId]!).situation).toBe("");
     expect((await service.list(actor)).items[3]?.unlocked).toBe(false);

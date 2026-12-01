@@ -72,7 +72,9 @@ export function readPanelWidth(
   storage: Pick<Storage, "getItem"> | null,
   viewportWidth?: number,
 ): number {
-  const fallback = defaultPanelWidth(panel);
+  const fallback = panel === "workshop-artifacts" && viewportWidth
+    ? clampPanelWidth(viewportWidth * 0.42, viewportWidth)
+    : defaultPanelWidth(panel);
   if (storage === null) return fallback;
   let raw: string | null;
   try { raw = storage.getItem(panelWidthStorageKey(panel)); } catch { return fallback; }

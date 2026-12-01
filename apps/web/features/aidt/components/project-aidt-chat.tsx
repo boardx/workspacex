@@ -24,7 +24,7 @@ import { AIDT_EMPTY_SHARED_CONTEXT, loadAidtSharedChatContext, aidtSharedContext
 import { AIDT_EMPTY_RETURN_CONTEXT, loadAidtReturnChatContext, type AidtReturnChatContext } from "@/features/aidt/lib/aidt-chat-return-context";
 import { isAidtModuleEnabled } from "@/features/aidt/lib/aidt-module-config";
 import { AidtSummaryChatContext } from "./aidt-summary-chat-context";
-import { AidtDemoInput, AidtEntityDemoInput } from "./aidt-demo-input";
+import { AidtStageInput, AidtEntityIntakeInput } from "./aidt-intake-input";
 import { aidtReportChatHref } from "../lib/aidt-report-task";
 function AidtSkillUpdate({ projectId, step, current, identity, threadHref, purpose }: { purpose?: "report"; projectId: string; step: AidtStep; current: AidtStepChat; identity: { orgId: string; userId: string; sessionToken: string }; threadHref: (id: string | null) => string }) {
   const [state, setState] = React.useState<{ pending: boolean; href?: string; error?: string }>({ pending: false });
@@ -204,9 +204,9 @@ function EnabledAidtChat({ projectId, step, thread, returnRevision, returnEntity
       render: (messages, loading, running) => <>
         {conversation?.render(messages, loading, running)}
         {intakeStage !== null
-          ? entityId && session?.sessionToken && <AidtEntityDemoInput key={requestScope} projectId={projectId} stageId={intakeStage} entityId={entityId}
+          ? entityId && session?.sessionToken && <AidtEntityIntakeInput key={requestScope} projectId={projectId} stageId={intakeStage} entityId={entityId}
               sessionToken={session.sessionToken} revision={entityRevision} refreshKey={intakeRefreshKey} busy={loading || running} offer={offerInitial} />
-          : <AidtDemoInput key={requestScope} stageId={step.id} messages={messages} busy={loading || running} offer={offerInitial} />}
+          : <AidtStageInput key={requestScope} stageId={step.id} messages={messages} busy={loading || running} offer={offerInitial} />}
       </>,
     } : conversation}>
       <FocusedSkillNameContext.Provider value={current.value.skillName}><CopilotKitV2Shell hostPanel={hostPanel} threadShareTarget={threadShareTarget} key={current.value.threadId} initialThreadId={current.value.threadId} projectId={projectId} singleConversation threadPath={path} threadFromLocation={fromLocation} projectReturnHref={aidtHref(projectId)} onConversationSettled={intakeStage !== null && entityId && offerInitial && purpose !== "report" ? onConversationSettled : undefined} emptyState={() => purpose === "report" ? <div className="p-6 text-13 text-muted-foreground" data-testid="aidt-summary-empty">核对已确认成果，补充团队、试点与成效资料。右侧可编辑整份报告并导出 PDF。</div> : <AidtChatEmptyState interviewPhase={interviewPhase} step={step} offerInitial={step.id === 1 ? offerInitial : undefined} />} /></FocusedSkillNameContext.Provider>

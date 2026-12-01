@@ -534,7 +534,6 @@ test("AIDT Step 4 resumes Crazy 8s, records SCAMPER and confirms one illustrated
   const start = activity.getByRole("button", { name: "开始 Crazy 8s", exact: true });
   const share = activity.getByRole("button", { name: "进入分享", exact: true });
   const record = activity.getByRole("button", { name: "记录为候选", exact: true });
-  const demo = activity.getByRole("button", { name: "填入演示资料", exact: true });
   const selection = page.getByRole("region", { name: "筛选点子", exact: true });
   const confirmSelection = selection.getByRole("button", { name: "确认入选点子", exact: true });
   await expect(start).toBeEnabled();
@@ -557,8 +556,7 @@ test("AIDT Step 4 resumes Crazy 8s, records SCAMPER and confirms one illustrated
   await share.click();
   await expect.poll(intake).toMatchObject({ phase: "collecting", nextField: { id: "sketchIdea", label: "速写点子" } });
   const sketch = activity.getByRole("textbox", { name: "速写点子", exact: true });
-  await demo.click();
-  await expect(sketch).toHaveValue(/^[^\n｜]+｜[^\n｜]+$/);
+  await expect(sketch).toHaveValue("");
   expect(await candidateIds()).toEqual([]);
   expect(await intake()).toMatchObject({ nextField: { id: "sketchIdea" } });
   await expect(activity.getByRole("textbox", { name: "改造点子", exact: true })).toHaveCount(0);
@@ -573,8 +571,7 @@ test("AIDT Step 4 resumes Crazy 8s, records SCAMPER and confirms one illustrated
   await page.reload();
   await expect(activity.getByRole("combobox", { name: "改造维度", exact: true })).toHaveValue("C");
   const variant = activity.getByRole("textbox", { name: "改造点子", exact: true });
-  await demo.click();
-  await expect(variant).toHaveValue(/^[^\n｜]+｜[^\n｜]+$/);
+  await expect(variant).toHaveValue("");
   expect(await candidateIds()).toEqual([seedId]);
   await expect(sketch).toHaveCount(0);
   await expect(confirmSelection).toHaveCount(0);

@@ -67,8 +67,9 @@ export async function projectSavedSkillOutput(s:TenantSession, stages:AidtStages
       const evidence = await s.query<{body:string}>(`SELECT body FROM chat_messages
         WHERE org_id=$1 AND thread_id=$2 AND author_kind='human' AND NOT raw_transcript
           AND COALESCE(visibility_scope,'plenary')='plenary' AND created_at <= $3
+          AND right(rtrim(body, E' \t\r\n'), char_length($5::text)) <> $5
           AND char_length(body) <= 100000 AND strpos(body,$4)>0
-        ORDER BY created_at DESC,id DESC LIMIT 32`, [actor.orgId,actor.threadId,row.input_at,proposed]);
+        ORDER BY created_at DESC,id DESC LIMIT 32`, [actor.orgId,actor.threadId,row.input_at,proposed,AIDT_DEMO_TURN_MARKER]);
       if (evidence.rows.some(item => typeof item.body === "string" && item.body.length <= 100000
         && studentProblemAttributionText(item.body).includes(proposed))) verifiedInitial = proposed;
     }
@@ -118,8 +119,9 @@ export async function recoverProblemFraming(s:TenantSession, actor:AidtContextAc
   const verified=await s.query<{original:string;body:string}>(`SELECT original, m.body FROM unnest($3::text[]) WITH ORDINALITY candidates(original,idx)
     JOIN chat_messages m ON m.org_id=$1 AND m.thread_id=$2 AND m.author_kind='human'
       AND NOT m.raw_transcript AND COALESCE(m.visibility_scope,'plenary')='plenary' AND m.created_at <= $4
+      AND right(rtrim(m.body, E' \t\r\n'), char_length($5::text)) <> $5
       AND char_length(m.body) <= 100000 AND strpos(m.body,original)>0
-    ORDER BY idx,m.created_at DESC,m.id DESC LIMIT 32`,[actor.orgId,thread,candidates,source.updatedAt]);
+    ORDER BY idx,m.created_at DESC,m.id DESC LIMIT 32`,[actor.orgId,thread,candidates,source.updatedAt,AIDT_DEMO_TURN_MARKER]);
   return verified.rows.find(item => typeof item.body === "string" && item.body.length <= 100000
     && studentProblemAttributionText(item.body).includes(item.original))?.original;
 }

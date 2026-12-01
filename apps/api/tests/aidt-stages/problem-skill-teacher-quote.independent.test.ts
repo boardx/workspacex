@@ -1,3 +1,4 @@
+import { AIDT_DEMO_TURN_MARKER } from "@repo/contracts/aidt-stages";
 import { describe, expect, it, vi } from 'vitest';
 import { SharedStage } from '@repo/contracts/aidt-stages';
 import type { TenantSession } from '../../src/application/ports/database.port';
@@ -104,13 +105,13 @@ describe('S1 teacher-only attribution through real PostgreSQL callers with synth
     const f = setup('先讨论，尚未选定。', [{ body: quoteOnly }]);
     expect(await projectSavedSkillOutput(f.session, f.stages, actor, decision, 1, entityId)).toBe(false);
     expect(f.save).not.toHaveBeenCalled();
-    expect(f.query.mock.calls[2]![1]).toEqual([actor.orgId, actor.threadId, inputAt, topic]);
+    expect(f.query.mock.calls[2]![1]).toEqual([actor.orgId, actor.threadId, inputAt, topic, AIDT_DEMO_TURN_MARKER]);
   });
   it('does not recover a teacher-only quote as a frozen student original', async () => {
     const query = vi.fn().mockResolvedValueOnce({ rows: [{ body: answer() }] })
       .mockResolvedValueOnce({ rows: [{ original: topic, body: quoteOnly }] });
     expect(await recoverProblemFraming({ query } as TenantSession, actor, stage, entityId)).toBeUndefined();
-    expect(query.mock.calls[1]![1]).toEqual([actor.orgId, actor.threadId, [topic], stage.updatedAt]);
+    expect(query.mock.calls[1]![1]).toEqual([actor.orgId, actor.threadId, [topic], stage.updatedAt, AIDT_DEMO_TURN_MARKER]);
   });
   it.each(['想了解学生等待时间 > 10分钟时是否继续排队。', '> 我们想研究有限午休里学生如何决定是否排队。', '> 学生在哪里停下？'])('keeps earlier student original and pinned recovery exact: %s', async initial => {
       const body = initial.startsWith('> 学生在哪里') ? initial : '原始命题：' + initial;

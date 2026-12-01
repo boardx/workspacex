@@ -5,14 +5,12 @@ import { AIDT_CRAZY_EIGHTS_DURATION_MS, AIDT_SCAMPER_DIMENSIONS, type AidtBrains
 import { Button } from "@/components/ui/button";
 import type { AidtGuidedBrainstormAction } from "../lib/aidt-brainstorm";
 import { useAidtCardTimer } from "./aidt-card-timer";
-import { AidtEntityDemoInput } from "./aidt-demo-input";
 
 type Idea = { id: string; title: string; description: string };
 type Props = {
   projectId: string;
   sessionToken: string;
   session: AidtBrainstorm & { guided: AidtGuidedBrainstorm };
-  revision?: number;
   ideas: readonly Idea[];
   disabled: boolean;
   onAction: (action: AidtGuidedBrainstormAction) => Promise<boolean>;
@@ -38,7 +36,7 @@ function CrazyEightTimer({ projectId, entityId, sessionToken, disabled, onShare 
   </>;
 }
 
-export function AidtGuidedIdeation({ projectId, sessionToken, session, revision, ideas, disabled, onAction }: Props) {
+export function AidtGuidedIdeation({ projectId, sessionToken, session, ideas, disabled, onAction }: Props) {
   const [text, setText] = useState("");
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -108,12 +106,6 @@ export function AidtGuidedIdeation({ projectId, sessionToken, session, revision,
         <textarea className="mt-1 block w-full rounded-control border border-border bg-background p-2" value={text} disabled={busy}
           onChange={event => setText(event.target.value)} maxLength={1121} rows={2} placeholder="名称｜帮助谁、怎么帮" />
       </label>
-      <AidtEntityDemoInput key={field} projectId={projectId} stageId={4} entityId={session.id} sessionToken={sessionToken}
-        revision={revision} refreshKey={0} busy={busy} destination="activity" activityField={guided.phase === "sharing" ? "sketchIdea" : "scamperIdea"} offer={value => {
-          if (text.trim()) return "occupied";
-          setText(value);
-          return "accepted";
-        }} />
       <Button type="submit" size="sm" variant="outline" disabled={busy || !canRecord}>记录为候选</Button>
     </form>}
     {guided.phase === "scamper" && guided.variants.length > 0 && <Button type="button" size="sm" variant="outline" disabled={busy}
