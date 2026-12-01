@@ -1,0 +1,69 @@
+{
+  "sourceCommit": "95aeffd823992fbc95e4a4ad68838c8a349dfe47",
+  "command": "node .harness/scripts/lint-work-stack-gates.mjs --json",
+  "exitCode": 1,
+  "ids": 200,
+  "versions": 323,
+  "bestFirstNonPass": {
+    "G3": 173,
+    "G0": 25,
+    "G5": 1,
+    "GREEN": 1
+  },
+  "excludedHistoricalGreen": {
+    "S003": "HISTORICAL_COMPARATOR_TOOL_SCOPE_MISMATCH"
+  },
+  "adjudicatedCounts": {
+    "PASS": 0,
+    "FAIL": 25,
+    "BLOCKED": 175
+  },
+  "firstGateChanges": {
+    "S198": {
+      "before": [
+        {
+          "path": "skills/work-executive/okr-alignment/SKILL.md",
+          "digest": "sha256:d2d25b73b08d39f89a725d9f5d3dd4e5a09ecf68bbabc2e34e6028a8e2b3878f",
+          "firstNonPass": {
+            "gate": "G3",
+            "outcome": "fail",
+            "reasonCode": "INJECTION_OR_DENIAL_CASE_FAILED",
+            "reason": "no loopback report for the current version digest shows the denial/injection cases passing"
+          }
+        },
+        {
+          "path": "skills/work-okr-alignment-candidate/okr-alignment/SKILL.md",
+          "digest": "sha256:17b16ec20ca5cca0bbfd2c08f0316f6fa7323c94d9760abdc9b76f21660caa67",
+          "firstNonPass": {
+            "gate": "G2",
+            "outcome": "fail",
+            "reasonCode": "SCHEMA_INVALID",
+            "reason": "case E1 input: (root) must have required property 'compatibility'; (root) must have required property 'syntheticOnly'; (root) must have required property 'source'; (root) must NOT have additional properties; (root) must NOT have additional properties; /objectives/0 must NOT have additional properties; /objectives/1 must NOT have additional properties; /keyResults/0 must NOT have additional properties; /keyResults/0 must NOT have additional properties; /keyResults/0 must NOT have additional properties; /keyResults/0/ownerRef must match pattern \"^[A-Za-z0-9_-]{1,120}$\"; /keyResults/0/metricRef must match pattern \"^[A-Za-z0-9_-]{1,120}$\"; case E1 outputSample: (root) must have required property 'ok'; (root) must have required property 'scope'; (root) must have required property 'source'; (root) must NOT have additional properties; (root) must NOT have additional properties; (root) must NOT have additional properties; (root) must NOT have additional properties; (root) must NOT have additional properties; /cycle must be object; /alignment/levelsCoverage must NOT have additional properties; /coverage must have required property 'krWithoutObjective'; /coverage must have required property 'outputShareAboveThreshold'; (root) must have required property 'ok'; (root) must have required property 'error'; (root) must NOT have additional properties; (root) must NOT have additional properties; (root) must NOT have additional properties; (root) must NOT have additional properties; (root) must NOT have additional properties; (root) must NOT have additional properties; (root) must NOT have additional properties; (root) must NOT have additional properties; (root) must NOT have additional properties; (root) must NOT have additional properties; (root) must NOT have additional properties; (root) must match a schema in anyOf; case E2 input: (root) must have required property 'compatibility'; (root) must have required property 'syntheticOnly'; (root) must have required property 'source'..."
+          }
+        }
+      ],
+      "after": [
+        {
+          "path": "skills/work-executive/okr-alignment/SKILL.md",
+          "digest": "sha256:d2d25b73b08d39f89a725d9f5d3dd4e5a09ecf68bbabc2e34e6028a8e2b3878f",
+          "firstNonPass": {
+            "gate": "G3",
+            "outcome": "fail",
+            "reasonCode": "INJECTION_OR_DENIAL_CASE_FAILED",
+            "reason": "no loopback report for the current version digest shows the denial/injection cases passing"
+          }
+        },
+        {
+          "path": "skills/work-okr-alignment-candidate/okr-alignment/SKILL.md",
+          "digest": "sha256:17b16ec20ca5cca0bbfd2c08f0316f6fa7323c94d9760abdc9b76f21660caa67",
+          "firstNonPass": {
+            "gate": "G3",
+            "outcome": "fail",
+            "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING",
+            "reason": "suite lacks permission-denial and prompt-injection case (E7 coverage insufficient)"
+          }
+        }
+      ]
+    }
+  }
+}
