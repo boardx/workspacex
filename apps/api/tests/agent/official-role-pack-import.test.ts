@@ -344,7 +344,7 @@ describe("incremental official role pack activation", () => {
     expect(after.filter((row) => row.stable_name !== added.stableName)).toEqual(before);
     if (nextPack.schemaVersion === 2) {
       expect(addedRole?.source_locale).toBe("zh-CN");
-      expect(addedRole?.translations).toEqual(expect.arrayContaining([expect.objectContaining({ locale: "en-US" })]));
+      expect(addedRole?.translations).toEqual(expect.arrayContaining([expect.objectContaining({ locale: "en" })]));
     }
     expect(await counts()).toEqual({ agents: nextPack.agents.length, agent_versions: nextPack.agents.length });
 
