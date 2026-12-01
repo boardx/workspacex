@@ -4,6 +4,8 @@
 
 ## 当前验收进展
 
+**六条并行复验**。S173 0.2.0 隔离 HTTP/PG/MinIO 执行与读回 1/1、退出 0，加入实际执行索引。[回执](cloud-20261130/s173-http/s173-receipt.json)。S198 1.0.1 受信适配定向 11/11，CLI 无实际 Runtime 明确退出 2，未生成评测报告。D002 资格读取回归 5/5，精确 1.0.1 绑定预检退出 1，未启动 Chromium。S086 0.4.0 预检回归 3/3，仍缺精确套件与运行回执。S164 旧目录记录须走受校验的坐标迁移，继续保持 G0 拒绝。
+
 **第二轮 S164 隔离复验**。在冻结 `552e09f53` 上，用临时 Docker 配置及已存在的本地镜像 `sha256:7a5e2ac761cea433b92105bc4e3982530184c6c414c49fa561c89251b558d8a3`，由原隔离外壳分配独立 Compose 项目和 PG。预启动命令 `docker compose -f apps/api/docker-compose.dev.yml -p "$COMPOSE_PROJECT_NAME" up -d --no-build --pull never --wait postgres`。随后运行 `cd apps/api && ./node_modules/.bin/vitest run tests/files/s164-chart-source-runtime.test.ts tests/work-content/s164-authorized-chart-worker.test.ts`，真实隔离 HTTP/PG 7/7、退出 0。两文件分别 1/1、6/6，隔离项目 `wsx-58fdc785faf77c02fe20` 运行结束后已清理。G0 重复申报仍在，无正式通过或 Chat 计数变化。
 
 
@@ -46,7 +48,7 @@ Skills 按精确包版本记录 G0 身份、G1 溯源与许可、G2 输入输出
 | 数字人 | 正式业务验收 | **0/64（0%）** | 需精确依赖资格、成员真实入口、产物读回及权限审计 |
 | Skills | 执行包与机器合约 | **200/200（100%）** | 每个原始 ID 至少一版可编译，见冻结库存 `1593ac17e` |
 | Skills | 冻结评测套件覆盖 | **32/200（16%）** | 同一库存快照中有套件；完整自动执行覆盖尚未按 200 项重算 |
-| Skills | 实际执行、保存及读回 | **至少 54/200（27%）** | 已逐原始编号核对隔离运行证据；其余 146 项待核对。[逐项索引](cloud-20261130/skill-execution-coverage/index.json) |
+| Skills | 实际执行、保存及读回 | **至少 55/200（27.5%）** | 已逐原始编号核对隔离运行证据；其余 145 项待核对。[逐项索引](cloud-20261130/skill-execution-coverage/index.json) |
 | Skills | 自动对照样板 | **S086 双方 10/10，未胜出** | 精确版本、同输入同评分，当前判优未通过 |
 | Skills | 正式资格 | **0/200（0%）** | 按精确版本逐门验收 |
 | Chat | 成员入口、权限和刷新 | **看板无人值守浏览器 1/1（含五种会话场景）** | 实际隔离 API/PG，受控模型；已验证过期版本拒绝和刷新回读 |

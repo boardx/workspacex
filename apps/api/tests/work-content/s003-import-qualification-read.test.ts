@@ -37,7 +37,9 @@ it("reads the archived exact S003 report through the real starter-pack import ju
   expect(binding).toMatchObject({ stableName, contentDigest: bound.versionDigest.slice("sha256:".length) });
   expect(binding?.contentDigest).not.toBe(current.versionDigest.slice("sha256:".length));
   const proposalPath = resolve(root, "docs/proposals/PROP-S003-EXACT-PIN-001.md");
-  expect(readFileSync(proposalPath, "utf8")).toContain("PROPOSED_NOT_APPROVED");
+  const proposal = readFileSync(proposalPath, "utf8");
+  expect(proposal).toContain("状态：D002 隔离迁移获批");
+  expect(proposal).toContain("生产与发布不在本次批准范围");
   const priorIsolatedCheck = resolve(root, "docs/testing/work-stack-effects-2026-10-01/cloud-20261130/round104/s003-target-http.exit");
   expect(readFileSync(priorIsolatedCheck, "utf8").trim()).toBe("0");
 
@@ -47,8 +49,8 @@ it("reads the archived exact S003 report through the real starter-pack import ju
       exact, legacy, role: { ref: role?.roleRef, packVersion: rolePack.packVersion, packDigest: rolePack.packDigest },
       activeRoleDigest: bound.versionDigest, bindingMatchesProposedArchive: false,
       targetIsolation: "R104 observed candidate, no gate records; its cases tear down the synthetic organizations",
-      pendingDecision: "PROP-S003-EXACT-PIN-001 remains PROPOSED_NOT_APPROVED",
-      remaining: ["Project owner identifies an authorized approver and independent reviewer", "Independent equivalent-tool comparison for exact version", "Approved scope and exact target role/workflow binding"],
+      authorizedScope: "PROP-S003-EXACT-PIN-001 records approval for D002 isolated acceptance only",
+      remaining: ["Independent equivalent-tool comparison for exact version", "Trusted exact D002 role binding and qualified installation in the isolated organization"],
       gateWriteback: false, approvalsCreated: false, roleBindingChanged: false,
     }, null, 2) + "\n");
   }

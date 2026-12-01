@@ -1,3 +1,6 @@
+import { WorkEvalCase } from "@repo/contracts/work-eval";
+import { FixtureToolbox, mergeFixtures } from "../../src/application/work-eval/fixture-tools";
+import { S198_VERSION_DIGEST, s198RuntimeSubject } from "../../src/application/work-eval/s198-runtime-subject";
 import { readFileSync, writeFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
 import { OkrAlignmentCandidateOutput } from "@repo/contracts/okr-alignment-candidate";
@@ -265,4 +268,39 @@ it("executes the exact 1.0.1 development suite with the packaged method", async 
     const output = OkrAlignmentCandidateOutput.parse(JSON.parse(Buffer.from(file.contentBase64, "base64").toString("utf8")));
     expect(grade(item.expect.assertions, output), item.id).toEqual({ outcome: "pass", reason: null });
   }
+});
+
+const file = new URL("../../../../evals/work-stack/S198/versions/1.0.1/cases.jsonl", import.meta.url);
+const [example] = WorkEvalCase.array().parse(readFileSync(file, "utf8").trim().split("\n").map(line => JSON.parse(line)));
+if (!example) throw new Error("Missing the S198 development example");
+
+const input = example.input as Parameters<ReturnType<typeof s198RuntimeSubject>["run"]>[0];
+const tools = new FixtureToolbox(mergeFixtures([]), []);
+const output = example.expect.outputSample as { source: Record<string, unknown> };
+const receipt = {
+  output, versionDigest: S198_VERSION_DIGEST, versionId: "synthetic-version", runtimeRunId: "synthetic-run",
+};
+
+it("fails closed when no trusted runtime is composed", async () => {
+  await expect(s198RuntimeSubject().run(input, tools)).rejects.toThrow("S198_RUNTIME_NOT_CONFIGURED");
+});
+
+it("accepts only a matching version, run and source receipt", async () => {
+  const run = vi.fn().mockResolvedValue(receipt);
+  await expect(s198RuntimeSubject({ run }).run(input, tools)).resolves.toEqual(output);
+  expect(run).toHaveBeenCalledWith(input);
+  await expect(s198RuntimeSubject({ run }).run({ ...input, syntheticOnly: false }, tools)).rejects.toThrow();
+  expect(run).toHaveBeenCalledTimes(1);
+
+  run.mockResolvedValueOnce({ ...receipt, versionDigest: S198_VERSION_DIGEST + "x" });
+  await expect(s198RuntimeSubject({ run }).run(input, tools)).rejects.toThrow("S198_RUNTIME_RECEIPT_MISMATCH");
+  run.mockResolvedValueOnce({ ...receipt, runtimeRunId: " " });
+  await expect(s198RuntimeSubject({ run }).run(input, tools)).rejects.toThrow("S198_RUNTIME_RECEIPT_MISMATCH");
+  run.mockResolvedValueOnce({ ...receipt, output: { ...output, source: { ...output.source, versionId: "different-source" } } });
+  await expect(s198RuntimeSubject({ run }).run(input, tools)).rejects.toThrow("S198_RUNTIME_SOURCE_MISMATCH");
+});
+
+it("does not treat a generic trial refusal as a method result", async () => {
+  const run = vi.fn().mockResolvedValue({ ...receipt, output: { status: "failed" } });
+  await expect(s198RuntimeSubject({ run }).run(input, tools)).rejects.toThrow();
 });

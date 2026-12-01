@@ -1,0 +1,71 @@
+{
+  "id": "tr_2213a2ae-6e2b-479e-8e06-5738294afeb4",
+  "staleId": "tr_3890eec1-4649-4946-b9ac-d0ded1927b63",
+  "versionId": "skill-version-27204279-5339-4186-a79c-def78514571c",
+  "methodDigest": "3b0aee69909e6d2ec2a687bb78adf34bf2cd3104aa4273de23fbfb74a3a3287f",
+  "deniedSubmit": {
+    "memberWithoutProject": 404,
+    "wrongProject": 404,
+    "wrongDigest": 404,
+    "selfReported": 404
+  },
+  "source": {
+    "compatibility": "S173-project-architecture-v1",
+    "projectId": "fe31dc83-9262-4587-b9d8-61f8dbcfeb0b",
+    "source": {
+      "versionId": "fcb6015e-8195-49e6-9573-aa5cca7690d8",
+      "sha256": "14e1a1336b8ae3749d14af0f56dab0bb8232a4965b450d0c47cd6ac6c69abdd7"
+    }
+  },
+  "draft": {
+    "scope": "synthetic-architecture-dependency-draft",
+    "validation": "ready-for-review",
+    "components": [
+      {
+        "id": "catalog",
+        "responsibility": "application",
+        "evidenceRef": "catalog-diagram"
+      },
+      {
+        "id": "store",
+        "responsibility": "storage",
+        "evidenceRef": "store-diagram"
+      }
+    ],
+    "dependencies": [
+      {
+        "dependent": "catalog",
+        "prerequisite": "store",
+        "evidenceRef": "dependency-diagram"
+      }
+    ],
+    "source": {
+      "versionId": "fcb6015e-8195-49e6-9573-aa5cca7690d8",
+      "sha256": "14e1a1336b8ae3749d14af0f56dab0bb8232a4965b450d0c47cd6ac6c69abdd7",
+      "projectId": "fe31dc83-9262-4587-b9d8-61f8dbcfeb0b",
+      "artifactId": "059f288a-27dd-4c7f-a7f0-5bc04c7b3ab8"
+    },
+    "prerequisiteLayers": [
+      [
+        "store"
+      ],
+      [
+        "catalog"
+      ]
+    ],
+    "risks": [],
+    "requiresHumanReview": true
+  },
+  "persistedSha256": "4d554c9a5524a16dab381ed40d748d66aaa1875fd5be653504f3b6ac81322932",
+  "artifactReadback": "object-store-and-current-source-validation",
+  "readbackStatus": 200,
+  "deniedReadback": {
+    "otherMember": 404,
+    "otherOrg": 404,
+    "stalePriorSource": "unavailable"
+  },
+  "staleStatus": "failed",
+  "staleArtifacts": 0,
+  "sandboxCalls": 2,
+  "modelCalls": 0
+}

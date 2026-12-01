@@ -2,6 +2,7 @@ import { selectEvalSuite } from "./select-eval-suite";
 import {parse as parseYaml} from 'yaml';
 import {s010RuntimeSubject,S010_VERSION_DIGEST} from '../../application/work-eval/s010-runtime-subject';
 import {s086RuntimeSubject,S086_VERSION_DIGEST,type ExactSkillRuntime} from '../../application/work-eval/s086-runtime-subject';
+import {s198RuntimeSubject,S198_VERSION_DIGEST} from '../../application/work-eval/s198-runtime-subject';
 /**
  * EV02 `pnpm harness eval` 的 IO 侧：读 `evals/work-stack/<ID>/`、定位被测固定版本并算 digest、
  * 加载套件自带 grader、写 `reports/<runId>.json`。编排逻辑在 application/work-eval/eval-runner.ts。
@@ -209,15 +210,20 @@ export async function runEvalCommand(opts: EvalCommandOptions): Promise<EvalComm
     return none(EXIT.FIXTURE_REAL_DATA_SUSPECTED);
   }
 
+  const s198Runtime = opts.entity === "S198" ? opts.runtimes?.S198 : undefined;
+  if (opts.entity === "S198" && !s198Runtime) {
+    err("SUITE_INVALID S198: trusted exact trial runtime is not configured");
+    return none(EXIT.SUITE_INVALID);
+  }
   const s003Runtime = opts.entity === "S003" ? opts.s003Runtime : undefined;
   const subject = s003Runtime ? s003RuntimeSubject(s003Runtime)
-    : opts.entity==='S010'?s010RuntimeSubject(opts.runtimes?.S010):opts.entity==='S086'?s086RuntimeSubject(opts.runtimes?.S086):LOOPBACK_SUBJECTS[opts.entity];
+    : opts.entity==='S010'?s010RuntimeSubject(opts.runtimes?.S010):opts.entity==='S086'?s086RuntimeSubject(opts.runtimes?.S086):s198Runtime?s198RuntimeSubject(s198Runtime):LOOPBACK_SUBJECTS[opts.entity];
   if (!subject) {
     err(`SUITE_INVALID ${opts.entity}: no loopback subject registered for this entity`);
     return none(EXIT.SUITE_INVALID);
   }
   const runtimeDigest = s003Runtime ? S003_NATIVE_SEARCH_DIGEST
-    : opts.entity === "S010" ? S010_VERSION_DIGEST : opts.entity === "S086" ? S086_VERSION_DIGEST : null;
+    : opts.entity === "S010" ? S010_VERSION_DIGEST : opts.entity === "S086" ? S086_VERSION_DIGEST : opts.entity === "S198" ? S198_VERSION_DIGEST : null;
   if (runtimeDigest !== null && version.digest !== runtimeDigest) {
     err(`SUITE_INVALID --version: registered ${opts.entity} runtime supports only its exact candidate digest`);
     return none(EXIT.SUITE_INVALID);

@@ -10,7 +10,7 @@ export function currentD002S003Coordinate() {
 }
 
 export function assertD002S003SignedCoordinate(current = currentD002S003Coordinate()) {
-  if (current?.coordinate.stableName !== "enterprise-search" ||
+  if (current?.coordinate.stableId !== "S003" || current.coordinate.stableName !== "enterprise-search" ||
     current.coordinate.contentDigest !== D002_S003_DIGEST) throw new Error("D002_S003_SIGNED_COORDINATE_NOT_READY");
   return current;
 }

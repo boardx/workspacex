@@ -1,0 +1,3 @@
+wsx-role-d004-dec01-postgres-1
+wsx-role-d004-dec01-minio-1
+wsx-role-d004-dec01-redis-1
