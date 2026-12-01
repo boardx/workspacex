@@ -191,7 +191,7 @@ function naturalStudentDeclaration(prose: string, kind: "source" | "rewrite", ha
     if (declaresComparisonQuote(line) || /^(?:例如|比如|示例|例子)(?:[：:（(。]|$)|^(?:老师|教师|引导师)(?:说|问|举例|引用|转述)/u.test(quoteContextText(line))) { comparison = true; continue; }
     if (comparison) continue;
     // A source description can be supplied independently in a later turn.
-    const sourceType = kind === "source" ? /^(?:问题来源|来源类型)[：:]\s*(亲自观察|听到抱怨|我们的猜测|猜测)[。.]?$/u.exec(line) : null;
+    const sourceType = kind === "source" ? /^(?:问题来源|来源类型)[：:]\s*(亲自观察|听到抱怨|我们的猜测|猜测)(?:[。.]|$)/u.exec(line) : null;
     const sourceExplanation = sourceType ? /^(?:来源描述|来源说明)[：:]\s*(\S.*)$/u.exec(lines[index + 1]?.trim() ?? "") : null;
     const standaloneDescription = kind === "source" && !sourceType ? /^(?:来源描述|问题来源|信息来源)[：:]\s*(\S.*)$/u.exec(line) : null;
     const match = sourceType && sourceExplanation ? [line, sourceType[1], sourceExplanation[1]]
