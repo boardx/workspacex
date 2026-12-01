@@ -218,6 +218,9 @@ it("requires a verified exact G5 result for direct Work Skill use and preserves 
   });
   expect(enabled.status).toBe(201);
   const { id: localId } = await enabled.json();
+  const refreshed = await request(MEMBER, `/organizations/${ORG}/public-ai-catalog?kind=skill`);
+  expect((await refreshed.json()).entries.find((row: { id: string }) => row.id === source.id))
+    .toMatchObject({ workSkillId: "S020", versionId, enabled: true });
   const library = await request(MEMBER, `/skills?orgId=${ORG}`);
   expect(library.status).toBe(200);
   expect((await library.json()).items.find((row: { skillId: string }) => row.skillId === localId))

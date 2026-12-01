@@ -276,8 +276,16 @@ export class AiCatalogAdminService {
         return { entries: rows, hasMore: pub.length > q.limit };
       },
     );
+    const legacyEnablements = result.entries.some((entry) => !entry.enabled)
+      ? await this.transaction(orgId, (s) => this.storage.catalogEnabledOrigins(s, orgId, q.kind))
+      : [];
     return C.Page.parse({
-      entries: result.entries,
+      entries: result.entries.map((entry) => ({
+        ...entry,
+        enabled: entry.enabled || legacyEnablements.some(
+          (legacy) => legacy.origin_id === entry.id && legacy.origin_version_id === entry.versionId,
+        ),
+      })),
       nextCursor: result.hasMore ? String(offset + q.limit) : null,
     });
   }

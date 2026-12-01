@@ -56,6 +56,11 @@ export interface AiCatalogStorage {
     id: string,
     version: string,
   ): Promise<boolean>;
+  catalogEnabledOrigins(
+    s: TenantSession,
+    orgId: string,
+    kind: string,
+  ): Promise<{ origin_id: string; origin_version_id: string }[]>;
   catalogLockOrganization(s: TenantSession, orgId: string): Promise<void>;
   catalogFindEnablement(
     s: TenantSession,

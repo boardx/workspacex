@@ -201,6 +201,18 @@ export async function catalogPublicationExists(
     ).rows.length > 0
   );
 }
+export async function catalogEnabledOrigins(
+  s: TenantSession,
+  orgId: string,
+  kind: string,
+) {
+  return (
+    await s.query<{ origin_id: string; origin_version_id: string }>(
+      "SELECT origin_id,origin_version_id FROM ai_catalog_enablements WHERE org_id=$1 AND kind=$2",
+      [orgId, kind],
+    )
+  ).rows;
+}
 export async function catalogLockOrganization(s: TenantSession, orgId: string) {
   await s.query("SELECT id FROM organizations WHERE id=$1 FOR UPDATE", [orgId]);
 }
