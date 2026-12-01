@@ -3,7 +3,7 @@ import { isAidtProblemControlText, type AidtIntakeFieldId } from "@repo/contract
 export const fieldLabels = {
   people: ["目标用户", "目标人群", "研究对象"],
   scene: ["具体场景", "使用场景", "场景"],
-  initial: ["遇到的问题", "原始命题", "主要障碍"],
+  initial: ["遇到的问题", "原始命题", "初始问题", "主要障碍"],
   whyWorthStudying: ["选题理由", "为什么值得研究", "研究价值"],
   sourceDetails: ["问题来源", "来源描述", "信息来源"],
   participant: ["访谈对象", "受访者", "受访对象"],

@@ -207,7 +207,7 @@ function naturalStudentDeclaration(prose: string, kind: "source" | "rewrite", ha
       for (let continuation = index + (sourceExplanation && !inlineSource ? 2 : 1); continuation < lines.length; continuation++) {
         const next = lines[continuation]!.trim();
         const label = quoteContextText(next).split(/[：:]/u, 1)[0]!.trim();
-        if (!next || /^(?:>|```|~~~|#{1,6}\s|---+)/u.test(next) || Object.hasOwn(sections, label)
+        if (!next || /^(?:>|```|~~~|#{1,6}\s|---+)/u.test(next) || Object.hasOwn(sections, label) || problemInputLine(next)
           || declaresComparisonQuote(next)
           || /^(?:(?:我们|本组|我)(?:的|将命题|把命题)?)?(?:(?:选题|问题)?来源(?:是|为|来自)|重写为|(?:研究价值|选题价值|选题理由)(?:是|为))/u.test(next)
           || studentShortSelection(next) || studentDefersDecision(next)) break;
@@ -245,24 +245,40 @@ function naturalStudentDeclaration(prose: string, kind: "source" | "rewrite", ha
 
 const withoutFinalPeriod = (value: string | undefined) => value?.trim().replace(/[。.]$/u, "");
 
-/** A single labeled student answer may populate the direction card before the Skill has a full draft. */
-export function readAidtProblemInput(body: string): ProblemInput {
-  const [first, ...rest] = studentProblemAttributionText(body).trim().split(/\r?\n/u);
-  if (!first || body.trimEnd().endsWith(AIDT_DEMO_TURN_MARKER)) return {};
+function problemInputLine(line: string) {
   for (const field of problemFields) {
-    const firstValue = readAidtIntakeFieldLine(first, field);
-    if (firstValue === undefined) continue;
-    const parts = [firstValue];
-    for (const line of rest) {
-      if (declaresComparisonQuote(line) || problemFields.some(key => readAidtIntakeFieldLine(line, key) !== undefined)) break;
-      parts.push(line);
+    const value = readAidtIntakeFieldLine(line, field);
+    if (value !== undefined) return { field, value };
+  }
+}
+
+/** Students may submit one field, or several labeled fields in the same outline. */
+export function readAidtProblemInput(body: string): ProblemInput {
+  if (body.trimEnd().endsWith(AIDT_DEMO_TURN_MARKER)) return {};
+  const lines = studentProblemAttributionText(body).trim().split(/\r?\n/u);
+  if (!problemInputLine(lines[0]!)) return {};
+  const groups = new Map<keyof ProblemInput, string[]>();
+  let parts: string[] | undefined;
+  for (const line of lines) {
+    if (declaresComparisonQuote(line) || /^\s*(?:```|~~~)/u.test(line)) break;
+    const match = problemInputLine(line);
+    if (match) {
+      parts = [match.value];
+      groups.set(match.field, parts);
+    } else if (Object.hasOwn(sections, quoteContextText(line).split(/[：:]/u, 1)[0]!.trim())) {
+      parts = undefined;
+    } else {
+      parts?.push(line);
     }
+  }
+  const input: ProblemInput = {};
+  for (const [field, parts] of groups) {
     const value = field === "sourceDetails"
       ? naturalStudentDeclaration(body, "source")?.value ?? ""
       : parts.join("\n").trim();
-    return value.length <= 650 && hasValue(value) ? { [field]: value } : {};
+    if (value.length <= 650 && hasValue(value)) input[field] = value;
   }
-  return {};
+  return input;
 }
 
 export function projectProblemSkillDraft(draft: Draft, entityId: string, turn: { user:string; assistant:string; messageId:string; verifiedInitial?: string }): Draft | null {
@@ -276,7 +292,8 @@ export function projectProblemSkillDraft(draft: Draft, entityId: string, turn: {
   const initialAttribution = studentProblemAttributionText(turn.user);
   const input = readAidtProblemInput(turn.user);
   // A participant supplying the audience or setting has not yet proposed a research question.
-  const output = input.people || input.scene ? {} : problemSkillFields(turn.assistant);
+  const contextOnly = (input.people || input.scene) && !input.initial;
+  const output = contextOnly ? {} : problemSkillFields(turn.assistant);
   if (output.initial) {
     const existing = previous.initial?.trim();
     // Students' first framing stays intact. A later reformulation has its own field.
@@ -286,7 +303,7 @@ export function projectProblemSkillDraft(draft: Draft, entityId: string, turn: {
   const needsInitial = !previous.initial?.trim() || isAidtProblemControlText(previous.initial.trim());
   if (input.initial && needsInitial) output.initial = input.initial;
   if (!output.initial && needsInitial) {
-    const initial = studentProblemStatement(initialAttribution) ?? input.initial;
+    const initial = contextOnly ? undefined : studentProblemStatement(initialAttribution);
     if (initial && !isAidtProblemControlText(initial)) output.initial = initial;
     else if (!Object.keys(input).length) return null;
   }
