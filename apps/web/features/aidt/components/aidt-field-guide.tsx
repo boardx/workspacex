@@ -142,7 +142,16 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
     } catch (cause) {
       if (!controller.signal.aborted) {
         setError((action === "generate" || interviewMaterials && !(cause instanceof ApiError)) && cause instanceof Error ? cause.message : guideError(cause, "暂未收到回复。可以重试这条消息，或重新读取对话。"));
-        if (cause instanceof ApiError && [401, 403, 404].includes(cause.status)) setState(undefined);
+        if (cause instanceof ApiError && cause.reasonCode === "AIDT_STAGE_READONLY") {
+          lastCommand.current = null;
+          setState(undefined);
+          try {
+            const current = await requestAidtGuide(scope, controller.signal);
+            if (!controller.signal.aborted) { setState(current); onArtifactChanged(); }
+          } catch {
+            if (!controller.signal.aborted) setState(undefined);
+          }
+        } else if (cause instanceof ApiError && [401, 403, 404].includes(cause.status)) setState(undefined);
         if (cause instanceof ApiError && cause.status === 409) {
           lastCommand.current = null;
           reload();
@@ -218,6 +227,7 @@ function guideError(error: unknown, fallback: string) {
     if (error.status === 402) return "当前可用额度不足，恢复额度后可以重发这条消息。";
     if (error.reasonCode === "AIDT_STAGE_SOURCE_STALE") return "上一步的成果已有新版本，请回到步骤目录核对引用。";
     if (error.reasonCode === "AIDT_STAGE_PREREQUISITE") return "请先完成前序步骤的成果确认，再回到这张卡片。";
+    if (error.reasonCode === "AIDT_STAGE_READONLY") return "当前步骤暂不能提交。请核对原件的读取权限、共享授权和摘录校对状态；项目或组织已归档、冻结时也会暂停写入。";
     if (error.status === 403) return "当前账号没有这张卡片的操作权限。";
     if (error.status === 409) return "小组进度已变化。请核对最新对话后重试。";
     if (error.status === 404) return "这张卡片已不可用。";

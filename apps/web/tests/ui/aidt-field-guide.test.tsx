@@ -111,3 +111,21 @@ it("reopens an existing formal artifact without restarting the first question", 
   expect(screen.queryByTestId("aidt-guide-confirm")).toBeNull();
   expect(screen.getByRole("textbox")).toBeVisible();
 });
+
+it("refreshes the safe guide after an evidence readonly rejection and keeps the composer available", async () => {
+  const { ApiError } = await import("@/lib/api-client");
+  const base = makeState(2);
+  const redacted = { ...base, currentField: null, waitingFor: "请先关联可访问的原始记录，定位并核对摘录。" };
+  request.mockReset().mockResolvedValueOnce(base)
+    .mockRejectedValueOnce(new ApiError(403, "AIDT_STAGE_READONLY", {}))
+    .mockResolvedValueOnce(redacted);
+  render(<AidtFieldGuide {...scope} stageId={2} readOnly={false} onArtifactChanged={vi.fn()} />);
+  const input = await screen.findByRole("textbox");
+  fireEvent.change(input, { target: { value: "我现在要做什么" } });
+  fireEvent.click(screen.getByRole("button", { name: "发送消息" }));
+  expect(await screen.findByText(redacted.waitingFor)).toBeVisible();
+  expect(screen.getByRole("textbox")).toHaveValue("我现在要做什么");
+  expect(screen.getByRole("alert")).toHaveTextContent("校对状态");
+  expect(screen.getByRole("alert")).not.toHaveTextContent("账号没有");
+  expect(request).toHaveBeenCalledTimes(3);
+});

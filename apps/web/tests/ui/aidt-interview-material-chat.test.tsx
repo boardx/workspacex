@@ -58,7 +58,11 @@ describe("访谈输入框的材料操作", () => {
     await host.send("什么是定位？");
     expect(screen.getByText(/定位是让人能在原件中/)).toBeVisible();
     expect(readAidtInterviewTranscript(host.saved.fields, id)?.locator).toBe("");
+    await host.send("我现在要做什么");
+    expect(readAidtInterviewTranscript(host.saved.fields, id)?.locator).toBe("");
     await host.send("第 3 段");
+    await host.send("我现在要做什么");
+    expect(readAidtInterviewTranscript(host.saved.fields, id)?.text).toBe("");
     await host.send("我先看哪条队最短。");
     expect(await host.send("这样算校对吗？")).toBe(false);
     expect(readAidtInterviewTranscript(host.saved.fields, id)).toMatchObject({ locator: "第 3 段", text: "我先看哪条队最短。", checked: false });
