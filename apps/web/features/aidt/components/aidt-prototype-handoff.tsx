@@ -215,9 +215,9 @@ function PrototypeArtifact({ draft, designId, projectId, ideaRevision, workflow,
   return <section data-testid="aidt-prototype-entity-output" aria-label="当前原型产物" className="space-y-4">
     <PrototypeQuestionPrint draft={draft} designId={designId} projectId={projectId} />
     {formal && reference ? <AidtWorkshopSheet code="5-1" note={`已确认 · V${saved?.revision}`}>
-      <p className="text-16 font-semibold">{(draft.fields.situation ?? materials.purpose) || reference.designName}</p>
+      <p className="text-16 font-semibold">{materials.purpose || draft.fields.situation || reference.designName}</p>
       {mainImage}
-      <AidtSheetFields rows={[["展示图说明", draft.fields.requirements ?? materials.visualBrief], ["来源版本", aidtPrototypeVersionLabel(reference)], ...(storyboard ? [["九格分镜", storyboard] as const] : [])]} />
+      <AidtSheetFields rows={[["展示图说明", materials.visualBrief || draft.fields.requirements], ["来源版本", aidtPrototypeVersionLabel(reference)], ...(storyboard ? [["九格分镜", storyboard] as const] : [])]} />
     </AidtWorkshopSheet> : <div className="flex items-center justify-between gap-2"><h3 className="text-16 font-semibold">原型产物</h3><span className="text-12 text-muted-foreground">待确认草稿</span></div>}
     {["verificationQuestion", "beforeTestBelief"].map(key => {
       const field = key as keyof typeof AIDT_PROTOTYPE_DISCUSSION_FIELDS;

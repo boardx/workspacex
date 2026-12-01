@@ -95,6 +95,7 @@ export function useAidtSharedStages({ enabled, scope, lifecycleKey, stageId, dra
   const [read, setRead] = React.useState<ReadState | null>(null);
   const [write, setWrite] = React.useState<WriteState | null>(null);
   const [reportWrite, setReportWrite] = React.useState<WriteState | null>(null);
+  const [guideReadback, setGuideReadback] = React.useState<string | null>(null);
   const [reloadCount, setReloadCount] = React.useState(0);
   const [baseChoice, setBaseChoice] = React.useState<{ key: string; revision: number } | null>(null);
   const [reportSourceChoice, setReportSourceChoice] = React.useState<{ key: string; sources: Source[] } | null>(null);
@@ -120,9 +121,9 @@ export function useAidtSharedStages({ enabled, scope, lifecycleKey, stageId, dra
   const guidedHmwRevision = activeGuidedRound && activeGuidedRound.source.revision === previousStage?.revision ? activeGuidedRound.source.revision : undefined;
   const { questionRevision, lockedSourceStage, sourceStageRevisions } = resolveDraftSources(stageId, draft, chosenSourceStageRevisions, guidedHmwRevision);
   const conflicted = currentWrite.phase === "conflict";
-  const needsBaseReview = conflicted && baseChoice?.key !== writeKey;
+  const needsBaseReview = conflicted && (baseChoice?.key !== writeKey || baseChoice.revision !== (server?.revision ?? 0));
   const expectedRevision = baseChoice?.key === writeKey ? baseChoice.revision : server?.revision ?? 0;
-  const canWriteDraft = available && canWrite && currentRead?.phase === "ready" && currentWrite.phase !== "saving" && currentReportWrite.phase !== "saving" && !needsBaseReview;
+  const canWriteDraft = available && canWrite && currentRead?.phase === "ready" && guideReadback !== writeKey && currentWrite.phase !== "saving" && currentReportWrite.phase !== "saving" && !needsBaseReview;
   const canSave = canWriteDraft && Boolean(stageId && draft && (server || aidtUiStageSummary(stageId, draft)));
   const matchesServer = Boolean(server && draft && aidtSharedDraftSignature(server.content.draft) === signature && JSON.stringify(server.sourceStageRevisions) === JSON.stringify(sourceStageRevisions));
 
@@ -176,23 +177,42 @@ export function useAidtSharedStages({ enabled, scope, lifecycleKey, stageId, dra
   currentSnapshot.current = currentRead;
   const stageRefresh = React.useRef<AbortController | null>(null);
   React.useEffect(() => () => stageRefresh.current?.abort(), [writeKey]);
-  async function refreshCurrentStage({ fallbackToReload = true } = {}) {
+  async function refreshCurrentStage({ fallbackToReload = true, afterGuideWrite = false } = {}) {
     if (!scope || !stageId || latest.current.writeKey !== writeKey) return;
     stageRefresh.current?.abort();
     const controller = new AbortController();
     stageRefresh.current = controller;
+    if (afterGuideWrite) setGuideReadback(writeKey);
     try {
       const { stage } = await readAidtStage(scope.projectId, stageId, scope.sessionToken, controller.signal);
-      if (controller.signal.aborted || latest.current.writeKey !== writeKey || !stage || stage.projectId !== scope.projectId || stage.stageId !== stageId) return;
+      if (controller.signal.aborted || latest.current.writeKey !== writeKey) return;
+      if (!stage || stage.projectId !== scope.projectId || stage.stageId !== stageId) {
+        if (afterGuideWrite) throw new Error("guide stage readback unavailable");
+        return;
+      }
       const previous = currentSnapshot.current?.stages[stageId];
-      if (previous && previous.revision >= stage.revision) return;
+      if (previous && (previous.revision > stage.revision || (previous.revision === stage.revision && !afterGuideWrite))) return;
       const local = latest.current.drafts[stageId];
-      if (local && (previous ? aidtSharedDraftSignature(local) === aidtSharedDraftSignature(previous.content.draft) : !aidtUiStageSummary(stageId, local))) latest.current.onHydrate(stageId, clone(stage.content.draft));
+      const clean = !local || (previous ? aidtSharedDraftSignature(local) === aidtSharedDraftSignature(previous.content.draft) : !aidtUiStageSummary(stageId, local));
+      if (clean && previous?.revision !== stage.revision) latest.current.onHydrate(stageId, clone(stage.content.draft));
+      if (afterGuideWrite) {
+        setBaseChoice(clean ? { key: writeKey, revision: stage.revision } : null);
+        if (!clean) setWrite({ key: writeKey, phase: "conflict", error: "逐项引导已更新本步。本页草稿仍保留，请核对最新小组版本后再保存。" });
+      }
       setRead(old => old?.key === key && (old.stages[stageId]?.revision ?? 0) < stage.revision ? { ...old, stages: { ...old.stages, [stageId]: stage } } : old);
     } catch (error) {
       if (controller.signal.aborted || latest.current.writeKey !== writeKey) return;
       if (!fallbackToReload) throw error;
+      if (afterGuideWrite) {
+        setBaseChoice(null);
+        setWrite({ key: writeKey, phase: "conflict", error: "逐项引导已提交，但最新版本读取失败。本页草稿仍保留。" });
+      }
       reload();
+    } finally {
+      if (stageRefresh.current === controller) {
+        stageRefresh.current = null;
+        setGuideReadback(previous => previous === writeKey ? null : previous);
+      }
     }
   }
   function setStageSources(values: Source[]) {

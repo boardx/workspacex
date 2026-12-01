@@ -44,6 +44,7 @@ export async function verifyAidtPrototypeIntake({ page, dialog, projectId, sourc
   await expect.poll(() => routeId("entity")).toBeTruthy();
   await expect.poll(() => routeId("thread")).toMatch(/^thr_aidt_/);
   const designId = routeId("entity")!;
+  const stageSavePath = `/projects/${projectId}/aidt/stages/5`;
   const entityDraft = async () => readAidtPrototypeEntityDraft((await getStage(5)).content.draft, designId)!;
   const intake = async () => AidtIntakeState.parse(await read(`/__fullstack_api/projects/${projectId}/aidt/stages/5/entities/${designId}/intake`));
   const designApi = `/__fullstack_api/pm-designs/${encodeURIComponent(designId)}`;
@@ -78,7 +79,7 @@ export async function verifyAidtPrototypeIntake({ page, dialog, projectId, sourc
     expect((await entityDraft()).fields[id] ?? "").toBe("");
     await sendViaWorkbench(page, `${label}：${value}`);
     const action = finalField ? confirmQuestion : saveDraft;
-    await expect(action).toBeEnabled({ timeout: 30_000 });
+    await expect(action).toBeEnabled({ timeout: 15_000 });
     expect((await entityDraft()).fields[id] ?? "").toBe("");
     if (!finalField) await expect(confirmQuestion).toHaveCount(0);
     await expect(confirmPrototype).toHaveCount(0);
@@ -106,8 +107,13 @@ export async function verifyAidtPrototypeIntake({ page, dialog, projectId, sourc
   await textDesign.getByRole("textbox", { name: "可编辑文字设计", exact: true }).fill(
     "窗口摆放一张双列饮品对照卡，标出甜度和咖啡因。学生找到咖啡因较少的饮品后，指向卡片上的试饮入口。本轮观察能否快速理解标签，真实点单效果待验证。",
   );
-  await textDesign.getByRole("button", { name: "保存文字设计", exact: true }).click();
-  await textDesign.getByRole("button", { name: "确认已保存文字设计", exact: true }).click();
+  const [savedText] = await Promise.all([
+    page.waitForResponse(response => response.request().method() === "PUT"
+      && new URL(response.url()).pathname.endsWith(stageSavePath), { timeout: 15_000 }),
+    textDesign.getByRole("button", { name: "保存文字设计", exact: true }).click({ timeout: 15_000 }),
+  ]);
+  expect(savedText.ok(), await savedText.text()).toBe(true);
+  await textDesign.getByRole("button", { name: "确认已保存文字设计", exact: true }).click({ timeout: 15_000 });
 
   const editedQuestion = "赶课学生能否在十五秒内用对照卡找出咖啡因较少的饮品？";
   const verificationDetails = workbench.getByText("验证问题与制作说明", { exact: true });
