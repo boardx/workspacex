@@ -4,6 +4,8 @@
 
 ## 当前验收进展
 
+**S198 1.0.1 实际执行**。隔离 HTTP/PG/MinIO 1/1、退出 0。精确包脚本产生 OKR 草案，识别显式关联及孤立目标，原成员可读回；跨项目、错摘要和其他成员拒绝，执行中源升版未存产物。使用测试注入的合成项目解析器及真实权限/源读取，无模型。通过原隔离外壳预启动现存镜像，执行 `vitest run tests/files/s198-source-runtime.test.ts --maxWorkers=1 --minWorkers=1`，同名隔离服务已清理。本轮只计执行覆盖，不给 G3–G5 或 Chat 通过。[回执](cloud-20261130/s198-http/s198-receipt.json)。
+
 **D004 1.0.1 浏览器复验**。冻结 `9d4bb89e8`，独立 PG/Redis/MinIO 和 Chromium，普通成员项目候选入口 1/1、退出 0。保存、刷新同版、不同业务输入、未知值及无权拒绝均过。启动分别修复 pnpm 自动安装、Next PATH、缓存磁盘不足，最终用 /tmp 缓存完成完整 Web 构建。该路径为原生项目候选，正式 Chat 未验证。截图、回执和本地 trace 摘要见[证据](cloud-20261201/d004-browser-1.0.1/)。
 
 **D004 锁坐标修复**。新写入使用候选 1.0.1 当前锁摘要，保留 1.0.0 精确历史坐标的反序列化，拒绝混配。冻结父提交 `1e0fddd2d` 加本次合同及测试变更。隔离 HTTP/PG/Redis/MinIO 6/6、退出 0，原坐标失败已转绿。通过原隔离脚本，以现存镜像 `up -d --no-build --pull never --wait postgres redis minio` 后运行 `apps/api` 的 `./node_modules/.bin/vitest run tests/files/growth-candidates-http.test.ts --maxWorkers=1 --minWorkers=1`。隔离项目 `wsx-0cf04ee292c83c301044` 已清理。未运行 Chromium，未改角色验收计数。
@@ -53,7 +55,7 @@ Skills 按精确包版本记录 G0 身份、G1 溯源与许可、G2 输入输出
 | 数字人 | 正式业务验收 | **0/64（0%）** | 需精确依赖资格、成员真实入口、产物读回及权限审计 |
 | Skills | 执行包与机器合约 | **200/200（100%）** | 每个原始 ID 至少一版可编译，见冻结库存 `1593ac17e` |
 | Skills | 冻结评测套件覆盖 | **32/200（16%）** | 同一库存快照中有套件；完整自动执行覆盖尚未按 200 项重算 |
-| Skills | 实际执行、保存及读回 | **至少 55/200（27.5%）** | 已逐原始编号核对隔离运行证据；其余 145 项待核对。[逐项索引](cloud-20261130/skill-execution-coverage/index.json) |
+| Skills | 实际执行、保存及读回 | **至少 56/200（28%）** | 已逐原始编号核对隔离运行证据；其余 144 项待核对。[逐项索引](cloud-20261130/skill-execution-coverage/index.json) |
 | Skills | 自动对照样板 | **S086 双方 10/10，未胜出** | 精确版本、同输入同评分，当前判优未通过 |
 | Skills | 正式资格 | **0/200（0%）** | 按精确版本逐门验收 |
 | Chat | 成员入口、权限和刷新 | **看板无人值守浏览器 1/1（含五种会话场景）** | 实际隔离 API/PG，受控模型；已验证过期版本拒绝和刷新回读 |

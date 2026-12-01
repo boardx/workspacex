@@ -1,0 +1,91 @@
+{
+  "id": "tr_30f02bbb-20d6-4ca0-82bf-dba9f3876d1c",
+  "staleId": "tr_224e3835-8b7c-4e84-8af5-6800f1f520b2",
+  "versionId": "skill-version-3388d214-f186-43cf-a0a9-f32ff72e67c8",
+  "methodDigest": "5df074ed9a08cf1c5b4172bb4e6578695d465f2b88b02bcb88357e2e92c97ecf",
+  "deniedSubmit": {
+    "memberWithoutProject": 404,
+    "wrongProject": 404,
+    "wrongDigest": 404,
+    "selfReported": 404
+  },
+  "source": {
+    "compatibility": "S198-project-okr-setup-v1",
+    "source": {
+      "versionId": "63568cbf-7c3b-4f14-9c91-2aa7417f79be",
+      "sha256": "bbaebc99516ec9c99970423d45d36a64a61876e2f52111ee6f5c7c21e86b40b0"
+    }
+  },
+  "draft": {
+    "ok": true,
+    "mode": "cycle-setup-check",
+    "scope": "synthetic-structure-check",
+    "cycle": {
+      "name": "Synthetic Q1",
+      "start": "2027-01-01",
+      "end": "2027-03-31"
+    },
+    "source": {
+      "artifactId": "77e7a93c-2477-40dc-83ab-76305fcb921e",
+      "versionId": "63568cbf-7c3b-4f14-9c91-2aa7417f79be",
+      "sha256": "bbaebc99516ec9c99970423d45d36a64a61876e2f52111ee6f5c7c21e86b40b0"
+    },
+    "alignment": {
+      "orphans": [
+        "orphan"
+      ],
+      "edges": [
+        {
+          "from": "team",
+          "to": "company"
+        }
+      ],
+      "levelsCoverage": {
+        "company": 1,
+        "division": 0,
+        "team": 2
+      }
+    },
+    "krQuality": [
+      {
+        "krId": "output",
+        "flags": [
+          "no-baseline",
+          "output-type"
+        ]
+      }
+    ],
+    "coverage": {
+      "objectivesWithoutKr": [
+        "company",
+        "orphan"
+      ],
+      "krCountOutOfRange": [
+        "company",
+        "orphan",
+        "team"
+      ],
+      "krWithoutObjective": [],
+      "outputShare": 1,
+      "outputShareAboveThreshold": true
+    },
+    "definitionRequests": [
+      {
+        "krId": "output",
+        "need": "baseline"
+      }
+    ]
+  },
+  "persistedSha256": "eb381be984c8ca18c019a986b8c2818c715c55c62d58343b59c57a9b6be45b82",
+  "artifactReadback": "object-store-and-current-source-validation",
+  "readbackStatus": 200,
+  "deniedReadback": {
+    "otherMember": 404,
+    "otherOrg": 404,
+    "stalePriorSource": "unavailable"
+  },
+  "staleStatus": "failed",
+  "staleArtifacts": 0,
+  "sandboxCalls": 2,
+  "modelCalls": 0
+}
