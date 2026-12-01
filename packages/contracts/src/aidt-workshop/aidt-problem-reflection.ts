@@ -47,6 +47,8 @@ export function formatAidtProblemReflectionMarkdown(draft: AidtUiStageDraft): st
   const directions = readAidtProblemDirections(fields.problemDirections);
   return [
     "### 问题反思记录",
+    ...(fields.people?.trim() ? [`目标用户：${fields.people.trim()}`] : []),
+    ...(fields.scene?.trim() ? [`具体场景：${fields.scene.trim()}`] : []),
     `原始命题：${fields.initial?.trim() && !isAidtProblemControlText(fields.initial) ? fields.initial.trim() : "待补充"}`,
     `学生重写命题：${fields.rewrittenTheme?.trim() || "待补充"}`,
     `为什么值得研究：${fields.whyWorthStudying?.trim() || "待补充"}`,

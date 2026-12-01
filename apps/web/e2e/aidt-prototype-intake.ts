@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { designPrototype, designWorkbench } from "@repo/contracts";
-import { AIDT_DEMO_TURN_MARKER, AidtIntakeState, SharedStage, operations as aidtStageOperations } from "@repo/contracts/aidt-stages";
+import { AidtIntakeState, SharedStage, operations as aidtStageOperations } from "@repo/contracts/aidt-stages";
 import { readAidtTestGroups } from "@repo/contracts/aidt-workshop/aidt-test-groups";
 import { readAidtPrototypeReference } from "@repo/contracts/aidt-workshop/aidt-prototype-reference";
 import { readAidtPrototypeEntityDraft, readAidtPrototypeInputSelection } from "../features/aidt/lib/aidt-prototype-handoff";
@@ -45,7 +45,7 @@ export async function verifyAidtPrototypeIntake({ page, dialog, projectId, sourc
   const designApi = `/__fullstack_api/pm-designs/${encodeURIComponent(designId)}`;
   const workbench = page.getByRole("region", { name: "原型对话操作", exact: true });
   const editor = page.getByTestId("copilotkit-v2-input");
-  const demo = page.getByRole("button", { name: "填入演示资料", exact: true });
+  const fillCurrent = page.getByRole("button", { name: "填写当前项", exact: true });
   const saveDraft = workbench.getByRole("button", { name: "保存原型草稿", exact: true });
   const confirmQuestion = workbench.getByRole("button", { name: "确认验证问题", exact: true });
   const confirmPrototype = workbench.getByRole("button", { name: "确认本原型", exact: true });
@@ -65,11 +65,9 @@ export async function verifyAidtPrototypeIntake({ page, dialog, projectId, sourc
   for (const [index, [id, label, value]] of inputs.entries()) {
     const finalField = index === inputs.length - 1;
     await expect.poll(intake).toMatchObject({ phase: "collecting", nextField: { id, label } });
-    await expect(page.getByText(`当前示例 · ${label}`, { exact: true })).toBeVisible();
-    await demo.click();
-    await expect.poll(async () => (await editor.inputValue()).split(/\r?\n/)).toEqual([
-      expect.stringMatching(new RegExp(`^${label}：.+$`)), AIDT_DEMO_TURN_MARKER,
-    ]);
+    await expect(page.getByText(`当前输入 · ${label}`, { exact: true })).toBeVisible();
+    await fillCurrent.click();
+    await expect(editor).toHaveValue(`${label}：`);
     expect(await intake()).toMatchObject({ nextField: { id } });
     expect((await entityDraft()).fields[id] ?? "").toBe("");
     await sendViaWorkbench(page, `${label}：${value}`);
@@ -82,7 +80,7 @@ export async function verifyAidtPrototypeIntake({ page, dialog, projectId, sourc
     await expect.poll(async () => (await entityDraft()).fields[id]).toBe(value);
     if (index === 0) {
       await page.reload();
-      await expect(page.getByText("当前示例 · 测试前看法", { exact: true })).toBeVisible();
+      await expect(page.getByText("当前输入 · 测试前看法", { exact: true })).toBeVisible();
       expect((await entityDraft()).fields.verificationQuestion).toBe(verificationQuestion);
       await page.screenshot({ path: test.info().outputPath("prototype-intake-resumed.png") });
     }

@@ -53,9 +53,12 @@ it("committed reply updates only its entity without a browser; receipt replay an
     [randomUUID(), f.orgId, threadId, f.studentId, "目标用户是没有关联到 AIDT 的普通消息"]));
   expect((await intake()).nextField?.id).toBe("people");
   await run("目标用户是果农\n具体场景：采摘后的分拣", "已经记录。");
-  expect((await intake()).nextField?.id).toBe("scene");
+  const groupInput=await read();
+  expect(groupInput.revision).toBeGreaterThan(initial.revision);
+  expect(JSON.parse(groupInput.content.draft.fields["problemDraft:"+entityId]!)).toMatchObject({people:"果农",scene:"采摘后的分拣"});
+  expect((await intake()).nextField?.id).toBe("initial");
   await run("你好","你好！想研究什么？");
-  expect((await read()).revision).toEqual(initial.revision);
+  expect((await read()).revision).toEqual(groupInput.revision);
   const result=await run("新手司机夜间高速公路开车","### 原始命题\n新手司机夜间高速公路开车\n### 选题价值\n小组担心临时施工时的提示");
   const first=await read(),saved=JSON.parse(first.content.draft.fields["problemDraft:"+entityId]!);
   expect(saved).toMatchObject({initial:"新手司机夜间高速公路开车",whyWorthStudying:"小组担心临时施工时的提示"});

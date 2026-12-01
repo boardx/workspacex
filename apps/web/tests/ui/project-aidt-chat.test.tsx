@@ -46,12 +46,12 @@ it("refreshes the intake cursor after a settled turn only from the active entity
     .mockResolvedValueOnce({ phase: "collecting", revision: 7, nextField: { id: "goal", label: "想了解什么" } });
   const offer = vi.fn(() => "accepted" as const);
   render(<ProjectAidtChat projectId="p" step={AIDT_STEPS[1]} thread={null} entityId="interview" entityRevision={7} offerInitial={offer} />);
-  await screen.findByText("当前示例 · 访谈对象");
+  await screen.findByText("当前输入 · 访谈对象");
   const settle = mocks.shell.mock.lastCall?.[0].onConversationSettled;
   act(() => settle("other-thread"));
   expect(mocks.loadIntake).toHaveBeenCalledTimes(1);
   act(() => settle("t2"));
-  await screen.findByText("当前示例 · 想了解什么");
+  await screen.findByText("当前输入 · 想了解什么");
   expect(mocks.loadIntake).toHaveBeenCalledTimes(2);
   expect(mocks.loadIntake).toHaveBeenLastCalledWith("p", 2, "interview", "token", expect.any(AbortSignal));
 });
@@ -64,10 +64,10 @@ it("uses the server cursor for a native Step 3 entity only, then refreshes it af
   const offer = vi.fn(() => "accepted" as const);
   const base = { projectId: "p", step: AIDT_STEPS[2], thread: null, offerInitial: offer };
   const { rerender } = render(<ProjectAidtChat {...base} entityId="primary-surprise" entityRevision={7} />);
-  await screen.findByText("当前示例 · 原先想法");
+  await screen.findByText("当前输入 · 原先想法");
   const settle = mocks.shell.mock.lastCall?.[0].onConversationSettled;
   act(() => settle("definition-thread"));
-  await screen.findByText("当前示例 · 观察到的差异");
+  await screen.findByText("当前输入 · 观察到的差异");
   expect(mocks.loadIntake).toHaveBeenCalledTimes(2);
   expect(mocks.loadIntake).toHaveBeenLastCalledWith("p", 3, "primary-surprise", "token", expect.any(AbortSignal));
 
@@ -75,7 +75,7 @@ it("uses the server cursor for a native Step 3 entity only, then refreshes it af
   rerender(<ProjectAidtChat {...base} />);
   await screen.findByTestId("chat-shell");
   expect(mocks.loadIntake).toHaveBeenCalledTimes(2);
-  expect(screen.queryByRole("button", { name: "填入演示资料" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "填写当前项" })).not.toBeInTheDocument();
   expect(mocks.shell.mock.lastCall?.[0].onConversationSettled).toBeUndefined();
 });
 it("fills only the current linked prototype field and refreshes it after its conversation settles", async () => {
@@ -88,20 +88,20 @@ it("fills only the current linked prototype field and refreshes it after its con
   const offer = vi.fn(() => "accepted" as const);
   const props = { projectId: "p", step: AIDT_STEPS[4], thread: null, entityId: "prototype", offerInitial: offer };
   const { rerender } = render(<ProjectAidtChat {...props} entityRevision={8} />);
-  await screen.findByText("当前示例 · 验证问题");
-  fireEvent.click(screen.getByRole("button", { name: "填入演示资料" }));
-  expect(offer.mock.lastCall).toEqual([expect.stringMatching(/^验证问题：[^\n]+\n（演示资料）$/u)]);
+  await screen.findByText("当前输入 · 验证问题");
+  fireEvent.click(screen.getByRole("button", { name: "填写当前项" }));
+  expect(offer.mock.lastCall).toEqual(["验证问题："]);
   expect(mocks.loadIntake).toHaveBeenCalledTimes(1);
 
   act(() => mocks.shell.mock.lastCall?.[0].onConversationSettled("prototype-thread"));
-  await screen.findByText("当前示例 · 测试前看法");
-  fireEvent.click(screen.getByRole("button", { name: "填入演示资料" }));
-  expect(offer.mock.lastCall).toEqual([expect.stringMatching(/^测试前看法：[^\n]+\n（演示资料）$/u)]);
+  await screen.findByText("当前输入 · 测试前看法");
+  fireEvent.click(screen.getByRole("button", { name: "填写当前项" }));
+  expect(offer.mock.lastCall).toEqual(["测试前看法："]);
   expect(mocks.loadIntake).toHaveBeenLastCalledWith("p", 5, "prototype", "token", expect.any(AbortSignal));
 
   await act(async () => rerender(<ProjectAidtChat {...props} entityRevision={9} />));
   expect(mocks.loadIntake).toHaveBeenCalledTimes(3);
-  expect(screen.queryByRole("button", { name: "填入演示资料" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "填写当前项" })).not.toBeInTheDocument();
 });
 it("ignores a late response from the previous stage", async () => {
   let first!: (v: AidtStepChat) => void;

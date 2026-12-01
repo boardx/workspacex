@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 export interface ChatHostPanel {
   readonly scope: string;
   readonly title: string;
+  readonly layout?: "workshop";
   readonly placement?: "artifacts";
   readonly materialsContent?: ReactNode;
   readonly recordingContent?: (openMaterials: () => void) => ReactNode;

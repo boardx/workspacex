@@ -1,4 +1,5 @@
 import {expect,it} from "vitest";
+import starter from "../../../../skills/aidt-methods-candidates/1.4.2/aidt-understand/starter.json";
 import liveRevision from "../fixtures/aidt-s1-live-revision-45007428075.json";
 import quotedLiveRevision from "../fixtures/aidt-s1-live-revision-45014881332.json";
 import numberedLiveRevision from "../fixtures/aidt-s1-live-revision-45046283397.json";
@@ -149,4 +150,50 @@ it("only interprets numbered ATX headings and quotes as assistant formatting", (
  expect(problemSkillFields("### 4. 本轮选定方向\n> 研究方向", false)).toEqual({});
  expect(problemSkillFields("4. 本轮选定方向\n> 研究方向")).toEqual({});
  expect(problemSkillFields("### 4. 本轮选定方向\n> > 研究方向")).toEqual({selectedText: "> 研究方向"});
+});
+
+it("projects individually submitted problem card fields from the student's turn and preserves them on the next save", () => {
+  const draft = { ...base, fields: { "problemDraft:p": "{}" } };
+  expect(projectProblemSkillDraft(draft, "p", turn("目标用户：", "请填写用户。"))).toBeNull();
+  expect(projectProblemSkillDraft(draft, "p", turn("目标用户：示例用户\n（演示资料）", "请描述场景。"))).toBeNull();
+  const people = projectProblemSkillDraft(draft, "p", turn("目标用户：夜班护士\n包括实习护士", "原始命题：夜班护士", "people"))!;
+  const scene = projectProblemSkillDraft(people, "p", turn("具体场景：早晨换班时", "遇到了什么问题？", "scene"))!;
+  const problem = projectProblemSkillDraft(scene, "p", turn("遇到的问题：不同病区的交班时间重叠", "原始命题：交班时间重叠", "problem"))!;
+  const reason = projectProblemSkillDraft(problem, "p", turn("选题理由：延误交接", "请继续。", "reason"))!;
+  const source = projectProblemSkillDraft(reason, "p", turn("问题来源：交接现场观察", "请继续。", "source"))!;
+  expect(JSON.parse(source.fields["problemDraft:p"]!)).toEqual({
+    people: "夜班护士\n包括实习护士", scene: "早晨换班时", initial: "不同病区的交班时间重叠", whyWorthStudying: "延误交接", sourceDetails: "交接现场观察", draftTurnId: "source",
+  });
+});
+
+it("keeps each student field separate when the group sends a complete outline together", () => {
+  const group = "目标用户：夜班护士\n具体场景：早晨交班\n07:30 两班核对记录\n原始命题：如何改善交接？\n选题理由：交班时间有限\n问题来源：我们还只是在猜测";
+  for (const assistant of ["原始命题：如何改善交接？", "还需要了解哪些问题？"]) {
+    const saved = projectProblemSkillDraft(base, "p", turn(group, assistant))!;
+    expect(JSON.parse(saved.fields["problemDraft:p"]!)).toMatchObject({
+      people: "夜班护士", scene: "早晨交班\n07:30 两班核对记录", initial: "如何改善交接？", whyWorthStudying: "交班时间有限", sourceDetails: "我们还只是在猜测",
+    });
+  }
+});
+
+it("only saves the student's actual question from the native Skill outline", () => {
+  expect(projectProblemSkillDraft(base, "p", turn(starter.draftTemplate, "原始命题：暂定用户与场景"))).toBeNull();
+  const values = ["如何改善交接？", "夜班护士早晨交班", "检查记录"];
+  const filled = starter.draftTemplate.split("\n").map((line, index) => line + values[index]).join("\n");
+  const saved = projectProblemSkillDraft(base, "p", turn(filled, "还需要了解什么？"))!;
+  expect(JSON.parse(saved.fields["problemDraft:p"]!).initial).toBe(values[0]);
+});
+
+it.each(["问题来源：亲自观察", "来源描述：换班记录重复。\n我们撤回刚才的来源判断。"])("keeps the saved source description for %s", user => {
+  const fields = { initial: "如何改善交班？", sourceDetails: "之前的访谈", problemSources: '["complaint"]' };
+  const draft = { ...base, fields: { "problemDraft:p": JSON.stringify(fields) } };
+  const updated = projectProblemSkillDraft(draft, "p", turn(user, "请继续。")) ?? draft;
+  expect(JSON.parse(updated.fields["problemDraft:p"]!).sourceDetails).toBe(fields.sourceDetails);
+});
+
+it("keeps the explanation following a source category on the same line", () => {
+  const draft = { ...base, fields: { "problemDraft:p": "{}" } };
+  const note = "换班时看到两名护士重复记录同一药品。";
+  const saved = projectProblemSkillDraft(draft, "p", turn("问题来源：亲自观察。" + note, "请继续。"))!;
+  expect(JSON.parse(saved.fields["problemDraft:p"]!)).toMatchObject({ sourceDetails: note, problemSources: '["observation"]' });
 });

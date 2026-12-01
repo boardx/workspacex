@@ -1,3 +1,4 @@
+import { AIDT_DEMO_TURN_MARKER } from "@repo/contracts/aidt-stages";
 import { describe, expect, it, vi } from 'vitest';
 import { SharedStage } from '@repo/contracts/aidt-stages';
 import type { TenantSession } from '../../src/application/ports/database.port';
@@ -45,7 +46,8 @@ describe('S1 historical student attribution at the database port', () => {
     expect(sql).toContain('created_at <= $3');
     expect(sql).toContain('char_length(body) <= 100000');
     expect(sql).toContain('LIMIT 32');
-    expect(params).toEqual([actor.orgId, actor.threadId, inputAt, original]);
+    expect(sql).toContain('char_length($5::text)) <> $5');
+    expect(params).toEqual([actor.orgId, actor.threadId, inputAt, original, AIDT_DEMO_TURN_MARKER]);
   });
   it.each(['继续讨论。', quoted])('retains an actual earlier student framing when current input is %s', async user => {
     const f = setup(user, [{ body: `学生的回答：\n${original}` }]);
@@ -82,7 +84,8 @@ describe('S1 pinned framing recovery', () => {
       expect(sql).toContain("m.org_id=$1 AND m.thread_id=$2 AND m.author_kind='human'");
       expect(sql).toContain('m.created_at <= $4');
       expect(sql).toContain('LIMIT 32');
-      expect(params).toEqual([actor.orgId, actor.threadId, [original], stage.updatedAt]);
+      expect(sql).toContain('char_length($5::text)) <> $5');
+      expect(params).toEqual([actor.orgId, actor.threadId, [original], stage.updatedAt, AIDT_DEMO_TURN_MARKER]);
     });
 });
 
@@ -91,9 +94,9 @@ it('verifies historical student wording consistently when the assistant renders 
   const evidence = { body: `学生的回答：\n${original}` };
   const f = setup('继续讨论。', [evidence], quotedAssistant);
   expect(await projectSavedSkillOutput(f.session, f.stages, actor, decision, 1, entityId)).toBe(true);
-  expect(f.query.mock.calls[2]![1]).toEqual([actor.orgId, actor.threadId, inputAt, original]);
+  expect(f.query.mock.calls[2]![1]).toEqual([actor.orgId, actor.threadId, inputAt, original, AIDT_DEMO_TURN_MARKER]);
   const query = vi.fn().mockResolvedValueOnce({ rows: [{ body: quotedAssistant }] })
     .mockResolvedValueOnce({ rows: [{ original, ...evidence }] });
   expect(await recoverProblemFraming({ query } as TenantSession, actor, stage, entityId)).toBe(original);
-  expect(query.mock.calls[1]![1]).toEqual([actor.orgId, actor.threadId, [original], stage.updatedAt]);
+  expect(query.mock.calls[1]![1]).toEqual([actor.orgId, actor.threadId, [original], stage.updatedAt, AIDT_DEMO_TURN_MARKER]);
 });

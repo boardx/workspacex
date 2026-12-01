@@ -1,6 +1,7 @@
+import { hasValue, problemFields, readAidtIntakeFieldLine, type ProblemInput } from "./intake-fields";
 import { createHash } from "node:crypto";
 import { isAidtCandidateRequest } from "@repo/contracts/aidt-candidate-request";
-import { isAidtGreetingText, isAidtProblemControlText, type SharedStageValue } from "@repo/contracts/aidt-stages";
+import { AIDT_DEMO_TURN_MARKER, isAidtGreetingText, isAidtProblemControlText, type SharedStageValue } from "@repo/contracts/aidt-stages";
 
 type Draft = SharedStageValue["content"]["draft"];
 const sections: Record<string, string> = {
@@ -190,10 +191,12 @@ function naturalStudentDeclaration(prose: string, kind: "source" | "rewrite", ha
     if (declaresComparisonQuote(line) || /^(?:例如|比如|示例|例子)(?:[：:（(。]|$)|^(?:老师|教师|引导师)(?:说|问|举例|引用|转述)/u.test(quoteContextText(line))) { comparison = true; continue; }
     if (comparison) continue;
     // A source description can be supplied independently in a later turn.
-    const sourceType = kind === "source" ? /^(?:问题来源|来源类型)[：:]\s*(亲自观察|听到抱怨|我们的猜测|猜测)[。.]?$/u.exec(line) : null;
+    const sourceType = kind === "source" ? /^(?:问题来源|来源类型)[：:]\s*(亲自观察|听到抱怨|我们的猜测|猜测)(?:[。.]|$)/u.exec(line) : null;
     const sourceExplanation = sourceType ? /^(?:来源描述|来源说明)[：:]\s*(\S.*)$/u.exec(lines[index + 1]?.trim() ?? "") : null;
-    const standaloneDescription = kind === "source" ? /^来源描述[：:]\s*(\S.*)$/u.exec(line) : null;
-    const match = sourceType && sourceExplanation ? [line, sourceType[1], sourceExplanation[1]]
+    const standaloneDescription = kind === "source" && !sourceType ? /^(?:来源描述|问题来源|信息来源)[：:]\s*(\S.*)$/u.exec(line) : null;
+    const inlineSource = sourceType && line.slice(sourceType[0].length).trim();
+    const match = sourceType && inlineSource ? [line, sourceType[1], inlineSource]
+      : sourceType && sourceExplanation ? [line, sourceType[1], sourceExplanation[1]]
       : standaloneDescription ? [line, undefined, standaloneDescription[1]]
       : kind === "source" ? /^(?:(?:我们|本组|我)(?:的)?)?(?:选题|问题)?来源(?:是|为|来自)\s*(亲自观察|听到抱怨|我们的猜测|猜测)(?:[：:]\s*(\S.*)|[。.]?)$/u.exec(line)
       : /^(?:(?:我们|本组|我)(?:将命题|把命题)?)?(?:重写为|改写为|(?:学生)?(?:改写|重写)命题)[：:]\s*(\S.*)$/u.exec(line)
@@ -201,10 +204,10 @@ function naturalStudentDeclaration(prose: string, kind: "source" | "rewrite", ha
     if (!match) continue;
     let value = match[kind === "source" ? 2 : 1]?.trim() ?? "";
     if (kind === "source" && value) {
-      for (let continuation = index + (sourceExplanation ? 2 : 1); continuation < lines.length; continuation++) {
+      for (let continuation = index + (sourceExplanation && !inlineSource ? 2 : 1); continuation < lines.length; continuation++) {
         const next = lines[continuation]!.trim();
         const label = quoteContextText(next).split(/[：:]/u, 1)[0]!.trim();
-        if (!next || /^(?:>|```|~~~|#{1,6}\s|---+)/u.test(next) || Object.hasOwn(sections, label)
+        if (!next || /^(?:>|```|~~~|#{1,6}\s|---+)/u.test(next) || Object.hasOwn(sections, label) || problemInputLine(next)
           || declaresComparisonQuote(next)
           || /^(?:(?:我们|本组|我)(?:的|将命题|把命题)?)?(?:(?:选题|问题)?来源(?:是|为|来自)|重写为|(?:研究价值|选题价值|选题理由)(?:是|为))/u.test(next)
           || studentShortSelection(next) || studentDefersDecision(next)) break;
@@ -226,7 +229,7 @@ function naturalStudentDeclaration(prose: string, kind: "source" | "rewrite", ha
       if (!next || following > index && declaresComparisonQuote(next) && !declaresEarlierComparisonQuote(next)) break;
       const clauses = next.split(/[；;，,。！？]/u).map(clause => clause.trim().replace(/^(?:但|不过)\s*/u, ""));
       if (declaresEarlierComparisonQuote(next) || clauses.some(clause => declaresComparisonQuote(clause)
-        || kind === "source" && /^(?:(?:我们|本组|我|目前|现在)\s*)*(?:(?:撤回|收回)(?:上述|刚才|这个|该)?(?:的)?(?:选题|问题)?来源(?:声明|说法|判断)?|(?:还没(?:有)?|尚未|暂未|没有|未)(?:确定|决定|确认)(?:选题|问题)?来源|(?:选题|问题)?来源(?:尚未确定|尚未决定|暂未确定|暂未决定|未定|不确定))/u.test(clause)
+        || kind === "source" && /^(?:(?:我们|本组|我|目前|现在)\s*)*(?:(?:撤回|收回)(?:上述|刚才|这个|该)?(?:的)?(?:选题|问题)?来源(?:声明|说法|判断)?|(?:还没(?:有)?|尚未|暂未|没有|未)(?:确定|决定|确认)(?:具体)?(?:选题|问题)?来源|(?:选题|问题)?来源(?:尚未确定|尚未决定|暂未确定|暂未决定|未定|不确定))/u.test(clause)
         || kind === "rewrite" && (/^(?:(?:但|不过|我们|本组|我|目前|现在|本轮|这轮|先|暂时|暂且)\s*)*(?:还没(?:有)?|尚未|暂未|仍未|还未|没有|没|未|暂不|不|不要|不想|不打算|不准备|不急(?:于|着))(?:(?:先|现在|正式|继续|开始|完成|进行|替我们|帮我们|做出)\s*)*(?:重写|改写|重拟|修订)(?:命题|问题)?(?:了|好|完|下来|清楚)?$/u.test(clause)
           || /^(?:(?:我们|本组|我)\s*)*(?:撤回|收回)(?:上述|刚才|这个|该)?(?:的)?(?:重写|改写)(?:命题|问题)?/u.test(clause)))) { retracted = true; break; }
     }
@@ -242,8 +245,50 @@ function naturalStudentDeclaration(prose: string, kind: "source" | "rewrite", ha
 
 const withoutFinalPeriod = (value: string | undefined) => value?.trim().replace(/[。.]$/u, "");
 
+function problemInputLine(line: string) {
+  for (const field of problemFields) {
+    const value = readAidtIntakeFieldLine(line, field);
+    if (value !== undefined) return { field, value };
+  }
+}
+
+function isOtherOutlineLabel(line: string) {
+  const label = quoteContextText(line).split(/[：:]/u, 1)[0]!.trim();
+  // These two discussion prompts in the v1.4.2 outline have no direction-card field.
+  return label === "暂定用户与场景" || label === "想了解的活动或体验" || Object.hasOwn(sections, label);
+}
+
+/** Students may submit one field, or several labeled fields in the same outline. */
+export function readAidtProblemInput(body: string): ProblemInput {
+  if (body.trimEnd().endsWith(AIDT_DEMO_TURN_MARKER)) return {};
+  const lines = studentProblemAttributionText(body).trim().split(/\r?\n/u);
+  if (!problemInputLine(lines[0]!)) return {};
+  const groups = new Map<keyof ProblemInput, string[]>();
+  let parts: string[] | undefined;
+  for (const line of lines) {
+    if (declaresComparisonQuote(line) || /^\s*(?:```|~~~)/u.test(line)) break;
+    const match = problemInputLine(line);
+    if (match) {
+      parts = [match.value];
+      groups.set(match.field, parts);
+    } else if (isOtherOutlineLabel(line)) {
+      parts = undefined;
+    } else {
+      parts?.push(line);
+    }
+  }
+  const input: ProblemInput = {};
+  for (const [field, parts] of groups) {
+    const value = field === "sourceDetails"
+      ? naturalStudentDeclaration(body, "source")?.value ?? ""
+      : parts.join("\n").trim();
+    if (value.length <= 650 && hasValue(value)) input[field] = value;
+  }
+  return input;
+}
+
 export function projectProblemSkillDraft(draft: Draft, entityId: string, turn: { user:string; assistant:string; messageId:string; verifiedInitial?: string }): Draft | null {
-  if (isAidtCandidateRequest(turn.user, "problem") || isAidtGreetingText(turn.user.trim())) return null;
+  if (turn.user.trimEnd().endsWith(AIDT_DEMO_TURN_MARKER) || isAidtCandidateRequest(turn.user, "problem") || isAidtGreetingText(turn.user.trim())) return null;
   const key = "problemDraft:" + entityId;
   let previous: Record<string,string>;
   try { previous = JSON.parse(draft.fields[key] ?? "{}"); } catch { return null; }
@@ -251,18 +296,25 @@ export function projectProblemSkillDraft(draft: Draft, entityId: string, turn: {
     || previous.draftTurnId === turn.messageId) return null;
   const student = studentRevisionText(turn.user);
   const initialAttribution = studentProblemAttributionText(turn.user);
-  const output = problemSkillFields(turn.assistant);
+  const input = readAidtProblemInput(turn.user);
+  const outlineWithoutQuestion = !input.initial && Boolean(problemInputLine(initialAttribution.trimStart().split(/\r?\n/u, 1)[0]!));
+  const output = outlineWithoutQuestion && (input.people || input.scene) ? {} : problemSkillFields(turn.assistant);
   if (output.initial) {
     const existing = previous.initial?.trim();
     // Students' first framing stays intact. A later reformulation has its own field.
-    if ((existing && !isAidtProblemControlText(existing)) ||
+    if (outlineWithoutQuestion || (existing && !isAidtProblemControlText(existing)) ||
         (!initialAttribution.includes(output.initial) && turn.verifiedInitial !== output.initial)) delete output.initial;
   }
-  if (!output.initial && (!previous.initial?.trim() || isAidtProblemControlText(previous.initial.trim()))) {
-    const initial = studentProblemStatement(initialAttribution);
-    if (!initial || isAidtProblemControlText(initial)) return null;
-    output.initial = initial;
+  const needsInitial = !previous.initial?.trim() || isAidtProblemControlText(previous.initial.trim());
+  if (input.initial && needsInitial) output.initial = input.initial;
+  if (!output.initial && needsInitial) {
+    const initial = outlineWithoutQuestion ? undefined : studentProblemStatement(initialAttribution);
+    if (initial && !isAidtProblemControlText(initial)) output.initial = initial;
+    else if (!Object.keys(input).length) return null;
   }
+  if (input.people) output.people = input.people;
+  if (input.scene) output.scene = input.scene;
+  if (input.whyWorthStudying) output.whyWorthStudying = input.whyWorthStudying;
   const {directionsText,selectedText,...patch}=output;
   const selectedByStudent = /^(?:本组选择的研究方向|本轮选定方向)[：:]([^\r\n]+)$/mu.exec(student)?.[1]?.trim() || studentShortSelection(student);
   const statedSelection = selectedByStudent && !studentDefersDecision(selectedByStudent) && !/^(?:暂无|未定|待定|还没定|没想好)[。.]?$/u.test(selectedByStudent) ? selectedByStudent : undefined;

@@ -43,10 +43,10 @@ test("AIDT Step 3 advances one sent item at a time in each native definition Cha
   const directory = page.getByTestId("aidt-definition-directory");
   await expect(directory).toBeVisible();
   const composer = page.getByTestId("copilotkit-v2-input");
-  const demo = page.getByRole("button", { name: "填入演示资料", exact: true });
+  const fillField = page.getByRole("button", { name: "填写当前项", exact: true });
   const expectField = async (entityId: string, id: string, label: string) => {
     await expect.poll(() => readIntake(entityId)).toMatchObject({ status: 200, data: { phase: "collecting", nextField: { id, label } } });
-    await expect(page.getByText(`当前示例 · ${label}`, { exact: true })).toBeVisible();
+    await expect(page.getByText(`当前输入 · ${label}`, { exact: true })).toBeVisible();
   };
   await expect(composer).toHaveCount(0);
   const newCard = directory.getByTestId("aidt-new-entity-card");
@@ -79,7 +79,7 @@ test("AIDT Step 3 advances one sent item at a time in each native definition Cha
   await confirm.click();
   await expect(artifact.getByText("意外发现 · 已确认", { exact: true })).toBeVisible();
   await expect.poll(() => readIntake(surpriseEntity)).toMatchObject({ status: 200, data: { phase: "confirmed", nextField: null } });
-  await expect(demo).toHaveCount(0);
+  await expect(fillField).toHaveCount(0);
   await page.getByRole("link", { name: "返回产物列表" }).click();
   const newPersona = page.getByRole("dialog").getByRole("button", { name: "新建画像" });
   const personas = directory.getByRole("link", { name: "打开用户画像对话" });
@@ -110,8 +110,8 @@ test("AIDT Step 3 advances one sent item at a time in each native definition Cha
   await expectField(firstEntity, "personaSituation", "典型情境");
   await expect(confirm).toHaveCount(0);
   const beforeFill = await readIntake(firstEntity);
-  await demo.click();
-  await expect(composer).toHaveValue(/^典型情境：[^\n]+\n（演示资料）$/);
+  await fillField.click();
+  await expect(composer).toHaveValue("典型情境：");
   expect(await readIntake(firstEntity)).toEqual(beforeFill);
 
   const send = async (message: string) => {
@@ -158,8 +158,8 @@ test("AIDT Step 3 advances one sent item at a time in each native definition Cha
   await expectField(firstEntity, "personaBehavior", "用户行为");
   await expect(composer).toHaveValue("第一张画像尚未发送的草稿");
   await composer.clear();
-  await demo.click();
-  await expect(composer).toHaveValue(/^用户行为：[^\n]+\n（演示资料）$/);
+  await fillField.click();
+  await expect(composer).toHaveValue("用户行为：");
   const behavior = "比较两款饮品的甜度";
   const need = "点单前能看清口味差异";
   await send(`用户行为：${behavior}`);
@@ -167,7 +167,7 @@ test("AIDT Step 3 advances one sent item at a time in each native definition Cha
   const storedBeforeReview = await readDefinition();
   await send(`核心需求：${need}`);
   await expect.poll(() => readIntake(firstEntity)).toMatchObject({ status: 200, data: { phase: "reviewing", nextField: null } });
-  await expect(demo).toHaveCount(0);
+  await expect(fillField).toHaveCount(0);
   expect(await readDefinition()).toEqual(storedBeforeReview);
   await expect(confirm).toHaveCount(0);
   await artifact.getByLabel("用户情境", { exact: true }).fill("午休时在食堂点单");
@@ -185,6 +185,6 @@ test("AIDT Step 3 advances one sent item at a time in each native definition Cha
   });
   await page.reload();
   await expect(artifact.getByText("用户画像 · 已确认", { exact: true })).toBeVisible();
-  await expect(demo).toHaveCount(0);
+  await expect(fillField).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath("aidt-step3-confirmed-persona.png"), fullPage: true });
 });
