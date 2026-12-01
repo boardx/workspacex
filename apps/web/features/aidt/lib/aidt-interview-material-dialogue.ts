@@ -91,7 +91,14 @@ export function nextMaterialPrompt(state: NonNullable<ReturnType<typeof intervie
 }
 
 export function materialClarification(text: string, current: AidtInterviewTranscript) {
-  if (/^(定位|摘录)[：:]/u.test(text) || (current.locator && current.text)) return;
+  if (/^(定位|摘录)[：:]/u.test(text)) return;
+  if (/^(?:请问)?(?:我(?:们)?(?:现在|接下来)?(?:要|该|应该)?做什么|下一步(?:怎么做|做什么|是什么)?|接下来(?:怎么做|做什么)?|然后呢|怎么操作)[？?。！!]*$/u.test(text.trim())) {
+    if (!current.locator) return "请先发送这段话在原件里的位置，如「第 3 段」或「01:42」。";
+    if (!current.text) return "请把这个位置的原文粘贴到输入框。";
+    if (!current.checked) return "请对照原件核对上面的定位和摘录，无误后回复「已对照原件校对」。";
+    return "请从已校对摘录中选一句受访者原话，输入「受访者原话：」加原句，再描述当时的情境。";
+  }
+  if (current.locator && current.text) return;
   if (!/[？?]$/u.test(text) && !/^(?:什么是|请问|怎么填写|如何填写|定位是什么意思)/u.test(text)) return;
   return !current.locator ? "定位是让人能在原件中找到这段摘录的位置，如第 3 段或 01:42。请发送实际位置。"
     : "摘录是定位处的原文。可发送「摘录：」加原句，包括原句中的问号。";
