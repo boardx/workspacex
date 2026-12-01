@@ -500,13 +500,13 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
       return true;
     };
     return <section className="flex min-h-0 flex-1 flex-col overflow-auto bg-card" data-testid="aidt-step-entity-directory">
-      <header className={workshopStyles.stageHeader}>
+      <header className={workshopStyles["stage-header"]}>
         <Link href={aidtHref(projectId)} className="inline-flex items-center gap-2 rounded-control px-2 py-1 text-13 text-muted-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"><ArrowLeft aria-hidden size={16} />返回工作坊总览</Link>
         <h1 className="border-l border-border pl-3 text-16 font-semibold">{hasSummary ? "第 07 步 · 生成项目报告" : `第 ${String(step.id).padStart(2, "0")} 步 · ${step.title}`}</h1>
         <WorkshopShareStep key={directoryHref} href={directoryHref} />
       </header>
-      <div className={workshopStyles.stageColumns}>
-      <div className={workshopStyles.stageWork}><div className={`${workshopStyles.stageWorkInner} space-y-5`}>
+      <div className={workshopStyles["stage-columns"]}>
+      <div className={workshopStyles["stage-work"]}><div className={`${workshopStyles["stage-work-inner"]} space-y-5`}>
         <p className="text-14 leading-relaxed">{hasSummary ? "汇总已确认成果，按六章编辑并导出 PDF。" : step.summary}</p>
         {shared.read?.phase === "error"
           ? <div role="alert" className="space-y-2"><p>小组产物读取失败。</p><Button variant="outline" onClick={shared.reload}>重试</Button></div>
@@ -629,7 +629,7 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
       key={`${uiScope}:${step.id}:${activeEntityId}`} projectId={projectId} stageId={step.id}
       entityId={activeEntityId} sessionToken={checkpointScope.sessionToken} />}
     <div className={problemStep || activeEntityId ? "flex min-h-0 flex-1 flex-col" : "flex min-h-0 flex-1 flex-col xl:flex-row xl:gap-3 xl:p-3"}>
-      <div className={problemStep || activeEntityId ? workshopStyles.stageHeader : "shrink-0 px-3 xl:w-44 xl:px-0"}>
+      <div className={problemStep || activeEntityId ? workshopStyles["stage-header"] : "shrink-0 px-3 xl:w-44 xl:px-0"}>
         <Link href={activeEntityId ? directoryHref : aidtHref(projectId)} className="inline-flex shrink-0 items-center gap-2 rounded-control px-2 py-1 text-12 text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><ArrowLeft aria-hidden className="h-3.5 w-3.5" />{activeInterview ? "返回访谈列表" : activeEntityId ? problemStep ? "返回问题列表" : "返回产物列表" : "项目总览"}</Link>
         {problemStep || activeEntityId ? <div className="min-w-0 border-l border-border-subtle pl-3">
           <p className="truncate text-14 font-semibold">{reportMode ? "第 07 步 · 生成项目报告" : `第 ${String(step.id).padStart(2, "0")} 步 · ${step.title}`}</p>
