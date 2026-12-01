@@ -4,8 +4,8 @@
   "pathBase": "docs/testing/work-stack-effects-2026-10-01",
   "catalog": "cloud-20261130/inventory-1593ac17e/report.json",
   "denominator": 200,
-  "minimumVerifiedCount": 56,
-  "notYetAuditedCount": 144,
+  "minimumVerifiedCount": 57,
+  "notYetAuditedCount": 143,
   "methodDigestNote": "Null means the matching raw receipt does not identify this Skill's method digest.",
   "verified": [
     {
@@ -523,6 +523,18 @@
       "observedMethodSha256": null
     },
     {
+      "id": "S166",
+      "semanticVersion": "0.2.0",
+      "readback": "HTTP",
+      "receipt": "cloud-20261130/s166-http/s166-receipt.json",
+      "receiptSha256": "41659cbfaa0b994dc2c30664ef86f937686a6f3f38a0414aec7c13351749ce73",
+      "runEvidence": "cloud-20261130/s166-http/runtime.exit",
+      "runEvidenceKind": "exit-0",
+      "observedMethodSha256": [
+        "30dd5c1f7db55b8208e0fe1d7162aef6f5841a3d4660c5b779359f1298058447"
+      ]
+    },
+    {
       "id": "S171",
       "semanticVersion": "1.0.1",
       "readback": "HTTP",
@@ -776,7 +788,6 @@
     "S161",
     "S163",
     "S165",
-    "S166",
     "S167",
     "S168",
     "S169",

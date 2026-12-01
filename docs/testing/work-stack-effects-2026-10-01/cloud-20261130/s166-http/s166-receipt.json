@@ -1,0 +1,84 @@
+{
+  "id": "tr_da43a4ec-091e-4b24-8477-9d9c283d815a",
+  "staleId": "tr_5b7ba5e4-eb2e-4d7b-ab25-f632b7f1afe1",
+  "versionId": "skill-version-a07f0d5c-408f-4a49-bbf0-8e28e1fd2bdd",
+  "methodDigest": "30dd5c1f7db55b8208e0fe1d7162aef6f5841a3d4660c5b779359f1298058447",
+  "deniedSubmit": {
+    "memberWithoutProject": 404,
+    "wrongProject": 404,
+    "wrongDigest": 404,
+    "selfReported": 404
+  },
+  "source": {
+    "compatibility": "S166-project-field-catalog-v1",
+    "source": {
+      "versionId": "997b37a2-898d-4e98-a7f8-2af28888df84",
+      "sha256": "bae20960feb1615334b4027cc0719047333648849e64725d85c8e3ca3aa21f2a"
+    },
+    "projectId": "fa02db2b-a530-46de-bf7c-019ca99b0420",
+    "intent": "Sum cases",
+    "coordinate": {
+      "metricId": "cases",
+      "version": "1.0.0"
+    },
+    "window": "iso-week-utc",
+    "calculation": {
+      "kind": "sum",
+      "field": "quantity"
+    },
+    "ownerRef": "proposed-owner"
+  },
+  "draft": {
+    "summary": "Metric definition is ready for human review.",
+    "status": "pending-review",
+    "definition": {
+      "scope": {
+        "projectId": "fa02db2b-a530-46de-bf7c-019ca99b0420",
+        "population": "synthetic cases"
+      },
+      "coordinate": {
+        "metricId": "cases",
+        "version": "1.0.0"
+      },
+      "evidence": {
+        "sourceId": "7f8d07f0-c89e-40f4-8eae-72a763e391b8",
+        "versionId": "997b37a2-898d-4e98-a7f8-2af28888df84",
+        "sha256": "bae20960feb1615334b4027cc0719047333648849e64725d85c8e3ca3aa21f2a",
+        "anchor": "fields"
+      },
+      "calculation": {
+        "kind": "sum",
+        "field": "quantity"
+      },
+      "window": "iso-week-utc",
+      "outputUnit": "cases",
+      "ownerRef": "proposed-owner",
+      "nullPolicy": "unknown",
+      "zeroDenominatorPolicy": "unknown"
+    },
+    "unknowns": [],
+    "validation": "declared-fields-compatible",
+    "assumptions": [
+      "synthetic-source-declarations"
+    ],
+    "recommendedActions": [
+      "review-draft-definition"
+    ],
+    "riskFlags": [
+      "source-authority-unverified"
+    ],
+    "humanReviewRequired": true
+  },
+  "persistedSha256": "37481743f6725ad71fc2e9380dbcb66d327d01fa0bd43f63f3a190263ba3b0c0",
+  "artifactReadback": "object-store-and-current-source-validation",
+  "readbackStatus": 200,
+  "deniedReadback": {
+    "otherMember": 404,
+    "otherOrg": 404,
+    "stalePriorSource": "unavailable"
+  },
+  "staleStatus": "failed",
+  "staleArtifacts": 0,
+  "sandboxCalls": 2,
+  "modelCalls": 0
+}
