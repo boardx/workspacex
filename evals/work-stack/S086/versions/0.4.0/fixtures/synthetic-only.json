@@ -1,1 +1,8 @@
-{"documents":[],"note":"Synthetic archived draft shapes and a hypothetical finance variant. No independently authorized comparator."}
+{
+  "documents": [],
+  "financeSourceRows": {
+    "FourReceipts": {"key":["a","unit"],"amountMinorUnits":"9007199254740993"},
+    "UnverifiableFinance": {"key":["a","unit"],"amountMinorUnits":null}
+  },
+  "note": "Synthetic source records only. No independent comparator."
+}

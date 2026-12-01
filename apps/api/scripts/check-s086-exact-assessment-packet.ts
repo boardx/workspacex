@@ -1,13 +1,13 @@
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { suiteCoverageGaps } from "@repo/contracts/work-eval";
-import { S086_VERSION_DIGEST } from "../src/application/work-eval/s086-runtime-subject";
+import { S086_FINANCE_VERSION_DIGEST, S086_VERSION_DIGEST } from "../src/application/work-eval/s086-runtime-subject";
 import { judgeWorkStackGates } from "../src/application/work-eval/work-stack-gates";
 import { collectGateSubjects } from "../src/infrastructure/work-eval/fs-work-stack-gates";
 
 const versionDigests = {
   "0.1.0": S086_VERSION_DIGEST,
-  "0.4.0": "sha256:3a9e0ae3d6652b60df8cd8c891c5969ac50caf715d5888f754db8d3bade7a05d",
+  "0.4.0": S086_FINANCE_VERSION_DIGEST,
 } as const;
 type AssessmentVersion = keyof typeof versionDigests;
 

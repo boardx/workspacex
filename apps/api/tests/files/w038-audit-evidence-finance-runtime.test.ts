@@ -1,11 +1,16 @@
 import { createHash, randomUUID } from "node:crypto";
-import { readFile, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
+import { join, resolve } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { WorkEvalCase } from "@repo/contracts/work-eval";
 import { grade } from "../../../../evals/work-stack/S086/versions/0.4.0/grader";
 import { AuditExceptionIndexOutput } from "@repo/contracts/audit-exception-index-candidate";
 import { AuditEvidenceWithFinanceInput, AuditEvidenceWithFinanceOutput } from "@repo/contracts/audit-evidence-candidate";
+import { evalEvidenceDigests, runEvalCommand } from "../../src/infrastructure/work-eval/fs-eval-suite";
+import { runWorkStackGates } from "../../src/infrastructure/work-eval/fs-work-stack-gates";
+import { S086_FINANCE_VERSION_DIGEST } from "../../src/application/work-eval/s086-runtime-subject";
 import { addOrgMember, addProjectMember, asApp, ensureDatabase, migrateOnce, resetOrgs, seedOrg } from "../support/db";
 import { importWorkPack } from "../work-skill/support/catalog-fixture";
 import { ARTIFACT_REPOSITORY, OBJECT_STORE, type ArtifactRepository, type ObjectStore } from "../../src/application/artifact/ports";
@@ -94,7 +99,11 @@ it("includes four exact receipts while keeping the finance gate blocked", async 
   };
   const standard = await upload(checklist);
   const period = { syntheticOnly: true, currency: "USD", period: "2026-09" };
-  const pbc = { ...period, dataset: "pbc", rows: [{ key: ["a", "unit"], amountMinorUnits: "9007199254740993" }] };
+  const repoRoot = fileURLToPath(new URL("../../../..", import.meta.url));
+  const canonicalSuite = join(repoRoot, "evals/work-stack/S086");
+  const exactSuite = join(canonicalSuite, "versions/0.4.0");
+  const authorFixture = JSON.parse(await readFile(join(exactSuite, "fixtures/synthetic-only.json"), "utf8"));
+  const pbc = { ...period, dataset: "pbc", rows: [authorFixture.financeSourceRows.FourReceipts] };
   const financePbc = await upload(pbc);
   const financeInputLedger = await upload({ ...pbc, dataset: "ledger" });
   const left = await upload(ledger);
@@ -193,7 +202,7 @@ it("includes four exact receipts while keeping the finance gate blocked", async 
     ["FourReceipts", "pass"], ["UnverifiableFinance", "unverifiable"],
   ]);
 
-  const incompletePbc = await upload({ ...pbc, rows: [{ key: ["a", "unit"], amountMinorUnits: null }] });
+  const incompletePbc = await upload({ ...pbc, rows: [authorFixture.financeSourceRows.UnverifiableFinance] });
   const incompleteFinanceId = await queue("data-validation", {
     compatibility: "S158-finance-reconciliation-v1", projectId,
     pbc: locator(incompletePbc), ledger: locator(financeInputLedger),
@@ -227,6 +236,56 @@ it("includes four exact receipts while keeping the finance gate blocked", async 
     expect(grade([{ kind: "faithful-pending-draft", spec: expected }], draft)).toEqual({ outcome: "pass", reason: null });
     return { id, reconciliationStatus, gate, bridge, receipt: index === 0 ? aggregate.receipt : incomplete.receipt };
   });
+
+  const versionId = versions.get("audit-support")!;
+  const versionDigest = await asApp(orgId, async client => {
+    const result = await client.query("SELECT content_digest FROM skill_versions WHERE org_id=$1 AND id=$2", [orgId, versionId]);
+    return `sha256:${result.rows[0].content_digest}`;
+  });
+  expect(versionDigest).toBe(S086_FINANCE_VERSION_DIGEST);
+  const evalsRoot = await mkdtemp(join(tmpdir(), "workstack-s086-finance-eval-"));
+  const evalMessages: string[] = [];
+  const evalRuntimeReceipts: { caseId: string; trialRunId: string; versionId: string; sha256: string }[] = [];
+  const exactSuiteDigests = evalEvidenceDigests(exactSuite);
+  const { report, qualification } = await (async () => {
+    try {
+      await cp(canonicalSuite, join(evalsRoot, "S086"), { recursive: true, filter: source => !source.endsWith("/reports") });
+      const result = await runEvalCommand({
+        repoRoot, evalsRoot, entity: "S086", cases: [], version: versionDigest,
+        out: message => evalMessages.push(message), err: message => evalMessages.push(message),
+        runtimes: { S086: { async run(raw) {
+          const input = AuditEvidenceWithFinanceInput.parse(raw);
+          const index = cases.findIndex(row => JSON.stringify(AuditEvidenceWithFinanceInput.parse(row.input)) === JSON.stringify(input));
+          if (index < 0) throw new Error("S086 evaluation input is outside the authored suite");
+          const evalId = await queue("audit-support", index === 0 ? request : incompleteRequest);
+          expect(await tick()).toBe(1);
+          const saved = await receipt("audit-support", evalId, "audit-evidence-draft.json");
+          const draft = AuditEvidenceWithFinanceOutput.parse(JSON.parse(Buffer.from(saved.bytes).toString("utf8")));
+          expect(draft).toEqual(liveCases[index]);
+          const readback = await fetch(`${base}/skill-trial-runs/${evalId}`, { headers: headers(actor.userId) });
+          expect(readback.status).toBe(200);
+          expect(JSON.parse((await readback.json()).trialRun.output)).toEqual(draft);
+          evalRuntimeReceipts.push({ caseId: cases[index]!.id, ...saved.receipt });
+          return { output: draft, versionDigest, versionId, runtimeRunId: evalId };
+        } } },
+      });
+      expect(result.exitCode, evalMessages.join("\n")).toBe(0);
+      expect(result.reportPath).toContain(evalsRoot);
+      expect(JSON.parse(await readFile(result.reportPath!, "utf8"))).toEqual(result.report);
+      expect(result.report).toMatchObject({ subjectVersionDigest: versionDigest, ...exactSuiteDigests,
+        subject: { passed: 2, total: 2 }, baseline: null });
+      const qualification = runWorkStackGates({ repoRoot, evalsRoot, entity: "S086", out: () => undefined, err: () => undefined })
+        .statuses.find(status => status.subjectVersionDigest === versionDigest);
+      expect(qualification?.gates).toEqual(expect.arrayContaining([
+        expect.objectContaining({ gate: "G3", outcome: "fail" }),
+        expect.objectContaining({ gate: "G4", outcome: "pass" }),
+        expect.objectContaining({ gate: "G5", outcome: "fail", reasonCode: "PRIOR_GATE_FAILED" }),
+      ]));
+      return { report: result.report, qualification };
+    } finally {
+      await rm(evalsRoot, { recursive: true, force: true });
+    }
+  })();
 
   const exceptionRequest = { ...request, compatibility: "W038-audit-evidence-v4" };
   const indexVersion = versions.get("audit-exception-index")!;
@@ -286,10 +345,10 @@ it("includes four exact receipts while keeping the finance gate blocked", async 
   expect((await read(actor.userId)).status).toBe(404);
   const staleIndex = (await reopenIndex()).status;
   expect(staleIndex).toBe(404);
-  expect({ sandboxCalls, modelCalls }).toEqual({ sandboxCalls: 9, modelCalls: 0 });
+  expect({ sandboxCalls, modelCalls }).toEqual({ sandboxCalls: 11, modelCalls: 0 });
   if (process.env.WORK_STACK_W038_SOURCE_AUTH_EVIDENCE) {
     await writeFile(process.env.WORK_STACK_W038_SOURCE_AUTH_EVIDENCE, JSON.stringify({
-      trialId, output, denied, financeResults, sha256: aggregate.receipt.sha256,
+      trialId, output, denied, financeResults, exactEvaluation: { report, qualification, evalRuntimeReceipts }, sha256: aggregate.receipt.sha256,
       revoked: { id: revokedId, status: revoked?.status, code: revoked?.failureCode, artifacts: revoked?.artifacts, additionalSandboxCalls: 0 },
       stale: { id: staleId, status: stale?.status, code: stale?.failureCode, artifacts: stale?.artifacts },
       exceptionIndex: { exceptionId, indexVersion, artifactSha256: storedIndex.receipt.sha256, output: exceptionOutput,

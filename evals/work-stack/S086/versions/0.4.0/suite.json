@@ -11,5 +11,5 @@
   ],
   "caseTimeoutMs": 60000,
   "llmJudge": null,
-  "graderVersion": "s086-four-receipt-draft-0.4.0"
+  "graderVersion": "s086-four-receipt-live-finance-0.4.0-r2"
 }
