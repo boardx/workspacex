@@ -9,6 +9,7 @@ import { randomUUID } from "node:crypto";
 import { AidtContextSelector, AidtStoredContextSnapshot, AidtContextReceipt, AIDT_STAGE_IDENTITIES, AIDT_SUMMARY_STABLE_NAME, AIDT_CONTEXT_LIMITS, aidtContextCanonicalJson, aidtContextSelectorJson, type AidtContextSnapshot } from "@repo/contracts/aidt-run-context";
 import { readConfirmedAidtReturn } from "@repo/contracts/aidt-return-reflection";
 import type { SharedStageValue } from "@repo/contracts/aidt-stages";
+import { readAidtPrototypeEntityDraft } from "@repo/contracts/aidt-workshop/aidt-prototype-handoff";
 import type { OrgId } from "../../domain/org-id";
 import { PLATFORM_ORG_ID } from "../../domain/org-id";
 import type { PermissionDecision } from "../../domain/identity/permission-decision";
@@ -20,6 +21,7 @@ import { AidtContextError } from "../../application/aidt-run-context/errors";
 import { prepareAidtContext, contextHash, type LoadedAidtContextSource } from "../../application/aidt-run-context/prepare";
 import { verifyAidtPinnedSkill } from "../../application/aidt-run-context/approved-packs";
 import { AidtStagesService } from "../../application/aidt-stages/service";
+import { requireCurrentPrototypeSource } from "../../application/aidt-stages/prototype";
 import { AidtStageError } from "../../domain/aidt-stages/errors";
 import { authorize } from "../../application/identity/authorize";
 import { resolveVisibility } from "../../application/chat/resolve-visibility";
@@ -135,6 +137,25 @@ export class PgAidtRunContextProvider implements AidtMessageAcceptancePort,AidtR
          }
        }
      }
+   }
+   if (nativeEntityThread && selector.purpose === "stage" && selector.stageId === 5 && selector.entityId) {
+     const pinned = selector.stageRevisions.find(ref => ref.stageId === 5)?.revision;
+     const sourceRevision = heads.get(4);
+     if (!pinned || pinned !== heads.get(5) || !sourceRevision) throw new AidtContextError("AIDT_CONTEXT_CONFLICT");
+     const stage = await exact(5, pinned);
+     const draft = readAidtPrototypeEntityDraft(stage.content.draft, selector.entityId);
+     if (!draft || draft.fields.prototypeArchived === "true") return unavailable();
+     if (!stage.sourceStageRevisions.some(ref => ref.stageId === 4)
+       || stage.sourceStageRevisions.some(ref => ref.revision !== heads.get(ref.stageId))) {
+       throw new AidtContextError("AIDT_CONTEXT_CONFLICT");
+     }
+     try {
+       await requireCurrentPrototypeSource(draft, await exact(4, sourceRevision), revision => exact(3, revision));
+     } catch (error) {
+       if (error instanceof AidtStageError && error.reasonCode === "AIDT_STAGE_SOURCE_STALE") throw new AidtContextError("AIDT_CONTEXT_CONFLICT");
+       throw error;
+     }
+     await scope.stages.assertPrototypeDesignLinked(actor, selector.entityId);
    }
    const contextScope: AidtEntityContextScope = { orgId: actor.orgId };
    // Saved template metadata never self-attests current interview consent. This

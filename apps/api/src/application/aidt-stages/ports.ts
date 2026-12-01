@@ -4,7 +4,16 @@ import type { Guarded } from "../security/permission-filter";
 import type { ProjectResourceRow } from "../project/project-resource-ports";
 import type { IdentityRepository } from "../identity/ports";
 import type { AidtIntakeTurns } from "./intake";
+import type { PrototypeVersionSource } from "@repo/contracts/design-workbench";
 export type StageActor = { orgId: OrgId; userId: string; projectId: string };
+export type AidtPrototypeVersionFacts = {
+  seq: number;
+  source: PrototypeVersionSource;
+  summary: string;
+  createdAt: string;
+  frameCount: number;
+  generatedFrameCount: number;
+};
 export interface StageTransaction {
   evidence?: {
     readableFile(ref: import("@repo/contracts/aidt-workshop/aidt-research-material-reference").AidtResearchMaterialReference): Promise<boolean>;
@@ -23,6 +32,8 @@ export interface StageTransaction {
   project: { status: string; orgStatus: string; aidt: boolean } | null;
   revision?(stageId: number, revision: number): Promise<Guarded<SharedStageValue | null>>;
   projectResources?(): Promise<Guarded<readonly ProjectResourceRow[] | null>>;
+  linkedPrototypeDesign?(designId: string): Promise<Guarded<{ ownerId: string } | null>>;
+  prototypeVersion?(designId: string, versionId: string): Promise<Guarded<AidtPrototypeVersionFacts | null>>;
   ensureEntityThread?(threadId: string, title: string, syncInterviewTitle?: boolean): Promise<Guarded<{ threadId: string }>>;
   intakeTurns?(threadId: string, stageId: AidtIntakeStageId, entityId: string, stageRevision?: number): Guarded<AidtIntakeTurns>;
   current(stageId: number): Promise<Guarded<SharedStageValue | null>>;

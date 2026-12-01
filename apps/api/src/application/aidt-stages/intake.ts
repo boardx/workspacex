@@ -1,7 +1,7 @@
 import { fieldLabels, hasValue, problemFields, readAidtIntakeFieldLine } from "./intake-fields";
 import { readAidtProblemInput } from "./problem-skill-draft";
 export { readAidtIntakeFieldLine } from "./intake-fields";
-import { AIDT_DEMO_TURN_MARKER, type AidtIntakeFieldId, type AidtIntakeState, type SharedStageValue } from "@repo/contracts/aidt-stages";
+import { AIDT_DEMO_TURN_MARKER, AIDT_PROTOTYPE_INTAKE_FIELDS, type AidtIntakeFieldId, type AidtIntakeState, type SharedStageValue } from "@repo/contracts/aidt-stages";
 import { aidtInterviewFindingReady, getAidtInterviewFinding, isAidtInterviewConfirmed, isAidtObservation, readAidtInterviews } from "@repo/contracts/aidt-workshop/aidt-interviews";
 import { readAidtProblemEntityDraft } from "@repo/contracts/aidt-workshop/aidt-problem-entities";
 import { aidtProblemEntityHasConfirmation } from "@repo/contracts/aidt-workshop/completion";
@@ -16,6 +16,7 @@ import { AidtStageError } from "../../domain/aidt-stages/errors";
 import { readAidtBrainstorm } from "@repo/contracts/aidt-brainstorm";
 import { isAidtCandidateRequest } from "@repo/contracts/aidt-candidate-request";
 import { readAidtConfirmedBrainstormRounds } from "@repo/contracts/aidt-workshop/aidt-brainstorm";
+import { isAidtPrototypeHandoffConfirmed, readAidtPrototypeEntityDraft } from "@repo/contracts/aidt-workshop/aidt-prototype-handoff";
 
 type IntakeField = NonNullable<AidtIntakeState["nextField"]>;
 export type AidtIntakeTurn = { body: string };
@@ -45,12 +46,14 @@ function suppliesField(body: string, field: AidtIntakeFieldId): boolean {
   return body.split(/\r?\n/u).some(line => hasValue(readAidtIntakeFieldLine(line, field)));
 }
 
-async function pending(fields: readonly AidtIntakeFieldId[], saved: Evidence, turns: AidtIntakeTurns): Promise<IntakeField | null> {
+async function pending(fields: readonly AidtIntakeFieldId[], saved: Evidence, turns: AidtIntakeTurns, candidateKind?: "prototype"): Promise<IntakeField | null> {
   const missing = fields.filter(field => !hasValue(saved[field]));
   if (missing.length === 0) return null;
   let cursor = 0;
   for await (const { body } of turns) {
-    if (!body.trimEnd().endsWith(AIDT_DEMO_TURN_MARKER) && suppliesField(body, missing[cursor]!)) cursor++;
+    if (body.trimEnd().endsWith(AIDT_DEMO_TURN_MARKER)) continue;
+    if (candidateKind && isAidtCandidateRequest(body, candidateKind)) continue;
+    if (suppliesField(body, missing[cursor]!)) cursor++;
     if (cursor === missing.length) return null;
   }
   const id = missing[cursor]!;
@@ -128,6 +131,12 @@ export async function projectAidtIntake(stage: SharedStageValue, entityId: strin
     if (phase === "sharing" && session.candidates.length < session.count - 1) return result(await pending(["sketchIdea"], {}, turns));
     if (phase === "scamper" && dimension && session.candidates.length < session.count) return result(await pending(["scamperIdea"], {}, turns));
     return result(null);
+  }
+  if (stage.stageId === 5) {
+    const prototype = readAidtPrototypeEntityDraft(draft, entityId);
+    if (!prototype || prototype.fields.prototypeArchived === "true") throw new AidtStageError("AIDT_STAGE_NOT_FOUND");
+    if (isAidtPrototypeHandoffConfirmed(prototype)) return result(null, true);
+    return result(await pending(AIDT_PROTOTYPE_INTAKE_FIELDS, prototype.fields, turns, "prototype"));
   }
   const interview = readAidtInterviews(draft.fields).find(item => item.id === entityId);
   if (!interview) throw new AidtStageError("AIDT_STAGE_NOT_FOUND");

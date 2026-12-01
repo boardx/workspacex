@@ -10,7 +10,8 @@ import { confirmedScopes } from "../../src/application/aidt-stages/guide-enrollm
 import { applyGuideBrainstorm } from "../../src/application/aidt-stages/guide-brainstorm";
 import { explicitInterviewTurn, recoverInterviewOutline } from "../../src/application/aidt-stages/guide-interview";
 import type { AidtInterview } from "@repo/contracts/aidt-workshop/aidt-interviews";
-import { runAidtGuide, type GuideRecord } from "../../src/application/aidt-stages/guide-workflow";
+import type { GuideRecord } from "../../src/application/aidt-stages/guide-workflow";
+import { runAidtGuide } from "../../src/application/aidt-stages/save-workflow";
 
 const ninePanels = Array.from({ length: 9 }, (_, index) => `${index + 1}. 午休找餐位的第 ${index + 1} 个场景`).join("\n");
 describe("configured workshop graphs", () => {

@@ -13,7 +13,8 @@ import { checkedInterviewExcerpt, interviewSyntheticAsrContext } from "./intervi
 import { clearGuideTestRound, evidenceBoundGuideFields, liveGuideEvidence, sensitiveGuideFields } from "./guide-evidence";
 import { guideSources, projectWorkshopProgress } from "./guide-progress";
 import { aidtSavedEntityTitle, isAidtPrototypeEntityArchived } from "./entity-thread";
-import { forTestBasis, runAidtGuide, type GuideRecord } from "./guide-workflow";
+import { forTestBasis, type GuideRecord } from "./guide-workflow";
+import { runAidtGuide } from "./save-workflow";
 import { applyGuideField, emptyGuideDraft, guideConfig, guideSuggestion, hasNativeDirectory } from "./guide-artifacts";
 import type { GuideDialogueContext, GuideDialogueResult } from "./guide-dialogue";
 import type { StageTransaction, StageActor } from "./ports";
