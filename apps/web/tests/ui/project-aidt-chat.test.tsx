@@ -91,6 +91,31 @@ it("uses the server cursor for a native Step 3 entity only, then refreshes it af
   expect(screen.queryByRole("button", { name: "填写当前项" })).not.toBeInTheDocument();
   expect(mocks.shell.mock.lastCall?.[0].onConversationSettled).toBeUndefined();
 });
+it("fills only the current linked prototype field and refreshes it after its conversation settles", async () => {
+  window.history.replaceState(null, "", "/aidt/p?step=5&entity=prototype");
+  mocks.resolve.mockResolvedValue({ threadId: "prototype-thread", skillName: "制作原型", versionId: "v1" });
+  mocks.loadIntake
+    .mockResolvedValueOnce({ phase: "collecting", revision: 8, nextField: { id: "verificationQuestion", label: "验证问题" } })
+    .mockResolvedValueOnce({ phase: "collecting", revision: 8, nextField: { id: "beforeTestBelief", label: "测试前看法" } })
+    .mockResolvedValueOnce({ phase: "reviewing", revision: 9, nextField: null });
+  const offer = vi.fn(() => "accepted" as const);
+  const props = { projectId: "p", step: AIDT_STEPS[4], thread: null, entityId: "prototype", offerInitial: offer };
+  const { rerender } = render(<ProjectAidtChat {...props} entityRevision={8} />);
+  await screen.findByText("当前输入 · 验证问题");
+  fireEvent.click(screen.getByRole("button", { name: "填写当前项" }));
+  expect(offer.mock.lastCall).toEqual(["验证问题："]);
+  expect(mocks.loadIntake).toHaveBeenCalledTimes(1);
+
+  act(() => mocks.shell.mock.lastCall?.[0].onConversationSettled("prototype-thread"));
+  await screen.findByText("当前输入 · 测试前看法");
+  fireEvent.click(screen.getByRole("button", { name: "填写当前项" }));
+  expect(offer.mock.lastCall).toEqual(["测试前看法："]);
+  expect(mocks.loadIntake).toHaveBeenLastCalledWith("p", 5, "prototype", "token", expect.any(AbortSignal));
+
+  await act(async () => rerender(<ProjectAidtChat {...props} entityRevision={9} />));
+  expect(mocks.loadIntake).toHaveBeenCalledTimes(3);
+  expect(screen.queryByRole("button", { name: "填写当前项" })).not.toBeInTheDocument();
+});
 it("ignores a late response from the previous stage", async () => {
   let first!: (v: AidtStepChat) => void;
   mocks.resolve.mockImplementationOnce(() => new Promise((resolve) => { first = resolve; })).mockResolvedValue({ threadId: "t2", skillName: "共情用户", versionId: "v2" });

@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
+import { PDFDocument } from "pdf-lib";
 import { chat, skills as skillContracts } from "@repo/contracts";
 import { AidtContextSelector } from "@repo/contracts/aidt-run-context";
 import { confirmBrowserGuideFields, seedLegacyStage, sendGuideMessage } from "./aidt-guide-fixture";
@@ -799,7 +800,7 @@ test("AIDT first step starts in native Chat and hands a confirmed issue and refl
   expect(back.has("entity")).toBe(false);
 });
 
-test("AIDT Step 7 opens after six confirmed stages and persists the reviewed Markdown report", async ({ page }) => {
+test("AIDT Step 7 opens after six confirmed stages and persists the reviewed Markdown report", async ({ page }, info) => {
   test.skip(!isAidtModuleEnabled(), "Run with the explicit AIDT full-stack configuration.");
   test.setTimeout(120_000);
   await login(page);
@@ -893,7 +894,7 @@ test("AIDT Step 7 opens after six confirmed stages and persists the reviewed Mar
   await expect(preview.getByLabel("报告正文")).toContainText(edited);
   await expect(preview.getByTestId("aidt-report-save-state")).toContainText("已确认 · V" + editedRevision);
 
-  await observeAidtNativePrint(page, false, "research-print-pages");
+  await observeAidtNativePrint(page, true, "research-print-pages");
   const versions = page.getByTestId("aidt-report-versions");
   if (await versions.getAttribute("open") === null) await versions.locator(":scope > summary").click();
   await versions.getByRole("button", { name: `打印 V${editedRevision} PDF`, exact: true }).click();
@@ -905,6 +906,27 @@ test("AIDT Step 7 opens after six confirmed stages and persists the reviewed Mar
   await expect.poll(() => readAidtNativePrints(page)).toContainEqual(expect.objectContaining({
     event: "beforeprint", text: expect.stringContaining(edited),
   }));
+  const [printDocument] = await readAidtNativePrints(page);
+  expect(printDocument?.printableHtml).toBeTruthy();
+  for (const chapter of ["项目背景", "团队介绍", "用户与问题", "项目过程", "成果与影响", "团队反思"]) {
+    expect(printDocument?.text).toContain(chapter);
+  }
+  // Generate PDF bytes from the exact document captured during the product print event.
+  const printed = await page.context().newPage();
+  try {
+    await printed.setContent(printDocument!.printableHtml!, { waitUntil: "load" });
+    await printed.evaluate(async () => { await document.fonts.ready; });
+    const path = info.outputPath("confirmed-step-7-report.pdf");
+    const pdf = await PDFDocument.load(await printed.pdf({ path, format: "A4", preferCSSPageSize: true, printBackground: true }));
+    expect(pdf.getPageCount()).toBeGreaterThan(0);
+    for (const { width, height } of pdf.getPages().map(sheet => sheet.getSize())) {
+      expect(Math.abs(width - 595.28)).toBeLessThan(2);
+      expect(Math.abs(height - 841.89)).toBeLessThan(2);
+    }
+    await info.attach("confirmed-step-7-report", { path, contentType: "application/pdf" });
+  } finally {
+    await printed.close();
+  }
   if (await printPreview.isVisible()) await printPreview.getByTestId("research-print-cancel").click();
   await page.screenshot({ path: test.info().outputPath("aidt-report-confirmed.png"), fullPage: true });
   await page.getByRole("link", { name: /工作坊总览|项目总览/ }).first().click();

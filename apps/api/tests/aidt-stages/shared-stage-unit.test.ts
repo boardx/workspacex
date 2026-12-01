@@ -9,12 +9,16 @@ import type { AidtUiStageDraft } from "@repo/contracts/aidt-workshop/types";
 import { AIDT_CANDIDATE_ACTIONS } from "@repo/contracts/aidt-candidate-request";
 import { describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
-import { operations, SaveInput, SharedStage, SourceStageRevision, StageContent, StageSummary, type AidtTimer, type SaveStageInput, type SharedStageValue } from "@repo/contracts/aidt-stages";
+import { AIDT_PROTOTYPE_INTAKE_FIELDS, operations, SaveInput, SharedStage, SourceStageRevision, StageContent, StageSummary, type AidtTimer, type SaveStageInput, type SharedStageValue } from "@repo/contracts/aidt-stages";
+import { AIDT_PROTOTYPE_DISCUSSION_FIELDS, confirmAidtPrototypeEntityHandoff, pinAidtPrototypeInputs, readAidtPrototypeEntityDraft, updateAidtPrototypeEntityDraft } from "@repo/contracts/aidt-workshop/aidt-prototype-handoff";
+import { bindAidtPrototypeTextOutput, confirmAidtPrototypeText, editAidtPrototypeText, readAidtPrototypeTextConfirmation } from "@repo/contracts/aidt-workshop/aidt-prototype-text-state";
+import { updateAidtPrototypeReference } from "@repo/contracts/aidt-workshop/aidt-prototype-reference";
+import { confirmAidtVerificationQuestion } from "@repo/contracts/aidt-workshop/aidt-verification-loop";
 import { CreditConsumptionError } from "../../src/application/billing/credit-consumption";
 import { guideDialogueInterpreter } from "../../src/application/aidt-stages/guide-dialogue";
 import { AidtStagesService } from "../../src/application/aidt-stages/service";
 import { aidtEntityThreadId, aidtSavedEntityContext } from "../../src/application/aidt-stages/entity-thread";
-import type { AidtStageRepository, StageActor, StageTransaction } from "../../src/application/aidt-stages/ports";
+import type { AidtPrototypeVersionFacts, AidtStageRepository, StageActor, StageTransaction } from "../../src/application/aidt-stages/ports";
 import type { IdentityRepository } from "../../src/application/identity/ports";
 import { guard } from "../../src/application/security/permission-filter";
 import { toOrgId } from "../../src/domain/org-id";
@@ -26,6 +30,7 @@ function fixture(){
   const timers = new Map<string, AidtTimer>();
   const entityThreads = new Map<string, string>();
   const intakeTurns = new Map<string, { body: string; stageRevision?: number }[]>();
+  const designs = new Map<string, { projectId: string; ownerId: string; versions: Map<string, AidtPrototypeVersionFacts> }>();
   const records:Array<{stage:SharedStageValue;requestKey:string;operationId:string;actor:string}>=[];
   const members=new Map([["student-a","owner"],["student-b","collaborator"]]);
   let state={status:"active",orgStatus:"active",aidt:true};let fail=false;let queue=Promise.resolve();
@@ -63,6 +68,14 @@ function fixture(){
       },
       intakeTurns: (threadId, _stageId, _entityId, revision) => guard(ref, (intakeTurns.get(threadId) ?? [])
         .filter(turn => revision === undefined || turn.stageRevision === revision)),
+      projectResources: async () => guard(ref, [...designs].flatMap(([id, design]) => design.projectId === who.projectId
+        ? [{ kind: "design" as const, id, title: id, ownerUserId: design.ownerId, status: null,
+          updatedAt: "2026-11-29T09:00:00.000Z", linkedAt: "2026-11-29T09:00:00.000Z" }] : [])),
+      linkedPrototypeDesign: async id => {
+        const design = designs.get(id);
+        return guard(ref, design?.projectId === who.projectId ? { ownerId: design.ownerId } : null);
+      },
+      prototypeVersion: async (id, versionId) => guard(ref, designs.get(id)?.versions.get(versionId) ?? null),
       current:async stageId=>guard(ref,own().filter(r=>r.stage.stageId===stageId).at(-1)?.stage??null),
       revision:async(stageId,revision)=>guard(ref,own().find(r=>r.stage.stageId===stageId&&r.stage.revision===revision)?.stage??null),
       history:async(stageId,before,limit)=>guard(ref,own().filter(r=>r.stage.stageId===stageId&&(!before||r.stage.revision<before)).map(r=>r.stage).reverse().slice(0,limit)),
@@ -72,7 +85,103 @@ function fixture(){
       append:async(value,requestKey)=>{const stage={projectId:who.projectId,stageId:value.stageId,revision:value.expectedRevision+1,content:structuredClone(value.content),sourceStageRevisions:value.sourceStageRevisions,updatedBy:who.userId,updatedAt:new Date().toISOString()};records.push({stage,requestKey,actor:who.userId,operationId:value.operationId});return guard(ref,stage);},
     });}finally{release();}
   }};
-  return {service:new AidtStagesService(repo,()=>true),repo,records,members,entityThreads,intakeTurns,setState:(v:Partial<typeof state>)=>{state={...state,...v};},fail:()=>{fail=true;}};
+  return {service:new AidtStagesService(repo,()=>true),repo,records,members,entityThreads,intakeTurns,designs,setState:(v:Partial<typeof state>)=>{state={...state,...v};},fail:()=>{fail=true;}};
+}
+
+async function verifyGuidedPrototype({ service, designs, intakeTurns }: ReturnType<typeof fixture>, source: SharedStageValue, roundId: string, ideaId: string) {
+  type AidtPrototypeVersionReference = NonNullable<Parameters<typeof updateAidtPrototypeReference>[1]>;
+  const designId = "design-guided";
+  const peer = { ...actor, userId: "student-b" };
+  const reference: AidtPrototypeVersionReference = { designId, versionId: "version-real", designName: "分拣原型", seq: 1,
+    source: "user", summary: "已保存原型", createdAt: "2026-11-29T09:00:00.000Z", frameCount: 2, generatedFrameCount: 1 };
+  const versions = new Map([[reference.versionId, reference]]);
+  const initial = input(5);
+  initial.sourceStageRevisions = [{ stageId: 4, revision: source.revision }];
+  initial.content = StageContent.parse({ ...initial.content, draft: updateAidtPrototypeEntityDraft(initial.content.draft, designId,
+    draft => pinAidtPrototypeInputs(draft, source, [ideaId], roundId)) });
+  await expect(service.save(actor, initial)).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_NOT_FOUND" });
+  designs.set(designId, { projectId: "project-b", ownerId: actor.userId, versions });
+  await expect(service.save(actor, initial)).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_NOT_FOUND" });
+  designs.set(designId, { projectId: actor.projectId, ownerId: actor.userId, versions });
+  const guide = (command?: AidtGuideCommand) => service.guide(peer, 5, designId, command);
+  const proposal = { action: "propose", fieldId: "purpose", value: "给分拣员对照交接流程", expectedRevision: 0, operationId: randomUUID() } as const;
+  expect((await guide()).currentField?.id).toBe("purpose");
+  await expect(guide(proposal)).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_NOT_FOUND" });
+  let { stage } = await service.save(actor, initial);
+  const persist = (draft: AidtUiStageDraft, who = actor) => service.saveWorkshopStage(who, {
+    ...initial, operationId: randomUUID(), expectedRevision: stage.revision, content: StageContent.parse({ schemaVersion: 1, draft }),
+  });
+  const cursor = () => service.intake(peer, { stageId: 5, entityId: designId });
+  const values = {
+    verificationQuestion: "分拣员能独立完成交接吗？", beforeTestBelief: "工位路线可能不够清楚。",
+    verificationBasis: "暂无观察记录。", verificationLimits: "只验证操作理解。", type: "交接界面原型",
+    situation: "果品发货前", task: "选择一批果品并标记交接完成",
+  } satisfies Record<(typeof AIDT_PROTOTYPE_INTAKE_FIELDS)[number], string>;
+  const line = (field: keyof typeof values) => `${AIDT_PROTOTYPE_DISCUSSION_FIELDS[field]}：${values[field]}`;
+  const turns = [
+    { body: line("task"), stageRevision: stage.revision - 1 },
+    { body: line("beforeTestBelief"), stageRevision: stage.revision },
+    { body: AIDT_CANDIDATE_ACTIONS.prototype + "\n" + line("verificationQuestion"), stageRevision: stage.revision },
+  ];
+  intakeTurns.set(aidtEntityThreadId(actor, 5, designId, "stage"), turns);
+  expect((await cursor()).nextField?.id).toBe("verificationQuestion");
+  turns.push({ body: [line("verificationQuestion"), line("beforeTestBelief")].join("\n"), stageRevision: stage.revision });
+  expect((await cursor()).nextField?.id).toBe("beforeTestBelief");
+  ({ stage } = await persist(updateAidtPrototypeEntityDraft(stage.content.draft, designId, draft => ({
+    ...draft, fields: { ...draft.fields, verificationQuestion: values.verificationQuestion },
+  })), peer));
+  expect((await cursor()).nextField?.id).toBe("beforeTestBelief");
+  for (const id of AIDT_PROTOTYPE_INTAKE_FIELDS.slice(1)) {
+    expect((await cursor()).nextField?.id).toBe(id);
+    turns.push({ body: line(id), stageRevision: stage.revision });
+  }
+  expect(await cursor()).toMatchObject({ phase: "reviewing", nextField: null });
+  expect((await service.list(actor)).items[5]?.unlocked).toBe(false);
+  const lineage = JSON.stringify({ schemaVersion: 1, projectId: actor.projectId, stage4Revision: source.revision, brainstormId: roundId,
+    ideas: [{ ideaId, references: [{ stageId: 4, revision: source.revision, entityId: roundId, role: "brainstorm" }], missing: [] }] });
+  ({ stage } = await persist(updateAidtPrototypeEntityDraft(stage.content.draft, designId, draft => editAidtPrototypeText(
+    { ...draft, fields: { ...draft.fields, ...values, prototypeTextLineage: lineage } }, "分拣员选择果品批次并逐一确认交接。", "text-v1",
+  ))));
+  ({ stage } = await persist(updateAidtPrototypeEntityDraft(stage.content.draft, designId, draft => confirmAidtVerificationQuestion(
+    confirmAidtPrototypeText(draft, actor.projectId, designId, stage.revision)!,
+  )!)));
+  const withVersion = (selected: AidtPrototypeVersionReference) => updateAidtPrototypeEntityDraft(stage.content.draft, designId, draft =>
+    bindAidtPrototypeTextOutput(updateAidtPrototypeReference(draft, selected), actor.projectId, designId, selected.versionId,
+      readAidtPrototypeTextConfirmation(draft)!, { boundBy: actor.userId, boundAt: reference.createdAt, kind: "image",
+        bindingMethod: "application-image-save", textSha256: "a".repeat(64), lineageSha256: "b".repeat(64) }));
+  for (const invalid of [{ ...reference, versionId: "nonexistent" }, { ...reference, generatedFrameCount: 2 }, { ...reference, frameCount: 3 }]) {
+    await expect(persist(withVersion(invalid))).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_INVALID" });
+  }
+  await expect(persist(withVersion(reference), peer)).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_NOT_FOUND" });
+  ({ stage } = await persist(withVersion(reference)));
+  expect((await cursor()).phase).toBe("reviewing");
+  const confirmed = confirmAidtPrototypeEntityHandoff(stage.content.draft, designId);
+  expect(confirmed).not.toBe(stage.content.draft);
+  await expect(persist(confirmed, peer)).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_NOT_FOUND" });
+  versions.clear();
+  await expect(persist(confirmed)).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_INVALID" });
+  versions.set(reference.versionId, reference);
+  ({ stage } = await persist(confirmed));
+  expect(await cursor()).toMatchObject({ phase: "confirmed", nextField: null });
+  expect((await service.list(actor)).items[5]?.unlocked).toBe(true);
+  expect(readAidtPrototypeEntityDraft((await service.getRevision(peer, 5, 1)).stage!.content.draft, designId)?.fields.verificationQuestion).toBeUndefined();
+  ({ stage } = await persist(updateAidtPrototypeEntityDraft(stage.content.draft, designId, draft => ({
+    ...draft, fields: { ...draft.fields, prototypeDiscussionProposal: JSON.stringify({ task: "对比两项纸面任务" }) },
+  })), peer));
+  expect(await cursor()).toMatchObject({ phase: "confirmed", revision: stage.revision });
+  const pending = await guide(proposal);
+  expect(pending).toMatchObject({ phase: "reviewing", proposal: { fieldId: "purpose", value: proposal.value } });
+  const confirm = { action: "confirm", fieldId: proposal.fieldId, expectedRevision: pending.revision, operationId: randomUUID() } as const;
+  designs.set(designId, { projectId: "project-b", ownerId: actor.userId, versions });
+  await expect(guide(confirm)).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_NOT_FOUND" });
+  expect((await service.get(peer, 5)).stage?.revision).toBe(stage.revision);
+  designs.set(designId, { projectId: actor.projectId, ownerId: actor.userId, versions });
+  expect(await guide(confirm)).toMatchObject({ phase: "collecting", confirmed: { purpose: proposal.value } });
+  const afterGuide = (await service.get(peer, 5)).stage!;
+  expect(readAidtPrototypeEntityDraft(afterGuide.content.draft, designId)?.fields).toMatchObject({
+    situation: proposal.value, aidtPrototypeConfirmedHandoff: "", prototypeTextConfirmation: "",
+  });
+  expect((await service.list(peer)).items[5]?.unlocked).toBe(false);
 }
 describe("AIDT shared stage transaction behavior (in-memory ports, not PG evidence)",()=>{
   it("interprets unlabelled speech, restores questions and corrections, and replays without calling the provider again", async () => {
@@ -609,7 +718,8 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
   });
 
   it.each([true, false])("advances guided brainstorming one action at a time and starts a new HMW round (old output confirmed: %s)", async (oldOutputConfirmed) => {
-    const { service, repo, intakeTurns } = fixture();
+    const test = fixture();
+    const { service, repo, intakeTurns } = test;
     const id = "brainstorm-guided";
     const key = "ideaBrainstorm:" + id;
     const source = { id: "hmw-1", revision: 1, text: "我们如何帮助果农按时发货？" };
@@ -729,6 +839,7 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
     const oldOutput = stage.content.draft.fields;
     expect(Boolean(oldOutput[completionKey])).toBe(oldOutputConfirmed);
     expect((await service.list(actor)).items[4]?.unlocked).toBe(oldOutputConfirmed);
+    if (oldOutputConfirmed) await verifyGuidedPrototype(test, stage, id, variant.id);
 
     const revisedSource = { id: "hmw-2", revision: 2, text: "我们如何帮助果农约定新的发货时段？" };
     const revisedDefinition = input(3, 1);

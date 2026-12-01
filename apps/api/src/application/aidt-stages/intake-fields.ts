@@ -1,3 +1,4 @@
+import { AIDT_PROTOTYPE_DISCUSSION_FIELDS } from "@repo/contracts/aidt-workshop/aidt-prototype-handoff";
 import { isAidtProblemControlText, type AidtIntakeFieldId } from "@repo/contracts/aidt-stages";
 
 export const fieldLabels = {
@@ -20,6 +21,13 @@ export const fieldLabels = {
   hmwText: ["HMW 问题", "HMW问题", "HMW"],
   sketchIdea: ["速写点子", "速写想法"],
   scamperIdea: ["改造点子", "SCAMPER 变体"],
+  verificationQuestion: [AIDT_PROTOTYPE_DISCUSSION_FIELDS.verificationQuestion],
+  beforeTestBelief: [AIDT_PROTOTYPE_DISCUSSION_FIELDS.beforeTestBelief],
+  verificationBasis: [AIDT_PROTOTYPE_DISCUSSION_FIELDS.verificationBasis],
+  verificationLimits: [AIDT_PROTOTYPE_DISCUSSION_FIELDS.verificationLimits],
+  type: [AIDT_PROTOTYPE_DISCUSSION_FIELDS.type],
+  situation: [AIDT_PROTOTYPE_DISCUSSION_FIELDS.situation],
+  task: [AIDT_PROTOTYPE_DISCUSSION_FIELDS.task],
 } satisfies Record<AidtIntakeFieldId, [string, ...string[]]>;
 
 export const problemFields = ["people", "scene", "initial", "whyWorthStudying", "sourceDetails"] as const;

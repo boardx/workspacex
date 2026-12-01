@@ -68,8 +68,8 @@ it("requires the actual three distinct reviewed sheets, student classification a
   expect(await aidtStageHasConfirmation(stage(4, { ...draft, fields: { ...draft.fields, ideaSheetIds: '["menu","menu","samples"]' } }))).toBe(false);
   expect(await aidtStageHasConfirmation({ ...stage(4, draft), projectId: "other" })).toBe(false);
 });
-function prototypeCandidate(id: string) {
-  return readyFormalPrototypeFixture({ projectId, designId: id, sourceRevision: 2,
+function prototypeCandidate(id: string, sourceRevision = 2) {
+  return readyFormalPrototypeFixture({ projectId, designId: id, sourceRevision,
     fields: { verificationQuestion: "能否理解差别？", beforeTestBelief: "也许可以", verificationBasis: "尚无行为证据", verificationLimits: "静态理解不代表购买", type: "静态图", situation: "午休", task: "比较两款" },
     reference: { designId: id, versionId: "v1", designName: id, createdAt: "2026-11-21T00:00:00Z", seq: 1, summary: "并排对比", frameCount: 2, generatedFrameCount: 2, source: "model" } }).draft;
 }
@@ -105,6 +105,23 @@ it("supports a unique older confirmed prototype but never invents a current choi
   expect(readAidtConfirmedPrototypeHandoff(both)).toBeNull();
   const historicallySelected = StageDraft.parse({ ...both, fields: { ...both.fields, prototypeHandoffEntity: "B" } });
   expect(await aidtStageHasConfirmation(stage(5, historicallySelected))).toBe(true);
+});
+
+it("keeps testing locked if a new prototype confirmation carries an active sibling from a previous idea revision", async () => {
+  const empty = emptyAidtUiDrafts();
+  const ideas = { ...stage(4, empty[4]!), revision: 3 };
+  const earlier = confirmAidtPrototypeHandoff(prototypeCandidate("A"))!;
+  const siblings = storeFormalPrototypeFixture(empty[5]!, "A", earlier);
+  const current = storeFormalPrototypeFixture(siblings, "B", prototypeCandidate("B", ideas.revision));
+  const handoff = confirmAidtPrototypeEntityHandoff(current, "B");
+  const saved = { ...stage(5, handoff), sourceStageRevisions: [{ stageId: 4, revision: ideas.revision }] };
+
+  expect(readAidtConfirmedPrototypeHandoff(handoff)?.id).toBe("B");
+  expect(await aidtStageHasConfirmation(saved, { 4: ideas, 5: saved })).toBe(false);
+
+  const retired = updateAidtPrototypeEntityDraft(handoff, "A", old => ({ ...old, fields: { ...old.fields, prototypeArchived: "true" } }));
+  const accepted = { ...saved, content: { ...saved.content, draft: StageDraft.parse(retired) } };
+  expect(await aidtStageHasConfirmation(accepted, { 4: ideas, 5: accepted })).toBe(true);
 });
 
 it("does not treat a named test with plain reflection text as a confirmed learning round", async () => {

@@ -15,7 +15,7 @@ import { AIDT_BRAINSTORM_PREFIX, AIDT_BRAINSTORM_SELECTION_FIELD, AIDT_CRAZY_EIG
   aidtBrainstormRoundCompletionKey, aidtBrainstormRoundSelectionKey, readAidtBrainstorm,
   readAidtBrainstormRoundCompletion, readAidtBrainstormSelection, readAidtBrainstorms } from "@repo/contracts/aidt-brainstorm";
 import { randomUUID } from "node:crypto";
-import { operations, SaveInput, isStageRequestTooLarge, isAidtConfirmedHmwSource, readIdeaHmwSource, type SaveStageInput, type SharedStageValue } from "@repo/contracts/aidt-stages";
+import { AidtEntityId, operations, SaveInput, isStageRequestTooLarge, isAidtConfirmedHmwSource, readIdeaHmwSource, type SaveStageInput, type SharedStageValue } from "@repo/contracts/aidt-stages";
 import { authorize } from "../identity/authorize";
 import { discloseDecided, isDisclosed, type Guarded } from "../security/permission-filter";
 import { AidtStageError } from "../../domain/aidt-stages/errors";
@@ -26,7 +26,20 @@ import { readAidtDefinitionEvidenceRevision } from "@repo/contracts/aidt-worksho
 import { confirmAidtBrainstormCompletion, readAidtBrainstormSelectionForSession, readAidtConfirmedBrainstormRounds, validateAidtGuidedBrainstormTransition } from "@repo/contracts/aidt-workshop/aidt-brainstorm";
 import { AIDT_IDEA_CLASSIFICATION_FIELDS } from "@repo/contracts/aidt-workshop/aidt-idea-classification";
 import { readAidtIdeaDirectory, readAidtIdeaHandoff } from "@repo/contracts/aidt-workshop/aidt-idea-handoff";
+import { readAidtPrototypeEntityDraft } from "@repo/contracts/aidt-workshop/aidt-prototype-handoff";
+import { changedPrototypeEntities, requireCurrentPrototypeSource, requirePrototypeVersion } from "./prototype";
 function unwrap<T>(value:Guarded<T>,decision:PermissionDecision):T { const out=discloseDecided(value,decision); if(!isDisclosed(out)) throw new AidtStageError("AIDT_STAGE_NOT_FOUND"); return out.payload; }
+async function linkedPrototypeOwner(tx: StageTransaction, decision: PermissionDecision, designId: string) {
+  if (!tx.linkedPrototypeDesign) throw new AidtStageError("AIDT_STAGE_UNAVAILABLE");
+  const design = unwrap(await tx.linkedPrototypeDesign(designId), decision);
+  if (!design) throw new AidtStageError("AIDT_STAGE_NOT_FOUND");
+  return design.ownerId;
+}
+async function getPrototypeDefinition(tx: StageTransaction, decision: PermissionDecision, current: SharedStageValue | undefined, revision: number) {
+  if (current?.revision === revision) return current;
+  if (!tx.revision) throw new AidtStageError("AIDT_STAGE_UNAVAILABLE");
+  return unwrap(await tx.revision(3, revision), decision);
+}
 async function visibleStage(tx: StageTransaction, decision: PermissionDecision, row: SharedStageValue, latest: SharedStageValue | null) {
   const visible = await discloseGuideStage(tx, row, latest);
   const { reports, summaryReport } = row.content;
@@ -149,10 +162,26 @@ export class AidtStagesService {
     const parsed = raw === undefined ? undefined : AidtGuideCommand.safeParse(raw);
     if (parsed && !parsed.success) throw new AidtStageError("AIDT_STAGE_INVALID");
     const command = parsed?.data;
+    const accessGuide = (dialogue?: Parameters<typeof useAidtGuide>[6]) => this.access(actor, command !== undefined, async (tx, decision) => {
+      // Guide approval writes preparation fields independently of the native artifact save.
+      // Give that write the same live idea and linked Design checks inside the project transaction.
+      if (stageId === 5 && entityId !== undefined && command) {
+        if (!AidtEntityId.safeParse(entityId).success) throw new AidtStageError("AIDT_STAGE_INVALID");
+        const stage = unwrap(await tx.current(5), decision);
+        const draft = stage && readAidtPrototypeEntityDraft(stage.content.draft, entityId);
+        if (!draft || draft.fields.prototypeArchived === "true") throw new AidtStageError("AIDT_STAGE_NOT_FOUND");
+        await linkedPrototypeOwner(tx, decision, entityId);
+        const ideas = unwrap(await tx.current(4), decision);
+        if (!ideas || !stage?.sourceStageRevisions.some(ref => ref.stageId === 4 && ref.revision === ideas.revision)) {
+          throw new AidtStageError("AIDT_STAGE_SOURCE_STALE");
+        }
+        await requireCurrentPrototypeSource(draft, ideas, revision => getPrototypeDefinition(tx, decision, undefined, revision));
+      }
+      return useAidtGuide(tx, row => unwrap(row, decision), actor, stageId, entityId, command, dialogue);
+    });
     if (command?.action === "message") {
       let snapshot: { context: GuideDialogueContext; version: string } | undefined;
-      const current = await this.access(actor, true, (tx, decision) => useAidtGuide(tx, row => unwrap(row, decision),
-        actor, stageId, entityId, command, { prepare(context, version) { snapshot = { context, version }; } }));
+      const current = await accessGuide({ prepare(context, version) { snapshot = { context, version }; } });
       if (!snapshot) return current; // Already committed operation; replay without another model call.
       if (!this.interpret) throw new AidtStageError("AIDT_STAGE_UNAVAILABLE");
       const { context, version } = snapshot;
@@ -160,11 +189,9 @@ export class AidtStagesService {
         rethrowCreditConsumption(error);
         throw new AidtStageError("AIDT_STAGE_UNAVAILABLE");
       });
-      return this.access(actor, true, (tx, decision) => useAidtGuide(tx, row => unwrap(row, decision),
-        actor, stageId, entityId, command, { version, result }));
+      return accessGuide({ version, result });
     }
-    return this.access(actor, raw !== undefined, (tx, decision) =>
-      useAidtGuide(tx, row => unwrap(row, decision), actor, stageId, entityId, parsed?.data));
+    return accessGuide();
   }
   intake(actor: StageActor, raw: { stageId: number; entityId: string }) {
     const input = operations.intake.in.safeParse({ ...raw, projectId: actor.projectId });
@@ -172,7 +199,7 @@ export class AidtStagesService {
     const { stageId, entityId } = input.data;
     return this.access(actor, false, async (tx, decision) => {
       const stage = unwrap(await tx.current(stageId), decision);
-      if (!stage || !aidtSavedEntityTitle(stage, entityId, "stage")) throw new AidtStageError("AIDT_STAGE_NOT_FOUND");
+      if (!stage || (stageId !== 5 && !aidtSavedEntityTitle(stage, entityId, "stage"))) throw new AidtStageError("AIDT_STAGE_NOT_FOUND");
       const sources: Record<number, SharedStageValue> = {};
       for (let id = 1; id < stageId; id++) {
         const previous = unwrap(await tx.current(id), decision);
@@ -198,9 +225,17 @@ export class AidtStagesService {
           throw new AidtStageError("AIDT_STAGE_SOURCE_STALE");
         }
       }
+      if (stageId === 5) {
+        const draft = readAidtPrototypeEntityDraft(stage.content.draft, entityId);
+        if (!draft || draft.fields.prototypeArchived === "true") throw new AidtStageError("AIDT_STAGE_NOT_FOUND");
+        await linkedPrototypeOwner(tx, decision, entityId);
+        if (!stage.sourceStageRevisions.some(ref => ref.stageId === 4)
+          || stage.sourceStageRevisions.some(ref => ref.revision !== sources[ref.stageId]?.revision)) throw new AidtStageError("AIDT_STAGE_SOURCE_STALE");
+        await requireCurrentPrototypeSource(draft, sources[4], revision => getPrototypeDefinition(tx, decision, sources[3], revision));
+      }
       if (!tx.intakeTurns) throw new AidtStageError("AIDT_STAGE_UNAVAILABLE");
       const threadId = aidtEntityThreadId(actor, stageId, entityId, "stage");
-      const turns = unwrap(tx.intakeTurns(threadId, stageId, entityId, stageId === 4 ? stage.revision : undefined), decision);
+      const turns = unwrap(tx.intakeTurns(threadId, stageId, entityId, stageId >= 4 ? stage.revision : undefined), decision);
       return readAidtStageIntake(await visibleStage(tx,decision,stage,stage), entityId, turns,
         sources[2] && await visibleStage(tx,decision,sources[2],sources[2]));
     });
@@ -254,6 +289,11 @@ export class AidtStagesService {
       if (title === null) throw new AidtStageError("AIDT_STAGE_NOT_FOUND");
       const threadId = aidtEntityThreadId(actor, stageId, entityId, purpose);
       return unwrap(await tx.ensureEntityThread(threadId, title, stageId === 2 && purpose === "stage"), decision);
+    });
+  }
+  assertPrototypeDesignLinked(actor: StageActor, designId: string) {
+    return this.access(actor, false, async (tx, decision) => {
+      await linkedPrototypeOwner(tx, decision, designId);
     });
   }
   get(actor:StageActor,stageId:number) { const input=operations.get.in.safeParse({projectId:actor.projectId,stageId}); if(!input.success) throw new AidtStageError("AIDT_STAGE_INVALID"); return this.access(actor,false,async(tx,d)=>{const row=unwrap(await tx.current(stageId),d);return {stage:row && await visibleStage(tx,d,row,row)};}); }
@@ -328,6 +368,8 @@ export class AidtStagesService {
       report && stageRequestKey(report) !== stageRequestKey(previousReport(current)),
     );
     let guided: ReturnType<typeof guidedChanges> | undefined;
+    let prototypes: ReturnType<typeof changedPrototypeEntities> = [];
+    const stages: Record<number, SharedStageValue> = {};
     let hasRedactedDraft = false;
     return this.access(actor,true,(tx,d)=>runAidtStageSave({
       readReceipt: async () => {
@@ -351,11 +393,11 @@ export class AidtStagesService {
       },
       validatePrerequisites: async current => {
         guided = input.stageId === 4 ? guidedChanges(input, current) : undefined;
-        if (guided?.metadataOnly || (!ordered && !guided?.activity.length)) return;
+        if (input.stageId === 5) prototypes = changedPrototypeEntities(input.content.draft, current?.content.draft);
+        if (guided?.metadataOnly || (!ordered && !guided?.activity.length && !prototypes.length)) return;
         const candidateReport = report && writesReport(current) ? report : undefined;
         const target = candidateReport ? 7 : input.stageId;
         if (target === 1) return;
-        const stages: Record<number, SharedStageValue> = {};
         for (let id = 1; id < target; id++) {
           const stage = id === input.stageId ? current : unwrap(await tx.current(id), d);
           if (stage) stages[id] = stage;
@@ -388,6 +430,16 @@ export class AidtStagesService {
         for(const source of input.sourceStageRevisions) if(!await tx.hasRevision(source.stageId,source.revision)) throw new AidtStageError("AIDT_STAGE_INVALID");
       },
       validateContent: async current => {
+        for (const { id, draft, confirms, selectsVersion } of prototypes) {
+          const owner = await linkedPrototypeOwner(tx, d, id);
+          await requireCurrentPrototypeSource(draft, stages[4], revision => getPrototypeDefinition(tx, d, stages[3], revision));
+          if (confirms || selectsVersion) {
+            if (owner !== actor.userId) throw new AidtStageError("AIDT_STAGE_NOT_FOUND");
+            if (!tx.prototypeVersion) throw new AidtStageError("AIDT_STAGE_UNAVAILABLE");
+            const readVersion = tx.prototypeVersion;
+            await requirePrototypeVersion(draft, actor.projectId, id, confirms, async versionId => unwrap(await readVersion(id, versionId), d));
+          }
+        }
         if (input.stageId === 4) {
           const { fields, ideas } = input.content.draft;
           const definitions = new Map<number, SharedStageValue>();

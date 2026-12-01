@@ -7,6 +7,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { AIDT_BRAINSTORM_METHODS } from "@repo/contracts/aidt-brainstorm";
+import { AIDT_PROTOTYPE_INTAKE_FIELDS } from "@repo/contracts/aidt-stages";
 import { AidtConfirmAction } from "./aidt-confirm-action";
 import { Button } from "@/components/ui/button";
 import { useOptionalSession } from "@/components/session/session-provider";
@@ -96,8 +97,20 @@ function AidtPrototypeIdeaChooser({ source, readOnly, onAdopt }: { source: AidtS
 }
 
 export function AidtPrototypeInputs({ workflow, projectId, draft, update, readOnly, ideaRevision }: Props) {
-  const { selection, sessionToken, revision, latest, historical, ideas, adoptionSource, retry } = useAidtPrototypeIdeas({ workflow, projectId, draft, ideaRevision });
-  return <section className="space-y-2 rounded-lg border border-border p-3 text-12" data-testid="aidt-prototype-ideas">
+  const sources = useAidtPrototypeIdeas({ workflow, projectId, draft, ideaRevision });
+  return <PrototypeIdeaSources sources={sources} projectId={projectId} adopt={readOnly ? undefined
+    : (stage, ids, roundId) => update(previous => pinAidtPrototypeInputs(previous, stage, ids, roundId))} />;
+}
+
+function PrototypeIdeaSources({ sources, projectId, adopt, adoptionBusy = false, surface }: {
+  sources: ReturnType<typeof useAidtPrototypeIdeas>;
+  projectId: string;
+  adopt?: (stage: AidtSharedStage, ids: string[], roundId: string) => void;
+  adoptionBusy?: boolean;
+  surface?: "chat";
+}) {
+  const { selection, sessionToken, revision, latest, historical, ideas, adoptionSource, retry } = sources;
+  return <section className="space-y-2 rounded-lg border border-border p-3 text-12" data-testid={surface === "chat" ? "aidt-prototype-chat-ideas" : "aidt-prototype-ideas"}>
     <h4 className="text-14 font-semibold">本轮入选点子</h4>
     {revision ? <p>{selection ? "固定引用" : "待核对"}第 4 步 V{revision}{latest && latest.revision !== revision ? ` · 已有 V${latest.revision}` : ""}</p> : <p>核对第 4 步已确认的点子，将它们组合为本轮原型。</p>}
     {selection?.brainstormId && <p><Link className="text-primary underline" href={`/aidt/${encodeURIComponent(projectId)}?${new URLSearchParams({ step: "4", entity: selection.brainstormId, entityRevision: String(selection.revision) })}`}>查看已确认来源列表</Link></p>}
@@ -105,8 +118,7 @@ export function AidtPrototypeInputs({ workflow, projectId, draft, update, readOn
       <p role="status">{historical || revision === latest?.revision || !sessionToken ? "无法核对固定的点子版本。" : "正在读取固定的点子版本…"}</p>
       {historical && <Button type="button" variant="outline" size="sm" onClick={retry}>重新读取点子</Button>}
     </> : <Link className="text-primary underline" href={aidtHref(projectId, 4, { tool: "outcome" })}>返回第 4 步确认点子</Link>}
-    {!readOnly && adoptionSource && <AidtPrototypeIdeaChooser key={adoptionSource.revision} source={adoptionSource} readOnly={readOnly}
-      onAdopt={(stage, ids, roundId) => update(previous => pinAidtPrototypeInputs(previous, stage, ids, roundId))} />}
+    {adopt && adoptionSource && <AidtPrototypeIdeaChooser key={adoptionSource.revision} source={adoptionSource} readOnly={adoptionBusy} onAdopt={adopt} />}
   </section>;
 }
 
@@ -188,14 +200,17 @@ function PrototypeArtifact({ draft, designId, projectId, ideaRevision, workflow,
   const reference = readAidtPrototypeReference(draft);
   const confirmed = isAidtPrototypeHandoffConfirmed(draft);
   const proposal = readAidtSavedPrototypeDiscussion(draft);
-  const canOpen = !readOnly && isAidtPrototypeTextConfirmed(draft) && !aidtPrototypePreparationError(draft) && !!readAidtPrototypeInputSelection(draft)?.brainstormId && workflow.matchesServer;
+  const selection = readAidtPrototypeInputSelection(draft);
+  const canOpen = !readOnly && isAidtPrototypeTextConfirmed(draft) && !aidtPrototypePreparationError(draft) && Boolean(selection?.brainstormId
+    && selection.revision === workflow.ideas?.revision) && workflow.matchesServer;
   const textOutput = readAidtPrototypeTextOutputBinding(draft);
   const saved = workflow.savedPrototype;
   const savedEntity = saved && readAidtPrototypeEntityDraft(saved.content.draft, designId);
   const formal = Boolean(saved?.projectId === projectId && workflow.matchesServer && confirmed && savedEntity
     && isAidtPrototypeHandoffConfirmed(savedEntity));
   const materials = readAidtGuideMaterials(saved, 5, designId);
-  const storyboard = isAidtStoryboardType(materials.prototypeType) ? materials.storyboard : undefined;
+  const storyboard = isAidtStoryboardType(materials.prototypeType) && (draft.fields.type ?? materials.prototypeType) === materials.prototypeType
+    ? materials.storyboard : undefined;
   const mainImage = reference && <AidtPrototypeImagePreview board={formal} storyboard={storyboard} projectId={projectId} reference={reference} binding={textOutput?.versionId === reference.versionId ? textOutput : null} />;
   return <section data-testid="aidt-prototype-entity-output" aria-label="当前原型产物" className="space-y-4">
     <PrototypeQuestionPrint draft={draft} designId={designId} projectId={projectId} />
@@ -228,31 +243,77 @@ function PrototypeArtifact({ draft, designId, projectId, ideaRevision, workflow,
 
 type PrototypeTurn = { id: string; role: string; content?: unknown };
 
+function prototypeTurnFingerprint(content: unknown) {
+  const text = typeof content === "string" ? content.trim() : "";
+  let hash = 2166136261;
+  for (let i = 0; i < text.length; i += 1) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
+  return `${text.length}:${hash >>> 0}`;
+}
+
+function withPrototypeDiscussion(draft: AidtUiStageDraft, proposal: NonNullable<ReturnType<typeof readAidtSavedPrototypeDiscussion>>, changes: Record<string, string> = {}) {
+  const fields = { ...draft.fields, ...changes };
+  const pending = Object.fromEntries(Object.entries(proposal).filter(([key, value]) =>
+    !Object.prototype.hasOwnProperty.call(changes, key) && fields[key] !== value));
+  if (Object.keys(pending).length) fields.prototypeDiscussionProposal = JSON.stringify(pending);
+  else delete fields.prototypeDiscussionProposal;
+  return { ...draft, fields };
+}
+
 /** Native inline Chat actions; the Inspector only projects the current artifact. */
-export function AidtPrototypeConversation({ messages, loading, running, requestSave, savePending, persistConfirmation, ...props }: AidtPrototypeEntityProps & {
+export function AidtPrototypeConversation({ messages, loading, running, requestSave, savePending, persistDraft, ...props }: AidtPrototypeEntityProps & {
   messages: readonly PrototypeTurn[];
   loading: boolean;
   running: boolean;
   requestSave: () => void;
-  persistConfirmation: (change: (draft: AidtUiStageDraft) => AidtUiStageDraft) => Promise<boolean>;
+  persistDraft: (change: (draft: AidtUiStageDraft) => AidtUiStageDraft, sourceRevision?: number) => Promise<boolean>;
   savePending?: boolean;
 }) {
   const { stageDraft, designId, workflow, projectId, readOnly, update } = props;
   const draft = readAidtPrototypeEntityDraft(stageDraft, designId) ?? { fields: {}, ideas: [], selectedIdeaId: "" };
-  const proposal = readAidtPrototypeDiscussionProposal(messages);
-  const serialized = proposal ? JSON.stringify(proposal) : "";
-  const storedProposal = draft.fields.prototypeDiscussionProposal ?? "";
+  const cursor = draft.fields.prototypeDiscussionReadThrough;
+  const incoming = React.useMemo(() => {
+    const [id, studentOrdinal, fingerprint] = cursor?.split("\n") ?? [];
+    let previous = cursor ? messages.findIndex(message => message.id === id) : -1;
+    if (cursor && previous < 0) {
+      // Chat hydration swaps a live user message ID for its persisted ID.
+      // Use the same counted user turn and its content fingerprint in that case.
+      let ordinal = 0;
+      previous = messages.findIndex(message => message.role === "user" && ++ordinal === Number(studentOrdinal)
+        && prototypeTurnFingerprint(message.content) === fingerprint);
+    }
+    if (cursor && previous < 0) return null;
+    const turns = messages.slice(previous + 1);
+    const student = turns.findLast(turn => turn.role === "user");
+    if (!student) return null;
+    const proposal = readAidtPrototypeDiscussionProposal(turns);
+    const studentCount = messages.filter(message => message.role === "user").length;
+    return proposal ? { proposal, cursor: [student.id, studentCount, prototypeTurnFingerprint(student.content)].join("\n") } : null;
+  }, [messages, cursor]);
   const archived = draft.fields.prototypeArchived === "true";
+  const sources = useAidtPrototypeIdeas({ workflow, projectId, draft, ideaRevision: props.ideaRevision });
+  const { selection, ideas, latest, adoptionRounds } = sources;
+  const staleSource = Boolean(selection && latest && latest.revision !== selection.revision);
   const [confirming, setConfirming] = React.useState(false);
   const [confirmationError, setConfirmationError] = React.useState(false);
+  const [adoptionError, setAdoptionError] = React.useState(false);
   const confirmInFlight = React.useRef(false);
+  async function adoptPrototypeSource(stage: AidtSharedStage, ids: string[], roundId: string) {
+    setAdoptionError(false);
+    const change = (previous: AidtUiStageDraft) => updateAidtPrototypeEntityDraft(previous, designId,
+      () => pinAidtPrototypeInputs(draft, stage, ids, roundId));
+    try {
+      if (!await persistDraft(change, stage.revision)) setAdoptionError(true);
+    } catch {
+      setAdoptionError(true);
+    }
+  }
   async function persistPrototype() {
-    if (confirmInFlight.current || !workflow.matchesServer) return;
+    if (confirmInFlight.current || staleSource || !workflow.matchesServer) return;
     confirmInFlight.current = true;
     setConfirming(true);
     setConfirmationError(false);
     try {
-      if (!await persistConfirmation(previous => confirmAidtPrototypeEntityHandoff(previous, designId))) setConfirmationError(true);
+      if (!await persistDraft(previous => confirmAidtPrototypeEntityHandoff(previous, designId))) setConfirmationError(true);
     } catch {
       setConfirmationError(true);
     } finally {
@@ -260,36 +321,34 @@ export function AidtPrototypeConversation({ messages, loading, running, requestS
       setConfirming(false);
     }
   }
-  const lastProjected = React.useRef<string | null>(null);
-  React.useEffect(() => {
-    if (readOnly || archived || loading || running || !serialized || lastProjected.current === serialized) return;
-    lastProjected.current = serialized;
-    if (serialized === storedProposal) return;
-    update(previous => updateAidtPrototypeEntityDraft(previous, designId, current => ({
-      ...current, fields: { ...current.fields, prototypeDiscussionProposal: serialized },
-    })));
-  }, [archived, designId, loading, readOnly, running, serialized, storedProposal, update]);
-
-  const { selection, ideas, adoptionSource: ideaSource } = useAidtPrototypeIdeas({ workflow, projectId, draft, ideaRevision: props.ideaRevision });
-  const pending = readAidtSavedPrototypeDiscussion(draft);
-  const confirmed = isAidtPrototypeHandoffConfirmed(draft);
-  const preparationError = aidtPrototypePreparationError(draft);
-  const ready = Boolean(selection && ideas.length === selection.ideaIds.length && !preparationError);
-  const textConfirmation = readAidtPrototypeTextConfirmation(draft);
   const search = useSearchParams();
   const currentParams = new URLSearchParams(search?.toString());
   const viewingHistory = currentParams.has("textRevision");
   currentParams.delete("textRevision");
+  React.useEffect(() => {
+    if (readOnly || archived || staleSource || viewingHistory || loading || running || !incoming) return;
+    update(previous => updateAidtPrototypeEntityDraft(previous, designId, current => {
+      if (current.fields.prototypeDiscussionReadThrough !== cursor) return current;
+      return withPrototypeDiscussion(current, { ...readAidtSavedPrototypeDiscussion(current), ...incoming.proposal },
+        { prototypeDiscussionReadThrough: incoming.cursor });
+    }));
+  }, [archived, cursor, designId, incoming, loading, readOnly, running, staleSource, update, viewingHistory]);
+
+  const pending = readAidtSavedPrototypeDiscussion(draft);
+  const confirmed = isAidtPrototypeHandoffConfirmed(draft);
+  const preparationError = aidtPrototypePreparationError(draft);
+  const hasCurrentSource = Boolean(selection?.brainstormId && !staleSource && ideas.length === selection.ideaIds.length);
+  const ready = hasCurrentSource && !preparationError;
+  const textConfirmation = readAidtPrototypeTextConfirmation(draft);
   const guidanceId = React.useId();
   const textId = guidanceId + "-text";
   const sourcesId = guidanceId + "-sources";
   const questionId = guidanceId + "-question";
   const versionId = guidanceId + "-version";
   const textReady = !!selection?.brainstormId && isAidtPrototypeTextConfirmed(draft) && !!textConfirmation;
-  const pendingMatches = pending && Object.entries(pending).every(([key, value]) => draft.fields[key] === value);
-  const pendingDraft = pending && { ...draft, fields: { ...draft.fields, ...pending } };
-  const canConfirmQuestion = Boolean(pendingDraft && pendingDraft.fields.beforeTestBelief?.trim()
-    && pendingDraft.fields.verificationBasis?.trim() && confirmAidtVerificationQuestion(pendingDraft));
+  const pendingDraft = pending ? { ...draft, fields: { ...draft.fields, ...pending } } : draft;
+  const canConfirmQuestion = hasCurrentSource && AIDT_PROTOTYPE_INTAKE_FIELDS.every(field => Boolean(pendingDraft.fields[field]?.trim()))
+    && Boolean(confirmAidtVerificationQuestion(pendingDraft)) && !isVerificationQuestionConfirmed(pendingDraft);
   const saveEntity = (change: (previous: AidtUiStageDraft) => AidtUiStageDraft) => {
     update(previous => updateAidtPrototypeEntityDraft(previous, designId, change));
     requestSave();
@@ -303,8 +362,12 @@ export function AidtPrototypeConversation({ messages, loading, running, requestS
     && savedText.fields.prototypeIdeaSource === draft.fields.prototypeIdeaSource;
   const blocker = viewingHistory
     ? { message: "你正在查看文字设计历史版本。请回到当前版本继续操作。", label: "编辑当前文字设计", target: textId }
-    : !selection?.brainstormId
-      ? ideaSource && readAidtPrototypeIdeaRounds(ideaSource).length
+    : staleSource
+      ? adoptionRounds.length
+        ? { message: "本原型引用的点子版本已更新。请采用第 4 步当前已确认的点子后继续。", label: "去采用当前点子", target: sourcesId }
+        : { message: "本原型引用的点子版本已更新。请先在第 4 步确认当前成果。", label: "返回第 4 步「创意发散」", target: null }
+      : !selection?.brainstormId
+      ? adoptionRounds.length
         ? { message: "本原型还未采用已确认的来源列表和点子。请选择点子并点击「采用所选列表点子」。", label: "去选择来源点子", target: sourcesId }
         : { message: "当前没有可用的已确认点子列表。请在第 4 步确认本轮头脑风暴成果。", label: "返回第 4 步「创意发散」", target: null }
       : !draft.fields.prototypeTextDesign?.trim()
@@ -324,19 +387,23 @@ export function AidtPrototypeConversation({ messages, loading, running, requestS
                     : null;
   if (archived || loading) return null;
   return <section aria-label="原型对话操作" className="space-y-3 rounded-container border border-border bg-card p-4 text-13">
+    <div id={sourcesId}><PrototypeIdeaSources sources={sources} projectId={projectId} adoptionBusy={savePending} surface="chat"
+      adopt={readOnly || running || viewingHistory ? undefined : (stage, ids, roundId) => void adoptPrototypeSource(stage, ids, roundId)} />
+      {adoptionError && <p role="alert">当前点子尚未采用，请重新核对第 4 步版本后重试。</p>}
+    </div>
     <div id={textId}><AidtPrototypeTextDesign projectId={projectId} designId={designId} stageDraft={stageDraft} savedStage={workflow.savedPrototype}
-      matchesServer={workflow.matchesServer} readOnly={readOnly} update={update} requestSave={requestSave} messages={messages} loading={loading} running={running} savePending={savePending} /></div>
+      matchesServer={workflow.matchesServer} readOnly={readOnly || staleSource} update={update} requestSave={requestSave} messages={messages} loading={loading} running={running} savePending={savePending} /></div>
     {!readOnly && !running && <>
-    {ideaSource && <div id={sourcesId}><AidtPrototypeIdeaChooser key={ideaSource.revision} source={ideaSource} readOnly={readOnly}
-      onAdopt={(stage, ids, roundId) => saveEntity(current => pinAidtPrototypeInputs(current, stage, ids, roundId))} /></div>}
-    {pending && (!pendingMatches || !isVerificationQuestionConfirmed(draft)) && <Button type="button" variant="primary" onClick={() => saveEntity(current => {
-      const next = { ...current, fields: { ...current.fields, ...pending } };
+    {!staleSource && !viewingHistory && ((pending && Object.entries(pending).some(([key, value]) => draft.fields[key] !== value)) || canConfirmQuestion) && <Button type="button" variant="primary" disabled={savePending} onClick={() => saveEntity(current => {
+      const next = withPrototypeDiscussion(current, {}, readAidtSavedPrototypeDiscussion(current) ?? {});
       return canConfirmQuestion ? confirmAidtVerificationQuestion(next) ?? next : next;
     })}>{canConfirmQuestion ? "确认验证问题" : "保存原型草稿"}</Button>}
-    {textReady && <details id={questionId} className="space-y-3">
+    {textReady && !staleSource && !viewingHistory && <details id={questionId} className="space-y-3">
       <summary className="cursor-pointer font-medium">验证问题与制作说明</summary>
-      <AidtVerificationQuestion draft={draft} readOnly={readOnly} onChange={next => {
-        update(previous => updateAidtPrototypeEntityDraft(previous, designId, () => next));
+      <AidtVerificationQuestion draft={draft} readOnly={readOnly} showConfirmation={isVerificationQuestionConfirmed(draft)} onChange={next => {
+        const changes = Object.fromEntries(Object.entries(next.fields).filter(([key, value]) => draft.fields[key] !== value));
+        update(previous => updateAidtPrototypeEntityDraft(previous, designId, current =>
+          withPrototypeDiscussion(current, readAidtSavedPrototypeDiscussion(current) ?? {}, changes)));
         if (isVerificationQuestionConfirmed(next)) requestSave();
       }} />
       <fieldset className="space-y-3">
@@ -344,25 +411,25 @@ export function AidtPrototypeConversation({ messages, loading, running, requestS
         {AIDT_OUTPUTS[5]!.fields.filter(field => !["idea", "hypothesis", "version"].includes(field.id)).map(field => <label key={field.id} className="block space-y-1">{field.label}
           <Textarea value={draft.fields[field.id] ?? ""} maxLength={600} placeholder={field.placeholder} onChange={event => {
             const value = event.target.value;
-            update(previous => updateAidtPrototypeEntityDraft(previous, designId, current => ({
-              ...current, fields: { ...current.fields, [field.id]: value },
-            })));
+            update(previous => updateAidtPrototypeEntityDraft(previous, designId, current =>
+              withPrototypeDiscussion(current, readAidtSavedPrototypeDiscussion(current) ?? {}, { [field.id]: value })));
           }} />
         </label>)}
         <Button size="sm" variant="outline" onClick={requestSave}>保存验证问题与制作说明</Button>
       </fieldset>
     </details>}
     <div id={versionId}>
-    {ready && textReady && workflow.matchesServer && <Button asChild variant="outline"><Link href={aidtPrototypeEntityHref(projectId, designId, "design", props.ideaRevision, props.returnContext)}>打开 Design 工作台</Link></Button>}
-    {ready && textReady && textConfirmation && workflow.matchesServer && <AidtPrototypeImage key={JSON.stringify(textConfirmation)} projectId={projectId} designId={designId} textConfirmation={textConfirmation} materials={readAidtGuideMaterials(workflow.savedPrototype, 5, designId)} questionConfirmation={draft.fields.verificationQuestionConfirmation}
+    {ready && textReady && !viewingHistory && workflow.matchesServer && <Button asChild variant="outline"><Link href={aidtPrototypeEntityHref(projectId, designId, "design", props.ideaRevision, props.returnContext)}>打开 Design 工作台</Link></Button>}
+    {ready && textReady && textConfirmation && !viewingHistory && workflow.matchesServer && <AidtPrototypeImage key={JSON.stringify(textConfirmation)} projectId={projectId} designId={designId} textConfirmation={textConfirmation}
+      materials={readAidtGuideMaterials(workflow.savedPrototype, 5, designId)} questionConfirmation={draft.fields.verificationQuestionConfirmation}
       onSaved={(reference, basis, metadata) => saveEntity(current => {
         const bound = bindAidtPrototypeTextOutput(current, projectId, designId, reference.versionId, basis, metadata);
         return bound === current ? current : updateAidtPrototypeReference(bound, reference);
       })} />}
-    {ready && <AidtPrototypeVersionPicker projectId={projectId} designEntityId={designId} readOnly={!textReady} value={readAidtPrototypeReference(draft)} selectionScope={draft.fields.prototypeTextConfirmation}
+    {ready && !viewingHistory && <AidtPrototypeVersionPicker projectId={projectId} designEntityId={designId} readOnly={!textReady} value={readAidtPrototypeReference(draft)} selectionScope={draft.fields.prototypeTextConfirmation}
       onChange={reference => { if (!reference || reference.designId === designId) saveEntity(current => updateAidtPrototypeReference(current, reference)); }} />}
-    <AidtPrototypeTextBinding projectId={projectId} designId={designId} draft={draft} matchesServer={workflow.matchesServer} readOnly={readOnly} onBind={saveEntity} /></div>
-    {(!confirmed || readAidtConfirmedPrototypeHandoff(stageDraft)?.id !== designId) && <section aria-label="原型确认进度" className="space-y-2 rounded-container border border-border p-3">
+    <AidtPrototypeTextBinding projectId={projectId} designId={designId} draft={draft} matchesServer={workflow.matchesServer} readOnly={readOnly || staleSource || viewingHistory} onBind={saveEntity} /></div>
+    {(staleSource || !confirmed || readAidtConfirmedPrototypeHandoff(stageDraft)?.id !== designId) && <section aria-label="原型确认进度" className="space-y-2 rounded-container border border-border p-3">
       <h3 className="font-medium">原型确认进度</h3>
       <ol className="list-decimal space-y-1 pl-5 text-muted-foreground">
         <li>来源点子 · {selection?.brainstormId ? "已采用" : "待采用"}</li>
@@ -387,7 +454,8 @@ export function AidtPrototypeConversation({ messages, loading, running, requestS
       </Button>}
       {confirmationError && <p role="alert">原型确认未保存。请核对小组最新版本后重试。</p>}
     </section>}
-    {confirmed && workflow.matchesServer && !aidtAllActivePrototypeEntitiesConfirmed(stageDraft) && <p role="status">该原型已确认。还有其他原型待确认。</p>}
+    {confirmed && !staleSource && workflow.matchesServer && !aidtAllActivePrototypeEntitiesConfirmed(stageDraft, latest?.revision)
+      && <p role="status">该原型已确认。还有其他原型待更新来源或确认。</p>}
     </>}
   </section>;
 }

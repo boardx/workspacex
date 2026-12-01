@@ -1,6 +1,5 @@
 "use client";
 
-import { useAidtPrototypeIdeas } from "./aidt-prototype-handoff";
 import { AidtCardSources, useAidtCreateTags } from "./aidt-card-create-fields";
 import type { AidtSharedStage } from "../lib/live-aidt-stages";
 import * as React from "react";
@@ -15,12 +14,12 @@ import { useOptionalSession } from "@/components/session/session-provider";
 import { createProject as createDesign } from "@/lib/live-design-workbench";
 import { linkProjectResource, listProjectResources, type ProjectResourceItem } from "@/lib/live-project-resources";
 import { aidtHref } from "../lib/project-aidt";
-import { pinAidtPrototypeInputs, updateAidtPrototypeEntityDraft, archiveAidtPrototypeCard, isAidtPrototypeHandoffConfirmed, readAidtPrototypeEntityDraft, updateAidtPrototypeCard } from "../lib/aidt-prototype-handoff";
+import { pinAidtPrototypeInputs, updateAidtPrototypeEntityDraft, archiveAidtPrototypeCard, isAidtPrototypeHandoffConfirmed, readAidtPrototypeEntityDraft, readAidtPrototypeIdeaRounds, readAidtPrototypeInputSelection, updateAidtPrototypeCard } from "../lib/aidt-prototype-handoff";
 import type { AidtUiStageDraft } from "../lib/aidt-ui-drafts";
 
 const emptyDraft: AidtUiStageDraft = { fields: {}, ideas: [], selectedIdeaId: "" };
 type Action = { kind: "create" } | { kind: "edit" | "delete"; id: string };
-type SaveDraft = (change: (draft: AidtUiStageDraft) => AidtUiStageDraft) => Promise<boolean>;
+type SaveDraft = (change: (draft: AidtUiStageDraft) => AidtUiStageDraft, sourceRevision?: number) => Promise<boolean>;
 const titles = { create: "新建原型", edit: "编辑原型", delete: "删除原型" };
 
 export function aidtPrototypeEntityHref(projectId: string, designId: string, tool?: "outcome" | "design", ideaRevision?: string | null, returnContext?: { revision: string; entityId: string }) {
@@ -50,7 +49,8 @@ export function AidtPrototypeDirectory(props: Props) {
 
 function PrototypeCards({ projectId, canWrite, ideaRevision, draft = emptyDraft, saveDraft, mutationBusy, onCreated, sourceIdeas }: Props) {
   const tags = useAidtCreateTags(draft);
-  const { adoptionSource: source, adoptionRounds: rounds } = useAidtPrototypeIdeas({ projectId, ideaRevision, draft: emptyDraft, workflow: { ideas: sourceIdeas, matchesServer: true } });
+  const source = sourceIdeas?.projectId === projectId ? sourceIdeas : undefined;
+  const rounds = readAidtPrototypeIdeaRounds(source);
   const [roundId, setRoundId] = React.useState("");
   const [roundRevision, setRoundRevision] = React.useState<number | null>(null);
   const selectedRound = roundRevision === source?.revision ? rounds.find(round => round.stableId === roundId) : undefined;
@@ -79,7 +79,10 @@ function PrototypeCards({ projectId, canWrite, ideaRevision, draft = emptyDraft,
   const cards = (resources ?? []).flatMap(resource => {
     const fields = readAidtPrototypeEntityDraft(draft, resource.id);
     if (fields?.fields.prototypeArchived === "true") return [];
-    return [{ id: resource.id, name: fields?.fields.prototypeCardTitle || resource.title, completed: Boolean(fields && isAidtPrototypeHandoffConfirmed(fields)) }];
+    const pinned = fields && readAidtPrototypeInputSelection(fields);
+    return [{ id: resource.id, name: fields?.fields.prototypeCardTitle || resource.title, revision: pinned?.revision,
+      sourceStale: Boolean(pinned && source && pinned.revision !== source.revision),
+      completed: Boolean(fields && isAidtPrototypeHandoffConfirmed(fields)) }];
   });
   const target = action && action.kind !== "create" ? cards.find(card => card.id === action.id) : null;
   const allowed = canWrite && Boolean(saveDraft) && !mutationBusy;
@@ -96,11 +99,11 @@ function PrototypeCards({ projectId, canWrite, ideaRevision, draft = emptyDraft,
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (!action || !allowed || busy || !saveDraft || (action.kind !== "delete" && !name.trim())) return;
-    if (action.kind === "create" && (!source || !selectedRound || !selectedIdeas.length || !selectedIdeas.every(id => choices.some(idea => idea.id === id)))) return;
     setBusy(true);
     setSaveError(false);
     try {
       if (action.kind === "create") {
+        if (!source || !selectedRound || !selectedIdeas.length || !selectedIdeas.every(id => choices.some(idea => idea.id === id))) return;
         if (!pending.current) {
           const { project } = await createDesign({ name: name.trim(), template: "ui" });
           if (!mounted.current) return;
@@ -120,10 +123,10 @@ function PrototypeCards({ projectId, canWrite, ideaRevision, draft = emptyDraft,
         }
         if (!await saveDraft(old => {
           const named = updateAidtPrototypeCard(old, resource.id, name);
-          if (named === old || !source || !selectedRound || !selectedIdeas.length) return old;
+          if (named === old) return old;
           const linked = updateAidtPrototypeEntityDraft(named, resource.id, entity => pinAidtPrototypeInputs(entity, source, selectedIdeas, selectedRound.stableId));
           return tags.apply(linked, resource.id);
-        })) throw new Error("prototype card not saved");
+        }, source.revision)) throw new Error("prototype card not saved");
         pending.current = null;
         onCreated?.(resource.id);
       } else {
@@ -145,12 +148,12 @@ function PrototypeCards({ projectId, canWrite, ideaRevision, draft = emptyDraft,
       : !resources ? <p role="status">正在读取原型…</p>
       : !cards.length ? <p className="rounded-container border border-dashed border-border bg-muted px-5 py-10 text-center text-13">暂无原型</p>
       : <ul className="grid gap-4 sm:grid-cols-2">{cards.map(card => <AidtEntityCard key={card.id} entityId={card.id}
-        action={<Button asChild variant="primary" size="sm"><Link href={aidtPrototypeEntityHref(projectId, card.id, undefined, ideaRevision)} aria-label={card.name}><Palette className="size-4" aria-hidden />打开原型<ArrowUpRight className="size-3" aria-hidden /></Link></Button>}
+        action={<Button asChild variant="primary" size="sm"><Link href={aidtPrototypeEntityHref(projectId, card.id, undefined, card.revision ? String(card.revision) : ideaRevision)} aria-label={card.name}><Palette className="size-4" aria-hidden />打开原型<ArrowUpRight className="size-3" aria-hidden /></Link></Button>}
         management={canWrite && <>
           <Button type="button" variant="outline" size="sm" disabled={!allowed || busy} aria-label={`编辑原型 ${card.name}`} onClick={() => open({ kind: "edit", id: card.id }, card.name)}><Pencil aria-hidden className="size-4" />改名与标签</Button>
           <Button type="button" variant="outline" size="sm" disabled={!allowed || busy} aria-label={`删除原型 ${card.name}`} onClick={() => open({ kind: "delete", id: card.id })}><Trash2 aria-hidden className="size-4" /></Button>
         </>}>
-        <AidtCardHeader label="原型"><AidtCardStatus confirmed={card.completed}>{card.completed ? "已确认" : "待确认"}</AidtCardStatus></AidtCardHeader>
+        <AidtCardHeader label="原型"><AidtCardStatus confirmed={card.completed && !card.sourceStale}>{card.sourceStale ? "待更新来源" : card.completed ? "已确认" : "待确认"}</AidtCardStatus></AidtCardHeader>
         <h3 className="break-words text-16 font-semibold">{card.name}</h3>
       </AidtEntityCard>)}</ul>}
     {action && <Dialog open onOpenChange={open => { if (!open && !busy) setAction(null); }}>

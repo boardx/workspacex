@@ -8,7 +8,8 @@ import { createAidtBrainstorm } from "@repo/contracts/aidt-workshop/aidt-brainst
 import { emptyGuideDraft, guideConfig, applyGuideField } from "../../src/application/aidt-stages/guide-artifacts";
 import { confirmedScopes } from "../../src/application/aidt-stages/guide-enrollment";
 import { applyGuideBrainstorm } from "../../src/application/aidt-stages/guide-brainstorm";
-import { runAidtGuide, type GuideRecord } from "../../src/application/aidt-stages/guide-workflow";
+import type { GuideRecord } from "../../src/application/aidt-stages/guide-workflow";
+import { runAidtGuide } from "../../src/application/aidt-stages/save-workflow";
 
 const ninePanels = Array.from({ length: 9 }, (_, index) => `${index + 1}. 午休找餐位的第 ${index + 1} 个场景`).join("\n");
 describe("configured workshop graphs", () => {
