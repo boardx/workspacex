@@ -47,9 +47,13 @@ test("AIDT Step 3 advances one sent item at a time in each native definition Cha
   const fillField = page.getByRole("button", { name: "填写当前项", exact: true });
   const expectField = async (entityId: string, id: string, label: string) => {
     await expect.poll(() => readIntake(entityId)).toMatchObject({ status: 200, data: { phase: "collecting", nextField: { id, label } } });
-    const closed = page.locator("details:not([open]) > summary").filter({ hasText: /^通过对话补充资料$/ });
-    if (await closed.count()) await closed.click();
-    await expect(page.getByText(`当前输入 · ${label}`, { exact: true })).toBeVisible();
+    const input = page.getByText(`当前输入 · ${label}`, { exact: true });
+    await expect(input).toBeAttached();
+    const details = input.locator("xpath=ancestor::details[1]");
+    await expect(async () => {
+      if (await details.getAttribute("open") === null) await details.locator(":scope > summary").click();
+      await expect(input).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 10_000 });
   };
   await expect(composer).toHaveCount(0);
   const newCard = directory.getByTestId("aidt-new-entity-card");
@@ -139,6 +143,10 @@ test("AIDT Step 3 advances one sent item at a time in each native definition Cha
     const receipt = await page.request.get(`/__fullstack_api/agent-runs/${runId}/aidt-context`, { headers });
     expect(receipt.status(), await receipt.text()).toBe(200);
     expect(AidtContextReceipt.parse(await receipt.json()).entityReferences).toContainEqual({ stageId: 2, revision: sourceRevision, entityId: evidenceId });
+    const response = await request.response();
+    expect(response?.ok()).toBe(true);
+    expect(await response!.finished()).toBeNull();
+    await expect(page.getByTestId("copilotkit-v2-send")).not.toHaveAttribute("title", /停止/);
   };
   await send("典型情境：午休时在食堂点单\n用户行为：比较两款饮品的口味");
   await expectField(firstEntity, "personaBehavior", "用户行为");
