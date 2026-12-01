@@ -10,7 +10,7 @@ import { checkedInterviewExcerpt } from "./interview-skill-draft";
 import type { StageTransaction } from "./ports";
 
 export function sensitiveGuideFields(stageId: number) {
-  return stageId === 2 ? ["quote", "context"] : stageId === 6 ? ["feedback"] : [];
+  return stageId === 2 ? ["quote", "context", "observationFinding"] : stageId === 6 ? ["feedback"] : [];
 }
 /** A student's interpretation of a restricted field test may quote the same
  * source as the original feedback. Redact these with that source on read. */
@@ -29,9 +29,10 @@ export async function liveGuideEvidence(tx: StageTransaction, stage: SharedStage
     const transcript = readAidtInterviewTranscript(draft.fields, id);
     const excerpt = checkedInterviewExcerpt(draft.fields, id, stage.projectId);
     const source = readAidtInterviewMaterials(draft.fields, id, stage.projectId).find(m => m.key === transcript?.sourceKey)?.reference;
-    if (!interview?.consent?.notes || interview.kind === "observation" || isAidtInterviewArchived(draft.fields, id)
+    if (!interview?.consent?.notes || isAidtInterviewArchived(draft.fields, id)
       || !excerpt || !source || !await tx.evidence.readableFile(source)) return null;
-    return hash([source, transcript, interview.consent.observedAt]);
+    const identity = [source, transcript, interview.consent.observedAt];
+    return hash(interview.kind === "observation" ? ["observation", ...identity] : identity);
   }
   if (stage.stageId === 6) {
     const group = readAidtTestGroups(draft.fields).find(g => g.id === id);

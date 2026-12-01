@@ -1,13 +1,14 @@
+import { readAidtSituationDiagram, setAidtSituationDiagram } from "@repo/contracts/aidt-workshop/aidt-situation-diagram";
 import { reportInStage } from "./aidt-report-versions";
 import { aidtProblemEntityHasConfirmation } from "@repo/contracts/aidt-workshop/completion";
 import { aidtRoundConfirmation, aidtRoundDigest, aidtRoundMissingOutput, aidtRoundPayload } from "./aidt-round-completion";
 import { readAidtProblemDirections } from "./aidt-problem-directions";
 import { listAidtProblems, readAidtProblemEntityDraft, updateAidtProblemEntity } from "./aidt-problem-entities";
-import { aidtInterviewFindingMissing, confirmAidtInterviewFinding, getAidtInterviewFinding, isAidtInterviewArchived, isAidtInterviewConfirmed, readAidtInterviews, writeAidtInterviewFinding } from "./aidt-interviews";
+import { aidtInterviewFindingDiagram, aidtInterviewFindingMissing, confirmAidtInterviewFinding, getAidtInterviewFinding, isAidtInterviewArchived, isAidtInterviewConfirmed, readAidtInterviewPhoto, readAidtInterviews, writeAidtInterviewFinding } from "./aidt-interviews";
 import { aidtDefinitionEntityConfirmed, aidtDefinitionEntityKind, confirmAidtDefinitionChatEntity } from "./aidt-definition-chat";
 import { readAidtSurpriseSourceRevision } from "@repo/contracts/aidt-workshop/aidt-surprise-reflection";
-import { AIDT_PRIMARY_SURPRISE_ID, chooseAidtDefinitionHmw, readAidtDefinitionEvidenceRevision } from "./aidt-definition";
-import { loadAidtAuthorizedDefinitionEvidence } from "./aidt-definition-current-evidence";
+import { AIDT_PRIMARY_SURPRISE_ID, chooseAidtDefinitionHmw, readAidtDefinition, readAidtDefinitionEvidenceRevision } from "./aidt-definition";
+import { aidtAuthorizedDefinitionCards, loadAidtAuthorizedDefinitionEvidence } from "./aidt-definition-current-evidence";
 import { readAidtBrainstorm } from "@repo/contracts/aidt-brainstorm";
 import { confirmAidtBrainstormCompletion, readAidtBrainstormSelectionForSession, readAidtConfirmedBrainstormRounds } from "@repo/contracts/aidt-workshop/aidt-brainstorm";
 import { canConfirmAidtIdeaText, confirmAidtIdeaFromChat, isAidtIdeaChatConfirmed } from "./aidt-idea-chat";
@@ -17,7 +18,23 @@ import type { AidtGuideState } from "@repo/contracts/aidt-workshop/guide";
 import type { AidtSharedStage } from "./live-aidt-stages";
 import type { AidtUiStageDraft } from "./aidt-ui-drafts";
 
-export async function hasAidtGuideArtifact(stage: AidtSharedStage, step: number, id: string, interviews?: AidtSharedStage) {
+async function hasConfirmedDefinition(stage: AidtSharedStage, id: string, interviews?: AidtSharedStage, token?: string, signal?: AbortSignal) {
+  if (!interviews || interviews.projectId !== stage.projectId) return false;
+  const draft = stage.content.draft;
+  const primary = id === AIDT_PRIMARY_SURPRISE_ID;
+  const pinned = (primary && draft.fields.surpriseStatus === "found" ? readAidtSurpriseSourceRevision(draft) : null)
+    ?? readAidtDefinitionEvidenceRevision(draft.fields) ?? interviews.revision;
+  const current = interviews.content.draft;
+  const cards = pinned === interviews.revision
+    ? aidtAuthorizedDefinitionCards(current.discoveryCards ?? [], current.fields, current.fields)
+    : token ? (await loadAidtAuthorizedDefinitionEvidence({ projectId: stage.projectId, revision: pinned, sessionToken: token, signal })).cards : [];
+  if (!aidtDefinitionEntityConfirmed(draft, id, cards, pinned)) return false;
+  if (primary) return true;
+  const { personas, hmws, surprises } = readAidtDefinition(draft.fields);
+  return [...personas, ...hmws, ...surprises].find(item => item.id === id)?.cardIds.every(source => cards.some(card => card.id === source)) ?? false;
+}
+
+export async function hasAidtGuideArtifact(stage: AidtSharedStage, step: number, id: string, interviews?: AidtSharedStage, token?: string, signal?: AbortSignal) {
   const draft = stage.content.draft;
   switch (step) {
     case 1: return listAidtProblems(draft).some(row => row.id === id && !row.archived) && aidtProblemEntityHasConfirmation(stage, id);
@@ -26,7 +43,7 @@ export async function hasAidtGuideArtifact(stage: AidtSharedStage, step: number,
       return Boolean(interview && isAidtInterviewConfirmed(draft.fields, id) && !isAidtInterviewArchived(draft.fields, id)
         && !aidtInterviewFindingMissing(draft, interview, stage.projectId).length);
     }
-    case 3: return aidtDefinitionEntityConfirmed(draft, id, interviews?.content.draft.discoveryCards, interviews?.revision);
+    case 3: return hasConfirmedDefinition(stage, id, interviews, token, signal);
     case 4: return isAidtIdeaChatConfirmed(draft, id) || readAidtConfirmedBrainstormRounds(draft, stage.projectId, { sessionId: id }).length > 0;
     case 5: return listAidtConfirmedPrototypeEntities(draft).some(item => item.id === id);
     case 6: return readAidtTestGroups(draft.fields).some(item => item.id === id && !item.archived && isAidtTestGroupConfirmed(item));
@@ -61,15 +78,28 @@ export async function confirmAidtGuideArtifact(stage: AidtSharedStage, id: strin
     }
     case 2: {
       const interview = readAidtInterviews(draft.fields).find(item => item.id === id);
-      if (!interview || isAidtInterviewArchived(draft.fields, id)) throw new Error("找不到这张访谈卡。");
+      if (!interview || isAidtInterviewArchived(draft.fields, id)) throw new Error("找不到这张研究卡。");
       const finding = getAidtInterviewFinding(draft, interview);
-      if (answers.quote && finding.quote.trim() !== answers.quote.trim()) throw new Error("发现卡的原话已更新，请重新核对。");
+      const observation = interview.kind === "observation";
+      if (observation && (!answers.observationFinding?.trim() || answers.observationFinding.trim() !== finding.headline.trim())) {
+        throw new Error("请在输入框重新核对这次观察的一句发现。");
+      }
+      if (answers.context && answers.context.trim() !== finding.context.trim()) throw new Error("请在输入框重新核对发现发生的具体情况。");
+      if (!observation && answers.quote && finding.quote.trim() !== answers.quote.trim()) throw new Error("发现卡的原话已更新，请重新核对。");
       const quotedTitle = !finding.headline.trim() || finding.headlineKind !== "student-summary";
-      const reviewed = answers.quote && quotedTitle
+      const reviewed = !observation && answers.quote && quotedTitle
         ? writeAidtInterviewFinding(draft, interview, { headline: answers.quote, headlineKind: "quote" }) : draft;
       const missing = aidtInterviewFindingMissing(reviewed, interview, stage.projectId);
-      if (missing.length) throw new Error("请打开材料或步骤工具：" + missing.join(" "));
-      return confirmAidtInterviewFinding(reviewed, id, stage.projectId);
+      if (missing.length) throw new Error(missing.join(" "));
+      const card = reviewed.discoveryCards?.find(item => item.id === id);
+      const hasIllustration = readAidtSituationDiagram(reviewed, id)
+        || readAidtInterviewPhoto(reviewed, interview, stage.projectId)
+        || (interview.consent?.photos && card?.photoAttachment);
+      let illustrated: AidtUiStageDraft = reviewed;
+      if (!observation && !hasIllustration && answers.quote && answers.context) {
+        illustrated = setAidtSituationDiagram(reviewed, id, aidtInterviewFindingDiagram(answers.context, answers.quote));
+      }
+      return confirmAidtInterviewFinding(illustrated, id, stage.projectId);
     }
     case 3: {
       const pinned = id === AIDT_PRIMARY_SURPRISE_ID && draft.fields.surpriseStatus === "found" ? readAidtSurpriseSourceRevision(draft) : null;

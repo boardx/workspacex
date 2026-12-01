@@ -29,7 +29,9 @@ export const AIDT_GUIDE_FIELDS = {
   2: [
     field("participant", "访谈对象", "你们要访问什么角色？", 80),
     field("goal", "访谈目标", "围绕已选定的命题，你们最想了解什么？", 250),
-    field("quote", "受访者原话", "请从已获准记录的访谈中选一句原话，并在发现卡中核对来源。", 400),
+    field("interviewQuestions", "访谈提纲", "准备怎样问受访者？直接发来想问的问题，或让我根据目标拟一份提纲。", 1000),
+    field("observationFinding", "观察发现", "根据已校对的观察记录，你实际看到了什么动作或变化？", 400),
+    field("quote", "受访者原话", "请从已核对的访谈摘录中选一句受访者原话，原样发在这里。", 400),
     field("context", "当时情境", "说这句话时，受访者正在做什么？", 400),
   ],
   3: [
@@ -89,6 +91,14 @@ export const AIDT_GUIDE_HANDOFF: Record<AidtGuideStage, string> = {
 };
 export const AidtGuideField = z.object({ id: z.string(), label: z.string(), prompt: z.string(), maxLength: z.number().int().positive(), choices: z.record(z.string()).optional() });
 export type AidtGuideField = z.infer<typeof AidtGuideField>;
+export function aidtObservationGuideField(f: AidtGuideField): AidtGuideField {
+  if (f.id === "participant") return { ...f, label: "观察对象或场景", prompt: "这次准备观察谁，或观察哪个场景？" };
+  if (f.id === "goal") return { ...f, label: "观察目标", prompt: "你们希望通过这次观察了解什么？" };
+  if (f.id === "interviewQuestions") return { ...f, label: "观察计划", prompt: "你们准备观察哪些动作、顺序或变化？可以直接发来关注点，或让我拟一份观察计划。" };
+  if (f.id === "context") return { ...f, prompt: "看到这个动作或变化时，现场是什么情况？" };
+  return f;
+}
+
 const rev = z.number().int().min(0).max(2147483646);
 const fieldId = z.string().regex(/^[a-z][a-zA-Z]{0,63}$/);
 const value = z.string().trim().min(1).max(2000);
@@ -96,7 +106,7 @@ const cmd = z.object({ operationId: z.string().uuid(), expectedRevision: rev, fi
 export const AidtGuideCommand = z.discriminatedUnion("action", [
   cmd.extend({ action: z.literal("propose"), value }).strict(),
   cmd.extend({ action: z.literal("confirm") }).strict(),
-  cmd.omit({ fieldId: true }).extend({ action: z.literal("message"), value }).strict(),
+  cmd.omit({ fieldId: true }).extend({ action: z.literal("message"), value, expectedArtifactRevision: rev.optional() }).strict(),
 ]);
 export type AidtGuideCommand = z.infer<typeof AidtGuideCommand>;
 export const AidtGuideExchange = z.object({ student: value, assistant: value });

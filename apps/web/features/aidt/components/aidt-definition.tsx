@@ -383,7 +383,7 @@ function AidtDefinitionCardDirectory({ entityHref, requestSave, savedDraft, onCr
   </section>;
 }
 
-function DefinitionChatView({ props, entityId }: { props: AidtDefinitionProps; entityId: string }) {
+function DefinitionChatView({ props, entityId, formalOnly }: { props: AidtDefinitionProps; entityId: string; formalOnly?: boolean }) {
   const session = useOptionalSession()?.session;
   const evidence = useDefinitionEvidence(props);
   const { draft, projectId } = props;
@@ -428,6 +428,7 @@ function DefinitionChatView({ props, entityId }: { props: AidtDefinitionProps; e
   const formal = aidtDefinitionEntityConfirmed(saved, entityId, evidence.cards, evidence.revision)
     && sameSavedAidtDefinitionChatEntity(draft, saved, entityId, evidence.cards, evidence.revision)
     && !evidence.unavailable && selected.every(id => evidence.cards.some(card => card.id === id));
+  if (formalOnly && !formal) return null;
   const useSavedStage = Object.hasOwn(props, "savedStage");
   const canPrint = !useSavedStage || formal;
   const hmwFields = [
@@ -453,7 +454,7 @@ function DefinitionChatView({ props, entityId }: { props: AidtDefinitionProps; e
       ]} />}
       {hmw && Object.keys(materials).length > 0 && <AidtSheetFields rows={hmwFields} />}
     </AidtWorkshopSheet> : <>
-      <h3 className="text-16 font-semibold">{kindLabels[entityKind]}{useSavedStage && filled.length > 0 && " · 待确认草稿"}</h3>
+      <h3 className="text-16 font-semibold">{kindLabels[entityKind]}{formal ? ` · 已确认 · V${props.savedStage?.revision}` : useSavedStage && filled.length > 0 && " · 待确认草稿"}</h3>
       {projection}
     </>}
     {hmw && canPrint && <><Button type="button" size="sm" variant="outline" disabled={!hmw.text.trim()} onClick={() => {
@@ -484,8 +485,8 @@ function DefinitionChatView({ props, entityId }: { props: AidtDefinitionProps; e
   </section>;
 }
 
-export function AidtDefinitionOutput(props: AidtDefinitionProps & { entityId: string }) {
-  return <DefinitionChatView props={props} entityId={props.entityId} />;
+export function AidtDefinitionOutput(props: AidtDefinitionProps & { entityId: string; formalOnly?: boolean }) {
+  return <DefinitionChatView props={props} entityId={props.entityId} formalOnly={props.formalOnly} />;
 }
 
 /** Candidate work uses the existing stage Chat, without creating an empty formal persona/HMW to obtain a thread. */

@@ -7,6 +7,7 @@ import {
   AidtInterviewDraftRecordSchema,
   AidtInterviewExcerptMaterialSchema,
   AidtInterviewExcerptSchema,
+  hasAidtInterviewSyntheticAsr,
   AidtSavedSyntheticAsrSchema,
 } from "@repo/contracts/aidt-test-research";
 import { isAidtInterviewBackgroundLine, isAidtInterviewBackgroundOnly, readAidtIntakeFieldLine } from "./intake";
@@ -66,7 +67,7 @@ function json(raw: string | undefined): unknown { try { return JSON.parse(raw ??
 export function interviewSyntheticAsrContext(fields: Draft["fields"], entityId: string, projectId: string) {
   const raw = fields[AIDT_INTERVIEW_SYNTHETIC_ASR_PREFIX + entityId];
   const transcript = AidtInterviewExcerptSchema.safeParse(json(fields["interviewTranscript:" + entityId]));
-  if (raw === undefined && !(transcript.success && transcript.data.locator.startsWith("合成软件测试 ASR"))) return;
+  if (!hasAidtInterviewSyntheticAsr(fields, entityId)) return;
   const interview = AidtInterviewDraftRecordSchema.safeParse(json(fields["interviewRecord:" + entityId]));
   const pin = raw && raw.length <= 6000 ? AidtSavedSyntheticAsrSchema.safeParse(json(raw)) : null;
   const material = transcript.success ? AidtInterviewExcerptMaterialSchema.passthrough().safeParse(json(fields[transcript.data.sourceKey])) : null;

@@ -1,0 +1,24 @@
+"use client";
+
+import * as React from "react";
+import { Button } from "@/components/ui/button";
+import type { AidtGuideStage } from "@repo/contracts/aidt-workshop/guide";
+
+export function AidtCardLayout({ stage, title, artifact, children }: {
+  stage: AidtGuideStage; title: string; artifact: React.ReactNode; children: React.ReactNode;
+}) {
+  const [showArtifact, setShowArtifact] = React.useState(false);
+  const panelId = React.useId();
+  const mobileOutput = Boolean(artifact) && showArtifact;
+  return <div className="flex h-full min-h-0 flex-col md:flex-row">
+    {artifact && <div className="flex shrink-0 justify-end border-b border-border-subtle px-3 md:hidden">
+      <Button size="sm" variant="ghost" aria-expanded={showArtifact} aria-controls={panelId}
+        onClick={() => setShowArtifact(open => !open)}>{showArtifact ? "返回对话" : "查看" + title}</Button>
+    </div>}
+    <div className={`min-h-0 min-w-0 flex-1 flex-col ${mobileOutput ? "hidden md:flex" : "flex"}`}>{children}</div>
+    {artifact && <aside id={panelId} aria-label={title} data-aidt-artifact-stage={stage} data-testid={stage === 2 ? "aidt-interview-artifacts" : "aidt-card-artifacts"}
+      className={`min-h-0 overflow-y-auto bg-card md:block md:w-2/5 md:max-w-lg md:shrink-0 md:border-l md:border-border-subtle ${showArtifact ? "flex-1 md:flex-none" : "hidden"}`}>
+      <div className="p-4">{artifact}</div>
+    </aside>}
+  </div>;
+}

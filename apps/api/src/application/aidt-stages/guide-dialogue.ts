@@ -14,9 +14,10 @@ const dialogueResult = z.object({
   reply: z.string().trim().min(1).max(2000),
 }).refine(result => result.intent === "clarify" ? !result.answers.length : result.answers.length > 0);
 const responseSchema = { name: "aidt_guide_dialogue", schema: zodToJsonSchema(dialogueResult) };
-export type GuideDialogueResult = z.infer<typeof dialogueResult>;
+export type GuideDialogueResult = z.infer<typeof dialogueResult> & { approveInterviewQuestions?: true };
 export type GuideDialogueContext = Pick<AidtGuideState, "currentField" | "confirmed" | "exchanges" | "waitingFor" | "suggestedValue" | "proposal"> & {
   stageId: AidtGuideStage;
+  observation?: true;
   fields: AidtGuideField[];
   message: string;
 };
@@ -40,6 +41,14 @@ export function guideDialogueInterpreter(model: ModelCallPort, modelProvider: st
         "如有 waitingFor，提示学生完成该动作。先前的示例只用于帮助理解。reply 简短回应学生这句话，可以追问一个具体缺口，材料齐备时邀请核对摘要。",
         "对于提供 choices 的字段，理解学生的中文意思后输出对应的键（英文状态或步骤编号）；不得代学生选择返回步骤或判断认识变化。",
         "请勿宣称已生成、发布或确认正式成果，正式成果由学生审阅后主动生成。",
+        ...(context.observation ? [
+          "这是现场观察卡。participant 表示观察对象或场景，goal 表示想了解的事情。用 interviewQuestions 返回逐行的待核对观察关注点或动作计划，不要编访谈题或受访者原话。",
+          "只有学生在有来源的现场记录中描述了实际看到的现象时才写 observationFinding。context 是当时的现场情境；提议观察的事情不能写成已经发生的发现。",
+        ] : context.stageId === 2 ? [
+          "区分想了解什么（goal）与要问受访者的具体问题（interviewQuestions）。编号或逐行提交的访谈问题保留原文，绝不可改记为目标。只有明确更正目标或角色才改已记录的 goal 或 participant。",
+          "提纲阶段可以应学生请求拟题；在取得目标时也主动提出两三个围绕该目标、可直接问受访者经历的开放式问题。用 interviewQuestions 返回整份待核对的问题，每行一题，总长不超过1000字。修订某一题时保留其余题目。提纲仅是草稿，不能代为确认。",
+          "询问操作、解释许可或举例说明时答疑，不改角色或目标。切勿要求跳转到其他面板确认提纲。",
+        ] : []),
         ...(context.stageId === 6 ? ["只有学生明确说尚未开展真实测试或缺少真实证据时，才记录可选字段 evidenceGap。不要根据空白记录推断证据缺口。"] : []),
         ...(context.stageId === 1 ? ["problemSources 只取以下来源标签，多项用顿号连接：" + PROBLEM_SOURCE_OPTIONS.map(o => o.label).join("、")] : []),
       ].join("\n"),

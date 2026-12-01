@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { chat } from "@repo/contracts";
+import { chat, files } from "@repo/contracts";
 import { AidtContextReceipt, AidtContextSelector } from "@repo/contracts/aidt-run-context";
 import { AidtIntakeState, AidtTimerResponse, SharedStage, StageDraft, operations as aidtStageOperations } from "@repo/contracts/aidt-stages";
 import { aidtRoundConfirmation, aidtRoundDigest, aidtRoundPayload } from "@repo/contracts/aidt-workshop/aidt-round-completion";
@@ -15,10 +15,10 @@ import { seedAidtConfirmedResearch } from "./aidt-confirmed-prerequisites";
 import { openCardTools, returnToCardGuide } from "./aidt-card-tools";
 import { addAidtProblem, updateAidtProblemEntity } from "@repo/contracts/aidt-workshop/aidt-problem-entities";
 import { syntheticReviewedSources, uploadIdeaImage } from "./aidt-formal-ideation-fixture";
-import { confirmBrowserGuideFields, seedLegacyStage } from "./aidt-guide-fixture";
+import { confirmBrowserGuideFields, createAidtFixtureProject, seedLegacyStage, sendGuideMessage } from "./aidt-guide-fixture";
 import { verifyAidtPrototypeIntake } from "./aidt-prototype-intake";
 import { FULLSTACK_E2E } from "./fullstack-smoke-fixture";
-import { bearerOf, sendViaWorkbench } from "./chat-v2-send";
+import { bearerOf } from "./chat-v2-send";
 
 test.use({ launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream",
     ...(process.env.AIDT_RECORDING_TEST_WAV ? ["--use-file-for-fake-audio-capture=" + process.env.AIDT_RECORDING_TEST_WAV] : [])] } });
@@ -36,7 +36,7 @@ async function seedProblemSource(page: Page, projectId: string, id: string, titl
 }
 
 async function openInterview(page: Page, path: string) {
-  const response = await page.goto(path);
+  const response = await page.goto(path, { waitUntil: "domcontentloaded" });
   expect(response?.ok()).toBe(true);
   await expect(composer(page)).toBeVisible();
   await expect.poll(() => new URL(page.url()).searchParams.get("thread")).toMatch(/^thr_aidt_/);
@@ -50,12 +50,7 @@ test("ten interviews bind to ten native conversations and reopening never copies
   await page.getByTestId("login-password").fill(FULLSTACK_E2E.leadPassword);
   await page.getByTestId("login-submit").click();
   await expect(page).toHaveURL(/\/home$/);
-  await page.getByTestId("rail-aidt").click();
-  await page.getByTestId("aidt-new").click();
-  await page.getByTestId("project-new-name").fill("十个独立访谈 " + randomUUID().slice(0, 8));
-  await page.getByTestId("project-new-create").click();
-  await expect(page).toHaveURL(/\/aidt\/[^/?]+$/);
-  const pathname = new URL(page.url()).pathname;
+  const pathname = "/aidt/" + await createAidtFixtureProject(page, "十个独立访谈");
   const ids = Array.from({ length: 10 }, () => randomUUID());
   const problemId=randomUUID();
   const sourceProject=pathname.split("/").pop()!;
@@ -90,38 +85,16 @@ test("ten interviews bind to ten native conversations and reopening never copies
   expect(duplicate).toBe(first);
   await page.goto(urls[0]! + "&tool=outcome");
   await expect(page.getByTestId("aidt-guide-transcript")).toBeVisible();
-  const pending = page.getByText("确认后，产物会显示在这里。", { exact: true });
-  await expect(pending).toBeVisible();
+  const panel = page.getByTestId("aidt-interview-artifacts");
+  await expect(panel).toHaveCount(0);
   await expect(page.getByTestId("aidt-interview-output")).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath("interview-chat-start.png") });
-  await openCardTools(page);
-  await page.getByTestId("chat-task-workbench-inspector-collapse").click();
-  await expect(pending).toHaveCount(0);
-  await expect.poll(() => new URL(page.url()).searchParams.get("entity")).toBe(ids[0]);
-  await expect.poll(() => new URL(page.url()).searchParams.get("thread")).toBe(first);
-  const message = "请回忆最近一次挑选新品的经历。当时你看了哪些信息？";
-  const run = await sendViaWorkbench(page, message);
-  expect(AidtContextSelector.parse(run.postDataJSON().forwardedProps?.aidtContext)).toMatchObject({
-    entityId: ids[0], stageId: 2, stageRevisions: [{ stageId: 2, revision: 1 }],
-  });
-  await expect(page.getByText(message, { exact: true }).first()).toBeVisible();
+  const message = "在夜间进入施工区的新手司机";
+  await sendGuideMessage(page, message);
+  await secondTab.reload();
+  await expect(secondTab.getByTestId("aidt-guide-transcript")).toContainText(message);
+  await secondTab.close();
 
-  const bearer = await bearerOf(page);
-  const headers = { Authorization: "Bearer " + bearer };
-  let runId: string | null | undefined;
-  await expect.poll(async () => {
-    const response = await page.request.get("/__fullstack_api/chat/threads/" + encodeURIComponent(first) + "/messages?limit=100", { headers });
-    expect(response.ok()).toBe(true);
-    const { messages } = chat.operations.listMessages.out.parse(await response.json());
-    runId = messages.find(row => row.authorKind === "human" && row.text === message)?.agentRunId;
-    return runId;
-  }).toBeTruthy();
-  const receipt = await page.request.get("/__fullstack_api/agent-runs/" + encodeURIComponent(runId!) + "/aidt-context", { headers });
-  expect(receipt.ok()).toBe(true);
-  expect(AidtContextReceipt.parse(await receipt.json()).stageRevisions).toEqual([{ stageId: 2, revision: 1 }]);
-
-  const parsed=AidtContextReceipt.parse(await receipt.json());
-  expect(parsed.entityReferences).toContainEqual({stageId:1,revision:1,entityId:problemId});
   const sourceTab=await context.newPage();
   await sourceTab.goto(pathname+"?step=1&entity="+problemId+"&entityRevision=1");
   await expect(sourceTab.getByTestId("aidt-entity-history")).toContainText(upstreamQuestion);
@@ -133,15 +106,14 @@ test("ten interviews bind to ten native conversations and reopening never copies
   for (const [index, url] of urls.slice(1).entries()) {
     threads.push(await openInterview(page, url + "&tool=outcome"));
     const code = "U" + (index + 2).toString().padStart(2, "0");
-    await expect(pending).toBeVisible();
+    await expect(panel).toHaveCount(0);
     await expect(page.getByTestId("aidt-interview-question-list")).toHaveCount(0);
-    await openCardTools(page);
-    await expect(page.getByTestId("aidt-interview-chat-actions").getByRole("checkbox", { name: code + " 的测试清单" })).toBeVisible();
+    await expect(page.getByTestId("aidt-field-guide")).toContainText(code);
     await expect(page.getByText(message, { exact: true })).toHaveCount(0);
   }
   expect(new Set(threads).size).toBe(10);
   expect(await openInterview(page, urls[0]!)).toBe(first);
-  await openCardTools(page);
+  await expect(page.getByRole("link", { name: /工具与历史对话/ })).toHaveCount(0);
   await expect(page.getByText(message, { exact: true }).first()).toBeVisible();
   await page.reload();
   await expect(composer(page)).toBeVisible();
@@ -167,65 +139,16 @@ test("ten interviews bind to ten native conversations and reopening never copies
   await expect(page).toHaveURL(new RegExp("entity=" + ids[0] + ".*entityRevision=1"));
   await expect(page.getByTestId("aidt-interview-output")).toContainText("U01 · 访谈产物");
 
-  const reconcileUrl = new RegExp("/aidt/stages/2/entities/" + ids[0] + "/reconcile$");
-  const unrelatedStageUrl = /\/aidt\/stages\/1$/;
-  let releaseReconcile!: () => void;
-  const reconcileGate = new Promise<void>(resolve => { releaseReconcile = resolve; });
-  let releaseUnrelatedStage!: () => void;
-  const unrelatedStageGate = new Promise<void>(resolve => { releaseUnrelatedStage = resolve; });
-  let reconciling = false;
-  await page.route(reconcileUrl, async route => {
-    await reconcileGate;
-    reconciling = true;
-    await route.continue();
-  });
-  await page.route(unrelatedStageUrl, async route => {
-    // If an interview readback reloads every stage, hold the unrelated request
-    // until after confirmation so the old editor-unmount race is reproducible.
-    if (reconciling) await unrelatedStageGate;
-    await route.continue();
-  });
-  const question = "你上一次选新品时，哪一条信息影响了决定？";
-  try {
-    const reconcileRequest = page.waitForRequest(reconcileUrl);
-    await page.goto(urls[0]! + "&tool=outcome");
-    await openCardTools(page);
-    const actions = page.getByTestId("aidt-interview-chat-actions");
-    await actions.getByRole("button", { name: "编辑这道问题" }).click();
-    const editor = actions.getByLabel("修改问题");
-    await editor.fill(question);
-    await reconcileRequest;
-    const stageReadback = page.waitForResponse(response => response.request().method() === "GET"
-      && /\/aidt\/stages\/2$/.test(response.url()));
-    releaseReconcile();
-    expect((await stageReadback).ok()).toBe(true);
-    await expect(editor).toHaveValue(question);
-    await actions.getByRole("button", { name: "确认这份问题清单" }).click();
-    await expect(page.getByTestId("aidt-interview-save-state")).toHaveText("已保存");
-  } finally {
-    releaseReconcile();
-    releaseUnrelatedStage();
-    await page.unroute(reconcileUrl);
-    await page.unroute(unrelatedStageUrl);
-  }
-  const outline = page.getByTestId("aidt-interview-chat-actions");
-  await expect(outline.getByRole("checkbox", { name: question })).toBeChecked();
-  await expect(pending).toBeVisible();
-  await page.reload();
-  await expect(outline.getByRole("checkbox", { name: question })).toBeChecked();
-  await page.screenshot({ path: test.info().outputPath("interview-chat-confirmed.png") });
-  await returnToCardGuide(page);
-  await expect(pending).toBeVisible();
-  await expect(page.getByTestId("chat-artifacts-panel")).toHaveCount(0);
-  await expect.poll(() => new URL(page.url()).searchParams.get("thread")).toBe(first);
+  const legacy = new URL(urls[0]!, page.url());
+  legacy.searchParams.set("tool", "chat");
+  legacy.searchParams.set("thread", first);
+  legacy.searchParams.set("history", "1");
+  expect(await openInterview(page, legacy.href)).toBe(first);
+  await expect(page.getByTestId("aidt-guide-transcript")).toContainText(message);
+  await expect(page.getByRole("link", { name: /工具与历史对话|返回卡片引导/ })).toHaveCount(0);
+  await expect(page.getByTestId("aidt-interview-chat-actions")).toHaveCount(0);
+  await expect(panel).toHaveCount(0);
 
-  const second = await openInterview(page, urls[1]! + "&tool=outcome");
-  expect(second).not.toBe(first);
-  await expect(page.getByText(question, { exact: true })).toHaveCount(0);
-  await expect(pending).toBeVisible();
-  await openCardTools(page);
-  await expect(outline.getByRole("checkbox", { name: "U02 的测试清单" })).toBeVisible();
-  await expect.poll(() => new URL(page.url()).searchParams.get("thread")).toBe(second);
 });
 
 test.describe("recording evidence in the interview Chat", () => {
@@ -238,12 +161,8 @@ test.describe("recording evidence in the interview Chat", () => {
     await page.getByTestId("login-password").fill(FULLSTACK_E2E.leadPassword);
     await page.getByTestId("login-submit").click();
     await expect(page).toHaveURL(/\/home$/);
-    await page.getByTestId("rail-aidt").click();
-    await page.getByTestId("aidt-new").click();
-    await page.getByTestId("project-new-name").fill("合成录音到发现卡 " + randomUUID().slice(0, 8));
-    await page.getByTestId("project-new-create").click();
-    await expect(page).toHaveURL(/\/aidt\/[^/?]+$/);
-    const path = new URL(page.url()).pathname, projectId = path.split("/").pop()!;
+    const projectId = await createAidtFixtureProject(page, "合成录音到发现卡");
+    const path = "/aidt/" + projectId;
     const first = randomUUID(), sibling = randomUUID();
     const problemId = randomUUID();
     const topic = "顾客在菜单前如何选择饮料？";
@@ -260,33 +179,29 @@ test.describe("recording evidence in the interview Chat", () => {
     const url = path + "?step=2&entity=" + first + "&tool=outcome";
     await openInterview(page, url);
     await confirmBrowserGuideFields(page, [["访谈对象", "食堂饮品窗口的学生"], ["访谈目标", "了解选择"]]);
-    await openCardTools(page);
-    const materials = () => page.getByTestId("chat-task-workbench-inspector-tab-materials").click();
-    const recordingTab = () => page.getByTestId("chat-task-workbench-inspector-tab-recording").click();
-    await recordingTab();
-    await page.getByRole("button", { name: "开始录音", exact: true }).click();
-    await expect(page.getByRole("button", { name: "停止录音" })).toBeVisible();
-    // Keep the capture open long enough to contain the synthetic spoken sample.
-    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 1800)));
-    await page.getByRole("button", { name: "停止录音" }).click();
-    await expect(page.locator("audio").first()).toBeAttached();
-    await page.getByRole("button", { name: "保存本次录音原件" }).click();
+    const questions = "1、你上次在菜单前是怎么选择饮料的？\n2、影响决定的是什么？";
+    await sendGuideMessage(page, questions);
+    await sendGuideMessage(page, "就用这两题");
+    const materialTurn = async (text: string) => {
+      await composer(page).fill(text);
+      await composer(page).press("Enter");
+      await expect(composer(page)).toHaveValue("");
+      await expect(composer(page)).toBeEditable();
+    };
+    await materialTurn("开始录音");
+    const recorder = page.getByRole("region", { name: "当前受访者录音" });
+    await expect(recorder.getByRole("timer")).not.toHaveText("00:00");
+    await materialTurn("停止录音");
+    await expect(recorder.getByLabel("本页录音预览")).toBeVisible();
+    await materialTurn("保存录音");
     const stage = async () => (await (await page.request.get(endpoint, { headers })).json()).stage;
     const head = async () => (await stage()).content.draft;
     await expect.poll(async () => Object.keys((await head()).fields).some(key => key.startsWith("captured:interviewMaterial:" + first + ":"))).toBe(true);
     await page.reload();
-    await recordingTab();
-    const select = page.getByRole("combobox", { name: "转写原件", exact: true });
-    await expect(select.getByRole("option")).toHaveCount(2);
-    const recording = select.getByRole("option", { name: /^U01-.*\.wav$/ });
-    await expect(recording).toHaveCount(1);
-    await select.selectOption({ index: 1 });
-    await expect(select.locator("option:checked")).toHaveText(/^U01-.*\.wav$/);
-    await page.getByLabel("定位（如 01:42 或第 3 段）").fill("00:01");
-    await page.getByLabel("校对后的摘录").fill("我先看口味");
-    await page.getByLabel("已对照原始材料校对").check();
+    await materialTurn("定位：00:01");
+    await materialTurn("摘录：我先看口味");
+    await materialTurn("已对照原件校对");
     await expect.poll(async () => JSON.parse((await head()).fields["interviewTranscript:" + first] || "{}").checked).toBe(true);
-    await materials();
     const photoName = "U01-合成现场照片.png";
     const photoData = await page.evaluate(() => {
       const canvas = Object.assign(document.createElement("canvas"), { width: 720, height: 420 });
@@ -302,94 +217,27 @@ test.describe("recording evidence in the interview Chat", () => {
       return canvas.toDataURL("image/png").split(",")[1]!;
     });
     const scene = "午休时，她在食堂饮品窗口的菜单前逐项比较两种口味，随后选择熟悉的饮品。";
-    const findingActions = page.getByTestId("aidt-interview-chat-actions");
-    const editFinding = async () => {
-      const editor = findingActions.getByTestId("aidt-interview-finding-editor");
-      await expect(editor).toBeVisible();
-      return editor;
-    };
-    const editor = await editFinding();
-    await editor.getByRole("textbox", { name: "一句发现", exact: true }).fill("她先比较口味，最后仍选熟悉的饮品。");
-    await editor.getByRole("textbox", { name: "具体情况", exact: true }).fill(scene);
-    await expect.poll(async () => (await head()).discoveryCards?.find((card: { id: string }) => card.id === first)?.context).toBe(scene);
-    const question = "你上次在菜单前是怎么选择饮料的？";
-    expect(JSON.parse((await head()).fields["interviewRecord:" + first]).adopted).toBe("");
-    await editor.getByRole("button", { name: "确认人物发现卡", exact: true }).click();
-    const jumpToGuide = editor.getByRole("link", { name: "前往手动录入访谈问题" });
-    await expect(jumpToGuide).toBeVisible();
-    await jumpToGuide.click();
-    const manualGuide = findingActions.getByRole("region", { name: "手动录入访谈问题" });
-    await expect(manualGuide).toBeInViewport();
-    await manualGuide.getByRole("button", { name: "确认这份问题清单" }).click();
-    await expect(manualGuide.getByRole("alert")).toContainText("请至少填写一道实际问过的问题");
-    expect(JSON.parse((await head()).fields["interviewRecord:" + first]).guideConfirmed).toBe(false);
-    await manualGuide.getByRole("textbox").fill(question);
-    await manualGuide.getByRole("button", { name: "确认这份问题清单" }).click();
-    await expect.poll(async () => JSON.parse((await head()).fields["interviewRecord:" + first]))
-      .toMatchObject({ original: "怎么选饮料？", adopted: question, guideConfirmed: true });
-    await page.reload();
-    await expect(findingActions.getByRole("button", { name: "已确认问题清单" })).toBeDisabled();
-    await expect(findingActions.getByRole("checkbox", { name: question })).toBeChecked();
-    await expect(editor.getByRole("button", { name: "上传照片", exact: true })).toHaveCount(0);
-    await editor.getByRole("checkbox", { name: "已获受访者授权共享照片", exact: true }).check();
-    await expect.poll(async () => JSON.parse((await head()).fields["interviewRecord:" + first]).consent.photos).toBe(true);
-    const photoInput = editor.getByLabel("U01发现卡照片选择文件", { exact: true });
-    await expect(editor.getByRole("button", { name: "上传照片", exact: true })).toBeVisible();
-    await expect(photoInput).toHaveCSS("display", "none");
-    const editorWidth = await editor.evaluate(element => ({ scroll: element.scrollWidth, visible: element.clientWidth }));
-    expect(editorWidth.scroll).toBeLessThanOrEqual(editorWidth.visible);
+    await materialTurn("已获授权：共享照片");
+    const photoInput = page.getByLabel("附上访谈原件", { exact: true });
     const photoFile = { name: photoName, mimeType: "image/png", buffer: Buffer.from(photoData, "base64") };
-    const uploadPath = "/__fullstack_api/projects/" + projectId + "/artifacts/upload";
-    let photoUploadRequests = 0;
-    page.on("request", request => {
-      if (request.method() === "POST" && new URL(request.url()).pathname === uploadPath) photoUploadRequests += 1;
-    });
-
-    // A cancelled file choice is neither an upload nor a saved photograph.
-    const beforeCancel = await stage();
+    await expect(photoInput).toHaveAttribute("accept", /\.png/);
+    await expect(photoInput).toBeEnabled();
     await photoInput.setInputFiles(photoFile);
-    await expect(editor.getByRole("button", { name: "保存照片", exact: true })).toBeVisible();
-    await editor.getByRole("button", { name: "取消", exact: true }).click();
-    await expect(editor.getByText("已取消本次关联，原照片与文字仍保留。", { exact: true })).toBeVisible();
-    await expect(editor.getByRole("button", { name: "保存照片", exact: true })).toHaveCount(0);
-    const cancelled = await stage();
-    expect(cancelled.revision).toBe(beforeCancel.revision);
-    expect(photoUploadRequests).toBe(0);
-    expect(cancelled.content.draft.fields["discoveryPhoto:" + first] || "").toBe("");
-    await expect(editor.getByRole("textbox", { name: "具体情况", exact: true })).toHaveValue(scene);
-
-    await photoInput.setInputFiles(photoFile);
-    await editor.getByRole("button", { name: "保存照片", exact: true }).click();
     await expect.poll(async () => JSON.parse((await head()).fields["discoveryPhoto:" + first] || "{}").name).toBe(photoName);
     const savedPhoto = JSON.parse((await head()).fields["discoveryPhoto:" + first]);
-    expect(photoUploadRequests).toBe(1);
     expect(savedPhoto).toMatchObject({ projectId, name: photoName, sha256: createHash("sha256").update(photoFile.buffer).digest("hex") });
     expect(savedPhoto.versionId).toBeTruthy();
     await page.reload();
-    await editFinding();
-    await expect(editor.getByRole("textbox", { name: "具体情况", exact: true })).toHaveValue(scene);
-    await expect.poll(() => editor.getByRole("img", { name: "U01 的授权访谈照片" }).evaluate((node: HTMLImageElement) => node.naturalWidth)).toBe(720);
-    expect(JSON.parse((await head()).fields["discoveryPhoto:" + first])).toEqual(savedPhoto);
-
-    // Reject one replacement request before it reaches storage; keep the real prior photo and text.
-    await page.route(url => url.pathname === uploadPath, route => route.fulfill({
+    await expect(page.getByRole("region", { name: "访谈材料对话" })).toContainText(photoName);
+    await page.route(url => url.pathname === "/__fullstack_api/projects/" + projectId + "/artifacts/upload", route => route.fulfill({
       status: 503, contentType: "application/json", body: JSON.stringify({ reasonCode: "SYNTHETIC_PHOTO_UPLOAD_FAILURE" }),
     }), { times: 1 });
-    await photoInput.setInputFiles({ ...photoFile, name: "U01-取消替换.png" });
-    await editor.getByRole("button", { name: "保存照片", exact: true }).click();
-    await expect(editor.getByRole("alert")).toContainText("材料保存或回读未通过，尚未关联本次文件。");
-    expect(photoUploadRequests).toBe(2);
+    await photoInput.setInputFiles({ ...photoFile, name: "U01-替换.png" });
+    await expect(page.getByRole("region", { name: "访谈材料对话" }).getByRole("alert")).toBeVisible();
     expect(JSON.parse((await head()).fields["discoveryPhoto:" + first])).toEqual(savedPhoto);
-    await expect(editor.getByRole("textbox", { name: "具体情况", exact: true })).toHaveValue(scene);
-    await expect(editor.getByRole("img", { name: "U01 的授权访谈照片" })).toBeVisible();
-    await editor.getByRole("button", { name: "取消", exact: true }).click();
-
-    await sendViaWorkbench(page, `合成访谈验收：${scene}请整理本次发现。`);
-    await expect.poll(async () => (await head()).discoveryCards?.[0]?.sourceRef, { timeout: 60_000 }).toContain("00:01");
-    await page.goto(url);
     await confirmBrowserGuideFields(page, [["受访者原话", "我先看口味"], ["当时情境", scene]]);
     await expect(page.getByTestId("aidt-interview-finding")).toHaveCount(0);
-    await page.getByTestId("aidt-guide-confirm").click();
+    await materialTurn("确认生成发现卡");
     await expect.poll(async () => (await head()).fields["interviewConfirmed:" + first]).toBe("true");
     const output = page.getByTestId("aidt-interview-finding");
     await output.getByText("发现详情与来源").click();
@@ -406,9 +254,19 @@ test.describe("recording evidence in the interview Chat", () => {
     const original = await download;
     expect(original.suggestedFilename()).toBe(photoName);
     expect(await readFile(await original.path())).toEqual(Buffer.from(photoData, "base64"));
-    await expect(output.getByRole("button", { name: "导出人物发现卡 PDF", exact: true })).toBeEnabled();
+    await expect(output.getByRole("button", { name: "导出人物发现卡 PDF", exact: true })).toHaveCount(0);
     await output.locator("article").screenshot({ path: test.info().outputPath("illustrated-discovery-card.png") });
     await page.screenshot({ path: test.info().outputPath("sourced-recording-finding.png") });
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const mobileArtifact = page.getByRole("button", { name: "查看访谈产物" });
+    await expect(output).toBeHidden();
+    await mobileArtifact.click();
+    await expect(output).toBeVisible();
+    await expect(output.locator("textarea, button, input, select")).toHaveCount(0);
+    await page.getByRole("button", { name: "返回对话" }).click();
+    await expect(composer(page)).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 800 });
 
     const savedStage = await stage();
     const photoArtifact = JSON.parse(savedStage.content.draft.fields["discoveryPhoto:" + first]).artifactId;
@@ -419,17 +277,17 @@ test.describe("recording evidence in the interview Chat", () => {
     const historyFinding = historyTab.getByTestId("aidt-interview-finding");
     const historyPhoto = historyFinding.getByRole("img", { name: "U01 的授权访谈照片" });
     await expect(historyPhoto).toBeVisible();
+    await expect(historyFinding.getByRole("button", { name: "导出人物发现卡 PDF", exact: true })).toBeEnabled();
     await page.bringToFront();
 
     await openInterview(page, path + "?step=2&entity=" + sibling + "&tool=outcome");
-    await expect(page.getByText("确认后，产物会显示在这里。", { exact: true })).toBeVisible();
+    await expect(page.getByTestId("aidt-approved-outline")).toContainText("上次怎么选的");
+    await expect(page.getByTestId("aidt-interview-artifacts")).toHaveCount(0);
     await expect(page.getByTestId("aidt-interview-finding")).toHaveCount(0);
     await expect(photo).toHaveCount(0);
 
     await openInterview(page, url);
-    await openCardTools(page);
-    await editFinding();
-    await editor.getByRole("checkbox", { name: "已获受访者授权共享照片", exact: true }).uncheck();
+    await materialTurn("撤回授权：共享照片");
     await expect.poll(async () => (await head()).fields["discoveryPhoto:" + first] || "").toBe("");
     const recheckedConsent = historyTab.waitForResponse(response => response.request().method() === "GET"
       && /\/aidt\/stages\/2$/.test(response.url()));
@@ -443,7 +301,8 @@ test.describe("recording evidence in the interview Chat", () => {
     await expect(historyPhoto).toHaveCount(0);
     await historyTab.close();
     await page.goto(url);
-    await expect(page.getByText("确认后，产物会显示在这里。", { exact: true })).toBeVisible();
+    await expect(page.getByTestId("aidt-approved-outline")).toContainText("影响决定的是什么");
+    await expect(page.getByTestId("aidt-interview-artifacts")).toHaveCount(0);
     await expect(output).toHaveCount(0);
     await expect(photo).toHaveCount(0);
   });
@@ -852,7 +711,7 @@ test("six brainstorm methods keep their explicit method, frozen HMW and independ
     expect(await openInterview(page, outcome.pathname + outcome.search)).toBe(threadId);
     expect(new URL(page.url()).searchParams.get("entity")).toBe(entityId);
     const output = page.getByTestId("aidt-brainstorm-output");
-    await expect(page.getByText("确认后，产物会显示在这里。", { exact: true })).toBeVisible();
+    await expect(page.locator("[data-aidt-artifact-stage]")).toHaveCount(0);
     await expect(output).toHaveCount(0);
     await expect(page.getByTestId("aidt-guide-transcript")).toContainText(title);
     await openCardTools(page);
@@ -876,7 +735,7 @@ test("six brainstorm methods keep their explicit method, frozen HMW and independ
     await expect(page.getByRole("alert").filter({ hasText: "上一步的成果已有新版本" })).toBeVisible();
     await expect.poll(() => new URL(page.url()).searchParams.get("thread")).toBe(binding.threadId);
     const output = page.getByTestId("aidt-brainstorm-output");
-    await expect(page.getByText("确认后，产物会显示在这里。", { exact: true })).toBeVisible();
+    await expect(page.locator("[data-aidt-artifact-stage]")).toHaveCount(0);
     await expect(output).toHaveCount(0);
     expect(JSON.parse((await stage4()).content.draft.fields["ideaBrainstorm:" + binding.entityId]).source).toEqual(binding.source);
   }

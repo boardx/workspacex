@@ -1,0 +1,94 @@
+import type { AidtInterview } from "@repo/contracts/aidt-workshop/aidt-interviews";
+import type { GuideDialogueContext, GuideDialogueResult } from "./guide-dialogue";
+import type { GuideRecord } from "./guide-workflow";
+import { isAidtInterviewBackgroundOnly } from "./intake";
+
+const fieldId = "interviewQuestions";
+const simpleAssent = /^(?:好(?:的)?|可以|没问题)[。！!]*$/u;
+function explicitlyApprovesOutline(message: string, observation?: boolean) {
+  const text = message.trim().replace(/[。！!]+$/u, "").replace(/^(?:好(?:的)?|可以|没问题)[，,]\s*/u, "");
+  if (observation ? text.includes("访谈") : text.includes("观察")) return false;
+  const action = /^(?:我(?:们)?(?:决定|同意)?|请)?(?:(?:已(?:经)?)?确认(?:好|采用|使用)?|采纳|采用|同意|就用|使用|就按)/u.exec(text);
+  if (!action) return false;
+  const target = text.slice(action[0].length).replace(/(?:来问|进行|来|吧|了)$/u, "");
+  return /^(?:(?:这|该|上述|以上|刚才的)(?:个|份|些|组|一|两|三|几|[0-9]+)?(?:道|个)?)?(?:访谈|观察)?(?:问题清单|问题|提纲|清单|计划|关注点|题)?$/u.test(target);
+}
+
+export function studentQuestionList(message: string, observation = false) {
+  const lines = message.trim().split(/\r?\n/u);
+  return lines.every(line => /^\s*(?:[0-9０-９]+[、.．)）]|[-*]\s+)\s*\S.+/u.test(line) && (observation || /[？?]\s*$/u.test(line)));
+}
+
+/** Older guides could record a student's list as a goal and then repeatedly ask for confirmation.
+ * Walk backwards past confirmations and next-step questions only. Any other intervening input
+ * could be a correction, a rejection or a replacement; leave the proposal empty in that case. */
+export function recoverInterviewOutline(record: GuideRecord, interview: AidtInterview): string | undefined {
+  if (interview.kind === "observation" || interview.guideConfirmed || record.proposal || record.confirmed.interviewQuestions
+    || !record.confirmed.participant || !record.confirmed.goal || record.evidenceKey || record.transcriptEvidenceKey) return;
+  const turns = record.exchanges ?? [];
+  for (let index = turns.length - 1; index >= 0; index--) {
+    const text = turns[index]!.student.trim();
+    if (studentQuestionList(text)) {
+      const original = isAidtInterviewBackgroundOnly(interview.original) ? "" : interview.original.trim();
+      if (text.length > 1000 || (original && original !== text) || (interview.adopted.trim() && interview.adopted.trim() !== text)) return;
+      const questions = new Set(text.split(/\r?\n/u).map(line => line.trim()));
+      const alternativeWasOffered = turns.slice(index).some(({ assistant }) => assistant.split(/\r?\n/u)
+        .some(line => studentQuestionList(line) && !questions.has(line.trim())));
+      if (alternativeWasOffered) return;
+      return text;
+    }
+    if (!explicitlyApprovesOutline(text) && !simpleAssent.test(text)
+      && !/^(?:请问)?(?:下一步(?:呢|怎么做|是什么)?|接下来(?:呢|怎么办|怎么做)|然后呢|怎么确认(?:这份)?(?:访谈)?提纲)[？?。！!]*$/u.test(text)) return;
+  }
+}
+
+/** Both reads and messages follow the native interview after an edit in another tab. */
+export function resumeInterviewGuide(record: GuideRecord, interview: AidtInterview): GuideRecord {
+  const confirmed = { ...record.confirmed };
+  for (const [id, value] of Object.entries({ participant: interview.kind === "observation" ? interview.displayName || interview.participantRole : interview.participantRole,
+    goal: !interview.guideConfirmed && studentQuestionList(interview.goal) ? "" : interview.goal,
+    interviewQuestions: interview.guideConfirmed ? interview.adopted : "" })) {
+    if (value?.trim()) confirmed[id] = value;
+    else delete confirmed[id];
+  }
+  if (!interview.guideConfirmed) {
+    delete confirmed.observationFinding;
+    delete confirmed.quote;
+    delete confirmed.context;
+  }
+  const adoptedElsewhere = interview.guideConfirmed && interview.adopted !== record.confirmed.interviewQuestions;
+  const proposal = adoptedElsewhere && record.proposal?.fieldId === fieldId ? null : record.proposal;
+  return { ...record, confirmed, proposal };
+}
+
+/** Only an unambiguous response to a displayed proposal adopts it. Ordinary questions and
+ * corrections go through the dialogue interpreter, whose outline output is always provisional. */
+export function explicitInterviewTurn(context: GuideDialogueContext): GuideDialogueResult | undefined {
+  if (context.stageId !== 2 || !context.fields.some(field => field.id === fieldId)) return;
+  const value = context.message.trim();
+  const confirms = explicitlyApprovesOutline(value, context.observation);
+  const acceptsShownText = simpleAssent.test(value) && context.proposal && context.exchanges?.at(-1)?.assistant.includes(context.proposal.value);
+  if (context.proposal?.fieldId === fieldId && (confirms || acceptsShownText)) {
+    return { intent: "answer", answers: [{ fieldId, value: context.proposal.value }], reply: context.observation ? "已确认这份观察计划。" : "已确认这份访谈提纲。", approveInterviewQuestions: true };
+  }
+  if (context.proposal?.fieldId === fieldId && simpleAssent.test(value)) {
+    return { intent: "clarify", answers: [], reply: reviewInterviewQuestions(context.proposal.value, context.observation) };
+  }
+  if (context.currentField?.id === fieldId && !context.proposal && confirms) {
+    const questions = context.suggestedValue || suggestInterviewQuestions(context.confirmed.goal!, context.observation);
+    return { intent: "answer", answers: [{ fieldId, value: questions }], reply: "请先核对清单。" };
+  }
+  if ((context.currentField?.id === fieldId || context.confirmed.interviewQuestions) && studentQuestionList(value, context.observation)) {
+    return { intent: "answer", answers: [{ fieldId, value }], reply: context.observation ? "收到你们的观察关注点。" : "收到你们拟的问题。" };
+  }
+}
+
+export function suggestInterviewQuestions(goal: string, observation = false) {
+  if (observation) return `1、围绕「${goal}」记录现场人员先做什么、接着做什么。\n2、留意哪一步出现停顿、重复或求助，并记下当时的情境。`;
+  return `1、关于「${goal}」，您能回忆一下最近一次遇到的具体情况吗？\n2、那次您观察到了什么？有没有和往常不同的地方？`;
+}
+
+export function reviewInterviewQuestions(questions: string, observation = false) {
+  if (observation) return `请核对这份观察计划：\n${questions}\n\n可以告诉我哪些关注点要改，或回复“确认观察计划”采用它。`;
+  return `请核对这份访谈提纲：\n${questions}\n\n可以告诉我哪一题要改，或回复“确认提纲”采用这份清单。`;
+}

@@ -152,7 +152,7 @@ export function writeAidtInterview(draft: AidtUiStageDraft, interview: AidtInter
   const payload = JSON.stringify(value.data);
   if (payload.length > 6000) return draft;
   const invalidate = current && (current.code !== value.data.code || current.topicRevision !== value.data.topicRevision || current.problemEntityId !== value.data.problemEntityId
-    || !value.data.guideConfirmed || JSON.stringify(current.consent) !== JSON.stringify(value.data.consent));
+    || current.adopted !== value.data.adopted || !value.data.guideConfirmed || JSON.stringify(current.consent) !== JSON.stringify(value.data.consent));
   const fields = { ...draft.fields, [recordKey(interview.id)]: payload, ...(invalidate ? { [confirmedKey(interview.id)]: "" } : {}) };
   if (invalidate) delete fields[researchMaterialKey("source", interview.id)];
   if (!value.data.consent?.photos) delete fields[researchMaterialKey("photo", interview.id)];
@@ -196,13 +196,27 @@ export function savedAidtInterviewArtifactTitle(draft: AidtUiStageDraft | undefi
     ? `${interview.code} · ${isAidtObservation(interview) ? "观察产物" : "访谈产物"}` : undefined;
 }
 
+/** Render a text-only illustration from the reviewed finding, with no new evidence. */
+export function aidtInterviewFindingDiagram(context: string, quote: string) {
+  const label = (prefix: string, text: string) => {
+    const line = prefix + text.replace(/\s+/gu, " ").trim();
+    return line.length <= 60 ? line : line.slice(0, 59).replace(/[\uD800-\uDBFF]$/u, "") + "…";
+  };
+  return [label("当时情境 · ", context), label("受访者原话 · ", quote)].join("\n");
+}
+
 export function writeAidtInterviewFinding(draft: AidtUiStageDraft, interview: AidtInterview, patch: Partial<AidtDiscoveryCardDraft>) {
-  const card = { ...getAidtInterviewFinding(draft, interview), ...patch, id: interview.id, participantCode: interview.code,
+  const previous = getAidtInterviewFinding(draft, interview);
+  const card = { ...previous, ...patch, id: interview.id, participantCode: interview.code,
     ...(isAidtObservation(interview) ? { headlineKind: "student-summary" as const, quote: "" } : {}),
   };
+  const fields = { ...draft.fields, [confirmedKey(interview.id)]: "" };
+  const diagramKey = aidtSituationDiagramKey(interview.id);
+  if ((previous.context !== card.context || previous.quote !== card.quote)
+    && fields[diagramKey] === aidtInterviewFindingDiagram(previous.context, previous.quote)) delete fields[diagramKey];
   return {
     ...draft,
-    fields: { ...draft.fields, [confirmedKey(interview.id)]: "" },
+    fields,
     discoveryCards: [...(draft.discoveryCards ?? []).filter(item => item.id !== card.id), card],
   };
 }
@@ -215,15 +229,15 @@ export function aidtInterviewFindingMissing(draft: AidtUiStageDraft, interview: 
     .find(material => material.key === transcript?.sourceKey && !material.reference.mime.startsWith("image/"));
   return [
     !interview.topicRevision && "从已确认的研究问题进入本卡，关联问题版本。",
-    !interview.guideConfirmed && (observation ? "在聊天中勾选关注点并确认观察计划。" : "在聊天中确认访谈问题清单。"),
-    !interview.consent?.notes && "在右侧「材料」记录实际的文字共享授权。",
+    !interview.guideConfirmed && (observation ? "在输入框说明关注点并确认观察计划。" : "在聊天中确认访谈问题清单。"),
+    !interview.consent?.notes && "在输入框说明是否已获准共享文字记录。",
     !finding.headline.trim() && "填写「一句发现」。",
     !finding.context.trim() && "填写「具体情况」。",
     (!source || !transcript?.checked || !transcript.locator.trim() || !transcript.text.trim()) &&
-      (observation ? "在右侧「材料」选择观察原件、填写定位和摘录，并勾选已校对。" :
-        "在右侧「录音与转录」选择原件、填写定位和摘录，并勾选已校对。"),
+      (observation ? "在对话中附上观察笔记，给出定位和摘录，核对后回复「已对照原件校对」。" :
+        "在对话中附上或选择原件、填写定位和摘录，核对后回复「已对照原件校对」。"),
     source?.reference.mime.startsWith("audio/") && !interview.consent?.audio &&
-      "在右侧「材料」记录实际的原始录音共享授权。",
+      "在输入框说明是否已获准共享原始录音。",
     !!finding.quote.trim() && !!transcript?.text.trim() && !transcript.text.includes(finding.quote.trim()) &&
       "将「可定位的受访者原话」与已校对摘录对齐。",
     finding.headlineKind !== "student-summary" && finding.quote.trim() !== finding.headline.trim() &&

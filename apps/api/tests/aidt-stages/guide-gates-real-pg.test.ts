@@ -305,3 +305,53 @@ it("records an explicit missing test in chat and asks for the student's actual r
     expect(JSON.parse(saved.content.draft.fields["testGroup:"+id]!)).not.toHaveProperty("confirmedFromMessageId");
   } finally { await f.cleanup(); }
 });
+
+it("reviews an observation plan and records a student's observed behavior only with a readable checked source", async () => {
+  const f = await createBridgePgFixture(db);
+  try {
+    const first = await f.confirmProblemStage(), id = randomUUID(), recordKey = "interviewRecord:" + id;
+    const name = "借书柜台", goal = "观察借书时的停顿", headline = "读者停下来寻找还书口", context = "午间，柜台前有两个人。";
+    const record = { version: 1, id, code: "O01", kind: "observation", displayName: name, topicRevision: first.revision,
+      topic: "图书馆", goal: "", original: "", adopted: "", guideConfirmed: false, consent: null };
+    await f.save(2,{[recordKey]:JSON.stringify(record)},[{stageId:1,revision:first.revision}]);
+    const service = new AidtStagesService(new PgAidtStageRepository(db), () => true, async (_, state) => {
+      expect(state.observation).toBe(true);
+      expect(state.fields.some(field => field.id === "quote")).toBe(false);
+      return { intent: "answer", answers: [{ fieldId: state.currentField!.id, value: state.message }], reply: "已记录。" };
+    });
+    const send = (value: string, expectedRevision: number) => service.guide(f.actor, 2, id,
+      { action: "message", operationId: randomUUID(), value, expectedRevision });
+    const suggested = await send(goal, 0);
+    expect(suggested).toMatchObject({ currentField: {label:"观察计划"}, confirmed: { participant:name, goal } });
+    const plan = "1、记录借书时的动作\n2、留意哪些地方出现停顿";
+    expect((await send(plan, 1)).proposal?.value).toBe(plan);
+    expect((await send("确认观察计划", 2)).waitingFor).toContain("共享授权");
+    await expect(approve(f,2,id,"observationFinding",headline)).rejects.toMatchObject({reasonCode:"AIDT_STAGE_INVALID"});
+    const bytes = new TextEncoder().encode(headline), filename = "现场笔记.txt", sha256 = computeContentHash(bytes);
+    const uploads = new AidtRawFilesService(new PgAidtRawFilesRepository(db),new FakeObjectStore(),
+      {next: prefix => prefix+"_"+randomUUID()}, { raise: async () => undefined }, () => true);
+    await asApp(f.orgId,s=>s.query("UPDATE org_memberships SET team_id=$1 WHERE org_id=$2 AND user_id=$3",
+      [f.orgId+"-team-energy",f.orgId,f.studentId]));
+    const receipt = (await uploads.upload(f.actor,{projectId:f.projectId,agendaSegmentId:null,confidential:false,
+      files:[{filename,sizeBytes:bytes.length,sha256}],visibilityScope:"team-only",onDuplicate:"use-existing"},[{filename,bytes}])).runs[0]!;
+    const raw = await uploads.content(f.actor,receipt.ingestionRunId,f.projectId);
+    const reference = {projectId:f.projectId, runId:receipt.ingestionRunId,artifactId:raw.artifactId,versionId:raw.versionId,name:filename,mime:"text/plain",sha256,bytes:bytes.length};
+    const sourceKey = "interviewMaterial:"+id+":notes", stage = (await f.stages.get(f.actor,2)).stage!;
+    await saveDraft(f, 2, { ...stage.content.draft, fields: { ...stage.content.draft.fields,
+      [recordKey]: JSON.stringify({ ...JSON.parse(stage.content.draft.fields[recordKey]!), consent:{notes:true,photos:false,audio:false,observedAt:new Date().toISOString()} }),
+      [sourceKey]: JSON.stringify(reference), ["interviewTranscript:"+id]: JSON.stringify({sourceKey,checked:true,text:headline,locator:"第2段"}) } });
+    await expect(approve(f,2,id,"quote",headline)).rejects.toMatchObject({reasonCode:"AIDT_STAGE_INVALID"});
+    expect((await send(headline,3)).currentField?.id).toBe("context");
+    const ready = await send(context,4);
+    expect(ready).toMatchObject({ phase:"ready", confirmed:{observationFinding:headline,context} });
+    const draft = (await f.stages.get(f.actor,2)).stage!.content.draft;
+    expect(draft.discoveryCards?.find(card=>card.id===id)).toMatchObject({headline,context,headlineKind:"student-summary",quote:""});
+    const final = StageDraft.parse(confirmAidtInterviewFinding(draft,id,f.projectId));
+    await saveDraft(f,2,final);
+    expect((await f.stages.get(f.actor,2)).stage!.content.draft.fields["interviewConfirmed:"+id]).toBe("true");
+    const hidden = await f.stages.guide(f.owner,2,id);
+    expect(hidden.confirmed.observationFinding).toBeUndefined();
+    expect(hidden.confirmed.context).toBeUndefined();
+    expect(JSON.stringify((await f.stages.get(f.owner,2)).stage)).not.toContain(headline);
+  } finally { await f.cleanup(); }
+});

@@ -6,6 +6,7 @@ import { ChatHostConversationContext } from "@/components/chat/chat-host-panel";
 import type { AidtStepChat } from "@/features/aidt/lib/live-aidt-step-chat";
 import { useHostRunContext } from "@/lib/chat/host-run-context";
 import { useChatHostReturnHref } from "@/lib/chat/chat-host-navigation";
+import * as liveChat from "@/lib/live-chat";
 import { AIDT_STEPS } from "@/lib/project-aidt";
 const mocks = vi.hoisted(() => ({ enabled: true, resolve: vi.fn(), createLatest: vi.fn(), loadContext: vi.fn(), loadSharedContext: vi.fn(), loadReturnContext: vi.fn(), loadIntake: vi.fn(), shell: vi.fn(), returnHref: vi.fn(), context: vi.fn(), host: vi.fn(), turn:vi.fn(), receipt:vi.fn(), session: { currentOrgId: "o", userId: "u", sessionToken: "token" } }));
 vi.mock("@/features/aidt/lib/aidt-module-config", () => ({ isAidtModuleEnabled: () => mocks.enabled }));
@@ -446,13 +447,34 @@ it("clears the old run receipt only on an actual new attempt and rejects a late 
  await act(async()=>second.context.accepted({runId:"next-canonical-run",threadId:"native",clientMessageId:"next-client"}));expect(screen.getByTestId("observed-run-receipt")).toHaveTextContent("next-canonical-run");
 });
 
-it("keeps manual stage tools available through the same Inspector when Chat preparation fails", async () => {
+it("keeps a failed Chat preparation in the conversation without mounting an Inspector", async () => {
   mocks.resolve.mockRejectedValue(new Error("对话暂时不可用"));
-  render(<ProjectAidtChat projectId="p" step={AIDT_STEPS[0]} thread={null} hostPanel={{scope:"p:1",title:"成果",open:true,onOpenChange:()=>{},content:<label>仍可编辑的成果<input aria-label="manual outcome" /></label>}} />);
+  render(<ProjectAidtChat projectId="p" step={AIDT_STEPS[0]} thread={null} />);
   expect(await screen.findByTestId("aidt-chat-error")).toHaveTextContent("对话暂时不可用");
-  const input = screen.getByLabelText("manual outcome");fireEvent.change(input,{target:{value:"保留学生手填内容"}});
-  expect(input).toHaveValue("保留学生手填内容");
-  expect(screen.getAllByTestId("chat-task-workbench-inspector")).toHaveLength(1);
+  expect(screen.queryByTestId("chat-task-workbench-inspector")).toBeNull();
+});
+
+it("resolves an old interview link to the same guide and reads only the bound thread's history", async () => {
+  window.history.replaceState(null, "", "/aidt/p?step=2&tool=chat&thread=old&entity=card&history=1&problemEntity=source&problemRevision=4");
+  mocks.resolve.mockResolvedValue({ threadId: "bound", skillName: "共情", versionId: "v1" });
+  const read = vi.spyOn(liveChat, "listMessages").mockResolvedValue({ nextCursor: null, messages: [{
+    id: "msg-1", authorId: "u", authorKind: "human", agentId: null, agentRunId: null, clientMessageId: null,
+    replyToMessageId: null, createdAt: "2026-01-01T00:00:00.000Z", text: "以前提出的问题",
+  }] });
+  try {
+    const props = { guidedInterview: true, projectId: "p", step: AIDT_STEPS[1], thread: "old", entityId: "card" };
+    const view = render(<ProjectAidtChat {...props} />);
+    expect(await screen.findByText("正在读取这张访谈卡…")).toBeVisible();
+    expect(screen.queryByTestId("chat-shell")).toBeNull();
+    view.rerender(<ProjectAidtChat {...props} guide={<textarea aria-label="访谈输入" />} />);
+    expect(await screen.findByText("以前提出的问题")).toBeVisible();
+    expect(screen.getByLabelText("访谈输入")).toBeVisible();
+    expect(screen.queryByRole("link", { name: /工具与历史对话|返回卡片引导/ })).toBeNull();
+    expect(read).toHaveBeenCalledWith("bound", { limit: 30, cursor: undefined }, "token");
+    expect(Object.fromEntries(new URLSearchParams(window.location.search))).toMatchObject({
+      thread: "bound", entity: "card", problemEntity: "source", problemRevision: "4",
+    });
+  } finally { read.mockRestore(); }
 });
 
 it("opens a card in its own conversation with a separate route to the scoped native tools", async () => {

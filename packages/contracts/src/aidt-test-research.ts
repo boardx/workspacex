@@ -48,3 +48,12 @@ export const AidtInterviewDraftRecordSchema = z.object({
 export const AidtCheckedInterviewExcerptSchema = z.object({ checked: z.literal(true), text: z.string().trim().min(1).max(1700), locator: z.string().trim().min(1).max(120), sourceKey: z.string() });
 export const AidtInterviewExcerptMaterialSchema = z.object({ mime: z.string().min(1), name: z.string().min(1).max(300), artifactId: z.string().min(1), versionId: z.string().min(1), projectId: z.string().min(1) });
 export const AidtInterviewExcerptSchema = AidtCheckedInterviewExcerptSchema.extend({ checked: z.boolean() });
+
+/** This only classifies the evidence channel. A corrupt pin is still synthetic. */
+export function hasAidtInterviewSyntheticAsr(fields: Readonly<Record<string, string>>, id: string): boolean {
+  if (Object.hasOwn(fields, AIDT_INTERVIEW_SYNTHETIC_ASR_PREFIX + id)) return true;
+  try {
+    const excerpt = AidtInterviewExcerptSchema.safeParse(JSON.parse(fields["interviewTranscript:" + id] ?? "null"));
+    return excerpt.success && excerpt.data.locator.startsWith("合成软件测试 ASR");
+  } catch { return false; }
+}

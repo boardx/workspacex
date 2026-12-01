@@ -1,0 +1,219 @@
+"use client";
+
+import * as React from "react";
+import { Paperclip } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { AidtInterviewRecorder, type AidtRecordedInterview, type AidtInterviewRecorderActions } from "./aidt-interview-recorder";
+import { AidtResearchMaterialPreview } from "./aidt-research-material";
+import {
+  aidtInterviewMaterialKey, setAidtInterviewPhoto, writeAidtInterview, writeAidtInterviewAudio,
+  writeAidtInterviewMaterial, writeAidtInterviewTranscript,
+} from "../lib/aidt-interviews";
+import {
+  consentForMime, materialConsentHelp, interviewMaterialState, materialClarification, materialConsentLabels, nextMaterialPrompt,
+  parseMaterialConsent, transcriptReply, updateMaterialConsent,
+} from "../lib/aidt-interview-material-dialogue";
+import { readAidtResearchMaterial, uploadAidtResearchMaterial, type AidtResearchMaterialReference } from "../lib/aidt-research-materials";
+import type { AidtUiStageDraft } from "../lib/aidt-ui-drafts";
+
+export type AidtInterviewMaterialChatOptions = {
+  projectId: string; entityId: string; sessionToken: string; readOnly: boolean; draft: AidtUiStageDraft;
+  saveDraft: (change: (draft: AidtUiStageDraft) => AidtUiStageDraft) => Promise<boolean>;
+};
+type MaterialState = NonNullable<ReturnType<typeof interviewMaterialState>>;
+type Change = (old: AidtUiStageDraft, current: MaterialState) => AidtUiStageDraft;
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const blankExcerpt = (sourceKey: string) => ({ sourceKey, locator: "", text: "", checked: false });
+const fileTypes = { notes: ".txt,.md,.csv,.pdf,.docx", photos: ".png,.jpg,.jpeg,.webp,.gif", audio: ".wav,.mp3" };
+const stale = "研究记录已变化或材料暂未保存。请核对最新记录后重试。";
+
+export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChatOptions) {
+  const state = options && interviewMaterialState(options.draft, options.entityId, options.projectId);
+  const scope = JSON.stringify([options?.projectId, options?.entityId, options?.sessionToken, options?.readOnly]);
+  const active = React.useRef<AbortController | null>(null);
+  const uploading = React.useRef<AbortController | null>(null);
+  const recorder = React.useRef<AidtInterviewRecorderActions>(null);
+  const fileInput = React.useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = React.useState(false);
+  const [feedback, setFeedback] = React.useState("");
+  const [error, setError] = React.useState("");
+  const [openPreview, setOpenPreview] = React.useState("");
+  const [showConsent, setShowConsent] = React.useState(false);
+  const latest = React.useRef({ options, scope });
+  latest.current = { options, scope };
+  React.useEffect(() => {
+    setBusy(false);
+    setFeedback("");
+    setError("");
+    setOpenPreview("");
+    setShowConsent(false);
+    return () => { active.current?.abort(); active.current = null; };
+  }, [scope]);
+  const observation = state?.interview.kind === "observation";
+  const activity = observation ? "观察" : "访谈";
+  const consentHelp = materialConsentHelp(observation);
+  const consent = state?.interview.consent;
+  React.useEffect(() => () => { uploading.current?.abort(); }, [scope, consent?.observedAt, state?.interview.guideConfirmed]);
+  const prompt = state && !options?.readOnly ? nextMaterialPrompt(state) : null;
+
+  async function save(change: Change) {
+    const live = latest.current;
+    if (live.scope !== scope || !live.options || live.options.readOnly || !options || !state) throw new Error(stale);
+    const ok = await live.options.saveDraft(old => {
+      const current = interviewMaterialState(old, options.entityId, options.projectId);
+      return current && same(state.interview.consent, current.interview.consent) && same(state.transcript, current.transcript)
+        ? change(old, current) : old;
+    });
+    if (!ok) throw new Error(stale);
+  }
+
+  async function execute(work: (signal: AbortSignal) => Promise<void>) {
+    if (active.current || !options || options.readOnly) throw new Error("请等当前材料保存完成后重试。");
+    const controller = new AbortController();
+    active.current = controller;
+    setBusy(true);
+    setError("");
+    try { await work(controller.signal); }
+    finally {
+      if (active.current === controller) { active.current = null; setBusy(false); }
+    }
+  }
+
+  async function attach(source: AidtResearchMaterialReference, recording?: AidtRecordedInterview) {
+    if (!options) throw new Error(stale);
+    const { entityId: id, projectId } = options;
+    await save((old, current) => {
+      const permitted = current.interview.consent;
+      if (!current.interview.guideConfirmed || source.projectId !== projectId || !consentForMime(permitted, source.mime)
+        || (recording && !permitted?.capture)) return old;
+      const key = aidtInterviewMaterialKey(id, recording ? encodeURIComponent(source.runId)
+        : encodeURIComponent(source.artifactId) + ":" + encodeURIComponent(source.versionId));
+      const linked = recording ? writeAidtInterviewAudio(old, id, key, source, recording)
+        : writeAidtInterviewMaterial(old, id, key, JSON.stringify(source));
+      if (linked === old) return old;
+      if (source.mime.startsWith("image/")) return setAidtInterviewPhoto(linked, id, key, projectId);
+      if (!permitted?.notes || current.transcript?.sourceKey === key) return linked;
+      const excerpt = blankExcerpt(key);
+      if (permitted.asr && recording) excerpt.text = recording.draftTranscript;
+      return writeAidtInterviewTranscript(linked, id, excerpt, projectId);
+    });
+  }
+
+  async function upload(file: File, signal: AbortSignal) {
+    if (!options || !state?.interview.guideConfirmed) throw new Error(observation ? "请先确认本次观察计划。" : "请先确认本次访谈提纲。");
+    const extension = "." + file.name.split(".").at(-1)?.toLowerCase();
+    const kind = Object.entries(fileTypes).find(([, types]) => types.split(",").includes(extension))?.[0] as keyof typeof fileTypes | undefined;
+    if (!kind || !consent?.[kind] || (file.type && !consentForMime(consent, file.type))) throw new Error("请先核对该文件类型的共享授权，或选择支持的材料格式。");
+    const controller = active.current;
+    if (!controller || signal !== controller.signal) throw new Error(stale);
+    uploading.current = controller;
+    try {
+      const context = { projectId: options.projectId, sessionToken: options.sessionToken, signal };
+      const receipt = await uploadAidtResearchMaterial(context, file, "use-existing");
+      const { reference } = await readAidtResearchMaterial(context, receipt);
+      signal.throwIfAborted();
+      await attach(reference);
+    } finally {
+      if (uploading.current === controller) uploading.current = null;
+    }
+  }
+
+  async function handleMessage(message: string) {
+    if (!options || !state || options.readOnly) return false;
+    const { entityId: id, projectId } = options;
+    const text = message.trim();
+    const edit = parseMaterialConsent(text);
+    if (edit) {
+      const next = updateMaterialConsent(consent ?? null, edit);
+      if (next !== consent) await execute(() => save((old, current) => {
+        let draft = writeAidtInterview(old, { ...current.interview, consent: next });
+        for (const item of current.materials) {
+          if (!consentForMime(next, item.reference.mime)) draft = writeAidtInterviewMaterial(draft, id, item.key, "");
+        }
+        if (current.source && (!next?.notes || !consentForMime(next, current.source.reference.mime))) {
+          draft = writeAidtInterviewTranscript(draft, id, blankExcerpt(""), projectId);
+        }
+        return draft;
+      }));
+      setFeedback(edit.notesOnly ? "已记录只允许记笔记。若要在项目内共享笔记，请先确认也已获准共享文字记录。"
+        : next === consent ? "当前记录已符合这项授权选择。" : !edit.enabled ? "已按你的消息撤回相应授权。" : "已记录授权。");
+      setShowConsent(false);
+      return true;
+    }
+    const original = /^原文[：:]([\s\S]*)$/u.exec(message);
+    if (original) {
+      if (!original[1]?.trim()) throw new Error("请在「原文：」后粘贴真实" + activity + "记录。");
+      if (!consent?.notes) throw new Error("请先核对共享文字记录的授权。");
+      await execute(signal => upload(new File([original[1]!], state.interview.code + "-" + activity + "记录.txt", { type: "text/plain" }), signal));
+      return true;
+    }
+    if (!state.interview.guideConfirmed) return false;
+    if (["开始录音", "开始录音并转写", "停止录音", "保存录音"].includes(text)) {
+      if (!recorder.current || !consent?.audio || !consent.capture) throw new Error("请先核对共享原始录音、在此录音两项授权。");
+      if (text === "开始录音并转写" && !consent.asr) throw new Error("请先核对在线转写授权。");
+      if (text === "停止录音") await recorder.current.stop();
+      else if (text === "保存录音") await recorder.current.save();
+      else await recorder.current.start(text === "开始录音并转写");
+      return true;
+    }
+    if (text === "授权范围" || text === "查看授权") { setShowConsent(true); return true; }
+    const select = /^(?:使用|选择)(?:原件|材料)[：:\s]*([\s\S]+)$/u.exec(text);
+    if (select) {
+      if (!consent?.notes) throw new Error("请先核对共享文字记录的授权。");
+      const name = select[1]!.trim();
+      const matches = /^\d+$/u.test(name) ? state.materials.slice(Number(name) - 1, Number(name))
+        : state.materials.filter(item => item.reference.name === name);
+      const source = matches.length === 1 && matches[0];
+      if (!source || source.reference.mime.startsWith("image/")) throw new Error("请使用本次" + activity + "的文字或音频原件编号，如「使用原件 1」。");
+      if (state.source?.key !== source.key) await execute(() => save((old, current) => current.materials.some(item => item.key === source.key)
+        ? writeAidtInterviewTranscript(old, id, blankExcerpt(source.key), projectId) : old));
+      return true;
+    }
+    if (!state.transcript || !state.source) return false;
+    if (!text) return false;
+    const explanation = materialClarification(text, state.transcript);
+    if (explanation) { setFeedback(explanation); return true; }
+    const updated = transcriptReply(text, state.transcript);
+    if (!updated) return false;
+    await execute(() => save(old => writeAidtInterviewTranscript(old, id, updated, projectId)));
+    setFeedback("");
+    return true;
+  }
+
+  const allowed = Object.entries(fileTypes).filter(([key]) => consent?.[key as keyof typeof fileTypes]).map(([, value]) => value).join(",");
+  const report = (cause: unknown) => { if (latest.current.scope === scope) setError(cause instanceof Error ? cause.message : "材料保存失败，请重试。"); };
+  const composerTools = options && state && !options.readOnly && state.interview.guideConfirmed ? <div className="flex min-w-0 flex-wrap items-center gap-1">
+    <Button type="button" size="xs" variant="ghost" onClick={() => setShowConsent(value => !value)}>授权范围</Button>
+    {allowed && <><input aria-label={"附上" + activity + "原件"} type="file" ref={fileInput} className="sr-only" tabIndex={-1} accept={allowed} disabled={busy}
+      onChange={event => {
+        const file = event.currentTarget.files?.[0];
+        event.currentTarget.value = "";
+        if (file) void execute(signal => upload(file, signal)).catch(report);
+      }} />
+      <Button type="button" size="xs" variant="ghost" disabled={busy} onClick={() => fileInput.current?.click()}><Paperclip aria-hidden className="size-4" />附上原件</Button></>}
+    {consent?.audio && consent.capture && <AidtInterviewRecorder observation={observation} actionsRef={recorder} key={scope + consent.observedAt} participantCode={state.interview.code}
+      projectId={options.projectId} sessionToken={options.sessionToken} disabled={busy} asrAllowed={!!consent.asr}
+      onAttached={recording => execute(() => attach(recording.source, recording))} />}
+  </div> : null;
+
+  const transcript = state && options && state.interview.guideConfirmed ? <section aria-label={activity + "材料对话"} className="space-y-3 text-14">
+    {feedback && <p role="status">{feedback}</p>}
+    {!!consent && <p className="text-muted-foreground">已记录的授权：{materialConsentLabels(consent).join("、")}。</p>}
+    {state.materials.map(({key, reference}, index) => <details key={key} open={openPreview === key} onToggle={event => {
+      const opened = event.currentTarget.open;
+      setOpenPreview(value => opened ? key : value === key ? "" : value);
+    }}>
+      <summary className="cursor-pointer break-words">原件 {index + 1} · {reference.name}</summary>
+      {openPreview === key && <AidtResearchMaterialPreview projectId={options.projectId} reference={reference} quote={state.source?.key === key ? state.transcript?.text : undefined} />}
+    </details>)}
+    {state.materials.length > 1 && !options.readOnly && <p className="text-muted-foreground">可回复「使用原件」加编号，切换摘录来源。</p>}
+    {state.source && <p className="whitespace-pre-wrap break-words">摘录来源：{state.source.reference.name}{state.transcript?.locator && " · " + state.transcript.locator}
+      {state.transcript?.text && "\n" + state.transcript.text}{state.transcript?.checked && "\n已对照原件校对。"}</p>}
+    {showConsent && prompt !== consentHelp && <p>{consentHelp}</p>}
+    {prompt && <p>{prompt}</p>}
+    {consent?.capture && !options.readOnly && <p className="text-12 text-muted-foreground">可回复「开始录音」{consent.asr && "或「开始录音并转写」"}，结束时回复「停止录音」，回听后回复「保存录音」。</p>}
+    {busy && <p role="status">正在保存{activity}材料…</p>}
+    {error && <p role="alert">{error}</p>}
+  </section> : null;
+  return { handleMessage, transcript, composerTools, busy, prompt, observation };
+}

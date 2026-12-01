@@ -1,6 +1,6 @@
 import * as React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ProjectAidt } from "@/features/aidt/components/project-aidt";
 import { AidtDashboard } from "@/features/aidt/components/project-aidt-dashboard";
 import { readAidtInterviews } from "@/features/aidt/lib/aidt-interviews";
@@ -16,7 +16,7 @@ vi.mock("next/dynamic", () => ({ default: (load: () => Promise<{ default: React.
 } }));
 vi.mock("@/lib/live-project-resources", () => ({ listProjectResources: mocks.list }));
 vi.mock("@/features/aidt/lib/live-aidt-stages", async original => ({ ...await original<typeof import("@/features/aidt/lib/live-aidt-stages")>(), listAidtStages: async () => ({ items: [] }) }));
-vi.mock("@/features/aidt/components/project-aidt-chat", () => ({ ProjectAidtChat: (props: any) => { mocks.chat(props); return <div key={mocks.chatMount} data-testid="native-chat">{props.hostPanel?.open && props.hostPanel.content}</div>; } }));
+vi.mock("@/features/aidt/components/project-aidt-chat", () => ({ ProjectAidtChat: (props: any) => { mocks.chat(props); return <div key={mocks.chatMount} data-testid="native-chat"></div>; } }));
 vi.mock("@/components/rec/transcription-history", () => ({ TranscriptionHistory: (props: any) => { mocks.rec(props); return <div data-testid="native-rec" />; } }));
 vi.mock("@/components/design-loop/detail-screen", () => ({ DesignDetailScreen: (props: any) => { mocks.design(props); return <div data-testid="native-design" />; } }));
 vi.mock("@/features/aidt/components/aidt-design-workspace", () => ({ AidtDesignWorkspace: (props: any) => { mocks.design(props); return <div data-testid="native-design" />; } }));
@@ -193,7 +193,7 @@ describe("native AIDT project workspace", () => {
       mocks.chatMount = host;
       page.rerender(<ProjectAidt projectId="p1" sub="aidt-6" canWrite />);
       const current = screen.getByRole("button", { name: "确认小组报告" });
-      expect(current).not.toBe(previous);
+      expect(current).toBe(previous);
       expect(screen.getByRole("article", { name: "小组报告阅读预览" })).toHaveTextContent("本次仍未开展真实测试");
       fireEvent.click(current);
       await waitFor(() => expect(screen.getByTestId("aidt-report-save-state")).toHaveTextContent("小组报告已确认 · V2"));
@@ -288,7 +288,7 @@ describe("native AIDT project workspace", () => {
     expect(mocks.rec).toHaveBeenCalledWith(expect.objectContaining({ projectId: "p1", uiState: "default" }));
     await screen.findByTestId("native-chat");
     expect(screen.getByTestId("aidt-tool-panel")).toBeVisible();
-    expect(mocks.chat.mock.calls.at(-1)![0].hostPanel.open).toBe(true);
+    expect(screen.getByTestId("native-rec").closest("[data-aidt-artifact-stage]")).toBeNull();
     rerender(<ProjectAidt projectId="p1" sub="aidt-2" canWrite={false} />);
     expect(screen.queryByTestId("native-rec")).toBeNull();
     expect(screen.getByTestId("aidt-readonly")).toBeVisible();
@@ -374,9 +374,9 @@ it("uses one closed native Inspector host instead of a second assistant or tool 
   expect(screen.getByTestId("aidt-assistant-panel")).toBeVisible();
   expect(screen.queryByRole("button", { name: "AI 引导师" })).toBeNull();
   expect(screen.queryByTestId("aidt-shared-stage")).toBeNull();
-  expect(screen.queryByTestId("aidt-tools")).toBeNull();
+  expect(screen.getByTestId("aidt-tools")).toBeVisible();
   expect(document.getElementById("aidt-artifact-shelf")).toBeNull();
-  expect(mocks.chat.mock.calls.at(-1)![0].hostPanel).toEqual(expect.objectContaining({ title: "工作坊问题", open: false }));
+  expect(document.querySelector("[data-aidt-artifact-stage]")).toBeNull();
 });
 it("keeps the same Chat mounted while outcomes open and close in its native host panel", async () => {
   mocks.search = "history=1";
@@ -421,7 +421,7 @@ it("starts with conversation space instead of a workflow wall or a second refere
   expect(screen.queryByLabelText("当前学习任务")).toBeNull();
   expect(document.getElementById("aidt-artifact-shelf")).toBeNull();
   expect(screen.queryByTestId("aidt-tool-panel")).toBeNull();
-  expect(mocks.chat.mock.calls.at(-1)![0].hostPanel.open).toBe(false);
+  expect(document.querySelector("[data-aidt-artifact-stage]")).toBeNull();
 });
 
 it("closes the native tools menu when workspace navigation commits before the menu's bubble handler", async () => {
@@ -456,4 +456,36 @@ it("reads the stored workshop problem without teaching or save controls in the i
     expect(screen.queryByRole("button", { name: "确认本轮成果并保存" })).toBeNull();
     expect(screen.queryByRole("button", { name: "用 AI 追问" })).toBeNull();
   } finally { read.mockRestore(); vi.unstubAllEnvs(); }
+});
+
+it.each([1, 2, 3, 4, 5, 6, 7] as const)("mounts only the saved formal output on the right of the stage %i conversation", async step => {
+  const entityId = step === 7 ? "group-report" : "1759ccdf-7523-4372-b86f-ea093212b169";
+  const stageId = step === 7 ? 6 : step;
+  const stages = await import("@/features/aidt/lib/live-aidt-stages");
+  const artifacts = await import("@/features/aidt/components/aidt-card-artifact");
+  const confirmation = await import("@/features/aidt/lib/aidt-guide-artifact");
+  const stage: AidtSharedStage = { projectId: "p1", stageId, revision: 3, updatedBy: "student-test",
+    updatedAt: "2026-11-30T00:00:00.000Z", sourceStageRevisions: [], content: { schemaVersion: 1,
+      draft: { fields: {}, ideas: [], selectedIdeaId: "" } } };
+  const saved = vi.spyOn(stages, "readAidtStage").mockImplementation(async (_, id) => ({ stage: id === stageId ? stage : null }));
+  const verified = vi.spyOn(confirmation, "hasAidtGuideArtifact").mockResolvedValue(false);
+  const output = vi.spyOn(artifacts, "AidtCardArtifact").mockImplementation(props => <article>已确认 V{props.stage.revision}</article>);
+  mocks.search = `step=${stageId}&entity=${entityId}&tool=chat${step === 7 ? "&summary=1" : ""}`;
+  try {
+    render(<ProjectAidt projectId="p1" sub={`aidt-${stageId}`} canWrite activeEntityId={entityId} />);
+    await screen.findByTestId("native-chat");
+    await waitFor(() => expect(verified.mock.calls.some(([row, number, id]) => row.revision === 3 && number === step && id === entityId)).toBe(true));
+    expect(document.querySelector("[data-aidt-artifact-stage]")).toBeNull();
+    expect(screen.queryByRole("button", { name: /查看.*产物/ })).toBeNull();
+    expect(output).not.toHaveBeenCalled();
+    verified.mockResolvedValue(true);
+    const revised = { ...stage, revision: 4 };
+    saved.mockImplementation(async (_, id) => ({ stage: id === stageId ? revised : null }));
+    act(() => { window.dispatchEvent(new Event("focus")); });
+    const product = await screen.findByText("已确认 V4");
+    const panel = product.closest("aside");
+    expect(panel).toHaveAttribute("data-aidt-artifact-stage", String(step));
+    expect(panel?.querySelector("nav,input,select,textarea,[role=tab],button")).toBeNull();
+    expect(output.mock.lastCall?.[0]).toMatchObject({ entityId, step, stage: { revision: 4, projectId: "p1" } });
+  } finally { saved.mockRestore(); verified.mockRestore(); output.mockRestore(); }
 });

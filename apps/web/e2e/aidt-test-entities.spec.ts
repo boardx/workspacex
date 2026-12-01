@@ -122,7 +122,7 @@ test("AIDT legacy test groups bind an immutable Design and isolate parallel nati
     const outcome = new URL(hrefs[1]!);
     outcome.searchParams.set("tool", "outcome");
     await b!.goto(outcome.toString());
-    await expect(b!.getByText("确认后，产物会显示在这里。", { exact: true })).toBeVisible();
+    await expect(b!.locator("[data-aidt-artifact-stage]")).toHaveCount(0);
     await expect(b!.getByTestId("aidt-test-group-detail")).toHaveCount(0);
     await sendGuideMessage(b!, "请用户查看两种口味，记录能否分辨奶感差异。");
     await openCardTools(b!);

@@ -50,13 +50,21 @@ function timestamp(milliseconds: number) {
   return `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-export function AidtInterviewRecorder({ projectId, participantCode, sessionToken, disabled, asrAllowed, onAttached }: {
+export type AidtInterviewRecorderActions = {
+  start: (transcribe: boolean) => Promise<void>;
+  stop: () => Promise<void>;
+  save: () => Promise<void>;
+};
+
+export function AidtInterviewRecorder({ projectId, participantCode, sessionToken, disabled, asrAllowed, onAttached, actionsRef, observation = false }: {
+  observation?: boolean;
+  actionsRef?: React.Ref<AidtInterviewRecorderActions>;
   projectId: string;
   participantCode: string;
   sessionToken: string;
   disabled: boolean;
   asrAllowed: boolean;
-  onAttached: (recorded: AidtRecordedInterview) => void;
+  onAttached: (recorded: AidtRecordedInterview) => void | Promise<void>;
 }) {
   const active = React.useRef<Attempt | null>(null);
   const saving = React.useRef<AbortController | null>(null);
@@ -116,11 +124,12 @@ export function AidtInterviewRecorder({ projectId, participantCode, sessionToken
       ? transcript.slice(0, MAX_TRANSCRIPT_CHARS - 12) + "\n（摘录已截断）" : transcript;
     const transcriptionStatus = attempt.asr ? attempt.asrFailed || !attempt.transcripts.length ? "incomplete" : "complete" : undefined;
     setPreview({ file, url: previewUrl, startedAt: attempt.startedAt, finishedAt, durationMs: elapsed(attempt.samples), draftTranscript, transcriptionStatus });
-    setMessage(transcriptionStatus === "incomplete" ? "转写服务未返回完整结果。请保存音频原件，之后可人工校对摘录。" : "录音已结束。保存后可在此访谈回听原件。");
+    setMessage(transcriptionStatus === "incomplete" ? "转写服务未返回完整结果。请保存音频原件，之后可人工校对摘录。" : "录音已结束。可先回听，再保存原件。");
   }
 
-  async function start() {
+  async function start(transcribe = asrSelected) {
     if (disabled || active.current || preview || saving.current) return;
+    setAsrSelected(asrAllowed && transcribe);
     const attempt: Attempt = {
       abort: new AbortController(), frames: [], samples: 0, startedAt: "", transcripts: [], asrFailed: false, stopping: false,
     };
@@ -149,7 +158,7 @@ export function AidtInterviewRecorder({ projectId, participantCode, sessionToken
         }
         if (attempt.samples >= MAX_SAMPLES) void stop();
       });
-      if (asrAllowed && asrSelected) {
+      if (asrAllowed && transcribe) {
         attempt.asr = openAsrDraftStream({
           onPartial: text => {
             if (active.current === attempt) setPartialTranscript(text.slice(0, MAX_TRANSCRIPT_CHARS));
@@ -205,10 +214,11 @@ export function AidtInterviewRecorder({ projectId, participantCode, sessionToken
       const { reference } = await readAidtResearchMaterial(context, receipt);
       controller.signal.throwIfAborted();
       if (reference.projectId !== projectId || reference.mime !== "audio/wav") throw new Error("AIDT_RECORDING_SCOPE_MISMATCH");
-      onAttached({ source: reference, startedAt: preview.startedAt, finishedAt: preview.finishedAt, durationMs: preview.durationMs, draftTranscript: preview.draftTranscript, transcriptionStatus: preview.transcriptionStatus });
+      await onAttached({ source: reference, startedAt: preview.startedAt, finishedAt: preview.finishedAt, durationMs: preview.durationMs, draftTranscript: preview.draftTranscript, transcriptionStatus: preview.transcriptionStatus });
+      controller.signal.throwIfAborted();
       clear();
       setPreview(null);
-      setMessage("原件已上传并回读，访谈关联会自动保存。");
+      setMessage(actionsRef ? "录音原件已保存到本次" + (observation ? "观察" : "访谈") + "。" : "原件已上传并回读，访谈关联会自动保存。");
     } catch {
       if (mounted.current && !controller.signal.aborted) setMessage("录音保存或回读未通过。本页仍可回听原件，也可重试。");
     } finally {
@@ -217,17 +227,19 @@ export function AidtInterviewRecorder({ projectId, participantCode, sessionToken
     }
   }
 
-  return <section className="min-w-0 space-y-3 rounded-lg border border-border bg-card p-3" aria-label="当前受访者录音">
+  React.useImperativeHandle(actionsRef, () => ({ start, stop, save }));
+
+  return <section className={actionsRef ? "flex min-w-0 flex-wrap items-center gap-2" : "min-w-0 space-y-3 rounded-lg border border-border bg-card p-3"} aria-label={observation ? "当前观察录音" : "当前受访者录音"}>
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h5 className="text-14 font-semibold">访谈录音 · {participantCode}</h5>
+      {!actionsRef && <h5 className="text-14 font-semibold">访谈录音 · {participantCode}</h5>}
       {phase === "recording" && <span role="timer" aria-label="已录制时长" className="text-13 tabular-nums">{timestamp(recordedSeconds * 1000)}</span>}
     </div>
-    {asrAllowed && <label className="flex items-center gap-2 text-12"><input type="checkbox" checked={asrSelected} disabled={disabled || phase !== "idle" || !!preview} onChange={event => setAsrSelected(event.currentTarget.checked)} />本次录音同时请求实时转写</label>}
+    {asrAllowed && !actionsRef && <label className="flex items-center gap-2 text-12"><input type="checkbox" checked={asrSelected} disabled={disabled || phase !== "idle" || !!preview} onChange={event => setAsrSelected(event.currentTarget.checked)} />本次录音同时请求实时转写</label>}
     <div className="flex flex-wrap gap-2">
       {!preview && <Button type="button" size="sm"
         disabled={disabled && phase === "idle"}
         aria-disabled={phase === "starting" || phase === "stopping"}
-        onClick={() => { if (phase === "recording") void stop(); else if (phase === "idle") void start(); }}>
+        onClick={() => { if (phase === "recording") void stop(); else if (phase === "idle") void start(actionsRef ? false : asrSelected); }}>
         {phase === "recording" || phase === "stopping" ? "停止录音" : "开始录音"}
       </Button>}
       {preview && <Button type="button" size="sm" disabled={disabled || phase !== "idle"} onClick={() => void save()}>{preview.receipt ? "重试录音回读" : "保存本次录音原件"}</Button>}
