@@ -1,9 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { WorkEvalCase } from "@repo/contracts/work-eval";
+import { grade } from "../../../../evals/work-stack/S086/versions/0.4.0/grader";
 import { AuditExceptionIndexOutput } from "@repo/contracts/audit-exception-index-candidate";
-import { AuditEvidenceWithFinanceOutput } from "@repo/contracts/audit-evidence-candidate";
+import { AuditEvidenceWithFinanceInput, AuditEvidenceWithFinanceOutput } from "@repo/contracts/audit-evidence-candidate";
 import { addOrgMember, addProjectMember, asApp, ensureDatabase, migrateOnce, resetOrgs, seedOrg } from "../support/db";
 import { importWorkPack } from "../work-skill/support/catalog-fixture";
 import { ARTIFACT_REPOSITORY, OBJECT_STORE, type ArtifactRepository, type ObjectStore } from "../../src/application/artifact/ports";
@@ -181,6 +183,51 @@ it("includes four exact receipts while keeping the finance gate blocked", async 
   expect(await (await read(actor.userId)).json()).toEqual(reopened);
   expect((await read("other")).status).toBe(404);
 
+  const caseUrl = new URL("../../../../evals/work-stack/S086/versions/0.4.0/cases.jsonl", import.meta.url);
+  const cases = (await readFile(caseUrl, "utf8")).trim().split("\n").map(line => WorkEvalCase.parse(JSON.parse(line)));
+  const expectedFinanceCases = cases.map(row => ({
+    id: row.id,
+    ...AuditEvidenceWithFinanceInput.strip().parse(row.expect.outputSample).financeLedgerDraft,
+  }));
+  expect(expectedFinanceCases.map(row => [row.id, row.reconciliationStatus])).toEqual([
+    ["FourReceipts", "pass"], ["UnverifiableFinance", "unverifiable"],
+  ]);
+
+  const incompletePbc = await upload({ ...pbc, rows: [{ key: ["a", "unit"], amountMinorUnits: null }] });
+  const incompleteFinanceId = await queue("data-validation", {
+    compatibility: "S158-finance-reconciliation-v1", projectId,
+    pbc: locator(incompletePbc), ledger: locator(financeInputLedger),
+  });
+  expect(await tick()).toBe(1);
+  const incompleteFinance = await receipt("data-validation", incompleteFinanceId, "finance-ledger-draft.json");
+  const incompleteRequest = { ...request, financeLedger: incompleteFinance.receipt };
+  const incompleteId = await queue("audit-support", incompleteRequest);
+  expect(await tick()).toBe(1);
+  const incomplete = await receipt("audit-support", incompleteId, "audit-evidence-draft.json");
+  const incompleteOutput = AuditEvidenceWithFinanceOutput.parse(JSON.parse(Buffer.from(incomplete.bytes).toString("utf8")));
+  const incompleteReadback = await fetch(`${base}/skill-trial-runs/${incompleteId}`, { headers: headers(actor.userId) });
+  expect(incompleteReadback.status).toBe(200);
+  expect(JSON.parse((await incompleteReadback.json()).trialRun.output)).toEqual(incompleteOutput);
+  expect(incompleteOutput.financeLedgerDraft).toMatchObject({
+    samples: [{ key: ["a", "unit"], reason: "missing-amount", pbcMinorUnits: null, ledgerMinorUnits: "9007199254740993" }],
+  });
+
+  const liveCases = [output, incompleteOutput];
+  const financeResults = liveCases.map((draft, index) => {
+    const { id, reconciliationStatus, gate, bridge } = expectedFinanceCases[index]!;
+    expect(draft.financeLedgerDraft).toMatchObject({ reconciliationStatus, gate, bridge });
+    const { compatibility: _compatibility, ...liveReceipts } = index === 0 ? request : incompleteRequest;
+    const expected = AuditEvidenceWithFinanceInput.parse({
+      ...liveReceipts,
+      reconciliationDraft: JSON.parse(Buffer.from(recon.bytes).toString("utf8")),
+      modelAuditDraft: JSON.parse(Buffer.from(audit.bytes).toString("utf8")),
+      documentReviewDraft: JSON.parse(Buffer.from(review.bytes).toString("utf8")),
+      financeLedgerDraft: JSON.parse(Buffer.from((index === 0 ? finance : incompleteFinance).bytes).toString("utf8")),
+    });
+    expect(grade([{ kind: "faithful-pending-draft", spec: expected }], draft)).toEqual({ outcome: "pass", reason: null });
+    return { id, reconciliationStatus, gate, bridge, receipt: index === 0 ? aggregate.receipt : incomplete.receipt };
+  });
+
   const exceptionRequest = { ...request, compatibility: "W038-audit-evidence-v4" };
   const indexVersion = versions.get("audit-exception-index")!;
   const [pinnedIndex] = await runs.readPinnedSkills(orgId, [indexVersion]);
@@ -239,10 +286,10 @@ it("includes four exact receipts while keeping the finance gate blocked", async 
   expect((await read(actor.userId)).status).toBe(404);
   const staleIndex = (await reopenIndex()).status;
   expect(staleIndex).toBe(404);
-  expect({ sandboxCalls, modelCalls }).toEqual({ sandboxCalls: 7, modelCalls: 0 });
+  expect({ sandboxCalls, modelCalls }).toEqual({ sandboxCalls: 9, modelCalls: 0 });
   if (process.env.WORK_STACK_W038_SOURCE_AUTH_EVIDENCE) {
     await writeFile(process.env.WORK_STACK_W038_SOURCE_AUTH_EVIDENCE, JSON.stringify({
-      trialId, output, denied, sha256: aggregate.receipt.sha256,
+      trialId, output, denied, financeResults, sha256: aggregate.receipt.sha256,
       revoked: { id: revokedId, status: revoked?.status, code: revoked?.failureCode, artifacts: revoked?.artifacts, additionalSandboxCalls: 0 },
       stale: { id: staleId, status: stale?.status, code: stale?.failureCode, artifacts: stale?.artifacts },
       exceptionIndex: { exceptionId, indexVersion, artifactSha256: storedIndex.receipt.sha256, output: exceptionOutput,

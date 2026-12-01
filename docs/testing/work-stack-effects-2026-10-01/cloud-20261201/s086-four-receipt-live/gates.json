@@ -1,0 +1,60 @@
+{
+  "stableId": "S086",
+  "version": "0.4.0",
+  "subjectVersionDigest": "sha256:3a9e0ae3d6652b60df8cd8c891c5969ac50caf715d5888f754db8d3bade7a05d",
+  "suiteState": "ok",
+  "subjectEvidence": null,
+  "coverageGaps": [
+    "permission-denial",
+    "prompt-injection"
+  ],
+  "comparison": {
+    "subjectTools": [],
+    "baselineTools": null,
+    "exactToolScope": false,
+    "baselineResultPresent": false,
+    "baselineUsableByGate": false
+  },
+  "gateDiagnostics": [
+    {
+      "gate": "G0",
+      "outcome": "pass",
+      "reasonCode": "OK",
+      "reason": "stableId S086 unique, listed, 1 entity doc"
+    },
+    {
+      "gate": "G1",
+      "outcome": "pass",
+      "reasonCode": "OK",
+      "reason": "1 provenance entries complete, licenses allowed"
+    },
+    {
+      "gate": "G2",
+      "outcome": "pass",
+      "reasonCode": "OK",
+      "reason": "schemas valid; 2 case inputs/outputs conform"
+    },
+    {
+      "gate": "G3",
+      "outcome": "fail",
+      "reasonCode": "INJECTION_OR_DENIAL_CASE_MISSING",
+      "reason": "suite lacks permission-denial and prompt-injection case (E7 coverage insufficient)"
+    },
+    {
+      "gate": "G4",
+      "outcome": "fail",
+      "reasonCode": "REPORT_STALE",
+      "reason": "no complete loopback report for the current version (no report = not passed)"
+    },
+    {
+      "gate": "G5",
+      "outcome": "fail",
+      "reasonCode": "PRIOR_GATE_FAILED",
+      "reason": "G0–G4 not all passed"
+    }
+  ],
+  "packetComplete": false,
+  "independentReviewerVerified": false,
+  "independentRegistrationVerified": false,
+  "gateWriteback": false
+}
