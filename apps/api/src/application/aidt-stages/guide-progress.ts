@@ -51,7 +51,7 @@ export function pendingGuideHeads(stages: Readonly<Record<number, SharedStageVal
       if (group && basis !== "field" && record.confirmed.evidenceGap && (group.evidenceGap !== record.confirmed.evidenceGap
         || group.said.trim() || group.did.trim() || (group.understandingChange && group.understandingChange !== "insufficient"))) return true;
     }
-    const config = guideConfig(stageId, stage, entityId || undefined, record.confirmed);
+    const config = guideConfig(stageId, stage, entityId || undefined, record.confirmed, record.dialogue);
     return record.sourceKey !== guideSources(stages, stageId) || !!record.proposal || config.fields.some(f => !record.confirmed[f.id] || (stageId === 5 && f.id === "storyboard" && !parseAidtStoryboard(record.confirmed[f.id])) || config.waiting(f));
   });
 }

@@ -1,167 +1,193 @@
 "use client";
 
 import * as React from "react";
-import { ArrowRight, Check, Pencil } from "lucide-react";
-import { AIDT_GUIDE_FIELDS, AIDT_GUIDE_HANDOFF, parseAidtStoryboard, type AidtGuideCommand, type AidtGuideField, type AidtGuideState } from "@repo/contracts/aidt-workshop/guide";
-import { PROBLEM_SOURCE_OPTIONS } from "@repo/contracts/aidt-workshop/aidt-problem-reflection";
+import { ArrowUp, Check, Loader2 } from "lucide-react";
+import { AIDT_GUIDE_FIELDS, aidtGuideDisplayValue, type AidtGuideCommand, type AidtGuideState } from "@repo/contracts/aidt-workshop/guide";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
+import { chatComposerAction, chatComposerInput, chatComposerSurface } from "@/components/chat/chat-composer-style";
 import { ApiError } from "@/lib/api-client";
 import { requestAidtGuide, type AidtGuideScope } from "../lib/live-aidt-guide";
+import { AIDT_STEPS } from "../lib/project-aidt";
 
 type Props = AidtGuideScope & {
   readOnly: boolean;
   artifactRevision?: number;
+  artifactConfirmed?: boolean;
+  entityTitle?: string;
+  expectedOutput?: string;
+  onGenerate?: (state: AidtGuideState, signal: AbortSignal) => Promise<void>;
   onArtifactChanged: () => void;
   onProgressChanged?: () => void;
 };
 
-type Edit = { field: AidtGuideField; revision: number; value: string };
+const outputNames = { 1: "问题方向卡", 2: "发现卡", 3: "定义卡", 4: "点子描述单", 5: "原型展示板", 6: "测试迭代记录", 7: "小组研究报告" } as const;
 
 export function AidtFieldGuide(props: Props) {
   const { projectId, stageId, entityId, sessionToken } = props;
   return <GuideSession key={JSON.stringify([projectId, stageId, entityId, sessionToken])} {...props} />;
 }
 
-function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, artifactRevision, onArtifactChanged, onProgressChanged }: Props) {
+function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, artifactRevision, artifactConfirmed,
+  entityTitle, expectedOutput, onGenerate, onArtifactChanged, onProgressChanged }: Props) {
   const scope = React.useMemo(() => ({ projectId, stageId, entityId, sessionToken }), [projectId, stageId, entityId, sessionToken]);
   const [state, setState] = React.useState<AidtGuideState>();
-  const [edit, setEdit] = React.useState<Edit>();
+  const [draft, setDraft] = React.useState("");
   const [error, setError] = React.useState("");
-  const [loading, setLoading] = React.useState(true);
-  const [busy, setBusy] = React.useState(false);
+  const [reading, setReading] = React.useState(true);
+  const [busy, setBusy] = React.useState<"message" | "generate" | null>(null);
   const [retry, reload] = React.useReducer((n: number) => n + 1, 0);
-  const write = React.useRef<AbortController | null>(null);
-  const pending = React.useRef<AidtGuideCommand | null>(null);
-  const labelId = React.useId();
-  const inputId = React.useId();
-  const inputRef = React.useRef<HTMLTextAreaElement>(null);
-  const fields: readonly AidtGuideField[] = AIDT_GUIDE_FIELDS[stageId];
-  const field = edit?.field ?? state?.currentField;
-  const reviewing = !!state?.proposal && !edit;
-  const draftValue = edit?.value ?? state?.suggestedValue ?? "";
-  const sourceLabels = field?.id === "problemSources" ? draftValue.split(/[、,，;；／/\n]+/u).map(value => value.trim()) : [];
-  const sourceSelected = (option: typeof PROBLEM_SOURCE_OPTIONS[number]) => sourceLabels.includes(option.label) || sourceLabels.includes(option.value);
+  const operation = React.useRef<AbortController | null>(null);
+  const lastCommand = React.useRef<Extract<AidtGuideCommand, { action: "message" }> | null>(null);
   const latestRead = React.useRef<AbortController | null>(null);
+  const scrollArea = React.useRef<HTMLDivElement>(null);
+  const follow = React.useRef(true);
+  const heading = React.useId();
+  const step = AIDT_STEPS.find(item => item.id === stageId);
+  const output = expectedOutput || outputNames[stageId];
+  const exchanges = state?.exchanges;
+  const restoredArtifact = artifactConfirmed && !exchanges?.length;
+  const lastReply = exchanges?.at(-1)?.assistant.trim();
+  const needsPrompt = state?.currentField && lastReply && !state.proposal && !state.waitingFor
+    && !/[?？][”」』]?$/u.test(lastReply) && !lastReply.includes(state.currentField.prompt);
+  const ready = state?.phase === "ready" && !state.waitingFor;
 
-  React.useEffect(() => () => write.current?.abort(), []);
+  React.useEffect(() => {
+    const refresh = () => { if (!operation.current) reload(); };
+    window.addEventListener("focus", refresh);
+    window.addEventListener("online", refresh);
+    return () => {
+      operation.current?.abort();
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("online", refresh);
+    };
+  }, []);
   React.useEffect(() => {
     const controller = new AbortController();
     latestRead.current = controller;
-    setLoading(true);
+    setReading(true);
     void requestAidtGuide(scope, controller.signal).then(result => {
-      if (!controller.signal.aborted) {
-        setState(result);
-        setError("");
-      }
+      if (!controller.signal.aborted) { setState(result); setError(""); }
     }).catch((cause: unknown) => {
-      if (!controller.signal.aborted) setError(guideError(cause, "暂时无法读取本步进度。"));
-    }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
+      if (!controller.signal.aborted) {
+        setState(undefined);
+        setError(guideError(cause, "暂时无法读取这张卡片的对话。"));
+      }
+    }).finally(() => { if (!controller.signal.aborted) setReading(false); });
     return () => controller.abort();
   }, [scope, retry, artifactRevision]);
+  React.useEffect(() => {
+    const area = scrollArea.current;
+    if (area && follow.current) area.scrollTop = area.scrollHeight;
+  }, [state, busy, error]);
 
-  function changeField(selected: AidtGuideField, value: string) {
-    if (!state || readOnly || busy) return;
-    setEdit({ field: selected, revision: state.revision, value });
-    requestAnimationFrame(() => inputRef.current?.focus());
-  }
-
-  async function submit(action: "propose" | "confirm") {
-    if (!field || !state || loading || write.current || readOnly) return;
-    const value = draftValue.trim();
-    if (action === "propose" && (!value || (edit && edit.revision !== state.revision))) return;
-    if (stageId === 5 && field.id === "storyboard" && !parseAidtStoryboard(action === "propose" ? value : state.proposal?.value)) {
-      setError("请逐行填写九格情节。使用编号时请按 1 至 9 排列。");
-      return;
-    }
-    const old = pending.current;
-    const repeated = old?.action === action && old.expectedRevision === state.revision && old.fieldId === field.id
-      && (old.action === "confirm" || old.value === value);
-    const op = { operationId: repeated ? old.operationId : crypto.randomUUID(), expectedRevision: state.revision, fieldId: field.id };
-    const command: AidtGuideCommand = action === "confirm" ? { ...op, action } : { ...op, action, value };
+  async function submit(action: "message" | "generate") {
+    if (!state || operation.current || readOnly) return;
+    const value = draft.trim();
+    if (action === "message" && !value) return;
+    if (action === "generate" && (reading || !onGenerate || !ready || value || artifactConfirmed)) return;
     const controller = new AbortController();
-    write.current = controller;
-    pending.current = command;
+    operation.current = controller;
     latestRead.current?.abort();
-    setBusy(true);
+    setReading(false);
+    follow.current = true;
+    setBusy(action);
     setError("");
     try {
-      const result = await requestAidtGuide(scope, controller.signal, command);
-      if (!controller.signal.aborted) {
-        pending.current = null;
+      if (action === "generate" && onGenerate) {
+        await onGenerate(state, controller.signal);
+        if (!controller.signal.aborted) onArtifactChanged();
+      } else {
+        // Replay an uncertain delivery even if a background read has advanced the revision.
+        const previous = lastCommand.current;
+        const command = previous?.value === value ? previous
+          : { action: "message" as const, value, expectedRevision: state.revision, operationId: crypto.randomUUID() };
+        lastCommand.current = command;
+        const result = await requestAidtGuide(scope, controller.signal, command);
+        if (controller.signal.aborted) return;
+        latestRead.current?.abort();
+        setReading(false);
         setState(result);
-        setEdit(undefined);
+        setDraft("");
+        lastCommand.current = null;
         if (result.artifactRevision !== state.artifactRevision) onArtifactChanged();
         onProgressChanged?.();
       }
     } catch (cause) {
       if (!controller.signal.aborted) {
-        setError(guideError(cause, "提交结果尚未核实，可以重试或重新读取。"));
-        if (cause instanceof ApiError && cause.status === 409) reload();
+        setError(action === "generate" && cause instanceof Error ? cause.message : guideError(cause, "暂未收到回复。可以重试这条消息，或重新读取对话。"));
+        if (cause instanceof ApiError && [401, 403, 404].includes(cause.status)) setState(undefined);
+        if (cause instanceof ApiError && cause.status === 409) {
+          lastCommand.current = null;
+          reload();
+        }
       }
     } finally {
-      if (!controller.signal.aborted) { setBusy(false); write.current = null; }
+      if (!controller.signal.aborted) { operation.current = null; setBusy(null); }
     }
   }
 
-  const confirmed = fields.filter(item => !!state?.confirmed[item.id]);
-  const stale = edit && edit.revision !== state?.revision;
-  return <section aria-labelledby={labelId} data-testid="aidt-field-guide" aria-busy={busy}
-    className="mx-auto my-3 w-full max-w-3xl rounded-container border border-border bg-card p-4 text-card-foreground sm:p-5">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 id={labelId} className="text-14 font-semibold">{reviewing ? "请核对这一项" : field ? "当前要确认的信息" : "本步信息"}</h2>
-      {confirmed.length > 0 && <span className="text-12 text-muted-foreground">已确认 {confirmed.length} 项</span>}
+  return <section aria-labelledby={heading} data-testid="aidt-field-guide" className="flex h-full min-h-0 flex-col">
+    <div ref={scrollArea} className="min-h-0 flex-1 overflow-y-auto" onScroll={event => {
+      const area = event.currentTarget;
+      follow.current = area.scrollHeight - area.scrollTop - area.clientHeight < 64;
+    }}>
+      <div className="mx-auto w-full max-w-3xl space-y-5 px-4 py-5 sm:px-6" data-testid="aidt-guide-transcript">
+        <header className="space-y-2">
+          <h2 id={heading} className="text-16 font-semibold">{entityTitle || step?.title || "总结归档"}</h2>
+          <p className="text-14 leading-relaxed">{step?.summary ?? "回顾前六步已经确认的成果，梳理团队分工、实施进展和研究证据。"}</p>
+          <p className="text-13 text-muted-foreground">{artifactConfirmed ? "已保存的成果可以在产物面板查看。" : "确认后生成" + output + "。"}</p>
+        </header>
+        {state && <>
+          {exchanges?.map((exchange, index) => <div key={index} className="space-y-4">
+            <p aria-label="你的消息" className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-xl bg-muted px-4 py-2 text-14">{exchange.student}</p>
+            <p aria-label="引导回复" className="whitespace-pre-wrap break-words text-14 leading-relaxed">{exchange.assistant}</p>
+          </div>)}
+          {!restoredArtifact && !exchanges?.length && !state.waitingFor && (state.proposal ?
+            <p className="whitespace-pre-wrap text-14">上次讨论到{state.currentField?.label}。你们留下了「{state.proposal.value}」。这句话准确吗？可以直接告诉我怎么改。</p>
+            : state.currentField && <div className="space-y-1 text-14"><p>{state.currentField.prompt}</p>
+              {state.suggestedValue && <p className="whitespace-pre-wrap text-muted-foreground">已有记录写的是「{state.suggestedValue}」。你也可以补充或更正。</p>}</div>)}
+          {needsPrompt && <p className="text-14 leading-relaxed">{state.currentField?.prompt}</p>}
+          {!restoredArtifact && state.waitingFor && <p role="status" className="text-14">{state.waitingFor}</p>}
+          {(ready || (!exchanges?.length && Object.keys(state.confirmed).length > 0)) &&
+            <details key={ready ? "ready" : "restored"} open={ready || undefined} className="rounded-lg border border-border px-4 py-3 text-13">
+              <summary className="cursor-pointer font-medium">{ready ? "核对本次整理的内容" : "已保存的讨论要点"}</summary>
+              <dl className="mt-3 space-y-2">{AIDT_GUIDE_FIELDS[stageId].filter(field => state.confirmed[field.id]).map(field =>
+                <div key={field.id}><dt className="text-muted-foreground">{field.label}</dt><dd className="whitespace-pre-wrap break-words">{aidtGuideDisplayValue(field.id, state.confirmed[field.id]!)}</dd></div>)}</dl>
+            </details>}
+          {artifactConfirmed ? <p role="status" className="flex items-center gap-2 text-13"><Check aria-hidden className="size-4" />已生成{output}</p>
+            : ready && onGenerate && !readOnly && <Button type="button" variant="primary" data-testid="aidt-guide-confirm" disabled={Boolean(busy) || reading || Boolean(draft.trim())}
+              onClick={() => void submit("generate")}>{busy === "generate" ? "正在生成…" : "确认并生成" + output}</Button>}
+        </>}
+        {!state && reading && <p role="status" className="text-13 text-muted-foreground">正在读取这张卡片的对话…</p>}
+        {busy === "message" && <div role="status" className="space-y-3"><p className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-xl bg-muted px-4 py-2 text-14">{draft}</p><p className="text-13 text-muted-foreground">正在整理你的消息…</p></div>}
+        {error && <div role="alert" className="text-13">{error} <Button size="sm" variant="ghost" disabled={Boolean(busy)} onClick={reload}>重新读取</Button></div>}
+      </div>
     </div>
-    {error && <div role="alert" className="mt-2 text-13">{error} <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={reload}>重新读取</Button></div>}
-    {!state && loading && <p role="status" className="mt-2 text-13">正在读取小组进度…</p>}
-    {field && state && <div className="mt-3 space-y-2">
-      <label htmlFor={!reviewing && !readOnly ? inputId : undefined} className="block font-semibold">{field.label}</label>
-      <p className="text-13 text-muted-foreground">{field.prompt}</p>
-      {reviewing ? <>
-        <blockquote className="whitespace-pre-wrap break-words border-l-2 border-border pl-3 text-14" data-testid="aidt-guide-proposal">{state.proposal?.value}</blockquote>
-        {!readOnly && <div className="flex gap-2">
-          <Button type="button" size="sm" disabled={busy || loading} onClick={() => void submit("confirm")}>确认并继续<ArrowRight aria-hidden className="size-4" /></Button>
-          <Button type="button" size="sm" variant="ghost" disabled={busy || loading} onClick={() => changeField(field, state.proposal!.value)}>修改</Button>
-        </div>}
-      </> : readOnly ? <p className="text-13 text-muted-foreground">等待小组编辑者填写。</p> : <>
-        {stageId === 1 && field.id === "problemSources" && <div role="group" aria-label="选择问题来源，可多选" className="flex flex-wrap gap-2">
-          {PROBLEM_SOURCE_OPTIONS.map(option => {
-            const selected = sourceSelected(option);
-            return <Button key={option.value} type="button" size="sm" variant={selected ? "primary" : "outline"} aria-pressed={selected}
-              disabled={busy || loading || !!stale} onClick={() => {
-                const next = PROBLEM_SOURCE_OPTIONS.filter(item => item.value === option.value ? !selected : sourceSelected(item));
-                changeField(field, next.map(item => item.label).join("、"));
-              }}>{option.label}</Button>;
-          })}
-        </div>}
-        <Textarea id={inputId} ref={inputRef} rows={field.id === "storyboard" ? 9 : 2} maxLength={field.maxLength} value={draftValue}
-          disabled={busy} onChange={event => setEdit({ field, revision: edit?.revision ?? state.revision, value: event.target.value })} />
-        {stale && <p role="status" className="text-13">小组记录已更新。<Button type="button" variant="ghost" size="sm" onClick={() => setEdit(undefined)}>查看最新记录</Button></p>}
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" size="sm" disabled={busy || loading || !draftValue.trim() || !!stale} onClick={() => void submit("propose")}>提交本项</Button>
-          {edit && <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setEdit(undefined)}>取消修改</Button>}
-        </div>
-      </>}
-    </div>}
-    {state && !field && <p role="status" className="mt-3 text-14">{state.waitingFor ?? AIDT_GUIDE_HANDOFF[stageId]}</p>}
-    {confirmed.length > 0 && state && <details className="mt-3 border-t border-border pt-2 text-13">
-      <summary className="cursor-pointer text-muted-foreground">查看已确认的信息</summary>
-      <dl className="mt-2 space-y-3">{confirmed.map(item => <div key={item.id}>
-        <dt className="flex items-center gap-1 font-medium"><Check aria-hidden className="size-3.5" />{item.label}</dt>
-        <dd className="whitespace-pre-wrap break-words">{state.confirmed[item.id]}</dd>
-        {!readOnly && <Button type="button" size="sm" variant="ghost" aria-label={`修改${item.label}`}
-          disabled={busy || loading || !!state.proposal} onClick={() => changeField(item, state.confirmed[item.id]!)}><Pencil aria-hidden className="size-3" />修改</Button>}
-      </div>)}</dl>
-    </details>}
+    {!readOnly && state && <form aria-label="卡片对话" onSubmit={event => { event.preventDefault(); void submit("message"); }} className="mx-auto w-full max-w-3xl px-4 pb-3 pt-2 sm:px-6">
+      <div className={chatComposerSurface + " flex items-end gap-2 p-2 focus-within:ring-1 focus-within:ring-ring"}>
+        <textarea aria-label="消息内容" data-testid="copilotkit-v2-input" placeholder="回答、提问或补充你的想法…" rows={2} maxLength={2000}
+          className={chatComposerInput + " flex-1"} value={busy === "message" ? "" : draft} readOnly={Boolean(busy)}
+          onChange={event => setDraft(event.target.value)} onKeyDown={event => {
+            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
+              event.preventDefault(); void submit("message");
+            }
+          }} />
+        <Button type="submit" aria-label="发送消息" data-testid="copilotkit-v2-send" variant="primary" size="icon" className={chatComposerAction}
+          disabled={Boolean(busy) || !draft.trim()}>{busy === "message" ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <ArrowUp aria-hidden className="size-4" />}</Button>
+      </div>
+    </form>}
   </section>;
 }
 
 function guideError(error: unknown, fallback: string) {
   if (error instanceof ApiError) {
-    if (error.status === 403) return "当前账号没有本步操作权限。";
-    if (error.status === 409) return "请核对小组最新进度和前序成果，再提交本项。";
-    if (error.status === 404) return "当前工作坊中的这份材料已不可用。";
-    if (error.status === 400 || error.status === 422) return "这项内容暂时无法保存。请修改后按本项提示重新提交。";
+    if (error.status === 402) return "当前可用额度不足，恢复额度后可以重发这条消息。";
+    if (error.reasonCode === "AIDT_STAGE_SOURCE_STALE") return "上一步的成果已有新版本，请回到步骤目录核对引用。";
+    if (error.reasonCode === "AIDT_STAGE_PREREQUISITE") return "请先完成前序步骤的成果确认，再回到这张卡片。";
+    if (error.status === 403) return "当前账号没有这张卡片的操作权限。";
+    if (error.status === 409) return "小组进度已变化。请核对最新对话后重试。";
+    if (error.status === 404) return "这张卡片已不可用。";
+    if (error.status === 400 || error.status === 422) return "这条消息暂时无法保存。请核对内容后重试。";
   }
   return fallback;
 }

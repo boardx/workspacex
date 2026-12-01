@@ -76,7 +76,7 @@ export class PgAidtStageRepository implements AidtStageRepository {
           },
           async heads() {
             const { rows } = await s.query<{ stage_id: import("@repo/contracts/aidt-workshop/guide").AidtGuideStage; entity_id: string; record: unknown }>(
-              `SELECT DISTINCT ON (stage_id,entity_id) stage_id,entity_id,record FROM aidt_guide_revisions
+              `SELECT DISTINCT ON (stage_id,entity_id) stage_id,entity_id,record - 'exchanges' AS record FROM aidt_guide_revisions
                WHERE org_id=$1 AND project_id=$2 ORDER BY stage_id,entity_id,revision DESC`, [actor.orgId, actor.projectId]);
             return guard(ref, rows.map(row => ({ stageId: row.stage_id, entityId: row.entity_id, record: GuideRecord.parse(row.record) })));
           },

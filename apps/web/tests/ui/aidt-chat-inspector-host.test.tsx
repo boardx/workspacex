@@ -51,6 +51,13 @@ it("keeps the current entity output selected until the user explicitly returns t
   expect(screen.queryByTestId("learning-form")).toBeNull();
   expect(tab).toHaveAttribute("aria-selected", "true");
 });
+it("limits the guided card's artifacts tab to its own saved output", () => {
+  render(<ChatTaskInspector {...base} hostPanel={{ scope: "card", title: "产物", placement: "artifacts", hostArtifactsOnly: true,
+    open: true, onOpenChange: vi.fn(), content: <p>确认后，产物会显示在这里。</p> }} />);
+  expect(screen.getByRole("tabpanel")).toHaveTextContent("确认后，产物会显示在这里。");
+  expect(screen.queryByRole("button", { name: /产物列表/ })).toBeNull();
+  expect(screen.queryByTestId("chat-artifacts-panel-title")).toBeNull();
+});
 it("counts a saved interview product, reopens it within the inspector, and scopes it after remount and entity change", async () => {
   const idA = "10000000-0000-4000-8000-000000000001";
   const idB = "10000000-0000-4000-8000-000000000002";

@@ -2,10 +2,10 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { designWorkbench, project } from "@repo/contracts";
 import { operations, type SharedStageValue } from "@repo/contracts/aidt-stages";
-import { AidtGuideState, type AidtGuideStage, readAidtGuideMaterials } from "@repo/contracts/aidt-workshop/guide";
+import { AidtGuideState, type AidtGuideStage } from "@repo/contracts/aidt-workshop/guide";
 import { createAidtTestGroup, updateAidtTestGroup } from "@repo/contracts/aidt-workshop/aidt-test-groups";
 import { createAidtQuestionSnapshot } from "@repo/contracts/aidt-workshop/aidt-verification-loop";
-import { aidtFixtureApi, seedLegacyDesignVersion, seedPriorWorkshopStages } from "./aidt-guide-fixture";
+import { aidtFixtureApi, seedLegacyDesignVersion, seedPriorWorkshopStages, sendGuideMessage } from "./aidt-guide-fixture";
 import { seedAidtConfirmedResearch } from "./aidt-confirmed-prerequisites";
 import { bearerOf } from "./chat-v2-send";
 import { FULLSTACK_E2E } from "./fullstack-smoke-fixture";
@@ -42,6 +42,8 @@ async function prepare(page: Page, projectId: string, step: (typeof cases)[numbe
     const group = createAidtTestGroup(snapshot.snapshot, id);
     if (!group) throw new Error("Expected the real saved Design snapshot.");
     const content = updateAidtTestGroup(draft, { ...group, name: "午休观察 · 软件验收", researchPath: "offline" });
+    content.fields["testMaterials:" + id] = JSON.stringify({ schemaVersion: 1, stage5Revision: group.stage5Revision, designId: group.designId, versionId: group.versionId,
+      goal: cases.find(row => row[0] === 6)![2], task: "选择取餐窗口", questions: "你会先看哪里？", observation: "记录首次选择" });
     await aidtFixtureApi(page, path + "/6", "PUT", { operationId: randomUUID(), expectedRevision: 0,
       sourceStageRevisions: [{ stageId: 5, revision: stage.revision }], content: { schemaVersion: 1, draft: content } });
     return id;
@@ -62,35 +64,27 @@ async function prepare(page: Page, projectId: string, step: (typeof cases)[numbe
 async function checkField(page: Page, projectId: string, stageId: AidtGuideStage, entityId: string | undefined, label: string, answer: string) {
   const root = `/projects/${projectId}/aidt/stages`;
   const guidePath = root + "/" + stageId + "/guide" + (entityId ? "?" + new URLSearchParams({ entityId }) : "");
-  const stagePath = root + "/" + Math.min(stageId, 6);
-  const head = async () => operations.get.out.parse(await aidtFixtureApi(page, stagePath)).stage;
-  const guide = page.getByTestId("aidt-field-guide");
-  const field = guide.getByRole("textbox", { name: label, exact: true });
-  await expect(field).toBeVisible();
-  const prior = await head();
-  const before = AidtGuideState.parse(await aidtFixtureApi(page, guidePath));
-  const fieldId = before.currentField!.id;
-  await field.fill(answer);
-  await guide.getByRole("button", { name: "提交本项", exact: true }).click();
-  await expect(guide.getByTestId("aidt-guide-proposal")).toHaveText(answer);
-  expect(await head()).toEqual(prior);
+  const read = async () => AidtGuideState.parse(await aidtFixtureApi(page, guidePath));
+  const before = await read();
+  expect(before.currentField?.label).toBe(label);
+  const transcript = page.getByTestId("aidt-guide-transcript");
+  // Stage 2 resumes an already confirmed discovery card. The next turn amends it.
+  if (stageId === 2) await expect(transcript).toContainText("已生成发现卡");
+  else await expect(transcript).toContainText(before.currentField!.prompt);
+  await expect(page.getByTestId("aidt-guide-confirm")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "提交本项" })).toHaveCount(0);
+  await sendGuideMessage(page, answer);
+  const after = await read();
+  expect(after.confirmed[before.currentField!.id]).toBe(answer);
+  expect(after.revision).toBeGreaterThan(before.revision);
   await page.reload();
-  await expect(guide.getByTestId("aidt-guide-proposal")).toHaveText(answer);
-  const pending = AidtGuideState.parse(await aidtFixtureApi(page, guidePath));
-  expect(pending).toMatchObject({ phase: "reviewing", revision: before.revision + 1, proposal: { fieldId, value: answer } });
-  expect(pending.confirmed[fieldId]).toBeUndefined();
-  await page.screenshot({ path: test.info().outputPath(`step-${stageId}-proposal.png`), fullPage: true });
-  await guide.getByRole("button", { name: "确认并继续", exact: true }).click();
-  await expect.poll(async () => AidtGuideState.parse(await aidtFixtureApi(page, guidePath)).confirmed[fieldId]).toBe(answer);
-  await expect.poll(async () => readAidtGuideMaterials(await head(), stageId, stageId === 7 ? "group-report" : entityId)[fieldId]).toBe(answer);
-  await page.reload();
-  const disclosure = guide.locator("summary").filter({ hasText: "查看已确认的信息" });
-  await disclosure.click();
-  await expect(guide.locator("dd").filter({ hasText: answer })).toBeVisible();
+  await expect(transcript).toContainText(answer);
+  await page.screenshot({ path: test.info().outputPath(`step-${stageId}-conversation.png`), fullPage: true });
+
 }
 
 for (const [stageId, label, answer] of cases) {
-  test(`AIDT guided field revisions persist on the real step ${stageId} workspace`, async ({ page }) => {
+  test(`AIDT conversation and answers persist on the real step ${stageId} workspace`, async ({ page }) => {
     test.setTimeout(100_000);
     await page.goto("/login");
     await page.getByTestId("login-email").fill(FULLSTACK_E2E.leadEmail);
@@ -121,7 +115,38 @@ for (const [stageId, label, answer] of cases) {
     }
     const projectId = new URL(page.url()).pathname.split("/").at(-1)!;
     const entityId = await prepare(page, projectId, stageId);
-    await page.goto(`/aidt/${projectId}?step=${Math.min(6, stageId)}` + (entityId ? "&" + new URLSearchParams({ entity: entityId }) : "&summary=1&tool=report"));
+    await page.goto(`/aidt/${projectId}?step=${Math.min(6, stageId)}` + (entityId ? "&" + new URLSearchParams({ entity: entityId }) : "&summary=1"));
+    if (stageId === 7) {
+      await page.getByRole("link", { name: /打开小组研究报告/ }).click();
+      await expect.poll(() => new URL(page.url()).searchParams.get("entity")).toBe("group-report");
+    }
     await checkField(page, projectId, stageId, entityId, label, answer);
+    if (stageId === 6 || stageId === 7) {
+      const during = async () => operations.get.out.parse(await aidtFixtureApi(page, `/projects/${projectId}/aidt/stages/6`)).stage!;
+      const replies = stageId === 6 ? [
+        "没有做现场测试，目前还缺少真实用户反馈。", "要先改进取餐窗口的提示", "这次证据不足，还不能判断。", "我们决定回第五步。", "要先做好窗口提示再进行测试。",
+      ] : ["目前完成访谈和纸面原型，尚待现场试点。", "还没有成效数据，将记录用户选择的时间。", "下一轮先补充对排队学生的观察。"];
+      for (const reply of replies) await sendGuideMessage(page, reply);
+      const button = page.getByTestId("aidt-guide-confirm");
+      await expect(button).toBeEnabled();
+      const unconfirmed = await during();
+      if (stageId === 7) expect(unconfirmed.content.reports?.["group-report"]?.confirmedAtRevision).toBeFalsy();
+      else expect(JSON.parse(unconfirmed.content.draft.fields["testGroup:" + entityId]!)).not.toHaveProperty("confirmedFromMessageId");
+      await button.click();
+      await expect.poll(async () => {
+        const saved = await during();
+        return stageId === 7 ? !!saved.content.reports?.["group-report"]?.confirmedAtRevision :
+          saved.content.draft.fields.reflectionConfirmed === "true";
+      }).toBe(true);
+      await page.reload();
+      const output = await during();
+      if (stageId === 7) {
+        expect(output.content.reports?.["group-report"]?.markdown).toContain(answer);
+        expect(output.content.reports?.["group-report"]?.sourceStageRevisions).toHaveLength(6);
+      } else {
+        expect(output.content.draft.fields.returnStep).toBe("5");
+        expect(output.content.draft.fields.returnReason).toBe(replies.at(-1));
+      }
+    }
   });
 }

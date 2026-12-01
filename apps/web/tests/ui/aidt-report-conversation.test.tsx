@@ -72,9 +72,12 @@ it("discards a late candidate after the report entity changes", async () => {
 
 it("shows only the report document and status in the right inspector", () => {
   const input = props();
-  render(<AidtReportOutput text={null} proposalText={draft} shared={input.shared} />);
+  const saved = { ...input.shared, serverMarkdown: draft };
+  const view = render(<AidtReportOutput shared={saved} />);
+  expect(screen.queryByRole("article", { name: "报告正文" })).toBeNull();
+  view.rerender(<AidtReportOutput shared={{ ...saved, confirmedAtRevision: 8 }} />);
   expect(screen.getByRole("article", { name: "报告正文" })).toHaveTextContent("第一项发现");
-  expect(screen.getByTestId("aidt-report-save-state")).toHaveTextContent("待采用");
+  expect(screen.getByTestId("aidt-report-save-state")).toHaveTextContent("已确认 · V8");
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(screen.queryByRole("button", { name: /确认|编辑/ })).toBeNull();
 });

@@ -1,0 +1,50 @@
+import { z } from "zod";
+import { zodToJsonSchema } from "zod-to-json-schema";
+import type { AidtGuideField, AidtGuideStage, AidtGuideState } from "@repo/contracts/aidt-workshop/guide";
+import { PROBLEM_SOURCE_OPTIONS } from "@repo/contracts/aidt-workshop/aidt-problem-reflection";
+import { extractJson } from "../research/guided-structured-json";
+import type { OrgAgentModelReader } from "../skill/trial-run-skill";
+import type { ModelCallPort } from "../agent-run/ports";
+import { withCreditSubject } from "../billing/credit-execution-context";
+import type { StageActor } from "./ports";
+
+const dialogueResult = z.object({
+  intent: z.enum(["answer", "correct", "clarify"]),
+  answers: z.array(z.object({ fieldId: z.string(), value: z.string().trim().min(1).max(2000) })).max(12),
+  reply: z.string().trim().min(1).max(2000),
+}).refine(result => result.intent === "clarify" ? !result.answers.length : result.answers.length > 0);
+const responseSchema = { name: "aidt_guide_dialogue", schema: zodToJsonSchema(dialogueResult) };
+export type GuideDialogueResult = z.infer<typeof dialogueResult>;
+export type GuideDialogueContext = Pick<AidtGuideState, "currentField" | "confirmed" | "exchanges" | "waitingFor" | "suggestedValue" | "proposal"> & {
+  stageId: AidtGuideStage;
+  fields: AidtGuideField[];
+  message: string;
+};
+export type GuideDialogueInterpreter = (actor: StageActor, context: GuideDialogueContext) => Promise<GuideDialogueResult>;
+
+export function guideDialogueInterpreter(model: ModelCallPort, modelProvider: string, configuredModelId: string, orgModels?: OrgAgentModelReader): GuideDialogueInterpreter {
+  return async (actor, context) => {
+    const modelId = configuredModelId || (await orgModels?.findAnyPublished(actor.orgId))?.modelId;
+    if (!modelId || !modelProvider) throw new Error("AIDT_GUIDE_MODEL_NOT_CONFIGURED");
+    const response = await withCreditSubject(actor, () => model.complete({
+      modelProvider, modelId, responseSchema, executionMode: "text-only", thinkingMode: "off",
+      signal: AbortSignal.timeout(60_000),
+      system: [
+        "AIDT_GUIDE_DIALOGUE。你是设计思维工作坊的引导师，与学生自然交谈。",
+        "将 message 和既有对话一起理解。一次发言可能回答多个问题，也可只是在追问、举例或纠正先前的说法。无需学生按格式或复述字段名。",
+        '只返回 JSON {"intent":"answer"|"correct"|"clarify","answers":[{"fieldId":"...","value":"..."}],"reply":"..."}。',
+        "只记录学生本次实际给出或明确认可的事实，尽量用学生的原话。不得补造调研证据、他人原话、数据或学生未作出的选择。",
+        "问做法、要示例、跑题或指代不清时用 clarify，answers 为空，具体答疑，再以一个自然的问题引导回当前任务。",
+        "回答用 answer，改正已记录的答案用 correct。只写 fields 中适用且本次涉及的字段，遵守 maxLength。quote 必须逐字保留。",
+        "proposal 或 suggestedValue 是学生在当前界面能看到的既有表述；学生明确认可它时可收录相应的字段。",
+        "如有 waitingFor，提示学生完成该动作。先前的示例只用于帮助理解。reply 简短回应学生这句话，可以追问一个具体缺口，材料齐备时邀请核对摘要。",
+        "对于提供 choices 的字段，理解学生的中文意思后输出对应的键（英文状态或步骤编号）；不得代学生选择返回步骤或判断认识变化。",
+        "请勿宣称已生成、发布或确认正式成果，正式成果由学生审阅后主动生成。",
+        ...(context.stageId === 6 ? ["只有学生明确说尚未开展真实测试或缺少真实证据时，才记录可选字段 evidenceGap。不要根据空白记录推断证据缺口。"] : []),
+        ...(context.stageId === 1 ? ["problemSources 只取以下来源标签，多项用顿号连接：" + PROBLEM_SOURCE_OPTIONS.map(o => o.label).join("、")] : []),
+      ].join("\n"),
+      user: JSON.stringify(context),
+    }));
+    return dialogueResult.parse(extractJson(response.text));
+  };
+}

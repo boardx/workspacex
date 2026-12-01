@@ -1,4 +1,15 @@
 import { z } from "zod";
+import { AIDT_RETURN_STEPS } from "../aidt-return-reflection";
+
+const surpriseChoices = { found: "有意外发现", none: "暂无意外发现" };
+const understandingChoices = { changed: "有变化", unchanged: "暂未改变", insufficient: "证据不足，尚不能判断" };
+const returnChoices = Object.fromEntries([...AIDT_RETURN_STEPS.map(step => [step.id, "第" + step.id + "步 · " + step.label]), ["undecided", "暂未决定，待支持"]]);
+const choices: Record<string, Record<string, string> | undefined> = { surpriseStatus: surpriseChoices, understandingChangeStatus: understandingChoices, returnStep: returnChoices };
+export function aidtGuideDisplayValue(fieldId: string, value: string): string {
+  const options = choices[fieldId];
+  return options && Object.hasOwn(options, value) ? options[value]! : value;
+}
+
 
 export const AidtGuideStage = z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5), z.literal(6), z.literal(7)]);
 export type AidtGuideStage = z.infer<typeof AidtGuideStage>;
@@ -24,6 +35,7 @@ export const AIDT_GUIDE_FIELDS = {
   3: [
     field("personaName", "画像名称", "你们怎样称呼这类典型用户？", 220),
     field("personaNeed", "核心需求", "根据已确认的发现卡，他们最需要什么？"),
+    field("personaBehavior", "实际行为", "在选中的发现卡里，这类用户当时具体做了什么？"),
     field("personaFocus", "画像侧重点", "这张画像要突出角色、需求还是场景？"),
     field("targetUser", "目标用户", "哪些角色符合这张画像？"),
     field("scene", "具体场景", "这个需求出现在哪个关键时刻？"),
@@ -31,6 +43,7 @@ export const AIDT_GUIDE_FIELDS = {
     field("outcome", "期望结果", "用户希望看到什么变化？"),
     field("hmwText", "HMW 原稿", "请先用自己的话写下「我们如何能够……」的问题。", 220),
     field("priorBelief", "原先判断", "访谈前你们怎样理解这个问题？"),
+    { ...field("surpriseStatus", "是否有意外发现", "对照你们原先的判断，这次有出乎意料的发现吗？没有也可以如实告诉我。"), choices: surpriseChoices },
     field("observation", "意外发现", "哪些观察或原话改变了这个判断？"),
   ],
   4: [
@@ -53,6 +66,10 @@ export const AIDT_GUIDE_FIELDS = {
     field("feedback", "现场反馈", "测试时收到了什么反馈？可按「有效的地方」「不顺的地方」「疑问」「新点子」逐行记录，区分原话、观察和解释。", 400),
     field("evidenceGap", "真实用户证据缺口", "这轮测试还没验证哪项真实用户行为或需求？请说明缺口和需要补做的测试。", 400),
     field("improvement", "优先改进项", "依据本轮反馈，最先改哪一项？", 350),
+    { ...field("understandingChangeStatus", "认识变化", "这次测试改变了你们的看法吗？也可以明确说目前证据还不够。"), choices: understandingChoices },
+    field("afterTestBelief", "测试后看法", "现在你们怎样理解原先的问题？", 1200),
+    { ...field("returnStep", "优先返回的步骤", "接下来最想返回前五步中的哪一步？也可以说尚未决定。"), choices: returnChoices },
+    field("returnReason", "返回理由或所需支持", "你们为什么选这一步？如果还没决定，做决定前还需要什么支持？"),
   ],
   7: [
     field("team", "团队分工", "团队成员各自负责了什么？未知的事实可以写明待补。", 1000),
@@ -70,7 +87,7 @@ export const AIDT_GUIDE_HANDOFF: Record<AidtGuideStage, string> = {
   6: "请核对测试记录、反馈证据和本轮改进项，然后确认迭代记录。",
   7: "请从前六步已确认的成果生成六章报告，审阅 Markdown 正文后确认。",
 };
-export const AidtGuideField = z.object({ id: z.string(), label: z.string(), prompt: z.string(), maxLength: z.number().int().positive() });
+export const AidtGuideField = z.object({ id: z.string(), label: z.string(), prompt: z.string(), maxLength: z.number().int().positive(), choices: z.record(z.string()).optional() });
 export type AidtGuideField = z.infer<typeof AidtGuideField>;
 const rev = z.number().int().min(0).max(2147483646);
 const fieldId = z.string().regex(/^[a-z][a-zA-Z]{0,63}$/);
@@ -79,8 +96,10 @@ const cmd = z.object({ operationId: z.string().uuid(), expectedRevision: rev, fi
 export const AidtGuideCommand = z.discriminatedUnion("action", [
   cmd.extend({ action: z.literal("propose"), value }).strict(),
   cmd.extend({ action: z.literal("confirm") }).strict(),
+  cmd.omit({ fieldId: true }).extend({ action: z.literal("message"), value }).strict(),
 ]);
 export type AidtGuideCommand = z.infer<typeof AidtGuideCommand>;
+export const AidtGuideExchange = z.object({ student: value, assistant: value });
 export const AidtGuideState = z.object({
   stageId: AidtGuideStage,
   revision: rev,
@@ -91,6 +110,7 @@ export const AidtGuideState = z.object({
   artifactRevision: rev,
   waitingFor: z.string().nullable(),
   suggestedValue: z.string().optional(),
+  exchanges: z.array(AidtGuideExchange).optional(),
 });
 export type AidtGuideState = z.infer<typeof AidtGuideState>;
 export const AIDT_GUIDE_PATH = "/projects/:projectId/aidt/stages/:stageId/guide";

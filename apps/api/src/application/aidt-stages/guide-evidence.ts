@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { SharedStageValue } from "@repo/contracts/aidt-stages";
 import { aidtContextCanonicalJson } from "@repo/contracts/aidt-run-context";
+import { AIDT_TEST_GROUP_ROUND_PREFIX } from "@repo/contracts/aidt-return-reflection";
 import { aidtGuideScopeKey } from "@repo/contracts/aidt-workshop/guide";
 import { researchMaterialKey } from "@repo/contracts/aidt-workshop/aidt-research-material-reference";
 import { aidtSituationDiagramKey, readAidtInterviewPhoto, readAidtInterviews, readAidtInterviewTranscript, readAidtInterviewMaterials, isAidtInterviewArchived } from "@repo/contracts/aidt-workshop/aidt-interviews";
@@ -10,6 +11,12 @@ import type { StageTransaction } from "./ports";
 
 export function sensitiveGuideFields(stageId: number) {
   return stageId === 2 ? ["quote", "context"] : stageId === 6 ? ["feedback"] : [];
+}
+/** A student's interpretation of a restricted field test may quote the same
+ * source as the original feedback. Redact these with that source on read. */
+export function evidenceBoundGuideFields(stageId: number) {
+  return stageId === 6 ? [...sensitiveGuideFields(stageId), "afterTestBelief", "improvement", "returnReason"]
+    : sensitiveGuideFields(stageId);
 }
 const hash = (data: unknown) => createHash("sha256").update(aidtContextCanonicalJson(data)).digest("hex");
 
@@ -41,10 +48,23 @@ export async function liveGuideEvidence(tx: StageTransaction, stage: SharedStage
   return null;
 }
 
+/** A published round mirrors its source group and student reflections in the
+ * scoped fields and (for the active publication) in the compatibility fields. */
+export function clearGuideTestRound(fields: Record<string, string>, id: string) {
+  const prefix = AIDT_TEST_GROUP_ROUND_PREFIX + id + ":";
+  for (const key of Object.keys(fields)) {
+    if (!key.startsWith(prefix)) continue;
+    const native = key.slice(prefix.length);
+    if (fields.reflectionSourceEntity === id && fields[native] === fields[key]) delete fields[native];
+    delete fields[key];
+  }
+}
+
 /** Apply current-source disclosure to all stage read surfaces, including immutable history and CAS receipts. */
 export async function discloseGuideStage(tx: StageTransaction, row: SharedStageValue, latest: SharedStageValue | null) {
   const sensitive = sensitiveGuideFields(row.stageId);
   if (!sensitive.length) return row;
+  const bound = evidenceBoundGuideFields(row.stageId);
   const materials = { ...row.content.guideMaterials };
   const keys = new Set([...Object.keys(materials), ...Object.keys(row.content.guideEvidence ?? {}),
     ...Object.keys(latest?.content.guideMaterials ?? {}), ...Object.keys(latest?.content.guideEvidence ?? {})]);
@@ -103,7 +123,7 @@ export async function discloseGuideStage(tx: StageTransaction, row: SharedStageV
       ? (row.revision === latest?.revision ? live : await liveGuideEvidence(tx, row, id)) : null;
     if (live && live === (pinned ?? priorSource)) continue;
     changed = true;
-    if (materials[key]) materials[key] = Object.fromEntries(Object.entries(saved).filter(([field]) => !sensitive.includes(field)));
+    if (materials[key]) materials[key] = Object.fromEntries(Object.entries(saved).filter(([field]) => !bound.includes(field)));
     if (row.stageId === 2) {
       // Replacement evidence remains available for the student to inspect and confirm again.
       if (!live || (row.revision !== latest?.revision && await liveGuideEvidence(tx, row, id) !== live)) {
@@ -114,8 +134,11 @@ export async function discloseGuideStage(tx: StageTransaction, row: SharedStageV
       cards = cards?.map(c => c.id === id ? { ...c, quote: "", context: "", headline: "", sourceRef: "", photoRef: "", photoAttachment: undefined } : c);
       if (!id) { delete fields.quote; delete fields.context; }
     } else {
+      clearGuideTestRound(fields, id);
       const group = readAidtTestGroups(fields).find(g => g.id === id);
-      if (group) fields["testGroup:" + id] = JSON.stringify({ ...group, said: "", did: "", interpretation: "", sourceLocation: "" });
+      if (group) fields["testGroup:" + id] = JSON.stringify({ ...group, said: "", did: "", interpretation: "", sourceLocation: "",
+        ...(group.reflection && { reflection: "" }), ...(group.decisionReason && { decisionReason: "" }),
+        ...(group.afterTestBelief && { afterTestBelief: "" }) });
       if (!id && fields.inference === saved.feedback) delete fields.inference;
     }
   }

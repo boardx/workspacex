@@ -10,6 +10,8 @@ import { AIDT_CANDIDATE_ACTIONS } from "@repo/contracts/aidt-candidate-request";
 import { describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { operations, SaveInput, SharedStage, SourceStageRevision, StageContent, StageSummary, type AidtTimer, type SaveStageInput, type SharedStageValue } from "@repo/contracts/aidt-stages";
+import { CreditConsumptionError } from "../../src/application/billing/credit-consumption";
+import { guideDialogueInterpreter } from "../../src/application/aidt-stages/guide-dialogue";
 import { AidtStagesService } from "../../src/application/aidt-stages/service";
 import { aidtEntityThreadId, aidtSavedEntityContext } from "../../src/application/aidt-stages/entity-thread";
 import type { AidtStageRepository, StageActor, StageTransaction } from "../../src/application/aidt-stages/ports";
@@ -73,6 +75,60 @@ function fixture(){
   return {service:new AidtStagesService(repo,()=>true),repo,records,members,entityThreads,intakeTurns,setState:(v:Partial<typeof state>)=>{state={...state,...v};},fail:()=>{fail=true;}};
 }
 describe("AIDT shared stage transaction behavior (in-memory ports, not PG evidence)",()=>{
+  it("interprets unlabelled speech, restores questions and corrections, and replays without calling the provider again", async () => {
+    const { repo, service: reader } = fixture();
+    await reader.saveWorkshopStage(actor, input());
+    const first = "我们看了实训班的同学，他们下夜班时在校门等车。";
+    const complete = vi.fn()
+      .mockResolvedValueOnce({ text: JSON.stringify({ intent: "answer", answers: [
+        { fieldId: "scene", value: "下夜班时在校门等车" }, { fieldId: "people", value: "实训班的同学" },
+      ], reply: "等车时遇到了什么困难？" }) })
+      .mockResolvedValueOnce({ text: JSON.stringify({ intent: "clarify", answers: [], reply: "可以想想上次在校门等车的经历。哪一步最费时间？" }) })
+      .mockResolvedValueOnce({ text: JSON.stringify({ intent: "correct", answers: [{ fieldId: "people", value: "夜班老师" }], reply: "已改成夜班老师。他们等车时遇到了什么？" }) });
+    const service = new AidtStagesService(repo, () => true, guideDialogueInterpreter({ complete }, "workshop", "text"));
+    const post = (value: string, expectedRevision: number) => ({ action: "message" as const, value, expectedRevision, operationId: randomUUID() });
+    const op = post(first, 0);
+    const answer = await service.guide(actor, 1, undefined, op);
+    expect(answer).toMatchObject({ currentField: { id: "initial" }, revision: 1, artifactRevision: 2,
+      confirmed: { people: "实训班的同学", scene: "下夜班时在校门等车" }, exchanges: [{ student: first, assistant: "等车时遇到了什么困难？" }] });
+    expect(await reader.guide(actor, 1, undefined, op)).toEqual(answer);
+    await expect(reader.guide(actor, 1, undefined, { ...op, value: "不同请求" })).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_OPERATION_CONFLICT" });
+    const q = await service.guide(actor, 1, undefined, post("能举个例子吗？", 1));
+    expect(q.confirmed).toEqual(answer.confirmed);
+    expect(q.artifactRevision).toBe(answer.artifactRevision);
+    const corrected = await service.guide(actor, 1, undefined, post("说错了，是夜班老师。", 2));
+    expect(corrected.confirmed.people).toBe("夜班老师");
+    expect(corrected.exchanges).toHaveLength(3);
+    expect(await reader.guide(actor, 1)).toEqual(corrected);
+    expect(readAidtGuideMaterials((await reader.get(actor, 1)).stage, 1)).toEqual(corrected.confirmed);
+    expect((await reader.list(actor)).items[1]?.unlocked).toBe(false);
+    expect(JSON.parse(complete.mock.calls[2]![0].user)).toMatchObject({ message: "说错了，是夜班老师。", confirmed: answer.confirmed, exchanges: q.exchanges });
+    await expect(service.guide(actor, 1, undefined, post("过期请求", 0))).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_REVISION_CONFLICT" });
+    expect(complete).toHaveBeenCalledTimes(3);
+  });
+  it("resolves the organization's published model and preserves a declined credit charge without saving a turn", async () => {
+    const { service: native, repo } = fixture();
+    await native.saveWorkshopStage(actor, input());
+    const denied = new CreditConsumptionError("credit_required", "user", actor.userId);
+    const complete = vi.fn().mockRejectedValue(denied);
+    const findAnyPublished = vi.fn().mockResolvedValue({ provider:"workshop", modelId:"organization-model" });
+    const service = new AidtStagesService(repo, () => true, guideDialogueInterpreter({ complete }, "workshop", "", { findAnyPublished }));
+    await expect(service.guide(actor, 1, undefined, { action:"message", operationId:randomUUID(), expectedRevision:0, value:"夜班护士" })).rejects.toBe(denied);
+    expect(findAnyPublished).toHaveBeenCalledWith(actor.orgId);
+    expect(complete).toHaveBeenCalledWith(expect.objectContaining({ modelProvider:"workshop", modelId:"organization-model" }));
+    expect((await native.guide(actor, 1)).revision).toBe(0);
+  });
+  it("calls the model outside the transaction and rejects an answer if the artifact changes in flight", async () => {
+    const { repo, service: native } = fixture();
+    await native.saveWorkshopStage(actor, input());
+    const service = new AidtStagesService(repo, () => true, async () => {
+      await native.saveWorkshopStage(actor, input(1, 1));
+      return { intent: "answer", answers: [{ fieldId: "people", value: "实训班学生" }], reply: "他们遇到了什么？" };
+    });
+    await expect(service.guide(actor, 1, undefined, { action: "message", operationId: randomUUID(), expectedRevision: 0,
+      value: "我们访问了实训班学生。" })).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_REVISION_CONFLICT" });
+    expect(await native.guide(actor, 1)).toMatchObject({ revision: 0, confirmed: {}, artifactRevision: 2 });
+  });
   it("restores a single scoped proposal, rejects stale confirmations and publishes only approved field bytes", async () => {
     const { service, repo, setState } = fixture();
     const id = randomUUID(), other = randomUUID();

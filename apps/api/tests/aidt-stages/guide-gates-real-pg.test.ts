@@ -11,6 +11,8 @@ import { PgChatMessageCommandRepository } from "../../src/infrastructure/chat/pg
 import { computeContentHash } from "../../src/domain/artifact/content-hash";
 import { AidtRawFilesService } from "../../src/application/aidt-files/service";
 import { PgAidtRawFilesRepository } from "../../src/infrastructure/aidt-files/pg-aidt-raw-files-repository";
+import { AidtStagesService } from "../../src/application/aidt-stages/service";
+import { PgAidtStageRepository } from "../../src/infrastructure/aidt-stages/pg-aidt-stage-repository";
 import { PgDatabase } from "../../src/infrastructure/db/pg-database";
 import { appConfig } from "../../src/infrastructure/db/pg-config";
 import { asApp, ensureDatabase, migrateOnce } from "../support/db";
@@ -150,7 +152,14 @@ it("revokes the exact interview source in guide state, current card, revision hi
     expect(snapshot.block).toContain(participantStatement);
     const revalidate = () => db.withTenant(f.orgId,s=>provider.revalidateAcceptedIn(s,who,{runId,selectorHash:snapshot.selector_hash}));
     await revalidate();
-    await f.stages.guide(f.actor,2,id,{action:"propose",operationId:randomUUID(),expectedRevision:8,fieldId:"context",value:context+"补记"});
+    const dialogue = new AidtStagesService(new PgAidtStageRepository(db), () => true,
+      async () => ({ intent: "clarify", answers: [], reply: "请核对摘录：" + participantStatement }));
+    const question = { action: "message", operationId: randomUUID(), expectedRevision: 8, value: "怎样解释这句：" + participantStatement } as const;
+    const spoken = await dialogue.guide(f.actor, 2, id, question);
+    expect(spoken.exchanges?.[0]?.student).toBe(question.value);
+    expect(await f.stages.guide(f.actor, 2, id, question)).toEqual(spoken);
+    expect((await f.stages.guide(f.owner, 2, id)).exchanges).toBeUndefined();
+    await f.stages.guide(f.actor,2,id,{action:"propose",operationId:randomUUID(),expectedRevision:9,fieldId:"context",value:context+"补记"});
     await saveDraft(f,2,{...captured.result.stage.content.draft,fields:{...captured.result.stage.content.draft.fields,
       [sourceKey]:"",["interviewConfirmed:"+id]:""}});
     await expect(revalidate()).rejects.toThrow("AIDT_CONTEXT_NOT_AVAILABLE");
@@ -179,11 +188,14 @@ it("binds S6 feedback to the live authorized survey response, including replacem
     const group = {schemaVersion:1,id,stage5Revision:1,designId:"design",versionId:"version",name:"测试组",participant:"学生",situation:"校门",
       method:"survey",source:{kind:"survey",id:survey},surveyResponseId:responseId,sourceLocation:"A01",material:null,said:participantStatement,did:"",interpretation:participantStatement,
       decision:"pending",decisionReason:""};
-    const draft = {fields:{["testGroup:"+id]:JSON.stringify(group),["testMaterials:"+id]:JSON.stringify({schemaVersion:1,stage5Revision:1,designId:"design",versionId:"version",goal,
+    const { name: _name, ...roundSignature } = group;
+    const draft = {fields:{["testGroup:"+id]:JSON.stringify(group),["testRound:"+id+":testSourceSignature"]:JSON.stringify(roundSignature),
+      ["testRound:"+id+":understandingEvidence"]:participantStatement,reflectionSourceEntity:id,understandingEvidence:participantStatement,["testMaterials:"+id]:JSON.stringify({schemaVersion:1,stage5Revision:1,designId:"design",versionId:"version",goal,
       task:"寻找入口",questions:"你从哪里进入？",observation:"记录路径"})},ideas:[],selectedIdeaId:""};
     await saveDraft(f,6,draft);
     await approve(f,6,id,"testGoal",goal);
     await approve(f,6,id,"feedback",participantStatement);
+    await approve(f,6,id,"improvement","基于这条反馈：" + participantStatement);
     const stage = (await f.stages.get(f.actor,6)).stage!;
     expect(stage.content.guideMaterials?.[aidtGuideScopeKey(6,id)]?.feedback).toBe(participantStatement);
     expect(JSON.stringify(await f.stages.guide(f.owner,6,id))).not.toContain(participantStatement);
@@ -251,5 +263,45 @@ it.each(["virtual","synthetic-file-asr","gap"] as const)("confirms human-authore
     expect(switched.waitingFor).toContain("可访问的现场材料");
     expect((await f.stages.get(f.actor,6)).stage!.content.guideMaterials?.[aidtGuideScopeKey(6,id)]).toEqual({testGoal:goal});
     expect((await f.stages.list(f.actor)).reportUnlocked).toBe(false);
+  } finally { await f.cleanup(); }
+});
+
+it("records an explicit missing test in chat and asks for the student's actual return decision", async () => {
+  const f = await createBridgePgFixture(db);
+  try {
+    await seedLegacy(f, 5);
+    const id = randomUUID(), goal = "观察学生能否找到入口", gap = "还没有开展真实测试";
+    const group = { schemaVersion:1, id, stage5Revision:1, designId:"design", versionId:"version", name:"测试组",
+      participant:"学生", situation:"校门", method:"interview", source:null, sourceLocation:"", material:null,
+      said:"", did:"", interpretation:"", decision:"pending", decisionReason:"" };
+    await saveDraft(f,6,{ fields:{["testGroup:"+id]:JSON.stringify(group)}, ideas:[], selectedIdeaId:"" });
+    await approve(f,6,id,"testGoal",goal);
+    let answers = [{ fieldId:"evidenceGap", value:gap }];
+    const service = new AidtStagesService(new PgAidtStageRepository(db), () => true, async (_actor, context) => {
+      expect(context.fields.map(field => field.id)).toContain(answers[0]!.fieldId);
+      return { intent:"answer", reply:"记录好了。", answers };
+    });
+    const post = async (value: string) => {
+      const state = await service.guide(f.actor,6,id);
+      return service.guide(f.actor,6,id,{action:"message", expectedRevision:state.revision, operationId:randomUUID(), value});
+    };
+    const initial = await post("我们还没找人做测试，现在还没有真实反馈。");
+    expect(initial.confirmed).toEqual({ testGoal:goal, evidenceGap:gap });
+    expect(initial.waitingFor).toContain("问题清单");
+    const stage = (await f.stages.get(f.actor,6)).stage!;
+    expect(JSON.parse(stage.content.draft.fields["testGroup:"+id]!)).toMatchObject({ evidenceGap:gap, said:"", did:"", understandingChange:"insufficient" });
+    const sheet = { schemaVersion:1,stage5Revision:1,designId:"design",versionId:"version",goal,task:"找出入口",questions:"从哪里开始？",observation:"记录第一步" };
+    await saveDraft(f,6,{...stage.content.draft, fields:{...stage.content.draft.fields, ["testMaterials:"+id]:JSON.stringify(sheet)}});
+    answers = [{ fieldId:"understandingChangeStatus", value:"changed" }];
+    await expect(post("猜想认识已有改变")).rejects.toMatchObject({ reasonCode:"AIDT_STAGE_INVALID" });
+    answers = [{ fieldId:"improvement", value:"补做校门通行测试" }, { fieldId:"understandingChangeStatus", value:"insufficient" }];
+    expect((await post("目前不能判断，先补做校门通行测试。")).currentField?.id).toBe("returnStep");
+    answers = [{ fieldId:"returnStep", value:"5" }, { fieldId:"returnReason", value:"先把原型入口补齐才能测试" }];
+    const ready = await post("想回原型那一步，先把入口补齐才能测试。");
+    expect(ready).toMatchObject({ phase:"ready", confirmed:{ returnStep:"5", understandingChangeStatus:"insufficient", returnReason:"先把原型入口补齐才能测试" } });
+    expect(await f.stages.guide(f.actor,6,id)).toEqual(ready);
+    const saved = (await f.stages.get(f.actor,6)).stage!;
+    expect(JSON.parse(saved.content.draft.fields["testGroup:"+id]!)).toMatchObject({ decisionReason:"补做校门通行测试", interpretation:"", said:"", did:"" });
+    expect(JSON.parse(saved.content.draft.fields["testGroup:"+id]!)).not.toHaveProperty("confirmedFromMessageId");
   } finally { await f.cleanup(); }
 });

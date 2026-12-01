@@ -1,8 +1,9 @@
 import * as React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { StageContent } from '@repo/contracts/aidt-stages';
+import { StageContent, StageDraft } from '@repo/contracts/aidt-stages';
 import { AidtProblemChatReview } from '@/features/aidt/components/aidt-problem-chat-review';
+import { confirmAidtGuideArtifact } from '@/features/aidt/lib/aidt-guide-artifact';
 import { readAidtProblemEntityDraft } from '@/features/aidt/lib/aidt-problem-entities';
 import { ApiError } from '@/lib/api-client';
 import { saveAidtStage, reconcileAidtEntity, type AidtSharedStage } from '@/features/aidt/lib/live-aidt-stages';
@@ -27,14 +28,48 @@ it('the actual three missing fields are individually visible after a request, wi
 it.each<Record<string,string>>([{}, {initial:'你好！'}])('an empty/control-only welcome hides confirmation and cannot borrow a complete neighbor: %j',async fields=>{
  render(<AidtProblemChatReview {...props(stage(fields))}/>);await screen.findByTestId('independent-candidate-tools');expect(screen.queryByTestId('aidt-problem-missing-input')).toBeNull();expect(screen.queryByRole('button',{name:'确认本轮成果并保存'})).toBeNull();expect(screen.queryByRole('link',{name:'继续第2步'})).toBeNull();expect(screen.queryByText(neighbor.rewrittenTheme)).toBeNull();expect(saveAidtStage).not.toHaveBeenCalled();
 });
-it('a complete but running draft offers no usable confirmation and performs no automatic save',async()=>{
- render(<AidtProblemChatReview {...props(stage(fixture.complete))} running/>);const button=await screen.findByRole('button',{name:'确认本轮成果并保存'});expect(button).toBeDisabled();fireEvent.click(button);expect(saveAidtStage).not.toHaveBeenCalled();expect(screen.queryByRole('link',{name:'继续第2步'})).toBeNull();expect(screen.queryByTestId('aidt-problem-missing-input')).toBeNull();
+it('a completed native discussion has no second confirmation while a response is running', async () => {
+  render(<AidtProblemChatReview {...props(stage(fixture.complete))} running />);
+  expect(await screen.findByText(fixture.complete.rewrittenTheme)).toBeVisible();
+  expect(screen.queryByRole('button', { name: '确认本轮成果并保存' })).toBeNull();
+  expect(saveAidtStage).not.toHaveBeenCalled();
+  expect(screen.queryByRole('link', { name: '继续第2步' })).toBeNull();
+  expect(screen.queryByTestId('aidt-problem-missing-input')).toBeNull();
 });
-it('explicit confirmation sends exactly the shown entity and revision through normal CAS while retaining the complete neighbor',async()=>{
- const current=stage(fixture.complete),before=current.content.draft.fields['problemDraft:'+other],view=render(<AidtProblemChatReview {...props(current)}/>);const button=await screen.findByRole('button',{name:'确认本轮成果并保存'});expect(saveAidtStage).not.toHaveBeenCalled();fireEvent.click(button);await waitFor(()=>expect(saveAidtStage).toHaveBeenCalledTimes(1));
- const command=vi.mocked(saveAidtStage).mock.calls[0]![0];expect(command.projectId).toBe(current.projectId);expect(command.stageId).toBe(1);expect(command.expectedRevision).toBe(3);expect(command.sourceStageRevisions).toEqual([]);expect(command.content.draft.fields['problemDraft:'+other]).toBe(before);expect(command.content.draft.fields.problemHandoffEntity).toBe(entity);expect(readAidtProblemEntityDraft(command.content.draft,entity).fields).toMatchObject({...fixture.complete,problemReflectionConfirmed:'true'});expect(readAidtProblemEntityDraft(command.content.draft,entity).fields.roundCompletion).toBeTruthy();
- view.rerender(<AidtProblemChatReview {...props({...current,revision:4,content:command.content})}/>);const next=await screen.findByRole('link',{name:'继续第2步'});expect(next).toHaveAttribute('href',expect.stringContaining('problemEntity='+entity));expect(next).toHaveAttribute('href',expect.stringContaining('problemRevision=4'));expect(next).toHaveAttribute('data-wsx-button','primary');expect(screen.queryByTestId('independent-candidate-tools')).toBeNull();expect(saveAidtStage).toHaveBeenCalledTimes(1);
+it('the card artifact preserves its neighbor and the tools handoff uses the confirmed revision', async () => {
+  const current = stage(fixture.complete);
+  const view = render(<AidtProblemChatReview {...props(current)} />);
+  expect(await screen.findByText(fixture.complete.rewrittenTheme)).toBeVisible();
+  expect(screen.queryByRole('link', { name: '继续第2步' })).toBeNull();
+
+  const draft = await confirmAidtGuideArtifact(current, entity, {
+    stageId: 1, revision: 2, artifactRevision: current.revision, phase: 'ready',
+    confirmed: fixture.complete, currentField: null, proposal: null, waitingFor: null,
+  }, 'test-only-fixture');
+  expect(draft.fields['problemDraft:' + other]).toBe(current.content.draft.fields['problemDraft:' + other]);
+  expect(draft.fields.problemHandoffEntity).toBe(entity);
+  expect(readAidtProblemEntityDraft(draft, entity).fields).toMatchObject({ ...fixture.complete, problemReflectionConfirmed: 'true' });
+  expect(readAidtProblemEntityDraft(draft, entity).fields.roundCompletion).toBeTruthy();
+  const confirmed = { ...current, revision: current.revision + 1, content: StageContent.parse({ ...current.content, draft }) };
+  view.rerender(<AidtProblemChatReview {...props(confirmed)} />);
+  const next = await screen.findByRole('link', { name: '继续第2步' });
+  expect(next).toHaveAttribute('href', expect.stringContaining('problemEntity=' + entity));
+  expect(next).toHaveAttribute('href', expect.stringContaining('problemRevision=' + confirmed.revision));
+  expect(next).toHaveAttribute('data-wsx-button', 'primary');
+  expect(screen.queryByTestId('independent-candidate-tools')).toBeNull();
+  expect(saveAidtStage).not.toHaveBeenCalled();
 });
-it('a rejected CAS never announces confirmation, creates an advance link or retries the write automatically',async()=>{
- vi.mocked(saveAidtStage).mockRejectedValue(new ApiError(409,'CONFLICT',{error:'synthetic conflict'}));render(<AidtProblemChatReview {...props(stage(fixture.complete))}/>);fireEvent.click(await screen.findByRole('button',{name:'确认本轮成果并保存'}));await screen.findByText('小组草稿已更新，请核对最新版本后确认。');expect(saveAidtStage).toHaveBeenCalledTimes(1);expect(screen.queryByText('本轮成果已确认并保存')).toBeNull();expect(screen.queryByRole('link',{name:'继续第2步'})).toBeNull();
+it('a rejected stage-level CAS uses the displayed revision and never advances or retries', async () => {
+  const old = stage(fixture.complete);
+  const legacy = { ...old, content: { ...old.content, draft: StageDraft.parse(readAidtProblemEntityDraft(old.content.draft, entity)) } };
+  vi.mocked(saveAidtStage).mockRejectedValue(new ApiError(409, 'CONFLICT', { error: 'synthetic conflict' }));
+  render(<AidtProblemChatReview {...props(legacy)} entityId={undefined} />);
+  fireEvent.click(await screen.findByRole('button', { name: '确认本轮成果并保存' }));
+  expect(await screen.findByText('小组草稿已更新，请核对最新版本后确认。')).toBeVisible();
+  expect(saveAidtStage).toHaveBeenCalledTimes(1);
+  expect(vi.mocked(saveAidtStage).mock.calls[0]?.[0]).toMatchObject({
+    projectId: old.projectId, stageId: 1, expectedRevision: old.revision, sourceStageRevisions: [],
+  });
+  expect(screen.queryByText('本轮成果已确认并保存')).toBeNull();
+  expect(screen.queryByRole('link', { name: '继续第2步' })).toBeNull();
 });

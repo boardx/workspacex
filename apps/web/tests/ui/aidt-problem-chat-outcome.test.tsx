@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { StageContent } from "@repo/contracts/aidt-stages";
+import { StageContent, StageDraft } from "@repo/contracts/aidt-stages";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AidtProblemWorkspace } from "@/features/aidt/components/aidt-problem-workspace";
 import { AidtProblemChatReview } from "@/features/aidt/components/aidt-problem-chat-review";
@@ -55,16 +55,23 @@ it("refreshes the durable stage at each settled assistant turn, without persisti
   expect(screen.queryByText("你好")).toBeNull();
 });
 
-it("confirms explicitly in Chat using the displayed revision and the selected entity without changing its neighbour", async () => {
+it("shows the scoped rewrite in tools and directs the student to confirm in the card", async () => {
   render(<AidtProblemChatReview {...props} />);
+  expect(await screen.findByText(formed.rewrittenTheme)).toBeVisible();
+  expect(screen.getByText("返回卡片引导，核对材料并生成问题方向卡。")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "确认本轮成果并保存" })).toBeNull();
   expect(saveAidtStage).not.toHaveBeenCalled();
+});
+
+it("keeps explicit confirmation available for historical stage-level conversations", async () => {
+  const legacy = stage();
+  legacy.content.draft = StageDraft.parse(readAidtProblemEntityDraft(legacy.content.draft, entity));
+  render(<AidtProblemChatReview {...props} stage={legacy} entityId={undefined} />);
   fireEvent.click(await screen.findByRole("button", { name: "确认本轮成果并保存" }));
   await waitFor(() => expect(saveAidtStage).toHaveBeenCalledTimes(1));
   const saved = vi.mocked(saveAidtStage).mock.calls[0]![0];
   expect(saved.expectedRevision).toBe(5);
-  expect(saved.content.draft.fields.problemHandoffEntity).toBe(entity);
-  expect(readAidtProblemEntityDraft(saved.content.draft, entity).fields).toMatchObject({ ...formed, problemReflectionConfirmed: "true" });
-  expect(readAidtProblemEntityDraft(saved.content.draft, entity).fields.roundCompletion).toBeTruthy();
-  expect(readAidtProblemEntityDraft(saved.content.draft, other).fields).toEqual({});
-  expect(props.onRefresh).toHaveBeenCalledTimes(2);
+  expect(saved.content.draft.fields).toMatchObject({ ...formed, problemReflectionConfirmed: "true" });
+  expect(saved.content.draft.fields.roundCompletion).toBeTruthy();
+  expect(props.onRefresh).toHaveBeenCalledTimes(1);
 });

@@ -11,6 +11,8 @@ export interface ChatHostPanel {
   readonly materialsContent?: ReactNode;
   readonly recordingContent?: (openMaterials: () => void) => ReactNode;
   readonly savedArtifactTitle?: string;
+  /** This host supplies the complete artifact view for the active card. */
+  readonly hostArtifactsOnly?: boolean;
   readonly open: boolean;
   readonly content: ReactNode;
   readonly onOpenChange: (open: boolean) => void;

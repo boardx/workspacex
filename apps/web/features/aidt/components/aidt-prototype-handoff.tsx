@@ -193,7 +193,7 @@ function PrototypeArtifact({ draft, designId, projectId, ideaRevision, workflow,
   const saved = workflow.savedPrototype;
   const savedEntity = saved && readAidtPrototypeEntityDraft(saved.content.draft, designId);
   const formal = Boolean(saved?.projectId === projectId && workflow.matchesServer && confirmed && savedEntity
-    && isAidtPrototypeHandoffConfirmed(savedEntity) && readAidtConfirmedPrototypeHandoff(saved!.content.draft)?.id === designId);
+    && isAidtPrototypeHandoffConfirmed(savedEntity));
   const materials = readAidtGuideMaterials(saved, 5, designId);
   const storyboard = isAidtStoryboardType(materials.prototypeType) ? materials.storyboard : undefined;
   const mainImage = reference && <AidtPrototypeImagePreview board={formal} storyboard={storyboard} projectId={projectId} reference={reference} binding={textOutput?.versionId === reference.versionId ? textOutput : null} />;

@@ -345,7 +345,7 @@ it("opens the confirmed group report from review and keeps research text in its 
   saved.content.draft.fields.said = "测试访谈记录中的受限原话";
   const props = { projectId: saved.projectId, stages: { 6: saved }, completed: new Set([1, 2, 3, 4, 5, 6]), retry: vi.fn() };
   const view = render(<WorkshopReview {...props} reportConfirmed />);
-  expect(screen.getByRole("link", { name: "阅读小组报告" })).toHaveAttribute("href", "/aidt/group-test?step=6&tool=report&summary=1");
+  expect(screen.getByRole("link", { name: "阅读小组报告" })).toHaveAttribute("href", "/aidt/group-test?step=6&tool=report&summary=1&entity=group-report");
   expect(screen.queryByText(/测试访谈记录中的受限原话/)).toBeNull();
   expect(screen.queryByRole("button", { name: "导出摘要 PDF" })).toBeNull();
   view.rerender(<WorkshopReview {...props} reportConfirmed={false} />);
