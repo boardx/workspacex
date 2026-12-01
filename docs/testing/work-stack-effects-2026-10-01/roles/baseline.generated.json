@@ -32,9 +32,9 @@
     "catalogOnly": 0,
     "localBusinessComponentsNotIntegrated": 0,
     "candidateProductSourceDefinitions": 57,
-    "staleCandidateProductSourceCoordinates": 57,
+    "staleCandidateProductSourceCoordinates": 56,
     "historicalCandidateProductJourneys": 57,
-    "controlledCandidateProductJourneys": 0,
+    "controlledCandidateProductJourneys": 1,
     "historicalOrdinaryChatSamples": 7,
     "controlledBusinessJourneys": 3,
     "realExternalValidated": 0,
@@ -4459,10 +4459,10 @@
         "executor": {
           "id": "work-stack/D004/growth-funnel",
           "roleRef": "D004",
-          "version": "1.0.0",
+          "version": "1.0.1",
           "sourceDigest": "829ddc49ea194bdb46e96625ed6824172cff0164a1854bcea011e27d43cb11d1",
           "adapterDigest": "2ac803181e4ec76ba900b65451a5e073acbb97cb10ff2d97fe16884dc406e8e8",
-          "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+          "dependencyLockDigest": "cbd0e57da657d66302c0c6b06d39a97575be7ed6b34c91414385959c91c82839",
           "kind": "repository-native-component",
           "skillQualification": "NOT_A_QUALIFIED_SKILL"
         },
@@ -4474,16 +4474,14 @@
           "apps/api/src/domain/work-content/growth-funnel.ts",
           "apps/web/app/work-stack/growth/page.tsx"
         ],
-        "coordinateStatus": "STALE",
-        "staleCoordinateFields": [
-          "dependencyLockDigest"
-        ]
+        "coordinateStatus": "CURRENT",
+        "staleCoordinateFields": []
       },
       "candidateProductAssessment": {
-        "technicalStatus": "STALE",
+        "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
-          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+          "OFFICIAL_ROLE_INSTALLATION_AND_SKILL_QUALIFICATION_NOT_ESTABLISHED"
         ]
       },
       "historicalCandidateAssessment": {
@@ -4495,8 +4493,8 @@
       },
       "candidateProductEvidence": {
         "caseStatus": "passed",
-        "source": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round27/browser-summary.json",
-        "codeCommit": "bbbd79edd145658878b79d6ef9aadfb419ce3af6",
+        "source": "docs/testing/work-stack-effects-2026-10-01/cloud-20261201/d004-browser-1.0.1/role-browser-summary.json",
+        "codeCommit": "9d4bb89e879aa91885d29949bfb054dae77fbbb6",
         "data": {
           "roleRef": "D004",
           "originalId": "human/04",
@@ -4505,10 +4503,10 @@
           "qualifiedSkill": false,
           "nativeAgentSession": false,
           "first": {
-            "artifactId": "254519f6-d811-4ded-9320-7bf3d3f3a3ad",
-            "versionId": "fc28b53c-a0e9-4ec5-8df7-6daada064700",
+            "artifactId": "2d226d43-e6ed-46b8-ba42-00691682fe16",
+            "versionId": "14ad32ab-d454-4c68-ad1e-9881c63d061a",
             "versionNumber": 1,
-            "contentHash": "849db6335c1a70b524ef45ab637dca422ae84b0b28cfff8bf9a9ae67e4a2b497",
+            "contentHash": "ec3f6aac2ebb07af6a8ccda185eb3164d84e87b4acf355349fae0903482ea5de",
             "run": {
               "schemaVersion": 1,
               "roleRef": "D004",
@@ -4517,24 +4515,24 @@
               "executor": {
                 "id": "work-stack/D004/growth-funnel",
                 "roleRef": "D004",
-                "version": "1.0.0",
+                "version": "1.0.1",
                 "sourceDigest": "829ddc49ea194bdb46e96625ed6824172cff0164a1854bcea011e27d43cb11d1",
                 "adapterDigest": "2ac803181e4ec76ba900b65451a5e073acbb97cb10ff2d97fe16884dc406e8e8",
-                "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+                "dependencyLockDigest": "cbd0e57da657d66302c0c6b06d39a97575be7ed6b34c91414385959c91c82839",
                 "kind": "repository-native-component",
                 "skillQualification": "NOT_A_QUALIFIED_SKILL"
               },
-              "projectId": "project-fullstack-do-f1c69de9-82670c8f4418",
-              "actorId": "user-fullstack-member-do-f1c69de9-82670c8f4418",
+              "projectId": "project-fullstack-4p-51be0daa-2b1c1be643a1",
+              "actorId": "user-fullstack-member-4p-51be0daa-2b1c1be643a1",
               "input": {
-                "projectId": "project-fullstack-do-f1c69de9-82670c8f4418",
-                "sourceProjectId": "project-fullstack-do-f1c69de9-82670c8f4418",
+                "projectId": "project-fullstack-4p-51be0daa-2b1c1be643a1",
+                "sourceProjectId": "project-fullstack-4p-51be0daa-2b1c1be643a1",
                 "syntheticOnly": true,
                 "label": "synthetic-growth",
                 "sources": [
                   {
                     "id": "source-1",
-                    "sourceProjectId": "project-fullstack-do-f1c69de9-82670c8f4418",
+                    "sourceProjectId": "project-fullstack-4p-51be0daa-2b1c1be643a1",
                     "sourceRef": "synthetic:source-1"
                   }
                 ],
@@ -4562,22 +4560,22 @@
                 ],
                 "currency": "CNY",
                 "roleRef": "D004",
-                "executorVersion": "1.0.0",
+                "executorVersion": "1.0.1",
                 "executorDigest": "829ddc49ea194bdb46e96625ed6824172cff0164a1854bcea011e27d43cb11d1"
               },
-              "inputDigest": "b538b24d176f0e0d0893acea5ee56b87fe3aac9c65f4c33344b1507335dfa0d7",
+              "inputDigest": "dfa7ed79ad9a2f8e8c90367f191b26749bc05bfe93b99635798d6e87c280c10a",
               "markdown": "# 渠道漏斗与获客成本（D004，合成待复核）\n\n同一声明币种与口径，已知漏斗不能出现后级大于前级；零分母或缺值保留未知，不平均各渠道比率来代替总比率。\n\n| 渠道 | CTR | lead/click | conversion/lead | 声明花费 | CPA | ROAS | 来源 |\n|---|---|---|---|---|---|---|---|\n| A | 0.1 | 0.2 | 0.2 | 100 | 25 | 4 | source-1 |\n| B | 0.1 | 0.2 | 0.25 | 200 | 40 | 1.5 | source-1 |\n\n完整总花费 300 CNY；完整转化 9；总体CPA 33.333333；总体ROAS 2.333333。\n\n声明数据未核验，不证明渠道因果贡献、增量效果或利润，不下单投放、不追踪真实用户或外发。\n",
               "markdownDigest": "9193a7be922aa395e367d355e131591e29c8c25a23d50634843125296793871b",
               "reviewRequired": true,
               "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
-              "createdAt": "2026-11-29T17:07:23.636Z"
+              "createdAt": "2026-12-01T01:19:18.494Z"
             }
           },
           "corrected": {
-            "artifactId": "dd828c8e-81d6-41b9-bb86-4b743dd3e107",
-            "versionId": "0d03bebd-3c63-46a1-a8e7-368d85f0e2ca",
+            "artifactId": "a81f9853-9a66-43b7-8f8e-999c1c164a39",
+            "versionId": "a22ecdb6-5563-4bce-aaeb-0a3eee0b39f5",
             "versionNumber": 1,
-            "contentHash": "15159ca8e45161afaeed6b59419c0044f0a64d3e9fc40829ec638b2678d5becd",
+            "contentHash": "37efe221eca149122f4e33ef8c4ac9fc733f3d547a590630336ee6ce6e7d5d96",
             "run": {
               "schemaVersion": 1,
               "roleRef": "D004",
@@ -4586,24 +4584,24 @@
               "executor": {
                 "id": "work-stack/D004/growth-funnel",
                 "roleRef": "D004",
-                "version": "1.0.0",
+                "version": "1.0.1",
                 "sourceDigest": "829ddc49ea194bdb46e96625ed6824172cff0164a1854bcea011e27d43cb11d1",
                 "adapterDigest": "2ac803181e4ec76ba900b65451a5e073acbb97cb10ff2d97fe16884dc406e8e8",
-                "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+                "dependencyLockDigest": "cbd0e57da657d66302c0c6b06d39a97575be7ed6b34c91414385959c91c82839",
                 "kind": "repository-native-component",
                 "skillQualification": "NOT_A_QUALIFIED_SKILL"
               },
-              "projectId": "project-fullstack-do-f1c69de9-82670c8f4418",
-              "actorId": "user-fullstack-member-do-f1c69de9-82670c8f4418",
+              "projectId": "project-fullstack-4p-51be0daa-2b1c1be643a1",
+              "actorId": "user-fullstack-member-4p-51be0daa-2b1c1be643a1",
               "input": {
-                "projectId": "project-fullstack-do-f1c69de9-82670c8f4418",
-                "sourceProjectId": "project-fullstack-do-f1c69de9-82670c8f4418",
+                "projectId": "project-fullstack-4p-51be0daa-2b1c1be643a1",
+                "sourceProjectId": "project-fullstack-4p-51be0daa-2b1c1be643a1",
                 "syntheticOnly": true,
                 "label": "synthetic-growth",
                 "sources": [
                   {
                     "id": "source-1",
-                    "sourceProjectId": "project-fullstack-do-f1c69de9-82670c8f4418",
+                    "sourceProjectId": "project-fullstack-4p-51be0daa-2b1c1be643a1",
                     "sourceRef": "synthetic:source-1"
                   }
                 ],
@@ -4631,22 +4629,22 @@
                 ],
                 "currency": "CNY",
                 "roleRef": "D004",
-                "executorVersion": "1.0.0",
+                "executorVersion": "1.0.1",
                 "executorDigest": "829ddc49ea194bdb46e96625ed6824172cff0164a1854bcea011e27d43cb11d1"
               },
-              "inputDigest": "d78e44400bfc44d3da564c18bb69d9c4b439027da4c39d1dc27b3a1a7a055352",
+              "inputDigest": "377840e142c848a8645de0d50d509e484feea9ec7ad00eb39494a2548f4ba170",
               "markdown": "# 渠道漏斗与获客成本（D004，合成待复核）\n\n同一声明币种与口径，已知漏斗不能出现后级大于前级；零分母或缺值保留未知，不平均各渠道比率来代替总比率。\n\n| 渠道 | CTR | lead/click | conversion/lead | 声明花费 | CPA | ROAS | 来源 |\n|---|---|---|---|---|---|---|---|\n| A | 0.1 | 0.2 | 0.2 | 200 | 50 | 2 | source-1 |\n| B | 0.1 | 0.2 | 0.25 | 200 | 40 | 1.5 | source-1 |\n\n完整总花费 400 CNY；完整转化 9；总体CPA 44.444444；总体ROAS 1.75。\n\n声明数据未核验，不证明渠道因果贡献、增量效果或利润，不下单投放、不追踪真实用户或外发。\n",
               "markdownDigest": "8adc6eb85797a7a31c08b5396330b8c9a737b88aeab7d7bc72d71e7f1fead2a2",
               "reviewRequired": true,
               "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
-              "createdAt": "2026-11-29T17:07:24.534Z"
+              "createdAt": "2026-12-01T01:19:19.849Z"
             }
           },
           "negative": {
-            "artifactId": "4f8bd1de-bd69-4d7a-b1fd-f8ed24eb4cb9",
-            "versionId": "670ad4d3-6469-4aed-a30c-ee7c1b474065",
+            "artifactId": "954e82a9-7ecd-444a-9b90-56cb66d6a957",
+            "versionId": "22b3d523-21d1-40f3-afef-cf72e7f19dae",
             "versionNumber": 1,
-            "contentHash": "95414e72dca10c807bf7db9c816eda4cb1e572cb98859ead688ea873a24a11fa",
+            "contentHash": "18b21848027ad00ba89be93e633a0446e17147889f406b338259b35abe7787e2",
             "run": {
               "schemaVersion": 1,
               "roleRef": "D004",
@@ -4655,24 +4653,24 @@
               "executor": {
                 "id": "work-stack/D004/growth-funnel",
                 "roleRef": "D004",
-                "version": "1.0.0",
+                "version": "1.0.1",
                 "sourceDigest": "829ddc49ea194bdb46e96625ed6824172cff0164a1854bcea011e27d43cb11d1",
                 "adapterDigest": "2ac803181e4ec76ba900b65451a5e073acbb97cb10ff2d97fe16884dc406e8e8",
-                "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1",
+                "dependencyLockDigest": "cbd0e57da657d66302c0c6b06d39a97575be7ed6b34c91414385959c91c82839",
                 "kind": "repository-native-component",
                 "skillQualification": "NOT_A_QUALIFIED_SKILL"
               },
-              "projectId": "project-fullstack-do-f1c69de9-82670c8f4418",
-              "actorId": "user-fullstack-member-do-f1c69de9-82670c8f4418",
+              "projectId": "project-fullstack-4p-51be0daa-2b1c1be643a1",
+              "actorId": "user-fullstack-member-4p-51be0daa-2b1c1be643a1",
               "input": {
-                "projectId": "project-fullstack-do-f1c69de9-82670c8f4418",
-                "sourceProjectId": "project-fullstack-do-f1c69de9-82670c8f4418",
+                "projectId": "project-fullstack-4p-51be0daa-2b1c1be643a1",
+                "sourceProjectId": "project-fullstack-4p-51be0daa-2b1c1be643a1",
                 "syntheticOnly": true,
                 "label": "synthetic-growth",
                 "sources": [
                   {
                     "id": "source-1",
-                    "sourceProjectId": "project-fullstack-do-f1c69de9-82670c8f4418",
+                    "sourceProjectId": "project-fullstack-4p-51be0daa-2b1c1be643a1",
                     "sourceRef": "synthetic:source-1"
                   }
                 ],
@@ -4700,28 +4698,28 @@
                 ],
                 "currency": "CNY",
                 "roleRef": "D004",
-                "executorVersion": "1.0.0",
+                "executorVersion": "1.0.1",
                 "executorDigest": "829ddc49ea194bdb46e96625ed6824172cff0164a1854bcea011e27d43cb11d1"
               },
-              "inputDigest": "a17d343badd9e7b6bf2c72a4d5012226ef0798ecac068e6c5db9b753b4f19417",
+              "inputDigest": "ed44d7d5f9cb528057f1ff373a6a4477dbe30bc679eded75eaa2012145de1f3d",
               "markdown": "# 渠道漏斗与获客成本（D004，合成待复核）\n\n同一声明币种与口径，已知漏斗不能出现后级大于前级；零分母或缺值保留未知，不平均各渠道比率来代替总比率。\n\n| 渠道 | CTR | lead/click | conversion/lead | 声明花费 | CPA | ROAS | 来源 |\n|---|---|---|---|---|---|---|---|\n| A | 0.1 | 0.2 | 0.2 | 未知 | 未知 | 未知 | source-1 |\n| B | 0.1 | 0.2 | 0.25 | 200 | 40 | 1.5 | source-1 |\n\n完整总花费 未知 CNY；完整转化 9；总体CPA 未知；总体ROAS 未知。\n\n声明数据未核验，不证明渠道因果贡献、增量效果或利润，不下单投放、不追踪真实用户或外发。\n",
               "markdownDigest": "c808c4c09a452da3442d88d192d9738e2d660f0c9d5a0eecabb7741b5a7a1442",
               "reviewRequired": true,
               "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
-              "createdAt": "2026-11-29T17:07:24.953Z"
+              "createdAt": "2026-12-01T01:19:20.244Z"
             }
           },
           "refused": {
             "status": 403,
             "body": {
               "error": "forbidden",
-              "traceId": "dc9d8a9c-1965-44ea-8e8d-d9683f590da6",
+              "traceId": "d267f14c-c59a-4846-9711-a7d08e1b91a6",
               "reasonCode": "GROWTH_CANDIDATE_DENIED"
             }
           },
           "audits": [
             {
-              "actor_id": "user-fullstack-member-do-f1c69de9-82670c8f4418",
+              "actor_id": "user-fullstack-member-4p-51be0daa-2b1c1be643a1",
               "detail": {
                 "action": "growth-candidate-computed",
                 "roleRef": "D004",
@@ -4729,27 +4727,27 @@
                   "id": "work-stack/D004/growth-funnel",
                   "kind": "repository-native-component",
                   "roleRef": "D004",
-                  "version": "1.0.0",
+                  "version": "1.0.1",
                   "sourceDigest": "829ddc49ea194bdb46e96625ed6824172cff0164a1854bcea011e27d43cb11d1",
                   "adapterDigest": "2ac803181e4ec76ba900b65451a5e073acbb97cb10ff2d97fe16884dc406e8e8",
                   "skillQualification": "NOT_A_QUALIFIED_SKILL",
-                  "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+                  "dependencyLockDigest": "cbd0e57da657d66302c0c6b06d39a97575be7ed6b34c91414385959c91c82839"
                 },
-                "projectId": "project-fullstack-do-f1c69de9-82670c8f4418",
-                "versionId": "fc28b53c-a0e9-4ec5-8df7-6daada064700",
-                "contentHash": "849db6335c1a70b524ef45ab637dca422ae84b0b28cfff8bf9a9ae67e4a2b497",
-                "inputDigest": "b538b24d176f0e0d0893acea5ee56b87fe3aac9c65f4c33344b1507335dfa0d7",
+                "projectId": "project-fullstack-4p-51be0daa-2b1c1be643a1",
+                "versionId": "14ad32ab-d454-4c68-ad1e-9881c63d061a",
+                "contentHash": "ec3f6aac2ebb07af6a8ccda185eb3164d84e87b4acf355349fae0903482ea5de",
+                "inputDigest": "dfa7ed79ad9a2f8e8c90367f191b26749bc05bfe93b99635798d6e87c280c10a",
                 "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
                 "officialRoleEnabled": false
               },
-              "version_id": "fc28b53c-a0e9-4ec5-8df7-6daada064700",
+              "version_id": "14ad32ab-d454-4c68-ad1e-9881c63d061a",
               "creator_kind": "user",
               "agent_run_id": null,
-              "project_id": "project-fullstack-do-f1c69de9-82670c8f4418",
+              "project_id": "project-fullstack-4p-51be0daa-2b1c1be643a1",
               "source": "prototype-run"
             },
             {
-              "actor_id": "user-fullstack-member-do-f1c69de9-82670c8f4418",
+              "actor_id": "user-fullstack-member-4p-51be0daa-2b1c1be643a1",
               "detail": {
                 "action": "growth-candidate-computed",
                 "roleRef": "D004",
@@ -4757,27 +4755,27 @@
                   "id": "work-stack/D004/growth-funnel",
                   "kind": "repository-native-component",
                   "roleRef": "D004",
-                  "version": "1.0.0",
+                  "version": "1.0.1",
                   "sourceDigest": "829ddc49ea194bdb46e96625ed6824172cff0164a1854bcea011e27d43cb11d1",
                   "adapterDigest": "2ac803181e4ec76ba900b65451a5e073acbb97cb10ff2d97fe16884dc406e8e8",
                   "skillQualification": "NOT_A_QUALIFIED_SKILL",
-                  "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+                  "dependencyLockDigest": "cbd0e57da657d66302c0c6b06d39a97575be7ed6b34c91414385959c91c82839"
                 },
-                "projectId": "project-fullstack-do-f1c69de9-82670c8f4418",
-                "versionId": "0d03bebd-3c63-46a1-a8e7-368d85f0e2ca",
-                "contentHash": "15159ca8e45161afaeed6b59419c0044f0a64d3e9fc40829ec638b2678d5becd",
-                "inputDigest": "d78e44400bfc44d3da564c18bb69d9c4b439027da4c39d1dc27b3a1a7a055352",
+                "projectId": "project-fullstack-4p-51be0daa-2b1c1be643a1",
+                "versionId": "a22ecdb6-5563-4bce-aaeb-0a3eee0b39f5",
+                "contentHash": "37efe221eca149122f4e33ef8c4ac9fc733f3d547a590630336ee6ce6e7d5d96",
+                "inputDigest": "377840e142c848a8645de0d50d509e484feea9ec7ad00eb39494a2548f4ba170",
                 "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
                 "officialRoleEnabled": false
               },
-              "version_id": "0d03bebd-3c63-46a1-a8e7-368d85f0e2ca",
+              "version_id": "a22ecdb6-5563-4bce-aaeb-0a3eee0b39f5",
               "creator_kind": "user",
               "agent_run_id": null,
-              "project_id": "project-fullstack-do-f1c69de9-82670c8f4418",
+              "project_id": "project-fullstack-4p-51be0daa-2b1c1be643a1",
               "source": "prototype-run"
             },
             {
-              "actor_id": "user-fullstack-member-do-f1c69de9-82670c8f4418",
+              "actor_id": "user-fullstack-member-4p-51be0daa-2b1c1be643a1",
               "detail": {
                 "action": "growth-candidate-computed",
                 "roleRef": "D004",
@@ -4785,23 +4783,23 @@
                   "id": "work-stack/D004/growth-funnel",
                   "kind": "repository-native-component",
                   "roleRef": "D004",
-                  "version": "1.0.0",
+                  "version": "1.0.1",
                   "sourceDigest": "829ddc49ea194bdb46e96625ed6824172cff0164a1854bcea011e27d43cb11d1",
                   "adapterDigest": "2ac803181e4ec76ba900b65451a5e073acbb97cb10ff2d97fe16884dc406e8e8",
                   "skillQualification": "NOT_A_QUALIFIED_SKILL",
-                  "dependencyLockDigest": "bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1"
+                  "dependencyLockDigest": "cbd0e57da657d66302c0c6b06d39a97575be7ed6b34c91414385959c91c82839"
                 },
-                "projectId": "project-fullstack-do-f1c69de9-82670c8f4418",
-                "versionId": "670ad4d3-6469-4aed-a30c-ee7c1b474065",
-                "contentHash": "95414e72dca10c807bf7db9c816eda4cb1e572cb98859ead688ea873a24a11fa",
-                "inputDigest": "a17d343badd9e7b6bf2c72a4d5012226ef0798ecac068e6c5db9b753b4f19417",
+                "projectId": "project-fullstack-4p-51be0daa-2b1c1be643a1",
+                "versionId": "22b3d523-21d1-40f3-afef-cf72e7f19dae",
+                "contentHash": "18b21848027ad00ba89be93e633a0446e17147889f406b338259b35abe7787e2",
+                "inputDigest": "ed44d7d5f9cb528057f1ff373a6a4477dbe30bc679eded75eaa2012145de1f3d",
                 "sourceVerification": "DECLARED_SYNTHETIC_FIELDS_ONLY",
                 "officialRoleEnabled": false
               },
-              "version_id": "670ad4d3-6469-4aed-a30c-ee7c1b474065",
+              "version_id": "22b3d523-21d1-40f3-afef-cf72e7f19dae",
               "creator_kind": "user",
               "agent_run_id": null,
-              "project_id": "project-fullstack-do-f1c69de9-82670c8f4418",
+              "project_id": "project-fullstack-4p-51be0daa-2b1c1be643a1",
               "source": "prototype-run"
             }
           ],
@@ -38243,9 +38241,9 @@
       "denominator": 64
     },
     "developmentCoverage": {
-      "numerator": 7,
+      "numerator": 8,
       "denominator": 64,
-      "percent": 10.9375,
+      "percent": 12.5,
       "rule": "distinct runtime source definitions or verified controlled candidates; not formal completion"
     },
     "formalAcceptance": {
@@ -38260,14 +38258,13 @@
     "developmentMilestoneComplete": false,
     "formalEvidenceConsistent": true,
     "controlledPositiveBusinessJourneys": {
-      "numerator": 3,
+      "numerator": 4,
       "denominator": 64,
-      "percent": 4.6875,
+      "percent": 6.25,
       "rule": "Distinct controlled candidate/business journeys only; source definitions, ordinary chat and refusal-only evidence excluded."
     },
     "remainingPositiveBusinessJourneyRoleIds": [
       "D001",
-      "D004",
       "D005",
       "D006",
       "D007",

@@ -1,0 +1,5 @@
+{
+  "browserCommit": "9d4bb89e879aa91885d29949bfb054dae77fbbb6",
+  "command": "playwright test --config playwright.work-stack-r27.config.ts --project r27-growth --no-deps",
+  "exitCode": 0
+}
