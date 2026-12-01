@@ -240,3 +240,29 @@ it.each(["allowed", "no-scope", "stale-source", "fabricated-alignment"] as const
     expect(draft).not.toHaveProperty("midCycle");
   },
 );
+
+it("executes the exact 1.0.1 development suite with the packaged method", async () => {
+  const { skill } = candidate();
+  const suiteDir = new URL("../../../../evals/work-stack/S198/versions/1.0.1/", import.meta.url);
+  const { grade } = await import("../../../../evals/work-stack/S198/versions/1.0.1/grader");
+  const cases = readFileSync(new URL("cases.jsonl", suiteDir), "utf8").trim().split("\n").map(line => JSON.parse(line));
+  expect(cases).toHaveLength(3);
+
+  for (const item of cases) {
+    const payload = Buffer.from(JSON.stringify(item.input)).toString("base64");
+    const execution = await executeScript({
+      inputFiles: skill.files.map(file => ({ name: file.path, contentBase64: file.contentBase64 })),
+      script: [
+        "const fs = require('node:fs'), path = require('node:path');",
+        "const { check } = require(path.join(process.env.SKILL_SANDBOX_INPUT_DIR, 'scripts/check.cjs'));",
+        `const input = JSON.parse(Buffer.from('${payload}', 'base64').toString('utf8'));`,
+        "fs.writeFileSync(path.join(process.env.SKILL_SANDBOX_OUT_DIR, 'result.json'), JSON.stringify(check(input)));",
+      ].join("\n"), timeoutMs: 5_000,
+    });
+    expect(execution.exitCode, execution.stderr).toBe(0);
+    const file = execution.files.find(entry => entry.name === "result.json");
+    if (!file) throw new Error(`Missing S198 output for ${item.id}`);
+    const output = OkrAlignmentCandidateOutput.parse(JSON.parse(Buffer.from(file.contentBase64, "base64").toString("utf8")));
+    expect(grade(item.expect.assertions, output), item.id).toEqual({ outcome: "pass", reason: null });
+  }
+});

@@ -1,0 +1,12 @@
+
+ RUN  v2.1.9 /workspace/workspacex/apps/api
+
+[db-isolation] selection is DB-free (tests/support/db-free-tests.ts); skipping database setup
+ ✓ tests/work-content/s198-okr-alignment-source.test.ts (8 tests) 2168ms
+   ✓ checks exact S198 worksheet structure and never invents a link from similar text 309ms
+   ✓ checks trusted synthetic scope before S198 1.0.1 queue admission and preserves the old dispatch 1461ms
+
+ Test Files  1 passed (1)
+      Tests  8 passed (8)
+   Start at  00:24:08
+   Duration  4.70s (transform 2.40s, setup 9ms, collect 1.68s, tests 2.17s, environment 0ms, prepare 49ms)

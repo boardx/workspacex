@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "stableId": "S198",
+  "entityKind": "skill",
+  "targetVersionRange": "=1.0.1",
+  "toolsUnderTest": [],
+  "baseline": null,
+  "mustPassCaseIds": [
+    "ExplicitAlignment",
+    "RejectSameLevel",
+    "RejectBackwardsCycle"
+  ],
+  "caseTimeoutMs": 60000,
+  "llmJudge": null,
+  "graderVersion": "s198-synthetic-cycle-1"
+}
