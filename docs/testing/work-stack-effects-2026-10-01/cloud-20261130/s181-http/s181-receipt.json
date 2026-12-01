@@ -1,0 +1,84 @@
+{
+  "id": "tr_479d240e-76df-477b-a8c8-9ed59c031e66",
+  "staleId": "tr_63c75757-46db-4932-8653-e528d4b38421",
+  "versionId": "skill-version-6471a6c3-0b28-4a4a-b1d7-98d28dcc7253",
+  "methodDigest": "bfd3192ad8db05b087277d086e98c87d63070548f0630642160b3907d8580fdb",
+  "deniedSubmit": {
+    "memberWithoutProject": 404,
+    "wrongProject": 404,
+    "wrongDigest": 404,
+    "selfReported": 404
+  },
+  "source": {
+    "compatibility": "S181-project-latency-comparison-v1",
+    "projectId": "88491419-ae91-45c1-8a47-919c60affef4",
+    "baseline": {
+      "versionId": "225da241-0e5f-4021-8211-46acba9a35d9",
+      "sha256": "cab3a599162103ea8de6a365f8aa7cf6b42f545d5fcfcecc62291c2e95cfd9c6"
+    },
+    "candidate": {
+      "versionId": "7df331c6-0efa-478d-82ee-bf1e78b63983",
+      "sha256": "136551df0aee4fa5d082febfc2b2efe70fea2b3906d43f95a6426bc3832560ee"
+    },
+    "budget": {
+      "versionId": "42e08d7f-817d-4a54-bb9e-b5a58a517d37",
+      "sha256": "e5f64e704829957972ef1b970e6d164a4cce931ed99d2c7512bfd89916a8187c"
+    }
+  },
+  "draft": {
+    "scope": "synthetic-latency-comparison-draft",
+    "operation": "catalog-list",
+    "method": "nearest-rank",
+    "baseline": {
+      "evidenceRef": "d66064b2-d45c-4cec-b7bc-6730a15c4519",
+      "workloadRef": "synthetic-workload",
+      "known": 20,
+      "missing": 0,
+      "p50Ms": 9,
+      "p95Ms": 18
+    },
+    "candidate": {
+      "evidenceRef": "1b6010d0-db40-4fe3-b2fe-83bce175c778",
+      "workloadRef": "synthetic-workload",
+      "known": 20,
+      "missing": 0,
+      "p50Ms": 11,
+      "p95Ms": 20
+    },
+    "sources": {
+      "projectId": "88491419-ae91-45c1-8a47-919c60affef4",
+      "baseline": {
+        "versionId": "225da241-0e5f-4021-8211-46acba9a35d9",
+        "sha256": "cab3a599162103ea8de6a365f8aa7cf6b42f545d5fcfcecc62291c2e95cfd9c6",
+        "artifactId": "d66064b2-d45c-4cec-b7bc-6730a15c4519"
+      },
+      "candidate": {
+        "versionId": "7df331c6-0efa-478d-82ee-bf1e78b63983",
+        "sha256": "136551df0aee4fa5d082febfc2b2efe70fea2b3906d43f95a6426bc3832560ee",
+        "artifactId": "1b6010d0-db40-4fe3-b2fe-83bce175c778"
+      },
+      "budget": {
+        "versionId": "42e08d7f-817d-4a54-bb9e-b5a58a517d37",
+        "sha256": "e5f64e704829957972ef1b970e6d164a4cce931ed99d2c7512bfd89916a8187c",
+        "artifactId": "41142994-29a2-437b-98b9-fd7856132dfe"
+      }
+    },
+    "p95DeltaMs": 2,
+    "budgetP95Ms": 19,
+    "budgetStatus": "over-budget",
+    "blockers": [],
+    "requiresHumanReview": true
+  },
+  "persistedSha256": "d3e5f4967bf5dfbe050be89ffe025318fba8d90b0b981ee4cdf8a4de3d06e037",
+  "artifactReadback": "object-store-and-current-source-validation",
+  "readbackStatus": 200,
+  "deniedReadback": {
+    "otherMember": 404,
+    "otherOrg": 404,
+    "stalePriorSource": "unavailable"
+  },
+  "staleStatus": "failed",
+  "staleArtifacts": 0,
+  "sandboxCalls": 2,
+  "modelCalls": 0
+}

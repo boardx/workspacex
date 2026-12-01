@@ -62,6 +62,7 @@ S174 0.2.0 s174-http/s174-receipt.json s174-http/runtime.exit HTTP
 S175 0.2.0 s175-http/s175-receipt.json s175-http/runtime.exit HTTP
 S176 0.2.0 s176-http/s176-receipt.json s176-http/runtime.exit HTTP
 S178 0.2.0 s178-http/s178-receipt.json s178-http/runtime.exit HTTP
+S181 0.2.0 s181-http/s181-receipt.json s181-http/runtime.exit HTTP
 S184 0.2.0 s184-s185-http/s184-receipt.json s184-s185-http/runtime.exit HTTP
 S185 0.2.0 s184-s185-http/s185-receipt.json s184-s185-http/runtime.exit HTTP
 S188 1.0.1 round83/runtime-receipt.json round83/runtime.exit HTTP
