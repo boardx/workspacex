@@ -19,6 +19,7 @@ import { addOrgMember, asApp, asOwner, ensureDatabase, migrateOnce, resetOrgs, s
 import { FileAgentStarterPackSource } from "../../src/infrastructure/agent/file-agent-starter-pack-source";
 import { insertAgentVersionFromDraft } from "../../src/infrastructure/agent/agent-version-insert";
 import { buildOfficialAgentRolePack, officialRoleSkillDisplayName, officialRoleAvatarKeys, officialRoleNames, officialRoleSkillPacks, officialRoleTags, OFFICIAL_AGENT_ROLE_PACK_ID, OFFICIAL_AGENT_ROLE_PACK_VERSION } from "../../src/domain/agent/official-role-packs";
+import { buildLocalizedOfficialPack } from "../../src/domain/localization/authored-display-metadata";
 
 process.env.KERNEL_ALLOW_TEST_PRINCIPAL = "1";
 process.env.KERNEL_QUIET = "1";
@@ -298,6 +299,80 @@ describe("official role pack availability and failed-import retry", () => {
     expect(await counts()).toEqual({ agents: 1, agent_versions: 1 });
     const ledger = await asApp(ORG, (client) => client.query<{ status: string }>("SELECT status FROM agent_starter_pack_imports WHERE org_id = $1 AND idempotency_key = $2", [ORG, idempotencyKey]));
     expect(ledger.rows).toEqual([{ status: "succeeded" }]);
+  });
+});
+
+describe("incremental official role pack activation", () => {
+  const packVariants = [buildOfficialAgentRolePack(), buildLocalizedOfficialPack()] as const;
+
+  function writePreviousPack(nextPack: typeof packVariants[number], packVersion: string) {
+    const previous = {
+      schemaVersion: nextPack.schemaVersion,
+      packId: nextPack.packId,
+      packVersion,
+      agents: nextPack.agents.slice(1).map((agent) => ({ ...agent, semanticVersion: packVersion })),
+    };
+    writePack(previous.packId, packVersion, { ...previous, packDigest: sha256(JSON.stringify(previous)) });
+    return { packId: previous.packId, packVersion, idempotencyKey: randomUUID() };
+  }
+
+  it.each(packVariants)("adds one role to an installed schema-$schemaVersion pack and preserves the existing agents", async (nextPack) => {
+    const added = nextPack.agents[0]!;
+    const installed = await postImport(ADMIN, writePreviousPack(nextPack, `1.0.${nextPack.schemaVersion}`));
+    expect(installed.status, await installed.clone().text()).toBe(201);
+    const prior = await installed.json() as { agentIds: string[]; versionIds: string[] };
+
+    const snapshots = () => asApp(ORG, async (client) => (await client.query<{
+      agent_id: string; version_id: string; stable_name: string; version: unknown; source_locale: string | null; translations: unknown[];
+    }>(`SELECT a.id AS agent_id, v.id AS version_id, a.stable_name, to_jsonb(v) AS version, a.source_locale,
+          ARRAY(SELECT to_jsonb(t) FROM agent_localizations t WHERE t.org_id = a.org_id AND t.agent_id = a.id ORDER BY t.locale) AS translations
+        FROM agents a JOIN agent_versions v ON v.id = a.published_version_id AND v.org_id = a.org_id
+        WHERE a.org_id = $1 ORDER BY a.stable_name`, [ORG])).rows);
+    const before = await snapshots();
+    expect(before).toHaveLength(nextPack.agents.length - 1);
+
+    const request = { packId: nextPack.packId, packVersion: nextPack.packVersion, idempotencyKey: randomUUID() };
+    const response = await postImport(ADMIN, request);
+    expect(response.status, await response.clone().text()).toBe(201);
+    const body = await response.json() as { agentIds: string[]; versionIds: string[] };
+
+    const after = await snapshots();
+    const addedRole = after.find((row) => row.stable_name === added.stableName);
+    expect(addedRole).toBeDefined();
+    expect(body.agentIds).toEqual([addedRole!.agent_id, ...prior.agentIds]);
+    expect(body.versionIds).toEqual([addedRole!.version_id, ...prior.versionIds]);
+    expect(after.filter((row) => row.stable_name !== added.stableName)).toEqual(before);
+    if (nextPack.schemaVersion === 2) {
+      expect(addedRole?.source_locale).toBe("zh-CN");
+      expect(addedRole?.translations).toEqual(expect.arrayContaining([expect.objectContaining({ locale: "en" })]));
+    }
+    expect(await counts()).toEqual({ agents: nextPack.agents.length, agent_versions: nextPack.agents.length });
+
+    const replay = await postImport(ADMIN, request);
+    expect(replay.status, await replay.clone().text()).toBe(200);
+    expect(await replay.json()).toEqual(body);
+    expect(await snapshots()).toEqual(after);
+  });
+
+  it("rejects an expanded pack when the new role's name belongs to an organization-owned agent", async () => {
+    const nextPack = buildOfficialAgentRolePack();
+    const added = nextPack.agents[0]!;
+    const create = await fetch(`${base}/agents`, {
+      method: "POST",
+      headers: authFor(ADMIN),
+      body: JSON.stringify({ name: added.name, initials: "QA", role: "Organization-owned role", roleLabel: "Organization-owned role", visibility: "全组织可用", cloneFrom: null, source: "self" }),
+    });
+    expect(create.status, await create.clone().text()).toBe(201);
+    const installed = await postImport(ADMIN, writePreviousPack(nextPack, "1.0.3"));
+    expect(installed.status, await installed.clone().text()).toBe(201);
+    const before = await roleRows();
+    const beforeCounts = await counts();
+
+    const response = await postImport(ADMIN, { packId: nextPack.packId, packVersion: nextPack.packVersion, idempotencyKey: randomUUID() });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ reasonCode: "AGENT_STARTER_PACK_CONFLICT" });
+    expect(await roleRows()).toEqual(before);
+    expect(await counts()).toEqual(beforeCounts);
   });
 });
 
