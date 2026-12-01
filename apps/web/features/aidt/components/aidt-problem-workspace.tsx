@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { useOptionalSession } from "@/components/session/session-provider";
 import { previewAidtText } from "../lib/aidt-print-preview";
 import { isAidtProblemControlText } from "@repo/contracts/aidt-stages";
+import { WorkspaceXWordmark } from "@/components/shell/workspacex-logo";
 import { FileText, Printer } from "lucide-react";
 import { readAidtProblemDirections } from "../lib/aidt-problem-directions";
 import { PROBLEM_SOURCE_OPTIONS, readProblemSources, formatAidtProblemReflectionMarkdown } from "../lib/aidt-problem-reflection";
@@ -20,33 +21,49 @@ export function AidtProblemWorkspace({ draft, revision, confirmed, projectId }: 
   const directions = readAidtProblemDirections(fields.problemDirections);
   const original = fields.initial && !isAidtProblemControlText(fields.initial) ? fields.initial : undefined;
   const rows = [
-    ["研究价值", fields.whyWorthStudying],
     ["问题来源", PROBLEM_SOURCE_OPTIONS.filter(source => sources.includes(source.value)).map(source => source.label).join("、")],
     ["来源依据", fields.sourceDetails],
     ["已知情况", fields.known],
-    ["待核实", fields.sourceUncertainty],
   ].filter((entry): entry is [string, string] => Boolean(entry[1]?.trim()));
   const selected = directions.find(direction => direction.id === fields.problemDirectionId);
   const theme = fields.rewrittenTheme?.trim() || original;
-  const populated = Boolean(theme || rows.length || directions.length);
+  const cardFields = [
+    ["目标用户", fields.people], ["具体场景", fields.scene], ["遇到的问题", original],
+    ["为什么值得研究", fields.whyWorthStudying], ["仍需了解什么", fields.sourceUncertainty],
+  ];
+  const populated = Boolean(theme || rows.length || directions.length || cardFields.some(([, value]) => value?.trim()));
   const printable = populated && revision && revision > 0 && projectId && session?.userId
-    ? ["# 工作坊主题命题", `${confirmed ? "方向已确认" : "已保存草稿"} · V${revision}`, "", ...formatAidtProblemReflectionMarkdown(draft)].join("\n") : "";
+    ? ["# 问题方向卡", `${confirmed ? "方向已确认" : "已保存草稿"} · V${revision}`, "", ...formatAidtProblemReflectionMarkdown(draft)].join("\n") : "";
   const scope = JSON.stringify([session?.currentOrgId, session?.userId, projectId, revision, printable]);
   const current = React.useRef(scope); current.current = scope;
   const mounted = React.useRef(true);
   React.useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   return <section aria-label="工作坊问题产物" data-testid="aidt-stage-output" className="space-y-4">
-    <div className="flex items-center justify-between gap-3"><h2 className="flex items-center gap-2 text-16 font-semibold tracking-tight"><FileText aria-hidden className="size-4" />工作坊主题命题</h2>
-      {printable && <Button type="button" size="sm" variant="ghost" onClick={() => { void previewAidtText(printable, `工作坊主题命题 · V${revision}`, { isCurrent: () => mounted.current && current.current === scope, defaultPaper: "A4" }); }}><Printer aria-hidden className="mr-1 size-3.5" />打印</Button>}
+    <div className="flex items-center justify-between gap-3"><h2 className="flex items-center gap-2 text-16 font-semibold tracking-tight"><FileText aria-hidden className="size-4" />产物</h2>
+      {printable && <Button type="button" size="sm" variant="ghost" onClick={() => { void previewAidtText(printable, `问题方向卡 · V${revision}`, { isCurrent: () => mounted.current && current.current === scope, defaultPaper: "A4" }); }}><Printer aria-hidden className="mr-1 size-3.5" />打印</Button>}
     </div>
     {populated ? <>
-      <p className="text-12 text-muted-foreground">{confirmed ? "方向已确认" : "草稿"}{revision && ` · V${revision}`}</p>
-      {theme && <p className="whitespace-pre-wrap break-words text-16 font-semibold">{theme}</p>}
+      <article className="[container-type:inline-size] space-y-4 rounded-container border border-border bg-card p-4 shadow-sm">
+        <header className="flex flex-wrap items-center gap-4 border-b-2 border-primary pb-3">
+          <WorkspaceXWordmark className="h-5 w-auto" />
+          <div><h3 className="font-serif text-20 font-semibold">问题方向卡</h3><p className="text-12 text-muted-foreground">Problem Direction</p></div>
+        </header>
+        {theme && theme !== original && <p className="whitespace-pre-wrap break-words text-16 font-semibold">{theme}</p>}
+        <dl className="grid gap-2 [@container(min-width:25rem)]:grid-cols-3">
+          {cardFields.map(([label, value], index) => <div key={label} className={`min-w-0 space-y-2 rounded-control border border-border bg-muted/40 p-3 ${index < 3 ? "border-t-2 border-t-foreground/70" : index === 4 ? "[@container(min-width:25rem)]:col-span-2" : ""}`}>
+            <dt className="text-12 font-semibold">{label}</dt>
+            <dd className="whitespace-pre-wrap break-words text-14">{value?.trim() || "待补充"}</dd>
+          </div>)}
+        </dl>
+        <footer className="flex justify-between gap-3 text-12 text-muted-foreground">
+          <span>WorkspaceX · AIDT · 1-1</span>
+          <span>{confirmed ? "方向已确认" : "草稿"}{revision && ` · V${revision}`}</span>
+        </footer>
+      </article>
       {selected && <p className="text-13">本轮方向 · {selected.title}</p>}
-      {(rows.length > 0 || (original && original !== theme)) && <details className="text-13">
+      {rows.length > 0 && <details className="text-13">
         <summary className="cursor-pointer font-medium">选题反思</summary>
         <dl className="mt-2 space-y-2">
-          {original && original !== theme && <div><dt className="text-12 text-muted-foreground">原始命题</dt><dd className="whitespace-pre-wrap break-words">{original}</dd></div>}
           {rows.map(([label, value]) => <div key={label}><dt className="text-12 text-muted-foreground">{label}</dt><dd className="whitespace-pre-wrap break-words">{value}</dd></div>)}
         </dl>
       </details>}

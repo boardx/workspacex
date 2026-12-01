@@ -64,6 +64,17 @@ export function readAidtIntakeFieldLine(line: string, field: AidtIntakeFieldId, 
   return match ? match[1] ?? "" : undefined;
 }
 
+/** A single labeled student answer may populate the direction card before the Skill has a full draft. */
+export function readAidtProblemInput(body: string): Partial<Record<"people" | "scene" | "initial", string>> {
+  const line = body.trim();
+  if (line.includes("\n")) return {};
+  for (const field of ["people", "scene", "initial"] as const) {
+    const value = readAidtIntakeFieldLine(line, field, false)?.trim();
+    if (value && value.length <= 650 && hasValue(value)) return { [field]: value };
+  }
+  return {};
+}
+
 export function isAidtInterviewBackgroundLine(line: string): boolean {
   return (["participant", "goal", ...findingFields] as const)
     .some(field => readAidtIntakeFieldLine(line, field, false) !== undefined);
@@ -85,7 +96,7 @@ async function pending(fields: readonly AidtIntakeFieldId[], saved: Evidence, tu
   if (missing.length === 0) return null;
   let cursor = 0;
   for await (const { body } of turns) {
-    if (suppliesField(body, missing[cursor]!)) cursor++;
+    if (!body.trimEnd().endsWith(AIDT_DEMO_TURN_MARKER) && suppliesField(body, missing[cursor]!)) cursor++;
     if (cursor === missing.length) return null;
   }
   const id = missing[cursor]!;

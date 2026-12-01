@@ -64,7 +64,7 @@ it("uses saved group revisions after re-entry without equating saving with compl
   const stage=SharedStage.parse({projectId:"g",stageId:1,revision:3,content:{schemaVersion:1,draft:structuredClone(drafts[1]!)},sourceStageRevisions:[],updatedBy:"student",updatedAt:"2026-11-15T00:00:00.000Z"});
   drafts[1]!.fields.scene="本页新增场景";
   render(<AidtDashboard href={id=>`/aidt/g?step=${id}`} drafts={drafts} completed={new Set()} shared={{phase:"ready",stages:{1:stage}}} />);
-  expect(screen.getByRole("heading",{level:1,name:"六步，探索新的可能。"})).toBeVisible();
+  expect(screen.getByRole("heading",{level:1,name:"设计思维工作坊"})).toBeVisible();
   expect(screen.getByTestId("aidt-stage-save-1")).toHaveTextContent("已保存草稿 · V3 · 有修改");
   expect(screen.queryByTestId("aidt-stage-save-2")).toBeNull();
   expect(screen.getByRole("link", { name: "继续第1步" })).toHaveAttribute("href", "/aidt/g?step=1");

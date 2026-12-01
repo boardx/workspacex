@@ -442,14 +442,18 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
    *   否则 hydration 警告（同 `app-shell.tsx` 折叠态的做法，把读取放进 effect）。
    *   折叠态与移动态照旧用类名，宽度只作用于「桌面 + 展开」这一档。
    */
+  const widthKey = hostPanel?.layout === "workshop" ? "workshop-artifacts" : INSPECTOR_PANEL_ID;
   const [width, setWidth] = React.useState(PANEL_WIDTH_DEFAULT);
   React.useEffect(() => {
-    setWidth(readPanelWidth(INSPECTOR_PANEL_ID, typeof window === "undefined" ? null : window.localStorage, window.innerWidth));
-  }, []);
+    const restore = () => setWidth(readPanelWidth(widthKey, window.localStorage, window.innerWidth));
+    restore();
+    window.addEventListener("resize", restore);
+    return () => window.removeEventListener("resize", restore);
+  }, [widthKey]);
   const applyWidth = React.useCallback((next: number) => {
     setWidth(next);
-    writePanelWidth(INSPECTOR_PANEL_ID, next, typeof window === "undefined" ? null : window.localStorage);
-  }, []);
+    writePanelWidth(widthKey, next, typeof window === "undefined" ? null : window.localStorage);
+  }, [widthKey]);
   const sizable = !mobile && !collapsed;
 
   const inspector = (

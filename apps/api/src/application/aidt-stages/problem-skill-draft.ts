@@ -1,6 +1,7 @@
+import { readAidtProblemInput } from "./intake";
 import { createHash } from "node:crypto";
 import { isAidtCandidateRequest } from "@repo/contracts/aidt-candidate-request";
-import { isAidtGreetingText, isAidtProblemControlText, type SharedStageValue } from "@repo/contracts/aidt-stages";
+import { AIDT_DEMO_TURN_MARKER, isAidtGreetingText, isAidtProblemControlText, type SharedStageValue } from "@repo/contracts/aidt-stages";
 
 type Draft = SharedStageValue["content"]["draft"];
 const sections: Record<string, string> = {
@@ -243,7 +244,7 @@ function naturalStudentDeclaration(prose: string, kind: "source" | "rewrite", ha
 const withoutFinalPeriod = (value: string | undefined) => value?.trim().replace(/[。.]$/u, "");
 
 export function projectProblemSkillDraft(draft: Draft, entityId: string, turn: { user:string; assistant:string; messageId:string; verifiedInitial?: string }): Draft | null {
-  if (isAidtCandidateRequest(turn.user, "problem") || isAidtGreetingText(turn.user.trim())) return null;
+  if (turn.user.trimEnd().endsWith(AIDT_DEMO_TURN_MARKER) || isAidtCandidateRequest(turn.user, "problem") || isAidtGreetingText(turn.user.trim())) return null;
   const key = "problemDraft:" + entityId;
   let previous: Record<string,string>;
   try { previous = JSON.parse(draft.fields[key] ?? "{}"); } catch { return null; }
@@ -251,7 +252,9 @@ export function projectProblemSkillDraft(draft: Draft, entityId: string, turn: {
     || previous.draftTurnId === turn.messageId) return null;
   const student = studentRevisionText(turn.user);
   const initialAttribution = studentProblemAttributionText(turn.user);
-  const output = problemSkillFields(turn.assistant);
+  const input = readAidtProblemInput(initialAttribution);
+  // A participant supplying the audience or setting has not yet proposed a research question.
+  const output = input.people || input.scene ? {} : problemSkillFields(turn.assistant);
   if (output.initial) {
     const existing = previous.initial?.trim();
     // Students' first framing stays intact. A later reformulation has its own field.
@@ -259,10 +262,12 @@ export function projectProblemSkillDraft(draft: Draft, entityId: string, turn: {
         (!initialAttribution.includes(output.initial) && turn.verifiedInitial !== output.initial)) delete output.initial;
   }
   if (!output.initial && (!previous.initial?.trim() || isAidtProblemControlText(previous.initial.trim()))) {
-    const initial = studentProblemStatement(initialAttribution);
-    if (!initial || isAidtProblemControlText(initial)) return null;
-    output.initial = initial;
+    const initial = studentProblemStatement(initialAttribution) ?? input.initial;
+    if (initial && !isAidtProblemControlText(initial)) output.initial = initial;
+    else if (!input.people && !input.scene) return null;
   }
+  if (input.people) output.people = input.people;
+  if (input.scene) output.scene = input.scene;
   const {directionsText,selectedText,...patch}=output;
   const selectedByStudent = /^(?:本组选择的研究方向|本轮选定方向)[：:]([^\r\n]+)$/mu.exec(student)?.[1]?.trim() || studentShortSelection(student);
   const statedSelection = selectedByStudent && !studentDefersDecision(selectedByStudent) && !/^(?:暂无|未定|待定|还没定|没想好)[。.]?$/u.test(selectedByStudent) ? selectedByStudent : undefined;

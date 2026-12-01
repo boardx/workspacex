@@ -10,7 +10,7 @@ import { saveAidtStage, type AidtSharedStage } from "@/features/aidt/lib/live-ai
 vi.mock("@/features/aidt/lib/live-aidt-stages", () => ({ saveAidtStage: vi.fn(), reconcileAidtEntity: vi.fn().mockResolvedValue({ updated: false }) }));
 const entity = "acbda8a8-9fd3-41eb-b2fe-d68ea51f8100";
 const other = "acbda8a8-9fd3-41eb-b2fe-d68ea51f8101";
-const formed = { initial: "为什么学生离开队伍？", whyWorthStudying: "影响午休", problemSources: '["observation"]',
+const formed = { people: "午休时间有限的学生", scene: "学生食堂点单高峰", initial: "为什么学生离开队伍？", whyWorthStudying: "影响午休", problemSources: '["observation"]',
   sourceDetails: "我们看到两人离开", sourceUncertainty: "离开的原因", rewrittenTheme: "午休时如何决定排队？", known: "两位学生离开", nextAction: "询问离队时的经历" };
 function stage(): AidtSharedStage {
   const empty = emptyAidtUiDrafts()[1]!;
@@ -25,6 +25,8 @@ it("presents only formed results in Output and keeps chat input and operations o
   const result = readAidtProblemEntityDraft(stage().content.draft, entity);
   const { rerender } = render(<AidtProblemWorkspace draft={result} confirmed={false} revision={5} />);
   const panel = within(screen.getByRole("region", { name: "工作坊问题产物" }));
+  expect(panel.getByText(formed.people)).toBeVisible();
+  expect(panel.getByText(formed.scene)).toBeVisible();
   expect(panel.getByText(formed.rewrittenTheme)).toBeVisible();
   expect(panel.getByText(formed.known)).not.toBeVisible();
   expect(panel.getByText("选题反思").closest("details")).not.toHaveAttribute("open");

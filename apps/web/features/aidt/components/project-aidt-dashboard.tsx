@@ -44,7 +44,7 @@ export function AidtDashboard({ href, drafts, shared, completed = null, unlocked
     <header className="flex flex-wrap items-end justify-between gap-5">
       <div className="space-y-2">
         <p className="text-12 font-medium tracking-wide text-muted-foreground">AIDT · 设计思维</p>
-        <h1 className="text-30 font-semibold tracking-tight text-background-foreground sm:text-40">六步，探索新的可能。</h1>
+        <h1 className="text-30 font-semibold tracking-tight text-background-foreground sm:text-40">设计思维工作坊</h1>
         <p className="text-14 leading-relaxed text-muted-foreground">从理解问题，到测试你的想法。</p>
       </div>
       {actionStage && <Button asChild variant="primary" size={allComplete || firstStart ? "md" : "sm"} className={allComplete || firstStart ? "gap-2 rounded-pill px-5" : undefined}>

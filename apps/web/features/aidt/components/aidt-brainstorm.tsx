@@ -207,11 +207,10 @@ export function AidtBrainstormOutput({ projectId, session, draft }: { projectId:
   </section>;
 }
 
-export function AidtBrainstormConversation({ projectId, session, sessionToken, revision, draft, messages, loading, running, readOnly, saveDraft, onConfirmed, nextHref }: {
+export function AidtBrainstormConversation({ projectId, session, sessionToken, draft, messages, loading, running, readOnly, saveDraft, onConfirmed, nextHref }: {
   projectId: string;
   session: AidtBrainstorm;
   sessionToken?: string;
-  revision?: number;
   draft: AidtUiStageDraft;
   messages: readonly Message[];
   loading: boolean;
@@ -328,7 +327,7 @@ export function AidtBrainstormConversation({ projectId, session, sessionToken, r
 
   return <section className="space-y-2 rounded-container border border-border p-3 text-13" aria-label="筛选点子">
     {!readOnly && !archived && !completed && guided && sessionToken && <AidtGuidedIdeation key={session.id} projectId={projectId}
-      sessionToken={sessionToken} session={{ ...session, guided }} revision={revision} ideas={ideas} disabled={busy || loading || running} onAction={updateGuided} />}
+      sessionToken={sessionToken} session={{ ...session, guided }} ideas={ideas} disabled={busy || loading || running} onAction={updateGuided} />}
     {!readOnly && !archived && !guided && <AidtIdeationGuide key={session.id} hmw={session.source.text} ideas={ideas} onRecord={async idea => {
       if (busy || running) return false;
       const entry = { messageId: crypto.randomUUID(), items: [idea] };

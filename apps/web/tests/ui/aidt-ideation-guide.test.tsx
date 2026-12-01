@@ -55,16 +55,14 @@ it("uses the persisted Crazy 8s timer and exposes sharing only after it starts",
   expect(onAction).toHaveBeenCalledWith({ kind: "share" });
 });
 
-it("fills a single field selected by the server, records it explicitly, and reads the new phase", async () => {
-  apiRequest.mockReset().mockResolvedValueOnce({ revision: 4, phase: "collecting", nextField: { id: "sketchIdea", label: "速写点子" } })
-    .mockResolvedValueOnce({ revision: 6, phase: "collecting", nextField: { id: "scamperIdea", label: "改造点子" } });
+it("records a participant’s own sketch and opens an empty variant field", async () => {
   const onAction = vi.fn().mockResolvedValue(true);
   const props = { projectId: "project", sessionToken: "token", ideas: [], disabled: false, onAction };
   const sharing = guidedSession({ phase: "sharing", variants: [] });
-  const { rerender } = render(<AidtGuidedIdeation {...props} session={sharing} revision={4} />);
+  const { rerender } = render(<AidtGuidedIdeation {...props} session={sharing} />);
   expect(screen.queryByLabelText("改造维度")).toBeNull();
-  fireEvent.click(await screen.findByRole("button", { name: "填入演示资料" }));
-  expect((screen.getByLabelText("速写点子") as HTMLTextAreaElement).value).toMatch(/^共享供电窗口时间轴｜[^\n]+$/u);
+  expect(screen.getByLabelText("速写点子")).toHaveValue("");
+  fireEvent.change(screen.getByLabelText("速写点子"), { target: { value: "共享供电窗口时间轴｜查看可用时间窗口。" } });
   expect(onAction).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "记录为候选" }));
   expect(onAction).toHaveBeenCalledWith({ kind: "record-sketch", idea: {
@@ -72,15 +70,13 @@ it("fills a single field selected by the server, records it explicitly, and read
   } });
   await waitFor(() => expect(screen.getByLabelText("速写点子")).toHaveValue(""));
   const sketch = { id: "sketch-one", title: "共享供电窗口时间轴", description: "查看可用时间窗口。" };
-  rerender(<AidtGuidedIdeation {...props} session={{ ...sharing, candidates: [sketch.id] }} ideas={[sketch]} revision={5} />);
+  rerender(<AidtGuidedIdeation {...props} session={{ ...sharing, candidates: [sketch.id] }} ideas={[sketch]} />);
   fireEvent.change(screen.getByLabelText("改造起点"), { target: { value: sketch.id } });
   expect(onAction).toHaveBeenLastCalledWith({ kind: "choose-seed", ideaId: sketch.id });
   await waitFor(() => expect(screen.queryByText("正在保存活动进度…")).toBeNull());
-  apiRequest.mockResolvedValue({ revision: 6, phase: "collecting", nextField: { id: "scamperIdea", label: "改造点子" } });
-  rerender(<AidtGuidedIdeation {...props} session={guidedSession({ phase: "scamper", variants: [], seedIdeaId: sketch.id, dimension: "C" }, [sketch.id])} ideas={[sketch]} revision={6} />);
+  rerender(<AidtGuidedIdeation {...props} session={guidedSession({ phase: "scamper", variants: [], seedIdeaId: sketch.id, dimension: "C" }, [sketch.id])} ideas={[sketch]} />);
   expect(screen.queryByLabelText("速写点子")).toBeNull();
-  fireEvent.click(await screen.findByRole("button", { name: "填入演示资料" }));
-  expect((screen.getByLabelText("改造点子") as HTMLTextAreaElement).value).toMatch(/^共享时间轴与双岗确认｜[^\n]+$/u);
+  expect(screen.getByLabelText("改造点子")).toHaveValue("");
   expect(screen.queryByRole("button", { name: "结束改造，进入筛选" })).toBeNull();
 });
 
