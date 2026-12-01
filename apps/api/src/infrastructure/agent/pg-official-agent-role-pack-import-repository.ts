@@ -3,6 +3,7 @@ import { persistPortableImport } from "../localization/pg-portable-import";
 import { randomUUID } from "node:crypto";
 import type { DatabasePort, TenantSession } from "../../application/ports/database.port";
 import type { OfficialAgentRolePackImportRepository, AgentStarterImportResult, ExistingAgentImportOutcome, PersistVerifiedOfficialAgentRolePackOutcome } from "../../application/agent-import/ports";
+import { OFFICIAL_AGENT_ROLE_PACK_ID } from "../../domain/agent/official-role-packs";
 import { resolveOfficialRoleSkillRefs } from "./resolve-official-role-skill-refs";
 import { insertAgentVersionFromDraft } from "./agent-version-insert";
 
@@ -72,11 +73,11 @@ export class PgOfficialAgentRolePackImportRepository implements OfficialAgentRol
       if (retrying) await s.query("UPDATE agent_starter_pack_imports SET status='pending',failure_code=NULL,result_json=NULL,pack_digest=$3,administrator_id=$4,imported_at=$5 WHERE id=$1 AND org_id=$2", [importId, input.orgId, input.pack.packDigest, input.actorId, importedAt]);
       else await s.query(`INSERT INTO agent_starter_pack_imports (id,org_id,pack_id,pack_version,pack_digest,payload_digest,idempotency_key,administrator_id,imported_at,status,result_json,failure_code) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'pending',NULL,NULL)`, [importId, input.orgId, input.pack.packId, input.pack.packVersion, input.pack.packDigest, input.payloadDigest, input.idempotencyKey, input.actorId, importedAt]);
 
-      const history = (await s.query<{ pack_version: string; pack_digest: string; result_json: AgentStarterImportResult }>(
+      const history = input.pack.packId === OFFICIAL_AGENT_ROLE_PACK_ID ? (await s.query<{ pack_version: string; pack_digest: string; result_json: AgentStarterImportResult }>(
         `SELECT pack_version,pack_digest,result_json FROM agent_starter_pack_imports
          WHERE org_id=$1 AND pack_id=$2 AND status='succeeded'`,
         [input.orgId, input.pack.packId],
-      )).rows;
+      )).rows : [];
       // Upgrade receipts contain only selected roles. Use all successful receipts for provenance.
       const previousIds = [...new Set(history.flatMap((row) => row.result_json.agentIds))];
       const installed = new Map<string, InstalledOfficialRole>();

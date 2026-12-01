@@ -9,6 +9,7 @@ import type { DatabasePort, TenantSession } from "../../application/ports/databa
 import type { AuthorizedLocalizationRequest } from "../../application/localization/entity-localization";
 import type { OrgId } from "../../domain/org-id";
 import { canonicalJson, legacyEquivalentDigest, sourceDefinitionDigest, starterAgentDisplayDefaults, type PortablePack } from "../../domain/localization/portable-pack";
+import { OFFICIAL_AGENT_ROLE_PACK_ID } from "../../domain/agent/official-role-packs";
 import { skillExecutionRepresentation, skillContentDigest, type SkillStarterPack } from "../../domain/skill/starter-pack";
 import { AGENT_ROLE_COLUMN_OF } from "../agent/agent-version-insert";
 import { localizationSources, LOCALIZATION_TABLES } from "./pg-entity-localization-repository";
@@ -154,7 +155,9 @@ export async function persistPortableImport(db: DatabasePort, input: Input, crea
       const fingerprint = sourceDefinitionDigest(input);
       const sameDefinition = prior && (prior.source_definition_digest === fingerprint ||
         (prior.source_definition_digest === null && legacyEquivalentDigest(input, prior.pack_version) === prior.pack_digest));
-      if (prior && !sameDefinition) requireMatch(input.kind === "official-agent");
+      if (prior && !sameDefinition) {
+        requireMatch(input.kind === "official-agent" && input.pack.packId === OFFICIAL_AGENT_ROLE_PACK_ID);
+      }
       if (prior && sameDefinition) {
         const ids = await currentIds(s, input, prior);
         await applyMetadata(s, input, ids, false);

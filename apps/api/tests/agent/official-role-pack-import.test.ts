@@ -323,8 +323,9 @@ describe("incremental official role pack activation", () => {
     const prior = await installed.json() as { agentIds: string[]; versionIds: string[] };
 
     const snapshots = () => asApp(ORG, async (client) => (await client.query<{
-      agent_id: string; version_id: string; stable_name: string; version: unknown; source_locale: string | null;
-    }>(`SELECT a.id AS agent_id, v.id AS version_id, a.stable_name, to_jsonb(v) AS version, a.source_locale
+      agent_id: string; version_id: string; stable_name: string; version: unknown; source_locale: string | null; translations: unknown[];
+    }>(`SELECT a.id AS agent_id, v.id AS version_id, a.stable_name, to_jsonb(v) AS version, a.source_locale,
+          ARRAY(SELECT to_jsonb(t) FROM agent_localizations t WHERE t.org_id = a.org_id AND t.agent_id = a.id ORDER BY t.locale) AS translations
         FROM agents a JOIN agent_versions v ON v.id = a.published_version_id AND v.org_id = a.org_id
         WHERE a.org_id = $1 ORDER BY a.stable_name`, [ORG])).rows);
     const before = await snapshots();
@@ -341,7 +342,10 @@ describe("incremental official role pack activation", () => {
     expect(body.agentIds).toEqual([addedRole!.agent_id, ...prior.agentIds]);
     expect(body.versionIds).toEqual([addedRole!.version_id, ...prior.versionIds]);
     expect(after.filter((row) => row.stable_name !== added.stableName)).toEqual(before);
-    if (nextPack.schemaVersion === 2) expect(addedRole?.source_locale).toBe("zh-CN");
+    if (nextPack.schemaVersion === 2) {
+      expect(addedRole?.source_locale).toBe("zh-CN");
+      expect(addedRole?.translations).toEqual(expect.arrayContaining([expect.objectContaining({ locale: "en-US" })]));
+    }
     expect(await counts()).toEqual({ agents: nextPack.agents.length, agent_versions: nextPack.agents.length });
 
     const replay = await postImport(ADMIN, request);
