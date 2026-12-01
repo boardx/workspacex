@@ -129,3 +129,25 @@ it("refreshes the safe guide after an evidence readonly rejection and keeps the 
   expect(screen.getByRole("alert")).not.toHaveTextContent("账号没有");
   expect(request).toHaveBeenCalledTimes(3);
 });
+
+it("routes every outline review reply past material collection", async () => {
+  const module = await import("@/features/aidt/components/use-aidt-interview-material-chat");
+  const material = vi.fn().mockResolvedValue(true);
+  const hook = vi.spyOn(module, "useAidtInterviewMaterialChat").mockReturnValue({
+    handleMessage: material, transcript: null, composerTools: null, busy: false, prompt: null, observation: false,
+  });
+  try {
+    const currentField = AIDT_GUIDE_FIELDS[2].find(field => field.id === "interviewQuestions")!;
+    const state = { ...makeState(2), currentField, proposal: { fieldId: currentField.id, value: "1、最近遇到过什么？" } };
+    request.mockReset().mockResolvedValue(state);
+    render(<AidtFieldGuide {...scope} stageId={2} readOnly={false} onArtifactChanged={vi.fn()}
+      interviewMaterials={{ projectId: scope.projectId, entityId: scope.entityId!, sessionToken: scope.sessionToken,
+        readOnly: false, draft: { fields: {}, ideas: [], selectedIdeaId: "" }, saveDraft: vi.fn() }} />);
+    const input = await screen.findByRole("textbox");
+    fireEvent.change(input, { target: { value: "确认提纲" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+    expect(request.mock.calls[1]?.[2]).toMatchObject({ action: "message", value: "确认提纲" });
+    expect(material).not.toHaveBeenCalled();
+  } finally { hook.mockRestore(); }
+});

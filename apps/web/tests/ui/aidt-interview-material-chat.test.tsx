@@ -161,3 +161,11 @@ describe("访谈输入框的材料操作", () => {
     expect(screen.getByText(/请确认浏览器已获麦克风权限/)).toBeVisible();
   });
 });
+
+
+it("keeps explicit source and excerpt payloads ahead of outline intent", async () => {
+  const { isAidtInterviewOutlineEdit } = await import("@repo/contracts/aidt-workshop/guide");
+  expect(isAidtInterviewOutlineEdit("原文：后来我们增加了座位，解决了排队问题。")).toBe(false);
+  expect(isAidtInterviewOutlineEdit("摘录：后来我们增加了座位，解决了排队问题。")).toBe(false);
+  expect(isAidtInterviewOutlineEdit("加几个扩展问题")).toBe(true);
+});

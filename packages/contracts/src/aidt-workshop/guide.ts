@@ -162,5 +162,6 @@ export function parseAidtStoryboard(value?: string): readonly string[] | null {
 
 // Preparation edits can be requested while fieldwork evidence is awaiting review.
 export function isAidtInterviewOutlineEdit(message: string) {
+  if (/^\s*(?:原文|摘录|定位)[：:]/u.test(message)) return false;
   return /(?:回退|回到|返回|重新).*(?:提纲|拟题|问题|上一步)|(?:加|增加|追加|补充|扩展|删除|删掉|去掉|修改|改写|调整|替换|重拟|重写).*(?:问题|题|提纲)|(?:帮我|帮我们).*(?:拟|想|推理|生成).*(?:问题|题|提纲)/u.test(message);
 }

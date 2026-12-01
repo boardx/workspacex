@@ -113,7 +113,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
         await onGenerate(state, controller.signal);
         if (!controller.signal.aborted) { setDraft(""); onArtifactChanged(); }
       } else {
-        if (interviewMaterials && await materials.handleMessage(value)) {
+        if (interviewMaterials && !outline && await materials.handleMessage(value)) {
           if (!controller.signal.aborted) { setDraft(""); lastCommand.current = null; reload(); }
           return;
         }
