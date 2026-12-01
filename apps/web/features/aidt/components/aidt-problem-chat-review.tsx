@@ -88,7 +88,11 @@ export function AidtProblemChatReview({ projectId, entityId, stage, sessionToken
       if (!controller.signal.aborted) refresh.current();
     } catch (error) {
       if (!controller.signal.aborted) {
-        setStatus(error instanceof ApiError && error.status === 409 ? "小组草稿已更新，请核对最新版本后确认。" : "确认尚未保存，请重试。");
+        if (error instanceof ApiError && error.reasonCode === "AIDT_STAGE_PREREQUISITE") {
+          setStatus("请先在本步引导中逐项核对信息，再确认方向卡。");
+        } else {
+          setStatus(error instanceof ApiError && error.status === 409 ? "小组草稿已更新，请核对最新版本后确认。" : "确认尚未保存，请重试。");
+        }
         refresh.current();
       }
     } finally {

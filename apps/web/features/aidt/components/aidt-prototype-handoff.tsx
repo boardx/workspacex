@@ -1,4 +1,6 @@
 "use client";
+import { isAidtStoryboardType, readAidtGuideMaterials } from "@repo/contracts/aidt-workshop/guide";
+import { AidtSheetFields, AidtWorkshopSheet } from "./aidt-workshop-sheet";
 import { AidtSavedTextPrint } from "./aidt-saved-text-print";
 
 import * as React from "react";
@@ -182,15 +184,26 @@ function PrototypeQuestionPrint({ draft, designId, projectId }: Pick<Props, "dra
     }} />;
 }
 
-function PrototypeArtifact({ draft, designId, projectId, ideaRevision, workflow, returnContext }: Props) {
+function PrototypeArtifact({ draft, designId, projectId, ideaRevision, workflow, returnContext, readOnly }: Props) {
   const reference = readAidtPrototypeReference(draft);
   const confirmed = isAidtPrototypeHandoffConfirmed(draft);
   const proposal = readAidtSavedPrototypeDiscussion(draft);
-  const canOpen = isAidtPrototypeTextConfirmed(draft) && !aidtPrototypePreparationError(draft) && !!readAidtPrototypeInputSelection(draft)?.brainstormId && workflow.matchesServer;
+  const canOpen = !readOnly && isAidtPrototypeTextConfirmed(draft) && !aidtPrototypePreparationError(draft) && !!readAidtPrototypeInputSelection(draft)?.brainstormId && workflow.matchesServer;
   const textOutput = readAidtPrototypeTextOutputBinding(draft);
+  const saved = workflow.savedPrototype;
+  const savedEntity = saved && readAidtPrototypeEntityDraft(saved.content.draft, designId);
+  const formal = Boolean(saved?.projectId === projectId && workflow.matchesServer && confirmed && savedEntity
+    && isAidtPrototypeHandoffConfirmed(savedEntity) && readAidtConfirmedPrototypeHandoff(saved!.content.draft)?.id === designId);
+  const materials = readAidtGuideMaterials(saved, 5, designId);
+  const storyboard = isAidtStoryboardType(materials.prototypeType) ? materials.storyboard : undefined;
+  const mainImage = reference && <AidtPrototypeImagePreview board={formal} storyboard={storyboard} projectId={projectId} reference={reference} binding={textOutput?.versionId === reference.versionId ? textOutput : null} />;
   return <section data-testid="aidt-prototype-entity-output" aria-label="当前原型产物" className="space-y-4">
     <PrototypeQuestionPrint draft={draft} designId={designId} projectId={projectId} />
-    <div className="flex items-center justify-between gap-2"><h3 className="text-16 font-semibold">原型产物</h3><span className="text-12 text-muted-foreground">{confirmed && workflow.matchesServer ? "已确认" : "未完成"}</span></div>
+    {formal && reference ? <AidtWorkshopSheet code="5-1" note={`已确认 · V${saved?.revision}`}>
+      <p className="text-16 font-semibold">{materials.purpose || draft.fields.situation || reference.designName}</p>
+      {mainImage}
+      <AidtSheetFields rows={[["展示图说明", materials.visualBrief || draft.fields.requirements], ["来源版本", aidtPrototypeVersionLabel(reference)], ...(storyboard ? [["九格分镜", storyboard] as const] : [])]} />
+    </AidtWorkshopSheet> : <div className="flex items-center justify-between gap-2"><h3 className="text-16 font-semibold">原型产物</h3><span className="text-12 text-muted-foreground">待确认草稿</span></div>}
     {["verificationQuestion", "beforeTestBelief"].map(key => {
       const field = key as keyof typeof AIDT_PROTOTYPE_DISCUSSION_FIELDS;
       const value = proposal?.[field] ?? draft.fields[field];
@@ -205,7 +218,7 @@ function PrototypeArtifact({ draft, designId, projectId, ideaRevision, workflow,
     </details>
     {reference && <>
       <p className="text-13" data-testid="aidt-prototype-recorded-reference">{aidtPrototypeVersionLabel(reference)}</p>
-      <AidtPrototypeImagePreview projectId={projectId} reference={reference} binding={textOutput?.versionId === reference.versionId ? textOutput : null} />
+      {!formal && mainImage}
       {textOutput?.versionId === reference.versionId && <p className="text-12">此原型已记录文字设计依据 · 第 5 步 V{textOutput.textStageRevision}（学生／应用关联记录）。</p>}
     </>}
     <AidtPrototypeTextBinding projectId={projectId} designId={designId} draft={draft} matchesServer={workflow.matchesServer} readOnly onBind={() => undefined} />
@@ -341,7 +354,7 @@ export function AidtPrototypeConversation({ messages, loading, running, requestS
     </details>}
     <div id={versionId}>
     {ready && textReady && workflow.matchesServer && <Button asChild variant="outline"><Link href={aidtPrototypeEntityHref(projectId, designId, "design", props.ideaRevision, props.returnContext)}>打开 Design 工作台</Link></Button>}
-    {ready && textReady && textConfirmation && workflow.matchesServer && <AidtPrototypeImage key={JSON.stringify(textConfirmation)} projectId={projectId} designId={designId} textConfirmation={textConfirmation}
+    {ready && textReady && textConfirmation && workflow.matchesServer && <AidtPrototypeImage key={JSON.stringify(textConfirmation)} projectId={projectId} designId={designId} textConfirmation={textConfirmation} materials={readAidtGuideMaterials(workflow.savedPrototype, 5, designId)} questionConfirmation={draft.fields.verificationQuestionConfirmation}
       onSaved={(reference, basis, metadata) => saveEntity(current => {
         const bound = bindAidtPrototypeTextOutput(current, projectId, designId, reference.versionId, basis, metadata);
         return bound === current ? current : updateAidtPrototypeReference(bound, reference);

@@ -15,7 +15,7 @@ type SaveOperations = {
   append: (current: SharedStageValue | null) => Promise<SaveResult>;
 };
 type Operation = { kind: "save"; operations: SaveOperations }
-  | { kind: "progress"; stages: Revisions }
+  | { kind: "progress"; stages: Revisions; pending: readonly number[] }
   | { kind: "intake"; stage: SharedStageValue; entityId: string; turns: AidtIntakeTurns; interviews?: SharedStageValue };
 
 const WorkshopState = Annotation.Root({
@@ -56,7 +56,7 @@ const workshop = new StateGraph(WorkshopState)
     for (const id of [1, 2, 3, 4, 5, 6, 7]) {
       unlocked.push(id);
       const stage = stages[id];
-      if (!stage
+      if (!stage || operation.pending.includes(id)
         || stage.sourceStageRevisions.some(source => stages[source.stageId]?.revision !== source.revision)
         || !await aidtStageHasConfirmation(stage, stages)) break;
       completed.push(id);
@@ -96,8 +96,8 @@ export async function runAidtStageSave(operations: SaveOperations): Promise<Save
   return result;
 }
 
-export async function readAidtWorkshopProgress(stages: Revisions) {
-  const { completed, unlocked } = await invokeWorkshop({ kind: "progress", stages });
+export async function readAidtWorkshopProgress(stages: Revisions, pending: readonly number[] = []) {
+  const { completed, unlocked } = await invokeWorkshop({ kind: "progress", stages, pending });
   return { completed: new Set(completed), unlocked: new Set(unlocked) };
 }
 

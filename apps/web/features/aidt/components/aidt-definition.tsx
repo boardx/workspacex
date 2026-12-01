@@ -38,6 +38,8 @@ import { readAidtPersonaCanvas, type AidtPersonaCandidateHost } from "../lib/aid
 import { AidtPersonaCandidates } from "./aidt-persona-candidates";
 import { AidtHmwCandidates } from "./aidt-hmw-candidates";
 import { CanvasStage } from "@/components/canvas/canvas-stage";
+import { readAidtGuideMaterials } from "@repo/contracts/aidt-workshop/guide";
+import { AidtWorkshopSheet, AidtSheetFields } from "./aidt-workshop-sheet";
 import { AidtPersonaCanvasPreview } from "./aidt-persona-canvas-preview";
 import { useAidtDefinitionCandidateHost } from "../lib/use-aidt-definition-candidate-host";
 import { AidtSavedTextPrint } from "./aidt-saved-text-print";
@@ -52,6 +54,7 @@ export type AidtDefinitionProps = {
   availableCardsRevision?: number;
   discoveryCardFields?: Readonly<Record<string, string>>;
   definitionRevision?: number;
+  savedStage?: AidtSharedStage;
 };
 
 function useDefinitionEvidence({ projectId, draft, availableCards, availableCardsRevision, discoveryCardFields }: AidtDefinitionProps) {
@@ -389,7 +392,9 @@ function DefinitionChatView({ props, entityId }: { props: AidtDefinitionProps; e
   const storedCanvas = persona ? readAidtPersonaCanvas(draft, entityId) : null;
   const personaCanvas = storedCanvas && storedCanvas.source.projectId === projectId && storedCanvas.source.orgId === session?.currentOrgId ? storedCanvas : null;
   const hmw = hmws.find(item => item.id === entityId);
-  const printKey = JSON.stringify([projectId, entityId, session?.currentOrgId, session?.userId, session?.sessionToken, hmw, evidence.syntheticCardIds]);
+  const materials = readAidtGuideMaterials(props.savedStage, 3, entityId);
+  const printKey = JSON.stringify([projectId, entityId, session?.currentOrgId, session?.userId, session?.sessionToken,
+    hmw, props.savedStage?.revision, materials, evidence.cards.map(card => card.id), evidence.unavailable, evidence.syntheticCardIds]);
   const printScope = React.useRef(printKey); printScope.current = printKey;
   const printLife = React.useRef(true);
   const [printFailure, setPrintFailure] = React.useState("");
@@ -419,19 +424,44 @@ function DefinitionChatView({ props, entityId }: { props: AidtDefinitionProps; e
   const sourceNotice = savedSynthetic.length || currentSynthetic.length ? AIDT_DEFINITION_SYNTHETIC_NOTICE : undefined;
   const filled = entries.filter(([, value]) => value?.trim());
   if (!entityKind) return <p role="status">找不到这项产物。</p>;
-  return <section className="space-y-3" data-testid="aidt-definition-editor" aria-label="当前产物">
-    <h3 className="text-16 font-semibold">{kindLabels[entityKind]}</h3>
-    {personaCanvas && <div className="space-y-2"><AidtPersonaCanvasPreview template={personaCanvas.template} code={personaCanvas.code} sourceNotice={sourceNotice} /><Link className="text-12 text-primary underline" href={`/chat/${encodeURIComponent(personaCanvas.source.threadId)}`}>查看生成对话</Link><p className="text-12 text-muted-foreground">后台模板 V{personaCanvas.template.version} · 来源第 2 步 V{personaCanvas.source.revision} · AI 草稿已由学生选入，确认状态见当前产物。</p></div>}
+  const saved = props.savedStage?.content.draft;
+  const formal = aidtDefinitionEntityConfirmed(saved, entityId, evidence.cards, evidence.revision)
+    && sameSavedAidtDefinitionChatEntity(draft, saved, entityId, evidence.cards, evidence.revision)
+    && !evidence.unavailable && selected.every(id => evidence.cards.some(card => card.id === id));
+  const useSavedStage = Object.hasOwn(props, "savedStage");
+  const canPrint = !useSavedStage || formal;
+  const hmwFields = [
+    ["目标用户 / 对象", materials.targetUser], ["具体场景 / 关键时刻", materials.scene],
+    ["核心痛点 / 阻碍", materials.obstacle], ["期望结果 / 创造价值", materials.outcome],
+  ] as const;
+  const projection = <>
+    {(!useSavedStage || formal) && personaCanvas && <div className="space-y-2"><AidtPersonaCanvasPreview template={personaCanvas.template} code={personaCanvas.code} sourceNotice={sourceNotice} allowPrint={canPrint} /><Link className="text-12 text-primary underline" href={`/chat/${encodeURIComponent(personaCanvas.source.threadId)}`}>查看生成对话</Link><p className="text-12 text-muted-foreground">后台模板 V{personaCanvas.template.version} · 来源第 2 步 V{personaCanvas.source.revision} · AI 草稿已由学生选入，确认状态见当前产物。</p></div>}
     {sourceNotice && !personaCanvas && <p className="text-12 text-muted-foreground">{sourceNotice}</p>}
-    {canvasCode && <div className="h-[28rem] overflow-hidden rounded-xl border border-border" data-testid="aidt-definition-template-canvas">
+    {(!useSavedStage || formal) && canvasCode && <div className="h-[28rem] overflow-hidden rounded-xl border border-border" data-testid="aidt-definition-template-canvas">
       <CanvasStage markdown={"```canvas\n" + canvasCode + "\n```"} readOnly tool="select" zoom={1} fitOnLoad onMarkdownChange={() => undefined} />
     </div>}
     {!filled.length ? <p className="text-13 text-muted-foreground">还没有产物草稿。</p> : <dl className="space-y-2 text-13">
       {filled.map(([label, value]) => <div key={label}><dt className="font-medium">{label}</dt><dd className="whitespace-pre-wrap break-words">{value}</dd></div>)}
     </dl>}
-    {hmw && <><Button type="button" size="sm" variant="outline" disabled={!hmw.text.trim()} onClick={() => {
+  </>;
+  return <section className="space-y-3" data-testid="aidt-definition-editor" aria-label="当前产物">
+    {formal && (persona || hmw) ? <AidtWorkshopSheet code={persona ? "3-1" : "3-2"} note={`已确认 · V${props.savedStage?.revision}`}>
+      {projection}
+      {persona && Object.keys(materials).length > 0 && <AidtSheetFields rows={[
+        ["画像侧重点", materials.personaFocus], ["目标用户", materials.targetUser],
+        ["核心阻碍", materials.obstacle], ["期望结果", materials.outcome],
+      ]} />}
+      {hmw && Object.keys(materials).length > 0 && <AidtSheetFields rows={hmwFields} />}
+    </AidtWorkshopSheet> : <>
+      <h3 className="text-16 font-semibold">{kindLabels[entityKind]}{useSavedStage && filled.length > 0 && " · 待确认草稿"}</h3>
+      {projection}
+    </>}
+    {hmw && canPrint && <><Button type="button" size="sm" variant="outline" disabled={!hmw.text.trim()} onClick={() => {
       const captured = printKey;
-      void previewAidtText(`${sourceNotice ? sourceNotice + "\n\n" : ""}${hmw.text}\n\n理由：${hmw.rationale || "待补充"}\n\n当前页面问题稿；小组确认与共享保存以服务器回执为准。来源访谈 V${evidence.revision ?? "待核对"}。`, "HMW 问题", { isCurrent: () => printLife.current && printScope.current === captured, defaultPaper: "A4" }).catch(() => { if (printLife.current && printScope.current === captured) setPrintFailure("打印预览未打开，请重试。"); });
+      const body = [sourceNotice, hmw.text, ...hmwFields.filter(([, value]) => value).map(([label, value]) => label + "：" + value),
+        "理由：" + (hmw.rationale || "待补充"), formal ? `WorkspaceX · AIDT · 3-2 · V${props.savedStage?.revision}` : "当前页面问题稿",
+        `来源访谈 V${evidence.revision ?? "待核对"}`].filter(Boolean).join("\n\n");
+      void previewAidtText(body, "HMW 问题", { isCurrent: () => printLife.current && printScope.current === captured, defaultPaper: "A4" }).catch(() => { if (printLife.current && printScope.current === captured) setPrintFailure("打印预览未打开，请重试。"); });
     }}>打印问题</Button>{printFailure && <p role="alert" className="text-13">{printFailure}</p>}</>}
     {entityKind === "surprise" && <AidtSavedTextPrint projectId={projectId} artifactKey={entityId} stageId={3} label="打印意外发现" draft={draft} selectText={value => {
       if (readAidtDefinitionEvidenceRevision(value.fields) !== evidence.revision || !aidtDefinitionEntityConfirmed(value, entityId, evidence.cards, evidence.revision)) return null;

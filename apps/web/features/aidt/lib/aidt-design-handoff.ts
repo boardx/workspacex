@@ -11,6 +11,8 @@ import type { DesignComposerContextOffer } from "@/components/design-loop/compos
 import { loadAidtConfirmedPrototypeText, loadAidtBoundPrototypeTextSources } from "./aidt-prototype-confirmed-text";
 import { aidtPrototypeTextHashes, readAidtPrototypeTextOutputBinding, readAidtPrototypeTextOutputBindings } from "./aidt-prototype-text-state";
 import { AidtPrototypeTextConfirmation } from "@repo/contracts/aidt-prototype-text";
+import { readAidtGuideMaterials } from "@repo/contracts/aidt-workshop/guide";
+import { aidtPrototypeImageBrief } from "./aidt-prototype-image-brief";
 
 export type AidtDesignHandoff = { offer: DesignComposerContextOffer; warnings: readonly string[]; sources: readonly { stageId: number; revision: number }[];
   sourceImages?: readonly { ideaId: string; title: string; stage4Revision: number; brainstormId: string; reference: AidtResearchMaterialReference }[];
@@ -74,8 +76,12 @@ export async function loadAidtDesignHandoff(input: AidtDesignHandoffInput): Prom
   } else warnings.push("本轮未绑定第5步共享版本；只保留已保存的冻结问题，不采用当前第5步。");
   if (prototype) sources.push({ stageId: 5, revision: prototype.revision });
   let confirmed: Pick<Awaited<ReturnType<typeof loadAidtConfirmedPrototypeText>>, "confirmation" | "sources" | "hashes"> | null = null;
+  let imageBrief: string | null = null;
   if (entityId && !useFrozenRound) {
-    confirmed = await loadAidtConfirmedPrototypeText({ projectId: input.projectId, designId: entityId, sessionToken: input.sessionToken, signal: input.signal });
+    const current = await loadAidtConfirmedPrototypeText({ projectId: input.projectId, designId: entityId, sessionToken: input.sessionToken, signal: input.signal });
+    confirmed = current;
+    imageBrief = aidtPrototypeImageBrief(current.guideMaterials);
+    if (!imageBrief && Object.keys(current.guideMaterials ?? {}).length > 0) throw new Error("AIDT_VISUAL_BRIEF_INCOMPLETE");
   } else if (entityId && useFrozenRound) {
     // A frozen question can only use the binding recorded beside its exact old
     // prototype version. Never consult the current S5 text/confirmation here.
@@ -97,6 +103,7 @@ export async function loadAidtDesignHandoff(input: AidtDesignHandoffInput): Prom
         const frozenSources = await loadAidtBoundPrototypeTextSources({ projectId: input.projectId, designId: entityId,
           sessionToken: input.sessionToken, signal: input.signal }, binding);
         confirmed = { confirmation: basis, hashes, sources: frozenSources };
+        imageBrief = aidtPrototypeImageBrief(readAidtGuideMaterials(original, 5, entityId));
       }
     } else {
       warnings.push("本轮旧原型未记录确切文字设计绑定；保留旧问题及只读交接，不补造文字设计，也不采用当前确认稿。");
@@ -113,6 +120,7 @@ export async function loadAidtDesignHandoff(input: AidtDesignHandoffInput): Prom
       `确认原文 SHA256：${confirmed.hashes.textSha256}；冻结来源 SHA256：${confirmed.hashes.lineageSha256}`,
       useFrozenRound ? "以下文字固定来自本轮旧原型所绑定的历史修订，与冻结问题一起使用；不采用当前第5步文字。" : "以下文字来自确切已保存修订。缺少的研究资料不能由模型补造；学生仍需审阅实际输出。",
       basis.text,
+      ...(imageBrief ? [imageBrief] : []),
       ...confirmed.sources.items.map(item => `点子 ${item.title}（${item.ideaId}）：${item.views.map(view => `第${view.reference.stageId}步 V${view.reference.revision} / ${view.reference.entityId}`).join("；")}\n缺口：${item.missing.join("；") || "无已记录缺口"}`),
       snapshot ? `本轮冻结验证问题：${snapshot.question}\n先前看法：${snapshot.beforeTestBelief}\n范围：${snapshot.verificationLimits}` : `本轮验证问题：${field(prototype, "verificationQuestion")}\n范围：${field(prototype, "verificationLimits")}`,
       "制作后请学生查看确切原型版本并明确绑定本份文字设计；提示文字与版本摘要不能冒充供应商来源回执。",

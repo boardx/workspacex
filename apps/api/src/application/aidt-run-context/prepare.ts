@@ -13,7 +13,7 @@ export function assertAidtSourceCoordinates(selector:AidtContextSelector,sources
  if(actual.length!==wanted.length||new Set(actual).size!==actual.length||actual.some(k=>!wanted.includes(k)))throw new AidtContextError("AIDT_CONTEXT_SNAPSHOT_MISMATCH");
 }
 /** Deterministic version-1 projection: final serialized message budget includes all framing and JSON escaping. */
-export function prepareAidtContext(raw:AidtContextSelector,focus:AidtContextSnapshot["focus"],loaded:readonly LoadedAidtContextSource[],heads:ReadonlyMap<number,number>):PreparedAidtContext {
+export function prepareAidtContext(raw:AidtContextSelector,focus:AidtContextSnapshot["focus"],loaded:readonly LoadedAidtContextSource[],heads:ReadonlyMap<number,number>, evidencePins?:AidtContextSnapshot["evidencePins"]):PreparedAidtContext {
  const selector=AidtContextSelector.parse(JSON.parse(aidtContextSelectorJson(raw)));
  assertAidtSourceCoordinates(selector,loaded.map(r=>({kind:r.kind,stageId:r.stage.stageId,revision:r.stage.revision})));
  if(loaded.some(r=>r.stage.projectId!==selector.projectId||r.kind==="return"&&r.payload===undefined))throw new AidtContextError("AIDT_CONTEXT_SNAPSHOT_MISMATCH");
@@ -57,6 +57,6 @@ export function prepareAidtContext(raw:AidtContextSelector,focus:AidtContextSnap
  }
  const block=render();if(!fits())throw new AidtContextError("AIDT_CONTEXT_TOO_LARGE");
  const uniqueReferences = [...new Map(references.map(ref=>[JSON.stringify([ref.stageId,ref.revision,ref.entityId]),ref])).values()].slice(0,256);
- const snapshot=AidtContextSnapshot.parse({schemaVersion:1,selector,focus,sources:sources(),...(uniqueReferences.length ? {entityReferences:uniqueReferences} : {}),omissions:omissions(),formatterVersion:1,modelReferenceBlock:block,modelReferenceBlockHash:contextHash(block),truncated:materials.some(isTruncated)});
+ const snapshot=AidtContextSnapshot.parse({schemaVersion:1,selector,focus,sources:sources(),...(evidencePins?.length && {evidencePins}),...(uniqueReferences.length ? {entityReferences:uniqueReferences} : {}),omissions:omissions(),formatterVersion:1,modelReferenceBlock:block,modelReferenceBlockHash:contextHash(block),truncated:materials.some(isTruncated)});
  return PreparedAidtContext.parse({selectorHash:contextHash(aidtContextSelectorJson(selector)),snapshotHash:contextHash(aidtContextSnapshotJson(snapshot)),snapshot});
 }

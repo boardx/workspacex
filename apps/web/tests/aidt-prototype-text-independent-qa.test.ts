@@ -1,5 +1,6 @@
 import { AidtPrototypeTextConfirmation as TextConfirmation } from "@repo/contracts/aidt-prototype-text";
 import { StageDraft } from "@repo/contracts/aidt-stages";
+import { aidtGuideScopeKey } from "@repo/contracts/aidt-workshop/guide";
 import { beforeEach, expect, it, vi } from "vitest";
 import { emptyAidtUiDrafts, type AidtUiStageDraft } from "@/features/aidt/lib/aidt-ui-drafts";
 import { editAidtPrototypeText, confirmAidtPrototypeText, readAidtPrototypeTextConfirmation, isAidtPrototypeTextConfirmed, aidtPrototypeTextHashes,
@@ -141,6 +142,25 @@ it("builds S6 frozen handoff from the exact prototype's V2 text while current V3
   expect(handoff.sources).toContainEqual({ stageId: 5, revision: 20 });
   expect(handoff.sources).toContainEqual({ stageId: 5, revision: 22 });
   expect(mocks.read.mock.calls.some(([, id]) => id === 5)).toBe(false);
+});
+
+it("hands the checked historical visual brief to native Design and refuses an incomplete guided image layout", async () => {
+  const { original, prototype } = await frozenRound();
+  const focus = aidtGuideScopeKey(5, input.designId);
+  const row = { purpose: "帮助学生理解容量", visualBrief: "动画插图统一色调", prototypeType: "九宫格故事板",
+    storyboard: Array.from({ length: 9 }, (_, i) => `${i + 1}. 场景${i + 1}`).join("\n") };
+  const exact = stage(original, 20), current = stage(prototype, 22);
+  exact.content.guideMaterials = { [focus]: row, [aidtGuideScopeKey(5, "sibling")]: { ...row, visualBrief: "其他原型的提示" } };
+  mocks.revision.mockResolvedValue(exact);
+  mocks.read.mockResolvedValue({ stage: current });
+  const args = { projectId: input.projectId, prototypeEntityId: input.designId, stageId: 5, sessionToken: input.sessionToken };
+  const result = await loadAidtDesignHandoff(args);
+  for (const text of [row.purpose, row.visualBrief, row.prototypeType, row.storyboard, "3×3", "无字幕"]) expect(result.offer.text).toContain(text);
+  expect(result.offer.text).not.toContain("其他原型的提示");
+  exact.content.guideMaterials[focus] = { ...row, storyboard: "一行未完成的说明" };
+  await expect(loadAidtDesignHandoff(args)).rejects.toThrow("AIDT_VISUAL_BRIEF_INCOMPLETE");
+  mocks.sources.mockResolvedValue({ lineage, items: [], restricted: true });
+  await expect(loadAidtDesignHandoff(args)).rejects.toThrow("AIDT_PROTOTYPE_SOURCE_REVOKED");
 });
 
 it("does not replace a missing frozen text revision with current V3 or fabricate a confirmed text basis", async () => {

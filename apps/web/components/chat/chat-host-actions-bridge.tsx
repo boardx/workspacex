@@ -2,6 +2,7 @@
 import * as React from "react";
 import { ATTACHMENT_LIMITS, ATTACHMENT_MIME_ALLOWLIST } from "@repo/contracts/chat-file-upload";
 import { ChatHostTextActionContext } from "./chat-host-panel";
+import { ProducedFilesCtx } from "./copilotkit-v2-assistant-message";
 import type { CopilotKitV2PanelViewProps } from "./copilotkit-v2-panel-body";
 
 /** Optional workspace actions reuse the actual composer queue; they never submit a tool decision. */
@@ -24,5 +25,7 @@ export function ChatHostActionsBridge({ view, children }: { view: CopilotKitV2Pa
     return "accepted";
   }, [scope, token]);
   return <ChatHostTextActionContext.Provider value={{ projectId: view.projectId ?? null, threadId: view.resolvedChatThreadId ?? null,
-    available, running: view.runIsRunning, failed: Boolean(view.error), occupied, sendText: view.requestHostText, offerAudioDraft }}>{children}</ChatHostTextActionContext.Provider>;
+    available, running: view.runIsRunning, failed: Boolean(view.error), occupied, sendText: view.requestHostText, offerAudioDraft }}>
+    <ProducedFilesCtx.Provider value={view.producedFilesContextValue}>{children}</ProducedFilesCtx.Provider>
+  </ChatHostTextActionContext.Provider>;
 }

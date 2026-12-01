@@ -15,11 +15,11 @@ import { readAidtSavedSyntheticAsr } from "../lib/aidt-test-synthetic-asr";
 import { verifySavedAidtAudioTranscription } from "../lib/aidt-synthetic-audio-transcription";
 
 /** Export an actual saved test record. Opening a preview cannot confirm a test. */
-export function AidtTestRecordPrint({ projectId, group, visibleFields }: { projectId: string; group: AidtTestGroup; visibleFields: readonly { title: string; text: string }[] }) {
+export function AidtTestRecordPrint({ projectId, group, visibleFields, expectedRevision }: { projectId: string; expectedRevision?: number; group: AidtTestGroup; visibleFields: readonly { title: string; text: string }[] }) {
   const session = useOptionalSession()?.session;
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState("");
-  const scope = JSON.stringify([projectId, session?.currentOrgId, session?.userId, session?.sessionToken, group, visibleFields]);
+  const scope = JSON.stringify([projectId, session?.currentOrgId, session?.userId, session?.sessionToken, group, visibleFields, expectedRevision]);
   const current = React.useRef(scope); current.current = scope;
   const abort = React.useRef<AbortController | null>(null);
   React.useEffect(() => {
@@ -32,7 +32,7 @@ export function AidtTestRecordPrint({ projectId, group, visibleFields }: { proje
     try {
       const { stage } = await readAidtStage(projectId, 6, session.sessionToken, controller.signal);
       const saved = stage && readAidtTestGroups(stage.content.draft.fields).find(item => item.id === group.id);
-      if (!stage || !saved || JSON.stringify(saved) !== JSON.stringify(group)) throw new Error("SAVED_VERSION_CHANGED");
+      if (!stage || (expectedRevision !== undefined && expectedRevision !== stage.revision) || !saved || JSON.stringify(saved) !== JSON.stringify(group)) throw new Error("SAVED_VERSION_CHANGED");
       const path = aidtTestResearchPath(saved);
       const lines = [`# ${saved.name || "测试学习记录"}`, `记录 ${saved.id} · 第6步保存版本 V${stage.revision}`, `研究路径：${AIDT_TEST_RESEARCH_LABELS[path]}${path === "virtual" ? "（模拟，不是真人证据）" : ""}`, `被测原型：第5步V${saved.stage5Revision} / Design ${saved.designId} / 精确版本 ${saved.versionId}`];
       if (saved.material && path !== "virtual") {

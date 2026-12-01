@@ -1,12 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 import { files } from "@repo/contracts";
-import { SharedStage, type SharedStageValue } from "@repo/contracts/aidt-stages";
+import type { SharedStageValue } from "@repo/contracts/aidt-stages";
 import { AidtResearchMaterial, aidtResearchContentPath, researchMaterialKey } from "@repo/contracts/aidt-workshop/aidt-research-material-reference";
-import { aidtRoundConfirmation, aidtRoundDigest, aidtRoundPayload } from "@repo/contracts/aidt-workshop/aidt-round-completion";
+import { seedLegacyStage } from "./aidt-guide-fixture";
 
 export async function seedAidtConfirmedResearch(page: Page, projectId: string, headers: Record<string, string>) {
-  const endpoint = `/__fullstack_api/projects/${projectId}/aidt/stages`;
   const evidenceId = randomUUID();
   const topic = "学生如何在午间点单时比较饮品口味？";
   const note = "合成访谈笔记：午间学生站在食堂点单，先比较两款饮品的口味。";
@@ -34,15 +33,7 @@ export async function seedAidtConfirmedResearch(page: Page, projectId: string, h
 
   async function saveConfirmed(stageId: number, draft: SharedStageValue["content"]["draft"], prior?: SharedStageValue) {
     const sourceStageRevisions = prior ? [{ stageId: prior.stageId, revision: prior.revision }] : [];
-    const digest = await aidtRoundDigest(aidtRoundPayload(projectId, stageId, draft, sourceStageRevisions));
-    const saved = await page.request.put(`${endpoint}/${stageId}`, {
-      headers, data: { operationId: randomUUID(), expectedRevision: 0, sourceStageRevisions,
-        content: { schemaVersion: 1, draft: { ...draft, fields: { ...draft.fields, roundCompletion: aidtRoundConfirmation(projectId, stageId, digest) } } } },
-    });
-    expect(saved.status(), await saved.text()).toBe(200);
-    const stage = SharedStage.parse((await saved.json()).stage);
-    expect(stage.sourceStageRevisions).toEqual(sourceStageRevisions);
-    return stage;
+    return seedLegacyStage(page, projectId, stageId, draft, sourceStageRevisions);
   }
 
   const problem = await saveConfirmed(1, { fields: { rewrittenTheme: topic }, ideas: [], selectedIdeaId: "" });

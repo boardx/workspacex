@@ -1,0 +1,159 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, expect, it } from "vitest";
+import type { SharedStageValue } from "@repo/contracts/aidt-stages";
+import { aidtRoundConfirmation, aidtRoundDigest, aidtRoundPayload } from "@repo/contracts/aidt-workshop/aidt-round-completion";
+import { aidtGuideScopeKey } from "@repo/contracts/aidt-workshop/guide";
+import { confirmAidtInterviewFinding } from "@repo/contracts/aidt-workshop/aidt-interviews";
+import { PgAidtRunContextStore } from "../../src/infrastructure/aidt-run-context/pg-aidt-run-context-store";
+import { PgAidtRunContextProvider } from "../../src/infrastructure/aidt-run-context/pg-aidt-run-context-provider";
+import { FileSkillStarterPackSource, REPO_SKILL_STARTER_PACK_ROOT } from "../../src/infrastructure/skill/file-skill-starter-pack-source";
+import { PgChatMessageCommandRepository } from "../../src/infrastructure/chat/pg-chat-message-command-repository";
+import { computeContentHash } from "../../src/domain/artifact/content-hash";
+import { AidtRawFilesService } from "../../src/application/aidt-files/service";
+import { PgAidtRawFilesRepository } from "../../src/infrastructure/aidt-files/pg-aidt-raw-files-repository";
+import { PgDatabase } from "../../src/infrastructure/db/pg-database";
+import { appConfig } from "../../src/infrastructure/db/pg-config";
+import { asApp, ensureDatabase, migrateOnce } from "../support/db";
+import { FakeObjectStore } from "../support/artifact-fakes";
+import { createBridgePgFixture } from "../aidt-run-context/support/real-pg-fixture";
+
+let db: PgDatabase;
+type Fixture = Awaited<ReturnType<typeof createBridgePgFixture>>;
+type Draft = SharedStageValue["content"]["draft"];
+beforeAll(async () => { ensureDatabase(); await migrateOnce(); db = new PgDatabase(appConfig()); });
+afterAll(async () => { await db?.close(); });
+
+async function approve(f: Fixture, stageId: 2 | 6 | 7, id: string, fieldId: string, value: string) {
+  const view = await f.stages.guide(f.actor,stageId,id);
+  const proposed = await f.stages.guide(f.actor,stageId,id,{operationId:randomUUID(),expectedRevision:view.revision,action:"propose",fieldId,value});
+  return f.stages.guide(f.actor,stageId,id,{operationId:randomUUID(),expectedRevision:proposed.revision,action:"confirm",fieldId});
+}
+async function round(projectId: string, stageId: number, initial: string) {
+  const draft = { fields: { initial }, ideas: [], selectedIdeaId: "" };
+  const digest = await aidtRoundDigest(aidtRoundPayload(projectId,stageId,draft,[]));
+  return { ...draft, fields: { ...draft.fields, roundCompletion: aidtRoundConfirmation(projectId,stageId,digest,stageId === 4 || stageId === 5) } };
+}
+async function seedLegacy(f: Fixture, end: number) {
+  for (let id = 1; id <= end; id++) {
+    await f.seedHistoricalStage(id, { schemaVersion: 1, draft: await round(f.projectId, id, "已在上线前确认的阶段成果") });
+  }
+}
+async function saveDraft(f: Fixture, stageId: number, draft: Draft) {
+  const current = (await f.stages.get(f.actor,stageId)).stage;
+  const input = { projectId: f.projectId, stageId, operationId: randomUUID(), expectedRevision: current?.revision ?? 0,
+    content: { schemaVersion: 1 as const, draft }, sourceStageRevisions: current?.sourceStageRevisions ?? (stageId > 1 ? [{stageId:stageId-1,revision:(await f.stages.get(f.actor,stageId-1)).stage!.revision}] : []) };
+  const result = await f.stages.saveWorkshopStage(f.actor,input);
+  return { input, result };
+}
+
+it("applies enrollment from the first native confirmation, preserving only the exact pre-rollout outcome", async () => {
+  const f = await createBridgePgFixture(db);
+  try {
+    const draft = await round(f.projectId,1,"上线后新建的选题");
+    await expect(saveDraft(f,1,draft)).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_PREREQUISITE" });
+    await seedLegacy(f,6);
+    expect((await f.stages.list(f.actor)).reportUnlocked).toBe(true);
+    await expect(saveDraft(f,1,draft)).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_PREREQUISITE" });
+    const row = (await f.stages.get(f.actor,6)).stage!;
+    const sources = (await f.stages.list(f.actor)).items.map(({stageId,revision}) => ({stageId,revision}));
+    const report = { markdown: "一份没有逐项确认的新报告", sourceStageRevisions:sources };
+    const input = { projectId:f.projectId,stageId:6,expectedRevision:row.revision,operationId:randomUUID(),reportEntityId:"group-report",
+      content: {schemaVersion:1 as const,draft:row.content.draft,summaryReport:report},sourceStageRevisions:row.sourceStageRevisions };
+    const saved = await f.stages.saveWorkshopStage(f.actor,input);
+    await expect(f.stages.saveWorkshopStage(f.actor,{...input,operationId:randomUUID(),expectedRevision:saved.stage.revision,
+      content:{...input.content,summaryReport:{...report,confirmedAtRevision:saved.stage.revision+1}}})).rejects.toMatchObject({reasonCode:"AIDT_STAGE_PREREQUISITE"});
+    for (const field of ["team","implementation","impact","reflection"]) await approve(f,7,"group-report",field,"学生核对过的记录");
+    const final = (await f.stages.get(f.actor,6)).stage!;
+    await expect(f.stages.saveWorkshopStage(f.actor,{...input,operationId:randomUUID(),expectedRevision:final.revision,
+      content:{...input.content,summaryReport:{...report,confirmedAtRevision:final.revision+1}}})).rejects.toMatchObject({reasonCode:"AIDT_STAGE_INVALID"});
+  } finally { await f.cleanup(); }
+});
+
+it("revokes the exact interview source in guide state, current card, revision history, save receipt and conflict response", async () => {
+  const f = await createBridgePgFixture(db);
+  try {
+    const first = await f.confirmProblemStage(), id = randomUUID();
+    const secret = "受访者原话：雨天我会走东侧通道", context = "原话当时的独有场景";
+    const bytes = new TextEncoder().encode(secret), filename = "interview-notes.txt", sha256 = computeContentHash(bytes);
+    const uploads = new AidtRawFilesService(new PgAidtRawFilesRepository(db),new FakeObjectStore(),
+      {next: prefix => prefix+"_"+randomUUID()}, { raise: async () => undefined }, () => true);
+    const receipt = (await uploads.upload(f.actor,{projectId:f.projectId,agendaSegmentId:null,confidential:false,
+      files:[{filename,sizeBytes:bytes.length,sha256}],visibilityScope:"org-wide",onDuplicate:"use-existing"},[{filename,bytes}])).runs[0]!;
+    const raw = await uploads.content(f.actor,receipt.ingestionRunId,f.projectId);
+    const reference = {projectId:f.projectId, runId:receipt.ingestionRunId,artifactId:raw.artifactId,versionId:raw.versionId,name:filename,
+      mime:"text/plain",sha256,bytes:bytes.length};
+    const sourceKey = "interviewMaterial:"+id+":one";
+    const recordKey = "interviewRecord:"+id;
+    const interview = {version:1,id,code:"U01",kind:"interview",original:"上次如何通行？",adopted:"上次如何通行？",topicRevision:first.revision,
+      topic:"雨天通行",goal:"观察通行方式",guideConfirmed:false,consent:{notes:true,photos:false,audio:false,observedAt:new Date().toISOString()}};
+    await f.save(2,{[recordKey]:JSON.stringify(interview),[sourceKey]:JSON.stringify(reference),
+      ["interviewTranscript:"+id]:JSON.stringify({sourceKey,checked:true,text:secret,locator:"第一句"})},[{stageId:1,revision:first.revision}]);
+    await approve(f,2,id,"participant","到校的学生");
+    await approve(f,2,id,"goal","了解上次下雨时使用的通道");
+    let row = (await f.stages.get(f.actor,2)).stage!;
+    await saveDraft(f,2,{...row.content.draft,fields:{...row.content.draft.fields,
+      [recordKey]:JSON.stringify({...JSON.parse(row.content.draft.fields[recordKey]!),guideConfirmed:true})}});
+    await approve(f,2,id,"quote",secret);
+    await approve(f,2,id,"context",context);
+    row = (await f.stages.get(f.actor,2)).stage!;
+    const findings = { ...row.content.draft, discoveryCards:row.content.draft.discoveryCards!.map(card=>({...card,headline:"学生在雨天绕道"})) };
+    const noDiagram = confirmAidtInterviewFinding(findings,id,f.projectId);
+    await expect(saveDraft(f,2,noDiagram)).rejects.toMatchObject({reasonCode:"AIDT_STAGE_PREREQUISITE"});
+    const captured = await saveDraft(f,2,{...noDiagram,fields:{...noDiagram.fields,["interviewSituationDiagram:"+id]:"入口\n东侧通道"}});
+    expect(JSON.stringify(captured.result)).toContain(secret);
+    const { threadId } = await f.stages.entityThread(f.actor,{stageId:2,entityId:id,purpose:"stage"});
+    const pin = await f.mountApprovedSkill("aidt-methods","1.4.2","aidt-empathize",threadId);
+    const agent = await f.publishAgent([pin.versionId]);
+    const provider = new PgAidtRunContextProvider(db,new FileSkillStarterPackSource(REPO_SKILL_STARTER_PACK_ROOT),new PgAidtRunContextStore(db),()=>true);
+    const runId = randomUUID(), who = {...f.actor,threadId};
+    await new PgChatMessageCommandRepository(db,undefined,provider).accept(f.orgId,{projectId:f.projectId,threadId,actorId:f.studentId,
+      clientMessageId:randomUUID(),messageId:randomUUID(),runId,selectedAgentId:agent.agentId,snapshot:agent,text:"请核对我选中的这段摘录",
+      aidtContext:{schemaVersion:1,purpose:"stage",projectId:f.projectId,stageId:2,entityId:id,stageRevisions:[{stageId:2,revision:captured.result.stage.revision}]}});
+    const snapshot = await asApp(f.orgId, async s => (await s.query<{selector_hash:string;block:string}>(
+      "SELECT selector_hash,snapshot_json->>'modelReferenceBlock' AS block FROM aidt_run_context_snapshots WHERE org_id=$1 AND run_id=$2",[f.orgId,runId])).rows[0]!);
+    expect(snapshot.block).toContain(secret);
+    const revalidate = () => db.withTenant(f.orgId,s=>provider.revalidateAcceptedIn(s,who,{runId,selectorHash:snapshot.selector_hash}));
+    await revalidate();
+    await f.stages.guide(f.actor,2,id,{action:"propose",operationId:randomUUID(),expectedRevision:8,fieldId:"context",value:context+"补记"});
+    await saveDraft(f,2,{...captured.result.stage.content.draft,fields:{...captured.result.stage.content.draft.fields,
+      [sourceKey]:"",["interviewConfirmed:"+id]:""}});
+    await expect(revalidate()).rejects.toThrow("AIDT_CONTEXT_NOT_AVAILABLE");
+    const conflict = await f.stages.saveWorkshopStage(f.actor,{...captured.input,operationId:randomUUID()}).catch(error=>error);
+    expect(conflict.reasonCode).toBe("AIDT_STAGE_REVISION_CONFLICT");
+    const after = [await f.stages.get(f.actor,2),await f.stages.getRevision(f.actor,2,row.revision),await f.stages.history(f.actor,2),
+      await f.stages.saveWorkshopStage(f.actor,captured.input),await f.stages.guide(f.actor,2,id),conflict.current];
+    for (const result of after) {
+      expect(JSON.stringify(result)).not.toContain(secret);
+      expect(JSON.stringify(result)).not.toContain(context);
+    }
+    expect(after[4]).toMatchObject({phase:"collecting",proposal:null,confirmed:{participant:"到校的学生"},currentField:null});
+  } finally { await f.cleanup(); }
+});
+
+it("binds S6 feedback to the live authorized survey response, including replacement under the original response ID", async () => {
+  const f = await createBridgePgFixture(db);
+  try {
+    await seedLegacy(f,5);
+    const id = randomUUID(), survey = randomUUID(), responseId = "A01", secret = "现场反馈专属文本：用户先寻找东侧坡道", goal = "寻找坡道入口";
+    const doc = (body: string) => JSON.stringify({ownerId:f.studentId,model:{id:survey,responses:[{id:responseId,analysis:"included",body}]}});
+    await asApp(f.orgId,async s=>{
+      await s.query("INSERT INTO survey_workspaces(org_id,id,owner_id,document) VALUES($1,$2,$3,$4)",[f.orgId,survey,f.studentId,doc(secret)]);
+      await s.query("INSERT INTO project_resource_links(org_id,project_id,kind,resource_id,linked_by) VALUES($1,$2,'survey',$3,$4)",[f.orgId,f.projectId,survey,f.studentId]);
+    });
+    const group = {schemaVersion:1,id,stage5Revision:1,designId:"design",versionId:"version",name:"测试组",participant:"学生",situation:"校门",
+      method:"survey",source:{kind:"survey",id:survey},surveyResponseId:responseId,sourceLocation:"A01",material:null,said:secret,did:"",interpretation:secret,
+      decision:"pending",decisionReason:""};
+    const draft = {fields:{["testGroup:"+id]:JSON.stringify(group),["testMaterials:"+id]:JSON.stringify({schemaVersion:1,stage5Revision:1,designId:"design",versionId:"version",goal,
+      task:"寻找入口",questions:"你从哪里进入？",observation:"记录路径"})},ideas:[],selectedIdeaId:""};
+    await saveDraft(f,6,draft);
+    await approve(f,6,id,"testGoal",goal);
+    await approve(f,6,id,"feedback",secret);
+    const stage = (await f.stages.get(f.actor,6)).stage!;
+    expect(stage.content.guideMaterials?.[aidtGuideScopeKey(6,id)]?.feedback).toBe(secret);
+    expect(JSON.stringify(await f.stages.guide(f.owner,6,id))).not.toContain(secret);
+    expect(JSON.stringify(await f.stages.get(f.owner,6))).not.toContain(secret);
+    await asApp(f.orgId,s=>s.query("UPDATE survey_workspaces SET document=$1 WHERE org_id=$2 AND id=$3",[doc("更新后的答卷"),f.orgId,survey]));
+    expect(JSON.stringify(await f.stages.getRevision(f.actor,6,stage.revision))).not.toContain(secret);
+    expect(JSON.stringify(await f.stages.guide(f.actor,6,id))).not.toContain(secret);
+  } finally { await f.cleanup(); }
+});

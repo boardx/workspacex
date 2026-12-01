@@ -1,6 +1,8 @@
 "use client";
 
 import * as React from "react";
+import { readAidtGuideMaterials } from "@repo/contracts/aidt-workshop/guide";
+import { AidtTestMaterialsPanel, AidtTestResultSheets } from "./aidt-test-worksheets";
 import Link from "next/link";
 import { AidtConfirmAction } from "./aidt-confirm-action";
 import { Button } from "@/components/ui/button";
@@ -32,6 +34,7 @@ type OutputProps = {
   activeEntityId: string;
   savedDraft?: AidtUiStageDraft;
   readPrototypeEntity?: AidtReadPrototypeEntity;
+  savedStage?: import("../lib/live-aidt-stages").AidtSharedStage;
   historical?: boolean;
   proposal?: AidtTestProposal | null;
   savedRevision?: number;
@@ -153,7 +156,7 @@ export function AidtTestConversation({ projectId, entityId, draft, savedDraft, m
   </section>;
 }
 
-export function AidtTestGroupOutput({ projectId, draft, activeEntityId, savedDraft, readPrototypeEntity, proposal, historical, savedRevision, readOnly = true, saveDraft }: OutputProps) {
+export function AidtTestGroupOutput({ projectId, draft, activeEntityId, savedDraft, readPrototypeEntity, proposal, historical, savedRevision, savedStage, readOnly = true, saveDraft }: OutputProps) {
   const group = readAidtTestGroups(draft.fields).find(item => item.id === activeEntityId && (historical || !item.archived));
   const session = useOptionalSession()?.session;
   const access = useTestEvidenceAccess(projectId, group);
@@ -164,23 +167,35 @@ export function AidtTestGroupOutput({ projectId, draft, activeEntityId, savedDra
   const virtual = aidtTestResearchPath(group) === "virtual";
   const mayShowStatement = !virtual && !group.evidenceOrigin && (access?.material || (group.method === "survey" && access?.response)
     || (!group.surveyResponseId && !proposed && group.method === "survey" && access?.source));
+  const guide = readAidtGuideMaterials(savedStage, 6, activeEntityId);
   const fields = visibleFields.filter(([key]) => shown[key]?.trim() && (key !== "said" || mayShowStatement)
-    && (key !== "did" || !virtual && !group.evidenceOrigin && access?.material));
+    && (key !== "did" || !virtual && !group.evidenceOrigin && access?.material)
+    && (key !== "interpretation" || shown.interpretation !== guide.feedback || mayShowStatement));
   const primaryFields = fields.filter(([key]) => key === "task" || key === "reflection" || key === "afterTestBelief" || key === "evidenceGap");
   const evidenceFields = fields.filter(([key]) => !primaryFields.some(([field]) => field === key));
   const saved = readAidtTestGroups(savedDraft?.fields ?? {}).find(item => item.id === activeEntityId && (historical || !item.archived));
   const confirmed = isAidtTestGroupConfirmed(group);
-  const status = proposed ? "AI 草稿 · 待确认" : confirmed
-    ? saved?.confirmedFromMessageId === group.confirmedFromMessageId ? "已确认" : "待保存"
-    : "待整理";
+  const formal = !proposed && confirmed && Boolean(saved && JSON.stringify(saved) === JSON.stringify(group));
+  const status = proposed ? "AI 草稿 · 待确认" : formal ? "已确认" : confirmed ? "待保存" : "待整理";
+  const round = savedDraft && readAidtTestGroupRound(savedDraft, activeEntityId);
+  const evidenceAccessible = !virtual && !group.evidenceOrigin && (access?.material || (group.method === "survey" && access?.response));
+  const visibleFeedback = evidenceAccessible ? guide.feedback || fields.filter(([key]) => key === "said" || key === "did").map(([key]) => group[key]).join("\n") : undefined;
+  const improvement = guide.improvement || round?.fields.nextAction;
+  const printableFields = fields.map(([key, title]) => ({ title: String(title), text: shown[key] || "" }));
+  if (formal && savedStage) {
+    if (visibleFeedback) printableFields.push({ title: "6-2 四格反馈表", text: visibleFeedback });
+    if (improvement) printableFields.push({ title: "6-3 迭代记录卡 · 当前要改进的列表", text: improvement });
+  }
   return <section aria-label="测试产物" className="space-y-3" data-testid="aidt-test-group-detail">
     <div className="flex items-start justify-between gap-2">
       <h4 className="break-words text-16 font-semibold">{group.name || "测试成果"}</h4>
       <span className="shrink-0 rounded-full bg-muted px-2 py-1 text-11 text-muted-foreground">{status}</span>
     </div>
+    {saved && savedDraft && <AidtTestMaterialsPanel projectId={projectId} group={saved} savedDraft={savedDraft} goal={guide.testGoal} readOnly={readOnly || !!historical} saveDraft={saveDraft} completed={formal} />}
+    {formal && <AidtTestResultSheets feedback={visibleFeedback} gap={group.evidenceGap} improvement={improvement} revision={savedRevision} />}
     {virtual && <AidtTestVirtualResearch projectId={projectId} group={group} draft={draft} readOnly update={() => {}} />}
     {group.evidenceOrigin === "synthetic-file-asr" && <AidtSavedSyntheticAsrView projectId={projectId} group={group} draft={draft} />}
-    {!proposed && saved && JSON.stringify(saved) === JSON.stringify(group) && fields.length > 0 && <AidtTestRecordPrint projectId={projectId} group={saved} visibleFields={fields.map(([key, title]) => ({ title, text: shown[key] || "" }))} />}
+    {!proposed && saved && JSON.stringify(saved) === JSON.stringify(group) && (formal || !Object.keys(guide).length) && fields.length > 0 && <AidtTestRecordPrint projectId={projectId} group={saved} expectedRevision={savedStage?.revision} visibleFields={printableFields} />}
     {!fields.length && <p className="text-13 text-muted-foreground">讨论后，测试草稿会出现在这里。</p>}
     {primaryFields.length > 0 && <dl className="space-y-3">{primaryFields.map(([key, title]) => <div key={key}>
       <dt className="text-12 font-medium">{title}</dt>

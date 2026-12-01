@@ -51,7 +51,7 @@ export const AidtContextFocus=z.object({skillId:identifier,skillVersionId:identi
 const entityReferences = z.array(z.object({stageId:StageId,revision,entityId:AidtEntityId}).strict()).max(256).optional();
 export const AidtContextSnapshot=z.object({
   schemaVersion:z.literal(1),selector:AidtContextSelector,focus:AidtContextFocus,
-  sources:z.array(AidtContextSource).max(67),entityReferences,omissions:z.array(AidtContextOmission).max(100),
+  sources:z.array(AidtContextSource).max(67),evidencePins:z.array(z.object({stageId:z.union([z.literal(2),z.literal(6)]),revision,digest:z.string().regex(/^[a-f0-9]{64}$/)}).strict()).max(512).optional(),entityReferences,omissions:z.array(AidtContextOmission).max(100),
   formatterVersion:z.literal(1),modelReferenceBlock:z.string().min(1).refine(v=>new TextEncoder().encode(JSON.stringify({role:"user",content:v})).length<=AIDT_CONTEXT_LIMITS.referenceMessageBytes-AIDT_CONTEXT_LIMITS.referenceEnvelopeReserveBytes,"Final reference message exceeds byte budget"),
   modelReferenceBlockHash:AidtContextHash,truncated:z.boolean(),
 }).strict();

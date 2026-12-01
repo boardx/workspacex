@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Post, Put, Inject, Optional, Param, Query, HttpException } from "@nestjs/common";
+import { AIDT_GUIDE_PATH, AidtGuideCommand, AidtGuideStage } from "@repo/contracts/aidt-workshop/guide";
 import { AIDT_TIMER_PATH, AidtTimerCommand, AidtTimerLocation, operations as C, isStageRequestTooLarge } from "@repo/contracts/aidt-stages";
 import { aidtEntityThreadId } from "../../application/aidt-stages/entity-thread";
 import { AIDT_RUN_CONTEXT_EXECUTION, type AidtRunContextExecutionPort } from "../../application/aidt-run-context/ports";
@@ -13,6 +14,20 @@ function parse<T>(schema:{safeParse(v:unknown):{success:true;data:T}|{success:fa
 export class AidtStagesController {
   constructor(@Inject(AIDT_STAGES_SERVICE) private readonly service:AidtStagesService,
     @Optional() @Inject(AIDT_RUN_CONTEXT_EXECUTION) private readonly projection?:AidtRunContextExecutionPort) {}
+  @Get(AIDT_GUIDE_PATH)
+  guide(@CurrentPrincipal() principal: Principal, @Param("projectId") projectId: string,
+    @Param("stageId") raw: string, @Query("entityId") entityId?: string) {
+    assertPrincipal(principal);
+    const stageId = parse(AidtGuideStage, Number(raw));
+    return respond(() => this.service.guide({ ...principal, projectId }, stageId, entityId));
+  }
+  @Post(AIDT_GUIDE_PATH)
+  changeGuide(@CurrentPrincipal() principal: Principal, @Param("projectId") projectId: string,
+    @Param("stageId") raw: string, @Query("entityId") entityId: string | undefined, @Body() body: unknown) {
+    assertPrincipal(principal);
+    const stageId = parse(AidtGuideStage, Number(raw)), cmd = parse(AidtGuideCommand, body);
+    return respond(() => this.service.guide({ ...principal, projectId }, stageId, entityId, cmd));
+  }
   @Get(C.intake.path)
   intake(@CurrentPrincipal() principal: Principal, @Param() params: Record<string, string>) {
     assertPrincipal(principal);

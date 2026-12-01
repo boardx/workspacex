@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { AidtContextReceipt, AidtContextSelector } from "@repo/contracts/aidt-run-context";
 import { seedAidtConfirmedResearch } from "./aidt-confirmed-prerequisites";
+import { confirmBrowserGuideFields } from "./aidt-guide-fixture";
 import { FULLSTACK_E2E } from "./fullstack-smoke-fixture";
 import { bearerOf, sendViaWorkbench, type PersistedMessage } from "./chat-v2-send";
 
@@ -46,6 +47,8 @@ test("AIDT Step 3 advances one sent item at a time in each native definition Cha
   const fillField = page.getByRole("button", { name: "填写当前项", exact: true });
   const expectField = async (entityId: string, id: string, label: string) => {
     await expect.poll(() => readIntake(entityId)).toMatchObject({ status: 200, data: { phase: "collecting", nextField: { id, label } } });
+    const closed = page.locator("details:not([open]) > summary").filter({ hasText: /^通过对话补充资料$/ });
+    if (await closed.count()) await closed.click();
     await expect(page.getByText(`当前输入 · ${label}`, { exact: true })).toBeVisible();
   };
   await expect(composer).toHaveCount(0);
@@ -74,6 +77,12 @@ test("AIDT Step 3 advances one sent item at a time in each native definition Cha
   await page.mouse.wheel(0, 1800);
   await expect(footer).toBeInViewport();
   await expect(composer).toBeInViewport();
+  await confirmBrowserGuideFields(page, [
+    ["原先判断", "原来判断学生点单前都会先查看口味说明。"],
+    ["意外发现", "这一轮合成笔记没有记录足以改变判断的新发现。"],
+  ]);
+  const editSources = artifact.getByRole("button", { name: "编辑草稿和来源", exact: true });
+  if (await editSources.isVisible()) await editSources.click();
   await artifact.getByRole("radio", { name: "暂无意外发现" }).check();
   await expect(confirm).toBeEnabled();
   await confirm.click();
@@ -170,11 +179,18 @@ test("AIDT Step 3 advances one sent item at a time in each native definition Cha
   await expect(fillField).toHaveCount(0);
   expect(await readDefinition()).toEqual(storedBeforeReview);
   await expect(confirm).toHaveCount(0);
+  await confirmBrowserGuideFields(page, [
+    ["画像名称", "午休赶课的学生"], ["核心需求", need], ["画像侧重点", "突出点单时的决策需求"],
+    ["目标用户", "午休赶课且在食堂选饮品的学生"], ["具体场景", "午休时在食堂点单"],
+    ["核心阻碍", "柜台信息没有直接呈现两种饮品的口味差异"], ["期望结果", "点单前能看清口味差异"],
+  ]);
+  const reviewed = await readDefinition();
+  if (await editSources.isVisible()) await editSources.click();
   await artifact.getByLabel("用户情境", { exact: true }).fill("午休时在食堂点单");
   await artifact.getByLabel("可观察的行为", { exact: true }).fill(behavior);
   await artifact.getByLabel("需求", { exact: true }).fill(need);
   await expect(confirm).toBeEnabled();
-  expect(await readDefinition()).toEqual(storedBeforeReview);
+  expect(await readDefinition()).toEqual(reviewed);
   await confirm.click();
   await expect(artifact.getByText("用户画像 · 已确认", { exact: true })).toBeVisible();
   await expect.poll(() => readIntake(firstEntity)).toMatchObject({ status: 200, data: { phase: "confirmed", nextField: null } });
