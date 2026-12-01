@@ -89,6 +89,54 @@ it("shows the exact selected Stage 4 source and waits for all seven inputs befor
   expect(saved).toHaveBeenCalledTimes(2);
 });
 
+it("keeps manual preparation edits after applying Chat, reopening, and saving a later Chat field", async () => {
+  const question = "学生能否快速区分口味？";
+  const revisedQuestion = "学生能否辨认含糖和无糖的标识？";
+  const { draft, sourceStage } = readyFormalPrototypeFixture({ projectId: "project", designId, sourceRevision: 6,
+    fields: { verificationQuestion: question, beforeTestBelief: "并排阅读可能更快。", verificationBasis: "只有小组猜测。",
+      verificationLimits: "只测试理解。", type: "菜单卡", situation: "午休点餐", task: "比较两种口味后做选择" },
+    reference: { designId, versionId: "v1", designName: "菜单卡", seq: 1, summary: "学生稿", source: "user",
+      createdAt: "2026-11-16T00:00:00.000Z", frameCount: 1, generatedFrameCount: 1 } });
+  const initial = storeFormalPrototypeFixture(empty(), designId, {
+    ...draft, fields: { ...draft.fields, verificationQuestionConfirmed: "", verificationQuestionConfirmation: "" },
+  });
+  const messages = [`验证问题：${question}`, "用户接触点：收银台"].map((content, index) =>
+    ({ id: String(index), role: "user", content }));
+  let saved = initial;
+  function Harness({ initialStage, turns }: { initialStage: AidtUiStageDraft; turns: typeof messages }) {
+    const [stageDraft, update] = React.useState(initialStage);
+    return <><AidtPrototypeConversation projectId="project" designId={designId} workflow={{ ideas: sourceStage, matchesServer: true }} stageDraft={stageDraft}
+      update={update} readOnly={false} messages={turns} loading={false} running={false} requestSave={() => {}} persistDraft={async () => false} />
+      <AidtPrototypeEntityOutput projectId="project" designId={designId} workflow={{ ideas: sourceStage, matchesServer: true }} stageDraft={stageDraft}
+        update={update} readOnly={false} presentationOnly />
+      <output data-testid="prototype-stage">{JSON.stringify(stageDraft)}</output></>;
+  }
+  const saveFromPage = () => {
+    saved = JSON.parse(screen.getByTestId("prototype-stage").textContent!);
+    return readAidtPrototypeEntityDraft(saved, designId)!.fields;
+  };
+  function openManualFields() {
+    fireEvent.click(screen.getByText("验证问题与制作说明", { selector: "summary" }));
+  }
+  const page = render(<Harness initialStage={initial} turns={messages} />);
+  fireEvent.click(await screen.findByRole("button", { name: "确认验证问题" }));
+  expect(saveFromPage().touchpoints).toBe("收银台");
+  openManualFields();
+  fireEvent.change(screen.getByLabelText("通过这次制作原型，你最想知道什么？"), { target: { value: revisedQuestion } });
+  fireEvent.change(screen.getByLabelText("用户接触点"), { target: { value: "自助取餐柜" } });
+  fireEvent.click(screen.getByRole("button", { name: "确认验证问题" }));
+  expect(saveFromPage()).toMatchObject({ verificationQuestion: revisedQuestion, verificationQuestionConfirmed: "true", touchpoints: "自助取餐柜" });
+  page.unmount();
+
+  const hydrated = messages.map(message => ({ ...message, id: `persisted-${message.id}` }));
+  const reopened = render(<Harness initialStage={saved} turns={hydrated} />);
+  expect(within(screen.getByRole("region", { name: "当前原型产物" })).getByText(revisedQuestion)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "保存原型草稿" })).toBeNull();
+  reopened.rerender(<Harness initialStage={saved} turns={[...hydrated, { id: "2", role: "user", content: "制作要求：标签可以手写" }]} />);
+  fireEvent.click(await screen.findByRole("button", { name: "保存原型草稿" }));
+  expect(saveFromPage()).toMatchObject({ verificationQuestion: revisedQuestion, touchpoints: "自助取餐柜", requirements: "标签可以手写" });
+});
+
 it("preserves the historical source link and sends the current revision when explicitly adopting a new source", () => {
   const { source, formal, initial } = prototypeSourceFixture();
   const latest = { ...source, revision: 8 };

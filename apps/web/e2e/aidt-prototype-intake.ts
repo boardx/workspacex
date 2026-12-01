@@ -95,6 +95,19 @@ export async function verifyAidtPrototypeIntake({ page, dialog, projectId, sourc
   );
   await textDesign.getByRole("button", { name: "保存文字设计", exact: true }).click();
   await textDesign.getByRole("button", { name: "确认已保存文字设计", exact: true }).click();
+
+  const editedQuestion = "赶课学生能否在十五秒内用对照卡找出咖啡因较少的饮品？";
+  const verificationDetails = workbench.getByText("验证问题与制作说明", { exact: true });
+  const questionEditor = workbench.getByRole("textbox", { name: "通过这次制作原型，你最想知道什么？", exact: true });
+  await verificationDetails.click();
+  await expect(questionEditor).toHaveValue(verificationQuestion);
+  await questionEditor.fill(editedQuestion);
+  await confirmQuestion.click();
+  await expect.poll(async () => (await entityDraft()).fields.verificationQuestion).toBe(editedQuestion);
+  await page.reload();
+  await verificationDetails.click();
+  await expect(questionEditor).toHaveValue(editedQuestion);
+
   await workbench.getByText("用图片制作静态原型", { exact: true }).click();
   // Existing synthetic QA art, uploaded through native Design as student material.
   const imageName = "I2-同伴指路.png";
@@ -131,7 +144,7 @@ export async function verifyAidtPrototypeIntake({ page, dialog, projectId, sourc
   await expect(image).toBeVisible();
   await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0);
   await expect(testCard).toContainText(`第 5 步 V${confirmed.revision}`);
-  await expect(testCard).toContainText(verificationQuestion);
+  await expect(testCard).toContainText(editedQuestion);
   await testCard.screenshot({ path: test.info().outputPath("step-6-pinned-prototype-version.png") });
   await testCard.getByRole("checkbox", { name: "确认使用所选原型的已保存版本开展本轮研究", exact: true }).check();
   await testCard.getByRole("combobox", { name: "研究路径", exact: true }).selectOption("offline", { timeout: 10_000 });
