@@ -1,4 +1,4 @@
-import { reconcileGuideDraft } from "./guide-native-save";
+import { changeTestGuideBasis, reconcileGuideDraft } from "./guide-native-save";
 import { confirmedScopes } from "./guide-enrollment";
 import { discloseGuideStage } from "./guide-evidence";
 import { incompleteGuides, projectWorkshopProgress } from "./guide-progress";
@@ -521,8 +521,9 @@ export class AidtStagesService {
           throw new AidtStageError("AIDT_STAGE_INVALID");
         }
         if (input.content.guideEvidence && stageRequestKey(input.content.guideEvidence) !== stageRequestKey(current?.content.guideEvidence)) throw new AidtStageError("AIDT_STAGE_INVALID");
-        const persisted = { ...content, ...(current?.content.guideMaterials && { guideMaterials: current.content.guideMaterials }),
+        let persisted = { ...content, ...(current?.content.guideMaterials && { guideMaterials: current.content.guideMaterials }),
           ...(current?.content.guideEvidence && { guideEvidence: current.content.guideEvidence }) };
+        if (current && input.stageId === 6) persisted = await changeTestGuideBasis(tx,row=>unwrap(row,d),current,persisted);
         const stage: SharedStageValue = unwrap(await tx.append({ ...input, content: persisted }, key), d);
         return { stage: await visibleStage(tx,d,stage,stage), replayed: false };
       },

@@ -5,11 +5,17 @@ import { AIDT_GUIDE_FIELDS, type AidtGuideStage, type AidtGuideCommand } from "@
 import { AIDT_GUIDED_BRAINSTORM_METHOD, readAidtBrainstorm, type AidtBrainstorm } from "@repo/contracts/aidt-brainstorm";
 import { createAidtBrainstorm } from "@repo/contracts/aidt-workshop/aidt-brainstorm";
 import { emptyGuideDraft, guideConfig, applyGuideField } from "../../src/application/aidt-stages/guide-artifacts";
+import { confirmedScopes } from "../../src/application/aidt-stages/guide-enrollment";
 import { applyGuideBrainstorm } from "../../src/application/aidt-stages/guide-brainstorm";
 import { runAidtGuide, type GuideRecord } from "../../src/application/aidt-stages/guide-workflow";
 
 const ninePanels = Array.from({ length: 9 }, (_, index) => `${index + 1}. 午休找餐位的第 ${index + 1} 个场景`).join("\n");
 describe("configured workshop graphs", () => {
+  it("can fingerprint the explicit no-surprise native confirmation without optional narratives",async () => {
+    const stage: SharedStageValue = { projectId:"p",stageId:3,revision:1,sourceStageRevisions:[],updatedAt:new Date().toISOString(),updatedBy:"student",
+      content:{schemaVersion:1,draft:{...emptyGuideDraft(),fields:{definitionPrimaryEntity:"true",surpriseConfirmed:"true",surpriseStatus:"none"}}} };
+    expect((await confirmedScopes(stage,{})).get("primary-surprise")).toContain("none");
+  });
   it.each([1,2,3,4,5,6,7] as AidtGuideStage[])("waits for a field-specific confirmation throughout stage %s", async stageId => {
     let record: GuideRecord = { revision: 0, sourceKey: "[]", confirmed: {}, proposal: null };
     const run = (command?: AidtGuideCommand) => runAidtGuide({ stageId, config: confirmed => guideConfig(stageId, null, undefined, confirmed), record, artifactRevision: 9, command });

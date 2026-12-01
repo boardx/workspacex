@@ -1,8 +1,11 @@
 import type { SharedStageValue } from "@repo/contracts/aidt-stages";
 import { aidtContextCanonicalJson } from "@repo/contracts/aidt-run-context";
+import { randomUUID } from "node:crypto";
+import { forTestBasis } from "./guide-workflow";
+import type { Guarded } from "../security/permission-filter";
 import { aidtGuideScopeKey } from "@repo/contracts/aidt-workshop/guide";
 import { readAidtInterviews, readAidtInterviewMaterials, readAidtInterviewTranscript } from "@repo/contracts/aidt-workshop/aidt-interviews";
-import { readAidtTestGroups } from "@repo/contracts/aidt-workshop/aidt-test-groups";
+import { aidtTestGuideBasis, readAidtTestGroups, updateAidtTestGroup } from "@repo/contracts/aidt-workshop/aidt-test-groups";
 import type { StageTransaction } from "./ports";
 import { AidtStageError } from "../../domain/aidt-stages/errors";
 
@@ -78,4 +81,34 @@ function interviewField(key: string, id: string) {
     || key === "interviewTranscript:"+id || key === "interviewInterpretation:"+id || key === "interviewSituationDiagram:"+id
     || key === "discoveryFile:"+id || key === "discoveryPhoto:"+id || key.startsWith("interviewMaterial:"+id+":")
     || key.startsWith("captured:interviewMaterial:"+id+":");
+}
+
+
+/** Changing channels invalidates the result, even if the student switches back before opening the guide again. */
+export async function changeTestGuideBasis(tx: StageTransaction, disclose: <T>(row:Guarded<T>)=>T,
+  previous:SharedStageValue, content:SharedStageValue["content"]):Promise<SharedStageValue["content"]> {
+  const before = new Map(readAidtTestGroups(previous.content.draft.fields).map(group=>[group.id,group]));
+  let draft = content.draft;
+  const materials = { ...content.guideMaterials }, evidence = { ...content.guideEvidence };
+  let changed = false;
+  for (const next of readAidtTestGroups(draft.fields)) {
+    const old = before.get(next.id), basis = aidtTestGuideBasis(next);
+    if (!old || aidtTestGuideBasis(old) === basis) continue;
+    changed = true;
+    const key = aidtGuideScopeKey(6,next.id);
+    if (materials[key]) {
+      const goal = materials[key].testGoal;
+      materials[key] = goal ? { testGoal:goal } : {};
+    }
+    delete evidence[key];
+    // A student can carry their plan forward, but real statements and observations belong to the original channel.
+    draft = { ...draft, fields: updateAidtTestGroup(draft,{...next,said:"",did:"",confirmedFromMessageId:undefined,
+      interpretation:next.interpretation === old.interpretation ? "" : next.interpretation,
+      sourceLocation:next.sourceLocation === old.sourceLocation ? "" : next.sourceLocation,
+      understandingChange:basis === "field" ? undefined : "insufficient"}).fields };
+    if (!tx.guide) continue;
+    const prior = disclose(await tx.guide.current(6,next.id));
+    if (prior) await tx.guide.append(6,next.id,{...forTestBasis(prior,basis),revision:prior.revision+1},randomUUID(),"change-test-research-basis");
+  }
+  return changed ? { ...content,draft,...(content.guideMaterials && {guideMaterials:materials}),...(content.guideEvidence && {guideEvidence:evidence}) } : content;
 }

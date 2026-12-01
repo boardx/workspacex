@@ -192,7 +192,7 @@ export function AidtTestGroupOutput({ projectId, draft, activeEntityId, savedDra
       <span className="shrink-0 rounded-full bg-muted px-2 py-1 text-11 text-muted-foreground">{status}</span>
     </div>
     {saved && savedDraft && <AidtTestMaterialsPanel projectId={projectId} group={saved} savedDraft={savedDraft} goal={guide.testGoal} readOnly={readOnly || !!historical} saveDraft={saveDraft} completed={formal} />}
-    {formal && <AidtTestResultSheets feedback={visibleFeedback} gap={group.evidenceGap} improvement={improvement} revision={savedRevision} />}
+    {formal && <AidtTestResultSheets feedback={visibleFeedback} gap={guide.evidenceGap || group.evidenceGap} improvement={improvement} revision={savedRevision} />}
     {virtual && <AidtTestVirtualResearch projectId={projectId} group={group} draft={draft} readOnly update={() => {}} />}
     {group.evidenceOrigin === "synthetic-file-asr" && <AidtSavedSyntheticAsrView projectId={projectId} group={group} draft={draft} />}
     {!proposed && saved && JSON.stringify(saved) === JSON.stringify(group) && (formal || !Object.keys(guide).length) && fields.length > 0 && <AidtTestRecordPrint projectId={projectId} group={saved} expectedRevision={savedStage?.revision} visibleFields={printableFields} />}

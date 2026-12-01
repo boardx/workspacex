@@ -13,7 +13,8 @@ import { guideConfig, hasNativeDirectory } from "./guide-artifacts";
 import type { StageTransaction } from "./ports";
 import type { Guarded } from "../security/permission-filter";
 import { readAidtWorkshopProgress } from "./save-workflow";
-import type { GuideRecord } from "./guide-workflow";
+import { aidtTestGuideBasis, readAidtTestGroups } from "@repo/contracts/aidt-workshop/aidt-test-groups";
+import { forTestBasis, type GuideRecord } from "./guide-workflow";
 
 export type GuideHead = { stageId: AidtGuideStage; entityId: string; record: GuideRecord };
 export function guideSources(stages: Readonly<Record<number, SharedStageValue>>, stageId: number) {
@@ -42,6 +43,13 @@ export function pendingGuideHeads(stages: Readonly<Record<number, SharedStageVal
         if (!card?.quote || card.quote !== record.confirmed.quote || !excerpt?.text.includes(card.quote)
           || !(readAidtSituationDiagram(draft, entityId) || readAidtInterviewPhoto(draft, interview, stage.projectId) || (interview.consent?.photos && card.photoAttachment))) return true;
       }
+    }
+    if (stageId === 6 && stage) {
+      const group = readAidtTestGroups(stage.content.draft.fields).find(item=>item.id === entityId);
+      const basis = aidtTestGuideBasis(group);
+      record = forTestBasis(record,basis);
+      if (group && basis !== "field" && record.confirmed.evidenceGap && (group.evidenceGap !== record.confirmed.evidenceGap
+        || group.said.trim() || group.did.trim() || (group.understandingChange && group.understandingChange !== "insufficient"))) return true;
     }
     const config = guideConfig(stageId, stage, entityId || undefined, record.confirmed);
     return record.sourceKey !== guideSources(stages, stageId) || !!record.proposal || config.fields.some(f => !record.confirmed[f.id] || (stageId === 5 && f.id === "storyboard" && !parseAidtStoryboard(record.confirmed[f.id])) || config.waiting(f));

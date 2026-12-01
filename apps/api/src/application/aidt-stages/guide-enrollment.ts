@@ -27,13 +27,13 @@ export async function confirmedScopes(stage: SharedStageValue | null, stages: Re
       break;
     case 2:
       for (const i of readAidtInterviews(fields)) if (!isAidtInterviewArchived(fields, i.id) && isAidtInterviewConfirmed(fields, i.id) && aidtInterviewFindingReady(draft, i, stage.projectId))
-        add(i.id, [i, draft.discoveryCards?.find(c => c.id === i.id) ?? null, fields["interviewTranscript:" + i.id]]);
+        add(i.id, [i, draft.discoveryCards?.find(c => c.id === i.id) ?? null, fields["interviewTranscript:" + i.id] ?? null]);
       break;
     case 3: {
       const defs = readAidtDefinition(fields);
       for (const d of [...defs.personas, ...defs.hmws, ...defs.surprises]) if (!d.archived && d.confirmed) add(d.id, d);
       if (fields.definitionPrimaryEntity === "true" && fields.surpriseConfirmed === "true") add("primary-surprise",
-        [fields.surpriseStatus, fields.priorBelief, fields.surprisingFinding, fields.surpriseInterpretation]);
+        [fields.surpriseStatus ?? null, fields.priorBelief ?? null, fields.surprisingFinding ?? null, fields.surpriseInterpretation ?? null]);
       break;
     }
     case 4: {

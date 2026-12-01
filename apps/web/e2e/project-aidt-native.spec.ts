@@ -866,7 +866,9 @@ test("AIDT Step 7 opens after six confirmed stages and persists the reviewed Mar
   expect(persisted.data.stage.content.draft.fields.reflection).toBe(snapshots[5]!.reflection);
 
   await observeAidtNativePrint(page, false, "research-print-pages");
-  await preview.getByRole("button", { name: "PDF 打印预览", exact: true }).click();
+  const versions = page.getByTestId("aidt-report-versions");
+  if (await versions.getAttribute("open") === null) await versions.locator(":scope > summary").click();
+  await versions.getByRole("button", { name: `打印 V${afterGuide + 2} PDF`, exact: true }).click();
   const printPreview = page.getByRole("dialog", { name: "打印预览", exact: true });
   const printContent = printPreview.getByTestId("research-print-pages").contentFrame().getByLabel("打印正文");
   await expect(printContent.getByRole("heading", { name: "学生设计思维项目报告", exact: true })).toBeAttached();
@@ -877,7 +879,7 @@ test("AIDT Step 7 opens after six confirmed stages and persists the reviewed Mar
   }));
   if (await printPreview.isVisible()) await printPreview.getByTestId("research-print-cancel").click();
   await page.screenshot({ path: test.info().outputPath("aidt-report-confirmed.png"), fullPage: true });
-  await page.getByRole("link", { name: /返回工作坊总览|项目总览/ }).click();
+  await page.getByRole("link", { name: /工作坊总览|项目总览/ }).first().click();
   await expect(page).toHaveURL(overview);
   await expect(reportCard).toContainText("已确认");
   await page.reload();

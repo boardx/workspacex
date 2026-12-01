@@ -1,6 +1,7 @@
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import { z } from "zod";
 import { AIDT_GUIDE_FIELDS, parseAidtStoryboard, type AidtGuideCommand, type AidtGuideField, type AidtGuideStage, type AidtGuideState } from "@repo/contracts/aidt-workshop/guide";
+import { AidtTestGuideBasis } from "@repo/contracts/aidt-workshop/aidt-test-groups";
 import { hasValue } from "./intake-fields";
 import { AidtStageError } from "../../domain/aidt-stages/errors";
 
@@ -8,19 +9,27 @@ export const GuideRecord = z.object({
   revision: z.number().int().nonnegative(),
   sourceKey: z.string(),
   evidenceKey: z.string().optional(),
+  testBasis: AidtTestGuideBasis.optional(),
   confirmed: z.record(z.string()),
   proposal: z.object({ fieldId: z.string(), value: z.string(), artifactRevision: z.number().int().nonnegative() }).nullable(),
 });
 export type GuideRecord = z.infer<typeof GuideRecord>;
 const ideaDetails = ["usage", "verificationGoal"];
 const scamperOutputs = ["scamperIdea", "selectedIdea", ...ideaDetails];
+/** Revisit the result and next action when the student changes the type of research. */
+export function forTestBasis(record: GuideRecord, basis: z.infer<typeof AidtTestGuideBasis>): GuideRecord {
+  if ((record.testBasis ?? "field") === basis) return record;
+  return { ...record, testBasis:basis, evidenceKey:undefined,
+    confirmed:record.confirmed.testGoal ? { testGoal:record.confirmed.testGoal } : {},
+    proposal:record.proposal?.fieldId === "testGoal" ? record.proposal : null };
+}
 /** Changing a source answer requires the student to review its dependent material again.
  * Native drafts and prior revisions retain the old text for that review. */
 const dependencies: Partial<Record<AidtGuideStage, Record<string, string[]>>> = {
   2: { participant: ["quote", "context"], goal: ["quote", "context"] },
   4: { seedIdea: ["dimension", ...scamperOutputs], dimension: scamperOutputs, selectedIdea: ideaDetails },
   5: { prototypeType: ["storyboard"] },
-  6: { testGoal: ["feedback", "improvement"], feedback: ["improvement"] },
+  6: { testGoal: ["feedback", "evidenceGap", "improvement"], feedback: ["improvement"], evidenceGap: ["improvement"] },
 };
 export type GuideConfig = {
   fields: readonly AidtGuideField[];

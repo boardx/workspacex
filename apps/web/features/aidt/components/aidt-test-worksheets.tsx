@@ -22,7 +22,7 @@ const planFields = [
   ["goal", "本轮唯一测试目标"], ["task", "要请参与者做什么"], ["questions", "要问的问题"], ["observation", "现场观察重点"],
 ] as const;
 
-function FeedbackGrid({ feedback = "", blank = false }: { feedback?: string; blank?: boolean }) {
+function FeedbackGrid({ feedback = "", blank = false, gap }: { feedback?: string; blank?: boolean; gap?: string }) {
   const values = new Map<string, string[]>();
   const uncategorized: string[] = [];
   let category: string | undefined;
@@ -34,7 +34,7 @@ function FeedbackGrid({ feedback = "", blank = false }: { feedback?: string; bla
     if (category) values.set(category, [...values.get(category) ?? [], content]);
     else uncategorized.push(content);
   }
-  return <AidtWorkshopSheet code="6-2" note={blank ? "现场填写" : "已确认反馈"}>
+  return <AidtWorkshopSheet code="6-2" note={blank ? "现场填写" : gap && !feedback ? "待补真实用户反馈" : "已确认反馈"}>
     <div className="grid grid-cols-2 gap-2">{quadrants.map((label, index) => <section key={label} className="min-h-24 min-w-0 rounded-control border border-border bg-muted/30 p-3">
       <h4 className="text-12 font-semibold">{signs[index]} {label}</h4>
       {!blank && <p className="mt-2 whitespace-pre-wrap break-words text-13">{values.get(label)?.join("\n") || "未记录"}</p>}
@@ -125,8 +125,8 @@ function MaterialsEditor({ projectId, group, savedDraft, goal, readOnly, saveDra
 }
 
 export function AidtTestResultSheets({ feedback, gap, improvement, revision }: { feedback?: string; gap?: string; improvement?: string; revision?: number }) {
-  return <><FeedbackGrid feedback={feedback} /><AidtWorkshopSheet code="6-3" note={revision ? `已确认 · V${revision}` : "已确认"}>
-    <AidtSheetFields rows={[["测试发现与证据", feedback || gap]]} />
+  return <><FeedbackGrid feedback={feedback} gap={gap} /><AidtWorkshopSheet code="6-3" note={revision ? `已确认 · V${revision}` : "已确认"}>
+    <AidtSheetFields rows={[[feedback || !gap ? "测试发现与证据" : "真实用户证据缺口", feedback || gap]]} />
     <section><h4 className="text-13 font-semibold">当前要改进的列表</h4>
       {improvement?.trim() ? <ul className="mt-2 list-disc space-y-1 pl-5 text-14">{improvement.split(/\r?\n/u).filter(line => line.trim()).map((item, index) => <li key={index}>{item}</li>)}</ul> : <p className="mt-2 text-13 text-muted-foreground">未记录</p>}
     </section>

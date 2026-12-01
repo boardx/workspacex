@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { AidtGuideStage, aidtGuideScopeKey, type AidtGuideCommand, type AidtGuideState } from "@repo/contracts/aidt-workshop/guide";
 import { AidtEntityId, StageContent, isStageRequestTooLarge, type SharedStageValue } from "@repo/contracts/aidt-stages";
 import { aidtSituationDiagramKey, readAidtInterviews } from "@repo/contracts/aidt-workshop/aidt-interviews";
-import { readAidtTestGroups, updateAidtTestGroup } from "@repo/contracts/aidt-workshop/aidt-test-groups";
+import { aidtTestGuideBasis, readAidtTestGroups, updateAidtTestGroup } from "@repo/contracts/aidt-workshop/aidt-test-groups";
 import { readAidtPrototypeEntityDraft, readAidtPrototypeInputSelection } from "@repo/contracts/aidt-workshop/aidt-prototype-handoff";
 import { readAidtDefinitionEvidenceRevision } from "@repo/contracts/aidt-workshop/aidt-definition";
 import { readAidtBrainstorm } from "@repo/contracts/aidt-brainstorm";
@@ -12,7 +12,7 @@ import { checkedInterviewExcerpt } from "./interview-skill-draft";
 import { liveGuideEvidence, sensitiveGuideFields } from "./guide-evidence";
 import { guideSources, projectWorkshopProgress } from "./guide-progress";
 import { aidtSavedEntityTitle, isAidtPrototypeEntityArchived } from "./entity-thread";
-import { runAidtGuide, type GuideRecord } from "./guide-workflow";
+import { forTestBasis, runAidtGuide, type GuideRecord } from "./guide-workflow";
 import { applyGuideField, emptyGuideDraft, guideConfig, guideSuggestion, hasNativeDirectory } from "./guide-artifacts";
 import type { StageTransaction, StageActor } from "./ports";
 import type { Guarded } from "../security/permission-filter";
@@ -63,6 +63,10 @@ export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarde
   const stored = await tx.guide.current(stageId, entityId ?? "");
   const saved = disclose(stored);
   let record: GuideRecord = saved?.sourceKey === sourceKey ? saved : { revision: saved?.revision ?? 0, sourceKey, confirmed: {}, proposal: null };
+  const testGroup = stageId === 6 && current ? readAidtTestGroups(current.content.draft.fields).find(item => item.id === entityId) : undefined;
+  const basis = aidtTestGuideBasis(testGroup);
+  const basisChanged = stageId === 6 && (record.testBasis ?? "field") !== basis;
+  if (stageId === 6) record = forTestBasis(record,basis);
   const requestKey = command && JSON.stringify([stageId, entityId ?? null, command.expectedRevision, command.action, command.fieldId,
     command.action === "propose" ? command.value : null]);
   const receipt = command && disclose(await tx.guide.receipt(command.operationId));
@@ -83,7 +87,7 @@ export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarde
       proposal: record.proposal && !sensitive.includes(record.proposal.fieldId) ? record.proposal : null };
   }
   const change = receipt ? undefined : command;
-  if (change && !evidenceKey && saved && (sensitive.some(field => saved.confirmed[field])
+  if (change && !basisChanged && !evidenceKey && saved && (sensitive.some(field => saved.confirmed[field])
     || (saved.proposal && sensitive.includes(saved.proposal.fieldId)))) throw new AidtStageError("AIDT_STAGE_READONLY");
   if (change && stageId === 2 && entityId && current && change.fieldId === "quote") {
     const quote = change.action === "propose" ? change.value : record.proposal?.value;
@@ -95,7 +99,7 @@ export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarde
     const field = view.currentField;
     if (!field || view.proposal) return view;
     if (sensitive.includes(field.id) && !permitted) return view;
-    const suggestion = guideSuggestion(stage, stageId, entityId, field.id) || saved?.confirmed[field.id];
+    const suggestion = guideSuggestion(stage, stageId, entityId, field.id) || (!basisChanged && saved?.confirmed[field.id]);
     return suggestion && suggestion.length <= field.maxLength ? { ...view, suggestedValue: suggestion } : view;
   }
   if (!change || !requestKey) return withSuggestion(transition.view, current);

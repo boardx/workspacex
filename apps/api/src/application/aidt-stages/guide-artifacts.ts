@@ -9,7 +9,7 @@ import { readAidtProblemEntityDraft, updateAidtProblemEntity } from "@repo/contr
 import { applyGuideBrainstorm } from "./guide-brainstorm";
 import { readAidtBrainstormSelectionForSession } from "@repo/contracts/aidt-workshop/aidt-brainstorm";
 import { readAidtPrototypeEntityDraft, updateAidtPrototypeEntityDraft } from "@repo/contracts/aidt-workshop/aidt-prototype-handoff";
-import { readAidtTestGroups, updateAidtTestGroup } from "@repo/contracts/aidt-workshop/aidt-test-groups";
+import { aidtTestGuideBasis, readAidtTestGroups, updateAidtTestGroup } from "@repo/contracts/aidt-workshop/aidt-test-groups";
 import { hasAidtTestMaterials } from "@repo/contracts/aidt-workshop/aidt-test-materials";
 import type { AidtUiStageDraft } from "@repo/contracts/aidt-workshop/types";
 import { interviewSyntheticAsrContext } from "./interview-skill-draft";
@@ -31,6 +31,15 @@ export function guideConfig(stageId: AidtGuideStage, stage: SharedStageValue | n
   const interview = readAidtInterviews(fields).find(item => item.id === entityId);
   const synthetic = interview && stage && interviewSyntheticAsrContext(fields, interview.id, stage.projectId);
   const group = readAidtTestGroups(fields).find(item => item.id === entityId);
+  if (stageId === 6) {
+    const basis = aidtTestGuideBasis(group);
+    questions = questions.filter(f => f.id !== (basis === "field" ? "evidenceGap" : "feedback")).map(f => {
+      if (f.id === "evidenceGap" && basis === "virtual") return {...f,prompt:"虚拟用户研究留下了哪些需要真人验证的问题？请记录证据缺口。"};
+      if (f.id === "evidenceGap" && basis === "synthetic-file-asr") return {...f,prompt:"合成录音测试了转写流程。哪些用户行为或需求仍缺少真实测试？"};
+      if (f.id === "improvement" && basis !== "field") return {...f,prompt:"为了补上这项证据缺口，你们最先准备改进或验证什么？"};
+      return f;
+    });
+  }
   if (stageId === 2 && (interview?.kind === "observation" || synthetic)) {
     questions = questions.filter(f => f.id !== "quote" && f.id !== "context");
   }
@@ -55,7 +64,7 @@ export function guideConfig(stageId: AidtGuideStage, stage: SharedStageValue | n
       if (!interview.guideConfirmed) return "先在访谈提纲中核对并确认本轮要问的问题。";
       if (!interview.consent?.notes) return "记录原话前，请先在访谈记录中核对受访者的笔记许可。";
     }
-    if (group && stageId === 6 && ["feedback", "improvement"].includes(field.id) && !hasAidtTestMaterials(draft, group, confirmed.testGoal ?? "")) {
+    if (group && stageId === 6 && ["feedback", "evidenceGap", "improvement"].includes(field.id) && !hasAidtTestMaterials(draft, group, confirmed.testGoal ?? "")) {
       return "先确认并导出本组的问题清单和空白四格反馈表，再进行测试。";
     }
     if (stageId === 4 && session?.guided && field.id === "selectedIdea" && !readAidtBrainstormSelectionForSession(draft, session.id)) {
@@ -122,6 +131,9 @@ export function applyGuideField(stageId: AidtGuideStage, draft: AidtUiStageDraft
     if (!group) throw new AidtStageError("AIDT_STAGE_NOT_FOUND");
     // Feedback can contain quoted research. Keep its body in the source-gated
     // worksheet projection; the ordinary interpretation field also feeds general exports.
+    if (field === "evidenceGap") {
+      return updateAidtTestGroup(draft,{...group,evidenceGap:value,understandingChange:"insufficient",confirmedFromMessageId:undefined});
+    }
     if (field === "feedback") {
       const revised = { ...group };
       delete revised.confirmedFromMessageId;
@@ -179,7 +191,7 @@ export function guideSuggestion(stage: SharedStageValue | null, stageId: AidtGui
     }
     case 6: {
       const group = readAidtTestGroups(fields).find(g => g.id === entityId);
-      return field === "testGoal" ? group?.task : field === "feedback" ? group?.interpretation : group?.decisionReason;
+      return field === "evidenceGap" ? group?.evidenceGap : field === "testGoal" ? group?.task : field === "feedback" ? group?.interpretation : group?.decisionReason;
     }
   }
 }

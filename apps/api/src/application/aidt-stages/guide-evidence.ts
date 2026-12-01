@@ -4,7 +4,7 @@ import { aidtContextCanonicalJson } from "@repo/contracts/aidt-run-context";
 import { aidtGuideScopeKey } from "@repo/contracts/aidt-workshop/guide";
 import { researchMaterialKey } from "@repo/contracts/aidt-workshop/aidt-research-material-reference";
 import { aidtSituationDiagramKey, readAidtInterviewPhoto, readAidtInterviews, readAidtInterviewTranscript, readAidtInterviewMaterials, isAidtInterviewArchived } from "@repo/contracts/aidt-workshop/aidt-interviews";
-import { readAidtTestGroups } from "@repo/contracts/aidt-workshop/aidt-test-groups";
+import { aidtTestGuideBasis, readAidtTestGroups } from "@repo/contracts/aidt-workshop/aidt-test-groups";
 import { checkedInterviewExcerpt } from "./interview-skill-draft";
 import type { StageTransaction } from "./ports";
 
@@ -96,7 +96,7 @@ export async function discloseGuideStage(tx: StageTransaction, row: SharedStageV
     const card = row.stageId === 2 && cards?.find(c => c.id === id);
     const historicalNative = row.stageId === 2
       ? !!readAidtInterviewTranscript(fields,id)?.checked || !!(card && (card.context || card.quote))
-      : readAidtTestGroups(fields).some(g => g.id === id && (g.said || g.did || g.interpretation));
+      : readAidtTestGroups(fields).some(g => g.id === id && aidtTestGuideBasis(g) === "field" && (g.said || g.did || g.interpretation));
     if (!pinned && !hasSavedText && !historicalNative) continue;
     const live = await liveGuideEvidence(tx, latest, id);
     const priorSource = !pinned && !hasSavedText && historicalNative && live

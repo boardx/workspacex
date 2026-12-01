@@ -208,3 +208,48 @@ it("binds S6 feedback to the live authorized survey response, including replacem
     })).rejects.toMatchObject({reasonCode:"AIDT_STAGE_READONLY"});
   } finally { await f.cleanup(); }
 });
+
+it.each(["virtual","synthetic-file-asr","gap"] as const)("confirms human-authored limitations for %s without treating them as field observations",async basis=>{
+  const f = await createBridgePgFixture(db);
+  try {
+    await seedLegacy(f,5);
+    const id = randomUUID(), key = "testGroup:"+id, goal = "测试入口指引是否容易发现";
+    const group = {schemaVersion:1,id,stage5Revision:1,designId:"design",versionId:"version",name:"研究组",participant:"学生",situation:"校门",
+      method:"interview",source:null,sourceLocation:"",material:null,said:"",did:"",interpretation:"",decision:"pending",decisionReason:"",
+      ...(basis === "virtual" ? {researchPath:"virtual"} : basis === "synthetic-file-asr" ? {evidenceOrigin:basis} : {evidenceGap:"尚待真实的现场测试"})};
+    await saveDraft(f,6,{fields:{[key]:JSON.stringify(group)},ideas:[],selectedIdeaId:""});
+    const waiting = await approve(f,6,id,"testGoal",goal);
+    expect(waiting.waitingFor).toContain("问题清单");
+    const plan = {schemaVersion:1,stage5Revision:1,designId:"design",versionId:"version",goal,task:"找出入口",questions:"从哪里开始？",observation:"记录第一步"};
+    let row = (await f.stages.get(f.actor,6)).stage!;
+    await saveDraft(f,6,{...row.content.draft,fields:{...row.content.draft.fields,["testMaterials:"+id]:JSON.stringify(plan)}});
+    const found = await f.stages.guide(f.actor,6,id);
+    expect(found.currentField?.id).toBe("evidenceGap");
+    await expect(f.stages.guide(f.actor,6,id,{operationId:randomUUID(),expectedRevision:found.revision,action:"propose",fieldId:"feedback",value:"假定的现场观察"}))
+      .rejects.toMatchObject({reasonCode:"AIDT_STAGE_INVALID"});
+    const gap = "还需在放学时观察行人能否找到入口";
+    const proposed = await f.stages.guide(f.actor,6,id,{operationId:randomUUID(),expectedRevision:found.revision,action:"propose",fieldId:"evidenceGap",value:gap});
+    expect(proposed.confirmed.evidenceGap).toBeUndefined();
+    expect((await f.stages.guide(f.owner,6,id)).proposal?.value).toBe(gap);
+    await f.stages.guide(f.actor,6,id,{operationId:randomUUID(),expectedRevision:proposed.revision,action:"confirm",fieldId:"evidenceGap"});
+    expect((await approve(f,6,id,"improvement","补做放学时段的实地测试")).phase).toBe("ready");
+    row = (await f.stages.get(f.actor,6)).stage!;
+    const saved = JSON.parse(row.content.draft.fields[key]!);
+    expect(saved).toMatchObject({evidenceGap:gap,said:"",did:"",understandingChange:"insufficient"});
+    expect(row.content.guideMaterials?.[aidtGuideScopeKey(6,id)]?.feedback).toBeUndefined();
+    const fields = {...row.content.draft.fields,[key]:JSON.stringify({...saved,reflection:"目前不能判定用户行为",confirmedFromMessageId:"native-confirmation"}),
+      version:"纸面原型",questionSnapshot:JSON.stringify({schemaVersion:1,question:goal,beforeTestBelief:"",verificationBasis:"",verificationLimits:"",
+        prototypeRef:"纸面原型",sourceStageRevision:1}),reflectionConfirmed:"true",understandingChangeStatus:"insufficient",unresolvedQuestions:gap,
+      returnStep:"undecided",returnReason:"等待现场测试"};
+    await expect(saveDraft(f,6,{...row.content.draft,fields:{...fields,[key]:JSON.stringify({...JSON.parse(fields[key]!),
+      said:"模拟结果被当成真人陈述",understandingChange:"changed"})}})).rejects.toMatchObject({reasonCode:"AIDT_STAGE_PREREQUISITE"});
+    await saveDraft(f,6,{...row.content.draft,fields});
+    expect((await f.stages.list(f.actor)).reportUnlocked).toBe(true);
+    await saveDraft(f,6,{...row.content.draft,fields:{...fields,[key]:JSON.stringify({...saved,researchPath:"offline",evidenceOrigin:undefined,evidenceGap:"",confirmedFromMessageId:undefined})}});
+    const switched = await f.stages.guide(f.actor,6,id);
+    expect(switched.confirmed).toEqual({testGoal:goal});
+    expect(switched.waitingFor).toContain("可访问的现场材料");
+    expect((await f.stages.get(f.actor,6)).stage!.content.guideMaterials?.[aidtGuideScopeKey(6,id)]).toEqual({testGoal:goal});
+    expect((await f.stages.list(f.actor)).reportUnlocked).toBe(false);
+  } finally { await f.cleanup(); }
+});
