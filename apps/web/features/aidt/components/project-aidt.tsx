@@ -730,7 +730,6 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
                     stageDraft={prototypeDraft} update={mutate => updateStage(5, mutate)} workflow={prototypeWorkflow}
                     messages={messages} loading={loading} running={running} readOnly={!canWrite} requestSave={requestEntitySave}
                     savePending={pendingEntitySave === entitySaveScope || shared.write.phase === "saving"} persistDraft={shared.saveDraft} />
-                  {advance}
                 </>,
               } : step.id === 6 && activeEntityId ? {
                 target: null,
