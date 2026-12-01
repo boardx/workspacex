@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { FULLSTACK_E2E } from "./fullstack-smoke-fixture";
+import { openCardTools } from "./aidt-card-tools";
+import { seedPriorWorkshopStages } from "./aidt-guide-fixture";
 import { bearerOf } from "./chat-v2-send";
 
 test.use({
@@ -21,11 +23,12 @@ for (const width of [1280, 390]) {
     await page.getByTestId("project-new-create").click();
     await expect(page).toHaveURL(/\/aidt\/[^/?]+$/);
     const pathname = new URL(page.url()).pathname;
+    const prior = await seedPriorWorkshopStages(page, pathname.split("/").pop()!, 1);
     const id = randomUUID();
     const questions = Array.from({ length: 16 }, (_, i) => `问题 ${i + 1}：请描述一次实际经历。`).join("\n");
     const response = await page.request.put("/__fullstack_api/projects/" + pathname.split("/").pop() + "/aidt/stages/2", {
       headers: { Authorization: "Bearer " + await bearerOf(page) },
-      data: { operationId: randomUUID(), expectedRevision: 0, sourceStageRevisions: [], content: { schemaVersion: 1,
+      data: { operationId: randomUUID(), expectedRevision: 0, sourceStageRevisions: [{ stageId: 1, revision: prior!.revision }], content: { schemaVersion: 1,
         draft: { ideas: [], selectedIdeaId: "", fields: { ["interviewRecord:" + id]: JSON.stringify({
           version: 1, id, code: "U01", topicRevision: null, topic: "", goal: "", original: "初稿", adopted: questions,
           guideConfirmed: true, consent: { observedAt: new Date().toISOString(), notes: true, audio: true, capture: true, asr: false, photos: false },
@@ -34,6 +37,7 @@ for (const width of [1280, 390]) {
     expect(response.ok()).toBe(true);
     await page.goto(pathname + "?step=2&entity=" + id);
     await expect.poll(() => new URL(page.url()).searchParams.get("thread")).toMatch(/^thr_aidt_/);
+    await openCardTools(page);
     const timeline = page.getByTestId("copilotkit-v2-messages");
     const controls = timeline.getByTestId("aidt-interview-chat-actions");
     await expect(controls).toBeVisible();

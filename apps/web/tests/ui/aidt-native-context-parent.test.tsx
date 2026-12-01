@@ -92,7 +92,7 @@ it("uses an explicit HMW choice in the normal S4 creation dialog while an older 
   mocks.search = "step=4&hmwRevision=6";
   render(<ProjectAidt projectId="p" sub="aidt-4" canWrite />);
   const rounds = within(await screen.findByRole("region", { name: "头脑风暴" }));
-  expect(rounds.getByRole("button", { name: "新建卡片" })).toBeDisabled();
+  expect(rounds.getByRole("button", { name: "新建卡片" })).toBeEnabled();
   expect(rounds.queryByText(latestQuestion)).not.toBeInTheDocument();
   await waitFor(() => expect(mocks.readRevision).toHaveBeenLastCalledWith("p", 3, 6, "token-test", expect.any(AbortSignal)));
   expect(mocks.read).toHaveBeenCalledWith("p", 3, "token-test", expect.any(AbortSignal));
@@ -100,10 +100,11 @@ it("uses an explicit HMW choice in the normal S4 creation dialog while an older 
   fireEvent.click(rounds.getByRole("button", { name: "新建卡片" }));
   const dialog = within(screen.getByRole("dialog"));
   expect(dialog.getByRole("combobox", { name: "HMW" })).toHaveValue("");
+  expect(dialog.getByRole("option", { name: latestQuestion })).toBeInTheDocument();
+  fireEvent.change(dialog.getByRole("combobox", { name: "发散方法" }), { target: { value: "free" } });
   expect(dialog.queryByRole("option", { name: latestQuestion })).not.toBeInTheDocument();
   expect(dialog.getByRole("option", { name: historicalQuestion })).toBeInTheDocument();
   fireEvent.change(dialog.getByRole("textbox", { name: "场次名称" }), { target: { value: "旧口味问题的独立发散轮" } });
-  fireEvent.change(dialog.getByRole("combobox", { name: "发散方法" }), { target: { value: "free" } });
   expect(dialog.getByRole("button", { name: "开始头脑风暴" })).toBeDisabled(); expect(mocks.save).not.toHaveBeenCalled();
   fireEvent.change(dialog.getByRole("combobox", { name: "HMW" }), { target: { value: "hmw-taste" } });
   fireEvent.click(dialog.getByRole("button", { name: "开始头脑风暴" }));

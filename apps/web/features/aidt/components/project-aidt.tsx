@@ -1,7 +1,14 @@
 "use client";
+import type { AidtGuideState } from "@repo/contracts/aidt-workshop/guide";
+import { readAidtGuideMaterials } from "@repo/contracts/aidt-workshop/guide";
+import { ApiError } from "@/lib/api-client";
+import { confirmAidtGuideArtifact, hasAidtGuideArtifact } from "../lib/aidt-guide-artifact";
+import { saveGuideTestOrReport } from "../lib/aidt-guide-final-report-test";
+import { AidtTestGroupIteration } from "./aidt-test-group-iteration";
+import { AidtTestMaterialsPanel } from "./aidt-test-worksheets";
 import { AidtFieldGuide } from "./aidt-field-guide";
 import { AidtCardTimer } from "./aidt-card-timer";
-import { aidtInterviewTitle } from "@repo/contracts/aidt-stages";
+import { StageDraft, aidtInterviewTitle } from "@repo/contracts/aidt-stages";
 import * as React from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
@@ -28,17 +35,17 @@ import { AidtInterviewWorkspace } from "./aidt-interview-workspace";
 import { AidtDefinitionCandidateChat, AidtDefinitionChatArtifact, AidtDefinitionDirectory, AidtDefinitionOutput } from "./aidt-definition";
 import { AidtIdeaConversation } from "./aidt-idea-conversation";
 import { AidtIdeaOutput } from "./aidt-idea-output";
-import { readAidtBrainstorm, readAidtBrainstorms } from "@repo/contracts/aidt-brainstorm";
+import { aidtBrainstormTitle, readAidtBrainstorm, readAidtBrainstorms } from "@repo/contracts/aidt-brainstorm";
 import { AidtBrainstormConversation, AidtBrainstormDirectory, AidtBrainstormOutput } from "./aidt-brainstorm";
 import { AidtIdeaDirectory } from "./aidt-idea-directory";
 import { AidtPrototypeDirectory } from "./aidt-prototype-directory";
 import { AidtTestConversation, AidtTestGroupOutput } from "./aidt-test-conversation";
-import type { AidtTestProposal } from "../lib/aidt-test-proposal";
 import { AidtTestGroupDirectory } from "./aidt-test-group-directory";
 import { listAidtConfirmedPrototypeEntities } from "../lib/aidt-prototype-handoff";
-import { aidtInterviewFindingMissing, aidtInterviewHandoffReady, isAidtInterviewArchived, isAidtInterviewConfirmed, isAidtObservation, readAidtInterviews, savedAidtInterviewArtifactTitle } from "../lib/aidt-interviews";
-import { readAidtDefinition, readAidtDefinitionSelection } from "../lib/aidt-definition";
-import { readAidtStageRevision, type AidtSharedStage } from "../lib/live-aidt-stages";
+import { isAidtInterviewArchived, isAidtObservation, readAidtInterviews, savedAidtInterviewArtifactTitle } from "../lib/aidt-interviews";
+import { aidtDefinitionEntityKind } from "../lib/aidt-definition-chat";
+import { readAidtDefinition, readAidtDefinitionEntities, readAidtDefinitionSelection } from "../lib/aidt-definition";
+import { readAidtStage, saveAidtStage, readAidtStageRevision, type AidtSharedStage } from "../lib/live-aidt-stages";
 import { AidtProblemDirectory } from "./aidt-problem-directory";
 import { listAidtProblems, readAidtProblemEntityDraft, updateAidtProblemEntity } from "../lib/aidt-problem-entities";
 import { AidtStageOutput } from "@/features/aidt/components/aidt-stage-output";
@@ -55,7 +62,7 @@ import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuIte
 import { AIDT_STEPS, aidtHref, aidtStep } from "@/features/aidt/lib/project-aidt";
 import { listProjectResources, type ProjectResourceKind } from "@/lib/live-project-resources";
 import { AidtEvidenceGuide } from "@/features/aidt/components/aidt-learning-guide";
-import { WorkshopArtifacts, WorkshopReview, WorkshopShareStep, WorkshopStageResult } from "./aidt-workshop-review";
+import { WorkshopReview, WorkshopShareStep } from "./aidt-workshop-review";
 import workshopStyles from "./aidt-workshop.module.css";
 import { AidtDashboard } from "@/features/aidt/components/project-aidt-dashboard";
 import { ProjectConversations } from "@/components/project/project-conversations";
@@ -65,7 +72,7 @@ import type { ProjectResearchSub } from "@/components/project/project-links";
 
 import { AidtArtifactShelf } from "./aidt-artifact-shelf";
 import { AidtStageHistory } from "./aidt-stage-history";
-import { resetAidtTestRound } from "../lib/aidt-test-groups";
+import { readAidtTestGroups, resetAidtTestRound } from "../lib/aidt-test-groups";
 import { AidtNextRound } from "./aidt-next-round";
 import { AidtRoundNavigation } from "./aidt-round-navigation";
 import { ArrowLeft } from "lucide-react";
@@ -144,7 +151,7 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
   const identity = useOptionalSession()?.session;
   const authenticated = hasAidtIdentity(identity);
   const search = useSearchParams();
-  const reportEntityId = activeEntityId === "group-report" ? undefined : search.get("step") === "6" && search.get("summary") === "1" ? search.get("entity") ?? undefined : undefined;
+  const reportEntityId = search.get("step") === "6" && search.get("summary") === "1" ? activeEntityId ?? search.get("entity") ?? undefined : undefined;
   const reportDraftKey = reportEntityId && reportEntityId !== "group-report" ? `entity:${reportEntityId}` : "legacy";
   const uiScope = aidtDraftScope(identity, projectId);
   const latestUiScope = React.useRef(uiScope); latestUiScope.current = uiScope;
@@ -210,7 +217,7 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
   const allowed = step ? STEP_TOOLS[step.id] ?? ["chat"] : [];
   const rawTool = search.get("tool") as Tool | null;
   const isEntityReport = Boolean(activeEntityId && step?.id === 6 && search.get("summary") === "1");
-  const requested = !rawTool || !activeEntityId || rawTool === "chat" || rawTool === "outcome"
+  const requested = isEntityReport && rawTool === "outcome" ? "report" : !rawTool || !activeEntityId || rawTool === "chat" || rawTool === "outcome"
     || (step?.id === 5 && rawTool === "design" && resource === activeEntityId)
     || (isEntityReport && rawTool === "report") ? rawTool : "chat";
   const explicitResourceView = Boolean(resource && (requested === "design" || requested === "transcript"));
@@ -234,6 +241,7 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
     const [pathname, query] = base.split("?");
     const params = new URLSearchParams(query);
     params.set("entity", activeEntityId);
+    if (search.get("history") === "1") params.set("history", "1");
     for (const key of ["entityRevision", "hmwRevision", "ideaRevision", "prototypeEntity", "prototypeRevision", "sourceId", "timestamp", "problemEntity", "problemRevision"]) {
       const value = search.get(key);
       if (value) params.set(key, value);
@@ -252,7 +260,7 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
   }, [uiScope, uiGeneration, threadResolutionScope]);
   const checkpointThread = canWrite ? resolvedThread?.scope === threadResolutionScope ? resolvedThread.id : null : thread;
   const checkpointScope: AidtPersonalStageScope | null = authenticated && identity?.currentOrgId && identity.userId && identity.sessionToken ? { orgId: identity.currentOrgId, userId: identity.userId, projectId, sessionToken: identity.sessionToken } : null;
-  const shared = useAidtSharedStages({ enabled: isAidtModuleEnabled(), inheritPreviousStage: search.get("history") !== "1", scope: checkpointScope, lifecycleKey: uiLifecycleKey, stageId: step?.id ?? null, activeIdeaEntityId: step?.id === 4 ? activeEntityId : undefined, drafts: currentUi.drafts, canWrite, reportEntityId, reportText: currentUi.reports[reportDraftKey]?.text ?? null, onHydrateReport: (markdown) => {
+  const shared = useAidtSharedStages({ enabled: isAidtModuleEnabled(), inheritPreviousStage: Boolean(activeEntityId) || search.get("history") !== "1", scope: checkpointScope, lifecycleKey: uiLifecycleKey, stageId: step?.id ?? null, activeIdeaEntityId: step?.id === 4 ? activeEntityId : undefined, drafts: currentUi.drafts, canWrite, reportEntityId, reportText: currentUi.reports[reportDraftKey]?.text ?? null, onHydrateReport: (markdown) => {
     setUi(old => {
       if (latestUiScope.current !== uiScope || uiLifecycle.current.generation !== uiGeneration) return old;
       const base = old.scope === uiScope ? old : freshUi();
@@ -271,8 +279,6 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
   const savedProblem = savedProblemStage?.content.draft ?? emptyAidtUiDrafts()[1]!;
   const problemDraft = activeEntityId ? readAidtProblemEntityDraft(savedProblem, activeEntityId) : savedProblem;
   const interviewReadback = useAidtInterviewReconcile(projectId, activeInterview?.id, canWrite ? identity?.sessionToken ?? undefined : undefined, shared.matchesServer && shared.read?.phase === "ready" && shared.write.phase !== "saving", () => shared.refreshCurrentStage({ fallbackToReload: false }));
-  const [testProposal, setTestProposal] = React.useState<{ scope: string; proposal: AidtTestProposal | null }>();
-  const [reportProposal, setReportProposal] = React.useState<{ scope: string; markdown: string }>();
   const reportHistoryScope = checkpointScope ? { ...checkpointScope, lifecycleKey: uiLifecycleKey } : undefined;
   const reportText = currentUi.reports[reportDraftKey]?.text ?? null;
   const [pendingEntitySave, setPendingEntitySave] = React.useState<string | null>(null);
@@ -346,7 +352,10 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
   const isWorkshopReport = search.get("summary") === "1";
   const prerequisiteCount = isWorkshopReport ? 6 : (step?.id ?? 1) - 1;
   const [guideRefreshKey, refreshGuideProgress] = React.useReducer((value: number) => value + 1, 0);
-  const workflow = useAidtWorkshopProgress(projectId, checkpointScope?.sessionToken, uiLifecycleKey, shared.stages, stagesReady, prerequisiteCount, guideRefreshKey);
+  const reportScope = JSON.stringify([uiLifecycleKey, checkpointScope?.sessionToken, reportEntityId]);
+  const reportGuideWrite = React.useRef<{ scope: string; before: number; after: number } | null>(null);
+  const workflow = useAidtWorkshopProgress(projectId, checkpointScope?.sessionToken, uiLifecycleKey, shared.stages, stagesReady, prerequisiteCount, guideRefreshKey,
+    isWorkshopReport && reportGuideWrite.current?.scope === reportScope ? reportGuideWrite.current : null);
   const legacyCompletion = useAidtConfirmedStages(shared.stages, stagesReady && workflow.phase === "legacy" ? uiLifecycleKey : null);
   const completedStages = workflow.current?.completed ?? legacyCompletion;
   function toChat(text: string, closePanel = true): ComposerOfferResult {
@@ -356,6 +365,30 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
     if (result === "accepted" && closePanel && tool !== "chat") setWorkspaceToolsOpen(false);
     return result;
   }
+  const guideStageId = reportMode ? 7 : step?.id;
+  const guideEntityId = activeEntityId ?? (reportMode ? "group-report" : undefined);
+  const stageHead = step && shared.stages[step.id];
+  const interviewHead = shared.stages[2];
+  const confirmationKey = JSON.stringify([uiLifecycleKey, guideStageId, guideEntityId, stageHead?.revision, interviewHead?.revision]);
+  const [confirmedKey, setConfirmedKey] = React.useState("");
+  React.useEffect(() => {
+    let current = true;
+    if (stageHead && guideEntityId && guideStageId) {
+      void hasAidtGuideArtifact(stageHead, guideStageId, guideEntityId, interviewHead).then(confirmed => {
+        if (current) setConfirmedKey(confirmed ? confirmationKey : "");
+      }).catch(() => { if (current) setConfirmedKey(""); });
+    }
+    return () => { current = false; };
+  }, [confirmationKey, stageHead, guideStageId, guideEntityId, interviewHead]);
+  const artifactConfirmed = Boolean(stageHead && guideEntityId && confirmedKey === confirmationKey);
+  const refreshStage = React.useRef(shared.refreshCurrentStage);
+  refreshStage.current = shared.refreshCurrentStage;
+  React.useEffect(() => {
+    if (!guideEntityId) return;
+    const onFocus = () => { void refreshStage.current(); refreshGuideProgress(); };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [guideEntityId]);
   const workshopReportHref = aidtReportChatHref(projectId, { tool: "report" });
   const progressError = shared.read?.phase === "error" || workflow.phase === "error";
   const progressErrorText = shared.read?.error ?? (workflow.phase === "error" ? "无法核对工作坊进度，请重新读取成果。" : undefined);
@@ -367,7 +400,9 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
     reportConfirmed={workflow.current?.reportConfirmed} reportUnlocked={workflow.current?.reportUnlocked} reportHref={workshopReportHref}
     shared={{ phase: progressError ? "error" : shared.read?.phase ?? (shared.available ? "loading" : "error"), stages: shared.stages,
       error: progressErrorText ?? (shared.available ? undefined : "登录后可读取本组已保存成果。"), reload: shared.reload }} /></div>;
-  if (shared.available && prerequisiteCount > 0 && workflow.phase !== "legacy" && search.get("history") !== "1") {
+  const reportEditorEntry = step.id === 6 && tool === "report" && !isWorkshopReport && !activeEntityId;
+  const savedLegacyReport = reportEditorEntry && Boolean(shared.stages[6]?.content.summaryReport);
+  if (shared.available && prerequisiteCount > 0 && workflow.phase !== "legacy" && search.get("history") !== "1" && !savedLegacyReport) {
     const allowed = workflow.route && (isWorkshopReport ? workflow.route.reportUnlocked : workflow.route.unlocked.has(step.id));
     const missing = workflow.route && AIDT_STEPS.find(({ id }) => id <= prerequisiteCount && !workflow.route?.completed.has(id));
     if (!allowed) return <section className="mx-auto w-full max-w-4xl space-y-3 p-6" data-testid="aidt-stage-access">
@@ -444,7 +479,17 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
   </p>;
   const activeProblem = problemStep && activeEntityId && currentStage
     ? listAidtProblems(currentStage.content.draft).find(item => item.id === activeEntityId && !item.archived) : undefined;
-  const entityHeading = activeInterview ? aidtInterviewTitle(activeInterview.code, activeInterview.displayName) : activeProblem?.title ?? projectName;
+  const activeTest = step.id === 6 && !reportMode && activeEntityId && currentStage
+    ? readAidtTestGroups(currentStage.content.draft.fields).find(group => group.id === activeEntityId && !group.archived) : undefined;
+  const definitionKind = step.id === 3 && currentStage && activeEntityId ? aidtDefinitionEntityKind(currentStage.content.draft, activeEntityId) : null;
+  const expectedOutput = definitionKind === "surprise" ? "意外发现卡" : definitionKind === "persona" ? "用户画像" : definitionKind === "hmw" ? "HMW 问题卡"
+    : activeInterview && isAidtObservation(activeInterview) ? "观察发现卡" : undefined;
+  const entityTitle = activeInterview ? aidtInterviewTitle(activeInterview.code, activeInterview.displayName) : activeProblem?.title
+    ?? (activeBrainstorm ? aidtBrainstormTitle(activeBrainstorm) : undefined)
+    ?? (step.id === 3 && currentStage ? readAidtDefinitionEntities(currentStage.content.draft.fields).find(row => row.id === activeEntityId)?.title : undefined)
+    ?? (step.id === 4 ? currentStage?.content.draft.ideas.find(row => row.id === activeEntityId)?.title : undefined)
+    ?? entityPrototypeDraft?.fields.prototypeCardTitle ?? activeTest?.name ?? (reportMode ? "小组研究报告" : undefined);
+  const entityHeading = entityTitle ?? projectName;
   const hmwStage = hmwRevision === null || String(latestHmwStage?.revision) === hmwRevision
     ? latestHmwStage : historicalHmw?.scope === hmwScope ? historicalHmw.stage : undefined;
   const selectedHmw = hmwStage && readAidtDefinitionSelection(hmwStage.content.draft.fields);
@@ -454,8 +499,6 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
     matchesServer: shared.matchesServer && Boolean(completedStages?.has(4)),
     nextHref: aidtHref(projectId, 5) + (shared.stages[4] ? "&ideaRevision=" + shared.stages[4].revision : ""),
   };
-  // The workshop's shared report editor has no per-report entity in the URL.
-  const reportEditorEntry = step.id === 6 && tool === "report" && !activeEntityId;
   const stageFinished = Boolean(completedStages?.has(step.id));
   const prototypeHandoff = step.id === 5 && currentStage ? readAidtConfirmedPrototypeHandoff(currentStage.content.draft) : null;
   const nextStageHref = !stageFinished || !currentStage || reportMode ? null
@@ -480,7 +523,7 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
   const savedPrototypeInput = savedPrototypeEntity ? readAidtPrototypeInputSelection(savedPrototypeEntity) : null;
   const prototypeIntakeAvailable = !search.has("textRevision") && tool !== "design" && savedPrototypeEntity?.fields.prototypeArchived !== "true"
     && Boolean(savedPrototypeInput?.brainstormId && savedPrototypeInput.revision === prototypeWorkflow.ideas?.revision);
-  const showStageInput = canWrite && search.get("history") !== "1" && (step.id !== 5 || prototypeIntakeAvailable);
+  const showStageInput = canWrite && (activeEntityId || search.get("history") !== "1") && (step.id !== 5 || prototypeIntakeAvailable);
   const roundNavigation = <AidtRoundNavigation projectId={projectId} stageNumber={step.id} draft={currentUi.drafts[step.id]!}
     savedRound={shared.stages[6]} matchesServer={shared.matchesServer} returnRevision={returnRevision} returnEntity={search.get("returnEntity")}
     sessionToken={checkpointScope?.sessionToken ?? null} testEntityId={step.id === 6 ? activeEntityId ?? undefined : undefined} />;
@@ -492,13 +535,6 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
     };
     const hasSummary = step.id === 6 && search.get("summary") === "1";
     const savedDraft = currentStage?.content.draft;
-    const directoryDraft = savedDraft ?? draft;
-    const activeInterviews = step.id === 2 ? readAidtInterviews(directoryDraft.fields)
-      .filter(item => !isAidtInterviewArchived(directoryDraft.fields, item.id)) : [];
-    const pendingInterviews = activeInterviews.flatMap(item => {
-      const missing = aidtInterviewFindingMissing(directoryDraft, item, projectId);
-      return missing.length || !isAidtInterviewConfirmed(directoryDraft.fields, item.id) ? [{ item, missing }] : [];
-    });
     const openCreated = (id: string) => router.push(entityHref(id));
     const createAndOpen = async (id: string, change: (old: AidtUiStageDraft) => AidtUiStageDraft) => {
       if (!await shared.saveDraft(change)) return false;
@@ -509,15 +545,14 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
       <header className={workshopStyles["stage-header"]}>
         <Link href={aidtHref(projectId)} className="inline-flex items-center gap-2 rounded-control px-2 py-1 text-13 text-muted-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"><ArrowLeft aria-hidden size={16} />返回工作坊总览</Link>
         <h1 className="border-l border-border pl-3 text-16 font-semibold">{hasSummary ? "第 07 步 · 生成项目报告" : `第 ${String(step.id).padStart(2, "0")} 步 · ${step.title}`}</h1>
+        {!hasSummary && advance}
         <WorkshopShareStep key={directoryHref} href={directoryHref} />
       </header>
-      <div className={workshopStyles["stage-columns"]}>
       <div className={workshopStyles["stage-work"]}><div className={`${workshopStyles["stage-work-inner"]} space-y-5`}>
-        <p className="text-14 leading-relaxed">{hasSummary ? "汇总已确认成果，按六章编辑并导出 PDF。" : step.summary}</p>
+        {returnRevision && step.id < 6 && shared.read?.phase === "ready" && roundNavigation}
         {shared.read?.phase === "error"
           ? <div role="alert" className="space-y-2"><p>小组产物读取失败。</p><Button variant="outline" onClick={shared.reload}>重试</Button></div>
           : shared.read?.phase !== "ready" && <p role="status">正在读取小组产物…</p>}
-        {!hasSummary && (step.id < 6 || shared.read?.phase === "ready") && roundNavigation}
         {shared.read?.phase === "ready" && (hasSummary
           ? <AidtReportDirectory stage={shared.stages[6]} href={entityHref} />
           : <AidtEntityCardDirectory key={shared.writeKey} draft={savedDraft ?? draft}>
@@ -552,34 +587,7 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
         {!canWrite ? null : (shared.write.phase === "error" || shared.write.phase === "conflict" || shared.needsBaseReview) && (
           <AidtSharedStagePanel stageNumber={step.id} controller={shared} readOnly={false} showSave={false} onSourceChange={requestEntitySave} />
         )}
-        {!hasSummary && (advance ?? <details className="text-12 text-muted-foreground">
-          <summary className="cursor-pointer font-medium">查看进入下一步还需要什么</summary>
-          {pendingInterviews.length ? <ul className="mt-2 space-y-2">
-            {pendingInterviews.map(({ item, missing }) => <li key={item.id}>
-              <Link className="text-primary underline" href={entityHref(item.id)}>{aidtInterviewTitle(item.code, item.displayName)}</Link>
-              <p>{missing[0] ?? "打开卡片，确认并保存发现卡。"}</p>
-            </li>)}
-          </ul> : activeInterviews.length ? <p className="mt-2">发现卡已核对。等待小组最新成果保存。</p> :
-            <p className="mt-2">{[
-              "", "打开问题卡，核对原始命题、来源和改写命题，然后确认保存。",
-              "新建访谈或观察，核对计划、原始材料与发现卡。",
-              "确认意外发现或暂无、画像和 HMW，再选择本轮 HMW。",
-              "按发散场次的方法完成筛选，确认入选点子、分类和图文描述单。",
-              "核对验证问题、文字设计和实际产出的原型版本，然后确认原型。",
-              "关联测试证据，确认认识变化与下一步行动。",
-            ][step.id]}</p>}
-        </details>)}
       </div></div>
-      <WorkshopArtifacts>
-        {shared.read?.phase === "error" || progressError ? <p role="status">暂时无法核对本步产物。</p>
-          : !stagesReady || !completedStages ? <p role="status">正在核对本步产物…</p>
-          : hasSummary ? currentStage?.content.summaryReport
-            ? <article className="space-y-3"><h3 className="text-16 font-semibold">小组研究报告</h3><p className="whitespace-pre-wrap break-words text-14">{currentStage.content.summaryReport.markdown}</p></article>
-            : <p className="text-14 text-muted-foreground">还没有已保存的报告。</p>
-          : currentStage && completedStages.has(step.id) ? <WorkshopStageResult stage={currentStage} />
-          : <p className="py-3 text-14 text-muted-foreground">还没有已确认的产物。打开本步卡片，核对并确认后即可在这里查看。</p>}
-      </WorkshopArtifacts>
-      </div>
     </section>;
   }
   const sharedProblem = shared.available && (shared.read?.phase === "error" || shared.write.phase === "error" || shared.write.phase === "conflict");
@@ -590,14 +598,58 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
     setInterviewEditScope(interviewScope);
     updateStage(2, old => isAidtInterviewArchived(old.fields, activeInterview.id) ? old : mutate(old));
   };
+  async function generateGuideArtifact(state: AidtGuideState, signal?: AbortSignal) {
+    if (!checkpointScope || !canWrite || !step || !guideEntityId || !guideStageId || state.phase !== "ready" || state.stageId !== guideStageId)
+      throw new Error("请先补齐本卡的信息。");
+    const token = checkpointScope.sessionToken;
+    const { stage } = await readAidtStage(projectId, step.id, token, signal);
+    signal?.throwIfAborted();
+    if (!stage || stage.revision !== state.artifactRevision) {
+      await shared.refreshCurrentStage();
+      throw new Error("小组内容已更新，请核对最新对话后确认。");
+    }
+    try {
+      if (guideStageId === 6 || guideStageId === 7) {
+        await saveGuideTestOrReport(stage, shared.stages, guideStageId, guideEntityId, state, token, signal);
+      } else {
+        const draft = await confirmAidtGuideArtifact(stage, guideEntityId, state, token, interviewHead, signal);
+        signal?.throwIfAborted();
+        await saveAidtStage({ projectId, stageId: step.id, expectedRevision: stage.revision, operationId: crypto.randomUUID(),
+          content: { schemaVersion: 1, draft: StageDraft.parse(draft) }, sourceStageRevisions: stage.sourceStageRevisions }, token, signal);
+      }
+      await shared.refreshCurrentStage({ fallbackToReload: false, afterGuideWrite: guideStageId === 5 });
+      signal?.throwIfAborted();
+      refreshGuideProgress();
+      setWorkspaceToolsOpen(true);
+    } catch (error) {
+      if (error instanceof ApiError) {
+        await shared.refreshCurrentStage();
+        throw new Error(error.reasonCode === "AIDT_STAGE_PREREQUISITE" ? "请在步骤工具中核对所需的来源、授权和本轮材料，再确认产物。"
+          : error.status === 409 ? "小组内容已更新，请核对最新版本后重试。" : "本次确认未能核实，请重新读取本步材料。");
+      }
+      throw error;
+    }
+  }
+  const guide = guideEntityId && checkpointScope && guideStageId && search.get("history") !== "1"
+    && (guideStageId !== 5 || prototypeIntakeAvailable) ?
+    <AidtFieldGuide projectId={projectId} stageId={guideStageId} entityId={guideEntityId} entityTitle={entityTitle} expectedOutput={expectedOutput}
+      sessionToken={checkpointScope.sessionToken} readOnly={!canWrite} artifactRevision={currentStage?.revision}
+      artifactConfirmed={artifactConfirmed} onGenerate={generateGuideArtifact}
+      onArtifactChanged={write => {
+        if (guideStageId === 7 && write && write.after === write.before + 1) {
+          const previous = reportGuideWrite.current;
+          reportGuideWrite.current = { scope: reportScope, before: previous?.scope === reportScope && previous.after === write.before ? previous.before : write.before, after: write.after };
+        }
+        if (write || guideStageId !== 5) void shared.refreshCurrentStage({ afterGuideWrite: guideStageId === 5 });
+      }} onProgressChanged={refreshGuideProgress} /> : undefined;
   const toolContent = <div className="space-y-4 p-4" data-testid="aidt-tool-panel">
     {tool === "outcome" && !problemStep && !activeEntityId && <AidtSharedStagePanel key={shared.writeKey} stageNumber={step.id} controller={shared} readOnly={!canWrite} />}
     {tool === "outcome" && step.id === 5 && activeEntityId && sharedProblem && <AidtSharedStagePanel key={shared.writeKey} stageNumber={5} controller={shared} readOnly={!canWrite} showSave={false}
       entityPreview={savedPrototypeEntity ? aidtUiStageSummary(5, savedPrototypeEntity) : ""} />}
         {(tool === "sources" || tool === "transcript" || tool === "record") && <AidtEvidenceGuide />}
-        {tool === "outcome" && step.id === 6 && activeEntityId ? <AidtTestGroupOutput savedStage={shared.stages[6]} projectId={projectId} draft={currentUi.drafts[6]!} savedDraft={shared.stages[6]?.content.draft} savedRevision={shared.stages[6]?.revision} readOnly={!canWrite} saveDraft={shared.saveDraft} activeEntityId={activeEntityId} readPrototypeEntity={readAidtPrototypeEntityDraft} proposal={testProposal?.scope === threadResolutionScope ? testProposal.proposal : null} /> : tool === "outcome" && step.id === 3 && activeEntityId ? <AidtDefinitionOutput {...definitionProps} savedStage={shared.stages[3]} entityId={activeEntityId} /> : tool === "outcome" && activeBrainstorm && currentStage ? <AidtBrainstormOutput savedStage={shared.stages[4]} projectId={projectId} session={activeBrainstorm} draft={currentStage.content.draft} /> : tool === "outcome" && step.id === 4 && activeEntityId ? <AidtIdeaOutput savedStage={shared.stages[4]} projectId={projectId} entityId={activeEntityId} draft={currentUi.drafts[4]!} savedDraft={shared.stages[4]?.content.draft} savedRevision={shared.stages[4]?.revision} /> : tool === "outcome" ? <>
-          {prototypeEntityId ? <AidtPrototypeEntityOutput key={prototypeEntityId} projectId={projectId} designId={prototypeEntityId} ideaRevision={ideaRevision} returnContext={returnRevision && search.get("returnEntity") ? { revision: returnRevision, entityId: search.get("returnEntity")! } : undefined} stageDraft={prototypeDraft} update={mutate => updateStage(5, mutate)} workflow={prototypeWorkflow} presentationOnly={Boolean(activeEntityId)} readOnly={!canWrite} /> : <>
-          {problemStep ? <AidtProblemWorkspace projectId={projectId} draft={problemDraft} revision={savedProblemStage?.revision} confirmed={Boolean(problemDraft.fields.roundCompletion && problemDraft.fields.problemReflectionConfirmed === "true")} /> : <AidtStageOutput savedStage={shared.stages[step.id]} key={`${uiScope}:${step.id}:${activeEntityId ?? ""}`} entityId={step.id === 2 ? activeEntityId : undefined} ideaEntityId={step.id === 4 ? activeEntityId : undefined} ideaHandoff={step.id === 4 ? ideaHandoff : undefined} activeTestEntityId={step.id === 6 ? activeEntityId : undefined} readTestPrototypeEntity={readAidtPrototypeEntityDraft} projectId={projectId} thread={checkpointThread} step={step} draft={currentUi.drafts[step.id]!} availableCards={shared.stages[2]?.content.draft.discoveryCards ?? []} availableCardsRevision={shared.stages[2]?.revision} discoveryCardFields={shared.stages[2]?.content.draft.fields} activeDefinitionEntityId={step.id === 3 ? activeEntityId : null} previousPrototype={shared.stages[5]?.content.draft} previousPrototypeRevision={shared.stages[5]?.revision} update={(mutate) => updateStage(step.id, mutate)} readOnly={!canWrite} toolHref={(key) => href(key as Tool)} toChat={toChat} />}
+        {tool === "outcome" && step.id === 6 && activeEntityId ? <AidtTestGroupOutput savedStage={shared.stages[6]} projectId={projectId} draft={currentStage?.content.draft ?? currentUi.drafts[6]!} savedDraft={shared.stages[6]?.content.draft} savedRevision={shared.stages[6]?.revision} readOnly historical activeEntityId={activeEntityId} readPrototypeEntity={readAidtPrototypeEntityDraft} /> : tool === "outcome" && step.id === 3 && activeEntityId ? <AidtDefinitionOutput {...definitionProps} readOnly draft={currentStage?.content.draft ?? definitionProps.draft} savedStage={shared.stages[3]} entityId={activeEntityId} /> : tool === "outcome" && activeBrainstorm && currentStage ? <AidtBrainstormOutput savedStage={shared.stages[4]} projectId={projectId} session={activeBrainstorm} draft={currentStage.content.draft} /> : tool === "outcome" && step.id === 4 && activeEntityId ? <AidtIdeaOutput savedStage={shared.stages[4]} projectId={projectId} entityId={activeEntityId} draft={currentStage?.content.draft ?? currentUi.drafts[4]!} savedDraft={shared.stages[4]?.content.draft} savedRevision={shared.stages[4]?.revision} /> : tool === "outcome" ? <>
+          {prototypeEntityId ? <AidtPrototypeEntityOutput key={prototypeEntityId} projectId={projectId} designId={prototypeEntityId} ideaRevision={ideaRevision} returnContext={returnRevision && search.get("returnEntity") ? { revision: returnRevision, entityId: search.get("returnEntity")! } : undefined} stageDraft={activeEntityId && currentStage ? currentStage.content.draft : prototypeDraft} update={mutate => updateStage(5, mutate)} workflow={activeEntityId ? { ...prototypeWorkflow, matchesServer: true } : prototypeWorkflow} presentationOnly={Boolean(activeEntityId)} readOnly={!canWrite} /> : <>
+          {problemStep ? <AidtProblemWorkspace projectId={projectId} draft={problemDraft} revision={savedProblemStage?.revision} confirmed={Boolean(problemDraft.fields.roundCompletion && problemDraft.fields.problemReflectionConfirmed === "true")} /> : <AidtStageOutput savedStage={shared.stages[step.id]} key={`${uiScope}:${step.id}:${activeEntityId ?? ""}`} entityId={step.id === 2 ? activeEntityId : undefined} ideaEntityId={step.id === 4 ? activeEntityId : undefined} ideaHandoff={step.id === 4 ? ideaHandoff : undefined} activeTestEntityId={step.id === 6 ? activeEntityId : undefined} readTestPrototypeEntity={readAidtPrototypeEntityDraft} projectId={projectId} thread={checkpointThread} step={step} draft={activeEntityId && currentStage ? currentStage.content.draft : currentUi.drafts[step.id]!} availableCards={shared.stages[2]?.content.draft.discoveryCards ?? []} availableCardsRevision={shared.stages[2]?.revision} discoveryCardFields={shared.stages[2]?.content.draft.fields} activeDefinitionEntityId={step.id === 3 ? activeEntityId : null} previousPrototype={shared.stages[5]?.content.draft} previousPrototypeRevision={shared.stages[5]?.revision} update={(mutate) => updateStage(step.id, mutate)} readOnly={!canWrite} toolHref={(key) => href(key as Tool)} toChat={toChat} />}
           {(!activeEntityId && !problemStep) && <AidtRoundCompletion key={shared.writeKey} projectId={projectId} step={step} draft={currentUi.drafts[step.id]!} controller={shared} readOnly={!canWrite} onConfirm={record => updateStage(step.id, old => ({ ...old, fields: { ...old.fields, roundCompletion: record } }))} nextHref={activeEntityId ? nextStageHref : nextStep ? aidtHref(projectId, nextStep.id) : reportHref} />}
           </>}
           {(!activeEntityId || Boolean(returnRevision)) && roundNavigation}
@@ -610,7 +662,7 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
           reportNote="原生报告当前整理本页最新草稿；这里的对照记录未自动写入共享报告。" />}
 </>
         : tool === "context" ? <><AidtStageBridge key={`${uiScope}:${step.id}`} projectId={projectId} stageNumber={step.id} drafts={currentUi.drafts} discoveryCardsRevision={shared.stages[2] && aidtSharedDraftSignature(currentUi.drafts[2]!) === aidtSharedDraftSignature(shared.stages[2].content.draft) ? shared.stages[2].revision : undefined} toChat={toChat} readOnly={!canWrite} /><AidtMaterials key={uiScope} projectId={projectId} stageNumber={step.id} thread={thread} returnRevision={returnRevision} /></>
-        : tool === "report" && isEntityReport ? <AidtReportOutput onChange={changeReport} readOnly={!canWrite} text={reportText} proposalText={reportProposal?.scope === threadResolutionScope ? reportProposal.markdown : undefined} shared={shared.report} historyScope={reportHistoryScope} reportEntityId={reportEntityId} />
+        : tool === "report" && isEntityReport ? <AidtReportOutput shared={shared.report} historyScope={reportHistoryScope} reportEntityId={reportEntityId} />
         : tool === "report" ? <AidtReportPreview reviewView={reportReview} initialPreview={reportMode} key={reportDraftKey + uiScope} reportEntityId={reportEntityId} drafts={currentUi.drafts} discoveryCardsRevision={shared.stages[2] && aidtSharedDraftSignature(currentUi.drafts[2]!) === aidtSharedDraftSignature(shared.stages[2].content.draft) ? shared.stages[2].revision : undefined} text={currentUi.reports[reportDraftKey]?.text ?? null} sourceRevision={currentUi.reports[reportDraftKey]?.sourceRevision ?? currentUi.revision} revision={currentUi.revision} onChange={(text) => changeReport(text)} regenerate={() => changeReport()} readOnly={!canWrite} toChat={toChat} shared={shared.report} onOpenSummary={() => router.push(aidtReportChatHref(projectId, { threadId: summaryThread, stageThread: thread, entityId: reportEntityId, returnRevision }))} summaryThread={reportMode ? summaryThread : null} historyScope={checkpointScope ? { ...checkpointScope, lifecycleKey: uiLifecycleKey } : undefined} />
         : tool === "sources" ? <ProjectEvidenceSection key={uiScope} projectId={projectId} />
         : tool === "record" ? canWrite ? <div data-testid="aidt-native-recording"><p className="px-4 text-12 text-muted-foreground">个人录音笔记只用于自己的思考。不得借此绕过项目访谈的参与者同意校验；项目访谈同意采集入口尚未集成。</p><Transcription key={uiScope} uiState="default" projectId={projectId} /></div> : null
@@ -626,7 +678,8 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
       {!activeEntityId && <Button asChild size="sm" variant={tool === "context" ? "secondary" : "ghost"}><Link href={href("context")}>资料</Link></Button>}
       {!activeEntityId && <DropdownMenu open={toolsScope === `${uiLifecycleKey}:${step.id}`} onOpenChange={open => setToolsScope(open ? `${uiLifecycleKey}:${step.id}` : null)}><DropdownMenuTrigger asChild><Button size="sm" variant="ghost" data-testid="aidt-tools">更多工具</Button></DropdownMenuTrigger><DropdownMenuContent align="end">{allowed.filter(key => !["chat", "outcome", "context"].includes(key) && (canWrite || key !== "record")).map(key => <DropdownMenuItem asChild key={key}><Link href={key === "report" ? aidtReportChatHref(projectId, {tool:"report",stageThread:thread,threadId:summaryThread,entityId:reportEntityId,returnRevision}) : href(key)}>{TOOLS[key]}</Link></DropdownMenuItem>)}</DropdownMenuContent></DropdownMenu>}
     </nav>}
-    {tool !== "chat" && toolContent}
+    {tool !== "chat" && (activeEntityId && (tool === "outcome" || tool === "report") && !artifactConfirmed
+      ? <p className="p-4 text-13 text-muted-foreground" role="status">确认后，产物会显示在这里。</p> : <>{toolContent}{guide && artifactConfirmed && nextStageHref && <div className="px-4 pb-4"><Button asChild variant="primary" size="sm"><Link href={nextStageHref} data-testid="aidt-stage-next">{step.id === 6 ? "进入小组报告" : `继续第${step.id + 1}步`}</Link></Button></div>}</>)}
     {tool === "context" && <div className="space-y-4 border-t border-border-subtle p-4">
       <details className="text-12"><summary className="cursor-pointer text-muted-foreground">已保存成果与引用</summary><div ref={setReferencePanel} className="empty:hidden" /><AidtArtifactShelf key={uiLifecycleKey} stages={shared.stages} stageId={step.id} projectId={projectId} sessionToken={checkpointScope?.sessionToken ?? null} phase={shared.read?.phase ?? (shared.available ? "loading" : "error")} retry={shared.available ? shared.reload : undefined} onReference={canWrite && !reportMode ? version => toChat(`我想参考第 ${version.stageId} 步已保存成果 V${version.revision}。以下是小组记录，请协助核对：\n${aidtUiStageSummary(version.stageId, version.content.draft)}`) : undefined} /></details>
       <details className="text-12"><summary className="cursor-pointer text-muted-foreground">个人保存记录</summary><AidtPersonalCheckpointPanel key={personal.key} stageNumber={step.id} controller={personal} readOnly={!canWrite} onShare={sharePersonalCheckpoint} sharedCheckpointKey={savedContextRefs[0] ? JSON.stringify([savedContextRefs[0].artifactId, savedContextRefs[0].expectedImmutableRevision]) : undefined} /></details>
@@ -650,7 +703,7 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <header className={canWrite ? "sr-only" : "flex shrink-0 flex-wrap items-center justify-between gap-2 px-3 py-2"} data-testid="aidt-workspace-toolbar"><h1 className="text-16 font-semibold">{reportMode || tool === "report" ? "小组报告" : activeProblem?.title ?? step.title}</h1>{!canWrite && <><Button asChild size="sm" variant="ghost"><Link href={href("outcome")}>查看成果</Link></Button><p role="status" className="w-full text-12 text-muted-foreground" data-testid="aidt-readonly">当前项目只读，可查看已关联资料。</p></>}</header>
         {tool !== "outcome" && tool !== "report" && sharedProblem && <div role="alert" className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-4 py-2 text-12" data-testid="aidt-shared-chat-alert"><span>{shared.read?.phase === "error" ? "本步成果读取失败。" : shared.write.phase === "conflict" ? "本步成果有版本冲突，本页修改仍保留。" : "本步成果保存尚未确认，本页修改仍保留。"}</span><Link className="text-primary underline" href={href("outcome")}>进入成果核对</Link>{shared.read?.phase === "error" && <Button size="sm" variant="outline" onClick={shared.reload}>重试读取</Button>}</div>}
-        {activeEntityId && !reportMode && tool !== "outcome" && ((step.id < 6 && returnRevision) ||
+        {activeEntityId && !reportMode && ((step.id < 6 && returnRevision && tool !== "outcome") ||
           (step.id === 6 && currentUi.drafts[6]!.fields.reflectionTestEntityId === activeEntityId)) &&
           <div className="max-h-[35vh] shrink-0 overflow-y-auto px-4 py-2">{roundNavigation}</div>}
         {activeInterview && interviewReadback.failed && <p role="alert" className="px-4 text-12">访谈产物暂未同步。<Button size="xs" variant="ghost" onClick={interviewReadback.retry}>重试同步</Button></p>}
@@ -672,8 +725,7 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
                   <AidtOpenOnNewTurn key={threadResolutionScope} messages={messages} loading={loading} open={() => setWorkspaceToolsOpen(true)} />
                   <AidtReportConversation key={activeEntityId} messages={messages} loading={loading} running={running}
                     projectId={projectId} entityId={activeEntityId} threadId={checkpointThread} text={reportText} onChange={changeReport}
-                    shared={shared.report} historyScope={reportHistoryScope} readOnly={!canWrite} onDraftReady={markdown => {
-                      setReportProposal({ scope: threadResolutionScope, markdown });
+                    shared={shared.report} historyScope={reportHistoryScope} readOnly={!canWrite} onDraftReady={() => {
                       setWorkspaceToolsOpen(true);
                     }} />
                 </>,
@@ -699,13 +751,15 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
                 target: null,
                 render: (messages, loading, running) => <>
                   <AidtOpenOnNewTurn key={threadResolutionScope} messages={messages} loading={loading} open={() => setWorkspaceToolsOpen(true)} />
+                  {activeTest && currentStage && <AidtTestMaterialsPanel projectId={projectId} group={activeTest} savedDraft={currentStage.content.draft}
+                    goal={readAidtGuideMaterials(currentStage, 6, activeTest.id).testGoal} readOnly={!canWrite} saveDraft={shared.saveDraft} />}
+                  {activeTest && currentStage && <AidtTestGroupIteration projectId={projectId} entityId={activeTest.id} draft={currentStage.content.draft}
+                    savedDraft={currentStage.content.draft} savedRevision={currentStage.revision} readOnly={!canWrite} saveDraft={shared.saveDraft} />}
                   <AidtTestConversation key={activeEntityId} projectId={projectId} entityId={activeEntityId} readPrototypeEntity={readAidtPrototypeEntityDraft}
                     draft={currentUi.drafts[6]!} savedDraft={shared.stages[6]?.content.draft} messages={messages}
                     loading={loading} running={running} update={mutate => updateStage(6, mutate)} readOnly={!canWrite}
                     canSave={shared.read?.phase === 'ready' && shared.write.phase !== 'saving' && !shared.needsBaseReview}
-                    requestSave={requestEntitySave} onProposal={proposal => setTestProposal(previous =>
-                      previous?.scope === threadResolutionScope && previous.proposal?.messageId === proposal?.messageId
-                        ? previous : { scope: threadResolutionScope, proposal })} />
+                    requestSave={requestEntitySave} />
                   {advance}
                 </>,
               } : activeBrainstorm && currentStage ? {
@@ -735,12 +789,9 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
                   {advance}
                 </>
               } : null}>
-              <Chat guide={checkpointScope?.sessionToken && (activeEntityId || reportMode) && search.get("history") !== "1" && (step.id !== 5 || prototypeIntakeAvailable) ?
-                <AidtFieldGuide projectId={projectId} stageId={reportMode ? 7 : step.id} entityId={activeEntityId}
-                  sessionToken={checkpointScope.sessionToken} readOnly={!canWrite} artifactRevision={currentStage?.revision}
-                  onArtifactChanged={() => { void shared.refreshCurrentStage({ afterGuideWrite: step.id === 5 }); }} onProgressChanged={refreshGuideProgress} /> : undefined} threadShareTarget={activeEntityId ? threadShareTarget : undefined} interviewPhase={activeInterview ? activeInterview.guideConfirmed || activeInterview.consent ? "fieldwork" : activeInterview.original ? "revision" : "initial" : undefined} offerInitial={showStageInput && !activeBrainstorm?.guided ? text => toChat(text, false) : undefined} key={`${uiScope}:${step.id}:${reportMode ? "report" : "stage"}:${activeEntityId ?? ""}`} entityId={activeEntityId} entityRevision={activeEntityId ? shared.stages[step.id]?.revision : undefined} sourceEntityId={sourceProblem?.id} sourceRevision={sourceProblem?.revision} projectId={projectId} step={step} thread={reportMode ? summaryThread : thread} purpose={reportMode ? "report" : undefined} returnRevision={returnRevision} returnEntity={search.get("returnEntity")} taskHref={href(reportMode ? "report" : "outcome")} onResolvedThread={onResolvedThread} savedContextRefs={activeEntityId ? [] : savedContextRefs} sharedContextRefs={sharedContextRefs} sharedContextReady={shared.read?.phase === "ready"} referencePanel={referencePanel} hostPanel={{ scope: `${uiLifecycleKey}:${step.id}:${activeEntityId ?? ""}`, title: problemStep ? "工作坊问题" : "成果", layout: "workshop", placement: problemStep || activeEntityId ? "artifacts" : undefined, open: tool !== "chat", content: workspaceTools, savedArtifactTitle: activeInterview && shared.read?.phase === "ready" ? savedAidtInterviewArtifactTitle(shared.stages[2]?.content.draft, activeInterview.id) : undefined, materialsContent: activeInterview ? <div className="p-4"><AidtInterviewWorkspace projectId={projectId} draft={currentUi.drafts[2]!} entityId={activeInterview.id} readOnly={!canWrite} surface="materials" update={updateInterview} /></div> : undefined, recordingContent: activeInterview && !isAidtObservation(activeInterview) ? (openMaterials) => <div className="p-4"><AidtInterviewWorkspace projectId={projectId} draft={currentUi.drafts[2]!} entityId={activeInterview.id} readOnly={!canWrite} surface="recording" openMaterials={openMaterials} update={updateInterview} /></div> : undefined, onOpenChange: setWorkspaceToolsOpen }} />
+              <Chat guide={guide} threadShareTarget={activeEntityId ? threadShareTarget : undefined} interviewPhase={activeInterview ? activeInterview.guideConfirmed || activeInterview.consent ? "fieldwork" : activeInterview.original ? "revision" : "initial" : undefined} offerInitial={showStageInput && !activeBrainstorm?.guided ? text => toChat(text, false) : undefined} key={`${uiScope}:${step.id}:${reportMode ? "report" : "stage"}:${activeEntityId ?? ""}`} entityId={activeEntityId} entityRevision={activeEntityId ? shared.stages[step.id]?.revision : undefined} sourceEntityId={sourceProblem?.id} sourceRevision={sourceProblem?.revision} projectId={projectId} step={step} thread={reportMode ? summaryThread : thread} purpose={reportMode ? "report" : undefined} returnRevision={returnRevision} returnEntity={search.get("returnEntity")} taskHref={href(reportMode ? "report" : "outcome")} onResolvedThread={onResolvedThread} savedContextRefs={activeEntityId ? [] : savedContextRefs} sharedContextRefs={sharedContextRefs} sharedContextReady={shared.read?.phase === "ready"} referencePanel={referencePanel} hostPanel={{ scope: `${uiLifecycleKey}:${step.id}:${activeEntityId ?? ""}`, title: problemStep ? "工作坊问题" : "成果", layout: "workshop", hostArtifactsOnly: Boolean(guide), placement: problemStep || activeEntityId ? "artifacts" : undefined, open: tool !== "chat", content: workspaceTools, savedArtifactTitle: artifactConfirmed && activeInterview && shared.read?.phase === "ready" ? savedAidtInterviewArtifactTitle(shared.stages[2]?.content.draft, activeInterview.id) : undefined, materialsContent: activeInterview ? <div className="p-4"><AidtInterviewWorkspace projectId={projectId} draft={currentUi.drafts[2]!} entityId={activeInterview.id} readOnly={!canWrite} surface="materials" update={updateInterview} /></div> : undefined, recordingContent: activeInterview && !isAidtObservation(activeInterview) ? (openMaterials) => <div className="p-4"><AidtInterviewWorkspace projectId={projectId} draft={currentUi.drafts[2]!} entityId={activeInterview.id} readOnly={!canWrite} surface="recording" openMaterials={openMaterials} update={updateInterview} /></div> : undefined, onOpenChange: setWorkspaceToolsOpen }} />
               </ChatHostConversationContext.Provider>
-            </div> : <ProjectConversations key={uiScope} projectId={projectId} canWrite={false} />}
+            </div> : guide ? <div className="min-h-0 flex-1 overflow-auto">{guide}</div> : <ProjectConversations key={uiScope} projectId={projectId} canWrite={false} />}
           </AidtAssistantPanel>
           {!canWrite && tool !== "chat" && <aside className="w-full max-w-lg shrink-0 overflow-y-auto border-l border-border bg-card" aria-label={TOOLS[tool]}><Link href={href("chat")} className="block border-b border-border-subtle px-4 py-3 text-12 transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">返回对话</Link>{workspaceTools}</aside>}
         </div>

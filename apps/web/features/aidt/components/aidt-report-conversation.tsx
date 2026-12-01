@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { AidtReportVersions } from "./aidt-report-versions";
 import { AidtConfirmAction } from "./aidt-confirm-action";
 import { Button } from "@/components/ui/button";
 import type { AidtSharedReportController } from "../lib/use-aidt-shared-stages";
@@ -31,6 +32,7 @@ export function AidtReportConversation(props: Props) {
 
 function Conversation({ messages, loading, running, projectId, entityId, threadId, text, shared, historyScope, readOnly, onChange, onDraftReady }: Props) {
   const [result, setResult] = React.useState<{ messageId: string; draft: Candidate; failed?: boolean } | null>(null);
+  const [editing, setEditing] = React.useState(false);
   const [retry, setRetry] = React.useState(0);
   const latestFirst = [...messages].reverse();
   const assistant = latestFirst.find(message => message.role === "assistant");
@@ -75,7 +77,9 @@ function Conversation({ messages, loading, running, projectId, entityId, threadI
   }
 
   return <section aria-label="报告操作" data-testid="aidt-report-chat-actions" className="space-y-2 px-4 py-2">
+    {proposal && proposal !== text && <details><summary className="cursor-pointer text-13">查看报告草稿</summary><p className="whitespace-pre-wrap break-words">{proposal}</p></details>}
     <div className="flex flex-wrap gap-2">
+      <Button size="sm" variant="outline" aria-expanded={editing} onClick={() => setEditing(!editing)}>{editing ? "收起编辑" : "编辑 Markdown"}</Button>
       {proposal && proposal !== text && <Button size="sm" variant="outline" disabled={shared.saving} onClick={() => adopt(proposal, true)}>采用报告草稿</Button>}
       {!pending && humanDraft && humanDraft !== text && <Button size="sm" variant="outline" disabled={shared.saving} onClick={() => adopt(humanDraft, false)}>采用我的改写</Button>}
       {canSave && <Button size="sm" data-testid="aidt-report-save" onClick={() => void shared.save()}>保存报告草稿</Button>}
@@ -83,6 +87,9 @@ function Conversation({ messages, loading, running, projectId, entityId, threadI
       {current?.failed && <Button size="sm" variant="outline" onClick={() => setRetry(count => count + 1)}>重新读取报告草稿</Button>}
       {shared.needsBaseReview && <Button size="sm" variant="outline" onClick={shared.reviewBase} disabled={shared.loading || shared.saving}>已核对服务器版本，继续保存</Button>}
     </div>
+    {editing && <textarea aria-label="报告 Markdown 正文" maxLength={100000} value={text ?? shared.serverMarkdown ?? ""}
+      className="min-h-64 w-full rounded-control border border-border bg-background p-3 text-13" onChange={event => onChange(event.currentTarget.value)} />}
+    {historyScope && !shared.confirmedAtRevision && <AidtReportVersions scope={historyScope} reportEntityId={entityId} />}
     {proposal && !hasSourceReceipt && <p role="status" className="text-12 text-muted-foreground">未核实这份草稿的材料范围。</p>}
     {(shared.error || shared.loadError) && <p role="alert" className="text-12">{shared.error ?? shared.loadError}</p>}
     {shared.needsBaseReview && <details><summary className="cursor-pointer text-12">查看服务器报告</summary><p className="text-12 whitespace-pre-wrap">{shared.serverMarkdown ?? "暂无报告"}</p></details>}

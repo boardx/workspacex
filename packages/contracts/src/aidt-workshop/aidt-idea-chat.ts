@@ -25,6 +25,12 @@ export function isAidtIdeaChatConfirmed(draft: AidtUiStageDraft, id: string) {
   return Boolean(idea && draft.fields[prefix + id] === JSON.stringify(confirmationContents(draft, idea)));
 }
 
+/** Editing guide material outside the idea description also reopens its review. */
+export function invalidateAidtIdeaChatConfirmation(draft: AidtUiStageDraft, id: string): AidtUiStageDraft {
+  const key = prefix + id;
+  return draft.fields[key] ? { ...draft, fields: { ...draft.fields, [key]: "" } } : draft;
+}
+
 export function sameSavedAidtIdeaConfirmation(draft: AidtUiStageDraft, saved: AidtUiStageDraft | undefined, id: string) {
   return Boolean(saved && isAidtIdeaChatConfirmed(draft, id) && isAidtIdeaChatConfirmed(saved, id)
     && draft.fields[prefix + id] === saved.fields[prefix + id]);

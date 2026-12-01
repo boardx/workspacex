@@ -47,6 +47,7 @@
  */
 import { loopbackAidtProblemReply } from "./loopback-aidt-problem";
 import { loopbackInterviewWorkflow } from "./loopback-interview-workflow";
+import { loopbackAidtGuideReply } from "./loopback-aidt-guide";
 import { guidedResearchReply } from "./loopback-guided-research";
 import { contentSkillReply, isContentSkillRequest } from "./loopback-content-skill";
 import { createServer } from "node:http";
@@ -634,7 +635,7 @@ const server = createServer((req, res) => {
      */
     // 内容线 Skill 阶段（W029 等）：runner 只收单个 JSON 对象，回显前缀会让阶段必然失败。
     const contentReply = isContentSkillRequest(researchSystem) ? contentSkillReply(echoed) : null;
-    const fullText = loopbackAidtProblemReply(echoed) ?? contentReply ?? surveyReply ?? loopbackInterviewWorkflow(typeof researchSystem === "string" ? researchSystem : "", echoed) ?? researchReply ?? (isKgExtractionRequest(parsed.messages)
+    const fullText = loopbackAidtGuideReply(researchSystem, echoed) ?? loopbackAidtProblemReply(echoed) ?? contentReply ?? surveyReply ?? loopbackInterviewWorkflow(typeof researchSystem === "string" ? researchSystem : "", echoed) ?? researchReply ?? (isKgExtractionRequest(parsed.messages)
       ? EMPTY_KG_EXTRACTION_REPLY
       : isFollowUpSuggestionsRequest(parsed.messages)
       ? followUpSuggestionsReply(parsed.messages)

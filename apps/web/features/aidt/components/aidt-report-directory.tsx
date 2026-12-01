@@ -1,5 +1,6 @@
 "use client";
 
+import { savedGroupReport } from "../lib/aidt-report-task";
 import Link from "next/link";
 import { FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -8,7 +9,7 @@ import type { AidtSharedStage } from "../lib/live-aidt-stages";
 export function AidtReportDirectory({ stage, href }: { stage?: AidtSharedStage; href: (entityId: string) => string }) {
   const reports = stage?.content.reports ?? {};
   const entries = [
-    { id: "group-report", title: "小组研究报告", report: stage?.content.summaryReport },
+    { id: "group-report", title: "小组研究报告", report: savedGroupReport(stage) },
     ...Object.entries(reports).filter(([id]) => id !== "group-report").map(([id, report]) => ({
       id, report, title: /^#{1,6}\s+(.+)/.exec(report.markdown.trim())?.[1]?.slice(0, 80) || "小组报告",
     })),

@@ -6,7 +6,7 @@ import { StageContent } from "@repo/contracts/aidt-stages";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api-client";
 import { aidtRoundConfirmation, aidtRoundDigest, aidtRoundMissingOutput, aidtRoundPayload } from "../lib/aidt-round-completion";
-import { readAidtProblemEntityDraft, updateAidtProblemEntity } from "../lib/aidt-problem-entities";
+import { readAidtProblemEntityDraft } from "../lib/aidt-problem-entities";
 import { reconcileAidtEntity, saveAidtStage, type AidtSharedStage } from "../lib/live-aidt-stages";
 import { AidtProblemCandidates } from "./aidt-problem-candidates";
 import { aidtHref } from "../lib/project-aidt";
@@ -80,9 +80,7 @@ export function AidtProblemChatReview({ projectId, entityId, stage, sessionToken
     try {
       const digest = await aidtRoundDigest(aidtRoundPayload(projectId, 1, reviewed, stage.sourceStageRevisions));
       const fields = { ...reviewed.fields, roundCompletion: aidtRoundConfirmation(projectId, 1, digest) };
-      const confirmedDraft = entityId
-        ? updateAidtProblemEntity(stage.content.draft, entityId, old => ({ ...old, fields }))
-        : { ...stage.content.draft, fields };
+      const confirmedDraft = { ...stage.content.draft, fields };
       await saveAidtStage({ projectId, stageId: 1, expectedRevision: stage.revision, operationId: crypto.randomUUID(),
         content: StageContent.parse({ ...stage.content, draft: confirmedDraft }), sourceStageRevisions: stage.sourceStageRevisions }, sessionToken, controller.signal);
       if (!controller.signal.aborted) refresh.current();
@@ -105,7 +103,8 @@ export function AidtProblemChatReview({ projectId, entityId, stage, sessionToken
     {!confirmed && candidateTools}
     {confirmed ? <><p>本轮成果已确认并保存</p><Button asChild size="sm" variant="primary"><Link href={next}>继续第2步</Link></Button></> :
       <><p className="whitespace-pre-wrap break-words">{draft.fields.rewrittenTheme}</p>
-        <Button type="button" size="sm" disabled={saving || running || loading} onClick={() => void confirm()}>{saving ? "正在保存确认…" : "确认本轮成果并保存"}</Button></>}
+        {entityId ? <p className="text-muted-foreground">返回卡片引导，核对材料并生成问题方向卡。</p>
+          : <Button type="button" size="sm" disabled={saving || running || loading} onClick={() => void confirm()}>{saving ? "正在保存确认…" : "确认本轮成果并保存"}</Button>}</>}
     {status && <p role="status">{status}</p>}
   </section>;
 }

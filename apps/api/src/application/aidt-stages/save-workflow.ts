@@ -3,7 +3,7 @@ import { aidtStageHasConfirmation } from "@repo/contracts/aidt-workshop/completi
 import type { AidtIntakeState, SharedStageValue } from "@repo/contracts/aidt-stages";
 import { AidtStageError } from "../../domain/aidt-stages/errors";
 import {
-  confirmAidtGuideField, proposeAidtGuideField, readAidtGuideProjection, type AidtGuideInput, type AidtGuideProjection,
+  applyAidtGuideMessage, confirmAidtGuideField, proposeAidtGuideField, readAidtGuideProjection, type AidtGuideInput, type AidtGuideProjection,
 } from "./guide-workflow";
 import { projectAidtIntake, type AidtIntakeTurns } from "./intake";
 
@@ -59,6 +59,10 @@ const step = new StateGraph(WorkshopState)
     if (operation.kind !== "guide" || !guide) throw new Error("Expected a located AIDT guide field");
     return { guide: confirmAidtGuideField(operation.input, guide) };
   })
+  .addNode("applyGuideMessage", ({ operation, guide }) => {
+    if (operation.kind !== "guide" || !guide) throw new Error("Expected a located AIDT guide field");
+    return { guide: applyAidtGuideMessage(operation.input, guide) };
+  })
   .addConditionalEdges(START, ({ operation }) => {
     if (operation.kind === "guide") return "locateGuideField";
     return operation.kind === "intake" ? "resolveIntake" : "validateSources";
@@ -66,10 +70,12 @@ const step = new StateGraph(WorkshopState)
   .addConditionalEdges("locateGuideField", ({ operation }) => {
     const action = operation.kind === "guide" ? operation.input.command?.action : undefined;
     if (action === "propose") return "proposeGuideField";
-    return action === "confirm" ? "confirmGuideField" : END;
-  }, ["proposeGuideField", "confirmGuideField", END])
+    if (action === "confirm") return "confirmGuideField";
+    return action === "message" ? "applyGuideMessage" : END;
+  }, ["proposeGuideField", "confirmGuideField", "applyGuideMessage", END])
   .addEdge("proposeGuideField", END)
   .addEdge("confirmGuideField", END)
+  .addEdge("applyGuideMessage", END)
   .addEdge("resolveIntake", END)
   .addEdge("validateSources", "validateContent")
   .addEdge("validateContent", "validateReport")

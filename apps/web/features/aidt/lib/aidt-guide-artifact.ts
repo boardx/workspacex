@@ -1,0 +1,110 @@
+import { reportInStage } from "./aidt-report-versions";
+import { aidtProblemEntityHasConfirmation } from "@repo/contracts/aidt-workshop/completion";
+import { aidtRoundConfirmation, aidtRoundDigest, aidtRoundMissingOutput, aidtRoundPayload } from "./aidt-round-completion";
+import { readAidtProblemDirections } from "./aidt-problem-directions";
+import { listAidtProblems, readAidtProblemEntityDraft, updateAidtProblemEntity } from "./aidt-problem-entities";
+import { aidtInterviewFindingMissing, confirmAidtInterviewFinding, getAidtInterviewFinding, isAidtInterviewArchived, isAidtInterviewConfirmed, readAidtInterviews, writeAidtInterviewFinding } from "./aidt-interviews";
+import { aidtDefinitionEntityConfirmed, aidtDefinitionEntityKind, confirmAidtDefinitionChatEntity } from "./aidt-definition-chat";
+import { readAidtSurpriseSourceRevision } from "@repo/contracts/aidt-workshop/aidt-surprise-reflection";
+import { AIDT_PRIMARY_SURPRISE_ID, chooseAidtDefinitionHmw, readAidtDefinitionEvidenceRevision } from "./aidt-definition";
+import { loadAidtAuthorizedDefinitionEvidence } from "./aidt-definition-current-evidence";
+import { readAidtBrainstorm } from "@repo/contracts/aidt-brainstorm";
+import { confirmAidtBrainstormCompletion, readAidtBrainstormSelectionForSession, readAidtConfirmedBrainstormRounds } from "@repo/contracts/aidt-workshop/aidt-brainstorm";
+import { canConfirmAidtIdeaText, confirmAidtIdeaFromChat, isAidtIdeaChatConfirmed } from "./aidt-idea-chat";
+import { confirmAidtPrototypeEntityHandoff, listAidtConfirmedPrototypeEntities } from "./aidt-prototype-handoff";
+import { isAidtTestGroupConfirmed, readAidtTestGroups } from "./aidt-test-groups";
+import type { AidtGuideState } from "@repo/contracts/aidt-workshop/guide";
+import type { AidtSharedStage } from "./live-aidt-stages";
+import type { AidtUiStageDraft } from "./aidt-ui-drafts";
+
+export async function hasAidtGuideArtifact(stage: AidtSharedStage, step: number, id: string, interviews?: AidtSharedStage) {
+  const draft = stage.content.draft;
+  switch (step) {
+    case 1: return listAidtProblems(draft).some(row => row.id === id && !row.archived) && aidtProblemEntityHasConfirmation(stage, id);
+    case 2: {
+      const interview = readAidtInterviews(draft.fields).find(record => record.id === id);
+      return Boolean(interview && isAidtInterviewConfirmed(draft.fields, id) && !isAidtInterviewArchived(draft.fields, id)
+        && !aidtInterviewFindingMissing(draft, interview, stage.projectId).length);
+    }
+    case 3: return aidtDefinitionEntityConfirmed(draft, id, interviews?.content.draft.discoveryCards, interviews?.revision);
+    case 4: return isAidtIdeaChatConfirmed(draft, id) || readAidtConfirmedBrainstormRounds(draft, stage.projectId, { sessionId: id }).length > 0;
+    case 5: return listAidtConfirmedPrototypeEntities(draft).some(item => item.id === id);
+    case 6: return readAidtTestGroups(draft.fields).some(item => item.id === id && !item.archived && isAidtTestGroupConfirmed(item));
+    case 7: return Boolean(reportInStage(stage, id)?.confirmedAtRevision);
+    default: return false;
+  }
+}
+
+/** Build only the active card's formal result against the same revision the student reviewed. */
+export async function confirmAidtGuideArtifact(stage: AidtSharedStage, id: string, guide: AidtGuideState, token: string, interviews?: AidtSharedStage, signal?: AbortSignal): Promise<AidtUiStageDraft> {
+  const draft = stage.content.draft;
+  const answers = guide.confirmed;
+  switch (stage.stageId) {
+    case 1: {
+      const problem = readAidtProblemEntityDraft(draft, id);
+      const directions = readAidtProblemDirections(problem.fields.problemDirections);
+      const selected = directions.find(direction => direction.id === problem.fields.problemDirectionId);
+      const theme = problem.fields.rewrittenTheme?.trim() || selected?.title || answers.initial;
+      if (!theme) throw new Error("请在对话中说明想研究的问题。");
+      const fields: Record<string, string> = { ...problem.fields, rewrittenTheme: theme, problemReflectionConfirmed: "true" };
+      if (directions.length && !selected) {
+        // Preserve existing candidates and use the group's reviewed wording for this round.
+        const own = directions.find(direction => direction.title === theme) ?? { id: crypto.randomUUID(), title: theme, source: "group" as const };
+        fields.problemDirections = JSON.stringify(directions.some(direction => direction.id === own.id) ? directions : [...directions, own]);
+        fields.problemDirectionId = own.id;
+      }
+      const reviewed = { ...problem, fields };
+      const missing = aidtRoundMissingOutput(1, reviewed);
+      if (missing) throw new Error(missing);
+      const digest = await aidtRoundDigest(aidtRoundPayload(stage.projectId, 1, reviewed, stage.sourceStageRevisions));
+      return updateAidtProblemEntity(draft, id, () => ({ ...reviewed, fields: { ...fields, roundCompletion: aidtRoundConfirmation(stage.projectId, 1, digest) } }));
+    }
+    case 2: {
+      const interview = readAidtInterviews(draft.fields).find(item => item.id === id);
+      if (!interview || isAidtInterviewArchived(draft.fields, id)) throw new Error("找不到这张访谈卡。");
+      const finding = getAidtInterviewFinding(draft, interview);
+      if (answers.quote && finding.quote.trim() !== answers.quote.trim()) throw new Error("发现卡的原话已更新，请重新核对。");
+      const quotedTitle = !finding.headline.trim() || finding.headlineKind !== "student-summary";
+      const reviewed = answers.quote && quotedTitle
+        ? writeAidtInterviewFinding(draft, interview, { headline: answers.quote, headlineKind: "quote" }) : draft;
+      const missing = aidtInterviewFindingMissing(reviewed, interview, stage.projectId);
+      if (missing.length) throw new Error("请打开材料或步骤工具：" + missing.join(" "));
+      return confirmAidtInterviewFinding(reviewed, id, stage.projectId);
+    }
+    case 3: {
+      const pinned = id === AIDT_PRIMARY_SURPRISE_ID && draft.fields.surpriseStatus === "found" ? readAidtSurpriseSourceRevision(draft) : null;
+      const revision = pinned ?? readAidtDefinitionEvidenceRevision(draft.fields) ?? interviews?.revision;
+      if (!revision) throw new Error("请先保存并确认本轮引用的访谈发现。");
+      const { cards } = await loadAidtAuthorizedDefinitionEvidence({ projectId: stage.projectId, revision, sessionToken: token, signal });
+      const next = confirmAidtDefinitionChatEntity(draft, id, cards, revision);
+      if (!aidtDefinitionEntityConfirmed(next, id, cards, revision)) {
+        if (aidtDefinitionEntityKind(draft, id) === "surprise") throw new Error("请打开「工具与历史对话」，在「编辑草稿和来源」中勾选本次引用的访谈发现卡，保存后回来确认。");
+        throw new Error("请在步骤工具中核对本卡引用的访谈发现、画像或 HMW。");
+      }
+      return aidtDefinitionEntityKind(next, id) === "hmw" ? chooseAidtDefinitionHmw(next, id, new Set(cards.map(card => card.id))) : next;
+    }
+    case 4: {
+      const session = readAidtBrainstorm(draft.fields, id);
+      if (!session) {
+        const usage = answers.usage ?? "";
+        const description = canConfirmAidtIdeaText(usage) ? usage :
+          [usage, answers.verificationGoal].filter((text): text is string => Boolean(text))
+            .map(text => /[。！？.!?]$/u.test(text) ? text : text + "。").join("");
+        const next = confirmAidtIdeaFromChat(draft, id, description);
+        if (next === draft) throw new Error("请用两三句话说明这个点子的使用过程和验证目标。");
+        return next;
+      }
+      const selected = readAidtBrainstormSelectionForSession(draft, id);
+      const reviewed = session.guided ? selected?.selectedIds ?? [] : session.candidates.filter(ideaId => isAidtIdeaChatConfirmed(draft, ideaId));
+      const next = confirmAidtBrainstormCompletion(draft, id, reviewed, stage.projectId);
+      if (next === draft) throw new Error("请在步骤工具内完成投票，核对入选点子的图文描述单与分类。");
+      return next;
+    }
+    case 5: {
+      const next = confirmAidtPrototypeEntityHandoff(draft, id);
+      if (next === draft) throw new Error("请在步骤工具中核对验证问题和文字设计，生成或选择本轮实际原型图。");
+      return next;
+    }
+    default: throw new Error("此步骤暂时无法生成产物。");
+  }
+}

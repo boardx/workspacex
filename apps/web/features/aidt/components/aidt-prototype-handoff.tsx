@@ -207,7 +207,7 @@ function PrototypeArtifact({ draft, designId, projectId, ideaRevision, workflow,
   const saved = workflow.savedPrototype;
   const savedEntity = saved && readAidtPrototypeEntityDraft(saved.content.draft, designId);
   const formal = Boolean(saved?.projectId === projectId && workflow.matchesServer && confirmed && savedEntity
-    && isAidtPrototypeHandoffConfirmed(savedEntity) && readAidtConfirmedPrototypeHandoff(saved!.content.draft)?.id === designId);
+    && isAidtPrototypeHandoffConfirmed(savedEntity));
   const materials = readAidtGuideMaterials(saved, 5, designId);
   const storyboard = isAidtStoryboardType(materials.prototypeType) && (draft.fields.type ?? materials.prototypeType) === materials.prototypeType
     ? materials.storyboard : undefined;

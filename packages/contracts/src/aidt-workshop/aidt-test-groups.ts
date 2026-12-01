@@ -107,9 +107,14 @@ function testWorkChanged(before: AidtTestGroup, after: AidtTestGroup): boolean {
   return JSON.stringify(beforeWork) !== JSON.stringify(afterWork);
 }
 
+/** The actual feedback remains in the permission-checked guide materials. */
+export function isAidtGuideFeedbackReference(group: AidtTestGroup) {
+  return /^guide:[1-9]\d*$/u.test(group.confirmedFromMessageId ?? "");
+}
+
 export function isAidtTestGroupConfirmed(group: AidtTestGroup): boolean {
   return Boolean(group.confirmedFromMessageId && group.task.trim() && group.reflection.trim()
-    && (group.evidenceGap?.trim() || (group.researchPath !== "virtual" && !group.evidenceOrigin && (group.source || group.material) && group.sourceLocation.trim() && (group.said.trim() || group.did.trim()))));
+    && (group.evidenceGap?.trim() || (group.researchPath !== "virtual" && !group.evidenceOrigin && (group.source || group.material) && ((group.sourceLocation.trim() && (group.said.trim() || group.did.trim())) || isAidtGuideFeedbackReference(group)))));
 }
 
 export function aidtTestGroupsComplete(draft: AidtUiStageDraft): boolean {

@@ -607,7 +607,7 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
           className="flex min-h-0 flex-1 flex-col overflow-y-auto"
         >
           {hostOpen ? <>
-            {hostInArtifacts && <button type="button" className="self-start px-4 pt-3 text-12 text-muted-foreground transition-colors hover:text-panel-alt-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => {
+            {hostInArtifacts && !hostPanel?.hostArtifactsOnly && <button type="button" className="self-start px-4 pt-3 text-12 text-muted-foreground transition-colors hover:text-panel-alt-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => {
               setArtifactListMode(true);
               selectTab("artifacts");
             }}>‹ 产物列表</button>}
@@ -627,7 +627,7 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
               uploadingCount={uploadingMaterialsCount}
               dropActive={dropActive}
             /></>
-          ) : activeTab === "artifacts" ? (
+          ) : activeTab === "artifacts" && hostPanel?.hostArtifactsOnly ? hostPanel.content : activeTab === "artifacts" ? (
             <>
             {openInPanel && threadId ? (
               <ArtifactDetail

@@ -6,6 +6,7 @@ import { readAidtTestGroups } from "@repo/contracts/aidt-workshop/aidt-test-grou
 import { readAidtPrototypeReference } from "@repo/contracts/aidt-workshop/aidt-prototype-reference";
 import { readAidtGuideMaterials } from "@repo/contracts/aidt-workshop/guide";
 import { readAidtPrototypeEntityDraft, readAidtPrototypeInputSelection } from "../features/aidt/lib/aidt-prototype-handoff";
+import { openCardTools, returnToCardGuide } from "./aidt-card-tools";
 import { confirmBrowserGuideFields } from "./aidt-guide-fixture";
 import { sendViaWorkbench } from "./chat-v2-send";
 
@@ -44,13 +45,13 @@ export async function verifyAidtPrototypeIntake({ page, dialog, projectId, sourc
   await expect.poll(() => routeId("entity")).toBeTruthy();
   await expect.poll(() => routeId("thread")).toMatch(/^thr_aidt_/);
   const designId = routeId("entity")!;
+  await openCardTools(page);
   const stageSavePath = `/projects/${projectId}/aidt/stages/5`;
   const entityDraft = async () => readAidtPrototypeEntityDraft((await getStage(5)).content.draft, designId)!;
   const intake = async () => AidtIntakeState.parse(await read(`/__fullstack_api/projects/${projectId}/aidt/stages/5/entities/${designId}/intake`));
   const designApi = `/__fullstack_api/pm-designs/${encodeURIComponent(designId)}`;
   const workbench = page.getByRole("region", { name: "原型对话操作", exact: true });
   const editor = page.getByTestId("copilotkit-v2-input");
-  const supplementalChat = page.getByText("通过对话补充资料", { exact: true });
   const fillCurrent = page.getByRole("button", { name: "填写当前项", exact: true });
   const saveDraft = workbench.getByRole("button", { name: "保存原型草稿", exact: true });
   const confirmQuestion = workbench.getByRole("button", { name: "确认验证问题", exact: true });
@@ -68,7 +69,6 @@ export async function verifyAidtPrototypeIntake({ page, dialog, projectId, sourc
   await expect(confirmQuestion).toHaveCount(0);
   await expect(confirmPrototype).toHaveCount(0);
 
-  await supplementalChat.click();
   for (const [index, [id, label, value]] of inputs.entries()) {
     const finalField = index === inputs.length - 1;
     await expect.poll(intake).toMatchObject({ phase: "collecting", nextField: { id, label } });
@@ -87,7 +87,6 @@ export async function verifyAidtPrototypeIntake({ page, dialog, projectId, sourc
     await expect.poll(async () => (await entityDraft()).fields[id]).toBe(value);
     if (index === 0) {
       await page.reload();
-      await supplementalChat.click();
       await expect(page.getByText("当前输入 · 测试前看法", { exact: true })).toBeVisible();
       expect((await entityDraft()).fields.verificationQuestion).toBe(verificationQuestion);
       await page.screenshot({ path: test.info().outputPath("prototype-intake-resumed.png") });
@@ -98,10 +97,12 @@ export async function verifyAidtPrototypeIntake({ page, dialog, projectId, sourc
   await expect(next).toHaveCount(0);
 
   const visualBrief = "展示饮品窗口的双列对照卡和试饮入口，使用易辨认的静态界面。";
+  await returnToCardGuide(page);
   await confirmBrowserGuideFields(page, [["原型用途", situation], ["展示图说明", visualBrief], ["原型形式", prototypeType]]);
   await expect.poll(async () => readAidtGuideMaterials(await getStage(5), 5, designId)).toMatchObject({
     purpose: situation, visualBrief, prototypeType,
   });
+  await openCardTools(page);
 
   const textDesign = workbench.getByTestId("aidt-prototype-text-design");
   await textDesign.getByRole("textbox", { name: "可编辑文字设计", exact: true }).fill(
@@ -132,7 +133,7 @@ export async function verifyAidtPrototypeIntake({ page, dialog, projectId, sourc
   const imageName = "I2-同伴指路.png";
   await workbench.getByLabel("上传原型图片", { exact: true }).setInputFiles(resolve("e2e/fixtures/aidt-v2", imageName));
   const patch = page.waitForResponse(response => response.request().method() === "POST"
-    && new URL(response.url()).pathname === `${designApi}/prototype/patch`);
+    && new URL(response.url()).pathname === `${designApi}/prototype/patch`, { timeout: 15_000 });
   await workbench.getByRole("button", { name: "保存上传图片方案", exact: true }).click();
   const patched = await patch;
   expect(patched.ok(), await patched.text()).toBe(true);

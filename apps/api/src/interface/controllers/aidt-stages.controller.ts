@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Post, Put, Inject, Optional, Param, Query, HttpException } from "@nestjs/common";
+import { rethrowCreditConsumption } from "../../application/billing/credit-consumption";
 import { AIDT_GUIDE_PATH, AidtGuideCommand, AidtGuideStage } from "@repo/contracts/aidt-workshop/guide";
 import { AIDT_TIMER_PATH, AidtTimerCommand, AidtTimerLocation, operations as C, isStageRequestTooLarge } from "@repo/contracts/aidt-stages";
 import { aidtEntityThreadId } from "../../application/aidt-stages/entity-thread";
@@ -8,7 +9,7 @@ import { AidtStageError } from "../../domain/aidt-stages/errors";
 import { assertPrincipal, type Principal } from "../../domain/principal";
 import { CurrentPrincipal } from "../current-principal.decorator";
 function status(code:string):number {if(code==="AIDT_STAGE_TOO_LARGE")return 413;if(code==="AIDT_STAGE_NOT_FOUND")return 404;if(code==="AIDT_STAGE_READONLY")return 403;if(code==="AIDT_STAGE_PREREQUISITE"||code==="AIDT_STAGE_SOURCE_STALE"||code.endsWith("CONFLICT"))return 409;if(code==="AIDT_STAGE_INVALID")return 422;return 503;}
-async function respond<T>(fn:()=>Promise<T>):Promise<T> {try{return await fn();}catch(e){if(e instanceof AidtStageError)throw new HttpException({reasonCode:e.reasonCode,...(e.current!==undefined?{current:e.current}:{})},status(e.reasonCode));throw new HttpException({reasonCode:"AIDT_STAGE_UNAVAILABLE"},503);}}
+async function respond<T>(fn:()=>Promise<T>):Promise<T> {try{return await fn();}catch(e){rethrowCreditConsumption(e);if(e instanceof AidtStageError)throw new HttpException({reasonCode:e.reasonCode,...(e.current!==undefined?{current:e.current}:{})},status(e.reasonCode));throw new HttpException({reasonCode:"AIDT_STAGE_UNAVAILABLE"},503);}}
 function parse<T>(schema:{safeParse(v:unknown):{success:true;data:T}|{success:false}},v:unknown):T {if(isStageRequestTooLarge(v))throw new HttpException({reasonCode:"AIDT_STAGE_TOO_LARGE"},413);const p=schema.safeParse(v);if(!p.success)throw new HttpException({reasonCode:"AIDT_STAGE_INVALID"},422);return p.data;}
 @Controller()
 export class AidtStagesController {

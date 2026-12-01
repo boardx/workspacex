@@ -1,6 +1,6 @@
 import * as React from "react";
 import Link from "next/link";
-import { ArrowLeft, Diamond } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { AidtSharedStage } from "../lib/live-aidt-stages";
 import { aidtReportSourceLinks } from "../lib/aidt-report-source-links";
@@ -8,7 +8,6 @@ import { AIDT_OUTPUTS, aidtUiStageSummary } from "../lib/aidt-ui-drafts";
 import { AIDT_STEPS, aidtHref } from "../lib/project-aidt";
 import { aidtReportChatHref, savedGroupReport } from "../lib/aidt-report-task";
 import { AidtSavedTextPrint } from "./aidt-saved-text-print";
-import styles from "./aidt-workshop.module.css";
 
 export function WorkshopStageResult({ stage, linkToStep = false }: { stage: AidtSharedStage; linkToStep?: boolean }) {
   const title = AIDT_OUTPUTS[stage.stageId]!.title;
@@ -52,12 +51,6 @@ export function WorkshopShareStep({ href }: { href: string }) {
   </div>;
 }
 
-export function WorkshopArtifacts({ children }: { children: React.ReactNode }) {
-  return <aside className={styles["stage-artifacts"]} aria-label="本步产物">
-    <h2><Diamond size={16} aria-hidden />产物</h2>{children}
-  </aside>;
-}
-
 export function WorkshopReview({ projectId, stages, completed, reportConfirmed, error, retry }: {
   projectId: string; stages: Readonly<Record<number, AidtSharedStage>>;
   completed: ReadonlySet<number> | null; reportConfirmed?: boolean; error?: string; retry: () => void;
@@ -73,7 +66,7 @@ export function WorkshopReview({ projectId, stages, completed, reportConfirmed, 
     {!error && reportReady && report?.confirmedAtRevision && <article className="space-y-2 rounded-xl border border-border p-4">
       <p className="text-12 text-muted-foreground">第 07 步 · 已确认 · V{report.confirmedAtRevision}</p>
       <h3 className="text-16 font-semibold">项目报告</h3>
-      <Link className="text-14 underline underline-offset-2" href={aidtReportChatHref(projectId, { tool: "report" })}>阅读小组报告</Link>
+      <Link className="text-14 underline underline-offset-2" href={aidtReportChatHref(projectId, { tool: "report", entityId: "group-report" })}>阅读小组报告</Link>
     </article>}
   </section>;
 }

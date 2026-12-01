@@ -58,7 +58,8 @@
     ".next-personal-pricing-glue/types/**/*.ts",
     ".next-aidt-local/types/**/*.ts",
     ".next-aidt-real-model/types/**/*.ts",
-    ".next-aidt-real-final/types/**/*.ts"
+    ".next-aidt-real-final/types/**/*.ts",
+    ".next-aidt7161-debug/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",

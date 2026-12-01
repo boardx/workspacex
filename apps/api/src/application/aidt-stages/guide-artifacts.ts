@@ -2,7 +2,7 @@ import { AIDT_GUIDE_FIELDS, isAidtStoryboardType, type AidtGuideStage } from "@r
 import { AIDT_SCAMPER_DIMENSIONS, readAidtBrainstorm, readAidtBrainstormSelection } from "@repo/contracts/aidt-brainstorm";
 import { type SharedStageValue } from "@repo/contracts/aidt-stages";
 import { aidtDefinitionEntityKind } from "@repo/contracts/aidt-workshop/aidt-definition-chat";
-import { readAidtDefinition, saveAidtDefinitionPersona, saveAidtDefinitionHmw, saveAidtDefinitionSurprise, invalidateAidtDefinitionSurpriseLinks } from "@repo/contracts/aidt-workshop/aidt-definition";
+import { AIDT_PRIMARY_SURPRISE_ID, readAidtDefinition, saveAidtDefinitionPersona, saveAidtDefinitionHmw, saveAidtDefinitionSurprise, invalidateAidtDefinitionSurpriseLinks } from "@repo/contracts/aidt-workshop/aidt-definition";
 import { readAidtInterviews, writeAidtInterview, writeAidtInterviewFinding } from "@repo/contracts/aidt-workshop/aidt-interviews";
 import { PROBLEM_SOURCE_OPTIONS, readProblemSources } from "@repo/contracts/aidt-workshop/aidt-problem-reflection";
 import { readAidtProblemEntityDraft, updateAidtProblemEntity } from "@repo/contracts/aidt-workshop/aidt-problem-entities";
@@ -16,6 +16,7 @@ import { interviewSyntheticAsrContext } from "./interview-skill-draft";
 import type { GuideConfig } from "./guide-workflow";
 import { AidtStageError } from "../../domain/aidt-stages/errors";
 
+export const testReviewFields = ["understandingChangeStatus", "afterTestBelief", "returnStep", "returnReason"];
 export const emptyGuideDraft = (): AidtUiStageDraft => ({ fields: {}, ideas: [], selectedIdeaId: "" });
 export function hasNativeDirectory(stage: SharedStageValue | null) {
   return !!stage && (Object.keys(stage.content.draft.fields).some(key =>
@@ -23,7 +24,7 @@ export function hasNativeDirectory(stage: SharedStageValue | null) {
     || key === "definitionPrimaryEntity") || (stage.stageId === 4 && stage.content.draft.ideas.length > 0));
 }
 export function guideConfig(stageId: AidtGuideStage, stage: SharedStageValue | null, entityId: string | undefined,
-  confirmed: Record<string, string>): GuideConfig {
+  confirmed: Record<string, string>, dialogue = false): GuideConfig {
   const draft = stage?.content.draft ?? emptyGuideDraft(), fields = draft.fields;
   let questions: GuideConfig["fields"] = AIDT_GUIDE_FIELDS[stageId];
   const kind = entityId ? aidtDefinitionEntityKind(draft, entityId) : null;
@@ -32,8 +33,13 @@ export function guideConfig(stageId: AidtGuideStage, stage: SharedStageValue | n
   const synthetic = interview && stage && interviewSyntheticAsrContext(fields, interview.id, stage.projectId);
   const group = readAidtTestGroups(fields).find(item => item.id === entityId);
   if (stageId === 6) {
+    questions = questions.filter(f => !testReviewFields.includes(f.id) || (dialogue &&
+      (f.id !== "afterTestBelief" || confirmed.understandingChangeStatus !== "insufficient")));
     const basis = aidtTestGuideBasis(group);
     questions = questions.filter(f => f.id !== (basis === "field" ? "evidenceGap" : "feedback")).map(f => {
+      if (f.id === "understandingChangeStatus" && basis !== "field" && f.choices) return { ...f,
+        prompt: "这次还缺真实用户证据。你们能判断对用户的认识是否改变了吗？",
+        choices: { insufficient: f.choices.insufficient! } };
       if (f.id === "evidenceGap" && basis === "virtual") return {...f,prompt:"虚拟用户研究留下了哪些需要真人验证的问题？请记录证据缺口。"};
       if (f.id === "evidenceGap" && basis === "synthetic-file-asr") return {...f,prompt:"合成录音测试了转写流程。哪些用户行为或需求仍缺少真实测试？"};
       if (f.id === "improvement" && basis !== "field") return {...f,prompt:"为了补上这项证据缺口，你们最先准备改进或验证什么？"};
@@ -44,9 +50,18 @@ export function guideConfig(stageId: AidtGuideStage, stage: SharedStageValue | n
     questions = questions.filter(f => f.id !== "quote" && f.id !== "context");
   }
   if (stageId === 3) {
-    const ids = kind === "surprise" ? ["priorBelief", "observation"]
+    const persona = kind === "persona" && readAidtDefinition(fields).personas.find(item => item.id === entityId);
+    // Preexisting native personas already carry a student-authored behavior.
+    const behavior = persona && (!persona.behavior.trim() || confirmed.personaBehavior) ? ["personaBehavior"] : [];
+    const primary = entityId === AIDT_PRIMARY_SURPRISE_ID;
+    const nativeStatus = fields.surpriseStatus;
+    const status = primary && (confirmed.surpriseStatus || nativeStatus);
+    const askStatus = primary && Boolean(dialogue || confirmed.surpriseStatus || (!nativeStatus && !confirmed.observation));
+    const surpriseFields = status === "none" ? [] : ["priorBelief", "observation"];
+    if (askStatus) surpriseFields.push("surpriseStatus");
+    const ids = kind === "surprise" ? surpriseFields
       : kind === "hmw" ? ["targetUser", "scene", "obstacle", "outcome", "hmwText"]
-      : kind === "persona" ? ["personaName", "personaNeed", "personaFocus", "targetUser", "scene", "obstacle", "outcome"]
+      : kind === "persona" ? ["personaName", "personaNeed", ...behavior, "personaFocus", "targetUser", "scene", "obstacle", "outcome"]
       : ["personaName", "personaNeed", "personaFocus", "targetUser", "scene", "obstacle", "outcome", "hmwText"];
     questions = questions.filter(f => ids.includes(f.id));
   }
@@ -90,7 +105,11 @@ export function applyGuideField(stageId: AidtGuideStage, draft: AidtUiStageDraft
       if (!sources.length || sources.some(source => !source)) throw new AidtStageError("AIDT_STAGE_INVALID");
       answer = JSON.stringify([...new Set(sources)]);
     }
-    const apply = (old: AidtUiStageDraft) => ({ ...old, fields: { ...old.fields, [field]: answer, problemReflectionConfirmed: "", roundCompletion: "" } });
+    const apply = (old: AidtUiStageDraft) => {
+      const changedProblem = field === "initial" && old.fields.initial && old.fields.initial !== answer;
+      return { ...old, fields: { ...old.fields, [field]: answer, problemReflectionConfirmed: "", roundCompletion: "",
+        ...(changedProblem && { rewrittenTheme: "", problemDirectionId: "" }) } };
+    };
     return id ? updateAidtProblemEntity(draft, id, apply) : apply(draft);
   }
   if (!id) {
@@ -113,11 +132,12 @@ export function applyGuideField(stageId: AidtGuideStage, draft: AidtUiStageDraft
     const hmw = records.hmws.find(item => item.id === id);
     if (hmw) return saveAidtDefinitionHmw(draft, { ...hmw, ...(field === "hmwText" && { text: value }), confirmed: false }, revision);
     const persona = records.personas.find(item => item.id === id);
-    const target: Record<string,string> = { personaName: "name", personaNeed: "need", scene: "situation", obstacle: "limits" };
+    const target: Record<string,string> = { personaName: "name", personaNeed: "need", personaBehavior: "behavior", scene: "situation", obstacle: "limits" };
     if (persona) return saveAidtDefinitionPersona(draft, { ...persona, ...(target[field] && { [target[field]]: value }), confirmed: false }, revision);
     const surprise = records.surprises.find(item => item.id === id);
     if (surprise) return saveAidtDefinitionSurprise(draft, { ...surprise, [field]: value, confirmed: false }, revision);
-    if (id === "primary-surprise") return invalidateAidtDefinitionSurpriseLinks(change(draft, field === "priorBelief" ? field : "surprisingFinding", ["surpriseConfirmed"]), id);
+    if (id === AIDT_PRIMARY_SURPRISE_ID) return invalidateAidtDefinitionSurpriseLinks(
+      change(draft, field === "observation" ? "surprisingFinding" : field, ["surpriseConfirmed"]), id);
   }
   if (stageId === 4) return applyGuideBrainstorm(draft, id, field, value);
   if (stageId === 5) {
@@ -131,6 +151,7 @@ export function applyGuideField(stageId: AidtGuideStage, draft: AidtUiStageDraft
     if (!group) throw new AidtStageError("AIDT_STAGE_NOT_FOUND");
     // Feedback can contain quoted research. Keep its body in the source-gated
     // worksheet projection; the ordinary interpretation field also feeds general exports.
+    if (testReviewFields.includes(field)) return updateAidtTestGroup(draft, { ...group, confirmedFromMessageId: undefined });
     if (field === "evidenceGap") {
       return updateAidtTestGroup(draft,{...group,evidenceGap:value,understandingChange:"insufficient",confirmedFromMessageId:undefined});
     }
@@ -171,6 +192,7 @@ export function guideSuggestion(stage: SharedStageValue | null, stageId: AidtGui
       if (field === "hmwText") return hmws.find(h => h.id === entityId)?.text;
       if (field === "personaName") return persona?.name;
       if (field === "personaNeed") return persona?.need;
+      if (field === "personaBehavior") return persona?.behavior;
       if (field === "scene") return persona?.situation;
       if (field === "obstacle") return persona?.limits;
       return;

@@ -41,15 +41,14 @@ it("projects one settled entity draft, then lets the student select, edit and co
   fireEvent.click(controls.getByRole("button", { name: "确认这份问题清单" }));
   expect(output().getByText("最近一次你看菜单时做了什么？")).toBeVisible();
   expect(output().queryByText("有哪些信息？")).toBeNull();
-  expect(output().getByText("学生已确认")).toBeVisible();
+  expect(output().getByText("U01 · 学生已确认")).toBeVisible();
   expect(output().queryByRole("textbox")).toBeNull();
   expect(output().queryByRole("checkbox")).toBeNull();
 });
 
-it("manually confirms a real guide when chat has no saved questions", () => {
-  const original = "保留已记录的学生原稿";
+it.each(["保留已记录的学生原稿", ""])("confirms and exports a real question list when the saved original is %j", original => {
   function Host() {
-    const [draft, update] = React.useState(() => writeAidtInterview(emptyAidtUiDrafts()[2]!, { ...interview, original }));
+    const [draft, update] = React.useState(() => writeAidtInterview(emptyAidtUiDrafts()[2]!, { ...interview, original, goal: "了解当时的考虑" }));
     return <><AidtInterviewConversation projectId="qa" interview={readAidtInterviews(draft.fields)[0]!} draft={draft}
       messages={messages} running={false} loading={false} update={update} onSettled={() => undefined} />
       <AidtInterviewOutput projectId="qa" entityId={interview.id} draft={draft} /></>;
@@ -62,8 +61,10 @@ it("manually confirms a real guide when chat has no saved questions", () => {
   expect(output.getByText("尚无问题清单。")).toBeVisible();
   fireEvent.change(manual.getByRole("textbox"), { target: { value: "当时为什么买这套房？\n\n  现在怎么考虑自住？  " } });
   fireEvent.click(manual.getByRole("button", { name: "确认这份问题清单" }));
-  expect(output.getByText("学生已确认")).toBeVisible();
+  expect(output.getByText("U01 · 学生已确认")).toBeVisible();
   expect(output.getByText("现在怎么考虑自住？")).toBeVisible();
+  const tools = within(screen.getByTestId("aidt-interview-chat-actions"));
+  expect(tools.getByRole("button", { name: "PDF 打印预览" })).toBeEnabled();
 });
 
 vi.mock("@/features/aidt/components/aidt-research-material", () => ({

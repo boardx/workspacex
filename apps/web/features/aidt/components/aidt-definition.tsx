@@ -634,6 +634,9 @@ export function AidtDefinitionChatArtifact({ entityId, messages, loading, runnin
         readOnly={checkingSource || running || loading} inChat />
     </>}
     {manualDraft && !persona && <AidtDefinitionChatEvidence {...props} entityId={entityId} cards={cards} revision={revision} />}
+    {entityKind === "surprise" && manualDraft && !localConfirmed && !running && !loading &&
+      <Button type="button" size="sm" variant="outline" disabled={checkingSource || unavailable || JSON.stringify(savedDraft) === JSON.stringify(draft)}
+        onClick={() => void freshChange(old => old, true)}>保存草稿和来源</Button>}
     {entityKind === "hmw" && saved && localConfirmed && readAidtDefinitionSelection(draft.fields)?.id !== entityId && <Button type="button" size="sm" variant="secondary" disabled={checkingSource} onClick={() => void freshChange((old, currentCards) => chooseAidtDefinitionHmw(old, entityId, new Set(currentCards.map(card => card.id))), true)}>选为本轮 HMW</Button>}
   </section>;
 }
