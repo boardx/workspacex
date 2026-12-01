@@ -1,3 +1,4 @@
+import { WorkGateStatus } from "@repo/contracts/work-eval";
 import { buildOfficialAgentRolePack } from "../../domain/agent/official-role-packs";
 import type { TenantSession } from "../../application/ports/database.port";
 import type { ExecutionAuthorityContext } from "../../application/agent-run/tool-execution-authority";
@@ -28,17 +29,24 @@ export async function readChatKpiPlanPins(session: TenantSession, context: Execu
   [context.orgId, context.parentRunId, role.stableName, role.instructionDigest])).rows[0];
   if (!run) return null;
   const expected = [design[0]!, recompute[0]!];
-  const versions = await session.query<{ id: string; stable_id: string; stable_name: string; content_digest: string }>(`
-    SELECT v.id,e.stable_id,s.stable_name,v.content_digest
+  const versions = await session.query<{ id: string; stable_id: string; stable_name: string; content_digest: string; gate_status: unknown }>(`
+    SELECT v.id,e.stable_id,s.stable_name,v.content_digest,g.status AS gate_status
       FROM skill_versions v
       JOIN skills s ON s.org_id=v.org_id AND s.id=v.skill_id
       JOIN skill_catalog_entries e ON e.org_id=s.org_id AND e.skill_id=s.id
+      JOIN skill_gate_records g ON g.org_id=v.org_id AND g.skill_id=s.id AND g.skill_version_id=v.id
      WHERE v.org_id=$1 AND v.published AND s.status='enabled' AND e.channel='verified'
        AND e.stable_id=ANY($2::text[]) AND v.content_digest=ANY($3::text[])`,
   [context.orgId, expected.map(entry => entry.stableId), expected.map(entry => entry.contentDigest)]);
   const [designIds, recomputeIds] = expected.map(coordinate => versions.rows
-    .filter(row => row.stable_id === coordinate.stableId && row.stable_name === coordinate.stableName
-      && row.content_digest === coordinate.contentDigest)
+    .filter(row => {
+      if (row.stable_id !== coordinate.stableId || row.stable_name !== coordinate.stableName
+        || row.content_digest !== coordinate.contentDigest) return false;
+      const status = WorkGateStatus.safeParse(row.gate_status);
+      return status.success && status.data.stableId === coordinate.stableId
+        && status.data.subjectVersionDigest === `sha256:${coordinate.contentDigest}`
+        && !!status.data.evidenceReportPath && status.data.gates.every(gate => gate.outcome === "pass");
+    })
     .map(row => row.id));
   if (designIds!.length !== 1 || recomputeIds!.length !== 1) return null;
   return { designVersionId: designIds![0]!, recomputeVersionId: recomputeIds![0]!,

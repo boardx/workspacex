@@ -181,21 +181,27 @@ it("checks trusted synthetic scope before S198 1.0.1 queue admission and preserv
   expect(kick).toHaveBeenCalledWith(actor.orgId);
 });
 
-it.each(["allowed", "no-scope", "stale-source", "fabricated-alignment"] as const)(
+it.each(["allowed", "no-scope", "stale-source", "fabricated-alignment", "rejected-level", "rejected-cycle", "forged-refusal"] as const)(
   "saves only an exact validated source worksheet report (%s)", async scenario => {
     const { executeQueuedTrialRuns } = await import("../../src/application/skill/execute-trial-run");
     const { pinned } = candidate();
-    const { request, bytes, metadata, readCurrentBytes, resolveProject } = fixture();
+    const { request, bytes, metadata, readCurrentBytes, resolveProject } = fixture({
+      ...body,
+      cycle: scenario === "rejected-cycle" ? { ...body.cycle, end: "2026-12-31" } : body.cycle,
+      objectives: scenario === "rejected-level" ? [...body.objectives.slice(0, 2),
+        { ...body.objectives[2], text: "SYNTHETIC_WORKSHEET_TEXT", alignsTo: ["orphan"] }] : body.objectives,
+    });
     if (scenario === "stale-source") {
       readCurrentBytes.mockResolvedValueOnce({ bytes, metadata }).mockRejectedValueOnce(new ProjectSourceVersionStale());
     }
     const run = { id: "s198-trial", actorId: actor.userId, versionId: pinned.versionId, sampleInput: JSON.stringify(request) };
     const sandbox = vi.fn(async (input: Parameters<typeof executeScript>[0]) => {
       const result = await executeScript(input);
-      if (scenario !== "fabricated-alignment") return result;
+      if (scenario !== "fabricated-alignment" && scenario !== "forged-refusal") return result;
       const original = result.files[0]!;
-      const changed = JSON.parse(Buffer.from(original.contentBase64, "base64").toString("utf8"));
-      changed.alignment.edges.push({ from: "orphan", to: "company" });
+      const changed = scenario === "forged-refusal" ? { ok: false, error: "OKR_CYCLE_MISMATCH" }
+        : JSON.parse(Buffer.from(original.contentBase64, "base64").toString("utf8"));
+      if (scenario === "fabricated-alignment") changed.alignment.edges.push({ from: "orphan", to: "company" });
       const bytes = Buffer.from(JSON.stringify(changed));
       return { ...result, files: [{ ...original, contentBase64: bytes.toString("base64"), sizeBytes: bytes.byteLength }] };
     });
@@ -221,8 +227,12 @@ it.each(["allowed", "no-scope", "stale-source", "fabricated-alignment"] as const
     }
     if (scenario !== "allowed") {
       expect(fail).toHaveBeenCalledWith(expect.objectContaining({
-        code: scenario === "fabricated-alignment" ? "SCRIPT_FAILED_AFTER_RETRIES" : "DEPENDENCY_UNAVAILABLE",
+        code: scenario === "no-scope" || scenario === "stale-source" ? "DEPENDENCY_UNAVAILABLE" : "SCRIPT_FAILED_AFTER_RETRIES",
+        ...(scenario === "rejected-level" ? { stderr: "S198_METHOD_REFUSAL: OKR_ALIGNS_TO_LOWER_LEVEL" } : {}),
+        ...(scenario === "rejected-cycle" ? { stderr: "S198_METHOD_REFUSAL: OKR_CYCLE_MISMATCH" } : {}),
+        ...(scenario === "forged-refusal" ? { stderr: "OKR alignment draft did not preserve the authorized trial inputs" } : {}),
       }));
+      expect(fail.mock.calls[0]?.[0]?.stderr).not.toContain("SYNTHETIC_WORKSHEET_TEXT");
       expect(putOnce).not.toHaveBeenCalled();
       expect(succeed).not.toHaveBeenCalled();
       return;

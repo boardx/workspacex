@@ -15,7 +15,7 @@ import { competitiveAnalysisTrialScript, isExactCompetitiveAnalysisCandidate, ma
 import { isS073SourceTrial, isS073TrialDraft, prepareBoundS073Trial } from "./prepare-s073-launch-tier-trial";
 import { isExactPrivacyImpactAssessmentCandidate, matchesPrivacyImpactAssessmentDraft, preparePrivacyImpactAssessmentTrial, privacyImpactAssessmentTrialScript } from "./prepare-privacy-impact-assessment-trial";
 import { isS061SourceTrial, isS061TrialDraft, prepareBoundS061Trial } from "./prepare-s061-discovery-criteria-trial";
-import { isExactOkrAlignmentCandidate, matchesOkrAlignmentDraft, okrAlignmentTrialScript, prepareOkrAlignmentTrial } from "./prepare-okr-alignment-trial";
+import { isExactOkrAlignmentCandidate, matchesOkrAlignmentDraft, okrAlignmentRefusalDiagnostic, okrAlignmentTrialScript, prepareOkrAlignmentTrial } from "./prepare-okr-alignment-trial";
 import { internalInvestigationTrialScript, isExactInternalInvestigationCandidate, matchesInternalInvestigationDraft, prepareInternalInvestigationTrial } from "./prepare-internal-investigation-trial";
 import { decisionLogReviewTrialScript, isExactDecisionLogReviewCandidate, matchesDecisionLogReviewDraft, prepareDecisionLogReviewTrial } from "./prepare-decision-log-review-trial";
 import { isS065SourceTrial, isS065TrialDraft, prepareBoundS065Trial } from "./prepare-s065-opportunity-map-trial";
@@ -988,7 +988,10 @@ async function runOnce(
     throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "Competitive analysis matrix did not preserve the authorized trial inputs", loop.attempts);
   }
   if (okrAlignmentCandidate && (!okrAlignmentInput || !matchesOkrAlignmentDraft(okrAlignmentInput, loop.files))) {
-    throw new TerminalFailure("SCRIPT_FAILED_AFTER_RETRIES", "OKR alignment draft did not preserve the authorized trial inputs", loop.attempts);
+    const diagnostic = okrAlignmentInput && okrAlignmentRefusalDiagnostic(okrAlignmentInput, loop.files);
+    throw new TerminalFailure(
+      "SCRIPT_FAILED_AFTER_RETRIES", diagnostic ?? "OKR alignment draft did not preserve the authorized trial inputs", loop.attempts,
+    );
   }
   if (privacyImpactAssessmentCandidate && (!revalidated.s124 ||
       !matchesPrivacyImpactAssessmentDraft(revalidated.s124, loop.files))) {

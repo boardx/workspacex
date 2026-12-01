@@ -3,8 +3,10 @@ import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { test } from "node:test";
 import { DashboardVisualizationInput, DashboardVisualizationOutput } from "@repo/contracts/dashboard-visualization-candidate";
+import { validateWorkEvalSuiteBundle } from "@repo/contracts/work-eval";
 import { executeScript } from "../../../skill-sandbox/src/execute-script";
 import { verifySkillStarterPack } from "../../src/domain/skill/starter-pack";
+import { grade, GRADER_VERSION } from "../../../../evals/work-stack/S164/versions/1.1.0/grader";
 
 const packId = "data-workflows";
 async function load(packVersion: string) {
@@ -68,6 +70,27 @@ test("extends the same data-workflows lineage and preserves legacy non-visual by
     legacy.skills.find(skill => skill.stableName === "data-analysis"));
   for (const oldFile of legacy.skills.find(skill => skill.stableName === "data-visualization")!.files.filter(file => file.path !== "SKILL.md")) {
     deepStrictEqual(entry?.files.find(file => file.path === oldFile.path), oldFile);
+  }
+});
+
+test("grades the exact version's functional suite against archived package outputs", async () => {
+  const suiteRoot = new URL("../../../../evals/work-stack/S164/versions/1.1.0/", import.meta.url);
+  const [suiteJson, casesJsonl] = await Promise.all(["suite.json", "cases.jsonl"].map(file =>
+    readFile(new URL(file, suiteRoot), "utf8"),
+  ));
+  const bundle = validateWorkEvalSuiteBundle({
+    dirName: "S164", suiteJson: JSON.parse(suiteJson!), casesJsonl: casesJsonl!,
+    fixtureFiles: [], hasGrader: true, hasCalibrationDir: false,
+  });
+  if (!bundle.ok) throw new Error(JSON.stringify(bundle.issues));
+  equal(bundle.suite.graderVersion, GRADER_VERSION);
+  equal(bundle.suite.targetVersionRange, `=${entry?.semanticVersion}`);
+  deepStrictEqual(bundle.cases.map(item => item.id), ["E1", "E2", "E3"]);
+  for (const item of bundle.cases) {
+    const output = await run(DashboardVisualizationInput.parse(item.input));
+    const trace = { toolCalls: [] };
+    deepStrictEqual(grade(item.expect.assertions, output, trace), { outcome: "pass", reason: null }, item.id);
+    equal(grade(item.expect.assertions, { status: "refused", charts: [], error: null }, trace).outcome, "fail", item.id);
   }
 });
 

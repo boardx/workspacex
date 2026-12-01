@@ -6,17 +6,20 @@ import { readChatKpiPlanPins } from "../../src/infrastructure/agent-run/read-cha
 import { NativeSessionController } from "../../src/interface/controllers/native-session.controller";
 
 const context = { orgId: toOrgId("synthetic"), parentRunId: "run", attemptId: "run:1", leaseEpoch: 1 };
-const design = { stableId: "S162", stableName: "kpi-design", contentDigest: "sha256:" + "1".repeat(64) };
-const recompute = { stableId: "S158", stableName: "data-validation", contentDigest: "sha256:" + "2".repeat(64) };
+const design = { stableId: "S162", stableName: "kpi-design", contentDigest: "1".repeat(64) };
+const recompute = { stableId: "S158", stableName: "data-validation", contentDigest: "2".repeat(64) };
 const role = { roleRef: "D040", stableName: "analytics-fixture", instructionDigest: "fixture-digest",
   authoredSkillBindings: [design, recompute],
 };
-const versions = [
-  { id: "design", stable_id: design.stableId, stable_name: design.stableName, content_digest: design.contentDigest },
-  { id: "recompute", stable_id: recompute.stableId, stable_name: recompute.stableName, content_digest: recompute.contentDigest },
-];
+const versions = ([["design", design], ["recompute", recompute]] as const).map(([id, skill]) => ({
+  id, stable_id: skill.stableId, stable_name: skill.stableName, content_digest: skill.contentDigest,
+    gate_status: { stableId: skill.stableId, subjectVersionDigest: `sha256:${skill.contentDigest}`,
+      evidenceReportPath: `evals/work-stack/${skill.stableId}/reports/example.json`,
+      gates: ["G0", "G1", "G2", "G3", "G4", "G5"].map(gate => ({ gate, outcome: "pass", reasonCode: "OK", reason: "fixture" })),
+      subjectPassed: 2, baselinePassed: 1, deterministicTotal: 2, decidedAt: "2026-11-30T00:00:00.000Z", scriptVersion: "fixture" },
+}));
 
-function fixture(runtimePins: string[], returned = versions) {
+function fixture(runtimePins: string[], returned: unknown[] = versions) {
   const query = vi.fn()
     .mockResolvedValueOnce({ rows: [{ runtime_pins: runtimePins, role_pins: ["design", "recompute"], thread_id: "chat", requester_id: "current-member" }] })
     .mockResolvedValueOnce({ rows: returned });
@@ -29,6 +32,19 @@ describe("private D040 Chat plan eligibility", () => {
     expect(await readChatKpiPlanPins(session, context)).toBeNull();
     expect(query).not.toHaveBeenCalled();
     expect(planChatKpiVerification(null, "design-and-verify")).toEqual({ status: "unavailable" });
+  });
+
+  it("denies verified catalog entries when the exact version report is absent, stale or failed", async () => {
+    const first = versions[0]!;
+    const second = versions[1]!;
+    for (const gate_status of [null,
+      { ...second.gate_status, evidenceReportPath: null },
+      { ...second.gate_status, subjectVersionDigest: first.gate_status.subjectVersionDigest },
+      { ...second.gate_status, gates: second.gate_status.gates.map(gate => gate.gate === "G5" ? { ...gate, outcome: "fail" } : gate) },
+    ]) {
+      const { session } = fixture(["design", "recompute"], [first, { ...second, gate_status }]);
+      expect(await readChatKpiPlanPins(session, context, role)).toBeNull();
+    }
   });
 
   it("uses exact signed contents and distinguishes both approved structured intents", async () => {

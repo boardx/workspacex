@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "stableId": "S164",
+  "entityKind": "skill",
+  "targetVersionRange": "=1.1.0",
+  "toolsUnderTest": [],
+  "baseline": null,
+  "mustPassCaseIds": ["E1", "E2", "E3"],
+  "caseTimeoutMs": 10000,
+  "llmJudge": null,
+  "graderVersion": "s164-dashboard-spec-1.1.0"
+}

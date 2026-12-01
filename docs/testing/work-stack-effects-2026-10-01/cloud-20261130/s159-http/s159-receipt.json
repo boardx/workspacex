@@ -1,0 +1,91 @@
+{
+  "id": "tr_da16800a-264c-47c4-b2e9-eb7f480a9280",
+  "staleId": "tr_3104cc5d-24e7-47c9-9655-dae7395a7d37",
+  "versionId": "skill-version-5a2564ca-5857-4e75-8bdb-8f5938fb119f",
+  "methodDigest": "fb1c839612ecdda802c2755fbe285554742ae084ee30ef412f47cf56d1b7a5be",
+  "deniedSubmit": {
+    "memberWithoutProject": 404,
+    "wrongProject": 404,
+    "wrongDigest": 404,
+    "selfReported": 404
+  },
+  "source": {
+    "compatibility": "S159-project-cleanup-v1",
+    "projectId": "727d1205-d6a7-4af2-a8b1-22c20c241f31",
+    "dataset": {
+      "versionId": "b3a1bf40-1ade-40a0-b4e9-ab24e32996a9",
+      "sha256": "a744047a3770b29480a8cb1dd9ca6a6a7ab50346bbcbce1cf116599dff64c19d"
+    },
+    "ruleset": {
+      "versionId": "86b2d513-720e-4d2d-9f49-f25e9efd4654",
+      "sha256": "9a58e60381590fe005e3444a575c106cd698fc8b3760d52bc228558200f117a0"
+    }
+  },
+  "draft": {
+    "scope": "dataset-cleanup-preview",
+    "dataset": {
+      "datasetId": "survey-data",
+      "versionId": "b3a1bf40-1ade-40a0-b4e9-ab24e32996a9",
+      "sha256": "a744047a3770b29480a8cb1dd9ca6a6a7ab50346bbcbce1cf116599dff64c19d"
+    },
+    "ruleset": {
+      "rulesetId": "approved-fixture-rules",
+      "versionId": "86b2d513-720e-4d2d-9f49-f25e9efd4654",
+      "sha256": "9a58e60381590fe005e3444a575c106cd698fc8b3760d52bc228558200f117a0"
+    },
+    "sources": {
+      "projectId": "727d1205-d6a7-4af2-a8b1-22c20c241f31",
+      "dataset": {
+        "versionId": "b3a1bf40-1ade-40a0-b4e9-ab24e32996a9",
+        "sha256": "a744047a3770b29480a8cb1dd9ca6a6a7ab50346bbcbce1cf116599dff64c19d",
+        "artifactId": "4a791451-eeb9-4ac2-ba19-08e6cf1ee342"
+      },
+      "ruleset": {
+        "versionId": "86b2d513-720e-4d2d-9f49-f25e9efd4654",
+        "sha256": "9a58e60381590fe005e3444a575c106cd698fc8b3760d52bc228558200f117a0",
+        "artifactId": "557ce02e-3b87-4d16-915c-dc87124d815b"
+      }
+    },
+    "rows": [
+      {
+        "rowId": "r1",
+        "cells": [
+          {
+            "column": "note",
+            "operation": "trim-text",
+            "original": "  example  ",
+            "proposed": "example",
+            "state": "transformed"
+          },
+          {
+            "column": "length",
+            "operation": "exact-integer-unit-conversion",
+            "unit": "meters-to-millimeters",
+            "original": "4",
+            "proposed": "4000",
+            "state": "transformed"
+          }
+        ]
+      }
+    ],
+    "counts": {
+      "unchanged": 0,
+      "transformed": 2,
+      "missing": 0,
+      "rejected": 0
+    },
+    "requiresHumanReview": true
+  },
+  "persistedSha256": "146818d972a3190ee04fc1304d7b439dbfafecccb22ab8d75252e88523c40402",
+  "artifactReadback": "object-store-and-current-source-validation",
+  "readbackStatus": 200,
+  "deniedReadback": {
+    "otherMember": 404,
+    "otherOrg": 404,
+    "stalePriorSource": "unavailable"
+  },
+  "staleStatus": "failed",
+  "staleArtifacts": 0,
+  "sandboxCalls": 2,
+  "modelCalls": 0
+}

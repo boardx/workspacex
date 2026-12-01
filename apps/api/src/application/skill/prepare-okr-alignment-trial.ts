@@ -67,20 +67,57 @@ export function okrAlignmentTrialScript(prepared: Prepared): string {
   ].join("\n");
 }
 
-export function matchesOkrAlignmentDraft(
-  prepared: Prepared,
-  files: readonly { name: string; contentBase64: string }[],
-): boolean {
-  if (files.length !== 1 || files[0]?.name !== draftFile) return false;
+type TrialFile = { name: string; contentBase64: string };
+const levels = { company: 0, division: 1, team: 2 } as const;
+
+function readOkrAlignmentOutput(files: readonly TrialFile[]) {
+  if (files.length !== 1 || files[0]?.name !== draftFile) return null;
   try {
-    const output = OkrAlignmentCandidateOutput.parse(
+    return OkrAlignmentCandidateOutput.parse(
       JSON.parse(Buffer.from(files[0].contentBase64, "base64").toString("utf8")),
     );
+  } catch {
+    return null;
+  }
+}
+
+/** Only disclose a fixed code when the worker result agrees with the authorized input. */
+export function okrAlignmentRefusalDiagnostic(prepared: Prepared, files: readonly TrialFile[]) {
+  const output = readOkrAlignmentOutput(files);
+  if (!output || output.ok) return null;
+  const { cycle, config, objectives, keyResults } = prepared;
+  if (cycle.start >= cycle.end) {
+    return output.error === "OKR_CYCLE_MISMATCH" ? "S198_METHOD_REFUSAL: OKR_CYCLE_MISMATCH" : null;
+  }
+
+  const limits = config?.krPerObjective ?? { min: 2, max: 5 };
+  const byId = new Map(objectives.map(item => [item.objectiveId, item]));
+  if (limits.min > limits.max || byId.size !== objectives.length ||
+      new Set(keyResults.map(item => item.krId)).size !== keyResults.length) return null;
+  for (const objective of objectives) {
+    const links = objective.alignsTo ?? [];
+    if (new Set(links).size !== links.length) return null;
+    for (const link of links) {
+      const parent = byId.get(link);
+      if (!parent) return null;
+      if (levels[parent.level] >= levels[objective.level]) {
+        return output.error === "OKR_ALIGNS_TO_LOWER_LEVEL" ? "S198_METHOD_REFUSAL: OKR_ALIGNS_TO_LOWER_LEVEL" : null;
+      }
+    }
+  }
+  return null;
+}
+
+export function matchesOkrAlignmentDraft(
+  prepared: Prepared,
+  files: readonly TrialFile[],
+): boolean {
+  try {
+    const output = readOkrAlignmentOutput(files);
     const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
     const { objectives, keyResults, cycle, config, source } = prepared;
-    if (!output.ok || !same(output.source, source) || !same(output.cycle, cycle) || cycle.start >= cycle.end) return false;
+    if (!output?.ok || !same(output.source, source) || !same(output.cycle, cycle) || cycle.start >= cycle.end) return false;
 
-    const levels = { company: 0, division: 1, team: 2 } as const;
     const objectivesById = new Map(objectives.map(objective => [objective.objectiveId, objective]));
     const krRange = config?.krPerObjective ?? { min: 2, max: 5 };
     if (objectivesById.size !== objectives.length || krRange.min > krRange.max ||

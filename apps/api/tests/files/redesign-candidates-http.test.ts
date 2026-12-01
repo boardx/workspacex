@@ -51,6 +51,13 @@ it('D014 exact kernel adapter and lock coordinates match source bytes',()=>{for(
 it('D014 independent variants persist native artifacts and actual generated audit',async()=>{const response=await create();
 expect(response.status,await response.clone().text()).toBe(200);
 const first=C.Receipt.parse(await response.json());
+expect(first.run.executor.version).toBe('1.0.1');
+const historical={...first.run,executor:{...first.run.executor,version:'1.0.0',dependencyLockDigest:'bf21f34ec54344b94b45183cf6973d10bab76caae7ec0bab3b707574d719a5c1'},input:{...first.run.input,executorVersion:'1.0.0'}};
+expect(C.Run.safeParse(historical).success).toBe(true);
+expect(C.Run.safeParse({...historical,executor:{...historical.executor,dependencyLockDigest:C.executor.dependencyLockDigest}}).success).toBe(false);
+const beforeHistoricalCreate=await facts();
+expect((await create(historical.input)).status).toBe(400);
+expect(await facts()).toEqual(beforeHistoricalCreate);
 expect(first.run.markdown).toContain('每期声明节省 2000；简单回本期 2');
 const corrected=sample();
 corrected.proposal.costPerCase=70;

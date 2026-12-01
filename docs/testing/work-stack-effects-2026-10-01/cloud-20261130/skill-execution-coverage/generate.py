@@ -55,6 +55,7 @@ S156 1.0.2 s156-priority-http/receipt.json s156-priority-http/runtime.exit HTTP
 S142 1.1.0 s142-deadline-http/receipt.json s142-deadline-http/runtime.exit HTTP
 S157 1.0.1 s157-profile-http/receipt.json s157-profile-http/runtime.exit HTTP
 S158 2.0.0 round59/handoff.json round59/runtime.log worker-store
+S159 0.2.0 s159-http/s159-receipt.json s159-http/runtime.exit HTTP
 S162 1.0.1 round59/handoff.json round59/runtime.log worker-store
 S164 1.1.0 s164-chart-http/receipt.json s164-chart-http/runtime.exit HTTP
 S166 0.2.0 s166-http/s166-receipt.json s166-http/runtime.exit HTTP
