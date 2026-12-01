@@ -9,6 +9,7 @@ const confirmedKey = (id: string) => `interviewConfirmed:${id}`;
 const archivedKey = (id: string) => `interviewArchived:${id}`;
 const materialPrefix = (id: string) => `interviewMaterial:${id}:`;
 const transcriptKey = (id: string) => `interviewTranscript:${id}`;
+export const aidtSituationDiagramKey = (id: string) => "interviewSituationDiagram:" + id;
 
 export const interviewTagsLimit = { maxTags: 8, maxTagLength: 24 };
 const Interview = z.object({
@@ -155,6 +156,7 @@ export function writeAidtInterview(draft: AidtUiStageDraft, interview: AidtInter
   const fields = { ...draft.fields, [recordKey(interview.id)]: payload, ...(invalidate ? { [confirmedKey(interview.id)]: "" } : {}) };
   if (invalidate) delete fields[researchMaterialKey("source", interview.id)];
   if (!value.data.consent?.photos) delete fields[researchMaterialKey("photo", interview.id)];
+  if (!value.data.consent?.notes) delete fields[aidtSituationDiagramKey(interview.id)];
   return {
     ...draft,
     fields,

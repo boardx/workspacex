@@ -4,17 +4,21 @@ import { designPrototype, designWorkbench } from "@repo/contracts";
 import { AidtIntakeState, SharedStage, operations as aidtStageOperations } from "@repo/contracts/aidt-stages";
 import { readAidtTestGroups } from "@repo/contracts/aidt-workshop/aidt-test-groups";
 import { readAidtPrototypeReference } from "@repo/contracts/aidt-workshop/aidt-prototype-reference";
+import { readAidtGuideMaterials } from "@repo/contracts/aidt-workshop/guide";
 import { readAidtPrototypeEntityDraft, readAidtPrototypeInputSelection } from "../features/aidt/lib/aidt-prototype-handoff";
+import { confirmBrowserGuideFields } from "./aidt-guide-fixture";
 import { sendViaWorkbench } from "./chat-v2-send";
 
 const verificationQuestion = "赶课学生能否在十秒内用对照卡找出咖啡因较少的饮品？";
+const prototypeType = "饮品窗口的静态对照卡和试饮入口示意图。";
+const situation = "赶课学生在午间排到饮品窗口，想快速比较两个选项。";
 const inputs = [
   ["verificationQuestion", "验证问题", verificationQuestion],
   ["beforeTestBelief", "测试前看法", "把两款饮品放在同一张卡上应该更容易比较。"],
   ["verificationBasis", "已有依据", "本轮有合成访谈练习和已确认的点子描述，仍待真实验证。"],
   ["verificationLimits", "验证范围", "静态图只核对信息理解与操作意向，实际点单行为待测试。"],
-  ["type", "原型形式", "饮品窗口的静态对照卡和试饮入口示意图。"],
-  ["situation", "使用情境", "赶课学生在午间排到饮品窗口，想快速比较两个选项。"],
+  ["type", "原型形式", prototypeType],
+  ["situation", "使用情境", situation],
   ["task", "可观察的任务", "请指出咖啡因较少的饮品，并告诉我到哪里申请试饮。"],
 ] as const;
 const nativeLinks = designPrototype.PrototypeLink.array().array().optional();
@@ -45,6 +49,7 @@ export async function verifyAidtPrototypeIntake({ page, dialog, projectId, sourc
   const designApi = `/__fullstack_api/pm-designs/${encodeURIComponent(designId)}`;
   const workbench = page.getByRole("region", { name: "原型对话操作", exact: true });
   const editor = page.getByTestId("copilotkit-v2-input");
+  const supplementalChat = page.getByText("通过对话补充资料", { exact: true });
   const fillCurrent = page.getByRole("button", { name: "填写当前项", exact: true });
   const saveDraft = workbench.getByRole("button", { name: "保存原型草稿", exact: true });
   const confirmQuestion = workbench.getByRole("button", { name: "确认验证问题", exact: true });
@@ -62,6 +67,7 @@ export async function verifyAidtPrototypeIntake({ page, dialog, projectId, sourc
   await expect(confirmQuestion).toHaveCount(0);
   await expect(confirmPrototype).toHaveCount(0);
 
+  await supplementalChat.click();
   for (const [index, [id, label, value]] of inputs.entries()) {
     const finalField = index === inputs.length - 1;
     await expect.poll(intake).toMatchObject({ phase: "collecting", nextField: { id, label } });
@@ -80,6 +86,7 @@ export async function verifyAidtPrototypeIntake({ page, dialog, projectId, sourc
     await expect.poll(async () => (await entityDraft()).fields[id]).toBe(value);
     if (index === 0) {
       await page.reload();
+      await supplementalChat.click();
       await expect(page.getByText("当前输入 · 测试前看法", { exact: true })).toBeVisible();
       expect((await entityDraft()).fields.verificationQuestion).toBe(verificationQuestion);
       await page.screenshot({ path: test.info().outputPath("prototype-intake-resumed.png") });
@@ -88,6 +95,12 @@ export async function verifyAidtPrototypeIntake({ page, dialog, projectId, sourc
   await expect.poll(intake).toMatchObject({ phase: "reviewing", nextField: null });
   await expect(confirmPrototype).toHaveCount(0);
   await expect(next).toHaveCount(0);
+
+  const visualBrief = "展示饮品窗口的双列对照卡和试饮入口，使用易辨认的静态界面。";
+  await confirmBrowserGuideFields(page, [["原型用途", situation], ["展示图说明", visualBrief], ["原型形式", prototypeType]]);
+  await expect.poll(async () => readAidtGuideMaterials(await getStage(5), 5, designId)).toMatchObject({
+    purpose: situation, visualBrief, prototypeType,
+  });
 
   const textDesign = workbench.getByTestId("aidt-prototype-text-design");
   await textDesign.getByRole("textbox", { name: "可编辑文字设计", exact: true }).fill(

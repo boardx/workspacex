@@ -7,23 +7,24 @@ type Progress = {
   completed: ReadonlySet<number>;
   unlocked: ReadonlySet<number>;
   reportUnlocked: boolean;
+  reportConfirmed?: boolean;
 };
 
-type ProgressRead = { scope: string; revisions: string; token: string } & (
+type ProgressRead = { scope: string; revisions: string; token: string; guideRefreshKey: number; prerequisiteCount: number } & (
   | { phase: "ready"; progress: Progress }
   | { phase: "legacy" | "error" }
 );
 
-export function useAidtWorkshopProgress(projectId: string, token: string | undefined, scope: string, stages: Readonly<Record<number, AidtSharedStage>>, ready: boolean, prerequisiteCount: number) {
+export function useAidtWorkshopProgress(projectId: string, token: string | undefined, scope: string, stages: Readonly<Record<number, AidtSharedStage>>, ready: boolean, prerequisiteCount: number, guideRefreshKey = 0) {
   const revisions = [1, 2, 3, 4, 5, 6].map(id => stages[id]?.revision ?? 0).join(",");
   const [read, setRead] = React.useState<ProgressRead | null>(null);
   React.useEffect(() => {
     if (!ready || !token) return;
     const controller = new AbortController();
-    const snapshot = { scope, revisions, token };
+    const snapshot = { scope, revisions, token, guideRefreshKey, prerequisiteCount };
     async function load() {
       try {
-        const { items, reportUnlocked } = await listAidtStages(projectId, token!, controller.signal);
+        const { items, reportUnlocked, reportConfirmed } = await listAidtStages(projectId, token!, controller.signal);
         if (controller.signal.aborted) return;
         const ordered = [...items].sort((a, b) => a.stageId - b.stageId);
         if (reportUnlocked === undefined && ordered.every(item => item.confirmed === undefined && item.unlocked === undefined)) {
@@ -37,7 +38,7 @@ export function useAidtWorkshopProgress(projectId: string, token: string | undef
           return;
         }
         setRead({ ...snapshot, phase: "ready", progress: {
-          reportUnlocked,
+          reportUnlocked, reportConfirmed,
           completed: new Set(ordered.filter(item => item.confirmed).map(item => item.stageId)),
           unlocked: new Set(ordered.filter(item => item.unlocked).map(item => item.stageId)),
         } });
@@ -47,15 +48,18 @@ export function useAidtWorkshopProgress(projectId: string, token: string | undef
     }
     void load();
     return () => controller.abort();
-  }, [scope, projectId, ready, revisions, token]);
+  }, [scope, projectId, ready, revisions, token, guideRefreshKey, prerequisiteCount]);
 
   const scoped = read?.scope === scope && read.token === token ? read : null;
-  const current = ready && scoped?.revisions === revisions ? scoped : null;
+  const current = ready && scoped?.revisions === revisions && scoped.guideRefreshKey === guideRefreshKey ? scoped : null;
   const relevant = scoped?.revisions.split(",").slice(0, prerequisiteCount).join(",")
     === revisions.split(",").slice(0, prerequisiteCount).join(",");
   return {
     phase: current?.phase ?? "loading",
     current: current?.phase === "ready" ? current.progress : null,
-    route: ready && scoped?.phase === "ready" && relevant ? scoped.progress : null,
+    // Edits in this step invalidate downstream progress. Keep the existing
+    // workspace mounted while checking unchanged prerequisites for this route.
+    route: ready && scoped?.phase === "ready" && relevant
+      && (scoped.guideRefreshKey === guideRefreshKey || scoped.prerequisiteCount === prerequisiteCount) ? scoped.progress : null,
   };
 }

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { SaveStageInput } from "@repo/contracts/aidt-stages";
+import type { SaveStageInput, SharedStageValue } from "@repo/contracts/aidt-stages";
 import { aidtRoundConfirmation, aidtRoundDigest, aidtRoundPayload } from "@repo/contracts/aidt-workshop/aidt-round-completion";
 import { AidtStagesService } from "../../../src/application/aidt-stages/service";
 import { importSkillStarterPack } from "../../../src/application/skill-import/import-skill-starter-pack";
@@ -11,7 +11,7 @@ import { PgIdentityRepository } from "../../../src/infrastructure/identity/pg-id
 import { FileSkillStarterPackSource, REPO_SKILL_STARTER_PACK_ROOT } from "../../../src/infrastructure/skill/file-skill-starter-pack-source";
 import { PgSkillStarterImportRepository } from "../../../src/infrastructure/skill/pg-skill-starter-import-repository";
 import { addChatThread } from "../../support/chat-db";
-import { addOrgMember, asApp, resetOrgs, seedOrg } from "../../support/db";
+import { addOrgMember, asApp, asOwner, resetOrgs, seedOrg } from "../../support/db";
 
 /** Real tenant rows and real stage usecase. No provider, HTTP interception or shared grants. */
 export async function createBridgePgFixture(db: PgDatabase) {
@@ -47,10 +47,25 @@ export async function createBridgePgFixture(db: PgDatabase) {
     return (await stages.save(actor, { projectId, stageId, operationId: randomUUID(), expectedRevision: stage?.revision ?? 0,
       content: { schemaVersion: 1, draft: { fields, ideas: [], selectedIdeaId: "" } }, sourceStageRevisions })).stage;
   }
+  /** Materialize an already saved pre-rollout fixture with the same owner-only cutover pointer as the migration. */
+  async function seedHistoricalStage(stageId: number, content: SharedStageValue["content"], refs: SaveStageInput["sourceStageRevisions"] = []) {
+    const result = await asOwner(async session => {
+      const row = await session.query<{revision: number}>(`INSERT INTO aidt_stage_revisions
+        (org_id,project_id,stage_id,revision,content,source_stage_revisions,updated_by,operation_id,request_key)
+        SELECT $1,$2,$3,COALESCE(MAX(revision),0)+1,$4::jsonb,$5::jsonb,$6,$7,'pre-rollout-fixture'
+        FROM aidt_stage_revisions WHERE org_id=$1 AND project_id=$2 AND stage_id=$3 RETURNING revision`,
+        [orgId,projectId,stageId,JSON.stringify(content),JSON.stringify(refs),actor.userId,randomUUID()]);
+      const revision = row.rows[0]!.revision;
+      await session.query(`INSERT INTO aidt_guide_legacy_heads VALUES ($1,$2,$3,$4)
+        ON CONFLICT(org_id,project_id,stage_id) DO UPDATE SET revision=EXCLUDED.revision`,[orgId,projectId,stageId,revision]);
+      return revision;
+    });
+    return (await stages.getRevision(actor,stageId,result)).stage!;
+  }
   async function confirmProblemStage(fields: Record<string, string> = { initial: "午休时如何确认取餐位置？" }) {
     const draft = { fields, ideas: [], selectedIdeaId: "" };
     const digest = await aidtRoundDigest(aidtRoundPayload(projectId, 1, draft, []));
-    return save(1, { ...fields, roundCompletion: aidtRoundConfirmation(projectId, 1, digest, false) });
+    return seedHistoricalStage(1, { schemaVersion: 1, draft: { ...draft, fields: { ...fields, roundCompletion: aidtRoundConfirmation(projectId, 1, digest, false) } } });
   }
   const s1 = await save(1, { initial: markers.s1, initialSource: "guess", initialBasis: "Synthetic classroom guess, not research." });
   const s2 = await save(2, { guide: markers.s2 }, [{ stageId: 1, revision: s1.revision }]);
@@ -99,5 +114,5 @@ export async function createBridgePgFixture(db: PgDatabase) {
     return { skillId, versionId, mountId };
   }
   return { prefix, orgId, otherOrgId, projectId, privateProjectId, otherProjectId, ownerId, studentId, outsiderId, importerId, threadId, summaryThreadId,
-    actor, owner, markers, stages, s1, s2, save, confirmProblemStage, mountApprovedSkill, mountUntrustedSkill, publishAgent, cleanup: () => resetOrgs(orgId, otherOrgId) };
+    actor, owner, markers, stages, s1, s2, save, seedHistoricalStage, confirmProblemStage, mountApprovedSkill, mountUntrustedSkill, publishAgent, cleanup: () => resetOrgs(orgId, otherOrgId) };
 }

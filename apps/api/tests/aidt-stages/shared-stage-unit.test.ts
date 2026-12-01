@@ -1,3 +1,6 @@
+import { AIDT_GUIDE_FIELDS, type AidtGuideCommand, type AidtGuideStage, readAidtGuideMaterials } from "@repo/contracts/aidt-workshop/guide";
+import { AIDT_REPORT_CHAPTERS } from "@repo/contracts/aidt-workshop/report-chapters";
+import type { GuideHead } from "../../src/application/aidt-stages/guide-progress";
 import { aidtRoundConfirmation, aidtRoundDigest, aidtRoundPayload } from "@repo/contracts/aidt-workshop/aidt-round-completion";
 import { aidtBrainstormRoundCompletionKey, readAidtBrainstorm } from "@repo/contracts/aidt-brainstorm";
 import { applyAidtGuidedBrainstormAction, confirmAidtBrainstormClassification, confirmAidtBrainstormCompletion, confirmAidtBrainstormSelection } from "@repo/contracts/aidt-workshop/aidt-brainstorm";
@@ -20,6 +23,8 @@ import { toOrgId } from "../../src/domain/org-id";
 const actor:StageActor={orgId:toOrgId("org-a"),userId:"student-a",projectId:"project-a"};
 function input(stageId=1,expectedRevision=0):SaveStageInput{return {projectId:actor.projectId,stageId,expectedRevision,operationId:randomUUID(),content:{schemaVersion:1,draft:{fields:{initial:"学生想法"},ideas:[],selectedIdeaId:""}},sourceStageRevisions:[]};}
 function fixture(){
+  const guides = new Map<string, GuideHead & { projectId: string }>();
+  const receipts = new Map<string, string>();
   const timers = new Map<string, AidtTimer>();
   const entityThreads = new Map<string, string>();
   const intakeTurns = new Map<string, { body: string; stageRevision?: number }[]>();
@@ -37,6 +42,18 @@ function fixture(){
     } as unknown as IdentityRepository;
     const ref={kind:"project" as const,id:who.projectId};const timerKey=(stageId:number,entityId:string)=>JSON.stringify([who.orgId,who.projectId,stageId,entityId]);const own=()=>records.filter(r=>r.stage.projectId===who.projectId&&who.orgId===actor.orgId);
     return await fn({identity,project:[actor.projectId, "project-b"].includes(who.projectId)&&who.orgId===actor.orgId?state:null,
+      guide: {
+        heads: async () => guard(ref, [...guides.values()].filter(head => head.projectId === who.projectId)),
+        current: async (stageId, entityId) => guard(ref, guides.get(timerKey(stageId, entityId))?.record ?? null),
+        receipt: async id => {
+          const key = receipts.get(JSON.stringify([who.projectId, who.userId, id]));
+          return guard(ref, key ? { requestKey: key } : null);
+        },
+        append: async (stageId, entityId, record, op, key) => {
+          guides.set(timerKey(stageId, entityId), { stageId: stageId as AidtGuideStage, entityId, record, projectId: who.projectId });
+          receipts.set(JSON.stringify([who.projectId, who.userId, op]), key);
+        },
+      },
       timer: async (stageId, entityId) => ({ timer: timers.get(timerKey(stageId, entityId)) ?? null, nowMs: 1000 }),
       saveTimer: async (stageId, entityId, timer) => {
         const key = timerKey(stageId, entityId);
@@ -49,6 +66,9 @@ function fixture(){
       },
       intakeTurns: (threadId, _stageId, _entityId, revision) => guard(ref, (intakeTurns.get(threadId) ?? [])
         .filter(turn => revision === undefined || turn.stageRevision === revision)),
+      projectResources: async () => guard(ref, [...designs].flatMap(([id, design]) => design.projectId === who.projectId
+        ? [{ kind: "design" as const, id, title: id, ownerUserId: design.ownerId, status: null,
+          updatedAt: "2026-11-29T09:00:00.000Z", linkedAt: "2026-11-29T09:00:00.000Z" }] : [])),
       linkedPrototypeDesign: async id => {
         const design = designs.get(id);
         return guard(ref, design?.projectId === who.projectId ? { ownerId: design.ownerId } : null);
@@ -81,6 +101,10 @@ async function verifyGuidedPrototype({ service, designs, intakeTurns }: ReturnTy
   designs.set(designId, { projectId: "project-b", ownerId: actor.userId, versions });
   await expect(service.save(actor, initial)).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_NOT_FOUND" });
   designs.set(designId, { projectId: actor.projectId, ownerId: actor.userId, versions });
+  const guide = (command?: AidtGuideCommand) => service.guide(peer, 5, designId, command);
+  const proposal = { action: "propose", fieldId: "purpose", value: "给分拣员对照交接流程", expectedRevision: 0, operationId: randomUUID() } as const;
+  expect((await guide()).currentField?.id).toBe("purpose");
+  await expect(guide(proposal)).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_NOT_FOUND" });
   let { stage } = await service.save(actor, initial);
   const persist = (draft: AidtUiStageDraft, who = actor) => service.saveWorkshopStage(who, {
     ...initial, operationId: randomUUID(), expectedRevision: stage.revision, content: StageContent.parse({ schemaVersion: 1, draft }),
@@ -143,8 +167,105 @@ async function verifyGuidedPrototype({ service, designs, intakeTurns }: ReturnTy
     ...draft, fields: { ...draft.fields, prototypeDiscussionProposal: JSON.stringify({ task: "对比两项纸面任务" }) },
   })), peer));
   expect(await cursor()).toMatchObject({ phase: "confirmed", revision: stage.revision });
+  const pending = await guide(proposal);
+  expect(pending).toMatchObject({ phase: "reviewing", proposal: { fieldId: "purpose", value: proposal.value } });
+  const confirm = { action: "confirm", fieldId: proposal.fieldId, expectedRevision: pending.revision, operationId: randomUUID() } as const;
+  designs.set(designId, { projectId: "project-b", ownerId: actor.userId, versions });
+  await expect(guide(confirm)).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_NOT_FOUND" });
+  expect((await service.get(peer, 5)).stage?.revision).toBe(stage.revision);
+  designs.set(designId, { projectId: actor.projectId, ownerId: actor.userId, versions });
+  expect(await guide(confirm)).toMatchObject({ phase: "collecting", confirmed: { purpose: proposal.value } });
+  const afterGuide = (await service.get(peer, 5)).stage!;
+  expect(readAidtPrototypeEntityDraft(afterGuide.content.draft, designId)?.fields).toMatchObject({
+    situation: proposal.value, aidtPrototypeConfirmedHandoff: "", prototypeTextConfirmation: "",
+  });
+  expect((await service.list(peer)).items[5]?.unlocked).toBe(false);
 }
 describe("AIDT shared stage transaction behavior (in-memory ports, not PG evidence)",()=>{
+  it("restores a single scoped proposal, rejects stale confirmations and publishes only approved field bytes", async () => {
+    const { service, repo, setState } = fixture();
+    const id = randomUUID(), other = randomUUID();
+    const first = input();
+    first.content.draft.fields = Object.fromEntries([id, other].map(key => ["problemEntity:" + key, JSON.stringify({ id: key, title: "研究问题", archived: false })]));
+    await service.saveWorkshopStage(actor, first);
+    const guid = (command?: AidtGuideCommand) => service.guide(actor, 1, id, command);
+    expect((await guid()).currentField?.id).toBe("people");
+    const proposal = { expectedRevision: 0, operationId: randomUUID(), action: "propose", fieldId: "people", value: "夜班护士" } as const;
+    await expect(guid({ ...proposal, fieldId: "initial" })).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_INVALID" });
+    const pending = await guid(proposal);
+    expect(pending).toMatchObject({ phase: "reviewing", revision: 1, confirmed: {}, proposal: { value: "夜班护士" } });
+    expect(await guid(proposal)).toEqual(pending);
+    expect((await service.get(actor, 1)).stage?.revision).toBe(1);
+    const resumed = new AidtStagesService(repo, () => true);
+    expect(await resumed.guide({ ...actor, userId: "student-b" }, 1, id)).toEqual(pending);
+    expect((await resumed.guide(actor, 1, other)).proposal).toBeNull();
+    await expect(resumed.guide({ ...actor, projectId: "project-b" }, 1, id)).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_NOT_FOUND" });
+    await expect(resumed.guide(actor, 1)).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_NOT_FOUND" });
+    await expect(resumed.guide({ ...actor, userId: "outsider" }, 1, id)).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_NOT_FOUND" });
+    const second = { ...proposal, operationId: randomUUID(), expectedRevision: 1, value: "新入职的夜班护士" };
+    await guid(second);
+    const confirm = { expectedRevision: 1, operationId: randomUUID(), fieldId: "people", action: "confirm" } as const;
+    await expect(guid(confirm)).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_REVISION_CONFLICT" });
+    setState({ status: "archived" });
+    await expect(guid({ ...confirm, expectedRevision: 2 })).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_READONLY" });
+    expect((await guid()).proposal?.value).toBe(second.value);
+    setState({ status: "active" });
+    const accepted = await guid({ ...confirm, expectedRevision: 2 });
+    expect(accepted).toMatchObject({ revision: 3, artifactRevision: 2, currentField: { id: "scene" }, confirmed: { people: second.value } });
+    const saved = (await service.get(actor, 1)).stage!;
+    expect(JSON.parse(saved.content.draft.fields["problemDraft:" + id]!)).toMatchObject({ people: second.value });
+    expect(readAidtGuideMaterials(saved, 1, id)).toEqual({ people: second.value });
+    expect(readAidtGuideMaterials(saved, 1, other)).toEqual({});
+    expect((await service.list(actor)).items[1]?.unlocked).toBe(false);
+    // Older clients replace their draft without carrying the server projection.
+    await service.saveWorkshopStage(actor, { ...first, expectedRevision: 2, operationId: randomUUID(),
+      content: { schemaVersion: 1, draft: saved.content.draft } });
+    expect(readAidtGuideMaterials((await service.get(actor, 1)).stage, 1, id)).toEqual({ people: second.value });
+  });
+  it("checks guide state before accepting a native stage or report confirmation", async () => {
+    const { service } = fixture();
+    const refs: SaveStageInput["sourceStageRevisions"] = [];
+    for (let id = 1; id <= 6; id++) {
+      const value = { ...input(id), sourceStageRevisions: refs.slice(-1) };
+      value.content.draft.fields.roundCompletion = aidtRoundConfirmation(actor.projectId, id,
+        await aidtRoundDigest(aidtRoundPayload(actor.projectId, id, value.content.draft, value.sourceStageRevisions)), id === 4 || id === 5);
+      await service.saveWorkshopStage(actor, value);
+      refs.push({ stageId: id, revision: 1 });
+    }
+    const saveReport = async (markdown: string, confirm: boolean) => {
+      const sixth = (await service.get(actor, 6)).stage!;
+      const sources = confirm ? sixth.content.summaryReport!.sourceStageRevisions : [...refs.slice(0, 5), { stageId: 6, revision: sixth.revision }];
+      return service.saveWorkshopStage(actor, { ...input(6, sixth.revision), sourceStageRevisions: sixth.sourceStageRevisions, content: {
+        schemaVersion: 1, draft: sixth.content.draft, summaryReport: { markdown, sourceStageRevisions: sources,
+          ...(confirm && { confirmedAtRevision: sixth.revision + 1 }) },
+      } });
+    };
+    const markdown = AIDT_REPORT_CHAPTERS.map((name,i) => "## " + name + "\n\n本组核对的材料 " + i).join("\n\n");
+    let guide = await service.guide(actor, 7);
+    for (const field of AIDT_GUIDE_FIELDS[7]) {
+      guide = await service.guide(actor, 7, undefined, { action: "propose", value: field.label + "的学生说明",
+        operationId: randomUUID(), expectedRevision: guide.revision, fieldId: field.id });
+      if (field.id === "team") {
+        await saveReport(markdown, false);
+        await expect(saveReport(markdown, true)).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_PREREQUISITE" });
+        // Rebase the shown proposal after the unrelated report draft save.
+        guide = await service.guide(actor, 7, undefined, { action: "propose", value: guide.proposal!.value, fieldId: field.id,
+          operationId: randomUUID(), expectedRevision: guide.revision });
+      }
+      guide = await service.guide(actor, 7, undefined, { action: "confirm", fieldId: field.id, operationId: randomUUID(), expectedRevision: guide.revision });
+    }
+    expect(guide.phase).toBe("ready");
+    const incomplete = "## 项目背景\n学生的一章";
+    await saveReport(incomplete, false);
+    await expect(saveReport(incomplete, true)).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_INVALID" });
+    await saveReport(markdown, false);
+    await saveReport(markdown, true);
+    expect((await service.list(actor)).reportConfirmed).toBe(true);
+    // Reopening the first-stage discussion relocks every downstream entry point immediately.
+    await service.guide(actor, 1, undefined, { action: "propose", value: "另一组真实学生", fieldId: "people", expectedRevision: 0, operationId: randomUUID() });
+    expect((await service.list(actor)).reportConfirmed).toBe(false);
+    await expect(service.guide(actor, 7)).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_PREREQUISITE" });
+  });
   it("collects one field from each eligible Step 1 turn and keeps revision and entity scope", async () => {
     const { service, intakeTurns } = fixture();
     const entityId = randomUUID();
@@ -542,7 +663,7 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
 
   it.each([true, false])("advances guided brainstorming one action at a time and starts a new HMW round (old output confirmed: %s)", async (oldOutputConfirmed) => {
     const test = fixture();
-    const { service, intakeTurns } = test;
+    const { service, repo, intakeTurns } = test;
     const id = "brainstorm-guided";
     const key = "ideaBrainstorm:" + id;
     const source = { id: "hmw-1", revision: 1, text: "我们如何帮助果农按时发货？" };
@@ -653,6 +774,11 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
       const confirmed = confirmAidtBrainstormCompletion(stage.content.draft, id, selectedIds, actor.projectId);
       ({ stage } = await save(stage.revision, confirmed));
       expect(await cursor()).toMatchObject({ phase: "confirmed", nextField: null });
+    }
+    if (oldOutputConfirmed) {
+      // An actual completed checkpoint survives a later round's HMW change and history metadata edits.
+      const confirmed = Object.fromEntries(AIDT_GUIDE_FIELDS[4].map(field=>[field.id,field.label+"的学生说明"]));
+      await repo.inProject(actor,tx=>tx.guide!.append(4,id,{revision:14,sourceKey:"[[1,1],[2,1],[3,1]]",confirmed,proposal:null},randomUUID(),"fixture"));
     }
     const oldOutput = stage.content.draft.fields;
     expect(Boolean(oldOutput[completionKey])).toBe(oldOutputConfirmed);

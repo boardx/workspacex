@@ -1,6 +1,10 @@
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import { aidtStageHasConfirmation } from "@repo/contracts/aidt-workshop/completion";
 import type { AidtIntakeState, SharedStageValue } from "@repo/contracts/aidt-stages";
+import { AidtStageError } from "../../domain/aidt-stages/errors";
+import {
+  confirmAidtGuideField, proposeAidtGuideField, readAidtGuideProjection, type AidtGuideInput, type AidtGuideProjection,
+} from "./guide-workflow";
 import { projectAidtIntake, type AidtIntakeTurns } from "./intake";
 
 type SaveResult = { stage: SharedStageValue; replayed: boolean };
@@ -15,7 +19,8 @@ type SaveOperations = {
   append: (current: SharedStageValue | null) => Promise<SaveResult>;
 };
 type Operation = { kind: "save"; operations: SaveOperations }
-  | { kind: "progress"; stages: Revisions }
+  | { kind: "progress"; stages: Revisions; pending: readonly number[] }
+  | { kind: "guide"; input: AidtGuideInput }
   | { kind: "intake"; stage: SharedStageValue; entityId: string; turns: AidtIntakeTurns; interviews?: SharedStageValue };
 
 const WorkshopState = Annotation.Root({
@@ -25,6 +30,7 @@ const WorkshopState = Annotation.Root({
   completed: Annotation<readonly number[]>(),
   unlocked: Annotation<readonly number[]>(),
   intake: Annotation<AidtIntakeState | null>(),
+  guide: Annotation<AidtGuideProjection | null>(),
 });
 
 function saveOperations(state: typeof WorkshopState.State): SaveOperations {
@@ -40,12 +46,35 @@ const step = new StateGraph(WorkshopState)
   .addNode("validateSources", async state => { await saveOperations(state).validateSources(state.current); return {}; })
   .addNode("validateContent", async state => { await saveOperations(state).validateContent(state.current); return {}; })
   .addNode("validateReport", async state => { await saveOperations(state).validateReport(state.current); return {}; })
-  .addConditionalEdges(START, ({ operation }) => operation.kind === "intake" ? "resolveIntake" : "validateSources", ["resolveIntake", "validateSources"])
+  .addNode("locateGuideField", ({ operation }) => {
+    if (operation.kind !== "guide") throw new Error("Expected an AIDT guide operation");
+    const { input } = operation;
+    return { guide: readAidtGuideProjection(input, input.record) };
+  })
+  .addNode("proposeGuideField", ({ operation, guide }) => {
+    if (operation.kind !== "guide" || !guide) throw new Error("Expected a located AIDT guide field");
+    return { guide: proposeAidtGuideField(operation.input, guide) };
+  })
+  .addNode("confirmGuideField", ({ operation, guide }) => {
+    if (operation.kind !== "guide" || !guide) throw new Error("Expected a located AIDT guide field");
+    return { guide: confirmAidtGuideField(operation.input, guide) };
+  })
+  .addConditionalEdges(START, ({ operation }) => {
+    if (operation.kind === "guide") return "locateGuideField";
+    return operation.kind === "intake" ? "resolveIntake" : "validateSources";
+  }, ["resolveIntake", "validateSources", "locateGuideField"])
+  .addConditionalEdges("locateGuideField", ({ operation }) => {
+    const action = operation.kind === "guide" ? operation.input.command?.action : undefined;
+    if (action === "propose") return "proposeGuideField";
+    return action === "confirm" ? "confirmGuideField" : END;
+  }, ["proposeGuideField", "confirmGuideField", END])
+  .addEdge("proposeGuideField", END)
+  .addEdge("confirmGuideField", END)
   .addEdge("resolveIntake", END)
   .addEdge("validateSources", "validateContent")
   .addEdge("validateContent", "validateReport")
   .addEdge("validateReport", END)
-  .compile();
+  .compile({ name: "aidt-step" });
 
 const workshop = new StateGraph(WorkshopState)
   .addNode("evaluateConfirmedStages", async ({ operation }) => {
@@ -56,7 +85,7 @@ const workshop = new StateGraph(WorkshopState)
     for (const id of [1, 2, 3, 4, 5, 6, 7]) {
       unlocked.push(id);
       const stage = stages[id];
-      if (!stage
+      if (!stage || operation.pending.includes(id)
         || stage.sourceStageRevisions.some(source => stages[source.stageId]?.revision !== source.revision)
         || !await aidtStageHasConfirmation(stage, stages)) break;
       completed.push(id);
@@ -74,6 +103,7 @@ const workshop = new StateGraph(WorkshopState)
   .addConditionalEdges(START, ({ operation }) => {
     switch (operation.kind) {
       case "progress": return "evaluateConfirmedStages";
+      case "guide":
       case "intake": return "runStep";
       case "save": return "readReceipt";
     }
@@ -82,12 +112,12 @@ const workshop = new StateGraph(WorkshopState)
   .addConditionalEdges("readReceipt", ({ result }) => result ? END : "loadRevision", [END, "loadRevision"])
   .addEdge("loadRevision", "validatePrerequisites")
   .addEdge("validatePrerequisites", "runStep")
-  .addConditionalEdges("runStep", ({ operation }) => operation.kind === "intake" ? END : "appendRevision", [END, "appendRevision"])
+  .addConditionalEdges("runStep", ({ operation }) => operation.kind === "save" ? "appendRevision" : END, [END, "appendRevision"])
   .addEdge("appendRevision", END)
-  .compile();
+  .compile({ name: "aidt-workshop" });
 
 const invokeWorkshop = (operation: Operation) =>
-  workshop.invoke({ operation, current: null, result: null, completed: [], unlocked: [], intake: null });
+  workshop.invoke({ operation, current: null, result: null, completed: [], unlocked: [], intake: null, guide: null });
 
 /** The repository transaction owns persistence, including the idempotency receipt. */
 export async function runAidtStageSave(operations: SaveOperations): Promise<SaveResult> {
@@ -96,8 +126,8 @@ export async function runAidtStageSave(operations: SaveOperations): Promise<Save
   return result;
 }
 
-export async function readAidtWorkshopProgress(stages: Revisions) {
-  const { completed, unlocked } = await invokeWorkshop({ kind: "progress", stages });
+export async function readAidtWorkshopProgress(stages: Revisions, pending: readonly number[] = []) {
+  const { completed, unlocked } = await invokeWorkshop({ kind: "progress", stages, pending });
   return { completed: new Set(completed), unlocked: new Set(unlocked) };
 }
 
@@ -105,4 +135,11 @@ export async function readAidtStageIntake(stage: SharedStageValue, entityId: str
   const { intake } = await invokeWorkshop({ kind: "intake", stage, entityId, turns, interviews });
   if (!intake) throw new Error("AIDT intake workflow finished without a result");
   return intake;
+}
+
+export async function runAidtGuide(input: AidtGuideInput): Promise<AidtGuideProjection> {
+  if (input.command && input.command.expectedRevision !== input.record.revision) throw new AidtStageError("AIDT_STAGE_REVISION_CONFLICT");
+  const { guide } = await invokeWorkshop({ kind: "guide", input });
+  if (!guide) throw new Error("AIDT guide workflow finished without a result");
+  return guide;
 }

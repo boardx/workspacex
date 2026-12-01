@@ -8,6 +8,7 @@ import { aidtHref, type AidtStep } from "@/features/aidt/lib/project-aidt";
 import { preparePrintImages } from "@/lib/research-report-export";
 import { previewAidtPdf, previewAidtText } from "../lib/aidt-print-preview";
 import type { ComposerOfferResult } from "@/lib/chat-workbench/use-composer-draft";
+import { readAidtGuideMaterials } from "@repo/contracts/aidt-workshop/guide";
 import { AidtInterviewOutput } from "./aidt-interview-output";
 import { AidtInterviewWorkspace } from "./aidt-interview-workspace";
 import { readAidtInterviews } from "../lib/aidt-interviews";
@@ -38,8 +39,8 @@ export function printAidtUiText(text: string, options?: Parameters<typeof previe
   return previewAidtText(text, "AIDT 小组研究报告", options);
 }
 
-export function AidtStageOutput({ projectId, thread = null, entityId, step, draft, update, readOnly, toolHref, toChat, availableCards = [], availableCardsRevision, previousPrototype, previousPrototypeRevision, discoveryCardFields, activeDefinitionEntityId, ideaEntityId, ideaHandoff, activeTestEntityId, readTestPrototypeEntity }: {
-  projectId: string; step: AidtStep; draft: AidtUiStageDraft;
+export function AidtStageOutput({ projectId, thread = null, entityId, step, draft, savedStage, update, readOnly, toolHref, toChat, availableCards = [], availableCardsRevision, previousPrototype, previousPrototypeRevision, discoveryCardFields, activeDefinitionEntityId, ideaEntityId, ideaHandoff, activeTestEntityId, readTestPrototypeEntity }: {
+  projectId: string; step: AidtStep; draft: AidtUiStageDraft; savedStage?: import("../lib/live-aidt-stages").AidtSharedStage;
   thread?: string | null; entityId?: string | null;
   update: (mutate: (previous: AidtUiStageDraft) => AidtUiStageDraft) => void;
   readOnly: boolean; toolHref: (tool: string) => string;
@@ -130,7 +131,7 @@ export function AidtStageOutput({ projectId, thread = null, entityId, step, draf
     finally { setPrinting(false); }
   }
   if (step.id === 2 && entityId) return <section data-testid="aidt-stage-output" className="space-y-3">
-    <AidtInterviewOutput projectId={projectId} entityId={entityId} draft={draft} />
+    <AidtInterviewOutput projectId={projectId} entityId={entityId} draft={draft} savedDraft={savedStage?.content.draft ?? null} guided={Object.keys(readAidtGuideMaterials(savedStage, 2, entityId)).length > 0} />
   </section>;
   if (step.id === 6 && activeTestEntityId) {
     return <AidtTestGroups projectId={projectId} draft={draft} activeEntityId={activeTestEntityId} readPrototypeEntity={readTestPrototypeEntity} readOnly={readOnly} update={update} />;

@@ -1,0 +1,197 @@
+import { AIDT_GUIDE_FIELDS, isAidtStoryboardType, type AidtGuideStage } from "@repo/contracts/aidt-workshop/guide";
+import { AIDT_SCAMPER_DIMENSIONS, readAidtBrainstorm, readAidtBrainstormSelection } from "@repo/contracts/aidt-brainstorm";
+import { type SharedStageValue } from "@repo/contracts/aidt-stages";
+import { aidtDefinitionEntityKind } from "@repo/contracts/aidt-workshop/aidt-definition-chat";
+import { readAidtDefinition, saveAidtDefinitionPersona, saveAidtDefinitionHmw, saveAidtDefinitionSurprise, invalidateAidtDefinitionSurpriseLinks } from "@repo/contracts/aidt-workshop/aidt-definition";
+import { readAidtInterviews, writeAidtInterview, writeAidtInterviewFinding } from "@repo/contracts/aidt-workshop/aidt-interviews";
+import { PROBLEM_SOURCE_OPTIONS, readProblemSources } from "@repo/contracts/aidt-workshop/aidt-problem-reflection";
+import { readAidtProblemEntityDraft, updateAidtProblemEntity } from "@repo/contracts/aidt-workshop/aidt-problem-entities";
+import { applyGuideBrainstorm } from "./guide-brainstorm";
+import { readAidtBrainstormSelectionForSession } from "@repo/contracts/aidt-workshop/aidt-brainstorm";
+import { readAidtPrototypeEntityDraft, updateAidtPrototypeEntityDraft } from "@repo/contracts/aidt-workshop/aidt-prototype-handoff";
+import { aidtTestGuideBasis, readAidtTestGroups, updateAidtTestGroup } from "@repo/contracts/aidt-workshop/aidt-test-groups";
+import { hasAidtTestMaterials } from "@repo/contracts/aidt-workshop/aidt-test-materials";
+import type { AidtUiStageDraft } from "@repo/contracts/aidt-workshop/types";
+import { interviewSyntheticAsrContext } from "./interview-skill-draft";
+import type { GuideConfig } from "./guide-workflow";
+import { AidtStageError } from "../../domain/aidt-stages/errors";
+
+export const emptyGuideDraft = (): AidtUiStageDraft => ({ fields: {}, ideas: [], selectedIdeaId: "" });
+export function hasNativeDirectory(stage: SharedStageValue | null) {
+  return !!stage && (Object.keys(stage.content.draft.fields).some(key =>
+    /^(?:problemEntity|interviewRecord|definitionPersona|definitionHmw|definitionSurprise|ideaBrainstorm|prototypeEntity|testGroup):/u.test(key)
+    || key === "definitionPrimaryEntity") || (stage.stageId === 4 && stage.content.draft.ideas.length > 0));
+}
+export function guideConfig(stageId: AidtGuideStage, stage: SharedStageValue | null, entityId: string | undefined,
+  confirmed: Record<string, string>): GuideConfig {
+  const draft = stage?.content.draft ?? emptyGuideDraft(), fields = draft.fields;
+  let questions: GuideConfig["fields"] = AIDT_GUIDE_FIELDS[stageId];
+  const kind = entityId ? aidtDefinitionEntityKind(draft, entityId) : null;
+  const session = entityId ? readAidtBrainstorm(fields, entityId) : null;
+  const interview = readAidtInterviews(fields).find(item => item.id === entityId);
+  const synthetic = interview && stage && interviewSyntheticAsrContext(fields, interview.id, stage.projectId);
+  const group = readAidtTestGroups(fields).find(item => item.id === entityId);
+  if (stageId === 6) {
+    const basis = aidtTestGuideBasis(group);
+    questions = questions.filter(f => f.id !== (basis === "field" ? "evidenceGap" : "feedback")).map(f => {
+      if (f.id === "evidenceGap" && basis === "virtual") return {...f,prompt:"虚拟用户研究留下了哪些需要真人验证的问题？请记录证据缺口。"};
+      if (f.id === "evidenceGap" && basis === "synthetic-file-asr") return {...f,prompt:"合成录音测试了转写流程。哪些用户行为或需求仍缺少真实测试？"};
+      if (f.id === "improvement" && basis !== "field") return {...f,prompt:"为了补上这项证据缺口，你们最先准备改进或验证什么？"};
+      return f;
+    });
+  }
+  if (stageId === 2 && (interview?.kind === "observation" || synthetic)) {
+    questions = questions.filter(f => f.id !== "quote" && f.id !== "context");
+  }
+  if (stageId === 3) {
+    const ids = kind === "surprise" ? ["priorBelief", "observation"]
+      : kind === "hmw" ? ["targetUser", "scene", "obstacle", "outcome", "hmwText"]
+      : kind === "persona" ? ["personaName", "personaNeed", "personaFocus", "targetUser", "scene", "obstacle", "outcome"]
+      : ["personaName", "personaNeed", "personaFocus", "targetUser", "scene", "obstacle", "outcome", "hmwText"];
+    questions = questions.filter(f => ids.includes(f.id));
+  }
+  if (stageId === 4 && entityId && !session) questions = questions.filter(f => ["usage", "verificationGoal"].includes(f.id));
+  if (stageId === 4 && session && !session.guided) questions = questions.filter(f => ["sketchIdea", "selectedIdea", "usage", "verificationGoal"].includes(f.id));
+  if (stageId === 5 && !isAidtStoryboardType(confirmed.prototypeType)) questions = questions.filter(f => f.id !== "storyboard");
+  if (stageId === 4 && session?.guided) {
+    const titles = draft.ideas.filter(idea => session.candidates.includes(idea.id)).map(idea => idea.title);
+    questions = questions.map(f => f.id === "seedIdea" && titles.length ? { ...f, prompt: "请从已分享点子中选一个改造起点：" + titles.join("、") }
+      : f.id === "dimension" ? { ...f, prompt: "选择一个 SCAMPER 维度：" + Object.values(AIDT_SCAMPER_DIMENSIONS).map(d => d.label).join("、") }
+      : f.id === "scamperIdea" && session.guided?.dimension ? { ...f, prompt: AIDT_SCAMPER_DIMENSIONS[session.guided.dimension].prompt } : f);
+  }
+  return { fields: questions, waiting(field) {
+    if (interview && ["quote", "context"].includes(field.id)) {
+      if (!interview.guideConfirmed) return "先在访谈提纲中核对并确认本轮要问的问题。";
+      if (!interview.consent?.notes) return "记录原话前，请先在访谈记录中核对受访者的笔记许可。";
+    }
+    if (group && stageId === 6 && ["feedback", "evidenceGap", "improvement"].includes(field.id) && !hasAidtTestMaterials(draft, group, confirmed.testGoal ?? "")) {
+      return "先确认并导出本组的问题清单和空白四格反馈表，再进行测试。";
+    }
+    if (stageId === 4 && session?.guided && field.id === "selectedIdea" && !readAidtBrainstormSelectionForSession(draft, session.id)) {
+      return "先在小组活动中结束改造、比较并投票选出方案，再核对入选方案。";
+    }
+    if (stageId === 4 && session?.guided && field.id === "sketchIdea" && session.guided.phase === "sketching") {
+      return "先在 Crazy 8s 活动中计时完成速写并进入分享。";
+    }
+    return null;
+  } };
+}
+
+export function applyGuideField(stageId: AidtGuideStage, draft: AidtUiStageDraft, id: string | undefined,
+  field: string, value: string, sources: Record<number, SharedStageValue>): AidtUiStageDraft {
+  const change = (old: AidtUiStageDraft, key: string, resets: string[] = []) => ({ ...old, fields: { ...old.fields, [key]: value,
+    ...Object.fromEntries(resets.map(reset => [reset, ""])) } });
+  if (stageId === 7) return draft;
+  if (stageId === 1) {
+    let answer = value;
+    if (field === "problemSources") {
+      const labels = value.split(/[、,，;；／/\n]+/u).map(s => s.trim()).filter(Boolean);
+      const sources = labels.map(label => PROBLEM_SOURCE_OPTIONS.find(o => label === o.label || label === o.value)?.value);
+      if (!sources.length || sources.some(source => !source)) throw new AidtStageError("AIDT_STAGE_INVALID");
+      answer = JSON.stringify([...new Set(sources)]);
+    }
+    const apply = (old: AidtUiStageDraft) => ({ ...old, fields: { ...old.fields, [field]: answer, problemReflectionConfirmed: "", roundCompletion: "" } });
+    return id ? updateAidtProblemEntity(draft, id, apply) : apply(draft);
+  }
+  if (!id) {
+    const legacy: Record<string, string> = { participant: "participant", goal: "goal", quote: "quote", context: "context",
+      personaName: "personaName", personaNeed: "personaNeed", scene: "scene", hmwText: "hmw",
+      usage: "usage", verificationGoal: "verificationGoal", purpose: "situation", visualBrief: "requirements",
+      prototypeType: "type", testGoal: "questions", feedback: "inference", improvement: "reflection" };
+    return legacy[field] ? change(draft, legacy[field], ["roundCompletion"]) : draft;
+  }
+  if (stageId === 2) {
+    const interview = readAidtInterviews(draft.fields).find(item => item.id === id);
+    if (!interview) throw new AidtStageError("AIDT_STAGE_NOT_FOUND");
+    if (field === "participant" || field === "goal") return writeAidtInterview(draft, { ...interview,
+      [field === "participant" ? "participantRole" : "goal"]: value, guideConfirmed: false });
+    if (!interview.guideConfirmed || !interview.consent?.notes) throw new AidtStageError("AIDT_STAGE_INVALID");
+    return writeAidtInterviewFinding(draft, interview, { [field]: value });
+  }
+  if (stageId === 3) {
+    const records = readAidtDefinition(draft.fields), revision = sources[2]?.revision ?? null;
+    const hmw = records.hmws.find(item => item.id === id);
+    if (hmw) return saveAidtDefinitionHmw(draft, { ...hmw, ...(field === "hmwText" && { text: value }), confirmed: false }, revision);
+    const persona = records.personas.find(item => item.id === id);
+    const target: Record<string,string> = { personaName: "name", personaNeed: "need", scene: "situation", obstacle: "limits" };
+    if (persona) return saveAidtDefinitionPersona(draft, { ...persona, ...(target[field] && { [target[field]]: value }), confirmed: false }, revision);
+    const surprise = records.surprises.find(item => item.id === id);
+    if (surprise) return saveAidtDefinitionSurprise(draft, { ...surprise, [field]: value, confirmed: false }, revision);
+    if (id === "primary-surprise") return invalidateAidtDefinitionSurpriseLinks(change(draft, field === "priorBelief" ? field : "surprisingFinding", ["surpriseConfirmed"]), id);
+  }
+  if (stageId === 4) return applyGuideBrainstorm(draft, id, field, value);
+  if (stageId === 5) {
+    const keys: Record<string, string> = { purpose: "situation", visualBrief: "requirements", prototypeType: "type" };
+    const native = keys[field];
+    return updateAidtPrototypeEntityDraft(draft, id, old => native ? change(old, native,
+      ["aidtPrototypeConfirmedHandoff", "prototypeTextConfirmation"]) : { ...old, fields: { ...old.fields, aidtPrototypeConfirmedHandoff: "", prototypeTextConfirmation: "" } });
+  }
+  if (stageId === 6) {
+    const group = readAidtTestGroups(draft.fields).find(item => item.id === id);
+    if (!group) throw new AidtStageError("AIDT_STAGE_NOT_FOUND");
+    // Feedback can contain quoted research. Keep its body in the source-gated
+    // worksheet projection; the ordinary interpretation field also feeds general exports.
+    if (field === "evidenceGap") {
+      return updateAidtTestGroup(draft,{...group,evidenceGap:value,understandingChange:"insufficient",confirmedFromMessageId:undefined});
+    }
+    if (field === "feedback") {
+      const revised = { ...group };
+      delete revised.confirmedFromMessageId;
+      const next = updateAidtTestGroup(draft, revised);
+      return { ...next, fields: { ...next.fields, reflectionConfirmed: "" } };
+    }
+    return updateAidtTestGroup(draft, { ...group, [field === "testGoal" ? "task" : "decisionReason"]: value });
+  }
+  return draft;
+}
+
+/** Existing native input is an editable starting point. Review always uses an explicitly proposed value. */
+export function guideSuggestion(stage: SharedStageValue | null, stageId: AidtGuideStage, entityId: string | undefined, field: string) {
+  const draft = stage?.content.draft;
+  if (!draft) return;
+  if (!entityId) return draft.fields[field];
+  const fields = draft.fields;
+  switch (stageId) {
+    case 1: {
+      const raw = readAidtProblemEntityDraft(draft, entityId).fields[field];
+      if (field !== "problemSources") return raw;
+      const sources = readProblemSources(raw).selected;
+      return PROBLEM_SOURCE_OPTIONS.filter(option => sources.includes(option.value)).map(option => option.label).join("、");
+    }
+    case 2: {
+      const interview = readAidtInterviews(fields).find(item => item.id === entityId);
+      if (field === "participant") return interview?.participantRole;
+      if (field === "goal") return interview?.goal;
+      if (!interview?.guideConfirmed || !interview.consent?.notes) return;
+      const card = draft.discoveryCards?.find(c => c.id === entityId);
+      return field === "quote" ? card?.quote : card?.context;
+    }
+    case 3: {
+      const { personas, hmws } = readAidtDefinition(fields), persona = personas.find(p => p.id === entityId);
+      if (field === "hmwText") return hmws.find(h => h.id === entityId)?.text;
+      if (field === "personaName") return persona?.name;
+      if (field === "personaNeed") return persona?.need;
+      if (field === "scene") return persona?.situation;
+      if (field === "obstacle") return persona?.limits;
+      return;
+    }
+    case 4: {
+      const session = readAidtBrainstorm(fields, entityId), guided = session?.guided;
+      if (field === "dimension" && guided?.dimension) return AIDT_SCAMPER_DIMENSIONS[guided.dimension].label;
+      const ideaId = field === "usage" ? entityId : field === "seedIdea" ? guided?.seedIdeaId
+        : field === "selectedIdea" ? readAidtBrainstormSelection(draft)?.selectedIds[0]
+        : field === "scamperIdea" ? guided?.variants.at(-1)?.ideaId : field === "sketchIdea" ? session?.candidates[0] : undefined;
+      const idea = draft.ideas.find(i => i.id === ideaId && (!session || session.candidates.includes(i.id)));
+      return field === "usage" ? idea?.description : idea?.title;
+    }
+    case 5: {
+      const prototype = readAidtPrototypeEntityDraft(draft, entityId)?.fields;
+      return field === "purpose" ? prototype?.situation : field === "visualBrief" ? prototype?.requirements
+        : field === "prototypeType" ? prototype?.type : undefined;
+    }
+    case 6: {
+      const group = readAidtTestGroups(fields).find(g => g.id === entityId);
+      return field === "evidenceGap" ? group?.evidenceGap : field === "testGoal" ? group?.task : field === "feedback" ? group?.interpretation : group?.decisionReason;
+    }
+  }
+}

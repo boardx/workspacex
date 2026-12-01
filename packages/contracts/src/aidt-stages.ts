@@ -1,5 +1,6 @@
 /** AIDT shared working drafts. User approved A+B review; saving never confirms learning completion. */
 import { z } from "zod";
+import { AidtGuideMaterials } from "./aidt-workshop/guide";
 export const STAGE_REQUEST_BODY_LIMIT_BYTES = 256 * 1024;
 export const AIDT_STAGE_IDEA_LIMIT = 100;
 export const AIDT_DEMO_TURN_MARKER = "（演示资料）";
@@ -84,6 +85,8 @@ const ReportEntityId = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/)
 export const StageContent = z.object({
   schemaVersion: z.literal(1),
   draft: StageDraft,
+  guideMaterials: AidtGuideMaterials.optional(),
+  guideEvidence: z.record(z.string().regex(/^[a-f0-9]{64}$/)).optional(),
   summaryReport: SummaryReport.optional(),
   reports: z.record(ReportEntityId, SummaryReport).optional(),
 }).strict();
@@ -141,7 +144,7 @@ export const operations = {
   reconcileEntity: { method:"POST", path:"/projects/:projectId/aidt/stages/:stageId/entities/:entityId/reconcile", in:guidedEntityLocation,out:z.object({updated:z.boolean()}),err:StageError },
   entityThread: { method: "PUT", path: "/projects/:projectId/aidt/stages/:stageId/entities/:entityId/thread", in: entityLocation, out: z.object({ threadId: z.string().min(1) }), err: StageError },
   revision: { method: "GET", path: "/projects/:projectId/aidt/stages/:stageId/revision/:revision", in: location.extend({ revision: revision.positive() }), out: z.object({ stage: SharedStage.nullable() }), err: StageError },
-  list: { method:"GET", path:"/projects/:projectId/aidt/stages", in:z.object({projectId:z.string().min(1)}), out:z.object({items:z.array(StageSummary.extend({ confirmed: z.boolean().optional(), unlocked: z.boolean().optional() })), reportUnlocked: z.boolean().optional()}), err:StageError },
+  list: { method:"GET", path:"/projects/:projectId/aidt/stages", in:z.object({projectId:z.string().min(1)}), out:z.object({items:z.array(StageSummary.extend({ confirmed: z.boolean().optional(), unlocked: z.boolean().optional() })), reportConfirmed: z.boolean().optional(), reportUnlocked: z.boolean().optional()}), err:StageError },
   get: { method:"GET", path:"/projects/:projectId/aidt/stages/:stageId", in:location, out:z.object({stage:SharedStage.nullable()}), err:StageError },
   save: { method:"PUT", path:"/projects/:projectId/aidt/stages/:stageId", in:SaveInput, out:z.object({stage:SharedStage,replayed:z.boolean()}), err:StageError },
   history: { method:"GET", path:"/projects/:projectId/aidt/stages/:stageId/revisions", in:location.extend({beforeRevision:revision.positive().optional(),limit:z.number().int().min(1).max(100).default(20)}), out:z.object({items:z.array(SharedStage),nextBeforeRevision:revision.positive().nullable()}), err:StageError },

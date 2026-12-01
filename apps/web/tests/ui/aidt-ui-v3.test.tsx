@@ -66,7 +66,7 @@ it("uses saved group revisions after re-entry without equating saving with compl
   render(<AidtDashboard href={id=>`/aidt/g?step=${id}`} drafts={drafts} completed={new Set()} shared={{phase:"ready",stages:{1:stage}}} />);
   expect(screen.getByRole("heading",{level:1,name:"设计思维工作坊"})).toBeVisible();
   expect(screen.getByTestId("aidt-stage-save-1")).toHaveTextContent("已保存草稿 · V3 · 有修改");
-  expect(screen.queryByTestId("aidt-stage-save-2")).toBeNull();
+  expect(screen.getByTestId("aidt-stage-save-2")).toHaveTextContent("待确认");
   expect(screen.getByRole("link", { name: "继续第1步" })).toHaveAttribute("href", "/aidt/g?step=1");
   expect(screen.getByTestId("aidt-step-2")).toHaveAttribute("href", "/aidt/g?step=2");
   expect(screen.queryByText(/已完成|全员确认/)).toBeNull();

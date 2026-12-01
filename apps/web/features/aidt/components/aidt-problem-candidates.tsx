@@ -1,6 +1,7 @@
 "use client";
 import * as React from "react";
 import { AIDT_CANDIDATE_ACTIONS, AIDT_PROBLEM_CANDIDATE_SOURCE_FIELD } from "@repo/contracts/aidt-candidate-request";
+import { readAidtGuideMaterials } from "@repo/contracts/aidt-workshop/guide";
 import { StageContent } from "@repo/contracts/aidt-stages";
 import { ChatHostTextActionContext } from "@/components/chat/chat-host-panel";
 import { Button } from "@/components/ui/button";
@@ -15,7 +16,9 @@ import { readAidtStage, saveAidtStage, type AidtSharedStage } from "../lib/live-
 const sourceKey = (stage: AidtSharedStage, id: string) => {
   if (!listAidtProblems(stage.content.draft).some(item => item.id === id && !item.archived)) return null;
   const draft = readAidtProblemEntityDraft(stage.content.draft, id);
-  return problemReflectionMissingFields(draft).length ? null : JSON.stringify([stage.projectId, id, stage.revision, Object.entries(draft.fields).sort(([a], [b]) => a.localeCompare(b))]);
+  const guide = readAidtGuideMaterials(stage, 1, id);
+  if (!(guide.people && guide.scene && guide.initial) && problemReflectionMissingFields(draft).length) return null;
+  return JSON.stringify([stage.projectId, id, stage.revision, Object.entries(draft.fields).sort(([a], [b]) => a.localeCompare(b))]);
 };
 
 /** Optional assistance follows the student's own framing; only an explicit normal save persists edits. */
@@ -29,7 +32,7 @@ export function AidtProblemCandidates({ projectId, entityId, stage, sessionToken
   const supplementRequest = React.useRef(false);
   const [supplementPending, setSupplementPending] = React.useState(false);
   const [supplementStatus, setSupplementStatus] = React.useState("");
-  const [edit, setEdit] = React.useState<{ source: string; provenance: AidtCandidateProvenance; direction: string; theme: string } | null>(null);
+  const [edit, setEdit] = React.useState<{ source: string; provenance?: AidtCandidateProvenance; direction: string; theme: string } | null>(null);
   const [saving, setSaving] = React.useState(false);
   const [status, setStatus] = React.useState("");
   const live = React.useRef(true);
@@ -38,14 +41,14 @@ export function AidtProblemCandidates({ projectId, entityId, stage, sessionToken
   const latest = React.useRef({ source, stage }); latest.current = { source, stage };
   const controller = useAidtCandidateRequest<string>({ kind: "problem", projectId, entityId, sourceKey: source, messages, loading, running,
     enabled: !!source && !edit && !saving, disabledReason: edit ? "先保存或放弃当前独立草稿，再开始下一轮 AI 候选。" : "先用自己的话保存原始命题、选题理由和观察／抱怨／猜测来源，再请 AI 协助聚焦。",
-    instruction: "先依据我已保存的原始命题、选题理由和来源反思，提供 3 个不同的可研究命题表达。不要替我编写选题理由、用户证据或 HMW，不宣布问题已证实。按顺序使用候选1、候选2、候选3，每项独立一行，格式为‘候选1：命题表达’，不超过 500 字。只给候选，等待我比较方向、修订和确认。",
+    instruction: "请依据小组已经保存的目标用户、场景和问题，提供 3 个不同角度的可研究命题。可引用小组实际填写的选题理由和来源反思。不要替我编写选题理由、用户证据或 HMW，不宣布问题已证实。按顺序使用候选1、候选2、候选3，每项独立一行，格式为‘候选1：命题表达’，不超过 500 字。只给候选，等待我比较方向、修订和确认。",
     parseReply: reply => {
       const candidates = readInterviewDiscoveryCandidates(reply);
       return candidates.length === 3 ? candidates : [];
     },
     readCurrentSource: async signal => { const { stage: saved } = await readAidtStage(projectId, 1, sessionToken, signal); return saved ? sourceKey(saved, entityId) : null; },
   });
-  const needsSupplement = missing.length > 0 && listAidtProblems(stage.content.draft).some(item => item.id === entityId && !item.archived);
+  const needsSupplement = !source && missing.length > 0 && listAidtProblems(stage.content.draft).some(item => item.id === entityId && !item.archived);
   const canSupplement = needsSupplement && messages.some(turn => turn.role === "user")
     && !!action?.threadId && action.projectId === projectId && action.available
     && !action.occupied && !action.running && !loading && !running && !edit && !saving && !supplementPending;
@@ -90,12 +93,14 @@ export function AidtProblemCandidates({ projectId, entityId, stage, sessionToken
       const { stage: saved } = await readAidtStage(projectId, 1, sessionToken, abort.signal);
       if (!live.current || abort.signal.aborted) return;
       if (!saved || sourceKey(saved, entityId) !== edit.source || latest.current.source !== edit.source) { setStatus("来源版本已改变，本地文字保留。请核对最新命题后再保存。"); return; }
-      const directionId = "ai-" + edit.provenance.requestId;
+      const directionId = edit.provenance ? "ai-" + edit.provenance.requestId : "group-" + crypto.randomUUID();
       const next = updateAidtProblemEntity(saved.content.draft, entityId, old => {
         const directions = readAidtProblemDirections(old.fields.problemDirections);
         const fields: Record<string, string> = { ...old.fields, rewrittenTheme: edit.theme.trim(), focus: edit.direction.trim(), problemDirectionId: directionId,
-          problemDirections: JSON.stringify([...directions.filter(item => item.id !== directionId), { id: directionId, title: edit.direction.trim(), source: "ai" }]),
-          [AIDT_PROBLEM_CANDIDATE_SOURCE_FIELD]: JSON.stringify({ rewrittenTheme: edit.theme.trim(), messageId: edit.provenance.messageId, threadId: edit.provenance.threadId, requestId: edit.provenance.requestId, kind: "ai-assisted-student-edited" }) };
+          problemDirections: JSON.stringify([...directions.filter(item => item.id !== directionId), { id: directionId, title: edit.direction.trim(), source: edit.provenance ? "ai" : "group" }]),
+        };
+        if (edit.provenance) fields[AIDT_PROBLEM_CANDIDATE_SOURCE_FIELD] = JSON.stringify({ rewrittenTheme: edit.theme.trim(), messageId: edit.provenance.messageId, threadId: edit.provenance.threadId, requestId: edit.provenance.requestId, kind: "ai-assisted-student-edited" });
+        else delete fields[AIDT_PROBLEM_CANDIDATE_SOURCE_FIELD];
         delete fields.roundCompletion; delete fields.problemReflectionConfirmed;
         return { ...old, fields };
       });
@@ -108,7 +113,10 @@ export function AidtProblemCandidates({ projectId, entityId, stage, sessionToken
   };
   return <div className="space-y-3">
     <AidtCandidatePicker title="聚焦本轮研究命题" actionLabel="AI 提供命题候选" controller={picker} renderCandidate={value => <p className="whitespace-pre-wrap break-words">{value}</p>} hasExisting={!!(edit?.theme || current.fields.rewrittenTheme)} onAdopt={adopt} />
-    {edit && <section className="space-y-3 rounded-xl border border-border p-4" aria-label="命题候选的可编辑草稿"><p className="text-12 text-muted-foreground">AI 辅助表达 · 由学生选择和改写。原命题、选题理由与来源保留；保存草稿不表示研究已验证。</p>
+    {source && !edit && <Button type="button" size="sm" variant="outline" onClick={() => {
+      setEdit({ source, direction: "", theme: current.fields.initial ?? "" }); setStatus("");
+    }}>自拟研究命题</Button>}
+    {edit && <section className="space-y-3 rounded-xl border border-border p-4" aria-label={edit.provenance ? "命题候选的可编辑草稿" : "小组自拟命题"}><p className="text-12 text-muted-foreground">{edit.provenance ? "比较候选角度，再用小组自己的话写下本轮命题。" : "用小组自己的话写下研究方向和本轮命题。"}</p>
       <label className="block text-13">本轮选择的研究方向<input className="mt-1 w-full rounded-control border border-border bg-background p-2" value={edit.direction} maxLength={120} disabled={saving} onChange={event => { const direction = event.currentTarget.value; setEdit(old => old ? { ...old, direction } : old); }} /></label>
       <label className="block text-13">学生重写命题<textarea className="mt-1 w-full rounded-control border border-border bg-background p-2" rows={3} value={edit.theme} maxLength={650} disabled={saving} onChange={event => { const theme = event.currentTarget.value; setEdit(old => old ? { ...old, theme } : old); }} /></label>
       {edit.source !== source && <p role="status" className="text-12">来源已更新，本地草稿仍保留。请先核对当前版本。</p>}

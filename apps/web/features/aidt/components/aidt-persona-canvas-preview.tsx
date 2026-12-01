@@ -9,8 +9,8 @@ import { Button } from "@/components/ui/button";
 import { previewAidtPdf } from "../lib/aidt-print-preview";
 
 /** A private render key keeps historical snapshots from replacing the current global persona template. */
-export function AidtPersonaCanvasPreview({ template, code, stageRef, onCodeChange, sourceNotice }: {
-  template: CanvasTemplate; code: string; sourceNotice?: string; stageRef?: React.Ref<CanvasStageHandle>; onCodeChange?: (code: string) => void;
+export function AidtPersonaCanvasPreview({ template, code, stageRef, onCodeChange, sourceNotice, allowPrint = true }: {
+  template: CanvasTemplate; code: string; sourceNotice?: string; allowPrint?: boolean; stageRef?: React.Ref<CanvasStageHandle>; onCodeChange?: (code: string) => void;
 }) {
   const identity = React.useId().replace(/[^\w-]/gu, "");
   const renderKey = `__aidt-persona-${identity}-${template.version}`;
@@ -52,5 +52,5 @@ export function AidtPersonaCanvasPreview({ template, code, stageRef, onCodeChang
       const body = block[1]!.replace(/^模板[:：]\s*\S+\s*$/mu, "模板: persona");
       if (body.length <= 6000) onCodeChange(body);
     }} />
-  </div><Button type="button" size="sm" variant="outline" onClick={() => void print()}>打印画像</Button>{printFailure && <p role="alert" className="text-13">{printFailure}</p>}</div>;
+  </div>{allowPrint && <Button type="button" size="sm" variant="outline" onClick={() => void print()}>打印画像</Button>}{printFailure && <p role="alert" className="text-13">{printFailure}</p>}</div>;
 }

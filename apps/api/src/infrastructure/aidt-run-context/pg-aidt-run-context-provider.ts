@@ -1,3 +1,4 @@
+import { readAidtGuideMaterials, type AidtGuideStage } from "@repo/contracts/aidt-workshop/guide";
 import { entityLineage, problemReference } from "../../application/aidt-run-context/entity-lineage";
 import { recoverProblemFraming, projectSavedSkillOutput } from "./pg-skill-output";
 import { checkedInterviewExcerpt } from "../../application/aidt-stages/interview-skill-draft";
@@ -5,7 +6,7 @@ import { readAidtBrainstorm, readAidtBrainstorms } from "@repo/contracts/aidt-br
 import { AIDT_ENTITY_THREAD_PREFIX, isAidtConfirmedHmwSource } from "@repo/contracts/aidt-stages";
 import { aidtEntityThreadId, aidtSavedEntityContext, aidtSavedEntityTitle, type AidtEntityContextScope } from "../../application/aidt-stages/entity-thread";
 import { randomUUID } from "node:crypto";
-import { AidtContextSelector, AidtStoredContextSnapshot, AidtContextReceipt, AIDT_STAGE_IDENTITIES, AIDT_SUMMARY_STABLE_NAME, AIDT_CONTEXT_LIMITS, aidtContextSelectorJson, type AidtContextSnapshot } from "@repo/contracts/aidt-run-context";
+import { AidtContextSelector, AidtStoredContextSnapshot, AidtContextReceipt, AIDT_STAGE_IDENTITIES, AIDT_SUMMARY_STABLE_NAME, AIDT_CONTEXT_LIMITS, aidtContextCanonicalJson, aidtContextSelectorJson, type AidtContextSnapshot } from "@repo/contracts/aidt-run-context";
 import { readConfirmedAidtReturn } from "@repo/contracts/aidt-return-reflection";
 import type { SharedStageValue } from "@repo/contracts/aidt-stages";
 import { readAidtPrototypeEntityDraft } from "@repo/contracts/aidt-workshop/aidt-prototype-handoff";
@@ -63,7 +64,7 @@ export class PgAidtRunContextProvider implements AidtMessageAcceptancePort,AidtR
   const result=discloseDecided(guarded,decision);if(!isDisclosed(result))return unavailable();const stored=validateStoredAidtContext(result.payload);
   if(stored.orgId!==actor.orgId||stored.projectId!==actor.projectId||stored.threadId!==actor.threadId)return unavailable();return stored;
  }
- private async exact(stages:AidtStagesService,actor:AidtContextActor,stageId:number,revision:number):Promise<SharedStageValue>{const value=(await stages.getRevision(actor,stageId,revision)).stage;if(!value||value.projectId!==actor.projectId||value.stageId!==stageId||value.revision!==revision)return unavailable();return value;}
+ private async exact(stages:AidtStagesService,actor:AidtContextActor,stageId:number,revision:number, requireFullDisclosure = false):Promise<SharedStageValue>{const value=(requireFullDisclosure ? await stages.getRevision(actor,stageId,revision,true) : await stages.getRevision(actor,stageId,revision)).stage;if(!value||value.projectId!==actor.projectId||value.stageId!==stageId||value.revision!==revision)return unavailable();return value;}
  private async checkExcerpt(stages: AidtStagesService, actor: AidtContextActor, selected: SharedStageValue, entityId: string) {
   const excerpt = checkedInterviewExcerpt(selected.content.draft.fields, entityId, actor.projectId);
   if (!excerpt) return;
@@ -170,8 +171,13 @@ export class PgAidtRunContextProvider implements AidtMessageAcceptancePort,AidtR
      if (selector.purpose === "stage" && selector.entityId && ref.stageId === selector.stageId) {
        if (stage.stageId === 2 && heads.get(2) !== stage.revision) await this.checkExcerpt(scope.stages, actor, stage, selector.entityId);
        const current = aidtSavedEntityContext(stage, selector.entityId, true, contextScope);
+       const material = readAidtGuideMaterials(stage, stage.stageId as AidtGuideStage, selector.entityId);
+       // Raw quotes/notes and prototype text with inherited source restrictions use their
+       // existing permission-aware projections. Only student-reviewed discussion is added here.
+       const guide = Object.fromEntries(Object.entries(material).filter(([id]) => stage.stageId !== 2
+         || ["participant", "goal"].includes(id)).filter(([id]) => stage.stageId !== 6 || id === "testGoal"));
        const lineage = await entityLineage(stage,selector.entityId,exact,(source,id) => recoverProblemFraming(s,actor,source,id),contextScope);
-       loaded.push({ kind: "stage", stage, entityReferences:lineage.map(({step,revision,entityId})=>({stageId:step,revision,entityId})), payload: { ...current, ...(stage.stageId === 1 ? { fields:problemReference(current.fields ?? {}) } : {}), ...(lineage.length ? { upstream:lineage } : {}) } });
+       loaded.push({ kind: "stage", stage, entityReferences:lineage.map(({step,revision,entityId})=>({stageId:step,revision,entityId})), payload: { ...current, ...(Object.keys(guide).length ? { confirmedGuideInput: guide } : {}), ...(stage.stageId === 1 ? { fields:problemReference(current.fields ?? {}) } : {}), ...(lineage.length ? { upstream:lineage } : {}) } });
        continue;
      }
      if (selector.purpose === "summary" && stage.stageId === 6) {
@@ -184,7 +190,9 @@ export class PgAidtRunContextProvider implements AidtMessageAcceptancePort,AidtR
          tests.push({测试:id,来源:sources});
          entityReferences.push(...sources.map(({step,revision,entityId})=>({stageId:step,revision,entityId})));
        }
-       loaded.push({kind:"stage",stage,...(tests.length ? {lineage:tests,entityReferences} : {})});
+       const report = readAidtGuideMaterials(stage, 7, selector.entityId ?? "group-report");
+       const lineage = Object.keys(report).length ? { 已确认报告补充资料: report, 测试来源: tests } : tests;
+       loaded.push({kind:"stage",stage,...(tests.length || Object.keys(report).length ? {lineage,entityReferences} : {})});
        continue;
      }
      if (selector.purpose !== "stage" || !selector.sourceEntityId) {
@@ -212,7 +220,13 @@ export class PgAidtRunContextProvider implements AidtMessageAcceptancePort,AidtR
    const entitySources = selector.entityId && selector.purpose === "summary"
      ? loaded.map(source => ({ ...source, stage: { ...source.stage, content: { ...source.stage.content, summaryReport: undefined } } }))
      : loaded;
-   const prepared=prepareAidtContext(selector,focus,entitySources,heads);return {...prepared,focusSkillVersionId:focus.skillVersionId};
+   // Freeze the actor-visible projection of every evidence revision, including sources loaded through entity lineage.
+   const pins: NonNullable<AidtContextSnapshot["evidencePins"]> = [];
+   for (const row of [...revisions.values(), ...loaded.map(source => source.stage)]) {
+    if ((row.stageId === 2 || row.stageId === 6) && !pins.some(pin => pin.stageId === row.stageId && pin.revision === row.revision))
+     pins.push({stageId:row.stageId, revision:row.revision, digest:contextHash(aidtContextCanonicalJson(row.content))});
+   }
+   const prepared=prepareAidtContext(selector,focus,entitySources,heads,pins);return {...prepared,focusSkillVersionId:focus.skillVersionId};
   });
  }
  async persistIn(session:TenantSession,actor:AidtContextActor,input:{runId:string;inputMessageId:string;selectorHash:string;snapshot:AidtContextSnapshot}){
@@ -224,8 +238,14 @@ export class PgAidtRunContextProvider implements AidtMessageAcceptancePort,AidtR
   const selector=stored.snapshot.selector;
   const focus=stored.snapshot.focus,expected=selector.purpose==="summary"?AIDT_SUMMARY_STABLE_NAME:AIDT_STAGE_IDENTITIES.find(s=>s.id===selector.stageId)!.skill;
   const skills=await new PgAgentRunRepository(scope.db).readPinnedSkills(actor.orgId,[focus.skillVersionId]),skill=skills[0];if(skills.length!==1||!skill?.package||skill.versionId!==focus.skillVersionId||skill.package.skillId!==focus.skillId||skill.stableName!==expected||focus.skillStableName!==expected)return unavailable();await verifyAidtPinnedSkill(skill,this.packs);
+  const pinned = new Map<string,SharedStageValue>();
+  for (const pin of stored.snapshot.evidencePins ?? []) {
+   const row = await this.exact(scope.stages, actor, pin.stageId, pin.revision);
+   if (contextHash(aidtContextCanonicalJson(row.content)) !== pin.digest) return unavailable();
+   pinned.set(pin.stageId + ":" + pin.revision,row);
+  }
   for (const source of stored.snapshot.sources) {
-   const stage = await this.exact(scope.stages, actor, source.stageId, source.revision);
+   const stage = pinned.get(source.stageId + ":" + source.revision) ?? await this.exact(scope.stages, actor, source.stageId, source.revision, true);
    if (selector.purpose === "stage" && selector.stageId === 2 && selector.entityId && source.stageId === 2)
     await this.checkExcerpt(scope.stages, actor, stage, selector.entityId);
   }

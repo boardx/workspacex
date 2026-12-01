@@ -15,6 +15,17 @@ export type AidtPrototypeVersionFacts = {
   generatedFrameCount: number;
 };
 export interface StageTransaction {
+  evidence?: {
+    readableFile(ref: import("@repo/contracts/aidt-workshop/aidt-research-material-reference").AidtResearchMaterialReference): Promise<boolean>;
+    surveyResponseHash(surveyId: string, responseId: string): Promise<string | null>;
+  };
+  guide?: {
+    legacy?(stageId: number): Promise<Guarded<SharedStageValue | null>>;
+    heads(): Promise<Guarded<import("./guide-progress").GuideHead[]>>;
+    current(stageId: number, entityId: string): Promise<Guarded<import("./guide-workflow").GuideRecord | null>>;
+    receipt(operationId: string): Promise<Guarded<{ requestKey: string } | null>>;
+    append(stageId: number, entityId: string, record: import("./guide-workflow").GuideRecord, operationId: string, requestKey: string): Promise<void>;
+  };
   timer?(stageId: number, entityId: string): Promise<{ timer: AidtTimer | null; nowMs: number }>;
   saveTimer?(stageId: number, entityId: string, timer: AidtTimer | null): Promise<void>;
   identity: IdentityRepository;

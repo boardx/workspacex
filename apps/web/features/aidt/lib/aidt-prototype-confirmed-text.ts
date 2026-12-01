@@ -4,6 +4,7 @@ import { isAidtPrototypeTextConfirmed, readAidtPrototypeTextConfirmation, readAi
 import { loadAidtPrototypeTextSources } from "./aidt-prototype-text-sources";
 import { AidtPrototypeTextConfirmation as Confirmation, type AidtPrototypeTextOutputBinding } from "@repo/contracts/aidt-prototype-text";
 import * as project from "@repo/contracts/project";
+import { readAidtGuideMaterials } from "@repo/contracts/aidt-workshop/guide";
 import { apiRequest } from "@/lib/api-client";
 
 async function requireProjectDesignLink(input: { projectId: string; designId: string; sessionToken: string; signal?: AbortSignal }) {
@@ -35,7 +36,7 @@ export async function loadAidtConfirmedPrototypeText(input: { projectId: string;
   const sources = await loadAidtPrototypeTextSources({ ...input, selection, lineage });
   if (sources.restricted) throw new Error("AIDT_PROTOTYPE_SOURCE_REVOKED");
   check();
-  return { draft, confirmation, sources, hashes: await aidtPrototypeTextHashes(confirmation) };
+  return { draft, confirmation, sources, hashes: await aidtPrototypeTextHashes(confirmation), guideMaterials: readAidtGuideMaterials(stage, 5, input.designId) };
 }
 
 /** Older output keeps its own confirmed text revision even after the current

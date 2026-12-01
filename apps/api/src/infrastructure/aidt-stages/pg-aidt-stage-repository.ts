@@ -1,6 +1,12 @@
 /** Shared drafts use their own append-only history. Project row lock serializes CAS + receipt.
  * All content leaves storage Guarded and is disclosed only by the application authorization.
  */
+import { randomUUID, createHash } from "node:crypto";
+import { aidtContextCanonicalJson } from "@repo/contracts/aidt-run-context";
+import { PgAidtRawFilesRepository } from "../aidt-files/pg-aidt-raw-files-repository";
+import { authorize } from "../../application/identity/authorize";
+import { discloseDecided, isDisclosed } from "../../application/security/permission-filter";
+import { GuideRecord } from "../../application/aidt-stages/guide-workflow";
 import { SharedStage, type SharedStageValue } from "@repo/contracts/aidt-stages";
 import type { DatabasePort, TenantSession } from "../../application/ports/database.port";
 import type { AidtStageRepository, StageActor, StageTransaction } from "../../application/aidt-stages/ports";
@@ -35,6 +41,64 @@ export class PgAidtStageRepository implements AidtStageRepository {
       const ref={kind:"project" as const,id:actor.projectId};
       const db = boundDatabase(s, actor.orgId);
       return fn({identity:new PgIdentityRepository(db),
+        evidence: {
+          async readableFile(ref) {
+            if (ref.projectId !== actor.projectId) return false;
+            return new PgAidtRawFilesRepository(db).inProject(actor, async raw => {
+              const guarded = await raw.content(ref.runId);
+              if (!guarded || guarded.ref.kind !== "artifact" || guarded.ref.id !== ref.artifactId) return false;
+              const decision = await authorize({ repo: raw.identity, ids: { next: randomUUID } }, {
+                ...actor, object: { kind: "artifact", id: guarded.ref.id }, action: "read.allHands",
+              });
+              const row = discloseDecided(guarded, decision);
+              if (!isDisclosed(row)) return false;
+              const file = row.payload;
+              return !file.failed && file.versionId === ref.versionId && file.sha256 === ref.sha256 && file.sizeBytes === ref.bytes
+                && file.filename === ref.name && file.mime.split(";")[0]?.trim().toLowerCase() === ref.mime.split(";")[0]?.trim().toLowerCase();
+            });
+          },
+          async surveyResponseHash(surveyId, responseId) {
+            // The native survey GET restricts response bodies to the owner. AIDT also requires a current project link.
+            const result = await s.query<{ answer: unknown }>(`SELECT answer FROM survey_workspaces w
+              JOIN project_resource_links l ON l.org_id=w.org_id AND l.resource_id=w.id AND l.kind='survey'
+              CROSS JOIN LATERAL jsonb_array_elements(w.document->'model'->'responses') answer
+              WHERE w.org_id=$1 AND l.project_id=$2 AND w.owner_id=$3 AND w.id=$4
+              AND answer->>'id'=$5 AND answer->>'analysis' IS DISTINCT FROM 'excluded' FOR SHARE OF w,l`,
+              [actor.orgId, actor.projectId, actor.userId, surveyId, responseId]);
+            return result.rows[0] ? createHash("sha256").update(aidtContextCanonicalJson(result.rows[0].answer)).digest("hex") : null;
+          },
+        },
+        guide: {
+          async legacy(stageId) {
+            const { rows } = await s.query<Row>(`SELECT r.* FROM aidt_guide_legacy_heads b JOIN aidt_stage_revisions r
+              USING (org_id,project_id,stage_id,revision) WHERE b.org_id=$1 AND b.project_id=$2 AND b.stage_id=$3`,
+              [actor.orgId, actor.projectId, stageId]);
+            return guard(ref, rows[0] ? stage(rows[0]) : null);
+          },
+          async heads() {
+            const { rows } = await s.query<{ stage_id: import("@repo/contracts/aidt-workshop/guide").AidtGuideStage; entity_id: string; record: unknown }>(
+              `SELECT DISTINCT ON (stage_id,entity_id) stage_id,entity_id,record FROM aidt_guide_revisions
+               WHERE org_id=$1 AND project_id=$2 ORDER BY stage_id,entity_id,revision DESC`, [actor.orgId, actor.projectId]);
+            return guard(ref, rows.map(row => ({ stageId: row.stage_id, entityId: row.entity_id, record: GuideRecord.parse(row.record) })));
+          },
+          async current(stageId, entityId) {
+            const { rows } = await s.query<{ record: unknown }>(
+              `SELECT record FROM aidt_guide_revisions WHERE org_id=$1 AND project_id=$2 AND stage_id=$3 AND entity_id=$4
+               ORDER BY revision DESC LIMIT 1`, [actor.orgId, actor.projectId, stageId, entityId]);
+            return guard(ref, rows[0] ? GuideRecord.parse(rows[0].record) : null);
+          },
+          async receipt(operationId) {
+            const { rows } = await s.query<{ request_key: string }>(
+              "SELECT request_key FROM aidt_guide_revisions WHERE org_id=$1 AND project_id=$2 AND updated_by=$3 AND operation_id=$4",
+              [actor.orgId, actor.projectId, actor.userId, operationId]);
+            return guard(ref, rows[0] ? { requestKey: rows[0].request_key } : null);
+          },
+          async append(stageId, entityId, record, operationId, requestKey) {
+            await s.query(`INSERT INTO aidt_guide_revisions(org_id,project_id,stage_id,entity_id,revision,record,updated_by,operation_id,request_key)
+              VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,$8::uuid,$9)`, [actor.orgId, actor.projectId, stageId, entityId,
+              record.revision, JSON.stringify(record), actor.userId, operationId, requestKey]);
+          },
+        },
         async timer(stageId, entityId) {
           const key = [actor.orgId, actor.projectId, stageId, entityId];
           const { rows } = await s.query<{ remaining_ms: number | null; ends_at_ms: string | null; now_ms: string }>(

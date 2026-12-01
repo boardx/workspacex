@@ -59,13 +59,14 @@ function currentStageQuery(projectId: string, stageId: number, entityId?: string
   return window.location.pathname === `/aidt/${encodeURIComponent(projectId)}` && query.get("step") === String(stageId) && query.get("entity") === (entityId ?? null) ? query : new URLSearchParams();
 }
 type AidtChatProps = {
+  guide?: React.ReactNode;
   interviewPhase?: "initial" | "revision" | "fieldwork";
   offerInitial?: (text: string) => ComposerOfferResult; hostPanel?: ChatHostPanel; threadShareTarget?: HTMLDivElement | null; referencePanel?: HTMLDivElement | null; taskHref?: string; purpose?: "report"; entityId?: string; entityRevision?: number; sourceEntityId?: string; sourceRevision?: number; projectId: string; step: AidtStep; thread: string | null; returnRevision?: string | null; returnEntity?: string | null; savedContextRefs?: readonly AidtSavedContextReference[]; sharedContextRefs?: readonly AidtSharedContextReference[]; sharedContextReady?: boolean; onResolvedThread?: (threadId: string) => void };
 export function ProjectAidtChat(props: AidtChatProps) {
   if (!isAidtModuleEnabled()) return <p role="status" data-testid="aidt-chat-disabled" className="p-4 text-13 text-muted-foreground">教学模块未启用。</p>;
   return <EnabledAidtChat {...props} />;
 }
-function EnabledAidtChat({ projectId, step, thread, returnRevision, returnEntity, savedContextRefs = [], sharedContextRefs = [], sharedContextReady = true, onResolvedThread, purpose, entityId, entityRevision, sourceEntityId, sourceRevision, taskHref, referencePanel, hostPanel, threadShareTarget, offerInitial, interviewPhase }: AidtChatProps) {
+function EnabledAidtChat({ projectId, step, thread, returnRevision, returnEntity, savedContextRefs = [], sharedContextRefs = [], sharedContextReady = true, onResolvedThread, purpose, entityId, entityRevision, sourceEntityId, sourceRevision, taskHref, referencePanel, hostPanel, threadShareTarget, offerInitial, interviewPhase, guide }: AidtChatProps) {
   const conversation = React.useContext(ChatHostConversationContext);
   const { session } = useSession();
   const scope = JSON.stringify([session?.currentOrgId, session?.userId, session?.sessionToken, projectId, step.id, entityId ? null : thread, purpose, entityId]);
@@ -199,17 +200,21 @@ function EnabledAidtChat({ projectId, step, thread, returnRevision, returnEntity
     {purpose !== "report" && !sharedContextReady && <p role="status" className="border-b border-border px-4 py-2 text-12 text-muted-foreground" data-testid="aidt-chat-context-pending">小组保存版本尚未就绪。请完成材料读取或重试后发送，草稿已保留。</p>}
     {purpose === "report" && session?.currentOrgId && session.userId && session.sessionToken && <AidtSummaryChatContext compact={Boolean(entityId)} reportEntityId={entityId} scope={{ projectId, orgId: session.currentOrgId, userId: session.userId, sessionToken: session.sessionToken, lifecycleKey: requestScope }} threadId={current.value.threadId} onSelectorChange={selectSummary} />}
     {referencePanel ? createPortal(references, referencePanel) : hostPanel ? null : references}
-    <ChatHostConversationContext.Provider value={offerInitial && purpose !== "report" ? {
+    <ChatHostConversationContext.Provider value={guide || (offerInitial && purpose !== "report") ? {
       target: conversation?.target ?? null,
-      render: (messages, loading, running) => <>
-        {conversation?.render(messages, loading, running)}
-        {intakeStage !== null
+      render: (messages, loading, running) => {
+        const chatInput = offerInitial && purpose !== "report" && (intakeStage !== null
           ? entityId && session?.sessionToken && <AidtEntityIntakeInput key={requestScope} projectId={projectId} stageId={intakeStage} entityId={entityId}
               sessionToken={session.sessionToken} revision={entityRevision} refreshKey={intakeRefreshKey} busy={loading || running} offer={offerInitial} />
-          : <AidtStageInput key={requestScope} stageId={step.id} messages={messages} busy={loading || running} offer={offerInitial} />}
-      </>,
+          : <AidtStageInput key={requestScope} stageId={step.id} messages={messages} busy={loading || running} offer={offerInitial} />);
+        return <>
+          {guide}
+          {conversation?.render(messages, loading, running)}
+          {guide && chatInput ? <details className="my-2 text-12"><summary className="cursor-pointer text-muted-foreground">通过对话补充资料</summary>{chatInput}{step.id === 1 && offerInitial && <AidtChatEmptyState step={step} offerInitial={offerInitial} />}</details> : chatInput}
+        </>;
+      },
     } : conversation}>
-      <FocusedSkillNameContext.Provider value={current.value.skillName}><CopilotKitV2Shell hostPanel={hostPanel} threadShareTarget={threadShareTarget} key={current.value.threadId} initialThreadId={current.value.threadId} projectId={projectId} singleConversation threadPath={path} threadFromLocation={fromLocation} projectReturnHref={aidtHref(projectId)} onConversationSettled={intakeStage !== null && entityId && offerInitial && purpose !== "report" ? onConversationSettled : undefined} emptyState={() => purpose === "report" ? <div className="p-6 text-13 text-muted-foreground" data-testid="aidt-summary-empty">核对已确认成果，补充团队、试点与成效资料。右侧可编辑整份报告并导出 PDF。</div> : <AidtChatEmptyState interviewPhase={interviewPhase} step={step} offerInitial={step.id === 1 ? offerInitial : undefined} />} /></FocusedSkillNameContext.Provider>
+      <FocusedSkillNameContext.Provider value={current.value.skillName}><CopilotKitV2Shell hostPanel={hostPanel} threadShareTarget={threadShareTarget} key={current.value.threadId} initialThreadId={current.value.threadId} projectId={projectId} singleConversation threadPath={path} threadFromLocation={fromLocation} projectReturnHref={aidtHref(projectId)} onConversationSettled={intakeStage !== null && entityId && offerInitial && purpose !== "report" ? onConversationSettled : undefined} emptyState={() => guide ? null : purpose === "report" ? <div className="p-6 text-13 text-muted-foreground" data-testid="aidt-summary-empty">核对已确认成果，补充团队、试点与成效资料。右侧可编辑整份报告并导出 PDF。</div> : <AidtChatEmptyState interviewPhase={interviewPhase} step={step} offerInitial={step.id === 1 ? offerInitial : undefined} />} /></FocusedSkillNameContext.Provider>
     </ChatHostConversationContext.Provider>
     </div>
   </CopilotKitV2Providers></CopilotKitV2AgentSelectionProvider></ChatHostNavigationProvider></HostRunContextProvider>;

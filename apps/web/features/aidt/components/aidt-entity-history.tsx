@@ -9,6 +9,9 @@ import { AidtProblemWorkspace } from "./aidt-problem-workspace";
 import { AidtInterviewOutput } from "./aidt-interview-output";
 import { AidtTestGroupOutput } from "./aidt-test-conversation";
 import { AidtStageOutput } from "./aidt-stage-output";
+import { AidtDefinitionOutput } from "./aidt-definition";
+import { AidtIdeaOutput } from "./aidt-idea-output";
+import { readAidtGuideMaterials } from "@repo/contracts/aidt-workshop/guide";
 import { AidtPrototypeEntityOutput } from "./aidt-prototype-handoff";
 import { aidtHref, type AidtStep } from "../lib/project-aidt";
 import { readAidtDefinitionEntities } from "../lib/aidt-definition";
@@ -31,7 +34,7 @@ export function AidtEntityHistory({ projectId, entityId, step, revision, token, 
   const [stage, setStage] = React.useState<AidtSharedStage | null>();
   const [failed, setFailed] = React.useState(false);
   const photoScope = JSON.stringify([projectId, entityId, revision, token]);
-  const [photoConsent, setPhotoConsent] = React.useState<{ scope: string; allowed: boolean } | null>(null);
+  const [consent, setConsent] = React.useState<{ scope: string; photos: boolean; audio: boolean; notes: boolean } | null>(null);
 
   React.useEffect(() => {
     if (step.id !== 2) return;
@@ -39,19 +42,19 @@ export function AidtEntityHistory({ projectId, entityId, step, revision, token, 
     const invalidate = () => {
       pending?.abort();
       pending = null;
-      setPhotoConsent(null);
+      setConsent(null);
     };
     const verify = () => {
       if (pending || document.visibilityState !== "visible") return;
       const request = new AbortController();
       pending = request;
-      setPhotoConsent(null);
+      setConsent(null);
       void readAidtStage(projectId, 2, token, request.signal).then(({ stage }) => {
         if (request.signal.aborted) return;
         const interview = stage && readAidtInterviews(stage.content.draft.fields).find(row => row.id === entityId);
-        setPhotoConsent({ scope: photoScope, allowed: Boolean(interview?.consent?.photos) });
+        setConsent({ scope: photoScope, photos: Boolean(interview?.consent?.photos), notes: Boolean(interview?.consent?.notes), audio: Boolean(interview?.consent?.audio) });
       }).catch(() => {
-        if (!request.signal.aborted) setPhotoConsent({ scope: photoScope, allowed: false });
+        if (!request.signal.aborted) setConsent({ scope: photoScope, photos: false, notes: false, audio: false });
       }).finally(() => { if (pending === request) pending = null; });
     };
     const onVisibility = () => document.visibilityState === "visible" ? verify() : invalidate();
@@ -74,6 +77,7 @@ export function AidtEntityHistory({ projectId, entityId, step, revision, token, 
     return () => abort.abort();
   }, [projectId, step.id, revision, token]);
 
+  const currentConsent = consent?.scope === photoScope ? consent : null;
   const backHref = aidtHref(projectId, step.id);
   const draft = stage?.content.draft;
   const fields = draft?.fields ?? {};
@@ -97,26 +101,27 @@ export function AidtEntityHistory({ projectId, entityId, step, revision, token, 
         ? <p role="alert">无法查看此产物的历史版本。</p>
         : stage === undefined
           ? <p role="status">正在读取历史版本…</p>
-          : draft && <>
+          : stage && draft && <>
             <p className="text-12 text-muted-foreground">已保存的历史版本。 <Link className="underline" href={backHref + (legacy ? "&history=1" : "&entity=" + encodeURIComponent(entityId))}>查看此产物的对话</Link></p>
             {timestamp && <p className="text-12">来源定位 {timestamp}</p>}
             {step.id === 1
               ? <AidtProblemWorkspace draft={legacy ? draft : readAidtProblemEntityDraft(draft, entityId)} revision={revision} confirmed={Boolean(readAidtProblemEntityDraft(draft, entityId).fields.roundCompletion)} />
               : step.id === 2
-              ? <AidtInterviewOutput projectId={projectId} entityId={entityId} draft={draft} frozenSourceId={sourceId} photoAllowed={photoConsent?.scope === photoScope && photoConsent.allowed} />
+              ? <AidtInterviewOutput projectId={projectId} entityId={entityId} draft={draft} frozenSourceId={sourceId} guided={Object.keys(readAidtGuideMaterials(stage, 2, entityId)).length > 0}
+                  photoAllowed={!!currentConsent?.photos} notesAllowed={!!currentConsent?.notes} audioAllowed={!!currentConsent?.audio} />
               : brainstorm
-              ? <AidtBrainstormOutput projectId={projectId} session={brainstorm} draft={draft} />
+              ? <AidtBrainstormOutput projectId={projectId} session={brainstorm} draft={draft} savedStage={stage} />
               : step.id === 5
               ? <AidtPrototypeEntityOutput projectId={projectId} designId={entityId} stageDraft={draft}
-                  update={() => undefined} workflow={{ matchesServer: false }} readOnly />
+                  update={() => undefined} workflow={{ matchesServer: true, savedPrototype: stage }} presentationOnly readOnly />
               : step.id === 6
-              ? <AidtTestGroupOutput projectId={projectId} activeEntityId={entityId} draft={draft} savedDraft={draft} readPrototypeEntity={readAidtPrototypeEntityDraft} historical />
-              : <AidtStageOutput projectId={projectId} step={step} draft={draft} readOnly
-                  update={() => undefined} toolHref={() => backHref}
-                  activeDefinitionEntityId={step.id === 3 ? entityId : undefined}
-                  ideaEntityId={step.id === 4 ? entityId : undefined}
-                  availableCardsRevision={stage?.sourceStageRevisions.find(source => source.stageId === 2)?.revision}
-                  />}
+              ? <AidtTestGroupOutput projectId={projectId} activeEntityId={entityId} draft={draft} savedDraft={draft} savedStage={stage} savedRevision={revision} readPrototypeEntity={readAidtPrototypeEntityDraft} historical />
+              : step.id === 3
+              ? <AidtDefinitionOutput projectId={projectId} entityId={entityId} draft={draft} savedStage={stage}
+                  update={() => undefined} availableCards={[]} readOnly />
+              : readAidtIdeaDirectory(draft).some(idea => idea.id === entityId && idea.archived)
+              ? <AidtStageOutput projectId={projectId} step={step} draft={draft} readOnly update={() => undefined} toolHref={() => backHref} ideaEntityId={entityId} />
+              : <AidtIdeaOutput projectId={projectId} entityId={entityId} draft={draft} savedDraft={draft} savedRevision={revision} savedStage={stage} />}
           </>}
     </div>
   </section>;
