@@ -219,7 +219,7 @@ export class PgAgentRunRepository implements AgentRunStore {
            FROM agent_runs r
            JOIN chat_threads t ON t.id=r.thread_id AND t.org_id=r.org_id
            JOIN chat_messages m ON m.id=r.input_message_id AND m.org_id=r.org_id
-           JOIN agent_versions v ON v.id=r.agent_version_id AND v.org_id=r.org_id AND v.agent_id=r.agent_id
+           JOIN agent_versions v ON v.id=r.agent_version_id AND (v.org_id = r.org_id OR v.org_id = 'org-platform') AND v.agent_id=r.agent_id
           WHERE r.org_id=$1 AND r.id = ANY($2::text[])`,
         [orgId, ids],
       );
@@ -415,7 +415,7 @@ export class PgAgentRunRepository implements AgentRunStore {
       const { rows } = await s.query<{ escalation_policy: unknown }>(
         `SELECT v.escalation_policy
            FROM agent_runs r
-           JOIN agent_versions v ON v.id=r.agent_version_id AND v.org_id=r.org_id
+           JOIN agent_versions v ON v.id=r.agent_version_id AND (v.org_id = r.org_id OR v.org_id = 'org-platform')
           WHERE r.org_id=$1 AND r.id=$2`,
         [orgId, runId],
       );
@@ -433,7 +433,7 @@ export class PgAgentRunRepository implements AgentRunStore {
         `SELECT r.agent_id, r.agent_version_id, v.workflow_allowlist, m.author_id,
                 jsonb_array_length(coalesce(to_jsonb(v.skill_version_ids),'[]'::jsonb))::int AS pinned_skill_count
            FROM agent_runs r
-           JOIN agent_versions v ON v.id=r.agent_version_id AND v.org_id=r.org_id AND v.agent_id=r.agent_id
+           JOIN agent_versions v ON v.id=r.agent_version_id AND (v.org_id = r.org_id OR v.org_id = 'org-platform') AND v.agent_id=r.agent_id
            LEFT JOIN chat_messages m ON m.id=r.input_message_id AND m.org_id=r.org_id
                 AND m.author_kind='human' AND m.thread_id=r.thread_id
           WHERE r.org_id=$1 AND r.id=$2`,

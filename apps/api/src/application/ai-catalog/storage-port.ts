@@ -11,6 +11,7 @@ export interface PublishedSkillSnapshot {
   semanticLabel: string;
   digest: string;
   manifest: unknown;
+  directlyAvailable: boolean;
   files: { path: string; content: Buffer; mediaType: string; digest: string }[];
 }
 /** Storage only; caller supplies an authorized tenant transaction and real actor. */

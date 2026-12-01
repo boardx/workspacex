@@ -31,7 +31,11 @@ export function checkSubtaskPermissionBoundary(path, source, controller, authori
               || !/\bid\s*(?:=\s*\$2|IN\s*\()/i.test(sql.text))) {
             errors.push("parent read must only inspect scoped cancellation identity");
           }
-          if (executor && (!/v\.id\s*=\s*\$3\s+AND\s+v\.org_id\s*=\s*r\.org_id\s+AND\s+v\.agent_id\s*=\s*r\.agent_id/i.test(sql.text)||!source.includes('run.snapshot.agentVersionId'))) {
+          if (executor && (
+            !/v\.id\s*=\s*\$3\s+AND\s+v\.id\s*=\s*r\.agent_version_id\s+AND\s+v\.agent_id\s*=\s*r\.agent_id/i.test(sql.text)
+            || !/AND\s*\(v\.org_id\s*=\s*r\.org_id\s+OR\s+v\.org_id\s*=\s*'org-platform'\)/i.test(sql.text)
+            || !source.includes("run.snapshot.agentVersionId")
+          )) {
             errors.push("parent version join must be pinned and tenant-matched");
           }
         }

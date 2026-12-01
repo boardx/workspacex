@@ -30,7 +30,7 @@ export class PgMcpExecutionSnapshot implements McpExecutionSnapshot {
  isolationStatus(orgId:OrgId,userId:string,serverId:string,requestId:string){return new PgMcpIsolation(this.db,this.visibility.repo).status(orgId,userId,serverId,requestId);}
  private async facts(org:OrgId,run:string):Promise<RunFacts>{
   const facts=await this.db.withTenant(org,async s=>(await s.query<RunFacts>(`SELECT r.agent_id,r.agent_version_id,m.author_id AS requester_id,r.thread_id,t.project_id,a.updated_at,a.tool_whitelist
-    FROM agent_runs r JOIN agent_versions v ON v.org_id=r.org_id AND v.id=r.agent_version_id AND v.agent_id=r.agent_id
+    FROM agent_runs r JOIN agent_versions v ON (v.org_id = r.org_id OR v.org_id = 'org-platform') AND v.id=r.agent_version_id AND v.agent_id=r.agent_id
     JOIN agents a ON a.org_id=r.org_id AND a.id=r.agent_id
     JOIN chat_messages m ON m.org_id=r.org_id AND m.id=r.input_message_id AND m.thread_id=r.thread_id AND m.author_kind='human'
     JOIN chat_threads t ON t.org_id=r.org_id AND t.id=r.thread_id

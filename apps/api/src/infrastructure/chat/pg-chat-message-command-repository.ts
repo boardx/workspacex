@@ -10,6 +10,7 @@ import type { ArtifactContinuationContext } from "@repo/contracts/artifacts-stee
 import { createHash, randomUUID } from "node:crypto";
 import type { DatabasePort, TenantSession } from "../../application/ports/database.port";
 import type { OrgId } from "../../domain/org-id";
+import { PLATFORM_ORG_ID } from "../../domain/org-id";
 import { guard } from "../../application/security/permission-filter";
 import type {
   AcceptedHumanMessage, AcceptMessageOutcome, ChatMessageCommandRepository, MessageAttachment,
@@ -368,8 +369,8 @@ export class PgPublishedAgentReader implements PublishedAgentReader, DefaultAgen
                 v.model_provider, v.model_id, v.instructions, a.stable_name
            FROM "${this.schema}".agents a JOIN "${this.schema}".agent_versions v
              ON ${PUBLISHED_AGENT_VERSION_MATCH}
-          WHERE a.org_id=$1 AND a.id=$2 AND ${PUBLISHED_AGENT_ENABLED}`,
-        [orgId, agentId],
+          WHERE (a.org_id=$1 OR a.org_id=$3) AND a.id=$2 AND ${PUBLISHED_AGENT_ENABLED}`,
+        [orgId, agentId, PLATFORM_ORG_ID],
       );
       const row = result.rows[0];
       if (!row || !Array.isArray(row.skill_version_ids) ||

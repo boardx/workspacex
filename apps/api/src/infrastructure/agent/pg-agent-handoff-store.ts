@@ -48,7 +48,7 @@ export class PgAgentHandoffStore implements AgentHandoffStore {
       const { rows } = await s.query<{ agent_id: string; agent_version_id: string; thread_id: string; author_id: string | null; delegation_policy: unknown }>(
         `SELECT r.agent_id, r.agent_version_id, r.thread_id, m.author_id, v.delegation_policy
            FROM agent_runs r
-           JOIN agent_versions v ON v.id = r.agent_version_id AND v.org_id = r.org_id AND v.agent_id = r.agent_id
+           JOIN agent_versions v ON v.id = r.agent_version_id AND (v.org_id = r.org_id OR v.org_id = 'org-platform') AND v.agent_id = r.agent_id
            LEFT JOIN chat_messages m ON m.id = r.input_message_id AND m.org_id = r.org_id
                 AND m.author_kind = 'human' AND m.thread_id = r.thread_id
           WHERE r.org_id = $1 AND r.id = $2`,

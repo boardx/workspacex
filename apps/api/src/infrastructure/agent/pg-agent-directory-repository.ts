@@ -47,7 +47,7 @@ const SELECT = `
       ON v.id = a.published_version_id AND v.agent_id = a.id AND v.org_id = a.org_id
     JOIN capability_listings cl
       ON cl.id = a.id AND cl.org_id = a.org_id
-   WHERE a.org_id = $1 AND a.status = 'enabled' AND cl.kind = 'agent'
+   WHERE (a.org_id = $1 OR a.org_id = $2) AND a.status = 'enabled' AND cl.kind = 'agent'
      AND cl.scope = 'org-wide' AND cl.enabled = true`;
 
 /** `agents.skill_mounts` 是 `[{skillId, skillVersion}]` jsonb；形状不对的元素直接跳过（容错读，不抛）。 */
@@ -94,14 +94,14 @@ export class PgAgentDirectoryRepository implements AgentDirectoryRepository {
 
   async listVisible(orgId: OrgId): Promise<readonly AgentDirectoryRow[]> {
     return this.db.withTenant(toOrgId(orgId), async (session) => {
-      const result = await session.query<Row>(`${SELECT} ORDER BY a.name`, [orgId]);
+      const result = await session.query<Row>(`${SELECT} ORDER BY a.name`, [orgId, PLATFORM_ORG_ID]);
       return result.rows.map(toRow);
     });
   }
 
   async findVisible(orgId: OrgId, agentId: string): Promise<AgentDirectoryRow | null> {
     return this.db.withTenant(toOrgId(orgId), async (session) => {
-      const result = await session.query<Row>(`${SELECT} AND a.id = $2`, [orgId, agentId]);
+      const result = await session.query<Row>(`${SELECT} AND a.id = $3`, [orgId, PLATFORM_ORG_ID, agentId]);
       const row = result.rows[0];
       if (!row) return null;
       row.pinned_skills = await readPublishedSkillPins(session, orgId, row.skill_version_ids ?? []);
