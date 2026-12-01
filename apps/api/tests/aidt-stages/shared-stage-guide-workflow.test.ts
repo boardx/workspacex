@@ -13,7 +13,7 @@ const ninePanels = Array.from({ length: 9 }, (_, index) => `${index + 1}. 午休
 describe("configured workshop graphs", () => {
   it("can fingerprint the explicit no-surprise native confirmation without optional narratives",async () => {
     const stage: SharedStageValue = { projectId:"p",stageId:3,revision:1,sourceStageRevisions:[],updatedAt:new Date().toISOString(),updatedBy:"student",
-      content:{schemaVersion:1,draft:{...emptyGuideDraft(),fields:{definitionPrimaryEntity:"true",surpriseConfirmed:"true",surpriseStatus:"none"}}} };
+      content:{schemaVersion:1,draft:{ideas:[],selectedIdeaId:"",fields:{definitionPrimaryEntity:"true",surpriseConfirmed:"true",surpriseStatus:"none"}}} };
     expect((await confirmedScopes(stage,{})).get("primary-surprise")).toContain("none");
   });
   it.each([1,2,3,4,5,6,7] as AidtGuideStage[])("waits for a field-specific confirmation throughout stage %s", async stageId => {
