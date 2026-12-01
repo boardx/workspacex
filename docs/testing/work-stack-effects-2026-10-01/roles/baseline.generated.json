@@ -22,7 +22,7 @@
     "requirements/work-stack-v2/DIGITALHUMAN-COMPOSITION-MATRIX.md": "0931d0405468b60e34298f998d7f739d8e7603fe5a3e8b9fd63c85af3335acd9",
     "apps/api/src/domain/agent/official-role-packs.ts": "a27971cb8f9720a37da4d2afdba951f15eb10b4f97a95f7366131be20ab4e68a",
     "apps/api/src/domain/agent/official-role-skill-coordinates.generated.ts": "c8c5f7469b1a83a6aa6dd46f148b72096f0c6fb217310a3bd620043faf12646b",
-    "docs/testing/work-stack-effects-2026-10-01/skills-all/inventory.csv": "3074d8e2160e9037189968876c8a1c11f72281d912ecb0c6ca6309b3260798b8"
+    "docs/testing/work-stack-effects-2026-10-01/skills-all/inventory.csv": "a4f2c2714df0d264427e8251d556fe24651378ed4346a28207226e97bce4f2fd"
   },
   "counts": {
     "originalCatalog": 64,
@@ -32,7 +32,9 @@
     "catalogOnly": 0,
     "localBusinessComponentsNotIntegrated": 0,
     "candidateProductSourceDefinitions": 57,
-    "controlledCandidateProductJourneys": 57,
+    "staleCandidateProductSourceCoordinates": 57,
+    "historicalCandidateProductJourneys": 57,
+    "controlledCandidateProductJourneys": 0,
     "historicalOrdinaryChatSamples": 7,
     "controlledBusinessJourneys": 3,
     "realExternalValidated": 0,
@@ -41,8 +43,8 @@
     "skills": {
       "PASS": 0,
       "FAIL": 56,
-      "BLOCKED": 28,
-      "NOT_IMPLEMENTED": 116
+      "BLOCKED": 29,
+      "NOT_IMPLEMENTED": 115
     }
   },
   "duplicateBusinessOutputs": [],
@@ -67,6 +69,7 @@
           "NO_CANDIDATE_PRODUCT_EVIDENCE"
         ]
       },
+      "historicalCandidateAssessment": null,
       "candidateProductEvidence": null,
       "specification": {
         "composition": "requirements/work-stack-v2/DIGITALHUMAN-COMPOSITION-MATRIX.md",
@@ -652,6 +655,7 @@
           "NO_CANDIDATE_PRODUCT_EVIDENCE"
         ]
       },
+      "historicalCandidateAssessment": null,
       "candidateProductEvidence": null,
       "specification": {
         "composition": "requirements/work-stack-v2/DIGITALHUMAN-COMPOSITION-MATRIX.md",
@@ -1445,6 +1449,7 @@
           "NO_CANDIDATE_PRODUCT_EVIDENCE"
         ]
       },
+      "historicalCandidateAssessment": null,
       "candidateProductEvidence": null,
       "specification": {
         "composition": "requirements/work-stack-v2/DIGITALHUMAN-COMPOSITION-MATRIX.md",
@@ -3718,25 +3723,25 @@
       "businessJourney": {
         "roleRef": "D003",
         "originalId": "human/03",
-        "agentId": "agent-c1069f9e-3636-446b-bac7-2a99886a20df",
-        "agentVersionId": "agent-version-312ed609-df7b-4d1a-90e7-454116639fe0",
+        "agentId": "agent-39959e2a-dde4-41a2-9c42-617a89a07a0b",
+        "agentVersionId": "agent-version-1ac9af65-a630-40fc-bec0-e797c90c40bf",
         "businessInput": "请仅为合成 Atlas 项目定义减少重复填写的问题与PRD，不查询外部资料",
         "workflow": {
           "key": "problem-to-prd",
           "version": 2
         },
         "artifact": {
-          "artifactId": "art-4a8beddd-a2ec-4752-952f-d75461620245",
-          "versionId": "ver-f91cfa0b-9f05-4241-b1c7-9873337e6a26",
+          "artifactId": "art-759eeedf-6791-4371-82a5-7f129eba7a0b",
+          "versionId": "ver-72ddd3f5-1fa2-4619-ac4c-edad91fc1a5e",
           "versionNumber": 1,
-          "contentHash": "1fb565fe61f0237ec3ffe8eceee47525b3de99a617ee01c06fc2ab038e4bc5e6",
+          "contentHash": "14e74e771565aa89d96283e0962b326c6753eb0cd70d8b3984a3a16beeacfc44",
           "markdown": "# 需求评审提效 PRD（合成修订）\n\n## 问题陈述\n请仅为合成 Atlas 项目定义减少重复填写的问题与PRD，不查询外部资料\n来源：loopback:frame；置信度：medium\n\n## 需求\n- R1 [P0] 合成修订标记：支持在评审前汇总需求背景、影响范围与验收标准，并保留指标复核。\n\n## 衡量指标\n- 评审返工率：每个需求在评审中被退回修改的次数，目标下降 30%。\n"
         },
         "refresh": {
           "verified": true,
-          "artifactId": "art-4a8beddd-a2ec-4752-952f-d75461620245",
-          "versionId": "ver-f91cfa0b-9f05-4241-b1c7-9873337e6a26",
-          "contentHash": "1fb565fe61f0237ec3ffe8eceee47525b3de99a617ee01c06fc2ab038e4bc5e6"
+          "artifactId": "art-759eeedf-6791-4371-82a5-7f129eba7a0b",
+          "versionId": "ver-72ddd3f5-1fa2-4619-ac4c-edad91fc1a5e",
+          "contentHash": "14e74e771565aa89d96283e0962b326c6753eb0cd70d8b3984a3a16beeacfc44"
         },
         "upstream": "controlled",
         "actorRole": "ordinary-member",
@@ -3744,7 +3749,7 @@
         "isolationDenialEvidence": [
           {
             "scope": "same-org other ordinary member",
-            "path": "/workflow-instances/2339a82c-b565-41a0-bd6a-73d3eeec2681",
+            "path": "/workflow-instances/65b6847e-36a8-4e56-8f19-c5b59c7cdb17",
             "status": 404,
             "body": {
               "code": "workflow_not_found",
@@ -3753,7 +3758,7 @@
           },
           {
             "scope": "same-org other ordinary member",
-            "path": "/workflow-instances/2339a82c-b565-41a0-bd6a-73d3eeec2681/output",
+            "path": "/workflow-instances/65b6847e-36a8-4e56-8f19-c5b59c7cdb17/output",
             "status": 404,
             "body": {
               "code": "workflow_not_found",
@@ -3772,35 +3777,35 @@
         "dependencyVersions": [
           {
             "stableId": "S064",
-            "versionId": "skill-version-43ea5a80-8822-4fdb-a4e4-472d884d58af",
+            "versionId": "skill-version-12bd6081-ad53-4f04-9161-7f980c86a673",
             "semanticVersion": "1.0.0",
             "digest": "3138587d36650bc589506d2b15e3be032a687d41fd0597533a0e35289889941b",
             "digestKind": "immutable-skill-package-content-digest"
           },
           {
             "stableId": "S065",
-            "versionId": "skill-version-e8ff356a-9028-430d-9fc1-1fcb43cd8517",
+            "versionId": "skill-version-73be3981-2efc-4772-a33a-cff4ae11ab2b",
             "semanticVersion": "1.0.0",
             "digest": "de1e4ef8a4ca3564fb2d204c2348daa3b1bc080b10eba5cba78205ce2234c5c2",
             "digestKind": "immutable-skill-package-content-digest"
           },
           {
             "stableId": "S067",
-            "versionId": "skill-version-868875bf-a49a-41a0-92a4-0157dc1c1da3",
+            "versionId": "skill-version-82631010-bdf0-4e2b-ad33-0b571a41c1ef",
             "semanticVersion": "1.0.0",
             "digest": "585192c7c41ce9e21a5d00ba37469093749fee43512f28c5ac84aeda84ff0059",
             "digestKind": "immutable-skill-package-content-digest"
           },
           {
             "stableId": "S068",
-            "versionId": "skill-version-11a90152-4975-4dcd-b510-c4e9da7d96c3",
+            "versionId": "skill-version-9f49ab3c-fd7a-437f-8ee6-f949ae000e4f",
             "semanticVersion": "1.0.0",
             "digest": "909f5d5d2c64e58aac5f6e825eabf278e8599dd2fa46a99f14e55a2b92092512",
             "digestKind": "immutable-skill-package-content-digest"
           },
           {
             "stableId": "S162",
-            "versionId": "skill-version-5c243f57-e762-4dd7-b214-412fbc36553d",
+            "versionId": "skill-version-84c6f4bf-d0d3-4228-ada3-8c101f717411",
             "semanticVersion": "1.0.0",
             "digest": "a7a8895bd832b66c5c4e74f0a8f69b12ab1d1546d18dc208f4b46a86d82146a3",
             "digestKind": "immutable-skill-package-content-digest"
@@ -3816,33 +3821,33 @@
         },
         "approved": [
           {
-            "gateId": "frame_gate-gate-1",
+            "gateId": "frame_gate-gate-1-review-fe64075fabd888f5397843710a37d2d3265edaa0aea82e42b7ecd90001aa579d-r1",
             "stageId": "frame_gate",
-            "decidedBy": "user-fullstack-guided-research-gw-751e237e-b6be39428f92"
+            "decidedBy": "user-fullstack-guided-research-z7-3d40a579-917a19fde69c"
           },
           {
-            "gateId": "target_gate-gate-1",
+            "gateId": "target_gate-gate-1-review-11a96598859a0b21761dbde844cd5b491dfabbbe6c4c8ca0c1efea893ecbfd6d-r1",
             "stageId": "target_gate",
-            "decidedBy": "user-fullstack-guided-research-gw-751e237e-b6be39428f92"
+            "decidedBy": "user-fullstack-guided-research-z7-3d40a579-917a19fde69c"
           },
           {
-            "gateId": "solution_gate-gate-1",
+            "gateId": "solution_gate-gate-1-review-6146b444b5d7c4783ce6f8c48effe8837ea11934fe7dc22aa328ccc49f073066-r1",
             "stageId": "solution_gate",
-            "decidedBy": "user-fullstack-guided-research-gw-751e237e-b6be39428f92"
+            "decidedBy": "user-fullstack-guided-research-z7-3d40a579-917a19fde69c"
           },
           {
-            "gateId": "prd_gate-gate-1-review-4755a155868cc1ed2a88249a7b5311741477cab7bb743fd715ee1e737baf1c8a-r1",
+            "gateId": "prd_gate-gate-1-review-7fcca657f8c3a70f2e0b09e42a22a49eb49a3518deaab13270d32dbaa3759c4a-r1",
             "stageId": "prd_gate",
-            "decidedBy": "user-fullstack-guided-research-gw-751e237e-b6be39428f92"
+            "decidedBy": "user-fullstack-guided-research-z7-3d40a579-917a19fde69c"
           }
         ],
         "persisted": {
           "instance": {
-            "id": "2339a82c-b565-41a0-bd6a-73d3eeec2681",
-            "org_id": "org-fullstack-gw-751e237e-b6be39428f92",
-            "agent_id": "agent-c1069f9e-3636-446b-bac7-2a99886a20df",
-            "agent_version_id": "agent-version-312ed609-df7b-4d1a-90e7-454116639fe0",
-            "initiator_user_id": "user-fullstack-guided-research-gw-751e237e-b6be39428f92",
+            "id": "65b6847e-36a8-4e56-8f19-c5b59c7cdb17",
+            "org_id": "org-fullstack-z7-3d40a579-917a19fde69c",
+            "agent_id": "agent-39959e2a-dde4-41a2-9c42-617a89a07a0b",
+            "agent_version_id": "agent-version-1ac9af65-a630-40fc-bec0-e797c90c40bf",
+            "initiator_user_id": "user-fullstack-guided-research-z7-3d40a579-917a19fde69c",
             "pinned_skills": [
               {
                 "stageId": "frame",
@@ -3888,46 +3893,87 @@
             {
               "stable_id": "S064",
               "semantic_version": "1.0.0",
-              "version_id": "skill-version-43ea5a80-8822-4fdb-a4e4-472d884d58af",
+              "version_id": "skill-version-12bd6081-ad53-4f04-9161-7f980c86a673",
               "content_digest": "3138587d36650bc589506d2b15e3be032a687d41fd0597533a0e35289889941b"
             },
             {
               "stable_id": "S065",
               "semantic_version": "1.0.0",
-              "version_id": "skill-version-e8ff356a-9028-430d-9fc1-1fcb43cd8517",
+              "version_id": "skill-version-73be3981-2efc-4772-a33a-cff4ae11ab2b",
               "content_digest": "de1e4ef8a4ca3564fb2d204c2348daa3b1bc080b10eba5cba78205ce2234c5c2"
             },
             {
               "stable_id": "S067",
               "semantic_version": "1.0.0",
-              "version_id": "skill-version-868875bf-a49a-41a0-92a4-0157dc1c1da3",
+              "version_id": "skill-version-82631010-bdf0-4e2b-ad33-0b571a41c1ef",
               "content_digest": "585192c7c41ce9e21a5d00ba37469093749fee43512f28c5ac84aeda84ff0059"
             },
             {
               "stable_id": "S068",
               "semantic_version": "1.0.0",
-              "version_id": "skill-version-11a90152-4975-4dcd-b510-c4e9da7d96c3",
+              "version_id": "skill-version-9f49ab3c-fd7a-437f-8ee6-f949ae000e4f",
               "content_digest": "909f5d5d2c64e58aac5f6e825eabf278e8599dd2fa46a99f14e55a2b92092512"
             },
             {
               "stable_id": "S162",
               "semantic_version": "1.0.0",
-              "version_id": "skill-version-5c243f57-e762-4dd7-b214-412fbc36553d",
+              "version_id": "skill-version-84c6f4bf-d0d3-4228-ada3-8c101f717411",
               "content_digest": "a7a8895bd832b66c5c4e74f0a8f69b12ab1d1546d18dc208f4b46a86d82146a3"
             }
           ],
           "wallets": [
             {
               "owner_type": "user",
-              "owner_id": "user-fullstack-guided-research-gw-751e237e-b6be39428f92",
-              "balance": "19999.76"
+              "owner_id": "user-fullstack-guided-research-z7-3d40a579-917a19fde69c",
+              "balance": "19999.86"
             }
           ],
           "stageOutputs": [
             {
+              "stage_id": "frame",
+              "attempt": 1,
+              "output_id": "56684d9b-12af-4034-aa93-806bdf9c727a",
+              "content": {
+                "output": {
+                  "kpis": [
+                    {
+                      "name": "评审返工率",
+                      "definition": "每个需求在评审中被退回修改的次数，目标下降 30%。"
+                    }
+                  ],
+                  "skill": "S064@1.0.0",
+                  "title": "需求评审提效 PRD（合成草稿）",
+                  "ranking": [
+                    {
+                      "id": "R1",
+                      "priority": "P0"
+                    }
+                  ],
+                  "stageId": "frame",
+                  "loopback": true,
+                  "confidence": "medium",
+                  "evidenceRefs": [
+                    "loopback:frame"
+                  ],
+                  "requirements": [
+                    {
+                      "id": "R1",
+                      "text": "合成草稿标记：支持在评审前自动汇总需求背景、影响范围与验收标准。"
+                    }
+                  ],
+                  "problemStatement": "请仅为合成 Atlas 项目定义减少重复填写的问题与PRD，不查询外部资料"
+                },
+                "stageId": "frame",
+                "workflowId": "W029",
+                "pinnedSkills": [
+                  "S064@1.0.0"
+                ]
+              }
+            },
+            {
               "stage_id": "prioritize",
               "attempt": 1,
-              "output_id": "cdd31435-7a11-4954-a32e-305b99cacb08",
+              "output_id": "8567b1f9-32ea-4be9-8104-877ecc38bde3",
               "content": {
                 "output": {
                   "kpis": [
@@ -3968,7 +4014,7 @@
             {
               "stage_id": "draft",
               "attempt": 1,
-              "output_id": "2ed29169-a9d9-4b2f-8384-7e409713f2c7",
+              "output_id": "085b7a04-3e68-4185-9203-6cfd0c0a51d8",
               "content": {
                 "output": {
                   "kpis": [
@@ -4009,7 +4055,7 @@
             {
               "stage_id": "kpi",
               "attempt": 1,
-              "output_id": "41a8138c-b7ca-4e53-adc3-06e28655581d",
+              "output_id": "6ff2cb42-577a-489f-a8ff-1f5aeb93faa9",
               "content": {
                 "output": {
                   "kpis": [
@@ -4048,50 +4094,9 @@
               }
             },
             {
-              "stage_id": "frame",
-              "attempt": 1,
-              "output_id": "ed4e5c27-87c1-46fd-ba3d-419b2deca77c",
-              "content": {
-                "output": {
-                  "kpis": [
-                    {
-                      "name": "评审返工率",
-                      "definition": "每个需求在评审中被退回修改的次数，目标下降 30%。"
-                    }
-                  ],
-                  "skill": "S064@1.0.0",
-                  "title": "需求评审提效 PRD（合成草稿）",
-                  "ranking": [
-                    {
-                      "id": "R1",
-                      "priority": "P0"
-                    }
-                  ],
-                  "stageId": "frame",
-                  "loopback": true,
-                  "confidence": "medium",
-                  "evidenceRefs": [
-                    "loopback:frame"
-                  ],
-                  "requirements": [
-                    {
-                      "id": "R1",
-                      "text": "合成草稿标记：支持在评审前自动汇总需求背景、影响范围与验收标准。"
-                    }
-                  ],
-                  "problemStatement": "请仅为合成 Atlas 项目定义减少重复填写的问题与PRD，不查询外部资料"
-                },
-                "stageId": "frame",
-                "workflowId": "W029",
-                "pinnedSkills": [
-                  "S064@1.0.0"
-                ]
-              }
-            },
-            {
               "stage_id": "revise",
               "attempt": 1,
-              "output_id": "7c8365b2-b71d-4089-a14f-dac0c0cecbc2",
+              "output_id": "42b32c08-5414-4ba3-adf4-4e291555662e",
               "content": {
                 "output": {
                   "kpis": [
@@ -4132,7 +4137,7 @@
             {
               "stage_id": "persist",
               "attempt": 1,
-              "output_id": "144b2f69-2846-4a38-bc1e-ab4af7441d0b",
+              "output_id": "b5e8f768-05a4-41f6-ad7b-e1b3cd7480ce",
               "content": {
                 "prd": {
                   "kind": "prd",
@@ -4161,19 +4166,19 @@
                   ]
                 },
                 "file": {
-                  "versionId": "ver-f91cfa0b-9f05-4241-b1c7-9873337e6a26",
-                  "artifactId": "art-4a8beddd-a2ec-4752-952f-d75461620245",
-                  "contentHash": "1fb565fe61f0237ec3ffe8eceee47525b3de99a617ee01c06fc2ab038e4bc5e6",
+                  "versionId": "ver-72ddd3f5-1fa2-4619-ac4c-edad91fc1a5e",
+                  "artifactId": "art-759eeedf-6791-4371-82a5-7f129eba7a0b",
+                  "contentHash": "14e74e771565aa89d96283e0962b326c6753eb0cd70d8b3984a3a16beeacfc44",
                   "versionNumber": 1,
                   "materializedKeys": [
-                    "org-fullstack-gw-751e237e-b6be39428f92/artifacts/art-4a8beddd-a2ec-4752-952f-d75461620245/v1/content.md",
-                    "org-fullstack-gw-751e237e-b6be39428f92/artifacts/art-4a8beddd-a2ec-4752-952f-d75461620245/v1/provenance.json"
+                    "org-fullstack-z7-3d40a579-917a19fde69c/artifacts/art-759eeedf-6791-4371-82a5-7f129eba7a0b/v1/content.md",
+                    "org-fullstack-z7-3d40a579-917a19fde69c/artifacts/art-759eeedf-6791-4371-82a5-7f129eba7a0b/v1/provenance.json"
                   ]
                 },
                 "stageId": "persist",
                 "approval": {
-                  "gateId": "prd_gate-gate-1-review-4755a155868cc1ed2a88249a7b5311741477cab7bb743fd715ee1e737baf1c8a-r1",
-                  "decidedBy": "user-fullstack-guided-research-gw-751e237e-b6be39428f92",
+                  "gateId": "prd_gate-gate-1-review-7fcca657f8c3a70f2e0b09e42a22a49eb49a3518deaab13270d32dbaa3759c4a-r1",
+                  "decidedBy": "user-fullstack-guided-research-z7-3d40a579-917a19fde69c",
                   "effectPreview": {
                     "summary": "批准此修订PRD的冻结内容；变更需重新审批",
                     "targetSystem": "artifact",
@@ -4185,7 +4190,7 @@
                         "sources": [
                           {
                             "stageId": "frame",
-                            "outputId": "ed4e5c27-87c1-46fd-ba3d-419b2deca77c",
+                            "outputId": "56684d9b-12af-4034-aa93-806bdf9c727a",
                             "outputDigest": "18b749cc9e062183bf691166ab385d86d6ba108e8859f89ff2890d3b4ff59fa5",
                             "pinnedSkills": [
                               {
@@ -4196,7 +4201,7 @@
                           },
                           {
                             "stageId": "prioritize",
-                            "outputId": "cdd31435-7a11-4954-a32e-305b99cacb08",
+                            "outputId": "8567b1f9-32ea-4be9-8104-877ecc38bde3",
                             "outputDigest": "5e21377a0c3dbba573f0ca2e70c750bb650d3927e697dc42c3d2900653aa64b4",
                             "pinnedSkills": [
                               {
@@ -4207,7 +4212,7 @@
                           },
                           {
                             "stageId": "draft",
-                            "outputId": "2ed29169-a9d9-4b2f-8384-7e409713f2c7",
+                            "outputId": "085b7a04-3e68-4185-9203-6cfd0c0a51d8",
                             "outputDigest": "2bbd3fd207f352320fb1d8636993526720a1d2319cc809120febf85eea58e962",
                             "pinnedSkills": [
                               {
@@ -4218,7 +4223,7 @@
                           },
                           {
                             "stageId": "revise",
-                            "outputId": "7c8365b2-b71d-4089-a14f-dac0c0cecbc2",
+                            "outputId": "42b32c08-5414-4ba3-adf4-4e291555662e",
                             "outputDigest": "d7fec72b26b4be8d9a5d855378daef06485d57fa345ad8532530edf901cd667e",
                             "pinnedSkills": [
                               {
@@ -4229,7 +4234,7 @@
                           },
                           {
                             "stageId": "kpi",
-                            "outputId": "41a8138c-b7ca-4e53-adc3-06e28655581d",
+                            "outputId": "6ff2cb42-577a-489f-a8ff-1f5aeb93faa9",
                             "outputDigest": "27c3e52a2af75c9252ea7fa283bb1abc2080db95f616a817d2a3636ba0ec44c4",
                             "pinnedSkills": [
                               {
@@ -4240,22 +4245,22 @@
                           }
                         ],
                         "prdDigest": "397f7cce86bf1fee3127ffaa278b78cdd641543e2e183b5670dd0a598634fec8",
-                        "documentId": "2339a82c-b565-41a0-bd6a-73d3eeec2681",
-                        "contentHash": "1fb565fe61f0237ec3ffe8eceee47525b3de99a617ee01c06fc2ab038e4bc5e6",
-                        "reviewVersion": "d8837c34399607f523c68427669660f21b08b88d7a4885692f323e65ee320e5b"
+                        "documentId": "65b6847e-36a8-4e56-8f19-c5b59c7cdb17",
+                        "contentHash": "14e74e771565aa89d96283e0962b326c6753eb0cd70d8b3984a3a16beeacfc44",
+                        "reviewVersion": "51b6db16096759d8ce06680ed0868025a2c87c2a56edab673cf38b2c8d9c6147"
                       }
                     },
                     "capabilityCategory": "artifact.write"
                   }
                 },
                 "workflowId": "W029",
-                "artifactRef": "/workflow-instances/2339a82c-b565-41a0-bd6a-73d3eeec2681/output",
+                "artifactRef": "/workflow-instances/65b6847e-36a8-4e56-8f19-c5b59c7cdb17/output",
                 "prdSelection": {
                   "sources": [
                     {
                       "attempt": 1,
                       "stageId": "frame",
-                      "outputId": "ed4e5c27-87c1-46fd-ba3d-419b2deca77c",
+                      "outputId": "56684d9b-12af-4034-aa93-806bdf9c727a",
                       "pinnedSkills": [
                         {
                           "version": "1.0.0",
@@ -4267,7 +4272,7 @@
                     {
                       "attempt": 1,
                       "stageId": "prioritize",
-                      "outputId": "cdd31435-7a11-4954-a32e-305b99cacb08",
+                      "outputId": "8567b1f9-32ea-4be9-8104-877ecc38bde3",
                       "pinnedSkills": [
                         {
                           "version": "1.0.0",
@@ -4279,7 +4284,7 @@
                     {
                       "attempt": 1,
                       "stageId": "draft",
-                      "outputId": "2ed29169-a9d9-4b2f-8384-7e409713f2c7",
+                      "outputId": "085b7a04-3e68-4185-9203-6cfd0c0a51d8",
                       "pinnedSkills": [
                         {
                           "version": "1.0.0",
@@ -4291,7 +4296,7 @@
                     {
                       "attempt": 1,
                       "stageId": "revise",
-                      "outputId": "7c8365b2-b71d-4089-a14f-dac0c0cecbc2",
+                      "outputId": "42b32c08-5414-4ba3-adf4-4e291555662e",
                       "pinnedSkills": [
                         {
                           "version": "1.0.0",
@@ -4303,7 +4308,7 @@
                     {
                       "attempt": 1,
                       "stageId": "kpi",
-                      "outputId": "41a8138c-b7ca-4e53-adc3-06e28655581d",
+                      "outputId": "6ff2cb42-577a-489f-a8ff-1f5aeb93faa9",
                       "pinnedSkills": [
                         {
                           "version": "1.0.0",
@@ -4328,7 +4333,7 @@
                   "sources": [
                     {
                       "stageId": "frame",
-                      "outputId": "ed4e5c27-87c1-46fd-ba3d-419b2deca77c",
+                      "outputId": "56684d9b-12af-4034-aa93-806bdf9c727a",
                       "outputDigest": "18b749cc9e062183bf691166ab385d86d6ba108e8859f89ff2890d3b4ff59fa5",
                       "pinnedSkills": [
                         {
@@ -4339,7 +4344,7 @@
                     },
                     {
                       "stageId": "prioritize",
-                      "outputId": "cdd31435-7a11-4954-a32e-305b99cacb08",
+                      "outputId": "8567b1f9-32ea-4be9-8104-877ecc38bde3",
                       "outputDigest": "5e21377a0c3dbba573f0ca2e70c750bb650d3927e697dc42c3d2900653aa64b4",
                       "pinnedSkills": [
                         {
@@ -4350,7 +4355,7 @@
                     },
                     {
                       "stageId": "draft",
-                      "outputId": "2ed29169-a9d9-4b2f-8384-7e409713f2c7",
+                      "outputId": "085b7a04-3e68-4185-9203-6cfd0c0a51d8",
                       "outputDigest": "2bbd3fd207f352320fb1d8636993526720a1d2319cc809120febf85eea58e962",
                       "pinnedSkills": [
                         {
@@ -4361,7 +4366,7 @@
                     },
                     {
                       "stageId": "revise",
-                      "outputId": "7c8365b2-b71d-4089-a14f-dac0c0cecbc2",
+                      "outputId": "42b32c08-5414-4ba3-adf4-4e291555662e",
                       "outputDigest": "d7fec72b26b4be8d9a5d855378daef06485d57fa345ad8532530edf901cd667e",
                       "pinnedSkills": [
                         {
@@ -4372,7 +4377,7 @@
                     },
                     {
                       "stageId": "kpi",
-                      "outputId": "41a8138c-b7ca-4e53-adc3-06e28655581d",
+                      "outputId": "6ff2cb42-577a-489f-a8ff-1f5aeb93faa9",
                       "outputDigest": "27c3e52a2af75c9252ea7fa283bb1abc2080db95f616a817d2a3636ba0ec44c4",
                       "pinnedSkills": [
                         {
@@ -4383,9 +4388,9 @@
                     }
                   ],
                   "prdDigest": "397f7cce86bf1fee3127ffaa278b78cdd641543e2e183b5670dd0a598634fec8",
-                  "documentId": "2339a82c-b565-41a0-bd6a-73d3eeec2681",
-                  "contentHash": "1fb565fe61f0237ec3ffe8eceee47525b3de99a617ee01c06fc2ab038e4bc5e6",
-                  "reviewVersion": "d8837c34399607f523c68427669660f21b08b88d7a4885692f323e65ee320e5b"
+                  "documentId": "65b6847e-36a8-4e56-8f19-c5b59c7cdb17",
+                  "contentHash": "14e74e771565aa89d96283e0962b326c6753eb0cd70d8b3984a3a16beeacfc44",
+                  "reviewVersion": "51b6db16096759d8ce06680ed0868025a2c87c2a56edab673cf38b2c8d9c6147"
                 }
               }
             }
@@ -4393,7 +4398,7 @@
         },
         "scope": "Real member UI/API/PG, current workflow_initiator allowSelfApproval policy, legitimate finite synthetic test wallet; controlled model only; no S0671.1 runtime/G3/G5/professional/release claim. Runtime pins store semantics, exact DB candidates recorded; ambiguous candidates never assigned a fabricated versionId.",
         "caseStatus": "passed",
-        "sourceEvidence": "docs/testing/work-stack-effects-2026-10-01/cloud-20261129/round49/browser-summary.json",
+        "sourceEvidence": "docs/testing/work-stack-effects-2026-10-01/cloud-20261130/parallel-w030-browser-fixture/browser-summary.json",
         "codeCommit": null
       },
       "businessAssessment": {
@@ -4468,9 +4473,20 @@
           "apps/api/src/infrastructure/work-content/pg-growth-candidates.ts",
           "apps/api/src/domain/work-content/growth-funnel.ts",
           "apps/web/app/work-stack/growth/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -4974,6 +4990,7 @@
           "NO_CANDIDATE_PRODUCT_EVIDENCE"
         ]
       },
+      "historicalCandidateAssessment": null,
       "candidateProductEvidence": null,
       "specification": {
         "composition": "requirements/work-stack-v2/DIGITALHUMAN-COMPOSITION-MATRIX.md",
@@ -5558,6 +5575,7 @@
           "NO_CANDIDATE_PRODUCT_EVIDENCE"
         ]
       },
+      "historicalCandidateAssessment": null,
       "candidateProductEvidence": null,
       "specification": {
         "composition": "requirements/work-stack-v2/DIGITALHUMAN-COMPOSITION-MATRIX.md",
@@ -6042,6 +6060,7 @@
           "NO_CANDIDATE_PRODUCT_EVIDENCE"
         ]
       },
+      "historicalCandidateAssessment": null,
       "candidateProductEvidence": null,
       "specification": {
         "composition": "requirements/work-stack-v2/DIGITALHUMAN-COMPOSITION-MATRIX.md",
@@ -6515,9 +6534,20 @@
           "apps/api/src/infrastructure/work-content/pg-statements-candidates.ts",
           "apps/api/src/domain/work-content/statement-bridges.ts",
           "apps/web/app/work-stack/statements/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -7040,9 +7070,20 @@
           "apps/api/src/infrastructure/work-content/pg-obligations-candidates.ts",
           "apps/api/src/domain/work-content/clause-obligation-impact.ts",
           "apps/web/app/work-stack/obligations/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -7575,9 +7616,20 @@
           "apps/api/src/infrastructure/work-content/pg-talent-candidates.ts",
           "apps/api/src/domain/work-content/talent-evidence-gaps.ts",
           "apps/web/app/work-stack/talent/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -8112,6 +8164,7 @@
           "NO_CANDIDATE_PRODUCT_EVIDENCE"
         ]
       },
+      "historicalCandidateAssessment": null,
       "candidateProductEvidence": null,
       "specification": {
         "composition": "requirements/work-stack-v2/DIGITALHUMAN-COMPOSITION-MATRIX.md",
@@ -9435,9 +9488,20 @@
           "apps/api/src/infrastructure/work-content/pg-lean-candidates.ts",
           "apps/api/src/domain/work-content/lean-flow.ts",
           "apps/web/app/work-stack/lean/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -9802,8 +9866,8 @@
           {
             "stableId": "S019",
             "name": "SOP Authoring",
-            "status": "NOT_IMPLEMENTED",
-            "candidateCoordinates": "",
+            "status": "BLOCKED",
+            "candidateCoordinates": "work-sop@0.1.0:sop-authoring@0.1.0",
             "realModelQuality": "NOT_RUN"
           },
           {
@@ -9900,9 +9964,20 @@
           "apps/api/src/infrastructure/work-content/pg-spc-candidates.ts",
           "apps/api/src/domain/work-content/process-capability.ts",
           "apps/web/app/work-stack/spc/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -10475,9 +10550,20 @@
           "apps/api/src/infrastructure/work-content/pg-redesign-candidates.ts",
           "apps/api/src/domain/work-content/process-redesign.ts",
           "apps/web/app/work-stack/redesign/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -10964,9 +11050,20 @@
           "apps/api/src/infrastructure/work-content/pg-flow-candidates.ts",
           "apps/api/src/domain/work-content/kanban-flow.ts",
           "apps/web/app/work-stack/flow/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -11538,9 +11635,20 @@
           "apps/api/src/infrastructure/work-content/pg-adoption-candidates.ts",
           "apps/api/src/domain/work-content/change-adoption.ts",
           "apps/web/app/work-stack/adoption/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -12051,9 +12159,20 @@
           "apps/api/src/infrastructure/work-content/pg-decision-candidates.ts",
           "apps/api/src/domain/work-content/decision-uncertainty.ts",
           "apps/web/app/work-stack/decision/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -12734,9 +12853,20 @@
           "apps/api/src/infrastructure/work-content/pg-allocation-candidates.ts",
           "apps/api/src/domain/work-content/ai-work-allocation.ts",
           "apps/web/app/work-stack/allocation/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -13278,9 +13408,20 @@
           "apps/api/src/infrastructure/work-content/pg-oee-candidates.ts",
           "apps/api/src/domain/work-content/oee-losses.ts",
           "apps/web/app/work-stack/oee/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -13715,9 +13856,20 @@
           "apps/api/src/infrastructure/work-content/pg-sourcing-candidates.ts",
           "apps/api/src/domain/work-content/supplier-resilience.ts",
           "apps/web/app/work-stack/sourcing/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -14189,9 +14341,20 @@
           "apps/api/src/infrastructure/work-content/pg-retail-candidates.ts",
           "apps/api/src/domain/work-content/retail-contribution.ts",
           "apps/web/app/work-stack/retail/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -14660,9 +14823,20 @@
           "apps/api/src/infrastructure/work-content/pg-repricing-candidates.ts",
           "apps/api/src/domain/work-content/repricing-gap.ts",
           "apps/web/app/work-stack/repricing/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -15315,9 +15489,20 @@
           "apps/api/src/infrastructure/work-content/pg-claims-candidates.ts",
           "apps/api/src/domain/work-content/claim-limit-waterfall.ts",
           "apps/web/app/work-stack/claims/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -15849,9 +16034,20 @@
           "apps/api/src/infrastructure/work-content/pg-bedflow-candidates.ts",
           "apps/api/src/domain/work-content/bed-turnover-events.ts",
           "apps/web/app/work-stack/bedflow/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -16347,9 +16543,20 @@
           "apps/api/src/infrastructure/work-content/pg-safety-candidates.ts",
           "apps/api/src/domain/work-content/safety-report-reconciliation.ts",
           "apps/web/app/work-stack/safety/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -17005,9 +17212,20 @@
           "apps/api/src/infrastructure/work-content/pg-assessment-candidates.ts",
           "apps/api/src/domain/work-content/assessment-items.ts",
           "apps/web/app/work-stack/assessment/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -17663,9 +17881,20 @@
           "apps/api/src/infrastructure/work-content/pg-rfi-candidates.ts",
           "apps/api/src/domain/work-content/rfi-revision-holds.ts",
           "apps/web/app/work-stack/rfi/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -18236,9 +18465,20 @@
           "apps/api/src/infrastructure/work-content/pg-load-candidates.ts",
           "apps/api/src/domain/work-content/load-backtest.ts",
           "apps/web/app/work-stack/load/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -18841,9 +19081,20 @@
           "apps/api/src/infrastructure/work-content/pg-logistics-candidates.ts",
           "apps/api/src/domain/work-content/route-feasibility.ts",
           "apps/web/app/work-stack/logistics/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -19309,9 +19560,20 @@
           "apps/api/src/infrastructure/work-content/pg-intake-candidates.ts",
           "apps/api/src/domain/work-content/public-intake-packet.ts",
           "apps/web/app/work-stack/intake/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -19997,9 +20259,20 @@
           "apps/api/src/infrastructure/work-content/pg-finance-candidates.ts",
           "apps/api/src/domain/work-content/profit-bridge.ts",
           "apps/web/app/work-stack/finance/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -20445,9 +20718,20 @@
           "apps/api/src/infrastructure/work-content/pg-reconciliation-candidates.ts",
           "apps/api/src/domain/work-content/reconciliation-draft.ts",
           "apps/web/app/work-stack/reconciliation/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -20868,9 +21152,20 @@
           "apps/api/src/infrastructure/work-content/pg-treasury-candidates.ts",
           "apps/api/src/domain/work-content/dated-cash.ts",
           "apps/web/app/work-stack/treasury/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -21347,9 +21642,20 @@
           "apps/api/src/infrastructure/work-content/pg-procurement-candidates.ts",
           "apps/api/src/domain/work-content/procurement-compare.ts",
           "apps/web/app/work-stack/procurement/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -21799,9 +22105,20 @@
           "apps/api/src/infrastructure/work-content/pg-supply-candidates.ts",
           "apps/api/src/domain/work-content/supply-plan.ts",
           "apps/web/app/work-stack/supply/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -22270,9 +22587,20 @@
           "apps/api/src/infrastructure/work-content/pg-quality-candidates.ts",
           "apps/api/src/domain/work-content/fmea-review.ts",
           "apps/web/app/work-stack/quality/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -22764,9 +23092,20 @@
           "apps/api/src/infrastructure/work-content/pg-manufacturing-candidates.ts",
           "apps/api/src/domain/work-content/operation-capacity.ts",
           "apps/web/app/work-stack/manufacturing/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -23233,9 +23572,20 @@
           "apps/api/src/infrastructure/work-content/pg-compat-candidates.ts",
           "apps/api/src/domain/work-content/api-compatibility.ts",
           "apps/web/app/work-stack/compat/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -23863,9 +24213,20 @@
           "apps/api/src/infrastructure/work-content/pg-availability-candidates.ts",
           "apps/api/src/domain/work-content/architecture-availability.ts",
           "apps/web/app/work-stack/availability/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -24431,9 +24792,20 @@
           "apps/api/src/infrastructure/work-content/pg-analytics-candidates.ts",
           "apps/api/src/domain/work-content/metric-denominators.ts",
           "apps/web/app/work-stack/analytics/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -24963,9 +25335,20 @@
           "apps/api/src/infrastructure/work-content/pg-pipeline-candidates.ts",
           "apps/api/src/domain/work-content/pipeline-contract.ts",
           "apps/web/app/work-stack/pipeline/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -25477,9 +25860,20 @@
           "apps/api/src/infrastructure/work-content/pg-iam-candidates.ts",
           "apps/api/src/domain/work-content/iam-path-review.ts",
           "apps/web/app/work-stack/iam/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -26004,9 +26398,20 @@
           "apps/api/src/infrastructure/work-content/pg-usability-candidates.ts",
           "apps/api/src/domain/work-content/usability-observations.ts",
           "apps/web/app/work-stack/usability/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -26727,9 +27132,20 @@
           "apps/api/src/infrastructure/work-content/pg-editorial-candidates.ts",
           "apps/api/src/domain/work-content/editorial-coverage.ts",
           "apps/web/app/work-stack/editorial/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -27293,9 +27709,20 @@
           "apps/api/src/infrastructure/work-content/pg-revenue-candidates.ts",
           "apps/api/src/domain/work-content/revenue-funnel.ts",
           "apps/web/app/work-stack/revenue/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -27785,9 +28212,20 @@
           "apps/api/src/infrastructure/work-content/pg-support-candidates.ts",
           "apps/api/src/domain/work-content/response-sla.ts",
           "apps/web/app/work-stack/support/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -28278,9 +28716,20 @@
           "apps/api/src/infrastructure/work-content/pg-learning-candidates.ts",
           "apps/api/src/domain/work-content/learning-alignment.ts",
           "apps/web/app/work-stack/learning/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -28904,9 +29353,20 @@
           "apps/api/src/infrastructure/work-content/pg-compliance-candidates.ts",
           "apps/api/src/domain/work-content/compliance-gap.ts",
           "apps/web/app/work-stack/compliance/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -29420,9 +29880,20 @@
           "apps/api/src/infrastructure/work-content/pg-traceability-candidates.ts",
           "apps/api/src/domain/work-content/requirements-trace.ts",
           "apps/web/app/work-stack/traceability/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -30067,9 +30538,20 @@
           "apps/api/src/infrastructure/work-content/pg-process-candidates.ts",
           "apps/api/src/domain/work-content/process-critical-path.ts",
           "apps/web/app/work-stack/process/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -30562,9 +31044,20 @@
           "apps/api/src/infrastructure/work-content/pg-credit-candidates.ts",
           "apps/api/src/domain/work-content/credit-covenants.ts",
           "apps/web/app/work-stack/credit/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -31238,9 +31731,20 @@
           "apps/api/src/infrastructure/work-content/pg-valuation-candidates.ts",
           "apps/api/src/domain/work-content/discounted-cash-flow.ts",
           "apps/web/app/work-stack/valuation/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -31822,9 +32326,20 @@
           "apps/api/src/infrastructure/work-content/pg-riskquant-candidates.ts",
           "apps/api/src/domain/work-content/loss-scenarios.ts",
           "apps/web/app/work-stack/riskquant/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -32352,9 +32867,20 @@
           "apps/api/src/infrastructure/work-content/pg-endpoint-candidates.ts",
           "apps/api/src/domain/work-content/endpoint-missingness.ts",
           "apps/web/app/work-stack/endpoint/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -33007,9 +33533,20 @@
           "apps/api/src/infrastructure/work-content/pg-dossier-candidates.ts",
           "apps/api/src/domain/work-content/dossier-cross-document.ts",
           "apps/web/app/work-stack/dossier/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -33555,9 +34092,20 @@
           "apps/api/src/infrastructure/work-content/pg-medinfo-candidates.ts",
           "apps/api/src/domain/work-content/medical-citation-fidelity.ts",
           "apps/web/app/work-stack/medinfo/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -34185,9 +34733,20 @@
           "apps/api/src/infrastructure/work-content/pg-construction-candidates.ts",
           "apps/api/src/domain/work-content/earned-value.ts",
           "apps/web/app/work-stack/construction/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -34614,9 +35173,20 @@
           "apps/api/src/infrastructure/work-content/pg-lease-candidates.ts",
           "apps/api/src/domain/work-content/lease-cashflow.ts",
           "apps/web/app/work-stack/lease/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -35242,9 +35812,20 @@
           "apps/api/src/infrastructure/work-content/pg-energy-candidates.ts",
           "apps/api/src/domain/work-content/energy-intervals.ts",
           "apps/web/app/work-stack/energy/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -35823,9 +36404,20 @@
           "apps/api/src/infrastructure/work-content/pg-emissions-candidates.ts",
           "apps/api/src/domain/work-content/emissions-ledger.ts",
           "apps/web/app/work-stack/emissions/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -36395,9 +36987,20 @@
           "apps/api/src/infrastructure/work-content/pg-governance-candidates.ts",
           "apps/api/src/domain/work-content/policy-program-drafts.ts",
           "apps/web/app/work-stack/candidates/[roleRef]/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -36691,9 +37294,20 @@
           "apps/api/src/infrastructure/work-content/pg-grant-candidates.ts",
           "apps/api/src/domain/work-content/policy-program-drafts.ts",
           "apps/web/app/work-stack/grant-program/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -37081,9 +37695,20 @@
           "apps/api/src/infrastructure/work-content/pg-control-drafts.ts",
           "apps/api/src/domain/work-content/governance-drafts.ts",
           "apps/web/app/work-stack/control-workpaper/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -37358,9 +37983,20 @@
           "apps/api/src/infrastructure/work-content/pg-governance-candidates.ts",
           "apps/api/src/domain/work-content/governance-drafts.ts",
           "apps/web/app/work-stack/candidates/[roleRef]/page.tsx"
+        ],
+        "coordinateStatus": "STALE",
+        "staleCoordinateFields": [
+          "dependencyLockDigest"
         ]
       },
       "candidateProductAssessment": {
+        "technicalStatus": "STALE",
+        "readiness": "BLOCKED",
+        "reasons": [
+          "CANDIDATE_EXECUTOR_SOURCE_COORDINATE_MISMATCH"
+        ]
+      },
+      "historicalCandidateAssessment": {
         "technicalStatus": "CONTROLLED_CANDIDATE_PRODUCT_PASS",
         "readiness": "BLOCKED",
         "reasons": [
@@ -37602,10 +38238,14 @@
     }
   ],
   "progress": {
-    "developmentCoverage": {
+    "implementedSourceCoverage": {
       "numerator": 64,
+      "denominator": 64
+    },
+    "developmentCoverage": {
+      "numerator": 7,
       "denominator": 64,
-      "percent": 100,
+      "percent": 10.9375,
       "rule": "distinct runtime source definitions or verified controlled candidates; not formal completion"
     },
     "formalAcceptance": {
@@ -37617,19 +38257,76 @@
   "goal": {
     "id": "GOAL-64",
     "isComplete": false,
-    "developmentMilestoneComplete": true,
+    "developmentMilestoneComplete": false,
     "formalEvidenceConsistent": true,
     "controlledPositiveBusinessJourneys": {
-      "numerator": 60,
+      "numerator": 3,
       "denominator": 64,
-      "percent": 93.75,
+      "percent": 4.6875,
       "rule": "Distinct controlled candidate/business journeys only; source definitions, ordinary chat and refusal-only evidence excluded."
     },
     "remainingPositiveBusinessJourneyRoleIds": [
       "D001",
+      "D004",
       "D005",
       "D006",
-      "D007"
+      "D007",
+      "D008",
+      "D009",
+      "D010",
+      "D012",
+      "D013",
+      "D014",
+      "D015",
+      "D016",
+      "D017",
+      "D018",
+      "D019",
+      "D020",
+      "D021",
+      "D022",
+      "D023",
+      "D024",
+      "D025",
+      "D026",
+      "D027",
+      "D028",
+      "D029",
+      "D030",
+      "D031",
+      "D032",
+      "D033",
+      "D034",
+      "D035",
+      "D036",
+      "D037",
+      "D038",
+      "D039",
+      "D040",
+      "D041",
+      "D042",
+      "D043",
+      "D044",
+      "D045",
+      "D046",
+      "D047",
+      "D048",
+      "D049",
+      "D050",
+      "D051",
+      "D052",
+      "D053",
+      "D054",
+      "D055",
+      "D056",
+      "D057",
+      "D058",
+      "D059",
+      "D060",
+      "D061",
+      "D062",
+      "D063",
+      "D064"
     ],
     "remainingFormalRoles": 64,
     "releaseAuthorized": false,

@@ -29,3 +29,14 @@ test('GOAL64 source coverage100 is never a completed goal or positive business j
 test('GOAL64 controlled business coverage is deduplicated and still requires formal evidence',()=>{const rs=goalFixture();for(const r of rs){r.candidateProductAssessment.technicalStatus='CONTROLLED_CANDIDATE_PRODUCT_PASS';r.businessAssessment.technicalStatus='CONTROLLED_TECHNICAL_PASS';}const g=assessGoal64(rs,0);assert.equal(g.controlledPositiveBusinessJourneys.numerator,64);assert.equal(g.isComplete,false);assert.equal(g.remainingFormalRoles,64);assert.equal(assessGoal64(rs,64).formalEvidenceConsistent,false);});
 test('GOAL64 rejects changed identity denominator and does not treat five native refusal/chat-only roles as business passes',()=>{const rs=goalFixture(),missing=new Set(['D001','D005','D006','D007','D011']);for(const r of rs)if(!missing.has(r.engineeringId))r.candidateProductAssessment.technicalStatus='CONTROLLED_CANDIDATE_PRODUCT_PASS';const g=assessGoal64(rs,0);assert.equal(g.controlledPositiveBusinessJourneys.numerator,59);assert.deepEqual(g.remainingPositiveBusinessJourneyRoleIds,[...missing]);const bad=goalFixture();bad[63].engineeringId='D001';assert.throws(()=>assessGoal64(bad,0),/IDENTITY_DENOMINATOR/);});
 test('GOAL64 true branch requires consistent all-role formal completion fixtures but grants no release authority',()=>{const rs=goalFixture();for(const r of rs){r.fullRoleAcceptance='COMPLETE';r.candidateProductAssessment.technicalStatus='CONTROLLED_CANDIDATE_PRODUCT_PASS';}assert.equal(assessGoal64(rs,64).isComplete,true);assert.equal(assessGoal64(rs,64).releaseAuthorized,false);rs[63].businessAssessment.technicalStatus='NOT_RUN';rs[63].candidateProductAssessment.technicalStatus='NOT_RUN';assert.equal(assessGoal64(rs,64).isComplete,false);});
+test('lock drift preserves a historical receipt but blocks current candidate credit',()=>{
+ const fixture=candidateFixture(),declared=fixture.data.first.run.executor;
+ const coordinates={sourceDigest:declared.sourceDigest,adapterDigest:declared.adapterDigest,dependencyLockDigest:'d'.repeat(64)};
+ const stale=assessCandidateProductJourney(candidateIdentity,fixture,coordinates,declared);
+ assert.equal(stale.technicalStatus,'STALE');
+ assert.equal(stale.readiness,'BLOCKED');
+ assert.equal(fixture.data.first.run.executor.dependencyLockDigest,'c'.repeat(64));
+ assert.equal(assessCandidateProductJourney(candidateIdentity,fixture,coordinates,{...declared,...coordinates}).technicalStatus,'INCOMPLETE');
+ const matching={sourceDigest:declared.sourceDigest,adapterDigest:declared.adapterDigest,dependencyLockDigest:declared.dependencyLockDigest};
+ assert.equal(assessCandidateProductJourney(candidateIdentity,fixture,matching,declared).technicalStatus,'CONTROLLED_CANDIDATE_PRODUCT_PASS');
+});
