@@ -14,7 +14,8 @@ function interviewQuestionColumns(adopted: string) {
   for (const raw of adopted.split(/\r?\n/u)) {
     const line = raw.trim().replace(/^(?:[-*•]\s+|\d+[.、)）]\s*)/u, "");
     if (!line) continue;
-    const match = /^(主要问题|扩展问题|次要问题|可选追问|追问)(?:[：:]\s*(.*))?$/u.exec(line);
+    const heading = line.replace(/^#{1,6}\s+/u, "").replace(/^(?:\*\*|__)(.*)(?:\*\*|__)$/u, "$1");
+    const match = /^(?:【|\[)?(主要问题|扩展问题|次要问题|可选追问|追问)(?:】|\])?(?:[：:]\s*(.*))?$/u.exec(heading);
     if (match) current = match[1] === "主要问题" ? primary : followups;
     const question = (match ? match[2] ?? "" : line).replace(/^\d+[.、)）]\s*/u, "");
     if (question) current.push(question);

@@ -1,6 +1,7 @@
 import * as React from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { AidtInterviewQuestionList } from "@/features/aidt/components/aidt-interview-guide-export";
 import { AidtStageOutput } from "@/features/aidt/components/aidt-stage-output";
 import { AIDT_STEPS } from "@/features/aidt/lib/project-aidt";
 import { emptyAidtUiDrafts, type AidtUiStageDraft } from "@/features/aidt/lib/aidt-ui-drafts";
@@ -59,4 +60,14 @@ it("invalidates a pending preview after edits A→B→A and after a project swit
   fireEvent.click(screen.getByTestId("aidt-interview-guide-print")); await waitFor(() => expect(pending).toHaveLength(2)); expect(pending[1]!.isCurrent()).toBe(true);
   view.rerender(<Stage projectId="other" />); expect(pending[1]!.isCurrent()).toBe(false);
   await act(async () => pending[1]!.reject(new Error("project changed"))); expect(mocks.legacyPrint).not.toHaveBeenCalled();
+});
+
+
+it.each(["【主要问题】\n1、当时如何处理？\n【扩展问题】\n2、有没有例外？",
+  "1. 【主要问题】\n2. 当时如何处理？\n3. 【扩展问题】\n4. 有没有例外？",
+  "### **主要问题**\n1、当时如何处理？\n### **扩展问题**\n2、有没有例外？",
+  "主要问题：当时如何处理？\n扩展问题：有没有例外？"])("places existing grouped questions in their matching columns", adopted => {
+  render(<AidtInterviewQuestionList adopted={adopted} />);
+  expect(within(screen.getByRole("region", { name: "主要问题" })).getAllByRole("listitem").map(item => item.textContent)).toEqual(["当时如何处理？"]);
+  expect(within(screen.getByRole("region", { name: "扩展问题" })).getAllByRole("listitem").map(item => item.textContent)).toEqual(["有没有例外？"]);
 });
