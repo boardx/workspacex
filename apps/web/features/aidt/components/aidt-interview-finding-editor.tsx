@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { ImagePlus } from "lucide-react";
+import { readAidtSituationDiagram, setAidtSituationDiagram } from "@repo/contracts/aidt-workshop/aidt-situation-diagram";
+import { AidtSituationDiagramEditor } from "./aidt-situation-diagram";
 import { AIDT_INTERVIEW_SYNTHETIC_ASR_PREFIX } from "@repo/contracts/aidt-test-research";
 import { interviewDiscoveryOrigin } from "../lib/aidt-interview-discovery";
 import { Button } from "@/components/ui/button";
@@ -37,6 +39,7 @@ export function AidtInterviewFindingEditor({ projectId, interview, draft, readOn
   const synthetic = Object.hasOwn(draft.fields, AIDT_INTERVIEW_SYNTHETIC_ASR_PREFIX + id);
   const finding = getAidtInterviewFinding(draft, interview);
   const photo = readAidtInterviewPhoto(draft, interview, projectId);
+  const diagram = readAidtSituationDiagram(draft, id)?.join("\n") ?? "";
   const materials = readAidtInterviewMaterials(draft.fields, id, projectId);
   const editable = !readOnly && !!interview.consent?.notes;
   const missing = aidtInterviewFindingMissing(draft, interview, projectId);
@@ -69,8 +72,9 @@ export function AidtInterviewFindingEditor({ projectId, interview, draft, readOn
       {photo ? <AidtResearchMaterialPreview projectId={projectId} reference={photo.reference} alt={`${code} 的授权${observation ? "观察现场" : "访谈"}照片`} compact />
         : <div className="flex min-h-24 items-center gap-3 rounded-lg bg-muted/40 p-4" data-testid="empty">
           <ImagePlus aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
-          <div><p className="text-13">添加一张现场照片</p><p className="mt-1 text-12 text-muted-foreground">照片可暂缺，不生成虚构人物。</p></div>
+          <div><p className="text-13">添加现场照片或绘制情境示意图</p></div>
         </div>}
+      {editable && <AidtSituationDiagramEditor key={id + diagram} value={diagram} onChange={text => update(old => setAidtSituationDiagram(old, id, text))} />}
       <Checkbox checked={!!interview.consent?.photos} disabled={readOnly} label={observation ? "已获相应授权共享现场照片" : "已获受访者授权共享照片"} onChange={event => {
           const photos = event.currentTarget.checked;
           update(old => {

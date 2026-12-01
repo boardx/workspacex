@@ -2,7 +2,7 @@ import { z } from "zod";
 import { isAidtGreetingText } from "@repo/contracts/aidt-stages";
 import { isAidtCandidateRequest } from "@repo/contracts/aidt-candidate-request";
 import { isAidtReflectionConfirmed, readAidtQuestionSnapshot } from "./aidt-verification-loop";
-import { isAidtTestGroupConfirmed, readAidtTestGroups, updateAidtTestGroup, type AidtTestGroup } from "./aidt-test-groups";
+import { aidtTestGuideBasis, isAidtTestGroupConfirmed, readAidtTestGroups, updateAidtTestGroup, type AidtTestGroup } from "./aidt-test-groups";
 import type { AidtUiStageDraft } from "./aidt-ui-drafts";
 
 const RoundProposal = z.object({
@@ -90,6 +90,11 @@ export function aidtTestGroupFromProposal(group: AidtTestGroup, proposal: AidtTe
   if (group.id !== entityId || group.archived) return null;
   const next = { ...group, ...fields, afterTestBelief: round?.afterTestBelief,
     understandingChange: round?.understandingChangeStatus, confirmedFromMessageId: proposal.messageId };
+  if (aidtTestGuideBasis(group) !== "field") {
+    if (next.said.trim() || next.did.trim() || (round && round.understandingChangeStatus !== "insufficient")) return null;
+    next.evidenceGap = group.evidenceGap || next.evidenceGap;
+    next.understandingChange = "insufficient";
+  }
   if (group.surveyResponseId) next.sourceLocation = group.sourceLocation;
   if (!sourceAccessible && (next.said.trim() || next.did.trim())) return null;
   // Surveys and reported interview statements cannot certify a witnessed action.

@@ -5,7 +5,7 @@ vi.mock("@/features/aidt/lib/aidt-module-config", () => ({
 }));
 vi.mock("@/features/aidt/components/aidt-courses-panel", () => ({ AidtCoursesPanel: ({ canManage }: { canManage: boolean }) => <span data-testid="course-management" data-can-manage={String(canManage)} /> }));
 import { beforeEach, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AidtHome } from "@/features/aidt/entry/home";
 import { AidtProjectWorkspace } from "@/features/aidt/entry/workspace";
 import { AidtCreateProjectForm } from "@/features/aidt/components/aidt-create-project-form";
@@ -34,6 +34,21 @@ it("has its own AIDT list and entry, showing only the special profile", async ()
   expect(await screen.findByTestId("aidt-project-p1")).toHaveAttribute("href", "/aidt/p1");
   expect(screen.queryByTestId("aidt-project-ordinary")).toBeNull();
   expect(screen.getByTestId("aidt-new")).toBeVisible();
+});
+it.each([
+  ["review", "/aidt/p2?view=review"],
+  ["aidt-step-2", "/aidt/p2?step=2"],
+  ["aidt-step-7", "/aidt/p2?step=6&tool=report&summary=1"],
+])("selects a real group before opening %s from the workshop home", async (entry, href) => {
+  api.groups.mockResolvedValue([special, { ...special, id: "p2", name: "交通设计" }].map(project => ({ project, members: [] })));
+  render(<AidtHome />);
+  await screen.findByTestId("aidt-project-p2");
+  expect(screen.getAllByTestId(/^aidt-step-[1-7]$/)).toHaveLength(7);
+  expect(screen.queryByText(/^已完成|^待确认$/)).toBeNull();
+  fireEvent.click(entry === "review" ? screen.getByRole("button", { name: "回顾成果" }) : screen.getByTestId(entry));
+  const picker = within(screen.getByRole("dialog", { name: "选择小组" }));
+  expect(picker.getByRole("link", { name: "交通设计" })).toHaveAttribute("href", href);
+  expect(picker.getByRole("link", { name: "食堂设计" })).toBeVisible();
 });
 it("shows list failure rather than pretending there are no AIDT projects", async () => {
   api.groups.mockRejectedValue(new Error("offline")); render(<AidtHome />);

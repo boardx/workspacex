@@ -1,4 +1,12 @@
-import { readAidtStageIntake, readAidtWorkshopProgress, runAidtStageSave } from "./save-workflow";
+import { changeTestGuideBasis, reconcileGuideDraft } from "./guide-native-save";
+import { confirmedScopes } from "./guide-enrollment";
+import { discloseGuideStage } from "./guide-evidence";
+import { incompleteGuides, projectWorkshopProgress } from "./guide-progress";
+import { aidtStageHasConfirmation } from "@repo/contracts/aidt-workshop/completion";
+import { hasAidtReportChapters } from "@repo/contracts/aidt-workshop/report-chapters";
+import { useAidtGuide } from "./guide-service";
+import { AidtGuideCommand, type AidtGuideStage } from "@repo/contracts/aidt-workshop/guide";
+import { readAidtStageIntake, runAidtStageSave } from "./save-workflow";
 import { type AidtTimerAction } from "@repo/contracts/aidt-stages";
 import { transitionAidtTimer } from "./timer";
 import { AIDT_BRAINSTORM_PREFIX, AIDT_BRAINSTORM_SELECTION_FIELD, AIDT_CRAZY_EIGHTS_DURATION_MS,
@@ -17,6 +25,31 @@ import { confirmAidtBrainstormCompletion, readAidtBrainstormSelectionForSession,
 import { AIDT_IDEA_CLASSIFICATION_FIELDS } from "@repo/contracts/aidt-workshop/aidt-idea-classification";
 import { readAidtIdeaDirectory, readAidtIdeaHandoff } from "@repo/contracts/aidt-workshop/aidt-idea-handoff";
 function unwrap<T>(value:Guarded<T>,decision:PermissionDecision):T { const out=discloseDecided(value,decision); if(!isDisclosed(out)) throw new AidtStageError("AIDT_STAGE_NOT_FOUND"); return out.payload; }
+async function visibleStage(tx: StageTransaction, decision: PermissionDecision, row: SharedStageValue, latest: SharedStageValue | null) {
+  const visible = await discloseGuideStage(tx, row, latest);
+  const { reports, summaryReport } = row.content;
+  if (!reports && !summaryReport) return visible;
+  const cache = new Map<string, boolean>();
+  const safe = async (report: NonNullable<typeof summaryReport>) => {
+    for (const ref of report.sourceStageRevisions.filter(source => source.stageId === 2 || source.stageId === 6)) {
+      const key = JSON.stringify(ref);
+      if (!cache.has(key)) {
+        const head = ref.stageId === row.stageId ? latest : unwrap(await tx.current(ref.stageId), decision);
+        const source = head?.revision === ref.revision ? head : tx.revision ? unwrap(await tx.revision(ref.stageId,ref.revision), decision) : null;
+        cache.set(key, !!source && await discloseGuideStage(tx,source,head) === source);
+      }
+      if (!cache.get(key)) return false;
+    }
+    return true;
+  };
+  const content = { ...visible.content };
+  if (summaryReport && !await safe(summaryReport)) delete content.summaryReport;
+  if (reports) {
+    content.reports = { ...reports };
+    for (const [id, report] of Object.entries(reports)) if (!await safe(report)) delete content.reports[id];
+  }
+  return { ...visible, content };
+}
 /** Stable key for normalized contract values; key order cannot break retry identity. */
 export function stageRequestKey(value:unknown):string {
   if(Array.isArray(value)) return `[${value.map(stageRequestKey).join(",")}]`;
@@ -109,6 +142,12 @@ export class AidtStagesService {
       return fn(tx,read);
     }); } catch(e) { if(e instanceof AidtStageError) throw e; throw new AidtStageError("AIDT_STAGE_UNAVAILABLE"); }
   }
+  guide(actor: StageActor, stageId: AidtGuideStage, entityId?: string, raw?: AidtGuideCommand) {
+    const parsed = raw === undefined ? undefined : AidtGuideCommand.safeParse(raw);
+    if (parsed && !parsed.success) throw new AidtStageError("AIDT_STAGE_INVALID");
+    return this.access(actor, raw !== undefined, (tx, decision) =>
+      useAidtGuide(tx, row => unwrap(row, decision), actor, stageId, entityId, parsed?.data));
+  }
   intake(actor: StageActor, raw: { stageId: number; entityId: string }) {
     const input = operations.intake.in.safeParse({ ...raw, projectId: actor.projectId });
     if (!input.success) throw new AidtStageError("AIDT_STAGE_INVALID");
@@ -122,7 +161,7 @@ export class AidtStagesService {
         if (previous) sources[id] = previous;
       }
       if (stageId > 1) {
-        const { unlocked } = await readAidtWorkshopProgress(sources);
+        const { unlocked } = await projectWorkshopProgress(tx, row => unwrap(row, decision), sources);
         if (!unlocked.has(stageId)) throw new AidtStageError("AIDT_STAGE_PREREQUISITE");
       }
       if (stageId === 3) {
@@ -144,7 +183,8 @@ export class AidtStagesService {
       if (!tx.intakeTurns) throw new AidtStageError("AIDT_STAGE_UNAVAILABLE");
       const threadId = aidtEntityThreadId(actor, stageId, entityId, "stage");
       const turns = unwrap(tx.intakeTurns(threadId, stageId, entityId, stageId === 4 ? stage.revision : undefined), decision);
-      return readAidtStageIntake(stage, entityId, turns, sources[2]);
+      return readAidtStageIntake(await visibleStage(tx,decision,stage,stage), entityId, turns,
+        sources[2] && await visibleStage(tx,decision,sources[2],sources[2]));
     });
   }
   cardTimer(actor: StageActor, stageId: number, entityId: string, command?: AidtTimerAction) {
@@ -198,14 +238,16 @@ export class AidtStagesService {
       return unwrap(await tx.ensureEntityThread(threadId, title, stageId === 2 && purpose === "stage"), decision);
     });
   }
-  get(actor:StageActor,stageId:number) { const input=operations.get.in.safeParse({projectId:actor.projectId,stageId}); if(!input.success) throw new AidtStageError("AIDT_STAGE_INVALID"); return this.access(actor,false,async(tx,d)=>({stage:unwrap(await tx.current(stageId),d)})); }
-  getRevision(actor:StageActor,stageId:number,revision:number) {
+  get(actor:StageActor,stageId:number) { const input=operations.get.in.safeParse({projectId:actor.projectId,stageId}); if(!input.success) throw new AidtStageError("AIDT_STAGE_INVALID"); return this.access(actor,false,async(tx,d)=>{const row=unwrap(await tx.current(stageId),d);return {stage:row && await visibleStage(tx,d,row,row)};}); }
+  getRevision(actor:StageActor,stageId:number,revision:number, requireFullDisclosure = false) {
     if(!operations.get.in.safeParse({projectId:actor.projectId,stageId}).success || !Number.isSafeInteger(revision) || revision<1 || revision>2147483647) throw new AidtStageError("AIDT_STAGE_INVALID");
     return this.access(actor,false,async(tx,d)=>{
       if(!tx.revision) throw new AidtStageError("AIDT_STAGE_UNAVAILABLE");
       const stage=unwrap(await tx.revision(stageId,revision),d);
       if(stage && (stage.projectId!==actor.projectId || stage.stageId!==stageId || stage.revision!==revision)) throw new AidtStageError("AIDT_STAGE_NOT_FOUND");
-      return {stage};
+      const visible = stage && await visibleStage(tx,d,stage,unwrap(await tx.current(stageId),d));
+      if (requireFullDisclosure && stageRequestKey(stage?.content) !== stageRequestKey(visible?.content)) throw new AidtStageError("AIDT_STAGE_NOT_FOUND");
+      return {stage:visible};
     });
   }
   list(actor: StageActor) {
@@ -216,9 +258,24 @@ export class AidtStagesService {
         const stage = unwrap(await tx.current(stageId), decision);
         if (stage) stages[stageId] = stage;
       }
-      const { completed, unlocked } = await readAidtWorkshopProgress(stages);
+      const { completed, unlocked, pending, heads } = await projectWorkshopProgress(tx, row => unwrap(row, decision), stages);
+      const primary = stages[6]?.content.reports?.["group-report"] ?? stages[6]?.content.summaryReport;
+      const currentReport = primary?.confirmedAtRevision && primary.sourceStageRevisions.length === 6 && primary.sourceStageRevisions.every(ref =>
+        ref.stageId === 6 || stages[ref.stageId]?.revision === ref.revision);
+      let reportConfirmed = false;
+      if (currentReport && unlocked.has(7) && !pending.some(head => head.stageId === 7 && head.entityId === "group-report")) {
+        const source = primary.sourceStageRevisions.find(ref => ref.stageId === 6);
+        const six = stages[6]!;
+        const bound = source?.revision === six.revision ? six
+          : source && tx.revision && unwrap(await tx.revision(6, source.revision), decision);
+        reportConfirmed = !!bound && stageRequestKey(bound.content.draft) === stageRequestKey(six.content.draft);
+        if (reportConfirmed && tx.guide?.legacy && !heads.some(head => head.stageId === 7 && head.entityId === "group-report")) {
+          const legacy = unwrap(await tx.guide.legacy(6), decision);
+          reportConfirmed = stageRequestKey(legacy?.content.reports?.["group-report"] ?? legacy?.content.summaryReport) === stageRequestKey(primary);
+        }
+      }
       return {
-        reportUnlocked: unlocked.has(7),
+        reportConfirmed, reportUnlocked: unlocked.has(7),
         items: ids.map(stageId => {
           const stage = stages[stageId];
           return {
@@ -235,7 +292,7 @@ export class AidtStagesService {
   }
   history(actor:StageActor,stageId:number,beforeRevision?:number,limit=20) {
     const parsed=operations.history.in.safeParse({projectId:actor.projectId,stageId,beforeRevision,limit}); if(!parsed.success) throw new AidtStageError("AIDT_STAGE_INVALID");
-    return this.access(actor,false,async(tx,d)=>{const rows=unwrap(await tx.history(stageId,beforeRevision,limit+1),d); const items=rows.slice(0,limit);return {items,nextBeforeRevision:rows.length>limit?items.at(-1)!.revision:null};});
+    return this.access(actor,false,async(tx,d)=>{const rows=unwrap(await tx.history(stageId,beforeRevision,limit+1),d); const latest=unwrap(await tx.current(stageId),d);const items=await Promise.all(rows.slice(0,limit).map(row=>visibleStage(tx,d,row,latest)));return {items,nextBeforeRevision:rows.length>limit?items.at(-1)!.revision:null};});
   }
   saveWorkshopStage(actor: StageActor, input: SaveStageInput) {
     return this.save(actor, input, true);
@@ -244,7 +301,7 @@ export class AidtStagesService {
   save(actor:StageActor,raw:SaveStageInput, ordered = false) {
     if(isStageRequestTooLarge(raw)) throw new AidtStageError("AIDT_STAGE_TOO_LARGE");
     const parsed=SaveInput.safeParse({...raw,projectId:actor.projectId}); if(!parsed.success) throw new AidtStageError("AIDT_STAGE_INVALID");
-    const input=parsed.data; const key=stageRequestKey(input);
+    let input=parsed.data; const key=stageRequestKey(input);
     const report = input.content.summaryReport;
     const previousReport = (current: SharedStageValue | null) => input.reportEntityId
       ? current?.content.reports?.[input.reportEntityId]
@@ -253,16 +310,25 @@ export class AidtStagesService {
       report && stageRequestKey(report) !== stageRequestKey(previousReport(current)),
     );
     let guided: ReturnType<typeof guidedChanges> | undefined;
+    let hasRedactedDraft = false;
     return this.access(actor,true,(tx,d)=>runAidtStageSave({
       readReceipt: async () => {
         const receipt = unwrap(await tx.receipt(input.operationId), d);
         if (!receipt) return null;
         if (receipt.requestKey !== key) throw new AidtStageError("AIDT_STAGE_OPERATION_CONFLICT");
-        return { stage: receipt.stage, replayed: true };
+        return { stage: await visibleStage(tx,d, receipt.stage, unwrap(await tx.current(input.stageId), d)), replayed: true };
       },
       readCurrent: async () => {
         const current = unwrap(await tx.current(input.stageId), d);
-        if ((current?.revision ?? 0) !== input.expectedRevision) throw new AidtStageError("AIDT_STAGE_REVISION_CONFLICT", current);
+        if ((current?.revision ?? 0) !== input.expectedRevision) throw new AidtStageError("AIDT_STAGE_REVISION_CONFLICT", current && await visibleStage(tx,d,current,current));
+        if (current && (input.stageId === 2 || input.stageId === 6)) {
+          const visible = await visibleStage(tx,d,current,current);
+          hasRedactedDraft = visible.content.draft !== current.content.draft;
+          const draft = await reconcileGuideDraft(tx,current,visible,input.content.draft);
+          if (report && previousReport(current) && !previousReport(visible)) throw new AidtStageError("AIDT_STAGE_READONLY");
+          input = { ...input, content: { ...input.content, draft } };
+          if (isStageRequestTooLarge(input)) throw new AidtStageError("AIDT_STAGE_TOO_LARGE");
+        }
         return current;
       },
       validatePrerequisites: async current => {
@@ -276,7 +342,7 @@ export class AidtStagesService {
           const stage = id === input.stageId ? current : unwrap(await tx.current(id), d);
           if (stage) stages[id] = stage;
         }
-        const { unlocked } = await readAidtWorkshopProgress(stages);
+        const { unlocked } = await projectWorkshopProgress(tx, row => unwrap(row, d), stages);
         if (!unlocked.has(target)) throw new AidtStageError("AIDT_STAGE_PREREQUISITE");
         const references = candidateReport?.sourceStageRevisions ?? input.sourceStageRevisions;
         if (!candidateReport && !references.some(ref => ref.stageId === target - 1)) {
@@ -383,6 +449,35 @@ export class AidtStagesService {
         for(const card of input.content.draft.discoveryCards??[]) if(card.photoAttachment && !await tx.hasImageAttachment(card.photoAttachment)) throw new AidtStageError("AIDT_STAGE_INVALID");
       },
       validateReport: async current => {
+        // Renaming, tagging or archiving a saved round leaves its immutable confirmation and handoff intact.
+        if (tx.guide && !guided?.metadataOnly) {
+          const heads = unwrap(await tx.guide.heads(), d);
+          const target = report && writesReport(current) ? 7 : input.stageId;
+          const relevant = heads.filter(head => head.stageId === target && (target !== 7 || head.entityId === (input.reportEntityId ?? "group-report")));
+          if (relevant.length || tx.guide.legacy) {
+            const candidate: SharedStageValue = { projectId: actor.projectId, stageId: input.stageId, revision: input.expectedRevision + 1,
+              content: { ...current?.content, ...input.content }, sourceStageRevisions: input.sourceStageRevisions, updatedBy: actor.userId, updatedAt: new Date().toISOString() };
+            const stages: Record<number, SharedStageValue> = { [input.stageId]: candidate };
+            for (let id = 1; id < input.stageId; id++) {
+              const stage = unwrap(await tx.current(id), d);
+              if (stage) stages[id] = stage;
+            }
+            const final = target === 7 ? !!report?.confirmedAtRevision
+              : await aidtStageHasConfirmation(candidate, stages) && (!current || !await aidtStageHasConfirmation(current, stages)
+                || (!hasRedactedDraft && stageRequestKey(candidate.content.draft) !== stageRequestKey(current.content.draft)));
+            const blocked = await incompleteGuides(tx, row => unwrap(row, d), stages, relevant, target);
+            if (target === 7 && final && !relevant.length && tx.guide.legacy) throw new AidtStageError("AIDT_STAGE_PREREQUISITE");
+            if (final && blocked.length) throw new AidtStageError("AIDT_STAGE_PREREQUISITE");
+            if (!final && target < 7 && blocked.length) {
+              const before = await confirmedScopes(current, stages);
+              const after = await confirmedScopes(candidate, stages);
+              if (blocked.some(head => after.has(head.entityId) && after.get(head.entityId) !== before.get(head.entityId))) {
+                throw new AidtStageError("AIDT_STAGE_PREREQUISITE");
+              }
+            }
+            if (final && target === 7 && !hasAidtReportChapters(report!.markdown)) throw new AidtStageError("AIDT_STAGE_INVALID");
+          }
+        }
         if ((input.reportEntityId || (ordered && writesReport(current))) && (
           stageRequestKey(input.content.draft) !== stageRequestKey(current?.content.draft ?? { fields: {}, ideas: [], selectedIdeaId: "" })
           || stageRequestKey(input.sourceStageRevisions) !== stageRequestKey(current?.sourceStageRevisions ?? [])
@@ -419,8 +514,18 @@ export class AidtStagesService {
           ...(!report && savedSummaryReport ? { summaryReport: savedSummaryReport } : {}),
           ...(previousReports ? { reports: previousReports } : {}),
         };
-        const stage: SharedStageValue = unwrap(await tx.append({ ...input, content }, key), d);
-        return { stage, replayed: false };
+        // Only guide transitions write these projections. Old clients omit them and newer
+        // clients may echo the current snapshot alongside an ordinary artifact edit.
+        if (input.content.guideMaterials && stageRequestKey(input.content.guideMaterials) !== stageRequestKey(current?.content.guideMaterials)
+          && (!current || stageRequestKey(input.content.guideMaterials) !== stageRequestKey((await visibleStage(tx,d,current,current)).content.guideMaterials))) {
+          throw new AidtStageError("AIDT_STAGE_INVALID");
+        }
+        if (input.content.guideEvidence && stageRequestKey(input.content.guideEvidence) !== stageRequestKey(current?.content.guideEvidence)) throw new AidtStageError("AIDT_STAGE_INVALID");
+        let persisted = { ...content, ...(current?.content.guideMaterials && { guideMaterials: current.content.guideMaterials }),
+          ...(current?.content.guideEvidence && { guideEvidence: current.content.guideEvidence }) };
+        if (current && input.stageId === 6) persisted = await changeTestGuideBasis(tx,row=>unwrap(row,d),current,persisted);
+        const stage: SharedStageValue = unwrap(await tx.append({ ...input, content: persisted }, key), d);
+        return { stage: await visibleStage(tx,d,stage,stage), replayed: false };
       },
     }));
   }

@@ -63,8 +63,8 @@ export function AidtProjectWorkspace({ projectId }: { projectId: string }) {
     return <AidtEntityHistory key={JSON.stringify([key, selectedStep.id, entity.data, revision])}
       projectId={projectId} step={selectedStep} entityId={entity.data} revision={revision} token={bearer} timestamp={search.get("timestamp")} sourceId={search.get("sourceId")} />;
   }
-  return <div className="flex h-full min-h-0 flex-col" data-testid="aidt-project-workspace">
-    {!step && <header className="flex shrink-0 items-center justify-between gap-4 border-b border-border/60 px-4 py-3 sm:px-8">
+  return <div className="flex h-full min-h-0 flex-col bg-card" data-testid="aidt-project-workspace">
+    {!step && <header className="flex min-h-[64px] shrink-0 items-center justify-between gap-4 border-b border-border px-[3%] py-3">
       <div className="flex min-w-0 items-center gap-3">
         <Link href="/aidt" aria-label="返回小组空间" className="shrink-0 rounded-control p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-background-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><ArrowLeft aria-hidden className="h-4 w-4" /></Link>
         {current?.error === null && <span className="truncate text-14 font-medium">{current.overview?.name}</span>}

@@ -50,6 +50,13 @@ const TestGroup = z.object({
 
 export type AidtTestGroup = z.infer<typeof TestGroup>;
 
+export const AidtTestGuideBasis = z.enum(["field", "virtual", "synthetic-file-asr", "gap"]);
+export function aidtTestGuideBasis(group?: AidtTestGroup): z.infer<typeof AidtTestGuideBasis> {
+  if (group?.evidenceOrigin) return group.evidenceOrigin;
+  if (group?.researchPath === "virtual") return "virtual";
+  return group?.evidenceGap?.trim() && !group.source && !group.material ? "gap" : "field";
+}
+
 export function readAidtTestGroups(fields: Readonly<Record<string, string>>): AidtTestGroup[] {
   return Object.entries(fields).flatMap(([key, raw]) => {
     if (!key.startsWith(prefix) || raw.length > 6000) return [];

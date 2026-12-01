@@ -1,75 +1,12 @@
-import { execFileSync } from "node:child_process";
+import { aidtFixtureApi as api, seedLegacyDesignVersion } from "./aidt-guide-fixture";
 import { randomUUID } from "node:crypto";
-import { createRequire } from "node:module";
-import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { designPrototype, designWorkbench, project } from "@repo/contracts";
 import { operations as stageOperations } from "@repo/contracts/aidt-stages";
 import { isAidtModuleEnabled } from "@/lib/aidt-module-config";
 import { confirmAidtTestProposal } from "../features/aidt/lib/aidt-test-proposal";
 import { readAidtTestGroups } from "../features/aidt/lib/aidt-test-groups";
-import { confirmAidtVerificationQuestion } from "../features/aidt/lib/aidt-verification-loop";
-import { updateAidtPrototypeReference } from "../features/aidt/lib/aidt-prototype-reference";
-import { bearerOf, sendViaWorkbench, type PersistedMessage } from "./chat-v2-send";
+import { sendViaWorkbench, type PersistedMessage } from "./chat-v2-send";
 import { FULLSTACK_E2E } from "./fullstack-smoke-fixture";
-
-async function api<T = unknown>(page: Page, path: string, method = "GET", body?: unknown) {
-  const response = await page.request.fetch(`/__fullstack_api${path}`, {
-    method, headers: { authorization: `Bearer ${await bearerOf(page)}` },
-    ...(body === undefined ? {} : { data: body }),
-  });
-  expect(response.ok(), `${method} ${path}: ${response.status()}`).toBe(true);
-  return response.json() as Promise<T>;
-}
-
-async function seedLegacyDesignVersion(page: Page, projectId: string) {
-  if (!process.env.WORKSPACEX_ISOLATION_ID || !process.env.WORKSPACEX_DB?.startsWith("wsx_") ||
-      process.env.PGDATABASE !== process.env.WORKSPACEX_DB || !["127.0.0.1", "localhost"].includes(process.env.PGHOST ?? "")) {
-    throw new Error("This Design fixture requires an owned loopback PostgreSQL test database.");
-  }
-  const design = designWorkbench.operations.createProject.out.parse(await api(page, "/pm-designs", "POST", {
-    name: "测试夹具 · 口味对比卡", template: "ui",
-  })).project;
-  const linked = await api(page, `/projects/${projectId}/resources`, "POST", { projectId, kind: "design", resourceId: design.id });
-  project.operations.linkProjectResource.out.parse(linked);
-  // Seed deterministic artwork through the same scoped repository that appends native Design snapshots.
-  // Browser and HTTP assertions below use the real services. The test does not claim model generation.
-  const requireApi = createRequire(resolve(process.cwd(), "../api/package.json"));
-  const { PgDatabase } = requireApi("./src/infrastructure/db/pg-database.ts");
-  const { PgDesignProjectRepository } = requireApi("./src/infrastructure/design-workbench/pg-design-project-repository.ts");
-  const config = JSON.parse(execFileSync(process.execPath, [
-    "--import", "tsx", "--input-type=module", "-e",
-    "import {appConfig} from '../api/src/infrastructure/db/pg-config.ts'; process.stdout.write(JSON.stringify(appConfig()));",
-  ], { cwd: process.cwd(), encoding: "utf8" }));
-  expect(config.database).toBe(process.env.WORKSPACEX_DB);
-  const db = new PgDatabase(config);
-  const repository = new PgDesignProjectRepository(db).forOrg(FULLSTACK_E2E.orgId);
-  const versions = [];
-  try {
-    for (const value of ["首版口味标签", "新版口味标签"]) {
-      const written = await repository.update(design.id, FULLSTACK_E2E.leadUserId, {
-        frames: ["菜单"], prototype: [designPrototype.PrototypeNode.parse({ id: "menu-title", type: "text", props: { content: value } })],
-      }, { source: "user", summary: value });
-      expect(written).toBeTruthy();
-      const receipt = repository.lastRecordedVersion();
-      expect(receipt).toBeTruthy();
-      versions.push(receipt.id as string);
-    }
-  } finally { await db.close(); }
-  const versionPath = `/pm-designs/${design.id}/versions/${versions[0]}`;
-  const { version } = await api<{ version: { id: string; seq: number; summary: string; createdAt: string; source: "user"; prototype: unknown[] } }>(page, versionPath);
-  expect(version).toMatchObject({ id: versions[0], seq: 1, summary: "首版口味标签", prototype: [expect.objectContaining({ props: expect.objectContaining({ content: "首版口味标签" }) })] });
-  // Legacy aggregate isolation input only. No selected ideas, confirmed text,
-  // modern prototype entity or handoff is fabricated by this deterministic seed.
-  const question = confirmAidtVerificationQuestion(updateAidtPrototypeReference({
-    fields: { verificationQuestion: "能否区分两种奶感？", beforeTestBelief: "并排看更清楚。" }, ideas: [], selectedIdeaId: "",
-  }, { designId: design.id, designName: design.name, versionId: version.id, seq: version.seq, summary: version.summary, createdAt: version.createdAt, source: version.source, frameCount: 1, generatedFrameCount: 1 }));
-  const stage5 = stageOperations.save.out.parse(await api(page, `/projects/${projectId}/aidt/stages/5`, "PUT", {
-    projectId, stageId: 5, operationId: randomUUID(), expectedRevision: 0,
-    content: { schemaVersion: 1, draft: question }, sourceStageRevisions: [],
-  })).stage;
-  return { designId: design.id, versionId: version.id, revision: stage5.revision };
-}
 
 async function seedSurvey(page: Page, projectId: string) {
   const created = await api<{ id: string; version: number }>(page, "/surveys", "POST", {

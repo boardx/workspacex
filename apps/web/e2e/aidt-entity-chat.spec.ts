@@ -15,6 +15,7 @@ import { readAidtPrototypeEntityDraft, readAidtPrototypeInputSelection } from ".
 import { AidtResearchMaterial, aidtResearchContentPath, researchMaterialKey } from "../features/aidt/lib/aidt-research-material-reference";
 import type { AidtUiStageDraft } from "../features/aidt/lib/aidt-ui-drafts";
 import { seedAidtConfirmedResearch } from "./aidt-confirmed-prerequisites";
+import { confirmBrowserGuideFields } from "./aidt-guide-fixture";
 import { FULLSTACK_E2E } from "./fullstack-smoke-fixture";
 import { bearerOf, sendViaWorkbench } from "./chat-v2-send";
 
@@ -598,6 +599,12 @@ test("AIDT Step 4 resumes Crazy 8s, records SCAMPER and confirms one illustrated
   await expect(selection.getByRole("button", { name: "确认完成本阶段" })).toHaveCount(0);
   await expect(selection.getByRole("link", { name: "使用已确认轮进入原型制作" })).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath("scamper-variant-selected.png") });
+  const description = "在饮品窗口放置一张甜度和咖啡因对照卡。学生可先试饮，再用对照卡挑选饮品。";
+  const validationGoal = "观察学生能否依据对照卡独立选出偏好的饮品。";
+  await confirmBrowserGuideFields(page, [
+    ["速写点子", "口味对比卡"], ["改造起点", "口味对比卡"], ["SCAMPER 维度", "C"],
+    ["改造点子", chosenTitle], ["入选方案", chosenTitle], ["使用过程", description], ["验证目标", validationGoal],
+  ]);
   await page.goto(dashboard);
   await expect(page.getByTestId("aidt-stage-save-4")).toHaveAttribute("data-completed", "false");
   await expect(page.getByTestId("aidt-step-5")).toHaveAttribute("aria-disabled", "true");
@@ -609,7 +616,7 @@ test("AIDT Step 4 resumes Crazy 8s, records SCAMPER and confirms one illustrated
   await review.getByRole("link", { name: `完善描述单：${chosenTitle}`, exact: true }).click();
   await expect.poll(() => urlId("entity")).toBe(chosenId);
   const idea = page.getByRole("region", { name: "点子确认", exact: true });
-  const description = "在饮品窗口放置一张甜度和咖啡因对照卡。学生可先试饮，再用对照卡挑选饮品。";
+  await confirmBrowserGuideFields(page, [["使用过程", description], ["验证目标", validationGoal]]);
   await idea.getByRole("textbox", { name: "点子描述草稿", exact: true }).fill(description);
   await idea.getByText("添加描述单配图", { exact: true }).click();
   const file = resolve("e2e/fixtures/aidt-v2/I1-分区牌.png");
@@ -662,19 +669,32 @@ test("AIDT Step 4 resumes Crazy 8s, records SCAMPER and confirms one illustrated
   // linked to the same already verified synthetic Step 2 evidence.
   const newHmwId = randomUUID();
   const newHmwText = "我们如何帮助赶课的学生在等餐时找到适合自己的饮品？";
-  const revisedContent = structuredClone(definition.content);
+  const nextHmw = { id: newHmwId, text: newHmwText, rationale: "围绕同一访谈线索，具体到等餐期间的选择。",
+    personaIds: [personaId], cardIds: [evidenceId], confirmed: false, archived: false };
+  const definitionPath = `/__fullstack_api/projects/${projectId}/aidt/stages/3`;
+  const pending = structuredClone(definition.content);
+  pending.draft.fields[`definitionHmw:${newHmwId}`] = JSON.stringify(nextHmw);
+  delete pending.draft.fields.roundCompletion;
+  const prepared = await page.request.put(definitionPath, { headers, data: {
+    operationId: randomUUID(), expectedRevision: definition.revision, sourceStageRevisions: definition.sourceStageRevisions, content: pending,
+  } });
+  expect(prepared.ok(), await prepared.text()).toBe(true);
+  await page.goto(`${dashboard}?step=3&entity=${newHmwId}`);
+  await confirmBrowserGuideFields(page, [
+    ["目标用户", "午间赶课的学生"], ["具体场景", "学生排队等餐时顺便选饮品"],
+    ["核心阻碍", "排队期间看不清口味差异"], ["期望结果", "轮到点单前找到适合自己的口味"], ["HMW 原稿", newHmwText],
+  ]);
+  const guideHead = SharedStage.parse((await (await page.request.get(definitionPath, { headers })).json()).stage);
+  const revisedContent = structuredClone(guideHead.content);
   const revisedDraft = revisedContent.draft;
-  revisedDraft.fields[`definitionHmw:${newHmwId}`] = JSON.stringify({
-    id: newHmwId, text: newHmwText, rationale: "围绕同一访谈线索，具体到等餐期间的选择。",
-    personaIds: [personaId], cardIds: [evidenceId], confirmed: true, archived: false,
-  });
+  revisedDraft.fields[`definitionHmw:${newHmwId}`] = JSON.stringify({ ...nextHmw, confirmed: true });
   revisedDraft.fields.definitionHmwId = newHmwId;
   revisedDraft.fields.hmw = newHmwText;
   const references = definition.sourceStageRevisions;
   const digest = await aidtRoundDigest(aidtRoundPayload(projectId, 3, revisedDraft, references));
   revisedDraft.fields.roundCompletion = aidtRoundConfirmation(projectId, 3, digest);
-  const revisedResponse = await page.request.put(`/__fullstack_api/projects/${projectId}/aidt/stages/3`, { headers, data: {
-    operationId: randomUUID(), expectedRevision: definition.revision, sourceStageRevisions: references, content: revisedContent,
+  const revisedResponse = await page.request.put(definitionPath, { headers, data: {
+    operationId: randomUUID(), expectedRevision: guideHead.revision, sourceStageRevisions: references, content: revisedContent,
   } });
   expect(revisedResponse.ok(), await revisedResponse.text()).toBe(true);
   const revisedDefinition = SharedStage.parse((await revisedResponse.json()).stage);
@@ -683,7 +703,7 @@ test("AIDT Step 4 resumes Crazy 8s, records SCAMPER and confirms one illustrated
   await page.goto(dashboard);
   await expect(stepFour).toHaveAttribute("href", /\?step=4$/);
   await expect(page.getByTestId("aidt-stage-save-4")).toHaveAttribute("data-completed", "false");
-  await expect(stepFive.getByText("待前序步骤确认", { exact: true })).toBeVisible();
+  await expect(stepFive.getByText("待第 04 步确认后解锁", { exact: true })).toBeVisible();
   await page.goto(`${dashboard}?step=5`);
   await expect(page.getByTestId("aidt-stage-access")).toContainText(/请先确认第 4 步/);
 
@@ -739,7 +759,7 @@ test("AIDT Step 4 resumes Crazy 8s, records SCAMPER and confirms one illustrated
   expect(readAidtBrainstorm(archivedStage.content.draft.fields, entityId)?.archived).toBe(true);
   expect(readAidtConfirmedBrainstormRounds(archivedStage.content.draft, projectId, { sessionId: entityId, includeArchived: true })[0]).toEqual(originalRound);
   await page.goto(dashboard);
-  await expect(stepFive.getByText("待前序步骤确认", { exact: true })).toBeVisible();
+  await expect(stepFive.getByText("待第 04 步确认后解锁", { exact: true })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("new-hmw-locks-prototype.png") });
 });
 

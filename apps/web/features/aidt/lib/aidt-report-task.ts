@@ -1,4 +1,9 @@
 import { aidtHref } from "./project-aidt";
+import type { AidtSharedStage } from "./live-aidt-stages";
+
+export function savedGroupReport(stage?: AidtSharedStage) {
+  return stage?.content.reports?.["group-report"] ?? stage?.content.summaryReport;
+}
 
 export { AIDT_SUMMARY_STABLE_NAME as AIDT_REPORT_SKILL } from "@repo/contracts/aidt-run-context";
 export const AIDT_REPORT_GUIDANCE = [

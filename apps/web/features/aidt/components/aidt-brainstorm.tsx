@@ -3,6 +3,8 @@
 import { Pencil, Trash2 } from "lucide-react";
 
 import * as React from "react";
+import { readAidtGuideMaterials } from "@repo/contracts/aidt-workshop/guide";
+import { AidtIdeaConceptSheet } from "./aidt-idea-concept-sheet";
 import Link from "next/link";
 import { AIDT_BRAINSTORM_CANDIDATE_LIMIT, AIDT_BRAINSTORM_METHODS, AIDT_BRAINSTORM_METHOD_GUIDES, AIDT_BRAINSTORM_PREFIX, AIDT_GUIDED_BRAINSTORM_METHOD, AIDT_GUIDED_BRAINSTORM_MIN_CANDIDATES, aidtBrainstormTitle, readAidtBrainstorm, readAidtBrainstorms, type AidtBrainstorm } from "@repo/contracts/aidt-brainstorm";
 import { AidtConfirmAction } from "./aidt-confirm-action";
@@ -183,7 +185,7 @@ function sessionIdeas(session: AidtBrainstorm, draft: AidtUiStageDraft) {
   return session.candidates.flatMap(id => draft.ideas.filter(idea => idea.id === id && active.has(id)));
 }
 
-export function AidtBrainstormOutput({ projectId, session, draft }: { projectId: string; session: AidtBrainstorm; draft: AidtUiStageDraft }) {
+export function AidtBrainstormOutput({ projectId, session, draft, savedStage }: { projectId: string; session: AidtBrainstorm; draft: AidtUiStageDraft; savedStage?: import("../lib/live-aidt-stages").AidtSharedStage }) {
   const formal = readAidtConfirmedBrainstormRounds(draft, projectId, { sessionId: session.id, includeArchived: true })[0];
   if (session.guided && !formal) return <p className="text-13 text-muted-foreground">确认入选点子的图文描述单后，会在这里显示。</p>;
   const ideas = formal?.ideas ?? sessionIdeas(session, draft);
@@ -197,10 +199,11 @@ export function AidtBrainstormOutput({ projectId, session, draft }: { projectId:
       href={`/aidt/${encodeURIComponent(projectId)}?${new URLSearchParams({ step: "3", entity: source.id, entityRevision: String(source.revision) })}`}>第 3 步 V{source.revision}</Link></p>
     {ideas.length ? <ol className="list-decimal space-y-2 pl-5 text-13">{ideas.map(idea => {
       const reference = session.guided && formal && parseAidtResearchMaterial(formal.draft.fields[researchMaterialKey("idea", idea.id)]);
-      return <li key={idea.id}>
+      return <li key={idea.id} className={session.guided && formal ? "list-none" : undefined}>
+        {session.guided && formal ? <AidtIdeaConceptSheet idea={idea} hmw={source.text} revision={savedStage?.revision} materials={readAidtGuideMaterials(savedStage, 4, session.id)} image={reference && <AidtResearchMaterialPreview projectId={projectId} reference={reference} alt="点子配图" />} /> : <>
         <span className="font-medium">{idea.title}</span>{selected.includes(idea.id) && <span className="ml-2 text-primary">入选</span>}
         <p className="text-muted-foreground">{idea.description}</p>
-        {reference && <AidtResearchMaterialPreview projectId={projectId} reference={reference} alt="点子配图" />}
+        </>}
         {reference && editableIds.has(idea.id) && !session.archived && <Link className="text-primary underline" href={`/aidt/${encodeURIComponent(projectId)}?${new URLSearchParams({ step: "4", entity: idea.id, tool: "outcome" })}`}>打开当前可编辑描述单</Link>}
       </li>;
     })}</ol> : <p className="text-13 text-muted-foreground">在对话中贡献第一个想法。</p>}
