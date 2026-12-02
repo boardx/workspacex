@@ -23,7 +23,7 @@ export async function withSessionStorageLock<T>(
 
 /** Serialize organization changes through the server response and local commit. This is
  * separate from the storage lock so a slow request cannot block login or logout. */
-export function withOrganizationSelection<T>(operation: () => Promise<T>): Promise<T> {
+export async function withOrganizationSelection<T>(operation: () => Promise<T>): Promise<T> {
   const name = "wsx.organization-selection";
   if (navigator.locks?.request) return navigator.locks.request(name, operation);
   if (typeof indexedDB === "undefined") return Promise.reject(new Error("organization_selection_lock_unavailable"));
