@@ -183,3 +183,5 @@ MCP 接线、模型路由、context-pack、provenance；不含对话 UI 本身�
 - 2026-11-09：官方角色启用先校验 `FileWorkflowDefinitionStore` 的实体 Markdown 注册，生产镜像只复制 Skill 包仍会让全部26条工作流返回 `UNRESOLVED_WORKFLOW_REF`。API 镜像必须携带 canonical `requirements/work-stack-v2/workflows`；构建 admission 与 Kernel 共用目录解析器并逐个确认角色实际引用可注册、可读。源码/DB全链路通过不等于镜像包含运行资产（issue #6436）。
 
 - 2026-11-09：普通对话的新任务未显式选择组织自定义核心模型时，必须在受理时读取 canonical `resolveDeepAgentModel()`，不能回退到不可变 Agent 版本里的旧模型 pin，也不能把空组织模型池当作系统默认模型不可用。显式自定义仍校验绑定并冻结快照；幂等重放先返回历史 run。真实空池 PostgreSQL、配置切换与 HTTP 受理证据见 docs/testing/system-default-model-6466/README.md（issue #6466）。
+
+- 2026-12-02：报告 PDF 已发布仍可能因后续 write_todos.todos 被模型编码成 JSON 字符串而连续校验失败并耗尽调用次数；在模型响应持久化前只将该已知参数的 JSON 数组规范化，保留官方 tool 身份、schema 与 authority/HITL 参数一致性。不能把失败 run 的附件存在当作导出成功；同步/异步原生发布后收尾回归和线上失败证据见 docs/evidence/research-pdf-7271/README.md（issue #7271）。
