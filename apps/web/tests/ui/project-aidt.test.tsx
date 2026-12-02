@@ -1,8 +1,9 @@
 import * as React from "react";
 import { webcrypto } from "node:crypto";
+import { ApiError } from "@/lib/api-client";
 import { aidtRoundConfirmation, aidtRoundDigest, aidtRoundPayload } from "@/features/aidt/lib/aidt-round-completion";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ProjectAidt } from "@/features/aidt/components/project-aidt";
 import { AidtDashboard } from "@/features/aidt/components/project-aidt-dashboard";
 import { readAidtInterviews } from "@/features/aidt/lib/aidt-interviews";
@@ -110,7 +111,11 @@ describe("native AIDT project workspace", () => {
       expect(screen.queryByTestId("aidt-new-entity-card")).toBeNull();
     } finally { read.mockRestore(); save.mockRestore(); vi.unstubAllEnvs(); }
   });
-  it.each([22, 19])("creates an interview for problem V%i when the existing directory references V15", async topicRevision => {
+  it.each([
+    { topicRevision: 22, race: false, pinned: true },
+    { topicRevision: 22, race: true, pinned: false },
+    { topicRevision: 19, race: true, pinned: true },
+  ])("creates an interview for V$topicRevision on an old directory (race=$race, pinned=$pinned)", async ({ topicRevision, race, pinned }) => {
     vi.stubEnv("NEXT_PUBLIC_ENABLE_AIDT", "true");
     vi.stubGlobal("crypto", webcrypto);
     const stages = await import("@/features/aidt/lib/live-aidt-stages");
@@ -122,11 +127,11 @@ describe("native AIDT project workspace", () => {
       const draft = { fields, ideas: [], selectedIdeaId: "" };
       const digest = await aidtRoundDigest(aidtRoundPayload("p1", 1, draft, []));
       return { ...metadata, stageId: 1, revision, sourceStageRevisions: [], content: { schemaVersion: 1, draft: { ...draft, fields: {
-        ["problemEntity:" + problemId]: JSON.stringify({ id: problemId, archived: false }),
+        problemHandoffEntity: problemId, ["problemEntity:" + problemId]: JSON.stringify({ id: problemId, archived: false }),
         ["problemDraft:" + problemId]: JSON.stringify({ ...fields, roundCompletion: aidtRoundConfirmation("p1", 1, digest) }),
       } } } };
     }
-    const head = await problem(22);
+    let head = await problem(22);
     const historical = await problem(19);
     const oldRecord = JSON.stringify({ version: 1, id: oldId, code: "U01", displayName: "小林", topicRevision: 15, topic: "旧版问题",
       goal: "", original: "", adopted: "", guideConfirmed: false, consent: null });
@@ -138,22 +143,35 @@ describe("native AIDT project workspace", () => {
       ...directory, revision: 7, sourceStageRevisions: input.sourceStageRevisions, content: input.content,
     }, replayed: false }));
     try {
-      mocks.search = `step=2&problemEntity=${problemId}&problemRevision=${topicRevision}`;
+      mocks.search = pinned ? `step=2&problemEntity=${problemId}&problemRevision=${topicRevision}` : "step=2";
       render(<ProjectAidt projectId="p1" sub="aidt-2" canWrite />);
       const create = await screen.findByTestId("aidt-new-entity-card");
       await waitFor(() => expect(create).toBeEnabled());
       fireEvent.click(create);
       expect(screen.getByText(`第 1 步 V${topicRevision} · 第 ${topicRevision} 版研究问题`)).toBeVisible();
       fireEvent.change(screen.getByLabelText("受访者姓名或化名"), { target: { value: "小谢" } });
+      fireEvent.change(screen.getByTestId("interview-tag-input"), { target: { value: "调研" } });
+      const acceptedTopic = race && !pinned ? 23 : topicRevision;
+      if (race) {
+        head = await problem(23);
+        save.mockRejectedValueOnce(new ApiError(409, "AIDT_STAGE_SOURCE_STALE", {}));
+        fireEvent.click(screen.getByRole("button", { name: "创建访谈" }));
+        const editor = within(screen.getByRole("dialog"));
+        expect(await editor.findByRole("alert")).toHaveTextContent("第 1 步已更新到 V23");
+        expect(await editor.findByText(`第 1 步 V${acceptedTopic} · 第 ${acceptedTopic} 版研究问题`)).toBeVisible();
+        expect(editor.getByLabelText("受访者姓名或化名")).toHaveValue("小谢");
+        expect(editor.getByTestId("interview-tag-input")).toHaveValue("调研");
+        expect(save).toHaveBeenCalledTimes(1);
+      }
       fireEvent.click(screen.getByRole("button", { name: "创建访谈" }));
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-      expect(save).toHaveBeenCalledTimes(1);
-      const [request] = save.mock.calls[0]!;
+      expect(save).toHaveBeenCalledTimes(race ? 2 : 1);
+      const [request] = save.mock.calls.at(-1)!;
       expect(request.expectedRevision).toBe(directory.revision);
       expect(request.sourceStageRevisions).toEqual([{ stageId: 1, revision: head.revision }]);
       expect(request.content.draft.fields["interviewRecord:" + oldId]).toBe(oldRecord);
       expect(readAidtInterviews(request.content.draft.fields)).toEqual(expect.arrayContaining([expect.objectContaining({
-        code: "U02", displayName: "小谢", problemEntityId: problemId, topicRevision, topic: `第 ${topicRevision} 版研究问题`,
+        code: "U02", displayName: "小谢", problemEntityId: problemId, tags: ["调研"], topicRevision: acceptedTopic, topic: `第 ${acceptedTopic} 版研究问题`,
       })]));
     } finally { read.mockRestore(); history.mockRestore(); save.mockRestore(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); }
   });

@@ -347,6 +347,7 @@ test("a student can skip a problem question and review inferred gaps before conf
   await expect(transcript.locator("dd").filter({ hasText: "待验证假设" })).toHaveCount(3);
   await expect(transcript.locator("dd", { hasText: "我们的猜测" })).toBeVisible();
   await expect(page.getByTestId("aidt-stage-output")).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath("step-1-assumptions-before-confirmation.png") });
   await confirm.click();
   const output = page.getByTestId("aidt-stage-output");
   await expect(output.getByRole("heading", { name: "问题方向卡" })).toBeVisible();
@@ -354,4 +355,5 @@ test("a student can skip a problem question and review inferred gaps before conf
   await expect(output).toContainText("北京退休人员");
   await expect(output).toContainText("待验证假设");
   await expect(page.getByTestId("aidt-stage-next")).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("step-1-confirmed-assumptions-after-reload.png") });
 });

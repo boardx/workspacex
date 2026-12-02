@@ -91,6 +91,7 @@ export function useAidtSharedStages({ enabled, scope, lifecycleKey, stageId, dra
   const latest = React.useRef({ key, writeKey, drafts, canWrite, onHydrate, reportText, onHydrateReport }); latest.current = { key, writeKey, drafts, canWrite, onHydrate, reportText, onHydrateReport };
   const available = Boolean(enabled && scope);
   const [read, setRead] = React.useState<ReadState | null>(null);
+  const [reviewProblem, setReviewProblem] = React.useState<{ key: string; stage: AidtSharedStage } | null>(null);
   const [write, setWrite] = React.useState<WriteState | null>(null);
   const [reportWrite, setReportWrite] = React.useState<WriteState | null>(null);
   const [guideReadback, setGuideReadback] = React.useState<string | null>(null);
@@ -106,6 +107,10 @@ export function useAidtSharedStages({ enabled, scope, lifecycleKey, stageId, dra
   const currentWrite: WriteState = write?.key === writeKey ? write : { key: writeKey, phase: "idle" };
   const currentReportWrite: WriteState = reportWrite?.key === reportKey ? reportWrite : { key: reportKey, phase: "idle" };
   const stages = currentRead?.stages ?? {};
+  // Keep the editor mounted while a student reviews a concurrently changed problem.
+  // Publishing it to the workshop snapshot would remount the directory for a prerequisite check.
+  const interviewSource = reviewProblem?.key === writeKey && reviewProblem.stage.revision > (stages[1]?.revision ?? 0)
+    ? reviewProblem.stage : stages[1];
   const server = stageId ? stages[stageId] : undefined;
   const draft = stageId ? drafts[stageId] : undefined;
   const signature = draft ? aidtSharedDraftSignature(draft) : "";
@@ -246,14 +251,15 @@ export function useAidtSharedStages({ enabled, scope, lifecycleKey, stageId, dra
     const revision = change ? server?.revision ?? 0 : expectedRevision;
     const legacyReport = server?.content.summaryReport;
     const content = { schemaVersion: 1 as const, draft: clone(next), ...(legacyReport ? { summaryReport: legacyReport } : {}) };
-    if (typeof sourceOverride === "number" && ((stageId !== 2 && stageId !== 4 && stageId !== 5) || sourceOverride !== previousStage?.revision)) return false;
+    const selectedPrevious = stageId === 2 ? interviewSource : previousStage;
+    if (typeof sourceOverride === "number" && ((stageId !== 2 && stageId !== 4 && stageId !== 5) || sourceOverride !== selectedPrevious?.revision)) return false;
     // A new guided round may use a newer HMW while its predecessor's published output remains frozen.
     const workingHmwRevision = stageId === 4 && typeof sourceOverride === "number" ? sourceOverride : guidedHmwRevision;
     const draftRefs = change ? resolveDraftSources(stageId, next, baselineSources, workingHmwRevision).sourceStageRevisions : sourceStageRevisions;
     const usePreviousHead = (stageId === 2 || stageId === 5) && typeof sourceOverride === "number";
     const refs = clone(sourceOverride === "saved" && stageId === 4 && server ? server.sourceStageRevisions
       : usePreviousHead
-        ? includePreviousStage(draftRefs.filter(source => source.stageId !== stageId - 1), previousStage)
+        ? includePreviousStage(draftRefs.filter(source => source.stageId !== stageId - 1), selectedPrevious)
         : draftRefs);
     const requestSignature = JSON.stringify([scope.projectId, stageId, revision, nextSignature, refs, legacyReport]);
     if (attempt.current?.key !== writeKey || attempt.current.signature !== requestSignature) attempt.current = { key: writeKey, signature: requestSignature, operationId: crypto.randomUUID() };
@@ -263,7 +269,17 @@ export function useAidtSharedStages({ enabled, scope, lifecycleKey, stageId, dra
       const result = await saveAidtStage({ projectId: scope.projectId, stageId, operationId: attempt.current.operationId, expectedRevision: revision, content: StageContent.parse(content), sourceStageRevisions: refs }, scope.sessionToken, controller.signal);
       if (latest.current.writeKey !== writeKey || !latest.current.canWrite || controller.signal.aborted) return false;
       if (result.stage.projectId !== scope.projectId || result.stage.stageId !== stageId) throw new Error("stage scope mismatch");
-      setRead(old => ({ key, phase: "ready", stages: { ...(old?.key === key ? old.stages : {}), [stageId]: result.stage } }));
+      const reviewed = stageId === 2 && usePreviousHead && interviewSource !== stages[1] ? interviewSource : undefined;
+      const priorProblem = stages[1]?.content.draft;
+      const localProblem = latest.current.drafts[1];
+      if (reviewed && priorProblem && localProblem && aidtSharedDraftSignature(priorProblem) === aidtSharedDraftSignature(localProblem)) {
+        latest.current.onHydrate(1, clone(reviewed.content.draft));
+      }
+      setRead(old => {
+        const updated: Record<number, AidtSharedStage> = { ...(old?.key === key ? old.stages : {}), [stageId]: result.stage };
+        if (reviewed) updated[1] = reviewed;
+        return { key, phase: "ready", stages: updated };
+      });
       if (usePreviousHead) setStageSources(result.stage.sourceStageRevisions);
       if (change) {
         const current = latest.current.drafts[stageId]!;
@@ -285,7 +301,19 @@ export function useAidtSharedStages({ enabled, scope, lifecycleKey, stageId, dra
       return true;
     } catch (error) {
       if (latest.current.writeKey !== writeKey || controller.signal.aborted) return false;
-      const workflowError = workshopWriteError(error);
+      let workflowError = workshopWriteError(error);
+      if (stageId === 2 && usePreviousHead && error instanceof ApiError && error.reasonCode === "AIDT_STAGE_SOURCE_STALE") {
+        try {
+          const { stage } = await readAidtStage(scope.projectId, 1, scope.sessionToken, controller.signal);
+          if (latest.current.writeKey !== writeKey || controller.signal.aborted) return false;
+          if (!stage) throw new Error("Missing problem stage");
+          setReviewProblem({ key: writeKey, stage });
+          workflowError = `第 1 步已更新到 V${stage.revision}。请核对上方的来源研究问题后再次创建。`;
+        } catch {
+          if (latest.current.writeKey !== writeKey || controller.signal.aborted) return false;
+          workflowError = "第 1 步的新版本读取失败。请重试创建以重新读取。";
+        }
+      }
       if (workflowError) {
         setWrite({ key: writeKey, phase: "error", error: workflowError, signature });
         return false;
@@ -395,5 +423,5 @@ export function useAidtSharedStages({ enabled, scope, lifecycleKey, stageId, dra
   const report: AidtSharedReportController = { available, loading: available && (!currentRead || currentRead.phase === "loading"), saving: currentReportWrite.phase === "saving", canSave: reportCanSave, serverRevision: serverReport ? reportServer!.revision : null, serverMarkdown: serverReport?.markdown ?? null, savedAt: serverReport ? reportServer!.updatedAt : null, savedBy: serverReport ? reportServer!.updatedBy : null, matchesServer: reportMatchesServer, sourceStageRevisions: clone(serverReport?.sourceStageRevisions ?? []), conflict: currentReportWrite.phase === "conflict", needsBaseReview: reportNeedsBaseReview, error: currentReportWrite.error ?? null, loadError: currentRead?.phase === "error" ? currentRead.error ?? "读取失败" : null, availableSources: availableReportRefs, selectedSources: reportRefs,
     chooseSources: (sources) => { if (latest.current.key === key && latest.current.canWrite) setReportSourceChoice({ key: editKey, sources }); },
     confirmedAtRevision: serverReport?.confirmedAtRevision, canConfirm: reportCanConfirm, confirm: () => writeReport(true), save: () => writeReport(false), reload, restore: restoreReport, reviewBase: reviewReportBase };
-  return { key, writeKey, available, read: currentRead, write: currentWrite, stages, server, sourceStageRevisions, previousStage, questionRevision, lockedSourceStage, expectedRevision, needsBaseReview, canSave, matchesServer, reload, refreshCurrentStage, chooseSource, reviewServerBase, restoreServer, saveCurrent, saveDraft, report };
+  return { key, writeKey, available, read: currentRead, write: currentWrite, stages, server, interviewSource, sourceStageRevisions, previousStage, questionRevision, lockedSourceStage, expectedRevision, needsBaseReview, canSave, matchesServer, reload, refreshCurrentStage, chooseSource, reviewServerBase, restoreServer, saveCurrent, saveDraft, report };
 }
