@@ -241,6 +241,12 @@ export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarde
         fields.reflectionConfirmed = "";
       }
       nextDraft = { ...nextDraft, fields };
+    } else if (clearedReason) {
+      const fields = { ...nextDraft.fields };
+      delete fields.returnReason;
+      fields.reflectionConfirmed = "";
+      delete fields.roundCompletion;
+      nextDraft = { ...nextDraft, fields };
     }
     let reportContent = current?.content;
     if (stageId === 7 && reportContent) {

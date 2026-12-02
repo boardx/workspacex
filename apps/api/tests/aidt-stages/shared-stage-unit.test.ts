@@ -332,6 +332,31 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
     expect(guideSuggestion(nativeCleared, 6, id, "improvement")).toBe("先补一次真人测试");
     expect(JSON.parse(nativeCleared.content.draft.fields["testGroup:" + id]!).confirmedFromMessageId).toBeUndefined();
   });
+  it("withdraws an entityless legacy return reason and invalidates only its confirmation markers", async () => {
+    const { service: native, repo, records } = fixture();
+    for (let id = 1; id <= 5; id++) {
+      const value = input(id);
+      value.sourceStageRevisions = id > 1 ? [{ stageId: id - 1, revision: 1 }] : [];
+      value.content.draft.fields.roundCompletion = aidtRoundConfirmation(actor.projectId, id,
+        await aidtRoundDigest(aidtRoundPayload(actor.projectId, id, value.content.draft, value.sourceStageRevisions)), id === 4 || id === 5);
+      await native.saveWorkshopStage(actor, value);
+    }
+    records.push({ stage: { projectId: actor.projectId, stageId: 6, revision: 1, sourceStageRevisions: [], updatedBy: actor.userId, updatedAt: new Date().toISOString(),
+      content: StageContent.parse({ schemaVersion: 1, draft: { fields: { returnStep: "5", returnReason: "先改清楚提示文案", reflectionConfirmed: "true",
+        roundCompletion: "prior-round", reflection: "保留的改进项", nextAction: "保留的行动计划" }, ideas: [], selectedIdeaId: "" } }) },
+      requestKey: "legacy-seed", actor: actor.userId, operationId: randomUUID() });
+    const service = new AidtStagesService(repo, () => true, async () => ({ intent: "correct", answers: [{ fieldId: "returnReason", value: "" }], reply: "撤回旧理由。" }));
+    const result = await service.guide(actor, 6, undefined, { action: "message", value: "不要沿用旧理由", expectedRevision: 0, operationId: randomUUID() });
+    expect(result.confirmed.returnReason).toBeUndefined();
+    const after = (await native.get(actor, 6)).stage!;
+    expect(after.revision).toBe(2);
+    expect(after.content.draft.fields.returnReason).toBeUndefined();
+    expect(after.content.draft.fields.reflectionConfirmed).toBe("");
+    expect(after.content.draft.fields.roundCompletion).toBeUndefined();
+    expect(after.content.draft.fields).toMatchObject({ returnStep: "5", reflection: "保留的改进项", nextAction: "保留的行动计划" });
+    expect(guideSuggestion(after, 6, undefined, "returnReason")).toBeUndefined();
+    expect((await new AidtStagesService(repo, () => true).guide(actor, 6)).confirmed.returnReason).toBeUndefined();
+  });
   it("allows explicitly unknown prototype beliefs and limits without inventing evidence", async () => {
     const answers = [ { fieldId: "beforeTestBelief", value: "不确定" }, { fieldId: "verificationBasis", value: "尚无证据" },
       { fieldId: "verificationLimits", value: "静态图只能了解理解，不能证实实际行为" }, { fieldId: "task", value: "找到取餐口" } ];
