@@ -25,6 +25,15 @@ describe("platform model testbench live API interaction",()=>{
  it("disabled adapter candidates explain their reason and cannot start",async()=>{
   mocks.candidates.mockResolvedValue([model("image-generation",false)]);render(<PlatformModelTestbench/>);await chooseOrg();expect(await screen.findByRole("button",{name:/Configured model/})).toBeDisabled();expect(screen.getByText("不可测试：此能力尚未适配")).toBeInTheDocument();expect(mocks.start).not.toHaveBeenCalled();
  });
+ it("explains the organization model prerequisites when the candidate response is empty", async () => {
+  mocks.candidates.mockResolvedValue([]);
+  render(<PlatformModelTestbench />);
+  await chooseOrg();
+
+  expect(await screen.findByText("此组织没有已启用且已配置凭据的单模型。运行测试还需要可信适配器、价格、预算和安全上限。")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "发起一次真实测试" })).not.toBeInTheDocument();
+  expect(mocks.start).not.toHaveBeenCalled();
+ });
  it("an ambiguous start failure keeps its UUID and recovers by GET without redispatch",async()=>{
   await prepare();fillText();mocks.start.mockRejectedValue(new Error("network"));fireEvent.click(screen.getByRole("button",{name:"发起一次真实测试"}));await screen.findByRole("alert");const input=mocks.start.mock.calls[0]![0];mocks.get.mockResolvedValue(record(input,"unknown","held"));fireEvent.click(screen.getByRole("button",{name:"查询原测试状态"}));
   expect(await screen.findByText("供应商结果未确认")).toBeInTheDocument();expect(mocks.get).toHaveBeenCalledWith(input.testId,input.orgId,expect.any(AbortSignal));expect(mocks.start).toHaveBeenCalledTimes(1);expect(screen.getByRole("button",{name:"准备新测试"})).toBeDisabled();
