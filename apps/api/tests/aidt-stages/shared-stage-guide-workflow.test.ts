@@ -64,9 +64,9 @@ describe("configured workshop graphs", () => {
     expect(explicitInterviewTurn(context)).toMatchObject({ answers: [{ fieldId: field.id, value }] });
     expect(explicitInterviewTurn({ ...context, message: "加几个扩展问题" })).toBeUndefined();
   });
-  it("resizes the displayed legacy outline without losing follow-ups or copying the chat commentary", () => {
+  it.each(["扩展问题", "### **扩展问题**", "【扩展问题】"])("recovers displayed follow-ups under %s without copying chat commentary", heading => {
     const field = AIDT_GUIDE_FIELDS[2].find(item => item.id === "interviewQuestions")!;
-    const prior = "主要问题\n1、您当时做了什么？\n2、结果如何？\n扩展问题\n3、哪些指标最重要？\n4、有什么限制？\n5、下一步有什么计划？";
+    const prior = `主要问题\n1、您当时做了什么？\n2、结果如何？\n${heading}\n3、哪些指标最重要？\n4、有什么限制？\n5、下一步有什么计划？`;
     const context = { stageId: 2 as const, fields: [field], currentField: null, proposal: null, waitingFor: null,
       confirmed: { goal: "了解充电规划", interviewQuestions: "1、您当时做了什么？\n2、结果如何？" },
       exchanges: [{ student: "再加几个问题", assistant: prior + "\n确认吗？" }],

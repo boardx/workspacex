@@ -1,4 +1,4 @@
-export function interviewQuestionColumns(adopted: string) {
+export function interviewQuestionColumns(adopted: string, source: "outline" | "reply" = "outline") {
   const primary: string[] = [];
   const followups: string[] = [];
   let current = primary;
@@ -7,6 +7,7 @@ export function interviewQuestionColumns(adopted: string) {
     if (!line) continue;
     const heading = line.replace(/^#{1,6}\s+/u, "").replace(/^(?:\*\*|__)(.*)(?:\*\*|__)$/u, "$1");
     const match = /^(?:【|\[)?(主要问题|扩展问题|次要问题|可选追问|追问)(?:】|\])?(?:[：:]\s*(.*))?$/u.exec(heading);
+    if (source === "reply" && !match && (line === raw.trim() || !/[？?]$/u.test(line))) continue;
     if (match) current = match[1] === "主要问题" ? primary : followups;
     const question = (match ? match[2] ?? "" : line).replace(/^\d+[.、)）]\s*/u, "");
     if (question) current.push(question);

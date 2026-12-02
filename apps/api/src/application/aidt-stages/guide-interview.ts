@@ -77,10 +77,8 @@ export function explicitInterviewTurn(context: GuideDialogueContext): GuideDialo
     ];
     // Older replies sometimes displayed grouped questions without saving them as a proposal.
     const lastReply = context.exchanges?.at(-1)?.assistant ?? "";
-    const displayed = lastReply.split(/\r?\n/u).filter(line =>
-      /^(?:主要问题|扩展问题)[：:]?$/u.test(line.trim()) || /^\s*\d+[.、)）]\s*.+[？?]$/u.test(line));
-    const previous = !context.proposal && displayed.some(line => /^扩展问题/u.test(line.trim()))
-      ? interviewQuestionColumns(displayed.join("\n")) : [];
+    const displayed = interviewQuestionColumns(lastReply, "reply");
+    const previous = !context.proposal && displayed[1]?.items.length ? displayed : [];
     const groups = interviewQuestionColumns(outline).map(({ label, items }, index) => {
       const questions = [...new Set([...items, ...previous[index]?.items ?? [], ...additions[index]!])].slice(0, count);
       return [label, ...questions.map((q, i) => `${i + 1}、${q}`)].join("\n");
