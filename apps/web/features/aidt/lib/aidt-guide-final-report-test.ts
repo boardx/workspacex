@@ -5,6 +5,7 @@ import { readAidtTestGroups, updateAidtTestGroup, isAidtTestGroupConfirmed } fro
 import { readAidtTestGroupRound, writeAidtTestGroupRound } from "./aidt-test-group-round";
 import { createAidtQuestionSnapshot } from "./aidt-verification-loop";
 import { hasAidtReportChapters } from "@repo/contracts/aidt-workshop/report-chapters";
+import { currentReportSourceRefs, reportInStage, reportMatchesSources } from "./aidt-report-versions";
 import { confirmedGuideReport } from "./aidt-confirmed-guide-report";
 import { readAidtStageRevision, saveAidtStage, type AidtSharedStage } from "./live-aidt-stages";
 
@@ -54,29 +55,16 @@ export async function saveGuideTestOrReport(stage: AidtSharedStage, stages: Read
       content: { schemaVersion: 1, draft: StageDraft.parse(draft) } }, sessionToken, signal);
     return;
   }
-  const refs = [];
-  for (let id = 1; id <= 6; id++) {
-    const source = id === 6 ? stage : stages[id];
-    if (!source || source.projectId !== stage.projectId) throw new Error(`请先核对第 ${id} 步的成果。`);
-    refs.push({ stageId: id, revision: source.revision });
-  }
-  const existing = stage.content.reports?.[entityId] ?? (entityId === "group-report" ? stage.content.summaryReport : undefined);
-  const sixRef = existing?.sourceStageRevisions.find(ref => ref.stageId === 6);
-  const priorSource = sixRef && sixRef.revision !== stage.revision
-    ? await readAidtStageRevision(stage.projectId, 6, sixRef.revision, sessionToken, signal) : null;
-  const sameTestResult = sixRef?.revision === stage.revision || (priorSource
-    && JSON.stringify(priorSource.content.draft) === JSON.stringify(stage.content.draft)
-    && JSON.stringify(priorSource.sourceStageRevisions) === JSON.stringify(stage.sourceStageRevisions)
-    && JSON.stringify(priorSource.content.guideEvidence) === JSON.stringify(stage.content.guideEvidence)
-    && JSON.stringify(priorSource.content.guideMaterials) === JSON.stringify(stage.content.guideMaterials));
-  const sameSources = !!existing && existing.sourceStageRevisions.length === refs.length
-    && refs.every(r => existing.sourceStageRevisions.some(p => p.stageId === r.stageId && (p.revision === r.revision || r.stageId === 6 && sameTestResult)));
+  const refs = currentReportSourceRefs(stage, stages);
+  if (!refs) throw new Error("请先核对六步成果。");
+  const existing = reportInStage(stage, entityId);
+  const sameSources = await reportMatchesSources(existing, stage, entityId, refs, sessionToken, signal);
   signal?.throwIfAborted();
-  if (sameSources && existing.confirmedAtRevision && hasAidtReportChapters(existing.markdown)) return;
+  if (sameSources && existing?.confirmedAtRevision && hasAidtReportChapters(existing.markdown)) return;
   const markdown = await confirmedGuideReport({ ...stages, 6: stage }, stored,
     (id, revision) => readAidtStageRevision(stage.projectId, id, revision, sessionToken, signal));
   signal?.throwIfAborted();
-  const matches = sameSources && existing.markdown === markdown;
+  const matches = sameSources && existing?.markdown === markdown;
   const target = { ...base, reportEntityId: entityId };
   let report = matches ? existing : { markdown, sourceStageRevisions: refs };
   let version = stage.revision;

@@ -1,5 +1,6 @@
 import { readAidtSituationDiagram, setAidtSituationDiagram } from "@repo/contracts/aidt-workshop/aidt-situation-diagram";
-import { reportInStage } from "./aidt-report-versions";
+import { currentReportSourceRefs, reportInStage, reportMatchesSources } from "./aidt-report-versions";
+import { hasAidtReportChapters } from "@repo/contracts/aidt-workshop/report-chapters";
 import { aidtProblemEntityHasConfirmation } from "@repo/contracts/aidt-workshop/completion";
 import { aidtRoundConfirmation, aidtRoundDigest, aidtRoundMissingOutput, aidtRoundPayload } from "./aidt-round-completion";
 import { readAidtProblemDirections } from "./aidt-problem-directions";
@@ -34,7 +35,7 @@ async function hasConfirmedDefinition(stage: AidtSharedStage, id: string, interv
   return [...personas, ...hmws, ...surprises].find(item => item.id === id)?.cardIds.every(source => cards.some(card => card.id === source)) ?? false;
 }
 
-export async function hasAidtGuideArtifact(stage: AidtSharedStage, step: number, id: string, interviews?: AidtSharedStage, token?: string, signal?: AbortSignal) {
+export async function hasAidtGuideArtifact(stage: AidtSharedStage, step: number, id: string, interviews?: AidtSharedStage, token?: string, signal?: AbortSignal, stages?: Readonly<Record<number, AidtSharedStage>>) {
   const draft = stage.content.draft;
   switch (step) {
     case 1: return listAidtProblems(draft).some(row => row.id === id && !row.archived) && aidtProblemEntityHasConfirmation(stage, id);
@@ -47,7 +48,12 @@ export async function hasAidtGuideArtifact(stage: AidtSharedStage, step: number,
     case 4: return isAidtIdeaChatConfirmed(draft, id) || readAidtConfirmedBrainstormRounds(draft, stage.projectId, { sessionId: id }).length > 0;
     case 5: return listAidtConfirmedPrototypeEntities(draft).some(item => item.id === id);
     case 6: return readAidtTestGroups(draft.fields).some(item => item.id === id && !item.archived && isAidtTestGroupConfirmed(item));
-    case 7: return Boolean(reportInStage(stage, id)?.confirmedAtRevision);
+    case 7: {
+      const report = reportInStage(stage, id);
+      if (!stages || !report?.confirmedAtRevision || !hasAidtReportChapters(report.markdown)) return false;
+      const refs = currentReportSourceRefs(stage, stages);
+      return !!refs && reportMatchesSources(report, stage, id, refs, token, signal);
+    }
     default: return false;
   }
 }
