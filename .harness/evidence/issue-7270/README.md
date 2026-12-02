@@ -12,7 +12,7 @@
 
 同目录日志是实际执行输出：PG 测试使用各自隔离数据库，结束后释放；Python 原生 guard 包括同步和异步实际图调用。`native-ui.log` 为 5 文件 122 项组件回归；`guide-pg.log` 为 13 项真实 PG 回归。另两项原生 Agent PG 用例与一项真实接收/租约/授权工具回调覆盖独立运行边界。
 
-生产构建浏览器使用真正的 Next/API/PG、native session 与授权工具回调；模型协议 provider 为受控回环，不能作为供应商语义测试证据。加强后的两轮浏览器与发布结果在后续本目录记录及 [issue #7270](https://github.com/boardx/workspacex/issues/7270) 追加。
+生产构建浏览器使用真正的 Next/API/PG、native session 与授权工具回调；模型协议 provider 为受控回环，不能作为供应商语义测试证据。加强后的两轮浏览器均 7/7、零跳过/失败/重试，分别 8m39s、8m58s；独立数据库和 native socket，详见 browser-results-summary.json。两轮均覆盖实际普通 Agent 发送/切回、第一步补齐后正式 CAS/确认与下一步解锁。exact SHA `6494901bb3d43c11daa3c9e43946bd651edaae15` 独立审查无发布阻塞；其后仅文档/证据变化。发布及供应商模型验收结果在 [issue #7270](https://github.com/boardx/workspacex/issues/7270) 追加。
 
 第一次试跑因测试误用不存在的 Agent testid 失败，改为真实可访问按钮后七步通过。审查中修复了普通 Agent 被步骤 selector 锁住、排队运行错误依赖当前发布版本、恢复后父级材料版本过期、直接结束被重复询问方式，以及应用层直接 SQL 读取的问题。
 

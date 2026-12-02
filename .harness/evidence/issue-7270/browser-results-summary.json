@@ -1,0 +1,174 @@
+{
+  "modelBoundary": "controlled protocol model; real native session/API/PG/tool callback; no supplier semantic claim",
+  "runtimeCodeSha": "6494901bb3d43c11daa3c9e43946bd651edaae15",
+  "rounds": [
+    {
+      "round": 1,
+      "stats": {
+        "startTime": "2026-12-02T15:47:11.150Z",
+        "duration": 517970.05000000005,
+        "expected": 7,
+        "skipped": 0,
+        "unexpected": 0,
+        "flaky": 0
+      },
+      "errors": [],
+      "tests": [
+        {
+          "title": "stage 1 keeps native chat, partial round and student confirmation after reload",
+          "status": "expected",
+          "results": [
+            {
+              "status": "passed",
+              "durationMs": 39171
+            }
+          ]
+        },
+        {
+          "title": "stage 2 keeps native chat, partial round and student confirmation after reload",
+          "status": "expected",
+          "results": [
+            {
+              "status": "passed",
+              "durationMs": 11574
+            }
+          ]
+        },
+        {
+          "title": "stage 3 keeps native chat, partial round and student confirmation after reload",
+          "status": "expected",
+          "results": [
+            {
+              "status": "passed",
+              "durationMs": 13168
+            }
+          ]
+        },
+        {
+          "title": "stage 4 keeps native chat, partial round and student confirmation after reload",
+          "status": "expected",
+          "results": [
+            {
+              "status": "passed",
+              "durationMs": 9425
+            }
+          ]
+        },
+        {
+          "title": "stage 5 keeps native chat, partial round and student confirmation after reload",
+          "status": "expected",
+          "results": [
+            {
+              "status": "passed",
+              "durationMs": 11646
+            }
+          ]
+        },
+        {
+          "title": "stage 6 keeps native chat, partial round and student confirmation after reload",
+          "status": "expected",
+          "results": [
+            {
+              "status": "passed",
+              "durationMs": 10698
+            }
+          ]
+        },
+        {
+          "title": "stage 7 keeps native chat, partial round and student confirmation after reload",
+          "status": "expected",
+          "results": [
+            {
+              "status": "passed",
+              "durationMs": 12464
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "stats": {
+        "startTime": "2026-12-02T15:55:56.912Z",
+        "duration": 537480.127,
+        "expected": 7,
+        "skipped": 0,
+        "unexpected": 0,
+        "flaky": 0
+      },
+      "errors": [],
+      "tests": [
+        {
+          "title": "stage 1 keeps native chat, partial round and student confirmation after reload",
+          "status": "expected",
+          "results": [
+            {
+              "status": "passed",
+              "durationMs": 29906
+            }
+          ]
+        },
+        {
+          "title": "stage 2 keeps native chat, partial round and student confirmation after reload",
+          "status": "expected",
+          "results": [
+            {
+              "status": "passed",
+              "durationMs": 10036
+            }
+          ]
+        },
+        {
+          "title": "stage 3 keeps native chat, partial round and student confirmation after reload",
+          "status": "expected",
+          "results": [
+            {
+              "status": "passed",
+              "durationMs": 12075
+            }
+          ]
+        },
+        {
+          "title": "stage 4 keeps native chat, partial round and student confirmation after reload",
+          "status": "expected",
+          "results": [
+            {
+              "status": "passed",
+              "durationMs": 9278
+            }
+          ]
+        },
+        {
+          "title": "stage 5 keeps native chat, partial round and student confirmation after reload",
+          "status": "expected",
+          "results": [
+            {
+              "status": "passed",
+              "durationMs": 10910
+            }
+          ]
+        },
+        {
+          "title": "stage 6 keeps native chat, partial round and student confirmation after reload",
+          "status": "expected",
+          "results": [
+            {
+              "status": "passed",
+              "durationMs": 10543
+            }
+          ]
+        },
+        {
+          "title": "stage 7 keeps native chat, partial round and student confirmation after reload",
+          "status": "expected",
+          "results": [
+            {
+              "status": "passed",
+              "durationMs": 13124
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
