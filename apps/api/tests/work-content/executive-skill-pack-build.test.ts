@@ -70,15 +70,21 @@ describe("高管线 Skill 包构建（work-executive starter-pack）", () => {
     expect(checkCommittedPack(specFor())).toEqual([]);
   });
 
-  it("1.0.1 只升级 S195，其他 Skill 的历史内容和版本保持一致", () => {
-    const previousPath = resolve(__dirname, "../../../../skills/starter-packs/work-executive/1.0.0.json");
-    const previous: ReturnType<typeof buildWorkExecutivePack> = JSON.parse(readFileSync(previousPath, "utf8"));
+  it("1.0.2 只升级 S199，并保留 1.0.1 中的 S195 修复", () => {
+    const loadPack = (version: string): ReturnType<typeof buildWorkExecutivePack> =>
+      JSON.parse(readFileSync(resolve(__dirname, `../../../../skills/starter-packs/work-executive/${version}.json`), "utf8"));
+    const beforeS195 = loadPack("1.0.0");
+    const afterS195 = loadPack("1.0.1");
     const current = buildWorkExecutivePack();
-    expect(current.packVersion).toBe("1.0.1");
-    expect(current.skills.find((skill) => skill.name === "S195")?.semanticVersion).toBe("1.0.1");
-    expect(previous.skills.find((skill) => skill.name === "S195")?.semanticVersion).toBe("1.0.0");
-    expect(current.skills.filter((skill) => skill.name !== "S195"))
-      .toEqual(previous.skills.filter((skill) => skill.name !== "S195"));
+    expect(beforeS195.skills.find((skill) => skill.name === "S195")?.semanticVersion).toBe("1.0.0");
+    expect(afterS195.skills.find((skill) => skill.name === "S195")?.semanticVersion).toBe("1.0.1");
+    expect(afterS195.skills.filter((skill) => skill.name !== "S195"))
+      .toEqual(beforeS195.skills.filter((skill) => skill.name !== "S195"));
+    expect(current.packVersion).toBe("1.0.2");
+    expect(current.skills.find((skill) => skill.name === "S199")?.semanticVersion).toBe("1.0.1");
+    expect(afterS195.skills.find((skill) => skill.name === "S199")?.semanticVersion).toBe("1.0.0");
+    expect(current.skills.filter((skill) => skill.name !== "S199"))
+      .toEqual(afterS195.skills.filter((skill) => skill.name !== "S199"));
   });
 
   it("导入侧校验：manifest 合法、依赖分类全部已登记、provenance 完整（WS02 E6/E8）", () => {
