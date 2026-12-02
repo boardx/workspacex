@@ -188,6 +188,31 @@ describe("explicit platform capability target", () => {
   });
 });
 
+it("requires scoped confirmation before disabling and allows retry after failure", async () => {
+  setup();
+  mocks.state.mockRejectedValueOnce(new Error("Request failed")).mockResolvedValueOnce(undefined);
+  render(<PlatformAiCatalog kind="agent" />);
+  fireEvent.click(await screen.findByTestId(`platform-agent-row-org-b:agent:${row.id}`));
+  fireEvent.click(screen.getByRole("button", { name: "停用" }));
+  const confirm = () => within(screen.getByTestId("ai-catalog-disable-confirmation"));
+  expect(confirm().getByText(row.name)).toBeTruthy();
+  expect(confirm().getByText("Other organization")).toBeTruthy();
+  fireEvent.click(confirm().getByRole("button", { name: "取消" }));
+  expect(mocks.state).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole("button", { name: "停用" }));
+  fireEvent.click(confirm().getByRole("button", { name: "确认停用" }));
+  expect(await confirm().findByRole("alert")).toBeTruthy();
+  mocks.list.mockResolvedValue({ entries: [{ ...row, enabled: false, published: true }], nextCursor: null });
+  fireEvent.click(confirm().getByRole("button", { name: "确认停用" }));
+  await waitFor(() => expect(screen.queryByTestId("ai-catalog-disable-confirmation")).toBeNull());
+  expect(mocks.state).toHaveBeenCalledTimes(2);
+  expect(mocks.state).toHaveBeenLastCalledWith(expect.objectContaining({ orgId: "org-b", id: row.id }), "disable");
+  fireEvent.click(await screen.findByTestId(`platform-agent-row-org-b:agent:${row.id}`));
+  expect(await screen.findByText("已停用")).toBeTruthy();
+  expect(screen.getByText("已发布")).toBeTruthy();
+});
+
 it("shows legacy Skill contracts as explicitly read-only definitions", async () => {
   setup();
   const legacy = {

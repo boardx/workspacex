@@ -87,6 +87,7 @@ function PlatformCatalogScope({
   } | null>(null);
   const [selected, setSelected] = React.useState<string | null>(null);
   const [editing, setEditing] = React.useState<AiCatalogDetail | null>(null);
+  const [disableEntry, setDisableEntry] = React.useState<AiCatalogEntry | null>(null);
   const [creating, setCreating] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [refresh, setRefresh] = React.useState(0);
@@ -264,6 +265,7 @@ function PlatformCatalogScope({
     try {
       await setPlatformAiCatalogState(row, action);
       if (request === generation.current) {
+        if (action === "disable") setDisableEntry(null);
         setNotice({ scope: `${target}:${kind}`, saved: false });
         setRefresh((n) => n + 1);
       }
@@ -292,6 +294,7 @@ function PlatformCatalogScope({
               setSelected(null);
               setEditing(null);
               setCreating(false);
+              setDisableEntry(null);
               setTarget(e.target.value);
               setTargetLabel(
                 e.target.selectedOptions[0]?.text ?? e.target.value,
@@ -381,7 +384,7 @@ function PlatformCatalogScope({
         }
         notices={
           <>
-            {error ? <p role="alert">{error}</p> : null}
+            {error && !disableEntry ? <p role="alert">{error}</p> : null}
             {notice?.scope === `${target}:${kind}` ? (
               <p role="status">
                 {t(
@@ -409,16 +412,16 @@ function PlatformCatalogScope({
         renderDetail={(row) => (
           <div className="space-y-4">
             <p>{kind === "skill" ? skillCatalogDescription(row.workSkillId, row.description) : row.description}</p>
-            <p>
-              {t(
-                row.hasDraft && row.published
-                  ? "aiCatalog.pendingVersion"
-                  : row.published
-                    ? "aiCatalog.published"
-                    : "aiCatalog.draft",
-              )}
-            </p>
             <dl className="text-12 text-muted-foreground">
+              <dt>{t("aiCatalog.publicationStatus")}</dt>
+              <dd>
+                {t(row.published ? "aiCatalog.published" : "aiCatalog.draft")}
+                {row.published && row.hasDraft ? (
+                  <span className="ml-2">{t("aiCatalog.pendingVersion")}</span>
+                ) : null}
+              </dd>
+              <dt>{t("aiCatalog.availabilityStatus")}</dt>
+              <dd>{t(row.enabled ? "aiCatalog.stateEnabled" : "aiCatalog.stateDisabled")}</dd>
               <dt>{t("aiCatalog.id")}</dt>
               <dd>{row.id}</dd>
               <dt>{t("aiCatalog.version")}</dt>
@@ -446,13 +449,18 @@ function PlatformCatalogScope({
                   >
                     {t("aiCatalog.publish")}
                   </Button>
-                  <Button
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() => void changeState(row, "disable")}
-                  >
-                    {t("aiCatalog.disable")}
-                  </Button>
+                  {row.enabled ? (
+                    <Button
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => {
+                        setError(null);
+                        setDisableEntry(row);
+                      }}
+                    >
+                      {t("aiCatalog.disable")}
+                    </Button>
+                  ) : null}
                 </>
               ) : (
                 <p>{t("aiCatalog.legacy")}</p>
@@ -465,6 +473,45 @@ function PlatformCatalogScope({
         <Button variant="outline" disabled={busy} onClick={() => void more()}>
           {t("aiCatalog.more")}
         </Button>
+      ) : null}
+      {disableEntry ? (
+        <AdminModal
+          title={t("aiCatalog.confirmDisableTitle")}
+          subtitle={t("aiCatalog.confirmDisableDescription")}
+          testid="ai-catalog-disable-confirmation"
+          onClose={() => {
+            if (!busy) {
+              setDisableEntry(null);
+              setError(null);
+            }
+          }}
+          footer={
+            <>
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() => {
+                  setDisableEntry(null);
+                  setError(null);
+                }}
+              >
+                {t("aiCatalog.cancel")}
+              </Button>
+              <Button disabled={busy} onClick={() => void changeState(disableEntry, "disable")}>
+                {t("aiCatalog.confirmDisable")}
+              </Button>
+            </>
+          }
+        >
+          <p className="font-medium">
+            {kind === "skill" ? skillCatalogTitle(disableEntry.name, disableEntry.workSkillId) : disableEntry.name}
+          </p>
+          <p>{organizationName(disableEntry.orgId)}</p>
+          {disableEntry.versionId ? (
+            <p>{t("aiCatalog.version")}: {disableEntry.versionId}</p>
+          ) : null}
+          {error ? <p role="alert" className="mt-3 text-destructive">{error}</p> : null}
+        </AdminModal>
       ) : null}
       {creating || editing ? (
         <AdminModal
