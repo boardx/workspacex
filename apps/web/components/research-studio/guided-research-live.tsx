@@ -528,6 +528,11 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
   const reportVisible = viewedNode === "research" || viewedNode === "report";
   const executingNode = loadingNode ?? (pending ? pendingNode : null) ?? state.currentNode;
   const waiting = Boolean(loadingNode || (!pending && state.busy && !expired)) && !recovery && !topicSaveCompletion.current && viewedNode === executingNode && !chaptersOpen;
+  const publishedReport = reportVisible && Boolean(state.report) && !state.busy && !state.errorCode && !state.reportDraft;
+  if (publishedReport && !waiting && node === "research") {
+    setNode("report");
+    setDraft(readResearchMemory(sessionId, cacheScope)?.drafts?.report ?? draftOf(state, "report"));
+  }
   const readingReport = reportVisible && !waiting && node === "report" && Boolean(displayReport || state.reportDraft);
   const resumeReport = Boolean(state.errorCode || expired || state.reportDraft || state.controlStatus === "paused");
   const streamPreview = researchReportPreview(state.reportStream?.text ?? "");
@@ -592,7 +597,7 @@ return <GuidedResearchSixStepShell researchName={guidedResearchHeading(state, re
     {expired && !recovery && !error && !state.errorCode && <p role="alert" className="text-12 text-destructive">{t("research.live.interrupted")}</p>}
         {reportVisible && !processing && !readingReport && <GuidedResearchEvidenceWarning state={state} />}
         {waiting && viewedNode === "research" && state.currentNode === "research" && <p role="status" data-testid="research-step-loading" aria-live="polite" className="flex items-center gap-2 text-muted-foreground"><Loader2 className="size-4 animate-spin" aria-hidden />{t("research.loading.research.title")}</p>}
-        {reportVisible && <GuidedResearchExecutionTimeline state={state} interrupted={expired} />}
+        {reportVisible && !(publishedReport && !waiting) && <GuidedResearchExecutionTimeline state={state} interrupted={expired} />}
         {reportVisible && !displayReport && <GuidedResearchQualityDraft state={state} actions={reportCommandActions} moreActions={reportAssistantMenuAction} onRegenerate={() => void run("generate_report", { node: "report" })} />}
         {reportVisible && !state.report && !state.reportDraft && (state.reportStream || (!state.report && state.reportCheckpoint)) && <GuidedResearchReportPreview state={state} interrupted={expired || state.controlStatus === "paused"} moreActions={showReportRecoveryActions ? undefined : reportAssistantMenuAction} onRegenerate={() => void run("generate_report", { node: "report" })} />}
 

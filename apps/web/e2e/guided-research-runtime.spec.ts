@@ -200,7 +200,7 @@ test("research persists the confirmed-question pipeline through the real UI, API
   await expect(page.getByRole("button", { name: "生成 PPT", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "导出 PDF", exact: true })).toHaveCount(0);
   await expect(page.getByRole("menuitem", { name: "导出 PDF", exact: true })).toHaveCount(0);
-  await expect(page.getByTestId("research-execution-timeline")).toContainText("执行完成");
+  await expect(page.getByTestId("research-execution-timeline")).toHaveCount(0);
   await expect(page.getByTestId("research-report-document")).toBeVisible();
   expect(runtime.completed).toBe(true);
   expect(runtime.executionGoal).toBe("report");
