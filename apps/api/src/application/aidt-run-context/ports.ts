@@ -17,6 +17,7 @@ export interface AidtRunContextSnapshotStore {
   eventsIn(session: TenantSession, orgId: OrgId, runId: string): Promise<readonly AidtContextApplicationEvent[]>;
 }
 export interface AidtRunContextExecutionPort {
+  prepareNativeGuide?(orgId:OrgId,runId:string):Promise<{state:import("@repo/contracts/aidt-workshop/guide").AidtGuideState;fields:import("@repo/contracts/aidt-workshop/guide").AidtGuideField[]}|undefined>;
   projectCompleted?(orgId: OrgId, runId: string): Promise<void>;
   reconcileEntity?(actor: AidtContextActor, stageId: number, entityId: string): Promise<boolean>;
   resolve(orgId: OrgId, actor: Omit<AidtContextActor, "orgId">, guarded: Guarded<AidtStoredContextSnapshot>): Promise<AidtStoredContextSnapshot>;

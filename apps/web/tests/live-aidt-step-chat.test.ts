@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveAidtStepChat, createAidtStepChatWithLatest } from "@/features/aidt/lib/live-aidt-step-chat";
 import { AIDT_STEPS } from "@/lib/project-aidt";
-const mocks = vi.hoisted(() => ({ catalog: vi.fn(), list: vi.fn(), get: vi.fn(), create: vi.fn(), mounts: vi.fn(), mount: vi.fn() }));
+const mocks = vi.hoisted(() => ({ catalog: vi.fn(), binding: vi.fn(), list: vi.fn(), get: vi.fn(), create: vi.fn(), mounts: vi.fn(), mount: vi.fn() }));
 vi.mock("@/lib/live-chat", () => ({ listThreads: mocks.list, getThread: mocks.get, createThread: mocks.create }));
 vi.mock("@/features/aidt/lib/aidt-module-config", () => ({ isAidtModuleEnabled: () => true }));
-vi.mock("@/lib/api-client", () => ({ apiRequest: async (...args: readonly unknown[]) => ({ items: await mocks.catalog(...args) }) }));
+vi.mock("@/lib/api-client", () => ({ apiRequest: async (...args: readonly unknown[]) => String(args[0]).endsWith("/thread") ? mocks.binding(...args) : { items: await mocks.catalog(...args) } }));
 vi.mock("@/lib/live-skill-mount", () => ({ listThreadMounts: mocks.mounts, mountSkills: mocks.mount }));
 const input = () => ({ orgId: "o", userId: "u", projectId: "p", step: AIDT_STEPS[0], thread: null, sessionToken: "token" });
 const detail = (projectId = "p", capabilities = ["composer.send"]) => ({ thread: { projectId, createdBy: "u", archived: false, visibilityScope: "plenary" }, messages: [], capabilities });
@@ -18,6 +18,15 @@ beforeEach(() => {
   mocks.mounts.mockResolvedValue({ temporary: [], version: "server-version" });
 });
 describe("durable AIDT step conversation and actual Skill mounting", () => {
+  it("resolves the real step agent after the first successful card skill mount", async () => {
+    mocks.binding.mockResolvedValueOnce({ threadId: "bound" }).mockResolvedValueOnce({ threadId: "bound", defaultAgentId: "org-agent" });
+    mocks.mount.mockImplementation(async () => { mocks.mounts.mockResolvedValue({ temporary: [active()], version: "next" }); });
+    const resolved = await resolveAidtStepChat({ ...input(), entityId: "p1" });
+    expect(resolved).toMatchObject({ threadId: "bound", defaultAgentId: "org-agent", versionId: "v1" });
+    expect(mocks.binding).toHaveBeenCalledTimes(2);
+    expect(mocks.mount).toHaveBeenCalledTimes(1);
+  });
+
   it("uses an independent mounted SUM thread without changing ordinary sixth-stage chats", async () => {
     mocks.catalog.mockResolvedValue([...AIDT_STEPS.map((s, i) => ({ skillId: `s${i + 1}`, name: s.title, platformStableName: s.skill, status: "已启用", currentVersionId: "v1" })), { skillId: "sum", name: "项目总结", platformStableName: "dt-summarize-project", status: "已启用", currentVersionId: "sum-v2" }]);
     mocks.mount.mockImplementation(async () => { mocks.mounts.mockResolvedValue({ temporary: [{ skillId: "sum", versionId: "sum-v2", removedAt: null }], version: "saved" }); });

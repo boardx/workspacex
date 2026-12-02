@@ -25,6 +25,7 @@ from .native_artifact_publish import artifact_publish_tool
 from .standard_web_tools import standard_web_tools
 from .standard_remember import remember_tool
 from .standard_context_tools import standard_context_tools
+from .standard_aidt_tools import standard_aidt_tools
 from .standard_canvas_tools import standard_canvas_tools
 from .standard_document_tools import document_parse_tool
 from .standard_image_tools import image_generate_tool
@@ -170,11 +171,13 @@ async def native_graph_context(config):
         interactions=build_tools(model, interactions_only=True)
         # These tools describe a human decision; even an older binding cannot skip its form.
         interrupt_on={**resolved['interruptOn'], **{tool.name:True for tool in interactions}}
-        tools=[tool for tool in native_candidate_tools(model, interactions, resolved.get('mcpSnapshot')) if tool.name in interrupt_on]
+        candidates=native_candidate_tools(model, interactions, resolved.get('mcpSnapshot'))
+        if 'wx_aidt_transition' in interrupt_on: candidates=[*candidates,*standard_aidt_tools()]
+        tools=[tool for tool in candidates if tool.name in interrupt_on]
         system_prompt='\n\n'.join(prompt for prompt in (NATIVE_EXECUTION_GUIDANCE, _output_prompt(tools), input_prompt) if prompt)
         graph=await asyncio.to_thread(create_native_graph,model,sandbox=adapter,pinned_skills=pins,
             binding_guard=binding_guard, system_prompt=system_prompt, inputs=resolved.get('inputs', []),
-            tools=tools,
+            tools=tools, aidt_required="wx_aidt_transition" in interrupt_on,
             tool_snapshot=frozenset(interrupt_on),interrupt_on=interrupt_on,tool_authority=HttpNativeToolAuthority(),checkpointer=checkpointer)
         from .native_task_observation import NativeTaskToolObserver
         yield graph.with_config({'callbacks':[*callbacks, NativeTaskToolObserver()]})

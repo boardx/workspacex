@@ -9,21 +9,44 @@ import { aidtRoundDigest, aidtRoundPayload, aidtRoundConfirmation } from "@repo/
 import { confirmAidtVerificationQuestion } from "../features/aidt/lib/aidt-verification-loop";
 import { updateAidtPrototypeReference } from "../features/aidt/lib/aidt-prototype-reference";
 import { FULLSTACK_E2E } from "./fullstack-smoke-fixture";
-import { bearerOf } from "./chat-v2-send";
+import { AidtGuideState } from "@repo/contracts/aidt-workshop/guide";
+import { bearerOf, sendViaWorkbench, type PersistedMessage } from "./chat-v2-send";
 
 const requireApi = createRequire(resolve(__dirname, "../../api/package.json"));
 
-/** Submit through the visible conversation and wait for the server to accept the turn. */
+/** The scoped guide ledger and assistant turn are independent durable projections. */
+export function guideBrowserScope(page: Page) {
+  const url = new URL(page.url());
+  const projectId = url.pathname.split("/").at(-1)!;
+  const summary = url.searchParams.has("summary") || url.searchParams.has("summaryThread");
+  const stageId = summary ? 7 : Number(url.searchParams.get("step"));
+  const entityId = url.searchParams.get("entity") || (summary ? "group-report" : "");
+  const threadId = url.searchParams.get(summary ? "summaryThread" : "thread");
+  const guidePath = "/projects/" + projectId + "/aidt/stages/" + stageId + "/guide" + (entityId ? "?" + new URLSearchParams({entityId}) : "");
+  return { projectId, stageId, entityId, threadId, guidePath };
+}
+export async function sendAidtChatMessage(page: Page, message: string) {
+  await expect.poll(() => guideBrowserScope(page).threadId).toMatch(/^thr_aidt_/);
+  const { threadId } = guideBrowserScope(page);
+  const history = async () => (await aidtFixtureApi<{messages:PersistedMessage[]}>(page, "/chat/threads/" + threadId + "/messages?limit=100")).messages;
+  const known = new Set((await history()).map(item => item.id));
+  await sendViaWorkbench(page, message);
+  let assistant: PersistedMessage | undefined;
+  await expect.poll(async () => {
+    const fresh = (await history()).filter(item => !known.has(item.id));
+    assistant = fresh.find(item => item.authorKind === "agent" && !!item.agentRunId);
+    return fresh.some(item => item.authorKind === "human" && item.text === message) && !!assistant;
+  }, { timeout:60_000, message:"The native thread must persist the human and assistant turns." }).toBe(true);
+  return assistant!;
+}
+
 export async function sendGuideMessage(page: Page, message: string) {
-  const composer = page.getByTestId("copilotkit-v2-input");
-  await expect(composer).toBeVisible();
-  await composer.fill(message);
-  const [response] = await Promise.all([
-    page.waitForResponse(r => r.request().method() === "POST" && /\/guide(?:\?|$)/u.test(r.url())),
-    composer.press("Enter"),
-  ]);
-  expect(response.ok(), `guide turn returned ${response.status()}: ${await response.text()}`).toBe(true);
-  await expect(page.getByTestId("aidt-guide-transcript")).toContainText(message);
+  const { guidePath } = guideBrowserScope(page);
+  const read = async () => AidtGuideState.parse(await aidtFixtureApi(page, guidePath));
+  const before = await read();
+  const assistant = await sendAidtChatMessage(page, message);
+  await expect.poll(async () => (await read()).revision, { timeout:15_000, message:"The native tool must advance the shared guide." }).toBeGreaterThan(before.revision);
+  return {state:await read(), assistant};
 }
 
 export async function confirmBrowserGuideFields(page: Page, answers: readonly (readonly [string, string])[]) {
@@ -148,4 +171,27 @@ export async function seedLegacyDesignVersion(page: Page, projectId: string) {
   const sourceStageRevisions = [{ stageId: 4, revision: previous!.revision }];
   const stage5 = await seedLegacyStage(page, projectId, 5, StageDraft.parse(question), sourceStageRevisions);
   return { designId: design.id, versionId: version.id, revision: stage5.revision, stage: stage5 };
+}
+
+/** Match the assistant's public message to the immutable native run and the same guide transaction. */
+export async function assertNativeGuideReceipt(page: Page, runId: string, defaultAgentId: string) {
+  const scope = guideBrowserScope(page);
+  const {Client} = requireApi("pg");
+  const db = new Client(await isolatedDatabaseConfig("appConfig"));
+  await db.connect();
+  try {
+    await db.query("BEGIN READ ONLY");
+    await db.query("SELECT set_config('app.current_org',$1,true)", [FULLSTACK_E2E.orgId]);
+    const {rows} = await db.query(`SELECT r.agent_id, r.runtime_profile, m.body, g.record->'nativeTurn'->>'chatMessageId'=r.input_message_id AS same_message,
+      EXISTS (SELECT 1 FROM agent_run_steps s WHERE s.org_id=r.org_id AND s.run_id=r.id AND s.tool_name='wx_aidt_transition') AS called_tool
+      FROM agent_runs r JOIN chat_messages m ON m.org_id=r.org_id AND m.thread_id=r.thread_id AND m.id=r.input_message_id
+      JOIN aidt_guide_revisions g ON g.org_id=r.org_id AND g.project_id=$3 AND g.stage_id=$4 AND g.entity_id=$5
+      AND g.record->'nativeTurn'->>'runId'=r.id
+      WHERE r.org_id=$1 AND r.id=$2 AND r.thread_id=$6`,
+    [FULLSTACK_E2E.orgId,runId,scope.projectId,scope.stageId,scope.entityId,scope.threadId]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({agent_id:defaultAgentId, runtime_profile:"native-v1",same_message:true,called_tool:true});
+    await db.query("COMMIT");
+    return rows[0].body as string;
+  } finally { await db.end(); }
 }

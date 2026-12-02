@@ -657,7 +657,7 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
           const previous = reportGuideWrite.current;
           reportGuideWrite.current = { scope: reportScope, before: previous?.scope === reportScope && previous.after === write.before ? previous.before : write.before, after: write.after };
         }
-        if (write || guideStageId !== 5) void shared.refreshCurrentStage({ afterGuideWrite: guideStageId === 5 });
+        void shared.refreshCurrentStage({ afterGuideWrite: Boolean(write) && guideStageId === 5 });
       }} onProgressChanged={refreshGuideProgress} /> : undefined;
   const toolContent = <div className="space-y-4 p-4" data-testid="aidt-tool-panel">
     {tool === "outcome" && !problemStep && !activeEntityId && <AidtSharedStagePanel key={shared.writeKey} stageNumber={step.id} controller={shared} readOnly={!canWrite} />}
@@ -743,7 +743,7 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
               <div className={leftToolActive ? "hidden" : "flex min-h-0 flex-1 flex-col"}>
               {interviewCard && activeEntityId ? canWrite ? <Chat guidedInterview guide={guide} projectId={projectId} step={step} thread={thread} entityId={activeEntityId}
                 sourceEntityId={sourceProblem?.id} sourceRevision={sourceProblem?.revision} entityRevision={currentStage?.revision}
-                taskHref={href("chat")} onResolvedThread={onResolvedThread} /> : guide
+                taskHref={href("chat")} sharedContextReady={shared.read?.phase === "ready"} onResolvedThread={onResolvedThread} /> : guide
             : canWrite ? <div className="min-h-0 flex-1" data-testid="aidt-native-chat">
               <ChatHostConversationContext.Provider value={candidateKind ? {
                 target: null, render: (messages, loading, running) => <AidtDefinitionCandidateChat key={threadResolutionScope + candidateKind}

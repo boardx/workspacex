@@ -119,7 +119,31 @@ function validStoredAnswers(stage: number, answers: Record<string, string>) {
     || (stage === 1 && AIDT_GUIDE_FIELDS[1].some(field => field.id === key)));
 }
 const cmd = z.object({ operationId: z.string().uuid(), expectedRevision: rev, fieldId });
+const roundCmd = cmd.omit({fieldId:true}).extend({expectedArtifactRevision:rev});
+const guideAnswer = z.object({fieldId, value});
+const nativeGuideAnswer = z.union([
+  guideAnswer,
+  z.object({ fieldId: z.literal("returnReason"), value: z.literal("") }),
+]);
+export const AidtGuideRound = z.object({
+  phase: z.enum(["choosing", "review", "closed"]),
+  mode: z.enum(["direct", "infer"]).optional(),
+  missing: z.array(fieldId), blockers: z.array(z.string()), suggestions: z.array(guideAnswer),
+});
+export const AidtNativeGuideTurn = roundCmd.extend({
+  message: value, chatMessageId: z.string().min(1).max(256), runId: z.string().min(1).max(256),
+  interpreted: z.object({
+    intent: z.enum(["clarify","answer","correct"]), answers: z.array(nativeGuideAnswer).max(16), reply: value,
+    roundAction: z.enum(["requestEnd","endDirect","inferMissing","resumeRound"]).optional(),
+    suggestions: z.array(guideAnswer).max(16).optional(),
+  }).strict(),
+}).strict();
+export type AidtNativeGuideTurn = z.infer<typeof AidtNativeGuideTurn>;
 export const AidtGuideCommand = z.discriminatedUnion("action", [
+  roundCmd.extend({action:z.literal("requestEnd")}).strict(),
+  roundCmd.extend({action:z.literal("endDirect")}).strict(),
+  roundCmd.extend({action:z.literal("confirmRound")}).strict(),
+  roundCmd.extend({action:z.literal("resumeRound")}).strict(),
   cmd.extend({ action: z.literal("propose"), value }).strict(),
   cmd.extend({ action: z.literal("confirm") }).strict(),
   cmd.omit({ fieldId: true }).extend({ action: z.literal("message"), value, expectedArtifactRevision: rev.optional() }).strict(),
@@ -130,6 +154,7 @@ export const AidtGuideState = z.object({
   stageId: AidtGuideStage,
   revision: rev,
   phase: z.enum(["collecting", "reviewing", "ready"]),
+  round: AidtGuideRound.optional(),
   currentField: AidtGuideField.nullable(),
   proposal: z.object({ fieldId, value }).nullable(),
   confirmed: z.record(savedAnswer),

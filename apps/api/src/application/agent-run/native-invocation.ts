@@ -109,7 +109,7 @@ export async function bindNativeInvocation(owner: NativeSessionOwner, input: Mod
   // 只剩 stableName/package，算不出风险）。空挂载不算"全 L0"，保持原有 fail-closed。
   const skillRisks: readonly SkillRiskEntry[] = resolveSkillRiskLevels(input.skills ?? []);
   const allSkillsAreL0 = skillRisks.length > 0 && skillRisks.every(entry => entry.riskLevel === "L0");
-  const interruptOn = nativeInterruptOn({ allSkillsAreL0 });
+  const interruptOn = { ...nativeInterruptOn({ allSkillsAreL0 }), ...(input.aidtGuideNative ? { wx_aidt_transition: false } : {}) };
   const binding = await owner.provision(context, pins, interruptOn);
   return { input: { ...input, nativeSession: binding },
     release: () => owner.release(binding.bindingId, context.orgId, context.parentRunId) };

@@ -5,12 +5,12 @@ import {
 } from "./aidt-interviews";
 import type { AidtUiStageDraft } from "./aidt-ui-drafts";
 
-const scopeNames = { notes: "共享文字记录", photos: "共享照片", audio: "共享原始录音", capture: "在此录音", asr: "在线转写" } as const;
-type Scope = keyof typeof scopeNames;
-const scopes = Object.keys(scopeNames) as Scope[];
+export const materialConsentScopes = { notes: "共享文字记录", photos: "共享照片", audio: "共享原始录音", capture: "在此录音", asr: "在线转写" } as const;
+type Scope = keyof typeof materialConsentScopes;
+const scopes = Object.keys(materialConsentScopes) as Scope[];
 
 export function materialConsentLabels(consent: AidtInterview["consent"]) {
-  return scopes.filter(scope => consent?.[scope]).map(scope => scopeNames[scope]);
+  return scopes.filter(scope => consent?.[scope]).map(scope => materialConsentScopes[scope]);
 }
 
 type ConsentEdit = { enabled: boolean; changed: Scope[]; exclusive?: boolean; notesOnly?: boolean };
@@ -19,7 +19,7 @@ const scopeAliases: Record<string, Scope> = {
   共享观察记录: "notes", 共享观察笔记: "notes", 共享现场照片: "photos", 共享访谈照片: "photos", 共享原始音频: "audio", 现场录音: "capture", 使用在线转写服务: "asr",
 };
 function permissionScope(name: string) {
-  return scopes.find(key => scopeNames[key] === name) ?? (Object.hasOwn(scopeAliases, name) ? scopeAliases[name] : undefined);
+  return scopes.find(key => materialConsentScopes[key] === name) ?? (Object.hasOwn(scopeAliases, name) ? scopeAliases[name] : undefined);
 }
 
 /** Only a whole affirmative statement can grant permissions. Personal note-taking and
@@ -41,7 +41,7 @@ export function parseMaterialConsent(text: string): ConsentEdit | null {
   const changed = list.split(/[、，,]|以及|和/u).map(part => permissionScope(part.trim()));
   if (changed.some(key => !key)) {
     if (!match) return null;
-    throw new Error("请按实际情况列出授权项，用顿号分开：" + Object.values(scopeNames).join("、") + "。");
+    throw new Error("请按实际情况列出授权项，用顿号分开：" + Object.values(materialConsentScopes).join("、") + "。");
   }
   return { enabled, changed: changed as Scope[], exclusive: Boolean(natural && natural[1]) };
 }

@@ -217,6 +217,50 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
     await expect(service.guide(actor, 1, undefined, post("过期请求", 0))).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_REVISION_CONFLICT" });
     expect(complete).toHaveBeenCalledTimes(3);
   });
+  it("commits a native turn once, preserves actual facts, and keeps inferred or absent research out of the native artifact", async () => {
+    const { service, repo, records } = fixture();
+    const id = randomUUID(), first = input();
+    first.content.draft.fields = { ["problemEntity:" + id]: JSON.stringify({ id, title:"公交站", archived:false }) };
+    await service.saveWorkshopStage(actor, first);
+    const interpreter = vi.fn();
+    const native = new AidtStagesService(repo, () => true, interpreter);
+    const send = (message:string, expectedRevision:number, expectedArtifactRevision:number, interpreted: import("@repo/contracts/aidt-workshop/guide").AidtNativeGuideTurn["interpreted"]) =>
+      ({message,expectedRevision,expectedArtifactRevision,interpreted,chatMessageId:randomUUID(),runId:randomUUID(),operationId:randomUUID()});
+    const answer = send("晚班学生",0,1,{intent:"answer",answers:[{fieldId:"people",value:"晚班学生"}],reply:"了解。"});
+    const answered = await native.guideNative(actor,1,id,answer);
+    expect(answered.confirmed.people).toBe("晚班学生");
+    expect(answered.exchanges).toBeUndefined();
+    const again = await native.guideNative(actor,1,id,answer);
+    expect(again.revision).toBe(answered.revision);
+    const request = send("结束本轮",answered.revision,answered.artifactRevision,{intent:"clarify",answers:[],reply:"好。"});
+    const choice = await native.guideNative(actor,1,id,request);
+    expect(choice.round?.phase).toBe("choosing");
+    const review = await native.guideNative(actor,1,id,send("请帮我推断缺的信息",choice.revision,choice.artifactRevision,
+      {intent:"clarify",answers:[],reply:"请核对。",roundAction:"inferMissing",suggestions:[{fieldId:"scene",value:"晚班结束后等校车"},
+        {fieldId:"sourceDetails",value:"伪造的访谈"},{fieldId:"people",value:"替代学生的原话"}]}));
+    expect(review.round?.suggestions).toEqual([{fieldId:"scene",value:"晚班结束后等校车"}]);
+    expect(review.confirmed).toEqual({people:"晚班学生"});
+    expect(records).toHaveLength(2);
+    const confirm = {action:"confirmRound" as const,expectedRevision:review.revision,expectedArtifactRevision:review.artifactRevision,operationId:randomUUID()};
+    await expect(native.guide(actor,1,id,{...confirm,expectedArtifactRevision:1})).rejects.toMatchObject({reasonCode:"AIDT_STAGE_REVISION_CONFLICT"});
+    const closed = await native.guide(actor,1,id,confirm);
+    expect(closed.round?.phase).toBe("closed");
+    expect((await service.guide(actor,1,id)).round).toEqual(closed.round);
+    expect((await service.guide(actor,1,id,confirm)).revision).toBe(closed.revision);
+    expect((await native.guideNative(actor,1,id,send("晚班社团学生",closed.revision,closed.artifactRevision,
+      {intent:"correct",answers:[{fieldId:"people",value:"晚班社团学生"}],reply:"好。"}))).round).toBeUndefined();
+    const edited = await service.guide(actor,1,id);
+    const combined = await native.guideNative(actor,1,id,send("更正为晚班司机，我们到这里结束本轮。",edited.revision,edited.artifactRevision,
+      {intent:"correct",answers:[{fieldId:"people",value:"晚班司机"}],reply:"请核对。",roundAction:"requestEnd"}));
+    expect(combined.confirmed.people).toBe("晚班司机");
+    expect(combined.round?.phase).toBe("choosing");
+    expect(combined.revision).toBe(edited.revision + 1);
+    expect(combined.exchanges).toBeUndefined();
+    await expect(native.guideNative(actor,1,id,send("不要结束本轮",combined.revision,combined.artifactRevision,
+      {intent:"clarify",answers:[],reply:"仍在讨论。",roundAction:"endDirect"}))).rejects.toMatchObject({reasonCode:"AIDT_STAGE_INVALID"});
+    expect((await service.guide(actor,1,id)).round).toEqual(combined.round);
+    expect(interpreter).not.toHaveBeenCalled();
+  });
   it.each(["直接确认，不够的信息直接推理", "直接进入下一步，不够的信息直接推理"])(
     "drafts reviewable assumptions for %s after skipping two questions", async instruction => {
       const { service: reader, repo } = fixture();
@@ -518,8 +562,15 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
     after.content.draft.fields[prefix + "returnReason"] = "只在原生产物中的理由";
     after.content.draft.fields[prefix + "reflectionConfirmed"] = "true";
     after.content.draft.fields["testGroup:" + id] = JSON.stringify({ ...group, confirmedFromMessageId: "native-message" });
-    interpret.mockResolvedValueOnce({ intent: "correct", answers: [{ fieldId: "returnReason", value: "" }], reply: "撤回原生理由。" });
-    await service.guide(actor, 6, id, { action: "message", value: "撤回当前理由", expectedRevision: result.revision, operationId: randomUUID() });
+    const context = await service.guideNativeContext(actor, 6, id);
+    expect(context.fields.find(field => field.id === "understandingChangeStatus")?.choices).toEqual({ insufficient: "证据不足，尚不能判断" });
+    expect(context.fields.map(field => field.id)).not.toContain("feedback");
+    expect(context.state.exchanges).toBeUndefined();
+    const cleared = await service.guideNative(actor, 6, id, {message:"撤回当前理由", operationId:randomUUID(),
+      expectedRevision:context.state.revision, expectedArtifactRevision:context.state.artifactRevision, runId:randomUUID(), chatMessageId:randomUUID(),
+      interpreted:{intent:"correct", answers:[{fieldId:"returnReason", value:""}], reply:"撤回原生理由。"}});
+    expect(cleared.exchanges).toBeUndefined();
+    expect(interpret).toHaveBeenCalledTimes(2);
     const nativeCleared = (await native.get(actor, 6)).stage!;
     expect(nativeCleared.revision).toBe(after.revision + 1);
     expect(nativeCleared.content.draft.fields[prefix + "returnReason"]).toBeUndefined();
@@ -1294,6 +1345,11 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
     ({ stage } = await save(stage.revision, confirmAidtBrainstormSelection(stage.content.draft, id, [variant.id])));
     expect((await service.list(actor)).items[4]?.unlocked).toBe(false);
     expect((await cursor()).phase).toBe("reviewing");
+    const { state: nativeGuide, fields } = await service.guideNativeContext(actor, 4, id);
+    expect(nativeGuide.revision).toBe(0);
+    expect(fields.find(field => field.id === "selectedIdea")?.choices).toEqual({ [variant.title]: variant.title });
+    expect(fields.find(field => field.id === "dimension")?.choices).toHaveProperty("C");
+    expect((await current()).revision).toBe(stage.revision);
     const chosen = stage.content.draft;
     const selectedIds = [variant.id];
     expect(confirmAidtBrainstormCompletion(chosen, id, selectedIds, actor.projectId)).toBe(chosen);

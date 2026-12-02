@@ -40,6 +40,8 @@ export interface SystemAgentTemplate {
   readonly instructions: string;
   /** 幂等锁的 key——必须跟 `stableName` 一一对应且互不相同，否则两个模板会互相排队。 */
   readonly lockKey: number;
+  readonly skillVersionIds?: readonly string[];
+  readonly catalogSource?: "official";
   /** 返回这个 agent 应该 pin 的 model_provider/model_id；不同模板可能读不同的 env。 */
   resolveModel(): { readonly provider: string; readonly modelId: string };
 }
@@ -76,9 +78,10 @@ export async function ensureSystemAgent(
       `INSERT INTO agents (${BOOTSTRAP_WRITE_COLUMNS.agentInsertColumns.join(",")}) VALUES ($1,$2,$3,$4,'enabled',$5,$6,$6,NULL,$7,false)`,
       [agentId, input.orgId, template.stableName, template.name, input.actorId, nowIso, template.roleLabel],
     );
+    if (template.catalogSource) await s.query("UPDATE agents SET catalog_source=$3 WHERE org_id=$1 AND id=$2", [input.orgId, agentId, template.catalogSource]);
     await insertAgentVersionFromDraft(s, {
       versionId, orgId: input.orgId, agentId, semanticLabel: "v1", instructionDigest,
-      instructions: template.instructions, skillVersionIds: [], modelProvider: provider, modelId,
+      instructions: template.instructions, skillVersionIds: template.skillVersionIds ?? [], modelProvider: provider, modelId,
       toolPolicy: [], creatorId: input.actorId, at: nowIso,
     });
     await s.query(

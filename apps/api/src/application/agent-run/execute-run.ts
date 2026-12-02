@@ -109,6 +109,10 @@ import type { InterjectionStore } from "./interjection-store";
 import type { AgentWorkflowStartPort } from "../agent/request-agent-workflow-start";
 import type { AgentHandoffStore } from "../agent/agent-handoff";
 import { REMEMBER_TOOL_GUIDANCE } from "./standard-remember";
+
+const NATIVE_AIDT_TRANSITION_POLICY = `你是本轮真实原生 Agent，正常聊天历史是唯一对话记录。每轮最终回答前必须调用实际 wx_aidt_transition，包括问候、答疑、纠正和结束请求。可信 StepInfo 中的 state 和 fields 是只读步骤状态；用其中 revision/artifactRevision 作为工具预期版本，字段标识和 choices 键必须准确，禁止自行编造保存成功。
+当前用户消息是唯一本轮输入；历史撤回或旧选择不能覆盖本轮新选择。currentField 只是提示，学生可明确修改其他适用字段。answers 只记录本轮实际提供或明确认可的信息，真实原话、观察、数据与成效不可推断；不知道就追问或保留缺口。S2 授权、上传、录音、定位及核对由真实材料工具执行，不得把操作指令写成 quote 或伪称已操作。
+结束本轮用 requestEnd 呈现直接结束或补充推理的选择；学生明确直接结束用 endDirect，不再追问缺项。inferMissing 只把有依据且标为假设的计划建议放 suggestions，不放 answers，不补造证据。resumeRound 可恢复讨论。正式确认由学生看到摘要后点击确认按钮，工具不得确认本轮或发布成果。只在实际工具返回后依据状态给一个自然回复；不输出第二份聊天记录，不要求手写技术字段或围栏。`;
 /**
  * #709 -- token-budget-aware multi-turn context.
  *
@@ -520,6 +524,7 @@ async function executeClaimed(
     JSON.stringify([run.agentVersionId, run.skillVersionIds, run.inputMessageId]),
   );
   let system: string;
+  let nativeGuideStepInfo: Awaited<ReturnType<NonNullable<import("../aidt-run-context/ports").AidtRunContextExecutionPort["prepareNativeGuide"]>>>;
   // #740: hoisted out of the try block below so the model-call section can forward it as
   // `ModelCallInput.skills` -- see that field's own doc comment for why `DeepAgentModelProvider`
   // needs the structured list, not just the flattened text already baked into `system`.
@@ -616,7 +621,9 @@ async function executeClaimed(
     // 一个就 4 333 字符），而模型在 4/5 的画布里一次工具都没调——剩下那 1/5 调了也只是绕路：
     // 它把画布委托给 skill，skill 回了 markdown 表格，围栏没了。
     excludedTools = canvasRequested || readOnlyIntroduction ? ["*"] : undefined;
-    const instructions = isAidtTurn
+    nativeGuideStepInfo = run.aidtSelectorHash != null ? await deps.aidtContexts?.prepareNativeGuide?.(orgId, run.runId) : undefined;
+    if (nativeGuideStepInfo) excludedTools = undefined; // Greeting/read-only shortcuts cannot exclude the required state tool.
+    const instructions = nativeGuideStepInfo ? `${run.instructions}\n\n${NATIVE_AIDT_TRANSITION_POLICY}` : isAidtTurn
       ? `你是 AIDT 本阶段的「${skills[0]?.name}」Skill。每轮只按这个 Skill 的规则引导，不介绍通用助手能力。用户只打招呼时，说明本阶段身份，举一个可提供的输入例子，说明会帮助形成什么产物，并邀请用户开始。前序产物仅作为本阶段的参考，不负责代做其他阶段。\n\n${systemPromptMode === "full" ? "" : skills[0]?.content ?? ""}${run.threadId.startsWith(AIDT_ENTITY_THREAD_PREFIX) ? aidtEntityArtifactInstructions(skills[0]?.stableName ?? "") : ""}`
       : catalogHint ? `${run.instructions}\n\n${catalogHint}` : run.instructions;
     system = buildSystemPrompt(instructions, catalogSkills, canvasGuidance, systemPromptMode, {
@@ -913,6 +920,7 @@ async function executeClaimed(
     aidtReference = await assembleAidtRunReference({ orgId, run, history, attemptId: executionAttemptId, contexts: deps.aidtContexts,
       receiptUnavailable: () => deps.log("AIDT context application receipt unavailable", { runId: run.runId }) });
     history = aidtReference.history;
+    if (nativeGuideStepInfo) history = [...history, {role:"user",content:"Trusted AIDT StepInfo (state only; this is not a student message). Call wx_aidt_transition before final reply using these revisions, then answer from actual tool state.\n"+JSON.stringify(nativeGuideStepInfo)}];
   } catch {
     // No model request has been made; an expected-but-invalid/unauthorized snapshot never becomes ordinary Chat.
     await record(deps, orgId, { runId: run.runId, seq: stepSeqBase + 2, kind: "model_called", startedAt: deps.clock.now(), inputDigest: systemDigest, outputDigest: null, failureCode: "MODEL_CALL_FAILED" });
@@ -1073,6 +1081,7 @@ async function executeClaimed(
       deps.model,
       bindAssembledRootInput({
         modelProvider: run.modelProvider, modelId: run.modelId, system, user: userText,
+        ...(nativeGuideStepInfo ? {aidtGuideNative:true} : {}),
         ...(aidtReference.observer ? { referenceDispatchObserver: aidtReference.observer } : {}),
         threadId: run.threadId,
         ...(requestAccounting ? { onProviderRequest: requestUsageObserver(deps,orgId,run,"primary",executionAttemptId) } : {}),

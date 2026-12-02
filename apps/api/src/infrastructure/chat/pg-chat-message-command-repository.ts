@@ -1,3 +1,4 @@
+import type {AidtNativeAgents} from "../../application/agent/aidt-native-agent";
 import {attachmentExtractionPresentation} from "../../application/chat/attachment-extraction-presentation";
 import { agentSkillScopeForStableName } from "../../domain/agent/skill-scope";
 import { sameRunSkillScope } from "../../application/chat/agent-skill-scope";
@@ -63,7 +64,7 @@ async function findAcceptedIn(
 
 export class PgChatMessageCommandRepository implements ChatMessageCommandRepository {
   constructor(private readonly db: DatabasePort,private readonly coreModels?:OrgCoreModelAvailability,
-    private readonly aidtAcceptance?: AidtMessageAcceptancePort) {}
+    private readonly aidtAcceptance?: AidtMessageAcceptancePort,private readonly nativeAidtAgents?:Pick<AidtNativeAgents,"accepts">) {}
 
   private aidtActor(orgId: OrgId, input: { projectId: string | null; threadId: string; actorId: string }): AidtContextActor {
     if (input.projectId === null) throw new AidtContextError("AIDT_CONTEXT_NOT_AVAILABLE");
@@ -128,7 +129,9 @@ export class PgChatMessageCommandRepository implements ChatMessageCommandReposit
       let prepared: Awaited<ReturnType<AidtMessageAcceptancePort["prepareIn"]>> | undefined;
       if (aidt) {
         const actor = this.aidtActor(orgId, input);
-        if (actor.projectId !== aidt.selector.projectId || runSnapshot.skillScope !== "general") {
+        const managedNative = runSnapshot.skillScope === "agent_pins" && runSnapshot.skillVersionIds.length === 1
+          && await this.nativeAidtAgents?.accepts(orgId,runSnapshot.agentId,runSnapshot.agentVersionId) === true;
+        if (actor.projectId !== aidt.selector.projectId || (runSnapshot.skillScope !== "general" && !managedNative)) {
           throw new AidtContextError("AIDT_CONTEXT_NOT_AVAILABLE");
         }
         // The AIDT port takes project -> organization/member -> thread locks using
@@ -138,7 +141,8 @@ export class PgChatMessageCommandRepository implements ChatMessageCommandReposit
           skillVersionIds: runSnapshot.skillVersionIds, skillScope: runSnapshot.skillScope,
         });
         if (prepared.selectorHash !== aidt.hash || prepared.snapshot.focus.skillVersionId !== prepared.focusSkillVersionId
-          || !runSnapshot.skillVersionIds.includes(prepared.focusSkillVersionId)) {
+          || !runSnapshot.skillVersionIds.includes(prepared.focusSkillVersionId)
+          || (managedNative && runSnapshot.skillVersionIds[0] !== prepared.focusSkillVersionId)) {
           throw new AidtContextError("AIDT_CONTEXT_SNAPSHOT_MISMATCH");
         }
         runSnapshot = { ...runSnapshot, skillVersionIds: [prepared.focusSkillVersionId] };

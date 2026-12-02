@@ -144,6 +144,7 @@ def create_native_graph(
     interrupt_on: dict,
     tool_authority: ToolAuthority,
     tools=(),
+    aidt_required=False,
     tool_snapshot: frozenset[str] | None = None,
     system_prompt=None,
     inputs=(),
@@ -185,6 +186,7 @@ def create_native_graph(
     snapshot = NativeToolSnapshot(tool_snapshot, tool_authority) if tool_snapshot is not None else None
     if snapshot is not None:
         tool_authority = snapshot
+    from .aidt_transition_guard import AidtTransitionRequired
     authority_middleware = NativeToolAuthority(tool_authority)
     if not isinstance(interrupt_on, dict):
         raise ValueError("An explicit trusted interrupt policy is required; {} explicitly authorizes sandbox tools")
@@ -225,7 +227,7 @@ def create_native_graph(
                     "description": "Text-only reasoning and drafting. No tools, files, skills or code execution.",
                     "runnable": create_agent(model, tools=[], system_prompt="Provide text-only reasoning or drafting. You have no tools, files, skills, or code execution.")},
                    *([file_delegation_subagent(model, sandbox, delegated_inputs, tool_authority, file_authority)] if delegated_inputs else [])],
-        middleware=[_ReportToolOutcomeFailures(), _BoundSkillsMiddleware(backend, binding, activity, pinned_skills), activity, *middleware, *([snapshot] if snapshot is not None else []), NativeSandboxDispatch(sandbox.id, binding_guard=binding_guard), authority_middleware, NativeTaskObservation(), NativeHumanInTheLoop(interrupt_on=interrupt_on)],
+        middleware=[*([AidtTransitionRequired()] if aidt_required else []), _ReportToolOutcomeFailures(), _BoundSkillsMiddleware(backend, binding, activity, pinned_skills), activity, *middleware, *([snapshot] if snapshot is not None else []), NativeSandboxDispatch(sandbox.id, binding_guard=binding_guard), authority_middleware, NativeTaskObservation(), NativeHumanInTheLoop(interrupt_on=interrupt_on)],
         checkpointer=checkpointer, store=store, interrupt_on={},
     )
 

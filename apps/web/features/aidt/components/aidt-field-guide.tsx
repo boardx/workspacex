@@ -2,14 +2,15 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowUp, Check, Loader2 } from "lucide-react";
+import { ChatHostTextActionContext } from "@/components/chat/chat-host-panel";
+import { AidtMaterialTurnContext, AidtNativeTurnContext, AidtStepAgentContext } from "./aidt-native-turn-context";
 import { AIDT_GUIDE_FIELDS, aidtObservationGuideField, aidtGuideDisplayValue, type AidtGuideCommand, type AidtGuideState } from "@repo/contracts/aidt-workshop/guide";
+import { useOptionalCopilotKitV2AgentSelection } from "@/lib/copilotkit-v2-agent-selection";
+import { ReadonlyChatMessages } from "@/components/chat/shared-chat-messages";
 import { Button } from "@/components/ui/button";
-import { chatComposerAction, chatComposerInput, chatComposerSurface } from "@/components/chat/chat-composer-style";
 import { ApiError } from "@/lib/api-client";
 import { requestAidtGuide, type AidtGuideScope } from "../lib/live-aidt-guide";
 import { AIDT_STEPS } from "../lib/project-aidt";
-import { isAidtArtifactConfirmation } from "../lib/aidt-guide-confirmation";
 
 import { AidtInterviewQuestionList } from "./aidt-interview-guide-export";
 import { useAidtInterviewMaterialChat, type AidtInterviewMaterialChatOptions } from "./use-aidt-interview-material-chat";
@@ -38,219 +39,191 @@ export function AidtFieldGuide(props: Props) {
   return <GuideSession key={JSON.stringify([projectId, stageId, entityId, sessionToken])} {...props} />;
 }
 
+// Historical guide turns are protected by this guide's evidence permissions. Their
+// only UI consumer is this disclosure; never copy them into the native Chat thread.
+function GuideArchive({ exchanges }: { exchanges: NonNullable<AidtGuideState["exchanges"]> }) {
+  const [open, setOpen] = React.useState(false);
+  return <details onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary className="cursor-pointer font-medium">历史步骤引导</summary>
+    {open && <ReadonlyChatMessages messages={exchanges.flatMap(({ student, assistant }) => [
+      { authorKind: "human" as const, text: student, attachments: [] },
+      { authorKind: "agent" as const, text: assistant, attachments: [] },
+    ])} />}
+  </details>;
+}
+
 function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, artifactRevision, artifactConfirmed,
   entityTitle, expectedOutput, interviewMaterials, onGenerate, onArtifactChanged, onProgressChanged,
   verificationConfirmed, onConfirmVerification, workshopHref, testMaterialsConfirmed, onConfirmTestMaterials }: Props) {
   const scope = React.useMemo(() => ({ projectId, stageId, entityId, sessionToken }), [projectId, stageId, entityId, sessionToken]);
   const materials = useAidtInterviewMaterialChat(interviewMaterials);
   const [state, setState] = React.useState<AidtGuideState>();
-  const [draft, setDraft] = React.useState("");
+  const stepAgent = React.useContext(AidtStepAgentContext);
+  const selection = useOptionalCopilotKitV2AgentSelection();
+  const waitingForStepAgent = stepAgent === null || (!!stepAgent && selection?.selectedAgentId !== stepAgent);
+  const materialTurn = React.useContext(AidtMaterialTurnContext);
+  const host = React.useContext(ChatHostTextActionContext);
+  const turn = React.useContext(AidtNativeTurnContext);
   const [error, setError] = React.useState("");
   const [reading, setReading] = React.useState(true);
-  const [busy, setBusy] = React.useState<"message" | "generate" | "verification" | "materials" | null>(null);
-  const [retry, reload] = React.useReducer((n: number) => n + 1, 0);
+  const [busy, setBusy] = React.useState(false);
+  const [refresh, reload] = React.useReducer((n: number) => n + 1, 0);
   const operation = React.useRef<AbortController | null>(null);
-  const lastCommand = React.useRef<Extract<AidtGuideCommand, { action: "message" }> | null>(null);
-  const latestRead = React.useRef<AbortController | null>(null);
-  const scrollArea = React.useRef<HTMLDivElement>(null);
-  const follow = React.useRef(true);
-  const heading = React.useId();
-  const step = AIDT_STEPS.find(item => item.id === stageId);
-  const output = expectedOutput || outputNames[stageId];
-  const exchanges = state?.exchanges;
-  const restoredArtifact = artifactConfirmed && !exchanges?.length;
-  const lastReply = exchanges?.at(-1)?.assistant.trim();
-  const needsPrompt = state?.currentField && lastReply && !state.proposal && !state.waitingFor
-    && !lastReply.includes(state.currentField.prompt);
-  const interview = stageId === 2;
-  const outline = interview && state?.currentField?.id === "interviewQuestions";
-  const activity = materials.observation ? "观察计划" : "访谈提纲";
-  const introduction = materials.observation
-    ? "先说你想观察谁、想弄清什么。我们一起确定观察重点。去现场后，把实际看到的行为记下来，回到这里提交记录、核对出处，整理出观察发现卡。"
-    : "先说你想访谈谁、想弄清什么。我会和你一起拟问题。确认提纲后，带着问题做访谈，再回到这里提交真实记录、核对原话，整理出发现卡。";
-  const outlineReminder = outline && !restoredArtifact && !!exchanges?.length && (state.proposal?.fieldId === "interviewQuestions"
-    ? (!lastReply?.includes(state.proposal.value) || !lastReply.includes("回复")) && `待核对的${activity}：\n${state.proposal.value}\n可以直接告诉我怎么改，或回复“确认${activity}”。`
-    : !lastReply?.includes(state.currentField!.prompt) && state.currentField!.prompt);
-  const ready = state?.phase === "ready" && !state.waitingFor;
-  const pendingTestMaterials = stageId === 6 && Boolean(onConfirmTestMaterials) && !testMaterialsConfirmed
-    && ["testGoal", "testTask", "testQuestions", "testObservation"].every(field => Boolean(state?.confirmed[field]?.trim()));
-  const pendingVerification = stageId === 5 && Boolean(onConfirmVerification) && !verificationConfirmed;
-
+  const activeRead = React.useRef<AbortController | null>(null);
+  const observed = React.useRef<{ turn: number; head: number }>();
+  const callbacks = React.useRef({ onArtifactChanged, onProgressChanged });
+  callbacks.current = { onArtifactChanged, onProgressChanged };
+  const pendingCommand = React.useRef<AidtGuideCommand>();
   React.useEffect(() => {
-    const refresh = () => { if (!operation.current) reload(); };
-    window.addEventListener("focus", refresh);
-    window.addEventListener("online", refresh);
+    const onFocus = () => { if (!operation.current) reload(); };
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("online", onFocus);
     return () => {
       operation.current?.abort();
-      window.removeEventListener("focus", refresh);
-      window.removeEventListener("online", refresh);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("online", onFocus);
     };
   }, []);
   React.useEffect(() => {
     const controller = new AbortController();
-    latestRead.current = controller;
+    activeRead.current = controller;
     setReading(true);
-    void requestAidtGuide(scope, controller.signal).then(result => {
-      if (!controller.signal.aborted) { setState(result); setError(""); }
-    }).catch((cause: unknown) => {
-      if (!controller.signal.aborted) {
-        setState(undefined);
-        setError(guideError(cause, "暂时无法读取这张卡片的对话。"));
-      }
+    setState(previous => previous?.exchanges ? { ...previous, exchanges: undefined } : previous);
+    void requestAidtGuide(scope, controller.signal).then(next => {
+      if (controller.signal.aborted) return;
+      const previous = observed.current;
+      observed.current = { turn, head: next.artifactRevision };
+      setState(next);
+      setError("");
+      const settled = previous && previous.turn !== turn;
+      if (settled && previous.head !== next.artifactRevision) {
+        callbacks.current.onArtifactChanged({ before: previous.head, after: next.artifactRevision });
+      } else if (artifactRevision !== undefined && artifactRevision < next.artifactRevision) {
+        // Recovery or another tab can advance the stage without a local turn.
+        // Refresh the workspace's selector and saved material controls.
+        callbacks.current.onArtifactChanged();
+      } else if (settled) callbacks.current.onProgressChanged?.();
+    }).catch(cause => {
+      if (!controller.signal.aborted) { setState(undefined); setError(guideError(cause, "暂时无法读取本轮进度。")); }
     }).finally(() => { if (!controller.signal.aborted) setReading(false); });
     return () => controller.abort();
-  }, [scope, retry, artifactRevision]);
-  React.useEffect(() => {
-    const area = scrollArea.current;
-    if (area && follow.current) area.scrollTop = area.scrollHeight;
-  }, [state, busy, error, materials.prompt, artifactRevision]);
+  }, [scope, turn, refresh, artifactRevision]);
 
-  async function submit(action: "message" | "generate" | "verification" | "materials") {
-    if (!state || operation.current || materials.busy || readOnly) return;
-    const value = draft.trim();
-    if (action === "message" && !value) return;
-    const typedMaterials = action === "message" && /^(?:确认测试材料|确认)[。！!]?$/u.test(value);
-    if (typedMaterials && pendingTestMaterials) action = "materials";
-    if (action === "materials" && (!pendingTestMaterials || !onConfirmTestMaterials || reading || (value && !typedMaterials))) return;
-    const typedVerification = action === "message" && /^(?:确认验证问题|确认)[。！!]?$/u.test(value);
-    if (typedVerification && pendingVerification && ready) action = "verification";
-    if (action === "verification" && (!pendingVerification || !onConfirmVerification || !ready || reading || (value && !typedVerification))) return;
-    const typedConfirmation = action === "message" && isAidtArtifactConfirmation(value, output);
-    if (typedConfirmation && ready && !artifactConfirmed) action = "generate";
-    if (action === "generate" && (pendingTestMaterials || pendingVerification || (!typedConfirmation && reading) || !onGenerate || !ready || (value && !typedConfirmation) || artifactConfirmed)) return;
+  const materialAction = React.useRef(materials.handleMessage);
+  materialAction.current = materials.handleMessage;
+  React.useEffect(() => {
+    if (!materialTurn || !state || !materialTurn.consume()) return;
+    if (!interviewMaterials || readOnly || state.currentField?.id === "interviewQuestions" || state.round) return;
+    // The native run has accepted this user's message. Never replay another
+    // member's consent, an old recording command or a historical upload.
+    let active = true;
+    void materialAction.current(materialTurn.text).then(handled => { if (handled && active) reload(); })
+      .catch(cause => { if (active) setError(cause instanceof Error ? cause.message : "本次材料操作未完成。"); });
+    return () => { active = false; };
+  }, [materialTurn?.id, Boolean(interviewMaterials), readOnly, state?.currentField?.id, state?.round?.phase]);
+
+  const step = AIDT_STEPS.find(item => item.id === stageId);
+  const output = expectedOutput || outputNames[stageId];
+  const round = state?.round;
+  const fields = AIDT_GUIDE_FIELDS[stageId].map(field => materials.observation ? aidtObservationGuideField(field) : field);
+  const label = (id: string) => fields.find(field => field.id === id)?.label || id;
+  const eligible = state?.phase === "ready" && !state.waitingFor && !round?.missing.length && !round?.blockers.length;
+  const needsTestMaterials = stageId === 6 && onConfirmTestMaterials && !testMaterialsConfirmed
+    && ["testGoal", "testTask", "testQuestions", "testObservation"].every(id => state?.confirmed[id]);
+  const needsVerification = stageId === 5 && onConfirmVerification && !verificationConfirmed && state?.phase === "ready";
+  const disabled = readOnly || busy || reading || !!host?.running || materials.busy;
+  const canGenerate = eligible && !needsTestMaterials && !needsVerification && !artifactConfirmed && !!onGenerate;
+
+  async function act(action: "requestEnd" | "resumeRound" | "confirmRound" | "generate" | "endDirect" | "infer" | "verification" | "materials") {
+    if (!state || disabled || operation.current) return;
     const controller = new AbortController();
     operation.current = controller;
-    latestRead.current?.abort();
-    setReading(false);
-    follow.current = true;
-    setBusy(action);
+    activeRead.current?.abort();
+    setBusy(true);
     setError("");
     try {
-      if (action === "materials" && onConfirmTestMaterials) {
-        await onConfirmTestMaterials(state, controller.signal);
-        if (!controller.signal.aborted) { setDraft(""); lastCommand.current = null; onArtifactChanged(); }
-      } else if (action === "verification" && onConfirmVerification) {
-        await onConfirmVerification(state, controller.signal);
-        if (!controller.signal.aborted) { setDraft(""); lastCommand.current = null; onArtifactChanged(); }
-      } else if (action === "generate" && onGenerate) {
-        await onGenerate(state, controller.signal);
-        if (!controller.signal.aborted) { setDraft(""); onArtifactChanged(); }
+      if (action === "infer") {
+        if (waitingForStepAgent || !host?.available || host.occupied || host.projectId !== projectId || !await host.sendText("请推理补充剩余信息")) {
+          throw new Error("这条选择尚未发送，请核对当前对话后重试。");
+        }
+      } else if (action === "verification" || action === "materials") {
+        await (action === "verification" ? onConfirmVerification : onConfirmTestMaterials)?.(state, controller.signal);
+        if (!controller.signal.aborted) onArtifactChanged();
       } else {
-        if (interviewMaterials && !outline && await materials.handleMessage(value)) {
-          if (!controller.signal.aborted) { setDraft(""); lastCommand.current = null; reload(); }
-          return;
+        let next = state;
+        if (action !== "generate") {
+          const previous = pendingCommand.current;
+          const command = previous?.action === action && previous.expectedRevision === state.revision
+            && previous.expectedArtifactRevision === state.artifactRevision ? previous
+            : { action, operationId: crypto.randomUUID(), expectedRevision: state.revision, expectedArtifactRevision: state.artifactRevision };
+          pendingCommand.current = command;
+          next = await requestAidtGuide(scope, controller.signal, command);
+          if (controller.signal.aborted) return;
+          activeRead.current?.abort();
+          setReading(false);
+          // Public mutations update round controls immediately. Only a fresh
+          // authorized read can populate the legacy archive.
+          if (state.exchanges?.length || next.exchanges?.length) reload();
+          next = { ...next, exchanges: undefined };
+          setState(next);
+          pendingCommand.current = undefined;
         }
-        if (value.length > 2000) {
-          setError("这条消息超过了 2000 字。可以分几次发送，较长的现场记录可以作为原件附上。");
-          return;
-        }
-        // Replay an uncertain delivery even if a background read has advanced the revision.
-        const previous = lastCommand.current;
-        const command = previous?.value === value ? previous
-          : { action: "message" as const, value, expectedRevision: state.revision, ...(interview && { expectedArtifactRevision: state.artifactRevision }), operationId: crypto.randomUUID() };
-        lastCommand.current = command;
-        const result = await requestAidtGuide(scope, controller.signal, command);
-        if (controller.signal.aborted) return;
-        latestRead.current?.abort();
-        setReading(false);
-        setState(result);
-        setDraft("");
-        lastCommand.current = null;
-        if (result.artifactRevision !== state.artifactRevision) {
-          onArtifactChanged({ before: state.artifactRevision, after: result.artifactRevision });
-        } else {
-          onProgressChanged?.();
+        if ((action === "confirmRound" || action === "generate") && canGenerate && next.round?.phase === "closed"
+          && !next.round.blockers.length && !next.round.missing.length && next.phase === "ready" && !next.waitingFor) {
+          await onGenerate!(next, controller.signal);
+          if (!controller.signal.aborted) onArtifactChanged();
         }
       }
     } catch (cause) {
       if (!controller.signal.aborted) {
-        setError((action === "generate" || action === "verification" || action === "materials" || interviewMaterials && !(cause instanceof ApiError)) && cause instanceof Error ? cause.message : guideError(cause, "暂未收到回复。可以重试这条消息，或重新读取对话。"));
-        if (cause instanceof ApiError && cause.reasonCode === "AIDT_STAGE_READONLY") {
-          lastCommand.current = null;
-          setState(undefined);
-          try {
-            const current = await requestAidtGuide(scope, controller.signal);
-            if (!controller.signal.aborted) { setState(current); onArtifactChanged(); }
-          } catch {
-            if (!controller.signal.aborted) setState(undefined);
-          }
-        } else if (cause instanceof ApiError && [401, 403, 404].includes(cause.status)) setState(undefined);
-        if (cause instanceof ApiError && cause.status === 409) {
-          lastCommand.current = null;
-          reload();
-        }
+        setError(guideError(cause, cause instanceof Error ? cause.message : "操作尚未完成，请重试。"));
+        if (cause instanceof ApiError && [401, 403, 404].includes(cause.status)) setState(undefined);
+        if (cause instanceof ApiError && cause.status === 409) { pendingCommand.current = undefined; reload(); }
       }
     } finally {
-      if (!controller.signal.aborted) { operation.current = null; setBusy(null); }
+      if (!controller.signal.aborted) { operation.current = null; setBusy(false); }
     }
   }
-
-  return <section aria-labelledby={heading} data-testid="aidt-field-guide" className="flex h-full min-h-0 flex-col">
-    <div ref={scrollArea} className="min-h-0 flex-1 overflow-y-auto" onScroll={event => {
-      const area = event.currentTarget;
-      follow.current = area.scrollHeight - area.scrollTop - area.clientHeight < 64;
-    }}>
-      <div className="mx-auto w-full max-w-3xl space-y-5 px-4 py-5 sm:px-6" data-testid="aidt-guide-transcript">
-        <header className="space-y-2">
-          <h2 id={heading} className="text-16 font-semibold">{entityTitle || step?.title || "总结归档"}</h2>
-          <p className="text-14 leading-relaxed">{interview ? introduction : step?.summary ?? "回顾前六步已经确认的成果，梳理团队分工、实施进展和研究证据。"}</p>
-          <p className="text-13 text-muted-foreground">{artifactConfirmed ? "已保存的成果可以在产物面板查看。" : "确认后生成" + output + "。"}</p>
-        </header>
-        {state && <>
-          {exchanges?.map((exchange, index) => <div key={index} className="space-y-4">
-            <p aria-label="你的消息" className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-xl bg-muted px-4 py-2 text-14">{exchange.student}</p>
-            <p aria-label="引导回复" className="whitespace-pre-wrap break-words text-14 leading-relaxed">{exchange.assistant}</p>
-          </div>)}
-          {!restoredArtifact && !exchanges?.length && !state.waitingFor && (state.proposal ?
-            <p className="whitespace-pre-wrap text-14">上次讨论到{state.currentField?.label}。你们留下了「{state.proposal.value}」。这句话准确吗？可以直接告诉我怎么改。</p>
-            : state.currentField && <div className="space-y-1 text-14"><p>{state.currentField.prompt}</p>
-              {state.suggestedValue && <p className="whitespace-pre-wrap text-muted-foreground">已有记录写的是「{state.suggestedValue}」。你也可以补充或更正。</p>}</div>)}
-          {outlineReminder && <p className="whitespace-pre-wrap text-14">{outlineReminder}</p>}
-          {!outline && needsPrompt && <p className="text-14 leading-relaxed">{state.currentField?.prompt}</p>}
-          {interview && state.confirmed.interviewQuestions && <details className="rounded-lg border border-border px-4 py-3 text-13" data-testid="aidt-approved-outline">
-            <summary className="cursor-pointer font-medium">已确认的{activity}</summary>
-            <div className="pt-3"><AidtInterviewQuestionList adopted={state.confirmed.interviewQuestions} observation={materials.observation} /></div>
-          </details>}
-          {!outline && materials.transcript}
-          {!restoredArtifact && state.waitingFor && !materials.prompt && <p role="status" className="text-14">{state.waitingFor}</p>}
-          {(ready || pendingTestMaterials || (!exchanges?.length && Object.keys(state.confirmed).length > 0)) &&
-            <details key={ready ? "ready" : "restored"} open={ready || pendingTestMaterials || undefined} className="rounded-lg border border-border px-4 py-3 text-13">
-              <summary className="cursor-pointer font-medium">{ready ? "核对本次整理的内容" : "已保存的讨论要点"}</summary>
-              <dl className="mt-3 space-y-2">{AIDT_GUIDE_FIELDS[stageId].filter(field => state.confirmed[field.id] && field.id !== "interviewQuestions").map(field =>
-                <div key={field.id}><dt className="text-muted-foreground">{materials.observation ? aidtObservationGuideField(field).label : field.label}</dt><dd className="whitespace-pre-wrap break-words">{aidtGuideDisplayValue(field.id, state.confirmed[field.id]!)}</dd></div>)}</dl>
-            </details>}
-          {pendingTestMaterials && !readOnly && <p role="status" className="text-14">核对上面的测试任务、问题和观察计划后，在输入框回复“确认测试材料”。这些是计划，尚不代表已经完成测试。</p>}
-          {stageId === 5 && verificationConfirmed && workshopHref && <div className="space-y-2 text-14">
-            <p>验证问题已确认。接下来保存并确认文字设计，再制作并核对实际原型图片。</p>
-            <Link href={workshopHref} className="text-primary underline">继续制作原型</Link>
-          </div>}
-          {pendingVerification && ready && !readOnly ? <p role="status" className="text-14">核对上面的验证目标后，在输入框回复“确认验证问题”，也可以继续补充或修改。</p>
-            : artifactConfirmed ? <p role="status" className="flex items-center gap-2 text-13"><Check aria-hidden className="size-4" />已生成{output}</p>
-            : ready && !pendingTestMaterials && onGenerate && !readOnly && <div className="space-y-3">
-              <p role="status" className="text-14">核对上面的内容后，在输入框回复“确认生成{output}”，也可以告诉我哪里要改。</p>
-              {!interview && <Button type="button" variant="primary" data-testid="aidt-guide-confirm" disabled={Boolean(busy) || reading || Boolean(draft.trim())}
-                onClick={() => void submit("generate")}>{busy === "generate" ? "正在生成…" : "确认并生成" + output}</Button>}
-            </div>}
-        </>}
-        {!state && reading && <p role="status" className="text-13 text-muted-foreground">正在读取这张卡片的对话…</p>}
-        {busy === "message" && <div role="status" className="space-y-3"><p className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-xl bg-muted px-4 py-2 text-14">{draft}</p><p className="text-13 text-muted-foreground">正在整理你的消息…</p></div>}
-        {error && <div role="alert" className="text-13">{error} <Button size="sm" variant="ghost" disabled={Boolean(busy)} onClick={reload}>重新读取</Button></div>}
-      </div>
-    </div>
-    {!readOnly && state && <form aria-label="卡片对话" onSubmit={event => { event.preventDefault(); void submit("message"); }} className="mx-auto w-full max-w-3xl px-4 pb-3 pt-2 sm:px-6">
-      {!outline && materials.composerTools}
-      <div className={chatComposerSurface + " flex items-end gap-2 p-2 focus-within:ring-1 focus-within:ring-ring"}>
-        <textarea aria-label="消息内容" data-testid="copilotkit-v2-input" placeholder="回答、提问或补充你的想法…" rows={2} maxLength={interviewMaterials ? undefined : 2000}
-          className={chatComposerInput + " flex-1"} value={busy === "message" ? "" : draft} readOnly={Boolean(busy) || materials.busy}
-          onChange={event => setDraft(event.target.value)} onKeyDown={event => {
-            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
-              event.preventDefault(); void submit("message");
-            }
-          }} />
-        <Button type="submit" aria-label="发送消息" data-testid="copilotkit-v2-send" variant="primary" size="icon" className={chatComposerAction}
-          disabled={Boolean(busy) || materials.busy || !draft.trim()}>{busy === "message" ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <ArrowUp aria-hidden className="size-4" />}</Button>
-      </div>
-    </form>}
+  return <section data-testid="aidt-field-guide" aria-label="步骤进度" className="space-y-3 px-3 py-3 text-14">
+    <header>
+      <h2 className="text-16 font-semibold">{entityTitle || step?.title || "总结归档"}</h2>
+      <p>{step?.summary ?? "回顾前六步确认的成果，整理团队分工、实施进展和研究证据。"}</p>
+      <p className="text-muted-foreground">{artifactConfirmed ? "已生成" + output : "本步产物：" + output}</p>
+    </header>
+    {state && <>
+      {!!state.exchanges?.length && !reading && <GuideArchive exchanges={state.exchanges} />}
+      {!round && !artifactConfirmed && <p>{state.waitingFor || state.currentField?.prompt}</p>}
+      {state.confirmed.interviewQuestions && stageId === 2 && <details data-testid="aidt-approved-outline"><summary>已确认的{materials.observation ? "观察计划" : "访谈提纲"}</summary>
+        <AidtInterviewQuestionList adopted={state.confirmed.interviewQuestions} observation={materials.observation} /></details>}
+      {materials.transcript}{materials.composerTools}
+      {needsTestMaterials && !readOnly && <Button size="sm" disabled={disabled} onClick={() => void act("materials")}>确认测试材料</Button>}
+      {needsVerification && !readOnly && <Button size="sm" disabled={disabled} onClick={() => void act("verification")}>确认验证问题</Button>}
+      {verificationConfirmed && workshopHref && <Link className="text-primary underline" href={workshopHref}>继续制作原型</Link>}
+      {round?.phase === "choosing" && <p>要先让 AI 推理补充剩余信息，还是使用当前材料直接结束？</p>}
+      {round && round.phase !== "choosing" && <section aria-label="本轮摘要" className="space-y-2">
+        <h3 className="font-medium">{round.phase === "closed" ? "本轮已结束" : "核对本轮摘要"}</h3>
+        <p className="text-muted-foreground">{round.mode === "infer" ? "已选择让 AI 推理补充。" : "已选择使用当前材料直接结束。"}</p>
+        <dl>{Object.entries(state.confirmed).map(([id, value]) => <div key={id}><dt className="text-muted-foreground">{label(id)}</dt><dd className="whitespace-pre-wrap">{aidtGuideDisplayValue(id, value)}</dd></div>)}</dl>
+        {round.suggestions.length > 0 && <div><p>AI 推测，尚待验证</p><ul>{round.suggestions.map(item => <li key={item.fieldId}>{label(item.fieldId)}：{item.value}</li>)}</ul></div>}
+        {round.missing.length > 0 && <p>尚缺：{round.missing.map(label).join("、")}</p>}
+        {round.blockers.map(value => <p key={value}>{value}</p>)}
+      </section>}
+      {!readOnly && <div className="flex flex-wrap gap-2">
+        {!round && <Button size="sm" disabled={disabled} onClick={() => void act("requestEnd")}>结束本轮</Button>}
+        {round?.phase === "choosing" && waitingForStepAgent && (stepAgent && selection
+          ? <Button size="sm" disabled={disabled} onClick={() => selection.setSelectedAgentId(stepAgent)}>切回本步骤 Agent 以推理补充</Button>
+          : <p role="status">推理补充需要本步骤的 Agent，当前可直接结束。</p>)}
+        {round?.phase === "choosing" && !waitingForStepAgent &&
+          <Button size="sm" disabled={disabled || !host?.available || host.occupied} onClick={() => void act("infer")}>让 AI 推理补充</Button>}
+        {round?.phase === "choosing" && <Button size="sm" disabled={disabled} onClick={() => void act("endDirect")}>直接结束</Button>}
+        {round?.phase === "review" && <Button size="sm" variant="primary" data-testid="aidt-guide-confirm" disabled={disabled} onClick={() => void act("confirmRound")}>
+          {canGenerate ? "确认并生成" + output : "确认结束本轮"}</Button>}
+        {round?.phase === "closed" && canGenerate && <Button size="sm" disabled={disabled} onClick={() => void act("generate")}>生成{output}</Button>}
+        {round && <Button size="sm" variant="ghost" disabled={disabled} onClick={() => void act("resumeRound")}>继续补充</Button>}
+      </div>}
+    </>}
+    {!state && reading && <p role="status">正在读取本轮进度…</p>}
+    {error && <p role="alert">{error} <Button variant="ghost" size="sm" disabled={busy} onClick={reload}>重新读取</Button></p>}
   </section>;
 }
 

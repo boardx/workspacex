@@ -1034,6 +1034,8 @@ export interface ModelCallInput {
    */
   readonly excludedTools?: readonly string[];
   /** Non-secret binding issued by the trusted native session owner. */
+  /** Gateway attested managed AIDT agent only; never browser supplied. */
+  readonly aidtGuideNative?: boolean;
   readonly nativeSession?: z.infer<typeof import("@repo/contracts/native-session-binding").NativeSessionBindingRef>;
   /** Trusted executor restriction. A text-only subtask must not inherit parent tools. */
   readonly executionMode?: z.infer<typeof SC.RestrictedExecutionMode>;

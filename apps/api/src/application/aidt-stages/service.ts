@@ -11,7 +11,8 @@ import { aidtStageHasConfirmation } from "@repo/contracts/aidt-workshop/completi
 import { hasAidtReportChapters } from "@repo/contracts/aidt-workshop/report-chapters";
 import type { GuideDialogueContext, GuideDialogueInterpreter } from "./guide-dialogue";
 import { useAidtGuide } from "./guide-service";
-import { AidtGuideCommand, type AidtGuideStage } from "@repo/contracts/aidt-workshop/guide";
+import { roundInstruction } from "./guide-round";
+import { AidtGuideCommand, AidtNativeGuideTurn, type AidtGuideField, type AidtGuideStage, type AidtGuideState } from "@repo/contracts/aidt-workshop/guide";
 import { readAidtStageIntake, runAidtStageSave } from "./save-workflow";
 import { type AidtTimerAction } from "@repo/contracts/aidt-stages";
 import { transitionAidtTimer } from "./timer";
@@ -32,6 +33,9 @@ import { AIDT_IDEA_CLASSIFICATION_FIELDS } from "@repo/contracts/aidt-workshop/a
 import { readAidtIdeaDirectory, readAidtIdeaHandoff } from "@repo/contracts/aidt-workshop/aidt-idea-handoff";
 import { readAidtPrototypeEntityDraft } from "@repo/contracts/aidt-workshop/aidt-prototype-handoff";
 import { changedPrototypeEntities, requireCurrentPrototypeSource, requirePrototypeVersion } from "./prototype";
+function withoutGuideExchanges({exchanges: _legacyHistory, ...state}: AidtGuideState): AidtGuideState {
+  return state;
+}
 function unwrap<T>(value:Guarded<T>,decision:PermissionDecision):T { const out=discloseDecided(value,decision); if(!isDisclosed(out)) throw new AidtStageError("AIDT_STAGE_NOT_FOUND"); return out.payload; }
 async function linkedPrototypeOwner(tx: StageTransaction, decision: PermissionDecision, designId: string) {
   if (!tx.linkedPrototypeDesign) throw new AidtStageError("AIDT_STAGE_UNAVAILABLE");
@@ -167,7 +171,23 @@ export class AidtStagesService {
       || (command && !AidtOutputEditCommand.safeParse(command).success)) throw new AidtStageError("AIDT_STAGE_INVALID");
     return this.access(actor, !!command, (tx, decision) => useOutputEdits(tx, row => unwrap(row, decision), target, command));
   }
-  async guide(actor: StageActor, stageId: AidtGuideStage, entityId?: string, raw?: AidtGuideCommand) {
+  guide(actor: StageActor, stageId: AidtGuideStage, entityId?: string, raw?: AidtGuideCommand) {
+    return this.executeGuide(actor, stageId, entityId, raw);
+  }
+  async guideNativeContext(actor: StageActor, stageId: AidtGuideStage, entityId: string) {
+    let fields: AidtGuideField[] = [];
+    const state = await this.access(actor, false, (tx, decision) => useAidtGuide(tx, row => unwrap(row, decision),
+      actor, stageId, entityId, undefined, undefined, available => { fields = available; }));
+    return { state: withoutGuideExchanges(state), fields };
+  }
+  guideNative(actor: StageActor, stageId: AidtGuideStage, entityId: string, raw: AidtNativeGuideTurn) {
+    const parsed = AidtNativeGuideTurn.safeParse(raw);
+    if (!parsed.success) throw new AidtStageError("AIDT_STAGE_INVALID");
+    const turn = parsed.data;
+    return this.executeGuide(actor, stageId, entityId, {action:"message", value:turn.message,
+      operationId:turn.operationId, expectedRevision:turn.expectedRevision, expectedArtifactRevision:turn.expectedArtifactRevision}, turn).then(withoutGuideExchanges);
+  }
+  private async executeGuide(actor: StageActor, stageId: AidtGuideStage, entityId?: string, raw?: AidtGuideCommand, native?: AidtNativeGuideTurn) {
     const parsed = raw === undefined ? undefined : AidtGuideCommand.safeParse(raw);
     if (parsed && !parsed.success) throw new AidtStageError("AIDT_STAGE_INVALID");
     const command = parsed?.data;
@@ -188,12 +208,17 @@ export class AidtStagesService {
       }
       return useAidtGuide(tx, row => unwrap(row, decision), actor, stageId, entityId, command, dialogue);
     });
+    if (native) return accessGuide({ native, result:native.interpreted });
     if (command?.action === "message") {
       let snapshot: { context: GuideDialogueContext; version: string } | undefined;
       const current = await accessGuide({ prepare(context, version) { snapshot = { context, version }; } });
       if (!snapshot) return current; // Already committed operation; replay without another model call.
       const { context, version } = snapshot;
       const skip = context.stageId === 1 && problemGuideInstruction(context.message) === "skip";
+      const roundAction = roundInstruction(context.message);
+      if (roundAction && (roundAction !== "inferMissing" || current.round)) {
+        return accessGuide({version, result:{ intent:"clarify", answers:[], reply:"请核对本轮讨论。", roundAction }});
+      }
       const result = (skip ? skippedProblemQuestion(context) : explicitInterviewTurn(context)) ?? await this.interpret?.(actor, context).catch(error => {
         rethrowCreditConsumption(error);
         throw new AidtStageError("AIDT_STAGE_UNAVAILABLE");

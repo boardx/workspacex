@@ -224,7 +224,6 @@ export function CopilotKitV2Shell({
   projectReturnHref,
   singleConversation = false,
   showTaskInspector = true,
-  conversationSurface,
   emptyState,
   hostPanel,
   threadShareTarget,
@@ -239,8 +238,6 @@ export function CopilotKitV2Shell({
   /** Hosts with their own conversation navigation (e.g. AIDT steps). */
   singleConversation?: boolean;
   showTaskInspector?: boolean;
-  /** A host may supply its own persisted conversation while retaining the native inspector. */
-  conversationSurface?: React.ReactNode;
   emptyState?: (setDraft: (text: string) => void) => React.ReactNode;
   hostPanel?: ChatHostPanel;
   /** Omitted keeps the native header; null waits for the host header to mount. */
@@ -1401,7 +1398,7 @@ export function CopilotKitV2Shell({
             内容撑高，消息区会失去可滚动的固定高度。 */}
         <div className="min-h-0 flex-1">
         {/* AG07 handoff 卡片经 context 进消息流（Agent 的一条消息），不再钉在线程头下（UIUX r1 屏 4 P0-1）。 */}
-        {conversationSurface ?? <ChatHandoffStream
+        <ChatHandoffStream
           fallbackEmptyState={emptyState}
           threadId={selectedThreadId}
           sessionToken={bearer ?? undefined}
@@ -1450,7 +1447,7 @@ export function CopilotKitV2Shell({
           canGeneratePersona={canGeneratePersona}
         />
         </ThreadCitationsProvider>
-        </ChatHandoffStream>}
+        </ChatHandoffStream>
         </div>
       </div>
       {/* issue #2068（TW-P0-4）—— 右栏从「产物 + 材料」固定两段堆叠换成四页签动态

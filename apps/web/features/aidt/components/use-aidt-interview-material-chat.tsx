@@ -11,7 +11,7 @@ import {
   writeAidtInterviewMaterial, writeAidtInterviewTranscript,
 } from "../lib/aidt-interviews";
 import {
-  consentForMime, materialConsentHelp, interviewMaterialState, materialClarification, materialConsentLabels, nextMaterialPrompt,
+  consentForMime, materialConsentScopes, interviewMaterialState, materialClarification, materialConsentLabels, nextMaterialPrompt,
   parseMaterialConsent, transcriptReply, updateMaterialConsent,
 } from "../lib/aidt-interview-material-dialogue";
 import { readAidtResearchMaterial, uploadAidtResearchMaterial, type AidtResearchMaterialReference } from "../lib/aidt-research-materials";
@@ -52,7 +52,6 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
   }, [scope]);
   const observation = state?.interview.kind === "observation";
   const activity = observation ? "观察" : "访谈";
-  const consentHelp = materialConsentHelp(observation);
   const consent = state?.interview.consent;
   React.useEffect(() => () => { uploading.current?.abort(); }, [scope, consent?.observedAt, state?.interview.guideConfirmed]);
   const prompt = state && !options?.readOnly ? nextMaterialPrompt(state) : null;
@@ -211,7 +210,12 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
     {state.materials.length > 1 && !options.readOnly && <p className="text-muted-foreground">可回复「使用原件」加编号，切换摘录来源。</p>}
     {state.source && <p className="whitespace-pre-wrap break-words">摘录来源：{state.source.reference.name}{state.transcript?.locator && " · " + state.transcript.locator}
       {state.transcript?.text && "\n" + state.transcript.text}{state.transcript?.checked && "\n已对照原件校对。"}</p>}
-    {showConsent && prompt !== consentHelp && <p>{consentHelp}</p>}
+    {showConsent && !options.readOnly && <fieldset disabled={busy} className="flex flex-wrap gap-3">
+      <legend>按实际取得的授权选择</legend>
+      {Object.entries(materialConsentScopes).map(([key, label]) => <label key={key} className="inline-flex items-center gap-1">
+        <input type="checkbox" checked={!!consent?.[key as keyof typeof materialConsentScopes]}
+          onChange={event => { void handleMessage((event.currentTarget.checked ? "已获授权：" : "撤回授权：") + label).catch(report); }} />{label}</label>)}
+    </fieldset>}
     {prompt && <p>{prompt}</p>}
     {consent?.capture && !options.readOnly && <p className="text-12 text-muted-foreground">可回复「开始录音」{consent.asr && "或「开始录音并转写」"}，结束时回复「停止录音」，回听后回复「保存录音」。</p>}
     {busy && <p role="status">正在保存{activity}材料…</p>}

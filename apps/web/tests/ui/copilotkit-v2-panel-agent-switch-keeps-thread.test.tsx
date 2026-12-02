@@ -38,7 +38,7 @@ const { listMessages, listCapabilities } = vi.hoisted(() => ({
   listMessages: vi.fn(async () => ({
     messages: [
       {
-        id: "cm-3028", authorKind: "agent" as const, authorId: "u", agentId: null,
+        id: "cm-3028", authorKind: "agent" as const, authorId: "agent-alpha", agentId: "agent-alpha",
         text: "HISTORY-3028-SENTINEL\n\n```mermaid\nflowchart TD\n  A --> B\n```",
         clientMessageId: null, agentRunId: "run-3028", replyToMessageId: null,
         createdAt: "2026-09-08T00:00:00.000Z",
@@ -93,11 +93,11 @@ import { SESSION_TOKEN_STORAGE_KEY } from "@/lib/api-client";
 import { CopilotKitV2AgentSelectionProvider } from "@/lib/copilotkit-v2-agent-selection";
 import { CopilotKitV2Panel } from "@/components/chat/copilotkit-v2-panel";
 
-function mount() {
+function mount(workshop: boolean) {
   return render(
     <CopilotKit runtimeUrl="/api/copilotkit" useSingleEndpoint={false}>
-      <CopilotKitV2AgentSelectionProvider>
-        <CopilotKitV2Panel chatThreadId="thr-3028" archived={false} canGeneratePersona={false} />
+      <CopilotKitV2AgentSelectionProvider initialAgentId={workshop ? "agent-beta" : null} restoreAgentFromHistory={!workshop}>
+        <CopilotKitV2Panel chatThreadId={workshop ? "thr-aidt" : "thr-3028"} archived={false} canGeneratePersona={false} />
       </CopilotKitV2AgentSelectionProvider>
     </CopilotKit>,
   );
@@ -116,22 +116,25 @@ beforeEach(() => {
 });
 
 describe("copilotkit-v2-panel 在既有对话里换 agent（issue #3028）", () => {
-  it("换 agent 不卸载对话主体：历史仍在，消息子树的真挂载次数仍是 1", async () => {
+  it.each([false, true])("保留历史与草稿，允许更换当前 Agent（步骤默认 %s）", async workshop => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      mount();
+      mount(workshop);
       await screen.findByTestId("chat-diagram-fabric-probe");
       await waitFor(() => expect(diagramMountCount.current).toBe(1));
       expect(screen.getByTestId("copilotkit-v2-messages")).toHaveTextContent("HISTORY-3028-SENTINEL");
 
-      fireEvent.click(await screen.findByTestId("chat-task-workbench-capability-picker"));
-      await waitFor(() => expect(cardFor("agent-beta")).not.toBeNull());
-      fireEvent.click(cardFor("agent-beta")!);
+      const picker = await screen.findByTestId("chat-task-workbench-capability-picker");
+      await waitFor(() => expect(picker).toHaveTextContent(workshop ? "Beta Agent" : "Alpha Agent"));
+      const alternative = workshop ? "agent-alpha" : "agent-beta";
+      fireEvent.click(picker);
+      await waitFor(() => expect(cardFor(alternative)).not.toBeNull());
+      fireEvent.click(cardFor(alternative)!);
 
     // 选择真的生效（触发器上显示的是新选中的 agent）——不是点了个没反应的按钮。
       await waitFor(() =>
-        expect(screen.getByTestId("chat-task-workbench-capability-picker")).toHaveTextContent("Beta Agent"),
+        expect(screen.getByTestId("chat-task-workbench-capability-picker")).toHaveTextContent(workshop ? "Alpha Agent" : "Beta Agent"),
       );
 
     // ── 反证：对话主体没有被卸载重建，历史消息还在原处 ────────────────────────

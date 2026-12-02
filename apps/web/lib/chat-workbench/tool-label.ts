@@ -34,6 +34,7 @@ import type { Locale } from "@/lib/i18n/locale";
  * （`page-06.png`），给折叠行和工具卡**共用**——又一次「同一事实只声明一处」。
  */
 const TOOL_LABEL_KEYS: Record<string, MessageKey> = {
+  wx_aidt_transition: "chatTools.name.wx_aidt_transition",
   write_todos: "chatTools.name.write_todos",
   task: "chatTools.name.task",
   spawn_async_task: "chatTools.name.spawn_async_task",

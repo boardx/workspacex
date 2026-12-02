@@ -398,7 +398,7 @@ export function CopilotKitV2Panel({
   const orgId = session?.currentOrgId ?? null;
   const bearer = session?.sessionToken ?? null;
   const agentOptions = useCopilotKitV2AgentOptions(orgId, bearer);
-  const { selectedAgentId, setSelectedAgentId } = useCopilotKitV2AgentSelection();
+  const { selectedAgentId, setSelectedAgentId, restoreAgentFromHistory } = useCopilotKitV2AgentSelection();
 
   /**
    * issue #2020（差距清单第 3 项，阻断级）—— Skill 挂载入口。整个组件复用旧轨道的
@@ -489,6 +489,7 @@ export function CopilotKitV2Panel({
           // issue #2130（TW-4）—— Skill 挂载入口搬进 Body 内部渲染，需要 `orgId`
           // 才能读 `listSkills(orgId)`；此前只有外层持有它。
           orgId={orgId}
+          restoreAgentFromHistory={restoreAgentFromHistory}
           actingAgentId={selectedAgentId}
           actingAgentLabel={
             agentOptions.status === "ready"

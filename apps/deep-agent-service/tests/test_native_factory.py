@@ -209,3 +209,25 @@ def test_factory_output_handoff_is_independent_of_attachments_and_respects_admis
         assert 'without claiming delivery' in prompt
     if has_inputs:
         assert json.loads(prompt.split('Attachment manifest (JSON data):\n')[1])==inputs
+
+@pytest.mark.parametrize('managed', [False, True])
+def test_aidt_transition_is_scoped_to_server_admission(monkeypatch, managed):
+    from contextlib import nullcontext
+    from unittest.mock import Mock
+    value=config(); payload=resolved()
+    payload['interruptOn']={'wx_aidt_transition':False} if managed else {}
+    payload['packageDigest']=factory._package_set_digest(value['configurable']['org_skills'])
+    async def resolve(*_): return payload
+    monkeypatch.setenv('NATIVE_SESSION_SOCKET','/run/test.sock')
+    monkeypatch.setattr(factory,'_resolve',resolve)
+    monkeypatch.setattr(factory,'_sandbox_client',lambda _:nullcontext(Mock()))
+    monkeypatch.setattr(factory,'_shared_runtime',lambda:(Mock(),None,[]))
+    monkeypatch.setattr(factory,'build_tools',lambda *_args, **_kwargs:[])
+    monkeypatch.setattr(factory,'native_candidate_tools',lambda *_args:[])
+    build=Mock(return_value=Mock())
+    monkeypatch.setattr(factory,'create_native_graph',build)
+    async def run():
+        async with factory.native_graph_context(value): pass
+    asyncio.run(run())
+    assert build.call_args.kwargs['aidt_required'] is managed
+    assert [tool.name for tool in build.call_args.kwargs['tools']]==(['wx_aidt_transition'] if managed else [])
