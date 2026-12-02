@@ -1,3 +1,4 @@
+import { interviewQuestionColumns, requestedInterviewGroupSize } from "@repo/contracts/aidt-workshop/interview-outline";
 import type { AidtInterview } from "@repo/contracts/aidt-workshop/aidt-interviews";
 import type { GuideDialogueContext, GuideDialogueResult } from "./guide-dialogue";
 import type { GuideRecord } from "./guide-workflow";
@@ -66,6 +67,25 @@ export function resumeInterviewGuide(record: GuideRecord, interview: AidtIntervi
 export function explicitInterviewTurn(context: GuideDialogueContext): GuideDialogueResult | undefined {
   if (context.stageId !== 2 || !context.fields.some(field => field.id === fieldId)) return;
   const value = context.message.trim();
+  const count = !context.observation && requestedInterviewGroupSize(value);
+  const outline = context.proposal?.fieldId === fieldId ? context.proposal.value : context.confirmed.interviewQuestions;
+  if (count && outline) {
+    const goal = context.confirmed.goal;
+    const additions = [
+      [`围绕「${goal}」，您最近一次作决定时考虑了哪些因素？`, "您当时希望得到什么结果？", "您实际采取了哪些步骤？", "哪些环节最费时间？", "结果与预期有哪些差别？"],
+      ["能举一个与刚才经历不同的例子吗？", "当时有哪些限制影响了您的选择？", "您怎样判断最后的做法是否合适？", "您试过哪些其他做法？", "如果再遇到类似情况，您会怎样处理？"],
+    ];
+    // Older replies sometimes displayed grouped questions without saving them as a proposal.
+    const lastReply = context.exchanges?.at(-1)?.assistant ?? "";
+    const displayed = interviewQuestionColumns(lastReply, "reply");
+    const previous = !context.proposal && displayed[1]?.items.length ? displayed : [];
+    const groups = interviewQuestionColumns(outline).map(({ label, items }, index) => {
+      const questions = [...new Set([...items, ...previous[index]?.items ?? [], ...additions[index]!])].slice(0, count);
+      return [label, ...questions.map((q, i) => `${i + 1}、${q}`)].join("\n");
+    });
+    const revised = groups.join("\n");
+    if (goal && revised.length <= 1000) return { intent: "correct", answers: [{ fieldId, value: revised }], reply: reviewInterviewQuestions(revised) };
+  }
   const confirms = explicitlyApprovesOutline(value, context.observation);
   const acceptsShownText = simpleAssent.test(value) && context.proposal && context.exchanges?.at(-1)?.assistant.includes(context.proposal.value);
   if (context.proposal?.fieldId === fieldId && (confirms || acceptsShownText)) {

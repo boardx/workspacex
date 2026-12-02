@@ -5,6 +5,7 @@ import { aidtGuideScopeKey } from "@repo/contracts/aidt-workshop/guide";
 import { SharedStage } from "@repo/contracts/aidt-stages";
 import { hasAidtTestMaterials } from "@repo/contracts/aidt-workshop/aidt-test-materials";
 import { aidtSituationDiagramKey, readAidtSituationDiagram, setAidtSituationDiagram } from "@repo/contracts/aidt-workshop/aidt-situation-diagram";
+import { interviewDocuments } from "@/features/aidt/lib/aidt-output-documents-interview";
 import { AidtInterviewOutput } from "@/features/aidt/components/aidt-interview-output";
 import { AidtDefinitionOutput } from "@/features/aidt/components/aidt-definition";
 import { AidtIdeaOutput } from "@/features/aidt/components/aidt-idea-output";
@@ -39,6 +40,15 @@ function stage(number: 2 | 3 | 4 | 5 | 6, draft: AidtUiStageDraft, scope = id, m
   return SharedStage.parse({ stageId: number, revision: 2, projectId, updatedBy: "student", updatedAt: "2026-12-01T00:00:00Z", sourceStageRevisions: [],
     content: { schemaVersion: 1, draft, guideMaterials: { [aidtGuideScopeKey(number, scope)]: materials } } });
 }
+
+it("starts each column of the confirmed interview canvas at one, including legacy continuous numbering", async () => {
+  const adopted = "主要问题\n1、何时？\n2、何地？\n3、何人？\n扩展问题\n4、为什么？\n5、如何做？\n6、结果呢？";
+  const draft = writeAidtInterview(empty(), { version: 1, id, code: "U01", topicRevision: 1,
+    topic: "充电", goal: "了解快速充电", original: "", adopted, guideConfirmed: true, consent: null });
+  const [sheet] = await interviewDocuments({ step: 2, stage: stage(2, draft), entityId: id });
+  expect(sheet?.values).toMatchObject({ primary: "1. 何时？\n2. 何地？\n3. 何人？",
+    secondary: "1. 为什么？\n2. 如何做？\n3. 结果呢？" });
+});
 
 it("shows the two independently confirmed S2 sheets and withdraws the discovery template when its photo is unavailable", async () => {
   const person = { version: 1 as const, id, code: "U01", participantRole: "学生", topic: "午餐排队", topicRevision: 1, goal: "了解排队", original: "请回忆上次午餐。", adopted: "主要问题：从哪里开始？\n扩展问题：后来呢？", guideConfirmed: true,

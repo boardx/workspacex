@@ -64,6 +64,18 @@ describe("configured workshop graphs", () => {
     expect(explicitInterviewTurn(context)).toMatchObject({ answers: [{ fieldId: field.id, value }] });
     expect(explicitInterviewTurn({ ...context, message: "加几个扩展问题" })).toBeUndefined();
   });
+  it.each(["扩展问题", "### **扩展问题**", "【扩展问题】"])("recovers displayed follow-ups under %s without copying chat commentary", heading => {
+    const field = AIDT_GUIDE_FIELDS[2].find(item => item.id === "interviewQuestions")!;
+    const prior = `主要问题\n1、您当时做了什么？\n2、结果如何？\n${heading}\n3、哪些指标最重要？\n4、有什么限制？\n5、下一步有什么计划？`;
+    const context = { stageId: 2 as const, fields: [field], currentField: null, proposal: null, waitingFor: null,
+      confirmed: { goal: "了解充电规划", interviewQuestions: "1、您当时做了什么？\n2、结果如何？" },
+      exchanges: [{ student: "再加几个问题", assistant: prior + "\n确认吗？" }],
+      message: "主要问题和扩展问题都要有3条，序号都是从1 开始 " };
+    const revised = explicitInterviewTurn(context)?.answers[0]?.value;
+    expect(revised?.split("扩展问题\n")[1]).toBe("1、哪些指标最重要？\n2、有什么限制？\n3、下一步有什么计划？");
+    expect(explicitInterviewTurn({ ...context, message: context.message + "，第四题改为问收入" })).toBeUndefined();
+    expect(explicitInterviewTurn({ ...context, observation: true })).toBeUndefined();
+  });
   it("keeps the group's version of a problem until its original is changed", () => {
     const draft = { ...emptyGuideDraft(), fields: { initial: "原问题", rewrittenTheme: "小组修订的问题", problemDirectionId: "selected" } };
     expect(applyGuideField(1, draft, undefined, "initial", "原问题", {}).fields).toMatchObject({ rewrittenTheme: "小组修订的问题", problemDirectionId: "selected" });
