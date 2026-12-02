@@ -21,18 +21,38 @@ export async function withSessionStorageLock<T>(
   return operation();
 }
 
-let pendingSelection: Promise<void> | null = null;
-
 /** Serialize organization changes through the server response and local commit. This is
- * a separate lock so replacing or logging out a session never waits for the network. */
-export async function withOrganizationSelection<T>(operation: () => Promise<T>): Promise<T> {
-  if (typeof navigator !== "undefined" && navigator.locks?.request) {
-    return navigator.locks.request("wsx.organization-selection", operation);
-  }
-  // Older clients without Web Locks still serialize selections from this tab.
-  const result = pendingSelection ? pendingSelection.then(operation) : operation();
-  const settled = result.then(() => undefined, () => undefined);
-  pendingSelection = settled;
-  void settled.then(() => { if (pendingSelection === settled) pendingSelection = null; });
-  return result;
+ * separate from the storage lock so a slow request cannot block login or logout. */
+export function withOrganizationSelection<T>(operation: () => Promise<T>): Promise<T> {
+  const name = "wsx.organization-selection";
+  if (navigator.locks?.request) return navigator.locks.request(name, operation);
+  if (typeof indexedDB === "undefined") return Promise.reject(new Error("organization_selection_lock_unavailable"));
+
+  // Older browsers also serialize readwrite transactions across same-origin tabs.
+  // No session data is stored. Keep one request outstanding until the operation settles;
+  // the browser releases the transaction if its document closes.
+  return new Promise<T>((resolve, reject) => {
+    const open = indexedDB.open(name, 1);
+    open.onupgradeneeded = () => open.result.createObjectStore("selection");
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const transaction = db.transaction("selection", "readwrite");
+      const store = transaction.objectStore("selection");
+      let outcome: { value: T } | { error: unknown } | undefined;
+      transaction.onabort = () => { db.close(); reject(transaction.error ?? new Error("organization_selection_aborted")); };
+      transaction.oncomplete = () => {
+        db.close();
+        if (outcome && "value" in outcome) resolve(outcome.value);
+        else reject(outcome?.error);
+      };
+      const keepAlive = () => {
+        if (!outcome) store.get(0).onsuccess = keepAlive;
+      };
+      store.get(0).onsuccess = () => {
+        void Promise.resolve().then(operation).then(value => { outcome = { value }; }, error => { outcome = { error }; });
+        keepAlive();
+      };
+    };
+  });
 }

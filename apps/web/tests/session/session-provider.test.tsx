@@ -1,7 +1,8 @@
+import "fake-indexeddb/auto";
 import * as React from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { SessionReplacementSupersededError, withSessionStorageLock } from "@/lib/session-storage-lock";
+import { SessionReplacementSupersededError, withOrganizationSelection, withSessionStorageLock } from "@/lib/session-storage-lock";
 import { ApiError, storeSessionToken, clearStoredSessionToken, SESSION_TOKEN_STORAGE_KEY } from "@/lib/api-client";
 
 const { resolveIdentity, switchCurrentOrganization } = vi.hoisted(() => ({
@@ -110,6 +111,28 @@ describe("SessionProvider", () => {
     switching.resolve(IDENTITY_ONE);
     await waitFor(() => expect(screen.getByTestId("workspace")).toHaveTextContent("org-one"));
     expect(screen.getByTestId("status")).toHaveTextContent("authenticated");
+  });
+
+  it("orders changes from separate IndexedDB connections when Web Locks are unavailable", async () => {
+    vi.stubGlobal("navigator", {});
+    const started = deferred<void>();
+    const firstResponse = deferred<void>();
+    let bearerOrg = "A";
+    const first = withOrganizationSelection(async () => {
+      started.resolve();
+      await firstResponse.promise;
+      bearerOrg = "B";
+    });
+    await started.promise;
+    const second = withOrganizationSelection(async () => {
+      const previous = bearerOrg;
+      bearerOrg = "C";
+      return previous;
+    });
+    firstResponse.resolve();
+    await first;
+    expect(await second).toBe("B");
+    expect(bearerOrg).toBe("C");
   });
 
   it("suspends project access until manual switching has finished resolving identity", async () => {
@@ -351,7 +374,7 @@ describe("SessionProvider", () => {
     await waitFor(() => expect(screen.getByTestId("org")).toHaveTextContent("One"));
 
     fireEvent.click(screen.getByTestId("switch"));
-    expect(switchCurrentOrganization).toHaveBeenCalledOnce();
+    await waitFor(() => expect(switchCurrentOrganization).toHaveBeenCalledOnce());
     fireEvent.click(screen.getByTestId("logout"));
     switching.resolve(IDENTITY_TWO);
     await Promise.resolve();
