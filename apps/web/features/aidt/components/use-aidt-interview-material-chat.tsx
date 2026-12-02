@@ -28,7 +28,7 @@ const blankExcerpt = (sourceKey: string) => ({ sourceKey, locator: "", text: "",
 const fileTypes = { notes: ".txt,.md,.csv,.pdf,.docx", photos: ".png,.jpg,.jpeg,.webp,.gif", audio: ".wav,.mp3" };
 const stale = "研究记录已变化或材料暂未保存。请核对最新记录后重试。";
 
-export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChatOptions, sharedRestrictions?: { current: number }, nativeComposer = false) {
+export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChatOptions, sharedRestrictions?: { current: number }) {
   const state = options && interviewMaterialState(options.draft, options.entityId, options.projectId);
   const scope = JSON.stringify([options?.projectId, options?.entityId, options?.sessionToken, options?.readOnly]);
   const active = React.useRef<AbortController | null>(null);
@@ -199,14 +199,14 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
   const report = (cause: unknown) => { if (latest.current.scope === scope) setError(cause instanceof Error ? cause.message : "材料保存失败，请重试。"); };
   const composerTools = options && state && !options.readOnly && state.interview.guideConfirmed ? <div className="flex min-w-0 flex-wrap items-center gap-1">
     <Button type="button" size="xs" variant="ghost" onClick={() => setShowConsent(value => !value)}>授权范围</Button>
-    {!nativeComposer && allowed && <><input aria-label={"附上" + activity + "原件"} type="file" ref={fileInput} className="sr-only" tabIndex={-1} accept={allowed} disabled={busy}
+    {allowed && <><input aria-label={"附上" + activity + "原件"} type="file" ref={fileInput} className="sr-only" tabIndex={-1} accept={allowed} disabled={busy}
       onChange={event => {
         const file = event.currentTarget.files?.[0];
         event.currentTarget.value = "";
         if (file) void execute(signal => upload(file, signal)).catch(report);
       }} />
       <Button type="button" size="xs" variant="ghost" disabled={busy} onClick={() => fileInput.current?.click()}><Paperclip aria-hidden className="size-4" />附上原件</Button></>}
-    {!nativeComposer && consent?.audio && consent.capture && <AidtInterviewRecorder observation={observation} actionsRef={recorder} key={scope + consent.observedAt} participantCode={state.interview.code}
+    {consent?.audio && consent.capture && <AidtInterviewRecorder observation={observation} actionsRef={recorder} key={scope + consent.observedAt} participantCode={state.interview.code}
       projectId={options.projectId} sessionToken={options.sessionToken} disabled={busy} asrAllowed={!!consent.asr}
       onAttached={recording => execute(() => attach(recording.source, recording))} />}
   </div> : null;
@@ -230,8 +230,8 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
         <input type="checkbox" checked={!!consent?.[key as keyof typeof materialConsentScopes]}
           onChange={event => { void handleMessage((event.currentTarget.checked ? "已获授权：" : "撤回授权：") + label).catch(report); }} />{label}</label>)}
     </fieldset>}
-    {nativeComposer && !state.transcript && !options.readOnly && consent?.notes ? <p>在下方 Chat 使用语音输入，或点击回形针发送访谈附件。</p> : prompt && <p>{prompt}</p>}
-    {!nativeComposer && consent?.capture && !options.readOnly && <p className="text-12 text-muted-foreground">可回复「开始录音」{consent.asr && "或「开始录音并转写」"}，结束时回复「停止录音」，回听后回复「保存录音」。</p>}
+    {prompt && <p>{prompt}</p>}
+    {consent?.capture && !options.readOnly && <p className="text-12 text-muted-foreground">可回复「开始录音」{consent.asr && "或「开始录音并转写」"}，结束时回复「停止录音」，回听后回复「保存录音」。</p>}
     {busy && <p role="status">正在保存{activity}材料…</p>}
     {error && <p role="alert">{error}</p>}
   </section> : null;

@@ -60,7 +60,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
   verificationConfirmed, onConfirmVerification, workshopHref, testMaterialsConfirmed, onConfirmTestMaterials }: Props) {
   const scope = React.useMemo(() => ({ projectId, stageId, entityId, sessionToken }), [projectId, stageId, entityId, sessionToken]);
   const preflight = React.useContext(AidtMaterialPreflight);
-  const materials = useAidtInterviewMaterialChat(interviewMaterials, preflight?.restrictions, Boolean(preflight));
+  const materials = useAidtInterviewMaterialChat(interviewMaterials, preflight?.restrictions);
   const [state, setState] = React.useState<AidtGuideState>();
   const stepAgent = React.useContext(AidtStepAgentContext);
   const selection = useOptionalCopilotKitV2AgentSelection();
