@@ -54,6 +54,7 @@ export type AidtGuideInput = {
   artifactRevision: number;
   command?: AidtGuideCommand;
   dialogue?: GuideDialogueResult;
+  existingProblemValues?: Record<string, string>;
 };
 export type AidtGuideProjection = { record: GuideRecord; view: AidtGuideState };
 function validLayout(stageId: AidtGuideStage, fieldId: string, value: string | undefined) {
@@ -139,7 +140,8 @@ export function applyAidtGuideMessage(input: AidtGuideInput, { record }: AidtGui
         continue;
       }
     }
-    if (!field || config.waiting(field) || answers.length !== 1 || !acceptsValue(stageId, field, value)) {
+    const reusingNativeValue = stageId === 1 && dialogue.reviewProblem && input.existingProblemValues?.[item.id] === value && hasValue(value);
+    if (!field || config.waiting(field) || answers.length !== 1 || (!reusingNativeValue && !acceptsValue(stageId, field, value))) {
       throw new AidtStageError("AIDT_STAGE_INVALID");
     }
     if (stageId === 6 && field.id === "returnReason" && record.confirmed.returnStep

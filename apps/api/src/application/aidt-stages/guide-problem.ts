@@ -23,8 +23,11 @@ export const problemAction = z.object({
  * instruction and keep questions, quoted speech and explicit refusals in dialogue. */
 export function authorizedProblemAction(message: string, action: z.infer<typeof problemAction>): boolean {
   if (!message.includes(action.studentWords) || /[？?“”「」『』"]|(?:吗|么)[。！!]?$/u.test(message)) return false;
-  const instruction = message.replace(/(?:不用|不要|别)(?:再|反复)?(?:问我|追问)/gu, "");
-  if (/(?:不要|不用|别|不能|不想|不许|不必|不应|不准|暂不|禁止|拒绝|不允许|不可以|无需)|不(?:跳过|略过|确认|推理|推断|推测|猜)/u.test(instruction)) return false;
+  // A refusal to answer the question can coexist with a request to draft.
+  // Only a negation directed at the requested action vetoes that action.
+  const actionVerb = action.kind === "skip" ? "跳过|略过|换题" : "推理|推断|推测|猜|补齐|补全|补充|代填|拟定|确认|进入下一步";
+  const refusal = new RegExp(`(?:不要|不用|别|不想|不许|不能|不必|不准|不允许|禁止|拒绝|暂不|不)(?:你|您|我|让|再|直接|自行|擅自|替我|帮我|自动|来|去)*(?:${actionVerb})`, "u");
+  if (refusal.test(message)) return false;
   if (/(?:比如|例如|假设我说|如果我说|有人说|用户说|同学说|他说|她说|他建议|她建议|举例)/u.test(message)) return false;
   const actionWords = action.kind === "skip" ? /跳过|略过|放一放|换一|先不答|先不谈/u : /推|猜|补|拟|下一步|你来|确认/u;
   if (!actionWords.test(action.studentWords)) return false;
@@ -45,10 +48,7 @@ const guess = PROBLEM_SOURCE_OPTIONS.find(option => option.value === "guess")!.l
 export async function draftProblemAnswers(context: GuideDialogueContext,
   generate: (schema: z.ZodObject<Record<string, z.ZodString>>, system: string, user: string) => Promise<unknown>,
 ): Promise<GuideDialogueResult> {
-  const known = { ...context.confirmed };
-  for (const [id, value] of Object.entries(context.problemCard?.values ?? {})) {
-    if (hasValue(value)) known[id] = value;
-  }
+  const known = context.problemCard?.values ?? context.confirmed;
   // A teammate may have edited a native field after the last chat turn.
   const missing = context.fields.filter(field => !context.confirmed[field.id] || known[field.id] !== context.confirmed[field.id]);
   const needsInference = missing.filter(field => !hasValue(known[field.id]) && !["problemSources", "sourceDetails"].includes(field.id));

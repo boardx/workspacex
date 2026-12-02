@@ -29,6 +29,9 @@ describe("configured workshop graphs", () => {
     for (const text of ["跳过这个问题", "请先跳过这道题吧", "暂时略过这项"]) {
       expect(problemGuideInstruction(text), text).toBe("skip");
     }
+    expect(authorizedProblemAction("不用问了，剩余信息你来补齐", { kind: "draft", studentWords: "剩余信息你来补齐" })).toBe(true);
+    expect(authorizedProblemAction("不要跳过问题", { kind: "skip", studentWords: "不要跳过问题" })).toBe(false);
+    expect(authorizedProblemAction("不要擅自推断", { kind: "draft", studentWords: "不要擅自推断" })).toBe(false);
     expect(authorizedProblemAction("北京退休人员", { kind: "draft", studentWords: "北京退休人员" })).toBe(false);
     expect(authorizedProblemAction("这个问题先跳过", { kind: "skip", studentWords: "这个问题先跳过" })).toBe(true);
     for (const text of ["不要直接确认", "先别跳过这个问题", "能直接进入下一步吗？", "直接确认，不要推理",

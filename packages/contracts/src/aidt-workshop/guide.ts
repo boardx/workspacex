@@ -1,3 +1,4 @@
+import { AIDT_SAVED_FIELD_MAX_LENGTH } from "./types";
 import { z } from "zod";
 import { AIDT_RETURN_STEPS } from "../aidt-return-reflection";
 
@@ -110,6 +111,12 @@ export function aidtObservationGuideField(f: AidtGuideField): AidtGuideField {
 const rev = z.number().int().min(0).max(2147483646);
 const fieldId = z.string().regex(/^[a-z][a-zA-Z]{0,63}$/);
 const value = z.string().trim().min(1).max(2000);
+// Imported native answers can be longer than a new chat message.
+const savedAnswer = z.string().min(1).max(AIDT_SAVED_FIELD_MAX_LENGTH);
+function validStoredAnswers(stage: number, answers: Record<string, string>) {
+  return Object.entries(answers).every(([key, text]) => text.length <= 2000
+    || (stage === 1 && AIDT_GUIDE_FIELDS[1].some(field => field.id === key)));
+}
 const cmd = z.object({ operationId: z.string().uuid(), expectedRevision: rev, fieldId });
 export const AidtGuideCommand = z.discriminatedUnion("action", [
   cmd.extend({ action: z.literal("propose"), value }).strict(),
@@ -124,18 +131,20 @@ export const AidtGuideState = z.object({
   phase: z.enum(["collecting", "reviewing", "ready"]),
   currentField: AidtGuideField.nullable(),
   proposal: z.object({ fieldId, value }).nullable(),
-  confirmed: z.record(value),
+  confirmed: z.record(savedAnswer),
   artifactRevision: rev,
   waitingFor: z.string().nullable(),
   suggestedValue: z.string().optional(),
   exchanges: z.array(AidtGuideExchange).optional(),
-});
+}).refine(state => validStoredAnswers(state.stageId, state.confirmed));
 export type AidtGuideState = z.infer<typeof AidtGuideState>;
 export const AIDT_GUIDE_PATH = "/projects/:projectId/aidt/stages/:stageId/guide";
 
 export const stageGuideStateSchema = AidtGuideState;
 export const stageGuideCommandSchema = AidtGuideCommand;
-export const AidtGuideMaterials = z.record(z.record(fieldId, value));
+export const AidtGuideMaterials = z.record(z.record(fieldId, savedAnswer)).refine(scopes => Object.entries(scopes).every(
+  ([scope, answers]) => validStoredAnswers(scope.startsWith("[1,") ? 1 : 0, answers),
+));
 export function aidtGuideScopeKey(stageId: AidtGuideStage, entityId?: string | null) {
   return JSON.stringify([stageId, entityId || (stageId === 7 ? "group-report" : null)]);
 }

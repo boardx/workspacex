@@ -1,4 +1,4 @@
-import { AIDT_GUIDE_FIELDS, type AidtGuideCommand, type AidtGuideStage, readAidtGuideMaterials } from "@repo/contracts/aidt-workshop/guide";
+import { AIDT_GUIDE_FIELDS, AidtGuideState, type AidtGuideCommand, type AidtGuideStage, readAidtGuideMaterials } from "@repo/contracts/aidt-workshop/guide";
 import { AIDT_REPORT_CHAPTERS } from "@repo/contracts/aidt-workshop/report-chapters";
 import type { GuideHead } from "../../src/application/aidt-stages/guide-progress";
 import { aidtRoundConfirmation, aidtRoundDigest, aidtRoundPayload } from "@repo/contracts/aidt-workshop/aidt-round-completion";
@@ -262,6 +262,43 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
       expect((await reader.list(actor)).items[1]?.unlocked).toBe(false);
       expect(complete).toHaveBeenCalledTimes(2);
     });
+  it("reuses long native source text verbatim and re-drafts a field erased after its chat answer", async () => {
+    const { repo, service: reader } = fixture();
+    const id = randomUUID(), key = "problemDraft:" + id;
+    const sourceDetails = "保留已有原文。".repeat(330);
+    const prepare = input();
+    prepare.content.draft.fields = {
+      ["problemEntity:" + id]: JSON.stringify({ id, title: "社区服务", archived: false }),
+      [key]: JSON.stringify({ sourceDetails, whyWorthStudying: "核实办理流程", initial: "是否难以找到办理窗口", scene: "申请业务" }),
+    };
+    const { stage } = await reader.saveWorkshopStage(actor, prepare);
+    const complete = vi.fn().mockResolvedValueOnce({ text: JSON.stringify({ intent: "answer",
+      answers: [{ fieldId: "people", value: "已删除的人群" }], reply: "已记下。" }) })
+      .mockResolvedValueOnce({ text: JSON.stringify({ people: "前来办理业务的人" }) });
+    const service = new AidtStagesService(repo, () => true, guideDialogueInterpreter({ complete }, "workshop", "text"));
+    const send = (value: string, expectedRevision: number) => service.guide(actor, 1, id, {
+      action: "message", value, expectedRevision, operationId: randomUUID(),
+    });
+    const prior = await send("已删除的人群", 0);
+    expect(prior.artifactRevision).toBeGreaterThan(stage.revision);
+    const current = (await reader.get(actor, 1)).stage!;
+    const fields = { ...current.content.draft.fields, [key]: JSON.stringify({ ...JSON.parse(current.content.draft.fields[key]!), people: "" }) };
+    await reader.saveWorkshopStage(actor, { ...prepare, expectedRevision: current.revision, operationId: randomUUID(),
+      content: { ...current.content, draft: { ...current.content.draft, fields } } });
+    const reopened = await reader.guide(actor, 1, id);
+    expect(reopened.currentField?.id).toBe("people");
+    expect(reopened.confirmed.people).toBeUndefined();
+    const review = AidtGuideState.parse(await send("直接确认，不够的信息直接推理", 1));
+    expect(review).toMatchObject({ phase: "ready", confirmed: { sourceDetails, people: "待验证假设：前来办理业务的人" } });
+    const request = JSON.parse(complete.mock.calls[1]![0].user);
+    expect(request.known.people).toBe("");
+    expect(request.fields.map((field: { id: string }) => field.id)).toEqual(["people"]);
+    const stored = (await reader.get(actor, 1)).stage!;
+    expect(readAidtGuideMaterials(stored, 1, id).sourceDetails).toBe(sourceDetails);
+    expect(JSON.parse(stored.content.draft.fields[key]!)).toMatchObject({ sourceDetails, people: review.confirmed.people });
+    await expect(reader.guide(actor, 1, id, { action: "propose", fieldId: "sourceDetails", operationId: randomUUID(),
+      expectedRevision: review.revision, value: "新".repeat(651) })).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_INVALID" });
+  });
   it("recognizes paraphrased commands via the dialogue model and requires the current student's words", async () => {
     const { repo, service: native } = fixture();
     await native.saveWorkshopStage(actor, input());
