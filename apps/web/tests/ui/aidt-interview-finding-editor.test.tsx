@@ -5,7 +5,7 @@ import { AidtInterviewFindingEditor } from "@/features/aidt/components/aidt-inte
 import { AidtInterviewOutput } from "@/features/aidt/components/aidt-interview-output";
 import { AidtInterviewWorkspace } from "@/features/aidt/components/aidt-interview-workspace";
 import { emptyAidtUiDrafts, type AidtUiStageDraft } from "@/features/aidt/lib/aidt-ui-drafts";
-import { aidtInterviewMaterialKey, confirmAidtInterviewFinding, getAidtInterviewFinding, readAidtInterviewPhoto, readAidtInterviews, writeAidtInterview, writeAidtInterviewFinding, type AidtInterview } from "@/features/aidt/lib/aidt-interviews";
+import { interviewAudioText, aidtInterviewFindingReady, aidtInterviewMaterialKey, confirmAidtInterviewFinding, getAidtInterviewFinding, readAidtInterviewPhoto, readAidtInterviews, writeAidtInterview, writeAidtInterviewFinding, type AidtInterview } from "@/features/aidt/lib/aidt-interviews";
 import type { AidtMaterialReceipt, AidtResearchMaterialReference } from "@/features/aidt/lib/aidt-research-materials";
 
 const mocks = vi.hoisted(() => ({ upload: vi.fn(), read: vi.fn(), list: vi.fn() }));
@@ -52,6 +52,21 @@ beforeEach(() => {
   vi.stubGlobal("URL", class extends URL { static createObjectURL = vi.fn().mockReturnValue("blob:verified-photo"); static revokeObjectURL = vi.fn(); });
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+it("uses complete recording text without marking it as human-checked", () => {
+  const active = { ...interview, consent: { ...interview.consent!, audio: true, capture: true, asr: true } };
+  const draft = writeAidtInterview(initial(), active);
+  const key = aidtInterviewMaterialKey(id, "recording");
+  draft.fields[key] = JSON.stringify({ ...photo, mime: "audio/wav", name: "访谈.wav" });
+  draft.fields["captured:" + key] = JSON.stringify({ startedAt: "2026-11-22T00:00:00Z", finishedAt: "2026-11-22T00:00:02Z",
+    durationMs: 2000, draftTranscript: "我先看口味", transcriptionStatus: "complete" });
+  draft.fields["interviewTranscript:" + id] = JSON.stringify({ sourceKey: key, locator: "", text: "我先看口味", checked: false });
+  expect(interviewAudioText(draft.fields, id, "qa")?.locator).toBe("录音自动转写");
+  expect(aidtInterviewFindingReady(draft, active, "qa")).toBe(true);
+  expect(interviewAudioText(draft.fields, id, "other")).toBeUndefined();
+  delete draft.fields["captured:" + key];
+  expect(aidtInterviewFindingReady(draft, active, "qa")).toBe(false);
+});
 
 it("generates a situation diagram from this interview's finding", () => {
   render(<Host />);
