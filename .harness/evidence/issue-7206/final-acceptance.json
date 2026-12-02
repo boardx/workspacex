@@ -1,0 +1,197 @@
+{
+  "scope": "Two seven-step AIDT browser flows plus targeted real-model/deployment regressions; synthetic QA data only",
+  "controlledBrowserRuns": [
+    {
+      "round": "round1",
+      "stats": {
+        "startTime": "2026-12-01T19:26:07.627Z",
+        "duration": 1323446.618,
+        "expected": 25,
+        "skipped": 0,
+        "unexpected": 0,
+        "flaky": 0
+      }
+    },
+    {
+      "round": "round2",
+      "stats": {
+        "startTime": "2026-12-01T19:54:57.233Z",
+        "duration": 795809.01,
+        "expected": 25,
+        "skipped": 0,
+        "unexpected": 0,
+        "flaky": 0
+      }
+    },
+    {
+      "round": "expanded-regression",
+      "stats": {
+        "startTime": "2026-12-01T20:34:54.145Z",
+        "duration": 655931.9639999999,
+        "expected": 25,
+        "skipped": 0,
+        "unexpected": 0,
+        "flaky": 0
+      }
+    }
+  ],
+  "realModelProjects": [
+    "prj-866dbbe1-98a1-4fd0-8257-2cd41f00b5a6",
+    "prj-7049c1d0-b262-49df-b47f-fc365b446680"
+  ],
+  "finalStageReads": [
+    {
+      "stageId": 1,
+      "httpStatus": 200,
+      "revision": 6
+    },
+    {
+      "stageId": 2,
+      "httpStatus": 200,
+      "revision": 10
+    },
+    {
+      "stageId": 3,
+      "httpStatus": 200,
+      "revision": 13
+    },
+    {
+      "stageId": 4,
+      "httpStatus": 200,
+      "revision": 16
+    },
+    {
+      "stageId": 5,
+      "httpStatus": 200,
+      "revision": 9
+    },
+    {
+      "stageId": 6,
+      "httpStatus": 200,
+      "revision": 38
+    }
+  ],
+  "report": {
+    "confirmedAtRevision": 38,
+    "sourceStageRevisions": [
+      {
+        "stageId": 1,
+        "revision": 6
+      },
+      {
+        "stageId": 2,
+        "revision": 10
+      },
+      {
+        "stageId": 3,
+        "revision": 13
+      },
+      {
+        "stageId": 4,
+        "revision": 16
+      },
+      {
+        "stageId": 5,
+        "revision": 9
+      },
+      {
+        "stageId": 6,
+        "revision": 36
+      }
+    ],
+    "chapters": [
+      "项目背景",
+      "团队介绍",
+      "用户与问题",
+      "项目过程",
+      "成果与影响",
+      "团队反思"
+    ],
+    "directRegeneration": {
+      "status": 200,
+      "confirmedAtRevision": 35,
+      "requests": [
+        {
+          "method": "PUT",
+          "url": "https://devapp.boardx.us/api/projects/prj-7049c1d0-b262-49df-b47f-fc365b446680/aidt/stages/6"
+        },
+        {
+          "method": "PUT",
+          "url": "https://devapp.boardx.us/api/projects/prj-7049c1d0-b262-49df-b47f-fc365b446680/aidt/stages/6"
+        }
+      ]
+    },
+    "appendPreservesPriorFacts": true,
+    "reportPanelInputControls": 0,
+    "mobilePanelInputControls": 0,
+    "emptyPanelMessage": false
+  },
+  "mobileChat": {
+    "viewport": 390,
+    "documentWidth": 390,
+    "input": {
+      "x": 25,
+      "y": 719,
+      "width": 300,
+      "height": 56
+    },
+    "send": {
+      "x": 333,
+      "y": 743,
+      "width": 32,
+      "height": 32
+    }
+  },
+  "originalOutlineReadOnlyVerification": {
+    "primaryQuestions": 4,
+    "extensionQuestions": 3,
+    "originalCardModified": false
+  },
+  "release": {
+    "runId": 46854256630,
+    "sourceRevision": "d2145b7f4a58165d356c52fe32226e0978c1da04",
+    "tag": "46854256630-1",
+    "allJobs": "success",
+    "runtimeReceipt": "SUCCEEDED",
+    "database": "COMPLETE",
+    "exitCode": 0,
+    "imageIds": {
+      "postgres": "sha256:9f92963e8ee6f0c22e146cb66337ed22109bbfe4df1c6f6cb09d46c075dcf790",
+      "sandbox": "sha256:5abb3b11073538cd702df246f95c5c4db7c4218f04fa5c484b72ff75cfe2d282",
+      "web": "sha256:225cf7bf2dfdf1c4d4c79ff2a701a81b0757f021d22fe300ed3d6cfb3fe7731f",
+      "agent": "sha256:8e03ced485f653a1207ba85f210e8d3f30e39ffb2adf0289d6f1beb7f935c5af",
+      "api": "sha256:438639d490c000454cd851699aa5c2b8409183cafb085bd9aea2cee63283fd55"
+    }
+  },
+  "regressionFixes": {
+    "latestMessage": {
+      "testGoal": "观察新生能否读懂流程与时段提示",
+      "returnStep": "5",
+      "evidenceGap": "还不知道新生能否独立解释流程和时段",
+      "improvement": "把图上的“仅为示意”标注得更明确",
+      "understandingChangeStatus": "insufficient",
+      "returnReason": "先改清楚提示文案"
+    },
+    "withdrawalAfterReload": {
+      "testGoal": "观察新生能否读懂流程与时段提示",
+      "returnStep": "2",
+      "evidenceGap": "还不知道新生能否独立解释流程和时段",
+      "improvement": "把图上的“仅为示意”标注得更明确",
+      "understandingChangeStatus": "insufficient"
+    }
+  },
+  "validation": {
+    "apiFocused": 148,
+    "reportFocused": 40,
+    "artifactAndPageFocused": 66,
+    "prePush": "29/29",
+    "pr": 7245,
+    "prCI": 46849343972,
+    "queueCI": 46851534139
+  },
+  "limitations": [
+    "Controlled browser lane uses protocol-loopback model; real configured-model browser flows are separate.",
+    "No real field interview or test data/effect claims were fabricated.",
+    "This acceptance checks formal artifacts and report readability; PDF export and every optional tool variant are not claimed tested."
+  ]
+}
