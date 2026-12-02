@@ -50,3 +50,56 @@ def test_actual_async_agent_graph_checks_receipt_before_final():
     graph=create_agent(model=Scripted(messages=iter([call(),AIMessage(content='本轮信息已核对。')])),tools=[wx_aidt_transition],middleware=[AidtTransitionRequired()])
     result=asyncio.run(graph.ainvoke({'messages':[HumanMessage(content='核对本轮信息')]},{'configurable':{'run_control_callback':{'run_id':'run-current'}}}))
     assert result['messages'][-1].content=='本轮信息已核对。'
+
+
+@pytest.mark.parametrize(
+    ("round_state", "expected"),
+    [
+        ({"phase": "choosing"}, "直接结束"),
+        ({"phase": "review", "mode": "direct"}, "确认"),
+        ({"phase": "review", "mode": "infer"}, "推测"),
+    ],
+)
+def test_pending_round_reply_comes_from_receipt_before_model_stream(round_state, expected):
+    import asyncio
+    from langchain.agents import create_agent
+    from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+    from langchain_core.messages import HumanMessage
+    from langchain_core.tools import tool
+
+    wrong = "本轮已经结束。"
+
+    class Scripted(GenericFakeChatModel):
+        def bind_tools(self, tools, **kwargs):
+            return self
+
+    @tool
+    def wx_aidt_transition() -> dict:
+        """Return the bound round awaiting a student decision."""
+        return {"applied": True, "runId": "run-current", "state": {"round": round_state}}
+
+    graph = create_agent(
+        model=Scripted(disable_streaming=True, messages=iter([call(), AIMessage(content=wrong)])),
+        tools=[wx_aidt_transition],
+        middleware=[AidtTransitionRequired()],
+    )
+
+    async def collect():
+        return [
+            (mode, data)
+            async for mode, data in graph.astream(
+                {"messages": [HumanMessage(content="我要结束本轮")]},
+                {"configurable": {"run_control_callback": {"run_id": "run-current"}}},
+                stream_mode=["values", "messages"],
+            )
+        ]
+
+    events = asyncio.run(collect())
+    final = [data for mode, data in events if mode == "values"][-1]["messages"][-1]
+    assert isinstance(final, AIMessage)
+    assert expected in final.content
+    assert all(
+        wrong not in str(data[0].content)
+        for mode, data in events
+        if mode == "messages"
+    )
