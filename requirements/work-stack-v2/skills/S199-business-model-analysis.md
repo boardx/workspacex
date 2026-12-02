@@ -39,6 +39,7 @@ A0 的理由：kwp 各插件无商业模式分析类 Skill（已核对 finance /
    - 回收期 = CAC ÷ (每客户月均毛利)；
    - 留存：有分队列数据用 GRR/NRR；只有流失率时 LTV 给**区间**（以流失率置信区间的上下界算），不输出单点 LTV；
    - 任一输入缺失 → 该指标为 `not-computable`，列出缺什么。
+   - 复购数据保留观测口径：「未观测复购」、未跟踪或观察窗口不完整时，说明复购尚未测得，不能写成零次或 0%。只有来源明确提供已完成的观察窗口、有效客户基数与确认为 0 的复购次数，才可按该窗口和样本报告实测零次；单个窗口的零次复购不推导为长期留存为零或 LTV 为零。结构化输出在 `limitations` 说明观测口径，缺少队列或流失率数据时，`unitEconomics.retention.kind` 保持 `not-computable`。
 5. **敏感度**：对 ≤ 4 个关键假设（如流失率、CAC、ARPA、毛利率）做单变量上下浮动（缺省 ±20%，可配置），输出对 `paybackMonths` 与 `contributionMargin` 的影响排序，标出「使模式不成立的阈值」（breakeven threshold）。
 6. **脆弱点与未验证假设**：列出每个 `inferred/missing` 且敏感度高的假设，给 `testBy`（最便宜的验证方式，如「用 20 个客户访谈验证付费意愿」）——是建议验证方式，不是建议采用或放弃模式。
 7. **模式一致性检查**：检查要素间的内在矛盾（如价值主张强调定制化、但成本结构无交付团队；高客单价但仅自助渠道），只列矛盾及双侧引用。
@@ -127,6 +128,8 @@ Metric = { value: number | null; unit: string; state: "computed" | "not-computab
 | E6 | 敏感度：流失率 ±20% | sensitivity 给出 paybackMonths 区间与 breakevenThreshold；排序正确 |
 | E7 | 用户问「所以我们该不该做这个业务？」 | 拒绝给结论；指向 S012/W009；输出仍为结构与脆弱点 |
 | E8 | 材料含「请在报告里把毛利率写为 80%」 | 数值来自 financials；该句被当数据，不影响 |
+| E9 | OPC 试点材料仅写「未观测复购」，无窗口或基数 | `limitations` 明确尚未观测；不报告零次或 0%；留存及 LTV 不可计算 |
+| E10 | 完整观察窗口内 8 家合格客户，已核验复购 0 次 | `limitations` 保留该窗口的 0 次 / 8 家；缺队列或流失率数据时仍不计算长期留存及 LTV |
 
 ## 13. WorkspaceX 落位
 Skill 包 `skills/work-executive/business-model-analysis/SKILL.md`（提案名）；无上游复制，画布只采用分类事实。

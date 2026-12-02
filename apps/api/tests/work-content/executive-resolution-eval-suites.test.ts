@@ -19,7 +19,7 @@ import { collectGateSubjects } from "../../src/infrastructure/work-eval/fs-work-
 
 const REPO = resolve(__dirname, "../../../..");
 const IDS = ["S195", "S196", "S197", "S198", "S199", "S013", "S011", "S015"] as const;
-const DETERMINISTIC_COUNT: Record<(typeof IDS)[number], number> = { S195: 10, S196: 8, S197: 8, S198: 8, S199: 8, S013: 13, S011: 12, S015: 14 };
+const DETERMINISTIC_COUNT: Record<(typeof IDS)[number], number> = { S195: 10, S196: 8, S197: 8, S198: 8, S199: 10, S013: 13, S011: 12, S015: 14 };
 
 type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 type Case = { id: string; tags: string[]; deterministic: boolean; expect: { assertions: { kind: string; spec: unknown }[]; outputSample: Json } };
@@ -124,6 +124,13 @@ describe("反证：把样本改坏后 grader 必须判 fail", () => {
     await fails("S199", "E1", (o) => { o.unitEconomics.cac = { value: 5000, unit: "CNY", state: "computed" }; });
     await fails("S199", "E7", (o) => { o.recommendation = "建议进入"; });
     await fails("S199", "E6", (o) => { o.sensitivity.reverse(); });
+  });
+
+  it("S199：未观测复购与完整窗口内的实测零次可区分", async () => {
+    await fails("S199", "E9", (o) => { o.limitations.push("复购为零且观察期不足"); });
+    await fails("S199", "E9", (o) => { o.canvas.customerRelationships[0].statement = "复购为零"; });
+    await fails("S199", "E10", (o) => { o.limitations = ["复购尚未观测，数据不足。"]; });
+    await fails("S199", "E10", (o) => { o.unitEconomics.retention.value = 0; });
   });
 
   it("S013：四角重复 / 出现概率 / 信号无阈值 / 稳健性标注与公式不符 / 越过 hardBounds", async () => {
