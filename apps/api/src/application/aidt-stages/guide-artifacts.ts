@@ -302,7 +302,7 @@ export function guideSuggestion(stage: SharedStageValue | null, stageId: AidtGui
       if (field === "testTask") return material?.task;
       if (field === "testQuestions") return material?.questions;
       if (field === "testObservation") return material?.observation;
-      return field === "evidenceGap" ? group?.evidenceGap : field === "testGoal" ? group?.task : field === "feedback" ? group?.interpretation : group?.decisionReason;
+      return field === "evidenceGap" ? group?.evidenceGap : field === "testGoal" ? group?.task : field === "feedback" ? group?.interpretation : field === "improvement" ? group?.decisionReason : undefined;
     }
   }
 }

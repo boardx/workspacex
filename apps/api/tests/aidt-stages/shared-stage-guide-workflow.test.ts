@@ -282,6 +282,19 @@ describe("configured workshop graphs", () => {
       dialogue: { intent: "answer", answers: [{ fieldId: "returnReason", value: oldReason }], reply: "已记录新的返回理由。" } });
     expect(reiterated.record.confirmed.returnReason).toBe(oldReason);
   });
+  it("clears only the known stage-six return reason while keeping the chosen step", async () => {
+    const record: GuideRecord = { revision: 0, sourceKey: "source", proposal: null, confirmed: { returnStep: "2", returnReason: "先改清楚提示文案" } };
+    const run = (fieldId: string) => runAidtGuide({ stageId: 6, record, artifactRevision: 1,
+      config: () => ({ fields: AIDT_GUIDE_FIELDS[6].filter(field => ["returnStep", "returnReason"].includes(field.id)), waiting: () => null }),
+      command: { action: "message", value: "不要沿用这个理由", expectedRevision: 0, operationId: randomUUID() },
+      dialogue: { intent: "correct", answers: [{ fieldId, value: "" }], reply: "旧理由已撤回。" } });
+    const result = await run("returnReason");
+    expect(result.record.confirmed).toEqual({ returnStep: "2" });
+    expect(result.view.currentField?.id).toBe("returnReason");
+    expect(result.record.exchanges?.at(-1)?.assistant).toContain("已撤回本次返回理由");
+    await expect(run("improvement")).rejects.toThrow("AIDT_STAGE_INVALID");
+    await expect(run("unknown")).rejects.toThrow("AIDT_STAGE_INVALID");
+  });
   it("requires nine nonempty storyboard panels in reading order on proposal and confirmation", async () => {
     const stageId = 5, confirmed = { purpose: "给学生看", visualBrief: "展示场景变化", prototypeType: "九宫格故事板", verificationQuestion: "是否看得懂路线？", beforeTestBelief: "不确定", verificationBasis: "尚无证据", verificationLimits: "只能了解理解", task: "找到校门" };
     const empty: GuideRecord = { revision: 3, sourceKey: "[]", confirmed, proposal: null };
