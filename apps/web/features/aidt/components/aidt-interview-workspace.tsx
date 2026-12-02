@@ -20,14 +20,14 @@ import { formatAidtProblemReflectionMarkdown } from "../lib/aidt-problem-reflect
 import { isAidtResearchImage } from "../lib/aidt-research-material-reference";
 import type { AidtUiStageDraft } from "../lib/aidt-ui-drafts";
 import {
-  aidtInterviewMaterialKey, archiveAidtInterview,
+  aidtInterviewMaterialKey, aidtInterviewTopicLimit, archiveAidtInterview,
   getAidtInterviewFinding, isAidtInterviewArchived, isAidtObservation, readAidtInterviewAudio, readAidtInterviewMaterials, readAidtInterviewPhoto,
   readAidtInterviewTranscript, readAidtInterviews, setAidtInterviewPhoto, writeAidtInterview,
   writeAidtInterviewAudio, writeAidtInterviewMaterial, writeAidtInterviewTranscript, type AidtInterview,
 } from "../lib/aidt-interviews";
 
 type UpdateDraft = (mutate: (draft: AidtUiStageDraft) => AidtUiStageDraft) => void;
-type Topic = { revision: number | null; text: string; reflection?: string; problemEntityId?: string };
+type Topic = { revision: number | null; headRevision?: number; text: string; reflection?: string; problemEntityId?: string };
 type ConsentFlags = { notes: boolean; photos: boolean; audio: boolean; capture: boolean; asr: boolean };
 const consentFlags = (interview: AidtInterview): ConsentFlags => ({
   notes: !!interview.consent?.notes, photos: !!interview.consent?.photos,
@@ -63,9 +63,9 @@ async function confirmedTopic(stage: AidtSharedStage | null, problemEntityId?: s
     : null;
 }
 
-async function readExactTopic(projectId: string, token: string, revision: number, signal: AbortSignal, id?: string) {
+async function readExactTopic(projectId: string, token: string, revision: number, signal: AbortSignal, id?: string, loadedStage?: AidtSharedStage | null) {
   if (!Number.isInteger(revision) || revision < 1 || revision > 2147483647) return null;
-  const { stage } = await readAidtStage(projectId, 1, token, signal);
+  const stage = loadedStage === undefined ? (await readAidtStage(projectId, 1, token, signal)).stage : loadedStage;
   if (stage?.revision === revision) return confirmedTopic(stage, id);
   if (!stage || stage.revision < revision || revision === 2147483647) return null;
   const { items } = await listAidtStageHistory(projectId, 1, token, { beforeRevision: revision + 1, limit: 1 }, signal);
@@ -81,10 +81,10 @@ function InterviewField({ label, value, maxLength, disabled, onChange, rows = 1 
     : <input className={inputClass} maxLength={maxLength} disabled={disabled} value={value} onChange={event => onChange(event.currentTarget.value)} />}</label>;
 }
 
-export function AidtInterviewWorkspace({ projectId, draft, update, readOnly, toChat, entityId, onOpen, onCreate, surface = "legacy", openMaterials, savedIds, problemEntityId, problemRevision }: {
+export function AidtInterviewWorkspace({ projectId, draft, update, readOnly, toChat, entityId, onOpen, onCreate, surface = "legacy", openMaterials, savedIds, problemEntityId, problemRevision, problemStage, createError }: {
   projectId: string; draft: AidtUiStageDraft; update: UpdateDraft; readOnly: boolean;
   toChat?: (text: string) => ComposerOfferResult;
-  problemEntityId?: string; problemRevision?: number;
+  problemEntityId?: string; problemRevision?: number; problemStage?: AidtSharedStage | null; createError?: string;
   surface?: "materials" | "recording" | "finding" | "legacy";
   openMaterials?: () => void;
   savedIds?: ReadonlySet<string>;
@@ -104,15 +104,15 @@ export function AidtInterviewWorkspace({ projectId, draft, update, readOnly, toC
     async function load(sessionToken: string) {
       if (problemEntityId !== undefined || problemRevision !== undefined) {
         const exact = problemEntityId && problemRevision !== undefined
-          ? await readExactTopic(projectId, sessionToken, problemRevision, controller.signal, problemEntityId)
+          ? await readExactTopic(projectId, sessionToken, problemRevision, controller.signal, problemEntityId, problemStage)
           : null;
         if (!controller.signal.aborted) {
-          if (exact) setTopic(exact);
+          if (exact) setTopic({ ...exact, headRevision: problemStage?.revision });
           else setTopicError(true);
         }
         return;
       }
-      const { stage } = await readAidtStage(projectId, 1, sessionToken, controller.signal);
+      const stage = problemStage === undefined ? (await readAidtStage(projectId, 1, sessionToken, controller.signal)).stage : problemStage;
       if (!stage) return;
       let latest = await confirmedTopic(stage);
       if (!latest && stage.revision > 1 && !controller.signal.aborted) {
@@ -122,16 +122,17 @@ export function AidtInterviewWorkspace({ projectId, draft, update, readOnly, toC
           if (latest || controller.signal.aborted) break;
         }
       }
-      if (latest && !controller.signal.aborted) setTopic(latest);
+      if (!controller.signal.aborted) setTopic({ ...(latest ?? blankTopic), headRevision: stage.revision });
     }
     void load(token).catch(() => { if (!controller.signal.aborted) setTopicError(true); });
     return () => controller.abort();
-  }, [projectId, token, attempt, problemEntityId, problemRevision]);
+  }, [projectId, token, attempt, problemEntityId, problemRevision, problemStage]);
 
   const records = readAidtInterviews(draft.fields);
   const interview = records.find(record => record.id === (entityId === undefined ? selected : entityId));
   const explicit = problemEntityId !== undefined || problemRevision !== undefined;
-  const validTopic = !explicit || (topic.problemEntityId === problemEntityId && topic.revision === problemRevision);
+  const validTopic = (!problemStage || topic.headRevision === problemStage.revision)
+    && (!explicit || (topic.problemEntityId === problemEntityId && topic.revision === problemRevision));
   const canAdd = !readOnly && validTopic && topic.revision !== null && Object.keys(draft.fields).length < 90;
   const [creating, setCreating] = React.useState(false);
   const createId = React.useRef("");
@@ -143,7 +144,7 @@ export function AidtInterviewWorkspace({ projectId, draft, update, readOnly, toC
       id, code: "",
       topicRevision: topic.revision,
       ...(topic.problemEntityId ? { problemEntityId: topic.problemEntityId } : {}),
-      topic: topic.text.slice(0, 650),
+      topic: topic.text.slice(0, aidtInterviewTopicLimit),
       goal: "", original: "", adopted: "", guideConfirmed: false, consent: null,
     };
     const change = (old: AidtUiStageDraft) => {
@@ -174,7 +175,10 @@ export function AidtInterviewWorkspace({ projectId, draft, update, readOnly, toC
         </div>
         {!topic.revision && !topicError && <p className="text-12 text-muted-foreground">确认并保存第 1 步的研究问题后可新建访谈或观察。</p>}
         {topicError && <p role="alert" className="text-12">研究问题读取失败。<Button size="xs" variant="ghost" onClick={retry}>重试读取</Button></p>}
-        {creating && canAdd && <InterviewCardEditor source={`第 1 步 V${topic.revision} · ${topic.text}`} knownTags={aggregateTags(records.filter(row => !isAidtInterviewArchived(draft.fields, row.id)))} close={() => setCreating(false)} save={add} />}
+        {creating && !readOnly && <InterviewCardEditor submitDisabled={!canAdd} saveError={createError}
+          source={validTopic && topic.revision ? `第 1 步 V${topic.revision} · ${topic.text}`
+            : topicError ? <>研究问题读取失败。<Button type="button" size="xs" variant="ghost" onClick={retry}>重试读取</Button></>
+            : !topic.revision && (topic.headRevision !== undefined || problemStage === null) ? "请先确认并保存第 1 步的研究问题。" : "正在核对已确认的研究问题…"} knownTags={aggregateTags(records.filter(row => !isAidtInterviewArchived(draft.fields, row.id)))} close={() => setCreating(false)} save={add} />}
         <AidtInterviewCards {...{ projectId, records, draft, readOnly, update, savedIds }} onOpen={id => onOpen ? onOpen(id) : setSelected(id)} />
       </>}
   </section>;
@@ -264,7 +268,7 @@ function InterviewDetail({ interview, draft, update, projectId, readOnly, onBack
       <p className="mt-2 whitespace-pre-wrap">{exactTopic.reflection}</p>
     </details>}
     {topic.revision !== null && topic.problemEntityId === interview.problemEntityId && topic.revision !== interview.topicRevision && <Button type="button" size="sm" variant="outline" disabled={readOnly} onClick={() =>
-      record({ topicRevision: topic.revision, topic: topic.text.slice(0, 650), guideConfirmed: false })
+      record({ topicRevision: topic.revision, topic: topic.text.slice(0, aidtInterviewTopicLimit), guideConfirmed: false })
     }>改用第 1 步 V{topic.revision} 并重新核对提纲</Button>}
     </InterviewSection>
     <InterviewSection compact={compact} title={observation ? "编辑观察计划" : "编辑提纲"}>

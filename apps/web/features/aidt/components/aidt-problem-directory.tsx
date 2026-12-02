@@ -86,7 +86,7 @@ export function AidtProblemDirectory({ draft, href, controller, readOnly, onCrea
         <h3 className="text-16 font-semibold">{readOnly ? "暂无问题" : "先新建一个问题"}</h3>
         <p className="text-13 text-muted-foreground">{readOnly ? "小组新建的问题会显示在这里。" : "写下小组想了解的问题，再打开卡片进入工作坊。"}</p>
       </div>
-    </div> : <ul className="grid gap-4 sm:grid-cols-2">
+    </div> : <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {items.map(item => {
         const { fields } = readAidtProblemEntityDraft(draft, item.id);
         const confirmed = Boolean(fields.roundCompletion && fields.problemReflectionConfirmed === "true");

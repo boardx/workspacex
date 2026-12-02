@@ -513,8 +513,10 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
     const hasSummary = step.id === 6 && search.get("summary") === "1";
     const savedDraft = currentStage?.content.draft;
     const openCreated = (id: string) => router.push(entityHref(id));
+    const problemStage = step.id === 2 ? shared.interviewSource : undefined;
     const createAndOpen = async (id: string, change: (old: AidtUiStageDraft) => AidtUiStageDraft) => {
-      if (!await shared.saveDraft(change)) return false;
+      // The directory checks the observed stage-one head. Each card keeps its selected topic revision.
+      if (!await shared.saveDraft(change, problemStage?.revision)) return false;
       openCreated(id);
       return true;
     };
@@ -536,6 +538,7 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
           {step.id === 1 ? <AidtProblemDirectory key={`problems:${shared.writeKey}`} draft={savedDraft ?? emptyAidtUiDrafts()[1]!} href={entityHref} onCreated={openCreated} controller={shared} readOnly={!canWrite} />
           : step.id === 2 ? <>
               <AidtInterviewWorkspace projectId={projectId} draft={draft} update={update} readOnly={!canWrite} entityId={null}
+                problemStage={problemStage ?? null} createError={shared.write.error}
                 problemEntityId={search.get("problemEntity") ?? undefined}
                 problemRevision={search.has("problemRevision") ? Number(search.get("problemRevision")) : undefined}
                 savedIds={new Set(readAidtInterviews(savedDraft?.fields ?? {}).map(record => record.id))}

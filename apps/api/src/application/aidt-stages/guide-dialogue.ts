@@ -2,22 +2,28 @@ import { z } from "zod";
 import { zodToJsonSchema } from "zod-to-json-schema";
 import type { AidtGuideField, AidtGuideStage, AidtGuideState } from "@repo/contracts/aidt-workshop/guide";
 import { PROBLEM_SOURCE_OPTIONS } from "@repo/contracts/aidt-workshop/aidt-problem-reflection";
+import { authorizedProblemAction, draftProblemAnswers, problemAction, problemGuideInstruction, skippedProblemQuestion } from "./guide-problem";
 import { extractJson } from "../research/guided-structured-json";
 import type { OrgAgentModelReader } from "../skill/trial-run-skill";
 import type { ModelCallPort } from "../agent-run/ports";
 import { withCreditSubject } from "../billing/credit-execution-context";
 import type { StageActor } from "./ports";
 
-const dialogueResult = z.object({
+const dialogueShape = z.object({
   intent: z.enum(["answer", "correct", "clarify"]),
   answers: z.array(z.object({ fieldId: z.string(), value: z.string().trim().max(2000) }).refine(answer => answer.value.length > 0 || answer.fieldId === "returnReason")).max(12),
   reply: z.string().trim().min(1).max(2000),
-}).refine(result => result.intent === "clarify" ? !result.answers.length : result.answers.length > 0);
+});
+const problemDialogue = dialogueShape.extend({ problemAction: problemAction.nullish() });
+const dialogueResult = dialogueShape.refine(result => result.intent === "clarify" ? !result.answers.length : result.answers.length > 0);
 const responseSchema = { name: "aidt_guide_dialogue", schema: zodToJsonSchema(dialogueResult) };
-export type GuideDialogueResult = z.infer<typeof dialogueResult> & { approveInterviewQuestions?: true };
+const problemResponseSchema = { name: "aidt_guide_dialogue", schema: zodToJsonSchema(problemDialogue) };
+export type GuideDialogueResult = z.infer<typeof dialogueResult> & { approveInterviewQuestions?: true; skipProblemField?: string; reviewProblem?: true };
 export type GuideDialogueContext = Pick<AidtGuideState, "currentField" | "confirmed" | "exchanges" | "waitingFor" | "suggestedValue" | "proposal"> & {
   stageId: AidtGuideStage;
   observation?: true;
+  skippedProblemFields?: string[];
+  problemCard?: { title?: string; values: Record<string, string> };
   fields: AidtGuideField[];
   message: string;
 };
@@ -27,8 +33,16 @@ export function guideDialogueInterpreter(model: ModelCallPort, modelProvider: st
   return async (actor, context) => {
     const modelId = configuredModelId || (await orgModels?.findAnyPublished(actor.orgId))?.modelId;
     if (!modelId || !modelProvider) throw new Error("AIDT_GUIDE_MODEL_NOT_CONFIGURED");
+    const draft = () => draftProblemAnswers(context, async (schema, system, user) => {
+      const response = await withCreditSubject(actor, () => model.complete({
+        modelProvider, modelId, responseSchema: { name: "aidt_problem_assumptions", schema: zodToJsonSchema(schema) },
+        executionMode: "text-only", thinkingMode: "off", signal: AbortSignal.timeout(60_000), system, user,
+      }));
+      return extractJson(response.text);
+    });
+    if (context.stageId === 1 && problemGuideInstruction(context.message) === "draft") return draft();
     const response = await withCreditSubject(actor, () => model.complete({
-      modelProvider, modelId, responseSchema, executionMode: "text-only", thinkingMode: "off",
+      modelProvider, modelId, responseSchema: context.stageId === 1 ? problemResponseSchema : responseSchema, executionMode: "text-only", thinkingMode: "off",
       signal: AbortSignal.timeout(60_000),
       system: [
         "AIDT_GUIDE_DIALOGUE。你是设计思维工作坊的引导师，与学生自然交谈。",
@@ -44,6 +58,11 @@ export function guideDialogueInterpreter(model: ModelCallPort, modelProvider: st
         "如有 waitingFor，提示学生完成该动作。先前的示例只用于帮助理解。reply 简短回应学生这句话，可以追问一个具体缺口，材料齐备时邀请核对摘要。",
         "对于提供 choices 的字段，理解学生的中文意思后输出对应的键（英文状态或步骤编号）；不得代学生选择返回步骤或判断认识变化。",
         "请勿宣称已生成、发布或确认正式成果，正式成果由学生审阅后主动生成。",
+        ...(context.stageId === 1 ? [
+          "第1步另有可选 problemAction。结合语义判断学生本轮是否明确要求暂时跳过正在问的这个问题（skip），或直接推进并委托你拟定缺失内容供其审阅（draft）。措辞和语序可以不同。",
+          "仅有这种明确指示时，回复 intent=clarify、answers=[]，附 problemAction={kind,studentWords}，studentWords 必须逐字引用本次发言里提出该行动的原话。其余情况省略 problemAction。不能把示例、否定、操作咨询、普通回答或旧消息当作本轮授权。",
+        ] : []),
+        ...(context.skippedProblemFields?.length ? ["学生已跳过 skippedProblemFields 中的问题。只在学生主动补充时记录这些字段，绝不转回追问已跳过的字段。"] : []),
         ...(context.observation ? [
           "这是现场观察卡。participant 表示观察对象或场景，goal 表示想了解的事情。用 interviewQuestions 返回逐行的待核对观察关注点或动作计划，不要编访谈题或受访者原话。",
           "只有学生在有来源的现场记录中描述了实际看到的现象时才写 observationFinding。context 是当时的现场情境；提议观察的事情不能写成已经发生的发现。",
@@ -62,7 +81,15 @@ export function guideDialogueInterpreter(model: ModelCallPort, modelProvider: st
       ].join("\n"),
       user: JSON.stringify(context),
     }));
-    const result = dialogueResult.parse(extractJson(response.text));
+    const payload = extractJson(response.text);
+    if (context.stageId === 1) {
+      const requested = problemDialogue.parse(payload).problemAction;
+      if (requested) {
+        if (authorizedProblemAction(context.message, requested)) return requested.kind === "skip" ? skippedProblemQuestion(context) : draft();
+        return { intent: "clarify", answers: [], reply: "可以继续补充本轮讨论，或告诉我想怎样处理余下的问题。" };
+      }
+    }
+    const result = dialogueResult.parse(payload);
     if (result.answers.some(answer => !answer.value && (context.stageId !== 6
       || !context.fields.some(field => field.id === "returnReason")))) throw new Error("AIDT_GUIDE_INVALID_CLEAR");
     return result;

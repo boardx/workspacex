@@ -1,3 +1,4 @@
+import { problemGuideInstruction, skippedProblemQuestion } from "./guide-problem";
 import { explicitInterviewTurn } from "./guide-interview";
 import { rethrowCreditConsumption } from "../billing/credit-consumption";
 import { changeTestGuideBasis, reconcileGuideDraft, validateGuideTestReferences } from "./guide-native-save";
@@ -185,7 +186,8 @@ export class AidtStagesService {
       const current = await accessGuide({ prepare(context, version) { snapshot = { context, version }; } });
       if (!snapshot) return current; // Already committed operation; replay without another model call.
       const { context, version } = snapshot;
-      const result = explicitInterviewTurn(context) ?? await this.interpret?.(actor, context).catch(error => {
+      const skip = context.stageId === 1 && problemGuideInstruction(context.message) === "skip";
+      const result = (skip ? skippedProblemQuestion(context) : explicitInterviewTurn(context)) ?? await this.interpret?.(actor, context).catch(error => {
         rethrowCreditConsumption(error);
         throw new AidtStageError("AIDT_STAGE_UNAVAILABLE");
       });

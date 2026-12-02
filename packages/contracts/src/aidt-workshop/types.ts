@@ -1,6 +1,8 @@
 import type { SharedStageValue } from "../aidt-stages";
 import type { PrototypeVersionSummary } from "../design-workbench";
 
+export const AIDT_SAVED_FIELD_MAX_LENGTH = 6000;
+
 export type AidtSharedStage = SharedStageValue;
 type PersistedDraft = SharedStageValue["content"]["draft"];
 type PersistedIdea = PersistedDraft["ideas"][number];

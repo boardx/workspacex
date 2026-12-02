@@ -1,6 +1,7 @@
 "use client";
 
 import { AIDT_LEGACY_PROBLEM, isAidtLegacyProblem } from "@repo/contracts/aidt-stages";
+import styles from "./aidt-workshop.module.css";
 import * as React from "react";
 import Link from "next/link";
 import { readAidtBrainstorm } from "@repo/contracts/aidt-brainstorm";
@@ -92,7 +93,7 @@ export function AidtEntityHistory({ projectId, entityId, step, revision, token, 
     || (step.id === 6 && readAidtTestGroups(fields).some(row => row.id === entityId))
   );
   return <section className="flex min-h-0 flex-1 flex-col overflow-auto" data-testid="aidt-entity-history">
-    <header className="flex items-center gap-3 border-b border-border px-4 py-3">
+    <header className={styles["stage-header"]}>
       <Link className="text-12 text-primary underline" href={backHref}>返回产物列表</Link>
       <h1 className="text-16 font-semibold">{step.title} · V{revision}</h1>
     </header>

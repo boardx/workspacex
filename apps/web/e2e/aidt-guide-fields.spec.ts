@@ -318,3 +318,42 @@ for (const [stageId, label, answer] of cases) {
     }
   });
 }
+
+test("a student can skip a problem question and review inferred gaps before confirming the direction card", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/login");
+  await page.getByTestId("login-email").fill(FULLSTACK_E2E.leadEmail);
+  await page.getByTestId("login-password").fill(FULLSTACK_E2E.leadPassword);
+  await page.getByTestId("login-submit").click();
+  await expect(page).toHaveURL(/\/home$/);
+  await page.goto("/aidt");
+  await page.getByTestId("aidt-new").click();
+  await page.getByTestId("project-new-name").fill("问题卡推理验收 " + randomUUID().slice(0, 8));
+  await page.getByTestId("project-new-create").click();
+  await expect(page).toHaveURL(/\/aidt\/[^/?]+$/);
+  await page.getByTestId("aidt-step-1").click();
+  await page.getByTestId("aidt-new-entity-card").click();
+  await page.getByRole("textbox", { name: "问题名称", exact: true }).fill("test");
+  await page.getByRole("button", { name: "创建问题", exact: true }).click();
+  await sendGuideMessage(page, "北京退休人员");
+  await sendGuideMessage(page, "跳过这个问题");
+  const transcript = page.getByTestId("aidt-guide-transcript");
+  await expect(transcript.getByLabel("引导回复").last()).toContainText("跳过「具体场景」");
+  await expect(transcript.getByLabel("引导回复").last()).toContainText("具体阻碍");
+  await page.reload();
+  await sendGuideMessage(page, "直接进入下一步，不够的信息直接推理");
+  const confirm = page.getByRole("button", { name: "确认并生成问题方向卡" });
+  await expect(confirm).toBeEnabled();
+  await expect(transcript.locator("dd").filter({ hasText: "待验证假设" })).toHaveCount(3);
+  await expect(transcript.locator("dd", { hasText: "我们的猜测" })).toBeVisible();
+  await expect(page.getByTestId("aidt-stage-output")).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath("step-1-assumptions-before-confirmation.png") });
+  await confirm.click();
+  const output = page.getByTestId("aidt-stage-output");
+  await expect(output.getByRole("heading", { name: "问题方向卡" })).toBeVisible();
+  await page.reload();
+  await expect(output).toContainText("北京退休人员");
+  await expect(output).toContainText("待验证假设");
+  await expect(page.getByTestId("aidt-stage-next")).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("step-1-confirmed-assumptions-after-reload.png") });
+});

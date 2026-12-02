@@ -1,5 +1,6 @@
 /** AIDT shared working drafts. User approved A+B review; saving never confirms learning completion. */
 import { z } from "zod";
+import { AIDT_SAVED_FIELD_MAX_LENGTH } from "./aidt-workshop/types";
 import { AidtGuideMaterials } from "./aidt-workshop/guide";
 export const STAGE_REQUEST_BODY_LIMIT_BYTES = 256 * 1024;
 export const AIDT_STAGE_IDEA_LIMIT = 100;
@@ -35,7 +36,7 @@ export const StageId = z.number().int().min(1).max(6);
 // Persisted revisions and SQL pagination parameters use PostgreSQL integer columns.
 const maxStageRevision = 2147483647;
 const revision = z.number().int().max(maxStageRevision);
-const text = z.string().max(6000);
+const text = z.string().max(AIDT_SAVED_FIELD_MAX_LENGTH);
 const referenceText = text.refine((v) => !/(?:data:|blob:)/i.test(v), "Use an uploaded reference, not embedded image bytes");
 export const ImageAttachment = z.object({attachmentId:z.string().min(1).max(200),threadId:z.string().min(1).max(200),name:text}).strict();
 export const DiscoveryCard = z.object({ id: text, participantCode: text, headline: text, headlineKind: z.enum(["quote", "student-summary"]), context: text, quote: text, sourceRef: text, photoRef: referenceText, photoAttachment: ImageAttachment.optional() }).strict();
