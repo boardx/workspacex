@@ -128,7 +128,7 @@ function readInterviewProblemSource(fields: Record<string, string>, interviewId:
   }
 }
 
-export function ProjectAidt({ projectId, projectName, sub, canWrite, activePrototypeId, activeEntityId }: { projectId: string; projectName?: string; sub: string | null; canWrite: boolean; activePrototypeId?: string; activeEntityId?: string }) {
+export function ProjectAidt({ projectId, sub, canWrite, activePrototypeId, activeEntityId }: { projectId: string; projectName?: string; sub: string | null; canWrite: boolean; activePrototypeId?: string; activeEntityId?: string }) {
   const identity = useOptionalSession()?.session;
   const authenticated = hasAidtIdentity(identity);
   const search = useSearchParams();
@@ -469,7 +469,6 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
     ?? (step.id === 3 && currentStage ? readAidtDefinitionEntities(currentStage.content.draft.fields).find(row => row.id === activeEntityId)?.title : undefined)
     ?? (step.id === 4 ? currentStage?.content.draft.ideas.find(row => row.id === activeEntityId)?.title : undefined)
     ?? entityPrototypeDraft?.fields.prototypeCardTitle ?? activeTest?.name ?? (reportMode ? "小组研究报告" : undefined);
-  const entityHeading = entityTitle ?? projectName;
   const hmwStage = hmwRevision === null || String(latestHmwStage?.revision) === hmwRevision
     ? latestHmwStage : historicalHmw?.scope === hmwScope ? historicalHmw.stage : undefined;
   const selectedHmw = hmwStage && readAidtDefinitionSelection(hmwStage.content.draft.fields);
@@ -714,11 +713,9 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
         <Link href={activeEntityId ? directoryHref : aidtHref(projectId)} className="inline-flex shrink-0 items-center gap-2 rounded-control px-2 py-1 text-12 text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><ArrowLeft aria-hidden className="h-3.5 w-3.5" />{activeInterview ? "返回访谈列表" : activeEntityId ? problemStep ? "返回问题列表" : "返回产物列表" : "项目总览"}</Link>
         {problemStep || activeEntityId ? <div className="min-w-0 border-l border-border-subtle pl-3">
           <p className="truncate text-14 font-semibold">{reportMode ? "第 07 步 · 生成项目报告" : `第 ${String(step.id).padStart(2, "0")} 步 · ${step.title}`}</p>
-          {entityHeading && <p className="truncate text-12 text-muted-foreground">{entityHeading}</p>}
         </div>
           : <AidtStageNavigation stageNumber={step.id} href={id => aidtHref(projectId, id) + (search.get("history") === "1" ? "&history=1" : "")} reportHref={reportHref} reportActive={tool === "report" || reportMode} completed={completedStages} />}
         {activeEntityId && artifactConfirmed && currentStage && <>
-          {!reportMode && <Link href={entityHref(activeEntityId) + "&entityRevision=" + currentStage.revision} className="text-12 underline">查看已确认版本</Link>}
           {guide && reportMode && reportHistoryScope && <AidtReportVersions scope={reportHistoryScope} confirmedRevision={shared.report.confirmedAtRevision ?? undefined} reportEntityId={reportEntityId} />}
           {advance}
         </>}
