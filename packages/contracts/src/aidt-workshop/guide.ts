@@ -1,5 +1,6 @@
 import { AIDT_SAVED_FIELD_MAX_LENGTH } from "./types";
 import { z } from "zod";
+import { operations as chat } from "../chat";
 import { AIDT_RETURN_STEPS } from "../aidt-return-reflection";
 
 const surpriseChoices = { found: "有意外发现", none: "暂无意外发现" };
@@ -131,7 +132,7 @@ export const AidtGuideRound = z.object({
   missing: z.array(fieldId), blockers: z.array(z.string()), suggestions: z.array(guideAnswer),
 });
 export const AidtNativeGuideTurn = roundCmd.extend({
-  message: value, chatMessageId: z.string().min(1).max(256), runId: z.string().min(1).max(256),
+  message: chat.createMessage.in.shape.text, chatMessageId: z.string().min(1).max(256), runId: z.string().min(1).max(256),
   interpreted: z.object({
     intent: z.enum(["clarify","answer","correct"]), answers: z.array(nativeGuideAnswer).max(16), reply: value,
     roundAction: z.enum(["requestEnd","endDirect","inferMissing","resumeRound"]).optional(),

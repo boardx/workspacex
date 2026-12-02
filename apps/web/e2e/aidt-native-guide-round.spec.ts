@@ -3,12 +3,15 @@ import {AIDT_STAGE_IDENTITIES} from "@repo/contracts/aidt-run-context";
 import {AidtGuideState} from "@repo/contracts/aidt-workshop/guide";
 import {aidtProblemEntityHasConfirmation} from "@repo/contracts/aidt-workshop/completion";
 import {readAidtProblemEntityDraft} from "@repo/contracts/aidt-workshop/aidt-problem-entities";
+import {readAidtInterviewMaterials, readAidtInterviews} from "@repo/contracts/aidt-workshop/aidt-interviews";
+import {aidtResearchContentPath} from "@repo/contracts/aidt-workshop/aidt-research-material-reference";
 import {operations} from "@repo/contracts/aidt-stages";
 import {FULLSTACK_E2E} from "./fullstack-smoke-fixture";
 import {aidtFixtureApi, assertNativeGuideReceipt, createAidtFixtureProject, guideBrowserScope, sendAidtChatMessage, sendGuideMessage} from "./aidt-guide-fixture";
 import {prepareGuideStage} from "./aidt-guide-stage-fixture";
-import {V2_SEND_WIRE} from "./chat-v2-send";
+import {bearerOf, sendViaWorkbench, V2_SEND_WIRE} from "./chat-v2-send";
 import {selectWorkbenchAgent} from "./support/workbench-run-evidence";
+import {modelHistoryProbe, privateInterviewMarker} from "./aidt-native-round-data";
 
 const stages = [
   [1, "要赶晚班接驳车的学生"], [2, "午休时段负责配餐的老师"], [3, "原先以为排队是由取餐窗口太少造成的"],
@@ -18,7 +21,7 @@ const stages = [
 
 for (const [stageId, answer] of stages) {
   test(`stage ${stageId} keeps native chat, partial round and student confirmation after reload`, async ({page}) => {
-    test.setTimeout(stageId === 1 ? 240_000 : 150_000);
+    test.setTimeout(stageId <= 2 ? 240_000 : 150_000);
     await page.goto("/login");
     await page.getByTestId("login-email").fill(FULLSTACK_E2E.leadEmail);
     await page.getByTestId("login-password").fill(FULLSTACK_E2E.leadPassword);
@@ -86,6 +89,73 @@ for (const [stageId, answer] of stages) {
     await expect(step.locator("dd")).toContainText([answer]);
     expect((await read()).round).toEqual(closed.round);
     await page.screenshot({path:test.info().outputPath("partial-round.png"),fullPage:true});
+    if (stageId === 2) {
+      await step.getByRole("button", {name:"继续补充"}).click();
+      await expect(step.getByRole("button", {name:"结束本轮",exact:true})).toBeEnabled();
+      await sendGuideMessage(page, "了解配餐老师怎样决定开放哪个取餐窗口");
+      const outline = "1. 请描述最近一次安排窗口的经历？\n2. 当时你怎样决定开放哪个窗口？";
+      const proposal = await sendGuideMessage(page, outline);
+      expect(proposal.state.proposal?.value).toBe(outline);
+      const adopted = await sendGuideMessage(page, "确认这份访谈提纲");
+      expect(adopted.state.confirmed.interviewQuestions).toBe(outline);
+      const stagePath = "/projects/" + projectId + "/aidt/stages/2";
+      const stageHead = async () => operations.get.out.parse(await aidtFixtureApi(page, stagePath)).stage!;
+      const readInterview = async () => readAidtInterviews((await stageHead()).content.draft.fields).find(item => item.id === entity)!;
+      expect((await readInterview()).consent).toBeNull();
+      const grantedText = "已获授权：共享文字记录";
+      const granted = await sendGuideMessage(page, grantedText);
+      await expect.poll(async () => (await readInterview()).consent?.notes).toBe(true);
+      expect(await assertNativeGuideReceipt(page, granted.assistant.agentRunId!, binding.defaultAgentId!, (await stageHead()).revision)).toBe(grantedText);
+      const content = "合成访谈练习：当时排队的学生分成两组，老师重新安排了窗口。\n".repeat(106) + "最后一段保留原话与标点。" + privateInterviewMarker;
+      const original = "原文：" + content;
+      expect(original.length).toBeGreaterThan(2000);
+      const attached = await sendGuideMessage(page, original);
+      const files = async () => readAidtInterviewMaterials((await stageHead()).content.draft.fields, entity, projectId);
+      await expect.poll(async () => (await files()).length).toBe(1);
+      const file = (await files())[0]!.reference;
+      expect(file.bytes).toBe(Buffer.byteLength(content));
+      const bytes = await page.request.get("/__fullstack_api" + aidtResearchContentPath(file), {headers:{authorization:"Bearer " + await bearerOf(page)}});
+      expect(bytes.ok()).toBe(true);
+      expect((await bytes.body()).toString("utf8")).toBe(content);
+      expect(await assertNativeGuideReceipt(page, attached.assistant.agentRunId!, binding.defaultAgentId!, (await stageHead()).revision)).toBe(original);
+      expect(attached.assistant.text).toContain(privateInterviewMarker);
+      const history = async () => {
+        const response = await page.request.get("/__fullstack_api/chat/threads/"+binding.threadId+"/messages?limit=100", {
+          headers:{authorization:"Bearer "+await bearerOf(page)},
+        });
+        expect(response.ok()).toBe(true);
+        expect(response.headers()["cache-control"]).toMatch(/\bno-store\b/);
+        return response.json() as Promise<{messages:{text:string}[];privacyEpoch:number}>;
+      };
+      const authorized = await history();
+      expect(authorized.messages.filter(message=>message.text.includes(privateInterviewMarker)).length).toBeGreaterThanOrEqual(2);
+      await page.reload();
+      await expect(step.getByText(/原件 1 ·/)).toBeVisible();
+      await step.getByRole("button", {name:"授权范围"}).click();
+      await expect(step.getByRole("checkbox", {name:"共享文字记录",exact:true})).toBeChecked();
+      await sendViaWorkbench(page,"撤回授权：共享文字记录");
+      await expect.poll(async () => (await readInterview()).consent).toBeNull();
+      expect(await files()).toHaveLength(0);
+      await expect(step.getByText(/原件 1 ·/)).toHaveCount(0);
+      expect((await read()).confirmed.quote).toBeUndefined();
+      const chatMessages = page.getByTestId("copilotkit-v2-messages");
+      await expect.poll(async () => (await history()).privacyEpoch).toBeGreaterThan(authorized.privacyEpoch);
+      expect(JSON.stringify((await history()).messages)).not.toContain(privateInterviewMarker);
+      await expect(chatMessages).not.toContainText(privateInterviewMarker);
+      await page.reload();
+      await expect(step).toBeVisible();
+      await expect(chatMessages).not.toContainText(privateInterviewMarker);
+      await selectWorkbenchAgent(page, FULLSTACK_E2E.agentId);
+      const probe = await sendAidtChatMessage(page,modelHistoryProbe);
+      expect(probe.agentId).toBe(FULLSTACK_E2E.agentId);
+      expect(probe.text).toContain("[material absent]");
+      await selectWorkbenchAgent(page,binding.defaultAgentId!);
+      await sendGuideMessage(page,grantedText);
+      await expect.poll(async () => (await readInterview()).consent?.notes).toBe(true);
+      expect(await files()).toHaveLength(0);
+      expect(JSON.stringify((await history()).messages)).not.toContain(privateInterviewMarker);
+      await expect(chatMessages).not.toContainText(privateInterviewMarker);
+    }
     if (stageId === 1) {
       await step.getByRole("button",{name:"继续补充"}).click();
       await step.getByRole("button",{name:"结束本轮",exact:true}).click();

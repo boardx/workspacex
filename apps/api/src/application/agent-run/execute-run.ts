@@ -542,6 +542,7 @@ async function executeClaimed(
   // non-streaming runs) is retired: R4 E3 requires it physically gone, not gated off. Every
   // run now gets `system` built the same way deep-agent runs already did (full Skill bodies,
   // or a catalog for `isDeepAgentRun` -- see `buildSystemPrompt`'s own doc comment).
+  const durableMemoryDisabled = await deps.runs.durableMemoryDisabled?.(orgId,run.threadId) ?? false;
   const isDeepAgentRun = run.modelProvider === DEEP_AGENT_PROVIDER_NAME;
   try {
     assertFrozenAgentSkillScope(run);
@@ -607,7 +608,7 @@ async function executeClaimed(
       // same switch as the canvas dictionary: in `matched` mode the mermaid rules ride along
       // only when the message asks for a diagram (#3749 B1.2)
       visualization: (deps.canvasTemplates?.mode ?? "all") === "all" || mentionsDiagramIntent(run.inputText),
-      remember: !canvasRequested && !readOnlyIntroduction,
+      remember: !durableMemoryDisabled && !canvasRequested && !readOnlyIntroduction,
     });
     system = `${isAidtTurn ? system : await appendRoleCapabilityContext(system, deps, orgId, run)}\n\n${professionalOutputGuidance(contextStartedAt)}`;
     /*
@@ -889,7 +890,7 @@ async function executeClaimed(
 
   // Phase 18 F08 / F17 —— 会话记忆（uc-18-2）与「记住 / 忘掉」卡片说明（uc-18-6），放在 history 最前；
   // 读不到 / 开不了卡只记日志，绝不 fail run（降级纪律见 recall-knowledge.ts turnKnowledgeContext）。
-  const notes = useConversationContext && deps.knowledge ? await turnKnowledgeContext(deps.knowledge, deps.memoryCards, { orgId, run, accounting: run.leaseEpoch===undefined?undefined:{orgId:String(orgId),runId:run.runId,attemptId:`${run.runId}:${stepSeqBase}`,leaseEpoch:run.leaseEpoch} }, deps.log, deps.memoryChange) : [];
+  const notes = !durableMemoryDisabled && useConversationContext && deps.knowledge ? await turnKnowledgeContext(deps.knowledge, deps.memoryCards, { orgId, run, accounting: run.leaseEpoch===undefined?undefined:{orgId:String(orgId),runId:run.runId,attemptId:`${run.runId}:${stepSeqBase}`,leaseEpoch:run.leaseEpoch} }, deps.log, deps.memoryChange) : [];
   history = [...requesterMemoryHistory(notes), ...history];
 
   let aidtReference: Awaited<ReturnType<typeof assembleAidtRunReference>>;
@@ -1064,6 +1065,7 @@ async function executeClaimed(
         ...(requestAccounting ? { onProviderRequest: requestUsageObserver(deps,orgId,run,"primary",executionAttemptId) } : {}),
         // issue #2664 -- 只有 deep-agent provider 读这两个字段，见 `ModelCallInput` 自己的文档。
         orgId: String(orgId), runId: run.runId,
+        ...(durableMemoryDisabled ? { durableMemoryDisabled: true } : {}),
         trustedMemoryScope: { orgId: String(orgId), userId: run.requesterUserId },
         executionAttemptId, executionLeaseEpoch: currentRunLease()?.epoch, executionPermissionRequestId: run.permissionRequestId,
         onSkillActivity: createSkillActivityWriter(deps.runs, orgId, run.runId, executionAttemptId),

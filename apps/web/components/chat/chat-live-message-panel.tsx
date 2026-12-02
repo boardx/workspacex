@@ -1,6 +1,7 @@
 "use client";
 
 import { chatComposerAction, chatComposerInput, chatComposerSurface } from "@/components/chat/chat-composer-style";
+import { useChatPrivacyBoundary } from "@/lib/chat/use-history-privacy";
 import * as React from "react";
 import {AgentRunCreditFailure} from "@/components/chat/agent-run-credit-failure";
 import {
@@ -77,7 +78,12 @@ interface SubmissionAttempt extends CreateMessageInput {
   readonly threadId: string;
 }
 
-export function ChatLiveMessagePanel({
+export function ChatLiveMessagePanel(props: React.ComponentProps<typeof LiveMessagePanel>) {
+  const privacy = useChatPrivacyBoundary(props.threadId, props.bearer, props.projectId);
+  return privacy.denied ? <p role="status">当前账号无法读取此对话。</p> : <LiveMessagePanel key={privacy.epoch || "native"} {...props} />;
+}
+
+function LiveMessagePanel({
   threadId,
   bearer,
   knownEmpty = false,

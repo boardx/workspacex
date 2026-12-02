@@ -1,5 +1,6 @@
 "use client";
 
+import { useChatPrivacyBoundary } from "@/lib/chat/use-history-privacy";
 import * as React from "react";
 import type { PlanTodo } from "@/components/chat/agent-plan-panel";
 import { useSession } from "@/components/session/session-provider";
@@ -397,6 +398,7 @@ export function CopilotKitV2Panel({
   const { session } = useSession();
   const orgId = session?.currentOrgId ?? null;
   const bearer = session?.sessionToken ?? null;
+  const privacy = useChatPrivacyBoundary(initialChatThreadId, bearer, projectId);
   const agentOptions = useCopilotKitV2AgentOptions(orgId, bearer);
   const { selectedAgentId, setSelectedAgentId, restoreAgentFromHistory } = useCopilotKitV2AgentSelection();
 
@@ -423,6 +425,7 @@ export function CopilotKitV2Panel({
   // 必填项、不选就发不了，只能替用户选；本轨道服务端本来就有默认 agent，"不选" 是
   // 一个真实存在且必须保持可用的状态，不需要也不应该在前端编造一个选择。
 
+  if (privacy.denied) return <p role="status">当前账号无法读取此对话。</p>;
   return (
     <div className="flex h-full w-full flex-col gap-2 p-4">
       {/* issue #2020 —— Provider 包住 AgentPicker（Body 内）与 ChatSkillMountPanel 的
@@ -469,7 +472,7 @@ export function CopilotKitV2Panel({
             #2021×#2023 时实测 4 条 e2e 全红抓到的真回归）。#2021 用
             `history.replaceState` 而非 router 状态正是为了避开这次重渲染；线程
             切换走 `[threadId]` 路由级重挂载，天然新 mount，不需要 key 参与。 */}
-        <CopilotKitV2PanelBody
+        <CopilotKitV2PanelBody key={privacy.epoch || "native"}
           chatThreadId={initialChatThreadId}
           observedRunId={observedRunId}
           projectId={projectId}

@@ -3,7 +3,10 @@
 import * as React from "react";
 import Link from "next/link";
 import { ChatHostTextActionContext } from "@/components/chat/chat-host-panel";
-import { AidtMaterialTurnContext, AidtNativeTurnContext, AidtStepAgentContext } from "./aidt-native-turn-context";
+import { useCopilotKitV2RunRestore } from "@/lib/copilotkit-v2-run-restore";
+import { readAidtStage } from "../lib/live-aidt-stages";
+import { consentForMime, interviewMaterialState, isAidtProtectiveMaterialCommand, isAidtRawMaterialCommand, parseMaterialConsent, updateMaterialConsent } from "../lib/aidt-interview-material-dialogue";
+import { AidtMaterialPreflight, AidtMaterialTurnContext, AidtNativeTurnContext, AidtStepAgentContext } from "./aidt-native-turn-context";
 import { AIDT_GUIDE_FIELDS, aidtObservationGuideField, aidtGuideDisplayValue, type AidtGuideCommand, type AidtGuideState } from "@repo/contracts/aidt-workshop/guide";
 import { useOptionalCopilotKitV2AgentSelection } from "@/lib/copilotkit-v2-agent-selection";
 import { ReadonlyChatMessages } from "@/components/chat/shared-chat-messages";
@@ -56,12 +59,23 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
   entityTitle, expectedOutput, interviewMaterials, onGenerate, onArtifactChanged, onProgressChanged,
   verificationConfirmed, onConfirmVerification, workshopHref, testMaterialsConfirmed, onConfirmTestMaterials }: Props) {
   const scope = React.useMemo(() => ({ projectId, stageId, entityId, sessionToken }), [projectId, stageId, entityId, sessionToken]);
-  const materials = useAidtInterviewMaterialChat(interviewMaterials);
+  const preflight = React.useContext(AidtMaterialPreflight);
+  const materials = useAidtInterviewMaterialChat(interviewMaterials, preflight?.restrictions);
   const [state, setState] = React.useState<AidtGuideState>();
   const stepAgent = React.useContext(AidtStepAgentContext);
   const selection = useOptionalCopilotKitV2AgentSelection();
   const waitingForStepAgent = stepAgent === null || (!!stepAgent && selection?.selectedAgentId !== stepAgent);
   const materialTurn = React.useContext(AidtMaterialTurnContext);
+  const [completedMaterial, setCompletedMaterial] = React.useState<string>();
+  const [readMaterial, setReadMaterial] = React.useState<string>();
+  const abandoned = React.useRef(new Set<string>());
+  if (materialTurn && (waitingForStepAgent || readOnly)) abandoned.current.add(materialTurn.runId);
+  const materialRun = materialTurn && !abandoned.current.has(materialTurn.runId) && !waitingForStepAgent && !readOnly && interviewMaterials
+    && !isAidtProtectiveMaterialCommand(materialTurn.text) ? materialTurn.runId : null;
+  useCopilotKitV2RunRestore(materialRun, sessionToken, outcome => {
+    if (materialRun && outcome.kind === "settled" && outcome.view.status === "succeeded"
+      && outcome.view.runId === materialRun && outcome.view.threadId === materialTurn?.threadId) setCompletedMaterial(materialRun);
+  }, materialTurn?.id);
   const host = React.useContext(ChatHostTextActionContext);
   const turn = React.useContext(AidtNativeTurnContext);
   const [error, setError] = React.useState("");
@@ -94,6 +108,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
       const previous = observed.current;
       observed.current = { turn, head: next.artifactRevision };
       setState(next);
+      setReadMaterial(completedMaterial);
       setError("");
       const settled = previous && previous.turn !== turn;
       if (settled && previous.head !== next.artifactRevision) {
@@ -107,20 +122,45 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
       if (!controller.signal.aborted) { setState(undefined); setError(guideError(cause, "暂时无法读取本轮进度。")); }
     }).finally(() => { if (!controller.signal.aborted) setReading(false); });
     return () => controller.abort();
-  }, [scope, turn, refresh, artifactRevision]);
+  }, [scope, turn, refresh, artifactRevision, completedMaterial]);
 
   const materialAction = React.useRef(materials.handleMessage);
   materialAction.current = materials.handleMessage;
+  React.useLayoutEffect(() => {
+    if (!preflight) return;
+    preflight.current = async ({ text, attachmentMimes }) => {
+      if (!interviewMaterials || readOnly || !entityId) throw new Error("当前无法更新访谈授权，请核对卡片。");
+      if (isAidtProtectiveMaterialCommand(text) && !await materialAction.current(text)) throw new Error("当前材料操作尚未完成。");
+      const { stage } = await readAidtStage(projectId, 2, sessionToken);
+      const material = stage && interviewMaterialState(stage.content.draft, entityId, projectId);
+      const edit = parseMaterialConsent(text);
+      if (!stage || !material || (edit && updateMaterialConsent(material.interview.consent, edit) !== material.interview.consent)) {
+        callbacks.current.onArtifactChanged();
+        throw new Error("材料授权尚未核实，请重新核对后发送。");
+      }
+      if (isAidtRawMaterialCommand(text) || attachmentMimes.length) {
+        if (!material.interview.guideConfirmed) throw new Error("请先确认本次访谈提纲或观察计划，再发送原件。");
+        if ((isAidtRawMaterialCommand(text) && !material.interview.consent?.notes)
+          || attachmentMimes.some(mime => !consentForMime(material.interview.consent, mime)))
+          throw new Error("请先核对这类研究材料的共享授权。");
+        if (/^(?:摘录|定位)[：:]/u.test(text) && !material.source) throw new Error("请先关联可访问的研究原件。");
+      }
+      return stage.revision;
+    };
+    return () => { preflight.current = null; };
+  }, [preflight, Boolean(interviewMaterials), readOnly, projectId, sessionToken, entityId]);
+  const materialOwner = React.useRef<{ run: string | null; epoch: number; consent?: string }>();
+  if (materialOwner.current?.run !== materialRun) materialOwner.current = { run: materialRun, epoch: materials.restrictions.current, consent: materials.consentVersion };
   React.useEffect(() => {
-    if (!materialTurn || !state || !materialTurn.consume()) return;
-    if (!interviewMaterials || readOnly || state.currentField?.id === "interviewQuestions" || state.round) return;
-    // The native run has accepted this user's message. Never replay another
-    // member's consent, an old recording command or a historical upload.
+    if (!materialTurn || !materialRun || readMaterial !== materialRun || reading || !state
+      || (artifactRevision !== undefined && artifactRevision !== state.artifactRevision)
+      || materialOwner.current?.epoch !== materials.restrictions.current || materialOwner.current?.consent !== materials.consentVersion
+      || state.currentField?.id === "interviewQuestions" || state.round || !materialTurn.consume()) return;
     let active = true;
     void materialAction.current(materialTurn.text).then(handled => { if (handled && active) reload(); })
       .catch(cause => { if (active) setError(cause instanceof Error ? cause.message : "本次材料操作未完成。"); });
     return () => { active = false; };
-  }, [materialTurn?.id, Boolean(interviewMaterials), readOnly, state?.currentField?.id, state?.round?.phase]);
+  }, [materialRun, readMaterial, reading, artifactRevision, state?.artifactRevision, state?.currentField?.id, state?.round?.phase, materials.consentVersion]);
 
   const step = AIDT_STEPS.find(item => item.id === stageId);
   const output = expectedOutput || outputNames[stageId];

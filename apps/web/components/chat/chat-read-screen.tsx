@@ -1,5 +1,6 @@
 "use client";
 
+import { useChatPrivacyEpoch } from "@/lib/chat/use-history-privacy";
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -105,7 +106,8 @@ export function ChatReadScreen({
     selection.routeThreadId === initialThreadId
     ? selection.threadId
     : initialThreadId;
-  const detailKey = sourceKey && selectedThreadId ? `${sourceKey}\u0000${selectedThreadId}` : null;
+  const privacyEpoch = useChatPrivacyEpoch(selectedThreadId, bearer);
+  const detailKey = sourceKey && selectedThreadId ? JSON.stringify([sourceKey, selectedThreadId, privacyEpoch ?? 0]) : null;
   const [detailResult, setDetailResult] = React.useState<Sourced<GetThreadOut> | null>(null);
   const [detailLoadingKey, setDetailLoadingKey] = React.useState<string | null>(null);
   const [detailFailure, setDetailFailure] = React.useState<Sourced<string> | null>(null);

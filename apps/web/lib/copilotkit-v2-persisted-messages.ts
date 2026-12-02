@@ -78,8 +78,13 @@ export async function readAllPersistedMessages(
   }[] = [];
   let cursor: string | undefined;
   const seenCursors = new Set<string>();
+  let epoch: number | undefined;
   for (;;) {
     const result = await listMessages(threadId, { cursor, limit: 100 }, bearer);
+    if (cursor && result.privacyEpoch !== epoch) {
+      throw new Error("对话可见范围已更新，请重新读取。");
+    }
+    epoch = result.privacyEpoch;
     for (const m of result.messages) {
       collected.push({
         id: m.id,

@@ -1,3 +1,4 @@
+import { chatPrivacyVisible, chatPrivacyState } from "./aidt-chat-privacy";
 import type {AidtNativeAgents} from "../../application/agent/aidt-native-agent";
 import {attachmentExtractionPresentation} from "../../application/chat/attachment-extraction-presentation";
 import { agentSkillScopeForStableName } from "../../domain/agent/skill-scope";
@@ -56,7 +57,7 @@ async function findAcceptedIn(
             ARRAY(SELECT a.id FROM chat_message_attachments a
               WHERE a.org_id=m.org_id AND a.message_id=m.id ORDER BY a.id) AS attachment_ids
        FROM chat_messages m JOIN agent_runs r ON r.input_message_id=m.id AND r.org_id=m.org_id
-      WHERE m.org_id=$1 AND m.thread_id=$2 AND m.author_id=$3 AND m.client_message_id=$4::uuid`,
+      WHERE m.org_id=$1 AND m.thread_id=$2 AND ${chatPrivacyVisible("m")} AND m.author_id=$3 AND m.client_message_id=$4::uuid`,
     [orgId, input.threadId, input.actorId, input.clientMessageId],
   );
   return result.rows[0] ? accepted(result.rows[0]) : null;
@@ -307,6 +308,7 @@ export class PgChatMessageCommandRepository implements ChatMessageCommandReposit
     },
   ) {
     const page = await this.db.withTenant(orgId, async (s) => {
+      const privacy = await chatPrivacyState(s,orgId,input.threadId);
       const result = await s.query<{
         id: string; author_kind: "human" | "agent"; author_id: string; agent_id: string | null;
         body: string; client_message_id: string | null; agent_run_id: string | null;
@@ -324,7 +326,7 @@ export class PgChatMessageCommandRepository implements ChatMessageCommandReposit
                 m.reply_to_message_id,m.raw_transcript,m.visibility_scope,m.created_at
            FROM chat_messages m
            LEFT JOIN agent_runs r ON r.org_id = m.org_id AND r.input_message_id = m.id
-          WHERE m.org_id=$1 AND m.thread_id=$2
+          WHERE m.org_id=$1 AND m.thread_id=$2 AND ${chatPrivacyVisible("m")}
             AND ($3::timestamptz IS NULL OR (m.created_at,m.id) > ($3::timestamptz,$4::text))
           ORDER BY m.created_at ASC, m.id ASC LIMIT $5`,
         [orgId, input.threadId, input.after?.createdAt ?? null,
@@ -332,6 +334,7 @@ export class PgChatMessageCommandRepository implements ChatMessageCommandReposit
       );
       const hasMore = result.rows.length > input.limit;
       return {
+        ...privacy,
         hasMore,
         rows: result.rows.slice(0, input.limit).map((row): MessagePageRow => ({
           id: row.id, authorKind: row.author_kind, authorId: row.author_id,

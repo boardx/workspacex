@@ -58,6 +58,14 @@ describe("workshop round graph", () => {
     expect(AidtNativeGuideTurn.safeParse({...turn, interpreted:{...interpreted, answers:[{fieldId:"returnStep",value:""}]}}).success).toBe(false);
     expect(AidtNativeGuideTurn.safeParse({...turn, interpreted:{...interpreted, suggestions:interpreted.answers}}).success).toBe(false);
   });
+  it("retains a long native chat input while keeping extracted fields and legacy commands bounded", () => {
+    const message = "访谈记录\n".repeat(600) + "最后一段";
+    const scope = {operationId:crypto.randomUUID(), expectedRevision:1, expectedArtifactRevision:1};
+    const turn = {...scope, message, chatMessageId:"m", runId:"r", interpreted:{intent:"clarify", answers:[], reply:"请说明来源。"}};
+    expect(AidtNativeGuideTurn.parse(turn).message).toBe(message);
+    expect(AidtNativeGuideTurn.safeParse({...turn, interpreted:{...turn.interpreted, answers:[{fieldId:"people",value:message}]}}).success).toBe(false);
+    expect(AidtGuideCommand.safeParse({...scope, action:"message", value:message}).success).toBe(false);
+  });
   it("excludes ambiguous mentions and model confirmations", () => {
     for (const message of ["不要结束本轮","可以结束本轮吗？","他说‘结束本轮’","结束本轮是什么意思"]) expect(roundInstruction(message)).toBeUndefined();
     for (const message of ["什么时候结束本轮", "能不能结束", "如果结束本轮我会错过什么", "他说“结束本轮”"]) {

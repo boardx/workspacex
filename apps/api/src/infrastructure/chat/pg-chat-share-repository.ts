@@ -51,7 +51,8 @@ export class PgChatShareRepository implements ChatShareRepository {
       }>(`SELECT id,thread_id,created_by,token_hash,snapshot,created_at,revoked_at
            FROM chat_public_shares WHERE org_id=$1 AND id=$2 AND token_hash=$3
            AND revoked_at IS NULL
-           AND EXISTS (SELECT 1 FROM organizations WHERE id=$1 AND status='active' AND kind='organization')`,
+           AND EXISTS (SELECT 1 FROM organizations WHERE id=$1 AND status='active' AND kind='organization')
+           AND NOT EXISTS (SELECT 1 FROM aidt_chat_privacy privacy WHERE privacy.org_id=$1 AND privacy.thread_id=chat_public_shares.thread_id)`,
         [orgId, hint.share_id, tokenHash]);
       const row = r.rows[0];
       if (!row) return null;

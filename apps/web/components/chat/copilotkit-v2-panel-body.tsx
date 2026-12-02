@@ -13,7 +13,7 @@ import { useChatHistoryPreview } from "@/lib/use-chat-history-preview";
 import { useComposerDraft } from "@/lib/chat-workbench/use-composer-draft";
 import { useSession } from "@/components/session/session-provider";
 import { useHostRunAcceptance } from "@/lib/chat/host-run-acceptance";
-import { useHostRunContext, HOST_RUN_BUSY, HOST_RUN_CONTEXT_UNAVAILABLE, type FrozenHostRunContext, type HostRunAttempt } from "@/lib/chat/host-run-context";
+import { useHostRunContext, HOST_RUN_CONTEXT_UNAVAILABLE, type FrozenHostRunContext, type HostRunAttempt } from "@/lib/chat/host-run-context";
 
 import * as React from "react";
 import { createWorkbenchThread } from "@/lib/chat-workbench/project-scope";
@@ -568,7 +568,7 @@ function useCopilotKitV2PanelController({
    * 不会漂移——不是两个独立维护的来源。
    */
   const [resolvedChatThreadId, setResolvedChatThreadId] = React.useState<string | null>(initialChatThreadId);
-  const { capture: captureHostRunContext, present: hostRunPresent, observeRun: observeHostRun, lifecycleKey: hostLifecycleKey } = useHostRunContext({ orgId: draftSession?.currentOrgId ?? orgId, userId: draftSession?.userId, sessionToken: draftSession?.sessionToken, projectId, threadId: resolvedChatThreadId ?? initialChatThreadId });
+  const { prepareSend: prepareHostSend, prepareWhileRunning: prepareHostWhileRunning, present: hostRunPresent, observeRun: observeHostRun, lifecycleKey: hostLifecycleKey } = useHostRunContext({ orgId: draftSession?.currentOrgId ?? orgId, userId: draftSession?.userId, sessionToken: draftSession?.sessionToken, projectId, threadId: resolvedChatThreadId ?? initialChatThreadId });
   React.useEffect(() => {
     if (initialChatThreadId !== null) setResolvedChatThreadId(initialChatThreadId);
   }, [initialChatThreadId]);
@@ -693,7 +693,7 @@ function useCopilotKitV2PanelController({
   const hydratedRef = React.useRef(false);
   const [historyLoading, setHistoryLoading] = React.useState(initialChatThreadId !== null);
   const historyScope = draftSession ? JSON.stringify([draftSession.sessionToken, draftSession.userId, draftSession.currentOrgId, projectId]) : null;
-  const { remember: rememberHistory, discard: discardHistory } = useChatHistoryPreview(historyScope, initialChatThreadId, agent, isRegisteredAgentReady, setHistoryLoading);
+  const { remember: rememberHistory, discard: discardHistory } = useChatHistoryPreview(historyScope, initialChatThreadId, agent, isRegisteredAgentReady, setHistoryLoading, draftSession?.sessionToken);
   /**
    * 2026-08-30 review 反证（PR #2420 的下一轮）—— hydration effect（情形①，见下方）
    * 对**这一个** `threadId` 跑完 `readAllPersistedMessages` 之后的确切结果，供
@@ -740,7 +740,7 @@ function useCopilotKitV2PanelController({
     let cancelled = false;
     (async () => {
       try {
-        const bearer = getStoredSessionToken() ?? undefined;
+        const bearer = draftSession?.sessionToken ?? getStoredSessionToken() ?? undefined;
         // 分页读取用 main 抽出的 `readAllPersistedMessages`（"怎么把一条线程读完"
         // 只有一份写法），不在这里复制第二遍循环。
         const { messages: collected, pendingRunId: detectedPendingRunId } =
@@ -875,7 +875,7 @@ function useCopilotKitV2PanelController({
     return () => {
       cancelled = true;
     };
-  }, [agent, isRegisteredAgentReady, initialChatThreadId, registerHydrated, hydrateActiveFiles, hydrateRunTrace, projectId, rememberHistory, discardHistory]);
+  }, [agent, isRegisteredAgentReady, initialChatThreadId, registerHydrated, hydrateActiveFiles, hydrateRunTrace, projectId, rememberHistory, discardHistory, draftSession?.sessionToken]);
 
   // Restore final messages with their persisted identities; errors remain visible.
   const handleRunRestored = React.useCallback((outcome: RunRestoreOutcome) => {
@@ -1474,8 +1474,18 @@ function useCopilotKitV2PanelController({
       const text = (override ?? inputDraft).trim();
       if (sendIsBlocked || text === "") return false;
       let hostAttempt: HostRunAttempt;
-      try { hostAttempt = captureHostRunContext(opts?.hostContext); if (hostAttempt.context && !chatThreadIdRef.current) throw new Error("HOST_RUN_CONTEXT_UNAVAILABLE"); }
-      catch { setError(HOST_RUN_CONTEXT_UNAVAILABLE); return false; }
+      try {
+        const attachmentMimes = (opts?.attachments ?? attach.uploadedAttachments).map(file => file.mime);
+        const pending = prepareHostSend({ text, attachmentMimes }, opts?.hostContext,
+          () => override !== undefined || inputDraftRef.current.trim() === text);
+        const attempt = pending instanceof Promise ? await pending : pending;
+        if (!attempt) return false;
+        if (attempt.context && !chatThreadIdRef.current) throw new Error(HOST_RUN_CONTEXT_UNAVAILABLE);
+        hostAttempt = attempt;
+      } catch (cause) {
+        setError(cause instanceof Error && cause.message !== "HOST_RUN_CONTEXT_UNAVAILABLE" ? cause.message : HOST_RUN_CONTEXT_UNAVAILABLE);
+        return false;
+      }
       // chat-parity-attachments (issue #2022) -- 上传未完成时不发送，与 composer 里
       // 附件行的 spinner/进度条同一份诚实约束（旧轨道 `ChatAttachMaterialModal`
       // 「加入这一轮」按钮同一条禁用逻辑）。
@@ -1546,7 +1556,7 @@ function useCopilotKitV2PanelController({
         if (attachmentIds.length > 0) forwardedProps.attachmentIds = attachmentIds;
         if (realtimeContext) forwardedProps.realtimeContext = realtimeContext;
         if(hostAttempt.context && chatThreadId && draftSession?.userId && draftSession.sessionToken) {
-          hostAttempt.context.started(clientMessageId);
+          hostAttempt.context.started(clientMessageId, text);
           prepareHostAcceptance({attempt:hostAttempt,threadId:chatThreadId,clientMessageId,actorId:draftSession.userId,text,sessionToken:draftSession.sessionToken});
         }
         await copilotkit.runAgent({ agent, forwardedProps });
@@ -1593,7 +1603,7 @@ function useCopilotKitV2PanelController({
         return acceptedRunEpoch.current > acceptedBefore;
       }
     },
-    [attemptErrors, runTrace.liveSignal.generation, agent, copilotkit, inputDraft, setInputDraft, attach, attachmentThreadId, onMessageSent, acceptedRunEpoch, projectId, resolveAttachmentThreadId, realtimeContext, sendIsBlocked, scrollMessagesToBottom, captureHostRunContext,prepareHostAcceptance,cancelHostAcceptance,draftSession?.userId,draftSession?.sessionToken],
+    [attemptErrors, runTrace.liveSignal.generation, agent, copilotkit, inputDraft, setInputDraft, attach, attachmentThreadId, onMessageSent, acceptedRunEpoch, projectId, resolveAttachmentThreadId, realtimeContext, sendIsBlocked, scrollMessagesToBottom, prepareHostSend,prepareHostAcceptance,cancelHostAcceptance,draftSession?.userId,draftSession?.sessionToken],
 
   );
 
@@ -1764,7 +1774,17 @@ function useCopilotKitV2PanelController({
     draftScope: JSON.stringify([draftSession?.currentOrgId ?? orgId, draftSession?.userId ?? null, projectId]),
     clearDraft: clearRunningDraft, setError,
   });
-  const sendWhileRunning = React.useCallback((options?: { forceQueue?: boolean }) => { if (hostRunPresent) { setError(HOST_RUN_BUSY); return Promise.resolve(); } return ordinarySendWhileRunning(options); }, [hostRunPresent, ordinarySendWhileRunning]);
+  const sendWhileRunning = React.useCallback(async (options?: { forceQueue?: boolean }) => {
+    if (!hostRunPresent) return ordinarySendWhileRunning(options);
+    if (!canWrite || archived) return;
+    try {
+      await prepareHostWhileRunning(inputDraftRef.current.trim(), !!options?.forceQueue, () => {
+        if (interjectionRun.runId && cancellation.canCancel) void cancellation.cancel();
+      });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : HOST_RUN_CONTEXT_UNAVAILABLE);
+    }
+  }, [hostRunPresent, ordinarySendWhileRunning, canWrite, archived, prepareHostWhileRunning, interjectionRun.runId, cancellation]);
 
   /*
     2026-09-02 composer 三层结构——三样新状态，全部只服务于第二行：

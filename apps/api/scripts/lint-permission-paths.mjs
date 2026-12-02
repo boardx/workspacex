@@ -44,6 +44,7 @@ import { ARTIFACT_INDEX_WRITER_PATH, checkArtifactIndexWriter } from "./lib/arti
 import { STANDARD_TOOL_RUN_PATH, checkStandardToolRun } from "./lib/standard-tool-run-boundary.mjs";
 import { AIDT_NATIVE_AGENT_PATH, checkAidtNativeAgent } from "./lib/aidt-native-agent-boundary.mjs";
 import { AIDT_NATIVE_RUN_INPUT_PATH, checkAidtNativeRunInput } from "./lib/aidt-native-run-input-boundary.mjs";
+import { AIDT_CHAT_PRIVACY_PATH, checkAidtChatPrivacy } from "./lib/aidt-chat-privacy-boundary.mjs";
 import { STANDARD_SCHEDULE_PATH, checkStandardSchedule } from "./lib/standard-schedule-boundary.mjs";
 import { ENTERPRISE_FINANCIAL_PATHS, checkEnterpriseFinancialBoundary } from "./lib/enterprise-financial-boundary.mjs";
 import { COMMERCIAL_CAPACITY_PATH, checkCommercialCapacity } from "./lib/commercial-capacity-boundary.mjs";
@@ -751,6 +752,14 @@ for (const root of ROOTS) {
       const errors = checkArtifactIndexWriter(body);
       if (!existsSync(join(API, "scripts/tests/artifact-index-writer-boundary.test.mjs"))) errors.push("index writer authorization counterexamples missing");
       for (const error of errors) { console.error(`✗ ${rel}: ${error}`); fail++; }
+      continue;
+    }
+    if (rel === AIDT_CHAT_PRIVACY_PATH) {
+      const errors = checkAidtChatPrivacy(body);
+      for (const evidence of ["scripts/tests/aidt-chat-privacy-boundary.test.mjs", "tests/aidt-stages/chat-privacy-real-pg.test.ts"]) {
+        if (!existsSync(join(API, evidence))) errors.push("privacy projection evidence missing: " + evidence);
+      }
+      for (const error of errors) { console.error("✗ " + rel + ": " + error); fail++; }
       continue;
     }
     if (rel === AIDT_NATIVE_RUN_INPUT_PATH) {

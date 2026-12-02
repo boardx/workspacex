@@ -807,6 +807,7 @@ export const operations = {
     }).strict(),
     out: z.object({
       messages: z.array(DurableMessage), nextCursor: z.string().nullable(),
+      privacyEpoch: z.number().int().nonnegative().optional(), privacyWatermark: z.string().datetime().nullable().optional(),
     }).strict(),
     err: ["NOT_VISIBLE", "AUTHZ_UNAVAILABLE"] as const,
   },

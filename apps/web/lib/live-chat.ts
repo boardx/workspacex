@@ -1,3 +1,4 @@
+import { observeChatPrivacy } from "./chat/history-privacy";
 /**
  * F368 —— 对话束的真实 API 薄封装，供 `/chat/live` 页面使用。
  *
@@ -405,7 +406,8 @@ export async function listMessages(
   opts: { cursor?: string; limit?: number } = {},
   sessionToken?: string,
 ): Promise<ListMessagesOut> {
-  return apiRequest<ListMessagesOut>(
+  const bearer = sessionToken ?? getStoredSessionToken() ?? undefined;
+  const page = await apiRequest<ListMessagesOut>(
     chat.operations.listMessages.path.replace(":threadId", encodeURIComponent(threadId)),
     {
       method: "GET",
@@ -413,9 +415,11 @@ export async function listMessages(
         cursor: opts.cursor,
         limit: opts.limit === undefined ? undefined : String(opts.limit),
       },
-      sessionToken,
+      sessionToken: bearer,
     },
   );
+  observeChatPrivacy(threadId, bearer, page.privacyEpoch);
+  return page;
 }
 
 export async function createMessage(

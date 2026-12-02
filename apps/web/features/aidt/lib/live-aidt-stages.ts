@@ -1,3 +1,4 @@
+import { requestChatPrivacyRecheck } from "@/lib/chat/history-privacy";
 import { operations, type AidtIntakeStageId, type SharedStageValue, type SaveStageInput } from "@repo/contracts/aidt-stages";
 import { apiRequest } from "@/lib/api-client";
 
@@ -26,6 +27,7 @@ export async function saveAidtStage(input: AidtSaveStageInput, sessionToken: str
   const body = operations.save.in.parse(input);
   const result = operations.save.out.parse(await apiRequest<unknown>(path(body.projectId, body.stageId), { method: "PUT", sessionToken, signal, body }));
   if (result.stage.projectId !== body.projectId || result.stage.stageId !== body.stageId) throw new Error("AIDT_STAGE_SCOPE_MISMATCH");
+  if (body.stageId === 2) requestChatPrivacyRecheck(body.projectId);
   return result;
 }
 

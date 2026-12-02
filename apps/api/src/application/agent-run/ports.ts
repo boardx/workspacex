@@ -784,6 +784,7 @@ export interface AgentRunStore {
   ): Promise<readonly ThreadHistoryMessage[]>;
 
   /** F154 L2 —— 读该线程的持久滚动摘要状态（`thread_context_state`）。还没摘要过 → null。 */
+  durableMemoryDisabled?(orgId: OrgId, threadId: string): Promise<boolean>;
   readThreadContextState(orgId: OrgId, threadId: string): Promise<ThreadContextState | null>;
 
   /**
@@ -1036,6 +1037,8 @@ export interface ModelCallInput {
   /** Non-secret binding issued by the trusted native session owner. */
   /** Gateway attested managed AIDT agent only; never browser supplied. */
   readonly aidtGuideNative?: boolean;
+  /** Server-owned source policy; never accepted from model or browser. */
+  readonly durableMemoryDisabled?: boolean;
   readonly nativeSession?: z.infer<typeof import("@repo/contracts/native-session-binding").NativeSessionBindingRef>;
   /** Trusted executor restriction. A text-only subtask must not inherit parent tools. */
   readonly executionMode?: z.infer<typeof SC.RestrictedExecutionMode>;

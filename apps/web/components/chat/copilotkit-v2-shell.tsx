@@ -3,6 +3,7 @@
 import { useBrowserTitle } from "@/components/system/browser-title";
 import * as React from "react";
 import { createPortal } from "react-dom";
+import { useChatPrivacyEpoch } from "@/lib/chat/use-history-privacy";
 import { ChatShareButton } from "./chat-share-button";
 import { ChatHandoffStream } from "@/components/chat/chat-handoff-panel";
 import { handoffDraftText, type HandoffView } from "@/lib/agent-handoff";
@@ -603,7 +604,8 @@ export function CopilotKitV2Shell({
    * 「材料」这份数据同时下传给消息面板作 `@` 引用候选（CK-P2）——同一份事实，
    * 不让面板发第二次请求。
    */
-  const rightKey = bearer && selectedThreadId ? JSON.stringify([bearer, projectId, selectedThreadId]) : null;
+  const privacyEpoch = useChatPrivacyEpoch(selectedThreadId, bearer);
+  const rightKey = bearer && selectedThreadId ? JSON.stringify([bearer, projectId, selectedThreadId, privacyEpoch ?? 0]) : null;
   const [artifactsResult, setArtifactsResult] = React.useState<{ key: string; value: ListThreadArtifactsOut } | null>(null);
   const [materialsResult, setMaterialsResult] = React.useState<{ key: string; value: ListThreadAttachmentsOut } | null>(null);
   /**
@@ -653,8 +655,8 @@ export function CopilotKitV2Shell({
   const canGeneratePersona = threadDetail?.capabilities.includes("artifact.land") ?? false;
 
   const loadRightPanel = React.useCallback(async () => {
-    if (!bearer || !selectedThreadId) return;
-    const key = JSON.stringify([bearer, projectId, selectedThreadId]);
+    if (!bearer || !selectedThreadId || !rightKey) return;
+    const key = rightKey;
     const threadId = selectedThreadId;
     const generation = ++rightGeneration.current;
     setRightLoadingKey(key);
@@ -683,7 +685,7 @@ export function CopilotKitV2Shell({
       setMaterialsFailure({ key, cause: nextMaterials.reason });
     }
     setRightLoadingKey(null);
-  }, [bearer, selectedThreadId, projectId]);
+  }, [bearer, selectedThreadId, projectId, rightKey]);
 
   React.useEffect(() => {
     if (rightKey) void loadRightPanel();
@@ -719,8 +721,8 @@ export function CopilotKitV2Shell({
   const rosterLoading = rightKey !== null && roster === null && rosterError === null;
 
   const loadRoster = React.useCallback(async () => {
-    if (!bearer || !selectedThreadId) return;
-    const key = JSON.stringify([bearer, projectId, selectedThreadId]);
+    if (!bearer || !selectedThreadId || !rightKey) return;
+    const key = rightKey;
     const generation = ++rosterGeneration.current;
     try {
       const result = await getAgentPanel(selectedThreadId, projectId, bearer);
@@ -732,7 +734,7 @@ export function CopilotKitV2Shell({
       setRosterResult(null);
       setRosterFailure({ key, cause: failure });
     }
-  }, [bearer, selectedThreadId, projectId]);
+  }, [bearer, selectedThreadId, projectId, rightKey]);
 
   React.useEffect(() => {
     if (rightKey) void loadRoster();

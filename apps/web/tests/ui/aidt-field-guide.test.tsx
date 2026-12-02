@@ -1,14 +1,20 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { AIDT_GUIDE_FIELDS, type AidtGuideStage, type AidtGuideState } from "@repo/contracts/aidt-workshop/guide";
 import { CopilotKitV2AgentSelectionProvider } from "@/lib/copilotkit-v2-agent-selection";
 import { ChatHostTextActionContext } from "@/components/chat/chat-host-panel";
 import { AidtFieldGuide } from "@/features/aidt/components/aidt-field-guide";
-import { AidtStepAgentContext, AidtMaterialTurnContext, type AidtMaterialTurn, AidtNativeTurnContext } from "@/features/aidt/components/aidt-native-turn-context";
+import { StageDraft } from "@repo/contracts/aidt-stages";
+import type { HostSendInput } from "@/lib/chat/host-run-context";
+import { readAidtStage } from "@/features/aidt/lib/live-aidt-stages";
+import { AidtMaterialPreflight, AidtStepAgentContext, AidtMaterialTurnContext, type AidtMaterialTurn, AidtNativeTurnContext } from "@/features/aidt/components/aidt-native-turn-context";
 import { writeAidtInterview, readAidtInterviews } from "@/features/aidt/lib/aidt-interviews";
 import type { AidtUiStageDraft } from "@/features/aidt/lib/aidt-ui-drafts";
 import { requestAidtGuide } from "@/features/aidt/lib/live-aidt-guide";
 
+vi.mock("@/features/aidt/lib/live-aidt-stages", async original => ({ ...await original<typeof import("@/features/aidt/lib/live-aidt-stages")>(), readAidtStage: vi.fn() }));
+const restore = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/copilotkit-v2-run-restore", () => ({ useCopilotKitV2RunRestore: restore }));
 vi.mock("@/features/aidt/lib/live-aidt-guide", () => ({ requestAidtGuide: vi.fn() }));
 const request = vi.mocked(requestAidtGuide);
 const scope = { projectId: "p", entityId: "card", sessionToken: "session" };
@@ -85,7 +91,16 @@ it("keeps research authorization in its scoped tools and never applies restored 
   fireEvent.click(await screen.findByRole("button", { name: "授权范围" }));
   expect(screen.getByRole("checkbox", { name: "共享文字记录" })).not.toBeChecked();
   expect(saveDraft).not.toHaveBeenCalled();
-  ui.rerender(view({ id: "my-live-message", text: note, consume: () => true }));
+  let consumed = false;
+  const consume = () => { if (consumed) return false; consumed = true; return true; };
+  const accepted = { id: "my-live-message", runId: "run-a", threadId: "thread", text: note, consume };
+  ui.rerender(view(accepted));
+  expect(saveDraft).not.toHaveBeenCalled();
+  const finish = () => restore.mock.calls.slice().reverse().find(args => args[0] === "run-a")![2];
+  act(() => finish()({ kind: "settled", view: { runId: "run-a", threadId: "thread", status: "failed" } }));
+  expect(saveDraft).not.toHaveBeenCalled();
+  ui.rerender(view({ ...accepted, runId: "run-b" }));
+  act(() => restore.mock.calls.slice().reverse().find(args => args[0] === "run-b")![2]({ kind: "settled", view: { runId: "run-b", threadId: "thread", status: "succeeded" } }));
   await waitFor(() => expect(saveDraft).toHaveBeenCalledTimes(1));
   expect(readAidtInterviews(draft.fields)[0]?.consent?.notes).toBe(true);
   ui.unmount();
@@ -151,4 +166,24 @@ it("reconciles a newer recovered guide head, then confirms the exact revision wr
   fireEvent.click(button);
   await waitFor(() => expect(generate).toHaveBeenCalledWith(expect.objectContaining({ revision: 6, artifactRevision: 12 }), expect.any(AbortSignal)));
   expect(request.mock.calls.at(-1)?.[2]).toMatchObject({ action: "confirmRound", expectedRevision: 5, expectedArtifactRevision: 12 });
+});
+
+it("checks the saved interview's authorization before dispatching original text, excerpts or native attachments", async () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  const draft = writeAidtInterview({ fields: {}, ideas: [], selectedIdeaId: "" }, { version: 1, id, code: "P01", topicRevision: 1,
+    topic: "等车", goal: "记录", original: "发生什么？", adopted: "发生什么？", guideConfirmed: true, consent: null });
+  const stage = { projectId: "p", stageId: 2, revision: 2, updatedAt: "", updatedBy: "u", sourceStageRevisions: [],
+    content: { schemaVersion: 1 as const, draft: StageDraft.parse(draft) } };
+  vi.mocked(readAidtStage).mockResolvedValue({ stage });
+  const preflight = { restrictions: { current: 0 }, current: null as ((input: HostSendInput) => Promise<number>) | null };
+  const persist = vi.fn();
+  const flow = session(2);
+  render(<AidtMaterialPreflight.Provider value={preflight}><AidtFieldGuide {...scope} stageId={2} entityId={id}
+    readOnly={false} onArtifactChanged={vi.fn()} interviewMaterials={{ ...scope, entityId: id, draft, readOnly: false, saveDraft: persist }} /></AidtMaterialPreflight.Provider>);
+  await screen.findByRole("button", { name: "授权范围" });
+  await expect(preflight.current!({ text: "原文：尚未授权", attachmentMimes: [] })).rejects.toThrow("共享授权");
+  await expect(preflight.current!({ text: "摘录：尚未授权", attachmentMimes: [] })).rejects.toThrow("共享授权");
+  await expect(preflight.current!({ text: "访谈照片", attachmentMimes: ["image/png"] })).rejects.toThrow("共享授权");
+  expect(persist).not.toHaveBeenCalled();
+  expect(flow.sendText).not.toHaveBeenCalled();
 });

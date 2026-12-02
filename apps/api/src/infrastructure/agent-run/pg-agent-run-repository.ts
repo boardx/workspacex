@@ -1,3 +1,4 @@
+import { chatPrivacyVisible, runPrivacyVisible } from "../chat/aidt-chat-privacy";
 import {CreditRequiredBody} from "@repo/contracts/billing-consumption";
 import type { AidtRunContextSnapshotStore } from "../../application/aidt-run-context/ports";
 import {ownedRunCreditFailure} from "../../application/agent-run/run-credit-failure";
@@ -562,7 +563,7 @@ export class PgAgentRunRepository implements AgentRunStore {
 
   async readLegacyExecutionEvents(orgId:OrgId,runId:string):Promise<readonly ExecutionEvent[]> {
     return this.db.withTenant(orgId,async s=>{
-      const run=(await s.query<{status:string;ended_at:Date|null}>(`SELECT status,ended_at FROM agent_runs r WHERE org_id=$1 AND id=$2
+      const run=(await s.query<{status:string;ended_at:Date|null}>(`SELECT status,ended_at FROM agent_runs r WHERE org_id=$1 AND id=$2 AND ${runPrivacyVisible("r")}
         AND NOT EXISTS(SELECT 1 FROM agent_execution_events e WHERE e.org_id=r.org_id AND e.run_id=r.id)`,[orgId,runId])).rows[0];
       if(!run) return [];
       const steps=(await s.query<StepRow & {seq:number}>(`SELECT * FROM agent_run_steps WHERE org_id=$1 AND run_id=$2 ORDER BY seq`,[orgId,runId])).rows;
@@ -576,7 +577,8 @@ export class PgAgentRunRepository implements AgentRunStore {
     return this.db.withTenant(orgId, async (session) => {
       const { rows } = await session.query<{ seq: number; payload: Record<string, unknown>; created_at: Date }>(
         `SELECT seq,payload,created_at FROM agent_execution_events
-         WHERE org_id=$1 AND run_id=$2 AND seq>$3 ORDER BY seq LIMIT 1000`, [orgId, runId, afterSeq],
+         WHERE org_id=$1 AND run_id=$2 AND seq>$3
+           AND EXISTS (SELECT 1 FROM agent_runs privacy_run WHERE privacy_run.org_id=$1 AND privacy_run.id=$2 AND ${runPrivacyVisible("privacy_run")}) ORDER BY seq LIMIT 1000`, [orgId, runId, afterSeq],
       );
       return rows.map((row) => ExecutionEvent.parse({ ...row.payload, runId, seq: row.seq, emittedAt: row.created_at.toISOString() }));
     });
@@ -598,6 +600,7 @@ export class PgAgentRunRepository implements AgentRunStore {
       const { rows } = await s.query<{ seq: number; text: string; created_at: Date }>(
         `SELECT seq, text, created_at FROM agent_run_deltas
           WHERE org_id=$1 AND run_id=$2 AND seq > $3
+            AND EXISTS (SELECT 1 FROM agent_runs privacy_run WHERE privacy_run.org_id=$1 AND privacy_run.id=$2 AND ${runPrivacyVisible("privacy_run")})
           ORDER BY seq ASC`,
         [orgId, runId, afterSeq],
       );
@@ -1171,7 +1174,7 @@ export class PgAgentRunRepository implements AgentRunStore {
            JOIN chat_threads t ON t.id=r.thread_id AND t.org_id=r.org_id
            LEFT JOIN chat_messages reply
              ON reply.agent_run_id=r.id AND reply.org_id=r.org_id AND reply.author_kind='agent'
-          WHERE r.org_id=$1 AND r.id=$2`,
+          WHERE r.org_id=$1 AND r.id=$2 AND ${runPrivacyVisible("r")}`,
         [orgId, runId],
       );
       const row = run.rows[0];
@@ -1367,7 +1370,7 @@ export class PgAgentRunRepository implements AgentRunStore {
            SELECT cm.author_kind, cm.body, cm.created_at, cm.id,
                   ${attachmentsAggSql("cm.id")} AS attachments
              FROM chat_messages cm
-            WHERE cm.org_id=$1 AND cm.thread_id=$2
+            WHERE cm.org_id=$1 AND cm.thread_id=$2 AND ${chatPrivacyVisible("cm")}
               AND (cm.created_at, cm.id) < (
                 SELECT created_at, id FROM chat_messages WHERE org_id=$1 AND id=$3
               )
@@ -1395,6 +1398,10 @@ export class PgAgentRunRepository implements AgentRunStore {
     });
   }
 
+  async durableMemoryDisabled(orgId: OrgId, threadId: string): Promise<boolean> {
+    return this.db.withTenant(orgId,async s => (await s.query(`SELECT 1 FROM aidt_chat_privacy WHERE org_id=$1 AND thread_id=$2`,[orgId,threadId])).rows.length > 0);
+  }
+
   async readThreadContextState(orgId: OrgId, threadId: string): Promise<ThreadContextState | null> {
     return this.db.withTenant(orgId, async (s) => {
       const result = await s.query<{
@@ -1405,7 +1412,8 @@ export class PgAgentRunRepository implements AgentRunStore {
       }>(
         `SELECT summary, summarized_through_id, summarized_through_at, version
            FROM thread_context_state
-          WHERE org_id=$1 AND thread_id=$2`,
+          WHERE org_id=$1 AND thread_id=$2
+            AND NOT EXISTS (SELECT 1 FROM aidt_chat_privacy p WHERE p.org_id=$1 AND p.thread_id=$2)`,
         [orgId, threadId],
       );
       const row = result.rows[0];
@@ -1443,7 +1451,8 @@ export class PgAgentRunRepository implements AgentRunStore {
       const result = await s.query<{ thread_id: string }>(
         `INSERT INTO thread_context_state
            (thread_id, org_id, summary, summarized_through_id, summarized_through_at, version, updated_at)
-         VALUES ($1, $2, $3, $4, $5, 1, now())
+         SELECT $1, $2, $3, $4, $5, 1, now()
+         WHERE NOT EXISTS (SELECT 1 FROM aidt_chat_privacy p WHERE p.org_id=$2 AND p.thread_id=$1)
          ON CONFLICT (thread_id) DO UPDATE
            SET summary = EXCLUDED.summary,
                summarized_through_id = EXCLUDED.summarized_through_id,
@@ -1473,7 +1482,7 @@ export class PgAgentRunRepository implements AgentRunStore {
       // facts ("nothing to show yet" vs. "no such run") and `getRunTranscript` needs to
       // tell them apart.
       const run = await s.query<{ id: string }>(
-        `SELECT id FROM agent_runs WHERE org_id=$1 AND id=$2`,
+        `SELECT id FROM agent_runs r WHERE org_id=$1 AND id=$2 AND ${runPrivacyVisible("r")}`,
         [orgId, runId],
       );
       if (run.rows.length === 0) return null;

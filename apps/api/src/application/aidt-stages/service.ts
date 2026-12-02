@@ -171,8 +171,10 @@ export class AidtStagesService {
       || (command && !AidtOutputEditCommand.safeParse(command).success)) throw new AidtStageError("AIDT_STAGE_INVALID");
     return this.access(actor, !!command, (tx, decision) => useOutputEdits(tx, row => unwrap(row, decision), target, command));
   }
-  guide(actor: StageActor, stageId: AidtGuideStage, entityId?: string, raw?: AidtGuideCommand) {
-    return this.executeGuide(actor, stageId, entityId, raw);
+  async guide(actor: StageActor, stageId: AidtGuideStage, entityId?: string, raw?: AidtGuideCommand) {
+    const parsed = raw === undefined ? undefined : AidtGuideCommand.safeParse(raw);
+    if (parsed && !parsed.success) throw new AidtStageError("AIDT_STAGE_INVALID");
+    return this.executeGuide(actor, stageId, entityId, parsed?.data);
   }
   async guideNativeContext(actor: StageActor, stageId: AidtGuideStage, entityId: string) {
     let fields: AidtGuideField[] = [];
@@ -187,10 +189,7 @@ export class AidtStagesService {
     return this.executeGuide(actor, stageId, entityId, {action:"message", value:turn.message,
       operationId:turn.operationId, expectedRevision:turn.expectedRevision, expectedArtifactRevision:turn.expectedArtifactRevision}, turn).then(withoutGuideExchanges);
   }
-  private async executeGuide(actor: StageActor, stageId: AidtGuideStage, entityId?: string, raw?: AidtGuideCommand, native?: AidtNativeGuideTurn) {
-    const parsed = raw === undefined ? undefined : AidtGuideCommand.safeParse(raw);
-    if (parsed && !parsed.success) throw new AidtStageError("AIDT_STAGE_INVALID");
-    const command = parsed?.data;
+  private async executeGuide(actor: StageActor, stageId: AidtGuideStage, entityId?: string, command?: AidtGuideCommand, native?: AidtNativeGuideTurn) {
     const accessGuide = (dialogue?: Parameters<typeof useAidtGuide>[6]) => this.access(actor, command !== undefined, async (tx, decision) => {
       // Guide approval writes preparation fields independently of the native artifact save.
       // Give that write the same live idea and linked Design checks inside the project transaction.
@@ -323,7 +322,7 @@ export class AidtStagesService {
         : aidtSavedEntityTitle(saved, entityId, purpose);
       if (title === null) throw new AidtStageError("AIDT_STAGE_NOT_FOUND");
       const threadId = aidtEntityThreadId(actor, stageId, entityId, purpose);
-      return unwrap(await tx.ensureEntityThread(threadId, title, stageId === 2 && purpose === "stage"), decision);
+      return unwrap(await tx.ensureEntityThread(threadId, title, stageId === 2 && purpose === "stage", stageId === 2 && purpose === "stage" ? entityId : undefined), decision);
     });
   }
   assertPrototypeDesignLinked(actor: StageActor, designId: string) {

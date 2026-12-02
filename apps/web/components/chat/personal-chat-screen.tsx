@@ -1,6 +1,7 @@
 "use client";
 import { identity } from "@repo/contracts";
 
+import { useChatPrivacyEpoch } from "@/lib/chat/use-history-privacy";
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, MessageSquare, RefreshCw } from "lucide-react";
@@ -96,7 +97,8 @@ export function PersonalChatScreen({ initialThreadId }: { initialThreadId: strin
    * 它没有历史，骨架在这里不是加载提示，是错误暗示。
    */
   const justCreatedThreadIdRef = React.useRef<string | null>(null);
-  const detailKey = sourceKey && selectedThreadId ? `${sourceKey} ${selectedThreadId}` : null;
+  const privacyEpoch = useChatPrivacyEpoch(selectedThreadId, bearer);
+  const detailKey = sourceKey && selectedThreadId ? JSON.stringify([sourceKey, selectedThreadId, privacyEpoch ?? 0]) : null;
   const [detailResult, setDetailResult] = React.useState<Sourced<GetThreadOut> | null>(null);
   const [detailLoadingKey, setDetailLoadingKey] = React.useState<string | null>(null);
   const [detailFailure, setDetailFailure] = React.useState<Sourced<string> | null>(null);

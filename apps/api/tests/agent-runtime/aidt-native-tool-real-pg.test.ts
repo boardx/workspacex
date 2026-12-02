@@ -26,7 +26,10 @@ import {PgChatRepository} from "../../src/infrastructure/chat/pg-chat-repository
 let db:PgDatabase;
 beforeAll(async()=>{ensureDatabase();await migrateOnce();db=new PgDatabase(appConfig());});
 afterAll(async()=>{await db?.close();});
-it("accepts a real managed native run, checks callback authority and stores one run-bound guide transition",async()=>{
+it.each([
+ {scenario:"a short answer",text:"我们研究课前等餐的学生",interpreted:{intent:"answer",answers:[{fieldId:"people",value:"课前等餐的学生"}],reply:"请描述具体场景。"},confirmed:{people:"课前等餐的学生"}},
+ {scenario:"a multi-paragraph clarification",text:"小组目前还在讨论，以下是我们需要澄清的问题。\n".repeat(160)+"请解释怎样区分观察和猜测？",interpreted:{intent:"clarify",answers:[],reply:"观察应当来自现场记录。"},confirmed:{}},
+])("accepts $scenario in a real managed native run and stores one run-bound guide transition",async({text,interpreted,confirmed})=>{
  const f=await createBridgePgFixture(db);let owner:PgNativeSessionOwner|undefined;let runId:string|undefined;
  const oldKey=process.env.DEEP_AGENT_SERVICE_INTERNAL_KEY;process.env.DEEP_AGENT_SERVICE_INTERNAL_KEY="synthetic-callback-key";
  try {
@@ -45,7 +48,7 @@ it("accepts a real managed native run, checks callback authority and stores one 
   await expect(commands.accept(f.orgId,{projectId:f.projectId,threadId,actorId:f.studentId,clientMessageId:randomUUID(),text:"非托管 Agent 不能推进",selectedAgentId:ordinary.agentId,
    messageId:"denied-"+randomUUID(),runId:"denied-"+randomUUID(),snapshot:otherSnapshot,
    aidtContext:{schemaVersion:1,purpose:"stage",projectId:f.projectId,stageId:1,entityId:entity,stageRevisions:[{stageId:1,revision:source.revision}]}})).rejects.toThrow("AIDT_CONTEXT_NOT_AVAILABLE");
-  runId="native-guide-"+randomUUID();const messageId="student-"+randomUUID(),text="我们研究课前等餐的学生";
+  runId="native-guide-"+randomUUID();const messageId="student-"+randomUUID();
   await commands.accept(f.orgId,{projectId:f.projectId,threadId,actorId:f.studentId,clientMessageId:randomUUID(),text,selectedAgentId:agentId,messageId,runId,snapshot,
    aidtContext:{schemaVersion:1,purpose:"stage",projectId:f.projectId,stageId:1,entityId:entity,stageRevisions:[{stageId:1,revision:source.revision}]}});
   const claimed=(await runs.claimQueued(f.orgId,1))[0]!;expect(claimed.kind).toBe("executable");
@@ -60,15 +63,17 @@ it("accepts a real managed native run, checks callback authority and stores one 
   const authority=new ToolExecutionAuthority(reader,runs,{hasGrant:async()=>false} as never);
   const bridge=new StandardAidtService(new PgAidtNativeRunInputRepository(db),f.stages,agents);
   const controller=new StandardAidtToolsController(bridge,authority,runs,new PgIdentityRepository(db),{next:randomUUID},new PgChatRepository(db));
-  const toolArgs={expectedRevision:stepInfo!.state.revision,expectedArtifactRevision:stepInfo!.state.artifactRevision,
-   interpreted:{intent:"answer",answers:[{fieldId:"people",value:"课前等餐的学生"}],reply:"请描述具体场景。"}};
+  const toolArgs={expectedRevision:stepInfo!.state.revision,expectedArtifactRevision:stepInfo!.state.artifactRevision,interpreted};
   const body={orgId:f.orgId,attemptId:context.attemptId,leaseEpoch:1,toolCallId:"call-one",toolName:"wx_aidt_transition",toolArgs};
   const result=await controller.invoke("synthetic-callback-key",runId,body);
-  expect(result.state.confirmed.people).toBe("课前等餐的学生");expect(result.state.exchanges).toBeUndefined();
+  expect(result.state.confirmed).toEqual(confirmed);expect(result.state.exchanges).toBeUndefined();
+  expect(result.state.revision).toBe(stepInfo!.state.revision+1);
+  if(interpreted.intent==="clarify") expect(result.state.artifactRevision).toBe(stepInfo!.state.artifactRevision);
   expect((await controller.invoke("synthetic-callback-key",runId,body)).state.revision).toBe(result.state.revision);
   await expect(controller.invoke("synthetic-callback-key",runId,{...body,orgId:f.otherOrgId})).rejects.toMatchObject({status:403});
   await expect(controller.invoke("synthetic-callback-key",runId,{...body,toolArgs:{...toolArgs,message:"forged"}})).rejects.toMatchObject({status:400});
-  const count=await asApp(f.orgId,s=>s.query<{n:string}>("SELECT count(*) AS n FROM chat_messages WHERE org_id=$1 AND thread_id=$2",[f.orgId,threadId]));expect(Number(count.rows[0]!.n)).toBe(1);
+  const messages=await asApp(f.orgId,s=>s.query<{id:string;body:string}>("SELECT id,body FROM chat_messages WHERE org_id=$1 AND thread_id=$2",[f.orgId,threadId]));
+  expect(messages.rows).toEqual([{id:messageId,body:text}]);
   await asApp(f.orgId,s=>s.query("UPDATE agent_runs SET lease_expires_at=now()-interval '1 second' WHERE org_id=$1 AND id=$2",[f.orgId,runId]));
   await expect(controller.invoke("synthetic-callback-key",runId,body)).rejects.toMatchObject({status:403});
  } finally {if(owner&&runId)await owner.releaseForRun(f.orgId,runId);if(oldKey===undefined)delete process.env.DEEP_AGENT_SERVICE_INTERNAL_KEY;else process.env.DEEP_AGENT_SERVICE_INTERNAL_KEY=oldKey;await f.cleanup();}

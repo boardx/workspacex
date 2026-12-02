@@ -46,6 +46,19 @@ export function parseMaterialConsent(text: string): ConsentEdit | null {
   return { enabled, changed: changed as Scope[], exclusive: Boolean(natural && natural[1]) };
 }
 
+export function isAidtRawMaterialCommand(text: string) {
+  return /^(?:原文|摘录|定位)[：:]/u.test(text.trim());
+}
+
+/** These commands reduce access or stop capture before a new model run is admitted. */
+export function isAidtProtectiveMaterialCommand(text: string) {
+  if (text.trim() === "停止录音") return true;
+  try {
+    const edit = parseMaterialConsent(text);
+    return !!edit && (!edit.enabled || !!edit.exclusive);
+  } catch { return false; }
+}
+
 export function updateMaterialConsent(consent: AidtInterview["consent"], edit: ConsentEdit) {
   const flags = { notes: !!consent?.notes, photos: !!consent?.photos, audio: !!consent?.audio,
     capture: !!consent?.capture, asr: !!consent?.asr };

@@ -9,6 +9,12 @@ type Callback = { baseUrl: string; key: string; runId: string; identity: Record<
 const stepInfo = z.object({ state: AidtGuideState, fields: z.array(AidtGuideField) });
 export type LoopbackAidtTurn = { messages: unknown[]; reply: string };
 
+export function aidtHistoryProbe(message: string, upstream: unknown): string | undefined {
+  const marker = process.env.LOOPBACK_AIDT_PRIVATE_MARKER;
+  if (!marker || message !== process.env.LOOPBACK_AIDT_HISTORY_PROBE) return;
+  return JSON.stringify(upstream).includes(marker) ? "[material present]" : "[material absent]";
+}
+
 /** Controlled native model upstream. Tool execution and state changes belong to the real API. */
 export async function loopbackAidtTransition(messages: readonly Message[], binding: unknown, callback: Callback | undefined): Promise<LoopbackAidtTurn | undefined> {
   const reference = NativeSessionBindingRef.safeParse(binding);
@@ -33,7 +39,9 @@ export async function loopbackAidtTransition(messages: readonly Message[], bindi
     : text === "请推理补充剩余信息" ? "inferMissing" : undefined;
   const field = fields.find(item => item.id === state.currentField?.id);
   const inference = control === "inferMissing" && state.stageId === 1 ? [{fieldId:"scene",value:"可以先在课后等待接驳车的场景验证。"}] : undefined;
-  const answers = !control && field ? [{ fieldId: field.id, value: text }] : [];
+  // Material declarations are handled by the interview's explicit material controls.
+  const material = state.stageId === 2 && /^(?:已获授权|撤回授权|原文)[：:]/u.test(text);
+  const answers = !control && !material && field ? [{ fieldId: field.id, value: text }] : [];
   const args = AidtTransitionInput.parse({ expectedRevision: state.revision, expectedArtifactRevision: state.artifactRevision,
     interpreted: { intent: answers.length ? "answer" : "clarify", answers, reply: "已核对当前讨论。",
       roundAction: control, suggestions: inference } });
@@ -45,7 +53,9 @@ export async function loopbackAidtTransition(messages: readonly Message[], bindi
   });
   if (!response.ok) throw new Error("AIDT transition returned HTTP " + response.status);
   const result = AidtTransitionOutput.parse(await response.json());
-  const reply = result.state.round?.phase === "choosing" ? "要让 AI 推理补充剩余信息，还是直接结束？"
+  const quotedSource = material && text.startsWith("原文：") && text.split("\n").at(-1);
+  const reply = quotedSource ? "你粘贴的最后一段是：" + quotedSource
+    : result.state.round?.phase === "choosing" ? "要让 AI 推理补充剩余信息，还是直接结束？"
     : result.state.round?.phase === "review" ? "请核对本轮摘要和缺失信息。" : result.state.waitingFor || result.state.currentField?.prompt || "本轮材料已就绪，请核对。";
   return {reply, messages:[{type:"human",id:user.id,content:text}, {type:"ai",content:"",tool_calls:[{id,name:AIDT_TRANSITION_TOOL,args}]},
     {type:"tool",name:AIDT_TRANSITION_TOOL,tool_call_id:id,content:JSON.stringify(result)}, {type:"ai", id:prefix+"answer",content:reply}]};

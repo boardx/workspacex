@@ -36,9 +36,12 @@ export const workbenchBoundaries = new Map([
       ['src/infrastructure/agent-run/accept-message-carry-over-delivery.ts',/userId: batch\.requesterUserId, orgId, threadId: batch\.threadId/]],
   }],
   ['src/infrastructure/agent-run/pg-parent-run-control.ts', {
-    tables:['agent_runs','agent_run_steps','subtask_runs'],
+    tables:['agent_runs','agent_run_steps','subtask_runs','aidt_chat_privacy'],
     reason:'Reads facts from which cancellation and tool authorization decisions are made. Returns authority decisions, never content; guarding those facts with the decision would be circular. #2931 adds `subtask_runs` for exactly one reason: a durable subtask that produces files must be authorized under ITS OWN (run, attempt, lease) identity. Before this, a subtask id resolved to no row here and every `wx_artifact_publish` from a real sub-model was denied `run_unavailable`. The read is a strict fallback (only when the id is not a parent run), is joined to the parent so parent cancellation still governs the child, and NARROWS rather than widens: it returns `allowedTools` pinned to the single publish tool, so a subtask inherits none of the parent run\'s native tool profile.',
     checks:[[null,/FROM agent_runs r WHERE r\.org_id=\$1 AND r\.id=\$2 FOR UPDATE OF r/],
+      // #7270: source policy can only narrow a real parent run's tools; no message/source body is read.
+      [null,/SELECT 1 FROM aidt_chat_privacy privacy JOIN agent_runs r\s+ON r\.org_id=privacy\.org_id AND r\.thread_id=privacy\.thread_id WHERE r\.org_id=\$1 AND r\.id=\$2/],
+      [null,/if \(governed\.rows\.length\) return check\(null\);/],
       [null,/r\.lease_epoch=\$3 AND r\.lease_expires_at>now\(\)/],
       ['src/interface/controllers/run-interjection.controller.ts',/async checkTool\([\s\S]*?this\.assertInternalKey\(key\);[\s\S]*?this\.authority\.check/],
       // #2931 —— 子任务回退分支的形状锁。加表不是放行：这几条把它钉死成「只在父 run

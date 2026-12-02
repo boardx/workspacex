@@ -174,7 +174,7 @@ export async function seedLegacyDesignVersion(page: Page, projectId: string) {
 }
 
 /** Match the assistant's public message to the immutable native run and the same guide transaction. */
-export async function assertNativeGuideReceipt(page: Page, runId: string, defaultAgentId: string) {
+export async function assertNativeGuideReceipt(page: Page, runId: string, defaultAgentId: string, materialRevision?: number) {
   const scope = guideBrowserScope(page);
   const {Client} = requireApi("pg");
   const db = new Client(await isolatedDatabaseConfig("appConfig"));
@@ -191,6 +191,12 @@ export async function assertNativeGuideReceipt(page: Page, runId: string, defaul
     [FULLSTACK_E2E.orgId,runId,scope.projectId,scope.stageId,scope.entityId,scope.threadId]);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({agent_id:defaultAgentId, runtime_profile:"native-v1",same_message:true,called_tool:true});
+    if (materialRevision !== undefined) {
+      const saved = await db.query(`SELECT r.status,r.ended_at <= s.updated_at AS saved_after_run FROM agent_runs r
+        JOIN aidt_stage_revisions s ON s.org_id=r.org_id AND s.project_id=$3 AND s.stage_id=$4 AND s.revision=$5
+        WHERE r.org_id=$1 AND r.id=$2`, [FULLSTACK_E2E.orgId,runId,scope.projectId,scope.stageId,materialRevision]);
+      expect(saved.rows).toEqual([{status:"succeeded",saved_after_run:true}]);
+    }
     await db.query("COMMIT");
     return rows[0].body as string;
   } finally { await db.end(); }

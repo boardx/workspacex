@@ -666,3 +666,15 @@ it.each([
  if(expectedOwner)expect(args[4]).toEqual({code:'credit_required',ownerType:'user',ownerId:'user-1',rechargePath:'/billing?purchase=1'});
  else expect(args[4]).toBeUndefined();
 });
+
+it("does not recall durable knowledge for a registered source thread even when an ordinary Agent is selected", async () => {
+  const store = fakeStore(baseRun({ inputText: "继续分析", skillVersionIds: [] }), []);
+  store.durableMemoryDisabled = async () => true;
+  let received: ModelCallInput | undefined;
+  const candidates = vi.fn(async () => ({ claims: [], objects: [] }));
+  await executeQueuedRuns({ ...deps(store, { complete: async input => { received=input;return {text:"ok"}; } }),
+    knowledge: { candidates, graphNeighbors: async () => [], recordTurn: async () => {} } }, { orgId: ORG });
+  expect(candidates).not.toHaveBeenCalled();
+  expect(received?.durableMemoryDisabled).toBe(true);
+  expect(store.failedWith).toBeNull();
+});

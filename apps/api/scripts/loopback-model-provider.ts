@@ -46,6 +46,7 @@
  * 是同一种取证纪律：制造的是「一定会经过的中间态」，不是伪造内容本身。
  */
 import { loopbackAidtProblemReply } from "./loopback-aidt-problem";
+import { aidtHistoryProbe } from "./loopback-aidt-transition";
 import { loopbackInterviewWorkflow } from "./loopback-interview-workflow";
 import { loopbackAidtGuideReply } from "./loopback-aidt-guide";
 import { guidedResearchReply } from "./loopback-guided-research";
@@ -635,7 +636,7 @@ const server = createServer((req, res) => {
      */
     // 内容线 Skill 阶段（W029 等）：runner 只收单个 JSON 对象，回显前缀会让阶段必然失败。
     const contentReply = isContentSkillRequest(researchSystem) ? contentSkillReply(echoed) : null;
-    const fullText = loopbackAidtGuideReply(researchSystem, echoed) ?? loopbackAidtProblemReply(echoed) ?? contentReply ?? surveyReply ?? loopbackInterviewWorkflow(typeof researchSystem === "string" ? researchSystem : "", echoed) ?? researchReply ?? (isKgExtractionRequest(parsed.messages)
+    const fullText = aidtHistoryProbe(echoed, parsed.messages) ?? loopbackAidtGuideReply(researchSystem, echoed) ?? loopbackAidtProblemReply(echoed) ?? contentReply ?? surveyReply ?? loopbackInterviewWorkflow(typeof researchSystem === "string" ? researchSystem : "", echoed) ?? researchReply ?? (isKgExtractionRequest(parsed.messages)
       ? EMPTY_KG_EXTRACTION_REPLY
       : isFollowUpSuggestionsRequest(parsed.messages)
       ? followUpSuggestionsReply(parsed.messages)

@@ -72,3 +72,10 @@ it("#3033 a stableName the package-set canonicaliser would reject fails with a n
     .rejects.toMatchObject({ code: "MODEL_CALL_FAILED", detail: "native_invalid_skill_stable_name:Bad_Name" });
   expect(f.owner.provision).not.toHaveBeenCalled();
 });
+it("withholds durable memory tools for a server-governed source thread without removing ordinary run tools", async () => {
+  const f = fixture();
+  await f.run({ ...input, durableMemoryDisabled: true });
+  const interruptOn = f.owner.provision.mock.calls[0]![2] as Record<string, boolean>;
+  for (const tool of ["wx_remember", "wx_knowledge_read", "wx_knowledge_search"]) expect(interruptOn).not.toHaveProperty(tool);
+  expect(interruptOn).toHaveProperty("wx_run_status");
+});

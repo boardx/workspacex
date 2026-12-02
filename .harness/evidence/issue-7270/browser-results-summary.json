@@ -170,5 +170,7 @@
         }
       ]
     }
-  ]
+  ],
+  "phase": "baseline before material concurrency and history privacy fixes",
+  "finalFrozenVerification": "See issue #7270: AIDT_E2E_ROUNDS=2, one production build with two ordered seven-test projects; each case creates fresh project/thread."
 }

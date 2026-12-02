@@ -127,6 +127,7 @@ export async function getThreadMessagesFile(
   const outcome = await resolveVisibility(deps, input);
   if (outcome.kind !== "allow") throw new ThreadNotVisibleError();
 
+  if (await deps.chat.sourcePrivacyGoverned?.(input.orgId,input.threadId)) throw new FileNotMaterializedError();
   const existing = await deps.chat.findThreadFile(input.orgId, input.threadId);
   if (existing !== null) return toResult(existing);
 

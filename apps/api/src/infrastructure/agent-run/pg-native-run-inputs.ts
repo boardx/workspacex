@@ -1,3 +1,4 @@
+import { chatPrivacyVisible } from "../chat/aidt-chat-privacy";
 import type { Principal } from "../../domain/principal";
 import { createHash } from 'node:crypto';
 import { NativeInputManifest } from '@repo/contracts/native-session-binding';
@@ -45,7 +46,7 @@ export class PgNativeRunInputs implements NativeRunInputs {
       // 词边界与"同名取最新"由 domain 纯函数决定。maxFiles 上限在纯函数收敛之后再判。
       const candidates = (await s.query<Attachment>(`SELECT a.id,a.filename,a.mime,a.bytes,a.storage_ref,a.message_id,a.created_at
         FROM chat_message_attachments a JOIN chat_messages m ON m.org_id=a.org_id AND m.id=a.message_id
-        WHERE a.org_id=$1 AND a.thread_id=$2 AND m.author_id=$4 AND m.author_kind='human'
+        WHERE a.org_id=$1 AND a.thread_id=$2 AND m.author_id=$4 AND m.author_kind='human' AND ${chatPrivacyVisible("m")}
           AND (a.message_id=$3 OR position('@' || a.filename IN $5) > 0)
         ORDER BY a.created_at, a.id`, [context.orgId,run.thread_id,run.input_message_id,run.author_id,run.body])).rows;
       return selectRunScopedAttachments(candidates, run.input_message_id, run.body);

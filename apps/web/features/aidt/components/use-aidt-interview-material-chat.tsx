@@ -28,13 +28,15 @@ const blankExcerpt = (sourceKey: string) => ({ sourceKey, locator: "", text: "",
 const fileTypes = { notes: ".txt,.md,.csv,.pdf,.docx", photos: ".png,.jpg,.jpeg,.webp,.gif", audio: ".wav,.mp3" };
 const stale = "研究记录已变化或材料暂未保存。请核对最新记录后重试。";
 
-export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChatOptions) {
+export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChatOptions, sharedRestrictions?: { current: number }) {
   const state = options && interviewMaterialState(options.draft, options.entityId, options.projectId);
   const scope = JSON.stringify([options?.projectId, options?.entityId, options?.sessionToken, options?.readOnly]);
   const active = React.useRef<AbortController | null>(null);
   const uploading = React.useRef<AbortController | null>(null);
   const recorder = React.useRef<AidtInterviewRecorderActions>(null);
   const fileInput = React.useRef<HTMLInputElement>(null);
+  const localRestrictions = React.useRef(0);
+  const restrictions = sharedRestrictions ?? localRestrictions;
   const [busy, setBusy] = React.useState(false);
   const [feedback, setFeedback] = React.useState("");
   const [error, setError] = React.useState("");
@@ -110,6 +112,7 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
     try {
       const context = { projectId: options.projectId, sessionToken: options.sessionToken, signal };
       const receipt = await uploadAidtResearchMaterial(context, file, "use-existing");
+      signal.throwIfAborted();
       const { reference } = await readAidtResearchMaterial(context, receipt);
       signal.throwIfAborted();
       await attach(reference);
@@ -126,6 +129,16 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
     const edit = parseMaterialConsent(text);
     if (edit) {
       const next = updateMaterialConsent(consent ?? null, edit);
+      if (!edit.enabled || edit.exclusive) {
+        restrictions.current++;
+        if (uploading.current) {
+          uploading.current.abort();
+          if (active.current === uploading.current) active.current = null;
+          uploading.current = null;
+          setBusy(false);
+        }
+        if (consent?.capture && !next?.capture || consent?.asr && !next?.asr) await recorder.current?.stop();
+      }
       if (next !== consent) await execute(() => save((old, current) => {
         let draft = writeAidtInterview(old, { ...current.interview, consent: next });
         for (const item of current.materials) {
@@ -221,5 +234,5 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
     {busy && <p role="status">正在保存{activity}材料…</p>}
     {error && <p role="alert">{error}</p>}
   </section> : null;
-  return { handleMessage, transcript, composerTools, busy, prompt, observation };
+  return { handleMessage, transcript, composerTools, busy, prompt, observation, consentVersion: consent?.observedAt, restrictions };
 }

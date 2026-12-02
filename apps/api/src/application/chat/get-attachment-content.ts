@@ -43,6 +43,7 @@ export interface AttachmentContent {
   readonly filename: string;
   readonly mime: string;
   readonly bytes: Uint8Array;
+  readonly noStore?: boolean;
 }
 
 export async function getAttachmentContent(
@@ -68,5 +69,6 @@ export async function getAttachmentContent(
   const bytes = await deps.store.get(row.storageRef);
   if (bytes === null) throw new ObjectMissingError(row.storageRef);
 
-  return { filename: row.filename, mime: row.mime, bytes };
+  const governed = await deps.chat.sourcePrivacyGoverned?.(input.orgId,input.threadId) ?? false;
+  return { filename: row.filename, mime: row.mime, bytes, ...(governed ? { noStore:true } : {}) };
 }

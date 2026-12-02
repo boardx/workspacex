@@ -1,3 +1,4 @@
+import { observeChatPrivacy } from "@/lib/chat/history-privacy";
 import { renderHook } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import type { Message } from '@ag-ui/core';
@@ -25,4 +26,17 @@ describe('visited history preview', () => {
     const back = agent(); renderHook(() => useChatHistoryPreview('old-session-org', 'A', back, true, vi.fn()));
     expect(back.setMessages).not.toHaveBeenCalled();
   });
+});
+
+it("discards a pre-withdrawal preview and ignores its late attempt to cache old plaintext again", () => {
+  const thread = "server-registered-thread-without-prefix";
+  const current = renderHook(() => useChatHistoryPreview("scope", thread, agent(), true, vi.fn(), "session"));
+  current.result.current.remember(messages);
+  const oldWriter = current.result.current.remember;
+  current.unmount();
+  observeChatPrivacy(thread, "session", 1);
+  oldWriter(messages);
+  const fresh = agent();
+  renderHook(() => useChatHistoryPreview("scope", thread, fresh, true, vi.fn(), "session"));
+  expect(fresh.setMessages).not.toHaveBeenCalled();
 });

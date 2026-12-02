@@ -1,6 +1,7 @@
 "use client";
 
-import { AidtMaterialTurnContext, AidtNativeTurnContext, AidtStepAgentContext } from "./aidt-native-turn-context";
+import { isAidtProtectiveMaterialCommand, isAidtRawMaterialCommand } from "../lib/aidt-interview-material-dialogue";
+import { AidtMaterialPreflight, AidtMaterialTurnContext, AidtNativeTurnContext, AidtStepAgentContext } from "./aidt-native-turn-context";
 import type { ComposerOfferResult } from "@/lib/chat-workbench/use-composer-draft";
 import { ChatHostConversationContext } from "@/components/chat/chat-host-panel";
 import { createPortal } from "react-dom";
@@ -9,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { useSession } from "@/components/session/session-provider";
 import { resolveAidtStepChat, createAidtStepChatWithLatest, AidtStepChatChoiceError, type AidtStepChat } from "@/features/aidt/lib/live-aidt-step-chat";
 import type { AidtContextSelector } from "@repo/contracts/aidt-run-context";
-import { HostRunContextProvider, type HostRunObservation } from "@/lib/chat/host-run-context";
+import { HostRunContextProvider, type HostRunObservation, type HostSendInput } from "@/lib/chat/host-run-context";
 import { aidtStageContextSelector } from "../lib/aidt-native-context-selector";
 import { AidtRunContextReceipt } from "./aidt-run-context-receipt";
 import { ChatHostNavigationProvider } from "@/lib/chat/chat-host-navigation";
@@ -66,13 +67,20 @@ export function ProjectAidtChat(props: AidtChatProps) {
   if (!isAidtModuleEnabled()) return <p role="status" data-testid="aidt-chat-disabled" className="p-4 text-13 text-muted-foreground">教学模块未启用。</p>;
   return <EnabledAidtChat {...props} />;
 }
-function AidtAgentRunContext({ defaultAgentId, selector, scope, onRunAccepted, ...props }:
+function AidtAgentRunContext({ defaultAgentId, selector, scope, onRunAccepted, prepareMaterial, ...props }:
   Omit<React.ComponentProps<typeof HostRunContextProvider>, "forwardedProps"> & {
-    defaultAgentId?: string; selector: AidtContextSelector | null;
+    defaultAgentId?: string; selector: AidtContextSelector | null; prepareMaterial: (input: HostSendInput) => Promise<number> | undefined;
   }) {
   const { selectedAgentId } = useCopilotKitV2AgentSelection();
   const stepSelected = selectedAgentId === (defaultAgentId ?? null);
-  return <HostRunContextProvider {...props}
+  const currentSelector = React.useRef(selector);
+  currentSelector.current = selector;
+  const prepareText = (input: HostSendInput) => prepareMaterial(input)?.then(revision => {
+    const latest = currentSelector.current;
+    if (stepSelected && !latest?.stageRevisions.some(row => row.stageId === 2 && row.revision === revision))
+      throw new Error("授权已核对，请在本步版本刷新后重新发送。");
+  });
+  return <HostRunContextProvider {...props} prepareText={prepareText}
     scope={{ ...scope, task: JSON.stringify([scope.task, selectedAgentId]) }}
     forwardedProps={stepSelected ? selector ? { aidtContext: selector } : null : {}}
     onRunAccepted={stepSelected ? onRunAccepted : undefined} />;
@@ -91,9 +99,18 @@ function EnabledAidtChat({ projectId, step, thread, returnRevision, returnEntity
   const [retry, setRetry] = React.useState(0);
   const [summarySelection, setSummarySelection] = React.useState<{scope:string;selector:AidtContextSelector|null}|null>(null);
   const [acceptedRun, setAcceptedRun] = React.useState<{scope:string;runId:string;clientMessageId:string | null}|null>(null);
+  const preflight = React.useMemo(() => ({ restrictions: { current: 0 }, current: null as ((input: HostSendInput) => Promise<number>) | null }), [requestScope]);
+  const prepareMaterial = React.useCallback((input: HostSendInput) => {
+    if (!guidedInterview) return;
+    const protective = isAidtProtectiveMaterialCommand(input.text);
+    if (!protective && (input.whileRunning || (!isAidtRawMaterialCommand(input.text) && !input.attachmentMimes.length))) return;
+    if (!preflight.current) throw new Error("请等待当前访谈授权状态读取后再发送。");
+    return preflight.current(input);
+  }, [guidedInterview, preflight]);
   const handledMaterial = React.useRef(new Set<string>());
-  const attemptOwner=React.useRef<{scope:string;clientMessageId:string}|null>(null);
-  const beginRun=React.useCallback((clientMessageId:string)=>{ if(lifecycle.current.scope===scope && lifecycle.current.generation===generation) {attemptOwner.current={scope:requestScope,clientMessageId};setAcceptedRun(null);} },[scope,generation,requestScope]);
+  const attemptOwner=React.useRef<{scope:string;clientMessageId:string;text?:string;restriction:number}|null>(null);
+  if (attemptOwner.current && attemptOwner.current.scope !== requestScope) attemptOwner.current = null;
+  const beginRun=React.useCallback((clientMessageId:string, text?:string)=>{ if(lifecycle.current.scope===scope && lifecycle.current.generation===generation) {attemptOwner.current={scope:requestScope,clientMessageId,restriction:preflight.restrictions.current,text:guidedInterview ? text : undefined};setAcceptedRun(null);} },[scope,generation,requestScope,guidedInterview,preflight]);
   const selectSummary = React.useCallback((selector:AidtContextSelector|null) => { setSummarySelection({scope:requestScope,selector}); }, [requestScope]);
   const acceptRun = React.useCallback((observation:HostRunObservation) => { if (lifecycle.current.scope === scope && lifecycle.current.generation === generation && (attemptOwner.current?.scope !== requestScope || attemptOwner.current.clientMessageId === observation.clientMessageId)) setAcceptedRun({scope:requestScope,runId:observation.runId,clientMessageId:observation.clientMessageId}); }, [scope,generation,requestScope]);
   let contextSelector:AidtContextSelector|null = null;
@@ -214,7 +231,7 @@ function EnabledAidtChat({ projectId, step, thread, returnRevision, returnEntity
     {session?.sessionToken && <AidtRunContextReceipt projectId={projectId} threadId={current.value.threadId} runId={acceptedRun?.scope === requestScope ? acceptedRun.runId : null} sessionToken={session.sessionToken} lifecycleKey={requestScope} expected={purpose === "report" ? {purpose:"summary"} : {purpose:"stage",stageId:step.id as 1|2|3|4|5|6}} />}
   </>;
   return <CopilotKitV2AgentSelectionProvider key={requestScope} initialAgentId={current.value.defaultAgentId} restoreAgentFromHistory={!current.value.defaultAgentId}>
-    <AidtAgentRunContext defaultAgentId={current.value.defaultAgentId} scope={{orgId:session?.currentOrgId ?? "",userId:session?.userId ?? "",sessionToken:session?.sessionToken ?? "",projectId,threadId:current.value.threadId,task:JSON.stringify([requestScope,purpose ?? "stage",step.id])}} selector={contextSelector} onRunAccepted={acceptRun} onAttemptStarted={beginRun}><ChatHostNavigationProvider value={{ projectId, returnHref: entityId && taskHref ? taskHref : purpose === "report" ? aidtReportChatHref(projectId, { tool: "report", threadId: current.value.threadId, stageThread: currentStageQuery(projectId, step.id).get("thread"), returnRevision: currentStageQuery(projectId, step.id).get("returnRevision") }) : aidtHref(projectId, step.id, { tool: "whiteboard", thread: current.value.threadId, returnRevision: currentStageQuery(projectId, step.id).get("returnRevision") }) }}><CopilotKitV2Providers>
+    <AidtAgentRunContext defaultAgentId={current.value.defaultAgentId} scope={{orgId:session?.currentOrgId ?? "",userId:session?.userId ?? "",sessionToken:session?.sessionToken ?? "",projectId,threadId:current.value.threadId,task:JSON.stringify([requestScope,purpose ?? "stage",step.id])}} selector={contextSelector} prepareMaterial={prepareMaterial} onRunAccepted={acceptRun} onAttemptStarted={beginRun}><ChatHostNavigationProvider value={{ projectId, returnHref: entityId && taskHref ? taskHref : purpose === "report" ? aidtReportChatHref(projectId, { tool: "report", threadId: current.value.threadId, stageThread: currentStageQuery(projectId, step.id).get("thread"), returnRevision: currentStageQuery(projectId, step.id).get("returnRevision") }) : aidtHref(projectId, step.id, { tool: "whiteboard", thread: current.value.threadId, returnRevision: currentStageQuery(projectId, step.id).get("returnRevision") }) }}><CopilotKitV2Providers>
     <div className="flex h-full min-h-0 flex-col"><p className="sr-only" data-testid="aidt-step-skill">{current.value.skillName}</p>
     {!guidedInterview && (guide || cardHistory) && <div className="flex justify-end px-4 pt-1 text-12">
       <a className="rounded-control px-2 py-1 text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
@@ -223,17 +240,17 @@ function EnabledAidtChat({ projectId, step, thread, returnRevision, returnEntity
     {!guide && purpose !== "report" && !sharedContextReady && <p role="status" className="border-b border-border px-4 py-2 text-12 text-muted-foreground" data-testid="aidt-chat-context-pending">小组保存版本尚未就绪。请完成材料读取或重试后发送，草稿已保留。</p>}
     {purpose === "report" && session?.currentOrgId && session.userId && session.sessionToken && <AidtSummaryChatContext compact={Boolean(entityId)} reportEntityId={entityId} scope={{ projectId, orgId: session.currentOrgId, userId: session.userId, sessionToken: session.sessionToken, lifecycleKey: requestScope }} threadId={current.value.threadId} onSelectorChange={selectSummary} />}
     {referencePanel ? createPortal(references, referencePanel) : guide ? null : references}
-    <ChatHostConversationContext.Provider value={guide ? { target: null, render: messages => {
+    <ChatHostConversationContext.Provider value={guide ? { target: null, render: () => {
       const owner = attemptOwner.current;
       const turn = guidedInterview && owner?.scope === requestScope && acceptedRun?.scope === requestScope
-        && owner.clientMessageId === acceptedRun.clientMessageId ? messages.find(message => message.role === "user" && message.id === owner.clientMessageId) : null;
-      const materialTurn = turn && typeof turn.content === "string" ? { id: turn.id, text: turn.content, consume: () => {
-        if (lifecycle.current.generation !== generation || handledMaterial.current.has(turn.id)) return false;
-        handledMaterial.current.add(turn.id);
+        && owner.clientMessageId === acceptedRun.clientMessageId ? owner : null;
+      const materialTurn = turn && acceptedRun && activeThreadId && typeof turn.text === "string" ? { id: turn.clientMessageId, runId: acceptedRun.runId, threadId: activeThreadId, text: turn.text, consume: () => {
+        if (lifecycle.current.generation !== generation || attemptOwner.current !== owner || turn.restriction !== preflight.restrictions.current || handledMaterial.current.has(turn.clientMessageId)) return false;
+        handledMaterial.current.add(turn.clientMessageId);
         return true;
       } } : null;
       return <AidtStepAgentContext.Provider value={defaultAgentId ?? null}><AidtNativeTurnContext.Provider value={intakeRefreshKey}>
-        <AidtMaterialTurnContext.Provider value={materialTurn}>{guide}</AidtMaterialTurnContext.Provider>
+        <AidtMaterialPreflight.Provider value={preflight}><AidtMaterialTurnContext.Provider value={materialTurn}>{guide}</AidtMaterialTurnContext.Provider></AidtMaterialPreflight.Provider>
       </AidtNativeTurnContext.Provider></AidtStepAgentContext.Provider>;
     } } : offerInitial && purpose !== "report" ? {
       target: conversation?.target ?? null,

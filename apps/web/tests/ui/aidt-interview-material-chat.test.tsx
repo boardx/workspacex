@@ -134,6 +134,22 @@ describe("访谈输入框的材料操作", () => {
     expect(readAidtInterviewTranscript(host.saved.fields, id)).toBeNull();
   });
 
+  it("immediately cancels an in-flight original and saves a typed withdrawal before its delayed read resolves", async () => {
+    const host = setup();
+    await host.send("已获授权：共享文字记录");
+    let finish!: () => void;
+    mocks.read.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ reference: source }); }));
+    fireEvent.change(screen.getByLabelText("附上访谈原件"), { target: { files: [new File(["内容"], "笔记.txt", { type: "text/plain" })] } });
+    await waitFor(() => expect(mocks.read).toHaveBeenCalledOnce());
+    const signal = mocks.read.mock.calls[0]![0].signal as AbortSignal;
+    await host.send("撤回授权：全部");
+    expect(signal.aborted).toBe(true);
+    expect(readAidtInterviews(host.saved.fields)[0]?.consent).toBeNull();
+    await act(async () => finish());
+    expect(host.persist).toHaveBeenCalledTimes(2);
+    expect(readAidtInterviewTranscript(host.saved.fields, id)).toBeNull();
+  });
+
   it("limits consent to actual sharing, selects an earlier original by number and refuses implied consent", async () => {
     const host = setup();
     await host.send("受访者只允许记笔记");
