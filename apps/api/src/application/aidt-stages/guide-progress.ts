@@ -7,7 +7,7 @@ import { aidtContextCanonicalJson } from "@repo/contracts/aidt-run-context";
 import { checkedInterviewExcerpt, interviewSyntheticAsrContext } from "./interview-skill-draft";
 import { createHash } from "node:crypto";
 import type { SharedStageValue } from "@repo/contracts/aidt-stages";
-import { parseAidtStoryboard, type AidtGuideStage } from "@repo/contracts/aidt-workshop/guide";
+import { AIDT_GUIDE_FIELDS, parseAidtStoryboard, type AidtGuideStage } from "@repo/contracts/aidt-workshop/guide";
 import { aidtSavedEntityTitle, isAidtPrototypeEntityArchived } from "./entity-thread";
 import { guideConfig, hasNativeDirectory } from "./guide-artifacts";
 import type { StageTransaction } from "./ports";
@@ -21,9 +21,17 @@ export function guideSources(stages: Readonly<Record<number, SharedStageValue>>,
   return JSON.stringify(Object.values(stages).filter(stage => stage.stageId < stageId).map(stage => [stage.stageId,
     stage.stageId === 6 ? createHash("sha256").update(aidtContextCanonicalJson(stage.content.draft)).digest("hex") : stage.revision]));
 }
+/** Source changes retain only the report's own editable supplements, never old generated proposals. */
+export function rebaseReportGuide(record: GuideRecord, sourceKey: string): GuideRecord {
+  if (record.sourceKey === sourceKey) return record;
+  const confirmed = Object.fromEntries(AIDT_GUIDE_FIELDS[7].filter(field => record.confirmed[field.id] !== undefined)
+    .map(field => [field.id, record.confirmed[field.id]!]));
+  return { revision: record.revision, sourceKey, confirmed, proposal: null };
+}
 export function pendingGuideHeads(stages: Readonly<Record<number, SharedStageValue>>, heads: GuideHead[]) {
   return heads.filter(({ stageId, entityId, record }) => {
     const stage = stages[Math.min(stageId, 6)] ?? null;
+    if (stageId === 7) record = rebaseReportGuide(record, guideSources(stages, stageId));
     if (entityId && stageId === 5 && isAidtPrototypeEntityArchived(stage, entityId)) return false;
     if (stage && entityId && stageId < 7 && stageId !== 5 && !aidtSavedEntityTitle(stage, entityId, "stage")) return false;
     if (!entityId && hasNativeDirectory(stage)) return false;
