@@ -206,6 +206,63 @@ describe("configured workshop graphs", () => {
       dialogue: { intent: "correct", answers: [{ fieldId: "testGoal", value: "确认是否看懂入口" }], reply: "请重新核对测试材料。" } });
     expect(result.record.confirmed).toEqual({ testGoal: "确认是否看懂入口" });
   });
+  it("keeps valid test reflections when insufficient evidence makes a same-turn belief inapplicable", async () => {
+    const id = randomUUID();
+    const group = { schemaVersion: 1, id, stage5Revision: 2, designId: "design-a", versionId: "version-a", name: "待真人验证", archived: false,
+      task: "理解路线", participant: "学生", situation: "课前", method: "interview", source: null, sourceLocation: "", material: null,
+      evidenceGap: "尚未进行真人测试", said: "", did: "", interpretation: "", decision: "pending", decisionReason: "" };
+    const materials = { schemaVersion: 1, stage5Revision: 2, designId: group.designId, versionId: group.versionId,
+      goal: group.task, task: "找到入口", questions: "你怎样理解路线？", observation: "观察是否能指出入口" };
+    const draft = { ...emptyGuideDraft(), fields: { ["testGroup:" + id]: JSON.stringify(group), [aidtTestMaterialsKey(id)]: JSON.stringify(materials) } };
+    const stage = { stageId: 6, content: { draft } } as SharedStageValue;
+    const record: GuideRecord = { revision: 0, sourceKey: "source", confirmed: { testGoal: group.task }, proposal: null };
+    const answers = [ { fieldId: "evidenceGap", value: "还没有真人测试，不能确定是否减少等待" },
+      { fieldId: "improvement", value: "先补一次真人测试" }, { fieldId: "understandingChangeStatus", value: "insufficient" },
+      { fieldId: "afterTestBelief", value: "只能说设想，不能断言减少等待" }, { fieldId: "returnStep", value: "5" },
+      { fieldId: "returnReason", value: "修改原型后再验证" } ];
+    const message = "尚未真人测试，先补测试；证据不足。只能说设想不能断言减少等待，先返回第五步修改原型。";
+    const run = (values = answers, source = stage) => runAidtGuide({ stageId: 6, record, artifactRevision: 1,
+      config: confirmed => guideConfig(6, source, id, confirmed, true),
+      command: { action: "message", value: message, expectedRevision: 0, operationId: randomUUID() },
+      dialogue: { intent: "answer", answers: values, reply: "已记录本轮判断与返回计划。" } });
+    const result = await run();
+    expect(result.view.phase).toBe("ready");
+    expect(result.record.confirmed).toMatchObject({ understandingChangeStatus: "insufficient", returnStep: "5", improvement: "先补一次真人测试" });
+    expect(result.record.confirmed.afterTestBelief).toBeUndefined();
+    expect(result.record.exchanges?.[0]?.student).toBe(message);
+    expect(result.record.exchanges?.[0]?.assistant).toContain("未将测试后看法写入");
+    await expect(run([...answers, { fieldId: "unknown", value: "不可接受" }])).rejects.toThrow("AIDT_STAGE_INVALID");
+    await expect(run(answers.map(item => item.fieldId === "returnStep" ? { ...item, value: "9" } : item))).rejects.toThrow("AIDT_STAGE_INVALID");
+    await expect(run(answers, { ...stage, content: { ...stage.content, draft: { ...stage.content.draft, fields: { ["testGroup:" + id]: JSON.stringify(group) } } } })).rejects.toThrow("AIDT_STAGE_INVALID");
+  });
+  it("does not restore an old return reason copied by the model when the student changes steps", async () => {
+    const oldReason = "先把提示卡的示意文案改清楚";
+    const record: GuideRecord = { revision: 0, sourceKey: "source", proposal: null,
+      confirmed: { returnStep: "5", returnReason: oldReason } };
+    const run = (message: string, reason = oldReason) => runAidtGuide({ stageId: 6, record, artifactRevision: 1,
+      config: confirmed => ({ fields: AIDT_GUIDE_FIELDS[6].filter(field => ["returnStep", "returnReason"].includes(field.id)), waiting: () => null }),
+      command: { action: "message", value: message, expectedRevision: 0, operationId: randomUUID() },
+      dialogue: { intent: "correct", answers: [{ fieldId: "returnStep", value: "2" }, { fieldId: "returnReason", value: reason }], reply: "已更新返回步骤。" } });
+    const changed = await run("优先返回第二步。");
+    expect(changed.record.confirmed).toEqual({ returnStep: "2" });
+    expect(changed.view.currentField?.id).toBe("returnReason");
+    expect(changed.record.exchanges?.[0]?.assistant).toContain("请重新确认返回理由");
+    const fresh = await run("优先返回第二步，需要补访谈证据。", "需要补访谈证据");
+    expect(fresh.record.confirmed.returnReason).toBe("需要补访谈证据");
+    expect(fresh.view.phase).toBe("ready");
+    const literal = await run("优先返回第二步，理由还是：" + oldReason);
+    expect(literal.record.confirmed.returnReason).toBeUndefined();
+    expect(literal.view.currentField?.id).toBe("returnReason");
+    expect(literal.record.exchanges?.[0]?.assistant).toContain("请重新确认返回理由");
+    const rejected = await run("优先返回第二步，不要沿用『" + oldReason + "』这个理由。");
+    expect(rejected.record.confirmed.returnReason).toBeUndefined();
+    expect(rejected.view.currentField?.id).toBe("returnReason");
+    const reiterated = await runAidtGuide({ stageId: 6, record: changed.record, artifactRevision: 1,
+      config: () => ({ fields: AIDT_GUIDE_FIELDS[6].filter(field => ["returnStep", "returnReason"].includes(field.id)), waiting: () => null }),
+      command: { action: "message", value: oldReason, expectedRevision: changed.record.revision, operationId: randomUUID() },
+      dialogue: { intent: "answer", answers: [{ fieldId: "returnReason", value: oldReason }], reply: "已记录新的返回理由。" } });
+    expect(reiterated.record.confirmed.returnReason).toBe(oldReason);
+  });
   it("requires nine nonempty storyboard panels in reading order on proposal and confirmation", async () => {
     const stageId = 5, confirmed = { purpose: "给学生看", visualBrief: "展示场景变化", prototypeType: "九宫格故事板", verificationQuestion: "是否看得懂路线？", beforeTestBelief: "不确定", verificationBasis: "尚无证据", verificationLimits: "只能了解理解", task: "找到校门" };
     const empty: GuideRecord = { revision: 3, sourceKey: "[]", confirmed, proposal: null };
