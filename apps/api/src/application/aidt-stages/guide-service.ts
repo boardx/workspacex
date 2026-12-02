@@ -227,7 +227,9 @@ export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarde
     }
     if (!action && interpreted.answers.some(answer =>
       ["feedback","quote","observationFinding","observation","impact","implementation","team"].includes(answer.fieldId)
-      && !change.value.includes(answer.value))) throw new AidtStageError("AIDT_STAGE_INVALID");
+      && !change.value.includes(answer.value)
+      && !(stageId === 2 && answer.fieldId === "quote" && current && entityId
+        && checkedInterviewExcerpt(current.content.draft.fields, entityId, actor.projectId)?.text.includes(answer.value)))) throw new AidtStageError("AIDT_STAGE_INVALID");
     if (interpreted.suggestions?.length && action !== "inferMissing") throw new AidtStageError("AIDT_STAGE_INVALID");
   }
   // A student may supply a final fact and request closure in one message.

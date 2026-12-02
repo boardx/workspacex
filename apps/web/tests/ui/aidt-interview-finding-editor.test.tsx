@@ -53,6 +53,12 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
+it("generates a situation diagram from this interview's finding", () => {
+  render(<Host />);
+  fireEvent.click(editor().getByRole("button", { name: "根据发现生成情境示意图" }));
+  expect(editor().getByRole("textbox", { name: "情境示意图节点", hidden: true })).toHaveValue("当时情境 · 午休比较饮品。\n受访者原话 · 我先看口味");
+});
+
 it("explains the pending finding requirements without confirming a draft", () => {
   render(<Host entityId={siblingId} />);
   const before = latest;
