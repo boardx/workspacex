@@ -114,6 +114,8 @@ export function applyAidtGuideMessage(input: AidtGuideInput, { record }: AidtGui
   const confirmed = { ...record.confirmed };
   const visited = new Set<string>();
   const invalidated = new Set<string>();
+  let omittedTestBelief = false;
+  let needsReturnReason = false;
   // Correcting a prerequisite clears dependent answers before an explicit replacement in this turn.
   for (const item of AIDT_GUIDE_FIELDS[stageId]) {
     const answers = dialogue.answers.filter(answer => answer.fieldId === item.id);
@@ -121,8 +123,28 @@ export function applyAidtGuideMessage(input: AidtGuideInput, { record }: AidtGui
     const value = answers[0]!.value;
     const config = input.config(confirmed);
     const field = config.fields.find(candidate => candidate.id === item.id);
+    // Consult the configured applicability rule rather than duplicating its status choices.
+    // A non-applicable test judgment must not roll back the student's other valid reflections.
+    if (!field && stageId === 6 && item.id === "afterTestBelief") {
+      const { understandingChangeStatus: _status, ...withoutStatus } = confirmed;
+      const unconditioned = input.config(withoutStatus);
+      const applicable = unconditioned.fields.find(candidate => candidate.id === item.id);
+      if (applicable && !unconditioned.waiting(applicable) && answers.length === 1 && acceptsValue(stageId, applicable, value)) {
+        visited.add(item.id);
+        delete confirmed[item.id];
+        omittedTestBelief = true;
+        continue;
+      }
+    }
     if (!field || config.waiting(field) || answers.length !== 1 || !acceptsValue(stageId, field, value)) {
       throw new AidtStageError("AIDT_STAGE_INVALID");
+    }
+    if (stageId === 6 && field.id === "returnReason" && record.confirmed.returnStep
+      && record.confirmed.returnStep !== confirmed.returnStep && value === record.confirmed.returnReason
+      && !command.value.includes(value)) {
+      visited.add(field.id);
+      needsReturnReason = true;
+      continue;
     }
     if (record.proposal?.fieldId === field.id && record.proposal.value === value
       && record.proposal.artifactRevision !== input.artifactRevision) throw new AidtStageError("AIDT_STAGE_REVISION_CONFLICT");
@@ -133,9 +155,15 @@ export function applyAidtGuideMessage(input: AidtGuideInput, { record }: AidtGui
     collectAnswer(confirmed, stageId, field.id, value);
   }
   if (visited.size !== dialogue.answers.length) throw new AidtStageError("AIDT_STAGE_INVALID");
+  needsReturnReason ||= stageId === 6 && !!record.confirmed.returnStep
+    && record.confirmed.returnStep !== confirmed.returnStep && !confirmed.returnReason;
+  const omission = "本轮未将测试后看法写入判断字段：当前认识变化状态不适用该项。你的原话仍保留在本轮对话中，其他有效内容已记录。";
+  const notices = [omittedTestBelief ? omission : "", needsReturnReason
+    ? "返回步骤已改变，旧理由未自动沿用。请重新确认返回理由；如果仍适用，可以直接再说一次。" : ""].filter(Boolean).join("\n\n");
+  const reply = notices ? dialogue.reply.slice(0, 1998 - notices.length) + "\n\n" + notices : dialogue.reply;
   return readAidtGuideProjection(input, { ...record, revision: record.revision + 1, confirmed,
     dialogue: dialogue.answers.length ? true : record.dialogue,
     proposal: record.proposal && !visited.has(record.proposal.fieldId) && !invalidated.has(record.proposal.fieldId) ? record.proposal : null,
-    exchanges: [...record.exchanges ?? [], { student: command.value, assistant: dialogue.reply }],
+    exchanges: [...record.exchanges ?? [], { student: command.value, assistant: reply }],
   });
 }

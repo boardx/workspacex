@@ -247,6 +247,18 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
     expect(complete.mock.calls[0]![0].system).toContain("新拟的扩展问题只放在「扩展问题」标题下");
     expect(complete.mock.calls[0]![0].system).toContain("保留既有主要问题与已有扩展问题");
   });
+  it("asks the model to omit stale return reasons rather than emit empty clearing values", async () => {
+    const complete = vi.fn().mockResolvedValue({ text: JSON.stringify({ intent: "correct",
+      answers: [{ fieldId: "returnStep", value: "2" }], reply: "返回第二步前想补充什么证据？" }) });
+    const result = await guideDialogueInterpreter({ complete }, "workshop", "text")(actor, {
+      stageId: 6, fields: [...AIDT_GUIDE_FIELDS[6]], currentField: null,
+      confirmed: { returnStep: "5", returnReason: "先把提示卡的示意文案改清楚" }, proposal: null, waitingFor: null,
+      message: "我想回退修改决定，优先返回第二步，不沿用刚才返回第五步的理由。",
+    });
+    expect(result.answers).toEqual([{ fieldId: "returnStep", value: "2" }]);
+    expect(complete.mock.calls[0]![0].system).toContain("不能从 confirmed 或既有对话复制旧 returnReason");
+    expect(complete.mock.calls[0]![0].system).toContain("不输出空字符串来清除依赖字段");
+  });
   it("allows explicitly unknown prototype beliefs and limits without inventing evidence", async () => {
     const answers = [ { fieldId: "beforeTestBelief", value: "不确定" }, { fieldId: "verificationBasis", value: "尚无证据" },
       { fieldId: "verificationLimits", value: "静态图只能了解理解，不能证实实际行为" }, { fieldId: "task", value: "找到取餐口" } ];
