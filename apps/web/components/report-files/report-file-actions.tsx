@@ -1,7 +1,7 @@
 "use client";
 import { useI18n } from "@/lib/i18n/provider";
 import type { MessageKey } from "@/lib/i18n/messages";
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CreditFailureDetails } from '@/components/billing/credit-consumption-notice';
 import { agentRunCreditFailure, creditGuidance } from '@/lib/credit-guidance';
 import { ApiError } from '@/lib/api-client';
@@ -20,7 +20,7 @@ function delay(signal: AbortSignal) {
   });
 }
 /** Shared report controls. The server owns canonical content, Skill execution and file access. */
-export function ReportFileActions({ source, disabled = false }: { source: ReportFileSource; disabled?: boolean }) {
+export function ReportFileActions({ source, disabled = false, existingPdfId }: { source: ReportFileSource; existingPdfId?: string; disabled?: boolean }) {
   const { t } = useI18n();
   const [states, setStates] = useState<Partial<Record<ReportFileFormat, State>>>({});
   const epoch = useRef({ generation: 0 });
@@ -37,6 +37,7 @@ export function ReportFileActions({ source, disabled = false }: { source: Report
     for (const format of Object.keys(labels) as ReportFileFormat[]) {
       let id: string | null = null;
       try { id = window.sessionStorage.getItem(rememberedJobKey(sourceKey, format)); } catch { /* Storage is optional. */ }
+      if (format === 'pdf' && existingPdfId) id = existingPdfId;
       if (!id) continue;
       const controller = new AbortController(); activeControllers.set(format, controller);
       void getReportFileJob(id, controller.signal, { observeOnly: true }).then(job => {
@@ -47,7 +48,25 @@ export function ReportFileActions({ source, disabled = false }: { source: Report
         .finally(() => { if (activeControllers.get(format) === controller) activeControllers.delete(format); });
     }
     return () => { lifecycle.generation++; activeControllers.forEach(controller => controller.abort()); activeControllers.clear(); };
-  }, [sourceKey, disabled]);
+  }, [sourceKey, disabled, existingPdfId]);
+  const pdf = states.pdf;
+  useEffect(() => {
+    if (disabled || !existingPdfId || pdf?.pending || pdf?.job?.id !== existingPdfId ||
+        (pdf.job.status !== 'queued' && pdf.job.status !== 'running')) return;
+    const controller = new AbortController();
+    void (async () => {
+      for (let attempt = 0; attempt < MAX_STATUS_POLLS; attempt++) {
+        await delay(controller.signal);
+        const job = await getReportFileJob(existingPdfId, controller.signal, { observeOnly: true });
+        if (controller.signal.aborted) return;
+        if (job.status === 'queued' || job.status === 'running') continue;
+        setStates(prev => prev.pdf?.job?.id === job.id && !prev.pdf.pending
+          ? { ...prev, pdf: { job, error: job.status === 'failed' ? 'reportFiles.failed' : undefined } } : prev);
+        return;
+      }
+    })().catch(() => { /* The progress button remains available after a transient read failure. */ });
+    return () => controller.abort();
+  }, [disabled, existingPdfId, pdf]);
   async function act(format: ReportFileFormat) {
     if (controllers.current.has(format)) return;
     const generation = epoch.current.generation;
@@ -88,10 +107,10 @@ export function ReportFileActions({ source, disabled = false }: { source: Report
       update({ job, error: 'reportFiles.unavailable' });
     } finally { if (current()) controllers.current.delete(format); }
   }
-  return <div className="space-y-2" data-testid="report-file-actions">
-    <div className="flex flex-wrap items-center gap-2">{(Object.keys(labels) as ReportFileFormat[]).map(format => {
+  return <div className="w-[18.5rem] max-w-full min-w-0 self-start space-y-2" data-testid="report-file-actions">
+    <div className="grid grid-cols-2 items-start gap-2">{(Object.keys(labels) as ReportFileFormat[]).map(format => {
       const state = states[format];
-      return <WorkflowActionButton key={format} variant="outline" loading={state?.pending} disabled={disabled || state?.pending} onClick={() => void act(format)}>
+      return <WorkflowActionButton key={format} className="w-full min-w-0 px-1" variant="outline" loading={state?.pending} disabled={disabled || state?.pending} onClick={() => void act(format)}>
 
         {t(state?.pending ? state.job?.status === 'succeeded' ? 'reportFiles.downloading' : 'reportFiles.generating' : state?.job?.status === 'succeeded' ? 'reportFiles.download' : state?.job && (state.job.status === 'queued' || state.job.status === 'running') ? 'reportFiles.progress' : state?.error ? 'reportFiles.regenerate' : 'reportFiles.generate', { format: labels[format] })}
       </WorkflowActionButton>;

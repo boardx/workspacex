@@ -29,7 +29,7 @@ function fixture() {
   };
   let nextId=0;
   const service = new ReportFileService({ store, runtime,
-    validator: { validate: vi.fn(async () => undefined) }, sources: [{ kind: 'interview', read: async () => snapshot }],
+    validator: { validate: vi.fn(async () => undefined) }, sources: [{ kind: 'interview', read: async () => snapshot }, { kind: 'research', read: async () => ({ ...snapshot, kind: 'research' }) }],
     newId: () => `job-${++nextId}`, now: () => '2026-10-13T00:00:00Z' });
   const request = { source: { kind: 'interview' as const, id: snapshot.id, reportVersion: snapshot.reportVersion, reportHash: snapshot.reportHash }, format: 'pdf' as const, requestId: '2cd11bc4-bc03-4c39-ad14-c290a6074d9a' };
   return { actor, service, store, records, runtime, request, setSnapshot: (next: Partial<typeof snapshot>) => { snapshot = { ...snapshot, ...next }; } };
@@ -245,4 +245,17 @@ it('a failed persistence CAS never returns unretained recovered Credit guidance'
   expect(await f.service.status(f.actor,first.id)).toMatchObject({status:'failed',errorCode:'GENERATION_FAILED'});
   expect((await f.service.status(f.actor,first.id))).not.toHaveProperty('creditFailure');
   expect(f.runtime.accept).toHaveBeenCalledTimes(1);
+});
+
+it('prepares only the committed research PDF and reuses it when the user returns', async () => {
+  const { service, actor, request, runtime } = fixture();
+  const { id, reportVersion } = request.source;
+  await service.prepareResearchPdf(actor, id, reportVersion + 1);
+  expect(runtime.accept).not.toHaveBeenCalled();
+  const job = await service.prepareResearchPdf(actor, id, reportVersion);
+  expect(job?.status).toBe('succeeded');
+  const snapshot = await service.source(actor, { kind: 'research', id });
+  expect(await service.existingPdfId(actor, snapshot)).toBe(job?.id);
+  await service.prepareResearchPdf(actor, id, reportVersion);
+  expect(runtime.accept).toHaveBeenCalledTimes(1);
 });

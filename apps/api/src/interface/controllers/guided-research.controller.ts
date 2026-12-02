@@ -1,6 +1,8 @@
 import { ownedRunCreditFailure } from "../../application/agent-run/run-credit-failure";
 import { createResearchStreamWriter } from "./guided-research-stream-transport";
 import { acceptsResearchNdjson, researchGenerationEvents } from "./guided-research-generation-stream";
+import { REPORT_FILE_SERVICE, type ReportFileService } from "../../application/report-files/service";
+import { Logger } from "@nestjs/common";
 import { createHash } from "node:crypto";
 import { runtimeProgress } from "./guided-research-progress";
 import type { Request, Response } from "express";
@@ -44,7 +46,16 @@ export class GuidedResearchController {
     @Inject(GUIDED_RESEARCH_WORKFLOW_SERVICE) private readonly workflow: GuidedResearchWorkflowService,
     @Inject(GUIDED_RESEARCH_SKILL) private readonly skill: GuidedResearchSkill,
     @Inject(GUIDED_RUNTIME_SERVICE) private readonly runtime: GuidedRuntimeService,
+    @Inject(REPORT_FILE_SERVICE) private readonly reportFiles?: ReportFileService,
   ) {}
+
+  private preparePdf(principal: Principal, sessionId: string) {
+    return async (version: number) => {
+      await this.reportFiles?.prepareResearchPdf(principal, sessionId, version).catch(() => {
+        Logger.warn({ event: "research_pdf_prepare_failed", sessionId, reportVersion: version }, "GuidedResearch");
+      });
+    };
+  }
 
   @Get(C.operations.getGuidedResearchRuntime.path)
   async getRuntime(@CurrentPrincipal() principal: Principal, @Param("sessionId") sessionId: string, @Query("compactSources") compactSources?: string) {
@@ -80,7 +91,7 @@ export class GuidedResearchController {
     const session = await this.current(principal, sessionId);
     const { knownFields, compactSources, ...command } = input.data;
     try {
-      const state = await this.runtime.execute({ orgId: principal.orgId, userId: principal.userId, sessionId }, session, command, undefined, traceIdOf(request));
+      const state = await this.runtime.execute({ orgId: principal.orgId, userId: principal.userId, sessionId }, session, command, undefined, traceIdOf(request), this.preparePdf(principal, sessionId));
       const patch = command.node === "outline" ? runtimePlanStagePatch(state) : knownFields ? runtimeDelta(state, knownFields) : undefined;
       return patch && compactSources && knownFields ? compactRuntimePatch(state, knownFields, patch) : patch ?? state;
     }
@@ -155,7 +166,9 @@ export class GuidedResearchController {
       }
     };
     const heartbeat = setInterval(() => { if (connected && !response.destroyed) writer.write(unified ? "\n" : ": keepalive\n\n"); }, 15000);
-    try { await this.runtime.execute({ orgId: principal.orgId, userId: principal.userId, sessionId }, session, command, send, traceIdOf(request)); }
+    try {
+      await this.runtime.execute({ orgId: principal.orgId, userId: principal.userId, sessionId }, session, command, send, traceIdOf(request), this.preparePdf(principal, sessionId));
+    }
     catch (error) {
       if (!resultSent) send({ type: "error", reasonCode: ownedRunCreditFailure(error, principal.userId, principal.orgId)?.code ?? (error instanceof ResearchRuntimeError ? error.reasonCode : "RESEARCH_WORKFLOW_UNAVAILABLE") });
     }

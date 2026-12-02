@@ -38,3 +38,15 @@ it.each([['PDF','pdf'],['Word','docx']])('keeps the first committed %s request a
  expect(await screen.findByRole('alert')).toHaveTextContent('文件生成失败，请重试。');
  expect(screen.getByRole('button', { name: `重新生成 ${label}` })).toBeEnabled();
 });
+
+it('discovers the background PDF on a fresh page without requesting another conversion', async () => {
+  const source = { kind: 'research', id: 'grs-prepared', reportVersion: 3, reportHash: 'a'.repeat(64) };
+  vi.mocked(apiRequest).mockImplementation(async path => path.startsWith('/report-files/sources/')
+    ? { ...source, title: '已保存报告', notices: [], existingPdfId: 'prepared-job' }
+    : { id: 'prepared-job', source, format: 'pdf', status: 'succeeded', createdAt: '2026-12-03T00:00:00Z',
+        skill: { stableName: 'pdf-create', versionId: 'v1', digest: 'c'.repeat(64) },
+        file: { filename: 'report.pdf', mediaType: 'application/pdf', sizeBytes: 100, sha256: 'b'.repeat(64) } });
+  render(<ResearchReportFileActions sessionId={source.id} reportVersion={3} />);
+  expect(await screen.findByRole('button', { name: '下载 PDF' })).toBeEnabled();
+  expect(vi.mocked(apiRequest).mock.calls.every(([path]) => path !== '/report-files')).toBe(true);
+});

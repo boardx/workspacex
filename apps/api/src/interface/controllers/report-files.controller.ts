@@ -24,7 +24,7 @@ export class ReportFilesController {
     if (!parsed.success || !id || id.length > 256) throw new BadRequestException();
     const source = await this.invoke(() => this.service.source(actor, { kind: parsed.data, id }));
     return ReportFileSourceInfo.parse({ kind: source.kind, id: source.id, title: source.title, reportVersion: source.reportVersion,
-      reportHash: source.reportHash, notices: source.notices });
+      existingPdfId: source.kind === 'research' ? await this.invoke(() => this.service.existingPdfId(actor, source)) : undefined, reportHash: source.reportHash, notices: source.notices });
   }
   @Post(operations.generate.path)
   async generate(@CurrentPrincipal() principal: Principal, @Body() raw: unknown) {
