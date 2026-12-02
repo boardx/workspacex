@@ -287,12 +287,16 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
       task: "理解路线", participant: "学生", situation: "课前", method: "interview", source: null, sourceLocation: "", material: null,
       evidenceGap: "尚无真人证据", said: "", did: "", interpretation: "", decision: "pending", decisionReason: "先补一次真人测试" };
     records.push({ stage: { projectId: actor.projectId, stageId: 6, revision: 1, sourceStageRevisions: [], updatedBy: actor.userId, updatedAt: new Date().toISOString(),
-      content: StageContent.parse({ schemaVersion: 1, draft: { fields: { ["testGroup:" + id]: JSON.stringify(group) }, ideas: [], selectedIdeaId: "" } }) },
+      content: StageContent.parse({ schemaVersion: 1, draft: { fields: { ["testGroup:" + id]: JSON.stringify(group), ["testMaterials:" + id]: JSON.stringify({ schemaVersion: 1, stage5Revision: 1,
+        designId: group.designId, versionId: group.versionId, goal: group.task, task: "找到入口", questions: "你怎样理解路线？", observation: "观察能否指出入口" }) }, ideas: [], selectedIdeaId: "" } }) },
       requestKey: "seed", actor: actor.userId, operationId: randomUUID() });
-    const interpret = vi.fn().mockResolvedValueOnce({ intent: "correct", answers: [{ fieldId: "returnStep", value: "2" }, { fieldId: "returnReason", value: "先改清楚提示文案" }], reply: "已记录理由。" })
+    const interpret = vi.fn().mockResolvedValueOnce({ intent: "correct", answers: [{ fieldId: "testGoal", value: group.task }, { fieldId: "evidenceGap", value: group.evidenceGap },
+      { fieldId: "improvement", value: group.decisionReason }, { fieldId: "understandingChangeStatus", value: "insufficient" },
+      { fieldId: "returnStep", value: "2" }, { fieldId: "returnReason", value: "先改清楚提示文案" }], reply: "已记录理由。" })
       .mockResolvedValueOnce({ intent: "correct", answers: [{ fieldId: "returnReason", value: "" }], reply: "旧理由已撤回。" });
     const service = new AidtStagesService(repo, () => true, interpret);
     const first = await service.guide(actor, 6, id, { action: "message", value: "返回第二步，先改清楚提示文案", expectedRevision: 0, operationId: randomUUID() });
+    expect(first.phase).toBe("ready");
     const before = (await native.get(actor, 6)).stage!;
     expect(before.content.guideMaterials?.[aidtGuideScopeKey(6, id)]?.returnReason).toBe("先改清楚提示文案");
     const prefix = AIDT_TEST_GROUP_ROUND_PREFIX + id + ":";
@@ -305,6 +309,8 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
     before.content.draft.fields.reflectionConfirmed = "true";
     const result = await service.guide(actor, 6, id, { action: "message", value: "不要沿用这个理由", expectedRevision: first.revision, operationId: randomUUID() });
     expect(result.confirmed.returnReason).toBeUndefined();
+    expect(result.currentField?.id).toBe("returnReason");
+    expect(result.suggestedValue).toBeUndefined();
     expect(result.exchanges?.at(-1)?.assistant).toContain("已撤回本次返回理由");
     const after = (await native.get(actor, 6)).stage!;
     expect(after.revision).toBe(before.revision + 1);
@@ -317,7 +323,10 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
     expect(after.content.draft.fields[prefix + "nextAction"]).toBe("保留的下一步计划");
     expect(after.content.draft.fields.returnReason).toBeUndefined();
     expect(after.content.draft.fields.reflectionConfirmed).toBe("");
-    expect((await new AidtStagesService(repo, () => true).guide(actor, 6, id)).confirmed.returnReason).toBeUndefined();
+    const reloaded = await new AidtStagesService(repo, () => true).guide(actor, 6, id);
+    expect(reloaded.confirmed.returnReason).toBeUndefined();
+    expect(reloaded.currentField?.id).toBe("returnReason");
+    expect(reloaded.suggestedValue).toBeUndefined();
     // A native-only published reason must also be cleared when no guide answer remains.
     after.content.draft.fields[prefix + "returnReason"] = "只在原生产物中的理由";
     after.content.draft.fields[prefix + "reflectionConfirmed"] = "true";

@@ -191,9 +191,9 @@ export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarde
     throw new AidtStageError("AIDT_STAGE_INVALID");
   }
   const transition = await runAidtGuide({ stageId, config, record, artifactRevision: before, command: change, dialogue: interpreted });
-  function withSuggestion(view: AidtGuideState, stage: SharedStageValue | null) {
+  function withSuggestion(view: AidtGuideState, stage: SharedStageValue | null, withdrawnReason = false) {
     const field = view.currentField;
-    if (!field || view.proposal) return view;
+    if (!field || view.proposal || (withdrawnReason && field.id === "returnReason")) return view;
     if (!permitted && (sensitive.includes(field.id) || (saved?.evidenceKey && protectedFields.includes(field.id)))) return view;
     const suggestion = guideSuggestion(stage, stageId, entityId, field.id) || (!basisChanged && saved?.confirmed[field.id]);
     return suggestion && suggestion.length <= field.maxLength ? { ...view, suggestedValue: suggestion } : view;
@@ -291,5 +291,5 @@ export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarde
   }
   if (isStageRequestTooLarge(record)) throw new AidtStageError("AIDT_STAGE_TOO_LARGE");
   await tx.guide.append(stageId, entityId ?? "", record, change.operationId, requestKey);
-  return withSuggestion({ ...view, ...(record.exchanges && { exchanges: record.exchanges }) }, artifact);
+  return withSuggestion({ ...view, ...(record.exchanges && { exchanges: record.exchanges }) }, artifact, clearedReason);
 }
