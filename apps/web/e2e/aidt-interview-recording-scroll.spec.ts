@@ -41,8 +41,11 @@ for (const width of [1280, 390]) {
     const savedQuestions = guide.getByTestId("aidt-approved-outline");
     await savedQuestions.getByText("已确认的访谈提纲").click();
     await expect(savedQuestions).toContainText("问题 16");
-    await expect(page.getByTestId("aidt-interview-artifacts")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /查看.*产物/ })).toHaveCount(0);
+    if (width < 768) await page.getByRole("button", { name: "查看访谈产物" }).click();
+    const artifact = page.getByTestId("aidt-interview-artifacts");
+    await expect(artifact.getByTestId("aidt-interview-question-list")).toContainText("问题 16");
+    await expect(artifact.getByTestId("aidt-interview-finding")).toHaveCount(0);
+    if (width < 768) await page.getByRole("button", { name: "返回对话" }).click();
     await expect(page.getByRole("link", { name: /工具与历史对话/ })).toHaveCount(0);
     const recorder = guide.getByRole("region", { name: "当前受访者录音" });
     await input.fill("开始录音");

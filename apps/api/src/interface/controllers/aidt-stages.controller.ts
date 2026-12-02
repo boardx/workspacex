@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Post, Put, Inject, Optional, Param, Query, HttpException } from "@nestjs/common";
+import { AIDT_OUTPUT_EDIT_PATH, AidtOutputEditTarget, AidtOutputEditCommand } from "@repo/contracts/aidt-workshop/output-edits";
+import { Body, Controller, Get, Header, Post, Put, Inject, Optional, Param, Query, HttpException } from "@nestjs/common";
 import { rethrowCreditConsumption } from "../../application/billing/credit-consumption";
 import { AIDT_GUIDE_PATH, AidtGuideCommand, AidtGuideStage } from "@repo/contracts/aidt-workshop/guide";
 import { AIDT_TIMER_PATH, AidtTimerCommand, AidtTimerLocation, operations as C, isStageRequestTooLarge } from "@repo/contracts/aidt-stages";
@@ -15,6 +16,21 @@ function parse<T>(schema:{safeParse(v:unknown):{success:true;data:T}|{success:fa
 export class AidtStagesController {
   constructor(@Inject(AIDT_STAGES_SERVICE) private readonly service:AidtStagesService,
     @Optional() @Inject(AIDT_RUN_CONTEXT_EXECUTION) private readonly projection?:AidtRunContextExecutionPort) {}
+  @Get(AIDT_OUTPUT_EDIT_PATH)
+  @Header("Cache-Control", "private, no-store")
+  readOutputEdits(@CurrentPrincipal() principal: Principal, @Param() params: Record<string,string>) {
+    assertPrincipal(principal);
+    const target = parse(AidtOutputEditTarget, { ...params, stageId: Number(params.stageId), sourceRevision: Number(params.sourceRevision) });
+    return respond(() => this.service.outputEdits({ ...principal, projectId: target.projectId }, target));
+  }
+  @Put(AIDT_OUTPUT_EDIT_PATH)
+  @Header("Cache-Control", "private, no-store")
+  saveOutputEdits(@CurrentPrincipal() principal: Principal, @Param() params: Record<string,string>, @Body() body: unknown) {
+    assertPrincipal(principal);
+    const target = parse(AidtOutputEditTarget, { ...params, stageId: Number(params.stageId), sourceRevision: Number(params.sourceRevision) });
+    const command = parse(AidtOutputEditCommand, body);
+    return respond(() => this.service.outputEdits({ ...principal, projectId: target.projectId }, target, command));
+  }
   @Get(AIDT_GUIDE_PATH)
   guide(@CurrentPrincipal() principal: Principal, @Param("projectId") projectId: string,
     @Param("stageId") raw: string, @Query("entityId") entityId?: string) {

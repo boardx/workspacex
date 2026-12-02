@@ -23,10 +23,12 @@ import { backfillPlatformOrg } from "../../scripts/backfill-platform-org";
 import { PgDatabase } from "../../src/infrastructure/db/pg-database";
 import { appConfig } from "../../src/infrastructure/db/pg-config";
 import { PgIdentityRepository } from "../../src/infrastructure/identity/pg-identity-repository";
-import { PgCanvasTemplateRepository } from "../../src/infrastructure/canvas/pg-canvas-template-repository";
+import { AIDT_SHEET_CODES, defaultAidtSheetTemplate } from "@repo/contracts/aidt-sheet-templates";
+import { seedPlatformAidtSheetTemplates, PgCanvasTemplateRepository } from "../../src/infrastructure/canvas/pg-canvas-template-repository";
 import { createTemplate } from "../../src/application/canvas/create-template";
 import { publishTemplate } from "../../src/application/canvas/publish-template";
 import { listTemplates } from "../../src/application/canvas/list-templates";
+import { mintTemplateVersion } from "../../src/application/canvas/mint-template-version";
 import { adoptTemplate } from "../../src/application/canvas/adopt-template";
 import { CanvasError } from "../../src/application/canvas/errors";
 import { PLATFORM_ORG_ID } from "../../src/domain/canvas/platform-org";
@@ -96,6 +98,41 @@ beforeEach(async () => {
 });
 
 describe("B2 平台模板母版", () => {
+  it("provisions blank AIDT sheets for members and preserves adopted designs and archived masters on restart", async () => {
+    const counts = await Promise.all([seedPlatformAidtSheetTemplates(db), seedPlatformAidtSheetTemplates(db)]);
+    expect(counts.reduce((sum, count) => sum + count, 0)).toBe(AIDT_SHEET_CODES.length);
+    const orgId = toOrgId(ORG_A), userId = "u-aidt-template-member";
+    await addOrgMember(ORG_A, userId, "consultant", null);
+    const memberTemplates = async () => (await listTemplates(deps, { orgId, userId, filter: "published", forBinding: true })).templates;
+    const before = await memberTemplates();
+    for (const code of AIDT_SHEET_CODES) {
+      const template = defaultAidtSheetTemplate(code);
+      expect(before.find(row => row.key === template.key)).toMatchObject({ ...template, platform: true, status: "published" });
+    }
+    const master = defaultAidtSheetTemplate("3-1");
+    await adoptTemplate(deps, { orgId, userId: ADMIN_A, key: master.key });
+    expect((await memberTemplates()).find(row => row.key === master.key && !row.platform)).toMatchObject(master);
+    await db.withTenant(toOrgId(PLATFORM_ORG_ID), s => s.query(
+      "UPDATE canvas_templates SET status='archived', archived_from='published' WHERE org_id=$1 AND key=$2",
+      [PLATFORM_ORG_ID, master.key],
+    ));
+    expect(await seedPlatformAidtSheetTemplates(db)).toBe(0);
+    const remaining = (await memberTemplates()).filter(row => row.key === master.key);
+    expect(remaining).toHaveLength(1);
+    expect(remaining[0]).toMatchObject({ ...master, platform: false });
+
+    const redesigned = master.sections.map(section => section.key === "name" ? { ...section, name: "受访者代称" } : section);
+    const draft = await mintTemplateVersion(deps, { orgId, userId: ADMIN_A, key: master.key, displayName: master.displayName,
+      underlyingType: "canvas", visibility: "org-wide", sections: redesigned, size: master.size,
+      gridCols: master.gridCols, gridRows: master.gridRows });
+    expect(draft.version).toBe(2);
+    expect((await memberTemplates()).find(row => row.key === master.key)?.version).toBe(1);
+    await publishTemplate(deps, { orgId, userId: ADMIN_A, key: master.key, version: draft.version, visibility: "org-wide" });
+    expect((await memberTemplates()).find(row => row.key === master.key)).toMatchObject({
+      platform: false, version: 2, sections: redesigned, size: "A1",
+    });
+  });
+
   it("① 两个互不相干的组织**都**看得见同一份母版", async () => {
     for (const [org, admin] of [[ORG_A, ADMIN_A], [ORG_B, ADMIN_B]] as const) {
       const { templates } = await listTemplates(deps, {

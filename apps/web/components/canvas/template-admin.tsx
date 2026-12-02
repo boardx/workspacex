@@ -15,6 +15,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api-client";
 import {
+  adoptCanvasTemplate,
   archiveCanvasTemplate,
   createCanvasTemplate,
   listCanvasTemplates,
@@ -129,11 +130,6 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@
  * 另外两项（③「被 N 场」下钻到具体绑定列表、⑦ team-only 显示归属团队名）需要新增一个
  * 读接口 / 一个契约字段，不是纯前端能闭环的改动——按本仓契约先行的纪律，
  * 这两项**故意没有在这一轮做**，缺口已随实施 PR 报出，不在这里发明一个假读接口垫上。
- * 原始的「org-admin-only 权限判据前端投影用错了轴」的发现（`previewRole` 是项目角色、
- * 服务端判据是组织角色）也**没有在这一轮改**：`readOnly = previewRole === "observer"`
- * 是已签核、已测试（`canvas-template-live.test.tsx`「观察者视角不挂写入口」）的**降噪**
- * 设计，不是权限实现——真正的拒绝原样回显在 `actionError`。把它改成读 `orgRole` 会话字段
- * 是在没有人类重新签核的情况下推翻一条已落地决策，留给单独一次带签核的改动。
  */
 
 const STATUS_TONE: Record<TemplateStatus, "primary" | "neutral" | "warning" | "outline"> = {
@@ -219,7 +215,7 @@ export function TemplateAdmin({
   /** 排序档位的 URL 初值——同上。 */
   initialSort?: string;
 }) {
-  const { session } = useSession();
+  const { session, identity } = useSession();
   if (!session) throw new Error("TemplateAdmin requires an authenticated session");
   const orgId = session.currentOrgId;
   const router = useRouter();
@@ -298,6 +294,8 @@ export function TemplateAdmin({
    */
   const [tagFilter, setTagFilter] = React.useState("");
   const [actionError, setActionError] = React.useState<string | null>(null);
+  // Scope pending/conflicting keys by organization so a switch cannot hide another org's actions.
+  const [adoptions, setAdoptions] = React.useState<ReadonlyMap<string, "正在采用…" | "组织已采用">>(new Map());
   const [notice, setNotice] = React.useState<string | null>(null);
 
   const load = React.useCallback(async () => {
@@ -342,10 +340,16 @@ export function TemplateAdmin({
   //   `status !== "ready"` 分支每次渲染都会产出一个**新的空数组**，让那个 memo
   //   永远失效（eslint react-hooks/exhaustive-deps 正是报的这个）。
   const allRows = React.useMemo(
-    () => (visibleState.status === "ready" ? visibleState.rows : []),
+    () => {
+      if (visibleState.status !== "ready") return [];
+      // A platform master and its adopted v1 share a key and version. The org copy owns all local actions.
+      const ownedKeys = new Set(visibleState.rows.filter(row => !row.platform).map(row => row.key));
+      return visibleState.rows.filter(row => !row.platform || !ownedKeys.has(row.key));
+    },
     [visibleState],
   );
-  const readOnly = previewRole === "observer";
+  const observer = previewRole === "observer";
+  const readOnly = observer || identity?.org.id !== orgId || identity?.orgRole !== "admin";
 
   // #1：搜索按名字/key，纯前端在当前状态筛选结果内再过滤一层——不额外发请求，
   // 服务端的 `filter` 仍是唯一的状态筛选真相源，这里只加一层文本匹配。
@@ -398,6 +402,32 @@ export function TemplateAdmin({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [rows, sortBy],
   );
+
+  async function adopt(row: CanvasTemplate) {
+    const scopedKey = `${orgId}:${row.key}`;
+    if (readOnly || !row.platform || adoptions.has(scopedKey)) return;
+    setAdoptions(previous => new Map(previous).set(scopedKey, "正在采用…"));
+    setActionError(null);
+    setNotice(null);
+    try {
+      await adoptCanvasTemplate({ key: row.key });
+      if (currentSourceKey.current === sourceKey) setNotice(`已采用「${row.displayName}」，可以编辑组织版本。`);
+    } catch (error) {
+      if (error instanceof ApiError && error.reasonCode === "TEMPLATE_KEY_CONFLICT") {
+        if (currentSourceKey.current === sourceKey) setNotice("组织已采用此模板，可在全部或已归档版本中查看。");
+      } else {
+        setAdoptions(previous => {
+          const remaining = new Map(previous);
+          remaining.delete(scopedKey);
+          return remaining;
+        });
+        if (currentSourceKey.current === sourceKey) setActionError(describeError(error));
+        return;
+      }
+    }
+    setAdoptions(previous => new Map(previous).set(scopedKey, "组织已采用"));
+    await load();
+  }
 
   async function openArchive(row: CanvasTemplate) {
     setActionError(null);
@@ -848,7 +878,7 @@ export function TemplateAdmin({
                   ariaLabel={`打开模板「${t.displayName}」`}
                   media={<TemplateA1Thumbnail template={t} />}
                   title={t.displayName}
-                  badges={<Badge tone={STATUS_TONE[t.status]}>{TEMPLATE_STATUS_LABEL[t.status]}</Badge>}
+                  badges={<>{t.platform && <Badge tone="outline">平台模板</Badge>}<Badge tone={STATUS_TONE[t.status]}>{TEMPLATE_STATUS_LABEL[t.status]}</Badge></>}
                   description={describeSections(t)}
                   tags={tagsOf(t).length > 0 ? <ResourceCardTags tags={tagsOf(t)} testId={`tpladmin-card-tags-${t.key}-${t.version}`} /> : undefined}
                   meta={
@@ -878,7 +908,19 @@ export function TemplateAdmin({
                   }
                   actions={
                     <div className="flex flex-wrap items-center gap-1.5" data-card-stop>
-                        {!readOnly && (
+                        {t.platform && !readOnly && t.status === "published" && (
+                          <Button size="xs" variant="primary" disabled={adoptions.has(`${orgId}:${t.key}`)}
+                            onClick={() => void adopt(t)} data-testid={`tpladmin-adopt-${t.key}`}>
+                            {adoptions.get(`${orgId}:${t.key}`) ?? "采用到组织"}
+                          </Button>
+                        )}
+                        {!t.platform && !observer && t.status === "published" && (
+                          <Button size="xs" variant="primary" data-testid={`canvas-template-use-${t.key}-${t.version}`}
+                            onClick={() => { setApplying(t); setActionError(null); setNotice(null); }}>
+                            <Play aria-hidden className="h-3 w-3" /> 使用
+                          </Button>
+                        )}
+                        {!t.platform && !readOnly && (
                           <Button size="xs" variant="outline" onClick={() => { setRenaming(t); setActionError(null); setNotice(null); }} data-testid={`tpladmin-rename-${t.key}-${t.version}`}>
                             改名 / 标签
                           </Button>
@@ -897,7 +939,7 @@ export function TemplateAdmin({
                             必须来自真实预检。这里的就地确认只给 draft/trial：
                             它们不可能已被绑定（绑定只接受 published）。
                         */}
-                        {!readOnly && (t.status === "draft" || t.status === "trial") && (
+                        {!t.platform && !readOnly && (t.status === "draft" || t.status === "trial") && (
                           confirmingArchive === `${t.key}-${t.version}` ? (
                             <span className="flex items-center gap-1.5" data-testid={`tpladmin-archive-confirm-${t.key}-${t.version}`}>
                               <span className="text-10 text-destructive">归档？</span>
@@ -914,7 +956,7 @@ export function TemplateAdmin({
                             </Button>
                           )
                         )}
-                        <RowActions row={t} readOnly={readOnly} onArchive={() => void openArchive(t)} onRestore={() => void restore(t)} onPublish={() => void publish(t)} onApply={() => { setApplying(t); setActionError(null); setNotice(null); }} onMintVersion={() => { setMinting(t); setActionError(null); setNotice(null); }} onTrial={() => { setTrialing(t); setActionError(null); setNotice(null); }} onEdit={() => { setEditing(t); setActionError(null); setNotice(null); }} />
+                        <RowActions row={t} readOnly={readOnly || t.platform} onArchive={() => void openArchive(t)} onRestore={() => void restore(t)} onPublish={() => void publish(t)} onMintVersion={() => { setMinting(t); setActionError(null); setNotice(null); }} onTrial={() => { setTrialing(t); setActionError(null); setNotice(null); }} onEdit={() => { setEditing(t); setActionError(null); setNotice(null); }} />
                                           </div>
                   }
                 />
@@ -968,12 +1010,12 @@ export function TemplateAdmin({
       {editing && (
         <TemplateEditorPanel
           row={editing}
-          readOnly={readOnly}
+          readOnly={readOnly || editing.platform}
           /* issue #2825——「用完之后推荐」那一栏的候选项。用**本屏已经拉到的**这份列表，
              不在面板里再查一次接口；排除自己（一个模板推荐它自己没有意义）。
              ⚠ 它跟着当前 `filter` 走：筛到「草稿」时候选里就只有草稿。这是刻意的——
                候选项与列表所见一致，比"面板里悄悄多出一批列表上看不到的模板"更好解释。 */
-          siblings={state.status === "ready" ? state.rows.filter((t) => t.key !== editing.key) : []}
+          siblings={allRows.filter((t) => t.key !== editing.key)}
           onClose={() => setEditing(null)}
           onSaved={(message, updated) => {
             setNotice(message);
@@ -1011,14 +1053,13 @@ export function TemplateAdmin({
  * 真实路由，缺的只是一个能给它一个 `projectId` 的 UI，见 `template-trial-dialog.tsx`。
  */
 function RowActions({
-  row, readOnly, onArchive, onRestore, onPublish, onApply, onMintVersion, onTrial, onEdit,
+  row, readOnly, onArchive, onRestore, onPublish, onMintVersion, onTrial, onEdit,
 }: {
   row: CanvasTemplate;
   readOnly: boolean;
   onArchive: () => void;
   onRestore: () => void;
   onPublish: () => void;
-  onApply: () => void;
   onMintVersion: () => void;
   onTrial: () => void;
   onEdit: () => void;
@@ -1034,18 +1075,6 @@ function RowActions({
       <Button size="xs" variant="outline" onClick={onEdit} data-testid={`tpladmin-edit-${row.key}-${row.version}`}>
         <Pencil aria-hidden className="h-3 w-3" /> {row.status === "draft" ? "编辑" : "查看"}
       </Button>
-      {/*
-        #493：只有 published 挂「使用」入口。绑定的判定只接受 published
-        （`domain/canvas/segment-binding.ts`），给草稿也挂一个，点了必然拿到
-        `TEMPLATE_ARCHIVED` —— 一个恒定失败的按钮比没有这个按钮更糟。
-        ⚠ 这不是在前端复述那条判据：服务端仍然会拒（`TEMPLATE_ARCHIVED` 原样回显），
-          这里只是不给一个必然被拒的动作留入口，同 `CreateDialog` 的 `canSubmit`。
-      */}
-      {row.status === "published" && (
-        <Button size="xs" variant="primary" data-testid={`canvas-template-use-${row.key}-${row.version}`} onClick={onApply}>
-          <Play aria-hidden className="h-3 w-3" /> 使用
-        </Button>
-      )}
       {(row.status === "draft" || row.status === "trial") && (
         // 🟡 #496：`visibility` 取这一行自己的那一栏，不在这里让用户再挑一次。
         <Button size="xs" variant="primary" data-testid={`tpladmin-publish-${row.key}-${row.version}`} onClick={onPublish}>

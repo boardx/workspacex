@@ -327,6 +327,59 @@ describe("#464 画布模板库（/canvas/template-admin）只画真实响应", (
     await waitFor(() => expect(listCalls).toBe(2));
   });
 
+  it("采用平台母版后只展示可编辑的组织版本，阻止重复采用", async () => {
+    const master = template({ platform: true, builtin: false, version: 1 });
+    const posts: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        posts.push(new URL(String(input)).pathname);
+        expect(JSON.parse(String(init.body))).toEqual({ key: "persona" });
+        return jsonResponse({ key: "persona", version: 1, displayName: master.displayName, status: "published", platform: false });
+      }
+      return jsonResponse({ templates: posts.length ? [master, { ...master, platform: false }] : [master] });
+    }));
+    renderApp(<TemplateAdmin previewRole="facilitator" />);
+    fireEvent.click(await screen.findByTestId("tpladmin-card-persona-1"));
+    expect(screen.queryByTestId("tpladmin-editor-save")).toBeNull();
+    fireEvent.click(screen.getByTestId("tpladmin-editor-close"));
+    expect(screen.queryByTestId("canvas-template-use-persona-1")).toBeNull();
+    const adopt = screen.getByTestId("tpladmin-adopt-persona");
+    fireEvent.click(adopt);
+    fireEvent.click(adopt);
+    await screen.findByTestId("canvas-template-use-persona-1");
+    expect(posts).toEqual(["/canvas/templates/persona/adopt"]);
+    expect(screen.queryByTestId("tpladmin-adopt-persona")).toBeNull();
+    expect(screen.getAllByTestId("tpladmin-card-persona-1")).toHaveLength(1);
+    fireEvent.click(screen.getByTestId("tpladmin-card-persona-1"));
+    expect(screen.getByTestId("tpladmin-editor-save")).toBeVisible();
+  });
+
+  it("重复采用返回组织已有版本的提示，即使现有版本不在本筛选中", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) =>
+      init?.method === "POST" ? jsonResponse({ reasonCode: "TEMPLATE_KEY_CONFLICT" }, 409)
+        : jsonResponse({ templates: [template({ platform: true })] })));
+    renderApp(<TemplateAdmin previewRole="facilitator" initialFilter="published" />);
+    fireEvent.click(await screen.findByTestId("tpladmin-adopt-persona"));
+    expect(await screen.findByTestId("tpladmin-notice")).toHaveTextContent("组织已采用");
+    expect(await screen.findByTestId("tpladmin-adopt-persona")).toBeDisabled();
+    expect(screen.queryByTestId("tpladmin-action-error")).toBeNull();
+  });
+
+  it("普通成员可查看平台母版并使用已发布的组织模板，组织管理操作只给管理员", async () => {
+    sessionState.orgRole = "consultant";
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({
+      templates: [template({ platform: true }), template({ key: "team", builtin: false })],
+    })));
+    renderApp(<TemplateAdmin previewRole="facilitator" />);
+    fireEvent.click(await screen.findByTestId("tpladmin-card-persona-3"));
+    expect(screen.queryByTestId("tpladmin-editor-save")).toBeNull();
+    fireEvent.click(screen.getByTestId("tpladmin-editor-close"));
+    expect(screen.queryByTestId("tpladmin-adopt-persona")).toBeNull();
+    expect(screen.queryByTestId("canvas-template-use-persona-3")).toBeNull();
+    expect(screen.getByTestId("canvas-template-use-team-3")).toBeVisible();
+    expect(screen.queryByTestId("tpladmin-rename-team-3")).toBeNull();
+  });
+
   it("观察者视角不挂写入口——降噪；真正的拒绝仍在服务端", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ templates: [template()] })));
 

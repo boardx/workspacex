@@ -7,7 +7,7 @@ function guideLabels(observation:boolean) {
   return observation ? { title:"观察计划 · 学生采纳稿", note:"用于准备实地观察，不代表观察已开展或证据已核实。" }
     : { title:"访谈问题清单 · 学生采纳稿", note:"用于准备访谈，不代表采访已开展或证据已核实。" };
 }
-function interviewQuestionColumns(adopted: string) {
+export function interviewQuestionColumns(adopted: string) {
   const primary: string[] = [];
   const followups: string[] = [];
   let current = primary;

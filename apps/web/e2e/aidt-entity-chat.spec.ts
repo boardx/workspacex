@@ -245,7 +245,7 @@ test.describe("recording evidence in the interview Chat", () => {
     await expect(output).toContainText("我先看口味");
     await expect(output).toContainText("00:01");
     await expect(output.getByRole("textbox")).toHaveCount(0);
-    await expect(output.getByText("受访者原话", { exact: true })).toBeVisible();
+    await expect(output.getByText("学生选出的一句原话", { exact: true })).toBeVisible();
     const photo = output.getByRole("img", { name: "U01 的授权访谈照片" });
     await expect(photo).toBeVisible();
     await expect.poll(() => photo.evaluate((node: HTMLImageElement) => node.naturalWidth)).toBe(720);
@@ -263,7 +263,8 @@ test.describe("recording evidence in the interview Chat", () => {
     await expect(output).toBeHidden();
     await mobileArtifact.click();
     await expect(output).toBeVisible();
-    await expect(output.locator("textarea, button, input, select")).toHaveCount(0);
+    await expect(output.getByRole("button", { name: "放大" })).toBeVisible();
+    await expect(output.getByRole("textbox")).toHaveCount(0);
     await page.getByRole("button", { name: "返回对话" }).click();
     await expect(composer(page)).toBeVisible();
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -282,7 +283,7 @@ test.describe("recording evidence in the interview Chat", () => {
 
     await openInterview(page, path + "?step=2&entity=" + sibling + "&tool=outcome");
     await expect(page.getByTestId("aidt-approved-outline")).toContainText("上次怎么选的");
-    await expect(page.getByTestId("aidt-interview-artifacts")).toHaveCount(0);
+    await expect(page.getByTestId("aidt-interview-question-list")).toContainText("上次怎么选的");
     await expect(page.getByTestId("aidt-interview-finding")).toHaveCount(0);
     await expect(photo).toHaveCount(0);
 
@@ -302,7 +303,7 @@ test.describe("recording evidence in the interview Chat", () => {
     await historyTab.close();
     await page.goto(url);
     await expect(page.getByTestId("aidt-approved-outline")).toContainText("影响决定的是什么");
-    await expect(page.getByTestId("aidt-interview-artifacts")).toHaveCount(0);
+    await expect(page.getByTestId("aidt-interview-question-list")).toBeVisible();
     await expect(output).toHaveCount(0);
     await expect(photo).toHaveCount(0);
   });

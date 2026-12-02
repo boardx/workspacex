@@ -182,6 +182,7 @@ export interface CanvasTemplateRepository {
     /** Authenticated application actor; omitted only by trusted host/bootstrap callers. */
     readonly actorId?: string;
     readonly auditAction?: "create" | "adopt";
+    readonly adoptedChrome?: Pick<CanvasTemplateListing, "title" | "footer">;
     readonly orgId: OrgId;
     readonly key: string;
     readonly displayName: string;

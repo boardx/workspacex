@@ -2,6 +2,7 @@
 import type { AidtGuideState } from "@repo/contracts/aidt-workshop/guide";
 import { readAidtGuideMaterials } from "@repo/contracts/aidt-workshop/guide";
 import { ApiError } from "@/lib/api-client";
+import { hasAidtPreparationOutput } from "../lib/aidt-output-documents-preparation";
 import { confirmAidtGuideArtifact, hasAidtGuideArtifact } from "../lib/aidt-guide-artifact";
 import { saveGuideTestOrReport } from "../lib/aidt-guide-final-report-test";
 import { confirmAidtGuideVerification } from "../lib/aidt-guide-verification";
@@ -701,8 +702,9 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
   </>;
   const showLeftTools = !guideEntityId || tool === "design";
   const leftToolActive = showLeftTools && tool !== "chat";
-  const confirmedOutput = stagesReady && artifactConfirmed && guideStageId && guideEntityId && currentStage
-    ? <AidtCardArtifact step={guideStageId} stage={currentStage} entityId={guideEntityId} interviewStage={interviewHead} /> : null;
+  const confirmedOutput = stagesReady && guideStageId && guideEntityId && currentStage
+    && (artifactConfirmed || hasAidtPreparationOutput(currentStage, guideStageId, guideEntityId))
+    ? <AidtCardArtifact canEdit={canWrite} step={guideStageId} stage={currentStage} entityId={guideEntityId} interviewStage={interviewHead} /> : null;
   return <section className={`flex min-h-0 flex-1 flex-col ${isProjectMemberChatEnabled() ? "pb-12 md:pb-0" : ""}`} data-testid="aidt-workspace" onClickCapture={navigateWorkspace}>
     {activeEntityId && checkpointScope?.sessionToken && !reportMode && !activeBrainstorm?.guided && <AidtCardTimer
       key={`${uiScope}:${step.id}:${activeEntityId}`} projectId={projectId} stageId={step.id}

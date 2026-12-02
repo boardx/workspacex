@@ -99,6 +99,22 @@ export class PgAidtStageRepository implements AidtStageRepository {
               record.revision, JSON.stringify(record), actor.userId, operationId, requestKey]);
           },
         },
+        outputEdits: {
+          async read(target, sourceKey) {
+            const { rows } = await s.query<{revision: number; fields: Record<string,string>}>(
+              `SELECT revision, fields FROM aidt_output_edit_revisions
+               WHERE org_id=$1 AND project_id=$2 AND stage_id=$3 AND entity_id=$4 AND template_id=$5 AND source_key=$6
+               ORDER BY revision DESC LIMIT 1`, [actor.orgId, actor.projectId, target.stageId, target.entityId, target.templateId, sourceKey]);
+            return guard(ref, rows[0] ?? null);
+          },
+          async append(target, sourceKey, value) {
+            await s.query(`INSERT INTO aidt_output_edit_revisions
+              (org_id,project_id,stage_id,entity_id,template_id,source_key,source_revision,revision,fields,updated_by)
+              VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10)`,
+              [actor.orgId, actor.projectId, target.stageId, target.entityId, target.templateId, sourceKey,
+                target.sourceRevision, value.revision, JSON.stringify(value.fields), actor.userId]);
+          },
+        },
         async timer(stageId, entityId) {
           const key = [actor.orgId, actor.projectId, stageId, entityId];
           const { rows } = await s.query<{ remaining_ms: number | null; ends_at_ms: string | null; now_ms: string }>(

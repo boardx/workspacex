@@ -21,6 +21,7 @@
  * 契约逐字要求它真实统计、不得估算。见迁移文件头那段「为什么不是一列 + 触发器同步」。
  */
 import type { DatabasePort } from "../../application/ports/database.port";
+import { AIDT_SHEET_CODES, defaultAidtSheetTemplate } from "@repo/contracts/aidt-sheet-templates";
 import { guard } from "../../application/security/permission-filter";
 import type {
   CanvasTemplateListing,
@@ -41,7 +42,7 @@ import type {
 } from "../../application/canvas/template-ports";
 import type { TemplateStatus, TemplateVersionState } from "../../domain/canvas/template-lifecycle";
 import type { VisibilityScope } from "../../domain/identity/roles";
-import type { OrgId } from "../../domain/org-id";
+import { toOrgId, type OrgId } from "../../domain/org-id";
 import { PLATFORM_ORG_ID, isPlatformOwned } from "../../domain/canvas/platform-org";
 import {
   BUILTIN_RECOMMEND_AFTER,
@@ -92,6 +93,28 @@ function assertLiteral<T extends string | number | boolean>(
     );
   }
   return expected;
+}
+
+/** Seed missing platform masters atomically. A key in any lifecycle state belongs
+ * to its existing version history, including an intentionally archived template. */
+export async function seedPlatformAidtSheetTemplates(db: DatabasePort): Promise<number> {
+  const org = toOrgId(PLATFORM_ORG_ID);
+  const templates = AIDT_SHEET_CODES.map(defaultAidtSheetTemplate);
+  return db.withTenant(org, async session => {
+    const created = await session.query(
+      `INSERT INTO canvas_templates
+         (org_id, key, version, display_name, status, builtin, visibility, underlying_type,
+          sections, tags, title, footer, size, grid_cols, grid_rows)
+       SELECT $1, t.key, t.version, t."displayName", 'published', false, 'org-wide', 'canvas',
+              t.sections, ARRAY['AIDT'], t.title, t.footer, t.size, t."gridCols", t."gridRows"
+         FROM jsonb_to_recordset($2::jsonb) AS t(key text, version integer, "displayName" text,
+              sections jsonb, title text, footer text, size text, "gridCols" integer, "gridRows" integer)
+        WHERE NOT EXISTS (SELECT 1 FROM canvas_templates existing WHERE existing.org_id = $1 AND existing.key = t.key)
+        ON CONFLICT DO NOTHING RETURNING key`,
+      [org, JSON.stringify(templates)],
+    );
+    return created.rows.length;
+  });
 }
 
 export class PgCanvasTemplateRepository implements CanvasTemplateRepository {
@@ -149,6 +172,7 @@ export class PgCanvasTemplateRepository implements CanvasTemplateRepository {
     /** Authenticated application actor; omitted only by trusted host/bootstrap callers. */
     readonly actorId?: string;
     readonly auditAction?: "create" | "adopt";
+    readonly adoptedChrome?: Pick<CanvasTemplateListing, "title" | "footer">;
     readonly orgId: OrgId;
     readonly key: string;
     readonly displayName: string;
@@ -181,9 +205,9 @@ export class PgCanvasTemplateRepository implements CanvasTemplateRepository {
         `INSERT INTO canvas_templates
            (org_id, key, version, display_name, status, archived_from, builtin,
             visibility, owner_team_id, underlying_type, sections, tags, layout_source, size,
-            grid_cols, grid_rows)
+            grid_cols, grid_rows, title, footer)
          SELECT $1, $2, 1, $3, 'draft', NULL, false, $4, $5, $6, $7::jsonb, $8::text[], 'builtin-derived', $9,
-                $10, $11
+                $10, $11, $12, $13
           WHERE NOT EXISTS (
             SELECT 1 FROM canvas_templates WHERE org_id = $1 AND key = $2
           )
@@ -202,6 +226,8 @@ export class PgCanvasTemplateRepository implements CanvasTemplateRepository {
           cmd.size,
           cmd.gridCols,
           cmd.gridRows,
+          cmd.adoptedChrome?.title ?? "",
+          cmd.adoptedChrome?.footer ?? "",
         ],
       );
       const row = r.rows[0];

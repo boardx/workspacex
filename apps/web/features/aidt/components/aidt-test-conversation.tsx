@@ -8,9 +8,7 @@ import { AidtConfirmAction } from "./aidt-confirm-action";
 import { Button } from "@/components/ui/button";
 import { useOptionalSession } from "@/components/session/session-provider";
 import { projectResourceHref } from "@/components/project/project-resource-section";
-import { SurveyRuntimeSchema } from "@repo/contracts/survey-runtime";
-import { surveyRequest } from "@/lib/survey/runtime-client";
-import { listProjectResources } from "@/lib/live-project-resources";
+import { readAidtTestEvidenceAccess } from "../lib/aidt-output-documents-test-access";
 import { AidtResearchMaterialPreview } from "./aidt-research-material";
 import { AidtTestSurveyCollection } from "./aidt-test-survey-collection";
 import { AidtTestVirtualResearch } from "./aidt-test-virtual-research";
@@ -25,7 +23,6 @@ import { AidtTestGroups } from "./aidt-test-groups";
 import { AidtTestPrototypeSource, type AidtReadPrototypeEntity } from "./aidt-test-prototype-source";
 import { isAidtTestGroupConfirmed, readAidtTestGroups, type AidtTestGroup } from "../lib/aidt-test-groups";
 import { aidtTestGroupFromProposal, applyAidtTestPlan, confirmAidtTestProposal, readAidtTestPlan, readAidtTestProposal, type AidtTestProposal, type AidtTestTurn } from "../lib/aidt-test-proposal";
-import { readAidtResearchMaterial } from "../lib/aidt-research-materials";
 import type { AidtUiStageDraft } from "../lib/aidt-ui-drafts";
 
 type OutputProps = {
@@ -78,21 +75,14 @@ function useTestEvidenceAccess(projectId: string, group: AidtTestGroup | undefin
   React.useEffect(() => {
     if (!token || (!sourceId && !material)) return;
     const controller = new AbortController();
-    const sourceRead = sourceId ? listProjectResources(projectId).then(async result => {
-      const source = result.items.some(item => item.id === sourceId && item.kind === sourceKind);
-      if (!source || sourceKind !== "survey" || !responseId || controller.signal.aborted) return { source, response: false };
-      try {
-        const survey = await surveyRequest(`/surveys/${encodeURIComponent(sourceId)}`, { signal: controller.signal, sessionToken: token }, SurveyRuntimeSchema);
-        return { source, response: survey.id === sourceId && survey.responses.some(item => item.id === responseId && item.analysis !== "excluded") };
-      } catch { return { source, response: false }; }
-    }).catch(() => ({ source: false, response: false })) : { source: false, response: false };
-    const materialRead = material ? readAidtResearchMaterial({ projectId, sessionToken: token, signal: controller.signal }, JSON.parse(material))
-      .then(() => true).catch(() => false) : false;
-    void Promise.all([sourceRead, materialRead]).then(([source, evidence]) => {
-      if (!controller.signal.aborted) setReady({ scope, ...source, material: evidence });
-    });
+    void readAidtTestEvidenceAccess(projectId, {
+      source: sourceId && sourceKind ? { id: sourceId, kind: sourceKind } : null, surveyResponseId: responseId,
+      material: material ? JSON.parse(material) : null, audioConsentAt: group?.audioConsentAt,
+    }, token, controller.signal, true).then(access => {
+      if (!controller.signal.aborted) setReady({ scope, ...access });
+    }).catch(() => { /* An aborted read belongs to an earlier scope. */ });
     return () => controller.abort();
-  }, [material, projectId, responseId, scope, sourceId, sourceKind, token]);
+  }, [group?.audioConsentAt, material, projectId, responseId, scope, sourceId, sourceKind, token]);
   return ready?.scope === scope ? ready : null;
 }
 

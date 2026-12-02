@@ -35,6 +35,7 @@ import { canvas } from "@repo/contracts";
 import { CanvasError } from "./errors";
 import { requireTemplateAdmin } from "./template-admin";
 import type {
+  CanvasTemplateListing,
   CanvasTemplateRepository,
   CreatedCanvasTemplate,
   PaperSize,
@@ -50,6 +51,7 @@ export interface CreateTemplateDeps {
 export interface CreateTemplateInput {
   /** Internal adoption provenance; never read from the public request body. */
   readonly auditAction?: "create" | "adopt";
+  readonly adoptedChrome?: Pick<CanvasTemplateListing, "title" | "footer">;
   readonly userId: string;
   readonly orgId: OrgId;
   readonly key: string;
@@ -79,6 +81,7 @@ export async function createTemplate(
   const outcome = await deps.templates.create({
     actorId: input.userId,
     auditAction: input.auditAction,
+    ...(input.adoptedChrome && { adoptedChrome: input.adoptedChrome }),
     orgId: input.orgId,
     key: input.key,
     displayName: input.displayName,

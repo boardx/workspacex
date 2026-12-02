@@ -1,44 +1,41 @@
 "use client";
 
-import { readAidtBrainstorm } from "@repo/contracts/aidt-brainstorm";
-import { readAidtGuideMaterials, type AidtGuideStage } from "@repo/contracts/aidt-workshop/guide";
-import { readAidtProblemEntityDraft } from "../lib/aidt-problem-entities";
-import { readAidtPrototypeEntityDraft } from "../lib/aidt-prototype-handoff";
-import { reportInStage } from "../lib/aidt-report-versions";
+import * as React from "react";
+import { Button } from "@/components/ui/button";
+import { useOptionalSession } from "@/components/session/session-provider";
+import type { AidtGuideStage } from "@repo/contracts/aidt-workshop/guide";
+import { readAidtOutputDocuments, type AidtOutputDocument } from "../lib/aidt-output-documents";
+import { AidtTestResultReadError } from "../lib/aidt-output-documents-model";
 import type { AidtSharedStage } from "../lib/live-aidt-stages";
-import { AidtBrainstormOutput } from "./aidt-brainstorm";
-import { AidtDefinitionOutput } from "./aidt-definition";
-import { AidtIdeaOutput } from "./aidt-idea-output";
-import { AidtInterviewOutput } from "./aidt-interview-output";
-import { AidtProblemWorkspace } from "./aidt-problem-workspace";
-import { AidtPrototypeEntityOutput } from "./aidt-prototype-handoff";
-import { AidtReportOutput } from "./aidt-report-output";
-import { AidtTestGroupOutput } from "./aidt-test-conversation";
+import { AidtOutputActions } from "./aidt-output-actions";
 
-/** The caller has verified the formal artifact against this exact server revision. */
-export function AidtCardArtifact({ step, stage, entityId, interviewStage }: {
-  step: AidtGuideStage; stage: AidtSharedStage; entityId: string; interviewStage?: AidtSharedStage;
+/** Each document comes from its own confirmed data on this exact server revision. */
+export function AidtCardArtifact({ step, stage, entityId, interviewStage, canEdit = false }: {
+  step: AidtGuideStage; stage: AidtSharedStage; entityId: string; interviewStage?: AidtSharedStage; canEdit?: boolean;
 }) {
-  const { projectId, revision, content: { draft } } = stage;
-  switch (step) {
-    case 1: return <AidtProblemWorkspace projectId={projectId} draft={readAidtProblemEntityDraft(draft, entityId)} revision={revision} confirmed />;
-    case 2: return <AidtInterviewOutput displayOnly projectId={projectId} entityId={entityId} draft={draft}
-      guided={Object.keys(readAidtGuideMaterials(stage, 2, entityId)).length > 0} />;
-    case 3: return <AidtDefinitionOutput formalOnly projectId={projectId} entityId={entityId} draft={draft} savedStage={stage} definitionRevision={revision}
-      availableCards={interviewStage?.content.draft.discoveryCards ?? []} availableCardsRevision={interviewStage?.revision}
-      discoveryCardFields={interviewStage?.content.draft.fields} readOnly update={() => undefined} />;
-    case 4: {
-      const session = readAidtBrainstorm(draft.fields, entityId);
-      return session ? <AidtBrainstormOutput projectId={projectId} session={session} draft={draft} savedStage={stage} readOnly />
-        : <AidtIdeaOutput projectId={projectId} entityId={entityId} draft={draft} savedDraft={draft} savedRevision={revision} savedStage={stage} />;
-    }
-    case 5: return <AidtPrototypeEntityOutput projectId={projectId} designId={entityId} stageDraft={draft} sheetOnly readOnly
-      workflow={{ matchesServer: true, savedPrototype: stage }} update={() => undefined} />;
-    case 6: return <AidtTestGroupOutput projectId={projectId} activeEntityId={entityId} draft={draft} savedDraft={draft} savedRevision={revision}
-      savedStage={stage} readPrototypeEntity={readAidtPrototypeEntityDraft} historical sheetsOnly readOnly />;
-    case 7: {
-      const report = reportInStage(stage, entityId);
-      return report?.confirmedAtRevision ? <AidtReportOutput shared={{ serverMarkdown: report.markdown, confirmedAtRevision: report.confirmedAtRevision }} /> : null;
-    }
-  }
+  const session = useOptionalSession()?.session;
+  const token = session?.sessionToken;
+  const scope = JSON.stringify([stage.projectId, step, entityId, stage.revision, interviewStage?.revision, session?.currentOrgId, session?.userId, token]);
+  const [attempt, retry] = React.useReducer(n => n + 1, 0);
+  const [result, setResult] = React.useState<{ scope: string; docs?: AidtOutputDocument[]; resultError?: string }>();
+  React.useEffect(() => {
+    if (!token) return;
+    const request = new AbortController();
+    void readAidtOutputDocuments({ step, stage, entityId, interviewStage, sessionToken: token,
+      userId: session?.userId, currentOrgId: session?.currentOrgId, signal: request.signal }).then(docs => {
+        if (!request.signal.aborted) setResult({ scope, docs });
+      }).catch((error: unknown) => {
+        if (!request.signal.aborted) setResult(error instanceof AidtTestResultReadError
+          ? { scope, docs: error.prepared, resultError: error.message } : { scope });
+      });
+    return () => request.abort();
+  }, [scope, step, stage, entityId, interviewStage, session?.currentOrgId, session?.userId, token, attempt]);
+  if (!token || result?.scope !== scope) return <p role="status">正在读取已确认的产物…</p>;
+  if (!result.docs) return <div role="alert">无法核对此版本的产物。<Button size="xs" variant="outline" onClick={retry}>重试</Button></div>;
+  if (!result.docs.length) return <p role="status">当前没有可查看的已确认产物。</p>;
+  return <div className="space-y-5" data-testid={step === 1 ? "aidt-stage-output" : step === 2 ? "aidt-interview-output" : step === 7 ? "aidt-report-preview" : undefined}>
+    {result.docs.map(doc => <AidtOutputActions key={scope + doc.id} document={doc} canEdit={canEdit} token={token}
+      target={{ projectId: stage.projectId, stageId: stage.stageId, sourceRevision: stage.revision, entityId, templateId: doc.id }} />)}
+    {result.resultError && <div role="alert">{result.resultError} <Button size="xs" variant="outline" onClick={retry}>重试读取测试反馈</Button></div>}
+  </div>;
 }

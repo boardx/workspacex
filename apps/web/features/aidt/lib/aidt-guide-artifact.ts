@@ -9,7 +9,7 @@ import { aidtInterviewFindingDiagram, aidtInterviewFindingMissing, confirmAidtIn
 import { aidtDefinitionEntityConfirmed, aidtDefinitionEntityKind, confirmAidtDefinitionChatEntity } from "./aidt-definition-chat";
 import { readAidtSurpriseSourceRevision } from "@repo/contracts/aidt-workshop/aidt-surprise-reflection";
 import { AIDT_PRIMARY_SURPRISE_ID, chooseAidtDefinitionHmw, readAidtDefinition, readAidtDefinitionEvidenceRevision } from "./aidt-definition";
-import { aidtAuthorizedDefinitionCards, loadAidtAuthorizedDefinitionEvidence } from "./aidt-definition-current-evidence";
+import { aidtAuthorizedDefinitionCards, aidtDefinitionSyntheticCardIds, loadAidtAuthorizedDefinitionEvidence } from "./aidt-definition-current-evidence";
 import { readAidtBrainstorm } from "@repo/contracts/aidt-brainstorm";
 import { confirmAidtBrainstormCompletion, readAidtBrainstormSelectionForSession, readAidtConfirmedBrainstormRounds } from "@repo/contracts/aidt-workshop/aidt-brainstorm";
 import { canConfirmAidtIdeaText, confirmAidtIdeaFromChat, isAidtIdeaChatConfirmed } from "./aidt-idea-chat";
@@ -19,20 +19,22 @@ import type { AidtGuideState } from "@repo/contracts/aidt-workshop/guide";
 import type { AidtSharedStage } from "./live-aidt-stages";
 import type { AidtUiStageDraft } from "./aidt-ui-drafts";
 
-async function hasConfirmedDefinition(stage: AidtSharedStage, id: string, interviews?: AidtSharedStage, token?: string, signal?: AbortSignal) {
-  if (!interviews || interviews.projectId !== stage.projectId) return false;
+export async function confirmedAidtDefinitionEvidence(stage: AidtSharedStage, id: string, interviews?: AidtSharedStage, token?: string, signal?: AbortSignal) {
+  if (!interviews || interviews.stageId !== 2 || interviews.projectId !== stage.projectId) return null;
   const draft = stage.content.draft;
   const primary = id === AIDT_PRIMARY_SURPRISE_ID;
   const pinned = (primary && draft.fields.surpriseStatus === "found" ? readAidtSurpriseSourceRevision(draft) : null)
     ?? readAidtDefinitionEvidenceRevision(draft.fields) ?? interviews.revision;
   const current = interviews.content.draft;
-  const cards = pinned === interviews.revision
-    ? aidtAuthorizedDefinitionCards(current.discoveryCards ?? [], current.fields, current.fields)
-    : token ? (await loadAidtAuthorizedDefinitionEvidence({ projectId: stage.projectId, revision: pinned, sessionToken: token, signal })).cards : [];
-  if (!aidtDefinitionEntityConfirmed(draft, id, cards, pinned)) return false;
-  if (primary) return true;
+  const evidence = pinned === interviews.revision
+    ? { cards: aidtAuthorizedDefinitionCards(current.discoveryCards ?? [], current.fields, current.fields), sourceFields: current.fields,
+      revision: pinned, syntheticCardIds: aidtDefinitionSyntheticCardIds((current.discoveryCards ?? []).map(card => card.id), current.fields) }
+    : token ? await loadAidtAuthorizedDefinitionEvidence({ projectId: stage.projectId, revision: pinned, sessionToken: token, signal }) : null;
+  if (!evidence || !aidtDefinitionEntityConfirmed(draft, id, evidence.cards, pinned)) return null;
+  if (primary) return evidence;
   const { personas, hmws, surprises } = readAidtDefinition(draft.fields);
-  return [...personas, ...hmws, ...surprises].find(item => item.id === id)?.cardIds.every(source => cards.some(card => card.id === source)) ?? false;
+  const selected = [...personas, ...hmws, ...surprises].find(item => item.id === id);
+  return selected?.cardIds.every(source => evidence.cards.some(card => card.id === source)) ? evidence : null;
 }
 
 export async function hasAidtGuideArtifact(stage: AidtSharedStage, step: number, id: string, interviews?: AidtSharedStage, token?: string, signal?: AbortSignal, stages?: Readonly<Record<number, AidtSharedStage>>) {
@@ -44,7 +46,7 @@ export async function hasAidtGuideArtifact(stage: AidtSharedStage, step: number,
       return Boolean(interview && isAidtInterviewConfirmed(draft.fields, id) && !isAidtInterviewArchived(draft.fields, id)
         && !aidtInterviewFindingMissing(draft, interview, stage.projectId).length);
     }
-    case 3: return hasConfirmedDefinition(stage, id, interviews, token, signal);
+    case 3: return Boolean(await confirmedAidtDefinitionEvidence(stage, id, interviews, token, signal));
     case 4: return isAidtIdeaChatConfirmed(draft, id) || readAidtConfirmedBrainstormRounds(draft, stage.projectId, { sessionId: id }).length > 0;
     case 5: return listAidtConfirmedPrototypeEntities(draft).some(item => item.id === id);
     case 6: return readAidtTestGroups(draft.fields).some(item => item.id === id && !item.archived && isAidtTestGroupConfirmed(item));
