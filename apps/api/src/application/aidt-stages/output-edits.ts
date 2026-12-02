@@ -7,6 +7,7 @@ import { readAidtConfirmedBrainstormRounds } from "@repo/contracts/aidt-workshop
 import { readAidtDefinition, readAidtDefinitionEvidenceRevision, AIDT_PRIMARY_SURPRISE_ID } from "@repo/contracts/aidt-workshop/aidt-definition";
 import { aidtDefinitionEntityConfirmed, aidtDefinitionEntityKind } from "@repo/contracts/aidt-workshop/aidt-definition-chat";
 import { isAidtIdeaChatConfirmed } from "@repo/contracts/aidt-workshop/aidt-idea-chat";
+import { aidtIdeaClassificationFor } from "@repo/contracts/aidt-workshop/aidt-idea-classification";
 import { readAidtIdeaHmwSource } from "@repo/contracts/aidt-workshop/aidt-idea-handoff";
 import { aidtInterviewFindingReady, isAidtInterviewArchived, isAidtInterviewConfirmed, readAidtInterviewMaterials, readAidtInterviewPhoto, readAidtInterviewTranscript, readAidtInterviews } from "@repo/contracts/aidt-workshop/aidt-interviews";
 import { listAidtProblems } from "@repo/contracts/aidt-workshop/aidt-problem-entities";
@@ -209,7 +210,15 @@ async function outputKey(tx: StageTransaction, disclose: Disclose, target: AidtO
       if (media && !await tx.evidence?.readableFile(media) || idea?.imageAttachment && !await tx.hasImageAttachment(idea.imageAttachment)) unavailable();
       const hmw = round ? round.source : readAidtBrainstorms(fields).find(session => session.candidates.includes(id))?.source ?? readAidtIdeaHmwSource(draft,ideaId);
       if (hmw) await sources.check(3,hmw.revision);
-      extra = { idea: scopedMaterial(stage,ideaId), hmw, round: round ? round.stableId : undefined };
+      if (round) {
+        // A confirmed sheet renders the frozen idea, even while its live draft is being edited.
+        return fingerprint({
+          round: round.stableId, title: round.title, selected: round.selectedIds.includes(ideaId),
+          idea, media, hmw, classification: aidtIdeaClassificationFor(round.classificationDraft, ideaId),
+          usage: scoped.guide.usage, verificationGoal: scoped.guide.verificationGoal,
+        });
+      }
+      extra = { idea: scopedMaterial(stage,ideaId), hmw };
       break;
     }
     case 5: {

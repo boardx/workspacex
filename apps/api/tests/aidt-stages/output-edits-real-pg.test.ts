@@ -1,13 +1,24 @@
 import { randomUUID } from "node:crypto";
 import { beforeAll, afterAll, expect, it } from "vitest";
 import { StageDraft } from "@repo/contracts/aidt-stages";
+import {
+  addAidtBrainstormCandidates, aidtBrainstormRoundClassificationDraft, confirmAidtBrainstormClassification,
+  confirmAidtBrainstormCompletion, confirmAidtBrainstormSelection, createAidtBrainstorm, readAidtConfirmedBrainstormRounds,
+} from "@repo/contracts/aidt-workshop/aidt-brainstorm";
+import { confirmAidtIdeaFromChat } from "@repo/contracts/aidt-workshop/aidt-idea-chat";
+import { confirmAidtIdeaClassification } from "@repo/contracts/aidt-workshop/aidt-idea-classification";
+import type { AidtUiStageDraft } from "@repo/contracts/aidt-workshop/types";
 import { aidtRoundConfirmation, aidtRoundDigest, aidtRoundPayload } from "@repo/contracts/aidt-workshop/aidt-round-completion";
 import { addAidtProblem, updateAidtProblemEntity } from "@repo/contracts/aidt-workshop/aidt-problem-entities";
 import { AidtStagesService } from "../../src/application/aidt-stages/service";
+import { AidtRawFilesService } from "../../src/application/aidt-files/service";
+import { computeContentHash } from "../../src/domain/artifact/content-hash";
+import { PgAidtRawFilesRepository } from "../../src/infrastructure/aidt-files/pg-aidt-raw-files-repository";
 import { PgAidtStageRepository } from "../../src/infrastructure/aidt-stages/pg-aidt-stage-repository";
 import { PgDatabase } from "../../src/infrastructure/db/pg-database";
 import { appConfig } from "../../src/infrastructure/db/pg-config";
 import { createBridgePgFixture } from "../aidt-run-context/support/real-pg-fixture";
+import { FakeObjectStore } from "../support/artifact-fakes";
 import { asApp, asOwner, ensureDatabase, migrateOnce } from "../support/db";
 
 let db: PgDatabase;
@@ -69,5 +80,75 @@ it("reads a long report overlay without altering published Markdown, then withho
     expect((await f.stages.get(f.actor,6)).stage?.content.reports?.["group-report"]).toEqual(report);
     await f.seedHistoricalStage(2,content({...interview,consent:null}));
     await expect(f.stages.outputEdits(f.actor,target)).rejects.toMatchObject({reasonCode:"AIDT_STAGE_NOT_FOUND"});
+  } finally { await f.cleanup(); }
+});
+
+it("keeps a confirmed brainstorm sheet's edits through live draft changes and separates a newly confirmed sheet", async () => {
+  const f = await createBridgePgFixture(db);
+  try {
+    const empty = { fields: {}, ideas: [], selectedIdeaId: "" };
+    const hmw = { id: "hmw-reading", text: "如何帮助读者取书？", confirmed: true, archived: false, cardIds: [], personaIds: [], rationale: "缩短查找时间" };
+    const definition = await f.seedHistoricalStage(3, {
+      schemaVersion: 1, draft: { ...empty, fields: { ["definitionHmw:" + hmw.id]: JSON.stringify(hmw) } },
+    });
+    const sessionId = "brainstorm-reading";
+    const session = createAidtBrainstorm(empty, {
+      id: sessionId, title: "取书指引", source: { revision: definition.revision, id: hmw.id, text: hmw.text },
+      method: "reverse", count: 3, candidates: [],
+    });
+    const candidates = addAidtBrainstormCandidates(session, sessionId, [{ messageId: "ideas", items: [
+      { title: "入口图", description: "入口陈列书架地图。读者按颜色寻找分区。" },
+      { title: "预约卡", description: "柜台摆放预约卡。读者先填写所需书名。" },
+      { title: "楼层贴", description: "楼梯转角贴上楼层提示。读者可以停下核对目的地。" },
+    ] }]);
+    const ids = candidates.ideas.map(idea => idea.id);
+    const firstIdea = candidates.ideas[0]!;
+    const files = new AidtRawFilesService(new PgAidtRawFilesRepository(db), new FakeObjectStore(),
+      { next: prefix => prefix + "_" + randomUUID() }, { raise: async () => undefined }, () => true);
+    const name = "library.png";
+    const bytes = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64");
+    const sha256 = computeContentHash(bytes);
+    const uploaded = await files.upload(f.actor, {
+      projectId: f.projectId, agendaSegmentId: null, confidential: false, visibilityScope: "org-wide", onDuplicate: "use-existing",
+      files: [{ filename: name, sizeBytes: bytes.length, sha256 }],
+    }, [{ filename: name, bytes }]);
+    const runId = uploaded.runs[0]!.ingestionRunId;
+    const raw = await files.content(f.actor, runId, f.projectId);
+    const image = JSON.stringify({ projectId: f.projectId, runId, artifactId: raw.artifactId, versionId: raw.versionId,
+      name, mime: "image/png", sha256, bytes: bytes.length });
+    const illustrated = { ...candidates, fields: { ...candidates.fields, ...Object.fromEntries(ids.map(id => ["ideaFile:" + id, image])) } };
+    const confirmRound = (draft: AidtUiStageDraft) => {
+      let reviewed = confirmAidtBrainstormSelection(draft, sessionId, [firstIdea.id]);
+      for (const idea of draft.ideas) reviewed = confirmAidtIdeaFromChat(reviewed, idea.id, idea.description);
+      const classification = confirmAidtIdeaClassification(aidtBrainstormRoundClassificationDraft(reviewed, sessionId, ids));
+      reviewed = confirmAidtBrainstormClassification(reviewed, sessionId, ids, classification.fields);
+      return confirmAidtBrainstormCompletion(reviewed, sessionId, ids, f.projectId);
+    };
+    const persist = (draft: AidtUiStageDraft) => f.seedHistoricalStage(4, { schemaVersion: 1, draft: StageDraft.parse(draft) },
+      [{ stageId: 3, revision: definition.revision }]);
+    const frozen = confirmRound(illustrated);
+    const round = (draft: AidtUiStageDraft) => readAidtConfirmedBrainstormRounds(draft, f.projectId, { sessionId })[0];
+    expect(round(frozen)).toMatchObject({ legacy: false, ideas: expect.arrayContaining([expect.objectContaining(firstIdea)]) });
+    const original = await persist(frozen);
+    const target = { projectId: f.projectId, stageId: 4, entityId: sessionId, templateId: "4-1:" + firstIdea.id, sourceRevision: original.revision };
+    const saved = await f.stages.outputEdits(f.actor, target, { expectedRevision: 0, fields: { journey: "先在入口确认颜色。" } });
+
+    const changedIdea = { ...firstIdea, title: "取书路线图", description: "地图增加可达路线。读者可按行动需要选路。" };
+    const live = { ...frozen, ideas: frozen.ideas.map(idea => idea.id === firstIdea.id ? changedIdea : idea) };
+    expect(round(live)).toEqual(round(frozen));
+    const liveStage = await persist(live);
+    expect(await f.stages.outputEdits(f.owner, { ...target, sourceRevision: liveStage.revision })).toEqual(saved);
+    const continued = await f.stages.outputEdits(f.owner, target, { expectedRevision: saved.revision, fields: { journey: "先看颜色，再找书架。" } });
+
+    const reconfirmed = confirmRound(live);
+    expect(round(reconfirmed)).toMatchObject({ legacy: false, ideas: expect.arrayContaining([expect.objectContaining(changedIdea)]) });
+    const updated = await persist(reconfirmed);
+    const newTarget = { ...target, sourceRevision: updated.revision };
+    expect(await f.stages.outputEdits(f.actor, newTarget)).toEqual({ revision: 0, fields: {} });
+    const newFields = { journey: "选择适合自己的路线。" };
+    expect(await f.stages.outputEdits(f.actor, newTarget, { expectedRevision: 0, fields: newFields })).toEqual({ revision: 1, fields: newFields });
+    expect(await f.stages.outputEdits(f.actor, target)).toEqual(continued);
+    await expect(f.stages.outputEdits(f.owner, target, { expectedRevision: continued.revision, fields: newFields }))
+      .rejects.toMatchObject({ reasonCode: "AIDT_STAGE_SOURCE_STALE" });
   } finally { await f.cleanup(); }
 });
