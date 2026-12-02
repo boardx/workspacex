@@ -149,7 +149,11 @@ export function parseWorkflowStartArgs(argsJson: string | null): { workflowId: s
   const args = raw as Record<string, unknown>;
   const id = WorkflowStableId.safeParse(args.workflowId);
   if (!id.success) return null;
-  const input = args.input ?? {};
+  let input: unknown = args.input ?? {};
+  // The deep-agent tool accepts dict | str; forward a JSON-encoded object to WF03 as an object.
+  if (typeof input === "string") {
+    try { input = JSON.parse(input); } catch { return null; }
+  }
   if (!input || typeof input !== "object" || Array.isArray(input)) return null;
   return { workflowId: id.data, input: input as Record<string, unknown> };
 }
