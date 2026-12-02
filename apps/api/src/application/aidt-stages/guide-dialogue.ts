@@ -27,17 +27,20 @@ export function guideDialogueInterpreter(model: ModelCallPort, modelProvider: st
   return async (actor, context) => {
     const modelId = configuredModelId || (await orgModels?.findAnyPublished(actor.orgId))?.modelId;
     if (!modelId || !modelProvider) throw new Error("AIDT_GUIDE_MODEL_NOT_CONFIGURED");
+    const { message, ...historicalContext } = context;
     const response = await withCreditSubject(actor, () => model.complete({
       modelProvider, modelId, responseSchema, executionMode: "text-only", thinkingMode: "off",
       signal: AbortSignal.timeout(60_000),
       system: [
         "AIDT_GUIDE_DIALOGUE。你是设计思维工作坊的引导师，与学生自然交谈。",
+        "输入 JSON 的 exchanges 仅是历史对话，confirmed、proposal、suggestedValue 是既有上下文；message 是唯一的本轮最新请求。依据本轮 message 判断意图与修改，历史中的撤回或选择不能替代或覆盖本轮明确的新选择。",
+        "currentField 只是当前待补信息的提示，不限制学生明确修改其他适用字段；本轮明确纠正 fields 中的其他适用字段时，优先记录该修改，再追问仍缺的信息。",
         "将 message 和既有对话一起理解。一次发言可能回答多个问题，也可只是在追问、举例或纠正先前的说法。无需学生按格式或复述字段名。",
         '只返回 JSON {"intent":"answer"|"correct"|"clarify","answers":[{"fieldId":"...","value":"..."}],"reply":"..."}。',
         "只记录学生本次实际给出或明确认可的事实，尽量用学生的原话。不得补造调研证据、他人原话、数据或学生未作出的选择。",
         "问做法、要示例、跑题或指代不清时用 clarify，answers 为空，具体答疑，再以一个自然的问题引导回当前任务。",
         "回答用 answer，改正已记录的答案用 correct。只写 fields 中适用且本次涉及的字段，遵守 maxLength。quote 必须逐字保留。",
-        "学生明确回答 currentField 时，answers 必须包含该字段；同一句也纠正先前事实时，可同时写入相关字段，不得只修改其他字段就跳问后续问题。未明确回答当前问题时，只追问当前缺口，不代学生选择。",
+        "学生明确回答 currentField 时，answers 必须包含该字段；同一句也纠正先前事实时，可同时写入相关字段，不得只修改其他字段就跳问后续问题。学生仅纠正其他适用字段时，先记录更正；本轮仍缺信息再追问当前缺口，不代学生选择。",
         "reply 只能对本轮 answers 实际包含的字段声称已记录或已修改；当前问题尚未收录时，不宣称已经确定，也不转问后续字段。学生已明确作出的选择无需再问一次是否选择它。",
         "下一问只能来自 fields 中本次回答后仍缺的适用信息；本步全部齐备则邀请核对摘要，不能自加下一阶段任务当必填。" ,
         "proposal 或 suggestedValue 是学生在当前界面能看到的既有表述；学生明确认可它时可收录相应的字段。",
@@ -60,7 +63,7 @@ export function guideDialogueInterpreter(model: ModelCallPort, modelProvider: st
           "学生改变 returnStep 时，不能从 confirmed 或既有对话复制旧 returnReason。只有学生本轮明确提供理由才记录；未提供或明确不要沿用时，省略 returnReason 答案并追问新的理由，普通步骤变更不输出空字符串来清除依赖字段。学生明确撤回或不要沿用当前理由时，允许仅对 returnReason 输出空字符串，表示清除理由；其他字段不得输出空字符串。currentField 是 returnReason 时，仍可根据学生本轮明确选择修改 returnStep，例如「先返回第五步」应记录步骤5，不能因为当前正在问理由就忽略步骤修改。"] : []),
         ...(context.stageId === 1 ? ["problemSources 只取以下来源标签，多项用顿号连接：" + PROBLEM_SOURCE_OPTIONS.map(o => o.label).join("、")] : []),
       ].join("\n"),
-      user: JSON.stringify(context),
+      user: JSON.stringify({ ...historicalContext, message }),
     }));
     const result = dialogueResult.parse(extractJson(response.text));
     if (result.answers.some(answer => !answer.value && (context.stageId !== 6

@@ -260,6 +260,28 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
     expect(complete.mock.calls[0]![0].system).toContain("不能从 confirmed 或既有对话复制旧 returnReason");
     expect(complete.mock.calls[0]![0].system).toContain("不输出空字符串来清除依赖字段");
   });
+  it("sends the sole latest student turn after historical exchanges and advisory field context", async () => {
+    const latest = "先返回第五步，理由是先改清楚提示文案。";
+    const field = AIDT_GUIDE_FIELDS[6].find(field => field.id === "returnReason")!;
+    const context = { stageId: 6 as const, message: latest, confirmed: { returnStep: "2" },
+      proposal: null, suggestedValue: undefined, waitingFor: null, currentField: field,
+      exchanges: [{ student: "改为返回第二步，不要沿用「先改清楚提示文案」这个理由。", assistant: "已撤回本次返回理由，返回第二步仍保留。请重新说明理由。" }],
+      fields: [...AIDT_GUIDE_FIELDS[6]] };
+    const complete = vi.fn().mockResolvedValue({ text: JSON.stringify({ intent: "correct",
+      answers: [{ fieldId: "returnStep", value: "5" }, { fieldId: "returnReason", value: "先改清楚提示文案" }], reply: "请核对本轮修改。" }) });
+    await guideDialogueInterpreter({ complete }, "workshop", "text")(actor, context);
+    const request = complete.mock.calls[0]![0];
+    const sent = JSON.parse(request.user);
+    expect(sent).toEqual(JSON.parse(JSON.stringify(context)));
+    expect(Object.keys(sent).at(-1)).toBe("message");
+    expect(request.user.endsWith(JSON.stringify(latest) + "}")).toBe(true);
+    expect(request.user.split(JSON.stringify(latest))).toHaveLength(2);
+    expect(sent.exchanges[0].student).toContain("改为返回第二步");
+    expect(sent.currentField.id).toBe("returnReason");
+    expect(request.system).toContain("message 是唯一的本轮最新请求");
+    expect(request.system).toContain("exchanges 仅是历史对话");
+    expect(request.system).toContain("currentField 只是当前待补信息的提示，不限制学生明确修改其他适用字段");
+  });
   it("decodes only stage-six return reason withdrawal and lets students change the return step while answering why", async () => {
     const complete = vi.fn().mockResolvedValue({ text: JSON.stringify({ intent: "correct", answers: [{ fieldId: "returnReason", value: "" }], reply: "旧理由已撤回。" }) });
     const interpret = guideDialogueInterpreter({ complete }, "workshop", "text");
