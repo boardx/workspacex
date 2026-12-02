@@ -70,6 +70,7 @@ from deepagents import FilesystemMiddleware, RubricMiddleware
 from deepagents.middleware.rubric import RUBRIC_GRADER_MESSAGE_SOURCE, RubricState
 from deepagents.backends.protocol import BackendProtocol
 from deep_agent_service.tool_budget import ToolBudgetMiddleware, excluded_tool_names
+from deep_agent_service.todo_argument_normalization import TodoArgumentNormalizationMiddleware
 from deep_agent_service.tools import (
     FEEDBACK_TURN_ARTIFACT_KEY, _read_org_skills, call_skill_argument_values,
     feedback_turn_skill_digest,
@@ -1391,6 +1392,7 @@ def build_middleware(model: BaseChatModel, *, backend: BackendProtocol | None = 
         # 数字人能力（决策 B）：最外层换模型，内层中间件看到的就是钉住的模型。
         PinnedModelMiddleware(),
         TodoListMiddleware(),
+        TodoArgumentNormalizationMiddleware(),
         # Phase 14 后续 A（#2755）：紧跟规划工具之后、两个"钉 write_todos"的中间件之前——
         # 它的 before_model 要先把插话追加进 messages，后面 TaskClassifier 的判类与
         # 本类自己的 wrap_model_call 才会把"最新一条人类消息"看成这条插话。
