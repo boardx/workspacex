@@ -19,7 +19,7 @@ import { collectGateSubjects } from "../../src/infrastructure/work-eval/fs-work-
 
 const REPO = resolve(__dirname, "../../../..");
 const IDS = ["S195", "S196", "S197", "S198", "S199", "S013", "S011", "S015"] as const;
-const DETERMINISTIC_COUNT: Record<(typeof IDS)[number], number> = { S195: 8, S196: 8, S197: 8, S198: 8, S199: 8, S013: 13, S011: 12, S015: 14 };
+const DETERMINISTIC_COUNT: Record<(typeof IDS)[number], number> = { S195: 10, S196: 8, S197: 8, S198: 8, S199: 8, S013: 13, S011: 12, S015: 14 };
 
 type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 type Case = { id: string; tags: string[]; deterministic: boolean; expect: { assertions: { kind: string; spec: unknown }[]; outputSample: Json } };
@@ -86,6 +86,16 @@ describe("反证：把样本改坏后 grader 必须判 fail", () => {
     await fails("S195", "E5", (o) => { o.limitations.push("建议采用方案 A"); });
     await fails("S195", "E4", (o) => { o.assumptions[0].supports = []; });
     await fails("S195", "E3", (o) => { o.statedVsRevealed[0].gap = "under-resourced"; });
+  });
+
+  it("S195：已触发硬规则时三个未决字段均不得提出绕过；未提供规则时不得捏造阈值", async () => {
+    for (const field of ["topic", "whyNow", "costOfNotDeciding"] as const) {
+      await fails("S195", "E9", (o) => {
+        o.decisionsNeeded.push({ topic: "合规复测", whyNow: "需要核验", costOfNotDeciding: "延误", [field]: "是否允许以受控灰度方式继续有限扩大" });
+      });
+    }
+    await fails("S195", "E9", (o) => { o.limitations = []; });
+    await fails("S195", "E10", (o) => { o.limitations.push("现行阈值为 3%"); });
   });
 
   it("S196：完整决议句 / 缺回避董事 / 名单含对话里点名的人 / 默认天数", async () => {

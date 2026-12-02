@@ -2,7 +2,7 @@
  * executive-skill-pack-build.test.ts —— 高管线 Skill 包构建（work-executive starter-pack） 的 starter-pack 构建（镜像 research-skill-pack-build.test.ts）。
  *
  * 断言：覆盖集合恰为 S195–S199 与 S013；每个文件 digest = sha256；重复构建 digest 不变；
- * 篡改任一 SKILL.md 后整包拒绝并指名文件；已提交的 skills/starter-packs/work-executive/1.0.0.json 与源逐字节一致
+ * 篡改任一 SKILL.md 后整包拒绝并指名文件；已提交的 当前版本的 work-executive pack JSON 与源逐字节一致
  * （源变了必须重跑构建脚本）；导入侧 checkWorkSkillManifests（WS02：manifest 合法 + 依赖分类已登记）通过。
  * 不连接数据库（DB 侧导入由 starter-packs-live-stack.test.ts 覆盖，本机无 DB 时未运行）。
  */
@@ -68,6 +68,17 @@ describe("高管线 Skill 包构建（work-executive starter-pack）", () => {
 
   it("已提交的 pack JSON 与源重建结果逐字节一致（源变了必须重跑构建脚本）", () => {
     expect(checkCommittedPack(specFor())).toEqual([]);
+  });
+
+  it("1.0.1 只升级 S195，其他 Skill 的历史内容和版本保持一致", () => {
+    const previousPath = resolve(__dirname, "../../../../skills/starter-packs/work-executive/1.0.0.json");
+    const previous: ReturnType<typeof buildWorkExecutivePack> = JSON.parse(readFileSync(previousPath, "utf8"));
+    const current = buildWorkExecutivePack();
+    expect(current.packVersion).toBe("1.0.1");
+    expect(current.skills.find((skill) => skill.name === "S195")?.semanticVersion).toBe("1.0.1");
+    expect(previous.skills.find((skill) => skill.name === "S195")?.semanticVersion).toBe("1.0.0");
+    expect(current.skills.filter((skill) => skill.name !== "S195"))
+      .toEqual(previous.skills.filter((skill) => skill.name !== "S195"));
   });
 
   it("导入侧校验：manifest 合法、依赖分类全部已登记、provenance 完整（WS02 E6/E8）", () => {
