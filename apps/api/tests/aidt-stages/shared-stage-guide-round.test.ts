@@ -67,13 +67,15 @@ describe("workshop round graph", () => {
     expect(AidtGuideCommand.safeParse({...scope, action:"message", value:message}).success).toBe(false);
   });
   it("excludes ambiguous mentions and model confirmations", () => {
-    for (const message of ["不要结束本轮","可以结束本轮吗？","他说‘结束本轮’","结束本轮是什么意思"]) expect(roundInstruction(message)).toBeUndefined();
+    for (const message of ["不要结束本轮","可以结束本轮吗？","他说‘结束本轮’","结束本轮是什么意思","这轮先到这里，我不想结束本轮","如果说这轮先到这里，我想结束本轮"]) expect(roundInstruction(message)).toBeUndefined();
     for (const message of ["什么时候结束本轮", "能不能结束", "如果结束本轮我会错过什么", "他说“结束本轮”"]) {
       expect(authorizedRoundIntent(message, "requestEnd")).toBe(false);
     }
     expect(roundInstruction("请推理补充剩余信息")).toBe("inferMissing");
     expect(roundInstruction("直接结束本轮")).toBe("endDirect");
     expect(roundInstruction("请结束本轮")).toBe("requestEnd");
+    expect(roundInstruction("这轮先到这里，我想结束本轮。")).toBe("requestEnd");
+    expect(authorizedRoundIntent("这轮先到这里，我想结束本轮。","endDirect")).toBe(false);
     expect(AidtNativeGuideTurn.safeParse({operationId:crypto.randomUUID(),expectedRevision:1,expectedArtifactRevision:1,
       chatMessageId:"m",runId:"r",message:"直接结束",interpreted:{intent:"clarify",answers:[],reply:"好",roundAction:"confirmRound"}}).success).toBe(false);
   });

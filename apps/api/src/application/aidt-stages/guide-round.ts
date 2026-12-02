@@ -14,7 +14,7 @@ export function roundInstruction(message: string): Exclude<Control,"confirmRound
   if (/^(?:请|我想|我们想|那就|我选|我们选)?(?:先)?(?:直接结束|直接收尾|直接完成|直接收轮|不推理直接结束)(?:这一步|本轮|这一轮|本步骤)?(?:吧)?$/u.test(text)) return "endDirect";
   if (text === "请推理补充剩余信息") return "inferMissing";
   if (/^(?:请|帮我|让|由|请让)?(?:AI|你)?(?:直接)?(?:推理|推断|推测|拟定|推理补齐|推断补齐)(?:缺失信息|缺失项|缺失内容|缺的信息|缺少的信息|一下)?(?:吧)?$/iu.test(text)) return "inferMissing";
-  if (/^(?:请|我想|我们想)?(?:先)?(?:结束|收尾|收束)(?:这一步|这步|本轮|本次讨论|本步骤|本阶段|这一轮|当前步骤)?(?:吧)?$/u.test(text)) return "requestEnd";
+  if (/^(?:(?:这轮|本轮|这一轮)?先到这里[，,、。]\s*)?(?:请|我想|我们想)?(?:先)?(?:结束|收尾|收束)(?:这一步|这步|本轮|本次讨论|本步骤|本阶段|这一轮|当前步骤)?(?:吧)?$/u.test(text)) return "requestEnd";
   if (/^(?:请|我想|我们想)?(?:继续讨论|继续补充|返回编辑|重新打开本轮)(?:吧)?$/u.test(text)) return "resumeRound";
 }
 

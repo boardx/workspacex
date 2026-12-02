@@ -232,7 +232,8 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
     expect(answered.exchanges).toBeUndefined();
     const again = await native.guideNative(actor,1,id,answer);
     expect(again.revision).toBe(answered.revision);
-    const request = send("结束本轮",answered.revision,answered.artifactRevision,{intent:"clarify",answers:[],reply:"好。"});
+    const request = send("这轮先到这里，我想结束本轮。",answered.revision,answered.artifactRevision,
+      {intent:"answer",answers:[],reply:"直接结束。",roundAction:"endDirect"});
     const choice = await native.guideNative(actor,1,id,request);
     expect(choice.round?.phase).toBe("choosing");
     const review = await native.guideNative(actor,1,id,send("请帮我推断缺的信息",choice.revision,choice.artifactRevision,
