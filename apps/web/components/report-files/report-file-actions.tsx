@@ -50,23 +50,23 @@ export function ReportFileActions({ source, disabled = false, existingPdfId }: {
     return () => { lifecycle.generation++; activeControllers.forEach(controller => controller.abort()); activeControllers.clear(); };
   }, [sourceKey, disabled, existingPdfId]);
   const pdf = states.pdf;
+  const pollPdf = !disabled && !pdf?.pending && pdf?.job?.id === existingPdfId &&
+    (pdf?.job?.status === 'queued' || pdf?.job?.status === 'running');
   useEffect(() => {
-    if (disabled || !existingPdfId || pdf?.pending || pdf?.job?.id !== existingPdfId ||
-        (pdf.job.status !== 'queued' && pdf.job.status !== 'running')) return;
+    if (!pollPdf || !existingPdfId) return;
     const controller = new AbortController();
     void (async () => {
       for (let attempt = 0; attempt < MAX_STATUS_POLLS; attempt++) {
         await delay(controller.signal);
         const job = await getReportFileJob(existingPdfId, controller.signal, { observeOnly: true });
         if (controller.signal.aborted) return;
-        if (job.status === 'queued' || job.status === 'running') continue;
         setStates(prev => prev.pdf?.job?.id === job.id && !prev.pdf.pending
           ? { ...prev, pdf: { job, error: job.status === 'failed' ? 'reportFiles.failed' : undefined } } : prev);
-        return;
+        if (job.status !== 'queued' && job.status !== 'running') return;
       }
     })().catch(() => { /* The progress button remains available after a transient read failure. */ });
     return () => controller.abort();
-  }, [disabled, existingPdfId, pdf]);
+  }, [pollPdf, existingPdfId, sourceKey]);
   async function act(format: ReportFileFormat) {
     if (controllers.current.has(format)) return;
     const generation = epoch.current.generation;
