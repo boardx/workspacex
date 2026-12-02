@@ -561,6 +561,43 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
     await expect(service.intake({ ...actor, projectId: "project-b" }, { entityId, stageId: 1 })).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_NOT_FOUND" });
   });
 
+  it("opens a historical interview guide only for its verified problem coordinates and an up-to-date directory", async () => {
+    const { service } = fixture();
+    const problemId = randomUUID(), sibling = randomUUID(), archived = randomUUID(), cardId = randomUUID();
+    const title = "自习时间安排";
+    const problem = { fields: { initial: title, rewrittenTheme: title, whyWorthStudying: "了解大学生课后如何学习",
+      problemSources: '["guess"]', sourceDetails: "小组假设", problemReflectionConfirmed: "true" }, ideas: [], selectedIdeaId: "" };
+    const confirmation = aidtRoundConfirmation(actor.projectId, 1, await aidtRoundDigest(aidtRoundPayload(actor.projectId, 1, problem, [])));
+    const first = input();
+    first.content.draft.fields = { ["problemEntity:" + problemId]: JSON.stringify({ id: problemId, title, archived: false }),
+      ["problemDraft:" + problemId]: JSON.stringify({ ...problem.fields, roundCompletion: confirmation }),
+      ["problemEntity:" + sibling]: JSON.stringify({ id: sibling, title, archived: false }),
+      ["problemDraft:" + sibling]: JSON.stringify(problem.fields),
+      ["problemEntity:" + archived]: JSON.stringify({ id: archived, title, archived: true }),
+      ["problemDraft:" + archived]: JSON.stringify({ ...problem.fields, roundCompletion: confirmation }) };
+    await service.save(actor, first);
+    const latest = input(1, 1);
+    latest.content.draft.fields.roundCompletion = aidtRoundConfirmation(actor.projectId, 1, await aidtRoundDigest(aidtRoundPayload(actor.projectId, 1, latest.content.draft, [])));
+    await service.save(actor, latest);
+    let revision = 0;
+    async function card(entity: string | undefined, topic: string, topicRevision: number, stageRevision: number) {
+      const request = input(2, revision++);
+      request.sourceStageRevisions = [{ stageId: 1, revision: stageRevision }];
+      request.content.draft.fields = { ["interviewRecord:" + cardId]: JSON.stringify({ version: 1, id: cardId, code: "U01",
+        problemEntityId: entity, topic, topicRevision, goal: "", original: "", adopted: "", guideConfirmed: false, consent: null }) };
+      await service.save(actor, request);
+      return service.guide(actor, 2, cardId);
+    }
+    await expect(card(problemId, title, 1, 2)).resolves.toMatchObject({ stageId: 2, phase: "collecting" });
+    await expect(service.guide({ ...actor, userId: "outsider" }, 2, cardId)).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_NOT_FOUND" });
+    await expect(card(problemId, "另一个研究问题", 1, 2)).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_SOURCE_STALE" });
+    await expect(card(sibling, title, 1, 2)).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_SOURCE_STALE" });
+    await expect(card(archived, title, 1, 2)).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_SOURCE_STALE" });
+    await expect(card(undefined, title, 1, 2)).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_SOURCE_STALE" });
+    await expect(card(problemId, title, 99, 2)).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_SOURCE_STALE" });
+    await expect(card(problemId, title, 1, 1)).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_SOURCE_STALE" });
+  });
+
   it("requires a confirmed predecessor and collects interview evidence only after guide review", async () => {
     const { service, intakeTurns } = fixture();
     const entityId = randomUUID();

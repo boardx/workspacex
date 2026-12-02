@@ -110,11 +110,12 @@ export function aidtObservationGuideField(f: AidtGuideField): AidtGuideField {
 
 const rev = z.number().int().min(0).max(2147483646);
 const fieldId = z.string().regex(/^[a-z][a-zA-Z]{0,63}$/);
-const value = z.string().trim().min(1).max(2000);
+const messageLimit = 2000;
+const value = z.string().trim().min(1).max(messageLimit);
 // Imported native answers can be longer than a new chat message.
-const savedAnswer = z.string().min(1).max(AIDT_SAVED_FIELD_MAX_LENGTH);
+const savedAnswer = z.string().max(AIDT_SAVED_FIELD_MAX_LENGTH).refine(text => Boolean(text.trim()));
 function validStoredAnswers(stage: number, answers: Record<string, string>) {
-  return Object.entries(answers).every(([key, text]) => text.length <= 2000
+  return Object.entries(answers).every(([key, text]) => text.length <= messageLimit
     || (stage === 1 && AIDT_GUIDE_FIELDS[1].some(field => field.id === key)));
 }
 const cmd = z.object({ operationId: z.string().uuid(), expectedRevision: rev, fieldId });

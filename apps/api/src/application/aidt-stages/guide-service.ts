@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { isAidtInterviewOutlineEdit, AIDT_GUIDE_FIELDS, AidtGuideStage, aidtGuideScopeKey, type AidtGuideCommand, type AidtGuideState } from "@repo/contracts/aidt-workshop/guide";
 import { AidtEntityId, StageContent, isStageRequestTooLarge, type SharedStageValue } from "@repo/contracts/aidt-stages";
-import { isAidtInterviewConfirmed, aidtSituationDiagramKey, readAidtInterviews } from "@repo/contracts/aidt-workshop/aidt-interviews";
+import { aidtProblemEntityHasConfirmation } from "@repo/contracts/aidt-workshop/completion";
+import { listAidtProblems, readAidtProblemEntityDraft } from "@repo/contracts/aidt-workshop/aidt-problem-entities";
+import { aidtInterviewTopicLimit, isAidtInterviewConfirmed, aidtSituationDiagramKey, readAidtInterviews } from "@repo/contracts/aidt-workshop/aidt-interviews";
 import { aidtTestGuideBasis, readAidtTestGroups, updateAidtTestGroup } from "@repo/contracts/aidt-workshop/aidt-test-groups";
 import { readAidtPrototypeEntityDraft, readAidtPrototypeInputSelection } from "@repo/contracts/aidt-workshop/aidt-prototype-handoff";
 import { readAidtDefinitionEvidenceRevision } from "@repo/contracts/aidt-workshop/aidt-definition";
@@ -53,8 +55,17 @@ export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarde
     const group = stageId === 6 && readAidtTestGroups(draft.fields).find(item => item.id === entityId);
     const prototype = stageId === 5 && readAidtPrototypeEntityDraft(draft, entityId);
     const source = prototype && readAidtPrototypeInputSelection(prototype);
-    if ((interview && interview.topicRevision !== null && interview.topicRevision !== stages[1]?.revision)
-      || (group && group.stage5Revision !== stages[5]?.revision)
+    if (interview && interview.topicRevision !== null && interview.topicRevision !== stages[1]?.revision) {
+      const problemId = interview.problemEntityId;
+      const currentDirectorySource = current.sourceStageRevisions.some(ref => ref.stageId === 1 && ref.revision === stages[1]?.revision);
+      const historical = currentDirectorySource && problemId && tx.revision
+        ? disclose(await tx.revision(1, interview.topicRevision)) : null;
+      if (!historical || historical.projectId !== actor.projectId || historical.stageId !== 1 || historical.revision !== interview.topicRevision
+        || !problemId || !listAidtProblems(historical.content.draft).some(p => p.id === problemId && !p.archived)
+        || readAidtProblemEntityDraft(historical.content.draft, problemId).fields.rewrittenTheme?.slice(0, aidtInterviewTopicLimit) !== interview.topic
+        || !await aidtProblemEntityHasConfirmation(historical, problemId)) throw new AidtStageError("AIDT_STAGE_SOURCE_STALE");
+    }
+    if ((group && group.stage5Revision !== stages[5]?.revision)
       || (source && source.revision !== stages[4]?.revision)) throw new AidtStageError("AIDT_STAGE_SOURCE_STALE");
   }
   if (stageId === 3 && current) {

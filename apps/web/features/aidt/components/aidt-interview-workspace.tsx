@@ -20,7 +20,7 @@ import { formatAidtProblemReflectionMarkdown } from "../lib/aidt-problem-reflect
 import { isAidtResearchImage } from "../lib/aidt-research-material-reference";
 import type { AidtUiStageDraft } from "../lib/aidt-ui-drafts";
 import {
-  aidtInterviewMaterialKey, archiveAidtInterview,
+  aidtInterviewMaterialKey, aidtInterviewTopicLimit, archiveAidtInterview,
   getAidtInterviewFinding, isAidtInterviewArchived, isAidtObservation, readAidtInterviewAudio, readAidtInterviewMaterials, readAidtInterviewPhoto,
   readAidtInterviewTranscript, readAidtInterviews, setAidtInterviewPhoto, writeAidtInterview,
   writeAidtInterviewAudio, writeAidtInterviewMaterial, writeAidtInterviewTranscript, type AidtInterview,
@@ -144,7 +144,7 @@ export function AidtInterviewWorkspace({ projectId, draft, update, readOnly, toC
       id, code: "",
       topicRevision: topic.revision,
       ...(topic.problemEntityId ? { problemEntityId: topic.problemEntityId } : {}),
-      topic: topic.text.slice(0, 650),
+      topic: topic.text.slice(0, aidtInterviewTopicLimit),
       goal: "", original: "", adopted: "", guideConfirmed: false, consent: null,
     };
     const change = (old: AidtUiStageDraft) => {
@@ -268,7 +268,7 @@ function InterviewDetail({ interview, draft, update, projectId, readOnly, onBack
       <p className="mt-2 whitespace-pre-wrap">{exactTopic.reflection}</p>
     </details>}
     {topic.revision !== null && topic.problemEntityId === interview.problemEntityId && topic.revision !== interview.topicRevision && <Button type="button" size="sm" variant="outline" disabled={readOnly} onClick={() =>
-      record({ topicRevision: topic.revision, topic: topic.text.slice(0, 650), guideConfirmed: false })
+      record({ topicRevision: topic.revision, topic: topic.text.slice(0, aidtInterviewTopicLimit), guideConfirmed: false })
     }>改用第 1 步 V{topic.revision} 并重新核对提纲</Button>}
     </InterviewSection>
     <InterviewSection compact={compact} title={observation ? "编辑观察计划" : "编辑提纲"}>

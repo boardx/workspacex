@@ -11,6 +11,7 @@ const materialPrefix = (id: string) => `interviewMaterial:${id}:`;
 const transcriptKey = (id: string) => `interviewTranscript:${id}`;
 export const aidtSituationDiagramKey = (id: string) => "interviewSituationDiagram:" + id;
 
+export const aidtInterviewTopicLimit = 650;
 export const interviewTagsLimit = { maxTags: 8, maxTagLength: 24 };
 const Interview = z.object({
   version: z.literal(1),
@@ -23,7 +24,7 @@ const Interview = z.object({
   tags: z.array(z.string().trim().min(1).max(interviewTagsLimit.maxTagLength)).max(interviewTagsLimit.maxTags).optional(),
   problemEntityId: z.string().uuid().optional(),
   topicRevision: z.number().int().positive().nullable(),
-  topic: z.string().max(650),
+  topic: z.string().max(aidtInterviewTopicLimit),
   goal: z.string().max(250),
   original: z.string().max(1000),
   adopted: z.string().max(1000),
