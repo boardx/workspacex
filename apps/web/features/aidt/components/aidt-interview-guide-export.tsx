@@ -1,4 +1,5 @@
 "use client";
+import { interviewQuestionColumns } from "@repo/contracts/aidt-workshop/interview-outline";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { previewAidtPdf } from "../lib/aidt-print-preview";
@@ -7,22 +8,6 @@ function guideLabels(observation:boolean) {
   return observation ? { title:"观察计划 · 学生采纳稿", note:"用于准备实地观察，不代表观察已开展或证据已核实。" }
     : { title:"访谈问题清单 · 学生采纳稿", note:"用于准备访谈，不代表采访已开展或证据已核实。" };
 }
-export function interviewQuestionColumns(adopted: string) {
-  const primary: string[] = [];
-  const followups: string[] = [];
-  let current = primary;
-  for (const raw of adopted.split(/\r?\n/u)) {
-    const line = raw.trim().replace(/^(?:[-*•]\s+|\d+[.、)）]\s*)/u, "");
-    if (!line) continue;
-    const heading = line.replace(/^#{1,6}\s+/u, "").replace(/^(?:\*\*|__)(.*)(?:\*\*|__)$/u, "$1");
-    const match = /^(?:【|\[)?(主要问题|扩展问题|次要问题|可选追问|追问)(?:】|\])?(?:[：:]\s*(.*))?$/u.exec(heading);
-    if (match) current = match[1] === "主要问题" ? primary : followups;
-    const question = (match ? match[2] ?? "" : line).replace(/^\d+[.、)）]\s*/u, "");
-    if (question) current.push(question);
-  }
-  return [{ label: "主要问题", items: primary }, { label: "扩展问题", items: followups }];
-}
-
 export function AidtInterviewQuestionList({ adopted, observation }: { adopted: string; observation?: boolean }) {
   if (!adopted.trim()) return <p className="text-13 text-muted-foreground">{observation ? "尚无已采纳的观察计划。" : "尚无问题清单。"}</p>;
   const list = (items: string[]) => <ol className="list-decimal space-y-2 pl-5 text-13">{items.map((item, index) => <li className="break-words" key={index}>{item}</li>)}</ol>;

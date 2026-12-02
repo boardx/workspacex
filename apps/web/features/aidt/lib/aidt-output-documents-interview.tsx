@@ -1,7 +1,7 @@
 import { AIDT_INTERVIEW_SYNTHETIC_ASR_PREFIX } from "@repo/contracts/aidt-test-research";
 import { readAidtSituationDiagram } from "@repo/contracts/aidt-workshop/aidt-situation-diagram";
 import { AidtSituationDiagram } from "../components/aidt-situation-diagram";
-import { interviewQuestionColumns } from "../components/aidt-interview-guide-export";
+import { interviewQuestionColumns } from "@repo/contracts/aidt-workshop/interview-outline";
 import { AidtResearchMaterialPreview } from "../components/aidt-research-material";
 import { getAidtInterviewFinding, isAidtObservation, readAidtInterviewMaterials, readAidtInterviewPhoto, readAidtInterviewTranscript } from "./aidt-interviews";
 import { hasAidtGuideArtifact } from "./aidt-guide-artifact";
@@ -18,7 +18,7 @@ export async function interviewDocuments({ stage, entityId }: AidtOutputDocument
   const synthetic = Object.hasOwn(draft.fields, AIDT_INTERVIEW_SYNTHETIC_ASR_PREFIX + entityId);
   const [primary, secondary] = interviewQuestionColumns(interview.adopted);
   const guide = outputDocument("2-1", observation ? "观察计划与关注点" : "访谈提纲", {
-    primary: observation ? interview.adopted : primary?.items.join("\n"), secondary: observation ? "" : secondary?.items.join("\n"),
+    primary: observation ? interview.adopted : primary?.items.map((text, i) => `${i + 1}. ${text}`).join("\n"), secondary: observation ? "" : secondary?.items.map((text, i) => `${i + 1}. ${text}`).join("\n"),
   }, { footnote: [interview.code, interview.displayName, interview.topic].filter(Boolean).join(" · "),
     ...(observation ? { labels: { primary: "观察计划", secondary: "补充关注点" } } : {}) });
 

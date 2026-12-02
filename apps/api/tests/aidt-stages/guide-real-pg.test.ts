@@ -78,6 +78,16 @@ it("reviews library interview questions in chat, preserves the goal, and waits f
     const saved = (await f.stages.get(f.actor, 2)).stage!.content.draft;
     expect(JSON.parse(saved.fields[key]!)).toMatchObject({ participantRole: role, goal, adopted: questions, original: questions, guideConfirmed: true, consent: null });
     expect(saved.discoveryCards?.some(card => card.id === id && card.quote)).toBeFalsy();
+    const revised = await send("主要问题和扩展问题都要有3条，序号都是从1开始", adopted.revision);
+    const grouped = revised.proposal!.value;
+    expect(grouped.split("\n").map(line => line.match(/^\d+、/u)?.[0] ?? line)).toEqual(
+      ["主要问题", "1、", "2、", "3、", "扩展问题", "1、", "2、", "3、"]);
+    expect(grouped).toContain(questions);
+    expect(revised.confirmed.interviewQuestions).toBe(questions);
+    await send("确认提纲", revised.revision);
+    const reopened = (await f.stages.get(f.actor, 2)).stage!.content.draft;
+    expect(JSON.parse(reopened.fields[key]!)).toMatchObject({ original: questions, adopted: grouped, consent: null });
+
   } finally { await f.cleanup(); }
 });
 
