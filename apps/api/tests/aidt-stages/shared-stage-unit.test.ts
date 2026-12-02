@@ -249,8 +249,9 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
     expect((await service.guide(actor,1,id)).round).toEqual(closed.round);
     expect((await service.guide(actor,1,id,confirm)).revision).toBe(closed.revision);
     expect((await native.guideNative(actor,1,id,send("晚班社团学生",closed.revision,closed.artifactRevision,
-      {intent:"correct",answers:[{fieldId:"people",value:"晚班社团学生"}],reply:"好。"}))).round).toBeUndefined();
+      {intent:"correct",answers:[{fieldId:"people",value:"晚班社团学生"}],reply:"好。",roundAction:"resumeRound"}))).round).toBeUndefined();
     const edited = await service.guide(actor,1,id);
+    expect(edited.confirmed.people).toBe("晚班社团学生");
     const combined = await native.guideNative(actor,1,id,send("更正为晚班司机，我们到这里结束本轮。",edited.revision,edited.artifactRevision,
       {intent:"correct",answers:[{fieldId:"people",value:"晚班司机"}],reply:"请核对。",roundAction:"requestEnd"}));
     expect(combined.confirmed.people).toBe("晚班司机");

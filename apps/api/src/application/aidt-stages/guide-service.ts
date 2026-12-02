@@ -209,9 +209,16 @@ export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarde
   let interpreted = change?.action === "message" && dialogue && "result" in dialogue ? dialogue.result : undefined;
   if (native && interpreted && change?.action === "message") {
     const literal = roundInstruction(change.value);
-    const action = literal ?? interpreted.roundAction;
-    if (action && !authorizedRoundIntent(change.value, action)) throw new AidtStageError("AIDT_STAGE_INVALID");
-    if (action) interpreted = {...interpreted, roundAction:action};
+    let action = literal ?? interpreted.roundAction;
+    if (action && !authorizedRoundIntent(change.value, action)) {
+      // A guessed control cannot override the student. Keep independently
+      // grounded answers on their normal validation path when only the control is wrong.
+      const groundedAnswers = interpreted.answers.length > 0
+        && interpreted.answers.every(answer => native.message.includes(answer.value));
+      if (!groundedAnswers || interpreted.suggestions?.length) throw new AidtStageError("AIDT_STAGE_INVALID");
+      action = undefined;
+    }
+    interpreted = {...interpreted, roundAction:action};
     if (!action && fieldInterview && record.proposal?.fieldId === "interviewQuestions") {
       const approved = explicitInterviewTurn({stageId, fields:[...config(record.confirmed).fields], message:change.value,
         observation:fieldInterview.kind === "observation" ? true : undefined, confirmed:record.confirmed, proposal:record.proposal,
