@@ -140,8 +140,7 @@ export function applyAidtGuideMessage(input: AidtGuideInput, { record }: AidtGui
       throw new AidtStageError("AIDT_STAGE_INVALID");
     }
     if (stageId === 6 && field.id === "returnReason" && record.confirmed.returnStep
-      && record.confirmed.returnStep !== confirmed.returnStep && value === record.confirmed.returnReason
-      && !command.value.includes(value)) {
+      && record.confirmed.returnStep !== confirmed.returnStep && value === record.confirmed.returnReason) {
       visited.add(field.id);
       needsReturnReason = true;
       continue;

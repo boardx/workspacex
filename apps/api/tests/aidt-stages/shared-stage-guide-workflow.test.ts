@@ -251,8 +251,12 @@ describe("configured workshop graphs", () => {
     expect(fresh.record.confirmed.returnReason).toBe("需要补访谈证据");
     expect(fresh.view.phase).toBe("ready");
     const literal = await run("优先返回第二步，理由还是：" + oldReason);
-    expect(literal.record.confirmed.returnReason).toBe(oldReason);
-    expect(literal.view.phase).toBe("ready");
+    expect(literal.record.confirmed.returnReason).toBeUndefined();
+    expect(literal.view.currentField?.id).toBe("returnReason");
+    expect(literal.record.exchanges?.[0]?.assistant).toContain("请重新确认返回理由");
+    const rejected = await run("优先返回第二步，不要沿用『" + oldReason + "』这个理由。");
+    expect(rejected.record.confirmed.returnReason).toBeUndefined();
+    expect(rejected.view.currentField?.id).toBe("returnReason");
     const reiterated = await runAidtGuide({ stageId: 6, record: changed.record, artifactRevision: 1,
       config: () => ({ fields: AIDT_GUIDE_FIELDS[6].filter(field => ["returnStep", "returnReason"].includes(field.id)), waiting: () => null }),
       command: { action: "message", value: oldReason, expectedRevision: changed.record.revision, operationId: randomUUID() },
