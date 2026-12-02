@@ -12,7 +12,8 @@ import { runExtractionTick } from "../../src/application/knowledge-graph/extract
 import { newKgId } from "../../src/application/knowledge-graph/ids";
 import type { PromotionDeps } from "../../src/application/knowledge-graph/promote-to-personal";
 import { promoteToProject } from "../../src/application/knowledge-graph/promote-to-project";
-import { getThreadKnowledge } from "../../src/application/knowledge-graph/read-thread-knowledge";
+import { getProjectKnowledge } from "../../src/application/knowledge-graph/read-project-knowledge";
+import { getClaimSources, getThreadKnowledge } from "../../src/application/knowledge-graph/read-thread-knowledge";
 import { KgHumanActionError } from "../../src/application/knowledge-graph/ports";
 import { toOrgId } from "../../src/domain/org-id";
 import { PgChatRepository } from "../../src/infrastructure/chat/pg-chat-repository";
@@ -24,7 +25,7 @@ import { PgKnowledgeRead } from "../../src/infrastructure/knowledge-graph/pg-kno
 import { PgKnowledgeRecall } from "../../src/infrastructure/knowledge-graph/pg-knowledge-recall";
 import { PgPromotion } from "../../src/infrastructure/knowledge-graph/pg-promotion";
 import { addChatMessage, addChatThread } from "../support/chat-db";
-import { addOrgMember, addProjectMember, asOwner, ensureDatabase, migrateOnce, resetOrgs, seedOrg } from "../support/db";
+import { addOrgMember, addProjectMember, asApp, asOwner, ensureDatabase, migrateOnce, resetOrgs, seedOrg } from "../support/db";
 import { enableExtraction, extractionDeps, loopbackModel } from "./kg-extraction-fixtures";
 
 const ORG = "org-kg-r7-project";
@@ -136,5 +137,41 @@ describe("R7 记到项目大脑", () => {
     expect(inB.claims.filter((c) => c.scope === "chat_session").map((c) => c.statement)).toContain("客户把交付确定性排在价格之前");
     const inPersonal = await recall.candidates(ORG_ID, "u-creator", T_P);
     expect(inPersonal.claims.filter((c) => c.scope === "project")).toHaveLength(0);
+  });
+
+  it("通用项目晋升后的原始会话来源可回读，项目外成员仍不可见", async () => {
+    const projectId = `${ORG}-general`;
+    const threadId = "thr-r7-general";
+    const messageId = `m-${threadId}`;
+    const statement = "咨询项目采用逐笔凭证复核";
+    await addOrgMember(ORG, "u-outside-general", "consultant", null);
+    await asApp(ORG, async (c) => {
+      await c.query("INSERT INTO projects (id, org_id, name, kind) VALUES ($1, $2, '咨询验证', 'general')", [projectId, ORG]);
+      await c.query("INSERT INTO general_projects (id, org_id) VALUES ($1, $2)", [projectId, ORG]);
+      await c.query(
+        "INSERT INTO general_project_members (user_id, project_id, org_id, role) VALUES ('u-creator', $1, $2, 'owner'), ('u-mem', $1, $2, 'collaborator')",
+        [projectId, ORG],
+      );
+    });
+    await addChatThread({ orgId: ORG, id: threadId, projectId, groupId: null, visibilityScope: "plenary", createdBy: "u-creator" });
+    await addChatMessage({ orgId: ORG, id: messageId, threadId, body: statement, authorId: "u-creator" });
+    const reply = JSON.stringify({ entities: [], claims: [claim(statement, "fact", [])] });
+    const { model } = loopbackModel([[statement, reply]]);
+    await runExtractionTick(extractionDeps(db, model, ORG));
+
+    const sourceClaim = await claimId("u-creator", threadId, statement);
+    const result = (await promote("u-creator", threadId, [sourceClaim])).results[0];
+    expect(result).toMatchObject({ claimId: sourceClaim, outcome: "promoted" });
+    if (!result || result.outcome !== "promoted") throw new Error("missing promoted claim id");
+
+    for (const userId of ["u-creator", "u-mem"]) {
+      const viewer = { userId, orgId: ORG_ID };
+      expect((await getProjectKnowledge(deps, { ...viewer, projectId })).claims)
+        .toContainEqual(expect.objectContaining({ id: result.personalClaimId, statement }));
+      expect((await getClaimSources(deps, { ...viewer, claimId: result.personalClaimId })).evidence)
+        .toEqual([expect.objectContaining({ sourceKind: "chat_message", sourceRef: messageId, excerpt: statement })]);
+    }
+    await expect(getClaimSources(deps, { userId: "u-outside-general", orgId: ORG_ID, claimId: result.personalClaimId }))
+      .rejects.toMatchObject({ code: "KG_CLAIM_NOT_FOUND" });
   });
 });

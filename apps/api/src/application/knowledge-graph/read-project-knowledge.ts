@@ -9,48 +9,13 @@
 import { knowledgeGraph as KG } from "@repo/contracts";
 import type { z } from "zod";
 import type { OrgId } from "../../domain/org-id";
-import type { PermissionDecision } from "../../domain/identity/permission-decision";
-import { authorize } from "../identity/authorize";
-import { AuthzUnavailableError } from "../chat/resolve-visibility";
 import { discloseDecided, isDisclosed } from "../security/permission-filter";
 import { canPromoteToOrg, orgMembershipOf } from "./read-org-knowledge";
-import { KgReadError, type KnowledgeReadDeps } from "./read-thread-knowledge";
+import { authorizeProjectViewer, KgReadError, type KnowledgeReadDeps } from "./read-thread-knowledge";
 
 interface Viewer {
   readonly userId: string;
   readonly orgId: OrgId;
-}
-
-/**
- * 项目记忆的可见性判定，只此一份（`getProjectKnowledge` 与 B3-T3 `getProjectReasoning` 共用）：
- * 两道门都过才返回可用于 disclose 的决策；任一不过 ⇒ `KG_NOT_VISIBLE`；判定依赖读不到 ⇒ `AuthzUnavailableError`（503）。
- */
-export async function authorizeProjectViewer(deps: KnowledgeReadDeps, input: Viewer & { readonly projectId: string }): Promise<PermissionDecision> {
-  // 项目记忆是给项目成员的：`authorize()` **带着 projectId** 问，项目层就是「是不是成员」那道门
-  // （`read.published` 四个角色都有，观察者也算）。不能不带 projectId 只问组织层——对一个没有
-  // ACL 绑定的项目对象，组织层直接放行，那是「已发布内容对组织成员可读」的语义，不是「项目成员」
-  // 的语义（单测反证抓出来的）。
-  // #4584：此前这里先单独读 `findProjectMembership`（只认工作坊行），研究项目 / 用户洞察的负责人、
-  // 协作者因此永远 KG_NOT_VISIBLE。现在成员资格由 `authorize()` 的项目层单一来源判
-  // （`application/identity/project-layer.ts`），两类容器的两档身份与组织 lead/admin 只读同样生效。
-  let decision: PermissionDecision;
-  try {
-    decision = await authorize(
-      { repo: deps.repo, ids: deps.ids },
-      {
-        userId: input.userId,
-        orgId: input.orgId,
-        projectId: input.projectId,
-        object: { kind: "project", id: input.projectId },
-        action: "read.published",
-      },
-    );
-  } catch {
-    // 判定依赖读不到 ⇒ 拒绝并报 503，不降级为放行（同 resolveVisibility）。
-    throw new AuthzUnavailableError();
-  }
-  if (!decision.allowed) throw new KgReadError("KG_NOT_VISIBLE");
-  return decision;
 }
 
 export async function getProjectKnowledge(
