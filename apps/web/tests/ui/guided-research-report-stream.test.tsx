@@ -46,16 +46,16 @@ describe("research report stream UI", () => {
     const timeline = screen.getByTestId("research-execution-timeline");
     expect(timeline.compareDocumentPosition(previewStatus) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
-  it("retains the execution history before the completed report", async () => {
+  it.each(["research", "report"] as const)("opens the saved report directly from the %s node", async initialNode => {
     vi.mocked(getResearchRuntime).mockResolvedValue({
       ...streaming(), busy: false, leaseUntil: null,
       report: { title: "正式报告", summary: "最终摘要", sections: [] },
       reportStream: null,
       reportTimeline: [{ id: "evidence", stage: "evidence", status: "completed", attempts: 1 }],
     });
-    render(<GuidedResearchLive sessionId={initial.sessionId} onBack={vi.fn()} />);
+    render(<GuidedResearchLive sessionId={initial.sessionId} initialNode={initialNode} onBack={vi.fn()} />);
     expect(await screen.findByTestId("research-report-document")).toHaveTextContent("正式报告");
-    expect(screen.getByTestId("research-execution-timeline").compareDocumentPosition(screen.getByTestId("research-report-document")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByTestId("research-execution-timeline")).not.toBeInTheDocument();
   });
   it("shows actual model text before completion and ignores wrong request and duplicate deltas", async () => {
     vi.mocked(executeResearchRuntime).mockImplementation(async (input, callback) => {

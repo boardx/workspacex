@@ -23,7 +23,8 @@ it.each(["final", "draft"])("reads a saved %s as a report without generation dia
   expect(screen.getByTestId("research-report-history")).toHaveTextContent("历史报告");
   expect(screen.getByTestId("research-report-history").querySelectorAll('[id^="previous-"]').length).toBeGreaterThan(0);
   expect(screen.getByTestId(kind === "final" ? "research-report-document" : "research-report-preview-text").querySelectorAll('[data-testid="research-report-chapter"]')).toHaveLength(base.report!.sections.length);
-  expect(screen.getByTestId("research-execution-timeline")).not.toHaveTextContent("Critical Evidence Mismatch");
+  if (kind === "final") expect(screen.queryByTestId("research-execution-timeline")).not.toBeInTheDocument();
+  else expect(screen.getByTestId("research-execution-timeline")).not.toHaveTextContent("Critical Evidence Mismatch");
   expect(screen.queryByTestId("research-report-evidence-warning")).not.toBeInTheDocument();
   expect(screen.queryByTestId("research-report-evidence-gap")).not.toBeInTheDocument();
   expect(screen.queryByText(/Critical Evidence Mismatch/)).not.toBeInTheDocument();
