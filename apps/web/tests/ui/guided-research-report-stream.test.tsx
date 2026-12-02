@@ -55,6 +55,7 @@ describe("research report stream UI", () => {
     });
     render(<GuidedResearchLive sessionId={initial.sessionId} initialNode={initialNode} onBack={vi.fn()} />);
     expect(await screen.findByTestId("research-report-document")).toHaveTextContent("正式报告");
+    expect(screen.getByTestId("research-flow-report")).toBeInTheDocument();
     expect(screen.queryByTestId("research-execution-timeline")).not.toBeInTheDocument();
   });
   it("shows actual model text before completion and ignores wrong request and duplicate deltas", async () => {
