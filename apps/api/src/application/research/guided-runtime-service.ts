@@ -188,14 +188,14 @@ export class GuidedRuntimeService {
     if (actor.sessionId !== session.sessionId) throw new ResearchRuntimeError("RESEARCH_NOT_FOUND");
     return toPublicResearchRuntime(await this.store.read(actor, initialRuntime(session)), actor.userId);
   }
-  async execute(actor: RuntimeActor, session: GuidedResearchSession, command: RuntimeCommand, observer?: RuntimeObserver, traceId = command.requestId): Promise<ResearchRuntime> {
+  async execute(actor: RuntimeActor, session: GuidedResearchSession, command: RuntimeCommand, observer?: RuntimeObserver, traceId = command.requestId, onReportPublished?: (version: number) => Promise<void>): Promise<ResearchRuntime> {
     const diagnostic: ResearchExecutionDiagnostic = { phase: "state_read", traceId };
     const publicObserver: RuntimeObserver | undefined = observer && (event => observer(
       event.type === "snapshot" || event.type === "result" ? { ...event, state: toPublicResearchRuntime(event.state, actor.userId) } : event));
-    try { return toPublicResearchRuntime(await this.executeCommand(actor, session, command, publicObserver, diagnostic), actor.userId); }
+    try { return toPublicResearchRuntime(await this.executeCommand(actor, session, command, publicObserver, diagnostic, onReportPublished), actor.userId); }
     catch (error) { rethrowCreditConsumption(error); recordResearchFailure(this.debugTrace, diagnostic, actor, command, error); throw error; }
   }
-  private async executeCommand(actor: RuntimeActor, session: GuidedResearchSession, command: RuntimeCommand, observer: RuntimeObserver | undefined, diagnostic: ResearchExecutionDiagnostic): Promise<ResearchRuntime> {
+  private async executeCommand(actor: RuntimeActor, session: GuidedResearchSession, command: RuntimeCommand, observer: RuntimeObserver | undefined, diagnostic: ResearchExecutionDiagnostic, onReportPublished?: (version: number) => Promise<void>): Promise<ResearchRuntime> {
     if (actor.sessionId !== command.sessionId || session.sessionId !== command.sessionId) throw new ResearchRuntimeError("RESEARCH_NOT_FOUND");
     if (["pause", "resume", "resolve_conflict"].includes(command.action) && this.store.steer) {
       diagnostic.phase = "steer";
@@ -261,6 +261,10 @@ export class GuidedRuntimeService {
         Object.assign(state, projectResearchTrust(state));
       }
       throw error;
+    }
+    if (onReportPublished && state.completed && state.report && !state.reportDraft && !state.errorCode &&
+        (!current.completed || JSON.stringify(current.report) !== JSON.stringify(state.report))) {
+      await onReportPublished(state.version);
     }
     observe({ type: "result", state: structuredClone(state) });
     // Only acknowledge the original refusal after fenced final persistence succeeds.

@@ -47,7 +47,7 @@ export const ReportFileJob = z.discriminatedUnion('status', [
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'File representation must match the executed product Skill' });
   }
 });
-export const ReportFileSourceInfo = ReportFileSource.extend({ title: z.string().min(1).max(300), notices: z.array(z.string().max(4000)).max(256) }).strict();
+export const ReportFileSourceInfo = ReportFileSource.extend({ existingPdfId: z.string().min(1).optional(), title: z.string().min(1).max(300), notices: z.array(z.string().max(4000)).max(256) }).strict();
 /** Browser restoration observes existing work; it cannot initialize or wake execution. */
 export const ReportFileStatusQuery = z.object({ observeOnly: z.literal('true').optional() }).strict();
 export const operations = {

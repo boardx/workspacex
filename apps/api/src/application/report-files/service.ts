@@ -14,6 +14,10 @@ const sha = (bytes: Uint8Array | string) => createHash('sha256').update(bytes).d
 export function reportRenderHash(snapshot: ReportFileSourceSnapshot): string {
   return sha(JSON.stringify([REPORT_EXPORT_RENDER_POLICY,snapshot.title, snapshot.markdown, snapshot.appendixMarkdown ?? '', snapshot.notices, snapshot.projectId]));
 }
+function automaticPdfRequestId(actor: ReportFileActor, snapshot: ReportFileSourceSnapshot): string {
+  const hash = sha(JSON.stringify(['research-pdf', actor.orgId, actor.userId, snapshot.bindingKey, reportRenderHash(snapshot)]));
+  return [hash.slice(0, 8), hash.slice(8, 12), '8' + hash.slice(13, 16), '8' + hash.slice(17, 20), hash.slice(20, 32)].join('-');
+}
 export interface ReportFileServiceDeps {
   readonly store: ReportFileJobStore;
   readonly runtime: ReportFileChatRuntime;
@@ -31,6 +35,21 @@ export class ReportFileService {
     const result = await resolver.read(actor, source.id);
     if (result.kind !== source.kind || result.id !== source.id || !result.markdown.trim() || sha(result.markdown) !== result.reportHash) throw new ReportFileError('REPORT_UNAVAILABLE');
     return result;
+  }
+  async existingPdfId(actor: ReportFileActor, snapshot: ReportFileSourceSnapshot) {
+    const { kind, id, reportVersion, reportHash, bindingKey } = snapshot;
+    const job = await this.deps.store.findReusable({ actor, source: { kind, id, reportVersion, reportHash },
+      format: 'pdf', bindingKey, renderHash: reportRenderHash(snapshot) });
+    if (job) return job.job.id;
+    const automatic = await this.deps.store.findByRequest(actor, automaticPdfRequestId(actor, snapshot));
+    return automatic?.job.id;
+  }
+  async prepareResearchPdf(actor: ReportFileActor, id: string, version: number) {
+    const snapshot = await this.source(actor, { kind: 'research', id });
+    if (snapshot.reportVersion !== version) return;
+    const source = { kind: snapshot.kind, id, reportVersion: version, reportHash: snapshot.reportHash };
+    // A replay of a completed research command must not retry a failed, potentially billed export.
+    return this.start(actor, { source, format: 'pdf', requestId: automaticPdfRequestId(actor, snapshot) });
   }
   async start(actor: ReportFileActor, raw: FileRequest): Promise<FileJob> {
     const request = ReportFileRequest.parse(raw);

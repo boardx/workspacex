@@ -192,7 +192,15 @@ describe("three visible stages with durable composite execution", () => {
   });
   it("runs confirmed plan through source preparation and existing report completion with one claim", async () => {
     const f = fixture(); await f.run("prepare_plan"); f.claim.mockClear();
-    const result = await f.run("generate_report", "outline");
+    const published = vi.fn(async (version: number) => {
+      expect(f.latest()).toMatchObject({ version, completed: true, busy: false });
+    });
+    const result = await f.service.execute(f.actor, f.session, {
+      action: "generate_report", node: "outline", sessionId: f.session.sessionId,
+      expectedVersion: f.latest().version, requestId: "publish-for-pdf",
+    }, undefined, undefined, published);
+    expect(published).toHaveBeenCalledTimes(1);
+    expect(published).toHaveBeenCalledWith(result.version);
     expect(f.claim).toHaveBeenCalledTimes(1); expect(result.executionGoal).toBe("report");
     expect(result.errorCode).toBeNull(); expect(result.currentNode).toBe("report"); expect(result.report).not.toBeNull(); expect(result.completed).toBe(true);
     expect(result.sources.some(source => source.document)).toBe(true);

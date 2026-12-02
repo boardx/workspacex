@@ -226,3 +226,20 @@ it('monthly member allowance guidance on reports does not instruct personal paym
   expect(await screen.findByText(/本月成员 Credit 额度不足/)).toBeVisible();
   expect(screen.queryByRole('link', { name: /充值/ })).not.toBeInTheDocument();
 });
+
+it('shows a permission request received during automatic PDF polling and follows it to completion', async () => {
+  const running = { id: success.id, source, format: 'pdf' as const, createdAt: success.createdAt, status: 'running' as const };
+  vi.mocked(getReportFileJob).mockResolvedValueOnce(running).mockResolvedValueOnce({ ...running,
+    execution: { runId: 'run', threadId: 'approval', status: 'awaiting_tool_permission' } }).mockResolvedValueOnce(success);
+  vi.useFakeTimers();
+  const view = render(<ReportFileActions source={source} existingPdfId={running.id} />);
+  try {
+    await act(async () => {});
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    expect(screen.getByRole('link', { name: '打开对话继续' })).toHaveAttribute('href', '/chat/approval');
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    expect(screen.getByRole('button', { name: '下载 PDF' })).toBeEnabled();
+    expect(screen.queryByRole('link', { name: '打开对话继续' })).not.toBeInTheDocument();
+    expect(generateReportFile).not.toHaveBeenCalled();
+  } finally { view.unmount(); vi.useRealTimers(); }
+});
