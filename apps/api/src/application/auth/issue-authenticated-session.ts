@@ -28,13 +28,15 @@ export async function issueAuthenticatedSession(
   now: Date,
   device: LoginDeviceContext,
 ): Promise<LoginOutput> {
-  const orgs = await deps.identity.listMemberships(userId);
+  const memberships = await deps.identity.listMemberships(userId);
+  const orgIds = memberships.map(({ orgId }) => orgId);
+  const currentOrgId = pickDefaultOrgId(orgIds);
   const record: SessionRecord = {
     id: deps.tokens.sessionId(),
     userId: userId,
     // uc-1-1 R3 step 3: the login step does NOT let the user pick an organization. It is
     // resolved afterwards, by `identity.switchOrganization`, which owns the post-effects.
-    currentOrgId: pickDefaultOrgId(orgs.map((o) => o.orgId)),
+    currentOrgId,
     issuedAt: now.getTime(),
     expiresAt: now.getTime() + SESSION_TTL_MS,
     revokedAt: null,
@@ -92,7 +94,7 @@ export async function issueAuthenticatedSession(
     sessionToken,
     userId: userId,
     // IDs only -- no roles (I-9).
-    orgs: orgs.map((o) => o.orgId),
+    orgs: currentOrgId === null ? [] : [currentOrgId, ...orgIds.filter((id) => id !== currentOrgId)],
     expiresAt: new Date(record.expiresAt).toISOString(),
   };
 }

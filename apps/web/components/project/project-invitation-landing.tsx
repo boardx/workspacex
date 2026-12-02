@@ -8,7 +8,6 @@ import { Label } from "@/components/ui/label";
 import { useOptionalSession } from "@/components/session/session-provider";
 import { ApiError, getStoredSessionToken } from "@/lib/api-client";
 import { contractFieldIssues } from "@/lib/auth";
-import { switchCurrentOrganization } from "@/lib/session-api";
 import {
   previewInvitation, acceptInvitation, activateInvitation, describeInvitationFailure,
   projectInvitationReasonText, PROJECT_INVITATION_TOKEN_PARAM,
@@ -169,19 +168,12 @@ function ReadyBody({ token, preview, loginUrl, onEntering, onVerify, onInvalid, 
 }
 
 async function ensureProjectOrganization(session: ReturnType<typeof useOptionalSession>, orgId: string) {
-      if (session?.session && orgId !== session.session.currentOrgId) {
-        const s = session.session;
-        if (s.orgIds.includes(orgId)) {
-          await session.switchOrganization(orgId);
-        } else {
-          // 刚被加进这个组织：本地会话的组织清单里还没有它。服务端切换后，用同一个 bearer 重建本地会话。
-          await switchCurrentOrganization(orgId, s.sessionToken);
-          await session.startSession(
-            { sessionToken: s.sessionToken, userId: s.userId, orgs: [orgId, ...s.orgIds], expiresAt: s.expiresAt },
-            { expectedToken: s.sessionToken },
-          );
-        }
-      }
+  if (!session?.session || orgId === session.session.currentOrgId) return;
+  if (session.session.orgIds.includes(orgId)) {
+    await session.switchOrganization(orgId);
+  } else {
+    await session.switchOrganization(orgId, "accepted-invitation");
+  }
 }
 
 function AlreadyLink({ token }: { token: string }) {

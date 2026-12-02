@@ -365,34 +365,28 @@ export class RedisSessionTokenStore implements SessionTokenStore {
     return revoked;
   }
 
-  /**
-   * F22: point THIS session at another organization.
-   *
-   * ⚠ `KEEPTTL`, exactly as in `revokeAllForUser`. Without it the `SET` resets the key to no
-   * expiry at all, and a session that was 3 days from lapsing becomes immortal -- a 30-day
-   * limit (AUTH_POLICY.sessionDays) that any org switch quietly lifts. Nothing reports it;
-   * the session simply never ends.
-   *
-   * ⚠ Not a read-modify-write guarded by WATCH. The only field written is `currentOrgId`,
-   * the only other writer is `revokeAllForUser`, and losing that race in either direction is
-   * benign: revoke-then-switch leaves a revoked session pointed at a new org (still
-   * rejected by `checkSession`), switch-then-revoke leaves it revoked. A revoked session is
-   * unusable whichever way the interleaving falls, so the transaction would buy nothing.
-   *
-   * ⚠ Deliberately does NOT resurrect an expired/absent key: returns false and lets the use
-   * case answer SESSION_REVOKED. Re-creating the record would mint a live session out of a
-   * token that no longer had one.
-   */
-  async setCurrentOrg(token: string, orgId: string): Promise<boolean> {
+  /** Update a live record in one Redis operation: concurrent activity must not restore
+   * the organization seen before a switch, or stale session state after revocation. */
+  private async patchLiveSession(token: string, field: "currentOrgId" | "lastActiveAt", value: string | number): Promise<boolean> {
     await this.ready();
-    const key = tokenKey(this.cfg.keyPrefix, token);
-    const raw = await this.redis.get(key);
-    if (raw === null) return false;
-    const s = parseStored(raw);
-    if (s.revokedAt !== null) return false;
-    s.currentOrgId = orgId;
-    await this.redis.set(key, JSON.stringify(s), "KEEPTTL");
-    return true;
+    const updated = await this.redis.eval(`
+      local raw = redis.call('GET', KEYS[1])
+      if not raw then return 0 end
+      local session = cjson.decode(raw)
+      if session.revokedAt and session.revokedAt ~= cjson.null then return 0 end
+      if ARGV[1] == 'lastActiveAt' then
+        session.lastActiveAt = math.max(session.lastActiveAt or session.issuedAt, tonumber(ARGV[2]))
+      else
+        session.currentOrgId = ARGV[2]
+      end
+      redis.call('SET', KEYS[1], cjson.encode(session), 'KEEPTTL')
+      return 1
+    `, 1, tokenKey(this.cfg.keyPrefix, token), field, value);
+    return updated === 1;
+  }
+
+  async setCurrentOrg(token: string, orgId: string): Promise<boolean> {
+    return this.patchLiveSession(token, "currentOrgId", orgId);
   }
 
   /**
@@ -409,7 +403,7 @@ export class RedisSessionTokenStore implements SessionTokenStore {
    * ⚠ 已经吊销过的直接把**原来的** `revokedAt` 返回（幂等重放）。刷新时间戳会让
    *   「这台设备什么时候被踢的」得到一个错误答案，而那是 uc-1-1 R6 要求可审计的事件之一。
    *
-   * ⚠ 不做 WATCH/事务，与 `setCurrentOrg` 同一条理由：并发两路踢同一条，
+   * ⚠ 并发两路踢同一条，
    *   两路读到的 `revokedAt` 要么都是 null（写入同一批时间戳，差值在毫秒级、
    *   且第二路会看到第一路的值而幂等返回），要么其中一路已看到标记。
    *   两种交错的**最终状态都是「已吊销」**，这正是 `usecases.md` 要的「最终状态唯一」。
@@ -452,14 +446,7 @@ export class RedisSessionTokenStore implements SessionTokenStore {
    *   出现「被踢之后还在活动」的记录。
    */
   async touch(token: string, at: Date): Promise<void> {
-    await this.ready();
-    const key = tokenKey(this.cfg.keyPrefix, token);
-    const raw = await this.redis.get(key);
-    if (raw === null) return;
-    const s = parseStored(raw);
-    if (s.revokedAt !== null) return;
-    s.lastActiveAt = at.getTime();
-    await this.redis.set(key, JSON.stringify(s), "KEEPTTL");
+    await this.patchLiveSession(token, "lastActiveAt", at.getTime());
   }
 
   async listForUser(userId: string): Promise<readonly SessionRecord[]> {

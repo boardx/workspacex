@@ -254,6 +254,7 @@ export const OrgLifecycle = z.object({
 export const AuthenticatedSession = z.object({
   sessionToken: z.string(),
   userId: z.string(),
+  /** The active organization of the issued session comes first. */
   orgs: z.array(z.string()),
   expiresAt: z.string().datetime(),
 }).strict();

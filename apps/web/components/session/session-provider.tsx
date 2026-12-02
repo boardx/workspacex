@@ -1,6 +1,6 @@
 "use client";
 
-import { withSessionStorageLock, SessionReplacementSupersededError } from "@/lib/session-storage-lock";
+import { withOrganizationSelection, withSessionStorageLock, SessionReplacementSupersededError } from "@/lib/session-storage-lock";
 import * as React from "react";
 import type { LoginOut } from "@/lib/auth";
 import {
@@ -50,7 +50,7 @@ export interface SessionContextValue {
   readonly organizations: readonly OrganizationSummary[];
   readonly error: ApiError | Error | null;
   startSession(login: LoginOut, replacement?: { expectedToken: string | null }): Promise<void>;
-  switchOrganization(orgId: string): Promise<void>;
+  switchOrganization(orgId: string, source?: "accepted-invitation"): Promise<void>;
   createOrganization(orgName: string, requestId: string): Promise<{ orgId: string; orgName: string }>;
   retry(): Promise<void>;
   logout(): Promise<void>;
@@ -225,7 +225,24 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     setSession(next);
     setError(null);
     try {
-      const resolved = await resolveIdentity(next.currentOrgId, next.sessionToken);
+      let resolved = await resolveIdentity(next.currentOrgId, next.sessionToken, true);
+      if (generation !== generationRef.current) return false;
+      if (resolved.sessionOrgId !== undefined && resolved.sessionOrgId !== next.currentOrgId) {
+        // Older login responses could place a different org first than the one on the bearer.
+        // Honor the saved selection through the same membership-checked switch as the org menu.
+        resolved = await withOrganizationSelection(async () => {
+          const isCurrent = () => {
+            const latest = readSession();
+            return generation === generationRef.current && latest.kind === "ready" &&
+              latest.session.sessionToken === next.sessionToken && latest.session.currentOrgId === next.currentOrgId;
+          };
+          if (!isCurrent()) throw new SessionReplacementSupersededError();
+          const fresh = await resolveIdentity(next.currentOrgId, next.sessionToken, true);
+          if (!isCurrent()) throw new SessionReplacementSupersededError();
+          if (fresh.sessionOrgId === undefined || fresh.sessionOrgId === next.currentOrgId) return fresh;
+          return switchCurrentOrganization(next.currentOrgId, next.sessionToken);
+        });
+      }
       if (generation !== generationRef.current) return false;
       setIdentity(toIdentity(next.userId, resolved));
       setStatus("authenticated");
@@ -355,22 +372,34 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     if (!applied) throw new Error("session_operation_superseded");
   }, [hydrateAtGeneration]);
 
-  const switchOrganization = React.useCallback(async (orgId: string) => {
-    if (!session || !session.orgIds.includes(orgId) || orgId === session.currentOrgId) return;
+  const switchOrganization = React.useCallback(async (orgId: string, source?: "accepted-invitation") => {
+    if (!session || (!session.orgIds.includes(orgId) && source !== "accepted-invitation") || orgId === session.currentOrgId) return;
     const generation = ++generationRef.current;
+    setStatus("loading");
+    setIdentity(null);
     setError(null);
     try {
-      const resolved = await switchCurrentOrganization(orgId, session.sessionToken);
-      if (generation !== generationRef.current) throw new Error("session_operation_superseded");
-      const next = { ...session, currentOrgId: orgId };
-      await withSessionStorageLock(() => {
-        if (generation !== generationRef.current || getStoredSessionToken() !== session.sessionToken) {
+      await withOrganizationSelection(async () => {
+        const stored = readSession();
+        if (generation !== generationRef.current || stored.kind !== "ready" ||
+            stored.session.sessionToken !== session.sessionToken || stored.session.currentOrgId !== session.currentOrgId) {
           throw new SessionReplacementSupersededError();
         }
-        persistSessionWhileLocked(next);
-        setSession(next);
-        setIdentity(toIdentity(next.userId, resolved));
-        setStatus("authenticated");
+        const resolved = await switchCurrentOrganization(orgId, session.sessionToken);
+        if (generation !== generationRef.current) throw new Error("session_operation_superseded");
+        await withSessionStorageLock(() => {
+          const latest = readSession();
+          if (generation !== generationRef.current || latest.kind !== "ready" ||
+              latest.session.sessionToken !== session.sessionToken || latest.session.currentOrgId !== session.currentOrgId) {
+            throw new SessionReplacementSupersededError();
+          }
+          const orgIds = latest.session.orgIds.includes(orgId) ? latest.session.orgIds : [...latest.session.orgIds, orgId];
+          const next = { ...latest.session, orgIds, currentOrgId: orgId };
+          persistSessionWhileLocked(next);
+          setSession(next);
+          setIdentity(toIdentity(next.userId, resolved));
+          setStatus("authenticated");
+        });
       });
     } catch (failure) {
       if (generation !== generationRef.current) throw failure;
@@ -437,7 +466,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   }, [orgNames, session]);
 
   const value = React.useMemo<SessionContextValue>(() => ({
-    status, session, identity, organizations, error,
+    status, session: status === "authenticated" ? session : null, identity, organizations, error,
     startSession, switchOrganization, createOrganization, retry, logout, updateDisplayName, updateOrgName, updateAvatarUrl,
   }), [
     createOrganization, error, identity, logout, organizations, retry, session, startSession, status,

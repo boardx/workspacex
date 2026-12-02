@@ -1,7 +1,8 @@
+import "fake-indexeddb/auto";
 import * as React from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { SessionReplacementSupersededError, withSessionStorageLock } from "@/lib/session-storage-lock";
+import { SessionReplacementSupersededError, withOrganizationSelection, withSessionStorageLock } from "@/lib/session-storage-lock";
 import { ApiError, storeSessionToken, clearStoredSessionToken, SESSION_TOKEN_STORAGE_KEY } from "@/lib/api-client";
 
 const { resolveIdentity, switchCurrentOrganization } = vi.hoisted(() => ({
@@ -49,6 +50,7 @@ function Probe() {
   return (
     <div>
       <output data-testid="status">{session.status}</output>
+      <output data-testid="available-org">{session.session?.currentOrgId ?? "waiting"}</output>
       <output data-testid="org">{session.identity?.org.name ?? "none"}</output>
       <output data-testid="display-name">{session.identity?.displayName ?? "none"}</output>
       <button data-testid="sign-in" onClick={() => void session.startSession(LOGIN)}>sign in</button>
@@ -93,6 +95,62 @@ beforeEach(() => {
 });
 
 describe("SessionProvider", () => {
+  it("repairs a saved organization's bearer before exposing the workspace session", async () => {
+    const switching = deferred<typeof IDENTITY_ONE>();
+    resolveIdentity.mockResolvedValue({ ...IDENTITY_ONE, sessionOrgId: "org-two" });
+    switchCurrentOrganization.mockReturnValue(switching.promise);
+    window.localStorage.setItem(SESSION_TOKEN_STORAGE_KEY, LOGIN.sessionToken);
+    window.localStorage.setItem(SESSION_STORAGE_KEY, storedSession());
+    function Workspace() {
+      const { session } = useSession();
+      return <output data-testid="workspace">{session?.currentOrgId ?? "waiting"}</output>;
+    }
+    render(<SessionProvider><Probe /><Workspace /></SessionProvider>);
+    await waitFor(() => expect(switchCurrentOrganization).toHaveBeenCalledWith("org-one", LOGIN.sessionToken));
+    expect(screen.getByTestId("workspace")).toHaveTextContent("waiting");
+    switching.resolve(IDENTITY_ONE);
+    await waitFor(() => expect(screen.getByTestId("workspace")).toHaveTextContent("org-one"));
+    expect(screen.getByTestId("status")).toHaveTextContent("authenticated");
+  });
+
+  it("orders changes from separate IndexedDB connections when Web Locks are unavailable", async () => {
+    vi.stubGlobal("navigator", {});
+    const started = deferred<void>();
+    const firstResponse = deferred<void>();
+    let bearerOrg = "A";
+    const first = withOrganizationSelection(async () => {
+      started.resolve();
+      await firstResponse.promise;
+      bearerOrg = "B";
+    });
+    await started.promise;
+    vi.resetModules();
+    const otherTab = await import("@/lib/session-storage-lock");
+    const second = otherTab.withOrganizationSelection(async () => {
+      const previous = bearerOrg;
+      bearerOrg = "C";
+      return previous;
+    });
+    firstResponse.resolve();
+    await first;
+    expect(await second).toBe("B");
+    expect(bearerOrg).toBe("C");
+  });
+
+  it("suspends project access until manual switching has finished resolving identity", async () => {
+    resolveIdentity.mockResolvedValue(IDENTITY_ONE);
+    const switching = deferred<typeof IDENTITY_TWO>();
+    switchCurrentOrganization.mockReturnValue(switching.promise);
+    render(<SessionProvider><Probe /></SessionProvider>);
+    await screen.findByText("anonymous");
+    fireEvent.click(screen.getByTestId("sign-in"));
+    await waitFor(() => expect(screen.getByTestId("available-org")).toHaveTextContent("org-one"));
+    fireEvent.click(screen.getByTestId("switch"));
+    await waitFor(() => expect(screen.getByTestId("available-org")).toHaveTextContent("waiting"));
+    switching.resolve(IDENTITY_TWO);
+    await waitFor(() => expect(screen.getByTestId("available-org")).toHaveTextContent("org-two"));
+  });
+
   it("starts a real identity session, switches with the signed API, and logs out locally", async () => {
     resolveIdentity.mockResolvedValueOnce(IDENTITY_ONE);
     switchCurrentOrganization.mockResolvedValueOnce(IDENTITY_TWO);
@@ -214,7 +272,7 @@ describe("SessionProvider", () => {
       dispatchStorage(changedKey, oldValue, window.localStorage.getItem(changedKey));
 
       await waitFor(() => expect(screen.getByTestId("org")).toHaveTextContent("Two"));
-      expect(resolveIdentity).toHaveBeenLastCalledWith("org-two", "token-two");
+      expect(resolveIdentity).toHaveBeenLastCalledWith("org-two", "token-two", true);
       oldHydrate.resolve(IDENTITY_ONE);
       await Promise.resolve();
       expect(screen.getByTestId("org")).toHaveTextContent("Two");
@@ -288,7 +346,7 @@ describe("SessionProvider", () => {
     window.localStorage.setItem(SESSION_COMMIT_STORAGE_KEY, revision);
     dispatchStorage(SESSION_COMMIT_STORAGE_KEY, null, revision);
     await waitFor(() => expect(screen.getByTestId("org")).toHaveTextContent("One"));
-    expect(resolveIdentity).toHaveBeenCalledWith("org-one", LOGIN.sessionToken);
+    expect(resolveIdentity).toHaveBeenCalledWith("org-one", LOGIN.sessionToken, true);
   });
 
   it("a new session invalidates an older in-flight hydrate", async () => {
@@ -318,7 +376,7 @@ describe("SessionProvider", () => {
     await waitFor(() => expect(screen.getByTestId("org")).toHaveTextContent("One"));
 
     fireEvent.click(screen.getByTestId("switch"));
-    expect(switchCurrentOrganization).toHaveBeenCalledOnce();
+    await waitFor(() => expect(switchCurrentOrganization).toHaveBeenCalledOnce());
     fireEvent.click(screen.getByTestId("logout"));
     switching.resolve(IDENTITY_TWO);
     await Promise.resolve();
@@ -377,7 +435,7 @@ describe("atomic invitation session replacement", () => {
     });
     expect(window.localStorage.getItem(SESSION_TOKEN_STORAGE_KEY)).toBe(other.sessionToken);
     expect(JSON.parse(window.localStorage.getItem(SESSION_STORAGE_KEY)!).userId).toBe(other.userId);
-    expect(resolveIdentity).not.toHaveBeenCalledWith("org-one", LOGIN.sessionToken);
+    expect(resolveIdentity).not.toHaveBeenCalledWith("org-one", LOGIN.sessionToken, true);
     expect(lock).toHaveBeenCalled();
   });
 

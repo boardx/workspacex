@@ -95,7 +95,9 @@ export function createRequestGuard(probeId = `aidt-readonly-probe-${randomUUID()
     // Login hydration reads only this account's identity; no org switch or refresh mutation exists here.
     const identity = authenticated && path === '/api/identity/me'
       && target.searchParams.get('orgId') === currentOrg
-      && [...target.searchParams.keys()].every(key => key === 'orgId');
+      && target.searchParams.getAll('orgId').length === 1
+      && [...target.searchParams.keys()].every(key => key === 'orgId' || key === 'includeSessionOrg')
+      && (!target.searchParams.has('includeSessionOrg') || target.searchParams.getAll('includeSessionOrg').join(',') === 'true');
     const courses = authenticated && path === COURSES
       && [...target.searchParams.keys()].every(key => key === 'limit')
       && (!target.searchParams.has('limit') || ['1', '20'].includes(target.searchParams.get('limit')));

@@ -82,7 +82,7 @@ describe("#4788 项目邀请落地页", () => {
     expect(switchCurrentOrganization).not.toHaveBeenCalled();
   });
 
-  it("accept：项目在另一个组织 ⇒ 先切组织再进项目（已属该组织走 switchOrganization；刚加入则重建本地会话）", async () => {
+  it("accept：项目在另一个组织 ⇒ 先切组织再进项目（已属该组织走 switchOrganization；刚加入则在切换确认后登记组织）", async () => {
     sessionState = { status: "authenticated", session: { ...SESSION, orgIds: ["org-1", "org-2"] } };
     previewInvitation.mockResolvedValue(preview({ nextStep: "accept" }));
     acceptInvitation.mockResolvedValue({ projectId: "p9", orgId: "org-2", joinedOrg: false, alreadyMember: false });
@@ -97,10 +97,8 @@ describe("#4788 项目邀请落地页", () => {
     acceptInvitation.mockResolvedValue({ projectId: "p9", orgId: "org-3", joinedOrg: true, alreadyMember: false });
     render(<ProjectInvitationLanding token="T" />);
     fireEvent.click(await screen.findByTestId("project-join-accept-button"));
-    await waitFor(() => expect(startSession).toHaveBeenCalled());
-    expect(switchCurrentOrganization).toHaveBeenCalledWith("org-3", "tok");
-    expect(startSession.mock.calls[0]?.[0]).toMatchObject({ orgs: ["org-3", "org-1"], sessionToken: "tok" });
-    expect(switchOrganization).not.toHaveBeenCalled();
+    await waitFor(() => expect(switchOrganization).toHaveBeenCalledWith("org-3", "accepted-invitation"));
+    expect(startSession).not.toHaveBeenCalled();
     await waitFor(() => expect(replaceMock).toHaveBeenCalledWith("/projects/p9"));
   });
 

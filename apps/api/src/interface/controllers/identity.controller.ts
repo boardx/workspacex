@@ -233,6 +233,7 @@ export class IdentityController {
     @CurrentPrincipal() principal: Principal,
     @Query("orgId") orgId: string,
     @Query("projectId") projectId?: string,
+    @Query("includeSessionOrg") includeSessionOrg?: string,
   ) {
     assertPrincipal(principal);
     try {
@@ -241,7 +242,7 @@ export class IdentityController {
         orgId: toOrgId(orgId),
         projectId,
       });
-      return r;
+      return includeSessionOrg === "true" ? { ...r, sessionOrgId: principal.orgId } : r;
     } catch (e) {
       // 404, not 403: a denial must not reveal whether the organization exists.
       if (e instanceof NoOrgMembershipError) throw new NotFoundException();
