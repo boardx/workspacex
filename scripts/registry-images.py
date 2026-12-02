@@ -393,6 +393,55 @@ def vpc_registry(registry):
     return name+'-vpc.'+domain
 
 
+def sandbox_dependency_cache_key(context, args):
+    """Name the dependency closure, independently of application/run identity.
+
+    Keep this list aligned with COPY inputs in runtime-dependencies and analysis.
+    Application source and runtime scripts deliberately do not churn the key.
+    Dockerfile bytes, exact base pins and all dependency mirror args are included.
+    """
+    context=Path(context)
+    paths=[context/name for name in ('Dockerfile','.dockerignore','Dockerfile.dockerignore','package.json','package-lock.json',
+           'scripts/materialize-office-config.py','security/generate-seccomp.py')]
+    paths+=sorted(path for path in (context/'analysis').rglob('*') if path.is_file())
+    values=[args[i+1] for i,value in enumerate(args) if value=='--build-arg'
+            and not args[i+1].startswith('SOURCE_REVISION=')]
+    digest=hashlib.sha256(b'wsx-sandbox-dependencies-v1\0linux/amd64\0')
+    digest.update(json.dumps(sorted(values),separators=(',',':')).encode())
+    digest.update(os.environ.get('BUILDKIT_IMAGE','').encode())
+    for path in sorted(paths):
+        need(not path.is_symlink() and (not path.exists() or path.is_file()),'INVALID_DEPENDENCY_CACHE_INPUT')
+        digest.update(b'\0'+path.relative_to(context).as_posix().encode()+b'\0')
+        # Current control code also builds historical SOURCE_OVERRIDE contexts.
+        # Missing files in those older Dockerfiles are an explicit key input.
+        if path.exists():
+            # COPY checks permissions too; mtime is intentionally not an input.
+            digest.update(str(path.stat().st_mode & 0o777).encode()+b'\0')
+            digest.update(hashlib.sha256(path.read_bytes()).digest())
+        else:
+            digest.update(b'absent')
+    return digest.hexdigest()
+
+
+def sandbox_registry_cache_args(prefix, repository, context, args):
+    reference=prefix+'/'+repository+':deps-linux-amd64-v1-'+sandbox_dependency_cache_key(context,args)
+    probe=subprocess.run(['docker','buildx','imagetools','inspect','--raw',reference],
+                         capture_output=True,text=True,timeout=60)
+    exists=probe.returncode==0
+    need(exists or re.search(r'manifest unknown|no such manifest|MANIFEST_UNKNOWN|: not found\s*$',probe.stderr,re.I),
+         'DEPENDENCY_CACHE_UNVERIFIED')
+    # Read the old cache during migration, but never try overwriting its locked tag.
+    result=['--cache-from','type=registry,ref='+reference,
+            '--cache-from','type=registry,ref='+prefix+'/'+repository+':buildkit-cache-linux-amd64']
+    print('IMAGE_RELEASE_CACHE service=sandbox status='+('hit' if exists else 'seed')+' ref='+reference,flush=True)
+    if not exists:
+        # Two first writers can race on the same immutable key. The registry keeps
+        # the first complete manifest; a duplicate cache export must not fail an
+        # otherwise valid release. Release image identity is still verified below.
+        result+=['--cache-to','type=registry,mode=max,image-manifest=true,oci-mediatypes=true,ignore-error=true,ref='+reference]
+    return result
+
+
 def build(role, prefix, tag, output, source):
     coordinates(prefix,tag)
     need(role in SERVICES,'INVALID_SERVICE')
@@ -441,7 +490,8 @@ def build(role, prefix, tag, output, source):
         need(re.fullmatch(r'[a-z0-9]+(?:[._-][a-z0-9]+)*',cache_repository),'INVALID_AGENT_CACHE_REPOSITORY')
         cache_ref=prefix+'/'+cache_repository+':buildkit-linux-amd64'
     elif use_vpc and role=='sandbox':
-        cache_ref=prefix+'/'+repository+':buildkit-cache-linux-amd64'
+        args+=sandbox_registry_cache_args(prefix,repository,context,args)
+        cache_ref=None
     else:
         cache_ref=None
     if cache_ref:

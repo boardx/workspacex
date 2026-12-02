@@ -457,8 +457,10 @@ class Producer(unittest.TestCase):
 
         self.assertEqual(stage.call_args_list[0].args[3], 5400)
         args = stage.call_args_list[0].args[2]
-        self.assertEqual(args[args.index('--cache-from') + 1], 'type=registry,ref=' + cache)
-        self.assertTrue(args[args.index('--cache-to') + 1].endswith(',ref=' + cache))
+        self.assertIn('type=registry,ref=' + cache, args)
+        dependency_cache = cache.rsplit(':', 1)[0] + ':deps-linux-amd64-v1-' + m.sandbox_dependency_cache_key(m.SERVICES['sandbox'][2], args)
+        self.assertEqual(args[args.index('--cache-from') + 1], 'type=registry,ref=' + dependency_cache)
+        self.assertTrue(args[args.index('--cache-to') + 1].endswith(',ref=' + dependency_cache))
         self.assertIn(prefix.replace(registry, m.vpc_registry(registry)) + '/' + repository + ':' + tag, args)
 
 if __name__=='__main__': unittest.main()
