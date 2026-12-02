@@ -112,6 +112,58 @@ describe("execution journal relay：tool_start 清掉 finalMessageId 且无后�
     expect(starts(events)).toHaveLength(1);
   });
 
+  it("the authoritative final reply replaces earlier draft bubbles and preserves the tool trace", () => {
+    const events: Wire[] = [];
+    const relay = createExecutionJournalRelay((event) => events.push(event as Wire));
+    const emittedAt = new Date(0).toISOString();
+    const firstDraft = "attempt-1:draft-first";
+    const secondDraft = "attempt-1:draft-second";
+    const final = "attempt-1:final";
+    const toolCallId = "attempt-1:tool";
+    relay.accept({ kind: "text_delta", runId: RUN, seq: 0, emittedAt, messageId: firstDraft, delta: "早期复盘草稿。" });
+    relay.accept({ kind: "tool_start", runId: RUN, seq: 1, emittedAt, toolCallId, toolName: "get_time", args: {} });
+    relay.accept({ kind: "tool_end", runId: RUN, seq: 2, emittedAt, toolCallId, toolName: "get_time", result: "12:00", ok: true });
+    relay.accept({ kind: "text_delta", runId: RUN, seq: 3, emittedAt, messageId: secondDraft, delta: "早期复盘草稿。" });
+    relay.accept({ kind: "text_delta", runId: RUN, seq: 4, emittedAt, messageId: final, delta: "最终结论。" });
+    relay.accept({ kind: "final_message", runId: RUN, seq: 5, emittedAt, messageId: final });
+
+    const carrier = relay.finish(PERSISTED_ID, "最终结论。");
+
+    const replacementIndex = events.findIndex(
+      (event) => event.type === EventType.CUSTOM && event.name === AGUI_ASSISTANT_MESSAGE_REPLACED_EVENT_NAME,
+    );
+    expect(replacementIndex).toBeGreaterThanOrEqual(0);
+    expect(carrier).toBe(firstDraft);
+    expect(relay.finalStreamingMessageIds()).toEqual([firstDraft]);
+    expect(parseAguiAssistantMessageReplacedValue(events[replacementIndex]?.value)).toEqual({
+      replacedMessageIds: [firstDraft, secondDraft, final],
+      replacementMessageId: firstDraft,
+    });
+    expect(events.slice(replacementIndex + 1)).toEqual([
+      { type: EventType.TEXT_MESSAGE_START, messageId: firstDraft, role: "assistant" },
+      { type: EventType.TEXT_MESSAGE_CONTENT, messageId: firstDraft, delta: "最终结论。" },
+      { type: EventType.TEXT_MESSAGE_END, messageId: firstDraft },
+    ]);
+    expect(events.filter((event) => event.type === EventType.TOOL_CALL_RESULT)).toEqual([
+      { type: EventType.TOOL_CALL_RESULT, toolCallId, messageId: `${toolCallId}:result`, role: "tool", content: "12:00" },
+    ]);
+  });
+
+  it("keeps all streamed message identities when both sections make up the persisted reply", () => {
+    const events: Wire[] = [];
+    const relay = createExecutionJournalRelay((event) => events.push(event as Wire));
+    const emittedAt = new Date(0).toISOString();
+    const first = "attempt-1:canvas";
+    const final = "attempt-1:summary";
+    relay.accept({ kind: "text_delta", runId: RUN, seq: 0, emittedAt, messageId: first, delta: "阶段画布。" });
+    relay.accept({ kind: "text_delta", runId: RUN, seq: 1, emittedAt, messageId: final, delta: "最终摘要。" });
+    relay.accept({ kind: "final_message", runId: RUN, seq: 2, emittedAt, messageId: final });
+
+    expect(relay.finish(PERSISTED_ID, "阶段画布。\n\n最终摘要。")).toBe(first);
+    expect(relay.finalStreamingMessageIds()).toEqual([first, final]);
+    expect(events.some((event) => event.name === AGUI_ASSISTANT_MESSAGE_REPLACED_EVENT_NAME)).toBe(false);
+  });
+
   it("一条气泡都没流出去时不发撤回帧，气泡 id 即落库主键（此时映射是真话，不是退化）", () => {
     const events: Wire[] = [];
     const relay = createExecutionJournalRelay((e) => events.push(e as Wire));
