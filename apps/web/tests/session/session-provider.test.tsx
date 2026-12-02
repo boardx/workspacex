@@ -124,7 +124,9 @@ describe("SessionProvider", () => {
       bearerOrg = "B";
     });
     await started.promise;
-    const second = withOrganizationSelection(async () => {
+    vi.resetModules();
+    const otherTab = await import("@/lib/session-storage-lock");
+    const second = otherTab.withOrganizationSelection(async () => {
       const previous = bearerOrg;
       bearerOrg = "C";
       return previous;

@@ -31,13 +31,14 @@ function fakeRoute(request, status = 200, responseBody = session, headers = {}) 
 test('pinned same-origin GETs are narrow; real project, roster and other-account reads are blocked', () => {
   const guard = guardReady();
   for (const path of ['/login?next=%2Faidt', '/aidt', '/_next/static/chunks/app.js',
-    '/api/identity/me?orgId=DUMMY_OWN_ORG', '/api/aidt/courses?limit=1', `${guard.memberPath}?limit=1`]) {
+    '/api/identity/me?orgId=DUMMY_OWN_ORG', '/api/identity/me?orgId=DUMMY_OWN_ORG&includeSessionOrg=true', '/api/aidt/courses?limit=1', `${guard.memberPath}?limit=1`]) {
     assert.equal(guard.decide(req(path)).allow, true);
   }
   for (const path of ['/api/projects', '/api/projects/real-group/member-chat/messages?limit=1',
     '/api/orgs/real-org/members', '/api/identity/me/activity', '/api/aidt/courses?limit=50',
     '/api/aidt/courses/real-course/groups', '/api/chat/threads', '/api/aidt/courses?cursor=private',
-    '/api/identity/me?orgId=DUMMY_OTHER_ORG']) {
+    '/api/identity/me?orgId=DUMMY_OWN_ORG&includeSessionOrg=false',
+    '/api/identity/me?orgId=DUMMY_OTHER_ORG&includeSessionOrg=true', '/api/identity/me?orgId=DUMMY_OTHER_ORG']) {
     assert.equal(guard.decide(req(path)).allow, false);
   }
   assert.equal(guard.fatal(), null);
@@ -430,7 +431,7 @@ test('readonly setup uses unique exact source, validated Node value and isolated
   }
   assert.equal((readonlyJob.match(/\$\{\{ github.token \}\}/g)||[]).length, 1);
   assert.match(readonlyJob, /env:\n          AIDT_FETCH_TOKEN: \$\{\{ github.token \}\}/);
-  assert.equal(createHash('sha256').update(readFileSync(new URL('../../apps/web/e2e/support/devapp-aidt-auth-readonly.mjs', import.meta.url))).digest('hex'), '93f11ad6006a1504389d7885f964e372bbc3c2b71a2c5a6763eac29f87a1e454');
+  assert.equal(createHash('sha256').update(readFileSync(new URL('../../apps/web/e2e/support/devapp-aidt-auth-readonly.mjs', import.meta.url))).digest('hex'), '367151dc1f5d57922c5914e62679326f991e6b49e56c6c992871087e9b2c02df');
 });
 
 test('private checkout fetches only fixed HTTPS exact SHA, keeps token out of files and argv, then cleans its own source', () => {
