@@ -1,7 +1,7 @@
 /**
  * Phase 18 F09 —— 读知识：本会话知识面板、结论来源抽屉、每轮回答下方的「已记下 N 条」。
  *
- * 权限只有一处判定：会话可见性（chat 的 `resolveVisibility`，与读会话消息同一个判定）。
+ * 原始消息沿用 chat 的 `resolveVisibility`。项目结论还需通过同一份项目大脑读权限判定。
  * 知识是从这个会话里抽出来的，能看会话 ⇔ 能看它的知识；内容经守卫读路径，交出同一个判定才拿得到。
  *
  * 「不存在」与「看不见」对外同一个出口（KG_THREAD_NOT_FOUND / KG_CLAIM_NOT_FOUND）：
@@ -12,6 +12,7 @@ import type { z } from "zod";
 import type { OrgId } from "../../domain/org-id";
 import type { ThreadFacts } from "../../domain/chat/thread-visibility";
 import { AuthzUnavailableError, resolveVisibility, type ResolveVisibilityDeps } from "../chat/resolve-visibility";
+import { authorize } from "../identity/authorize";
 import { discloseDecided, isDisclosed, type Guarded } from "../security/permission-filter";
 import type { PermissionDecision } from "../../domain/identity/permission-decision";
 import type { KnowledgeReadPort, KnowledgeThreadRef } from "./ports";
@@ -31,6 +32,30 @@ export interface KnowledgeReadDeps extends ResolveVisibilityDeps {
 interface Viewer {
   readonly userId: string;
   readonly orgId: OrgId;
+}
+
+/** 项目大脑、推理与来源共用项目层读取判定，由身份层解析工作坊和通用项目身份。 */
+export async function authorizeProjectViewer(
+  deps: KnowledgeReadDeps,
+  input: Viewer & { readonly projectId: string },
+): Promise<PermissionDecision> {
+  let decision: PermissionDecision;
+  try {
+    decision = await authorize(
+      { repo: deps.repo, ids: deps.ids },
+      {
+        userId: input.userId,
+        orgId: input.orgId,
+        projectId: input.projectId,
+        object: { kind: "project", id: input.projectId },
+        action: "read.published",
+      },
+    );
+  } catch {
+    throw new AuthzUnavailableError();
+  }
+  if (!decision.allowed) throw new KgReadError("KG_NOT_VISIBLE");
+  return decision;
 }
 
 interface VisibleThread {
@@ -138,13 +163,14 @@ async function projectClaimSources(
   input: Viewer & { readonly claimId: string },
   projectId: string,
 ): Promise<z.infer<typeof KG.knowledgeGraph.getClaimSources.out>> {
-  let membership;
   try {
-    membership = await deps.repo.findProjectMembership(input.userId, projectId, input.orgId);
-  } catch {
-    throw new AuthzUnavailableError();
+    await authorizeProjectViewer(deps, { ...input, projectId });
+  } catch (error) {
+    if (error instanceof KgReadError && error.code === "KG_NOT_VISIBLE") {
+      throw new KgReadError("KG_CLAIM_NOT_FOUND");
+    }
+    throw error;
   }
-  if (membership === null) throw new KgReadError("KG_CLAIM_NOT_FOUND");
   return evidenceThreadSources(deps, input);
 }
 

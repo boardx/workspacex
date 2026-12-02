@@ -3,9 +3,10 @@
  * 非成员与不存在同一个出口；证据会话被移出可见范围后不再从 L2 漏出来。
  * 纯 application 层：identity 假仓储 + 假知识端口 + 假 chat 事实；判定（visibleThread → resolveVisibility → authorize）是真代码。
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { getClaimSources, type KnowledgeReadDeps } from "../../src/application/knowledge-graph/read-thread-knowledge";
 import type { ClaimSourcesData, KnowledgeThreadRef } from "../../src/application/knowledge-graph/ports";
+import type { NonWorkshopStandingRow } from "../../src/application/identity/ports";
 import { guard } from "../../src/application/security/permission-filter";
 import { FakeRoleViewRepository } from "../support/role-view-fakes";
 import { toOrgId } from "../../src/domain/org-id";
@@ -23,9 +24,13 @@ const SOURCES: ClaimSourcesData = {
   provenance: [],
 };
 
-function deps(members: ConstructorParameters<typeof FakeRoleViewRepository>[0], threads: Record<string, { projectId: string | null; scope: string }>, calls: (readonly string[] | undefined)[] = []): KnowledgeReadDeps {
+function deps(members: ConstructorParameters<typeof FakeRoleViewRepository>[0], threads: Record<string, { projectId: string | null; scope: string }>, calls: (readonly string[] | undefined)[] = [], standing?: NonWorkshopStandingRow): KnowledgeReadDeps {
+  const repo = new FakeRoleViewRepository(members);
+  if (standing) repo.findNonWorkshopStanding = async (_userId, projectId, orgId) => (
+    projectId === PROJECT && orgId === ORG ? standing : null
+  );
   return {
-    repo: new FakeRoleViewRepository(members),
+    repo,
     ids: { next: () => "dec" } as never,
     chat: {
       findThreadFacts: async (_o: unknown, threadId: string) => {
@@ -53,6 +58,35 @@ describe("R9 getClaimSources · 项目记忆结论", () => {
     expect(out.claim.statement).toBe("业主愿为工期承诺付溢价");
     expect(out.evidence.map((e) => e.sourceRef)).toEqual(["m1"]);
     expect(calls).toEqual([["t-1"]]);
+  });
+
+  it.each(["owner", "collaborator"] as const)("通用项目 %s 能读共享会话来源，私有会话不交给来源仓储", async (memberRole) => {
+    const calls: (readonly string[] | undefined)[] = [];
+    const reader = deps(
+      { "u-x": { orgRole: "consultant", projectRole: null } },
+      { ...PLENARY, "t-private": { projectId: PROJECT, scope: "private" } },
+      calls,
+      { containerKind: "general", memberRole },
+    );
+
+    const result = await getClaimSources(reader, { userId: "u-x", orgId: ORG, claimId: CLAIM });
+
+    expect(result.evidence.map((item) => item.sourceRef)).toEqual(["m1"]);
+    expect(calls).toEqual([["t-1"]]);
+  });
+
+  it("通用项目普通非成员保持同一拒绝出口，且不读取证据会话", async () => {
+    const reader = deps(
+      { "u-x": { orgRole: "consultant", projectRole: null } },
+      PLENARY,
+      [],
+      { containerKind: "general", memberRole: null },
+    );
+    const listEvidence = vi.spyOn(reader.knowledge, "claimEvidenceThreads");
+
+    await expect(getClaimSources(reader, { userId: "u-x", orgId: ORG, claimId: CLAIM }))
+      .rejects.toMatchObject({ code: "KG_CLAIM_NOT_FOUND" });
+    expect(listEvidence).not.toHaveBeenCalled();
   });
 
   it("组织成员但非项目成员 ⇒ KG_CLAIM_NOT_FOUND（与不存在同一出口），且不去读来源", async () => {

@@ -10,8 +10,7 @@ import type { z } from "zod";
 import type { OrgId } from "../../domain/org-id";
 import { computeProjectReasoning } from "../../domain/knowledge-graph/project-reasoning";
 import { discloseDecided, isDisclosed } from "../security/permission-filter";
-import { authorizeProjectViewer } from "./read-project-knowledge";
-import { KgReadError, type KnowledgeReadDeps } from "./read-thread-knowledge";
+import { authorizeProjectViewer, KgReadError, type KnowledgeReadDeps } from "./read-thread-knowledge";
 
 interface Viewer {
   readonly userId: string;
