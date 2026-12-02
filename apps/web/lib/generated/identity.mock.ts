@@ -71,6 +71,7 @@ export const getPersonalLayerSummaryErrors = ["NO_ORG_MEMBERSHIP"] as const;
 
 /** resolveIdentity 的成功响应样例（由契约生成） */
 export const resolveIdentityMock: z.infer<typeof identity.operations.resolveIdentity.out> = {
+  "sessionOrgId": "sessionOrgId-1",
   "org": {
     "id": "id-1",
     "name": "name-1",
