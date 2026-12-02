@@ -29,7 +29,7 @@ import { publishDefinitionVersion } from "../../src/application/workflow/publish
 import { WORKFLOW_RUNTIME_SERVICE, type WorkflowRuntimeService } from "../../src/application/workflow/workflow-runtime-service";
 import { officialRoleWorkflowAllowlists } from "../../src/domain/agent/official-role-packs";
 import { toOrgId } from "../../src/domain/org-id";
-import { PRODUCT_LINE_WORKFLOWS, toRuntimeDefinition } from "../../src/domain/work-content/product-workflow-definitions";
+import { PRODUCT_LINE_WORKFLOWS, problemToPrdTriggerV2Definition, toRuntimeDefinition } from "../../src/domain/work-content/product-workflow-definitions";
 import { PgAgentRunRepository } from "../../src/infrastructure/agent-run/pg-agent-run-repository";
 import { defaultWorkflowGraphs } from "../../src/infrastructure/workflow/create-workflow-runtime";
 import { PgSkillCatalogVersionResolver } from "../../src/infrastructure/workflow/pg-skill-catalog-version-resolver";
@@ -51,6 +51,7 @@ const DRIFT = "agent-ag05-drift"; // 钉住 v1 与头版本 v2 白名单不同
 const ROLES = officialRoleWorkflowAllowlists();
 const W027 = PRODUCT_LINE_WORKFLOWS.find((w) => w.workflowId === "W027")!;
 const W028 = PRODUCT_LINE_WORKFLOWS.find((w) => w.workflowId === "W028")!;
+const W029_V2 = problemToPrdTriggerV2Definition();
 
 let e: Wf03App;
 let runtime: WorkflowRuntimeService;
@@ -162,21 +163,23 @@ beforeAll(async () => {
   await insertAgentVersion(DRIFT, `${DRIFT}-v1`, ["W028"], false);
   await insertAgentVersion(DRIFT, `${DRIFT}-v2`, ["W027", "W028"], true);
 
-  // Skill 目录：真实 starter-pack 导入；W027 经 UC-WR-1 发布；W028 只有 Definition 行、没有已发布版本。
+  // Skill 目录：真实 starter-pack 导入；发布 W027 与 W029 v2，W028 保持未发布。
   const imported = await as(e, WF03_ADMIN, ORG).post("/admin/skills/starter-pack-imports", { packId: "work-product", packVersion: "1.0.0", idempotencyKey: randomUUID() });
   expect(imported.status).toBe(201);
-  for (const def of [W027, W028]) {
+  for (const def of [W027, W028, W029_V2]) {
     await asOwner((c) => c.query("INSERT INTO workflow_definitions (org_id, key) VALUES ($1, $2) ON CONFLICT DO NOTHING", [ORG, def.key]));
   }
-  await publishDefinitionVersion(
-    {
-      definitions: new PgWorkflowDefinitionRepository(e.db),
-      graphs: new WorkflowGraphRegistry(defaultWorkflowGraphs()),
-      skills: new PgSkillCatalogVersionResolver(e.db),
-      clock: { nowIso: () => new Date().toISOString() },
-    },
-    { orgId: ORG, actor: { userId: WF03_ADMIN, orgRole: "admin" }, pathKey: W027.key, body: toRuntimeDefinition(W027) },
-  );
+  const publishing = {
+    definitions: new PgWorkflowDefinitionRepository(e.db),
+    graphs: new WorkflowGraphRegistry(defaultWorkflowGraphs()),
+    skills: new PgSkillCatalogVersionResolver(e.db),
+    clock: { nowIso: () => new Date().toISOString() },
+  };
+  for (const body of [toRuntimeDefinition(W027), W029_V2]) {
+    await publishDefinitionVersion(publishing, {
+      orgId: ORG, actor: { userId: WF03_ADMIN, orgRole: "admin" }, pathKey: body.key, body,
+    });
+  }
 }, 180_000);
 
 afterAll(async () => {
@@ -189,6 +192,35 @@ describe("AG05 · Agent 经 start_workflow 发起 Workflow（真 WF03 运行时�
   it("生产合成：Agent 执行器拿到的就是 WF03 运行时单例（不是替身、不是缺省）", () => {
     const executor = e.app.get(AGENT_RUN_EXECUTOR) as unknown as { workflowStarts?: unknown };
     expect(executor.workflowStarts).toBe(runtime);
+  });
+
+  it("D003 在项目 Chat 用 JSON 对象字符串发起 W029 v2，原样保存 rawInput", async () => {
+    const runId = "run-ag05-w029-json-input";
+    const input = { rawInput: "试点客户反馈分诊。\n疑似隐私问题转人工处理。" };
+    await seedQueuedRun(runId, D003, `${D003}-v1`);
+    const outcome = await agentRequests(runId, { workflowId: "W029", input: JSON.stringify(input) });
+    expect(outcome).toMatchObject({ status: "started", workflowId: "W029", definitionVersion: 2 });
+    expect(outcome.instanceId).toBeTruthy();
+
+    const started = await asApp(ORG, (c) => c.query<{ data: unknown }>(
+      "SELECT data FROM workflow_events WHERE instance_id=$1 AND type='instance_started' AND seq=1",
+      [outcome.instanceId],
+    ));
+    expect(started.rows).toEqual([{ data: { status: "running", definitionVersion: 2, input } }]);
+  });
+
+  it.each([
+    { input: "直接传需求文本", workflowId: null },
+    { input: "[]", workflowId: null },
+    { input: "null", workflowId: null },
+    { input: "{}", workflowId: "W029" },
+  ])("W029 拒绝无效字符串输入 $input，未创建实例", async ({ input, workflowId }) => {
+    const before = await instanceIds();
+    const runId = `run-ag05-w029-invalid-${randomUUID()}`;
+    await seedQueuedRun(runId, D003, `${D003}-v1`);
+    const outcome = await agentRequests(runId, { workflowId: "W029", input });
+    expect(outcome).toMatchObject({ status: "refused", code: "trigger_input_invalid", workflowId });
+    expect(await instanceIds()).toEqual(before);
   });
 
   it("命中白名单（D003→W027）：以请求人 + 该 Agent 建实例，Skill 版本由 Workflow 固定，实例真的在跑", async () => {
