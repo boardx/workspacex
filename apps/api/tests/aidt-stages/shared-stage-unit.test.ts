@@ -1,7 +1,7 @@
 import { AIDT_TEST_GROUP_ROUND_PREFIX } from "@repo/contracts/aidt-return-reflection";
 import { AIDT_GUIDE_FIELDS, aidtGuideScopeKey, AidtGuideState, type AidtGuideCommand, type AidtGuideStage, readAidtGuideMaterials } from "@repo/contracts/aidt-workshop/guide";
 import { AIDT_REPORT_CHAPTERS } from "@repo/contracts/aidt-workshop/report-chapters";
-import type { GuideHead } from "../../src/application/aidt-stages/guide-progress";
+import { guideSources, type GuideHead } from "../../src/application/aidt-stages/guide-progress";
 import { aidtRoundConfirmation, aidtRoundDigest, aidtRoundPayload } from "@repo/contracts/aidt-workshop/aidt-round-completion";
 import { aidtBrainstormRoundCompletionKey, readAidtBrainstorm } from "@repo/contracts/aidt-brainstorm";
 import { applyAidtGuidedBrainstormAction, confirmAidtBrainstormClassification, confirmAidtBrainstormCompletion, confirmAidtBrainstormSelection } from "@repo/contracts/aidt-workshop/aidt-brainstorm";
@@ -552,6 +552,51 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
     expect(after.content.draft.fields).toMatchObject({ returnStep: "5", reflection: "保留的改进项", nextAction: "保留的行动计划" });
     expect(guideSuggestion(after, 6, undefined, "returnReason")).toBeUndefined();
     expect((await new AidtStagesService(repo, () => true).guide(actor, 6)).confirmed.returnReason).toBeUndefined();
+  });
+  it("retains report supplements across newer source stages without reviving the old report confirmation", async () => {
+    const { service: native, repo, records } = fixture();
+    const stages: Record<number, SharedStageValue> = {};
+    for (let id = 1; id <= 6; id++) {
+      const value = input(id);
+      value.sourceStageRevisions = id > 1 ? [{ stageId: id - 1, revision: 1 }] : [];
+      value.content.draft.fields.roundCompletion = aidtRoundConfirmation(actor.projectId, id,
+        await aidtRoundDigest(aidtRoundPayload(actor.projectId, id, value.content.draft, value.sourceStageRevisions)), id === 4 || id === 5);
+      stages[id] = (await native.saveWorkshopStage(actor, value)).stage;
+    }
+    const supplements = { team: "甲负责访谈，乙负责整理", implementation: "已完成第一轮草稿", impact: "尚无真人成效证据", reflection: "需要先补测试再作判断" };
+    const scope = aidtGuideScopeKey(7, "group-report");
+    stages[6]!.content.guideMaterials = { [scope]: supplements };
+    const report = { markdown: "# 旧来源的正式报告", sourceStageRevisions: Object.values(stages).map(stage => ({ stageId: stage.stageId, revision: stage.revision })), confirmedAtRevision: 1 };
+    stages[6]!.content.reports = { "group-report": report };
+    stages[6]!.content.summaryReport = report;
+    await repo.inProject(actor, tx => tx.guide!.append(7, "group-report", {
+      revision: 4, sourceKey: guideSources(stages, 7), confirmed: { ...supplements, unexpected: "不应继承" },
+      proposal: { fieldId: "implementation", value: "旧提议", artifactRevision: 1 },
+      exchanges: [{ student: "旧来源发言", assistant: "旧来源回答" }],
+    }, randomUUID(), "seed-report-guide"));
+    const updated = structuredClone(stages[6]!);
+    updated.revision = 2;
+    updated.content.draft.fields.reflection = "第六步已追加核对记录";
+    updated.content.draft.fields.roundCompletion = aidtRoundConfirmation(actor.projectId, 6,
+      await aidtRoundDigest(aidtRoundPayload(actor.projectId, 6, updated.content.draft, updated.sourceStageRevisions)));
+    records.push({ stage: updated, requestKey: "new-stage-six", operationId: randomUUID(), actor: actor.userId });
+    const reopened = await native.guide(actor, 7, "group-report");
+    expect(reopened.confirmed).toEqual(supplements);
+    expect(reopened.proposal).toBeNull();
+    expect(reopened.exchanges).toBeUndefined();
+    const implementation = supplements.implementation + "；已补充第二轮说明";
+    const interpret = vi.fn().mockResolvedValue({ intent: "correct", answers: [{ fieldId: "implementation", value: implementation }], reply: "已补充实施进展，请核对报告。" });
+    const service = new AidtStagesService(repo, () => true, interpret);
+    const result = await service.guide(actor, 7, "group-report", { action: "message", value: "实施进展补充：已补充第二轮说明。保留原先的实施进展和其他信息。", expectedRevision: reopened.revision, operationId: randomUUID() });
+    expect(interpret.mock.calls[0]![1].confirmed).toEqual(supplements);
+    expect(result.confirmed).toEqual({ ...supplements, implementation });
+    const after = (await native.get(actor, 6)).stage!;
+    expect(after.content.guideMaterials?.[scope]).toEqual({ ...supplements, implementation });
+    expect(after.content.reports?.["group-report"]?.markdown).toBe(report.markdown);
+    expect(after.content.reports?.["group-report"]?.confirmedAtRevision).toBeUndefined();
+    expect(after.content.reports?.["group-report"]?.sourceStageRevisions).toEqual(report.sourceStageRevisions);
+    expect(after.content.summaryReport?.confirmedAtRevision).toBeUndefined();
+    expect((await new AidtStagesService(repo, () => true).guide(actor, 7, "group-report")).confirmed).toEqual(result.confirmed);
   });
   it("allows explicitly unknown prototype beliefs and limits without inventing evidence", async () => {
     const answers = [ { fieldId: "beforeTestBelief", value: "不确定" }, { fieldId: "verificationBasis", value: "尚无证据" },
