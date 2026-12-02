@@ -14,7 +14,7 @@ import { AidtStageError } from "../../domain/aidt-stages/errors";
 import { explicitInterviewTurn, recoverInterviewOutline, resumeInterviewGuide, reviewInterviewQuestions, studentQuestionList, suggestInterviewQuestions } from "./guide-interview";
 import { checkedInterviewExcerpt, interviewSyntheticAsrContext } from "./interview-skill-draft";
 import { clearGuideTestRound, evidenceBoundGuideFields, liveGuideEvidence, sensitiveGuideFields } from "./guide-evidence";
-import { guideSources, projectWorkshopProgress } from "./guide-progress";
+import { guideSources, projectWorkshopProgress, rebaseReportGuide } from "./guide-progress";
 import { aidtSavedEntityTitle, isAidtPrototypeEntityArchived } from "./entity-thread";
 import { forTestBasis, type GuideRecord } from "./guide-workflow";
 import { runAidtGuide } from "./save-workflow";
@@ -81,12 +81,8 @@ export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarde
   const sourceKey = guideSources(stages, stageId);
   const stored = await tx.guide.current(stageId, entityId ?? "");
   const saved = disclose(stored);
-  // Report supplements are the students' own editable statements, not generated source output.
-  // A source refresh still discards old proposals/exchanges; final reports require fresh confirmation.
-  const retainedSupplements = stageId === 7 && saved ? Object.fromEntries(AIDT_GUIDE_FIELDS[7]
-    .filter(field => saved.confirmed[field.id] !== undefined).map(field => [field.id, saved.confirmed[field.id]!])) : {};
-  let record: GuideRecord = saved?.sourceKey === sourceKey ? saved
-    : { revision: saved?.revision ?? 0, sourceKey, confirmed: retainedSupplements, proposal: null };
+  let record: GuideRecord = stageId === 7 && saved ? rebaseReportGuide(saved, sourceKey)
+    : saved?.sourceKey === sourceKey ? saved : { revision: saved?.revision ?? 0, sourceKey, confirmed: {}, proposal: null };
   // Native edits also apply to an ongoing card conversation, including a field
   // deliberately cleared since its earlier chat answer. Leave new fields for review.
   const problemValues = stageId === 1 && current

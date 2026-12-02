@@ -553,6 +553,48 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
     expect(guideSuggestion(after, 6, undefined, "returnReason")).toBeUndefined();
     expect((await new AidtStagesService(repo, () => true).guide(actor, 6)).confirmed.returnReason).toBeUndefined();
   });
+  it("confirms a report with unchanged retained supplements after GET without an extra chat turn", async () => {
+    const { service, repo, records, guides } = fixture();
+    const stages: Record<number, SharedStageValue> = {};
+    for (let id = 1; id <= 6; id++) {
+      const value = input(id);
+      value.sourceStageRevisions = id > 1 ? [{ stageId: id - 1, revision: 1 }] : [];
+      value.content.draft.fields.roundCompletion = aidtRoundConfirmation(actor.projectId, id,
+        await aidtRoundDigest(aidtRoundPayload(actor.projectId, id, value.content.draft, value.sourceStageRevisions)), id === 4 || id === 5);
+      stages[id] = (await service.saveWorkshopStage(actor, value)).stage;
+    }
+    const supplements = { team: "甲负责访谈", implementation: "已完成草稿", impact: "尚无真人成效证据", reflection: "需要继续验证" };
+    const scope = aidtGuideScopeKey(7, "group-report");
+    stages[6]!.content.guideMaterials = { [scope]: supplements };
+    const oldKey = guideSources(stages, 7);
+    await repo.inProject(actor, tx => tx.guide!.append(7, "group-report", { revision: 4, sourceKey: oldKey, confirmed: supplements,
+      proposal: { fieldId: "implementation", value: "已过时的提议", artifactRevision: 1 } }, randomUUID(), "old-report-guide"));
+    const updated = structuredClone(stages[6]!);
+    updated.revision = 2;
+    updated.content.draft.fields.reflection = "追加了测试核对";
+    updated.content.draft.fields.roundCompletion = aidtRoundConfirmation(actor.projectId, 6,
+      await aidtRoundDigest(aidtRoundPayload(actor.projectId, 6, updated.content.draft, updated.sourceStageRevisions)));
+    records.push({ stage: updated, requestKey: "updated-test-source", operationId: randomUUID(), actor: actor.userId });
+    const ready = await service.guide(actor, 7, "group-report");
+    expect(ready.phase).toBe("ready");
+    expect(ready.confirmed).toEqual(supplements);
+    expect([...guides.values()][0]?.record.sourceKey).toBe(oldKey); // GET stays read-only.
+    const report = { markdown: AIDT_REPORT_CHAPTERS.map(title => "## " + title + "\n本轮核对的内容。").join("\n"),
+      sourceStageRevisions: Object.values({ ...stages, 6: updated }).map(stage => ({ stageId: stage.stageId, revision: stage.revision })) };
+    const draftWrite = await service.save(actor, { projectId: actor.projectId, stageId: 6, reportEntityId: "group-report", operationId: randomUUID(),
+      expectedRevision: 2, sourceStageRevisions: updated.sourceStageRevisions, content: { schemaVersion: 1, draft: updated.content.draft, summaryReport: report } });
+    const confirmInput = { projectId: actor.projectId, stageId: 6, reportEntityId: "group-report", operationId: randomUUID(),
+      expectedRevision: draftWrite.stage.revision, sourceStageRevisions: updated.sourceStageRevisions,
+      content: { schemaVersion: 1 as const, draft: updated.content.draft, summaryReport: { ...report, confirmedAtRevision: draftWrite.stage.revision + 1 } } };
+    const head = [...guides.values()][0]!;
+    const impact = head.record.confirmed.impact!;
+    delete head.record.confirmed.impact;
+    await expect(service.save(actor, confirmInput)).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_PREREQUISITE" });
+    head.record.confirmed.impact = impact;
+    const confirmed = await service.save(actor, confirmInput);
+    expect(confirmed.stage.content.reports?.["group-report"]?.confirmedAtRevision).toBe(4);
+    expect([...guides.values()][0]?.record.sourceKey).toBe(oldKey);
+  });
   it("retains report supplements across newer source stages without reviving the old report confirmation", async () => {
     const { service: native, repo, records } = fixture();
     const stages: Record<number, SharedStageValue> = {};
