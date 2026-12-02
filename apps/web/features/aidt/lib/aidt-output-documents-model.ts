@@ -17,6 +17,12 @@ export interface AidtOutputDocument {
   evidenceKeys?: string[];
   readOnlyKeys?: string[];
 }
+/** The checklist is usable even when loading a later evidence-dependent result fails. */
+export class AidtTestResultReadError extends Error {
+  constructor(readonly prepared: AidtOutputDocument[], cause: unknown) {
+    super("无法核对正式测试反馈与迭代记录。", { cause });
+  }
+}
 export interface AidtOutputDocumentInput {
   step: AidtGuideStage;
   stage: AidtSharedStage;

@@ -1,5 +1,5 @@
 import * as React from "react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ProjectAidt } from "@/features/aidt/components/project-aidt";
 import { confirmAidtVerificationQuestion } from "@/features/aidt/lib/aidt-verification-loop";
@@ -31,6 +31,15 @@ vi.mock("@/features/aidt/lib/live-aidt-stages", async original => ({...await ori
 const drafts=emptyAidtUiDrafts();
 function saved(stageId:number,revision:number,fields:Record<string,string>={},sourceStageRevisions:{stageId:number;revision:number}[]=[]){return SharedStage.parse({projectId:"p",stageId,revision,content:{schemaVersion:1,draft:{...drafts[stageId]!,fields}},sourceStageRevisions,updatedBy:"student",updatedAt:"2026-11-16T00:00:00Z"});}
 beforeEach(()=>{vi.clearAllMocks();mocks.search="history=1&tool=chat";mocks.list.mockResolvedValue({items:[]});});
+const initialUrl = window.location.href;
+afterEach(() => window.history.replaceState(null, "", initialUrl));
+function returnToChat() {
+  const back = screen.getByRole("link", { name: "返回对话" }) as HTMLAnchorElement;
+  window.history.replaceState(null, "", new URL(back.href).pathname + "?" + mocks.search);
+  fireEvent.click(back);
+  expect(new URL(window.location.href).searchParams.get("tool")).toBe("chat");
+  mocks.search = window.location.search.slice(1);
+}
 it("actual S6 parent and shared-stage controller send the frozen S5 revision instead of its newer head",async()=>{
  const snapshot={schemaVersion:1,question:"旧轮被测问题",beforeTestBelief:"旧看法",verificationBasis:"学生记录",verificationLimits:"待真实测试",prototypeRef:"旧原型",sourceStageRevision:2};
  const fifth=saved(5,3,{verificationQuestion:"head新版问题，不应替换旧轮"}),sixth=saved(6,7,{questionSnapshot:JSON.stringify(snapshot)},[{stageId:5,revision:2}]);mocks.read.mockImplementation(async(_p,id)=>({stage:id===5?fifth:id===6?sixth:null}));
@@ -51,7 +60,7 @@ it("UNSAVED S6: starting a new local test round must not select a different S5 a
  const fifth=saved(5,3,confirmedFifth.fields),sixth=saved(6,7,{questionSnapshot:JSON.stringify(oldSnapshot),understandingChangeStatus:"insufficient",unresolvedQuestions:"旧轮证据仍不足",returnStep:"undecided",returnReason:"先请同伴支持",reflectionConfirmed:"true"},[{stageId:5,revision:2}]);mocks.read.mockImplementation(async(_p,id)=>({stage:id===5?fifth:id===6?sixth:null}));
  mocks.search="history=1&tool=outcome"; const view=render(<ProjectAidt projectId="p" sub="aidt-6" canWrite/>);await waitFor(()=>expect(screen.getByRole("button",{name:"开始下一轮测试草稿"})).toBeEnabled());
  expect(mocks.chat.mock.calls.at(-1)![0].sharedContextRefs).toEqual([{stageNumber:5,revision:2},{stageNumber:6,revision:7}]);fireEvent.click(screen.getByRole("button",{name:"开始下一轮测试草稿"}));fireEvent.click(screen.getByRole("button",{name:"确认开始下一轮草稿"}));fireEvent.click(screen.getByRole("button",{name:"带入本轮验证问题"}));expect(screen.getByTestId("aidt-bound-question")).toHaveTextContent("新第五步问题V3");expect(screen.getByTestId("aidt-bound-question")).toHaveTextContent("第5步共享 V3");expect(mocks.save).not.toHaveBeenCalled();expect(JSON.parse(sixth.content.draft.fields.questionSnapshot!).sourceStageRevision).toBe(2);
- mocks.chat.mock.calls.at(-1)![0].hostPanel.onOpenChange(false); mocks.search=window.location.search.slice(1);view.rerender(<ProjectAidt projectId="p" sub="aidt-6" canWrite/>);
+ returnToChat(); view.rerender(<ProjectAidt projectId="p" sub="aidt-6" canWrite/>);
  expect(mocks.chat.mock.calls.at(-1)![0].sharedContextRefs).toEqual([{stageNumber:5,revision:2},{stageNumber:6,revision:7}]);
 });
 it("UNSAVED S3: reconfirming current cards locally must not mix their new version with the older saved reflection",async()=>{
@@ -59,7 +68,7 @@ it("UNSAVED S3: reconfirming current cards locally must not mix their new versio
  const second=saved(2,4,{["interviewConfirmed:"+cardId]:"true",["interviewRecord:"+cardId]:JSON.stringify({id:cardId,version:1,code:"P01",topic:"教学夹具主题",topicRevision:1,goal:"理解经过",original:"说说最近一次经历？",adopted:"请说说最近一次实际经过？",guideConfirmed:true,consent:{notes:true,audio:false,photos:false,observedAt:"2026-11-22T07:39:00Z"}})});second.content.draft.discoveryCards=[{id:cardId,participantCode:"P01",headline:"新版发现卡",headlineKind:"student-summary",context:"教学夹具情境",quote:"教学夹具原文",sourceRef:"教学夹具来源",photoRef:""}];
  const third=saved(3,6,{surpriseStatus:"found",priorBelief:"旧判断",surprisingFinding:"旧发现",surpriseCardIds:JSON.stringify([cardId]),surpriseSourceRevision:"2",surpriseConfirmed:"true"},[{stageId:2,revision:2}]);mocks.read.mockImplementation(async(_p,id)=>({stage:id===2?second:id===3?third:null}));
  mocks.search="history=1&tool=outcome"; const view=render(<ProjectAidt projectId="p" sub="aidt-3" canWrite/>);await waitFor(()=>expect(screen.getByTestId("aidt-surprise-confirm")).toBeEnabled());expect(mocks.chat.mock.calls.at(-1)![0].sharedContextRefs).toEqual([{stageNumber:2,revision:2},{stageNumber:3,revision:6}]);fireEvent.click(screen.getByTestId("aidt-surprise-confirm"));expect(screen.getByTestId("aidt-surprise-status")).toHaveTextContent("已由学生确认");expect(mocks.save).not.toHaveBeenCalled();expect(third.content.draft.fields.surpriseSourceRevision).toBe("2");
- mocks.chat.mock.calls.at(-1)![0].hostPanel.onOpenChange(false); mocks.search=window.location.search.slice(1);view.rerender(<ProjectAidt projectId="p" sub="aidt-3" canWrite/>);
+ returnToChat(); view.rerender(<ProjectAidt projectId="p" sub="aidt-3" canWrite/>);
  expect(mocks.chat.mock.calls.at(-1)![0].sharedContextRefs).toEqual([{stageNumber:2,revision:2},{stageNumber:3,revision:6}]);
 });
 

@@ -164,7 +164,9 @@ it("separates the field worksheet from the formal result and withholds a withdra
   expect(withdrawn[2]!.values.positive).toBe("");
   expect(withdrawn[3]!.values).toMatchObject({evidence:"还需进行观察。",now:"显示撤销按钮"});
   access.mockRejectedValue(new Error("来源读取失败"));
-  await expect(readAidtOutputDocuments(query)).rejects.toThrow("来源读取失败");
+  await expect(readAidtOutputDocuments(query)).rejects.toMatchObject({
+    prepared: [expect.objectContaining({id:"6-1"}), expect.objectContaining({id:"6-2:blank"})], cause:new Error("来源读取失败"),
+  });
 });
 it("reads the named report only after confirmation and keeps freeform Markdown intact", async () => {
   const current = stage(6,empty());

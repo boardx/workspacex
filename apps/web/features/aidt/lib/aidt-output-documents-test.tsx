@@ -7,7 +7,7 @@ import { isAidtTestGroupConfirmed } from "./aidt-test-groups";
 import { readAidtTestOutputPreparation } from "./aidt-output-documents-preparation";
 import { aidtTestResearchPath } from "./aidt-test-research";
 import { OutputNotes } from "./aidt-output-documents-media";
-import { outputDocument, type AidtOutputDocumentInput } from "./aidt-output-documents-model";
+import { AidtTestResultReadError, outputDocument, type AidtOutputDocument, type AidtOutputDocumentInput } from "./aidt-output-documents-model";
 import { readAidtTestEvidenceAccess } from "./aidt-output-documents-test-access";
 
 import { aidtFeedbackQuadrants, parseAidtFeedbackQuadrants } from "./aidt-output-documents-feedback";
@@ -18,7 +18,7 @@ export async function testDocuments({ stage, entityId, sessionToken, signal }: A
   if (!preparation) return [];
   const { group, checklist } = preparation;
   const guide = readAidtGuideMaterials(stage, 6, entityId);
-  const docs = [];
+  const docs: AidtOutputDocument[] = [];
   if (checklist) {
     const prototype = "原型 · 第 5 步 V" + checklist.stage5Revision;
     docs.push(outputDocument("6-1", "测试问题清单", {
@@ -30,7 +30,10 @@ export async function testDocuments({ stage, entityId, sessionToken, signal }: A
   if (!isAidtTestGroupConfirmed(group)) return docs;
   const virtual = aidtTestResearchPath(group) === "virtual";
   const real = !virtual && !group.evidenceOrigin;
-  const access = await readAidtTestEvidenceAccess(projectId, group, sessionToken, signal);
+  const access = await readAidtTestEvidenceAccess(projectId, group, sessionToken, signal).catch(error => {
+    if (signal?.aborted || !docs.length) throw error;
+    throw new AidtTestResultReadError(docs, error);
+  });
   const evidenceAccessible = real && (access.material || (group.method === "survey" && access.response));
   const feedback = evidenceAccessible ? guide.feedback || [group.said, access.material && group.did].filter(Boolean).join("\n") : "";
   const gap = guide.evidenceGap || group.evidenceGap;
