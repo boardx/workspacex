@@ -5,7 +5,8 @@ import { confirmAidtBrainstormCompletion } from "@repo/contracts/aidt-workshop/a
 import { createAidtTestGroup, updateAidtTestGroup } from "@repo/contracts/aidt-workshop/aidt-test-groups";
 import { aidtTestMaterialsKey } from "@repo/contracts/aidt-workshop/aidt-test-materials";
 import { addAidtProblem, updateAidtProblemEntity } from "@/features/aidt/lib/aidt-problem-entities";
-import { confirmAidtGuideArtifact } from "@/features/aidt/lib/aidt-guide-artifact";
+import { hasAidtPreparationOutput } from "@/features/aidt/lib/aidt-output-documents-preparation";
+import { confirmAidtGuideArtifact, hasAidtGuideArtifact } from "@/features/aidt/lib/aidt-guide-artifact";
 import { readAidtOutputDocuments } from "@/features/aidt/lib/aidt-output-documents";
 import { aidtInterviewMaterialKey, writeAidtInterview, writeAidtInterviewFinding, writeAidtInterviewTranscript } from "@/features/aidt/lib/aidt-interviews";
 import { saveAidtDefinitionHmw, saveAidtDefinitionPersona } from "@/features/aidt/lib/aidt-definition";
@@ -49,6 +50,20 @@ it("reads one confirmed problem direction from a directory with multiple entitie
   expect(await readAidtOutputDocuments({stage:confirmed,step:1,entityId:other})).toEqual([]);
 });
 
+it("publishes only the confirmed preparation sheet before any interview consent or evidence", async () => {
+  const draft = writeAidtInterview(empty(), {...record, consent:null});
+  const current = stage(2,draft);
+  const query = { step:2 as const, stage:current, entityId:id };
+  expect(hasAidtPreparationOutput(current,2,id)).toBe(true);
+  expect(await hasAidtGuideArtifact(current,2,id)).toBe(false);
+  expect((await readAidtOutputDocuments(query)).map(doc=>doc.id)).toEqual(["2-1"]);
+  const reopened = stage(2,writeAidtInterview(draft,{...record,guideConfirmed:false,consent:null}));
+  expect(hasAidtPreparationOutput(reopened,2,id)).toBe(false);
+  expect(await readAidtOutputDocuments({...query,stage:reopened})).toEqual([]);
+  const archived = stage(2,{...draft,fields:{...draft.fields,["interviewArchived:" + id]:"true"}});
+  expect(await readAidtOutputDocuments({...query,stage:archived})).toEqual([]);
+});
+
 it("renders both saved interview sheets and distinguishes an observed finding from a quotation", async () => {
   const interview = await discovery(false);
   const [guide, finding] = await readAidtOutputDocuments({step:2,stage:interview,entityId:id});
@@ -60,7 +75,7 @@ it("renders both saved interview sheets and distinguishes an observed finding fr
   const sheets = await readAidtOutputDocuments({step:2, stage:observed, entityId:id});
   expect(sheets[1]).toMatchObject({title:"观察发现卡",labels:{quote:"观察记录摘录"},values:{quote:"两人停下来观察队伍。",behavior:"先看排队情况"}});
   const revoked = writeAidtInterview(interview.content.draft, {...record,consent:{...record.consent,notes:false}});
-  expect(await readAidtOutputDocuments({step:2,stage:stage(2,revoked),entityId:id})).toEqual([]);
+  expect((await readAidtOutputDocuments({step:2,stage:stage(2,revoked),entityId:id})).map(doc=>doc.id)).toEqual(["2-1"]);
 });
 
 it("excludes a persona when its cited interview loses current consent", async () => {
@@ -116,7 +131,7 @@ it("loads only exact confirmed Design boards and retains their native multi-fram
   } finally { head.mockRestore(); }
 });
 
-it("returns the three sheets of the saved test while excluding a withdrawn response from both evidence fields", async () => {
+it("separates the field worksheet from the formal result and withholds a withdrawn response", async () => {
   const source = {schemaVersion:1 as const,question:"能否完成选择？",beforeTestBelief:"不确定",verificationBasis:"小组假设",verificationLimits:"理解",prototypeRef:"原型",prototypeDesignId:"design",prototypeVersionId:"v1",sourceStageRevision:2};
   const group = {...createAidtTestGroup(source,id)!,task:"选择时段",reflection:"要在实地复核",method:"survey" as const,
     source:{kind:"survey" as const,id:"survey"},surveyResponseId:"reply",sourceLocation:"答卷1",said:"回答",confirmedFromMessageId:"message",evidenceGap:"还需进行观察。"};
@@ -125,15 +140,29 @@ it("returns the three sheets of the saved test while excluding a withdrawn respo
   const current = stage(6,draft);
   current.content.guideMaterials = { [aidtGuideScopeKey(6,id)]:{feedback:"有效的地方：日期清晰\n疑问：能否撤销",improvement:"显示撤销按钮"} };
   const query = {step:6 as const,stage:current,entityId:id,sessionToken:"token"};
+  access.mockClear();
+  const pending = stage(6,updateAidtTestGroup(draft,{...group, confirmedFromMessageId:undefined}));
+  const prepared = await readAidtOutputDocuments({...query,stage:pending});
+  expect(prepared.map(doc=>doc.id)).toEqual(["6-1","6-2:blank"]);
+  expect(prepared[1]).toMatchObject({code:"6-2",values:{positive:"",negative:"",question:"",idea:""}});
+  expect(hasAidtPreparationOutput(pending,6,id)).toBe(true);
+  expect(await hasAidtGuideArtifact(pending,6,id)).toBe(false);
+  expect(access).not.toHaveBeenCalled();
+  const changed = stage(6,{...pending.content.draft, fields:{...pending.content.draft.fields,
+    [aidtTestMaterialsKey(id)]: JSON.stringify({...JSON.parse(pending.content.draft.fields[aidtTestMaterialsKey(id)]!), versionId:"v2"}),
+  }});
+  expect(hasAidtPreparationOutput(changed,6,id)).toBe(false);
+  expect(await readAidtOutputDocuments({...query,stage:changed})).toEqual([]);
   access.mockResolvedValue({source:true,response:true,material:false});
   const docs = await readAidtOutputDocuments(query);
-  expect(docs.map(doc=>doc.id)).toEqual(["6-1","6-2","6-3"]);
+  expect(docs.map(doc=>doc.id)).toEqual(["6-1","6-2:blank","6-2","6-3"]);
   expect(docs[0]!.values.prototype).toBe("v1");
-  expect(docs[1]!.values).toEqual({positive:"日期清晰",negative:"",question:"能否撤销",idea:""});
+  expect(docs[1]!.values).toEqual(prepared[1]!.values);
+  expect(docs[2]!.values).toEqual({positive:"日期清晰",negative:"",question:"能否撤销",idea:""});
   access.mockResolvedValue({source:true,response:false,material:false});
   const withdrawn = await readAidtOutputDocuments(query);
-  expect(withdrawn[1]!.values.positive).toBe("");
-  expect(withdrawn[2]!.values).toMatchObject({evidence:"还需进行观察。",now:"显示撤销按钮"});
+  expect(withdrawn[2]!.values.positive).toBe("");
+  expect(withdrawn[3]!.values).toMatchObject({evidence:"还需进行观察。",now:"显示撤销按钮"});
   access.mockRejectedValue(new Error("来源读取失败"));
   await expect(readAidtOutputDocuments(query)).rejects.toThrow("来源读取失败");
 });

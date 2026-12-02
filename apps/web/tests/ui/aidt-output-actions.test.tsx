@@ -3,11 +3,12 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { defaultAidtSheetTemplate } from "@repo/contracts/aidt-sheet-templates";
 import { AidtOutputActions } from "@/features/aidt/components/aidt-output-actions";
 import { readAidtOutputEdits, saveAidtOutputEdits } from "@/features/aidt/lib/aidt-output-edits";
+import { ApiError } from "@/lib/api-client";
 import { previewAidtPdf } from "@/features/aidt/lib/aidt-print-preview";
 
 vi.mock("@/features/aidt/lib/aidt-output-edits", () => ({ readAidtOutputEdits: vi.fn(), saveAidtOutputEdits: vi.fn() }));
 vi.mock("@/features/aidt/lib/aidt-print-preview", () => ({ previewAidtPdf: vi.fn() }));
-vi.mock("@/features/aidt/lib/aidt-sheet-template", () => ({ useAidtSheetTemplate: () => defaultAidtSheetTemplate("1-1") }));
+vi.mock("@/features/aidt/lib/aidt-sheet-template", () => ({ useAidtSheetTemplate: () => ({ status: "ready", template: defaultAidtSheetTemplate("1-1") }) }));
 vi.mock("@/lib/i18n/provider", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 
 const props = {
@@ -55,4 +56,18 @@ it("keeps unsaved input and merges another member's edits after a revision confl
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(writer).toHaveBeenLastCalledWith(props.target, { expectedRevision: 1, fields: { people: "教师", scene: "阅览室" } }, props.token, expect.anything());
   expect(screen.getByRole("article")).toHaveTextContent("阅览室");
+});
+
+it("closes an active editor when the server rejects access at save time", async () => {
+  writer.mockRejectedValue(new ApiError(403, null, null));
+  render(<AidtOutputActions {...props} canEdit />);
+  await screen.findByRole("article");
+  fireEvent.click(screen.getByRole("button", { name: "编辑" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(within(dialog).getByLabelText("具体场景"), { target: { value: "版本修订" } });
+  reader.mockRejectedValue(new ApiError(404, null, null));
+  fireEvent.click(within(dialog).getByRole("button", { name: "保存编辑" }));
+  await screen.findByText(/当前已无法访问/);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.queryByRole("article")).toBeNull();
 });

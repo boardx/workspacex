@@ -8,7 +8,7 @@ import { readAidtOutputDocuments, type AidtOutputDocument } from "../lib/aidt-ou
 import type { AidtSharedStage } from "../lib/live-aidt-stages";
 import { AidtOutputActions } from "./aidt-output-actions";
 
-/** ProjectAidt has checked the confirmation on this server revision. */
+/** Each document comes from its own confirmed data on this exact server revision. */
 export function AidtCardArtifact({ step, stage, entityId, interviewStage, canEdit = false }: {
   step: AidtGuideStage; stage: AidtSharedStage; entityId: string; interviewStage?: AidtSharedStage; canEdit?: boolean;
 }) {

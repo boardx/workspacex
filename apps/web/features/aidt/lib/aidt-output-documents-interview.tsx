@@ -3,14 +3,16 @@ import { readAidtSituationDiagram } from "@repo/contracts/aidt-workshop/aidt-sit
 import { AidtSituationDiagram } from "../components/aidt-situation-diagram";
 import { interviewQuestionColumns } from "../components/aidt-interview-guide-export";
 import { AidtResearchMaterialPreview } from "../components/aidt-research-material";
-import { getAidtInterviewFinding, isAidtObservation, readAidtInterviewMaterials, readAidtInterviewPhoto, readAidtInterviews, readAidtInterviewTranscript } from "./aidt-interviews";
+import { getAidtInterviewFinding, isAidtObservation, readAidtInterviewMaterials, readAidtInterviewPhoto, readAidtInterviewTranscript } from "./aidt-interviews";
+import { hasAidtGuideArtifact } from "./aidt-guide-artifact";
+import { readPreparedAidtInterview } from "./aidt-output-documents-preparation";
 import { OutputImage, OutputNotes } from "./aidt-output-documents-media";
 import { outputDocument, type AidtOutputDocumentInput } from "./aidt-output-documents-model";
 
-export function interviewDocuments({ stage, entityId }: AidtOutputDocumentInput) {
+export async function interviewDocuments({ stage, entityId }: AidtOutputDocumentInput) {
   const { projectId, content: { draft } } = stage;
-  const interview = readAidtInterviews(draft.fields).find(item => item.id === entityId);
-  if (!interview?.consent?.notes) return [];
+  const interview = readPreparedAidtInterview(stage, entityId);
+  if (!interview) return [];
   const observation = isAidtObservation(interview);
   const subject = observation ? "观察" : "访谈";
   const synthetic = Object.hasOwn(draft.fields, AIDT_INTERVIEW_SYNTHETIC_ASR_PREFIX + entityId);
@@ -20,11 +22,12 @@ export function interviewDocuments({ stage, entityId }: AidtOutputDocumentInput)
   }, { footnote: [interview.code, interview.displayName, interview.topic].filter(Boolean).join(" · "),
     ...(observation ? { labels: { primary: "观察计划", secondary: "补充关注点" } } : {}) });
 
+  if (!interview.consent?.notes || !await hasAidtGuideArtifact(stage, 2, entityId)) return [guide];
   const finding = getAidtInterviewFinding(draft, interview);
   const transcript = readAidtInterviewTranscript(draft.fields, entityId);
   const original = readAidtInterviewMaterials(draft.fields, entityId, projectId).find(item => item.key === transcript?.sourceKey);
   if (!original || !transcript?.checked || !transcript.locator.trim() || !transcript.text.trim()
-    || original.reference.mime.startsWith("image/") || (original.reference.mime.startsWith("audio/") && !interview.consent.audio)) return [];
+    || original.reference.mime.startsWith("image/") || (original.reference.mime.startsWith("audio/") && !interview.consent.audio)) return [guide];
   const quote = !observation && transcript.text.includes(finding.quote.trim()) ? finding.quote.trim() : "";
   const headline = finding.headlineKind === "student-summary" ? finding.headline.trim() : "";
   const photo = readAidtInterviewPhoto(draft, interview, projectId);

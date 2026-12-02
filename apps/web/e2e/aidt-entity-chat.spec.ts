@@ -283,7 +283,7 @@ test.describe("recording evidence in the interview Chat", () => {
 
     await openInterview(page, path + "?step=2&entity=" + sibling + "&tool=outcome");
     await expect(page.getByTestId("aidt-approved-outline")).toContainText("上次怎么选的");
-    await expect(page.getByTestId("aidt-interview-artifacts")).toHaveCount(0);
+    await expect(page.getByTestId("aidt-interview-question-list")).toContainText("上次怎么选的");
     await expect(page.getByTestId("aidt-interview-finding")).toHaveCount(0);
     await expect(photo).toHaveCount(0);
 
@@ -303,7 +303,7 @@ test.describe("recording evidence in the interview Chat", () => {
     await historyTab.close();
     await page.goto(url);
     await expect(page.getByTestId("aidt-approved-outline")).toContainText("影响决定的是什么");
-    await expect(page.getByTestId("aidt-interview-artifacts")).toHaveCount(0);
+    await expect(page.getByTestId("aidt-interview-question-list")).toBeVisible();
     await expect(output).toHaveCount(0);
     await expect(photo).toHaveCount(0);
   });

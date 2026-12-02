@@ -26,6 +26,7 @@
 .field textarea { display: block; min-height: 4.6em; resize: vertical; }
 .field textarea:focus { outline: 2px solid #506c76; outline-offset: 1px; }
 .footer { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: clamp(12px, 2cqw, 22px); color: #52606d; font-size: clamp(10px, 1.45cqw, 13px); }
+.footer input { max-width: 16em; padding: 3px 6px; border: 1px dashed #6d988a; border-radius: 3px; font: inherit; }
 .field figure { max-width: 100%; margin: 0; }
 .field img, .field svg { max-width: 100%; }
 .field img { max-height: 320px; object-fit: contain; }

@@ -8,13 +8,13 @@ import { readAidtDefinition, readAidtDefinitionEvidenceRevision, AIDT_PRIMARY_SU
 import { aidtDefinitionEntityConfirmed, aidtDefinitionEntityKind } from "@repo/contracts/aidt-workshop/aidt-definition-chat";
 import { isAidtIdeaChatConfirmed } from "@repo/contracts/aidt-workshop/aidt-idea-chat";
 import { readAidtIdeaHmwSource } from "@repo/contracts/aidt-workshop/aidt-idea-handoff";
-import { isAidtInterviewArchived, isAidtInterviewConfirmed, readAidtInterviewMaterials, readAidtInterviewPhoto, readAidtInterviewTranscript, readAidtInterviews } from "@repo/contracts/aidt-workshop/aidt-interviews";
+import { aidtInterviewFindingReady, isAidtInterviewArchived, isAidtInterviewConfirmed, readAidtInterviewMaterials, readAidtInterviewPhoto, readAidtInterviewTranscript, readAidtInterviews } from "@repo/contracts/aidt-workshop/aidt-interviews";
 import { listAidtProblems } from "@repo/contracts/aidt-workshop/aidt-problem-entities";
-import { listAidtConfirmedPrototypeEntities } from "@repo/contracts/aidt-workshop/aidt-prototype-handoff";
+import { listAidtConfirmedPrototypeEntities, readAidtPrototypeEntityDraft } from "@repo/contracts/aidt-workshop/aidt-prototype-handoff";
 import { readAidtPrototypeReference } from "@repo/contracts/aidt-workshop/aidt-prototype-reference";
 import { parseAidtResearchMaterial, researchMaterialKey } from "@repo/contracts/aidt-workshop/aidt-research-material-reference";
 import { parseAidtSurpriseReflection, readAidtSurpriseSourceRevision } from "@repo/contracts/aidt-workshop/aidt-surprise-reflection";
-import { readAidtTestMaterials } from "@repo/contracts/aidt-workshop/aidt-test-materials";
+import { readPreparedAidtInterview, readAidtTestOutputPreparation } from "@repo/contracts/aidt-workshop/output-preparation";
 import { isAidtTestGroupConfirmed, readAidtTestGroups } from "@repo/contracts/aidt-workshop/aidt-test-groups";
 import { aidtProblemEntityHasConfirmation } from "@repo/contracts/aidt-workshop/completion";
 import { readAidtGuideMaterials, type AidtGuideStage } from "@repo/contracts/aidt-workshop/guide";
@@ -51,6 +51,27 @@ async function interviewOutputEvidence(tx: StageTransaction, stage: SharedStageV
   const material = readAidtInterviewMaterials(fields, id, stage.projectId).find(row => row.key === transcript?.sourceKey);
   if (!transcript?.checked || !material || !await tx.evidence?.readableFile(material.reference)) return null;
   return fingerprint({ synthetic, transcript, material, consent: readAidtInterviews(fields).find(row => row.id === id)?.consent });
+}
+
+/** Authorize the specific images printed on a finding, including legacy rows without guide evidence. */
+async function requireInterviewImages(tx: StageTransaction, source: SharedStageValue, head: SharedStageValue, id: string) {
+  const draft = source.content.draft, latest = head.content.draft;
+  const selected = draft.fields[researchMaterialKey("photo", id)];
+  const attachment = draft.discoveryCards?.find(card => card.id === id)?.photoAttachment;
+  if (!selected && !attachment) return;
+  const interview = readAidtInterviews(draft.fields).find(row => row.id === id);
+  const active = readAidtInterviews(latest.fields).find(row => row.id === id);
+  if (!interview?.consent?.photos || !active?.consent?.photos || interview.consent.observedAt !== active.consent.observedAt
+    || isAidtInterviewArchived(latest.fields, id)) return unavailable();
+  if (selected) {
+    const photo = readAidtInterviewPhoto(draft,interview,source.projectId)?.reference;
+    const currentPhoto = readAidtInterviewPhoto(latest,active,head.projectId)?.reference;
+    if (!photo || !currentPhoto || fingerprint(photo) !== fingerprint(currentPhoto) || !await tx.evidence?.readableFile(photo)) unavailable();
+  }
+  if (attachment) {
+    const currentAttachment = latest.discoveryCards?.find(row => row.id === id)?.photoAttachment;
+    if (!currentAttachment || fingerprint(attachment) !== fingerprint(currentAttachment) || !await tx.hasImageAttachment(attachment)) unavailable();
+  }
 }
 
 // A frozen quote may have been withdrawn since its pinned version. Inspect the current authorization,
@@ -91,10 +112,7 @@ function sourceReader(tx: StageTransaction, disclose: Disclose, projectId: strin
           const proof = await interviewOutputEvidence(tx,source,past.id);
           if (!proof || (head.revision !== revision && proof !== await interviewOutputEvidence(tx,head,past.id))) unavailable();
         }
-        const photo = readAidtInterviewPhoto(source.content.draft,past,projectId)?.reference;
-        if (photo && !await tx.evidence?.readableFile(photo)) unavailable();
-        const attachment = source.content.draft.discoveryCards?.find(card => card.id === past.id)?.photoAttachment;
-        if (attachment && !await tx.hasImageAttachment(attachment)) unavailable();
+        await requireInterviewImages(tx,source,head,past.id);
       }
     }
     if (id === 6) {
@@ -123,6 +141,26 @@ async function outputKey(tx: StageTransaction, disclose: Disclose, target: AidtO
     for (const ref of report.sourceStageRevisions) await sources.check(ref.stageId, ref.revision);
     return fingerprint(report);
   }
+  if (code === "2-1" && stage.stageId === 2) {
+    const plan = readPreparedAidtInterview(stage,id) ?? unavailable();
+    if (plan.topicRevision) await sources.check(1,plan.topicRevision);
+    return fingerprint({ adopted:plan.adopted, kind:plan.kind ?? "interview", topic:plan.topic, topicRevision:plan.topicRevision,
+      problemEntityId:plan.problemEntityId, code:plan.code, displayName:plan.displayName });
+  }
+  if ((code === "6-1" || code === "6-2:blank") && stage.stageId === 6) {
+    const plan = readAidtTestOutputPreparation(stage,id);
+    if (!plan?.checklist) return unavailable();
+    const { group, checklist } = plan;
+    const pinned = await sources.read(5,group.stage5Revision);
+    const draft = pinned.content.draft;
+    const prototype = group.prototypeEntity ? readAidtPrototypeEntityDraft(draft,group.prototypeEntity) : draft;
+    const reference = prototype && readAidtPrototypeReference(prototype);
+    if (!reference || reference.designId !== group.designId || reference.versionId !== group.versionId
+      || !tx.linkedPrototypeDesign || !disclose(await tx.linkedPrototypeDesign(group.designId))
+      || !tx.prototypeVersion || !disclose(await tx.prototypeVersion(group.designId,group.versionId))) return unavailable();
+    await sources.check(5,group.stage5Revision);
+    return fingerprint({ checklist, prototypeEntity:group.prototypeEntity });
+  }
   if (!code.startsWith(stage.stageId + "-")) return unavailable();
   for (const ref of stage.sourceStageRevisions) {
     if (stage.stageId !== 3 || ref.stageId !== 2) await sources.check(ref.stageId, ref.revision);
@@ -139,9 +177,8 @@ async function outputKey(tx: StageTransaction, disclose: Disclose, target: AidtO
     case 2: {
       const interview = readAidtInterviews(fields).find(item => item.id === id);
       if (!interview?.consent?.notes || !isAidtInterviewConfirmed(fields,id) || isAidtInterviewArchived(fields,id)) return unavailable();
-      if (code === "2-1") {
-        if (!interview.guideConfirmed) unavailable();
-      } else if (code !== "2-2") unavailable();
+      if (code !== "2-2" || !aidtInterviewFindingReady(draft,interview,stage.projectId)) unavailable();
+      await requireInterviewImages(tx,stage,head,id);
       extra = await interviewOutputEvidence(tx,stage,id) ?? unavailable();
       if (head.revision !== stage.revision && extra !== await interviewOutputEvidence(tx,head,id)) unavailable();
       break;
@@ -185,11 +222,7 @@ async function outputKey(tx: StageTransaction, disclose: Disclose, target: AidtO
     }
     case 6: {
       const group = readAidtTestGroups(fields).find(row => row.id === id && !row.archived);
-      if (!/^6-[123]$/.test(code) || !group || !isAidtTestGroupConfirmed(group)) return unavailable();
-      if (code === "6-1") {
-        const materials = readAidtTestMaterials(draft, group), goal = scoped.guide.testGoal;
-        if (!materials || (goal && materials.goal !== goal)) unavailable();
-      }
+      if ((code !== "6-2" && code !== "6-3") || !group || !isAidtTestGroupConfirmed(group)) return unavailable();
       const live = await liveGuideEvidence(tx, stage, id);
       if ((group.material || group.surveyResponseId) && !group.evidenceOrigin && group.researchPath !== "virtual"
         && (!live || (head.revision !== stage.revision && live !== await liveGuideEvidence(tx,head,id)))) unavailable();

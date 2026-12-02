@@ -295,7 +295,7 @@ export function TemplateAdmin({
   const [tagFilter, setTagFilter] = React.useState("");
   const [actionError, setActionError] = React.useState<string | null>(null);
   // Scope pending/conflicting keys by organization so a switch cannot hide another org's actions.
-  const [adoptionKeys, setAdoptionKeys] = React.useState<ReadonlySet<string>>(new Set());
+  const [adoptions, setAdoptions] = React.useState<ReadonlyMap<string, "正在采用…" | "组织已采用">>(new Map());
   const [notice, setNotice] = React.useState<string | null>(null);
 
   const load = React.useCallback(async () => {
@@ -349,7 +349,7 @@ export function TemplateAdmin({
     [visibleState],
   );
   const observer = previewRole === "observer";
-  const readOnly = observer || identity?.orgRole !== "admin";
+  const readOnly = observer || identity?.org.id !== orgId || identity?.orgRole !== "admin";
 
   // #1：搜索按名字/key，纯前端在当前状态筛选结果内再过滤一层——不额外发请求，
   // 服务端的 `filter` 仍是唯一的状态筛选真相源，这里只加一层文本匹配。
@@ -405,8 +405,8 @@ export function TemplateAdmin({
 
   async function adopt(row: CanvasTemplate) {
     const scopedKey = `${orgId}:${row.key}`;
-    if (readOnly || !row.platform || adoptionKeys.has(scopedKey)) return;
-    setAdoptionKeys(keys => new Set(keys).add(scopedKey));
+    if (readOnly || !row.platform || adoptions.has(scopedKey)) return;
+    setAdoptions(previous => new Map(previous).set(scopedKey, "正在采用…"));
     setActionError(null);
     setNotice(null);
     try {
@@ -416,8 +416,8 @@ export function TemplateAdmin({
       if (error instanceof ApiError && error.reasonCode === "TEMPLATE_KEY_CONFLICT") {
         if (currentSourceKey.current === sourceKey) setNotice("组织已采用此模板，可在全部或已归档版本中查看。");
       } else {
-        setAdoptionKeys(keys => {
-          const remaining = new Set(keys);
+        setAdoptions(previous => {
+          const remaining = new Map(previous);
           remaining.delete(scopedKey);
           return remaining;
         });
@@ -425,6 +425,7 @@ export function TemplateAdmin({
         return;
       }
     }
+    setAdoptions(previous => new Map(previous).set(scopedKey, "组织已采用"));
     await load();
   }
 
@@ -908,9 +909,9 @@ export function TemplateAdmin({
                   actions={
                     <div className="flex flex-wrap items-center gap-1.5" data-card-stop>
                         {t.platform && !readOnly && t.status === "published" && (
-                          <Button size="xs" variant="primary" disabled={adoptionKeys.has(`${orgId}:${t.key}`)}
+                          <Button size="xs" variant="primary" disabled={adoptions.has(`${orgId}:${t.key}`)}
                             onClick={() => void adopt(t)} data-testid={`tpladmin-adopt-${t.key}`}>
-                            采用到组织
+                            {adoptions.get(`${orgId}:${t.key}`) ?? "采用到组织"}
                           </Button>
                         )}
                         {!t.platform && !observer && t.status === "published" && (

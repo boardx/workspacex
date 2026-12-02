@@ -1,10 +1,10 @@
-import { readAidtTestMaterials } from "@repo/contracts/aidt-workshop/aidt-test-materials";
 import { readAidtGuideMaterials } from "@repo/contracts/aidt-workshop/guide";
 import { projectResourceHref } from "@/components/project/project-resource-section";
 import { AidtResearchMaterialPreview } from "../components/aidt-research-material";
 import { AidtSavedSyntheticAsrView } from "../components/aidt-test-synthetic-asr";
 import { readAidtTestGroupRound } from "./aidt-test-group-round";
-import { readAidtTestGroups } from "./aidt-test-groups";
+import { isAidtTestGroupConfirmed } from "./aidt-test-groups";
+import { readAidtTestOutputPreparation } from "./aidt-output-documents-preparation";
 import { aidtTestResearchPath } from "./aidt-test-research";
 import { OutputNotes } from "./aidt-output-documents-media";
 import { outputDocument, type AidtOutputDocumentInput } from "./aidt-output-documents-model";
@@ -14,14 +14,20 @@ import { aidtFeedbackQuadrants, parseAidtFeedbackQuadrants } from "./aidt-output
 
 export async function testDocuments({ stage, entityId, sessionToken, signal }: AidtOutputDocumentInput) {
   const { projectId, content: { draft } } = stage;
-  const group = readAidtTestGroups(draft.fields).find(item => item.id === entityId && !item.archived);
-  if (!group) return [];
+  const preparation = readAidtTestOutputPreparation(stage, entityId);
+  if (!preparation) return [];
+  const { group, checklist } = preparation;
   const guide = readAidtGuideMaterials(stage, 6, entityId);
-  const checklist = readAidtTestMaterials(draft, group);
   const docs = [];
-  if (checklist && (!guide.testGoal || checklist.goal === guide.testGoal)) docs.push(outputDocument("6-1", "测试问题清单", {
-    goal: checklist.goal, prototype: checklist.versionId, tasks: checklist.task, questions: checklist.questions, observation: checklist.observation,
-  }, { footnote: "原型 · 第 5 步 V" + checklist.stage5Revision, readOnlyKeys: ["prototype"] }));
+  if (checklist) {
+    const prototype = "原型 · 第 5 步 V" + checklist.stage5Revision;
+    docs.push(outputDocument("6-1", "测试问题清单", {
+      goal: checklist.goal, prototype: checklist.versionId, tasks: checklist.task, questions: checklist.questions, observation: checklist.observation,
+    }, { footnote: prototype, readOnlyKeys: ["prototype"] }));
+    docs.push(outputDocument("6-2", "四格反馈表 · 现场填写稿", { positive: "", negative: "", question: "", idea: "" },
+      { id: "6-2:blank", footnote: "现场填写稿 · " + prototype }));
+  }
+  if (!isAidtTestGroupConfirmed(group)) return docs;
   const virtual = aidtTestResearchPath(group) === "virtual";
   const real = !virtual && !group.evidenceOrigin;
   const access = await readAidtTestEvidenceAccess(projectId, group, sessionToken, signal);

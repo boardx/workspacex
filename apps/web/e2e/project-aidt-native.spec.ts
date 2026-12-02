@@ -951,7 +951,14 @@ test("AIDT guided fields preserve their review, form a direction card and unlock
   await page.reload();
   await expect(card).toContainText(editedReason);
   await output.getByRole("button", { name: "放大" }).click();
+  const headingHeight = () => editor.getByRole("heading", { name: "问题方向卡" }).last().evaluate(node => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    return range.getBoundingClientRect().height;
+  });
+  const initialHeight = await headingHeight();
   await editor.getByRole("combobox", { name: "缩放" }).selectOption("150");
+  await expect.poll(headingHeight).toBeGreaterThan(initialHeight * 1.4);
   await expect(editor.locator("article")).toContainText(editedReason);
   await page.keyboard.press("Escape");
   const values = await card.locator("dd").allTextContents();

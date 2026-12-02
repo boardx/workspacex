@@ -23,15 +23,22 @@ it("uses the adopted published version and refreshes layout changes when the use
   const api = vi.mocked(listCanvasTemplates);
   api.mockResolvedValueOnce({ templates: [fixture, { ...own, version: 3, status: "draft" }, own] });
   const hook = renderHook(() => useAidtSheetTemplate("1-1"));
-  await waitFor(() => expect(hook.result.current).toEqual(own));
+  expect(hook.result.current).toEqual({ status: "loading" });
+  await waitFor(() => expect(hook.result.current).toEqual({ status: "ready", template: own }));
   expect(api).toHaveBeenCalledWith({ orgId: session.currentOrgId, filter: "published", forBinding: true });
   const changed = { ...own, version: 3, sections: [...own.sections].reverse() };
   api.mockResolvedValueOnce({ templates: [fixture, changed] });
   act(() => { window.dispatchEvent(new Event("focus")); });
-  await waitFor(() => expect(hook.result.current.sections[0]?.key).toBe("source_uncertainty"));
+  expect(hook.result.current).toEqual({ status: "ready", template: own, refreshing: true });
+  await waitFor(() => expect(hook.result.current).toEqual({ status: "ready", template: changed }));
   api.mockRejectedValueOnce(new Error("access changed"));
   act(() => { window.dispatchEvent(new Event("focus")); });
-  await waitFor(() => expect(hook.result.current).toEqual(defaultAidtSheetTemplate("1-1")));
+  await waitFor(() => expect(hook.result.current.status).toBe("error"));
+  expect(hook.result.current).toMatchObject({ template: changed });
+  api.mockResolvedValueOnce({ templates: [] });
+  act(() => { const failed = hook.result.current; if (failed.status === "error") failed.retry(); });
+  expect(hook.result.current).toEqual({ status: "ready", template: changed, refreshing: true });
+  await waitFor(() => expect(hook.result.current).toEqual({ status: "ready", template: defaultAidtSheetTemplate("1-1") }));
 });
 
 it("never shows a prior org's resolved layout after switching to an offline session", async () => {
@@ -42,5 +49,20 @@ it("never shows a prior org's resolved layout after switching to an offline sess
   session.currentOrgId = "org-b";
   hook.rerender();
   await act(async () => { resolve({ templates: [{ ...fixture, title: "其他组织的资源" }] }); });
-  expect(hook.result.current).toEqual(defaultAidtSheetTemplate("1-1"));
+  expect(hook.result.current.status).toBe("error");
+  expect(hook.result.current).not.toHaveProperty("template");
+});
+
+it("clears a resolved organization layout immediately on a session switch", async () => {
+  const api = vi.mocked(listCanvasTemplates);
+  api.mockResolvedValueOnce({ templates: [fixture] });
+  const hook = renderHook(() => useAidtSheetTemplate("1-1"));
+  await waitFor(() => expect(hook.result.current.status).toBe("ready"));
+  let reject!: (reason: Error) => void;
+  api.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+  session.currentOrgId = "org-b";
+  hook.rerender();
+  expect(hook.result.current).toEqual({ status: "loading" });
+  await act(async () => { reject(new Error("unavailable")); });
+  expect(hook.result.current).toEqual({ status: "error", retry: expect.any(Function) });
 });
