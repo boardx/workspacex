@@ -1,4 +1,6 @@
 import * as React from "react";
+import { webcrypto } from "node:crypto";
+import { aidtRoundConfirmation, aidtRoundDigest, aidtRoundPayload } from "@/features/aidt/lib/aidt-round-completion";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ProjectAidt } from "@/features/aidt/components/project-aidt";
@@ -107,6 +109,53 @@ describe("native AIDT project workspace", () => {
       expect(await screen.findByRole("heading", { name: "暂无问题" })).toBeVisible();
       expect(screen.queryByTestId("aidt-new-entity-card")).toBeNull();
     } finally { read.mockRestore(); save.mockRestore(); vi.unstubAllEnvs(); }
+  });
+  it.each([22, 19])("creates an interview for problem V%i when the existing directory references V15", async topicRevision => {
+    vi.stubEnv("NEXT_PUBLIC_ENABLE_AIDT", "true");
+    vi.stubGlobal("crypto", webcrypto);
+    const stages = await import("@/features/aidt/lib/live-aidt-stages");
+    const problemId = "0775e7c4-a367-49ec-a882-1c6e25ae7461";
+    const oldId = "5f9bee46-bfe2-40a0-b149-f732143f8fff";
+    const metadata = { projectId: "p1", updatedBy: "student-test", updatedAt: "2026-11-21T00:00:00.000Z" };
+    async function problem(revision: number): Promise<AidtSharedStage> {
+      const fields = { rewrittenTheme: `第 ${revision} 版研究问题` };
+      const draft = { fields, ideas: [], selectedIdeaId: "" };
+      const digest = await aidtRoundDigest(aidtRoundPayload("p1", 1, draft, []));
+      return { ...metadata, stageId: 1, revision, sourceStageRevisions: [], content: { schemaVersion: 1, draft: { ...draft, fields: {
+        ["problemEntity:" + problemId]: JSON.stringify({ id: problemId, archived: false }),
+        ["problemDraft:" + problemId]: JSON.stringify({ ...fields, roundCompletion: aidtRoundConfirmation("p1", 1, digest) }),
+      } } } };
+    }
+    const head = await problem(22);
+    const historical = await problem(19);
+    const oldRecord = JSON.stringify({ version: 1, id: oldId, code: "U01", displayName: "小林", topicRevision: 15, topic: "旧版问题",
+      goal: "", original: "", adopted: "", guideConfirmed: false, consent: null });
+    const directory: AidtSharedStage = { ...metadata, stageId: 2, revision: 6, sourceStageRevisions: [{ stageId: 1, revision: 15 }],
+      content: { schemaVersion: 1, draft: { fields: { ["interviewRecord:" + oldId]: oldRecord }, ideas: [], selectedIdeaId: "" } } };
+    const read = vi.spyOn(stages, "readAidtStage").mockImplementation(async (_, id) => ({ stage: id === 1 ? head : id === 2 ? directory : null }));
+    const history = vi.spyOn(stages, "listAidtStageHistory").mockResolvedValue({ items: [historical], nextBeforeRevision: null });
+    const save = vi.spyOn(stages, "saveAidtStage").mockImplementation(async input => ({ stage: {
+      ...directory, revision: 7, sourceStageRevisions: input.sourceStageRevisions, content: input.content,
+    }, replayed: false }));
+    try {
+      mocks.search = `step=2&problemEntity=${problemId}&problemRevision=${topicRevision}`;
+      render(<ProjectAidt projectId="p1" sub="aidt-2" canWrite />);
+      const create = await screen.findByTestId("aidt-new-entity-card");
+      await waitFor(() => expect(create).toBeEnabled());
+      fireEvent.click(create);
+      expect(screen.getByText(`第 1 步 V${topicRevision} · 第 ${topicRevision} 版研究问题`)).toBeVisible();
+      fireEvent.change(screen.getByLabelText("受访者姓名或化名"), { target: { value: "小谢" } });
+      fireEvent.click(screen.getByRole("button", { name: "创建访谈" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(save).toHaveBeenCalledTimes(1);
+      const [request] = save.mock.calls[0]!;
+      expect(request.expectedRevision).toBe(directory.revision);
+      expect(request.sourceStageRevisions).toEqual([{ stageId: 1, revision: head.revision }]);
+      expect(request.content.draft.fields["interviewRecord:" + oldId]).toBe(oldRecord);
+      expect(readAidtInterviews(request.content.draft.fields)).toEqual(expect.arrayContaining([expect.objectContaining({
+        code: "U02", displayName: "小谢", problemEntityId: problemId, topicRevision, topic: `第 ${topicRevision} 版研究问题`,
+      })]));
+    } finally { read.mockRestore(); history.mockRestore(); save.mockRestore(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); }
   });
   it("automatically saves a renamed interview without saving again at the stage level", async () => {
     vi.stubEnv("NEXT_PUBLIC_ENABLE_AIDT", "true");

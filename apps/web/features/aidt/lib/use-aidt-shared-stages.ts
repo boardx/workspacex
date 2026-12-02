@@ -246,13 +246,14 @@ export function useAidtSharedStages({ enabled, scope, lifecycleKey, stageId, dra
     const revision = change ? server?.revision ?? 0 : expectedRevision;
     const legacyReport = server?.content.summaryReport;
     const content = { schemaVersion: 1 as const, draft: clone(next), ...(legacyReport ? { summaryReport: legacyReport } : {}) };
-    if (typeof sourceOverride === "number" && ((stageId !== 4 && stageId !== 5) || sourceOverride !== previousStage?.revision)) return false;
+    if (typeof sourceOverride === "number" && ((stageId !== 2 && stageId !== 4 && stageId !== 5) || sourceOverride !== previousStage?.revision)) return false;
     // A new guided round may use a newer HMW while its predecessor's published output remains frozen.
     const workingHmwRevision = stageId === 4 && typeof sourceOverride === "number" ? sourceOverride : guidedHmwRevision;
     const draftRefs = change ? resolveDraftSources(stageId, next, baselineSources, workingHmwRevision).sourceStageRevisions : sourceStageRevisions;
+    const usePreviousHead = (stageId === 2 || stageId === 5) && typeof sourceOverride === "number";
     const refs = clone(sourceOverride === "saved" && stageId === 4 && server ? server.sourceStageRevisions
-      : stageId === 5 && typeof sourceOverride === "number"
-        ? includePreviousStage(draftRefs.filter(source => source.stageId !== 4), previousStage)
+      : usePreviousHead
+        ? includePreviousStage(draftRefs.filter(source => source.stageId !== stageId - 1), previousStage)
         : draftRefs);
     const requestSignature = JSON.stringify([scope.projectId, stageId, revision, nextSignature, refs, legacyReport]);
     if (attempt.current?.key !== writeKey || attempt.current.signature !== requestSignature) attempt.current = { key: writeKey, signature: requestSignature, operationId: crypto.randomUUID() };
@@ -263,7 +264,7 @@ export function useAidtSharedStages({ enabled, scope, lifecycleKey, stageId, dra
       if (latest.current.writeKey !== writeKey || !latest.current.canWrite || controller.signal.aborted) return false;
       if (result.stage.projectId !== scope.projectId || result.stage.stageId !== stageId) throw new Error("stage scope mismatch");
       setRead(old => ({ key, phase: "ready", stages: { ...(old?.key === key ? old.stages : {}), [stageId]: result.stage } }));
-      if (stageId === 5 && typeof sourceOverride === "number") setStageSources(result.stage.sourceStageRevisions);
+      if (usePreviousHead) setStageSources(result.stage.sourceStageRevisions);
       if (change) {
         const current = latest.current.drafts[stageId]!;
         const changedFields = { ...current.fields };

@@ -3,12 +3,13 @@
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { useOptionalSession } from "@/components/session/session-provider";
-import { previewAidtText } from "../lib/aidt-print-preview";
+import { previewAidtPdf } from "../lib/aidt-print-preview";
+import { snapshotAidtSheetForPrint } from "../lib/aidt-sheet-print-snapshot";
 import { isAidtProblemControlText } from "@repo/contracts/aidt-stages";
 import { WorkspaceXWordmark } from "@/components/shell/workspacex-logo";
 import { FileText, Printer } from "lucide-react";
 import { readAidtProblemDirections } from "../lib/aidt-problem-directions";
-import { PROBLEM_SOURCE_OPTIONS, readProblemSources, formatAidtProblemReflectionMarkdown } from "../lib/aidt-problem-reflection";
+import { PROBLEM_SOURCE_OPTIONS, readProblemSources } from "../lib/aidt-problem-reflection";
 import type { AidtUiStageDraft } from "../lib/aidt-ui-drafts";
 
 /** Display only the persisted, scoped stage fields. Teaching and confirmation live in Chat. */
@@ -32,18 +33,31 @@ export function AidtProblemWorkspace({ draft, revision, confirmed, projectId }: 
     ["为什么值得研究", fields.whyWorthStudying], ["仍需了解什么", fields.sourceUncertainty],
   ];
   const populated = Boolean(theme || rows.length || directions.length || cardFields.some(([, value]) => value?.trim()));
-  const printable = confirmed && populated && revision && revision > 0 && projectId && session?.userId
-    ? ["# 问题方向卡", `方向已确认 · V${revision}`, "", ...formatAidtProblemReflectionMarkdown(draft)].join("\n") : "";
-  const scope = JSON.stringify([session?.currentOrgId, session?.userId, projectId, revision, printable]);
+  const printable = confirmed && populated && Boolean(revision && revision > 0 && projectId && session?.userId);
+  const scope = JSON.stringify([session?.currentOrgId, session?.userId, projectId, revision, printable, theme, cardFields]);
+  const card = React.useRef<HTMLElement>(null);
+  const [failedScope, setFailedScope] = React.useState<string | null>(null);
   const current = React.useRef(scope); current.current = scope;
   const mounted = React.useRef(true);
   React.useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  async function printCard() {
+    const element = card.current;
+    if (!printable || !element) return;
+    const isCurrent = () => mounted.current && current.current === scope && card.current === element;
+    setFailedScope(null);
+    try {
+      await previewAidtPdf(snapshotAidtSheetForPrint(element), `问题方向卡 · V${revision}`, { isCurrent, defaultPaper: "A4" });
+    } catch {
+      if (isCurrent()) setFailedScope(scope);
+    }
+  }
   return <section aria-label="工作坊问题产物" data-testid="aidt-stage-output" className="space-y-4">
     <div className="flex items-center justify-between gap-3"><h2 className="flex items-center gap-2 text-16 font-semibold tracking-tight"><FileText aria-hidden className="size-4" />产物</h2>
-      {printable && <Button type="button" size="sm" variant="ghost" onClick={() => { void previewAidtText(printable, `问题方向卡 · V${revision}`, { isCurrent: () => mounted.current && current.current === scope, defaultPaper: "A4" }); }}><Printer aria-hidden className="mr-1 size-3.5" />打印</Button>}
+      {printable && <Button type="button" size="sm" variant="ghost" onClick={printCard}><Printer aria-hidden className="mr-1 size-3.5" />打印</Button>}
     </div>
+    {failedScope === scope && <p role="alert">未能打开打印预览，请重试。</p>}
     {populated ? <>
-      {confirmed ? <article className="[container-type:inline-size] space-y-4 rounded-container border border-border bg-card p-4 shadow-sm">
+      {confirmed ? <article ref={card} className="[container-type:inline-size] space-y-4 rounded-container border border-border bg-card p-4 shadow-sm">
         <header className="flex flex-wrap items-center gap-4 border-b-2 border-primary pb-3">
           <WorkspaceXWordmark className="h-5 w-auto" />
           <div><h3 className="font-serif text-20 font-semibold">问题方向卡</h3><p className="text-12 text-muted-foreground">Problem Direction</p></div>

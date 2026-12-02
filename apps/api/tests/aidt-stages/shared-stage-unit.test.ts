@@ -216,6 +216,96 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
     await expect(service.guide(actor, 1, undefined, post("过期请求", 0))).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_REVISION_CONFLICT" });
     expect(complete).toHaveBeenCalledTimes(3);
   });
+  it.each(["直接确认，不够的信息直接推理", "直接进入下一步，不够的信息直接推理"])(
+    "drafts reviewable assumptions for %s after skipping two questions", async instruction => {
+      const { service: reader, repo } = fixture();
+      const id = randomUUID();
+      const first = input();
+      first.content.draft.fields = { ["problemEntity:" + id]: JSON.stringify({ id, title: "社区服务办理体验", archived: false }) };
+      await reader.saveWorkshopStage(actor, first);
+      const people = "北京退休人员";
+      const guesses = { scene: "前往社区服务站办理业务", initial: "办事者可能难以提前判断需要携带哪些材料",
+        whyWorthStudying: "了解材料准备环节能帮助识别值得访谈的困难" };
+      const complete = vi.fn().mockResolvedValueOnce({ text: JSON.stringify({ intent: "answer",
+        answers: [{ fieldId: "people", value: people }], reply: "他们在什么场景遇到问题？" }) })
+        .mockResolvedValueOnce({ text: JSON.stringify({ ...guesses, people: "上海上班族", problemSources: "听到抱怨",
+          sourceDetails: "受访者亲口说过" }) });
+      const service = new AidtStagesService(repo, () => true, guideDialogueInterpreter({ complete }, "workshop", "text"));
+      const message = (value: string, expectedRevision: number) =>
+        ({ action: "message" as const, operationId: randomUUID(), value, expectedRevision });
+      const send = (value: string, rev: number) => service.guide(actor, 1, id, message(value, rev));
+      const stated = await send(people, 0);
+      const skip = await send("跳过这个问题", 1);
+      expect(skip).toMatchObject({ currentField: { id: "initial" }, confirmed: { people }, artifactRevision: stated.artifactRevision });
+      expect(skip.confirmed.scene).toBeUndefined();
+      expect(skip.exchanges?.at(-1)?.assistant).not.toContain(AIDT_GUIDE_FIELDS[1][1].prompt);
+      const skipAgain = await send("先跳过这一题", 2);
+      expect(skipAgain.currentField?.id).toBe("whyWorthStudying");
+      expect(await reader.guide(actor, 1, id)).toEqual(skipAgain);
+      expect(complete).toHaveBeenCalledTimes(1);
+      const command = message(instruction, 3);
+      const review = await service.guide(actor, 1, id, command);
+      expect(review).toMatchObject({ phase: "ready", currentField: null, waitingFor: null, confirmed: { people,
+        scene: "待验证假设：" + guesses.scene, initial: "待验证假设：" + guesses.initial,
+        whyWorthStudying: "待验证假设：" + guesses.whyWorthStudying, problemSources: "我们的猜测" } });
+      expect(review.confirmed.sourceDetails).toContain("假设");
+      expect(review.confirmed.sourceDetails).not.toContain("受访者亲口说过");
+      const request = complete.mock.calls[1]![0];
+      expect(request.responseSchema.name).toBe("aidt_problem_assumptions");
+      expect(JSON.parse(request.user)).toMatchObject({ known: { people }, title: "社区服务办理体验" });
+      expect(Object.keys(request.responseSchema.schema.properties)).toEqual(["scene", "initial", "whyWorthStudying"]);
+      expect(await reader.guide(actor, 1, id, command)).toEqual(review);
+      expect(await reader.guide(actor, 1, id)).toEqual(review);
+      const saved = (await reader.get(actor, 1)).stage!;
+      const draft = JSON.parse(saved.content.draft.fields["problemDraft:" + id]!);
+      expect(draft).toMatchObject({ people, initial: review.confirmed.initial, problemSources: '["guess"]', roundCompletion: "" });
+      expect((await reader.list(actor)).items[1]?.unlocked).toBe(false);
+      expect(complete).toHaveBeenCalledTimes(2);
+    });
+  it("recognizes paraphrased commands via the dialogue model and requires the current student's words", async () => {
+    const { repo, service: native } = fixture();
+    await native.saveWorkshopStage(actor, input());
+    const modelDecision = (kind: "draft" | "skip", studentWords: string) => ({ text: JSON.stringify({
+      intent: "clarify", answers: [], reply: "我来整理。", problemAction: { kind, studentWords },
+    }) });
+    const complete = vi.fn()
+      .mockResolvedValueOnce(modelDecision("skip", "这个问题先跳过"))
+      .mockResolvedValueOnce(modelDecision("draft", "你来推断"))
+      .mockResolvedValueOnce(modelDecision("draft", "其他资料你来推断"))
+      .mockResolvedValueOnce(modelDecision("draft", "其他资料你来推断"))
+      .mockResolvedValueOnce({ text: JSON.stringify({ people: "使用社区服务的居民", scene: "去服务站办理业务", whyWorthStudying: "核实办事流程中的阻碍" }) });
+    const service = new AidtStagesService(repo, () => true, guideDialogueInterpreter({ complete }, "workshop", "text"));
+    const send = (value: string, expectedRevision: number) => service.guide(actor, 1, undefined, {
+      action: "message", operationId: randomUUID(), value, expectedRevision,
+    });
+    expect((await send("这个问题先跳过", 0)).currentField?.id).toBe("scene");
+    expect((await send("不想让你来推断", 1)).confirmed).toEqual({});
+    expect((await send("请帮忙解释一下", 2)).confirmed).toEqual({});
+    expect((await send("我们直接进行下一步吧，其他资料你来推断", 3))).toMatchObject({
+      phase: "ready", confirmed: { initial: "学生想法", people: "待验证假设：使用社区服务的居民" },
+    });
+    expect(complete).toHaveBeenCalledTimes(5);
+  });
+  it("keeps skipped fields empty and recoverable when the student skips every question", async () => {
+    const { service, repo } = fixture();
+    const complete = vi.fn().mockResolvedValueOnce({ text: JSON.stringify({ intent: "clarify", answers: [], reply: "拟定草稿。",
+      problemAction: { kind: "draft", studentWords: "信息不够的你直接推理" } }) })
+      .mockResolvedValueOnce({ text: JSON.stringify({ people: "学生", scene: "分享小组提案", whyWorthStudying: "核实提案中的未解问题" }) });
+    const withModel = new AidtStagesService(repo, () => true, guideDialogueInterpreter({ complete }, "workshop", "text"));
+    await service.saveWorkshopStage(actor, input());
+    let view = await service.guide(actor, 1);
+    for (const field of AIDT_GUIDE_FIELDS[1]) {
+      expect(view.currentField?.id).toBe(field.id);
+      view = await service.guide(actor, 1, undefined, { action: "message", value: "跳过这个问题",
+        expectedRevision: view.revision, operationId: randomUUID() });
+    }
+    expect(view).toMatchObject({ phase: "collecting", currentField: null, confirmed: {}, artifactRevision: 1 });
+    expect(view.waitingFor).toContain("缺的信息直接推理");
+    expect(await service.guide(actor, 1)).toEqual(view);
+    const resumed = await withModel.guide(actor, 1, undefined, { action: "message", value: "信息不够的你直接推理",
+      operationId: randomUUID(), expectedRevision: view.revision });
+    expect(resumed).toMatchObject({ phase: "ready", currentField: null, waitingFor: null, confirmed: { initial: "学生想法" } });
+  });
   it("binds the persona focus response to the current question without asserting unrecorded changes", async () => {
     const complete = vi.fn().mockResolvedValue({ text: JSON.stringify({ intent: "answer",
       answers: [{ fieldId: "personaFocus", value: "时间受限的场景" }], reply: "画像将突出时间受限的场景，不推断所有学生都赶时间。" }) });

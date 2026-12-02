@@ -8,6 +8,7 @@ import { applyAidtGuidedBrainstormAction, confirmAidtBrainstormSelection, create
 import { emptyGuideDraft, guideConfig, applyGuideField, guideSuggestion } from "../../src/application/aidt-stages/guide-artifacts";
 import { confirmedScopes } from "../../src/application/aidt-stages/guide-enrollment";
 import { applyGuideBrainstorm } from "../../src/application/aidt-stages/guide-brainstorm";
+import { authorizedProblemAction, problemGuideInstruction } from "../../src/application/aidt-stages/guide-problem";
 import { explicitInterviewTurn, recoverInterviewOutline } from "../../src/application/aidt-stages/guide-interview";
 import type { AidtInterview } from "@repo/contracts/aidt-workshop/aidt-interviews";
 import type { GuideRecord } from "../../src/application/aidt-stages/guide-workflow";
@@ -21,6 +22,21 @@ import { runAidtGuide } from "../../src/application/aidt-stages/save-workflow";
 
 const ninePanels = Array.from({ length: 9 }, (_, index) => `${index + 1}. 午休找餐位的第 ${index + 1} 个场景`).join("\n");
 describe("configured workshop graphs", () => {
+  it("distinguishes affirmative problem draft or skip requests from questions, examples and corrections", () => {
+    for (const text of ["直接确认，不够的信息直接推理", "缺的信息直接推理", "请直接进入下一步吧"]) {
+      expect(problemGuideInstruction(text), text).toBe("draft");
+    }
+    for (const text of ["跳过这个问题", "请先跳过这道题吧", "暂时略过这项"]) {
+      expect(problemGuideInstruction(text), text).toBe("skip");
+    }
+    expect(authorizedProblemAction("北京退休人员", { kind: "draft", studentWords: "北京退休人员" })).toBe(false);
+    expect(authorizedProblemAction("这个问题先跳过", { kind: "skip", studentWords: "这个问题先跳过" })).toBe(true);
+    for (const text of ["不要直接确认", "先别跳过这个问题", "能直接进入下一步吗？", "直接确认，不要推理",
+      "他建议“跳过这个问题”", "如果信息不够，是不是直接推理？", "帮我补充", "直接进入下一步是什么意思",
+      "不够的信息直接推理，但别补场景", "直接确认？", "用户说直接确认"]) {
+      expect(problemGuideInstruction(text), text).toBeUndefined();
+    }
+  });
   it("recovers only the newest applicable student list and recognizes completed confirmations", () => {
     const value = "1、图书馆哪些书更多人借？\n2、图书馆设计多大合适？";
     const interview: AidtInterview = { version:1,id:randomUUID(),code:"U01",participantRole:"图书管理员",goal:"借阅和空间",

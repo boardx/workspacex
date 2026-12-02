@@ -10,6 +10,7 @@ export const GuideRecord = z.object({
   sourceKey: z.string(),
   exchanges: z.array(AidtGuideExchange).optional(),
   dialogue: z.literal(true).optional(),
+  skippedProblemFields: z.array(z.string()).optional(),
   observationGuide: z.literal(true).optional(),
   transcriptEvidenceKey: z.string().optional(),
   evidenceKey: z.string().optional(),
@@ -72,12 +73,14 @@ function collectAnswer(confirmed: Record<string, string>, stageId: AidtGuideStag
 export function readAidtGuideProjection(input: AidtGuideInput, record: GuideRecord): AidtGuideProjection {
   const config = input.config(record.confirmed);
   const pending = record.proposal;
+  const missing = config.fields.filter(f => !record.confirmed[f.id] || !validLayout(input.stageId, f.id, record.confirmed[f.id]));
   const field = config.fields.find(f => pending?.fieldId === f.id)
-    ?? config.fields.find(f => !record.confirmed[f.id] || !validLayout(input.stageId, f.id, record.confirmed[f.id])) ?? null;
-  const waitingFor = field && config.waiting(field);
+    ?? missing.find(f => !record.skippedProblemFields?.includes(f.id)) ?? null;
+  const waitingFor = field ? config.waiting(field) : missing.length
+    ? "其余问题已跳过。可以补充讨论要点，或回复“缺的信息直接推理”来核对草稿。" : null;
   return { record, view: {
     stageId: input.stageId, revision: record.revision, artifactRevision: input.artifactRevision,
-    phase: pending && !waitingFor ? "reviewing" : field ? "collecting" : "ready",
+    phase: pending && !waitingFor ? "reviewing" : field || waitingFor ? "collecting" : "ready",
     currentField: waitingFor ? null : field, proposal: waitingFor || !pending ? null : { fieldId: pending.fieldId, value: pending.value },
     confirmed: record.confirmed, waitingFor, ...(record.exchanges && { exchanges: record.exchanges }),
   } };
@@ -159,10 +162,15 @@ export function applyAidtGuideMessage(input: AidtGuideInput, { record }: AidtGui
   const omission = "本轮未将测试后看法写入判断字段：当前认识变化状态不适用该项。你的原话仍保留在本轮对话中，其他有效内容已记录。";
   const notices = [omittedTestBelief ? omission : "", needsReturnReason
     ? "返回步骤已改变，旧理由未自动沿用。请重新确认返回理由；如果仍适用，可以直接再说一次。" : ""].filter(Boolean).join("\n\n");
+  const skippedProblemFields = record.skippedProblemFields?.filter(id => !visited.has(id)) ?? [];
+  if (stageId === 1 && dialogue.skipProblemField && !skippedProblemFields.includes(dialogue.skipProblemField)) {
+    skippedProblemFields.push(dialogue.skipProblemField);
+  }
   const reply = notices ? dialogue.reply.slice(0, 1998 - notices.length) + "\n\n" + notices : dialogue.reply;
   return readAidtGuideProjection(input, { ...record, revision: record.revision + 1, confirmed,
+    ...(stageId === 1 && (record.skippedProblemFields || skippedProblemFields.length) && { skippedProblemFields }),
     dialogue: dialogue.answers.length ? true : record.dialogue,
-    proposal: record.proposal && !visited.has(record.proposal.fieldId) && !invalidated.has(record.proposal.fieldId) ? record.proposal : null,
+    proposal: record.proposal && !dialogue.reviewProblem && record.proposal.fieldId !== dialogue.skipProblemField && !visited.has(record.proposal.fieldId) && !invalidated.has(record.proposal.fieldId) ? record.proposal : null,
     exchanges: [...record.exchanges ?? [], { student: command.value, assistant: reply }],
   });
 }

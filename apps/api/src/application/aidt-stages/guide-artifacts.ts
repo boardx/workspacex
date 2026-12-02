@@ -243,15 +243,15 @@ export function applyGuideField(stageId: AidtGuideStage, draft: AidtUiStageDraft
 export function guideSuggestion(stage: SharedStageValue | null, stageId: AidtGuideStage, entityId: string | undefined, field: string) {
   const draft = stage?.content.draft;
   if (!draft) return;
+  if (stageId === 1) {
+    const raw = entityId ? readAidtProblemEntityDraft(draft, entityId).fields[field] : draft.fields[field];
+    if (field !== "problemSources") return raw;
+    const sources = readProblemSources(raw).selected;
+    return PROBLEM_SOURCE_OPTIONS.filter(option => sources.includes(option.value)).map(option => option.label).join("、");
+  }
   if (!entityId) return draft.fields[field];
   const fields = draft.fields;
   switch (stageId) {
-    case 1: {
-      const raw = readAidtProblemEntityDraft(draft, entityId).fields[field];
-      if (field !== "problemSources") return raw;
-      const sources = readProblemSources(raw).selected;
-      return PROBLEM_SOURCE_OPTIONS.filter(option => sources.includes(option.value)).map(option => option.label).join("、");
-    }
     case 2: {
       const interview = readAidtInterviews(fields).find(item => item.id === entityId);
       if (field === "participant") return interview?.kind === "observation" ? interview.displayName : interview?.participantRole;

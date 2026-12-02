@@ -63,9 +63,9 @@ async function confirmedTopic(stage: AidtSharedStage | null, problemEntityId?: s
     : null;
 }
 
-async function readExactTopic(projectId: string, token: string, revision: number, signal: AbortSignal, id?: string) {
+async function readExactTopic(projectId: string, token: string, revision: number, signal: AbortSignal, id?: string, loadedStage?: AidtSharedStage | null) {
   if (!Number.isInteger(revision) || revision < 1 || revision > 2147483647) return null;
-  const { stage } = await readAidtStage(projectId, 1, token, signal);
+  const stage = loadedStage === undefined ? (await readAidtStage(projectId, 1, token, signal)).stage : loadedStage;
   if (stage?.revision === revision) return confirmedTopic(stage, id);
   if (!stage || stage.revision < revision || revision === 2147483647) return null;
   const { items } = await listAidtStageHistory(projectId, 1, token, { beforeRevision: revision + 1, limit: 1 }, signal);
@@ -81,10 +81,10 @@ function InterviewField({ label, value, maxLength, disabled, onChange, rows = 1 
     : <input className={inputClass} maxLength={maxLength} disabled={disabled} value={value} onChange={event => onChange(event.currentTarget.value)} />}</label>;
 }
 
-export function AidtInterviewWorkspace({ projectId, draft, update, readOnly, toChat, entityId, onOpen, onCreate, surface = "legacy", openMaterials, savedIds, problemEntityId, problemRevision }: {
+export function AidtInterviewWorkspace({ projectId, draft, update, readOnly, toChat, entityId, onOpen, onCreate, surface = "legacy", openMaterials, savedIds, problemEntityId, problemRevision, problemStage }: {
   projectId: string; draft: AidtUiStageDraft; update: UpdateDraft; readOnly: boolean;
   toChat?: (text: string) => ComposerOfferResult;
-  problemEntityId?: string; problemRevision?: number;
+  problemEntityId?: string; problemRevision?: number; problemStage?: AidtSharedStage | null;
   surface?: "materials" | "recording" | "finding" | "legacy";
   openMaterials?: () => void;
   savedIds?: ReadonlySet<string>;
@@ -104,7 +104,7 @@ export function AidtInterviewWorkspace({ projectId, draft, update, readOnly, toC
     async function load(sessionToken: string) {
       if (problemEntityId !== undefined || problemRevision !== undefined) {
         const exact = problemEntityId && problemRevision !== undefined
-          ? await readExactTopic(projectId, sessionToken, problemRevision, controller.signal, problemEntityId)
+          ? await readExactTopic(projectId, sessionToken, problemRevision, controller.signal, problemEntityId, problemStage)
           : null;
         if (!controller.signal.aborted) {
           if (exact) setTopic(exact);
@@ -112,7 +112,7 @@ export function AidtInterviewWorkspace({ projectId, draft, update, readOnly, toC
         }
         return;
       }
-      const { stage } = await readAidtStage(projectId, 1, sessionToken, controller.signal);
+      const stage = problemStage === undefined ? (await readAidtStage(projectId, 1, sessionToken, controller.signal)).stage : problemStage;
       if (!stage) return;
       let latest = await confirmedTopic(stage);
       if (!latest && stage.revision > 1 && !controller.signal.aborted) {
@@ -126,7 +126,7 @@ export function AidtInterviewWorkspace({ projectId, draft, update, readOnly, toC
     }
     void load(token).catch(() => { if (!controller.signal.aborted) setTopicError(true); });
     return () => controller.abort();
-  }, [projectId, token, attempt, problemEntityId, problemRevision]);
+  }, [projectId, token, attempt, problemEntityId, problemRevision, problemStage]);
 
   const records = readAidtInterviews(draft.fields);
   const interview = records.find(record => record.id === (entityId === undefined ? selected : entityId));

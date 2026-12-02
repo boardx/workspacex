@@ -140,7 +140,14 @@ export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarde
       const { suggestedValue } = withSuggestion(view, current);
       const fields = available.fields.filter(f => !available.waiting(f));
       if (canDeclareGap) fields.push(AIDT_GUIDE_FIELDS[6].find(field => field.id === "evidenceGap")!);
-      dialogue.prepare({ stageId, ...(fieldInterview?.kind === "observation" && { observation: true }), message: change.value, confirmed: record.confirmed,
+      const problemCard = stageId === 1 ? {
+        title: entityId ? aidtSavedEntityTitle(current, entityId, "stage") ?? undefined : undefined,
+        values: Object.fromEntries(fields.flatMap(field => {
+          const value = guideSuggestion(current, 1, entityId, field.id);
+          return value ? [[field.id, value]] : [];
+        })),
+      } : undefined;
+      dialogue.prepare({ stageId, ...(problemCard && { problemCard }), ...(record.skippedProblemFields?.length && { skippedProblemFields: record.skippedProblemFields }), ...(fieldInterview?.kind === "observation" && { observation: true }), message: change.value, confirmed: record.confirmed,
         proposal: view.proposal, suggestedValue, waitingFor: view.waitingFor, currentField: view.currentField,
         exchanges: record.exchanges?.slice(-12),
         fields,
