@@ -136,19 +136,22 @@ export function createExecutionJournalRelay(write: (event: JournalWireEvent) => 
      *
      * #3397 现在用 `streamingMessageIds` 认领整组，并保留 singular 主 id 兼容旧客户端。
      */
-    // Prefer an explicit final identity when it alone carries the persisted bytes.
     const streamedBubbles = [...seenMessages];
+    const completeFinalMessageId = finalMessageId !== null && messageText.get(finalMessageId) === text
+      ? finalMessageId : null;
+    // An exact final message can bypass replacement only when there are no other
+    // draft bubbles to retract. Identity mapping alone only claims the final bubble.
+    if (completeFinalMessageId !== null && streamedBubbles.length === 1) {
+      finalStreamingIds = [completeFinalMessageId];
+      return completeFinalMessageId;
+    }
     const composedStreamedBody = composeAguiAssistantBodies(
       streamedBubbles.map((id) => messageText.get(id) ?? ""),
     );
-    if (finalMessageId && seenMessages.has(finalMessageId) && messageText.get(finalMessageId) === text) {
-      finalStreamingIds = [finalMessageId];
-      return finalMessageId;
-    }
     // #3397: the persisted writeback itself is authoritative. Exact composed bytes prove
     // this connection received the complete body even when an older journal omitted
     // final_message; the id group lets the client claim every contributing bubble.
-    if (streamedBubbles.length > 0 && composedStreamedBody === text) {
+    if (completeFinalMessageId === null && streamedBubbles.length > 0 && composedStreamedBody === text) {
       finalStreamingIds = streamedBubbles;
       return streamedBubbles[0]!;
     }
@@ -166,6 +169,8 @@ export function createExecutionJournalRelay(write: (event: JournalWireEvent) => 
     // （chat-ux-acceptance-criteria.md 第 2 条），与回答正文并存而不是同一段话的另一版本
     // ——`agui-bridge-tool-call-events.test.ts` 在无流式正文时逐条断言「规划摘要 + 最终
     // 答案」两条气泡，那是刻意的，把它一并撤回等于悄悄改掉一个绿着的既有行为。
+    // #7234: with one authoritative final body and extra drafts, replay on the same
+    // first carrier so existing clients retire every draft before showing the final reply.
     const carrier = streamedBubbles[0] ?? persistedMessageId;
     if (streamedBubbles.length > 0) {
       write({
