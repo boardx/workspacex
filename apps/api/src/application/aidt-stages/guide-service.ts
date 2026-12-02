@@ -1,3 +1,4 @@
+import { AIDT_TEST_GROUP_ROUND_PREFIX } from "@repo/contracts/aidt-return-reflection";
 import { randomUUID } from "node:crypto";
 import { isAidtInterviewOutlineEdit, AIDT_GUIDE_FIELDS, AidtGuideStage, aidtGuideScopeKey, type AidtGuideCommand, type AidtGuideState } from "@repo/contracts/aidt-workshop/guide";
 import { AidtEntityId, StageContent, isStageRequestTooLarge, type SharedStageValue } from "@repo/contracts/aidt-stages";
@@ -202,12 +203,14 @@ export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarde
   record = transition.record;
   const written = change.action === "confirm" ? [change.fieldId]
     : Object.keys(record.confirmed).filter(id => previous.confirmed[id] !== record.confirmed[id] && learned.some(answer => answer.fieldId === id));
+  const clearedReason = stageId === 6 && change.action === "message"
+    && learned.some(answer => answer.fieldId === "returnReason" && answer.value === "");
   if (evidenceKey && (change.action === "message" ? written.some(id => protectedFields.includes(id)) : protectedFields.includes(change.fieldId))) {
     record = { ...record, evidenceKey };
   }
   if (evidenceKey && change.action === "message") record = { ...record, transcriptEvidenceKey: evidenceKey };
   let artifact = current;
-  if (written.length) {
+  if (written.length || clearedReason) {
     let base = current?.content.draft ?? emptyGuideDraft();
     const scope = aidtGuideScopeKey(stageId, entityId);
     const previousEvidence = current?.content.guideEvidence?.[scope];
@@ -227,6 +230,18 @@ export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarde
     }
     let nextDraft = base;
     for (const id of written) nextDraft = applyGuideField(stageId, nextDraft, entityId, id, record.confirmed[id]!, stages);
+    if (clearedReason && entityId) {
+      nextDraft = applyGuideField(stageId, nextDraft, entityId, "returnReason", "", stages);
+      const fields = { ...nextDraft.fields };
+      const prefix = AIDT_TEST_GROUP_ROUND_PREFIX + entityId + ":";
+      delete fields[prefix + "returnReason"];
+      fields[prefix + "reflectionConfirmed"] = "";
+      if (fields.reflectionSourceEntity === entityId) {
+        delete fields.returnReason;
+        fields.reflectionConfirmed = "";
+      }
+      nextDraft = { ...nextDraft, fields };
+    }
     let reportContent = current?.content;
     if (stageId === 7 && reportContent) {
       const reports = { ...reportContent.reports };

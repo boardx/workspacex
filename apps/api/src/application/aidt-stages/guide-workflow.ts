@@ -116,6 +116,7 @@ export function applyAidtGuideMessage(input: AidtGuideInput, { record }: AidtGui
   const invalidated = new Set<string>();
   let omittedTestBelief = false;
   let needsReturnReason = false;
+  let clearedReturnReason = false;
   // Correcting a prerequisite clears dependent answers before an explicit replacement in this turn.
   for (const item of AIDT_GUIDE_FIELDS[stageId]) {
     const answers = dialogue.answers.filter(answer => answer.fieldId === item.id);
@@ -135,6 +136,12 @@ export function applyAidtGuideMessage(input: AidtGuideInput, { record }: AidtGui
         omittedTestBelief = true;
         continue;
       }
+    }
+    if (field && stageId === 6 && field.id === "returnReason" && value === "" && answers.length === 1 && !config.waiting(field)) {
+      visited.add(field.id);
+      delete confirmed[field.id];
+      clearedReturnReason = true;
+      continue;
     }
     if (!field || config.waiting(field) || answers.length !== 1 || !acceptsValue(stageId, field, value)) {
       throw new AidtStageError("AIDT_STAGE_INVALID");
@@ -157,7 +164,8 @@ export function applyAidtGuideMessage(input: AidtGuideInput, { record }: AidtGui
   needsReturnReason ||= stageId === 6 && !!record.confirmed.returnStep
     && record.confirmed.returnStep !== confirmed.returnStep && !confirmed.returnReason;
   const omission = "本轮未将测试后看法写入判断字段：当前认识变化状态不适用该项。你的原话仍保留在本轮对话中，其他有效内容已记录。";
-  const notices = [omittedTestBelief ? omission : "", needsReturnReason
+  const notices = [omittedTestBelief ? omission : "", clearedReturnReason
+    ? "已撤回本次返回理由，返回步骤仍保留。请重新说明这次返回的理由或所需支持。" : "", needsReturnReason && !clearedReturnReason
     ? "返回步骤已改变，旧理由未自动沿用。请重新确认返回理由；如果仍适用，可以直接再说一次。" : ""].filter(Boolean).join("\n\n");
   const reply = notices ? dialogue.reply.slice(0, 1998 - notices.length) + "\n\n" + notices : dialogue.reply;
   return readAidtGuideProjection(input, { ...record, revision: record.revision + 1, confirmed,

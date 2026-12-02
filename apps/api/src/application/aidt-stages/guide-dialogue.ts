@@ -10,7 +10,7 @@ import type { StageActor } from "./ports";
 
 const dialogueResult = z.object({
   intent: z.enum(["answer", "correct", "clarify"]),
-  answers: z.array(z.object({ fieldId: z.string(), value: z.string().trim().min(1).max(2000) })).max(12),
+  answers: z.array(z.object({ fieldId: z.string(), value: z.string().trim().max(2000) }).refine(answer => answer.value.length > 0 || answer.fieldId === "returnReason")).max(12),
   reply: z.string().trim().min(1).max(2000),
 }).refine(result => result.intent === "clarify" ? !result.answers.length : result.answers.length > 0);
 const responseSchema = { name: "aidt_guide_dialogue", schema: zodToJsonSchema(dialogueResult) };
@@ -57,11 +57,14 @@ export function guideDialogueInterpreter(model: ModelCallPort, modelProvider: st
         ...(context.stageId === 3 ? ["personaFocus 记录学生选择突出的角色、需求或场景，不是 personaBehavior。当 currentField 为 personaFocus，学生说突出时间受限的场景、不能断言学生都赶时间时，personaFocus 应保留其选择的场景侧重点；如需同时修正行为，另写 personaBehavior，保留限定与未知，不扩大为所有人的事实。"] : []),
         ...(context.stageId === 5 ? ["本轮验证准备中，学生可以明确说先前看法不确定、尚无证据，或静态图只能了解理解、不能证实实际行为；按其原意记录 beforeTestBelief、verificationBasis、verificationLimits，不要求编造预期或研究证据。task 只记录学生提出的可观察任务。记录这些内容不等于已确认验证问题，仍须学生明确确认。"] : []),
         ...(context.stageId === 6 ? ["只有学生明确说尚未开展真实测试或缺少真实证据时，才记录可选字段 evidenceGap。不要根据空白记录推断证据缺口。",
-          "学生改变 returnStep 时，不能从 confirmed 或既有对话复制旧 returnReason。只有学生本轮明确提供理由才记录；未提供或明确不要沿用时，省略 returnReason 答案并追问新的理由，不输出空字符串来清除依赖字段。"] : []),
+          "学生改变 returnStep 时，不能从 confirmed 或既有对话复制旧 returnReason。只有学生本轮明确提供理由才记录；未提供或明确不要沿用时，省略 returnReason 答案并追问新的理由，普通步骤变更不输出空字符串来清除依赖字段。学生明确撤回或不要沿用当前理由时，允许仅对 returnReason 输出空字符串，表示清除理由；其他字段不得输出空字符串。currentField 是 returnReason 时，仍可根据学生本轮明确选择修改 returnStep，例如「先返回第五步」应记录步骤5，不能因为当前正在问理由就忽略步骤修改。"] : []),
         ...(context.stageId === 1 ? ["problemSources 只取以下来源标签，多项用顿号连接：" + PROBLEM_SOURCE_OPTIONS.map(o => o.label).join("、")] : []),
       ].join("\n"),
       user: JSON.stringify(context),
     }));
-    return dialogueResult.parse(extractJson(response.text));
+    const result = dialogueResult.parse(extractJson(response.text));
+    if (result.answers.some(answer => !answer.value && (context.stageId !== 6
+      || !context.fields.some(field => field.id === "returnReason")))) throw new Error("AIDT_GUIDE_INVALID_CLEAR");
+    return result;
   };
 }
