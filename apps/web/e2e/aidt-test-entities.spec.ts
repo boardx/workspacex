@@ -164,6 +164,17 @@ test("AIDT legacy test groups bind an immutable Design and isolate parallel nati
     await checklist.getByRole("button", { name: "确认并保存测试材料" }).click();
     await expect(checklist.getByRole("button", { name: "打印测试清单和空白反馈表" })).toBeEnabled();
     await returnToCardGuide(b!);
+    await expect(b!.locator('[data-output-id="6-1"]')).toContainText("比较两种饮品的口味标签");
+    const fieldNotes = b!.locator('[data-output-id="6-2:blank"]');
+    await expect(fieldNotes).toContainText("现场填写稿");
+    await expect(b!.locator('[data-output-id="6-2"], [data-output-id="6-3"]')).toHaveCount(0);
+    await fieldNotes.getByRole("button", { name: "编辑", exact: true }).click();
+    const editor = b!.getByRole("dialog");
+    await editor.getByRole("textbox").first().fill("现场记录：受访者先看了配料表");
+    await editor.getByRole("button", { name: "保存编辑" }).click();
+    await expect(editor).toBeHidden();
+    await b!.reload();
+    await expect(fieldNotes).toContainText("现场记录：受访者先看了配料表");
     await sendGuideMessage(b!, "有效的地方：所选答卷写了能分辨。");
     const nextAction = "下一轮先核对口味标签能否帮助赶课的学生";
     await sendGuideMessage(b!, nextAction);
