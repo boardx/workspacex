@@ -11,8 +11,8 @@ for(const path of WORKBENCH_REPOSITORIES){
 }
 const cases=[
  ['agent-run/pg-native-run-inputs.ts','m.author_kind=\'human\''],
- ['agent-run/pg-native-run-inputs.ts','a.thread_id=$2 AND a.message_id=$3 AND m.author_id=$4'],
- ['agent-run/pg-native-run-inputs.ts','limits.maxFiles+1'],
+ ['agent-run/pg-native-run-inputs.ts',"a.thread_id=$2 AND m.author_id=$4 AND m.author_kind='human'"],
+ ['agent-run/pg-native-run-inputs.ts','rows.length > limits.maxFiles'],
  ['agent-run/pg-native-run-inputs.ts',"if (decision.kind !== 'allow') throw"],
  ['agent-run/pg-parent-run-control.ts','FOR UPDATE OF r'],
  ['agent-run/pg-parent-run-control.ts','toolArgumentsDigest(input.toolArgs) !== expected'],
@@ -25,7 +25,21 @@ test('input bytes cannot precede parent authority',()=>{
  const p='src/infrastructure/agent-run/pg-native-run-inputs.ts';
  assert.ok(check(p,read(p),f=>read(f).replace('inputSet=await this.authorized(context','inputSet=await this.bypass(context')).length);
 });
-for(const [file,guard] of cases){const p='src/infrastructure/'+file;test('reject removed '+guard,()=>assert.ok(check(p,read(p).replace(guard,'REMOVED'),read).length));}
+for(const [name,from,to] of [
+ ['unreviewed predicate','chatPrivacyVisible("m")','modelChosenPredicate("m")'],
+ ['wrong predicate alias','chatPrivacyVisible("m")','chatPrivacyVisible("r")'],
+ ['missing privacy filter','AND '+String.fromCharCode(36,123)+'chatPrivacyVisible("m")}',''],
+ ['wrong predicate module','"../chat/aidt-chat-privacy"','"../chat/untrusted-privacy"'],
+])test('native attachment boundary rejects '+name,()=>{
+ const path='src/infrastructure/agent-run/pg-native-run-inputs.ts',source=read(path),changed=source.replace(from,to);
+ assert.notEqual(changed,source);
+ assert.ok(check(path,changed,read).length);
+});
+for(const [file,guard] of cases){const p='src/infrastructure/'+file;test('reject removed '+guard,()=>{
+ const source=read(p),changed=source.replace(guard,'REMOVED');
+ assert.notEqual(changed,source);
+ assert.ok(check(p,changed,read).length);
+});}
 test('reject missing controller authorization',()=>{
  const p='src/infrastructure/agent-run/pg-interjection-store.ts';
  assert.ok(check(p,read(p),f=>read(f).replace('await this.run(principal,runId);','')).length);

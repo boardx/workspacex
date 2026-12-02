@@ -118,6 +118,8 @@ export type UpdateAgentRosterOutcome =
   | { readonly kind: "agent-not-found"; readonly agentId: string };
 
 export interface ChatRepository {
+  /** Source-governed threads cannot create unmanaged Chat exports or public snapshots. */
+  sourcePrivacyGoverned?(orgId: OrgId, threadId: string): Promise<boolean>;
   /** 判定所需的线程属性，不含正文。线程不存在返回 null。 */
   findThreadFacts(orgId: OrgId, threadId: string): Promise<ThreadFacts | null>;
 

@@ -1,4 +1,5 @@
-import { readAidtGuideMaterials, type AidtGuideStage } from "@repo/contracts/aidt-workshop/guide";
+import type {AidtNativeAgents} from "../../application/agent/aidt-native-agent";
+import { readAidtGuideMaterials, AidtGuideStage } from "@repo/contracts/aidt-workshop/guide";
 import { entityLineage, problemReference } from "../../application/aidt-run-context/entity-lineage";
 import { recoverProblemFraming, projectSavedSkillOutput } from "./pg-skill-output";
 import { checkedInterviewExcerpt } from "../../application/aidt-stages/interview-skill-draft";
@@ -36,7 +37,7 @@ const unavailable=():never=>{throw new AidtContextError("AIDT_CONTEXT_NOT_AVAILA
 function bound(session:TenantSession,orgId:OrgId):DatabasePort{return {async withTenant<T>(requested:OrgId,fn:(s:TenantSession)=>Promise<T>){if(requested!==orgId)unavailable();return fn(session);},async withoutTenant<T>():Promise<T>{return unavailable();},async close(){}};}
 /** AIDT-only adapter. Ordinary boot constructs it without IO; every source read stays in caller's tenant transaction. */
 export class PgAidtRunContextProvider implements AidtMessageAcceptancePort,AidtRunContextExecutionPort,AidtRunContextReceiptPort {
- constructor(private readonly db:DatabasePort,private readonly packs:SkillStarterPackSource,private readonly store:AidtRunContextSnapshotStore,private readonly enabled:()=>boolean=()=>false,private readonly clock:()=>string=()=>new Date().toISOString()){}
+ constructor(private readonly db:DatabasePort,private readonly packs:SkillStarterPackSource,private readonly store:AidtRunContextSnapshotStore,private readonly enabled:()=>boolean=()=>false,private readonly clock:()=>string=()=>new Date().toISOString(),private readonly nativeAgents?:AidtNativeAgents){}
  private async timed<T>(session:TenantSession,work:(s:TenantSession)=>Promise<T>):Promise<T>{
   if(!this.enabled())return unavailable();const deadline=Date.now()+AIDT_CONTEXT_LIMITS.prepareTimeoutMs;
   const old=await session.query<{timeout:string}>(`SELECT current_setting('statement_timeout') AS timeout`);
@@ -256,6 +257,18 @@ export class PgAidtRunContextProvider implements AidtMessageAcceptancePort,AidtR
  resolve(orgId:OrgId,actor:Omit<AidtContextActor,"orgId">,guarded:Guarded<Stored>){return this.db.withTenant(orgId,s=>this.timed(s,async tx=>{const who={...actor,orgId},scope=await this.accessIn(tx,who,true),stored=this.disclose(guarded,who,scope.decision);if(stored.requestedBy!==actor.userId)return unavailable();await this.verifyFrozenIn(tx,who,stored,scope);return stored;}));}
  revalidate(orgId:OrgId,actor:Omit<AidtContextActor,"orgId">,stored:Stored){return this.db.withTenant(orgId,s=>this.revalidateIn(s,{...actor,orgId},stored));}
  append(orgId:OrgId,runId:string,event:import("@repo/contracts/aidt-run-context").AidtContextApplicationInput){if(!this.enabled())return Promise.reject(new AidtContextError("AIDT_CONTEXT_NOT_AVAILABLE"));return this.db.withTenant(orgId,s=>this.store.appendIn(s,orgId,runId,event));}
+ async prepareNativeGuide(orgId:OrgId,runId:string) {
+  return this.db.withTenant(orgId,async s=>{
+   const facts=await this.store.readScopeIn(s,orgId,runId);if(!facts)return undefined;
+   const run=await s.query<{agent_id:string;agent_version_id:string}>("SELECT agent_id,agent_version_id FROM agent_runs WHERE org_id=$1 AND id=$2",[orgId,runId]);
+   if(!run.rows[0]||!await this.nativeAgents?.accepts(orgId,run.rows[0].agent_id,run.rows[0].agent_version_id))return undefined;
+   const actor={orgId,userId:facts.requestedBy,projectId:facts.projectId,threadId:facts.threadId};
+   const scope=await this.accessIn(s,actor,true),guarded=await this.store.readIn(s,orgId,runId);if(!guarded)return unavailable();
+   const stored=this.disclose(guarded,actor,scope.decision);await this.verifyFrozenIn(s,actor,stored,scope);
+   const selector=stored.snapshot.selector;if(!selector.entityId)return unavailable();
+   return scope.stages.guideNativeContext(actor,AidtGuideStage.parse(selector.purpose==='summary'?7:selector.stageId),selector.entityId);
+  });
+ }
  async projectCompleted(orgId:OrgId,runId:string) {
   if (!this.enabled()) return;
   await this.db.withTenant(orgId,async s=>{
@@ -265,6 +278,11 @@ export class PgAidtRunContextProvider implements AidtMessageAcceptancePort,AidtR
    const scope=await this.accessIn(s,actor,true);
    const guarded=await this.store.readIn(s,orgId,runId);
    if (!guarded) return;
+   const run=await s.query<{agent_id:string;agent_version_id:string}>("SELECT agent_id,agent_version_id FROM agent_runs WHERE org_id=$1 AND id=$2",[orgId,runId]);
+   if(run.rows[0]&&await this.nativeAgents?.accepts(orgId,run.rows[0].agent_id,run.rows[0].agent_version_id)) {
+    const native=await s.query("SELECT 1 FROM aidt_guide_revisions WHERE org_id=$1 AND project_id=$2 AND record->'nativeTurn'->>'runId'=$3 LIMIT 1",[orgId,facts.projectId,runId]);
+    if(native.rows.length)return;
+   }
    const selector=this.disclose(guarded,actor,scope.decision).snapshot.selector;
    if (selector.purpose==="stage" && selector.entityId)
     await projectSavedSkillOutput(s,scope.stages,actor,scope.decision,selector.stageId,selector.entityId,runId);

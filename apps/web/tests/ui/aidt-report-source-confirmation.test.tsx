@@ -70,11 +70,11 @@ it("requires the referenced test revision, all six sources and the same authoriz
 function ready(row: live.AidtSharedStage): AidtGuideState {
   return { stageId: 7, phase: "ready", artifactRevision: row.revision, revision: 12, confirmed: supplements, currentField: null, proposal: null, waitingFor: null };
 }
-it("routes typed confirmation after each of two test edits directly to a newly sourced confirmed report", async () => {
+it("confirms each new report source through its reviewed round", async () => {
   const { stages, source } = records();
   const history = new Map<number, live.AidtSharedStage>([[source.revision, source]]);
   vi.spyOn(live, "readAidtStageRevision").mockImplementation(async (_project, id, rev) => id === 6 ? history.get(rev) ?? null : null);
-  const request = vi.spyOn(guideApi, "requestAidtGuide").mockImplementation(async () => ready(stages[6]!));
+  const request = vi.spyOn(guideApi, "requestAidtGuide").mockImplementation(async (_scope, _signal, command) => ({ ...ready(stages[6]!), round: { phase: command?.action === "confirmRound" ? "closed" : "review", mode: "direct", missing: [], blockers: [], suggestions: [] } }));
   const write = vi.spyOn(live, "saveAidtStage").mockImplementation(async command => {
     const latest = stages[6]!;
     expect(command.expectedRevision).toBe(latest.revision);
@@ -95,12 +95,10 @@ it("routes typed confirmation after each of two test edits directly to a newly s
       saveGuideTestOrReport(updated, stages, 7, entity, state, token, signal));
     const ui = render(<AidtFieldGuide projectId={projectId} entityId={entity} stageId={7} sessionToken={token} readOnly={false}
       artifactRevision={sourceRevision} artifactConfirmed={artifactConfirmed} onGenerate={generated} onArtifactChanged={() => undefined} />);
-    const input = await screen.findByRole("textbox");
-    fireEvent.change(input, { target: { value: "确认生成小组研究报告" } });
-    fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.click(await screen.findByTestId("aidt-guide-confirm"));
     await waitFor(() => expect(stages[6]?.revision).toBe(sourceRevision + 2));
     expect(generated).toHaveBeenCalledWith(expect.objectContaining({ confirmed: supplements, phase: "ready" }), expect.any(AbortSignal));
-    expect(request.mock.calls.every(([, , command]) => !command)).toBe(true);
+    expect(request.mock.calls.at(-1)?.[2]?.action).toBe("confirmRound");
     const published = stages[6]!.content.reports![entity]!;
     expect(published.sourceStageRevisions).toContainEqual({ stageId: 6, revision: sourceRevision });
     expect(published.confirmedAtRevision).toBe(sourceRevision + 2);

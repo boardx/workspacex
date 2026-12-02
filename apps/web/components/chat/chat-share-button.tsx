@@ -1,4 +1,5 @@
 "use client";
+import { useChatPrivacyEpoch } from "@/lib/chat/use-history-privacy";
 import * as React from "react";
 import { useI18n } from "@/lib/i18n/provider";
 import type { MessageKey } from "@/lib/i18n/messages";
@@ -23,6 +24,8 @@ function errorCopy(error: unknown): MessageKey {
 export function ChatShareButton({ threadId, bearer }: { threadId: string; bearer: string }) {
   const { t } = useI18n();
   const [open, setOpen] = React.useState(false);
+  const epoch = useChatPrivacyEpoch(threadId, bearer);
+  if (epoch !== undefined) return null;
   return <Dialog open={open} onOpenChange={setOpen}>
     <Button variant="ghost" size="xs" onClick={() => setOpen(true)} data-testid="chat-share-open">
       <Share2 aria-hidden className="h-3.5 w-3.5" />{t("chatShare.share")}

@@ -42,6 +42,9 @@ import { MEMORY_PROOF_PATH, checkMemoryProof } from "./lib/memory-proof-boundary
 import { MCP_EXECUTION_BOUNDARIES, checkMcpExecutionBoundary } from "./lib/mcp-execution-boundary.mjs";
 import { ARTIFACT_INDEX_WRITER_PATH, checkArtifactIndexWriter } from "./lib/artifact-index-writer-boundary.mjs";
 import { STANDARD_TOOL_RUN_PATH, checkStandardToolRun } from "./lib/standard-tool-run-boundary.mjs";
+import { AIDT_NATIVE_AGENT_PATH, checkAidtNativeAgent } from "./lib/aidt-native-agent-boundary.mjs";
+import { AIDT_NATIVE_RUN_INPUT_PATH, checkAidtNativeRunInput } from "./lib/aidt-native-run-input-boundary.mjs";
+import { AIDT_CHAT_PRIVACY_PATH, checkAidtChatPrivacy } from "./lib/aidt-chat-privacy-boundary.mjs";
 import { STANDARD_SCHEDULE_PATH, checkStandardSchedule } from "./lib/standard-schedule-boundary.mjs";
 import { ENTERPRISE_FINANCIAL_PATHS, checkEnterpriseFinancialBoundary } from "./lib/enterprise-financial-boundary.mjs";
 import { COMMERCIAL_CAPACITY_PATH, checkCommercialCapacity } from "./lib/commercial-capacity-boundary.mjs";
@@ -417,7 +420,7 @@ const ALLOWLIST = new Map([
   ],
   [
     "src/infrastructure/agent/pg-system-agent-repository.ts",
-    "#662 ensureSystemAgent / republishSystemAgentVersion: the shared write path behind THREE templates now -- `pg-default-agent-repository.ts` (#662), `pg-deep-research-agent-repository.ts`, and `pg-image-gen-agent-repository.ts` (both 2026-08-07) -- a system-provisioned WRITE path with no admin gate to make ONE LAYER UP, because there is no caller to gate against. All three call sites are `auth-registration.controller.ts` immediately after `bootstrapFirstUser`/`registerNewAccount` COMMITS, for the org that same request JUST CREATED, acting as the SAME user who is that org's sole member and its only admin (the authorization already happened: becoming the first user of a brand-new org IS the grant); `backfill-default-agents.ts`/`backfill-deep-research-agent.ts`/`backfill-image-gen-agent.ts` are the equivalent for orgs that pre-date these features, reading admin membership only to pick an actor, never disclosing it. The one SELECT (`agents` by `stable_name`) exists only to decide idempotency -- did this org already get this system agent -- and returns nothing but an id, never a row's content; the INSERTs (`agents`/`agent_versions`/`capability_listings`) and UPDATE (`agents.published_version_id`) write rows this same call is minting from a fixed, hardcoded template per caller (`DEFAULT_AGENT_INSTRUCTIONS`, `DEEP_RESEARCH_AGENT_INSTRUCTIONS`, or `IMAGE_GEN_AGENT_INSTRUCTIONS`), not content sourced from -- or disclosed to -- any other tenant or any other member of this org. No `Guarded<T>` is possible here because nothing is ever read back and shown to anyone: the exported functions' only return value is the id/void they just wrote. ⚠ The exemption is valid ONLY while (a) this file names no tenant table other than `agents`/`agent_versions`/`capability_listings`, (b) it never calls `withoutTenant`, and (c) every call site remains either a post-registration step in `auth-registration.controller.ts` or a backfill script iterating admin-picked actors -- never a route reachable with a caller-supplied `orgId` that differs from the org the request itself just created.",
+    "#662 ensureSystemAgent / republishSystemAgentVersion: the shared write path behind THREE templates now -- `pg-default-agent-repository.ts` (#662), `pg-deep-research-agent-repository.ts`, and `pg-image-gen-agent-repository.ts` (both 2026-08-07) -- a system-provisioned WRITE path with no admin gate to make ONE LAYER UP, because there is no caller to gate against. All three call sites are `auth-registration.controller.ts` immediately after `bootstrapFirstUser`/`registerNewAccount` COMMITS, for the org that same request JUST CREATED, acting as the SAME user who is that org's sole member and its only admin (the authorization already happened: becoming the first user of a brand-new org IS the grant); #7270 adds the fixed AIDT step templates through PgAidtNativeAgentRepository only AFTER service.entityThread authorizes the principal/project/entity; the adapter returns only the published ID and its trust predicate, with exact mounted Skill pin. checkAidtNativeAgent and its counterexamples mechanically bound that metadata path, and aidt-native-agent-real-pg.test.ts proves denial precedes provisioning. This scoped provisioner is the additional authorized caller; it is not a general caller-supplied org template API; `backfill-default-agents.ts`/`backfill-deep-research-agent.ts`/`backfill-image-gen-agent.ts` are the equivalent for orgs that pre-date these features, reading admin membership only to pick an actor, never disclosing it. The one SELECT (`agents` by `stable_name`) exists only to decide idempotency -- did this org already get this system agent -- and returns nothing but an id, never a row's content; the INSERTs (`agents`/`agent_versions`/`capability_listings`) and UPDATE (`agents.published_version_id`) write rows this same call is minting from a fixed, hardcoded template per caller (`DEFAULT_AGENT_INSTRUCTIONS`, `DEEP_RESEARCH_AGENT_INSTRUCTIONS`, or `IMAGE_GEN_AGENT_INSTRUCTIONS`), not content sourced from -- or disclosed to -- any other tenant or any other member of this org. No `Guarded<T>` is possible here because nothing is ever read back and shown to anyone: the exported functions' only return value is the id/void they just wrote. ⚠ The exemption is valid ONLY while (a) this file names no tenant table other than `agents`/`agent_versions`/`capability_listings`, (b) it never calls `withoutTenant`, and (c) every call site remains either a post-registration step in `auth-registration.controller.ts` or a backfill script iterating admin-picked actors -- never a route reachable with a caller-supplied `orgId` that differs from the org the request itself just created.",
   ],
   [
     "src/infrastructure/skill/pg-skill-version-edit-repository.ts",
@@ -748,6 +751,30 @@ for (const root of ROOTS) {
     if (rel === ARTIFACT_INDEX_WRITER_PATH) {
       const errors = checkArtifactIndexWriter(body);
       if (!existsSync(join(API, "scripts/tests/artifact-index-writer-boundary.test.mjs"))) errors.push("index writer authorization counterexamples missing");
+      for (const error of errors) { console.error(`✗ ${rel}: ${error}`); fail++; }
+      continue;
+    }
+    if (rel === AIDT_CHAT_PRIVACY_PATH) {
+      const errors = checkAidtChatPrivacy(body);
+      for (const evidence of ["scripts/tests/aidt-chat-privacy-boundary.test.mjs", "tests/aidt-stages/chat-privacy-real-pg.test.ts"]) {
+        if (!existsSync(join(API, evidence))) errors.push("privacy projection evidence missing: " + evidence);
+      }
+      for (const error of errors) { console.error("✗ " + rel + ": " + error); fail++; }
+      continue;
+    }
+    if (rel === AIDT_NATIVE_RUN_INPUT_PATH) {
+      const errors = checkAidtNativeRunInput(body);
+      for (const evidence of ["scripts/lib/aidt-native-run-input-boundary.test.mjs", "tests/agent-runtime/aidt-native-tool-real-pg.test.ts"]) {
+        if (!existsSync(join(API, evidence))) errors.push(`native bound-input evidence missing: ${evidence}`);
+      }
+      for (const error of errors) { console.error(`✗ ${rel}: ${error}`); fail++; }
+      continue;
+    }
+    if (rel === AIDT_NATIVE_AGENT_PATH) {
+      const errors = checkAidtNativeAgent(body, readFileSync(join(API, "src/interface/controllers/aidt-stages.controller.ts"), "utf8"));
+      for (const evidence of ["scripts/tests/aidt-native-agent-boundary.test.mjs", "tests/agent-runtime/aidt-native-agent-real-pg.test.ts"]) {
+        if (!existsSync(join(API, evidence))) errors.push(`Agent authority evidence missing: ${evidence}`);
+      }
       for (const error of errors) { console.error(`✗ ${rel}: ${error}`); fail++; }
       continue;
     }

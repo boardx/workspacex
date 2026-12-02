@@ -1,3 +1,4 @@
+import { observeChatPrivacy } from "@/lib/chat/history-privacy";
 import * as React from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -46,4 +47,11 @@ it("translates shared code controls without resetting disclosure or replaying cl
  const raw=Array.from({length:12},(_,i)=>`const 原文${i} = "{raw}";`).join("\n");let finish!:()=>void;const copy=vi.fn(()=>new Promise<void>(resolve=>{finish=resolve;}));Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:copy}});
  render(<I18nProvider initialLocale="en"><LanguageSwitcher/><ChatCodeFence><code className="language-typescript">{raw}</code></ChatCodeFence></I18nProvider>);
  expect(screen.getByTestId("chat-code-fence")).toHaveTextContent("12 lines");expect(screen.getByTestId("chat-code-fence-toggle")).toHaveTextContent("Show code");fireEvent.click(screen.getByTestId("chat-code-fence-toggle"));fireEvent.click(screen.getByTestId("chat-code-fence-copy"));locale("zh-CN");expect(screen.getByTestId("chat-code-fence")).toHaveAttribute("data-open","true");expect(screen.getByTestId("chat-code-fence-toggle")).toHaveTextContent("隐藏代码");locale("en");await act(async()=>finish());expect(screen.getByTestId("chat-code-fence-copy")).toHaveTextContent("Copied");expect(copy).toHaveBeenCalledTimes(1);expect(copy).toHaveBeenCalledWith(raw);locale("zh-CN");expect(screen.getByTestId("chat-code-fence-copy")).toHaveTextContent("已复制");
+});
+
+it("removes the snapshot share action when the registered thread first reports epoch zero", () => {
+  render(<ChatShareButton threadId="governed-s2" bearer="viewer" />);
+  expect(screen.getByTestId("chat-share-open")).toBeVisible();
+  act(() => observeChatPrivacy("governed-s2", "viewer", 0));
+  expect(screen.queryByTestId("chat-share-open")).toBeNull();
 });

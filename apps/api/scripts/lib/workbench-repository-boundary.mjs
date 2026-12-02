@@ -47,7 +47,7 @@ const specs={
  // 子任务解析出**它自己的** (attempt, lease) 身份。返回的是授权判定，不是租户内容；
  // 且它 NARROWS——`allowed_tools` 把子任务收窄到只有发布产物那一个工具。
  // 详细理由与形状锁见 workbench-permission-boundaries.mjs 同名条目。
- 'agent-run/pg-parent-run-control.ts':['agent_runs','agent_run_steps','subtask_runs'],
+ 'agent-run/pg-parent-run-control.ts':['agent_runs','agent_run_steps','subtask_runs','aidt_chat_privacy'],
  'agent-run/pg-run-recovery.ts':['agent_runs','agent_run_steps'],
  'artifacts-steering/accept-message-artifact-run-launcher.ts':['agent_runs','agent_run_artifact_context'],
  'artifacts-steering/pg-artifact-continuation-reader.ts':['agent_run_artifact_context','agent_artifacts','agent_artifact_versions'],
@@ -68,16 +68,34 @@ export function checkWorkbenchRepository(path,source,read){
  const errors=[];const ast=ts.createSourceFile(path,source,ts.ScriptTarget.Latest,true);
  const require=(text,pattern,label)=>{if(!pattern.test(text))errors.push(label);};
  const allowed=new Set(specs[path.slice(prefix.length)]);
- let queryCount=0;
+ const privacyImport=ast.statements.some(node=>ts.isImportDeclaration(node)&&node.moduleSpecifier.text==="../chat/aidt-chat-privacy"
+  &&node.importClause?.namedBindings&&ts.isNamedImports(node.importClause.namedBindings)
+  &&node.importClause.namedBindings.elements.some(binding=>binding.name.text==="chatPrivacyVisible"&&!binding.propertyName));
+ function fixedSql(node){
+  if(node&&ts.isStringLiteralLike(node))return node.text;
+  // #7270: the sole reviewed interpolation is a source-visibility predicate.
+  // It can only narrow the existing static attachment query; its implementation
+  // has a separate exact-predicate gate and mutation counterexamples.
+  if(path.endsWith("pg-native-run-inputs.ts")&&privacyImport&&node&&ts.isTemplateExpression(node)
+   &&node.templateSpans.every(span=>ts.isCallExpression(span.expression)&&ts.isIdentifier(span.expression.expression)
+    &&span.expression.expression.text==="chatPrivacyVisible"&&span.expression.arguments.length===1
+    &&ts.isStringLiteralLike(span.expression.arguments[0])&&span.expression.arguments[0].text==="m"))
+   return node.head.text+node.templateSpans.map(span=>"TRUE"+span.literal.text).join("");
+  return null;
+ }
+ let queryCount=0,nativeHumanQueries=0;
  function visit(n){
+  if((ts.isVariableDeclaration(n)||ts.isParameter(n)||ts.isFunctionDeclaration(n))&&n.name?.getText(ast)==="chatPrivacyVisible")errors.push("reviewed source privacy import must not be shadowed");
   if(ts.isMethodDeclaration(n) && !methodNames[path.split('/').at(-1)].includes(n.name.getText(ast))) errors.push('new repository method requires review');
   if(ts.isCallExpression(n)&&ts.isPropertyAccessExpression(n.expression)){
    if(n.expression.name.text==='withoutTenant')errors.push('unscoped tenant execution forbidden');
    if(n.expression.name.text==='query'){
     queryCount++;const arg=n.arguments[0];
-    if(!arg||!ts.isStringLiteralLike(arg))errors.push('SQL must be static');
+    const fixed=fixedSql(arg);
+    if(fixed===null)errors.push('SQL must be static');
     else{
-     const sql=arg.text.replace(/FOR UPDATE(?: OF \w+)?(?: SKIP LOCKED)?/gi,'');
+     const sql=fixed.replace(/FOR UPDATE(?: OF \w+)?(?: SKIP LOCKED)?/gi,'');
+     if(path.endsWith("pg-native-run-inputs.ts")&&sql.includes("m.author_kind='human'"))nativeHumanQueries++;
      for(const [,table] of sql.matchAll(/\b(?:FROM|JOIN|INTO|UPDATE)\s+(\w+)/gi))if(!allowed.has(table))errors.push('unexpected table '+table);
      require(sql,/\borg_id\s*=\s*\$1\b|INSERT\s+INTO\s+\w+\s*\([^)]*\borg_id\b/i,'tenant SQL predicate missing');
      if(!n.arguments[1])errors.push('SQL tenant bindings missing');
@@ -86,6 +104,8 @@ export function checkWorkbenchRepository(path,source,read){
   }ts.forEachChild(n,visit);
  }visit(ast);if(!queryCount)errors.push('boundary SQL disappeared');
  if(path.endsWith('pg-native-run-inputs.ts')){
+  if(nativeHumanQueries!==2)errors.push('both bound input and attachment candidate must be human messages');
+  require(source,/AND \$\{chatPrivacyVisible\("m"\)\}/,'historical attachment reads require the shared source privacy predicate');
   // issue #3727：范围 = 触发消息附件 ∪ 正文 `@<filename>` 点名的历史附件，两个分支共用
   // 同线程 ∧ 同作者 ∧ 人类消息三条锚；点名只能来自触发消息正文（$5 = run.body）；候选行
   // 必须经 domain 纯函数收敛后才判 maxFiles（上限判在收敛之后，不在 SQL LIMIT 里）。
@@ -157,6 +177,8 @@ export function checkWorkbenchRepository(path,source,read){
   require(source,/WHERE i\.org_id=\$1 AND i\.run_id=\$2/,'public interjections need tenant and run binding');
  }
  if(path.endsWith('pg-parent-run-control.ts')){
+  require(source,/SELECT 1 FROM aidt_chat_privacy privacy JOIN agent_runs r\s+ON r\.org_id=privacy\.org_id AND r\.thread_id=privacy\.thread_id WHERE r\.org_id=\$1 AND r\.id=\$2/,'source policy must only inspect the actual parent run metadata');
+  require(source,/if \(governed\.rows\.length\) return check\(null\);/,'governed memory tools must be denied, never granted');
   require(source,/FOR UPDATE OF r/,'authority row lock missing');
   require(source,/r\.lease_epoch=\$3 AND r\.lease_expires_at>now\(\)/,'authority lease check missing');
   require(source,/return check\(row \?/,'snapshot must pass through authority callback');

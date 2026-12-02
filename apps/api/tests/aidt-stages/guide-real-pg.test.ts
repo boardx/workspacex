@@ -152,3 +152,27 @@ it("restores a legacy student's latest numbered outline for review and accepts a
       .toMatchObject({original:questions,adopted:questions,guideConfirmed:true,consent:null,goal});
   } finally { await f.cleanup(); }
 });
+
+it("resumes the native round from another service without a second transcript or stage publication", async () => {
+  const f = await createBridgePgFixture(db);
+  try {
+    const id = randomUUID();
+    await f.save(1, { ["problemEntity:" + id]: JSON.stringify({ id,title:"校门等候",archived:false }) });
+    const other = new AidtStagesService(new PgAidtStageRepository(db), () => true);
+    const before = await f.stages.guide(f.actor,1,id);
+    const turn = { operationId:randomUUID(),expectedRevision:before.revision,expectedArtifactRevision:before.artifactRevision,
+      chatMessageId:randomUUID(),runId:randomUUID(),message:"请结束本轮",
+      interpreted:{intent:"clarify" as const,answers:[],reply:"请选择。",roundAction:"requestEnd" as const} };
+    const chosen = await f.stages.guideNative(f.actor,1,id,turn);
+    expect(chosen.round?.phase).toBe("choosing");
+    expect(await other.guideNative(f.actor,1,id,turn)).toEqual(chosen);
+    const direct = await other.guide(f.owner,1,id,{action:"endDirect",expectedRevision:chosen.revision,expectedArtifactRevision:chosen.artifactRevision,operationId:randomUUID()});
+    expect(direct.round?.missing).toContain("people");
+    const closed = await other.guide(f.owner,1,id,{action:"confirmRound",expectedRevision:direct.revision,expectedArtifactRevision:direct.artifactRevision,operationId:randomUUID()});
+    expect(closed.round?.phase).toBe("closed");
+    expect((await f.stages.guide(f.actor,1,id)).round).toEqual(closed.round);
+    expect(closed.exchanges).toBeUndefined();
+    expect((await f.stages.get(f.actor,1)).stage?.revision).toBe(before.artifactRevision);
+    await expect(f.stages.guide(f.actor,2,randomUUID())).rejects.toMatchObject({reasonCode:"AIDT_STAGE_PREREQUISITE"});
+  } finally { await f.cleanup(); }
+});

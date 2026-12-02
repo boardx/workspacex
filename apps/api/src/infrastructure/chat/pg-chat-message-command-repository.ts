@@ -1,3 +1,5 @@
+import { chatPrivacyVisible, chatPrivacyState } from "./aidt-chat-privacy";
+import type {AidtNativeAgents} from "../../application/agent/aidt-native-agent";
 import {attachmentExtractionPresentation} from "../../application/chat/attachment-extraction-presentation";
 import { agentSkillScopeForStableName } from "../../domain/agent/skill-scope";
 import { sameRunSkillScope } from "../../application/chat/agent-skill-scope";
@@ -55,7 +57,7 @@ async function findAcceptedIn(
             ARRAY(SELECT a.id FROM chat_message_attachments a
               WHERE a.org_id=m.org_id AND a.message_id=m.id ORDER BY a.id) AS attachment_ids
        FROM chat_messages m JOIN agent_runs r ON r.input_message_id=m.id AND r.org_id=m.org_id
-      WHERE m.org_id=$1 AND m.thread_id=$2 AND m.author_id=$3 AND m.client_message_id=$4::uuid`,
+      WHERE m.org_id=$1 AND m.thread_id=$2 AND ${chatPrivacyVisible("m")} AND m.author_id=$3 AND m.client_message_id=$4::uuid`,
     [orgId, input.threadId, input.actorId, input.clientMessageId],
   );
   return result.rows[0] ? accepted(result.rows[0]) : null;
@@ -63,7 +65,7 @@ async function findAcceptedIn(
 
 export class PgChatMessageCommandRepository implements ChatMessageCommandRepository {
   constructor(private readonly db: DatabasePort,private readonly coreModels?:OrgCoreModelAvailability,
-    private readonly aidtAcceptance?: AidtMessageAcceptancePort) {}
+    private readonly aidtAcceptance?: AidtMessageAcceptancePort,private readonly nativeAidtAgents?:Pick<AidtNativeAgents,"accepts">) {}
 
   private aidtActor(orgId: OrgId, input: { projectId: string | null; threadId: string; actorId: string }): AidtContextActor {
     if (input.projectId === null) throw new AidtContextError("AIDT_CONTEXT_NOT_AVAILABLE");
@@ -128,7 +130,9 @@ export class PgChatMessageCommandRepository implements ChatMessageCommandReposit
       let prepared: Awaited<ReturnType<AidtMessageAcceptancePort["prepareIn"]>> | undefined;
       if (aidt) {
         const actor = this.aidtActor(orgId, input);
-        if (actor.projectId !== aidt.selector.projectId || runSnapshot.skillScope !== "general") {
+        const managedNative = runSnapshot.skillScope === "agent_pins" && runSnapshot.skillVersionIds.length === 1
+          && await this.nativeAidtAgents?.accepts(orgId,runSnapshot.agentId,runSnapshot.agentVersionId) === true;
+        if (actor.projectId !== aidt.selector.projectId || (runSnapshot.skillScope !== "general" && !managedNative)) {
           throw new AidtContextError("AIDT_CONTEXT_NOT_AVAILABLE");
         }
         // The AIDT port takes project -> organization/member -> thread locks using
@@ -138,7 +142,8 @@ export class PgChatMessageCommandRepository implements ChatMessageCommandReposit
           skillVersionIds: runSnapshot.skillVersionIds, skillScope: runSnapshot.skillScope,
         });
         if (prepared.selectorHash !== aidt.hash || prepared.snapshot.focus.skillVersionId !== prepared.focusSkillVersionId
-          || !runSnapshot.skillVersionIds.includes(prepared.focusSkillVersionId)) {
+          || !runSnapshot.skillVersionIds.includes(prepared.focusSkillVersionId)
+          || (managedNative && runSnapshot.skillVersionIds[0] !== prepared.focusSkillVersionId)) {
           throw new AidtContextError("AIDT_CONTEXT_SNAPSHOT_MISMATCH");
         }
         runSnapshot = { ...runSnapshot, skillVersionIds: [prepared.focusSkillVersionId] };
@@ -303,6 +308,7 @@ export class PgChatMessageCommandRepository implements ChatMessageCommandReposit
     },
   ) {
     const page = await this.db.withTenant(orgId, async (s) => {
+      const privacy = await chatPrivacyState(s,orgId,input.threadId);
       const result = await s.query<{
         id: string; author_kind: "human" | "agent"; author_id: string; agent_id: string | null;
         body: string; client_message_id: string | null; agent_run_id: string | null;
@@ -320,7 +326,7 @@ export class PgChatMessageCommandRepository implements ChatMessageCommandReposit
                 m.reply_to_message_id,m.raw_transcript,m.visibility_scope,m.created_at
            FROM chat_messages m
            LEFT JOIN agent_runs r ON r.org_id = m.org_id AND r.input_message_id = m.id
-          WHERE m.org_id=$1 AND m.thread_id=$2
+          WHERE m.org_id=$1 AND m.thread_id=$2 AND ${chatPrivacyVisible("m")}
             AND ($3::timestamptz IS NULL OR (m.created_at,m.id) > ($3::timestamptz,$4::text))
           ORDER BY m.created_at ASC, m.id ASC LIMIT $5`,
         [orgId, input.threadId, input.after?.createdAt ?? null,
@@ -328,6 +334,7 @@ export class PgChatMessageCommandRepository implements ChatMessageCommandReposit
       );
       const hasMore = result.rows.length > input.limit;
       return {
+        ...privacy,
         hasMore,
         rows: result.rows.slice(0, input.limit).map((row): MessagePageRow => ({
           id: row.id, authorKind: row.author_kind, authorId: row.author_id,

@@ -37,6 +37,12 @@ export class PgParentRunControlReader implements ParentCancellationReader, ToolA
                AND s.started_at>=r.started_at ORDER BY s.seq DESC LIMIT 1) AS attempt_id
          FROM agent_runs r WHERE r.org_id=$1 AND r.id=$2 FOR UPDATE OF r`,
         [input.orgId, input.parentRunId, input.leaseEpoch]);
+      // Source privacy policy applies to every Agent in a registered S2 thread, irrespective of grants.
+      if (input.toolName && ["wx_remember","wx_knowledge_search","wx_knowledge_read"].includes(input.toolName)) {
+        const governed = await session.query(`SELECT 1 FROM aidt_chat_privacy privacy JOIN agent_runs r
+          ON r.org_id=privacy.org_id AND r.thread_id=privacy.thread_id WHERE r.org_id=$1 AND r.id=$2`,[input.orgId,input.parentRunId]);
+        if (governed.rows.length) return check(null);
+      }
       /**
        * #2931 —— 严格回退：只有当这个 id **不是**父 run 时才查子任务表。一个产文件的
        * durable 子任务必须用自己的 (run, attempt, lease) 身份被授权；在此之前它在

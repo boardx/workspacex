@@ -4,8 +4,9 @@ import * as React from "react";
 export type HostRunSenderScope = Readonly<{ orgId?: string | null; userId?: string | null; sessionToken?: string | null; projectId?: string | null; threadId?: string | null }>;
 export type HostRunScope = Readonly<Required<{ [K in keyof HostRunSenderScope]: string }> & { task: string }>;
 export type HostRunObservation = Readonly<{ runId: string; threadId: string; clientMessageId: string | null }>;
-export type FrozenHostRunContext = Readonly<{ forwardedProps: Readonly<Record<string, unknown>>; matches: (sender: HostRunSenderScope) => boolean; threadId: string; started: (clientMessageId:string) => void; accepted: (observation: HostRunObservation) => void }>;
-type Port = { generation: number; capture: (sender: HostRunSenderScope) => FrozenHostRunContext; observe: (sender: HostRunSenderScope, observation: HostRunObservation, generation: number) => void };
+export type FrozenHostRunContext = Readonly<{ forwardedProps: Readonly<Record<string, unknown>>; matches: (sender: HostRunSenderScope) => boolean; threadId: string; started: (clientMessageId:string, text?:string) => void; accepted: (observation: HostRunObservation) => void }>;
+export type HostSendInput = { text: string; attachmentMimes: readonly string[]; whileRunning?: boolean };
+type Port = { prepare?: (sender: HostRunSenderScope, input: HostSendInput) => Promise<void> | undefined; generation: number; capture: (sender: HostRunSenderScope) => FrozenHostRunContext; observe: (sender: HostRunSenderScope, observation: HostRunObservation, generation: number) => void };
 export const HOST_RUN_CONTEXT_UNAVAILABLE = "本次材料或访问范围尚未就绪，请重新核对后发送；草稿已保留。";
 export const HOST_RUN_BUSY = "当前讨论还在运行，请完成后再发送；草稿已保留。";
 const Context = React.createContext<Port | null>(null);
@@ -19,7 +20,7 @@ function freezeProps(value: Readonly<Record<string, unknown>>) {
 }
 
 /** Optional transport data only. The host's selector never grants server permissions. */
-export function HostRunContextProvider({ scope, forwardedProps, onRunAccepted, onAttemptStarted, children }: { scope: HostRunScope; forwardedProps: Readonly<Record<string, unknown>> | null; onRunAccepted?: (observation: HostRunObservation) => void; onAttemptStarted?:(clientMessageId:string)=>void; children: React.ReactNode }) {
+export function HostRunContextProvider({ scope, forwardedProps, prepareText, onRunAccepted, onAttemptStarted, children }: { scope: HostRunScope; prepareText?: (input: HostSendInput) => Promise<void> | undefined; forwardedProps: Readonly<Record<string, unknown>> | null; onRunAccepted?: (observation: HostRunObservation) => void; onAttemptStarted?:(clientMessageId:string, text?:string)=>void; children: React.ReactNode }) {
   const key = JSON.stringify([...scopeKeys.map(field => scope[field]), scope.task]);
   const lifetime = React.useRef({ key, generation: 0, active: true, scope, forwardedProps, onRunAccepted, onAttemptStarted, clientMessageId:null as string|null, observed:new Set<string>() });
   if (lifetime.current.key !== key) { lifetime.current.generation++; lifetime.current.clientMessageId=null; lifetime.current.observed.clear(); }
@@ -30,14 +31,19 @@ export function HostRunContextProvider({ scope, forwardedProps, onRunAccepted, o
     if(!owner.active || owner.generation!==generation || observation.threadId!==owner.scope.threadId || owner.clientMessageId!==null && observation.clientMessageId!==owner.clientMessageId || owner.observed.has(observation.runId)) return;
     owner.observed.add(observation.runId); owner.onRunAccepted?.(observation);
   },[]);
-  const port = React.useMemo<Port>(() => { const generation = lifetime.current.generation; return { generation, capture(sender) {
+  const port = React.useMemo<Port>(() => { const generation = lifetime.current.generation; return { generation, prepare(sender, input) {
+    if (!prepareText) return;
+    const current = () => lifetime.current.active && lifetime.current.generation === generation && sameSender(sender, lifetime.current.scope);
+    if (!current()) throw new Error(HOST_RUN_CONTEXT_UNAVAILABLE);
+    return prepareText(input)?.then(() => { if (!current()) throw new Error(HOST_RUN_CONTEXT_UNAVAILABLE); });
+  }, capture(sender) {
     const owner = lifetime.current;
     if (!owner.active || owner.key !== key || owner.generation !== generation || !forwardedProps || !owner.forwardedProps || !scopeKeys.every(field => !!owner.scope[field]) || !sameSender(sender, owner.scope)) throw new Error("HOST_RUN_CONTEXT_UNAVAILABLE");
     const boundScope = { ...owner.scope }, props = freezeProps(owner.forwardedProps);
-    return Object.freeze({ forwardedProps: props, threadId: boundScope.threadId, matches: (current: HostRunSenderScope) => lifetime.current.active && lifetime.current.generation === generation && sameSender(current, boundScope), started: clientMessageId => { const owner=lifetime.current; if(owner.active && owner.generation===generation && owner.forwardedProps && clientMessageId!==owner.clientMessageId) {owner.clientMessageId=clientMessageId;owner.observed.clear();owner.onAttemptStarted?.(clientMessageId);} }, accepted: observation => publish(generation,observation) });
+    return Object.freeze({ forwardedProps: props, threadId: boundScope.threadId, matches: (current: HostRunSenderScope) => lifetime.current.active && lifetime.current.generation === generation && sameSender(current, boundScope), started: (clientMessageId, text) => { const owner=lifetime.current; if(owner.active && owner.generation===generation && owner.forwardedProps && clientMessageId!==owner.clientMessageId) {owner.clientMessageId=clientMessageId;owner.observed.clear();owner.onAttemptStarted?.(clientMessageId, text);} }, accepted: observation => publish(generation,observation) });
   }, observe(sender, observation, generation) {
     if (sameSender(sender, lifetime.current.scope)) publish(generation,observation);
-  } }; }, [key, forwardedProps, publish]);
+  } }; }, [key, forwardedProps, prepareText, publish]);
   return <Context.Provider value={port}>{children}</Context.Provider>;
 }
 
@@ -60,5 +66,27 @@ export function useHostRunContext(sender: HostRunSenderScope) {
     return { context: snapshot, forwardedProps: snapshot?.forwardedProps ?? {}, isCurrent: resolved => snapshot === null || (lifetime.current.active && lifetime.current.generation === generation && snapshot.matches(lifetime.current.sender) && (resolved === undefined || resolved === snapshot.threadId)) };
   }, [port, stableSender]);
   const observeRun = React.useCallback((observation: HostRunObservation) => { if (lifetime.current.active && sameSender(lifetime.current.sender, stableSender)) port?.observe(stableSender, observation, port.generation); }, [port, stableSender]);
-  return { capture, present: port !== null, observeRun, lifecycleKey:JSON.stringify([key,port?.generation ?? null]) };
+  const prepareText = React.useCallback((input: HostSendInput) => port?.prepare?.(stableSender, input), [port, stableSender]);
+  const preparing = React.useRef(false);
+  const prepareSend = React.useCallback((input: HostSendInput, retry: FrozenHostRunContext | null | undefined, draftIsCurrent: () => boolean) => {
+    if (preparing.current) return null;
+    if (retry && !retry.matches(stableSender)) throw new Error(HOST_RUN_CONTEXT_UNAVAILABLE);
+    const work = prepareText(input);
+    if (!work) return capture(retry);
+    // A host write can change which revision the next run is permitted to read.
+    // Capture after it finishes, and keep any draft edited during the wait.
+    preparing.current = true;
+    return work.then(() => lifetime.current.active && draftIsCurrent() ? capture() : null).finally(() => { preparing.current = false; });
+  }, [prepareText, stableSender, capture]);
+  const prepareWhileRunning = React.useCallback(async (text: string, forceQueue: boolean, cancel: () => void) => {
+    if (preparing.current) return;
+    const work = !forceQueue && prepareText({ text, attachmentMimes: [], whileRunning: true });
+    if (work) {
+      preparing.current = true;
+      try { cancel(); await work; }
+      finally { preparing.current = false; }
+    }
+    throw new Error(HOST_RUN_BUSY);
+  }, [prepareText]);
+  return { capture, prepareSend, prepareWhileRunning, present: port !== null, observeRun, lifecycleKey:JSON.stringify([key,port?.generation ?? null]) };
 }

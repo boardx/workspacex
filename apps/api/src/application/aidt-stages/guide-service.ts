@@ -1,6 +1,7 @@
+import { aidtContextCanonicalJson } from "@repo/contracts/aidt-run-context";
 import { AIDT_TEST_GROUP_ROUND_PREFIX } from "@repo/contracts/aidt-return-reflection";
-import { randomUUID } from "node:crypto";
-import { isAidtInterviewOutlineEdit, AIDT_GUIDE_FIELDS, AidtGuideStage, aidtGuideScopeKey, type AidtGuideCommand, type AidtGuideState } from "@repo/contracts/aidt-workshop/guide";
+import { createHash, randomUUID } from "node:crypto";
+import { isAidtInterviewOutlineEdit, AIDT_GUIDE_FIELDS, AidtGuideStage, aidtGuideScopeKey, type AidtGuideCommand, type AidtGuideField, type AidtGuideState, type AidtNativeGuideTurn } from "@repo/contracts/aidt-workshop/guide";
 import { AidtEntityId, StageContent, isStageRequestTooLarge, type SharedStageValue } from "@repo/contracts/aidt-stages";
 import { aidtProblemEntityHasConfirmation } from "@repo/contracts/aidt-workshop/completion";
 import { listAidtProblems, readAidtProblemEntityDraft } from "@repo/contracts/aidt-workshop/aidt-problem-entities";
@@ -14,6 +15,7 @@ import { AidtStageError } from "../../domain/aidt-stages/errors";
 import { explicitInterviewTurn, recoverInterviewOutline, resumeInterviewGuide, reviewInterviewQuestions, studentQuestionList, suggestInterviewQuestions } from "./guide-interview";
 import { checkedInterviewExcerpt, interviewSyntheticAsrContext } from "./interview-skill-draft";
 import { clearGuideTestRound, evidenceBoundGuideFields, liveGuideEvidence, sensitiveGuideFields } from "./guide-evidence";
+import { confirmedScopes } from "./guide-enrollment";
 import { guideSources, projectWorkshopProgress, rebaseReportGuide } from "./guide-progress";
 import { aidtSavedEntityTitle, isAidtPrototypeEntityArchived } from "./entity-thread";
 import { forTestBasis, type GuideRecord } from "./guide-workflow";
@@ -23,12 +25,16 @@ import type { GuideDialogueContext, GuideDialogueResult } from "./guide-dialogue
 import type { StageTransaction, StageActor } from "./ports";
 import type { Guarded } from "../security/permission-filter";
 
+import { authorizedRoundIntent, isRoundCommand, roundInstruction } from "./guide-round";
+
 type DialoguePass =
+  | { native: AidtNativeGuideTurn; result: GuideDialogueResult }
   | { prepare(context: GuideDialogueContext, version: string): void }
   | { version: string; result: GuideDialogueResult };
 
 export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarded<T>) => T, actor: StageActor,
-  stageId: AidtGuideStage, entity: string | undefined, command?: AidtGuideCommand, dialogue?: DialoguePass): Promise<AidtGuideState> {
+  stageId: AidtGuideStage, entity: string | undefined, command?: AidtGuideCommand, dialogue?: DialoguePass,
+  readNativeFields?: (fields: AidtGuideField[]) => void): Promise<AidtGuideState> {
   if (!tx.guide) throw new AidtStageError("AIDT_STAGE_UNAVAILABLE");
   const entityId = stageId === 7 ? entity ?? "group-report" : entity;
   if (!AidtGuideStage.safeParse(stageId).success || (entityId !== undefined && !AidtEntityId.safeParse(entityId).success)) {
@@ -100,14 +106,18 @@ export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarde
   const fieldInterview = interview && current
     && !interviewSyntheticAsrContext(current.content.draft.fields, interview.id, actor.projectId) ? interview : undefined;
   if (fieldInterview) record = resumeInterviewGuide(record, fieldInterview);
-  if (command && current && fieldInterview?.kind === "observation" && !isAidtInterviewConfirmed(current.content.draft.fields, fieldInterview.id)) {
+  if ((command || readNativeFields) && current && fieldInterview?.kind === "observation" && !isAidtInterviewConfirmed(current.content.draft.fields, fieldInterview.id)) {
     record = { ...record, observationGuide: true };
   }
   const testGroup = stageId === 6 && current ? readAidtTestGroups(current.content.draft.fields).find(item => item.id === entityId) : undefined;
   const basis = aidtTestGuideBasis(testGroup);
   const basisChanged = stageId === 6 && (record.testBasis ?? "field") !== basis;
   if (stageId === 6) record = forTestBasis(record,basis);
-  const requestKey = command && JSON.stringify([stageId, entityId ?? null, command.expectedRevision, command.action, command.action === "message" ? null : command.fieldId,
+  const native = dialogue && "native" in dialogue ? dialogue.native : undefined;
+  const nativeTurn = native && {runId:native.runId, chatMessageId:native.chatMessageId};
+  const requestKey = native ? createHash("sha256").update(aidtContextCanonicalJson(["native",stageId,entityId,native])).digest("hex")
+    : command && isRoundCommand(command) ? JSON.stringify([stageId,entityId ?? null,command.action,command.expectedRevision,command.expectedArtifactRevision])
+    : command && JSON.stringify([stageId, entityId ?? null, command.expectedRevision, command.action, command.action === "message" ? null : command.fieldId,
     command.action === "confirm" ? null : command.value,
     ...(command.action === "message" && command.expectedArtifactRevision !== undefined ? [command.expectedArtifactRevision] : [])]);
   const receipt = command && disclose(await tx.guide.receipt(command.operationId));
@@ -115,11 +125,22 @@ export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarde
   const sensitive = sensitiveGuideFields(stageId);
   const protectedFields = evidenceBoundGuideFields(stageId);
   const evidenceKey = sensitive.length && entityId ? await liveGuideEvidence(tx, current, entityId) : null;
+  const roundBinding = {artifactRevision:before,evidenceKey};
+  if (record.round && (record.roundBinding?.artifactRevision !== before || record.roundBinding.evidenceKey !== evidenceKey)) {
+    // The explicit native publication immediately after closing advances the physical revision.
+    // Source rebases already discarded this round; revoked evidence can never carry it forward.
+    const mayBePublished = current && record.round.phase === "closed" && !record.round.missing.length && !record.round.blockers.length
+      && record.roundBinding?.evidenceKey === evidenceKey;
+    const published = mayBePublished && (stageId === 7 ? !!(current.content.reports?.[entityId ?? "group-report"]
+      ?? (entityId === "group-report" ? current.content.summaryReport : undefined))?.confirmedAtRevision
+      : (await confirmedScopes(current,stages)).has(entityId ?? ""));
+    if (!published) record = {...record, round:undefined, roundBinding:undefined};
+  }
   const permitted = !!evidenceKey && record.evidenceKey === evidenceKey;
-  const activeDialogue = command?.action === "message" && (!testGroup?.confirmedFromMessageId ||
+  const activeDialogue = !!readNativeFields || command?.action === "message" && (!testGroup?.confirmedFromMessageId ||
     (dialogue && ("prepare" in dialogue || dialogue.result.answers.length > 0)));
   const configFor = (artifact: SharedStageValue | null, confirmed: Record<string, string>) => {
-    const base = guideConfig(stageId, artifact, entityId, confirmed, record.dialogue || activeDialogue, record.observationGuide);
+    const base = guideConfig(stageId, artifact, entityId, confirmed, record.dialogue || activeDialogue || !!record.round || !!(command && isRoundCommand(command)), record.observationGuide);
     return { ...base, waiting: (field: (typeof base.fields)[number]) => base.waiting(field) ?? (
       sensitive.includes(field.id) && !evidenceKey ? (stageId === 2 ? "请先关联可访问的原始记录，定位并核对摘录。"
         : "请先关联可访问的现场材料或有效问卷答卷。") : null) };
@@ -135,6 +156,12 @@ export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarde
   // empty field-research group. Never detach an existing source via dialogue.
   const canDeclareGap = testGroup && basis === "field" && !testGroup.source && !testGroup.material &&
     !testGroup.said && !testGroup.did && !testGroup.interpretation && !record.confirmed.feedback && !record.evidenceKey;
+  function availableDialogueFields() {
+    const available = config(record.confirmed);
+    const fields = available.fields.filter(field => !available.waiting(field));
+    if (canDeclareGap) fields.push(AIDT_GUIDE_FIELDS[6].find(field => field.id === "evidenceGap")!);
+    return fields;
+  }
   if (record.transcriptEvidenceKey && record.transcriptEvidenceKey !== evidenceKey) {
     record = { ...record, transcriptEvidenceKey: undefined, exchanges: undefined };
   }
@@ -148,12 +175,15 @@ export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarde
     ? recoverInterviewOutline(record, fieldInterview) : undefined;
   if (recovered) record = { ...record, proposal: { fieldId: "interviewQuestions", value: recovered, artifactRevision: before } };
   const change = receipt ? undefined : command;
+  if (change && "expectedArtifactRevision" in change && change.expectedArtifactRevision !== undefined && change.expectedArtifactRevision !== before)
+    throw new AidtStageError("AIDT_STAGE_REVISION_CONFLICT");
   if (recovered && change?.action === "confirm") throw new AidtStageError("AIDT_STAGE_REVISION_CONFLICT");
   const editingOutline = !!fieldInterview && change?.action === "message" && (isAidtInterviewOutlineEdit(change.value)
     || (record.proposal?.fieldId === "interviewQuestions" && !!explicitInterviewTurn({
       stageId, fields: [...config(record.confirmed).fields], confirmed: record.confirmed, currentField: null,
       proposal: record.proposal, waitingFor: null, message: change.value,
     })?.approveInterviewQuestions));
+  // Saving a projected, redacted record would delete another member's evidence.
   if (change && !editingOutline && !basisChanged && !evidenceKey && saved && (saved.transcriptEvidenceKey || saved.evidenceKey || sensitive.some(field => saved.confirmed[field])
     || (saved.proposal && sensitive.includes(saved.proposal.fieldId)))) throw new AidtStageError("AIDT_STAGE_READONLY");
   if (change?.action === "message") {
@@ -161,10 +191,8 @@ export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarde
     const version = JSON.stringify([before, record.revision, sourceKey, evidenceKey]);
     if (dialogue && "prepare" in dialogue) {
       const { view } = await runAidtGuide({ stageId, config, record, artifactRevision: before });
-      const available = config(record.confirmed);
       const { suggestedValue } = withSuggestion(view, current);
-      const fields = available.fields.filter(f => !available.waiting(f));
-      if (canDeclareGap) fields.push(AIDT_GUIDE_FIELDS[6].find(field => field.id === "evidenceGap")!);
+      const fields = availableDialogueFields();
       const problemCard = problemValues ? {
         title: entityId ? aidtSavedEntityTitle(current, entityId, "stage") ?? undefined : undefined,
         values: problemValues,
@@ -176,9 +204,44 @@ export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarde
       }, version);
       return view;
     }
-    if (!dialogue || dialogue.version !== version) throw new AidtStageError("AIDT_STAGE_REVISION_CONFLICT");
+    if (!dialogue || ("version" in dialogue && dialogue.version !== version)) throw new AidtStageError("AIDT_STAGE_REVISION_CONFLICT");
   }
   let interpreted = change?.action === "message" && dialogue && "result" in dialogue ? dialogue.result : undefined;
+  if (native && interpreted && change?.action === "message") {
+    const literal = roundInstruction(change.value);
+    const action = literal ?? interpreted.roundAction;
+    if (action && !authorizedRoundIntent(change.value, action)) throw new AidtStageError("AIDT_STAGE_INVALID");
+    if (action) interpreted = {...interpreted, roundAction:action};
+    if (!action && fieldInterview && record.proposal?.fieldId === "interviewQuestions") {
+      const approved = explicitInterviewTurn({stageId, fields:[...config(record.confirmed).fields], message:change.value,
+        observation:fieldInterview.kind === "observation" ? true : undefined, confirmed:record.confirmed, proposal:record.proposal,
+        waitingFor:null,currentField:null});
+      if (approved?.approveInterviewQuestions) interpreted = approved;
+    }
+    if (!action && interpreted.answers.some(answer =>
+      ["feedback","quote","observationFinding","observation","impact","implementation","team"].includes(answer.fieldId)
+      && !change.value.includes(answer.value))) throw new AidtStageError("AIDT_STAGE_INVALID");
+    if (interpreted.suggestions?.length && action !== "inferMissing") throw new AidtStageError("AIDT_STAGE_INVALID");
+  }
+  // A student may supply a final fact and request closure in one message.
+  // Apply that fact through its normal native/evidence validation before freezing the review.
+  const afterAnswer = native && interpreted?.roundAction && interpreted.answers.length ? interpreted.roundAction : undefined;
+  if (afterAnswer && interpreted) {
+    if (afterAnswer === "inferMissing" || interpreted.answers.some(item => !native!.message.includes(item.value)))
+      throw new AidtStageError("AIDT_STAGE_INVALID");
+    interpreted = {...interpreted, roundAction:undefined};
+  }
+  if (change && (isRoundCommand(change) || interpreted?.roundAction)) {
+    const result = await runAidtGuide({stageId, config, record, roundBinding, artifactRevision:before,
+      command:change, dialogue:interpreted});
+    const nextRecord = {...result.record, nativeTurn};
+    if (isStageRequestTooLarge(nextRecord)) throw new AidtStageError("AIDT_STAGE_TOO_LARGE");
+    await tx.guide.append(stageId, entityId ?? "", nextRecord, change.operationId, requestKey!);
+    return result.view;
+  }
+  // An answer or edit invalidates a previously reviewed snapshot. Ordinary questions leave it intact.
+  if (change && (change.action === "propose" || change.action === "confirm" || interpreted?.answers.length))
+    record = {...record,round:undefined,roundBinding:undefined};
   // A client predating artifact-revision binding first pins the recovered list in a normal proposal.
   if (recovered && change?.action === "message" && change.expectedArtifactRevision === undefined && interpreted?.approveInterviewQuestions) {
     interpreted = { ...interpreted, approveInterviewQuestions: undefined };
@@ -208,7 +271,7 @@ export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarde
     record = { ...forTestBasis(record, "gap"), exchanges: record.exchanges };
     switchingToGap = true;
   }
-  if (change && change.action !== "message" && stageId === 2 && entityId && current && change.fieldId === "quote") {
+  if (change && (change.action === "confirm" || change.action === "propose") && stageId === 2 && entityId && current && change.fieldId === "quote") {
     const quote = change.action === "propose" ? change.value : record.proposal?.value;
     const excerpt = checkedInterviewExcerpt(current.content.draft.fields, entityId, actor.projectId);
     if (!quote || !excerpt?.text.includes(quote)) throw new AidtStageError("AIDT_STAGE_INVALID");
@@ -226,7 +289,10 @@ export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarde
     const suggestion = guideSuggestion(stage, stageId, entityId, field.id) || (!basisChanged && saved?.confirmed[field.id]);
     return suggestion && suggestion.length <= field.maxLength ? { ...view, suggestedValue: suggestion } : view;
   }
-  if (!change || !requestKey) return withSuggestion(transition.view, current);
+  if (!change || !requestKey) {
+    readNativeFields?.(availableDialogueFields());
+    return withSuggestion(transition.view, current);
+  }
   const previous = record;
   record = transition.record;
   const written = change.action === "confirm" ? [change.fieldId]
@@ -234,7 +300,7 @@ export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarde
       previous.confirmed[id] !== record.confirmed[id] || interpreted?.reviewProblem && problemValues?.[id] !== record.confirmed[id]));
   const clearedReason = stageId === 6 && change.action === "message"
     && learned.some(answer => answer.fieldId === "returnReason" && answer.value === "");
-  if (evidenceKey && (change.action === "message" ? written.some(id => protectedFields.includes(id)) : protectedFields.includes(change.fieldId))) {
+  if (evidenceKey && (change.action === "message" ? written.some(id => protectedFields.includes(id)) : "fieldId" in change && protectedFields.includes(change.fieldId))) {
     record = { ...record, evidenceKey };
   }
   if (evidenceKey && change.action === "message") record = { ...record, transcriptEvidenceKey: evidenceKey };
@@ -309,6 +375,12 @@ export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarde
         exchanges: [...record.exchanges!.slice(0, -1), { ...last, assistant: reviewInterviewQuestions(questionDraft, fieldInterview.kind === "observation") }] };
     }
   }
+  if (afterAnswer && interpreted) {
+    const result = await runAidtGuide({stageId, config:next, command:change, artifactRevision,
+      roundBinding:{artifactRevision,evidenceKey}, record:{...record, revision:previous.revision},
+      dialogue:{...interpreted, roundAction:afterAnswer}});
+    record = result.record;
+  }
   const { view } = await runAidtGuide({ stageId, config: next, record, artifactRevision });
   // A brief acknowledgement still needs a next question. Use the actual state
   // after native writes (some answers change the allowed next activity).
@@ -320,7 +392,9 @@ export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarde
     const assistant = last.assistant.slice(0, 1998 - prompt.length) + "\n\n" + prompt;
     record = { ...record, exchanges: [...record.exchanges!.slice(0, -1), { ...last, assistant }] };
   }
+  // Native Chat already owns the immutable conversation for this run.
+  record = {...record, nativeTurn, ...(native && {exchanges:previous.exchanges})};
   if (isStageRequestTooLarge(record)) throw new AidtStageError("AIDT_STAGE_TOO_LARGE");
   await tx.guide.append(stageId, entityId ?? "", record, change.operationId, requestKey);
-  return withSuggestion({ ...view, ...(record.exchanges && { exchanges: record.exchanges }) }, artifact, clearedReason);
+  return withSuggestion({ ...view, exchanges:record.exchanges }, artifact, clearedReason);
 }

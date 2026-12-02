@@ -1,3 +1,4 @@
+import { runPrivacyVisible } from "../chat/aidt-chat-privacy";
 /**
  * `ToolTraceContextPort` 的 PostgreSQL 实现（F190，design-delta `tool-trace-cross-run-context`）。
  *
@@ -33,7 +34,7 @@ const RECENT_TOOL_TRACE_SQL = `
 WITH recent_runs AS (
   SELECT ar.id AS run_id, ar.created_at
     FROM agent_runs ar
-   WHERE ar.org_id = $1 AND ar.thread_id = $2 AND ar.id <> $3
+   WHERE ${runPrivacyVisible("ar")} AND ar.org_id = $1 AND ar.thread_id = $2 AND ar.id <> $3
      AND EXISTS (
        SELECT 1 FROM agent_run_steps s
         WHERE s.org_id = ar.org_id AND s.run_id = ar.id AND s.kind = 'tool_call'

@@ -35,7 +35,7 @@
  */
 import {
   type ArgumentsHost, BadRequestException, Catch, ConflictException, Controller, type ExceptionFilter,
-  ForbiddenException, Delete, Get, Header, HttpCode, HttpStatus, Inject, NotFoundException, Optional, Param,
+  ForbiddenException, Delete, Get, HttpCode, HttpStatus, Inject, NotFoundException, Optional, Param,
   PayloadTooLargeException, Post, Query, Res, ServiceUnavailableException, UnprocessableEntityException,
   UnsupportedMediaTypeException, UploadedFile, UseFilters, UseInterceptors,
 } from "@nestjs/common";
@@ -275,7 +275,6 @@ export class ChatAttachmentController {
    * 复原成正确 UTF-8，这里只需要按 5987 编码一次）。
    */
   @Get("/chat/threads/:threadId/attachments/:attachmentId/content")
-  @Header("Cache-Control", "private, max-age=300")
   async content(
     @CurrentPrincipal() principal: Principal,
     @Param("threadId") threadId: string,
@@ -284,6 +283,8 @@ export class ChatAttachmentController {
     @Query("download") download: string | undefined,
   ): Promise<void> {
     assertPrincipal(principal);
+    // Errors must not cache a source revocation; ordinary successful previews retain their existing TTL.
+    res.setHeader("Cache-Control", "private, no-store");
     try {
       const result = await getAttachmentContent(this.deps, {
         userId: principal.userId,
@@ -295,6 +296,7 @@ export class ChatAttachmentController {
       const isHtml = result.mime.split(";",1)[0]?.trim().toLowerCase() === "text/html";
       const disposition = download === "1" || isHtml ? "attachment" : "inline";
       const encodedName = encodeURIComponent(result.filename);
+      res.setHeader("Cache-Control", result.noStore ? "private, no-store" : "private, max-age=300");
       res.setHeader("Content-Type", result.mime);
       res.setHeader("X-Content-Type-Options", "nosniff");
       res.setHeader("Content-Disposition", `${disposition}; filename*=UTF-8''${encodedName}`);

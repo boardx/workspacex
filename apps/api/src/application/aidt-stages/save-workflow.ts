@@ -5,6 +5,7 @@ import { AidtStageError } from "../../domain/aidt-stages/errors";
 import {
   applyAidtGuideMessage, confirmAidtGuideField, proposeAidtGuideField, readAidtGuideProjection, type AidtGuideInput, type AidtGuideProjection,
 } from "./guide-workflow";
+import { isRoundCommand, transitionGuideRound } from "./guide-round";
 import { projectAidtIntake, type AidtIntakeTurns } from "./intake";
 
 type SaveResult = { stage: SharedStageValue; replayed: boolean };
@@ -51,6 +52,13 @@ const step = new StateGraph(WorkshopState)
     const { input } = operation;
     return { guide: readAidtGuideProjection(input, input.record) };
   })
+  .addNode("transitionRound", ({operation}) => {
+    if (operation.kind !== "guide") throw new Error("Expected a guide round operation");
+    const {input} = operation, {command, dialogue} = input;
+    const action = command && isRoundCommand(command) ? command.action : dialogue?.roundAction;
+    if (!action) throw new AidtStageError("AIDT_STAGE_INVALID");
+    return {guide:readAidtGuideProjection(input,transitionGuideRound(input,action,dialogue?.suggestions))};
+  })
   .addNode("proposeGuideField", ({ operation, guide }) => {
     if (operation.kind !== "guide" || !guide) throw new Error("Expected a located AIDT guide field");
     return { guide: proposeAidtGuideField(operation.input, guide) };
@@ -69,10 +77,12 @@ const step = new StateGraph(WorkshopState)
   }, ["resolveIntake", "validateSources", "locateGuideField"])
   .addConditionalEdges("locateGuideField", ({ operation }) => {
     const action = operation.kind === "guide" ? operation.input.command?.action : undefined;
+    if (operation.kind === "guide" && operation.input.command && (isRoundCommand(operation.input.command) || operation.input.dialogue?.roundAction)) return "transitionRound";
     if (action === "propose") return "proposeGuideField";
     if (action === "confirm") return "confirmGuideField";
     return action === "message" ? "applyGuideMessage" : END;
-  }, ["proposeGuideField", "confirmGuideField", "applyGuideMessage", END])
+  }, ["transitionRound","proposeGuideField", "confirmGuideField", "applyGuideMessage", END])
+  .addEdge("transitionRound", END)
   .addEdge("proposeGuideField", END)
   .addEdge("confirmGuideField", END)
   .addEdge("applyGuideMessage", END)
@@ -144,6 +154,7 @@ export async function readAidtStageIntake(stage: SharedStageValue, entityId: str
 }
 
 export async function runAidtGuide(input: AidtGuideInput): Promise<AidtGuideProjection> {
+  if (input.command && isRoundCommand(input.command) && input.command.expectedArtifactRevision !== input.artifactRevision) throw new AidtStageError("AIDT_STAGE_REVISION_CONFLICT");
   if (input.command && input.command.expectedRevision !== input.record.revision) throw new AidtStageError("AIDT_STAGE_REVISION_CONFLICT");
   const { guide } = await invokeWorkshop({ kind: "guide", input });
   if (!guide) throw new Error("AIDT guide workflow finished without a result");

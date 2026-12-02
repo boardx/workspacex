@@ -1,0 +1,529 @@
+{
+  "limits": {
+    "maxResponseBytes": 131072,
+    "deadlineMs": 30000
+  },
+  "input": {
+    "type": "object",
+    "properties": {
+      "orgId": {
+        "type": "string",
+        "minLength": 1
+      },
+      "attemptId": {
+        "type": "string",
+        "minLength": 1
+      },
+      "leaseEpoch": {
+        "type": "integer",
+        "exclusiveMinimum": 0
+      },
+      "toolCallId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256
+      },
+      "permissionRequestId": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "toolName": {
+        "type": "string",
+        "const": "wx_aidt_transition"
+      },
+      "toolArgs": {
+        "type": "object",
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483646
+          },
+          "expectedArtifactRevision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483646
+          },
+          "interpreted": {
+            "type": "object",
+            "properties": {
+              "intent": {
+                "type": "string",
+                "enum": [
+                  "clarify",
+                  "answer",
+                  "correct"
+                ]
+              },
+              "answers": {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "fieldId": {
+                          "type": "string",
+                          "pattern": "^[a-z][a-zA-Z]{0,63}$"
+                        },
+                        "value": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 2000
+                        }
+                      },
+                      "required": [
+                        "fieldId",
+                        "value"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "fieldId": {
+                          "type": "string",
+                          "const": "returnReason"
+                        },
+                        "value": {
+                          "type": "string",
+                          "const": ""
+                        }
+                      },
+                      "required": [
+                        "fieldId",
+                        "value"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "maxItems": 16
+              },
+              "reply": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              "roundAction": {
+                "type": "string",
+                "enum": [
+                  "requestEnd",
+                  "endDirect",
+                  "inferMissing",
+                  "resumeRound"
+                ]
+              },
+              "suggestions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "fieldId": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-zA-Z]{0,63}$"
+                    },
+                    "value": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2000
+                    }
+                  },
+                  "required": [
+                    "fieldId",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 16
+              }
+            },
+            "required": [
+              "intent",
+              "answers",
+              "reply"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "expectedRevision",
+          "expectedArtifactRevision",
+          "interpreted"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "orgId",
+      "attemptId",
+      "leaseEpoch",
+      "toolCallId",
+      "toolName",
+      "toolArgs"
+    ],
+    "additionalProperties": false,
+    "$schema": "http://json-schema.org/draft-07/schema#"
+  },
+  "tools": {
+    "wx_aidt_transition": {
+      "input": {
+        "type": "object",
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483646
+          },
+          "expectedArtifactRevision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483646
+          },
+          "interpreted": {
+            "type": "object",
+            "properties": {
+              "intent": {
+                "type": "string",
+                "enum": [
+                  "clarify",
+                  "answer",
+                  "correct"
+                ]
+              },
+              "answers": {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "fieldId": {
+                          "type": "string",
+                          "pattern": "^[a-z][a-zA-Z]{0,63}$"
+                        },
+                        "value": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 2000
+                        }
+                      },
+                      "required": [
+                        "fieldId",
+                        "value"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "fieldId": {
+                          "type": "string",
+                          "const": "returnReason"
+                        },
+                        "value": {
+                          "type": "string",
+                          "const": ""
+                        }
+                      },
+                      "required": [
+                        "fieldId",
+                        "value"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "maxItems": 16
+              },
+              "reply": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              "roundAction": {
+                "type": "string",
+                "enum": [
+                  "requestEnd",
+                  "endDirect",
+                  "inferMissing",
+                  "resumeRound"
+                ]
+              },
+              "suggestions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "fieldId": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-zA-Z]{0,63}$"
+                    },
+                    "value": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2000
+                    }
+                  },
+                  "required": [
+                    "fieldId",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 16
+              }
+            },
+            "required": [
+              "intent",
+              "answers",
+              "reply"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "expectedRevision",
+          "expectedArtifactRevision",
+          "interpreted"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "applied": {
+            "type": "boolean",
+            "const": true
+          },
+          "runId": {
+            "type": "string"
+          },
+          "chatMessageId": {
+            "type": "string"
+          },
+          "state": {
+            "type": "object",
+            "properties": {
+              "stageId": {
+                "type": "number",
+                "enum": [
+                  1,
+                  2,
+                  3,
+                  4,
+                  5,
+                  6,
+                  7
+                ]
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483646
+              },
+              "phase": {
+                "type": "string",
+                "enum": [
+                  "collecting",
+                  "reviewing",
+                  "ready"
+                ]
+              },
+              "round": {
+                "type": "object",
+                "properties": {
+                  "phase": {
+                    "type": "string",
+                    "enum": [
+                      "choosing",
+                      "review",
+                      "closed"
+                    ]
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "direct",
+                      "infer"
+                    ]
+                  },
+                  "missing": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-zA-Z]{0,63}$"
+                    }
+                  },
+                  "blockers": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "suggestions": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "fieldId": {
+                          "type": "string",
+                          "pattern": "^[a-z][a-zA-Z]{0,63}$"
+                        },
+                        "value": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 2000
+                        }
+                      },
+                      "required": [
+                        "fieldId",
+                        "value"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "phase",
+                  "missing",
+                  "blockers",
+                  "suggestions"
+                ],
+                "additionalProperties": false
+              },
+              "currentField": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "prompt": {
+                        "type": "string"
+                      },
+                      "maxLength": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0
+                      },
+                      "choices": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "label",
+                      "prompt",
+                      "maxLength"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "proposal": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "fieldId": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-zA-Z]{0,63}$"
+                      },
+                      "value": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2000
+                      }
+                    },
+                    "required": [
+                      "fieldId",
+                      "value"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "confirmed": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string",
+                  "maxLength": 6000
+                }
+              },
+              "artifactRevision": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483646
+              },
+              "waitingFor": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "suggestedValue": {
+                "type": "string"
+              },
+              "exchanges": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "student": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2000
+                    },
+                    "assistant": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2000
+                    }
+                  },
+                  "required": [
+                    "student",
+                    "assistant"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "stageId",
+              "revision",
+              "phase",
+              "currentField",
+              "proposal",
+              "confirmed",
+              "artifactRevision",
+              "waitingFor"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "applied",
+          "runId",
+          "chatMessageId",
+          "state"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      }
+    }
+  }
+}

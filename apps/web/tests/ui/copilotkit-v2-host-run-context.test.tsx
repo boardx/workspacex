@@ -1,3 +1,4 @@
+import { observeChatPrivacy } from "@/lib/chat/history-privacy";
 import { beforeEach, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
@@ -108,8 +109,8 @@ function emitRunAccepted(runId: string): void {
 const SCOPE = { orgId:"org-1", userId:"u", sessionToken:"b", projectId:"p",threadId:THREAD_ID,task:"stage:2" };
 const selector=(revision:number)=>({aidtContext:{schemaVersion:1,projectId:"p",purpose:"stage",stageId:2,stageRevisions:[{stageId:1,revision}]}});
 const fetcher=vi.fn();
-function Mount({revision=1,ready=true,accepted=()=>{},started=()=>{}}:{revision?:number;ready?:boolean;accepted?:(value:unknown)=>void;started?:(clientMessageId:string)=>void}) {
- return <HostRunContextProvider scope={SCOPE} forwardedProps={ready?selector(revision):null} onRunAccepted={accepted} onAttemptStarted={started}><CopilotKit runtimeUrl="/api/copilotkit" useSingleEndpoint={false}><CopilotKitV2AgentSelectionProvider><CoreProbe/><CopilotKitV2Panel chatThreadId={THREAD_ID} projectId="p" archived={false} canGeneratePersona={false}/></CopilotKitV2AgentSelectionProvider></CopilotKit></HostRunContextProvider>;
+function Mount({revision=1,ready=true,prepareText,accepted=()=>{},started=()=>{}}:{revision?:number;ready?:boolean;prepareText?:(input:import("@/lib/chat/host-run-context").HostSendInput)=>Promise<void>|undefined;accepted?:(value:unknown)=>void;started?:(clientMessageId:string)=>void}) {
+ return <HostRunContextProvider scope={SCOPE} prepareText={prepareText} forwardedProps={ready?selector(revision):null} onRunAccepted={accepted} onAttemptStarted={started}><CopilotKit runtimeUrl="/api/copilotkit" useSingleEndpoint={false}><CopilotKitV2AgentSelectionProvider><CoreProbe/><CopilotKitV2Panel chatThreadId={THREAD_ID} projectId="p" archived={false} canGeneratePersona={false}/></CopilotKitV2AgentSelectionProvider></CopilotKit></HostRunContextProvider>;
 }
 function start() { const forwardedProps=(vi.mocked(errorBus!.runAgent).mock?.calls.at(-1)?.[0] as {forwardedProps?:unknown}|undefined)?.forwardedProps??{}; const input={threadId:THREAD_ID,runId:"client-only-not-server-id",forwardedProps};for(const agent of Object.values(agents))for(const subscriber of agent.subscribers??[]) subscriber.onRunInitialized?.({input,agent,messages:[],state:{}});for(const agent of Object.values(agents))for(const subscriber of agent.subscribers??[]) subscriber.onRunStartedEvent?.({input,event:{type:"RUN_STARTED",threadId:THREAD_ID,runId:input.runId}}); }
 
@@ -190,4 +191,75 @@ it.each(["banner", "timeline"] as const)("AIDT %s retry retains the newer pendin
  expect(uploadAttachment).toHaveBeenCalledTimes(2);
  fireEvent.change(input,{target:{value:"明确发送B的新观察"}});fireEvent.click(screen.getByTestId("copilotkit-v2-send"));await waitFor(()=>expect(run).toHaveBeenCalledTimes(3));
  const fresh=(run.mock.calls[2]![0] as {forwardedProps:Record<string,unknown>}).forwardedProps;expect(fresh.attachmentIds).toEqual(["att-new-B.txt"]);expect(fresh.clientMessageId).not.toBe(initial.clientMessageId);expect(input).toHaveValue("");expect(screen.queryByTestId("chat-attachment-list")).toBeNull();run.mockRestore();
+});
+
+it("waits for authorized preflight before capturing the new revision and submitting the native message", async () => {
+  let release!: () => void;
+  const prepareText = vi.fn(() => new Promise<void>(resolve => { release = resolve; }));
+  const view = render(<Mount prepareText={prepareText} />);
+  await waitFor(() => expect(errorBus).not.toBeNull());
+  const run = vi.spyOn(errorBus!, "runAgent").mockResolvedValue();
+  const input = await screen.findByTestId("copilotkit-v2-input");
+  fireEvent.change(input, { target: { value: "撤回授权：共享文字记录" } });
+  fireEvent.click(screen.getByTestId("copilotkit-v2-send"));
+  expect(prepareText).toHaveBeenCalledWith({ text: "撤回授权：共享文字记录", attachmentMimes: [] });
+  expect(input).toHaveValue("撤回授权：共享文字记录");
+  expect(run).not.toHaveBeenCalled();
+  view.rerender(<Mount revision={2} prepareText={prepareText} />);
+  await act(async () => release());
+  await waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+  expect(run.mock.calls[0]![0]).toMatchObject({ forwardedProps: selector(2) });
+  run.mockRestore();
+});
+
+it("keeps the native draft and sends nothing when authorization readback fails", async () => {
+  render(<Mount prepareText={async () => { throw new Error("授权未核实"); }} />);
+  await waitFor(() => expect(errorBus).not.toBeNull());
+  const run = vi.spyOn(errorBus!, "runAgent").mockResolvedValue();
+  const input = await screen.findByTestId("copilotkit-v2-input");
+  fireEvent.change(input, { target: { value: "撤回授权：全部" } });
+  fireEvent.click(screen.getByTestId("copilotkit-v2-send"));
+  expect(await screen.findByText("授权未核实")).toBeVisible();
+  expect(input).toHaveValue("撤回授权：全部");
+  expect(run).not.toHaveBeenCalled();
+  run.mockRestore();
+});
+
+it("applies a protective input during an active run without creating a second run", async () => {
+  const prepareText = vi.fn(async () => {});
+  render(<Mount prepareText={prepareText} />);
+  await waitFor(() => expect(Object.keys(agents).length).toBeGreaterThan(0));
+  const run = vi.spyOn(errorBus!, "runAgent").mockResolvedValue();
+  await act(async () => { start(); emitRunAccepted(RUN_ID); });
+  await screen.findByTestId("copilotkit-v2-running-indicator");
+  const input = screen.getByTestId("copilotkit-v2-input");
+  fireEvent.change(input, { target: { value: "撤回授权：全部" } });
+  fireEvent.click(screen.getByTestId("copilotkit-v2-send"));
+  await waitFor(() => expect(prepareText).toHaveBeenCalledWith({ text: "撤回授权：全部", attachmentMimes: [], whileRunning: true }));
+  expect(input).toHaveValue("撤回授权：全部");
+  expect(run).not.toHaveBeenCalled();
+  run.mockRestore();
+});
+
+it("replaces the native stream proxy, transcript and run trace on the first nonzero privacy epoch", async () => {
+  const text = "旧轮访谈原话";
+  const oldMessage = { id: "prior-human", authorKind: "human", authorId: "u", agentId: null,
+    text, clientMessageId: null, agentRunId: null, replyToMessageId: null, createdAt: "2026-11-16T00:00:00Z" };
+  listMessages.mockResolvedValue({ messages: [oldMessage], nextCursor: null });
+  render(<CopilotKit runtimeUrl="/api/copilotkit" useSingleEndpoint={false}><CopilotKitV2AgentSelectionProvider><CoreProbe/>
+    <CopilotKitV2Panel chatThreadId="privacy-native" projectId="p" archived={false} canGeneratePersona={false}/>
+  </CopilotKitV2AgentSelectionProvider></CopilotKit>);
+  await screen.findByText(text);
+  const old = Object.values(agents).find(item => (item as unknown as {messages: {content?:string}[]}).messages.some(message => message.content === text))!;
+  expect(old).toBeDefined();
+  await act(async () => { start(); emitRunAccepted("withdrawn-trace"); });
+  expect(await screen.findByTestId("copilotkit-v2-running-indicator")).toBeVisible();
+  listMessages.mockResolvedValue({ messages: [], nextCursor: null, privacyEpoch: 1 });
+  act(() => observeChatPrivacy("privacy-native", "b", 1));
+  await waitFor(() => expect(screen.queryByText(text)).toBeNull());
+  const late = { id: "late-model", role: "assistant", content: "迟到的访谈引语" };
+  act(() => { (old as unknown as {setMessages(messages: unknown[]): void}).setMessages([late]); });
+  expect(screen.queryByText(late.content)).toBeNull();
+  expect(screen.queryByTestId("copilotkit-v2-running-indicator")).toBeNull();
+  expect(screen.getAllByTestId("copilotkit-v2-input")).toHaveLength(1);
 });

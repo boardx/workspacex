@@ -36,6 +36,7 @@ export class ChatShareService {
   }
   async preview(input: ShareActor): Promise<C.PreviewValue> {
     const outcome = await this.owner(input);
+    if (await this.deps.chat.sourcePrivacyGoverned?.(input.orgId,input.threadId)) throw new ShareUnavailableError();
     const guarded = await this.deps.chat.findMessages(input.orgId, input.threadId);
     if (!guarded) throw new ThreadNotVisibleError();
     const disclosed = discloseDecided(guarded, outcome.base);

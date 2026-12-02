@@ -6,6 +6,7 @@ import { AIDT_TIMER_PATH, AidtTimerCommand, AidtTimerLocation, operations as C, 
 import { aidtEntityThreadId } from "../../application/aidt-stages/entity-thread";
 import { AIDT_RUN_CONTEXT_EXECUTION, type AidtRunContextExecutionPort } from "../../application/aidt-run-context/ports";
 import { AIDT_STAGES_SERVICE, AidtStagesService } from "../../application/aidt-stages/service";
+import { AIDT_NATIVE_AGENTS, type AidtNativeAgents } from "../../application/agent/aidt-native-agent";
 import { AidtStageError } from "../../domain/aidt-stages/errors";
 import { assertPrincipal, type Principal } from "../../domain/principal";
 import { CurrentPrincipal } from "../current-principal.decorator";
@@ -15,7 +16,8 @@ function parse<T>(schema:{safeParse(v:unknown):{success:true;data:T}|{success:fa
 @Controller()
 export class AidtStagesController {
   constructor(@Inject(AIDT_STAGES_SERVICE) private readonly service:AidtStagesService,
-    @Optional() @Inject(AIDT_RUN_CONTEXT_EXECUTION) private readonly projection?:AidtRunContextExecutionPort) {}
+    @Optional() @Inject(AIDT_RUN_CONTEXT_EXECUTION) private readonly projection?:AidtRunContextExecutionPort,
+    @Optional() @Inject(AIDT_NATIVE_AGENTS) private readonly nativeAgents?: AidtNativeAgents) {}
   @Get(AIDT_OUTPUT_EDIT_PATH)
   @Header("Cache-Control", "private, no-store")
   readOutputEdits(@CurrentPrincipal() principal: Principal, @Param() params: Record<string,string>) {
@@ -81,7 +83,13 @@ export class AidtStagesController {
     assertPrincipal(principal);
     const purpose = typeof body === "object" && body !== null && "purpose" in body ? body.purpose : undefined;
     const input = parse(C.entityThread.in, { projectId, stageId: Number(stageId), entityId, purpose });
-    return respond(() => this.service.entityThread({ ...principal, projectId }, input));
+    return respond(async () => {
+      const result = await this.service.entityThread({ ...principal, projectId }, input);
+      const defaultAgentId = await this.nativeAgents?.ensure(principal, {
+        threadId: result.threadId, stageId: AidtGuideStage.parse(input.purpose === "report" ? 7 : input.stageId),
+      });
+      return { ...result, ...(defaultAgentId && { defaultAgentId }) };
+    });
   }
   @Get(C.revision.path)
   revision(@CurrentPrincipal() principal: Principal, @Param("projectId") projectId: string,

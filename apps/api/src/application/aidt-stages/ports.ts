@@ -39,7 +39,7 @@ export interface StageTransaction {
   projectResources?(): Promise<Guarded<readonly ProjectResourceRow[] | null>>;
   linkedPrototypeDesign?(designId: string): Promise<Guarded<{ ownerId: string } | null>>;
   prototypeVersion?(designId: string, versionId: string): Promise<Guarded<AidtPrototypeVersionFacts | null>>;
-  ensureEntityThread?(threadId: string, title: string, syncInterviewTitle?: boolean): Promise<Guarded<{ threadId: string }>>;
+  ensureEntityThread?(threadId: string, title: string, syncInterviewTitle?: boolean, privacyEntityId?: string): Promise<Guarded<{ threadId: string }>>;
   intakeTurns?(threadId: string, stageId: AidtIntakeStageId, entityId: string, stageRevision?: number): Guarded<AidtIntakeTurns>;
   current(stageId: number): Promise<Guarded<SharedStageValue | null>>;
   history(stageId:number,beforeRevision:number|undefined,limit:number):Promise<Guarded<SharedStageValue[]>>;

@@ -19,6 +19,7 @@ import * as React from "react";
 interface CopilotKitV2AgentSelectionValue {
   /** `null` = 还没有选定（首次加载 agent 列表之前，或组织里没有可用 agent）。 */
   readonly selectedAgentId: string | null;
+  readonly restoreAgentFromHistory: boolean;
   readonly setSelectedAgentId: (agentId: string | null) => void;
 }
 
@@ -27,6 +28,7 @@ const CopilotKitV2AgentSelectionContext = React.createContext<CopilotKitV2AgentS
 export function CopilotKitV2AgentSelectionProvider({
   children,
   initialAgentId = null,
+  restoreAgentFromHistory = true,
 }: {
   children: React.ReactNode;
   /**
@@ -46,11 +48,12 @@ export function CopilotKitV2AgentSelectionProvider({
    * 不受影响）——它是"默认选中谁"，不是"锁死不许换"。
    */
   initialAgentId?: string | null;
+  restoreAgentFromHistory?: boolean;
 }): JSX.Element {
   const [selectedAgentId, setSelectedAgentId] = React.useState<string | null>(initialAgentId);
   const value = React.useMemo<CopilotKitV2AgentSelectionValue>(
-    () => ({ selectedAgentId, setSelectedAgentId }),
-    [selectedAgentId],
+    () => ({ selectedAgentId, setSelectedAgentId, restoreAgentFromHistory }),
+    [selectedAgentId, restoreAgentFromHistory],
   );
   return (
     <CopilotKitV2AgentSelectionContext.Provider value={value}>

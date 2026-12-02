@@ -301,7 +301,7 @@ export interface ChatMessageCommandRepository {
       after: { createdAt: string; messageId: string } | null;
       limit: number;
     },
-  ): Promise<Guarded<{ rows: readonly MessagePageRow[]; hasMore: boolean }>>;
+  ): Promise<Guarded<{ rows: readonly MessagePageRow[]; hasMore: boolean; privacyEpoch?: number; privacyWatermark?: string | null }>>;
 }
 
 export const CHAT_MESSAGE_COMMAND_REPOSITORY = Symbol("ChatMessageCommandRepository");

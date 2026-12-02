@@ -40,6 +40,7 @@
  * 让真实的轮询循环真的转一圈，不是首次调用就终态——这本身也是一种取证：证明轮询
  * 逻辑真的在工作，不是恰好一次到位。
  */
+import { aidtHistoryProbe, loopbackAidtTransition, type LoopbackAidtTurn } from "./loopback-aidt-transition";
 import { loopbackAidtProblemReply } from "./loopback-aidt-problem";
 import { FILE_CONTEXT_MESSAGE_HEADER_PREFIX, FILE_RETRIEVAL_SOURCE_KINDS } from "../src/application/agent-run/file-retrieval";
 import { TOOL_TRACE_MESSAGE_HEADER_PREFIX } from "../src/application/agent-run/tool-trace-context";
@@ -643,6 +644,7 @@ interface RunRecord {
    * 逐字节相同：不编一个对不上的锚点假装有据。
    */
   readonly userMessageId?: string;
+  readonly aidtHistoryProbe?: string;
   statusPolls: number;
   /** UX-9 D4：approve/edit/reject 触发词回合的既有原始参数值（提交前），供
    *  state 端点在裁决前展示待批参数、裁决后对照展示「原值 vs 编辑后的值」。 */
@@ -694,6 +696,7 @@ interface RunRecord {
   pausedInterruptTaskId?: string;
   /** issue #4260 —— 引用闭环剧本这一轮真实拿到的两次工具结果；未命中剧本时 `undefined`。 */
   cite?: CiteOutcome;
+  aidtTurn?: LoopbackAidtTurn;
 }
 
 /**
@@ -963,6 +966,7 @@ function defaultTurnReply(record: RunRecord): string {
 }
 
 function computeSpecialTurnReply(threadId: string, record: RunRecord): string | null {
+  if (record.aidtHistoryProbe) return record.aidtHistoryProbe;
   const problem = loopbackAidtProblemReply(record.userText);
   if (problem) return problem;
   if (record.canvasGuidanceSeen) {
@@ -1242,6 +1246,7 @@ interface CreateRunBody {
   /** #2534：`deep-agent-model-provider.ts` 的 `toWireSkills` 形状——skill 全文只经这里到远端。 */
   readonly config?: {
     readonly configurable?: {
+      readonly native_runtime?: unknown;
       readonly org_skills?: readonly { readonly content?: unknown }[];
       /**
        * issue #3100 D6 —— `spawn_async_task` 的异步派发通路。这四个键由
@@ -1410,6 +1415,7 @@ const server = createServer((req, res) => {
       runs.set(threadId, {
         started: true,
         userText: lastUserText,
+        aidtHistoryProbe: aidtHistoryProbe(lastUserText, parsed.input),
         userMessageId: lastUserId,
         scrollExecutionId: isScrollText(lastUserText) ? randomUUID() : undefined,
         scrollHalfStep: 0,
@@ -1481,6 +1487,15 @@ const server = createServer((req, res) => {
         const outcome = await runCiteScenario(parsed, threadId);
         const record = runs.get(threadId);
         if (record !== undefined) record.cite = outcome;
+      }
+      if (parsed.config?.configurable?.native_runtime) {
+        try {
+          runs.get(threadId)!.aidtTurn = await loopbackAidtTransition(parsed.input?.messages ?? [],
+            parsed.config.configurable.native_runtime, readStandardContextCallback(parsed));
+        } catch (error) {
+          sendJson(res, 502, {error:error instanceof Error ? error.message : "AIDT callback failed"});
+          return;
+        }
       }
       // 用 thread id 直接当 run id：同一线程本进程不并发跑第二个 run，够用，
       // 不需要为了"看起来更像真服务"多维护一份映射。
@@ -1693,7 +1708,7 @@ const server = createServer((req, res) => {
     const isTwoApprovalTurn = isTwoApproval(record);
     const streamMessageId = startWorkflowTarget(record) !== null ? `${serverComputedToolScript(record)!.idPrefix}-${threadId}:${record.decision === null ? "pending" : "final"}` : escalateReason(record) !== null ? `escalate-${threadId}:${record.decision === null ? "pending" : "final"}` : isScrollText(record.userText) ? `scroll-${record.scrollExecutionId}:final` : isApproval ? `approval-${threadId}:${record.decision === null ? "pending" : "final"}` : isClarifying ? `clarification-${threadId}:${record.decision === null ? "pending" : "final"}` : isConfirming ? `confirm-intent-${threadId}:${record.decision === null ? "pending" : "final"}` : isChoosing ? `choose-option-${threadId}:${record.decision === null ? "pending" : "final"}` : isTwoInterruptTurn ? `two-interrupt-${threadId}:${decisionCount(record) < 2 ? "pending" : "final"}` : isTwoApprovalTurn ? `two-approval-${threadId}:${decisionCount(record) < 2 ? "pending" : "final"}` : undefined;
     const isStartWorkflow = startWorkflowTarget(record) !== null;
-    const reply = isStartWorkflow ? startWorkflowReply(record) : escalateReason(record) !== null ? escalateReply(record) : isScrollText(record.userText)
+    const reply = record.aidtTurn ? record.aidtTurn.reply : isStartWorkflow ? startWorkflowReply(record) : escalateReason(record) !== null ? escalateReply(record) : isScrollText(record.userText)
       ? SCROLL_ACCEPTANCE_REPLY : isApproval ? approvalReply(record) : isClarifying ? clarificationReply(record) : isConfirming ? confirmIntentReply(record) : isChoosing ? chooseOptionReply(record) : isTwoInterruptTurn ? (decisionCount(record) < 2 ? "还需要你的确认才能继续。" : TWO_INTERRUPT_FINAL_REPLY) : isTwoApprovalTurn ? (decisionCount(record) < 2 ? "还需要你的批准才能继续。" : TWO_APPROVAL_FINAL_REPLY) : MULTISTEP_TRIGGER !== undefined && record.userText === MULTISTEP_TRIGGER
       ? "综合 3 份文档检索与 A.md 的内容，结论是：多步依赖链已完整执行——先搜索（命中 A.md/B.md/C.md），再读取搜索结果中最相关的 A.md，最后据其正文作答。"
       /*
@@ -1798,6 +1813,10 @@ const server = createServer((req, res) => {
     const record = runs.get(threadId);
     if (!record) { sendJson(res, 404, { error: "unknown thread" }); return; }
     if (!record.started) { sendJson(res, 200, { values: { messages: [] } }); return; }
+    if (record.aidtTurn) {
+      sendJson(res, 200, { values: { messages: record.aidtTurn.messages } });
+      return;
+    }
     // F1（见 `EMPTY_REPLY_TRIGGER` 头注）：远端 run 成功收场，但这一轮没有任何
     // assistant 正文。排在所有剧本分支**之前**——否则下面任意一支都会先给出正文，
     // 这条触发词就永远到不了（C4 的「specific 判定被 ambient 判定永久遮住」同形）。

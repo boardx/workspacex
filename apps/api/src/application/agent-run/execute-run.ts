@@ -1,5 +1,3 @@
-import { AIDT_ENTITY_THREAD_PREFIX } from "@repo/contracts/aidt-stages";
-import { aidtEntityArtifactInstructions } from "../aidt-run-context/entity-artifact-instructions";
 import {ownedRunCreditFailure} from "./run-credit-failure";
 import { assembleAidtRunReference } from "./aidt-context-reference";
 import type { AidtRunContextExecutionPort } from "../aidt-run-context/ports";
@@ -92,7 +90,8 @@ import { meter } from "./meter-run-usage";
 import { meterModelCompletion, requestUsageObserver, completionUsage } from "./meter-model-completion";
 import { invokeKernel } from "./invoke-kernel";
 import { RUN_SCRIPT_PROTOCOL_PROMPT } from "../skill/run-script-with-retries";
-import { buildDeepAgentSkillCatalogBlock, selectCatalogSkills, skillCatalogModeFromEnv, buildSkillCatalogHint } from "./skill-catalog";
+import { buildDeepAgentSkillCatalogBlock } from "./skill-catalog";
+import { prepareRunInstructionContext } from "./prepare-run-instruction-context";
 import type { RunImagePort } from "./run-image-input";
 import { gatherVisionImages } from "./gather-vision-images";
 import type { PlanLedgerRepository, PlanRunStatusReader } from "../plan-control/ports";
@@ -109,6 +108,7 @@ import type { InterjectionStore } from "./interjection-store";
 import type { AgentWorkflowStartPort } from "../agent/request-agent-workflow-start";
 import type { AgentHandoffStore } from "../agent/agent-handoff";
 import { REMEMBER_TOOL_GUIDANCE } from "./standard-remember";
+
 /**
  * #709 -- token-budget-aware multi-turn context.
  *
@@ -520,6 +520,7 @@ async function executeClaimed(
     JSON.stringify([run.agentVersionId, run.skillVersionIds, run.inputMessageId]),
   );
   let system: string;
+  let nativeGuideStepInfo: Awaited<ReturnType<NonNullable<import("../aidt-run-context/ports").AidtRunContextExecutionPort["prepareNativeGuide"]>>>;
   // #740: hoisted out of the try block below so the model-call section can forward it as
   // `ModelCallInput.skills` -- see that field's own doc comment for why `DeepAgentModelProvider`
   // needs the structured list, not just the flattened text already baked into `system`.
@@ -541,6 +542,7 @@ async function executeClaimed(
   // non-streaming runs) is retired: R4 E3 requires it physically gone, not gated off. Every
   // run now gets `system` built the same way deep-agent runs already did (full Skill bodies,
   // or a catalog for `isDeepAgentRun` -- see `buildSystemPrompt`'s own doc comment).
+  const durableMemoryDisabled = await deps.runs.durableMemoryDisabled?.(orgId,run.threadId) ?? false;
   const isDeepAgentRun = run.modelProvider === DEEP_AGENT_PROVIDER_NAME;
   try {
     assertFrozenAgentSkillScope(run);
@@ -593,37 +595,20 @@ async function executeClaimed(
     // #2519 之后默认加载的是组织全部已启用 skill，再按 #725 的老办法把全文都贴进
     // system prompt，每轮提示词随 skill 数线性膨胀——#2515 实测要削的正是这个延迟。
     const systemPromptMode = isDeepAgentRun && deps.nativeSessions ? "native" : isDeepAgentRun ? "deep-agent-catalog" : "full";
-    // #3749 B3：deep-agent 目录模式下，本地只列与本轮消息相关的 skill（`KERNEL_SKILL_CATALOG_MODE=matched`）；
-    // `toolSkills`（远端 call_skill 能调的集合）不变，变的只是提示里的目录。
-    const catalogCfg = skillCatalogModeFromEnv();
-    // A canvas request answers with a ```canvas fence, never through a skill: in matched mode a
-    // listed canvas-ish skill (maau-canvas, diagram-and-canvas) sent the 4B on a 4-5 minute
-    // call_skill detour before the fence (eval lane 2026-09-20: persona 351 s, first chunk at 74 s).
-    const canvasRequested = (deps.canvasTemplates?.mode ?? "all") === "matched" && !!canvasGuidance;
-    const catalogSkills = isAidtTurn || systemPromptMode !== "deep-agent-catalog" ? skills
-      : canvasRequested && catalogCfg.mode === "matched" ? []
-      : selectCatalogSkills(skills, { mode: catalogCfg.mode, text: run.inputText, max: catalogCfg.max });
-    const catalogHint = systemPromptMode === "deep-agent-catalog" && catalogCfg.mode === "matched" && catalogSkills.length === 0 && skills.length > 0 && !canvasRequested ? buildSkillCatalogHint(skills.length) : null;
-    /**
-     * #3749 R2 —— 一张工作坊画布是靠写 ```canvas 围栏产出的，没有任何 skill 能代劳。
-     * 把 skill 工具留在桌面上，4B 会：臆造一个 skill 名 → 报「未知技能」→ 调
-     * `list_org_skills` 查目录 → 把画布委托给 `diagram-and-canvas`，后者回一张 markdown
-     * 表、一个围栏都没有（记录代理逐请求取证，2026-09-22：一次画像请求 5 次模型调用，
-     * 其中两次纯属绕路，最终 4/5 才出围栏）。本轮用不上的工具，本轮就别让模型看见。
-     */
-    // `"*"` 不挂工具：画布围栏与自足角色介绍无需执行；同样不注入 wx_remember 指令。
-    // 实测（2026-09-22）画布请求的工具 schema 仍占约 2 200 token（`write_todos`
-    // 一个就 4 333 字符），而模型在 4/5 的画布里一次工具都没调——剩下那 1/5 调了也只是绕路：
-    // 它把画布委托给 skill，skill 回了 markdown 表格，围栏没了。
-    excludedTools = canvasRequested || readOnlyIntroduction ? ["*"] : undefined;
-    const instructions = isAidtTurn
-      ? `你是 AIDT 本阶段的「${skills[0]?.name}」Skill。每轮只按这个 Skill 的规则引导，不介绍通用助手能力。用户只打招呼时，说明本阶段身份，举一个可提供的输入例子，说明会帮助形成什么产物，并邀请用户开始。前序产物仅作为本阶段的参考，不负责代做其他阶段。\n\n${systemPromptMode === "full" ? "" : skills[0]?.content ?? ""}${run.threadId.startsWith(AIDT_ENTITY_THREAD_PREFIX) ? aidtEntityArtifactInstructions(skills[0]?.stableName ?? "") : ""}`
-      : catalogHint ? `${run.instructions}\n\n${catalogHint}` : run.instructions;
+    const instructionContext = await prepareRunInstructionContext({
+      agentInstructions: run.instructions, threadId: run.threadId, inputText: run.inputText,
+      skills, isAidtTurn, systemPromptMode, canvasGuidance,
+      canvasMode: deps.canvasTemplates?.mode ?? "all", readOnlyIntroduction,
+      prepareNativeGuide: () => deps.aidtContexts?.prepareNativeGuide?.(orgId, run.runId) ?? Promise.resolve(undefined),
+    });
+    const { instructions, catalogSkills, canvasRequested } = instructionContext;
+    excludedTools = instructionContext.excludedTools;
+    nativeGuideStepInfo = instructionContext.nativeGuideStepInfo;
     system = buildSystemPrompt(instructions, catalogSkills, canvasGuidance, systemPromptMode, {
       // same switch as the canvas dictionary: in `matched` mode the mermaid rules ride along
       // only when the message asks for a diagram (#3749 B1.2)
       visualization: (deps.canvasTemplates?.mode ?? "all") === "all" || mentionsDiagramIntent(run.inputText),
-      remember: !canvasRequested && !readOnlyIntroduction,
+      remember: !durableMemoryDisabled && !canvasRequested && !readOnlyIntroduction,
     });
     system = `${isAidtTurn ? system : await appendRoleCapabilityContext(system, deps, orgId, run)}\n\n${professionalOutputGuidance(contextStartedAt)}`;
     /*
@@ -905,7 +890,7 @@ async function executeClaimed(
 
   // Phase 18 F08 / F17 —— 会话记忆（uc-18-2）与「记住 / 忘掉」卡片说明（uc-18-6），放在 history 最前；
   // 读不到 / 开不了卡只记日志，绝不 fail run（降级纪律见 recall-knowledge.ts turnKnowledgeContext）。
-  const notes = useConversationContext && deps.knowledge ? await turnKnowledgeContext(deps.knowledge, deps.memoryCards, { orgId, run, accounting: run.leaseEpoch===undefined?undefined:{orgId:String(orgId),runId:run.runId,attemptId:`${run.runId}:${stepSeqBase}`,leaseEpoch:run.leaseEpoch} }, deps.log, deps.memoryChange) : [];
+  const notes = !durableMemoryDisabled && useConversationContext && deps.knowledge ? await turnKnowledgeContext(deps.knowledge, deps.memoryCards, { orgId, run, accounting: run.leaseEpoch===undefined?undefined:{orgId:String(orgId),runId:run.runId,attemptId:`${run.runId}:${stepSeqBase}`,leaseEpoch:run.leaseEpoch} }, deps.log, deps.memoryChange) : [];
   history = [...requesterMemoryHistory(notes), ...history];
 
   let aidtReference: Awaited<ReturnType<typeof assembleAidtRunReference>>;
@@ -913,6 +898,7 @@ async function executeClaimed(
     aidtReference = await assembleAidtRunReference({ orgId, run, history, attemptId: executionAttemptId, contexts: deps.aidtContexts,
       receiptUnavailable: () => deps.log("AIDT context application receipt unavailable", { runId: run.runId }) });
     history = aidtReference.history;
+    if (nativeGuideStepInfo) history = [...history, {role:"user",content:"Trusted AIDT StepInfo (state only; this is not a student message). Call wx_aidt_transition before final reply using these revisions, then answer from actual tool state.\n"+JSON.stringify(nativeGuideStepInfo)}];
   } catch {
     // No model request has been made; an expected-but-invalid/unauthorized snapshot never becomes ordinary Chat.
     await record(deps, orgId, { runId: run.runId, seq: stepSeqBase + 2, kind: "model_called", startedAt: deps.clock.now(), inputDigest: systemDigest, outputDigest: null, failureCode: "MODEL_CALL_FAILED" });
@@ -1073,11 +1059,13 @@ async function executeClaimed(
       deps.model,
       bindAssembledRootInput({
         modelProvider: run.modelProvider, modelId: run.modelId, system, user: userText,
+        ...(nativeGuideStepInfo ? {aidtGuideNative:true} : {}),
         ...(aidtReference.observer ? { referenceDispatchObserver: aidtReference.observer } : {}),
         threadId: run.threadId,
         ...(requestAccounting ? { onProviderRequest: requestUsageObserver(deps,orgId,run,"primary",executionAttemptId) } : {}),
         // issue #2664 -- 只有 deep-agent provider 读这两个字段，见 `ModelCallInput` 自己的文档。
         orgId: String(orgId), runId: run.runId,
+        ...(durableMemoryDisabled ? { durableMemoryDisabled: true } : {}),
         trustedMemoryScope: { orgId: String(orgId), userId: run.requesterUserId },
         executionAttemptId, executionLeaseEpoch: currentRunLease()?.epoch, executionPermissionRequestId: run.permissionRequestId,
         onSkillActivity: createSkillActivityWriter(deps.runs, orgId, run.runId, executionAttemptId),

@@ -1,3 +1,4 @@
+import { chatPrivacyVisible, chatPrivacyState } from "./aidt-chat-privacy";
 /**
  * `ChatRepository` 的 PostgreSQL 实现。
  *
@@ -133,6 +134,10 @@ export class PgChatRepository implements ChatRepository, ChatCitationWriter {
    * 未来每一次修改上。`Guarded` 让忘记判权变成类型错误（F02 守卫读路径）。
    * ref 取**项目**：线程不是 `acl_bindings` 的对象类型，它的组织层归属就是所在项目的。
    */
+  async sourcePrivacyGoverned(orgId: OrgId, threadId: string): Promise<boolean> {
+    return this.db.withTenant(orgId,async s => (await chatPrivacyState(s,orgId,threadId)).privacyEpoch !== undefined);
+  }
+
   async findMessages(orgId: OrgId, threadId: string): Promise<Guarded<ChatMessageRow[]> | null> {
     /**
      * 🔴 #594：**必须**分清「查无此行」与「查到了但 `project_id IS NULL`」——
@@ -165,7 +170,7 @@ export class PgChatRepository implements ChatRepository, ChatCitationWriter {
       }>(
         `SELECT id, author_kind, author_id, agent_id, body, raw_transcript, visibility_scope,
                 review_pending, created_at
-           FROM chat_messages WHERE thread_id = $1 AND org_id = $2 ORDER BY created_at, id`,
+           FROM chat_messages privacy_message WHERE thread_id = $1 AND org_id = $2 AND ${chatPrivacyVisible("privacy_message")} ORDER BY created_at, id`,
         [threadId, orgId],
       );
       return r.rows.map((row) => ({
@@ -524,7 +529,7 @@ export class PgChatRepository implements ChatRepository, ChatCitationWriter {
       const r = await s.query<{ author_kind: string; body: string; created_at: Date; id: string }>(
         `WITH msgs AS (
            SELECT id, author_kind, body, created_at
-             FROM chat_messages WHERE thread_id = $1 AND org_id = $2
+             FROM chat_messages privacy_message WHERE thread_id = $1 AND org_id = $2 AND ${chatPrivacyVisible("privacy_message")}
          ),
          first_human AS (
            SELECT * FROM msgs WHERE author_kind = 'human' ORDER BY created_at, id LIMIT 1

@@ -1,231 +1,189 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { AIDT_GUIDE_FIELDS, type AidtGuideStage, type AidtGuideState } from "@repo/contracts/aidt-workshop/guide";
+import { CopilotKitV2AgentSelectionProvider } from "@/lib/copilotkit-v2-agent-selection";
+import { ChatHostTextActionContext } from "@/components/chat/chat-host-panel";
 import { AidtFieldGuide } from "@/features/aidt/components/aidt-field-guide";
-import { requestAidtGuide, type AidtGuideScope } from "@/features/aidt/lib/live-aidt-guide";
+import { StageDraft } from "@repo/contracts/aidt-stages";
+import type { HostSendInput } from "@/lib/chat/host-run-context";
+import { readAidtStage } from "@/features/aidt/lib/live-aidt-stages";
+import { AidtMaterialPreflight, AidtStepAgentContext, AidtMaterialTurnContext, type AidtMaterialTurn, AidtNativeTurnContext } from "@/features/aidt/components/aidt-native-turn-context";
+import { writeAidtInterview, readAidtInterviews } from "@/features/aidt/lib/aidt-interviews";
+import type { AidtUiStageDraft } from "@/features/aidt/lib/aidt-ui-drafts";
+import { requestAidtGuide } from "@/features/aidt/lib/live-aidt-guide";
 
+vi.mock("@/features/aidt/lib/live-aidt-stages", async original => ({ ...await original<typeof import("@/features/aidt/lib/live-aidt-stages")>(), readAidtStage: vi.fn() }));
+const restore = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/copilotkit-v2-run-restore", () => ({ useCopilotKitV2RunRestore: restore }));
 vi.mock("@/features/aidt/lib/live-aidt-guide", () => ({ requestAidtGuide: vi.fn() }));
 const request = vi.mocked(requestAidtGuide);
-const scope: AidtGuideScope = { projectId: "classroom", entityId: "research-card", stageId: 1, sessionToken: "session" };
-const makeState = (stageId: AidtGuideStage): AidtGuideState => ({
-  stageId, revision: 0, phase: "collecting", confirmed: {}, currentField: AIDT_GUIDE_FIELDS[stageId][0],
-  proposal: null, artifactRevision: 3, waitingFor: null,
-});
-it("keeps the actual next question visible when a model reply asks about an older state", async () => {
-  request.mockReset();
-  const field = AIDT_GUIDE_FIELDS[6].find(item => item.id === "improvement")!;
-  request.mockResolvedValue({ ...makeState(6), currentField: field, confirmed: { evidenceGap: "尚未真实测试" },
-    exchanges: [{ student: "尚未真实测试", assistant: "在准备现场材料的同时，你们打算找哪些人？" }] });
-  render(<AidtFieldGuide {...scope} stageId={6} readOnly={false} onArtifactChanged={vi.fn()} />);
-  expect(await screen.findByText(field.prompt)).toBeVisible();
-  expect(screen.getByRole("textbox")).not.toHaveAttribute("readonly");
-});
-it("sends the student's next answer while refreshing a newer stage revision", async () => {
-  const state = makeState(6);
-  request.mockReset();
-  request.mockResolvedValueOnce(state)
-    .mockImplementationOnce(() => new Promise(() => {}))
-    .mockResolvedValueOnce({ ...state, exchanges: [{ student: "继续测试", assistant: "你想观察什么？" }] });
-  const props = { ...scope, stageId: 6 as const, readOnly: false, onArtifactChanged: vi.fn() };
-  const ui = render(<AidtFieldGuide {...props} artifactRevision={1} />);
-  const input = await screen.findByRole("textbox");
-  ui.rerender(<AidtFieldGuide {...props} artifactRevision={2} />);
-  await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
-  fireEvent.change(input, { target: { value: "继续测试" } });
-  fireEvent.keyDown(input, { key: "Enter" });
-  expect(await screen.findByText("你想观察什么？")).toBeVisible();
-  expect(request.mock.calls[1]?.[1]?.aborted).toBe(true);
-  expect(request.mock.calls[2]?.[2]).toMatchObject({ action: "message", value: "继续测试", expectedRevision: state.revision });
-});
-it.each([1, 2, 3, 4, 5, 6, 7] as const)("restores a discussion and requires explicit generation in stage %i", async stageId => {
-  request.mockReset();
-  let stored = makeState(stageId);
-  const prompt = stored.currentField!.prompt;
-  const answer = "小组写下的现场记录";
-  request.mockImplementation(async (_, _signal, command) => {
-    if (command?.action === "message") stored = { ...stored, phase: "ready", revision: 1, currentField: null,
-      confirmed: { [stored.currentField!.id]: command.value }, exchanges: [{ student: command.value, assistant: "请核对整理好的内容。" }] };
+const scope = { projectId: "p", entityId: "card", sessionToken: "session" };
+function session(stageId: AidtGuideStage, partial = false) {
+  const field = AIDT_GUIDE_FIELDS[stageId][0]!;
+  let stored: AidtGuideState = { stageId, phase: partial ? "collecting" : "ready", proposal: null, currentField: partial ? field : null,
+    revision: 2, artifactRevision: 10, waitingFor: null, confirmed: partial ? {} : { [field.id]: "小组已核对" } };
+  const summary = { missing: partial ? [field.id] : [], blockers: [], suggestions: [] };
+  request.mockReset().mockImplementation(async (_, _signal, command) => {
+    if (command?.action === "requestEnd") stored = { ...stored, revision: 3, round: { phase: "choosing", ...summary } };
+    if (command?.action === "endDirect") stored = { ...stored, revision: 4, round: { phase: "review", mode: "direct", ...summary } };
+    if (command?.action === "confirmRound") stored = { ...stored, revision: 5, round: { ...stored.round!, phase: "closed" } };
     return stored;
+  });
+  const sendText = vi.fn(async (message: string) => {
+    const infer = message === "请推理补充剩余信息";
+    stored = { ...stored, revision: 4, round: { ...summary, phase: "review", mode: infer ? "infer" : "direct",
+      suggestions: infer ? [{ fieldId: field.id, value: "一项推测" }] : [] } };
+    return true;
   });
   const generate = vi.fn().mockResolvedValue(undefined);
-  const draw = () => render(<AidtFieldGuide {...scope} stageId={stageId} readOnly={false} onArtifactChanged={vi.fn()} onGenerate={generate} />);
-  const ui = draw();
-  expect(await screen.findByText(prompt)).toBeVisible();
-  expect(screen.queryByTestId("aidt-guide-confirm")).toBeNull();
-  fireEvent.change(screen.getByRole("textbox"), { target: { value: answer } });
-  fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
-  expect(await screen.findByText("请核对整理好的内容。")).toBeVisible();
-  expect(request.mock.calls.at(-1)?.[2]).toMatchObject({ action: "message", value: answer, expectedRevision: 0 });
-  expect(generate).not.toHaveBeenCalled();
-  ui.unmount();
-  draw();
-  expect(await screen.findByLabelText("你的消息")).toHaveTextContent(answer);
-  expect(generate).not.toHaveBeenCalled();
-  if (stageId === 2) {
-    expect(screen.queryByTestId("aidt-guide-confirm")).toBeNull();
-    fireEvent.change(screen.getByRole("textbox"), { target: { value: "确认生成发现卡" } });
-    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
-  } else fireEvent.click(screen.getByTestId("aidt-guide-confirm"));
-  await waitFor(() => expect(generate).toHaveBeenCalledWith(stored, expect.any(AbortSignal)));
-});
+  const draw = (turn: number) => <ChatHostTextActionContext.Provider value={{ projectId: "p", threadId: "bound", available: true,
+    running: false, occupied: false, failed: false, sendText }}>
+    <AidtNativeTurnContext.Provider value={turn}><AidtFieldGuide {...scope} stageId={stageId} readOnly={false}
+      onGenerate={generate} onArtifactChanged={vi.fn()} /></AidtNativeTurnContext.Provider>
+  </ChatHostTextActionContext.Provider>;
+  return { draw, generate, sendText, initialState: stored };
+}
 
-it("preserves a failed message, retries with its operation ID, and clears drafts when switching cards", async () => {
-  request.mockReset();
-  const stored = makeState(1);
-  const failed = vi.fn();
-  request.mockImplementation(async (_, _signal, command) => {
-    if (command) { failed(command); throw new Error("network"); }
-    return stored;
-  });
-  const props = { ...scope, readOnly: false, onArtifactChanged: vi.fn() };
-  const ui = render(<AidtFieldGuide {...props} />);
-  const input = await screen.findByRole("textbox");
-  fireEvent.change(input, { target: { value: "我的修改" } });
-  fireEvent.click(screen.getByRole("button", { name: "发送消息" }));
-  await screen.findByRole("alert");
-  expect(input).toHaveValue("我的修改");
-  fireEvent.click(screen.getByRole("button", { name: "发送消息" }));
-  await waitFor(() => expect(failed).toHaveBeenCalledTimes(2));
-  expect(failed.mock.calls[0]).toEqual(failed.mock.calls[1]);
-  ui.rerender(<AidtFieldGuide {...props} entityId="other" />);
-  expect(await screen.findByRole("textbox")).toHaveValue("");
-  ui.rerender(<AidtFieldGuide {...props} entityId="other" readOnly />);
+it.each([1, 2, 3, 4, 5, 6, 7] as const)("step %i presents a direct review without a model call and only the review button finalizes", async stageId => {
+  const flow = session(stageId);
+  render(flow.draw(0));
   expect(screen.queryByRole("textbox")).toBeNull();
+  fireEvent.click(await screen.findByRole("button", { name: "结束本轮" }));
+  fireEvent.click(await screen.findByRole("button", { name: "直接结束" }));
+  expect(flow.sendText).not.toHaveBeenCalled();
+  const confirm = await screen.findByTestId("aidt-guide-confirm");
+  expect(flow.generate).not.toHaveBeenCalled();
+  fireEvent.click(confirm);
+  await waitFor(() => expect(flow.generate).toHaveBeenCalledTimes(1));
+  expect(request.mock.calls.flatMap(call => call[2] ? [call[2].action] : [])).toEqual(["requestEnd", "endDirect", "confirmRound"]);
+  expect(flow.generate.mock.calls[0]?.[0].round.phase).toBe("closed");
 });
 
-it("restores legacy proposal and confirmed material without inventing a transcript", async () => {
-  const base = makeState(1);
-  request.mockReset().mockResolvedValue({ ...base, phase: "reviewing", revision: 3,
-    confirmed: { scene: "图书馆" }, proposal: { fieldId: "people", value: "新生" } });
-  render(<AidtFieldGuide {...scope} readOnly={false} onArtifactChanged={vi.fn()} />);
-  expect(await screen.findByText(/留下了「新生」/)).toBeVisible();
-  expect(screen.getByText("图书馆")).toBeInTheDocument();
-  expect(screen.queryByLabelText("你的消息")).toBeNull();
-  expect(screen.queryByTestId("aidt-guide-confirm")).toBeNull();
+it("restores inferred suggestions, missing fields and a closed partial summary without producing an artifact", async () => {
+  const flow = session(2, true);
+  const ui = render(flow.draw(0));
+  fireEvent.click(await screen.findByRole("button", { name: "结束本轮" }));
+  fireEvent.click(await screen.findByRole("button", { name: "让 AI 推理补充" }));
+  expect(flow.sendText).toHaveBeenCalledWith("请推理补充剩余信息");
+  ui.unmount();
+  render(flow.draw(0));
+  expect(await screen.findByText("AI 推测，尚待验证")).toBeVisible();
+  expect(screen.getByText(/尚缺：/)).toHaveTextContent("访谈对象");
+  fireEvent.click(screen.getByRole("button", { name: "确认结束本轮" }));
+  expect(await screen.findByText("本轮已结束")).toBeVisible();
+  expect(flow.generate).not.toHaveBeenCalled();
 });
 
-it("continues with the server's next question when the assistant only acknowledged an answer", async () => {
-  const stored = { ...makeState(1), exchanges: [{ student: "大学新生", assistant: "记下了，你们想了解大学新生。" }], currentField: AIDT_GUIDE_FIELDS[1][1] };
-  request.mockReset().mockResolvedValue(stored);
-  render(<AidtFieldGuide {...scope} readOnly={false} onArtifactChanged={vi.fn()} />);
-  expect(await screen.findByText(stored.currentField.prompt)).toBeVisible();
-});
-
-it("reopens an existing formal artifact without restarting the first question", async () => {
-  const base = makeState(2);
-  request.mockReset().mockResolvedValue(base);
-  render(<AidtFieldGuide {...scope} stageId={2} artifactConfirmed readOnly={false} onArtifactChanged={vi.fn()} />);
-  expect(await screen.findByText("已生成发现卡")).toBeVisible();
-  expect(screen.queryByText(base.currentField!.prompt)).toBeNull();
-  expect(screen.queryByTestId("aidt-guide-confirm")).toBeNull();
-  expect(screen.getByRole("textbox")).toBeVisible();
-});
-
-it("refreshes the safe guide after an evidence readonly rejection and keeps the composer available", async () => {
-  const { ApiError } = await import("@/lib/api-client");
-  const base = makeState(2);
-  const redacted = { ...base, currentField: null, waitingFor: "请先关联可访问的原始记录，定位并核对摘录。" };
-  request.mockReset().mockResolvedValueOnce(base)
-    .mockRejectedValueOnce(new ApiError(403, "AIDT_STAGE_READONLY", {}))
-    .mockResolvedValueOnce(redacted);
-  render(<AidtFieldGuide {...scope} stageId={2} readOnly={false} onArtifactChanged={vi.fn()} />);
-  const input = await screen.findByRole("textbox");
-  fireEvent.change(input, { target: { value: "我现在要做什么" } });
-  fireEvent.click(screen.getByRole("button", { name: "发送消息" }));
-  expect(await screen.findByText(redacted.waitingFor)).toBeVisible();
-  expect(screen.getByRole("textbox")).toHaveValue("我现在要做什么");
-  expect(screen.getByRole("alert")).toHaveTextContent("校对状态");
-  expect(screen.getByRole("alert")).not.toHaveTextContent("账号没有");
-  expect(request).toHaveBeenCalledTimes(3);
-});
-
-it("routes every outline review reply past material collection", async () => {
-  const materialChatModule = await import("@/features/aidt/components/use-aidt-interview-material-chat");
-  const material = vi.fn().mockResolvedValue(true);
-  const hook = vi.spyOn(materialChatModule, "useAidtInterviewMaterialChat").mockReturnValue({
-    handleMessage: material, transcript: null, composerTools: null, busy: false, prompt: null, observation: false,
-  });
-  try {
-    const currentField = AIDT_GUIDE_FIELDS[2].find(field => field.id === "interviewQuestions")!;
-    const state = { ...makeState(2), currentField, proposal: { fieldId: currentField.id, value: "1、最近遇到过什么？" } };
-    request.mockReset().mockResolvedValue(state);
-    render(<AidtFieldGuide {...scope} stageId={2} readOnly={false} onArtifactChanged={vi.fn()}
-      interviewMaterials={{ projectId: scope.projectId, entityId: scope.entityId!, sessionToken: scope.sessionToken,
-        readOnly: false, draft: { fields: {}, ideas: [], selectedIdeaId: "" }, saveDraft: vi.fn() }} />);
-    const input = await screen.findByRole("textbox");
-    fireEvent.change(input, { target: { value: "确认提纲" } });
-    fireEvent.keyDown(input, { key: "Enter" });
-    await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
-    expect(request.mock.calls[1]?.[2]).toMatchObject({ action: "message", value: "确认提纲" });
-    expect(material).not.toHaveBeenCalled();
-  } finally { hook.mockRestore(); }
-});
-
-it.each(["确认验证问题", "确认"])("confirms the ready prototype verification question with %s without publishing the artifact", async confirmation => {
-  const state = { ...makeState(5), phase: "ready" as const, currentField: null, confirmed: { purpose: "检验能否识别等待时段" } };
+it("keeps research authorization in its scoped tools and never applies restored Chat messages as consent", async () => {
+  const entityId = "11111111-1111-4111-8111-111111111111";
+  const note = "已获授权：共享文字记录";
+  const state: AidtGuideState = { stageId: 2, phase: "collecting", confirmed: {}, proposal: null, currentField: AIDT_GUIDE_FIELDS[2][0],
+    revision: 1, artifactRevision: 1, waitingFor: null, exchanges: [{ student: note, assistant: "了解" }] };
   request.mockReset().mockResolvedValue(state);
-  const confirm = vi.fn().mockResolvedValue(undefined);
-  const generate = vi.fn();
-  const changed = vi.fn();
-  const props = { ...scope, stageId: 5 as const, readOnly: false, verificationConfirmed: false,
-    onConfirmVerification: confirm, onGenerate: generate, onArtifactChanged: changed, workshopHref: "/aidt/classroom?step=5&tool=outcome" };
-  const ui = render(<AidtFieldGuide {...props} />);
-  expect(await screen.findByText(/回复“确认验证问题”/)).toBeVisible();
-  expect(screen.queryByTestId("aidt-guide-confirm")).toBeNull();
-  const input = screen.getByRole("textbox");
-  fireEvent.change(input, { target: { value: confirmation } });
-  fireEvent.keyDown(input, { key: "Enter" });
-  await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
-  expect(confirm).toHaveBeenCalledWith(state, expect.any(AbortSignal));
-  expect(generate).not.toHaveBeenCalled();
-  expect(request).toHaveBeenCalledTimes(1);
-  await waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
-  ui.rerender(<AidtFieldGuide {...props} verificationConfirmed />);
-  expect(screen.getByRole("link", { name: "继续制作原型" })).toHaveAttribute("href", props.workshopHref);
-  expect(screen.getByText(/保存并确认文字设计/)).toBeVisible();
+  let draft = writeAidtInterview({ fields: {}, ideas: [], selectedIdeaId: "" }, { version: 1, id: entityId, code: "U01", topicRevision: 1,
+    topic: "排队", goal: "记录现场", original: "当时发生什么？", adopted: "当时发生什么？", guideConfirmed: true, consent: null });
+  const saveDraft = vi.fn(async (change: (current: AidtUiStageDraft) => AidtUiStageDraft) => { draft = change(draft); return true; });
+  const view = (materialTurn: AidtMaterialTurn | null) => <AidtMaterialTurnContext.Provider value={materialTurn}>
+    <AidtFieldGuide {...scope} entityId={entityId} stageId={2} readOnly={false} onArtifactChanged={vi.fn()}
+      interviewMaterials={{ ...scope, entityId, draft, readOnly: false, saveDraft }} />
+  </AidtMaterialTurnContext.Provider>;
+  const ui = render(view(null));
+  fireEvent.click(await screen.findByRole("button", { name: "授权范围" }));
+  expect(screen.getByRole("checkbox", { name: "共享文字记录" })).not.toBeChecked();
+  expect(saveDraft).not.toHaveBeenCalled();
+  let consumed = false;
+  const consume = () => { if (consumed) return false; consumed = true; return true; };
+  const accepted = { id: "my-live-message", runId: "run-a", threadId: "thread", text: note, consume };
+  ui.rerender(view(accepted));
+  expect(saveDraft).not.toHaveBeenCalled();
+  const finish = () => restore.mock.calls.slice().reverse().find(args => args[0] === "run-a")![2];
+  act(() => finish()({ kind: "settled", view: { runId: "run-a", threadId: "thread", status: "failed" } }));
+  expect(saveDraft).not.toHaveBeenCalled();
+  ui.rerender(view({ ...accepted, runId: "run-b" }));
+  act(() => restore.mock.calls.slice().reverse().find(args => args[0] === "run-b")![2]({ kind: "settled", view: { runId: "run-b", threadId: "thread", status: "succeeded" } }));
+  await waitFor(() => expect(saveDraft).toHaveBeenCalledTimes(1));
+  expect(readAidtInterviews(draft.fields)[0]?.consent?.notes).toBe(true);
+  ui.unmount();
+  render(view(null));
+  await screen.findByRole("button", { name: "授权范围" });
+  expect(saveDraft).toHaveBeenCalledTimes(1);
 });
 
-it("does not confirm a prototype question while guide answers are incomplete", async () => {
-  const state = makeState(5);
-  request.mockReset().mockResolvedValue(state);
-  const confirm = vi.fn();
-  render(<AidtFieldGuide {...scope} stageId={5} readOnly={false} verificationConfirmed={false}
-    onConfirmVerification={confirm} onArtifactChanged={vi.fn()} />);
-  const input = await screen.findByRole("textbox");
-  fireEvent.change(input, { target: { value: "确认验证问题" } });
-  fireEvent.keyDown(input, { key: "Enter" });
-  await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
-  expect(confirm).not.toHaveBeenCalled();
+
+it("directly reviews current materials with a different agent selected", async () => {
+  const flow = session(1, true);
+  render(<CopilotKitV2AgentSelectionProvider initialAgentId="other-agent"><AidtStepAgentContext.Provider value="workshop-agent">
+    {flow.draw(0)}
+  </AidtStepAgentContext.Provider></CopilotKitV2AgentSelectionProvider>);
+  fireEvent.click(await screen.findByRole("button", { name: "结束本轮" }));
+  expect(await screen.findByRole("button", { name: "切回本步骤 Agent 以推理补充" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "直接结束" }));
+  expect(await screen.findByRole("button", { name: "确认结束本轮" })).toBeVisible();
+  expect(flow.sendText).not.toHaveBeenCalled();
 });
 
-it.each(["确认测试材料", "确认"])("confirms test materials with %s before collecting feedback without publishing", async confirmation => {
-  const state = { ...makeState(6), confirmed: { testGoal: "检验是否看懂", testTask: "指出较短队伍", testQuestions: "你依据什么选择？", testObservation: "记录首次选择和解释" },
-    waitingFor: "在输入框回复确认测试材料", currentField: AIDT_GUIDE_FIELDS[6].find(field => field.id === "feedback")! };
-  request.mockReset().mockResolvedValue(state);
-  const confirm = vi.fn().mockResolvedValue(undefined);
-  const generate = vi.fn();
-  const changed = vi.fn();
-  render(<AidtFieldGuide {...scope} stageId={6} readOnly={false} testMaterialsConfirmed={false}
-    onConfirmTestMaterials={confirm} onGenerate={generate} onArtifactChanged={changed} />);
-  expect(await screen.findByText("指出较短队伍")).toBeVisible();
-  const input = screen.getByRole("textbox");
-  fireEvent.change(input, { target: { value: confirmation } });
-  fireEvent.keyDown(input, { key: "Enter" });
-  await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
-  expect(confirm).toHaveBeenCalledWith(state, expect.any(AbortSignal));
-  expect(generate).not.toHaveBeenCalled();
-  expect(request).toHaveBeenCalledTimes(1);
-  await waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+it.each(["redacted", "denied"])("displays legacy guide messages only on demand and clears them on a %s reread", async mode => {
+  const flow = session(2, true);
+  const base = flow.initialState;
+  const oldStudent = "旧访谈的受保护引语";
+  const oldAssistant = "当时的**追问**";
+  request.mockReset().mockResolvedValueOnce({ ...base, exchanges: [{ student: oldStudent, assistant: oldAssistant }] });
+  if (mode === "denied") request.mockRejectedValueOnce(new Error("拒绝读取"));
+  else request.mockResolvedValueOnce({ ...base, exchanges: [] });
+  const ui = render(flow.draw(0));
+  const archive = await screen.findByText("历史步骤引导");
+  expect(screen.queryByText(oldStudent)).toBeNull();
+  fireEvent.click(archive);
+  expect(await screen.findByText(oldStudent)).toBeVisible();
+  expect(screen.getByText("追问").tagName).toBe("STRONG");
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(flow.sendText).not.toHaveBeenCalled();
+  ui.rerender(flow.draw(1));
+  await waitFor(() => expect(screen.queryByText("历史步骤引导")).toBeNull());
+  expect(screen.queryByText(oldStudent)).toBeNull();
 });
 
-it("keeps incomplete test materials on the dialogue path", async () => {
-  request.mockReset().mockResolvedValue({ ...makeState(6), confirmed: { testGoal: "了解理解情况" } });
-  const confirm = vi.fn();
-  render(<AidtFieldGuide {...scope} stageId={6} readOnly={false} testMaterialsConfirmed={false}
-    onConfirmTestMaterials={confirm} onArtifactChanged={vi.fn()} />);
-  const input = await screen.findByRole("textbox");
-  fireEvent.change(input, { target: { value: "确认测试材料" } });
-  fireEvent.keyDown(input, { key: "Enter" });
-  await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
-  expect(confirm).not.toHaveBeenCalled();
+it("reconciles a newer recovered guide head, then confirms the exact revision written by the next native turn", async () => {
+  const { initialState } = session(1);
+  const changed = vi.fn(), generate = vi.fn();
+  const draw = (parentHead: number, turn: number) => <AidtNativeTurnContext.Provider value={turn}>
+    <AidtFieldGuide {...scope} stageId={1} readOnly={false} artifactRevision={parentHead}
+      onArtifactChanged={changed} onGenerate={generate} />
+  </AidtNativeTurnContext.Provider>;
+  const view = render(draw(8, 0));
+  await waitFor(() => expect(changed).toHaveBeenCalledWith());
+  view.rerender(draw(10, 0));
+  await screen.findByRole("button", { name: "结束本轮" });
+  const reviewed: AidtGuideState = { ...initialState, artifactRevision: 12, revision: 5,
+    round: { phase: "review", mode: "direct", blockers: [], missing: [], suggestions: [] } };
+  request.mockImplementation(async (_scope, _signal, command) => command?.action === "confirmRound"
+    ? { ...reviewed, revision: 6, round: { ...reviewed.round!, phase: "closed" } } : reviewed);
+  view.rerender(draw(10, 1));
+  await waitFor(() => expect(changed).toHaveBeenCalledWith({ before: 10, after: 12 }));
+  view.rerender(draw(12, 1));
+  const button = await screen.findByRole("button", { name: "确认并生成问题方向卡" });
+  await waitFor(() => expect(button).toBeEnabled());
+  fireEvent.click(button);
+  await waitFor(() => expect(generate).toHaveBeenCalledWith(expect.objectContaining({ revision: 6, artifactRevision: 12 }), expect.any(AbortSignal)));
+  expect(request.mock.calls.at(-1)?.[2]).toMatchObject({ action: "confirmRound", expectedRevision: 5, expectedArtifactRevision: 12 });
+});
+
+it("checks the saved interview's authorization before dispatching original text, excerpts or native attachments", async () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  const draft = writeAidtInterview({ fields: {}, ideas: [], selectedIdeaId: "" }, { version: 1, id, code: "P01", topicRevision: 1,
+    topic: "等车", goal: "记录", original: "发生什么？", adopted: "发生什么？", guideConfirmed: true, consent: null });
+  const stage = { projectId: "p", stageId: 2, revision: 2, updatedAt: "", updatedBy: "u", sourceStageRevisions: [],
+    content: { schemaVersion: 1 as const, draft: StageDraft.parse(draft) } };
+  vi.mocked(readAidtStage).mockResolvedValue({ stage });
+  const preflight = { restrictions: { current: 0 }, current: null as ((input: HostSendInput) => Promise<number>) | null };
+  const persist = vi.fn();
+  const flow = session(2);
+  render(<AidtMaterialPreflight.Provider value={preflight}><AidtFieldGuide {...scope} stageId={2} entityId={id}
+    readOnly={false} onArtifactChanged={vi.fn()} interviewMaterials={{ ...scope, entityId: id, draft, readOnly: false, saveDraft: persist }} /></AidtMaterialPreflight.Provider>);
+  await screen.findByRole("button", { name: "授权范围" });
+  await expect(preflight.current!({ text: "原文：尚未授权", attachmentMimes: [] })).rejects.toThrow("共享授权");
+  await expect(preflight.current!({ text: "摘录：尚未授权", attachmentMimes: [] })).rejects.toThrow("共享授权");
+  await expect(preflight.current!({ text: "访谈照片", attachmentMimes: ["image/png"] })).rejects.toThrow("共享授权");
+  expect(persist).not.toHaveBeenCalled();
+  expect(flow.sendText).not.toHaveBeenCalled();
 });

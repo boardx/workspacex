@@ -184,6 +184,11 @@ import { PgStandardSqlSource } from "./infrastructure/agent-run/pg-standard-sql-
 import { StandardSqlSourceController } from "./interface/controllers/standard-sql-source.controller";
 import { STANDARD_CANVAS_SERVICE, StandardCanvasService } from "./application/agent-run/standard-canvas-tools";
 import { StandardCanvasToolsController } from "./interface/controllers/standard-canvas-tools.controller";
+import {AIDT_NATIVE_AGENTS,type AidtNativeAgents} from "./application/agent/aidt-native-agent";
+import {PgAidtNativeAgentRepository} from "./infrastructure/agent/pg-aidt-native-agent-repository";
+import {PgAidtNativeRunInputRepository} from "./infrastructure/agent-run/pg-aidt-native-run-input-repository";
+import {STANDARD_AIDT_SERVICE,AIDT_NATIVE_AGENT_AUTHORITY,StandardAidtService} from "./application/agent-run/standard-aidt-tool";
+import {StandardAidtToolsController} from "./interface/controllers/standard-aidt-tools.controller";
 import { STANDARD_CONTEXT_SERVICE, StandardContextService } from "./application/agent-run/standard-context-tools";
 import { StandardContextSource } from "./infrastructure/agent-run/standard-context-source";
 import { StandardContextToolsController } from "./interface/controllers/standard-context-tools.controller";
@@ -1365,7 +1370,7 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     WorkflowCapabilityGrantController,
     DocumentGenerationAutoApproveController,
     StandardArtifactDownloadController, StandardRunStatusController, StandardRunCancelController,
-    ArtifactIndexingController, NativeFileDelegationController, ScheduleNotificationsController, StandardAudioController, StandardImageController, StandardScheduleController, SkillDraftController, SkillArtifactImportController, McpExecutionSnapshotController, NativeSessionController, NativeOutputStagingController, StandardWebToolsController, StandardBrowserToolsController, StandardMemoryProofController, StandardRememberController, StandardContextToolsController, StandardCanvasToolsController, StandardDocumentToolsController, StandardSubtaskToolsController, StandardSqlSourceController,
+    ArtifactIndexingController, NativeFileDelegationController, ScheduleNotificationsController, StandardAudioController, StandardImageController, StandardScheduleController, SkillDraftController, SkillArtifactImportController, McpExecutionSnapshotController, NativeSessionController, NativeOutputStagingController, StandardWebToolsController, StandardBrowserToolsController, StandardMemoryProofController, StandardRememberController, StandardContextToolsController, StandardAidtToolsController, StandardCanvasToolsController, StandardDocumentToolsController, StandardSubtaskToolsController, StandardSqlSourceController,
     AgentArtifactController,
     ThreadMessageQueueController,
     NotificationsController,
@@ -1985,12 +1990,15 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     AidtRawUploadGuard,
     { provide: AIDT_RAW_FILES_SERVICE, useFactory: (db: DatabasePort, store: ObjectStore, ids: IdFactory) => new AidtRawFilesService(new PgAidtRawFilesRepository(db), store, ids, new LogSecurityAlert(), isAidtModuleEnabled), inject: [DATABASE_PORT, OBJECT_STORE, ID_FACTORY] },
     // Lazy, optional AIDT context: constructing these ports performs no queries or pack IO.
+    {provide:AIDT_NATIVE_AGENTS,useFactory:(db:DatabasePort)=>new PgAidtNativeAgentRepository(db),inject:[DATABASE_PORT]},
+    {provide:AIDT_NATIVE_AGENT_AUTHORITY,useExisting:AIDT_NATIVE_AGENTS},
+    {provide:STANDARD_AIDT_SERVICE,useFactory:(db:DatabasePort,stages:AidtStagesService,agents:AidtNativeAgents)=>new StandardAidtService(new PgAidtNativeRunInputRepository(db),stages,agents),inject:[DATABASE_PORT,AIDT_STAGES_SERVICE,AIDT_NATIVE_AGENTS]},
     { provide: AIDT_RUN_CONTEXT_STORE, useFactory: (db: DatabasePort) => new PgAidtRunContextStore(db), inject: [DATABASE_PORT] },
     {
       provide: PgAidtRunContextProvider,
-      useFactory: (db: DatabasePort, packs: import("./application/skill-import/ports").SkillStarterPackSource, store: PgAidtRunContextStore) =>
-        new PgAidtRunContextProvider(db, packs, store, isAidtModuleEnabled),
-      inject: [DATABASE_PORT, SKILL_STARTER_PACK_SOURCE, AIDT_RUN_CONTEXT_STORE],
+      useFactory: (db: DatabasePort, packs: import("./application/skill-import/ports").SkillStarterPackSource, store: PgAidtRunContextStore,agents:AidtNativeAgents) =>
+        new PgAidtRunContextProvider(db, packs, store, isAidtModuleEnabled,undefined,agents),
+      inject: [DATABASE_PORT, SKILL_STARTER_PACK_SOURCE, AIDT_RUN_CONTEXT_STORE,AIDT_NATIVE_AGENTS],
     },
     { provide: AIDT_MESSAGE_ACCEPTANCE, useExisting: PgAidtRunContextProvider },
     { provide: AIDT_RUN_CONTEXT_EXECUTION, useExisting: PgAidtRunContextProvider },
@@ -2181,8 +2189,8 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     },
     {
       provide: CHAT_MESSAGE_COMMAND_REPOSITORY,
-      useFactory: (db: DatabasePort,availability:OrgCoreModelAvailability,aidt: AidtMessageAcceptancePort) => new PgChatMessageCommandRepository(db,availability,aidt),
-      inject: [DATABASE_PORT,ORG_CORE_MODEL_AVAILABILITY,AIDT_MESSAGE_ACCEPTANCE],
+      useFactory: (db: DatabasePort,availability:OrgCoreModelAvailability,aidt: AidtMessageAcceptancePort,agents:AidtNativeAgents) => new PgChatMessageCommandRepository(db,availability,aidt,agents),
+      inject: [DATABASE_PORT,ORG_CORE_MODEL_AVAILABILITY,AIDT_MESSAGE_ACCEPTANCE,AIDT_NATIVE_AGENTS],
     },
     {
       // #946 · V9-a F150：附件 pending 计数 + 落行。复用 OBJECT_STORE / ID_FACTORY / CLOCK

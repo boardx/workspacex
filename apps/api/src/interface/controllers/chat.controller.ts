@@ -14,7 +14,7 @@
  */
 import { randomUUID } from "node:crypto";
 import {
-  BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, GoneException, HttpCode,
+  BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, GoneException, Header, HttpCode,
   HttpStatus, Inject, NotFoundException, Optional, Param, Post, Query, ServiceUnavailableException,
   UnprocessableEntityException,
 } from "@nestjs/common";
@@ -372,6 +372,7 @@ export class ChatController {
    * 两者对下游的判定分支是完全不同的输入）。
    */
   @Get("/chat/threads/:threadId")
+  @Header("Cache-Control", "private, no-store")
   async thread(
     @CurrentPrincipal() principal: Principal,
     @Param("threadId") threadId: string,
@@ -398,6 +399,7 @@ export class ChatController {
 
   /** Wave 2 stable keyset page. The limit is capped, not rejected, at 100. */
   @Get("/chat/threads/:threadId/messages")
+  @Header("Cache-Control", "private, no-store")
   async messages(
     @CurrentPrincipal() principal: Principal,
     @Param("threadId") threadId: string,

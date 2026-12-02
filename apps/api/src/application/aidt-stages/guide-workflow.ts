@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AIDT_GUIDE_FIELDS, AidtGuideExchange, parseAidtStoryboard, type AidtGuideCommand, type AidtGuideField, type AidtGuideStage, type AidtGuideState } from "@repo/contracts/aidt-workshop/guide";
+import { AIDT_GUIDE_FIELDS, AidtGuideRound, AidtGuideExchange, parseAidtStoryboard, type AidtGuideCommand, type AidtGuideField, type AidtGuideStage, type AidtGuideState } from "@repo/contracts/aidt-workshop/guide";
 import { AidtTestGuideBasis } from "@repo/contracts/aidt-workshop/aidt-test-groups";
 import type { GuideDialogueResult } from "./guide-dialogue";
 import { hasValue } from "./intake-fields";
@@ -8,6 +8,9 @@ import { AidtStageError } from "../../domain/aidt-stages/errors";
 export const GuideRecord = z.object({
   revision: z.number().int().nonnegative(),
   sourceKey: z.string(),
+  round: AidtGuideRound.optional(),
+  nativeTurn: z.object({runId:z.string(),chatMessageId:z.string()}).optional(),
+  roundBinding: z.object({artifactRevision:z.number().int().nonnegative(), evidenceKey:z.string().nullable()}).optional(),
   exchanges: z.array(AidtGuideExchange).optional(),
   dialogue: z.literal(true).optional(),
   skippedProblemFields: z.array(z.string()).optional(),
@@ -26,7 +29,7 @@ const scamperOutputs = ["scamperIdea", "selectedIdea", ...ideaDetails];
 /** Revisit the result and next action when the student changes the type of research. */
 export function forTestBasis(record: GuideRecord, basis: z.infer<typeof AidtTestGuideBasis>): GuideRecord {
   if ((record.testBasis ?? "field") === basis) return record;
-  return { ...record, testBasis:basis, evidenceKey:undefined, exchanges:undefined, transcriptEvidenceKey:undefined,
+  return { ...record, testBasis:basis, evidenceKey:undefined, round:undefined, roundBinding:undefined, exchanges:undefined, transcriptEvidenceKey:undefined,
     confirmed:record.confirmed.testGoal ? { testGoal:record.confirmed.testGoal } : {},
     proposal:record.proposal?.fieldId === "testGoal" ? record.proposal : null };
 }
@@ -52,6 +55,7 @@ export type AidtGuideInput = {
   record: GuideRecord;
   config: (confirmed: Record<string, string>) => GuideConfig;
   artifactRevision: number;
+  roundBinding?: GuideRecord["roundBinding"];
   command?: AidtGuideCommand;
   dialogue?: GuideDialogueResult;
   existingProblemValues?: Record<string, string>;
@@ -60,7 +64,7 @@ export type AidtGuideProjection = { record: GuideRecord; view: AidtGuideState };
 function validLayout(stageId: AidtGuideStage, fieldId: string, value: string | undefined) {
   return stageId !== 5 || fieldId !== "storyboard" || !!parseAidtStoryboard(value);
 }
-function acceptsValue(stageId: AidtGuideStage, field: AidtGuideField, value: string) {
+export function acceptsGuideValue(stageId: AidtGuideStage, field: AidtGuideField, value: string) {
   return value.length <= field.maxLength && validLayout(stageId, field.id, value)
     && (!field.choices || Object.hasOwn(field.choices, value))
     && (hasValue(value) || (stageId === 7 && /^(?:待补充?|暂无)[。！!]?$/u.test(value)));
@@ -71,10 +75,13 @@ function collectAnswer(confirmed: Record<string, string>, stageId: AidtGuideStag
   }
   confirmed[fieldId] = value;
 }
+export function missingGuideFields(stageId: AidtGuideStage, fields: GuideConfig["fields"], confirmed: GuideRecord["confirmed"]) {
+  return fields.filter(field => !confirmed[field.id] || !validLayout(stageId, field.id, confirmed[field.id]));
+}
 export function readAidtGuideProjection(input: AidtGuideInput, record: GuideRecord): AidtGuideProjection {
   const config = input.config(record.confirmed);
   const pending = record.proposal;
-  const missing = config.fields.filter(f => !record.confirmed[f.id] || !validLayout(input.stageId, f.id, record.confirmed[f.id]));
+  const missing = missingGuideFields(input.stageId, config.fields, record.confirmed);
   const field = config.fields.find(f => pending?.fieldId === f.id)
     ?? missing.find(f => !record.skippedProblemFields?.includes(f.id)) ?? null;
   const waitingFor = field ? config.waiting(field) : missing.length
@@ -82,8 +89,9 @@ export function readAidtGuideProjection(input: AidtGuideInput, record: GuideReco
   return { record, view: {
     stageId: input.stageId, revision: record.revision, artifactRevision: input.artifactRevision,
     phase: pending && !waitingFor ? "reviewing" : field || waitingFor ? "collecting" : "ready",
-    currentField: waitingFor ? null : field, proposal: waitingFor || !pending ? null : { fieldId: pending.fieldId, value: pending.value },
-    confirmed: record.confirmed, waitingFor, ...(record.exchanges && { exchanges: record.exchanges }),
+    currentField: record.round || waitingFor ? null : field, proposal: record.round || waitingFor || !pending ? null : { fieldId: pending.fieldId, value: pending.value },
+    ...(record.round && {round:record.round}),
+    confirmed: record.confirmed, waitingFor: record.round ? null : waitingFor, ...(record.exchanges && { exchanges: record.exchanges }),
   } };
 }
 
@@ -93,7 +101,7 @@ export function proposeAidtGuideField(input: AidtGuideInput, { record, view }: A
   const config = input.config(record.confirmed);
   const field = config.fields.find(candidate => candidate.id === command.fieldId);
   if (!field || config.waiting(field) || (!record.confirmed[field.id] && field.id !== view.currentField?.id)
-    || (record.proposal && record.proposal.fieldId !== field.id) || !acceptsValue(stageId, field, command.value)) {
+    || (record.proposal && record.proposal.fieldId !== field.id) || !acceptsGuideValue(stageId, field, command.value)) {
     throw new AidtStageError("AIDT_STAGE_INVALID");
   }
   // An edit stays provisional until approved. The last approved material remains available to its artifact.
@@ -105,7 +113,7 @@ export function confirmAidtGuideField(input: AidtGuideInput, { record, view }: A
   const { command, stageId } = input;
   const { proposal } = record;
   if (command?.action !== "confirm" || !proposal || view.phase !== "reviewing" || proposal.fieldId !== command.fieldId
-    || !view.currentField || !acceptsValue(stageId, view.currentField, proposal.value)) throw new AidtStageError("AIDT_STAGE_INVALID");
+    || !view.currentField || !acceptsGuideValue(stageId, view.currentField, proposal.value)) throw new AidtStageError("AIDT_STAGE_INVALID");
   if (proposal.artifactRevision !== input.artifactRevision) throw new AidtStageError("AIDT_STAGE_REVISION_CONFLICT");
   const confirmed = { ...record.confirmed };
   collectAnswer(confirmed, stageId, proposal.fieldId, proposal.value);
@@ -134,7 +142,7 @@ export function applyAidtGuideMessage(input: AidtGuideInput, { record }: AidtGui
       const { understandingChangeStatus: _status, ...withoutStatus } = confirmed;
       const unconditioned = input.config(withoutStatus);
       const applicable = unconditioned.fields.find(candidate => candidate.id === item.id);
-      if (applicable && !unconditioned.waiting(applicable) && answers.length === 1 && acceptsValue(stageId, applicable, value)) {
+      if (applicable && !unconditioned.waiting(applicable) && answers.length === 1 && acceptsGuideValue(stageId, applicable, value)) {
         visited.add(item.id);
         delete confirmed[item.id];
         omittedTestBelief = true;
@@ -148,7 +156,7 @@ export function applyAidtGuideMessage(input: AidtGuideInput, { record }: AidtGui
       continue;
     }
     const reusingNativeValue = stageId === 1 && dialogue.reviewProblem && input.existingProblemValues?.[item.id] === value && hasValue(value);
-    if (!field || config.waiting(field) || answers.length !== 1 || (!reusingNativeValue && !acceptsValue(stageId, field, value))) {
+    if (!field || config.waiting(field) || answers.length !== 1 || (!reusingNativeValue && !acceptsGuideValue(stageId, field, value))) {
       throw new AidtStageError("AIDT_STAGE_INVALID");
     }
     if (stageId === 6 && field.id === "returnReason" && record.confirmed.returnStep

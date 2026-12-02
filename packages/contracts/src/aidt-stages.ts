@@ -143,7 +143,7 @@ export const SaveInput = location.extend({ operationId: z.string().uuid(), expec
 export const operations = {
   intake: { method: "GET", path: "/projects/:projectId/aidt/stages/:stageId/entities/:entityId/intake", in: intakeLocation, out: AidtIntakeState, err: StageError },
   reconcileEntity: { method:"POST", path:"/projects/:projectId/aidt/stages/:stageId/entities/:entityId/reconcile", in:guidedEntityLocation,out:z.object({updated:z.boolean()}),err:StageError },
-  entityThread: { method: "PUT", path: "/projects/:projectId/aidt/stages/:stageId/entities/:entityId/thread", in: entityLocation, out: z.object({ threadId: z.string().min(1) }), err: StageError },
+  entityThread: { method: "PUT", path: "/projects/:projectId/aidt/stages/:stageId/entities/:entityId/thread", in: entityLocation, out: z.object({ threadId: z.string().min(1), defaultAgentId: z.string().min(1).optional() }), err: StageError },
   revision: { method: "GET", path: "/projects/:projectId/aidt/stages/:stageId/revision/:revision", in: location.extend({ revision: revision.positive() }), out: z.object({ stage: SharedStage.nullable() }), err: StageError },
   list: { method:"GET", path:"/projects/:projectId/aidt/stages", in:z.object({projectId:z.string().min(1)}), out:z.object({items:z.array(StageSummary.extend({ confirmed: z.boolean().optional(), unlocked: z.boolean().optional() })), reportConfirmed: z.boolean().optional(), reportUnlocked: z.boolean().optional()}), err:StageError },
   get: { method:"GET", path:"/projects/:projectId/aidt/stages/:stageId", in:location, out:z.object({stage:SharedStage.nullable()}), err:StageError },

@@ -468,6 +468,7 @@ export async function listMessagePage(
         ...(atts && atts.length > 0 ? { attachments: atts } : {}),
       };
     }),
+    ...(page.privacyEpoch === undefined ? {} : { privacyEpoch: page.privacyEpoch, privacyWatermark: page.privacyWatermark }),
     nextCursor: page.hasMore && page.rows.length > 0 ? encodeCursor(page.rows.at(-1)!) : null,
   };
 }

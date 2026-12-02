@@ -1,3 +1,4 @@
+import { chatPrivacyVisible } from "../chat/aidt-chat-privacy";
 /**
  * `RunImagePort` 的实现（P2 / #1561）：Postgres 查元数据 + 既有 `ObjectStore` 取字节。
  *
@@ -64,7 +65,7 @@ SELECT a.id, a.filename, a.mime, a.bytes, a.storage_ref, a.message_id, a.created
  WHERE a.org_id = $1
    AND a.thread_id = $2
    AND m.author_id = $4
-   AND m.author_kind = 'human'
+   AND m.author_kind = 'human' AND ${chatPrivacyVisible("m")}
    AND (a.message_id = $3 OR position('@' || a.filename IN (SELECT i.body FROM chat_messages i WHERE i.org_id = $1 AND i.thread_id = $2 AND i.id = $3 AND i.author_id = $4)) > 0)
    AND a.mime = ANY($5::text[])
  ORDER BY a.created_at, a.id`;
@@ -77,7 +78,7 @@ SELECT a.id, a.filename, a.storage_ref, a.message_id, a.created_at
  WHERE a.org_id = $1
    AND a.thread_id = $2
    AND m.author_id = $4
-   AND m.author_kind = 'human'
+   AND m.author_kind = 'human' AND ${chatPrivacyVisible("m")}
    AND (a.message_id = $3 OR position('@' || a.filename IN (SELECT i.body FROM chat_messages i WHERE i.org_id = $1 AND i.thread_id = $2 AND i.id = $3 AND i.author_id = $4)) > 0)
    AND a.id = $5`;
 

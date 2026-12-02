@@ -1,3 +1,6 @@
+import { aidtEntityThreadId } from "../../application/aidt-stages/entity-thread";
+import { readAidtInterviews } from "@repo/contracts/aidt-workshop/aidt-interviews";
+import { revokedAidtInterviewIds } from "../../domain/chat/aidt-source-revocation";
 /** Shared drafts use their own append-only history. Project row lock serializes CAS + receipt.
  * All content leaves storage Guarded and is disclosed only by the application authorization.
  */
@@ -189,10 +192,20 @@ export class PgAidtStageRepository implements AidtStageRepository {
           };
           return guard(ref, turns());
         },
-        async ensureEntityThread(threadId, title, syncInterviewTitle) {
+        async ensureEntityThread(threadId, title, syncInterviewTitle, privacyEntityId) {
           // The project row lock above serializes this lookup, insert and audit.
           const chat = new PgChatRepository(db);
           const existing = await chat.findThreadFacts(actor.orgId, threadId);
+          const registerPrivacy = async () => {
+            if (!privacyEntityId) return;
+            const latest = (await s.query<Row>(`SELECT * FROM aidt_stage_revisions
+              WHERE org_id=$1 AND project_id=$2 AND stage_id=2 ORDER BY revision DESC LIMIT 1`,[actor.orgId,actor.projectId])).rows[0];
+            const allowed = latest && readAidtInterviews(stage(latest).content.draft.fields).find(row => row.id === privacyEntityId)?.consent?.notes === true;
+            await s.query(`INSERT INTO aidt_chat_privacy(org_id,project_id,thread_id,entity_id,epoch,revoked_before)
+              VALUES($1,$2,$3,$4,CASE WHEN $5::boolean THEN 0 ELSE 1 END,
+                CASE WHEN $5::boolean THEN NULL ELSE clock_timestamp() END)
+              ON CONFLICT(org_id,thread_id) DO NOTHING`, [actor.orgId,actor.projectId,threadId,privacyEntityId,Boolean(allowed)]);
+          };
           if (existing) {
             if (existing.projectId !== actor.projectId || existing.groupId !== null || existing.visibilityScope !== "plenary") {
               throw new AidtStageError("AIDT_STAGE_NOT_FOUND");
@@ -202,12 +215,14 @@ export class PgAidtStageRepository implements AidtStageRepository {
               const presentation = await chat.findThreadPresentation(actor.orgId, threadId);
               if (presentation && presentation.title !== title) await chat.renameThread(actor.orgId, threadId, title, presentation.version);
             }
+            await registerPrivacy();
             return guard(ref, { threadId });
           }
           await chat.createThread({ orgId: actor.orgId, threadId, projectId: actor.projectId,
             groupId: null, visibilityScope: "plenary", title, titleSource: "user", createdBy: actor.userId });
           await new PgProvenanceRepository(db).append({ orgId: actor.orgId, type: "thread-created",
             actorId: actor.userId, target: { kind: "thread", id: threadId }, detail: { projectId: actor.projectId, title } });
+          await registerPrivacy();
           return guard(ref, { threadId });
         },
         project:project?{status:project.status,orgStatus:project.org_status,aidt:project.kind==="general"&&project.aidt}:null,
@@ -223,7 +238,31 @@ export class PgAidtStageRepository implements AidtStageRepository {
           AND t.visibility_scope='plenary' AND t.ownership_layer='project' AND NOT t.agent_private AND t.group_id IS NULL
           AND a.message_id IS NOT NULL AND a.cancelled_at IS NULL AND a.filename=$5 AND a.mime IN ('image/png','image/jpeg','image/webp')
           FOR SHARE OF a,t,m`,[actor.orgId,actor.projectId,ref.attachmentId,ref.threadId,ref.name]);return r.rows.length>0;},
-        async append(input,requestKey) {const r=await s.query<Row>(`INSERT INTO aidt_stage_revisions(org_id,project_id,stage_id,revision,content,source_stage_revisions,updated_by,operation_id,request_key)
+        async append(input,requestKey) {
+          if (input.stageId === 2) {
+            const prior = (await s.query<Row>(`SELECT * FROM aidt_stage_revisions
+              WHERE org_id=$1 AND project_id=$2 AND stage_id=2 ORDER BY revision DESC LIMIT 1`, [actor.orgId,actor.projectId])).rows[0];
+            const revoked = prior ? revokedAidtInterviewIds(stage(prior).content.draft.fields,input.content.draft.fields) : [];
+            if (revoked.length) {
+              // Existing entity threads may predate the registry and be revoked before reopening the card.
+              for (const entityId of revoked) await s.query(`INSERT INTO aidt_chat_privacy(org_id,project_id,thread_id,entity_id)
+                SELECT t.org_id,t.project_id,t.id,$4 FROM chat_threads t
+                WHERE t.org_id=$1 AND t.project_id=$2 AND t.id=$3
+                  AND t.ownership_layer='project' AND t.visibility_scope='plenary' AND t.group_id IS NULL AND NOT t.agent_private
+                ON CONFLICT(org_id,thread_id) DO NOTHING`,[actor.orgId,actor.projectId,aidtEntityThreadId(actor,2,entityId,"stage"),entityId]);
+              await s.query(`UPDATE aidt_chat_privacy SET epoch=epoch+1,
+                revoked_before=GREATEST(COALESCE(revoked_before,'-infinity'::timestamptz),clock_timestamp())
+                WHERE org_id=$1 AND project_id=$2 AND entity_id=ANY($3::text[])`, [actor.orgId,actor.projectId,revoked]);
+              await s.query(`UPDATE agent_runs r SET cancel_requested_at=COALESCE(r.cancel_requested_at,clock_timestamp())
+                FROM aidt_chat_privacy privacy,chat_messages original
+                WHERE r.org_id=$1 AND privacy.org_id=r.org_id AND privacy.project_id=$2
+                  AND privacy.entity_id=ANY($3::text[]) AND privacy.thread_id=r.thread_id
+                  AND original.org_id=r.org_id AND original.id=r.input_message_id
+                  AND original.created_at<=privacy.revoked_before
+                  AND r.status NOT IN ('succeeded','failed','cancelled')`,[actor.orgId,actor.projectId,revoked]);
+            }
+          }
+          const r=await s.query<Row>(`INSERT INTO aidt_stage_revisions(org_id,project_id,stage_id,revision,content,source_stage_revisions,updated_by,operation_id,request_key)
           VALUES($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7,$8,$9) RETURNING *`,[actor.orgId,actor.projectId,input.stageId,input.expectedRevision+1,JSON.stringify(input.content),JSON.stringify(input.sourceStageRevisions),actor.userId,input.operationId,requestKey]);return guard(ref,stage(r.rows[0]!));},
       });
     });

@@ -1,3 +1,4 @@
+import { chatPrivacyVisible } from "./aidt-chat-privacy";
 import {attachmentExtractionPresentation} from "../../application/chat/attachment-extraction-presentation";
 /**
  * #946 · V9-a F150 —— `AttachmentCommandRepository` 的 PostgreSQL 实现。
@@ -74,9 +75,11 @@ export class PgChatAttachmentRepository implements AttachmentCommandRepository {
         id: string; storage_ref: string; filename: string; mime: string;
         bytes: string; created_at: string; extraction_status?:string; extraction_error?:string|null;
       }>(
-        `SELECT id, storage_ref, filename, mime, bytes, created_at::text AS created_at, extraction_status, extraction_error
-           FROM chat_message_attachments
-          WHERE org_id = $1 AND thread_id = $2 AND id = $3 AND cancelled_at IS NULL`,
+        `SELECT a.id,a.storage_ref,a.filename,a.mime,a.bytes,a.created_at::text AS created_at,a.extraction_status,a.extraction_error
+           FROM chat_message_attachments a LEFT JOIN chat_messages cm
+             ON cm.org_id=a.org_id AND cm.thread_id=a.thread_id AND cm.id=a.message_id
+          WHERE a.org_id = $1 AND a.thread_id = $2 AND a.id = $3 AND a.cancelled_at IS NULL
+            AND (a.message_id IS NULL OR (cm.id IS NOT NULL AND ${chatPrivacyVisible("cm")}))`,
         [orgId, threadId, attachmentId],
       );
       const hit = r.rows[0];
@@ -114,10 +117,12 @@ export class PgChatAttachmentRepository implements AttachmentCommandRepository {
         id: string; storage_ref: string; filename: string; mime: string;
         bytes: string; created_at: string; extraction_status?:string; extraction_error?:string|null; message_id: string;
       }>(
-        `SELECT id, storage_ref, filename, mime, bytes, created_at::text AS created_at, extraction_status, extraction_error, message_id
-           FROM chat_message_attachments
-          WHERE org_id = $1 AND thread_id = $2 AND message_id IS NOT NULL
-          ORDER BY created_at DESC`,
+        `SELECT a.id,a.storage_ref,a.filename,a.mime,a.bytes,a.created_at::text AS created_at,a.extraction_status,a.extraction_error,a.message_id
+           FROM chat_message_attachments a LEFT JOIN chat_messages cm
+             ON cm.org_id=a.org_id AND cm.thread_id=a.thread_id AND cm.id=a.message_id
+          WHERE a.org_id = $1 AND a.thread_id = $2 AND a.message_id IS NOT NULL
+            AND cm.id IS NOT NULL AND ${chatPrivacyVisible("cm")}
+          ORDER BY a.created_at DESC`,
         [orgId, threadId],
       );
       return r.rows.map((hit) => ({

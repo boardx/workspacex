@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { zodToJsonSchema } from "zod-to-json-schema";
-import type { AidtGuideField, AidtGuideStage, AidtGuideState } from "@repo/contracts/aidt-workshop/guide";
+import type { AidtNativeGuideTurn, AidtGuideField, AidtGuideStage, AidtGuideState } from "@repo/contracts/aidt-workshop/guide";
 import { PROBLEM_SOURCE_OPTIONS } from "@repo/contracts/aidt-workshop/aidt-problem-reflection";
 import { authorizedProblemAction, draftProblemAnswers, problemAction, problemGuideInstruction, skippedProblemQuestion } from "./guide-problem";
 import { extractJson } from "../research/guided-structured-json";
@@ -18,7 +18,7 @@ const problemDialogue = dialogueShape.extend({ problemAction: problemAction.null
 const dialogueResult = dialogueShape.refine(result => result.intent === "clarify" ? !result.answers.length : result.answers.length > 0);
 const responseSchema = { name: "aidt_guide_dialogue", schema: zodToJsonSchema(dialogueResult) };
 const problemResponseSchema = { name: "aidt_guide_dialogue", schema: zodToJsonSchema(problemDialogue) };
-export type GuideDialogueResult = z.infer<typeof dialogueResult> & { approveInterviewQuestions?: true; skipProblemField?: string; reviewProblem?: true };
+export type GuideDialogueResult = z.infer<typeof dialogueResult> & Pick<AidtNativeGuideTurn["interpreted"], "roundAction" | "suggestions"> & { approveInterviewQuestions?: true; skipProblemField?: string; reviewProblem?: true };
 export type GuideDialogueContext = Pick<AidtGuideState, "currentField" | "confirmed" | "exchanges" | "waitingFor" | "suggestedValue" | "proposal"> & {
   stageId: AidtGuideStage;
   observation?: true;
