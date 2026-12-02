@@ -350,18 +350,20 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
   const guideEntityId = activeEntityId ?? (reportMode ? "group-report" : undefined);
   const stageHead = step && shared.stages[step.id];
   const interviewHead = shared.stages[2];
-  const confirmationKey = JSON.stringify([uiLifecycleKey, guideStageId, guideEntityId, stageHead?.revision, interviewHead?.revision]);
+  const reportSources = guideStageId === 7 ? shared.stages : undefined;
+  const reportSourceRevisions = reportSources && [1, 2, 3, 4, 5, 6].map(id => reportSources[id]?.revision ?? null);
+  const confirmationKey = JSON.stringify([uiLifecycleKey, guideStageId, guideEntityId, stageHead?.revision, interviewHead?.revision, reportSourceRevisions]);
   const [confirmedKey, setConfirmedKey] = React.useState("");
   const confirmationToken = checkpointScope?.sessionToken;
   React.useEffect(() => {
     const request = new AbortController();
     if (stageHead && guideEntityId && guideStageId) {
-      void hasAidtGuideArtifact(stageHead, guideStageId, guideEntityId, interviewHead, confirmationToken, request.signal).then(confirmed => {
+      void hasAidtGuideArtifact(stageHead, guideStageId, guideEntityId, interviewHead, confirmationToken, request.signal, reportSources).then(confirmed => {
         if (!request.signal.aborted) setConfirmedKey(confirmed ? confirmationKey : "");
       }).catch(() => { if (!request.signal.aborted) setConfirmedKey(""); });
     }
     return () => request.abort();
-  }, [confirmationKey, stageHead, guideStageId, guideEntityId, interviewHead, confirmationToken]);
+  }, [confirmationKey, stageHead, guideStageId, guideEntityId, interviewHead, confirmationToken, reportSources]);
   const artifactConfirmed = Boolean(stageHead && guideEntityId && confirmedKey === confirmationKey);
   const refreshStage = React.useRef(shared.refreshCurrentStage);
   refreshStage.current = shared.refreshCurrentStage;
