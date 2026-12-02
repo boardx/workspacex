@@ -109,15 +109,16 @@ export async function readAidtOutputDocuments(input: AidtOutputDocumentInput): P
   if (step === 2) return interviewDocuments(input);
   if (step === 3) return definitionDocuments(input);
   if (step === 6) return testDocuments(input);
+  if (step === 7) {
+    // The workspace checks all six current sources before mounting the saved report.
+    const report = reportInStage(stage, entityId);
+    return report?.confirmedAtRevision ? [outputDocument("7-1", "小组报告", { markdown: report.markdown },
+      { labels: { markdown: "报告正文" }, footnote: "已确认 · V" + report.confirmedAtRevision })] : [];
+  }
   if (!await hasAidtGuideArtifact(stage, step, entityId, interviewStage, sessionToken, signal)) return [];
   switch (step) {
     case 1: return problemDocuments(input);
     case 4: return ideaDocuments(input);
     case 5: return prototypeDocuments(input);
-    case 7: {
-      const report = reportInStage(stage, entityId);
-      return report?.confirmedAtRevision ? [outputDocument("7-1", "小组报告", { markdown: report.markdown },
-        { labels: { markdown: "报告正文" }, footnote: "已确认 · V" + report.confirmedAtRevision })] : [];
-    }
   }
 }
