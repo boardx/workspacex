@@ -20,3 +20,12 @@ export async function withSessionStorageLock<T>(
   if (requireCrossTabLock) throw new Error("cross_tab_session_lock_unavailable");
   return operation();
 }
+
+/** Serialize organization changes through the server response and local commit. This is
+ * a separate lock so replacing or logging out a session never waits for the network. */
+export async function withOrganizationSelection<T>(operation: () => Promise<T>): Promise<T> {
+  if (typeof navigator !== "undefined" && navigator.locks?.request) {
+    return navigator.locks.request("wsx.organization-selection", operation);
+  }
+  return operation();
+}

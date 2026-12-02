@@ -21,6 +21,7 @@ process.env.KERNEL_QUIET = "1";
 process.env.KERNEL_ALLOW_TEST_PRINCIPAL = "1";
 
 const ORG = "org-f20-login";
+const OTHER_ORG = "org-a-f20-aidt";
 const PROJECT = "proj-f20-login";
 const USER = "u-f20-login";
 const EMAIL = "Linke@Yuanyang-Consulting.CN"; // deliberately mixed case -- normalisation
@@ -48,7 +49,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await resetOrgs(ORG);
+  await resetOrgs(ORG, OTHER_ORG);
   await resetCredentials([USER, `${USER}-unverified`], [EMAIL, `unverified-${EMAIL}`]);
   const fx = await seedOrg({ orgId: ORG, projectId: PROJECT });
   await addOrgMember(ORG, USER, "consultant", fx.teams.energy!);
@@ -85,6 +86,49 @@ describe("F20 login -- the success path", () => {
     expect(typeof body.sessionToken).toBe("string");
     expect(body.sessionToken.length).toBeGreaterThan(20);
     expect(body.orgs).toEqual([ORG]);
+  });
+
+  it("keeps AIDT creation, reload and roster reads in the selected organization across multi-org login", async () => {
+    const other = OTHER_ORG;
+    const fixture = await seedOrg({ orgId: other, projectId: "proj-f20-aidt" });
+    await addOrgMember(other, USER, "consultant", fixture.teams.energy!);
+    const signedIn = await post("/auth/login", { email: EMAIL, password: PASSWORD }).then(readJson);
+    const headers = { authorization: `Bearer ${signedIn.sessionToken}` };
+    const get = (path: string) => fetch(BASE + path, { headers });
+    expect(signedIn.orgs).toEqual([other, ORG]);
+    const me = () => get(`/identity/me?orgId=${ORG}&includeSessionOrg=true`).then(readJson);
+    expect(await me()).toMatchObject({ org: { id: ORG }, sessionOrgId: other });
+
+    // A pre-fix browser could legitimately create the group in ORG while the bearer selected other.
+    const group = await post("/projects", { orgId: ORG, name: "AIDT access", kind: "general", blueprintVersionId: null, profile: "aidt" }, headers);
+    expect(group.status).toBe(201);
+    const { id } = await readJson(group);
+    const overview = () => get(`/projects/${id}/overview`);
+    const roster = () => get(`/projects/${id}/collaborators`);
+    expect((await overview()).status).toBe(403);
+    expect((await roster()).status).toBe(403);
+    expect((await post("/auth/switch-org", { toOrgId: ORG }, headers)).ok).toBe(true);
+    expect(await me()).toMatchObject({ sessionOrgId: ORG });
+    expect((await overview()).status).toBe(200);
+    expect(await roster().then(readJson)).toMatchObject({ members: [{ userId: USER, role: "owner" }] });
+    expect(await get(`/identity/me?orgId=${ORG}`).then(readJson)).not.toHaveProperty("sessionOrgId");
+  });
+
+  it("preserves both the new organization and the latest activity on overlapping Redis writes", async () => {
+    const { RedisSessionTokenStore, redisConfig } = await import("../../src/infrastructure/auth/redis-session-token-store");
+    const { sessionToken } = await post("/auth/login", { email: EMAIL, password: PASSWORD }).then(readJson);
+    const sessions = new RedisSessionTokenStore(redisConfig());
+    try {
+      const recent = new Date(Date.now() + 1000);
+      await Promise.all([
+        sessions.setCurrentOrg(sessionToken, OTHER_ORG),
+        sessions.touch(sessionToken, recent),
+        sessions.touch(sessionToken, new Date(recent.getTime() - 50)),
+      ]);
+      expect(await sessions.findByToken(sessionToken)).toMatchObject({ currentOrgId: OTHER_ORG, lastActiveAt: recent.getTime() });
+    } finally {
+      await sessions.close();
+    }
   });
 
   it("the email is matched case-insensitively (one normalisation, not two)", async () => {

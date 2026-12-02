@@ -93,6 +93,24 @@ beforeEach(() => {
 });
 
 describe("SessionProvider", () => {
+  it("repairs a saved organization's bearer before exposing the workspace session", async () => {
+    const switching = deferred<typeof IDENTITY_ONE>();
+    resolveIdentity.mockResolvedValue({ ...IDENTITY_ONE, sessionOrgId: "org-two" });
+    switchCurrentOrganization.mockReturnValue(switching.promise);
+    window.localStorage.setItem(SESSION_TOKEN_STORAGE_KEY, LOGIN.sessionToken);
+    window.localStorage.setItem(SESSION_STORAGE_KEY, storedSession());
+    function Workspace() {
+      const { session } = useSession();
+      return <output data-testid="workspace">{session?.currentOrgId ?? "waiting"}</output>;
+    }
+    render(<SessionProvider><Probe /><Workspace /></SessionProvider>);
+    await waitFor(() => expect(switchCurrentOrganization).toHaveBeenCalledWith("org-one", LOGIN.sessionToken));
+    expect(screen.getByTestId("workspace")).toHaveTextContent("waiting");
+    switching.resolve(IDENTITY_ONE);
+    await waitFor(() => expect(screen.getByTestId("workspace")).toHaveTextContent("org-one"));
+    expect(screen.getByTestId("status")).toHaveTextContent("authenticated");
+  });
+
   it("starts a real identity session, switches with the signed API, and logs out locally", async () => {
     resolveIdentity.mockResolvedValueOnce(IDENTITY_ONE);
     switchCurrentOrganization.mockResolvedValueOnce(IDENTITY_TWO);
@@ -214,7 +232,7 @@ describe("SessionProvider", () => {
       dispatchStorage(changedKey, oldValue, window.localStorage.getItem(changedKey));
 
       await waitFor(() => expect(screen.getByTestId("org")).toHaveTextContent("Two"));
-      expect(resolveIdentity).toHaveBeenLastCalledWith("org-two", "token-two");
+      expect(resolveIdentity).toHaveBeenLastCalledWith("org-two", "token-two", true);
       oldHydrate.resolve(IDENTITY_ONE);
       await Promise.resolve();
       expect(screen.getByTestId("org")).toHaveTextContent("Two");
@@ -288,7 +306,7 @@ describe("SessionProvider", () => {
     window.localStorage.setItem(SESSION_COMMIT_STORAGE_KEY, revision);
     dispatchStorage(SESSION_COMMIT_STORAGE_KEY, null, revision);
     await waitFor(() => expect(screen.getByTestId("org")).toHaveTextContent("One"));
-    expect(resolveIdentity).toHaveBeenCalledWith("org-one", LOGIN.sessionToken);
+    expect(resolveIdentity).toHaveBeenCalledWith("org-one", LOGIN.sessionToken, true);
   });
 
   it("a new session invalidates an older in-flight hydrate", async () => {
@@ -377,7 +395,7 @@ describe("atomic invitation session replacement", () => {
     });
     expect(window.localStorage.getItem(SESSION_TOKEN_STORAGE_KEY)).toBe(other.sessionToken);
     expect(JSON.parse(window.localStorage.getItem(SESSION_STORAGE_KEY)!).userId).toBe(other.userId);
-    expect(resolveIdentity).not.toHaveBeenCalledWith("org-one", LOGIN.sessionToken);
+    expect(resolveIdentity).not.toHaveBeenCalledWith("org-one", LOGIN.sessionToken, true);
     expect(lock).toHaveBeenCalled();
   });
 

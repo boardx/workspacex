@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { useOptionalSession } from "@/components/session/session-provider";
 import { ApiError, getStoredSessionToken } from "@/lib/api-client";
 import { contractFieldIssues } from "@/lib/auth";
+import { withOrganizationSelection } from "@/lib/session-storage-lock";
 import { switchCurrentOrganization } from "@/lib/session-api";
 import {
   previewInvitation, acceptInvitation, activateInvitation, describeInvitationFailure,
@@ -175,7 +176,7 @@ async function ensureProjectOrganization(session: ReturnType<typeof useOptionalS
           await session.switchOrganization(orgId);
         } else {
           // 刚被加进这个组织：本地会话的组织清单里还没有它。服务端切换后，用同一个 bearer 重建本地会话。
-          await switchCurrentOrganization(orgId, s.sessionToken);
+          await withOrganizationSelection(() => switchCurrentOrganization(orgId, s.sessionToken));
           await session.startSession(
             { sessionToken: s.sessionToken, userId: s.userId, orgs: [orgId, ...s.orgIds], expiresAt: s.expiresAt },
             { expectedToken: s.sessionToken },

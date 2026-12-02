@@ -670,8 +670,10 @@ export const operations = {
    */
   resolveIdentity: {
     method: "GET", path: "/identity/me",
-    in: z.object({ orgId: z.string(), projectId: z.string().optional() }).strict(),
+    in: z.object({ orgId: z.string(), projectId: z.string().optional(), includeSessionOrg: z.literal("true").optional() }).strict(),
     out: z.object({
+      /** Included on request so session restoration can detect an older, mismatched organization selection. */
+      sessionOrgId: z.string().optional(),
       org: Organization,
       orgRole: OrgRole,
       teamId: z.string().nullable(),

@@ -5,9 +5,9 @@ import { apiRequest } from "./api-client";
 
 export type ResolvedIdentity = z.infer<typeof identity.operations.resolveIdentity.out>;
 
-export async function resolveIdentity(orgId: string, sessionToken: string): Promise<ResolvedIdentity> {
+export async function resolveIdentity(orgId: string, sessionToken: string, includeSessionOrg = false): Promise<ResolvedIdentity> {
   return apiRequest<ResolvedIdentity>(identity.operations.resolveIdentity.path, {
-    query: { orgId },
+    query: { orgId, includeSessionOrg: includeSessionOrg ? "true" : undefined },
     sessionToken,
   });
 }
@@ -26,7 +26,11 @@ export async function switchCurrentOrganization(
     body: { toOrgId },
     sessionToken,
   });
-  return resolveIdentity(toOrgId, sessionToken);
+  const resolved = await resolveIdentity(toOrgId, sessionToken, true);
+  if (resolved.sessionOrgId !== undefined && resolved.sessionOrgId !== toOrgId) {
+    throw new Error("session_organization_changed");
+  }
+  return resolved;
 }
 
 export async function createOrganizationRequest(orgName: string, requestId: string, sessionToken: string) {
