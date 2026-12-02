@@ -21,11 +21,18 @@ export async function withSessionStorageLock<T>(
   return operation();
 }
 
+let pendingSelection: Promise<void> | null = null;
+
 /** Serialize organization changes through the server response and local commit. This is
  * a separate lock so replacing or logging out a session never waits for the network. */
 export async function withOrganizationSelection<T>(operation: () => Promise<T>): Promise<T> {
   if (typeof navigator !== "undefined" && navigator.locks?.request) {
     return navigator.locks.request("wsx.organization-selection", operation);
   }
-  return operation();
+  // Older clients without Web Locks still serialize selections from this tab.
+  const result = pendingSelection ? pendingSelection.then(operation) : operation();
+  const settled = result.then(() => undefined, () => undefined);
+  pendingSelection = settled;
+  void settled.then(() => { if (pendingSelection === settled) pendingSelection = null; });
+  return result;
 }

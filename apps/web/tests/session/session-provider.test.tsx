@@ -49,6 +49,7 @@ function Probe() {
   return (
     <div>
       <output data-testid="status">{session.status}</output>
+      <output data-testid="available-org">{session.session?.currentOrgId ?? "waiting"}</output>
       <output data-testid="org">{session.identity?.org.name ?? "none"}</output>
       <output data-testid="display-name">{session.identity?.displayName ?? "none"}</output>
       <button data-testid="sign-in" onClick={() => void session.startSession(LOGIN)}>sign in</button>
@@ -109,6 +110,20 @@ describe("SessionProvider", () => {
     switching.resolve(IDENTITY_ONE);
     await waitFor(() => expect(screen.getByTestId("workspace")).toHaveTextContent("org-one"));
     expect(screen.getByTestId("status")).toHaveTextContent("authenticated");
+  });
+
+  it("suspends project access until manual switching has finished resolving identity", async () => {
+    resolveIdentity.mockResolvedValue(IDENTITY_ONE);
+    const switching = deferred<typeof IDENTITY_TWO>();
+    switchCurrentOrganization.mockReturnValue(switching.promise);
+    render(<SessionProvider><Probe /></SessionProvider>);
+    await screen.findByText("anonymous");
+    fireEvent.click(screen.getByTestId("sign-in"));
+    await waitFor(() => expect(screen.getByTestId("available-org")).toHaveTextContent("org-one"));
+    fireEvent.click(screen.getByTestId("switch"));
+    await waitFor(() => expect(screen.getByTestId("available-org")).toHaveTextContent("waiting"));
+    switching.resolve(IDENTITY_TWO);
+    await waitFor(() => expect(screen.getByTestId("available-org")).toHaveTextContent("org-two"));
   });
 
   it("starts a real identity session, switches with the signed API, and logs out locally", async () => {

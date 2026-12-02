@@ -50,7 +50,7 @@ export interface SessionContextValue {
   readonly organizations: readonly OrganizationSummary[];
   readonly error: ApiError | Error | null;
   startSession(login: LoginOut, replacement?: { expectedToken: string | null }): Promise<void>;
-  switchOrganization(orgId: string): Promise<void>;
+  switchOrganization(orgId: string, source?: "accepted-invitation"): Promise<void>;
   createOrganization(orgName: string, requestId: string): Promise<{ orgId: string; orgName: string }>;
   retry(): Promise<void>;
   logout(): Promise<void>;
@@ -372,9 +372,11 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     if (!applied) throw new Error("session_operation_superseded");
   }, [hydrateAtGeneration]);
 
-  const switchOrganization = React.useCallback(async (orgId: string) => {
-    if (!session || !session.orgIds.includes(orgId) || orgId === session.currentOrgId) return;
+  const switchOrganization = React.useCallback(async (orgId: string, source?: "accepted-invitation") => {
+    if (!session || (!session.orgIds.includes(orgId) && source !== "accepted-invitation") || orgId === session.currentOrgId) return;
     const generation = ++generationRef.current;
+    setStatus("loading");
+    setIdentity(null);
     setError(null);
     try {
       await withOrganizationSelection(async () => {
@@ -385,11 +387,14 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         }
         const resolved = await switchCurrentOrganization(orgId, session.sessionToken);
         if (generation !== generationRef.current) throw new Error("session_operation_superseded");
-        const next = { ...session, currentOrgId: orgId };
         await withSessionStorageLock(() => {
-          if (generation !== generationRef.current || getStoredSessionToken() !== session.sessionToken) {
+          const latest = readSession();
+          if (generation !== generationRef.current || latest.kind !== "ready" ||
+              latest.session.sessionToken !== session.sessionToken || latest.session.currentOrgId !== session.currentOrgId) {
             throw new SessionReplacementSupersededError();
           }
+          const orgIds = latest.session.orgIds.includes(orgId) ? latest.session.orgIds : [...latest.session.orgIds, orgId];
+          const next = { ...latest.session, orgIds, currentOrgId: orgId };
           persistSessionWhileLocked(next);
           setSession(next);
           setIdentity(toIdentity(next.userId, resolved));
