@@ -1,6 +1,15 @@
 /** Scripted upstream for the isolated browser suite. Production uses the configured model. */
 export function loopbackAidtGuideReply(system: unknown, user: string): string | null {
-  if (typeof system !== "string" || !system.includes("AIDT_GUIDE_DIALOGUE")) return null;
+  if (typeof system !== "string") return null;
+  if (system.includes("AIDT_PROBLEM_ASSUMPTIONS")) {
+    const { known, fields } = JSON.parse(user) as { known: Record<string, string>; fields: { id: string }[] };
+    const values: Record<string, string> = {
+      people: "社区居民", scene: `${known.people || "社区居民"}到社区服务站办理业务`,
+      initial: "第一次办事的人可能难以提前判断材料是否齐全", whyWorthStudying: "核实材料准备是否导致反复往返",
+    };
+    return JSON.stringify(Object.fromEntries(fields.map(field => [field.id, values[field.id]])));
+  }
+  if (!system.includes("AIDT_GUIDE_DIALOGUE")) return null;
   const { currentField, message } = JSON.parse(user) as {currentField?: { id: string }; message: string};
   if (message === "你能举例解释一下目标用户吗？") {
     return JSON.stringify({ intent: "clarify", answers: [], reply: "可以按角色和处境描述，例如第一次来馆的读者。你们希望了解谁？" });

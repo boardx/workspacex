@@ -88,7 +88,7 @@ export function AidtEntityCardDirectory({ draft, children }: {
   const clear = () => { setSelected(null); setQuery(""); };
   const filters = <section className="space-y-3" aria-label="筛选卡片标签">
       <p className="text-13 font-medium">全部卡片 · {matching}</p>
-      {cards.length > 0 && <div className="flex min-w-0 items-center gap-2">
+      {cards.length > 0 && <div className="flex w-full max-w-sm items-center gap-2">
         <Input aria-label="搜索卡片标签" placeholder="搜索标签" value={query} onChange={event => setQuery(event.currentTarget.value)} />
         {filtering && <Button type="button" size="sm" variant="ghost" onClick={clear}>清除筛选</Button>}
       </div>}

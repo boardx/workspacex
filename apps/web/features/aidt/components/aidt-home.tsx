@@ -64,15 +64,13 @@ export function AidtHome() {
   const canManageCourses = hasIdentity && (orgRole === "lead" || orgRole === "admin");
   if (!enabled) return <section role="status" data-testid="aidt-home-disabled">教学模块尚未启用。</section>;
   return <section className="min-h-0 flex-1 overflow-y-auto bg-card" data-testid="aidt-home">
-    <header className="border-b border-border-subtle">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-5 py-3 sm:gap-5 sm:px-8">
-        <Link href="/home" className="inline-flex items-center gap-2 rounded-control text-13 font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <ArrowLeft aria-hidden className="h-4 w-4" />返回 WorkspaceX
-        </Link>
-        <span className="border-l border-border-subtle pl-3 text-14 font-semibold sm:pl-5">AIDT</span>
-        <Image src="/aidt/design-thinking-school.png" width={760} height={250} alt="中国传媒大学设计思维学院" className="h-auto w-36 sm:w-44" priority />
-        <Button className="ml-auto" size="sm" variant="outline" onClick={event => choose("overview", event.currentTarget)}>选择小组</Button>
-      </div>
+    <header className={styles["stage-header"]}>
+      <Link href="/home" className="inline-flex items-center gap-2 rounded-control text-13 font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <ArrowLeft aria-hidden className="h-4 w-4" />返回 WorkspaceX
+      </Link>
+      <span className="border-l border-border-subtle pl-3 text-14 font-semibold sm:pl-5">AIDT</span>
+      <Image src="/aidt/design-thinking-school.png" width={760} height={250} alt="中国传媒大学设计思维学院" className="h-auto w-24 sm:w-28" priority />
+      <Button className="ml-auto" size="sm" variant="outline" onClick={event => choose("overview", event.currentTarget)}>选择小组</Button>
     </header>
     <WorkshopOverview testId="aidt-home-overview" action={<button type="button" className={styles.primary} onClick={event => choose("review", event.currentTarget)}>回顾成果<ArrowRight aria-hidden size={16} /></button>}>
       {WORKSHOP_TILES.map(step => <WorkshopStepTile key={step.id} step={step} onSelect={trigger => choose(step.id, trigger)}

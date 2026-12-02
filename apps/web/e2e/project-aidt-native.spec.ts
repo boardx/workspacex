@@ -169,8 +169,9 @@ test("AIDT native entity entry and explicit history tools: durable Chat, mobile,
   await expect(page).toHaveURL(new RegExp(`/aidt/${projectId}$`));
   await expect(page.getByTestId("aidt-dashboard")).toBeVisible();
   for (const width of [375, 768, 1280]) {
-    await page.setViewportSize({ width, height: 900 });
+    await page.setViewportSize({ width, height: width === 1280 ? 720 : 900 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    if (width === 1280) await expect(page.getByTestId("aidt-step-7")).toBeInViewport({ ratio: 1 });
     if (width === 375) await expect(page.getByTestId("mobile-tab-aidt")).toHaveCount(0);
     await page.screenshot({ path: test.info().outputPath(`aidt-dashboard-${width}.png`), fullPage: true });
   }
@@ -191,6 +192,10 @@ test("AIDT native entity entry and explicit history tools: durable Chat, mobile,
   for (const width of [375, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await expect(problemCard).toBeVisible();
+    const tracks = await savedCard.evaluate(card => getComputedStyle(card.parentElement!).gridTemplateColumns.split(" ").length);
+    expect(tracks).toBe(width === 1280 ? 3 : width === 768 ? 2 : 1);
+    const searchBox = await page.getByRole("textbox", { name: "搜索卡片标签" }).boundingBox();
+    expect(searchBox!.width).toBeLessThanOrEqual(384);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.screenshot({ path: test.info().outputPath(`aidt-problem-cards-${width}.png`), fullPage: true });
   }
@@ -934,7 +939,38 @@ test("AIDT guided fields preserve their review, form a direction card and unlock
   await confirm.click();
   await expect(page.getByTestId("aidt-stage-output").getByRole("heading", { name: "问题方向卡" })).toBeVisible();
   await page.reload();
-  await expect(page.getByTestId("aidt-stage-output")).toContainText("第一次到馆领取预约书的新生和转学生");
+  const output = page.getByTestId("aidt-stage-output");
+  const card = output.locator("article");
+  await expect(card).toContainText("第一次到馆领取预约书的新生和转学生");
+  const values = await card.locator("dd").allTextContents();
+  expect(values).toHaveLength(5);
+  await observeAidtNativePrint(page, true, "research-print-pages");
+  await output.getByRole("button", { name: "打印", exact: true }).click();
+  const preview = page.getByRole("dialog", { name: "打印预览" });
+  const printed = preview.getByTestId("research-print-pages").contentFrame().locator(".paper article").first();
+  await expect(printed.locator("dt")).toHaveText(["目标用户", "具体场景", "遇到的问题", "为什么值得研究", "仍需了解什么"]);
+  await expect(printed.locator("dd")).toHaveText(values);
+  await expect(printed.locator("header img")).toHaveAttribute("alt", "WorkspaceX");
+  await expect(printed.locator("dl")).toHaveCSS("display", "grid");
+  await expect(printed.locator("dl > div").first()).toHaveCSS("border-top-style", "solid");
+  await expect(printed.locator("footer")).toHaveText(await card.locator("footer").innerText(), { useInnerText: true });
+  await expect(printed).not.toContainText("问题反思记录");
+  await preview.getByTestId("research-print-confirm").click();
+  await expect.poll(() => readAidtNativePrints(page)).toEqual([expect.objectContaining({
+    event: "beforeprint", imagesLoaded: true, text: expect.stringContaining("Problem Direction"),
+  })]);
+  const [event] = await readAidtNativePrints(page);
+  for (const value of values) expect(event!.text).toContain(value);
+  expect(event!.text).not.toContain("问题反思记录");
+  const pdfPage = await page.context().newPage();
+  try {
+    await pdfPage.setContent(event!.printableHtml!, { waitUntil: "load" });
+    const pdf = await PDFDocument.load(await pdfPage.pdf({
+      path: test.info().outputPath("problem-direction-card.pdf"), preferCSSPageSize: true, printBackground: true,
+    }));
+    expect(pdf.getPageCount()).toBe(1);
+  } finally { await pdfPage.close(); }
+  if (await preview.isVisible()) await preview.getByTestId("research-print-cancel").click();
   await page.getByTestId("aidt-stage-next").click();
   await expect(page.getByTestId("aidt-step-entity-directory")).toBeVisible();
   await expect(page).toHaveURL(/step=2/);

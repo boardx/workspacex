@@ -21,7 +21,7 @@ function restoreDialogOpener(event: Event, target: HTMLElement | null) {
 }
 
 export interface InterviewDetails { displayName: string; participantRole?: string; tags: string[]; kind?: AidtInterview["kind"] }
-export function InterviewCardEditor({ record, knownTags, close, save, source, returnFocusTo }: { returnFocusTo?: HTMLElement | null; source?: string; record?: AidtInterview; knownTags: Map<string, number>; close: () => void; save: (details: InterviewDetails) => void | Promise<boolean> }) {
+export function InterviewCardEditor({ record, knownTags, close, save, source, submitDisabled, saveError, returnFocusTo }: { returnFocusTo?: HTMLElement | null; source?: React.ReactNode; submitDisabled?: boolean; saveError?: string; record?: AidtInterview; knownTags: Map<string, number>; close: () => void; save: (details: InterviewDetails) => void | Promise<boolean> }) {
   const [opener] = React.useState<HTMLElement | null>(() => returnFocusTo ?? (typeof document !== "undefined" && document.activeElement instanceof HTMLElement ? document.activeElement : null));
   const [name, setName] = React.useState(record?.displayName ?? "");
   const [role, setRole] = React.useState(record?.participantRole ?? "");
@@ -33,7 +33,7 @@ export function InterviewCardEditor({ record, knownTags, close, save, source, re
   const observation = kind === "observation";
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (busy) return;
+    if (busy || submitDisabled) return;
     setBusy(true);
     setFailed(false);
     try {
@@ -58,8 +58,8 @@ export function InterviewCardEditor({ record, knownTags, close, save, source, re
         return <Button type="button" key={tag} variant={selected ? "primary" : "outline"} size="xs" className="h-auto max-w-full whitespace-normal break-all rounded-full py-1.5" aria-pressed={selected} disabled={!selected && tags.length >= interviewTagsLimit.maxTags} onClick={() => setTags(selected ? tags.filter(value => !sameTag(value, tag)) : [...tags, tag])}>{tag}</Button>;
       })}</div>}
       <TagField label={observation ? "观察标签" : "访谈标签"} {...interviewTagsLimit} value={tags} onChange={setTags} knownTags={knownTags} draft={draftTag} onDraftChange={setDraftTag} noteFor={count => count + " 个研究记录"} testIdPrefix="interview-tag" />
-      {failed && <p role="alert">{observation ? "观察" : "访谈"}未能保存。请重试创建。</p>}
-      <div className="flex justify-end gap-2"><Button type="button" variant="ghost" disabled={busy} onClick={close}>取消</Button><Button type="submit" disabled={busy}>{record ? "保存修改" : observation ? "创建观察" : "创建访谈"}</Button></div>
+      {failed && <p role="alert">{saveError ?? `${observation ? "观察" : "访谈"}未能保存。请重试创建。`}</p>}
+      <div className="flex justify-end gap-2"><Button type="button" variant="ghost" disabled={busy} onClick={close}>取消</Button><Button type="submit" disabled={busy || submitDisabled}>{record ? "保存修改" : observation ? "创建观察" : "创建访谈"}</Button></div>
     </form>
   </DialogContent></Dialog>;
 }
