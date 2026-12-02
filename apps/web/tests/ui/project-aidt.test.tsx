@@ -1,5 +1,6 @@
 import * as React from "react";
 import { webcrypto } from "node:crypto";
+import { AIDT_REPORT_CHAPTERS } from "@repo/contracts/aidt-workshop/report-chapters";
 import { ApiError } from "@/lib/api-client";
 import { aidtRoundConfirmation, aidtRoundDigest, aidtRoundPayload } from "@/features/aidt/lib/aidt-round-completion";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -555,4 +556,45 @@ it.each([1, 2, 3, 4, 5, 6, 7] as const)("mounts only the saved formal output on 
     expect(panel?.querySelector("nav,input,select,textarea,[role=tab],button")).toBeNull();
     expect(output.mock.lastCall?.[0]).toMatchObject({ entityId, step, stage: { revision: 4, projectId: "p1" } });
   } finally { saved.mockRestore(); verified.mockRestore(); output.mockRestore(); }
+});
+
+it("renders the authorized six-chapter report in the mounted workshop sidebar only while its sources are current", async () => {
+  const live = await import("@/features/aidt/lib/live-aidt-stages");
+  const edits = await import("@/features/aidt/lib/aidt-output-edits");
+  const stages: Record<number, AidtSharedStage> = {};
+  for (const [index, revision] of [6, 10, 13, 16, 9, 36].entries()) {
+    const stageId = index + 1;
+    stages[stageId] = { projectId: "p1", stageId, revision, sourceStageRevisions: [], updatedBy: "student-test",
+      updatedAt: "2026-12-02T08:00:00Z", content: { schemaVersion: 1, draft: { fields: {}, ideas: [], selectedIdeaId: "" } } };
+  }
+  const entityId = "group-report", source = stages[6]!;
+  const report = { confirmedAtRevision: 38, sourceStageRevisions: Object.values(stages).map(({ stageId, revision }) => ({ stageId, revision })),
+    markdown: AIDT_REPORT_CHAPTERS.map(name => "## " + name + "\n\n学生确认的" + name).join("\n\n") };
+  stages[6] = { ...source, revision: 38, content: { ...source.content, reports: { [entityId]: report } } };
+  const progress = vi.spyOn(live, "listAidtStages").mockImplementation(async () => ({
+    items: Object.values(stages).map(({ stageId, revision, updatedBy, updatedAt }) => ({ stageId, revision, updatedBy, updatedAt, confirmed: true, unlocked: true })),
+    reportUnlocked: true,
+  }));
+  const heads = vi.spyOn(live, "readAidtStage").mockImplementation(async (_, id) => ({ stage: stages[id] ?? null }));
+  const history = vi.spyOn(live, "readAidtStageRevision").mockImplementation(async (_, id, rev) => id === 6 && rev === 36 ? source : null);
+  const output = vi.spyOn(edits, "readAidtOutputEdits").mockResolvedValue({ revision: 0, fields: {} });
+  try {
+    mocks.search = "step=6&summary=1&entity=group-report&tool=chat";
+    render(<ProjectAidt projectId="p1" sub="aidt-6" activeEntityId={entityId} canWrite />);
+    const article = await screen.findByRole("article", { name: "报告正文" });
+    expect(article.closest("aside")).toHaveAttribute("data-aidt-artifact-stage", "7");
+    expect(article).toHaveAttribute("data-aidt-sheet", "7-1");
+    for (const chapter of AIDT_REPORT_CHAPTERS) expect(within(article).getByRole("heading", { name: chapter })).toBeVisible();
+    expect(output).toHaveBeenCalledWith({ projectId: "p1", stageId: 6, sourceRevision: 38, entityId, templateId: "7-1" }, "token-test", expect.any(AbortSignal));
+    const count = output.mock.calls.length;
+    const historyChecks = history.mock.calls.length;
+    stages[6] = { ...stages[6]!, revision: 39, content: { ...stages[6]!.content,
+      draft: { ...source.content.draft, fields: { reflection: "已变化的第六步研究结果" } } } };
+    act(() => { window.dispatchEvent(new Event("focus")); });
+    await waitFor(() => expect(history.mock.calls.length).toBeGreaterThan(historyChecks));
+    await waitFor(() => expect(screen.queryByRole("article", { name: "报告正文" })).toBeNull());
+    await screen.findByTestId("native-chat");
+    expect(document.querySelector("[data-aidt-artifact-stage]")).toBeNull();
+    expect(output).toHaveBeenCalledTimes(count);
+  } finally { output.mockRestore(); history.mockRestore(); heads.mockRestore(); progress.mockRestore(); }
 });
