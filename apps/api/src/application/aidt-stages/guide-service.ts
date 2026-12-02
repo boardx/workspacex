@@ -93,7 +93,7 @@ export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarde
   const evidenceKey = sensitive.length && entityId ? await liveGuideEvidence(tx, current, entityId) : null;
   const permitted = !!evidenceKey && record.evidenceKey === evidenceKey;
   const activeDialogue = command?.action === "message" && (!testGroup?.confirmedFromMessageId ||
-    (dialogue && "result" in dialogue && dialogue.result.answers.length > 0));
+    (dialogue && ("prepare" in dialogue || dialogue.result.answers.length > 0)));
   const configFor = (artifact: SharedStageValue | null, confirmed: Record<string, string>) => {
     const base = guideConfig(stageId, artifact, entityId, confirmed, record.dialogue || activeDialogue, record.observationGuide);
     return { ...base, waiting: (field: (typeof base.fields)[number]) => base.waiting(field) ?? (

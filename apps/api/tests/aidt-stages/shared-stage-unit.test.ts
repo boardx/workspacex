@@ -87,7 +87,7 @@ function fixture(){
       append:async(value,requestKey)=>{const stage={projectId:who.projectId,stageId:value.stageId,revision:value.expectedRevision+1,content:structuredClone(value.content),sourceStageRevisions:value.sourceStageRevisions,updatedBy:who.userId,updatedAt:new Date().toISOString()};records.push({stage,requestKey,actor:who.userId,operationId:value.operationId});return guard(ref,stage);},
     });}finally{release();}
   }};
-  return {service:new AidtStagesService(repo,()=>true),repo,records,members,entityThreads,intakeTurns,designs,setState:(v:Partial<typeof state>)=>{state={...state,...v};},fail:()=>{fail=true;}};
+  return {service:new AidtStagesService(repo,()=>true),repo,records,guides,members,entityThreads,intakeTurns,designs,setState:(v:Partial<typeof state>)=>{state={...state,...v};},fail:()=>{fail=true;}};
 }
 
 async function verifyGuidedPrototype({ service, designs, intakeTurns }: ReturnType<typeof fixture>, source: SharedStageValue, roundId: string, ideaId: string) {
@@ -272,6 +272,44 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
     await expect(interpret(actor, { ...context, stageId: 5 })).rejects.toThrow();
     complete.mockResolvedValueOnce({ text: JSON.stringify({ intent: "correct", answers: [{ fieldId: "improvement", value: "" }], reply: "不能空白。" }) });
     await expect(interpret(actor, context)).rejects.toThrow();
+  });
+  it.each(["clear", "clarify"] as const)("makes native-only review fields available for first-contact %s without activating a clarification", async action => {
+    const { service: native, repo, records, guides } = fixture();
+    for (let id = 1; id <= 5; id++) {
+      const value = input(id);
+      value.sourceStageRevisions = id > 1 ? [{ stageId: id - 1, revision: 1 }] : [];
+      value.content.draft.fields.roundCompletion = aidtRoundConfirmation(actor.projectId, id,
+        await aidtRoundDigest(aidtRoundPayload(actor.projectId, id, value.content.draft, value.sourceStageRevisions)), id === 4 || id === 5);
+      await native.saveWorkshopStage(actor, value);
+    }
+    const id = randomUUID(), prefix = AIDT_TEST_GROUP_ROUND_PREFIX + id + ":";
+    const group = { schemaVersion: 1, id, stage5Revision: 1, designId: "design-a", versionId: "version-a", name: "原生确认测试", archived: false,
+      task: "理解路线", participant: "学生", situation: "课前", method: "interview", source: null, sourceLocation: "", material: null,
+      evidenceGap: "尚无真人证据", said: "", did: "", interpretation: "", decision: "pending", decisionReason: "保留的改进项", confirmedFromMessageId: "native-message" };
+    records.push({ stage: { projectId: actor.projectId, stageId: 6, revision: 1, sourceStageRevisions: [], updatedBy: actor.userId, updatedAt: new Date().toISOString(),
+      content: StageContent.parse({ schemaVersion: 1, draft: { fields: { ["testGroup:" + id]: JSON.stringify(group),
+        [prefix + "returnReason"]: "原生旧理由", [prefix + "reflectionConfirmed"]: "true" }, ideas: [], selectedIdeaId: "" } }) },
+      requestKey: "native-only-seed", actor: actor.userId, operationId: randomUUID() });
+    expect(guides.size).toBe(0);
+    const complete = vi.fn().mockResolvedValue({ text: JSON.stringify(action === "clear"
+      ? { intent: "correct", answers: [{ fieldId: "returnReason", value: "" }], reply: "撤回旧理由。" }
+      : { intent: "clarify", answers: [], reply: "你想怎样核对返回理由？" }) });
+    const service = new AidtStagesService(repo, () => true, guideDialogueInterpreter({ complete }, "workshop", "text"));
+    const result = await service.guide(actor, 6, id, { action: "message", value: action === "clear" ? "不要沿用当前返回理由" : "怎样修改返回理由？", expectedRevision: 0, operationId: randomUUID() });
+    expect(JSON.parse(complete.mock.calls[0]![0].user).fields).toEqual(expect.arrayContaining([expect.objectContaining({ id: "returnReason" })]));
+    const after = (await native.get(actor, 6)).stage!;
+    if (action === "clear") {
+      expect(after.revision).toBe(2);
+      expect(after.content.draft.fields[prefix + "returnReason"]).toBeUndefined();
+      expect(after.content.draft.fields[prefix + "reflectionConfirmed"]).toBe("");
+      expect(result.exchanges?.at(-1)?.assistant).toContain("已撤回本次返回理由");
+    } else {
+      expect(after.revision).toBe(1);
+      expect(after.content.draft.fields[prefix + "returnReason"]).toBe("原生旧理由");
+      expect(after.content.draft.fields[prefix + "reflectionConfirmed"]).toBe("true");
+      expect([...guides.values()][0]?.record.dialogue).toBeUndefined();
+      expect(JSON.parse(after.content.draft.fields["testGroup:" + id]!).confirmedFromMessageId).toBe("native-message");
+    }
   });
   it("persists a reason-only withdrawal through guide materials and a fresh service reload", async () => {
     const { service: native, repo, records } = fixture();
