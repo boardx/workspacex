@@ -10,6 +10,7 @@ import { findProject, getProjectOverview, type ProjectListItem, type ProjectOver
 import { aidtStep, isAidtProject } from "@/features/aidt/lib/project-aidt";
 import { AidtEntityHistory } from "./aidt-entity-history";
 import { AidtEntityId } from "@repo/contracts/aidt-stages";
+import { AidtProjectOrgAccess } from "./aidt-project-org-access";
 import { AidtProjectSettings } from "./aidt-project-settings";
 import { isAidtModuleEnabled } from "@/features/aidt/lib/aidt-module-config";
 import { readAidtProjectMembership } from "@/features/aidt/lib/aidt-project-membership";
@@ -73,6 +74,6 @@ export function AidtProjectWorkspace({ projectId }: { projectId: string }) {
       </div>
       {current?.error === null && isAidtProject(current.project) && <AidtProjectSettings key={key} projectId={projectId} readOnly={current.overview?.status !== "active" || current.project?.readOnlyReason !== null} />}
     </header>}
-    {!hasIdentity ? <p role="status" className="p-4">请先登录并选择组织。</p> : !current ? <p role="status" data-testid="aidt-project-loading" className="p-4">正在读取项目…</p> : current.error === "denied" ? <p role="alert" data-testid="aidt-access-denied" className="p-4">你没有该项目的访问权限，请联系项目负责人邀请你加入。</p> : current.error === "failed" ? <div role="alert" className="p-4" data-testid="aidt-project-error"><p>项目读取失败。</p><Button variant="outline" onClick={() => setRevision((n) => n + 1)}>重试</Button></div> : !isAidtProject(current.project) ? <p role="alert" data-testid="aidt-profile-required" className="p-4">这不是 AIDT 学习空间。请从 AIDT 入口选择你的小组。</p> : <><ProjectAidt key={entity.success ? `${step}:${entity.data}` : "stage"} activeEntityId={entity.success ? entity.data : undefined} projectId={projectId} projectName={current.overview?.name} sub={step ? `aidt-${step}` : "aidt"} canWrite={current.overview?.status === "active" && current.project?.readOnlyReason === null} /></>}
+    {!session || !hasIdentity ? <p role="status" className="p-4">请先登录并选择组织。</p> : !current ? <p role="status" data-testid="aidt-project-loading" className="p-4">正在读取项目…</p> : current.error === "denied" ? <AidtProjectOrgAccess key={JSON.stringify([key, session.orgIds])} projectId={projectId} session={session} /> : current.error === "failed" ? <div role="alert" className="p-4" data-testid="aidt-project-error"><p>项目读取失败。</p><Button variant="outline" onClick={() => setRevision((n) => n + 1)}>重试</Button></div> : !isAidtProject(current.project) ? <p role="alert" data-testid="aidt-profile-required" className="p-4">这不是 AIDT 学习空间。请从 AIDT 入口选择你的小组。</p> : <><ProjectAidt key={entity.success ? `${step}:${entity.data}` : "stage"} activeEntityId={entity.success ? entity.data : undefined} projectId={projectId} projectName={current.overview?.name} sub={step ? `aidt-${step}` : "aidt"} canWrite={current.overview?.status === "active" && current.project?.readOnlyReason === null} /></>}
   </div>;
 }

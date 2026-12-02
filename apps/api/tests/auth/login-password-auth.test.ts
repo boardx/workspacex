@@ -107,6 +107,14 @@ describe("F20 login -- the success path", () => {
     const roster = () => get(`/projects/${id}/collaborators`);
     expect((await overview()).status).toBe(403);
     expect((await roster()).status).toBe(403);
+    // The old link can locate a member's organization without switching the session or opening any content.
+    const canOpenIn = (orgId: string) => post("/identity/authorize", {
+      orgId, projectId: id, object: { kind: "project", id }, action: "read.allHands",
+    }, headers).then(readJson);
+    expect(await canOpenIn(other)).toMatchObject({ allowed: false });
+    expect(await canOpenIn(ORG)).toMatchObject({ allowed: true, projectLayer: { passed: true } });
+    expect(await me()).toMatchObject({ sessionOrgId: other });
+    expect((await roster()).status).toBe(403);
     expect((await post("/auth/switch-org", { toOrgId: ORG }, headers)).ok).toBe(true);
     expect(await me()).toMatchObject({ sessionOrgId: ORG });
     expect((await overview()).status).toBe(200);

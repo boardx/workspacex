@@ -9,8 +9,9 @@ import { ApiError } from "@/lib/api-client";
 import { AIDT_PROJECT_TAG } from "@/lib/project-aidt";
 
 const mocks = vi.hoisted(() => ({
-  session: { currentOrgId: "org", userId: "student-a", sessionToken: "token" },
+  session: { currentOrgId: "org", userId: "student-a", sessionToken: "token", orgIds: ["org"] },
   identity: { orgRole: "admin" },
+  organizations: [] as { id: string; name: string; nameStatus: "ready" }[], switchOrganization: vi.fn(),
   search: "", request: vi.fn(), roster: vi.fn(), list: vi.fn(), find: vi.fn(), overview: vi.fn(), materials: vi.fn(), workspace: vi.fn(), membership: vi.fn(), breadcrumb: vi.fn(),
 }));
 const aidtConfig = vi.hoisted(() => ({ enabled: true }));
@@ -21,7 +22,7 @@ vi.mock("@/lib/api-client", async (original) => ({
   ...await original<typeof import("@/lib/api-client")>(), apiRequest: mocks.request,
 }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(mocks.search), useParams: () => ({ boardId: "board/1" }) }));
-vi.mock("@/components/session/session-provider", () => ({ useOptionalSession: () => ({ session: mocks.session, identity: mocks.identity }), useSession: () => ({ session: mocks.session, identity: mocks.identity }) }));
+vi.mock("@/components/session/session-provider", () => ({ useOptionalSession: () => ({ session: mocks.session, identity: mocks.identity, organizations: mocks.organizations, switchOrganization: mocks.switchOrganization }), useSession: () => ({ session: mocks.session, identity: mocks.identity }) }));
 vi.mock("@/features/aidt/lib/aidt-project-membership", () => ({ readAidtProjectMembership: mocks.membership }));
 vi.mock("@/lib/live-projects", () => ({ listProjects: mocks.list, findProject: mocks.find, getProjectOverview: mocks.overview }));
 vi.mock("@/lib/live-project-resources", () => ({ listProjectResources: mocks.materials, PROJECT_RESOURCE_KIND_LABEL_ZH: { design: "设计", personal_transcription: "个人转录" } }));
@@ -35,7 +36,7 @@ const project = { id: "group", name: "本组", kind: "general", status: "active"
 function deferred<T>() { let resolve!: (value: T) => void; let reject!: (error: unknown) => void; const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; }
 beforeEach(() => {
   vi.clearAllMocks(); aidtConfig.enabled = true;
-  mocks.session = { currentOrgId: "org", userId: "student-a", sessionToken: "token" }; mocks.identity.orgRole = "admin"; mocks.search = "";
+  mocks.organizations = []; mocks.session = { currentOrgId: "org", userId: "student-a", sessionToken: "token", orgIds: ["org"] }; mocks.identity.orgRole = "admin"; mocks.search = "";
   mocks.list.mockResolvedValue([project]); mocks.find.mockResolvedValue(project);
   // Exercise the real member-filtering loader. Organization management alone is not membership.
   mocks.roster.mockResolvedValue({ members: [
@@ -183,4 +184,51 @@ it("keeps archived group members viewable in settings with the native panel read
   await screen.findByTestId("native-aidt-workspace");
   fireEvent.click(screen.getByTestId("aidt-project-settings"));
   expect(await screen.findByTestId("native-roster")).toHaveAttribute("data-readonly", "true");
+});
+
+function projectReadDecision(allowed: boolean) {
+  return {
+    allowed,
+    orgLayer: { role: "consultant", teamId: null, passed: true },
+    projectLayer: { role: allowed ? "member" : "observer", groupId: null, passed: allowed },
+    scopeLayer: { scope: "org-wide", passed: true },
+    reasonCode: allowed ? null : "PROJECT_ROLE_INSUFFICIENT",
+    decisionId: "test-decision",
+  };
+}
+
+it("offers the authorized organization on a deep link, then checks the normal roster before opening the same step", async () => {
+  mocks.search = "step=2";
+  mocks.session.orgIds = ["org", "previous"];
+  mocks.organizations = [{ id: "previous", name: "Workspace", nameStatus: "ready" }];
+  mocks.overview.mockRejectedValueOnce(new ApiError(403, "NO_PROJECT_ROLE", "NO_PROJECT_ROLE"));
+  mocks.request.mockResolvedValue(projectReadDecision(true));
+  mocks.switchOrganization.mockResolvedValue(undefined);
+  const { rerender } = render(<AidtProjectWorkspace projectId="group" />);
+  const button = await screen.findByRole("button", { name: "切换到 Workspace 并打开" });
+  expect(mocks.request).toHaveBeenCalledWith("/identity/authorize", expect.objectContaining({
+    sessionToken: "token",
+    body: { orgId: "previous", projectId: "group", object: { kind: "project", id: "group" }, action: "read.allHands" },
+  }));
+  expect(mocks.switchOrganization).not.toHaveBeenCalled();
+  expect(mocks.workspace).not.toHaveBeenCalled();
+  fireEvent.click(button);
+  expect(mocks.switchOrganization).toHaveBeenCalledWith("previous");
+
+  mocks.session = { ...mocks.session, currentOrgId: "previous" };
+  rerender(<AidtProjectWorkspace projectId="group" />);
+  await screen.findByTestId("native-aidt-workspace");
+  expect(mocks.membership).toHaveBeenCalledWith("group", "student-a", "token", expect.any(AbortSignal));
+  expect(mocks.workspace).toHaveBeenCalledWith(expect.objectContaining({ projectId: "group", sub: "aidt-2" }));
+});
+
+it("keeps an unrelated organization private and lets an interrupted lookup be retried", async () => {
+  mocks.session.orgIds = ["org", "other"];
+  mocks.overview.mockRejectedValueOnce(new ApiError(403, "NO_PROJECT_ROLE", "NO_PROJECT_ROLE"));
+  mocks.request.mockRejectedValueOnce(new Error("network")).mockResolvedValueOnce(projectReadDecision(false));
+  render(<AidtProjectWorkspace projectId="group" />);
+  fireEvent.click(await screen.findByRole("button", { name: "重试" }));
+  expect(await screen.findByTestId("aidt-access-denied")).toBeVisible();
+  expect(mocks.switchOrganization).not.toHaveBeenCalled();
+  expect(mocks.workspace).not.toHaveBeenCalled();
 });
