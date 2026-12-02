@@ -28,6 +28,10 @@ const recordPath = (id: string) => prefix + MT.get.path.replace(":testId", encod
 const cancelPath = (id: string) => prefix + MT.cancel.path.replace(":testId", encodeURIComponent(id));
 const permissionCopy = "Platform operator permission and real membership in the selected organization are required. Platform permission does not exempt the organization budget.";
 const missingCopy = "The test record or test service is unavailable. Check the environment.";
+const emptyCandidateCopy = {
+  en: "This organization has no enabled standalone models with configured credentials. Running a test also requires a trusted adapter, pricing, a budget, and safety limits.",
+  "zh-CN": "此组织没有已启用且已配置凭据的单模型。运行测试还需要可信适配器、价格、预算和安全上限。",
+};
 
 function expectNotFound(body: unknown) {
   // The global exception filter exposes only the status code and trace ID here.
@@ -149,7 +153,10 @@ test("model testbench preserves actual unavailable-adapter history across locale
     expect(candidates.every(candidate => !candidate.available)).toBe(true);
     await expect(organization(actorPage)).toContainText(F.orgAName);
     await expect(actorPage.locator("#test-prompt")).toHaveCount(0);
-    if (candidates.length === 0) await expect(preparation(actorPage)).toContainText(/No testable models\. Configure organization models and budget first\.|没有可测试模型，请先配置组织模型与预算。/);
+    if (candidates.length === 0) {
+      const language = await actorPage.locator("html").getAttribute("lang");
+      await expect(preparation(actorPage).getByTestId("empty")).toHaveText(emptyCandidateCopy[language === "en" ? "en" : "zh-CN"]);
+    }
     for (const candidate of candidates) {
       await expect(preparation(actorPage)).toContainText(candidate.modelId);
       const candidateButtons = preparation(actorPage).getByRole("button", { name: new RegExp(candidate.displayName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) });
@@ -215,10 +222,15 @@ test("model testbench preserves actual unavailable-adapter history across locale
   const ordinaryContext = await browser.newContext({ baseURL: testInfo.project.use.baseURL });
   let outstandingGrant = false;
   try {
-    await enter(page); await chooseOrg(page);
+    await enter(page);
+    const initialCandidates = await chooseOrg(page);
     await recovery(page).fill(testId);
-    await locale("en"); await capture(page, "preparation-en", page.getByRole("form", { name: "Recover an existing test", exact: true }));
-    await locale("zh-CN"); await capture(page, "preparation-zh", page.getByRole("form", { name: "恢复已有测试" }));
+    await locale("en");
+    if (initialCandidates.length === 0) await expect(preparation(page).getByTestId("empty")).toHaveText(emptyCandidateCopy.en);
+    await capture(page, "preparation-en", page.getByRole("form", { name: "Recover an existing test", exact: true }));
+    await locale("zh-CN");
+    if (initialCandidates.length === 0) await expect(preparation(page).getByTestId("empty")).toHaveText(emptyCandidateCopy["zh-CN"]);
+    await capture(page, "preparation-zh", page.getByRole("form", { name: "恢复已有测试" }));
     await nativeRead(page, recoverButton(page), 200);
     await expect(results(page).getByRole("status")).toHaveText("执行失败");
     await expect(cancelButton(page)).toBeDisabled(); await expect(prepareButton(page)).toBeEnabled();
