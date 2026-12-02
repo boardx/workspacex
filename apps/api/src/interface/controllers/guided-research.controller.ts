@@ -50,8 +50,9 @@ export class GuidedResearchController {
   ) {}
 
   private preparePdf(principal: Principal, sessionId: string) {
+    const actor = { orgId: principal.orgId, userId: principal.userId };
     return async (version: number) => {
-      await this.reportFiles?.prepareResearchPdf(principal, sessionId, version).catch(() => {
+      await this.reportFiles?.prepareResearchPdf(actor, sessionId, version).catch(() => {
         Logger.warn({ event: "research_pdf_prepare_failed", sessionId, reportVersion: version }, "GuidedResearch");
       });
     };

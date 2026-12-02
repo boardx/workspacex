@@ -10,7 +10,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { interviewMarkdown, research } from '@repo/contracts';
 import { ReportFileJob, ReportFileSourceInfo, REPORT_FILE_FORMATS } from '@repo/contracts/report-files';
-import { ensureDatabase, migrateOnce, seedOrg, addOrgMember, asApp, resetOrgs } from '../support/db';
+import { ensureDatabase, migrateOnce, seedOrg, addOrgMember, asApp, asOwner, resetOrgs } from '../support/db';
 import { ensureRedis, seedCredential, resetCredentials } from '../support/auth';
 import { ensurePlatformSkillCatalogSeeded } from '../../src/infrastructure/skill/ensure-platform-skill-catalog';
 import { ReportFileErrorCode } from '@repo/contracts/report-files';
@@ -104,6 +104,11 @@ with httpx.Client(transport=httpx.HTTPTransport(uds=p['socket']),base_url='http:
   }
   if (!ready) { await writeFile(join(evidence, 'deep-service-startup.log'), deepOutput, { mode: 0o600 }); throw new Error('existing DeepAgent service did not become ready'); }
   await seedOrg({ orgId: org, projectId: `project-${org}` }); await addOrgMember(org, userId, 'consultant', null);
+  // @global-scope-fixture table:credit_wallets: fund only this isolated native export actor.
+  await asOwner(c => c.query(
+    "INSERT INTO credit_wallets(owner_type, owner_id, balance) VALUES ('user', $1, 20000) ON CONFLICT (owner_type, owner_id) DO UPDATE SET balance = EXCLUDED.balance",
+    [userId],
+  ));
   const email = `${userId}@example.com`, password = `native-fixture-${randomUUID()}`;
   await seedCredential({ userId, email, password, emailVerified: true });
   const { createApp } = await import('../../src/main'); app = await createApp(); await app.listen(apiPort, '127.0.0.1'); base = await app.getUrl();
