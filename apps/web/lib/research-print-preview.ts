@@ -10,7 +10,9 @@ export type ResearchPrintPaper = keyof typeof RESEARCH_PRINT_PAPERS;
 export type ResearchPrintPreviewResult = "cancelled" | "print-requested";
 export type ResearchPrintPreviewOptions = {
   isCurrent?: () => boolean;
+  beforePrint?: () => Promise<boolean>;
   defaultPaper?: ResearchPrintPaper;
+  orientation?: "portrait" | "landscape";
   /** A real native canvas is fitted as a whole, without changing its aspect ratio. */
   layout?: "flow" | "canvas";
   canvasSize?: { width: number; height: number };
@@ -19,6 +21,11 @@ export type ResearchPrintPreviewOptions = {
 };
 const PX_PER_MM = 96 / 25.4;
 const MARGIN_MM = 16;
+
+export function researchPrintBodyWidth(paper: ResearchPrintPaper, landscape: boolean) {
+  const size = RESEARCH_PRINT_PAPERS[paper];
+  return ((landscape ? size.height : size.width) - MARGIN_MM * 2) * PX_PER_MM;
+}
 
 function safeImageUrl(value: string): boolean {
   if (/^data:image\/(?:png|jpeg|webp|gif);base64,/i.test(value)) return true;
@@ -135,6 +142,10 @@ export async function openResearchPrintPreview(root: HTMLElement, title: string,
     const option = document.createElement("option"); option.value = name; option.textContent = name; paper.append(option);
   }
   paper.value = options.defaultPaper ?? "A4"; label.append(paper);
+  function pageSize() {
+    const size = RESEARCH_PRINT_PAPERS[paper.value as ResearchPrintPaper];
+    return options.orientation === "landscape" ? { width: size.height, height: size.width } : size;
+  }
   const zoomLabel = document.createElement("label"); zoomLabel.textContent = "缩放 ";
   const zoom = document.createElement("select"); zoom.setAttribute("aria-label", "预览缩放");
   for (const [value, text] of [["fit", "适合宽度"], ["actual", "100%"]]) {
@@ -170,7 +181,7 @@ export async function openResearchPrintPreview(root: HTMLElement, title: string,
     const fitPages = () => {
       const target = frame.contentDocument;
       if (!target) return;
-      const width = RESEARCH_PRINT_PAPERS[paper.value as ResearchPrintPaper].width * PX_PER_MM;
+      const width = pageSize().width * PX_PER_MM;
       const scale = zoom.value === "actual" ? 1 : Math.min(1, Math.max(0.1, (frame.clientWidth - 40) / width));
       target.documentElement.style.setProperty("--preview-scale", String(scale));
     };
@@ -189,7 +200,7 @@ export async function openResearchPrintPreview(root: HTMLElement, title: string,
         if (!current()) throw new Error("打印内容或访问状态已变化");
         const target = frame.contentDocument, view = frame.contentWindow;
         if (!target || !view) throw new Error("无法打开分页预览");
-        const size = RESEARCH_PRINT_PAPERS[paper.value as ResearchPrintPaper];
+        const size = pageSize();
         const width = size.width * PX_PER_MM, height = size.height * PX_PER_MM;
         const margin = MARGIN_MM * PX_PER_MM, bodyWidth = width - margin * 2, bodyHeight = height - margin * 2;
         target.body.replaceChildren(); target.head.replaceChildren(); target.title = title;
@@ -269,12 +280,16 @@ export async function openResearchPrintPreview(root: HTMLElement, title: string,
     }
     paper.onchange = () => { if (!printing) void paginate(); };
     zoom.onchange = fitPages;
-    print.onclick = () => {
+    print.onclick = async () => {
       if (!ready || printing || !current()) return;
       const view = frame.contentWindow;
       if (!view) return;
       printing = true; paper.disabled = true; print.disabled = true; cancel.disabled = true;
       try {
+        if (options.beforePrint && (!await options.beforePrint() || !current())) {
+          finish("cancelled");
+          return;
+        }
         view.addEventListener("afterprint", () => finish("print-requested"), { once: true });
         view.focus();
         // This is the only print invocation. Opening/changing/closing preview never prints.

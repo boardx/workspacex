@@ -700,7 +700,7 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
   const showLeftTools = !guideEntityId || tool === "design";
   const leftToolActive = showLeftTools && tool !== "chat";
   const confirmedOutput = stagesReady && artifactConfirmed && guideStageId && guideEntityId && currentStage
-    ? <AidtCardArtifact step={guideStageId} stage={currentStage} entityId={guideEntityId} interviewStage={interviewHead} /> : null;
+    ? <AidtCardArtifact canEdit={canWrite} step={guideStageId} stage={currentStage} entityId={guideEntityId} interviewStage={interviewHead} /> : null;
   return <section className={`flex min-h-0 flex-1 flex-col ${isProjectMemberChatEnabled() ? "pb-12 md:pb-0" : ""}`} data-testid="aidt-workspace" onClickCapture={navigateWorkspace}>
     {activeEntityId && checkpointScope?.sessionToken && !reportMode && !activeBrainstorm?.guided && <AidtCardTimer
       key={`${uiScope}:${step.id}:${activeEntityId}`} projectId={projectId} stageId={step.id}

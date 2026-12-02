@@ -9,6 +9,7 @@ import { readAidtStage } from "../lib/live-aidt-stages";
 import { previewAidtPdf } from "../lib/aidt-print-preview";
 import { readAidtTestGroups, updateAidtTestGroup, type AidtTestGroup } from "../lib/aidt-test-groups";
 import type { AidtUiStageDraft } from "../lib/aidt-ui-drafts";
+import { aidtFeedbackQuadrants, parseAidtFeedbackQuadrants } from "../lib/aidt-output-documents-feedback";
 import { AidtSheetFields, AidtWorkshopSheet } from "./aidt-workshop-sheet";
 
 type Props = {
@@ -16,30 +17,20 @@ type Props = {
   readOnly: boolean; completed?: boolean; saveDraft?: (change: (old: AidtUiStageDraft) => AidtUiStageDraft) => Promise<boolean>;
 };
 
-const quadrants = ["有效的地方", "不顺的地方", "疑问", "新点子"] as const;
+
 const signs = ["＋", "−", "？", "✦"];
 const planFields = [
   ["goal", "本轮唯一测试目标"], ["task", "要请参与者做什么"], ["questions", "要问的问题"], ["observation", "现场观察重点"],
 ] as const;
 
 function FeedbackGrid({ feedback = "", blank = false, gap }: { feedback?: string; blank?: boolean; gap?: string }) {
-  const values = new Map<string, string[]>();
-  const uncategorized: string[] = [];
-  let category: string | undefined;
-  for (const line of feedback.split(/\r?\n/u)) {
-    const label = quadrants.find(key => new RegExp("^\\s*[-+−＋？?✦]?\\s*" + key + "[：:]").test(line));
-    if (label) category = label;
-    const content = (label ? line.slice(line.search(/[：:]/u) + 1) : line).trim();
-    if (!content) continue;
-    if (category) values.set(category, [...values.get(category) ?? [], content]);
-    else uncategorized.push(content);
-  }
+  const values = parseAidtFeedbackQuadrants(feedback);
   return <AidtWorkshopSheet code="6-2" note={blank ? "现场填写" : gap && !feedback ? "待补真实用户反馈" : "已确认反馈"}>
-    <div className="grid grid-cols-2 gap-2">{quadrants.map((label, index) => <section key={label} className="min-h-24 min-w-0 rounded-control border border-border bg-muted/30 p-3">
+    <div className="grid grid-cols-2 gap-2">{Object.entries(aidtFeedbackQuadrants).map(([label, key], index) => <section key={label} className="min-h-24 min-w-0 rounded-control border border-border bg-muted/30 p-3">
       <h4 className="text-12 font-semibold">{signs[index]} {label}</h4>
-      {!blank && <p className="mt-2 whitespace-pre-wrap break-words text-13">{values.get(label)?.join("\n") || "未记录"}</p>}
+      {!blank && <p className="mt-2 whitespace-pre-wrap break-words text-13">{values[key] || "未记录"}</p>}
     </section>)}</div>
-    {uncategorized.length > 0 && <AidtSheetFields rows={[["现场反馈（未分类）", uncategorized.join("\n")]]} />}
+    {values.uncategorized.length > 0 && <AidtSheetFields rows={[["现场反馈（未分类）", values.uncategorized]]} />}
   </AidtWorkshopSheet>;
 }
 

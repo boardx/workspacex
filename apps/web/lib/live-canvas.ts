@@ -53,6 +53,8 @@ export type CanvasTemplate = ListTemplatesOut["templates"][number];
 export type ListTemplatesFilter = NonNullable<
   z.infer<typeof canvas.operations.listTemplates.in>["filter"]
 >;
+export type AdoptTemplateIn = z.infer<typeof canvas.operations.adoptTemplate.in>;
+export type AdoptTemplateOut = z.infer<typeof canvas.operations.adoptTemplate.out>;
 export type CreateTemplateIn = z.infer<typeof canvas.operations.createTemplate.in>;
 export type CreateTemplateOut = z.infer<typeof canvas.operations.createTemplate.out>;
 export type TemplateSection = CreateTemplateOut["sections"][number];
@@ -113,6 +115,12 @@ export async function listCanvasTemplates(input: {
       filter: input.filter,
       forBinding: input.forBinding === undefined ? undefined : String(input.forBinding),
     },
+  });
+}
+
+export function adoptCanvasTemplate(input: AdoptTemplateIn): Promise<AdoptTemplateOut> {
+  return apiRequest<AdoptTemplateOut>(templatePath(canvas.operations.adoptTemplate, input.key), {
+    method: "POST", body: input,
   });
 }
 

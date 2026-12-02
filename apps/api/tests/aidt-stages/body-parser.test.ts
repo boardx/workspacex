@@ -1,3 +1,4 @@
+import { AIDT_OUTPUT_EDIT_PATH } from "@repo/contracts/aidt-workshop/output-edits";
 import express, { json, type Request, type Response, type NextFunction } from "express";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -9,7 +10,7 @@ async function withParser(run: (base: string) => Promise<void>) {
   const app = express();
   registerAidtStageBodyParser(app);
   app.use(json());
-  app.put("/projects/:projectId/aidt/stages/:stageId", (_request, response) => response.json({ accepted: true }));
+  app.put(["/projects/:projectId/aidt/stages/:stageId", AIDT_OUTPUT_EDIT_PATH], (_request, response) => response.json({ accepted: true }));
   app.post("/ordinary", (_request, response) => response.json({ accepted: true }));
   app.use((error: unknown, _request: Request, response: Response, _next: NextFunction) => {
     response.status(error instanceof HttpException ? error.getStatus() : 413).json({ rejected: true });
@@ -24,6 +25,9 @@ it("allows the approved stage envelope without broadening ordinary endpoint limi
     const body = JSON.stringify({ text: "x".repeat(150 * 1024) });
     const stage = await fetch(`${base}/projects/group/aidt/stages/1`, { method: "PUT", headers: { "Content-Type": "application/json" }, body });
     expect(stage.status).toBe(200); expect(await stage.json()).toEqual({ accepted: true });
+    const edit = await fetch(`${base}/projects/group/aidt/stages/6/entities/group-report/outputs/7-1/revisions/1/edits`,
+      { method: "PUT", headers: { "Content-Type": "application/json" }, body });
+    expect(edit.status).toBe(200); expect(await edit.json()).toEqual({ accepted: true });
     const ordinary = await fetch(`${base}/ordinary`, { method: "POST", headers: { "Content-Type": "application/json" }, body });
     expect(ordinary.status).toBe(413); await ordinary.arrayBuffer();
   });

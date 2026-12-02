@@ -171,11 +171,11 @@ export function AidtPrototypeImagePreview({ projectId, reference, binding, board
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   if ((!board && !isAidtImagePrototypeVersion(reference)) || !session?.userId || !session.sessionToken) return null;
-  if (state?.key !== key) return <p role="status" className="text-12">正在核对图片版本…</p>;
-  if (state.snapshot) return <AidtTestPrototypePreview snapshot={state.snapshot} />;
-  if (!state.image) return <p role="alert" className="text-12">当前无法读取这个图片版本。</p>;
+  if (state?.key !== key) return <p data-aidt-media-state="loading" role="status" className="text-12">正在核对图片版本…</p>;
+  if (state.snapshot) return <div data-aidt-media-state="ready"><AidtTestPrototypePreview snapshot={state.snapshot} /></div>;
+  if (!state.image) return <p data-aidt-media-state="error" role="alert" className="text-12">当前无法读取这个图片版本。</p>;
   const captions = parseAidtStoryboard(storyboard);
-  return <figure className="relative mx-auto w-fit max-w-full">
+  return <figure data-aidt-media-state="ready" className="relative mx-auto w-fit max-w-full">
     {/* eslint-disable-next-line @next/next/no-img-element -- validated native Design raster data URL */}
     <img src={state.image.src} alt={state.image.alt} className={board ? "block h-auto max-h-[68vh] max-w-full rounded-control object-contain" : "max-h-64 w-full rounded-md object-contain"} />
     {board && captions && <ol aria-label="九格分镜说明" className="pointer-events-none absolute inset-0 grid grid-cols-3 grid-rows-3 gap-px p-px">

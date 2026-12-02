@@ -54,6 +54,7 @@ import {
 import { PERSONAL_TRANSCRIPTION_REPOSITORY } from "./application/recording/personal-transcription-ports";
 import { ASR_USAGE_METER, REALTIME_ASR_TICKET_STORE } from "./application/recording/personal-realtime-asr";
 import { ensurePlatformSkillCatalogSeeded } from "./infrastructure/skill/ensure-platform-skill-catalog";
+import { seedPlatformAidtSheetTemplates } from "./infrastructure/canvas/pg-canvas-template-repository";
 import { DATABASE_PORT } from "./application/ports/database.port";
 import { sweepExpiredErrorLogs } from "./infrastructure/logging/pg-error-log-writer";
 import { sweepOrphanedRuns } from "./infrastructure/agent-run/sweep-orphaned-runs";
@@ -339,6 +340,15 @@ export async function startApi(options: {
     } else {
       console.error("platform skill catalog self-heal failed (will retry on next boot):", seed.error);
     }
+  }
+
+  // Local provisions the platform org before starting the API. Cloud provisions
+  // it above. Both paths seed missing sheets on upgrades as well as fresh installs.
+  try {
+    const created = await seedPlatformAidtSheetTemplates(app.get(DATABASE_PORT));
+    process.stdout.write(`AIDT canvas template catalog: ${created} created\n`);
+  } catch (error) {
+    console.error("AIDT canvas template seed failed (will retry on next boot):", error);
   }
 
   /**

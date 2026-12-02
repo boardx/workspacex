@@ -60,7 +60,8 @@ test("an interview advances from numbered questions to a verified discovery card
   expect((await read()).content.draft.fields["interviewConfirmed:" + id]).not.toBe("true");
   await enter("确认生成发现卡");
   await expect(panel).toContainText(excerpt);
-  await expect(panel.locator("textarea,button,input,select")).toHaveCount(0);
+  await expect(panel.getByRole("textbox")).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "编辑", exact: true })).toHaveCount(2);
   await page.reload();
   await expect(guide).toContainText("已生成发现卡");
   await expect(panel).toContainText("第 2 段");

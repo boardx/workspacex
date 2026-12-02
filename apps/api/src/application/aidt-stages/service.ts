@@ -1,3 +1,5 @@
+import { AidtOutputEditTarget, AidtOutputEditCommand } from "@repo/contracts/aidt-workshop/output-edits";
+import { useOutputEdits } from "./output-edits";
 import { problemGuideInstruction, skippedProblemQuestion } from "./guide-problem";
 import { explicitInterviewTurn } from "./guide-interview";
 import { rethrowCreditConsumption } from "../billing/credit-consumption";
@@ -159,6 +161,11 @@ export class AidtStagesService {
       }
       return fn(tx,read);
     }); } catch(e) { if(e instanceof AidtStageError) throw e; throw new AidtStageError("AIDT_STAGE_UNAVAILABLE"); }
+  }
+  outputEdits(actor: StageActor, target: AidtOutputEditTarget, command?: AidtOutputEditCommand) {
+    if (target.projectId !== actor.projectId || !AidtOutputEditTarget.safeParse(target).success
+      || (command && !AidtOutputEditCommand.safeParse(command).success)) throw new AidtStageError("AIDT_STAGE_INVALID");
+    return this.access(actor, !!command, (tx, decision) => useOutputEdits(tx, row => unwrap(row, decision), target, command));
   }
   async guide(actor: StageActor, stageId: AidtGuideStage, entityId?: string, raw?: AidtGuideCommand) {
     const parsed = raw === undefined ? undefined : AidtGuideCommand.safeParse(raw);

@@ -1,3 +1,4 @@
+import type { AidtOutputEdits, AidtOutputEditTarget } from "@repo/contracts/aidt-workshop/output-edits";
 import type { AidtIntakeStageId, AidtTimer, SaveStageInput, SharedStageValue } from "@repo/contracts/aidt-stages";
 import type { OrgId } from "../../domain/org-id";
 import type { Guarded } from "../security/permission-filter";
@@ -25,6 +26,10 @@ export interface StageTransaction {
     current(stageId: number, entityId: string): Promise<Guarded<import("./guide-workflow").GuideRecord | null>>;
     receipt(operationId: string): Promise<Guarded<{ requestKey: string } | null>>;
     append(stageId: number, entityId: string, record: import("./guide-workflow").GuideRecord, operationId: string, requestKey: string): Promise<void>;
+  };
+  outputEdits?: {
+    read(target: AidtOutputEditTarget, sourceKey: string): Promise<Guarded<AidtOutputEdits | null>>;
+    append(target: AidtOutputEditTarget, sourceKey: string, value: AidtOutputEdits): Promise<void>;
   };
   timer?(stageId: number, entityId: string): Promise<{ timer: AidtTimer | null; nowMs: number }>;
   saveTimer?(stageId: number, entityId: string, timer: AidtTimer | null): Promise<void>;
