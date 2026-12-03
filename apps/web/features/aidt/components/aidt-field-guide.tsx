@@ -285,7 +285,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
     return true;
   };
   const outlinePending = stageId === 2 && !artifactConfirmed && !state?.confirmed.interviewQuestions &&
-    (state?.proposal?.fieldId === "interviewQuestions" || !!state?.confirmed.goal);
+    (state?.proposal?.fieldId === "interviewQuestions" || state?.currentField?.id === "interviewQuestions");
   const outlineName = materials.observation ? "观察计划" : "访谈提纲";
   return <section data-testid="aidt-field-guide" aria-label="步骤进度" className="space-y-3 px-3 py-3 text-14">
     <header>
