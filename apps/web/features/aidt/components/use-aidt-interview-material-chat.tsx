@@ -40,6 +40,7 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
   const active = React.useRef<AbortController | null>(null);
   const uploading = React.useRef<AbortController | null>(null);
   const recorder = React.useRef<AidtInterviewRecorderActions>(null);
+  const pendingRecording = React.useRef<string | null>(null);
   const fileInput = React.useRef<HTMLInputElement>(null);
   const localRestrictions = React.useRef(0);
   const restrictions = sharedRestrictions ?? localRestrictions;
@@ -62,6 +63,12 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
   const activity = observation ? "观察" : "访谈";
   const consent = state?.interview.consent;
   React.useEffect(() => () => { uploading.current?.abort(); }, [scope, consent?.observedAt, state?.interview.guideConfirmed]);
+  React.useEffect(() => {
+    if (pendingRecording.current === scope && consent?.capture && consent.asr && recorder.current && !busy) {
+      pendingRecording.current = null;
+      void recorder.current.start(true);
+    }
+  }, [scope, consent, busy]);
   const prompt = state && !options?.readOnly ? nextMaterialPrompt(state) : null;
 
   async function save(change: Change, optionsForChange?: { independentOfTranscript: true }) {
@@ -172,6 +179,18 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
     const { entityId: id, projectId } = options;
     const text = message.trim();
     if (isAidtInterviewOutlineEdit(text)) return false;
+    if (conversationOnly && !observation && state.interview.guideConfirmed && ["上传访谈录音", "开始录音", "开始录音并转写"].includes(text)) {
+      const start = text !== "上传访谈录音";
+      if (!(consent?.audio && consent.capture && consent.notes && consent.asr)) {
+        if (!window.confirm("受访者同意共享文字和原始录音、在此录音及在线转写吗？")) throw new Error("操作已取消，录音尚未上传或开启。");
+        await handleMessage("已获授权：共享文字记录、共享原始录音、在此录音、在线转写");
+      }
+      if (start) {
+        if (recorder.current && consent?.asr) await recorder.current.start(true);
+        else pendingRecording.current = scope;
+      }
+      return true;
+    }
     const edit = parseMaterialConsent(text);
     if (edit) {
       const next = updateMaterialConsent(consent ?? null, edit);
@@ -275,6 +294,8 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
   const allowed = Object.entries(fileTypes).filter(([key]) => consent?.[key as keyof typeof fileTypes]).map(([, value]) => value).join(",");
   const report = (cause: unknown) => { if (latest.current.scope === scope) setError(cause instanceof Error ? cause.message : "材料保存失败，请重试。"); };
   const composerTools = options && state && !options.readOnly && state.interview.guideConfirmed ? <div className="flex min-w-0 flex-wrap items-center gap-1">
+    {conversationOnly && !observation && !state.transcript && !(consent?.audio && consent.capture && consent.asr) &&
+      <Button type="button" size="xs" disabled={busy} onClick={() => void handleMessage("开始录音并转写").catch(report)}>开始访谈录音</Button>}
     {!conversationOnly && <><Button type="button" size="xs" variant="ghost" onClick={() => setShowConsent(value => !value)}>授权范围</Button>
     {allowed && <><input aria-label={"附上" + activity + "原件"} type="file" ref={fileInput} className="sr-only" tabIndex={-1} accept={allowed} disabled={busy}
       onChange={event => {
@@ -283,7 +304,7 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
         if (file) void execute(signal => upload(file, signal)).catch(report);
       }} />
       <Button type="button" size="xs" variant="ghost" disabled={busy} onClick={() => fileInput.current?.click()}><Paperclip aria-hidden className="size-4" />附上原件</Button></>}</>}
-    {consent?.audio && consent.capture && <AidtInterviewRecorder conversationOnly={conversationOnly} observation={observation} actionsRef={recorder} key={scope + consent.observedAt} participantCode={state.interview.code}
+    {consent?.audio && consent.capture && <AidtInterviewRecorder conversationOnly={conversationOnly && observation} observation={observation} actionsRef={recorder} key={scope + consent.observedAt} participantCode={state.interview.code}
       projectId={options.projectId} sessionToken={options.sessionToken} disabled={busy} asrAllowed={!!consent.asr}
       onAttached={recording => execute(() => attach(recording.source, recording))} />}
   </div> : null;
@@ -295,7 +316,7 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
     {state.transcript?.nativeDocument && <details><summary>查看文档识别摘录 · {state.transcript.nativeDocument.name}</summary>
       <p className="whitespace-pre-wrap break-words">{state.transcript.text}</p></details>}
     {state.photo && <p>已关联现场照片。</p>}
-    {!!consent && <p className="text-muted-foreground">已记录的授权：{materialConsentLabels(consent).join("、")}。</p>}
+    {!!consent && !conversationOnly && <p className="text-muted-foreground">已记录的授权：{materialConsentLabels(consent).join("、")}。</p>}
     {state.materials.map(({key, reference}, index) => <details key={key} open={openPreview === key} onToggle={event => {
       const opened = event.currentTarget.open;
       setOpenPreview(value => opened ? key : value === key ? "" : value);

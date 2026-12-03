@@ -119,6 +119,7 @@ export const materialConsentHelp = (observation: boolean) => (observation ? "请
 export function nextMaterialPrompt(state: NonNullable<ReturnType<typeof interviewMaterialState>>) {
   if (!state.interview.guideConfirmed) return null;
   const observation = state.interview.kind === "observation";
+  if (!observation && !state.transcript) return "用提纲开展访谈。已有录音时，点对话框的回形针上传录音并发送；现在访谈可点「开始录音」。录音将转为访谈文字，也可以粘贴「原文：」和访谈记录。";
   if (!state.interview.consent?.notes) return materialConsentHelp(observation);
   if (!state.transcript) return observation
     ? "请附上现场观察笔记，或发送「原文：」并粘贴观察记录，包括时间、场景和实际看到的行为。"
