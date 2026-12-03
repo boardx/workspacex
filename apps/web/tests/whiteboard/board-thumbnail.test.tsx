@@ -19,9 +19,10 @@ function protocol(value = snapshot()) {
   vi.mocked(apiRequest).mockResolvedValue(value.revision);
   vi.mocked(readReadonlyBoardSnapshot).mockResolvedValue(value);
 }
+let session = 0;
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.mocked(getStoredSessionToken).mockReturnValue('private-token');
+  vi.mocked(getStoredSessionToken).mockReturnValue(`private-token-${++session}`);
   protocol();
   vi.mocked(renderCanonicalBoardImage).mockResolvedValue({ blob: new Blob(['pixels']), width: 640, height: 360, bounds: { x: 0, y: 0, width: 100, height: 100 } });
   vi.stubGlobal('IntersectionObserver', undefined);
@@ -36,6 +37,19 @@ describe('authorized canonical Board thumbnails', () => {
     expect(apiRequest).toHaveBeenCalledWith(`/v1/whiteboards/${id}/head`, expect.objectContaining({ method: 'GET', signal: expect.any(AbortSignal) }));
     expect(renderCanonicalBoardImage).toHaveBeenCalledWith(expect.objectContaining({ boardId: id, objects: snapshot().objects, maxWidth: 640, maxHeight: 360, padding: 24 }));
     view.unmount(); expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:thumbnail');
+  });
+  it('reuses a rendered thumbnail after reopening the library in the same session', async () => {
+    const first = render(<BoardThumbnail boardId={id} name="团队" revisionHint="1" queue={new BoardThumbnailQueue('org/user', 'user')} />);
+    await screen.findByRole('img');
+    first.unmount();
+    render(<BoardThumbnail boardId={id} name="团队" revisionHint="1" queue={new BoardThumbnailQueue('org/user', 'user')} />);
+    await screen.findByRole('img');
+    expect(apiRequest).toHaveBeenCalledTimes(2);
+    expect(readReadonlyBoardSnapshot).toHaveBeenCalledTimes(1);
+    expect(renderCanonicalBoardImage).toHaveBeenCalledTimes(1);
+    vi.mocked(getStoredSessionToken).mockReturnValue('new-session');
+    await new BoardThumbnailQueue('org/user', 'user').load(id, new AbortController().signal);
+    expect(readReadonlyBoardSnapshot).toHaveBeenCalledTimes(2);
   });
   it('reauthorizes before cached pixels and rerenders when canonical revision changes', async () => {
     const queue = new BoardThumbnailQueue('org/user', 'user'), signal = new AbortController().signal;
