@@ -32,6 +32,38 @@ it("does not render or request when disabled or unauthenticated, and stays idle 
   expect(screen.getByTestId("global-member-chat-open")).toBeVisible();
   expect(mocks.request).not.toHaveBeenCalled();
 });
+it.each(["/platform-admin/inbox", "/platform-admin/inbox/"])("does not show or start discussion on %s", (pathname) => {
+  mocks.pathname = pathname;
+  mocks.query = "item=R-16";
+  render(<ProjectMemberChatLauncher />);
+  expect(screen.queryByRole("button", { name: "小组讨论" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("dialog", { name: "成员文字讨论" })).not.toBeInTheDocument();
+  expect(mocks.request).not.toHaveBeenCalled();
+});
+
+it("pauses an open discussion on the operations inbox and preserves its draft when leaving", async () => {
+  const { rerender } = render(<ProjectMemberChatLauncher />);
+  fireEvent.click(screen.getByRole("button", { name: "小组讨论" }));
+  await screen.findByRole("option", { name: "小组 a" });
+  fireEvent.change(screen.getByLabelText("unsent member draft"), { target: { value: "尚未发送的讨论" } });
+  mocks.request.mockClear();
+  mocks.pathname = "/platform-admin/inbox";
+  mocks.query = "";
+  rerender(<ProjectMemberChatLauncher />);
+  expect(screen.queryByRole("button", { name: "小组讨论" })).not.toBeInTheDocument();
+  expect(screen.getByTestId("global-member-chat-panel")).not.toBeVisible();
+  expect(screen.getByTestId("live-member-component")).toHaveAttribute("data-active", "false");
+  expect(mocks.request).not.toHaveBeenCalled();
+
+  mocks.pathname = "/home";
+  rerender(<ProjectMemberChatLauncher />);
+  expect(screen.getByRole("button", { name: "小组讨论" })).toBeVisible();
+  expect(screen.getByRole("dialog", { name: "成员文字讨论" })).toBeVisible();
+  expect(screen.getByLabelText("unsent member draft")).toHaveValue("尚未发送的讨论");
+  expect(screen.getByTestId("live-member-component")).toHaveAttribute("data-active", "true");
+  await screen.findByRole("option", { name: "小组 a" });
+});
+
 it("preserves the active project and unsent draft across route changes and close/reopen, pausing its child", async () => {
   const { rerender } = render(<ProjectMemberChatLauncher />);
   fireEvent.click(screen.getByTestId("global-member-chat-open"));
