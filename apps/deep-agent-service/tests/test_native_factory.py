@@ -150,6 +150,7 @@ def test_factory_registers_actual_schedule_tools(monkeypatch):
     from unittest.mock import Mock
     value=config();pins=value['configurable']['org_skills']
     payload=resolved();payload['interruptOn']={name:True for name in ['wx_schedule_create','wx_schedule_list','wx_schedule_cancel','wx_image_generate','wx_audio_transcribe']};payload['packageDigest']=factory._package_set_digest(pins)
+    payload['interruptOn']['write_todos'] = False
     async def resolve(*_): return payload
     monkeypatch.setenv('NATIVE_SESSION_SOCKET','/run/test.sock')
     monkeypatch.setattr(factory,'_resolve',resolve)
@@ -164,6 +165,7 @@ def test_factory_registers_actual_schedule_tools(monkeypatch):
     asyncio.run(run())
     from deep_agent_service.native_task_observation import NativeTaskToolObserver
     assert any(isinstance(callback, NativeTaskToolObserver) for callback in graph.with_config.call_args.args[0]['callbacks'])
+    assert build.call_args.kwargs["interrupt_on"]["write_todos"] == factory.build_interrupt_on()["write_todos"]
     registered={t.name:t for t in build.call_args.kwargs['tools']}
     for name in ['wx_schedule_create','wx_schedule_list','wx_schedule_cancel','wx_image_generate','wx_audio_transcribe']:
         assert registered[name].coroutine is not None
