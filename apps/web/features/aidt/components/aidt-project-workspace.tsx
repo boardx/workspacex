@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -67,13 +68,16 @@ export function AidtProjectWorkspace({ projectId }: { projectId: string }) {
       projectId={projectId} step={selectedStep} entityId={entity.data} revision={revision} token={bearer} timestamp={search.get("timestamp")} sourceId={search.get("sourceId")} />;
   }
   return <div className="flex h-full min-h-0 flex-col bg-card" data-testid="aidt-project-workspace">
-    {!step && <header className={`${styles["stage-header"]} justify-between`}>
+    <header className={`${styles["stage-header"]} justify-between`}>
       <div className="flex min-w-0 items-center gap-3">
+        <Image src="/aidt/design-thinking-school.png" width={760} height={250} alt="中国传媒大学设计思维学院" className="hidden h-auto w-24 md:block" />
+        <span className="text-14 font-semibold">AIDT 七步工作坊</span>
         <Link href="/aidt" aria-label="返回小组空间" className="shrink-0 rounded-control p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-background-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><ArrowLeft aria-hidden className="h-4 w-4" /></Link>
         {current?.error === null && <span className="truncate text-14 font-medium">{current.overview?.name}</span>}
       </div>
+      <nav aria-label="工作坊导航" className={styles.navigation}><Link href="/aidt">小组大厅</Link><Link aria-current={!step && search.get("view") !== "review" ? "page" : undefined} href={`/aidt/${encodeURIComponent(projectId)}`}>项目总览</Link><Link aria-current={!step && search.get("view") === "review" ? "page" : undefined} href={`/aidt/${encodeURIComponent(projectId)}?view=review`}>成果回顾</Link></nav>
       {current?.error === null && isAidtProject(current.project) && <AidtProjectSettings key={key} projectId={projectId} readOnly={current.overview?.status !== "active" || current.project?.readOnlyReason !== null} />}
-    </header>}
+    </header>
     {!session || !hasIdentity ? <p role="status" className="p-4">请先登录并选择组织。</p> : !current ? <p role="status" data-testid="aidt-project-loading" className="p-4">正在读取项目…</p> : current.error === "denied" ? <AidtProjectOrgAccess key={JSON.stringify([key, session.orgIds])} projectId={projectId} session={session} /> : current.error === "failed" ? <div role="alert" className="p-4" data-testid="aidt-project-error"><p>项目读取失败。</p><Button variant="outline" onClick={() => setRevision((n) => n + 1)}>重试</Button></div> : !isAidtProject(current.project) ? <p role="alert" data-testid="aidt-profile-required" className="p-4">这不是 AIDT 学习空间。请从 AIDT 入口选择你的小组。</p> : <><ProjectAidt key={entity.success ? `${step}:${entity.data}` : "stage"} activeEntityId={entity.success ? entity.data : undefined} projectId={projectId} projectName={current.overview?.name} sub={step ? `aidt-${step}` : "aidt"} canWrite={current.overview?.status === "active" && current.project?.readOnlyReason === null} /></>}
   </div>;
 }

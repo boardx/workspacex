@@ -11,7 +11,7 @@ export function AidtProjectSettings({ projectId, readOnly }: { projectId: string
   return <Dialog open={open} onOpenChange={setOpen}>
     <DialogTrigger asChild>
       <Button variant="ghost" size="sm" className="gap-2" data-testid="aidt-project-settings">
-        <Settings2 aria-hidden className="h-4 w-4" /><span>设置</span>
+        <Settings2 aria-hidden className="h-4 w-4" /><span>小组设置</span>
       </Button>
     </DialogTrigger>
     <DialogContent className="max-w-3xl" data-testid="aidt-settings-dialog">

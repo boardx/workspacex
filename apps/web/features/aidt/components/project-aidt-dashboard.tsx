@@ -1,4 +1,6 @@
 "use client";
+import Link from "next/link";
+import styles from "./aidt-workshop.module.css";
 import { Check } from "lucide-react";
 import { WORKSHOP_TILES, WorkshopOverview, WorkshopReviewLink, WorkshopStepTile } from "./aidt-workshop-overview";
 import { Button } from "@/components/ui/button";
@@ -10,6 +12,7 @@ import { savedGroupReport } from "../lib/aidt-report-task";
 
 
 type DashboardProps = {
+  projectName?: string;
   href: (step: number) => string;
   drafts?: AidtUiDrafts;
   completed?: ReadonlySet<number> | null;
@@ -26,7 +29,7 @@ type DashboardProps = {
   };
 };
 
-export function AidtDashboard({ href, drafts, shared, completed = null, unlocked, reviewHref, reportHref, reportUnlocked, reportConfirmed: confirmedReport }: DashboardProps) {
+export function AidtDashboard({ projectName, href, drafts, shared, completed = null, unlocked, reviewHref, reportHref, reportUnlocked, reportConfirmed: confirmedReport }: DashboardProps) {
   const progressReady = shared?.phase === "ready" && completed !== null;
   function hasChanges(stageId: number) {
     const saved = shared?.stages[stageId], local = drafts?.[stageId];
@@ -55,8 +58,12 @@ export function AidtDashboard({ href, drafts, shared, completed = null, unlocked
   const allComplete = progressReady && !editedStage && AIDT_STEPS.every(({ id }) => completed.has(id));
   const report = savedGroupReport(shared?.stages[6]);
   const reportConfirmed = confirmedReport ?? Boolean(report?.confirmedAtRevision);
-  return <WorkshopOverview
-    action={reviewHref || allComplete ? <WorkshopReviewLink href={reviewHref ?? href(6)} /> : null}
+  return <WorkshopOverview projectName={projectName} progress={progressReady ? completed.size : undefined} completed={completed} current={nextTask?.id ?? (allComplete ? 7 : undefined)} reportConfirmed={reportConfirmed}
+    action={<div className="flex flex-wrap gap-2">
+      {nextTask && (!unlocked || unlocked.has(nextTask.id)) && <Link className={styles.continue} href={href(nextTask.id)}>继续第 {String(nextTask.id).padStart(2, "0")} 步 →</Link>}
+      {allComplete && reportHref && (reportUnlocked ?? true) && <Link className={styles.continue} href={reportHref}>进入项目报告 →</Link>}
+      {(reviewHref || allComplete) && <WorkshopReviewLink href={reviewHref ?? href(6)} />}
+    </div>}
     feedback={<>
     {shared?.phase === "loading" && <p role="status" className="text-13 text-muted-foreground" data-testid="aidt-dashboard-loading">正在读取小组成果…</p>}
     {shared?.phase === "ready" && !progressReady && <p role="status" className="text-13 text-muted-foreground" data-testid="aidt-dashboard-confirmation-loading">正在核对完成状态…</p>}

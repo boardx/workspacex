@@ -8,11 +8,14 @@ import { aidtHref } from "../lib/project-aidt";
 /** Project membership is real. Course enrollment is not inferred or created here. */
 export function AidtCourseEntry({ groups, courseTags }: { groups: readonly AidtCourseGroup[]; courseTags: readonly string[] }) {
   const [filter, setFilter] = React.useState("");
-  const visible = groups.filter(({ project }) => {
+  const [query, setQuery] = React.useState("");
+  const visible = groups.filter(({ project, members }) => {
     const labels = projectContract.readAidtCourseTags(project.tags);
+    if (![project.name, ...labels, ...members.map(m => m.displayName)].some(value => value?.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))) return false;
     return !filter || (filter === "untagged" ? labels.length === 0 : labels.includes(filter.slice(4)));
   });
   return <section className="space-y-4">
+    <input aria-label="搜索小组、课程或成员" placeholder="搜索小组、课程或成员" type="search" value={query} onChange={e => setQuery(e.target.value)} className="mr-3 rounded-control border border-border bg-card px-3 py-2" />
     <label className="inline-flex items-center gap-2 text-13 font-medium">按课程筛选
       <select value={filter} onChange={event => setFilter(event.target.value)} className="rounded-control border border-border bg-card px-3 py-2">
         <option value="">全部课程</option><option value="untagged">未设置课程</option>

@@ -72,17 +72,20 @@ export function AidtHome() {
       <Image src="/aidt/design-thinking-school.png" width={760} height={250} alt="中国传媒大学设计思维学院" className="h-auto w-24 sm:w-28" priority />
       <Button className="ml-auto" size="sm" variant="outline" onClick={event => choose("overview", event.currentTarget)}>选择小组</Button>
     </header>
-    <WorkshopOverview testId="aidt-home-overview" action={<button type="button" className={styles.primary} onClick={event => choose("review", event.currentTarget)}>回顾成果<ArrowRight aria-hidden size={16} /></button>}>
-      {WORKSHOP_TILES.map(step => <WorkshopStepTile key={step.id} step={step} onSelect={trigger => choose(step.id, trigger)}
-        status={step.id === 1 ? "选择小组后开始" : step.id === 7 ? "需确认前六步成果" : `需先确认第 ${String(step.id - 1).padStart(2, "0")} 步`} />)}
-    </WorkshopOverview>
     <div className={`${styles.groups} space-y-6`} id="aidt-groups">
+      <header className={styles["lobby-hero"]}><p className={styles.eyebrow}>AIDT · 七步工作坊</p><h1>小组与项目工作台</h1><p>选择学习小组，继续本组的设计任务、查看成果或整理项目报告。</p></header>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-24 font-semibold tracking-tight">我的工作坊</h2>
+        <h2 className="text-24 font-semibold tracking-tight">已有小组与项目</h2>
         {canCreate && <Button variant="primary" onClick={() => setCreationScope(key)} data-testid="aidt-new">新建小组空间</Button>}
       </div>
     {!hasIdentity ? <p role="status">请先登录并选择组织。</p> : !current ? <p role="status" data-testid="aidt-home-loading">正在加载 AIDT 项目…</p> : current.error ? <div role="alert" data-testid="aidt-home-error"><p>项目加载失败，不能确定当前项目列表。</p><Button variant="outline" onClick={() => setRevision((n) => n + 1)}>重试</Button></div> : current.projects?.length === 0 ? <p className="rounded-lg border border-dashed border-border p-6 text-13 text-muted-foreground" data-testid="aidt-home-empty">还没有可进入的小组空间。{canCreate ? "请为每个学习小组分别创建空间，再添加组员。" : "请老师或空间负责人将你加入相应小组；加入后会出现在这里。"}</p> : <AidtCourseEntry key={key} courseTags={courseTags} groups={current.projects ?? []} />}
     {hasIdentity && orgId && userId && bearer && <details className="border-t border-border pt-5 text-13" data-testid="aidt-course-disclosure"><summary className="cursor-pointer rounded-md py-2 font-medium text-muted-foreground transition-colors hover:text-background-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">按课程查找{canManageCourses ? "与管理" : ""}</summary><div className="mt-4"><AidtCoursesPanel key={key} actor={{ orgId, userId, sessionToken: bearer }} canManage={canManageCourses} permissionKey={orgRole} availableGroups={current?.projects ?? []} /></div></details>}
+    <details open><summary className="cursor-pointer">浏览七步工作坊</summary>
+    <WorkshopOverview testId="aidt-home-overview" action={<button type="button" className={styles.primary} onClick={event => choose("review", event.currentTarget)}>回顾成果<ArrowRight aria-hidden size={16} /></button>}>
+      {WORKSHOP_TILES.map(step => <WorkshopStepTile key={step.id} step={step} onSelect={trigger => choose(step.id, trigger)}
+        status={step.id === 1 ? "选择小组后开始" : step.id === 7 ? "需确认前六步成果" : `需先确认第 ${String(step.id - 1).padStart(2, "0")} 步`} />)}
+    </WorkshopOverview>
+    </details>
     <Dialog open={destination !== null} onOpenChange={open => { if (!open) select(null); }}>
       <DialogContent className="max-h-[80dvh] overflow-auto" onCloseAutoFocus={event => {
         event.preventDefault();
