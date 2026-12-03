@@ -118,3 +118,17 @@ it("retains one pending attachment deletion and its original upload session whil
   language("zh-CN"); language("en"); expect(boundary.request).toHaveBeenCalledTimes(3); await act(async () => pending.resolve({}));
   expect(screen.queryByText(file.name)).not.toBeInTheDocument(); expect(screen.getByLabelText("Choose file")).toBeEnabled(); expect(boundary.fetch).toHaveBeenCalledTimes(1); expect(boundary.request).toHaveBeenCalledTimes(3);
 });
+
+it("handles implicit submission as next page and keeps the keyboard at the new page", async () => {
+  await load(published([
+    question({ required: false }),
+    question({ id: "break", type: "page_break", required: false }),
+    question({ id: "last", required: false }),
+  ]));
+  const next = screen.getByRole("button", { name: "下一页" });
+  fireEvent.submit(next.closest("form")!);
+  expect(screen.getByText("第 2 / 2 页")).toHaveFocus();
+  expect(boundary.request).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "上一页" }));
+  expect(screen.getByText("第 1 / 2 页")).toHaveFocus();
+});
