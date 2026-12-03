@@ -157,6 +157,8 @@ export interface ProjectListRow {
   readonly status: "active" | "archived";
   /** 供 `domain/project/readonly-reason.ts` 判只读原因；响应体本身不暴露组织状态。 */
   readonly orgStatus: "active" | "disabled";
+  /** Internal ordering only; null for legacy projects without recorded history. */
+  readonly updatedAt: Date | null;
   /** 2026-08-16（F185，delta）：项目自由文本标签，默认 `[]`。 */
   readonly tags: readonly string[];
 }

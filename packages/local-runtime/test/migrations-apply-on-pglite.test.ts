@@ -27,6 +27,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import pgClient from "pg";
+import { PGlite } from "@electric-sql/pglite";
 import { DB_NAME, DB_OWNER_ROLE, resolveLocalConfig } from "../src/config";
 import { ensureDatabaseExists, startPgliteServer, type PgliteHandle } from "../src/pglite-server";
 import { runMigrations } from "../src/seeds";
@@ -92,6 +93,125 @@ describe("全新安装的数据库", () => {
     expect(n, `应用的迁移数与文件数对不上：${applied}`).toBe(files.length);
   }, 180_000);
 });
+
+it("项目排序迁移在 FORCE RLS 下按组织回填，重放不覆盖新更新时间", async () => {
+  const db = await PGlite.create();
+  try {
+    const f = "20261203100000_project_list_recency.sql";
+    const sql = readFileSync(join(MIGRATIONS_DIR, f), "utf8");
+    await db.exec(`
+      CREATE ROLE migration_owner NOBYPASSRLS;
+      CREATE ROLE app_rw;
+      GRANT CREATE ON SCHEMA public TO migration_owner;
+      SET ROLE migration_owner;
+      CREATE TABLE organizations (id text PRIMARY KEY, status text NOT NULL);
+      CREATE TABLE projects (
+        id text PRIMARY KEY, org_id text NOT NULL REFERENCES organizations(id),
+        name text NOT NULL, status text NOT NULL, kind text NOT NULL, UNIQUE(id, org_id)
+      );
+      CREATE TABLE project_creation_requests (
+        project_id text NOT NULL, org_id text NOT NULL, created_at timestamptz NOT NULL,
+        FOREIGN KEY (project_id, org_id) REFERENCES projects(id, org_id)
+      );
+      INSERT INTO organizations VALUES ('a', 'active'), ('b', 'active'), ('frozen', 'active');
+      INSERT INTO projects VALUES ('p-a', 'a', 'A', 'active', 'general'),
+        ('legacy', 'a', 'Unknown time', 'active', 'general'),
+        ('p-b', 'b', 'B', 'archived', 'general'), ('p-frozen', 'frozen', 'Frozen', 'active', 'general');
+      INSERT INTO project_creation_requests VALUES
+        ('p-a', 'a', '2020-01-01T00:00:00Z'), ('p-a', 'a', '2021-01-01T00:00:00Z'),
+        ('p-b', 'b', '2020-02-01T00:00:00Z'), ('p-frozen', 'frozen', '2020-03-01T00:00:00Z');
+      ALTER TABLE project_creation_requests ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE project_creation_requests FORCE ROW LEVEL SECURITY;
+      CREATE POLICY tenant ON project_creation_requests USING (org_id = current_setting('app.current_org', true));
+    `);
+    // Use the repository's actual freeze policies, not a test-only substitute.
+    await db.exec(readFileSync(join(MIGRATIONS_DIR, "0014-f22-org-lifecycle.sql"), "utf8"));
+    // ⚠ **不要在这里 `RESET ROLE`**。`SET ROLE migration_owner` 是会话级的，要一直留到
+    //   回填那一步——回填必须以**迁移身份**跑，否则测的就不是生产线上的那条路径了。
+    //   只有下面取「运行时身份的反向证据」时才临时 `SET ROLE app_rw`，取完立刻回来。
+    await db.exec("SET ROLE migration_owner");
+    // ⚠ organizations 自己的租户策略（0003 的 `organizations_tenant`）必须一并装上。
+    //   它是 FORCE RLS 的：迁移身份不是超级用户、也没有 BYPASSRLS，所以**没有租户上下文
+    //   就读不到任何组织**。少了这一段，「列出所有组织再逐个回填」会安静地枚举到零个
+    //   组织，回填什么都不做而迁移照常成功——所有旧项目仍是 id 序，直到某个项目被单独
+    //   改过才排到前面。看起来像功能没生效，不像迁移失败。评审 #7313 指出的就是这个。
+    await db.exec(`
+      ALTER TABLE organizations ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE organizations FORCE ROW LEVEL SECURITY;
+      DROP POLICY IF EXISTS organizations_tenant ON organizations;
+      CREATE POLICY organizations_tenant ON organizations
+        USING (id = current_setting('app.current_org', true))
+        WITH CHECK (id = current_setting('app.current_org', true));
+    `);
+    // ⚠ 冻结这一步也必须在租户上下文里做。`organizations` 是 FORCE RLS 的，无租户上下文时
+    //   这条 UPDATE 的 WHERE 一行都选不中——`affectedRows = 0`，`status` 原样是 'active'，
+    //   于是下面「停用组织不该有排序行」的断言会因为**根本没停用**而红，看起来像回填错了。
+    //   （踩过一次：绿着写了无上下文的 UPDATE。）
+    await db.query("SELECT set_config('app.current_org', 'frozen', false)");
+    const frozen = await db.query(`UPDATE organizations SET status = 'disabled', disabled_at = now(),
+      retention_until = now() + interval '1 day' WHERE id = 'frozen'`);
+    expect(frozen.affectedRows, "冻结组织的 UPDATE 没命中——后面的断言就都是空转").toBe(1);
+    // 反证前提：没有租户上下文时**迁移身份**确实读不到组织（否则下面的回填断言是空转）。
+    // 这一段是迁移身份自己的事，必须在 `RESET ROLE` 之前取。
+    await db.exec("SELECT set_config('app.current_org', '', false)");
+    expect((await db.query("SELECT id FROM organizations")).rows).toEqual([]);
+    await db.exec(sql);
+    // 0003/0001 给运行时身份的授权（节选）。反向证据要真以 app_rw 跑，就得有这些 GRANT
+    // ——没有它们，`permission denied` 会伪装成「隔离生效」，而隔离其实没被测到。
+    await db.exec(`
+      GRANT USAGE ON SCHEMA public TO app_rw;
+      GRANT SELECT ON organizations, projects TO app_rw;
+      GRANT SELECT, INSERT, UPDATE, DELETE ON project_list_recency TO app_rw;
+    `);
+    // 迁移结束时把租户上下文恢复成进来时的值（这里是 ''），而不是留在最后一个组织上。
+    expect((await db.query("SELECT project_id FROM project_list_recency")).rows).toEqual([]);
+
+    const recency = async (org: string) => {
+      await db.query("SELECT set_config('app.current_org', $1, false)", [org]);
+      return (await db.query(`SELECT project_id, extract(epoch FROM updated_at)::int AS seconds
+        FROM project_list_recency ORDER BY project_id`)).rows;
+    };
+    expect(await recency("a")).toEqual([{ project_id: "p-a", seconds: Date.parse("2020-01-01T00:00:00Z") / 1000 }]);
+    expect(await recency("b")).toEqual([{ project_id: "p-b", seconds: Date.parse("2020-02-01T00:00:00Z") / 1000 }]);
+    // 停用组织没有排序行：回填按 `status = 'active'` 枚举组织，1 个冻结组织被跳过。
+    // （0014 的三条冻结策略是 INSERT/UPDATE/DELETE 各一条 RESTRICTIVE，没有 SELECT 那条
+    // —— 冻结是只读降级，不是提前销毁，所以这里**读得到 0 行**是回填没写，不是看不见。）
+    expect(await recency("frozen")).toEqual([]);
+    await expect(db.exec("UPDATE projects SET name = 'Frozen attempted rename' WHERE id = 'p-frozen'"))
+      .rejects.toThrow(/row-level security policy/);
+
+    // ⚠ 属主例外只对**表属主**成立，不能顺手把租户隔离也放宽了。这条是上面 PERMISSIVE
+    //   策略的反向证据：把 `organizations_owner` 误写成不带 `kernel_is_table_owner_of`
+    //   的恒真条件，回填照样绿，而这一条会红。
+    //   必须在**运行时身份**下取（先 `SET ROLE app_rw`）：migration_owner 是属主，它看到
+    //   全部组织本来就对，拿它当反证指针恒真——上一版就踩了这个（当时还漏了 RESET ROLE，
+    //   连身份都是错的）。
+    await db.exec("SET ROLE app_rw");
+    expect((await db.query("SELECT current_user::text AS u, pg_has_role(current_user, 'migration_owner', 'USAGE') AS owner")).rows,
+      "反向证据必须在非属主身份下取，否则它恒真").toEqual([{ u: "app_rw", owner: false }]);
+    await db.query("SELECT set_config('app.current_org', 'a', false)");
+    expect((await db.query("SELECT id FROM organizations ORDER BY id")).rows).toEqual([{ id: "a" }]);
+    await db.query("SELECT set_config('app.current_org', 'b', false)");
+    expect((await db.query("SELECT id FROM organizations")).rows).toEqual([{ id: "b" }]);
+    // 无租户上下文 ⇒ 零行（fail-closed），属主例外没有把这条也一起放开。
+    await db.query("SELECT set_config('app.current_org', '', false)");
+    expect((await db.query("SELECT id FROM organizations")).rows).toEqual([]);
+    // 回到迁移身份：上面那段重放要以属主身份跑，才是生产线上那条路径。
+    await db.exec("SET ROLE migration_owner");
+
+    await recency("a");
+    await db.exec("UPDATE projects SET name = 'New name' WHERE id = 'p-a'");
+    await db.exec("INSERT INTO projects VALUES ('p-new', 'a', 'Fresh', 'active', 'general')");
+    const afterUpdate = await recency("a");
+    expect(afterUpdate).toHaveLength(2);
+    expect(afterUpdate).not.toContainEqual({ project_id: "p-a", seconds: Date.parse("2020-01-01T00:00:00Z") / 1000 });
+    await db.exec(sql);
+    expect((await db.query("SELECT current_setting('app.current_org') AS org")).rows).toEqual([{ org: "a" }]);
+    expect(await recency("a")).toEqual(afterUpdate);
+  } finally {
+    await db.close();
+  }
+}, 30_000);
 
 describe("引用可选扩展的迁移必须先判断它在不在", () => {
   /*

@@ -19,9 +19,9 @@
  * 「reads the memberships ... the decision is MADE from -- guarding it with the
  * decision would be circular」。
  *
- * 且 D-18 边界已经把「出现在 managed 段」与「能读内容」明确分开：本文件返回的
- * 五个字段（`id/name/kind/status/orgStatus`）没有一个是**内容**，`acl_bindings`
- * 保护的是内容读取，不是「这个容器存在且我在管理它」这件事本身。
+ * 且 D-18 边界已经把「出现在 managed 段」与「能读内容」明确分开：本文件只返回
+ * 容器元数据，排序时间也不含子内容活动。`acl_bindings` 保护的是内容读取，
+ * 不是「这个容器存在且我在管理它」这件事本身。
  */
 import type { DatabasePort } from "../../application/ports/database.port";
 import type {
@@ -37,12 +37,13 @@ interface ProjectListSqlRow {
   kind: ProjectKind;
   status: "active" | "archived";
   org_status: "active" | "disabled";
+  updated_at: Date | null;
   tags: string[];
   members?: ProjectListRow["members"];
 }
 
 function toListRow(r: ProjectListSqlRow): ProjectListRow {
-  return { id: r.id, name: r.name, kind: r.kind, status: r.status, orgStatus: r.org_status, tags: r.tags, members: r.members };
+  return { id: r.id, name: r.name, kind: r.kind, status: r.status, orgStatus: r.org_status, updatedAt: r.updated_at, tags: r.tags, members: r.members };
 }
 
 /** 每个容器的标签，作为相关子查询挂在两段 SELECT 上——不改动既有的 DISTINCT/JOIN 形状。 */
@@ -69,7 +70,7 @@ export class PgProjectListRepository implements ProjectListRepository {
   ): Promise<{ member: readonly ProjectListRow[]; managed: readonly ProjectListRow[] }> {
     return this.db.withTenant(query.orgId, async (s) => {
       const memberResult = await s.query<ProjectListSqlRow>(
-        `SELECT p.id, p.name, p.kind, p.status, o.status AS org_status, ${TAGS_SUBSELECT},
+        `SELECT p.id, p.name, p.kind, p.status, recent.updated_at, o.status AS org_status, ${TAGS_SUBSELECT},
            (SELECT COALESCE(jsonb_agg(jsonb_build_object(
              'userId', member.user_id, 'displayName', COALESCE(NULLIF(c.display_name, ''), member.user_id),
              'avatarArtifactId', c.avatar_artifact_id) ORDER BY c.display_name, member.user_id), '[]'::jsonb)
@@ -80,6 +81,7 @@ export class PgProjectListRepository implements ProjectListRepository {
             ) member LEFT JOIN credentials c ON c.user_id = member.user_id) AS members
            FROM projects p
            JOIN organizations o ON o.id = p.org_id
+           LEFT JOIN project_list_recency recent ON recent.project_id = p.id AND recent.org_id = p.org_id
           WHERE p.org_id = $2 AND (
             (p.kind = 'workshop' AND EXISTS (
               SELECT 1 FROM project_memberships pm
@@ -97,9 +99,10 @@ export class PgProjectListRepository implements ProjectListRepository {
       let managedRows: ProjectListSqlRow[] = [];
       if (query.isManager) {
         const managedResult = await s.query<ProjectListSqlRow>(
-          `SELECT p.id, p.name, p.kind, p.status, o.status AS org_status, ${TAGS_SUBSELECT}
+          `SELECT p.id, p.name, p.kind, p.status, recent.updated_at, o.status AS org_status, ${TAGS_SUBSELECT}
              FROM projects p
              JOIN organizations o ON o.id = p.org_id
+             LEFT JOIN project_list_recency recent ON recent.project_id = p.id AND recent.org_id = p.org_id
             WHERE p.org_id = $1
             ORDER BY p.id`,
           [query.orgId],

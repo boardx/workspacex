@@ -220,7 +220,7 @@ const ALLOWLIST = new Map([
   ],
   [
     "src/infrastructure/project/pg-project-list-repository.ts",
-    "F122/F185/#7309 listProjects: both queries are tenant-scoped and read only. Project participants may see member display names and avatar pointers; the management-only listing projects container metadata without member identities. tests/project/list-projects-repo-shape.test.ts checks the allowed tables, credential columns and management query boundary. Artifact and segment reads require their own authorization.",
+    "F122/F185/#7309/#7304 listProjects: membership and org role decide container visibility before any content check, so applying the content decision here would be circular. The read-only projection stays on container identity/status, organization status, tags, #7309 member display names and avatar pointers (participant query only, never the management query), and #7304 container recency (`project_list_recency.updated_at`). It discloses no artifact/segment content, count, summary, or child-resource activity (D-18). The exact fields and tables are pinned by tests/project/list-projects-repo-shape.test.ts.",
   ],
   [
     "src/infrastructure/project/pg-project-overview-repository.ts",
@@ -232,7 +232,7 @@ const ALLOWLIST = new Map([
   ],
   [
     "src/infrastructure/project/pg-project-tags-repository.ts",
-    "F185 updateProjectTags (2026-08-16 delta): same shape as the F124 archive entry directly above -- a WRITE path (`project_tags` DELETE+INSERT, the whole-set-replace semantics) plus ONE read (`SELECT id FROM projects ... FOR UPDATE`) used only to decide whether the write target exists, never to disclose that row's content. `application/project/update-project-tags.ts` already calls `canManageProjectLifecycle`/`findOrgMembership` (the SAME org-role gate `archiveProject` uses) BEFORE this repository runs -- not a second, undecided door. What this file returns is never Artifact/Segment CONTENT: `UpdateProjectTagsOutcome` carries only a `kind` tag plus the projectId the caller already supplied and the tags the SAME caller's write just produced -- the same 'actor's own write echoed back' shape as the F117/F124 entries. ⚠ The exemption is valid ONLY while this file names no tenant table other than `projects`/`project_tags` and returns no field beyond {kind, projectId, tags}, so it is not left as a claim: tests/project/tags-repo-guard.test.ts asserts the file's statements are limited to those two tables. If that test is ever deleted, this entry must go with it.",
+    "F185 updateProjectTags: the use case checks the organization role before calling the repository. In one tenant transaction the repository locks the project, compares and replaces its tags, and updates the write-only container recency record only when the tag set changes (#7304). The outcome only echoes the caller's write, never content; the exact table set and role-check ordering are pinned by tests/project/tags-repo-guard.test.ts.",
   ],
   [
     "src/infrastructure/templates/pg-project-topic-repository.ts",
