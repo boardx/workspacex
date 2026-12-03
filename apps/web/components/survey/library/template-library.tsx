@@ -36,6 +36,7 @@ export function SurveyTemplateLibrary({ kind }: { kind: Kind }) {
   const [error, setError] = React.useState<Error | string>("");
   const [loadError, setLoadError] = React.useState<Error | string>("");
   const [notice, setNotice] = React.useState<MessageKey | null>(null);
+  const searchInput = React.useRef<HTMLInputElement>(null);
   const generation = React.useRef(0);
   const createdDuringLoad = React.useRef<SurveyLibraryTemplate[]>([]);
   const invalidate = React.useCallback(() => {
@@ -171,6 +172,7 @@ export function SurveyTemplateLibrary({ kind }: { kind: Kind }) {
               aria-hidden
             />
             <Input
+              ref={searchInput}
               aria-label={t("survey.templates.search")}
               placeholder={t("survey.templates.searchPlaceholder")}
               className="w-full pl-9"
@@ -202,9 +204,9 @@ export function SurveyTemplateLibrary({ kind }: { kind: Kind }) {
           <Button
             variant="outline"
             disabled={loading || busy}
-            onClick={() => void refresh()}
+            onClick={() => { if (loadError) void refresh(); else setError(""); }}
           >
-            {t("survey.templates.retry")}
+            {t(loadError ? "survey.templates.retry" : "controls.dismissNotification")}
           </Button>
         </div>
       )}
@@ -284,13 +286,17 @@ export function SurveyTemplateLibrary({ kind }: { kind: Kind }) {
             aria-hidden
           />
           <p className="text-16 font-medium">
-            {items.length ? t("survey.templates.noMatches") : t("survey.templates.none", { label })}
+            {query.trim() ? t("survey.templates.noMatches") : t("survey.templates.none", { label })}
           </p>
           <p className="mt-2 text-13 text-muted-foreground">
-            {items.length
+            {query.trim()
               ? t("survey.templates.otherKeywords")
               : t("survey.templates.emptyHint")}
           </p>
+          {query.trim() && <Button variant="outline" className="mt-3" onClick={() => {
+            setQuery("");
+            searchInput.current?.focus();
+          }}>{t("survey.templates.clearSearch")}</Button>}
         </div>
       )}
         </section>
