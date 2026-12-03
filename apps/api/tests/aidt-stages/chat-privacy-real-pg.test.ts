@@ -227,8 +227,7 @@ it("withdrawal of photos alone hides the existing native audio receipt in the cu
     expect(withdrawn.content.draft.fields[transcriptKey]).toBeUndefined();
     await expect(stages.nativeInterviewTranscript(f.actor,id)).rejects.toMatchObject({reasonCode:"AIDT_STAGE_NOT_FOUND"});
     expect((await stages.getRevision(f.actor,2,original.revision)).stage?.content.draft.fields[transcriptKey]).toBeUndefined();
-    const regranted = (await save(withdrawn.revision,{...withdrawn.content.draft.fields,[recordKey]:JSON.stringify(record)})).stage;
-    expect(regranted.content.draft.fields[transcriptKey]).toBeUndefined();
-    await expect(stages.nativeInterviewTranscript(f.actor,id)).rejects.toMatchObject({reasonCode:"AIDT_STAGE_NOT_FOUND"});
+    await expect(save(withdrawn.revision,{...withdrawn.content.draft.fields,[recordKey]:JSON.stringify(record)}))
+      .rejects.toMatchObject({reasonCode:"AIDT_STAGE_READONLY"});
   } finally { await f.cleanup(); }
 });
