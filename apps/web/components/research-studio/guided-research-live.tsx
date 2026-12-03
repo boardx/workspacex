@@ -511,6 +511,7 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
     // An explicit discard must not resurrect that draft on the way back.
     const memory = readResearchMemory(sessionId, cacheScope);
     const drafts = { ...memory?.drafts }; delete drafts[node];
+    setMessage("");
     writeResearchMemory(sessionId, { drafts }, cacheScope);
     browsingRef.current = true; setBrowsing(true); preferredNode.current = next; revalidate(); setNode(next); setDraft(readResearchMemory(sessionId, cacheScope)?.drafts?.[next] ?? draftOf(state, next)); setError(null); } }
   const validDraft = Boolean(draft && C.GuidedResearchRuntimeDraft.safeParse(draft).success);
