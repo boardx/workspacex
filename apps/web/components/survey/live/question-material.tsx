@@ -46,7 +46,7 @@ export function QuestionMaterial({
   const [names, setNames] = React.useState<Record<string, string>>({});
   const [typed, setTyped] = React.useState("");
   const canvas = React.useRef<HTMLCanvasElement>(null);
-  const drawing = React.useRef(false);
+  const lastPoint = React.useRef<{ x: number; y: number } | null>(null);
   const drawn = React.useRef(false);
   const lock = React.useRef(false);
   async function send(file: File) {
@@ -79,6 +79,7 @@ export function QuestionMaterial({
     if (element)
       element.getContext("2d")?.clearRect(0, 0, element.width, element.height);
     drawn.current = false;
+    setError(null);
     setTyped("");
   }
   function saveSignature() {
@@ -120,8 +121,7 @@ export function QuestionMaterial({
               if (busy || value.length) return;
               const element = event.currentTarget;
               element.setPointerCapture(event.pointerId);
-              drawing.current = true;
-              drawn.current = true;
+              lastPoint.current = { x: event.clientX, y: event.clientY };
               const rect = element.getBoundingClientRect();
               const ctx = element.getContext("2d");
               ctx?.beginPath();
@@ -131,7 +131,9 @@ export function QuestionMaterial({
               );
             }}
             onPointerMove={(event) => {
-              if (!drawing.current) return;
+              const previous = lastPoint.current;
+              if (!previous || (previous.x === event.clientX && previous.y === event.clientY)) return;
+              lastPoint.current = { x: event.clientX, y: event.clientY };
               const element = event.currentTarget,
                 rect = element.getBoundingClientRect(),
                 ctx = element.getContext("2d");
@@ -143,13 +145,15 @@ export function QuestionMaterial({
                   ((event.clientY - rect.top) * element.height) / rect.height,
                 );
                 ctx.stroke();
+                drawn.current = true;
+                setError(null);
               }
             }}
             onPointerUp={() => {
-              drawing.current = false;
+              lastPoint.current = null;
             }}
             onPointerCancel={() => {
-              drawing.current = false;
+              lastPoint.current = null;
             }}
           />
           <label className="block text-12">
@@ -159,14 +163,14 @@ export function QuestionMaterial({
               maxLength={80}
               value={typed}
               disabled={busy || !!value.length}
-              onChange={(e) => setTyped(e.target.value)}
+              onChange={(e) => { setTyped(e.target.value); if (e.target.value.trim()) setError(null); }}
             />
           </label>
           <div className="flex flex-wrap gap-2">
             <Button
               type="button"
               variant="outline"
-              disabled={busy}
+              disabled={busy || !!value.length}
               onClick={clear}
             >
               {t("survey.design.clearSignature")}
