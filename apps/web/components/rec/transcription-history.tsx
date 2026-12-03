@@ -75,6 +75,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
   const [operationError, setOperationError] = React.useState<string | null>(null);
   const [listRevision, setListRevision] = React.useState(0);
   const [activeTag, setActiveTag] = React.useState<ActiveTag>();
+  const [tagsFailed, setTagsFailed] = React.useState(false);
   const [tags, setTags] = React.useState<readonly string[]>([]);
   const [sort, setSort] = React.useState<HistorySort>("recent");
   const [query, setQuery] = React.useState("");
@@ -139,12 +140,15 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
   }, [activeTag, listRevision, query, sessionToken]);
 
   const refreshTags = React.useCallback(async () => {
-    const result = await listPersonalTranscriptionTags(sessionToken);
-    setTags(result.tags);
-    setActiveTag((current) => current === undefined || result.tags.includes(current) ? current : undefined);
+    try {
+      const result = await listPersonalTranscriptionTags(sessionToken);
+      setTags(result.tags);
+      setActiveTag(current => current === undefined || result.tags.includes(current) ? current : undefined);
+      setTagsFailed(false);
+    } catch { setTagsFailed(true); }
   }, [sessionToken]);
 
-  React.useEffect(() => { void refreshTags().catch(() => setOperationError("TRANSCRIPTION_TAGS_FAILED")); }, [refreshTags]);
+  React.useEffect(() => { void refreshTags(); }, [refreshTags]);
 
   async function createTranscription(draft: NewTranscriptionDraft) {
     setOperationError(null);
@@ -163,21 +167,21 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
     }
     setNotice({ key: "rec.notice.created", name: draft.name });
     setActiveSession({ ...summary, content: "" });
-    await refreshTags().catch(() => setOperationError("TRANSCRIPTION_TAGS_FAILED"));
+    await refreshTags();
   }
 
   async function saveMetadata(item: TranscriptionHistoryItem, draft: NewTranscriptionDraft) {
     const updated = await updatePersonalTranscriptionMetadata(item.id, { name: draft.name, tags: [...draft.tags] }, sessionToken);
     setNotice({ key: "rec.notice.updated", name: updated.name });
     setListRevision((current) => current + 1);
-    void refreshTags().catch(() => setOperationError("TRANSCRIPTION_TAGS_FAILED"));
+    void refreshTags();
   }
 
   async function removeTranscription(item: TranscriptionHistoryItem) {
     await deletePersonalTranscription(item.id, sessionToken);
     setItems((current) => current.filter((entry) => entry.id !== item.id));
     setNotice({ key: "rec.notice.deleted", name: item.title });
-    void refreshTags().catch(() => setOperationError("TRANSCRIPTION_TAGS_FAILED"));
+    void refreshTags();
   }
 
   async function stopLegacyTranscription(item: TranscriptionHistoryItem) {
@@ -429,12 +433,16 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
         <StudioHistoryFilters business={t("rec.businessPlural")} prefix="rec-history" tags={tags} selectedTags={activeTag === undefined ? [] : [activeTag]} onTagsChange={(next) => setActiveTag(next[0])} tagMode="single" query={query} onQueryChange={setQuery} sort={sort} onSortChange={setSort} />
 
         {notice && <p data-testid="saved" className="rounded-md bg-success px-3 py-2 text-12 text-success-foreground">{t(notice.key, { name: notice.name })}</p>}
+        {tagsFailed && <div role="alert" data-testid="rec-history-tag-error" className="flex flex-wrap items-center gap-3 text-13">
+          {t("rec.history.tagsFailed")}
+          <Button variant="outline" onClick={() => void refreshTags()}>{t("rec.history.reload")}</Button>
+        </div>}
         {operationError && <p role="alert" data-testid="rec-history-api-error" className="rounded-md border border-destructive px-3 py-2 text-12 text-destructive">{t("rec.history.operationFailed")}</p>}
         <HistoryState
           uiState={loadError ? "dep-failed" : loading && uiState === "default" ? "loading" : uiState}
           items={sort === "recent" ? items : [...items].reverse()}
           filtered={activeTag !== undefined || !!query.trim()}
-          onRetry={() => { setListRevision((current) => current + 1); focusSearch(); }}
+          onRetry={() => { setListRevision((current) => current + 1); if (tagsFailed) void refreshTags(); focusSearch(); }}
           onClearFilters={() => { setQuery(""); setActiveTag(undefined); focusSearch(); }}
           onOpen={(item) => void openTranscription(item)}
           onEdit={setEditItem}
