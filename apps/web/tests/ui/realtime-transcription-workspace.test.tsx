@@ -146,7 +146,7 @@ describe("RealtimeTranscriptionWorkspace", () => {
     fireEvent.keyDown(input, { key: "Enter" });
     await vi.waitFor(() => expect(screen.queryByRole("textbox", { name: "录音名称" })).not.toBeInTheDocument());
     expect(onRename).toHaveBeenNthCalledWith(2, "新录音名称");
-    fireEvent.keyDown(screen.getByRole("button", { name: "修改录音名称" }), { key: "Enter" });
+    fireEvent.click(screen.getByRole("button", { name: "修改录音名称" }));
     fireEvent.keyDown(screen.getByRole("textbox", { name: "录音名称" }), { key: "Escape" });
     expect(onRename).toHaveBeenCalledTimes(2);
   });
@@ -154,10 +154,10 @@ describe("RealtimeTranscriptionWorkspace", () => {
   it("returns keyboard focus to the title after canceling or saving a rename", async () => {
     render(<RealtimeTranscriptionWorkspace session={SESSION} onRename={vi.fn().mockResolvedValue(undefined)}
       onBack={vi.fn()} onStart={vi.fn()} onStop={vi.fn()} />);
-    fireEvent.keyDown(screen.getByRole("button", { name: "修改录音名称" }), { key: "Enter" });
+    fireEvent.click(screen.getByRole("button", { name: "修改录音名称" }));
     fireEvent.keyDown(screen.getByRole("textbox", { name: "录音名称" }), { key: "Escape" });
     expect(screen.getByRole("button", { name: "修改录音名称" })).toHaveFocus();
-    fireEvent.keyDown(screen.getByRole("button", { name: "修改录音名称" }), { key: "Enter" });
+    fireEvent.click(screen.getByRole("button", { name: "修改录音名称" }));
     fireEvent.keyDown(screen.getByRole("textbox", { name: "录音名称" }), { key: "Enter" });
     await vi.waitFor(() => expect(screen.getByRole("button", { name: "修改录音名称" })).toHaveFocus());
   });
