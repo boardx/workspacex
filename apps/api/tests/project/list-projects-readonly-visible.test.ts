@@ -33,7 +33,7 @@ import { retentionUntil } from "../../src/domain/auth/org-lifecycle";
 import { PgDatabase } from "../../src/infrastructure/db/pg-database";
 import { appConfig } from "../../src/infrastructure/db/pg-config";
 import { toOrgId } from "../../src/domain/org-id";
-import { addOrgMember, asApp, asOwner, ensureDatabase, migrateOnce, resetOrgs } from "../support/db";
+import { addProjectMember, addOrgMember, asApp, asOwner, ensureDatabase, migrateOnce, resetOrgs } from "../support/db";
 
 const ORG = "f122-readonly-org";
 const LEAD = "u-f122-ro-lead";
@@ -60,6 +60,7 @@ async function createProjectRow(id: string, name: string, status: "active" | "ar
     ),
   );
   await asApp(ORG, (c) => c.query("INSERT INTO workshops (id, org_id) VALUES ($1,$2)", [id, ORG]));
+  await addProjectMember(ORG, id, LEAD, "member", null);
   if (status === "archived") {
     await asApp(ORG, (c) => c.query("UPDATE projects SET status = 'archived' WHERE id = $1", [id]));
   }
@@ -88,13 +89,13 @@ beforeEach(async () => {
 }, HOOK_TIMEOUT_MS);
 
 describe("F122：归档容器——显示且标注只读，不消失", () => {
-  it("已归档容器仍出现在 managed 段，readOnlyReason = 'archived'", async () => {
+  it("已归档容器仍出现在 成员列表，readOnlyReason = 'archived'", async () => {
     await createProjectRow("f122-ro-archived", "已归档的容器", "archived");
 
     const out = await listProjects({ repo, identity }, { orgId: toOrgId(ORG), actorId: LEAD });
 
     const row = out.find((p) => p.id === "f122-ro-archived");
-    expect(row, "归档容器不该从 managed 段消失").toBeDefined();
+    expect(row, "归档容器不该从 成员列表消失").toBeDefined();
     expect(row?.status).toBe("archived");
     expect(row?.readOnlyReason).toBe("archived");
   });
