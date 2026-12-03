@@ -281,7 +281,7 @@ describe("实时转录历史工作台", () => {
     renderHistory();
 
     expect(screen.getByTestId("rec-history-page")).toBeInTheDocument();
-    await waitFor(() => expect(api.list).toHaveBeenCalledWith({}, "session-token"));
+    await waitFor(() => expect(api.list).toHaveBeenCalledWith({}, "session-token", expect.any(AbortSignal)));
     expect(await screen.findAllByTestId(/^rec-history-card-/)).toHaveLength(1);
 
     fireEvent.click(screen.getByTestId("rec-create-open"));
@@ -489,16 +489,16 @@ describe("实时转录历史工作台", () => {
     await waitFor(() => expect(api.listTags).toHaveBeenCalledWith("session-token"));
 
     expect(await screen.findByText("更早的持久化转录")).toBeVisible();
-    expect(api.list).toHaveBeenNthCalledWith(1, {}, "session-token");
-    expect(api.list).toHaveBeenNthCalledWith(2, { cursor: "cursor-2" }, "session-token");
+    expect(api.list).toHaveBeenNthCalledWith(1, {}, "session-token", expect.any(AbortSignal));
+    expect(api.list).toHaveBeenNthCalledWith(2, { cursor: "cursor-2" }, "session-token", expect.any(AbortSignal));
 
     fireEvent.change(screen.getByTestId("rec-history-search"), { target: { value: "合规要求" } });
-    await waitFor(() => expect(api.list).toHaveBeenCalledWith({ query: "合规要求" }, "session-token"));
+    await waitFor(() => expect(api.list).toHaveBeenCalledWith({ query: "合规要求" }, "session-token", expect.any(AbortSignal)));
 
     fireEvent.click(screen.getByTestId("rec-history-tag-客户"));
     await waitFor(() => expect(api.list).toHaveBeenCalledWith(
       { query: "合规要求", tag: "客户" },
-      "session-token",
+      "session-token", expect.any(AbortSignal),
     ));
   });
 
@@ -548,7 +548,7 @@ describe("实时转录历史工作台", () => {
     renderHistory();
 
     fireEvent.click(await screen.findByTestId("rec-history-tag-客户"));
-    await waitFor(() => expect(api.list).toHaveBeenCalledWith({ tag: "客户" }, "session-token"));
+    await waitFor(() => expect(api.list).toHaveBeenCalledWith({ tag: "客户" }, "session-token", expect.any(AbortSignal)));
     fireEvent.pointerDown(screen.getByTestId("rec-history-more-europe-entry"), { button: 0, ctrlKey: false });
     fireEvent.click(await screen.findByTestId("rec-history-edit-europe-entry"));
     fireEvent.click(screen.getByLabelText("移除标签 客户"));

@@ -27,8 +27,9 @@ export function QuickDigitalInterview({
   const [quick, setQuick] = React.useState<QuickInterview | null>(null);
   const [question, setQuestion] = React.useState("");
   const [error, setError] = React.useState("");
-  const [busy, setBusy] = React.useState(false);
   const [loadAttempt, setLoadAttempt] = React.useState(0);
+  const [pendingAction, setPendingAction] = React.useState<"send" | "convert" | null>(null);
+  const busy = pendingAction !== null;
   const [startRequestId] = React.useState(() => crypto.randomUUID());
 
   React.useEffect(() => {
@@ -50,7 +51,7 @@ export function QuickDigitalInterview({
 
   async function send() {
     if (!quick || !question.trim() || busy) return;
-    setBusy(true);
+    setPendingAction("send");
     setError("");
     try {
       setQuick(await sendQuickDigitalInterviewMessage(
@@ -58,24 +59,24 @@ export function QuickDigitalInterview({
         question,
         quick.version,
       ));
-      setQuestion("");
+      setQuestion(current => current === question ? "" : current);
     } catch (cause) {
       setError(errorReason(cause));
     } finally {
-      setBusy(false);
+      setPendingAction(null);
     }
   }
 
   async function convert() {
     if (!quick || busy) return;
-    setBusy(true);
+    setPendingAction("convert");
     setError("");
     try {
       const draft = await convertQuickDigitalInterview(quick);
       push(`/itv/${draft.interviewId}/setup`);
     } catch (cause) {
       setError(errorReason(cause));
-      setBusy(false);
+      setPendingAction(null);
     }
   }
 
@@ -112,11 +113,12 @@ export function QuickDigitalInterview({
           </div>
           <button
             data-testid="itv-convert-batch"
+            aria-busy={pendingAction === "convert"}
             disabled={busy}
             onClick={convert}
             className="whitespace-nowrap rounded-lg bg-primary px-5 py-3 text-sm font-medium text-primary-foreground shadow-sm disabled:bg-disabled disabled:text-disabled-foreground"
           >
-            {t("itv.quick.convert")}
+            {pendingAction === "convert" ? t("itv.quick.converting") : t("itv.quick.convert")}
           </button>
         </div>
       </header>
@@ -180,7 +182,7 @@ export function QuickDigitalInterview({
             className="inline-flex h-12 items-center gap-2 self-end rounded-lg bg-primary px-5 text-sm text-primary-foreground shadow-sm disabled:bg-disabled disabled:text-disabled-foreground"
           >
             <Send className="size-4" aria-hidden />
-            {busy ? t("itv.sending") : t("itv.send")}
+            {pendingAction === "send" ? t("itv.sending") : t("itv.send")}
           </button>
         </div>
       </div>
