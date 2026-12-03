@@ -23,7 +23,7 @@ export function QuickDigitalInterview({
   expertId?: string;
 }) {
  const { t } = useI18n();
-  const { push } = useRouter();
+  const { push, replace } = useRouter();
   const [quick, setQuick] = React.useState<QuickInterview | null>(null);
   const [question, setQuestion] = React.useState("");
   const [error, setError] = React.useState("");
@@ -31,6 +31,10 @@ export function QuickDigitalInterview({
   const [startRequestId] = React.useState(() => crypto.randomUUID());
 
   React.useEffect(() => {
+    if (interviewId === "new" && !expertId) {
+      replace("/itv?tab=experts");
+      return;
+    }
     let active = true;
     const request = interviewId === "new" && expertId
       ? startQuickDigitalInterview(expertId, startRequestId)
@@ -39,13 +43,13 @@ export function QuickDigitalInterview({
     request.then(
       (loaded) => {
         if (!active) return;
-        if (interviewId === "new") push(`/itv/quick/${loaded.interviewId}`);
+        if (interviewId === "new") replace(`/itv/quick/${loaded.interviewId}`);
         setQuick(loaded);
       },
       (cause) => active && setError(errorReason(cause)),
     );
     return () => { active = false; };
-  }, [expertId, interviewId, push, startRequestId]);
+  }, [expertId, interviewId, replace, startRequestId]);
 
   async function send() {
     if (!quick || !question.trim() || busy) return;
