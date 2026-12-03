@@ -91,9 +91,12 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
   const [createOpen, setCreateOpen] = React.useState(initialCreateOpen);
   const createOpener = React.useRef<HTMLButtonElement | null>(null);
   const openCreate: React.MouseEventHandler<HTMLButtonElement> = (event) => {
+    openRequest.current?.abort();
     createOpener.current = event.currentTarget;
     setCreateOpen(true);
   };
+  const openRequest = React.useRef<AbortController | null>(null);
+  React.useEffect(() => () => openRequest.current?.abort(), [sessionToken]);
   const [editItem, setEditItem] = React.useState<TranscriptionHistoryItem | null>(null);
   const [deleteItem, setDeleteItem] = React.useState<TranscriptionHistoryItem | null>(null);
   const [notice, setNotice] = React.useState<{ key: MessageKey; name: string } | null>(null);
@@ -202,12 +205,16 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
 
   async function openTranscription(item: TranscriptionHistoryItem) {
     setOperationError(null);
+    openRequest.current?.abort();
+    const request = new AbortController();
+    openRequest.current = request;
     try {
-      const detail = await readPersonalTranscription(item.id, sessionToken);
+      const detail = await readPersonalTranscription(item.id, sessionToken, request.signal);
+      if (request.signal.aborted) return;
       replaceTranscriptionLocation(detail.sessionId);
       setActiveSession(detail);
     } catch (error) {
-      setOperationError(error instanceof Error ? error.message : "TRANSCRIPTION_READ_FAILED");
+      if (!request.signal.aborted) setOperationError(error instanceof Error ? error.message : "TRANSCRIPTION_READ_FAILED");
     }
   }
 

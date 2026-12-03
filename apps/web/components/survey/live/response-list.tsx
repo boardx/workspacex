@@ -12,6 +12,8 @@ import { surveyRequest } from "@/lib/survey/runtime-client";
 import { surveyResponseMarkdown } from "@/lib/survey/response-markdown";
 import { Input } from "@/components/ui/input";
 
+const PAGE_SIZE = 10;
+
 export function filterSurveyResponses(
   responses: survey.SurveyResponse[],
   questionById: ReadonlyMap<string, survey.SurveyWorkflowQuestion>,
@@ -75,13 +77,21 @@ export function LiveResponseList({
     () => filterSurveyResponses(responses, questionById, searchTerm, quality),
     [responses, questionById, searchTerm, quality],
   );
-  const pages = Math.max(1, Math.ceil(filtered.length / 10));
+  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const actualPage = Math.min(page, pages - 1);
-  const visibleRows = filtered.slice(actualPage * 10, actualPage * 10 + 10);
+  const visibleRows = filtered.slice(actualPage * PAGE_SIZE, (actualPage + 1) * PAGE_SIZE);
   const exportRows = selectedIds.length ? responses.filter((response) => selectedIds.includes(response.id)) : filtered;
   const item = filtered.find((r) => r.id === selected);
   const selectedIndex = filtered.findIndex((r) => r.id === selected);
-  const selectResponse = (id: string) => { setExclusionReason(""); setSelected(id); };
+  const selectedRowAction = React.useRef<HTMLButtonElement>(null);
+  const selectResponse = (id: string) => {
+    const index = filtered.findIndex(response => response.id === id);
+    if (index < 0) return;
+    setPage(Math.floor(index / PAGE_SIZE));
+    setExclusionReason("");
+    setSelected(id);
+  };
+  const selectedOnPage = visibleRows.filter(response => selectedIds.includes(response.id)).length;
   const [exporting, setExporting] = React.useState(false);
   const exportMarkdown = async () => {
     setExporting(true); setDownloadError(null);
@@ -125,7 +135,8 @@ export function LiveResponseList({
         <table className="w-full text-left text-12">
           <thead>
             <tr className="border-b border-border">
-              <th className="p-3"><input type="checkbox" aria-label={t("survey.results.selectPage")} checked={visibleRows.length > 0 && visibleRows.every((response) => selectedIds.includes(response.id))}
+              <th className="p-3"><input type="checkbox" aria-label={t("survey.results.selectPage")} checked={visibleRows.length > 0 && selectedOnPage === visibleRows.length}
+                ref={node => { if (node) node.indeterminate = selectedOnPage > 0 && selectedOnPage < visibleRows.length; }}
                 onChange={(event) => setSelectedIds((current) => event.target.checked
                   ? [...new Set([...current, ...visibleRows.map((response) => response.id)])]
                   : current.filter((id) => !visibleRows.some((response) => response.id === id)))} /></th>
@@ -148,6 +159,7 @@ export function LiveResponseList({
                   <Button
                     size="xs"
                     variant="outline"
+                    ref={selected === r.id ? selectedRowAction : undefined}
                     onClick={() => selectResponse(r.id)}
                   >{t("survey.results.viewResponse")}</Button>
                 </td>
@@ -211,6 +223,7 @@ export function LiveResponseList({
               ))}
               <Button variant="ghost" onClick={() => {
                 setExclusionReason("");
+                selectedRowAction.current?.focus();
                 setSelected(null);
               }}>{t("survey.results.collapseDetails")}</Button>
             </div>
