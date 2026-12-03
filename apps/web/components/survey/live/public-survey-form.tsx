@@ -35,7 +35,7 @@ export function PublicSurveyForm({ token }: { token: string }) {
   const [errors, setErrors] = React.useState<Record<string, string[]>>({});
   const [error, setError] = React.useState<Error | SurveyDisplayMessage | null>(null);
   const [busy, setBusy] = React.useState(false);
-  const [uploading, setUploading] = React.useState(0);
+  const [pendingMaterialOperations, setPendingMaterialOperations] = React.useState(0);
   const [done, setDone] = React.useState(false);
   const [page, setPage] = React.useState(0);
   const [submissionId] = React.useState(() => crypto.randomUUID());
@@ -43,6 +43,7 @@ export function PublicSurveyForm({ token }: { token: string }) {
   const uploadToken = React.useRef<string>();
   const started = React.useRef(Date.now());
   const locked = React.useRef(false);
+  const [loadAttempt, setLoadAttempt] = React.useState(0);
   React.useEffect(() => {
     let active = true;
     void surveyRequest<Published>(
@@ -58,7 +59,7 @@ export function PublicSurveyForm({ token }: { token: string }) {
     return () => {
       active = false;
     };
-  }, [token]);
+  }, [token, loadAttempt]);
   const visible = visibleSurveyQuestions(data?.questions ?? [], answers);
   const pages: survey.SurveyWorkflowQuestion[][] = [[]];
   for (const question of visible) {
@@ -66,6 +67,8 @@ export function PublicSurveyForm({ token }: { token: string }) {
       if (pages[pages.length - 1]!.length) pages.push([]);
     } else pages[pages.length - 1]!.push(question);
   }
+  if (pages.length > 1 && !pages.at(-1)?.length) pages.pop();
+  const hasValidationErrors = visible.some(question => errors[question.id]?.length);
   const currentPage = Math.min(page, pages.length - 1);
   const pageIndicator = React.useRef<HTMLParagraphElement>(null);
   const focusAfterNavigation = React.useRef(false);
@@ -98,7 +101,7 @@ export function PublicSurveyForm({ token }: { token: string }) {
     return uploadSession.current;
   }
   const upload: SurveyUpload = async (file, questionId) => {
-    setUploading((n) => n + 1);
+    setPendingMaterialOperations((n) => n + 1);
     try {
       const session = await getUploadToken();
       const body = new FormData();
@@ -116,15 +119,20 @@ export function PublicSurveyForm({ token }: { token: string }) {
       };
       return { id: result.attachmentId, name: result.name };
     } finally {
-      setUploading((n) => n - 1);
+      setPendingMaterialOperations((n) => n - 1);
     }
   };
   const removeUpload: SurveyRemoveUpload = async (id, questionId) => {
-    const session = await getUploadToken();
-    await surveyRequest(
-      `/public/surveys/${encodeURIComponent(token)}/upload-sessions/${encodeURIComponent(session)}/questions/${encodeURIComponent(questionId)}/attachments/${encodeURIComponent(id)}`,
-      { method: "DELETE", sessionToken: null },
-    );
+    setPendingMaterialOperations(n => n + 1);
+    try {
+      const session = await getUploadToken();
+      await surveyRequest(
+        `/public/surveys/${encodeURIComponent(token)}/upload-sessions/${encodeURIComponent(session)}/questions/${encodeURIComponent(questionId)}/attachments/${encodeURIComponent(id)}`,
+        { method: "DELETE", sessionToken: null },
+      );
+    } finally {
+      setPendingMaterialOperations(n => n - 1);
+    }
   };
   function validate(questions: survey.SurveyWorkflowQuestion[]) {
     const next: Record<string, string[]> = Object.fromEntries(
@@ -136,7 +144,7 @@ export function PublicSurveyForm({ token }: { token: string }) {
     setErrors(next);
     const first = Object.keys(next)[0];
     if (first) {
-      setError({ key: "survey.public.checkAnswers" });
+      setError(null);
       const targetPage = pages.findIndex((items) =>
         items.some((q) => q.id === first),
       );
@@ -159,7 +167,7 @@ export function PublicSurveyForm({ token }: { token: string }) {
   }
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (locked.current || uploading || !data) return;
+    if (locked.current || pendingMaterialOperations || !data) return;
     if (currentPage < pages.length - 1) {
       if (validate(pages[currentPage]!)) navigatePage(currentPage + 1);
       return;
@@ -204,10 +212,16 @@ export function PublicSurveyForm({ token }: { token: string }) {
       <div className="mx-auto max-w-2xl rounded-xl border border-border bg-card p-6 sm:p-10">
         <div className="mb-4 flex justify-end"><LanguageSwitcher /></div>
         <h1 className="text-24 font-semibold">{data?.title ?? t("survey.public.title")}</h1>
-        {error && (
+        {(error || hasValidationErrors) && (
           <p role="alert" className="mt-4 text-12 text-destructive">
-            {error instanceof Error ? displaySurveyRuntimeError(error, t, locale) : displaySurveyMessage(error, t, locale)}
+            {error instanceof Error ? displaySurveyRuntimeError(error, t, locale) : error ? displaySurveyMessage(error, t, locale) : t("survey.public.checkAnswers")}
           </p>
+        )}
+        {!data && error && (
+          <Button type="button" variant="outline" onClick={() => {
+            setError(null);
+            setLoadAttempt(attempt => attempt + 1);
+          }}>{t("survey.public.retry")}</Button>
         )}
         {done ? (
           <section role="status" className="py-12 text-center text-16">
@@ -238,7 +252,10 @@ export function PublicSurveyForm({ token }: { token: string }) {
                       ...current,
                       [question.id]: value,
                     }));
-                    setErrors((current) => ({ ...current, [question.id]: [] }));
+                    if (errors[question.id]?.length) {
+                      const messages = validateSurveyAnswer(question, value);
+                      setErrors(current => ({ ...current, [question.id]: messages }));
+                    }
                   }}
                 />
               ))}
@@ -253,11 +270,11 @@ export function PublicSurveyForm({ token }: { token: string }) {
                   </Button>
                 )}
                 {currentPage < pages.length - 1 ? (
-                  <Button type="submit" disabled={!!uploading}>
+                  <Button type="submit" disabled={!!pendingMaterialOperations}>
                     {t("survey.public.next")}
                   </Button>
                 ) : (
-                  <Button type="submit" disabled={busy || !!uploading}>
+                  <Button type="submit" disabled={busy || !!pendingMaterialOperations}>
                     {busy ? t("survey.public.submitting") : t("survey.public.submit")}
                   </Button>
                 )}
