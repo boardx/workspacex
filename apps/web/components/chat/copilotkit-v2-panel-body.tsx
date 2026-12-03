@@ -1480,6 +1480,10 @@ function useCopilotKitV2PanelController({
           () => override !== undefined || inputDraftRef.current.trim() === text);
         const attempt = pending instanceof Promise ? await pending : pending;
         if (!attempt) return false;
+        if (attempt === "handled") {
+          if (override === undefined) setInputDraft("");
+          return true;
+        }
         if (attempt.context && !chatThreadIdRef.current) throw new Error(HOST_RUN_CONTEXT_UNAVAILABLE);
         hostAttempt = attempt;
       } catch (cause) {

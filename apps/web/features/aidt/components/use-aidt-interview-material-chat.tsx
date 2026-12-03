@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { AidtInterviewRecorder, type AidtRecordedInterview, type AidtInterviewRecorderActions } from "./aidt-interview-recorder";
 import { AidtResearchMaterialPreview } from "./aidt-research-material";
 import {
-  aidtInterviewMaterialKey, setAidtInterviewPhoto, writeAidtInterview, writeAidtInterviewAudio,
+  aidtInterviewMaterialKey, readAidtInterviewAudio, setAidtInterviewPhoto, writeAidtInterview, writeAidtInterviewAudio,
   writeAidtInterviewMaterial, writeAidtInterviewTranscript,
 } from "../lib/aidt-interviews";
 import {
@@ -179,8 +179,13 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
         : state.materials.filter(item => item.reference.name === name);
       const source = matches.length === 1 && matches[0];
       if (!source || source.reference.mime.startsWith("image/")) throw new Error("请使用本次" + activity + "的文字或音频原件编号，如「使用原件 1」。");
-      if (state.source?.key !== source.key) await execute(() => save((old, current) => current.materials.some(item => item.key === source.key)
-        ? writeAidtInterviewTranscript(old, id, blankExcerpt(source.key), projectId) : old));
+      if (state.source?.key !== source.key) await execute(() => save((old, current) => {
+        if (!current.materials.some(item => item.key === source.key)) return old;
+        const excerpt = blankExcerpt(source.key);
+        const audio = current.interview.consent?.asr && readAidtInterviewAudio(old.fields, source.key);
+        if (audio && audio.transcriptionStatus !== "incomplete") excerpt.text = audio.draftTranscript;
+        return writeAidtInterviewTranscript(old, id, excerpt, projectId);
+      }));
       return true;
     }
     if (!state.transcript || !state.source) return false;

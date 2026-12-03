@@ -124,7 +124,7 @@ export function guideConfig(stageId: AidtGuideStage, stage: SharedStageValue | n
       if (!interview.guideConfirmed && interview.kind === "observation") return "请核对本轮关注点，回复“确认观察计划”。";
       if (!interview.guideConfirmed) return "请把本轮想问的问题发在这里，核对后回复“确认提纲”。";
       if (!interview.consent?.notes && interview.kind === "observation") return "请记录现场文字笔记的实际共享授权，随后提供观察原件、标明位置并核对摘录。";
-      if (!interview.consent?.notes) return "请先询问受访者是否同意做笔记，并在这里记录对方的选择。获得许可后，上传访谈原件，选取一句原话，注明页码或时间点，再核对摘录。";
+      if (!interview.consent?.notes) return "请先询问受访者是否同意做笔记，并在这里记录对方的选择。获得许可后，上传访谈材料。录音转写完成后即可整理发现卡。";
     }
     if (group && stageId === 6 && ["feedback", "evidenceGap", "improvement"].includes(field.id) && !testMaterialsMatch) {
       return ["testTask", "testQuestions", "testObservation"].every(id => confirmed[id])

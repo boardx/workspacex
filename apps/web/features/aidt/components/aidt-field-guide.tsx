@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ChatHostTextActionContext } from "@/components/chat/chat-host-panel";
 import { useCopilotKitV2RunRestore } from "@/lib/copilotkit-v2-run-restore";
 import { readAidtStage } from "../lib/live-aidt-stages";
-import { consentForMime, interviewMaterialState, isAidtProtectiveMaterialCommand, isAidtRawMaterialCommand, parseMaterialConsent, updateMaterialConsent } from "../lib/aidt-interview-material-dialogue";
+import { interviewDirectCommand, consentForMime, interviewMaterialState, isAidtProtectiveMaterialCommand, isAidtRawMaterialCommand, parseMaterialConsent, updateMaterialConsent } from "../lib/aidt-interview-material-dialogue";
 import { AidtMaterialPreflight, AidtMaterialTurnContext, AidtNativeTurnContext, AidtStepAgentContext } from "./aidt-native-turn-context";
 import { AIDT_GUIDE_FIELDS, aidtObservationGuideField, aidtGuideDisplayValue, type AidtGuideCommand, type AidtGuideState } from "@repo/contracts/aidt-workshop/guide";
 import { useOptionalCopilotKitV2AgentSelection } from "@/lib/copilotkit-v2-agent-selection";
@@ -126,10 +126,13 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
 
   const materialAction = React.useRef(materials.handleMessage);
   materialAction.current = materials.handleMessage;
+  const [discoveryPrompt, setDiscoveryPrompt] = React.useState("");
+  const directCommand = React.useRef<(text: string) => Promise<boolean>>();
   React.useLayoutEffect(() => {
     if (!preflight) return;
     preflight.current = async ({ text, attachmentMimes }) => {
       if (!interviewMaterials || readOnly || !entityId) throw new Error("当前无法更新访谈授权，请核对卡片。");
+      if (!attachmentMimes.length && await directCommand.current?.(text)) return "handled";
       if (isAidtProtectiveMaterialCommand(text) && !await materialAction.current(text)) throw new Error("当前材料操作尚未完成。");
       const { stage } = await readAidtStage(projectId, 2, sessionToken);
       const material = stage && interviewMaterialState(stage.content.draft, entityId, projectId);
@@ -176,7 +179,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
   const disabled = readOnly || busy || reading || !!host?.running || materials.busy;
   const canGenerate = eligible && !needsTestMaterials && !needsVerification && !artifactConfirmed && !!onGenerate;
 
-  async function act(action: "requestEnd" | "resumeRound" | "confirmRound" | "generate" | "endDirect" | "infer" | "verification" | "materials") {
+  async function act(action: "requestEnd" | "resumeRound" | "confirmRound" | "generate" | "endDirect" | "infer" | "verification" | "materials", propagate = false) {
     if (!state || disabled || operation.current) return;
     const controller = new AbortController();
     operation.current = controller;
@@ -222,10 +225,65 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
         if (cause instanceof ApiError && [401, 403, 404].includes(cause.status)) setState(undefined);
         if (cause instanceof ApiError && cause.status === 409) { pendingCommand.current = undefined; reload(); }
       }
+      if (propagate) throw cause;
     } finally {
       if (!controller.signal.aborted) { operation.current = null; setBusy(false); }
     }
   }
+  async function saveDirectField(command: AidtGuideCommand) {
+    const controller = new AbortController();
+    operation.current = controller;
+    activeRead.current?.abort();
+    setBusy(true);
+    try {
+      const next = await requestAidtGuide(scope, controller.signal, command);
+      if (!controller.signal.aborted) setState(next);
+    } catch (cause) {
+      if (!controller.signal.aborted && cause instanceof ApiError && cause.status === 409) reload();
+      throw cause;
+    } finally {
+      if (!controller.signal.aborted) { operation.current = null; setBusy(false); }
+    }
+  }
+  directCommand.current = async text => {
+    const command = interviewDirectCommand(text);
+    if (!command || waitingForStepAgent) return false;
+    if (command === "selectSource") return materialAction.current(text);
+    if (!state || disabled || operation.current) throw new Error("请等当前步骤读取或保存完成后再继续。");
+    if (command === "prepareFinding" || command === "fillField") {
+      if (command === "fillField" && (round || !state.currentField || state.proposal || state.waitingFor))
+        throw new Error(state.waitingFor || "请先核对当前草稿，再填写下一项。");
+      if (round && round.phase !== "choosing" && !canGenerate) await act("resumeRound", true);
+      else if (canGenerate && !round) await act("endDirect", true);
+      else if (!round && !state.proposal && state.currentField && interviewMaterials && entityId) {
+        const material = interviewMaterialState(interviewMaterials.draft, entityId, projectId);
+        const field = state.currentField;
+        const excerpt = material?.recognized?.text || (material?.transcript?.checked ? material.transcript.text : "");
+        const quote = excerpt.split(/\r?\n/u).map(line => line.replace(/^\s*\[[^\]]+\]\s*/u, "").trim())
+          .find(line => line.length >= 4 && line.length <= field.maxLength);
+        const value = command === "fillField" ? text.trim().replace(/^填写[：:]\s*/u, "") : state.suggestedValue || (field.id === "participant" ? material?.interview.displayName :
+          field.id === "goal" ? material?.interview.topic : field.id === "quote" ? quote : undefined);
+        if (value && value.length > field.maxLength) throw new Error("请将" + label(field.id) + "控制在 " + field.maxLength + " 字以内。");
+        if (value && !state.waitingFor) {
+          await saveDirectField({action: "propose", fieldId: field.id, expectedRevision: state.revision, value, operationId: crypto.randomUUID()});
+        }
+      }
+      setDiscoveryPrompt("请核对下方内容。有待核对的建议时回复「确认」。需要补充时，回复「填写：」加上你的内容。");
+      return true;
+    }
+    if (command === "confirm" && state.proposal && state.proposal.fieldId !== "interviewQuestions") {
+      await saveDirectField({action: "confirm", fieldId: state.proposal.fieldId, expectedRevision: state.revision, operationId: crypto.randomUUID()});
+      onArtifactChanged();
+      return true;
+    }
+    if (command === "confirm" && canGenerate && !round) { await act("endDirect", true); return true; }
+    if (command === "confirm" && (!canGenerate || !round || round.phase === "choosing")) return false;
+    if (artifactConfirmed) return true;
+    if (disabled || !state || !canGenerate || !round || round.phase === "choosing")
+      throw new Error("请先核对发现卡草稿。步骤进度中会显示还需补充的内容。");
+    await act(round.phase === "review" ? "confirmRound" : "generate", true);
+    return true;
+  };
   return <section data-testid="aidt-field-guide" aria-label="步骤进度" className="space-y-3 px-3 py-3 text-14">
     <header>
       <h2 className="text-16 font-semibold">{entityTitle || step?.title || "总结归档"}</h2>
@@ -234,10 +292,19 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
     </header>
     {state && <>
       {!!state.exchanges?.length && !reading && <GuideArchive exchanges={state.exchanges} />}
+      {discoveryPrompt && !artifactConfirmed && <p role="status">{discoveryPrompt}</p>}
+      {stageId === 2 && state.proposal && state.proposal.fieldId !== "interviewQuestions" && <p>
+        待核对的{label(state.proposal.fieldId)}：{state.proposal.value}。回复「确认」采用，也可以直接说明修改。
+      </p>}
       {!round && !artifactConfirmed && <p>{state.waitingFor || state.currentField?.prompt}</p>}
       {state.confirmed.interviewQuestions && stageId === 2 && <details data-testid="aidt-approved-outline"><summary>已确认的{materials.observation ? "观察计划" : "访谈提纲"}</summary>
         <AidtInterviewQuestionList adopted={state.confirmed.interviewQuestions} observation={materials.observation} /></details>}
       {materials.transcript}{materials.composerTools}
+      {stageId === 2 && !readOnly && interviewMaterials && !artifactConfirmed && !canGenerate && !state.proposal &&
+        <Button size="sm" disabled={disabled || waitingForStepAgent} onClick={() => {
+          void directCommand.current?.("整理发现卡").catch(cause => setError(guideError(cause, "暂时无法整理发现卡。")));
+        }}>{discoveryPrompt ? "整理下一项" : "用本次访谈整理发现卡"}</Button>}
+      {stageId === 2 && canGenerate && !round && <Button size="sm" disabled={disabled} onClick={() => void act("endDirect")}>核对发现卡</Button>}
       {needsTestMaterials && !readOnly && <Button size="sm" disabled={disabled} onClick={() => void act("materials")}>确认测试材料</Button>}
       {needsVerification && !readOnly && <Button size="sm" disabled={disabled} onClick={() => void act("verification")}>确认验证问题</Button>}
       {verificationConfirmed && workshopHref && <Link className="text-primary underline" href={workshopHref}>继续制作原型</Link>}
@@ -258,6 +325,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
         {round?.phase === "choosing" && !waitingForStepAgent &&
           <Button size="sm" disabled={disabled || !host?.available || host.occupied} onClick={() => void act("infer")}>让 AI 推理补充</Button>}
         {round?.phase === "choosing" && <Button size="sm" disabled={disabled} onClick={() => void act("endDirect")}>直接结束</Button>}
+        {stageId === 2 && canGenerate && round && round.phase !== "choosing" && <p>核对上方内容后，回复「确认发现卡」即可保存。</p>}
         {round?.phase === "review" && <Button size="sm" variant="primary" data-testid="aidt-guide-confirm" disabled={disabled} onClick={() => void act("confirmRound")}>
           {canGenerate ? "确认并生成" + output : "确认结束本轮"}</Button>}
         {round?.phase === "closed" && canGenerate && <Button size="sm" disabled={disabled} onClick={() => void act("generate")}>生成{output}</Button>}

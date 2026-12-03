@@ -6,7 +6,7 @@ export type HostRunScope = Readonly<Required<{ [K in keyof HostRunSenderScope]: 
 export type HostRunObservation = Readonly<{ runId: string; threadId: string; clientMessageId: string | null }>;
 export type FrozenHostRunContext = Readonly<{ forwardedProps: Readonly<Record<string, unknown>>; matches: (sender: HostRunSenderScope) => boolean; threadId: string; started: (clientMessageId:string, text?:string) => void; accepted: (observation: HostRunObservation) => void }>;
 export type HostSendInput = { text: string; attachmentMimes: readonly string[]; whileRunning?: boolean };
-type Port = { prepare?: (sender: HostRunSenderScope, input: HostSendInput) => Promise<void> | undefined; generation: number; capture: (sender: HostRunSenderScope) => FrozenHostRunContext; observe: (sender: HostRunSenderScope, observation: HostRunObservation, generation: number) => void };
+type Port = { prepare?: (sender: HostRunSenderScope, input: HostSendInput) => Promise<void | "handled"> | undefined; generation: number; capture: (sender: HostRunSenderScope) => FrozenHostRunContext; observe: (sender: HostRunSenderScope, observation: HostRunObservation, generation: number) => void };
 export const HOST_RUN_CONTEXT_UNAVAILABLE = "本次材料或访问范围尚未就绪，请重新核对后发送；草稿已保留。";
 export const HOST_RUN_BUSY = "当前讨论还在运行，请完成后再发送；草稿已保留。";
 const Context = React.createContext<Port | null>(null);
@@ -20,7 +20,7 @@ function freezeProps(value: Readonly<Record<string, unknown>>) {
 }
 
 /** Optional transport data only. The host's selector never grants server permissions. */
-export function HostRunContextProvider({ scope, forwardedProps, prepareText, onRunAccepted, onAttemptStarted, children }: { scope: HostRunScope; prepareText?: (input: HostSendInput) => Promise<void> | undefined; forwardedProps: Readonly<Record<string, unknown>> | null; onRunAccepted?: (observation: HostRunObservation) => void; onAttemptStarted?:(clientMessageId:string, text?:string)=>void; children: React.ReactNode }) {
+export function HostRunContextProvider({ scope, forwardedProps, prepareText, onRunAccepted, onAttemptStarted, children }: { scope: HostRunScope; prepareText?: (input: HostSendInput) => Promise<void | "handled"> | undefined; forwardedProps: Readonly<Record<string, unknown>> | null; onRunAccepted?: (observation: HostRunObservation) => void; onAttemptStarted?:(clientMessageId:string, text?:string)=>void; children: React.ReactNode }) {
   const key = JSON.stringify([...scopeKeys.map(field => scope[field]), scope.task]);
   const lifetime = React.useRef({ key, generation: 0, active: true, scope, forwardedProps, onRunAccepted, onAttemptStarted, clientMessageId:null as string|null, observed:new Set<string>() });
   if (lifetime.current.key !== key) { lifetime.current.generation++; lifetime.current.clientMessageId=null; lifetime.current.observed.clear(); }
@@ -35,7 +35,7 @@ export function HostRunContextProvider({ scope, forwardedProps, prepareText, onR
     if (!prepareText) return;
     const current = () => lifetime.current.active && lifetime.current.generation === generation && sameSender(sender, lifetime.current.scope);
     if (!current()) throw new Error(HOST_RUN_CONTEXT_UNAVAILABLE);
-    return prepareText(input)?.then(() => { if (!current()) throw new Error(HOST_RUN_CONTEXT_UNAVAILABLE); });
+    return prepareText(input)?.then(result => { if (!current()) throw new Error(HOST_RUN_CONTEXT_UNAVAILABLE); return result; });
   }, capture(sender) {
     const owner = lifetime.current;
     if (!owner.active || owner.key !== key || owner.generation !== generation || !forwardedProps || !owner.forwardedProps || !scopeKeys.every(field => !!owner.scope[field]) || !sameSender(sender, owner.scope)) throw new Error("HOST_RUN_CONTEXT_UNAVAILABLE");
@@ -76,7 +76,7 @@ export function useHostRunContext(sender: HostRunSenderScope) {
     // A host write can change which revision the next run is permitted to read.
     // Capture after it finishes, and keep any draft edited during the wait.
     preparing.current = true;
-    return work.then(() => lifetime.current.active && draftIsCurrent() ? capture() : null).finally(() => { preparing.current = false; });
+    return work.then(result => lifetime.current.active && draftIsCurrent() ? result === "handled" ? "handled" as const : capture() : null).finally(() => { preparing.current = false; });
   }, [prepareText, stableSender, capture]);
   const prepareWhileRunning = React.useCallback(async (text: string, forceQueue: boolean, cancel: () => void) => {
     if (preparing.current) return;
