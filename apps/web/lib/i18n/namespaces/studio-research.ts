@@ -46,7 +46,8 @@ export const studioResearchZhCN = {
   "reportFiles.generate": "生成 {format}",
   "reportFiles.permission": "{format}：需要确认工具权限。",
   "reportFiles.continue": "打开对话继续",
-  "reportFiles.bindingUnavailable": "当前报告文件生成暂不可用，请刷新报告后重试。",
+  "reportFiles.bindingUnavailable": "当前报告文件生成暂不可用，请重新同步。如报告版本已更新，请刷新报告。",
+  "reportFiles.retryBinding": "重新同步报告文件",
   "reportFiles.syncing": "正在同步报告文件版本…",
 } as const;
 export const studioResearchEn: Record<keyof typeof studioResearchZhCN, string> = {
@@ -94,6 +95,7 @@ export const studioResearchEn: Record<keyof typeof studioResearchZhCN, string> =
   "reportFiles.generate": "Generate {format}",
   "reportFiles.permission": "{format}: tool permission confirmation is required.",
   "reportFiles.continue": "Open chat to continue",
-  "reportFiles.bindingUnavailable": "File generation is currently unavailable for this report. Refresh the report and try again.",
+  "reportFiles.bindingUnavailable": "File generation is currently unavailable. Retry the sync, or refresh the report if its version has changed.",
+  "reportFiles.retryBinding": "Retry report file sync",
   "reportFiles.syncing": "Synchronizing the report file version…",
 };

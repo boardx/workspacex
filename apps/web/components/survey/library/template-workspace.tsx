@@ -64,7 +64,7 @@ export function SurveyTemplateWorkspace({
   React.useEffect(() => { currentTranslator.current = t; }, [t]);
   const [saved, setSaved] = React.useState<SurveyLibraryTemplate | null>(null);
   const [draft, setDraft] = React.useState<SurveyTemplateInput | null>(null);
-  const [builtinBaseline, setBuiltinBaseline] =
+  const [localBaseline, setLocalBaseline] =
     React.useState<SurveyTemplateInput | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [busy, setBusy] = React.useState(false);
@@ -85,13 +85,13 @@ export function SurveyTemplateWorkspace({
       : "/studio/survey/templates";
   const list = `/studio/survey?tab=${kind === "question" ? "modules" : "reports"}`;
   const isBuiltin = templateId.startsWith("builtin-") && !saved;
-  const baseline = saved ? templateDraft(saved) : builtinBaseline;
+  const baseline = saved ? templateDraft(saved) : localBaseline;
   const dirty =
     !!draft &&
     (!baseline || JSON.stringify(draft) !== JSON.stringify(baseline));
   const accept = React.useCallback((value: SurveyLibraryTemplate) => {
     setSaved(value);
-    setBuiltinBaseline(null);
+    setLocalBaseline(null);
     setDraft(templateDraft(value));
   }, []);
   const load = React.useCallback(async () => {
@@ -101,10 +101,12 @@ export function SurveyTemplateWorkspace({
     setNotice(null);
     if (templateId === "new") {
       setSaved(null);
-      setDraft(newDraft(kind,
+      const initial = newDraft(kind,
         currentTranslator.current(kind === "question" ? "survey.templates.newQuestion" : "survey.templates.newReport"),
         currentTranslator.current("survey.templates.analysisReport"),
-      ));
+      );
+      setLocalBaseline(initial);
+      setDraft(initial);
       setLoading(false);
       return;
     }
@@ -116,7 +118,7 @@ export function SurveyTemplateWorkspace({
         const configuration = templateDraft(builtin);
         setSaved(null);
         setDraft(configuration);
-        setBuiltinBaseline(structuredClone(configuration));
+        setLocalBaseline(structuredClone(configuration));
         return;
       }
       const value = readTemplate(
@@ -136,7 +138,7 @@ export function SurveyTemplateWorkspace({
   React.useEffect(() => {
     setSaved(null);
     setDraft(null);
-    setBuiltinBaseline(null);
+    setLocalBaseline(null);
     setTab(kind === "question" ? "questions" : "report");
     void load();
     return invalidate;
@@ -219,9 +221,9 @@ export function SurveyTemplateWorkspace({
                 ? t("survey.templates.unsaved")
                 : saved
                   ? t("survey.templates.savedDate", { date: new Date(saved.updatedAt).toLocaleString(locale) })
-                  : builtinBaseline
+                  : isBuiltin && localBaseline
                     ? t("survey.templates.builtinUnchanged")
-                    : t("survey.templates.loadingShort")}
+                    : loading ? t("survey.templates.loadingShort") : null}
             </p>
           </div>
           {saved && (
@@ -243,7 +245,7 @@ export function SurveyTemplateWorkspace({
             </>
           )}
           <Button
-            disabled={busy || loading || !draft || (!dirty && !isBuiltin)}
+            disabled={busy || loading || !draft || (!dirty && !!saved)}
             onClick={() => void save()}
           >
             {t(busy ? "survey.templates.saving" : isBuiltin ? "survey.templates.saveAsMine" : "survey.templates.save")}
@@ -333,6 +335,17 @@ export function SurveyTemplateWorkspace({
                   id={`template-tab-${id}`}
                   aria-controls={`template-panel-${id}`}
                   aria-selected={tab === id}
+                  tabIndex={tab === id ? 0 : -1}
+                  onKeyDown={event => {
+                    let next: typeof tab;
+                    if (event.key === "ArrowLeft" || event.key === "ArrowRight") next = tab === "questions" ? "report" : "questions";
+                    else if (event.key === "Home") next = "questions";
+                    else if (event.key === "End") next = "report";
+                    else return;
+                    event.preventDefault();
+                    setTab(next);
+                    document.getElementById(`template-tab-${next}`)?.focus();
+                  }}
                   disabled={busy || loading}
                   onClick={() => setTab(id)}
                   className={`rounded-t-md border-b-2 px-4 py-3 text-13 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${tab === id ? "border-primary bg-accent font-semibold" : "border-transparent text-muted-foreground hover:bg-muted"}`}
