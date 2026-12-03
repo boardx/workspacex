@@ -51,7 +51,7 @@ it.each([["draft", "Draft"], ["ready", "Ready to publish"], ["collecting", "Publ
     expect(row).toHaveTextContent(rawName);
     expect(row).toHaveTextContent(rawQuestion);
     expect(row).toHaveTextContent(rawTag);
-    expect(row).toHaveTextContent("Questions: 1 · Responses: 0 (valid: 0)");
+    expect(row).toHaveTextContent("Questions: 1 · Responses: 0 (included in analysis: 0)");
     expect(request).toHaveBeenCalledTimes(1);
     expect(link).not.toHaveBeenCalled();
     expect(screen.getByRole("link", { name: "Question templates" })).toHaveAttribute("href", "/studio/survey?tab=modules");
