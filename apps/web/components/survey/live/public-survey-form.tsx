@@ -35,7 +35,7 @@ export function PublicSurveyForm({ token }: { token: string }) {
   const [errors, setErrors] = React.useState<Record<string, string[]>>({});
   const [error, setError] = React.useState<Error | SurveyDisplayMessage | null>(null);
   const [busy, setBusy] = React.useState(false);
-  const [uploading, setUploading] = React.useState(0);
+  const [pendingMaterialOperations, setPendingMaterialOperations] = React.useState(0);
   const [done, setDone] = React.useState(false);
   const [page, setPage] = React.useState(0);
   const [submissionId] = React.useState(() => crypto.randomUUID());
@@ -87,7 +87,7 @@ export function PublicSurveyForm({ token }: { token: string }) {
     return uploadSession.current;
   }
   const upload: SurveyUpload = async (file, questionId) => {
-    setUploading((n) => n + 1);
+    setPendingMaterialOperations((n) => n + 1);
     try {
       const session = await getUploadToken();
       const body = new FormData();
@@ -105,15 +105,20 @@ export function PublicSurveyForm({ token }: { token: string }) {
       };
       return { id: result.attachmentId, name: result.name };
     } finally {
-      setUploading((n) => n - 1);
+      setPendingMaterialOperations((n) => n - 1);
     }
   };
   const removeUpload: SurveyRemoveUpload = async (id, questionId) => {
-    const session = await getUploadToken();
-    await surveyRequest(
-      `/public/surveys/${encodeURIComponent(token)}/upload-sessions/${encodeURIComponent(session)}/questions/${encodeURIComponent(questionId)}/attachments/${encodeURIComponent(id)}`,
-      { method: "DELETE", sessionToken: null },
-    );
+    setPendingMaterialOperations(n => n + 1);
+    try {
+      const session = await getUploadToken();
+      await surveyRequest(
+        `/public/surveys/${encodeURIComponent(token)}/upload-sessions/${encodeURIComponent(session)}/questions/${encodeURIComponent(questionId)}/attachments/${encodeURIComponent(id)}`,
+        { method: "DELETE", sessionToken: null },
+      );
+    } finally {
+      setPendingMaterialOperations(n => n - 1);
+    }
   };
   function validate(questions: survey.SurveyWorkflowQuestion[]) {
     const next: Record<string, string[]> = Object.fromEntries(
@@ -148,7 +153,7 @@ export function PublicSurveyForm({ token }: { token: string }) {
   }
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (locked.current || uploading || !data || !validate(visible)) return;
+    if (locked.current || pendingMaterialOperations || !data || !validate(visible)) return;
     locked.current = true;
     setBusy(true);
     setError(null);
@@ -248,7 +253,7 @@ export function PublicSurveyForm({ token }: { token: string }) {
                 {currentPage < pages.length - 1 ? (
                   <Button
                     type="button"
-                    disabled={!!uploading}
+                    disabled={!!pendingMaterialOperations}
                     onClick={(event) => {
                       event.preventDefault();
                       if (validate(pages[currentPage]!))
@@ -258,7 +263,7 @@ export function PublicSurveyForm({ token }: { token: string }) {
                     {t("survey.public.next")}
                   </Button>
                 ) : (
-                  <Button type="submit" disabled={busy || !!uploading}>
+                  <Button type="submit" disabled={busy || !!pendingMaterialOperations}>
                     {busy ? t("survey.public.submitting") : t("survey.public.submit")}
                   </Button>
                 )}

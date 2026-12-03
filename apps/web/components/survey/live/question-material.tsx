@@ -12,6 +12,12 @@ export type SurveyRemoveUpload = (
   id: string,
   questionId: string,
 ) => Promise<void>;
+function formatUploadLimit(bytes: number): string {
+  if (bytes % (1024 * 1024) === 0) return `${bytes / (1024 * 1024)} MiB`;
+  if (bytes % 1024 === 0) return `${bytes / 1024} KiB`;
+  return `${bytes} B`;
+}
+
 export function QuestionMaterial({
   questionId,
   signature,
@@ -48,7 +54,7 @@ export function QuestionMaterial({
     if (maxBytes && file.size > maxBytes) {
       setPending(undefined);
       setError(
-        { key: "survey.design.fileTooLarge", params: { max: Math.round(maxBytes / 1024 / 1024) } },
+        { key: "survey.design.fileTooLarge", params: { max: formatUploadLimit(maxBytes) } },
       );
       return;
     }
@@ -225,6 +231,7 @@ export function QuestionMaterial({
                 if (lock.current) return;
                 lock.current = true;
                 setBusy(true);
+                setError(null);
                 try {
                   await removeUpload?.(id, questionId);
                   onChange(value.filter((item) => item !== id));
