@@ -25,6 +25,17 @@ try {
       assert.equal(await page.locator('html').getAttribute('lang'), language);
       assert.equal(await page.locator('h1').count(), 1);
       assert.ok(await page.locator('h1').isVisible());
+      assert.equal(
+        (await page.locator('h1').textContent()).replaceAll('\u200b', ''),
+        language === 'en' ? 'Explore the future of education with design thinking and AI' : '用设计思维与 AI，探索未来教育',
+      );
+      await page.locator('.aidt-hero a[href="#download"]').click();
+      assert.equal(new URL(page.url()).hash, '#download');
+      assert.ok(await page.locator('#aidt-download-title').isVisible());
+      for (const installer of ['AIDT-2.1.0-arm64.dmg', 'AIDT-Setup-2.1.0-x64.exe']) {
+        assert.equal(await page.locator(`#download a[href$="/${installer}"]`).count(), 1);
+        assert.equal(await page.locator(`#download a[href$="/${installer}.sha256"]`).count(), 1);
+      }
       assert.equal(await page.locator('.aidt-step').count(), 6);
       assert.equal(await page.locator('.aidt-mindset').count(), 7);
       assert.match(await page.locator('#contact .btn').getAttribute('href'), /^mailto:hello@boardx\.us\?subject=/);
