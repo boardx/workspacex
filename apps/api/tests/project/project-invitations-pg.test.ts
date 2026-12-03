@@ -287,6 +287,10 @@ describe("PgProjectInvitationRepository（真实 PG）", () => {
       });
       expect(await list()).toEqual([{
         id: PROJECT, name: "北极星项目", kind: "general", status: "active", readOnlyReason: null, tags: [],
+        members: [
+          { userId: EXISTING, displayName: "老用户", avatarArtifactId: null },
+          { userId: OWNER, displayName: "负责人甲", avatarArtifactId: null },
+        ],
       }]);
       expect(await list(STRANGER)).toEqual([]);
       // Same actor is an administrator in OTHER; that does not expose OTHER's projects here.

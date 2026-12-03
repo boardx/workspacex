@@ -52,7 +52,8 @@ describe("F122/F185 白名单豁免的强制前提：项目列表仓储只读、
     const code = codeLines(readFileSync(SRC, "utf8")).join("\n");
     expect([...new Set([...code.matchAll(/\bc\.(\w+)/g)].map((match) => match[1]))].sort())
       .toEqual(["avatar_artifact_id", "display_name", "user_id"]);
-    expect(code.slice(code.indexOf("if (query.isManager)"))).not.toMatch(/JOIN credentials/i);
+    expect(code).toContain("pm.user_id = $1");
+    expect(code).toContain("gm.user_id = $1");
     const refs = new Set(
       [...code.matchAll(/\b(?:FROM|JOIN)\s+(\w+)/gi)].map((m) => m[1]!.toLowerCase()),
     );
@@ -67,7 +68,7 @@ describe("F122/F185 白名单豁免的强制前提：项目列表仓储只读、
         "projects",
       ].sort(),
     );
-    expect(code.match(/LEFT JOIN project_list_recency recent ON recent\.project_id = p\.id AND recent\.org_id = p\.org_id/g)).toHaveLength(2);
+    expect(code.match(/LEFT JOIN project_list_recency recent ON recent\.project_id = p\.id AND recent\.org_id = p\.org_id/g)).toHaveLength(1);
   });
 
   it("④ project_tags 只经相关子查询读一列 tag，不是 JOIN（不会把别的容器的标签混进来）", () => {

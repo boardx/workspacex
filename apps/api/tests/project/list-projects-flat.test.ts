@@ -1,18 +1,3 @@
-/**
- * F122 → F185（2026-08-16 delta）—— UC-P2 `listProjects` 从两段式改为扁平数组。
- *
- * ⚠ 这份文件此前叫 `list-projects-two-segments.test.ts`，断言的是 `{member, managed}`
- *   两段各自独立、不漏不重复。那条裁决已被推翻（见 `requirements/00-project/
- *   OPEN-QUESTIONS.md` 「🔁 2026-08-16 delta」），仓储层的两段查询本身**没有变**
- *   （`listForActor` 依然分别查 member/managed，见 `pg-project-list-repository.ts`
- *   头注），变的是应用层把两段合并去重成一个数组——本文件因此改名、改断言，
- *   不是另开一份重复的测试。
- *
- * 反证目标不变，只是换了个可观测形状：
- *   · 只落在一种入列理由里的容器，必须出现且只出现一次；
- *   · 同时落在两种入列理由里的容器，必须**不重复**——这是原文件「两段都要有」
- *     反证的直接反面，是扁平化之后唯一会新出现的失败模式（重复行）。
- */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { listProjects } from "../../src/application/project/list-projects";
 import { PgProjectListRepository } from "../../src/infrastructure/project/pg-project-list-repository";
@@ -88,14 +73,13 @@ describe("F185：扁平数组，只在一种入列理由里的容器不漏、不
     expect(out.filter((p) => p.id === "f122-p-member-only")).toHaveLength(1);
   });
 
-  it("只是 lead（未加入该容器）：仍出现在结果里（管理入列理由不需要 project_memberships 行）", async () => {
-    await createProjectRow("f122-p-managed-only", "lead 管着但没加入的容器");
-    // ⚠ 刻意不给 LEAD 加 project_memberships 行——Q-4② 逐字「lead 对自建未加入的
-    //   项目持管理权、不持内容读取权」，未加入是本用例要覆盖的常态。
-
-    const out = await listProjects({ repo, identity }, { orgId: toOrgId(ORG), actorId: LEAD });
-
-    expect(out.filter((p) => p.id === "f122-p-managed-only")).toHaveLength(1);
+  it("excludes projects the organization administrator has not joined", async () => {
+    await createProjectRow("f122-p-managed-only", "private workshop");
+    await asApp(ORG, c => c.query(
+      "INSERT INTO projects (id, org_id, name, status, kind) VALUES ($1,$2,$3,'active','general')",
+      ["private-general", ORG, "private general project"],
+    ));
+    expect(await listProjects({ repo, identity }, { orgId: toOrgId(ORG), actorId: LEAD })).toEqual([]);
   });
 
   it("同一个容器既持有项目角色又被管理：合并去重，只出现一次（扁平化新增的反证）", async () => {
@@ -137,10 +121,12 @@ describe("F185：扁平数组，只在一种入列理由里的容器不漏、不
     // Simulate a legacy project for which creation predates all trustworthy records.
     await asOwner((c) => c.query("DELETE FROM project_list_recency WHERE project_id = 'f122-b-legacy'"));
     await addProjectMember(ORG, "f122-a-member", LEAD, "facilitator", null, true);
+    await addProjectMember(ORG, "f122-z-managed", LEAD, "member", null);
+    await addProjectMember(ORG, "f122-b-legacy", LEAD, "member", null);
     const list = () => listProjects({ repo, identity }, { orgId: toOrgId(ORG), actorId: LEAD });
     const ids = async () => (await list()).map(({ id }) => id);
     expect(await ids()).toEqual(["f122-z-managed", "f122-a-member", "f122-b-legacy"]);
-    expect(Object.keys((await list())[0]!).sort()).toEqual(["id", "kind", "name", "readOnlyReason", "status", "tags"]);
+    expect(Object.keys((await list())[0]!).sort()).toEqual(["id", "kind", "members", "name", "readOnlyReason", "status", "tags"]);
 
     const tags = new PgProjectTagsRepository(db);
     const archive = new PgProjectArchiveRepository(db);

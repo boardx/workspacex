@@ -12,7 +12,7 @@ import { PgIdentityRepository } from "../../src/infrastructure/identity/pg-ident
 import { PgDatabase } from "../../src/infrastructure/db/pg-database";
 import { appConfig } from "../../src/infrastructure/db/pg-config";
 import { toOrgId } from "../../src/domain/org-id";
-import { addOrgMember, asApp, asOwner, ensureDatabase, migrateOnce, resetOrgs, seedOrg } from "../support/db";
+import { addProjectMember, addOrgMember, asApp, asOwner, ensureDatabase, migrateOnce, resetOrgs, seedOrg } from "../support/db";
 
 const ORG = "f185-tags-org";
 const LEAD = "u-f185-lead";
@@ -31,6 +31,7 @@ async function createProjectRow(id: string): Promise<void> {
     ]),
   );
   await asApp(ORG, (c) => c.query("INSERT INTO workshops (id, org_id) VALUES ($1,$2)", [id, ORG]));
+  await addProjectMember(ORG, id, LEAD, "facilitator", null, true);
 }
 
 beforeAll(async () => {
