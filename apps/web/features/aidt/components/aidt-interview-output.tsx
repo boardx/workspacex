@@ -8,7 +8,7 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { previewAidtPdf } from "../lib/aidt-print-preview";
 import type { AidtUiStageDraft } from "../lib/aidt-ui-drafts";
-import { getAidtInterviewFinding, hasAidtInterviewFinding, isAidtInterviewConfirmed, isAidtObservation, readAidtInterviews, readAidtInterviewTranscript, readAidtInterviewMaterials, readAidtInterviewPhoto } from "../lib/aidt-interviews";
+import { getAidtInterviewFinding, interviewAudioText, interviewDocumentText, hasAidtInterviewFinding, isAidtInterviewConfirmed, isAidtObservation, readAidtInterviews, readAidtInterviewTranscript, readAidtInterviewMaterials, readAidtInterviewPhoto } from "../lib/aidt-interviews";
 import { AidtWorkshopSheet } from "./aidt-workshop-sheet";
 import { AidtInterviewGuideExport, AidtInterviewQuestionList } from "./aidt-interview-guide-export";
 
@@ -46,16 +46,17 @@ export function AidtInterviewOutput({ projectId, entityId, draft, savedDraft = d
   const material = readAidtInterviewMaterials(draft.fields, entityId, projectId).find(item => item.key === transcript?.sourceKey);
   const reviewedMaterial = notesAllowed && transcript?.checked && transcript.text.trim() && transcript.locator.trim() && interview.consent?.notes
     && material && !material.reference.mime.startsWith("image/") && (!material.reference.mime.startsWith("audio/") || (audioAllowed && interview.consent.audio)) ? material : null;
-  const quote = !observation && finding.quote.trim() && reviewedMaterial && transcript?.text.includes(finding.quote.trim()) ? finding.quote.trim() : "";
+  const recognized = notesAllowed && (interviewDocumentText(draft.fields, entityId) || (audioAllowed && interviewAudioText(draft.fields, entityId, projectId)));
+  const quote = !observation && finding.quote.trim() && (reviewedMaterial || recognized) && transcript?.text.includes(finding.quote.trim()) ? finding.quote.trim() : "";
   const summary = observation || finding.headlineKind === "student-summary" ? finding.headline.trim() : "";
   const headline = quote || summary;
-  const noteAccess = notesAllowed && (!material?.reference.mime.startsWith("audio/") || audioAllowed);
+  const noteAccess = notesAllowed && (!(transcript?.nativeAudio || material?.reference.mime.startsWith("audio/")) || audioAllowed);
   const hasFinding = noteAccess && Boolean(interview.consent?.notes) && hasAidtInterviewFinding(draft, interview);
   const photo = photoAllowed ? readAidtInterviewPhoto(draft, interview, projectId) : undefined;
   const chatPhoto = photoAllowed && interview.consent?.photos ? finding.photoAttachment : undefined;
   const photoKey = JSON.stringify([projectId, entityId, photo?.reference, chatPhoto]);
   const photoState = image?.key === photoKey ? image.state : undefined;
-  const confirmed = noteAccess && savedFinding && (!guided || observation || synthetic || Boolean(quote && (diagram || (photoState?.src && !photoState.failed))));
+  const confirmed = noteAccess && savedFinding && (!guided || observation || synthetic || Boolean(quote && (diagram || (!photo && !chatPhoto) || (photoState?.src && !photoState.failed))));
   const onImageState = (state: AidtImageAttachmentState) => setImage(previous =>
     previous?.key === photoKey && previous.state.src === state.src && previous.state.failed === state.failed
       ? previous : { key: photoKey, state },
@@ -102,7 +103,7 @@ export function AidtInterviewOutput({ projectId, entityId, draft, savedDraft = d
               </div>}
               <div className="mt-2">
                 <dt className="text-12 text-muted-foreground">材料定位</dt>
-                <dd className="break-words">{reviewedMaterial ? [reviewedMaterial.reference.name, transcript?.locator].filter(Boolean).join(" · ") : "待校对原件及位置。"}</dd>
+                <dd className="break-words">{reviewedMaterial ? [reviewedMaterial.reference.name, transcript?.locator].filter(Boolean).join(" · ") : recognized ? recognized.name + " · " + recognized.locator : "待校对原件及位置。"}</dd>
               </div>
             </dl>
           </details>

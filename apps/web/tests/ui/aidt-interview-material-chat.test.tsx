@@ -6,8 +6,10 @@ import { readAidtInterviews, readAidtInterviewTranscript, writeAidtInterview } f
 import { AIDT_INTERVIEW_SYNTHETIC_ASR_PREFIX } from "@repo/contracts/aidt-test-research";
 import type { AidtUiStageDraft } from "@/features/aidt/lib/aidt-ui-drafts";
 
-const mocks = vi.hoisted(() => ({ upload: vi.fn(), read: vi.fn(), startCapture: vi.fn() }));
+const mocks = vi.hoisted(() => ({ upload: vi.fn(), read: vi.fn(), startCapture: vi.fn(), images: vi.fn(), api: vi.fn() }));
 vi.mock("@/features/aidt/lib/aidt-research-materials", () => ({ uploadAidtResearchMaterial: mocks.upload, readAidtResearchMaterial: mocks.read }));
+vi.mock("@/lib/api-client", async importOriginal => ({ ...await importOriginal<typeof import("@/lib/api-client")>(), apiRequest: mocks.api }));
+vi.mock("@/features/aidt/lib/aidt-image-attachments", () => ({ loadAidtImageAttachments: mocks.images }));
 vi.mock("@/lib/live-recording", () => ({ startCapture: mocks.startCapture, TARGET_SAMPLE_RATE: 16000 }));
 vi.mock("@/features/aidt/components/aidt-research-material", () => ({ AidtResearchMaterialPreview: () => null }));
 
@@ -19,6 +21,8 @@ const base = writeAidtInterview({ fields: {}, ideas: [], selectedIdeaId: "" }, {
 
 function setup(initial = base) {
   let saved = initial;
+  let attachDocument: (id: string) => Promise<boolean>;
+  let attachPhoto: (thread: string, message: string) => Promise<boolean>;
   let handle: (text: string) => Promise<boolean>;
   let rehydrate: (draft: AidtUiStageDraft) => void;
   const persist = vi.fn(async (change: (old: AidtUiStageDraft) => AidtUiStageDraft) => { saved = change(saved); return true; });
@@ -28,10 +32,12 @@ function setup(initial = base) {
     const chat = useAidtInterviewMaterialChat({ projectId, entityId: id, sessionToken: "token", draft, readOnly: false,
       saveDraft: async change => { const ok = await persist(change); setDraft(saved); return ok; } });
     handle = chat.handleMessage;
+    attachPhoto = chat.attachChatPhoto;
+    attachDocument = chat.attachChatDocument;
     return <>{chat.transcript}{chat.composerTools}</>;
   }
   render(<Host />);
-  return { get saved() { return saved; }, replace(draft: AidtUiStageDraft) { saved = draft; act(() => rehydrate(draft)); }, send: async (text: string) => { let result: boolean | undefined; await act(async () => { result = await handle(text); }); return result; }, persist };
+  return { document: async () => { let result = false; await act(async () => { result = await attachDocument(id); }); return result; }, photo: async () => { let result = false; await act(async () => { result = await attachPhoto("thread", "client-message"); }); return result; }, get saved() { return saved; }, replace(draft: AidtUiStageDraft) { saved = draft; act(() => rehydrate(draft)); }, send: async (text: string) => { let result: boolean | undefined; await act(async () => { result = await handle(text); }); return result; }, persist };
 }
 
 beforeEach(() => {
@@ -80,6 +86,53 @@ describe("访谈输入框的材料操作", () => {
     expect(readAidtInterviewTranscript(host.saved.fields, id)?.text).toBe("");
     expect(readAidtInterviews(host.saved.fields)[0]?.consent).toBeNull();
     expect(screen.queryByText(/我先看哪条队最短/)).toBeNull();
+  });
+
+  it("offers optional photo choices after material upload and restores the saved choice", async () => {
+    const host = setup();
+    await host.send("已获授权：共享文字记录");
+    await host.send("原文：我先看哪条队最短。");
+    expect(screen.getByText(/有访谈现场照片吗/)).toBeVisible();
+    await host.send("生成情境示意图");
+    expect(host.saved.fields["interviewSituationDiagram:" + id]).toContain("记录来源 · 材料.txt");
+    await host.send("跳过照片");
+    expect(host.saved.fields["interviewSituationDiagram:" + id]).toBeUndefined();
+    const saved = host.saved;
+    cleanup();
+    setup(saved);
+    expect(screen.queryByText(/有访谈现场照片吗/)).toBeNull();
+    expect(readAidtInterviews(saved.fields)[0]?.photoChoice).toBe("skip");
+  });
+
+  it("links extracted native notes without copying the original, and explains how to paste unavailable text", async () => {
+    const host = setup();
+    await host.send("已获授权：共享文字记录");
+    const pin = { clientMessageId: id, attachmentId: "native", name: "访谈.docx" };
+    mocks.api.mockResolvedValue({ pin, text: "" });
+    await host.document();
+    expect(screen.getByText(/请从文件中复制访谈记录/)).toBeVisible();
+    expect(readAidtInterviewTranscript(host.saved.fields, id)).toBeNull();
+    mocks.api.mockResolvedValue({ pin, text: "我先看哪条队最短。" });
+    await host.document();
+    expect(screen.getByText(/有访谈现场照片吗/)).toBeVisible();
+    expect(readAidtInterviewTranscript(host.saved.fields, id)).toMatchObject({ nativeDocument: pin, text: "我先看哪条队最短。" });
+    expect(mocks.upload).not.toHaveBeenCalled();
+    await host.send("跳过照片");
+    expect(readAidtInterviews(host.saved.fields)[0]?.photoChoice).toBe("skip");
+  });
+
+  it("links the photo from the accepted message to this interview under its actual photo consent", async () => {
+    const host = setup();
+    expect(await host.photo()).toBe(false);
+    expect(mocks.images).not.toHaveBeenCalled();
+    await host.send("已获授权：共享照片");
+    mocks.images.mockResolvedValue([{ attachmentId: "image-a", name: "现场.png", threadId: "thread" }]);
+    expect(await host.photo()).toBe(true);
+    expect(mocks.images).toHaveBeenCalledWith(expect.objectContaining({ projectId, threadId: "thread", clientMessageId: "client-message" }));
+    expect(host.saved.discoveryCards?.find(card => card.id === id)?.photoAttachment)
+      .toEqual({ threadId: "thread", attachmentId: "image-a", name: "现场.png" });
+    await host.send("撤回授权：共享照片");
+    expect(host.saved.discoveryCards?.find(card => card.id === id)?.photoAttachment).toBeUndefined();
   });
 
   it("rejects missing permission and never attaches an unreadable original", async () => {

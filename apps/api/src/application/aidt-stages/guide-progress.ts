@@ -53,7 +53,7 @@ export function pendingGuideHeads(stages: Readonly<Record<number, SharedStageVal
         const card = draft.discoveryCards?.find(c => c.id === entityId);
         const excerpt = checkedInterviewExcerpt(draft.fields, entityId, stage.projectId);
         if (!card?.quote || card.quote !== record.confirmed.quote || !excerpt?.text.includes(card.quote)
-          || !(readAidtSituationDiagram(draft, entityId) || readAidtInterviewPhoto(draft, interview, stage.projectId) || (interview.consent?.photos && card.photoAttachment))) return true;
+          || (record.confirmed.observationFinding && card.headline !== record.confirmed.observationFinding)) return true;
       }
     }
     if (stageId === 6 && stage) {
@@ -84,7 +84,7 @@ export async function incompleteGuides(tx: StageTransaction, disclose: <T>(r: Gu
       if (stage && draft && interview && !readAidtSituationDiagram(draft, head.entityId)) {
         const photo = readAidtInterviewPhoto(draft, interview, stage.projectId)?.reference;
         const attachment = draft.discoveryCards?.find(card => card.id === head.entityId)?.photoAttachment;
-        if (!(photo && await tx.evidence.readableFile(photo)) && !(interview.consent?.photos && attachment && await tx.hasImageAttachment(attachment))) pending.push(head);
+        if ((photo || attachment) && !(photo && await tx.evidence.readableFile(photo)) && !(interview.consent?.photos && attachment && await tx.hasImageAttachment(attachment))) pending.push(head);
       }
     }
     if (pending.includes(head) || !sensitiveGuideFields(head.stageId).some(field => head.record.confirmed[field])) continue;

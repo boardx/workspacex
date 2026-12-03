@@ -1,6 +1,6 @@
 import { hasAidtInterviewSyntheticAsr } from "@repo/contracts/aidt-test-research";
 import {
-  interviewAudioText, isAidtInterviewArchived, readAidtInterviewMaterials, readAidtInterviews, readAidtInterviewTranscript,
+  interviewDocumentText, interviewAudioText, readAidtInterviewPhoto, isAidtInterviewArchived, readAidtInterviewMaterials, readAidtInterviews, readAidtInterviewTranscript,
   type AidtInterview, type AidtInterviewTranscript,
 } from "./aidt-interviews";
 import type { AidtUiStageDraft } from "./aidt-ui-drafts";
@@ -46,17 +46,30 @@ export function parseMaterialConsent(text: string): ConsentEdit | null {
   return { enabled, changed: changed as Scope[], exclusive: Boolean(natural && natural[1]) };
 }
 
+export function interviewPhotoCommand(text: string) {
+  const value = text.trim().replace(/[。！!]+$/u, "");
+  if (/^(?:有照片|我有(?:现场)?照片|上传(?:现场|访谈)?照片)$/u.test(value)) return "upload";
+  if (/^(?:没有照片|无照片|跳过(?:照片)?|不上传照片)$/u.test(value)) return "skip";
+  if (/^(?:请|帮我)?(?:生成|绘制)(?:一张)?(?:情境|访谈)?示意图$/u.test(value)) return "diagram";
+}
+
 export function interviewDirectCommand(text: string) {
   const value = text.trim().replace(/[。！!]+$/u, "");
+  if (interviewPhotoCommand(value)) return "photoChoice";
   if (/^(?:请|直接)?确认(?:这张|本次|这份)?(?:人物)?发现卡$/u.test(value)) return "confirmFinding";
   if (/^(?:请|帮我)?(?:用(?:本次|这次)?访谈(?:的)?录音)?(?:整理|生成)(?:一张|这张)?发现卡$/u.test(value)) return "prepareFinding";
   if (/^填写[：:]\s*\S/u.test(value)) return "fillField";
+  if (/^(?:请)?(?:返回|回到|退回|回退)(?:上一步|上一题|上一项)$|^(?:先)?跳过这(?:一题|一项|个问题)$/u.test(value)) return "navigation";
+  if (value === "核对发现卡") return "reviewFinding";
+  if (/^(?:用(?:现有|当前)材料)?直接结束(?:本轮)?$/u.test(value)) return "endDirect";
+  if (value === "继续补充") return "resume";
+  if (/^(?:确认提纲|确认访谈提纲|确认观察计划)$/u.test(value)) return "confirmOutline";
   if (value === "确认") return "confirm";
   if (/^(?:使用|选择)(?:原件|材料)[：:\s]*\d+$/u.test(value)) return "selectSource";
 }
 
 export function isAidtRawMaterialCommand(text: string) {
-  return /^(?:原文|摘录|定位)[：:]/u.test(text.trim());
+  return /^(?:原文|访谈笔记|访谈记录|观察笔记|摘录|定位)[：:]/u.test(text.trim());
 }
 
 /** These commands reduce access or stop capture before a new model run is admitted. */
@@ -93,8 +106,11 @@ export function interviewMaterialState(draft: AidtUiStageDraft, id: string, proj
   const materials = readAidtInterviewMaterials(draft.fields, id, projectId).filter(({ reference }) => consentForMime(interview.consent, reference.mime));
   const saved = interview.consent?.notes ? readAidtInterviewTranscript(draft.fields, id) : null;
   const source = materials.find(item => item.key === saved?.sourceKey && !item.reference.mime.startsWith("image/"));
-  const transcript = source ? saved : null;
-  return { interview, materials, source, transcript, recognized: interviewAudioText(draft.fields, id, projectId) };
+  const recognized = interviewAudioText(draft.fields, id, projectId) ?? interviewDocumentText(draft.fields, id);
+  const transcript = source || recognized ? saved : null;
+  const photo = readAidtInterviewPhoto(draft, interview, projectId)
+    || (interview.consent?.photos && draft.discoveryCards?.find(card => card.id === id)?.photoAttachment);
+  return { interview, materials, source, transcript, photo, recognized };
 }
 
 export const materialConsentHelp = (observation: boolean) => (observation ? "请核对现场材料的共享授权后回复，" : "请根据受访者的实际授权回复，") + "例如「已获授权：共享文字记录」。可选范围为共享文字记录、共享照片、共享原始录音、在此录音、在线转写。共享的原件会保存到项目，组织内有相应权限的成员可读取。可回复「撤回授权：共享文字记录」或「撤回授权：全部」。";
@@ -106,7 +122,8 @@ export function nextMaterialPrompt(state: NonNullable<ReturnType<typeof intervie
   if (!state.transcript) return observation
     ? "请附上现场观察笔记，或发送「原文：」并粘贴观察记录，包括时间、场景和实际看到的行为。"
     : "请附上访谈原件，或发送「原文：」并粘贴真实访谈记录。";
-  if (state.recognized) return "录音已转为文字。请根据识别内容整理一句发现和当时的具体情况。";
+  if (!observation && !state.photo && !state.interview.photoChoice) return "有访谈现场照片吗？已获得共享照片授权时可直接在聊天中附上照片，也可回复「跳过照片」或「生成情境示意图」。";
+  if (state.recognized) return null;
   if (!state.transcript.locator) return "这段摘录在原件的什么位置？请回复时间点、页码或段落。";
   if (!state.transcript.text) return "请按原件输入这个位置的摘录。";
   if (!state.transcript.checked) return "请对照原件核对上面的定位和摘录。无误请回复「已对照原件校对」，也可用「定位：」或「摘录：」更正。";

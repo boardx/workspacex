@@ -71,3 +71,25 @@ it("closes an active editor when the server rejects access at save time", async 
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(screen.queryByRole("article")).toBeNull();
 });
+
+it("routes typed interview commands to the confirmed sheet", async () => {
+  const { AidtCardLayout } = await import("@/features/aidt/components/aidt-card-layout");
+  const { useAidtInterviewOutputCommand } = await import("@/features/aidt/lib/aidt-interview-output-command");
+  function Composer() {
+    const send = useAidtInterviewOutputCommand();
+    return <input aria-label="对话" onKeyDown={event => { if (event.key === "Enter") send(event.currentTarget.value); }} />;
+  }
+  render(<AidtCardLayout stage={2} title="访谈产物" artifact={<AidtOutputActions {...props}
+    document={{ ...props.document, code: "2-1", title: "访谈提纲" }} canEdit />}><Composer /></AidtCardLayout>);
+  await screen.findByRole("article");
+  expect(within(screen.getByRole("complementary")).getByRole("button", { name: "编辑" })).toBeEnabled();
+  const input = screen.getByLabelText("对话");
+  fireEvent.change(input, { target: { value: "放大访谈提纲" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByRole("button", { name: "编辑" })).toBeEnabled();
+  fireEvent.click(within(dialog).getByTestId("dialog-close"));
+  fireEvent.change(input, { target: { value: "导出访谈提纲 PDF" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  await waitFor(() => expect(previewAidtPdf).toHaveBeenCalledOnce());
+});

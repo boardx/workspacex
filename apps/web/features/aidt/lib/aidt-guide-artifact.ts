@@ -104,7 +104,7 @@ export async function confirmAidtGuideArtifact(stage: AidtSharedStage, id: strin
         || readAidtInterviewPhoto(reviewed, interview, stage.projectId)
         || (interview.consent?.photos && card?.photoAttachment);
       let illustrated: AidtUiStageDraft = reviewed;
-      if (!observation && !hasIllustration && answers.quote && answers.context) {
+      if (!observation && interview.photoChoice === "diagram" && !hasIllustration && answers.quote && answers.context) {
         illustrated = setAidtSituationDiagram(reviewed, id, aidtInterviewFindingDiagram(answers.context, answers.quote));
       }
       return confirmAidtInterviewFinding(illustrated, id, stage.projectId);

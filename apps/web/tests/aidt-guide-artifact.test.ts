@@ -54,7 +54,7 @@ function ready(stageId: 2 | 3 | 4 | 5, confirmed: Record<string, string>): AidtG
 it("confirms a located interview quote and reuses its authorized card to confirm a persona", async () => {
   const id = "a213a14a-9b19-4caf-bcb3-e2db74a797cd", quote = "我先看类别";
   const record = { version: 1 as const, topicRevision: 1, id, code: "U01", topic: "点单", goal: "了解挑选顺序",
-    original: "你先看到了什么？", adopted: "你先看到了什么？", guideConfirmed: true,
+    photoChoice: "diagram" as const, original: "你先看到了什么？", adopted: "你先看到了什么？", guideConfirmed: true,
     consent: { notes: true, photos: false, audio: false, observedAt: "2026-12-01T00:00:00Z" } };
   let interview = writeAidtInterview(empty(), record);
   const key = aidtInterviewMaterialKey(id, "note");

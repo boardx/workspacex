@@ -11,7 +11,7 @@ import { applyGuideBrainstorm } from "../../src/application/aidt-stages/guide-br
 import { authorizedProblemAction, problemGuideInstruction } from "../../src/application/aidt-stages/guide-problem";
 import { explicitInterviewTurn, recoverInterviewOutline } from "../../src/application/aidt-stages/guide-interview";
 import type { AidtInterview } from "@repo/contracts/aidt-workshop/aidt-interviews";
-import type { GuideRecord } from "../../src/application/aidt-stages/guide-workflow";
+import { navigateDiscovery, selectedInterviewQuote, type GuideRecord } from "../../src/application/aidt-stages/guide-workflow";
 import { guideDialogueInterpreter } from "../../src/application/aidt-stages/guide-dialogue";
 import { toOrgId } from "../../src/domain/org-id";
 import { confirmAidtVerificationQuestion, isVerificationQuestionConfirmed } from "@repo/contracts/aidt-workshop/aidt-verification-loop";
@@ -22,6 +22,27 @@ import { runAidtGuide } from "../../src/application/aidt-stages/save-workflow";
 
 const ninePanels = Array.from({ length: 9 }, (_, index) => `${index + 1}. 午休找餐位的第 ${index + 1} 个场景`).join("\n");
 describe("configured workshop graphs", () => {
+  it("accepts only the student-selected sentence of the current transcript", () => {
+    const transcript = "我以前走西门。后来我绕了远路。";
+    expect(selectedInterviewQuote("选第二句", "后来我绕了远路。", transcript)).toBe(true);
+    expect(selectedInterviewQuote("选第二句", "我以前走西门。", transcript)).toBe(false);
+    expect(selectedInterviewQuote("你替我推测一下", "我以前走西门。", transcript)).toBe(false);
+  });
+  it("revisits a skipped discovery question while retaining student answers and honest review gaps", async () => {
+    const fields = ["quote", "context", "observationFinding"].map(id => AIDT_GUIDE_FIELDS[2].find(field => field.id === id)!);
+    const config = { fields, waiting: () => null };
+    const record: GuideRecord = { revision: 1, sourceKey: "source", confirmed: { quote: "我绕了远路" }, proposal: null };
+    const skipped = navigateDiscovery(record, config, "先跳过这项")!;
+    expect(skipped.confirmed).toEqual(record.confirmed);
+    const input = { stageId: 2 as const, config: () => config, artifactRevision: 1 };
+    expect((await runAidtGuide({ ...input, record: skipped })).view.currentField?.id).toBe("observationFinding");
+    const back = navigateDiscovery(skipped, config, "返回上一步")!;
+    expect((await runAidtGuide({ ...input, record: back })).view.currentField?.id).toBe("context");
+    const review = await runAidtGuide({ ...input, record: skipped, command: {
+      action: "endDirect", expectedRevision: skipped.revision, expectedArtifactRevision: 1, operationId: randomUUID(),
+    } });
+    expect(review.view.round?.missing).toEqual(["context", "observationFinding"]);
+  });
   it("distinguishes affirmative problem draft or skip requests from questions, examples and corrections", () => {
     for (const text of ["直接确认，不够的信息直接推理", "缺的信息直接推理", "请直接进入下一步吧"]) {
       expect(problemGuideInstruction(text), text).toBe("draft");

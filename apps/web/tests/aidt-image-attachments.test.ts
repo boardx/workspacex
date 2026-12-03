@@ -1,8 +1,8 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { aidtImageAttachmentContentUrl, loadAidtImageAttachments, loadAidtProjectImageThreads } from "@/features/aidt/lib/aidt-image-attachments";
-const mocks = vi.hoisted(() => ({ enabled: true, thread: vi.fn(), list: vi.fn(), threads: vi.fn() }));
+const mocks = vi.hoisted(() => ({ enabled: true, thread: vi.fn(), messages: vi.fn(), list: vi.fn(), threads: vi.fn() }));
 vi.mock("@/features/aidt/lib/aidt-module-config", () => ({ isAidtModuleEnabled: () => mocks.enabled }));
-vi.mock("@/lib/live-chat", () => ({ getThread: mocks.thread, listThreadAttachments: mocks.list, listThreads: mocks.threads }));
+vi.mock("@/lib/live-chat", () => ({ getThread: mocks.thread, listMessages: mocks.messages, listThreadAttachments: mocks.list, listThreads: mocks.threads }));
 vi.mock("@/lib/api-client", () => ({ apiUrl: (path: string) => `/api${path}` }));
 const item = (id = "a1", mime = "image/png", messageId = "m1") => ({ id, mime, messageId, filename: `${id}.png`, bytes: 12, createdAt: "2026-11-15T00:00:00Z" });
 const input = () => ({ projectId: "p", threadId: "t", sessionToken: "captured-token" });
@@ -50,4 +50,12 @@ it("lists only authorized shared source threads and forwards project scope and c
   expect(mocks.threads).toHaveBeenCalledWith("p", { filter: "project" }, "captured", cancellation.signal);
   cancellation.abort(); await expect(loadAidtProjectImageThreads("p", "captured", cancellation.signal)).rejects.toThrow("AIDT_CONTEXT_CHANGED");
   expect(mocks.threads).toHaveBeenCalledOnce();
+});
+
+it("links only images attached to the accepted student turn", async () => {
+  mocks.thread.mockResolvedValue({ thread: { id: "t", projectId: "p", visibilityScope: "plenary", groupId: null },
+    messages: [{ id: "m1", authorKind: "human", clientMessageId: "wanted" }, { id: "m2", authorKind: "human", clientMessageId: "other" }] });
+  mocks.messages.mockResolvedValue({ messages: [{ id: "m1", authorKind: "human", clientMessageId: "wanted" }], nextCursor: null });
+  mocks.list.mockResolvedValue({ items: [item("old", "image/png", "m2"), item()] });
+  expect((await loadAidtImageAttachments({ ...input(), clientMessageId: "wanted" })).map(photo => photo.attachmentId)).toEqual(["a1"]);
 });

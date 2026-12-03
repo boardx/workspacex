@@ -105,7 +105,7 @@ it("keeps research authorization in its scoped tools and never applies restored 
   expect(readAidtInterviews(draft.fields)[0]?.consent?.notes).toBe(true);
   ui.unmount();
   render(view(null));
-  await screen.findByRole("button", { name: "授权范围" });
+  await screen.findByLabelText("访谈材料对话");
   expect(saveDraft).toHaveBeenCalledTimes(1);
 });
 
@@ -180,7 +180,7 @@ it("checks the saved interview's authorization before dispatching original text,
   const flow = session(2);
   render(<AidtMaterialPreflight.Provider value={preflight}><AidtFieldGuide {...scope} stageId={2} entityId={id}
     readOnly={false} onArtifactChanged={vi.fn()} interviewMaterials={{ ...scope, entityId: id, draft, readOnly: false, saveDraft: persist }} /></AidtMaterialPreflight.Provider>);
-  await screen.findByRole("button", { name: "授权范围" });
+  await screen.findByLabelText("访谈材料对话");
   await expect(preflight.current!({ text: "原文：尚未授权", attachmentMimes: [] })).rejects.toThrow("共享授权");
   await expect(preflight.current!({ text: "摘录：尚未授权", attachmentMimes: [] })).rejects.toThrow("共享授权");
   await expect(preflight.current!({ text: "访谈照片", attachmentMimes: ["image/png"] })).rejects.toThrow("共享授权");
@@ -195,8 +195,9 @@ it("confirms a ready discovery card through the composer without starting an age
   render(<AidtMaterialPreflight.Provider value={preflight}><AidtFieldGuide {...scope} stageId={2} readOnly={false}
     interviewMaterials={{...scope, draft, readOnly: false, saveDraft: vi.fn()}}
     onGenerate={flow.generate} onArtifactChanged={vi.fn()} /></AidtMaterialPreflight.Provider>);
-  fireEvent.click(await screen.findByRole("button", {name:"核对发现卡"}));
-  await screen.findByTestId("aidt-guide-confirm");
+  await screen.findByText(/发现卡已准备好/);
+  await act(async () => { expect(await preflight.current!({text:"核对发现卡", attachmentMimes:[]})).toBe("handled"); });
+  await screen.findByText(/回复「确认发现卡」保存/);
   await act(async () => {
     expect(await preflight.current!({text:"确认", attachmentMimes:[]})).toBe("handled");
   });

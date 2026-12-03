@@ -109,7 +109,8 @@ function sourceReader(tx: StageTransaction, disclose: Disclose, projectId: strin
         if (past.consent?.notes && (!current?.consent?.notes || isAidtInterviewArchived(head.content.draft.fields, past.id)
           || past.consent.observedAt !== current.consent.observedAt || (past.consent.audio && !current.consent.audio)
           || (past.consent.photos && !current.consent.photos))) unavailable();
-        if (readAidtInterviewTranscript(source.content.draft.fields,past.id)?.checked) {
+        const transcript = readAidtInterviewTranscript(source.content.draft.fields,past.id);
+        if (transcript?.checked || transcript?.nativeAudio) {
           const proof = await interviewOutputEvidence(tx,source,past.id);
           if (!proof || (head.revision !== revision && proof !== await interviewOutputEvidence(tx,head,past.id))) unavailable();
         }

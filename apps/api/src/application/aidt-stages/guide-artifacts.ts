@@ -63,12 +63,18 @@ export function guideConfig(stageId: AidtGuideStage, stage: SharedStageValue | n
     const legacyFinding = observation && isAidtInterviewConfirmed(fields, interview.id) && !observationGuide;
     questions = questions.filter(f => {
       if (f.id === "interviewQuestions") return interview && !synthetic && (!interview.guideConfirmed || confirmed.interviewQuestions);
-      if (f.id === "observationFinding") return observation && !synthetic && !legacyFinding;
+      if (f.id === "observationFinding") return !!interview && !synthetic && !legacyFinding && (observation || dialogue);
       if (f.id === "quote") return !observation && !synthetic;
       if (f.id === "context") return !synthetic && !legacyFinding;
       return true;
     });
     if (observation) questions = questions.map(aidtObservationGuideField);
+    else if (interview && dialogue) {
+      const finding = questions.find(field => field.id === "observationFinding");
+      if (finding) questions = [...questions.filter(field => field.id !== finding.id), {
+        ...finding, prompt: "结合刚才的原话和情境，你自己注意到了什么？",
+      }];
+    }
   }
   if (stageId === 3) {
     const persona = kind === "persona" && readAidtDefinition(fields).personas.find(item => item.id === entityId);
@@ -119,7 +125,13 @@ export function guideConfig(stageId: AidtGuideStage, stage: SharedStageValue | n
       return f;
     });
   }
-  return { fields: questions, waiting(field) {
+  const optionalFields = stageId === 2 && interview && !synthetic && interview.kind !== "observation"
+    ? (studentQuestionList(interview.goal) ? ["participant"] : ["participant", "goal"]) : undefined;
+  if (optionalFields) questions = [
+    ...questions.filter(field => !optionalFields.includes(field.id)),
+    ...questions.filter(field => optionalFields.includes(field.id)),
+  ];
+  return { fields: questions, optionalFields, waiting(field) {
     if (interview && ["quote", "context", "observationFinding"].includes(field.id)) {
       if (!interview.guideConfirmed && interview.kind === "observation") return "请核对本轮关注点，回复“确认观察计划”。";
       if (!interview.guideConfirmed) return "请把本轮想问的问题发在这里，核对后回复“确认提纲”。";
@@ -142,7 +154,7 @@ export function guideConfig(stageId: AidtGuideStage, stage: SharedStageValue | n
 }
 
 export function applyGuideField(stageId: AidtGuideStage, draft: AidtUiStageDraft, id: string | undefined,
-  field: string, value: string, sources: Record<number, SharedStageValue>): AidtUiStageDraft {
+  field: string, value: string, sources: Record<number, SharedStageValue>, originalQuestions?: string): AidtUiStageDraft {
   const change = (old: AidtUiStageDraft, key: string, resets: string[] = []) => ({ ...old, fields: { ...old.fields, [key]: value,
     ...Object.fromEntries(resets.map(reset => [reset, ""])) } });
   if (stageId === 7) return draft;
@@ -174,7 +186,7 @@ export function applyGuideField(stageId: AidtGuideStage, draft: AidtUiStageDraft
     if (field === "participant" || field === "goal") return writeAidtInterview(draft, { ...interview,
       [field === "participant" ? interview.kind === "observation" ? "displayName" : "participantRole" : "goal"]: value, guideConfirmed: false });
     if (field === "interviewQuestions") {
-      const original = interview.original.trim() && !isAidtInterviewBackgroundOnly(interview.original) ? interview.original : value;
+      const original = interview.original.trim() && !isAidtInterviewBackgroundOnly(interview.original) ? interview.original : originalQuestions ?? value;
       const saved = writeAidtInterview(draft, { ...interview, original, adopted: value, guideConfirmed: true });
       if (!readAidtInterviews(saved.fields).some(item => item.id === id && item.guideConfirmed && item.adopted === value)) {
         throw new AidtStageError("AIDT_STAGE_INVALID");
@@ -182,7 +194,7 @@ export function applyGuideField(stageId: AidtGuideStage, draft: AidtUiStageDraft
       return saved;
     }
     if (!interview.guideConfirmed || !interview.consent?.notes) throw new AidtStageError("AIDT_STAGE_INVALID");
-    if (field === "observationFinding" && interview.kind === "observation") {
+    if (field === "observationFinding") {
       return writeAidtInterviewFinding(draft, interview, { headline: value, headlineKind: "student-summary" });
     }
     return writeAidtInterviewFinding(draft, interview, { [field]: value });

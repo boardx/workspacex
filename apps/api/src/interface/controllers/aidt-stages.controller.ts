@@ -1,3 +1,4 @@
+import { NativeInterviewDocument, AIDT_INTERVIEW_DOCUMENT_PATH, AIDT_INTERVIEW_TRANSCRIPT_PATH } from "@repo/contracts/aidt-workshop/aidt-interviews";
 import { AIDT_OUTPUT_EDIT_PATH, AidtOutputEditTarget, AidtOutputEditCommand } from "@repo/contracts/aidt-workshop/output-edits";
 import { Body, Controller, Get, Header, Post, Put, Inject, Optional, Param, Query, HttpException } from "@nestjs/common";
 import { rethrowCreditConsumption } from "../../application/billing/credit-consumption";
@@ -32,6 +33,20 @@ export class AidtStagesController {
     const target = parse(AidtOutputEditTarget, { ...params, stageId: Number(params.stageId), sourceRevision: Number(params.sourceRevision) });
     const command = parse(AidtOutputEditCommand, body);
     return respond(() => this.service.outputEdits({ ...principal, projectId: target.projectId }, target, command));
+  }
+  @Get(AIDT_INTERVIEW_DOCUMENT_PATH)
+  @Header("Cache-Control", "private, no-store")
+  nativeInterviewDocument(@CurrentPrincipal() principal: Principal, @Param("projectId") projectId: string,
+    @Param("entityId") entityId: string, @Param("clientMessageId") clientMessageId: string) {
+    assertPrincipal(principal);
+    parse(NativeInterviewDocument.shape.clientMessageId, clientMessageId);
+    return respond(() => this.service.nativeInterviewDocument({ ...principal, projectId }, entityId, clientMessageId));
+  }
+  @Get(AIDT_INTERVIEW_TRANSCRIPT_PATH)
+  @Header("Cache-Control", "private, no-store")
+  nativeInterviewTranscript(@CurrentPrincipal() principal: Principal, @Param("projectId") projectId:string, @Param("entityId") entityId:string) {
+    assertPrincipal(principal);
+    return respond(() => this.service.nativeInterviewTranscript({ ...principal, projectId }, entityId));
   }
   @Get(AIDT_GUIDE_PATH)
   guide(@CurrentPrincipal() principal: Principal, @Param("projectId") projectId: string,

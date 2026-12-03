@@ -18,6 +18,8 @@ export type AidtPrototypeVersionFacts = {
 export interface StageTransaction {
   evidence?: {
     readableFile(ref: import("@repo/contracts/aidt-workshop/aidt-research-material-reference").AidtResearchMaterialReference): Promise<boolean>;
+    nativeDocument?(entityId: string, clientMessageId: string, attachmentId?: string): Promise<import("@repo/contracts/aidt-workshop/aidt-interviews").NativeInterviewDocumentRead | null>;
+    nativeTranscript?(entityId: string, pin: import("@repo/contracts/aidt-workshop/aidt-interviews").NativeInterviewAudio): Promise<string | null>;
     surveyResponseHash(surveyId: string, responseId: string): Promise<string | null>;
   };
   guide?: {

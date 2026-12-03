@@ -13,7 +13,7 @@ import { useChatHistoryPreview } from "@/lib/use-chat-history-preview";
 import { useComposerDraft } from "@/lib/chat-workbench/use-composer-draft";
 import { useSession } from "@/components/session/session-provider";
 import { useHostRunAcceptance } from "@/lib/chat/host-run-acceptance";
-import { useHostRunContext, HOST_RUN_CONTEXT_UNAVAILABLE, type FrozenHostRunContext, type HostRunAttempt } from "@/lib/chat/host-run-context";
+import { GuidedComposerContext, useHostRunContext, HOST_RUN_CONTEXT_UNAVAILABLE, type FrozenHostRunContext, type HostRunAttempt } from "@/lib/chat/host-run-context";
 
 import * as React from "react";
 import { createWorkbenchThread } from "@/lib/chat-workbench/project-scope";
@@ -1454,6 +1454,7 @@ function useCopilotKitV2PanelController({
   const { messagesContainerRef, messagesContentRef, isAtBottom, handleMessagesScroll,
     handleUserScrollIntent, scrollMessagesToBottom, prefersReducedMotion } = useTimelineScroll(projectedMessages, projectedMessages.length > 0 || agent.isRunning);
 
+  const attachmentPrompt = React.useContext(GuidedComposerContext);
   const sendIsBlocked = !canWrite || archived || runIsRunning || attach.hasUploading;
 
   const send = React.useCallback(
@@ -1471,13 +1472,15 @@ function useCopilotKitV2PanelController({
         readonly retry?: boolean;
       },
     ) => {
-      const text = (override ?? inputDraft).trim();
+      const typed = (override ?? inputDraft).trim();
+      const attachments = opts?.attachments ?? attach.uploadedAttachments;
+      const text = typed || (attachments.length && attachmentPrompt) || "";
       if (sendIsBlocked || text === "") return false;
       let hostAttempt: HostRunAttempt;
       try {
         const attachmentMimes = (opts?.attachments ?? attach.uploadedAttachments).map(file => file.mime);
         const pending = prepareHostSend({ text, attachmentMimes }, opts?.hostContext,
-          () => override !== undefined || inputDraftRef.current.trim() === text);
+          () => override !== undefined || inputDraftRef.current.trim() === typed);
         const attempt = pending instanceof Promise ? await pending : pending;
         if (!attempt) return false;
         if (attempt === "handled") {
@@ -1560,7 +1563,7 @@ function useCopilotKitV2PanelController({
         if (attachmentIds.length > 0) forwardedProps.attachmentIds = attachmentIds;
         if (realtimeContext) forwardedProps.realtimeContext = realtimeContext;
         if(hostAttempt.context && chatThreadId && draftSession?.userId && draftSession.sessionToken) {
-          hostAttempt.context.started(clientMessageId, text);
+          hostAttempt.context.started(clientMessageId, text, sentAttachments.map(file => file.mime));
           prepareHostAcceptance({attempt:hostAttempt,threadId:chatThreadId,clientMessageId,actorId:draftSession.userId,text,sessionToken:draftSession.sessionToken});
         }
         await copilotkit.runAgent({ agent, forwardedProps });
@@ -1607,7 +1610,7 @@ function useCopilotKitV2PanelController({
         return acceptedRunEpoch.current > acceptedBefore;
       }
     },
-    [attemptErrors, runTrace.liveSignal.generation, agent, copilotkit, inputDraft, setInputDraft, attach, attachmentThreadId, onMessageSent, acceptedRunEpoch, projectId, resolveAttachmentThreadId, realtimeContext, sendIsBlocked, scrollMessagesToBottom, prepareHostSend,prepareHostAcceptance,cancelHostAcceptance,draftSession?.userId,draftSession?.sessionToken],
+    [attemptErrors, runTrace.liveSignal.generation, agent, copilotkit, attachmentPrompt, inputDraft, setInputDraft, attach, attachmentThreadId, onMessageSent, acceptedRunEpoch, projectId, resolveAttachmentThreadId, realtimeContext, sendIsBlocked, scrollMessagesToBottom, prepareHostSend,prepareHostAcceptance,cancelHostAcceptance,draftSession?.userId,draftSession?.sessionToken],
 
   );
 
@@ -1756,7 +1759,7 @@ function useCopilotKitV2PanelController({
       // 刚开始、还没转出第一个字时输入框确实是空的，但那时该说的是"先停止"而不是"先输入"。
       : voice.phase === "connecting" || voice.phase === "listening" || voice.phase === "stopping"
         ? RECORDING_SEND_REASON
-        : inputDraft.trim() === ""
+        : inputDraft.trim() === "" && !(attachmentPrompt && attach.uploadedAttachments.length && !runIsRunning)
           ? EMPTY_INPUT_REASON
           : null;
   const sendDisabled = sendDisabledReason !== null;
@@ -1975,8 +1978,8 @@ function useCopilotKitV2PanelController({
     skillTrigger,
     speech,
     streamSlots,
-    followUpSuggestions,
-    templateSuggestions,
+    followUpSuggestions: attachmentPrompt ? { ...followUpSuggestions, texts: [] } : followUpSuggestions,
+    templateSuggestions: attachmentPrompt ? [] : templateSuggestions,
     threadId,
     userMessageAttachmentsContextValue,
     visibleAttachmentOptions,

@@ -29,6 +29,16 @@ export async function liveGuideEvidence(tx: StageTransaction, stage: SharedStage
     const transcript = readAidtInterviewTranscript(draft.fields, id);
     const excerpt = checkedInterviewExcerpt(draft.fields, id, stage.projectId);
     const source = readAidtInterviewMaterials(draft.fields, id, stage.projectId).find(m => m.key === transcript?.sourceKey)?.reference;
+    if (transcript?.nativeDocument) {
+      const pin = transcript.nativeDocument;
+      const source = excerpt && await tx.evidence.nativeDocument?.(id, pin.clientMessageId, pin.attachmentId);
+      return source && excerpt && source.pin.name === pin.name && source.text.includes(excerpt.text)
+        ? hash([pin, transcript.text, interview?.consent?.observedAt]) : null;
+    }
+    if (transcript?.nativeAudio) {
+      const text = excerpt && interview?.consent?.asr && await tx.evidence.nativeTranscript?.(id, transcript.nativeAudio);
+      return text && excerpt && text.includes(excerpt.text) ? hash([transcript.nativeAudio,interview?.consent?.observedAt]) : null;
+    }
     if (!interview?.consent?.notes || isAidtInterviewArchived(draft.fields, id)
       || !excerpt || !source || !await tx.evidence.readableFile(source)) return null;
     const identity = [source, transcript, interview.consent.observedAt];
@@ -79,6 +89,8 @@ export async function discloseGuideStage(tx: StageTransaction, row: SharedStageV
       const id = interview.id, key = aidtSituationDiagramKey(id);
       const active = readAidtInterviews(latestFields).find(item => item.id === id);
       const scope = aidtGuideScopeKey(2,id);
+      const native = readAidtInterviewTranscript(fields, id);
+      if (native?.nativeAudio || native?.nativeDocument) keys.add(scope);
       const card = cards?.find(item => item.id === id);
       if (keys.has(scope) && (card?.photoRef || card?.photoAttachment || fields[researchMaterialKey("photo",id)])) {
         const oldPhoto = readAidtInterviewPhoto(draft, interview,row.projectId)?.reference;
@@ -116,7 +128,7 @@ export async function discloseGuideStage(tx: StageTransaction, row: SharedStageV
     const hasSavedText = sensitive.some(field => saved[field]);
     const card = row.stageId === 2 && cards?.find(c => c.id === id);
     const historicalNative = row.stageId === 2
-      ? !!readAidtInterviewTranscript(fields,id)?.checked || !!interviewAudioText(fields, id, row.projectId) || !!(card && (card.context || card.quote))
+      ? !!readAidtInterviewTranscript(fields,id)?.nativeDocument || !!readAidtInterviewTranscript(fields,id)?.nativeAudio || !!readAidtInterviewTranscript(fields,id)?.checked || !!interviewAudioText(fields, id, row.projectId) || !!(card && (card.context || card.quote))
       : readAidtTestGroups(fields).some(g => g.id === id && aidtTestGuideBasis(g) === "field" && (g.said || g.did || g.interpretation));
     if (!pinned && !hasSavedText && !historicalNative) continue;
     const live = await liveGuideEvidence(tx, latest, id);

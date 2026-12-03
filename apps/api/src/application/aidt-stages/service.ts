@@ -1,3 +1,4 @@
+import { interviewDocumentText, interviewAudioText, readAidtInterviewTranscript, readAidtInterviews } from "@repo/contracts/aidt-workshop/aidt-interviews";
 import { AidtOutputEditTarget, AidtOutputEditCommand } from "@repo/contracts/aidt-workshop/output-edits";
 import { useOutputEdits } from "./output-edits";
 import { problemGuideInstruction, skippedProblemQuestion } from "./guide-problem";
@@ -227,6 +228,27 @@ export class AidtStagesService {
     }
     return accessGuide();
   }
+  nativeInterviewDocument(actor: StageActor, entityId: string, clientMessageId: string) {
+    return this.access(actor, false, async (tx, decision) => {
+      const fields = unwrap(await tx.current(2), decision)?.content.draft.fields;
+      const card = fields && readAidtInterviews(fields).find(item => item.id === entityId);
+      const result = fields && card?.guideConfirmed && card.consent?.notes && fields["interviewArchived:" + entityId] !== "true"
+        && await tx.evidence?.nativeDocument?.(entityId, clientMessageId);
+      if (!result) throw new AidtStageError("AIDT_STAGE_NOT_FOUND");
+      return result;
+    });
+  }
+  nativeInterviewTranscript(actor: StageActor, entityId: string) {
+    return this.access(actor, false, async (tx, decision) => {
+      const stage = unwrap(await tx.current(2), decision);
+      const fields = stage?.content.draft.fields;
+      const pin = fields && readAidtInterviewTranscript(fields, entityId)?.nativeAudio;
+      const text = pin && fields && interviewAudioText(fields, entityId, actor.projectId)
+        && await tx.evidence?.nativeTranscript?.(entityId, pin);
+      if (!text) throw new AidtStageError("AIDT_STAGE_NOT_FOUND");
+      return { text, name:pin!.name, hash:pin!.transcriptHash };
+    });
+  }
   intake(actor: StageActor, raw: { stageId: number; entityId: string }) {
     const input = operations.intake.in.safeParse({ ...raw, projectId: actor.projectId });
     if (!input.success) throw new AidtStageError("AIDT_STAGE_INVALID");
@@ -390,7 +412,7 @@ export class AidtStagesService {
     return this.save(actor, input, true);
   }
 
-  save(actor:StageActor,raw:SaveStageInput, ordered = false) {
+  save(actor:StageActor,raw:SaveStageInput, ordered = false, trustedAudioCard?: string) {
     if(isStageRequestTooLarge(raw)) throw new AidtStageError("AIDT_STAGE_TOO_LARGE");
     const parsed=SaveInput.safeParse({...raw,projectId:actor.projectId}); if(!parsed.success) throw new AidtStageError("AIDT_STAGE_INVALID");
     let input=parsed.data; const key=stageRequestKey(input);
@@ -422,6 +444,22 @@ export class AidtStagesService {
           if (report && previousReport(current) && !previousReport(visible)) throw new AidtStageError("AIDT_STAGE_READONLY");
           input = { ...input, content: { ...input.content, draft } };
           if (isStageRequestTooLarge(input)) throw new AidtStageError("AIDT_STAGE_TOO_LARGE");
+        }
+        if (input.stageId === 2) {
+          const fields = input.content.draft.fields;
+          for (const card of readAidtInterviews(fields)) {
+            const transcript = readAidtInterviewTranscript(fields, card.id);
+            if (transcript?.nativeDocument && fields["interviewTranscript:" + card.id] !== current?.content.draft.fields["interviewTranscript:" + card.id]) {
+              const pin = transcript.nativeDocument;
+              const source = await tx.evidence?.nativeDocument?.(card.id, pin.clientMessageId, pin.attachmentId);
+              if (!source || source.pin.name !== pin.name || !interviewDocumentText(fields, card.id)
+                || !source.text.includes(transcript.text) || transcript.nativeAudio) throw new AidtStageError("AIDT_STAGE_INVALID");
+            }
+            if (!transcript?.nativeAudio || card.id === trustedAudioCard) continue;
+            const stored = current?.content.draft.fields;
+            if (!stored || ["interviewTranscript:" + card.id].some(key => stored[key] !== fields[key]))
+              throw new AidtStageError("AIDT_STAGE_READONLY");
+          }
         }
         return current;
       },

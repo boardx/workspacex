@@ -5,6 +5,19 @@ import type {AidtNativeRunInput,AidtNativeRunInputRepository} from "../../applic
  * application orchestration rechecks managed identity, canonical thread, and stage permissions. */
 export class PgAidtNativeRunInputRepository implements AidtNativeRunInputRepository {
  constructor(private db:DatabasePort){}
+ hasSharedAudio(orgId:OrgId, runId:string, attachmentId:string) {
+  return this.db.withTenant(orgId, async s => {
+   const result = await s.query(`SELECT 1 FROM agent_runs r
+    JOIN chat_message_attachments a ON (a.org_id,a.thread_id,a.message_id)=(r.org_id,r.thread_id,r.input_message_id)
+    JOIN chat_messages m ON (m.org_id,m.thread_id,m.id)=(a.org_id,a.thread_id,a.message_id)
+    JOIN chat_threads t ON (t.org_id,t.id)=(m.org_id,m.thread_id)
+    WHERE r.org_id=$1 AND r.id=$2 AND a.id=$3 AND a.cancelled_at IS NULL
+      AND t.ownership_layer='project' AND NOT t.agent_private AND t.group_id IS NULL
+      AND t.visibility_scope='plenary' AND COALESCE(m.visibility_scope,t.visibility_scope)='plenary'
+      AND m.author_kind='human' AND NOT m.raw_transcript`,[orgId,runId,attachmentId]);
+   return result.rows.length > 0;
+  });
+ }
  read(orgId:OrgId,runId:string):Promise<AidtNativeRunInput|undefined>{
   return this.db.withTenant(orgId,async s=>{
    const rows=await s.query<AidtNativeRunInput>(`

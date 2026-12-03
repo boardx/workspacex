@@ -6,6 +6,7 @@ import { aidtFixtureApi, createAidtFixtureProject, seedPriorWorkshopStages, send
 import { FULLSTACK_E2E } from "./fullstack-smoke-fixture";
 
 test("an interview advances from numbered questions to a verified discovery card in the same composer", async ({ page }) => {
+  test.setTimeout(Math.max(test.info().timeout, 120_000));
   await page.goto("/login");
   await page.getByTestId("login-email").fill(FULLSTACK_E2E.leadEmail);
   await page.getByTestId("login-password").fill(FULLSTACK_E2E.leadPassword);
@@ -26,17 +27,20 @@ test("an interview advances from numbered questions to a verified discovery card
   await page.goto(path + "?" + new URLSearchParams({ step: "2", entity: id, tool: "chat" }));
   const guide = page.getByTestId("aidt-field-guide");
   const panel = page.getByTestId("aidt-interview-artifacts");
-  const input = guide.getByTestId("copilotkit-v2-input");
+  const input = page.getByTestId("copilotkit-v2-input");
   const questions = "1、图书馆哪些书更多人借？\n2、图书馆设计多大合适？";
   await expect(input).toBeVisible();
   await expect(panel).toHaveCount(0);
   await sendGuideMessage(page, questions);
-  await expect(guide).toContainText("确认提纲");
+  await expect(guide.getByRole("region", { name: "核对访谈提纲" })).toContainText("图书馆哪些书更多人借");
   expect(readAidtInterviews((await read()).content.draft.fields)[0]).toMatchObject({ goal, guideConfirmed: false });
-  await sendGuideMessage(page, "就用这两题");
+  const grouped = await sendGuideMessage(page, "主要问题和扩展问题各三题");
+  const adopted = grouped.state.proposal!.value;
+  expect(adopted).toContain("扩展问题");
+  await sendGuideMessage(page, "确认提纲");
   await expect(guide.getByLabel("访谈材料对话")).toBeVisible();
-  expect(readAidtInterviews((await read()).content.draft.fields)[0]).toMatchObject({ goal, adopted: questions, guideConfirmed: true });
-  await expect(panel).toHaveCount(0);
+  expect(readAidtInterviews((await read()).content.draft.fields)[0]).toMatchObject({ goal, adopted, guideConfirmed: true });
+  await expect(panel).toContainText("访谈提纲");
   const enter = async (text: string) => {
     await input.fill(text);
     await input.press("Enter");
@@ -44,9 +48,15 @@ test("an interview advances from numbered questions to a verified discovery card
     await expect(input).toBeEditable();
     await expect(guide.getByRole("alert")).toHaveCount(0);
   };
+  await enter("放大访谈提纲");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("访谈提纲");
+  await dialog.getByTestId("dialog-close").click();
   await enter("已获授权：共享文字记录");
   const excerpt = "午间下课后通常有好几个人一起进来借书。";
   await enter("原文：访谈验收练习记录\n管理员：" + excerpt);
+  await expect(guide).toContainText("跳过照片");
+  await enter("生成情境示意图");
   await expect(guide).toContainText("时间点、页码或段落");
   await enter("第 2 段");
   await enter(excerpt);
@@ -54,15 +64,23 @@ test("an interview advances from numbered questions to a verified discovery card
   await expect.poll(async () => readAidtInterviewTranscript((await read()).content.draft.fields, id)).toMatchObject({ checked: true, locator: "第 2 段", text: excerpt });
   await page.reload();
   await expect(guide).toContainText("已对照原件校对");
-  await sendGuideMessage(page, excerpt);
-  await sendGuideMessage(page, "管理员在午间借阅柜台整理还书时回答。");
-  await expect(guide).toContainText("确认生成发现卡");
+  await enter("填写：" + excerpt);
+  await expect(guide).toContainText("待核对");
+  await enter("确认");
+  await enter("填写：管理员在午间借阅柜台整理还书时回答。");
+  await expect(guide).toContainText("待核对");
+  await enter("确认");
+  await expect(guide).toContainText("核对发现卡");
+  await enter("核对发现卡");
+  await expect(guide).toContainText("确认发现卡");
   expect((await read()).content.draft.fields["interviewConfirmed:" + id]).not.toBe("true");
-  await enter("确认生成发现卡");
+  await enter("确认发现卡");
   await expect(panel).toContainText(excerpt);
   await expect(panel.getByRole("textbox")).toHaveCount(0);
   await expect(panel.getByRole("button", { name: "编辑", exact: true })).toHaveCount(2);
+  await expect(panel.getByRole("button", { name: "放大", exact: true })).toHaveCount(2);
+  await expect(panel.getByRole("button", { name: "导出 PDF / 打印", exact: true })).toHaveCount(2);
   await page.reload();
-  await expect(guide).toContainText("已生成发现卡");
+  await expect(guide).toContainText("已生成");
   await expect(panel).toContainText("第 2 段");
 });

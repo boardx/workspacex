@@ -1,5 +1,6 @@
 "use client";
 
+import { InterviewOutputContext } from "../lib/aidt-interview-output-command";
 import * as React from "react";
 import { Maximize2, Pencil, Printer } from "lucide-react";
 import { AIDT_SHEET_SUBTITLES, type AidtSheetCode, type AidtSheetTemplate } from "@repo/contracts/aidt-sheet-templates";
@@ -159,12 +160,23 @@ function OutputWithActions({ document: doc, target, token, canEdit, template, su
   }
   const sheetProps = { document: doc, values, template, subtitle, version: target.sourceRevision, editRevision: saved?.revision ?? 0 };
   const finding = doc.code === "2-2";
-  return <section data-output-id={doc.id} data-testid={finding ? "aidt-interview-finding" : doc.code === "2-1" ? "aidt-interview-question-list" : undefined} className="min-w-0 space-y-2">
-    <div role="group" aria-label={doc.title + "操作"} className="flex flex-wrap justify-end gap-1">
+  const handlers = React.useContext(InterviewOutputContext);
+  React.useLayoutEffect(() => {
+    if (!handlers) return;
+    handlers.set(doc.code, action => {
+      if (!saved || !templateReady || printing) throw new Error("产物尚未就绪，请稍后重试。");
+      if (action === "view") void open("view");
+      else void print();
+    });
+    return () => { handlers.delete(doc.code); };
+  });
+  const controls = <div role="group" aria-label={doc.title + "操作"} className="flex flex-wrap justify-end gap-1">
       {canEdit && <Button type="button" size="xs" variant="outline" disabled={!saved || !templateReady} onClick={() => open("edit")}><Pencil aria-hidden className="size-3.5" />编辑</Button>}
       <Button type="button" size="xs" variant="outline" disabled={!saved} onClick={() => open("view")}><Maximize2 aria-hidden className="size-3.5" />放大</Button>
       <Button type="button" size="xs" variant="outline" disabled={!saved || !templateReady || printing} onClick={() => void print()}><Printer aria-hidden className="size-3.5" />{printLabel}</Button>
-    </div>
+    </div>;
+  return <section data-output-id={doc.id} data-testid={finding ? "aidt-interview-finding" : doc.code === "2-1" ? "aidt-interview-question-list" : undefined} className="min-w-0 space-y-2">
+    {controls}
     {saved && <AidtOutputSheet {...sheetProps} paperRef={sheet} />}
     {saved && doc.details}
     {!mode && <>{message && <p role="status" className="text-13">{message}</p>}

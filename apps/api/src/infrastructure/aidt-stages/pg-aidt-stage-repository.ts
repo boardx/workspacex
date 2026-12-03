@@ -1,3 +1,4 @@
+import { readNativeTranscript } from "../agent-run/audio-transcript-storage";
 import { aidtEntityThreadId } from "../../application/aidt-stages/entity-thread";
 import { readAidtInterviews } from "@repo/contracts/aidt-workshop/aidt-interviews";
 import { revokedAidtInterviewIds } from "../../domain/chat/aidt-source-revocation";
@@ -28,7 +29,7 @@ function boundDatabase(session:TenantSession,orgId:OrgId):DatabasePort { return 
 type Row={project_id:string;stage_id:number;revision:number;content:unknown;source_stage_revisions:unknown;updated_by:string;updated_at:Date|string;request_key:string};
 function stage(row:Row):SharedStageValue {return SharedStage.parse({projectId:row.project_id,stageId:row.stage_id,revision:row.revision,content:row.content,sourceStageRevisions:row.source_stage_revisions,updatedBy:row.updated_by,updatedAt:new Date(row.updated_at).toISOString()});}
 export class PgAidtStageRepository implements AidtStageRepository {
-  constructor(private readonly db:DatabasePort) {}
+  constructor(private readonly db:DatabasePort, private readonly objects?: import("../../application/artifact/ports").ObjectStore) {}
   inProject<T>(actor:StageActor,fn:(tx:StageTransaction)=>Promise<T>):Promise<T> {
     return this.db.withTenant(actor.orgId,async s=>{
       // Same lock as tag replacement/archiving. Organization status cannot change during write.
@@ -43,6 +44,7 @@ export class PgAidtStageRepository implements AidtStageRepository {
       await s.query(`SELECT user_id FROM general_project_members WHERE org_id=$1 AND project_id=$2 AND user_id=$3 FOR SHARE`,[actor.orgId,actor.projectId,actor.userId]);
       const ref={kind:"project" as const,id:actor.projectId};
       const db = boundDatabase(s, actor.orgId);
+      const objects = this.objects;
       return fn({identity:new PgIdentityRepository(db),
         evidence: {
           async readableFile(ref) {
@@ -59,6 +61,40 @@ export class PgAidtStageRepository implements AidtStageRepository {
               return !file.failed && file.versionId === ref.versionId && file.sha256 === ref.sha256 && file.sizeBytes === ref.bytes
                 && file.filename === ref.name && file.mime.split(";")[0]?.trim().toLowerCase() === ref.mime.split(";")[0]?.trim().toLowerCase();
             });
+          },
+          async nativeDocument(entityId, clientMessageId, attachmentId) {
+            const thread = aidtEntityThreadId(actor, 2, entityId, "stage");
+            const result = await s.query<{ id: string; filename: string; excerpt: string | null }>(`SELECT a.id, a.filename,
+                CASE WHEN a.extraction_status='extracted' THEN LEFT(a.extracted_excerpt, 1700) END AS excerpt
+              FROM chat_message_attachments a
+              JOIN chat_messages m ON (m.org_id,m.thread_id,m.id)=(a.org_id,a.thread_id,a.message_id)
+              JOIN chat_threads t ON (t.org_id,t.id)=(a.org_id,a.thread_id)
+              WHERE a.org_id=$1 AND t.project_id=$2 AND t.id=$3 AND m.client_message_id=$4
+                AND ($5::text IS NULL OR a.id=$5) AND a.cancelled_at IS NULL
+                AND (a.mime IN ('application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document') OR a.mime LIKE 'text/%')
+                AND m.author_kind='human' AND NOT m.raw_transcript AND COALESCE(m.visibility_scope,t.visibility_scope)='plenary'
+                AND t.visibility_scope='plenary' AND t.ownership_layer='project' AND NOT t.agent_private AND t.group_id IS NULL
+                AND NOT EXISTS (SELECT 1 FROM aidt_chat_privacy p WHERE p.org_id=t.org_id AND p.thread_id=t.id AND p.revoked_before >= m.created_at)
+              ORDER BY a.created_at,a.id LIMIT 1 FOR SHARE OF a,m,t`, [actor.orgId, actor.projectId, thread, clientMessageId, attachmentId ?? null]);
+            const row = result.rows[0];
+            return row ? { pin: { clientMessageId, attachmentId: row.id, name: row.filename }, text: (row.excerpt || "").slice(0, 1700).trim() } : null;
+          },
+          async nativeTranscript(entityId, pin) {
+            if (!objects) return null;
+            const thread = aidtEntityThreadId(actor,2,entityId,"stage");
+            const result = await s.query(`SELECT 1 FROM chat_message_attachments a
+              JOIN chat_messages m ON (m.org_id,m.thread_id,m.id)=(a.org_id,a.thread_id,a.message_id)
+              JOIN chat_threads t ON (t.org_id,t.id)=(a.org_id,a.thread_id)
+              JOIN agent_runs r ON (r.org_id,r.thread_id,r.input_message_id)=(m.org_id,m.thread_id,m.id)
+              JOIN aidt_run_context_snapshots snap ON (snap.org_id,snap.run_id,snap.thread_id,snap.input_message_id)=(r.org_id,r.id,r.thread_id,m.id)
+              WHERE a.org_id=$1 AND t.project_id=$2 AND t.id=$3 AND r.id=$4 AND a.id=$5 AND a.filename=$6
+                AND a.cancelled_at IS NULL AND a.mime IN ('audio/wav','audio/x-wav','audio/wave','audio/mpeg')
+                AND m.author_kind='human' AND NOT m.raw_transcript AND COALESCE(m.visibility_scope,t.visibility_scope)='plenary'
+                AND t.visibility_scope='plenary' AND t.ownership_layer='project' AND NOT t.agent_private AND t.group_id IS NULL
+                AND snap.selector_hash=r.aidt_selector_hash AND snap.requested_by=m.author_id
+                AND snap.selector_json->>'entityId'=$7 AND snap.selector_json->>'purpose'='stage' AND snap.selector_json->>'stageId'='2'
+              FOR SHARE OF a,m,t`,[actor.orgId,actor.projectId,thread,pin.runId,pin.attachmentId,pin.name,entityId]);
+            return result.rows.length ? readNativeTranscript(objects, actor.orgId, pin) : null;
           },
           async surveyResponseHash(surveyId, responseId) {
             // The native survey GET restricts response bodies to the owner. AIDT also requires a current project link.

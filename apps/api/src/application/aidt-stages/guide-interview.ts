@@ -70,7 +70,7 @@ export function explicitInterviewTurn(context: GuideDialogueContext): GuideDialo
   const count = !context.observation && requestedInterviewGroupSize(value);
   const outline = context.proposal?.fieldId === fieldId ? context.proposal.value : context.confirmed.interviewQuestions;
   if (count && outline) {
-    const goal = context.confirmed.goal;
+    const goal = context.confirmed.goal || context.interviewTopic;
     const additions = [
       [`围绕「${goal}」，您最近一次作决定时考虑了哪些因素？`, "您当时希望得到什么结果？", "您实际采取了哪些步骤？", "哪些环节最费时间？", "结果与预期有哪些差别？"],
       ["能举一个与刚才经历不同的例子吗？", "当时有哪些限制影响了您的选择？", "您怎样判断最后的做法是否合适？", "您试过哪些其他做法？", "如果再遇到类似情况，您会怎样处理？"],
@@ -89,7 +89,7 @@ export function explicitInterviewTurn(context: GuideDialogueContext): GuideDialo
   const confirms = explicitlyApprovesOutline(value, context.observation);
   const acceptsShownText = simpleAssent.test(value) && context.proposal && context.exchanges?.at(-1)?.assistant.includes(context.proposal.value);
   if (context.proposal?.fieldId === fieldId && (confirms || acceptsShownText)) {
-    return { intent: "answer", answers: [{ fieldId, value: context.proposal.value }], reply: context.observation ? "已确认这份观察计划。" : "已确认这份访谈提纲。", approveInterviewQuestions: true };
+    return { intent: "answer", answers: [{ fieldId, value: context.proposal.value }], reply: context.observation ? "已确认这份观察计划。" : "已保存这份访谈提纲。现在可以开始真实访谈，结束后带回记录或原话。", approveInterviewQuestions: true };
   }
   if (context.proposal?.fieldId === fieldId && simpleAssent.test(value)) {
     return { intent: "clarify", answers: [], reply: reviewInterviewQuestions(context.proposal.value, context.observation) };
@@ -98,8 +98,16 @@ export function explicitInterviewTurn(context: GuideDialogueContext): GuideDialo
     const questions = context.proposal?.value || context.confirmed.interviewQuestions;
     if (questions) return { intent: "correct", answers: [{ fieldId, value: questions }], reply: reviewInterviewQuestions(questions, context.observation) };
   }
+  if (!context.observation && context.currentField?.id === fieldId && !context.proposal && !context.confirmed.interviewQuestions) {
+    if (/^(?:请)?(?:帮我|帮我们|你帮我|你帮我们|请你)?(?:根据(?:访谈)?(?:主题|目标))?(?:拟|拟定|推理|生成|想)(?:几个|一些|一份)?(?:访谈)?(?:问题|提纲)?[。！!]?$/u.test(value)) {
+      const draft = suggestInterviewQuestions(context.confirmed.goal || context.interviewTopic || "本次访谈");
+      return { intent: "answer", answers: [{ fieldId, value: draft }], reply: reviewInterviewQuestions(draft) };
+    }
+    if (confirms && !context.suggestedValue) return { intent: "clarify", answers: [],
+      reply: "你们想问受访者哪些问题？可以写下自己的问题，也可以让我帮你拟题。" };
+  }
   if (context.currentField?.id === fieldId && !context.proposal && confirms) {
-    const questions = context.suggestedValue || suggestInterviewQuestions(context.confirmed.goal!, context.observation);
+    const questions = context.suggestedValue || suggestInterviewQuestions(context.confirmed.goal || context.interviewTopic || "本次访谈", context.observation);
     return { intent: "answer", answers: [{ fieldId, value: questions }], reply: "请先核对清单。" };
   }
   if ((context.currentField?.id === fieldId || context.confirmed.interviewQuestions) && studentQuestionList(value, context.observation)) {
@@ -107,9 +115,19 @@ export function explicitInterviewTurn(context: GuideDialogueContext): GuideDialo
   }
 }
 
-export function suggestInterviewQuestions(goal: string, observation = false) {
+export function suggestInterviewQuestions(goal: string, observation = false, original = "") {
   if (observation) return `1、围绕「${goal}」记录现场人员先做什么、接着做什么。\n2、留意哪一步出现停顿、重复或求助，并记下当时的情境。`;
-  return `1、关于「${goal}」，您能回忆一下最近一次遇到的具体情况吗？\n2、那次您观察到了什么？有没有和往常不同的地方？`;
+  const columns = interviewQuestionColumns(original);
+  const topic = Array.from(goal.replace(/\s+/gu, " ").trim()).slice(0, 100).join("");
+  const defaults = [
+    [`关于「${topic}」，您能回忆一下最近一次遇到的具体情况吗？`, "当时您是怎样处理的？", "最后的结果怎样？"],
+    ["能举个具体例子吗？", "有哪些因素影响了您的选择？", "如果再遇到类似情况，您希望哪里有所不同？"],
+  ];
+  return columns.map(({ label, items }, i) => {
+    const overflow = i === 1 ? columns[0]!.items.slice(3) : [];
+    const questions = [...new Set([...items, ...overflow, ...defaults[i]!])].slice(0, 3);
+    return [label, ...questions.map((q, n) => `${n + 1}、${q}`)].join("\n");
+  }).join("\n");
 }
 
 export function reviewInterviewQuestions(questions: string, observation = false) {

@@ -22,6 +22,7 @@ export type GuideDialogueResult = z.infer<typeof dialogueResult> & Pick<AidtNati
 export type GuideDialogueContext = Pick<AidtGuideState, "currentField" | "confirmed" | "exchanges" | "waitingFor" | "suggestedValue" | "proposal"> & {
   stageId: AidtGuideStage;
   observation?: true;
+  interviewTopic?: string;
   skippedProblemFields?: string[];
   problemCard?: { title?: string; values: Record<string, string> };
   fields: AidtGuideField[];
@@ -73,7 +74,8 @@ export function guideDialogueInterpreter(model: ModelCallPort, modelProvider: st
           "区分想了解什么（goal）与要问受访者的具体问题（interviewQuestions）。编号或逐行提交的访谈问题保留原文，绝不可改记为目标。只有明确更正目标或角色才改已记录的 goal 或 participant。",
           "用户要求加几个扩展问题、帮我推理几个问题时，依据 confirmed.goal、participant 和现有 proposal.value 或 confirmed.interviewQuestions 直接拟出两到三个新的开放问题，不要反复追问想往哪个方向。已有上下文足够时必须提供可用草稿。新增题目保留现有题目，删除或修改第几题只改指定题，输出 interviewQuestions 为修订后的完整清单。可回退到提纲随时修订，waitingFor 的材料任务不能阻止准备问题。生成的拟题是建议，不是已发生的访谈证据。",
           "学生请求扩展问题时，保留既有主要问题与已有扩展问题，interviewQuestions 返回带「主要问题」和「扩展问题」两个独立标题的完整清单；新拟的扩展问题只放在「扩展问题」标题下，不将原主要问题改成扩展问题，不用没有分区的平铺清单。每个问题单独一行。",
-          "提纲阶段可以应学生请求拟题；在取得目标时也主动提出两三个围绕该目标、可直接问受访者经历的开放式问题。用 interviewQuestions 返回整份待核对的问题，每行一题，总长不超过1000字。修订某一题时保留其余题目。提纲仅是草稿，不能代为确认。",
+          "提纲阶段可以应学生请求拟题；先询问学生自己想问哪些问题；角色和目标为可选信息，缺少时参考 interviewTopic。学生提交初稿或要求代拟时，围绕目标优化为主要问题和扩展问题两组，默认各三题，每组独立从1编号。用 interviewQuestions 返回整份待核对的问题，每行一题，总长不超过1000字。修订某一题时保留其余题目。提纲仅是草稿，不能代为确认。",
+          "材料就绪后，请学生选择转写中的真实原话，再问当时情境和学生自己注意到的现象。observationFinding 保留学生的观察，不能从转写推测动作。已有答案只在学生明确更正时修改。",
           "询问操作、解释许可或举例说明时答疑，不改角色或目标。切勿要求跳转到其他面板确认提纲。",
         ] : []),
         ...(context.stageId === 3 ? ["personaFocus 记录学生选择突出的角色、需求或场景，不是 personaBehavior。当 currentField 为 personaFocus，学生说突出时间受限的场景、不能断言学生都赶时间时，personaFocus 应保留其选择的场景侧重点；如需同时修正行为，另写 personaBehavior，保留限定与未知，不扩大为所有人的事实。"] : []),

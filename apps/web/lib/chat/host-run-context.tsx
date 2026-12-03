@@ -4,12 +4,13 @@ import * as React from "react";
 export type HostRunSenderScope = Readonly<{ orgId?: string | null; userId?: string | null; sessionToken?: string | null; projectId?: string | null; threadId?: string | null }>;
 export type HostRunScope = Readonly<Required<{ [K in keyof HostRunSenderScope]: string }> & { task: string }>;
 export type HostRunObservation = Readonly<{ runId: string; threadId: string; clientMessageId: string | null }>;
-export type FrozenHostRunContext = Readonly<{ forwardedProps: Readonly<Record<string, unknown>>; matches: (sender: HostRunSenderScope) => boolean; threadId: string; started: (clientMessageId:string, text?:string) => void; accepted: (observation: HostRunObservation) => void }>;
+export type FrozenHostRunContext = Readonly<{ forwardedProps: Readonly<Record<string, unknown>>; matches: (sender: HostRunSenderScope) => boolean; threadId: string; started: (clientMessageId:string, text?:string, attachmentMimes?:readonly string[]) => void; accepted: (observation: HostRunObservation) => void }>;
 export type HostSendInput = { text: string; attachmentMimes: readonly string[]; whileRunning?: boolean };
 type Port = { prepare?: (sender: HostRunSenderScope, input: HostSendInput) => Promise<void | "handled"> | undefined; generation: number; capture: (sender: HostRunSenderScope) => FrozenHostRunContext; observe: (sender: HostRunSenderScope, observation: HostRunObservation, generation: number) => void };
 export const HOST_RUN_CONTEXT_UNAVAILABLE = "本次材料或访问范围尚未就绪，请重新核对后发送；草稿已保留。";
 export const HOST_RUN_BUSY = "当前讨论还在运行，请完成后再发送；草稿已保留。";
 const Context = React.createContext<Port | null>(null);
+export const GuidedComposerContext = React.createContext<string | null>(null);
 const scopeKeys = ["orgId", "userId", "sessionToken", "projectId", "threadId"] as const;
 const sameSender = (a: HostRunSenderScope, b: HostRunSenderScope) => scopeKeys.every(key => a[key] === b[key]);
 function freeze(value: unknown): void { if (value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); } }
@@ -20,7 +21,7 @@ function freezeProps(value: Readonly<Record<string, unknown>>) {
 }
 
 /** Optional transport data only. The host's selector never grants server permissions. */
-export function HostRunContextProvider({ scope, forwardedProps, prepareText, onRunAccepted, onAttemptStarted, children }: { scope: HostRunScope; prepareText?: (input: HostSendInput) => Promise<void | "handled"> | undefined; forwardedProps: Readonly<Record<string, unknown>> | null; onRunAccepted?: (observation: HostRunObservation) => void; onAttemptStarted?:(clientMessageId:string, text?:string)=>void; children: React.ReactNode }) {
+export function HostRunContextProvider({ scope, forwardedProps, prepareText, onRunAccepted, onAttemptStarted, children }: { scope: HostRunScope; prepareText?: (input: HostSendInput) => Promise<void | "handled"> | undefined; forwardedProps: Readonly<Record<string, unknown>> | null; onRunAccepted?: (observation: HostRunObservation) => void; onAttemptStarted?:(clientMessageId:string, text?:string, attachmentMimes?:readonly string[])=>void; children: React.ReactNode }) {
   const key = JSON.stringify([...scopeKeys.map(field => scope[field]), scope.task]);
   const lifetime = React.useRef({ key, generation: 0, active: true, scope, forwardedProps, onRunAccepted, onAttemptStarted, clientMessageId:null as string|null, observed:new Set<string>() });
   if (lifetime.current.key !== key) { lifetime.current.generation++; lifetime.current.clientMessageId=null; lifetime.current.observed.clear(); }
@@ -40,7 +41,7 @@ export function HostRunContextProvider({ scope, forwardedProps, prepareText, onR
     const owner = lifetime.current;
     if (!owner.active || owner.key !== key || owner.generation !== generation || !forwardedProps || !owner.forwardedProps || !scopeKeys.every(field => !!owner.scope[field]) || !sameSender(sender, owner.scope)) throw new Error("HOST_RUN_CONTEXT_UNAVAILABLE");
     const boundScope = { ...owner.scope }, props = freezeProps(owner.forwardedProps);
-    return Object.freeze({ forwardedProps: props, threadId: boundScope.threadId, matches: (current: HostRunSenderScope) => lifetime.current.active && lifetime.current.generation === generation && sameSender(current, boundScope), started: (clientMessageId, text) => { const owner=lifetime.current; if(owner.active && owner.generation===generation && owner.forwardedProps && clientMessageId!==owner.clientMessageId) {owner.clientMessageId=clientMessageId;owner.observed.clear();owner.onAttemptStarted?.(clientMessageId, text);} }, accepted: observation => publish(generation,observation) });
+    return Object.freeze({ forwardedProps: props, threadId: boundScope.threadId, matches: (current: HostRunSenderScope) => lifetime.current.active && lifetime.current.generation === generation && sameSender(current, boundScope), started: (clientMessageId, text, attachmentMimes) => { const owner=lifetime.current; if(owner.active && owner.generation===generation && owner.forwardedProps && clientMessageId!==owner.clientMessageId) {owner.clientMessageId=clientMessageId;owner.observed.clear();owner.onAttemptStarted?.(clientMessageId, text, attachmentMimes);} }, accepted: observation => publish(generation,observation) });
   }, observe(sender, observation, generation) {
     if (sameSender(sender, lifetime.current.scope)) publish(generation,observation);
   } }; }, [key, forwardedProps, prepareText, publish]);

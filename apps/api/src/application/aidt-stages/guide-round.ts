@@ -43,13 +43,13 @@ export function transitionGuideRound(
   const { record, stageId, roundBinding } = input;
   const previous = record.round;
   const revision = record.revision + 1;
-  if (action === "resumeRound") return { ...record, round: undefined, roundBinding: undefined, revision };
+  if (action === "resumeRound") return { ...record, ...(stageId === 2 && { skippedDiscoveryFields: undefined, revisitDiscoveryField: undefined }), round: undefined, roundBinding: undefined, revision };
   if (action === "confirmRound") {
     if (previous?.phase !== "review") throw new AidtStageError("AIDT_STAGE_REVISION_CONFLICT");
     return { ...record, revision, round: { ...previous, phase: "closed" } };
   }
   const config = input.config(record.confirmed);
-  const missingFields = missingGuideFields(stageId, config.fields, record.confirmed);
+  const missingFields = missingGuideFields(stageId, config, record.confirmed);
   const missing = missingFields.map(field => field.id);
   const blockers = [...new Set(config.fields.map(config.waiting).filter((reason): reason is string => !!reason))];
   if (record.proposal) blockers.push("还有一项待核对的草稿。");

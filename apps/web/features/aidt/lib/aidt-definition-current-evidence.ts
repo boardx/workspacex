@@ -14,6 +14,8 @@ export function aidtAuthorizedDefinitionCards(cards: readonly AidtDiscoveryCardD
     if (!current?.consent?.notes || isAidtInterviewArchived(currentFields, card.id)) return [];
     const transcript = readAidtInterviewTranscript(historicalFields, card.id);
     const material = transcript && readAidtInterviewMaterials(historicalFields, card.id).find(item => item.key === transcript.sourceKey);
+    if (transcript?.nativeAudio && (!current.consent.audio || !current.consent.asr
+      || readAidtInterviewTranscript(currentFields,card.id)?.nativeAudio?.transcriptHash !== transcript.nativeAudio.transcriptHash)) return [];
     if (material?.reference.mime.startsWith("audio/") && !current.consent.audio) return [];
     return [{ ...card, ...(current.consent.photos ? {} : { photoRef: "", photoAttachment: undefined }) }];
   });
