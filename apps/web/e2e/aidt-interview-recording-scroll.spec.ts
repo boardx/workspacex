@@ -9,7 +9,7 @@ test.use({
   launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] },
 });
 for (const width of [1280, 390]) {
-  test(`legacy chat link keeps recording in the conversation at ${width}px and retains playable audio`, async ({ page }) => {
+  test(`legacy chat link keeps recording in the conversation at ${width}px and keeps transcribed text editable`, async ({ page }) => {
     test.setTimeout(120_000);
     await page.setViewportSize({ width, height: 660 });
     await page.goto("/login", { waitUntil: "domcontentloaded" });
@@ -27,7 +27,7 @@ for (const width of [1280, 390]) {
       data: { operationId: randomUUID(), expectedRevision: 0, sourceStageRevisions: [{ stageId: 1, revision: prior!.revision }], content: { schemaVersion: 1,
         draft: { ideas: [], selectedIdeaId: "", fields: { ["interviewRecord:" + id]: JSON.stringify({
           version: 1, id, code: "U01", topicRevision: null, topic: "", goal: "", original: "初稿", adopted: questions,
-          guideConfirmed: true, consent: { observedAt: new Date().toISOString(), notes: true, audio: true, capture: true, asr: false, photos: false },
+          guideConfirmed: true, consent: { observedAt: new Date().toISOString(), notes: true, audio: true, capture: true, asr: true, photos: false },
         }) } } } },
     });
     expect(response.ok()).toBe(true);
@@ -36,7 +36,7 @@ for (const width of [1280, 390]) {
     const thread = new URL(page.url()).searchParams.get("thread")!;
     await page.goto(pathname + "?" + new URLSearchParams({ step: "2", tool: "chat", thread, entity: id }), { waitUntil: "domcontentloaded" });
     const guide = page.getByTestId("aidt-field-guide");
-    const input = guide.getByTestId("copilotkit-v2-input");
+    const input = page.getByTestId("copilotkit-v2-input");
     await expect(input).toBeVisible();
     const savedQuestions = guide.getByTestId("aidt-approved-outline");
     await savedQuestions.getByText("已确认的访谈提纲").click();
@@ -47,16 +47,14 @@ for (const width of [1280, 390]) {
     await expect(artifact.getByTestId("aidt-interview-finding")).toHaveCount(0);
     if (width < 768) await page.getByRole("button", { name: "返回对话" }).click();
     await expect(page.getByRole("link", { name: /工具与历史对话/ })).toHaveCount(0);
-    const recorder = guide.getByRole("region", { name: "当前受访者录音" });
-    await input.fill("开始录音");
-    await input.press("Enter");
-    await expect(recorder.getByRole("timer")).toBeVisible();
-    await expect(recorder.getByRole("timer")).not.toHaveText("00:00");
-    await input.fill("停止录音");
-    await input.press("Enter");
-    const audio = recorder.getByLabel("本页录音预览");
-    await expect(audio).toBeVisible();
-    await expect.poll(() => audio.evaluate((el: HTMLAudioElement) => el.duration)).toBeGreaterThan(0);
+    const microphone = page.getByTestId("chat-task-workbench-composer-mic");
+    await microphone.click();
+    await expect(page.getByTestId("chat-mic-listening")).toBeVisible();
+    await expect(page.getByTestId("chat-task-workbench-composer-recording-timer")).not.toHaveText("00:00");
+    await microphone.click();
+    await expect(microphone).toHaveAttribute("data-mic-status", "idle");
+    await expect(input).toBeEditable();
+    await expect(input).not.toHaveValue("");
     expect(new URL(page.url()).searchParams.get("thread")).toBe(thread);
     await page.screenshot({ path: test.info().outputPath("recording-" + width + ".png") });
   });

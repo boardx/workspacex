@@ -1,4 +1,4 @@
-import { interviewAudioText } from "@repo/contracts/aidt-workshop/aidt-interviews";
+import { interviewDocumentText, interviewAudioText } from "@repo/contracts/aidt-workshop/aidt-interviews";
 import { AIDT_DEMO_TURN_MARKER, type SharedStageValue } from "@repo/contracts/aidt-stages";
 import { isAidtCandidateRequest } from "@repo/contracts/aidt-candidate-request";
 import {
@@ -90,7 +90,7 @@ export function checkedInterviewExcerpt(fields: Draft["fields"], entityId: strin
   if (interviewSyntheticAsrContext(fields,entityId,projectId)) return;
   const interview = AidtInterviewDraftRecordSchema.safeParse(json(fields["interviewRecord:" + entityId]));
   if (!interview.success || interview.data.id !== entityId || !interview.data.consent?.notes || fields["interviewArchived:" + entityId] === "true") return;
-  const recognized = interviewAudioText(fields, entityId, projectId);
+  const recognized = interviewDocumentText(fields, entityId) ?? interviewAudioText(fields, entityId, projectId);
   if (recognized) return recognized;
   const source = AidtCheckedInterviewExcerptSchema.safeParse(json(fields["interviewTranscript:" + entityId]));
   if (!source.success || !source.data.sourceKey.startsWith("interviewMaterial:" + entityId + ":")) return;

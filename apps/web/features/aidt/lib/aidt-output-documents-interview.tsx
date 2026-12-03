@@ -1,15 +1,16 @@
 import { AIDT_INTERVIEW_SYNTHETIC_ASR_PREFIX } from "@repo/contracts/aidt-test-research";
 import { readAidtSituationDiagram } from "@repo/contracts/aidt-workshop/aidt-situation-diagram";
+import { AidtNativeTranscript } from "../components/aidt-native-transcript";
 import { AidtSituationDiagram } from "../components/aidt-situation-diagram";
 import { interviewQuestionColumns } from "@repo/contracts/aidt-workshop/interview-outline";
 import { AidtResearchMaterialPreview } from "../components/aidt-research-material";
-import { getAidtInterviewFinding, isAidtObservation, readAidtInterviewMaterials, readAidtInterviewPhoto, readAidtInterviewTranscript } from "./aidt-interviews";
+import { getAidtInterviewFinding, interviewDocumentText, interviewAudioText, isAidtObservation, readAidtInterviewMaterials, readAidtInterviewPhoto, readAidtInterviewTranscript } from "./aidt-interviews";
 import { hasAidtGuideArtifact } from "./aidt-guide-artifact";
 import { readPreparedAidtInterview } from "./aidt-output-documents-preparation";
 import { OutputImage, OutputNotes } from "./aidt-output-documents-media";
 import { outputDocument, type AidtOutputDocumentInput } from "./aidt-output-documents-model";
 
-export async function interviewDocuments({ stage, entityId }: AidtOutputDocumentInput) {
+export async function interviewDocuments({ stage, entityId, sessionToken }: AidtOutputDocumentInput) {
   const { projectId, content: { draft } } = stage;
   const interview = readPreparedAidtInterview(stage, entityId);
   if (!interview) return [];
@@ -26,8 +27,9 @@ export async function interviewDocuments({ stage, entityId }: AidtOutputDocument
   const finding = getAidtInterviewFinding(draft, interview);
   const transcript = readAidtInterviewTranscript(draft.fields, entityId);
   const original = readAidtInterviewMaterials(draft.fields, entityId, projectId).find(item => item.key === transcript?.sourceKey);
-  if (!original || !transcript?.checked || !transcript.locator.trim() || !transcript.text.trim()
-    || original.reference.mime.startsWith("image/") || (original.reference.mime.startsWith("audio/") && !interview.consent.audio)) return [guide];
+  const recognized = interviewDocumentText(draft.fields, entityId) ?? interviewAudioText(draft.fields, entityId, projectId);
+  if (!transcript || (!recognized && (!original || !transcript.checked || !transcript.locator.trim() || !transcript.text.trim()
+    || original.reference.mime.startsWith("image/") || (original.reference.mime.startsWith("audio/") && !interview.consent.audio)))) return [guide];
   const quote = !observation && transcript.text.includes(finding.quote.trim()) ? finding.quote.trim() : "";
   const headline = finding.headlineKind === "student-summary" ? finding.headline.trim() : "";
   const photo = readAidtInterviewPhoto(draft, interview, projectId);
@@ -46,9 +48,11 @@ export async function interviewDocuments({ stage, entityId }: AidtOutputDocument
     labels: observation ? { quote: "观察记录摘录", behavior: "观察发现" } : { quote: label, behavior: "学生概括 / 观察到的行为" },
     footnote: [interview.code, interview.participantRole, synthetic && "合成音频软件测试 · 非真人访谈，内容不作为真实用户证据。"].filter(Boolean).join(" · "),
     details: <OutputNotes title="发现详情与来源" rows={[
-      [label, quote], ["摘录", transcript.text], ["材料定位", original.reference.name + " · " + transcript.locator],
+      [label, quote], ["摘录", transcript.text], ["材料定位", (original?.reference.name ?? recognized?.name) + " · " + transcript.locator],
       ["学生的解释", draft.fields["interviewInterpretation:" + entityId]],
-    ]}><details><summary className="cursor-pointer">查看{subject}原件</summary>
-      <AidtResearchMaterialPreview projectId={projectId} reference={original.reference} quote={quote || undefined} /></details></OutputNotes>,
+    ]}>{original && <details><summary className="cursor-pointer">查看{subject}原件</summary>
+      <AidtResearchMaterialPreview projectId={projectId} reference={original.reference} quote={quote || undefined} /></details>}
+      {transcript.nativeAudio && sessionToken && <AidtNativeTranscript projectId={projectId} entityId={entityId} sessionToken={sessionToken}
+        name={transcript.nativeAudio.name} hash={transcript.nativeAudio.transcriptHash} />}</OutputNotes>,
   })];
 }

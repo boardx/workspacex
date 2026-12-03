@@ -1066,6 +1066,7 @@ import { PgAidtStageRepository } from "./infrastructure/aidt-stages/pg-aidt-stag
 import { isAidtModuleEnabled } from "./infrastructure/aidt/aidt-module";
 import { AidtRawFilesController, AidtRawUploadGuard } from "./interface/controllers/aidt-raw-files.controller";
 import { AIDT_RAW_FILES_SERVICE } from "./application/aidt-files/ports";
+import { AidtInterviewAudio } from "./application/agent-run/aidt-interview-audio";
 import { AidtRawFilesService } from "./application/aidt-files/service";
 import { PgAidtRawFilesRepository } from "./infrastructure/aidt-files/pg-aidt-raw-files-repository";
 import { AidtRunContextController } from "./interface/controllers/aidt-run-context.controller";
@@ -1996,9 +1997,9 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     { provide: AIDT_RUN_CONTEXT_STORE, useFactory: (db: DatabasePort) => new PgAidtRunContextStore(db), inject: [DATABASE_PORT] },
     {
       provide: PgAidtRunContextProvider,
-      useFactory: (db: DatabasePort, packs: import("./application/skill-import/ports").SkillStarterPackSource, store: PgAidtRunContextStore,agents:AidtNativeAgents) =>
-        new PgAidtRunContextProvider(db, packs, store, isAidtModuleEnabled,undefined,agents),
-      inject: [DATABASE_PORT, SKILL_STARTER_PACK_SOURCE, AIDT_RUN_CONTEXT_STORE,AIDT_NATIVE_AGENTS],
+      useFactory: (db: DatabasePort, packs: import("./application/skill-import/ports").SkillStarterPackSource, store: PgAidtRunContextStore,agents:AidtNativeAgents, objects: ObjectStore) =>
+        new PgAidtRunContextProvider(db, packs, store, isAidtModuleEnabled,undefined,agents,objects),
+      inject: [DATABASE_PORT, SKILL_STARTER_PACK_SOURCE, AIDT_RUN_CONTEXT_STORE,AIDT_NATIVE_AGENTS,OBJECT_STORE],
     },
     { provide: AIDT_MESSAGE_ACCEPTANCE, useExisting: PgAidtRunContextProvider },
     { provide: AIDT_RUN_CONTEXT_EXECUTION, useExisting: PgAidtRunContextProvider },
@@ -2643,15 +2644,15 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     {
       provide: STANDARD_AUDIO_SERVICE,
       useFactory: (db: DatabasePort, owner: NativeSessionOwner | null, authority: ToolExecutionAuthority,
-        repo: IdentityRepository, ids: DecisionIdFactory, chat: ChatRepository, objects: ObjectStore, provider: AsrProviderPort) => {
+        repo: IdentityRepository, ids: DecisionIdFactory, chat: ChatRepository, objects: ObjectStore, provider: AsrProviderPort, stages: AidtStagesService, agents: AidtNativeAgents) => {
         const socketPath = process.env.NATIVE_SESSION_SOCKET;
         if (!owner || !socketPath || !provider.isConfigured() || !provider.modelRef) return null;
         return new DefaultStandardAudioService(owner, new PgNativeRunInputs(db, objects, {repo, ids, chat}),
           bound => ({...createNativeDraftSession({socketPath, ...bound}), execute: createNativeDocumentSession({socketPath, ...bound}).execute}),
-          authority, repo, objects, provider,true);
+          authority, repo, objects, provider,true, new AidtInterviewAudio(new PgAidtNativeRunInputRepository(db), agents, stages));
       },
       inject: [DATABASE_PORT, NATIVE_SESSION_OWNER, TOOL_EXECUTION_AUTHORITY, IDENTITY_REPOSITORY,
-        DECISION_ID_FACTORY, CHAT_REPOSITORY, OBJECT_STORE, ASR_PROVIDER],
+        DECISION_ID_FACTORY, CHAT_REPOSITORY, OBJECT_STORE, ASR_PROVIDER, AIDT_STAGES_SERVICE, AIDT_NATIVE_AGENTS],
     },
     {
       provide: STANDARD_IMAGE_SERVICE,
@@ -3184,11 +3185,11 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     },
     {
       provide: AIDT_STAGES_SERVICE,
-      useFactory: (db: DatabasePort, model: ModelCallPort, orgModels: OrgAgentModelReader) =>
-        new AidtStagesService(new PgAidtStageRepository(db), isAidtModuleEnabled,
+      useFactory: (db: DatabasePort, model: ModelCallPort, orgModels: OrgAgentModelReader, objects: ObjectStore) =>
+        new AidtStagesService(new PgAidtStageRepository(db, objects), isAidtModuleEnabled,
           guideDialogueInterpreter(model, readModelProviderConfig().provider,
             process.env.KERNEL_MODEL_ID?.trim() || process.env.KERNEL_DEFAULT_AGENT_MODEL_ID?.trim() || "", orgModels)),
-      inject: [DATABASE_PORT, MODEL_CALL_PORT, ORG_AGENT_MODEL_READER],
+      inject: [DATABASE_PORT, MODEL_CALL_PORT, ORG_AGENT_MODEL_READER, OBJECT_STORE],
     },
     {
       provide: PROJECT_MEMBER_CHAT_REPOSITORY,

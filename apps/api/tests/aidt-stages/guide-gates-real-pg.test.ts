@@ -141,8 +141,7 @@ it("revokes the exact interview source in guide state, current card, revision hi
     row = (await f.stages.get(f.actor,2)).stage!;
     const findings = { ...row.content.draft, discoveryCards:row.content.draft.discoveryCards!.map(card=>({...card,headline:"学生在雨天绕道"})) };
     const noDiagram = StageDraft.parse(confirmAidtInterviewFinding(findings,id,f.projectId));
-    await expect(saveDraft(f,2,noDiagram)).rejects.toMatchObject({reasonCode:"AIDT_STAGE_PREREQUISITE"});
-    const captured = await saveDraft(f,2,{...noDiagram,fields:{...noDiagram.fields,["interviewSituationDiagram:"+id]:"入口\n东侧通道"}});
+    const captured = await saveDraft(f,2,noDiagram);
     expect(JSON.stringify(captured.result)).toContain(participantStatement);
     await verifyRestrictedEditor(f,2,id,participantStatement,sourceKey);
     const live = await f.stages.guide(f.actor, 2, id);

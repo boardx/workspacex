@@ -31,6 +31,7 @@ const Interview = z.object({
   guideProposalMessageId: z.string().min(1).max(256).optional(),
   guideConfirmedAfterMessageId: z.string().min(1).max(256).optional(),
   guideConfirmed: z.boolean(),
+  photoChoice: z.enum(["skip", "diagram"]).optional(),
   consent: z.object({ observedAt: z.string().datetime(), notes: z.boolean(), photos: z.boolean(), audio: z.boolean().default(false), capture: z.boolean().optional(), asr: z.boolean().optional() }).nullable(),
 });
 export type AidtInterview = z.infer<typeof Interview>;
@@ -62,11 +63,26 @@ export function writeAidtInterviewAudio(draft: AidtUiStageDraft, id: string, sou
   return { ...attached, fields: { ...attached.fields, ["captured:" + sourceKey]: JSON.stringify(value.data) } };
 }
 
+export const AIDT_INTERVIEW_TRANSCRIPT_PATH = "/projects/:projectId/aidt/stages/2/interviews/:entityId/transcript";
+export const NativeInterviewAudio = z.object({
+  runId:z.string().min(1).max(256), attachmentId:z.string().min(1).max(256), name:z.string().min(1).max(300),
+  sourceHash:z.string().regex(/^[a-f0-9]{64}$/u), transcriptHash:z.string().regex(/^[a-f0-9]{64}$/u),
+}).strict();
+export type NativeInterviewAudio = z.infer<typeof NativeInterviewAudio>;
+export const AIDT_INTERVIEW_DOCUMENT_PATH = "/projects/:projectId/aidt/stages/2/interviews/:entityId/documents/:clientMessageId";
+export const NativeInterviewDocument = z.object({
+  clientMessageId: z.string().uuid(), attachmentId: z.string().min(1).max(256), name: z.string().min(1).max(300),
+}).strict();
+export type NativeInterviewDocument = z.infer<typeof NativeInterviewDocument>;
+export type NativeInterviewDocumentRead = { pin: NativeInterviewDocument; text: string };
 const Transcript = z.object({
   sourceKey: z.string(),
   locator: z.string().max(120),
   text: z.string().max(1700),
   checked: z.boolean(),
+  nativeAudio: NativeInterviewAudio.optional(),
+  nativeDocument: NativeInterviewDocument.optional(),
+  pasted: z.literal(true).optional(),
 });
 export type AidtInterviewTranscript = z.infer<typeof Transcript>;
 
@@ -115,9 +131,26 @@ export function interviewAudioText(fields: Readonly<Record<string, string>>, id:
   const transcript = readAidtInterviewTranscript(fields, id);
   if (!transcript?.text.trim()) return;
   const material = readAidtInterviewMaterials(fields, id, projectId).find(item => item.key === transcript.sourceKey);
+  if (transcript.nativeAudio && transcript.sourceKey === aidtInterviewMaterialKey(id, "chat-" + transcript.nativeAudio.attachmentId))
+    return { text: transcript.text, locator: "录音自动转写", name: transcript.nativeAudio.name };
   const audio = readAidtInterviewAudio(fields, transcript.sourceKey);
   if (!material?.reference.mime.startsWith("audio/") || !audio || audio.transcriptionStatus === "incomplete" || audio.draftTranscript !== transcript.text) return;
   return { text: transcript.text, locator: transcript.locator || "录音自动转写", name: material.reference.name };
+}
+
+export function interviewDocumentText(fields: Readonly<Record<string, string>>, id: string) {
+  const interview = parse(Interview, fields[recordKey(id)]);
+  const transcript = readAidtInterviewTranscript(fields, id);
+  if (!interview?.consent?.notes || !interview.guideConfirmed || isAidtInterviewArchived(fields, id) || !transcript?.text.trim()) return;
+  if (transcript.pasted) {
+    const material = readAidtInterviewMaterials(fields, id).find(item => item.key === transcript.sourceKey);
+    if (material?.reference.mime.split(";")[0] === "text/plain")
+      return { text: transcript.text, name: material.reference.name, locator: "粘贴原文开头" };
+    return;
+  }
+  const pin = transcript.nativeDocument;
+  if (!pin || transcript.sourceKey !== aidtInterviewMaterialKey(id, "chat-" + pin.attachmentId)) return;
+  return { text: transcript.text, name: pin.name, locator: "文档识别摘录" };
 }
 
 export function writeAidtInterviewTranscript(draft: AidtUiStageDraft, id: string, transcript: AidtInterviewTranscript, projectId?: string) {
@@ -246,7 +279,7 @@ export function aidtInterviewFindingMissing(draft: AidtUiStageDraft, interview: 
     !interview.consent?.notes && "在输入框说明是否已获准共享文字记录。",
     !finding.headline.trim() && "填写「一句发现」。",
     !finding.context.trim() && "填写「具体情况」。",
-    (!source || !transcript?.checked || !transcript.locator.trim() || !transcript.text.trim()) && !(projectId && interviewAudioText(draft.fields, interview.id, projectId)) &&
+    (!source || !transcript?.checked || !transcript.locator.trim() || !transcript.text.trim()) && !interviewDocumentText(draft.fields, interview.id) && !(projectId && interviewAudioText(draft.fields, interview.id, projectId)) &&
       (observation ? "在对话中附上观察笔记，给出定位和摘录，核对后回复「已对照原件校对」。" :
         "在对话中附上或选择原件、填写定位和摘录，核对后回复「已对照原件校对」。"),
     source?.reference.mime.startsWith("audio/") && !interview.consent?.audio &&
@@ -266,13 +299,15 @@ export function confirmAidtInterviewFinding(draft: AidtUiStageDraft, id: string,
   const interview = parse(Interview, draft.fields[recordKey(id)]);
   if (!interview || isAidtInterviewArchived(draft.fields, id) || !aidtInterviewFindingReady(draft, interview, projectId)) return draft;
   const transcript = readAidtInterviewTranscript(draft.fields, id)!;
-  const source = readAidtInterviewMaterials(draft.fields, id, projectId).find(item => item.key === transcript.sourceKey)!;
+  const source = readAidtInterviewMaterials(draft.fields, id, projectId).find(item => item.key === transcript.sourceKey);
+  const name = transcript.nativeDocument?.name ?? transcript.nativeAudio?.name ?? source?.reference.name;
+  if (!name) return draft;
   const linked = writeAidtInterviewFinding(draft, interview, {
-    sourceRef: `${source.reference.name} · ${transcript.locator || interviewAudioText(draft.fields, id, projectId)?.locator}`,
+    sourceRef: name + " · " + (transcript.locator || interviewAudioText(draft.fields, id, projectId)?.locator),
   });
   return { ...linked, fields: {
     ...linked.fields,
-    [researchMaterialKey("source", id)]: JSON.stringify(source.reference),
+    ...(source && { [researchMaterialKey("source", id)]: JSON.stringify(source.reference) }),
     [confirmedKey(id)]: "true",
   } };
 }

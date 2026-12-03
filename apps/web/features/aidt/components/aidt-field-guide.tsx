@@ -60,7 +60,8 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
   verificationConfirmed, onConfirmVerification, workshopHref, testMaterialsConfirmed, onConfirmTestMaterials }: Props) {
   const scope = React.useMemo(() => ({ projectId, stageId, entityId, sessionToken }), [projectId, stageId, entityId, sessionToken]);
   const preflight = React.useContext(AidtMaterialPreflight);
-  const materials = useAidtInterviewMaterialChat(interviewMaterials, preflight?.restrictions);
+  const conversationOnly = stageId === 2 && !!preflight;
+  const materials = useAidtInterviewMaterialChat(interviewMaterials, preflight?.restrictions, conversationOnly);
   const [state, setState] = React.useState<AidtGuideState>();
   const stepAgent = React.useContext(AidtStepAgentContext);
   const selection = useOptionalCopilotKitV2AgentSelection();
@@ -162,7 +163,13 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
       || materialOwner.current?.epoch !== materials.restrictions.current || materialOwner.current?.consent !== materials.consentVersion
       || state.currentField?.id === "interviewQuestions" || state.round || !materialTurn.consume()) return;
     let active = true;
-    void materialAction.current(materialTurn.text).then(handled => { if (handled && active) reload(); })
+    async function linkAttachments(turn: NonNullable<typeof materialTurn>) {
+      if (!turn.hasDocument && !turn.hasImage) return materialAction.current(turn.text);
+      if (turn.hasDocument) await materials.attachChatDocument(turn.id);
+      if (turn.hasImage) await materials.attachChatPhoto(turn.threadId, turn.id);
+      return true;
+    }
+    void linkAttachments(materialTurn).then(handled => { if (handled && active) reload(); })
       .catch(cause => { if (active) setError(cause instanceof Error ? cause.message : "本次材料操作未完成。"); });
     return () => { active = false; };
   }, [materialRun, readMaterial, reading, artifactRevision, state?.artifactRevision, state?.currentField?.id, state?.round?.phase, materials.consentVersion]);
@@ -248,8 +255,30 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
   directCommand.current = async text => {
     const command = interviewDirectCommand(text);
     if (!command || waitingForStepAgent) return false;
-    if (command === "selectSource") return materialAction.current(text);
+    if (command === "recording") return materialAction.current(text);
+    if (command === "selectSource" || command === "photoChoice") {
+      if (await materialAction.current(text)) return true;
+      if (command !== "photoChoice" || !/^跳过[。！!]?$/u.test(text.trim())) return false;
+    }
     if (!state || disabled || operation.current) throw new Error("请等当前步骤读取或保存完成后再继续。");
+    if (command === "navigation" || command === "photoChoice") {
+      if (!state.confirmed.interviewQuestions) return false;
+      await saveDirectField({action: "message", value: text, expectedRevision: state.revision, expectedArtifactRevision: state.artifactRevision, operationId: crypto.randomUUID()});
+      return true;
+    }
+    if (command === "resume" && round) { await act("resumeRound", true); return true; }
+    if (command === "reviewFinding" || command === "endDirect") {
+      if (artifactConfirmed) return true;
+      if (!round || round.phase === "choosing") await act("endDirect", true);
+      return true;
+    }
+    if (command === "resume") return false;
+    if ((command === "confirmOutline" || command === "confirm") && state.proposal?.fieldId === "interviewQuestions") {
+      await saveDirectField({action: "message", value: text, expectedRevision: state.revision, expectedArtifactRevision: state.artifactRevision, operationId: crypto.randomUUID()});
+      onArtifactChanged();
+      return true;
+    }
+    if (command === "confirmOutline") return false;
     if (command === "prepareFinding" || command === "fillField") {
       if (command === "fillField" && (round || !state.currentField || state.proposal || state.waitingFor))
         throw new Error(state.waitingFor || "请先核对当前草稿，再填写下一项。");
@@ -276,7 +305,11 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
       onArtifactChanged();
       return true;
     }
-    if (command === "confirm" && canGenerate && !round) { await act("endDirect", true); return true; }
+    if ((command === "confirm" || command === "confirmFinding") && canGenerate && !round) { await act("endDirect", true); return true; }
+    if ((command === "confirm" || command === "confirmFinding") && round?.phase === "review") {
+      await act("confirmRound", true);
+      return true;
+    }
     if (command === "confirm" && (!canGenerate || !round || round.phase === "choosing")) return false;
     if (artifactConfirmed) return true;
     if (disabled || !state || !canGenerate || !round || round.phase === "choosing")
@@ -286,6 +319,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
   };
   const outlinePending = stageId === 2 && !artifactConfirmed && !state?.confirmed.interviewQuestions &&
     (state?.proposal?.fieldId === "interviewQuestions" || state?.currentField?.id === "interviewQuestions");
+  const materialPrompt = conversationOnly && !!state?.confirmed.interviewQuestions && !!materials.prompt;
   const outlineName = materials.observation ? "观察计划" : "访谈提纲";
   return <section data-testid="aidt-field-guide" aria-label="步骤进度" className="space-y-3 px-3 py-3 text-14">
     <header>
@@ -300,26 +334,15 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
         待核对的{label(state.proposal.fieldId)}：{state.proposal.value}。回复「确认」采用，也可以直接说明修改。
       </p>}
       {outlinePending && <section aria-label={"核对" + outlineName} className="space-y-2">
-        <h3 className="font-medium">下一步：核对{outlineName}</h3>
+        <h3 className="font-medium">{state.proposal ? "核对" + outlineName : materials.observation ? "准备观察计划" : "你们最想问受访者什么？"}</h3>
         {state.proposal?.fieldId === "interviewQuestions" && <AidtInterviewQuestionList adopted={state.proposal.value} observation={materials.observation} />}
-        {round ? <Button size="sm" disabled={disabled || readOnly} onClick={() => void act("resumeRound")}>返回{outlineName}</Button>
-          : <>
-            <p>可以直接在对话里修改问题。确认后即可添加访谈材料。</p>
-            <Button size="sm" disabled={disabled || readOnly || waitingForStepAgent || !host?.available || host.occupied}
-              onClick={() => { const message = state.proposal?.fieldId === "interviewQuestions" ? (materials.observation ? "确认观察计划" : "确认提纲") : "根据本次目标拟一份" + outlineName;
-                void host?.sendText(message).then(sent => { if (!sent) setError("消息尚未发送，请核对输入框后重试。"); }).catch(() => setError("暂时无法提交，请重新读取进度。"));
-              }}>{state.proposal?.fieldId === "interviewQuestions" ? "确认" : "拟定"}{outlineName}</Button>
-          </>}
+        <p>{round ? "回复「继续补充」返回提纲。" : state.proposal ? "可以说想改哪一题，或回复「确认」采用。" : "写下你们想问的问题，也可以说「帮我拟几个」。"}</p>
       </section>}
-      {!round && !artifactConfirmed && !state.proposal && <p>{state.waitingFor || state.currentField?.prompt}</p>}
+      {!round && !outlinePending && !artifactConfirmed && !state.proposal && !materialPrompt && <p>{state.waitingFor || state.currentField?.prompt}</p>}
       {state.confirmed.interviewQuestions && stageId === 2 && <details data-testid="aidt-approved-outline"><summary>已确认的{materials.observation ? "观察计划" : "访谈提纲"}</summary>
         <AidtInterviewQuestionList adopted={state.confirmed.interviewQuestions} observation={materials.observation} /></details>}
       {materials.transcript}{materials.composerTools}
-      {stageId === 2 && !readOnly && interviewMaterials && !artifactConfirmed && !canGenerate && !!state.confirmed.interviewQuestions && !state.proposal &&
-        <Button size="sm" disabled={disabled || waitingForStepAgent} onClick={() => {
-          void directCommand.current?.("整理发现卡").catch(cause => setError(guideError(cause, "暂时无法整理发现卡。")));
-        }}>{discoveryPrompt ? "整理下一项" : "用本次访谈整理发现卡"}</Button>}
-      {stageId === 2 && canGenerate && !round && <Button size="sm" disabled={disabled} onClick={() => void act("endDirect")}>核对发现卡</Button>}
+      {stageId === 2 && canGenerate && !round && <p>发现卡已准备好。回复「核对发现卡」查看摘要。</p>}
       {needsTestMaterials && !readOnly && <Button size="sm" disabled={disabled} onClick={() => void act("materials")}>确认测试材料</Button>}
       {needsVerification && !readOnly && <Button size="sm" disabled={disabled} onClick={() => void act("verification")}>确认验证问题</Button>}
       {verificationConfirmed && workshopHref && <Link className="text-primary underline" href={workshopHref}>继续制作原型</Link>}
@@ -332,7 +355,8 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
         {round.missing.length > 0 && <p>尚缺：{round.missing.map(label).join("、")}</p>}
         {round.blockers.map(value => <p key={value}>{value}</p>)}
       </section>}
-      {!readOnly && !outlinePending && <div className="flex flex-wrap gap-2">
+      {stageId === 2 && round && !artifactConfirmed && <p>{round.phase === "choosing" ? "回复「直接结束」查看现有材料，或说「帮我推理补充」。" : round.phase === "review" ? "回复「确认发现卡」保存本轮摘要，或说「继续补充」返回修改。" : "已保存本轮摘要。回复「继续补充」可回到访谈。"}</p>}
+      {!readOnly && !conversationOnly && !outlinePending && <div className="flex flex-wrap gap-2">
         {!round && <Button size="sm" disabled={disabled} onClick={() => void act("requestEnd")}>结束本轮</Button>}
         {round?.phase === "choosing" && waitingForStepAgent && (stepAgent && selection
           ? <Button size="sm" disabled={disabled} onClick={() => selection.setSelectedAgentId(stepAgent)}>切回本步骤 Agent 以推理补充</Button>
@@ -340,7 +364,6 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
         {round?.phase === "choosing" && !waitingForStepAgent &&
           <Button size="sm" disabled={disabled || !host?.available || host.occupied} onClick={() => void act("infer")}>让 AI 推理补充</Button>}
         {round?.phase === "choosing" && <Button size="sm" disabled={disabled} onClick={() => void act("endDirect")}>直接结束</Button>}
-        {stageId === 2 && canGenerate && round && round.phase !== "choosing" && <p>核对上方内容后，回复「确认发现卡」即可保存。</p>}
         {round?.phase === "review" && <Button size="sm" variant="primary" data-testid="aidt-guide-confirm" disabled={disabled} onClick={() => void act("confirmRound")}>
           {canGenerate ? "确认并生成" + output : "确认结束本轮"}</Button>}
         {round?.phase === "closed" && canGenerate && <Button size="sm" disabled={disabled} onClick={() => void act("generate")}>生成{output}</Button>}

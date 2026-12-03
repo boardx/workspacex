@@ -14,12 +14,14 @@ export const GuideRecord = z.object({
   exchanges: z.array(AidtGuideExchange).optional(),
   dialogue: z.literal(true).optional(),
   skippedProblemFields: z.array(z.string()).optional(),
+  skippedDiscoveryFields: z.array(z.string()).optional(),
+  revisitDiscoveryField: z.string().optional(),
   observationGuide: z.literal(true).optional(),
   transcriptEvidenceKey: z.string().optional(),
   evidenceKey: z.string().optional(),
   testBasis: AidtTestGuideBasis.optional(),
   confirmed: z.record(z.string()),
-  proposal: z.object({ fieldId: z.string(), value: z.string(), artifactRevision: z.number().int().nonnegative() }).nullable(),
+  proposal: z.object({ fieldId: z.string(), value: z.string(), artifactRevision: z.number().int().nonnegative(), originalQuestions: z.string().max(1000).optional() }).nullable(),
 });
 export type GuideRecord = z.infer<typeof GuideRecord>;
 const ideaDetails = ["usage", "verificationGoal"];
@@ -47,6 +49,7 @@ const dependencies: Partial<Record<AidtGuideStage, Record<string, string[]>>> = 
     understandingChangeStatus: ["afterTestBelief"], returnStep: ["returnReason"] },
 };
 export type GuideConfig = {
+  optionalFields?: readonly string[];
   fields: readonly AidtGuideField[];
   waiting: (field: AidtGuideField) => string | null;
 };
@@ -75,15 +78,16 @@ function collectAnswer(confirmed: Record<string, string>, stageId: AidtGuideStag
   }
   confirmed[fieldId] = value;
 }
-export function missingGuideFields(stageId: AidtGuideStage, fields: GuideConfig["fields"], confirmed: GuideRecord["confirmed"]) {
-  return fields.filter(field => !confirmed[field.id] || !validLayout(stageId, field.id, confirmed[field.id]));
+export function missingGuideFields(stageId: AidtGuideStage, config: GuideConfig, confirmed: GuideRecord["confirmed"]) {
+  return config.fields.filter(field => !config.optionalFields?.includes(field.id) && (!confirmed[field.id] || !validLayout(stageId, field.id, confirmed[field.id])));
 }
 export function readAidtGuideProjection(input: AidtGuideInput, record: GuideRecord): AidtGuideProjection {
   const config = input.config(record.confirmed);
   const pending = record.proposal;
-  const missing = missingGuideFields(input.stageId, config.fields, record.confirmed);
+  const missing = missingGuideFields(input.stageId, config, record.confirmed);
   const field = config.fields.find(f => pending?.fieldId === f.id)
-    ?? missing.find(f => !record.skippedProblemFields?.includes(f.id)) ?? null;
+    ?? config.fields.find(f => f.id === record.revisitDiscoveryField)
+    ?? missing.find(f => !record.skippedProblemFields?.includes(f.id) && !record.skippedDiscoveryFields?.includes(f.id)) ?? null;
   const waitingFor = field ? config.waiting(field) : missing.length
     ? "其余问题已跳过。可以补充讨论要点，或回复“缺的信息直接推理”来核对草稿。" : null;
   return { record, view: {
@@ -100,7 +104,7 @@ export function proposeAidtGuideField(input: AidtGuideInput, { record, view }: A
   if (command?.action !== "propose") throw new AidtStageError("AIDT_STAGE_INVALID");
   const config = input.config(record.confirmed);
   const field = config.fields.find(candidate => candidate.id === command.fieldId);
-  if (!field || config.waiting(field) || (!record.confirmed[field.id] && field.id !== view.currentField?.id)
+  if (!field || config.waiting(field) || (!record.confirmed[field.id] && field.id !== view.currentField?.id && !config.optionalFields?.includes(field.id))
     || (record.proposal && record.proposal.fieldId !== field.id) || !acceptsGuideValue(stageId, field, command.value)) {
     throw new AidtStageError("AIDT_STAGE_INVALID");
   }
@@ -186,9 +190,44 @@ export function applyAidtGuideMessage(input: AidtGuideInput, { record }: AidtGui
   }
   const reply = notices ? dialogue.reply.slice(0, 1998 - notices.length) + "\n\n" + notices : dialogue.reply;
   return readAidtGuideProjection(input, { ...record, revision: record.revision + 1, confirmed,
+    ...(stageId === 2 && visited.size > 0 && {
+      skippedDiscoveryFields: record.skippedDiscoveryFields?.filter(id => !visited.has(id)),
+      revisitDiscoveryField: visited.has(record.revisitDiscoveryField ?? "") ? undefined : record.revisitDiscoveryField,
+    }),
     ...(stageId === 1 && (record.skippedProblemFields || skippedProblemFields.length) && { skippedProblemFields }),
     dialogue: dialogue.answers.length ? true : record.dialogue,
     proposal: record.proposal && !dialogue.reviewProblem && record.proposal.fieldId !== dialogue.skipProblemField && !visited.has(record.proposal.fieldId) && !invalidated.has(record.proposal.fieldId) ? record.proposal : null,
     exchanges: [...record.exchanges ?? [], { student: command.value, assistant: reply }],
   });
+}
+
+/** Move the interview conversation without manufacturing an answer to the bypassed question. */
+export function navigateDiscovery(record: GuideRecord, config: GuideConfig, message: string): GuideRecord | undefined {
+  const words = message.trim().replace(/[。！!]$/u, "");
+  const skip = /^(?:请)?(?:先)?(?:跳过|略过)(?:这(?:一)?(?:项|题|步|个问题))?(?:吧)?$/u.test(words);
+  const back = /^(?:请)?(?:返回|回到|退回|回退|回)(?:上一步|上一题|上一项)$/u.test(words);
+  if ((!skip && !back) || record.proposal || record.round) return;
+  const fields = config.fields.filter(field => ["quote", "context", "observationFinding"].includes(field.id));
+  const skipped = record.skippedDiscoveryFields ?? [];
+  const active = config.fields.find(field => field.id === record.revisitDiscoveryField)
+    ?? config.fields.find(field => !config.optionalFields?.includes(field.id) && !record.confirmed[field.id] && !skipped.includes(field.id));
+  if (active && (!fields.includes(active) || config.waiting(active))) return;
+  const index = active ? fields.indexOf(active) : fields.length;
+  const target = skip ? active : fields[index - 1];
+  if (!target) return;
+  const reply = skip ? "已跳过" + target.label + "，可稍后补充。" : target.prompt;
+  return { ...record, dialogue: true, revision: record.revision + 1,
+    skippedDiscoveryFields: skip ? [...new Set([...skipped, target.id])] : skipped.filter(id => id !== target.id),
+    revisitDiscoveryField: back ? target.id : undefined,
+    exchanges: [...record.exchanges ?? [], { student: message, assistant: reply }] };
+}
+
+export function selectedInterviewQuote(message: string, quote: string, transcript: string | undefined) {
+  if (!transcript?.includes(quote)) return false;
+  if (message.includes(quote)) return true;
+  const selected = /^(?:我(?:们)?(?:选|选择)|选|选择|就用|用)?(?:转写中?的?)?第([一二三四五六七八九十]|[1-9]\d?)句[。！!]?$/u.exec(message.trim());
+  if (!selected) return false;
+  const ordinal = Number(selected[1]) || "一二三四五六七八九十".indexOf(selected[1]!) + 1;
+  const sentence = transcript.match(/[^。！？!?\n]+[。！？!?]*/gu)?.[ordinal - 1]?.trim();
+  return sentence === quote || sentence?.replace(/[。！？!?]+$/u, "") === quote;
 }

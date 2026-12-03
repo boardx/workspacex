@@ -1,3 +1,5 @@
+import { audioTranscriptStorage } from "./audio-transcript-storage";
+import type { AidtInterviewAudio } from "../../application/agent-run/aidt-interview-audio";
 import {createHash} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 import type {z} from 'zod';
@@ -16,7 +18,7 @@ import {decodeWav} from './audio-wav-decoder';
 import {transcribeAudioChunk} from './audio-asr-chunk';
 const hash=(s:string|Uint8Array)=>createHash('sha256').update(s).digest('hex');
 export class DefaultStandardAudioService implements StandardAudioService {
- constructor(private owner:NativeSessionOwner,private inputs:NativeRunInputs,private sessions:(bound:NativeResolved)=>ImageSession,private authority:Pick<ToolExecutionAuthority,'check'>,private identities:Pick<IdentityRepository,'findOrganization'>,private objects:ObjectStore,private provider:AsrProviderPort,private readonly requestAccounting=false){}
+ constructor(private owner:NativeSessionOwner,private inputs:NativeRunInputs,private sessions:(bound:NativeResolved)=>ImageSession,private authority:Pick<ToolExecutionAuthority,'check'>,private identities:Pick<IdentityRepository,'findOrganization'>,private objects:ObjectStore,private provider:AsrProviderPort,private readonly requestAccounting=false,private readonly interviewAudio?:AidtInterviewAudio){}
  async transcribe(context:AudioContext,raw:z.infer<typeof AudioTranscribeInput>){
   const input=AudioTranscribeInput.parse(raw),signal=AbortSignal.timeout(L.deadlineMs);
   const authorize=async()=>{signal.throwIfAborted();if(!(await this.authority.check({...context,toolName:AUDIO_TRANSCRIBE_TOOL,toolArgs:input})).allowed)throw new Error('audio_transcription_denied');};
@@ -26,11 +28,12 @@ export class DefaultStandardAudioService implements StandardAudioService {
   if(!source)throw new Error('audio_source_denied');
   const checkSource=async()=>{const current=await this.inputs.read(context),actual=current.manifest.find(f=>f.attachmentId===input.attachmentId);if(!actual||actual.digest!==source.digest||actual.sizeBytes!==source.sizeBytes||actual.path!==source.path)throw new Error('audio_source_changed_or_denied');};
   await checkSource();
+  const attachInterviewAudio=await this.interviewAudio?.prepare(context,source);
   if(input.diarization===true||input.language!==undefined)throw new Error('audio_mode_unsupported');
   if(!this.provider.isConfigured()||!this.provider.modelRef)throw new Error('audio_provider_unavailable');
   if(!['audio/wav','audio/x-wav','audio/wave','audio/mpeg'].includes(source.mediaType))throw new Error('audio_format_unsupported');
   const identityInput={attachmentId:input.attachmentId};
-  const requestKey=hash(JSON.stringify(identityInput)),prefix=`audio-transcription/${hash(context.orgId)}/${hash(context.parentRunId)}/${requestKey}`;
+  const {requestKey,prefix}=audioTranscriptStorage(context.orgId,context.parentRunId,input.attachmentId);
   const intent=Buffer.from(JSON.stringify({input:identityInput,sourceHash:source.digest,modelRef:this.provider.modelRef}));
   await authorize();await this.owner.resolve(context.bindingId,context);
   let created=false;try{await this.objects.putOnce(`${prefix}/intent.json`,intent,'application/json');created=true;}catch(e){if(!(e instanceof ObjectExistsError))throw e;}
@@ -82,6 +85,8 @@ export class DefaultStandardAudioService implements StandardAudioService {
   await authorize();await checkSource();await this.owner.resolve(context.bindingId,context);
   await session.write({path:workspacePath,contentBase64:Buffer.from(bytes).toString('base64')});
   const file=schemas.file.parse(await session.read(workspacePath));if(file.path!==workspacePath||file.sizeBytes!==bytes.length||file.contentBase64!==Buffer.from(bytes).toString('base64'))throw new Error('audio_readback_failed');
-  await authorize();await checkSource();await this.owner.resolve(context.bindingId,context);return receipt;
+  await authorize();await checkSource();await this.owner.resolve(context.bindingId,context);
+  if(attachInterviewAudio) await attachInterviewAudio(receipt);
+  return receipt;
  }
 }

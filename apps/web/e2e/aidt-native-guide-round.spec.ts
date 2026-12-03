@@ -38,10 +38,16 @@ for (const [stageId, answer] of stages) {
     expect(binding.defaultAgentId).toBeTruthy();
     await expect.poll(() => guideBrowserScope(page).threadId).toBe(binding.threadId);
     const step = page.getByTestId("aidt-field-guide");
-    await expect(step.getByRole("button", {name:"结束本轮",exact:true})).toBeEnabled();
+    if (stageId !== 2) await expect(step.getByRole("button", {name:"结束本轮",exact:true})).toBeEnabled();
     await expect(page.getByTestId("copilotkit-v2-input")).toBeEditable();
     const name = stageId === 7 ? "生成项目报告" : AIDT_STAGE_IDENTITIES.find(step => step.id === stageId)!.title;
     await expect(page.getByRole("button", {name:"当前数字人：AIDT · " + name + "，点击更换", exact:true})).toBeVisible();
+    const command = async (text: string) => {
+      const input = page.getByTestId("copilotkit-v2-input");
+      await input.fill(text);
+      await input.press("Enter");
+      await expect(input).toHaveValue("");
+    };
     const read = async () => AidtGuideState.parse(await aidtFixtureApi(page, guideBrowserScope(page).guidePath));
     const before = await read();
     expect(before.currentField).not.toBeNull();
@@ -63,15 +69,17 @@ for (const [stageId, answer] of stages) {
     expect(choice.confirmed).toEqual(facts);
     expect(await assertNativeGuideReceipt(page,endReply.agentRunId!,binding.defaultAgentId!)).toBe("请结束本轮");
     await expect(step.getByTestId("aidt-guide-confirm")).toHaveCount(0);
-    await step.getByRole("button",{name:"直接结束",exact:true}).click();
+    if (stageId === 2) await command("直接结束");
+    else await step.getByRole("button",{name:"直接结束",exact:true}).click();
     await expect(step.getByRole("heading",{name:"核对本轮摘要"})).toBeVisible();
     const review = await read();
     expect(review.round).toMatchObject({phase:"review",mode:"direct",suggestions:[]});
     expect(review.round!.missing.length).toBeGreaterThan(0);
     await page.reload();
-    await expect(step.getByRole("button",{name:"确认结束本轮"})).toBeEnabled();
+    await expect(step.getByRole("heading",{name:"核对本轮摘要"})).toBeVisible();
     expect((await read()).round).toEqual(review.round);
-    await step.getByRole("button",{name:"确认结束本轮",exact:true}).click();
+    if (stageId === 2) await command("确认发现卡");
+    else await step.getByRole("button",{name:"确认结束本轮",exact:true}).click();
     await expect(step.getByRole("heading",{name:"本轮已结束"})).toBeVisible();
     const closed = await read();
     expect(closed.confirmed).toEqual(facts);
@@ -90,8 +98,8 @@ for (const [stageId, answer] of stages) {
     expect((await read()).round).toEqual(closed.round);
     await page.screenshot({path:test.info().outputPath("partial-round.png"),fullPage:true});
     if (stageId === 2) {
-      await step.getByRole("button", {name:"继续补充"}).click();
-      await expect(step.getByRole("button", {name:"结束本轮",exact:true})).toBeEnabled();
+      await command("继续补充");
+      await expect.poll(async () => (await read()).round).toBeUndefined();
       await sendGuideMessage(page, "了解配餐老师怎样决定开放哪个取餐窗口");
       const outline = "1. 请描述最近一次安排窗口的经历？\n2. 当时你怎样决定开放哪个窗口？";
       const proposal = await sendGuideMessage(page, outline);
@@ -131,8 +139,7 @@ for (const [stageId, answer] of stages) {
       expect(authorized.messages.filter(message=>message.text.includes(privateInterviewMarker)).length).toBeGreaterThanOrEqual(2);
       await page.reload();
       await expect(step.getByText(/原件 1 ·/)).toBeVisible();
-      await step.getByRole("button", {name:"授权范围"}).click();
-      await expect(step.getByRole("checkbox", {name:"共享文字记录",exact:true})).toBeChecked();
+      await expect(step).toContainText("已记录的授权：共享文字记录");
       await sendViaWorkbench(page,"撤回授权：共享文字记录");
       await expect.poll(async () => (await readInterview()).consent).toBeNull();
       expect(await files()).toHaveLength(0);

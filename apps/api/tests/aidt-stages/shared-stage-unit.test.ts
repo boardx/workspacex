@@ -922,9 +922,9 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
 
     const turns = [{ body: "想了解什么：如何判断哪些任务能改期" }];
     intakeTurns.set(aidtEntityThreadId(actor, 2, entityId, "stage"), turns);
-    expect((await cursor()).nextField?.id).toBe("participant");
+    expect((await cursor()).nextField?.id).toBe("original");
     turns.push({ body: "访谈对象：算力园区值班主管" });
-    expect((await cursor()).nextField?.id).toBe("goal");
+    expect((await cursor()).nextField?.id).toBe("original");
     turns.push({ body: "想了解什么：如何判断哪些任务能改期" });
     expect((await cursor()).nextField?.id).toBe("original");
     turns.push({ body: "访谈问题初稿：上次你是如何改期的？" });

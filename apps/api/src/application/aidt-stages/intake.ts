@@ -23,7 +23,6 @@ export type AidtIntakeTurn = { body: string };
 export type AidtIntakeTurns = Iterable<AidtIntakeTurn> | AsyncIterable<AidtIntakeTurn>;
 type Evidence = Partial<Record<AidtIntakeFieldId, string>>;
 
-const interviewFields: readonly AidtIntakeFieldId[] = ["participant", "goal", "original"];
 const findingFields: readonly AidtIntakeFieldId[] = ["quote", "context"];
 const surpriseFields: readonly AidtIntakeFieldId[] = ["priorBelief", "observation"];
 const personaFields: readonly AidtIntakeFieldId[] = ["personaName", "personaSituation", "personaBehavior", "personaNeed"];
@@ -144,9 +143,7 @@ export async function projectAidtIntake(stage: SharedStageValue, entityId: strin
     && aidtInterviewFindingReady(draft, interview, stage.projectId)) return result(null, true);
   if (isAidtObservation(interview)) return result(null);
   if (!interview.guideConfirmed) {
-    return result(await pending(interviewFields, {
-      participant: interview.participantRole || interview.displayName,
-      goal: interview.goal,
+    return result(await pending(["original"], {
       original: isAidtInterviewBackgroundOnly(interview.original) ? undefined : interview.original,
     }, turns));
   }

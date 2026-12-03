@@ -6,7 +6,7 @@ import { Textarea } from "@/components/ui/textarea";
 
 export function AidtSituationDiagram({ nodes }: { nodes: string[] }) {
   return <figure aria-label="情境示意图" className="rounded-md border border-border p-3">
-    <figcaption className="mb-2 text-12 text-muted-foreground">情境示意图 · 小组绘制</figcaption>
+    <figcaption className="mb-2 text-12 text-muted-foreground">情境示意图 · 根据访谈或观察材料整理</figcaption>
     <ol className="flex flex-wrap items-center gap-2 text-13">{nodes.map((label, index) =>
       <li key={index} className="flex max-w-full items-center gap-2">
         {index > 0 && <ArrowRight aria-hidden size={14} className="shrink-0" />}

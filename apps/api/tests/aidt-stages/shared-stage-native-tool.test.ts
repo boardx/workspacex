@@ -24,7 +24,7 @@ describe("authorized native AIDT bridge",()=>{
   expect(a).toMatchObject({applied:true,runId:"run-real",chatMessageId:"message-real"});
   expect(f.guideNative.mock.calls[0]).toEqual([actor,4,"idea-a",expect.objectContaining({message:f.row.message,chatMessageId:"message-real",runId:"run-real",expectedRevision:1,expectedArtifactRevision:2})]);
   expect(f.guideNative.mock.calls[0]![3].operationId).toBe(f.guideNative.mock.calls[1]![3].operationId);
-  expect(f.query.mock.calls[0]![1]).toEqual([orgId,"run-real"]);
+  expect(f.query.mock.calls[0]![1]).toEqual([orgId,"run-real",null]);
   expect(f.accepts).toHaveBeenCalledWith(orgId,"managed-agent","pinned-version");
  });
  it("refuses switched agents and cross-entity snapshot/thread mismatches",async()=>{

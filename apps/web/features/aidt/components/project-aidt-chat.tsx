@@ -1,5 +1,7 @@
 "use client";
 
+import { GuidedComposerContext } from "@/lib/chat/host-run-context";
+import { useAidtInterviewOutputCommand } from "../lib/aidt-interview-output-command";
 import { interviewDirectCommand, isAidtProtectiveMaterialCommand, isAidtRawMaterialCommand } from "../lib/aidt-interview-material-dialogue";
 import { AidtMaterialPreflight, AidtMaterialTurnContext, AidtNativeTurnContext, AidtStepAgentContext } from "./aidt-native-turn-context";
 import type { ComposerOfferResult } from "@/lib/chat-workbench/use-composer-draft";
@@ -101,17 +103,19 @@ function EnabledAidtChat({ projectId, step, thread, returnRevision, returnEntity
   const [summarySelection, setSummarySelection] = React.useState<{scope:string;selector:AidtContextSelector|null}|null>(null);
   const [acceptedRun, setAcceptedRun] = React.useState<{scope:string;runId:string;clientMessageId:string | null}|null>(null);
   const preflight = React.useMemo(() => ({ restrictions: { current: 0 }, current: null as ((input: HostSendInput) => Promise<number | "handled">) | null }), [requestScope]);
+  const outputCommand = useAidtInterviewOutputCommand();
   const prepareMaterial = React.useCallback((input: HostSendInput) => {
     if (!guidedInterview) return;
+    if (!input.attachmentMimes.length && outputCommand(input.text)) return Promise.resolve("handled" as const);
     const protective = isAidtProtectiveMaterialCommand(input.text);
     if (!protective && (input.whileRunning || (!isAidtRawMaterialCommand(input.text) && !interviewDirectCommand(input.text) && !input.attachmentMimes.length))) return;
     if (!preflight.current) throw new Error("请等待当前访谈授权状态读取后再发送。");
     return preflight.current(input);
-  }, [guidedInterview, preflight]);
+  }, [guidedInterview, preflight, outputCommand]);
   const handledMaterial = React.useRef(new Set<string>());
-  const attemptOwner=React.useRef<{scope:string;clientMessageId:string;text?:string;restriction:number}|null>(null);
+  const attemptOwner=React.useRef<{scope:string;clientMessageId:string;text?:string;hasImage:boolean;hasDocument:boolean;restriction:number}|null>(null);
   if (attemptOwner.current && attemptOwner.current.scope !== requestScope) attemptOwner.current = null;
-  const beginRun=React.useCallback((clientMessageId:string, text?:string)=>{ if(lifecycle.current.scope===scope && lifecycle.current.generation===generation) {attemptOwner.current={scope:requestScope,clientMessageId,restriction:preflight.restrictions.current,text:guidedInterview ? text : undefined};setAcceptedRun(null);} },[scope,generation,requestScope,guidedInterview,preflight]);
+  const beginRun=React.useCallback((clientMessageId:string, text?:string, mimes?:readonly string[])=>{ if(lifecycle.current.scope===scope && lifecycle.current.generation===generation) {attemptOwner.current={scope:requestScope,clientMessageId,hasImage:!!mimes?.some(mime => mime.startsWith("image/")),hasDocument:!!mimes?.some(mime => mime.startsWith("text/") || mime === "application/pdf" || mime === "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),restriction:preflight.restrictions.current,text:guidedInterview ? text : undefined};setAcceptedRun(null);} },[scope,generation,requestScope,guidedInterview,preflight]);
   const selectSummary = React.useCallback((selector:AidtContextSelector|null) => { setSummarySelection({scope:requestScope,selector}); }, [requestScope]);
   const acceptRun = React.useCallback((observation:HostRunObservation) => { if (lifecycle.current.scope === scope && lifecycle.current.generation === generation && (attemptOwner.current?.scope !== requestScope || attemptOwner.current.clientMessageId === observation.clientMessageId)) setAcceptedRun({scope:requestScope,runId:observation.runId,clientMessageId:observation.clientMessageId}); }, [scope,generation,requestScope]);
   let contextSelector:AidtContextSelector|null = null;
@@ -245,7 +249,7 @@ function EnabledAidtChat({ projectId, step, thread, returnRevision, returnEntity
       const owner = attemptOwner.current;
       const turn = guidedInterview && owner?.scope === requestScope && acceptedRun?.scope === requestScope
         && owner.clientMessageId === acceptedRun.clientMessageId ? owner : null;
-      const materialTurn = turn && acceptedRun && activeThreadId && typeof turn.text === "string" ? { id: turn.clientMessageId, runId: acceptedRun.runId, threadId: activeThreadId, text: turn.text, consume: () => {
+      const materialTurn = turn && acceptedRun && activeThreadId && typeof turn.text === "string" ? { id: turn.clientMessageId, runId: acceptedRun.runId, threadId: activeThreadId, text: turn.text, hasImage: turn.hasImage, hasDocument: turn.hasDocument, consume: () => {
         if (lifecycle.current.generation !== generation || attemptOwner.current !== owner || turn.restriction !== preflight.restrictions.current || handledMaterial.current.has(turn.clientMessageId)) return false;
         handledMaterial.current.add(turn.clientMessageId);
         return true;
@@ -266,7 +270,7 @@ function EnabledAidtChat({ projectId, step, thread, returnRevision, returnEntity
         </>;
       },
     } : conversation}>
-      <CopilotKitV2Shell showTaskInspector={false} threadShareTarget={threadShareTarget} key={current.value.threadId} initialThreadId={current.value.threadId} projectId={projectId} singleConversation threadPath={path} threadFromLocation={fromLocation} projectReturnHref={aidtHref(projectId)} onConversationSettled={guide || (intakeStage !== null && entityId && offerInitial && purpose !== "report") ? onConversationSettled : undefined} emptyState={() => guide ? null : purpose === "report" ? <div className="p-6 text-13 text-muted-foreground" data-testid="aidt-summary-empty">核对已确认成果，补充团队、试点与成效资料。在对话中核对报告后可查看正式版本。</div> : <AidtChatEmptyState interviewPhase={interviewPhase} step={step} offerInitial={step.id === 1 ? offerInitial : undefined} />} />
+      <GuidedComposerContext.Provider value={guidedInterview ? "请整理这次访谈的附件。" : null}><CopilotKitV2Shell showTaskInspector={false} threadShareTarget={threadShareTarget} key={current.value.threadId} initialThreadId={current.value.threadId} projectId={projectId} singleConversation threadPath={path} threadFromLocation={fromLocation} projectReturnHref={aidtHref(projectId)} onConversationSettled={guide || (intakeStage !== null && entityId && offerInitial && purpose !== "report") ? onConversationSettled : undefined} emptyState={() => guide ? null : purpose === "report" ? <div className="p-6 text-13 text-muted-foreground" data-testid="aidt-summary-empty">核对已确认成果，补充团队、试点与成效资料。在对话中核对报告后可查看正式版本。</div> : <AidtChatEmptyState interviewPhase={interviewPhase} step={step} offerInitial={step.id === 1 ? offerInitial : undefined} />} /></GuidedComposerContext.Provider>
     </ChatHostConversationContext.Provider>
     </div>
   </CopilotKitV2Providers></ChatHostNavigationProvider></AidtAgentRunContext></CopilotKitV2AgentSelectionProvider>;

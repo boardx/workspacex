@@ -13,7 +13,7 @@ export default defineConfig({
   ...native, outputDir,
   reporter:[["list"],["json",{outputFile:outputDir + "/results.json"}]],
   projects:native.projects?.flatMap(project=>{
-    const first = {...project,testMatch:"aidt-native-guide-round.spec.ts"};
+    const first = {...project,testMatch:["aidt-native-guide-round.spec.ts", "aidt-interview-composer.spec.ts"]};
     return process.env.AIDT_E2E_ROUNDS === "2"
       ? [{...first,name:"round-1"},{...first,name:"round-2",dependencies:["round-1"]}] : [first];
   }),

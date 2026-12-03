@@ -1,7 +1,7 @@
 import type { z } from "zod";
 import type { ImageAttachment } from "@repo/contracts/aidt-stages";
 import { chatFileUpload } from "@repo/contracts";
-import { getThread, listThreadAttachments, listThreads, type ChatAttachment } from "@/lib/live-chat";
+import { getThread, listMessages, listThreadAttachments, listThreads, type ChatAttachment } from "@/lib/live-chat";
 import { apiUrl } from "@/lib/api-client";
 import { isAidtModuleEnabled } from "./aidt-module-config";
 
@@ -29,15 +29,26 @@ export function aidtImageAttachmentContentUrl(reference: AidtImageAttachmentRefe
 }
 
 /** Read existing sent materials only; never uploads or invokes an agent. Server repeats validation on save. */
-export async function loadAidtImageAttachments({ projectId, threadId, sessionToken, signal }: {
-  projectId: string; threadId: string; sessionToken: string; signal?: AbortSignal;
+export async function loadAidtImageAttachments({ projectId, threadId, sessionToken, signal, clientMessageId }: {
+  projectId: string; threadId: string; sessionToken: string; signal?: AbortSignal; clientMessageId?: string;
 }): Promise<readonly AidtImageAttachmentOption[]> {
   const assertCurrent = () => { if (!isAidtModuleEnabled() || signal?.aborted) throw new Error("AIDT_CONTEXT_CHANGED"); };
   assertCurrent();
   if (!projectId || !validIdentifier(threadId) || !sessionToken) throw new Error("AIDT_IMAGE_UNAVAILABLE");
   const detail = await getThread(threadId, projectId, sessionToken); assertCurrent();
   if (detail.thread.id !== threadId || detail.thread.projectId !== projectId || detail.thread.visibilityScope !== "plenary" || detail.thread.groupId !== null) throw new Error("AIDT_IMAGE_UNAVAILABLE");
-  const messageIds = new Set(detail.messages.map((message) => message.id));
+  let messageIds = new Set(detail.messages.map(message => message.id));
+  if (clientMessageId) {
+    let cursor: string | undefined;
+    messageIds = new Set<string>();
+    do {
+      const page = await listMessages(threadId, { limit: 100, cursor }, sessionToken);
+      assertCurrent();
+      const message = page.messages.find(item => item.authorKind === "human" && item.clientMessageId === clientMessageId);
+      if (message) { messageIds.add(message.id); break; }
+      cursor = page.nextCursor ?? undefined;
+    } while (cursor);
+  }
   const listed = chatFileUpload.operations.listThreadAttachments.out.parse(await listThreadAttachments(threadId, projectId, sessionToken)); assertCurrent();
   const seen = new Set<string>();
   return listed.items.filter((item) => {

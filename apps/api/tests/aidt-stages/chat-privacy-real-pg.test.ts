@@ -1,3 +1,6 @@
+import {AidtStagesService} from "../../src/application/aidt-stages/service";
+import {PgAidtStageRepository} from "../../src/infrastructure/aidt-stages/pg-aidt-stage-repository";
+import {audioTranscriptStorage} from "../../src/infrastructure/agent-run/audio-transcript-storage";
 import {createHash, randomUUID} from "node:crypto";
 import {afterAll, beforeAll, expect, it, vi} from "vitest";
 import {authorize} from "../../src/application/identity/authorize";
@@ -183,5 +186,48 @@ it.each([
     expect(await runs.durableMemoryDisabled(orgId,f.threadId)).toBe(false);
     expect((await page(f.threadId)).rows.map(row=>row.text)).toContain("An unrelated conversation");
     expect(await runs.upsertThreadContextState(orgId,f.threadId,{...historical,summary:"Public classroom summary"})).toBe(true);
+  } finally { await f.cleanup(); }
+});
+
+it("withdrawal of photos alone hides the existing native audio receipt in the current card and its history", async () => {
+  const f = await createBridgePgFixture(db);
+  try {
+    const {orgId,projectId,studentId} = f;
+    const id = randomUUID(), runId = randomUUID(), messageId = randomUUID(), attachmentId = randomUUID();
+    const threadId = aidtEntityThreadId(f.actor,2,id,"stage");
+    await addChatThread({orgId,id:threadId,projectId,visibilityScope:"plenary",createdBy:studentId});
+    await addChatMessage({orgId,id:messageId,threadId,authorId:studentId,body:"请转写本次访谈"});
+    const agent = await f.publishAgent([]);
+    const selector = {schemaVersion:1,purpose:"stage",stageId:2,projectId,entityId:id,stageRevisions:[]};
+    const hash = (s:string|Buffer) => createHash("sha256").update(s).digest("hex");
+    const selectorHash = hash(JSON.stringify(selector)), sourceHash = hash("source");
+    const name = "访谈.wav", text = "我总是先走西门。", objects = new FakeObjectStore();
+    const bytes = Buffer.from(JSON.stringify({sourceHash,segments:[{id:"s1",startMs:0,endMs:1000,text}],warnings:[]}));
+    const pin = {runId,attachmentId,name,sourceHash,transcriptHash:hash(bytes)};
+    await objects.putOnce(audioTranscriptStorage(orgId,runId,attachmentId).prefix+"/transcript.json",bytes,"application/json");
+    await asApp(orgId,async s=>{
+      await s.query(`INSERT INTO chat_message_attachments(id,org_id,thread_id,message_id,storage_ref,filename,mime,bytes)
+        VALUES ($1,$2,$3,$4,$5,$6,'audio/wav',128)`,[attachmentId,orgId,threadId,messageId,randomUUID(),name]);
+      await s.query(`INSERT INTO agent_runs(id,org_id,thread_id,input_message_id,agent_id,agent_version_id,skill_version_ids,
+        model_provider,model_id,status,skill_scope,aidt_selector_hash) VALUES ($1,$2,$3,$4,$5,$6,'[]','deep-agent','fixture','queued','general',$7)`,
+      [runId,orgId,threadId,messageId,agent.agentId,agent.agentVersionId,selectorHash]);
+      await s.query(`INSERT INTO aidt_run_context_snapshots(org_id,run_id,project_id,thread_id,input_message_id,requested_by,selector_json,selector_hash,snapshot_json,snapshot_hash)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,[orgId,runId,projectId,threadId,messageId,studentId,JSON.stringify(selector),selectorHash,JSON.stringify({schemaVersion:1,selector}),hash("snapshot")]);
+    });
+    const stages = new AidtStagesService(new PgAidtStageRepository(db,objects),()=>true);
+    const consent = {observedAt:new Date().toISOString(),notes:true,photos:true,audio:true,asr:true};
+    const record = {version:1,id,code:"U01",topicRevision:f.s1.revision,topic:"校园",goal:"了解出行",original:"怎么走？",adopted:"怎么走？",guideConfirmed:true,consent};
+    const transcriptKey = "interviewTranscript:"+id, recordKey = "interviewRecord:"+id;
+    const fields = {[recordKey]:JSON.stringify(record),[transcriptKey]:JSON.stringify({sourceKey:"interviewMaterial:"+id+":chat-"+attachmentId,nativeAudio:pin,text,locator:"录音自动转写",checked:false})};
+    const save = (expectedRevision:number,fields:Record<string,string>,trusted?:string) => stages.save(f.actor,{projectId,stageId:2,
+      operationId:randomUUID(),expectedRevision,sourceStageRevisions:f.s2.sourceStageRevisions,content:{schemaVersion:1,draft:{fields,ideas:[],selectedIdeaId:""}}},false,trusted);
+    const original = (await save(f.s2.revision,fields,id)).stage;
+    expect((await stages.nativeInterviewTranscript(f.actor,id)).text).toBe(text);
+    const withdrawn = (await save(original.revision,{...fields,[recordKey]:JSON.stringify({...record,consent:{...consent,photos:false}})})).stage;
+    expect(withdrawn.content.draft.fields[transcriptKey]).toBeUndefined();
+    await expect(stages.nativeInterviewTranscript(f.actor,id)).rejects.toMatchObject({reasonCode:"AIDT_STAGE_NOT_FOUND"});
+    expect((await stages.getRevision(f.actor,2,original.revision)).stage?.content.draft.fields[transcriptKey]).toBeUndefined();
+    await expect(save(withdrawn.revision,{...withdrawn.content.draft.fields,[recordKey]:JSON.stringify(record)}))
+      .rejects.toMatchObject({reasonCode:"AIDT_STAGE_READONLY"});
   } finally { await f.cleanup(); }
 });
