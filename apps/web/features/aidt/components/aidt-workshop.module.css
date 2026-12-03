@@ -1,11 +1,14 @@
-.overview, .groups, .stage-header { --workshop-width: 1080px; }
+.overview, .groups, .stage-header, .stage-work { --workshop-width: 1080px; }
 
-.overview, .groups {
+.overview, .groups, .stage-work {
   box-sizing: border-box;
   width: 100%;
   max-width: var(--workshop-width);
   margin-inline: auto;
   padding: clamp(12px, 2.5vh, 24px) 20px 24px;
+}
+
+.overview, .groups {
   color: hsl(var(--background-foreground));
   font: 15px/1.55 system-ui, sans-serif;
 }
@@ -103,9 +106,9 @@
   border-bottom: 1px solid hsl(var(--border));
 }
 
-.stage-work { flex: 1; min-width: 0; padding: 16px; }
-.stage-work-inner { min-height: 100%; padding: clamp(16px, 3vw, 48px); background: #f8f7f6; }
-:global(.dark) .stage-work-inner { background: hsl(var(--muted)); }
+.stage-work { flex: 1; min-width: 0; background: #f8f7f6; }
+.stage-work-inner { min-height: 100%; }
+:global(.dark) .stage-work { background: hsl(var(--muted)); }
 
 @media (min-width: 1024px) and (max-height: 680px) {
   .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
