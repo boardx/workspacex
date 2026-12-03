@@ -1404,7 +1404,8 @@ export class DeepAgentModelProvider implements ModelCallPort {
         // 见到 "tools" 节点的 patch 就立刻触发一次 `emitNewToolEvents`——复用既有的
         // state 读 + `extractToolCallEvents` 配对逻辑，不新建第二套记账路径。
         stream_mode: ["messages-tuple", "updates", "custom"],
-        ...(input.checkpointResume ? { command: { resume: true } } : { input: { messages } }),
+        // A fresh turn replaces the previous task plan in the shared thread checkpoint.
+        ...(input.checkpointResume ? { command: { resume: true } } : { input: { messages, todos: [] } }),
         config: {
           configurable: {
               ...this.nativeConfig(input),
