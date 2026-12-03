@@ -1,4 +1,5 @@
 "use client";
+import { matchesAidtGroup } from "../lib/aidt-group-search";
 import * as React from "react";
 import { project } from "@repo/contracts";
 import Image from "next/image";
@@ -40,8 +41,11 @@ export function AidtHome() {
   const [creationScope, setCreationScope] = React.useState<string | null>(null);
   const [selection, select] = React.useState<{ scope: string; destination: Destination } | null>(null);
   const destination = selection?.scope === key ? selection.destination : null;
+  const [groupQuery, setGroupQuery] = React.useState("");
+  const groupSearch = React.useRef<HTMLInputElement>(null);
   const selectionTrigger = React.useRef<HTMLButtonElement | null>(null);
   function choose(destination: Destination, trigger: HTMLButtonElement) {
+    setGroupQuery("");
     selectionTrigger.current = trigger;
     select({ scope: key, destination });
   }
@@ -58,6 +62,7 @@ export function AidtHome() {
     return () => { active = false; cancellation.abort(); };
   }, [enabled, orgId, userId, bearer, hasIdentity, key, revision]);
   const current = load?.key === key ? load : null;
+  const visibleGroups = current?.projects?.filter(group => matchesAidtGroup(group, groupQuery)) ?? [];
   const courseTags = [...new Set((current?.projects ?? []).flatMap(group => project.readAidtCourseTags(group.project.tags)))].sort((a, b) => a.localeCompare(b, "zh-CN"));
   // Creation and course management retain their distinct server permissions.
   const canCreate = hasIdentity && (orgRole === "consultant" || orgRole === "lead" || orgRole === "admin");
@@ -95,10 +100,18 @@ export function AidtHome() {
         <DialogDescription>{destination === "review" ? "查看小组已确认的成果。" : destination === "overview" ? "打开小组工作坊总览。" : `进入「${WORKSHOP_TILES.find(step => step.id === destination)?.title ?? ""}」，查看本组进度。`}</DialogDescription>
         {!hasIdentity ? <p>请先登录并选择组织。</p> : !current ? <p role="status">正在加载小组…</p> : current.error
           ? <div role="alert"><p>小组加载失败。</p><Button variant="outline" onClick={() => setRevision(n => n + 1)}>重试</Button></div>
-          : current.projects?.length ? <ul className="space-y-2">{current.projects.map(({ project }) => <li key={project.id}>
+          : current.projects?.length ? <>
+            <input ref={groupSearch} type="search" aria-label="查找目标小组" placeholder="搜索小组、课程或成员" value={groupQuery} onChange={event => setGroupQuery(event.target.value)} className="w-full rounded-control border border-border bg-card px-3 py-2" />
+            <p role="status" className="text-13 text-muted-foreground">{visibleGroups.length ? `可选择 ${visibleGroups.length} / ${current.projects.length} 个小组` : "没有匹配的小组，请调整搜索内容。"}</p>
+            {groupQuery && <Button variant="ghost" size="sm" onClick={() => { setGroupQuery(""); groupSearch.current?.focus(); }}>清除搜索</Button>}
+            <ul aria-label="可进入的小组" className="space-y-2">{visibleGroups.map(({ project: item, members }) => <li key={item.id}>
             <Link className="flex items-center justify-between rounded-control border border-border px-4 py-3 transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
-              href={destinationHref(project.id, destination ?? "overview")}>{project.name}<ArrowRight aria-hidden size={16} /></Link>
-          </li>)}</ul> : <p>还没有可进入的小组空间。</p>}
+              href={destinationHref(item.id, destination ?? "overview")}>
+              <span className="min-w-0 break-words"><strong className="block">{item.name}</strong>
+                <span className="block text-12 text-muted-foreground">{[...project.readAidtCourseTags(item.tags), members.map(m => m.displayName).filter(Boolean).join("、")].filter(Boolean).join(" · ")}</span>
+                {(item.status === "archived" || item.readOnlyReason) && <span className="text-12 text-muted-foreground">只读</span>}
+              </span><ArrowRight className="shrink-0" aria-hidden size={16} /></Link>
+          </li>)}</ul></> : <p>还没有可进入的小组空间。</p>}
         {canCreate && <Button variant="outline" onClick={() => { select(null); setCreationScope(key); }}>新建小组空间</Button>}
       </DialogContent>
     </Dialog>
