@@ -8,11 +8,9 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeSanitize from "rehype-sanitize";
-import { citationHref, researchReferenceUrl, type ReportDocument, type ReportReference } from "@/lib/research-report-document";
+import { citationHref, reportSectionHeadings, researchReferenceUrl, type ReportDocument, type ReportReference } from "@/lib/research-report-document";
 
-export function reportSectionHeadings(text: string) {
-  return Array.from(text.matchAll(/^#{2,6}\s+(.+)$/gm), (match, index) => ({ index, title: match[1]!.replace(/[*_`]/g, "").trim() }));
-}
+export { reportSectionHeadings };
 
 export function ResearchReportMarkdown({ text, references, headingPrefix }: { text: string; references: ReportReference[]; headingPrefix?: string }) {
   const { t } = useI18n();
