@@ -61,6 +61,8 @@ export async function addNonWorkshopMember(
   switch (outcome.kind) {
     case "not-found":
       throw new ProjectError("NO_PROJECT_ROLE");
+    case "last-owner":
+      throw new ProjectError("PROJECT_ROLE_INSUFFICIENT");
     case "archived":
       throw new ProjectError("PROJECT_ARCHIVED");
     case "written":

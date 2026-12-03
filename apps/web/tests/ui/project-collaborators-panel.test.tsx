@@ -73,7 +73,9 @@ describe("B3-T5 协作者面板", () => {
     expect(within(list).getByTestId("project-collaborator-u-owner")).toHaveTextContent("林可");
     expect(within(list).getByTestId("project-collaborator-u-collab")).toHaveTextContent("高琳");
     // 负责人视角：档位是下拉控件，当前值显示中文标签。
-    expect(screen.getByTestId("project-collaborator-role-u-owner")).toHaveTextContent("负责人");
+    expect(within(list).getByTestId("project-collaborator-u-owner")).toHaveTextContent("负责人");
+    expect(screen.queryByTestId("project-collaborator-role-u-owner")).toBeNull();
+    expect(screen.queryByTestId("project-collaborator-remove-u-owner")).toBeNull();
     expect(screen.getByTestId("project-collaborator-role-u-collab")).toHaveTextContent("协作者");
     expect(screen.queryByTestId("project-members-panel")).toBeNull();
     expect(screen.queryByTestId("project-invite-panel")).toBeNull();
