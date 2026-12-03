@@ -15,6 +15,7 @@ import { ApiError } from "@/lib/api-client";
 import { requestAidtGuide, type AidtGuideScope } from "../lib/live-aidt-guide";
 import { AIDT_STEPS } from "../lib/project-aidt";
 
+import { requestsInterviewOutline } from "@repo/contracts/aidt-workshop/interview-outline";
 import { AidtInterviewQuestionList } from "./aidt-interview-guide-export";
 import { useAidtInterviewMaterialChat, type AidtInterviewMaterialChatOptions } from "./use-aidt-interview-material-chat";
 
@@ -127,6 +128,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
 
   const materialAction = React.useRef(materials.handleMessage);
   materialAction.current = materials.handleMessage;
+  const [outlineEdit, setOutlineEdit] = React.useState<{ revision: number; value: string } | null>(null);
   const [discoveryPrompt, setDiscoveryPrompt] = React.useState("");
   const directCommand = React.useRef<(text: string) => Promise<boolean>>();
   React.useLayoutEffect(() => {
@@ -259,6 +261,13 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
     }
   }
   directCommand.current = async text => {
+    if (stageId === 2 && !materials.observation && !waitingForStepAgent && !artifactConfirmed &&
+      !state?.round && !state?.proposal && state?.currentField?.id === "interviewQuestions" && requestsInterviewOutline(text)) {
+      if (disabled || operation.current) throw new Error("请等当前步骤保存完成后再拟题。");
+      await saveDirectField({ action: "message", value: text.trim(), expectedRevision: state.revision,
+        expectedArtifactRevision: state.artifactRevision, operationId: crypto.randomUUID() });
+      return true;
+    }
     const command = interviewDirectCommand(text);
     if (!command || waitingForStepAgent) return false;
     if (command === "recording") return materialAction.current(text);
@@ -344,6 +353,23 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
         {state.proposal?.fieldId === "interviewQuestions" && <AidtInterviewQuestionList adopted={state.proposal.value} observation={materials.observation} />}
         <p>{round ? "回复「继续补充」返回提纲。" : state.proposal ? "可以说想改哪一题，或回复「确认」采用。" : "写下你们想问的问题，也可以说「帮我拟几个」。"}</p>
       </section>}
+      {outlinePending && !materials.observation && !readOnly && !round && !waitingForStepAgent && <div className="space-y-2">
+        {state.proposal?.fieldId === "interviewQuestions" && outlineEdit?.revision === state.revision
+          ? <><label className="block">编辑访谈提纲<textarea className="block w-full rounded-lg border p-2" rows={7} maxLength={1000}
+              value={outlineEdit.value} onChange={event => setOutlineEdit({ revision: state.revision, value: event.target.value })} /></label>
+              <Button size="sm" disabled={disabled || !outlineEdit.value.trim()} onClick={() => {
+                if (operation.current) return;
+                void saveDirectField({ action: "propose", fieldId: "interviewQuestions", expectedRevision: state.revision,
+                  operationId: crypto.randomUUID(), value: outlineEdit.value.trim() }).then(() => setOutlineEdit(null)).catch(cause => setError(guideError(cause, "提纲修改未保存。")));
+              }}>保存修改并核对</Button></>
+          : <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" disabled={disabled} onClick={() => {
+              const text = state.proposal ? "确认访谈提纲" : "帮我拟几个";
+              void directCommand.current?.(text).catch(cause => setError(guideError(cause, "提纲操作未完成，请重试。")));
+            }}>{state.proposal ? "确认访谈提纲" : "用问题模板拟提纲"}</Button>
+            {state.proposal && <Button size="sm" variant="ghost" disabled={disabled} onClick={() => {
+              setOutlineEdit({ revision: state.revision, value: state.proposal!.value });
+            }}>编辑问题</Button>}</div>}
+      </div>}
       {!round && !outlinePending && !artifactConfirmed && !state.proposal && !materialPrompt && <p>{state.waitingFor || state.currentField?.prompt}</p>}
       {state.confirmed.interviewQuestions && stageId === 2 && <details data-testid="aidt-approved-outline"><summary>已确认的{materials.observation ? "观察计划" : "访谈提纲"}</summary>
         <AidtInterviewQuestionList adopted={state.confirmed.interviewQuestions} observation={materials.observation} /></details>}
