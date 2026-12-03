@@ -22,7 +22,7 @@ export function GuidedResearchSixStepShell({
   onBack,
   onNavigate,
   onHistoryNavigate,
-  main,
+  main: content,
   assistant,
   assistantOpen: controlledAssistantOpen,
   onAssistantOpenChange,
@@ -87,6 +87,7 @@ export function GuidedResearchSixStepShell({
     window.addEventListener("beforeunload", preventUnload);
     return () => window.removeEventListener("beforeunload", preventUnload);
   }, [hasUnsavedChanges]);
+  const main = <ResearchLeaveGuard.Provider value={requestLeave}>{content}</ResearchLeaveGuard.Provider>;
   return (
     <div className="min-h-dvh min-w-0 bg-muted/20" data-testid="guided-research-six-step-shell" data-layout="deep-research-desktop" data-reference-layout="prototype-desktop">
       <header className={workspace.header} data-testid="research-workspace-header">
@@ -122,7 +123,7 @@ export function GuidedResearchSixStepShell({
           </nav>
         </div>
       </header>
-      <main className={cn(workspace.main, assistant ? "pb-24 md:pb-8" : "pb-8")} data-reference-region="work-canvas" data-testid="guided-research-six-step-main"><ResearchLeaveGuard.Provider value={requestLeave}>{main}</ResearchLeaveGuard.Provider></main>
+      <main className={cn(workspace.main, assistant ? "pb-24 md:pb-8" : "pb-8")} data-reference-region="work-canvas" data-testid="guided-research-six-step-main">{main}</main>
       <Dialog open={Boolean(leaveAction)} onOpenChange={(open) => { if (!open) setLeaveAction(null); }}><DialogContent><DialogTitle>{t("research.shell.unsaved")}</DialogTitle><DialogDescription>{t("research.shell.leaveDescription")}</DialogDescription><div className="flex justify-end gap-3"><Button variant="outline" onClick={() => setLeaveAction(null)}>{t("research.shell.keepEditing")}</Button><Button variant="primary" onClick={() => { const action = leaveAction; setLeaveAction(null); action?.(); }}>{t("research.shell.discard")}</Button></div></DialogContent></Dialog>
       {assistant && <ResearchFloatingAssistant open={assistantOpen} onOpenChange={setAssistantOpen}>{assistant}</ResearchFloatingAssistant>}
     </div>
