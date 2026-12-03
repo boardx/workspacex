@@ -30,7 +30,9 @@ for (const source of ["粘贴原文", "上传文档"] as const) test(`an intervi
   const input = page.getByTestId("copilotkit-v2-input");
   const enter = async (text: string) => {
     await input.fill(text);
-    await input.press("Enter");
+    const send = page.getByTestId("copilotkit-v2-send");
+    await expect(send).toHaveAttribute("data-send-state", "ready");
+    await send.click();
     await expect(input).toHaveValue("");
     await expect(input).toBeEditable();
     await expect(guide.getByRole("alert")).toHaveCount(0);
