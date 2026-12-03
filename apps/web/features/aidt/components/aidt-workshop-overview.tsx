@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ArrowRight, Compass, FileText, Layers3, Lightbulb, RefreshCw, ScanLine, UsersRound } from "lucide-react";
+import { ArrowRight, Compass, FileText, Layers3, Lightbulb, LockKeyhole, RefreshCw, ScanLine, UsersRound } from "lucide-react";
 import { AIDT_STEPS } from "../lib/project-aidt";
 import styles from "./aidt-workshop.module.css";
 
@@ -28,7 +28,7 @@ export function WorkshopStepTile({ step, status, locked, href, onSelect, actionI
     <p id={`aidt-step-description-${step.id}`} className={styles["tile-summary"]}>{step.summary}</p>
     <div className={styles["tile-footer"]}>
       <div id={`aidt-step-status-${step.id}`} className={styles["tile-status"]}>{status}</div>
-      <span className={styles["tile-arrow"]} data-testid={actionId}><ArrowRight size={18} aria-hidden /></span>
+      <span className={styles["tile-arrow"]} data-testid={actionId}>{locked ? <LockKeyhole size={16} aria-hidden /> : <ArrowRight size={18} aria-hidden />}</span>
     </div>
   </>;
   const attrs = { className: styles.tile, "data-testid": `aidt-step-${step.id}` };

@@ -1,5 +1,5 @@
 import { StrictMode } from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi, beforeEach } from 'vitest';
 import { ReportFileActions } from '@/components/report-files/report-file-actions';
 import { generateReportFile, downloadReportFile, getReportFileJob } from '@/lib/report-files-api';
@@ -242,4 +242,16 @@ it('shows a permission request received during automatic PDF polling and follows
     expect(screen.queryByRole('link', { name: '打开对话继续' })).not.toBeInTheDocument();
     expect(generateReportFile).not.toHaveBeenCalled();
   } finally { view.unmount(); vi.useRealTimers(); }
+});
+
+it("retries restoration of an existing PDF after a transient outage without submitting", async () => {
+  const { ApiError } = await import("@/lib/api-client");
+  const { getReportFileJob } = await import("@/lib/report-files-api");
+  vi.mocked(getReportFileJob).mockRejectedValueOnce(new ApiError(503, null, {})).mockResolvedValue(success);
+  render(<ReportFileActions source={source} existingPdfId={success.id} />);
+  const progress = await screen.findByRole("button", { name: "查看 PDF 进度" });
+  await waitFor(() => expect(progress).toBeEnabled());
+  fireEvent.click(progress);
+  expect(await screen.findByRole("button", { name: "下载 PDF" })).toBeEnabled();
+  expect(generateReportFile).not.toHaveBeenCalled();
 });

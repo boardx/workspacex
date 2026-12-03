@@ -83,17 +83,28 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
   const [operationError, setOperationError] = React.useState<string | null>(null);
   const [listRevision, setListRevision] = React.useState(0);
   const [activeTag, setActiveTag] = React.useState<ActiveTag>();
+  const [tagsFailed, setTagsFailed] = React.useState(false);
   const [tags, setTags] = React.useState<readonly string[]>([]);
   const [sort, setSort] = React.useState<HistorySort>("recent");
   const [query, setQuery] = React.useState("");
   const historyRef = React.useRef<HTMLElement>(null);
   const focusSearch = () => historyRef.current?.querySelector<HTMLInputElement>('[data-testid="rec-history-search"]')?.focus();
+  function restoreCardFocus(event: Event, id: string) {
+    event.preventDefault();
+    const actions = historyRef.current?.querySelectorAll<HTMLButtonElement>("[data-rec-actions]");
+    const trigger = Array.from(actions ?? []).find(button => button.dataset.recActions === id);
+    if (trigger) trigger.focus();
+    else focusSearch();
+  }
   const [createOpen, setCreateOpen] = React.useState(initialCreateOpen);
   const createOpener = React.useRef<HTMLButtonElement | null>(null);
   const openCreate: React.MouseEventHandler<HTMLButtonElement> = (event) => {
+    openRequest.current?.abort();
     createOpener.current = event.currentTarget;
     setCreateOpen(true);
   };
+  const openRequest = React.useRef<AbortController | null>(null);
+  React.useEffect(() => () => openRequest.current?.abort(), [sessionToken]);
   const [editItem, setEditItem] = React.useState<TranscriptionHistoryItem | null>(null);
   const [deleteItem, setDeleteItem] = React.useState<TranscriptionHistoryItem | null>(null);
   const [notice, setNotice] = React.useState<{ key: MessageKey; name: string } | null>(null);
@@ -149,12 +160,15 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
   }, [activeTag, listRevision, query, sessionToken]);
 
   const refreshTags = React.useCallback(async () => {
-    const result = await listPersonalTranscriptionTags(sessionToken);
-    setTags(result.tags);
-    setActiveTag((current) => current === undefined || result.tags.includes(current) ? current : undefined);
+    try {
+      const result = await listPersonalTranscriptionTags(sessionToken);
+      setTags(result.tags);
+      setActiveTag(current => current === undefined || result.tags.includes(current) ? current : undefined);
+      setTagsFailed(false);
+    } catch { setTagsFailed(true); }
   }, [sessionToken]);
 
-  React.useEffect(() => { void refreshTags().catch(() => setOperationError("TRANSCRIPTION_TAGS_FAILED")); }, [refreshTags]);
+  React.useEffect(() => { void refreshTags(); }, [refreshTags]);
 
   async function createTranscription(draft: NewTranscriptionDraft) {
     setOperationError(null);
@@ -174,21 +188,21 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
     setNotice({ key: "rec.notice.created", name: draft.name });
     replaceTranscriptionLocation(summary.sessionId);
     setActiveSession({ ...summary, content: "" });
-    await refreshTags().catch(() => setOperationError("TRANSCRIPTION_TAGS_FAILED"));
+    await refreshTags();
   }
 
   async function saveMetadata(item: TranscriptionHistoryItem, draft: NewTranscriptionDraft) {
     const updated = await updatePersonalTranscriptionMetadata(item.id, { name: draft.name, tags: [...draft.tags] }, sessionToken);
     setNotice({ key: "rec.notice.updated", name: updated.name });
     setListRevision((current) => current + 1);
-    void refreshTags().catch(() => setOperationError("TRANSCRIPTION_TAGS_FAILED"));
+    void refreshTags();
   }
 
   async function removeTranscription(item: TranscriptionHistoryItem) {
     await deletePersonalTranscription(item.id, sessionToken);
     setItems((current) => current.filter((entry) => entry.id !== item.id));
     setNotice({ key: "rec.notice.deleted", name: item.title });
-    void refreshTags().catch(() => setOperationError("TRANSCRIPTION_TAGS_FAILED"));
+    void refreshTags();
   }
 
   async function stopLegacyTranscription(item: TranscriptionHistoryItem) {
@@ -204,12 +218,16 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
 
   async function openTranscription(item: TranscriptionHistoryItem) {
     setOperationError(null);
+    openRequest.current?.abort();
+    const request = new AbortController();
+    openRequest.current = request;
     try {
-      const detail = await readPersonalTranscription(item.id, sessionToken);
+      const detail = await readPersonalTranscription(item.id, sessionToken, request.signal);
+      if (request.signal.aborted) return;
       replaceTranscriptionLocation(detail.sessionId);
       setActiveSession(detail);
     } catch (error) {
-      setOperationError(error instanceof Error ? error.message : "TRANSCRIPTION_READ_FAILED");
+      if (!request.signal.aborted) setOperationError(error instanceof Error ? error.message : "TRANSCRIPTION_READ_FAILED");
     }
   }
 
@@ -442,12 +460,16 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
         <StudioHistoryFilters business={t("rec.businessPlural")} prefix="rec-history" tags={tags} selectedTags={activeTag === undefined ? [] : [activeTag]} onTagsChange={(next) => setActiveTag(next[0])} tagMode="single" query={query} onQueryChange={setQuery} sort={sort} onSortChange={setSort} />
 
         {notice && <p data-testid="saved" className="rounded-md bg-success px-3 py-2 text-12 text-success-foreground">{t(notice.key, { name: notice.name })}</p>}
+        {tagsFailed && <div role="alert" data-testid="rec-history-tag-error" className="flex flex-wrap items-center gap-3 text-13">
+          {t("rec.history.tagsFailed")}
+          <Button variant="outline" onClick={() => void refreshTags()}>{t("rec.history.reload")}</Button>
+        </div>}
         {operationError && <p role="alert" data-testid="rec-history-api-error" className="rounded-md border border-destructive px-3 py-2 text-12 text-destructive">{t("rec.history.operationFailed")}</p>}
         <HistoryState
           uiState={loadError ? "dep-failed" : loading && uiState === "default" ? "loading" : uiState}
           items={sort === "recent" ? items : [...items].reverse()}
           filtered={activeTag !== undefined || !!query.trim()}
-          onRetry={() => { setListRevision((current) => current + 1); focusSearch(); }}
+          onRetry={() => { setListRevision((current) => current + 1); if (tagsFailed) void refreshTags(); focusSearch(); }}
           onClearFilters={() => { setQuery(""); setActiveTag(undefined); focusSearch(); }}
           onOpen={(item) => void openTranscription(item)}
           onEdit={setEditItem}
@@ -460,10 +482,10 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
         setCreateOpen(open);
         if (!open && new URLSearchParams(window.location.search).has("create")) replaceTranscriptionLocation(null);
       }} onCreate={createTranscription} knownTags={new Map(tags.map((t) => [t, 0] as const))} />
-      {editItem && <EditTranscriptionDialog open initialName={editItem.title} initialTags={editItem.tags}
+      {editItem && <EditTranscriptionDialog open onCloseAutoFocus={event => restoreCardFocus(event, editItem.id)} initialName={editItem.title} initialTags={editItem.tags}
         onOpenChange={(open) => { if (!open) setEditItem(null); }}
         onSave={(draft) => saveMetadata(editItem, draft)} />}
-      {deleteItem && <DeleteTranscriptionDialog open name={deleteItem.title}
+      {deleteItem && <DeleteTranscriptionDialog open onCloseAutoFocus={event => restoreCardFocus(event, deleteItem.id)} name={deleteItem.title}
         onOpenChange={(open) => { if (!open) setDeleteItem(null); }}
         onConfirm={() => removeTranscription(deleteItem)} />}
     </section>
@@ -560,7 +582,7 @@ function HistoryCard({
       primaryAction={<WorkflowActionButton data-testid={`rec-history-open-${item.id}`} variant="primary" onClick={() => onOpen(item)}>{t("rec.history.open")}</WorkflowActionButton>}
       management={
         <DropdownMenu.Root>
-          <DropdownMenu.Trigger asChild><Button data-testid={`rec-history-more-${item.id}`} size="icon" variant="ghost" aria-label={t("rec.history.more", { name: item.title })}><MoreHorizontal aria-hidden className="h-4 w-4" /></Button></DropdownMenu.Trigger>
+          <DropdownMenu.Trigger asChild><Button data-rec-actions={item.id} data-testid={`rec-history-more-${item.id}`} size="icon" variant="ghost" aria-label={t("rec.history.more", { name: item.title })}><MoreHorizontal aria-hidden className="h-4 w-4" /></Button></DropdownMenu.Trigger>
           <DropdownMenu.Portal><DropdownMenu.Content align="end" className="z-50 min-w-32 rounded-md border border-border bg-card p-1 shadow-md">
             {item.status === "recording" && <DropdownMenu.Item data-testid={`rec-history-stop-${item.id}`} className="flex cursor-pointer items-center gap-2 rounded px-3 py-2 text-12 transition-colors hover:bg-muted focus:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onSelect={() => onStop(item)}><Square className="h-4 w-4" aria-hidden />{t("rec.history.stop")}</DropdownMenu.Item>}
             <DropdownMenu.Item data-testid={`rec-history-edit-${item.id}`} className="flex cursor-pointer items-center gap-2 rounded px-3 py-2 text-12 transition-colors hover:bg-muted focus:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onSelect={() => onEdit(item)}><Pencil className="h-4 w-4" aria-hidden />{t("rec.history.edit")}</DropdownMenu.Item>

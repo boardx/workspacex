@@ -56,8 +56,12 @@ export function GuidedResearchSixStepShell({
   const assistantOpen = controlledAssistantOpen ?? internalAssistantOpen;
   const setAssistantOpen = onAssistantOpenChange ?? setInternalAssistantOpen;
   const [leaveAction, setLeaveAction] = React.useState<(() => void) | null>(null);
+  const leaveTrigger = React.useRef<HTMLElement | null>(null);
   const requestLeave = React.useCallback((action: () => void) => {
-    if (hasUnsavedChanges) setLeaveAction(() => action);
+    if (hasUnsavedChanges) {
+      leaveTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      setLeaveAction(() => action);
+    }
     else action();
   }, [hasUnsavedChanges]);
   React.useEffect(() => {
@@ -133,7 +137,12 @@ export function GuidedResearchSixStepShell({
         </div>
       </header>
       <main className={cn(workspace.main, assistant ? "pb-24 md:pb-8" : "pb-8")} data-reference-region="work-canvas" data-testid="guided-research-six-step-main">{main}</main>
-      <Dialog open={Boolean(leaveAction)} onOpenChange={(open) => { if (!open) setLeaveAction(null); }}><DialogContent><DialogTitle>{t("research.shell.unsaved")}</DialogTitle><DialogDescription>{t("research.shell.leaveDescription")}</DialogDescription><div className="flex justify-end gap-3"><Button variant="outline" onClick={() => setLeaveAction(null)}>{t("research.shell.keepEditing")}</Button><Button variant="primary" onClick={() => { const action = leaveAction; setLeaveAction(null); action?.(); }}>{t("research.shell.discard")}</Button></div></DialogContent></Dialog>
+      <Dialog open={Boolean(leaveAction)} onOpenChange={(open) => { if (!open) setLeaveAction(null); }}><DialogContent onCloseAutoFocus={(event) => {
+        if (leaveTrigger.current?.isConnected) {
+          event.preventDefault();
+          leaveTrigger.current.focus();
+        }
+      }}><DialogTitle>{t("research.shell.unsaved")}</DialogTitle><DialogDescription>{t("research.shell.leaveDescription")}</DialogDescription><div className="flex justify-end gap-3"><Button variant="outline" onClick={() => setLeaveAction(null)}>{t("research.shell.keepEditing")}</Button><Button variant="primary" onClick={() => { const action = leaveAction; leaveTrigger.current = null; setLeaveAction(null); action?.(); }}>{t("research.shell.discard")}</Button></div></DialogContent></Dialog>
       {assistant && <ResearchFloatingAssistant open={assistantOpen} onOpenChange={setAssistantOpen}>{assistant}</ResearchFloatingAssistant>}
     </div>
   );

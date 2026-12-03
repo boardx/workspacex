@@ -284,3 +284,67 @@ test("a student can skip a problem question and review inferred gaps before conf
   await expect(page.getByTestId("aidt-stage-next")).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("step-1-confirmed-assumptions-after-reload.png") });
 });
+
+for (const [step, revised] of [[1, "晚自习后乘末班接驳车的学生"], ...cases.map(([id, , answer]) => [id, answer] as const)] as const) {
+  test(`第 ${step} 步多轮修订，刷新保留草稿，确认后才进入下一项`, async ({ page }) => {
+    test.setTimeout(150000);
+    await page.goto("/login");
+    await page.getByTestId("login-email").fill(FULLSTACK_E2E.leadEmail);
+    await page.getByTestId("login-password").fill(FULLSTACK_E2E.leadPassword);
+    await page.getByTestId("login-submit").click();
+    await expect(page).toHaveURL(/\/home$/, { timeout: 30000 });
+    await page.goto("/aidt");
+    await page.getByTestId("aidt-new").click();
+    await page.getByTestId("project-new-name").fill("逐项核对 " + randomUUID().slice(0, 8));
+    await page.getByTestId("project-new-create").click();
+    await expect(page).toHaveURL(/\/aidt\/[^/?]+$/);
+    const projectId = new URL(page.url()).pathname.split("/").at(-1)!;
+    const entityId = await prepareGuideStage(page, projectId, step, true);
+    await page.goto(`/aidt/${projectId}?step=${Math.min(step, 6)}` + (entityId ? "&" + new URLSearchParams({entity:entityId}) : "&summary=1"));
+    if (step === 7) await page.getByRole("link", { name: /打开小组研究报告/ }).click();
+    await expect.poll(() => new URL(page.url()).searchParams.get("entity")).toBe(entityId ?? "group-report");
+    const activeEntity = entityId ?? "group-report";
+    const guidePath = `/projects/${projectId}/aidt/stages/${step}/guide?${new URLSearchParams({entityId:activeEntity})}`;
+    const read = async () => AidtGuideState.parse(await aidtFixtureApi(page, guidePath));
+    const before = await read();
+    if (step === 2) {
+      const outline = "主要问题\n1、上次午餐取餐经历了哪些环节？\n扩展问题\n1、当时怎样决定去哪个窗口？";
+      await page.getByRole("button", { name: "用问题模板拟提纲" }).click();
+      await page.getByRole("button", { name: "编辑问题" }).click();
+      await page.getByLabel("编辑访谈提纲").fill(outline);
+      await page.getByRole("button", { name: "保存修改并核对" }).click();
+      await expect.poll(async () => (await read()).proposal?.value).toBe(outline);
+      await page.reload();
+      await page.getByRole("button", { name: "确认访谈提纲" }).click();
+      await expect.poll(async () => (await read()).confirmed.interviewQuestions).toBe(outline);
+      return;
+    }
+    const field = before.currentField!.id;
+    const turn = page.getByRole("region", { name: "本轮任务" });
+    await turn.getByRole("button", {name:"填写这一项"}).click();
+    await turn.getByLabel("小组回答").fill(revised + "（讨论稿）");
+    await turn.getByRole("button", {name:"提交核对"}).click();
+    await turn.getByRole("button", {name:"修改回答"}).click();
+    await turn.getByLabel("小组回答").fill(revised);
+    await turn.getByRole("button", {name:"提交核对"}).click();
+    await expect.poll(async () => (await read()).proposal?.value, { timeout: 30000 }).toBe(revised);
+    await page.reload();
+    await expect(turn).toContainText(revised, { timeout: 30000 });
+    await turn.getByRole("button", {name:"确认这一项"}).click();
+    await expect.poll(async () => (await read()).confirmed[field]).toBe(revised);
+    expect((await read()).currentField?.id).not.toBe(field);
+    if (step === 1) {
+      const thread = new URL(page.url()).searchParams.get("thread");
+      expect(thread).toBeTruthy();
+      const messages = async () => (await aidtFixtureApi<{messages: {id:string; authorKind:string; text:string; agentRunId?:string}[]}>(
+        page, `/chat/threads/${thread}/messages?limit=100`)).messages;
+      const priorIds = new Set((await messages()).map(message => message.id));
+      await turn.getByRole("button", {name:"请引导师解释"}).click();
+      await expect.poll(async () => {
+        const added = (await messages()).filter(message => !priorIds.has(message.id));
+        return added.some(message => message.authorKind === "human" && message.text.includes("具体场景"))
+          && added.some(message => message.authorKind === "agent" && message.agentRunId && message.text.trim());
+      }, {timeout: 45000}).toBe(true);
+    }
+  });
+}

@@ -70,6 +70,20 @@ export function PublicSurveyForm({ token }: { token: string }) {
   if (pages.length > 1 && !pages.at(-1)?.length) pages.pop();
   const hasValidationErrors = visible.some(question => errors[question.id]?.length);
   const currentPage = Math.min(page, pages.length - 1);
+  const pageIndicator = React.useRef<HTMLParagraphElement>(null);
+  const focusAfterNavigation = React.useRef(false);
+  React.useEffect(() => {
+    if (focusAfterNavigation.current) {
+      pageIndicator.current?.focus();
+      focusAfterNavigation.current = false;
+    }
+  }, [currentPage]);
+
+  function navigatePage(next: number) {
+    focusAfterNavigation.current = true;
+    setPage(next);
+  }
+
   async function getUploadToken() {
     if (!uploadSession.current)
       uploadSession.current = surveyRequest<{ uploadSessionToken: string }>(
@@ -153,7 +167,12 @@ export function PublicSurveyForm({ token }: { token: string }) {
   }
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (locked.current || pendingMaterialOperations || !data || !validate(visible)) return;
+    if (locked.current || pendingMaterialOperations || !data) return;
+    if (currentPage < pages.length - 1) {
+      if (validate(pages[currentPage]!)) navigatePage(currentPage + 1);
+      return;
+    }
+    if (!validate(visible)) return;
     locked.current = true;
     setBusy(true);
     setError(null);
@@ -214,7 +233,7 @@ export function PublicSurveyForm({ token }: { token: string }) {
               {t("survey.public.intro", { count: visible.filter(q => q.type !== "description" && q.type !== "page_break").length })}
             </p>
             {pages.length > 1 && (
-              <p className="mb-4 text-12" aria-live="polite">
+              <p ref={pageIndicator} tabIndex={-1} className="mb-4 text-12" aria-live="polite">
                 {t("survey.public.page", { page: currentPage + 1, count: pages.length })}
               </p>
             )}
@@ -245,21 +264,13 @@ export function PublicSurveyForm({ token }: { token: string }) {
                   <Button
                     type="button"
                     variant="outline"
-                    onClick={() => setPage(currentPage - 1)}
+                    onClick={() => navigatePage(currentPage - 1)}
                   >
                     {t("survey.public.previous")}
                   </Button>
                 )}
                 {currentPage < pages.length - 1 ? (
-                  <Button
-                    type="button"
-                    disabled={!!pendingMaterialOperations}
-                    onClick={(event) => {
-                      event.preventDefault();
-                      if (validate(pages[currentPage]!))
-                        setPage(currentPage + 1);
-                    }}
-                  >
+                  <Button type="submit" disabled={!!pendingMaterialOperations}>
                     {t("survey.public.next")}
                   </Button>
                 ) : (

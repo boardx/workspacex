@@ -355,7 +355,7 @@ describe("实时转录历史工作台", () => {
 
     fireEvent.click(await screen.findByTestId("rec-history-open-europe-entry"));
 
-    await waitFor(() => expect(api.read).toHaveBeenCalledWith("europe-entry", "session-token"));
+    await waitFor(() => expect(api.read).toHaveBeenCalledWith("europe-entry", "session-token", expect.any(AbortSignal)));
     expect(screen.getByTestId("rec-live-workspace")).toBeVisible();
     expect(screen.getByTestId("rec-live-title")).toHaveTextContent("欧洲市场进入讨论");
     expect(screen.queryByTestId("rec-live-status")).not.toBeInTheDocument();
@@ -617,7 +617,7 @@ describe("实时转录历史工作台", () => {
     await waitFor(() => expect(api.deleteTranscription).toHaveBeenCalledWith("europe-entry", "session-token"));
     await waitFor(() => expect(screen.queryByTestId("rec-delete-dialog")).not.toBeInTheDocument());
     expect(screen.queryByTestId("rec-history-card-europe-entry")).not.toBeInTheDocument();
-    expect(await screen.findByTestId("rec-history-api-error")).toBeVisible();
+    expect(await screen.findByTestId("rec-history-tag-error")).toBeVisible();
     expect(screen.getByTestId("rec-history-card-remaining-entry")).toBeVisible();
     expect(screen.queryByTestId("rec-history-error")).not.toBeInTheDocument();
   });
@@ -647,9 +647,13 @@ describe("实时转录历史工作台", () => {
   });
 
   it("标签读取失败不隐藏已经加载的历史列表", async () => {
-    api.listTags.mockRejectedValue(new Error("TRANSCRIPTION_TAGS_FAILED"));
+    api.listTags.mockRejectedValueOnce(new Error("TRANSCRIPTION_TAGS_FAILED"));
+    api.listTags.mockResolvedValue({ tags: ["客户"] });
     renderHistory();
-    expect(await screen.findByTestId("rec-history-api-error")).toBeVisible();
+    const tagError = await screen.findByTestId("rec-history-tag-error");
+    fireEvent.click(within(tagError).getByRole("button"));
+    await waitFor(() => expect(screen.queryByTestId("rec-history-tag-error")).not.toBeInTheDocument());
+    expect(await screen.findByTestId("rec-history-tag-客户")).toBeVisible();
     expect(await screen.findByTestId("rec-history-card-europe-entry")).toBeVisible();
   });
 
