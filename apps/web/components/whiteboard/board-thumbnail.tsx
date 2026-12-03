@@ -6,11 +6,18 @@ import { apiRequest, getStoredSessionToken } from '@/lib/api-client';
 import { readReadonlyBoardSnapshot } from '@/lib/whiteboard-readonly-snapshot';
 import { renderCanonicalBoardImage } from './board-canonical-image';
 
-/** Cache is owned by one authenticated library scope, never persisted or shared across accounts. */
+// Keep only the active session and library scope in browser memory across remounts.
+let thumbnailCache: { token: string; scope: string; images: Map<string, Blob | null> } | undefined;
+
+function sessionThumbnailCache(token: string, scope: string) {
+  if (thumbnailCache?.token !== token || thumbnailCache.scope !== scope) {
+    thumbnailCache = { token, scope, images: new Map() };
+  }
+  return thumbnailCache.images;
+}
 export class BoardThumbnailQueue {
   private active = 0;
   private waiting: Array<() => void> = [];
-  private cache = new Map<string, Blob | null>();
   constructor(readonly scope: string, readonly actorId: string) {}
   async load(boardId: string, signal: AbortSignal): Promise<Blob | null> {
     await new Promise<void>(resolve => {
@@ -20,7 +27,11 @@ export class BoardThumbnailQueue {
     try {
       signal.throwIfAborted();
       const token = getStoredSessionToken();
-      if (!token) throw new Error('BOARD_THUMBNAIL_SESSION_REQUIRED');
+      if (!token) {
+        thumbnailCache = undefined;
+        throw new Error('BOARD_THUMBNAIL_SESSION_REQUIRED');
+      }
+      const cache = sessionThumbnailCache(token, this.scope);
       // Always reauthorize, including cached pixels, via existing human Board read permission.
       const head = z.object({ epoch: z.number().int().positive(), seq: z.number().int().nonnegative() }).passthrough().parse(
         await apiRequest(`/v1/whiteboards/${encodeURIComponent(boardId)}/head`, { method: 'GET', signal }),
@@ -28,15 +39,15 @@ export class BoardThumbnailQueue {
       signal.throwIfAborted();
       if (getStoredSessionToken() !== token) throw new Error('BOARD_THUMBNAIL_SESSION_CHANGED');
       const key = JSON.stringify([this.scope, boardId, head.epoch, head.seq]);
-      if (this.cache.has(key)) { const cached = this.cache.get(key)!; this.cache.delete(key); this.cache.set(key, cached); return cached; }
+      if (cache.has(key)) { const cached = cache.get(key)!; cache.delete(key); cache.set(key, cached); return cached; }
       const snapshot = await readReadonlyBoardSnapshot(boardId, signal);
       signal.throwIfAborted();
       const blob = snapshot.objects.some(object => !object.hidden) ? (await renderCanonicalBoardImage({ boardId, objects: snapshot.objects, maxWidth: 640, maxHeight: 360, padding: 24, signal })).blob : null;
       signal.throwIfAborted();
       if (getStoredSessionToken() !== token) throw new Error('BOARD_THUMBNAIL_SESSION_CHANGED');
       // Bind to actual sync revision if another edit raced HEAD.
-      this.cache.set(JSON.stringify([this.scope, boardId, snapshot.revision.epoch, snapshot.revision.seq]), blob);
-      if (this.cache.size > 32) this.cache.delete(this.cache.keys().next().value!);
+      cache.set(JSON.stringify([this.scope, boardId, snapshot.revision.epoch, snapshot.revision.seq]), blob);
+      if (cache.size > 32) cache.delete(cache.keys().next().value!);
       return blob;
     } finally { this.active--; this.waiting.shift()?.(); }
   }
