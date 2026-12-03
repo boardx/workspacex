@@ -56,9 +56,9 @@ try {
   const noJs = await browser.newContext({ javaScriptEnabled: false });
   const fallback = await noJs.newPage();
   for (const route of ['/', '/zh/']) {
-    await fallback.goto(base + route);
     for (const panel of ['panel-edu', 'panel-design']) {
-      await fallback.locator(`.hero__scenarios a[href="#${panel}"]`).click();
+      await fallback.goto(base + route);
+      await fallback.locator(`.hero__scenarios a[href="#${panel}"]`).press('Enter');
       assert.equal(new URL(fallback.url()).hash, `#${panel}`);
       assert.ok(await fallback.locator(`#${panel}`).isVisible());
     }
