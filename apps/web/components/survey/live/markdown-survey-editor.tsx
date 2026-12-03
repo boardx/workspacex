@@ -6,7 +6,7 @@ import { useI18n } from "@/lib/i18n/provider";
 import { displaySurveyMessage, type SurveyDisplayMessage } from "@/lib/survey/display-message";
 import { displaySurveyDiagnostic } from "@/lib/survey/display-diagnostic";
 import { parseSurveyDesignMarkdown } from "@repo/contracts/survey-source";
-import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogTrigger } from "@/components/ui/dialog";
 
 /** Markdown is the editable source; preview is applied only after validation. */
 export function MarkdownSurveyEditor({ value, locked, onChange, onPreview }: {
@@ -19,6 +19,12 @@ export function MarkdownSurveyEditor({ value, locked, onChange, onPreview }: {
   const [reviewing, setReviewing] = React.useState(false);
   const [fileError, setFileError] = React.useState<SurveyDisplayMessage | null>(null);
   const fileRead = React.useRef(0);
+  React.useEffect(() => () => { fileRead.current++; }, [locked]);
+  function editText(text: string) {
+    fileRead.current++;
+    setFileError(null);
+    onChange(text);
+  }
   const parsed = React.useMemo(() => parseSurveyDesignMarkdown(value), [value]);
   return (
     <details className="mx-auto max-w-6xl rounded-lg border border-border bg-card p-5" open>
@@ -27,7 +33,7 @@ export function MarkdownSurveyEditor({ value, locked, onChange, onPreview }: {
         <p className="text-12 text-muted-foreground">
           {locked ? t("survey.design.markdownLocked") : t("survey.design.markdownHint")}
         </p>
-        <textarea aria-label={t("survey.design.markdown")} className="min-h-64 w-full rounded-md border border-border bg-background p-4 font-mono text-13" value={value} readOnly={locked} onChange={(event) => onChange(event.target.value)} />
+        <textarea aria-label={t("survey.design.markdown")} className="min-h-64 w-full rounded-md border border-border bg-background p-4 font-mono text-13" value={value} readOnly={locked} onChange={(event) => editText(event.target.value)} />
         {!locked && <label className="block text-13">
           {t("survey.design.uploadMarkdown")}
           <input type="file" accept=".md,.markdown,text/markdown" className="mt-2 block max-w-full text-12" onChange={(event) => {
@@ -42,20 +48,25 @@ export function MarkdownSurveyEditor({ value, locked, onChange, onPreview }: {
             const reader = new FileReader();
             reader.onload = () => {
               if (readId !== fileRead.current) return;
-              onChange(String(reader.result ?? "").replace(/^\uFEFF/, ""));
+              try {
+                const text = new TextDecoder("utf-8", { fatal: true }).decode(reader.result as ArrayBuffer);
+                onChange(text);
+              } catch {
+                setFileError({ key: "survey.design.markdownFileFailed" });
+              }
             };
             reader.onerror = () => { if (readId === fileRead.current) setFileError({ key: "survey.design.markdownFileFailed" }); };
-            reader.readAsText(file, "UTF-8");
+            reader.readAsArrayBuffer(file);
           }} />
         </label>}
         {fileError && <p role="alert" className="text-12 text-destructive">{displaySurveyMessage(fileError, t, locale)}</p>}
-        <Button variant="outline" onClick={() => setReviewing(true)}>{t("survey.design.reviewQuestions")}</Button>
         <Dialog open={reviewing} onOpenChange={setReviewing}>
+          <DialogTrigger asChild><Button type="button" variant="outline">{t("survey.design.reviewQuestions")}</Button></DialogTrigger>
           <DialogContent className="max-h-[85vh] max-w-5xl overflow-auto">
             <DialogTitle>{t("survey.design.markdownReview")}</DialogTitle>
             <DialogDescription>{t("survey.design.markdownReviewHint")}</DialogDescription>
             <div className="grid gap-5 md:grid-cols-2">
-              <textarea aria-label={t("survey.design.reviewMarkdown")} readOnly={locked} value={value} onChange={(event) => onChange(event.target.value)} className="min-h-80 rounded-md border border-border p-4 font-mono text-13" />
+              <textarea aria-label={t("survey.design.reviewMarkdown")} readOnly={locked} value={value} onChange={(event) => editText(event.target.value)} className="min-h-80 rounded-md border border-border p-4 font-mono text-13" />
               <section aria-label={t("survey.design.renderedPreview")} className="space-y-4 rounded-md border border-border p-4">
                 {parsed.ok ? <>
                   <h2 className="text-18 font-semibold">{parsed.draft.title}</h2>

@@ -48,8 +48,10 @@ describe("guided research reference layout", () => {
     const save = vi.fn();
     render(<ResearchChaptersWorkspace runtime={state} disabled={false} onSave={save} onOptimize={vi.fn()} onNext={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "新增章节" }));
+    expect(screen.getByRole("textbox", { name: "章节标题" })).toHaveFocus();
     fireEvent.change(screen.getByRole("textbox", { name: "章节标题" }), { target: { value: "审批风险" } });
     fireEvent.click(screen.getByRole("button", { name: "新增小章节" }));
+    expect(screen.getByRole("textbox", { name: "小章节 2.1" })).toHaveFocus();
     fireEvent.change(screen.getByRole("textbox", { name: "小章节 2.1" }), { target: { value: "地方许可时长" } });
     fireEvent.click(screen.getByRole("button", { name: "保存章节结构" }));
     const saved = save.mock.calls[0]![0];
