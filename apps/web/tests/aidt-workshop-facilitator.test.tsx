@@ -20,7 +20,11 @@ it("opens with readable tasks and speaks each new step after opt-in", () => {
     }
     fireEvent.click(view.getByText("重播本步引导"));
     expect(speak).toHaveBeenCalledTimes(8);
-    fireEvent.click(view.getByText("关闭播报"));
+    expect(speak.mock.lastCall?.[0].text).toContain("预期产出");
+    fireEvent.click(view.getByText("停止本次播报"));
+    expect(view.getByText("本次播报已停止。")).toBeTruthy();
+    expect(sessionStorage.getItem("aidt-spoken-intro")).toBe("on");
+    fireEvent.click(view.getByText("关闭语音引导"));
     expect(cancel).toHaveBeenCalled();
     view.rerender(<WorkshopFacilitator stage={1} />);
     expect(speak).toHaveBeenCalledTimes(8);
