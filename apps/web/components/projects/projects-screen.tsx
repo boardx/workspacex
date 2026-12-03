@@ -76,6 +76,12 @@ export function ProjectsScreen() {
   };
   const [query, setQuery] = React.useState("");
   const [activeTags, setActiveTags] = React.useState<readonly string[]>([]);
+  const [status, setStatus] = React.useState<ProjectListItem["status"]>("active");
+  const selectStatus = (next: ProjectListItem["status"]) => {
+    if (next === status) return;
+    setActiveTags([]);
+    setStatus(next);
+  };
 
   const [viewMode, setViewMode] = React.useState<ViewMode>("card");
   React.useEffect(() => {
@@ -108,22 +114,22 @@ export function ProjectsScreen() {
     void refresh(orgId);
   }, [orgId, refresh]);
 
+  // The service orders the accessible list by last update. Filtering preserves that order.
+  const scopedProjects = React.useMemo(() => projects?.filter((project) => project.status === status) ?? [], [projects, status]);
   const tagOptions = React.useMemo(
-    () => (projects === null ? [] : [...aggregateTags(projects).entries()].map(([tag, count]) => ({ tag, count }))),
-    [projects],
+    () => [...aggregateTags(scopedProjects).entries()].map(([tag, count]) => ({ tag, count })),
+    [scopedProjects],
   );
-  const allTags = tagOptions;
 
   /** 当前是不是处在「被筛选」的状态——决定空列表该说哪句话。 */
   const filtering = query.trim() !== "" || activeTags.length > 0;
 
   const visible = React.useMemo(() => {
-    if (projects === null) return [];
     const q = query.trim();
-    return projects
+    return scopedProjects
       .filter((p) => matchesQuery(q, [p.name], p.tags))
       .filter((p) => matchesTags(p.tags, activeTags));
-  }, [projects, query, activeTags]);
+  }, [scopedProjects, query, activeTags]);
 
 
   return (
@@ -135,8 +141,16 @@ export function ProjectsScreen() {
         </p>
       </header>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center rounded-md border border-border p-0.5" role="group" aria-label={t("projects.statusFilter")}>
+            <Button size="sm" variant={status === "active" ? "primary" : "ghost"} aria-pressed={status === "active"} data-testid="projects-status-active" onClick={() => selectStatus("active")}>
+              {t("projects.activeList")}
+            </Button>
+            <Button size="sm" variant={status === "archived" ? "primary" : "ghost"} aria-pressed={status === "archived"} data-testid="projects-status-archived" onClick={() => selectStatus("archived")}>
+              {t("projects.archivedList")}
+            </Button>
+          </div>
           <Button
             size="sm"
             variant="outline"
@@ -183,14 +197,16 @@ export function ProjectsScreen() {
               className="h-9 w-full pl-7 sm:w-56"
             />
           </div>
-          <Button variant="primary" size="sm" data-testid="projects-new" onClick={openCreate}>
-            <Plus aria-hidden className="h-3.5 w-3.5" />
-            {t("projects.new")}
-          </Button>
+          {status === "active" && (
+            <Button variant="primary" size="sm" data-testid="projects-new" onClick={openCreate}>
+              <Plus aria-hidden className="h-3.5 w-3.5" />
+              {t("projects.new")}
+            </Button>
+          )}
         </div>
       </div>
 
-      {allTags.length > 0 ? (
+      {tagOptions.length > 0 ? (
         <div data-testid="projects-tag-filters">
           <TagFilterBar tags={tagOptions} selected={activeTags} onChange={setActiveTags} prefix="projects" business={t("ui.projects")} />
         </div>
@@ -229,7 +245,7 @@ export function ProjectsScreen() {
             <>
               <p className="text-13 text-card-foreground">{t("projects.noMatches")}</p>
               <p className="mt-1 text-12 text-muted-foreground">
-                {t("projects.filteredCount", { count: projects.length })}
+                {t("projects.filteredCount", { count: scopedProjects.length })}
               </p>
               <Button
                 size="sm"
@@ -241,6 +257,8 @@ export function ProjectsScreen() {
                 {t("projects.clearFilters")}
               </Button>
             </>
+          ) : status === "archived" ? (
+            <p className="text-13 text-card-foreground">{t("projects.emptyArchived")}</p>
           ) : (
             <>
               <p className="text-13 text-card-foreground">{t("projects.emptyTitle")}</p>

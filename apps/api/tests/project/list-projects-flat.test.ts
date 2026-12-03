@@ -16,6 +16,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { listProjects } from "../../src/application/project/list-projects";
 import { PgProjectListRepository } from "../../src/infrastructure/project/pg-project-list-repository";
+import { PgProjectTagsRepository } from "../../src/infrastructure/project/pg-project-tags-repository";
+import { PgProjectArchiveRepository } from "../../src/infrastructure/project/pg-project-archive-repository";
 import { PgIdentityRepository } from "../../src/infrastructure/identity/pg-identity-repository";
 import { PgDatabase } from "../../src/infrastructure/db/pg-database";
 import { appConfig } from "../../src/infrastructure/db/pg-config";
@@ -24,6 +26,7 @@ import {
   addOrgMember,
   addProjectMember,
   asApp,
+  asOwner,
   ensureDatabase,
   migrateOnce,
   resetOrgs,
@@ -120,6 +123,43 @@ describe("F185：扁平数组，只在一种入列理由里的容器不漏、不
     const out = await listProjects({ repo, identity }, { orgId: toOrgId(ORG), actorId: NOBODY });
 
     expect(out).toEqual([]);
+  });
+
+  it("sorts the deduplicated list by container recency, not membership or project ID", async () => {
+    await createProjectRow("f122-a-member", "先创建的成员项目");
+    await createProjectRow("f122-z-managed", "后创建的管理项目");
+    await createProjectRow("f122-b-legacy", "没有时间记录的历史项目");
+    await asApp(ORG, async (c) => {
+      await c.query(`UPDATE project_list_recency SET updated_at = CASE project_id
+        WHEN 'f122-a-member' THEN '2000-01-01T00:00:00Z'::timestamptz
+        ELSE '2000-01-02T00:00:00Z'::timestamptz END WHERE org_id = $1`, [ORG]);
+    });
+    // Simulate a legacy project for which creation predates all trustworthy records.
+    await asOwner((c) => c.query("DELETE FROM project_list_recency WHERE project_id = 'f122-b-legacy'"));
+    await addProjectMember(ORG, "f122-a-member", LEAD, "facilitator", null, true);
+    const list = () => listProjects({ repo, identity }, { orgId: toOrgId(ORG), actorId: LEAD });
+    const ids = async () => (await list()).map(({ id }) => id);
+    expect(await ids()).toEqual(["f122-z-managed", "f122-a-member", "f122-b-legacy"]);
+    expect(Object.keys((await list())[0]!).sort()).toEqual(["id", "kind", "name", "readOnlyReason", "status", "tags"]);
+
+    const tags = new PgProjectTagsRepository(db);
+    const archive = new PgProjectArchiveRepository(db);
+    await tags.renameActiveProject(toOrgId(ORG), "f122-a-member", "改名后应移到最前");
+    expect((await ids())[0]).toBe("f122-a-member");
+
+    // Move the renamed project's time back before the next distinct update; no sleeps needed.
+    await asApp(ORG, (c) => c.query("UPDATE project_list_recency SET updated_at = '2000-01-03T00:00:00Z' WHERE project_id = 'f122-a-member'"));
+    await tags.updateTags(toOrgId(ORG), "f122-z-managed", ["客户"]);
+    expect((await ids())[0]).toBe("f122-z-managed");
+    await tags.updateTags(toOrgId(ORG), "f122-a-member", []);
+    await archive.unarchive(toOrgId(ORG), "f122-a-member");
+    expect((await ids())[0]).toBe("f122-z-managed");
+
+    const archived = await archive.archive(toOrgId(ORG), "f122-a-member");
+    expect(archived.kind).toBe("archived");
+    expect((await list()).find(({ id }) => id === "f122-a-member")).toMatchObject({ status: "archived", readOnlyReason: "archived" });
+    await archive.unarchive(toOrgId(ORG), "f122-a-member");
+    expect((await list()).find(({ id }) => id === "f122-a-member")).toMatchObject({ status: "active", readOnlyReason: null });
   });
 
   it("列表项默认带 tags: []（F185 新字段，未打标签时不是 undefined 也不是 null）", async () => {

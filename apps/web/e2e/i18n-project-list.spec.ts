@@ -48,7 +48,7 @@ test("project list locale preserves real creation, tags and archive/restore stat
   const created = parseCreatedProject(createdBody);
   expect(createdResponse.request().postDataJSON()).toEqual({ orgId: F.orgId, name, kind: "general", blueprintVersionId: null });
   await page.waitForURL(/\/projects\/[^/?]+/);
-  expect((await openList(page)).find((item) => item.id === created.id)?.name).toBe(name);
+  expect((await openList(page))[0]).toMatchObject({ id: created.id, name });
   const prefix = `projects-card-${created.id}`;
   await expect(page.getByTestId(`${prefix}-name`)).toHaveText(name);
   await page.getByTestId("projects-search").fill(name);
@@ -89,6 +89,8 @@ test("project list locale preserves real creation, tags and archive/restore stat
       page.getByTestId(`projects-archive-submit-${created.id}`).click(),
     ]);
     expect(response.ok()).toBe(true);
+    await expect(page.getByTestId(`${prefix}-status`)).toHaveCount(0);
+    await page.getByTestId(archived ? "projects-status-active" : "projects-status-archived").click();
     await expect(page.getByTestId(`${prefix}-status`)).toHaveText(archived ? "Active" : "Archived");
   }
   await setShellLocale(page, "zh-CN");

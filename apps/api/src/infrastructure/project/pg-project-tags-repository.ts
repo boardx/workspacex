@@ -58,11 +58,16 @@ export class PgProjectTagsRepository implements ProjectTagsRepository, SamplePro
       );
       if (found.rows[0] === undefined) return { kind: "not-found" };
 
-      await s.query(`DELETE FROM project_tags WHERE project_id = $1`, [projectId]);
-
-      // 去重（客户端可能重复提交同一个标签两次）——`PRIMARY KEY (project_id, tag)`
-      // 本来就会在第二条 INSERT 上报 23505，这里先去重是为了不让整批写入因此失败。
+      // Compare the sets while holding the project row lock. Replaying an unchanged set must not
+      // promote the project, and a rejected tag write must still roll back the timestamp.
       const deduped = [...new Set(tags)];
+      const previous = await s.query<{ tag: string }>(
+        `SELECT tag FROM project_tags WHERE project_id = $1 AND org_id = $2`, [projectId, orgId],
+      );
+      const next = new Set(deduped);
+      const changed = previous.rows.length !== next.size || previous.rows.some(({ tag }) => !next.has(tag));
+
+      await s.query(`DELETE FROM project_tags WHERE project_id = $1`, [projectId]);
       if (deduped.length > 0) {
         const values = deduped.map((_, i) => `($1, $2, $${i + 3})`).join(", ");
         await s.query(
@@ -71,6 +76,13 @@ export class PgProjectTagsRepository implements ProjectTagsRepository, SamplePro
         );
       }
 
+      if (changed) {
+        await s.query(
+          `INSERT INTO project_list_recency (project_id, org_id, updated_at) VALUES ($1, $2, clock_timestamp())
+           ON CONFLICT (project_id) DO UPDATE SET updated_at = EXCLUDED.updated_at`,
+          [projectId, orgId],
+        );
+      }
       return { kind: "updated", projectId, tags: deduped };
     });
   }

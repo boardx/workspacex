@@ -27,6 +27,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import pgClient from "pg";
+import { PGlite } from "@electric-sql/pglite";
 import { DB_NAME, DB_OWNER_ROLE, resolveLocalConfig } from "../src/config";
 import { ensureDatabaseExists, startPgliteServer, type PgliteHandle } from "../src/pglite-server";
 import { runMigrations } from "../src/seeds";
@@ -92,6 +93,68 @@ describe("全新安装的数据库", () => {
     expect(n, `应用的迁移数与文件数对不上：${applied}`).toBe(files.length);
   }, 180_000);
 });
+
+it("项目排序迁移在 FORCE RLS 下按组织回填，重放不覆盖新更新时间", async () => {
+  const db = await PGlite.create();
+  try {
+    const f = "20261203100000_project_list_recency.sql";
+    const sql = readFileSync(join(MIGRATIONS_DIR, f), "utf8");
+    await db.exec(`
+      CREATE ROLE migration_owner NOBYPASSRLS;
+      CREATE ROLE app_rw;
+      GRANT CREATE ON SCHEMA public TO migration_owner;
+      SET ROLE migration_owner;
+      CREATE TABLE organizations (id text PRIMARY KEY, status text NOT NULL);
+      CREATE TABLE projects (
+        id text PRIMARY KEY, org_id text NOT NULL REFERENCES organizations(id),
+        name text NOT NULL, status text NOT NULL, kind text NOT NULL, UNIQUE(id, org_id)
+      );
+      CREATE TABLE project_creation_requests (
+        project_id text NOT NULL, org_id text NOT NULL, created_at timestamptz NOT NULL,
+        FOREIGN KEY (project_id, org_id) REFERENCES projects(id, org_id)
+      );
+      INSERT INTO organizations VALUES ('a', 'active'), ('b', 'active'), ('frozen', 'active');
+      INSERT INTO projects VALUES ('p-a', 'a', 'A', 'active', 'general'),
+        ('legacy', 'a', 'Unknown time', 'active', 'general'),
+        ('p-b', 'b', 'B', 'archived', 'general'), ('p-frozen', 'frozen', 'Frozen', 'active', 'general');
+      INSERT INTO project_creation_requests VALUES
+        ('p-a', 'a', '2020-01-01T00:00:00Z'), ('p-a', 'a', '2021-01-01T00:00:00Z'),
+        ('p-b', 'b', '2020-02-01T00:00:00Z'), ('p-frozen', 'frozen', '2020-03-01T00:00:00Z');
+      ALTER TABLE project_creation_requests ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE project_creation_requests FORCE ROW LEVEL SECURITY;
+      CREATE POLICY tenant ON project_creation_requests USING (org_id = current_setting('app.current_org', true));
+    `);
+    // Use the repository's actual freeze policies, not a test-only substitute.
+    await db.exec(readFileSync(join(MIGRATIONS_DIR, "0014-f22-org-lifecycle.sql"), "utf8"));
+    await db.exec(`UPDATE organizations SET status = 'disabled', disabled_at = now(),
+      retention_until = now() + interval '1 day' WHERE id = 'frozen'`);
+    await db.exec(sql);
+    expect((await db.query("SELECT project_id FROM project_list_recency")).rows).toEqual([]);
+
+    const recency = async (org: string) => {
+      await db.query("SELECT set_config('app.current_org', $1, false)", [org]);
+      return (await db.query(`SELECT project_id, extract(epoch FROM updated_at)::int AS seconds
+        FROM project_list_recency ORDER BY project_id`)).rows;
+    };
+    expect(await recency("a")).toEqual([{ project_id: "p-a", seconds: Date.parse("2020-01-01T00:00:00Z") / 1000 }]);
+    expect(await recency("b")).toEqual([{ project_id: "p-b", seconds: Date.parse("2020-02-01T00:00:00Z") / 1000 }]);
+    expect(await recency("frozen")).toEqual([]);
+    await expect(db.exec("UPDATE projects SET name = 'Frozen attempted rename' WHERE id = 'p-frozen'"))
+      .rejects.toThrow(/row-level security policy/);
+
+    await recency("a");
+    await db.exec("UPDATE projects SET name = 'New name' WHERE id = 'p-a'");
+    await db.exec("INSERT INTO projects VALUES ('p-new', 'a', 'Fresh', 'active', 'general')");
+    const afterUpdate = await recency("a");
+    expect(afterUpdate).toHaveLength(2);
+    expect(afterUpdate).not.toContainEqual({ project_id: "p-a", seconds: Date.parse("2020-01-01T00:00:00Z") / 1000 });
+    await db.exec(sql);
+    expect((await db.query("SELECT current_setting('app.current_org') AS org")).rows).toEqual([{ org: "a" }]);
+    expect(await recency("a")).toEqual(afterUpdate);
+  } finally {
+    await db.close();
+  }
+}, 30_000);
 
 describe("引用可选扩展的迁移必须先判断它在不在", () => {
   /*

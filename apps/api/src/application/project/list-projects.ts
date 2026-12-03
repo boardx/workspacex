@@ -18,9 +18,8 @@
  *
  * ## 出现在列表里 ≠ 能读内容（D-18 边界）
  *
- * 这里返回的 `ProjectListRow` 除 `id/name/kind/status` 外只多带 `orgStatus`/`tags`
- * （前者供 `deriveReadOnlyReason` 判定只读原因），**没有任何内容摘要或计数**——
- * 与 `ProjectListItem` 的契约字段集合逐一对应，没有第七个字段可以夹带。
+ * `ProjectListRow` 的 `orgStatus` 用于判定只读原因，`updatedAt` 只用于服务端排序。
+ * API 仍只返回 `ProjectListItem` 的六个字段，没有内容摘要或计数。
  */
 import { deriveReadOnlyReason } from "../../domain/project/readonly-reason";
 import type { ProjectKind } from "../../domain/project/create-project-rules";
@@ -88,9 +87,16 @@ export async function listProjects(
 
   // 按 id 去重合并：同一个容器可能同时满足「持有项目角色」与「组织 lead/admin 管理」
   // 两种入列理由——2026-08-16 delta 明确要求响应体去重后只出现一次。
-  const merged = new Map<string, ProjectListItemOutput>();
+  const merged = new Map<string, ProjectListRow>();
   for (const row of [...member, ...managed]) {
-    if (!merged.has(row.id)) merged.set(row.id, toItem(row));
+    if (!merged.has(row.id)) merged.set(row.id, row);
   }
-  return [...merged.values()];
+  const rows = [...merged.values()];
+  rows.sort((a, b) => {
+    const aTime = a.updatedAt?.getTime() ?? Number.NEGATIVE_INFINITY;
+    const bTime = b.updatedAt?.getTime() ?? Number.NEGATIVE_INFINITY;
+    if (aTime !== bTime) return aTime > bTime ? -1 : 1;
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  });
+  return rows.map(toItem);
 }

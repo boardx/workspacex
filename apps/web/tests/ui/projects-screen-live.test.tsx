@@ -72,6 +72,28 @@ describe("F353/F185 /projects：登录 → 真实扁平列表（无编造字段�
     expect(enterLink).toHaveAttribute("href", `/projects/p-real-1?org=${ORG}`);
   });
 
+  it("keeps the server order in each status view and searches only within it", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse([
+      { id: "archived", name: "历史共享项目", kind: "general", status: "archived", readOnlyReason: "archived", tags: ["历史"] },
+      { id: "z-new", name: "新共享项目", kind: "general", status: "active", readOnlyReason: null, tags: ["客户"] },
+      { id: "a-old", name: "旧共享项目", kind: "general", status: "active", readOnlyReason: null, tags: [] },
+    ]));
+    render(<ProjectsScreen />);
+    const names = () => within(screen.getByTestId("projects-list")).getAllByRole("heading").map((item) => item.textContent);
+    await screen.findByTestId("projects-list");
+    expect(names()).toEqual(["新共享项目", "旧共享项目"]);
+    expect(screen.queryByTestId("projects-tag-历史")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("projects-tag-客户"));
+    fireEvent.change(screen.getByTestId("projects-search"), { target: { value: "共享项目" } });
+    fireEvent.click(screen.getByTestId("projects-status-archived"));
+    expect(names()).toEqual(["历史共享项目"]);
+    expect(screen.queryByTestId("projects-new")).not.toBeInTheDocument();
+    expect(screen.getByTestId("projects-tag-历史")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("projects-status-active"));
+    expect(names()).toEqual(["新共享项目", "旧共享项目"]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("在项目菜单保存新名称并从服务端刷新卡片", async () => {
     let name = "真实项目一号";
     fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -388,10 +410,9 @@ describe("F164 /projects：⋯ 菜单接真 archiveProject / unarchiveProject", 
       auth: "Bearer tok-e2e-164",
     });
 
-    // 刷新后的状态由后端说了算：只读徽标与「已归档」状态徽标自动出现
-    await waitFor(() => {
-      expect(screen.getByTestId("projects-card-p-real-1-readonly")).toHaveTextContent("已归档");
-    });
+    await waitFor(() => expect(screen.queryByTestId("projects-card-p-real-1")).not.toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("projects-status-archived"));
+    expect(screen.getByTestId("projects-card-p-real-1-readonly")).toHaveTextContent("已归档");
     expect(screen.getByTestId("projects-card-p-real-1-status")).toHaveTextContent("已归档");
   });
 
@@ -417,7 +438,8 @@ describe("F164 /projects：⋯ 菜单接真 archiveProject / unarchiveProject", 
     });
 
     fireEvent.click(screen.getByTestId("projects-refresh"));
-    await waitFor(() => expect(screen.getByTestId("projects-card-p-real-1-status")).toHaveTextContent("已归档"));
+    fireEvent.click(screen.getByTestId("projects-status-archived"));
+    expect(await screen.findByTestId("projects-card-p-real-1-status")).toHaveTextContent("已归档");
 
     fireEvent.pointerDown(screen.getByTestId("projects-card-p-real-1-more"), { button: 0 });
     const archiveItem = screen.getByTestId("projects-more-p-real-1-archive");

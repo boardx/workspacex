@@ -21,6 +21,8 @@ export const DB_FREE_TEST_PREFIXES = [
   "tests/aidt-stages/interview-skill-draft.test.ts",
   // Pure create-profile orchestration/schema/fingerprint checks; PG atomicity has its own DB-backed file.
   "tests/project/create-project-aidt-profile.test.ts",
+  "tests/project/list-projects-repo-shape.test.ts",
+  "tests/project/tags-repo-guard.test.ts",
   // Pure HTTP-query Zod pipes; no controller instance, database fixture or app bootstrap.
   "tests/ai-catalog/query-validation.test.ts",
   // Express transport only; no Nest app, tenant/database fixture or PostgreSQL.
