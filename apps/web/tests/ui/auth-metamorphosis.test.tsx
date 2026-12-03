@@ -16,9 +16,9 @@ describe("auth metamorphosis animation", () => {
     const root = screen.getByTestId("auth-metamorphosis");
     const items = within(root).getAllByRole("listitem");
     expect(items.map((li) => li.textContent)).toEqual([
-      expect.stringContaining("结茧"),
-      expect.stringContaining("破茧"),
-      expect.stringContaining("展翅"),
+      expect.stringContaining("提出问题"),
+      expect.stringContaining("一起探索"),
+      expect.stringContaining("形成成果"),
     ]);
   });
 

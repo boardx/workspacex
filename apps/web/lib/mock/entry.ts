@@ -35,7 +35,7 @@ export const AUTH_PROVIDERS_LATER: AuthProvider[] = [
 
 export const LOGIN_BRAND = {
   /** 示例邮箱仅用作 placeholder，非真实账号 */
-  sampleEmail: "name@company.com",
+  sampleEmail: "name@example.com",
 };
 
 /**

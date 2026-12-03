@@ -5,10 +5,18 @@ test("root redirects to localized login and preserves language and form values",
   await page.goto("/");
   await expect(page).toHaveURL(/\/login/);
   await expect(page.getByTestId("login-email")).toBeEnabled();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.getByTestId("language-switcher").selectOption("zh-CN");
+  await expect(page.getByRole("heading", { name: "与 AI 共创未来" })).toBeVisible();
+  await expect(page.getByLabel("邮箱", { exact: true })).toHaveAttribute("placeholder", "name@example.com");
+  await expect(page.getByTestId("login-invited-hint")).toContainText("收到邀请？");
   await page.getByTestId("login-email").fill("locale-test@example.com");
   await page.getByTestId("language-switcher").selectOption("en");
   await expect(page.getByRole("heading", { name: "Sign in to WorkspaceX" })).toBeVisible();
   await expect(page.getByTestId("login-email")).toHaveValue("locale-test@example.com");
+  await expect(page.getByRole("heading", { name: "Create the future with AI" })).toBeVisible();
+  await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("login-invited-hint")).toContainText("Invited to join?");
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await page.reload();
   await expect(page.getByRole("heading", { name: "Sign in to WorkspaceX" })).toBeVisible();
@@ -56,11 +64,11 @@ test("account entry pages translate live and preserve pending values", async ({ 
   await expect(page.getByText("两次输入的密码不一致。", { exact: true })).toBeVisible();
   await page.getByTestId("language-switcher").selectOption("en");
   const animation = page.getByTestId("auth-metamorphosis");
-  await expect(animation.getByText("Cocoon", { exact: true })).toBeVisible();
-  await expect(animation.getByText("Collaborate with your AI team", { exact: true })).toBeVisible();
+  await expect(animation.getByText("Ask", { exact: true })).toBeVisible();
+  await expect(animation.getByText("Organize sources and compare ideas", { exact: true })).toBeVisible();
   expect(await animation.innerText()).not.toMatch(/[\u3400-\u9fff]/);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  for (const stage of ["Cocoon", "Emerge", "Take flight"]) {
+  for (const stage of ["Ask", "Explore", "Create"]) {
     const label = animation.getByText(stage, { exact: true });
     await expect(label).toBeVisible();
     expect(await label.evaluate((node) => getComputedStyle(node.parentElement!).animationName)).toBe("none");
@@ -81,12 +89,12 @@ test("invitation entry translates both token modes without losing pending inputs
     const route = kind === "single" ? "/auth/activate?t=original-invite&org=original-org&role=original-role&team=original-team" : "/auth/activate?lt=original-link";
     await page.goto(route);
     await page.getByTestId("language-switcher").selectOption("en");
-    await expect(page.getByRole("heading", { name: kind === "single" ? "Activate organization invitation" : "Join organization", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: kind === "single" ? "Accept your organization invitation" : "Join organization", exact: true })).toBeVisible();
     if (kind === "shared") await page.getByTestId(`${prefix}-email`).fill("invite-entry@example.test");
     await page.getByTestId(`${prefix}-name`).fill("原文 Alice");
     await page.getByTestId(`${prefix}-pwd`).fill("original-input-phrase");
     await page.getByTestId("language-switcher").selectOption("zh-CN");
-    await expect(page.getByRole("heading", { name: kind === "single" ? "激活组织邀请" : "加入组织", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: kind === "single" ? "接受组织邀请" : "加入组织", exact: true })).toBeVisible();
     await expect(page.getByTestId(`${prefix}-name`)).toHaveValue("原文 Alice");
     await expect(page.getByTestId(`${prefix}-pwd`)).toHaveValue("original-input-phrase");
     await page.getByTestId("language-switcher").selectOption("en");

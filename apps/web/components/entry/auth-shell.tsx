@@ -74,8 +74,9 @@ function BrandPanel() {
       <div className="flex flex-col gap-8">
         <div className="flex flex-col gap-3">
           <h2 className="text-30 font-semibold leading-snug tracking-tight lg:text-40">
-            {t("ui.togetherWithAi")}<br />{t("ui.doGreatWork")}</h2>
-          <p className="text-14 text-muted-foreground">{t("ui.teamworkAndKnowledgeTogetherInOneWorkspace")}</p>
+            {t("ui.createTheFutureWithAi")}
+          </h2>
+          <p className="text-14 text-muted-foreground">{t("ui.learningTeachingAndTeamwork")}</p>
         </div>
         <Metamorphosis />
       </div>

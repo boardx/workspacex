@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>WorkspaceX — The Open Operating Workspace for Human + AI</title>
-<meta name="description" content="WorkspaceX is the operating layer that connects context, agents, action, evidence and memory — so intent becomes work, and work leaves proof.">
+<title>WorkspaceX — An AI workspace for learning, teaching, and teamwork</title>
+<meta name="description" content="Explore ideas, create together, and share what you make using AI chat, whiteboards, and project materials.">
 <meta name="theme-color" content="#ffffff">
 <!-- iOS ignores the manifest's short_name; without this the home-screen
      label is the <title>, truncated to something like "WorkspaceX — Th". -->
@@ -19,8 +19,8 @@
 <link rel="alternate" hreflang="x-default" href="https://workspacex.us/">
 
 <meta property="og:type" content="website">
-<meta property="og:title" content="WorkspaceX — The Open Operating Workspace for Human + AI">
-<meta property="og:description" content="Not another collaboration tool. The operating layer where humans and AI do the work together — with shared context, verifiable action and organizational memory.">
+<meta property="og:title" content="WorkspaceX — An AI workspace for learning, teaching, and teamwork">
+<meta property="og:description" content="Explore ideas, create together, and share what you make using AI chat, whiteboards, and project materials.">
 <meta property="og:site_name" content="WorkspaceX">
 <meta property="og:url" content="https://workspacex.us/">
 <meta property="og:locale" content="en_US">
@@ -87,7 +87,8 @@
   .nav__progress { display: none; }
   .scene__track { height: auto !important; }
   .scene__pin { position: static !important; height: auto !important; }
-  .hero__chain, [data-diagram] { display: none; }
+  .hero__chain, [data-diagram], .cases__tabs { display: none; }
+  .case[hidden] { display: block; }
 </style></noscript>
 
 <script type="application/ld+json">
@@ -107,7 +108,7 @@
       "name": "WorkspaceX",
       "applicationCategory": "BusinessApplication",
       "operatingSystem": "Web, Windows, macOS",
-      "description": "The operating layer that connects context, agents, action, evidence and memory, so humans and AI do the work together.",
+      "description": "Explore ideas, create together, and share what you make using AI chat, whiteboards, and project materials.",
       "url": "https://workspacex.us/",
       "inLanguage": ["en", "zh-Hans"],
       "image": "https://workspacex.us/assets/img/og.jpg",
@@ -160,7 +161,7 @@
         <span data-i18n="nav.github">GitHub</span>
       </a>
       <a class="btn btn--primary" data-mobile-move href="https://app.workspacex.us/home" rel="noopener">
-        <span class="btn__label" data-i18n="nav.launch">Start free</span>
+        <span class="btn__label" data-i18n="nav.launch">Open WorkspaceX</span>
         <svg class="btn__arrow" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </a>
       <button class="nav__burger" id="burger" aria-expanded="false" aria-controls="navlinks" aria-label="Menu" data-i18n-aria="aria.menu"><span></span></button>
@@ -183,23 +184,24 @@
   <div class="wrap hero__inner">
     <span class="chip">
       <span class="chip__dot" aria-hidden="true"></span>
-      <span data-i18n="hero.chip">The Open Operating Workspace for Human + AI</span>
+      <span data-i18n="hero.chip">An AI workspace for learning, teaching, and teamwork</span>
     </span>
 
-    <h1 class="hero__title" data-split data-i18n="hero.title">Where humans and AI actually get work done.</h1>
+    <h1 class="hero__title" data-split data-i18n="hero.title">Turn ideas into outcomes with AI</h1>
 
-    <p class="hero__sub" data-i18n="hero.sub">Not another collaboration tool. WorkspaceX links context, agents, action, evidence and memory into one chain — so what you ask for gets done, and can be checked.</p>
+    <p class="hero__sub" data-i18n="hero.sub">Start with a question. Use AI chat, whiteboards, and project materials to explore, create, and share with classmates, educators, or teammates.</p>
 
     <div class="hero__actions">
       <a class="btn btn--primary btn--lg" href="https://app.workspacex.us/home" rel="noopener">
-        <span data-i18n="hero.cta1">Start free</span>
+        <span data-i18n="hero.cta1">Open WorkspaceX</span>
         <svg class="btn__arrow" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </a>
-      <!-- #loop, not #shift. "See how it works" spent thirty-one rounds pointing at
-     the market-thesis section; the section that answers it is the loop, which
-     is what the footer has always called "How it works". -->
-      <a class="btn btn--ghost btn--lg" href="#loop" data-i18n="hero.cta2">See how it works</a>
+      <a class="btn btn--ghost btn--lg" href="#demo" data-i18n="hero.cta2">View the demo</a>
       <a class="btn btn--ghost btn--lg" href="/aidt/" data-i18n="nav.aidt">Design Thinking + AI</a>
+    </div>
+    <div class="hero__actions hero__scenarios">
+      <a class="btn btn--ghost btn--lg" href="#panel-edu" data-i18n="hero.education">Explore education</a>
+      <a class="btn btn--ghost btn--lg" href="#panel-design" data-i18n="hero.teamwork">Explore teamwork</a>
     </div>
 
     <div class="hero__chain" data-animates data-diagram="chain" role="img" aria-labelledby="chain-desc"></div>
@@ -1009,7 +1011,7 @@
 
     <div class="cta__actions" data-reveal>
       <a class="btn btn--primary btn--lg" href="https://app.workspacex.us/home" rel="noopener">
-        <span data-i18n="cta.primary">Start free</span>
+        <span data-i18n="cta.primary">Open WorkspaceX</span>
       </a>
       <!-- The old primary. It is the right action for one of the four doors,
            not for all of them, so it keeps the line that was this section's
@@ -1066,7 +1068,7 @@
           <li><a href="#contact" data-i18n="footer.l17">Where to start</a></li>
           <li><a href="mailto:hello@boardx.us" data-i18n="footer.l7">Contact</a></li>
           <li><a href="https://boardx.us" rel="noopener" data-i18n="footer.l8">BoardX</a></li>
-          <li><a href="/manual/" data-i18n="footer.manual">User manual (中文)</a></li>
+          <li><a href="/manual/#english-start" data-i18n="footer.manual">User manual</a></li>
           <li><a href="/aidt/" data-i18n="nav.aidt">Design Thinking + AI</a></li>
           <li><a href="/privacy" data-i18n="footer.l11">Privacy &amp; security</a></li>
         </ul>

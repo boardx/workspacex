@@ -47,7 +47,7 @@ it("switches login heading and brand without a navigation", () => {
  render(<I18nProvider initialLocale="zh-CN"><AuthShell title={<I18nText message="ui.signInToWorkspacex" />} /></I18nProvider>);
  fireEvent.change(screen.getByRole("combobox"), { target: { value: "en" } });
  expect(screen.getByRole("heading", {name: "Sign in to WorkspaceX"})).toBeInTheDocument();
- expect(screen.getByRole("heading", { name: /Do great work/ })).toBeInTheDocument();
+ expect(screen.getByRole("heading", { name: "Create the future with AI" })).toBeInTheDocument();
 });
 
 import { PersonalMenu } from "@/components/shell/personal-menu";

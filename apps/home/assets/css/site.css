@@ -1884,6 +1884,7 @@ html:not(.js) [data-stagger] > * {
 }
 @keyframes word-rise { to { opacity: 1; transform: none; } }
 
+.hero__scenarios > .btn { flex: 1 1 0; }
 .hero__chain { width: 100%; max-width: 60rem; margin-top: clamp(2rem, 5vh, 3.5rem); }
 
 .scroll-cue {

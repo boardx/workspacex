@@ -235,7 +235,7 @@ export function Registration() {
         <Field label={t("account.register.orgName")} name="orgName" required data-testid="registration-org-name" />
         <Field label={t("account.register.yourName")} name="displayName" required data-testid="registration-display-name" />
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="registration-email">{t("ui.workEmail")}</Label>
+          <Label htmlFor="registration-email">{t("ui.accountEmail")}</Label>
           <Input id="registration-email" name="email" type="email" value={email} onChange={(event) => setEmail(event.currentTarget.value)} required data-testid="registration-email" />
         </div>
         <Field label={t("account.register.passwordLabel", { min: C.AUTH_POLICY.passwordMinLen })} name="password" type="password" minLength={C.AUTH_POLICY.passwordMinLen} required data-testid="registration-password" />
