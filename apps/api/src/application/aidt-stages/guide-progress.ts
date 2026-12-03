@@ -7,14 +7,14 @@ import { aidtContextCanonicalJson } from "@repo/contracts/aidt-run-context";
 import { checkedInterviewExcerpt, interviewSyntheticAsrContext } from "./interview-skill-draft";
 import { createHash } from "node:crypto";
 import type { SharedStageValue } from "@repo/contracts/aidt-stages";
-import { AIDT_GUIDE_FIELDS, parseAidtStoryboard, type AidtGuideStage } from "@repo/contracts/aidt-workshop/guide";
+import { AIDT_GUIDE_FIELDS, type AidtGuideStage } from "@repo/contracts/aidt-workshop/guide";
 import { aidtSavedEntityTitle, isAidtPrototypeEntityArchived } from "./entity-thread";
 import { guideConfig, hasNativeDirectory } from "./guide-artifacts";
 import type { StageTransaction } from "./ports";
 import type { Guarded } from "../security/permission-filter";
 import { readAidtWorkshopProgress } from "./save-workflow";
 import { aidtTestGuideBasis, readAidtTestGroups } from "@repo/contracts/aidt-workshop/aidt-test-groups";
-import { forTestBasis, type GuideRecord } from "./guide-workflow";
+import { forTestBasis, missingGuideFields, type GuideRecord } from "./guide-workflow";
 
 export type GuideHead = { stageId: AidtGuideStage; entityId: string; record: GuideRecord };
 export function guideSources(stages: Readonly<Record<number, SharedStageValue>>, stageId: number) {
@@ -64,7 +64,7 @@ export function pendingGuideHeads(stages: Readonly<Record<number, SharedStageVal
         || group.said.trim() || group.did.trim() || (group.understandingChange && group.understandingChange !== "insufficient"))) return true;
     }
     const config = guideConfig(stageId, stage, entityId || undefined, record.confirmed, record.dialogue, record.observationGuide);
-    return record.sourceKey !== guideSources(stages, stageId) || !!record.proposal || config.fields.some(f => !record.confirmed[f.id] || (stageId === 5 && f.id === "storyboard" && !parseAidtStoryboard(record.confirmed[f.id])) || config.waiting(f));
+    return record.sourceKey !== guideSources(stages, stageId) || !!record.proposal || missingGuideFields(stageId, config, record.confirmed).length > 0 || config.fields.some(f => config.waiting(f));
   });
 }
 export async function projectWorkshopProgress(tx: StageTransaction, disclose: <T>(r: Guarded<T>) => T, stages: Record<number, SharedStageValue>) {

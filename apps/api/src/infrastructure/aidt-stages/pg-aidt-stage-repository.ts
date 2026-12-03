@@ -47,7 +47,7 @@ export class PgAidtStageRepository implements AidtStageRepository {
       const objects = this.objects;
       return fn({identity:new PgIdentityRepository(db),
         evidence: {
-          async readableFile(ref) {
+          async readableFile(ref, pastedPrefix) {
             if (ref.projectId !== actor.projectId) return false;
             return new PgAidtRawFilesRepository(db).inProject(actor, async raw => {
               const guarded = await raw.content(ref.runId);
@@ -58,8 +58,14 @@ export class PgAidtStageRepository implements AidtStageRepository {
               const row = discloseDecided(guarded, decision);
               if (!isDisclosed(row)) return false;
               const file = row.payload;
-              return !file.failed && file.versionId === ref.versionId && file.sha256 === ref.sha256 && file.sizeBytes === ref.bytes
+              const matches = !file.failed && file.versionId === ref.versionId && file.sha256 === ref.sha256 && file.sizeBytes === ref.bytes
                 && file.filename === ref.name && file.mime.split(";")[0]?.trim().toLowerCase() === ref.mime.split(";")[0]?.trim().toLowerCase();
+              if (!matches || pastedPrefix === undefined) return matches;
+              if (!pastedPrefix.trim() || file.mime.split(";")[0] !== "text/plain") return false;
+              if (createHash("sha256").update(pastedPrefix).digest("hex") === file.sha256) return true;
+              const bytes = await objects?.get(file.objectKey);
+              return !!bytes && createHash("sha256").update(bytes).digest("hex") === file.sha256
+                && new TextDecoder().decode(bytes).startsWith(pastedPrefix);
             });
           },
           async nativeDocument(entityId, clientMessageId, attachmentId) {
@@ -91,6 +97,7 @@ export class PgAidtStageRepository implements AidtStageRepository {
                 AND a.cancelled_at IS NULL AND a.mime IN ('audio/wav','audio/x-wav','audio/wave','audio/mpeg')
                 AND m.author_kind='human' AND NOT m.raw_transcript AND COALESCE(m.visibility_scope,t.visibility_scope)='plenary'
                 AND t.visibility_scope='plenary' AND t.ownership_layer='project' AND NOT t.agent_private AND t.group_id IS NULL
+                AND NOT EXISTS (SELECT 1 FROM aidt_chat_privacy p WHERE p.org_id=t.org_id AND p.thread_id=t.id AND p.revoked_before >= m.created_at)
                 AND snap.selector_hash=r.aidt_selector_hash AND snap.requested_by=m.author_id
                 AND snap.selector_json->>'entityId'=$7 AND snap.selector_json->>'purpose'='stage' AND snap.selector_json->>'stageId'='2'
               FOR SHARE OF a,m,t`,[actor.orgId,actor.projectId,thread,pin.runId,pin.attachmentId,pin.name,entityId]);

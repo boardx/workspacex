@@ -40,7 +40,7 @@ export async function liveGuideEvidence(tx: StageTransaction, stage: SharedStage
       return text && excerpt && text.includes(excerpt.text) ? hash([transcript.nativeAudio,interview?.consent?.observedAt]) : null;
     }
     if (!interview?.consent?.notes || isAidtInterviewArchived(draft.fields, id)
-      || !excerpt || !source || !await tx.evidence.readableFile(source)) return null;
+      || !excerpt || !source || !await tx.evidence.readableFile(source, transcript?.pasted ? transcript.text : undefined)) return null;
     const identity = [source, transcript, interview.consent.observedAt];
     return hash(interview.kind === "observation" ? ["observation", ...identity] : identity);
   }
@@ -90,7 +90,7 @@ export async function discloseGuideStage(tx: StageTransaction, row: SharedStageV
       const active = readAidtInterviews(latestFields).find(item => item.id === id);
       const scope = aidtGuideScopeKey(2,id);
       const native = readAidtInterviewTranscript(fields, id);
-      if (native?.nativeAudio || native?.nativeDocument) keys.add(scope);
+      if (native?.nativeAudio || native?.nativeDocument || native?.pasted) keys.add(scope);
       const card = cards?.find(item => item.id === id);
       if (keys.has(scope) && (card?.photoRef || card?.photoAttachment || fields[researchMaterialKey("photo",id)])) {
         const oldPhoto = readAidtInterviewPhoto(draft, interview,row.projectId)?.reference;
@@ -128,7 +128,7 @@ export async function discloseGuideStage(tx: StageTransaction, row: SharedStageV
     const hasSavedText = sensitive.some(field => saved[field]);
     const card = row.stageId === 2 && cards?.find(c => c.id === id);
     const historicalNative = row.stageId === 2
-      ? !!readAidtInterviewTranscript(fields,id)?.nativeDocument || !!readAidtInterviewTranscript(fields,id)?.nativeAudio || !!readAidtInterviewTranscript(fields,id)?.checked || !!interviewAudioText(fields, id, row.projectId) || !!(card && (card.context || card.quote))
+      ? !!readAidtInterviewTranscript(fields,id)?.pasted || !!readAidtInterviewTranscript(fields,id)?.nativeDocument || !!readAidtInterviewTranscript(fields,id)?.nativeAudio || !!readAidtInterviewTranscript(fields,id)?.checked || !!interviewAudioText(fields, id, row.projectId) || !!(card && (card.context || card.quote))
       : readAidtTestGroups(fields).some(g => g.id === id && aidtTestGuideBasis(g) === "field" && (g.said || g.did || g.interpretation));
     if (!pinned && !hasSavedText && !historicalNative) continue;
     const live = await liveGuideEvidence(tx, latest, id);

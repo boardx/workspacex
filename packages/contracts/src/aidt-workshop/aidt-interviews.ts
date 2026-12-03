@@ -82,6 +82,7 @@ const Transcript = z.object({
   checked: z.boolean(),
   nativeAudio: NativeInterviewAudio.optional(),
   nativeDocument: NativeInterviewDocument.optional(),
+  pasted: z.literal(true).optional(),
 });
 export type AidtInterviewTranscript = z.infer<typeof Transcript>;
 
@@ -140,9 +141,15 @@ export function interviewAudioText(fields: Readonly<Record<string, string>>, id:
 export function interviewDocumentText(fields: Readonly<Record<string, string>>, id: string) {
   const interview = parse(Interview, fields[recordKey(id)]);
   const transcript = readAidtInterviewTranscript(fields, id);
-  const pin = transcript?.nativeDocument;
-  if (!interview?.consent?.notes || !interview.guideConfirmed || isAidtInterviewArchived(fields, id)
-    || !pin || transcript.sourceKey !== aidtInterviewMaterialKey(id, "chat-" + pin.attachmentId) || !transcript.text.trim()) return;
+  if (!interview?.consent?.notes || !interview.guideConfirmed || isAidtInterviewArchived(fields, id) || !transcript?.text.trim()) return;
+  if (transcript.pasted) {
+    const material = readAidtInterviewMaterials(fields, id).find(item => item.key === transcript.sourceKey);
+    if (material?.reference.mime.split(";")[0] === "text/plain")
+      return { text: transcript.text, name: material.reference.name, locator: "粘贴原文开头" };
+    return;
+  }
+  const pin = transcript.nativeDocument;
+  if (!pin || transcript.sourceKey !== aidtInterviewMaterialKey(id, "chat-" + pin.attachmentId)) return;
   return { text: transcript.text, name: pin.name, locator: "文档识别摘录" };
 }
 

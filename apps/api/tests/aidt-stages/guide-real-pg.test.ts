@@ -7,6 +7,10 @@ import { appConfig } from "../../src/infrastructure/db/pg-config";
 import { PgAidtStageRepository } from "../../src/infrastructure/aidt-stages/pg-aidt-stage-repository";
 import { addChatMessage, addChatThread } from "../support/chat-db";
 import { aidtEntityThreadId } from "../../src/application/aidt-stages/entity-thread";
+import { FakeObjectStore } from "../support/artifact-fakes";
+import { computeContentHash } from "../../src/domain/artifact/content-hash";
+import { AidtRawFilesService } from "../../src/application/aidt-files/service";
+import { PgAidtRawFilesRepository } from "../../src/infrastructure/aidt-files/pg-aidt-raw-files-repository";
 import { asApp, ensureDatabase, migrateOnce } from "../support/db";
 import { createBridgePgFixture } from "../aidt-run-context/support/real-pg-fixture";
 
@@ -114,6 +118,30 @@ it("starts a fresh interview with the student's question using only the selected
     expect(proposed).toContain(topic);
     expect((await send("确认提纲", 1)).confirmed.interviewQuestions).toBe(proposed);
     expect(JSON.parse((await service.get(f.actor, 2)).stage!.content.draft.fields[key]!)).toMatchObject({ original: question, adopted: proposed, goal: "", guideConfirmed: true });
+  } finally { await f.cleanup(); }
+});
+
+it("accepts pasted notes without a proofreading claim only when the uploaded bytes match", async () => {
+  const f = await createBridgePgFixture(db);
+  try {
+    const first = await f.confirmProblemStage(), id = randomUUID(), key = "interviewRecord:" + id;
+    const text = "我往往先看一下哪条队最短。", bytes = new TextEncoder().encode(text), sha256 = computeContentHash(bytes);
+    const uploads = new AidtRawFilesService(new PgAidtRawFilesRepository(db), new FakeObjectStore(), { next: prefix => prefix+"_"+randomUUID() }, {raise:async()=>undefined}, () => true);
+    const name = "U01-访谈记录.txt";
+    const receipt = (await uploads.upload(f.actor, {projectId: f.projectId, agendaSegmentId:null, confidential:false, visibilityScope:"org-wide", onDuplicate:"use-existing",
+      files:[{filename:name, sizeBytes:bytes.length, sha256}]}, [{filename:name, bytes}])).runs[0]!;
+    const raw = await uploads.content(f.actor, receipt.ingestionRunId, f.projectId);
+    const record = { version:1, id, code:"U01", topicRevision:first.revision, topic:"排队", goal:"", original:"怎么排队？", adopted:"怎么排队？", guideConfirmed:true,
+      consent:{notes:true,audio:false,photos:false,observedAt:new Date().toISOString()} };
+    const materialKey = "interviewMaterial:"+id+":note", transcriptKey = "interviewTranscript:"+id;
+    const fields = { [key]:JSON.stringify(record), [materialKey]:JSON.stringify({projectId:f.projectId,runId:receipt.ingestionRunId,artifactId:raw.artifactId,
+      versionId:raw.versionId,name,mime:"text/plain",sha256,bytes:bytes.length}) };
+    const refs = [{stageId:1,revision:first.revision}];
+    await f.save(2, fields, refs);
+    const save = (value:string) => f.save(2, {...fields,[transcriptKey]:JSON.stringify({sourceKey:materialKey,locator:"粘贴原文开头",text:value,pasted:true,checked:false})},refs);
+    await expect(save("不是原文")).rejects.toMatchObject({reasonCode:"AIDT_STAGE_INVALID"});
+    await save(text);
+    expect(JSON.parse((await f.stages.get(f.owner,2)).stage!.content.draft.fields[transcriptKey]!)).toMatchObject({text,checked:false,pasted:true});
   } finally { await f.cleanup(); }
 });
 

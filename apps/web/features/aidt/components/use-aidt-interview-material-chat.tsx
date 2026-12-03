@@ -87,7 +87,7 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
     }
   }
 
-  async function attach(source: AidtResearchMaterialReference, recording?: AidtRecordedInterview) {
+  async function attach(source: AidtResearchMaterialReference, recording?: AidtRecordedInterview, pasted?: string) {
     if (!options) throw new Error(stale);
     const { entityId: id, projectId } = options;
     await save((old, current) => {
@@ -101,13 +101,16 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
       if (linked === old) return old;
       if (source.mime.startsWith("image/")) return setAidtInterviewPhoto(linked, id, key, projectId);
       if (!permitted?.notes || current.transcript?.sourceKey === key) return linked;
+      if (pasted) return writeAidtInterviewTranscript(linked, id, {
+        sourceKey: key, locator: "粘贴原文开头", text: pasted.slice(0,1700).replace(/[\uD800-\uDBFF]$/u, ""), checked: false, pasted: true,
+      }, projectId);
       const excerpt = blankExcerpt(key);
       if (permitted.asr && recording) excerpt.text = recording.draftTranscript;
       return writeAidtInterviewTranscript(linked, id, excerpt, projectId);
     });
   }
 
-  async function upload(file: File, signal: AbortSignal) {
+  async function upload(file: File, signal: AbortSignal, pasted?: string) {
     if (!options || !state?.interview.guideConfirmed) throw new Error(observation ? "请先确认本次观察计划。" : "请先确认本次访谈提纲。");
     const extension = "." + file.name.split(".").at(-1)?.toLowerCase();
     const kind = Object.entries(fileTypes).find(([, types]) => types.split(",").includes(extension))?.[0] as keyof typeof fileTypes | undefined;
@@ -121,7 +124,7 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
       signal.throwIfAborted();
       const { reference } = await readAidtResearchMaterial(context, receipt);
       signal.throwIfAborted();
-      await attach(reference);
+      await attach(reference, undefined, pasted);
     } finally {
       if (uploading.current === controller) uploading.current = null;
     }
@@ -203,7 +206,8 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
     if (original) {
       if (!original[1]?.trim()) throw new Error("请在「原文：」后粘贴真实" + activity + "记录。");
       if (!consent?.notes) throw new Error("请先核对共享文字记录的授权。");
-      await execute(signal => upload(new File([original[1]!], state.interview.code + "-" + activity + "记录.txt", { type: "text/plain" }), signal));
+      const notes = original[1]!.trim();
+      await execute(signal => upload(new File([notes], state.interview.code + "-" + activity + "记录.txt", { type: "text/plain" }), signal, observation ? undefined : notes));
       return true;
     }
     if (!state.interview.guideConfirmed) return false;

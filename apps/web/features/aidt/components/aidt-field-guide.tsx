@@ -269,7 +269,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
     if (command === "resume" && round) { await act("resumeRound", true); return true; }
     if (command === "reviewFinding" || command === "endDirect") {
       if (artifactConfirmed) return true;
-      await act("endDirect", true);
+      if (!round || round.phase === "choosing") await act("endDirect", true);
       return true;
     }
     if (command === "resume") return false;
@@ -305,7 +305,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
       onArtifactChanged();
       return true;
     }
-    if (command === "confirm" && canGenerate && !round) { await act("endDirect", true); return true; }
+    if ((command === "confirm" || command === "confirmFinding") && canGenerate && !round) { await act("endDirect", true); return true; }
     if ((command === "confirm" || command === "confirmFinding") && round?.phase === "review") {
       await act("confirmRound", true);
       return true;

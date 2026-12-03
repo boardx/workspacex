@@ -1,3 +1,4 @@
+import type { ObjectStore } from "../../application/artifact/ports";
 import type {AidtNativeAgents} from "../../application/agent/aidt-native-agent";
 import { readAidtGuideMaterials, AidtGuideStage } from "@repo/contracts/aidt-workshop/guide";
 import { entityLineage, problemReference } from "../../application/aidt-run-context/entity-lineage";
@@ -37,7 +38,7 @@ const unavailable=():never=>{throw new AidtContextError("AIDT_CONTEXT_NOT_AVAILA
 function bound(session:TenantSession,orgId:OrgId):DatabasePort{return {async withTenant<T>(requested:OrgId,fn:(s:TenantSession)=>Promise<T>){if(requested!==orgId)unavailable();return fn(session);},async withoutTenant<T>():Promise<T>{return unavailable();},async close(){}};}
 /** AIDT-only adapter. Ordinary boot constructs it without IO; every source read stays in caller's tenant transaction. */
 export class PgAidtRunContextProvider implements AidtMessageAcceptancePort,AidtRunContextExecutionPort,AidtRunContextReceiptPort {
- constructor(private readonly db:DatabasePort,private readonly packs:SkillStarterPackSource,private readonly store:AidtRunContextSnapshotStore,private readonly enabled:()=>boolean=()=>false,private readonly clock:()=>string=()=>new Date().toISOString(),private readonly nativeAgents?:AidtNativeAgents){}
+ constructor(private readonly db:DatabasePort,private readonly packs:SkillStarterPackSource,private readonly store:AidtRunContextSnapshotStore,private readonly enabled:()=>boolean=()=>false,private readonly clock:()=>string=()=>new Date().toISOString(),private readonly nativeAgents?:AidtNativeAgents, private readonly objects?: ObjectStore){}
  private async timed<T>(session:TenantSession,work:(s:TenantSession)=>Promise<T>):Promise<T>{
   if(!this.enabled())return unavailable();const deadline=Date.now()+AIDT_CONTEXT_LIMITS.prepareTimeoutMs;
   const old=await session.query<{timeout:string}>(`SELECT current_setting('statement_timeout') AS timeout`);
@@ -58,7 +59,7 @@ export class PgAidtRunContextProvider implements AidtMessageAcceptancePort,AidtR
   const visibility=await resolveVisibility(deps,actor);if(visibility.kind!=="allow"||visibility.thread.projectId!==actor.projectId)return unavailable();
   if(write&&(visibility.thread.archived||visibility.actor.projectRole===null||visibility.actor.projectRole==="observer"))return unavailable();
   if(write){const decision=await authorize(deps,{...actor,object:{kind:"project",id:actor.projectId},action:"content.renameFile"});if(!decision.allowed)return unavailable();}
-  return {decision:visibility.base,stages:new AidtStagesService(new PgAidtStageRepository(db),this.enabled),db};
+  return {decision:visibility.base,stages:new AidtStagesService(new PgAidtStageRepository(db,this.objects),this.enabled),db};
  }
  private disclose(guarded:Guarded<Stored>,actor:AidtContextActor,decision:PermissionDecision):Stored {
   if(guarded.ref.kind!=="project"||guarded.ref.id!==actor.projectId)return unavailable();

@@ -5,7 +5,7 @@ import { readAidtInterviews, readAidtInterviewTranscript } from "@repo/contracts
 import { aidtFixtureApi, createAidtFixtureProject, seedPriorWorkshopStages, sendGuideMessage } from "./aidt-guide-fixture";
 import { FULLSTACK_E2E } from "./fullstack-smoke-fixture";
 
-test("an interview advances from numbered questions to a verified discovery card in the same composer", async ({ page }) => {
+for (const source of ["粘贴原文", "上传文档"] as const) test(`an interview advances from numbered questions to a verified discovery card via ${source}`, async ({ page }) => {
   test.setTimeout(Math.max(test.info().timeout, 120_000));
   await page.goto("/login");
   await page.getByTestId("login-email").fill(FULLSTACK_E2E.leadEmail);
@@ -28,6 +28,13 @@ test("an interview advances from numbered questions to a verified discovery card
   const guide = page.getByTestId("aidt-field-guide");
   const panel = page.getByTestId("aidt-interview-artifacts");
   const input = page.getByTestId("copilotkit-v2-input");
+  const enter = async (text: string) => {
+    await input.fill(text);
+    await input.press("Enter");
+    await expect(input).toHaveValue("");
+    await expect(input).toBeEditable();
+    await expect(guide.getByRole("alert")).toHaveCount(0);
+  };
   const questions = "1、图书馆哪些书更多人借？\n2、图书馆设计多大合适？";
   await expect(input).toBeVisible();
   await expect(panel).toHaveCount(0);
@@ -37,33 +44,35 @@ test("an interview advances from numbered questions to a verified discovery card
   const grouped = await sendGuideMessage(page, "主要问题和扩展问题各三题");
   const adopted = grouped.state.proposal!.value;
   expect(adopted).toContain("扩展问题");
-  await sendGuideMessage(page, "确认提纲");
+  await enter("确认提纲");
   await expect(guide.getByLabel("访谈材料对话")).toBeVisible();
   expect(readAidtInterviews((await read()).content.draft.fields)[0]).toMatchObject({ goal, adopted, guideConfirmed: true });
   await expect(panel).toContainText("访谈提纲");
-  const enter = async (text: string) => {
-    await input.fill(text);
-    await input.press("Enter");
-    await expect(input).toHaveValue("");
-    await expect(input).toBeEditable();
-    await expect(guide.getByRole("alert")).toHaveCount(0);
-  };
   await enter("放大访谈提纲");
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("访谈提纲");
   await dialog.getByTestId("dialog-close").click();
   await enter("已获授权：共享文字记录");
+  await expect(guide).toContainText("请附上访谈原件");
   const excerpt = "午间下课后通常有好几个人一起进来借书。";
-  await enter("原文：访谈验收练习记录\n管理员：" + excerpt);
+  const note = "访谈验收练习记录\n管理员：" + excerpt;
+  if (source === "粘贴原文") await enter("原文：" + note);
+  else {
+    await page.getByTestId("chat-attachment-input").click();
+    await page.getByTestId("chat-attachment-file-input").setInputFiles({
+      name: "图书馆访谈笔记.txt", mimeType: "text/plain", buffer: Buffer.from(note),
+    });
+    await expect(page.locator('[data-testid^="chat-attach-material-att-chip-"]')).toHaveAttribute("data-status", "uploaded");
+    await page.getByTestId("chat-attach-material-confirm").click();
+    await enter("这是本次访谈的笔记。");
+  }
   await expect(guide).toContainText("跳过照片");
   await enter("生成情境示意图");
-  await expect(guide).toContainText("时间点、页码或段落");
-  await enter("第 2 段");
-  await enter(excerpt);
-  await enter("已对照原件校对");
-  await expect.poll(async () => readAidtInterviewTranscript((await read()).content.draft.fields, id)).toMatchObject({ checked: true, locator: "第 2 段", text: excerpt });
+  await expect.poll(async () => readAidtInterviewTranscript((await read()).content.draft.fields, id)).toMatchObject(source === "粘贴原文"
+    ? { pasted: true, checked: false, locator: "粘贴原文开头", text: note }
+    : { nativeDocument: { name: "图书馆访谈笔记.txt" }, text: expect.stringContaining(excerpt) });
   await page.reload();
-  await expect(guide).toContainText("已对照原件校对");
+  await expect(guide).toContainText(excerpt);
   await enter("填写：" + excerpt);
   await expect(guide).toContainText("待核对");
   await enter("确认");
@@ -82,5 +91,5 @@ test("an interview advances from numbered questions to a verified discovery card
   await expect(panel.getByRole("button", { name: "导出 PDF / 打印", exact: true })).toHaveCount(2);
   await page.reload();
   await expect(guide).toContainText("已生成");
-  await expect(panel).toContainText("第 2 段");
+  await expect(panel).toContainText(source === "粘贴原文" ? "粘贴原文开头" : "图书馆访谈笔记.txt");
 });

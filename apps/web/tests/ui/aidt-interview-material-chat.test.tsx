@@ -59,8 +59,9 @@ describe("访谈输入框的材料操作", () => {
     await host.send("已获授权：共享文字记录");
     expect(readAidtInterviews(host.saved.fields)[0]?.consent?.observedAt).toBe(timestamp);
     expect(host.persist).toHaveBeenCalledTimes(1);
-    await host.send("原文：我先看哪条队最短。");
-    expect(mocks.upload.mock.calls[0]?.[1]).toMatchObject({ name: "U01-访谈记录.txt", type: "text/plain" });
+    fireEvent.change(screen.getByLabelText("附上访谈原件"), { target: { files: [new File(["我先看哪条队最短。"], "访谈记录.txt", { type: "text/plain" })] } });
+    await waitFor(() => expect(readAidtInterviewTranscript(host.saved.fields, id)?.sourceKey).toBeTruthy());
+    expect(mocks.upload.mock.calls[0]?.[1]).toMatchObject({ name: "访谈记录.txt", type: "text/plain" });
     await host.send("什么是定位？");
     expect(screen.getByText(/定位是让人能在原件中/)).toBeVisible();
     expect(readAidtInterviewTranscript(host.saved.fields, id)?.locator).toBe("");
@@ -92,9 +93,10 @@ describe("访谈输入框的材料操作", () => {
     const host = setup();
     await host.send("已获授权：共享文字记录");
     await host.send("原文：我先看哪条队最短。");
+    expect(readAidtInterviewTranscript(host.saved.fields, id)).toMatchObject({ text: "我先看哪条队最短。", locator: "粘贴原文开头", pasted: true, checked: false });
     expect(screen.getByText(/有访谈现场照片吗/)).toBeVisible();
     await host.send("生成情境示意图");
-    expect(host.saved.fields["interviewSituationDiagram:" + id]).toContain("记录来源 · 材料.txt");
+    expect(host.saved.fields["interviewSituationDiagram:" + id]).toContain("材料摘录 · 我先看哪条队最短。");
     await host.send("跳过照片");
     expect(host.saved.fields["interviewSituationDiagram:" + id]).toBeUndefined();
     const saved = host.saved;

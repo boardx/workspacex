@@ -1,4 +1,4 @@
-import { interviewDocumentText, interviewAudioText, readAidtInterviewTranscript, readAidtInterviews } from "@repo/contracts/aidt-workshop/aidt-interviews";
+import { readAidtInterviewMaterials, interviewDocumentText, interviewAudioText, readAidtInterviewTranscript, readAidtInterviews } from "@repo/contracts/aidt-workshop/aidt-interviews";
 import { AidtOutputEditTarget, AidtOutputEditCommand } from "@repo/contracts/aidt-workshop/output-edits";
 import { useOutputEdits } from "./output-edits";
 import { problemGuideInstruction, skippedProblemQuestion } from "./guide-problem";
@@ -449,13 +449,24 @@ export class AidtStagesService {
           const fields = input.content.draft.fields;
           for (const card of readAidtInterviews(fields)) {
             const transcript = readAidtInterviewTranscript(fields, card.id);
+            if (transcript?.pasted && fields["interviewTranscript:" + card.id] !== current?.content.draft.fields["interviewTranscript:" + card.id]) {
+              const source = readAidtInterviewMaterials(fields, card.id, actor.projectId).find(item => item.key === transcript.sourceKey);
+              if (!source || !interviewDocumentText(fields, card.id) || transcript.nativeDocument || transcript.nativeAudio
+                || !await tx.evidence?.readableFile(source.reference, transcript.text)) throw new AidtStageError("AIDT_STAGE_INVALID");
+            }
             if (transcript?.nativeDocument && fields["interviewTranscript:" + card.id] !== current?.content.draft.fields["interviewTranscript:" + card.id]) {
               const pin = transcript.nativeDocument;
               const source = await tx.evidence?.nativeDocument?.(card.id, pin.clientMessageId, pin.attachmentId);
               if (!source || source.pin.name !== pin.name || !interviewDocumentText(fields, card.id)
                 || !source.text.includes(transcript.text) || transcript.nativeAudio) throw new AidtStageError("AIDT_STAGE_INVALID");
             }
-            if (!transcript?.nativeAudio || card.id === trustedAudioCard) continue;
+            if (!transcript?.nativeAudio) continue;
+            if (card.id === trustedAudioCard) {
+              const text = await tx.evidence?.nativeTranscript?.(card.id, transcript.nativeAudio);
+              if (!text || !interviewAudioText(fields, card.id, actor.projectId) || !text.includes(transcript.text))
+                throw new AidtStageError("AIDT_STAGE_INVALID");
+              continue;
+            }
             const stored = current?.content.draft.fields;
             if (!stored || ["interviewTranscript:" + card.id].some(key => stored[key] !== fields[key]))
               throw new AidtStageError("AIDT_STAGE_READONLY");

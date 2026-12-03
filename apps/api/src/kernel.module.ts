@@ -1997,9 +1997,9 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     { provide: AIDT_RUN_CONTEXT_STORE, useFactory: (db: DatabasePort) => new PgAidtRunContextStore(db), inject: [DATABASE_PORT] },
     {
       provide: PgAidtRunContextProvider,
-      useFactory: (db: DatabasePort, packs: import("./application/skill-import/ports").SkillStarterPackSource, store: PgAidtRunContextStore,agents:AidtNativeAgents) =>
-        new PgAidtRunContextProvider(db, packs, store, isAidtModuleEnabled,undefined,agents),
-      inject: [DATABASE_PORT, SKILL_STARTER_PACK_SOURCE, AIDT_RUN_CONTEXT_STORE,AIDT_NATIVE_AGENTS],
+      useFactory: (db: DatabasePort, packs: import("./application/skill-import/ports").SkillStarterPackSource, store: PgAidtRunContextStore,agents:AidtNativeAgents, objects: ObjectStore) =>
+        new PgAidtRunContextProvider(db, packs, store, isAidtModuleEnabled,undefined,agents,objects),
+      inject: [DATABASE_PORT, SKILL_STARTER_PACK_SOURCE, AIDT_RUN_CONTEXT_STORE,AIDT_NATIVE_AGENTS,OBJECT_STORE],
     },
     { provide: AIDT_MESSAGE_ACCEPTANCE, useExisting: PgAidtRunContextProvider },
     { provide: AIDT_RUN_CONTEXT_EXECUTION, useExisting: PgAidtRunContextProvider },
