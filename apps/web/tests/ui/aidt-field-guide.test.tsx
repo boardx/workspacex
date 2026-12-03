@@ -238,3 +238,56 @@ it("keeps a template edit as a proposal until the group explicitly adopts it", a
   fireEvent.click(await screen.findByRole("button", { name: "确认访谈提纲" }));
   await waitFor(() => expect(current.confirmed.interviewQuestions).toBe(value));
 });
+
+it.each([1, 2, 3, 4, 5, 6, 7] as const)("step %i lets the group revise a proposal before advancing to the next question", async stage => {
+  const flow = session(stage, true);
+  const [first, second] = AIDT_GUIDE_FIELDS[stage];
+  let state = flow.initialState;
+  request.mockImplementation(async (_scope, _signal, command) => {
+    if (command?.action === "propose") state = { ...state, revision: state.revision + 1, proposal: { fieldId: first.id, value: command.value } };
+    if (command?.action === "confirm") state = { ...state, revision: state.revision + 1, currentField: second,
+      confirmed: { [first.id]: state.proposal!.value }, proposal: null };
+    return state;
+  });
+  render(flow.draw(0));
+  fireEvent.click(await screen.findByRole("button", {name:"填写这一项"}));
+  fireEvent.change(screen.getByLabelText("小组回答"), {target:{value:"初稿"}});
+  fireEvent.click(screen.getByRole("button", {name:"提交核对"}));
+  fireEvent.click(await screen.findByRole("button", {name:"修改回答"}));
+  fireEvent.change(screen.getByLabelText("小组回答"), {target:{value:"讨论后的修订"}});
+  fireEvent.click(screen.getByRole("button", {name:"提交核对"}));
+  await waitFor(() => expect(state.proposal?.value).toBe("讨论后的修订"));
+  expect(state.confirmed[first.id]).toBeUndefined();
+  fireEvent.click(await screen.findByRole("button", {name:"确认这一项"}));
+  expect(await screen.findByText(second.prompt)).toBeVisible();
+  expect(state.confirmed[first.id]).toBe("讨论后的修订");
+});
+
+it("asks the active step coach about the current field without confirming a group answer", async () => {
+  const flow = session(1, true);
+  render(flow.draw(0));
+  fireEvent.click(await screen.findByRole("button", {name:"请引导师解释"}));
+  expect(flow.sendText).toHaveBeenCalledWith(expect.stringContaining(flow.initialState.currentField!.label));
+  expect(request.mock.calls.map(call => call[2]).filter(Boolean)).toEqual([]);
+});
+
+it("submits the contract key when the group selects a Chinese answer", async () => {
+  const flow = session(6, true);
+  const field = AIDT_GUIDE_FIELDS[6].find(item => item.id === "understandingChangeStatus")!;
+  request.mockResolvedValue({ ...flow.initialState, currentField: field });
+  render(flow.draw(0));
+  fireEvent.click(await screen.findByRole("button", { name: "填写这一项" }));
+  const option = screen.getByRole<HTMLOptionElement>("option", { name: "有变化" });
+  fireEvent.change(screen.getByRole("combobox"), { target: { value: option.value } });
+  fireEvent.click(screen.getByRole("button", { name: "提交核对" }));
+  expect(request.mock.calls.at(-1)?.[2]).toMatchObject({ action: "propose", value: "changed" });
+});
+
+it("limits the verification question to the length accepted by the proposal command", async () => {
+  const flow = session(5, true);
+  const field = AIDT_GUIDE_FIELDS[5].find(item => item.id === "verificationQuestion")!;
+  request.mockResolvedValue({ ...flow.initialState, currentField: field });
+  render(flow.draw(0));
+  fireEvent.click(await screen.findByRole("button", { name: "填写这一项" }));
+  expect(screen.getByLabelText("小组回答")).toHaveAttribute("maxlength", "2000");
+});
