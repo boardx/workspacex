@@ -39,6 +39,11 @@ export function GuidedResearchConversation({ node, messages, message, onMessageC
   const end = React.useRef<HTMLDivElement>(null);
   const composing = React.useRef(false);
   React.useEffect(() => { end.current?.scrollIntoView?.({ block: "nearest" }); }, [messages.length, proposal?.id, processing]);
+  const composer = React.useRef<HTMLTextAreaElement>(null);
+  function insertPrompt(prompt: string) {
+    onMessageChange(message.trim() ? `${message}\n${prompt}` : prompt);
+    composer.current?.focus();
+  }
   function send() { if (!busy && message.trim()) onSend(message); }
   return <section className={embedded ? "flex h-full min-h-0 flex-col" : "flex h-full min-h-0 flex-col rounded-xl border border-border bg-card p-5 shadow-sm"} data-testid="research-skill-assistant">
     {!embedded && <h2 className="font-semibold">{t("research.assistant.name")}</h2>}
@@ -51,8 +56,8 @@ export function GuidedResearchConversation({ node, messages, message, onMessageC
       <div ref={end} />
     </div>
     <p className="mb-2 text-12 font-medium">{t("research.conversation.current", { label: t(`research.node.${node}`) })}</p>
-    <div className="mb-3 flex flex-wrap gap-2">{prompts[node].map((prompt) => <Button key={prompt} variant="outline" size="sm" disabled={busy} className="h-auto whitespace-normal text-left text-12" onClick={() => onMessageChange(t(prompt))}>{t(prompt)}</Button>)}</div>
-    <div className="flex items-end gap-2"><Textarea aria-label={t("research.conversation.label")} value={message} disabled={busy} onChange={(event) => onMessageChange(event.target.value)} onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }}
+    <div className="mb-3 flex flex-wrap gap-2">{prompts[node].map((prompt) => <Button key={prompt} variant="outline" size="sm" disabled={busy} className="h-auto whitespace-normal text-left text-12" onClick={() => insertPrompt(t(prompt))}>{t(prompt)}</Button>)}</div>
+    <div className="flex items-end gap-2"><Textarea ref={composer} aria-label={t("research.conversation.label")} value={message} disabled={busy} onChange={(event) => onMessageChange(event.target.value)} onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }}
       onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !composing.current && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); send(); } }}
       data-testid="research-skill-input" placeholder={t(placeholders[node])} rows={3} /><Button variant="primary" disabled={busy || !message.trim()} onClick={send} aria-label={t("research.conversation.send")}><Send className="size-4" aria-hidden /></Button></div>
     <p className="mt-2 text-12 text-muted-foreground">{t("research.conversation.keyboard")}</p>
