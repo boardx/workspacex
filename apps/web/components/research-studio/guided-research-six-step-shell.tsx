@@ -12,6 +12,8 @@ import { cn } from "@/lib/utils";
 import { GUIDED_RESEARCH_STEPS, canonicalResearchStage, type GuidedResearchVisualStage } from "@/lib/guided-research-six-step";
 import { guidedResearchRoute } from "@/lib/guided-research-routes";
 
+export const ResearchLeaveGuard = React.createContext<(action: () => void) => void>((action) => action());
+
 export function GuidedResearchSixStepShell({
   current,
   running,
@@ -22,7 +24,7 @@ export function GuidedResearchSixStepShell({
   onBack,
   onNavigate,
   onHistoryNavigate,
-  main,
+  main: content,
   assistant,
   assistantOpen: controlledAssistantOpen,
   onAssistantOpenChange,
@@ -92,6 +94,7 @@ export function GuidedResearchSixStepShell({
     window.addEventListener("beforeunload", preventUnload);
     return () => window.removeEventListener("beforeunload", preventUnload);
   }, [hasUnsavedChanges]);
+  const main = <ResearchLeaveGuard.Provider value={requestLeave}>{content}</ResearchLeaveGuard.Provider>;
   return (
     <div className="min-h-dvh min-w-0 bg-muted/20" data-testid="guided-research-six-step-shell" data-layout="deep-research-desktop" data-reference-layout="prototype-desktop">
       <header className={workspace.header} data-testid="research-workspace-header">
