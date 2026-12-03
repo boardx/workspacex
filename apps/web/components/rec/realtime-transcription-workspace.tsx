@@ -136,6 +136,7 @@ export function RealtimeTranscriptionWorkspace({
   React.useEffect(() => { if (errorDialogIdentity) setErrorDialogDismissed(false); }, [errorDialogIdentity]);
   const canStop = recording || streamState === "connecting";
   const visibleContent = [session.content, interimSegment].filter(Boolean).join(session.content && interimSegment ? " " : "");
+  const copyText = editing ? draft : visibleContent;
   const transcriptScrollRef = React.useRef<HTMLDivElement>(null);
   const followTranscript = streamState === "recording" || streamState === "stopping";
   React.useEffect(() => {
@@ -149,7 +150,7 @@ export function RealtimeTranscriptionWorkspace({
     setCopied(false);
     setCopyError(null);
     try {
-      await navigator.clipboard.writeText(visibleContent);
+      await navigator.clipboard.writeText(copyText);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1_500);
     } catch {
@@ -253,7 +254,7 @@ export function RealtimeTranscriptionWorkspace({
               <div className="min-w-0"><h2 className="text-16 font-semibold">{t("rec.workspace.transcript")}</h2><p data-testid="rec-live-reading-hint" className="mt-1 text-12 text-muted-foreground">{editing ? t("rec.workspace.editHint") : recording || busy ? t("rec.workspace.recordingHint") : visibleContent ? t("rec.workspace.savedHint") : t("rec.workspace.emptyHint")}</p></div>
               <div className={`grid w-full gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center ${editing ? "grid-cols-1" : "grid-cols-2"}`}>
                 <WorkflowActionButton data-testid="rec-live-copy" type="button" variant="outline"
-                  disabled={!visibleContent} loading={copying} onClick={() => void copyContent()}>
+                  disabled={!copyText} loading={copying} onClick={() => void copyContent()}>
                   {copied ? <Check aria-hidden className="h-4 w-4" /> : <Copy aria-hidden className="h-4 w-4" />}
                   {copied ? t("rec.workspace.copied") : t("rec.workspace.copy")}
                 </WorkflowActionButton>
@@ -267,7 +268,7 @@ export function RealtimeTranscriptionWorkspace({
 
           {editing ? (
             <div className="mt-4 flex min-h-0 flex-1 flex-col">
-              <Textarea autoFocus aria-label={t("rec.workspace.content")} data-testid="rec-live-editor" value={draft} onChange={(event) => setDraft(event.target.value)}
+              <Textarea autoFocus aria-label={t("rec.workspace.content")} data-testid="rec-live-editor" readOnly={saving} value={draft} onChange={(event) => setDraft(event.target.value)}
                 className="min-h-24 flex-1 text-14 leading-8" />
               <WorkflowActionBar placement="footer">
                 <WorkflowActionButton type="button" variant="outline" disabled={saving} onClick={() => { setSaveError(null); setEditing(false); }}>
