@@ -647,9 +647,13 @@ describe("实时转录历史工作台", () => {
   });
 
   it("标签读取失败不隐藏已经加载的历史列表", async () => {
-    api.listTags.mockRejectedValue(new Error("TRANSCRIPTION_TAGS_FAILED"));
+    api.listTags.mockRejectedValueOnce(new Error("TRANSCRIPTION_TAGS_FAILED"));
+    api.listTags.mockResolvedValue({ tags: ["客户"] });
     renderHistory();
-    expect(await screen.findByTestId("rec-history-tag-error")).toBeVisible();
+    const tagError = await screen.findByTestId("rec-history-tag-error");
+    fireEvent.click(within(tagError).getByRole("button"));
+    await waitFor(() => expect(screen.queryByTestId("rec-history-tag-error")).not.toBeInTheDocument());
+    expect(await screen.findByTestId("rec-history-tag-客户")).toBeVisible();
     expect(await screen.findByTestId("rec-history-card-europe-entry")).toBeVisible();
   });
 
