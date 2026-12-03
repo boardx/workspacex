@@ -11,7 +11,7 @@ describe("GuidedResearchMarkdownWorkspace", () => {
     expect(screen.getByRole("button", { name: "编辑研究计划" })).toBeInTheDocument();
     expect(screen.getByText("双击计划内容也可编辑")).toBeInTheDocument();
     fireEvent.doubleClick(screen.getByTestId("guided-research-markdown-preview"));
-    expect(screen.getByTestId("guided-research-markdown-editor")).toBeInTheDocument();
+    expect(screen.getByTestId("guided-research-markdown-editor")).toHaveFocus();
   });
   it("asks before saving changed plan Markdown", async () => {
     const onSave = vi.fn().mockResolvedValue({ ok: true });
@@ -46,6 +46,8 @@ describe("GuidedResearchMarkdownWorkspace", () => {
 
     expect(await screen.findByTestId("guided-research-markdown-error")).toHaveTextContent("缺少研究目标");
     expect(editor).toHaveValue("# 研究需求");
+    fireEvent.change(editor, { target: { value: "更新后的草稿" } });
+    expect(screen.queryByTestId("guided-research-markdown-error")).not.toBeInTheDocument();
   });
 
   it("prevents duplicate saves while an async save is pending", () => {
