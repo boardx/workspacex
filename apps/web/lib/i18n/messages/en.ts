@@ -316,7 +316,7 @@ export const en: Record<keyof typeof zhCN, string> = {
   "home.experts": "Experts {completed}/{total}",
   "home.configFailed": "Could not load your home page. Please try again later.",
   "auth.resetDescription": "Enter your account email. We’ll send a one-time reset link valid for {hours} hours.",
-  "auth.invited": "Invited to join? Open the link in your invitation email to activate your account or sign in and confirm. If the link has expired, ask the person who invited you for a new one.",
+  "auth.invited": "Invited to join? Open the invitation link you received to activate your account or sign in and confirm. If the link has expired, ask the person who invited you for a new one.",
   "navigation.home": "Home",
   "navigation.chat": "Chats",
   "navigation.aidt": "AIDT",

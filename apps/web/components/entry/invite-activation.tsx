@@ -127,7 +127,7 @@ export function InviteActivation({
   }
 
   return (
-    <Card>
+    <Card description={inboxInviteId ? undefined : t("invitation.singleIntro")}>
       <form className="flex flex-col gap-4" onSubmit={submit} data-testid="activate-form">
         {!inboxInviteId && <div className="flex gap-1.5" data-testid="activate-mode">
           <Button type="button" size="sm" variant={mode === "new" ? "primary" : "outline"} onClick={() => setMode("new")} data-testid="activate-mode-new">
@@ -232,13 +232,13 @@ export function InviteActivation({
   );
 }
 
-function Card({ children }: { children: React.ReactNode }) {
+function Card({ children, description }: { children: React.ReactNode; description?: string }) {
   const { t } = useI18n();
   return (
     <AuthShell
       icon={<DoorOpen aria-hidden className="h-5 w-5 text-muted-foreground" />}
       title={t("invitation.singleTitle")}
-      footer={t("invitation.singleFooter")}
+      description={description}
     >
       {children}
     </AuthShell>

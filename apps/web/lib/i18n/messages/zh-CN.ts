@@ -316,7 +316,7 @@ export const zhCN = {
   "home.experts": "专家 {completed}/{total}",
   "home.configFailed": "首页配置没能加载，稍后再试一次",
   "auth.resetDescription": "输入账号邮箱，我们将发送一次性重置链接（{hours} 小时内有效）。",
-  "auth.invited": "收到邀请？打开邀请邮件中的链接，按提示激活账号或登录后确认加入。链接失效时，请联系邀请你的人重新发送。",
+  "auth.invited": "收到邀请？打开收到的邀请链接，按提示激活账号或登录后确认加入。链接失效时，请联系邀请你的人重新发送。",
   "navigation.home": "首页",
   "navigation.chat": "对话",
   "navigation.aidt": "AIDT",

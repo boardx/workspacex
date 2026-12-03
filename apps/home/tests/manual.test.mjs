@@ -43,7 +43,7 @@ try {
   ]) {
     await page.goto(base + route);
     assert.equal(await page.locator('.hero h1').textContent().then((text) => text.replaceAll('\u200b', '')), heading);
-    for (const [label, panel] of [[education, 'panel-edu'], [teamwork, 'panel-ops']]) {
+    for (const [label, panel] of [[education, 'panel-edu'], [teamwork, 'panel-design']]) {
       const link = page.locator(`.hero__scenarios a[href="#${panel}"]`);
       assert.equal((await link.textContent()).replaceAll('\u200b', ''), label);
       await link.click();
@@ -55,6 +55,14 @@ try {
   }
   const noJs = await browser.newContext({ javaScriptEnabled: false });
   const fallback = await noJs.newPage();
+  for (const route of ['/', '/zh/']) {
+    await fallback.goto(base + route);
+    for (const panel of ['panel-edu', 'panel-design']) {
+      await fallback.locator(`.hero__scenarios a[href="#${panel}"]`).click();
+      assert.equal(new URL(fallback.url()).hash, `#${panel}`);
+      assert.ok(await fallback.locator(`#${panel}`).isVisible());
+    }
+  }
   await fallback.goto(base + '/manual/');
   assert.equal(await fallback.locator('article section').count(), 14);
   assert.ok(await fallback.locator('noscript').isVisible());

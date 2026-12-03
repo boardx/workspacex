@@ -87,7 +87,8 @@
   .nav__progress { display: none; }
   .scene__track { height: auto !important; }
   .scene__pin { position: static !important; height: auto !important; }
-  .hero__chain, [data-diagram] { display: none; }
+  .hero__chain, [data-diagram], .cases__tabs { display: none; }
+  .case[hidden] { display: block; }
 </style></noscript>
 
 <script type="application/ld+json">
@@ -200,7 +201,7 @@
     </div>
     <div class="hero__actions hero__scenarios">
       <a class="btn btn--ghost btn--lg" href="#panel-edu" data-i18n="hero.education">Explore education</a>
-      <a class="btn btn--ghost btn--lg" href="#panel-ops" data-i18n="hero.teamwork">Explore teamwork</a>
+      <a class="btn btn--ghost btn--lg" href="#panel-design" data-i18n="hero.teamwork">Explore teamwork</a>
     </div>
 
     <div class="hero__chain" data-animates data-diagram="chain" role="img" aria-labelledby="chain-desc"></div>

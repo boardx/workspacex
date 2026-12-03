@@ -25,12 +25,12 @@ it("preserves registration values and request payload while retranslating a stor
   api.request.mockRejectedValueOnce(new ApiError(400, null, { error: "validation_failed", fields: [{ path: "password", code: "too_small" }] }));
   show(<Registration />);
   expect(screen.getByRole("heading", { name: "Create organization" })).toBeTruthy();
-  expect(screen.getByText("Cocoon")).toBeTruthy();
-  expect(screen.getByText("Build experience and knowledge")).toBeTruthy();
+  expect(screen.getByText("Ask")).toBeTruthy();
+  expect(screen.getByText("Start with a question")).toBeTruthy();
   fillRegistration();
   language("zh-CN");
-  expect(screen.getByText("结茧")).toBeTruthy();
-  expect(screen.getByText("积累经验与知识")).toBeTruthy();
+  expect(screen.getByText("提出问题")).toBeTruthy();
+  expect(screen.getByText("从一个想法开始")).toBeTruthy();
   expect((screen.getByTestId("registration-password") as HTMLInputElement).value).toBe(enteredText);
   expect((screen.getByTestId("registration-display-name") as HTMLInputElement).value).toBe(values.displayName);
   language("en");
