@@ -121,6 +121,16 @@ export function RealtimeTranscriptionWorkspace({
     if (document.activeElement === document.body || document.activeElement === button) button.focus();
   }, [editing, recording, busy, onSaveContent, session.sessionId]);
   const [draft, setDraft] = React.useState(session.content);
+  const dirtyDraft = (editing && draft !== session.content) || (renaming && nameDraft !== session.name);
+  React.useEffect(() => {
+    if (!dirtyDraft) return;
+    const protect = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", protect);
+    return () => window.removeEventListener("beforeunload", protect);
+  }, [dirtyDraft]);
   const [saving, setSaving] = React.useState(false);
   const [saveError, setSaveError] = React.useState<MessageKey | null>(null);
   const [copied, setCopied] = React.useState(false);
