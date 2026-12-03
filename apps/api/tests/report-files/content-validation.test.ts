@@ -171,3 +171,14 @@ it('handles many adjacent optional references without regex backtracking', () =>
   expect(() => validateReportContent('pdf', extracted, saved)).not.toThrow();
   expect(() => validateReportContent('pdf', extracted.replace('exact ending', 'wrong ending'), saved)).toThrow();
 });
+
+it('checks pictographs and CJK quotation marks even when PDF omits the emoji presentation selector', () => {
+  const title = 'Sports research';
+  const label = 'Sports recap ⚽️ 「比赛日」研究来源';
+  const url = 'https://example.com/sports';
+  const saved = { ...source, title, markdown: `# ${title}\n\n[${label}](${url})` };
+  const check = (printed: string) => validateReportContent('pdf', `${title}\n${printed}\n${url}`, saved);
+  expect(() => check('Sports recap ⚽ 「比赛日」研究来源')).not.toThrow();
+  expect(() => check('Sports recap ⚽ ⚽比赛日⚽研究来源')).toThrow();
+  expect(() => check('Sports recap 「比赛日」研究来源')).toThrow();
+});

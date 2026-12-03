@@ -116,9 +116,11 @@ RUN npm_config_registry="$NPM_REGISTRY" npm ci --omit=dev \
 # 取中间那档：GB2312 漏掉的生僻字（人名里的淼、喆…）会**静默变方框**——那正是本次要修的病，
 # 省 3.5MB 不值得把它留着。纯英文文档不该背这 4.9MB，SKILL.md 因此要求：正文全是拉丁字符
 # 时用内置 StandardFonts（0 字节），出现任何非拉丁字符才用这份嵌入字体。
+COPY --from=analysis-font /font /usr/share/fonts/workspacex/analysis
+COPY scripts/build-report-font.py /tmp/build-report-font.py
 RUN sed -Ei "s#https?://deb.debian.org#${APT_MIRROR}#g" /etc/apt/sources.list.d/debian.sources \
  && apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates fonts-noto-cjk fonttools python3 bubblewrap bash \
+ && apt-get install -y --no-install-recommends ca-certificates fonts-noto-cjk fonts-noto-core fonttools python3 bubblewrap bash \
  && mkdir -p /usr/share/fonts/workspacex \
  && python3 -c "from fontTools.ttLib import TTCollection; ttc = TTCollection('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc', lazy=True); name = lambda x: (x['name'].getDebugName(6) or '').lower(); f = next(x for x in ttc.fonts if 'sc-' in name(x) and 'mono' not in name(x)); f.save('/tmp/noto-sc-full.otf'); print('extracted', f['name'].getDebugName(6))" \
  && python3 -c "chars = [chr(c) for c in range(0x20, 0x7F)] + list('　，。、；：？！“”‘’（）《》【】…—～·¥％℃×÷±°§№') + [chr(c) for c in range(0x4E00, 0xA000)]; open('/tmp/charset.txt', 'w', encoding='utf-8').write(''.join(dict.fromkeys(chars))); print('charset', len(set(chars)))" \
@@ -126,7 +128,12 @@ RUN sed -Ei "s#https?://deb.debian.org#${APT_MIRROR}#g" /etc/apt/sources.list.d/
       --output-file=/usr/share/fonts/workspacex/NotoSansSC-Common.otf \
       --layout-features='' --no-hinting --desubroutinize --drop-tables+=DSIG \
  && rm -f /tmp/noto-sc-full.otf /tmp/charset.txt \
- && apt-get purge -y fonts-noto-cjk fonttools \
+ && python3 /tmp/build-report-font.py /usr/share/fonts/workspacex/analysis/AnalysisSans.ttf \
+      /usr/share/fonts/truetype/noto/NotoSans-Regular.ttf /usr/share/fonts/truetype/noto/NotoSansSymbols2-Regular.ttf \
+      /usr/share/fonts/workspacex/ResearchReport.ttf \
+ && cp /usr/share/doc/fonts-noto-core/copyright /usr/share/fonts/workspacex/ResearchReport-LICENSE \
+ && rm /tmp/build-report-font.py \
+ && apt-get purge -y fonts-noto-cjk fonts-noto-core fonttools \
  && apt-get autoremove -y \
  && rm -rf /var/lib/apt/lists/* \
  && node -e "const fontkit = require('/opt/sandbox/node_modules/@pdf-lib/fontkit'); const fs = require('fs'); const path = '/usr/share/fonts/workspacex/NotoSansSC-Common.otf'; const bytes = fs.readFileSync(path); const font = fontkit.create(bytes); if (font.fonts) throw new Error('font is a collection; pdf-lib embedFont will reject it'); const sample = '季度经营回顾 2026 Q3 mixed English 18% （中英文）淼喆'; const missing = [...new Set(sample)].filter((ch) => ch !== ' ' && (font.glyphsForString(ch)[0] || {}).id === 0); if (missing.length) throw new Error('font is missing glyphs for: ' + missing.join('')); console.log('CJK font OK', (bytes.length / 1048576).toFixed(1) + 'MB', font.postscriptName)"
@@ -146,7 +153,6 @@ RUN python3 scripts/materialize-office-config.py
 
 # Debian Python searches this directory; /usr is already read-only in native sessions.
 COPY --from=analysis /analysis /usr/local/lib/python3.11/dist-packages
-COPY --from=analysis-font /font /usr/share/fonts/workspacex/analysis
 COPY analysis/requirements.lock ./analysis/requirements.lock
 RUN OPENBLAS_NUM_THREADS=1 python3 -c "import numpy, pandas, matplotlib, seaborn, openpyxl; print('offline analysis dependencies available')"
 

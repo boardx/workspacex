@@ -49,32 +49,37 @@ export function normalizeReportText(text: string): string {
 export function validateReportContent(format: FileRequest['format'], extracted: string, source: ReportFileSourceSnapshot, relationUrls: readonly string[] = []): void {
   const completeInput = `${source.markdown}\n\n${source.appendixMarkdown ?? ''}`;
   const required = reportFileContentRequirements(completeInput);
-  const text = normalizeReportText(extracted);
-  const canonical = normalizeReportText(required.visibleText);
+  // Monochrome PDF fonts preserve the pictograph but omit its presentation selector
+  // in ToUnicode. Keep the base symbol, punctuation, and URL targets significant.
+  const normalizeVisible = (value: string) => normalizeReportText(format === 'pdf'
+    ? value.replace(/(\p{Extended_Pictographic})[\uFE0E\uFE0F]/gu, '$1')
+    : value);
+  const text = normalizeVisible(extracted);
+  const canonical = normalizeVisible(required.visibleText);
   for (const match of extracted.matchAll(/(?:ENOENT|no such file or directory|读取失败|SKILL_SANDBOX_INPUT_DIR|\/work\/input)/gi)) {
     if (!source.markdown.includes(match[0])) throw new ReportFileError('INVALID_FILE');
   }
-  if (!canonical.includes(normalizeReportText('文件生成披露')) && text.includes(normalizeReportText('文件生成披露'))) throw new ReportFileError('INVALID_FILE');
+  if (!canonical.includes(normalizeVisible('文件生成披露')) && text.includes(normalizeVisible('文件生成披露'))) throw new ReportFileError('INVALID_FILE');
   for (const notice of [...source.notices, source.reportHash]) {
-    const normalized = normalizeReportText(notice);
+    const normalized = normalizeVisible(notice);
     if (normalized && !canonical.includes(normalized) && text.includes(normalized)) throw new ReportFileError('INVALID_FILE');
   }
   for (const line of extracted.split(/\r?\n/u)) {
     if (/^\s*(?:#{1,6}\s*)?(?:文档版本\s*[:：\d]|内容哈希\s*[:：]|(?:审核|审阅|复核)状态\s*[:：])/u.test(line)
-      && !canonical.includes(normalizeReportText(line))) throw new ReportFileError('INVALID_FILE');
+      && !canonical.includes(normalizeVisible(line))) throw new ReportFileError('INVALID_FILE');
   }
   const urls = normalizeReportText(extracted + relationUrls.join(' '));
   if (required.urls.some(url => !urls.includes(normalizeReportText(url)))) throw new ReportFileError('INVALID_FILE');
-  const title = normalizeReportText(required.title ?? source.title);
+  const title = normalizeVisible(required.title ?? source.title);
   if (title && (!text.includes(title) || text.split(title).length - 1 > Math.max(1, canonical.split(title).length - 1))) throw new ReportFileError('INVALID_FILE');
   for (const [index, rawParagraph] of required.paragraphs.entries()) {
-    const paragraph = normalizeReportText(rawParagraph);
+    const paragraph = normalizeVisible(rawParagraph);
     if (paragraph.length < 12) continue;
     // Only actual canonical reference positions may carry an optional printed
     // marker. Literal code markers remain required even if PDF loses its fences.
     const parts = required.paragraphParts[index]!.map(part => 'text' in part
-      ? { text: normalizeReportText(part.text), optional: false }
-      : { text: normalizeReportText(`[^${part.footnoteId}]`), optional: true });
+      ? { text: normalizeVisible(part.text), optional: false }
+      : { text: normalizeVisible(`[^${part.footnoteId}]`), optional: true });
     const matches = countParagraphMatches(text, parts);
     const count = (value: string, needle: string) => value.split(needle).length - 1;
     if (!matches || matches > count(canonical, paragraph)) throw new ReportFileError('INVALID_FILE');
