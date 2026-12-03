@@ -230,6 +230,21 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
       if (!controller.signal.aborted) { operation.current = null; setBusy(false); }
     }
   }
+  async function saveDirectField(command: AidtGuideCommand) {
+    const controller = new AbortController();
+    operation.current = controller;
+    activeRead.current?.abort();
+    setBusy(true);
+    try {
+      const next = await requestAidtGuide(scope, controller.signal, command);
+      if (!controller.signal.aborted) setState(next);
+    } catch (cause) {
+      if (!controller.signal.aborted && cause instanceof ApiError && cause.status === 409) reload();
+      throw cause;
+    } finally {
+      if (!controller.signal.aborted) { operation.current = null; setBusy(false); }
+    }
+  }
   directCommand.current = async text => {
     const command = interviewDirectCommand(text);
     if (!command || waitingForStepAgent) return false;
@@ -250,29 +265,15 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
           field.id === "goal" ? material?.interview.topic : field.id === "quote" ? quote : undefined);
         if (value && value.length > field.maxLength) throw new Error("请将" + label(field.id) + "控制在 " + field.maxLength + " 字以内。");
         if (value && !state.waitingFor) {
-          const controller = new AbortController();
-          operation.current = controller;
-          setBusy(true);
-          try {
-            const next = await requestAidtGuide(scope, controller.signal, {action: "propose", fieldId: field.id,
-              expectedRevision: state.revision, value, operationId: crypto.randomUUID()});
-            setState(next);
-          } finally { operation.current = null; setBusy(false); }
+          await saveDirectField({action: "propose", fieldId: field.id, expectedRevision: state.revision, value, operationId: crypto.randomUUID()});
         }
       }
       setDiscoveryPrompt("请核对下方内容。有待核对的建议时回复「确认」。需要补充时，回复「填写：」加上你的内容。");
       return true;
     }
     if (command === "confirm" && state.proposal && state.proposal.fieldId !== "interviewQuestions") {
-      const controller = new AbortController();
-      operation.current = controller;
-      setBusy(true);
-      try {
-        const next = await requestAidtGuide(scope, controller.signal, {action: "confirm", fieldId: state.proposal.fieldId,
-          expectedRevision: state.revision, operationId: crypto.randomUUID()});
-        setState(next);
-        onArtifactChanged();
-      } finally { operation.current = null; setBusy(false); }
+      await saveDirectField({action: "confirm", fieldId: state.proposal.fieldId, expectedRevision: state.revision, operationId: crypto.randomUUID()});
+      onArtifactChanged();
       return true;
     }
     if (command === "confirm" && canGenerate && !round) { await act("endDirect", true); return true; }
