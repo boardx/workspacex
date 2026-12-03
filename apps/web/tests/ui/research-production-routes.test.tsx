@@ -30,6 +30,17 @@ it("imports a text file into the requirement while preserving existing input", a
   expect(screen.getByTestId("research-confirm-brief")).toBeEnabled();
 });
 
+it("rejects null characters before imported material can enter the draft", async () => {
+  render(<ResearchNewRoute />);
+  const goal = screen.getByRole("textbox", { name: "研究目标" });
+  fireEvent.change(goal, { target: { value: "已有需求" } });
+  const file = new File([], "input.csv");
+  Object.defineProperty(file, "arrayBuffer", { value: async () => new TextEncoder().encode("bad\0data").buffer });
+  fireEvent.change(screen.getByLabelText("上传需求文件"), { target: { files: [file] } });
+  expect(await screen.findByRole("alert")).toHaveTextContent("文件含有空字符");
+  expect(goal).toHaveValue("已有需求");
+});
+
 it("reports unsupported files without losing the requirement", async () => {
   render(<ResearchNewRoute />);
   fireEvent.change(screen.getByRole("textbox", { name: "研究目标" }), { target: { value: "已有需求" } });

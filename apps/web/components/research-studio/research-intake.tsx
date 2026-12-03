@@ -106,9 +106,10 @@ export function ResearchIntake({ sessionId, session, workflow, onSession, onWork
       if (!/\.(txt|md|markdown|csv)$/i.test(file.name)) throw new Error("research.intake.fileType");
       if (file.size > 2 * 1024 * 1024) throw new Error("research.intake.fileSize");
       const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+      if (text.includes("\0")) throw new Error("research.intake.fileNull");
       if (!text.trim()) throw new Error("research.intake.fileEmpty");
       appendInput(text);
-    } catch (cause) { setInputError(cause instanceof Error && ["research.intake.fileType", "research.intake.fileSize", "research.intake.fileEmpty"].includes(cause.message) ? cause.message as MessageKey : "research.intake.fileRead"); }
+    } catch (cause) { setInputError(cause instanceof Error && ["research.intake.fileType", "research.intake.fileSize", "research.intake.fileEmpty", "research.intake.fileNull"].includes(cause.message) ? cause.message as MessageKey : "research.intake.fileRead"); }
     finally { setImportBusy(false); }
   }
   const baseline = session?.brief ?? initialBrief;
