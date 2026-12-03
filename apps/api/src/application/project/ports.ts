@@ -150,6 +150,7 @@ export const PROJECT_REPOSITORY = Symbol("ProjectRepository");
  * 而不是新代码去满足断言。⇒ 新增一个仓储、新增一条白名单条目，各自的豁免各自成立。
  */
 export interface ProjectListRow {
+  readonly members?: readonly { userId: string; displayName: string; avatarArtifactId: string | null }[];
   readonly id: string;
   readonly name: string;
   readonly kind: ProjectKind;

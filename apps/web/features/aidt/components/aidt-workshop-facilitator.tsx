@@ -5,9 +5,20 @@ import { Volume2, Square } from "lucide-react";
 import { WORKSHOP_TILES } from "./aidt-workshop-overview";
 import styles from "./aidt-workshop.module.css";
 
+const fieldActivities = [
+  "每人写三张便签，分别记录用户、场景和困难，再把相近的观察贴到一起。",
+  "访谈前分好提问和记录角色。访谈后一起圈出一句原话，补上说这句话时的情境。",
+  "把访谈中的痛点与期望放在一张纸上，尝试写出两到三个“我们如何能够……”的问题。",
+  "把纸折成八格，每格画一个点子。展示草图，用贴纸投票，并记录选择理由。",
+  "用纸或便签画出关键操作路径，让另一位组员按图走一遍。",
+  "请测试者操作原型，把观察分别记入有效、不顺、疑问和新点子四栏。",
+  "分工核对六章报告，每章指向本组已确认的产物，再一起审阅结论。",
+] as const;
+
 export function WorkshopFacilitator({ stage }: { stage: number }) {
   const step = WORKSHOP_TILES[stage - 1]!;
   const task = step.task;
+  const activity = fieldActivities[stage - 1];
   const [enabled, setEnabled] = useState(false);
   const [attempt, replay] = useState(0);
   const [status, setStatus] = useState("");
@@ -18,14 +29,14 @@ export function WorkshopFacilitator({ stage }: { stage: number }) {
       return;
     }
     const synth = window.speechSynthesis;
-    const speech = new SpeechSynthesisUtterance(`第${stage}步，${step.title}。${step.summary}${task}`);
+    const speech = new SpeechSynthesisUtterance(`第${stage}步，${step.title}。${step.summary}${activity}`);
     speech.lang = "zh-CN";
     speech.onstart = () => setStatus("正在播报");
     speech.onend = () => setStatus("播报结束");
     speech.onerror = () => setStatus("播报未完成，可点击重播。");
     synth.speak(speech);
     return () => { speech.onstart = speech.onend = speech.onerror = null; synth.cancel(); };
-  }, [enabled, attempt, stage, step, task]);
+  }, [enabled, attempt, stage, step, activity]);
   useEffect(() => { try { setEnabled(sessionStorage.getItem("aidt-spoken-intro") === "on"); } catch {} }, []);
   function toggle(on: boolean) {
     setEnabled(on);
@@ -36,6 +47,6 @@ export function WorkshopFacilitator({ stage }: { stage: number }) {
     <div className={styles.voice}><strong>现场引导师</strong><span role="status">{status}</span>
       <button type="button" onClick={() => enabled ? replay(n => n + 1) : toggle(true)}><Volume2 size={15}/>{enabled ? "重播本步引导" : "开启语音引导"}</button>
       {enabled && <button type="button" onClick={() => toggle(false)}><Square size={13}/>关闭播报</button>}</div>
-    <p><strong>本步目标</strong>　{step.summary}</p><p><strong>现场任务</strong>　{task}</p><details><summary>预期产出</summary><p>{step.outcome}</p></details>
+    <p><strong>本步目标</strong>　{step.summary}</p><p><strong>现场任务</strong>　{activity}</p><details><summary>操作说明</summary><p>{task}</p></details><details><summary>预期产出</summary><p>{step.outcome}</p></details>
   </section>;
 }

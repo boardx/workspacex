@@ -39,10 +39,11 @@ interface ProjectListSqlRow {
   org_status: "active" | "disabled";
   updated_at: Date | null;
   tags: string[];
+  members?: ProjectListRow["members"];
 }
 
 function toListRow(r: ProjectListSqlRow): ProjectListRow {
-  return { id: r.id, name: r.name, kind: r.kind, status: r.status, orgStatus: r.org_status, updatedAt: r.updated_at, tags: r.tags };
+  return { id: r.id, name: r.name, kind: r.kind, status: r.status, orgStatus: r.org_status, updatedAt: r.updated_at, tags: r.tags, members: r.members };
 }
 
 /** 每个容器的标签，作为相关子查询挂在两段 SELECT 上——不改动既有的 DISTINCT/JOIN 形状。 */
@@ -69,7 +70,15 @@ export class PgProjectListRepository implements ProjectListRepository {
   ): Promise<{ member: readonly ProjectListRow[]; managed: readonly ProjectListRow[] }> {
     return this.db.withTenant(query.orgId, async (s) => {
       const memberResult = await s.query<ProjectListSqlRow>(
-        `SELECT DISTINCT p.id, p.name, p.kind, p.status, recent.updated_at, o.status AS org_status, ${TAGS_SUBSELECT}
+        `SELECT p.id, p.name, p.kind, p.status, recent.updated_at, o.status AS org_status, ${TAGS_SUBSELECT},
+           (SELECT COALESCE(jsonb_agg(jsonb_build_object(
+             'userId', member.user_id, 'displayName', COALESCE(NULLIF(c.display_name, ''), member.user_id),
+             'avatarArtifactId', c.avatar_artifact_id) ORDER BY c.display_name, member.user_id), '[]'::jsonb)
+            FROM (
+              SELECT user_id FROM project_memberships WHERE project_id = p.id AND org_id = p.org_id AND p.kind = 'workshop'
+              UNION
+              SELECT user_id FROM general_project_members WHERE project_id = p.id AND org_id = p.org_id AND p.kind = 'general'
+            ) member LEFT JOIN credentials c ON c.user_id = member.user_id) AS members
            FROM projects p
            JOIN organizations o ON o.id = p.org_id
            LEFT JOIN project_list_recency recent ON recent.project_id = p.id AND recent.org_id = p.org_id

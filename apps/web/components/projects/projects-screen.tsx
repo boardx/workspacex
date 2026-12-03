@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { ProjectMemberAvatars } from "./project-member-avatars";
+import { FolderOpen } from "lucide-react";
 import { ResourceCard } from "@/components/ui/resource-card";
 import { TagFilterBar } from "@/components/ui/tag-filter-bar";
 import { InlineTagEditor } from "@/components/ui/inline-tag-editor";
@@ -380,6 +382,9 @@ function ProjectRealCard({
       <ResourceCard
         testId={`projects-card-${project.id}`}
         headingLevel={2}
+        className={layout === "card" ? "hover:border-primary/40 hover:shadow-md" : undefined}
+        leading={layout === "card" && <span className="flex size-10 items-center justify-center rounded-lg bg-accent text-accent-foreground"><FolderOpen aria-hidden className="size-5" /></span>}
+        meta={layout === "card" && !!project.members?.length && <ProjectMemberAvatars members={project.members} />}
         layout={layout === "list" ? "list" : "grid"}
         title={project.name}
         titleTestId={`projects-card-${project.id}-name`}

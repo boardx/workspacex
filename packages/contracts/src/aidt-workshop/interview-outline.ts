@@ -21,3 +21,8 @@ export function requestedInterviewGroupSize(message: string) {
   if (!match) return;
   return Number(match[1]) || "一二三四五".indexOf(match[1]!) + 1;
 }
+
+/** A request for a starter outline, without additional editing instructions. */
+export function requestsInterviewOutline(value: string) {
+  return /^(?:请)?(?:帮我|帮我们|你帮我|你帮我们|请你)?(?:根据(?:访谈)?(?:主题|目标))?(?:拟|拟定|推理|生成|想)(?:几个|一些|一份)?(?:访谈)?(?:问题|提纲)?[。！!]?$/u.test(value.trim());
+}

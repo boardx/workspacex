@@ -220,7 +220,7 @@ const ALLOWLIST = new Map([
   ],
   [
     "src/infrastructure/project/pg-project-list-repository.ts",
-    "F122/F185 listProjects (UC-P2): membership and org role decide container visibility before any content check, so applying the content decision here would be circular. The read-only projection remains limited to container identity/status, organization status, tags, and #7304 container recency (`project_list_recency.updated_at`, joined on project and organization). It discloses no artifact/segment content, count, summary, or child-resource activity (D-18). The exact fields and tables are pinned by tests/project/list-projects-repo-shape.test.ts.",
+    "F122/F185/#7309/#7304 listProjects: membership and org role decide container visibility before any content check, so applying the content decision here would be circular. The read-only projection stays on container identity/status, organization status, tags, #7309 member display names and avatar pointers (participant query only, never the management query), and #7304 container recency (`project_list_recency.updated_at`). It discloses no artifact/segment content, count, summary, or child-resource activity (D-18). The exact fields and tables are pinned by tests/project/list-projects-repo-shape.test.ts.",
   ],
   [
     "src/infrastructure/project/pg-project-overview-repository.ts",

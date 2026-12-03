@@ -1,4 +1,4 @@
-import { interviewQuestionColumns, requestedInterviewGroupSize } from "@repo/contracts/aidt-workshop/interview-outline";
+import { interviewQuestionColumns, requestedInterviewGroupSize, requestsInterviewOutline } from "@repo/contracts/aidt-workshop/interview-outline";
 import type { AidtInterview } from "@repo/contracts/aidt-workshop/aidt-interviews";
 import type { GuideDialogueContext, GuideDialogueResult } from "./guide-dialogue";
 import type { GuideRecord } from "./guide-workflow";
@@ -99,7 +99,7 @@ export function explicitInterviewTurn(context: GuideDialogueContext): GuideDialo
     if (questions) return { intent: "correct", answers: [{ fieldId, value: questions }], reply: reviewInterviewQuestions(questions, context.observation) };
   }
   if (!context.observation && context.currentField?.id === fieldId && !context.proposal && !context.confirmed.interviewQuestions) {
-    if (/^(?:请)?(?:帮我|帮我们|你帮我|你帮我们|请你)?(?:根据(?:访谈)?(?:主题|目标))?(?:拟|拟定|推理|生成|想)(?:几个|一些|一份)?(?:访谈)?(?:问题|提纲)?[。！!]?$/u.test(value)) {
+    if (requestsInterviewOutline(value)) {
       const draft = suggestInterviewQuestions(context.confirmed.goal || context.interviewTopic || "本次访谈");
       return { intent: "answer", answers: [{ fieldId, value: draft }], reply: reviewInterviewQuestions(draft) };
     }
