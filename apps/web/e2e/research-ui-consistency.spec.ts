@@ -109,3 +109,23 @@ for (const width of [1280, 375]) test(`report pipeline progress and saved prose 
   }
   await page.screenshot({ path: info.outputPath(`pipeline-progress-${width}.png`), fullPage: true });
 });
+
+test("research creation failure and cancelled navigation keep the keyboard in the workflow", async ({ page }) => {
+  await page.goto("/research/new");
+  const goal = page.getByTestId("research-brief-goal");
+  const next = page.getByTestId("research-confirm-brief");
+  const back = page.getByTestId("research-flow-back");
+  await goal.fill("评估采购流程");
+  await back.click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(back).toBeFocused();
+  await next.click();
+  const failure = page.getByTestId("err-research-create");
+  await expect(failure).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(next).toBeFocused();
+  await goal.fill("评估采购审批流程");
+  await expect(failure).toHaveCount(0);
+  await expect(next).toBeEnabled();
+});
