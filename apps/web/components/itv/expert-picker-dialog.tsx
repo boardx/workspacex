@@ -37,6 +37,7 @@ export function ExpertPickerDialog({
   description?: string;
 }) {
  const { t, locale } = useI18n();
+  const searchRef = React.useRef<HTMLInputElement>(null);
   const [query, setQuery] = React.useState("");
   const [category, setCategory] = React.useState<string | null>(null);
   const [pendingIds, setPendingIds] = React.useState<readonly string[]>(selectedExpertIds);
@@ -76,6 +77,12 @@ export function ExpertPickerDialog({
         <Dialog.Overlay className="fixed inset-0 z-40 bg-background-foreground/35 backdrop-blur-sm" />
         <Dialog.Content
           data-testid="itv-expert-picker-dialog"
+          onOpenAutoFocus={event => {
+            if (searchRef.current) {
+              event.preventDefault();
+              searchRef.current.focus();
+            }
+          }}
           className="fixed left-1/2 top-1/2 z-50 flex max-h-[min(88vh,760px)] w-[calc(100%-2rem)] max-w-3xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <header className="flex items-start justify-between gap-4 border-b border-border p-6">
@@ -89,7 +96,7 @@ export function ExpertPickerDialog({
           <div className="grid min-h-0 flex-1 grid-rows-[auto_auto_1fr] gap-4 p-6">
             <label className="relative block">
               <Search aria-hidden className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input aria-label={t("itv.picker.search")} data-testid="itv-expert-picker-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("itv.picker.placeholder")} className="h-10 pl-9" />
+              <Input ref={searchRef} aria-label={t("itv.picker.search")} data-testid="itv-expert-picker-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("itv.picker.placeholder")} className="h-10 pl-9" />
             </label>
             <div className="flex gap-2 overflow-x-auto pb-1">
               <CategoryButton active={category === null} onClick={() => setCategory(null)}>{t("itv.picker.all")}</CategoryButton>
@@ -108,7 +115,7 @@ export function ExpertPickerDialog({
                   />
                   <ExpertAvatarEditor expertId={expert.expertId} displayName={expert.displayName} compact />
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2"><strong>{expert.displayName}</strong><span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] text-primary">{expert.category}</span>{isOriginal && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Check className="size-3" aria-hidden />{t("itv.picker.added")}</span>}</div>
+                    <div className="flex flex-wrap items-center gap-2"><strong>{expert.displayName}</strong><span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] text-primary">{interviewCategoryText(expert.category, locale)}</span>{isOriginal && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Check className="size-3" aria-hidden />{t("itv.picker.added")}</span>}</div>
                     <p className="mt-1 text-xs text-muted-foreground">{expert.role}</p>
                     <p className="mt-2 line-clamp-2 text-xs leading-5 text-muted-foreground">{expert.bio}</p>
                   </div>
