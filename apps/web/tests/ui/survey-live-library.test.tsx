@@ -263,7 +263,7 @@ describe("template load cancellation", () => {
     expect(screen.getByRole("button", { name: "下一步" })).toBeEnabled();
   });
 
-  it("keeps a newer template request locked when the cancelled old request completes", async () => {
+  it("ignores a cancelled template request while keeping builtins available", async () => {
     let finishOld!: (value: unknown) => void;
     let finishNew!: (value: unknown) => void;
     request.mockReturnValueOnce(new Promise(resolve => { finishOld = resolve; }))
@@ -275,7 +275,10 @@ describe("template load cancellation", () => {
     fireEvent.click(screen.getByRole("radio", { name: /从模板创建/ }));
     await act(async () => { finishOld([]); });
     expect(screen.getByRole("button", { name: "下一步" })).toBeDisabled();
-    expect(screen.getByRole("combobox", { name: "选择问卷模板" })).toBeDisabled();
+    const picker = screen.getByRole("combobox", { name: "选择问卷模板" }) as HTMLSelectElement;
+    expect(picker).toBeEnabled();
+    fireEvent.change(picker, { target: { value: picker.options[1]!.value } });
+    expect(screen.getByRole("button", { name: "下一步" })).toBeEnabled();
     await act(async () => { finishNew([]); });
     expect(screen.getByRole("button", { name: "下一步" })).toBeEnabled();
     expect(screen.getByRole("combobox", { name: "选择问卷模板" })).toBeEnabled();
