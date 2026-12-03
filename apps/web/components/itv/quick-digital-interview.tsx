@@ -27,6 +27,7 @@ export function QuickDigitalInterview({
   const [quick, setQuick] = React.useState<QuickInterview | null>(null);
   const [question, setQuestion] = React.useState("");
   const [error, setError] = React.useState("");
+  const [loadAttempt, setLoadAttempt] = React.useState(0);
   const [pendingAction, setPendingAction] = React.useState<"send" | "convert" | null>(null);
   const busy = pendingAction !== null;
   const [startRequestId] = React.useState(() => crypto.randomUUID());
@@ -46,7 +47,7 @@ export function QuickDigitalInterview({
       (cause) => active && setError(errorReason(cause)),
     );
     return () => { active = false; };
-  }, [expertId, interviewId, push, startRequestId]);
+  }, [expertId, interviewId, push, startRequestId, loadAttempt]);
 
   async function send() {
     if (!quick || !question.trim() || busy) return;
@@ -79,7 +80,16 @@ export function QuickDigitalInterview({
     }
   }
 
-  if (error && !quick) return <PageState text={t("itv.quick.loadFailed", { detail: error })} />;
+  if (error && !quick) return (
+    <main data-testid="itv-quick-state" className="flex flex-1 flex-col items-center justify-center gap-4 p-10 text-sm">
+      <p role="alert">{t("itv.quick.loadFailed", { detail: error })}</p>
+      <button type="button" className="rounded-control border px-4 py-2" onClick={() => {
+        setError("");
+        setLoadAttempt(value => value + 1);
+      }}>{t("itv.retry")}</button>
+      <Link href="/itv?tab=experts" className="text-primary underline">{t("itv.experts.back")}</Link>
+    </main>
+  );
   if (!quick) return <PageState text={t("itv.quick.loading")} />;
   const mockExpert = findMockDigitalExpert(quick.expert.expertId);
 
@@ -143,10 +153,10 @@ export function QuickDigitalInterview({
           <article
             key={message.messageId}
             className={message.role === "user"
-              ? "ml-auto max-w-2xl rounded-xl bg-primary px-4 py-3 text-primary-foreground"
-              : "mr-auto max-w-2xl rounded-xl border border-border bg-card px-4 py-3"}
+              ? "ml-auto max-w-full lg:max-w-2xl rounded-xl bg-primary px-4 py-3 text-primary-foreground"
+              : "mr-auto max-w-full lg:max-w-2xl rounded-xl border border-border bg-card px-4 py-3"}
           >
-            <p>{message.text}</p>
+            <p className="whitespace-pre-wrap break-words">{message.text}</p>
             {message.role === "assistant" && (
               <span className="mt-2 block text-xs text-muted-foreground">{t("itv.quick.exploratoryAnswer")}</span>
             )}

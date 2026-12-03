@@ -115,6 +115,8 @@ it("retains one pending attachment deletion and its original upload session whil
   const pending = deferred<unknown>(); boundary.request.mockReturnValueOnce(pending.promise); const remove = screen.getByRole("button", { name: "删除材料" });
   await act(async () => fireEvent.click(remove)); language("en"); expect(screen.getByRole("button", { name: "Delete material" })).toBe(remove); expect(remove).toBeDisabled(); expect(screen.getByText(file.name)).toBeVisible();
   expect(boundary.request).toHaveBeenCalledTimes(3); expect(boundary.request).toHaveBeenLastCalledWith("/public/surveys/raw-token/upload-sessions/raw-upload-session/questions/raw-q/attachments/raw-attachment", { method: "DELETE", sessionToken: null });
+  expect(screen.getByRole("button", { name: "Submit response" })).toBeDisabled();
   language("zh-CN"); language("en"); expect(boundary.request).toHaveBeenCalledTimes(3); await act(async () => pending.resolve({}));
+  expect(screen.getByRole("button", { name: "Submit response" })).toBeEnabled();
   expect(screen.queryByText(file.name)).not.toBeInTheDocument(); expect(screen.getByLabelText("Choose file")).toBeEnabled(); expect(boundary.fetch).toHaveBeenCalledTimes(1); expect(boundary.request).toHaveBeenCalledTimes(3);
 });
