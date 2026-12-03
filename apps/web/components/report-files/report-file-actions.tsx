@@ -10,7 +10,21 @@ import { generateReportFile, getReportFileJob, downloadReportFile, type ReportFi
 const MAX_STATUS_POLLS = 150;
 function rememberedJobKey(sourceKey: string, format: string) { return `report-file-job:${sourceKey}:${format}`; }
 const labels: Record<ReportFileFormat, string> = { pdf: 'PDF', docx: 'Word' };
-type State = { job?: ReportFileJobState; pending?: boolean; error?: MessageKey; notice?: MessageKey };
+type State = { restoreId?: string; job?: ReportFileJobState; pending?: boolean; error?: MessageKey; notice?: MessageKey };
+async function restoreJob(id: string, format: ReportFileFormat, sourceKey: string, signal: AbortSignal): Promise<State> {
+  try {
+    const job = await getReportFileJob(id, signal, { observeOnly: true });
+    const key = JSON.stringify([job.source.kind, job.source.id, job.source.reportVersion, job.source.reportHash]);
+    if (key !== sourceKey || job.format !== format) return {};
+    if (job.status === 'failed') return { job, error: job.errorCode === 'REPORT_CHANGED' ? 'reportFiles.changed' : 'reportFiles.failed' };
+    return { job };
+  } catch (error) {
+    if (error instanceof TypeError || error instanceof ApiError && error.status >= 500) {
+      return { restoreId: id, notice: 'reportFiles.progressUnavailable' };
+    }
+    return {};
+  }
+}
 function delay(signal: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
     const abort = () => { clearTimeout(timer); reject(new DOMException('Aborted', 'AbortError')); };
@@ -39,12 +53,14 @@ export function ReportFileActions({ source, disabled = false, existingPdfId }: {
       try { id = window.sessionStorage.getItem(rememberedJobKey(sourceKey, format)); } catch { /* Storage is optional. */ }
       if (format === 'pdf' && existingPdfId) id = existingPdfId;
       if (!id) continue;
+      const restoreId = id;
       const controller = new AbortController(); activeControllers.set(format, controller);
-      void getReportFileJob(id, controller.signal, { observeOnly: true }).then(job => {
-        if (generation !== lifecycle.generation || controller.signal.aborted) return;
-        if (JSON.stringify([job.source.kind, job.source.id, job.source.reportVersion, job.source.reportHash]) !== sourceKey || job.format !== format) return;
-        setStates(prev => ({ ...prev, [format]: { job, ...(job.status === 'failed' ? { error: job.errorCode === 'REPORT_CHANGED' ? 'reportFiles.changed' as const : 'reportFiles.failed' as const } : {}) } }));
-      }).catch(() => { /* A denied/transient restored read never dispatches a new conversion. */ })
+      setStates(prev => ({ ...prev, [format]: { restoreId, pending: true } }));
+      void restoreJob(id, format, sourceKey, controller.signal).then(state => {
+        if (generation === lifecycle.generation && !controller.signal.aborted) {
+          setStates(prev => ({ ...prev, [format]: state }));
+        }
+      })
         .finally(() => { if (activeControllers.get(format) === controller) activeControllers.delete(format); });
     }
     return () => { lifecycle.generation++; activeControllers.forEach(controller => controller.abort()); activeControllers.clear(); };
@@ -79,6 +95,8 @@ export function ReportFileActions({ source, disabled = false, existingPdfId }: {
     update({ ...states[format], pending: true, error: undefined });
     let job = states[format]?.job;
     try {
+      const restoreId = states[format]?.restoreId;
+      if (restoreId) { update(await restoreJob(restoreId, format, sourceKey, controller.signal)); return; }
       const existing = job;
       if (existing?.status === 'succeeded') { await downloadReportFile(existing, controller.signal); update({ job: existing }); return; }
       job = existing && (existing.status === "queued" || existing.status === "running")
@@ -112,7 +130,7 @@ export function ReportFileActions({ source, disabled = false, existingPdfId }: {
       const state = states[format];
       return <WorkflowActionButton key={format} className="w-full min-w-0 px-1" variant="outline" loading={state?.pending} disabled={disabled || state?.pending} onClick={() => void act(format)}>
 
-        {t(state?.pending ? state.job?.status === 'succeeded' ? 'reportFiles.downloading' : 'reportFiles.generating' : state?.job?.status === 'succeeded' ? 'reportFiles.download' : state?.job && (state.job.status === 'queued' || state.job.status === 'running') ? 'reportFiles.progress' : state?.error ? 'reportFiles.regenerate' : 'reportFiles.generate', { format: labels[format] })}
+        {t(state?.restoreId ? 'reportFiles.progress' : state?.pending ? state.job?.status === 'succeeded' ? 'reportFiles.downloading' : 'reportFiles.generating' : state?.job?.status === 'succeeded' ? 'reportFiles.download' : state?.job && (state.job.status === 'queued' || state.job.status === 'running') ? 'reportFiles.progress' : state?.error ? 'reportFiles.regenerate' : 'reportFiles.generate', { format: labels[format] })}
       </WorkflowActionButton>;
     })}</div>
     {Object.entries(states).filter(([, state]) => state.job?.execution?.status === 'awaiting_tool_permission').map(([format, state]) => <p role="status" key={format} className="text-12 text-muted-foreground">{t("reportFiles.permission", { format: labels[format as ReportFileFormat] })}<a className="underline" href={`/chat/${encodeURIComponent(state.job!.execution!.threadId)}`} target="_blank" rel="noopener noreferrer">{t("reportFiles.continue")}</a></p>)}
