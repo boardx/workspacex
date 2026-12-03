@@ -42,6 +42,7 @@ export interface ListProjectsInput {
 }
 
 export interface ProjectListItemOutput {
+  readonly members?: ProjectListRow["members"];
   readonly id: string;
   readonly name: string;
   readonly kind: ProjectKind;
@@ -60,6 +61,7 @@ function toItem(row: ProjectListRow): ProjectListItemOutput {
     status: row.status,
     readOnlyReason: deriveReadOnlyReason({ projectStatus: row.status, orgStatus: row.orgStatus }),
     tags: row.tags,
+    ...(row.members ? { members: row.members } : {}),
   };
 }
 

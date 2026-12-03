@@ -285,6 +285,8 @@ export const Project = z
  * ⚠ 刻意**没有**「准备度 %」：口径见 `KNOWN_CONTRACT_GAPS.P6`。
  *   在别处编一个分母就是第二份事实（本仓已因此出过事故：`design-coherence.md:200`）。
  */
+export const ProjectMemberPreview = z.object({ userId: z.string(), displayName: z.string(), avatarArtifactId: z.string().nullable() });
+
 export const ProjectListItem = z
   .object({
     id: z.string(),
@@ -298,6 +300,7 @@ export const ProjectListItem = z
      * 两处都是「显示且标注只读，**不消失**」（Q-5 B ↔ Q-7③ 耦合，两处呈现必须一致）——
      * 藏起来读作「产品做不到这件事」，而真相是「这个组织不允许」。
      */
+    members: z.array(ProjectMemberPreview).optional(),
     readOnlyReason: z.enum(["archived", "org-disabled"]).nullable(),
     /**
      * 2026-08-16（F185，delta）：项目自由文本标签，默认 `[]`。由 `updateProjectTags`
