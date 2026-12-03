@@ -12,6 +12,8 @@ import { cn } from "@/lib/utils";
 import { GUIDED_RESEARCH_STEPS, canonicalResearchStage, type GuidedResearchVisualStage } from "@/lib/guided-research-six-step";
 import { guidedResearchRoute } from "@/lib/guided-research-routes";
 
+export const ResearchLeaveGuard = React.createContext<(action: () => void) => void>((action) => action());
+
 export function GuidedResearchSixStepShell({
   current,
   running,
@@ -136,7 +138,7 @@ export function GuidedResearchSixStepShell({
           </nav>
         </div>
       </header>
-      <main className={cn(workspace.main, assistant ? "pb-24 md:pb-8" : "pb-8")} data-reference-region="work-canvas" data-testid="guided-research-six-step-main">{main}</main>
+      <main className={cn(workspace.main, assistant ? "pb-24 md:pb-8" : "pb-8")} data-reference-region="work-canvas" data-testid="guided-research-six-step-main"><ResearchLeaveGuard.Provider value={requestLeave}>{main}</ResearchLeaveGuard.Provider></main>
       <Dialog open={Boolean(leaveAction)} onOpenChange={(open) => { if (!open) setLeaveAction(null); }}><DialogContent onCloseAutoFocus={(event) => {
         if (leaveTrigger.current?.isConnected) {
           event.preventDefault();

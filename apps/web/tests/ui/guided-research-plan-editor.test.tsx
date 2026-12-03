@@ -14,6 +14,7 @@ it("edits a single plan on click, adds/removes boxes and confirms saving", async
   fireEvent.click(screen.getByRole("button", { name: "新增计划" }));
   expect(screen.getByRole("textbox", { name: "计划 2" })).toHaveFocus();
   fireEvent.click(screen.getByRole("button", { name: "删除计划 2" }));
+  expect(screen.getByRole("button", { name: /编辑计划 1/ })).toHaveFocus();
   fireEvent.click(screen.getByRole("button", { name: "保存计划" }));
   expect(save).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "确认保存" }));
@@ -45,6 +46,7 @@ it("keeps a retained draft dirty against acknowledged data and cancels to that d
   expect(screen.getByRole("button", { name: "保存计划" })).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: "取消" }));
   expect(cancel).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("button", { name: /编辑计划 1/ })).toHaveFocus();
   expect(screen.queryByRole("button", { name: "保存计划" })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: /编辑计划 1/ })).not.toHaveTextContent("恢复后保留的草稿");
 });

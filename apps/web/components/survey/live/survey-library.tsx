@@ -4,6 +4,7 @@ import { RESOURCE_GRID_CLASS, RESOURCE_PAGE_CLASS } from "@/components/ui/resour
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { isSurveyPageElement } from "@repo/contracts/survey-question-types";
 import type { SurveyRuntime } from "@repo/contracts/survey-runtime";
 import {
   ArrowRight, Clock3, FileText,
@@ -62,16 +63,17 @@ function SurveyStatus({ item }: { item: SurveyRuntime }) {
 
 /** 问卷卡片：标准 `ResourceCard` 版式（2026-09-30 人类要求所有卡片统一成标准项目卡片）。 */
 function SurveyCard({
-  item, busy, projectId, onOpen, onRemove, onResponses,
+  item, busy, href, onOpen, onRemove, onResponses,
 }: {
   item: SurveyRuntime;
   busy: boolean;
-  projectId: string | null;
+  href: string;
   onOpen: (item: SurveyRuntime) => void;
   onRemove: (item: SurveyRuntime) => void;
   onResponses: (item: SurveyRuntime) => void;
 }) {
   const { t, locale } = useI18n();
+  const questions = item.questions.filter(question => !isSurveyPageElement(question));
   const includedResponses = item.responses.filter((response) => response.analysis !== "excluded").length;
   return (
     <ResourceCard
@@ -80,13 +82,12 @@ function SurveyCard({
       title={
         <Link
           className="block break-words transition-colors hover:text-muted-foreground"
-          href={withProjectId(`/studio/survey/${item.id}`, projectId)}
-          onClick={(event) => { event.preventDefault(); onOpen(item); }}
+          href={href}
         >
           {item.title}
         </Link>
       }
-      subtitle={t("survey.library.summary", { questions: item.questions.length, responses: item.responses.length, valid: includedResponses })}
+      subtitle={t("survey.library.summary", { questions: questions.length, responses: item.responses.length, included: includedResponses })}
       badges={<SurveyStatus item={item} />}
       menu={
         <Menu>
@@ -100,8 +101,8 @@ function SurveyCard({
           </MenuContent>
         </Menu>
       }
-      description={item.questions[0]?.title
-        ? t("survey.library.includesQuestion", { question: item.questions[0].title })
+      description={questions[0]?.title
+        ? t("survey.library.includesQuestion", { question: questions[0].title })
         : t("survey.library.addQuestions")}
       tags={<ResourceCardTags tags={item.tags ?? []} max={3} />}
       meta={
@@ -175,12 +176,12 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
     finally { setBusy(false); }
   };
 
-  const open = (item: SurveyRuntime) => {
+  const destination = (item: SurveyRuntime) => {
     const pendingImport = !item.publication && hasPendingAiImport(item.id);
-    router.push(withProjectId(
+    return withProjectId(
       pendingImport ? `/studio/survey/${item.id}?step=import&mode=ai` : surveyPath(item.id, "design"),
       projectId,
-    ));
+    );
   };
 
   return (
@@ -229,8 +230,8 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
                   key={item.id}
                   item={item}
                   busy={busy}
-                  projectId={projectId}
-                  onOpen={open}
+                  href={destination(item)}
+                  onOpen={() => router.push(destination(item))}
                   onRemove={(value) => void remove(value)}
                   onResponses={(value) => router.push(withProjectId(surveyPath(value.id, "responses"), projectId))}
                 />
