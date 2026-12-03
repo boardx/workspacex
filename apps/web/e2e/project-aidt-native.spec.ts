@@ -194,7 +194,7 @@ test("AIDT native entity entry and explicit history tools: durable Chat, mobile,
     await expect(problemCard).toBeVisible();
     const tracks = await savedCard.evaluate(card => getComputedStyle(card.parentElement!).gridTemplateColumns.split(" ").length);
     expect(tracks).toBe(width === 1280 ? 3 : width === 768 ? 2 : 1);
-    const searchBox = await page.getByRole("textbox", { name: "搜索卡片标签" }).boundingBox();
+    const searchBox = await page.getByRole("textbox", { name: "搜索卡片名称或标签" }).boundingBox();
     expect(searchBox!.width).toBeLessThanOrEqual(384);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.screenshot({ path: test.info().outputPath(`aidt-problem-cards-${width}.png`), fullPage: true });

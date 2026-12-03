@@ -90,7 +90,7 @@ export function AidtProblemDirectory({ draft, href, controller, readOnly, onCrea
       {items.map(item => {
         const { fields } = readAidtProblemEntityDraft(draft, item.id);
         const confirmed = Boolean(fields.roundCompletion && fields.problemReflectionConfirmed === "true");
-        return <AidtEntityCard key={item.id} entityId={item.id}
+        return <AidtEntityCard key={item.id} entityId={item.id} title={item.title}
           action={<Button asChild variant="primary" size="sm"><Link id={`aidt-problem-card-${item.id}`} href={href(item.id)} aria-label={item.title}><MessageSquare className="size-4" aria-hidden />打开工作坊<ArrowUpRight className="size-3" aria-hidden /></Link></Button>}
           management={!readOnly && <>
             <Button type="button" size="sm" variant="outline" aria-label={`编辑问题 ${item.title}`} disabled={mutationsDisabled}

@@ -147,7 +147,7 @@ function PrototypeCards({ projectId, canWrite, ideaRevision, draft = emptyDraft,
     {listError ? <div role="alert"><p>暂时无法读取原型。</p><Button type="button" variant="outline" onClick={reload}>重试</Button></div>
       : !resources ? <p role="status">正在读取原型…</p>
       : !cards.length ? <p className="rounded-container border border-dashed border-border bg-muted px-5 py-10 text-center text-13">暂无原型</p>
-      : <ul className="grid gap-4 sm:grid-cols-2">{cards.map(card => <AidtEntityCard key={card.id} entityId={card.id}
+      : <ul className="grid gap-4 sm:grid-cols-2">{cards.map(card => <AidtEntityCard key={card.id} entityId={card.id} title={card.name}
         action={<Button asChild variant="primary" size="sm"><Link href={aidtPrototypeEntityHref(projectId, card.id, undefined, card.revision ? String(card.revision) : ideaRevision)} aria-label={card.name}><Palette className="size-4" aria-hidden />打开原型<ArrowUpRight className="size-3" aria-hidden /></Link></Button>}
         management={canWrite && <>
           <Button type="button" variant="outline" size="sm" disabled={!allowed || busy} aria-label={`编辑原型 ${card.name}`} onClick={() => open({ kind: "edit", id: card.id }, card.name)}><Pencil aria-hidden className="size-4" />改名与标签</Button>

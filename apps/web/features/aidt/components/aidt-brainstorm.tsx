@@ -121,7 +121,7 @@ export function AidtBrainstormDirectory({ definition, currentDefinition = defini
     </header>
     <AidtCardFilters />
     {!canCreate && <p className="text-13 text-muted-foreground">先在第 3 步确认一个 HMW。</p>}
-    {active.length ? <ul className="grid gap-4 sm:grid-cols-2">{active.map(session => <AidtEntityCard key={session.id} entityId={session.id}
+    {active.length ? <ul className="grid gap-4 sm:grid-cols-2">{active.map(session => <AidtEntityCard key={session.id} entityId={session.id} title={aidtBrainstormTitle(session)}
       action={<Button asChild variant="primary" size="sm"><Link href={href(session.id)} aria-label={`打开「${aidtBrainstormTitle(session)}」对话`}>打开场次</Link></Button>}
       management={!readOnly && <>
         <Button type="button" size="sm" variant="outline" aria-label={`编辑 ${aidtBrainstormTitle(session)}`} onClick={() => open({ kind: "edit", session })}><Pencil aria-hidden className="size-4" />改名与标签</Button>

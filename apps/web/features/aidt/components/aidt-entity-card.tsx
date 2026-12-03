@@ -39,7 +39,7 @@ type CardTags = {
   query: string;
   knownTags: ReadonlyMap<string, number>;
   filters: React.ReactNode;
-  register: (id: string) => () => void;
+  register: (id: string, title: string) => () => void;
 };
 const CardTagsContext = React.createContext<CardTags | null>(null);
 
@@ -58,44 +58,50 @@ export function AidtEntityCardDirectory({ draft, children }: {
 }) {
   const [selected, setSelected] = React.useState<string | null>(null);
   const [query, setQuery] = React.useState("");
-  const [activeIds, setActiveIds] = React.useState<readonly string[]>([]);
+  const [activeCards, setActiveCards] = React.useState<readonly [string, string][]>([]);
+  const searchInput = React.useRef<HTMLInputElement>(null);
+  const names = React.useRef(new Map<string, string>());
   const mounted = React.useRef(new Map<string, number>());
-  const register = React.useCallback((id: string) => {
+  const register = React.useCallback((id: string, title: string) => {
     const count = mounted.current.get(id) ?? 0;
     mounted.current.set(id, count + 1);
-    if (count === 0) setActiveIds([...mounted.current.keys()]);
+    if (count === 0) {
+      names.current.set(id, title);
+      setActiveCards([...names.current.entries()]);
+    }
     return () => {
       const remaining = (mounted.current.get(id) ?? 1) - 1;
       if (remaining > 0) mounted.current.set(id, remaining);
       else {
         mounted.current.delete(id);
-        setActiveIds([...mounted.current.keys()]);
+        names.current.delete(id);
+        setActiveCards([...names.current.entries()]);
       }
     };
   }, []);
   // Cards register before applying their filter. Deleted cards unmount, so
   // historical cardTags fields never create orphaned directory filters.
-  const cards = activeIds.map(id => ({ tags: readAidtEntityCardTags(draft.fields, id) }));
+  const cards = activeCards.map(([id, title]) => ({ title, tags: readAidtEntityCardTags(draft.fields, id) }));
   const knownTags = aggregateTags(cards);
   const labels = [...knownTags.keys()];
   const filter = selected ? labels.find(label => hasTag([label], selected)) ?? null : null;
   const filteredLabels = labels.filter(label => matchesQuery(query, [label]) || Boolean(filter && hasTag([label], filter)));
   const filtering = Boolean(filter || query.trim());
-  const matching = cards.filter(card => (!filter || hasTag(card.tags, filter)) && matchesQuery(query, [], card.tags)).length;
+  const matching = cards.filter(card => (!filter || hasTag(card.tags, filter)) && matchesQuery(query, [card.title], card.tags)).length;
   React.useEffect(() => {
     if (selected && !filter) setSelected(null);
   }, [selected, filter]);
-  const clear = () => { setSelected(null); setQuery(""); };
-  const filters = <section className="space-y-3" aria-label="筛选卡片标签">
-      <p className="text-13 font-medium">全部卡片 · {matching}</p>
+  const clear = () => { setSelected(null); setQuery(""); searchInput.current?.focus(); };
+  const filters = <section className="space-y-3" aria-label="筛选卡片">
+      <p className="text-13 font-medium" role="status">{filtering ? `匹配 ${matching} / ${cards.length} 张卡片` : `全部卡片 · ${cards.length}`}</p>
       {cards.length > 0 && <div className="flex w-full max-w-sm items-center gap-2">
-        <Input aria-label="搜索卡片标签" placeholder="搜索标签" value={query} onChange={event => setQuery(event.currentTarget.value)} />
+        <Input ref={searchInput} aria-label="搜索卡片名称或标签" placeholder="搜索卡片名称或标签" value={query} onChange={event => setQuery(event.currentTarget.value)} />
         {filtering && <Button type="button" size="sm" variant="ghost" onClick={clear}>清除筛选</Button>}
       </div>}
       {labels.length > 0 && <TagFilterBar tags={filteredLabels.map(tag => ({ tag, count: knownTags.get(tag) }))} selected={filter ? [filter] : []}
         onChange={next => { if (!next.length) clear(); else setSelected(next[0]!); }} prefix="aidt-card" business="卡片" mode="single" allActive={!filtering} />}
       {filtering && matching === 0 && <div role="status" data-testid="aidt-card-filter-empty" className="space-y-2 rounded-container border border-dashed border-border p-4 text-13">
-        <p>没有匹配标签的卡片。</p><Button type="button" size="sm" variant="outline" onClick={clear}>显示全部卡片</Button>
+        <p>没有匹配的卡片，请更换名称或标签。</p>
       </div>}
     </section>;
   return <CardTagsContext.Provider value={{
@@ -120,8 +126,9 @@ export function AidtCardHeader({ label, children }: { label: React.ReactNode; ch
   </div>;
 }
 
-export function AidtEntityCard({ entityId, className, children, action, management, useSharedTags = true }: {
+export function AidtEntityCard({ entityId, title = "", className, children, action, management, useSharedTags = true }: {
   entityId: string;
+  title?: string;
   className?: string;
   children: React.ReactNode;
   action?: React.ReactNode;
@@ -131,8 +138,8 @@ export function AidtEntityCard({ entityId, className, children, action, manageme
   const context = React.useContext(CardTagsContext);
   const tags = useSharedTags && context ? readAidtEntityCardTags(context.draft.fields, entityId) : [];
   const register = useSharedTags ? context?.register : undefined;
-  React.useEffect(() => register?.(entityId), [entityId, register]);
-  if (useSharedTags && context && (context.selected && !hasTag(tags, context.selected) || !matchesQuery(context.query, [], tags))) return null;
+  React.useEffect(() => register?.(entityId, title), [entityId, title, register]);
+  if (useSharedTags && context && (context.selected && !hasTag(tags, context.selected) || !matchesQuery(context.query, [title], tags))) return null;
   return <li data-testid="aidt-entity-card" className={cn("flex min-h-[180px] min-w-0 flex-col gap-3 rounded-container border border-border bg-card p-4 text-card-foreground", className)}>
     {children}
     {tags.length > 0 && <ul aria-label="卡片标签" className="flex flex-wrap gap-1 text-12">{tags.map(tag => <li key={tag} className="rounded-full bg-muted px-2 py-1">{tag}</li>)}</ul>}

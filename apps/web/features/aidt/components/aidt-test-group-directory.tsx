@@ -179,7 +179,7 @@ function TestGroupDirectory({ projectId, draft, savedDraft, previousPrototype, p
       {available.map(group => {
         const saved = savedById.get(group.id);
         const confirmed = Boolean(saved && !saved.archived && isAidtTestGroupConfirmed(saved));
-        return <AidtEntityCard key={group.id} entityId={group.id}
+        return <AidtEntityCard key={group.id} entityId={group.id} title={group.name}
           action={savedIds.has(group.id) ? <Button size="sm" variant="primary" asChild><Link href={openHref(group.id)} aria-label={`打开测试 ${group.name || "测试组"}`}>打开测试</Link></Button> : <Button type="button" size="sm" disabled>保存后打开对话</Button>}
           management={!readOnly && <>
             <Button type="button" size="sm" variant="outline" onClick={() => { tags.reset(group.id); setEditing({ id: group.id, name: group.name }); }}><Pencil aria-hidden className="size-4" />改名与标签</Button>

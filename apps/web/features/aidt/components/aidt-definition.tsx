@@ -336,7 +336,7 @@ function AidtDefinitionCardDirectory({ entityHref, requestSave, savedDraft, onCr
       {active.filter(item => item.archived === showArchived).map(item => {
         const name = title(item.id, item.title);
         const confirmed = aidtDefinitionEntityConfirmed(savedDraft ?? (!requestSave ? draft : undefined), item.id, evidence.cards, evidence.revision);
-        return <AidtEntityCard key={item.id} entityId={item.id} useSharedTags={!item.archived}
+        return <AidtEntityCard key={item.id} entityId={item.id} title={name} useSharedTags={!item.archived}
           action={!item.archived && (openAllowed(item.id) ? <Button asChild size="sm" variant="primary"><Link href={entityHref(item.id)}>打开{kindLabels[item.kind]}对话</Link></Button> : <Button type="button" size="sm" disabled>保存后可打开</Button>)}
           management={!item.archived && (canEdit || confirmed && (item.kind === "persona" || item.kind === "hmw")) && <>
             {confirmed && (item.kind === "persona" || item.kind === "hmw") && <Button type="button" size="sm" variant="outline" onClick={() => setCanvasEntityId(item.id)}>查看画布</Button>}
