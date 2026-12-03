@@ -24,6 +24,14 @@ export function GuidedResearchPlanEditor({ value, persistedValue = value, disabl
   const [confirm, setConfirm] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<boolean>(false);
+  const planList = React.useRef<HTMLOListElement>(null);
+  const focusRow = React.useRef<number | null>(null);
+  React.useLayoutEffect(() => {
+    if (focusRow.current === null) return;
+    const row = planList.current?.children.item(focusRow.current);
+    row?.querySelector<HTMLElement>("button, input")?.focus();
+    focusRow.current = null;
+  }, [items]);
   const incoming = React.useRef(value);
   React.useEffect(() => {
     if (JSON.stringify(incoming.current) !== JSON.stringify(value)) {
@@ -47,7 +55,7 @@ export function GuidedResearchPlanEditor({ value, persistedValue = value, disabl
     finally { setSaving(false); }
   }
   return <section className="space-y-4">
-    <ol aria-label={t("research.stage.plan")} className="list-none space-y-3">
+    <ol ref={planList} aria-label={t("research.stage.plan")} className="list-none space-y-3">
       {visible.map((item, index) => <li key={item.id} className="flex items-center gap-3">
         <span className="w-6 shrink-0 text-sm text-muted-foreground">{index + 1}.</span>
         {editing === item.id ? <Input autoFocus aria-label={t("research.plan.number", { number: index + 1 })} value={researchPlanTitle(item.title)} maxLength={200} disabled={locked}
@@ -58,7 +66,11 @@ export function GuidedResearchPlanEditor({ value, persistedValue = value, disabl
             {researchPlanTitle(item.title)}
           </button>}
         <Button variant="ghost" size="icon" aria-label={t("research.plan.remove", { number: index + 1 })} disabled={locked || visible.length <= 1}
-          onClick={() => setItems((current) => current.filter((entry) => entry.id !== item.id).map((entry, order) => ({ ...entry, order })))}><Trash2 className="size-4" /></Button>
+          onClick={() => {
+            focusRow.current = Math.min(index, visible.length - 2);
+            setEditing(null);
+            setItems((current) => current.filter((entry) => entry.id !== item.id).map((entry, order) => ({ ...entry, order })));
+          }}><Trash2 className="size-4" /></Button>
       </li>)}
     </ol>
     <div className="flex flex-wrap justify-between gap-3">
@@ -66,7 +78,7 @@ export function GuidedResearchPlanEditor({ value, persistedValue = value, disabl
         const id = crypto.randomUUID();
         setItems((current) => [...current, { id, title: t("research.plan.newTitle"), enabled: true, order: current.length, questions: researchQuestionsForTitle("新计划") }]); setEditing(id);
       }}><Plus className="mr-2 size-4" />{t("research.plan.add")}</Button>
-      {dirty && <div className="flex gap-2"><Button variant="outline" disabled={locked} onClick={() => { setItems(persistedValue); setEditing(null); setError(false); onCancel?.(); }}>{t("common.cancel")}</Button><WorkflowActionButton variant="primary" loading={saving} disabled={locked || !valid} onClick={() => setConfirm(true)}>{t("research.plan.save")}</WorkflowActionButton></div>}
+      {dirty && <div className="flex gap-2"><Button variant="outline" disabled={locked} onClick={() => { focusRow.current = 0; setItems(persistedValue); setEditing(null); setError(false); onCancel?.(); }}>{t("common.cancel")}</Button><WorkflowActionButton variant="primary" loading={saving} disabled={locked || !valid} onClick={() => setConfirm(true)}>{t("research.plan.save")}</WorkflowActionButton></div>}
     </div>
     {error && <p role="alert" className="text-sm text-destructive">{t("research.plan.saveFailed")}</p>}
     <Dialog open={confirm} onOpenChange={setConfirm}><DialogContent><DialogTitle>{t("research.plan.confirm")}</DialogTitle><DialogDescription>{t("research.plan.confirmDescription")}</DialogDescription><div className="flex justify-end gap-2"><Button variant="outline" onClick={() => setConfirm(false)}>{t("research.shell.keepEditing")}</Button><Button variant="primary" onClick={() => void save()}>{t("research.plan.confirmSave")}</Button></div></DialogContent></Dialog>
