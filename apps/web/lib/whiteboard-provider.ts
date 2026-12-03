@@ -1,6 +1,6 @@
 import * as Y from 'yjs';
 import { WHITEBOARD_COLLABORATION_LIMITS } from '@repo/contracts/whiteboard-collaboration';
-import { WHITEBOARD_SYNC, WhiteboardServerMessage, type WhiteboardClientMessage, type WhiteboardPendingMessage } from '@repo/contracts/whiteboard-sync';
+import { WHITEBOARD_SYNC, WhiteboardServerMessage, WhiteboardClientMessage, type WhiteboardPendingMessage } from '@repo/contracts/whiteboard-sync';
 import { apiWebSocketUrl, getStoredSessionToken } from './api-client';
 import { createWhiteboardOutbox, type WhiteboardDurableOutbox } from './whiteboard-outbox';
 import type {WhiteboardReceiptObserver} from './whiteboard-provider-observer';
@@ -306,6 +306,11 @@ export class WhiteboardProvider {
       }, delay);
       return;
     }
+    // A viewport or pointer outside the presence contract must not terminate document sync.
+    if (!WhiteboardClientMessage.safeParse(this.latestPresence).success) {
+      this.latestPresence = null;
+      return;
+    }
     if (this.send(this.latestPresence)) {
       this.latestPresence = null;
       this.nextPresenceAt = performance.now() + WHITEBOARD_COLLABORATION_LIMITS.presenceMinimumIntervalMs;
@@ -459,7 +464,7 @@ export class WhiteboardProvider {
   }
   awareness(cursor: { x: number; y: number } | null, selected: string[], editingObjectId: string | null = null, collaboration?: {viewport:{centerX:number;centerY:number;zoom:number;revision:number};presenting:boolean;followingActorId:string|null}, pointer: Extract<WhiteboardClientMessage,{type:"awareness"}>["pointer"]=null) {
     if (!this.ready || this.stopped || (cursor && (!Number.isFinite(cursor.x) || !Number.isFinite(cursor.y)))) return;
-    this.latestPresence = { type: 'awareness', pointer, cursor, selected: selected.slice(0,200), editingObjectId,viewport:collaboration?.viewport??null,presenting:collaboration?.presenting??false,followingActorId:collaboration?.followingActorId??null };
+    this.latestPresence = { type: 'awareness', pointer, cursor, selected: selected.slice(0,WHITEBOARD_COLLABORATION_LIMITS.selectionIds), editingObjectId,viewport:collaboration?.viewport??null,presenting:collaboration?.presenting??false,followingActorId:collaboration?.followingActorId??null };
     this.schedulePresence();
   }
   retryNow() { if (this.stopped || this.state.phase === 'blocked') return; if (this.timer) clearTimeout(this.timer); this.retry = 0; this.ready=false;this.socket?.close();if(this.outbox)void this.queuePersistence(async()=>{await this.reconcileOutbox();this.connect('MANUAL_RETRY');}).catch(()=>this.block('OUTBOX_CORRUPT',false));else this.connect('MANUAL_RETRY'); }
