@@ -41,6 +41,8 @@ for (const source of ["粘贴原文", "上传文档"] as const) test(`an intervi
   await expect(input).toBeVisible();
   await expect(panel).toHaveCount(0);
   await sendGuideMessage(page, questions);
+  await expect(page.getByLabel("访谈提示")).toBeVisible();
+  await expect(page.getByTestId("copilotkit-v2-thread-topbar")).toHaveCount(0);
   await expect(guide.getByRole("region", { name: "核对访谈提纲" })).toContainText("图书馆哪些书更多人借");
   expect(readAidtInterviews((await read()).content.draft.fields)[0]).toMatchObject({ goal, guideConfirmed: false });
   const grouped = await sendGuideMessage(page, "主要问题和扩展问题各三题");
@@ -48,6 +50,7 @@ for (const source of ["粘贴原文", "上传文档"] as const) test(`an intervi
   expect(adopted).toContain("扩展问题");
   await enter("确认提纲");
   await expect(guide.getByLabel("访谈材料对话")).toBeVisible();
+  await expect(guide.getByRole("button", { name: "开始访谈录音" })).toBeVisible();
   expect(readAidtInterviews((await read()).content.draft.fields)[0]).toMatchObject({ goal, adopted, guideConfirmed: true });
   await expect(panel).toContainText("访谈提纲");
   await enter("放大访谈提纲");
@@ -55,7 +58,7 @@ for (const source of ["粘贴原文", "上传文档"] as const) test(`an intervi
   await expect(dialog).toContainText("访谈提纲");
   await dialog.getByTestId("dialog-close").click();
   await enter("已获授权：共享文字记录");
-  await expect(guide).toContainText("请附上访谈原件");
+  await expect(guide).toContainText("点对话框的回形针上传录音");
   const excerpt = "午间下课后通常有好几个人一起进来借书。";
   const note = "访谈验收练习记录\n管理员：" + excerpt;
   if (source === "粘贴原文") await enter("原文：" + note);

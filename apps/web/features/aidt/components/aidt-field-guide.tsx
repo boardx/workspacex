@@ -135,7 +135,13 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
       if (!interviewMaterials || readOnly || !entityId) throw new Error("当前无法更新访谈授权，请核对卡片。");
       if (!attachmentMimes.length && await directCommand.current?.(text)) return "handled";
       if (isAidtProtectiveMaterialCommand(text) && !await materialAction.current(text)) throw new Error("当前材料操作尚未完成。");
-      const { stage } = await readAidtStage(projectId, 2, sessionToken);
+      let { stage } = await readAidtStage(projectId, 2, sessionToken);
+      const interview = stage && interviewMaterialState(stage.content.draft, entityId, projectId)?.interview;
+      if (interview?.guideConfirmed && interview.kind !== "observation" && !parseMaterialConsent(text) && attachmentMimes.some(mime => mime.startsWith("audio/")) &&
+          !(interview.consent?.audio && interview.consent.asr && interview.consent.notes)) {
+        await materialAction.current("上传访谈录音");
+        ({ stage } = await readAidtStage(projectId, 2, sessionToken));
+      }
       const material = stage && interviewMaterialState(stage.content.draft, entityId, projectId);
       const edit = parseMaterialConsent(text);
       if (!stage || !material || (edit && updateMaterialConsent(material.interview.consent, edit) !== material.interview.consent)) {
@@ -322,18 +328,18 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
   const materialPrompt = conversationOnly && !!state?.confirmed.interviewQuestions && !!materials.prompt;
   const outlineName = materials.observation ? "观察计划" : "访谈提纲";
   return <section data-testid="aidt-field-guide" aria-label="步骤进度" className="space-y-3 px-3 py-3 text-14">
-    <header>
+    {!conversationOnly && <header>
       <h2 className="text-16 font-semibold">{entityTitle || step?.title || "总结归档"}</h2>
       <p>{step?.summary ?? "回顾前六步确认的成果，整理团队分工、实施进展和研究证据。"}</p>
       <p className="text-muted-foreground">{artifactConfirmed ? "已生成" + output : "本步产物：" + output}</p>
-    </header>
+    </header>}
     {state && <>
       {!!state.exchanges?.length && !reading && <GuideArchive exchanges={state.exchanges} />}
       {discoveryPrompt && !outlinePending && !artifactConfirmed && <p role="status">{discoveryPrompt}</p>}
       {stageId === 2 && state.proposal && state.proposal.fieldId !== "interviewQuestions" && <p>
         待核对的{label(state.proposal.fieldId)}：{state.proposal.value}。回复「确认」采用，也可以直接说明修改。
       </p>}
-      {outlinePending && <section aria-label={"核对" + outlineName} className="space-y-2">
+      {outlinePending && (!conversationOnly || !!state.proposal || !!round || materials.observation) && <section aria-label={"核对" + outlineName} className="space-y-2">
         <h3 className="font-medium">{state.proposal ? "核对" + outlineName : materials.observation ? "准备观察计划" : "你们最想问受访者什么？"}</h3>
         {state.proposal?.fieldId === "interviewQuestions" && <AidtInterviewQuestionList adopted={state.proposal.value} observation={materials.observation} />}
         <p>{round ? "回复「继续补充」返回提纲。" : state.proposal ? "可以说想改哪一题，或回复「确认」采用。" : "写下你们想问的问题，也可以说「帮我拟几个」。"}</p>

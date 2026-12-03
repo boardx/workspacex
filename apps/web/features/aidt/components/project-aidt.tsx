@@ -738,7 +738,7 @@ export function ProjectAidt({ projectId, sub, canWrite, activePrototypeId, activ
                 {workspaceTools}
               </div>}
               <div className={leftToolActive ? "hidden" : "flex min-h-0 flex-1 flex-col"}>
-              {interviewCard && activeEntityId ? canWrite ? <Chat guidedInterview guide={guide} projectId={projectId} step={step} thread={thread} entityId={activeEntityId}
+              {interviewCard && activeEntityId ? canWrite ? <Chat guidedInterview threadShareTarget={threadShareTarget} guide={guide} projectId={projectId} step={step} thread={thread} entityId={activeEntityId}
                 sourceEntityId={sourceProblem?.id} sourceRevision={sourceProblem?.revision} entityRevision={currentStage?.revision}
                 taskHref={href("chat")} sharedContextReady={shared.read?.phase === "ready"} onResolvedThread={onResolvedThread} /> : guide
             : canWrite ? <div className="min-h-0 flex-1" data-testid="aidt-native-chat">

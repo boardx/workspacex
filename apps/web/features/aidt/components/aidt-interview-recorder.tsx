@@ -240,7 +240,7 @@ export function AidtInterviewRecorder({ projectId, participantCode, sessionToken
       {!preview && <Button type="button" size="sm"
         disabled={disabled && phase === "idle"}
         aria-disabled={phase === "starting" || phase === "stopping"}
-        onClick={() => { if (phase === "recording") void stop(); else if (phase === "idle") void start(actionsRef ? false : asrSelected); }}>
+        onClick={() => { if (phase === "recording") void stop(); else if (phase === "idle") void start(actionsRef ? asrAllowed : asrSelected); }}>
         {phase === "recording" || phase === "stopping" ? "停止录音" : "开始录音"}
       </Button>}
       {preview && <Button type="button" size="sm" disabled={disabled || phase !== "idle"} onClick={() => void save()}>{preview.receipt ? "重试录音回读" : "保存本次录音原件"}</Button>}

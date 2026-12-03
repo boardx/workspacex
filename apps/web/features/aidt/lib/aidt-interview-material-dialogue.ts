@@ -87,11 +87,11 @@ export function updateMaterialConsent(consent: AidtInterview["consent"], edit: C
     capture: !!consent?.capture, asr: !!consent?.asr };
   if (edit.exclusive) for (const scope of scopes) flags[scope] = false;
   for (const scope of edit.changed) flags[scope] = edit.enabled;
-  if (edit.enabled && ((!flags.audio && flags.capture) || (!flags.capture && flags.asr))) {
-    throw new Error("在此录音需要先获准共享原始录音，在线转写还需获准在此录音。请只记录实际获得的各项授权。");
+  if (edit.enabled && ((!flags.audio && flags.capture) || (!flags.audio && flags.asr))) {
+    throw new Error("在此录音需要先获准共享原始录音，在线转写需要先获准共享原始录音。请只记录实际获得的各项授权。");
   }
   flags.capture &&= flags.audio;
-  flags.asr &&= flags.capture;
+  flags.asr &&= flags.audio;
   if (scopes.every(scope => flags[scope] === !!consent?.[scope])) return consent;
   if (!flags.notes && !flags.photos && !flags.audio) return null;
   return { ...flags, observedAt: new Date().toISOString() };
@@ -119,6 +119,7 @@ export const materialConsentHelp = (observation: boolean) => (observation ? "请
 export function nextMaterialPrompt(state: NonNullable<ReturnType<typeof interviewMaterialState>>) {
   if (!state.interview.guideConfirmed) return null;
   const observation = state.interview.kind === "observation";
+  if (!observation && !state.transcript) return "用提纲开展访谈。已有录音时，点对话框的回形针上传录音并发送；现在访谈可点「开始录音」。录音将转为访谈文字，也可以粘贴「原文：」和访谈记录。";
   if (!state.interview.consent?.notes) return materialConsentHelp(observation);
   if (!state.transcript) return observation
     ? "请附上现场观察笔记，或发送「原文：」并粘贴观察记录，包括时间、场景和实际看到的行为。"
