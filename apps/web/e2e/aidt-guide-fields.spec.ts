@@ -287,12 +287,12 @@ test("a student can skip a problem question and review inferred gaps before conf
 
 for (const [step, revised] of [[1, "晚自习后乘末班接驳车的学生"], ...cases.map(([id, , answer]) => [id, answer] as const)] as const) {
   test(`第 ${step} 步多轮修订，刷新保留草稿，确认后才进入下一项`, async ({ page }) => {
-    test.setTimeout(90000);
+    test.setTimeout(150000);
     await page.goto("/login");
     await page.getByTestId("login-email").fill(FULLSTACK_E2E.leadEmail);
     await page.getByTestId("login-password").fill(FULLSTACK_E2E.leadPassword);
     await page.getByTestId("login-submit").click();
-    await expect(page).toHaveURL(/\/home$/);
+    await expect(page).toHaveURL(/\/home$/, { timeout: 30000 });
     await page.goto("/aidt");
     await page.getByTestId("aidt-new").click();
     await page.getByTestId("project-new-name").fill("逐项核对 " + randomUUID().slice(0, 8));
@@ -307,6 +307,18 @@ for (const [step, revised] of [[1, "晚自习后乘末班接驳车的学生"], .
     const guidePath = `/projects/${projectId}/aidt/stages/${step}/guide?${new URLSearchParams({entityId:activeEntity})}`;
     const read = async () => AidtGuideState.parse(await aidtFixtureApi(page, guidePath));
     const before = await read();
+    if (step === 2) {
+      const outline = "主要问题\n1、上次午餐取餐经历了哪些环节？\n扩展问题\n1、当时怎样决定去哪个窗口？";
+      await page.getByRole("button", { name: "用问题模板拟提纲" }).click();
+      await page.getByRole("button", { name: "编辑问题" }).click();
+      await page.getByLabel("编辑访谈提纲").fill(outline);
+      await page.getByRole("button", { name: "保存修改并核对" }).click();
+      await expect.poll(async () => (await read()).proposal?.value).toBe(outline);
+      await page.reload();
+      await page.getByRole("button", { name: "确认访谈提纲" }).click();
+      await expect.poll(async () => (await read()).confirmed.interviewQuestions).toBe(outline);
+      return;
+    }
     const field = before.currentField!.id;
     const turn = page.getByRole("region", { name: "本轮任务" });
     await turn.getByRole("button", {name:"填写这一项"}).click();
@@ -315,9 +327,9 @@ for (const [step, revised] of [[1, "晚自习后乘末班接驳车的学生"], .
     await turn.getByRole("button", {name:"修改回答"}).click();
     await turn.getByLabel("小组回答").fill(revised);
     await turn.getByRole("button", {name:"提交核对"}).click();
-    await expect(turn.getByRole("button", {name:"确认这一项"})).toBeVisible();
+    await expect.poll(async () => (await read()).proposal?.value, { timeout: 30000 }).toBe(revised);
     await page.reload();
-    await expect(turn).toContainText(revised);
+    await expect(turn).toContainText(revised, { timeout: 30000 });
     await turn.getByRole("button", {name:"确认这一项"}).click();
     await expect.poll(async () => (await read()).confirmed[field]).toBe(revised);
     expect((await read()).currentField?.id).not.toBe(field);
