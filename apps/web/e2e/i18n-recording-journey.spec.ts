@@ -107,7 +107,7 @@ test("recording locale preserves real capture, final persistence, edits and hist
   const read = async () => { const response = await page.request.get(`/__fullstack_api/recording/realtime-asr/sessions/${sessionId}`, { headers }); expect(response.ok()).toBe(true); return response.json(); };
   const persisted = await read(); expect(persisted.content).toBe(recorded); expect(persisted.status).toBe("idle"); expect(persisted.durationMs).toBeGreaterThan(0);
   await capture("stopped-en");
-  await page.reload(); await page.getByTestId(`rec-history-open-${sessionId}`).click(); await expect(transcript).toHaveText(recorded);
+  await page.reload(); await expect(transcript).toHaveText(recorded);
   await page.getByTestId("rec-live-title").dblclick();
   const renamed = name + " 用户改名"; await page.getByRole("textbox", { name: "Recording name", exact: true }).fill(renamed);
   await language("zh-CN"); await expect(page.getByRole("textbox", { name: "录音名称", exact: true })).toHaveValue(renamed); await language("en");
@@ -122,7 +122,7 @@ test("recording locale preserves real capture, final persistence, edits and hist
   const saved = await read(); expect(saved.content).toBe(edited); expect(saved.name).toBe(renamed); expect(saved.tags).toEqual([rawTag]);
   const hash = digest(saved.content);
   await language("zh-CN"); await language("en"); expect(digest((await read()).content)).toBe(hash); expect(sockets).toBe(1);
-  await page.reload(); await page.getByTestId(`rec-history-open-${sessionId}`).click(); await expect(transcript).toHaveText(edited); await expect(page.getByTestId("rec-live-title")).toHaveText(renamed);
+  await page.reload(); await expect(transcript).toHaveText(edited); await expect(page.getByTestId("rec-live-title")).toHaveText(renamed);
   await capture("reloaded-en");
   await page.getByTestId("rec-live-back").click(); await expect(page.getByTestId(`rec-history-card-${sessionId}`)).toContainText(renamed);
   await page.getByTestId(`rec-history-more-${sessionId}`).click(); await page.getByTestId(`rec-history-edit-${sessionId}`).click(); await capture("metadata-en"); await page.keyboard.press("Escape");
