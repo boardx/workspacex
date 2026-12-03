@@ -13,8 +13,9 @@ import type { TagInputLimits } from "@repo/contracts";
 
 export type HistoryMetadata = { name: string; tags: readonly string[] };
 
-export function StudioMetadataDialog({ business, prefix, open, initialName, initialTags, knownTags, tagLimits, onOpenChange, onSave }: {
+export function StudioMetadataDialog({ business, prefix, open, initialName, initialTags, knownTags, tagLimits, onOpenChange, onSave, onCloseAutoFocus }: {
   business: string; prefix: string; open: boolean; initialName: string; initialTags: readonly string[]; knownTags?: ReadonlyMap<string, number>; tagLimits: TagInputLimits;
+  onCloseAutoFocus?: (event: Event) => void;
   onOpenChange: (open: boolean) => void; onSave: (draft: HistoryMetadata) => void | Promise<void>;
 }) {
   const { t } = useI18n();
@@ -35,7 +36,7 @@ export function StudioMetadataDialog({ business, prefix, open, initialName, init
     catch { setFailed(true); }
     finally { busy.current = false; setSaving(false); }
   }
-  return <Dialog open={open} onOpenChange={value => { if (!busy.current) onOpenChange(value); }}><DialogContent data-testid={`${prefix}-edit-dialog`} className="w-[calc(100%-2rem)] max-w-md overflow-y-auto p-6">
+  return <Dialog open={open} onOpenChange={value => { if (!busy.current) onOpenChange(value); }}><DialogContent onCloseAutoFocus={onCloseAutoFocus} data-testid={`${prefix}-edit-dialog`} className="w-[calc(100%-2rem)] max-w-md overflow-y-auto p-6">
     <DialogTitle>{t("studio.editTitle", { business })}</DialogTitle><DialogDescription>{t("studio.editDescription")}</DialogDescription>
     <form onSubmit={save} className="mt-4 space-y-5">
       <div className="space-y-2"><Label htmlFor={`${prefix}-edit-name`}>{t("studio.name", { business })}</Label><Input autoFocus id={`${prefix}-edit-name`} data-testid={`${prefix}-edit-name`} maxLength={100} disabled={saving} value={name} onChange={event => setName(event.target.value)} /></div>
@@ -46,8 +47,9 @@ export function StudioMetadataDialog({ business, prefix, open, initialName, init
   </DialogContent></Dialog>;
 }
 
-export function StudioDeleteDialog({ business, prefix, name, description, open, onOpenChange, onConfirm }: {
+export function StudioDeleteDialog({ business, prefix, name, description, open, onOpenChange, onConfirm, onCloseAutoFocus }: {
   business: string; prefix: string; name: string; description: string; open: boolean;
+  onCloseAutoFocus?: (event: Event) => void;
   onOpenChange: (open: boolean) => void; onConfirm: () => void | Promise<void>;
 }) {
   const { t } = useI18n();
@@ -61,7 +63,7 @@ export function StudioDeleteDialog({ business, prefix, name, description, open, 
     try { await onConfirm(); onOpenChange(false); } catch { setFailed(true); }
     finally { busy.current = false; setDeleting(false); }
   }
-  return <Dialog open={open} onOpenChange={value => { if (!busy.current) onOpenChange(value); }}><DialogContent data-testid={`${prefix}-delete-dialog`} className="w-[calc(100%-2rem)] max-w-md overflow-y-auto p-6">
+  return <Dialog open={open} onOpenChange={value => { if (!busy.current) onOpenChange(value); }}><DialogContent onCloseAutoFocus={onCloseAutoFocus} data-testid={`${prefix}-delete-dialog`} className="w-[calc(100%-2rem)] max-w-md overflow-y-auto p-6">
     <DialogTitle>{t("studio.deleteTitle", { business })}</DialogTitle><DialogDescription className="break-words">“{name}”{description}</DialogDescription>
     {failed && <p role="alert" data-testid={`${prefix}-delete-error`} className="text-12 text-destructive">{t("studio.deleteFailed")}</p>}
     <div className="mt-4 flex justify-end gap-3"><Button variant="outline" disabled={deleting} onClick={() => onOpenChange(false)}>{t("common.cancel")}</Button><Button variant="destructive" disabled={deleting} data-testid={`${prefix}-delete-confirm`} onClick={() => void remove()}>{t(deleting ? "studio.deleting" : "studio.confirmDelete")}</Button></div>
