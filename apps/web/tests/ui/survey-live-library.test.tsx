@@ -61,8 +61,7 @@ describe("LiveSurveyLibrary", () => {
       {id:"r3",quality:"normal",analysis:"excluded"},
     ]})]);
     render(<LiveSurveyLibrary />);
-    // 统计并入标准卡片的副标题：「N 个题目 · M 份答卷（有效 K）」，有效数口径不变
-    expect(await screen.findByTestId("survey-card-survey-1")).toHaveTextContent("有效 2");
+    expect(await screen.findByTestId("survey-card-survey-1")).toHaveTextContent("纳入分析 2");
   });
   it("keeps report navigation outside the resource collection", async () => {
     request.mockResolvedValueOnce([survey()]);
