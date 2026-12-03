@@ -3,6 +3,7 @@ import { useI18n } from "@/lib/i18n/provider";
 
 import * as React from "react";
 import Link from "next/link";
+import { ApiError } from "@/lib/api-client";
 import { loadDigitalExperts, type DigitalExpertCatalogRow } from "@/lib/interview-api";
 import { ArrowLeft, MessageSquare } from "lucide-react";
 import { findMockDigitalExpert } from "@/lib/mock/digital-expert-personas";
@@ -11,22 +12,26 @@ import { ExpertAvatarEditor } from "./expert-avatar";
 export function DigitalExpertDetail({ expertId }: { expertId: string }) {
  const { t } = useI18n();
   const mock = findMockDigitalExpert(expertId);
-  const [published, setPublished] = React.useState<{ id: string; expert: DigitalExpertCatalogRow | null } | null>(null);
+  const [attempt, setAttempt] = React.useState(0);
+  const [published, setPublished] = React.useState<{ id: string; expert: DigitalExpertCatalogRow | null; failed?: boolean } | null>(null);
   React.useEffect(() => {
     if (mock) return;
     let active = true;
     void loadDigitalExperts().then(
       ({ items }) => { if (active) setPublished({ id: expertId, expert: items.find((item) => item.expertId === expertId) ?? null }); },
-      () => { if (active) setPublished({ id: expertId, expert: null }); },
+      (cause: unknown) => { if (active) setPublished({ id: expertId, expert: null, failed: !(cause instanceof ApiError && [401, 403, 404].includes(cause.status)) }); },
     );
     return () => { active = false; };
-  }, [expertId, mock]);
+  }, [expertId, mock, attempt]);
   const expert = mock ?? (published?.id === expertId ? published.expert : null);
 
   if (!expert) {
+    const failed = published?.id === expertId && published.failed;
     return (
       <main className="min-w-0 flex-1 bg-background text-sm text-muted-foreground">
-        <div className="mx-auto w-full max-w-5xl px-6 py-8 lg:px-10 lg:py-10"><Link href="/itv?tab=experts" className="inline-flex items-center gap-2"><ArrowLeft className="size-4" aria-hidden />{t("itv.experts.back")}</Link><p className="mt-6">{published?.id === expertId ? t("itv.experts.unavailable") : t("itv.experts.loading")}</p></div>
+        <div className="mx-auto w-full max-w-5xl px-6 py-8 lg:px-10 lg:py-10"><Link href="/itv?tab=experts" className="inline-flex items-center gap-2"><ArrowLeft className="size-4" aria-hidden />{t("itv.experts.back")}</Link><p className="mt-6" role={failed ? "alert" : "status"}>{failed ? t("itv.experts.error") : published?.id === expertId ? t("itv.experts.unavailable") : t("itv.experts.loading")}</p>
+          {failed && <button type="button" className="mt-3 rounded-control border px-4 py-2" onClick={() => { setPublished(null); setAttempt(value => value + 1); }}>{t("itv.retry")}</button>}
+        </div>
       </main>
     );
   }
