@@ -185,6 +185,7 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
     }
     if (!state.transcript || !state.source) return false;
     if (!text) return false;
+    if (state.recognized && !/^(?:定位|摘录)[：:]/u.test(text)) return false;
     const explanation = materialClarification(text, state.transcript);
     if (explanation) { setFeedback(explanation); return true; }
     const updated = transcriptReply(text, state.transcript);

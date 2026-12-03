@@ -4,7 +4,7 @@ import { aidtContextCanonicalJson } from "@repo/contracts/aidt-run-context";
 import { AIDT_TEST_GROUP_ROUND_PREFIX } from "@repo/contracts/aidt-return-reflection";
 import { aidtGuideScopeKey } from "@repo/contracts/aidt-workshop/guide";
 import { researchMaterialKey } from "@repo/contracts/aidt-workshop/aidt-research-material-reference";
-import { aidtSituationDiagramKey, readAidtInterviewPhoto, readAidtInterviews, readAidtInterviewTranscript, readAidtInterviewMaterials, isAidtInterviewArchived } from "@repo/contracts/aidt-workshop/aidt-interviews";
+import { interviewAudioText, aidtSituationDiagramKey, readAidtInterviewPhoto, readAidtInterviews, readAidtInterviewTranscript, readAidtInterviewMaterials, isAidtInterviewArchived } from "@repo/contracts/aidt-workshop/aidt-interviews";
 import { aidtTestGuideBasis, readAidtTestGroups } from "@repo/contracts/aidt-workshop/aidt-test-groups";
 import { checkedInterviewExcerpt } from "./interview-skill-draft";
 import type { StageTransaction } from "./ports";
@@ -97,7 +97,7 @@ export async function discloseGuideStage(tx: StageTransaction, row: SharedStageV
       if (!fields[key]) continue;
       const sameNotes = !!active?.consent?.notes && active.consent.observedAt === interview.consent?.observedAt
         && !isAidtInterviewArchived(latestFields, id) && latestFields[key] === fields[key];
-      const bound = readAidtInterviewTranscript(fields, id)?.checked;
+      const bound = readAidtInterviewTranscript(fields, id)?.checked || interviewAudioText(fields, id, row.projectId);
       const live = bound && sameNotes ? await liveGuideEvidence(tx, latest, id) : null;
       const prior = row.content.guideEvidence?.[scope];
       if (!sameNotes || (bound && (!live || (prior && live !== prior) || (row.revision !== latest?.revision && await liveGuideEvidence(tx, row, id) !== live)))) {
@@ -116,7 +116,7 @@ export async function discloseGuideStage(tx: StageTransaction, row: SharedStageV
     const hasSavedText = sensitive.some(field => saved[field]);
     const card = row.stageId === 2 && cards?.find(c => c.id === id);
     const historicalNative = row.stageId === 2
-      ? !!readAidtInterviewTranscript(fields,id)?.checked || !!(card && (card.context || card.quote))
+      ? !!readAidtInterviewTranscript(fields,id)?.checked || !!interviewAudioText(fields, id, row.projectId) || !!(card && (card.context || card.quote))
       : readAidtTestGroups(fields).some(g => g.id === id && aidtTestGuideBasis(g) === "field" && (g.said || g.did || g.interpretation));
     if (!pinned && !hasSavedText && !historicalNative) continue;
     const live = await liveGuideEvidence(tx, latest, id);

@@ -14,7 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select } from "@/components/ui/select";
 import type { AidtUiStageDraft, AidtDiscoveryCardDraft } from "../lib/aidt-ui-drafts";
 import {
-  aidtInterviewFindingMissing, aidtInterviewMaterialKey, confirmAidtInterviewFinding,
+  aidtInterviewFindingDiagram, aidtInterviewFindingMissing, aidtInterviewMaterialKey, confirmAidtInterviewFinding,
   getAidtInterviewFinding, isAidtInterviewArchived, isAidtInterviewConfirmed, isAidtObservation,
   readAidtInterviewMaterials, readAidtInterviewPhoto, readAidtInterviews,
   setAidtInterviewPhoto, writeAidtInterview, writeAidtInterviewFinding,
@@ -72,8 +72,13 @@ export function AidtInterviewFindingEditor({ projectId, interview, draft, readOn
       {photo ? <AidtResearchMaterialPreview projectId={projectId} reference={photo.reference} alt={`${code} 的授权${observation ? "观察现场" : "访谈"}照片`} compact />
         : <div className="flex min-h-24 items-center gap-3 rounded-lg bg-muted/40 p-4" data-testid="empty">
           <ImagePlus aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
-          <div><p className="text-13">添加现场照片或绘制情境示意图</p></div>
+          <div><p className="text-13">先填写一句发现和具体情况，再选择现场照片或生成情境示意图。</p></div>
         </div>}
+      {editable && !diagram && !observation && finding.context.trim() && finding.quote.trim() && <Button type="button" size="sm" variant="outline"
+        onClick={() => update(old => {
+          const current = getAidtInterviewFinding(old, interview);
+          return setAidtSituationDiagram(old, id, aidtInterviewFindingDiagram(current.context, current.quote));
+        })}>根据发现生成情境示意图</Button>}
       {editable && <AidtSituationDiagramEditor key={id + diagram} value={diagram} onChange={text => update(old => setAidtSituationDiagram(old, id, text))} />}
       <Checkbox checked={!!interview.consent?.photos} disabled={readOnly} label={observation ? "已获相应授权共享现场照片" : "已获受访者授权共享照片"} onChange={event => {
           const photos = event.currentTarget.checked;

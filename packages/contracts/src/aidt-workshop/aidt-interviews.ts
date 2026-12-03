@@ -108,6 +108,18 @@ export function readAidtInterviewTranscript(fields: Readonly<Record<string, stri
   return parse(Transcript, fields[transcriptKey(id)]);
 }
 
+/** A complete machine transcript can support a finding without claiming human review. */
+export function interviewAudioText(fields: Readonly<Record<string, string>>, id: string, projectId: string) {
+  const interview = parse(Interview, fields[recordKey(id)]);
+  if (!interview?.consent?.notes || !interview.consent.audio || !interview.consent.asr || isAidtInterviewArchived(fields, id)) return;
+  const transcript = readAidtInterviewTranscript(fields, id);
+  if (!transcript?.text.trim()) return;
+  const material = readAidtInterviewMaterials(fields, id, projectId).find(item => item.key === transcript.sourceKey);
+  const audio = readAidtInterviewAudio(fields, transcript.sourceKey);
+  if (!material?.reference.mime.startsWith("audio/") || audio?.transcriptionStatus !== "complete" || audio.draftTranscript !== transcript.text) return;
+  return { text: transcript.text, locator: transcript.locator || "录音自动转写", name: material.reference.name };
+}
+
 export function writeAidtInterviewTranscript(draft: AidtUiStageDraft, id: string, transcript: AidtInterviewTranscript, projectId?: string) {
   const interview = parse(Interview, draft.fields[recordKey(id)]);
   const material = transcript.checked && projectId && readAidtInterviewMaterials(draft.fields, id, projectId).find(item => item.key === transcript.sourceKey);
@@ -234,7 +246,7 @@ export function aidtInterviewFindingMissing(draft: AidtUiStageDraft, interview: 
     !interview.consent?.notes && "在输入框说明是否已获准共享文字记录。",
     !finding.headline.trim() && "填写「一句发现」。",
     !finding.context.trim() && "填写「具体情况」。",
-    (!source || !transcript?.checked || !transcript.locator.trim() || !transcript.text.trim()) &&
+    (!source || !transcript?.checked || !transcript.locator.trim() || !transcript.text.trim()) && !(projectId && interviewAudioText(draft.fields, interview.id, projectId)) &&
       (observation ? "在对话中附上观察笔记，给出定位和摘录，核对后回复「已对照原件校对」。" :
         "在对话中附上或选择原件、填写定位和摘录，核对后回复「已对照原件校对」。"),
     source?.reference.mime.startsWith("audio/") && !interview.consent?.audio &&
@@ -256,7 +268,7 @@ export function confirmAidtInterviewFinding(draft: AidtUiStageDraft, id: string,
   const transcript = readAidtInterviewTranscript(draft.fields, id)!;
   const source = readAidtInterviewMaterials(draft.fields, id, projectId).find(item => item.key === transcript.sourceKey)!;
   const linked = writeAidtInterviewFinding(draft, interview, {
-    sourceRef: `${source.reference.name} · ${transcript.locator}`,
+    sourceRef: `${source.reference.name} · ${transcript.locator || interviewAudioText(draft.fields, id, projectId)?.locator}`,
   });
   return { ...linked, fields: {
     ...linked.fields,

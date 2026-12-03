@@ -143,6 +143,8 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
         if ((isAidtRawMaterialCommand(text) && !material.interview.consent?.notes)
           || attachmentMimes.some(mime => !consentForMime(material.interview.consent, mime)))
           throw new Error("请先核对这类研究材料的共享授权。");
+        if (attachmentMimes.some(mime => mime.startsWith("audio/")) && (!material.interview.consent?.asr || !material.interview.consent.notes))
+          throw new Error("上传录音会自动转为文字，请先记录共享文字记录和在线转写授权。");
         if (/^(?:摘录|定位)[：:]/u.test(text) && !material.source) throw new Error("请先关联可访问的研究原件。");
       }
       return stage.revision;

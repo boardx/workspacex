@@ -1,6 +1,6 @@
 import { hasAidtInterviewSyntheticAsr } from "@repo/contracts/aidt-test-research";
 import {
-  isAidtInterviewArchived, readAidtInterviewMaterials, readAidtInterviews, readAidtInterviewTranscript,
+  interviewAudioText, isAidtInterviewArchived, readAidtInterviewMaterials, readAidtInterviews, readAidtInterviewTranscript,
   type AidtInterview, type AidtInterviewTranscript,
 } from "./aidt-interviews";
 import type { AidtUiStageDraft } from "./aidt-ui-drafts";
@@ -85,7 +85,7 @@ export function interviewMaterialState(draft: AidtUiStageDraft, id: string, proj
   const saved = interview.consent?.notes ? readAidtInterviewTranscript(draft.fields, id) : null;
   const source = materials.find(item => item.key === saved?.sourceKey && !item.reference.mime.startsWith("image/"));
   const transcript = source ? saved : null;
-  return { interview, materials, source, transcript };
+  return { interview, materials, source, transcript, recognized: interviewAudioText(draft.fields, id, projectId) };
 }
 
 export const materialConsentHelp = (observation: boolean) => (observation ? "请核对现场材料的共享授权后回复，" : "请根据受访者的实际授权回复，") + "例如「已获授权：共享文字记录」。可选范围为共享文字记录、共享照片、共享原始录音、在此录音、在线转写。共享的原件会保存到项目，组织内有相应权限的成员可读取。可回复「撤回授权：共享文字记录」或「撤回授权：全部」。";
@@ -97,6 +97,7 @@ export function nextMaterialPrompt(state: NonNullable<ReturnType<typeof intervie
   if (!state.transcript) return observation
     ? "请附上现场观察笔记，或发送「原文：」并粘贴观察记录，包括时间、场景和实际看到的行为。"
     : "请附上访谈原件，或发送「原文：」并粘贴真实访谈记录。";
+  if (state.recognized) return "录音已转为文字。请根据识别内容整理一句发现和当时的具体情况。";
   if (!state.transcript.locator) return "这段摘录在原件的什么位置？请回复时间点、页码或段落。";
   if (!state.transcript.text) return "请按原件输入这个位置的摘录。";
   if (!state.transcript.checked) return "请对照原件核对上面的定位和摘录。无误请回复「已对照原件校对」，也可用「定位：」或「摘录：」更正。";
