@@ -84,7 +84,7 @@ export function DigitalInterviewCreateModal({ open, onOpenChange, projectId = nu
   }
 
   return (
-    <Dialog.Root open={open} onOpenChange={(next) => next ? onOpenChange(true) : close()}>
+    <Dialog.Root open={open} onOpenChange={(next) => { if (!busy) { if (next) onOpenChange(true); else close(); } }}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-background-foreground/35 backdrop-blur-sm animate-in fade-in" />
         <Dialog.Content onOpenAutoFocus={event => { returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; event.preventDefault(); nameInput.current?.focus(); if (nameInput.current?.value === defaultName.current) nameInput.current.select(); }} onCloseAutoFocus={event => { if (returnFocus.current?.isConnected) { event.preventDefault(); returnFocus.current.focus(); } }} data-testid="itv-create-dialog" className="fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-card p-5 text-card-foreground shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -93,15 +93,16 @@ export function DigitalInterviewCreateModal({ open, onOpenChange, projectId = nu
               <Dialog.Title className="text-20 font-semibold tracking-tight">{t("itv.new")}</Dialog.Title>
               <Dialog.Description className="sr-only">{t("itv.create.description")}</Dialog.Description>
             </div>
-            <Dialog.Close asChild><Button type="button" variant="ghost" size="icon" aria-label={t("itv.create.close")}><X className="size-4" aria-hidden /></Button></Dialog.Close>
+            <Dialog.Close asChild><Button type="button" variant="ghost" size="icon" disabled={busy} aria-label={t("itv.create.close")}><X className="size-4" aria-hidden /></Button></Dialog.Close>
           </div>
           <form onSubmit={submit} className="mt-4 flex flex-col gap-3">
             <div className="flex flex-col gap-2">
               <div className="flex items-center justify-between gap-3"><Label htmlFor="itv-create-name" className="text-13">{t("itv.create.name")}</Label><span className="text-11 text-muted-foreground">{name.length}/100</span></div>
-              <Input id="itv-create-name" data-testid="itv-create-name" aria-describedby={!name.trim() ? "itv-create-name-hint" : undefined} maxLength={100} ref={nameInput} value={name} onChange={(event) => setName(event.target.value)} placeholder={t("itv.create.placeholder")} className="h-9" />
+              <Input id="itv-create-name" disabled={busy} data-testid="itv-create-name" aria-describedby={!name.trim() ? "itv-create-name-hint" : undefined} maxLength={100} ref={nameInput} value={name} onChange={(event) => setName(event.target.value)} placeholder={t("itv.create.placeholder")} className="h-9" />
               {!name.trim() && <p id="itv-create-name-hint" className="text-xs text-muted-foreground">{t("itv.create.nameRequired")}</p>}
             </div>
             <TagField
+              disabled={busy}
               value={tags}
               onChange={setTags}
               draft={tagDraft}
@@ -114,7 +115,7 @@ export function DigitalInterviewCreateModal({ open, onOpenChange, projectId = nu
             <div data-testid="itv-create-scope" className="text-xs leading-relaxed text-muted-foreground"><span className="font-medium text-background-foreground">{t("itv.create.scope")}</span>{projectId ? t("itv.create.project") : t("itv.create.independent")}</div>
             {error && <p ref={errorRef} tabIndex={-1} role="alert" className="rounded-md text-sm text-destructive focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">{t("itv.create.failure", { detail: t(error) })}</p>}
             <WorkflowActionBar placement="footer">
-              <WorkflowActionButton type="button" variant="outline" onClick={close}>{t("itv.cancel")}</WorkflowActionButton>
+              <WorkflowActionButton type="button" variant="outline" disabled={busy} onClick={close}>{t("itv.cancel")}</WorkflowActionButton>
               <WorkflowActionButton data-testid="itv-create-submit" type="submit" variant="primary" loading={busy} disabled={!name.trim() || busy}>{busy ? t("itv.create.pending") : t("itv.create.start")}</WorkflowActionButton>
             </WorkflowActionBar>
           </form>
