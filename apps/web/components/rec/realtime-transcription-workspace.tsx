@@ -127,7 +127,7 @@ export function RealtimeTranscriptionWorkspace({
   const [copyError, setCopyError] = React.useState<MessageKey | null>(null);
   const [copying, setCopying] = React.useState(false);
   const captureReturnBlocked = streamState === "recording" || streamState === "stopping";
-  const returnBlocked = captureReturnBlocked || editing;
+  const returnBlocked = captureReturnBlocked || editing || renaming;
   const returnHint = captureReturnBlocked ? t("rec.workspace.stopBeforeBack")
     : saving ? t("rec.workspace.savingBeforeBack") : t("rec.workspace.editBeforeBack");
   const [errorDialogDismissed, setErrorDialogDismissed] = React.useState(false);
@@ -196,9 +196,9 @@ export function RealtimeTranscriptionWorkspace({
                   {nameError && <p role="alert" className="text-12 text-destructive">{t(nameError)}</p>}
                 </div> : <h1 data-testid="rec-live-title" onDoubleClick={beginRename} className="min-w-0 truncate text-24 font-semibold tracking-tight md:text-30">
                   {onRename ? <button ref={titleButtonRef} type="button" aria-label={t("rec.workspace.rename")} disabled={recording || busy}
-                    title={recording || busy ? t("rec.workspace.stopBeforeRename") : t("rec.workspace.doubleRename")}
+                    title={recording || busy ? t("rec.workspace.stopBeforeRename") : t("rec.workspace.rename")}
                     className="max-w-full truncate rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); beginRename(); } }}>{session.name}</button> : session.name}
+                    onClick={beginRename}>{session.name}</button> : session.name}
                 </h1>}
               </div>
             </div>
