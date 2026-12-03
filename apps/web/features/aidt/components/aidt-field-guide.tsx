@@ -284,6 +284,9 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
     await act(round.phase === "review" ? "confirmRound" : "generate", true);
     return true;
   };
+  const outlinePending = stageId === 2 && !artifactConfirmed && !state?.confirmed.interviewQuestions &&
+    (state?.proposal?.fieldId === "interviewQuestions" || !!state?.confirmed.goal);
+  const outlineName = materials.observation ? "观察计划" : "访谈提纲";
   return <section data-testid="aidt-field-guide" aria-label="步骤进度" className="space-y-3 px-3 py-3 text-14">
     <header>
       <h2 className="text-16 font-semibold">{entityTitle || step?.title || "总结归档"}</h2>
@@ -292,15 +295,27 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
     </header>
     {state && <>
       {!!state.exchanges?.length && !reading && <GuideArchive exchanges={state.exchanges} />}
-      {discoveryPrompt && !artifactConfirmed && <p role="status">{discoveryPrompt}</p>}
+      {discoveryPrompt && !outlinePending && !artifactConfirmed && <p role="status">{discoveryPrompt}</p>}
       {stageId === 2 && state.proposal && state.proposal.fieldId !== "interviewQuestions" && <p>
         待核对的{label(state.proposal.fieldId)}：{state.proposal.value}。回复「确认」采用，也可以直接说明修改。
       </p>}
-      {!round && !artifactConfirmed && <p>{state.waitingFor || state.currentField?.prompt}</p>}
+      {outlinePending && <section aria-label={"核对" + outlineName} className="space-y-2">
+        <h3 className="font-medium">下一步：核对{outlineName}</h3>
+        {state.proposal?.fieldId === "interviewQuestions" && <AidtInterviewQuestionList adopted={state.proposal.value} observation={materials.observation} />}
+        {round ? <Button size="sm" disabled={disabled || readOnly} onClick={() => void act("resumeRound")}>返回{outlineName}</Button>
+          : <>
+            <p>可以直接在对话里修改问题。确认后即可添加访谈材料。</p>
+            <Button size="sm" disabled={disabled || readOnly || waitingForStepAgent || !host?.available || host.occupied}
+              onClick={() => { const message = state.proposal?.fieldId === "interviewQuestions" ? (materials.observation ? "确认观察计划" : "确认提纲") : "根据本次目标拟一份" + outlineName;
+                void host?.sendText(message).then(sent => { if (!sent) setError("消息尚未发送，请核对输入框后重试。"); }).catch(() => setError("暂时无法提交，请重新读取进度。"));
+              }}>{state.proposal?.fieldId === "interviewQuestions" ? "确认" : "拟定"}{outlineName}</Button>
+          </>}
+      </section>}
+      {!round && !artifactConfirmed && !state.proposal && <p>{state.waitingFor || state.currentField?.prompt}</p>}
       {state.confirmed.interviewQuestions && stageId === 2 && <details data-testid="aidt-approved-outline"><summary>已确认的{materials.observation ? "观察计划" : "访谈提纲"}</summary>
         <AidtInterviewQuestionList adopted={state.confirmed.interviewQuestions} observation={materials.observation} /></details>}
       {materials.transcript}{materials.composerTools}
-      {stageId === 2 && !readOnly && interviewMaterials && !artifactConfirmed && !canGenerate && !state.proposal &&
+      {stageId === 2 && !readOnly && interviewMaterials && !artifactConfirmed && !canGenerate && !!state.confirmed.interviewQuestions && !state.proposal &&
         <Button size="sm" disabled={disabled || waitingForStepAgent} onClick={() => {
           void directCommand.current?.("整理发现卡").catch(cause => setError(guideError(cause, "暂时无法整理发现卡。")));
         }}>{discoveryPrompt ? "整理下一项" : "用本次访谈整理发现卡"}</Button>}
@@ -308,7 +323,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
       {needsTestMaterials && !readOnly && <Button size="sm" disabled={disabled} onClick={() => void act("materials")}>确认测试材料</Button>}
       {needsVerification && !readOnly && <Button size="sm" disabled={disabled} onClick={() => void act("verification")}>确认验证问题</Button>}
       {verificationConfirmed && workshopHref && <Link className="text-primary underline" href={workshopHref}>继续制作原型</Link>}
-      {round?.phase === "choosing" && <p>要先让 AI 推理补充剩余信息，还是使用当前材料直接结束？</p>}
+      {!outlinePending && round?.phase === "choosing" && <p>要先让 AI 推理补充剩余信息，还是使用当前材料直接结束？</p>}
       {round && round.phase !== "choosing" && <section aria-label="本轮摘要" className="space-y-2">
         <h3 className="font-medium">{round.phase === "closed" ? "本轮已结束" : "核对本轮摘要"}</h3>
         <p className="text-muted-foreground">{round.mode === "infer" ? "已选择让 AI 推理补充。" : "已选择使用当前材料直接结束。"}</p>
@@ -317,7 +332,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
         {round.missing.length > 0 && <p>尚缺：{round.missing.map(label).join("、")}</p>}
         {round.blockers.map(value => <p key={value}>{value}</p>)}
       </section>}
-      {!readOnly && <div className="flex flex-wrap gap-2">
+      {!readOnly && !outlinePending && <div className="flex flex-wrap gap-2">
         {!round && <Button size="sm" disabled={disabled} onClick={() => void act("requestEnd")}>结束本轮</Button>}
         {round?.phase === "choosing" && waitingForStepAgent && (stepAgent && selection
           ? <Button size="sm" disabled={disabled} onClick={() => selection.setSelectedAgentId(stepAgent)}>切回本步骤 Agent 以推理补充</Button>
