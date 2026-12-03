@@ -17,6 +17,7 @@ vi.mock("@/components/session/session-provider", () => ({
 }));
 
 import { ProjectsScreen } from "@/components/projects/projects-screen";
+import * as identityApi from "@/lib/live-identity";
 
 const ORG = "org-e2e-demo";
 
@@ -54,6 +55,7 @@ describe("F353/F185 /projects：登录 → 真实扁平列表（无编造字段�
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it("按 provider 的 current-org 自动拉取真实列表，只渲染契约有的字段，没有分组标题", async () => {
@@ -70,6 +72,27 @@ describe("F353/F185 /projects：登录 → 真实扁平列表（无编造字段�
     // 「进入项目」链接必须带上 org id，overview 才查得到真实数据
     const enterLink = within(list).getByTestId("projects-card-p-real-1-enter");
     expect(enterLink).toHaveAttribute("href", `/projects/p-real-1?org=${ORG}`);
+  });
+
+  it("卡片显示成员图片与姓名缩写，图片失效时回退到缩写", async () => {
+    const avatarUrl = "blob:project-member";
+    vi.stubGlobal("URL", class extends URL { static createObjectURL = () => avatarUrl; static revokeObjectURL = vi.fn(); });
+    vi.spyOn(identityApi, "fetchAvatarObjectUrl").mockResolvedValue(avatarUrl);
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const path = new URL(input.toString()).pathname;
+      if (path === "/identity/me/avatar/avatar-1") return new Response(new Blob(["avatar"]));
+      return jsonResponse([{ id: "p", name: "研究", kind: "general", status: "active", readOnlyReason: null, tags: [],
+        members: [{ userId: "u1", displayName: "Ada Chen", avatarArtifactId: "avatar-1" },
+          { userId: "u2", displayName: "小谢", avatarArtifactId: null }] }]);
+    });
+    const view = render(<ProjectsScreen />);
+
+    const ada = await screen.findByRole("img", { name: "Ada Chen" });
+    await waitFor(() => expect(ada.querySelector("img")).toHaveAttribute("src", avatarUrl));
+    expect(screen.getByRole("img", { name: "小谢" })).toHaveTextContent("小谢");
+    fireEvent.error(ada.querySelector("img")!);
+    expect(ada).toHaveTextContent("AC");
+    view.unmount();
   });
 
   it("在项目菜单保存新名称并从服务端刷新卡片", async () => {
@@ -226,6 +249,7 @@ describe("F185 /projects：标签增删接真实 PATCH /projects/:id/tags", () =
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it("新增标签：发出整体替换的 PATCH，成功后刷新列表看到新标签", async () => {
@@ -330,6 +354,7 @@ describe("F164 /projects：⋯ 菜单接真 archiveProject / unarchiveProject", 
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   async function openMenu() {
