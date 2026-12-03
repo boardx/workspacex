@@ -97,7 +97,10 @@ export function ResearchIntake({ sessionId, session, workflow, onSession, onWork
   const [importBusy, setImportBusy] = React.useState(false);
   const [inputError, setInputError] = React.useState<MessageKey | null>(null);
   const fileInput = React.useRef<HTMLInputElement>(null);
+  const [submitFailed, setSubmitFailed] = React.useState(false);
+  const failureAlert = React.useRef<HTMLParagraphElement>(null);
   const appendInput = React.useCallback((text: string) => {
+    setSubmitFailed(false);
     setBrief((current) => ({ ...current, goal: current.goal ? `${current.goal}\n\n${text}` : text }));
   }, []);
   async function importFile(file: File) {
@@ -130,8 +133,13 @@ export function ResearchIntake({ sessionId, session, workflow, onSession, onWork
     }
   });
   const [submitting, setSubmitting] = React.useState(false);
-  const [submitFailed, setSubmitFailed] = React.useState(false);
-  const patch = (key: keyof typeof brief, value: string) => setBrief((current) => ({ ...current, [key]: value }));
+  React.useEffect(() => {
+    if (submitFailed && !submitting) failureAlert.current?.focus();
+  }, [submitFailed, submitting]);
+  const patch = (key: keyof typeof brief, value: string) => {
+    setSubmitFailed(false);
+    setBrief((current) => ({ ...current, [key]: value }));
+  };
   React.useEffect(() => {
     if (session) setBrief({ ...session.brief });
   }, [session]);
@@ -231,7 +239,7 @@ export function ResearchIntake({ sessionId, session, workflow, onSession, onWork
           <Field label={t(optionalBriefLabels.focus)}><Textarea value={brief.focus} {...fieldConstraints("focus")} onChange={(event) => patch("focus", event.target.value)} data-testid="research-brief-focus" aria-label={t("research.intake.focus")} /></Field>
           </div></details>
           {optionalErrors.map((key) => <p key={key} id={`research-brief-${key}-error`} role="alert" className="text-sm text-destructive">{t("research.intake.fieldLimit", { field: t(optionalBriefLabels[key]), count: briefShape[key].maxLength! })}</p>)}
-          {submitFailed && <p className="text-sm text-destructive" role="alert" data-testid="err-research-create">{t("research.intake.createFailed")}</p>}
+          {submitFailed && <p className="text-sm text-destructive" ref={failureAlert} tabIndex={-1} role="alert" data-testid="err-research-create">{t("research.intake.createFailed")}</p>}
           <WorkflowActionBar placement="footer"><WorkflowActionButton variant="primary" disabled={submitting || voiceBusy || importBusy || !briefValid || brief.goal.length > goalLimit || !brief.goal.trim() || Boolean(sessionId && !brief.topic.trim())} onClick={() => void confirm()} data-testid="research-confirm-brief">{t(submitting ? "research.intake.creating" : "research.intake.next")}<ArrowRight className="size-4" aria-hidden /></WorkflowActionButton></WorkflowActionBar>
           {brief.goal.length > goalLimit && <p id="research-goal-error" role="alert" className="text-sm text-destructive">{t("research.intake.goalLimit", { count: goalLimit })}</p>}
         </CardContent></Card>
