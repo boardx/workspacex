@@ -270,3 +270,24 @@ it("asks the active step coach about the current field without confirming a grou
   expect(flow.sendText).toHaveBeenCalledWith(expect.stringContaining(flow.initialState.currentField!.label));
   expect(request.mock.calls.map(call => call[2]).filter(Boolean)).toEqual([]);
 });
+
+it("submits the contract key when the group selects a Chinese answer", async () => {
+  const flow = session(6, true);
+  const field = AIDT_GUIDE_FIELDS[6].find(item => item.id === "understandingChangeStatus")!;
+  request.mockResolvedValue({ ...flow.initialState, currentField: field });
+  render(flow.draw(0));
+  fireEvent.click(await screen.findByRole("button", { name: "填写这一项" }));
+  const option = screen.getByRole<HTMLOptionElement>("option", { name: "有变化" });
+  fireEvent.change(screen.getByRole("combobox"), { target: { value: option.value } });
+  fireEvent.click(screen.getByRole("button", { name: "提交核对" }));
+  expect(request.mock.calls.at(-1)?.[2]).toMatchObject({ action: "propose", value: "changed" });
+});
+
+it("limits the verification question to the length accepted by the proposal command", async () => {
+  const flow = session(5, true);
+  const field = AIDT_GUIDE_FIELDS[5].find(item => item.id === "verificationQuestion")!;
+  request.mockResolvedValue({ ...flow.initialState, currentField: field });
+  render(flow.draw(0));
+  fireEvent.click(await screen.findByRole("button", { name: "填写这一项" }));
+  expect(screen.getByLabelText("小组回答")).toHaveAttribute("maxlength", "2000");
+});
