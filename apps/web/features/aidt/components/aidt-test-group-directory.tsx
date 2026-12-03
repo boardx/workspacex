@@ -150,9 +150,17 @@ function TestGroupDirectory({ projectId, draft, savedDraft, previousPrototype, p
     return true;
   }
   const removalName = available.find(group => group.id === removing)?.name;
+  const nameHint = React.useId();
+  const missing = [
+    (!exactRevision || exactRevision < 1 || exactRevision >= 2147483647) && "先在第 5 步确认原型版本",
+    candidates.length > 0 && !id && "选择原型记录",
+    !sourceChecked && "确认原型版本",
+    !researchPath && "选择研究路径",
+    !name.trim() && "填写测试名称",
+  ].filter(Boolean);
   const creationFields = <>
       {!!candidates.length && !prototypeEntity && <label className="block text-12">所用原型
-        <select className="mt-1 w-full rounded-md border border-border bg-background p-2" value={chosenEntity} onChange={event => { setChosenEntity(event.currentTarget.value); setSourceChecked(false); }}><option value="">请选择已确认的原型记录</option>{candidates.map(entity => {
+        <select required disabled={checking} className="mt-1 w-full rounded-md border border-border bg-background p-2" value={chosenEntity} onChange={event => { setChosenEntity(event.currentTarget.value); setSourceChecked(false); }}><option value="">请选择已确认的原型记录</option>{candidates.map(entity => {
           const source = previousPrototype && readPrototypeEntity?.(previousPrototype, entity.id);
           const result = source && createAidtQuestionSnapshot(source, exactRevision);
           return <option key={entity.id} value={entity.id}>{entity.title}{result && result.ok ? ` · 版本 ${result.snapshot.prototypeVersionId}` : ""}</option>;
@@ -160,11 +168,13 @@ function TestGroupDirectory({ projectId, draft, savedDraft, previousPrototype, p
       </label>}
       <Button type="button" size="sm" variant="outline" disabled={checking || !exactRevision || Boolean(candidates.length && !id)} onClick={() => void previewSource()}>{checking ? "核对原型版本…" : "预览所选原型版本"}</Button>
       {preview?.source === sourceKey && <AidtTestPrototypeSource key={sourceKey} group={preview.group} context={{ projectId, sessionToken, userId }} readPrototypeEntity={readPrototypeEntity} showQuestion initiallyOpen />}
-      <label className="flex items-start gap-2 text-12"><input type="checkbox" checked={sourceChecked} onChange={event => setSourceChecked(event.currentTarget.checked)} />确认使用所选原型的已保存版本开展本轮研究</label>
-      <label className="block space-y-1 text-12">研究路径<select className="w-full rounded-control border border-border bg-background p-2" value={researchPath} onChange={event => {
+      <label className="flex items-start gap-2 text-12"><input type="checkbox" required disabled={checking || Boolean(candidates.length && !id)} checked={sourceChecked} onChange={event => setSourceChecked(event.currentTarget.checked)} />确认使用所选原型的已保存版本开展本轮研究</label>
+      <label className="block space-y-1 text-12">研究路径<select required disabled={checking} className="w-full rounded-control border border-border bg-background p-2" value={researchPath} onChange={event => {
         const next = AidtTestResearchPath.safeParse(event.currentTarget.value); setResearchPath(next.success ? next.data : "");
       }}><option value="">请选择研究路径</option>{Object.entries(AIDT_TEST_RESEARCH_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
-      <label className="block space-y-1 text-12">测试名称<Input value={name} maxLength={80} onChange={event => setName(event.currentTarget.value)} /></label>
+      <label className="block space-y-1 text-12">测试名称<Input required aria-describedby={nameHint} disabled={checking} value={name} maxLength={80} onChange={event => setName(event.currentTarget.value)} /></label>
+      <p id={nameHint} className="text-12 text-muted-foreground">最多 80 字，已输入 {name.length} 字</p>
+      {missing.length > 0 && <p role="status" className="text-12 text-muted-foreground">待完成：{missing.join("、")}。</p>}
       {error && <p role="alert" className="text-12">{error}</p>}
   </>;
 
@@ -215,12 +225,11 @@ function TestGroupDirectory({ projectId, draft, savedDraft, previousPrototype, p
         <Dialog open={createOpen} onOpenChange={open => { if (!checking) setCreateOpen(open); }}>
           <DialogContent className="max-w-3xl">
             <DialogTitle>新建测试卡片</DialogTitle>
-            <DialogDescription>选择本轮测试使用的原型。</DialogDescription>
+            <DialogDescription>核对已保存的原型版本，再选择研究路径并命名本轮测试。</DialogDescription>
             <form className="min-h-0 space-y-3 overflow-y-auto" onSubmit={event => { event.preventDefault(); void create(); }}>
               {creationFields}
-              {tags.field}
+              <fieldset disabled={checking}>{tags.field}</fieldset>
               {(prototypeEntity || !candidates.length) && <p className="text-13">来源原型 · {candidates.find(item => item.id === id)?.title || "本轮原型"} · 第 5 步 V{exactRevision}</p>}
-              {error && <p role="alert">{error}</p>}
               <div className="flex flex-wrap justify-end gap-2"><Button type="button" variant="ghost" disabled={checking} onClick={() => setCreateOpen(false)}>取消</Button><Button type="submit" disabled={!canCreate}>{checking ? "核对版本…" : "创建测试卡片"}</Button></div>
             </form>
           </DialogContent>
