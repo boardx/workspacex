@@ -2,6 +2,21 @@ import { research } from "@repo/contracts";
 import { runtimeFixture } from "../tests/guided-runtime-fixture";
 import { test, expect } from "@playwright/test";
 
+test("research upload has one visible tab stop and the report has one main landmark", async ({ page }) => {
+  await page.goto("/research/new");
+  const upload = page.getByRole("button", { name: "上传文件", exact: true });
+  await upload.focus();
+  await page.keyboard.press("Tab");
+  await expect(page.locator("summary")).toBeFocused();
+  const picker = page.waitForEvent("filechooser");
+  await upload.click();
+  await (await picker).setFiles({ name: "goal.txt", mimeType: "text/plain", buffer: Buffer.from("测试研究材料") });
+  await expect(page.getByTestId("research-brief-goal")).toHaveValue("测试研究材料");
+  await page.goto("/research?preview=prototype-fidelity&stage=report");
+  await expect(page.getByTestId("guided-research-report-body")).toBeVisible();
+  await expect(page.getByRole("main")).toHaveCount(1);
+});
+
 for (const width of [1280, 768, 375]) {
   test(`R3 research entry, errors and assistant at ${width}`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 900 });
