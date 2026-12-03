@@ -43,6 +43,7 @@ export function PublicSurveyForm({ token }: { token: string }) {
   const uploadToken = React.useRef<string>();
   const started = React.useRef(Date.now());
   const locked = React.useRef(false);
+  const [loadAttempt, setLoadAttempt] = React.useState(0);
   React.useEffect(() => {
     let active = true;
     void surveyRequest<Published>(
@@ -58,7 +59,7 @@ export function PublicSurveyForm({ token }: { token: string }) {
     return () => {
       active = false;
     };
-  }, [token]);
+  }, [token, loadAttempt]);
   const visible = visibleSurveyQuestions(data?.questions ?? [], answers);
   const pages: survey.SurveyWorkflowQuestion[][] = [[]];
   for (const question of visible) {
@@ -66,6 +67,8 @@ export function PublicSurveyForm({ token }: { token: string }) {
       if (pages[pages.length - 1]!.length) pages.push([]);
     } else pages[pages.length - 1]!.push(question);
   }
+  if (pages.length > 1 && !pages.at(-1)?.length) pages.pop();
+  const hasValidationErrors = visible.some(question => errors[question.id]?.length);
   const currentPage = Math.min(page, pages.length - 1);
   async function getUploadToken() {
     if (!uploadSession.current)
@@ -122,7 +125,7 @@ export function PublicSurveyForm({ token }: { token: string }) {
     setErrors(next);
     const first = Object.keys(next)[0];
     if (first) {
-      setError({ key: "survey.public.checkAnswers" });
+      setError(null);
       const targetPage = pages.findIndex((items) =>
         items.some((q) => q.id === first),
       );
@@ -185,10 +188,16 @@ export function PublicSurveyForm({ token }: { token: string }) {
       <div className="mx-auto max-w-2xl rounded-xl border border-border bg-card p-6 sm:p-10">
         <div className="mb-4 flex justify-end"><LanguageSwitcher /></div>
         <h1 className="text-24 font-semibold">{data?.title ?? t("survey.public.title")}</h1>
-        {error && (
+        {(error || hasValidationErrors) && (
           <p role="alert" className="mt-4 text-12 text-destructive">
-            {error instanceof Error ? displaySurveyRuntimeError(error, t, locale) : displaySurveyMessage(error, t, locale)}
+            {error instanceof Error ? displaySurveyRuntimeError(error, t, locale) : error ? displaySurveyMessage(error, t, locale) : t("survey.public.checkAnswers")}
           </p>
+        )}
+        {!data && error && (
+          <Button type="button" variant="outline" onClick={() => {
+            setError(null);
+            setLoadAttempt(attempt => attempt + 1);
+          }}>{t("survey.public.retry")}</Button>
         )}
         {done ? (
           <section role="status" className="py-12 text-center text-16">
@@ -219,7 +228,10 @@ export function PublicSurveyForm({ token }: { token: string }) {
                       ...current,
                       [question.id]: value,
                     }));
-                    setErrors((current) => ({ ...current, [question.id]: [] }));
+                    if (errors[question.id]?.length) {
+                      const messages = validateSurveyAnswer(question, value);
+                      setErrors(current => ({ ...current, [question.id]: messages }));
+                    }
                   }}
                 />
               ))}
