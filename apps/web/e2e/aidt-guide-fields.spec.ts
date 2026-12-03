@@ -284,3 +284,33 @@ test("a student can skip a problem question and review inferred gaps before conf
   await expect(page.getByTestId("aidt-stage-next")).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("step-1-confirmed-assumptions-after-reload.png") });
 });
+
+test("问题卡支持多轮修订，刷新保留草稿，确认后才进入下一项", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByTestId("login-email").fill(FULLSTACK_E2E.leadEmail);
+  await page.getByTestId("login-password").fill(FULLSTACK_E2E.leadPassword);
+  await page.getByTestId("login-submit").click();
+  await expect(page).toHaveURL(/\/home$/);
+  await page.goto("/aidt");
+  await page.getByTestId("aidt-new").click();
+  await page.getByTestId("project-new-name").fill("逐项核对 " + randomUUID().slice(0, 8));
+  await page.getByTestId("project-new-create").click();
+  await expect(page).toHaveURL(/\/aidt\/[^/?]+$/);
+  const projectId = new URL(page.url()).pathname.split("/").at(-1)!;
+  const entityId = await prepareGuideStage(page, projectId, 1);
+  await page.goto(`/aidt/${projectId}?step=1&entity=${entityId}`);
+  const turn = page.getByRole("region", { name: "本轮任务" });
+  await turn.getByRole("button", {name:"填写这一项"}).click();
+  await turn.getByLabel("小组回答").fill("需要接驳的学生");
+  await turn.getByRole("button", {name:"提交核对"}).click();
+  await turn.getByRole("button", {name:"修改回答"}).click();
+  await turn.getByLabel("小组回答").fill("晚自习后乘末班接驳车的学生");
+  await turn.getByRole("button", {name:"提交核对"}).click();
+  await expect(turn.getByRole("button", {name:"确认这一项"})).toBeVisible();
+  await page.reload();
+  await expect(turn).toContainText("晚自习后乘末班接驳车的学生");
+  await turn.getByRole("button", {name:"确认这一项"}).click();
+  await expect(turn).toContainText("具体场景");
+  const saved = AidtGuideState.parse(await aidtFixtureApi(page, `/projects/${projectId}/aidt/stages/1/guide?entityId=${entityId}`));
+  expect(saved.confirmed.people).toBe("晚自习后乘末班接驳车的学生");
+});

@@ -16,6 +16,7 @@ import { requestAidtGuide, type AidtGuideScope } from "../lib/live-aidt-guide";
 import { AIDT_STEPS } from "../lib/project-aidt";
 
 import { requestsInterviewOutline } from "@repo/contracts/aidt-workshop/interview-outline";
+import { AidtGuideTurn } from "./aidt-guide-turn";
 import { AidtInterviewQuestionList } from "./aidt-interview-guide-export";
 import { useAidtInterviewMaterialChat, type AidtInterviewMaterialChatOptions } from "./use-aidt-interview-material-chat";
 
@@ -336,6 +337,8 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
     (state?.proposal?.fieldId === "interviewQuestions" || state?.currentField?.id === "interviewQuestions");
   const materialPrompt = conversationOnly && !!state?.confirmed.interviewQuestions && !!materials.prompt;
   const outlineName = materials.observation ? "观察计划" : "访谈提纲";
+  const turnField = state?.currentField;
+  const showTurn = !!turnField && !outlinePending && !artifactConfirmed && !round && !state?.waitingFor && !materialPrompt;
   return <section data-testid="aidt-field-guide" aria-label="步骤进度" className="space-y-3 px-3 py-3 text-14">
     {!conversationOnly && <header>
       <h2 className="text-16 font-semibold">{entityTitle || step?.title || "总结归档"}</h2>
@@ -345,9 +348,26 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
     {state && <>
       {!!state.exchanges?.length && !reading && <GuideArchive exchanges={state.exchanges} />}
       {discoveryPrompt && !outlinePending && !artifactConfirmed && <p role="status">{discoveryPrompt}</p>}
-      {stageId === 2 && state.proposal && state.proposal.fieldId !== "interviewQuestions" && <p>
-        待核对的{label(state.proposal.fieldId)}：{state.proposal.value}。回复「确认」采用，也可以直接说明修改。
-      </p>}
+      {showTurn && turnField && <AidtGuideTurn key={JSON.stringify([turnField.id, state.revision])} field={turnField}
+        proposal={state.proposal?.value} suggestedValue={state.suggestedValue} readOnly={readOnly} disabled={disabled}
+        ask={!waitingForStepAgent && host?.available && !host.occupied && host.projectId === projectId ? async () => {
+          if (operation.current || disabled) return;
+          const question = state.proposal
+            ? `请针对「${turnField.label}」给一条追问，帮我们检查这份回答。由小组决定是否修改。`
+            : `请解释「${turnField.label}」需要怎样的材料，并给一个讨论提示。由我们自己回答。`;
+          try {
+            if (!await host.sendText(question)) setError("追问尚未发送，请稍后重试。");
+          } catch { setError("追问发送失败，请重试。"); }
+        } : undefined}
+        submit={async (action, value) => {
+          if (disabled || operation.current) return;
+          setError("");
+          const base = { fieldId: turnField.id, expectedRevision: state.revision, operationId: crypto.randomUUID() };
+          try {
+            await saveDirectField(action === "confirm" ? { ...base, action } : { ...base, action, value });
+            if (action === "confirm") onArtifactChanged();
+          } catch (cause) { setError(guideError(cause, "本轮回答未保存，请核对后重试。")); }
+        }} />}
       {outlinePending && (!conversationOnly || !!state.proposal || !!round || materials.observation) && <section aria-label={"核对" + outlineName} className="space-y-2">
         <h3 className="font-medium">{state.proposal ? "核对" + outlineName : materials.observation ? "准备观察计划" : "你们最想问受访者什么？"}</h3>
         {state.proposal?.fieldId === "interviewQuestions" && <AidtInterviewQuestionList adopted={state.proposal.value} observation={materials.observation} />}
@@ -370,10 +390,11 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
               setOutlineEdit({ revision: state.revision, value: state.proposal!.value });
             }}>编辑问题</Button>}</div>}
       </div>}
-      {!round && !outlinePending && !artifactConfirmed && !state.proposal && !materialPrompt && <p>{state.waitingFor || state.currentField?.prompt}</p>}
+      {!showTurn && !round && !outlinePending && !artifactConfirmed && !state.proposal && !materialPrompt && <p>{state.waitingFor || state.currentField?.prompt}</p>}
       {state.confirmed.interviewQuestions && stageId === 2 && <details data-testid="aidt-approved-outline"><summary>已确认的{materials.observation ? "观察计划" : "访谈提纲"}</summary>
         <AidtInterviewQuestionList adopted={state.confirmed.interviewQuestions} observation={materials.observation} /></details>}
       {materials.transcript}{materials.composerTools}
+      {!round && !!Object.keys(state.confirmed).length && !artifactConfirmed && <details className="text-13"><summary className="cursor-pointer">已核对的材料（{Object.keys(state.confirmed).length}）</summary><dl className="mt-2 space-y-2">{Object.entries(state.confirmed).map(([id, value]) => <div key={id}><dt className="font-medium">{label(id)}</dt><dd className="whitespace-pre-wrap break-words">{aidtGuideDisplayValue(id, value)}</dd></div>)}</dl></details>}
       {stageId === 2 && canGenerate && !round && <p>发现卡已准备好。回复「核对发现卡」查看摘要。</p>}
       {needsTestMaterials && !readOnly && <Button size="sm" disabled={disabled} onClick={() => void act("materials")}>确认测试材料</Button>}
       {needsVerification && !readOnly && <Button size="sm" disabled={disabled} onClick={() => void act("verification")}>确认验证问题</Button>}
