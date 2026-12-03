@@ -46,6 +46,15 @@ export function parseMaterialConsent(text: string): ConsentEdit | null {
   return { enabled, changed: changed as Scope[], exclusive: Boolean(natural && natural[1]) };
 }
 
+export function interviewDirectCommand(text: string) {
+  const value = text.trim().replace(/[。！!]+$/u, "");
+  if (/^(?:请|直接)?确认(?:这张|本次|这份)?(?:人物)?发现卡$/u.test(value)) return "confirmFinding";
+  if (/^(?:请|帮我)?(?:用(?:本次|这次)?访谈(?:的)?录音)?(?:整理|生成)(?:一张|这张)?发现卡$/u.test(value)) return "prepareFinding";
+  if (/^填写[：:]\s*\S/u.test(value)) return "fillField";
+  if (value === "确认") return "confirm";
+  if (/^(?:使用|选择)(?:原件|材料)[：:\s]*\d+$/u.test(value)) return "selectSource";
+}
+
 export function isAidtRawMaterialCommand(text: string) {
   return /^(?:原文|摘录|定位)[：:]/u.test(text.trim());
 }

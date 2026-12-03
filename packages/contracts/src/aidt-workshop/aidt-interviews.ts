@@ -108,7 +108,7 @@ export function readAidtInterviewTranscript(fields: Readonly<Record<string, stri
   return parse(Transcript, fields[transcriptKey(id)]);
 }
 
-/** A complete machine transcript can support a finding without claiming human review. */
+/** Older captures omitted status. Only use their text when it matches the bound recording. */
 export function interviewAudioText(fields: Readonly<Record<string, string>>, id: string, projectId: string) {
   const interview = parse(Interview, fields[recordKey(id)]);
   if (!interview?.consent?.notes || !interview.consent.audio || !interview.consent.asr || isAidtInterviewArchived(fields, id)) return;
@@ -116,7 +116,7 @@ export function interviewAudioText(fields: Readonly<Record<string, string>>, id:
   if (!transcript?.text.trim()) return;
   const material = readAidtInterviewMaterials(fields, id, projectId).find(item => item.key === transcript.sourceKey);
   const audio = readAidtInterviewAudio(fields, transcript.sourceKey);
-  if (!material?.reference.mime.startsWith("audio/") || audio?.transcriptionStatus !== "complete" || audio.draftTranscript !== transcript.text) return;
+  if (!material?.reference.mime.startsWith("audio/") || !audio || audio.transcriptionStatus === "incomplete" || audio.draftTranscript !== transcript.text) return;
   return { text: transcript.text, locator: transcript.locator || "录音自动转写", name: material.reference.name };
 }
 

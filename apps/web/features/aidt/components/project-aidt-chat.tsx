@@ -1,6 +1,6 @@
 "use client";
 
-import { isAidtProtectiveMaterialCommand, isAidtRawMaterialCommand } from "../lib/aidt-interview-material-dialogue";
+import { interviewDirectCommand, isAidtProtectiveMaterialCommand, isAidtRawMaterialCommand } from "../lib/aidt-interview-material-dialogue";
 import { AidtMaterialPreflight, AidtMaterialTurnContext, AidtNativeTurnContext, AidtStepAgentContext } from "./aidt-native-turn-context";
 import type { ComposerOfferResult } from "@/lib/chat-workbench/use-composer-draft";
 import { ChatHostConversationContext } from "@/components/chat/chat-host-panel";
@@ -69,13 +69,14 @@ export function ProjectAidtChat(props: AidtChatProps) {
 }
 function AidtAgentRunContext({ defaultAgentId, selector, scope, onRunAccepted, prepareMaterial, ...props }:
   Omit<React.ComponentProps<typeof HostRunContextProvider>, "forwardedProps"> & {
-    defaultAgentId?: string; selector: AidtContextSelector | null; prepareMaterial: (input: HostSendInput) => Promise<number> | undefined;
+    defaultAgentId?: string; selector: AidtContextSelector | null; prepareMaterial: (input: HostSendInput) => Promise<number | "handled"> | undefined;
   }) {
   const { selectedAgentId } = useCopilotKitV2AgentSelection();
   const stepSelected = selectedAgentId === (defaultAgentId ?? null);
   const currentSelector = React.useRef(selector);
   currentSelector.current = selector;
   const prepareText = (input: HostSendInput) => prepareMaterial(input)?.then(revision => {
+    if (revision === "handled") return "handled" as const;
     const latest = currentSelector.current;
     if (stepSelected && !latest?.stageRevisions.some(row => row.stageId === 2 && row.revision === revision))
       throw new Error("授权已核对，请在本步版本刷新后重新发送。");
@@ -99,11 +100,11 @@ function EnabledAidtChat({ projectId, step, thread, returnRevision, returnEntity
   const [retry, setRetry] = React.useState(0);
   const [summarySelection, setSummarySelection] = React.useState<{scope:string;selector:AidtContextSelector|null}|null>(null);
   const [acceptedRun, setAcceptedRun] = React.useState<{scope:string;runId:string;clientMessageId:string | null}|null>(null);
-  const preflight = React.useMemo(() => ({ restrictions: { current: 0 }, current: null as ((input: HostSendInput) => Promise<number>) | null }), [requestScope]);
+  const preflight = React.useMemo(() => ({ restrictions: { current: 0 }, current: null as ((input: HostSendInput) => Promise<number | "handled">) | null }), [requestScope]);
   const prepareMaterial = React.useCallback((input: HostSendInput) => {
     if (!guidedInterview) return;
     const protective = isAidtProtectiveMaterialCommand(input.text);
-    if (!protective && (input.whileRunning || (!isAidtRawMaterialCommand(input.text) && !input.attachmentMimes.length))) return;
+    if (!protective && (input.whileRunning || (!isAidtRawMaterialCommand(input.text) && !interviewDirectCommand(input.text) && !input.attachmentMimes.length))) return;
     if (!preflight.current) throw new Error("请等待当前访谈授权状态读取后再发送。");
     return preflight.current(input);
   }, [guidedInterview, preflight]);

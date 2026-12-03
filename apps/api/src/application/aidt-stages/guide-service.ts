@@ -142,7 +142,7 @@ export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarde
   const configFor = (artifact: SharedStageValue | null, confirmed: Record<string, string>) => {
     const base = guideConfig(stageId, artifact, entityId, confirmed, record.dialogue || activeDialogue || !!record.round || !!(command && isRoundCommand(command)), record.observationGuide);
     return { ...base, waiting: (field: (typeof base.fields)[number]) => base.waiting(field) ?? (
-      sensitive.includes(field.id) && !evidenceKey ? (stageId === 2 ? "请先关联可访问的原始记录，定位并核对摘录。"
+      sensitive.includes(field.id) && !evidenceKey ? (stageId === 2 ? "请先关联可访问的原始记录。可使用已有录音的转写文字，或核对一份文字摘录。"
         : "请先关联可访问的现场材料或有效问卷答卷。") : null) };
   };
   let dialogueStage = current;
@@ -217,6 +217,12 @@ export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarde
         && interpreted.answers.every(answer => native.message.includes(answer.value));
       if (!groundedAnswers || interpreted.suggestions?.length) throw new AidtStageError("AIDT_STAGE_INVALID");
       action = undefined;
+    }
+    // Some native replies place hypotheses in answers. An explicit inference
+    // request may only produce review suggestions; the round reducer filters
+    // them against eligible missing fields and never commits them as evidence.
+    if (stageId === 2 && action === "inferMissing" && interpreted.answers.length) {
+      interpreted = { ...interpreted, suggestions: [...(interpreted.suggestions ?? []), ...interpreted.answers], answers: [] };
     }
     interpreted = {...interpreted, roundAction:action};
     if (!action && fieldInterview && record.proposal?.fieldId === "interviewQuestions") {

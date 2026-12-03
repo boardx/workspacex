@@ -187,3 +187,19 @@ it("checks the saved interview's authorization before dispatching original text,
   expect(persist).not.toHaveBeenCalled();
   expect(flow.sendText).not.toHaveBeenCalled();
 });
+
+it("confirms a ready discovery card through the composer without starting an agent run", async () => {
+  const flow = session(2);
+  const preflight = { current: null, restrictions: { current: 0 } } as React.ContextType<typeof AidtMaterialPreflight> & {};
+  const draft = { fields: {}, ideas: [], selectedIdeaId: "" };
+  render(<AidtMaterialPreflight.Provider value={preflight}><AidtFieldGuide {...scope} stageId={2} readOnly={false}
+    interviewMaterials={{...scope, draft, readOnly: false, saveDraft: vi.fn()}}
+    onGenerate={flow.generate} onArtifactChanged={vi.fn()} /></AidtMaterialPreflight.Provider>);
+  fireEvent.click(await screen.findByRole("button", {name:"核对发现卡"}));
+  await screen.findByTestId("aidt-guide-confirm");
+  await act(async () => {
+    expect(await preflight.current!({text:"确认", attachmentMimes:[]})).toBe("handled");
+  });
+  expect(flow.generate).toHaveBeenCalledTimes(1);
+  expect(flow.generate.mock.calls[0]?.[0].round.phase).toBe("closed");
+});

@@ -64,6 +64,13 @@ it("uses complete recording text without marking it as human-checked", () => {
   expect(interviewAudioText(draft.fields, id, "qa")?.locator).toBe("录音自动转写");
   expect(aidtInterviewFindingReady(draft, active, "qa")).toBe(true);
   expect(interviewAudioText(draft.fields, id, "other")).toBeUndefined();
+  const capture = JSON.parse(draft.fields["captured:" + key]!);
+  delete capture.transcriptionStatus;
+  draft.fields["captured:" + key] = JSON.stringify(capture);
+  expect(interviewAudioText(draft.fields, id, "qa")?.text).toBe("我先看口味");
+  capture.transcriptionStatus = "incomplete";
+  draft.fields["captured:" + key] = JSON.stringify(capture);
+  expect(interviewAudioText(draft.fields, id, "qa")).toBeUndefined();
   delete draft.fields["captured:" + key];
   expect(aidtInterviewFindingReady(draft, active, "qa")).toBe(false);
 });
