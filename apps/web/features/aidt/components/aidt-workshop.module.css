@@ -136,7 +136,7 @@
 .facilitator p { margin: 8px 14px; }
 .voice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 14px; background: #262324; color: white; }
 .voice strong { margin-right: auto; }
-.voice button { display: inline-flex; align-items: center; gap: 5px; padding: 5px 8px; border: 1px solid #777; border-radius: 6px; }
+.voice button { min-height: 40px; display: inline-flex; align-items: center; gap: 5px; padding: 5px 8px; border: 1px solid #777; border-radius: 6px; }
 .navigation { margin-left: auto; display: flex; flex-wrap: wrap; gap: 4px; font-size: 13px; }
 .navigation a { padding: 6px 10px; border: 1px solid hsl(var(--border)); border-radius: 8px; }
 .navigation a[aria-current=page] { background: #202020; color: white; }

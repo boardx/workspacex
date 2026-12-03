@@ -22,6 +22,9 @@ export function WorkshopFacilitator({ stage }: { stage: number }) {
   const [enabled, setEnabled] = useState(false);
   const [attempt, replay] = useState(0);
   const [status, setStatus] = useState("");
+  const [playing, setPlaying] = useState(false);
+  const [supported, setSupported] = useState<boolean | null>(null);
+  useEffect(() => { setSupported(Boolean(window.speechSynthesis && window.SpeechSynthesisUtterance)); }, []);
   useEffect(() => {
     if (!enabled) return;
     if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
@@ -29,24 +32,33 @@ export function WorkshopFacilitator({ stage }: { stage: number }) {
       return;
     }
     const synth = window.speechSynthesis;
-    const speech = new SpeechSynthesisUtterance(`第${stage}步，${step.title}。${step.summary}${activity}`);
+    const speech = new SpeechSynthesisUtterance(`第${stage}步，${step.title}。本步目标，${step.summary}现场任务，${activity}操作说明，${task}预期产出，${step.outcome}`);
     speech.lang = "zh-CN";
+    setStatus("正在准备播报…");
+    setPlaying(true);
     speech.onstart = () => setStatus("正在播报");
-    speech.onend = () => setStatus("播报结束");
-    speech.onerror = () => setStatus("播报未完成，可点击重播。");
+    speech.onend = () => { setPlaying(false); setStatus("播报结束"); };
+    speech.onerror = event => {
+      setPlaying(false);
+      setStatus(["interrupted", "canceled"].includes(event.error) ? "本次播报已停止。" : "播报未完成，请阅读下方任务或重播。");
+    };
     synth.speak(speech);
     return () => { speech.onstart = speech.onend = speech.onerror = null; synth.cancel(); };
-  }, [enabled, attempt, stage, step, activity]);
+  }, [enabled, attempt, stage, step, activity, task]);
   useEffect(() => { try { setEnabled(sessionStorage.getItem("aidt-spoken-intro") === "on"); } catch {} }, []);
   function toggle(on: boolean) {
     setEnabled(on);
+    setPlaying(false);
     setStatus("");
     try { sessionStorage.setItem("aidt-spoken-intro", on ? "on" : "off"); } catch {}
   }
   return <section className={styles.facilitator} aria-label="现场引导师">
-    <div className={styles.voice}><strong>现场引导师</strong><span role="status">{status}</span>
-      <button type="button" onClick={() => enabled ? replay(n => n + 1) : toggle(true)}><Volume2 size={15}/>{enabled ? "重播本步引导" : "开启语音引导"}</button>
-      {enabled && <button type="button" onClick={() => toggle(false)}><Square size={13}/>关闭播报</button>}</div>
+    <div className={styles.voice}><strong>现场引导师</strong><span role="status">{supported === false ? "此浏览器无法播报，请阅读下方任务。" : status}</span>
+      <button type="button" disabled={supported !== true} onClick={() => enabled ? replay(n => n + 1) : toggle(true)}><Volume2 size={15}/>{enabled ? "重播本步引导" : "开启语音引导"}</button>
+      {enabled && playing && <button type="button" onClick={() => {
+        window.speechSynthesis.cancel(); setPlaying(false); setStatus("本次播报已停止。");
+      }}>停止本次播报</button>}
+      {enabled && <button type="button" onClick={() => toggle(false)}><Square size={13}/>关闭语音引导</button>}</div>
     <p><strong>本步目标</strong>　{step.summary}</p><p><strong>现场任务</strong>　{activity}</p><details><summary>操作说明</summary><p>{task}</p></details><details><summary>预期产出</summary><p>{step.outcome}</p></details>
   </section>;
 }
