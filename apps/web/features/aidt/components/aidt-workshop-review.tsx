@@ -10,6 +10,7 @@ import { aidtReportChatHref, savedGroupReport } from "../lib/aidt-report-task";
 import { AidtSavedTextPrint } from "./aidt-saved-text-print";
 
 export function WorkshopStageResult({ stage, linkToStep = false }: { stage: AidtSharedStage; linkToStep?: boolean }) {
+  const Heading = linkToStep ? "h2" : "h3";
   const title = AIDT_OUTPUTS[stage.stageId]!.title;
   const links = aidtReportSourceLinks(stage);
   // Interview, definition and test worksheets recheck current access to the
@@ -18,7 +19,7 @@ export function WorkshopStageResult({ stage, linkToStep = false }: { stage: Aidt
   const summary = requiresEvidence ? "" : aidtUiStageSummary(stage.stageId, stage.content.draft);
   return <article className="space-y-3 rounded-xl border border-border p-4">
     <header><p className="text-12 text-muted-foreground">第 {String(stage.stageId).padStart(2, "0")} 步 · 已确认 · V{stage.revision}</p>
-      <h3 className="mt-1 text-16 font-semibold">{title}</h3></header>
+      <Heading className="mt-1 break-words text-16 font-semibold">{title}</Heading></header>
     {links.length > 0 && <ul aria-label="此版本关联的产物与来源" className="space-y-2">
       {links.map(link => <li key={link.id}><Link className="break-words text-14 underline underline-offset-2" href={link.href}>{link.title}</Link></li>)}
     </ul>}
@@ -26,7 +27,7 @@ export function WorkshopStageResult({ stage, linkToStep = false }: { stage: Aidt
       <p className="my-3 whitespace-pre-wrap break-words">{summary}</p>
       <AidtSavedTextPrint projectId={stage.projectId} stageId={stage.stageId} label="导出摘要 PDF" draft={stage.content.draft} selectText={draft => aidtUiStageSummary(stage.stageId, draft)} />
     </details>}
-    {linkToStep && <Link href={aidtHref(stage.projectId, stage.stageId)} className="text-13 underline">打开步骤</Link>}
+    {linkToStep && <Link href={aidtHref(stage.projectId, stage.stageId)} className="text-13 underline">打开第 {String(stage.stageId).padStart(2, "0")} 步 · {AIDT_STEPS.find(step => step.id === stage.stageId)?.title}</Link>}
   </article>;
 }
 
@@ -57,15 +58,26 @@ export function WorkshopReview({ projectId, stages, completed, reportConfirmed, 
 }) {
   const report = savedGroupReport(stages[6]);
   const reportReady = completed?.size === AIDT_STEPS.length && (reportConfirmed ?? Boolean(report?.confirmedAtRevision));
+  const next = AIDT_STEPS.find(step => !completed?.has(step.id));
   return <section className="mx-auto w-full max-w-5xl flex-1 space-y-5 overflow-y-auto px-6 py-8" data-testid="aidt-workshop-review">
     <Link href={aidtHref(projectId)} className="inline-flex items-center gap-2 text-13"><ArrowLeft aria-hidden size={16} />返回工作坊总览</Link>
     <header className="space-y-2 border-b border-border pb-6"><p className="text-13 text-muted-foreground">{completed && !error ? `已确认 ${completed.size} / 6 步` : "小组成果"}</p><h1 className="text-3xl font-semibold">成果回顾</h1><p className="mt-1 text-14 text-muted-foreground">查看本轮已确认的成果与来源。</p></header>
     {error ? <div role="alert"><p>{error}</p><Button variant="outline" onClick={retry}>重新读取成果</Button></div>
-      : !completed ? <p role="status">正在核对完成状态…</p> : completed.size === 0 ? <p>确认步骤成果后，就能在这里回顾。</p>
+      : !completed ? <p role="status">正在核对完成状态…</p> : completed.size === 0 ? <div className="space-y-3"><p>确认步骤成果后，就能在这里回顾。</p><Button asChild variant="primary"><Link href={aidtHref(projectId, 1)}>开始第 01 步</Link></Button></div>
       : <div className="grid gap-4 sm:grid-cols-2">{AIDT_STEPS.map(({ id }) => completed.has(id) && stages[id] ? <WorkshopStageResult key={id} stage={stages[id]!} linkToStep /> : null)}</div>}
+    {!error && completed && completed.size > 0 && next && <Button asChild variant="outline"><Link href={aidtHref(projectId, next.id)}>继续第 {String(next.id).padStart(2, "0")} 步 · {next.title}</Link></Button>}
+    {!error && completed?.size === AIDT_STEPS.length && !reportReady && <article className="space-y-2 rounded-xl border border-border p-4">
+      <p className="text-12 text-muted-foreground">第 07 步 · 待确认</p><h2 className="text-16 font-semibold">项目报告</h2>
+      <p className="text-13">六步成果已齐，可以核对来源并整理小组报告。</p>
+      <Button asChild variant="outline"><Link href={aidtReportChatHref(projectId, { tool: "report", entityId: "group-report" })}>继续整理小组报告</Link></Button>
+    </article>}
+    {!error && reportReady && !report?.confirmedAtRevision && <div role="status" className="space-y-2">
+      <p className="text-13">已记录报告确认状态，此次未读取到对应版本。</p>
+      <Button variant="outline" size="sm" onClick={retry}>重新读取成果</Button>
+    </div>}
     {!error && reportReady && report?.confirmedAtRevision && <article className="space-y-2 rounded-xl border border-border p-4">
       <p className="text-12 text-muted-foreground">第 07 步 · 已确认 · V{report.confirmedAtRevision}</p>
-      <h3 className="text-16 font-semibold">项目报告</h3>
+      <h2 className="text-16 font-semibold">项目报告</h2>
       <Link className="text-14 underline underline-offset-2" href={aidtReportChatHref(projectId, { tool: "report", entityId: "group-report" })}>阅读小组报告</Link>
     </article>}
   </section>;
