@@ -87,11 +87,11 @@ export function updateMaterialConsent(consent: AidtInterview["consent"], edit: C
     capture: !!consent?.capture, asr: !!consent?.asr };
   if (edit.exclusive) for (const scope of scopes) flags[scope] = false;
   for (const scope of edit.changed) flags[scope] = edit.enabled;
-  if (edit.enabled && ((!flags.audio && flags.capture) || (!flags.capture && flags.asr))) {
-    throw new Error("在此录音需要先获准共享原始录音，在线转写还需获准在此录音。请只记录实际获得的各项授权。");
+  if (edit.enabled && ((!flags.audio && flags.capture) || (!flags.audio && flags.asr))) {
+    throw new Error("在此录音需要先获准共享原始录音，在线转写需要先获准共享原始录音。请只记录实际获得的各项授权。");
   }
   flags.capture &&= flags.audio;
-  flags.asr &&= flags.capture;
+  flags.asr &&= flags.audio;
   if (scopes.every(scope => flags[scope] === !!consent?.[scope])) return consent;
   if (!flags.notes && !flags.photos && !flags.audio) return null;
   return { ...flags, observedAt: new Date().toISOString() };

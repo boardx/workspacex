@@ -40,7 +40,7 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
   const active = React.useRef<AbortController | null>(null);
   const uploading = React.useRef<AbortController | null>(null);
   const recorder = React.useRef<AidtInterviewRecorderActions>(null);
-  const pendingRecording = React.useRef<string | null>(null);
+  const [pendingRecording, setPendingRecording] = React.useState<string | null>(null);
   const fileInput = React.useRef<HTMLInputElement>(null);
   const localRestrictions = React.useRef(0);
   const restrictions = sharedRestrictions ?? localRestrictions;
@@ -64,11 +64,11 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
   const consent = state?.interview.consent;
   React.useEffect(() => () => { uploading.current?.abort(); }, [scope, consent?.observedAt, state?.interview.guideConfirmed]);
   React.useEffect(() => {
-    if (pendingRecording.current === scope && consent?.capture && consent.asr && recorder.current && !busy) {
-      pendingRecording.current = null;
+    if (pendingRecording === scope && consent?.capture && consent.asr && recorder.current && !busy) {
+      setPendingRecording(null);
       void recorder.current.start(true);
     }
-  }, [scope, consent, busy]);
+  }, [scope, consent, busy, pendingRecording]);
   const prompt = state && !options?.readOnly ? nextMaterialPrompt(state) : null;
 
   async function save(change: Change, optionsForChange?: { independentOfTranscript: true }) {
@@ -181,13 +181,14 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
     if (isAidtInterviewOutlineEdit(text)) return false;
     if (conversationOnly && !observation && state.interview.guideConfirmed && ["上传访谈录音", "开始录音", "开始录音并转写"].includes(text)) {
       const start = text !== "上传访谈录音";
-      if (!(consent?.audio && consent.capture && consent.notes && consent.asr)) {
-        if (!window.confirm("受访者同意共享文字和原始录音、在此录音及在线转写吗？")) throw new Error("操作已取消，录音尚未上传或开启。");
-        await handleMessage("已获授权：共享文字记录、共享原始录音、在此录音、在线转写");
+      if (!(consent?.audio && (!start || consent.capture) && consent.notes && consent.asr)) {
+        const permissions = start ? "共享文字记录、共享原始录音、在此录音、在线转写" : "共享文字记录、共享原始录音、在线转写";
+        if (!window.confirm("受访者同意" + permissions + "吗？")) throw new Error("操作已取消，录音尚未上传或开启。");
+        await handleMessage("已获授权：" + permissions);
       }
       if (start) {
         if (recorder.current && consent?.asr) await recorder.current.start(true);
-        else pendingRecording.current = scope;
+        else setPendingRecording(scope);
       }
       return true;
     }
