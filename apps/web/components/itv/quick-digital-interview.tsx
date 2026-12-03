@@ -141,10 +141,10 @@ export function QuickDigitalInterview({
           <article
             key={message.messageId}
             className={message.role === "user"
-              ? "ml-auto max-w-2xl rounded-xl bg-primary px-4 py-3 text-primary-foreground"
-              : "mr-auto max-w-2xl rounded-xl border border-border bg-card px-4 py-3"}
+              ? "ml-auto max-w-full lg:max-w-2xl rounded-xl bg-primary px-4 py-3 text-primary-foreground"
+              : "mr-auto max-w-full lg:max-w-2xl rounded-xl border border-border bg-card px-4 py-3"}
           >
-            <p>{message.text}</p>
+            <p className="whitespace-pre-wrap break-words">{message.text}</p>
             {message.role === "assistant" && (
               <span className="mt-2 block text-xs text-muted-foreground">{t("itv.quick.exploratoryAnswer")}</span>
             )}
