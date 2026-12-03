@@ -71,6 +71,7 @@ import { listProjectResources, type ProjectResourceKind } from "@/lib/live-proje
 import { AidtEvidenceGuide } from "@/features/aidt/components/aidt-learning-guide";
 import { WorkshopReview, WorkshopShareStep } from "./aidt-workshop-review";
 import workshopStyles from "./aidt-workshop.module.css";
+import { WorkshopFacilitator } from "./aidt-workshop-facilitator";
 import { AidtDashboard } from "@/features/aidt/components/project-aidt-dashboard";
 import { ProjectConversations } from "@/components/project/project-conversations";
 import { ProjectResourceSection, projectResourceHref, describeProjectResourceFailure } from "@/components/project/project-resource-section";
@@ -128,7 +129,7 @@ function readInterviewProblemSource(fields: Record<string, string>, interviewId:
   }
 }
 
-export function ProjectAidt({ projectId, sub, canWrite, activePrototypeId, activeEntityId }: { projectId: string; projectName?: string; sub: string | null; canWrite: boolean; activePrototypeId?: string; activeEntityId?: string }) {
+export function ProjectAidt({ projectId, projectName, sub, canWrite, activePrototypeId, activeEntityId }: { projectId: string; projectName?: string; sub: string | null; canWrite: boolean; activePrototypeId?: string; activeEntityId?: string }) {
   const identity = useOptionalSession()?.session;
   const authenticated = hasAidtIdentity(identity);
   const search = useSearchParams();
@@ -379,7 +380,7 @@ export function ProjectAidt({ projectId, sub, canWrite, activePrototypeId, activ
   const progressErrorText = shared.read?.error ?? (workflow.phase === "error" ? "无法核对工作坊进度，请重新读取成果。" : undefined);
   if (!step && search.get("view") === "review") return <WorkshopReview projectId={projectId} stages={shared.stages}
     completed={stagesReady ? completedStages : null} reportConfirmed={workflow.current?.reportConfirmed} error={progressErrorText} retry={shared.reload} />;
-  if (!step) return <div className="min-h-0 flex-1 overflow-y-auto bg-card"><AidtDashboard
+  if (!step) return <div className="min-h-0 flex-1 overflow-y-auto bg-card"><AidtDashboard projectName={projectName}
     href={id => aidtHref(projectId, id)} reviewHref={aidtHref(projectId) + "?view=review"}
     drafts={currentUi.drafts} completed={completedStages} unlocked={workflow.current?.unlocked ?? (workflow.phase === "legacy" ? undefined : new Set([1]))}
     reportConfirmed={workflow.current?.reportConfirmed} reportUnlocked={workflow.current?.reportUnlocked} reportHref={workshopReportHref}
@@ -530,6 +531,7 @@ export function ProjectAidt({ projectId, sub, canWrite, activePrototypeId, activ
         <WorkshopShareStep key={directoryHref} href={directoryHref} />
       </header>
       <div className={workshopStyles["stage-work"]}><div className={`${workshopStyles["stage-work-inner"]} space-y-5`}>
+        <WorkshopFacilitator stage={hasSummary ? 7 : step.id} />
         {returnRevision && step.id < 6 && shared.read?.phase === "ready" && roundNavigation}
         {shared.read?.phase === "error"
           ? <div role="alert" className="space-y-2"><p>小组产物读取失败。</p><Button variant="outline" onClick={shared.reload}>重试</Button></div>
@@ -733,6 +735,7 @@ export function ProjectAidt({ projectId, sub, canWrite, activePrototypeId, activ
         <div className="flex min-h-0 flex-1 overflow-hidden">
           <AidtAssistantPanel open fullPage flush={Boolean(activeEntityId)} onClose={() => undefined}>
             <AidtCardLayout key={threadResolutionScope} stage={guideStageId ?? step.id} title={step.id === 2 ? "访谈产物" : "本步产物"} artifact={confirmedOutput}>
+              <WorkshopFacilitator stage={reportMode ? 7 : step.id} />
               {showLeftTools && <div className={leftToolActive ? "flex h-full flex-col overflow-y-auto" : "shrink-0"}>
                 {leftToolActive && <Link href={href("chat")} className="border-b border-border-subtle px-4 py-2 text-12">返回对话</Link>}
                 {workspaceTools}

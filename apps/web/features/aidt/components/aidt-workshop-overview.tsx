@@ -6,7 +6,7 @@ import styles from "./aidt-workshop.module.css";
 
 const icons = [Compass, UsersRound, ScanLine, Lightbulb, Layers3, RefreshCw, FileText] as const;
 export const WORKSHOP_TILES = [...AIDT_STEPS, {
-  id: 7, title: "生成项目报告", summary: "汇总已确认成果，按六章编辑并导出 PDF。",
+  id: 7, task: "逐章核对前六步的证据与成果，补充小组结论，确认后导出报告。", outcome: "附有来源版本的小组项目报告。", title: "生成项目报告", summary: "汇总已确认成果，按六章编辑并导出 PDF。",
 }] as const;
 
 type Tile = (typeof WORKSHOP_TILES)[number];
@@ -37,16 +37,18 @@ export function WorkshopStepTile({ step, status, locked, href, onSelect, actionI
   return <button {...attrs} type="button" onClick={event => onSelect?.(event.currentTarget)}>{content}</button>;
 }
 
-export function WorkshopOverview({ action, feedback, children, testId = "aidt-dashboard" }: {
+export function WorkshopOverview({ action, feedback, children, projectName, progress, completed, current, reportConfirmed, testId = "aidt-dashboard" }: {
+  projectName?: string; progress?: number; completed?: ReadonlySet<number> | null; current?: number; reportConfirmed?: boolean;
   action: ReactNode; feedback?: ReactNode; children: ReactNode; testId?: string;
 }) {
   return <section className={styles.overview} aria-label="AIDT 设计思维" data-testid={testId}>
     <p className={styles.eyebrow}>AIDT · 设计思维</p>
     <header className={styles.hero}>
-      <div><h1>设计思维工作坊</h1><p>从理解问题，到测试你的想法。</p></div>
+      <div><h1>设计思维七步工作坊</h1>{projectName && <strong>当前小组 · {projectName}</strong>}<p>从现场观察到项目报告{progress !== undefined && ` · 已确认 ${progress} / 6 步`}</p></div>
       {action}
     </header>
     {feedback}
+    <ol className={styles.rail} aria-label="七步进度">{WORKSHOP_TILES.map(s => <li key={s.id} data-done={s.id === 7 ? reportConfirmed : completed?.has(s.id)} aria-current={s.id === current ? "step" : undefined}>{String(s.id).padStart(2,"0")} {s.title}</li>)}</ol>
     <div className={styles.tiles}>{children}</div>
   </section>;
 }

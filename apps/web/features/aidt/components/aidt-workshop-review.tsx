@@ -59,10 +59,10 @@ export function WorkshopReview({ projectId, stages, completed, reportConfirmed, 
   const reportReady = completed?.size === AIDT_STEPS.length && (reportConfirmed ?? Boolean(report?.confirmedAtRevision));
   return <section className="mx-auto w-full max-w-5xl flex-1 space-y-5 overflow-y-auto px-6 py-8" data-testid="aidt-workshop-review">
     <Link href={aidtHref(projectId)} className="inline-flex items-center gap-2 text-13"><ArrowLeft aria-hidden size={16} />返回工作坊总览</Link>
-    <header><h1 className="text-24 font-semibold">成果回顾</h1><p className="mt-1 text-14 text-muted-foreground">查看本轮已确认的成果与来源。</p></header>
+    <header className="space-y-2 border-b border-border pb-6"><p className="text-13 text-muted-foreground">{completed && !error ? `已确认 ${completed.size} / 6 步` : "小组成果"}</p><h1 className="text-3xl font-semibold">成果回顾</h1><p className="mt-1 text-14 text-muted-foreground">查看本轮已确认的成果与来源。</p></header>
     {error ? <div role="alert"><p>{error}</p><Button variant="outline" onClick={retry}>重新读取成果</Button></div>
       : !completed ? <p role="status">正在核对完成状态…</p> : completed.size === 0 ? <p>确认步骤成果后，就能在这里回顾。</p>
-      : AIDT_STEPS.map(({ id }) => completed.has(id) && stages[id] ? <WorkshopStageResult key={id} stage={stages[id]!} linkToStep /> : null)}
+      : <div className="grid gap-4 sm:grid-cols-2">{AIDT_STEPS.map(({ id }) => completed.has(id) && stages[id] ? <WorkshopStageResult key={id} stage={stages[id]!} linkToStep /> : null)}</div>}
     {!error && reportReady && report?.confirmedAtRevision && <article className="space-y-2 rounded-xl border border-border p-4">
       <p className="text-12 text-muted-foreground">第 07 步 · 已确认 · V{report.confirmedAtRevision}</p>
       <h3 className="text-16 font-semibold">项目报告</h3>
