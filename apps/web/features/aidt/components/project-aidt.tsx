@@ -515,7 +515,10 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
     };
     const hasSummary = step.id === 6 && search.get("summary") === "1";
     const savedDraft = currentStage?.content.draft;
-    const openCreated = (id: string) => router.push(entityHref(id));
+    const openCreated = (id: string) => {
+      const current = new URL(window.location.href);
+      pushWorkspaceUrl(new URL(entityHref(id), current), current, false);
+    };
     const problemStage = step.id === 2 ? shared.interviewSource : undefined;
     const createAndOpen = async (id: string, change: (old: AidtUiStageDraft) => AidtUiStageDraft) => {
       // The directory checks the observed stage-one head. Each card keeps its selected topic revision.

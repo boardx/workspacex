@@ -72,7 +72,7 @@ export function AidtProblemDirectory({ draft, href, controller, readOnly, onCrea
   }
 
   const create = !readOnly && <AidtNewEntityCardButton ref={createButton} disabled={mutationsDisabled || atCapacity}
-    onClick={event => open({ kind: "create", id: crypto.randomUUID(), original: "" }, event.currentTarget)} />;
+    onClick={event => open({ kind: "create", id: crypto.randomUUID(), original: "" }, event.currentTarget)}>新建问题</AidtNewEntityCardButton>;
 
   return <section aria-labelledby={headingId} className="space-y-4" data-testid="aidt-problem-directory">
     <header className="flex flex-wrap items-center justify-between gap-3">
@@ -84,7 +84,7 @@ export function AidtProblemDirectory({ draft, href, controller, readOnly, onCrea
       <div className="grid size-12 place-items-center rounded-container border border-border bg-card text-primary"><MessageSquare className="size-6" aria-hidden /></div>
       <div className="space-y-1.5">
         <h3 className="text-16 font-semibold">{readOnly ? "暂无问题" : "先新建一个问题"}</h3>
-        <p className="text-13 text-muted-foreground">{readOnly ? "小组新建的问题会显示在这里。" : "写下小组想了解的问题，再打开卡片进入工作坊。"}</p>
+        <p className="text-13 text-muted-foreground">{readOnly ? "小组新建的问题会显示在这里。" : "写下小组想了解的问题，创建后即可进入本题讨论。"}</p>
       </div>
     </div> : <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {items.map(item => {
@@ -116,14 +116,15 @@ export function AidtProblemDirectory({ draft, href, controller, readOnly, onCrea
           <DialogTitle>{actionTitles[action.kind]}</DialogTitle>
           <DialogDescription className="break-words">{deleting
             ? `删除「${action.original}」后，它将从问题列表移除。已保存的历史版本和引用会保留。`
-            : creating ? "创建后，小组成员可以打开这张卡片继续讨论。" : "改名后，仍可从卡片进入原有的工作坊对话。"}</DialogDescription>
+            : creating ? "为小组命题命名，创建后进入这道问题的讨论。" : "改名后，仍可从卡片进入原有的工作坊对话。"}</DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={event => void submit(event)}>
           {!deleting && <div className="space-y-2">
-            <label htmlFor={titleId} className="block text-13 font-medium">问题名称</label>
-            <Input id={titleId} maxLength={AIDT_PROBLEM_TITLE_MAX_LENGTH} value={title} disabled={saving}
+            <label htmlFor={titleId} className="block text-13 font-medium">问题名称<span aria-hidden className="text-muted-foreground">（必填）</span></label>
+            <Input id={titleId} required aria-label="问题名称" aria-invalid={!!title && !trimmedTitle} aria-describedby={titleId + "-hint"} maxLength={AIDT_PROBLEM_TITLE_MAX_LENGTH} value={title} disabled={saving}
               placeholder={creating ? "例如：新同学如何找到合适的自习空间？" : undefined}
               onChange={event => setTitle(event.currentTarget.value)} />
+            <p id={titleId + "-hint"} className="text-12 text-muted-foreground">{title && !trimmedTitle ? "请填写文字，名称不能只有空格。" : `已输入 ${title.length} / ${AIDT_PROBLEM_TITLE_MAX_LENGTH} 字`}</p>
           </div>}
           {!deleting && tags.field}
           {error && <p role="alert" className="text-13 text-destructive" data-testid="err-aidt-problem-save">{controller.needsBaseReview
