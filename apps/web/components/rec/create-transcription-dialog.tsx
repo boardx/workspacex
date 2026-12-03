@@ -87,7 +87,7 @@ export function CreateTranscriptionDialog({
   }
 
   return (
-    <Dialog.Root open={open} onOpenChange={changeOpen}>
+    <Dialog.Root open={open} onOpenChange={next => { if (!submitting) changeOpen(next); }}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-background-foreground/35 backdrop-blur-sm animate-in fade-in" />
         <Dialog.Content
@@ -114,7 +114,7 @@ export function CreateTranscriptionDialog({
               <Dialog.Description className="sr-only">{t("rec.create.description")}</Dialog.Description>
             </div>
             <Dialog.Close asChild>
-              <Button type="button" size="icon" variant="ghost" aria-label={t("rec.create.close")}>
+              <Button type="button" size="icon" variant="ghost" disabled={submitting} aria-label={t("rec.create.close")}>
                 <X aria-hidden className="h-4 w-4" />
               </Button>
             </Dialog.Close>
@@ -130,6 +130,7 @@ export function CreateTranscriptionDialog({
                 id="rec-create-name"
                 data-testid="rec-create-name"
                 value={name}
+                disabled={submitting}
                 maxLength={100}
                 placeholder={t("rec.create.placeholder")}
                 ref={nameInput}
@@ -144,6 +145,7 @@ export function CreateTranscriptionDialog({
                 onChange={setTags}
                 draft={tagDraft}
                 onDraftChange={setTagDraft}
+                disabled={submitting}
                 knownTags={knownTags}
                 {...TAG_LIMITS}
                 testIdPrefix="rec-create-tag"
@@ -152,7 +154,7 @@ export function CreateTranscriptionDialog({
             </div>
 
             <WorkflowActionBar placement="footer">
-              <WorkflowActionButton data-testid="rec-create-cancel" type="button" variant="outline" onClick={() => changeOpen(false)}>
+              <WorkflowActionButton data-testid="rec-create-cancel" disabled={submitting} type="button" variant="outline" onClick={() => changeOpen(false)}>
                 {t("common.cancel")}
               </WorkflowActionButton>
               <WorkflowActionButton data-testid="rec-create-submit" type="submit" variant="primary" loading={submitting} disabled={!name.trim() || submitting}>
