@@ -1,4 +1,4 @@
-# Devapp Shanghai migration — runtime moved, direct ingress pending
+# Devapp Shanghai migration — verified Cloudflare ingress
 
 Tracking: #7278. Operational checks on 2026-12-03 Asia/Shanghai. Earlier preparation evidence is preserved in Git history.
 
@@ -11,7 +11,9 @@ Tracking: #7278. Operational checks on 2026-12-03 Asia/Shanghai. Earlier prepara
 | Public IP | 43.110.50.41 | 139.224.203.83 |
 | Private IP | 172.20.126.70 | 192.168.102.132 |
 
-Cloudflare A `devapp.boardx.us` was switched to Shanghai and verified in the console/1.1.1.1, preserving DNS-only/auto TTL. A later Mac direct-HTTPS retest repeatedly reset, while explicit US ingress returned the Shanghai health successfully. To preserve availability, the A record was subsequently restored to **43.110.50.41**, which serves only as a TLS-verified reverse proxy to Shanghai. The console row was verified after saving. Root cause of the Mac-to-Shanghai reset is not established. Approval to try Cloudflare proxy ingress was requested and is pending. The Shanghai runtime remains authoritative; this ingress fallback did not restore US writers. Earlier public HTTPS health returned HTTP 200 with migration `20261203090000_aidt_chat_privacy.sql`, `rlsForced=true`, `appRoleIsOwner=false`, `trustworthy=true`. Public-IP-specific TLS was also verified from the source without disabling certificate checks.
+Final DNS is **Cloudflare-proxied A `devapp.boardx.us` -> 139.224.203.83**, TTL auto, explicitly approved by the user. Direct DNS-only Shanghai access initially passed from US but repeatedly reset from the Mac; the root cause is unproven. A brief fallback used the existing US TLS-verified reverse proxy while obtaining approval. That fallback DNS setting was superseded by Cloudflare proxy ingress.
+
+The final console row showed Shanghai IP and proxied status. Independent source DNS (1.1.1.1) returned Cloudflare IPv4 172.66.40.75 and 172.66.43.181. Source public health returned 200, server=cloudflare and CF-Ray. A Mac request explicitly pinned to 172.66.40.75 returned HTTP/2 200 with server=cloudflare, CF-Cache-Status=DYNAMIC and CF-Ray a63e8a6b0cfd5a4c-SEA. This avoids mistaking a cached US DNS answer for Cloudflare acceptance. Response: migration `20261203090000_aidt_chat_privacy.sql`, rlsForced=true, appRoleIsOwner=false, trustworthy=true. Existing browser report refreshed successfully afterwards. No TLS verification was disabled.
 
 Current immutable tag: `46992037909-1`; source SHA `23d5cdd520bbb0a104b05226bc14b7f2c75e6ade`. API/web/agent/sandbox image identities match the final US runtime. No upgrade was introduced by migration.
 
@@ -52,7 +54,7 @@ The source ephemeral transfer key and public key were removed. Target authorized
 
 ## Recovery boundary and remaining work
 
-Shanghai is now accepting new writes. **Do not merely switch DNS back or restart US writers:** a rollback requires a new fence and reverse synchronization of current Shanghai data. Preserve private backups until the migration retention decision is made. Do not retire the US transition proxy until Shanghai direct/proxied ingress passes acceptance; direct ingress is currently unresolved. This record does not authorize releasing the ECS instance.
+Shanghai is now accepting new writes. **Do not merely switch DNS back or restart US writers:** a rollback requires a new fence and reverse synchronization of current Shanghai data. Preserve private backups until the migration retention decision is made. Cloudflare ingress has passed acceptance. Keep the US transition proxy temporarily for cached former DNS answers; retire it after propagation and operational acceptance. Direct DNS-only Mac-to-Shanghai HTTPS remains unexplained, so do not disable Cloudflare proxy without retesting. This record does not authorize releasing the ECS instance.
 
 Repository changes are operational evidence only. No application code, database schema or feature status was changed. `pnpm harness tick` previously failed due to unset COORD_GATEWAY_URL; this does not invalidate the live host and workflow checks above. No local Docker stack was created. PDF end-to-end acceptance is explicitly unresolved.
 
@@ -62,11 +64,11 @@ flowchart LR
  B --> C[Restore and all-table counts]
  C --> D[Shanghai activation and DNS]
  D --> E[Real release workflow]
- D --> H[Direct ingress resets; US relay retained]
+ D --> H[Approved Cloudflare ingress verified]
  E --> F[Temporary access revoked]
  D --> G[PDF export INVALID_FILE]
  classDef tested fill:#e9d5ff,stroke:#9333ea,color:#111;
  classDef blocked fill:#fecaca,stroke:#dc2626,color:#111;
- class A,B,C,D,E,F tested;
- class G,H blocked;
+ class A,B,C,D,E,F,H tested;
+ class G blocked;
 ```
