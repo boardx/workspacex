@@ -16,7 +16,7 @@
  * `displayName`：LEFT JOIN `credentials`（无租户表，`kernel-no-tenant-data`），缺则回落 `user_id`，
  * 与 `listWorkshopMembers` 同一处置——INNER JOIN 会让没有凭据行的人从名单里整行消失。
  */
-import type { DatabasePort } from "../../application/ports/database.port";
+import type { DatabasePort, TenantSession } from "../../application/ports/database.port";
 import type {
   NonWorkshopContainer,
   NonWorkshopKind,
@@ -44,6 +44,29 @@ function isRlsViolation(e: unknown): boolean {
   if (sqlState(e) === "42501") return true;
   const message = (e as { message?: string } | null)?.message ?? "";
   return /row-level security|policy/i.test(message);
+}
+
+// Lock the project before reading membership so competing owner changes see the
+// previous transaction's committed result, including promotions.
+async function protectLastOwner(
+  session: TenantSession,
+  table: "general_project_members",
+  cmd: { orgId: OrgId; projectId: string; userId: string },
+  preservesOwner = false,
+): Promise<boolean> {
+  await session.query(
+    "SELECT id FROM projects WHERE id = $1 AND org_id = $2 FOR NO KEY UPDATE",
+    [cmd.projectId, cmd.orgId],
+  );
+  if (preservesOwner) return false;
+
+  const result = await session.query<{ user_id: string }>(
+    `SELECT user_id FROM ${table}
+      WHERE project_id = $1 AND org_id = $2 AND role = 'owner'
+      LIMIT 2`,
+    [cmd.projectId, cmd.orgId],
+  );
+  return result.rows.length === 1 && result.rows[0]?.user_id === cmd.userId;
 }
 
 export class PgNonWorkshopMemberRepository implements NonWorkshopMemberRepository {
@@ -107,6 +130,9 @@ export class PgNonWorkshopMemberRepository implements NonWorkshopMemberRepositor
     const table = MEMBER_TABLE[cmd.kind];
     return this.db.withTenant(cmd.orgId, async (s) => {
       try {
+        if (await protectLastOwner(s, table, cmd, cmd.role === "owner")) {
+          return { kind: "last-owner" };
+        }
         const r = await s.query<{ role: NonWorkshopMemberRole }>(
           `INSERT INTO ${table} (user_id, project_id, org_id, role)
              VALUES ($1, $2, $3, $4)
@@ -133,6 +159,7 @@ export class PgNonWorkshopMemberRepository implements NonWorkshopMemberRepositor
   }): Promise<RemoveNonWorkshopMemberOutcome> {
     const table = MEMBER_TABLE[cmd.kind];
     return this.db.withTenant(cmd.orgId, async (s) => {
+      if (await protectLastOwner(s, table, cmd)) return "last-owner";
       const r = await s.query<{ user_id: string }>(
         `DELETE FROM ${table} WHERE user_id = $1 AND project_id = $2 AND org_id = $3 RETURNING user_id`,
         [cmd.userId, cmd.projectId, cmd.orgId],

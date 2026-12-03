@@ -58,7 +58,9 @@ export function ProjectCollaboratorsPanel({ projectId, readOnly = false }: { pro
 
   React.useEffect(() => { void refresh(); }, [refresh]);
 
-  const hasOwner = (members ?? []).some((m) => m.role === "owner");
+  const owners = (members ?? []).filter((m) => m.role === "owner");
+  const lastOwnerId = owners.length === 1 ? owners[0]?.userId : undefined;
+  const hasOwner = owners.length > 0;
   const iAmOwner = me !== null && (members ?? []).some((m) => m.userId === me && m.role === "owner");
   const canManage = !readOnly && members !== undefined && (iAmOwner || !hasOwner);
 
@@ -159,7 +161,7 @@ export function ProjectCollaboratorsPanel({ projectId, readOnly = false }: { pro
                     {m.userId === me && <span className="ml-1.5 text-11 text-muted-foreground">（你）</span>}
                   </div>
                 </div>
-                {canManage ? (
+                {canManage && m.userId !== lastOwnerId ? (
                   <Select
                     aria-label={`${m.displayName} 的项目角色（当前：${NON_WORKSHOP_MEMBER_ROLE_LABEL[m.role]}）`}
                     data-testid={`project-collaborator-role-${m.userId}`}
@@ -172,7 +174,7 @@ export function ProjectCollaboratorsPanel({ projectId, readOnly = false }: { pro
                 ) : (
                   <Badge tone={m.role === "owner" ? "primary" : "outline"}>{NON_WORKSHOP_MEMBER_ROLE_LABEL[m.role]}</Badge>
                 )}
-                {canManage && (
+                {canManage && m.userId !== lastOwnerId && (
                   <Button size="xs" variant="ghost" disabled={busy} aria-label={`将 ${m.displayName} 移出项目`} data-testid={`project-collaborator-remove-${m.userId}`}
                     onClick={() => void run(() => removeNonWorkshopMember(projectId, m.userId))}>
                     移出

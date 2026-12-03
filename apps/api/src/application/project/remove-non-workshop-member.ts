@@ -38,6 +38,7 @@ export async function removeNonWorkshopMember(
     kind: gate.container.kind,
     userId: input.userId,
   });
+  if (outcome === "last-owner") throw new ProjectError("PROJECT_ROLE_INSUFFICIENT");
   if (outcome === "absent") {
     return { projectId: input.projectId, userId: input.userId, removed: false, provenanceEventId: null };
   }

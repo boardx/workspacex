@@ -131,6 +131,30 @@ describe("PgNonWorkshopMemberRepository（真实 PG）", () => {
     await expect(listNonWorkshopMembers(deps, asUser(COLLEAGUE))).rejects.toMatchObject({ reasonCode: "NO_PROJECT_ROLE" });
   });
 
+  it("preserves the final owner on demotion, removal and concurrent changes", async () => {
+    await addNonWorkshopMember(deps, { ...asUser(LEAD), userId: OWNER, role: "owner" });
+    const denied = { reasonCode: "PROJECT_ROLE_INSUFFICIENT" };
+    const demote = () => addNonWorkshopMember(deps, {
+      ...asUser(OWNER), userId: OWNER, role: "collaborator",
+    });
+    await expect(demote()).rejects.toMatchObject(denied);
+    await expect(removeNonWorkshopMember(deps, { ...asUser(OWNER), userId: OWNER }))
+      .rejects.toMatchObject(denied);
+
+    await addNonWorkshopMember(deps, { ...asUser(OWNER), userId: COLLAB, role: "owner" });
+    const changes = await Promise.allSettled([
+      demote(),
+      removeNonWorkshopMember(deps, { ...asUser(COLLAB), userId: COLLAB }),
+    ]);
+    expect(changes.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    expect(changes.find((result) => result.status === "rejected")).toMatchObject({ reason: denied });
+    const remaining = await asOwner((c) => c.query(
+      "SELECT user_id FROM general_project_members WHERE project_id = $1 AND role = 'owner'",
+      [RESEARCH],
+    ));
+    expect(remaining.rows).toHaveLength(1);
+  });
+
   it("幂等删：不在名单上 ⇒ removed:false、不写审计；在名单上 ⇒ removed:true", async () => {
     await addNonWorkshopMember(deps, { ...asUser(LEAD), userId: OWNER, role: "owner" });
     await addNonWorkshopMember(deps, { ...asUser(OWNER), userId: COLLAB, role: "collaborator" });

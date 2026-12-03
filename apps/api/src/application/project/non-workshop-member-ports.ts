@@ -54,9 +54,10 @@ export type UpsertNonWorkshopMemberOutcome =
   /** 容器（或其子类型行）不存在——外键冲突 23503。用例映成 NO_PROJECT_ROLE。 */
   | { readonly kind: "not-found" }
   /** F124 归档冻结策略拒写（42501）。 */
-  | { readonly kind: "archived" };
+  | { readonly kind: "archived" }
+  | { readonly kind: "last-owner" };
 
-export type RemoveNonWorkshopMemberOutcome = "removed" | "absent";
+export type RemoveNonWorkshopMemberOutcome = "removed" | "absent" | "last-owner";
 
 export interface NonWorkshopMemberRepository {
   /** `null` = 容器不存在（或不在这个组织）。返回 `kind` 让用例判 workshop ⇒ 400。 */

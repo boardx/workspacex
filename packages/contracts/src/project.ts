@@ -1177,8 +1177,7 @@ export const operations = {
    *
    * 「移除一个不在的人」的目标状态与「移除成功」相同，对调用方是同一件事；不写审计，因为
    * 没有发生任何状态变化（审计记的是变化，不是请求）。
-   * ⚠ 移除最后一名 owner **不拦**（同 `removeProjectMember` 对「最后一名引导师」的处置：未裁，
-   *   不为它设码）；空 owner 之后组织 lead/admin 又能加第一位，不会把容器锁死。
+   * 移除最后一名 owner 时返回 PROJECT_ROLE_INSUFFICIENT。
    */
   removeNonWorkshopMember: {
     method: "DELETE",
