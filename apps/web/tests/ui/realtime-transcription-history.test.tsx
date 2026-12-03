@@ -355,7 +355,7 @@ describe("实时转录历史工作台", () => {
 
     fireEvent.click(await screen.findByTestId("rec-history-open-europe-entry"));
 
-    await waitFor(() => expect(api.read).toHaveBeenCalledWith("europe-entry", "session-token"));
+    await waitFor(() => expect(api.read).toHaveBeenCalledWith("europe-entry", "session-token", expect.any(AbortSignal)));
     expect(screen.getByTestId("rec-live-workspace")).toBeVisible();
     expect(screen.getByTestId("rec-live-title")).toHaveTextContent("欧洲市场进入讨论");
     expect(screen.queryByTestId("rec-live-status")).not.toBeInTheDocument();
