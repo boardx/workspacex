@@ -204,3 +204,37 @@ it("confirms a ready discovery card through the composer without starting an age
   expect(flow.generate).toHaveBeenCalledTimes(1);
   expect(flow.generate.mock.calls[0]?.[0].round.phase).toBe("closed");
 });
+
+it("uses the guide endpoint for the advertised outline request before a model run", async () => {
+  const flow = session(2, true);
+  const currentField = AIDT_GUIDE_FIELDS[2].find(field => field.id === "interviewQuestions")!;
+  request.mockResolvedValue({ ...flow.initialState, currentField });
+  const preflight = { current: null, restrictions: { current: 0 } } as React.ContextType<typeof AidtMaterialPreflight> & {};
+  render(<AidtMaterialPreflight.Provider value={preflight}><AidtFieldGuide {...scope} stageId={2} readOnly={false}
+    interviewMaterials={{...scope, draft: { fields: {}, ideas: [], selectedIdeaId: "" }, readOnly: false, saveDraft: vi.fn()}}
+    onArtifactChanged={vi.fn()} /></AidtMaterialPreflight.Provider>);
+  await screen.findByRole("button", {name: "用问题模板拟提纲"});
+  await act(async () => { expect(await preflight.current!({text: "帮我拟几个", attachmentMimes: []})).toBe("handled"); });
+  expect(request.mock.lastCall?.[2]).toMatchObject({action: "message", value: "帮我拟几个", expectedArtifactRevision: 10});
+});
+
+it("keeps a template edit as a proposal until the group explicitly adopts it", async () => {
+  const flow = session(2, true);
+  const field = AIDT_GUIDE_FIELDS[2].find(field => field.id === "interviewQuestions")!;
+  const initial = "主要问题\n1、上一次是什么时候？\n扩展问题\n1、结果怎样？";
+  let current: AidtGuideState = { ...flow.initialState, currentField: field, proposal: { fieldId: field.id, value: initial } };
+  request.mockImplementation(async (_scope, _signal, command) => {
+    if (command?.action === "propose") current = { ...current, proposal: { fieldId: field.id, value: command.value }, revision: 3 };
+    if (command?.action === "message") current = { ...current, confirmed: { interviewQuestions: current.proposal!.value }, proposal: null, currentField: null, revision: 4 };
+    return current;
+  });
+  render(flow.draw(0));
+  fireEvent.click(await screen.findByRole("button", { name: "编辑问题" }));
+  const value = initial.replace("结果怎样", "谁参与了讨论");
+  fireEvent.change(screen.getByLabelText("编辑访谈提纲"), {target: {value}});
+  fireEvent.click(screen.getByRole("button", {name: "保存修改并核对"}));
+  await waitFor(() => expect(current.proposal?.value).toBe(value));
+  expect(current.confirmed.interviewQuestions).toBeUndefined();
+  fireEvent.click(await screen.findByRole("button", { name: "确认访谈提纲" }));
+  await waitFor(() => expect(current.confirmed.interviewQuestions).toBe(value));
+});
