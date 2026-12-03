@@ -1,3 +1,6 @@
+import { unified } from "unified";
+import remarkParse from "remark-parse";
+import remarkGfm from "remark-gfm";
 import * as C from "./research";
 import type { z } from "zod";
 type GuidedResearchRuntime = z.infer<typeof C.GuidedResearchRuntime>;
@@ -6,6 +9,22 @@ type Source = GuidedResearchRuntime["sources"][number];
 export type ReportContent = { title: string; summary: string; introduction?: string; conclusion?: string; sections: { sectionId: string; body: string; sourceIds?: string[] }[] };
 export type ReportReference = { number: number; title: string; url: string };
 export type ReportDocument = { title: string; summary: string; introduction?: string; conclusion?: string; headings?: ReturnType<typeof C.guidedResearchReportFraming>["headings"]; sections: { sectionId: string; title: string; body: string }[]; references: ReportReference[]; unresolvedReferences?: number };
+const reportMarkdown = unified().use(remarkParse).use(remarkGfm);
+type MarkdownNode = { type: string; value?: string; alt?: string | null; children?: MarkdownNode[] };
+
+export function reportSectionHeadings(markdown: string) {
+  const headings: { index: number; title: string }[] = [];
+  const text = (node: MarkdownNode): string => node.value ?? node.alt ?? node.children?.map(text).join("") ?? "";
+  function visit(node: MarkdownNode) {
+    if (node.type === "heading") {
+      headings.push({ index: headings.length, title: text(node).trim() });
+      return;
+    }
+    node.children?.forEach(visit);
+  }
+  visit(reportMarkdown.parse(markdown));
+  return headings;
+}
 // Citation-like examples inside inline/fenced code remain literal Markdown.
 function outsideCode(text: string, transform: (part: string) => string): string {
   const code = /^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1[ \t]*$|(?![\s\S]))|(`+)[^\n]*?\2/gm;

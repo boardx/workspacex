@@ -66,6 +66,13 @@ export function InterviewStudioHome({
   const [libraryCount,setLibraryCount] = React.useState(0);
   const [expertRevision, setExpertRevision] = React.useState(0);
   const [tab, setTab] = React.useState<Tab>(initialTab);
+  function changeTab(value: string) {
+    if (value !== "history" && value !== "experts") return;
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", value);
+    window.history.replaceState(window.history.state, "", url);
+    setTab(value);
+  }
   const [selectedTags, setSelectedTags] = React.useState<readonly string[]>([]);
   const [domain, setDomain] = React.useState<string | undefined>();
   const [history, setHistory] = React.useState<LoadState<DigitalInterviewHistoryRow>>({ kind: "loading" });
@@ -151,7 +158,7 @@ export function InterviewStudioHome({
           </div>
         </header>
 
-        <Tabs value={tab} onValueChange={value => setTab(value as Tab)}>
+        <Tabs value={tab} onValueChange={changeTab}>
         <TabsList aria-label={t("itv.tabs")} className="mt-4 flex gap-4">
           <TabsTrigger value="history" data-testid="itv-tab-history">
             {t("itv.history")}
@@ -242,7 +249,7 @@ function FilterButton({ active, onClick, children }: {
   active: boolean; onClick: () => void; children: React.ReactNode;
 }) {
   return (
-    <button type="button" onClick={onClick} className={cn(
+    <button type="button" aria-pressed={active} onClick={onClick} className={cn(
       "h-7 rounded-md border px-2.5 text-12 font-medium transition-colors",
       active ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-muted-foreground hover:text-background-foreground",
     )}>{children}</button>

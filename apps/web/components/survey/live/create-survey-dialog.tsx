@@ -37,7 +37,7 @@ export function CreateSurveyDialog({open,onOpenChange,onCreated,knownTags,onRetu
   React.useEffect(()=>{if(open){navigated.current=false;setName("");setTags([]);setPendingTag("");setMode("blank");setSelected("");setError(null);}},[open]);
   React.useEffect(()=>{
     if(!open || mode!=="template"){setLoading(false);return;}
-    let active=true;setLoading(true);setError(null);
+    let active=true;setTemplates([]);setLoading(true);setError(null);
     void surveyRequest("/surveys/templates?kind=question").then(value=>{
       const rows=SurveyLibraryTemplateSchema.array().parse(value);
       if(rows.some(row=>row.kind!=="question")){if(active)setError({key:"survey.create.invalidTemplateData"});return;}
@@ -74,9 +74,9 @@ export function CreateSurveyDialog({open,onOpenChange,onCreated,knownTags,onRetu
       <fieldset disabled={busy} className="space-y-3"><legend className="mb-2 text-13 font-medium">{t("survey.create.chooseMode")}</legend><div className="grid gap-3 sm:grid-cols-3">
         {([ ["blank","survey.create.blank","survey.create.blankHint"],["ai","survey.create.ai","survey.create.aiHint"],["template","survey.create.template","survey.create.templateHint"] ] as const).map(([value,title,description])=><label key={value} className={`rounded-lg border p-4 ${mode===value?"border-primary bg-accent":"border-border"}`}><input type="radio" name="survey-create-mode" value={value} checked={mode===value} onChange={()=>{setMode(value);setError(null);}} /><span className="ml-2 font-medium">{t(title)}</span><p className="mt-2 text-12 text-muted-foreground">{t(description)}</p></label>)}
       </div></fieldset>
-      {mode==="template"&&<label className="block text-13">{t("survey.create.templateLabel")}<select aria-label={t("survey.create.selectTemplate")} disabled={busy||loading} value={selected} onChange={event=>setSelected(event.target.value)} className="mt-2 w-full rounded-md border border-border bg-card p-2"><option value="">{t(loading?"survey.create.loadingTemplates":"survey.create.templatePlaceholder")}</option>{[...builtins,...templates].map(row=><option key={row.id} value={row.id}>{row.title}</option>)}</select></label>}
+      {mode==="template"&&<label className="block text-13">{t("survey.create.templateLabel")}<select aria-label={t("survey.create.selectTemplate")} disabled={busy} value={selected} onChange={event=>{setSelected(event.target.value);if(error && "key" in error && error.key==="survey.create.templateRequired")setError(null);}} className="mt-2 w-full rounded-md border border-border bg-card p-2"><option value="">{t(loading?"survey.create.loadingTemplates":"survey.create.templatePlaceholder")}</option>{[...builtins,...templates].map(row=><option key={row.id} value={row.id}>{row.title}</option>)}</select></label>}
       {error&&<p role="alert" className="text-13 text-destructive">{displaySurveyMessage(error,t,locale)}</p>}
-      <WorkflowActionBar><WorkflowActionButton type="button" variant="outline" disabled={busy} onClick={()=>onOpenChange(false)}>{t("common.cancel")}</WorkflowActionButton><WorkflowActionButton type="submit" variant="primary" disabled={busy||!name.trim()||loading}>{t(busy?"survey.create.creating":"survey.create.next")}</WorkflowActionButton></WorkflowActionBar>
+      <WorkflowActionBar><WorkflowActionButton type="button" variant="outline" disabled={busy} onClick={()=>onOpenChange(false)}>{t("common.cancel")}</WorkflowActionButton><WorkflowActionButton type="submit" variant="primary" disabled={busy||!name.trim()||(loading&&!selected)}>{t(busy?"survey.create.creating":"survey.create.next")}</WorkflowActionButton></WorkflowActionBar>
     </form>
   </DialogContent></Dialog>;
 }

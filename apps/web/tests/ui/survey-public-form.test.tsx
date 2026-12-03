@@ -44,3 +44,19 @@ describe('public survey submission',()=>{
   expect(retry[1].body.submissionId).toBe(first[1].body.submissionId);
  });
 });
+
+it('recovers a failed read and accepts a corrected answer without an empty final page', async () => {
+  const pageBreak = { ...published.questions[0], id: 'end', type: 'page_break' };
+  request.mockRejectedValueOnce(new Error('暂时不可用'))
+    .mockResolvedValueOnce({ ...published, questions: [...published.questions, pageBreak] })
+    .mockResolvedValueOnce({ accepted: true });
+  render(<PublicSurveyForm token="public-token"/>);
+  fireEvent.click(await screen.findByRole('button', { name: '重试' }));
+  const submit = await screen.findByRole('button', { name: '提交答卷' });
+  fireEvent.click(submit);
+  expect(await screen.findByRole('alert')).toHaveTextContent('必答');
+  fireEvent.click(screen.getByRole('checkbox', { name: '工具甲' }));
+  expect(screen.queryByRole('alert')).toBeNull();
+  fireEvent.click(submit);
+  expect(await screen.findByRole('status')).toHaveTextContent('提交成功');
+});

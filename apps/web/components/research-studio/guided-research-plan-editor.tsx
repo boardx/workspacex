@@ -21,6 +21,7 @@ export function GuidedResearchPlanEditor({ value, persistedValue = value, disabl
   const { t } = useI18n();
   const [items, setItems] = React.useState(value);
   const [editing, setEditing] = React.useState<string | null>(null);
+  const focusAfterEdit = React.useRef<string | null>(null);
   const [confirm, setConfirm] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<boolean>(false);
@@ -50,10 +51,16 @@ export function GuidedResearchPlanEditor({ value, persistedValue = value, disabl
     <ol aria-label={t("research.stage.plan")} className="list-none space-y-3">
       {visible.map((item, index) => <li key={item.id} className="flex items-center gap-3">
         <span className="w-6 shrink-0 text-sm text-muted-foreground">{index + 1}.</span>
-        {editing === item.id ? <Input autoFocus aria-label={t("research.plan.number", { number: index + 1 })} value={researchPlanTitle(item.title)} maxLength={200} disabled={locked}
+        {editing === item.id ? <Input autoFocus aria-label={t("research.plan.number", { number: index + 1 })} value={item.title} aria-invalid={!item.title.trim() || undefined} maxLength={200} disabled={locked}
           onChange={(event) => setItems((current) => current.map((entry) => entry.id === item.id ? { ...entry, title: event.target.value } : entry))}
-          onKeyDown={(event) => { if (event.key === "Enter") setEditing(null); }} />
-          : <button type="button" aria-label={t("research.plan.edit", { number: index + 1, title: researchPlanTitle(item.title) })} disabled={locked}
+          onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing && event.keyCode !== 229 && item.title.trim()) {
+            event.preventDefault();
+            focusAfterEdit.current = item.id;
+            setEditing(null);
+          } }} />
+          : <button type="button" ref={element => {
+            if (element && focusAfterEdit.current === item.id) { focusAfterEdit.current = null; element.focus(); }
+          }} aria-label={t("research.plan.edit", { number: index + 1, title: researchPlanTitle(item.title) })} disabled={locked}
             onClick={() => setEditing(item.id)} className="min-h-11 min-w-0 flex-1 break-words rounded-lg border bg-card px-4 py-3 text-left text-sm font-medium transition-colors hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
             {researchPlanTitle(item.title)}
           </button>}
@@ -61,6 +68,7 @@ export function GuidedResearchPlanEditor({ value, persistedValue = value, disabl
           onClick={() => setItems((current) => current.filter((entry) => entry.id !== item.id).map((entry, order) => ({ ...entry, order })))}><Trash2 className="size-4" /></Button>
       </li>)}
     </ol>
+    {visible.some(item => !item.title.trim()) && <p role="alert" className="text-sm text-destructive">{t("research.plan.titleRequired")}</p>}
     <div className="flex flex-wrap justify-between gap-3">
       <Button variant="outline" disabled={locked || items.length >= 30} onClick={() => {
         const id = crypto.randomUUID();

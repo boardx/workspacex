@@ -58,6 +58,18 @@ describe("guided research reference layout", () => {
     expect(saved[1].subsections[0].questions[0]).toContain("地方许可时长");
     expect(JSON.stringify(saved)).not.toContain("需要回答什么问题");
   });
+  it("activates a step button with Space and preserves modified link clicks", () => {
+    const navigate = vi.fn();
+    render(<GuidedResearchSixStepShell sessionId="session" current="import" available={["import", "plan"]} onNavigate={navigate} main="需求" />);
+    const plan = screen.getByRole("button", { name: /研究计划/ });
+    fireEvent.keyDown(plan, { key: " " });
+    expect(navigate).toHaveBeenCalledWith("plan");
+    navigate.mockClear();
+    const modified = new MouseEvent("click", { cancelable: true, bubbles: true, ctrlKey: true });
+    plan.dispatchEvent(modified);
+    expect(modified.defaultPrevented).toBe(false);
+    expect(navigate).not.toHaveBeenCalled();
+  });
   it("renders unavailable steps as circular indicators, not disabled button tiles", () => {
     const navigate = vi.fn();
     render(<GuidedResearchSixStepShell current="import" available={["import"]} onNavigate={navigate} main="需求" />);
