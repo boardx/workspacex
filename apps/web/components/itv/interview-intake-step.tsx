@@ -35,17 +35,19 @@ export function InterviewIntakeStep({ markdown, onChange, onConfirm, pending, on
 }) {
   const { t } = useI18n();
   const [error, setError] = React.useState<{ detail: string } | null>(null);
-  const [working, setWorking] = React.useState(false);
+  const [operation, setOperation] = React.useState<"file" | "voice" | "confirm" | null>(null);
+  const working = operation !== null;
+  const confirming = pending || operation === "confirm";
   const [voiceBusy, setVoiceBusy] = React.useState(false);
   const [voicePreview, setVoicePreview] = React.useState("");
   const fileInput = React.useRef<HTMLInputElement>(null);
   const busy = pending || working || voiceBusy;
-  async function perform(action: () => Promise<void>) {
+  async function perform(kind: "file" | "voice" | "confirm", action: () => Promise<void>) {
     if (busy) return;
-    setWorking(true); setError(null);
+    setOperation(kind); setError(null);
     try { await action(); }
     catch (cause) { setError({ detail: cause instanceof Error ? cause.message : "" }); }
-    finally { setWorking(false); }
+    finally { setOperation(null); }
   }
   function append(text: string) {
     if (!text.trim()) throw new Error("EMPTY_IMPORTED_TEXT");
@@ -62,17 +64,17 @@ export function InterviewIntakeStep({ markdown, onChange, onConfirm, pending, on
           className="min-h-48 flex-1 rounded-none border-0 bg-transparent px-5 py-4 text-sm leading-7 shadow-none focus-visible:ring-0 focus-visible:ring-offset-0" />
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/20 px-4 py-3">
           <div className="flex flex-wrap gap-3">
-      {voiceSessionToken ? <InterviewVoiceInput sessionToken={voiceSessionToken} disabled={pending || working} readOnly={readOnly} onAppend={append} onPreview={setVoicePreview} onBusyChange={(active) => { setVoiceBusy(active); onVoiceBusyChange?.(active); }} /> : <Button variant="outline" disabled={busy || readOnly || !onVoice} onClick={() => void perform(async () => append(await onVoice!()))}><Mic className="size-4" aria-hidden />{t("itv.intake.voice")}</Button>}
-      <Button variant="outline" disabled={busy || readOnly || !(onImportFile || onUploadFile)} onClick={() => fileInput.current?.click()}><FileText className="size-4" aria-hidden />{onUploadFile ? t("itv.intake.upload") : t("itv.intake.importText")}</Button>
+      {voiceSessionToken ? <InterviewVoiceInput sessionToken={voiceSessionToken} disabled={pending || working} readOnly={readOnly} onAppend={append} onPreview={setVoicePreview} onBusyChange={(active) => { setVoiceBusy(active); onVoiceBusyChange?.(active); }} /> : <Button variant="outline" disabled={busy || readOnly || !onVoice} onClick={() => void perform("voice", async () => append(await onVoice!()))}><Mic className="size-4" aria-hidden />{t("itv.intake.voice")}</Button>}
+      <Button variant="outline" aria-busy={operation === "file"} disabled={busy || readOnly || !(onImportFile || onUploadFile)} onClick={() => fileInput.current?.click()}><FileText className="size-4" aria-hidden />{operation === "file" ? t("itv.processing") : onUploadFile ? t("itv.intake.upload") : t("itv.intake.importText")}</Button>
 
-            <input ref={fileInput} type="file" accept={onUploadFile ? ".txt,.md,.markdown,.pdf,.docx,.pptx,.xlsx,.csv" : ".txt,.md,.markdown,text/plain,text/markdown"} aria-label={t("itv.intake.importFile")} className="sr-only" disabled={busy || readOnly || !(onImportFile || onUploadFile)}
-              onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file && !readOnly) void perform(async () => { if (onUploadFile) await onUploadFile(file); else if (onImportFile) append(await onImportFile(file)); }); }} />
+            <input ref={fileInput} type="file" tabIndex={-1} accept={onUploadFile ? ".txt,.md,.markdown,.pdf,.docx,.pptx,.xlsx,.csv" : ".txt,.md,.markdown,text/plain,text/markdown"} aria-label={t("itv.intake.importFile")} className="sr-only" disabled={busy || readOnly || !(onImportFile || onUploadFile)}
+              onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file && !readOnly) void perform("file", async () => { if (onUploadFile) await onUploadFile(file); else if (onImportFile) append(await onImportFile(file)); }); }} />
           </div>
           <span className="text-xs text-muted-foreground">{t("itv.characters", { count: markdown.length })}</span>
         </div>
       </div>
       {error && <p role="alert" className="mt-4 text-sm leading-6 text-destructive">{t("itv.intake.failure", { detail: Object.hasOwn(intakeErrorKeys, error.detail) ? t(intakeErrorKeys[error.detail]!) : error.detail === "EMPTY_IMPORTED_TEXT" ? t("itv.intake.empty") : error.detail || t("itv.operationFailed") })}</p>}
     </section>
-    <InterviewStepActions><ActionButton variant="primary" loading={busy} icon={<ArrowRight className="size-4" aria-hidden />} disabled={busy || !markdown.trim()} onClick={() => void perform(onConfirm)}>{busy ? t("itv.processing") : t("itv.intake.next")}</ActionButton></InterviewStepActions>
+    <InterviewStepActions><ActionButton variant="primary" loading={confirming} icon={<ArrowRight className="size-4" aria-hidden />} disabled={busy || !markdown.trim()} onClick={() => void perform("confirm", onConfirm)}>{confirming ? t("itv.processing") : t("itv.intake.next")}</ActionButton></InterviewStepActions>
   </div>;
 }
