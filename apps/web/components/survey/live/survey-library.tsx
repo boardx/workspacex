@@ -130,6 +130,14 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
   const [query, setQuery] = React.useState("");
   const [selectedTags, setSelectedTags] = React.useState<readonly string[]>([]);
   const [creating, setCreating] = React.useState(initialCreateOpen);
+  React.useEffect(() => {
+    if (!initialCreateOpen) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("create") !== "1") return;
+    setCreating(true);
+    url.searchParams.delete("create");
+    window.history.replaceState(window.history.state, "", url);
+  }, [initialCreateOpen]);
   const createControl = React.useRef<HTMLButtonElement>(null);
   const searchControl = React.useRef<HTMLInputElement>(null);
   const refreshing = React.useRef(false);

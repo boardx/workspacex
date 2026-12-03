@@ -1,4 +1,6 @@
 import * as React from "react";
+import { useSearchParams } from "next/navigation";
+import { withProjectId } from "@/components/project/project-links";
 import { useI18n } from "@/lib/i18n/provider";
 import { ArrowLeft, Search } from "lucide-react";
 import { researchWorkspaceStyle as workspace, ResearchWorkspaceStepIndicator } from "./research-workspace-style";
@@ -44,6 +46,7 @@ export function GuidedResearchSixStepShell({
   hasUnsavedChanges?: boolean;
 }) {
   const { t } = useI18n();
+  const projectId = useSearchParams()?.get("projectId");
   const currentScreen = canonicalResearchStage(current);
   const runningScreen = running && canonicalResearchStage(running);
   const availableScreens = React.useMemo(() => Array.from(new Set(available.map(canonicalResearchStage))), [available]);
@@ -66,7 +69,7 @@ export function GuidedResearchSixStepShell({
     const restoreRoute = () => {
       if (window.location.pathname === "/research") {
         if (hasUnsavedChanges) {
-          window.history.replaceState({}, "", guidedResearchRoute(sessionId, current));
+          window.history.replaceState({}, "", withProjectId(guidedResearchRoute(sessionId, current), projectId));
           requestLeave(() => onBack?.());
         } else onBack?.();
         return;
@@ -76,13 +79,13 @@ export function GuidedResearchSixStepShell({
       if (!availableScreens.includes(stage) || stage === currentScreen) return;
       if (hasUnsavedChanges) {
         // popstate does not fire beforeunload; keep the current draft and URL until the user decides.
-        window.history.replaceState({}, "", guidedResearchRoute(sessionId, current));
+        window.history.replaceState({}, "", withProjectId(guidedResearchRoute(sessionId, current), projectId));
         requestLeave(() => onNavigate(stage));
       } else onHistoryNavigate(stage);
     };
     window.addEventListener("popstate", restoreRoute);
     return () => window.removeEventListener("popstate", restoreRoute);
-  }, [availableScreens, currentScreen, current, hasUnsavedChanges, onBack, onHistoryNavigate, onNavigate, requestLeave, sessionId]);
+  }, [availableScreens, currentScreen, current, projectId, hasUnsavedChanges, onBack, onHistoryNavigate, onNavigate, requestLeave, sessionId]);
   React.useEffect(() => {
     if (!hasUnsavedChanges) return;
     const preventUnload = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
@@ -113,9 +116,18 @@ export function GuidedResearchSixStepShell({
                   className={cn(workspace.command, "text-background-foreground", (active || executing) && "font-bold")}
                   aria-busy={executing || undefined}
                   aria-current={active ? "step" : undefined}
-                  onClick={(event) => { event.preventDefault(); if (!active) requestLeave(() => onNavigate(step.id)); }}
+                  onClick={(event) => {
+                    if (sessionId && (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) return;
+                    event.preventDefault();
+                    if (!active) requestLeave(() => onNavigate(step.id));
+                  }}
                 >
-                  {sessionId && unlocked ? <a role="button" href={`/research/${encodeURIComponent(sessionId)}/${step.id}`}>{stepContent}</a> : stepContent}
+                  {sessionId && unlocked ? <a role="button" href={withProjectId(guidedResearchRoute(sessionId, step.id), projectId)} onKeyDown={(event) => {
+                    if (event.key === " ") {
+                      event.preventDefault();
+                      if (!event.repeat) event.currentTarget.click();
+                    }
+                  }}>{stepContent}</a> : stepContent}
                 </Button>}
                 {index < GUIDED_RESEARCH_STEPS.length - 1 && <span className={workspace.connector} aria-hidden />}
               </li>;
